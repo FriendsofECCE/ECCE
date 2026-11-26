@@ -4883,6 +4883,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_tab_close_blank PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Closing the window asks Quit ECCE whatever tab is in front (#1291).
+  add_test(NAME apps_close_asks
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/close_asks_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_close_asks PROPERTIES TIMEOUT 1800
+                       SKIP_RETURN_CODE 77)
   # The basis panel's contraction editor and exponents view (#1063).
   add_test(NAME apps_basis_contractions
            COMMAND ${CMAKE_COMMAND} -E env ECCE_CONTRACTIONS_ONLY=1
