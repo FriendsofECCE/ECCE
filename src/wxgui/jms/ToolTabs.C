@@ -1414,8 +1414,17 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     detachWindowMenu(t->menubar);
   t->page = 0;
   ToolPage *tp = static_cast<ToolPage*>(page);
-  moveClient(tp->body(), tool, t->mgr);
-  tp->giveStatusBar(tool);
+  // Only a tool that is about to be SHOWN as a window needs its client
+  // moved back into its frame.  On a close the frame is destroyed next, so
+  // reparenting everything into it -- a viewer's GL canvas among it, which
+  // GTK recreates the native window for -- is work thrown away, done while
+  // the page is already empty and nothing is painting (#1349).
+  if (showFrame) {
+    moveClient(tp->body(), tool, t->mgr);
+    tp->giveStatusBar(tool);
+  } else if (t->mgr) {
+    t->mgr->UnInit();
+  }
   if (idx != wxNOT_FOUND) s_book->DeletePage(idx);
   // Closing the last tool tab could leave the notebook with no selection,
   // so nothing showed the Organizer's page again: its desk stayed blank
