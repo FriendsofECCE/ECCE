@@ -470,6 +470,12 @@ string Builder::showPocketPicker(int top)
     });
   }
   fillPocketPicker();
+  if (!p_pocketPicker->IsShown()) {
+    // At the window's lower right, over the property panes, not the viewer.
+    const wxRect r = GetScreenRect();
+    const wxSize d = p_pocketPicker->GetSize();
+    p_pocketPicker->Move(r.GetRight() - d.x - 8, r.GetBottom() - d.y - 40);
+  }
   p_pocketPicker->Show();
   p_pocketPicker->Raise();
   // Row 1 is shown, not applied: the box moves only on the button.
