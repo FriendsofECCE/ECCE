@@ -75,7 +75,7 @@ def main():
         i = out.rfind("RELAXED SURFACE SCAN RESULTS")
         j = out.find("Calculated Surface using the SCF energy", i)
         check(i > 0 and j > i, "results table present")
-        p = subprocess.run(["perl", os.path.join(PARSERS, "orca.scan"), "SCANCOORD", "Geometry"],
+        p = subprocess.run([sys.executable, os.path.join(PARSERS, "orca.scan"), "SCANCOORD", "Geometry"],
                            cwd=work, input=out[i:j], capture_output=True, text=True)
         recs = {}
         for blk in p.stdout.split("END\n"):
