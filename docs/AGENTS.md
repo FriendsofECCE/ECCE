@@ -989,7 +989,10 @@ is the one entry for every route). It runs the LIGSITE-style detector
 (`src/dock/PocketFinder.C`; the `ecce-pockets <file.pdb>` command is the same
 code) on a copy in another thread (progress bar after 0.5 s), lists the top 5
 (max 10) pockets in the detector's order with volume, enclosure and lining
-residues, preselects #1 (highlighted, camera framed) and applies nothing: the
+residues, preselects #1 and applies nothing (the selected pocket is drawn as magenta
+grid points in a see-through sphere, its lining residues are selected in the viewer, the
+camera frames it with 10 A around; pockets sharing at least half their grid points with
+a better one are dropped, amino acids lead the lining list, ions follow): the
 box moves only on "Use for search box" (disabled for a non-Vina calculation).
 Builder script: `pockets [top]` opens it; `pockets select N` is a row click;
 `pockets use` is the button; `pockets list|info` re-print. Each answers

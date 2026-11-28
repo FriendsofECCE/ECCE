@@ -13,6 +13,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
+#include <tuple>
+#include <array>
 #include <sstream>
 #include <wx/menu.h>
 #include <wx/utils.h>
@@ -34,6 +37,9 @@
 #include "inv/nodes/SoLightModel.H"
 #include "inv/nodes/SoCoordinate3.H"
 #include "inv/nodes/SoIndexedLineSet.H"
+#include "inv/nodes/SoPointSet.H"
+#include "inv/nodes/SoSphere.H"
+#include "inv/nodes/SoTranslation.H"
 #include "dsm/ICalculation.H"
 #include "dsm/TaskJob.H"
 #include "dsm/JCode.H"
@@ -328,6 +334,8 @@ string Builder::commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g,
 // bar appears only if it takes longer than half a second.  The last result is
 // kept while the atom count is unchanged, so the picker, the box and the script
 // all talk about the same pockets.
+static void dropDuplicatePockets(PocketFinder::Result& res);
+
 string Builder::findPocketsReport(PocketFinder::Result& res, bool fresh)
 {
   SGFragment *frag = getSG()->getFragment();
@@ -352,6 +360,7 @@ string Builder::findPocketsReport(PocketFinder::Result& res, bool fresh)
       worker.join();
     }
     p_pocketBusy = false;
+    dropDuplicatePockets(*out);
     p_pockets = out;
     p_pocketAtoms = frag->numAtoms();
     p_pocketSel = 0;
@@ -363,16 +372,57 @@ string Builder::findPocketsReport(PocketFinder::Result& res, bool fresh)
 }
 
 
-// "TYR72, ASP81, HIS447 +6": the first three in sequence order, then a count.
+// Detected pockets that are one site: a pocket is dropped when at least half
+// of its grid points (the smaller one's) are also points of a better-ranked
+// pocket.  Same grid, so the points compare exactly.
+static void dropDuplicatePockets(PocketFinder::Result& res)
+{
+  typedef std::tuple<long,long,long> Key;
+  auto key = [](const std::array<double,3>& p) {
+    return Key((long)std::lround(p[0] * 10), (long)std::lround(p[1] * 10),
+               (long)std::lround(p[2] * 10));
+  };
+  std::vector<std::set<Key>> kept;
+  std::vector<PocketFinder::Pocket> out;
+  for (PocketFinder::Pocket& pk : res.pockets) {
+    std::set<Key> mine;
+    for (const auto& p : pk.pointCoords) mine.insert(key(p));
+    bool dup = false;
+    for (const auto& other : kept) {
+      size_t common = 0;
+      for (const auto& k : mine) common += other.count(k);
+      if (common * 2 >= std::min(mine.size(), other.size())) { dup = true; break; }
+    }
+    if (dup) continue;
+    kept.push_back(mine);
+    out.push_back(std::move(pk));
+  }
+  res.pockets.swap(out);
+}
+
+
+static bool isAminoAcid(const string& n)
+{
+  static const std::set<string> aa = {"ALA","ARG","ASN","ASP","CYS","GLN","GLU","GLY","HIS",
+    "ILE","LEU","LYS","MET","PHE","PRO","SER","THR","TRP","TYR","VAL","HID","HIE","HIP",
+    "CYX","ASH","GLH","LYN","MSE","SEC","PYL"};
+  return aa.count(n) > 0;
+}
+
+// "TYR72, ASP81, HIS447 +6": the first three amino acids in sequence order
+// (ions and other hetero groups only when no amino acids are left), then a count.
 static string liningSummary(const PocketFinder::Pocket& pk)
 {
+  std::vector<const PocketFinder::LiningResidue*> order;
+  for (const auto& l : pk.lining) if (isAminoAcid(l.name)) order.push_back(&l);
+  for (const auto& l : pk.lining) if (!isAminoAcid(l.name)) order.push_back(&l);
   string s;
-  const size_t shown = std::min<size_t>(3, pk.lining.size());
+  const size_t shown = std::min<size_t>(3, order.size());
   for (size_t i = 0; i < shown; i++) {
     if (i) s += ", ";
-    s += pk.lining[i].name + std::to_string(pk.lining[i].number);
+    s += order[i]->name + std::to_string(order[i]->number);
   }
-  if (pk.lining.size() > shown) s += " +" + std::to_string(pk.lining.size() - shown);
+  if (order.size() > shown) s += " +" + std::to_string(order.size() - shown);
   return s;
 }
 
@@ -410,12 +460,22 @@ string Builder::showPocketPicker(int top)
                                 "Save the calculation in the editor to write it into the input.");
     });
     PocketPicker *dlg = p_pocketPicker;
+    dlg->Bind(wxEVT_SHOW, [this](wxShowEvent& e) {
+      if (!e.IsShown()) drawPocketMarker(0);   // closed: the marker goes too
+      e.Skip();
+    });
     dlg->Bind(wxEVT_DESTROY, [this, dlg](wxWindowDestroyEvent& e) {
       if (e.GetEventObject() == dlg) p_pocketPicker = 0;
       e.Skip();
     });
   }
   fillPocketPicker();
+  if (!p_pocketPicker->IsShown()) {
+    // At the window's lower right, over the property panes, not the viewer.
+    const wxRect r = GetScreenRect();
+    const wxSize d = p_pocketPicker->GetSize();
+    p_pocketPicker->Move(r.GetRight() - d.x - 8, r.GetBottom() - d.y - 40);
+  }
   p_pocketPicker->Show();
   p_pocketPicker->Raise();
   // Row 1 is shown, not applied: the box moves only on the button.
@@ -444,27 +504,84 @@ string Builder::selectPocket(int n)
       }
   }
   p_pocketSel = n;
-  if (p_pocketPicker) p_pocketPicker->select(n);
+  // The vector alone draws nothing; the viewer's selection is what shows.
+  setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+  drawPocketMarker(n);
+  if (p_pocketPicker) {
+    p_pocketPicker->select(n);
+    p_pocketPicker->setCanUse(vinaJob() != 0, "Only a Vina calculation has a search box");
+  }
   fitPocketView(n);
   getViewer().refreshRenderArea();
   return "";
 }
 
 
-// Frame the pocket and its lining; the orientation is the user's.
+// The pocket with 10 A of its surroundings on every side (at least 28 A
+// across), so it is seen in place on the protein and not filling the view;
+// the orientation is the user's.
 void Builder::fitPocketView(int n)
 {
   if (!p_pockets) return;
-  SGFragment *frag = getSG()->getFragment();
   const PocketFinder::Pocket& pk = p_pockets->pockets[n - 1];
-  SbBox3f bbox;
-  bbox.extendBy(SbVec3f((float)pk.lo[0], (float)pk.lo[1], (float)pk.lo[2]));
-  bbox.extendBy(SbVec3f((float)pk.hi[0], (float)pk.hi[1], (float)pk.hi[2]));
-  for (int a : frag->m_atomHighLight) {
-    const double *p = frag->atomRef(a)->coordinates();
-    bbox.extendBy(SbVec3f((float)p[0], (float)p[1], (float)p[2]));
+  float mid[3], half = 14.0f;
+  for (int k = 0; k < 3; k++) {
+    mid[k] = (float)((pk.lo[k] + pk.hi[k]) / 2);
+    half = std::max(half, (float)(pk.hi[k] - pk.lo[k]) / 2 + 10.0f);
   }
+  SbBox3f bbox;
+  bbox.extendBy(SbVec3f(mid[0] - half, mid[1] - half, mid[2] - half));
+  bbox.extendBy(SbVec3f(mid[0] + half, mid[1] + half, mid[2] + half));
   fitCameraToBox(getViewer(), bbox);
+}
+
+
+// The selected pocket as a cloud of its own grid points (so its shape shows)
+// inside a see-through sphere of the pocket's volume (so it shows from afar).
+// Magenta, which no atom colour is.
+void Builder::drawPocketMarker(int n)
+{
+  SGContainer *sg = getSG();
+  if (!sg) return;
+  SoSwitch *sw = sg->getPropertySwitch("PocketMarker");
+  sw->removeAllChildren();
+  if (n < 1 || !p_pockets || n > (int)p_pockets->pockets.size()) {
+    sw->whichChild = SO_SWITCH_NONE;
+    getViewer().refreshRenderArea();
+    return;
+  }
+  const PocketFinder::Pocket& pk = p_pockets->pockets[n - 1];
+  SoSeparator *sep = new SoSeparator;
+  SoLightModel *light = new SoLightModel;
+  light->model = SoLightModel::BASE_COLOR;
+  sep->addChild(light);
+  SoMaterial *dots = new SoMaterial;
+  dots->diffuseColor.setValue(1.0f, 0.0f, 0.8f);
+  sep->addChild(dots);
+  SoDrawStyle *style = new SoDrawStyle;
+  style->pointSize = 5;
+  sep->addChild(style);
+  SoCoordinate3 *c = new SoCoordinate3;
+  for (size_t i = 0; i < pk.pointCoords.size(); i++)
+    c->point.set1Value((int)i, (float)pk.pointCoords[i][0], (float)pk.pointCoords[i][1],
+                       (float)pk.pointCoords[i][2]);
+  sep->addChild(c);
+  SoPointSet *pts = new SoPointSet;
+  pts->numPoints = (int)pk.pointCoords.size();
+  sep->addChild(pts);
+  SoMaterial *glass = new SoMaterial;
+  glass->diffuseColor.setValue(1.0f, 0.0f, 0.8f);
+  glass->transparency = 0.75f;
+  sep->addChild(glass);
+  SoTranslation *at = new SoTranslation;
+  at->translation.setValue((float)pk.anchor[0], (float)pk.anchor[1], (float)pk.anchor[2]);
+  sep->addChild(at);
+  SoSphere *ball = new SoSphere;
+  ball->radius = (float)std::cbrt(3.0 * pk.volume / (4.0 * M_PI));
+  sep->addChild(ball);
+  sw->addChild(sep);
+  sw->whichChild = SO_SWITCH_ALL;
+  getViewer().refreshRenderArea();
 }
 
 

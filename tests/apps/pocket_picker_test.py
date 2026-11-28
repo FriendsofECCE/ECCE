@@ -39,11 +39,26 @@ def ligandCentroid(pdb):
     return [sum(p[k] for p in xyz) / len(xyz) for k in range(3)]
 
 
+def magenta(path):
+    """Viewer pixels of the pocket marker's magenta (opaque dots, or the see-through
+    ball over atoms); the selected lining atoms are the same hue, so this counts both."""
+    from PIL import Image
+    import numpy
+    img = Image.open(path)
+    box = bo.viewerBox(img)
+    if box is None:
+        return -1
+    p = numpy.asarray(img.convert("RGB").crop(box)).astype(int)
+    r, g, b = p[..., 0], p[..., 1], p[..., 2]
+    return int(((r > 120) & (b > 90) & (g < 0.55 * r) & (g < 0.7 * b) & (abs(r - b) < 0.45 * r)).sum())
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
     ap.add_argument("--pdb", default=os.path.join(REPO, "tests", "dock", "fixtures", "1iep.pdb"))
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--png", help="keep the pictures of pockets 1, 2 and 3 here")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
     if not shutil.which("Xvfb"):
@@ -77,6 +92,7 @@ def main():
     complexPdb(args.pdb, cplx)
     want = ligandCentroid(args.pdb)
 
+    os.makedirs(os.path.join(s.state, "png"), exist_ok=True)
     display = None
     try:
         if not s.services(True):
@@ -97,6 +113,14 @@ def main():
             ["wait 8000",
              "vinaboxinfo",
              "pockets",
+             "wait 2000",
+             "shot p1",
+             "pockets select 2",
+             "wait 2000",
+             "shot p2",
+             "pockets select 3",
+             "wait 2000",
+             "shot p3",
              "vinaboxinfo",
              "pockets select 99",
              "pockets select 2",
@@ -117,6 +141,11 @@ def main():
         check(len(vol) == len(rows) >= 1 and len(rows) <= 5, "one row per pocket, at most five")
         check(bool(m) and m.group(2) == "1" and int(m.group(4)) > 0,
               "pocket 1 is preselected and its lining is highlighted")
+        check(bool(m) and not re.search(r"lining (CL|NA|ZN|MG)\d", m.group(3)),
+              "a lining list does not lead with an ion")
+        lists = [re.search(r"centre (\S+ \S+ \S+) lining", r) for r in (m.group(3).split(" ; ") if m else [])]
+        cs = [x.group(1) for x in lists if x]
+        check(len(cs) == len(set(cs)), "no two rows are the same pocket")
         check(bool(m) and m.group(5) == "1", "the use-for-box button is enabled for Vina")
         info = re.findall(r"vinaboxinfo: drawn=(\d) auto=(\d) centre (\S+) (\S+) (\S+) size", text)
         check(len(info) == 4 and info[0][1] == "1" and info[1][1] == "1" and info[2][1] == "1",
@@ -133,6 +162,35 @@ def main():
                   "after the button the box is on pocket 2: %s vs %s" % (got, want))
         else:
             check(False, "the box sits on pocket 2")
+        # What the user sees: the pocket is drawn (magenta is in no atom's
+        # colour), and a different pocket is a different picture.
+        shots = {n: os.path.join(s.state, "png", "pocketpicker-%s.png" % n) for n in ("p1", "p2", "p3")}
+        if args.png:
+            os.makedirs(args.png, exist_ok=True)
+            for n, f in shots.items():
+                if os.path.exists(f):
+                    shutil.copy(f, os.path.join(args.png, "pocket-%s.png" % n))
+        check(all(os.path.exists(f) for f in shots.values()), "three pictures were taken")
+        if all(os.path.exists(f) for f in shots.values()):
+            for n, f in shots.items():
+                m = magenta(f)
+                check(m > 300, "pocket %s is visible as marker pixels: %d" % (n[1], m))
+            for a, b in (("p1", "p2"), ("p1", "p3"), ("p2", "p3")):
+                d = bo.differs(shots[a], shots[b])
+                check(d > 3000, "%s and %s are different pictures: %d pixels differ" % (a, b, d))
+        # A structure that is not a Vina calculation has no search box.
+        stub2 = os.path.join(work, name + ".mop")
+        open(stub2, "w").write("# placeholder\n")
+        url2, out2 = s.create(name + "m", "mopac_es", stub2, "mopac.mop", rundir,
+                              extra=("procs=2", "code=MOPAC", "pdb=" + cplx))
+        if check(url2 is not None, "a non-Vina calculation created"):
+            text2, _ = bo.runScript(s, display, env, wrappers, ["-context", url2],
+                                    ["wait 8000", "pockets", "pockets use", "quit"],
+                                    os.path.join(s.state, "png"), "pocketnovina")
+            l2 = re.findall(r"ECCE_BUILDER_SCRIPT: pockets: (.*)", text2)
+            check(bool(l2) and l2[0].rstrip().endswith("use=0"),
+                  "the search-box button is disabled for a non-Vina calculation: %s" % (l2[0][-30:] if l2 else "no picker"))
+            check("pockets use: FAIL" in text2, "pressing it anyway fails")
     finally:
         if display:
             display.__exit__(None, None, None)
