@@ -242,6 +242,15 @@ Result findPockets(const Fragment& frag, const Options& opt)
           }
         }
         p.mouthFraction = (double)mouth / pts.size();
+        // Spread stands in for fpocket's alpha-sphere density: how far the
+        // pocket's points lie from its centre.
+        double sum2 = 0;
+        for (const auto& c : p.pointCoords) {
+          double d = 0;
+          for (int k = 0; k < 3; k++) d += (c[k]-p.centre[k])*(c[k]-p.centre[k]);
+          sum2 += d;
+        }
+        p.spread = p.pointCoords.empty() ? 0.0 : std::sqrt(sum2 / p.pointCoords.size());
         double best = 1e300;
         for (const auto& c : p.pointCoords) {
           double d = 0;
@@ -287,6 +296,31 @@ Result findPockets(const Fragment& frag, const Options& opt)
                 [](const LiningResidue& a, const LiningResidue& b) {
                   return a.chain != b.chain ? a.chain < b.chain : a.number < b.number; });
     }
+  }
+  if (opt.ranking == Ranking::ByLinear && !found.empty()) {
+    // Each descriptor is min-max normalised over the pockets of THIS structure,
+    // then combined linearly: fpocket's shape, not a product of powers.
+    auto norm = [&](std::vector<double>& v) {
+      double lo = *std::min_element(v.begin(), v.end());
+      double hi = *std::max_element(v.begin(), v.end());
+      double d = hi - lo;
+      for (double& x : v) x = (d > 1e-12) ? (x - lo) / d : 0.5;
+    };
+    std::vector<double> sz, sp, vo, op;
+    for (const Pocket& p : found) {
+      sz.push_back(p.points);
+      sp.push_back(p.spread);
+      vo.push_back(p.volume);
+      // The open surface is an amount, not a proportion: a big shallow pocket
+      // is penalised more than a small one with the same open fraction.
+      op.push_back(p.mouthFraction * p.points);
+    }
+    norm(sz); norm(sp); norm(vo); norm(op);
+    for (size_t i = 0; i < found.size(); i++)
+      found[i].rankScore = opt.wSize * sz[i] + opt.wSpread * sp[i]
+                         + opt.wVolume * vo[i] + opt.wOpen * op[i];
+    std::stable_sort(found.begin(), found.end(),
+                     [](const Pocket& a, const Pocket& b) { return a.rankScore > b.rankScore; });
   }
   if (opt.ranking == Ranking::ByDescriptors) {
     for (Pocket& p : found)

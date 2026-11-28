@@ -31,7 +31,14 @@ namespace PocketFinder {
 
 enum class Ranking {
   ByVolume,       ///< enclosure-weighted volume (the default)
-  ByDescriptors   ///< that score times apolar fraction, enclosure and closedness, each to a weight
+  ByDescriptors,  ///< that score times apolar fraction, enclosure and closedness, each to a weight
+  // fpocket's live score (src/pscoring.c) is a LINEAR sum of descriptors that
+  // are min-max normalised across the pockets of the same structure, not an
+  // absolute score: that is what lets one fixed set of weights work on any
+  // protein.  The signs below are fpocket's (size and spread count for, open
+  // surface against); the magnitudes are ours, because our descriptors are
+  // scaled differently from its alpha-sphere ones.
+  ByLinear
 };
 
 struct Options {
@@ -52,6 +59,8 @@ struct Options {
   Ranking ranking = Ranking::ByVolume;
   // Exponents of the three descriptors in the alternative ranking; 0 drops one.
   double wApolar = 1.0, wEnclosure = 1.0, wMouth = 1.0;
+  /// ByLinear: weights on the per-structure normalised descriptors.
+  double wSize = 0.48, wSpread = 0.09, wVolume = 0.04, wOpen = -0.40;
 };
 
 struct LiningResidue {
@@ -70,6 +79,7 @@ struct Pocket {
   double score = 0;                ///< enclosure-weighted volume; the default ranking key
   double apolarFraction = 0;       ///< lining atoms that are C or S, 0..1
   double mouthFraction = 0;        ///< pocket points open to free space on a face, 0..1; low = closed
+  double spread = 0;               ///< RMS distance of the points from the centre, Angstrom
   double rankScore = 0;            ///< the key actually used for ordering under Options::ranking
   std::vector<std::array<double,3>> pointCoords;
   std::vector<LiningResidue> lining; ///< sorted by chain, number

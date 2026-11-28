@@ -3,7 +3,8 @@
 //   ecce-pockets FILE.pdb [--spacing A] [--margin A] [--probe A] [--max-ray A]
 //        [--min-score N] [--min-volume A3] [--lining A] [--top N]
 //        [--keep-water] [--keep-ligands] [--threads N]
-//        [--rank volume|descriptors] [--w-apolar X] [--w-enclosure X] [--w-mouth X]
+//        [--rank volume|descriptors|linear] [--w-apolar X] [--w-enclosure X] [--w-mouth X]
+//        [--w-size X] [--w-spread X] [--w-volume X] [--w-open X]
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -36,9 +37,14 @@ int main(int argc, char **argv)
       string v = argv[++i];
       if (v == "volume") o.ranking = PocketFinder::Ranking::ByVolume;
       else if (v == "descriptors") o.ranking = PocketFinder::Ranking::ByDescriptors;
-      else { cerr << "--rank is volume or descriptors\n"; return 2; }
+      else if (v == "linear") o.ranking = PocketFinder::Ranking::ByLinear;
+      else { cerr << "--rank is volume, descriptors or linear\n"; return 2; }
     }
     else if (a == "--w-apolar" && more) o.wApolar = atof(argv[++i]);
+    else if (a == "--w-size" && more) o.wSize = atof(argv[++i]);
+    else if (a == "--w-spread" && more) o.wSpread = atof(argv[++i]);
+    else if (a == "--w-volume" && more) o.wVolume = atof(argv[++i]);
+    else if (a == "--w-open" && more) o.wOpen = atof(argv[++i]);
     else if (a == "--w-enclosure" && more) o.wEnclosure = atof(argv[++i]);
     else if (a == "--w-mouth" && more) o.wMouth = atof(argv[++i]);
     else if (a == "--keep-water") o.ignoreWater = false;
@@ -50,7 +56,8 @@ int main(int argc, char **argv)
     cerr << "usage: ecce-pockets FILE.pdb [--spacing A] [--margin A] [--probe A] [--max-ray A]\n"
             "         [--min-score N] [--min-volume A3] [--lining A] [--top N]\n"
             "         [--keep-water] [--keep-ligands] [--threads N]\n"
-            "         [--rank volume|descriptors] [--w-apolar X] [--w-enclosure X] [--w-mouth X]\n";
+            "         [--rank volume|descriptors|linear] [--w-apolar X] [--w-enclosure X] [--w-mouth X]\n"
+            "         [--w-size X] [--w-spread X] [--w-volume X] [--w-open X]\n";
     return 2;
   }
   ifstream in(file);
