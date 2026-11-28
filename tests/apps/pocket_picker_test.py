@@ -92,6 +92,7 @@ def main():
     complexPdb(args.pdb, cplx)
     want = ligandCentroid(args.pdb)
 
+    os.makedirs(os.path.join(s.state, "png"), exist_ok=True)
     display = None
     try:
         if not s.services(True):
