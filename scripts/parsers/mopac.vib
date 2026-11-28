@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -51,275 +51,220 @@
 # match the DESCRIPTION section's own spelling) and the frequencies.
 #
 # The modes are rotated into the stored geometry's frame, see
-# rotateModesToInputFrame below.
+# rotate_modes below.
 #
 # MOPAC lists only the genuine 3N-6 (3N-5) modes in this block -- no
 # near-zero translation/rotation rows to filter, unlike ORCA/NWChem.
 #
 ################################################################################
 
-$| = 1;
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+import math
+import os
+import re
+import sys
+from xtb_parse import configure_streams, fields, number
 
-my %matrix;   # $matrix{row}{mode} = displacement; row/mode both 0-based
-my %freq;     # $freq{mode} = frequency
-my %sym;      # $sym{mode}  = symmetry label
-my $nrows = 0;
-my $nmodes = 0;
-
-my @modeIdx = ();
-my $expect = 0;   # 1 = next non-blank line is symmetry labels,
-                  # 2 = next non-blank line is frequencies
-
-while (<STDIN>) {
-  chomp;
-  if (/^\s*Root No\.\s+(\d+(?:\s+\d+)*)\s*$/) {
-    @modeIdx = split(' ', $1);
-    $nmodes = $modeIdx[$#modeIdx] if ($modeIdx[$#modeIdx] > $nmodes);
-    $expect = 1;
-    next;
-  }
-  next unless (@modeIdx);
-  next if (/^\s*$/);
-
-  if ($expect == 1) {
+configure_streams()
+# Keep original bytes for verbatim labels; UTF-8 replacement is for parsing.
+key = sys.argv[1] if len(sys.argv) > 1 else ''
+# matrix[row, mode] = displacement; row/mode both 0-based
+# freq[mode] = frequency
+# sym[mode] = symmetry label
+matrix, freq, sym = {}, {}, {}
+nrows = nmodes = expect = 0
+# 1 = next non-blank line is symmetry labels,
+# 2 = next non-blank line is frequencies
+mode_idx = []
+for raw in sys.stdin.buffer:
+    line = raw.decode('utf-8', 'replace')
+    line = line.rstrip('\n')
+    m = re.search(r'^\s*Root No\.\s+(\d+(?:\s+\d+)*)\s*$', line, re.ASCII)
+    if m:
+        mode_idx = [number(x, integer=True) for x in fields(m[1])]
+        nmodes = max(nmodes, mode_idx[-1])
+        expect = 1
+        continue
+    if not mode_idx or re.search(r'^\s*$', line, re.ASCII):
+        continue
     # "  1 A1      1 B1      1 E   ..." -- number/irrep pairs
-    my @tok = split(' ', $_);
-    for my $j (0 .. $#modeIdx) {
-      last if ((2 * $j + 1) > $#tok);
-      $sym{$modeIdx[$j] - 1} = $tok[2 * $j] . $tok[2 * $j + 1];
-    }
-    $expect = 2;
-    next;
-  }
-  if ($expect == 2) {
-    my @vals = split(' ', $_);
-    for my $j (0 .. $#modeIdx) {
-      last if ($j > $#vals);
-      $freq{$modeIdx[$j] - 1} = $vals[$j];
-    }
-    $expect = 0;
-    next;
-  }
+    if expect == 1:
+        tok = fields(raw.decode('latin1'))
+        for j in range(min(len(mode_idx), len(tok)//2)):
+            sym[mode_idx[j]-1] = tok[2*j]+tok[2*j+1]
+        expect = 2
+        continue
+    if expect == 2:
+        for j, value in enumerate(fields(raw.decode('latin1'))[:len(mode_idx)]):
+            freq[mode_idx[j]-1] = value
+        expect = 0
+        continue
+    # displacement row: leading integer row index, then one value per mode
+    # in the current column group
+    m = re.search(r'^\s*(\d+)\s+((?:-?\d+\.\d+\s*)+)$', line, re.ASCII)
+    if m:
+        row = number(m[1], integer=True)-1
+        for j, value in enumerate(fields(m[2])[:len(mode_idx)]):
+            matrix[row, mode_idx[j]-1] = number(value)
+        nrows = max(nrows, row+1)
+natoms = nrows//3
+if natoms < 1 or nmodes < 1:
+    sys.exit(0)
 
-  # displacement row: leading integer row index, then one value per mode
-  # in the current column group
-  if (/^\s*(\d+)\s+((?:-?\d+\.\d+\s*)+)$/) {
-    my $row = $1 - 1;
-    my @vals = split(' ', $2);
-    for my $j (0 .. $#modeIdx) {
-      last if ($j > $#vals);
-      $matrix{$row}{$modeIdx[$j] - 1} = $vals[$j];
-    }
-    $nrows = $row + 1 if (($row + 1) > $nrows);
-  }
-}
-
-my $natoms = int($nrows / 3);
-exit(0) if ($natoms < 1 || $nmodes < 1);
-
-rotateModesToInputFrame();
-
-# ---- VIBFREQ -----------------------------------------------------------
-print "key: VIBFREQ\n";
-print "size:\n$nmodes\n";
-print "rowlabels:\n";
-for my $i (1 .. $nmodes) {
-  print " $i ";
-  print "\n" if (($i % 10) == 0);
-}
-print "\n" if (($nmodes % 10) != 0);
-print "values:\n";
-for my $i (1 .. $nmodes) {
-  my $f = $freq{$i - 1};
-  $f = 0.0 if (!defined($f));
-  print " $f";
-  print "\n" if (($i % 10) == 0);
-}
-print "\n" if (($nmodes % 10) != 0);
-print "units:\ncm-1\n";
-print "END\n";
-
-# ---- VIBSYM ------------------------------------------------------------
-# Only published if MOPAC labeled every mode, so it can never come back
-# shorter than VIBFREQ.
-my $haveAllSyms = 1;
-for my $i (0 .. $nmodes - 1) {
-  $haveAllSyms = 0 if (!defined($sym{$i}));
-}
-if ($haveAllSyms) {
-  print "key: VIBSYM\n";
-  print "size:\n$nmodes\n";
-  print "values:\n";
-  for my $i (1 .. $nmodes) {
-    print " $sym{$i - 1}";
-    print "\n" if (($i % 10) == 0);
-  }
-  print "\n" if (($nmodes % 10) != 0);
-  print "END\n";
-}
-
-# ---- VIB ---------------------------------------------------------------
-print "key: VIB\n";
-print "size:\n$nmodes $natoms 3\n";
-print "vectorlabels:\n";
-for my $i (1 .. $nmodes) {
-  print " NA ";
-  print "\n" if (($i % 10) == 0);
-}
-print "\nrowlabels:\n";
-for my $i (1 .. $natoms) {
-  print " $i ";
-  print "\n" if (($i % 10) == 0);
-}
-print "\ncolumnlabels:\nX Y Z\n";
-print "values:\n";
-for my $m (0 .. $nmodes - 1) {
-  for my $a (0 .. $natoms - 1) {
-    for my $c (0 .. 2) {
-      my $v = $matrix{$a * 3 + $c}{$m};
-      $v = 0.0 if (!defined($v));
-      printf("%.15e ", $v);
-    }
-    print "\n";
-  }
-}
-print "units:\nAngstrom\n";
-print "END\n";
-exit(0);
 
 # A FORCE run prints its modes in "ORIENTATION OF MOLECULE IN FORCE
-# CALCULATION" (mopac.forceframe leaves it in $key/mopacForceGeom), not in
+# CALCULATION" (mopac.forceframe leaves it in key/mopacForceGeom), not in
 # the frame of the stored geometry (mopac.geomtrace leaves that in
-# $key/mopacInputGeom), so the arrows would point the wrong way.  Rotate the
+# key/mopacInputGeom), so the arrows would point the wrong way.  Rotate the
 # modes by the proper rotation that fits the one frame onto the other (Horn's
 # quaternion method).
-sub readGeom {
-  my ($file) = @_;
-  my @rows;
-  return @rows unless (open(AUXFILE, "<" . $file));
-  while (<AUXFILE>) {
-    my @f = split(' ', $_);
-    push(@rows, [@f]) if (@f == 4);
-  }
-  close(AUXFILE);
-  return @rows;
-}
+def read_geom(file):
+    try:
+        with open(file, encoding='utf-8', errors='replace', newline='\n') as stream:
+            return [f for f in (fields(line) for line in stream) if len(f) == 4]
+    except OSError:
+        return []
+
 
 # Both frames come from side files of the other parse scripts in this job
 # directory.  When they are not there, or do not fit, the modes would be drawn
 # in the wrong frame without a sign of it, so say so and store nothing: the
 # exit status reaches the job's activity log as a parse error.
-sub frameError {
-  my ($why) = @_;
-  print STDERR "mopac.vib: $why; the normal modes are not stored because they "
-             . "would be drawn in a different orientation than the structure\n";
-  exit(1);
-}
+def frame_error(why):
+    sys.stderr.write('mopac.vib: {}; the normal modes are not stored because they '
+                     'would be drawn in a different orientation than the structure\n'.format(why))
+    sys.exit(1)
 
-sub rotateModesToInputFrame {
-  my @in = readGeom($key . "/mopacInputGeom");
-  my @orient = readGeom($key . "/mopacForceGeom");
-  unlink($key . "/mopacInputGeom", $key . "/mopacForceGeom");
-  frameError("mopac.geomtrace left no geometry in the job directory (the parse "
-           . "scripts do not share one)") if (!@in);
-  # MOPAC printed no force orientation: the modes are in the input frame.
-  return if (!@orient);
-  my $n = scalar(@orient);
-  frameError("the geometry has " . scalar(@in) . " atoms and the force "
-           . "orientation $n, for $nrows displacement rows")
-    if (scalar(@in) != $n || $n * 3 != $nrows);
-  for my $i (0 .. $n - 1) {
-    frameError("atom " . ($i + 1) . " is " . $in[$i][0] . " in the geometry and "
-             . $orient[$i][0] . " in the force orientation")
-      if (lc($in[$i][0]) ne lc($orient[$i][0]));
-  }
-
-  my (@ca, @cb);
-  for my $i (0 .. $n - 1) {
-    for my $c (0 .. 2) {
-      $ca[$c] += $orient[$i][$c + 1] / $n;
-      $cb[$c] += $in[$i][$c + 1] / $n;
-    }
-  }
-  my @s;   # s[a][b] = sum a_a * b_b, a = force frame, b = input frame
-  for my $i (0 .. $n - 1) {
-    for my $a (0 .. 2) {
-      for my $b (0 .. 2) {
-        $s[$a][$b] += ($orient[$i][$a + 1] - $ca[$a]) * ($in[$i][$b + 1] - $cb[$b]);
-      }
-    }
-  }
-  my @nm = (
-    [$s[0][0] + $s[1][1] + $s[2][2], $s[1][2] - $s[2][1], $s[2][0] - $s[0][2], $s[0][1] - $s[1][0]],
-    [$s[1][2] - $s[2][1], $s[0][0] - $s[1][1] - $s[2][2], $s[0][1] + $s[1][0], $s[2][0] + $s[0][2]],
-    [$s[2][0] - $s[0][2], $s[0][1] + $s[1][0], -$s[0][0] + $s[1][1] - $s[2][2], $s[1][2] + $s[2][1]],
-    [$s[0][1] - $s[1][0], $s[2][0] + $s[0][2], $s[1][2] + $s[2][1], -$s[0][0] - $s[1][1] + $s[2][2]]);
-  my @q = largestEigenvector(@nm);
-  my ($w, $x, $y, $z) = @q;
-  my @r = (
-    [$w*$w + $x*$x - $y*$y - $z*$z, 2*($x*$y - $w*$z), 2*($x*$z + $w*$y)],
-    [2*($x*$y + $w*$z), $w*$w - $x*$x + $y*$y - $z*$z, 2*($y*$z - $w*$x)],
-    [2*($x*$z - $w*$y), 2*($y*$z + $w*$x), $w*$w - $x*$x - $y*$y + $z*$z]);
-
-  # Not the same structure (or a mirror image).
-  my $sq = 0;
-  for my $i (0 .. $n - 1) {
-    for my $a (0 .. 2) {
-      my $v = $cb[$a];
-      for my $b (0 .. 2) { $v += $r[$a][$b] * ($orient[$i][$b + 1] - $ca[$b]); }
-      $sq += ($v - $in[$i][$a + 1]) ** 2;
-    }
-  }
-  frameError("the force orientation is not the stored structure rotated "
-           . "(rms " . sqrt($sq / $n) . " A)") if (sqrt($sq / $n) > 0.01);
-
-  for my $m (0 .. $nmodes - 1) {
-    for my $i (0 .. $n - 1) {
-      my @d = map { $matrix{$i * 3 + $_}{$m} || 0.0 } (0 .. 2);
-      for my $a (0 .. 2) {
-        $matrix{$i * 3 + $a}{$m} = $r[$a][0] * $d[0] + $r[$a][1] * $d[1] + $r[$a][2] * $d[2];
-      }
-    }
-  }
-}
 
 # Jacobi iteration on a symmetric 4x4 matrix; the eigenvector of the largest
 # eigenvalue, as (w, x, y, z).
-sub largestEigenvector {
-  my @a = map { [@$_] } @_;
-  my @v = map { my $i = $_; [map { $_ == $i ? 1.0 : 0.0 } (0 .. 3)] } (0 .. 3);
-  for my $sweep (1 .. 60) {
-    my $off = 0;
-    for my $p (0 .. 2) { for my $q ($p + 1 .. 3) { $off += $a[$p][$q] ** 2; } }
-    last if ($off < 1e-30);
-    for my $p (0 .. 2) {
-      for my $q ($p + 1 .. 3) {
-        next if (abs($a[$p][$q]) < 1e-300);
-        my $theta = ($a[$q][$q] - $a[$p][$p]) / (2 * $a[$p][$q]);
-        my $t = ($theta >= 0 ? 1 : -1) / (abs($theta) + sqrt($theta * $theta + 1));
-        my $c = 1 / sqrt($t * $t + 1);
-        my $sn = $t * $c;
-        for my $k (0 .. 3) {
-          my ($akp, $akq) = ($a[$k][$p], $a[$k][$q]);
-          $a[$k][$p] = $c * $akp - $sn * $akq;
-          $a[$k][$q] = $sn * $akp + $c * $akq;
-        }
-        for my $k (0 .. 3) {
-          my ($apk, $aqk) = ($a[$p][$k], $a[$q][$k]);
-          $a[$p][$k] = $c * $apk - $sn * $aqk;
-          $a[$q][$k] = $sn * $apk + $c * $aqk;
-        }
-        for my $k (0 .. 3) {
-          my ($vkp, $vkq) = ($v[$k][$p], $v[$k][$q]);
-          $v[$k][$p] = $c * $vkp - $sn * $vkq;
-          $v[$k][$q] = $sn * $vkp + $c * $vkq;
-        }
-      }
-    }
-  }
-  my $best = 0;
-  for my $i (1 .. 3) { $best = $i if ($a[$i][$i] > $a[$best][$best]); }
-  return map { $v[$_][$best] } (0 .. 3);
-}
+def largest_eigenvector(rows):
+    a = [row[:] for row in rows]
+    v = [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
+    for sweep in range(60):
+        off = 0.0
+        for p in range(3):
+            for q in range(p+1,4):
+                off += a[p][q]**2
+        if off < 1e-30:
+            break
+        for p in range(3):
+            for q in range(p+1,4):
+                if abs(a[p][q]) < 1e-300:
+                    continue
+                theta = (a[q][q]-a[p][p])/(2*a[p][q])
+                t = (1 if theta >= 0 else -1)/(abs(theta)+math.sqrt(theta*theta+1))
+                c = 1/math.sqrt(t*t+1)
+                sn = t*c
+                for k in range(4):
+                    akp, akq = a[k][p], a[k][q]
+                    a[k][p], a[k][q] = c*akp-sn*akq, sn*akp+c*akq
+                for k in range(4):
+                    apk, aqk = a[p][k], a[q][k]
+                    a[p][k], a[q][k] = c*apk-sn*aqk, sn*apk+c*aqk
+                for k in range(4):
+                    vkp, vkq = v[k][p], v[k][q]
+                    v[k][p], v[k][q] = c*vkp-sn*vkq, sn*vkp+c*vkq
+    best = 0
+    for i in range(1,4):
+        if a[i][i] > a[best][best]:
+            best = i
+    return [v[i][best] for i in range(4)]
+
+
+def rotate_modes():
+    paths = [os.path.join(key, name) for name in ('mopacInputGeom','mopacForceGeom')]
+    inp, orient = [read_geom(path) for path in paths]
+    for path in paths:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    if not inp:
+        frame_error('mopac.geomtrace left no geometry in the job directory (the parse scripts do not share one)')
+    # MOPAC printed no force orientation: the modes are in the input frame.
+    if not orient:
+        return
+    n = len(orient)
+    if len(inp) != n or n*3 != nrows:
+        frame_error('the geometry has {} atoms and the force orientation {}, for {} displacement rows'.format(len(inp), n, nrows))
+    for i in range(n):
+        # Perl lc operates on the original bytes, so only fold ASCII here.
+        fold = lambda s: s.translate(str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'))
+        if fold(inp[i][0]) != fold(orient[i][0]):
+            frame_error('atom {} is {} in the geometry and {} in the force orientation'.format(i+1, inp[i][0], orient[i][0]))
+    ca, cb = [0.0]*3, [0.0]*3
+    for i in range(n):
+        for c in range(3):
+            ca[c] += number(orient[i][c+1])/n
+            cb[c] += number(inp[i][c+1])/n
+    # s[a][b] = sum a_a * b_b, a = force frame, b = input frame
+    s = [[0.0]*3 for _ in range(3)]
+    for i in range(n):
+        for a in range(3):
+            for b in range(3):
+                s[a][b] += (number(orient[i][a+1])-ca[a])*(number(inp[i][b+1])-cb[b])
+    nm = [
+        [s[0][0]+s[1][1]+s[2][2], s[1][2]-s[2][1], s[2][0]-s[0][2], s[0][1]-s[1][0]],
+        [s[1][2]-s[2][1], s[0][0]-s[1][1]-s[2][2], s[0][1]+s[1][0], s[2][0]+s[0][2]],
+        [s[2][0]-s[0][2], s[0][1]+s[1][0], -s[0][0]+s[1][1]-s[2][2], s[1][2]+s[2][1]],
+        [s[0][1]-s[1][0], s[2][0]+s[0][2], s[1][2]+s[2][1], -s[0][0]-s[1][1]+s[2][2]]]
+    w,x,y,z = largest_eigenvector(nm)
+    r = [[w*w+x*x-y*y-z*z, 2*(x*y-w*z), 2*(x*z+w*y)],
+         [2*(x*y+w*z), w*w-x*x+y*y-z*z, 2*(y*z-w*x)],
+         [2*(x*z-w*y), 2*(y*z+w*x), w*w-x*x-y*y+z*z]]
+    # Not the same structure (or a mirror image).
+    sq = 0.0
+    for i in range(n):
+        for a in range(3):
+            value = cb[a]
+            for b in range(3):
+                value += r[a][b]*(number(orient[i][b+1])-ca[b])
+            sq += (value-number(inp[i][a+1]))**2
+    rms = math.sqrt(sq/n)
+    if rms > 0.01:
+        frame_error('the force orientation is not the stored structure rotated (rms {} A)'.format(format(rms, '.15g')))
+    for m in range(nmodes):
+        for i in range(n):
+            d = [(matrix.get((i*3+c,m), 0.0) or 0.0) for c in range(3)]
+            for a in range(3):
+                matrix[i*3+a,m] = r[a][0]*d[0]+r[a][1]*d[1]+r[a][2]*d[2]
+
+
+# ---- VIBFREQ -----------------------------------------------------------
+rotate_modes()
+print('key: VIBFREQ\nsize:\n{}\nrowlabels:'.format(nmodes))
+for i in range(1,nmodes+1):
+    print(' {} '.format(i), end='\n' if i % 10 == 0 else '')
+if nmodes % 10:
+    print()
+print('values:')
+for i in range(1,nmodes+1):
+    sys.stdout.flush()
+    sys.stdout.buffer.write((' '+freq.get(i-1,'0')+('\n' if i % 10 == 0 else '')).encode('latin1'))
+if nmodes % 10:
+    print()
+print('units:\ncm-1\nEND')
+# ---- VIBSYM ------------------------------------------------------------
+# Only published if MOPAC labeled every mode, so it can never come back
+# shorter than VIBFREQ.
+if all(i in sym for i in range(nmodes)):
+    print('key: VIBSYM\nsize:\n{}\nvalues:'.format(nmodes))
+    for i in range(1,nmodes+1):
+        sys.stdout.flush()
+        sys.stdout.buffer.write((' '+sym[i-1]+('\n' if i % 10 == 0 else '')).encode('latin1'))
+    if nmodes % 10:
+        print()
+    print('END')
+# ---- VIB ---------------------------------------------------------------
+print('key: VIB\nsize:\n{} {} 3\nvectorlabels:'.format(nmodes,natoms))
+for i in range(1,nmodes+1):
+    print(' NA ', end='\n' if i % 10 == 0 else '')
+print('\nrowlabels:')
+for i in range(1,natoms+1):
+    print(' {} '.format(i), end='\n' if i % 10 == 0 else '')
+print('\ncolumnlabels:\nX Y Z\nvalues:')
+for m in range(nmodes):
+    for a in range(natoms):
+        print(''.join('%.15e ' % matrix.get((a*3+c,m), 0.0) for c in range(3)))
+print('units:\nAngstrom\nEND')

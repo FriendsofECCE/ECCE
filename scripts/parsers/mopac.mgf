@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -59,202 +59,166 @@
 #
 ################################################################################
 
-$| = 1;
 
-use constant EV_PER_HARTREE => 27.211386245988;
+import re
+import sys
+from xtb_parse import configure_streams, fields, number
 
-my @lines;
-while (<STDIN>) { chomp; push(@lines, $_); }
-
-exit(0) if (!@lines);
-
+configure_streams()
+# Keep original bytes for verbatim labels; UTF-8 replacement is for parsing.
+EV_PER_HARTREE = 27.211386245988
+raw_lines = list(sys.stdin.buffer)
+lines = [raw.decode('utf-8', 'replace').rstrip('\n') for raw in raw_lines]
+if not lines:
+    sys.exit(0)
 #  Line 1 begins with the atom count.
-my $natoms = 0;
-$natoms = $1 if ($lines[0] =~ /^\s*(\d+)\s/);
-exit(0) if ($natoms <= 0);
+m = re.search(r'^\s*(\d+)\s', lines[0], re.ASCII)
+natoms = number(m[1], integer=True) if m else 0
+if natoms <= 0:
+    sys.exit(0)
 
-#  Coordinates then exponents, one line each per atom.  The number of
-#  basis functions is not stated anywhere, so it is taken from the
-#  coefficient count of the first orbital instead.
-my $idx = 1 + 2 * $natoms;
+
+def at(i):
+    return lines[i] if i < len(lines) else ''
+
+
+def column(row, i):
+    return row[i] if i < len(row) else ''
+
 
 #  Atomic number from the coordinate lines, Slater exponents from the
 #  exponent lines that follow them.
-my (@atomicNumber, @zeta);
-for my $a (0 .. $natoms - 1) {
-  my @c = split(' ', $lines[1 + $a]);
-  push(@atomicNumber, $c[0]);
-  my @z = split(' ', $lines[1 + $natoms + $a]);
-  push(@zeta, [ @z[0 .. 2] ]);
-}
-
-my (@occ, @eng, @sym, @coeff);
-while ($idx <= $#lines) {
-  my $line = $lines[$idx];
-  if ($line =~ /^\s*ORBITAL\s+(\S+)\s+(\S+)\s+(-?[\d.]+)\s*$/) {
-    my ($o, $s, $e) = ($1, $2, $3);
-    #  "1a1" -> "a1"; "2a''" -> "a''".  A label that is nothing but the
-    #  irrep is left alone.
-    $s =~ s/^\d+//;
-    push(@occ, $o);
-    push(@eng, $e / EV_PER_HARTREE);
-    push(@sym, $s);
-    push(@coeff, []);
-    $idx++;
-    #  Coefficients run until the next line that is not purely numbers.
-    #
-    #  Terminating on a whitelist of what a coefficient line looks like,
-    #  rather than a blacklist of what follows, because more follows than
-    #  is obvious: after the last orbital MOPAC writes an
-    #  "INVERSE_MATRIX[6x6]=" block of the same D-notation numbers, and a
-    #  loop that stopped only at "ORBITAL" or "Keywords:" swallowed all
-    #  of it into the final orbital -- 27 coefficients where the other
-    #  five had 6.  That then failed the rectangular check below and the
-    #  script emitted nothing at all, silently.
-    while ($idx <= $#lines &&
-           $lines[$idx] =~ /^[-+\s\d.DdEe]+$/ &&
-           $lines[$idx] =~ /\d[DdEe][-+]?\d/) {
-      my $text = $lines[$idx];
-      #  Fortran D exponents, and values packed without separators:
-      #  "-0.63614535D-01-0.45803202D-14" is two numbers, not one.
-      while ($text =~ /(-?\d*\.\d+[DdEe][-+]?\d+)/g) {
-        my $v = $1;
-        $v =~ s/[Dd]/e/;
-        push(@{$coeff[-1]}, $v + 0);
-      }
-      $idx++;
-    }
-    next;
-  }
-  $idx++;
-}
-
-my $nmo = scalar(@eng);
-exit(0) if ($nmo == 0);
-
-my $nbas = scalar(@{$coeff[0]});
-exit(0) if ($nbas == 0);
+atomic_number, zeta = [], []
+for a in range(natoms):
+    atomic_number.append(column(fields(at(1+a)), 0))
+    zeta.append([column(fields(at(1+natoms+a)), i) for i in range(3)])
+occ, eng, sym, coeff = [], [], [], []
+#  Coordinates then exponents, one line each per atom.  The number of
+#  basis functions is not stated anywhere, so it is taken from the
+#  coefficient count of the first orbital instead.
+idx = 1 + 2*natoms
+# Adding zero reproduces Perl's coercion of a textual negative zero.
+numeric = r'(-?\d*\.\d+[DdEe][-+]?\d+)'
+while idx < len(lines):
+    m = re.search(r'^\s*ORBITAL\s+(\S+)\s+(\S+)\s+(-?[\d.]+)\s*$', lines[idx], re.ASCII)
+    if m:
+        occ.append(m[1])
+        #  "1a1" -> "a1"; "2a''" -> "a''".  A label that is nothing but the
+        #  irrep is left alone.
+        raw_sym = fields(raw_lines[idx].decode('latin1'))[2]
+        sym.append(re.sub(r'^\d+', '', raw_sym, flags=re.ASCII))
+        eng.append(number(m[3]) / EV_PER_HARTREE)
+        coeff.append([])
+        idx += 1
+        #  Coefficients run until the next line that is not purely numbers.
+        #
+        #  Terminating on a whitelist of what a coefficient line looks like,
+        #  rather than a blacklist of what follows, because more follows than
+        #  is obvious: after the last orbital MOPAC writes an
+        #  "INVERSE_MATRIX[6x6]=" block of the same D-notation numbers, and a
+        #  loop that stopped only at "ORBITAL" or "Keywords:" swallowed all
+        #  of it into the final orbital -- 27 coefficients where the other
+        #  five had 6.  That then failed the rectangular check below and the
+        #  script emitted nothing at all, silently.
+        while (idx < len(lines) and
+               re.search(r'^[-+\s\d.DdEe]+$', lines[idx], re.ASCII) and
+               re.search(r'\d[DdEe][-+]?\d', lines[idx], re.ASCII)):
+            #  Fortran D exponents, and values packed without separators:
+            #  "-0.63614535D-01-0.45803202D-14" is two numbers, not one.
+            for value in re.findall(numeric, lines[idx], re.ASCII):
+                coeff[-1].append(number(re.sub('[Dd]', 'e', value, flags=re.ASCII)) + 0.0)
+            idx += 1
+        continue
+    idx += 1
+nmo = len(eng)
+if not nmo:
+    sys.exit(0)
+nbas = len(coeff[0])
 #  Every orbital must have the same number of coefficients, or the table
 #  is not rectangular and PropTable rejects it on load with "input vector
 #  length does not match rows*columns" -- which presents as the Orbitals
 #  panel refusing to compute, not as a parse error.
-foreach my $c (@coeff) {
-  exit(0) if (scalar(@$c) != $nbas);
-}
-
+if not nbas or any(len(row) != nbas for row in coeff):
+    sys.exit(0)
 #  UHF writes the alpha set then the beta set into the same file, so twice
 #  the basis size means both are present.
-my $half = ($nmo == 2 * $nbas) ? $nbas : $nmo;
-
+half = nbas if nmo == 2*nbas else nmo
 #  Back-transform out of MOPAC's orthonormalised basis.  The block is a
 #  lower triangle, row by row.  Left alone if it is absent or the wrong
 #  size: a wrong transform is worse than none, and the untransformed
 #  coefficients still carry the energies and occupancies.
-my @sinvhalf;
-my $inInverse = 0;
-my @tri;
-foreach my $line (@lines) {
-  if ($line =~ /INVERSE_MATRIX\[(\d+)x(\d+)\]/) {
-    $inInverse = ($1 == $nbas && $2 == $nbas);
-    next;
-  }
-  next if (!$inInverse);
-  last if ($line =~ /^\s*Keywords:/);
-  while ($line =~ /(-?\d*\.\d+[DdEe][-+]?\d+)/g) {
-    my $v = $1;
-    $v =~ s/[Dd]/e/;
-    push(@tri, $v + 0);
-  }
-}
+tri = []
+in_inverse = False
+for line in lines:
+    m = re.search(r'INVERSE_MATRIX\[(\d+)x(\d+)\]', line, re.ASCII)
+    if m:
+        in_inverse = number(m[1]) == nbas and number(m[2]) == nbas
+        continue
+    if not in_inverse:
+        continue
+    if re.search(r'^\s*Keywords:', line, re.ASCII):
+        break
+    for value in re.findall(numeric, line, re.ASCII):
+        tri.append(number(re.sub('[Dd]', 'e', value, flags=re.ASCII)) + 0.0)
+if len(tri) == nbas*(nbas+1)//2:
+    matrix = [[0.0]*nbas for _ in range(nbas)]
+    k = 0
+    for i in range(nbas):
+        for j in range(i+1):
+            matrix[i][j] = matrix[j][i] = tri[k]
+            k += 1
+    transformed = []
+    for row in coeff:
+        out = []
+        for i in range(nbas):
+            total = 0.0
+            for j in range(nbas):
+                total += matrix[i][j]*row[j]
+            out.append(total)
+        transformed.append(out)
+    coeff = transformed
 
-if (scalar(@tri) == $nbas * ($nbas + 1) / 2) {
-  my $k = 0;
-  for my $i (0 .. $nbas - 1) {
-    for my $j (0 .. $i) {
-      $sinvhalf[$i][$j] = $tri[$k];
-      $sinvhalf[$j][$i] = $tri[$k];
-      $k++;
-    }
-  }
-  foreach my $row (@coeff) {
-    my @out;
-    for my $i (0 .. $nbas - 1) {
-      my $sum = 0;
-      for my $j (0 .. $nbas - 1) { $sum += $sinvhalf[$i][$j] * $row->[$j]; }
-      push(@out, $sum);
-    }
-    @$row = @out;
-  }
-}
 
-sub emitSet {
-  my ($from, $count, $moKey, $engKey, $occKey, $symKey) = @_;
-  return if ($count <= 0);
+def emit(start, count, mo_key, eng_key, occ_key, sym_key):
+    if count <= 0:
+        return
+    for key, values, fmt, units in ((eng_key, eng, '%.8f ', 'Hartree'),
+                                    (occ_key, occ, '%.4f ', 'electrons')):
+        print('key: {}\nsize:\n{}\nvalues:'.format(key, count))
+        print(''.join(fmt % number(str(x)) for x in values[start:start+count]))
+        print('units:\n{}\nEND'.format(units))
+    #  Without symmetry (no point group found) MOPAC writes only the index
+    #  ("ORBITAL 2 1"), which leaves no irrep: write no ORBSYM rather than
+    #  an empty one.
+    labels = sym[start:start+count]
+    if all(label != '' for label in labels):
+        print('key: {}\nsize:\n{}\nrowlabels:'.format(sym_key, count))
+        print(''.join(' {} '.format(i) for i in range(1,count+1)))
+        print('values:')
+        sys.stdout.flush()
+        sys.stdout.buffer.write((' '.join(labels)+'\n').encode('latin1'))
+        print('END')
+    print('key: {}\nsize:\n{} {}\nrowlabels:'.format(mo_key, count, nbas))
+    for i in range(1,count+1):
+        print('MO-{} '.format(i), end='\n' if i % 8 == 0 else '')
+    print('\ncolumnlabels:')
+    for i in range(1,nbas+1):
+        print('BasFun-{} '.format(i), end='\n' if i % 6 == 0 else '')
+    print('\nvalues:')
+    for row in coeff[start:start+count]:
+        print(''.join('%.8f ' % x for x in row))
+    print('END')
 
-  print "key: $engKey\n";
-  print "size:\n$count\n";
-  print "values:\n";
-  printf("%.8f ", $eng[$from + $_]) foreach (0 .. $count - 1);
-  print "\nunits:\nHartree\n";
-  print "END\n";
-
-  print "key: $occKey\n";
-  print "size:\n$count\n";
-  print "values:\n";
-  printf("%.4f ", $occ[$from + $_]) foreach (0 .. $count - 1);
-  print "\nunits:\nelectrons\n";
-  print "END\n";
-
-  #  Without symmetry (no point group found) MOPAC writes only the index
-  #  ("ORBITAL 2 1"), which leaves no irrep: write no ORBSYM rather than
-  #  an empty one.
-  if (!grep { $_ eq "" } @sym[$from .. $from + $count - 1]) {
-    print "key: $symKey\n";
-    print "size:\n$count\n";
-    print "rowlabels:\n";
-    print " " . ($_ + 1) . " " foreach (0 .. $count - 1);
-    print "\nvalues:\n";
-    print join(" ", @sym[$from .. $from + $count - 1]), "\n";
-    print "END\n";
-  }
-
-  print "key: $moKey\n";
-  print "size:\n$count $nbas\n";
-  print "rowlabels:\n";
-  for my $m (1 .. $count) {
-    print "MO-$m ";
-    print "\n" if (($m % 8) == 0);
-  }
-  print "\ncolumnlabels:\n";
-  for my $b (1 .. $nbas) {
-    print "BasFun-$b ";
-    print "\n" if (($b % 6) == 0);
-  }
-  print "\nvalues:\n";
-  for my $m (0 .. $count - 1) {
-    my $row = $coeff[$from + $m];
-    printf("%.8f ", $_) foreach (@$row);
-    print "\n";
-  }
-  print "END\n";
-}
 
 #  The Slater basis, for the renderer.  One row per atom: atomic number
 #  then the s, p and d exponents, zero where the shell is absent.
-print "key: SLATERBASIS\n";
-print "size:\n$natoms 4\n";
-print "rowlabels:\n";
-print " " . ($_ + 1) . " " foreach (0 .. $natoms - 1);
-print "\ncolumnlabels:\n Z Zeta-s Zeta-p Zeta-d \n";
-print "values:\n";
-for my $a (0 .. $natoms - 1) {
-  printf("%d %.7f %.7f %.7f\n",
-         $atomicNumber[$a], $zeta[$a][0], $zeta[$a][1], $zeta[$a][2]);
-}
-print "END\n";
-
-&emitSet(0, $half, "MO", "ORBENG", "ORBOCC", "ORBSYM");
-&emitSet($half, $nmo - $half,
-         "MOBETA", "ORBENGBETA", "ORBOCCBETA", "ORBSYMBETA")
-  if ($nmo > $half);
-exit(0);
+print('key: SLATERBASIS\nsize:\n{} 4\nrowlabels:'.format(natoms))
+print(''.join(' {} '.format(i) for i in range(1,natoms+1)))
+print('columnlabels:\n Z Zeta-s Zeta-p Zeta-d \nvalues:')
+for a in range(natoms):
+    print('%d %.7f %.7f %.7f' % tuple([number(atomic_number[a], integer=True)] +
+                                     [number(x) for x in zeta[a]]))
+print('END')
+emit(0, half, 'MO', 'ORBENG', 'ORBOCC', 'ORBSYM')
+if nmo > half:
+    emit(half, nmo-half, 'MOBETA', 'ORBENGBETA', 'ORBOCCBETA', 'ORBSYMBETA')
