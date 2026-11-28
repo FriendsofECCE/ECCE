@@ -41,7 +41,7 @@ def ligandCentroid(pdb):
 
 def magenta(path):
     """Viewer pixels of the pocket marker's magenta (opaque dots, or the see-through
-    ball over atoms); no atom, bond or the selection colour is magenta."""
+    ball over atoms); the selected lining atoms are the same hue, so this counts both."""
     from PIL import Image
     import numpy
     img = Image.open(path)
