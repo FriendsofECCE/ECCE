@@ -795,6 +795,7 @@ class Builder: public BuilderGUI,
       class PocketPicker *p_pocketPicker = 0;
       void fillPocketPicker();
       void fitPocketView(int n);
+      void drawPocketMarker(int n);   // n < 1 clears it
       /// `error` gets why the ligand split failed, when it did.
       VinaBox vinaBoxFromDetails(const std::map<string, string>& d,
                                  string *error = 0);
