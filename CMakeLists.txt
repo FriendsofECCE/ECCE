@@ -3767,6 +3767,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_refresh_timing PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Closing one tool tab never blanks the window (#1349): screen frames
+  # recorded across the close all hold the tab strip and a drawn page.
+  add_test(NAME apps_tab_close_blank
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/tab_close_blank_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_tab_close_blank PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # ecce-series: one setup, several structures (ORCA, G16, ECCE-QM; #621).
   add_test(NAME series_cli
            COMMAND ${PYTHON3_EXECUTABLE}
