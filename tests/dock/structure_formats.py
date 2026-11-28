@@ -194,7 +194,8 @@ def geometry_cases():
 
 
 def pdbqt_text(atoms):
-    types = {"C": "C", "O": "OA", "S": "SA", "P": "P", "I": "I"}
+    types = {"C": "C", "O": "OA", "S": "SA", "P": "P", "I": "I",
+             "N": "N", "H": "HD"}
     return "".join(
         "ATOM  %5d %-4s UNL     1    %8.3f%8.3f%8.3f  0.00  0.00    +0.000 %s\n"
         % (i + 1, " " + el, x, y, z, types[el])
@@ -337,6 +338,72 @@ def bridge():
         shutil.rmtree(d)
 
 
+def angleAt(atoms, a, p, q):
+    import math
+    u = [atoms[p][k] - atoms[a][k] for k in (1, 2, 3)]
+    v = [atoms[q][k] - atoms[a][k] for k in (1, 2, 3)]
+    lu = math.sqrt(sum(x * x for x in u))
+    lv = math.sqrt(sum(x * x for x in v))
+    if lu < 1e-6 or lv < 1e-6:
+        return 0.0
+    c = sum(u[k] * v[k] for k in range(3)) / (lu * lv)
+    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
+
+
+def doublesPerAtom(bonds, n):
+    at = [[] for _ in range(n)]
+    for i, j, o in bonds:
+        if o == 2:
+            at[i].append(j)
+            at[j].append(i)
+    return at
+
+
+# Hand-built geometries for the double-bond cap (#1346): name, atoms, the
+# atom to inspect, and how many double bonds it must end up with.
+def order_cases():
+    return [
+        # Adenine's C8 between N7 and N9: both distances pass the C=N rule,
+        # but a ring carbon cannot carry two.
+        ("adenine C8", [("C", 0, 0, 0), ("N", 1.31, 0, 0), ("N", -0.40, 1.29, 0),
+                        ("C", 2.10, 1.10, 0), ("C", 0.90, 2.10, 0)], 0, 1),
+        # Opposed doubles are real and must survive.
+        ("CO2", [("C", 0, 0, 0), ("O", 1.16, 0, 0), ("O", -1.16, 0, 0)], 0, 2),
+        ("allene", [("C", 0, 0, 0), ("C", 1.31, 0, 0), ("C", -1.31, 0, 0)], 0, 2),
+    ]
+
+
+def orders():
+    """No atom carries more double bonds than it can (#1346)."""
+    d = tempfile.mkdtemp()
+    try:
+        for name, atoms, which, want in order_cases():
+            f = os.path.join(d, name.replace(" ", "_") + ".pdbqt")
+            open(f, "w").write(pdbqt_text(atoms))
+            a, b = ours(f, "pdbqt")
+            if b is None:
+                check(False, "%s: %s" % (name, a))
+                continue
+            got = len(doublesPerAtom(b, len(a))[which])
+            check(got == want,
+                  "%s: atom %d has %d double bonds, want %d" % (name, which, got, want))
+        # The real thing: ATP, where this was found.
+        a, b = ours(fix + "/real/atp_rcsb_ob.pdbqt", "pdbqt")
+        if b is None:
+            check(False, "atp: %s" % (a,))
+        else:
+            bad = []
+            for i, nb in enumerate(doublesPerAtom(b, len(a))):
+                # Two are allowed only when opposed, as in a cumulene.
+                if len(nb) > 2 or (len(nb) == 2 and angleAt(a, i, nb[0], nb[1]) < 150.0):
+                    bad.append("%s%d has %d" % (a[i][0], i, len(nb)))
+            check(not bad, "atp: over-coordinated double bonds: %s" % ", ".join(bad))
+            check(sum(1 for x in b if x[2] == 2) > 0, "atp: no double bond found at all")
+        print("orders: %d hand-built cases and ATP" % len(order_cases()))
+    finally:
+        shutil.rmtree(d)
+
+
 {"native": native, "oracle": oracle, "bridge": bridge, "geometry": geometry,
- "fragment": fragment}[mode]()
+ "fragment": fragment, "orders": orders}[mode]()
 sys.exit(1 if fails else 0)

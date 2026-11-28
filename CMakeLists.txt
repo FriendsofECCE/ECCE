@@ -2677,7 +2677,7 @@ set_tests_properties(dock_split PROPERTIES SKIP_RETURN_CODE 77
 # bridge tests skip (77) where obabel is absent; the native one never does.
 add_executable(dockread_dump tests/dock/dockread_dump.C)
 target_link_libraries(dockread_dump PRIVATE eccedock)
-foreach(_m native oracle bridge)
+foreach(_m native oracle bridge geometry orders)
   add_test(NAME structure_formats_${_m} COMMAND ${PYTHON3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/dock/structure_formats.py ${_m}
     $<TARGET_FILE:dockread_dump> ${CMAKE_SOURCE_DIR}/tests/dock/formats)
