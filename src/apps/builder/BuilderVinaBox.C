@@ -16,6 +16,16 @@
 #include <sstream>
 #include <wx/menu.h>
 #include <wx/utils.h>
+#include <wx/progdlg.h>
+#include <wx/stopwatch.h>
+#include <atomic>
+#include <thread>
+#include "PocketPicker.H"
+#include "CameraFit.H"
+#include "tdat/Fragment.H"
+#include "inv/nodes/SoCamera.H"
+#include "inv/nodes/SoPerspectiveCamera.H"
+#include "inv/nodes/SoOrthographicCamera.H"
 
 #include "inv/nodes/SoSwitch.H"
 #include "inv/nodes/SoSeparator.H"
@@ -313,16 +323,155 @@ string Builder::commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g,
 
 
 // Binding pockets of the structure shown (#1320), best first.  The receptor is
-// what is scored: waters and bound ligands are dropped by the detector.
-string Builder::findPocketsReport(PocketFinder::Result& res)
+// what is scored: waters and bound ligands are dropped by the detector.  The
+// search runs on a copy in another thread so the window keeps repainting; the
+// bar appears only if it takes longer than half a second.  The last result is
+// kept while the atom count is unchanged, so the picker, the box and the script
+// all talk about the same pockets.
+string Builder::findPocketsReport(PocketFinder::Result& res, bool fresh)
 {
   SGFragment *frag = getSG()->getFragment();
   if (!frag || frag->numAtoms() == 0) return "there is no structure";
-  wxBusyCursor busy;  // ~0.2 s on a 4700-atom receptor, too short for a bar
-  res = PocketFinder::findPockets(*frag);
+  if (p_pocketBusy) return "a pocket search is already running";
+  if (fresh || !p_pockets || p_pocketAtoms != frag->numAtoms()) {
+    p_pocketBusy = true;
+    auto out = std::make_shared<PocketFinder::Result>();
+    {
+      Fragment copy(*frag);
+      std::atomic<bool> done(false);
+      std::thread worker([&]() { *out = PocketFinder::findPockets(copy); done = true; });
+      wxStopWatch clock;
+      std::unique_ptr<wxProgressDialog> bar;
+      while (!done) {
+        if (!bar && clock.Time() > 500)
+          bar.reset(new wxProgressDialog("Binding pockets", "Looking for pockets...",
+                                         100, this, wxPD_APP_MODAL | wxPD_ELAPSED_TIME));
+        if (bar) { bar->Pulse(); wxMilliSleep(30); }
+        else wxMilliSleep(10);
+      }
+      worker.join();
+    }
+    p_pocketBusy = false;
+    p_pockets = out;
+    p_pocketAtoms = frag->numAtoms();
+    p_pocketSel = 0;
+  }
+  res = *p_pockets;
   if (res.pockets.empty())
     return "no binding pocket was found (is a receptor with a cleft loaded?)";
   return "";
+}
+
+
+// "TYR72, ASP81, HIS447 +6": the first three in sequence order, then a count.
+static string liningSummary(const PocketFinder::Pocket& pk)
+{
+  string s;
+  const size_t shown = std::min<size_t>(3, pk.lining.size());
+  for (size_t i = 0; i < shown; i++) {
+    if (i) s += ", ";
+    s += pk.lining[i].name + std::to_string(pk.lining[i].number);
+  }
+  if (pk.lining.size() > shown) s += " +" + std::to_string(pk.lining.size() - shown);
+  return s;
+}
+
+
+void Builder::fillPocketPicker()
+{
+  if (!p_pocketPicker || !p_pockets) return;
+  std::vector<PocketPicker::Row> rows;
+  const int n = std::min<int>(p_pocketShown, (int)p_pockets->pockets.size());
+  for (int i = 0; i < n; i++) {
+    const PocketFinder::Pocket& pk = p_pockets->pockets[i];
+    rows.push_back({pk.volume, pk.meanEnclosure, liningSummary(pk)});
+  }
+  char b[160];
+  snprintf(b, sizeof b, "%d of %d pockets found, in the detector's order. The order is a "
+           "guide, not a verdict: look at each.", n, (int)p_pockets->pockets.size());
+  p_pocketPicker->setRows(rows, b);
+  const bool vina = vinaJob() != 0;
+  p_pocketPicker->setCanUse(vina, "Only a Vina calculation has a search box");
+}
+
+
+string Builder::showPocketPicker(int top)
+{
+  PocketFinder::Result res;
+  const string why = findPocketsReport(res, true);
+  if (!why.empty()) return why;
+  p_pocketShown = std::max(1, std::min(top, 10));
+  if (!p_pocketPicker) {
+    p_pocketPicker = new PocketPicker(this, [this](int n) { selectPocket(n); },
+                                      [this]() {
+      string w = usePocketForBox();
+      if (!w.empty()) showMessage("Docking box: " + w + ".", true);
+      else if (p_pocketPicker) p_pocketPicker->setStatus("Search box placed around the selected pocket. "
+                                "Save the calculation in the editor to write it into the input.");
+    });
+    PocketPicker *dlg = p_pocketPicker;
+    dlg->Bind(wxEVT_DESTROY, [this, dlg](wxWindowDestroyEvent& e) {
+      if (e.GetEventObject() == dlg) p_pocketPicker = 0;
+      e.Skip();
+    });
+  }
+  fillPocketPicker();
+  p_pocketPicker->Show();
+  p_pocketPicker->Raise();
+  // Row 1 is shown, not applied: the box moves only on the button.
+  return selectPocket(1);
+}
+
+
+string Builder::selectPocket(int n)
+{
+  if (!p_pockets || p_pocketAtoms != getSG()->getFragment()->numAtoms())
+    return "no pocket search has been run; use Tools > Find Binding Pockets";
+  if (n < 1 || n > (int)p_pockets->pockets.size())
+    return "there is no pocket " + std::to_string(n);
+  SGFragment *frag = getSG()->getFragment();
+  const PocketFinder::Pocket& pk = p_pockets->pockets[n - 1];
+  frag->m_atomHighLight.clear();
+  for (int a = 0; a < frag->numAtoms(); a++) {
+    const Residue *r = frag->atomRef(a)->getResidue();
+    if (!r) continue;
+    string rn = r->name();  // the reader pads names to 4; the detector trims them
+    while (!rn.empty() && rn.back() == ' ') rn.pop_back();
+    for (const PocketFinder::LiningResidue& l : pk.lining)
+      if (l.number == r->number() && l.chain == r->chain() && l.name == rn) {
+        frag->m_atomHighLight.push_back(a);
+        break;
+      }
+  }
+  p_pocketSel = n;
+  if (p_pocketPicker) p_pocketPicker->select(n);
+  fitPocketView(n);
+  getViewer().refreshRenderArea();
+  return "";
+}
+
+
+// Frame the pocket and its lining; the orientation is the user's.
+void Builder::fitPocketView(int n)
+{
+  if (!p_pockets) return;
+  SGFragment *frag = getSG()->getFragment();
+  const PocketFinder::Pocket& pk = p_pockets->pockets[n - 1];
+  SbBox3f bbox;
+  bbox.extendBy(SbVec3f((float)pk.lo[0], (float)pk.lo[1], (float)pk.lo[2]));
+  bbox.extendBy(SbVec3f((float)pk.hi[0], (float)pk.hi[1], (float)pk.hi[2]));
+  for (int a : frag->m_atomHighLight) {
+    const double *p = frag->atomRef(a)->coordinates();
+    bbox.extendBy(SbVec3f((float)p[0], (float)p[1], (float)p[2]));
+  }
+  fitCameraToBox(getViewer(), bbox);
+}
+
+
+string Builder::usePocketForBox()
+{
+  if (p_pocketSel < 1) return "select a pocket first";
+  return vinaBoxFromPocket(p_pocketSel, -1);
 }
 
 
@@ -430,19 +579,8 @@ void Builder::OnVinaBoxFromSelection(wxCommandEvent&)
 
 void Builder::OnFindPockets(wxCommandEvent&)
 {
-  string what;
-  const string why = vinaBoxFromPocket(1, -1, &what);
-  if (!why.empty()) {
-    showMessage("Binding pockets: " + why + ".", true);
-    return;
-  }
-  char buf[300];
-  snprintf(buf, sizeof buf, "Docking box set around %s: centre %.1f %.1f %.1f, "
-           "size %.1f x %.1f x %.1f A. Save the calculation in the editor to "
-           "write it into the input.", what.c_str(), p_vinaBox.centre[0],
-           p_vinaBox.centre[1], p_vinaBox.centre[2], p_vinaBox.size[0],
-           p_vinaBox.size[1], p_vinaBox.size[2]);
-  showMessage(buf);
+  const string why = showPocketPicker();
+  if (!why.empty()) showMessage("Binding pockets: " + why + ".", true);
 }
 
 
@@ -451,6 +589,8 @@ void Builder::OnFindPockets(wxCommandEvent&)
 //    vinabox [margin]      Tools > Docking Box Around Selection
 //    vinabox pocket=N [margin]  the box around pocket N (1 = best) of findpockets
 //    findpockets           one line per binding pocket, best first
+//    pockets [top]         open the picker (Tools > Find Binding Pockets); #1 shown
+//    pockets list|select N|use|info   the picker's rows, a row click, its button
 //    vinaboxinfo           the box drawn: "drawn=0|1 centre x y z size x y z"
 //    poses select <rank>   show a pose, as a click on its row
 //    poses info            rows, the energy label, population, pocket, thumbnails
@@ -494,6 +634,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     const string why = pocket ? vinaBoxFromPocket(pocket, margin) : vinaBoxFromSelection(margin);
     if (!why.empty()) return "FAIL: " + why;
   }
+  if (w[0] == "pockets") return pocketScriptCommand(w);
   if (w[0] == "findpockets") {
     PocketFinder::Result res;
     const string why = findPocketsReport(res);
@@ -565,4 +706,39 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     }
   }
   return "FAIL: bad vina command";
+}
+
+
+string Builder::pocketScriptCommand(const vector<string>& w)
+{
+  char buf[256];
+  const string sub = w.size() > 1 ? w[1] : "";
+  if (w.size() == 1 || (w.size() == 2 && isdigit((unsigned char)sub[0]))) {
+    const string why = showPocketPicker(w.size() == 2 ? atoi(sub.c_str()) : 5);
+    if (!why.empty()) return "FAIL: " + why;
+  } else if (sub == "select" && w.size() == 3) {
+    const string why = selectPocket(atoi(w[2].c_str()));
+    if (!why.empty()) return "FAIL: " + why;
+  } else if (sub == "use") {
+    if (!p_pocketPicker) return "FAIL: the pocket picker is not open";
+    if (!p_pocketPicker->canUse()) return "FAIL: only a Vina calculation has a search box";
+    const string why = usePocketForBox();
+    if (!why.empty()) return "FAIL: " + why;
+  } else if (sub != "list" && sub != "info") {
+    return "FAIL: pockets [top] | list | select N | use | info";
+  }
+  if (!p_pockets || !p_pocketPicker) return "FAIL: the pocket picker is not open";
+  // One line per listed row, then the selection, the highlight and the button.
+  const int n = p_pocketPicker->rows();
+  string out = "rows=" + std::to_string(n) + " selected=" + std::to_string(p_pocketSel);
+  for (int i = 0; i < n; i++) {
+    const PocketFinder::Pocket& pk = p_pockets->pockets[i];
+    snprintf(buf, sizeof buf, " ; #%d volume %.0f enclosure %.2f centre %.1f %.1f %.1f lining %s",
+             i + 1, pk.volume, pk.meanEnclosure, (pk.lo[0] + pk.hi[0]) / 2,
+             (pk.lo[1] + pk.hi[1]) / 2, (pk.lo[2] + pk.hi[2]) / 2, liningSummary(pk).c_str());
+    out += buf;
+  }
+  out += " ; highlighted=" + std::to_string(getSG()->getFragment()->m_atomHighLight.size()) +
+         " use=" + (p_pocketPicker->canUse() ? "1" : "0");
+  return out;
 }
