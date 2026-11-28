@@ -43,12 +43,11 @@ def frameStats(path):
     from PIL import Image
     import numpy as np
     a = np.asarray(Image.open(path).convert("L"), dtype=np.int16)
-    strip = a[0:90, :]
-    body = a[90:, :]
-    def busy(x):
-        vals, counts = np.unique(x, return_counts=True)
-        return 1.0 - counts.max() / x.size
-    return busy(strip), busy(body)
+    vals, counts = np.unique(a, return_counts=True)
+    whole = 1.0 - counts.max() / a.size
+    bg = vals[counts.argmax()]
+    rows = int((np.abs(a - bg) > 2).any(axis=1).sum())
+    return whole, rows
 
 
 def main():
@@ -129,12 +128,19 @@ def main():
     for l in log.splitlines():
         if "ECCE_TEST_ORGANIZER: tabs" in l:
             print("  | " + l[:400])
+    ntabs = max([l.count(":") for l in log.splitlines()
+                 if "ECCE_TEST_ORGANIZER: tabs" in l] or [0])
+    if not any("Viewer" in l for l in log.splitlines()
+               if "ECCE_TEST_ORGANIZER: tabs" in l):
+        check(False, "three Viewer tabs opened", "\n".join(
+            l for l in log.splitlines() if "ORGANIZER" in l or "iewer" in l
+            or "tart" in l)[-3500:])
     for tag, files in rounds:
         check(len(files) > 20, "%s: %d frames recorded" % (tag, len(files)))
         stats = [frameStats(f) for f in files]
-        print("  | %s strip/body busy: %s" % (tag, " ".join(
-            "%.2f/%.2f" % s for s in stats)))
-        blank = [i for i, (s, b) in enumerate(stats) if s < 0.03 or b < 0.03]
+        print("  | %s non-background fraction/rows: %s" % (tag, " ".join(
+            "%.2f/%d" % s for s in stats)))
+        blank = [i for i, (s, b) in enumerate(stats) if s < 0.2 or b < 300]
         check(not blank, "%s: no frame is blank (blank frames: %s)" % (tag, blank))
     keep = os.environ.get("ECCE_TEST_KEEP")
     if not keep:
