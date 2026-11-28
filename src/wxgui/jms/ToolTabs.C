@@ -9,6 +9,7 @@
 #include <wx/timer.h>
 #include <algorithm>
 #include <cstdio>
+#include <iostream>
 #include <cstdlib>
 #include <map>
 #include <vector>
@@ -1414,9 +1415,22 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     detachWindowMenu(t->menubar);
   t->page = 0;
   ToolPage *tp = static_cast<ToolPage*>(page);
+  // Where the time goes while a close leaves the window blank (#1349).
+  const bool timing = getenv("ECCE_TIMING") != 0;
+  wxLongLong tMove = wxGetUTCTimeMillis();
   moveClient(tp->body(), tool, t->mgr);
+  wxLongLong tGave = wxGetUTCTimeMillis();
   tp->giveStatusBar(tool);
+  wxLongLong tDel = wxGetUTCTimeMillis();
   if (idx != wxNOT_FOUND) s_book->DeletePage(idx);
+  if (timing) {
+    wxLongLong tEnd = wxGetUTCTimeMillis();
+    std::cerr << "ECCE close timing: moveClient="
+              << (tGave - tMove).ToLong() << "ms statusbar+menus="
+              << (tDel - tGave).ToLong() << "ms DeletePage="
+              << (tEnd - tDel).ToLong() << "ms showFrame=" << (showFrame ? 1 : 0)
+              << std::endl;
+  }
   // Closing the last tool tab could leave the notebook with no selection,
   // so nothing showed the Organizer's page again: its desk stayed blank
   // until a focus change (#1237). Select a page and make sure it is shown.
