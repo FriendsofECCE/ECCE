@@ -3,6 +3,7 @@
 
 namespace PocketFinder { struct Result; }
 #include <map>
+#include <memory>
   using std::map;
 #include <set>
   using std::set;
@@ -769,7 +770,16 @@ class Builder: public BuilderGUI,
       /// The box around pocket n (1 = best) of the detector; "" or why not.
       /// `what` names the pocket used.
       string vinaBoxFromPocket(int n, double margin, string *what = 0);
-      string findPocketsReport(PocketFinder::Result& res);
+      string findPocketsReport(PocketFinder::Result& res, bool fresh = false);
+      /// The ONE entry to the pocket picker: searches (off the interface
+      /// thread, with a lazily shown progress bar), lists the top `top`
+      /// pockets, preselects #1 in the view.  Nothing is applied.  "" or why.
+      string showPocketPicker(int top = 5);
+      /// Highlight pocket n's lining residues and frame it; "" or why.
+      string selectPocket(int n);
+      /// Vina box around the selected pocket (button); "" or why.
+      string usePocketForBox();
+      string pocketScriptCommand(const vector<string>& w);
       string commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g, const VinaBox& box);
       /// Redraw for `url`: from the stored details, or from the editor's
       /// unsaved ones when `live` is given.
@@ -779,6 +789,12 @@ class Builder: public BuilderGUI,
       string vinaScriptCommand(const vector<string>& w);
    protected:
       TaskJob *vinaJob() const;
+      std::shared_ptr<PocketFinder::Result> p_pockets;  // last search
+      int p_pocketAtoms = 0, p_pocketSel = 0, p_pocketShown = 5;
+      bool p_pocketBusy = false;
+      class PocketPicker *p_pocketPicker = 0;
+      void fillPocketPicker();
+      void fitPocketView(int n);
       /// `error` gets why the ligand split failed, when it did.
       VinaBox vinaBoxFromDetails(const std::map<string, string>& d,
                                  string *error = 0);

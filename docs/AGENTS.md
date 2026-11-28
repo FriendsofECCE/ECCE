@@ -983,18 +983,23 @@ ai.vina writes `scoring = vinardo` only for vinardo; on a Vina without
 `--scoring` (before 1.2) the job script drops that line and writes an
 `ECCE warning:` line to the output, so the run scores with vina.
 
-**Binding pockets (#1320).** Builder > Tools > Find Binding Pockets runs the
-LIGSITE-style detector (`src/dock/PocketFinder.C`; the same code as the
-`ecce-pockets <file.pdb>` command) on the structure shown, sets the Vina box
-around the best pocket and says which pocket it used. Waters and bound
-ligands are ignored, so the site of an existing ligand is found. Builder
-script: `findpockets` prints `pockets=N ; #1 score S volume V centre x y z
-extent a x b x c lining R ; #2 ...` (best first, R = lining residues) or
-`FAIL: <why>`; `vinabox pocket=N [margin]` sets the box from pocket N (1 =
-best) exactly as `vinabox` does from a selection (box keys stored, job back
-to CREATED) and answers with the `vinaboxinfo` line, `FAIL: ...` for a pocket
-that does not exist. Test: `tests/apps/pocket_box_test.py` (ctest
-`apps_pocket_box`).
+**Binding pockets (#1320).** Builder > Tools > Find Binding Pockets opens the
+pocket picker (`PocketPicker.C`, owned by Builder; `Builder::showPocketPicker`
+is the one entry for every route). It runs the LIGSITE-style detector
+(`src/dock/PocketFinder.C`; the `ecce-pockets <file.pdb>` command is the same
+code) on a copy in another thread (progress bar after 0.5 s), lists the top 5
+(max 10) pockets in the detector's order with volume, enclosure and lining
+residues, preselects #1 (highlighted, camera framed) and applies nothing: the
+box moves only on "Use for search box" (disabled for a non-Vina calculation).
+Builder script: `pockets [top]` opens it; `pockets select N` is a row click;
+`pockets use` is the button; `pockets list|info` re-print. Each answers
+`rows=R selected=S ; #1 volume V enclosure E centre x y z lining TYR72, ... +6
+; ... ; highlighted=<atoms> use=0|1` or `FAIL: <why>`. `findpockets` prints
+one line per pocket (score, volume, centre, extent, lining count) and
+`vinabox pocket=N [margin]` sets the box from pocket N, both from the same
+cached search; `vinabox` answers with the `vinaboxinfo` line. Tests:
+`tests/apps/pocket_picker_test.py` (ctest `apps_pocket_picker`),
+`tests/apps/pocket_box_test.py` (`apps_pocket_box`).
 
 **Vina box warning (#1296).** With `ES.Runtype.Vina.BoxAuto` on, the search
 box is built around the ligand's own coordinates, so a ligand drawn in the
