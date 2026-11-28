@@ -434,8 +434,10 @@ string Builder::selectPocket(int n)
   for (int a = 0; a < frag->numAtoms(); a++) {
     const Residue *r = frag->atomRef(a)->getResidue();
     if (!r) continue;
+    string rn = r->name();  // the reader pads names to 4; the detector trims them
+    while (!rn.empty() && rn.back() == ' ') rn.pop_back();
     for (const PocketFinder::LiningResidue& l : pk.lining)
-      if (l.number == r->number() && l.chain == r->chain() && l.name == r->name()) {
+      if (l.number == r->number() && l.chain == r->chain() && l.name == rn) {
         frag->m_atomHighLight.push_back(a);
         break;
       }
