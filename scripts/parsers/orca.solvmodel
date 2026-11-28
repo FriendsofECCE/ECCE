@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -14,27 +14,45 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-my ($eps, $refrac, $type, $solvent, $smd);
-while (<STDIN>) {
-  if (/^\s*Epsilon\s+\.\.\.\s+(\d+\.\d+)/) { $eps = $1; }
-  elsif (/^\s*Refrac\s+\.\.\.\s+(\d+\.\d+)/) { $refrac = $1; }
-  elsif (/^\s*Epsilon function type\s+\.\.\.\s+(\S+)/) { $type = $1; }
-  elsif (/^Solvent:\s+\.\.\.\s+(\S.*?)\s*$/) { $solvent = ucfirst(lc($1)); }
-  elsif (/^SMD-CDS solvent descriptors/) { $smd = 1; }
-}
-exit(0) if (!defined($type) && !$smd);
-my $text = $smd ? "SMD" : $type;
-if (defined($solvent) && uc($solvent) eq "CUSTOM" && defined($eps)) {
-  # A custom solvent names only its two parameters.
-  $text .= sprintf(", Custom (\xCE\xB5 = %.1f", $eps);
-  $text .= sprintf(", n = %.2f", $refrac) if (defined($refrac));
-  $text .= ")";
-} elsif (defined($solvent)) {
-  $text .= ", $solvent";
-} elsif (defined($eps)) {
-  $text .= sprintf(", \xCE\xB5 = %.1f", $eps);
-}
-print "key: SOLVMODEL\nsize:\n1\nvalues:\n$text\nunits:\nNA\nEND\n";
-exit(0);
+from xtb_parse import configure_streams, number
+
+configure_streams()
+
+eps = refrac = kind = solvent = None
+smd = False
+# Byte captures also keep Perl's ASCII-only lc/ucfirst on solvent names.
+for line in sys.stdin.buffer:
+    m = re.search(rb"^\s*Epsilon\s+\.\.\.\s+(\d+\.\d+)", line, re.ASCII)
+    if m:
+        eps = m.group(1).decode("utf-8", "replace")
+        continue
+    m = re.search(rb"^\s*Refrac\s+\.\.\.\s+(\d+\.\d+)", line, re.ASCII)
+    if m:
+        refrac = m.group(1).decode("utf-8", "replace")
+        continue
+    m = re.search(rb"^\s*Epsilon function type\s+\.\.\.\s+(\S+)", line, re.ASCII)
+    if m:
+        kind = m.group(1)
+        continue
+    m = re.search(rb"^Solvent:\s+\.\.\.\s+(\S.*?)\s*$", line, re.ASCII)
+    if m:
+        solvent = m.group(1).lower()
+        solvent = solvent[:1].upper() + solvent[1:]
+    elif re.search(rb"^SMD-CDS solvent descriptors", line, re.ASCII):
+        smd = True
+if kind is not None or smd:
+    text = b"SMD" if smd else kind
+    if solvent is not None and solvent.upper() == b"CUSTOM" and eps is not None:
+        # A custom solvent names only its two parameters.
+        text += (", Custom (ε = %.1f" % number(eps)).encode("utf-8")
+        if refrac is not None:
+            text += (", n = %.2f" % number(refrac)).encode("utf-8")
+        text += b")"
+    elif solvent is not None:
+        text += b", " + solvent
+    elif eps is not None:
+        text += (", ε = %.1f" % number(eps)).encode("utf-8")
+    sys.stdout.buffer.write(b"key: SOLVMODEL\nsize:\n1\nvalues:\n" + text + b"\nunits:\nNA\nEND\n")

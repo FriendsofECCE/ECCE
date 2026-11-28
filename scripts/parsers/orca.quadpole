@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -17,20 +17,16 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams
 
-while (<STDIN>) {
-  if (/^\s*TOT\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)/) {
-    my ($xx, $yy, $zz, $xy, $xz, $yz) = ($1, $2, $3, $4, $5, $6);
-    print "key: QUADPOLE\n";
-    print "size:\n6\n";
-    print "rowlabels:\nXX XY XZ YY YZ ZZ\n";
-    print "values:\n$xx $xy $xz $yy $yz $zz\n";
-    print "units:\nau\n";
-    print "END\n";
-    last;
-  }
-}
-exit(0);
+configure_streams()
+
+for line in sys.stdin:
+    m = re.search(r"^\s*TOT\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", line, re.ASCII)
+    if m:
+        xx, yy, zz, xy, xz, yz = m.groups()
+        print("key: QUADPOLE\nsize:\n6\nrowlabels:\nXX XY XZ YY YZ ZZ\nvalues:\n{}\nunits:\nau\nEND".format(" ".join((xx, xy, xz, yy, yz, zz))))
+        break
