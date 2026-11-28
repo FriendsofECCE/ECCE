@@ -21,6 +21,7 @@
 #include <atomic>
 #include <thread>
 #include "PocketPicker.H"
+#include "CameraFit.H"
 #include "tdat/Fragment.H"
 #include "inv/nodes/SoCamera.H"
 #include "inv/nodes/SoPerspectiveCamera.H"
@@ -453,8 +454,7 @@ string Builder::selectPocket(int n)
 // Frame the pocket and its lining; the orientation is the user's.
 void Builder::fitPocketView(int n)
 {
-  SoCamera *cam = getViewer().getCamera();
-  if (!cam || !p_pockets) return;
+  if (!p_pockets) return;
   SGFragment *frag = getSG()->getFragment();
   const PocketFinder::Pocket& pk = p_pockets->pockets[n - 1];
   SbBox3f bbox;
@@ -464,32 +464,7 @@ void Builder::fitPocketView(int n)
     const double *p = frag->atomRef(a)->coordinates();
     bbox.extendBy(SbVec3f((float)p[0], (float)p[1], (float)p[2]));
   }
-  const SbVec3f centre = bbox.getCenter();
-  const SbRotation rot = cam->orientation.getValue();
-  SbVec3f right, up, back;
-  rot.multVec(SbVec3f(1, 0, 0), right);
-  rot.multVec(SbVec3f(0, 1, 0), up);
-  rot.multVec(SbVec3f(0, 0, 1), back);
-  const SbVec3f lo = bbox.getMin(), hi = bbox.getMax();
-  float hx = 0, hy = 0, hz = 0;
-  for (int i = 0; i < 8; i++) {
-    const SbVec3f d = SbVec3f((i & 1) ? hi[0] : lo[0], (i & 2) ? hi[1] : lo[1],
-                              (i & 4) ? hi[2] : lo[2]) - centre;
-    hx = std::max(hx, std::fabs(d.dot(right)));
-    hy = std::max(hy, std::fabs(d.dot(up)));
-    hz = std::max(hz, std::fabs(d.dot(back)));
-  }
-  const float aspect = getViewer().getViewportRegion().getViewportAspectRatio();
-  const float half = 1.05f * (aspect < 1 ? std::max(hx, hy * aspect) : std::max(hy, hx / aspect));
-  float dist = hz + 1.0f;
-  if (cam->isOfType(SoPerspectiveCamera::getClassTypeId()))
-    dist = hz + half / std::tan(((SoPerspectiveCamera*)cam)->heightAngle.getValue() / 2);
-  else if (cam->isOfType(SoOrthographicCamera::getClassTypeId()))
-    ((SoOrthographicCamera*)cam)->height = 2 * half;
-  cam->position = centre + back * dist;
-  cam->focalDistance = dist;
-  cam->nearDistance = std::max(0.1f, dist - 2 * hz);
-  cam->farDistance = dist + 2 * hz;
+  fitCameraToBox(getViewer(), bbox);
 }
 
 
