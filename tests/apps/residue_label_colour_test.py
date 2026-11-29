@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Residue labels are readable on the white background (#1357).
 
-1IEP in the Builder, labels off then on: first on black (a control that the
-labels are drawn at all), then on white.  In the default
-style and in Cartoon (whose colour scheme has its own ChemColor node) the
-labels must add dark pixels: white-on-white adds none.
+1IEP in the Builder, labels off then on: in the state the Builder opens in
+(white background), then after choosing another style on white; the labels
+must add dark pixels there, white-on-white adds none.  A control on black
+shows that the labels are drawn at all.
 
     tests/apps/residue_label_colour_test.py [--build build-cmake] [--png DIR] [--keep]
 
@@ -29,7 +29,7 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 from vina_viewer_test import complexPdb  # noqa: E402
 
-CHECKS = checks.Checks(9, "residue label colour")
+CHECKS = checks.Checks(8, "residue label colour")
 check = CHECKS
 
 
@@ -126,47 +126,47 @@ def main():
             # "display ..." is the Display panel's scene-script hook (the
             # Builder script has no such command and would skip it), so this
             # runs as an ECCE_VIEWER_SCENE script.
-            [  # Control: on black the labels show, so a pass on white cannot
-             # come from labels never being drawn.
-             "display background 0 0 0",
+            #
+            # No "display background" before the white checks: changing the
+            # background repaints every style's labels, which hides the fault.
+            # At start-up the background (white by default) is set before the
+            # default style is created, and that style's own colour node kept
+            # white labels; a style chosen later took the same path.
+            [  # As the Builder opens: white background, labels on.
              "display residuelabels off",
+             "hold 2", "shot s0",
+             "display residuelabels on",
+             "hold 3", "shot s1",
+             # Another atom style chosen on the white background.
+             "display residuelabels off",
+             "display style Stick",
+             "hold 2", "shot t0",
+             "display residuelabels on",
+             "hold 3", "shot t1",
+             # Control: on black the labels show, so a pass on white cannot
+             # come from labels never being drawn.
+             "display residuelabels off",
+             "display background 0 0 0",
              "hold 2", "shot k0",
              "display residuelabels on",
-             "hold 3", "shot k1",
-             "display background 1 1 1",
-             "display residuelabels off",
-             "hold 2", "shot d0",
-             "display residuelabels on",
-             "hold 3", "shot d1",
-             "display residuelabels off",
-             "display style Cartoon",
-             "viewall",
-             "display background 0 0 0",
-             "hold 3", "shot kc0",
-             "display residuelabels on",
-             "hold 3", "shot kc1",
-             "display residuelabels off",
-             "display background 1 1 1",
-             "hold 3", "shot c0",
-             "display residuelabels on",
-             "hold 3", "shot c1"], os.path.join(s.state, "png"), "reslabel",
+             "hold 3", "shot k1"], os.path.join(s.state, "png"), "reslabel",
             scene=True)
         png = os.path.join(s.state, "png")
         failed = [l for l in text.splitlines() if l.startswith("ECCE_VIEWER_SCENE:")]
         check(not failed, "the scene script ran: %s" % "; ".join(failed))
-        shots = {n: os.path.join(png, "reslabel-%s.png" % n) for n in ("k0", "k1", "kc0", "kc1", "d0", "d1", "c0", "c1")}
+        shots = {n: os.path.join(png, "reslabel-%s.png" % n) for n in ("s0", "s1", "t0", "t1", "k0", "k1")}
         if args.png:
             os.makedirs(args.png, exist_ok=True)
             for n, f in shots.items():
                 if os.path.exists(f):
                     shutil.copy(f, os.path.join(args.png, "labels-%s.png" % n))
-        check(all(os.path.exists(f) for f in shots.values()), "eight pictures were taken")
+        check(all(os.path.exists(f) for f in shots.values()), "six pictures were taken")
         if all(os.path.exists(f) for f in shots.values()):
-            for off, on, what in (("k0", "k1", "default style"), ("kc0", "kc1", "Cartoon")):
-                n = changed(shots[off], shots[on], "black")
-                say("    control, %s on black: %d pixels turned light" % (what, n))
-                check(n > MINDARK, "control: %s residue labels show on black: %d pixels" % (what, n))
-            for off, on, what in (("d0", "d1", "default style"), ("c0", "c1", "Cartoon")):
+            n = changed(shots["k0"], shots["k1"], "black")
+            say("    control, on black: %d pixels turned light" % n)
+            check(n > MINDARK, "control: residue labels show on black: %d pixels" % n)
+            for off, on, what in (("s0", "s1", "as the Builder opens"),
+                                  ("t0", "t1", "after choosing Stick")):
                 n = changed(shots[off], shots[on], "white")
                 say("    %s: %d pixels turned dark" % (what, n))
                 check(n > MINDARK, "%s: residue labels are dark on white: %d pixels" % (what, n))
