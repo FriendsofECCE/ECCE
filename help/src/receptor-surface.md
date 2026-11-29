@@ -25,11 +25,14 @@ Pockets** are seen through it. The see-through share can be set to
 receptor best; anything inside it, including a selected pocket's marker and a
 ligand in the site, is then hidden behind it.
 
-**Tinting the pocket.** **Tint the Selected Pocket** washes the lining of the
+**Two ways to show the pocket, and they are independent.** **Colour by Pocket
+Lining** gives a picture of the site alone: its lining orange, the whole rest of
+the protein pale grey. **Tint the Selected Pocket** washes the lining of the
 pocket chosen in **Find Binding Pockets** in orange, mixed into the colouring
 already in use rather than replacing it, so the element or residue colours stay
 readable underneath and you can see both what the site is made of and where it
-is.
+is. Use the first to point at the site, the second to study it; both at once
+gives an orange site on a pale protein.
 
 **Colouring.** By element (carbon grey), by residue type (hydrophobic tan,
 polar green, acidic red, basic blue), or by pocket: the lining residues of the
