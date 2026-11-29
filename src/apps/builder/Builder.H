@@ -767,6 +767,8 @@ class Builder: public BuilderGUI,
       /// The box from Builder selection; "" or why not.  margin < 0: the
       /// calculation's ES.Runtype.Vina.BoxMargin.
       string vinaBoxFromSelection(double margin);
+      /// A structure was added at atoms [first, n) of a Vina calculation.
+      void vinaPlaceAddedLigand(int first);
       /// The box around pocket n (1 = best) of the detector; "" or why not.
       /// `what` names the pocket used.
       string vinaBoxFromPocket(int n, double margin, string *what = 0);
