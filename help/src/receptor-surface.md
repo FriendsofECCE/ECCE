@@ -2,7 +2,12 @@
 
 **Tools > Receptor Surface** draws the protein in the Builder as a solid
 molecular surface, so that a binding pocket shows as a dent in an object
-instead of a gap you look through. Switch it off by choosing the item again.
+instead of a gap you look through.
+
+The item opens a short menu: **Show** draws the surface and switches it off
+again; **Opaque**, **Solid**, **See-through** and **Clear** set how much of the
+structure shows through it; and **Colour by** chooses between element, residue
+type and the lining of the pocket selected in **Find Binding Pockets**.
 
 **Which surface.** It is the solvent-excluded (Connolly) surface with a probe of
 1.4 angstrom, the size of a water molecule: the surface that a water

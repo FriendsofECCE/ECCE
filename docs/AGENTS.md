@@ -1016,7 +1016,7 @@ progress bar after 0.5 s; `src/apps/builder/BuilderSurface.C` puts the mesh in
 the "ReceptorSurface" property switch. It is see-through (default 60 %, clamped
 0-95, where 0 is opaque) and UNPICKABLE, so the pocket marker and a ligand inside
 stay visible. Waters, ions and ligands are not part of it. Builder script:
-`receptor surface on|off|transparency N|color element|residue|pocket|info`;
+`receptor surface on|off|transparency N|color element|residue|pocket|info`, and `receptor surface menu show|opaque|solid|seethrough|clear|element|residue|pocket` which fires the menu item itself, so a test covers the menu wiring rather than only the state;
 every form answers `surface=on|off vertices=V triangles=T atoms=A seconds=S
 transparency=N color=C kind=solvent-excluded probe=1.4` or `FAIL: <why>`
 (`pocket` colours the selected pocket's lining orange). Computed once per atom
