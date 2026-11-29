@@ -54,7 +54,8 @@ def records(output=FIXTURE, legacy=False):
                         text = text[:b.start()] + text[b.end():]
             else:
                 continue
-            proc = subprocess.run(['perl', str(PARSERS / entry.script), '.', 'Geometry',
+            proc = subprocess.run([sys.executable if entry.script == 'orca.scanmos' else 'perl',
+                                   str(PARSERS / entry.script), '.', 'Geometry',
                                    'Hartree Fock', 'RHF', '0'], input=text,
                                   capture_output=True, text=True, cwd=work)
             assert proc.returncode == 0, proc.stderr

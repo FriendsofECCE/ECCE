@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -27,64 +27,53 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
+from xtb_parse import configure_streams, fields, number
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+matrix = {}  # row = atom*3+coord, column = mode index
+nrows = ncols = 0
+lines = iter(sys.stdin)
+line = next(lines, None)
+while line is not None:
+    line = line.rstrip("\n")
+    if re.search(r"^\s*\d+(\s+\d+)*\s*$", line, re.ASCII):
+        modes = fields(line)
+        ncols = max(ncols, number(modes[-1], integer=True) + 1)
+        row = 0
+        for line in lines:
+            line = line.rstrip("\n")
+            if (re.search(r"^\s*$", line, re.ASCII) or
+                    re.search(r"^\s*\d+(\s+\d+)*\s*$", line, re.ASCII) and "." not in line):
+                break
+            match = re.search(r"^\s*\d+\s+(.+)$", line, re.ASCII)
+            if match:
+                vals = fields(match[1])
+                for j, mode in enumerate(modes):
+                    matrix[row, mode] = vals[j] if j < len(vals) else ""
+                row += 1
+        else:
+            line = ""
+        nrows = max(nrows, row)
+        # The line ending the inner loop can be the next group's header;
+        # process it again so no column-group is lost.
+        if re.search(r"^\s*\d+(\s+\d+)*\s*$", line, re.ASCII):
+            continue
+    line = next(lines, None)
 
-my %matrix; # $matrix{row}{col} = value, row = atom*3+coord, col = mode index
-my $nrows = 0;
-my $ncols = 0;
-while (<STDIN>) {
-  chomp;
-  next if (/^\s*$/);
-  if (/^\s*\d+(\s+\d+)*\s*$/) {
-    my @modeIdx = split(' ', $_);
-    $ncols = $modeIdx[$#modeIdx] + 1 if ($modeIdx[$#modeIdx] + 1 > $ncols);
-    my $row = 0;
-    while (<STDIN>) {
-      chomp;
-      last if (/^\s*$/ || /^\s*\d+(\s+\d+)*\s*$/ && $_ !~ /\./);
-      if (/^\s*\d+\s+(.+)$/) {
-        my @vals = split(' ', $1);
-        for my $j (0 .. $#modeIdx) {
-          $matrix{$row}{$modeIdx[$j]} = $vals[$j];
-        }
-        $row++;
-      }
-    }
-    $nrows = $row if ($row > $nrows);
-    # the line that ended the inner loop is either blank (end of block) or
-    # the next column-group's header -- re-process it as a header if so
-    redo if (/^\s*\d+(\s+\d+)*\s*$/);
-  }
-}
-
-my $natoms = $nrows / 3;
-my $nmodes = $ncols;
-exit(0) if ($natoms < 1 || $nmodes < 1);
-
-print "key: VIB\n";
-print "size:\n$nmodes $natoms 3\n";
-print "vectorlabels:\n";
-for my $i (1 .. $nmodes) {
-  print " NA ";
-  print "\n" if (($i % 10) == 0);
-}
-print "\nrowlabels:\n";
-for my $i (1 .. $natoms) {
-  print " $i ";
-  print "\n" if (($i % 10) == 0);
-}
-print "\ncolumnlabels:\nX Y Z\n";
-print "values:\n";
-for my $m (0 .. $nmodes - 1) {
-  for my $a (0 .. $natoms - 1) {
-    for my $c (0 .. 2) {
-      printf("%.15e ", $matrix{$a * 3 + $c}{$m});
-    }
-    print "\n";
-  }
-}
-print "units:\nAngstrom\n";
-print "END\n";
-exit(0);
+natoms = nrows / 3
+if natoms >= 1 and ncols >= 1:
+    print("key: VIB\nsize:\n{} {:.15g} 3\nvectorlabels:".format(ncols, natoms))
+    for i in range(1, ncols + 1):
+        print(" NA ", end="\n" if i % 10 == 0 else "")
+    print("\nrowlabels:")
+    for i in range(1, int(natoms) + 1):
+        print(" {} ".format(i), end="\n" if i % 10 == 0 else "")
+    print("\ncolumnlabels:\nX Y Z\nvalues:")
+    for m in range(ncols):
+        for a in range(int(natoms)):
+            # Perl's printf spells an overflowed exponent as Inf.
+            print("".join("{:.15e} ".format(number(matrix.get((a * 3 + c, str(m)), ""))).replace("inf", "Inf")
+                          for c in range(3)))
+    print("units:\nAngstrom\nEND")
