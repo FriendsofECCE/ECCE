@@ -82,7 +82,7 @@ void Builder::drawReceptorSurface()
   // Colour per fragment atom, looked up through each vertex's nearest atom.
   TPerTab tpt;
   std::set<std::string> lining;
-  if (p_surfColor == "pocket" && p_pockets && p_pocketSel >= 1 &&
+  if ((p_surfHilite || p_surfColor == "pocket") && p_pockets && p_pocketSel >= 1 &&
       p_pocketSel <= (int)p_pockets->pockets.size())
     for (const auto& l : p_pockets->pockets[p_pocketSel - 1].lining)
       lining.insert(resKey(l.chain, l.number, l.name));
@@ -102,11 +102,21 @@ void Builder::drawReceptorSurface()
       if (t->atomicNumber() == 6) { c[0] = c[1] = c[2] = 0.65f; }  // carbon: neutral, not black
     } else if (p_surfColor == "residue") {
       if (r) residueColour(trimmed(r->name()), c);
-    } else {   // pocket: lining residues orange, the rest pale grey
+    } else if (p_surfColor == "pocket") {
+      // Only the pocket: everything else pale, for a picture of the site alone.
       c[0] = c[1] = c[2] = 0.78f;
       if (r && lining.count(resKey(r->chain(), r->number(), trimmed(r->name())))) {
         c[0] = 1.0f; c[1] = 0.55f; c[2] = 0.0f;
       }
+    }
+    // The pocket is a TINT over whatever colouring is on, not a colouring of
+    // its own: mixing toward orange keeps the element or residue underneath
+    // readable, so you can see both what the site is made of and where it is.
+    if (!lining.empty() && r &&
+        lining.count(resKey(r->chain(), r->number(), trimmed(r->name())))) {
+      const float k = 0.6f;              // how much of the tint shows
+      const float o[3] = {1.0f, 0.55f, 0.0f};
+      for (int j = 0; j < 3; j++) c[j] = c[j] * (1.0f - k) + o[j] * k;
     }
     cols[v].setValue(c[0], c[1], c[2]);
   }
@@ -225,6 +235,7 @@ void Builder::syncSurfaceMenu()
   for (int i = 0; i < 4; i++) if (p_surfTransp == t[i]) p_surfMenu->Check(tid[i], true);
   p_surfMenu->Check(p_surfColor == "residue" ? ID_SURF_C_RESIDUE :
                     p_surfColor == "pocket" ? ID_SURF_C_POCKET : ID_SURF_C_ELEMENT, true);
+  p_surfMenu->Check(ID_SURF_HILITE, p_surfHilite);
 }
 
 // Transparency and colour from the menu: the same state the script hook sets.
@@ -238,6 +249,7 @@ void Builder::OnReceptorSurfaceStyle(wxCommandEvent& e)
     case ID_SURF_C_ELEMENT: p_surfColor = "element"; break;
     case ID_SURF_C_RESIDUE: p_surfColor = "residue"; break;
     case ID_SURF_C_POCKET: p_surfColor = "pocket"; break;
+    case ID_SURF_HILITE: p_surfHilite = !p_surfHilite; break;
   }
   drawReceptorSurface();
 }
@@ -271,13 +283,18 @@ string Builder::receptorScriptCommand(const vector<string>& w)
              (w[3] == "element" || w[3] == "residue" || w[3] == "pocket")) {
     p_surfColor = w[3];
     drawReceptorSurface();
+  } else if (sub == "highlight" && w.size() == 4 &&
+             (w[3] == "on" || w[3] == "off")) {
+    p_surfHilite = w[3] == "on";
+    drawReceptorSurface();
     syncSurfaceMenu();
   } else if (sub == "menu" && w.size() == 4) {
     // Fire the Tools > Receptor Surface menu item, as a click would.
     static const std::map<string, int> ids = {
       {"show", ID_RECEPTOR_SURFACE}, {"opaque", ID_SURF_T0}, {"solid", ID_SURF_T25},
       {"seethrough", ID_SURF_T60}, {"clear", ID_SURF_T80}, {"element", ID_SURF_C_ELEMENT},
-      {"residue", ID_SURF_C_RESIDUE}, {"pocket", ID_SURF_C_POCKET}};
+      {"residue", ID_SURF_C_RESIDUE}, {"pocket", ID_SURF_C_POCKET},
+      {"tint", ID_SURF_HILITE}};
     auto it = ids.find(w[3]);
     if (it == ids.end()) return "FAIL: menu show|opaque|solid|seethrough|clear|element|residue|pocket";
     if (it->second == ID_RECEPTOR_SURFACE) p_surfMenu->Check(it->second, !p_surfOn);
