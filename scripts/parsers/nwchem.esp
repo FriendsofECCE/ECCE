@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # $Source$
@@ -12,64 +12,45 @@
 #
 ################################################################################
 
-# Force output to be flushed
-$| = 1;
+import sys
+from nwchem_parse import WS, at, configure_streams, number, out, split
 
-# read the data from stdin:
-#
-  $line = <STDIN>;
-  $line =~ s/^\s*//;
-  $line =~ s/\s*$//;
-  ($natom,$ncol) = split(/ +/,$line);
-  $icnt = 0;
-  @charges = ();
-  while (<STDIN>) {
-    last if ($icnt >= $natom);
-    $line = $_;
-    $line =~ s/^\s*//;
-    $line =~ s/\s*$//;
-    @values = ();
-    @values = split(/ +/,$line);
-    for ($i = 4; $i<4+$ncol; $i++) {
-      push(@charges, $values[$i]);
-    }
-    $icnt++;
-  }
+configure_streams()
+source = sys.stdin.buffer
 
-# A .q file cut short (a job stopped while writing it) gives fewer rows or
-# values than its header promises; publish nothing rather than a half vector.
-  exit 0 if (!$natom || !$ncol || $icnt < $natom);
-  exit 0 if (scalar(grep { defined($_) && $_ ne "" } @charges) < $natom * $ncol);
-
-#
-# Print out the data in standard format.
-#
-  print "key: ESPCHARGE\n";
-  print "size:\n";
-  print $natom . " $ncol\n";
-  print "rowlabels:\n";
-
-  for ($i=1;$i<=$natom;$i++) {
-    print "$i ";
-    if ($i % 12 == 0 &&  $i < $natom - 1) { print "\n";}
-  }
-  if ($ncol == 5) {
-    print "\ncolumnlabels:\nESP CESP RESP CRESP CRESP2\n";
-  } elsif ($ncol == 4) {
-    print "\ncolumnlabels:\nESP CESP RESP CRESP\n";
-  } elsif ($ncol == 3) {
-    print "\ncolumnlabels:\nESP RESP RESP2\n";
-  } elsif ($ncol == 2) {
-    print "\ncolumnlabels:\nESP CESP\n";
-  } elsif ($ncol == 1) {
-    print "\ncolumnlabels:\nESP\n";
-  }
-  print "values:";
-  $icnt = 0;
-  for ($i=0; $i<= $#charges; $i++) {
-    if ($icnt % $ncol == 0) {print "\n";}
-    printf("%.15e ",$charges[$icnt]);
-    $icnt++;
-  }
-  print "\nunits:\ne\n";
-  print "END\n";
+header = split(b" +", source.readline().strip(WS))
+natom, ncol = at(header, 0), at(header, 1)
+natoms, ncols = number(natom), number(ncol)
+charges, count = [], 0
+for line in source:
+    if count >= natoms:
+        break
+    values = split(b" +", line.strip(WS))
+    i = 4
+    while i < 4 + ncols:
+        charges.append(at(values, i))
+        i += 1
+    count += 1
+# A .q file cut short gives fewer rows or values than its header promises;
+# publish nothing rather than a half vector.
+if natom in (b"", b"0") or ncol in (b"", b"0") or count < natoms:
+    sys.exit(0)
+if sum(bool(v) for v in charges) < natoms * ncols:
+    sys.exit(0)
+out(b"key: ESPCHARGE\nsize:\n%s %s\nrowlabels:\n" % (natom, ncol))
+i = 1
+while i <= natoms:
+    out(b"%d " % i)
+    if i % 12 == 0 and i < natoms - 1:
+        out(b"\n")
+    i += 1
+labels = {5: b"ESP CESP RESP CRESP CRESP2", 4: b"ESP CESP RESP CRESP",
+          3: b"ESP RESP RESP2", 2: b"ESP CESP", 1: b"ESP"}
+if ncols in labels:
+    out(b"\ncolumnlabels:\n" + labels[ncols] + b"\n")
+out(b"values:")
+for i, charge in enumerate(charges):
+    if i % number(ncol, True) == 0:
+        out(b"\n")
+    out(("%.15e " % number(charge)).encode("ascii"))
+out(b"\nunits:\ne\nEND\n")

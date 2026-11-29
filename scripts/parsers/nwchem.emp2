@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # $Source$
@@ -16,38 +16,29 @@
 #        nwchem.desc to refer to the nwchem.te script.
 #        This is also being used to pick up the ccsd+t and ccsd(t) energies
 #
-#        This script was originally makeing use of the $key variable to
-#        determine what energy was being used. However, since the $key
-#        variable has been changed to give the parent process ID number,
-#        the energy being parsed is now obtained from the first line of
-#        the text block sent from the output file.
+#        The key argument is the parent process ID, so identify the energy
+#        from the first line of the text block sent from the output file.
 #
 ##############################################################################
 
-($key, $runtype, $category, $theory) = @ARGV;
+import re
+import sys
+from nwchem_parse import configure_streams, match, out
 
-# Force output to be flushed
-$| = 1;
+configure_streams()
+source = sys.stdin.buffer
 
-while (<STDIN>) {
-  if (! /task/ ) {
-    $value = $_;
-    last;
-  } else {
-    if ( /mp2/i ) {
-      $propKey = "EMP2";
-    } elsif ( /ccsd\(t\)/ ) {
-      $propKey = "ECCSDTPERT";
-    } elsif ( /ccsd\+t\(ccsd\)/ ) {
-      $propKey = "ECCSDTPERT2";
-    } elsif ( /total ccsd energy/ ) {
-      $propKey = "ECCSD";
-    }
-  }
-}
-
-print "key: $propKey\n";
-print "size:\n1\n";
-print "values:\n$value\n";
-print "units:\nHartree\n";
-print "END\n";
+key, value = b"", b""
+for line in source:
+    if not match(b"task", line):
+        value = line
+        break
+    if match(b"mp2", line, re.I):
+        key = b"EMP2"
+    elif match(rb"ccsd\(t\)", line):
+        key = b"ECCSDTPERT"
+    elif match(rb"ccsd\+t\(ccsd\)", line):
+        key = b"ECCSDTPERT2"
+    elif match(b"total ccsd energy", line):
+        key = b"ECCSD"
+out(b"key: %s\nsize:\n1\nvalues:\n%s\nunits:\nHartree\nEND\n" % (key, value))

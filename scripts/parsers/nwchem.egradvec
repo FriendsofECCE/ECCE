@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # $Source$
@@ -12,49 +12,27 @@
 #
 ################################################################################
 
-# Force output to be flushed
-$| = 1;
+import re
+import sys
+from nwchem_parse import configure_streams, match, number, out, scientific, split
 
-# read the data from stdin:
-#
-  $labelLine = <STDIN>;
-  $labelLine =~ /(\d+)\s+(\d+)%double/;
-  $ncol = $1;  $natom = $2;
+configure_streams()
+source = sys.stdin.buffer
 
-# This script serves two .desc entries: [EGRADVEC] (ordinary gradient)
-# and [TGRADCPVEC] (Car-Parrinello total gradient).  It used to emit
-# "EGRADVEC" unconditionally, so CP gradients were stored under the
-# ordinary gradient property and the declared TGRADCPVEC property was
-# never produced at all (issue #84).  The property key isn't passed to
-# parse scripts reliably, but the ecce_print label line names the task
-# that produced the block, so dispatch on that -- same approach
-# nwchem.scalar uses to tell its own properties apart.
-  $propKey = ($labelLine =~ /car-parrinello/i) ? "TGRADCPVEC" : "EGRADVEC";
-
-  while (<STDIN>) {
-    last if (/task/);
-    chomp;
-    s/^ *//;
-    s/ *$//;
-    @line = split(' +',$_);
-    push(@values,@line);
-  }
-
-#
-# Print out the data in standard format.
-#
-  print "key: $propKey\n";
-  print "size:\n";
-  print $natom . " 3\n";
-  print "rowlabels:\n";
-
-  for ($i=1;$i<=$natom;$i++) { print "$i "; }
-  print "\ncolumnlabels:\nX Y Z\n";
-  print "values:\n";
-  for ($i=0; $i<= $#values; $i++) {
-    printf("%.15e ",$values[$i]); 
-    if ($i % 3 == 2 ) { print "\n"; };
-  }
-  if ($i % 3 != 0 ) { print "\n"; };
-  print "units:\nHartree/Bohr\n";
-  print "END\n";
+label = source.readline()
+m = match(rb"(\d+)\s+(\d+)%double", label)
+natom = m[2] if m else b""
+# Both .desc entries share this script; the ecce_print task label
+# identifies ordinary versus Car-Parrinello total gradients.
+key = b"TGRADCPVEC" if match(b"car-parrinello", label, re.I) else b"EGRADVEC"
+values = []
+for line in source:
+    if match(b'task', line):
+        break
+    values.extend(split(b" +", line.rstrip(b"\n").strip(b" ")))
+out(b"key: %s\nsize:\n%s 3\nrowlabels:\n" % (key, natom))
+for i in range(1, number(natom, True) + 1):
+    out(b"%d " % i)
+out(b"\ncolumnlabels:\nX Y Z\nvalues:\n")
+scientific(values)
+out(b"units:\nHartree/Bohr\nEND\n")

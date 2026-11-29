@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # $Source$
@@ -17,63 +17,30 @@
 #
 ################################################################################
 
-# Force output to be flushed
-$| = 1;
+import sys
+from nwchem_parse import configure_streams, match, out, scientific, split
 
-# Stash the script arguments.
-($key, $runtype, $category, $theory) = @ARGV;
+configure_streams()
+source = sys.stdin.buffer
 
-########################################################################
-# read the data from stdin:
-########################################################################
-$labelLine = <STDIN>;
-$labelLine =~ /(\d+)\s+(\d+)%double/;
-# Lattice vectors are always 3x3 so don't even bother parsing this
-
-########################################################################
-# geometry opt and opt+vib calculations use only coordinates from
-# the gradient task
-########################################################################
-$forgetIt = 0;  # false
-
-$labelLine =~ /(\S+)%begin/;
-$prebegin = $1;  # might be task_<tasktype> or a category type
-
-if ($runtype eq "Geometry" || $runtype eq "GeoVib" || $runtype eq "Gradient") {
-  $forgetIt = "TRUE" if ( $prebegin !~ /task_gradient/ ); 
-# Start Eric Bylaska's planewave module integration
-} elsif ($runtype eq "Car-Parrinello") {
-  $forgetIt = "TRUE" if ( $prebegin !~ /task_car-parrinello/ ); 
-# End Eric Bylaska's planewave module integration
-}
-
-unless ( $forgetIt ) {
-
-  while (<STDIN>) {
-    last if (/lattice/);
-    chomp;
-    s/^ *//;
-    s/ *$//;
-    @line = split(' +',$_);
-    push(@values,@line);
-  }
-
-#
-# Print out the data in standard format.
-#
-  print "key: LATTICEVEC\n";
-  print "size:\n";
-  print "1 3 3\n";
-  print "rowlabels:\n0 1 2\n";
-  print "columnlabels:\nX Y Z\n";
-  print "values:\n";
-  for ($i=0; $i<= $#values; $i++) {
-    printf("%.15e ",$values[$i]); 
-    if ($i % 3 == 2 ) { print "\n"; };
-  }
-  if ($i % 3 != 0 ) { print "\n"; };
-
-} # end unless
-
-print "units:\nAngstrom\n";
-print "END\n";
+label = source.readline()
+m = match(rb"(\d+)\s+(\d+)%double", label)
+natom = m[2] if m else b""
+# Geometry, opt+vib and gradient runs keep only the gradient task's
+# coordinates, preventing duplicates. Car-Parrinello keeps its own task.
+# Lattice vectors are always 3x3.
+pre = match(rb"(\S+)%begin", label)
+prebegin = pre[1] if pre else (m[1] if m else b"")
+runtype = sys.argv[2] if len(sys.argv) > 2 else ""
+forget = ((runtype in ("Geometry", "GeoVib", "Gradient") and
+           not match(b"task_gradient", prebegin)) or
+          (runtype == "Car-Parrinello" and not match(b"task_car-parrinello", prebegin)))
+if not forget:
+    values = []
+    for line in source:
+        if match(b'lattice', line):
+            break
+        values.extend(split(b" +", line.rstrip(b"\n").strip(b" ")))
+    out(b"key: LATTICEVEC\nsize:\n1 3 3\nrowlabels:\n0 1 2\ncolumnlabels:\nX Y Z\nvalues:\n")
+    scientific(values)
+out(b"units:\nAngstrom\nEND\n")

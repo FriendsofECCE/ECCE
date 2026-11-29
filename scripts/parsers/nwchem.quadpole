@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # $Source$
@@ -13,34 +13,23 @@
 #
 ##############################################################################
 
-#Force output to be flushed
-$| = 1;
+import sys
+from nwchem_parse import WS, configure_streams, match, number, nv, out, split
 
-while(<STDIN>) {
-  last if (/end/ || /^task/) ;
-  $_ =~ s/^\s*//;
-  $_ =~ s/\s*$//;
-  @tmp = ();
-  @tmp = split(/\s+/,$_);
-  push(@values,@tmp);
-}
-##############################################################################
-#  scale values from atomic units to buckinghams
-##############################################################################
-# a block cut short by a half-written file is absent, not a short vector
-exit(0) if (@values != 6);
+configure_streams()
+source = sys.stdin.buffer
 
-$size = @values;
-for ($i=0;$i<$size;$i++){
-  $values[$i] = 1.344911 * $values[$i];
-}
-
-print "key: QUADPOLE\n";
-print "size:\n6\n";
-print "rowlabels:\n";
-print "xx xy xz yy yz zz";
-print "\nvalues:\n";
-foreach $i (@values) { print " $i "; }
-print "\nunits:\nau\n";
-print "\nEND\n";
-
+values = []
+for line in source:
+    if match(b"end|^task", line):
+        break
+    values.extend(split(rb"\s+", line.strip(WS)))
+# A block cut short by a half-written file is absent, not a short vector.
+if len(values) != 6:
+    sys.exit(0)
+# Scale values from atomic units to buckinghams.
+values = [nv(1.344911 * number(v)) for v in values]
+out(b"key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n")
+for value in values:
+    out(b" " + value + b" ")
+out(b"\nunits:\nau\n\nEND\n")

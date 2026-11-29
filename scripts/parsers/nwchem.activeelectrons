@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # $Source$
@@ -21,24 +21,18 @@
 #
 ##############################################################################
 
-# Force output to be flushed
-$| = 1;
+import sys
+from nwchem_parse import configure_streams, match, out
 
-# start out assuming alpha electrons and change later if we detect they were
-# really beta electrons.
-$key = "NALPHAE";
+configure_streams()
+source = sys.stdin.buffer
 
-while (<STDIN>) {
-  if (/beta/ ) {
-    $key = "NBETAE";
-  }
-  if (! /task/ ) {
-    $value = $_;
-    last;
-  }
-}
-
-print "key: $key\n";
-print "size:\n1\n";
-print "values:\n$value\n";
-print "END\n";
+# Assume alpha electrons until the label identifies beta electrons.
+key, value = b"NALPHAE", b""
+for line in source:
+    if match(b"beta", line):
+        key = b"NBETAE"
+    if not match(b"task", line):
+        value = line
+        break
+out(b"key: %s\nsize:\n1\nvalues:\n%s\nEND\n" % (key, value))

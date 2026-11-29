@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # $Source$
@@ -13,52 +13,25 @@
 #
 ###############################################################################
  
-# Force output to be flushed
-$| = 1;
 
-#
-# read the Mulliken shell charges
-#
-$labelLine = <STDIN>;
-$labelLine =~ /charges%(\d+)%/;
-$nvalues = $1;
+import sys
+from nwchem_parse import configure_streams, grouped, match, number, out, split
 
-@result = ();
+configure_streams()
+source = sys.stdin.buffer
 
-while (<STDIN>) {
-  last if (/end/ || /^task/);
-  chomp;
-  push(@result,split(/ +/,$_));
-}
-
-# output the data
-#
-print "key: MLKNSHELL\n";
-print "size:\n$nvalues\n";
-print "rowlabels:\n";
-
-foreach $i (1 .. $nvalues){
-  print " $i ";
-  if (($i % 10) == 0) {print "\n";}
-}
-if (($nvalues % 10) != 0) {
-  print "\nvalues:\n";
-} else {
-  print "values:\n";
-}
-$nvalues = @result;
-foreach $i (1 .. $nvalues){
-  print " $result[$i-1]";
-  if (($i % 10) == 0) {print "\n";}
-}
-if (($nvalues % 10) !=0) {
-  # Was print "\nn" -- the stray 'n' landed at the start of the next
-  # line, so the record read 'nunits:' and the units: section header was
-  # corrupted (and the 'e' unit lost) for every shell count that is not
-  # a multiple of 10, i.e. almost always.
-  print "\n";
-} else {
-}
-print "units:\ne\n";
-print "END\n";
-exit(0);
+label = source.readline()
+m = match(rb"charges%(\d+)%", label)
+count = m[1] if m else b""
+nvalues = number(count, True)
+values = []
+for line in source:
+    if match(b'end|^task', line):
+        break
+    values.extend(split(b" +", line.rstrip(b"\n")))
+out(b"key: MLKNSHELL\nsize:\n%s\nrowlabels:\n" % count)
+grouped([b"%d" % i for i in range(1, nvalues + 1)], 10, b" ")
+out(b"values:\n")
+# A separate newline keeps the units header intact for a partial final row.
+grouped(values, 10, b" ", b"")
+out(b"units:\ne\nEND\n")

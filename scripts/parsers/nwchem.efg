@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Name:   $Source$
@@ -15,157 +15,51 @@
 #
 ###############################################################################
 
-# Force output to be flushed
-$| = 1;
+import sys
+from nwchem_parse import WS, at, configure_streams, grouped, match, out, split
 
-{
-  $natoms = 0;
-  @atoms = ();
-  @asymm = ();
-  @egtensor = ();
-  @evalue = ();
-  @evector = ();
-  
-  #parse all data and accumulate it in arrays
+configure_streams()
+source = sys.stdin.buffer
 
-  $line = <STDIN>;
-  while (!($line =~ /^EFG/)) {
-    # get atom symbol
-    if ($line =~ /^task_property efg\%begin\%atom name/) {
-      $natoms++;
-      $line = <STDIN>;
-      $line =~ s/^\s*//;
-      $line =~ s/\s*$//;
-      push(@atoms,$line);
-    }
-    # get electric field gradient tensor
-    if ($line =~ /^task_property efg\%begin\%EFG tensor/) {
-      $line = <STDIN>;
-      ($value0,$value1,$value2) = split(/ +/,$line);
-      push(@egtensor,($value0,$value1,$value2));
-      $line = <STDIN>;
-      ($value0,$value1,$value2) = split(/ +/,$line);
-      push(@egtensor,($value0,$value1,$value2));
-      $line = <STDIN>;
-      ($value0,$value1,$value2) = split(/ +/,$line);
-      push(@egtensor,($value0,$value1,$value2));
-    }
-    # get asymmetric part of electric field gradient
-    if ($line =~ /^task_property efg\%begin\%EFG asymmetry/) {
-      $line = <STDIN>;
-      $line =~ s/^\s*//;
-      $line =~ s/\s*$//;
-      push(@asymm,$line);
-    }
-    # get electric field gradient eigenvalues
-    if ($line =~ /^task_property efg\%begin\%EFG eigenvalues/) {
-      $line = <STDIN>;
-      ($value0,$value1,$value2) = split(/ +/,$line);
-      push(@evalue,($value0,$value1,$value2));
-    }
-    $line = <STDIN>
-  }
-  
-########################################################################
-# make this matrix look like a vector with concatenated labels
-########################################################################
-  $nrows =  $natoms;
-  $ncolumns = 9;
-  print "key: EFIELDGRAD\n";
-  $vecsize = $nrows*$ncolumns;
-  print "size:\n$vecsize\n";
-  print "rowlabels:\n";
-  $icnt = 0;
-  foreach $i (0 .. $#atoms ) {
-    foreach $j ("-XX","-YX","-ZX","-XY","-YY","-ZY","-XZ","-YZ","-ZZ") {
-      print $atoms[$i]."-".($i+1).$j." "; 
-      $icnt++;
-      if ($icnt%9 == 0) {
-        print "\n";
-        $icnt = 0;
-      }
-    }
-  }
-  if ($icnt != 0) {
-    print "\n";
-  }
-  print "values:\n";
-  $icnt = 0;
-  foreach $i (0 .. $#egtensor ) {
-    print "$egtensor[$i] ";
-    $icnt++;
-    if ($icnt%9 == 0) {
-      print "\n";
-      $icnt = 0;
-    }
-  }
-  if ($icnt != 0) {
-    print "\n";
-  }
-  print "units:\ne/Bohr**3\n";
-  print "END\n";
-
-  print "key: EFIELDASYMM\n";
-  print "size:\n$nrows\n";
-  print "rowlabels:\n";
-  $icnt = 0;
-  foreach $i (0 .. $#atoms ) {
-    print "$atoms[$i] ";
-    $icnt++;
-    if ($icnt%10 == 0) {
-      print "\n";
-      $icnt = 0;
-    }
-  };
-  if ($icnt != 0) { print "\n"; }
-  print "values:\n";
-  $icnt = 0;
-  foreach $i (0 .. $#atoms ) {
-    print "$asymm[$i] ";
-    $icnt++;
-    if ($icnt%10 == 0) {
-      print "\n";
-      $icnt = 0;
-    }
-  };
-  if ($icnt != 0) {
-    print "\n";
-  }
-  print "units:\ne/Bohr**3\n";
-  print "END\n";
-
-  print "key: EFIELDEIGVAL\n";
-  $numvals = 3*$nrows;
-  print "size:\n$numvals\n";
-  print "rowlabels:\n";
-  $icnt = 0;
-  foreach $i (0 .. $#atoms ) {
-    foreach $j ("-1","-2","-3") {
-      print $atoms[$i]."-".($i+1).$j." "; 
-      $icnt++;
-      if ($icnt%10 == 0) {
-        print "\n";
-        $icnt = 0;
-      }
-    }
-  }
-  if ($icnt != 0) { print "\n"; }
-  print "values:\n";
-  $icnt = 0;
-  foreach $i (0 .. $#evalue ) {
-    print "$evalue[$i] ";
-    $icnt++;
-    if ($icnt%3 == 0) {
-      print "\n";
-      $icnt = 0;
-    }
-  };
-  if ($icnt != 0) {
-    print "\n";
-  }
-  print "units:\ne/Bohr**3\n";
-  print "END\n";
-
-  exit(0);
-
-}
+atoms, asymm, tensor, eigenvalues = [], [], [], []
+line = source.readline()
+while not match(b"^EFG", line):
+    # Get atom symbol.
+    if match(b"^task_property efg%begin%atom name", line):
+        line = source.readline()
+        atoms.append(line.strip(WS))
+    # Get electric field gradient tensor.
+    if match(b"^task_property efg%begin%EFG tensor", line):
+        for i in range(3):
+            line = source.readline()
+            values = split(b" +", line)
+            tensor.extend(at(values, j) for j in range(3))
+    # Get asymmetric part of electric field gradient.
+    if match(b"^task_property efg%begin%EFG asymmetry", line):
+        line = source.readline()
+        asymm.append(line.strip(WS))
+    # Get electric field gradient eigenvalues.
+    if match(b"^task_property efg%begin%EFG eigenvalues", line):
+        line = source.readline()
+        values = split(b" +", line)
+        eigenvalues.extend(at(values, j) for j in range(3))
+    line = source.readline()
+# Make this matrix look like a vector with concatenated labels.
+out(b"key: EFIELDGRAD\nsize:\n%d\nrowlabels:\n" % (len(atoms) * 9))
+grouped([atom + b"-%d" % (i + 1) + suffix
+         for i, atom in enumerate(atoms)
+         for suffix in (b"-XX", b"-YX", b"-ZX", b"-XY", b"-YY", b"-ZY", b"-XZ", b"-YZ", b"-ZZ")], 9)
+out(b"values:\n")
+grouped(tensor, 9)
+out(b"units:\ne/Bohr**3\nEND\n")
+out(b"key: EFIELDASYMM\nsize:\n%d\nrowlabels:\n" % len(atoms))
+grouped(atoms, 10)
+out(b"values:\n")
+grouped([at(asymm, i) for i in range(len(atoms))], 10)
+out(b"units:\ne/Bohr**3\nEND\n")
+out(b"key: EFIELDEIGVAL\nsize:\n%d\nrowlabels:\n" % (len(atoms) * 3))
+grouped([atom + b"-%d-%d" % (i + 1, j)
+         for i, atom in enumerate(atoms) for j in range(1, 4)], 10)
+out(b"values:\n")
+grouped(eigenvalues, 3)
+out(b"units:\ne/Bohr**3\nEND\n")
