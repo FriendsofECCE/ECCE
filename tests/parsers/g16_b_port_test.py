@@ -185,7 +185,7 @@ def crafted_cases():
 
 def execute(case, tree, perl, artifacts):
     name, script, data, args, files = case
-    with tempfile.TemporaryDirectory(prefix='g16-b-', dir=str(REPO / 'build-cmake')) as tmp:
+    with tempfile.TemporaryDirectory(prefix='g16-b-') as tmp:
         work = Path(tmp)
         parsers = work / 'scripts/parsers'
         parsers.mkdir(parents=True)
