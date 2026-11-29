@@ -6354,6 +6354,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_vina_viewer PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
+  # #1294: the same flow with the ligand moved out of a hand-set box: no reference.
+  add_test(NAME apps_vina_viewer_displaced
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/vina_viewer_test.py
+                   --build ${CMAKE_BINARY_DIR} --case displaced
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_vina_viewer_displaced PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
 
   # #1320: binding pockets to the Vina search box (script hook); needs Xvfb
   # and the 1IEP fixture, skips (77) otherwise.

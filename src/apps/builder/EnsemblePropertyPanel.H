@@ -8,6 +8,7 @@
 #include <wx/bitmap.h>
 #include <wx/timer.h>
 #include "inv/SbLinear.H"
+#include "dock/ResidueContacts.H"
 
 #include "GeomTracePropertyPanel.H"
 
@@ -99,6 +100,11 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     bool pocketView() const { return p_pocket; }
     // "ligand=<n> pocket=<n> hidden=<n>" for the pose shown, for tests.
     std::string pocketInfo() const;
+    // "reference=yes|no why=<reason> heavy=<n> pose1=<value>": the in-place RMSD
+    // to the input structure (#1294); the reason is the same text as the cell tooltips.
+    std::string rmsdInfo();
+    // "rank=<n> labelled=<k> of <m> contacting hbonds=<h> hydrogens=yes|no residues=...".
+    std::string contactInfo(int rank);
 
   protected:
     virtual void initialize();
@@ -110,6 +116,16 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
 
     std::vector<int> ligandAtoms();
     void showPocket();
+
+    // Per-pose RMSD to the input and contacting residues (docking only, #1294).
+    void ensureReference();
+    std::string rmsdCell(int rank);
+    std::string rmsdTip(int rank);
+    const ResidueContacts::Result& contactsFor(int rank);
+    std::string contactCell(int rank);
+    std::string contactStatus(int rank);
+    void updateRefNote();
+    void OnTableMotion(wxMouseEvent& event);
 
     void load();
     void fillTable();
@@ -132,6 +148,16 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
                            const wxColour *colour = NULL, bool lit = false);
     bool makeThumbnail(int rank);
     void thumbnailBatch();
+
+    bool p_refReady = false;
+    ResidueContacts::Reference p_ref;
+    std::vector<int> p_inElements, p_inResidueOf;
+    std::vector<double> p_inXyz;
+    std::vector<ResidueContacts::Residue> p_inResidues;
+    bool p_multiChain = false;
+    std::map<int, ResidueContacts::Result> p_contacts;
+    int p_rmsdCol = -1, p_contactCol = -1;   // -1: not a docking table
+    wxStaticText *p_refNote = nullptr;
 
     std::vector<Member> p_members;   // as shown (sorted by the user's column)
     std::string p_deName;            // energy column header

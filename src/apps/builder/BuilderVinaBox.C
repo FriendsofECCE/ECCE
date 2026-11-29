@@ -732,6 +732,8 @@ void Builder::OnFindPockets(wxCommandEvent&)
 //    pockets list|select N|use|info   the picker's rows, a row click, its button
 //    vinaboxinfo           the box drawn: "drawn=0|1 centre x y z size x y z"
 //    poses select <rank>   show a pose, as a click on its row
+//    poses rmsdinfo        reference=yes|no why=<reason> heavy=<n> pose1=<value>
+//    poses contacts <rank> labelled=<k> of <m> contacting, hbonds, residues
 //    poses info            rows, the energy label, population, pocket, thumbnails
 //    poses png <file>      the panel's Export .png
 //    poses pocket on|off   the Pocket view box
@@ -831,6 +833,8 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     if (w[1] == "png" && w.size() == 3)
       return en->exportPng(w[2]) ? "ok" : "FAIL: render or write failed";
     if (w[1] == "note") return en->poseNote();
+    if (w[1] == "rmsdinfo") return en->rmsdInfo();
+    if (w[1] == "contacts" && w.size() == 3) return en->contactInfo(atoi(w[2].c_str()));
     if (w[1] == "thumb" && w.size() == 4)
       return en->exportThumbnail(atoi(w[2].c_str()), w[3]) ? "ok" : "FAIL";
     if (w[1] == "info") {

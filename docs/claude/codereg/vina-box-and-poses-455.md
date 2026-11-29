@@ -110,3 +110,12 @@ CREST/MLP ensembles do not use the pocket view). Each role now selects its
 bonds too: a bond takes the role of its two atoms, and one between a shown
 and a hidden residue is hidden. Hook: `poses info` reports `bonds=<ligand>/<pocket>`
 (1IEP + imatinib: 41/261; it was 0/0), checked in `vina_viewer_test`.
+
+**Per-pose table (#1294).** "RMSD to input" is measured in place, never
+through `AtomMap::align`: a best fit makes an end-for-end flip look like 0.4 A.
+It is shown only when the input ligand lies in the search box and the box holds
+at least 10 receptor atoms (`ResidueContacts::inputReference`, the #1296 rule);
+otherwise every row is an em dash with the reason. "Which residues matter" is
+`ResidueContacts::topByCount` (count order, cap `kMax` = 14), shared with
+`PocketFinder`; hydrogen bonds use `HBondGeometry`, shared with
+`HydrogenBondsCmd`.

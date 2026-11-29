@@ -1043,6 +1043,16 @@ For Vina, the line above the table reports the retained count, energy range
 and maximum modes from the stored input deck (settings fallback).
 Builder script `poses note` returns that text; `poses thumb 1 <file.png>`
 saves the cached thumbnail of pose 1 for image checks.
+The Vina Poses table has two more columns (#1294). `poses rmsdinfo` prints
+`reference=yes|no why=<reason> heavy=<n> pose1=<value> ; <rank> <value> ...`:
+the heavy-atom RMSD to the input structure, measured IN PLACE (no fit; atom
+order as docked, no symmetry correction). Without a reference (input ligand not
+in the search box, no box, mismatched atoms, no heavy atoms) every value is an
+em dash and `why` says which. `poses contacts <rank>` prints
+`labelled=<k> of <m> contacting hbonds=<h> hydrogens=yes|no residues=...`
+(4.5 A, top 14, `*` = hydrogen bond, only marked when hydrogens are present).
+The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,
+`contacts`, `contacts_total`. The key table's column is now "RMSD to selected".
 
 **Diffraction.** Properties > Diffraction and scattering > Diffraction opens a docked Builder
 pane (`fibre-diffraction`); Tools > Diffraction opens a standalone window.
