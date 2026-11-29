@@ -76,7 +76,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(REPO, "build-cmake"))
 DATASERVER = os.path.join(REPO, "packaging", "dataserver")
-LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "eccecipc", "ecceutil", "eccecomm", "eccercmd"]
 NS = "http://www.emsl.pnl.gov/ecce:"
 LIBPATH = "/Ecce/system/GaussianBasisSetLibrary"

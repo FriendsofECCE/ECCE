@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
 BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(ROOT, "build-cmake"))
-LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "ecceutil", "eccecomm", "eccecipc", "eccercmd"]
 
 

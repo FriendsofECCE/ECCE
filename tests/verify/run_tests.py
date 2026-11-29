@@ -273,7 +273,7 @@ SMOKE = os.path.join(HERE, "dialog_smoke.C")
 
 LIBS = ["eccecomm", "eccercmd", "eccewxgui", "eccewxplotctrl",
         "eccewxthings", "eccedsi", "eccercmd", "eccedav", "eccecipc", "eccefaces",
-        "eccexml", "eccetdat", "ecceutil"]
+        "eccexml", "eccetdat", "eccedock", "ecceutil"]
 
 
 def which(name):

@@ -44,7 +44,7 @@ from harness import say  # noqa: E402
 _SSH = (["-lssh"] if __import__("subprocess").run(
     ["pkg-config", "--exists", "libssh"], capture_output=True).returncode == 0 else [])
 
-LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "eccecipc", "ecceutil", "eccecomm", "eccercmd"]
 failures = []
 

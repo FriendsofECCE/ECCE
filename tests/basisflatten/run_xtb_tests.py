@@ -19,7 +19,7 @@ _SSH = (["-lssh"] if __import__("subprocess").run(
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(ROOT, "build-cmake"))
-LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "ecceutil", "eccecomm", "eccecipc", "eccercmd"]
 FIX = os.path.join(ROOT, "tests", "parsers", "fixtures", "xtb")
 CASES = [("h2o", 8), ("ch4", 8), ("so2", 18), ("ch3_uhf", 7)]

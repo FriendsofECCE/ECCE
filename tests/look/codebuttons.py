@@ -26,7 +26,7 @@ import xdisplay  # noqa: E402
 
 LIBS = ["eccewxgui", "eccewxplotctrl", "eccewxthings", "eccewxgui",
         "eccecomm", "eccercmd", "eccedsi", "eccedav", "eccecipc",
-        "eccefaces", "eccexml", "eccetdat", "ecceutil"]
+        "eccefaces", "eccexml", "eccetdat", "eccedock", "ecceutil"]
 
 
 def out(cmd, **kw):
