@@ -96,14 +96,18 @@ class DockReader
   public:
     /** MDL mol/SDF (V2000), first record only.  Bond orders come from the file. */
     static bool readSdf(const std::string& path, DockMol& mol, std::string& err);
-    /**
-     * PDB.  @p hetSelect picks HETATM residues by name (empty = protein
-     * ATOM records only, waters always dropped).  Bonds are perceived.
-     */
     /** ECCE .frag; uses its bond_list when the file has one. */
     static bool readFrag(const std::string& path, DockMol& mol,
                          std::string& err);
-    static bool readPdb(const std::string& path, DockMol& mol,
+    /** What a PDB is read as: it decides what @c hetSelect means. */
+    enum PdbRole { PdbLigand, PdbReceptor };
+    /**
+     * PDB.  PdbLigand: only the HETATM residues named in @p hetSelect.
+     * PdbReceptor: every ATOM record plus the HETATM residues named in
+     * @p hetSelect (cofactors, metals; empty = protein only).  Waters are
+     * dropped unless named.  Bonds are perceived.
+     */
+    static bool readPdb(const std::string& path, DockMol& mol, PdbRole role,
                         const std::string& hetSelect, std::string& err);
     /** Tripos MOL2, first molecule; LP atoms are skipped, Du takes its
      *  element from the atom name.  Bond type ar becomes order 4. */

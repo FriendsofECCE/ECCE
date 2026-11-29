@@ -30,7 +30,8 @@ static void usage()
     "  --ligand FILE      .sdf/.mol with explicit hydrogens\n"
     "  --ligand-residue N HETATM residue name when --ligand is a .pdb\n"
     "  --receptor FILE    .pdb; polar hydrogens are added at pH 7\n"
-    "  --keep-residue NS  cofactors and metals to keep in the receptor\n"
+    "  --keep-residue NS  comma list of HETATM residues (cofactors, metals, and\n"
+    "                     waters if named) kept in addition to the protein\n"
     "  --flexible-amides  let amide C-N bonds rotate (off by default)\n"
     "  --no-add-hydrogens take the receptor's hydrogens as they are\n"
     "  --map FILE         ligand only: PDBQT atom order as 1-based input atoms\n"
@@ -101,6 +102,8 @@ int main(int argc, char** argv)
                                     src.substr(src.size()-4) == ".ent");
     ok = isPdb
       ? DockReader::readPdb(src, whole,
+                            asReceptor ? DockReader::PdbReceptor
+                                       : DockReader::PdbLigand,
                             asReceptor ? keepRes
                                        : (hetRes.empty() ? "LIG" : hetRes), err)
       : DockReader::readSdf(src, whole, err);
