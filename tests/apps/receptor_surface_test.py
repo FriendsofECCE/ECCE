@@ -28,7 +28,7 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 from vina_viewer_test import complexPdb  # noqa: E402
 
-CHECKS = checks.Checks(10, "receptor surface")
+CHECKS = checks.Checks(11, "receptor surface")
 check = CHECKS
 
 
