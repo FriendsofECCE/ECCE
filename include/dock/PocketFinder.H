@@ -63,10 +63,16 @@ struct Options {
   double wSize = 0.48, wSpread = 0.09, wVolume = 0.04, wOpen = -0.40;
 };
 
+// Only the kFacingMax residues touching the most pocket points are drawn: the full
+// lining buries the cavity in colour.
+constexpr size_t kFacingMax = 14;
+
 struct LiningResidue {
   std::string name;
   int number = 0;
   char chain = ' ';
+  int contacts = 0;     ///< pocket points within the lining distance of the residue
+  bool facing = false;  ///< among the few residues that actually face the cavity (see kFacing*)
 };
 
 struct Pocket {

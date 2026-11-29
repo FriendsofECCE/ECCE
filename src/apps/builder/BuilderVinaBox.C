@@ -436,24 +436,37 @@ string Builder::findPocketsReport(PocketFinder::Result& res, bool fresh)
 // pocket.  Same grid, so the points compare exactly.
 static void dropDuplicatePockets(PocketFinder::Result& res)
 {
-  typedef std::tuple<long,long,long> Key;
-  auto key = [](const std::array<double,3>& p) {
-    return Key((long)std::lround(p[0] * 10), (long)std::lround(p[1] * 10),
-               (long)std::lround(p[2] * 10));
+  // The detector returns contiguous clusters, so two pockets NEVER share a
+  // grid point: a rule counting shared points can drop nothing.  What makes
+  // two clusters one site is that they are lobes of the same cleft, which
+  // shows in their lining -- the same residues wall both -- or in their
+  // being a couple of grid steps apart.
+  auto liningKey = [](const PocketFinder::LiningResidue& r) {
+    return r.chain + std::to_string(r.number) + r.name;
   };
-  std::vector<std::set<Key>> kept;
+  std::vector<std::set<string>> kept;
+  std::vector<std::array<double,3>> centres;
   std::vector<PocketFinder::Pocket> out;
   for (PocketFinder::Pocket& pk : res.pockets) {
-    std::set<Key> mine;
-    for (const auto& p : pk.pointCoords) mine.insert(key(p));
+    std::set<string> mine;
+    for (const auto& r : pk.lining) mine.insert(liningKey(r));
     bool dup = false;
-    for (const auto& other : kept) {
+    for (size_t i = 0; i < kept.size() && !dup; i++) {
       size_t common = 0;
-      for (const auto& k : mine) common += other.count(k);
-      if (common * 2 >= std::min(mine.size(), other.size())) { dup = true; break; }
+      for (const auto& k : mine) common += kept[i].count(k);
+      const size_t smaller = std::min(mine.size(), kept[i].size());
+      double d2 = 0;
+      for (int k = 0; k < 3; k++) {
+        const double dx = pk.centre[k] - centres[i][k];
+        d2 += dx * dx;
+      }
+      // Either most of the smaller pocket's walls are the other's walls, or
+      // the two sit on top of each other.
+      if ((smaller && common * 10 >= smaller * 6) || d2 < 25.0) dup = true;
     }
     if (dup) continue;
     kept.push_back(mine);
+    centres.push_back(pk.centre);
     out.push_back(std::move(pk));
   }
   res.pockets.swap(out);
@@ -477,9 +490,17 @@ static string liningSummary(const PocketFinder::Pocket& pk)
   for (const auto& l : pk.lining) if (!isAminoAcid(l.name)) order.push_back(&l);
   string s;
   const size_t shown = std::min<size_t>(3, order.size());
+  // The chain matters: in a dimer the same site appears once per monomer, and
+  // without it the two read as one site listed twice (1IEP: TRP235 of chain A
+  // and of chain B).  Only shown when the structure has more than one chain.
+  std::set<char> chains;
+  for (const auto& l : pk.lining) chains.insert(l.chain);
+  const bool manyChains = chains.size() > 1 ||
+      (!pk.lining.empty() && pk.lining[0].chain != ' ');
   for (size_t i = 0; i < shown; i++) {
     if (i) s += ", ";
     s += order[i]->name + std::to_string(order[i]->number);
+    if (manyChains && order[i]->chain != ' ') s += string(1, order[i]->chain);
   }
   if (order.size() > shown) s += " +" + std::to_string(order.size() - shown);
   return s;
@@ -557,7 +578,7 @@ string Builder::selectPocket(int n)
     string rn = r->name();  // the reader pads names to 4; the detector trims them
     while (!rn.empty() && rn.back() == ' ') rn.pop_back();
     for (const PocketFinder::LiningResidue& l : pk.lining)
-      if (l.number == r->number() && l.chain == r->chain() && l.name == rn) {
+      if (l.facing && l.number == r->number() && l.chain == r->chain() && l.name == rn) {
         frag->m_atomHighLight.push_back(a);
         break;
       }
@@ -566,6 +587,7 @@ string Builder::selectPocket(int n)
   // The vector alone draws nothing; the viewer's selection is what shows.
   setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
   drawPocketMarker(n);
+  if (p_surfOn && p_surfColor == "pocket") drawReceptorSurface();
   if (p_pocketPicker) {
     p_pocketPicker->select(n);
     p_pocketPicker->setCanUse(vinaJob() != 0, "Only a Vina calculation has a search box");

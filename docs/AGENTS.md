@@ -1003,7 +1003,10 @@ is the one entry for every route). It runs the LIGSITE-style detector
 code) on a copy in another thread (progress bar after 0.5 s), lists the top 5
 (max 10) pockets in the detector's order with volume, enclosure and lining
 residues, preselects #1 and applies nothing (the selected pocket is drawn as magenta
-grid points in a see-through sphere, its lining residues are selected in the viewer, the
+grid points in a see-through sphere, only the lining residues facing the cavity are selected in the viewer (the
+`kFacingMax` = 14 touching most pocket points, `LiningResidue::facing`; the listed
+lining and `lining <n>` counts stay the full lining; `ecce-pockets` marks them `*`
+with the contact count), the
 camera frames it with 10 A around; pockets sharing at least half their grid points with
 a better one are dropped, amino acids lead the lining list, ions follow): the
 box moves only on "Use for search box" (disabled for a non-Vina calculation).
@@ -1017,6 +1020,22 @@ cached search; `vinabox` answers with the `vinaboxinfo` line. Tests:
 `tests/apps/pocket_picker_test.py` (ctest `apps_pocket_picker`),
 `tests/apps/pocket_box_test.py` (`apps_pocket_box`).
 
+**Receptor surface (#1351).** Builder > Tools > Receptor Surface (check item)
+draws the polymer as a solvent-excluded (Connolly, probe 1.4 A) surface:
+`src/dock/MolSurface.C` (wx-free: grid, flood-filled probe region, distance
+transform, marching tetrahedra, 0.6 A grid) runs on a worker thread with a
+progress bar after 0.5 s; `src/apps/builder/BuilderSurface.C` puts the mesh in
+the "ReceptorSurface" property switch. It is see-through (default 60 %, clamped
+0-95, where 0 is opaque) and UNPICKABLE, so the pocket marker and a ligand inside
+stay visible. Waters, ions and ligands are not part of it. Builder script:
+`receptor surface on|off|transparency N|color element|residue|pocket|highlight on|off|info`. `color pocket` shows the pocket alone (its lining orange, the rest pale grey); `highlight on` instead TINTS that lining over whatever colouring is in use, so element or residue colours stay readable underneath. They are independent: either, both or neither, and `receptor surface menu show|opaque|solid|seethrough|clear|element|residue|pocket` which fires the menu item itself, so a test covers the menu wiring rather than only the state;
+every form answers `surface=on|off vertices=V triangles=T atoms=A seconds=S
+transparency=N color=C kind=solvent-excluded probe=1.4` or `FAIL: <why>`
+(`pocket` colours the selected pocket's lining orange). Computed once per atom
+count; toggle off/on after editing the structure. Test:
+`tests/apps/receptor_surface_test.py` (ctest `apps_receptor_surface`), which
+compares rendered pixels.
+
 **Vina box warning (#1296).** With `ES.Runtype.Vina.BoxAuto` on, the search
 box is built around the ligand's own coordinates, so a ligand drawn in the
 Builder or added with File > Add Structure from File gets a box away from the
@@ -1025,6 +1044,24 @@ receptor atoms inside the box; below 10 it gives a launch warning ("The search
 box holds N receptor atoms, so it is not on a binding site", with the remedy
 Tools > Docking Box Around Selection; `LAUNCHJOB_WARNING=cancel` to stop).
 Never blocks; a hand-set box is checked the same way.
+
+**Importing a Vina run made at the command line (#1342).** `vina.expt
+<output> [<rundir>]` (File > Import) accepts an output with no ECCE frames by
+reading the run directory (the output's own directory, `<rundir>` when given,
+the real directory for a link): the rigid receptor pdbqt and the `--out` poses
+file. They are found by content (`REMARK VINA RESULT` = poses; ATOM lines with
+no ROOT/BRANCH/MODEL = receptor), or by the `receptor =` / `out =` lines of a
+`*.conf`, `*.cfg` or `*.vinain` beside them. Each pose's score is its
+`REMARK VINA RESULT` line. The system is receptor atoms then the pose's
+ligand atoms (nonpolar hydrogens stay merged, as in Vina's files); frames are
+appended to the output in the ECCE-DOCK-FRAME format, so the Poses panel and
+scores are the same as for a run from ECCE. Refused with a one-line
+`Not imported: ...` message and exit 1, nothing written: no or several poses
+or receptor files, a pose with no score, `--flex` residues (`BEGIN_RES`),
+covalent-docking pseudo atoms, and a ligand `ecce-docksplit` does not find as
+the separate last-N atoms of receptor+pose 1 (a covalently bound ligand: "cannot
+tell receptor from ligand"). `ECCE_DOCKSPLIT` names the binary. Test:
+`parsers_vina_import_external`.
 
 **Docking.** Vina calculations (`vina`); `ecce-pdbqt` prepares PDBQT files;
 CREST/xTB docking is a run type of xTB.
@@ -1909,7 +1946,7 @@ launcher, without command wrappers for these tools.
 | `ecce-gmxanalysis` | GROMACS analysis of a stored GROMACS calculation, as text, CSV or JSON: `<calc> groups`, `rdf`, `energy`, `rms`, `gyrate`, `density`, `hbond`; selections like `"residue:SOL & element:O"`; needs `gmx` |
 | `ecce-mocomp` | Atomic-orbital composition of one molecular orbital (`CALC --mo N\|homo\|lumo [--beta] [--method mulliken\|c2] [--min PCT] [--by ao,shell,type,atom] [--tsv]`), `--list` the orbitals, `--spin` Mulliken spin populations |
 | `ecce-density-field` | ELF, LOL, reduced density gradient, sign(λ2)ρ or density from a calculation's stored orbitals as a cube file (`CALC --field F [--spacing A] [--margin A] [--threads N] -o out.cube`), or all fields at points (`CALC --at X,Y,Z`); local data |
-| `ecce-pdbqt` | Prepare AutoDock PDBQT files for docking: `--frag FILE --atoms LIST --as ligand\|receptor -o OUT`, `--ligand FILE.sdf`, `--receptor FILE.pdb`, `--info FILE` |
+| `ecce-pdbqt` | Prepare AutoDock PDBQT files for docking: (a ligand gets missing polar hydrogens atom by atom, also when it already has nonpolar ones, #1360) `--frag FILE --atoms LIST --as ligand\|receptor -o OUT`, `--ligand FILE.sdf`, `--receptor FILE.pdb`, `--info FILE` |
 | `ecce-pockets` | Binding-pocket detection on a PDB file (#1320, core only; not yet installed or in a menu): `FILE.pdb [--spacing A] [--margin A] [--probe A] [--max-ray A] [--min-score N] [--min-volume A3] [--lining A] [--top N] [--keep-water] [--keep-ligands] [--rank volume\|descriptors\|linear] [--w-apolar X] [--w-enclosure X] [--w-mouth X] [--w-size X] [--w-spread X] [--w-volume X] [--w-open X]`. `--rank descriptors` orders pockets by score x apolar-fraction^wA x enclosure^wE x (1 - mouth-fraction)^wM (exponents default 1; 0 drops a descriptor). `--rank linear` orders by a weighted sum of four descriptors -- point count, spread, volume and open surface -- each min-max normalised across the pockets of that one structure, which is how fpocket's own score works; the weights default to 0.48, 0.09, 0.04 and -0.40 (open surface counts against). The default `volume` order is unchanged. The listing adds apolar, mouth and rank per pocket. Prints each pocket's score, volume, centre, extent and lining residues; waters and residue-name-classified ligands are ignored by default. Warns when an element had no van der Waals radius |
 | `ecce-docksplit` | The docking receptor/ligand split (#1335), which `ai.vina`, `ai.xtb` and the Builder's Vina box use: `(FILE.pdb \| --frag FILE.frag) [--atoms LIST] [--print ligand\|receptor\|both\|report] [--no-residues] [--prog NAME]`; `ECCE_DOCKSPLIT` names the binary for the ai scripts. Prints the ligand (or receptor) atoms as 1-based ranges; the automatic-choice notes go to stderr; exit 1 with `docking error: ...` when the system is one molecule or the atoms are bad |
 | `ecce-site-screen` | Interstitial or vacancy site screening of a periodic host: `make <template> interstitial\|vacancy --element X`, then `results <folder>` for E - E(host) in eV |

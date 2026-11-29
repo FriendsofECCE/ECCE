@@ -65,6 +65,8 @@ describe what you did and what happened.
    and scores for a ligand in a receptor, shown in the Poses panel.
    [Binding Pockets](binding-pockets.md): the pockets of a protein, one shown
    in the 3-D view, and the Vina search box placed around the one you pick.
+   [Receptor Surface](receptor-surface.md): the protein as a see-through
+   molecular surface, so a pocket reads as a dent.
    [MLP (MACE): a machine-learned potential](mlp.md): screening
    energies and relaxations of periodic cells.
    [Your first GROMACS calculation](gromacs-first-calculation.md): a small

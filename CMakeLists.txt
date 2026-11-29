@@ -3335,6 +3335,17 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/vina_import_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_vina_import PROPERTIES
+                       ENVIRONMENT "ECCE_DOCKSPLIT=${CMAKE_BINARY_DIR}/ecce-docksplit")
+
+  # A Vina run made at the command line imports from its run directory, and a
+  # covalent or incomplete one is refused with a message (#1342).
+  add_test(NAME parsers_vina_import_external
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/vina_import_external_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_vina_import_external PROPERTIES
+                       ENVIRONMENT "ECCE_DOCKSPLIT=${CMAKE_BINARY_DIR}/ecce-docksplit")
 
   # Numerical frequencies: NumFreq alone on the ORCA route line (#1058).
   foreach(_case c_bytes mo_split scan_orbitals irc_orbitals)
@@ -6317,6 +6328,10 @@ add_test(NAME pdbqt_redock_1iep COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/dock/fixtures/1iep.pdb
   ${CMAKE_BINARY_DIR}/pdbqt_redock)
 set_tests_properties(pdbqt_redock_1iep PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1800)
+# A ligand with some hydrogens but no polar ones still gets its HD (#1360).
+add_test(NAME pdbqt_partial_h COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/dock/pdbqt_partial_h_test.py $<TARGET_FILE:ecce-pdbqt>
+  ${CMAKE_BINARY_DIR}/pdbqt_partial_h)
 # Automatic ligand choice in ai.vina and ecce-docksplit and the atom-list checks of
 # verifyinput (#962, #963); Python checker, Perl ai.vina generator.
 add_test(NAME vina_autoligand COMMAND ${PYTHON3_EXECUTABLE}
@@ -6398,6 +6413,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_pocket_picker PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
+  # #1351: the receptor surface, compared as rendered pixels.
+  add_test(NAME apps_receptor_surface
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/receptor_surface_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_receptor_surface PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
   # #1244: the Runtype Details list of ligand candidates.
   add_test(NAME apps_vina_molecules
