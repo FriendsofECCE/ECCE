@@ -3319,6 +3319,17 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/vina_import_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_vina_import PROPERTIES
+                       ENVIRONMENT "ECCE_DOCKSPLIT=${CMAKE_BINARY_DIR}/ecce-docksplit")
+
+  # A Vina run made at the command line imports from its run directory, and a
+  # covalent or incomplete one is refused with a message (#1342).
+  add_test(NAME parsers_vina_import_external
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/vina_import_external_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_vina_import_external PROPERTIES
+                       ENVIRONMENT "ECCE_DOCKSPLIT=${CMAKE_BINARY_DIR}/ecce-docksplit")
 
   # Numerical frequencies: NumFreq alone on the ORCA route line (#1058).
   add_test(NAME parsers_orca_numfreq_route

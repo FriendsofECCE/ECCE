@@ -1036,6 +1036,24 @@ box holds N receptor atoms, so it is not on a binding site", with the remedy
 Tools > Docking Box Around Selection; `LAUNCHJOB_WARNING=cancel` to stop).
 Never blocks; a hand-set box is checked the same way.
 
+**Importing a Vina run made at the command line (#1342).** `vina.expt
+<output> [<rundir>]` (File > Import) accepts an output with no ECCE frames by
+reading the run directory (the output's own directory, `<rundir>` when given,
+the real directory for a link): the rigid receptor pdbqt and the `--out` poses
+file. They are found by content (`REMARK VINA RESULT` = poses; ATOM lines with
+no ROOT/BRANCH/MODEL = receptor), or by the `receptor =` / `out =` lines of a
+`*.conf`, `*.cfg` or `*.vinain` beside them. Each pose's score is its
+`REMARK VINA RESULT` line. The system is receptor atoms then the pose's
+ligand atoms (nonpolar hydrogens stay merged, as in Vina's files); frames are
+appended to the output in the ECCE-DOCK-FRAME format, so the Poses panel and
+scores are the same as for a run from ECCE. Refused with a one-line
+`Not imported: ...` message and exit 1, nothing written: no or several poses
+or receptor files, a pose with no score, `--flex` residues (`BEGIN_RES`),
+covalent-docking pseudo atoms, and a ligand `ecce-docksplit` does not find as
+the separate last-N atoms of receptor+pose 1 (a covalently bound ligand: "cannot
+tell receptor from ligand"). `ECCE_DOCKSPLIT` names the binary. Test:
+`parsers_vina_import_external`.
+
 **Docking.** Vina calculations (`vina`); `ecce-pdbqt` prepares PDBQT files;
 CREST/xTB docking is a run type of xTB.
 The Builder Poses panel shows cached ligand-only thumbnails for docking.
