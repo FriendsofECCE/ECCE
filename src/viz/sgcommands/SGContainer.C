@@ -538,7 +538,15 @@ void SGContainer::createStyle( const DisplayDescriptor& dd, int pos)
    } else if (dd.getColorScheme() == "Residue Charge") {
       local = createResidueChargeColors(dd.get3ColorStyle(), new ChemColor);
    }
-   if (local != 0) styleNode->addChild(local);
+   if (local != 0) {
+      styleNode->addChild(local);
+      // A style's own ChemColor replaces the shared one in the traversal
+      // state, so it needs the current label colour as well.
+      if (local != p_colors && p_colors->atomLabelColor.getNum() > 0) {
+         const SbColor &fg = p_colors->atomLabelColor[0];
+         paintLabels(local, fg[0], fg[1], fg[2]);
+      }
+   }
 
    // Add a ref to the correct radii for this style
    if (dd.getStyle() == DisplayStyle::fromStyle(DisplayStyle::CPK)) {
@@ -1706,6 +1714,29 @@ SoPath *SGContainer::getSelectionPath(ChemSelection * esel, int index)
 ChemColor *SGContainer::getColorNode(void)
 {
    return p_colors;
+}
+
+
+// Atom, bond and residue labels are drawn from these fields of whichever
+// ChemColor is current, and every style with its own colour scheme has its
+// own ChemColor: one place sets the label colour for all of them.
+void SGContainer::paintLabels(ChemColor *cc, float r, float g, float b)
+{
+   cc->atomLabelColor.set1Value(0, r, g, b);
+   cc->bondLabelColor.set1Value(0, r, g, b);
+   cc->residueLabelColor.set1Value(0, r, g, b);
+}
+
+
+void SGContainer::setLabelColor(float r, float g, float b)
+{
+   paintLabels(p_colors, r, g, b);
+   for (int i = 0; i < p_dynamicStyles->getNumChildren(); i++) {
+      SoGroup *style = dynamic_cast<SoGroup*>(p_dynamicStyles->getChild(i));
+      if (!style || style->getNumChildren() == 0) continue;
+      ChemColor *cc = dynamic_cast<ChemColor*>(style->getChild(0));
+      if (cc && cc != p_colors) paintLabels(cc, r, g, b);
+   }
 }
 
 /**

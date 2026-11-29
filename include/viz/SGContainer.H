@@ -113,6 +113,7 @@ public:
 
     // Accessors
     ChemColor        *getColorNode();
+    void              setLabelColor(float r, float g, float b);
     ChemRadii        *getRadiiNode();
     ChemRadii        *getCPKRadiiNode();
     SoSwitch         *getcsSwitch();
@@ -159,6 +160,7 @@ public:
     bool selectStyle(const string& name);
     void createStyle(const DisplayDescriptor& dd, int pos=-1);
     void changeStyle(const DisplayDescriptor& dd);
+    static void paintLabels(ChemColor *cc, float r, float g, float b);
     ChemColor *createCenterMassColors(const string& spectrum, ChemColor *cc);
     ChemColor *createResidueCenterMassColors(const string& spectrum, ChemColor *cc);
     ChemColor *createAtomIndexColors(const string& spectrum, ChemColor *cc);
