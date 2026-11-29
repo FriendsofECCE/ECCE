@@ -507,6 +507,7 @@ string Builder::selectPocket(int n)
   // The vector alone draws nothing; the viewer's selection is what shows.
   setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
   drawPocketMarker(n);
+  if (p_surfOn && p_surfColor == "pocket") drawReceptorSurface();
   if (p_pocketPicker) {
     p_pocketPicker->select(n);
     p_pocketPicker->setCanUse(vinaJob() != 0, "Only a Vina calculation has a search box");

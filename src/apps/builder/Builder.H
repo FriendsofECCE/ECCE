@@ -190,6 +190,7 @@ class Builder: public BuilderGUI,
       ID_SOLVATE,
       ID_VINA_BOX,
       ID_FIND_POCKETS,
+      ID_RECEPTOR_SURFACE,
       ID_VIEW_TOGGLE_COLUMN,
       ID_VIEW_RESET_LAYOUT,
       ID_VIEW_PANELS_CLASSIC,
@@ -525,6 +526,7 @@ class Builder: public BuilderGUI,
       void OnSolvate( wxCommandEvent& event );
       void OnVinaBoxFromSelection(wxCommandEvent& event);
       void OnFindPockets(wxCommandEvent& event);
+      void OnReceptorSurface(wxCommandEvent& event);
 
       virtual void OnPaneClose(wxAuiManagerEvent& event);
       void OnPaneButton(wxAuiManagerEvent& event);
@@ -780,6 +782,10 @@ class Builder: public BuilderGUI,
       /// Vina box around the selected pocket (button); "" or why.
       string usePocketForBox();
       string pocketScriptCommand(const vector<string>& w);
+      /// Receptor surface (#1351): on/off (off the interface thread), the
+      /// see-through percentage, colouring "element"|"residue"|"pocket".
+      string setReceptorSurface(bool on);
+      string receptorScriptCommand(const vector<string>& w);
       string commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g, const VinaBox& box);
       /// Redraw for `url`: from the stored details, or from the editor's
       /// unsaved ones when `live` is given.
@@ -792,6 +798,12 @@ class Builder: public BuilderGUI,
       std::shared_ptr<PocketFinder::Result> p_pockets;  // last search
       int p_pocketAtoms = 0, p_pocketSel = 0, p_pocketShown = 5;
       bool p_pocketBusy = false;
+      std::shared_ptr<struct MolSurfaceHolder> p_surf;
+      bool p_surfOn = false, p_surfBusy = false;
+      int p_surfTransp = 60, p_surfAtoms = 0;
+      string p_surfColor = "element";
+      double p_surfSeconds = 0;
+      void drawReceptorSurface();
       class PocketPicker *p_pocketPicker = 0;
       void fillPocketPicker();
       void fitPocketView(int n);
