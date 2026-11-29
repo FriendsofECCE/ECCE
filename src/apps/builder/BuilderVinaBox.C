@@ -431,9 +431,17 @@ static string liningSummary(const PocketFinder::Pocket& pk)
   for (const auto& l : pk.lining) if (!isAminoAcid(l.name)) order.push_back(&l);
   string s;
   const size_t shown = std::min<size_t>(3, order.size());
+  // The chain matters: in a dimer the same site appears once per monomer, and
+  // without it the two read as one site listed twice (1IEP: TRP235 of chain A
+  // and of chain B).  Only shown when the structure has more than one chain.
+  std::set<char> chains;
+  for (const auto& l : pk.lining) chains.insert(l.chain);
+  const bool manyChains = chains.size() > 1 ||
+      (!pk.lining.empty() && pk.lining[0].chain != ' ');
   for (size_t i = 0; i < shown; i++) {
     if (i) s += ", ";
     s += order[i]->name + std::to_string(order[i]->number);
+    if (manyChains && order[i]->chain != ' ') s += string(1, order[i]->chain);
   }
   if (order.size() > shown) s += " +" + std::to_string(order.size() - shown);
   return s;
