@@ -372,9 +372,8 @@ string Builder::findPocketsReport(PocketFinder::Result& res, bool fresh)
 }
 
 
-// Detected pockets that are one site: a pocket is dropped when at least half
-// of its grid points (the smaller one's) are also points of a better-ranked
-// pocket.  Same grid, so the points compare exactly.
+// Detected pockets that are one site: a pocket is dropped when it shares most
+// of its lining with a better-ranked pocket, or sits on top of one.
 static void dropDuplicatePockets(PocketFinder::Result& res)
 {
   // The detector returns contiguous clusters, so two pockets NEVER share a
