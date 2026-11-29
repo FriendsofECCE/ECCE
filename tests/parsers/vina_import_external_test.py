@@ -64,7 +64,11 @@ def poses(rings, scores):
     return out
 
 
-def make_run(d, covalent=False, receptor=True, scores=(-5.2, -4.1), extra=None):
+COVALENT = [(12.5, 1.5, 0.0), (13.9, 1.5, 0.0), (14.6, 2.7, 0.0),
+            (13.9, 3.9, 0.0), (12.5, 3.9, 0.0), (11.8, 2.7, 0.0)]
+
+
+def make_run(d, covalent=False, receptor=True, scores=(-5.2, -4.1), extra=None, clash_pose=None):
     open(os.path.join(d, "run.out"), "w").write(OUTPUT)
     if receptor:
         with open(os.path.join(d, "protein_prep.pdbqt"), "w") as f:
@@ -72,9 +76,11 @@ def make_run(d, covalent=False, receptor=True, scores=(-5.2, -4.1), extra=None):
                 f.write(atom(i, "C", x, y, z, "C"))
     r1 = ring(10, 4.0)
     if covalent:  # the ligand's first atom 1.5 A from receptor atom 11
-        r1 = [(12.5, 1.5, 0.0), (13.9, 1.5, 0.0), (14.6, 2.7, 0.0),
-              (13.9, 3.9, 0.0), (12.5, 3.9, 0.0), (11.8, 2.7, 0.0)]
-    open(os.path.join(d, "lig_vinaout_7.pdbqt"), "w").write(poses([r1, ring(10, 5.0)], list(scores)))
+        r1 = COVALENT
+    rings = [r1, ring(10, 5.0)]
+    if clash_pose:
+        rings[clash_pose - 1] = COVALENT
+    open(os.path.join(d, "lig_vinaout_7.pdbqt"), "w").write(poses(rings, list(scores)))
     if extra:
         extra(d)
 
@@ -123,6 +129,25 @@ case("two poses files", False, "2 poses files",
      extra=lambda d: shutil.copy(os.path.join(d, "lig_vinaout_7.pdbqt"), os.path.join(d, "other.pdbqt")))
 case("flexible receptor", False, "BEGIN_RES",
      extra=lambda d: open(os.path.join(d, "lig_vinaout_7.pdbqt"), "a").write("BEGIN_RES\n"))
+
+case("clash in pose 2", False, "pose 2", clash_pose=2)
+
+
+def conf_absent_out(d):
+    open(os.path.join(d, "dock.conf"), "w").write(
+        "receptor = protein_prep.pdbqt\nout = run_today.pdbqt\n")
+
+
+case("conf names absent out", False, "run_today.pdbqt", extra=conf_absent_out)
+case("conf names absent out: names the conf", False, "dock.conf", extra=conf_absent_out)
+
+
+def conf_absent_rec(d):
+    open(os.path.join(d, "dock.conf"), "w").write(
+        "receptor = gone.pdbqt\nout = lig_vinaout_7.pdbqt\n")
+
+
+case("conf names absent receptor", False, "gone.pdbqt", extra=conf_absent_rec)
 
 print("%d failure(s)" % len(failures))
 sys.exit(1 if failures else 0)

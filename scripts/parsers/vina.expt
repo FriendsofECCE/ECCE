@@ -83,6 +83,7 @@ def config_names(srcdir):
                 m = re.search(r"^\s*%s\s*=\s*(\S+)" % key, text, re.M)
                 if m and key not in names:
                     names[key] = m.group(1)
+                    names[key + "@"] = os.path.basename(c)
     return names
 
 
@@ -93,11 +94,14 @@ def find_files(srcdir):
     for key in ("receptor", "out"):
         if key in names:
             f = names[key] if os.path.isabs(names[key]) else os.path.join(srcdir, names[key])
-            if os.path.isfile(f):
-                if key == "receptor":
-                    rec = f
-                else:
-                    poses = f
+            if not os.path.isfile(f):
+                return ("%s names %s = %s, which is not there; nothing was "
+                        "imported rather than take another file from the directory"
+                        % (names[key + "@"], key, f))
+            if key == "receptor":
+                rec = f
+            else:
+                poses = f
     recs, pos = [], []
     for f in sorted(glob.glob(os.path.join(srcdir, "*.pdbqt"))):
         try:
@@ -114,8 +118,8 @@ def find_files(srcdir):
                     "(the file Vina wrote with --out); put it there or pass the run "
                     "directory" % srcdir)
         if len(pos) > 1:
-            return ("%d poses files in %s (%s) and no config file names the --out one; "
-                    "keep only the one to import in the directory"
+            return ("%d poses files in %s (%s) and no config file in the directory "
+                    "names the --out one; keep only the one to import in the directory"
                     % (len(pos), srcdir, ", ".join(os.path.basename(x) for x in pos)))
         poses = pos[0]
     if rec is None:
@@ -176,6 +180,28 @@ def check_split(rec, lig):
     return None
 
 
+# WHY 2.8 A, heavy atoms only: ecce-docksplit flips for an N...H contact
+# between 1.2 and 1.4 A, and H...H never triggers it.  A heavy atom bonded to
+# that H sits at most 1.4 + 1.1 (longest X-H bond) = 2.5 A from the other
+# heavy atom, so 2.8 A leaves 0.3 A margin and the screen never hides a case
+# docksplit would catch, while skipping the subprocess for ordinary poses.
+SCREEN_A = 2.8
+
+
+def min_contact(rec, lig):
+    """Shortest heavy-atom ligand-receptor distance in A."""
+    r = [a[1:] for a in rec if a[0] != "H"]
+    best = float("inf")
+    for e, x, y, z in lig:
+        if e == "H":
+            continue
+        for rx, ry, rz in r:
+            d = (x - rx) ** 2 + (y - ry) ** 2 + (z - rz) ** 2
+            if d < best:
+                best = d
+    return best ** 0.5
+
+
 def external_frames(srcdir):
     """ECCE-DOCK-FRAME text for a run made outside ECCE, or a message string
     (which never starts with ECCE-DOCK-FRAME)."""
@@ -231,6 +257,11 @@ def external_frames(srcdir):
     bad = check_split(rec, frames[0][1])
     if bad:
         return bad
+    for i, (score, lig) in enumerate(frames[1:], 2):
+        if min_contact(rec, lig) < SCREEN_A:
+            bad = check_split(rec, lig)
+            if bad:
+                return "pose %d: %s" % (i, bad)
     out = []
     for i, (score, lig) in enumerate(frames, 1):
         out.append("ECCE-DOCK-FRAME %d %d\nscore: %s" % (i, len(rec) + len(lig), score))
