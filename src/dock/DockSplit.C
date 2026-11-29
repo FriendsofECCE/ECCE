@@ -310,6 +310,24 @@ bool DockSplit::readPdb(const std::string& path,
   return true;
 }
 
+bool DockSplit::applyResidues(std::vector<DockSplitAtom>& atoms,
+                              const std::vector<DockSplitAtom>& source)
+{
+  if (atoms.empty() || atoms.size() != source.size()) return false;
+  auto lower = [](std::string e) {
+    for (char& c : e) c = (char)tolower((unsigned char)c);
+    return e;
+  };
+  for (size_t i = 0; i < atoms.size(); i++)
+    if (lower(atoms[i].element) != lower(source[i].element)) return false;
+  for (size_t i = 0; i < atoms.size(); i++) {
+    atoms[i].resName = source[i].resName;
+    atoms[i].resNum = source[i].resNum;
+    atoms[i].chain = source[i].chain;
+  }
+  return true;
+}
+
 bool DockSplit::readFrag(const std::string& path, bool residues,
                          std::vector<DockSplitAtom>& atoms, std::string& err)
 {

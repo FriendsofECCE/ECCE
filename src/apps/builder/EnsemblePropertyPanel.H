@@ -7,6 +7,7 @@
 #include <utility>
 #include <wx/bitmap.h>
 #include <wx/timer.h>
+#include "dock/DockSplit.H"
 #include "inv/SbLinear.H"
 
 #include "GeomTracePropertyPanel.H"
@@ -151,6 +152,9 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::vector<int> p_selection;
     std::vector<std::string> p_fits;
     std::map<int, Geometry> p_geometry;
+    // The input fragment's elements and residues, read once for ligandAtoms().
+    std::vector<DockSplitAtom> p_inputAtoms;
+    bool p_inputRead = false;
     std::map<int, wxBitmap> p_thumbnails;
     bool p_population = true;
     bool p_pocket = true;

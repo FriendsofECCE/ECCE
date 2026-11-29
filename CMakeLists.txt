@@ -2672,6 +2672,11 @@ target_link_libraries(dock_split_test PRIVATE eccedock)
 add_test(NAME dock_split COMMAND dock_split_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(dock_split PROPERTIES SKIP_RETURN_CODE 77
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=docksplit;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/docksplit-home")
+# The Poses panel splits poses with the stored input's residues, as the job did (#1337).
+add_executable(dock_pose_split_test tests/dock/dock_pose_split_test.C)
+target_link_libraries(dock_pose_split_test PRIVATE eccedock)
+add_test(NAME dock_pose_split COMMAND dock_pose_split_test ${CMAKE_SOURCE_DIR})
+set_tests_properties(dock_pose_split PROPERTIES SKIP_RETURN_CODE 77)
 
 # Structure-file readers and the Open Babel bridge (#1343).  The oracle and
 # bridge tests skip (77) where obabel is absent; the native one never does.
