@@ -44,6 +44,11 @@ std::string trimmed(std::string s)
   return s;
 }
 
+template <class C> std::string resKey(C chain, int number, const std::string& name)
+{
+  return std::string(1, (char)chain) + "|" + std::to_string(number) + "|" + name;
+}
+
 // Hydrophobic tan, polar green, acidic red, basic blue, the rest grey.
 void residueColour(const std::string& n, float c[3])
 {
@@ -74,11 +79,11 @@ void Builder::drawReceptorSurface()
 
   // Colour per fragment atom, looked up through each vertex's nearest atom.
   TPerTab tpt;
-  std::set<std::pair<std::string, std::pair<int, std::string>>> lining;
+  std::set<std::string> lining;
   if (p_surfColor == "pocket" && p_pockets && p_pocketSel >= 1 &&
       p_pocketSel <= (int)p_pockets->pockets.size())
     for (const auto& l : p_pockets->pockets[p_pocketSel - 1].lining)
-      lining.insert({l.chain, {l.number, l.name}});
+      lining.insert(resKey(l.chain, l.number, l.name));
   SoMaterial *mat = new SoMaterial;
   mat->transparency = p_surfTransp / 100.0f;
   mat->specularColor.setValue(0.2f, 0.2f, 0.2f);
@@ -97,7 +102,7 @@ void Builder::drawReceptorSurface()
       if (r) residueColour(trimmed(r->name()), c);
     } else {   // pocket: lining residues orange, the rest pale grey
       c[0] = c[1] = c[2] = 0.78f;
-      if (r && lining.count({r->chain(), {r->number(), trimmed(r->name())}})) {
+      if (r && lining.count(resKey(r->chain(), r->number(), trimmed(r->name())))) {
         c[0] = 1.0f; c[1] = 0.55f; c[2] = 0.0f;
       }
     }
