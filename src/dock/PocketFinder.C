@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
 #include <thread>
 
@@ -272,7 +273,9 @@ Result findPockets(const Fragment& frag, const Options& opt)
       std::set<int> seenAtom;
       int apolar = 0;
       vector<const Residue*> order;
-      for (const auto& c : p.pointCoords)
+      std::map<const Residue*, int> contacts;  // pocket points within reach of the residue
+      for (const auto& c : p.pointCoords) {
+        std::set<const Residue*> here;
         lin.near(c.data(), [&](int a) {
           const double *q = lin.atoms[a]->coordinates();
           double dx = c[0]-q[0], dy = c[1]-q[1], dz = c[2]-q[2];
@@ -282,15 +285,27 @@ Result findPockets(const Fragment& frag, const Options& opt)
             if (z == 6 || z == 16) apolar++;
           }
           const Residue *r = lin.atoms[a]->getResidue();
-          if (r && seenRes.insert(r).second) order.push_back(r);
+          if (!r) return;
+          if (seenRes.insert(r).second) order.push_back(r);
+          if (here.insert(r).second) contacts[r]++;
         });
+        }
       for (const Residue *r : order) {
         LiningResidue l;
         l.name = r->name();
         while (!l.name.empty() && l.name.back() == ' ') l.name.pop_back();  // the reader pads to 4
         l.number = r->number(); l.chain = r->chain();
+        l.contacts = contacts[r];
         p.lining.push_back(l);
       }
+      // Every residue within liningDistance of any point is lining (58 on 1IEP), but the
+      // wall behind the cavity touches only a few points; the residues touching most of
+      // them are the ones that face it.
+      vector<LiningResidue*> byContact;
+      for (LiningResidue& l : p.lining) byContact.push_back(&l);
+      std::stable_sort(byContact.begin(), byContact.end(),
+                [](const LiningResidue* a, const LiningResidue* b) { return a->contacts > b->contacts; });
+      for (size_t i = 0; i < byContact.size() && i < kFacingMax; i++) byContact[i]->facing = true;
       p.apolarFraction = seenAtom.empty() ? 0.0 : (double)apolar / seenAtom.size();
       std::sort(p.lining.begin(), p.lining.end(),
                 [](const LiningResidue& a, const LiningResidue& b) {

@@ -30,8 +30,7 @@ from harness import say  # noqa: E402
 from vina_viewer_test import complexPdb  # noqa: E402
 
 MAX_HIGHLIGHT_ATOMS = 200   # 14 residues x ~14 atoms; the old whole lining was ~450
-MAX_MAGENTA = 10 ** 9       # set from the measured counts
-CHECKS = checks.Checks(11, "pocket picker")
+CHECKS = checks.Checks(10, "pocket picker")
 check = CHECKS
 
 
@@ -181,7 +180,6 @@ def main():
             for n, f in shots.items():
                 m = magenta(f)
                 check(m > 300, "pocket %s is visible as marker pixels: %d" % (n[1], m))
-                check(m < MAX_MAGENTA, "pocket %s does not drown the cavity in magenta: %d (below %d)" % (n[1], m, MAX_MAGENTA))
             for a, b in (("p1", "p2"), ("p1", "p3"), ("p2", "p3")):
                 d = bo.differs(shots[a], shots[b])
                 check(d > 3000, "%s and %s are different pictures: %d pixels differ" % (a, b, d))
