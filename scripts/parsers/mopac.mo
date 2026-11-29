@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -47,141 +47,100 @@
 #
 ################################################################################
 
-$| = 1;
 
-use constant EV_PER_HARTREE => 27.211386245988;
+import re
+import sys
+from xtb_parse import configure_streams, fields, number
 
+configure_streams()
+# Keep original bytes for verbatim labels; UTF-8 replacement is for parsing.
+EV_PER_HARTREE = 27.211386245988
 #  Per spin: 0 = alpha (or the only set, for RHF), 1 = beta.
-my @spin = ( { eng => [], sym => [], coeff => {}, nbas => 0 },
-             { eng => [], sym => [], coeff => {}, nbas => 0 } );
-my $cur = 0;
-my $sawBeta = 0;
+spin = [dict(eng={}, sym={}, coeff={}, nbas=0) for _ in range(2)]
+cur = row = 0
+saw_beta = saw_header = False
+# orbital indices of the group being read
+# basis function row within the current group
+group = []
+for raw in sys.stdin.buffer:
+    line = raw.decode('utf-8', 'replace')
+    line = line.rstrip("\n")
+    if re.search(r"BETA\s+EIGENVECTORS", line, re.ASCII | re.I):
+        spin[cur]['nbas'] = max(row, spin[cur]['nbas'])
+        cur, row, saw_header, saw_beta = 1, 0, False, True
+        continue
+    if re.search(r"EIGENVECTORS", line, re.ASCII | re.I):
+        continue
+    #  "Root No.  1  2  3 ..." opens a new column-group.
+    m = re.search(r"^\s*Root No\.\s+(\d[\d\s]*)$", line, re.ASCII)
+    if m:
+        spin[cur]['nbas'] = max(row, spin[cur]['nbas'])
+        group = [number(x, integer=True) - 1 for x in fields(m[1])]
+        row, saw_header = 0, True
+        continue
+    if not saw_header or re.search(r"^\s*$", line, re.ASCII):
+        continue
+    #  Symmetry labels: pairs of "<n> <irrep>".  Recognised before the
+    #  eigenvalue line because both are numeric-looking; this one always
+    #  has an alphabetic token, which an eigenvalue row never does.
+    if (re.search(r"^\s*\d+\s+[A-Za-z]", line, re.ASCII) and
+            not re.search(r"^\s*[A-Za-z]", line, re.ASCII)):
+        tok = fields(raw.decode('latin1'))
+        for i in range(min(len(tok) // 2, len(group))):
+            spin[cur]['sym'][group[i]] = tok[2*i+1]
+        continue
+    #  Eigenvalues: a row of plain signed decimals and nothing else.
+    if re.search(r"^\s*-?\d+\.\d+(\s+-?\d+\.\d+)*\s*$", line, re.ASCII):
+        for i, value in enumerate(fields(line)[:len(group)]):
+            spin[cur]['eng'][group[i]] = number(value) / EV_PER_HARTREE
+        continue
+    #  Coefficient row: "<AO label> <element> <atom no> <values...>"
+    m = re.search(r"^\s*[A-Za-z]+\s+\S+\s+\d+\s+(.+)$", line, re.ASCII)
+    if m:
+        for i, value in enumerate(fields(m[1])[:len(group)]):
+            spin[cur]['coeff'][group[i], row] = fields(raw.decode('latin1'))[3+i]
+        row += 1
+spin[cur]['nbas'] = max(row, spin[cur]['nbas'])
 
-my @group;            # orbital indices of the group being read
-my $row = 0;          # basis function row within the current group
-my $sawHeader = 0;
-
-while (<STDIN>) {
-  chomp;
-  my $line = $_;
-
-  if ($line =~ /BETA\s+EIGENVECTORS/i) {
-    $spin[$cur]{nbas} = $row if ($row > $spin[$cur]{nbas});
-    $cur = 1;
-    $sawBeta = 1;
-    $row = 0;
-    $sawHeader = 0;
-    next;
-  }
-  next if ($line =~ /EIGENVECTORS/i);
-
-  #  "Root No.  1  2  3 ..." opens a new column-group.
-  if ($line =~ /^\s*Root No\.\s+(\d[\d\s]*)$/) {
-    $spin[$cur]{nbas} = $row if ($row > $spin[$cur]{nbas});
-    @group = split(' ', $1);
-    $row = 0;
-    $sawHeader = 1;
-    next;
-  }
-  next if (!$sawHeader);
-  next if ($line =~ /^\s*$/);
-
-  #  Symmetry labels: pairs of "<n> <irrep>".  Recognised before the
-  #  eigenvalue line because both are numeric-looking; this one always
-  #  has an alphabetic token, which an eigenvalue row never does.
-  if ($line =~ /^\s*\d+\s+[A-Za-z]/ && $line !~ /^\s*[A-Za-z]/) {
-    my @tok = split(' ', $line);
-    for (my $i = 0; $i + 1 <= $#tok; $i += 2) {
-      my $idx = int($i / 2);
-      last if ($idx > $#group);
-      $spin[$cur]{sym}[$group[$idx] - 1] = $tok[$i + 1];
-    }
-    next;
-  }
-
-  #  Eigenvalues: a row of plain signed decimals and nothing else.
-  if ($line =~ /^\s*-?\d+\.\d+(\s+-?\d+\.\d+)*\s*$/) {
-    my @en = split(' ', $line);
-    for my $i (0 .. $#en) {
-      last if ($i > $#group);
-      $spin[$cur]{eng}[$group[$i] - 1] = $en[$i] / EV_PER_HARTREE;
-    }
-    next;
-  }
-
-  #  Coefficient row: "<AO label> <element> <atom no> <values...>"
-  if ($line =~ /^\s*[A-Za-z]+\s+\S+\s+\d+\s+(.+)$/) {
-    my @vals = split(' ', $1);
-    for my $i (0 .. $#vals) {
-      last if ($i > $#group);
-      $spin[$cur]{coeff}{$group[$i] - 1}{$row} = $vals[$i];
-    }
-    $row++;
-    next;
-  }
-}
-$spin[$cur]{nbas} = $row if ($row > $spin[$cur]{nbas});
 
 #  A hole means a column-group was misread, so the vector no longer lines
 #  up index for index with the others.  MoPanel reverses the energy,
 #  occupancy and symmetry vectors INDEPENDENTLY and then indexes them all
 #  by the same row, so a short or gappy vector shifts rather than running
 #  out -- it mislabels every row.  Emit nothing instead.
-sub complete {
-  my ($ref, $n) = @_;
-  return 0 if (scalar(@$ref) != $n);
-  foreach my $x (@$ref) { return 0 if (!defined($x) || $x eq ""); }
-  return 1;
-}
+def complete(values, n):
+    return len(values) == n and all(values.get(i) not in (None, '') for i in range(n))
 
-sub emitSpin {
-  my ($idx, $moKey, $engKey, $symKey) = @_;
-  my $set  = $spin[$idx];
-  my $nmo  = scalar(@{$set->{eng}});
-  my $nbas = $set->{nbas};
-  return if ($nmo == 0 || $nbas == 0);
-  return if (!&complete($set->{eng}, $nmo));
 
-  print "key: $engKey\n";
-  print "size:\n$nmo\n";
-  print "values:\n";
-  printf("%.6f ", $_) foreach (@{$set->{eng}});
-  print "\nunits:\nHartree\n";
-  print "END\n";
+def emit(idx, mo_key, eng_key, sym_key):
+    data = spin[idx]
+    nmo = max(data['eng'], default=-1) + 1
+    nbas = data['nbas']
+    if not nmo or not nbas or not complete(data['eng'], nmo):
+        return
+    print('key: {}\nsize:\n{}\nvalues:'.format(eng_key, nmo))
+    print(''.join('%.6f ' % data['eng'][i] for i in range(nmo)))
+    print('units:\nHartree\nEND')
+    if complete(data['sym'], nmo):
+        print('key: {}\nsize:\n{}\nrowlabels:'.format(sym_key, nmo))
+        print(''.join(' {} '.format(i) for i in range(1, nmo+1)))
+        print('values:')
+        sys.stdout.flush()
+        sys.stdout.buffer.write((' '.join(data['sym'][i] for i in range(nmo))+'\n').encode('latin1'))
+        print('END')
+    print('key: {}\nsize:\n{} {}\nrowlabels:'.format(mo_key, nmo, nbas))
+    for i in range(1, nmo+1):
+        print('MO-{} '.format(i), end='\n' if i % 8 == 0 else '')
+    print('\ncolumnlabels:')
+    for i in range(1, nbas+1):
+        print('BasFun-{} '.format(i), end='\n' if i % 6 == 0 else '')
+    print('\nvalues:')
+    for m in range(nmo):
+        sys.stdout.flush()
+        sys.stdout.buffer.write((''.join(data['coeff'].get((m,b), '0.0000')+' ' for b in range(nbas))+'\n').encode('latin1'))
+    print('END')
 
-  if (&complete($set->{sym}, $nmo)) {
-    print "key: $symKey\n";
-    print "size:\n$nmo\n";
-    print "rowlabels:\n";
-    foreach my $i (1 .. $nmo) { print " $i "; }
-    print "\nvalues:\n";
-    print join(" ", @{$set->{sym}}), "\n";
-    print "END\n";
-  }
 
-  print "key: $moKey\n";
-  print "size:\n$nmo $nbas\n";
-  print "rowlabels:\n";
-  for my $m (1 .. $nmo) {
-    print "MO-$m ";
-    print "\n" if (($m % 8) == 0);
-  }
-  print "\ncolumnlabels:\n";
-  for my $b (1 .. $nbas) {
-    print "BasFun-$b ";
-    print "\n" if (($b % 6) == 0);
-  }
-  print "\nvalues:\n";
-  for my $m (0 .. $nmo - 1) {
-    for my $b (0 .. $nbas - 1) {
-      my $c = $set->{coeff}{$m}{$b};
-      print defined($c) ? "$c " : "0.0000 ";
-    }
-    print "\n";
-  }
-  print "END\n";
-}
-
-&emitSpin(0, "MO", "ORBENG", "ORBSYM");
-&emitSpin(1, "MOBETA", "ORBENGBETA", "ORBSYMBETA") if ($sawBeta);
-exit(0);
+emit(0, 'MO', 'ORBENG', 'ORBSYM')
+if saw_beta:
+    emit(1, 'MOBETA', 'ORBENGBETA', 'ORBSYMBETA')
