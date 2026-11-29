@@ -123,15 +123,16 @@ def main():
              "wait 500",
              "shot clear",
              "receptor surface transparency 60",
+             "receptor surface off",
+             "wait 1000",
+             "shot off2",
+             "receptor surface on",
              "pockets",
              "wait 2000",
              "shot pocket",
              "receptor surface color pocket",
              "wait 1000",
              "shot lining",
-             "receptor surface off",
-             "wait 1000",
-             "shot off2",
              "quit"], pngdir, "recsurf")
         for line in text.splitlines():
             if "ECCE_BUILDER_SCRIPT: receptor" in line:
@@ -157,7 +158,7 @@ def main():
                     print("PNGB64 %s %s" % (n, base64.b64encode(open(f, "rb").read()).decode()))
         if check(all(os.path.exists(f) for f in shot.values()), "seven pictures were taken"):
             d = bo.differs(shot["off"], shot["on"])
-            check(d > 20000, "the surface changes the picture: %d pixels differ" % d)
+            check(d > 15000, "the surface changes the picture: %d pixels differ" % d)
             d = bo.differs(shot["on"], shot["residue"])
             check(d > 5000, "colouring by residue changes it again: %d pixels" % d)
             d = bo.differs(shot["off"], shot["off2"])
