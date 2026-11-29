@@ -1008,6 +1008,22 @@ cached search; `vinabox` answers with the `vinaboxinfo` line. Tests:
 `tests/apps/pocket_picker_test.py` (ctest `apps_pocket_picker`),
 `tests/apps/pocket_box_test.py` (`apps_pocket_box`).
 
+**Receptor surface (#1351).** Builder > Tools > Receptor Surface (check item)
+draws the polymer as a solvent-excluded (Connolly, probe 1.4 A) surface:
+`src/dock/MolSurface.C` (wx-free: grid, flood-filled probe region, distance
+transform, marching tetrahedra, 0.6 A grid) runs on a worker thread with a
+progress bar after 0.5 s; `src/apps/builder/BuilderSurface.C` puts the mesh in
+the "ReceptorSurface" property switch. It is see-through (default 60 %, clamped
+0-95, where 0 is opaque) and UNPICKABLE, so the pocket marker and a ligand inside
+stay visible. Waters, ions and ligands are not part of it. Builder script:
+`receptor surface on|off|transparency N|color element|residue|pocket|info`, and `receptor surface menu show|opaque|solid|seethrough|clear|element|residue|pocket` which fires the menu item itself, so a test covers the menu wiring rather than only the state;
+every form answers `surface=on|off vertices=V triangles=T atoms=A seconds=S
+transparency=N color=C kind=solvent-excluded probe=1.4` or `FAIL: <why>`
+(`pocket` colours the selected pocket's lining orange). Computed once per atom
+count; toggle off/on after editing the structure. Test:
+`tests/apps/receptor_surface_test.py` (ctest `apps_receptor_surface`), which
+compares rendered pixels.
+
 **Vina box warning (#1296).** With `ES.Runtype.Vina.BoxAuto` on, the search
 box is built around the ligand's own coordinates, so a ligand drawn in the
 Builder or added with File > Add Structure from File gets a box away from the

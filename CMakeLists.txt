@@ -6368,6 +6368,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_pocket_picker PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
+  # #1351: the receptor surface, compared as rendered pixels.
+  add_test(NAME apps_receptor_surface
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/receptor_surface_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_receptor_surface PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
   # #1244: the Runtype Details list of ligand candidates.
   add_test(NAME apps_vina_molecules
            COMMAND ${PYTHON3_EXECUTABLE}

@@ -2682,6 +2682,8 @@ void Builder::runBuilderScript(const std::string& file)
                  w[0] == "selectatoms" || w[0] == "poses" ||
                  w[0] == "findpockets" || w[0] == "pockets") {
         outcome = vinaScriptCommand(w);
+      } else if (w[0] == "receptor") {
+        outcome = receptorScriptCommand(w);
       } else if (w[0].compare(0, 4, "gten") == 0 && w[0] != "gtenkind") {
         outcome = ensembleCommand(w);
         if (outcome.empty()) outcome = "ok";
