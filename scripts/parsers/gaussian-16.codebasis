@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 # CODEBASIS: the basis Gaussian itself used, from the GFInput echo "AO basis
 # set in the form of general basis input".  For Dunning sets Gaussian
@@ -11,24 +11,25 @@
 # Centre numbers stay numbers (element symbols are not in this block); the
 # reader maps them through the calculation's atom list.
 ###############################################################################
-$| = 1;
-my @rec;
-my $centre = 0;
-my $bad = 0;
-while (<STDIN>) {
-  chomp;
-  s/(\d)[Dd]([-+]\d)/$1E$2/g;
-  my @q = split ' ';
-  next unless @q;
-  if (@q == 2 && $q[0] =~ /^\d+$/ && $q[1] eq "0") { $centre = $q[0]; next; }
-  next if $q[0] eq "****";
-  next if /basis functions|general basis input/;
-  if ($q[0] =~ /^[A-Za-z]+$/ && @q >= 3) {
-    if ($q[0] !~ /^[SPDFGHI]$/) { $bad = 1; last; }
-    push @rec, "$centre $q[0]";
-  } elsif (@q == 2 && @rec) {
-    $rec[-1] .= " $q[0] $q[1]";
-  }
-}
-exit(0) if ($bad || !@rec);
-print "key: CODEBASIS\nsize:\n1\nvalues:\n", join("|", @rec), "\nunits:\nNA\nEND\n";
+from gaussian_16_parse import stdin, sub, fields, search, emit
+
+records, centre, bad = [], b"0", False
+for line in stdin:
+    line = sub(rb"(\d)[Dd]([-+]\d)", rb"\1E\2", line.rstrip(b"\n"))
+    q = fields(line)
+    if not q:
+        continue
+    if len(q) == 2 and search(rb"^\d+$", q[0]) and q[1] == b"0":
+        centre = q[0]
+        continue
+    if q[0] == b"****" or search(rb"basis functions|general basis input", line):
+        continue
+    if search(rb"^[A-Za-z]+$", q[0]) and len(q) >= 3:
+        if not search(rb"^[SPDFGHI]$", q[0]):
+            bad = True
+            break
+        records.append(centre + b" " + q[0])
+    elif len(q) == 2 and records:
+        records[-1] += b" " + q[0] + b" " + q[1]
+if records and not bad:
+    emit("CODEBASIS", b"|".join(records), "NA")

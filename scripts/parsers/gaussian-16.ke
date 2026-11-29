@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Name:   $Source$
@@ -13,30 +13,14 @@
 # Description:
 #
 ##############################################################################
-
-# Force output to be flushed
-$| = 1;
-
 #
 # Get the data of interest out of the line:
 #
+# a line cut before KE= leaves nothing to report
+from gaussian_16_parse import stdin, search, emit
 
-  $_ = <STDIN>;
-  s/D/e/g;                     # Convert to real exponential
-  /N-N=\s*(\S+).*KE=\s*(\S+)/;     # Grab next nonblank field as result
-  $NNRepulsion = $1;
-  $KineticEnergy = $2;
-  # a line cut before KE= leaves nothing to report
-  exit(0) unless (defined $NNRepulsion && defined $KineticEnergy);
-  print "key: NNREPUL\n";
-  print "size:\n1\n";
-  print "values:\n$NNRepulsion\n";
-  print "units:\nHartree\n";
-  print "END\n";
-  print "key: KE\n";
-  print "size:\n1\n";
-  print "values:\n$KineticEnergy\n";
-  print "units:\nHartree\n";
-  print "END\n";
-
-  exit(0);
+# Convert to real exponential, then take the next nonblank fields.
+m = search(rb"N-N=\s*(\S+).*KE=\s*(\S+)", stdin.readline().replace(b"D", b"e"))
+if m:
+    emit("NNREPUL", m[1], "Hartree")
+    emit("KE", m[2], "Hartree")
