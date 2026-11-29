@@ -25,6 +25,12 @@ Pockets** are seen through it. The see-through share can be set to
 receptor best; anything inside it, including a selected pocket's marker and a
 ligand in the site, is then hidden behind it.
 
+**Tinting the pocket.** **Tint the Selected Pocket** washes the lining of the
+pocket chosen in **Find Binding Pockets** in orange, mixed into the colouring
+already in use rather than replacing it, so the element or residue colours stay
+readable underneath and you can see both what the site is made of and where it
+is.
+
 **Colouring.** By element (carbon grey), by residue type (hydrophobic tan,
 polar green, acidic red, basic blue), or by pocket: the lining residues of the
 selected pocket orange and the rest pale grey. The last follows the pocket you

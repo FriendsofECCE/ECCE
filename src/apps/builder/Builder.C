@@ -1108,12 +1108,15 @@ void Builder::createMenus()
   p_surfMenu->AppendSeparator();
   p_surfMenu->AppendRadioItem(ID_SURF_C_ELEMENT, _("Colour by Element"));
   p_surfMenu->AppendRadioItem(ID_SURF_C_RESIDUE, _("Colour by Residue Type"));
-  p_surfMenu->AppendRadioItem(ID_SURF_C_POCKET, _("Colour by Pocket Lining"),
-                     _("Lining residues of the selected pocket orange, the rest grey"));
+  p_surfMenu->AppendSeparator();
+  p_surfMenu->AppendCheckItem(ID_SURF_HILITE, _("Tint the Selected Pocket"),
+                     _("Wash the selected pocket's lining in orange, over the "
+                       "colouring above, so both can be seen"));
   p_surfMenuItem = p_toolMenu->AppendSubMenu(p_surfMenu, _("Receptor Surface"),
                      _("Draw the receptor as a see-through solvent-excluded surface, "
                        "so a binding pocket reads as a dent"));
   Bind(wxEVT_MENU, &Builder::OnReceptorSurface, this, ID_RECEPTOR_SURFACE);
+  Bind(wxEVT_MENU, &Builder::OnReceptorSurfaceStyle, this, ID_SURF_HILITE);
   Bind(wxEVT_MENU, &Builder::OnReceptorSurfaceStyle, this, ID_SURF_T0, ID_SURF_C_POCKET);
   syncSurfaceMenu();
 
