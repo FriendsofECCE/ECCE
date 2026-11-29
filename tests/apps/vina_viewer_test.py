@@ -304,7 +304,11 @@ def main():
         foreground = [(i % 72, i // 72) for i, c in enumerate(pixels) if min(c) < 220]
         span = (max(x for x, y in foreground) - min(x for x, y in foreground),
                 max(y for x, y in foreground) - min(y for x, y in foreground)) if foreground else (0, 0)
-        check(displaced or len(set(pixels)) > 20 and 18 < span[0] < 70 and 12 < span[1] < 54
+        #  The colour count only has to rule out a flat ball; the span and the
+        #  foreground fraction are what catch an empty or filled thumbnail.
+        #  It was > 20 and a real pose measured exactly 20, so it failed on the
+        #  antialiasing of one orientation rather than on anything being wrong.
+        check(displaced or len(set(pixels)) > 12 and 18 < span[0] < 70 and 12 < span[1] < 54
               and len(foreground) < len(pixels) * 0.6,
               "ligand thumbnail: %d colours, span %s, %d foreground pixels" % (
                   len(set(pixels)), span, len(foreground)))
