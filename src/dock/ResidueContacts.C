@@ -128,10 +128,14 @@ Reference inputReference(const Box& box, const std::vector<int>& inEl,
   for (int i : ref.atoms) all = all && inside(i);
   int receptor = 0;
   for (int i = 0; i < n; i++) if (!isLig[i] && inside(i)) receptor++;
-  // Both failures are "the ligand did not come in at the site"; a box the ligand
-  // fills alone, away from the receptor, is that case too.
-  if (!all || receptor < minReceptor) {
+  // Two different faults, and a user told the wrong one looks in the wrong
+  // place: the ligand may sit squarely in a box that is itself off the protein.
+  if (!all) {
     ref.why = "the ligand's input position is not in the search box";
+    return ref;
+  }
+  if (receptor < minReceptor) {
+    ref.why = "the search box holds almost none of the receptor";
     return ref;
   }
   ref.ok = true;
