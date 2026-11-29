@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 # BASISPATTERN: ORCA's contraction pattern per element, from "BASIS SET
 # INFORMATION":
@@ -8,15 +8,23 @@
 # the basis the MO coefficients belong to (#942).
 # Stored as one PropString, records joined by "|": "H 311/11/1|C 8811/311/11/1".
 ###############################################################################
-$| = 1;
-my @rec;
-my %seen;
-while (<STDIN>) {
-  last if /^Atom\s+\d/;
-  next unless /^\s*Group\s+\d+\s+Type\s+(\S+)\s*:.*pattern\s*\{([^}]+)\}/;
-  my $r = "$1 $2";
-  push @rec, $r unless $seen{$r}++;
-}
-exit(0) unless @rec;
-print "key: BASISPATTERN\nsize:\n1\nvalues:\n", join("|", @rec), "\nunits:\nNA\nEND\n";
-exit(0);
+import re
+import sys
+
+from xtb_parse import configure_streams
+
+configure_streams()
+
+records, seen = [], set()
+# Keep string captures as bytes, as Perl did, even for invalid UTF-8.
+for line in sys.stdin.buffer:
+    if re.search(rb"^Atom\s+\d", line, re.ASCII):
+        break
+    m = re.search(rb"^\s*Group\s+\d+\s+Type\s+(\S+)\s*:.*pattern\s*\{([^}]+)\}", line, re.ASCII)
+    if m:
+        record = m.group(1) + b" " + m.group(2)
+        if record not in seen:
+            records.append(record)
+            seen.add(record)
+if records:
+    sys.stdout.buffer.write(b"key: BASISPATTERN\nsize:\n1\nvalues:\n" + b"|".join(records) + b"\nunits:\nNA\nEND\n")

@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -12,41 +12,6 @@
 #
 ################################################################################
 
-$| = 1;
+from orca_parse import main
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
-
-my @coordlines;
-my $rowLabels = "";
-my $index = 0;
-while (<STDIN>) {
-  if (/^\s*([A-Za-z]{1,2})\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)/) {
-    my ($symbol, $x, $y, $z) = ($1, $2, $3, $4);
-    push(@coordlines, "$x $y $z");
-    $rowLabels .= " " . ($index + 1) . "-$symbol";
-    $index++;
-  } else {
-    last;
-  }
-}
-
-my $size = $#coordlines + 1;
-# An IRC's TS: the last block before the path, the first live frame (orca.irctrj).
-if ($size >= 1 && $runtype =~ /IRC/i && open(my $fh, ">", "$key/orcaIrcXyz")) {
-  my @sym = map { /^(\d+)-(\S+)/ ? $2 : 'X' } split(' ', $rowLabels);
-  print $fh map { "$sym[$_] $coordlines[$_]\n" } (0 .. $size - 1);
-  close($fh);
-}
-if ($size >= 1) {
-  print "key: GEOMTRACE\n";
-  print "size:\n1 $size 3\n";
-  print "rowlabels:\n$rowLabels\n";
-  print "columnlabels:\nX Y Z\n";
-  print "values:\n";
-  foreach my $line (@coordlines) {
-    print " $line\n";
-  }
-  print "units:\nAngstrom\n";
-  print "END\n";
-}
-exit(0);
+main("orca.geomtrace")

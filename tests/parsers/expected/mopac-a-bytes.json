@@ -5835,6 +5835,52 @@
     "stderr": "",
     "stdout": "key: PNTGRP\nsize: \n1\nvalues: \nTd\nEND\n"
   },
+  "real/ch4_force_bytes/mopac.energy/0": {
+    "files": {},
+    "rc": 0,
+    "stderr": "",
+    "stdout": "key: TE\nsize:\n1\nvalues:\n-14.404414\nunits:\nkcal/mol\nEND\nkey: HFENERGY\nsize:\n1\nvalues:\n-14.404414\nunits:\nkcal/mol\nEND\n"
+  },
+  "real/ch4_force_bytes/mopac.energy/1": {
+    "files": {},
+    "rc": 0,
+    "stderr": "",
+    "stdout": "key: TE\nsize:\n1\nvalues:\n-14.404414\nunits:\nkcal/mol\nEND\nkey: HFENERGY\nsize:\n1\nvalues:\n-14.404414\nunits:\nkcal/mol\nEND\n"
+  },
+  "real/ch4_force_bytes/mopac.etime/0": {
+    "files": {},
+    "rc": 0,
+    "stderr": "",
+    "stdout": "key: ETIME\nsize:\n1\nvalues:\n0.02\nEND\n"
+  },
+  "real/ch4_force_bytes/mopac.ezeropt/0": {
+    "files": {},
+    "rc": 0,
+    "stderr": "",
+    "stdout": "key: EZEROPT\nsize:\n1\nvalues:\n24.854\nunits:\nkcal/mol\nEND\n"
+  },
+  "real/ch4_force_bytes/mopac.forceframe/0": {
+    "files": {
+      "mopacForceGeom": "C -0.0000 -0.0000 0.0000\nH 1.0852 -0.0000 0.0000\nH -0.3617 1.0231 0.0000\nH -0.3617 -0.5116 -0.8860\nH -0.3617 -0.5116 0.8860\n"
+    },
+    "rc": 0,
+    "stderr": "",
+    "stdout": ""
+  },
+  "real/ch4_force_bytes/mopac.geomtrace/0": {
+    "files": {
+      "mopacInputGeom": "C 0.0000 0.0000 0.0000\nH 0.6265 0.6265 0.6265\nH -0.6265 -0.6265 0.6265\nH -0.6265 0.6265 -0.6265\nH 0.6265 -0.6265 -0.6265\n"
+    },
+    "rc": 0,
+    "stderr": "",
+    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n 1-C 2-H 3-H 4-H 5-H\ncolumnlabels:\nX Y Z\nvalues:\n 0.0000 0.0000 0.0000\n 0.6265 0.6265 0.6265\n -0.6265 -0.6265 0.6265\n -0.6265 0.6265 -0.6265\n 0.6265 -0.6265 -0.6265\nunits:\nAngstrom\nEND\n"
+  },
+  "real/ch4_force_bytes/mopac.pntgrp/0": {
+    "files": {},
+    "rc": 0,
+    "stderr": "",
+    "stdout": "key: PNTGRP\nsize: \n1\nvalues: \nTd\nEND\n"
+  },
   "real/ch4_force_nothermo/mopac.charges/0": {
     "files": {},
     "rc": 0,

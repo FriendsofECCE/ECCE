@@ -14,7 +14,8 @@ def configure_streams():
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
         else:
-            setattr(sys, name, io.TextIOWrapper(stream.buffer, encoding="utf-8",
+            # Retiring the old wrapper must not close the replacement's buffer.
+            setattr(sys, name, io.TextIOWrapper(stream.detach(), encoding="utf-8",
                                                errors="replace", newline="\n"))
 
 
@@ -38,7 +39,7 @@ def scalar(key, value, units="Hartree"):
         key, value, units))
 
 
-def options(spec, argv):
+def options(spec, argv, values=None):
     import os
     args, found = list(argv), set()
     while args and args[0].startswith("-") and args[0] != "-":
@@ -71,8 +72,9 @@ def options(spec, argv):
             opt, raw = raw[:1], raw[1:]
             char = opt.decode("ascii", "replace")
             if char == "p" and spec == "p:v":
-                if not raw and args:
-                    args.pop(0)
+                value = os.fsdecode(raw) if raw else (args.pop(0) if args else None)
+                if values is not None:
+                    values[char] = value
                 break
             if char in spec:
                 found.add(char)

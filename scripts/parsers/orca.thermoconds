@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -9,18 +9,23 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-my ($temp, $pres);
-while (<STDIN>) {
-  if (/^Temperature\s+\.\.\.\s+(\d+\.\d+)\s+K/) { $temp = $1; }
-  elsif (/^Pressure\s+\.\.\.\s+(\d+\.\d+)\s+atm/) { $pres = $1; }
-}
+from xtb_parse import configure_streams, scalar
 
-sub emit {
-  my ($key, $value, $units) = @_;
-  print "key: $key\nsize:\n1\nvalues:\n$value\nunits:\n$units\nEND\n";
-}
-&emit("THERMOTEMP", $temp, "Kelvin") if (defined($temp));
-&emit("THERMOPRES", $pres, "atm") if (defined($pres));
-exit(0);
+configure_streams()
+
+temp = pres = None
+for line in sys.stdin:
+    m = re.search(r"^Temperature\s+\.\.\.\s+(\d+\.\d+)\s+K", line, re.ASCII)
+    if m:
+        temp = m.group(1)
+    else:
+        m = re.search(r"^Pressure\s+\.\.\.\s+(\d+\.\d+)\s+atm", line, re.ASCII)
+        if m:
+            pres = m.group(1)
+if temp is not None:
+    scalar("THERMOTEMP", temp, "Kelvin")
+if pres is not None:
+    scalar("THERMOPRES", pres, "atm")

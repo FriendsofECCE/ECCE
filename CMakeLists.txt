@@ -3303,9 +3303,25 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
   set_tests_properties(parsers_mopac_a_bytes PROPERTIES TIMEOUT 180)
 
+  add_test(NAME parsers_mopac_part_b
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/mopac_part_b_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
+  add_test(NAME parsers_orca_port
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_port_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_orca_port PROPERTIES TIMEOUT 300)
+
   add_test(NAME parsers_xtb_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/xtb_bytes_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
+  add_test(NAME parsers_orca_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_bytes_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
   # An xtb run made outside ECCE imports with its companion files (#362).
@@ -3319,8 +3335,26 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/vina_import_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_vina_import PROPERTIES
+                       ENVIRONMENT "ECCE_DOCKSPLIT=${CMAKE_BINARY_DIR}/ecce-docksplit")
+
+  # A Vina run made at the command line imports from its run directory, and a
+  # covalent or incomplete one is refused with a message (#1342).
+  add_test(NAME parsers_vina_import_external
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/vina_import_external_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_vina_import_external PROPERTIES
+                       ENVIRONMENT "ECCE_DOCKSPLIT=${CMAKE_BINARY_DIR}/ecce-docksplit")
 
   # Numerical frequencies: NumFreq alone on the ORCA route line (#1058).
+  foreach(_case c_bytes mo_split scan_orbitals irc_orbitals)
+    add_test(NAME parsers_orca_${_case}
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_${_case}_test.py
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  endforeach()
+
   add_test(NAME parsers_orca_numfreq_route
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_numfreq_route_test.py
@@ -4190,6 +4224,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_scan_view PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # runScript fails on a script line the Builder does not know (#1361).
+  add_test(NAME apps_script_unknown_command
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/script_unknown_command_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_script_unknown_command PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
   # Scan and trace steps keep every atom in view (#832).
   add_test(NAME apps_h2_far_atoms
@@ -6362,6 +6404,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_vina_viewer_displaced PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
 
+  # #1297: a structure added to a Vina calculation is placed clear of the
+  # receptor and becomes the ligand; another code's Add Structure is unchanged.
+  add_test(NAME apps_vina_add_ligand
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/vina_add_ligand_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_vina_add_ligand PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
   # #1320: binding pockets to the Vina search box (script hook); needs Xvfb
   # and the 1IEP fixture, skips (77) otherwise.
   add_test(NAME apps_pocket_box

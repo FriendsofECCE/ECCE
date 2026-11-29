@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -19,47 +19,39 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams, number, scalar
 
-my @values;
-my $natom = 0;
-my $sawNorm = 0;
-while (<STDIN>) {
-  if (/^\s*\d+(?:\s+\S+)?\s*:\s*(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)/) {
-    push(@values, $1, $2, $3);
-    $natom++;
-  } elsif (/Norm of the Cartesian gradient\s*\.+\s*(-?\d+\.\d+)/) {
-    print "key: EGRAD\n";
-    print "size:\n1\n";
-    print "values:\n$1\n";
-    print "units:\nHartree/Bohr\n";
-    print "END\n";
-    $sawNorm = 1;
-    last;
-  }
-}
+configure_streams()
 
+import math
+
+values = []
+saw_norm = False
+for line in sys.stdin:
+    m = re.search(r"^\s*\d+(?:\s+\S+)?\s*:\s*(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", line, re.ASCII)
+    if m:
+        values.extend(m.groups())
+    else:
+        m = re.search(r"Norm of the Cartesian gradient\s*\.+\s*(-?\d+\.\d+)", line, re.ASCII)
+        if m:
+            scalar("EGRAD", m.group(1), "Hartree/Bohr")
+            saw_norm = True
+            break
+natom = len(values) // 3
 # The MDCI gradient block has no norm line: derive it.
-if ($natom > 0 && !$sawNorm) {
-  my $sum = 0;
-  $sum += $_ * $_ foreach (@values);
-  printf("key: EGRAD\nsize:\n1\nvalues:\n%.10f\nunits:\nHartree/Bohr\nEND\n", sqrt($sum));
-}
-
-if ($natom > 0) {
-  print "key: EGRADVEC\n";
-  print "size:\n$natom 3\n";
-  print "rowlabels:\n";
-  for (my $i = 1; $i <= $natom; $i++) { print "$i "; }
-  print "\ncolumnlabels:\nX Y Z\n";
-  print "values:\n";
-  for (my $i = 0; $i <= $#values; $i++) {
-    print "$values[$i] ";
-    print "\n" if (($i % 3) == 2);
-  }
-  print "units:\nHartree/Bohr\n";
-  print "END\n";
-}
-exit(0);
+if natom and not saw_norm:
+    total = 0.0
+    for value in values:
+        v = number(value)
+        total += v * v
+    scalar("EGRAD", "%.10f" % math.sqrt(total), "Hartree/Bohr")
+if natom:
+    print("key: EGRADVEC\nsize:\n{} 3\nrowlabels:".format(natom))
+    print("".join("{} ".format(i) for i in range(1, natom + 1)))
+    print("columnlabels:\nX Y Z\nvalues:")
+    for i in range(0, len(values), 3):
+        print(" ".join(values[i:i + 3]) + " ")
+    print("units:\nHartree/Bohr\nEND")

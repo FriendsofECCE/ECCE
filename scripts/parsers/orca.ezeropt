@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -17,20 +17,12 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams, scalar
 
-my $line = <STDIN>;
-my $value = 0.0;
-if (defined($line) && $line =~ /\.\.\.\s*(-?\d+\.\d+)\s*Eh/) {
-  $value = $1;
-}
+configure_streams()
 
-print "key: EZEROPT\n";
-print "size:\n1\n";
-print "values:\n$value\n";
-print "units:\nHartree\n";
-print "END\n";
-
-exit(0);
+m = re.search(r"\.\.\.\s*(-?\d+\.\d+)\s*Eh", sys.stdin.readline(), re.ASCII)
+scalar("EZEROPT", m.group(1) if m else "0")

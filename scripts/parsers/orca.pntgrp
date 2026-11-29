@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -8,30 +8,24 @@
 # (just the point group label, not the symmetry number).
 #
 # Sample input line, verified against a real captured ORCA 6.1.1
-# H2O/RHF/STO-3G run (Andy's session, 2026-09-06, see GitHub issue #74):
+# H2O/RHF/STO-3G run (see issue #74):
 #   Point Group:  C2v, Symmetry Number:   2
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams
 
-my $line = <STDIN>;
-chomp($line) if (defined $line);
+configure_streams()
 
-my $pntgrp = "C1";
-if (defined($line) && $line =~ /Point Group:\s*([^\s,]+)\s*,/) {
-  $pntgrp = $1;
-}
-
-my $sigma = ($line =~ /Symmetry Number:\s*(\d+)/) ? $1 : undef;
-
-print "key: PNTGRP\n";
-print "size: \n1\n";
-print "values: \n$pntgrp\n";
-print "END\n";
+# String labels must retain the original bytes, including malformed UTF-8.
+line = sys.stdin.buffer.readline()
+m = re.search(rb"Point Group:\s*([^\s,]+)\s*,", line, re.ASCII)
+value = m.group(1) if m else b"C1"
+sys.stdout.buffer.write(b"key: PNTGRP\nsize: \n1\nvalues: \n" + value + b"\nEND\n")
 # The symmetry number sits on the same line, which PNTGRP's Begin already takes.
-print "key: THERMOSIGMA\nsize:\n1\nvalues:\n$sigma\nunits:\nNA\nEND\n" if (defined($sigma));
-
-exit(0);
+m = re.search(rb"Symmetry Number:\s*(\d+)", line, re.ASCII)
+if m:
+    sys.stdout.buffer.write(b"key: THERMOSIGMA\nsize:\n1\nvalues:\n" + m.group(1) + b"\nunits:\nNA\nEND\n")

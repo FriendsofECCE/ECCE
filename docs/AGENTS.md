@@ -43,6 +43,14 @@ may not leave the machine.
 5. Say plainly what was checked and what was not. Do not raise optimisation
    cycle limits to make a calculation converge; find the cause.
 
+## Unknown script lines
+
+`ECCE_BUILDER_SCRIPT` skips a line it does not know and logs
+`ECCE_BUILDER_SCRIPT: <line>: unknown command`. `display` is a scene-script
+(`ECCE_VIEWER_SCENE`) command only, and `zoom F` is inverted between the two.
+In `tests/apps/builder_overlay_test.py`, `runScript` raises on such a line;
+pass `allowUnknown=True` only to send a bad line on purpose.
+
 ## One Builder script per tab
 
 `ECCE_BUILDER_SCRIPT` runs once per process: in one program only the first
@@ -987,6 +995,15 @@ ai.vina writes `scoring = vinardo` only for vinardo; on a Vina without
 `--scoring` (before 1.2) the job script drops that line and writes an
 `ECCE warning:` line to the output, so the run scores with vina.
 
+**Add Structure to a Vina calculation (#1297).** File > Add Structure from
+File (and the Builder script's `import FILE`, `ECCE_TEST_IMPORT`) on a
+calculation whose code is Vina and which already holds atoms moves the added
+atoms just past the receptor's +x face (5 A gap, centred on it in y and z),
+sets `ES.Runtype.Docking.LigandAtoms` to them, leaves them selected and frames
+the view, as one undoable Translate. Any other code is unchanged. The Builder
+script's `vinaligandinfo` prints `ligandatoms=<stored|-> selected=<ranges|->
+natoms=N receptor <lo xyz hi xyz> ligand <lo xyz hi xyz>` (the "ligand" box is
+the selected atoms); test: `tests/apps/vina_add_ligand_test.py`.
 **Binding pockets (#1320).** Builder > Tools > Find Binding Pockets opens the
 pocket picker (`PocketPicker.C`, owned by Builder; `Builder::showPocketPicker`
 is the one entry for every route). It runs the LIGSITE-style detector
@@ -1035,6 +1052,24 @@ receptor atoms inside the box; below 10 it gives a launch warning ("The search
 box holds N receptor atoms, so it is not on a binding site", with the remedy
 Tools > Docking Box Around Selection; `LAUNCHJOB_WARNING=cancel` to stop).
 Never blocks; a hand-set box is checked the same way.
+
+**Importing a Vina run made at the command line (#1342).** `vina.expt
+<output> [<rundir>]` (File > Import) accepts an output with no ECCE frames by
+reading the run directory (the output's own directory, `<rundir>` when given,
+the real directory for a link): the rigid receptor pdbqt and the `--out` poses
+file. They are found by content (`REMARK VINA RESULT` = poses; ATOM lines with
+no ROOT/BRANCH/MODEL = receptor), or by the `receptor =` / `out =` lines of a
+`*.conf`, `*.cfg` or `*.vinain` beside them. Each pose's score is its
+`REMARK VINA RESULT` line. The system is receptor atoms then the pose's
+ligand atoms (nonpolar hydrogens stay merged, as in Vina's files); frames are
+appended to the output in the ECCE-DOCK-FRAME format, so the Poses panel and
+scores are the same as for a run from ECCE. Refused with a one-line
+`Not imported: ...` message and exit 1, nothing written: no or several poses
+or receptor files, a pose with no score, `--flex` residues (`BEGIN_RES`),
+covalent-docking pseudo atoms, and a ligand `ecce-docksplit` does not find as
+the separate last-N atoms of receptor+pose 1 (a covalently bound ligand: "cannot
+tell receptor from ligand"). `ECCE_DOCKSPLIT` names the binary. Test:
+`parsers_vina_import_external`.
 
 **Docking.** Vina calculations (`vina`); `ecce-pdbqt` prepares PDBQT files;
 CREST/xTB docking is a run type of xTB.

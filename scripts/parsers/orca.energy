@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -13,7 +13,7 @@
 # step, if any, plus the final one). ORCA has no separate marker text
 # for "the converged energy" vs "energy at this step" the way NWChem
 # does (task_energy vs task_gradient), so unlike nwchem.te this can't
-# decide what to print from $key (ARGV[0]) -- when eccejobmonitor reads
+# decide what to print from the key argument (argv[1]) -- when eccejobmonitor reads
 # a combined "[TE][TEVEC]" bracket the two names are captured as one
 # opaque internal type label, not passed through separately. Instead,
 # always emit both keys every time, exactly like nwchem.te does when
@@ -29,32 +29,25 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams, scalar
 
-$_ = <STDIN>;
-my $value;
-if (/FINAL SINGLE POINT ENERGY\s+(-?\d+\.\d+)/) {
-  $value = $1;
-}
-exit(0) if (!defined($value));
+configure_streams()
 
-# The TS energy of an IRC: the IRC banner starts the path with it (orca.ircpoint).
-if ($runtype =~ /IRC/i && open(my $fh, ">", "$key/orcaIrcE")) {
-  print $fh "$value\n";
-  close($fh);
-}
-
-print "key: TE\n";
-print "size:\n1\n";
-print "values:\n$value\n";
-print "units:\nHartree\n";
-print "END\n";
-
-print "key: TEVEC\n";
-print "size:\n1\n";
-print "values:\n$value\n";
-print "units:\nHartree\n";
-print "END\n";
-exit(0);
+m = re.search(r"FINAL SINGLE POINT ENERGY\s+(-?\d+\.\d+)", sys.stdin.readline(), re.ASCII)
+if m:
+    value = m.group(1)
+    key = sys.argv[1] if len(sys.argv) > 1 else ""
+    runtype = sys.argv[2] if len(sys.argv) > 2 else ""
+    # The TS energy of an IRC: the IRC banner starts the path with it (orca.ircpoint).
+    if re.search(r"IRC", runtype, re.ASCII | re.IGNORECASE):
+        import os
+        try:
+            with open(os.path.join(key, "orcaIrcE"), "w", encoding="utf-8", errors="replace", newline="\n") as stream:
+                stream.write(value + "\n")
+        except OSError:
+            pass
+    scalar("TE", value)
+    scalar("TEVEC", value)

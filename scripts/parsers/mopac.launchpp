@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Purpose:
@@ -33,61 +33,77 @@
 #
 ###############################################################################
 
-use Getopt::Std;
 
-&getopts('p:v');
+import os
+import re
+import sys
+from xtb_parse import configure_streams, number, options, WS
 
-if ($opt_v) {
-  $revision = '$Revision: 1.0';
-  $revision =~ (s/\$//g);
-  print "$revision\n";
-  exit 0;
-}
-
-open(PARAMDICT, "<$opt_p") || die "parameter file does not exist!\n";
-while (<PARAMDICT>) {
-  $_ =~ s/\s*!.*$//;
-  if (/:/) {
-    my ($key, $value) = split(/:/, $_, 2);   # a Windows path holds a colon
-    $key =~ s/^\s*//;
-    $key =~ s/\s*$//;
-    $value =~ s/^\s*//;
-    $value =~ s/\s*$//;
-    $ParamDict{$key} = $value if ($key ne "");
-  }
-}
-close(PARAMDICT);
-
-my $numProcs = $ParamDict{'numProcs'};
-exit(0) if (!defined($numProcs) || $numProcs <= 1);
-
-unless (open(INFILE, $ParamDict{'inputFile'})) {
-  die "Cannot open MOPAC input file $ParamDict{'inputFile'}";
-}
-my @contents = <INFILE>;
-close(INFILE);
-
-if (!-w $ParamDict{'inputFile'}) {
-  die "Cannot write to MOPAC input file $ParamDict{'inputFile'}!";
-}
-
-foreach my $line (@contents) {
-  # A MOPAC keyword line, as written by ai.mopac, always starts with the
-  # Hamiltonian keyword.
-  next unless ($line =~ /^\s*(PM7|PM6|PM3|AM1|RM1|MNDOD|MNDO)\b/i);
-
-  if ($line =~ /\bTHREADS\s*=\s*\d+/i) {
-    $line =~ s/\bTHREADS\s*=\s*\d+/THREADS=$numProcs/ig;
-  } else {
-    chomp($line);
-    $line .= " THREADS=$numProcs\n";
-  }
-}
-
-unless (open(PPFILE, ">$ParamDict{'inputFile'}")) {
-  die "Cannot overwrite MOPAC input file $ParamDict{'inputFile'}";
-}
-print PPFILE @contents;
-close(PPFILE);
-
-exit(0);
+configure_streams()
+flags, rest = options('p:v', sys.argv[1:])
+if 'v' in flags:
+    print('Revision: 1.0')
+    sys.exit(0)
+# options() reproduces Getopt diagnostics; its interface discards -p's value.
+args = list(sys.argv[1:])
+param_file = ''
+while args and args[0].startswith('-') and args[0] != '-':
+    arg = args.pop(0)[1:]
+    if arg == '-':
+        break
+    if arg in ('-help', '-version'):
+        continue
+    if 'p' in arg:
+        param_file = arg.split('p', 1)[1] or (args.pop(0) if args else '')
+params = {}
+raw_params = {}
+try:
+    with open(param_file, encoding='utf-8', errors='replace', newline='\n') as stream:
+        for raw in stream.buffer:
+            line = raw.decode('utf-8', 'replace')
+            line = re.sub(r'\s*!.*$', '', line, flags=re.ASCII)
+            if ':' in line:
+                # a Windows path holds a colon
+                key, value = line.split(':', 1)
+                key, value = key.strip(WS), value.strip(WS)
+                if key:
+                    params[key] = value
+                    raw_line = re.sub(rb'\s*!.*$', b'', raw, flags=re.ASCII)
+                    raw_params[key] = raw_line.split(b':', 1)[1].strip(b' \t\n\r\f\v')
+except OSError as error:
+    sys.stderr.write('parameter file does not exist!\n')
+    sys.exit(error.errno or 255)
+num_procs = params.get('numProcs')
+if num_procs is None or number(num_procs) <= 1:
+    sys.exit(0)
+input_file = params.get('inputFile', '')
+try:
+    with open(input_file, 'rb') as stream:
+        contents = stream.readlines()
+except OSError as error:
+    sys.stderr.write('Cannot open MOPAC input file {} at {} line 65.\n'.format(input_file, sys.argv[0]))
+    sys.exit(error.errno or 255)
+if not os.access(input_file, os.W_OK):
+    sys.stderr.write('Cannot write to MOPAC input file {}! at {} line 71.\n'.format(input_file, sys.argv[0]))
+    sys.exit(255)
+for i, raw in enumerate(contents):
+    line = raw.decode('utf-8', 'replace')
+    # A MOPAC keyword line, as written by ai.mopac, always starts with the
+    # Hamiltonian keyword.
+    if not re.search(r'^\s*(PM7|PM6|PM3|AM1|RM1|MNDOD|MNDO)\b', line, re.ASCII | re.I):
+        continue
+    # Edit the original bytes so unrelated title/geometry bytes survive a
+    # launch rewrite, even when their permissive UTF-8 decoding replaced them.
+    if re.search(rb'\bTHREADS\s*=\s*\d+', raw, re.ASCII | re.I):
+        contents[i] = re.sub(rb'\bTHREADS\s*=\s*\d+',
+                             lambda m: b'THREADS='+raw_params['numProcs'],
+                             raw, flags=re.ASCII | re.I)
+    else:
+        contents[i] = raw[:-1] if raw.endswith(b'\n') else raw
+        contents[i] += b' THREADS='+raw_params['numProcs']+b'\n'
+try:
+    with open(input_file, 'wb') as stream:
+        stream.writelines(contents)
+except OSError as error:
+    sys.stderr.write('Cannot overwrite MOPAC input file {} at {} line 88.\n'.format(input_file, sys.argv[0]))
+    sys.exit(error.errno or 255)
