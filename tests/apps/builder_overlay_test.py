@@ -156,7 +156,17 @@ def tinted(path, which):
     return int(((b > 100) & (b > r + 60) & (b > g + 30)).sum())
 
 
-def runScript(s, display, env, wrappers, argv, lines, png, prefix, extra=None):
+def unknownCommands(text):
+    """(language, line) for each script line the Builder did not recognise."""
+    found = [("Builder script (ECCE_BUILDER_SCRIPT)", m.group(1))
+             for m in re.finditer(r"^ECCE_BUILDER_SCRIPT: (.*): unknown command$", text, re.M)]
+    found += [("scene script (ECCE_VIEWER_SCENE)", m.group(1))
+              for m in re.finditer(r"^ECCE_VIEWER_SCENE: (unknown command.*)$", text, re.M)]
+    return found
+
+
+def runScript(s, display, env, wrappers, argv, lines, png, prefix, extra=None,
+              allowUnknown=False):
     """Runs the Builder with ECCE_BUILDER_SCRIPT; photographs each "shot"."""
     work = os.path.join(s.state, prefix)
     shutil.rmtree(work, ignore_errors=True)
@@ -225,6 +235,13 @@ def runScript(s, display, env, wrappers, argv, lines, png, prefix, extra=None):
         text = handle.read()
     if "ECCE_BUILDER_SCRIPT" not in text:
         print("  builder produced no script output; log tail:\n" + "\n".join(text.splitlines()[-25:]))
+    # An unknown line is skipped, not failed, so a step meant to run did not (#1361).
+    bad = [] if allowUnknown else unknownCommands(text)
+    if bad:
+        raise AssertionError("script line(s) not run, unknown command: " + "; ".join(
+            "%r as a %s" % (line, lang) for lang, line in bad)
+            + ("; display exists only in the scene script" if any(
+                l.startswith("display") for _, l in bad) else ""))
     return text, taken
 
 
