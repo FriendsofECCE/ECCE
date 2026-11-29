@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Name:   $Source$
@@ -15,30 +15,15 @@
 # RMSDP=3.97D-02 MaxDP=1.74D-01
 #
 ##############################################################################
-
-# Force output to be flushed
-$| = 1;
-
 ######
-# The command line arguments
 ######
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from gaussian_16_parse import stdin, search, os, sys, re, emit
 
-if ($runtype =~ /Geo/i) {
-
-  while (<STDIN>) {
-    if ( /RMSDP=\s*(\S+)/ ) {
-      $deltae = $1;
-      $deltae =~ s/D/E/g;
-      last;
-    }
-  }
-
-  print "key: RMSDP\n";
-  print "size: \n1\n";
-  print "values: \n$deltae\n";
-  print "units:\nHartree\n";
-  print "END\n";
-}
-
-exit(0);
+if search(rb"Geo", os.fsencode(sys.argv[2]), re.I):
+    value = None
+    for line in stdin:
+        m = search(b'RMSDP=\\s*(\\S+)', line)
+        if m:
+            value = m[1].replace(b"D", b"E")
+            break
+    emit("RMSDP", value or b"", "Hartree", spaced=True)

@@ -1,34 +1,24 @@
-#!/usr/bin/env perl
-use strict;
-use warnings;
-
-my ($total, $bsse, $fragments, $raw, $corrected);
-my $number = qr/([-+]?\d+(?:\.\d*)?(?:[eEdD][-+]?\d+)?)/;
-sub value {
-  my ($text) = @_;
-  $text =~ tr/dD/ee/;
-  return 0 + $text;
-}
-while (<STDIN>) {
-  $total = value($1) if /Counterpoise corrected energy\s*=\s*$number/i;
-  $bsse = value($1) if /BSSE energy\s*=\s*$number/i;
-  $fragments = value($1) if /sum of fragments\s*=\s*$number/i;
-  $raw = value($1) if /complexation energy\s*=\s*$number\s+kcal\/mole\s+\(raw\)/i;
-  $corrected = value($1) if /complexation energy\s*=\s*$number\s+kcal\/mole\s+\(corrected\)/i;
-}
-exit 0 unless defined($total) && defined($bsse) && defined($fragments)
-           && defined($raw) && defined($corrected);
-
+#!/usr/bin/env python3
 # The complexation lines have only two decimals in kcal/mol. The total and
 # fragment sum preserve Hartree precision for both interaction energies.
-my $cp = $total - $fragments;
-$raw = $cp - $bsse;
-for my $prop (["EINTCP", $cp], ["EINTRAW", $raw], ["EBSSE", $bsse]) {
-  printf "key: %s\nsize:\n1\nvalues:\n%.10f\nunits:\nHartree\nEND\n", @$prop;
-}
-my @cells;
-for my $row (["dE_raw", $raw], ["BSSE", $bsse], ["dE_CP", $cp]) {
-  push @cells, sprintf("%s %.2f kJ/mol (%.2f kcal/mol)",
-                       $row->[0], $row->[1] * 2625.499638, $row->[1] * 627.5094740631);
-}
-print "key: CPTABLE\nsize:\n1\nvalues:\n", join("; ", @cells), "\nunits:\nNA\nEND\n";
+from gaussian_16_parse import stdin, search, re, number, emit
+
+patterns = [rb"Counterpoise corrected energy\s*=\s*", rb"BSSE energy\s*=\s*",
+            rb"sum of fragments\s*=\s*", rb"complexation energy\s*=\s*",
+            rb"complexation energy\s*=\s*"]
+suffixes = [b"", b"", b"", rb"\s+kcal/mole\s+\(raw\)", rb"\s+kcal/mole\s+\(corrected\)"]
+values = [None] * 5
+for line in stdin:
+    for i, (prefix, suffix) in enumerate(zip(patterns, suffixes)):
+        m = search(prefix + rb"([-+]?\d+(?:\.\d*)?(?:[eEdD][-+]?\d+)?)" + suffix, line, re.I)
+        if m:
+            values[i] = number(m[1].replace(b"d", b"e").replace(b"D", b"e"))
+if all(v is not None for v in values):
+    total, bsse, fragments, _, _ = values
+    cp = total - fragments
+    unc = cp - bsse
+    for key, v in [("EINTCP", cp), ("EINTRAW", unc), ("EBSSE", bsse)]:
+        emit(key, "%.10f" % v, "Hartree")
+    cells = ["%s %.2f kJ/mol (%.2f kcal/mol)" % (label, v * 2625.499638, v * 627.5094740631)
+             for label, v in [("dE_raw", unc), ("BSSE", bsse), ("dE_CP", cp)]]
+    emit("CPTABLE", "; ".join(cells), "NA")
