@@ -63,6 +63,8 @@ describe what you did and what happened.
    complex, and a solvation shell, shown in the Viewer.
    [Vina: docking a ligand into a receptor](vina.md): AutoDock Vina poses
    and scores for a ligand in a receptor, shown in the Poses panel.
+   [Binding Pockets](binding-pockets.md): the pockets of a protein, one shown
+   in the 3-D view, and the Vina search box placed around the one you pick.
    [MLP (MACE): a machine-learned potential](mlp.md): screening
    energies and relaxations of periodic cells.
    [Your first GROMACS calculation](gromacs-first-calculation.md): a small

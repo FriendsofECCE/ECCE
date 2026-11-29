@@ -6360,6 +6360,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_pocket_box PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
+  # #1320: the pocket picker's hooks (list, select, use); same prerequisites.
+  add_test(NAME apps_pocket_picker
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/pocket_picker_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_pocket_picker PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
   # #1244: the Runtype Details list of ligand candidates.
   add_test(NAME apps_vina_molecules
            COMMAND ${PYTHON3_EXECUTABLE}

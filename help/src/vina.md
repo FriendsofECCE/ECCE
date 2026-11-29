@@ -70,6 +70,10 @@ numbers.
   pocket makes the search slower and less reliable; 20 to 25 Å is common for a
   protein pocket.
 
+**Finding the pocket.** **Tools > Find Binding Pockets** lists the pockets of
+the protein and places the box around the one you choose; see
+[Binding Pockets](binding-pockets.md).
+
 **The box in the Builder.** With the calculation open in the Builder, select
 the atoms the box should cover -- the co-crystallised ligand, or the residues
 that line the pocket -- and choose **Tools > Docking Box Around Selection**.

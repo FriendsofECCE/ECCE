@@ -48,6 +48,7 @@
 #include "inv/nodes/SoCamera.H"
 #include "inv/actions/SoGetBoundingBoxAction.H"
 #include "wxviz/SGViewer.H"
+#include "CameraFit.H"
 #include "viz/SGContainer.H"
 #include "tdat/AtomMap.H"
 #include "tdat/TBond.H"
@@ -1531,46 +1532,11 @@ void EnsemblePropertyPanel::fitPocketCamera(const vector<const double*>& atoms)
     bba.apply(sw);
     if (!bba.getBoundingBox().isEmpty()) bbox.extendBy(bba.getBoundingBox());
   }
-  // Fit the box's corners in the camera's own frame: viewAll's bounding
-  // sphere leaves a box drawn at a third of a tall, narrow viewer.
-  const SbVec3f centre = bbox.getCenter();
-  const SbRotation rot = cam->orientation.getValue();
-  SbVec3f right, up, back;
-  rot.multVec(SbVec3f(1, 0, 0), right);
-  rot.multVec(SbVec3f(0, 1, 0), up);
-  rot.multVec(SbVec3f(0, 0, 1), back);
-  const SbVec3f lo = bbox.getMin(), hi = bbox.getMax();
-  float hx = 0, hy = 0, hz = 0;
-  for (int i = 0; i < 8; i++) {
-    const SbVec3f d = SbVec3f((i & 1) ? hi[0] : lo[0], (i & 2) ? hi[1] : lo[1],
-                              (i & 4) ? hi[2] : lo[2]) - centre;
-    hx = std::max(hx, std::fabs(d.dot(right)));
-    hy = std::max(hy, std::fabs(d.dot(up)));
-    hz = std::max(hz, std::fabs(d.dot(back)));
-  }
-  const float aspect = viewer.getViewportRegion().getViewportAspectRatio();
-  // ADJUST_CAMERA maps the height angle onto the shorter side of the viewport.
-  const float half = 1.05f * (aspect < 1 ? std::max(hx, hy * aspect)
-                                         : std::max(hy, hx / aspect));
-  float dist = hz + 1.0f;
-  if (cam->isOfType(SoPerspectiveCamera::getClassTypeId())) {
-    const float angle = ((SoPerspectiveCamera*)cam)->heightAngle.getValue();
-    dist = hz + half / std::tan(angle / 2);
-  } else if (cam->isOfType(SoOrthographicCamera::getClassTypeId())) {
-    ((SoOrthographicCamera*)cam)->height = 2 * half;
-  }
-  cam->position = centre + back * dist;
-  cam->focalDistance = dist;
-  cam->nearDistance = std::max(0.1f, dist - 2 * hz);
-  cam->farDistance = dist + 2 * hz;
-  float dx, dy, dz;
-  bbox.getSize(dx, dy, dz);
-  p_pocketFit = std::sqrt(dx * dx + dy * dy + dz * dz);
+  p_pocketFit = fitCameraToBox(viewer, bbox);
   if (panelTiming()) {
     const SbVec3f pos = cam->position.getValue();
-    fprintf(stderr, "[panel-timing] fit atoms=%.1fx%.1fx%.1f framed=%.1fx%.1fx%.1f "
-            "half=%.1f dist=%.1f pos=%.1f,%.1f,%.1f\n", ax, ay, az, dx, dy, dz,
-            half, dist, pos[0], pos[1], pos[2]);
+    fprintf(stderr, "[panel-timing] fit atoms=%.1fx%.1fx%.1f framed=%.1f "
+            "pos=%.1f,%.1f,%.1f\n", ax, ay, az, p_pocketFit, pos[0], pos[1], pos[2]);
     fflush(stderr);
   }
 }
