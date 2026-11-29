@@ -60,7 +60,7 @@ def main():
             path.unlink()
         driver = str(Path(s.state) / 'propinterp')
         assert buildDriver(driver), 'build the application libraries first'
-        stream = subprocess.run(['perl', str(REPO / 'scripts/parsers/orca.epr')],
+        stream = subprocess.run([sys.executable, str(REPO / 'scripts/parsers/orca.epr')],
                     input=(REPO / 'tests/parsers/fixtures/orca/nh2_epr.out').read_text(),
                     text=True, capture_output=True, check=True).stdout
         subprocess.run([driver, str(props)], input=stream, text=True,
