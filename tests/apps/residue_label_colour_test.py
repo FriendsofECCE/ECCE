@@ -73,6 +73,8 @@ def main():
     ap.add_argument("--pdb", default=os.path.join(REPO, "tests", "dock", "fixtures", "1iep.pdb"))
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--png", help="keep the pictures here")
+    ap.add_argument("--prefs", help="a wxbuilder.ini to start the Builder with "
+                    "(copied into the isolated profile, never the real one)")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
     if not shutil.which("Xvfb"):
@@ -119,6 +121,8 @@ def main():
         if not check(url is not None, "calculation created"):
             say(out)
             return CHECKS.report()
+        if args.prefs:
+            shutil.copy(args.prefs, os.path.join(s.state, ".ECCE", "wxbuilder.ini"))
         display = xdisplay.Display().__enter__()
         env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita"})
         text, _shots = bo.runScript(
