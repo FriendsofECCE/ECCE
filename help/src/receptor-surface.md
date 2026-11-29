@@ -16,7 +16,9 @@ polymer gets a surface of all its atoms except water.
 default) and cannot be picked, so atoms behind it can still be selected and the
 pocket's grid points and highlighted lining residues from **Find Binding
 Pockets** are seen through it. The see-through share can be set to
-20 to 95 %; it cannot be made opaque.
+0 to 95 %. At 0 the surface is opaque, which shows the shape of the
+receptor best; anything inside it, including a selected pocket's marker and a
+ligand in the site, is then hidden behind it.
 
 **Colouring.** By element (carbon grey), by residue type (hydrophobic tan,
 polar green, acidic red, basic blue), or by pocket: the lining residues of the

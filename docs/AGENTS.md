@@ -1014,7 +1014,7 @@ draws the polymer as a solvent-excluded (Connolly, probe 1.4 A) surface:
 transform, marching tetrahedra, 0.6 A grid) runs on a worker thread with a
 progress bar after 0.5 s; `src/apps/builder/BuilderSurface.C` puts the mesh in
 the "ReceptorSurface" property switch. It is see-through (default 60 %, clamped
-20-95, never opaque) and UNPICKABLE, so the pocket marker and a ligand inside
+0-95, where 0 is opaque) and UNPICKABLE, so the pocket marker and a ligand inside
 stay visible. Waters, ions and ligands are not part of it. Builder script:
 `receptor surface on|off|transparency N|color element|residue|pocket|info`;
 every form answers `surface=on|off vertices=V triangles=T atoms=A seconds=S

@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <map>
 #include <set>
 #include <thread>
 #include "Builder.H"
@@ -156,7 +157,7 @@ string Builder::setReceptorSurface(bool on)
   if (!on) {
     p_surfOn = false;
     drawReceptorSurface();
-    p_toolMenu->Check(ID_RECEPTOR_SURFACE, false);
+    syncSurfaceMenu();
     return "";
   }
   if (!frag || frag->numAtoms() == 0) return "there is no structure";
@@ -211,15 +212,41 @@ string Builder::setReceptorSurface(bool on)
   }
   p_surfOn = true;
   drawReceptorSurface();
-  p_toolMenu->Check(ID_RECEPTOR_SURFACE, true);
+  syncSurfaceMenu();
   return "";
+}
+
+void Builder::syncSurfaceMenu()
+{
+  if (!p_surfMenu) return;
+  p_surfMenu->Check(ID_RECEPTOR_SURFACE, p_surfOn);
+  const int t[4] = {0, 25, 60, 80};
+  const int tid[4] = {ID_SURF_T0, ID_SURF_T25, ID_SURF_T60, ID_SURF_T80};
+  for (int i = 0; i < 4; i++) if (p_surfTransp == t[i]) p_surfMenu->Check(tid[i], true);
+  p_surfMenu->Check(p_surfColor == "residue" ? ID_SURF_C_RESIDUE :
+                    p_surfColor == "pocket" ? ID_SURF_C_POCKET : ID_SURF_C_ELEMENT, true);
+}
+
+// Transparency and colour from the menu: the same state the script hook sets.
+void Builder::OnReceptorSurfaceStyle(wxCommandEvent& e)
+{
+  switch (e.GetId()) {
+    case ID_SURF_T0: p_surfTransp = 0; break;
+    case ID_SURF_T25: p_surfTransp = 25; break;
+    case ID_SURF_T60: p_surfTransp = 60; break;
+    case ID_SURF_T80: p_surfTransp = 80; break;
+    case ID_SURF_C_ELEMENT: p_surfColor = "element"; break;
+    case ID_SURF_C_RESIDUE: p_surfColor = "residue"; break;
+    case ID_SURF_C_POCKET: p_surfColor = "pocket"; break;
+  }
+  drawReceptorSurface();
 }
 
 void Builder::OnReceptorSurface(wxCommandEvent& e)
 {
   const string why = setReceptorSurface(e.IsChecked());
   if (!why.empty()) {
-    p_toolMenu->Check(ID_RECEPTOR_SURFACE, false);
+    syncSurfaceMenu();
     showMessage("Receptor surface: " + why + ".", true);
   }
 }
@@ -228,20 +255,39 @@ void Builder::OnReceptorSurface(wxCommandEvent& e)
 string Builder::receptorScriptCommand(const vector<string>& w)
 {
   if (w.size() < 2 || w[1] != "surface" || w.size() < 3)
-    return "FAIL: receptor surface on|off|transparency N|color element|residue|pocket|info";
+    return "FAIL: receptor surface on|off|transparency N|color element|residue|pocket|menu ITEM|info";
   const string& sub = w[2];
   if (sub == "on" || sub == "off") {
     const string why = setReceptorSurface(sub == "on");
     if (!why.empty()) return "FAIL: " + why;
   } else if (sub == "transparency" && w.size() == 4) {
-    p_surfTransp = std::max(20, std::min(95, atoi(w[3].c_str())));
+    // 0 is opaque: asked for, so a receptor can be looked at as a solid
+    // shape.  The pocket marker and the ligand are then behind it, which is
+    // the user's choice; the surface stays unpickable either way.
+    p_surfTransp = std::max(0, std::min(95, atoi(w[3].c_str())));
     drawReceptorSurface();
+    syncSurfaceMenu();
   } else if (sub == "color" && w.size() == 4 &&
              (w[3] == "element" || w[3] == "residue" || w[3] == "pocket")) {
     p_surfColor = w[3];
     drawReceptorSurface();
+    syncSurfaceMenu();
+  } else if (sub == "menu" && w.size() == 4) {
+    // Fire the Tools > Receptor Surface menu item, as a click would.
+    static const std::map<string, int> ids = {
+      {"show", ID_RECEPTOR_SURFACE}, {"opaque", ID_SURF_T0}, {"solid", ID_SURF_T25},
+      {"seethrough", ID_SURF_T60}, {"clear", ID_SURF_T80}, {"element", ID_SURF_C_ELEMENT},
+      {"residue", ID_SURF_C_RESIDUE}, {"pocket", ID_SURF_C_POCKET}};
+    auto it = ids.find(w[3]);
+    if (it == ids.end()) return "FAIL: menu show|opaque|solid|seethrough|clear|element|residue|pocket";
+    if (it->second == ID_RECEPTOR_SURFACE) p_surfMenu->Check(it->second, !p_surfOn);
+    else p_surfMenu->Check(it->second, true);
+    wxCommandEvent ev(wxEVT_MENU, it->second);
+    ev.SetInt(p_surfMenu->IsChecked(it->second));
+    ev.SetEventObject(this);
+    ProcessWindowEvent(ev);
   } else if (sub != "info") {
-    return "FAIL: receptor surface on|off|transparency N|color element|residue|pocket|info";
+    return "FAIL: receptor surface on|off|transparency N|color element|residue|pocket|menu ITEM|info";
   }
   char b[256];
   snprintf(b, sizeof b, "surface=%s vertices=%d triangles=%d atoms=%d seconds=%.2f "

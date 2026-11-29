@@ -191,6 +191,8 @@ class Builder: public BuilderGUI,
       ID_VINA_BOX,
       ID_FIND_POCKETS,
       ID_RECEPTOR_SURFACE,
+      ID_SURF_T0, ID_SURF_T25, ID_SURF_T60, ID_SURF_T80,
+      ID_SURF_C_ELEMENT, ID_SURF_C_RESIDUE, ID_SURF_C_POCKET,
       ID_VIEW_TOGGLE_COLUMN,
       ID_VIEW_RESET_LAYOUT,
       ID_VIEW_PANELS_CLASSIC,
@@ -527,6 +529,8 @@ class Builder: public BuilderGUI,
       void OnVinaBoxFromSelection(wxCommandEvent& event);
       void OnFindPockets(wxCommandEvent& event);
       void OnReceptorSurface(wxCommandEvent& event);
+      void OnReceptorSurfaceStyle(wxCommandEvent& event);
+      void syncSurfaceMenu();
 
       virtual void OnPaneClose(wxAuiManagerEvent& event);
       void OnPaneButton(wxAuiManagerEvent& event);
@@ -804,6 +808,8 @@ class Builder: public BuilderGUI,
       string p_surfColor = "element";
       double p_surfSeconds = 0;
       void drawReceptorSurface();
+      wxMenu *p_surfMenu = 0;
+      wxMenuItem *p_surfMenuItem = 0;
       class PocketPicker *p_pocketPicker = 0;
       void fillPocketPicker();
       void fitPocketView(int n);

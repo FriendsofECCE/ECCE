@@ -122,12 +122,25 @@ def main():
              "receptor surface transparency 80",
              "wait 500",
              "shot clear",
-             "receptor surface transparency 60",
+             "receptor surface menu seethrough",
+             "wait 500",
+             "shot see60",
+             "receptor surface menu opaque",
+             "wait 800",
+             "receptor surface info",
+             "shot opaque",
+             "receptor surface menu seethrough",
              "receptor surface off",
              "wait 1000",
              "shot off2",
-             "receptor surface on",
+             "receptor surface menu show",
              "pockets",
+             "wait 2000",
+             "receptor surface menu opaque",
+             "wait 800",
+             "shot pocketopaque",
+             "receptor surface menu seethrough",
+             "wait 800",
              "wait 2000",
              "shot pocket",
              "receptor surface color pocket",
@@ -145,7 +158,7 @@ def main():
                   "a real mesh was built: %s vertices, %s triangles from %s atoms in %s s"
                   % (info[1][1], info[1][2], info[1][3], info[1][4]))
         shot = {n: os.path.join(pngdir, "recsurf-%s.png" % n)
-                for n in ("off", "on", "residue", "clear", "pocket", "lining", "off2")}
+                for n in ("off", "on", "residue", "clear", "see60", "opaque", "pocket", "pocketopaque", "lining", "off2")}
         if args.png:
             os.makedirs(args.png, exist_ok=True)
             for n, f in shot.items():
@@ -156,7 +169,7 @@ def main():
             for n, f in shot.items():
                 if os.path.exists(f):
                     print("PNGB64 %s %s" % (n, base64.b64encode(open(f, "rb").read()).decode()))
-        if check(all(os.path.exists(f) for f in shot.values()), "seven pictures were taken"):
+        if check(all(os.path.exists(f) for f in shot.values()), "ten pictures were taken"):
             d = bo.differs(shot["off"], shot["on"])
             check(d > 15000, "the surface changes the picture: %d pixels differ" % d)
             d = bo.differs(shot["on"], shot["residue"])
@@ -165,6 +178,10 @@ def main():
             check(d < 2000, "turned off, the first picture is back: %d pixels differ" % d)
             d = bo.differs(shot["pocket"], shot["lining"])
             check(d > 3000, "colouring by pocket lining changes the picture: %d pixels" % d)
+            d = bo.differs(shot["see60"], shot["opaque"])
+            check(d > 15000, "opaque differs from the 60%% picture: %d pixels" % d)
+            mo = magenta(shot["pocketopaque"])
+            check(mo < 100, "an opaque surface hides the pocket marker (expected): %d pixels" % mo)
             m = magenta(shot["pocket"])
             check(m > 150, "the selected pocket's marker shows through the surface: %d pixels" % m)
     finally:

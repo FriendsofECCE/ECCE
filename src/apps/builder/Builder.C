@@ -1096,10 +1096,26 @@ void Builder::createMenus()
                      _("List the binding pockets of the receptor; choose one to "
                        "show it or to place the Vina search box"));
   Bind(wxEVT_MENU, &Builder::OnFindPockets, this, ID_FIND_POCKETS);
-  p_toolMenu->AppendCheckItem(ID_RECEPTOR_SURFACE, _("Receptor Surface"),
+  p_surfMenu = new wxMenu;
+  p_surfMenu->AppendCheckItem(ID_RECEPTOR_SURFACE, _("Show"),
+                     _("Draw the receptor as a solvent-excluded molecular surface"));
+  p_surfMenu->AppendSeparator();
+  p_surfMenu->AppendRadioItem(ID_SURF_T0, _("Opaque"), _("Hides everything inside the surface"));
+  p_surfMenu->AppendRadioItem(ID_SURF_T25, _("Solid (25% see-through)"));
+  p_surfMenu->AppendRadioItem(ID_SURF_T60, _("See-through (60%)"),
+                     _("The default: atoms and a pocket show through"));
+  p_surfMenu->AppendRadioItem(ID_SURF_T80, _("Clear (80%)"));
+  p_surfMenu->AppendSeparator();
+  p_surfMenu->AppendRadioItem(ID_SURF_C_ELEMENT, _("Colour by Element"));
+  p_surfMenu->AppendRadioItem(ID_SURF_C_RESIDUE, _("Colour by Residue Type"));
+  p_surfMenu->AppendRadioItem(ID_SURF_C_POCKET, _("Colour by Pocket Lining"),
+                     _("Lining residues of the selected pocket orange, the rest grey"));
+  p_surfMenuItem = p_toolMenu->AppendSubMenu(p_surfMenu, _("Receptor Surface"),
                      _("Draw the receptor as a see-through solvent-excluded surface, "
                        "so a binding pocket reads as a dent"));
   Bind(wxEVT_MENU, &Builder::OnReceptorSurface, this, ID_RECEPTOR_SURFACE);
+  Bind(wxEVT_MENU, &Builder::OnReceptorSurfaceStyle, this, ID_SURF_T0, ID_SURF_C_POCKET);
+  syncSurfaceMenu();
 
   p_propertyMenu = GetMenuBar()->GetMenu(
                    GetMenuBar()->FindMenu(_("Properties")));
@@ -6808,7 +6824,7 @@ void Builder::updateMenus()
    GetMenuBar()->Enable(GetMenuBar()->FindMenuItem("Tools", "Residue Table"), true);
    p_toolMenu->Enable(ID_VINA_BOX, vinaJob() != 0);
    p_toolMenu->Enable(ID_FIND_POCKETS, frag->numAtoms() > 0);
-   p_toolMenu->Enable(ID_RECEPTOR_SURFACE, frag->numAtoms() > 0);
+   if (p_surfMenuItem) p_surfMenuItem->Enable(frag->numAtoms() > 0);
 }
 
 /**
