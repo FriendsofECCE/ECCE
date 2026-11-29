@@ -15,7 +15,7 @@
 #include "inv/nodes/SoNormal.H"
 #include "inv/nodes/SoShapeHints.H"
 #include "inv/nodes/SoPickStyle.H"
-#include "inv/nodes/SoTransparencyType.H"
+#include <Inventor/nodes/SoTransparencyType.h>
 #include "inv/nodes/SoCoordinate3.H"
 #include "inv/nodes/SoIndexedFaceSet.H"
 #include "viz/SGContainer.H"
