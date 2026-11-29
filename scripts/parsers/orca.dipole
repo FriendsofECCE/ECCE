@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -18,22 +18,19 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams, number
 
-my $AU_TO_DEBYE = 2.5417980;
+configure_streams()
 
-while (<STDIN>) {
-  if (/Total Dipole Moment\s*:\s*(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)/) {
-    my ($x, $y, $z) = ($1 * $AU_TO_DEBYE, $2 * $AU_TO_DEBYE, $3 * $AU_TO_DEBYE);
-    print "key: DIPOLE\n";
-    print "size:\n3\n";
-    print "rowlabels:\nX Y Z\n";
-    print "values:\n$x $y $z\n";
-    print "units:\nDebye\n";
-    print "END\n";
-    last;
-  }
-}
-exit(0);
+AU_TO_DEBYE = 2.5417980
+for line in sys.stdin:
+    m = re.search(r"Total Dipole Moment\s*:\s*(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", line, re.ASCII)
+    if m:
+        values = [number(v) * AU_TO_DEBYE for v in m.groups()]
+        # Perl stringifies negative zero as zero and floats with 15 digits.
+        text = " ".join(format(v if v else 0, ".15g") for v in values)
+        print("key: DIPOLE\nsize:\n3\nrowlabels:\nX Y Z\nvalues:\n{}\nunits:\nDebye\nEND".format(text))
+        break

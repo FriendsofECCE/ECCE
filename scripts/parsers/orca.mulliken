@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -12,24 +12,19 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams
 
-my @values;
-while (<STDIN>) {
-  last if (/Sum of atomic charges/);
-  if (/^\s*\d+\s+\S+\s*:\s*(-?\d+\.\d+)/) {
-    push(@values, $1);
-  }
-}
+configure_streams()
 
-if (@values) {
-  print "key: MULLIKEN\n";
-  print "size:\n", scalar(@values), "\n";
-  print "values:\n";
-  print join(" ", @values), "\n";
-  print "units:\ne\n";
-  print "END\n";
-}
-exit(0);
+values = []
+for line in sys.stdin:
+    if re.search(r"Sum of atomic charges", line, re.ASCII):
+        break
+    m = re.search(r"^\s*\d+\s+\S+\s*:\s*(-?\d+\.\d+)", line, re.ASCII)
+    if m:
+        values.append(m.group(1))
+if values:
+    print("key: MULLIKEN\nsize:\n{}\nvalues:\n{}\nunits:\ne\nEND".format(len(values), " ".join(values)))

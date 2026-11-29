@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -10,14 +10,13 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-$_ = <STDIN>;
-exit(0) if (!defined($_) || !/:\s*(-?\d+\.\d+)\s*Eh/);
+from xtb_parse import configure_streams, scalar
 
-print "key: ESOLVCDS\n";
-print "size:\n1\n";
-print "values:\n$1\n";
-print "units:\nHartree\n";
-print "END\n";
-exit(0);
+configure_streams()
+
+m = re.search(r":\s*(-?\d+\.\d+)\s*Eh", sys.stdin.readline(), re.ASCII)
+if m:
+    scalar("ESOLVCDS", m.group(1))

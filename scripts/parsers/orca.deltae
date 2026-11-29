@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -29,21 +29,13 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams
 
-my $line = <STDIN>;
-my $deltae = 0.0;
-if (defined($line) &&
-    $line =~ /^\s*\d+\s+-?\d+\.\d+\s+(-?\d+\.\d+[eE][+-]\d+)/) {
-  $deltae = $1;
-}
+configure_streams()
 
-print "key: DELTAE\n";
-print "size: \n1\n";
-print "values: \n$deltae\n";
-print "units:\nHartree\n";
-print "END\n";
-
-exit(0);
+m = re.search(r"^\s*\d+\s+-?\d+\.\d+\s+(-?\d+\.\d+[eE][+-]\d+)", sys.stdin.readline(), re.ASCII)
+value = m.group(1) if m else "0"
+print("key: DELTAE\nsize: \n1\nvalues: \n{}\nunits:\nHartree\nEND".format(value))

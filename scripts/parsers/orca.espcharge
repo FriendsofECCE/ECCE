@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -18,27 +18,19 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams
 
-my (@rowlabels, @values);
-while (<STDIN>) {
-  if (/^\s*(\d+)\s+(\S+)\s*:\s*(-?\d+\.\d+)/) {
-    push(@rowlabels, "$1-$2");
-    push(@values, $3);
-  }
-}
+configure_streams()
 
-my $n = $#rowlabels + 1;
-exit(0) if ($n < 1);
-
-# One property, a PropVector<Atom> (what the charge panel reads).  ESPCHARGE
-# is not emitted too: it would list the same charges twice under Charges.
-print "key: ESPFIT\n";
-print "size:\n$n\n";
-print "values:\n" . join(" ", @values) . "\n";
-print "units:\ne\n";
-print "END\n";
-
-exit(0);
+values = []
+for line in sys.stdin:
+    m = re.search(r"^\s*(\d+)\s+(\S+)\s*:\s*(-?\d+\.\d+)", line, re.ASCII)
+    if m:
+        values.append(m.group(3))
+if values:
+    # One property, a PropVector<Atom> (what the charge panel reads). ESPCHARGE
+    # is not emitted too: it would list the same charges twice under Charges.
+    print("key: ESPFIT\nsize:\n{}\nvalues:\n{}\nunits:\ne\nEND".format(len(values), " ".join(values)))

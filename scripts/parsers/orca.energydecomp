@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -24,25 +24,21 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams, scalar
 
-my %propKey = (
-  "Nuclear Repulsion"   => "NNREPUL",
-  "One Electron Energy" => "ONEELEC",
-  "Two Electron Energy" => "TWOELEC",
-  "Potential Energy"    => "PE",
-  "Kinetic Energy"      => "KE",
-);
+configure_streams()
 
-while (<STDIN>) {
-  if (/^(Nuclear Repulsion|One Electron Energy|Two Electron Energy|Potential Energy|Kinetic Energy)\s*:\s*(-?\d+\.\d+)\s+Eh/) {
-    print "key: $propKey{$1}\n";
-    print "size:\n1\n";
-    print "values:\n$2\n";
-    print "units:\nHartree\n";
-    print "END\n";
-  }
+prop_key = {
+    "Nuclear Repulsion": "NNREPUL",
+    "One Electron Energy": "ONEELEC",
+    "Two Electron Energy": "TWOELEC",
+    "Potential Energy": "PE",
+    "Kinetic Energy": "KE",
 }
-exit(0);
+for line in sys.stdin:
+    m = re.search(r"^(Nuclear Repulsion|One Electron Energy|Two Electron Energy|Potential Energy|Kinetic Energy)\s*:\s*(-?\d+\.\d+)\s+Eh", line, re.ASCII)
+    if m:
+        scalar(prop_key[m.group(1)], m.group(2))
