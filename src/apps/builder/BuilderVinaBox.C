@@ -519,7 +519,7 @@ string Builder::selectPocket(int n)
     string rn = r->name();  // the reader pads names to 4; the detector trims them
     while (!rn.empty() && rn.back() == ' ') rn.pop_back();
     for (const PocketFinder::LiningResidue& l : pk.lining)
-      if (l.number == r->number() && l.chain == r->chain() && l.name == rn) {
+      if (l.facing && l.number == r->number() && l.chain == r->chain() && l.name == rn) {
         frag->m_atomHighLight.push_back(a);
         break;
       }

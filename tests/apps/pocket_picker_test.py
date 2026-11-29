@@ -29,7 +29,8 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 from vina_viewer_test import complexPdb  # noqa: E402
 
-CHECKS = checks.Checks(9, "pocket picker")
+MAX_HIGHLIGHT_ATOMS = 200   # 14 residues x ~14 atoms; the old whole lining was ~450
+CHECKS = checks.Checks(10, "pocket picker")
 check = CHECKS
 
 
@@ -141,6 +142,10 @@ def main():
         check(len(vol) == len(rows) >= 1 and len(rows) <= 5, "one row per pocket, at most five")
         check(bool(m) and m.group(2) == "1" and int(m.group(4)) > 0,
               "pocket 1 is preselected and its lining is highlighted")
+        # Only the residues facing the cavity are drawn: the whole lining (58 residues,
+        # about 450 atoms on 1IEP) buries it in magenta.
+        check(bool(m) and 0 < int(m.group(4)) <= MAX_HIGHLIGHT_ATOMS,
+              "few atoms are highlighted for pocket 1: %s (at most %d)" % (m.group(4) if m else "?", MAX_HIGHLIGHT_ATOMS))
         check(bool(m) and not re.search(r"lining (CL|NA|ZN|MG)\d", m.group(3)),
               "a lining list does not lead with an ion")
         lists = [re.search(r"centre (\S+ \S+ \S+) lining", r) for r in (m.group(3).split(" ; ") if m else [])]

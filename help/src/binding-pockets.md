@@ -16,8 +16,11 @@ chain, then how many more). Waters and bound ligands are ignored, so a
 pocket that already holds a ligand is still found.
 
 **Seeing a pocket.** The first pocket is selected when the list opens. Click a
-row to show another: its lining residues are highlighted and the camera moves
-to frame the pocket, keeping your viewing direction. Nothing else changes.
+row to show another: the residues that face the cavity are highlighted and the
+camera moves to frame the pocket, keeping your viewing direction. Nothing else
+changes. The list names every residue within 4 A of the pocket, but only the
+14 that touch the most pocket points are highlighted (fewer for a small pocket),
+so the cavity stays visible instead of being buried in colour.
 
 **Using a pocket.** For a Vina calculation, **Use for search box** places the
 docking search box around the selected pocket, the same way **Docking Box

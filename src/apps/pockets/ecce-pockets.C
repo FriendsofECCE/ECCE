@@ -83,7 +83,7 @@ int main(int argc, char **argv)
            p.apolarFraction, p.mouthFraction, p.rankScore,
            p.centre[0], p.centre[1], p.centre[2],
            p.hi[0]-p.lo[0], p.hi[1]-p.lo[1], p.hi[2]-p.lo[2]);
-    for (const auto& l : p.lining) printf(" %s%d%c", l.name.c_str(), l.number, l.chain);
+    for (const auto& l : p.lining) printf(" %s%d%c%s(%d)", l.name.c_str(), l.number, l.chain, l.facing ? "*" : "", l.contacts);
     printf("\n");
   }
   return 0;
