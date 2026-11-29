@@ -58,6 +58,7 @@ def main():
     ap.add_argument("--pdb", default=os.path.join(REPO, "tests", "dock", "fixtures", "1iep.pdb"))
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--png", help="keep the pictures here")
+    ap.add_argument("--dump", action="store_true", help="print the pictures base64 (host with no way back)")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
     if not shutil.which("Xvfb"):
@@ -149,6 +150,11 @@ def main():
             for n, f in shot.items():
                 if os.path.exists(f):
                     shutil.copy(f, os.path.join(args.png, "surface-%s.png" % n))
+        if args.dump:
+            import base64
+            for n, f in shot.items():
+                if os.path.exists(f):
+                    print("PNGB64 %s %s" % (n, base64.b64encode(open(f, "rb").read()).decode()))
         if check(all(os.path.exists(f) for f in shot.values()), "seven pictures were taken"):
             d = bo.differs(shot["off"], shot["on"])
             check(d > 20000, "the surface changes the picture: %d pixels differ" % d)
