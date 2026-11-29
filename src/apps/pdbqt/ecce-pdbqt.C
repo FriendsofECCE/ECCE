@@ -122,11 +122,9 @@ int main(int argc, char** argv)
   }
 
   if (!asReceptor && addH) {
-    // A ligand taken from a crystal structure has no hydrogens at all; the
-    // polar ones decide the HD typing, so put them back.
-    bool anyH = false;
-    for (int i = 0; i < mol.numAtoms(); i++) if (mol.atoms[i].z == 1) anyH = true;
-    if (!anyH && DockProtonator::completePolarHydrogens(mol) > 0) {
+    // The rule is per heteroatom (a donor that already has an H keeps the
+    // file's), so one nonpolar C-H must not stop the others being completed.
+    if (DockProtonator::completePolarHydrogens(mol) > 0) {
       mol.perceive(false);
       while ((int)map.size() < mol.numAtoms()) map.push_back(-1);
     }
