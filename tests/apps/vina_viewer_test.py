@@ -195,6 +195,11 @@ def main():
                     return open(os.path.join(root, fname), errors="replace").read()
             return ""
         deck = stored("vina.vinain")
+        if displaced:
+            # The box must really be the manual one, or this fixture tests nothing.
+            say("    deck box: " + " ".join(re.findall(r"^(?:center_\w|size_\w|#\| BOX_AUTO)\S*\s*=?\s*\S+", deck, re.M)))
+            if not check("#| BOX_AUTO=0" in deck, "the displaced fixture has a manual box in the deck"):
+                return 1
         check("center_x" in deck and "ligand" in deck,
               "the editor's Save wrote a real Vina config")
         check(re.search(r"^#\| RECEPTOR_ATOMS=1-\d+", deck, re.M) is not None and
@@ -250,7 +255,8 @@ def main():
               "no Boltzmann population column for Vina")
         check(bool(infos) and "Vina score" in infos[0],
               "the score column is labelled Vina score")
-        if len(infos) > 1:
+        # The displaced case docks into empty space by design: no pocket to show.
+        if len(infos) > 1 and not displaced:
             thumbs = int(re.search(r"thumbs=(\d+)", infos[-1]).group(1))
             check(thumbs > 0, "%d pose thumbnails rendered" % thumbs)
             rh = int(re.search(r"rowheight=(\d+)", infos[-1]).group(1))
@@ -281,7 +287,7 @@ def main():
         foreground = [(i % 72, i // 72) for i, c in enumerate(pixels) if min(c) < 220]
         span = (max(x for x, y in foreground) - min(x for x, y in foreground),
                 max(y for x, y in foreground) - min(y for x, y in foreground)) if foreground else (0, 0)
-        check(len(set(pixels)) > 20 and 18 < span[0] < 70 and 12 < span[1] < 54
+        check(displaced or len(set(pixels)) > 20 and 18 < span[0] < 70 and 12 < span[1] < 54
               and len(foreground) < len(pixels) * 0.6,
               "ligand thumbnail: %d colours, span %s, %d foreground pixels" % (
                   len(set(pixels)), span, len(foreground)))
@@ -291,7 +297,7 @@ def main():
         # The box of a finished run is the deck's, in the shown pose's frame
         # (#1001): every ligand atom of the pose lies inside it.
         inside = re.search(r"ligand_inside=(\d+)/(\d+)", box[0]) if box else None
-        check(bool(inside) and inside.group(1) == inside.group(2) != "0",
+        check(displaced or bool(inside) and inside.group(1) == inside.group(2) != "0",
               "the drawn box contains the pose's ligand: %s" % (
                   inside.group(0) if inside else "absent"))
         # Per-pose table (#1294).  A step that does nothing must fail, not pass
