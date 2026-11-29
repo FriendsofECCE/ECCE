@@ -43,6 +43,14 @@ may not leave the machine.
 5. Say plainly what was checked and what was not. Do not raise optimisation
    cycle limits to make a calculation converge; find the cause.
 
+## Unknown script lines
+
+`ECCE_BUILDER_SCRIPT` skips a line it does not know and logs
+`ECCE_BUILDER_SCRIPT: <line>: unknown command`. `display` is a scene-script
+(`ECCE_VIEWER_SCENE`) command only, and `zoom F` is inverted between the two.
+In `tests/apps/builder_overlay_test.py`, `runScript` raises on such a line;
+pass `allowUnknown=True` only to send a bad line on purpose.
+
 ## One Builder script per tab
 
 `ECCE_BUILDER_SCRIPT` runs once per process: in one program only the first

@@ -4225,6 +4225,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_scan_view PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # runScript fails on a script line the Builder does not know (#1361).
+  add_test(NAME apps_script_unknown_command
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/script_unknown_command_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_script_unknown_command PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
   # Scan and trace steps keep every atom in view (#832).
   add_test(NAME apps_h2_far_atoms
            COMMAND ${PYTHON3_EXECUTABLE}
