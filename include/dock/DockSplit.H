@@ -41,10 +41,11 @@ class DockSplit
      * job's atom order) onto @p atoms (e.g. docked poses that carry none).
      * False, and @p atoms untouched, unless both have the same atoms in the
      * same order (same count and elements); the caller then keeps the
-     * element-and-size rules.
+     * element-and-size rules.  @p why, if given, says why it refused.
      */
     static bool applyResidues(std::vector<DockSplitAtom>& atoms,
-                              const std::vector<DockSplitAtom>& source);
+                              const std::vector<DockSplitAtom>& source,
+                              std::string* why = 0);
 
     /** 0-based indices as "1-5,9". */
     static std::string ranges(const std::vector<int>& zeroBased);

@@ -1082,7 +1082,9 @@ The panel's ligand (thumbnails, pocket view) is the one the job docked: a
 stored Ligand atoms field wins, otherwise the stored input's residues
 decide as in `ai.vina` (waters and ions skipped, largest non-polymer); only
 without the input, or if its atoms differ from the poses', the element and
-size rules apply.
+size rules apply, and the Builder's stderr then carries `[panel] Poses
+ligand: no residues for the split ...` with the reason. `poses ligand` returns
+`atoms=<range> route=<stored field|residue-aware split|fallback (...)>`.
 
 **Diffraction.** Properties > Diffraction and scattering > Diffraction opens a docked Builder
 pane (`fibre-diffraction`); Tools > Diffraction opens a standalone window.

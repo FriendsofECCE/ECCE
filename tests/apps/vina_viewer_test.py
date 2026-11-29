@@ -214,6 +214,7 @@ def main():
              "wait 3000",
              "poses info",
              "poses note",
+             "poses ligand",
              "poses thumb 1 " + os.path.join(png, "pose1.png"),
              "shot pocket",
              "poses pocket off",
@@ -246,6 +247,9 @@ def main():
             fit = re.search(r"fit=([\d.]+)", infos[-1])
             check(bool(fit) and 0 < float(fit.group(1)) < 60,
                   "pocket view framed: %s A across" % (fit.group(1) if fit else "absent"))
+        lig = re.findall(r"poses ligand: (.*)", text)
+        check(bool(lig) and lig[-1] == "atoms=%s route=stored field" % ligand,
+              "the panel's ligand is the stored Ligand atoms field: " + str(lig))
         notes = re.findall(r"poses note: (.*)", text)
         count = infos[-1].count(" ; ") if infos else 0
         energy_range = re.search(r"^energy_range\s*=\s*(\S+)", deck, re.M).group(1)

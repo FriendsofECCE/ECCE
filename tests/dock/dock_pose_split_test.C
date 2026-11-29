@@ -53,6 +53,21 @@ int main(int argc, char** argv)
   if (DockSplit::applyResidues(other, shorter) || other[0].resName != "") {
     std::cout << "FAIL: a different atom count was accepted\n"; bad++;
   }
+  // Poses with added protons (an extra H after atom 1) are not the input's
+  // atoms: refused, and the reason is reported rather than silent.
+  std::vector<DockSplitAtom> proto = pose, before = pose;
+  DockSplitAtom h; h.element = "H";
+  proto.insert(proto.begin() + 1, h);
+  std::string why;
+  if (DockSplit::applyResidues(proto, input, &why) || why.find("atom count") == std::string::npos) {
+    std::cout << "FAIL: protonated poses not refused with a reason: '" << why << "'\n"; bad++;
+  } else std::cout << "refused: " << why << "\n";
+  std::vector<DockSplitAtom> swapped = pose;
+  swapped[3].element = swapped[3].element == "C" ? "N" : "C";
+  why.clear();
+  if (DockSplit::applyResidues(swapped, input, &why) || why.find("atom 4") == std::string::npos) {
+    std::cout << "FAIL: an element mismatch is not reported: '" << why << "'\n"; bad++;
+  }
   // A stored Ligand atoms range still wins over the inference.
   DockSplitResult stored = DockSplit::split(panel, "1-5");
   if (!stored.ok || DockSplit::ranges(stored.ligand) != "1-5") { std::cout << "FAIL: stored range lost\n"; bad++; }

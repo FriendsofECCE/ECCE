@@ -311,15 +311,24 @@ bool DockSplit::readPdb(const std::string& path,
 }
 
 bool DockSplit::applyResidues(std::vector<DockSplitAtom>& atoms,
-                              const std::vector<DockSplitAtom>& source)
+                              const std::vector<DockSplitAtom>& source,
+                              std::string* why)
 {
-  if (atoms.empty() || atoms.size() != source.size()) return false;
+  if (atoms.empty() || atoms.size() != source.size()) {
+    if (why) *why = "atom count " + std::to_string(atoms.size()) + " (poses) vs " +
+                    std::to_string(source.size()) + " (stored input)";
+    return false;
+  }
   auto lower = [](std::string e) {
     for (char& c : e) c = (char)tolower((unsigned char)c);
     return e;
   };
   for (size_t i = 0; i < atoms.size(); i++)
-    if (lower(atoms[i].element) != lower(source[i].element)) return false;
+    if (lower(atoms[i].element) != lower(source[i].element)) {
+      if (why) *why = "atom " + std::to_string(i + 1) + " is " + atoms[i].element +
+                      " in the poses but " + source[i].element + " in the stored input";
+      return false;
+    }
   for (size_t i = 0; i < atoms.size(); i++) {
     atoms[i].resName = source[i].resName;
     atoms[i].resNum = source[i].resNum;

@@ -1382,9 +1382,23 @@ vector<int> EnsemblePropertyPanel::ligandAtoms()
       p_inputAtoms.push_back(a);
     }
   }
-  DockSplit::applyResidues(atoms, p_inputAtoms);
+  string why;
+  if (p_inputAtoms.empty()) why = "the stored input fragment is unavailable";
+  const bool resid = !p_inputAtoms.empty() && DockSplit::applyResidues(atoms, p_inputAtoms, &why);
+  p_ligandRoute = !spec.empty() ? "stored field" : resid ? "residue-aware split"
+                                : "fallback (element and size rules): " + why;
+  if (!resid)
+    fprintf(stderr, "[panel] Poses ligand: no residues for the split, so it may differ "
+            "from the molecule the job docked: %s\n", why.c_str());
   DockSplitResult r = DockSplit::split(atoms, spec);
   return r.ok ? r.ligand : out;
+}
+
+std::string EnsemblePropertyPanel::ligandInfo()
+{
+  p_ligandRoute.clear();
+  const vector<int> lig = ligandAtoms();
+  return "atoms=" + DockSplit::ranges(lig) + " route=" + p_ligandRoute;
 }
 
 void EnsemblePropertyPanel::setPocketView(bool on)

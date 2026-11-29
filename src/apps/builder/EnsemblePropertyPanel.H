@@ -100,6 +100,8 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     bool pocketView() const { return p_pocket; }
     // "ligand=<n> pocket=<n> hidden=<n>" for the pose shown, for tests.
     std::string pocketInfo() const;
+    // "atoms=<ranges> route=<how>" for the ligand the panel uses, for tests.
+    std::string ligandInfo();
 
   protected:
     virtual void initialize();
@@ -110,6 +112,7 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     struct Member { int rank; double de; double pop; std::string pattern; };
 
     std::vector<int> ligandAtoms();
+
     void showPocket();
 
     void load();
@@ -155,6 +158,7 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     // The input fragment's elements and residues, read once for ligandAtoms().
     std::vector<DockSplitAtom> p_inputAtoms;
     bool p_inputRead = false;
+    std::string p_ligandRoute;
     std::map<int, wxBitmap> p_thumbnails;
     bool p_population = true;
     bool p_pocket = true;
