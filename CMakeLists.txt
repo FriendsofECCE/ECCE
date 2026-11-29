@@ -6294,6 +6294,10 @@ add_test(NAME pdbqt_redock_1iep COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/dock/fixtures/1iep.pdb
   ${CMAKE_BINARY_DIR}/pdbqt_redock)
 set_tests_properties(pdbqt_redock_1iep PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1800)
+# A ligand with some hydrogens but no polar ones still gets its HD (#1360).
+add_test(NAME pdbqt_partial_h COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/dock/pdbqt_partial_h_test.py $<TARGET_FILE:ecce-pdbqt>
+  ${CMAKE_BINARY_DIR}/pdbqt_partial_h)
 # Automatic ligand choice in ai.vina and ecce-docksplit and the atom-list checks of
 # verifyinput (#962, #963); Python checker, Perl ai.vina generator.
 add_test(NAME vina_autoligand COMMAND ${PYTHON3_EXECUTABLE}
