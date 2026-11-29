@@ -165,6 +165,18 @@ def main():
                 time.sleep(12)
                 say("    runtype -> %s" % ask(cmdfile, logpath, proc,
                                               "runtype Docking (Vina)", asked))
+                # Choosing the run type starts a values-only dialog whose batch of
+                # every widget's default arrives asynchronously and overwrites what
+                # `detail` set meanwhile (BoxAuto back to 1).  Wait for it to land.
+                landed = ""
+                for _ in range(60):
+                    landed = ask(cmdfile, logpath, proc, "details ES.Runtype.Vina.BoxAuto", asked, 30) or ""
+                    if "ES.Runtype.Vina.BoxAuto=" in landed:
+                        break
+                    time.sleep(1)
+                check("ES.Runtype.Vina.BoxAuto=" in landed,
+                      "the run type dialog's values reached the editor: " + landed)
+                time.sleep(3)
                 # displaced: a box on the real site, which the input ligand is not in.
                 boxset = (("ES.Runtype.Vina.BoxAuto", "0"),
                           ("ES.Runtype.Vina.BoxCenterX", "%.1f" % site[0]),
@@ -180,6 +192,11 @@ def main():
                                  ("ES.Runtype.Vina.NumPoses", "4"),
                                  ("ES.Runtype.Vina.Seed", "7")):
                     ask(cmdfile, logpath, proc, "detail %s %s" % (key, val), asked)
+                held = ask(cmdfile, logpath, proc, "details ES.Runtype.Vina.Box", asked) or ""
+                say("    box held before Save: " + held)
+                if displaced and "BoxAuto=0" not in held:
+                    check(False, "the manual box was lost before Save: " + held)
+                    return 1
                 say("    save -> %s" % ask(cmdfile, logpath, proc, "save", asked, 300))
                 ask(cmdfile, logpath, proc, "quit", asked, 60)
             finally:
