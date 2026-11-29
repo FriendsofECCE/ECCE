@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -29,39 +29,27 @@
 #
 ################################################################################
 
-$| = 1;
+import sys
+from qe_parse import configure_streams, search, number, scalar
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
-
-my $line = <STDIN>;
-exit(0) if (!defined($line));
-
-my ($cpu, $wall);
-if ($line =~ /^\s*PWSCF\s*:\s*(.+?)\s+CPU\s+(.+?)\s+WALL/) {
-  $cpu = &toSeconds($1);
-  $wall = &toSeconds($2);
-}
-exit(0) if (!defined($cpu));
-
-print "key: CPUSEC\n";
-print "size:\n1\n";
-print "values:\n$cpu\n";
-print "END\n";
-
-print "key: ETIME\n";
-print "size:\n1\n";
-print "values:\n$wall\n";
-print "END\n";
-exit(0);
+configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
 # "3.23s" / "1m22.35s" / "2h 1m" / "22.35s" -> seconds
-sub toSeconds {
-  my ($text) = @_;
-  my $total = 0;
-  my $matched = 0;
-  if ($text =~ /(\d+(?:\.\d+)?)\s*h/) { $total += $1 * 3600; $matched = 1; }
-  if ($text =~ /(\d+(?:\.\d+)?)\s*m/)  { $total += $1 * 60;   $matched = 1; }
-  if ($text =~ /(\d+(?:\.\d+)?)\s*s/) { $total += $1; $matched = 1; }
-  if (!$matched && $text =~ /(\d+(?:\.\d+)?)/) { $total = $1; }
-  return $total + 0;
-}
+def to_seconds(text):
+    total, matched = 0, False
+    for unit, factor in ((b"h", 3600), (b"m", 60), (b"s", 1)):
+        m = search(rb'(\d+(?:\.\d+)?)\s*' + unit, text)
+        if m:
+            total += number(m[1]) * factor
+            matched = True
+    if not matched:
+        m = search(rb'(\d+(?:\.\d+)?)', text)
+        if m:
+            total = number(m[1])
+    return total
+
+m = search(rb'^\s*PWSCF\s*:\s*(.+?)\s+CPU\s+(.+?)\s+WALL', sys.stdin.buffer.readline())
+if m:
+    scalar("CPUSEC", to_seconds(m[1]), None)
+    scalar("ETIME", to_seconds(m[2]), None)
