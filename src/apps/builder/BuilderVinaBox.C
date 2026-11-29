@@ -351,6 +351,10 @@ void Builder::vinaPlaceAddedLigand(int first)
     delete msg;
   }
   getViewer().viewAll();
+  getViewer().refreshRenderArea();
+}
+
+
 // The tail shared by every way of setting the box: the six keys (stored by the
 // caller into g), the job back to CREATED, the drawing and the editor message.
 // Takes ownership of g.
