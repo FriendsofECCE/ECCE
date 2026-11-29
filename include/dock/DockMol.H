@@ -66,6 +66,9 @@ class DockMol
 
     /** Bonds from interatomic distances; used for PDB input only. */
     void perceiveBonds();
+    void pruneAcuteBonds();
+    /// Demote double bonds beyond what an atom can carry (#1346).
+    void capDoubleBonds();
     /** Smallest set of smallest rings, by size, up to ring size 10. */
     void perceiveRings();
     /** Ring flags, hybridisation and aromaticity.  Call after rings. */

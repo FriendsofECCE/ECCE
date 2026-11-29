@@ -1,7 +1,9 @@
 #ifndef _BUILDER_H_
 #define _BUILDER_H_
 
+namespace PocketFinder { struct Result; }
 #include <map>
+#include <memory>
   using std::map;
 #include <set>
   using std::set;
@@ -46,6 +48,7 @@
 #include "BuilderGUI.H"
 
 class ICalculation;
+class GUIValues;
 class ewxLogTextCtrl;
 class ClipPlanePanel;
 class AtomMeasureAngle;
@@ -186,6 +189,7 @@ class Builder: public BuilderGUI,
       ID_CUT_CLUSTER,
       ID_SOLVATE,
       ID_VINA_BOX,
+      ID_FIND_POCKETS,
       ID_VIEW_TOGGLE_COLUMN,
       ID_VIEW_RESET_LAYOUT,
       ID_VIEW_PANELS_CLASSIC,
@@ -520,6 +524,7 @@ class Builder: public BuilderGUI,
       void OnCutCluster( wxCommandEvent& event );
       void OnSolvate( wxCommandEvent& event );
       void OnVinaBoxFromSelection(wxCommandEvent& event);
+      void OnFindPockets(wxCommandEvent& event);
 
       virtual void OnPaneClose(wxAuiManagerEvent& event);
       void OnPaneButton(wxAuiManagerEvent& event);
@@ -764,6 +769,20 @@ class Builder: public BuilderGUI,
       string vinaBoxFromSelection(double margin);
       /// A structure was added at atoms [first, n) of a Vina calculation.
       void vinaPlaceAddedLigand(int first);
+      /// The box around pocket n (1 = best) of the detector; "" or why not.
+      /// `what` names the pocket used.
+      string vinaBoxFromPocket(int n, double margin, string *what = 0);
+      string findPocketsReport(PocketFinder::Result& res, bool fresh = false);
+      /// The ONE entry to the pocket picker: searches (off the interface
+      /// thread, with a lazily shown progress bar), lists the top `top`
+      /// pockets, preselects #1 in the view.  Nothing is applied.  "" or why.
+      string showPocketPicker(int top = 5);
+      /// Highlight pocket n's lining residues and frame it; "" or why.
+      string selectPocket(int n);
+      /// Vina box around the selected pocket (button); "" or why.
+      string usePocketForBox();
+      string pocketScriptCommand(const vector<string>& w);
+      string commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g, const VinaBox& box);
       /// Redraw for `url`: from the stored details, or from the editor's
       /// unsaved ones when `live` is given.
       void vinaDetailsChanged(const string& url,
@@ -772,6 +791,13 @@ class Builder: public BuilderGUI,
       string vinaScriptCommand(const vector<string>& w);
    protected:
       TaskJob *vinaJob() const;
+      std::shared_ptr<PocketFinder::Result> p_pockets;  // last search
+      int p_pocketAtoms = 0, p_pocketSel = 0, p_pocketShown = 5;
+      bool p_pocketBusy = false;
+      class PocketPicker *p_pocketPicker = 0;
+      void fillPocketPicker();
+      void fitPocketView(int n);
+      void drawPocketMarker(int n);   // n < 1 clears it
       /// `error` gets why the ligand split failed, when it did.
       VinaBox vinaBoxFromDetails(const std::map<string, string>& d,
                                  string *error = 0);

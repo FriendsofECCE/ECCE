@@ -2,6 +2,7 @@
 //  atoms, drawn as a wireframe in the viewer, redrawn when the editor's
 //  numbers change.  The box values live in the calculation's run type
 //  details (ES.Runtype.Vina.*), which ai.vina turns into the config.
+#include "dock/PocketFinder.H"
 #include "tdat/LigandSelect.H"
 #include "viz/TranslateCmd.H"
 #include "tdat/Residue.H"
@@ -14,8 +15,22 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
+#include <tuple>
+#include <array>
 #include <sstream>
 #include <wx/menu.h>
+#include <wx/utils.h>
+#include <wx/progdlg.h>
+#include <wx/stopwatch.h>
+#include <atomic>
+#include <thread>
+#include "PocketPicker.H"
+#include "CameraFit.H"
+#include "tdat/Fragment.H"
+#include "inv/nodes/SoCamera.H"
+#include "inv/nodes/SoPerspectiveCamera.H"
+#include "inv/nodes/SoOrthographicCamera.H"
 
 #include "inv/nodes/SoSwitch.H"
 #include "inv/nodes/SoSeparator.H"
@@ -24,6 +39,9 @@
 #include "inv/nodes/SoLightModel.H"
 #include "inv/nodes/SoCoordinate3.H"
 #include "inv/nodes/SoIndexedLineSet.H"
+#include "inv/nodes/SoPointSet.H"
+#include "inv/nodes/SoSphere.H"
+#include "inv/nodes/SoTranslation.H"
 #include "dsm/ICalculation.H"
 #include "dsm/TaskJob.H"
 #include "dsm/JCode.H"
@@ -309,8 +327,12 @@ void Builder::vinaPlaceAddedLigand(int first)
   cmd->getParameter("z")->setDouble((rlo[2] + rhi[2]) / 2 - (llo[2] + lhi[2]) / 2);
   execute(cmd);
   // execute() may leave the selection as the command found it; set it again.
+  // m_atomHighLight alone draws nothing -- the viewer draws the Open
+  // Inventor selection -- so the added ligand is selected through
+  // setSelection, as the pocket picker is (#1320).
   frag->m_atomHighLight.clear();
   for (int i = first; i < n; i++) frag->m_atomHighLight.push_back(i);
+  setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
 
   if (!isReadOnly()) {
     GUIValues *g = ic->guiparams();
@@ -329,7 +351,336 @@ void Builder::vinaPlaceAddedLigand(int first)
     delete msg;
   }
   getViewer().viewAll();
+// The tail shared by every way of setting the box: the six keys (stored by the
+// caller into g), the job back to CREATED, the drawing and the editor message.
+// Takes ownership of g.
+string Builder::commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g,
+                              const VinaBox& box)
+{
+  char buf[32];
+  for (int k = 0; k < 3; k++) {
+    snprintf(buf, sizeof buf, "%.1f", box.centre[k]);
+    store(g, string("ES.Runtype.Vina.BoxCenter") + AXES[k], buf, "float_input", "A");
+    snprintf(buf, sizeof buf, "%.1f", box.size[k]);
+    store(g, string("ES.Runtype.Vina.BoxSize") + AXES[k], buf, "float_input", "A");
+  }
+  snprintf(buf, sizeof buf, "%.1f", box.margin);
+  store(g, "ES.Runtype.Vina.BoxMargin", buf, "float_input", "A");
+  store(g, "ES.Runtype.Vina.BoxAuto", "0", "toggle_input", "");
+  const bool ok = ic->guiparams(g);
+  delete g;
+  if (!ok) return "the box could not be stored with the calculation";
+  // The deck no longer matches: Launch must not reuse it, and an open
+  // Calculation Editor reloads the details (CalcEd::detailsMCB).
+  if (job->getState() > ResourceDescriptor::STATE_CREATED)
+    job->setState(ResourceDescriptor::STATE_CREATED);
+  drawVinaBox(box);
+  JMSMessage *msg = newMessage();
+  msg->addProperty("url", getContext());
+  publish("ecce_url_details", *msg);
+  delete msg;
+  return "";
+}
+
+
+// Binding pockets of the structure shown (#1320), best first.  The receptor is
+// what is scored: waters and bound ligands are dropped by the detector.  The
+// search runs on a copy in another thread so the window keeps repainting; the
+// bar appears only if it takes longer than half a second.  The last result is
+// kept while the atom count is unchanged, so the picker, the box and the script
+// all talk about the same pockets.
+static void dropDuplicatePockets(PocketFinder::Result& res);
+
+string Builder::findPocketsReport(PocketFinder::Result& res, bool fresh)
+{
+  SGFragment *frag = getSG()->getFragment();
+  if (!frag || frag->numAtoms() == 0) return "there is no structure";
+  if (p_pocketBusy) return "a pocket search is already running";
+  if (fresh || !p_pockets || p_pocketAtoms != frag->numAtoms()) {
+    p_pocketBusy = true;
+    auto out = std::make_shared<PocketFinder::Result>();
+    {
+      Fragment copy(*frag);
+      std::atomic<bool> done(false);
+      std::thread worker([&]() { *out = PocketFinder::findPockets(copy); done = true; });
+      wxStopWatch clock;
+      std::unique_ptr<wxProgressDialog> bar;
+      while (!done) {
+        if (!bar && clock.Time() > 500)
+          bar.reset(new wxProgressDialog("Binding pockets", "Looking for pockets...",
+                                         100, this, wxPD_APP_MODAL | wxPD_ELAPSED_TIME));
+        if (bar) { bar->Pulse(); wxMilliSleep(30); }
+        else wxMilliSleep(10);
+      }
+      worker.join();
+    }
+    p_pocketBusy = false;
+    dropDuplicatePockets(*out);
+    p_pockets = out;
+    p_pocketAtoms = frag->numAtoms();
+    p_pocketSel = 0;
+  }
+  res = *p_pockets;
+  if (res.pockets.empty())
+    return "no binding pocket was found (is a receptor with a cleft loaded?)";
+  return "";
+}
+
+
+// Detected pockets that are one site: a pocket is dropped when at least half
+// of its grid points (the smaller one's) are also points of a better-ranked
+// pocket.  Same grid, so the points compare exactly.
+static void dropDuplicatePockets(PocketFinder::Result& res)
+{
+  typedef std::tuple<long,long,long> Key;
+  auto key = [](const std::array<double,3>& p) {
+    return Key((long)std::lround(p[0] * 10), (long)std::lround(p[1] * 10),
+               (long)std::lround(p[2] * 10));
+  };
+  std::vector<std::set<Key>> kept;
+  std::vector<PocketFinder::Pocket> out;
+  for (PocketFinder::Pocket& pk : res.pockets) {
+    std::set<Key> mine;
+    for (const auto& p : pk.pointCoords) mine.insert(key(p));
+    bool dup = false;
+    for (const auto& other : kept) {
+      size_t common = 0;
+      for (const auto& k : mine) common += other.count(k);
+      if (common * 2 >= std::min(mine.size(), other.size())) { dup = true; break; }
+    }
+    if (dup) continue;
+    kept.push_back(mine);
+    out.push_back(std::move(pk));
+  }
+  res.pockets.swap(out);
+}
+
+
+static bool isAminoAcid(const string& n)
+{
+  static const std::set<string> aa = {"ALA","ARG","ASN","ASP","CYS","GLN","GLU","GLY","HIS",
+    "ILE","LEU","LYS","MET","PHE","PRO","SER","THR","TRP","TYR","VAL","HID","HIE","HIP",
+    "CYX","ASH","GLH","LYN","MSE","SEC","PYL"};
+  return aa.count(n) > 0;
+}
+
+// "TYR72, ASP81, HIS447 +6": the first three amino acids in sequence order
+// (ions and other hetero groups only when no amino acids are left), then a count.
+static string liningSummary(const PocketFinder::Pocket& pk)
+{
+  std::vector<const PocketFinder::LiningResidue*> order;
+  for (const auto& l : pk.lining) if (isAminoAcid(l.name)) order.push_back(&l);
+  for (const auto& l : pk.lining) if (!isAminoAcid(l.name)) order.push_back(&l);
+  string s;
+  const size_t shown = std::min<size_t>(3, order.size());
+  for (size_t i = 0; i < shown; i++) {
+    if (i) s += ", ";
+    s += order[i]->name + std::to_string(order[i]->number);
+  }
+  if (order.size() > shown) s += " +" + std::to_string(order.size() - shown);
+  return s;
+}
+
+
+void Builder::fillPocketPicker()
+{
+  if (!p_pocketPicker || !p_pockets) return;
+  std::vector<PocketPicker::Row> rows;
+  const int n = std::min<int>(p_pocketShown, (int)p_pockets->pockets.size());
+  for (int i = 0; i < n; i++) {
+    const PocketFinder::Pocket& pk = p_pockets->pockets[i];
+    rows.push_back({pk.volume, pk.meanEnclosure, liningSummary(pk)});
+  }
+  char b[160];
+  snprintf(b, sizeof b, "%d of %d pockets found, in the detector's order. The order is a "
+           "guide, not a verdict: look at each.", n, (int)p_pockets->pockets.size());
+  p_pocketPicker->setRows(rows, b);
+  const bool vina = vinaJob() != 0;
+  p_pocketPicker->setCanUse(vina, "Only a Vina calculation has a search box");
+}
+
+
+string Builder::showPocketPicker(int top)
+{
+  PocketFinder::Result res;
+  const string why = findPocketsReport(res, true);
+  if (!why.empty()) return why;
+  p_pocketShown = std::max(1, std::min(top, 10));
+  if (!p_pocketPicker) {
+    p_pocketPicker = new PocketPicker(this, [this](int n) { selectPocket(n); },
+                                      [this]() {
+      string w = usePocketForBox();
+      if (!w.empty()) showMessage("Docking box: " + w + ".", true);
+      else if (p_pocketPicker) p_pocketPicker->setStatus("Search box placed around the selected pocket. "
+                                "Save the calculation in the editor to write it into the input.");
+    });
+    PocketPicker *dlg = p_pocketPicker;
+    dlg->Bind(wxEVT_SHOW, [this](wxShowEvent& e) {
+      if (!e.IsShown()) drawPocketMarker(0);   // closed: the marker goes too
+      e.Skip();
+    });
+    dlg->Bind(wxEVT_DESTROY, [this, dlg](wxWindowDestroyEvent& e) {
+      if (e.GetEventObject() == dlg) p_pocketPicker = 0;
+      e.Skip();
+    });
+  }
+  fillPocketPicker();
+  if (!p_pocketPicker->IsShown()) {
+    // At the window's lower right, over the property panes, not the viewer.
+    const wxRect r = GetScreenRect();
+    const wxSize d = p_pocketPicker->GetSize();
+    p_pocketPicker->Move(r.GetRight() - d.x - 8, r.GetBottom() - d.y - 40);
+  }
+  p_pocketPicker->Show();
+  p_pocketPicker->Raise();
+  // Row 1 is shown, not applied: the box moves only on the button.
+  return selectPocket(1);
+}
+
+
+string Builder::selectPocket(int n)
+{
+  if (!p_pockets || p_pocketAtoms != getSG()->getFragment()->numAtoms())
+    return "no pocket search has been run; use Tools > Find Binding Pockets";
+  if (n < 1 || n > (int)p_pockets->pockets.size())
+    return "there is no pocket " + std::to_string(n);
+  SGFragment *frag = getSG()->getFragment();
+  const PocketFinder::Pocket& pk = p_pockets->pockets[n - 1];
+  frag->m_atomHighLight.clear();
+  for (int a = 0; a < frag->numAtoms(); a++) {
+    const Residue *r = frag->atomRef(a)->getResidue();
+    if (!r) continue;
+    string rn = r->name();  // the reader pads names to 4; the detector trims them
+    while (!rn.empty() && rn.back() == ' ') rn.pop_back();
+    for (const PocketFinder::LiningResidue& l : pk.lining)
+      if (l.number == r->number() && l.chain == r->chain() && l.name == rn) {
+        frag->m_atomHighLight.push_back(a);
+        break;
+      }
+  }
+  p_pocketSel = n;
+  // The vector alone draws nothing; the viewer's selection is what shows.
+  setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+  drawPocketMarker(n);
+  if (p_pocketPicker) {
+    p_pocketPicker->select(n);
+    p_pocketPicker->setCanUse(vinaJob() != 0, "Only a Vina calculation has a search box");
+  }
+  fitPocketView(n);
   getViewer().refreshRenderArea();
+  return "";
+}
+
+
+// The pocket with 10 A of its surroundings on every side (at least 28 A
+// across), so it is seen in place on the protein and not filling the view;
+// the orientation is the user's.
+void Builder::fitPocketView(int n)
+{
+  if (!p_pockets) return;
+  const PocketFinder::Pocket& pk = p_pockets->pockets[n - 1];
+  float mid[3], half = 14.0f;
+  for (int k = 0; k < 3; k++) {
+    mid[k] = (float)((pk.lo[k] + pk.hi[k]) / 2);
+    half = std::max(half, (float)(pk.hi[k] - pk.lo[k]) / 2 + 10.0f);
+  }
+  SbBox3f bbox;
+  bbox.extendBy(SbVec3f(mid[0] - half, mid[1] - half, mid[2] - half));
+  bbox.extendBy(SbVec3f(mid[0] + half, mid[1] + half, mid[2] + half));
+  fitCameraToBox(getViewer(), bbox);
+}
+
+
+// The selected pocket as a cloud of its own grid points (so its shape shows)
+// inside a see-through sphere of the pocket's volume (so it shows from afar).
+// Magenta, which no atom colour is.
+void Builder::drawPocketMarker(int n)
+{
+  SGContainer *sg = getSG();
+  if (!sg) return;
+  SoSwitch *sw = sg->getPropertySwitch("PocketMarker");
+  sw->removeAllChildren();
+  if (n < 1 || !p_pockets || n > (int)p_pockets->pockets.size()) {
+    sw->whichChild = SO_SWITCH_NONE;
+    getViewer().refreshRenderArea();
+    return;
+  }
+  const PocketFinder::Pocket& pk = p_pockets->pockets[n - 1];
+  SoSeparator *sep = new SoSeparator;
+  SoLightModel *light = new SoLightModel;
+  light->model = SoLightModel::BASE_COLOR;
+  sep->addChild(light);
+  SoMaterial *dots = new SoMaterial;
+  dots->diffuseColor.setValue(1.0f, 0.0f, 0.8f);
+  sep->addChild(dots);
+  SoDrawStyle *style = new SoDrawStyle;
+  style->pointSize = 5;
+  sep->addChild(style);
+  SoCoordinate3 *c = new SoCoordinate3;
+  for (size_t i = 0; i < pk.pointCoords.size(); i++)
+    c->point.set1Value((int)i, (float)pk.pointCoords[i][0], (float)pk.pointCoords[i][1],
+                       (float)pk.pointCoords[i][2]);
+  sep->addChild(c);
+  SoPointSet *pts = new SoPointSet;
+  pts->numPoints = (int)pk.pointCoords.size();
+  sep->addChild(pts);
+  SoMaterial *glass = new SoMaterial;
+  glass->diffuseColor.setValue(1.0f, 0.0f, 0.8f);
+  glass->transparency = 0.75f;
+  sep->addChild(glass);
+  SoTranslation *at = new SoTranslation;
+  at->translation.setValue((float)pk.anchor[0], (float)pk.anchor[1], (float)pk.anchor[2]);
+  sep->addChild(at);
+  SoSphere *ball = new SoSphere;
+  ball->radius = (float)std::cbrt(3.0 * pk.volume / (4.0 * M_PI));
+  sep->addChild(ball);
+  sw->addChild(sep);
+  sw->whichChild = SO_SWITCH_ALL;
+  getViewer().refreshRenderArea();
+}
+
+
+string Builder::usePocketForBox()
+{
+  if (p_pocketSel < 1) return "select a pocket first";
+  return vinaBoxFromPocket(p_pocketSel, -1);
+}
+
+
+string Builder::vinaBoxFromPocket(int n, double margin, string *what)
+{
+  TaskJob *job = vinaJob();
+  ICalculation *ic = dynamic_cast<ICalculation*>(job);
+  if (!ic) return "the structure open is not a Vina calculation";
+  if (isReadOnly()) return "the calculation can no longer be edited";
+  PocketFinder::Result res;
+  string why = findPocketsReport(res);
+  if (!why.empty()) return why;
+  if (n < 1 || n > (int)res.pockets.size()) {
+    char b[80];
+    snprintf(b, sizeof b, "there is no pocket %d, %d found", n, (int)res.pockets.size());
+    return b;
+  }
+  const PocketFinder::Pocket& pk = res.pockets[n - 1];
+  GUIValues *g = ic->guiparams();
+  if (!g) g = new GUIValues;
+  if (margin < 0) margin = atof(value(g, "ES.Runtype.Vina.BoxMargin", "5").c_str());
+  if (!(margin >= 0)) margin = 5;
+  VinaBox box;
+  box.valid = true;
+  box.automatic = false;
+  box.margin = margin;
+  for (int k = 0; k < 3; k++) {
+    box.centre[k] = round1((pk.lo[k] + pk.hi[k]) / 2);
+    box.size[k] = std::max(1.0, round1(pk.hi[k] - pk.lo[k] + 2 * margin));
+  }
+  if (what) {
+    char b[160];
+    snprintf(b, sizeof b, "pocket %d of %d (volume %.0f A^3, %d lining residues)",
+             n, (int)res.pockets.size(), pk.volume, (int)pk.lining.size());
+    *what = b;
+  }
+  return commitVinaBox(job, ic, g, box);
 }
 
 
@@ -356,18 +707,10 @@ string Builder::vinaBoxFromSelection(double margin)
   box.valid = true;
   box.automatic = false;
   box.margin = margin;
-  char buf[32];
   for (int k = 0; k < 3; k++) {
     box.centre[k] = round1((lo[k] + hi[k]) / 2);
     box.size[k] = std::max(1.0, round1(hi[k] - lo[k] + 2 * margin));
-    snprintf(buf, sizeof buf, "%.1f", box.centre[k]);
-    store(g, string("ES.Runtype.Vina.BoxCenter") + AXES[k], buf, "float_input", "A");
-    snprintf(buf, sizeof buf, "%.1f", box.size[k]);
-    store(g, string("ES.Runtype.Vina.BoxSize") + AXES[k], buf, "float_input", "A");
   }
-  snprintf(buf, sizeof buf, "%.1f", margin);
-  store(g, "ES.Runtype.Vina.BoxMargin", buf, "float_input", "A");
-  store(g, "ES.Runtype.Vina.BoxAuto", "0", "toggle_input", "");
   // A selection that is exactly one ligand residue (not polymer, water or an
   // ion) is also the ligand to dock: fill Ligand atoms with it.  A box around
   // binding-site residues leaves the field as it was.
@@ -385,19 +728,7 @@ string Builder::vinaBoxFromSelection(double margin)
       store(g, "ES.Runtype.Docking.LigandAtoms", ranges, "text_input", "");
     }
   }
-  const bool ok = ic->guiparams(g);
-  delete g;
-  if (!ok) return "the box could not be stored with the calculation";
-  // The deck no longer matches: Launch must not reuse it, and an open
-  // Calculation Editor reloads the details (CalcEd::detailsMCB).
-  if (job->getState() > ResourceDescriptor::STATE_CREATED)
-    job->setState(ResourceDescriptor::STATE_CREATED);
-  drawVinaBox(box);
-  JMSMessage *msg = newMessage();
-  msg->addProperty("url", getContext());
-  publish("ecce_url_details", *msg);
-  delete msg;
-  return "";
+  return commitVinaBox(job, ic, g, box);
 }
 
 
@@ -418,9 +749,20 @@ void Builder::OnVinaBoxFromSelection(wxCommandEvent&)
 }
 
 
+void Builder::OnFindPockets(wxCommandEvent&)
+{
+  const string why = showPocketPicker();
+  if (!why.empty()) showMessage("Binding pockets: " + why + ".", true);
+}
+
+
 //  ECCE_BUILDER_SCRIPT commands for the box and the Poses panel:
 //    selectatoms <1-5,9>   select these atoms (numbered from 1)
 //    vinabox [margin]      Tools > Docking Box Around Selection
+//    vinabox pocket=N [margin]  the box around pocket N (1 = best) of findpockets
+//    findpockets           one line per binding pocket, best first
+//    pockets [top]         open the picker (Tools > Find Binding Pockets); #1 shown
+//    pockets list|select N|use|info   the picker's rows, a row click, its button
 //    vinaboxinfo           the box drawn: "drawn=0|1 centre x y z size x y z"
 //    poses select <rank>   show a pose, as a click on its row
 //    poses info            rows, the energy label, population, pocket, thumbnails
@@ -476,8 +818,36 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     return buf;
   }
   if (w[0] == "vinabox") {
-    const string why = vinaBoxFromSelection(w.size() > 1 ? atof(w[1].c_str()) : -1);
+    // Words after the command: pocket=N and/or a margin; "pocket=" is taken
+    // out first so the positional margin keeps its meaning.
+    int pocket = 0;
+    double margin = -1;
+    for (size_t i = 1; i < w.size(); i++) {
+      if (w[i].compare(0, 7, "pocket=") == 0) {
+        pocket = atoi(w[i].c_str() + 7);
+        if (pocket < 1) return "FAIL: pocket=N needs N from 1";
+      } else {
+        margin = atof(w[i].c_str());
+      }
+    }
+    const string why = pocket ? vinaBoxFromPocket(pocket, margin) : vinaBoxFromSelection(margin);
     if (!why.empty()) return "FAIL: " + why;
+  }
+  if (w[0] == "pockets") return pocketScriptCommand(w);
+  if (w[0] == "findpockets") {
+    PocketFinder::Result res;
+    const string why = findPocketsReport(res);
+    if (!why.empty()) return "FAIL: " + why;
+    string out = "pockets=" + std::to_string(res.pockets.size());
+    int rank = 0;
+    for (const PocketFinder::Pocket& pk : res.pockets) {
+      snprintf(buf, sizeof buf, " ; #%d score %.1f volume %.0f centre %.1f %.1f %.1f "
+               "extent %.1f x %.1f x %.1f lining %d", ++rank, pk.score, pk.volume,
+               pk.centre[0], pk.centre[1], pk.centre[2], pk.hi[0] - pk.lo[0],
+               pk.hi[1] - pk.lo[1], pk.hi[2] - pk.lo[2], (int)pk.lining.size());
+      out += buf;
+    }
+    return out;
   }
   if (w[0] == "vinabox" || w[0] == "vinaboxinfo") {
     snprintf(buf, sizeof buf, "drawn=%d auto=%d centre %.1f %.1f %.1f size %.1f %.1f %.1f",
@@ -535,4 +905,39 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     }
   }
   return "FAIL: bad vina command";
+}
+
+
+string Builder::pocketScriptCommand(const vector<string>& w)
+{
+  char buf[256];
+  const string sub = w.size() > 1 ? w[1] : "";
+  if (w.size() == 1 || (w.size() == 2 && isdigit((unsigned char)sub[0]))) {
+    const string why = showPocketPicker(w.size() == 2 ? atoi(sub.c_str()) : 5);
+    if (!why.empty()) return "FAIL: " + why;
+  } else if (sub == "select" && w.size() == 3) {
+    const string why = selectPocket(atoi(w[2].c_str()));
+    if (!why.empty()) return "FAIL: " + why;
+  } else if (sub == "use") {
+    if (!p_pocketPicker) return "FAIL: the pocket picker is not open";
+    if (!p_pocketPicker->canUse()) return "FAIL: only a Vina calculation has a search box";
+    const string why = usePocketForBox();
+    if (!why.empty()) return "FAIL: " + why;
+  } else if (sub != "list" && sub != "info") {
+    return "FAIL: pockets [top] | list | select N | use | info";
+  }
+  if (!p_pockets || !p_pocketPicker) return "FAIL: the pocket picker is not open";
+  // One line per listed row, then the selection, the highlight and the button.
+  const int n = p_pocketPicker->rows();
+  string out = "rows=" + std::to_string(n) + " selected=" + std::to_string(p_pocketSel);
+  for (int i = 0; i < n; i++) {
+    const PocketFinder::Pocket& pk = p_pockets->pockets[i];
+    snprintf(buf, sizeof buf, " ; #%d volume %.0f enclosure %.2f centre %.1f %.1f %.1f lining %s",
+             i + 1, pk.volume, pk.meanEnclosure, (pk.lo[0] + pk.hi[0]) / 2,
+             (pk.lo[1] + pk.hi[1]) / 2, (pk.lo[2] + pk.hi[2]) / 2, liningSummary(pk).c_str());
+    out += buf;
+  }
+  out += " ; highlighted=" + std::to_string(getSG()->getFragment()->m_atomHighLight.size()) +
+         " use=" + (p_pocketPicker->canUse() ? "1" : "0");
+  return out;
 }

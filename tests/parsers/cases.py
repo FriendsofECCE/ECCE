@@ -84,6 +84,86 @@ CASES = [
             }),
         },
     ),
+
+    dict(
+    #  #1331: the clean fixture with one extra row led by a UTF-8 no-break
+    #  space.  Perl's \s was ASCII and never matched it, so the expected
+    #  values are the clean case's; Python without re.ASCII took the decoy
+    #  as data.
+        name='g16-h2co-tddft-nbsp-decoy',
+        desc='gaussian-16.desc',
+        fixture='gaussian-16/h2co_tddft_nbsp_decoy.log',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no Orbital symmetries block in '
+                                         'this fixture'},
+        parse_args=('.', 'GeoVib', 'DFT', 'B3LYP', '0'),
+        expect={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(blocks=2, keys={
+                'EXCIENERGY': {'values': '3.3832 6.9578 7.6606 7.8721 '
+                               '7.9066 8.2971 8.4586 9.5805 9.5907 10.3687',
+                               'units': 'eV'},
+                'EXCIOSC': {'values': '0.0000 0.0127 0.0296 0.0008 0.0315 '
+                            '0.1738 0.0000 0.0468 0.0000 0.0495'},
+                'EXCISYM': {'values_contain': 'Singlet-A2 Singlet-B2'},
+                'EXCITRANS': {'values_contain': '8>9:'},
+                # Opt TD (#521): the trace energy is the "Total Energy,
+                # E(TD-HF/TD-DFT)" of each step (this fixture has no "SCF
+                # Done" lines to rival it); TEVEC gets one point per block,
+                # step 1 (-114.361650132) is in the golden.
+                'TEVEC': {'values': '-114.372435238', 'units': 'Hartree'},
+            }),
+        },
+    ),
+    # #921: GFInput makes G16 echo the basis it used; CODEBASIS keeps it
+    # (one line, "<centre> <L> exp coef ..." joined by "|").  HCl/cc-pVTZ,
+    # Cl is centre 1.
+    dict(
+        name='g16-h2co-tddft-stray-byte',
+        desc='gaussian-16.desc',
+        fixture='gaussian-16/h2co_tddft_stray_byte.log',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no Orbital symmetries block in '
+                                         'this fixture'},
+        parse_args=('.', 'GeoVib', 'DFT', 'B3LYP', '0'),
+        expect={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(blocks=2, keys={
+                'EXCIENERGY': {'values': '3.3832 6.9578 7.6606 7.8721 '
+                               '7.9066 8.2971 8.4586 9.5805 9.5907 10.3687',
+                               'units': 'eV'},
+                'EXCIOSC': {'values': '0.0000 0.0127 0.0296 0.0008 0.0315 '
+                            '0.1738 0.0000 0.0468 0.0000 0.0495'},
+                'EXCISYM': {'values_contain': 'Singlet-A2 Singlet-B2'},
+                'EXCITRANS': {'values_contain': '8>9:'},
+                # Opt TD (#521): the trace energy is the "Total Energy,
+                # E(TD-HF/TD-DFT)" of each step (this fixture has no "SCF
+                # Done" lines to rival it); TEVEC gets one point per block,
+                # step 1 (-114.361650132) is in the golden.
+                'TEVEC': {'values': '-114.372435238', 'units': 'Hartree'},
+            }),
+        },
+    ),
+    # INTENTIONAL DIVERGENCE FROM THE PERL: this golden records the Python
+    # (U+FFFD in the EXCISYM label), not the Perl's raw byte.  Perl passes
+    # the undecodable byte through, which is invalid UTF-8 inside a property
+    # value; EXCISYM is a display label, so a replacement character is the
+    # better result.  Do not regenerate this golden to match the Perl.
+    dict(
+        name='g16-h2co-tddft-stray-in-state',
+        desc='gaussian-16.desc',
+        fixture='gaussian-16/h2co_tddft_stray_in_state.log',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no Orbital symmetries block in '
+                                         'this fixture'},
+        parse_args=('.', 'GeoVib', 'DFT', 'B3LYP', '0'),
+        expect={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(blocks=2, keys={
+                'EXCIENERGY': {'values': '3.3832 6.9578 7.6606 7.8721 '
+                               '7.9066 8.2971 8.4586 9.5805 9.5907 10.3687',
+                               'units': 'eV'},
+                'EXCIOSC': {'values': '0.0000 0.0127 0.0296 0.0008 0.0315 '
+                            '0.1738 0.0000 0.0468 0.0000 0.0495'},
+                'EXCISYM': {'values_contain': 'Singlet-A2 Singlet-\ufffdB\ufffd2'},
+                'EXCITRANS': {'values_contain': '8>9:'},
+            }),
+        },
+    ),
     # #921: GFInput makes G16 echo the basis it used; CODEBASIS keeps it
     # (one line, "<centre> <L> exp coef ..." joined by "|").  HCl/cc-pVTZ,
     # Cl is centre 1.
@@ -107,6 +187,47 @@ CASES = [
         name='g16-h2o-optfreq',
         desc='gaussian-16.desc',
         fixture='gaussian-16/h2o_optfreq.log',
+        # HF/STO-3G Opt Freq, closed shell
+        parse_args=('.', 'GeoVib', 'SCF', 'RHF', '0'),
+        expect={
+            'MULLIKEN': dict(keys={
+                'MULLIKEN': {'values': '-0.330647 0.165312 0.165335',
+                             'units': 'e'},
+            }),
+            # Printed: zero-point 0.024386, sums -74.938683 / -74.937739 /
+            # -74.959907, S = 46.658 cal/mol-K at 298.15 K (see #176).
+            'EZEROPT][ETHERM][ENTHALPY][EGIBBS][ENTROPY][THERMOTEMP][THERMOPRES][THERMOSIGMA': dict(
+                keys={
+                    'EZEROPT': {'values': '0.024386', 'units': 'Hartree'},
+                    'ETHERM': {'values': '-74.938683', 'units': 'Hartree'},
+                    'ENTHALPY': {'values': '-74.937739', 'units': 'Hartree'},
+                    'EGIBBS': {'values': '-74.959907', 'units': 'Hartree'},
+                    'ENTROPY': {'values': '0.02216872', 'units': 'Hartree'},
+                }),
+            # The vibrational block: one [VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM]
+            # parse type, five properties out of one script invocation.
+            'VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM': dict(keys={
+                'VIBFREQ': {'values': '2169.8577 4141.5426 4392.6459'},
+                'VIBSYM': {'values': "A' A' A'"},
+                'VIB': {},
+                'VIBIR': {},
+                'VIBRAM': {},
+            }),
+            # Skip=5 must land exactly on the first atom row, so the very
+            # first value the geometry parser sees is atom 1.  (This is the
+            # off-by-one that silently produced zero output for ORCA.)
+            # The last Standard block repeats the converged geometry and is dropped
+            # (#498), so the last frame comes from the block before it.
+            'GEOMTRACE1': dict(min_blocks=2, instance=-2, keys={'GEOMTRACE': {}}),
+            # gaussian-16.energy emits ESCF/ESCFVEC and, when the theory
+            # matches, TE/TEVEC -- all from the one 'SCF Done:' line.
+            'ESCF1][ESCFVEC': dict(keys={'ESCF': {}, 'TE': {}}),
+        },
+    ),
+    dict(
+        name='g16-h2o-optfreq-stray-byte',
+        desc='gaussian-16.desc',
+        fixture='gaussian-16/h2o_optfreq_stray_byte.log',
         # HF/STO-3G Opt Freq, closed shell
         parse_args=('.', 'GeoVib', 'SCF', 'RHF', '0'),
         expect={
@@ -513,6 +634,74 @@ CASES = [
         name='orca-h2co-tddft',
         desc='orca.desc',
         fixture='orca/h2co_tddft.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
+        expect={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(keys={
+                'EXCIENERGY': {'values': '4.018493 8.255707 9.154494 '
+                               '9.697642 10.280808 11.085267 11.610178 '
+                               '11.620493 13.143637 13.187152', 'units': 'eV'},
+                'EXCIOSC': {'values': '0.000000000 0.152342124 0.002342139 '
+                            '0.004444079 0.000000000 0.012484217 '
+                            '0.002710603 0.538095669 0.000000000 '
+                            '0.131140061'},
+                'EXCISYM': {'values_contain': 'Singlet Singlet'},
+                'EXCITRANS': {'values_contain': '8a>9a:0.99901186'},
+            }),
+        },
+    ),
+
+    dict(
+    #  #1331: the clean fixture with one extra row led by a UTF-8 no-break
+    #  space.  Perl's \s was ASCII and never matched it, so the expected
+    #  values are the clean case's; Python without re.ASCII took the decoy
+    #  as data.
+        name='orca-h2co-tddft-nbsp-decoy',
+        desc='orca.desc',
+        fixture='orca/h2co_tddft_nbsp_decoy.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
+        expect={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(keys={
+                'EXCIENERGY': {'values': '4.018493 8.255707 9.154494 '
+                               '9.697642 10.280808 11.085267 11.610178 '
+                               '11.620493 13.143637 13.187152', 'units': 'eV'},
+                'EXCIOSC': {'values': '0.000000000 0.152342124 0.002342139 '
+                            '0.004444079 0.000000000 0.012484217 '
+                            '0.002710603 0.538095669 0.000000000 '
+                            '0.131140061'},
+                'EXCISYM': {'values_contain': 'Singlet Singlet'},
+                'EXCITRANS': {'values_contain': '8a>9a:0.99901186'},
+            }),
+        },
+    ),
+    dict(
+        name='orca-h2co-tddft-stray-byte',
+        desc='orca.desc',
+        fixture='orca/h2co_tddft_stray_byte.out',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
+        parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
+        expect={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(keys={
+                'EXCIENERGY': {'values': '4.018493 8.255707 9.154494 '
+                               '9.697642 10.280808 11.085267 11.610178 '
+                               '11.620493 13.143637 13.187152', 'units': 'eV'},
+                'EXCIOSC': {'values': '0.000000000 0.152342124 0.002342139 '
+                            '0.004444079 0.000000000 0.012484217 '
+                            '0.002710603 0.538095669 0.000000000 '
+                            '0.131140061'},
+                'EXCISYM': {'values_contain': 'Singlet Singlet'},
+                'EXCITRANS': {'values_contain': '8a>9a:0.99901186'},
+            }),
+        },
+    ),
+    dict(
+        # Stray bytes inside matched STATE/transition/spectrum lines, in the
+        # \S+ fields the regexes cross but do not capture: the property text
+        # must equal the clean run's, and equals the original Perl's.
+        name='orca-h2co-tddft-stray-in-state',
+        desc='orca.desc',
+        fixture='orca/h2co_tddft_stray_in_state.out',
         silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym in this deck'},
         parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
         expect={
@@ -2416,6 +2605,34 @@ CASES = [
         },
     ),
     dict(
+    #  #1331: the fixture is the clean one with one extra row led by a
+    #  UTF-8 no-break space.  Perl's \s was ASCII and never matched it, so
+    #  the expected values are the clean case's; Python without re.ASCII
+    #  took the decoy as data.
+        name='orca-oh-uhf-loewdin-nbsp-decoy',
+        desc='orca.desc',
+        fixture='orca/oh_uhf_nbsp_decoy.out',
+        parse_args=('.', 'Energy', 'SCF', 'UHF', '1'),
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym, so no Irrep column'},
+        expect={
+            'LOEWDIN': dict(keys={'LOEWDIN': {
+                'size': '2', 'values': '-0.109515 0.109515', 'sum': 0.0}}),
+        },
+    ),
+    dict(
+        #  The UHF case with one undecodable byte in a non-matching line:
+        #  the Perl parser tolerated it, so the property must still come out.
+        name='orca-oh-uhf-loewdin-stray-byte',
+        desc='orca.desc',
+        fixture='orca/oh_uhf_stray_byte.out',
+        parse_args=('.', 'Energy', 'SCF', 'UHF', '1'),
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no UseSym, so no Irrep column'},
+        expect={
+            'LOEWDIN': dict(keys={'LOEWDIN': {
+                'size': '2', 'values': '-0.109515 0.109515', 'sum': 0.0}}),
+        },
+    ),
+    dict(
         #  HF/STO-3G Freq Pop=(Full,NPA,Hirshfeld,CM5,MK): APT, the
         #  Merz-Kollman ESP fit and NPA.  (Hirshfeld/CM5 print nothing
         #  here -- Gaussian wants Pop=Hirshfeld or Pop=CM5 on its own;
@@ -2514,11 +2731,56 @@ CASES = [
     ),
 
     dict(
+    #  #1331: the clean fixture with one extra row led by a UTF-8 no-break
+    #  space.  Perl's \s was ASCII and never matched it, so the expected
+    #  values are the clean case's; Python without re.ASCII took the decoy
+    #  as data.
+        name='g16-co-pop-hirshfeld-mk-nbsp-decoy',
+        desc='gaussian-16.desc',
+        fixture='gaussian-16/co_pop_all_nbsp_decoy.log',
+        parse_args=('.', 'Energy', 'DFT', 'rPBE1PBE', '0'),
+        silent_ok={
+            'DELTAE': 'runtype-gated to /Geo/i (see g16-co-freq).',
+            'RMSDP': 'runtype-gated to /Geo/i (see g16-co-freq).',
+            'ESCF1][ESCFVEC': 'runtype-gated to /Geo/i (see g16-co-freq).',
+            'EGRAD': 'runtype-gated to /Geo/i (see g16-co-freq).',
+        },
+        expect={
+            'HIRSHFELD][CM5': dict(keys={
+                'HIRSHFELD': {'size': '2', 'sum': 0.0, 'units': 'e',
+                              'values': '0.163068 -0.163068'},
+                'CM5': {'size': '2', 'sum': 0.0, 'units': 'e',
+                        'values': '0.187346 -0.187346'}}),
+            'ESPFIT': dict(keys={'ESPFIT': {'size': '2', 'sum': 0.0,
+                                            'units': 'e',
+                                            'values': '0.121482 -0.121482'}}),
+        },
+    ),
+
+    dict(
         #  AIM=(CP): section I maps attractors to nuclei, section III has the
         #  charges; trimmed from a real CO job.
         name='g16-co-aim',
         desc='gaussian-16.desc',
         fixture='gaussian-16/co_aim_cp.log',
+        parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
+        expect={
+            'AIM': dict(keys={'AIM': {'size': '2',
+                                      'units': 'e',
+                                      'values': '0.890256 -0.891752'}}),
+        },
+    ),
+
+    dict(
+    #  #1331: the clean fixture with one extra row led by a UTF-8 no-break
+    #  space.  Perl's \s was ASCII and never matched it, so the expected
+    #  values are the clean case's; Python without re.ASCII took the decoy
+    #  as data.
+    #  The decoy is an attractor row with no charge row, so Python dropped
+    #  AIM entirely (len(values) != len(order)).
+        name='g16-co-aim-nbsp-decoy',
+        desc='gaussian-16.desc',
+        fixture='gaussian-16/co_aim_cp_nbsp_decoy.log',
         parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
         expect={
             'AIM': dict(keys={'AIM': {'size': '2',

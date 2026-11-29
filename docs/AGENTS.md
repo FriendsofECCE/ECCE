@@ -261,6 +261,7 @@ A fixed Å-per-pixel scale is not available yet (#1133). Test:
 `tests/apps/saveimage_test.py`.
 
 Layer Builder (`ECCE_BUILDER_SCRIPT`): `pbclayer <field> <value>` sets a field (layers, spacing, shifta, shiftb, ion1/ion2/ion3 with ion1n, ion1q, ion1min and likewise 2 and 3, water, watermin, seed); `pbcpress layers` presses Build Layers. Three ion rows. Test: `tests/apps/pbc_layers_test.py`.
+Builder opens (File > Open, Add Structure from File, `importfile PATH`, `ecce FILE`) **SDF/MOL (V2000), MOL2 and PDBQT** natively (`DockReader::readSdf/readMol2/readPdbqt`, first record only; bond orders from the file, MOL2 `ar` and SDF order 4 are aromatic = 1.5; PDBQT bonds are perceived; MOL2/PDBQT partial charges are kept) and, when `obabel` is found (`$ECCE_OBABEL`, then `PATH`), every other format `obabel -L formats read` lists (`.cml`, `.smi`, ...) and V3000 molfiles, by running `obabel -osdf -l 1` as a subprocess (nothing linked, GPL). 0D input (SMILES) is rerun with `--gen3d`. The file dialog has an extra "Other formats (Open Babel)" entry only with obabel. Without obabel a V3000 file fails with an error naming Open Babel. One shared code path: `DockFragmentIO` (tdat), used by `FragUtil::load` (Add Structure) and `StructFileCalculation` (Open). `tests/dock/structure_formats.py`: ctest `structure_formats_native|oracle|bridge` (the last two skip, 77, without obabel). Dumper: `dockread_dump FILE TYPE`.
 Builder File > Export Structure... writes `.gro` or `.pdb` with residues and the cell (`.xyz` without); Builder script `savegro PATH` / `savepdb PATH` (prints `BUILDER: savegro: done`). Atoms without a residue are written as HOH (water, OW/HW1/HW2) or as a residue named by the element (a lone ion). Test: ctest `fragreaders`.
 GROMACS Prepare, Mineral source, **Mineral from: the Builder** (#1140): the Builder's whole structure (mineral, water, ions; e.g. a Layer Builder stack) is typed as it is by `minff_topology.py system STRUCTURE.gro -o DIR [--variant|--mineral|--angle-k|--water|--ion-set]` (MIN, then ion molecules, SOL last; summary in `minff.json`: `waters`, `ions`, `total_charge`). Editor hook `set mstruct builder|cell` (then `set mbuild 1`); `summary` shows `mstruct=`. The job adds no water layer and runs genion only for a non-zero total charge. Test: ctest `minff_prepare` (case "system-na", "system-charged").
 
@@ -590,12 +591,15 @@ each tool's row (Builder / Viewer, Calculation Editor, Basis Set Tool, MD
 editors, MD Prepare) to Tab or Window, which makes the layout Custom. Under
 Normal the Calculation Editor's tab is the Set-up tab: a detail area right
 of the editor shows the Theory or Runtype Details (codes with a `.dlg`
-description: ECCE-QM, ORCA, xTB, Gaussian 16, MOPAC, Vina; others open the Python
-dialog's window) or, with no detail chosen, the input file (after an
-unsaved change, a dry run of the generator with the editor's settings,
+description: ECCE-QM, ORCA, xTB, Gaussian 16, MOPAC, Vina, CREST Runtype,
+MLP Runtype; others open the Python dialog's window) or, with no detail
+chosen, the input file (after an unsaved change, a dry run of the generator
+with the editor's settings,
 500 ms after the last change; the calculation is not written). MOPAC now has
-both `.dlg` descriptions for this area. In layouts with separate Details
-windows, `ECCE_NATIVE_DIALOGS=1` selects native MOPAC dialogs and
+both `.dlg` descriptions for this area. CREST and MLP (MACE) have native
+Runtype Details; their Theory Details still use Python. In layouts with
+separate Details windows, `ECCE_NATIVE_DIALOGS=1` selects available native
+dialogs and
 `ECCE_NATIVE_DIALOGS=0` selects the Python fallback. They use the same
 settings keys and units as the Python dialogs. The window
 is widened to 1100 px within the work area. Hook `setup info|theory|runtype|basis|launch|launch info|launch go|launch get WHAT|launch notify machreg|launch notify state STATE|results|results viewer|input|output|output editor|duplicate [geometry|orbitals]|rerun [yes|cancel]|terminate [yes|cancel]|fold|unfold|save|preview|text|width N|set KEY VALUE|find TEXT` on the
@@ -992,6 +996,26 @@ the view, as one undoable Translate. Any other code is unchanged. The Builder
 script's `vinaligandinfo` prints `ligandatoms=<stored|-> selected=<ranges|->
 natoms=N receptor <lo xyz hi xyz> ligand <lo xyz hi xyz>` (the "ligand" box is
 the selected atoms); test: `tests/apps/vina_add_ligand_test.py`.
+**Binding pockets (#1320).** Builder > Tools > Find Binding Pockets opens the
+pocket picker (`PocketPicker.C`, owned by Builder; `Builder::showPocketPicker`
+is the one entry for every route). It runs the LIGSITE-style detector
+(`src/dock/PocketFinder.C`; the `ecce-pockets <file.pdb>` command is the same
+code) on a copy in another thread (progress bar after 0.5 s), lists the top 5
+(max 10) pockets in the detector's order with volume, enclosure and lining
+residues, preselects #1 and applies nothing (the selected pocket is drawn as magenta
+grid points in a see-through sphere, its lining residues are selected in the viewer, the
+camera frames it with 10 A around; pockets sharing at least half their grid points with
+a better one are dropped, amino acids lead the lining list, ions follow): the
+box moves only on "Use for search box" (disabled for a non-Vina calculation).
+Builder script: `pockets [top]` opens it; `pockets select N` is a row click;
+`pockets use` is the button; `pockets list|info` re-print. Each answers
+`rows=R selected=S ; #1 volume V enclosure E centre x y z lining TYR72, ... +6
+; ... ; highlighted=<atoms> use=0|1` or `FAIL: <why>`. `findpockets` prints
+one line per pocket (score, volume, centre, extent, lining count) and
+`vinabox pocket=N [margin]` sets the box from pocket N, both from the same
+cached search; `vinabox` answers with the `vinaboxinfo` line. Tests:
+`tests/apps/pocket_picker_test.py` (ctest `apps_pocket_picker`),
+`tests/apps/pocket_box_test.py` (`apps_pocket_box`).
 
 **Vina box warning (#1296).** With `ES.Runtype.Vina.BoxAuto` on, the search
 box is built around the ligand's own coordinates, so a ligand drawn in the
@@ -1886,6 +1910,7 @@ launcher, without command wrappers for these tools.
 | `ecce-mocomp` | Atomic-orbital composition of one molecular orbital (`CALC --mo N\|homo\|lumo [--beta] [--method mulliken\|c2] [--min PCT] [--by ao,shell,type,atom] [--tsv]`), `--list` the orbitals, `--spin` Mulliken spin populations |
 | `ecce-density-field` | ELF, LOL, reduced density gradient, sign(λ2)ρ or density from a calculation's stored orbitals as a cube file (`CALC --field F [--spacing A] [--margin A] [--threads N] -o out.cube`), or all fields at points (`CALC --at X,Y,Z`); local data |
 | `ecce-pdbqt` | Prepare AutoDock PDBQT files for docking: `--frag FILE --atoms LIST --as ligand\|receptor -o OUT`, `--ligand FILE.sdf`, `--receptor FILE.pdb`, `--info FILE` |
+| `ecce-pockets` | Binding-pocket detection on a PDB file (#1320, core only; not yet installed or in a menu): `FILE.pdb [--spacing A] [--margin A] [--probe A] [--max-ray A] [--min-score N] [--min-volume A3] [--lining A] [--top N] [--keep-water] [--keep-ligands] [--rank volume\|descriptors\|linear] [--w-apolar X] [--w-enclosure X] [--w-mouth X] [--w-size X] [--w-spread X] [--w-volume X] [--w-open X]`. `--rank descriptors` orders pockets by score x apolar-fraction^wA x enclosure^wE x (1 - mouth-fraction)^wM (exponents default 1; 0 drops a descriptor). `--rank linear` orders by a weighted sum of four descriptors -- point count, spread, volume and open surface -- each min-max normalised across the pockets of that one structure, which is how fpocket's own score works; the weights default to 0.48, 0.09, 0.04 and -0.40 (open surface counts against). The default `volume` order is unchanged. The listing adds apolar, mouth and rank per pocket. Prints each pocket's score, volume, centre, extent and lining residues; waters and residue-name-classified ligands are ignored by default. Warns when an element had no van der Waals radius |
 | `ecce-docksplit` | The docking receptor/ligand split (#1335), which `ai.vina`, `ai.xtb` and the Builder's Vina box use: `(FILE.pdb \| --frag FILE.frag) [--atoms LIST] [--print ligand\|receptor\|both\|report] [--no-residues] [--prog NAME]`; `ECCE_DOCKSPLIT` names the binary for the ai scripts. Prints the ligand (or receptor) atoms as 1-based ranges; the automatic-choice notes go to stderr; exit 1 with `docking error: ...` when the system is one molecule or the atoms are bad |
 | `ecce-site-screen` | Interstitial or vacancy site screening of a periodic host: `make <template> interstitial\|vacancy --element X`, then `results <folder>` for E - E(host) in eV |
 

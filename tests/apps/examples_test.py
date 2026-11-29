@@ -383,7 +383,8 @@ def run(display, data, work):
                    "ok Examples/Spectroscopy created",
                    "ok Examples/General_Chemistry created",
                    "ok Examples/Organic_Chemistry existing",
-                   "ok Examples/Workflows created"]:
+                   "ok Examples/Workflows created",
+                   "ok Examples/Docking created"]:
         problems.append("answers %s" % answers)
     for extra in ("Examples_2", "Examples_3", "Examples_Organic",
                   "Examples_Spectroscopy", "Examples_Computational"):

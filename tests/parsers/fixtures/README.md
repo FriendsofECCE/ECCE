@@ -721,3 +721,41 @@ The NWChem `.nwout` files are the plain stdout, not an ecce_print trace:
 NWChem's trace carries neither thermochemistry nor solvation, so
 `nwchem.desc` reads them through a `File=nwch.nwout` entry, replayed by
 `MOFILE_CASES`.
+
+
+## xTB untrusted-byte decoys (#868)
+
+`xtb/h2o_ohess_bytes.out` and `xtb/h2o_sp_molden_bytes.out` are copies of
+`h2o_ohess.out` and `h2o_sp_molden.out`, with the startup bibliography
+omitted and the executable name made relative. Synthetic decoys are added
+inside appended property blocks: U+00A0 at the start of otherwise valid rows,
+U+0663, Å, overflow placeholders, numeric prefixes, empty lines and stray
+FF bytes in comments. They must produce the clean siblings' values.
+`expected/xtb-bytes.json` captures stdout, stderr and return codes from the
+original Perl parsers through the descriptor replayer, for both clean
+siblings. `parsers_xtb_bytes` checks both clean and poisoned fixtures against
+that capture without requiring Perl.
+
+The same test feeds a raw charge record containing a bare carriage return.
+The original Perl rejects the whole record with empty stdout/stderr and exit
+status zero. This bypasses the replayer's newline normalization so that a
+stream reader cannot turn the malformed record into two valid charges.
+It also checks the importer's missing-geometry failure with a stray byte in
+the coordinate filename: the diagnostic must preserve that byte, as Perl did.
+
+## GROMACS parser byte fixtures (#868)
+
+`gromacs/water_em_bytes.log` copies the existing real `water_em.log` and
+appends a time-row decoy led by UTF-8 U+00A0 plus a comment containing byte
+FF. Its per-script output must equal the clean sibling byte for byte. The
+original Perl captures are the anchor for `expected/gromacs-bytes.json`.
+
+`gromacs/pull.txt` is the complete 41-row `ecce-parse-pull.txt` produced by
+the existing `tests/gromacs_md/pull_test.py` on 2026-11-28. That test prepares
+two copies of the 1L2Y fixture, minimises them and pulls their centres of
+mass for 4 ps at 0.03 nm/ps with a 5000 kJ/mol/nm² spring. The real gensub
+pipeline joins `pullx.xvg` and `pullf.xvg`; these 1362 bytes are unedited.
+The run's slope assertion failed (0.0489 versus 0.030 nm/ps), but this
+fixture retains the actual output for parser compatibility, which does
+not depend on the slope assertion. Regenerate with the existing pull test
+and preserve the joined file before its temporary directory is removed.

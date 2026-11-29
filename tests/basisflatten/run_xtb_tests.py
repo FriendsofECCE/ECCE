@@ -19,7 +19,7 @@ _SSH = (["-lssh"] if __import__("subprocess").run(
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(ROOT, "build-cmake"))
-LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "ecceutil", "eccecomm", "eccecipc", "eccercmd"]
 FIX = os.path.join(ROOT, "tests", "parsers", "fixtures", "xtb")
 CASES = [("h2o", 8), ("ch4", 8), ("so2", 18), ("ch3_uhf", 7)]
@@ -47,7 +47,7 @@ def main():
     for name, nel in CASES:
         molden = os.path.join(FIX, name + "_gfn2.molden")
         parsed = subprocess.run(
-            ["perl", os.path.join(ROOT, "scripts", "parsers", "xtb.mo"), ".",
+            [sys.executable, os.path.join(ROOT, "scripts", "parsers", "xtb.mo"), ".",
              "Energy", "SE", "GFN2-xTB"],
             input="ECCE-XTB-MOLDEN\n" + open(molden).read(),
             capture_output=True, text=True, check=True).stdout

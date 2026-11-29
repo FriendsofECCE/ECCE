@@ -706,11 +706,23 @@ target_link_libraries(lineprofile PRIVATE
 # PDBQT preparation for docking (#455).  wx-free and self-contained so the
 # command, the job script and the editor cannot drift apart.
 ecce_library(eccedock src/dock)
+# Structure files read by the docking library open as a Fragment (#1343).
+target_link_libraries(eccetdat PUBLIC eccedock)
 add_executable(ecce-pdbqt src/apps/pdbqt/ecce-pdbqt.C)
 target_link_libraries(ecce-pdbqt PRIVATE eccedock)
 # The receptor/ligand split for docking, shared by every caller (#1335).
 add_executable(ecce-docksplit src/apps/docksplit/ecce-docksplit.C)
 target_link_libraries(ecce-docksplit PRIVATE eccedock)
+
+# Binding-pocket detection (#1320): LIGSITE-style grid enclosure, wx-free.
+add_executable(ecce-pockets src/apps/pockets/ecce-pockets.C)
+target_link_libraries(ecce-pockets PRIVATE eccedock eccetdat ecceutil)
+add_executable(pocketfinder_test tests/dock/pocketfinder_test.C)
+target_link_libraries(pocketfinder_test PRIVATE eccedock eccetdat ecceutil)
+add_test(NAME pocketfinder
+  COMMAND pocketfinder_test ${CMAKE_SOURCE_DIR}/tests/dock/fixtures/1iep.pdb)
+set_tests_properties(pocketfinder PROPERTIES SKIP_RETURN_CODE 77
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=pocketfinder;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/pocketfinder-home")
 
 # Recompute H, S, G from a calculation's stored frequencies with a chosen
 # low-frequency treatment (#692); the thermochemistry lives in tdat/thermo.
@@ -863,8 +875,8 @@ target_link_libraries(details_unit_test PRIVATE ecce-details-core)
 install(TARGETS ecce-dialog RUNTIME DESTINATION bin COMPONENT client)
 
 # --- wx + GL apps ---
-set(ECCE_BUILDER_LINK eccewxguicomm eccewxviz eccewxinv eccevizsg eccemoiv ecceinv eccecommxt eccecomm eccercmd
-       eccewxgui eccewxplotctrl eccewxthings eccedock eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+set(ECCE_BUILDER_LINK eccedock eccewxguicomm eccewxviz eccewxinv eccevizsg eccemoiv ecceinv eccecommxt eccecomm eccercmd
+       eccewxgui eccewxplotctrl eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
        ${ECCE_X11_LIBS} jpeg freetype)
 ecce_tool_objects(builder-objs src/apps/builder EXCLUDE BuilderApp.C
   LINK ${ECCE_BUILDER_LINK} OpenGL::GL OpenGL::GLU
@@ -1441,20 +1453,10 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/parsers)
 endif()
 
 # scripts/processmachine: Machine Registration's save handler
-# (WxMachineRegister::machineChangeButtonClickedCB() shells out to
-# $ECCE_HOME/scripts/processmachine, CGI-POST-style via stdin/
-# CONTENT_LENGTH). Same story as scripts/parsers above: genuinely modern,
-# syntactically clean Perl (no CGI.pm dependency, no hardcoded EMSL
-# paths -- its one CVS/svn integration path is already commented out in
-# the script itself), just never installed -- a pure packaging gap. Also
-# already writes to the correct place for a non-admin user without any
-# further changes: it branches on the "siteconfig" form field (site-wide
-# vs per-user registration) between $ECCE_HOME/siteconfig (read-only,
-# admin-only by design -- matches this build's other shared-vs-per-user
-# split, e.g. the JMS broker/data server) and $ECCE_REALUSERHOME/.ECCE
-# (always writable) -- Gateway's own "Machine Registration" tool invokes
-# `machregister` with no `-admin` flag, so ordinary use already resolves
-# to the writable per-user path.
+# (WxMachineRegister shells out to $ECCE_HOME/scripts/processmachine,
+# CGI-POST-style via stdin/CONTENT_LENGTH). A Python 3 script; it writes
+# to $ECCE_HOME/siteconfig or $ECCE_REALUSERHOME/.ECCE by the "siteconfig"
+# form field.
 if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/processmachine)
   install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/processmachine
           DESTINATION scripts
@@ -1688,13 +1690,16 @@ if(APPLE)
           COMPONENT client)
 endif()
 
-# scripts/ecce-csh2sh and its rules module CshToSh.pm: converts the csh snippets
-# in submit.site / CONFIG.* to the sh gensub now writes.  gensub `use`s
-# CshToSh.pm from its own directory, so it travels with it; the launcher runs
-# ecce-csh2sh once per user and version, and the package scripts run it
-# (--check only) over the site files.  Both files are needed or gensub itself
-# fails to compile.
+# scripts/ecce-csh2sh (Python) and its rules module ecce_cshtosh.py: converts the
+# csh snippets in submit.site / CONFIG.* to the sh gensub now writes.  The
+# launcher runs ecce-csh2sh once per user and version, and the package scripts
+# run it (--check only) over the site files.  gensub is Perl and `use`s
+# CshToSh.pm from its own directory, so that file stays; it is needed or gensub
+# itself fails to compile.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-csh2sh
+        DESTINATION scripts
+        COMPONENT client)
+install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_cshtosh.py
         DESTINATION scripts
         COMPONENT client)
 install(FILES ${CMAKE_SOURCE_DIR}/scripts/CshToSh.pm
@@ -2668,6 +2673,29 @@ add_test(NAME dock_split COMMAND dock_split_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(dock_split PROPERTIES SKIP_RETURN_CODE 77
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=docksplit;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/docksplit-home")
 
+# Structure-file readers and the Open Babel bridge (#1343).  The oracle and
+# bridge tests skip (77) where obabel is absent; the native one never does.
+add_executable(dockread_dump tests/dock/dockread_dump.C)
+target_link_libraries(dockread_dump PRIVATE eccedock)
+foreach(_m native oracle bridge geometry orders)
+  add_test(NAME structure_formats_${_m} COMMAND ${PYTHON3_EXECUTABLE}
+    ${CMAKE_SOURCE_DIR}/tests/dock/structure_formats.py ${_m}
+    $<TARGET_FILE:dockread_dump> ${CMAKE_SOURCE_DIR}/tests/dock/formats)
+endforeach()
+add_executable(structure_fragment_test tests/dock/structure_fragment_test.C)
+target_link_libraries(structure_fragment_test PRIVATE eccetdat ecceutil)
+add_test(NAME structure_fragment COMMAND structure_fragment_test
+  ${CMAKE_SOURCE_DIR}/tests/dock/formats)
+set_tests_properties(structure_fragment PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
+add_test(NAME structure_formats_fragment COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/dock/structure_formats.py fragment
+  $<TARGET_FILE:structure_fragment_test> ${CMAKE_SOURCE_DIR}/tests/dock/formats)
+set_tests_properties(structure_formats_fragment PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
+set_tests_properties(structure_formats_oracle structure_formats_bridge
+  structure_formats_fragment PROPERTIES SKIP_RETURN_CODE 77)
+
 # tests/metal_bonds (#325): Metal bonds need no nubs.
 add_executable(metal_bond_test tests/metal_bonds/metal_bond_test.C)
 target_link_libraries(metal_bond_test PRIVATE eccetdat ecceutil)
@@ -2971,6 +2999,10 @@ add_test(NAME gromacs_run_settings
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/run_settings_test.py
                  --groconv $<TARGET_FILE:gromacs_groconv>)
 set_tests_properties(gromacs_run_settings PROPERTIES TIMEOUT 600)
+add_test(NAME gromacs_launchpp_python
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/launchpp_python_test.py)
+set_tests_properties(gromacs_launchpp_python PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 add_test(NAME gromacs_grompp_warnings
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/grompp_warn_test.py)
@@ -3250,6 +3282,32 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/run_tests.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  add_test(NAME parsers_cp2k_port
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_port_test.py)
+  set_tests_properties(parsers_cp2k_port PROPERTIES TIMEOUT 300)
+
+  add_test(NAME parsers_gromacs_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gromacs_bytes_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
+  add_test(NAME parsers_crest_mlp_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/crest_mlp_bytes_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
+  add_test(NAME parsers_mopac_a_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/mopac_a_bytes_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_mopac_a_bytes PROPERTIES TIMEOUT 180)
+
+  add_test(NAME parsers_xtb_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/xtb_bytes_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
   # An xtb run made outside ECCE imports with its companion files (#362).
   add_test(NAME parsers_xtb_import
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -3285,6 +3343,13 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_units_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
+  # pertab.py must hold the same tables as pertab.pl while both exist (#868).
+  add_test(NAME parsers_pertab_twin
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_trace_port_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_pertab_twin PROPERTIES SKIP_RETURN_CODE 77)
 
   # QE relax / vc-relax: one TEVEC per GEOMTRACE frame, its own energy (#1003).
   add_test(NAME parsers_qe_trace_align
@@ -3360,7 +3425,8 @@ if(PYTHON3_EXECUTABLE)
   # cases once per group of contexts with identical Python inventories.
   foreach(_d orcatheory orcaruntype ged16theory ged16runtype ecceqmruntype
              xtbtheory xtbruntype mopactheory mopacruntype
-             vinatheory vinaruntype)
+             vinatheory vinaruntype
+             crestruntype mlpruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a
     # release host orcaruntype reached 46 of its 49 contexts in 3600 s and
@@ -3370,6 +3436,8 @@ if(PYTHON3_EXECUTABLE)
       set(_extra --dedupe --jobs 4)   # half of an 8-core desk machine
     elseif(_d MATCHES "^mopac")
       set(_extra --dedupe --jobs 3)
+    elseif(_d MATCHES "^(crest|mlp)")
+      set(_extra --jobs 3)
     endif()
     add_test(NAME dialogs_native_${_d}
              COMMAND ${PYTHON3_EXECUTABLE}
@@ -3387,7 +3455,7 @@ if(PYTHON3_EXECUTABLE)
   # checks what it says about each.  Weighted against FALSE ALARMS
   # rather than against misses: a user told their working deck is
   # broken stops believing the light, including the time it is right.
-  # Needs only python3 and perl.
+  # verifyinput needs only Python 3; the generator-warning checks still use Perl.
   #
   #     cd build-cmake && ctest -R verify --output-on-failure
   add_test(NAME verify
@@ -5925,7 +5993,7 @@ if(PYTHON3_EXECUTABLE)
   # tests/csh2sh -- ecce-csh2sh and the csh rules gensub shares with it: fixtures
   # converted and reported, converted snippets run under dash against tcsh's own
   # environment, backups and idempotence, and the launcher's once-per-version
-  # run.  Needs perl; the tcsh comparisons skip without tcsh.
+  # run.  Needs perl (gensub is Perl); the tcsh comparisons skip without tcsh.
   add_test(NAME csh2sh
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/csh2sh/run_tests.py
@@ -6227,7 +6295,7 @@ add_test(NAME pdbqt_redock_1iep COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_BINARY_DIR}/pdbqt_redock)
 set_tests_properties(pdbqt_redock_1iep PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1800)
 # Automatic ligand choice in ai.vina and ecce-docksplit and the atom-list checks of
-# verifyinput (#962, #963); scripts only, needs perl.
+# verifyinput (#962, #963); Python checker, Perl ai.vina generator.
 add_test(NAME vina_autoligand COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/dock/vina_autoligand_test.py ${CMAKE_SOURCE_DIR}
   $<TARGET_FILE:ecce-docksplit>)
@@ -6291,6 +6359,22 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_vina_add_ligand PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+  # #1320: binding pockets to the Vina search box (script hook); needs Xvfb
+  # and the 1IEP fixture, skips (77) otherwise.
+  add_test(NAME apps_pocket_box
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/pocket_box_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_pocket_box PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
+  # #1320: the pocket picker's hooks (list, select, use); same prerequisites.
+  add_test(NAME apps_pocket_picker
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/pocket_picker_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_pocket_picker PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
   # #1244: the Runtype Details list of ligand candidates.
   add_test(NAME apps_vina_molecules
