@@ -12,16 +12,232 @@
 #
 #       Vina's own printout has no coordinates; the poses, with the whole
 #       receptor+ligand system, are the ECCE-DOCK-FRAME blocks gensub appends.
-#       An output without them (a run made outside ECCE) has no system to
-#       build and is refused.  The receptor/ligand atom ranges and whether the
-#       box was automatic are known only to the launching session and are not
-#       in the output, so they are not set here.
+#       An output without them (a run made outside ECCE) gets them from its
+#       run directory (the output's own, or <sourcedir>): the receptor pdbqt
+#       plus the poses file Vina wrote with --out.  The frames are appended to
+#       the output (a copy replaces the import's link) in the very format
+#       gensub writes, so one parse serves both routes.  Anything that makes
+#       the system uncertain is refused with a message: no receptor or poses
+#       file, several candidates, a flexible receptor, a pose without a VINA
+#       RESULT score, and a ligand that ecce-docksplit does not find as the
+#       separate molecule the poses file says it is (a covalently bound one).
+#       The receptor/ligand atom ranges and whether the box was automatic are
+#       known only to the launching session, so they are not set here.
 #
 # EXIT: 0 written; 1 not importable (a message is printed).
 ###############################################################################
+import glob
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
+
+# AutoDock atom type -> element.  G/CG/W are the covalent-docking tether and
+# water pseudo atoms: not atoms of the system, so they are refused.
+TYPES = {"A": "C", "NA": "N", "NS": "N", "OA": "O", "OS": "O", "SA": "S",
+         "HD": "H", "HS": "H"}
+ELEMENTS = {"C", "N", "O", "S", "H", "P", "F", "B", "I", "Cl", "Br", "Zn",
+            "Fe", "Mg", "Mn", "Ca", "Cu", "Na", "K", "Si", "Se"}
+
+
+def element(atype):
+    e = TYPES.get(atype) or atype[:1].upper() + atype[1:].lower()
+    return e if e in ELEMENTS else None
+
+
+def atom_lines(lines):
+    """[(element, x, y, z)] of the ATOM/HETATM lines, or a message string."""
+    atoms = []
+    for line in lines:
+        t = line.split()
+        if len(t) < 9:
+            return "an atom line has too few fields: %s" % line.strip()
+        el = element(t[-1])
+        if el is None:
+            return ("atom type %s (line: %s) is not one ECCE can place "
+                    "(covalent-docking pseudo atoms are not supported)"
+                    % (t[-1], line.strip()))
+        try:
+            atoms.append((el, float(t[-7]), float(t[-6]), float(t[-5])))
+        except ValueError:
+            return "unreadable coordinates: %s" % line.strip()
+    return atoms
+
+
+def is_atom(line):
+    return line.startswith("ATOM") or line.startswith("HETATM")
+
+
+def config_names(srcdir):
+    """receptor/out names a Vina config file in the run directory states."""
+    names = {}
+    for pat in ("*.conf", "*.cfg", "*.vinain"):
+        for c in sorted(glob.glob(os.path.join(srcdir, pat))):
+            try:
+                text = open(c, encoding="utf-8", errors="replace").read()
+            except OSError:
+                continue
+            for key in ("receptor", "out"):
+                m = re.search(r"^\s*%s\s*=\s*(\S+)" % key, text, re.M)
+                if m and key not in names:
+                    names[key] = m.group(1)
+    return names
+
+
+def find_files(srcdir):
+    """(receptor, poses) paths, or a message string."""
+    names = config_names(srcdir)
+    rec = poses = None
+    for key in ("receptor", "out"):
+        if key in names:
+            f = names[key] if os.path.isabs(names[key]) else os.path.join(srcdir, names[key])
+            if os.path.isfile(f):
+                if key == "receptor":
+                    rec = f
+                else:
+                    poses = f
+    recs, pos = [], []
+    for f in sorted(glob.glob(os.path.join(srcdir, "*.pdbqt"))):
+        try:
+            text = open(f, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        if "REMARK VINA RESULT" in text:
+            pos.append(f)
+        elif re.search(r"^(ATOM|HETATM)", text, re.M) and not re.search(r"^(ROOT|BRANCH|MODEL)", text, re.M):
+            recs.append(f)
+    if poses is None:
+        if not pos:
+            return ("no poses file in %s: it has no pdbqt with REMARK VINA RESULT lines "
+                    "(the file Vina wrote with --out); put it there or pass the run "
+                    "directory" % srcdir)
+        if len(pos) > 1:
+            return ("%d poses files in %s (%s) and no config file names the --out one; "
+                    "keep only the one to import in the directory"
+                    % (len(pos), srcdir, ", ".join(os.path.basename(x) for x in pos)))
+        poses = pos[0]
+    if rec is None:
+        if not recs:
+            return ("no receptor pdbqt in %s: the poses hold only the ligand, so the "
+                    "system cannot be built without the rigid receptor file given to "
+                    "Vina (--receptor)" % srcdir)
+        if len(recs) > 1:
+            return ("%d receptor pdbqt files in %s (%s) and no config file names the "
+                    "one used; keep only that one in the directory"
+                    % (len(recs), srcdir, ", ".join(os.path.basename(x) for x in recs)))
+        rec = recs[0]
+    return rec, poses
+
+
+def docksplit_exe():
+    cands = [os.environ.get("ECCE_DOCKSPLIT"),
+             os.path.join(os.environ.get("ECCE_HOME", ""), "bin", "ecce-docksplit"),
+             os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "bin", "ecce-docksplit"),
+             shutil.which("ecce-docksplit")]
+    for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
+
+
+def check_split(rec, lig):
+    """None when ecce-docksplit finds exactly the poses file's ligand as the
+    ligand of receptor+pose 1; else the reason to refuse."""
+    exe = docksplit_exe()
+    if exe is None:
+        return ("ecce-docksplit was not found (set ECCE_DOCKSPLIT), so the split of "
+                "receptor and ligand cannot be checked")
+    atoms = rec + lig
+    fd, tmp = tempfile.mkstemp(suffix=".frag", prefix="vinaext-")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write("title:\tx\ntype:\tmolecule\nnum_atoms:\t%d\n"
+                    "atom_info:\tsymbol cart\natom_list:\n" % len(atoms))
+            for a in atoms:
+                f.write(" %s %.6f %.6f %.6f\n" % a)
+        r = subprocess.run([exe, "--frag", tmp, "--print", "ligand"],
+                           capture_output=True, text=True)
+    finally:
+        os.unlink(tmp)
+    want = "%d-%d" % (len(rec) + 1, len(atoms))
+    if r.returncode != 0:
+        why = (r.stdout + r.stderr).strip()
+        return ("cannot tell receptor from ligand (%s). A ligand bonded to the "
+                "receptor (covalent) cannot be split automatically, and nothing was "
+                "imported rather than guess" % why)
+    got = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+    if got != want:
+        return ("ecce-docksplit takes atoms %s as the ligand but the poses file's "
+                "ligand is atoms %s of the system: receptor and ligand cannot be "
+                "told apart reliably (bonded or overlapping?); nothing was imported"
+                % (got or "(none)", want))
+    return None
+
+
+def external_frames(srcdir):
+    """ECCE-DOCK-FRAME text for a run made outside ECCE, or a message string
+    (which never starts with ECCE-DOCK-FRAME)."""
+    found = find_files(srcdir)
+    if isinstance(found, str):
+        return found
+    recf, posef = found
+    pn = os.path.basename(posef)
+    rec = atom_lines([l for l in open(recf, encoding="utf-8", errors="replace")
+                      if is_atom(l)])
+    if isinstance(rec, str):
+        return "receptor %s: %s" % (os.path.basename(recf), rec)
+    if not rec:
+        return "receptor %s has no atoms" % os.path.basename(recf)
+    ptext = open(posef, encoding="utf-8", errors="replace").read()
+    if re.search(r"^BEGIN_RES", ptext, re.M):
+        return ("%s holds flexible receptor residues (BEGIN_RES), which ECCE cannot "
+                "tell from the ligand; import is not supported for --flex runs" % pn)
+    models = []
+    cur = None
+    for line in ptext.splitlines():
+        if line.startswith("MODEL"):
+            cur = {"score": None, "atoms": []}
+        elif cur is None:
+            if is_atom(line):
+                return "%s has atoms outside a MODEL block" % pn
+        elif line.startswith("REMARK VINA RESULT:"):
+            try:
+                cur["score"] = float(line.split()[3])
+            except (IndexError, ValueError):
+                return "unreadable score line in %s: %s" % (pn, line)
+        elif is_atom(line):
+            cur["atoms"].append(line)
+        elif line.startswith("ENDMDL"):
+            models.append(cur)
+            cur = None
+    if cur is not None:
+        return "%s ends inside a MODEL block (truncated?)" % pn
+    if not models:
+        return "%s has no MODEL blocks" % pn
+    frames = []
+    for i, m in enumerate(models, 1):
+        if m["score"] is None:
+            return "pose %d of %s has no REMARK VINA RESULT line, so it has no score" % (i, pn)
+        a = atom_lines(m["atoms"])
+        if isinstance(a, str):
+            return "pose %d of %s: %s" % (i, pn, a)
+        if not a:
+            return "pose %d of %s has no atoms" % (i, pn)
+        if i > 1 and len(a) != len(frames[0][1]):
+            return "pose %d of %s has %d atoms, pose 1 has %d" % (i, pn, len(a), len(frames[0][1]))
+        frames.append((m["score"], a))
+    bad = check_split(rec, frames[0][1])
+    if bad:
+        return bad
+    out = []
+    for i, (score, lig) in enumerate(frames, 1):
+        out.append("ECCE-DOCK-FRAME %d %d\nscore: %s" % (i, len(rec) + len(lig), score))
+        for a in rec + lig:
+            out.append("%s %.6f %.6f %.6f" % a)
+        out.append("ECCE-DOCK-ENDFRAME")
+    return "\n".join(out) + "\n"
 
 
 def usage():
@@ -52,6 +268,25 @@ def main(argv):
         print("%s is not an AutoDock Vina output" % path)
         return 1
 
+    if not re.search(r"^ECCE-DOCK-FRAME\s", text, re.M):
+        if os.path.islink(path):
+            srcdir = os.path.dirname(os.path.realpath(path))
+        elif len(args) > 1 and args[1]:
+            srcdir = args[1].rstrip("/") or "/"
+        else:
+            srcdir = os.path.dirname(os.path.abspath(path))
+        fr = external_frames(srcdir)
+        if not fr.startswith("ECCE-DOCK-FRAME"):
+            print("Not imported: %s" % fr)
+            return 1
+        if not text.endswith("\n"):
+            text += "\n"
+        text += fr
+        if os.path.islink(path):
+            os.unlink(path)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
     # First pose's system: the frame header gives the atom count.
     atoms = []
     inframe = False
@@ -77,9 +312,8 @@ def main(argv):
         if m:
             atoms.append(m.groups())
     if not atoms:
-        print("No docked poses found in %s: only a Vina run made from ECCE "
-              "carries the system (ECCE-DOCK-FRAME blocks) that can be "
-              "imported" % path)
+        print("No docked poses found in %s: its ECCE-DOCK-FRAME blocks hold no "
+              "atoms, so there is no system to import" % path)
         return 1
 
     root = re.sub(r"\.[^./]*$", "", path)
