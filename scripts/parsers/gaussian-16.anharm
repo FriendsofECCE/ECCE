@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Purpose:
@@ -30,57 +30,37 @@
 #   . <runtype> <category> <theory> <open shells>   (unused)
 #
 ###############################################################################
-
-# Force output to be flushed
-$| = 1;
-
-my @rowlabels = ();
-my @freqs     = ();
-my @intens    = ();
-
 #  Scan to the fundamental-band column header rather than counting lines
 #  from the .desc Begin: how many lines of preamble precede it is a
 #  property of Gaussian's banner, not of this table.
-while (<STDIN>) {
-  last if (/E\(anharm\)/);
-}
+#  "   1(1)   4350.934   4236.821   60.22482556   56.53615267"
+#  a blank line separates the fundamentals from the overtones; keep
+#  reading rather than stopping, because the header scan above may
+#  have landed on a blank line first
+import re
+import sys
+from xtb_parse import configure_streams
 
-while (<STDIN>) {
-  #  "   1(1)   4350.934   4236.821   60.22482556   56.53615267"
-  if (/^\s*(\d+)\((\d+)\)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$/) {
-    push(@rowlabels, "$1-h$3");
-    push(@freqs,  $4);
-    push(@intens, $6);
-  } elsif (/^\s*$/) {
-    #  a blank line separates the fundamentals from the overtones; keep
-    #  reading rather than stopping, because the header scan above may
-    #  have landed on a blank line first
-    last if (@freqs);
-  } elsif (@freqs) {
-    last;
-  }
-}
+configure_streams()
 
-exit(0) if (! @freqs);
-
-my $n = scalar(@freqs);
-
-print "key: ANHARMFREQ\n";
-print "size:\n$n\n";
-print "rowlabels:\n";
-print join(" ", @rowlabels), "\n";
-print "values:\n";
-print join(" ", @freqs), "\n";
-print "units:\ncm-1\n";
-print "END\n";
-
-print "key: ANHARMIR\n";
-print "size:\n$n\n";
-print "rowlabels:\n";
-print join(" ", @rowlabels), "\n";
-print "values:\n";
-print join(" ", @intens), "\n";
-print "units:\nKM/Mole\n";
-print "END\n";
-
-exit(0);
+lines = iter(sys.stdin.buffer)
+for line in lines:
+    if re.search(rb"E\(anharm\)", line, re.ASCII):
+        break
+labels, freqs, intens = [], [], []
+for line in lines:
+    m = re.search(rb"^\s*(\d+)\((\d+)\)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$", line, re.ASCII)
+    if m:
+        labels.append(m[1] + b"-h" + m[3])
+        freqs.append(m[4])
+        intens.append(m[6])
+    elif re.search(rb"^\s*$", line, re.ASCII):
+        if freqs:
+            break
+    elif freqs:
+        break
+if freqs:
+    for key, values, units in ((b"ANHARMFREQ", freqs, b"cm-1"), (b"ANHARMIR", intens, b"KM/Mole")):
+        sys.stdout.buffer.write(b"key: " + key + b"\nsize:\n%d\nrowlabels:\n" % len(freqs)
+                                + b" ".join(labels) + b"\nvalues:\n" + b" ".join(values)
+                                + b"\nunits:\n" + units + b"\nEND\n")
