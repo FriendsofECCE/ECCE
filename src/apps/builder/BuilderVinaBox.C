@@ -817,7 +817,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
              "receptor %.1f %.1f %.1f %.1f %.1f %.1f ligand %.1f %.1f %.1f %.1f %.1f %.1f",
              stored.empty() ? "-" : stored.c_str(),
              sel.empty() ? "-" : LigandSelect::atomRangeString(sel).c_str(),
-             frag->numAtoms(), rlo[0], rlo[1], rlo[2], rhi[0], rhi[1], rhi[2],
+             (int)frag->numAtoms(), rlo[0], rlo[1], rlo[2], rhi[0], rhi[1], rhi[2],
              llo[0], llo[1], llo[2], lhi[0], lhi[1], lhi[2]);
     return buf;
   }
