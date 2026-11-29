@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Residue labels are readable on the white background (#1357).
 
-1IEP in the Builder, white background, labels off then on.  In the default
+1IEP in the Builder, labels off then on: first on black (a control that the
+labels are drawn at all), then on white.  In the default
 style and in Cartoon (whose colour scheme has its own ChemColor node) the
 labels must add dark pixels: white-on-white adds none.
 
@@ -28,24 +29,42 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 from vina_viewer_test import complexPdb  # noqa: E402
 
-CHECKS = checks.Checks(6, "residue label colour")
+CHECKS = checks.Checks(8, "residue label colour")
 check = CHECKS
 
 
 MINDARK = 150
 
 
-def darker(off, on):
-    """Viewer pixels that are light with labels off and dark with them on."""
+def whiteViewerBox(img):
+    """The viewer in a capture on a white background: the columns that are
+    mostly white from top to bottom, then the rows mostly white across them.
+    (builder_overlay_test.viewerBox looks for the default black background.)"""
+    import numpy
+    px = numpy.asarray(img.convert("RGB")).astype(int)
+    white = px.min(axis=2) > 245
+    cols = numpy.where(white.mean(axis=0) > 0.6)[0]
+    rows = numpy.where(white[:, cols].mean(axis=1) > 0.5)[0] \
+        if len(cols) else []
+    if not len(rows) or not len(cols) or cols[-1] - cols[0] < 200:
+        return None
+    return (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
+
+
+def changed(off, on, background):
+    """Viewer pixels that are background-coloured with labels off and
+    contrast with it once the labels are on: dark on white, light on black."""
     from PIL import Image
     import numpy
     a, b = Image.open(off), Image.open(on)
-    box = bo.viewerBox(a)
+    box = whiteViewerBox(a) if background == "white" else bo.viewerBox(a)
     if box is None or a.size != b.size:
         return -1
     pa = numpy.asarray(a.convert("L").crop(box)).astype(int)
     pb = numpy.asarray(b.convert("L").crop(box)).astype(int)
-    return int(((pa > 200) & (pb < 110)).sum())
+    if background == "white":
+        return int(((pa > 200) & (pb < 110)).sum())
+    return int(((pa < 50) & (pb > 140)).sum())
 
 
 def main():
@@ -105,6 +124,13 @@ def main():
         text, _shots = bo.runScript(
             s, display, env, wrappers, ["-context", url],
             ["wait 8000",
+             # Control: on the default black background the labels show, so
+             # a pass on white cannot come from labels never being drawn.
+             "background 0 0 0",
+             "display residuelabels off",
+             "wait 1500", "shot k0",
+             "display residuelabels on",
+             "wait 2500", "shot k1",
              "background 1 1 1",
              "display residuelabels off",
              "wait 1500", "shot d0",
@@ -113,21 +139,31 @@ def main():
              "display residuelabels off",
              "style Cartoon",
              "viewall",
+             "background 0 0 0",
+             "wait 2500", "shot kc0",
+             "display residuelabels on",
+             "wait 2500", "shot kc1",
+             "display residuelabels off",
+             "background 1 1 1",
              "wait 2500", "shot c0",
              "display residuelabels on",
              "wait 2500", "shot c1",
              "quit"], os.path.join(s.state, "png"), "reslabel")
         png = os.path.join(s.state, "png")
-        shots = {n: os.path.join(png, "reslabel-%s.png" % n) for n in ("d0", "d1", "c0", "c1")}
+        shots = {n: os.path.join(png, "reslabel-%s.png" % n) for n in ("k0", "k1", "kc0", "kc1", "d0", "d1", "c0", "c1")}
         if args.png:
             os.makedirs(args.png, exist_ok=True)
             for n, f in shots.items():
                 if os.path.exists(f):
                     shutil.copy(f, os.path.join(args.png, "labels-%s.png" % n))
-        check(all(os.path.exists(f) for f in shots.values()), "four pictures were taken")
+        check(all(os.path.exists(f) for f in shots.values()), "eight pictures were taken")
         if all(os.path.exists(f) for f in shots.values()):
+            for off, on, what in (("k0", "k1", "default style"), ("kc0", "kc1", "Cartoon")):
+                n = changed(shots[off], shots[on], "black")
+                say("    control, %s on black: %d pixels turned light" % (what, n))
+                check(n > MINDARK, "control: %s residue labels show on black: %d pixels" % (what, n))
             for off, on, what in (("d0", "d1", "default style"), ("c0", "c1", "Cartoon")):
-                n = darker(shots[off], shots[on])
+                n = changed(shots[off], shots[on], "white")
                 say("    %s: %d pixels turned dark" % (what, n))
                 check(n > MINDARK, "%s: residue labels are dark on white: %d pixels" % (what, n))
     finally:
