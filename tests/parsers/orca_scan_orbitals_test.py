@@ -54,8 +54,10 @@ def records(output=FIXTURE, legacy=False):
                         text = text[:b.start()] + text[b.end():]
             else:
                 continue
-            language = sys.executable if entry.script == 'orca.scangeom' else 'perl'
-            proc = subprocess.run([language, str(PARSERS / entry.script), '.', 'Geometry',
+            script = PARSERS / entry.script
+            # Each parser runs under its own interpreter: ported ones are Python.
+            language = sys.executable if 'python' in script.read_text().split('\n', 1)[0] else 'perl'
+            proc = subprocess.run([language, str(script), '.', 'Geometry',
                                    'Hartree Fock', 'RHF', '0'], input=text,
                                   capture_output=True, text=True, cwd=work)
             assert proc.returncode == 0, proc.stderr

@@ -3337,6 +3337,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
   # Numerical frequencies: NumFreq alone on the ORCA route line (#1058).
+  foreach(_case c_bytes mo_split scan_orbitals irc_orbitals)
+    add_test(NAME parsers_orca_${_case}
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_${_case}_test.py
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  endforeach()
+
   add_test(NAME parsers_orca_numfreq_route
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/orca_numfreq_route_test.py

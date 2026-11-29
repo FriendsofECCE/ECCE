@@ -1,58 +1,65 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 # Optimizer iterations also print MOs. Only the final evaluation after each
 # point converges belongs to SCANGEOM; a partial set would mislabel its frames.
-use strict;
-use warnings;
-use File::Basename qw(dirname);
-use File::Spec;
+import os
+import re
+import subprocess
+import sys
+from xtb_parse import configure_streams, number
 
-my ($key, $runtype) = @ARGV;
-exit(0) unless ($runtype =~ /Geo/i);
-my (@points, @block);
-my ($point, $converged, $done, $reading, $skip) = (0, 0, 0, 0, 0);
-my $last;
-while (<STDIN>) {
-  if (/RELAXED SURFACE SCAN STEP\s+(\d+)/) {
-    if ($point) {
-      exit(0) unless ($done && defined($last));
-      push(@points, $last);
-    }
-    exit(0) unless ($1 == $point + 1);
-    $point = $1;
-    ($converged, $done, $reading, $skip) = (0, 0, 0, 0);
-    undef $last;
-    next;
-  }
-  next unless $point;
-  if (/THE OPTIMIZATION HAS CONVERGED/) {
-    $converged = 1;
-    next;
-  }
-  $done = 1 if /OPTIMIZATION RUN DONE/;
-  if ($converged && /MOLECULAR ORBITALS/) {
-    @block = ();
-    $reading = 1;
-    $skip = 1;  # the header underline, as in orca.desc's Skip=2
-    next;
-  }
-  next unless $reading;
-  if ($skip) { $skip--; next; }
-  if (/MULLIKEN POPULATION ANALYSIS/) {
-    $last = join('', @block);
-    $reading = 0;
-    next;
-  }
-  push(@block, $_);
-}
-exit(0) unless ($point && $done && defined($last) && !$reading);
-push(@points, $last);
+configure_streams()
+runtype = sys.argv[2] if len(sys.argv) > 2 else ""
+if not re.search(r"Geo", runtype, re.ASCII | re.I):
+    sys.exit(0)
+points, block = [], []
+point = 0
+converged = done = reading = skip = False
+last = None
+for line in sys.stdin.buffer:
+    match = re.search(rb"RELAXED SURFACE SCAN STEP\s+(\d+)", line, re.ASCII)
+    if match:
+        if point:
+            if not done or last is None:
+                sys.exit(0)
+            points.append(last)
+        new_point = number(match[1].decode("utf-8", "replace"), integer=True)
+        if new_point != point + 1:
+            sys.exit(0)
+        point = new_point
+        converged = done = reading = skip = False
+        last = None
+        continue
+    if not point:
+        continue
+    if b"THE OPTIMIZATION HAS CONVERGED" in line:
+        converged = True
+        continue
+    if b"OPTIMIZATION RUN DONE" in line:
+        done = True
+    if converged and b"MOLECULAR ORBITALS" in line:
+        block = []
+        reading = skip = True  # header underline, as in orca.desc's Skip=2
+        continue
+    if not reading:
+        continue
+    if skip:
+        skip = False
+        continue
+    if b"MULLIKEN POPULATION ANALYSIS" in line:
+        last = b"".join(block)
+        reading = False
+        continue
+    block.append(line)
+if not point or not done or last is None or reading:
+    sys.exit(0)
+points.append(last)
 
 # Use the same coefficient parser and AO ordering as ordinary and IRC MOs.
-# Validate the complete sequence before emitting any accumulating properties:
-# older outputs with only the final MOs must retain the final-point fallback.
-for my $text (@points) {
-  open(my $parser, '|-', $^X, File::Spec->rel2abs(dirname($0)) . '/orca.ptmo', @ARGV)
-    or die "Cannot start orbital parser: $!\n";
-  print {$parser} $text;
-  close($parser) or die "Orbital parser failed\n";
-}
+# Validate the sequence before emitting accumulating properties: older
+# outputs with only final MOs must retain the final-point fallback.
+for text in points:
+    parser = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "orca.ptmo")] + sys.argv[1:], input=text)
+    if parser.returncode:
+        sys.stderr.write("Orbital parser failed\n")
+        sys.exit(1)

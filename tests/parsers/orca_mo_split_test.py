@@ -37,7 +37,7 @@ EXPECT = [
 
 
 def main():
-    out = subprocess.run(["perl", SCRIPT, "MO", "Geometry", "DFT", "B3LYP"],
+    out = subprocess.run([sys.executable, SCRIPT, "MO", "Geometry", "DFT", "B3LYP"],
                          input=BLOCK, capture_output=True, text=True,
                          check=True).stdout
     lines = out.splitlines()

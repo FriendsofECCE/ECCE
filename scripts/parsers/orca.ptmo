@@ -1,6 +1,6 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 # Scan/IRC orbital tables share the ordinary MO parser and AO ordering.
-use File::Basename;
-$main::PTONLY = 1;
-do(dirname($0) . "/orca.mo");
-exit(0);
+import os
+import runpy
+
+runpy.run_path(os.path.join(os.path.dirname(__file__), "orca.mo"))["main"](point_only=True)
