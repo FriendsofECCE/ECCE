@@ -41,11 +41,11 @@ done
 # Source: one clone, one detached worktree per ref.
 (
     flock 7
-    [ -d "$OFF/src/.git" ] || git clone --depth 50 "$REPO_URL" "$OFF/src"
+    [ -d "$OFF/src/.git" ] || git clone --depth 50 "$REPO_URL" "$OFF/src" || exit 1
     cd "$OFF/src" || exit 1
     # Shallow, and only the branches asked for, to keep downloads small.
     name=${ref#origin/}
-    git fetch --depth 50 origin "+refs/heads/main:refs/remotes/origin/main"
+    git fetch --depth 50 origin "+refs/heads/main:refs/remotes/origin/main" || exit 1
     case $name in
       main|HEAD) ;;
       *[!0-9a-f]*|?|??|???) git fetch --depth 50 origin "+refs/heads/$name:refs/remotes/origin/$name" || git fetch --depth 50 origin "$name" ;;
@@ -101,8 +101,17 @@ case $cmd in
   apptest)  inner='install_tree; cd $SRC && export ECCE_TEST_HOME=$BLD/install ECCE_TEST_WRAPPERS=$BLD/install-bin ECCE_TEST_BUILD=$BLD/bi && apptests "$@"' ;;
   # run builds and installs first, so a GUI test never runs an old install;
   # runraw skips that for commands that need no ECCE binaries.
-  run)      inner='install_tree; cd $SRC && ECCE_TEST_HOME=$BLD/install ECCE_TEST_WRAPPERS=$BLD/install-bin "$@"' ;;
-  runraw)   inner='configure; cd $SRC && "$@"' ;;
+  # pipefail is exported (SHELLOPTS) so the user's own `bash -c '... | tail'`
+  # inherits it: a failing step before a pipe is not hidden by the pipe's last stage.
+  run)      inner='install_tree
+cd $SRC
+export ECCE_TEST_HOME=$BLD/install ECCE_TEST_WRAPPERS=$BLD/install-bin
+set -o pipefail; export SHELLOPTS
+"$@"' ;;
+  runraw)   inner='configure
+cd $SRC
+set -o pipefail; export SHELLOPTS
+"$@"' ;;
   *) fail "unknown command '$cmd' (build|ctest|ctesti|teaching|apps|apptest|clip|run|runraw)" ;;
 esac
 prelude='
@@ -126,12 +135,12 @@ install_tree() {
 # Each *.py argument is a test script; the arguments after it are its own.
 # The job fails when any script fails (77 is a skip).
 apptests() {
-  local t= x r failed=0
+  local t= x r failed=0 ran=0
   local -a a=()
   for x in "$@" ""; do
     if [ -z "$x" ] || [[ $x == *.py ]]; then
       if [ -n "$t" ]; then
-        echo "== $t ${a[*]}"
+        echo "== $t ${a[*]}"; ran=$((ran+1))
         r=0; python3 "$t" "${a[@]}" || r=$?
         #  A skip here is nearly always a wrong --build (default build-cmake
         #  does not exist in the offload tree), so it fails the job.
@@ -143,6 +152,7 @@ apptests() {
       a+=("$x")
     fi
   done
+  [ "$ran" -gt 0 ] || { echo "FAILED: no *.py test script named, nothing ran"; failed=1; }
   return $failed
 }
 set -e'
