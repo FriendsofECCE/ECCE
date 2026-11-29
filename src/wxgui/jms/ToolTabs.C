@@ -1414,9 +1414,14 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     detachWindowMenu(t->menubar);
   t->page = 0;
   ToolPage *tp = static_cast<ToolPage*>(page);
+  // #1349: nothing paints for the whole of release(), so which phase spends
+  // the milliseconds decides the fix.  ECCE_TIMING reports the split.
+  wxStopWatch sw;
   moveClient(tp->body(), tool, t->mgr);
+  long tMove = sw.Time();
   tp->giveStatusBar(tool);
   if (idx != wxNOT_FOUND) s_book->DeletePage(idx);
+  long tDelete = sw.Time();
   // Closing the last tool tab could leave the notebook with no selection,
   // so nothing showed the Organizer's page again: its desk stayed blank
   // until a focus change (#1237). Select a page and make sure it is shown.
@@ -1442,6 +1447,10 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     for (size_t i = 0; i < tabs().size(); i++)
       if (tabs()[i].tool == tool) { tabs().erase(tabs().begin() + i); break; }
   }
+  if (getenv("ECCE_TIMING"))
+    fprintf(stderr, "TOOLTABS: release showFrame=%d moveClient=%ldms "
+            "delPage=+%ldms rest=+%ldms total=%ldms\n", (int)showFrame,
+            tMove, tDelete - tMove, sw.Time() - tDelete, (long)sw.Time());
 }
 
 
