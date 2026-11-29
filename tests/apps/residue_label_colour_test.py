@@ -29,7 +29,7 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 from vina_viewer_test import complexPdb  # noqa: E402
 
-CHECKS = checks.Checks(8, "residue label colour")
+CHECKS = checks.Checks(9, "residue label colour")
 check = CHECKS
 
 
@@ -123,33 +123,37 @@ def main():
         env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita"})
         text, _shots = bo.runScript(
             s, display, env, wrappers, ["-context", url],
-            ["wait 8000",
-             # Control: on the default black background the labels show, so
-             # a pass on white cannot come from labels never being drawn.
-             "background 0 0 0",
+            # "display ..." is the Display panel's scene-script hook (the
+            # Builder script has no such command and would skip it), so this
+            # runs as an ECCE_VIEWER_SCENE script.
+            [  # Control: on black the labels show, so a pass on white cannot
+             # come from labels never being drawn.
+             "display background 0 0 0",
              "display residuelabels off",
-             "wait 1500", "shot k0",
+             "hold 2", "shot k0",
              "display residuelabels on",
-             "wait 2500", "shot k1",
-             "background 1 1 1",
+             "hold 3", "shot k1",
+             "display background 1 1 1",
              "display residuelabels off",
-             "wait 1500", "shot d0",
+             "hold 2", "shot d0",
              "display residuelabels on",
-             "wait 2500", "shot d1",
+             "hold 3", "shot d1",
              "display residuelabels off",
-             "style Cartoon",
+             "display style Cartoon",
              "viewall",
-             "background 0 0 0",
-             "wait 2500", "shot kc0",
+             "display background 0 0 0",
+             "hold 3", "shot kc0",
              "display residuelabels on",
-             "wait 2500", "shot kc1",
+             "hold 3", "shot kc1",
              "display residuelabels off",
-             "background 1 1 1",
-             "wait 2500", "shot c0",
+             "display background 1 1 1",
+             "hold 3", "shot c0",
              "display residuelabels on",
-             "wait 2500", "shot c1",
-             "quit"], os.path.join(s.state, "png"), "reslabel")
+             "hold 3", "shot c1"], os.path.join(s.state, "png"), "reslabel",
+            scene=True)
         png = os.path.join(s.state, "png")
+        failed = [l for l in text.splitlines() if l.startswith("ECCE_VIEWER_SCENE:")]
+        check(not failed, "the scene script ran: %s" % "; ".join(failed))
         shots = {n: os.path.join(png, "reslabel-%s.png" % n) for n in ("k0", "k1", "kc0", "kc1", "d0", "d1", "c0", "c1")}
         if args.png:
             os.makedirs(args.png, exist_ok=True)
