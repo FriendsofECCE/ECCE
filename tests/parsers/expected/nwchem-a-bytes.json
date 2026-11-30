@@ -38061,49 +38061,49 @@
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n 0 8.81852230127932e-18 -5.51157643829958e-17\nunits:\nDebye\n\nEND\n"
+    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n -2.32808988753774e-15 -2.11644535230704e-16 -1.76370446025587e-15\nunits:\nDebye\n\nEND\n"
   },
   "real/metadyn.desc/methane/clean/DIPOLE][MP2DIPOLE/nwchem.dipole/1": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n 2.82192713640939e-16 4.40926115063967e-17 6.12887299938913e-16\nunits:\nDebye\n\nEND\n"
+    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n 1.19931903297399e-15 -4.93837248871642e-16 -6.34933605692111e-16\nunits:\nDebye\n\nEND\n"
   },
   "real/metadyn.desc/methane/clean/DIPOLE][MP2DIPOLE/nwchem.dipole/2": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n -1.12877085456376e-15 8.37759618621535e-17 1.98416751778785e-17\nunits:\nDebye\n\nEND\n"
+    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n -9.17126319333051e-16 -1.48151174661493e-15 -3.52740892051174e-16\nunits:\nDebye\n\nEND\n"
   },
   "real/metadyn.desc/methane/clean/DIPOLE][MP2DIPOLE/nwchem.dipole/3": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n 7.25715001670403e-12 -1.07802400659187e-11 1.27309831795541e-11\nunits:\nDebye\n\nEND\n"
+    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n 7.73984065338685e-13 -6.32887708518215e-13 6.89982349305617e-12\nunits:\nDebye\n\nEND\n"
   },
   "real/metadyn.desc/methane/clean/DIPOLE][MP2DIPOLE/nwchem.dipole/4": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n -1.12877085456376e-15 -9.25944841634328e-17 -2.42509363285182e-16\nunits:\nDebye\n\nEND\n"
+    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n -2.82192713640939e-16 -1.12877085456376e-15 2.82192713640939e-16\nunits:\nDebye\n\nEND\n"
   },
   "real/metadyn.desc/methane/clean/EGRADVEC/nwchem.egradvec/0": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n5.674146412765730e-03 -5.674146412765720e-03 5.674146412765730e-03 \n-5.674146412765730e-03 5.674146412765720e-03 5.674146412765730e-03 \n5.674146412765730e-03 5.674146412765720e-03 -5.674146412765730e-03 \n-5.674146412765730e-03 -5.674146412765650e-03 -5.674146412765690e-03 \nunits:\nHartree/Bohr\nEND\n"
+    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n5.674146412764790e-03 -5.674146412764790e-03 5.674146412764820e-03 \n-5.674146412764790e-03 5.674146412764790e-03 5.674146412764820e-03 \n5.674146412764860e-03 5.674146412764870e-03 -5.674146412764900e-03 \n-5.674146412764790e-03 -5.674146412764870e-03 -5.674146412764860e-03 \nunits:\nHartree/Bohr\nEND\n"
   },
   "real/metadyn.desc/methane/clean/EGRADVEC/nwchem.egradvec/1": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n-1.246162051103390e-04 1.246162051103490e-04 -1.246162051103120e-04 \n1.246162051103390e-04 -1.246162051103490e-04 -1.246162051103120e-04 \n-1.246162051103390e-04 -1.246162051103490e-04 1.246162051103120e-04 \n1.246162051103390e-04 1.246162051103490e-04 1.246162051103120e-04 \nunits:\nHartree/Bohr\nEND\n"
+    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n-1.246162051103210e-04 1.246162051102470e-04 -1.246162051103210e-04 \n1.246162051102470e-04 -1.246162051102470e-04 -1.246162051103210e-04 \n-1.246162051102470e-04 -1.246162051102470e-04 1.246162051102470e-04 \n1.246162051103210e-04 1.246162051102470e-04 1.246162051103210e-04 \nunits:\nHartree/Bohr\nEND\n"
   },
   "real/metadyn.desc/methane/clean/EGRADVEC/nwchem.egradvec/2": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n5.298140212171380e-06 -5.298140212254650e-06 5.298140212171380e-06 \n-5.298140212171380e-06 5.298140212254650e-06 5.298140212171380e-06 \n5.298140212171380e-06 5.298140212254650e-06 -5.298140212171380e-06 \n-5.298140212208390e-06 -5.298140212254650e-06 -5.298140212245390e-06 \nunits:\nHartree/Bohr\nEND\n"
+    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n5.298140181316430e-06 -5.298140181307180e-06 5.298140181233160e-06 \n-5.298140181316430e-06 5.298140181307180e-06 5.298140181233160e-06 \n5.298140181316430e-06 5.298140181307180e-06 -5.298140181233160e-06 \n-5.298140181279420e-06 -5.298140181233160e-06 -5.298140181270170e-06 \nunits:\nHartree/Bohr\nEND\n"
   },
   "real/metadyn.desc/methane/clean/GEOMNULL/nwchem.null/0": {
     "files": {},
@@ -38121,55 +38121,55 @@
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n0 1 2 3 4 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n6.310134439212410e-01 -6.310134439212410e-01 6.310134439212410e-01 \n-6.310134439212410e-01 6.310134439212410e-01 6.310134439212410e-01 \n6.310134439212410e-01 6.310134439212410e-01 -6.310134439212410e-01 \n-6.310134439212410e-01 -6.310134439212410e-01 -6.310134439212410e-01 \nunits:\nAngstrom\nEND\n"
+    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n0 1 2 3 4 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n6.310134439212430e-01 -6.310134439212430e-01 6.310134439212430e-01 \n-6.310134439212430e-01 6.310134439212430e-01 6.310134439212430e-01 \n6.310134439212430e-01 6.310134439212430e-01 -6.310134439212430e-01 \n-6.310134439212430e-01 -6.310134439212430e-01 -6.310134439212430e-01 \nunits:\nAngstrom\nEND\n"
   },
   "real/metadyn.desc/methane/clean/GEOMTRACE/nwchem.geomtrace/2": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n0 1 2 3 4 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n6.312065662817919e-01 -6.312065662817919e-01 6.312065662817919e-01 \n-6.312065662817919e-01 6.312065662817919e-01 6.312065662817919e-01 \n6.312065662817919e-01 6.312065662817919e-01 -6.312065662817919e-01 \n-6.312065662817919e-01 -6.312065662817919e-01 -6.312065662817919e-01 \nunits:\nAngstrom\nEND\n"
+    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n0 1 2 3 4 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n6.312065662817961e-01 -6.312065662817961e-01 6.312065662817961e-01 \n-6.312065662817961e-01 6.312065662817961e-01 6.312065662817961e-01 \n6.312065662817961e-01 6.312065662817961e-01 -6.312065662817961e-01 \n-6.312065662817961e-01 -6.312065662817961e-01 -6.312065662817961e-01 \nunits:\nAngstrom\nEND\n"
   },
   "real/metadyn.desc/methane/clean/MLKNSHELL/nwchem.mlknshell/0": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: MLKNSHELL\nsize:\n14\nrowlabels:\n 1  2  3  4  5  6  7  8  9  10 \n 11  12  13  14 \nvalues:\n 1.98037483632871e+00 3.63216448930517e-01 1.92520866193585e+00 3.55078289434866e-01 1.51592037379935e+00 4.68272958355051e-01 4.87638712478712e-01 3.60343395325209e-01 4.87638712478711e-01 3.60343395325208e-01\n 4.87638712478711e-01 3.60343395325209e-01 4.87638712478712e-01 3.60343395325209e-01\nunits:\ne\nEND\n"
+    "stdout": "key: MLKNSHELL\nsize:\n14\nrowlabels:\n 1  2  3  4  5  6  7  8  9  10 \n 11  12  13  14 \nvalues:\n 1.98037483632682e+00 3.63216448928987e-01 1.92520866191528e+00 3.55078289387220e-01 1.51592037372247e+00 4.68272958357066e-01 4.87638712494357e-01 3.60343395346186e-01 4.87638712494356e-01 3.60343395346184e-01\n 4.87638712494356e-01 3.60343395346185e-01 4.87638712494356e-01 3.60343395346185e-01\nunits:\ne\nEND\n"
   },
   "real/metadyn.desc/methane/clean/MULLIKEN/nwchem.mulliken/0": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: MULLIKEN\nsize:\n5\n\nvalues:\n -6.08071568784338e-01 1.52017892196079e-01 1.52017892196081e-01 1.52017892196080e-01 1.52017892196078e-01\nunits:\ne\nEND\n"
+    "stdout": "key: MULLIKEN\nsize:\n5\n\nvalues:\n -6.08071568637833e-01 1.52017892159457e-01 1.52017892159459e-01 1.52017892159459e-01 1.52017892159459e-01\nunits:\ne\nEND\n"
   },
   "real/metadyn.desc/methane/clean/QUADPOLE/nwchem.quadpole/0": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.29110718382337  1.16652434239972e-18  2.33304868479945e-18  -8.29110718382339  -1.49315115827165e-16  -8.29110718382339 \nunits:\nau\n\nEND\n"
+    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.29110718382347  -1.53047993722844e-15  -3.73287789567911e-17  -8.29110718382347  1.15719214766052e-15  -8.29110718382347 \nunits:\nau\n\nEND\n"
   },
   "real/metadyn.desc/methane/clean/QUADPOLE/nwchem.quadpole/1": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.24976316287049  -1.56897524052762e-16  6.53253631743844e-17  -8.24976316287049  0  -8.24976316287049 \nunits:\nau\n\nEND\n"
+    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.24976316287061  -8.95890694962986e-16  5.97260463308658e-16  -8.24976316287061  5.97260463308658e-16  -8.24976316287061 \nunits:\nau\n\nEND\n"
   },
   "real/metadyn.desc/methane/clean/QUADPOLE/nwchem.quadpole/2": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25066783417487  -2.85798463887932e-17  -3.26626815871922e-17  -8.25066783417487  0  -8.25066783417487 \nunits:\nau\n\nEND\n"
+    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25066783418391  5.59931684351867e-16  2.61301452697537e-16  -8.25066783418391  1.45582237931486e-15  -8.25066783418391 \nunits:\nau\n\nEND\n"
   },
   "real/metadyn.desc/methane/clean/QUADPOLE/nwchem.quadpole/3": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25067361407048  -8.93558229540358e-12  8.30312895920907e-12  -8.25067361406864  -8.07481214881722e-12  -8.25067361407481 \nunits:\nau\n\nEND\n"
+    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25067361407837  -4.01362764221314e-12  -1.59524536871847e-12  -8.2506736140791  -1.33909528751697e-12  -8.25067361407922 \nunits:\nau\n\nEND\n"
   },
   "real/metadyn.desc/methane/clean/QUADPOLE/nwchem.quadpole/4": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25067704547544  -2.46136636246341e-16  -2.0997438163195e-16  -8.25067704547544  0  -8.25067704547544 \nunits:\nau\n\nEND\n"
+    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25067704570027  3.73287789567911e-16  -2.23972673740746e-16  -8.25067704570027  3.73287789567911e-16  -8.25067704570027 \nunits:\nau\n\nEND\n"
   },
   "real/metadyn.desc/nh3x_dummy_opt/clean/DIPOLE][MP2DIPOLE/nwchem.dipole/0": {
     "files": {},
@@ -39579,55 +39579,55 @@
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n 0 8.81852230127932e-18 -5.51157643829958e-17\nunits:\nDebye\n\nEND\n"
+    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n -2.32808988753774e-15 -2.11644535230704e-16 -1.76370446025587e-15\nunits:\nDebye\n\nEND\n"
   },
   "real/nwchem.desc/methane/clean/DIPOLE][MP2DIPOLE/nwchem.dipole/1": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n 2.82192713640939e-16 4.40926115063967e-17 6.12887299938913e-16\nunits:\nDebye\n\nEND\n"
+    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n 1.19931903297399e-15 -4.93837248871642e-16 -6.34933605692111e-16\nunits:\nDebye\n\nEND\n"
   },
   "real/nwchem.desc/methane/clean/DIPOLE][MP2DIPOLE/nwchem.dipole/2": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n -1.12877085456376e-15 8.37759618621535e-17 1.98416751778785e-17\nunits:\nDebye\n\nEND\n"
+    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n -9.17126319333051e-16 -1.48151174661493e-15 -3.52740892051174e-16\nunits:\nDebye\n\nEND\n"
   },
   "real/nwchem.desc/methane/clean/DIPOLE][MP2DIPOLE/nwchem.dipole/3": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n 7.25715001670403e-12 -1.07802400659187e-11 1.27309831795541e-11\nunits:\nDebye\n\nEND\n"
+    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n 7.73984065338685e-13 -6.32887708518215e-13 6.89982349305617e-12\nunits:\nDebye\n\nEND\n"
   },
   "real/nwchem.desc/methane/clean/DIPOLE][MP2DIPOLE/nwchem.dipole/4": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n -1.12877085456376e-15 -9.25944841634328e-17 -2.42509363285182e-16\nunits:\nDebye\n\nEND\n"
+    "stdout": "key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n -2.82192713640939e-16 -1.12877085456376e-15 2.82192713640939e-16\nunits:\nDebye\n\nEND\n"
   },
   "real/nwchem.desc/methane/clean/EGRADVEC/nwchem.egradvec/0": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n5.674146412765730e-03 -5.674146412765720e-03 5.674146412765730e-03 \n-5.674146412765730e-03 5.674146412765720e-03 5.674146412765730e-03 \n5.674146412765730e-03 5.674146412765720e-03 -5.674146412765730e-03 \n-5.674146412765730e-03 -5.674146412765650e-03 -5.674146412765690e-03 \nunits:\nHartree/Bohr\nEND\n"
+    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n5.674146412764790e-03 -5.674146412764790e-03 5.674146412764820e-03 \n-5.674146412764790e-03 5.674146412764790e-03 5.674146412764820e-03 \n5.674146412764860e-03 5.674146412764870e-03 -5.674146412764900e-03 \n-5.674146412764790e-03 -5.674146412764870e-03 -5.674146412764860e-03 \nunits:\nHartree/Bohr\nEND\n"
   },
   "real/nwchem.desc/methane/clean/EGRADVEC/nwchem.egradvec/1": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n-1.246162051103390e-04 1.246162051103490e-04 -1.246162051103120e-04 \n1.246162051103390e-04 -1.246162051103490e-04 -1.246162051103120e-04 \n-1.246162051103390e-04 -1.246162051103490e-04 1.246162051103120e-04 \n1.246162051103390e-04 1.246162051103490e-04 1.246162051103120e-04 \nunits:\nHartree/Bohr\nEND\n"
+    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n-1.246162051103210e-04 1.246162051102470e-04 -1.246162051103210e-04 \n1.246162051102470e-04 -1.246162051102470e-04 -1.246162051103210e-04 \n-1.246162051102470e-04 -1.246162051102470e-04 1.246162051102470e-04 \n1.246162051103210e-04 1.246162051102470e-04 1.246162051103210e-04 \nunits:\nHartree/Bohr\nEND\n"
   },
   "real/nwchem.desc/methane/clean/EGRADVEC/nwchem.egradvec/2": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n5.298140212171380e-06 -5.298140212254650e-06 5.298140212171380e-06 \n-5.298140212171380e-06 5.298140212254650e-06 5.298140212171380e-06 \n5.298140212171380e-06 5.298140212254650e-06 -5.298140212171380e-06 \n-5.298140212208390e-06 -5.298140212254650e-06 -5.298140212245390e-06 \nunits:\nHartree/Bohr\nEND\n"
+    "stdout": "key: EGRADVEC\nsize:\n5 3\nrowlabels:\n1 2 3 4 5 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n5.298140181316430e-06 -5.298140181307180e-06 5.298140181233160e-06 \n-5.298140181316430e-06 5.298140181307180e-06 5.298140181233160e-06 \n5.298140181316430e-06 5.298140181307180e-06 -5.298140181233160e-06 \n-5.298140181279420e-06 -5.298140181233160e-06 -5.298140181270170e-06 \nunits:\nHartree/Bohr\nEND\n"
   },
   "real/nwchem.desc/methane/clean/GEOMHESS/nwchem.geomtrace/0": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n0 1 2 3 4 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n6.312065662817919e-01 -6.312065662817919e-01 6.312065662817919e-01 \n-6.312065662817919e-01 6.312065662817919e-01 6.312065662817919e-01 \n6.312065662817919e-01 6.312065662817919e-01 -6.312065662817919e-01 \n-6.312065662817919e-01 -6.312065662817919e-01 -6.312065662817919e-01 \nunits:\nAngstrom\nEND\n"
+    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n0 1 2 3 4 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n6.312065662817961e-01 -6.312065662817961e-01 6.312065662817961e-01 \n-6.312065662817961e-01 6.312065662817961e-01 6.312065662817961e-01 \n6.312065662817961e-01 6.312065662817961e-01 -6.312065662817961e-01 \n-6.312065662817961e-01 -6.312065662817961e-01 -6.312065662817961e-01 \nunits:\nAngstrom\nEND\n"
   },
   "real/nwchem.desc/methane/clean/GEOMTRACE/nwchem.geomtrace/0": {
     "files": {},
@@ -39639,55 +39639,55 @@
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n0 1 2 3 4 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n6.310134439212410e-01 -6.310134439212410e-01 6.310134439212410e-01 \n-6.310134439212410e-01 6.310134439212410e-01 6.310134439212410e-01 \n6.310134439212410e-01 6.310134439212410e-01 -6.310134439212410e-01 \n-6.310134439212410e-01 -6.310134439212410e-01 -6.310134439212410e-01 \nunits:\nAngstrom\nEND\n"
+    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n0 1 2 3 4 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n6.310134439212430e-01 -6.310134439212430e-01 6.310134439212430e-01 \n-6.310134439212430e-01 6.310134439212430e-01 6.310134439212430e-01 \n6.310134439212430e-01 6.310134439212430e-01 -6.310134439212430e-01 \n-6.310134439212430e-01 -6.310134439212430e-01 -6.310134439212430e-01 \nunits:\nAngstrom\nEND\n"
   },
   "real/nwchem.desc/methane/clean/GEOMTRACE/nwchem.geomtrace/2": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n0 1 2 3 4 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n6.312065662817919e-01 -6.312065662817919e-01 6.312065662817919e-01 \n-6.312065662817919e-01 6.312065662817919e-01 6.312065662817919e-01 \n6.312065662817919e-01 6.312065662817919e-01 -6.312065662817919e-01 \n-6.312065662817919e-01 -6.312065662817919e-01 -6.312065662817919e-01 \nunits:\nAngstrom\nEND\n"
+    "stdout": "key: GEOMTRACE\nsize:\n1 5 3\nrowlabels:\n0 1 2 3 4 \ncolumnlabels:\nX Y Z\nvalues:\n0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00 \n6.312065662817961e-01 -6.312065662817961e-01 6.312065662817961e-01 \n-6.312065662817961e-01 6.312065662817961e-01 6.312065662817961e-01 \n6.312065662817961e-01 6.312065662817961e-01 -6.312065662817961e-01 \n-6.312065662817961e-01 -6.312065662817961e-01 -6.312065662817961e-01 \nunits:\nAngstrom\nEND\n"
   },
   "real/nwchem.desc/methane/clean/MLKNSHELL/nwchem.mlknshell/0": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: MLKNSHELL\nsize:\n14\nrowlabels:\n 1  2  3  4  5  6  7  8  9  10 \n 11  12  13  14 \nvalues:\n 1.98037483632871e+00 3.63216448930517e-01 1.92520866193585e+00 3.55078289434866e-01 1.51592037379935e+00 4.68272958355051e-01 4.87638712478712e-01 3.60343395325209e-01 4.87638712478711e-01 3.60343395325208e-01\n 4.87638712478711e-01 3.60343395325209e-01 4.87638712478712e-01 3.60343395325209e-01\nunits:\ne\nEND\n"
+    "stdout": "key: MLKNSHELL\nsize:\n14\nrowlabels:\n 1  2  3  4  5  6  7  8  9  10 \n 11  12  13  14 \nvalues:\n 1.98037483632682e+00 3.63216448928987e-01 1.92520866191528e+00 3.55078289387220e-01 1.51592037372247e+00 4.68272958357066e-01 4.87638712494357e-01 3.60343395346186e-01 4.87638712494356e-01 3.60343395346184e-01\n 4.87638712494356e-01 3.60343395346185e-01 4.87638712494356e-01 3.60343395346185e-01\nunits:\ne\nEND\n"
   },
   "real/nwchem.desc/methane/clean/MULLIKEN/nwchem.mulliken/0": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: MULLIKEN\nsize:\n5\n\nvalues:\n -6.08071568784338e-01 1.52017892196079e-01 1.52017892196081e-01 1.52017892196080e-01 1.52017892196078e-01\nunits:\ne\nEND\n"
+    "stdout": "key: MULLIKEN\nsize:\n5\n\nvalues:\n -6.08071568637833e-01 1.52017892159457e-01 1.52017892159459e-01 1.52017892159459e-01 1.52017892159459e-01\nunits:\ne\nEND\n"
   },
   "real/nwchem.desc/methane/clean/QUADPOLE/nwchem.quadpole/0": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.29110718382337  1.16652434239972e-18  2.33304868479945e-18  -8.29110718382339  -1.49315115827165e-16  -8.29110718382339 \nunits:\nau\n\nEND\n"
+    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.29110718382347  -1.53047993722844e-15  -3.73287789567911e-17  -8.29110718382347  1.15719214766052e-15  -8.29110718382347 \nunits:\nau\n\nEND\n"
   },
   "real/nwchem.desc/methane/clean/QUADPOLE/nwchem.quadpole/1": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.24976316287049  -1.56897524052762e-16  6.53253631743844e-17  -8.24976316287049  0  -8.24976316287049 \nunits:\nau\n\nEND\n"
+    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.24976316287061  -8.95890694962986e-16  5.97260463308658e-16  -8.24976316287061  5.97260463308658e-16  -8.24976316287061 \nunits:\nau\n\nEND\n"
   },
   "real/nwchem.desc/methane/clean/QUADPOLE/nwchem.quadpole/2": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25066783417487  -2.85798463887932e-17  -3.26626815871922e-17  -8.25066783417487  0  -8.25066783417487 \nunits:\nau\n\nEND\n"
+    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25066783418391  5.59931684351867e-16  2.61301452697537e-16  -8.25066783418391  1.45582237931486e-15  -8.25066783418391 \nunits:\nau\n\nEND\n"
   },
   "real/nwchem.desc/methane/clean/QUADPOLE/nwchem.quadpole/3": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25067361407048  -8.93558229540358e-12  8.30312895920907e-12  -8.25067361406864  -8.07481214881722e-12  -8.25067361407481 \nunits:\nau\n\nEND\n"
+    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25067361407837  -4.01362764221314e-12  -1.59524536871847e-12  -8.2506736140791  -1.33909528751697e-12  -8.25067361407922 \nunits:\nau\n\nEND\n"
   },
   "real/nwchem.desc/methane/clean/QUADPOLE/nwchem.quadpole/4": {
     "files": {},
     "rc": 0,
     "stderr": "",
-    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25067704547544  -2.46136636246341e-16  -2.0997438163195e-16  -8.25067704547544  0  -8.25067704547544 \nunits:\nau\n\nEND\n"
+    "stdout": "key: QUADPOLE\nsize:\n6\nrowlabels:\nxx xy xz yy yz zz\nvalues:\n -8.25067704570027  3.73287789567911e-16  -2.23972673740746e-16  -8.25067704570027  3.73287789567911e-16  -8.25067704570027 \nunits:\nau\n\nEND\n"
   },
   "real/nwchem.desc/nh3x_dummy_opt/clean/DIPOLE][MP2DIPOLE/nwchem.dipole/0": {
     "files": {},
