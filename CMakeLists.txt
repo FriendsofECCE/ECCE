@@ -3652,6 +3652,15 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME guivalues
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues/run_tests.py
+                   ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues)
+
+  # tests/guivalues -- a detail value set in code is exported, so what a code
+  # is asked to compute cannot depend on an uninitialised flag (#1367).
+  add_test(NAME guivalue_export_flags
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues/export_flags_test.py
+                   ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues)
 
   # tests/apps -- the third tier: starts every INSTALLED wx-linked ECCE app

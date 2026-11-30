@@ -28,7 +28,10 @@ using std::ostream;
  * rather than having to translate in and out of string all the time
  * and not have to change the public interface.
  *
- * Default constructors and destructors are sufficient at this time.
+ * The two flags decide whether dumpKeyVals() puts the key into a generated
+ * input file, so leaving them uninitialised let indeterminate memory decide
+ * what a code is asked to compute.  A value made here rather than read back
+ * from a dialog's dump is one some code set on purpose, so it is exported.
  */
 class GUIValue
 {
@@ -36,8 +39,8 @@ public:
   string m_key;
   string m_type;
   string m_units;
-  bool   m_sensitive;
-  bool   m_write;
+  bool   m_sensitive = true;
+  bool   m_write = true;
 
   void   setValue(const string& value);
   void   setValue(int value);
