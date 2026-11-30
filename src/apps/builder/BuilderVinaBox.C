@@ -86,6 +86,12 @@ void store(GUIValues *g, const string& key, const string& val,
     nv.setValue(val);
     g->set(key, new GUIValue(nv));
   } else {
+    // The deck is written from the keys the details dialog marked sensitive,
+    // and the manual box fields are disabled while BoxAuto is on.  Without
+    // this the centre and size are held but never reach ai.vina, which falls
+    // back to a 20 A cube at the origin and docks into empty space (#1367).
+    v->m_sensitive = true;
+    v->m_write = true;
     v->setValue(val);
   }
 }
