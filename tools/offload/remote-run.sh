@@ -101,17 +101,18 @@ case $cmd in
   apptest)  inner='install_tree; cd $SRC && export ECCE_TEST_HOME=$BLD/install ECCE_TEST_WRAPPERS=$BLD/install-bin ECCE_TEST_BUILD=$BLD/bi && apptests "$@"' ;;
   # run builds and installs first, so a GUI test never runs an old install;
   # runraw skips that for commands that need no ECCE binaries.
-  # pipefail is exported (SHELLOPTS) so the user's own `bash -c '... | tail'`
-  # inherits it: a failing step before a pipe is not hidden by the pipe's last stage.
+  # A `bash -c` command gets pipefail in that shell only (bash -o pipefail),
+  # not exported via SHELLOPTS: ECCE and the scripts it runs must see the shell
+  # options a user's shell has, while a failing step before a pipe still fails the job.
   run)      inner='install_tree
 cd $SRC
 export ECCE_TEST_HOME=$BLD/install ECCE_TEST_WRAPPERS=$BLD/install-bin
-set -o pipefail; export SHELLOPTS
-"$@"' ;;
+set -o pipefail
+withpipefail "$@"' ;;
   runraw)   inner='configure
 cd $SRC
-set -o pipefail; export SHELLOPTS
-"$@"' ;;
+set -o pipefail
+withpipefail "$@"' ;;
   *) fail "unknown command '$cmd' (build|ctest|ctesti|teaching|apps|apptest|clip|run|runraw)" ;;
 esac
 prelude='
@@ -131,6 +132,11 @@ install_tree() {
     -DCMAKE_INSTALL_PREFIX=$BLD/install -DECCE_HOME_DIR=$BLD/install \
     -DECCE_WRAPPER_DESTINATION=$BLD/install-bin -DECCE_REQUIRE_LIBSSH=ON $FAST || return 1
   ${BUILDWRAP:-} ninja -C $BLD/bi -j'$JOBS' -k 0 && ninja -C $BLD/bi install
+}
+# run/runraw: a `bash -c CMD` gets pipefail in that shell only.
+withpipefail() {
+  if [ "${1:-}" = bash ] && [ "${2:-}" = -c ]; then shift; bash -o pipefail "$@"
+  else "$@"; fi
 }
 # Each *.py argument is a test script; the arguments after it are its own.
 # The job fails when any script fails (77 is a skip).

@@ -18,7 +18,7 @@ pushed to GitHub**: the host fetches from GitHub, not from this machine.
 | `apps [args]` | build and install into the build dir, then `tests/apps/run_tests.py` |
 | `apptest <script.py [args] ...>` | the same install, then each named GUI test script against it, with the arguments that follow it (e.g. `tests/apps/examples_preparsed_test.py genchem`); the job fails when any script fails or skips. Scripts with a `--build` option need `--build /home/andy/ecce-offload/build/<hash>/bi` (their default, `build-cmake`, does not exist there) |
 | `clip [args]` | the same install, then `tests/apps/clip_test.py` |
-| `run <cmd...>` | build and install (tree `$BLD/bi`, install prefix `$BLD/install`), then any command in the checkout (`$SRC`) with `pipefail` set, also inside a `bash -c '...'` you pass |
+| `run <cmd...>` | build and install (tree `$BLD/bi`, install prefix `$BLD/install`), then any command in the checkout (`$SRC`) with `pipefail` set on that command line (a `bash -c '...'` you pass needs its own `set -o pipefail;`) |
 | `runraw <cmd...>` | configure only (`$BLD/b`, nothing built), then any command in the checkout, with `pipefail` |
 
 For `run`, `$BLD/bi` is the build tree, not `$BLD/b` (that one is for `build`,
