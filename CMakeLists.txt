@@ -6362,6 +6362,11 @@ set_tests_properties(pdbqt_redock_1iep PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 18
 add_test(NAME pdbqt_partial_h COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/dock/pdbqt_partial_h_test.py $<TARGET_FILE:ecce-pdbqt>
   ${CMAKE_BINARY_DIR}/pdbqt_partial_h)
+# --keep-residue adds to the protein instead of replacing it (#1363).
+add_test(NAME pdbqt_keep_residue COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/dock/pdbqt_keep_residue_test.py $<TARGET_FILE:ecce-pdbqt>
+  ${CMAKE_SOURCE_DIR}/tests/dock/fixtures/1iep.pdb
+  ${CMAKE_BINARY_DIR}/pdbqt_keep_residue)
 # Automatic ligand choice in ai.vina and ecce-docksplit and the atom-list checks of
 # verifyinput (#962, #963); Python checker, Perl ai.vina generator.
 add_test(NAME vina_autoligand COMMAND ${PYTHON3_EXECUTABLE}

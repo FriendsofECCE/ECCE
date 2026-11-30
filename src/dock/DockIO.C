@@ -219,12 +219,16 @@ bool DockReader::readPdbqt(const std::string& path, DockMol& mol,
 // ------------------------------------------------------------------ PDB ---
 
 bool DockReader::readPdb(const std::string& path, DockMol& mol,
-                         const std::string& hetSelect, std::string& err)
+                         PdbRole role, const std::string& hetSelect,
+                         std::string& err)
 {
   std::ifstream is(path.c_str());
   if (!is) { err = "cannot open " + path; return false; }
   mol.atoms.clear(); mol.bonds.clear();
 
+  // The same list means different things per role, so the role is passed
+  // rather than guessed from an empty list (#1363).
+  const bool receptor = (role == PdbReceptor);
   std::set<std::string> want;
   { std::string s = hetSelect; size_t p;
     while (!(s = trim(s)).empty()) {
@@ -243,10 +247,15 @@ bool DockReader::readPdb(const std::string& path, DockMol& mol,
     if (!isAtom && !isHet) continue;
     if (line.size() < 54) continue;
     std::string resName = col(line, 17, 3);
-    if (resName == "HOH" || resName == "WAT" || resName == "DOD") continue;
-    if (isAtom && !want.empty()) continue;      // ligand mode: HETATM only
-    if (isHet && want.empty()) continue;        // receptor mode: protein only
-    if (isHet && !want.empty() && !want.count(resName)) continue;
+    // Waters are dropped unless the caller named them.
+    if ((resName == "HOH" || resName == "WAT" || resName == "DOD") &&
+        !want.count(resName)) continue;
+    if (receptor) {
+      if (isHet && !want.count(resName)) continue;   // protein + named extras
+    } else {
+      if (isAtom) continue;                          // ligand: HETATM only
+      if (!want.count(resName)) continue;
+    }
     // Keep only the first alternate location.
     std::string alt = col(line, 16, 1);
     if (!alt.empty() && alt != "A") continue;
