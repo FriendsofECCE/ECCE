@@ -84,7 +84,10 @@ def ask(cmdfile, logpath, proc, cmd, asked, seconds=180):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    # As the other app tests: an offload host's build is not build-cmake,
+    # and without this the run silently skips there instead of testing.
+    ap.add_argument("--build", default=os.environ.get(
+        "ECCE_TEST_BUILD", os.path.join(REPO, "build-cmake")))
     ap.add_argument("--pdb", default=os.path.join(REPO, "tests", "dock", "fixtures", "1iep.pdb"))
     ap.add_argument("--case", choices=("redock", "displaced"), default="redock",
                     help="redock: the ligand comes in at its crystal position; displaced: "
@@ -215,7 +218,24 @@ def main():
         if displaced:
             # The box must really be the manual one, or this fixture tests nothing.
             say("    deck box: " + " ".join(re.findall(r"^(?:center_\w|size_\w|#\| BOX_AUTO)\S*\s*=?\s*\S+", deck, re.M)))
-            if not check("#| BOX_AUTO=0" in deck, "the displaced fixture has a manual box in the deck"):
+            # The flag alone is not the box: #1367 reached the deck with
+            # BOX_AUTO=0 and a 20 A cube at the origin, so the values the
+            # dialog was given must be compared, at ai.vina's %.1f rounding.
+            want = dict((k.rsplit(".", 1)[-1], float(v)) for k, v in boxset)
+            got = dict((m.group(1), float(m.group(2))) for m in
+                       re.finditer(r"^(center_[xyz]|size_[xyz])\s*=\s*(\S+)", deck, re.M))
+            fields = (("BoxCenterX", "center_x"), ("BoxCenterY", "center_y"),
+                      ("BoxCenterZ", "center_z"), ("BoxSizeX", "size_x"),
+                      ("BoxSizeY", "size_y"), ("BoxSizeZ", "size_z"))
+            same = all(key in got and abs(got[key] - want[name]) <= 0.05
+                       for name, key in fields)
+            if not check("#| BOX_AUTO=0" in deck and same,
+                         "the manual box reached the deck\n"
+                         "      set:  " +
+                         " ".join("%s=%.1f" % (key, want[name]) for name, key in fields) +
+                         "\n      deck: " +
+                         " ".join("%s=%s" % (key, got.get(key, "<missing>")) for _n, key in fields) +
+                         "\n      held before Save: " + held):
                 return 1
         check("center_x" in deck and "ligand" in deck,
               "the editor's Save wrote a real Vina config")
