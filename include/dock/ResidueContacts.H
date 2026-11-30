@@ -22,7 +22,7 @@ constexpr double kDistance = 4.5;    ///< ligand heavy atom to residue heavy ato
 std::vector<size_t> topByCount(const std::vector<int>& counts, size_t max = kMax);
 
 struct Residue { std::string name; int number = 0; char chain = ' '; };
-struct Contact { Residue residue; int contacts = 0; bool hbond = false; };
+struct Contact { Residue residue; int contacts = 0; bool hbond = false; bool saltBridge = false; };
 
 /// Where the hydrogens behind the hydrogen-bond marks came from.
 enum class Hydrogens {
@@ -31,12 +31,41 @@ enum class Hydrogens {
   Added      ///< placed on a copy of the receptor for this analysis only
 };
 
+/// Whether a salt bridge could be looked for at all (#1295).  Formal charges default to 0,
+/// so 0 is not "neutral" unless the source said so: "none found" and "could not be
+/// judged" are different claims.
+enum class SaltBridges {
+  NotJudged,  ///< charges unknown for the ligand or a contacting residue (see saltBridgeNote)
+  Judged      ///< looked for; the marks (possibly none) are the answer
+};
+
+/// Per-atom formal charges, same indexing as the elements; known[i] is false where the
+/// source never stated a charge (PDB/PDBQT/XYZ ligand, residue without an assignment).
+struct Charges {
+  std::vector<int> formal;
+  std::vector<char> known;
+};
+
+/// Receptor side: true when the residue name is a standard amino acid (charges assigned
+/// at pH 7); q is then the formal charge of that atom (Asp OD1/OD2, Glu OE1/OE2 -1;
+/// Lys NZ, Arg NE/NH1/NH2 +1; any other atom 0).
+bool receptorCharge(const std::string& residue, const std::string& atom, int& q);
+
 struct Result {
   std::vector<Contact> shown;    ///< at most kMax, best first
   int total = 0;                 ///< residues in contact, before the cap
   Hydrogens hydrogens = Hydrogens::None;
   std::string hydrogenNote;      ///< why None, or what was added
+  SaltBridges saltBridges = SaltBridges::NotJudged;
+  std::string saltBridgeNote;    ///< why NotJudged
 };
+
+constexpr double kSaltBridgeDistance = 4.0;  ///< charged receptor atom to opposite ligand atom, Angstrom
+
+/// "yes" or "no" (could not be judged), as `poses contacts` prints it.
+const char* saltBridgesWord(const Result& r);
+/// Legend text: "could not be judged" with the reason, empty when judged.
+std::string saltBridgeLegend(const Result& r);
 
 /// "yes", "added" or "no", as `poses contacts` prints it.
 const char* hydrogensWord(const Result& r);
@@ -49,7 +78,7 @@ std::string hydrogenLegend(const Result& r);
 Result ligandContacts(const std::vector<int>& elements, const std::vector<double>& xyz,
                       const std::vector<int>& residueOf, const std::vector<Residue>& residues,
                       const std::vector<int>& ligand, double hbondMaxDist, double hbondMaxAngle,
-                      double distance = kDistance);
+                      double distance = kDistance, const Charges* charges = nullptr);
 
 /// As ligandContacts, but a structure without hydrogens gets polar receptor hydrogens
 /// (DockProtonator, the code behind ecce-pdbqt) on a COPY, for the marks only; the
@@ -60,7 +89,8 @@ Result ligandContactsAddingH(const std::vector<int>& elements, const std::vector
                              const std::vector<Residue>& residues,
                              const std::vector<std::string>& names,
                              const std::vector<int>& ligand, double hbondMaxDist,
-                             double hbondMaxAngle, double distance = kDistance);
+                             double hbondMaxAngle, double distance = kDistance,
+                             const Charges* charges = nullptr);
 
 struct Box { bool valid = false; double centre[3] = {0, 0, 0}, size[3] = {0, 0, 0}; };
 

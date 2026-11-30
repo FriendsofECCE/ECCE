@@ -46,6 +46,7 @@ bool DockReader::readSdf(const std::string& path, DockMol& mol, std::string& err
   if (na <= 0) { err = "no atoms in " + path; return false; }
 
   mol.atoms.clear(); mol.bonds.clear();
+  mol.formalChargesKnown = true;
   for (int i = 0; i < na; i++) {
     std::string line;
     if (!std::getline(is, line)) { err = "truncated atom block"; return false; }

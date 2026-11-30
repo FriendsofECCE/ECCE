@@ -1746,7 +1746,8 @@ string EnsemblePropertyPanel::contactCell(int rank)
   for (const ResidueContacts::Contact& c : r.shown) {
     if (!out.empty()) out += " ";
     if (p_multiChain && c.residue.chain != ' ') out += string(1, c.residue.chain) + ":";
-    out += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "");
+    out += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "") +
+                (c.saltBridge ? "+" : "");
   }
   return out;
 }
@@ -1758,6 +1759,8 @@ string EnsemblePropertyPanel::contactStatus(int rank)
              std::to_string(r.total) + " contacting";
   const string legend = ResidueContacts::hydrogenLegend(r);
   if (!legend.empty()) s += "; " + legend;
+  const string sbLegend = ResidueContacts::saltBridgeLegend(r);
+  if (!sbLegend.empty()) s += "; " + sbLegend;
   return s;
 }
 
@@ -1780,10 +1783,12 @@ string EnsemblePropertyPanel::rmsdInfo()
 string EnsemblePropertyPanel::contactInfo(int rank)
 {
   const ResidueContacts::Result& r = contactsFor(rank);
-  int hb = 0;
-  for (const ResidueContacts::Contact& c : r.shown) hb += c.hbond;
+  int hb = 0, sb = 0;
+  for (const ResidueContacts::Contact& c : r.shown) { hb += c.hbond; sb += c.saltBridge; }
   return "rank=" + std::to_string(rank) + " " + contactStatus(rank) + " hbonds=" +
          std::to_string(hb) + " hydrogens=" + ResidueContacts::hydrogensWord(r) +
+         " saltbridges=" + (r.saltBridges == ResidueContacts::SaltBridges::Judged
+                            ? std::to_string(sb) : string("unjudged")) +
          " residues=" + contactCell(rank);
 }
 
@@ -1796,7 +1801,7 @@ void EnsemblePropertyPanel::updateRefNote()
                         "so a symmetric ring flip reads higher than it is."
                       : "RMSD to input not shown: " + p_ref.why + ".";
   t += "  Contacts of pose " + std::to_string(rank) + ": " + contactStatus(rank) +
-       "; * = hydrogen bond.";
+       "; * = hydrogen bond, + = salt bridge.";
   p_refNote->SetLabel(wxString::FromUTF8(t.c_str()));
   p_refNote->Wrap(std::max(300, GetClientSize().x - 20));
 }
@@ -1816,7 +1821,7 @@ void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
     if (col == p_rmsdCol) tip = rmsdTip(rank);
     else if (col == p_contactCol)
       tip = "Receptor residues with a ligand heavy atom within 4.5 A, most contacts first, at most " +
-            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond. " + contactStatus(rank);
+            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 A of an opposite formal charge). " + contactStatus(rank);
   }
   over->SetToolTip(wxString::FromUTF8(tip.c_str()));
 }

@@ -1095,6 +1095,13 @@ em dash and `why` says which. `poses contacts <rank>` prints
 analysis only (the calculation and poses are never changed) and the status text
 says "hydrogens added for this analysis"; ligand N-H donors are not judged then.
 `no`: none present and none could be placed; the status text gives the reason.
+`saltbridges=<n>|unjudged` (#1295): a receptor Asp/Glu O or Lys NZ / Arg NE,NH1,NH2
+within 4.0 A of an oppositely charged ligand atom is marked `+` in `residues=`.
+Charges come from formal charges: only an SDF/MOL ligand (`M  CHG`) states them, so
+a PDB, PDBQT or XYZ ligand, or a contacting residue that is not a standard amino acid,
+gives `unjudged` and the status says "salt bridges could not be judged" (never 0).
+The panel does not yet pass ligand charges, so it currently always reports `unjudged`;
+the library (`ResidueContacts::Charges`) and test `dock_saltbridge` cover the rest.
 The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,
 `contacts`, `contacts_total`. The key table's column is now "RMSD to selected".
 The panel's ligand (thumbnails, pocket view) is the one the job docked: a

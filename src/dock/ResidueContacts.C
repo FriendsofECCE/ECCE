@@ -31,10 +31,25 @@ double d2(const std::vector<double>& x, int a, int b)
 }
 }
 
+bool receptorCharge(const std::string& res, const std::string& atom, int& q)
+{
+  static const char* const kStandard[] = {"ALA","ARG","ASN","ASP","CYS","GLN","GLU","GLY","HIS",
+    "ILE","LEU","LYS","MET","PHE","PRO","SER","THR","TRP","TYR","VAL"};
+  bool known = false;
+  for (const char* s : kStandard) if (res == s) known = true;
+  q = 0;
+  if (!known) return false;
+  if (res == "ASP" && (atom == "OD1" || atom == "OD2")) q = -1;
+  else if (res == "GLU" && (atom == "OE1" || atom == "OE2")) q = -1;
+  else if (res == "LYS" && atom == "NZ") q = 1;
+  else if (res == "ARG" && (atom == "NE" || atom == "NH1" || atom == "NH2")) q = 1;
+  return true;
+}
+
 Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz,
                       const std::vector<int>& residueOf, const std::vector<Residue>& residues,
                       const std::vector<int>& ligand, double hbDist, double hbAngle,
-                      double distance)
+                      double distance, const Charges* charges)
 {
   Result out;
   const int n = (int)el.size();
@@ -92,8 +107,41 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
     }
   }
 
+  // Salt bridges.  Atoms past the charge vectors are hydrogens added for the analysis.
+  std::vector<char> sb(residues.size(), 0);
+  auto known = [&](int i) { return !charges || i >= (int)charges->known.size() || charges->known[i]; };
+  auto formal = [&](int i) { return (charges && i < (int)charges->formal.size()) ? charges->formal[i] : 0; };
+  if (!charges || charges->formal.size() != charges->known.size()) {
+    out.saltBridgeNote = "no formal charges were supplied";
+  } else {
+    for (int i : ligand)
+      if (i >= 0 && i < n && el[i] > 1 && !known(i) && out.saltBridgeNote.empty())
+        out.saltBridgeNote = "the ligand's formal charges are not in its file "
+                             "(only SDF/MOL files carry them)";
+    for (int j = 0; j < n && out.saltBridgeNote.empty(); j++) {
+      const int r = residueOf[j];
+      if (isLig[j] || r < 0 || !counts[r] || touch[r] == 0 || known(j)) continue;
+      out.saltBridgeNote = "residue " + residues[r].name + std::to_string(residues[r].number) +
+                           " has no charge assignment";
+    }
+    if (out.saltBridgeNote.empty()) {
+      out.saltBridges = SaltBridges::Judged;
+      const double cs = kSaltBridgeDistance * kSaltBridgeDistance;
+      for (int i : ligand) {
+        const int qi = (i >= 0 && i < n && el[i] > 1) ? formal(i) : 0;
+        if (qi == 0) continue;
+        for (int j = 0; j < n; j++) {
+          const int r = residueOf[j];
+          if (isLig[j] || r < 0 || !counts[r] || sb[r] || el[j] <= 1) continue;
+          if (formal(j) * qi < 0 && d2(xyz, i, j) <= cs) sb[r] = 1;
+        }
+      }
+    }
+  }
+
   for (size_t r : topByCount(touch)) {
     Contact c;
+    c.saltBridge = sb[r] != 0;
     c.residue = residues[r];
     c.contacts = touch[r];
     c.hbond = hb[r] != 0;
@@ -105,6 +153,17 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
 const char* hydrogensWord(const Result& r)
 {
   return r.hydrogens == Hydrogens::Present ? "yes" : r.hydrogens == Hydrogens::Added ? "added" : "no";
+}
+
+const char* saltBridgesWord(const Result& r)
+{
+  return r.saltBridges == SaltBridges::Judged ? "yes" : "no";
+}
+
+std::string saltBridgeLegend(const Result& r)
+{
+  if (r.saltBridges == SaltBridges::Judged) return "";
+  return "salt bridges could not be judged (" + r.saltBridgeNote + ")";
 }
 
 std::string hydrogenLegend(const Result& r)
@@ -122,9 +181,9 @@ Result ligandContactsAddingH(const std::vector<int>& el, const std::vector<doubl
                              const std::vector<Residue>& residues,
                              const std::vector<std::string>& names,
                              const std::vector<int>& ligand, double hbDist, double hbAngle,
-                             double distance)
+                             double distance, const Charges* charges)
 {
-  Result r = ligandContacts(el, xyz, residueOf, residues, ligand, hbDist, hbAngle, distance);
+  Result r = ligandContacts(el, xyz, residueOf, residues, ligand, hbDist, hbAngle, distance, charges);
   if (r.hydrogens != Hydrogens::None) return r;
   const int n = (int)el.size();
   if (n == 0 || xyz.size() < (size_t)3 * n || residueOf.size() != (size_t)n) return r;
@@ -177,7 +236,7 @@ Result ligandContactsAddingH(const std::vector<int>& el, const std::vector<doubl
     const int lo = std::min(b.i, b.j), hi = std::max(b.i, b.j);
     if (hi >= n && lo < n) res2[hi] = residueOf[lo];
   }
-  Result out = ligandContacts(el2, xyz2, res2, residues, ligand, hbDist, hbAngle, distance);
+  Result out = ligandContacts(el2, xyz2, res2, residues, ligand, hbDist, hbAngle, distance, charges);
   out.hydrogens = Hydrogens::Added;
   out.hydrogenNote = std::to_string(added) + " receptor hydrogens";
   return out;

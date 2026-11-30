@@ -48,6 +48,9 @@ class DockMol
   public:
     std::vector<DockAtom> atoms;
     std::vector<DockBond> bonds;
+    /// True only when the file stated formal charges (SDF/MOL); formalCharge 0 alone
+    /// does not mean neutral.  PDB, PDBQT and XYZ never set it.
+    bool formalChargesKnown = false;
 
     int numAtoms() const { return (int)atoms.size(); }
 
