@@ -2,7 +2,7 @@
 """
 Does a detail value set in code reach the generated input file?
 
-    ./export_flags_test.py
+    ./export_flags_test.py [build directory]
 
 GUIValues::dumpKeyVals() writes a key into the .param file a code's input
 generator reads only when m_sensitive and m_write are both set, and
@@ -17,8 +17,10 @@ GUIValue happens to set both flags by hand, so nothing would notice if the
 defaults were wrong again.  It also checks the flags still do their job, so
 the fix cannot be "export everything".
 
-Compiles testExportFlags.C against build-cmake/libecceutil.a, as
-run_tests.py does.  Needs g++ and that library; SKIPs otherwise.
+Compiles testExportFlags.C against libecceutil.a from the build directory,
+which ctest passes as an argument.  Run by hand without one it falls back to
+build-cmake and SKIPs if there is nothing there; given one it FAILS instead,
+because a test that quietly skips on a build host is a test that never runs.
 """
 
 import os
@@ -29,24 +31,29 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-UTIL = os.path.join(ROOT, "build-cmake", "libecceutil.a")
 
 
 def main():
-    if not shutil.which("g++") or not os.path.exists(UTIL):
-        print("SKIP  needs g++ and %s" % UTIL)
+    given = len(sys.argv) > 1
+    build = sys.argv[1] if given else os.path.join(ROOT, "build-cmake")
+    util = os.path.join(build, "libecceutil.a")
+    if not shutil.which("g++") or not os.path.exists(util):
+        if given:
+            print("FAIL  needs g++ and %s" % util)
+            return 1
+        print("SKIP  needs g++ and %s" % util)
         return 0
     work = tempfile.mkdtemp(prefix="ecce-export-flags-")
     try:
         exe = os.path.join(work, "testExportFlags")
-        build = subprocess.run(
+        compiled = subprocess.run(
             ["g++", "-O0", "-w", "-I", os.path.join(ROOT, "include"),
              "-o", exe, os.path.join(HERE, "testExportFlags.C"),
              os.path.join(ROOT, "src", "tdat", "calcorg", "GUIValues.C"),
-             UTIL], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if build.returncode != 0:
+             util], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if compiled.returncode != 0:
             print("FAIL  driver did not compile:\n%s"
-                  % build.stdout.decode("utf-8", "replace"))
+                  % compiled.stdout.decode("utf-8", "replace"))
             return 1
         out = subprocess.run([exe], stdout=subprocess.PIPE)
         text = out.stdout.decode("utf-8", "replace")
