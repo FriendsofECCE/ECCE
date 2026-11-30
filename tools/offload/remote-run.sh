@@ -123,14 +123,17 @@ pgfile=$OFF/locks/slot$got.pgid
     case $name in
       main|HEAD) ;;
       *[!0-9a-f]*|?|??|???) git fetch --depth 50 origin "+refs/heads/$name:refs/remotes/origin/$name" || git fetch --depth 50 origin "$name" ;;
-      *) git fetch --depth 50 origin "$name" || true ;;
+      # GitHub serves a full SHA by id but not an abbreviated one: then fetch
+      # every branch tip and look for it in their recent history.
+      *) git fetch --depth 50 origin "$name" 2>/dev/null ||
+           git fetch -q --depth 50 origin '+refs/heads/*:refs/remotes/origin/*' || true ;;
     esac
 ) 7>"$OFF/locks/git" || fail "git fetch"
 cd "$OFF/src"
 # The just-fetched origin/<ref> first: a stale local branch of the same
 # name (a host with an old local main) must not win.
 sha=$(git rev-parse --verify -q "origin/$ref^{commit}" || git rev-parse --verify -q "$ref^{commit}") \
-    || fail "ref $ref not found on GitHub (push it first)"
+    || fail "ref $ref not found on GitHub: not a branch, and no branch has it in its last 50 commits (pushed? give the full SHA or the branch name)"
 # Every ref keeps a build tree of 8-16 GB; without a limit they filled
 # a large disk.  Drop the oldest beyond $KEEP, then insist on room.
 if [ "$KEEP" -gt 0 ]; then
