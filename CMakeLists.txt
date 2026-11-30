@@ -2673,6 +2673,15 @@ add_test(NAME dock_split COMMAND dock_split_test ${CMAKE_SOURCE_DIR})
 set_tests_properties(dock_split PROPERTIES SKIP_RETURN_CODE 77
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=docksplit;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/docksplit-home")
 
+# What a 2-D ligand-interaction diagram would show for a pose (#1295): kinds,
+# the residues drawn, and a layout that cannot overlap.  The runner builds its
+# own driver with g++ against the libraries in the build directory, so it must
+# be told where that is; it fails, never skips, when they are not there.
+#
+#     cd build-cmake && ctest -R interaction_diagram --output-on-failure
+add_test(NAME interaction_diagram COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/dock/interaction_diagram_test.py ${CMAKE_BINARY_DIR})
+
 # Structure-file readers and the Open Babel bridge (#1343).  The oracle and
 # bridge tests skip (77) where obabel is absent; the native one never does.
 add_executable(dockread_dump tests/dock/dockread_dump.C)

@@ -1028,6 +1028,23 @@ cached search; `vinabox` answers with the `vinaboxinfo` line. Tests:
 `tests/apps/pocket_picker_test.py` (ctest `apps_pocket_picker`),
 `tests/apps/pocket_box_test.py` (`apps_pocket_box`).
 
+**Ligand-interaction analysis (#1295, core only).** `InteractionDiagram::build`
+(`include/dock/InteractionDiagram.H`, wx-free, no command and no panel yet)
+answers what a 2-D interaction diagram would show for one pose: the receptor
+residues that interact with the ligand, each with a kind (hydrogen bond,
+hydrophobic contact, plain close contact), the ligand atoms involved, and a
+deterministic 2-D position. Which residues, how they rank and the 14-residue
+cap are `ResidueContacts::ligandContacts`' answer, so the diagram and the Poses
+panel always agree; the hydrogen bond is `HBondGeometry`'s, so a structure
+without hydrogens (`Diagram::hasHydrogens` false) marks none. Salt bridges, pi
+stacking and halogen bonds are not distinguished and appear as plain contacts.
+The layout plane is the ligand's own principal axes, not the lab frame, so the
+picture does not depend on the crystal orientation; residues sit on rings a
+label width apart and `minSeparation` says how close the closest pair is.
+Test: `tests/dock/interaction_diagram_test.py <build directory>` (ctest
+`interaction_diagram`), which builds `tests/dock/testInteractionDiagram.C` and
+checks a synthetic hydrogen bond and the 1IEP site.
+
 **Receptor surface (#1351).** Builder > Tools > Receptor Surface (check item)
 draws the polymer as a solvent-excluded (Connolly, probe 1.4 A) surface:
 `src/dock/MolSurface.C` (wx-free: grid, flood-filled probe region, distance
