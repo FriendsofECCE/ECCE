@@ -215,14 +215,14 @@ def launch(opts):
     qm = os.path.join(build, "src", "qm", "ecce-qm")
     for exe in ("launchjob", "eccejobstore", "eccejobmaster", "ecmd"):
         if not os.access(os.path.join(build, exe), os.X_OK):
-            lt.skip("%s is not built in %s" % (exe, build))
+            lt.unbuilt("%s is not built in %s" % (exe, build))
     if not os.access(qm, os.X_OK):
-        lt.skip("ecce-qm is not built")
+        lt.unbuilt("ecce-qm is not built")
     for tool in ("mosquitto", "perl"):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             lt.skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):
-        lt.skip("%s/siteconfig-local is missing (run cmake)" % build)
+        lt.unbuilt("%s/siteconfig-local is missing (run cmake)" % build)
 
     state = isolate.resolveStateDir(isolate.runState("counterpoise", keep=opts.keep))
     os.makedirs(state, exist_ok=True)

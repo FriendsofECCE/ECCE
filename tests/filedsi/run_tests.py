@@ -24,7 +24,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(REPO, "build-cmake"))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+import testbuild  # noqa: E402
+BUILD, GIVEN = testbuild.resolve(None, REPO)
 LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "eccecipc", "ecceutil", "eccecomm", "eccercmd"]
 
@@ -226,9 +228,8 @@ def main():
     if not mime_ok:
         return 1
     if not all(os.path.exists(os.path.join(BUILD, "lib%s.a" % l)) for l in LIBS):
-        print("SKIP: no built static libraries in %s (set ECCE_TEST_BUILD)"
-              % BUILD)
-        return 0
+        return testbuild.missing("no built static libraries in %s (set ECCE_TEST_BUILD)"
+                                 % BUILD, GIVEN)
     state = tempfile.mkdtemp(prefix="filedsi.")
     try:
         env = dict(os.environ)

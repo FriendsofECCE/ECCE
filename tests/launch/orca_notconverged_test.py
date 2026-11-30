@@ -46,7 +46,7 @@ def main():
         harness.skip("ORCA 6 is not installed under /opt/orca")
     harness.prerequisites(build, ())
     if not os.access(os.path.join(build, "launchjob"), os.X_OK):
-        harness.skip("launchjob is not built")
+        harness.unbuilt("launchjob is not built")
 
     s = harness.Session(build, "orcanotconv", {"ORCA": orca}, local=True,
                         keep=args.keep)

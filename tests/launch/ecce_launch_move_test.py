@@ -102,7 +102,7 @@ def main():
         harness.skip("Xvfb is not installed")
     harness.prerequisites(build, ())
     if not os.access(os.path.join(build, "organizer"), os.X_OK):
-        harness.skip("organizer is not built in %s" % build)
+        harness.unbuilt("organizer is not built in %s" % build)
     exe = os.path.join(build, "ecce-launch")
     if not os.access(exe, os.X_OK):
         say("FAIL: ecce-launch is not built in %s" % build)

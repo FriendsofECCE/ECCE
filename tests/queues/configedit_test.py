@@ -31,6 +31,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+import testbuild  # noqa: E402
 SKIP = 77
 CPP_KEYS = ["shell", "sourcefile", "frontendmachine", "frontendbypass",
             "perlpath", "qmgrpath", "libpath", "xappspath", "noremoteaccess",
@@ -616,9 +618,12 @@ def main():
     args = ap.parse_args()
     perl = shutil.which("perl")
     t = Tools(args.build, perl)
-    if not perl or not os.path.exists(t.edit) or not os.path.exists(t.dump):
-        print("SKIP  needs perl, %s and %s" % (t.edit, t.dump))
+    if not perl:
+        print("SKIP  needs perl")
         return SKIP
+    for exe in (t.edit, t.dump):
+        if not os.path.exists(exe):
+            return testbuild.missing("needs " + exe, any(a == "--build" or a.startswith("--build=") for a in sys.argv[1:]), SKIP)
     tmp = tempfile.mkdtemp(prefix="ecce-cfgedit-")
     try:
         w = World(os.path.join(tmp, "json"), t)

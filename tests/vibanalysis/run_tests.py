@@ -22,6 +22,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+import testbuild  # noqa: E402
 sys.path.insert(0, HERE)
 
 import extract  # noqa: E402
@@ -217,10 +219,10 @@ def main():
     args = ap.parse_args()
     cli = os.path.abspath(args.cli)
     build = os.path.abspath(args.build)
+    given = any(a == "--build" or a.startswith("--build=") for a in sys.argv[1:])
     for exe in (cli, os.path.join(build, "autosym"), os.path.join(build, "symops")):
         if not os.access(exe, os.X_OK):
-            print("skipped: %s is not built" % exe)
-            return 77
+            return testbuild.missing("%s is not built" % exe, given or exe == cli, 77)
 
     home = tempfile.mkdtemp(prefix="vibanalysis-home-")
     env = dict(os.environ, ECCE_HOME=REPO, HOME=home, ECCE_REALUSERHOME=home,

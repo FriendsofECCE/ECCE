@@ -30,6 +30,8 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import testbuild  # noqa: E402
 import oracle  # noqa: E402
 
 failures = 0
@@ -67,10 +69,16 @@ def near(a, b):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     keep = "-k" in sys.argv
-    render = args[0] if args else os.path.join(ROOT, "build-cmake",
-                                               "spectrum-render")
-    if not os.access(render, os.X_OK) or shutil.which("xvfb-run") is None:
-        print("SKIP: needs `ninja spectrum-render` (%s) and xvfb-run" % render)
+    if args:
+        render, given = args[0], True
+    else:
+        build, given = testbuild.resolve(None, ROOT)
+        render = os.path.join(build, "spectrum-render")
+    if not os.access(render, os.X_OK):
+        return testbuild.missing("needs `ninja spectrum-render` (%s)" % render,
+                                 given, 77)
+    if shutil.which("xvfb-run") is None:
+        print("SKIP: needs xvfb-run")
         return 77
 
     #  Scratch lives in the build tree, never in /tmp.

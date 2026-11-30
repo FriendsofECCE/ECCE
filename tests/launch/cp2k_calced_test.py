@@ -102,7 +102,7 @@ def main():
         harness.skip("the CP2K data directory /usr/share/cp2k is missing")
     harness.prerequisites(build, ())
     if not os.access(os.path.join(build, "calced"), os.X_OK):
-        harness.skip("calced is not built in %s" % build)
+        harness.unbuilt("calced is not built in %s" % build)
     import xdisplay
 
     s = harness.Session(build, "cp2kced", {"CP2K": "cp2k.psmp"}, local=True, keep=args.keep)

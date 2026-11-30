@@ -35,16 +35,18 @@ _SSH = (["-lssh"] if __import__("subprocess").run(
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import testbuild  # noqa: E402
 
-BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(ROOT, "build-cmake"))
+BUILD, GIVEN = testbuild.resolve(None, ROOT)
 LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "ecceutil", "eccecomm", "eccecipc", "eccercmd"]
 
 
 def main():
     if not os.path.isdir(BUILD):
-        print("  skipped: no build tree at %s (set ECCE_TEST_BUILD)" % BUILD)
-        return 0
+        return testbuild.missing("no build tree at %s (set ECCE_TEST_BUILD)" % BUILD,
+                                 GIVEN)
 
     out = os.path.join(HERE, "testBasisFlatten")
     cmd = (["g++", "-O0", "-w", "-I", os.path.join(ROOT, "include"),

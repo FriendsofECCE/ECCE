@@ -121,7 +121,7 @@ def main():
         harness.skip("QuantumESPRESSO is not installed")
     harness.prerequisites(build, ())
     if not os.access(os.path.join(build, "launchjob"), os.X_OK):
-        harness.skip("launchjob is not built")
+        harness.unbuilt("launchjob is not built")
 
     s = harness.Session(build, "qeguess", {"QuantumESPRESSO": program},
                         local=not args.central, keep=args.keep)

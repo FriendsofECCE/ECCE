@@ -45,6 +45,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+import testbuild  # noqa: E402
 CHECKER = os.path.join(ROOT, os.pardir, "scripts", "parsers", "verifyinput")
 FIXTURES = os.path.join(HERE, "fixtures")
 
@@ -286,9 +288,9 @@ def which(name):
 
 def dialog_smoke(verbose):
     """Returns (ran, ok, reason)."""
-    tree = os.path.join(ROOT, os.pardir, "build-cmake")
+    tree, given = testbuild.resolve(None, os.path.join(ROOT, os.pardir))
     if not os.path.isdir(tree):
-        return (False, True, "no build-cmake tree")
+        return (False, not given, "no build tree at %s" % tree)
     for tool in ("g++", "wx-config", "Xvfb"):
         if not which(tool):
             return (False, True, "no %s" % tool)
@@ -541,8 +543,9 @@ CODE_RUNNERS = {
     #  refuses; the build tree's binary is used when none is installed.
     "ECCE-QM": {
         "binaries": ["ecce-qm",
-                     os.path.join(os.path.dirname(os.path.dirname(HERE)),
-                                  "build-cmake", "src", "qm", "ecce-qm")],
+                     os.path.join(testbuild.resolve(
+                         None, os.path.dirname(os.path.dirname(HERE)))[0],
+                         "src", "qm", "ecce-qm")],
         "suffix":   ".qmin",
         "rejected": re.compile(r"^ecce-qm: ", re.M),
         "timeout":  120,
@@ -990,8 +993,11 @@ def main():
               % checked)
 
     ran, ok, reason = dialog_smoke(args.verbose)
-    if not ran:
+    if not ran and ok:
         print("SKIP  report dialog construction (%s)" % reason)
+    elif not ran:
+        print("FAIL  report dialog construction (%s)" % reason)
+        failures += 1
     elif ok:
         print("ok    report dialog construction")
     else:

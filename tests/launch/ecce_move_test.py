@@ -52,7 +52,7 @@ def main():
         harness.skip("Xvfb is not installed")
     harness.prerequisites(build, ())
     if not os.access(os.path.join(build, "organizer"), os.X_OK):
-        harness.skip("organizer is not built in %s" % build)
+        harness.unbuilt("organizer is not built in %s" % build)
     mv = os.path.join(build, "ecce-move")
     rn = os.path.join(build, "ecce-rename")
     ann = os.path.join(build, "ecce-annotate")

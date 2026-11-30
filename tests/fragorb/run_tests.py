@@ -24,6 +24,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import testbuild  # noqa: E402
 CH = os.path.join(ROOT, "src", "tdat", "chemistry")
 SOURCES = ["FragmentOrbitals", "FoDiagram", "MoComposition", "MoFragments",
            "SymmetryAnalysis", "ShellRotation", "TGBSAngFunc",
@@ -463,10 +465,9 @@ def main():
     status = unit()
     if status != 0:
         return status
-    build = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build-cmake")
+    build, given = testbuild.resolve(sys.argv[1] if len(sys.argv) > 1 else None, ROOT)
     if not os.path.exists(os.path.join(build, "fragorb")):
-        print("\nskipped the fixture checks: no %s/fragorb" % build)
-        return 0
+        return testbuild.missing("the fixture checks need %s/fragorb" % build, given)
     print()
     projection(build)
     classes(build)

@@ -76,7 +76,7 @@ def main():
         harness.skip("Xvfb is not installed")
     harness.prerequisites(build, ("mopac",))
     if not os.access(os.path.join(build, "organizer"), os.X_OK):
-        harness.skip("organizer is not built in %s" % build)
+        harness.unbuilt("organizer is not built in %s" % build)
     import xdisplay
 
     s = harness.Session(build, "reconnsel", {}, local=True, keep=args.keep)

@@ -70,7 +70,7 @@ def main():
     harness.prerequisites(build, ())
     for exe in ("organizer", "ecce-terminate"):
         if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+            harness.unbuilt("%s is not built in %s" % (exe, build))
     import xdisplay
 
     s = harness.Session(build, "mdterminate", {"GROMACS": gmx}, local=True,

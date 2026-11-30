@@ -311,14 +311,14 @@ def main():
     qm = os.path.join(build, "src", "qm", "ecce-qm")
     for exe in ("launchjob", "eccejobstore", "eccejobmaster", "ecmd", "mocomp"):
         if not os.access(os.path.join(build, exe), os.X_OK):
-            launch.skip("%s is not built in %s" % (exe, build))
+            launch.unbuilt("%s is not built in %s" % (exe, build))
     if not os.access(qm, os.X_OK):
-        launch.skip("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
+        launch.unbuilt("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
     for tool in ("mosquitto", "perl"):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             launch.skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):
-        launch.skip("%s/siteconfig-local is missing (run cmake)" % build)
+        launch.unbuilt("%s/siteconfig-local is missing (run cmake)" % build)
     with open(ORACLE) as handle:
         oracle = json.load(handle)
 

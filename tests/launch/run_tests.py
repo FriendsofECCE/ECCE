@@ -73,6 +73,15 @@ def skip(reason):
     sys.exit(SKIP)
 
 
+def unbuilt(reason):
+    """A missing build artefact: a hard failure when ctest named the build
+    (--build), a skip only for a hand run against the default tree."""
+    if any(a == "--build" or a.startswith("--build=") for a in sys.argv[1:]):
+        say("FAIL: " + reason)
+        sys.exit(1)
+    skip(reason)
+
+
 # --- the tree's own $ECCE_HOME -------------------------------------------
 
 def link(source, target):
@@ -1044,7 +1053,7 @@ def registerRemote(state, machine, user, single=False):
 def prerequisites(build, local):
     for exe in ("launchjob", "eccejobstore", "eccejobmaster", "ecmd"):
         if not os.access(os.path.join(build, exe), os.X_OK):
-            skip("%s is not built in %s (ninja launchjob eccejobmaster "
+            unbuilt("%s is not built in %s (ninja launchjob eccejobmaster "
                  "eccejobstore ecmd)" % (exe, build))
     for tool in (("mopac", "mosquitto", "perl") if local else
                  ("mopac", "apache2", "htpasswd", "mosquitto", "perl")):
@@ -1052,7 +1061,7 @@ def prerequisites(build, local):
                 tool == "apache2" and os.access("/usr/sbin/apache2", os.X_OK)):
             skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):
-        skip("%s/siteconfig-local is missing (run cmake)" % build)
+        unbuilt("%s/siteconfig-local is missing (run cmake)" % build)
 
 
 def main():

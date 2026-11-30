@@ -181,7 +181,7 @@ def main():
     qm = os.path.join(build, "src", "qm", "ecce-qm")
     harness.prerequisites(build, ())
     if not os.access(qm, os.X_OK):
-        harness.skip("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
+        harness.unbuilt("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
 
     s = harness.Session(build, "qmguess", {"ecce-qm": qm, "ECCE-QM": qm},
                         local=not args.central, keep=args.keep)

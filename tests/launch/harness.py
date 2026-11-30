@@ -36,6 +36,15 @@ def skip(reason):
     sys.exit(SKIP)
 
 
+def unbuilt(reason):
+    """A missing build artefact: a hard failure when ctest named the build
+    (--build), a skip only for a hand run against the default tree."""
+    if any(a == "--build" or a.startswith("--build=") for a in sys.argv[1:]):
+        say("FAIL: " + reason)
+        sys.exit(1)
+    skip(reason)
+
+
 def link(source, target):
     os.makedirs(os.path.dirname(target), exist_ok=True)
     if os.path.lexists(target):
@@ -163,14 +172,14 @@ def seenBinaries(home):
 def prerequisites(build, tools):
     for exe in BINARIES:
         if not os.access(os.path.join(build, exe), os.X_OK):
-            skip("%s is not built in %s (ninja launchjob eccejobmaster "
+            unbuilt("%s is not built in %s (ninja launchjob eccejobmaster "
                  "eccejobstore ecmd)" % (exe, build))
     for tool in ("apache2", "htpasswd", "mosquitto", "perl") + tuple(tools):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin") and not (
                 tool == "apache2" and os.access("/usr/sbin/apache2", os.X_OK)):
             skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):
-        skip("%s/siteconfig-local is missing (run cmake)" % build)
+        unbuilt("%s/siteconfig-local is missing (run cmake)" % build)
 
 
 class Session(object):

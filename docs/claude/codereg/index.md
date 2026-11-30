@@ -140,6 +140,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 
 ### Pitfalls found more than once (check for siblings)
 
+- [A test that looks for an in-tree build-cmake/ and skips never runs under ctest from another build directory](test-skips-when-it-cannot-find-build-cmake.md)
 - [A parser byte test that globs fixtures/<code>/*.out changes when anyone adds a fixture](parser-byte-tests-glob-every-fixture.md)
 - [Verify keywords, basis names and output formats by running the code, not by reading its manual](verify-by-running-the-code.md)
 - [A code's theory NAME must not equal its CATEGORY](a-codes-theory-name-must-not-equal.md)

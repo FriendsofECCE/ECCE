@@ -124,7 +124,7 @@ def main():
     harness.prerequisites(build, ())
     for exe in ("mdanalysis", "organizer", "builder"):
         if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+            harness.unbuilt("%s is not built in %s" % (exe, build))
     import builder_overlay_test as bo
     import xdisplay
 

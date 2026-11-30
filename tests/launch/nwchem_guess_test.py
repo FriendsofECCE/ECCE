@@ -137,7 +137,7 @@ def main():
         harness.skip("NWChem is not installed")
     harness.prerequisites(build, ())
     if not os.access(os.path.join(build, "launchjob"), os.X_OK):
-        harness.skip("launchjob is not built")
+        harness.unbuilt("launchjob is not built")
 
     s = harness.Session(build, "nwguess", {"NWChem": nw},
                         local=not args.central, keep=args.keep)

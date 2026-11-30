@@ -246,7 +246,7 @@ def main():
     if not vina:
         harness.skip("vina is not installed")
     if not os.access(pdbqt, os.X_OK):
-        harness.skip("ecce-pdbqt is not built in %s" % build)
+        harness.unbuilt("ecce-pdbqt is not built in %s" % build)
     harness.prerequisites(build, ())
     #  The job script takes ecce-pdbqt from here, else from its ECCE_HOME.
     os.environ["ECCE_PDBQT"] = pdbqt

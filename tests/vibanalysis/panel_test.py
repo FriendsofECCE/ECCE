@@ -214,7 +214,7 @@ def main():
     harness.prerequisites(build, ())
     for exe in bo.GUI:
         if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+            harness.unbuilt("%s is not built in %s" % (exe, build))
     import xdisplay
 
     s = harness.Session(build, "vibtable", {}, local=True, keep=args.keep)

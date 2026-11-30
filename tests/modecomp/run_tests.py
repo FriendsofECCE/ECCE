@@ -60,8 +60,8 @@ def main():
     args = ap.parse_args()
     cli = os.path.abspath(args.cli)
     if not os.access(cli, os.X_OK):
-        print("skipped: %s is not built" % cli)
-        return 77
+        print("FAIL  %s is not built" % cli)
+        return 1
     home = tempfile.mkdtemp(prefix="modecomp-home-")
     env = dict(os.environ, ECCE_HOME=REPO, HOME=home, ECCE_REALUSERHOME=home,
                ECCE_REALUSER="modecomp")

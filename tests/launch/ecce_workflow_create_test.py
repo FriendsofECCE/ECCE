@@ -78,7 +78,7 @@ def main():
         harness.skip("Xvfb is not installed")
     harness.prerequisites(build, ())
     if not os.access(os.path.join(build, "organizer"), os.X_OK):
-        harness.skip("organizer is not built in %s" % build)
+        harness.unbuilt("organizer is not built in %s" % build)
     wfexe = os.path.join(build, "ecce-workflow")
     if not os.access(wfexe, os.X_OK):
         say("FAIL: ecce-workflow is not built")

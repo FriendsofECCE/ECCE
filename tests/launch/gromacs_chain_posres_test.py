@@ -77,7 +77,7 @@ def main():
     harness.prerequisites(build, ())
     for exe in gt.GUI:
         if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+            harness.unbuilt("%s is not built in %s" % (exe, build))
     import xdisplay
 
     base = os.path.expanduser("~/.cache")

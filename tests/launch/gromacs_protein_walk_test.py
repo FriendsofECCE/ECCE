@@ -61,7 +61,7 @@ def main():
     exes = ("mdoptimize", "mddynamics", "gmxprepare", "builder", "organizer")
     for exe in exes:
         if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+            harness.unbuilt("%s is not built in %s" % (exe, build))
     import xdisplay
 
     s = harness.Session(build, "gmxwalk", {"GROMACS": gmx}, local=True,

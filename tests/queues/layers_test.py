@@ -23,6 +23,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+import testbuild  # noqa: E402
 SKIP = 77
 failures = []
 
@@ -73,8 +75,7 @@ def main():
     args = ap.parse_args()
     exe = os.path.join(args.build, "configdump")
     if not os.path.exists(exe):
-        print("SKIP  needs %s" % exe)
-        return SKIP
+        return testbuild.missing("needs " + exe, any(a == "--build" or a.startswith("--build=") for a in sys.argv[1:]), SKIP)
 
     tmp = tempfile.mkdtemp(prefix="ecce-layers-")
     try:

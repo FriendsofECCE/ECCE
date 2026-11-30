@@ -68,7 +68,7 @@ def main():
     exes = ("mdprepare", "mdoptimize", "mdenergy", "mddynamics")
     for exe in exes:
         if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+            harness.unbuilt("%s is not built in %s" % (exe, build))
     import xdisplay
 
     s = harness.Session(build, "nwmdwalk", {"NWChem": nwchem}, local=True,
