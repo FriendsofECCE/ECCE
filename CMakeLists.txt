@@ -1481,6 +1481,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/offload_ctest_empty_test.py)
 endif()
 
+# #1302: a stopped or disconnected offload wrapper kills its remote job.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_offload_orphans
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/offload_orphans_test.py)
+  set_tests_properties(tools_offload_orphans PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 # gbsDAVConverter against its captured Perl run (#868).
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_gbsdav_converter

@@ -1,19 +1,48 @@
 #!/bin/bash
 # Runs on the offload host (sent by run-offload.sh).  $1 = ref, $2... = command.
 set -u
+# JOBID: set by run-offload.sh, so a cancel can find this job's process group
+# (never by tool name: that would kill other people's runs).
+JOBID=${JOBID:-local-$$}
+OFF=${OFF:-$HOME/ecce-offload}
+GRACE=${CANCEL_GRACE:-10}
+
+# Kill one job: its process group (recorded by the launcher below) and its
+# driver, TERM first and KILL after $GRACE seconds.
+cancel_job() {
+    local id=$1 pids= f pg dp i
+    dp=$(cat "$OFF/locks/job-$id" 2>/dev/null)
+    for f in $(grep -l "^job=$id\$" "$OFF"/locks/slot*.holder 2>/dev/null); do
+        pg=$(cat "${f%.holder}.pgid" 2>/dev/null)
+        [ -z "$pg" ] || pids="$pids -$pg"
+    done
+    [ -z "$dp" ] || pids="$pids $dp"
+    [ -n "$pids" ] || { echo "cancel: no job $id on $(hostname)"; return 0; }
+    kill -TERM -- $pids 2>/dev/null
+    for i in $(seq 1 "$GRACE"); do
+        kill -0 -- $pids 2>/dev/null || { echo "cancel: job $id stopped"; return 0; }
+        sleep 1
+    done
+    kill -KILL -- $pids 2>/dev/null
+    echo "cancel: job $id killed"
+}
+if [ "${1:-}" = --cancel ]; then cancel_job "$2"; exit 0; fi
+
 ref=$1; shift
 cmd=$1; shift
 # Set by run-offload.sh: OFF (work root), MODE (container|native), SLOTS, JOBS,
 # KEEP (build trees kept; 0 = all), BUILDWRAP (a prefix for ninja, e.g. srun
 # on a host whose CPUs are shared through Slurm).
-OFF=${OFF:-$HOME/ecce-offload}
 MODE=${MODE:-container}
-REPO_URL=https://github.com/FriendsofECCE/ECCE.git
+REPO_URL=${REPO_URL:-https://github.com/FriendsofECCE/ECCE.git}
 IMAGE=ecce-trixie-build
 SLOTS=${SLOTS:-2}
 JOBS=${JOBS:-6}
 KEEP=${KEEP:-0}
 mkdir -p "$OFF"/{src,wt,build,logs,locks,home,cache,tmp}
+echo $$ > "$OFF/locks/job-$JOBID"
+# The holder files go with a normal end, so a stale pgid is never signalled.
+trap 'rm -f "$OFF/locks/job-$JOBID"; [ "$(sed -n s/^pid=//p "$OFF/locks/slot${got:-0}.holder" 2>/dev/null)" = $$ ] && rm -f "$OFF/locks/slot$got".{holder,pgid}' EXIT
 
 safe=$(printf %s "$ref" | tr -c 'A-Za-z0-9._-' '_')
 stamp=$(date +%Y%m%d-%H%M%S)
@@ -23,6 +52,37 @@ exec 3>&1
 exec >"$log" 2>&1
 say() { echo "$@" >&3; }
 fail() { say "FAIL: $*  (log: $(hostname):$log)"; exit 1; }
+
+# A lost ssh connection reparents this driver: cancel the job then, or its
+# children keep the slot.  WATCH_INTERVAL=0 turns it off.
+if [ "${WATCH_INTERVAL:-5}" -gt 0 ]; then
+    ( ppid0=$PPID; drv=$$
+      while kill -0 $drv 2>/dev/null; do
+          sleep "${WATCH_INTERVAL:-5}"
+          [ "$(ps -o ppid= -p $drv 2>/dev/null | tr -d ' ')" = "$ppid0" ] && continue
+          echo "connection lost: cancelling job $JOBID"
+          cancel_job "$JOBID"; break
+      done ) >>"$log" 2>&1 8>&- 9>&- 3>&- &
+fi
+
+# A driver killed without cleanup leaves its job running, and that job holds
+# the ref and slot locks.  If the recorded holder pid is dead and its process
+# group is still the job's (the leader is the job's bash), kill the group.
+reclaim_stale() {
+    local f hp hg n=1
+    for f in "$OFF"/locks/slot*.holder; do
+        [ -e "$f" ] || continue
+        hp=$(sed -n 's/^pid=//p' "$f"); hg=$(cat "${f%.holder}.pgid" 2>/dev/null)
+        [ -n "$hp" ] && [ -n "$hg" ] && ! kill -0 "$hp" 2>/dev/null || continue
+        tr '\0' ' ' <"/proc/$hg/cmdline" 2>/dev/null | grep -q 'configure()' || continue
+        say "reclaiming $(basename "${f%.holder}") from dead holder pid $hp ($(tr '\n' ' ' <"$f"))"
+        echo "reclaiming $(basename "${f%.holder}") from dead holder pid $hp"
+        kill -KILL -- "-$hg" 2>/dev/null; : >"${f%.holder}.pgid"; n=0
+    done
+    [ $n -eq 1 ] || sleep 1
+    return 0
+}
+reclaim_stale
 
 # Per-ref lock: two jobs on one ref would share one build directory.
 exec 8>"$OFF/locks/ref-$safe"
@@ -34,9 +94,23 @@ while [ -z "$got" ]; do
     for i in $(seq 1 $SLOTS); do
         exec 9>"$OFF/locks/slot$i"
         if flock -n 9; then got=$i; break; fi
+        if reclaim_stale && flock -n 9; then got=$i; break; fi
     done
-    [ -n "$got" ] || { [ -n "${told:-}" ] || say "waiting: all $SLOTS slots busy"; told=1; sleep 15; }
+    if [ -z "$got" ]; then
+        if [ -z "${told:-}" ]; then
+            say "waiting: all $SLOTS slots busy"
+            for i in $(seq 1 $SLOTS); do
+                say "  slot $i held by: $(tr '\n' ' ' <"$OFF/locks/slot$i.holder" 2>/dev/null)"
+            done
+        fi
+        told=1; sleep ${SLOT_POLL:-15}
+    fi
 done
+printf 'pid=%s\njob=%s\nref=%s\ncmd=%s\nstart=%s\nclient=%s\n' \
+    $$ "$JOBID" "$ref" "$cmd $*" "$(date '+%F %T')" "${OFFLOAD_CLIENT:-${SSH_CLIENT:-local}}" \
+    >"$OFF/locks/slot$got.holder"
+pgfile=$OFF/locks/slot$got.pgid
+: >"$pgfile"
 
 # Source: one clone, one detached worktree per ref.
 (
@@ -73,7 +147,7 @@ if [ "$KEEP" -gt 0 ]; then
     ) 7>"$OFF/locks/git"
 fi
 avail=$(df -P -BG "$OFF" | awk 'NR==2 {sub("G","",$4); print $4}')
-[ "${avail:-0}" -ge 30 ] || fail "only ${avail}G free under $OFF (need 30G)"
+[ "${avail:-0}" -ge "${MINFREE_G:-30}" ] || fail "only ${avail}G free under $OFF (need ${MINFREE_G:-30}G)"
 temps() { command -v sensors >/dev/null && sensors 2>/dev/null | grep -E '^(Package|Core 0|CPU)' | tr -s ' ' | paste -sd ';' -; }
 echo "temperatures at start: $(temps)"
 wt=$OFF/wt/$safe
@@ -166,15 +240,18 @@ set -e'
 start=$(date +%s)
 # Inside the container the checkout, build dir and home are /work/*; native
 # hosts use the real paths.  Only the work root is ever written to.
+# The work runs in its own session; the launcher records the group id, so a
+# cancel kills exactly this job's processes.
+launch() { setsid -w bash -c 'echo $$ >"$1"; shift; exec "$@" 3>&-' launcher "$pgfile" "$@"; }
 if [ "$MODE" = container ]; then
-    podman run --rm --memory 12g --memory-swap 12g --userns=keep-id --shm-size 1g \
+    launch podman run --rm --memory 12g --memory-swap 12g --userns=keep-id --shm-size 1g \
         -e HOME=/work/home -e USER="$(id -un)" -e LOGNAME="$(id -un)" -e SRC=/work/src -e BLD=/work/build -e TERM=dumb \
         -e CTEST_OUTPUT_ON_FAILURE=1 \
         -v "$wt":/work/src -v "$bdir":/work/build -v "$OFF/home/$safe":/work/home \
         -w /work/src "$IMAGE" bash -c "$prelude
 $inner" bash "$@" </dev/null
 else
-    PATH=$PATH:/usr/sbin:/sbin HOME=$OFF/home/$safe SRC=$wt BLD=$bdir XDG_CACHE_HOME=$OFF/cache TMPDIR=$OFF/tmp \
+    launch env PATH=$PATH:/usr/sbin:/sbin HOME=$OFF/home/$safe SRC=$wt BLD=$bdir XDG_CACHE_HOME=$OFF/cache TMPDIR=$OFF/tmp \
         TERM=dumb CTEST_OUTPUT_ON_FAILURE=1 \
         bash -c "$prelude
 $inner" bash "$@" </dev/null

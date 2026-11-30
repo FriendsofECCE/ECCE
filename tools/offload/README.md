@@ -57,6 +57,18 @@ reachable the script exits 3 and says so; run the command locally then.
 Slots are `flock` files in `<work root>/locks`, so waiting jobs queue
 instead of failing. One job per ref at a time (the build dir is per ref).
 
+Stopping the wrapper (Ctrl-C, TaskStop, a closed terminal: INT/TERM/HUP) kills
+that job on the host, and only that job: the work runs in its own process
+group, recorded in `locks/slotN.pgid`, and the wrapper asks the host to
+`kill -TERM` that group (`-KILL` after 10 s). The job is named by a `JOBID` the
+wrapper passes; never `pkill ctest` by hand, it would kill other people's
+runs. If the connection is lost without a signal (the wrapper is `kill -9`ed,
+the network drops), a watchdog on the host notices its ssh parent is gone and
+does the same within 5 s. `locks/slotN.holder` records who holds a slot (pid,
+job, ref, command, start time, client `host:pid`); a waiting job prints it, and
+a slot whose holder pid no longer exists is reclaimed (its leftover process
+group is killed) with a line saying so. Test: ctest `tools_offload_orphans`.
+
 Packages for a native (non-container) host: the list in `Containerfile`, plus `gromacs
 python3-numpy python3-tqdm python3-gemmi quantum-espresso
 quantum-espresso-data-sssp libeigen3-dev libxc-dev lm-sensors smartmontools`.
