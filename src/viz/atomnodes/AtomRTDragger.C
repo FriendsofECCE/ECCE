@@ -379,7 +379,7 @@ void AtomRTDragger::reset()
     counter ++;
   }
 
-  m_center = ( 1./counter ) *m_center;
+  if (counter) m_center = ( 1./counter ) *m_center;  // none valid: no NaN centre
 
   SbVec3f  pt;
   float  radii = 1.0;

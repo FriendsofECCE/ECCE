@@ -151,7 +151,7 @@ bool AtomMoveCmd::execute()
         ball->m_center = ball->m_center + frag->getAtomCoordinates(at);
         counter ++;
       }
-      ball->m_center = ( 1./counter ) * ball->m_center;
+      if (counter) ball->m_center = ( 1./counter ) * ball->m_center;  // none valid: no NaN centre
 
       // get the radii
       SbVec3f  pt;

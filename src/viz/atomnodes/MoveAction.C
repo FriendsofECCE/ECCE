@@ -229,7 +229,7 @@ void MoveAction::jump_manip(SoAction *action, SoNode *node)
      new_center = new_center + frag->getAtomCoordinates(at);
      counter ++;
    }
-   new_center = ( 1./counter ) * new_center;
+   if (counter) new_center = ( 1./counter ) * new_center;  // none valid: no NaN centre
 
 
    // get the radii
