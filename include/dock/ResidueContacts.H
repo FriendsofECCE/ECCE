@@ -22,7 +22,10 @@ constexpr double kDistance = 4.5;    ///< ligand heavy atom to residue heavy ato
 std::vector<size_t> topByCount(const std::vector<int>& counts, size_t max = kMax);
 
 struct Residue { std::string name; int number = 0; char chain = ' '; };
-struct Contact { Residue residue; int contacts = 0; bool hbond = false; bool saltBridge = false; };
+struct Contact {
+  Residue residue; int contacts = 0; bool hbond = false; bool saltBridge = false;
+  bool saltBridgeUnjudged = false;   ///< this residue has no charge assignment (e.g. HEM)
+};
 
 /// Where the hydrogens behind the hydrogen-bond marks came from.
 enum class Hydrogens {
@@ -35,8 +38,9 @@ enum class Hydrogens {
 /// so 0 is not "neutral" unless the source said so: "none found" and "could not be
 /// judged" are different claims.
 enum class SaltBridges {
-  NotJudged,  ///< charges unknown for the ligand or a contacting residue (see saltBridgeNote)
-  Judged      ///< looked for; the marks (possibly none) are the answer
+  NotJudged,  ///< the ligand's charges are unknown (see saltBridgeNote)
+  Judged      ///< looked for; the marks (possibly none) are the answer, except on rows
+              ///< flagged saltBridgeUnjudged
 };
 
 /// Per-atom formal charges, same indexing as the elements; known[i] is false where the
@@ -44,7 +48,27 @@ enum class SaltBridges {
 struct Charges {
   std::vector<int> formal;
   std::vector<char> known;
+  std::string ligandNote;   ///< why the ligand's charges are unknown, names the atom
 };
+
+struct LigandBond { int i = 0, j = 0; double order = 1; };
+
+/// Formal charges of the ligand atoms from their bonding: q = bond-order sum minus the
+/// neutral valence (DockProtonator::normalValence, the rule that adds missing hydrogens,
+/// run the other way).  Known only when the ligand has hydrogens and every atom fits the
+/// rule: no metal, no element without a rule (P), no radical, and a 1.5 bond order must
+/// have a Kekule form.  A resonance pair (carboxylate, guanidinium) gets its group's
+/// charge on each member, since the bridge test only asks whether any member is near.
+/// formal is sized like elements; on false, why names the atom or the missing hydrogens.
+bool ligandFormalCharges(const std::vector<int>& elements, const std::vector<int>& ligand,
+                         const std::vector<LigandBond>& bonds, std::vector<int>& formal,
+                         std::string& why);
+
+/// Charges for ligandContacts: receptor atoms by residue (receptorCharge), ligand atoms
+/// from ligandFormalCharges.  names: PDB atom name per atom.
+Charges makeCharges(const std::vector<int>& elements, const std::vector<std::string>& names,
+                    const std::vector<int>& residueOf, const std::vector<Residue>& residues,
+                    const std::vector<int>& ligand, const std::vector<LigandBond>& bonds);
 
 /// Receptor side: true when the residue name is a standard amino acid (charges assigned
 /// at pH 7); q is then the formal charge of that atom (Asp OD1/OD2, Glu OE1/OE2 -1;
@@ -58,13 +82,15 @@ struct Result {
   std::string hydrogenNote;      ///< why None, or what was added
   SaltBridges saltBridges = SaltBridges::NotJudged;
   std::string saltBridgeNote;    ///< why NotJudged
+  std::string unjudgedResidues;  ///< "HEM401, ..." when Judged but some rows were not
 };
 
 constexpr double kSaltBridgeDistance = 4.0;  ///< charged receptor atom to opposite ligand atom, Angstrom
 
 /// "yes" or "no" (could not be judged), as `poses contacts` prints it.
 const char* saltBridgesWord(const Result& r);
-/// Legend text: "could not be judged" with the reason, empty when judged.
+/// Legend text: "could not be judged" with the reason; when only some residues could
+/// not be, names them; empty when everything was judged.
 std::string saltBridgeLegend(const Result& r);
 
 /// "yes", "added" or "no", as `poses contacts` prints it.

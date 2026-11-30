@@ -380,8 +380,15 @@ def main():
         labelled = re.search(r"labelled=(\d+) of (\d+) contacting", con[0]) if con else None
         ran += check(bool(labelled) and (displaced or int(labelled.group(1)) > 0),
                      "contacts reported with the truncation visible: " + (con[0][:100] if con else "absent"))
-        check(ran == (5 if displaced else 6),
-              "all %d pose-table checks ran (%d)" % (5 if displaced else 6, ran))
+        # #1295: the panel derives the ligand's charges from the stored bonding, so
+        # the hook must say either a count or why not (never a silent 0).
+        sbt = re.search(r"saltbridges=(\d+|unjudged)", con[0]) if con else None
+        ran += check(bool(sbt) and (sbt.group(1) != "unjudged" or
+                                    "salt bridges could not be judged (" in con[0]),
+                     "salt bridges reported as a count, or unjudged with the reason: " +
+                     (con[0][-160:] if con else "absent"))
+        check(ran == (6 if displaced else 7),
+              "all %d pose-table checks ran (%d)" % (6 if displaced else 7, ran))
         check("pocket" in shots, "the window was photographed")
         if "pocket" in shots:
             say("  screenshot: %s" % shots["pocket"])

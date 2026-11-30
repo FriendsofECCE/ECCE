@@ -1665,7 +1665,7 @@ void EnsemblePropertyPanel::ensureReference()
   p_refReady = true;
   p_ref = ResidueContacts::Reference();
   p_inElements.clear(); p_inXyz.clear(); p_inResidueOf.clear(); p_inResidues.clear();
-  p_inNames.clear();
+  p_inNames.clear(); p_inBonds.clear();
   p_multiChain = false;
   if (p_members.empty()) { p_ref.why = "the pose and the input structure do not have matching atoms"; return; }
   ICalculation *ic = dynamic_cast<ICalculation*>(getCalculation());
@@ -1698,6 +1698,12 @@ void EnsemblePropertyPanel::ensureReference()
       p_inResidueOf.push_back(ri);
     }
     p_multiChain = chains.size() > 1;
+    std::unique_ptr<IBondList> bl(in->bondIndices());
+    for (size_t b = 0; bl && b < bl->mnumBonds; b++) {
+      ResidueContacts::LigandBond lb;
+      lb.i = bl->matomIndices[2*b]; lb.j = bl->matomIndices[2*b+1]; lb.order = bl->mbondOrders[b];
+      p_inBonds.push_back(lb);
+    }
   }
   const Geometry& pose = geometry(p_members.front().rank);
   p_ref = ResidueContacts::inputReference(ic ? searchBox(ic) : ResidueContacts::Box(),
@@ -1733,9 +1739,15 @@ const ResidueContacts::Result& EnsemblePropertyPanel::contactsFor(int rank)
   ensureReference();
   ResidueContacts::Result r;
   const Geometry& g = geometry(rank);
-  if (g.elements == p_inElements)
+  if (g.elements == p_inElements) {
+    // Charges from the stored bonding, as the stored fragment carries no formal charge.
+    const vector<int> lig = ligandAtoms();
+    const ResidueContacts::Charges ch = ResidueContacts::makeCharges(
+        g.elements, p_inNames, p_inResidueOf, p_inResidues, lig, p_inBonds);
     r = ResidueContacts::ligandContactsAddingH(g.elements, g.xyz, p_inResidueOf, p_inResidues,
-          p_inNames, ligandAtoms(), HydrogenBondsCmd::maxDistance(), HydrogenBondsCmd::maxAngle());
+          p_inNames, lig, HydrogenBondsCmd::maxDistance(), HydrogenBondsCmd::maxAngle(),
+          ResidueContacts::kDistance, &ch);
+  }
   return p_contacts[rank] = r;
 }
 
@@ -1747,7 +1759,7 @@ string EnsemblePropertyPanel::contactCell(int rank)
     if (!out.empty()) out += " ";
     if (p_multiChain && c.residue.chain != ' ') out += string(1, c.residue.chain) + ":";
     out += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "") +
-                (c.saltBridge ? "+" : "");
+                (c.saltBridge ? "+" : "") + (c.saltBridgeUnjudged ? "?" : "");
   }
   return out;
 }
@@ -1801,7 +1813,7 @@ void EnsemblePropertyPanel::updateRefNote()
                         "so a symmetric ring flip reads higher than it is."
                       : "RMSD to input not shown: " + p_ref.why + ".";
   t += "  Contacts of pose " + std::to_string(rank) + ": " + contactStatus(rank) +
-       "; * = hydrogen bond, + = salt bridge.";
+       "; * = hydrogen bond, + = salt bridge, ? = salt bridge not judged for that residue.";
   p_refNote->SetLabel(wxString::FromUTF8(t.c_str()));
   p_refNote->Wrap(std::max(300, GetClientSize().x - 20));
 }
@@ -1821,7 +1833,7 @@ void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
     if (col == p_rmsdCol) tip = rmsdTip(rank);
     else if (col == p_contactCol)
       tip = "Receptor residues with a ligand heavy atom within 4.5 A, most contacts first, at most " +
-            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 A of an opposite formal charge). " + contactStatus(rank);
+            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 A of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " + contactStatus(rank);
   }
   over->SetToolTip(wxString::FromUTF8(tip.c_str()));
 }

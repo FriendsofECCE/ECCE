@@ -394,6 +394,17 @@ int DockProtonator::addPolarHydrogens(DockMol& mol)
 int DockProtonator::completePolarHydrogens(DockMol& mol)
 { return addPolarH(mol, false); }
 
+int DockProtonator::normalValence(int z)
+{
+  switch (z) {
+    case 1: case 9: case 17: case 35: case 53: return 1;
+    case 8: case 16: return 2;
+    case 7: return 3;
+    case 6: return 4;
+    default: return 0;
+  }
+}
+
 static int addPolarH(DockMol& mol, bool byTemplate)
 {
   int n0 = mol.numAtoms();
@@ -423,7 +434,7 @@ static int addPolarH(DockMol& mol, bool byTemplate)
 
     int need = 0; bool sp2 = true;
     if (!byTemplate) {
-      int want = (a.z == 7) ? 3 : 2;
+      const int want = DockProtonator::normalValence(a.z);
       need = want - mol.valence(i) + a.formalCharge;
       // An aromatic ring atom's missing bond order is the ring's, not a
       // hydrogen's: only a five-ring N-H is a real donor here.

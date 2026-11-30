@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <functional>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -44,6 +46,144 @@ bool receptorCharge(const std::string& res, const std::string& atom, int& q)
   else if (res == "LYS" && atom == "NZ") q = 1;
   else if (res == "ARG" && (atom == "NE" || atom == "NH1" || atom == "NH2")) q = 1;
   return true;
+}
+
+bool ligandFormalCharges(const std::vector<int>& el, const std::vector<int>& ligand,
+                         const std::vector<LigandBond>& bonds, std::vector<int>& formal,
+                         std::string& why)
+{
+  const int n = (int)el.size();
+  formal.assign(n, 0);
+  std::vector<char> isLig(n, 0);
+  bool anyH = false;
+  for (int i : ligand)
+    if (i >= 0 && i < n) { isLig[i] = 1; anyH = anyH || el[i] == 1; }
+  auto label = [&](int i) { return DockMol::symbolFromElement(el[i]) + std::to_string(i + 1); };
+  if (!anyH) {
+    why = "the ligand has no hydrogens, so its charges cannot be told from its bonding";
+    return false;
+  }
+  for (int i = 0; i < n; i++)
+    if (isLig[i] && DockProtonator::normalValence(el[i]) == 0) {
+      why = "ligand atom " + label(i) + " has no valence rule for its element";
+      return false;
+    }
+
+  // Bond-order sum from integer bonds; 1.5 bonds are resolved below.
+  std::vector<int> fixedV(n, 0), nArom(n, 0);
+  std::vector< std::vector<int> > arom(n);
+  for (const LigandBond& b : bonds) {
+    if (b.order < 0.2 || b.i < 0 || b.j < 0 || b.i >= n || b.j >= n) continue;   // non-covalent
+    const int ends[2] = {b.i, b.j};
+    const bool isArom = std::fabs(b.order - 1.5) < 0.01;
+    const int whole = (int)std::lround(b.order);
+    if (!isArom && (std::fabs(b.order - whole) > 0.01 || whole < 1 || whole > 3)) {
+      const int e = isLig[b.i] ? b.i : b.j;
+      if (isLig[e]) { why = "ligand atom " + label(e) + " has a bond of order " + std::to_string(b.order); return false; }
+      continue;
+    }
+    for (int k = 0; k < 2; k++) {
+      if (!isLig[ends[k]]) continue;
+      if (isArom) { nArom[ends[k]]++; if (isLig[ends[1 - k]]) arom[ends[k]].push_back(ends[1 - k]); }
+      else fixedV[ends[k]] += whole;
+    }
+  }
+
+  auto allowed = [&](int z, int q) { return (z == 7 || z == 8 || z == 16) ? (q >= -1 && q <= 1) : q == 0; };
+  std::vector<char> seen(n, 0);
+  for (int start = 0; start < n; start++) {
+    if (!isLig[start] || seen[start]) continue;
+    std::vector<int> comp;
+    comp.push_back(start); seen[start] = 1;
+    for (size_t k = 0; k < comp.size(); k++)
+      for (int j : arom[comp[k]]) if (!seen[j]) { seen[j] = 1; comp.push_back(j); }
+    const int m = (int)comp.size();
+    std::map<int, int> loc;
+    for (int k = 0; k < m; k++) loc[comp[k]] = k;
+
+    // Every Kekule form of the 1.5 bonds (a double bond on a matched pair); keep the
+    // cheapest by charge, with a violation counting 100.  Forms of equal cost are the
+    // resonance forms of one group.
+    std::vector<int> d(m, -1), firstQ, varies(m, 0);
+    int best = 1 << 30, firstSum = 0, sumsDiffer = 0;
+    long nodes = 0;
+    bool tooBig = false;
+    std::function<void(int)> rec = [&](int k) {
+      if (tooBig) return;
+      if (++nodes > 300000) { tooBig = true; return; }
+      while (k < m && d[k] != -1) k++;
+      if (k == m) {
+        std::vector<int> q(m);
+        int cost = 0, sum = 0;
+        for (int a = 0; a < m; a++) {
+          const int at = comp[a];
+          q[a] = fixedV[at] + nArom[at] + d[a] - DockProtonator::normalValence(el[at]);
+          cost += allowed(el[at], q[a]) ? std::abs(q[a]) : 100;
+          sum += q[a];
+        }
+        if (cost < best) { best = cost; firstQ = q; firstSum = sum; sumsDiffer = 0; varies.assign(m, 0); }
+        else if (cost == best) {
+          for (int a = 0; a < m; a++) if (q[a] != firstQ[a]) varies[a] = 1;
+          if (sum != firstSum) sumsDiffer = 1;
+        }
+        return;
+      }
+      d[k] = 0; rec(k + 1); d[k] = -1;
+      for (int j : arom[comp[k]]) {
+        const int l = loc[j];
+        if (d[l] != -1) continue;
+        d[k] = d[l] = 1; rec(k + 1); d[k] = d[l] = -1;
+      }
+    };
+    rec(0);
+    if (tooBig) { why = "the ring system at ligand atom " + label(start) + " is too large to resolve"; return false; }
+    for (int a = 0; a < m; a++)
+      if (!allowed(el[comp[a]], firstQ[a])) {
+        const int at = comp[a];
+        why = "ligand atom " + label(at) + " does not fit a normal valence (bonds sum to " +
+              std::to_string(fixedV[at] + nArom[at] + (nArom[at] ? 1 : 0)) + ")";
+        return false;
+      }
+    if (sumsDiffer) {
+      why = "the aromatic bonds at ligand atom " + label(start) + " have no unique Kekule form";
+      return false;
+    }
+    int constSum = 0, nVar = 0;
+    for (int a = 0; a < m; a++) { if (varies[a]) nVar++; else constSum += firstQ[a]; }
+    const int group = firstSum - constSum;
+    if (nVar && std::abs(group) > 1) {
+      why = "the charge of the resonance group at ligand atom " + label(start) + " is ambiguous";
+      return false;
+    }
+    for (int a = 0; a < m; a++) formal[comp[a]] = varies[a] ? group : firstQ[a];
+  }
+  return true;
+}
+
+Charges makeCharges(const std::vector<int>& el, const std::vector<std::string>& names,
+                    const std::vector<int>& residueOf, const std::vector<Residue>& residues,
+                    const std::vector<int>& ligand, const std::vector<LigandBond>& bonds)
+{
+  const int n = (int)el.size();
+  Charges ch;
+  ch.formal.assign(n, 0);
+  ch.known.assign(n, 1);
+  std::vector<char> isLig(n, 0);
+  for (int i : ligand) if (i >= 0 && i < n) isLig[i] = 1;
+  for (int i = 0; i < n; i++) {
+    const int r = residueOf.size() == (size_t)n ? residueOf[i] : -1;
+    if (isLig[i] || r < 0 || r >= (int)residues.size() || names.size() != (size_t)n) continue;
+    int q = 0;
+    ch.known[i] = receptorCharge(residues[r].name, names[i], q);
+    ch.formal[i] = q;
+  }
+  std::vector<int> f;
+  if (ligandFormalCharges(el, ligand, bonds, f, ch.ligandNote)) {
+    for (int i : ligand) if (i >= 0 && i < n) ch.formal[i] = f[i];
+  } else {
+    for (int i : ligand) if (i >= 0 && i < n) ch.known[i] = 0;
+  }
+  return ch;
 }
 
 Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz,
@@ -108,7 +248,7 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
   }
 
   // Salt bridges.  Atoms past the charge vectors are hydrogens added for the analysis.
-  std::vector<char> sb(residues.size(), 0);
+  std::vector<char> sb(residues.size(), 0), sbUnjudged(residues.size(), 0);
   auto known = [&](int i) { return !charges || i >= (int)charges->known.size() || charges->known[i]; };
   auto formal = [&](int i) { return (charges && i < (int)charges->formal.size()) ? charges->formal[i] : 0; };
   if (!charges || charges->formal.size() != charges->known.size()) {
@@ -116,25 +256,26 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
   } else {
     for (int i : ligand)
       if (i >= 0 && i < n && el[i] > 1 && !known(i) && out.saltBridgeNote.empty())
-        out.saltBridgeNote = "the ligand's formal charges are not in its file "
-                             "(only SDF/MOL files carry them)";
-    for (int j = 0; j < n && out.saltBridgeNote.empty(); j++) {
+        out.saltBridgeNote = charges->ligandNote.empty()
+            ? "the ligand's formal charges are not in its file (only SDF/MOL files carry them)"
+            : charges->ligandNote;
+  }
+  if (out.saltBridgeNote.empty()) {
+    out.saltBridges = SaltBridges::Judged;
+    // A residue without a charge assignment is unjudged on its own row only.
+    for (int j = 0; j < n; j++) {
       const int r = residueOf[j];
-      if (isLig[j] || r < 0 || !counts[r] || touch[r] == 0 || known(j)) continue;
-      out.saltBridgeNote = "residue " + residues[r].name + std::to_string(residues[r].number) +
-                           " has no charge assignment";
+      if (isLig[j] || r < 0 || !counts[r] || touch[r] == 0 || known(j) || sbUnjudged[r]) continue;
+      sbUnjudged[r] = 1;
     }
-    if (out.saltBridgeNote.empty()) {
-      out.saltBridges = SaltBridges::Judged;
-      const double cs = kSaltBridgeDistance * kSaltBridgeDistance;
-      for (int i : ligand) {
-        const int qi = (i >= 0 && i < n && el[i] > 1) ? formal(i) : 0;
-        if (qi == 0) continue;
-        for (int j = 0; j < n; j++) {
-          const int r = residueOf[j];
-          if (isLig[j] || r < 0 || !counts[r] || sb[r] || el[j] <= 1) continue;
-          if (formal(j) * qi < 0 && d2(xyz, i, j) <= cs) sb[r] = 1;
-        }
+    const double cs = kSaltBridgeDistance * kSaltBridgeDistance;
+    for (int i : ligand) {
+      const int qi = (i >= 0 && i < n && el[i] > 1) ? formal(i) : 0;
+      if (qi == 0) continue;
+      for (int j = 0; j < n; j++) {
+        const int r = residueOf[j];
+        if (isLig[j] || r < 0 || !counts[r] || sb[r] || sbUnjudged[r] || el[j] <= 1) continue;
+        if (formal(j) * qi < 0 && d2(xyz, i, j) <= cs) sb[r] = 1;
       }
     }
   }
@@ -142,10 +283,15 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
   for (size_t r : topByCount(touch)) {
     Contact c;
     c.saltBridge = sb[r] != 0;
+    c.saltBridgeUnjudged = sbUnjudged[r] != 0;
     c.residue = residues[r];
     c.contacts = touch[r];
     c.hbond = hb[r] != 0;
     out.shown.push_back(c);
+    if (c.saltBridgeUnjudged) {
+      if (!out.unjudgedResidues.empty()) out.unjudgedResidues += ", ";
+      out.unjudgedResidues += c.residue.name + std::to_string(c.residue.number);
+    }
   }
   return out;
 }
@@ -162,7 +308,11 @@ const char* saltBridgesWord(const Result& r)
 
 std::string saltBridgeLegend(const Result& r)
 {
-  if (r.saltBridges == SaltBridges::Judged) return "";
+  if (r.saltBridges == SaltBridges::Judged) {
+    if (r.unjudgedResidues.empty()) return "";
+    return "salt bridges could not be judged for " + r.unjudgedResidues +
+           " (no charge assignment), marked ?";
+  }
   return "salt bridges could not be judged (" + r.saltBridgeNote + ")";
 }
 

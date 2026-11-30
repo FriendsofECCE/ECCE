@@ -147,6 +147,13 @@ class DockProtonator
      * and S get whatever hydrogens their valence is short of.
      */
     static int completePolarHydrogens(DockMol& mol);
+    /**
+     * Valence of the neutral atom (sum of bond orders, hydrogens included): the one rule
+     * behind completePolarHydrogens, which asks how many hydrogens are missing, and the
+     * formal charges derived from bonding (ResidueContacts), which ask the reverse.
+     * 0 where there is no rule (P, metals, ...).
+     */
+    static int normalValence(int z);
 };
 
 #endif

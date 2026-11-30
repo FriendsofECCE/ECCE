@@ -159,6 +159,7 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::vector<double> p_inXyz;
     std::vector<ResidueContacts::Residue> p_inResidues;
     std::vector<std::string> p_inNames;
+    std::vector<ResidueContacts::LigandBond> p_inBonds;   // stored input fragment's bonds
     bool p_multiChain = false;
     std::map<int, ResidueContacts::Result> p_contacts;
     int p_rmsdCol = -1, p_contactCol = -1;   // -1: not a docking table

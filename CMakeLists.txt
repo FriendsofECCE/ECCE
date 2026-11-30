@@ -2695,6 +2695,9 @@ set_tests_properties(dock_contacts_addh PROPERTIES
 add_executable(dock_saltbridge_test tests/dock/dock_saltbridge_test.C)
 target_link_libraries(dock_saltbridge_test PRIVATE eccedock)
 add_test(NAME dock_saltbridge COMMAND dock_saltbridge_test ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
+add_executable(dock_saltbridge_valence_test tests/dock/dock_saltbridge_valence_test.C)
+target_link_libraries(dock_saltbridge_valence_test PRIVATE eccedock)
+add_test(NAME dock_saltbridge_valence COMMAND dock_saltbridge_valence_test)
 
 # Structure-file readers and the Open Babel bridge (#1343).  The oracle and
 # bridge tests skip (77) where obabel is absent; the native one never does.
