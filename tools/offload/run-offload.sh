@@ -36,6 +36,8 @@ conf() {
       # auto never picks it.
       radium)    echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=5 CTEST_JOBS=2 KEEP=4 BUILDWRAP=nice\ -n\ 10 DISPLAY=:987' ;;
       beryllium) echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=16 CTEST_JOBS=4 KEEP=12 BUILDWRAP=nice\ -n\ 10 DISPLAY=:987 PATH=/opt/orca/orca_6_1_1_linux_x86-64_shared_openmpi418_nodmrg:$HOME/opt/xtb-git/bin:$HOME/opt/crest-git/bin:/usr/local/bin:/usr/bin:/bin' ;;
+      # Tests only (tests/tools/offload_orphans_test.py), with ECCE_OFFLOAD_SSH set.
+      localtest) echo "OFF=$ECCE_OFFLOAD_TEST_OFF MODE=native SLOTS=1 JOBS=1 KEEP=0 BUILDWRAP=" ;;
       *) echo "unknown host $1" >&2; return 1 ;;
     esac
 }
@@ -77,10 +79,28 @@ if [ "$host" = auto ]; then
     fi
     echo "offload host: $host" >&2
 fi
-envs=$(conf "$host")
+# JOBID names this job on the host, so a cancel kills its process group only.
+JOBID=$(date +%s)-$$-$RANDOM
+envs="$(conf "$host") JOBID=$JOBID OFFLOAD_CLIENT=$(hostname):$$"
 args=$(printf '%q ' "$@")
 # remote-run.sh is sent on stdin, so the host needs no checkout to start from.
-if [ "$host" = niobium ]; then
-    exec nice -n 19 bash -c "env $envs bash -s -- $args" < "$here/remote-run.sh"
-fi
-exec ssh -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 "$host" "env $envs bash -s -- $args" < "$here/remote-run.sh"
+SSH=${ECCE_OFFLOAD_SSH:-ssh}
+remote() {  # remote <script args>: run remote-run.sh on the host
+    if [ "$host" = niobium ]; then nice -n 19 bash -c "env $envs bash -s -- $*" < "$here/remote-run.sh"
+    else $SSH -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 "$host" "env $envs bash -s -- $*" < "$here/remote-run.sh"; fi
+}
+# A killed wrapper (TaskStop, Ctrl-C, closed terminal) must not leave the job
+# holding the host's slot: ask the host to kill this job's process group.
+cancel() {
+    trap '' INT TERM HUP
+    echo "offload: cancelling job $JOBID on $host" >&2
+    timeout 60 bash -c "$(declare -f remote); here=$here host=$host envs='$envs' SSH='$SSH'; remote --cancel $JOBID" >&2 || true
+    kill "$pid" 2>/dev/null
+    exit 130
+}
+trap cancel INT TERM HUP
+remote "$args" &
+pid=$!
+rc=0
+while :; do wait "$pid" && break; rc=$?; kill -0 "$pid" 2>/dev/null || break; done
+exit $rc
