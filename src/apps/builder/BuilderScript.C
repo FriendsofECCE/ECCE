@@ -151,6 +151,7 @@
 #include "tdat/LatticeDef.H"
 #include "tdat/Residue.H"
 #include "wxviz/MoleculeDataTable.H"
+#include "inv/ChemKit/ChemColor.H"
 #include "tdat/PropVector.H"
 #include "tdat/TBond.H"
 #include "tdat/Counterpoise.H"
