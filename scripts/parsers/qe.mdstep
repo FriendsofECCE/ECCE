@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -19,34 +19,26 @@
 #
 ################################################################################
 
-$| = 1;
+import sys
+from qe_parse import configure_streams, search, number, scalar
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
-my ($ekin, $temp, $const);
-while (<STDIN>) {
-  if (/kinetic energy \(Ekin\)\s*=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)/) {
-    $ekin = $1;
-  } elsif (/^\s*temperature\s*=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)\s*K/) {
-    $temp = $1;
-  } elsif (/Ekin \+ Etot \(const\)\s*=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)/) {
-    $const = $1;
-  }
-}
-exit(0) if (!defined($ekin) || !defined($temp) || !defined($const));
-foreach ($ekin, $temp, $const) { s/[Dd]/E/; }
-
-# pw.x prints Rydberg; ECCE energies are Hartree (1 Ry = 0.5 Hartree).
-my $te = $const * 0.5;
-my $ke = $ekin * 0.5;
-my $pe = ($const - $ekin) * 0.5;
-
-sub emit {
-  my ($name, $value, $units) = @_;
-  print "key: $name\nsize:\n1\nvalues:\n$value\nunits:\n$units\nEND\n";
-}
-emit("TEVEC", $te, "Hartree");
-emit("KEVEC", $ke, "Hartree");
-emit("PEVEC", $pe, "Hartree");
-emit("TEMPVEC", $temp, "Kelvin");
-exit(0);
+ekin = temp = const = None
+for line in sys.stdin.buffer:
+    m = search(rb'kinetic energy \(Ekin\)\s*=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)', line)
+    t = search(rb'^\s*temperature\s*=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)\s*K', line)
+    c = search(rb'Ekin \+ Etot \(const\)\s*=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)', line)
+    if m:
+        ekin = m[1]
+    elif t:
+        temp = t[1]
+    elif c:
+        const = c[1]
+if ekin is not None and temp is not None and const is not None:
+    # pw.x prints Rydberg; ECCE energies are Hartree (1 Ry = 0.5 Hartree).
+    scalar("TEVEC", number(const) * 0.5)
+    scalar("KEVEC", number(ekin) * 0.5)
+    scalar("PEVEC", (number(const) - number(ekin)) * 0.5)
+    scalar("TEMPVEC", temp.replace(b"D", b"E").replace(b"d", b"E"), "Kelvin")

@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -26,23 +26,12 @@
 #
 ################################################################################
 
-$| = 1;
+import sys
+from qe_parse import configure_streams, search, number, scalar
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
-$_ = <STDIN>;
-my $ry;
-if (/estimated scf accuracy\s*[<=]\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)/) {
-  $ry = $1;
-  $ry =~ s/[Dd]/E/;
-}
-exit(0) if (!defined($ry));
-
-my $hartree = $ry * 0.5;
-
-print "key: DELTAE\n";
-print "size:\n1\n";
-print "values:\n$hartree\n";
-print "units:\nHartree\n";
-print "END\n";
-exit(0);
+m = search(b'estimated scf accuracy\\s*[<=]\\s*(-?\\d+\\.?\\d*([EeDd][-+]?\\d+)?)', sys.stdin.buffer.readline())
+if m:
+    scalar("DELTAE", number(m[1]) * 0.5)

@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -32,37 +32,21 @@
 #
 ################################################################################
 
-$| = 1;
+import sys
+from qe_parse import configure_streams, search, number, scalar, remove, read_file
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
-$_ = <STDIN>;
-my $ry;
-if (/^!\s*total energy\s*=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)/) {
-  $ry = $1;
-  $ry =~ s/[Dd]/E/;
-}
-exit(0) if (!defined($ry));
-
-my $hartree = $ry * 0.5;
-my $paired = "";
-if ($runtype !~ /dynamics/i && -e "$key/qeStash.GEOMTRACE") {
-  foreach my $name ("GEOMTRACE", "LATTICEVEC") {
-    my $f = "$key/qeStash.$name";
-    if (open(my $fh, "<", $f)) {
-      local $/;
-      $paired .= <$fh>;
-      close($fh);
-    }
-    unlink($f);
-  }
-  $paired .= "key: TEVEC\nsize:\n1\nvalues:\n$hartree\nunits:\nHartree\nEND\n";
-}
-print $paired;
-
-print "key: TE\n";
-print "size:\n1\n";
-print "values:\n$hartree\n";
-print "units:\nHartree\n";
-print "END\n";
-exit(0);
+m = search(rb'^!\s*total energy\s*=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)',
+           sys.stdin.buffer.readline())
+if m:
+    import os
+    hartree = number(m[1]) * 0.5
+    if not search(rb'dynamics', runtype.encode("utf-8"), ignorecase=True) and os.path.exists(key + "/qeStash.GEOMTRACE"):
+        for name in ("GEOMTRACE", "LATTICEVEC"):
+            path = key + "/qeStash." + name
+            sys.stdout.buffer.write(read_file(path))
+            remove(path)
+        scalar("TEVEC", hartree)
+    scalar("TE", hartree)

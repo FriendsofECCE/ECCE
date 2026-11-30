@@ -110,11 +110,18 @@ def runApp(display, shots, wrapper, args, env, script, size, names,
     (exit status or None if killed, log text)."""
     scriptDir = tempfile.mkdtemp(prefix="qe-script-", dir=shots.tmp)
     scriptFile = os.path.join(scriptDir, "script")
+    if env["_HOOK"] == "ECCE_BUILDER_SCRIPT":
+        script = ["background 1 1 1"] + list(script)
     with open(scriptFile, "w") as handle:
         handle.write("\n".join(script) + "\n")
     environment = display.env()
     environment.update(env)
     environment[env["_HOOK"]] = scriptFile
+    if env["_HOOK"] == "ECCE_VIEWER_SCENE":
+        white = os.path.join(scriptDir, "white")
+        with open(white, "w") as handle:
+            handle.write("background 1 1 1\n")
+        environment["ECCE_BUILDER_SCRIPT"] = white
     del environment["_HOOK"]
     if environment.get("ECCE_VIEWER_SCENE_OUT") == "@":
         environment["ECCE_VIEWER_SCENE_OUT"] = scriptDir

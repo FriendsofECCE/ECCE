@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -37,49 +37,30 @@
 #
 ################################################################################
 
-$| = 1;
+import sys
+from qe_parse import configure_streams, search, scalar
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
-my $pressure;
-my @rows;
-
-while (<STDIN>) {
-  if (/total\s+stress.*P\s*=\s*(-?\d+\.?\d*)/) {
-    $pressure = $1;
-    next;
-  }
-
-  #  Six numbers: the tensor in Ry/bohr**3 then the same tensor in kbar.
-  #  Anchored on six so a row that somehow lost a column is rejected
-  #  rather than silently mixing the two unit systems.
-  if (/^\s*(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$/) {
-    push(@rows, [$4, $5, $6]);
-    last if (scalar(@rows) == 3);
-  }
-}
-
-#  Nine values or nothing.  STRESS is declared 3x3, and PropTable rejects
-#  a short vector outright -- see issue #108, where exactly that left the
-#  MO panel blank with no error anywhere.
-exit(0) if (scalar(@rows) != 3);
-
-print "key: STRESS\n";
-print "size:\n9\n";
-print "rowlabels:\nXX XY XZ YX YY YZ ZX ZY ZZ\n";
-print "values:\n";
-foreach my $row (@rows) {
-  print join(" ", @$row), "\n";
-}
-print "units:\nkbar\n";
-print "END\n";
-
-if (defined($pressure)) {
-  print "key: PRESSURE\n";
-  print "size:\n1\n";
-  print "values:\n$pressure\n";
-  print "units:\nkbar\n";
-  print "END\n";
-}
-
-exit(0);
+pressure, rows = None, []
+for line in sys.stdin.buffer:
+    m = search(rb'total\s+stress.*P\s*=\s*(-?\d+\.?\d*)', line)
+    if m:
+        pressure = m[1]
+        continue
+    # Six numbers: Ry/bohr**3 then kbar. Reject missing columns rather
+    # than silently mixing the two unit systems.
+    m = search(rb'^\s*(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+'
+               rb'(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$', line)
+    if m:
+        rows.append(b" ".join(m.groups()[3:]))
+        if len(rows) == 3:
+            break
+# Nine values or nothing: PropTable rejects a short 3x3 vector outright,
+# leaving the panel blank (see #108).
+if len(rows) == 3:
+    sys.stdout.buffer.write(b"key: STRESS\nsize:\n9\nrowlabels:\nXX XY XZ YX YY YZ ZX ZY ZZ\nvalues:\n" +
+                            b"\n".join(rows) + b"\nunits:\nkbar\nEND\n")
+    if pressure is not None:
+        scalar("PRESSURE", pressure, "kbar")
