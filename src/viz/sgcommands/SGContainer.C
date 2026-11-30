@@ -538,7 +538,12 @@ void SGContainer::createStyle( const DisplayDescriptor& dd, int pos)
    } else if (dd.getColorScheme() == "Residue Charge") {
       local = createResidueChargeColors(dd.get3ColorStyle(), new ChemColor);
    }
-   if (local != 0) styleNode->addChild(local);
+   if (local != 0) {
+      // A style's own colour node would otherwise draw its labels in the
+      // ChemColor default (white), not the current Foreground colour.
+      if (local != p_colors) copyLabelColors(local, p_colors);
+      styleNode->addChild(local);
+   }
 
    // Add a ref to the correct radii for this style
    if (dd.getStyle() == DisplayStyle::fromStyle(DisplayStyle::CPK)) {
@@ -1706,6 +1711,43 @@ SoPath *SGContainer::getSelectionPath(ChemSelection * esel, int index)
 ChemColor *SGContainer::getColorNode(void)
 {
    return p_colors;
+}
+
+/**
+ * Sets the atom, bond and residue label colours of the main colour node and of
+ * every style's own colour node, so labels follow the Foreground colour
+ * whatever the style is coloured by.
+ */
+void SGContainer::setLabelColor(float red, float green, float blue)
+{
+   p_colors->atomLabelColor.set1Value(0, red, green, blue);
+   p_colors->bondLabelColor.set1Value(0, red, green, blue);
+   p_colors->residueLabelColor.set1Value(0, red, green, blue);
+   for (ChemColor *cc : labelColorNodes())
+      if (cc != p_colors) copyLabelColors(cc, p_colors);
+}
+
+// The main node first, then each style's own colour node.
+std::vector<ChemColor*> SGContainer::labelColorNodes()
+{
+   std::vector<ChemColor*> nodes(1, p_colors);
+   for (int i = 0; i < p_dynamicStyles->getNumChildren(); i++) {
+      SoGroup *style = dynamic_cast<SoGroup*>(p_dynamicStyles->getChild(i));
+      ChemColor *cc = style && style->getNumChildren() > 0 ?
+         dynamic_cast<ChemColor*>(style->getChild(0)) : 0;
+      if (cc && cc != p_colors) nodes.push_back(cc);
+   }
+   return nodes;
+}
+
+void SGContainer::copyLabelColors(ChemColor *to, const ChemColor *from)
+{
+   to->atomLabelColor.set1Value(0, from->atomLabelColor[0]);
+   to->bondLabelColor.set1Value(0, from->bondLabelColor[0]);
+   to->residueLabelColor.set1Value(0, from->residueLabelColor[0]);
+   to->atomLabelColorBinding.setValue(from->atomLabelColorBinding.getValue());
+   to->bondLabelColorBinding.setValue(from->bondLabelColorBinding.getValue());
+   to->residueLabelColorBinding.setValue(from->residueLabelColorBinding.getValue());
 }
 
 /**
