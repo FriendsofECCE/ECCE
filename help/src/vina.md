@@ -108,6 +108,36 @@ of the Builder, one row per pose with a picture of it and its Vina score, best
 first, and in the Geometry Trace. There is no population column: a Boltzmann
 weight of an empirical score would not mean anything.
 
+### RMSD to the input and contacts
+
+Two columns follow the score.
+
+**RMSD to input (A)** is the heavy-atom RMSD of the pose's ligand against the
+structure the calculation started from. It is measured in place in the
+receptor's frame, with no fitting, because a best fit would make a pose that is
+flipped end for end, or sits in another subsite, look close to the crystal
+ligand. Atoms are compared in the order they were docked and there is no
+symmetry correction, so a symmetric ring flip reads higher than it is. (The
+column of the RMSD table below the poses is a different number: it is a best
+fit between selected poses and is headed **RMSD to selected (A)**.)
+
+The number means something only when the ligand started at the site. If the
+input ligand is not inside the search box, or the box holds fewer than 10
+receptor atoms, every row shows a dash instead, and the reason is shown as a
+tooltip on the cell and in the line under the table, for example "the ligand's
+input position is not in the search box". A ligand drawn in the Builder is the
+usual case. The exported .csv carries both `rmsd_to_input_angstrom` and
+`rmsd_to_input_status`.
+
+**Contacts** lists the receptor residues with a ligand heavy atom within
+4.5 A, the ones with most contacts first, at most 14, with the chain letter when
+the structure has more than one chain. Waters, ions and additives are left out.
+An asterisk marks a residue that makes a hydrogen bond to the ligand, with the
+same distance and angle as Tools > Hydrogen Bonds. If the structure has no
+hydrogens the angle cannot be tested, nothing is marked and the line under the
+table says "hydrogens not present - contacts only". When residues are left out
+it says how many, for example "labelled=14 of 19 contacting".
+
 ### Pose pictures and retained poses
 
 Each Structure thumbnail shows only the ligand pose as balls and sticks,

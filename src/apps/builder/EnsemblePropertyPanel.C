@@ -1,10 +1,16 @@
 #include <algorithm>
+#include "dock/ResidueContacts.H"
+#include "tdat/Fragment.H"
+#include "tdat/Residue.H"
+#include "tdat/TAtm.H"
+#include "viz/HydrogenBondsCmd.H"
 #include "tdat/PropVecString.H"
 #include <functional>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 
 #include <wx/button.h>
@@ -354,6 +360,15 @@ void EnsemblePropertyPanel::initialize()
     p_table->AppendColumn("Population (%)", wxLIST_FORMAT_RIGHT, 110);
   if (p_hasPatterns)
     p_table->AppendColumn(p_isSites ? "Environment" : "Coordination pattern", wxLIST_FORMAT_LEFT, 240);
+  if (isVina(getCalculation())) {
+    p_rmsdCol = p_table->GetColumnCount();
+    p_table->AppendColumn(wxString::FromUTF8("RMSD to input (Å)"), wxLIST_FORMAT_RIGHT, 130);
+    p_contactCol = p_table->GetColumnCount();
+    p_table->AppendColumn("Contacts", wxLIST_FORMAT_LEFT, 360);
+    // The list's rows live in a child window; mouse motion arrives there.
+    for (wxWindow *child : p_table->GetChildren())
+      child->Bind(wxEVT_MOTION, &EnsemblePropertyPanel::OnTableMotion, this);
+  }
   p_table->SetToolTip(p_population
       ? "One row per member, lowest energy first; click a column "
         "heading to sort and a row to show that structure; Ctrl/Shift selects "
@@ -368,6 +383,11 @@ void EnsemblePropertyPanel::initialize()
   p_table->Bind(wxEVT_LIST_ITEM_DESELECTED, &EnsemblePropertyPanel::OnRowSelected, this);
   p_table->Bind(wxEVT_LIST_COL_CLICK, &EnsemblePropertyPanel::OnColumn, this);
   GetSizer()->Add(p_table, 1, wxEXPAND|wxALL, 2);
+  if (p_rmsdCol >= 0) {
+    p_refNote = new wxStaticText(this, wxID_ANY, "");
+    GetSizer()->Add(p_refNote, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
+    updateRefNote();
+  }
   p_distinctText = new wxStaticText(this, wxID_ANY, "");
   p_distinctText->Hide();
   GetSizer()->Add(p_distinctText, 0, wxLEFT | wxRIGHT, 6);
@@ -375,7 +395,7 @@ void EnsemblePropertyPanel::initialize()
   p_key = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 90), wxLC_REPORT);
   p_key->AppendColumn("Member", wxLIST_FORMAT_RIGHT, 75);
   p_key->AppendColumn("Colour", wxLIST_FORMAT_LEFT, 85);
-  p_key->AppendColumn(wxString::FromUTF8("RMSD (Å)"), wxLIST_FORMAT_RIGHT, 100);
+  p_key->AppendColumn(wxString::FromUTF8("RMSD to selected (Å)"), wxLIST_FORMAT_RIGHT, 140);
   p_key->AssignImageList(new wxImageList(12, 12, false), wxIMAGE_LIST_SMALL);
   p_key->SetToolTip("Heavy atoms, matching atom indices; RMSD to the first selected member.");
   GetSizer()->Add(p_key, 0, wxEXPAND | wxALL, 5);
@@ -458,12 +478,17 @@ void EnsemblePropertyPanel::fillTable()
       p_table->SetItem(row, 3, wxString::Format("%.1f", m.pop));
     if (p_hasPatterns)
       p_table->SetItem(row, p_population ? 4 : 3, wxString::FromUTF8(m.pattern.c_str()));
+    if (p_rmsdCol >= 0) {
+      p_table->SetItem(row, p_rmsdCol, wxString::FromUTF8(rmsdCell(m.rank).c_str()));
+      p_table->SetItem(row, p_contactCol, wxString::FromUTF8(contactCell(m.rank).c_str()));
+    }
     p_table->SetItemData(row, m.rank);
     if (std::find(p_selection.begin(), p_selection.end(), m.rank) != p_selection.end())
       p_table->SetItemState(row, wxLIST_STATE_SELECTED,
                                                    wxLIST_STATE_SELECTED);
   }
   p_inSelect = false;
+  updateRefNote();
 }
 
 
@@ -503,6 +528,8 @@ void EnsemblePropertyPanel::refresh()
   p_pocketFragment = 0;   // new data: apply the pocket styles in full again
   clearOverlay();
   p_geometry.clear();
+  p_refReady = false;
+  p_contacts.clear();
   p_thumbnails.clear();
   p_imageIndex.clear();
   p_images->RemoveAll();
@@ -538,6 +565,7 @@ void EnsemblePropertyPanel::OnColumn(wxListEvent& event)
 {
   int col = event.GetColumn() - 1;
   if (col < 0) return;
+  if (p_rmsdCol >= 0 && event.GetColumn() >= p_rmsdCol) return;   // not sortable
   if (!p_population && col >= 2) col++;   // no population column
   p_sortUp = col == p_sortCol ? !p_sortUp : true;
   p_sortCol = col;
@@ -629,6 +657,9 @@ bool EnsemblePropertyPanel::exportCsv(const std::string& path) const
                        : "vina_score_kcal_per_mol",
           p_hasPatterns ? (p_isSites ? ",environment" : ",pattern") : "", p_fits.empty() ? "" :
           ",reference_rank,heavy_atom_rmsd_angstrom,colour");
+  // The status travels with the number so a spreadsheet cannot lose the caveat.
+  if (p_rmsdCol >= 0)
+    fprintf(out, ",rmsd_to_input_angstrom,rmsd_to_input_status,contacts,contacts_total");
   for (size_t i = 0; i < p_members.size(); i++) {
     const Member& m = p_members[i];
     if (p_population) fprintf(out, "%d,%.3f,%.2f", m.rank, m.de, m.pop);
@@ -647,6 +678,16 @@ bool EnsemblePropertyPanel::exportCsv(const std::string& path) const
         }
       }
       if (!selected) fprintf(out, ",,,");
+    }
+    if (p_rmsdCol >= 0) {
+      auto *self = const_cast<EnsemblePropertyPanel*>(this);
+      self->ensureReference();
+      string cell = self->rmsdCell(m.rank);
+      const string status = p_ref.ok ? "in place, atom order as docked, no symmetry correction"
+                                     : p_ref.why;
+      fprintf(out, ",%s,\"%s\"", p_ref.ok ? cell.c_str() : "", status.c_str());
+      const ResidueContacts::Result& c = self->contactsFor(m.rank);
+      fprintf(out, ",\"%s\",%d", self->contactCell(m.rank).c_str(), c.total);
     }
     fprintf(out, "\n");
   }
@@ -1539,4 +1580,204 @@ void EnsemblePropertyPanel::fitPocketCamera(const vector<const double*>& atoms)
             "pos=%.1f,%.1f,%.1f\n", ax, ay, az, p_pocketFit, pos[0], pos[1], pos[2]);
     fflush(stderr);
   }
+}
+
+// ---- RMSD to the input and contacting residues (#1294) -------------------
+
+namespace {
+// The deck's box is what the run searched; before a launch the stored settings are.
+ResidueContacts::Box searchBox(ICalculation *ic)
+{
+  ResidueContacts::Box box;
+  static const char *const keys[6] = {"center_x", "center_y", "center_z",
+                                      "size_x", "size_y", "size_z"};
+  double v[6];
+  int found = 0;
+  std::unique_ptr<std::istream> in(ic->getDataFile(JCode::PRIMARY_INPUT));
+  if (in) for (string line; std::getline(*in, line); )
+    for (int k = 0; k < 6; k++)
+      if (line.compare(0, strlen(keys[k]), keys[k]) == 0 && line.find('=') != string::npos) {
+        v[k] = atof(line.c_str() + line.find('=') + 1);
+        found |= 1 << k;
+      }
+  if (found != 63) {
+    std::unique_ptr<GUIValues> g(ic->guiparams());
+    auto num = [&](const char *key, double& out) {
+      GUIValue *x = g ? g->get(string("ES.Runtype.Vina.") + key) : 0;
+      if (!x || x->getValueAsString().empty()) return false;
+      out = atof(x->getValueAsString().c_str());
+      return true;
+    };
+    GUIValue *autoBox = g ? g->get("ES.Runtype.Vina.BoxAuto") : 0;
+    const bool manual = autoBox && autoBox->getValueAsString() == "0";
+    found = 0;
+    static const char *const names[6] = {"BoxCenterX", "BoxCenterY", "BoxCenterZ",
+                                         "BoxSizeX", "BoxSizeY", "BoxSizeZ"};
+    if (manual)
+      for (int k = 0; k < 6; k++) if (num(names[k], v[k])) found |= 1 << k;
+  }
+  if (found == 63) {
+    box.valid = true;
+    for (int k = 0; k < 3; k++) { box.centre[k] = v[k]; box.size[k] = v[k + 3]; }
+  }
+  return box;
+}
+}
+
+// Fetched once: the input fragment is a data-server round trip (see geometry()).
+void EnsemblePropertyPanel::ensureReference()
+{
+  if (p_refReady) return;
+  p_refReady = true;
+  p_ref = ResidueContacts::Reference();
+  p_inElements.clear(); p_inXyz.clear(); p_inResidueOf.clear(); p_inResidues.clear();
+  p_multiChain = false;
+  if (p_members.empty()) { p_ref.why = "the pose and the input structure do not have matching atoms"; return; }
+  ICalculation *ic = dynamic_cast<ICalculation*>(getCalculation());
+  std::unique_ptr<Fragment> in(getCalculation()->fragment());
+  if (in) {
+    std::map<const Residue*, int> index;
+    std::set<char> chains;
+    for (int i = 0; i < in->numAtoms(); i++) {
+      const TAtm *a = in->atomRef(i);
+      p_inElements.push_back(a->atomicNumber());
+      for (int k = 0; k < 3; k++) p_inXyz.push_back(a->coordinates()[k]);
+      const Residue *r = a->getResidue();
+      int ri = -1;
+      if (r) {
+        auto f = index.find(r);
+        if (f == index.end()) {
+          ResidueContacts::Residue x;
+          x.name = r->name();
+          while (!x.name.empty() && x.name.back() == ' ') x.name.pop_back();
+          x.number = r->number(); x.chain = r->chain();
+          chains.insert(x.chain);
+          f = index.insert(std::make_pair(r, (int)p_inResidues.size())).first;
+          p_inResidues.push_back(x);
+        }
+        ri = f->second;
+      }
+      p_inResidueOf.push_back(ri);
+    }
+    p_multiChain = chains.size() > 1;
+  }
+  const Geometry& pose = geometry(p_members.front().rank);
+  p_ref = ResidueContacts::inputReference(ic ? searchBox(ic) : ResidueContacts::Box(),
+                                          p_inElements, p_inXyz, pose.elements, ligandAtoms());
+  if (!p_ref.ok && p_ref.atoms.empty() && p_ref.why.empty())
+    p_ref.why = "the pose and the input structure do not have matching atoms";
+}
+
+static const char *const kEmDash = "\xe2\x80\x94";
+
+string EnsemblePropertyPanel::rmsdCell(int rank)
+{
+  ensureReference();
+  if (!p_ref.ok) return kEmDash;
+  char buf[32];
+  snprintf(buf, sizeof buf, "%.2f", ResidueContacts::rmsdInPlace(p_ref, geometry(rank).xyz, p_inXyz));
+  return buf;
+}
+
+string EnsemblePropertyPanel::rmsdTip(int rank)
+{
+  ensureReference();
+  if (!p_ref.ok) return p_ref.why;
+  return "Heavy atoms of the ligand, measured in place in the receptor frame with no "
+         "fitting, against the input structure. Atom order as docked; no symmetry "
+         "correction, so a symmetric ring flip reads higher than it is.";
+}
+
+const ResidueContacts::Result& EnsemblePropertyPanel::contactsFor(int rank)
+{
+  auto f = p_contacts.find(rank);
+  if (f != p_contacts.end()) return f->second;
+  ensureReference();
+  ResidueContacts::Result r;
+  const Geometry& g = geometry(rank);
+  if (g.elements == p_inElements)
+    r = ResidueContacts::ligandContacts(g.elements, g.xyz, p_inResidueOf, p_inResidues,
+          ligandAtoms(), HydrogenBondsCmd::maxDistance(), HydrogenBondsCmd::maxAngle());
+  return p_contacts[rank] = r;
+}
+
+string EnsemblePropertyPanel::contactCell(int rank)
+{
+  const ResidueContacts::Result& r = contactsFor(rank);
+  string out;
+  for (const ResidueContacts::Contact& c : r.shown) {
+    if (!out.empty()) out += " ";
+    if (p_multiChain && c.residue.chain != ' ') out += string(1, c.residue.chain) + ":";
+    out += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "");
+  }
+  return out;
+}
+
+string EnsemblePropertyPanel::contactStatus(int rank)
+{
+  const ResidueContacts::Result& r = contactsFor(rank);
+  string s = "labelled=" + std::to_string(r.shown.size()) + " of " +
+             std::to_string(r.total) + " contacting";
+  if (!r.hasHydrogens) s += "; hydrogens not present - contacts only";
+  return s;
+}
+
+string EnsemblePropertyPanel::rmsdInfo()
+{
+  ensureReference();
+  string out = string("reference=") + (p_ref.ok ? "yes" : "no");
+  out += " why=" + (p_ref.ok ? string("in place, no symmetry correction") : p_ref.why);
+  out += " heavy=" + std::to_string(p_ref.atoms.size());
+  if (!p_members.empty()) {
+    int first = p_members.front().rank;
+    for (const Member& m : p_members) first = std::min(first, m.rank);
+    out += " pose1=" + rmsdCell(first);
+  }
+  for (const Member& m : p_members)
+    out += " ; " + std::to_string(m.rank) + " " + rmsdCell(m.rank);
+  return out;
+}
+
+string EnsemblePropertyPanel::contactInfo(int rank)
+{
+  const ResidueContacts::Result& r = contactsFor(rank);
+  int hb = 0;
+  for (const ResidueContacts::Contact& c : r.shown) hb += c.hbond;
+  return "rank=" + std::to_string(rank) + " " + contactStatus(rank) + " hbonds=" +
+         std::to_string(hb) + " hydrogens=" + (r.hasHydrogens ? "yes" : "no") +
+         " residues=" + contactCell(rank);
+}
+
+void EnsemblePropertyPanel::updateRefNote()
+{
+  if (!p_refNote || p_members.empty()) return;
+  ensureReference();
+  const int rank = p_selRank > 0 ? p_selRank : p_members.front().rank;
+  string t = p_ref.ok ? "RMSD to input: in place, atom order as docked; no symmetry correction, "
+                        "so a symmetric ring flip reads higher than it is."
+                      : "RMSD to input not shown: " + p_ref.why + ".";
+  t += "  Contacts of pose " + std::to_string(rank) + ": " + contactStatus(rank) +
+       "; * = hydrogen bond.";
+  p_refNote->SetLabel(wxString::FromUTF8(t.c_str()));
+  p_refNote->Wrap(std::max(300, GetClientSize().x - 20));
+}
+
+void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
+{
+  event.Skip();
+  int flags = 0;
+  long col = -1;
+  wxWindow *over = dynamic_cast<wxWindow*>(event.GetEventObject());
+  if (!over) return;
+  const long row = p_table->HitTest(p_table->ScreenToClient(over->ClientToScreen(event.GetPosition())),
+                                    flags, &col);
+  string tip;
+  if (row >= 0 && col >= 0) {
+    const int rank = (int)p_table->GetItemData(row);
+    if (col == p_rmsdCol) tip = rmsdTip(rank);
+    else if (col == p_contactCol)
+      tip = "Receptor residues with a ligand heavy atom within 4.5 A, most contacts first, at most " +
+            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond. " + contactStatus(rank);
+  }
+  over->SetToolTip(wxString::FromUTF8(tip.c_str()));
 }
