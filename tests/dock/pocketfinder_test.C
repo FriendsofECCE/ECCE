@@ -89,6 +89,18 @@ static int real(const string& path)
     const Pocket& p = res.pockets[i];
     printf("  #%d score %.1f volume %.0f centre-to-ligand %.1f A, %d lining residues\n",
            (int)i + 1, p.score, p.volume, dist(p.centre, cen), (int)p.lining.size());
+    // Open question on kFacingMax: a flat cap of the most-contacting residues,
+    // or a cut relative to the best one, which would follow the pocket's size.
+    // Measured rather than argued; this changes nothing, it only reports.
+    int best = 0, flat = 0, half = 0;
+    for (const LiningResidue& l : p.lining) {
+      if (l.contacts > best) best = l.contacts;
+      if (l.facing) flat++;
+    }
+    for (const LiningResidue& l : p.lining)
+      if (best > 0 && l.contacts * 2 >= best) half++;
+    printf("     facing: flat cap %d, at least half of the best (%d points) %d\n",
+           flat, best, half);
   }
   CHECK(res.atomsIgnoredLigand >= (int)lig.size(), "ligand not ignored (%d)", res.atomsIgnoredLigand);
   CHECK(!res.pockets.empty(), "no pockets in 1iep");
