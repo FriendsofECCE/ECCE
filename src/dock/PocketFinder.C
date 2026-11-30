@@ -2,6 +2,7 @@
 
 #include "tdat/Fragment.H"
 #include "tdat/LigandSelect.H"
+#include "dock/ResidueContacts.H"
 #include "tdat/LinkCellList.H"
 #include "tdat/Residue.H"
 #include "tdat/TAtm.H"
@@ -301,11 +302,11 @@ Result findPockets(const Fragment& frag, const Options& opt)
       // Every residue within liningDistance of any point is lining (58 on 1IEP), but the
       // wall behind the cavity touches only a few points; the residues touching most of
       // them are the ones that face it.
-      vector<LiningResidue*> byContact;
-      for (LiningResidue& l : p.lining) byContact.push_back(&l);
-      std::stable_sort(byContact.begin(), byContact.end(),
-                [](const LiningResidue* a, const LiningResidue* b) { return a->contacts > b->contacts; });
-      for (size_t i = 0; i < byContact.size() && i < kFacingMax; i++) byContact[i]->facing = true;
+      {
+        vector<int> counts;
+        for (const LiningResidue& l : p.lining) counts.push_back(l.contacts);
+        for (size_t i : ResidueContacts::topByCount(counts, kFacingMax)) p.lining[i].facing = true;
+      }
       p.apolarFraction = seenAtom.empty() ? 0.0 : (double)apolar / seenAtom.size();
       std::sort(p.lining.begin(), p.lining.end(),
                 [](const LiningResidue& a, const LiningResidue& b) {

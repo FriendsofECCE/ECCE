@@ -65,7 +65,7 @@ struct Options {
 
 // Only the kFacingMax residues touching the most pocket points are drawn: the full
 // lining buries the cavity in colour.
-constexpr size_t kFacingMax = 14;
+constexpr size_t kFacingMax = 14;   // = ResidueContacts::kMax, the rule the Poses panel shares
 
 struct LiningResidue {
   std::string name;

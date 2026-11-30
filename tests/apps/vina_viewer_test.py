@@ -42,8 +42,13 @@ def check(ok, what):
     return ok
 
 
-def complexPdb(pdb, out):
-    """Chain A protein then the STI ligand; returns the ligand's atom range."""
+def shifted(line, dx):
+    return line[:30] + "%8.3f" % (float(line[30:38]) + dx) + line[38:]
+
+
+def complexPdb(pdb, out, displace=0.0):
+    """Chain A protein then the STI ligand; returns the ligand's atom range.
+    displace moves the ligand that many A along x (the input position only)."""
     rec, lig = [], []
     for line in open(pdb):
         if len(line) < 22 or line[21] != "A":
@@ -52,9 +57,12 @@ def complexPdb(pdb, out):
             rec.append(line)
         elif line.startswith("HETATM") and line[17:20] == "STI":
             lig.append(line)
+    centre = [sum(float(l[30 + 8 * k:38 + 8 * k]) for l in lig) / len(lig) for k in range(3)]
+    if displace:
+        lig = [shifted(l, displace) for l in lig]
     with open(out, "w") as f:
         f.writelines(rec + lig + ["END\n"])
-    return len(rec) + 1, len(rec) + len(lig)
+    return len(rec) + 1, len(rec) + len(lig), centre
 
 
 def ask(cmdfile, logpath, proc, cmd, asked, seconds=180):
@@ -78,6 +86,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
     ap.add_argument("--pdb", default=os.path.join(REPO, "tests", "dock", "fixtures", "1iep.pdb"))
+    ap.add_argument("--case", choices=("redock", "displaced"), default="redock",
+                    help="redock: the ligand comes in at its crystal position; displaced: "
+                         "it is moved out of a hand-set search box (#1294)")
     ap.add_argument("--png")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
@@ -117,7 +128,8 @@ def main():
     os.makedirs(work, exist_ok=True)
     os.makedirs(rundir, exist_ok=True)
     cplx = os.path.join(work, "1iep-a.pdb")
-    first, last = complexPdb(args.pdb, cplx)
+    displaced = args.case == "displaced"
+    first, last, site = complexPdb(args.pdb, cplx, 60.0 if displaced else 0.0)
     ligand = "%d-%d" % (first, last)
     say("  ligand atoms %s" % ligand)
 
@@ -153,13 +165,38 @@ def main():
                 time.sleep(12)
                 say("    runtype -> %s" % ask(cmdfile, logpath, proc,
                                               "runtype Docking (Vina)", asked))
-                for key, val in (("ES.Runtype.Docking.LigandAtoms", ligand),
-                                 ("ES.Runtype.Vina.BoxAuto", "1"),
+                # Choosing the run type starts a values-only dialog whose batch of
+                # every widget's default arrives asynchronously and overwrites what
+                # `detail` set meanwhile (BoxAuto back to 1).  Wait for it to land.
+                landed = ""
+                for _ in range(60):
+                    landed = ask(cmdfile, logpath, proc, "details ES.Runtype.Vina.BoxAuto", asked, 30) or ""
+                    if "ES.Runtype.Vina.BoxAuto=" in landed:
+                        break
+                    time.sleep(1)
+                check("ES.Runtype.Vina.BoxAuto=" in landed,
+                      "the run type dialog's values reached the editor: " + landed)
+                time.sleep(3)
+                # displaced: a box on the real site, which the input ligand is not in.
+                boxset = (("ES.Runtype.Vina.BoxAuto", "0"),
+                          ("ES.Runtype.Vina.BoxCenterX", "%.1f" % site[0]),
+                          ("ES.Runtype.Vina.BoxCenterY", "%.1f" % site[1]),
+                          ("ES.Runtype.Vina.BoxCenterZ", "%.1f" % site[2]),
+                          ("ES.Runtype.Vina.BoxSizeX", "26"),
+                          ("ES.Runtype.Vina.BoxSizeY", "26"),
+                          ("ES.Runtype.Vina.BoxSizeZ", "26")) if displaced else (
+                          ("ES.Runtype.Vina.BoxAuto", "1"),)
+                for key, val in (("ES.Runtype.Docking.LigandAtoms", ligand),) + boxset + (
                                  ("ES.Runtype.Vina.BoxMargin", "5"),
                                  ("ES.Runtype.Vina.Exhaustiveness", "4"),
                                  ("ES.Runtype.Vina.NumPoses", "4"),
                                  ("ES.Runtype.Vina.Seed", "7")):
                     ask(cmdfile, logpath, proc, "detail %s %s" % (key, val), asked)
+                held = ask(cmdfile, logpath, proc, "details ES.Runtype.Vina.Box", asked) or ""
+                say("    box held before Save: " + held)
+                if displaced and "BoxAuto=0" not in held:
+                    check(False, "the manual box was lost before Save: " + held)
+                    return 1
                 say("    save -> %s" % ask(cmdfile, logpath, proc, "save", asked, 300))
                 ask(cmdfile, logpath, proc, "quit", asked, 60)
             finally:
@@ -175,6 +212,11 @@ def main():
                     return open(os.path.join(root, fname), errors="replace").read()
             return ""
         deck = stored("vina.vinain")
+        if displaced:
+            # The box must really be the manual one, or this fixture tests nothing.
+            say("    deck box: " + " ".join(re.findall(r"^(?:center_\w|size_\w|#\| BOX_AUTO)\S*\s*=?\s*\S+", deck, re.M)))
+            if not check("#| BOX_AUTO=0" in deck, "the displaced fixture has a manual box in the deck"):
+                return 1
         check("center_x" in deck and "ligand" in deck,
               "the editor's Save wrote a real Vina config")
         check(re.search(r"^#\| RECEPTOR_ATOMS=1-\d+", deck, re.M) is not None and
@@ -204,6 +246,8 @@ def main():
             ["wait 8000",
              "background 1 1 1",
              "poses info",
+             "poses rmsdinfo",
+             "poses contacts 1",
              "poses select 1",
              "vinaboxinfo",
              "selectatoms " + ligand,
@@ -228,7 +272,8 @@ def main():
               "no Boltzmann population column for Vina")
         check(bool(infos) and "Vina score" in infos[0],
               "the score column is labelled Vina score")
-        if len(infos) > 1:
+        # The displaced case docks into empty space by design: no pocket to show.
+        if len(infos) > 1 and not displaced:
             thumbs = int(re.search(r"thumbs=(\d+)", infos[-1]).group(1))
             check(thumbs > 0, "%d pose thumbnails rendered" % thumbs)
             rh = int(re.search(r"rowheight=(\d+)", infos[-1]).group(1))
@@ -259,7 +304,11 @@ def main():
         foreground = [(i % 72, i // 72) for i, c in enumerate(pixels) if min(c) < 220]
         span = (max(x for x, y in foreground) - min(x for x, y in foreground),
                 max(y for x, y in foreground) - min(y for x, y in foreground)) if foreground else (0, 0)
-        check(len(set(pixels)) > 20 and 18 < span[0] < 70 and 12 < span[1] < 54
+        #  The colour count only has to rule out a flat ball; the span and the
+        #  foreground fraction are what catch an empty or filled thumbnail.
+        #  It was > 20 and a real pose measured exactly 20, so it failed on the
+        #  antialiasing of one orientation rather than on anything being wrong.
+        check(displaced or len(set(pixels)) > 12 and 18 < span[0] < 70 and 12 < span[1] < 54
               and len(foreground) < len(pixels) * 0.6,
               "ligand thumbnail: %d colours, span %s, %d foreground pixels" % (
                   len(set(pixels)), span, len(foreground)))
@@ -269,9 +318,46 @@ def main():
         # The box of a finished run is the deck's, in the shown pose's frame
         # (#1001): every ligand atom of the pose lies inside it.
         inside = re.search(r"ligand_inside=(\d+)/(\d+)", box[0]) if box else None
-        check(bool(inside) and inside.group(1) == inside.group(2) != "0",
+        check(displaced or bool(inside) and inside.group(1) == inside.group(2) != "0",
               "the drawn box contains the pose's ligand: %s" % (
                   inside.group(0) if inside else "absent"))
+        # Per-pose table (#1294).  A step that does nothing must fail, not pass
+        # (#1350, #1361): the hook answering at all is itself a check, and the
+        # number of checks that ran is compared with the number expected.
+        ran = 0
+        info = re.findall(r"poses rmsdinfo: (.*)", text)
+        ran += check(len(info) == 1, "poses rmsdinfo answered once: " + str(info))
+        check("unknown command" not in text and "bad vina command" not in text,
+              "no script line was skipped as an unknown command")
+        rows = [r.split() for r in (info[0].split(" ; ")[1:] if info else [])]
+        poses = len(re.findall(r" ; \d+ \|", infos[0])) if infos else 0
+        ran += check(poses > 0 and len(rows) == poses,
+                     "an RMSD cell for each of the %d poses (%d)" % (poses, len(rows)))
+        if displaced:
+            reason = "the ligand's input position is not in the search box"
+            ran += check(bool(info) and "reference=no" in info[0] and
+                         "why=" + reason + " heavy=" in info[0],
+                         "displaced ligand: reference=no with the exact reason")
+            ran += check(bool(rows) and all(r[1] == "\u2014" for r in rows),
+                         "an em dash in every row, none blank or a number")
+        else:
+            ran += check(bool(info) and "reference=yes" in info[0],
+                         "redocking: reference=yes: " + (info[0][:120] if info else "absent"))
+            pose1 = re.search(r"pose1=([\d.]+)", info[0]) if info else None
+            ran += check(bool(pose1) and float(pose1.group(1)) < 2.0,
+                         "pose 1 is within 2.0 A of the input, in place: %s" % (
+                             pose1.group(1) if pose1 else "absent"))
+            ran += check(bool(rows) and all(re.fullmatch(r"\d+\.\d+", r[1]) for r in rows),
+                         "a number in every row")
+        con = re.findall(r"poses contacts 1: (.*)", text)
+        # A pose docked into empty space legitimately has no receptor contacts
+        # (#1367), so only the redocked case requires a non-zero count; both
+        # still have to report the count at all.
+        labelled = re.search(r"labelled=(\d+) of (\d+) contacting", con[0]) if con else None
+        ran += check(bool(labelled) and (displaced or int(labelled.group(1)) > 0),
+                     "contacts reported with the truncation visible: " + (con[0][:100] if con else "absent"))
+        check(ran == (5 if displaced else 6),
+              "all %d pose-table checks ran (%d)" % (5 if displaced else 6, ran))
         check("pocket" in shots, "the window was photographed")
         if "pocket" in shots:
             say("  screenshot: %s" % shots["pocket"])
