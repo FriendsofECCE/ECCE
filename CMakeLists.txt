@@ -6514,6 +6514,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_vina_viewer_displaced PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
 
+  # #1295: salt bridges from a ligand with hydrogens and bond orders (an SDF
+  # added in the Builder), docked and read back through `poses contacts 1`.
+  add_test(NAME apps_vina_saltbridge
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/vina_saltbridge_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_vina_saltbridge PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
+
   # #1297: a structure added to a Vina calculation is placed clear of the
   # receptor and becomes the ligand; another code's Add Structure is unchanged.
   add_test(NAME apps_vina_add_ligand
