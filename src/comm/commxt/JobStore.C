@@ -3064,6 +3064,29 @@ static void gromacsMdAnalysisFallback(bool parsedMd)
   calcStoreData("MDSPEED", 1, file.c_str(), true);
 }
 
+// An import copies from its staging directory, which holds links to the
+// parse file and its companion only; the monitor found this file in the
+// import folder, so it is linked in beside them.  A sibling the monitor took
+// for the kept file (NWChem's methane.movecs for nwchem.movecs) gets the
+// kept name, the one the results read.
+static string importLink(const string& fileName)
+{
+  string name = fileName;
+  string keep;
+  const JCode* jc = calculation ? calculation->application() : 0;
+  string::size_type a = fileName.rfind('.');
+  if (jc != 0 && jc->get_string("RetainOutputFile", keep) && !keep.empty() &&
+      a != string::npos) {
+    string::size_type b = keep.rfind('.');
+    if (b != string::npos && keep.substr(b) == fileName.substr(a))
+      name = keep;
+  }
+  const string to = RCommand::quotePath(cpRemoteDir + "/" + name);
+  (void)localconn->exec("test -e " + to + " || ln -s " +
+                        RCommand::quotePath(cpImportDir + fileName) + " " + to);
+  return name;
+}
+
 void interactFile(char* fileData)
 {
   filesFlag = false;
@@ -3115,6 +3138,11 @@ void interactFile(char* fileData)
     //  GROMACS's binary results stay with the calculation, for the MD
     //  Analysis panel and ecce-gmxanalysis.
     dbStoreName = isGromacsResult(fileName);
+    if (cpImportDir != "") {
+      string name = importLink(fileName);
+      if (name != fileName && hostSize >= 0) gHostSize[name] = hostSize;
+      fileName = name;
+    }
   }
   string message = "File marked to copy from compute host: " + fileName;
   logMessage("eccejobmonitor", message); 

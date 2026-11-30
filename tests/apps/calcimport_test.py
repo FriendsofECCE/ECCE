@@ -94,7 +94,8 @@ def methaneWhy():
     if text is None:
         return "no stored run log for the methane import"
     lines = [l for l in text.splitlines()
-             if "movecs" in l or "MsgSendFile" in l or "results.h5" in l]
+             if "movecs" in l or "MsgSendFile" in l or "results.h5" in l
+             or "copy" in l.lower()]
     return "\n".join(lines) or "no movecs or results.h5 lines in the run log"
 
 failures = []
