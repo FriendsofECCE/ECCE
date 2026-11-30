@@ -1,4 +1,6 @@
 #include "dock/ResidueContacts.H"
+#include "dock/DockMol.H"
+#include "dock/DockPrep.H"
 #include "dock/HBondGeometry.H"
 #include "tdat/LigandSelect.H"
 
@@ -6,6 +8,7 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <stdexcept>
 
 namespace ResidueContacts {
 
@@ -38,7 +41,8 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
   if (xyz.size() < (size_t)3 * n || residueOf.size() != (size_t)n) return out;
   std::vector<char> isLig(n, 0);
   for (int i : ligand) if (i >= 0 && i < n) isLig[i] = 1;
-  for (int z : el) if (z == 1) out.hasHydrogens = true;
+  for (int z : el) if (z == 1) out.hydrogens = Hydrogens::Present;
+  if (out.hydrogens == Hydrogens::None) out.hydrogenNote = "the structure has no hydrogens";
 
   // Residues that can count: not water, ion or additive.
   std::vector<char> counts(residues.size(), 1);
@@ -62,7 +66,7 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
 
   // Hydrogen bonds between the ligand and each residue, from the shared geometry test.
   std::vector<char> hb(residues.size(), 0);
-  if (out.hasHydrogens) {
+  if (out.hydrogens != Hydrogens::None) {
     for (int h = 0; h < n; h++) {
       if (el[h] != 1) continue;
       int donor = -1;
@@ -95,6 +99,87 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
     c.hbond = hb[r] != 0;
     out.shown.push_back(c);
   }
+  return out;
+}
+
+const char* hydrogensWord(const Result& r)
+{
+  return r.hydrogens == Hydrogens::Present ? "yes" : r.hydrogens == Hydrogens::Added ? "added" : "no";
+}
+
+std::string hydrogenLegend(const Result& r)
+{
+  if (r.hydrogens == Hydrogens::Added)
+    return "hydrogens added for this analysis (receptor, placed here; not observed in the "
+           "structure), so a marked hydrogen bond is a geometry test on them";
+  if (r.hydrogens == Hydrogens::None)
+    return "hydrogens not present - contacts only (" + r.hydrogenNote + ")";
+  return "";
+}
+
+Result ligandContactsAddingH(const std::vector<int>& el, const std::vector<double>& xyz,
+                             const std::vector<int>& residueOf,
+                             const std::vector<Residue>& residues,
+                             const std::vector<std::string>& names,
+                             const std::vector<int>& ligand, double hbDist, double hbAngle,
+                             double distance)
+{
+  Result r = ligandContacts(el, xyz, residueOf, residues, ligand, hbDist, hbAngle, distance);
+  if (r.hydrogens != Hydrogens::None) return r;
+  const int n = (int)el.size();
+  if (n == 0 || xyz.size() < (size_t)3 * n || residueOf.size() != (size_t)n) return r;
+  if (names.size() != (size_t)n) {
+    r.hydrogenNote = "the structure has no hydrogens and no atom names to place them from";
+    return r;
+  }
+
+  std::vector<char> isLig(n, 0);
+  for (int i : ligand) if (i >= 0 && i < n) isLig[i] = 1;
+  DockMol mol;
+  for (int i = 0; i < n; i++) {
+    DockAtom a;
+    a.z = el[i]; a.x = xyz[3*i]; a.y = xyz[3*i+1]; a.zc = xyz[3*i+2];
+    const int ri = residueOf[i];
+    // The ligand gets no name and no residue so that no receptor template matches it.
+    if (!isLig[i] && ri >= 0) {
+      a.name = names[i];
+      a.resName = residues[ri].name;
+      a.resSeq = residues[ri].number;
+      a.chain = std::string(1, residues[ri].chain);
+    } else a.resName = "LIG";
+    mol.atoms.push_back(a);
+  }
+  mol.perceive(true);
+  int added = 0;
+  try { added = DockProtonator::addPolarHydrogens(mol); }
+  catch (const std::exception& e) {
+    r.hydrogenNote = std::string("placing hydrogens failed: ") + e.what();
+    return r;
+  }
+  if (added <= 0 || mol.numAtoms() != n + added) {
+    r.hydrogenNote = "no hydrogens could be placed on the receptor";
+    return r;
+  }
+  // The copy must still be these atoms, or the indices below mean nothing.
+  for (int i = 0; i < n; i++)
+    if (mol.atoms[i].z != el[i] || mol.atoms[i].x != xyz[3*i]) {
+      r.hydrogenNote = "hydrogen placement changed the atoms; analysis skipped";
+      return r;
+    }
+
+  std::vector<int> el2 = el, res2 = residueOf;
+  std::vector<double> xyz2 = xyz;
+  el2.resize(n + added, 1); res2.resize(n + added, -1);
+  for (int h = n; h < n + added; h++) {
+    xyz2.push_back(mol.atoms[h].x); xyz2.push_back(mol.atoms[h].y); xyz2.push_back(mol.atoms[h].zc);
+  }
+  for (const DockBond& b : mol.bonds) {
+    const int lo = std::min(b.i, b.j), hi = std::max(b.i, b.j);
+    if (hi >= n && lo < n) res2[hi] = residueOf[lo];
+  }
+  Result out = ligandContacts(el2, xyz2, res2, residues, ligand, hbDist, hbAngle, distance);
+  out.hydrogens = Hydrogens::Added;
+  out.hydrogenNote = std::to_string(added) + " receptor hydrogens";
   return out;
 }
 

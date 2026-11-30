@@ -1089,8 +1089,12 @@ the heavy-atom RMSD to the input structure, measured IN PLACE (no fit; atom
 order as docked, no symmetry correction). Without a reference (input ligand not
 in the search box, no box, mismatched atoms, no heavy atoms) every value is an
 em dash and `why` says which. `poses contacts <rank>` prints
-`labelled=<k> of <m> contacting hbonds=<h> hydrogens=yes|no residues=...`
-(4.5 A, top 14, `*` = hydrogen bond, only marked when hydrogens are present).
+`labelled=<k> of <m> contacting hbonds=<h> hydrogens=yes|added|no residues=...`
+(4.5 A, top 14, `*` = hydrogen bond). `yes`: the structure has hydrogens. `added`
+(#1295): it has none, so polar receptor hydrogens were placed on a copy for this
+analysis only (the calculation and poses are never changed) and the status text
+says "hydrogens added for this analysis"; ligand N-H donors are not judged then.
+`no`: none present and none could be placed; the status text gives the reason.
 The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,
 `contacts`, `contacts_total`. The key table's column is now "RMSD to selected".
 The panel's ligand (thumbnails, pocket view) is the one the job docked: a

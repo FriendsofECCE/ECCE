@@ -2684,6 +2684,14 @@ set_tests_properties(dock_split PROPERTIES SKIP_RETURN_CODE 77
 add_executable(dock_pose_split_test tests/dock/dock_pose_split_test.C)
 target_link_libraries(dock_pose_split_test PRIVATE eccedock)
 add_test(NAME dock_pose_split COMMAND dock_pose_split_test ${CMAKE_SOURCE_DIR})
+add_executable(dock_contacts_addh_test tests/dock/dock_contacts_addh_test.C)
+target_link_libraries(dock_contacts_addh_test PRIVATE eccedock eccetdat ecceutil)
+add_test(NAME dock_contacts_addh COMMAND dock_contacts_addh_test ${CMAKE_SOURCE_DIR})
+# The contact code reaches into ecceutil, which aborts without ECCE_HOME; the
+# scratch home keeps the run out of the real one.  No SKIP_RETURN_CODE: the
+# fixture is in the repository, so a run that cannot start is a failure.
+set_tests_properties(dock_contacts_addh PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockaddh;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dock-addh-home")
 
 # Structure-file readers and the Open Babel bridge (#1343).  The oracle and
 # bridge tests skip (77) where obabel is absent; the native one never does.
