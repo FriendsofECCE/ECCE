@@ -4,7 +4,7 @@ Full builds and `tests/teaching` take long enough to overload the developer
 machine. `run-offload.sh` runs them on NerdEgg, or on whichever of the user's two
 desktops (niobium, beryllium) is not in use.
 
-    tools/offload/run-offload.sh [--host nerdegg|niobium|beryllium|auto] <git ref> <command> [args]
+    tools/offload/run-offload.sh [--host nerdegg|niobium|beryllium|radium|auto] <git ref> <command> [args]
 
 `<git ref>` is a branch, `origin/<branch>` or a commit that is **already
 pushed to GitHub**: the host fetches from GitHub, not from this machine.
@@ -12,16 +12,23 @@ pushed to GitHub**: the host fetches from GitHub, not from this machine.
 | command | does |
 | --- | --- |
 | `build` | configure (first time only) and `ninja -k 0` |
-| `ctest [-R re ...]` | build, then `ctest -j --output-on-failure` |
+| `ctest [-R re ...]` | build, then `ctest -j --no-tests=error --output-on-failure` (a `-R` that matches nothing fails) |
 | `ctesti [-R re ...]` | as ctest, with this ref installed for the GUI tests (`apps_*` skip without an install) |
 | `teaching [args]` | build, then `tests/teaching/run_tests.py --jobs 4 [args]` |
 | `apps [args]` | build and install into the build dir, then `tests/apps/run_tests.py` |
 | `apptest <script.py [args] ...>` | the same install, then each named GUI test script against it, with the arguments that follow it (e.g. `tests/apps/examples_preparsed_test.py genchem`); the job fails when any script fails or skips. Scripts with a `--build` option need `--build /home/andy/ecce-offload/build/<hash>/bi` (their default, `build-cmake`, does not exist there) |
-| `run <cmd...>` | build, then any command in the checkout (`$SRC`; build tree `$BLD/b`) |
+| `clip [args]` | the same install, then `tests/apps/clip_test.py` |
+| `run <cmd...>` | build and install (tree `$BLD/bi`, install prefix `$BLD/install`), then any command in the checkout (`$SRC`) with `pipefail`: a `bash -c '...'` you pass runs as `bash -o pipefail -c`, and nothing it starts inherits the option |
+| `runraw <cmd...>` | configure only (`$BLD/b`, nothing built), then any command in the checkout, with `pipefail` |
+
+For `run`, `$BLD/bi` is the build tree, not `$BLD/b` (that one is for `build`,
+`ctest` and `teaching`). `pipefail` catches a failing step before a pipe, but
+not a failing step followed by a `;` command that succeeds: use `&&` or
+`set -e` in your own `bash -c`.
 
 The full log stays on the host (`<host>:.../logs/<time>-<ref>-<pid>.log`);
 only the last 25 lines and one `PASS:`/`FAIL:`/`SKIP:` line come back. The
-exit status is the command's (77 is SKIP). Examples:
+exit status is the command's (77 is SKIP); `apptest` with no `*.py` named fails. Examples:
 
     tools/offload/run-offload.sh origin/main build
     tools/offload/run-offload.sh wip/foo ctest -R 'parsers|tls_'
@@ -42,7 +49,7 @@ exit status is the command's (77 is SKIP). Examples:
 The `Containerfile` image (`MODE=container`) remains for a host whose system
 is older than the CI's Debian.
 
-Each host keeps the 8 most recent build trees (8-16 GB each) and removes older
+Each host keeps its `KEEP` most recent build trees (`conf` in `run-offload.sh`: 3 on NerdEgg and niobium, 4 radium, 12 beryllium; 8-16 GB each) and removes older
 ones before a job; a job refuses to start with less than 30 GB free. The CPU
 temperatures (`sensors`, package lm-sensors) are logged at the start and end
 of each job. A host that does not answer within 5 s is skipped; if none is
@@ -58,7 +65,7 @@ quantum-espresso-data-sssp libeigen3-dev libxc-dev lm-sensors smartmontools`.
 
 `<root>/src` is a shallow clone (`--depth 50`, fetching only `main` and the
 requested branch); `wt/<ref>` a detached worktree per ref; `build/<ref>` the
-persistent build tree (`b` normal, `bi` + `install` for `apps`), so a second
+persistent build tree (`b` for `build`/`ctest`/`teaching`/`runraw`, `bi` + `install` for `ctesti`/`apps`/`apptest`/`clip`/`run`), so a second
 run of a ref is incremental; `home/<ref>` is `$HOME` for the job (native
 hosts also set `XDG_CACHE_HOME`, `TMPDIR` under the root); `logs/`.
 
