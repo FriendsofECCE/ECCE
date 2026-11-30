@@ -2833,7 +2833,7 @@ void Fragment::deleteAtom(TAtm *atom)
 ///////////////////////////////////////////////////////////////////////////////
 void Fragment::deleteAtom(int index, bool renumber)
 { 
-  EE_ASSERT(index >= 0 && index < numAtoms(), EE_FATAL, "Range Error on Atom Index");
+  EE_ASSERT(index <= numAtoms(), EE_FATAL, "Range Error on Atom Index");
   TAtm* atom = p_atoms[index];
 
   // special case:  is this atom the first atom ptr in a residue?
