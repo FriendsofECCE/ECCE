@@ -1,3 +1,4 @@
+#include <climits>
 #include "util/LiveCount.H"
 #include "wx/wrapsizer.h"
 #include <algorithm>
@@ -9536,6 +9537,7 @@ void Builder::moveCB(void *userData, SoDragger *dragger)
     int cnt = dd->m_selected.size();
     for (int j=0 ; j < cnt  ; j++) {
       at = ((Fragment*)frag)->atomIndex(*( dd->m_selected[j]));
+      if (at == INT_MAX) continue;
       atom = frag->getAtomCoordinates(at);
       vec_t = dd->translation.getValue();
 

@@ -5155,6 +5155,21 @@ if(PYTHON3_EXECUTABLE)
       "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
       ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
   endif()
+  add_executable(viz_atom_index_guard tests/viz/atom_index_guard.C)
+  target_compile_definitions(viz_atom_index_guard PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(viz_atom_index_guard PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(viz_atom_index_guard PRIVATE ${_long_lines_viz_libs}
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  else()
+    target_link_libraries(viz_atom_index_guard PRIVATE
+      "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  endif()
+  add_test(NAME viz_atom_index_guard COMMAND viz_atom_index_guard)
+  set_tests_properties(viz_atom_index_guard PROPERTIES TIMEOUT 40
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=atomindex;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/atomindex-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/atomindex-cache")
   foreach(_reader basis properties trajectory text)
     add_test(NAME long_lines_${_reader} COMMAND ${PYTHON3_EXECUTABLE}
       ${CMAKE_SOURCE_DIR}/tests/long_lines/run_test.py
