@@ -10,7 +10,7 @@ int main()
   const char* sym[3] = {"O", "H", "H"};
   const double xyz[3][3] = {{0,0,0.1173}, {0,0.7572,-0.4692}, {0,-0.7572,-0.4692}};
   Fragment f;
-  for (int i = 0; i < 3; i++) f.addAtom(new TAtm(sym[i], xyz[i]));
+  for (int i = 0; i < 3; i++) f.addAtom(sym[i], xyz[i]);
 
   TPerTab tpt;
   double* r = f.covalentRadii();
