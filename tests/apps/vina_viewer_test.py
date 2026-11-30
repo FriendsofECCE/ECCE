@@ -84,7 +84,10 @@ def ask(cmdfile, logpath, proc, cmd, asked, seconds=180):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    # As the other app tests: an offload host's build is not build-cmake,
+    # and without this the run silently skips there instead of testing.
+    ap.add_argument("--build", default=os.environ.get(
+        "ECCE_TEST_BUILD", os.path.join(REPO, "build-cmake")))
     ap.add_argument("--pdb", default=os.path.join(REPO, "tests", "dock", "fixtures", "1iep.pdb"))
     ap.add_argument("--case", choices=("redock", "displaced"), default="redock",
                     help="redock: the ligand comes in at its crystal position; displaced: "
