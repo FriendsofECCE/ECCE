@@ -24,11 +24,24 @@ std::vector<size_t> topByCount(const std::vector<int>& counts, size_t max = kMax
 struct Residue { std::string name; int number = 0; char chain = ' '; };
 struct Contact { Residue residue; int contacts = 0; bool hbond = false; };
 
+/// Where the hydrogens behind the hydrogen-bond marks came from.
+enum class Hydrogens {
+  None,      ///< no hydrogen bond could be judged, none is marked (see hydrogenNote)
+  Present,   ///< in the structure as given
+  Added      ///< placed on a copy of the receptor for this analysis only
+};
+
 struct Result {
   std::vector<Contact> shown;    ///< at most kMax, best first
   int total = 0;                 ///< residues in contact, before the cap
-  bool hasHydrogens = false;     ///< false: no hydrogen bond could be judged, none is marked
+  Hydrogens hydrogens = Hydrogens::None;
+  std::string hydrogenNote;      ///< why None, or what was added
 };
+
+/// "yes", "added" or "no", as `poses contacts` prints it.
+const char* hydrogensWord(const Result& r);
+/// Legend text: says when a marked bond rests on hydrogens added here, not observed.
+std::string hydrogenLegend(const Result& r);
 
 /// elements/xyz: every atom of a pose (3 doubles each); residueOf: per atom an index
 /// into residues or -1; ligand: atom indices.  Waters, ions and additives (LigandSelect::
@@ -37,6 +50,17 @@ Result ligandContacts(const std::vector<int>& elements, const std::vector<double
                       const std::vector<int>& residueOf, const std::vector<Residue>& residues,
                       const std::vector<int>& ligand, double hbondMaxDist, double hbondMaxAngle,
                       double distance = kDistance);
+
+/// As ligandContacts, but a structure without hydrogens gets polar receptor hydrogens
+/// (DockProtonator, the code behind ecce-pdbqt) on a COPY, for the marks only; the
+/// inputs are never changed.  names: PDB atom name per atom.  If the placement fails
+/// the result is Hydrogens::None with the reason, never a silent "no hydrogen bonds".
+Result ligandContactsAddingH(const std::vector<int>& elements, const std::vector<double>& xyz,
+                             const std::vector<int>& residueOf,
+                             const std::vector<Residue>& residues,
+                             const std::vector<std::string>& names,
+                             const std::vector<int>& ligand, double hbondMaxDist,
+                             double hbondMaxAngle, double distance = kDistance);
 
 struct Box { bool valid = false; double centre[3] = {0, 0, 0}, size[3] = {0, 0, 0}; };
 

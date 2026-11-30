@@ -1665,6 +1665,7 @@ void EnsemblePropertyPanel::ensureReference()
   p_refReady = true;
   p_ref = ResidueContacts::Reference();
   p_inElements.clear(); p_inXyz.clear(); p_inResidueOf.clear(); p_inResidues.clear();
+  p_inNames.clear();
   p_multiChain = false;
   if (p_members.empty()) { p_ref.why = "the pose and the input structure do not have matching atoms"; return; }
   ICalculation *ic = dynamic_cast<ICalculation*>(getCalculation());
@@ -1675,6 +1676,9 @@ void EnsemblePropertyPanel::ensureReference()
     for (int i = 0; i < in->numAtoms(); i++) {
       const TAtm *a = in->atomRef(i);
       p_inElements.push_back(a->atomicNumber());
+      string nm = a->atomName();
+      nm.erase(std::remove(nm.begin(), nm.end(), ' '), nm.end());
+      p_inNames.push_back(nm);
       for (int k = 0; k < 3; k++) p_inXyz.push_back(a->coordinates()[k]);
       const Residue *r = a->getResidue();
       int ri = -1;
@@ -1730,8 +1734,8 @@ const ResidueContacts::Result& EnsemblePropertyPanel::contactsFor(int rank)
   ResidueContacts::Result r;
   const Geometry& g = geometry(rank);
   if (g.elements == p_inElements)
-    r = ResidueContacts::ligandContacts(g.elements, g.xyz, p_inResidueOf, p_inResidues,
-          ligandAtoms(), HydrogenBondsCmd::maxDistance(), HydrogenBondsCmd::maxAngle());
+    r = ResidueContacts::ligandContactsAddingH(g.elements, g.xyz, p_inResidueOf, p_inResidues,
+          p_inNames, ligandAtoms(), HydrogenBondsCmd::maxDistance(), HydrogenBondsCmd::maxAngle());
   return p_contacts[rank] = r;
 }
 
@@ -1752,7 +1756,8 @@ string EnsemblePropertyPanel::contactStatus(int rank)
   const ResidueContacts::Result& r = contactsFor(rank);
   string s = "labelled=" + std::to_string(r.shown.size()) + " of " +
              std::to_string(r.total) + " contacting";
-  if (!r.hasHydrogens) s += "; hydrogens not present - contacts only";
+  const string legend = ResidueContacts::hydrogenLegend(r);
+  if (!legend.empty()) s += "; " + legend;
   return s;
 }
 
@@ -1778,7 +1783,7 @@ string EnsemblePropertyPanel::contactInfo(int rank)
   int hb = 0;
   for (const ResidueContacts::Contact& c : r.shown) hb += c.hbond;
   return "rank=" + std::to_string(rank) + " " + contactStatus(rank) + " hbonds=" +
-         std::to_string(hb) + " hydrogens=" + (r.hasHydrogens ? "yes" : "no") +
+         std::to_string(hb) + " hydrogens=" + ResidueContacts::hydrogensWord(r) +
          " residues=" + contactCell(rank);
 }
 
