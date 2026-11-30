@@ -85,17 +85,32 @@ Result findPockets(const Fragment& frag, const Options& opt)
   vector<TAtm*> *all = frag.atoms();
   vector<bool> skip(all->size(), false);
   vector<bool> isWater(all->size(), false);
+  vector<bool> isLigand(all->size(), false);
   {
     for (size_t i = 0; i < all->size(); i++) {
       Residue *r = (*all)[i]->getResidue();
       if (r && LigandSelect::residueClass(r->name()) == LigandSelect::RES_WATER)
         isWater[i] = true;
     }
-    if (opt.ignoreLigands) {
-      for (const LigandSelect::Candidate& c : LigandSelect::ligandCandidates(frag))
-        if (c.cls == LigandSelect::RES_OTHER || c.cls == LigandSelect::RES_ADDITIVE)
-          for (int a : c.atomIndices) if (a >= 0 && a < (int)skip.size()) skip[a] = true;
-    }
+    for (const LigandSelect::Candidate& c : LigandSelect::ligandCandidates(frag))
+      if (c.cls == LigandSelect::RES_OTHER || c.cls == LigandSelect::RES_ADDITIVE)
+        for (int a : c.atomIndices) {
+          if (a < 0 || a >= (int)skip.size()) continue;
+          isLigand[a] = true;
+          if (opt.ignoreLigands) skip[a] = true;
+        }
+  }
+
+  // Polar heavy atoms, for the facing keep-rule (kFacingPolar).  The coordinates
+  // belong to the Fragment's atoms, which outlive this call.
+  vector<const double*> ligandPolar;
+  std::map<const Residue*, vector<const double*>> residuePolar;
+  for (size_t i = 0; i < all->size(); i++) {
+    int z = (*all)[i]->atomicNumber();
+    if (z != 7 && z != 8) continue;
+    if (isWater[i]) continue;
+    if (isLigand[i]) ligandPolar.push_back((*all)[i]->coordinates());
+    else if (Residue *r = (*all)[i]->getResidue()) residuePolar[r].push_back((*all)[i]->coordinates());
   }
 
   TPerTab tpt;
@@ -306,6 +321,25 @@ Result findPockets(const Fragment& frag, const Options& opt)
         vector<int> counts;
         for (const LiningResidue& l : p.lining) counts.push_back(l.contacts);
         for (size_t i : ResidueContacts::topByCount(counts, kFacingMax)) p.lining[i].facing = true;
+      // Kept on top of the cap: a lining residue in polar heavy-atom contact with the
+      // ligand faces the cavity however little of it it touches (see kFacingPolar).
+      // With no ligand there is nothing to be polar to and the cap alone applies.
+      if (!ligandPolar.empty()) {
+        const double pd2 = kFacingPolar * kFacingPolar;
+        for (size_t i = 0; i < order.size() && i < p.lining.size(); i++) {
+          if (p.lining[i].facing) continue;
+          auto it = residuePolar.find(order[i]);
+          if (it == residuePolar.end()) continue;
+          for (const double *a : it->second) {
+            bool done = false;
+            for (const double *b : ligandPolar) {
+              double dx = a[0]-b[0], dy = a[1]-b[1], dz = a[2]-b[2];
+              if (dx*dx + dy*dy + dz*dz <= pd2) { p.lining[i].facing = true; done = true; break; }
+            }
+            if (done) break;
+          }
+        }
+      }
       }
       p.apolarFraction = seenAtom.empty() ? 0.0 : (double)apolar / seenAtom.size();
       std::sort(p.lining.begin(), p.lining.end(),

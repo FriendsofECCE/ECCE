@@ -1012,7 +1012,10 @@ code) on a copy in another thread (progress bar after 0.5 s), lists the top 5
 (max 10) pockets in the detector's order with volume, enclosure and lining
 residues, preselects #1 and applies nothing (the selected pocket is drawn as magenta
 grid points in a see-through sphere, only the lining residues facing the cavity are selected in the viewer (the
-`kFacingMax` = 14 touching most pocket points, `LiningResidue::facing`; the listed
+`kFacingMax` = 14 touching most pocket points, plus any residue with an N or O within
+`kFacingPolar` = 3.5 A of a ligand N or O whatever its rank -- a heavy-atom contact, not a
+hydrogen bond, since the structures carry no hydrogens, and it names no interaction type;
+with no ligand in the file the cap alone applies -- `LiningResidue::facing`; the listed
 lining and `lining <n>` counts stay the full lining; `ecce-pockets` marks them `*`
 with the contact count), the
 camera frames it with 10 A around; pockets sharing at least half their grid points with

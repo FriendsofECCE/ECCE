@@ -66,6 +66,11 @@ struct Options {
 // Only the kFacingMax residues touching the most pocket points are drawn: the full
 // lining buries the cavity in colour.
 constexpr size_t kFacingMax = 14;   // = ResidueContacts::kMax, the rule the Poses panel shares
+// Kept on top of the cap: a residue with an N or O this close to a ligand N or O
+// faces the cavity however few points it touches.  A heavy-atom contact, not a
+// hydrogen bond, because crystal structures carry no hydrogens; it decides only
+// what is drawn and claims no interaction type.
+constexpr double kFacingPolar = 3.5;
 
 struct LiningResidue {
   std::string name;
