@@ -3,7 +3,7 @@
 
 The 1IEP chain A receptor is stored as a Vina calculation.  Benzoate, an SDF
 with hydrogens, bond orders and M CHG, is added through the Builder's Add
-Structure, then docked into a small box on Lys271 through the Calculation
+Structure, then docked into a 8 A box on Lys271 through the Calculation
 Editor and Launch.  The Builder's `poses contacts 1` must report
 saltbridges=N, N >= 1, with a Lys/Arg marked "+".  The same ligand without
 hydrogens must be reported unjudged, with the reason.
@@ -88,9 +88,9 @@ def dock(s, display, env, wrappers, work, rundir, receptor, sdf, tag):
                              ("ES.Runtype.Vina.BoxCenterX", "%.1f" % LYS271_NZ[0]),
                              ("ES.Runtype.Vina.BoxCenterY", "%.1f" % LYS271_NZ[1]),
                              ("ES.Runtype.Vina.BoxCenterZ", "%.1f" % LYS271_NZ[2]),
-                             ("ES.Runtype.Vina.BoxSizeX", "14"),
-                             ("ES.Runtype.Vina.BoxSizeY", "14"),
-                             ("ES.Runtype.Vina.BoxSizeZ", "14"),
+                             ("ES.Runtype.Vina.BoxSizeX", "8"),
+                             ("ES.Runtype.Vina.BoxSizeY", "8"),
+                             ("ES.Runtype.Vina.BoxSizeZ", "8"),
                              ("ES.Runtype.Vina.Exhaustiveness", "4"),
                              ("ES.Runtype.Vina.NumPoses", "4"),
                              ("ES.Runtype.Vina.Seed", "7")):
