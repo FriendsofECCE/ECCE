@@ -3,6 +3,7 @@
 //    lone small molecule must give none (an enclosure measure has an exact oracle)
 //  - 1iep (ABL kinase + imatinib): the ligand site is recovered once the
 //    ligand is ignored.  Exit 77 when the fixture is absent.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -89,6 +90,21 @@ static int real(const string& path)
     const Pocket& p = res.pockets[i];
     printf("  #%d score %.1f volume %.0f centre-to-ligand %.1f A, %d lining residues\n",
            (int)i + 1, p.score, p.volume, dist(p.centre, cen), (int)p.lining.size());
+    // Open question on kFacingMax: a flat cap of the most-contacting residues,
+    // or a cut relative to the best one, which would follow the pocket's size.
+    // Measured rather than argued; this changes nothing, it only reports.
+    int best = 0, flat = 0, half = 0;
+    for (const LiningResidue& l : p.lining) {
+      if (l.contacts > best) best = l.contacts;
+      if (l.facing) flat++;
+    }
+    for (const LiningResidue& l : p.lining)
+      if (best > 0 && l.contacts * 2 >= best) half++;
+    // The flat cap takes the most-contacting residues; the polar keep-rule adds any
+    // residue in N/O contact with the ligand, which is what `facing` now holds.
+    int cap = (int)std::min(p.lining.size(), kFacingMax);
+    printf("     facing: flat cap %d, at least half of the best (%d points) %d,"
+           " with keep-rule %d (+%d)\n", cap, best, half, flat, flat - cap);
   }
   CHECK(res.atomsIgnoredLigand >= (int)lig.size(), "ligand not ignored (%d)", res.atomsIgnoredLigand);
   CHECK(!res.pockets.empty(), "no pockets in 1iep");
@@ -110,6 +126,12 @@ static int real(const string& path)
   CHECK(covered >= (int)lig.size() / 2, "ligand-site pocket covers only %d of %d ligand atoms",
         covered, (int)lig.size());
   CHECK(site.lining.size() >= 8, "lining residues: %d", (int)site.lining.size());
+  // The hinge methionine touches too few pocket points to make the flat cap; it is
+  // drawn only because of the polar keep-rule, so this is the thing to pin.
+  bool met318 = false;
+  for (const LiningResidue& l : site.lining)
+    if (l.name == "MET" && l.number == 318 && l.facing) met318 = true;
+  CHECK(met318, "MET318 is not among the facing residues of the ligand pocket");
   return 0;
 }
 
