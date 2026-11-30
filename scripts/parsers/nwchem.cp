@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # $Source$
@@ -11,48 +11,29 @@
 # Description:
 #   Script used to output most of the NWChem Car-Parrinello scalar values
 #
-#   The change in the $key variable from database variable name to PID
-#   number means that the scalar variable names must now be identified
-#   by parsing the first line of text.
+#   The key argument is a PID, so identify scalar variable names from
+#   the first line of text.
 #
 ##############################################################################
 
-($key, $runtype, $category, $theory) = @ARGV;
+import sys
+from nwchem_parse import configure_streams, match, out
 
-# Force output to be flushed
-$| = 1;
+configure_streams()
+source = sys.stdin.buffer
 
-$_ = <STDIN>;
-$unit = "";
-if ( /total energy/ ) {
-  $propKey = "TECPVEC";
-  $unit = "units:\na.u.\n";
-} elsif ( /total kinetic/ ) {
-  $propKey = "KECPVEC";
-  $unit = "units:\na.u.\n";
-} elsif ( /potential energy/ ) {
-  $propKey = "PECPVEC";
-  $unit = "units:\na.u.\n";
-} elsif ( /electron kinetic/ ) {
-  $propKey = "EKCPVEC";
-  $unit = "units:\na.u.\n";
-} elsif ( /ion kinetic/ ) {
-  $propKey = "IKCPVEC";
-  $unit = "units:\na.u.\n";
-} elsif ( /time/ ) {
-  $propKey = "TIMECPVEC";
-  $unit = "units:\na.u.\n";
-} elsif ( /orbital gradient norm/ ) {
-  $propKey = "OGRADNORMCPVEC";
-  $unit = "units:\na.u.\n";
-} elsif ( /gradient norm/ ) {
-  $propKey = "GRADNORMCPVEC";
-  $unit = "units:\na.u.\n";
-}
-$value = <STDIN>;
-
-print "key: $propKey\n";
-print "size:\n1\n";
-print "values:\n$value\n";
-print "$unit";
-print "END\n";
+line = source.readline()
+key, unit = b"", b""
+for label, candidate in ((b"total energy", b"TECPVEC"),
+                         (b"total kinetic", b"KECPVEC"),
+                         (b"potential energy", b"PECPVEC"),
+                         (b"electron kinetic", b"EKCPVEC"),
+                         (b"ion kinetic", b"IKCPVEC"),
+                         (b"time", b"TIMECPVEC"),
+                         (b"orbital gradient norm", b"OGRADNORMCPVEC"),
+                         (b"gradient norm", b"GRADNORMCPVEC")):
+    if match(label, line):
+        key, unit = candidate, b"units:\na.u.\n"
+        break
+value = source.readline()
+out(b"key: %s\nsize:\n1\nvalues:\n%s\n%sEND\n" % (key, value, unit))

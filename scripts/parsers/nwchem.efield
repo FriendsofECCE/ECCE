@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # $Source$
@@ -13,42 +13,24 @@
 #
 ################################################################################
 
-# Force output to be flushed
-$| = 1;
+import sys
+from nwchem_parse import configure_streams, match, out, scientific, split
 
-# read the data from stdin:
-#
-  $labelLine = <STDIN>;
-  $natom = 0;
+configure_streams()
+source = sys.stdin.buffer
 
-  while (<STDIN>) {
-    last if (/^EField/);
-    if (/begin\%EField components/) {
-      $tline = <STDIN>;
-      chomp($tline);
-      $tline =~ s/^ *//;
-      $tline =~ s/ *$//;
-      @line = split(' +',$tline);
-      push(@values,@line);
-      $natom++;
-    }
-  }
-
-#
-# Print out the data in standard format.
-#
-  print "key: EFIELD\n";
-  print "size:\n";
-  print $natom . " 3\n";
-  print "rowlabels:\n";
-
-  for ($i=1;$i<=$natom;$i++) { print "$i "; }
-  print "\ncolumnlabels:\nX Y Z\n";
-  print "values:\n";
-  for ($i=0; $i<= $#values; $i++) {
-    printf("%.15e ",$values[$i]); 
-    if ($i % 3 == 2 ) { print "\n"; };
-  }
-  if ($i % 3 != 0 ) { print "\n"; };
-  print "units:\ne/Bohr**2\n";
-  print "END\n";
+source.readline()
+values, natom = [], 0
+for line in source:
+    if match(b'^EField', line):
+        break
+    if match(b'begin%EField components', line):
+        value = source.readline().rstrip(b"\n").strip(b" ")
+        values.extend(split(b" +", value))
+        natom += 1
+out(b"key: EFIELD\nsize:\n%d 3\nrowlabels:\n" % natom)
+for i in range(1, natom + 1):
+    out(b"%d " % i)
+out(b"\ncolumnlabels:\nX Y Z\nvalues:\n")
+scientific(values)
+out(b"units:\ne/Bohr**2\nEND\n")

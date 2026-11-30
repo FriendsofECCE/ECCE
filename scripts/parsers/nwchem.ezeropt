@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # $Source$
@@ -13,24 +13,19 @@
 #
 ##############################################################################
 
-# Force output to be flushed
-$| = 1;
+import sys
+from nwchem_parse import configure_streams, match, number, nv, out
 
-while (<STDIN>) {
-  if (! /task/ ) {
-    $value = $_;
-    last;
-  }
-}
+configure_streams()
+source = sys.stdin.buffer
 
-#    1 Hartree = 4.35974394e-18 Joule (NIST 2007)
-#    Avogadro's Constant = 6.02214179e23 atoms (NIST 2006)
-#    1 Joule = 4.184 Calorie
-#    1 Kcal/mol = 1.593601443e-3
-$value *=  1.593601451e-3; # convert kcal/mol -> Hartree
-
-print "key: EZEROPT\n";
-print "size:\n1\n";
-print "values:\n$value\n";
-print "units:\nHartree\n";
-print "END\n";
+value = b""
+for line in source:
+    if not match(b"task", line):
+        value = line
+        break
+# 1 Hartree = 4.35974394e-18 Joule (NIST 2007)
+# Avogadro's Constant = 6.02214179e23 atoms (NIST 2006)
+# 1 Joule = 4.184 Calorie; 1 Kcal/mol = 1.593601443e-3
+value = number(value) * 1.593601451e-3  # kcal/mol -> Hartree
+out(b"key: EZEROPT\nsize:\n1\nvalues:\n%s\nunits:\nHartree\nEND\n" % nv(value))

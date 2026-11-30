@@ -3313,6 +3313,12 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
   set_tests_properties(parsers_mopac_a_bytes PROPERTIES TIMEOUT 180)
 
+  add_test(NAME parsers_nwchem_a_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/nwchem_a_bytes_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_nwchem_a_bytes PROPERTIES TIMEOUT 300)
+
   add_test(NAME parsers_mopac_part_b
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/mopac_part_b_test.py
