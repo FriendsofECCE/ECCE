@@ -7,6 +7,7 @@
 #include <utility>
 #include <wx/bitmap.h>
 #include <wx/timer.h>
+#include "dock/DockSplit.H"
 #include "inv/SbLinear.H"
 #include "dock/ResidueContacts.H"
 
@@ -105,6 +106,8 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::string rmsdInfo();
     // "rank=<n> labelled=<k> of <m> contacting hbonds=<h> hydrogens=yes|no residues=...".
     std::string contactInfo(int rank);
+    // "atoms=<ranges> route=<how>" for the ligand the panel uses, for tests.
+    std::string ligandInfo();
 
   protected:
     virtual void initialize();
@@ -115,6 +118,7 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     struct Member { int rank; double de; double pop; std::string pattern; };
 
     std::vector<int> ligandAtoms();
+
     void showPocket();
 
     // Per-pose RMSD to the input and contacting residues (docking only, #1294).
@@ -177,6 +181,10 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::vector<int> p_selection;
     std::vector<std::string> p_fits;
     std::map<int, Geometry> p_geometry;
+    // The input fragment's elements and residues, read once for ligandAtoms().
+    std::vector<DockSplitAtom> p_inputAtoms;
+    bool p_inputRead = false;
+    std::string p_ligandRoute;
     std::map<int, wxBitmap> p_thumbnails;
     bool p_population = true;
     bool p_pocket = true;

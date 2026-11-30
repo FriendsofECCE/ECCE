@@ -530,6 +530,7 @@ void EnsemblePropertyPanel::refresh()
   p_geometry.clear();
   p_refReady = false;
   p_contacts.clear();
+  p_inputRead = false;
   p_thumbnails.clear();
   p_imageIndex.clear();
   p_images->RemoveAll();
@@ -1396,7 +1397,9 @@ vector<int> EnsemblePropertyPanel::ligandAtoms()
   string spec = v ? v->getValueAsString() : "";
   delete g;
   if (p_members.empty()) return out;
-  // The poses carry no residue names, so the element and size rules only.
+  // The poses carry no residue names; the stored input fragment has them in
+  // the job's atom order, which is what ai.vina split.  Without it (or when
+  // its atoms differ, e.g. added protons) the element and size rules apply.
   const Geometry& geo = geometry(p_members.front().rank);
   const int n = (int)geo.elements.size();
   vector<DockSplitAtom> atoms(n);
@@ -1404,8 +1407,39 @@ vector<int> EnsemblePropertyPanel::ligandAtoms()
     atoms[i].element = TPerTab().atomicSymbol(geo.elements[i]);
     atoms[i].x = geo.xyz[3*i]; atoms[i].y = geo.xyz[3*i+1]; atoms[i].z = geo.xyz[3*i+2];
   }
+  if (!p_inputRead) {
+    p_inputRead = true;
+    p_inputAtoms.clear();
+    std::unique_ptr<Fragment> in(getCalculation() ? getCalculation()->fragment() : 0);
+    for (int i = 0; in && i < in->numAtoms(); i++) {
+      TAtm *at = in->atomRef(i);
+      DockSplitAtom a;
+      a.element = at->atomicSymbol();
+      if (Residue *r = at->getResidue()) {
+        a.resName = r->name();
+        a.resNum = std::to_string(at->residueNumber());
+        a.chain = string(1, r->chain());
+      }
+      p_inputAtoms.push_back(a);
+    }
+  }
+  string why;
+  if (p_inputAtoms.empty()) why = "the stored input fragment is unavailable";
+  const bool resid = !p_inputAtoms.empty() && DockSplit::applyResidues(atoms, p_inputAtoms, &why);
+  p_ligandRoute = !spec.empty() ? "stored field" : resid ? "residue-aware split"
+                                : "fallback (element and size rules): " + why;
+  if (!resid)
+    fprintf(stderr, "[panel] Poses ligand: no residues for the split, so it may differ "
+            "from the molecule the job docked: %s\n", why.c_str());
   DockSplitResult r = DockSplit::split(atoms, spec);
   return r.ok ? r.ligand : out;
+}
+
+std::string EnsemblePropertyPanel::ligandInfo()
+{
+  p_ligandRoute.clear();
+  const vector<int> lig = ligandAtoms();
+  return "atoms=" + DockSplit::ranges(lig) + " route=" + p_ligandRoute;
 }
 
 void EnsemblePropertyPanel::setPocketView(bool on)

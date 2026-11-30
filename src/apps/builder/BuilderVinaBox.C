@@ -926,6 +926,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     if (w[1] == "note") return en->poseNote();
     if (w[1] == "rmsdinfo") return en->rmsdInfo();
     if (w[1] == "contacts" && w.size() == 3) return en->contactInfo(atoi(w[2].c_str()));
+    if (w[1] == "ligand") return en->ligandInfo();
     if (w[1] == "thumb" && w.size() == 4)
       return en->exportThumbnail(atoi(w[2].c_str()), w[3]) ? "ok" : "FAIL";
     if (w[1] == "info") {
