@@ -60,11 +60,12 @@ bool ligandFormalCharges(const std::vector<int>& el, const std::vector<int>& lig
     if (i >= 0 && i < n) { isLig[i] = 1; anyH = anyH || el[i] == 1; }
   auto label = [&](int i) { return DockMol::symbolFromElement(el[i]) + std::to_string(i + 1); };
   if (!anyH) {
-    why = "the ligand has no hydrogens, so its charges cannot be told from its bonding";
+    why = "the ligand has no hydrogens (a crystal ligand usually has none), so its charges "
+          "cannot be told from its bonding";
     return false;
   }
   for (int i = 0; i < n; i++)
-    if (isLig[i] && DockProtonator::normalValence(el[i]) == 0) {
+    if (isLig[i] && DockProtonator::allowedValences(el[i]).empty()) {
       why = "ligand atom " + label(i) + " has no valence rule for its element";
       return false;
     }
@@ -89,7 +90,14 @@ bool ligandFormalCharges(const std::vector<int>& el, const std::vector<int>& lig
     }
   }
 
-  auto allowed = [&](int z, int q) { return (z == 7 || z == 8 || z == 16) ? (q >= -1 && q <= 1) : q == 0; };
+  // Lowest allowed valence that holds the bond-order sum (hypervalent S, P); above the
+  // highest, the excess shows as a charge too large to be allowed.
+  auto charge = [&](int z, int sum) {
+    const std::vector<int> v = DockProtonator::allowedValences(z);
+    for (int x : v) if (x >= sum) return sum - x;
+    return sum - v.back();
+  };
+  auto allowed = [&](int z, int q) { return (z == 7 || z == 8 || z == 15 || z == 16) ? (q >= -1 && q <= 1) : q == 0; };
   std::vector<char> seen(n, 0);
   for (int start = 0; start < n; start++) {
     if (!isLig[start] || seen[start]) continue;
@@ -117,7 +125,7 @@ bool ligandFormalCharges(const std::vector<int>& el, const std::vector<int>& lig
         int cost = 0, sum = 0;
         for (int a = 0; a < m; a++) {
           const int at = comp[a];
-          q[a] = fixedV[at] + nArom[at] + d[a] - DockProtonator::normalValence(el[at]);
+          q[a] = charge(el[at], fixedV[at] + nArom[at] + d[a]);
           cost += allowed(el[at], q[a]) ? std::abs(q[a]) : 100;
           sum += q[a];
         }

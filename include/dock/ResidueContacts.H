@@ -54,9 +54,9 @@ struct Charges {
 struct LigandBond { int i = 0, j = 0; double order = 1; };
 
 /// Formal charges of the ligand atoms from their bonding: q = bond-order sum minus the
-/// neutral valence (DockProtonator::normalValence, the rule that adds missing hydrogens,
-/// run the other way).  Known only when the ligand has hydrogens and every atom fits the
-/// rule: no metal, no element without a rule (P), no radical, and a 1.5 bond order must
+/// lowest allowed valence that holds it (DockProtonator::allowedValences; S 2/4/6,
+/// P 3/5).  Known only when the ligand has hydrogens and every atom fits the
+/// rule: no metal, no element without a rule (Se, ...), no radical, and a 1.5 bond order must
 /// have a Kekule form.  A resonance pair (carboxylate, guanidinium) gets its group's
 /// charge on each member, since the bridge test only asks whether any member is near.
 /// formal is sized like elements; on false, why names the atom or the missing hydrogens.

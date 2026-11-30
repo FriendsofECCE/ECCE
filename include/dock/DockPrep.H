@@ -151,9 +151,15 @@ class DockProtonator
      * Valence of the neutral atom (sum of bond orders, hydrogens included): the one rule
      * behind completePolarHydrogens, which asks how many hydrogens are missing, and the
      * formal charges derived from bonding (ResidueContacts), which ask the reverse.
-     * 0 where there is no rule (P, metals, ...).
+     * This is the lowest allowed valence; 0 where there is no rule (metals, ...).
      */
     static int normalValence(int z);
+    /**
+     * Every valence the neutral atom may have, lowest first (S 2/4/6, P 3/5), empty
+     * where there is no rule.  Only the charge derivation (ResidueContacts) uses it;
+     * hydrogen placement stays on normalValence.
+     */
+    static std::vector<int> allowedValences(int z);
 };
 
 #endif

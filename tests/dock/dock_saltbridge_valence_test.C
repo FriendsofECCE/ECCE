@@ -63,6 +63,14 @@ void acetyl(Sys& s, bool acid, bool resonant, bool hydrogens)
   if (acid) s.bond(o2, s.add(1, 4.6, 2.2, 0.0, "HO", -1, true), 1);
 }
 
+// A methyl carbon with its three hydrogens; returns the carbon.
+int methyl(Sys& s, double x, double y, double z)
+{
+  const int c = s.add(6, x, y, z, "CM", -1, true);
+  for (int k = 0; k < 3; k++) s.bond(c, s.add(1, x + 0.6, y + 0.3 * k, z + 0.5, "H", -1, true), 1);
+  return c;
+}
+
 RC::Result run(const Sys& s)
 {
   const RC::Charges ch = RC::makeCharges(s.el, s.names, s.resOf, s.residues, s.lig, s.bonds);
@@ -112,12 +120,53 @@ int main()
     expect(r.saltBridgeNote.find("no hydrogens") != std::string::npos, "note says no hydrogens: " + r.saltBridgeNote);
     expect(RC::saltBridgeLegend(r).find("could not be judged") != std::string::npos, "legend");
   }
-  { // A ligand atom with no rule (phosphorus) names itself and makes the ligand unjudged.
+  { // A ligand atom with no rule (selenium) names itself and makes the ligand unjudged.
     Sys s = receptor(false); acetyl(s, false, false, true);
-    s.bond(s.lig[1], s.add(15, 5.0, 3.0, 0.0, "P1", -1, true), 1);
+    s.bond(s.lig[1], s.add(34, 5.0, 3.0, 0.0, "SE1", -1, true), 1);
     RC::Result r = run(s);
-    expect(r.saltBridges == RC::SaltBridges::NotJudged, "phosphorus: not judged");
-    expect(r.saltBridgeNote.find("P") != std::string::npos, "the atom is named: " + r.saltBridgeNote);
+    expect(r.saltBridges == RC::SaltBridges::NotJudged, "selenium: not judged");
+    expect(r.saltBridgeNote.find("Se") != std::string::npos, "the atom is named: " + r.saltBridgeNote);
+  }
+  { // Methyl sulfonamide on the acetate: S(=O)(=O)(N)C is sum 6, neutral; judged, and the
+    // acetate still bridges.  The S sits away from the Arg so only the acetate contacts.
+    Sys s = receptor(false); acetyl(s, false, false, true);
+    const int c = methyl(s, 5.5, -1.5, 0.0);
+    const int su = s.add(16, 6.0, -1.0, 0.0, "S1", -1, true);
+    const int o1 = s.add(8, 6.5, -2.0, 0.0, "OS1", -1, true);
+    const int o2 = s.add(8, 6.8, -0.4, 1.0, "OS2", -1, true);
+    const int n = s.add(7, 6.8, -0.4, -1.0, "NS", -1, true);
+    s.bond(c, su, 1); s.bond(su, o1, 2); s.bond(su, o2, 2); s.bond(su, n, 1);
+    for (int k = 0; k < 2; k++) s.bond(n, s.add(1, 7.5, -0.4 + k, -1.5, "HN", -1, true), 1);
+    RC::Result r = run(s);
+    expect(r.saltBridges == RC::SaltBridges::Judged, "sulfonamide judged: " + r.saltBridgeNote);
+    expect(bridges(r) == 1, "sulfonamide ligand: only the acetate bridges");
+    std::vector<int> f; std::string why;
+    expect(RC::ligandFormalCharges(s.el, s.lig, s.bonds, f, why), "sulfonamide charges: " + why);
+    expect(f.size() > (size_t)su && f[su] == 0 && f[o1] == 0 && f[n] == 0, "sulfonamide atoms neutral");
+  }
+  { // Sulfoxide (S valence 4) is neutral too.
+    Sys s = receptor(false); acetyl(s, false, false, true);
+    const int su = s.add(16, 6.0, -1.0, 0.0, "S1", -1, true);
+    const int o = s.add(8, 6.5, -2.0, 0.0, "OS1", -1, true);
+    s.bond(methyl(s, 5.5, -1.5, 0.0), su, 1); s.bond(su, o, 2);
+    s.bond(su, methyl(s, 6.8, -0.4, 1.0), 1);
+    std::vector<int> f; std::string why;
+    expect(RC::ligandFormalCharges(s.el, s.lig, s.bonds, f, why), "sulfoxide judged: " + why);
+    expect(f[su] == 0 && f[o] == 0, "sulfoxide neutral");
+  }
+  { // Methyl phosphate dianion CH3-O-P(=O)(O-)(O-): judged, charge -2 on the two O-.
+    Sys s = receptor(false); acetyl(s, false, false, true);
+    const int o = s.add(8, 6.0, -1.0, 0.0, "OP", -1, true);
+    const int p = s.add(15, 7.0, -1.5, 0.0, "P1", -1, true);
+    const int po1 = s.add(8, 7.5, -2.5, 0.0, "OP1", -1, true);
+    const int po2 = s.add(8, 8.0, -1.0, 0.8, "OP2", -1, true);
+    const int po3 = s.add(8, 7.5, -1.0, -1.0, "OP3", -1, true);
+    s.bond(methyl(s, 5.5, -1.5, 0.0), o, 1); s.bond(o, p, 1); s.bond(p, po1, 2); s.bond(p, po2, 1); s.bond(p, po3, 1);
+    RC::Result r = run(s);
+    expect(r.saltBridges == RC::SaltBridges::Judged, "phosphate judged: " + r.saltBridgeNote);
+    std::vector<int> f; std::string why;
+    expect(RC::ligandFormalCharges(s.el, s.lig, s.bonds, f, why), "phosphate charges: " + why);
+    expect(f[p] == 0 && f[po1] == 0 && f[po2] == -1 && f[po3] == -1, "phosphate O- carry -1");
   }
   { // Bond orders that leave a carbon three-valent (all-single drawing of C=O): unjudged.
     Sys s = receptor(false); acetyl(s, false, false, true);

@@ -1098,13 +1098,15 @@ says "hydrogens added for this analysis"; ligand N-H donors are not judged then.
 `saltbridges=<n>|unjudged` (#1295): a receptor Asp/Glu O or Lys NZ / Arg NE,NH1,NH2
 within 4.0 A of an oppositely charged ligand atom is marked `+` in `residues=`.
 The ligand's formal charges are derived from the stored input's bonding (bond-order
-sum minus the neutral valence, the rule that adds missing hydrogens run the other
-way): N with 4 bonds +1, O with one bond and no H -1; a resonance pair (carboxylate,
+sum minus the lowest allowed valence that holds it: N 3, O 2, C 4, S 2/4/6,
+P 3/5, so sulfonamides, sulfoxides and phosphates are judged): N with 4 bonds +1, O with one bond and no H -1; a resonance pair (carboxylate,
 guanidinium) carries its group's charge. They are known only if the ligand has
-hydrogens and every ligand atom fits the rule (no metal, no P, no radical, no
+hydrogens and every ligand atom fits the rule (no metal or other element without a valence rule, no radical, no
 three-valent C from unset bond orders, a Kekule form for 1.5 bonds). Otherwise the
 whole result is `unjudged` and the status says "salt bridges could not be judged
-(...)" naming the atom or the missing hydrogens (never 0). A contacting residue that
+(...)" naming the atom or the missing hydrogens (never 0). A ligand without hydrogens
+(typical of a crystal ligand) says so in the legend: that is a known limit, since adding
+hydrogens needs bond-order perception, which the panel does not do. A contacting residue that
 is not a standard amino acid (e.g. HEM) is unjudged on its own row only: it gets a `?`
 in `residues=` (e.g. `HEM401?`), the status names it, and the other rows stay judged.
 The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,

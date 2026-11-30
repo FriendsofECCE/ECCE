@@ -394,15 +394,28 @@ int DockProtonator::addPolarHydrogens(DockMol& mol)
 int DockProtonator::completePolarHydrogens(DockMol& mol)
 { return addPolarH(mol, false); }
 
-int DockProtonator::normalValence(int z)
+// One table, lowest valence first: normalValence is the first entry (what hydrogen
+// placement needs), allowedValences the whole list (hypervalent S and P, for charges).
+static std::vector<int> valenceTable(int z)
 {
   switch (z) {
-    case 1: case 9: case 17: case 35: case 53: return 1;
-    case 8: case 16: return 2;
-    case 7: return 3;
-    case 6: return 4;
-    default: return 0;
+    case 1: case 9: case 17: case 35: case 53: return {1};
+    case 8: return {2};
+    case 16: return {2, 4, 6};
+    case 15: return {3, 5};
+    case 7: return {3};
+    case 6: return {4};
+    default: return {};
   }
+}
+
+std::vector<int> DockProtonator::allowedValences(int z)
+{ return valenceTable(z); }
+
+int DockProtonator::normalValence(int z)
+{
+  const std::vector<int> v = valenceTable(z);
+  return v.empty() ? 0 : v[0];
 }
 
 static int addPolarH(DockMol& mol, bool byTemplate)
