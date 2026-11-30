@@ -1,3 +1,4 @@
+#include <climits>
 #include "inv/elements/SoComplexityElement.H"
 #include "inv/elements/SoComplexityTypeElement.H"
 #include "inv/elements/SoCoordinateElement.H"
@@ -224,10 +225,11 @@ void MoveAction::jump_manip(SoAction *action, SoNode *node)
    int j;
    for (j=0 ; j < ball->m_selected.size()  ; j++) {
      at = ((Fragment*)frag)->atomIndex(*(ball->m_selected[j]));
+     if (at == INT_MAX) continue;
      new_center = new_center + frag->getAtomCoordinates(at);
      counter ++;
    }
-   new_center = ( 1./counter ) * new_center;
+   if (counter) new_center = ( 1./counter ) * new_center;  // none valid: no NaN centre
 
 
    // get the radii
@@ -236,6 +238,7 @@ void MoveAction::jump_manip(SoAction *action, SoNode *node)
    for ( j=0 ; j < ball->m_selected.size()  ; j++)
    { 
      at = ((Fragment*)frag)->atomIndex(*( ball->m_selected[j]));
+     if (at == INT_MAX) continue;
      pt = frag->getAtomCoordinates(at) - new_center;
      if (pt.length() > radii) radii = pt.length();
    }
