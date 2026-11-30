@@ -1,3 +1,4 @@
+#include <climits>
 #include "inv/nodes/SoRotation.H"
 #include "inv/nodes/SoSeparator.H"
 #include "inv/nodes/SoTransform.H"
@@ -373,6 +374,7 @@ void AtomRTDragger::reset()
   for (j=0 ; j < m_selected.size()  ; j++)
   {
     at = ((Fragment*)p_frag)->atomIndex(*(m_selected[j]));
+    if (at == INT_MAX) continue;
     m_center = m_center + p_frag->getAtomCoordinates(at);
     counter ++;
   }
@@ -384,6 +386,7 @@ void AtomRTDragger::reset()
   for ( j=0 ; j < m_selected.size()  ; j++)
   { 
     at = ((Fragment*)p_frag)->atomIndex(*(m_selected[j]));
+    if (at == INT_MAX) continue;
     pt = p_frag->getAtomCoordinates(at) - m_center;
     if (pt.length() > radii) radii = pt.length();
   }
