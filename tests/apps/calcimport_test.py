@@ -63,6 +63,25 @@ STORED = {"orca/h2o_sym.out": (r"pointgroup C2v multiplicity 1 basis "
 # its primary output and has a progress record from it.
 METHANE = "nwchem-methane/methane.eprint"
 COMPANION = (r"ECCE_TEST_IMPORTREPORT: output 'methane\.out' progress 1")
+# The eprint's MO coefficients have 3 decimals, which fail the results.h5
+# orbital checks; the full-precision vectors come from nwchem.movecs beside it.
+H5CHECKS = re.compile(r"results\.h5 stored; checks (\w+)")
+
+
+def methaneChecks():
+    """The results.h5 line of the imported methane's stored run log."""
+    root = os.path.join(fixture.stateDir(), "htdocs", "Ecce", "users")
+    for top, _dirs, files in os.walk(root):
+        if "/calcimport-test/" not in top + "/":
+            continue
+        for f in files:
+            if f.endswith(".ecce_run_log"):
+                m = H5CHECKS.search(open(os.path.join(top, f),
+                                         errors="replace").read())
+                if m and "methane" in open(os.path.join(top, f),
+                                           errors="replace").read():
+                    return m.group(0)
+    return None
 
 failures = []
 
@@ -109,6 +128,8 @@ def check(display, name, expected):
     elif name.endswith(METHANE) and not re.search(COMPANION, log):
         problem = "companion stdout not stored / no progress: " + " | ".join(
             l for l in log.splitlines() if "IMPORTREPORT" in l)
+    elif name.endswith(METHANE) and "checks passed" not in (methaneChecks() or ""):
+        problem = "orbital checks not passed: %s" % methaneChecks()
     elif expected is not None and resetCheck(log):
         problem = resetCheck(log)
     elif expected is not None and not re.search(
