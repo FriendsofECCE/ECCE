@@ -118,7 +118,9 @@ view focused; `undolabel` logs `BUILDER: undolabel [<Edit > Undo label>]
 enabled=0|1`; `drawnstyles` logs `BUILDER: drawn N of M`, the atoms whose display
 style the 3-D view still has (an undone atom outside it is not drawn);
 `drawn` logs the atoms handed to the display nodes by element,
-`BUILDER: drawn <El>=n ... total=N of M`.
+`BUILDER: drawn <El>=n ... total=N of M`. `labelcolors` logs
+`BUILDER: labelcolors r,g,b ...`, the residue label colour of the main colour
+node and of each style's own one; all follow the Foreground colour (#1353).
 
 A PDB opened directly (`ecce-builder FILE.pdb`, as the file manager's Open
 With does) is editable. If it holds records ECCE does not write, File > Save
