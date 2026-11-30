@@ -168,6 +168,56 @@ int main()
     expect(RC::ligandFormalCharges(s.el, s.lig, s.bonds, f, why), "phosphate charges: " + why);
     expect(f[p] == 0 && f[po1] == 0 && f[po2] == -1 && f[po3] == -1, "phosphate O- carry -1");
   }
+  { // Sulfonyl S(O)(O)(N)C drawn all-single (a PDB import): unjudged at an O, not -2.
+    Sys s = receptor(false); acetyl(s, false, false, true);
+    const int su = s.add(16, 6.0, -1.0, 0.0, "S1", -1, true);
+    const int o1 = s.add(8, 6.5, -2.0, 0.0, "OS1", -1, true);
+    const int o2 = s.add(8, 6.8, -0.4, 1.0, "OS2", -1, true);
+    const int n = s.add(7, 6.8, -0.4, -1.0, "NS", -1, true);
+    s.bond(methyl(s, 5.5, -1.5, 0.0), su, 1); s.bond(su, o1, 1); s.bond(su, o2, 1); s.bond(su, n, 1);
+    for (int k = 0; k < 2; k++) s.bond(n, s.add(1, 7.5, -0.4 + k, -1.5, "HN", -1, true), 1);
+    RC::Result r = run(s);
+    expect(r.saltBridges == RC::SaltBridges::NotJudged, "all-single sulfonyl: not judged");
+    expect(r.saltBridgeNote.find("bond orders missing at O" + std::to_string(o1 + 1)) != std::string::npos,
+           "all-single sulfonyl names the O: " + r.saltBridgeNote);
+  }
+  { // Phosphate drawn all-single: unjudged, not a guessed charge.
+    Sys s = receptor(false); acetyl(s, false, false, true);
+    const int o = s.add(8, 6.0, -1.0, 0.0, "OP", -1, true);
+    const int p = s.add(15, 7.0, -1.5, 0.0, "P1", -1, true);
+    const int po1 = s.add(8, 7.5, -2.5, 0.0, "OP1", -1, true);
+    const int po2 = s.add(8, 8.0, -1.0, 0.8, "OP2", -1, true);
+    const int po3 = s.add(8, 7.5, -1.0, -1.0, "OP3", -1, true);
+    s.bond(methyl(s, 5.5, -1.5, 0.0), o, 1); s.bond(o, p, 1);
+    s.bond(p, po1, 1); s.bond(p, po2, 1); s.bond(p, po3, 1);
+    RC::Result r = run(s);
+    expect(r.saltBridges == RC::SaltBridges::NotJudged, "all-single phosphate: not judged");
+    expect(r.saltBridgeNote.find("bond orders missing at O" + std::to_string(po1 + 1)) != std::string::npos,
+           "all-single phosphate names the O: " + r.saltBridgeNote);
+  }
+  { // Nitro drawn correctly, CH3-N+(=O)O-: judged, N +1, one O -1.
+    Sys s = receptor(false); acetyl(s, false, false, true);
+    const int nn = s.add(7, 6.0, -1.0, 0.0, "NN", -1, true);
+    const int o1 = s.add(8, 6.5, -2.0, 0.0, "ON1", -1, true);
+    const int o2 = s.add(8, 6.8, -0.4, 1.0, "ON2", -1, true);
+    s.bond(methyl(s, 5.5, -1.5, 0.0), nn, 1); s.bond(nn, o1, 2); s.bond(nn, o2, 1);
+    RC::Result r = run(s);
+    expect(r.saltBridges == RC::SaltBridges::Judged, "nitro judged: " + r.saltBridgeNote);
+    std::vector<int> f; std::string why;
+    expect(RC::ligandFormalCharges(s.el, s.lig, s.bonds, f, why), "nitro charges: " + why);
+    expect(f[nn] == 1 && f[o1] == 0 && f[o2] == -1, "nitro N+ and O-");
+  }
+  { // Nitro drawn all-single: N reads neutral and both O -1 (-2); unjudged instead.
+    Sys s = receptor(false); acetyl(s, false, false, true);
+    const int nn = s.add(7, 6.0, -1.0, 0.0, "NN", -1, true);
+    const int o1 = s.add(8, 6.5, -2.0, 0.0, "ON1", -1, true);
+    const int o2 = s.add(8, 6.8, -0.4, 1.0, "ON2", -1, true);
+    s.bond(methyl(s, 5.5, -1.5, 0.0), nn, 1); s.bond(nn, o1, 1); s.bond(nn, o2, 1);
+    RC::Result r = run(s);
+    expect(r.saltBridges == RC::SaltBridges::NotJudged, "all-single nitro: not judged");
+    expect(r.saltBridgeNote.find("bond orders missing at O" + std::to_string(o1 + 1)) != std::string::npos,
+           "all-single nitro names the O: " + r.saltBridgeNote);
+  }
   { // Bond orders that leave a carbon three-valent (all-single drawing of C=O): unjudged.
     Sys s = receptor(false); acetyl(s, false, false, true);
     s.bonds[1].order = 1;

@@ -1100,7 +1100,10 @@ within 4.0 A of an oppositely charged ligand atom is marked `+` in `residues=`.
 The ligand's formal charges are derived from the stored input's bonding (bond-order
 sum minus the lowest allowed valence that holds it: N 3, O 2, C 4, S 2/4/6,
 P 3/5, so sulfonamides, sulfoxides and phosphates are judged): N with 4 bonds +1, O with one bond and no H -1; a resonance pair (carboxylate,
-guanidinium) carries its group's charge. They are known only if the ligand has
+guanidinium) carries its group's charge. A terminal O or S on a single bond counts as
+such an O- only if its neighbour has a double bond to another O or S; a ligand drawn
+without bond orders (all single, as a PDB import gives) is `unjudged` ("bond orders
+missing at O12"), never guessed. They are known only if the ligand has
 hydrogens and every ligand atom fits the rule (no metal or other element without a valence rule, no radical, no
 three-valent C from unset bond orders, a Kekule form for 1.5 bonds). Otherwise the
 whole result is `unjudged` and the status says "salt bridges could not be judged

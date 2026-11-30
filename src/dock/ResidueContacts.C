@@ -70,6 +70,32 @@ bool ligandFormalCharges(const std::vector<int>& el, const std::vector<int>& lig
       return false;
     }
 
+  // A terminal O/S on a single bond is -1 only as part of a resonance group (carboxylate,
+  // sulfonate, phosphate, nitro), where its neighbour has a double bond to another O/S.
+  // A structure drawn with every bond single (a PDB import) gives S, P and N the wrong
+  // valence and so wrong charges, so it is refused rather than guessed.
+  {
+    std::vector< std::vector<std::pair<int, double> > > adj(n);
+    for (const LigandBond& b : bonds) {
+      if (b.order < 0.2 || b.i < 0 || b.j < 0 || b.i >= n || b.j >= n) continue;
+      adj[b.i].push_back(std::make_pair(b.j, b.order));
+      adj[b.j].push_back(std::make_pair(b.i, b.order));
+    }
+    for (int i = 0; i < n; i++) {
+      if (!isLig[i] || (el[i] != 8 && el[i] != 16) || adj[i].size() != 1) continue;
+      if (std::fabs(adj[i][0].second - 1.0) > 0.01) continue;
+      const int nb = adj[i][0].first;
+      bool resonant = false;
+      for (const std::pair<int, double>& e : adj[nb])
+        if (e.first != i && (el[e.first] == 8 || el[e.first] == 16) && std::fabs(e.second - 2.0) < 0.01)
+          resonant = true;
+      if (!resonant) {
+        why = "bond orders missing at " + label(i);
+        return false;
+      }
+    }
+  }
+
   // Bond-order sum from integer bonds; 1.5 bonds are resolved below.
   std::vector<int> fixedV(n, 0), nArom(n, 0);
   std::vector< std::vector<int> > arom(n);
