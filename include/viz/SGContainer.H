@@ -113,6 +113,9 @@ public:
 
     // Accessors
     ChemColor        *getColorNode();
+    void              setLabelColor(float red, float green, float blue);
+    std::vector<ChemColor*> labelColorNodes();
+    static void       copyLabelColors(ChemColor *to, const ChemColor *from);
     ChemRadii        *getRadiiNode();
     ChemRadii        *getCPKRadiiNode();
     SoSwitch         *getcsSwitch();

@@ -858,6 +858,17 @@ void Builder::runBuilderScript(const std::string& file)
         fprintf(stderr, "BUILDER: undolabel [%s] enabled=%d\n",
                 item ? (const char*)item->GetItemLabelText().utf8_str() : "none",
                 item && item->IsEnabled() ? 1 : 0);
+      } else if (w[0] == "labelcolors") {
+        //  Residue label colour of the main colour node and of every style's
+        //  own node, one "r,g,b" per node.
+        std::string out;
+        for (ChemColor *cc : getSG()->labelColorNodes()) {
+          char b[64];
+          snprintf(b, sizeof b, " %.2f,%.2f,%.2f", cc->residueLabelColor[0][0],
+                   cc->residueLabelColor[0][1], cc->residueLabelColor[0][2]);
+          out += b;
+        }
+        fprintf(stderr, "BUILDER: labelcolors%s\n", out.c_str());
       } else if (w[0] == "drawnstyles") {
         //  Atoms whose display style has a node in the scene graph; an atom
         //  with a style the graph no longer has exists but is not drawn.
