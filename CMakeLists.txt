@@ -2825,6 +2825,13 @@ add_executable(bonddipoles_test tests/bonddipoles/bonddipoles_test.C)
 target_link_libraries(bonddipoles_test PRIVATE eccetdat ecceutil)
 add_test(NAME bonddipoles COMMAND bonddipoles_test)
 
+# tests/covalentradii -- Fragment::covalentRadii() (#1333)
+add_executable(covalentradii_test tests/covalentradii/covalentradii_test.C)
+target_link_libraries(covalentradii_test PRIVATE eccetdat ecceutil)
+add_test(NAME covalentradii COMMAND covalentradii_test)
+set_tests_properties(covalentradii PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
+
 # tests/vibanalysis -- mode symmetry and description (#367): real code output
 # through the real parsers, against textbook assignments.
 add_executable(vibanalysis_cli tests/vibanalysis/vibanalysis_cli.C)

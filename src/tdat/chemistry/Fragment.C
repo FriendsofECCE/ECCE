@@ -3890,7 +3890,8 @@ const double* Fragment::atomCoords(int index) const
 ///////////////////////////////////////////////////////////////////////////////
 //
 //  Description
-//    Return a Dynamically Allocated, c-style, Ordered Array of crs.
+//    Return a Dynamically Allocated, c-style, Ordered Array of covalent
+//    radii (no tolerance factor).
 //    The Caller must Deallocate the Array Memory.
 //
 ///////////////////////////////////////////////////////////////////////////////
@@ -3902,7 +3903,8 @@ double* Fragment::covalentRadii(void) const
 
   int cnt = p_atoms.size();
   for (int idx=0; idx<cnt; idx++) {
-    (*iter) = tpt.vwr(tpt.atomicNumber(p_atoms[idx]->atomicSymbol()));
+    (*iter++) = tpt.covalentRadius(
+      tpt.atomicNumber(p_atoms[idx]->atomicSymbol()));
   }
   return result;
 }
