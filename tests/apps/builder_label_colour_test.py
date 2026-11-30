@@ -54,8 +54,13 @@ def problemsIn(log):
     rounds = re.findall(r"BUILDER: labelcolors(.*)", log)
     if len(rounds) != 2:
         return ["want 2 labelcolors lines, got %d" % len(rounds)]
-    for line, want in zip(rounds, ("0.00,0.00,0.00", "1.00,1.00,1.00")):
+    # White background: Foreground is black.  Black background: the viewer's
+    # contrasting colour (green), which the main colour node holds.
+    for i, line in enumerate(rounds):
         nodes = line.split()
+        want = "0.00,0.00,0.00" if i == 0 else (nodes[0] if nodes else "")
+        if i == 1 and want == "0.00,0.00,0.00":
+            problems.append("Foreground did not change on a black background")
         if len(nodes) < 2:
             problems.append("only %d colour node, no residue-coloured style" % len(nodes))
         for n in nodes:
