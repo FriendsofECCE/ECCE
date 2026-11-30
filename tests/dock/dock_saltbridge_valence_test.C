@@ -51,8 +51,9 @@ void acetyl(Sys& s, bool acid, bool resonant, bool hydrogens)
 {
   const int me = s.add(6, 4.6, 0.3, 0.0, "C1", -1, true);
   const int c = s.add(6, 3.6, 0.6, 0.0, "C2", -1, true);
-  const int o1 = s.add(8, 2.8, 0.0, 0.0, "O1", -1, true);
-  const int o2 = s.add(8, 3.9, 1.8, 0.0, "O2", -1, true);
+  // O2 carries the charge (the single-bonded O), so it is the one beside the Arg.
+  const int o1 = s.add(8, 3.9, 1.8, 0.0, "O1", -1, true);
+  const int o2 = s.add(8, 2.8, 0.0, 0.0, "O2", -1, true);
   s.bond(me, c, 1);
   s.bond(c, o1, resonant ? 1.5 : 2);
   s.bond(c, o2, resonant ? 1.5 : 1);
@@ -60,7 +61,7 @@ void acetyl(Sys& s, bool acid, bool resonant, bool hydrogens)
     const double h[3][3] = {{5.2, 1.0, 0.8}, {5.2, -0.6, 0.5}, {4.3, 0.0, -0.9}};
     for (int k = 0; k < 3; k++) s.bond(me, s.add(1, h[k][0], h[k][1], h[k][2], "H", -1, true), 1);
   }
-  if (acid) s.bond(o2, s.add(1, 4.6, 2.2, 0.0, "HO", -1, true), 1);
+  if (acid) s.bond(o2, s.add(1, 2.2, -0.8, 0.0, "HO", -1, true), 1);
 }
 
 // A methyl carbon with its three hydrogens; returns the carbon.

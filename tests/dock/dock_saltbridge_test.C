@@ -60,10 +60,10 @@ bool build(const std::string& pdb, const DockMol& ligand, System& s, double anch
   return true;
 }
 
-// Acetate with its O- 2.8 A from the anchor.
+// Acetate with its O- (the 4th atom, the one M CHG charges) 2.8 A from the anchor.
 void acetate(const double p[3], double c[4][3])
 {
-  const double d[4][3] = {{4.6, 0.3, 0.0}, {3.6, 0.6, 0.0}, {2.8, 0.0, 0.0}, {3.9, 1.8, 0.0}};
+  const double d[4][3] = {{4.6, 0.3, 0.0}, {3.6, 0.6, 0.0}, {3.9, 1.8, 0.0}, {2.8, 0.0, 0.0}};
   for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) c[i][k] = p[k] + d[i][k];
 }
 

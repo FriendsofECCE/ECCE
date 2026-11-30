@@ -82,6 +82,7 @@ struct Result {
   std::string hydrogenNote;      ///< why None, or what was added
   SaltBridges saltBridges = SaltBridges::NotJudged;
   std::string saltBridgeNote;    ///< why NotJudged
+  double saltBridgeMin = -1;     ///< shortest charged ligand atom to opposite receptor atom, A; -1 none
   std::string unjudgedResidues;  ///< "HEM401, ..." when Judged but some rows were not
 };
 

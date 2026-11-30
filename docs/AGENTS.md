@@ -1095,7 +1095,7 @@ em dash and `why` says which. `poses contacts <rank>` prints
 analysis only (the calculation and poses are never changed) and the status text
 says "hydrogens added for this analysis"; ligand N-H donors are not judged then.
 `no`: none present and none could be placed; the status text gives the reason.
-`saltbridges=<n>|unjudged` (#1295): a receptor Asp/Glu O or Lys NZ / Arg NE,NH1,NH2
+`sbmin=<d>|none` (#1295): the shortest distance in A from a charged ligand atom to an oppositely charged receptor atom, so `saltbridges=0` with `sbmin` above 4.0 is a pose that does not touch, not a miss. `saltbridges=<n>|unjudged` (#1295): a receptor Asp/Glu O or Lys NZ / Arg NE,NH1,NH2
 within 4.0 A of an oppositely charged ligand atom is marked `+` in `residues=`.
 The ligand's formal charges are derived from the stored input's bonding (bond-order
 sum minus the lowest allowed valence that holds it: N 3, O 2, C 4, S 2/4/6,

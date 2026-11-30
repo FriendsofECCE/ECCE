@@ -1797,10 +1797,13 @@ string EnsemblePropertyPanel::contactInfo(int rank)
   const ResidueContacts::Result& r = contactsFor(rank);
   int hb = 0, sb = 0;
   for (const ResidueContacts::Contact& c : r.shown) { hb += c.hbond; sb += c.saltBridge; }
+  char dmin[32];
+  snprintf(dmin, sizeof dmin, "%.2f", r.saltBridgeMin);
   return "rank=" + std::to_string(rank) + " " + contactStatus(rank) + " hbonds=" +
          std::to_string(hb) + " hydrogens=" + ResidueContacts::hydrogensWord(r) +
          " saltbridges=" + (r.saltBridges == ResidueContacts::SaltBridges::Judged
                             ? std::to_string(sb) : string("unjudged")) +
+         " sbmin=" + (r.saltBridgeMin < 0 ? string("none") : string(dmin)) +
          " residues=" + contactCell(rank);
 }
 

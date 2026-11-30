@@ -311,6 +311,12 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
         if (isLig[j] || r < 0 || !counts[r] || sb[r] || sbUnjudged[r] || el[j] <= 1) continue;
         if (formal(j) * qi < 0 && d2(xyz, i, j) <= cs) sb[r] = 1;
       }
+      // Shown by the hook so a 0 can be told from a near miss.
+      for (int j = 0; j < n; j++) {
+        if (isLig[j] || residueOf[j] < 0 || el[j] <= 1 || formal(j) * qi >= 0) continue;
+        const double d = std::sqrt(d2(xyz, i, j));
+        if (out.saltBridgeMin < 0 || d < out.saltBridgeMin) out.saltBridgeMin = d;
+      }
     }
   }
 
