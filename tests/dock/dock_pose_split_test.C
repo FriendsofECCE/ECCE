@@ -14,7 +14,13 @@ int main(int argc, char** argv)
   std::string pdb = std::string(argc > 1 ? argv[1] : ".") + "/tests/dock/fixtures/1iep.pdb";
   std::vector<DockSplitAtom> input;
   std::string err;
-  if (!DockSplit::readPdb(pdb, input, err)) { std::cout << "SKIP: " << err << "\n"; return 77; }
+  // The fixture is in the repository, so a missing one is a broken checkout,
+  // not an environment this test cannot run in.  Skipping here would report
+  // success for a test that never ran.
+  if (!DockSplit::readPdb(pdb, input, err)) {
+    std::cout << "FAIL: " << pdb << ": " << err << "\n";
+    return 1;
+  }
 
   const double gol[6][3] = {{0,0,0},{1.5,0,0},{3,0,0},{-.7,1.2,0},{1.5,1.4,0},{3.7,1.2,0}};
   const char* golEl[6] = {"C", "C", "C", "O", "O", "O"};
