@@ -18,7 +18,7 @@
 ################################################################################
 
 import sys
-from nwchem_parse import configure_streams, match, out, scientific, split
+from nwchem_bytes import configure_streams, match, out, scientific, split
 
 configure_streams()
 source = sys.stdin.buffer

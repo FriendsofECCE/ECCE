@@ -11,7 +11,7 @@
 ##############################################################################
 
 import sys
-from nwchem_parse import configure_streams
+from nwchem_bytes import configure_streams
 
 configure_streams()
 source = sys.stdin.buffer

@@ -1,7 +1,6 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
-# $Source$
 #
 #
 # Purpose:
@@ -12,26 +11,9 @@
 # Description:
 #
 ###############################################################################
-
-# Force output to be flushed
-$| = 1;
-
-  $labelLine = <STDIN>;
-  $labelLine =~ /%(\d+)%int/;
-  $nvalues = $1;
-
-  while (<STDIN>) {
-    last if (/task/);
-    chomp;
-    push(@values,$_);
-  }
-
 # output the data
 #
-  print "key: ORBSYM\n";
-  print "size:\n$nvalues\n";
-  print "rowlabels:\n";
-  foreach $i (1 .. $nvalues){ print " $i ";}
-  print "\nvalues:\n";
-  print "@values\n";
-  print "END\n";
+
+from nwchem_parse import main
+
+main('orbsym')

@@ -16,7 +16,7 @@
 ###############################################################################
 
 import sys
-from nwchem_parse import WS, at, configure_streams, grouped, match, out, split
+from nwchem_bytes import WS, at, configure_streams, grouped, match, out, split
 
 configure_streams()
 source = sys.stdin.buffer
