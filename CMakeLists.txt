@@ -3631,6 +3631,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues/run_tests.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues)
 
+  # tests/guivalues -- a detail value set in code is exported, so what a code
+  # is asked to compute cannot depend on an uninitialised flag (#1367).
+  add_test(NAME guivalue_export_flags
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues/export_flags_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues)
+
   # tests/apps -- the third tier: starts every INSTALLED wx-linked ECCE app
   # on a headless X server with software OpenGL (Xvfb + llvmpipe; broadway
   # cannot be used here because these apps link GLX for the Open Inventor
