@@ -63,6 +63,40 @@ STORED = {"orca/h2o_sym.out": (r"pointgroup C2v multiplicity 1 basis "
 # its primary output and has a progress record from it.
 METHANE = "nwchem-methane/methane.eprint"
 COMPANION = (r"ECCE_TEST_IMPORTREPORT: output 'methane\.out' progress 1")
+# The eprint's MO coefficients have 3 decimals, which fail the results.h5
+# orbital checks; the full-precision vectors come from nwchem.movecs beside it.
+H5CHECKS = re.compile(r"results\.h5 stored; checks (\w+)")
+
+
+def methaneRunLog():
+    """The imported methane's stored run log, or None."""
+    root = os.path.join(fixture.stateDir(), "htdocs", "Ecce", "users")
+    for top, _dirs, files in os.walk(root):
+        if "/calcimport-test/" not in top + "/":
+            continue
+        for f in files:
+            if f.endswith(".ecce_run_log"):
+                text = open(os.path.join(top, f), errors="replace").read()
+                if H5CHECKS.search(text) and "methane" in text:
+                    return text
+    return None
+
+
+def methaneChecks():
+    """The results.h5 line of the imported methane's stored run log."""
+    m = H5CHECKS.search(methaneRunLog() or "")
+    return m.group(0) if m else None
+
+
+def methaneWhy():
+    """The run log lines that say whether nwchem.movecs reached results.h5."""
+    text = methaneRunLog()
+    if text is None:
+        return "no stored run log for the methane import"
+    lines = [l for l in text.splitlines()
+             if "movecs" in l or "MsgSendFile" in l or "results.h5" in l
+             or "copy" in l.lower()]
+    return "\n".join(lines) or "no movecs or results.h5 lines in the run log"
 
 failures = []
 
@@ -109,6 +143,9 @@ def check(display, name, expected):
     elif name.endswith(METHANE) and not re.search(COMPANION, log):
         problem = "companion stdout not stored / no progress: " + " | ".join(
             l for l in log.splitlines() if "IMPORTREPORT" in l)
+    elif name.endswith(METHANE) and "checks passed" not in (methaneChecks() or ""):
+        problem = "orbital checks not passed: %s\n%s" % (methaneChecks(),
+                                                          methaneWhy())
     elif expected is not None and resetCheck(log):
         problem = resetCheck(log)
     elif expected is not None and not re.search(
