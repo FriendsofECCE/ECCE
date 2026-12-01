@@ -87,29 +87,33 @@ std::string summaryLine(const std::string& rn, const Fragment* rec,
   return s;
 }
 
+void ligandShift(const Fragment& f, int first, double d[3])
+{
+  const double GAP = 5.0;
+  double rlo[3] = {1e30, 1e30, 1e30}, rhi[3] = {-1e30, -1e30, -1e30};
+  double llo[3] = {1e30, 1e30, 1e30}, lhi[3] = {-1e30, -1e30, -1e30};
+  for (int i = 0; i < f.numAtoms(); i++) {
+    const double *p = f.atomRef(i)->coordinates();
+    double *lo = i < first ? rlo : llo, *hi = i < first ? rhi : lhi;
+    for (int k = 0; k < 3; k++) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); }
+  }
+  d[0] = rhi[0] + GAP - llo[0];
+  d[1] = (rlo[1] + rhi[1]) / 2 - (llo[1] + lhi[1]) / 2;
+  d[2] = (rlo[2] + rhi[2]) / 2 - (llo[2] + lhi[2]) / 2;
+}
+
 Fragment *combine(const Fragment& receptor, const Fragment& ligand, int& first, int& count)
 {
   Fragment *out = new Fragment(receptor);
   first = out->numAtoms();
   count = ligand.numAtoms();
-  Fragment lig(ligand);
-  double rlo[3] = {1e30, 1e30, 1e30}, rhi[3] = {-1e30, -1e30, -1e30};
-  double llo[3] = {1e30, 1e30, 1e30}, lhi[3] = {-1e30, -1e30, -1e30};
-  for (int i = 0; i < out->numAtoms(); i++) {
+  out->merge(ligand);
+  double d[3];
+  ligandShift(*out, first, d);
+  for (int i = first; i < out->numAtoms(); i++) {
     const double *p = out->atomRef(i)->coordinates();
-    for (int k = 0; k < 3; k++) { rlo[k] = std::min(rlo[k], p[k]); rhi[k] = std::max(rhi[k], p[k]); }
+    out->atomRef(i)->coordinates(p[0] + d[0], p[1] + d[1], p[2] + d[2]);
   }
-  for (int i = 0; i < lig.numAtoms(); i++) {
-    const double *p = lig.atomRef(i)->coordinates();
-    for (int k = 0; k < 3; k++) { llo[k] = std::min(llo[k], p[k]); lhi[k] = std::max(lhi[k], p[k]); }
-  }
-  const double d[3] = {rhi[0] + 5.0 - llo[0], (rlo[1] + rhi[1]) / 2 - (llo[1] + lhi[1]) / 2,
-                       (rlo[2] + rhi[2]) / 2 - (llo[2] + lhi[2]) / 2};
-  for (int i = 0; i < lig.numAtoms(); i++) {
-    const double *p = lig.atomRef(i)->coordinates();
-    lig.atomRef(i)->coordinates(p[0] + d[0], p[1] + d[1], p[2] + d[2]);
-  }
-  out->merge(lig);
   return out;
 }
 

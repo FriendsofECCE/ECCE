@@ -24,6 +24,11 @@ bool ligandNetCharge(const Fragment& f, int& net, std::string& why);
 std::string summaryLine(const std::string& receptorName, const Fragment* receptor,
                         const std::string& ligandName, const Fragment* ligand);
 
+/// The translation that puts atoms [first, n) of f just past the +x face of atoms
+/// [0, first) (5 A gap, centred in y and z).  The one placement rule: combine() and the
+/// Builder's add-structure path (vinaPlaceAddedLigand) both take it from here.
+void ligandShift(const Fragment& f, int first, double d[3]);
+
 /// A copy of the receptor with the ligand appended, the ligand moved just past the
 /// receptor's +x face (5 A gap, centred in y and z) as File > Add Structure does for
 /// Vina.  first/count are the ligand's atoms in the result.
