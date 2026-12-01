@@ -19,7 +19,7 @@ box label="General Options" cols=2
 check name=ES.Theory.CreateCheckpoint label=" Create Checkpoint File" default=1 export=1
 check name=ES.Theory.UseCartesian label=" Use Cartesian Coordinates" default=0 export=1
 check name=ES.Theory.UseNBO label=" Do NBO calculation" default=0 export=1
-combo name=ES.Theory.NBOVersion label="NBO version:" choices="NBO 7|NBO 6" default="NBO 7" export=1
+combo name=ES.Theory.NBOVersion label="NBO version:" choices="NBO 7|NBO 6|Built-in (NBO 3.1)" default="NBO 7" export=1
 check name=ES.Theory.UseHirshfeld label=" Hirshfeld and CM5 charges" default=0 export=1
 combo name=ES.Theory.ESPCharges label="ESP-fitted charges:" choices="None|Merz-Kollman|CHelpG" default=None
 check name=ES.Theory.UseMayer label=" Do Mayer BO" default=0 export=1

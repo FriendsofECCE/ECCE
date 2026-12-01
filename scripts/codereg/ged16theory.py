@@ -70,8 +70,9 @@ class Ged16TheoryPanel(EccePanel):
         genopsSizer.AddWidget(self.useNBOBox)
         #  G16 C.01 and later call NBO 7 through gaunbo7 (Pop=NBO7);
         #  earlier revisions and an NBO 6 installation use Pop=NBO6.
+        #  The built-in choice (Pop=NBO) needs no external program.
         self.nboVersion = EcceComboBox(self,
-                                       choices = ["NBO 7", "NBO 6"],
+                                       choices = ["NBO 7", "NBO 6", "Built-in (NBO 3.1)"],
                                        name = "ES.Theory.NBOVersion",
                                        default = 0,
                                        label = "NBO version:",

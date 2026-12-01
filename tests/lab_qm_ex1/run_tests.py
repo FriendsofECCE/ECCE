@@ -200,8 +200,9 @@ def main():
     cis = rotate_dihedral(trans, 0, 1, 2, 3, 0.0)
     check(abs(dihedral(*[cis[i][1] for i in range(4)])) < 0.5, "s-cis built from the s-trans example")
     g = gen("g16", "GeoVib", cis, "ES.Theory.UseNBO: 1\nES.Theory.NBOVersion: NBO 7\n")
-    xfail("Pop=NPA" not in g and "Pop=(NPA" not in g.replace(" ", ""), 1372,
-          "G16 Pop=NPA (the NBO option writes an external NBO7/NBO6 request only)")
+    gb = gen("g16", "GeoVib", cis, "ES.Theory.UseNBO: 1\nES.Theory.NBOVersion: Built-in (NBO 3.1)\n")
+    check("Pop=(NBO,full)" in gb.replace(" ", "") and "savenbos" not in gb,
+          "G16 built-in NBO writes Pop=(NBO,...) without savenbos (#1372)")
     check("Pop=(NBO7,savenbos,full)" in g, "G16 NBO option writes Pop=(NBO7,savenbos,full)")
     g = gen("g16", "GeoVib", ethene, "ES.Theory.UseNBO: 1\n")
     check("Freq" in g and "Pop=" in g, "G16 ethene Opt Freq with a population analysis")
