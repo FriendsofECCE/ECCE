@@ -6458,6 +6458,14 @@ add_test(NAME pdbqt_keep_residue COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/dock/pdbqt_keep_residue_test.py $<TARGET_FILE:ecce-pdbqt>
   ${CMAKE_SOURCE_DIR}/tests/dock/fixtures/1iep.pdb
   ${CMAKE_BINARY_DIR}/pdbqt_keep_residue)
+# An SDF and a fragment of the same charged ligand prepare to identical PDBQT (#1313).
+add_test(NAME pdbqt_formal_charge COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/dock/pdbqt_formal_charge_test.py $<TARGET_FILE:ecce-pdbqt>
+  ${CMAKE_SOURCE_DIR}/tests/dock/fixtures/benzoate.sdf
+  ${CMAKE_SOURCE_DIR}/tests/dock/fixtures/benzoate.frag
+  ${CMAKE_BINARY_DIR}/pdbqt_formal_charge)
+set_tests_properties(pdbqt_formal_charge PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockcharge;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/pdbqt-charge-home")
 # Automatic ligand choice in ai.vina and ecce-docksplit and the atom-list checks of
 # verifyinput (#962, #963); Python checker, Perl ai.vina generator.
 add_test(NAME vina_autoligand COMMAND ${PYTHON3_EXECUTABLE}
