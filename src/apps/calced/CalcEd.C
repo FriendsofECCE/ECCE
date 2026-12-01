@@ -427,6 +427,7 @@ void CalcEd::runTestCommand(const string& line)
       // set here would be held and then dropped (#1367).
       v->m_sensitive = true;
       v->m_write = true;
+      v->m_pinned = true;
       v->setValue(val);
       if (key.compare(0, 16, "ES.Runtype.Vina.") == 0 ||
           key == "ES.Runtype.Docking.LigandAtoms")

@@ -3693,6 +3693,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues)
 
+  # tests/guivalues -- a value set by script is not replaced by the details
+  # dialog's default batch (#1366).
+  add_test(NAME guivalue_pinned
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues/pinned_test.py
+                   ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/guivalues)
+
   # tests/apps -- the third tier: starts every INSTALLED wx-linked ECCE app
   # on a headless X server with software OpenGL (Xvfb + llvmpipe; broadway
   # cannot be used here because these apps link GLX for the Open Inventor

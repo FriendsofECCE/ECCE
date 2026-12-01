@@ -41,6 +41,9 @@ public:
   string m_units;
   bool   m_sensitive = true;
   bool   m_write = true;
+  // Set by a script's `detail`: a dialog's later batch (its defaults, sent
+  // asynchronously) must not replace an explicit setting.  Not serialised.
+  bool   m_pinned = false;
 
   void   setValue(const string& value);
   void   setValue(int value);
