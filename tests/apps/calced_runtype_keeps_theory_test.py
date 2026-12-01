@@ -35,26 +35,30 @@ def main():
         os.environ["ECCE_LOCAL_DATA"] = folder
         restorePrefs = fixture.settleUpgradeNotices()
         try:
-            for label, extra in (("plain", []),
-                                 ("with runtype details",
-                                  ["details runtype", "ready",
-                                   "guiw ES.Runtype.ORCA.UseNBO 1"])):
-                calc = base.makeCalc(project, "keep-" + label.split()[0], SOURCE)
-                log = base.runScript(display, calc, [
-                    "runtype GeoVib", "ready",
-                    "guiw " + T + "SCF.Dispersion D3BJ",
-                    "guiw " + T + "DFT.Grid DefGrid3",
-                    "details " + T,
-                    "runtype Energy", "ready",
-                    "details " + T] + extra + [
-                    "close-details", "button save", "wait 8000"])
-                tail = run_tests._tail(log, 60)
-                deck = base.decks(calc)
-                sym.check("not generated" not in log, label + ": the save works", tail)
-                sym.check(re.search(r"\bD3BJ\b", deck) is not None,
-                          label + ": the deck keeps D3BJ", deck[:600] + "\n" + tail)
-                sym.check(re.search(r"DefGrid3", deck, re.I) is not None,
-                          label + ": the deck keeps DefGrid3", deck[:600] + "\n" + tail)
+            calc = base.makeCalc(project, "keep", SOURCE)
+            # Session 1 stores D3BJ and the grid through the open dialog.
+            log = base.runScript(display, calc, [
+                "details theory", "ready", "wait 3000",
+                "guiw " + T + "SCF.Dispersion D3BJ",
+                "guiw " + T + "DFT.Grid DefGrid3",
+                "close-details", "runtype GeoVib", "ready",
+                "button save", "wait 8000"])
+            tail = run_tests._tail(log, 60)
+            deck = base.decks(calc)
+            sym.check("FAIL" not in log, "session 1: every step worked", tail)
+            sym.check(re.search(r"\bD3BJ\b", deck) is not None,
+                      "session 1: the deck has D3BJ", deck[:600] + "\n" + tail)
+            # Session 2 opens the stored calculation and never opens Theory Details.
+            log = base.runScript(display, calc, [
+                "ready", "runtype Energy", "ready",
+                "button save", "wait 8000"])
+            tail = run_tests._tail(log, 60)
+            deck = base.decks(calc)
+            sym.check("not generated" not in log, "session 2: the save works", tail)
+            sym.check(re.search(r"\bD3BJ\b", deck) is not None,
+                      "session 2: the deck keeps D3BJ", deck[:600] + "\n" + tail)
+            sym.check(re.search(r"DefGrid3", deck, re.I) is not None,
+                      "session 2: the deck keeps DefGrid3", deck[:600] + "\n" + tail)
         finally:
             restorePrefs()
             os.environ.pop("ECCE_LOCAL_DATA", None)
