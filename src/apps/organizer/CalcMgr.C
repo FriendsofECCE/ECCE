@@ -86,6 +86,7 @@ static std::string s_registerMessage;
 #include "util/SFile.H"
 #include "util/BrowserHelp.H"
 #include "util/VizThumbnail.H"
+#include "DockSetupDialog.H"
 #include "wxgui/InProcessTools.H"
 #include "wxgui/InputBlock.H"
 #include "ToolStartup.H"
@@ -952,6 +953,14 @@ void CalcMgr::runTestCommand(const string& line)
       dlg.registerListener(this);
       dlg.importFile(calcName);
       outcome = "done";
+    } else if (command == "dockset") {
+      // "dockset <receptor-url> <ligand-url> [name]": Docking set-up's Create, no dialog.
+      std::istringstream args(calcName);
+      string r, l, name = "docking";
+      args >> r >> l >> name;
+      DockSetupCalc::Made m = DockSetupCalc::create(EcceURL(r).getParent(), name, r, l);
+      outcome = m.ok ? "ok url=" + m.url + " ligandatoms=" + m.ligandAtoms + " summary=" + m.summary
+                     : "FAIL: " + m.why;
     } else if (command == "importfile") {
       // "importfile <file-url-or-path> [project-url]": Import as Calculation
       // on a listed file (local or sftp://), into session-test by default.
@@ -5735,6 +5744,10 @@ void CalcMgr::OnNewResourceClick( wxCommandEvent& event )
     OnNewGromacsRunClick(event);
     return;
   }
+  if (resType && resType->getName() == "vina_es") {
+    OnNewDockingClick(event);
+    return;
+  }
   startDisabler();
 
   // The nearest ancestor of the selection (or the selection itself) that
@@ -5748,6 +5761,29 @@ void CalcMgr::OnNewResourceClick( wxCommandEvent& event )
   createResource(resType, parent);
 
   stopDisabler();
+}
+
+
+// New > Docking (Vina) (#1298): receptor and ligand from the project, then the Builder.
+void CalcMgr::OnNewDockingClick( wxCommandEvent& event )
+{
+  ResourceType *rt = ResourceDescriptor::getResourceDescriptor().getResourceType(event.GetId());
+  WxResourceTreeItemData *sel = p_treeCtrl->getSelection();
+  WxResourceTreeItemData *parent = nearestContainer(sel, rt);
+  if (!parent) return;
+  const bool selIsStructure = sel && sel != parent;
+  DockSetupDialog dlg(this, parent->getUrl(),
+                      selIsStructure ? sel->getUrl().toString() : string());
+  if (dlg.ShowModal() != wxID_OK) return;
+  DockSetupCalc::Made m = DockSetupCalc::create(dlg.folder(), dlg.calcName(),
+                                                dlg.receptorUrl(), dlg.ligandUrl());
+  if (!m.ok) {
+    setMessage("Docking set-up: " + m.why, WxFeedback::INFO);
+    return;
+  }
+  p_treeCtrl->refresh(parent);
+  setMessage(m.summary, WxFeedback::INFO);
+  startApp("Builder", 0, m.url);
 }
 
 

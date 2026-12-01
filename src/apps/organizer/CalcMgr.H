@@ -219,6 +219,8 @@ public:
   /// in the Calculation Editor; finishAnotherCode makes the others from its
   /// setup.  outcome: the hooks' answers (no editor window, no prompt).
   void OnAnotherCodeClick( wxCommandEvent& event );
+  /// New > Docking (Vina): the receptor/ligand set-up (#1298).
+  void OnNewDockingClick( wxCommandEvent& event );
   void OnMoreCodesClick( wxCommandEvent& event );
   void appendMoreCodes( wxMenu& menu );
   void startAnotherCode(const string& typeName, const string& suffix,

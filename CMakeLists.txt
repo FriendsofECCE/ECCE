@@ -337,6 +337,7 @@ find_package(OpenSSL REQUIRED)
 target_link_libraries(eccecipc PUBLIC OpenSSL::SSL OpenSSL::Crypto)
 ecce_library(eccedav    src/dsm/dav)
 ecce_library(eccedsi    src/dsm/edsiimpl)
+target_link_libraries(eccedsi PUBLIC eccedock)
 ecce_library(eccefaces  src/dsm/faces)
 
 # --- src/viz -> libeccevizsg.a ---
@@ -2692,6 +2693,11 @@ add_test(NAME dock_contacts_addh COMMAND dock_contacts_addh_test ${CMAKE_SOURCE_
 # fixture is in the repository, so a run that cannot start is a failure.
 set_tests_properties(dock_contacts_addh PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockaddh;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dock-addh-home")
+add_executable(dock_setup_test tests/dock/dock_setup_test.C)
+target_link_libraries(dock_setup_test PRIVATE eccedock eccetdat ecceutil)
+add_test(NAME dock_setup COMMAND dock_setup_test ${CMAKE_SOURCE_DIR})
+set_tests_properties(dock_setup PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=docksetup;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dock-setup-home")
 add_executable(dock_saltbridge_test tests/dock/dock_saltbridge_test.C)
 target_link_libraries(dock_saltbridge_test PRIVATE eccedock eccetdat ecceutil)
 add_test(NAME dock_saltbridge COMMAND dock_saltbridge_test ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})

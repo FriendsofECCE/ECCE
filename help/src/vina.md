@@ -30,7 +30,7 @@ receptor, and treat differences of less than about 1 kcal/mol as noise.
 ## Setting up a calculation
 
 Build the whole system in the Builder, receptor and ligand together, and start
-a **New Vina Docking Calculation**. There is one run type, **Docking (Vina)**.
+a **New Docking (Vina)**. There is one run type, **Docking (Vina)**.
 **Runtype Details** holds these options. In the Organizer's editor tab they
 open in the set-up area beside the editor, like the details of the other
 codes; the editor in its own window opens them in a separate window. The
@@ -181,3 +181,19 @@ the structure. The preparation follows what AutoDock expects.
   gone. Amide bonds are treated as rigid unless you tick the option above.
 - Bonds are taken from the structure; when it holds none they are perceived
   from the geometry.
+
+## Docking set-up: a protein and a molecule of your own
+
+Select a folder and choose **New > Docking (Vina)**. The *Docking set-up* dialog has two
+pickers, **Receptor** and **Ligand**, both listing the structures in the project with their
+thumbnails. The receptor is preset to the selected structure when it looks like a protein;
+the ligand has no preset. A molecule that is not in the project has to be saved there first
+(draw it in the Builder, or import it), so no path can be typed.
+
+The line below the pickers reads, for example, `Receptor 1IEP (4,538 atoms, 2 chains) -
+Ligand benzoate (14 atoms, net charge -1)`. The net charge is the one the preparation will
+use; when it cannot be decided from the ligand's bonding, the line says so and why.
+
+**Create** makes a docking calculation holding both structures, with the ligand moved clear
+of the receptor and recorded as the ligand, and opens the Builder. Place the search box
+before launching (Tools > Docking Box Around Selection).
