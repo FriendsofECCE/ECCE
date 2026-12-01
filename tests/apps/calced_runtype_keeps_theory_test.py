@@ -48,6 +48,13 @@ def main():
             sym.check("FAIL" not in log, "session 1: every step worked", tail)
             sym.check(re.search(r"\bD3BJ\b", deck) is not None,
                       "session 1: the deck has D3BJ", deck[:600] + "\n" + tail)
+            # The Builder adds fragments (a changed chemical system).
+            sym.scripted(display, "builder", "ECCE_BUILDER_SCRIPT",
+                         ["wait 4000", "fragments auto", "fragments", "save",
+                          "wait 3000", "quit"], "file://" + calc + "/")
+            deck = base.decks(calc)
+            sym.check(re.search(r"\bD3BJ\b", deck) is not None,
+                      "after the Builder save: the deck still has D3BJ", deck[:600])
             # Session 2 opens the stored calculation and never opens Theory Details.
             log = base.runScript(display, calc, [
                 "ready", "runtype Energy", "ready",
