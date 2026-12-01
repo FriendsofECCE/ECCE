@@ -31,6 +31,9 @@
 
 use Getopt::Std;
 
+# The editor's names for ORCA's convergence keywords (orcatheory.dlg).
+%convName = (LOOSE => "Loose", TIGHT => "Tight", VERYTIGHT => "Very Tight");
+
 push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
 require "wrORCAGBS.pm";  # for %NameToBasis / setupBasisTranslation
 
@@ -170,7 +173,18 @@ sub parseKeywordLine {
     }
     elsif (exists($xcFunctionals{$ucTok})) { $xcFunctional = $xcFunctionals{$ucTok}; }
     # ORCA keywords ignore case, and Raman with B88 functionals needs NumFreq.
-    elsif ($ucTok =~ /^(LOOSE|NORMAL|TIGHT|VERYTIGHT)?OPT$/) { $sawOpt = 1; }
+    elsif ($ucTok =~ /^(LOOSE|NORMAL|TIGHT|VERYTIGHT)?OPT$/) {
+      $sawOpt = 1;
+      $geomConv = $convName{$1} if (defined($1) && exists($convName{$1}));
+    }
+    elsif ($ucTok eq "OPTTS") { $sawOpt = 1; $sawTS = 1; }
+    elsif ($ucTok =~ /^(LOOSE|NORMAL|TIGHT|VERYTIGHT)SCF$/) {
+      $scfConv = $convName{$1};
+    }
+    elsif ($ucTok eq "D3BJ") { $dispersion = "D3BJ"; }
+    elsif ($ucTok eq "D3ZERO" || $ucTok eq "D3") { $dispersion = "D3(0)"; }
+    elsif ($ucTok eq "D4") { $dispersion = "D4"; }
+    elsif ($ucTok =~ /^DEFGRID([123])$/) { $grid = "DefGrid$1"; }
     elsif ($ucTok =~ /^(NUM|AN)?FREQ$/) { $sawFreq = 1; }
     elsif ($ucTok eq "ENGRAD") { $sawEnGrad = 1; }
     elsif ($ucTok eq "NMR") { $sawNMR = 1; }
@@ -222,6 +236,9 @@ sub parseKeywordLine {
     $restrictionFromMult = 1;
   }
 
+  $searchTS = $sawTS ? 1 : 0;
+  parseBlocks();
+
   if ($sawNebTS) {
     $runType = $sawFreq ? "Transition State (NEB-TS) + Frequencies"
                         : "Transition State (NEB-TS)";
@@ -234,6 +251,34 @@ sub parseKeywordLine {
   elsif ($sawIRC) { $runType = "IRC"; }
   elsif ($sawUnsupportedRuntype) { $runType = undef; }
   else { $runType = "Energy"; }
+}
+
+###############################################################################
+# %geom and %irc settings that have an editor key (orcaruntype.dlg).
+###############################################################################
+sub parseBlocks {
+  my $block = "";
+  foreach my $line (@inputEchoLines) {
+    next if ($line =~ /^\s*!/);
+    $block = lc($1) if ($line =~ /^\s*%\s*(\w+)/);
+    my $text = $line;
+    $text =~ s/^\s*%\s*\w+//;
+    my $oneLine = ($line =~ /^\s*%.*\bend\s*$/i);
+    if ($block eq "geom") {
+      $initHess = "Calculate" if ($text =~ /\bCalc_Hess\s+true\b/i);
+      $recalcHess = $1 if ($text =~ /\bRecalc_Hess\s+(\d+)/i);
+      # "%geom Convergence tight" is the same setting as the TightOpt keyword.
+      $geomConv = $convName{uc($1)}
+        if (!defined($geomConv) && $text =~ /\bConvergence\s+(loose|tight|verytight)\b/i);
+    } elsif ($block eq "irc") {
+      $ircMaxIter = $1 if ($text =~ /\bMaxIter\s+(\d+)/i);
+      $ircDirection = ucfirst(lc($1))
+        if ($text =~ /\bDirection\s+(both|forward|backward)\b/i);
+      $ircInitHess = ($1 =~ /^calc_numfreq$/i) ? "Numerical" : "Analytic"
+        if ($text =~ /\bInitHess\s+(calc_numfreq|calc_anfreq)\b/i);
+    }
+    $block = "" if ($oneLine || $line =~ /^\s*end\s*$/i);
+  }
 }
 
 ###############################################################################
@@ -342,6 +387,20 @@ sub writeDictAndMVM {
   print(PARAMS "ES.Theory.SCF.RIMode:\t$riMode\n") if (defined($riMode));
   print(PARAMS "ES.Theory.SCF.RIJCOSXAuxBasis:\t$riAuxBasis\n")
         if (defined($riMode) && $riMode ne "None" && defined($riAuxBasis));
+  print(PARAMS "ES.Theory.SCF.Dispersion:\t$dispersion\n") if (defined($dispersion));
+  print(PARAMS "ES.Theory.DFT.Grid:\t$grid\n") if (defined($grid));
+  print(PARAMS "ES.Theory.SCF.ConvergenceTolerance:\t$scfConv\n") if (defined($scfConv));
+  if ($runType =~ /^(Geometry|GeoVib)$/) {
+    print(PARAMS "ES.Runtype.GeomOpt.SearchFor:\tTransition State\n") if ($searchTS);
+    print(PARAMS "ES.Runtype.GeomOpt.ConvergenceGradient:\t$geomConv\n") if (defined($geomConv));
+    print(PARAMS "ES.Runtype.GeomOpt.InitialHessian:\t$initHess\n") if (defined($initHess));
+    print(PARAMS "ES.Runtype.GeomOpt.RecalcFC:\t$recalcHess\n") if (defined($recalcHess));
+  }
+  if ($runType eq "IRC") {
+    print(PARAMS "ES.Runtype.IRC.MaximumStepsValue:\t$ircMaxIter\n") if (defined($ircMaxIter));
+    print(PARAMS "ES.Runtype.IRC.Direction:\t$ircDirection\n") if (defined($ircDirection));
+    print(PARAMS "ES.Runtype.IRC.InitHess:\t$ircInitHess\n") if (defined($ircInitHess));
+  }
   # ai.orca's broken-symmetry guess (#858), so a rerun keeps it.
   print(PARAMS "ES.Theory.SCF.BrokenSymmetryGuess:\t1\n")
         if (grep(/^\s*GuessMix\b/i, @inputEchoLines));

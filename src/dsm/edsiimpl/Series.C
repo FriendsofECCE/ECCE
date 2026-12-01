@@ -12,6 +12,7 @@
 #include "dsm/Series.H"
 #include "dsm/TGBSConfig.H"
 #include "dsm/TaskJob.H"
+#include "dsm/VDoc.H"
 #include "tdat/Fragment.H"
 #include "tdat/GeomConstraintModel.H"
 #include "tdat/GeomConstraintRules.H"
@@ -218,6 +219,9 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
       // reuses it runs two calculations in one directory, and Clean Run
       // Directory on the copy would empty the template's.
       job->jobdata(Jobdata());
+      // The template's annotation describes the template's own results.
+      if (!cres->getProp(VDoc::getEcceNamespace() + ":annotation").empty())
+        cres->addProp(VDoc::getEcceNamespace() + ":annotation", "");
       // Remove the copied constraints; one stored without a configuration
       // entry is not found by name, so delete its file if it is still read.
       ctask->setGeomConstraintModel(0);

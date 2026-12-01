@@ -1,3 +1,6 @@
+ES.Theory.DFT.Grid|DefGrid3||1|1|menu_input
 ES.Theory.DFT.XCFunctionals|PBE0||1|1|menu_input
+ES.Theory.SCF.ConvergenceTolerance|Very Tight||1|1|menu_input
+ES.Theory.SCF.Dispersion|D3BJ||1|1|menu_input
 ES.Theory.SCF.RIJCOSXAuxBasis|def2/J||1|1|menu_input
 ES.Theory.SCF.RIMode|RIJCOSX||1|1|menu_input
