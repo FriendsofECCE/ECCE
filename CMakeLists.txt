@@ -2692,6 +2692,12 @@ add_test(NAME dock_contacts_addh COMMAND dock_contacts_addh_test ${CMAKE_SOURCE_
 # fixture is in the repository, so a run that cannot start is a failure.
 set_tests_properties(dock_contacts_addh PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockaddh;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dock-addh-home")
+# The per-pose steps of opening a docking run's poses, at protein size (#1293).
+add_executable(dock_pose_open_test tests/dock/dock_pose_open_test.C)
+target_link_libraries(dock_pose_open_test PRIVATE eccedock eccetdat ecceutil)
+add_test(NAME dock_pose_open COMMAND dock_pose_open_test ${CMAKE_SOURCE_DIR})
+set_tests_properties(dock_pose_open PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockopen;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dock-open-home")
 add_executable(dock_saltbridge_test tests/dock/dock_saltbridge_test.C)
 target_link_libraries(dock_saltbridge_test PRIVATE eccedock eccetdat ecceutil)
 add_test(NAME dock_saltbridge COMMAND dock_saltbridge_test ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
