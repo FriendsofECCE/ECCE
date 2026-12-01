@@ -3887,6 +3887,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_calced_details_enabled PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # #1366: a scripted `detail` right after `runtype` survives the dialog's
+  # default batch into the generated deck.
+  add_test(NAME apps_calced_detail_batch
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_detail_batch_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_calced_detail_batch PROPERTIES TIMEOUT 900
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=detailbatch;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/detailbatch-home")
   # A run type with no details panel must not open an empty Details dialog:
   # the button is disabled and the handler refuses (#676).
   add_test(NAME apps_calced_details_guard

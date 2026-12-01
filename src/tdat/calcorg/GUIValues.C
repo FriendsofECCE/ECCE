@@ -396,6 +396,16 @@ int GUIValues::load(istream& inputsrc)
 
     if (convertLegacyMemoryUnit(obj)) p_convertedLegacyUnits = true;
 
+    GUIValue *held = get(obj.m_key);
+    if (held && held->m_pinned) {
+      if (held->getValueAsString() != obj.getValueAsString()) {
+        string msg = "GUIValues: the dialog sent " + obj.m_key + "=" +
+                     obj.getValueAsString() + " but the scripted value " +
+                     held->getValueAsString() + " is kept";
+        EE_RT_ASSERT(false, EE_WARNING, msg);
+      }
+      continue;
+    }
     set(obj.m_key,new GUIValue(obj));
     ret++;
   }
