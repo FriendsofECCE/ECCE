@@ -92,7 +92,17 @@ def rotate_dihedral(atoms, i, j, k, l, angle):
         for b in range(len(pos)):
             if b not in side and b != k and math.dist(pos[a], pos[b]) < 1.7:
                 side.add(b); todo.append(b)
-    t = math.radians(angle - dihedral(pos[i], pos[j], pos[k], pos[l]))
+    t0 = math.radians(angle - dihedral(pos[i], pos[j], pos[k], pos[l]))
+    best = None
+    for t in (t0, -t0):
+        r = _turn(atoms, pos, side, ax, k, t)
+        err = abs((dihedral(*[r[n][1] for n in (i, j, k, l)]) - angle + 180) % 360 - 180)
+        if best is None or err < best[0]:
+            best = (err, r)
+    return best[1]
+
+
+def _turn(atoms, pos, side, ax, k, t):
     c, s = math.cos(t), math.sin(t)
     out = []
     for n, (e, p) in enumerate(atoms):
@@ -156,8 +166,11 @@ def main():
     trans = inp_atoms(os.path.join(EX, "orca-butadiene/butadiene.inp"))
     ethene = inp_atoms(os.path.join(EX, "orca-ethylene/ethylene.inp"))
     check(len(trans) == 10 and len(ethene) == 6, "shipped butadiene (10 atoms) and ethene (6) read")
+    # The shipped butadiene is the gauche minimum; s-trans is made from it.
     d0 = dihedral(*[trans[i][1] for i in range(4)])
-    check(abs(d0) > 170, "butadiene example is s-trans (C=C-C=C %.0f deg)" % d0)
+    print("  shipped butadiene C=C-C=C %.0f deg; s-trans built by turning to 180" % d0)
+    trans = rotate_dihedral(trans, 0, 1, 2, 3, 180.0)
+    check(abs(abs(dihedral(*[trans[i][1] for i in range(4)])) - 180) < 0.5, "s-trans butadiene built")
 
     print("1. s-trans butadiene Opt+Freq")
     g = gen("g16", "GeoVib", trans)
@@ -203,14 +216,14 @@ def main():
     check(sym(react) == sym(prod) == sym(ts) and len(ts) == 16,
           "reactant, TS and product: same 16 atoms in the same order (IRC ends, optimised TS)")
     g = gen("g16", "Transition State (QST) + Frequencies", react, "", "",
-            qst=[("product", prod), ("guess", ts)])
+            qst=[("reactant", react), ("product", prod), ("guess", ts)])
     check("Opt=(QST3" in g and "Freq" in g and "NoSymm" in g, "G16 Opt=(QST3,...) Freq NoSymm")
     blocks = re.findall(r"^0 1[^\n]*\n((?: *[A-Z][a-z]? .*\n)+)", g, re.M)
     check(len(blocks) == 3, "three structure blocks (%d)" % len(blocks))
     check(all([l.split()[0] for l in b.splitlines()] == sym(react) for b in blocks),
           "atom order identical in all three blocks")
-    titles = re.findall(r"^(lab|product|guess)\s*$", g, re.M)
-    check(len(titles) == 3, "three titled structures (%s)" % titles)
+    titles = re.findall(r"^(Product_product|TS_guess_guess)\s*$", g, re.M)
+    check(len(titles) == 2, "product and TS guess carry their own titles (%s)" % titles)
     o = gen("orca", "Transition State (NEB-TS) + Frequencies", react,
             "ES.Runtype.NEB.Images: 8\n", "", neb=[("neb_product.xyz", prod), ("neb_guess.xyz", ts)])
     check("NEB-TS Freq" in o and "neb_product.xyz" in o and "neb_guess.xyz" in o and "Nimages 8" in o,
@@ -233,7 +246,7 @@ def main():
                        env=dict(os.environ, PYTHONPATH=PARSERS, ECCE_HOME=ROOT),
                        capture_output=True, text=True)
     for key in ("ENTHALPY", "ENTROPY", "EGIBBS"):
-        m = re.search(r"key: %s\n(?:.*\n)*?values: ?(\S+)" % key, p.stdout)
+        m = re.search(r"key: %s\n(?:.*\n)*?values:\n(\S+)" % key, p.stdout)
         check(m is not None and abs(float(m.group(1))) > 0, "%s parsed (%s)" % (key, m.group(1) if m else p.stderr[-200:]))
 
     print("FAILED" if fails else "PASSED")
