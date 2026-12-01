@@ -5,6 +5,7 @@
  * the command writes and what a Vina calculation writes cannot drift apart.
  */
 #include "dock/DockPrep.H"
+#include "dock/ResidueContacts.H"
 
 #include <cstdio>
 #include <cstdlib>
@@ -59,6 +60,35 @@ static std::vector<int> parseAtoms(const std::string& spec, int natoms)
     for (int i = a; i <= b; i++) if (i >= 1 && i <= natoms) out.push_back(i-1);
   }
   return out;
+}
+
+// The file's own charges win; a fragment has none, so they come from the bonding.
+// One plain line says which route was taken, since ai.vina copies it into the run log.
+using namespace ResidueContacts;
+
+static std::string chargeRoute(DockMol& mol)
+{
+  bool stated = false;
+  for (size_t i = 0; i < mol.atoms.size(); i++)
+    if (mol.atoms[i].formalCharge != 0) stated = true;
+  if (stated) return "formal charges: from the input file";
+
+  const int n = mol.numAtoms();
+  std::vector<int> el, ligand, f;
+  std::vector<LigandBond> bonds;
+  for (int i = 0; i < n; i++) { el.push_back(mol.atoms[i].z); ligand.push_back(i); }
+  for (size_t k = 0; k < mol.bonds.size(); k++) {
+    LigandBond b;
+    b.i = mol.bonds[k].i; b.j = mol.bonds[k].j;
+    b.order = mol.bonds[k].order == 4 ? 1.5 : mol.bonds[k].order;
+    bonds.push_back(b);
+  }
+  std::string why;
+  if (!ligandFormalCharges(el, ligand, bonds, f, why))
+    return "formal charges: none in the input and none derived (" + why + "), atoms left neutral";
+  int total = 0;
+  for (int i = 0; i < n; i++) { mol.atoms[i].formalCharge = f[i]; total += f[i]; }
+  return "formal charges: derived from bond orders and valence, net " + std::to_string(total);
 }
 
 int main(int argc, char** argv)
@@ -124,6 +154,9 @@ int main(int argc, char** argv)
     for (int i = 0; i < mol.numAtoms(); i++) map.push_back(i);
   }
 
+  std::string route;
+  if (!asReceptor) route = chargeRoute(mol);
+
   if (!asReceptor && addH) {
     // The rule is per heteroatom (a donor that already has an H keeps the
     // file's), so one nonpolar C-H must not stop the others being completed.
@@ -146,6 +179,7 @@ int main(int argc, char** argv)
   if (!asReceptor) tree.build(mol, flexAmides);
 
   if (!info.empty()) {
+    if (!route.empty()) std::cerr << "ecce-pdbqt: " << route << "\n";
     int nrot = 0;
     for (size_t k = 0; k < mol.bonds.size(); k++) if (mol.bonds[k].rotatable) nrot++;
     printf("atoms %d\n", mol.numAtoms());
@@ -165,6 +199,9 @@ int main(int argc, char** argv)
              (int)n == tree.rootNode() ? 1 : 0);
     return 0;
   }
+
+  // With no -o the PDBQT itself is on stdout, so the line goes to stderr then.
+  if (!route.empty()) (out.empty() ? std::cerr : std::cout) << "ecce-pdbqt: " << route << "\n";
 
   std::string text;
   std::vector<int> order;
