@@ -72,7 +72,7 @@ concurrency:
 
 jobs:
   debian:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'debian' && (github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates') }}
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'debian') && (github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates') }}
     name: Debian (apt, containerized)
     runs-on: ubuntu-latest
     # Bounded so a hung job cannot hold a runner slot for GitHub's
@@ -126,7 +126,7 @@ jobs:
   # (-DECCE_USE_COIN=OFF, #166) compiling for the one release it stays a
   # fallback.
   vendored-inventor:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'vendored-inventor' && (github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates') }}
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'vendored-inventor') && (github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates') }}
     name: Debian, vendored Inventor viewer (build only)
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -150,7 +150,7 @@ jobs:
         run: cmake --build build-oiv
 
   ubuntu:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'ubuntu' && (github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates') }}
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'ubuntu') && (github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates') }}
     name: Ubuntu (apt)
     # The release notes name Ubuntu 24.04; ubuntu-latest moved to 26.04,
     # where AppArmor confines /usr/sbin/mosquitto to system paths.
@@ -202,7 +202,7 @@ jobs:
           path: build-cmake/*.deb
 
   rocky:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'rocky' && (github.event_name != 'pull_request' || github.head_ref == 'codex/totp-platform-build-candidates') }}
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'rocky') && (github.event_name != 'pull_request' || github.head_ref == 'codex/totp-platform-build-candidates') }}
     name: Rocky Linux (dnf, RHEL family, containerized)
     runs-on: ubuntu-latest
     # Bounded so a hung job cannot hold a runner slot for GitHub's
@@ -273,7 +273,7 @@ jobs:
           path: build-cmake/*.rpm
 
   fedora:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'fedora' && (github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates') }}
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'fedora') && (github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates') }}
     name: Fedora (dnf, containerized)
     runs-on: ubuntu-latest
     # Bounded so a hung job cannot hold a runner slot for GitHub's
@@ -333,7 +333,7 @@ jobs:
           path: build-cmake/*.rpm
 
   macos:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'macos' && (github.event_name != 'pull_request' || github.head_ref == 'codex/totp-platform-build-candidates') }}
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'macos') && (github.event_name != 'pull_request' || github.head_ref == 'codex/totp-platform-build-candidates') }}
     name: macOS (${{ matrix.tag || matrix.arch }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -597,7 +597,7 @@ jobs:
   # Windows client (#133), experimental: MSYS2 UCRT64 toolchain, the same
   # package set as tests/windows/README.md.  Never turns the workflow red.
   windows:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'windows' && (github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates') }}
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'windows') && (github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates') }}
     name: Windows (MSYS2 UCRT64)
     runs-on: windows-latest
     timeout-minutes: 120
