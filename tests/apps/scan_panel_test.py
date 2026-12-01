@@ -293,8 +293,8 @@ def main():
                   "the copy carries no results")
             gcst = os.path.join(new, "Parameters", "GeomConstraintModel.gcst")
             body = open(gcst).read() if os.path.exists(gcst) else ""
-            check("<Scan" not in body and 'type="bond"' in body
-                  and 'type="torsion"' not in body,
+            check("<Scan" not in body and 'type="Bond"' in body
+                  and 'type="Torsion"' not in body,
                   "scan point copy: the scan entry is gone, the fixed bond stays")
             check("<Scan" in open(os.path.join(
                 calc, "Parameters", "GeomConstraintModel.gcst")).read(),
