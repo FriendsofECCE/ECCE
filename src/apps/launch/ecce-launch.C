@@ -1,5 +1,5 @@
 /*
- * ecce-launch [on=MACHINE] [profile=NAME] [queue=Q] [wall=TIME] <calculation path or URL>...  (#687)
+ * ecce-launch [on=MACHINE] [profile=NAME] [queue=Q] [wall=TIME] [procs=N] <calculation path or URL>...  (#687)
  *
  * Launches Ready calculations with their stored settings inside the running
  * session: the request goes to the Organizer over the session's broker and
@@ -124,7 +124,7 @@ int main(int argc, char **argv)
   // Run from a terminal there is no wrapper (#1287).
   Ecce::commandEnvironment();
 
-  string on, profile, queue, wall;
+  string on, profile, queue, wall, procs;
   bool move = false;
   vector<string> args;
   for (int i = 1; i < argc; i++) {
@@ -133,14 +133,25 @@ int main(int argc, char **argv)
     else if (a.compare(0, 8, "profile=") == 0) profile = a.substr(8);
     else if (a.compare(0, 6, "queue=") == 0) queue = a.substr(6);
     else if (a.compare(0, 5, "wall=") == 0) wall = a.substr(5);
+    else if (a.compare(0, 6, "procs=") == 0) {
+      procs = a.substr(6);
+      char *e = 0;
+      long n = strtol(procs.c_str(), &e, 10);
+      if (procs.empty() || *e || n < 1) {
+        std::cerr << "ecce-launch: procs= needs a whole number of cores, 1 or more" << std::endl;
+        return 64;
+      }
+    }
     else if (a == "--move") move = true;
     // Batch submission already accepts size warnings without a dialog.
     else if (a == "--accept-large-qm") continue;
     else if (a == "--help" || a == "-h") {
       std::cout << "usage: ecce-launch [--move] [--accept-large-qm] [on=MACHINE] "
-                   "[profile=NAME] [queue=QUEUE] [wall=H:MM] <calculation path or URL>...\n"
+                   "[profile=NAME] [queue=QUEUE] [wall=H:MM] [procs=N] <calculation path or URL>...\n"
                    "  --accept-large-qm  Accept the Large ECCE-QM calculation warning.\n"
                    "                     Batch launches already accept it; this makes consent explicit.\n"
+                   "  procs=N            Cores to use; checked against the queue's limits.\n"
+                   "                     With none stored, on= fills the machine's default.\n"
                    "  --move             Move a pending Slurm job; needs on=MACHINE.\n";
       return 0;
     }
@@ -148,7 +159,7 @@ int main(int argc, char **argv)
   }
   if (args.empty() || (move && on.empty())) {
     std::cerr << "usage: ecce-launch [--move] [--accept-large-qm] [on=MACHINE] [profile=NAME] [queue=QUEUE] "
-                 "[wall=H:MM] <calculation path or URL>...\n"
+                 "[wall=H:MM] [procs=N] <calculation path or URL>...\n"
                  "       --move needs on=MACHINE" << std::endl;
     return 64;
   }
@@ -193,6 +204,7 @@ int main(int argc, char **argv)
   msg->addProperty("profile", profile);
   msg->addProperty("queue", queue);
   msg->addProperty("wall", wall);
+  msg->addProperty("procs", procs);
   msg->addProperty("move", move ? "yes" : "no");
   msg->addIntProperty("n", (int)urls.size());
   for (size_t i = 0; i < urls.size(); i++)
