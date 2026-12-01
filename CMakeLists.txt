@@ -3892,6 +3892,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_calced_script_solvation PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # A run type change keeps the Theory Details values (#1379).
+  add_test(NAME apps_calced_runtype_keeps_theory
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_runtype_keeps_theory_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_calced_runtype_keeps_theory PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   add_test(NAME apps_calced_details_enabled
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_details_enabled_test.py
