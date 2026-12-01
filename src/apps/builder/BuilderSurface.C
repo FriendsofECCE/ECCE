@@ -1,5 +1,6 @@
 // Receptor surface in the Builder's 3-D view (#1351).
 #include "dock/MolSurface.H"
+#include <cstddef>
 #include "tdat/LigandSelect.H"
 #include "tdat/Residue.H"
 #include "tdat/Fragment.H"
@@ -77,7 +78,7 @@ void Builder::drawReceptorSurface()
   }
   SGFragment *frag = sg->getFragment();
   const MolSurface::Mesh& m = p_surf->mesh;
-  const size_t nv = m.vertices();
+  const std::size_t nv = m.vertices();
 
   // Colour per fragment atom, looked up through each vertex's nearest atom.
   TPerTab tpt;
@@ -91,7 +92,7 @@ void Builder::drawReceptorSurface()
   mat->specularColor.setValue(0.2f, 0.2f, 0.2f);
   mat->shininess = 0.3f;
   std::vector<SbColor> cols(nv);
-  for (size_t v = 0; v < nv; v++) {
+  for (std::size_t v = 0; v < nv; v++) {
     const int fi = p_surf->fragIndex[m.atom[v]];
     TAtm *t = frag->atomRef(fi);
     float c[3] = {0.7f, 0.7f, 0.7f};
@@ -147,10 +148,10 @@ void Builder::drawReceptorSurface()
   no->vector.setValues(0, (int)nv, (const SbVec3f*)m.normal.data());
   sep->addChild(no);
   SoIndexedFaceSet *fs = new SoIndexedFaceSet;
-  const size_t nt = m.triangles();
+  const std::size_t nt = m.triangles();
   std::vector<int32_t> idx;
   idx.reserve(4 * nt);
-  for (size_t t = 0; t < nt; t++) {
+  for (std::size_t t = 0; t < nt; t++) {
     idx.push_back(m.tri[3 * t]); idx.push_back(m.tri[3 * t + 1]);
     idx.push_back(m.tri[3 * t + 2]); idx.push_back(-1);
   }
