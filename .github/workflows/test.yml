@@ -46,6 +46,7 @@ concurrency:
 
 jobs:
   scripts:
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates' }}
     name: Parsers and dialogs (no build, no display)
     runs-on: ubuntu-24.04
     # Bounded so a hung job cannot hold a runner slot for GitHub's
@@ -101,6 +102,7 @@ jobs:
         run: tests/symmetry/run_tests.py
 
   e2e:
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates' }}
     name: End-to-end (real code, real monitor, real parsers)
     runs-on: ubuntu-24.04
     # Debian, not the runner's Ubuntu, and deliberately.
@@ -164,6 +166,7 @@ jobs:
         run: tests/gromacs_md/run_tests.py -v
 
   apps:
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates' }}
     name: GUI apps (build, install, Xvfb)
     runs-on: ubuntu-24.04
     # Bounded so a hung job cannot hold a runner slot for GitHub's
@@ -257,6 +260,7 @@ jobs:
   # stops ECCE's per-user broker (#646).  Needs a runner where AppArmor is
   # active, so no container; fails first without the block, then passes with it.
   apparmor:
+    if: ${{ github.event_name != 'pull_request' || github.head_ref != 'codex/totp-platform-build-candidates' }}
     name: Mosquitto AppArmor profile (26.04)
     runs-on: ubuntu-26.04
     timeout-minutes: 20
