@@ -1346,6 +1346,7 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   directory does not hold the files for the elements used, `pw.x` fails.
   Fill it, or have the user fill it, before the first job (for example with
   the SSSP set; Debian ships it as `quantum-espresso-data-sssp`).
+- **Gaussian 16 NBO:** the theory panel's `ES.Theory.NBOVersion` is `NBO 7` (default), `NBO 6` (both need an installed external NBO; written as `Pop=(NBO7|NBO6,savenbos)`) or `Built-in (NBO 3.1)` (no external program; written as `Pop=NBO`).
 - **ORCA:** program path as above; for NBO add `NBOEXE <path>` to its
   environment.
 - **GROMACS:** `gmx` must be on the path of the shell that runs the job

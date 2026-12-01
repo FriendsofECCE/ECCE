@@ -423,7 +423,12 @@ sub G09Route {
   my @pop;
   if ($AbiDict{"UseNBO"}) {
     # A calculation saved before the version choice existed used NBO6.
-    push @pop, (($AbiDict{"NBOVersion"} =~ /7/) ? "NBO7" : "NBO6"), "savenbos";
+    # The built-in NBO 3.1 is plain Pop=NBO; savenbos belongs to the external program.
+    if ($AbiDict{"NBOVersion"} =~ /Built-in/) {
+      push @pop, "NBO";
+    } else {
+      push @pop, (($AbiDict{"NBOVersion"} =~ /7/) ? "NBO7" : "NBO6"), "savenbos";
+    }
   }
   push @pop, "Hirshfeld" if $AbiDict{"UseHirshfeld"};
   # One ESP fit per job: Gaussian fits once when both are named.
