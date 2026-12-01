@@ -901,7 +901,7 @@ is generated when the calculation reaches Ready; check it in `Inputs/`.
 
 **Launch.** User: Run Mgmt > Launch Selected (`launch-selected`) or the
 Launcher. You: after the user's yes, `ecce-launch [on=MACHINE] [profile=NAME]
-[queue=QUEUE] [wall=H:MM] <calculation>...`.
+[queue=QUEUE] [wall=H:MM] [procs=N] <calculation>...`.
 
 **A series or a batch.** User: select calculations in the table, Tools >
 New Calculations in Another Code... (or the table's right-click New from
@@ -1595,12 +1595,16 @@ carried out: check before repeating); 64 usage error.
 
 ### ecce-launch
 
-    ecce-launch [--accept-large-qm] [on=MACHINE] [profile=NAME] [queue=QUEUE] [wall=H:MM] <calculation>...
+    ecce-launch [--accept-large-qm] [on=MACHINE] [profile=NAME] [queue=QUEUE] [wall=H:MM] [procs=N] <calculation>...
 
 Submits Ready calculations with the rules of **Run Mgmt > Launch Selected**,
 using the settings stored in each calculation unless overridden. `on=` and
 `profile=` choose a registered machine and allocation profile; `queue=` and
-`wall=` replace the stored values. Output per calculation: `name: job id N` or
+`wall=` replace the stored values. `procs=N` sets the core count (refused
+outside the queue's processor limits). A calculation with no stored core count,
+such as one `ecce-series` made from a never-launched template, needs `procs=`
+or `on=`; `on=` fills the machine's default from Machine Preferences and prints
+a note. Without either it is refused. Output per calculation: `name: job id N` or
 `name: not launched: reason`; `name: note: ...` lines say which setting was
 filled in or dropped (for example no stored queue).
 

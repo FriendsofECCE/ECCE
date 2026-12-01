@@ -19,6 +19,7 @@
 #include "dsm/TaskJob.H"
 #include "dsm/AllocationProfiles.H"
 #include "util/EcceMap.H"
+#include "util/CpuCores.H"
 #include "util/Ecce.H"
 #include "util/StringConverter.H"
 #include "util/TempStorage.H"
@@ -249,6 +250,21 @@ string LaunchBatch::parseWall(const string& text)
   return buf;
 }
 
+//  The core limits the Launcher enforces for this machine and queue.
+static void procLimits(RefMachine *rm, const string& queue,
+                       unsigned long& minP, unsigned long& maxP, unsigned long& dflt)
+{
+  minP = 1;
+  maxP = rm->proccount() > 0 ? rm->proccount() : ULONG_MAX;
+  dflt = 0;
+  const QueueManager *qm = QueueManager::lookup(rm->refname());
+  const Queue *q = (qm && !queue.empty()) ? qm->queue(queue) : 0;
+  if (!q) return;
+  if (q->maxProcessors() > 0) maxP = std::min<unsigned long>(maxP, q->maxProcessors());
+  minP = std::max<unsigned long>(minP, q->minProcessors());
+  dflt = q->defProcessors();
+}
+
 LaunchBatch::Plan LaunchBatch::plan(TaskJob *task, const Target& target)
 {
   Plan p;
@@ -305,6 +321,40 @@ LaunchBatch::Plan LaunchBatch::plan(TaskJob *task, const Target& target)
     notes.push_back("no run directory stored: using " + l.rundir);
   }
   if (l.rundir.empty()) { p.problem = "no run directory stored"; return p; }
+  if (target.procs > 0) {
+    unsigned long minP, maxP, dflt;
+    procLimits(rgst, l.queue, minP, maxP, dflt);
+    if (target.procs < minP || target.procs > maxP) {
+      p.problem = "procs=" + std::to_string(target.procs) + " is outside the limits of " +
+                  (l.queue.empty() ? l.machine : "queue " + l.queue) + " (" +
+                  std::to_string(minP) + " to " +
+                  (maxP == ULONG_MAX ? string("any") : std::to_string(maxP)) + " cores)";
+      return p;
+    }
+    if (l.totalprocs > 0 && l.totalprocs != target.procs)
+      notes.push_back("cores " + std::to_string(l.totalprocs) + " \xE2\x86\x92 " +
+                      std::to_string(target.procs));
+    l.totalprocs = target.procs;
+    p.data.totalprocs = l.totalprocs;
+    p.procs = l.totalprocs;
+    p.filled = true;
+  } else if (l.totalprocs == 0 && !target.machine.empty()) {
+    //  The Launcher's own default for this machine.
+    unsigned long minP, maxP, dflt;
+    procLimits(rgst, l.queue, minP, maxP, dflt);
+    unsigned long n = prefs->getProcessors() > 0 ? prefs->getProcessors() : 0;
+    if (n == 0) {
+      if (l.machine == "localhost" && !prefs->isOptionSupported("Q")) n = CpuCores::physical();
+      else if (dflt > 0) n = dflt;
+      else n = std::max<unsigned long>(minP, maxP == ULONG_MAX ? 1 : maxP / 2);
+    }
+    n = std::min(std::max(n, minP), maxP);
+    l.totalprocs = n;
+    p.data.totalprocs = n;
+    p.procs = n;
+    p.filled = true;
+    notes.push_back("no core count stored: using " + std::to_string(n) + ", the machine's default");
+  }
   if (l.totalprocs == 0) { p.problem = "no core count stored"; return p; }
   if (prefs->isOptionSupported("Q") && l.queue.empty()) {
     p.problem = "no queue stored";

@@ -37,6 +37,7 @@ public:
       minutes) replace the stored ones; empty keeps them. */
   struct Target {
     std::string machine, profile, queue, wall;
+    unsigned long procs = 0;   // 0: not given
     bool any() const { return !machine.empty() || !queue.empty() || !wall.empty(); }
   };
 

@@ -83,8 +83,8 @@ def main():
     with open(os.path.join(s.state, ".ECCE", "MachPrefs"), "w") as h:
         for m in ("notl", "localhost"):
             rd = os.path.join(s.state, "run-" + m)
-            h.write("%s:\t%s|ssh|normal|%s|%s|acct-1|1|1|60|0|0|1\n"
-                    % (m, s.user(), rd, rd))
+            h.write("%s:\t%s|ssh|normal|%s|%s|acct-%s|%d|1|60|0|0|1\n"
+                    % (m, s.user(), rd, rd, "1", 4 if m == "notl" else 1))
     work = os.path.join(s.state, "decks")
     rundir = os.path.join(s.state, "run")
     os.makedirs(work, exist_ok=True)
@@ -302,6 +302,45 @@ def main():
         stored = dict(l.split("=", 1) for l in ld.splitlines() if "=" in l)
         check(stored.get("wall") == "0 1:30",
               "wall= is stored (%s)" % stored.get("wall"))
+        #  #1375: procs= and the machine's default core count.
+        def stored_of(url):
+            rc, ld = s.driver("launchdata", url)
+            return dict(l.split("=", 1) for l in ld.splitlines() if "=" in l)
+
+        for name in ("zero", "zero2", "swap"):
+            url, out = s.create(name, "cp2k_es", deck, "cp2k.cp2kin", rundir,
+                                extra=("procs=%d" % (1 if name == "swap" else 0),
+                                       "queue=normal", "nodes=1", "wall=0 1:0"))
+            if not check(url is not None, "calculation %s created" % name):
+                say(out)
+                return 1
+            urls[name] = url
+        rc, out, err = run(urls["zero"])
+        say(out)
+        check("zero: not launched: no core count stored" in out,
+              "no machine given and no core count stored: refused")
+        rc, out, err = run("on=notl", "queue=normal", "procs=99", urls["zero"])
+        say(out)
+        check("zero: not launched: procs=99 is outside the limits" in out,
+              "procs= above the queue limit is refused with the reason")
+        check(s.state_of(urls["zero"]) == "ready",
+              "the refused calculation was not submitted")
+        rc, out, err = run("on=notl", "queue=normal", urls["zero"])
+        say(out)
+        check("zero: note: no core count stored: using 4, the machine's default" in out,
+              "on= fills the machine's default core count and says so")
+        check(stored_of(urls["zero"]).get("procs") == "4",
+              "the default core count is stored (%s)" % stored_of(urls["zero"]).get("procs"))
+        rc, out, err = run("on=localhost", "procs=2", urls["zero2"])
+        say(out)
+        check(stored_of(urls["zero2"]).get("procs") == "2",
+              "procs= is stored (%s)" % stored_of(urls["zero2"]).get("procs"))
+        rc, out, err = run("on=notl", "queue=normal", "procs=3", urls["swap"])
+        say(out)
+        check("swap: note: cores 1" in out and stored_of(urls["swap"]).get("procs") == "3",
+              "procs= replacing a stored value says so")
+        rc, out, err = run("procs=0", urls["swap"])
+        check(rc == 64 and "procs= needs" in err, "procs=0 is a usage error (rc=%s)" % rc)
     finally:
         if org and org.poll() is None:
             org.terminate()
