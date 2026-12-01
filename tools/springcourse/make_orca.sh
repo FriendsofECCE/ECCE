@@ -17,6 +17,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 MODE=first
 if [ "${1:-}" = second-pass ]; then MODE=second; STEP=${2:?step}; shift 2; fi
 P=${1:-springcourse}
+# The commands take absolute paths: a relative PROJECT is looked up in the local data
+# folder's user home (ECCE_LOCAL_DATA, default ~/.ECCE-local).  With a data server give a
+# path that exists in the Organizer's tree as a URL-free absolute path instead.
+case $P in /*) ;; *) P=${ECCE_LOCAL_DATA:-$HOME/.ECCE-local}/users/local/$P ;; esac
 E1=$P/exercise1-diels-alder/orca
 E2=$P/exercise2-hydrogen-bond/orca
 E3=$P/exercise3-raman/orca
