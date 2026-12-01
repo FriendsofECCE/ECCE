@@ -21,7 +21,7 @@ import run_tests  # noqa: E402
 import symmetry_find_test as sym  # noqa: E402
 import calced_script_solvation_test as base  # noqa: E402
 
-SOURCE = os.path.join(HERE, "fixtures", "calc-water-orca-nbo")
+SOURCE = os.path.join(HERE, "fixtures", "calc-orca-methanol-water-tzvpd")
 T = "ES.Theory."
 
 
@@ -51,7 +51,8 @@ def main():
             # Session 2 opens the stored calculation and never opens Theory Details.
             log = base.runScript(display, calc, [
                 "ready", "runtype Energy", "ready",
-                "button save", "wait 8000"])
+                "details runtype", "ready", "guiw ES.Runtype.Counterpoise 1",
+                "close-details", "button save", "wait 8000"])
             tail = run_tests._tail(log, 60)
             deck = base.decks(calc)
             sym.check("not generated" not in log, "session 2: the save works", tail)
