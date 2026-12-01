@@ -994,9 +994,23 @@ void CalcEd::doSetContext(const string& codeName)
     enableSave();
   } else if (isReady() && p_iCalc->isFragmentNew()) {
     p_feedback->setMessage("Chemical system has changed since the "
-            "Electronic Structure Editor was last up.  Resetting theory and "
-            "runtype details dialog values to defaults.", WxFeedback::WARNING);
+            "Electronic Structure Editor was last up.  Resetting runtype "
+            "details dialog values to defaults; theory details are kept.", WxFeedback::WARNING);
+    //  Theory settings (dispersion, grid, convergence, RI, functional) do
+    //  not depend on the atoms; only run type values and the orbital guess
+    //  file refer to the old structure.
+    GUIValues *stored = p_iCalc->guiparams();
     p_GUIValues = new GUIValues();
+    if (stored) {
+      for (GUIValues::const_iterator it = stored->begin();
+           it != stored->end(); ++it) {
+        if (it->first.compare(0, 10, "ES.Theory.") != 0 ||
+            it->first == "ES.Theory.UseSymmetry" ||
+            it->first.find("OrbitalGuess") != string::npos) continue;
+        p_GUIValues->set(it->first, new GUIValue(*it->second));
+      }
+      delete stored;
+    }
     enableSave();
   } else if (isReady() && !p_iCalc->isInputFileNew()) {
     // this can be either a new basis set or the input file was deleted
