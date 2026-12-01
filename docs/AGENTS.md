@@ -1005,7 +1005,7 @@ paths) and one summary line, `Receptor 1IEP (4,538 atoms, 2 chains) - Ligand
 benzoate (14 atoms, net charge -1)`, the charge being the one ecce-pdbqt derives (or
 "cannot be decided: why"). Create makes a Vina calculation holding the receptor with
 the ligand appended 5 A past its +x face, sets `ES.Runtype.Docking.LigandAtoms` and
-opens the Builder. Script: `ECCE_TEST_ORGANIZER` command `dockset <receptor-url>
+opens the Builder with the ligand selected (the Builder selects the stored Ligand atoms of any docking calculation it opens). Script: `ECCE_TEST_ORGANIZER` command `dockset <receptor-url>
 <ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
 `DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
 
