@@ -83,6 +83,8 @@ static string memGB(unsigned long mb)
 
 static string dash(const string& s) { return s.empty() ? "-" : s; }
 
+LaunchBatch::Target::Target() : procs(0) {}
+
 vector<string> LaunchBatch::profileNames(const string& machine)
 {
   MachinePreferences *prefs = MachinePreferences::lookup(machine);
