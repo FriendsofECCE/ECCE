@@ -41,18 +41,19 @@ def main():
             calc = base.makeCalc(project, "orca-geovib",
                                  os.path.join(base.FIX, "calc-orca-water-ccpvdz"),
                                  "GeoVib")
+            # ECCE_TEST_CALCED, not ECCE_CALCED_SCRIPT: the two hooks take
+            # different vocabularies and only this one has `detail` (#1304).
             # No wait between runtype and detail: that is the race.
-            steps = ["ready", "runtype GeoVib", "detail %s %s" % (KEY, WANT),
-                     "ready", "wait 2000", "details " + KEY,
-                     "button save-keep", "wait 6000", "quit"]
-            log = sym.scripted(display, "calced", "ECCE_CALCED_SCRIPT", steps,
+            steps = ["runtype GeoVib", "detail %s %s" % (KEY, WANT),
+                     "details " + KEY, "save", "quit"]
+            log = sym.scripted(display, "calced", "ECCE_TEST_CALCED", steps,
                                "file://" + calc + "/")
             tail = run_tests._tail(log, 40)
             held = re.search(r"ECCE_TEST_CALCED: details %s: (.*)" % KEY, log)
             sym.check(held is not None and "%s=%s" % (KEY, WANT) in held.group(1),
                       "the editor still holds %s=%s after the dialog's batch (%s)"
                       % (KEY, WANT, held.group(1) if held else None), tail)
-            dirs = re.findall(r"generator files kept in (\S+)", log)
+            dirs = re.findall(r"ECCE_TEST_CALCED: save: kept (\S+)", log)
             sym.check(len(dirs) == 1, "the save kept its files (%s)" % dirs, tail)
             if len(dirs) == 1:
                 deck = ""
