@@ -83,6 +83,13 @@ namespace DeckWriter {
 
   Result generate(ICalculation *calc, const Options& options = Options());
 
+  /// Records a fingerprint of the stored primary input on the calculation;
+  /// the Calculation Editor compares it to tell a hand edit from a deck ECCE
+  /// wrote.  generate() calls it, so every writer of a deck records it.
+  void storeInputFingerprint(ICalculation *calc);
+  /// The fingerprint of the stored primary input ("" if there is none).
+  std::string inputFingerprint(ICalculation *calc);
+
   /// Gives the calculation the library basis set called name for the
   /// elements of its own structure, as the Calculation Editor's basis choice
   /// does (library lookup, then the code's automatic optimisation).

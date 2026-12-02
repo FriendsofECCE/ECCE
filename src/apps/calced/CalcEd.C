@@ -5490,7 +5490,7 @@ bool CalcEd::generateInput(const bool& paramFlag)
     //  it just replaced was.
     if (success) {
       p_handEdited = false;
-      storeInputFingerprint();
+      DeckWriter::storeInputFingerprint(p_iCalc);
     }
 
     //  A deck has just been written, or the attempt to write one has
@@ -5535,36 +5535,7 @@ wxWindowID CalcEd::doClose(const bool& allowCancel)
 }
 
 
-namespace {
-// FNV-1a 64 over the text, with its length: stable across platforms.
-string fingerprintOf(const string& text)
-{
-  uint64_t h = 1469598103934665603ULL;
-  for (size_t i = 0; i < text.size(); i++) {
-    h ^= (unsigned char)text[i];
-    h *= 1099511628211ULL;
-  }
-  char buf[48];
-  snprintf(buf, sizeof buf, "%zu:%016llx", text.size(), (unsigned long long)h);
-  return buf;
-}
-}
-
-
-//  Recorded on the calculation (a DAV property, like the generator
-//  warnings) so it outlives this window.  Final Edit never calls this.
-void CalcEd::storeInputFingerprint()
-{
-  if (!p_iCalc) return;
-  istream* is = p_iCalc->getDataFile(JCode::PRIMARY_INPUT);
-  if (!is) return;
-  string text;
-  StringConverter::streamToText(*is, text);
-  delete is;
-  p_iCalc->addProp(TaskJob::inputFingerprintProp(), fingerprintOf(text));
-}
-
-
+//  Series and Save both go through DeckWriter::generate, which records it.
 //  True only when a fingerprint exists and the file no longer matches it;
 //  calculations from before the fingerprint behave as they always did.
 bool CalcEd::inputEditedByHand()
@@ -5572,12 +5543,8 @@ bool CalcEd::inputEditedByHand()
   if (!p_iCalc) return false;
   string want = p_iCalc->getProp(TaskJob::inputFingerprintProp());
   if (want.empty()) return false;
-  istream* is = p_iCalc->getDataFile(JCode::PRIMARY_INPUT);
-  if (!is) return false;
-  string text;
-  StringConverter::streamToText(*is, text);
-  delete is;
-  return fingerprintOf(text) != want;
+  const string have = DeckWriter::inputFingerprint(p_iCalc);
+  return !have.empty() && have != want;
 }
 
 
