@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Name:   $Source$
@@ -12,43 +12,23 @@
 #
 #
 ##############################################################################
-
-# Force output to be flushed
-$| = 1;
-
 # Process the data
 # The end of the data input is marked by "\001"
-
-while (<STDIN>) {
-   chop;
-   if ($_ eq "\001") {
-      last;
-   }
-   if ($_ eq "") {
-      next;
-   }
-   $inline = $_;
-}
-
 #
 # Get the data of interest out of the line:
 # Total energy
 #
+from gaussian_16_parse import stdin, split, search, number, emit, formatted
 
-# print "cpu_time_seconds: ";
-
-($junk,$inline) = split(/:/,$inline);
-$inline =~
-    /\s*(\S+)\s*days\s*(\S+)\s*hours\s*(\S+)\s*minutes\s*(\S+)\s*seconds/;
-$days = $1; $hours = $2; $minutes = $3; $seconds = $4;
-
-$fullhours = 24.0*$days + $hours;
-$fullminutes = 60.0*$fullhours + $minutes;
-$cpusec = 60.0*$fullminutes + $seconds;
-
-print "key: CPUSEC\n";
-print "size:\n1\n";
-print "values:\n$cpusec\n";
-print "END\n";
-
-exit(0);
+last = b""
+for line in stdin:
+    line = line[:-1]
+    if line == b"\x01":
+        break
+    if line:
+        last = line
+parts = split(rb":", last)
+m = search(rb"\s*(\S+)\s*days\s*(\S+)\s*hours\s*(\S+)\s*minutes\s*(\S+)\s*seconds",
+           parts[1] if len(parts) > 1 else b"")
+d, h, mnt, s = [number(v) for v in m.groups()] if m else [0] * 4
+emit("CPUSEC", formatted(60.0 * (60.0 * (24.0 * d + h) + mnt) + s))
