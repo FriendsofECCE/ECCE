@@ -26,11 +26,6 @@ int main(int argc, char **argv)
 {
   const std::string d = std::string(argc > 1 ? argv[1] : ".") + "/tests/dock/fixtures/";
   Fragment rec, lig;
-  {
-    Fragment probe;
-    bool ok = DockFragmentIO::read(probe, d + "1iep.pdb", "PDB");
-    std::cout << "DIAG DockFragmentIO PDB read=" << ok << " err=[" << DockFragmentIO::lastError() << "]\n";
-  }
   check(readReceptor(rec, d + "1iep.pdb"), "receptor reads");
   check(DockFragmentIO::read(lig, d + "benzoate.sdf", "SDF"), "ligand reads");
   check(DockSetup::looksLikeProtein(rec), "1iep looks like a protein");
