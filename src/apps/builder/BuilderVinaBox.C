@@ -319,6 +319,10 @@ void Builder::vinaSelectStoredLigand()
   }
   vector<int> idx = LigandSelect::atomRangeIndices(spec, frag->numAtoms());
   if (idx.empty()) return;
+  // The context is set again whenever the calculation is reopened or its tab
+  // comes back, so showing the ligand must never discard a selection the user
+  // made themselves: only an empty selection is filled in.
+  if (!frag->m_atomHighLight.empty()) return;
   frag->m_atomHighLight.assign(idx.begin(), idx.end());
   setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
   getViewer().refreshRenderArea();
