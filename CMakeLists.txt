@@ -3322,6 +3322,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/run_tests.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  add_test(NAME parsers_gaussian_expt_basis
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gaussian_expt_basis_test.py)
+  set_tests_properties(parsers_gaussian_expt_basis PROPERTIES TIMEOUT 120)
+
   add_test(NAME parsers_ecceqm_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/ecceqm_bytes_test.py)
