@@ -3322,6 +3322,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/run_tests.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  add_test(NAME parsers_ecceqm_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/ecceqm_bytes_test.py)
+  set_tests_properties(parsers_ecceqm_bytes PROPERTIES TIMEOUT 600)
+
   add_test(NAME parsers_qe_port
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_port_test.py)
@@ -3332,10 +3337,20 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_port_test.py)
   set_tests_properties(parsers_cp2k_port PROPERTIES TIMEOUT 300)
 
+  add_test(NAME parsers_g03_a_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g03_a_bytes_test.py)
+  set_tests_properties(parsers_g03_a_bytes PROPERTIES TIMEOUT 600)
+
   add_test(NAME parsers_g16_c_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_c_bytes_test.py)
   set_tests_properties(parsers_g16_c_bytes PROPERTIES TIMEOUT 300)
+
+  add_test(NAME parsers_g09_b_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g09_b_bytes_test.py)
+  set_tests_properties(parsers_g09_b_bytes PROPERTIES TIMEOUT 600)
 
   add_test(NAME parsers_nwchem_b_port
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -3438,6 +3453,11 @@ if(PYTHON3_EXECUTABLE)
                    --offline)
   set_tests_properties(counterpoise_g16 PROPERTIES TIMEOUT 120)
 
+  add_test(NAME parsers_g09_a_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g09_a_bytes_test.py)
+  set_tests_properties(parsers_g09_a_bytes PROPERTIES TIMEOUT 600)
+
   add_test(NAME parsers_g16_a_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_a_bytes_test.py
@@ -3449,6 +3469,12 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_units_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
+  add_test(NAME parsers_g03_b_bytes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g03_b_bytes_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_g03_b_bytes PROPERTIES TIMEOUT 600)
 
   add_test(NAME parsers_g16_b_bytes
            COMMAND ${PYTHON3_EXECUTABLE}

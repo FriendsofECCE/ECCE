@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Name:   gauss94.te
@@ -19,21 +19,19 @@
 #   Then decide if it is also the TE.
 # 
 # ---------------------------------------------------------------------------
-# Some helpful comments from Dave Feller:
+# Energy output formats:
 #
 
 #   could do UMP5 calculations, but the formulas aren't implemented in G94.
 #
-#2. I checked several of my DFT output files and it appears as if there is
-#   a different label attached to each different type of DFT.  For example,
-#   I found:
+# DFT output uses a different label for each functional. For example:
 #   SCF Done:  E(RS-VWN) =  -78.1538646706     A.U. after    8 cycles
 #
 #   and
 #
 #   SCF Done:  E(RB-LYP) =  -78.5682659021     A.U. after    8 cycles
 #
-#Maybe you could scan for "SCF Done:".
+# Scan for "SCF Done:".
 #
 #With CCSD(T) the string you want to find is simple.  It looks something like
 #this:
@@ -56,7 +54,7 @@
 #appears at the bootom of the file in the so-called Archive entry.  For example,
 #here's an archive entry for a CCSD calculation.
 #
-# 1\1\GINC-REDCURRY\SP\RCCSD\6-311++G(d,p)\C2H4\ROBERTO\26-Nov-1995\0\\#
+# 1\1\GINC-HOST\SP\RCCSD\6-311++G(d,p)\C2H4\USER\DATE\0\\#
 # P CCSD=FULL/6-311++G** 6D SCF=CONVEN\\Ethylene\\0,1\C\C,1,1.3185\H,2,1
 # .0766,1,121.6612\H,2,1.0766,1,121.6612,3,180.,0\H,1,1.0766,2,121.6612,
 # 3,0.,0\H,1,1.0766,2,121.6612,3,180.,0\\Version=SGI-G94RevC.3\State=1-A
@@ -86,7 +84,6 @@
 #The value you want is what appears to the right of E(CI)=.
 #
 #
-# 8/26/98
 # For runtypes other than optimizations (ie not Opt and not Opt+Vib)
 # it gaussian ends up doing a numerical gradient, it will spit out
 # all kinds of energies we don't want.  In this case we only want
@@ -96,294 +93,121 @@
 #
 ###############################################################################
 
-# Force output to be flushed
-$| = 1;
-
-($key, $runtype, $ucCategory, $theory) = @ARGV;
-$lcCategory = lc($ucCategory);
-$lcTheory = lc($theory);
-
-#print "$key $runtype $lcCategory $theory\n";
-
-$inline = <STDIN>;
-chop $inline;
-$sav_inline = $inline;
+import os
+import re
+import sys
+from gaussian_16_parse import search as match
+key, runtype, category, theory = (sys.argv[1:] + [''] * 4)[:4]
+theory = os.fsencode(theory)
 
 
-# See comments in file header.
-if ($runtype =~ /Geo/i) {
-
-  #####
-  # If you handle a different type of energy, be sure to:
-  #  a) put the result in $energy
-  #  b) update the isTE subroutine.
-  #
-  # You'll notice that some of the logic is the same despite the key.
-  # I find it a little easier to debug and test this way - thats
-  # the only reason.  Some of the code can be compressed later when we
-  # feel like we have a good grasp on all the possibilities.
-  #
-  # In general, I think looking at the key is a little hokey since it
-  # has evolved to not have much meaning anymore.  The only one you
-  # ever see is the first one from the .desc file.
-  #####
-  if ($sav_inline =~ /MP/) {
-#
-# This should handle all the MP runs since we parse on the '='
-#
-    $inline =~ /.*=\s*(\S+)\s*$/;
-    $energy = $1;
-#
-# Convert to real exponential
-#
-    $energy =~ s/D/e/;
-    if ($sav_inline =~ /EUMP2/) {
-      &printScalar("EMP2",$energy);
-      &printScalar("EMP2VEC",$energy);
-    }
-    elsif ($sav_inline =~ /EUMP3/) {
-      &printScalar("EMP3",$energy);
-      &printScalar("EMP3VEC",$energy);
-    }
-    elsif ($sav_inline =~ /UMP4\(DQ\)/) {
-      &printScalar("EMP4DQ",$energy);
-      &printScalar("EMP4DQVEC",$energy);
-    }
-    elsif ($sav_inline =~ /UMP4\(SDQ\)/) {
-      &printScalar("EMP4SDQ",$energy);
-      &printScalar("EMP4SDQVEC",$energy);
-    }
-    elsif ($sav_inline =~ /UMP4\(SDTQ\)/) {
-      &printScalar("EMP4SDTQ",$energy);
-      &printScalar("EMP4SDTQVEC",$energy);
-    }
-    elsif ($sav_inline =~ /MP5/) {
-      &printScalar("EMP5",$energy);
-      &printScalar("EMP5VEC",$energy);
-    }
-
-  }
-  elsif ($sav_inline =~ /ECCSD\(T\)/) {
-    $inline =~ /.*=\s*(\S+)\s*$/;
-    $energy = $1;
-#
-# Convert to real exponential
-#
-    $energy =~ s/D/e/;
-    &printScalar("ECCSDTPERT",$energy);
-    &printScalar("ECCSDTPERTVEC",$energy);
-
-  }
-  elsif ($sav_inline =~ /E\(CI\)/) {
-    $inline =~ /.*=\s*(\S+)\s*$/;
-    $energy = $1;
-    if ($theory =~ /CISD/i) {
-      $inline = <STDIN>;
-      while ($inline ne "") {
-        chop($inline);
-#
-# Find last occurence of E(CI) and assign to $energy
-#
-        if ($inline =~ /E\(CI\)/i) {
-          $inline =~ /.*=\s*(\S+)\s*$/;
-          $energy = $1;
-          $sav_inline = $inline;
-        }
-        $inline = <STDIN>;
-      }
-    }
-    $inline = $sav_inline;
-#
-# Convert to real exponential
-#
-    $energy =~ s/D/e/;
-    &printScalar("ECISD",$energy);
-    &printScalar("ECISDVEC",$energy);
-
-  }
-  elsif ($sav_inline =~ /E\(Cis\)/) {
-    $inline =~ /.*=\s*(\S+)\s*$/;
-    $energy = $1;
-#
-# Convert to real exponential
-#
-    $energy =~ s/D/e/;
-    &printScalar("ECIS",$energy);
-    &printScalar("ECISVEC",$energy);
-
-  }
-  elsif (($theory =~ /CCD/i || $theory =~ /QCISD/i) &&
-        $sav_inline =~ /CORR/) {
-    $inline =~ /.*=\s*(\S+)\s*$/;
-    $energy = $1;
-    $inline = <STDIN>;
-    while ($inline ne "") {
-      chop($inline);
-#
-# Find last occurence of E(CORR) assign to $energy
-#
-      if ($inline =~ /E\(CORR\)/i) {
-        $inline =~ /.*=\s*(\S+)\s*$/;
-        $energy = $1;
-        $sav_inline = $inline;
-      }
-      $inline = <STDIN>;
-    }
-    $inline = $sav_inline;
-#
-# Convert to real exponential
-#
-    $energy =~ s/D/e/;
-    if ($theory =~ /CCD/i) {
-      &printScalar("ECCD",$energy);
-      &printScalar("ECCDVEC",$energy);
-    } elsif ($theory =~ /QCISD/i) {
-      &printScalar("EQCISD",$energy);
-      &printScalar("EQCISDVEC",$energy);
-    }
-
-  }
-  elsif ($theory =~ /CCSD/i && $sav_inline =~ /CORR/) {
-    $inline =~ /.*=\s*(\S+)\s*$/;
-    $energy = $1;
-#
-# Convert to real exponential
-#
-    $energy =~ s/D/e/;
-    &printScalar("ECCSD",$energy);
-    &printScalar("ECCSDVEC",$energy);
-
-  }
-  elsif ($sav_inline =~ /SCF/i) {
-    ($junk, $energy) = split(/:/,$inline);
-#
-# Grab next nonblank field as result
-#
-    $energy =~ /.*=\s*(\S+)/;
-    $energy = $1;
-#
-# Convert to real exponential
-#
-    $energy =~ s/D/e/;
-    &printScalar("ESCF",$energy);
-    &printScalar("ESCFVEC",$energy);
-
-  }
-  elsif ($sav_inline =~ /CNDO/ || $sav_inline =~ /INDO/ ||
-           $sav_inline =~ /MINDO\/3/ || $sav_inline =~ /MNDO/ ||
-           $sav_inline =~ /AM1/ || $sav_inline =~ /PM3/) {
-#
-# Scan through text to find line begining with " Energy" and
-# grab this value
-#
-    while($inline=<STDIN>) {
-      chop($inline);
-      if ($inline =~ /Energy/) {
-        $inline =~ /.*=\s*(\S+)\s*NIter/;
-        $energy = $1;
-      }
-    }
-    $inline = $sav_inline;
-#
-# Convert to real exponential
-#
-    $energy =~ s/D/e/;
-    if ($sav_inline =~ /CNDO/) {
-      &printScalar("ECNDO",$energy);
-      &printScalar("ECNDOVEC",$energy);
-    }
-    elsif ($sav_inline =~ /INDO/ && !($sav_inline =~ /MINDO\/3/)) {
-      &printScalar("EINDO",$energy);
-      &printScalar("EINDOVEC",$energy);
-    }
-    elsif ($sav_inline =~ /MINDO\/3/) {
-      &printScalar("EMINDO3",$energy);
-      &printScalar("EMINDO3VEC",$energy);
-    }
-    elsif ($sav_inline =~ /MNDO/) {
-      &printScalar("EMNDO",$energy);
-      &printScalar("EMNDOVEC",$energy);
-    }
-    elsif ($sav_inline =~ /AM1/) {
-      &printScalar("EAM1",$energy);
-      &printScalar("EAM1VEC",$energy);
-    }
-    elsif ($sav_inline =~ /PM3/) {
-      &printScalar("EPM3",$energy);
-      &printScalar("EPM3VEC",$energy);
-    }
-  }
-  if (isTE($lcTheory,$inline)) {
-
-    &printScalar("TE",$energy);
-    &printScalar("TEVEC",$energy);
-
-  }
-}
+def is_te(name, line):
+    # Total-energy selection is deliberately explicit: theory names and
+    # printed energy labels do not follow one uniform naming convention.
+    name = name.lower().replace(b'(fc)', b'', 1)
+    tests = ((rb'mp2', rb'EUMP2'), (rb'mp3', rb'EUMP3'),
+             (rb'mp4.dq.', rb'MP4.DQ.'), (rb'mp4.sdq.', rb'MP4.SDQ.'),
+             (rb'mp4$', rb'MP4'), (rb'mp5', rb'MP5'),
+             (rb'hf$|dft$', rb'(?i:SCF)'), (rb'cc.d', rb'(?i:CORR)'),
+             (rb'ccsd.t.', rb'(?i:CCSD.T.)'), (rb'ccd|qcisd', rb'(?i:CORR)'),
+             (rb'ci', rb'CI|Cis'), (rb'cndo', rb'CNDO'),
+             (rb'mindo3', rb'MINDO/3'), (rb'mndo', rb'MNDO'),
+             (rb'am1', rb'AM1'), (rb'pm3', rb'PM3'))
+    if any(match(a, name) and match(b, line) for a, b in tests):
+        return True
+    return bool(match(rb'indo', name) and not match(rb'mindo3', name)
+                and match(rb'INDO', line) and not match(rb'MINDO/3', line))
 
 
-exit(0);
+# Perl chop removes one byte even when a final input line has no LF.
+line = sys.stdin.buffer.readline()[:-1]
+saved = line
+if not re.search('Geo', runtype, re.ASCII | re.I):
+    sys.exit(0)
+energy = b''
 
 
-sub printScalar() {
-  ($outkey,$value) = @_;
-  print "key: $outkey\n";
-  print "size:\n1\n";
-  print "values:\n$value\n";
-  print "units:\nHartree\n";
-  print "END\n";
-}
+def extract(text, pattern=rb'.*=\s*(\S+)\s*$'):
+    # The enclosing successful label match clears Perl's earlier captures.
+    m = match(pattern, text)
+    return m[1] if m else b''
 
 
-####
-# Determine if the current values should be stored as the TE and TEVEC too.
-# Brute Force!
-####
-sub isTE {
-  $ret = 0;
-  my ($name,$line) = @_;
-  $name =~ s/\(fc\)//;
+def emit(name):
+    for outkey in (name, name + 'VEC'):
+        scalar(outkey)
 
-  if ($name =~ /mp2/ && $line =~ /EUMP2/) {
-    $ret = 1;
-  } elsif ($name =~ /mp3/ && $line =~ /EUMP3/) {
-    $ret = 1;
-  } elsif ($name =~ /mp4.dq./ && $line =~ /MP4.DQ./) {
-    $ret = 1;
-  } elsif ($name =~ /mp4.sdq./ && $line =~ /MP4.SDQ./) {
-    $ret = 1;
-  } elsif ($name =~ /mp4$/ && $line =~ /MP4/) {
-    $ret = 1;
-  } elsif ($name =~ /mp5/ && $line =~ /MP5/) {
-    $ret = 1;
-  } elsif (($name =~ /hf$/ || $name =~ /dft$/) && $line =~ /SCF/i) {
-    $ret = 1;
-  } elsif ($name =~ /cc.d/i && $line =~ /CORR/i) {
-    $ret = 1;
-  } elsif ($name =~ /ccsd.t./i && $line =~ /CCSD.T./i) {
-    $ret = 1;
-  } elsif ($name =~ /ccd/i && $line =~ /CORR/i) {
-    $ret = 1;
-  } elsif ($name =~ /qcisd/i && $line =~ /CORR/i) {
-    $ret = 1;
-  } elsif ($name =~ /ci/i && $line =~ /CI/) {
-    $ret = 1;
-  } elsif ($name =~ /ci/i && $line =~ /Cis/) {
-    $ret = 1;
-  } elsif ($name =~ /cndo/i && $line =~ /CNDO/) {
-    $ret = 1;
-  } elsif ($name =~ /indo/i && !($name =~ /mindo3/i) && $line =~ /INDO/
-           && !($line =~ /MINDO\/3/)) {
-    $ret = 1;
-  } elsif ($name =~ /mindo3/i && $line =~ /MINDO\/3/) {
-    $ret = 1;
-  } elsif ($name =~ /mndo/i && $line =~ /MNDO/) {
-    $ret = 1;
-  } elsif ($name =~ /am1/i && $line =~ /AM1/) {
-    $ret = 1;
-  } elsif ($name =~ /pm3/i && $line =~ /PM3/) {
-    $ret = 1;
-  } 
 
-  return $ret;
-}
+def scalar(name):
+    sys.stdout.buffer.write(('key: {}\nsize:\n1\nvalues:\n'.format(name)).encode('ascii')
+                            + energy + b'\nunits:\nHartree\nEND\n')
+
+
+# Keep the explicit branches: they make each energy family independently
+# testable even where extraction is identical. A new energy branch must
+# set energy and extend is_te as appropriate.
+# The descriptor's first key is not a reliable indication of the theory.
+# All MP families take the field after the last '='. Change the first D
+# exponent to e; the value itself remains raw bytes.
+if match(rb'MP', saved):
+    energy = extract(line).replace(b'D', b'e', 1)
+    for pat, name in ((rb'EUMP2', 'EMP2'), (rb'EUMP3', 'EMP3'),
+                      (rb'UMP4\(DQ\)', 'EMP4DQ'), (rb'UMP4\(SDQ\)', 'EMP4SDQ'),
+                      (rb'UMP4\(SDTQ\)', 'EMP4SDTQ'), (rb'MP5', 'EMP5')):
+        if match(pat, saved):
+            emit(name)
+            break
+elif match(rb'ECCSD\(T\)', saved):
+    energy = extract(line).replace(b'D', b'e', 1)
+    emit('ECCSDTPERT')
+elif match(rb'E\(CI\)', saved):
+    energy = extract(line)
+    if match(rb'CISD', theory, re.I):
+        # CISD uses the last E(CI) iteration in the delivered block.
+        for row in sys.stdin.buffer:
+            row = row[:-1]
+            if match(rb'E\(CI\)', row, re.I):
+                energy = extract(row)
+                saved = row
+    line = saved
+    energy = energy.replace(b'D', b'e', 1)
+    emit('ECISD')
+elif match(rb'E\(Cis\)', saved):
+    energy = extract(line).replace(b'D', b'e', 1)
+    emit('ECIS')
+elif match(rb'CCD|QCISD', theory, re.I) and match(rb'CORR', saved):
+    energy = extract(line)
+    # CCD / QCISD likewise use the last E(CORR) occurrence.
+    for row in sys.stdin.buffer:
+        row = row[:-1]
+        if match(rb'E\(CORR\)', row, re.I):
+            energy = extract(row)
+            saved = row
+    line = saved
+    energy = energy.replace(b'D', b'e', 1)
+    emit('ECCD' if match(rb'CCD', theory, re.I) else 'EQCISD')
+elif match(rb'CCSD', theory, re.I) and match(rb'CORR', saved):
+    energy = extract(line).replace(b'D', b'e', 1)
+    emit('ECCSD')
+elif match(rb'SCF', saved, re.I):
+    parts = line.split(b':')
+    energy = extract(parts[1] if len(parts) > 1 else b'', rb'.*=\s*(\S+)').replace(b'D', b'e', 1)
+    emit('ESCF')
+elif match(rb'CNDO|INDO|MINDO/3|MNDO|AM1|PM3', saved):
+    # Semiempirical headers precede the actual " Energy ... NIter" line.
+    for row in sys.stdin.buffer:
+        row = row[:-1]
+        if match(rb'Energy', row):
+            energy = extract(row, rb'.*=\s*(\S+)\s*NIter')
+    line = saved
+    energy = energy.replace(b'D', b'e', 1)
+    for pat, name in ((rb'CNDO', 'ECNDO'), (rb'INDO', 'EINDO'),
+                      (rb'MINDO/3', 'EMINDO3'), (rb'MNDO', 'EMNDO'),
+                      (rb'AM1', 'EAM1'), (rb'PM3', 'EPM3')):
+        if match(pat, saved) and not (name == 'EINDO' and b'MINDO/3' in saved):
+            emit(name)
+            break
+
+if is_te(theory, line):
+    scalar('TE')
+    scalar('TEVEC')

@@ -140,7 +140,7 @@ def main():
             f.write(sp.tsvector(frames))
 
         kj = os.path.join(s.state, "scan-kj.csv")
-        lines = ["wait 6000", "shot panel", "scancsv %s" % kj, "scanclick 3",
+        lines = ["background 1 1 1", "wait 6000", "shot panel", "scancsv %s" % kj, "scanclick 3",
                  "scanrow 5", "scanstep next", "scancalc 3", "scanstatus", "quit"]
         text, shots = bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],

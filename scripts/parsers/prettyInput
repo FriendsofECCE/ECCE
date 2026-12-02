@@ -1,7 +1,6 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 # FILENAME:  prettyInput
-#
 #
 # SYNTAX: prettyInput <outfile>
 #
@@ -14,21 +13,14 @@
 # LIMITATIONS:
 #
 ###############################################################################
+import sys
+from xtb_parse import configure_streams
+from nwchem_parse import match, write
 
-$lastBlank = 0;
-
-while (<STDIN>) {
-  if (/^\s*$/) {
-    if ($lastBlank == 0) {
-      print "$_";
-    }
-
-    $lastBlank = 1;
-
-  } else {
-    print "$_";
-
-    $lastBlank = 0;
-  }
-}
-
+configure_streams()
+last_blank = False
+for line in sys.stdin.buffer:
+    blank = match(rb'^\s*$', line) is not None
+    if not blank or not last_blank:
+        write(line)
+    last_blank = blank

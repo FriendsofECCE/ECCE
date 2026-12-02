@@ -1,0 +1,23 @@
+EcceImport 0.2
+Geometry {
+3
+water, angstrom
+O 0.0 0.0 0.0
+H 0.757 0.0 0.586
+H -0.757 0.0 0.586
+}
+TotalEnergy -75.123
+Pressure 1.0
+Temperature 298.15
+Time 0.0
+Kinetic 0.125
+Potential -75.248
+Geometry {
+3
+water, second frame
+O 0.0 0.0 0.01
+H 0.758 0.0 0.586
+H -0.758 0.0 0.586
+}
+Time 1.0
+End
