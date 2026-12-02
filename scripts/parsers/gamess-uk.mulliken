@@ -1,81 +1,29 @@
-#!/usr/bin/env perl
-###############################################################################
-#
-# $Source$
-#
-#
-# Purpose:
-# This script parses the Mulliken Shell charges for GAMESS-UK output
-#
-# Command line parameters:
-#           
-# Description:
-#
-###############################################################################
- 
-# Force output to be flushed
-$| = 1;
+#!/usr/bin/env python3
+# Parse the GAMESS-UK Mulliken shell charges and condensed atomic charges.
+import sys
+from nwchem_parse import match, numeric, raw, write
+from xtb_parse import configure_streams
 
-# Stash the script arguments.
-($key, $runtype, $category, $theory) = @ARGV;
-
-#
-# read the Mulliken shell charges
-#
-$nshell = 0;
-@mshell = ();
-while (<STDIN>) {
-  last if (/condensed to atoms/);
-  if (/\s*\d+\s+\d+\s+\S+\s+\S+\s+(\S+)\s+\S+/) {
-    $mshell[$nshell] = $1;
-    $nshell++;
-  }    
-}
-$nmull = 0;
-@mullk = ();
-while (<STDIN>) {
-  last if (/mp2/);
-  if (/\s*\d+\s+\S+\s+(\S+)\s+(\S+)\s+\S+/) {
-    $mullk[$nmull] = $1 - $2;
-    $nmull++;
-  }    
-}
-#
-# output the data
-#
-#print "key: MLKNSHELL\n";
-#print "size:\n$nshell\n";
-#print "rowlabels:\n";
-#
-#foreach $i (1 .. $nshell){
-#  print " $i ";
-#  if (($i % 10) == 0) {print "\n";}
-#}
-#if (($nshell % 10) != 0) {
-#  print "\nvalues:\n";
-#} else {
-#  print "values:\n";
-#}
-#foreach $i (1 .. $nshell){
-#  print " $mshell[$i-1]";
-#  if (($i % 10) == 0) {print "\n";}
-#}
-#if (($nshell % 10) !=0) {
-#  print "\nEND\n";
-#} else {
-#  print "END\n";
-#}
-
-print "key: MULLIKEN\n";
-print "size:\n$nmull\n";
-print "values:\n";
-foreach $i (1 .. $nmull) {
-  print " $mullk[$i-1]";
-  if (($i % 10) == 0) {print "\n";}
-}
-if (($nmull % 10) !=0) {
-  print "\nEND\n";
-} else {
-  print "END\n";
-}
-exit(0);
+configure_streams()
+lines = iter(sys.stdin.buffer)
+shells, charges = [], []
+# Read the Mulliken shell charges, before the condensed-to-atoms block.
+for line in lines:
+    if match(rb'condensed to atoms', line):
+        break
+    found = match(rb'\s*\d+\s+\d+\s+\S+\s+\S+\s+(\S+)\s+\S+', line)
+    if found:
+        shells.append(found[1])
+for line in lines:
+    if match(rb'mp2', line):
+        break
+    found = match(rb'\s*\d+\s+\S+\s+(\S+)\s+(\S+)\s+\S+', line)
+    if found:
+        charges.append(numeric(found[1]) - numeric(found[2]))
+# Only atomic charges are emitted; the shell property is disabled.
+write(b'key: MULLIKEN\nsize:\n' + raw(len(charges)) + b'\nvalues:\n')
+for i, charge in enumerate(charges, 1):
+    write((' %.15g' % charge).encode('ascii'))
+    if i % 10 == 0:
+        write(b'\n')
+write((b'\n' if len(charges) % 10 else b'') + b'END\n')
