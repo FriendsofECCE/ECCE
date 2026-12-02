@@ -396,6 +396,7 @@ string Builder::commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g,
   snprintf(buf, sizeof buf, "%.1f", box.margin);
   store(g, "ES.Runtype.Vina.BoxMargin", buf, "float_input", "A");
   store(g, "ES.Runtype.Vina.BoxAuto", "0", "toggle_input", "");
+  store(g, "ES.Runtype.Vina.BoxUnplaced", "0", "toggle_input", "");
   const bool ok = ic->guiparams(g);
   delete g;
   if (!ok) return "the box could not be stored with the calculation";

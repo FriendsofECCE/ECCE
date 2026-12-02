@@ -74,6 +74,12 @@ numbers.
 the protein and places the box around the one you choose; see
 [Binding Pockets](binding-pockets.md).
 
+**A box that has not been placed.** A calculation made with New > Docking
+(Vina) sets the ligand beside the receptor, so the automatic box around the
+ligand is not on a binding site. Verify then reports "the search box has not
+been placed" until you use **Tools > Docking Box Around Selection**. It is
+information only; Launch stays available.
+
 **The box in the Builder.** With the calculation open in the Builder, select
 the atoms the box should cover -- the co-crystallised ligand, or the residues
 that line the pocket -- and choose **Tools > Docking Box Around Selection**.
