@@ -8,6 +8,10 @@
 #include "tdat/PropTSVecTable.H"
 #include "tdat/TAtm.H"
 #include "tdat/Fragment.H"
+#include "tdat/GeomConstraint.H"
+#include "tdat/GeomConstraintModel.H"
+#include "tdat/GeomConstraintRules.H"
+#include "dsm/ChemistryTask.H"
 #include "util/EcceURL.H"
 
 #include "PointCalc.H"
@@ -16,6 +20,28 @@ bool applyPointStructure(Fragment *frag, const std::vector<double>& xyz,
                          std::string& why)
 {
   return ScanPoint::apply(frag, xyz, why);
+}
+
+// A copy that is optimised at a scan point must not repeat the scan; plain
+// fixed constraints stay, since they still mean something to an optimisation.
+static void dropScanConstraints(PropertyTask *task, Fragment *frag)
+{
+  ChemistryTask *chem = dynamic_cast<ChemistryTask*>(task);
+  if (!chem) return;
+  GeomConstraintModel model(*frag, GeomConstraintRules());
+  if (!chem->getGeomConstraintModel(model) || model.size() == 0) return;
+  std::vector<const GeomConstraint*> doomed;
+  for (int n = 1; n <= 4; n++) {
+    std::vector<GeomConstraint*> *all = n == 1 ? model.getAtomConstraints()
+        : n == 2 ? model.getBondConstraints()
+        : n == 3 ? model.getAngleConstraints() : model.getTorsionConstraints();
+    for (size_t i = 0; all && i < all->size(); i++)
+      if ((*all)[i]->getScanSteps() > 0) doomed.push_back((*all)[i]);
+    delete all;
+  }
+  if (doomed.empty()) return;
+  for (size_t i = 0; i < doomed.size(); i++) model.remove(doomed[i]);
+  chem->setGeomConstraintModel(&model);
 }
 
 std::string newCalcFromPoint(IPropCalculation *calc, const std::string& key,
@@ -43,6 +69,7 @@ std::string newCalcFromPoint(IPropCalculation *calc, const std::string& key,
   if (!frag) { why = "The copy has no chemical system."; return ""; }
   if (!applyPointStructure(frag, xyz, why)) return "";
   task->fragment(frag);
+  dropScanConstraints(task, frag);
   task->resetForRerun(ResourceDescriptor::STATE_CREATED);
 
   // The copy has a generated name; a failed rename keeps it.

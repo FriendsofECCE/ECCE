@@ -4343,6 +4343,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_h2_far_atoms PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # Relaxed Scan panel, new calculation from a point, constraints delete (#393, #1377).
+  add_test(NAME apps_scan_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/scan_panel_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_scan_panel PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   # Fit Morse and Compare in the Relaxed Scan panel equal ecce-morse (#858).
   add_test(NAME apps_morse_panel
            COMMAND ${PYTHON3_EXECUTABLE}

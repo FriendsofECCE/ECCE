@@ -219,7 +219,8 @@ test harness as described below.
 bond and degrees for an angle or torsion, steps 1-500, step not zero; the same code
 as OK in Scan..., a refused line FAILs with the dialog's message; a trailing `yes` confirms a pair of
 unbonded atoms, e.g. a hydrogen-bond O...O distance),
-`constraints list` and `constraints stored`; `save` writes `Parameters/GeomConstraintModel.gcst`.
+`constraints delete I J [K [L]]` (removes the constraint on exactly those atoms, as Remove does;
+FAIL when there is none), `constraints list` and `constraints stored`; `save` writes `Parameters/GeomConstraintModel.gcst`.
 
 `ECCE_BUILDER_SCRIPT` also accepts the Conformers-panel hooks `gtenselect
 <rank>...`, `gtenfit`, `gtenthumbs`, `gtenpng <file>`, `gtencsv <file>`,

@@ -364,6 +364,32 @@ string GeomConstraintsDialog::press(const string& what, bool confirm)
 }
 
 
+string GeomConstraintsDialog::removeAtoms(const vector<int>& atoms)
+{
+  GeomConstraintModel *model = p_builder->constraintModel(false);
+  string msg = "No constraint is defined on exactly these atoms.";
+  if (model && atoms.size() >= 1 && atoms.size() <= 4) {
+    vector<GeomConstraint*> *rows = atoms.size() == 1 ? model->getAtomConstraints()
+        : atoms.size() == 2 ? model->getBondConstraints()
+        : atoms.size() == 3 ? model->getAngleConstraints()
+        : model->getTorsionConstraints();
+    const GeomConstraint *hit = 0;
+    for (size_t i = 0; !hit && i < rows->size(); i++) {
+      vector<TAtm*> *have = (*rows)[i]->getAtoms();
+      std::set<int> a, b;
+      for (size_t k = 0; k < have->size(); k++) a.insert((*have)[k]->index());
+      for (size_t k = 0; k < atoms.size(); k++) b.insert(atoms[k] - 1);
+      delete have;
+      if (a == b) hit = (*rows)[i];
+    }
+    delete rows;
+    if (hit && model->remove(hit)) msg = "Removed 1 constraint.";
+  }
+  done(msg);
+  return msg;
+}
+
+
 void GeomConstraintsDialog::OnConstrain(wxCommandEvent&)
 {
   done(addFromSelection(false, true, false));

@@ -106,6 +106,38 @@ def metaValue(calc, key):
     return None
 
 
+GCST = ("<GeomConstraintModel>\n"
+        '<Constraint type="torsion">\n  <Group>2 0 1 3</Group>\n'
+        '  <Value>141.11993</Value>\n  <Scan steps="36" step="10.0"/>\n</Constraint>\n'
+        '<Constraint type="bond">\n  <Group>0 1</Group>\n'
+        "  <Value>1.46</Value>\n</Constraint>\n</GeomConstraintModel>\n")
+
+
+def orcaGeoVibDeck(gcst):
+    """The ORCA deck ai.orca writes for a GeoVib of h2o2 with this constraint file."""
+    import subprocess
+    import tempfile
+    parsers = os.path.join(REPO, "scripts", "parsers")
+    work = tempfile.mkdtemp(prefix="ecce-spc-")
+    try:
+        shutil.copy(os.path.join(parsers, "orca.tpl"), os.path.join(work, "t.tpl"))
+        open(os.path.join(work, "w.frag"), "w").write(
+            "# frag\nnum_atoms: 4\ntitle: h2o2\natom_info: symbol\natom_list:\n"
+            "O 0.0 0.73 0.0\nO 0.0 -0.73 0.0\nH 0.85 0.9 0.3\nH -0.85 -0.9 0.3\n")
+        open(os.path.join(work, "w.basis"), "w").write("useRouteCard 3-21G\n")
+        shutil.copy(gcst, os.path.join(work, "w.con"))
+        open(os.path.join(work, "w.param"), "w").write(
+            "Category: SCF\nTheory: RHF\nRunType: GeoVib\nCharge: 0\n"
+            "ChemSys.Multiplicity: 1\nES.Theory.UseSymmetry: 1\n")
+        p = subprocess.run(["perl", os.path.join(parsers, "ai.orca"), "-p", "-f", "-b",
+                            "-c", "-n", "w", "-t", "t.tpl"], cwd=work,
+                           env=dict(os.environ, ECCE_HOME=REPO),
+                           capture_output=True, text=True)
+        return p.returncode, open(os.path.join(work, "t.tpl")).read()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def vector(name, values, units):
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n'
             '<vector name="%s" rowLabel="Scan Point" rowLabels="%s" rows="%d" '
@@ -158,6 +190,8 @@ def main():
         calc = os.path.join(project, "calc-h2o2-scan")
         shutil.rmtree(calc, ignore_errors=True)
         shutil.copytree(BASE, calc, symlinks=True)
+        with open(os.path.join(calc, "Parameters", "GeomConstraintModel.gcst"), "w") as f:
+            f.write(GCST)
         props = os.path.join(calc, "Props")
         for name in os.listdir(props):
             if name != "ESCF":
@@ -257,6 +291,31 @@ def main():
                   "new calculation's coordinates equal SCANGEOM frame 3")
             check(not os.path.exists(os.path.join(new, "Props", "SCANGEOM")),
                   "the copy carries no results")
+            gcst = os.path.join(new, "Parameters", "GeomConstraintModel.gcst")
+            body = open(gcst).read() if os.path.exists(gcst) else ""
+            check("<Scan" not in body and 'type="Bond"' in body
+                  and 'type="Torsion"' not in body,
+                  "scan point copy: the scan entry is gone, the fixed bond stays")
+            check("<Scan" in open(os.path.join(
+                calc, "Parameters", "GeomConstraintModel.gcst")).read(),
+                  "the parent keeps its scan")
+            if os.path.exists(gcst):
+                rc, d = orcaGeoVibDeck(gcst)
+                check(rc == 0 and "Scan" not in d and "Constraints" in d,
+                      "ORCA GeoVib deck from the copy: no Scan line, the bond is a constraint")
+            # constraints delete: the same code as Remove.
+            text2, _ = bo.runScript(
+                s, display, env, wrappers, ["-context", "file://" + new + "/"],
+                ["wait 5000", "constraints show", "constraints list",
+                 "constraints delete 3 1", "constraints delete 1 2",
+                 "constraints delete 1 2", "constraints list", "wait 500", "quit"],
+                png, "scandelete", allowUnknown=True)
+            rows = re.findall(r"constraints rows=(\d+)", text2)
+            check(rows == ["1", "0"],
+                  "constraints delete removes the bond: rows before/after %s" % rows)
+            check("constraints delete: Removed" in text2
+                  and "constraints delete: No constraint is defined" in text2,
+                  "delete answers ok, then FAIL for a constraint that is gone")
     finally:
         if display:
             display.__exit__(None, None, None)
