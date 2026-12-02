@@ -1,68 +1,25 @@
-#!/usr/bin/env perl
-###############################################################################
-#
-# $Source$
-#
-#
-# Purpose:
-#
-# Command line parameters:
-#           
-# Description:
-#
-##############################################################################
+#!/usr/bin/env python3
+import sys
+from nwchem_parse import match, write
+from xtb_parse import configure_streams
 
-($key, $runtype, $category, $theory) = @ARGV;
-
-# Force output to be flushed
-$| = 1;
-
-  $value = <STDIN>;
-  chop($value);
-
-  ########################################################################
-  #
-  # Dump out total energy. For optimizations, add total energy to total
-  # energy vector as well.
-  #
-  ########################################################################
-  if ($theory =~ /MP2/) {
-     if ($value =~ /total energy \(mp2\)/) {
-        $value =~ /total energy \(mp2\)\s*(\S*)/;
-        $value = $1;
-     } elsif ($value =~ /total energy \(uhf-mp2\)/) {
-        $value =~ /total energy \(uhf-mp2\)\s*(\S*)/;
-        $value = $1;
-     } else {
-        exit;
-     }
-  } else {
-     $value =~ /total energy\s*(\=?)\s*(\S*)/;
-     $value = $2;
-  }
-
-  if ($value =~ /\:/) { exit; }
-
-  if (!($runtype =~ /Geo/)) {
-#
-#     write TE only for non-geometry optimization calculations
-#
-      print "key: TE\n";
-      print "size:\n1\n";
-      print "values:\n$value\n";
-      print "END\n";
-
-  } else {
-#
-#     write TE and TEVEC (this is the target energy)
-#
-      print "key: TE\n";
-      print "size:\n1\n";
-      print "values:\n$value\n";
-      print "END\n";
-
-      print "key: TEVEC\n";
-      print "size:\n1\n";
-      print "values:\n$value\n";
-      print "END\n";
- }
+configure_streams()
+args = sys.argv[1:] + [''] * 4
+runtype, theory = args[1], args[3]
+value = sys.stdin.buffer.readline()[:-1]
+# Total energy is the target energy; optimization also needs its vector.
+if match('MP2', theory):
+    found = match(rb'total energy \(mp2\)\s*(\S*)', value)
+    if not found:
+        found = match(rb'total energy \(uhf-mp2\)\s*(\S*)', value)
+    if not found:
+        sys.exit(0)
+    value = found[1]
+else:
+    found = match(rb'total energy\s*(\=?)\s*(\S*)', value)
+    value = found[2] if found else b''
+if b':' in value:
+    sys.exit(0)
+# Write TE only for single points; TE and TEVEC for optimizations.
+for key in ([b'TE', b'TEVEC'] if match('Geo', runtype) else [b'TE']):
+    write(b'key: ' + key + b'\nsize:\n1\nvalues:\n' + value + b'\nEND\n')
