@@ -36,7 +36,7 @@ struct Structure {
 
 string baseName(const string& path)
 {
-  size_t s = path.find_last_of('/');
+  size_t s = path.find_last_of("/\\");  // Windows realpath gives backslashes
   string n = s == string::npos ? path : path.substr(s + 1);
   size_t dot = n.rfind('.');
   if (dot != string::npos && dot > 0) n = n.substr(0, dot);
