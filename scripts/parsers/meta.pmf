@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # $Source$
@@ -12,116 +12,53 @@
 #
 ################################################################################
 
-# Force output to be flushed
-$| = 1;
+import sys
+from md_parse import at, match, raw, write
 
-# read the data from stdin:
-#
-@xval = ();
-@yval = ();
-@eval = ();
-$icnt = 0;
-$jcnt = 0;
-$ncnt = 0;
-$nmeta = 0;
-$readData = 0;
-$is1D = 0;
-$is2D = 0;
-$xsize = 0;
-$ysize = 0;
-$firstLine = 0;
-while (<STDIN>) {
-  $line = $_;
-  if ($readData == 0) {
-    if ($line =~ /^\s*$/) { next; }
-    if ($line =~ /^\s*#/) { next; }
-    if ($line =~ /^\s*(\S+)\s+(\S+)\s*$/) {
-      $firstLine = 1;
-      $is1D = 1;
-      $xval[$icnt] = $1;
-      $eval[$ncnt] = $2;
-      $icnt++;
-      $ncnt++;
-    }
-    if ($line =~ /^\s*(\S+)\s+(\S+)\s+(\S+)\s*$/) {
-      $firstLine = 1;
-      $is2D = 1;
-      $xval[$icnt] = $1;
-      $yval[$jcnt] = $2;
-      $eval[$ncnt] = $3;
-      $icnt++;
-      $ncnt++;
-    }
-  }
-  if ($readData == 1 && $is1D == 1) {
-    if ($line =~ /^\s*(\S+)\s+(\S+)\s*$/) {
-      $xval[$icnt] = $1;
-      $eval[$ncnt] = $2;
-      $icnt++;
-      $ncnt++;
-      $xsize = $icnt;
-    }
-  }
-  if ($readData == 1 && $is2D == 1) {
-    if ($line =~ /^\s*(\S+)\s+(\S+)\s+(\S+)\s*$/) {
-      if ($xsize == 0) {
-        $xval[$icnt] = $1;
-        $icnt++;
-      }
-      $yval[$jcnt] = $2;
-      $eval[$ncnt] = $3;
-      $ncnt++;
-    } elsif ($line =~ /^\s*$/) {
-      $jcnt++;
-      if ($xsize == 0) {
-        $xsize = $icnt;
-      }
-    }
-  }
-  if ($firstLine == 1) {
-    $readData = 1;
-  }
-}
-if ($is2D) {
-  $ysize = $jcnt;
-}
-if ($xsize > 0 && $is1D == 1) {
-  print "key: METAVEC\n";
-  print "size:\n";
-  print "$xsize 1\n";
-  print "rowlabels:\n";
-  for ($i=0; $i<$xsize; $i++) {
-    print "$xval[$i] ";
-  }
-  print "\ncolumnlabels:\n";
-  print "values:\n";
-  for ($i=0; $i<$ncnt; $i++) {
-    print "$eval[$i]\n";
-  }
-  print "\nunits:\nHartree\n";
-  print "END\n";
-}
-
-if ($xsize > 0 && $ysize > 0 && $is2D == 1) {
-  print "key: METATABLE\n";
-  print "size:\n";
-  print "$xsize $ysize\n";
-  print "rowlabels:\n";
-  for ($i=0; $i<$xsize; $i++) {
-    print "$xval[$i] ";
-  }
-  print "\ncolumnlabels:\n";
-  for ($i=0; $i<$ysize; $i++) {
-    print "$yval[$i] ";
-  }
-  print "\nvalues:\n";
-  $ncnt = 0;
-  for ($j=0; $j<$ysize; $j++) {
-    for ($i=0; $i<$xsize; $i++) {
-      print "$eval[$ncnt]\n";
-      $ncnt++;
-    }
-  }
-  print "\nunits:\nHartree\n";
-  print "END\n";
-}
+xval, yval, evals = [], [], []
+icnt = jcnt = 0
+readData = is1D = is2D = firstLine = False
+xsize = ysize = 0
+# Read the data from stdin.
+for line in sys.stdin.buffer:
+    pair = match(rb'^\s*(\S+)\s+(\S+)\s*$', line)
+    triple = match(rb'^\s*(\S+)\s+(\S+)\s+(\S+)\s*$', line)
+    if not readData:
+        if match(rb'^\s*$|^\s*#', line):
+            continue
+        if pair:
+            firstLine = is1D = True
+            xval.append(pair[1]); evals.append(pair[2]); icnt += 1
+        if triple:
+            firstLine = is2D = True
+            xval.append(triple[1]); yval.append(triple[2]); evals.append(triple[3]); icnt += 1
+    if readData and is1D and pair:
+        xval.append(pair[1]); evals.append(pair[2]); icnt += 1
+        xsize = icnt
+    if readData and is2D:
+        if triple:
+            if xsize == 0:
+                xval.append(triple[1]); icnt += 1
+            while len(yval) <= jcnt:
+                yval.append(b'')
+            yval[jcnt] = triple[2]
+            evals.append(triple[3])
+        elif match(rb'^\s*$', line):
+            jcnt += 1
+            if xsize == 0:
+                xsize = icnt
+    if firstLine:
+        readData = True
+if is2D:
+    ysize = jcnt
+if xsize > 0 and is1D:
+    write(b'key: METAVEC\nsize:\n' + raw(xsize) + b' 1\nrowlabels:\n')
+    write(b''.join(v + b' ' for v in xval[:xsize]))
+    write(b'\ncolumnlabels:\nvalues:\n' + b''.join(v + b'\n' for v in evals))
+    write(b'\nunits:\nHartree\nEND\n')
+if xsize > 0 and ysize > 0 and is2D:
+    write(b'key: METATABLE\nsize:\n' + raw(xsize) + b' ' + raw(ysize) + b'\nrowlabels:\n')
+    write(b''.join(v + b' ' for v in xval[:xsize]))
+    write(b'\ncolumnlabels:\n' + b''.join(at(yval, i) + b' ' for i in range(ysize)))
+    write(b'\nvalues:\n' + b''.join(at(evals, i) + b'\n' for i in range(xsize * ysize)))
+    write(b'\nunits:\nHartree\nEND\n')
