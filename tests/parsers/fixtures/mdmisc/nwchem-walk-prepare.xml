@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<PrepareModel>
+<IsFirstTask>1</IsFirstTask>
+<SystemName>ecceSession</SystemName>
+<CalcId>ecceMdPrepare</CalcId>
+<OutputFragmentName>chemsys.pdb</OutputFragmentName>
+<ChangedTopology>1</ChangedTopology>
+<Histidine>HIE</Histidine>
+<SetSolvent>0</SetSolvent>
+<SolventOption>0</SolventOption>
+<SolventName>HOH</SolventName>
+<SolventModel>spce</SolventModel>
+<SetCounterIons>0</SetCounterIons>
+<CounterIons>
+  <Ion>  counter 1 Cl</Ion>
+</CounterIons>
+<UseFractions>0</UseFractions>
+<AddLinks>0</AddLinks>
+<BoundaryCondition>0</BoundaryCondition>
+<CoordCommands>
+  <Command>  center</Command>
+  <Command>  orient</Command>
+  <Command>  box 5.000000 5.000000 5.000000</Command>
+  <Command>  solvate</Command>
+  <Command>  periodic</Command>
+</CoordCommands>
+<UseMemory>0</UseMemory>
+<HeapMemory>5</HeapMemory>
+<StackMemory>60</StackMemory>
+<GlobalMemory>60</GlobalMemory>
+<ForceFieldFiles>
+  <File>/usr/share/nwchem/amber_s/amber.par</File>
+  <File>/usr/share/nwchem/amber_q/amber.par</File>
+  <File>/usr/share/nwchem/amber_x/amber.par</File>
+  <File>/usr/share/nwchem/amber_u/amber.par</File>
+</ForceFieldFiles>
+<ForceFieldDirectories>
+  <Directory>/usr/share/nwchem/amber_s</Directory>
+  <Directory>/usr/share/nwchem/amber_q</Directory>
+  <Directory>/usr/share/nwchem/amber_x</Directory>
+  <Directory>/usr/share/nwchem/amber_u</Directory>
+</ForceFieldDirectories>
+</PrepareModel>

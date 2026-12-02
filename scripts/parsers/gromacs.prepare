@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -13,42 +13,36 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
+from nwchem_parse import configure_streams, emit, match
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+v = {}
+for line in sys.stdin.buffer:
+    if match(rb'^ECCE-PREPARE (?:system|box)\b', line):
+        v.update(re.findall(rb'(\w+)=(\S+)', line, re.ASCII))
 
-my %v;
-while (<STDIN>) {
-  next unless /^ECCE-PREPARE (?:system|box)\b/;
-  while (/(\w+)=(\S+)/g) { $v{$1} = $2; }
+mapping = {
+    b'NATOMS': (b'atoms', b'NA'),
+    b'NRESIDUES': (b'residues', b'NA'),
+    b'NWATERS': (b'waters', b'NA'),
+    b'NIONSPOS': (b'pos', b'NA'),
+    b'NIONSNEG': (b'neg', b'NA'),
+    b'SYSCHARGE0': (b'charge0', b'NA'),
+    b'SYSCHARGE': (b'charge1', b'NA'),
+    b'BOXA': (b'a', b'nm'),
+    b'BOXB': (b'b', b'nm'),
+    b'BOXC': (b'c', b'nm'),
+    b'BOXALPHA': (b'alpha', b'Degree'),
+    b'BOXBETA': (b'beta', b'Degree'),
+    b'BOXGAMMA': (b'gamma', b'Degree'),
 }
 
-my %map = (
-  NATOMS     => ['atoms',    'NA'],
-  NRESIDUES  => ['residues', 'NA'],
-  NWATERS    => ['waters',   'NA'],
-  NIONSPOS   => ['pos',      'NA'],
-  NIONSNEG   => ['neg',      'NA'],
-  SYSCHARGE0 => ['charge0',  'NA'],
-  SYSCHARGE  => ['charge1',  'NA'],
-  BOXA       => ['a',        'nm'],
-  BOXB       => ['b',        'nm'],
-  BOXC       => ['c',        'nm'],
-  BOXALPHA   => ['alpha',    'Degree'],
-  BOXBETA    => ['beta',     'Degree'],
-  BOXGAMMA   => ['gamma',    'Degree'],
-);
-
-#  The monitor runs one script per [KEY][KEY]... entry, found through its
-#  first key, and the key it passes is not one to select by: every property
-#  is written on each call, as gromacs.energy does.
-foreach my $k (sort keys %map) {
-  my $val = $v{$map{$k}[0]};
-  next if (!defined($val) || $val !~ /^-?[0-9.]+(?:[eE][-+]?[0-9]+)?$/);
-  print "key: $k\n";
-  print "size:\n1\n";
-  print "values:\n$val\n";
-  print "units:\n$map{$k}[1]\n";
-  print "END\n";
-}
-exit(0);
+# The monitor runs one script per [KEY][KEY]... entry, found through its
+# first key; every property is written on each call, as gromacs.energy does.
+for key in sorted(mapping):
+    field, unit = mapping[key]
+    val = v.get(field)
+    if val is not None and match(rb'^-?[0-9.]+(?:[eE][-+]?[0-9]+)?$', val):
+        emit(key, val, unit)

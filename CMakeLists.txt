@@ -3352,6 +3352,10 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g09_b_bytes_test.py)
   set_tests_properties(parsers_g09_b_bytes PROPERTIES TIMEOUT 600)
 
+  add_test(NAME parsers_mdmisc_port
+    COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/mdmisc_port_test.py)
+  set_tests_properties(parsers_mdmisc_port PROPERTIES TIMEOUT 600)
+
   add_test(NAME parsers_nwchem_b_port
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/nwchem_b_port_test.py)
