@@ -82,6 +82,13 @@ Made create(const EcceURL& folder, const std::string& name,
   nv.m_write = true;
   nv.setValue(m.ligandAtoms);
   g->set(nv.m_key, new GUIValue(nv));
+  // The ligand is parked clear of the receptor, so the automatic box is not
+  // on a binding site until the Builder places one.
+  GUIValue np = nv;
+  np.m_key = "ES.Runtype.Vina.BoxUnplaced";
+  np.m_type = "toggle_input";
+  np.setValue("1");
+  g->set(np.m_key, new GUIValue(np));
   calc->guiparams(g);
   delete g;
   m.ok = true;

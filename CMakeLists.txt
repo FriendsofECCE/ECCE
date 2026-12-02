@@ -6547,6 +6547,9 @@ set_tests_properties(pdbqt_formal_charge PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockcharge;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/pdbqt-charge-home")
 # Automatic ligand choice in ai.vina and ecce-docksplit and the atom-list checks of
 # verifyinput (#962, #963); Python checker, Perl ai.vina generator.
+add_test(NAME dock_vina_boxmark COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/dock/vina_boxmark_test.py ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR})
+set_tests_properties(dock_vina_boxmark PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME vina_autoligand COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/dock/vina_autoligand_test.py ${CMAKE_SOURCE_DIR}
   $<TARGET_FILE:ecce-docksplit>)

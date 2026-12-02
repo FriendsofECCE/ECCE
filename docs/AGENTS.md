@@ -1010,6 +1010,13 @@ opens the Builder with the ligand selected (the Builder selects the stored Ligan
 <ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
 `DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
 
+**Unplaced search box (#1386).** Docking set-up stores
+`ES.Runtype.Vina.BoxUnplaced=1` (undeclared in the run-type dialog); while it is 1
+and `BoxAuto` is on, `ai.vina` prints `ai.vina warning [BoxAuto]: the search box
+has not been placed...`, shown in Verify. The Builder's Docking Box Around
+Selection sets it to 0. Not a gate; `vina.launchpp` still checks at Launch.
+Test `dock_vina_boxmark`.
+
 **Add Structure to a Vina calculation (#1297).** File > Add Structure from
 File (and the Builder script's `import FILE`, `ECCE_TEST_IMPORT`) on a
 calculation whose code is Vina and which already holds atoms moves the added
