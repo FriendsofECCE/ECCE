@@ -234,9 +234,15 @@ jobs:
       - name: Check out source
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
-            "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_WORKSPACE" \
-            || git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_WORKSPACE"
+          git init "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            ecce_checkout_ref="$GITHUB_HEAD_REF"
+          else
+            ecce_checkout_ref="$GITHUB_SHA"
+          fi
+          git -C "$GITHUB_WORKSPACE" fetch --depth 1 origin "$ecce_checkout_ref"
+          git -C "$GITHUB_WORKSPACE" checkout --detach FETCH_HEAD
 
       - name: Configure
         working-directory: ${{ github.workspace }}
@@ -294,9 +300,15 @@ jobs:
       - name: Check out source
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git clone --depth 1 --branch "${GITHUB_REF_NAME}" \
-            "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_WORKSPACE" \
-            || git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_WORKSPACE"
+          git init "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            ecce_checkout_ref="$GITHUB_HEAD_REF"
+          else
+            ecce_checkout_ref="$GITHUB_SHA"
+          fi
+          git -C "$GITHUB_WORKSPACE" fetch --depth 1 origin "$ecce_checkout_ref"
+          git -C "$GITHUB_WORKSPACE" checkout --detach FETCH_HEAD
 
       - name: Configure
         working-directory: ${{ github.workspace }}
