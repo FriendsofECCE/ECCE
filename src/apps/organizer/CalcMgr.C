@@ -16415,8 +16415,10 @@ void CalcMgr::updateSelectionMenus()
     wxMenu *tools = menuBar->GetMenu(menuBar->FindMenu(_("Tools")));
     clearMenu(*tools);
     addGlobalTools(*tools);
-    enableTopMenu(menuBar, _("Tools"), allCalcs && p_currentSelection.size() == 2,
-                  p_menuTitlesChanged);
+    // Global tools do not depend on a calculation selection. Keep the menu
+    // available even when there is no selection (or a multi-selection other
+    // than the pair used by comparison tools).
+    enableTopMenu(menuBar, _("Tools"), true, p_menuTitlesChanged);
     enableMenuItem(menuBar, wxID_CHANGE_ACCESS, false);
     enableMenuItem(menuBar, wxID_RENAME, false);
     enableMenuItem(menuBar, wxID_VIEW_PROPERTY, false);

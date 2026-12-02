@@ -8,16 +8,16 @@
 #include "util/ServerList.H"
 
 class ewxChoice;
-class ewxTextCtrl;
 class ewxButton;
 class ewxStaticText;
+class ewxTextCtrl;
 class wxProcessEvent;
 
 // Add Server... / Edit...: an SSH folder (name, host, user, folder) or an
-// ECCE server (name, address).  OK stores the entry in the user's
-// ServerList (replacing oldName when editing), so Preferences and the
-// Organizer share one dialog.  Test connection reaches an ECCE server the
-// way the start window does (certificate trusted, else pinned).
+// ECCE server (name, HTTPS address, optional TLS certificate). OK stores the
+// entry in the user's ServerList (replacing oldName when editing), so
+// Preferences and the Organizer share one dialog. A selected certificate is
+// pinned to that HTTPS origin for this user.
 class AddServerDialog : public wxDialog
 {
 public:
@@ -39,9 +39,11 @@ private:
   void OnTest(wxCommandEvent& event);
   void OnTestDone(wxProcessEvent& event);
   void OnOk(wxCommandEvent& event);
+  void OnChooseCertificate(wxCommandEvent& event);
   void testSsh(bool create);
   void showType();
   bool collect(ServerEntry& e) const;
+  bool applyCertificate(const string& address, string& error) const;
 
   std::string p_old;
   ServerEntry p_entry;
@@ -53,6 +55,10 @@ private:
   ewxTextCtrl* p_folder;
   ewxTextCtrl* p_port;
   ewxTextCtrl* p_address;
+  ewxTextCtrl* p_certificate;
+  ewxButton* p_chooseCertificate;
+  string p_certificatePath;
+  wxWindow* p_certificateLabel;
   ewxButton* p_test;
   ewxStaticText* p_status;
   wxProcess* p_proc;

@@ -13,6 +13,7 @@ ECCE_TEST_WRAPPERS).  Exit 77 (skip) without an install or Xvfb.
 """
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -94,19 +95,48 @@ def run(display, steps, extra, label):
 
 
 def main():
+    cert_dir = tempfile.mkdtemp(prefix="ecce-prefsdata-cert-")
+    cert = os.path.join(cert_dir, "data-server.pem")
+    invalid_cert = os.path.join(cert_dir, "invalid.pem")
+    with open(invalid_cert, "w") as handle:
+        handle.write("not a PEM certificate\n")
+    steps = list(PLAIN)
+    if shutil.which("openssl"):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                        "-nodes", "-keyout", os.path.join(cert_dir, "key.pem"),
+                        "-out", cert, "-days", "3", "-subj",
+                        "/CN=ecce.example.edu", "-addext",
+                        "subjectAltName=DNS:ecce.example.edu"],
+                       check=True, capture_output=True)
+        insert_at = next(i for i, (command, _) in enumerate(steps)
+                         if command == "prefs data file") + 1
+        steps[insert_at:insert_at] = [
+            ("prefs data cert " + invalid_cert,
+             lambda a: a.startswith("error=")),
+            ("prefs data cert " + cert + " " + shot("server-cert"),
+             lambda a: a.startswith("loaded:") and "/TlsCertificates/" in a
+                       and a.endswith(".pem")),
+        ]
+
     def checkApp(display, name, results, verbose=False):
         # One organizer start: a second one in the same isolated state hit an
         # unrelated bookmark-file parse abort.
-        run(display, PLAIN, {"ECCE_TEST_PREFS_ADMIN_SERVER": "1"}, "prefs")
-        for png in ("data-empty", "data_empty", "add-ssh", "add-ecce", "data-two"):
+        run(display, steps, {"ECCE_TEST_PREFS_ADMIN_SERVER": "1"}, "prefs")
+        for png in ("data-empty", "data_empty", "add-ssh", "add-ecce", "data-two",
+                    "server-cert"):
             if not os.path.exists(shot(png)):
+                if png == "server-cert" and not shutil.which("openssl"):
+                    continue
                 failures.append("no picture " + png)
                 print("FAIL  missing " + shot(png))
         if failures:
             results.fail("prefs-data", "; ".join(failures))
-    run_tests.checkApp = checkApp
-    sys.argv = [sys.argv[0], "--app", "organizer"] + sys.argv[1:]
-    return run_tests.main()
+    try:
+        run_tests.checkApp = checkApp
+        sys.argv = [sys.argv[0], "--app", "organizer"] + sys.argv[1:]
+        return run_tests.main()
+    finally:
+        shutil.rmtree(cert_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

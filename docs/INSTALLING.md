@@ -78,15 +78,16 @@ your `PATH`.
 
 ## 2. Choose where your data lives
 
-**In a folder on your computer** — the default on macOS and Windows,
-optional on Linux. There is nothing to set up: no account and no login.
-On Linux, choose Edit → Preferences → Data folder (default
-`~/.ECCE-local`; it takes effect at the next start), or start ECCE with
-`ECCE_LOCAL_DATA=<folder>` set. See
+**In a folder on your computer** — the default for new users on every
+platform. There is nothing to set up: no account and no login. The folder
+defaults to `~/.ECCE-local` on Linux and macOS, and `ecce-local` on Windows.
+An existing data-server setup is kept. To choose another folder, use
+Edit → Preferences → Data folder (it takes effect at the next start), or
+start ECCE with `ECCE_LOCAL_DATA=<folder>` set. See
 [Deployment modes](../GETTING_STARTED.md#deployment-modes).
 
-**In a data server on this computer** — the default on Linux. The data
-server runs as your own user. Create a login on it once:
+**In a data server on this computer** — an optional mode for one computer.
+The data server runs as your own user. Create a login on it once:
 
 ```
 ecce-dataserver-start
@@ -179,9 +180,8 @@ shared is up to the site; the three modes are set up step by step in
 
 1. **Everything local** (the default). Each user's session starts their
    own data server and broker; the broker listens on a Unix socket, not
-   on a network port. Nothing to configure. The data server can be
-   replaced by a folder (Edit → Preferences → Data folder), which is the
-   default on macOS and Windows.
+   on a network port. A new user keeps calculations in a folder by default;
+   an existing server setup stays on its data server.
 2. **A central server** for a group or a class. One account on the
    server holds everyone's calculations and the shared libraries; users
    elsewhere connect to it. On the server, as that account:

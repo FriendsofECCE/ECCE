@@ -3,10 +3,15 @@
 #include "wx/process.h"
 #include "wx/sstream.h"
 #include "wx/gbsizer.h"
+#include "wx/filedlg.h"
 
+#include <fstream>
+#include <sstream>
 #include <thread>
 #include "util/Ecce.H"
+#include "util/EcceURL.H"
 #include "dsm/SftpEDSI.H"
+#include "dsm/CTLSSocket.H"
 #include "wxgui/ewxButton.H"
 #include "wxgui/ewxChoice.H"
 #include "wxgui/ewxStaticText.H"
@@ -41,9 +46,13 @@ AddServerDialog::AddServerDialog(wxWindow* parent, const ServerEntry* old)
   p_folder = new ewxTextCtrl(this, wxID_ANY);
   p_port = new ewxTextCtrl(this, wxID_ANY, "22");
   p_address = new ewxTextCtrl(this, wxID_ANY);
+  p_certificate = new ewxTextCtrl(this, wxID_ANY, wxEmptyString,
+      wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
+  p_chooseCertificate = new ewxButton(this, wxID_ANY, _("Choose..."));
   p_host->SetHint(_("hpc.example.edu"));
   p_folder->SetHint(_("/home/me/ecce"));
   p_address->SetHint(_("https://ecce.example.edu:port"));
+  p_certificate->SetHint(_("Optional; uses the system certificate store when blank"));
   p_address->SetToolTip(_("A port other than 443 goes in the address: https://host:8443"));
   p_port->SetToolTip(_("The port the SSH server listens on; 22 unless the site says otherwise."));
 
@@ -65,6 +74,14 @@ AddServerDialog::AddServerDialog(wxWindow* parent, const ServerEntry* old)
   grid->Add(p_address, 1, wxGROW);
   p_eccRows[m++] = al;
   p_eccRows[m++] = p_address;
+  p_certificateLabel = new ewxStaticText(this, wxID_ANY, _("TLS certificate:"));
+  wxBoxSizer* certRow = new wxBoxSizer(wxHORIZONTAL);
+  certRow->Add(p_certificate, 1, wxGROW|wxRIGHT, PAD);
+  certRow->Add(p_chooseCertificate, 0, wxALIGN_CENTER_VERTICAL);
+  grid->Add(p_certificateLabel, 0, wxALIGN_CENTER_VERTICAL);
+  grid->Add(certRow, 1, wxGROW);
+  p_certificate->SetToolTip(_("Optional PEM certificate used to verify this HTTPS server."));
+  p_chooseCertificate->SetToolTip(_("Choose a PEM certificate for this server."));
   top->Add(grid, 0, wxGROW|wxALL, PAD*2);
 
   p_startup = new wxCheckBox(this, wxID_ANY, _("Connect at start"));
@@ -93,6 +110,14 @@ AddServerDialog::AddServerDialog(wxWindow* parent, const ServerEntry* old)
     p_name->SetValue(wxString::FromUTF8(old->name.c_str()));
     if (sel == 1) {
       p_address->SetValue(wxString::FromUTF8(old->address.c_str()));
+      EcceURL url(old->address);
+      if (url.getProtocol() == "https") {
+        ipc::CTLSClientSocket::port_type port = url.getPort() > 0
+            ? (ipc::CTLSClientSocket::port_type)url.getPort()
+            : (ipc::CTLSClientSocket::port_type)443;
+        p_certificatePath = ipc::CTLSClientSocket::pinnedCertPath(url.getHost(), port);
+        p_certificate->SetValue(wxString::FromUTF8(p_certificatePath.c_str()));
+      }
     } else {
       std::string u, h, f;
       if (ServerList::parseSsh(old->address, u, h, f)) {
@@ -110,6 +135,8 @@ AddServerDialog::AddServerDialog(wxWindow* parent, const ServerEntry* old)
   showType();
 
   p_type->Bind(wxEVT_CHOICE, &AddServerDialog::OnType, this);
+  p_chooseCertificate->Bind(wxEVT_BUTTON,
+                            &AddServerDialog::OnChooseCertificate, this);
   p_test->Bind(wxEVT_BUTTON, &AddServerDialog::OnTest, this);
   Bind(wxEVT_END_PROCESS, &AddServerDialog::OnTestDone, this);
   ok->Bind(wxEVT_BUTTON, &AddServerDialog::OnOk, this);
@@ -127,6 +154,9 @@ void AddServerDialog::showType()
   bool ssh = p_type->GetSelection() == 0;
   for (int i = 0; i < 8; i++) p_sshRows[i]->Show(ssh);
   for (int i = 0; i < 2; i++) p_eccRows[i]->Show(!ssh);
+  p_certificateLabel->Show(!ssh);
+  p_certificate->Show(!ssh);
+  p_chooseCertificate->Show(!ssh);
   p_test->Enable(true);
   p_test->SetToolTip(ssh ? _("Log in and check that the folder exists and can be written.")
                          : _("Check that the server answers and its certificate."));
@@ -215,6 +245,11 @@ void AddServerDialog::OnTest(wxCommandEvent&)
     p_status->SetLabel(_("Type the address of the server first."));
     return;
   }
+  std::string certError;
+  if (!applyCertificate(a, certError)) {
+    p_status->SetLabel(wxString::FromUTF8(certError.c_str()));
+    return;
+  }
   wxString home = wxString::FromUTF8(Ecce::ecceHome());
 #ifdef __WXMSW__
   wxString cmd = "\"" + home + "/python/python3w.exe\" \"" + home +
@@ -259,7 +294,20 @@ void AddServerDialog::OnOk(wxCommandEvent&)
 {
   ServerEntry e;
   collect(e);
-  std::string err = ServerList::replace(p_old, e);
+  std::string err = ServerList::check(e);
+  if (!err.empty()) {
+    p_status->SetLabel(wxString::FromUTF8(err.c_str()));
+    Layout();
+    Fit();
+    return;
+  }
+  if (!applyCertificate(e.address, err)) {
+    p_status->SetLabel(wxString::FromUTF8(err.c_str()));
+    Layout();
+    Fit();
+    return;
+  }
+  err = ServerList::replace(p_old, e);
   if (!err.empty()) {
     p_status->SetLabel(wxString::FromUTF8(err.c_str()));
     Layout();
@@ -268,6 +316,42 @@ void AddServerDialog::OnOk(wxCommandEvent&)
   }
   p_entry = e;
   EndModal(wxID_OK);
+}
+
+
+void AddServerDialog::OnChooseCertificate(wxCommandEvent&)
+{
+  wxFileDialog dlg(this, _("Select TLS certificate"), wxEmptyString,
+      wxEmptyString, _("PEM certificates (*.pem)|*.pem|All files (*.*)|*.*"),
+      wxFD_OPEN|wxFD_FILE_MUST_EXIST);
+  if (dlg.ShowModal() != wxID_OK) return;
+  p_certificatePath = dlg.GetPath().ToStdString();
+  p_certificate->SetValue(dlg.GetPath());
+  p_status->SetLabel(wxEmptyString);
+}
+
+
+bool AddServerDialog::applyCertificate(const string& address,
+                                      string& error) const
+{
+  if (p_certificatePath.empty()) return true;
+  EcceURL url(address);
+  if (url.getProtocol() != "https") {
+    error = "A TLS certificate can only be assigned to an HTTPS data server.";
+    return false;
+  }
+  std::ifstream file(p_certificatePath.c_str(), std::ios::binary);
+  std::ostringstream contents;
+  if (file) contents << file.rdbuf();
+  if (!file || contents.str().empty()) {
+    error = "The certificate file could not be read or is empty.";
+    return false;
+  }
+  ipc::CTLSClientSocket::port_type port = url.getPort() > 0
+      ? (ipc::CTLSClientSocket::port_type)url.getPort()
+      : (ipc::CTLSClientSocket::port_type)443;
+  return ipc::CTLSClientSocket::storePinnedCertificate(
+      url.getHost(), port, contents.str(), error);
 }
 
 
