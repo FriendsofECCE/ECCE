@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Name:   $Source$
@@ -13,20 +13,9 @@
 # Description:
 #
 ###############################################################################
+from gaussian_16_parse import stdin, search, os, sys, re, emit
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
-
-if ($runtype =~ /Geo/i) {
-  $line = <STDIN>;
-  $line =~ /Max\s*(\S+)/; 
-  $gradient = $1;
-  $gradient =~ s/D/e/;       # Convert to real exponential
-
-  print "key: EGRAD\n";
-  print "size:\n1\n";
-  print "values:\n$gradient\n";
-  print "units:\nHartree/Bohr\n";
-  print "END\n";
-}
-
-exit(0);
+if search(rb"Geo", os.fsencode(sys.argv[2] if len(sys.argv) > 2 else ""), re.I):
+    m = search(rb"Max\s*(\S+)", stdin.readline())
+    # Convert to real exponential.
+    emit("EGRAD", m[1].replace(b"D", b"e", 1) if m else b"", "Hartree/Bohr")
