@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Purpose:
@@ -10,13 +10,13 @@
 #   copies a calculation that was run on a multi-processor machine and then 
 #   goes to run on a single processor.  This is probably a fairly rare case.
 #   Psuedo code:
-#     if $ParamDict{'numNodes'} == 1 && $ParamDict{'numProcs'} == 1
+#     if numNodes == 1 && numProcs == 1
 #       strip any %nproc*
-#     else if $ParamDict{'numNodes'} == 1 && $ParamDict{'numProcs'} > 1
-#       insert %nproc=$ParamDict{'numProcs'}
-#     else if $ParamDict{'numNodes'} > 1 && $ParamDict{'numProcs'} > 1
-#       insert %nproclinda=$ParamDict{'numProcs'}
-#     else if $ParamDict{'numNodes'} > 1 && $ParamDict{'numProcs'} == 1
+#     else if numNodes == 1 && numProcs > 1
+#       insert %nproc=numProcs
+#     else if numNodes > 1 && numProcs > 1
+#       insert %nproclinda=numProcs
+#     else if numNodes > 1 && numProcs == 1
 #       error condition
 #     
 #
@@ -24,73 +24,68 @@
 #   has already been processed.
 #
 ##############################################################################
-
-use Getopt::Std;
-
-&getopts('p:v');  # any option before ":" would take an argument
-
-if ( $opt_v) {
-   $revision = '$Revision: 1.0';
-   $revision =~ (s/\$//g);
-   print "$revision\n";
-   #print "$opt_f\n" if ($opt_f);
-   exit 0 ;
-}
-
-open(PARAMDICT, "<$opt_p") || die "parameter file does not exist!\n";
-
-while(<PARAMDICT>) {
-  $_ =~ s/\s*!.*$//;
-  if (/:/) {
-    ($key, $value) = split(/:/, $_, 2);   # a Windows path holds a colon
-
-    # strip leading and trailing white space from both key and value
-    $key =~ s/^\s*//;
-    $key =~ s/\s*$//;
-    $value =~ s/^\s*//;
-    $value =~ s/\s*$//;
-
-    # add to dictionary
-    if ($key ne "") {
-      $ParamDict{$key} = $value;
-    }
-  }
-}
-close(PARAMDICT);
-
+# strip leading and trailing white space from both key and value
+# add to dictionary
 # Read in the entire file.
-unless (open(INFILE, $ParamDict{'inputFile'})) {
-  die "Cannot open gaussian input file";
-}
-@contents = <INFILE>;
-close(INFILE);
-
 # Be smart enough to insert or replace the nproc directive
-unless (open(PPFILE,">$ParamDict{'inputFile'}")) {
-  die "Cannot write gaussian input file";
-}
-$size = @contents;
-$start = 0;
-
 # Always strip out this line if its there.  We'll put it back if we need it.
 # Note we assume this is ALWAYS on the first line so we could have trouble 
 # if a user hand edits the file.
-if (@contents[0] =~ /nproc/) { $start = 1; }
+# Dump the rest of the contents intact and close the file
+import re
+import sys
+from xtb_parse import configure_streams, number
 
-if ($ParamDict{'numNodes'} == 1 && $ParamDict{'numProcs'} == 1) {
-  # nothing to do
-} elsif ($ParamDict{'numNodes'} == 1 && $ParamDict{'numProcs'} > 1) {
-  print PPFILE "%nprocshared=$ParamDict{'numProcs'}\n";
-} elsif ($ParamDict{'numNodes'} > 1 && $ParamDict{'numProcs'} > 1) {
-  print PPFILE "%nproclinda=$ParamDict{'numProcs'}\n";
-} else {
-  die "Inconsistent number of nodes/processors $ParamDict{'numNodes'}/$ParamDict{'numProcs'}.";
-}
+configure_streams()
 
-# Dump the rest of the contenets in tact and close the file
-for ($idx=$start; $idx<$size; $idx++) {
-  print PPFILE (@contents[$idx]);
-}
-close PPFILE;
+import os
+from xtb_parse import options
 
-exit(0);
+opts = {}
+found, args = options('p:v', sys.argv[1:], opts)
+if 'v' in found:
+    sys.stdout.buffer.write(b'Revision: 1.0\n')
+    sys.exit(0)
+try:
+    param = open(opts.get('p') or '', 'rb')
+except OSError:
+    sys.stderr.write('parameter file does not exist!\n')
+    sys.exit(2)
+params = {}
+with param:
+    for line in param:
+        line = re.sub(rb'\s*!.*$', b'', line, flags=re.ASCII)
+        if b':' in line:
+            # A Windows input-file path holds a colon.
+            key, val = line.split(b':', 1)
+            key, val = key.strip(b' \t\n\r\f\v'), val.strip(b' \t\n\r\f\v')
+            if key:
+                params[key] = val
+path = os.fsdecode(params.get(b'inputFile', b''))
+try:
+    with open(path, 'rb') as fh:
+        contents = fh.readlines()
+except OSError:
+    sys.stderr.write('Cannot open gaussian input file at %s line 63.\n' % sys.argv[0])
+    sys.exit(2)
+try:
+    dest = open(path, 'wb')
+except OSError:
+    sys.stderr.write('Cannot write gaussian input file at %s line 70.\n' % sys.argv[0])
+    sys.exit(2)
+with dest:
+    start = 1 if contents and re.search(rb'nproc', contents[0], re.ASCII) else 0
+    nodes = number(params.get(b'numNodes', b'').decode('utf-8', 'replace'))
+    procs = number(params.get(b'numProcs', b'').decode('utf-8', 'replace'))
+    if nodes == 1 and procs == 1:
+        pass
+    elif nodes == 1 and procs > 1:
+        dest.write(b'%nprocshared=' + params.get(b'numProcs', b'') + b'\n')
+    elif nodes > 1 and procs > 1:
+        dest.write(b'%nproclinda=' + params.get(b'numProcs', b'') + b'\n')
+    else:
+        sys.stderr.buffer.write(b'Inconsistent number of nodes/processors '
+            + params.get(b'numNodes', b'') + b'/' + params.get(b'numProcs', b'')
+            + b'. at ' + os.fsencode(sys.argv[0]) + b' line 87.\n')
+        sys.exit(25)
+    dest.writelines(contents[start:])
