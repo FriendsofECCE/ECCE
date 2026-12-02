@@ -972,7 +972,7 @@ void CalcMgr::runTestCommand(const string& line)
                                    EcceURL(proj));
       if (outcome.empty()) outcome = "done";
     } else if (command == "server") {
-      // "server roots|sync|connect NAME|copycheck SRC DST|launchcheck URL"
+      // "server roots|sync|connect NAME|activate NAME|copycheck SRC DST|launchcheck URL"
       std::istringstream args(calcName);
       string sub, a, b, c;
       args >> sub >> a >> b >> c;
@@ -1017,6 +1017,20 @@ void CalcMgr::runTestCommand(const string& line)
             ref = list[i].address;
         outcome = ref.empty() ? "no such server"
                               : (connectServer(ref) ? "connected" : "not connected");
+      } else if (sub == "activate") {
+        std::replace(a.begin(), a.end(), '_', ' ');
+        outcome = "no such server";
+        wxTreeItemIdValue cookie;
+        for (wxTreeItemId id = p_treeCtrl->GetFirstChild(p_treeCtrl->GetRootItem(), cookie);
+             id.IsOk(); id = p_treeCtrl->GetNextChild(p_treeCtrl->GetRootItem(), cookie)) {
+          WxResourceTreeItemData *data = dynamic_cast<WxResourceTreeItemData *>(
+              p_treeCtrl->GetItemData(id));
+          if (!data || data->serverName() != a) continue;
+          wxTreeEvent event(wxEVT_TREE_ITEM_ACTIVATED, p_treeCtrl, id);
+          p_treeCtrl->GetEventHandler()->ProcessEvent(event);
+          outcome = "activated";
+          break;
+        }
       } else if (sub == "rootpos") {
         // Screen centre of the root's label, for a real right-click (#1221).
         outcome = "no such root";
@@ -10347,7 +10361,8 @@ void CalcMgr::OnTreectrlDeleteItem( wxTreeEvent& event )
 void CalcMgr::OnTreectrlItemActivated( wxTreeEvent& event )
 {
   auto *item = dynamic_cast<WxResourceTreeItemData*>(p_treeCtrl->GetItemData(event.GetItem()));
-  if (item && item->getResource()->getResourceType() == ResourceDescriptor::RT_DOCUMENT)
+  Resource *resource = item ? item->getResource() : NULL;
+  if (resource && resource->getResourceType() == ResourceDescriptor::RT_DOCUMENT)
     viewFile(item->getUrl());
   else event.Skip();
 }
