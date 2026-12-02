@@ -236,9 +236,14 @@ elif [ -n "${ECCE_REMOTE_SERVER:-}" ]; then
       trust=("cafile=$pin" "pinned=1")
     else
       trust=()
-      for d in /etc/ssl/certs /etc/pki/tls/certs; do
-        [ -d "$d" ] && { trust=("capath=$d"); break; }
-      done
+      # macOS keeps its CA list in one file; its /etc/ssl/certs is empty.
+      if [ "$(uname -s)" = Darwin ] && [ -r /etc/ssl/cert.pem ]; then
+        trust=("cafile=/etc/ssl/cert.pem")
+      else
+        for d in /etc/ssl/certs /etc/pki/tls/certs; do
+          [ -d "$d" ] && { trust=("capath=$d"); break; }
+        done
+      fi
       if [ "${#trust[@]}" = 0 ]; then
         echo "ecce-gateway-start: TLS to the central server, but there is neither a pinned certificate ($pin) nor a system CA directory" >&2
         exit 2

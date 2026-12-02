@@ -140,3 +140,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A WxFeedback message with flush greys every window, the whole main frame in one-process mode (#1266)](feedback-flush-greys-the-window.md)
 - [eccesshmaster: one libssh login per route, shared with job stores as separate programs (#1284)](libssh-connection-master-1284.md)
 - [AddDragger/AddWheel reach every Builder tab, and a foreign dragger indexes the wrong fragment (#1306)](dragger-events-are-process-wide-1306.md)
+- [Client shell scripts under macOS bash 3.2: an empty array is unbound under set -u; macOS CA file (#1385)](macos-bash32-empty-array-1385.md)
