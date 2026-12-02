@@ -477,6 +477,8 @@ sub verifyRamanRequest {
   my $category = $AbiDict{"Category"};
   my $theory = $AbiDict{"Theory"};
   my $func = $AbiDict{"ES.Theory.DFT.XCFunctionals"};
+  # Older calculations carry the dispersion in the name ("B3LYP-D3").
+  my ($baseFunc) = &SplitDispersion($func);
 
   # The deck is still written; Verify shows the warning, anchored on the
   # "Polar" line that requests Raman.
@@ -492,12 +494,14 @@ sub verifyRamanRequest {
     "BP86"  => 1,
     "B3LYP" => 1,
   );
-  if (($category eq "DFT") && defined($needsNumFreq{$func}) &&
+  if (($category eq "DFT") && defined($needsNumFreq{$baseFunc}) &&
       ($AbiDict{"ES.Runtype.Vibration.Method"} ne "Numerical")) {
-    print STDERR "ai.orca warning [Polar]: Raman activities with '$func' " .
-        "need Numerical frequencies; ORCA cannot compute them " .
-        "analytically for B88-exchange functionals. Set the Frequencies " .
-        "Method to Numerical or turn off Raman activities.\n";
+    print STDERR "ai.orca warning [Polar]: ORCA stops at input check " .
+        "(exit 55) for analytic Raman with '$func': it has no third " .
+        "functional derivative for B88 exchange. Set the Frequencies " .
+        "Method to Numerical (polarizability at each displacement), pick " .
+        "a functional without B88 exchange such as PBE0, or use the " .
+        "LibXC form of the functional.\n";
   }
 }
 

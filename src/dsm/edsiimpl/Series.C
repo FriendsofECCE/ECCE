@@ -250,6 +250,12 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
       if (r.ok) job->setState(ResourceDescriptor::STATE_READY);
       else o.note = r.message;
       good = r.ok;
+      // No Verify dialog here, so the generator's warnings go in the note.
+      for (size_t w = 0; good && w < r.warnings.size(); w++) {
+        if (!o.note.empty()) o.note += "; ";
+        o.note += "warning [" + r.warnings[w].first + "]: " +
+                  r.warnings[w].second;
+      }
     }
     // The template's restricted theory is kept as it is; say so, since the
     // code will refuse or misread an open-shell structure under it.
