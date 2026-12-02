@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 # FILENAME:  MOPAC.expt
 #
@@ -12,89 +12,93 @@
 #       with several data sets (optimise, then FORCE OLDGEO) is one
 #       calculation, and the geometry is the last one printed.
 ###############################################################################
+import os
+import re
+import sys
 
-use Getopt::Std;
+from xtb_parse import configure_streams, options
+from nwchem_parse import match
 
-$| = 1;
-&getopts(':hv');
-&usage if ($opt_h || $opt_help);
-exit if ($opt_v);
-&usage if ($#ARGV != 0);
 
-open(INPUT, $ARGV[0]) || die "Can't locate output file $ARGV[0]";
-my ($method, $uhf, $charge, $mult, $group, $opt, $vib, $grad, $version);
-my @atoms;
-while (<INPUT>) {
-  $version = $1 if (/MOPAC v(\S+)/ && !defined($version));
-  if (/^ \*\s+(PM7|PM6|PM3|AM1|RM1|MNDO)\s+-/) { $method = $1; }
-  $uhf = 1 if (/^ \*\s+UHF\s+-/ || /UHF CALCULATION/);
-  $charge = $1 if (/CHARGE ON SYSTEM\s*=\s*(-?\d+)/);
-  $mult = 1 if (/^ \*\s+SINGLET\s/);
-  $mult = 2 if (/^ \*\s+DOUBLET\s/);
-  $mult = 3 if (/^ \*\s+TRIPLET\s/);
-  $group = $1 if (/MOLECULAR POINT GROUP\s*:\s*(\S+)/);
-  $opt = 1 if (/Geometry optimization using/);
-  $vib = 1 if (/^ \*\s+FORCE\s+-/);
-  $grad = 1 if (/^ \*\s+GRADIENTS\s+-/);
-  if (/^\s+CARTESIAN COORDINATES\s*$/) {
-    my @block;
-    while (<INPUT>) {
-      next if (/^\s*$/ && !@block);
-      next if (/^\s+NO\.\s+ATOM/ && !@block);
-      if (/^\s+\d+\s+([A-Z][a-z]?)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$/) {
-        push(@block, [$1, $2, $3, $4]);
-      } else {
-        last;
-      }
-    }
-    @atoms = @block if (@block);
-  }
-}
-close(INPUT);
+def usage():
+    print("Usage: MOPAC.expt <outfile>\nOptions:    -h        this help\n"
+          "            -v        version")
+    sys.exit(0)
 
-if (!@atoms) {
-  print "No molecular geometry found in $ARGV[0]\n";
-  exit(1);
-}
 
-$charge = 0 unless (defined($charge));
-$mult = 1 unless (defined($mult));
-my $runType = ($opt && $vib) ? "GeoVib" : $opt ? "Geometry" : $vib ? "Vibration"
-            : $grad ? "Gradient" : "Energy";
-
-($title = $ARGV[0]) =~ s/\.[^.]*$//;
-(my $root = $ARGV[0]) =~ s/\.[^.]*$//;
-
-open(PARAMS, ">$root.param");
-print(PARAMS "title:\t$title\n");
-print(PARAMS "version:\t$version\n") if (defined($version));
-if (defined($method)) {
-  print(PARAMS "Category:\tSE\n");
-  print(PARAMS "Theory:\t" . ($uhf ? "U" : "R") . "$method\n");
-}
-print(PARAMS "RunType:\t$runType\n");
-print(PARAMS "Charge:\t$charge\n");
-print(PARAMS "ES.ChemSys.Multiplicity:\t$mult\n");
-close(PARAMS);
-
-open(MOL, ">$root.frag");
-print(MOL "title:\t$title\ntype:\tmolecule\n");
-print(MOL "charge:\t$charge\n");
-print(MOL "num_atoms:\t" . scalar(@atoms) . "\n");
-if (defined($group) && uc($group) ne "C1") {
-  print(MOL "fragment_attributes:\n  point_group: $group\n");
-  print(MOL "end_fragment_attributes:\n");
-}
-print(MOL "atom_info:\tsymbol cart\natom_list:\n");
-foreach my $a (@atoms) {
-  print(MOL " $a->[0] $a->[1] $a->[2] $a->[3]\n");
-}
-close(MOL);
-exit(0);
-
-sub usage {
-  print "Usage: MOPAC.expt <outfile>\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
+configure_streams()
+opts, args = options(':hv', sys.argv[1:])
+if 'h' in opts:
+    usage()
+if 'v' in opts:
+    sys.exit(0)
+if len(args) != 1:
+    usage()
+path = args[0]
+try:
+    source = open(path, 'rb')
+except OSError as error:
+    sys.stderr.buffer.write(b"Can't locate output file " + os.fsencode(path) + b' at ' + os.fsencode(sys.argv[0]) + b' line 24.\n')
+    sys.exit(error.errno or 255)
+method = version = group = None
+uhf = opt = vib = grad = False
+charge, mult, atoms = b'0', b'1', []
+with source:
+    for line in source:
+        found = match(rb'MOPAC v(\S+)', line)
+        if found and version is None:
+            version = found[1]
+        found = match(rb'^ \*\s+(PM7|PM6|PM3|AM1|RM1|MNDO)\s+-', line)
+        if found:
+            method = found[1]
+        if match(rb'^ \*\s+UHF\s+-|UHF CALCULATION', line):
+            uhf = True
+        found = match(rb'CHARGE ON SYSTEM\s*=\s*(-?\d+)', line)
+        if found:
+            charge = found[1]
+        for name, value in ((b'SINGLET', b'1'), (b'DOUBLET', b'2'), (b'TRIPLET', b'3')):
+            if match(rb'^ \*\s+' + name + rb'\s', line):
+                mult = value
+        found = match(rb'MOLECULAR POINT GROUP\s*:\s*(\S+)', line)
+        if found:
+            group = found[1]
+        if b'Geometry optimization using' in line:
+            opt = True
+        if match(rb'^ \*\s+FORCE\s+-', line):
+            vib = True
+        if match(rb'^ \*\s+GRADIENTS\s+-', line):
+            grad = True
+        if match(rb'^\s+CARTESIAN COORDINATES\s*$', line):
+            block = []
+            for row in source:
+                if not block and (match(rb'^\s*$', row) or match(rb'^\s+NO\.\s+ATOM', row)):
+                    continue
+                found = match(rb'^\s+\d+\s+([A-Z][a-z]?)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$', row)
+                if not found:
+                    break
+                block.append(list(found.groups()))
+            if block:
+                atoms = block
+if not atoms:
+    sys.stdout.buffer.write(b'No molecular geometry found in ' + os.fsencode(path) + b'\n')
+    sys.exit(1)
+runtype = (b'GeoVib' if opt and vib else b'Geometry' if opt else b'Vibration' if vib
+           else b'Gradient' if grad else b'Energy')
+root = re.sub(r'\.[^.]*$', '', path, flags=re.ASCII)
+title = os.fsencode(root)
+with open(root + '.param', 'wb') as out:
+    out.write(b'title:\t' + title + b'\n')
+    if version is not None:
+        out.write(b'version:\t' + version + b'\n')
+    if method is not None:
+        out.write(b'Category:\tSE\nTheory:\t' + (b'U' if uhf else b'R') + method + b'\n')
+    out.write(b'RunType:\t' + runtype + b'\nCharge:\t' + charge + b'\n')
+    out.write(b'ES.ChemSys.Multiplicity:\t' + mult + b'\n')
+with open(root + '.frag', 'wb') as out:
+    out.write(b'title:\t' + title + b'\ntype:\tmolecule\ncharge:\t' + charge + b'\n')
+    out.write(b'num_atoms:\t%d\n' % len(atoms))
+    if group is not None and group.upper() != b'C1':
+        out.write(b'fragment_attributes:\n  point_group: ' + group + b'\nend_fragment_attributes:\n')
+    out.write(b'atom_info:\tsymbol cart\natom_list:\n')
+    for atom in atoms:
+        out.write(b' ' + b' '.join(atom) + b'\n')
