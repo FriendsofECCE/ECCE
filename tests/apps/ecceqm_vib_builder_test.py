@@ -81,7 +81,7 @@ def vibrationCase(s, display, env, wrappers, png, urls, name, click):
     dump = os.path.join(s.state, "spectrum-%s.dump" % name)
     if os.path.exists(dump):
         os.unlink(dump)
-    lines = ["wait 4000", "shot vib-" + name, "quit"]
+    lines = ["background 1 1 1", "wait 4000", "shot vib-" + name, "quit"]
     text, shots = bo.runScript(
         s, display, env, wrappers, ["-context", urls[name]], lines, png, name,
         {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Vibrational Frequencies",
@@ -181,7 +181,7 @@ def factorCase(s, display, env, wrappers, png, urls, name):
 
 def traceCase(s, display, env, wrappers, png, urls, name):
     say("Geometry Trace panel, %s" % name)
-    lines = ["wait 4000", "shot trace-" + name, "quit"]
+    lines = ["background 1 1 1", "wait 4000", "shot trace-" + name, "quit"]
     text, shots = bo.runScript(
         s, display, env, wrappers, ["-context", urls[name]], lines, png, "trace-" + name,
         {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Geometry Trace"})
