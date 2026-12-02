@@ -1300,7 +1300,10 @@ holds that login for every ECCE program of the user (Launcher, job store,
 copies); it ends `ECCE_SSH_MASTER_IDLE` (300) s after its last use. A job
 whose master has gone shows Waiting with "ECCE's shared login ... has
 ended"; `ecce-reconnect` (or Reconnect) logs in again. `ECCE_SSH_MASTER=off`
-turns it off. Test: `ECCE_MONLOGIN_SINGLE_ONLY=1
+turns it off. On a Windows client every machine on the built-in client
+works this way, single connection or not (the job monitor needs the
+master there), and with `ECCE_SSH_MASTER=off` a Windows launch is refused
+before the submit. Test: `ECCE_MONLOGIN_SINGLE_ONLY=1
 tests/transport/sshd/monitor_login_test.sh`.
 
 Machines ECCE cannot log in to (two-factor): `noRemoteAccess: true` in

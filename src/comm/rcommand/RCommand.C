@@ -593,7 +593,7 @@ bool RCommand::sshConnect(const string& machine, const string& userName,
   const char* req = getenv("ECCE_SSH_MASTER_REQUIRE");
   bool ok;
   if (!ep.empty() && (SshMaster::live(ep) ||
-                      (p_shareLogin &&
+                      (p_shareLogin && !(req && ep == req) &&
                        startSshMaster(ep, machine, userName, password, jumpHost)))) {
     ok = sshConnectLibssh(machine, userName, password, jumpHost, ep);
   } else if (!ep.empty() && req && ep == req) {
@@ -972,7 +972,14 @@ RCommand::RCommand(const string& machine, const string& remShell,
                    int port, bool shareLogin)
 {
   p_connected = false;
+#ifdef _WIN32
+  // Windows has no socketpair(), so a libssh stream (the job monitor, tail)
+  // works only through eccesshmaster's named pipe: every login shares (#1384).
+  (void)shareLogin;
+  p_shareLogin = true;
+#else
   p_shareLogin = shareLogin;
+#endif
   p_port = port == 22 ? 0 : port;
   p_timeout = RC_EXEC_TIMEOUT;
   p_transport = 0;

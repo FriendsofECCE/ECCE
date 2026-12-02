@@ -942,14 +942,16 @@ bool Launch::validateRemoteLogin(void)
     if (!ret)
       p_lastMessage = p_connection->commError();
 #ifdef _WIN32
-    // Without fork() the job store can only share this login through
-    // eccesshmaster: say so now, before anything is submitted.
-    else if (p_cache->frontendFlag && p_connection->sshBackend() == "libssh" &&
+    // Without fork() or socketpair() the job store's monitor runs only
+    // through eccesshmaster: say so now, before anything is submitted.
+    else if (p_connection->sshBackend() == "libssh" &&
              !p_connection->sharedLogin()) {
       ret = false;
-      p_lastMessage = "This machine is registered for a single connection or "
-        "a front end, which needs ECCE's shared login (eccesshmaster), and it "
-        "could not be started: " + p_connection->sharedLoginError();
+      p_lastMessage = "On Windows the job monitor needs ECCE's shared login "
+        "(eccesshmaster), and it could not be started: " +
+        (p_connection->sharedLoginError() != "" ?
+         p_connection->sharedLoginError() :
+         string("it is turned off (ECCE_SSH_MASTER=off)"));
     }
 #endif
     else
