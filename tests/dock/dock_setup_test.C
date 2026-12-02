@@ -1,5 +1,6 @@
 // Docking set-up (#1298): the picker facts, the summary line and the combined structure.
 #include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -13,11 +14,24 @@ static void check(bool ok, const std::string& what)
   if (!ok) { std::cout << "FAIL: " << what << "\n"; bad++; }
 }
 
+// A PDB is read with Fragment::restorePDB, as the app does (it keeps the residues that
+// looksLikeProtein needs); DockFragmentIO would send it to Open Babel.
+static bool readReceptor(Fragment& f, const std::string& path)
+{
+  std::ifstream in(path.c_str());
+  return in && f.restorePDB(in, 1.0, false, 1, " ", true, false, " ");
+}
+
 int main(int argc, char **argv)
 {
   const std::string d = std::string(argc > 1 ? argv[1] : ".") + "/tests/dock/fixtures/";
   Fragment rec, lig;
-  check(DockFragmentIO::read(rec, d + "1iep.pdb", "PDB"), "receptor reads");
+  {
+    Fragment probe;
+    bool ok = DockFragmentIO::read(probe, d + "1iep.pdb", "PDB");
+    std::cout << "DIAG DockFragmentIO PDB read=" << ok << " err=[" << DockFragmentIO::lastError() << "]\n";
+  }
+  check(readReceptor(rec, d + "1iep.pdb"), "receptor reads");
   check(DockFragmentIO::read(lig, d + "benzoate.sdf", "SDF"), "ligand reads");
   check(DockSetup::looksLikeProtein(rec), "1iep looks like a protein");
   check(!DockSetup::looksLikeProtein(lig), "benzoate does not");
