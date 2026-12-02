@@ -2217,7 +2217,7 @@
     </Icons>
     <Label>Calculation</Label>
     <StateBased>true</StateBased>
-    <MenuItem>New Vina Docking Calculation...</MenuItem>
+    <MenuItem>New Docking (Vina)...</MenuItem>
     <DescriptorFile>Vina.edml</DescriptorFile>
     <FactoryCategory>EsCalculation</FactoryCategory>
     <IsExpandable>true</IsExpandable>

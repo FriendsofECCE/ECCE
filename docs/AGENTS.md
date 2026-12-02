@@ -1000,6 +1000,16 @@ ai.vina writes `scoring = vinardo` only for vinardo; on a Vina without
 `--scoring` (before 1.2) the job script drops that line and writes an
 `ECCE warning:` line to the output, so the run scores with vina.
 
+**Docking set-up (#1298).** Organizer New > Docking (Vina) opens a dialog with a
+Receptor and a Ligand picker (the project's structures, with thumbnails; no typed
+paths) and one summary line, `Receptor 1IEP (4,538 atoms, 2 chains) - Ligand
+benzoate (14 atoms, net charge -1)`, the charge being the one ecce-pdbqt derives (or
+"cannot be decided: why"). Create makes a Vina calculation holding the receptor with
+the ligand appended 5 A past its +x face, sets `ES.Runtype.Docking.LigandAtoms` and
+opens the Builder with the ligand selected (the Builder selects the stored Ligand atoms of any docking calculation it opens). Script: `ECCE_TEST_ORGANIZER` command `dockset <receptor-url>
+<ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
+`DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
+
 **Add Structure to a Vina calculation (#1297).** File > Add Structure from
 File (and the Builder script's `import FILE`, `ECCE_TEST_IMPORT`) on a
 calculation whose code is Vina and which already holds atoms moves the added

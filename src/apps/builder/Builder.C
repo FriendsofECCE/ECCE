@@ -1980,6 +1980,7 @@ void Builder::setContext(const string& url, const bool& force)
   // Refresh Tool panels
   EventDispatcher::getDispatcher().publish(Event("UpdateUI"));
   updateVinaBox();
+  vinaSelectStoredLigand();
 
   // auto-open single panels
   set<PropertyPanel*> panels =
