@@ -64,6 +64,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Windows local jobs: paths in sh scripts, the job id, Strawberry perl, the broker](windows-local-jobs-pitfalls.md)
 - [Windows stream pipes are always blocking: peek before read on the GUI thread](windows-stream-pipes-block.md)
 - [Windows: the session broker, and the Organizer starts the tools](windows-session-and-tool-start.md)
+- [Windows ssh.exe prints CRLF: ssh -G picked OpenSSH for every host, the monitor then failed with ENOSYS (#1384)](windows-ssh-g-crlf-1384.md)
 - [Windows: the session key's host is %COMPUTERNAME% (#1287)](windows-session-host-is-computername-1287.md)
 - [Windows: ecce-* commands from a Command Prompt: no socket, no ecce.cmd environment (#1287)](windows-commands-outside-ecce-cmd-1287.md)
 - [Local sessions run ECCE's own broker: in the Organizer on Windows, as eccebroker on Linux/macOS (#990, #1007)](windows-builtin-broker-990.md)
@@ -140,3 +141,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A WxFeedback message with flush greys every window, the whole main frame in one-process mode (#1266)](feedback-flush-greys-the-window.md)
 - [eccesshmaster: one libssh login per route, shared with job stores as separate programs (#1284)](libssh-connection-master-1284.md)
 - [AddDragger/AddWheel reach every Builder tab, and a foreign dragger indexes the wrong fragment (#1306)](dragger-events-are-process-wide-1306.md)
+- [Client shell scripts under macOS bash 3.2: an empty array is unbound under set -u; macOS CA file (#1385)](macos-bash32-empty-array-1385.md)

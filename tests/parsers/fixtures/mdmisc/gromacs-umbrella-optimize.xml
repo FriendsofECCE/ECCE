@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<NWChemMDModel>
+<SystemName>ecceSession</SystemName>
+<CalcId>ecceMdOptimize</CalcId>
+<Code>GROMACS</Code>
+<TaskType>ecceMdOptimize</TaskType>
+  <Interaction>
+    <Touched>1</Touched>
+    <FirstPerturbationSet>0</FirstPerturbationSet>
+    <SecondPerturbationSet>0</SecondPerturbationSet>
+    <InteractionOption>0</InteractionOption>
+    <GridDimensions>128</GridDimensions>
+    <PeriodicMolecules>1</PeriodicMolecules>
+    <GmxExtraMdp>emtol = 1000</GmxExtraMdp>
+    <AdvancedFFT>0</AdvancedFFT>
+    <PolarizationTolerance>0.001</PolarizationTolerance>
+    <FirstOrderOption>0</FirstOrderOption>
+    <CutoffOption>1</CutoffOption>
+  </Interaction>
+  <Constraints>
+    <UseSHAKE>1</UseSHAKE>
+  </Constraints>
+  <Optimize>
+    <UseSD>1</UseSD>
+    <SDMaxIterations>1000</SDMaxIterations>
+    <SDInitialStepSize>0.01</SDInitialStepSize>
+    <SDTolerance>100</SDTolerance>
+    <UseCG>0</UseCG>
+    <CGMaxIterations>100</CGMaxIterations>
+  </Optimize>
+  <Control>
+    <LoadBalance>0</LoadBalance>
+    <BalanceCellSize>1</BalanceCellSize>
+    <BalanceZOnly>0</BalanceZOnly>
+    <RedistributePairs>1</RedistributePairs>
+    <CouplingStrength>0.75</CouplingStrength>
+    <AdjustFrequency>10</AdjustFrequency>
+    <AdvancedConfigOpts>0</AdvancedConfigOpts>
+    <ProcessorConfig>0</ProcessorConfig>
+    <XProc>1</XProc>
+    <YProc>1</YProc>
+    <ZProc>1</ZProc>
+    <CellConfig>0</CellConfig>
+    <XCell>1</XCell>
+    <YCell>1</YCell>
+    <ZCell>1</ZCell>
+    <UseMaxSolvent>0</UseMaxSolvent>
+    <MaxSolvent>1</MaxSolvent>
+    <UseMaxSolute>0</UseMaxSolute>
+    <MaxSolute>1</MaxSolute>
+  </Control>
+  <Thermodynamics>
+    <UsePmf>0</UsePmf>
+    <UseTherm>0</UseTherm>
+  </Thermodynamics>
+  <Files>
+    <RestartFreq> 100</RestartFreq>
+    <KeepRestart> 0</KeepRestart>
+    <WriteTrajectory> 1</WriteTrajectory>
+    <StoreTrajectory> 0</StoreTrajectory>
+    <UseBatches> 0</UseBatches>
+    <BatchSize> 100</BatchSize>
+    <CoordinatesSolutePrint> 1</CoordinatesSolutePrint>
+    <CoordinatesSoluteFreq> 100</CoordinatesSoluteFreq>
+    <CoordinatesSolventPrint> 1</CoordinatesSolventPrint>
+    <CoordinatesSolventFreq> 100</CoordinatesSolventFreq>
+    <VelocitiesSolutePrint> 0</VelocitiesSolutePrint>
+    <VelocitiesSoluteFreq> 100</VelocitiesSoluteFreq>
+    <VelocitiesSolventPrint> 0</VelocitiesSolventPrint>
+    <VelocitiesSolventFreq> 100</VelocitiesSolventFreq>
+    <ForcesSolutePrint> 0</ForcesSolutePrint>
+    <ForcesSoluteFreq> 100</ForcesSoluteFreq>
+    <ForcesSolventPrint> 0</ForcesSolventPrint>
+    <ForcesSolventFreq> 100</ForcesSolventFreq>
+    <WritePolarization> 0</WritePolarization>
+    <PolarizationOpt> 0</PolarizationOpt>
+    <PolarizationSoluteFreq> 100</PolarizationSoluteFreq>
+    <PolarizationSolventFreq> 100</PolarizationSolventFreq>
+    <AverageProperties> 0</AverageProperties>
+    <PropertyFreq> 100</PropertyFreq>
+    <PrintMD> 0</PrintMD>
+    <PrintMDFreq> 10</PrintMDFreq>
+    <SolventEnergy> 0</SolventEnergy>
+    <SoluteEnergy> 0</SoluteEnergy>
+    <PrintStat> 0</PrintStat>
+    <StatFreq> 10</StatFreq>
+    <SoluteBonds> 0</SoluteBonds>
+    <BondFreq> 10</BondFreq>
+    <SoluteForces> 0</SoluteForces>
+    <ForceFreq> 10</ForceFreq>
+    <PmfData> 0</PmfData>
+    <PmfFreq> 10</PmfFreq>
+    <PrintTop> 0</PrintTop>
+    <NbondPar> 0</NbondPar>
+    <SolventBondPar> 0</SolventBondPar>
+    <SoluteBondPar> 0</SoluteBondPar>
+  </Files>
+</NWChemMDModel>

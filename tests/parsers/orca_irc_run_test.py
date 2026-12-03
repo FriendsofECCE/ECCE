@@ -66,7 +66,7 @@ def main():
                     "ChemSys.Multiplicity: 1\n"
                     "ES.Runtype.IRC.MaximumStepsValue: %d\n" % STEPS)
         env = dict(os.environ, ECCE_HOME=REPO)
-        p = subprocess.run(["perl", os.path.join(PARSERS, "ai.orca"), "-p", "-f",
+        p = subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-p", "-f",
                             "-b", "-n", "w", "-t", "t.tpl"], cwd=work, env=env,
                            capture_output=True, text=True)
         check(p.returncode == 0, "ai.orca accepts RunType IRC: " + p.stderr.strip())

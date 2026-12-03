@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 # FILENAME:  ai.orca
 #
@@ -9,7 +9,7 @@
 #       Modeled on ai.gauss16 (see that file for the sibling Gaussian-16
 #       version) -- the generic dictionary/geometry/constraint file readers
 #       and the ##tag## template substitution engine (modifyInputFile) are
-#       copied verbatim since they are code-agnostic.
+#       shared in ai_common because they are code-agnostic.
 #
 # STATUS (issue #38): REDUCED SCOPE first cut, matching the method/runtype
 # set in data/client/cap/ORCA.edml -- RHF/UHF/RDFT/UDFT crossed with
@@ -25,1184 +25,684 @@
 # on tight convergence behavior.
 #
 ################################################################################
+import errno
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
 
-use Getopt::Std;
-use vars qw($opt_h $opt_help $opt_v $opt_n $opt_p $opt_f $opt_b $opt_c $opt_t
-            $opt_e $opt_s $opt_q);
+from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
+from cpfrag import cpPlan, cpWriteDecks
+from pertab import number_to_symbol
+from xtb_parse import options
 
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "pertab.pl";
-require "cpfrag.pl";
-&loadPT;
 
-$| = 1;
+class Orca(Generator):
+    def __init__(self):
+        super().__init__('orca')
+        self.constraints, self.scans = [], []
+        self.title = b''
+        self.basis = b''
+        self.explicit, self.basis_name = True, b''
+        self.perl_status = errno.ENOTTY
 
-# CalcEd passes the same flags to every generator: -e (ECPs present),
-# -s (spherical) and -q (an .esp constraint file exists).  ORCA needs none
-# of them -- the basis file carries its ECPs, it is spherical-only and has
-# no ESP runtype -- but they must parse, or Getopt prints an unknown-option
-# into the message CalcEd shows the user.
-&getopts(':n:t:pfbcqeshv');
-&handle_options;
+    def error(self, message, status=None):
+        super().error(message, self.perl_status if status is None else status)
 
-%AbiDict = ();
-
-if ($TplFILE eq "") {
-  &usage;
-}
-
-&verifyAbiFile;
-&verifyFragFile;
-&verifyCnstrntFile;
-&readDict;
-&aiDebugDict;
-&verifyGBSFile;
-&readChemSys;
-&readCnstrntFile;
-&verifyRamanRequest;
-&verifyGeometryRequest;
-&modifyInputFile;
-&cleanup;
-exit(0);
-
-################################################################################
-# Generic ##tag## substitution engine -- identical to ai.gauss16's
-# modifyInputFile. Walks the template line by line, replaces ##key## with
-# either &key(value) if such a sub exists, else the raw dictionary value,
-# else (no match at any level of the dot-separated key) drops the line.
-################################################################################
-################################################################################
-# Verbose troubleshooting output for the ##tag## substitution engine.
-#
-# Every silent-failure bug this project has chased through the input
-# generators has one shape: a tag resolves to the empty string, its line is
-# dropped, and the setting the user picked is simply not in the deck.  Nothing
-# says so -- the script exits 0 and the job runs with different settings than
-# the dialog showed.  (The NWChem BP86 case: the dialog offered "BP86 (GGA)",
-# the resolver only matched "BP86 (hybrid)", and every such job silently ran
-# on the default LDA instead.)
-#
-# Set ECCE_AI_DEBUG=1 for one line per tag on STDERR saying what it resolved
-# to and, crucially, when it resolved to nothing.  An environment variable
-# rather than a switch because these scripts are invoked with a fixed argument
-# list from C++, so this needs no C++ change to turn on.
-################################################################################
-sub aiDebug {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($message) = @_;
-  print STDERR "[ecce-ai] $message\n";
-}
-
-# A resolver that returns "" is not automatically a bug.  The convention in
-# these scripts is that a resolver which produces several lines either sets $_
-# itself or prints straight to NEWFILE, and returns "" either way.  Four
-# outcomes have to be told apart, and only the first two are trouble:
-#
-#   $_ still holds ##tag##   nothing replaced it; the literal tag text is
-#                            about to be written into the input deck
-#   nothing written at all   the line is dropped.  Intentional for an optional
-#                            setting, and the silent-drop bug when it is not --
-#                            the message names the tag, so a user report names
-#                            the setting that vanished
-#   bytes went to NEWFILE    the resolver wrote its own output (chemsys and
-#                            friends do this); fine
-#   $_ became something else likewise fine
-#
-# The NEWFILE byte count is what separates "dropped" from "written another
-# way"; without it every multi-line resolver looks like a silent drop.
-# Called from the `else { &aiUnmatched(@_); $result = ""; }` fallback that ends almost every
-# translator in these scripts.  That fallback IS the silent-failure mechanism:
-# the dialog offered a string, this sub has no case for it, the empty result
-# propagates, and the job runs without the setting -- or, as with the Gaussian
-# "None" case, the whole method string collapses to a bare "r".  @_ is the
-# sub's own argument list, so the unmatched value reports itself without each
-# call site having to name its parameter.
-sub aiUnmatched {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my $sub = (caller(1))[3] || "main";
-  $sub =~ s/^main:://;
-  my $value = defined($_[0]) ? $_[0] : "(no argument)";
-  &aiDebug("  !! &$sub has no case for '$value' -- returning empty. If that "
-           . "value came from a dialog, the dialog and this script disagree "
-           . "and the setting will be missing from the input.");
-}
-
-# The full dictionary the dialogs and calced handed this script.  Logged once
-# at startup because every "the job ran with the wrong settings" report needs
-# both halves: what was asked for, and what reached the deck.
-sub aiDebugDict {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  # readDict() stores every dotted SUFFIX of each key, so a single setting
-  # appears four or five times.  Print only the longest form of each -- a key
-  # that no other key ends with -- or the dump is mostly noise.
-  my @keys = sort keys %AbiDict;
-  my %isSuffix;
-  foreach my $key (@keys) {
-    foreach my $other (@keys) {
-      $isSuffix{$key} = 1 if ($other ne $key && $other =~ /\.\Q$key\E$/);
-    }
-  }
-  &aiDebug("dictionary as read from the .param file:");
-  foreach my $key (@keys) {
-    next if $isSuffix{$key};
-    &aiDebug(sprintf("    %-46s = '%s'", $key, $AbiDict{$key}));
-  }
-}
-
-sub aiDebugEmpty {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($tag, $sub, $tellBefore) = @_;
-  my $wrote = tell(NEWFILE) - $tellBefore;
-  if ($_ =~ /\#\#\Q$tag\E\#\#/) {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and nothing replaced the tag "
-             . "-- the literal ##$tag## text will appear in the input file");
-  } elsif ($wrote > 0) {
-    &aiDebug("  ##$tag##: &$sub wrote $wrote bytes to the input directly");
-  } elsif ($_ eq "") {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and wrote nothing -- the line "
-             . "was dropped; if that setting was chosen in the GUI, it is NOT "
-             . "in the generated input");
-  } else {
-    &aiDebug("  ##$tag##: &$sub replaced the line itself");
-  }
-}
-
-sub modifyInputFile {
-  local($keysave, $key, $subname, $prefix, $postfix, $finished);
-  $inputFile = $TplFILE;
-  open(TEMPLATE, $inputFile);
-  open(NEWFILE, ">tmpfile");
-  while (<TEMPLATE>) {
-    if (/([^#]*)##([^#]*)##(.*)/) {
-      $prefix = $1;
-      $postfix = $3;
-      $keysave = $key = $2;
-      &aiDebug("tag ##$key## (template line $.)");
-      $finished = 0;
-      while ($finished == 0) {
-        $subname = $key;
-        $subname =~ s/\./_/g;
-        if (defined($AbiDict{$key})) {
-          $finished = 1;
-          $value = $AbiDict{$key};
-          $fct = "&$subname('$value')";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            s/##$keysave##/$value/;
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        } else {
-          $finished = 1;
-          $fct = "&$subname";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            if (index($key, ".") >= $[) {
-              $key =~ s/\.[^\.]*$//;
-              &aiDebug("  no &$subname; retrying as ##$key##");
-              $finished = 0;
-            } else {
-              &aiDebug("  ##$keysave##: no dictionary value and no resolver -- LINE REMOVED");
-              $_ = "";
-            }
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        }
-      }
-    }
-    print(NEWFILE);
-  }
-  close(TEMPLATE);
-  close(NEWFILE);
-}
-
-################################################################################
-# Code-specific tag resolvers
-################################################################################
-
-# The "! keyword keyword ..." line
-sub ORCARoute {
-  my $route = "! ";
-  $route .= &Theory($AbiDict{"Category"}, $AbiDict{"Theory"}) . " ";
-  if ($useExplicitBasis == 0 && !&IsComposite3c()) {
+    # The "! keyword keyword ..." line
     # PrintBasis: the output then lists the basis per element, which is the
     # only record of it (results.h5 needs it, as no basis is stored).
-    $route .= "$NameBasis PrintBasis ";
-  }
-  $route .= &RunType($AbiDict{"RunType"}) . " ";
-  $route .= &RIToken . " ";
-  $route .= &SCFConvergenceToken . " ";
-  $route .= &GeomConvergenceToken . " ";
-  $route .= &FreqMethodToken . " ";
-  $route .= &SolvationToken . " ";
-  $route .= &DispersionToken . " ";
-  $route .= &GridToken . " ";
-  $route .= &ChelpgToken . " ";
-  $route .= &SymmetryToken . " ";
-  $route .= &AuxCBasisToken . " ";
-  $route .= &OrbitalGuessToken;
-  $route =~ s/\s+/ /g;
-  $route =~ s/\s+$//;
-  if (defined($chemsys_name) && $chemsys_name ne "") {
-    my $title = $chemsys_name;
     # A second hash ends an ORCA comment and would expose title text as input.
-    $title =~ s/#/ /g;
-    $route .= "\n# $title";
-  }
-  $route .= "\n# one atom: no geometry optimisation" if (&NoOptForOneAtom());
-  return $route;
-}
+    def ORCARoute(self, *args):
+        route = b'! ' + self.Theory(self.value('Category'), self.value('Theory')) + b' '
+        if not self.explicit and not self.IsComposite3c():
+            route += self.basis_name + b' PrintBasis '
+        route += self.RunType(self.value('RunType')) + b' '
+        route += b' '.join(method() for method in (self.RIToken, self.SCFConvergenceToken, self.GeomConvergenceToken,
+                           self.FreqMethodToken, self.SolvationToken, self.DispersionToken, self.GridToken,
+                           self.ChelpgToken, self.SymmetryToken, self.AuxCBasisToken, self.OrbitalGuessToken))
+        route = re.sub(rb'\s+', b' ', route).rstrip(WS)
+        if self.title:
+            route += b'\n# ' + self.title.replace(b'#', b' ')
+        if self.NoOptForOneAtom():
+            route += b'\n# one atom: no geometry optimisation'
+        return route
 
-# ORCA stops without an energy when Opt is asked for a single atom, so the
-# optimisation is dropped (Freq stays) and the run ends as a normal one.
-sub NoOptForOneAtom {
-  return ($chemsys_atoms == 1 && $AbiDict{"RunType"} =~ /^(Geometry|GeoVib)$/) ? 1 : 0;
-}
+    # ORCA stops without an energy when Opt is asked for a single atom, so the
+    # optimisation is dropped (Freq stays) and the run ends as a normal one.
+    def NoOptForOneAtom(self, *args):
+        return len(self.atoms) == 1 and self.value('RunType') in (b'Geometry', b'GeoVib')
 
-#  "! MORead" with "%moinp" (see ORCABlocks): start from the orbitals of an
-#  earlier calculation.  CalcEd writes the key only when that calculation's
-#  .gbw is attached to this one.  ORCA projects them itself when the basis
-#  differs, so nothing is added for that.
-sub OrbitalGuessFile {
-  my $f = $AbiDict{"ES.Theory.SCF.OrbitalGuessFile"};
-  return defined($f) ? $f : "";
-}
+    #  "! MORead" with "%moinp" (see ORCABlocks): start from the orbitals of an
+    #  earlier calculation.  CalcEd writes the key only when that calculation's
+    #  .gbw is attached to this one.  ORCA projects them itself when the basis
+    #  differs, so nothing is added for that.
+    def OrbitalGuessFile(self, *args):
+        return self.value('ES.Theory.SCF.OrbitalGuessFile')
 
-sub OrbitalGuessToken {
-  return (&OrbitalGuessFile() ne "") ? "MORead" : "";
-}
 
-#  "! UseSym" -- turn on ORCA's symmetry detection.  Verified against
-#  real ORCA 6.1.1: without it the "ORBITAL ENERGIES" block has no Irrep
-#  column at all, with it every orbital carries one, which is what the
-#  MO table's symmetry column is built from.
-#
-#  Deliberately NOT unconditional, unlike the print flags above: UseSym
-#  changes what ORCA computes, not just what it reports, so it is the
-#  user's call via the "Use symmetry" checkbox in orcatheory.py.
-sub SymmetryToken {
-  my $result = "";
-  #  The choice now lives on the Calculation Editor's own page, beside
-  #  the point group, and is stored under the code-neutral key that
-  #  Gaussian and NWChem already read.  The old ORCA-only key is still
-  #  honoured so calculations that stored one keep working.
-  my $shared = $AbiDict{"ES.Theory.UseSymmetry"};
-  my $mine   = $AbiDict{"ES.Theory.SCF.UseSymmetry"};
-  my $wanted = defined($shared) ? $shared : $mine;
-  #  ORCA 6.1.1 NEB-TS aborts in pointgroup.cpp with UseSym (it cannot
-  #  read the per-image symmetry file), and a relaxed scan aborts when the
-  #  point group changes along it (H2O2 through 180 deg: "Occurrence of
-  #  irrep Bg is not an integer"), so both run without it.
-  my $runtype = $AbiDict{"RunType"};
-  my $scan = (@orcaScans && $runtype =~ /Geo/i);
-  if (defined($wanted) && $wanted eq "1" && !&IsNebTS($runtype) && !$scan) {
-    $result = "UseSym";
-  }
-  return $result;
-}
+    def OrbitalGuessToken(self, *args):
+        return b'MORead' if self.OrbitalGuessFile() else b''
 
-# RI-J with either COSX or exact exchange; an explicit mode overrides
-# the old checkbox so choosing None also disables RI in older calculations.
-sub RIToken {
-  my %defaults;
-  open(my $settings, "<", "$ENV{ECCE_HOME}/scripts/parsers/orca-ri.defaults")
-    or die "Cannot read ORCA RI defaults: $!\n";
-  while (my $line = <$settings>) {
-    my ($key, $value) = split(/\s+/, $line);
-    $defaults{$key} = $value if (defined($key) && $key !~ /^#/);
-  }
-  close($settings);
-  my $mode = $AbiDict{"ES.Theory.SCF.RIMode"};
-  if (!defined($mode)) {
-    $mode = $AbiDict{"ES.Theory.SCF.UseRIJCOSX"} eq "1" ? "RIJCOSX" : $defaults{"Mode"};
-  }
-  if ($mode eq "RIJCOSX" || $mode eq "RIJONX") {
-    my $auxBasis = $AbiDict{"ES.Theory.SCF.RIJCOSXAuxBasis"};
-    $auxBasis = $defaults{"Auxiliary"} if ($auxBasis eq "");
-    return "$mode $auxBasis";
-  }
-  return "";
-}
+    #  "! UseSym" -- turn on ORCA's symmetry detection.  Verified against
+    #  real ORCA 6.1.1: without it the "ORBITAL ENERGIES" block has no Irrep
+    #  column at all, with it every orbital carries one, which is what the
+    #  MO table's symmetry column is built from.
+    #  Deliberately NOT unconditional, unlike the print flags above: UseSym
+    #  changes what ORCA computes, not just what it reports, so it is the
+    #  user's call via the "Use symmetry" checkbox in orcatheory.py.
+    #  The choice now lives on the Calculation Editor's own page, beside
+    #  the point group, and is stored under the code-neutral key that
+    #  Gaussian and NWChem already read.  The old ORCA-only key is still
+    #  honoured so calculations that stored one keep working.
+    #  ORCA 6.1.1 NEB-TS aborts in pointgroup.cpp with UseSym (it cannot
+    #  read the per-image symmetry file), and a relaxed scan aborts when the
+    #  point group changes along it (H2O2 through 180 deg: "Occurrence of
+    #  irrep Bg is not an integer"), so both run without it.
+    def SymmetryToken(self, *args):
+        wanted = self.d.get(b'ES.Theory.UseSymmetry', self.value('ES.Theory.SCF.UseSymmetry'))
+        runtype = self.value('RunType')
+        scan = self.scans and re.search(b'Geo', runtype, re.I)
+        return b'UseSym' if wanted == b'1' and not self.IsNebTS(runtype) and not scan else b''
 
-# "! LooseSCF|TightSCF|VeryTightSCF" -- "Normal" (ORCA's own default)
-# emits nothing. Verified against real ORCA 6.1.1: each keyword
-# visibly changes the printed SCF "Convergence Tolerance" TolE/TolErr
-# values.
-# Implicit solvation. ORCA had NONE -- no CPCM, no SMD, nothing -- so
-# every deck ECCE generated was gas phase with no way to say otherwise.
-#
-# CPCM goes on the route card as "! CPCM(<solvent>)". SMD is NOT a route
-# keyword: it is requested through CPCM's own block, which ORCABlocks
-# emits, so this returns nothing for SMD. Verified against the real ORCA
-# 6.1.1 binary -- the block-only form is accepted and genuinely engages
-# the model ("CPCM SOLVATION MODEL", Epsilon 78.3550, "SMD-CDS solvent
-# descriptors" all present in the output for water).
-#
-# Solvent names are kept in lockstep with orcatheory.py's list, every
-# entry of which was checked by submitting "! HF STO-3G CPCM(<name>)" and
-# looking for ORCA's "INPUT ERROR". A name the dialog offers that this
-# sub does not know would silently produce a gas-phase job.
-# "! CHELPG" -- ESP-fitted partial charges (issue #88).
-#
-# orca.desc has parsed the resulting "CHELPG Charges" block into
-# ESPCHARGE since ORCA was integrated, but nothing could ever request
-# one, so that parse type was dead code and the property never appeared
-# for any ORCA job. Verified against ORCA 6.1.1: the keyword is accepted
-# and the block it emits is exactly what orca.desc's Skip=2 expects.
-# Correlation-fitting auxiliary basis ("<basis>/C").
-#
-# REQUIRED, not an optimisation, for anything whose correlation part goes
-# through RI-MP2 -- which in ORCA means every DOUBLE HYBRID functional.
-# Found by running them rather than by reading about them: "! B2PLYP
-# def2-SVP" passes input parsing cleanly and then dies at runtime with
-#
-#   ERROR: RI-MP2 needs an AuxC basis but none was defined!
-#
-# (ORCA exit 55). Adding "def2-SVP/C" makes it run. So a dialog that
-# offered double hybrids without this would produce decks that always
-# fail, and fail late -- after the job reached a queue.
-#
-# The "<orbital basis>/C" spelling is the convention for both families
-# ECCE offers here, def2-* and cc-pV*Z. Emitted only when needed, because
-# an unnecessary AuxC is harmless but noisy, and only when the orbital
-# basis is a name rather than an explicit set (an explicit basis has no
-# name to append "/C" to).
-sub AuxCBasisToken {
-  my $result = "";
-  return "" if ($useExplicitBasis != 0 || $NameBasis eq "");
+    # RI-J with either COSX or exact exchange; an explicit mode overrides
+    # the old checkbox so choosing None also disables RI in older calculations.
+    def RIToken(self, *args):
+        try:
+            data = (Path(os.environ.get('ECCE_HOME', '')) / 'scripts/parsers/orca-ri.defaults').read_bytes()
+        except OSError as exc:
+            raise GeneratorError(b'Cannot read ORCA RI defaults: ' + os.strerror(exc.errno).encode() + b'\n', exc.errno)
+        # Perl's successful read to EOF clears the errno used by die.
+        self.perl_status = 255
+        defaults = {}
+        for line in data.split(b'\n'):
+            row = line.split()
+            if row and not row[0].startswith(b'#'):
+                defaults[row[0]] = row[1] if len(row) > 1 else b''
+        mode = self.d.get(b'ES.Theory.SCF.RIMode')
+        if mode is None:
+            mode = b'RIJCOSX' if self.value('ES.Theory.SCF.UseRIJCOSX') == b'1' else defaults.get(b'Mode', b'')
+        if mode in (b'RIJCOSX', b'RIJONX'):
+            return mode + b' ' + (self.value('ES.Theory.SCF.RIJCOSXAuxBasis') or defaults.get(b'Auxiliary', b''))
+        return b''
 
-  my $category = $AbiDict{"Category"};
-  my $theory = $AbiDict{"Theory"};
-  my $needsAuxC = 0;
+    # "! LooseSCF|TightSCF|VeryTightSCF" -- "Normal" (ORCA's own default)
+    # emits nothing. Verified against real ORCA 6.1.1: each keyword
+    # visibly changes the printed SCF "Convergence Tolerance" TolE/TolErr
+    # values.
+    # Implicit solvation. ORCA had NONE -- no CPCM, no SMD, nothing -- so
+    # every deck ECCE generated was gas phase with no way to say otherwise.
+    # CPCM goes on the route card as "! CPCM(<solvent>)". SMD is NOT a route
+    # keyword: it is requested through CPCM's own block, which ORCABlocks
+    # emits, so this returns nothing for SMD. Verified against the real ORCA
+    # 6.1.1 binary -- the block-only form is accepted and genuinely engages
+    # the model ("CPCM SOLVATION MODEL", Epsilon 78.3550, "SMD-CDS solvent
+    # descriptors" all present in the output for water).
+    # Solvent names are kept in lockstep with orcatheory.py's list, every
+    # entry of which was checked by submitting "! HF STO-3G CPCM(<name>)" and
+    # looking for ORCA's "INPUT ERROR". A name the dialog offers that this
+    # sub does not know would silently produce a gas-phase job.
+    # "! CHELPG" -- ESP-fitted partial charges (issue #88).
+    # orca.desc has parsed the resulting "CHELPG Charges" block into
+    # ESPCHARGE since ORCA was integrated, but nothing could ever request
+    # one, so that parse type was dead code and the property never appeared
+    # for any ORCA job. Verified against ORCA 6.1.1: the keyword is accepted
+    # and the block it emits is exactly what orca.desc's Skip=2 expects.
+    # Correlation-fitting auxiliary basis ("<basis>/C").
+    # REQUIRED, not an optimisation, for anything whose correlation part goes
+    # through RI-MP2 -- which in ORCA means every DOUBLE HYBRID functional.
+    # Found by running them rather than by reading about them: "! B2PLYP
+    # def2-SVP" passes input parsing cleanly and then dies at runtime with
+    #   ERROR: RI-MP2 needs an AuxC basis but none was defined!
+    # (ORCA exit 55). Adding "def2-SVP/C" makes it run. So a dialog that
+    # offered double hybrids without this would produce decks that always
+    # fail, and fail late -- after the job reached a queue.
+    # The "<orbital basis>/C" spelling is the convention for both families
+    # ECCE offers here, def2-* and cc-pV*Z. Emitted only when needed, because
+    # an unnecessary AuxC is harmless but noisy, and only when the orbital
+    # basis is a name rather than an explicit set (an explicit basis has no
+    # name to append "/C" to).
+    #  Anything whose correlation goes through RI needs a
+    #  correlation-fitting basis. Two families do:
+    #
+    #    * double hybrids, whose MP2 component is RI-MP2; and
+    #    * every DLPNO method, which is RI-based by construction.
+    #
+    #  CANONICAL MP2 and coupled cluster do NOT: conventional integrals
+    #  are ORCA's default for them, and an unnecessary AuxC is harmless
+    #  but noisy. That distinction is why this is a method property
+    #  rather than a category one -- "CC" contains both CCSD(T), which
+    #  does not need it, and DLPNO-CCSD(T), which does.
+    #
+    #  Verified against ORCA 6.1.1 by running each without an AuxC basis:
+    #  DLPNO-MP2 and DLPNO-CCSD(T) both die with exit 55, exactly as the
+    #  double hybrids do, while plain MP2 and CCSD(T) run fine.
+    def AuxCBasisToken(self, *args):
+        if self.explicit or not self.basis_name:
+            return b''
+        needed = self.IsDoubleHybrid(self.value('ES.Theory.DFT.XCFunctionals')) if self.value('Category') == b'DFT' else self.value('Theory').startswith(b'DLPNO-')
+        result = self.basis_name + b'/C' if needed else b''
+        self.line = result
+        return result
 
-  #  Anything whose correlation goes through RI needs a
-  #  correlation-fitting basis. Two families do:
-  #
-  #    * double hybrids, whose MP2 component is RI-MP2; and
-  #    * every DLPNO method, which is RI-based by construction.
-  #
-  #  CANONICAL MP2 and coupled cluster do NOT: conventional integrals
-  #  are ORCA's default for them, and an unnecessary AuxC is harmless
-  #  but noisy. That distinction is why this is a method property
-  #  rather than a category one -- "CC" contains both CCSD(T), which
-  #  does not need it, and DLPNO-CCSD(T), which does.
-  #
-  #  Verified against ORCA 6.1.1 by running each without an AuxC basis:
-  #  DLPNO-MP2 and DLPNO-CCSD(T) both die with exit 55, exactly as the
-  #  double hybrids do, while plain MP2 and CCSD(T) run fine.
-  if ($category eq "DFT") {
-    $needsAuxC = &IsDoubleHybrid($AbiDict{"ES.Theory.DFT.XCFunctionals"});
-  } elsif ($theory =~ /^DLPNO-/) {
-    $needsAuxC = 1;
-  }
+    # Which functionals in orcatheory.py's list are double hybrids, i.e. have
+    # an MP2 correlation component. Kept as an explicit set rather than a
+    # name-pattern guess: "B2PLYP" and "B3LYP" differ by one character and
+    # only one of them needs an AuxC basis.
+    def IsDoubleHybrid(self, label=b''):
+        return self.SplitDispersion(label)[0] in (b'B2PLYP', b'B2GP-PLYP', b'mPW2PLYP', b'wB2PLYP', b'DSD-BLYP', b'DSD-PBEP86', b'PWPB95')
 
-  $result = $NameBasis . "/C" if ($needsAuxC);
-  $_ = $result;
-  return $result;
-}
+    # Raman activities (issue #173, "Raman Activities" checkbox in the
+    # Frequencies box of the Runtype Details dialog -> "%elprop Polar 1").
+    # Two real ORCA 6.1.1 constraints found by running it, not by reading
+    # about it, both checked here in the MAIN flow rather than inside a
+    # template resolver: a main-flow check runs before any generation is
+    # attempted, matching the periodicity check in ai.qe):
+    #  * Double hybrids (MP2-correlated) fail even with NumFreq: the MP2
+    #    response module used for the Raman property dies with "Invalid or
+    #    unknown value for Exchange in DFT GXC" while the outer ORCA process
+    #    still exits 0 -- silently incomplete output, not a hard failure, so
+    #    this cannot be left to the user to discover. Checked with
+    #    mPW2PLYP/NumFreq/Polar: RAMAN SPECTRUM never appears.
+    #  * Any functional whose exchange part is B88 (BLYP, BP86, B3LYP -- NOT
+    #    CAM-B3LYP, which reuses the B3LYP name but not its plain B88 term)
+    #    needs a numerical Hessian for Raman: the analytic path dies with
+    #    "Third functional derivative of a B88 exchange-containing
+    #    functional requested ... not available natively with ORCA" (exit
+    #    55). NumFreq works (verified for all three). Pure/other hybrid
+    #    functionals (PBE0, CAM-B3LYP, M06 family, TPSS family, ...) need no
+    #    such workaround; checked directly by sweeping every functional
+    #    orcatheory.py offers with Freq + Polar.
+    # Older calculations carry the dispersion in the name ("B3LYP-D3").
+    # The deck is still written; Verify shows the warning, anchored on the
+    # "Polar" line that requests Raman.
+    def verifyRamanRequest(self):
+        if self.value('ES.Runtype.Vibration.UseRaman') != b'1':
+            return
+        func = self.value('ES.Theory.DFT.XCFunctionals')
+        if self.value('Category') == b'DFT' and self.IsDoubleHybrid(func):
+            sys.stderr.buffer.write(b"ai.orca warning [Polar]: Raman activities are not supported for the double-hybrid functional '" + func + b"'; ORCA's MP2 response module cannot compute them. Turn off Raman Activities or pick another functional.\n")
+        if self.value('Category') == b'DFT' and self.SplitDispersion(func)[0] in (b'BLYP', b'BP86', b'B3LYP') and self.value('ES.Runtype.Vibration.Method') != b'Numerical':
+            sys.stderr.buffer.write(b"ai.orca warning [Polar]: ORCA stops at input check (exit 55) for analytic Raman with '" + func + b"': it has no third functional derivative for B88 exchange. Set the Frequencies Method to Numerical (polarizability at each displacement), pick a functional without B88 exchange such as PBE0, or use the LibXC form of the functional.\n")
 
-# Which functionals in orcatheory.py's list are double hybrids, i.e. have
-# an MP2 correlation component. Kept as an explicit set rather than a
-# name-pattern guess: "B2PLYP" and "B3LYP" differ by one character and
-# only one of them needs an AuxC basis.
-sub IsDoubleHybrid {
-  my ($label) = @_;
-  ($label) = &SplitDispersion($label);
-  my %doubleHybrids = (
-    "B2PLYP"     => 1,
-    "B2GP-PLYP"  => 1,
-    "mPW2PLYP"   => 1,
-    "wB2PLYP"    => 1,
-    "DSD-BLYP"   => 1,
-    "DSD-PBEP86" => 1,
-    "PWPB95"     => 1,
-  );
-  return (defined($doubleHybrids{$label}) ? 1 : 0);
-}
+    # A transition-state search needs a good initial Hessian; the deck is still
+    # written, the warning only says what is missing.
+    def IsOptTS(self, runtype=b''):
+        return runtype in (b'Geometry', b'GeoVib') and self.value('SearchFor') == b'Transition State'
 
-# Raman activities (issue #173, "Raman Activities" checkbox in the
-# Frequencies box of the Runtype Details dialog -> "%elprop Polar 1").
-#
-# Two real ORCA 6.1.1 constraints found by running it, not by reading
-# about it, both checked here in the MAIN flow rather than inside a
-# template resolver (see CLAUDE.md #92 -- a resolver die is now
-# re-raised, but a main-flow check runs before any generation is
-# attempted and matches ai.qe's &verifyPeriodic pattern):
-#
-#  * Double hybrids (MP2-correlated) fail even with NumFreq: the MP2
-#    response module used for the Raman property dies with "Invalid or
-#    unknown value for Exchange in DFT GXC" while the outer ORCA process
-#    still exits 0 -- silently incomplete output, not a hard failure, so
-#    this cannot be left to the user to discover. Checked with
-#    mPW2PLYP/NumFreq/Polar: RAMAN SPECTRUM never appears.
-#  * Any functional whose exchange part is B88 (BLYP, BP86, B3LYP -- NOT
-#    CAM-B3LYP, which reuses the B3LYP name but not its plain B88 term)
-#    needs a numerical Hessian for Raman: the analytic path dies with
-#    "Third functional derivative of a B88 exchange-containing
-#    functional requested ... not available natively with ORCA" (exit
-#    55). NumFreq works (verified for all three). Pure/other hybrid
-#    functionals (PBE0, CAM-B3LYP, M06 family, TPSS family, ...) need no
-#    such workaround; checked directly by sweeping every functional
-#    orcatheory.py offers with Freq + Polar.
-sub verifyRamanRequest {
-  return if ($AbiDict{"ES.Runtype.Vibration.UseRaman"} ne "1");
 
-  my $category = $AbiDict{"Category"};
-  my $theory = $AbiDict{"Theory"};
-  my $func = $AbiDict{"ES.Theory.DFT.XCFunctionals"};
-  # Older calculations carry the dispersion in the name ("B3LYP-D3").
-  my ($baseFunc) = &SplitDispersion($func);
+    def verifyGeometryRequest(self):
+        source = self.value('ES.Runtype.GeomOpt.InitialHessian')
+        if self.IsOptTS(self.value('RunType')) and source != b'Calculate' and not self.ReadsHessian():
+            sys.stderr.buffer.write(b"ai.orca warning [OptTS]: a transition-state search started from ORCA's model Hessian usually fails. Set Initial Hessian to Calculate (or read one from an earlier calculation).\n")
+        if source == b'Read from previous calculation' and not self.ReadsHessian():
+            sys.stderr.buffer.write(b'ai.orca warning [InHess]: no Hessian file is attached to this calculation, so the initial Hessian is not read. Use Duplicate with Final Orbitals on a calculation that computed a Hessian.\n')
 
-  # The deck is still written; Verify shows the warning, anchored on the
-  # "Polar" line that requests Raman.
-  if (($category eq "DFT") && &IsDoubleHybrid($func)) {
-    print STDERR "ai.orca warning [Polar]: Raman activities are not " .
-        "supported for the double-hybrid functional '$func'; ORCA's MP2 " .
-        "response module cannot compute them. Turn off Raman Activities " .
-        "or pick another functional.\n";
-  }
+    # The .hess of an earlier calculation, attached by Duplicate with Final
+    # Orbitals; the dialog only chooses whether to read it.
+    def ReadsHessian(self, *args):
+        return self.value('ES.Runtype.GeomOpt.InitialHessian') == b'Read from previous calculation' and bool(self.value('ES.Runtype.GeomOpt.HessianFile'))
 
-  my %needsNumFreq = (
-    "BLYP"  => 1,
-    "BP86"  => 1,
-    "B3LYP" => 1,
-  );
-  if (($category eq "DFT") && defined($needsNumFreq{$baseFunc}) &&
-      ($AbiDict{"ES.Runtype.Vibration.Method"} ne "Numerical")) {
-    print STDERR "ai.orca warning [Polar]: ORCA stops at input check " .
-        "(exit 55) for analytic Raman with '$func': it has no third " .
-        "functional derivative for B88 exchange. Set the Frequencies " .
-        "Method to Numerical (polarizability at each displacement), pick " .
-        "a functional without B88 exchange such as PBE0, or use the " .
-        "LibXC form of the functional.\n";
-  }
-}
 
-# A transition-state search needs a good initial Hessian; the deck is still
-# written, the warning only says what is missing.
-sub IsOptTS {
-  my ($runtype) = @_;
-  return ($runtype =~ /^(Geometry|GeoVib)$/ &&
-          $AbiDict{"SearchFor"} eq "Transition State");
-}
+    def ChelpgToken(self, *args):
+        result = b' '.join(token for key, token in [('CHELPG', b'CHELPG'), ('Hirshfeld', b'Hirshfeld'), ('MBIS', b'MBIS'), ('NBO', b'NBO')] if self.value('ES.Runtype.ORCA.Use' + key) == b'1')
+        self.line = result
+        return result
 
-sub verifyGeometryRequest {
-  my $runtype = $AbiDict{"RunType"};
-  my $source = $AbiDict{"ES.Runtype.GeomOpt.InitialHessian"};
-  if (&IsOptTS($runtype) && $source ne "Calculate" &&
-      !&ReadsHessian()) {
-    print STDERR "ai.orca warning [OptTS]: a transition-state search " .
-        "started from ORCA's model Hessian usually fails. Set Initial " .
-        "Hessian to Calculate (or read one from an earlier calculation).\n";
-  }
-  if ($source eq "Read from previous calculation" && !&ReadsHessian()) {
-    print STDERR "ai.orca warning [InHess]: no Hessian file is attached " .
-        "to this calculation, so the initial Hessian is not read. Use " .
-        "Duplicate with Final Orbitals on a calculation that computed a " .
-        "Hessian.\n";
-  }
-}
+    #  Dispersion is its own setting (ES.Theory.SCF.Dispersion: None, D3BJ,
+    #  D3(0), D4), offered for SCF and DFT.  Older calculations carry it in the
+    #  functional name ("PBE0 D3BJ", "B3LYP-D3"); SplitDispersion reads those as
+    #  functional + dispersion so the keyword is neither lost nor doubled.
+    #  These two names contain a D3 that is part of the functional itself.
+    #  A DEFGRID keyword may sit in the name too ("PBE0 DEFGRID3 D3BJ"); both
+    #  are peeled off, in either order.
+    def SplitDispersion(self, name=b''):
+        disp, grid = b'', b''
+        while name not in (b'B97-D3', b'wB97X-D3'):
+            match = re.match(rb'^(.+)[ -](D3BJ|D3ZERO|D3\(0\)|D3|D4|DEFGRID[123])$', name, re.I)
+            if not match:
+                break
+            base, tok = match[1], match[2].upper()
+            if tok.startswith(b'DEFGRID'):
+                if grid:
+                    break
+                grid = tok
+            else:
+                if disp:
+                    break
+                disp = tok
+            name = base
+        return name, disp, grid
 
-# The .hess of an earlier calculation, attached by Duplicate with Final
-# Orbitals; the dialog only chooses whether to read it.
-sub ReadsHessian {
-  my $f = $AbiDict{"ES.Runtype.GeomOpt.HessianFile"};
-  return ($AbiDict{"ES.Runtype.GeomOpt.InitialHessian"} eq
-          "Read from previous calculation" && defined($f) && $f ne "");
-}
+    #  Integration grid is its own setting (ES.Theory.DFT.Grid: Default,
+    #  DefGrid1/2/3), DFT only.  ORCA's DefGridN sets the DFT and COSX grids
+    #  together.  A grid left in the functional name is honoured the same way
+    #  dispersion is.
+    def GridToken(self, *args):
+        if self.value('Category') != b'DFT':
+            return b''
+        grid = self.value('ES.Theory.DFT.Grid')
+        match = re.match(rb'^DefGrid([123])$', grid, re.I)
+        if match:
+            return b'DEFGRID' + match[1]
+        return self.SplitDispersion(self.value('ES.Theory.DFT.XCFunctionals'))[2] if grid in (b'', b'Default') else b''
 
-sub ChelpgToken {
-  my @t;
-  push @t, "CHELPG"    if ($AbiDict{"ES.Runtype.ORCA.UseCHELPG"} eq "1");
-  push @t, "Hirshfeld" if ($AbiDict{"ES.Runtype.ORCA.UseHirshfeld"} eq "1");
-  push @t, "MBIS"      if ($AbiDict{"ES.Runtype.ORCA.UseMBIS"} eq "1");
-  push @t, "NBO"       if ($AbiDict{"ES.Runtype.ORCA.UseNBO"} eq "1");
-  my $result = join(" ", @t);
-  $_ = $result;
-  return $result;
-}
+    #  The ORCA 6 "-3c" composites prescribe their own basis set and dispersion
+    #  correction; a basis or D3/D4 keyword next to them would override or double
+    #  them, so the deck carries the composite keyword alone.
+    def IsComposite3c(self, *args):
+        return self.value('Category') == b'DFT' and self.value('ES.Theory.DFT.XCFunctionals') in (b'B97-3c', b'HF-3c', b'PBEh-3c', b'r2SCAN-3c', b'wB97X-3c')
 
-#  Dispersion is its own setting (ES.Theory.SCF.Dispersion: None, D3BJ,
-#  D3(0), D4), offered for SCF and DFT.  Older calculations carry it in the
-#  functional name ("PBE0 D3BJ", "B3LYP-D3"); SplitDispersion reads those as
-#  functional + dispersion so the keyword is neither lost nor doubled.
-sub SplitDispersion {
-  my ($name) = @_;
-  return ($name, "", "") unless defined($name);
-  #  These two names contain a D3 that is part of the functional itself.
-  return ($name, "", "") if ($name eq "B97-D3" || $name eq "wB97X-D3");
-  #  A DEFGRID keyword may sit in the name too ("PBE0 DEFGRID3 D3BJ"); both
-  #  are peeled off, in either order.
-  my ($disp, $grid) = ("", "");
-  while ($name ne "B97-D3" && $name ne "wB97X-D3" &&
-         $name =~ /^(.+)[ -](D3BJ|D3ZERO|D3\(0\)|D3|D4|DEFGRID[123])$/i) {
-    my ($base, $tok) = ($1, uc($2));
-    if ($tok =~ /^DEFGRID/) { last if ($grid ne ""); $grid = $tok; }
-    else { last if ($disp ne ""); $disp = $tok; }
-    $name = $base;
-  }
-  return ($name, $disp, $grid);
-}
+    #  "None", or no setting stored: a legacy functional name may carry it.
+    def DispersionToken(self, *args):
+        cat = self.value('Category')
+        if self.IsComposite3c() or cat not in (b'DFT', b'SCF'):
+            return b''
+        disp = self.value('ES.Theory.SCF.Dispersion')
+        if disp in (b'D3BJ', b'D3(0)', b'D4'):
+            return {b'D3(0)': b'D3ZERO'}.get(disp, disp)
+        legacy = self.SplitDispersion(self.value('ES.Theory.DFT.XCFunctionals'))[1] if cat == b'DFT' else b''
+        return legacy if legacy in (b'D4', b'D3BJ') else b'D3ZERO' if legacy else b''
 
-#  Integration grid is its own setting (ES.Theory.DFT.Grid: Default,
-#  DefGrid1/2/3), DFT only.  ORCA's DefGridN sets the DFT and COSX grids
-#  together.  A grid left in the functional name is honoured the same way
-#  dispersion is.
-sub GridToken {
-  return "" unless ($AbiDict{"Category"} eq "DFT");
-  my $grid = $AbiDict{"ES.Theory.DFT.Grid"};
-  $grid = "" unless defined($grid);
-  if ($grid =~ /^DefGrid([123])$/i) {
-    return "DEFGRID" . $1;
-  }
-  return "" unless ($grid eq "" || $grid eq "Default");
-  my (undef, undef, $legacy) = &SplitDispersion($AbiDict{"ES.Theory.DFT.XCFunctionals"});
-  return $legacy;
-}
-
-#  The ORCA 6 "-3c" composites prescribe their own basis set and dispersion
-#  correction; a basis or D3/D4 keyword next to them would override or double
-#  them, so the deck carries the composite keyword alone.
-sub IsComposite3c {
-  return 0 unless ($AbiDict{"Category"} eq "DFT");
-  my $f = $AbiDict{"ES.Theory.DFT.XCFunctionals"};
-  return 0 unless defined($f);
-  return ($f =~ /^(B97-3c|HF-3c|PBEh-3c|r2SCAN-3c|wB97X-3c)$/) ? 1 : 0;
-}
-
-sub DispersionToken {
-  my $cat = $AbiDict{"Category"};
-  return "" if (&IsComposite3c());
-  return "" unless ($cat eq "DFT" || $cat eq "SCF");
-  my $dispersion = $AbiDict{"ES.Theory.SCF.Dispersion"};
-  $dispersion = "" unless defined($dispersion);
-  if ($dispersion eq "D3BJ") {
-    return "D3BJ";
-  } elsif ($dispersion eq "D3(0)") {
-    return "D3ZERO";
-  } elsif ($dispersion eq "D4") {
-    return "D4";
-  }
-  #  "None", or no setting stored: a legacy functional name may carry it.
-  return "" unless ($cat eq "DFT");
-  my (undef, $legacy) = &SplitDispersion($AbiDict{"ES.Theory.DFT.XCFunctionals"});
-  return "D4" if ($legacy eq "D4");
-  return "D3BJ" if ($legacy eq "D3BJ");
-  return "D3ZERO" if ($legacy ne "");
-  return "";
-}
-
-sub SolvationToken {
-  my $result = "";
-  if ($AbiDict{"ES.Theory.SCF.UseSolvation"} eq "1") {
-    my $model = $AbiDict{"ES.Theory.SCF.SolvationModel"};
-    my $solvent = $AbiDict{"ES.Theory.SCF.Solvent"};
-    $solvent = "water" if ($solvent eq "");
     #  Compared against an explicit set rather than tested for "not SMD".
     #  The negative form silently treated ANY unrecognised model as CPCM,
     #  so a third entry added to the dialog later would quietly run as
     #  CPCM instead of failing -- the offered-but-unmapped shape this
     #  project has hit nine times in one afternoon across the Gaussian
     #  dialogs. The dialog suite flagged it here before it could bite.
-    if ($model eq "CPCM") {
-      #  Custom: plain CPCM; epsilon and refrac come from ORCABlocks.
-      $result = ($solvent eq "Custom") ? "CPCM" : "CPCM(" . $solvent . ")";
-    } elsif ($model eq "SMD") {
-      #  Emitted as a %cpcm block by ORCABlocks, not as a route keyword.
-      $result = "";
-    } else {
-      die "ai.orca error: solvation model '$model' is not supported.\n" .
-          "  Supported: CPCM, SMD.\n";
-    }
-  }
-  $_ = $result;
-  return $result;
-}
+    #  Custom: plain CPCM; epsilon and refrac come from ORCABlocks.
+    #  Emitted as a %cpcm block by ORCABlocks, not as a route keyword.
+    def SolvationToken(self, *args):
+        result = b''
+        if self.value('ES.Theory.SCF.UseSolvation') == b'1':
+            model = self.value('ES.Theory.SCF.SolvationModel')
+            solvent = self.value('ES.Theory.SCF.Solvent') or b'water'
+            if model == b'CPCM':
+                result = b'CPCM' if solvent == b'Custom' else b'CPCM(' + solvent + b')'
+            elif model != b'SMD':
+                self.error(b"solvation model '" + model + b"' is not supported.\n  Supported: CPCM, SMD.")
+        self.line = result
+        return result
 
-sub SCFConvergenceToken {
-  my %map = (
-    "Loose"      => "LooseSCF",
-    "Tight"      => "TightSCF",
-    "Very Tight" => "VeryTightSCF",
-  );
-  return $map{$AbiDict{"ES.Theory.SCF.ConvergenceTolerance"}} || "";
-}
+    def SCFConvergenceToken(self, *args):
+        return {b'Loose': b'LooseSCF', b'Tight': b'TightSCF', b'Very Tight': b'VeryTightSCF'}.get(self.value('ES.Theory.SCF.ConvergenceTolerance'), b'')
 
-# "! LooseOpt|TightOpt|VeryTightOpt" for a geometry-optimization
-# runtype -- "Normal" emits nothing. Verified against real ORCA 6.1.1:
-# each keyword visibly changes the printed geometry-optimization
-# "Convergence Tolerances" TolE value.
-sub GeomConvergenceToken {
-  my $runtype = $AbiDict{"RunType"};
-  return "" if ($runtype !~ /Geo/i || &NoOptForOneAtom());
-  my %map = (
-    "Loose"      => "LooseOpt",
-    "Tight"      => "TightOpt",
-    "Very Tight" => "VeryTightOpt",
-  );
-  return $map{$AbiDict{"ES.Runtype.GeomOpt.ConvergenceGradient"}} || "";
-}
+    # "! LooseOpt|TightOpt|VeryTightOpt" for a geometry-optimization
+    # runtype -- "Normal" emits nothing. Verified against real ORCA 6.1.1:
+    # each keyword visibly changes the printed geometry-optimization
+    # "Convergence Tolerances" TolE value.
+    def GeomConvergenceToken(self, *args):
+        if not re.search(b'Geo', self.value('RunType'), re.I) or self.NoOptForOneAtom():
+            return b''
+        return {b'Loose': b'LooseOpt', b'Tight': b'TightOpt', b'Very Tight': b'VeryTightOpt'}.get(self.value('ES.Runtype.GeomOpt.ConvergenceGradient'), b'')
 
-# "! NumFreq" for a numerical-Hessian frequency calculation -- the
-# default (Analytic, no extra keyword) is ORCA's own "Freq"/"Opt Freq"
-# analytic-Hessian behavior. Verified against real ORCA 6.1.1: NumFreq
-# runs a visibly distinct "ORCA NUMERICAL FREQUENCIES" module instead
-# of the analytic Hessian path.
-sub FreqMethodToken {
-  my $runtype = $AbiDict{"RunType"};
-  return "" if (!&HasFrequencies($runtype));
-  return ($AbiDict{"ES.Runtype.Vibration.Method"} eq "Numerical") ?
-    "NumFreq" : "";
-}
+    # "! NumFreq" for a numerical-Hessian frequency calculation -- the
+    # default (Analytic, no extra keyword) is ORCA's own "Freq"/"Opt Freq"
+    # analytic-Hessian behavior. Verified against real ORCA 6.1.1: NumFreq
+    # runs a visibly distinct "ORCA NUMERICAL FREQUENCIES" module instead
+    # of the analytic Hessian path.
+    def FreqMethodToken(self, *args):
+        return b'NumFreq' if self.HasFrequencies(self.value('RunType')) and self.value('ES.Runtype.Vibration.Method') == b'Numerical' else b''
 
-# %scf / %geom blocks -- approximate, unverified (see header note).
-# Per the modifyInputFile contract (see ai.gauss16's CheckpointFile), a
-# sub returning "" must also set $_ = "" itself, or the ##tag## text is
-# left in the output verbatim instead of being blanked.
-sub ORCABlocks {
-  my $result = "";
-  # Unconditionally request full MO coefficient printing to the text
-  # output -- without this, ORCA only prints orbital energies/occupations
-  # (ORBITAL ENERGIES) and leaves the coefficient matrix in the binary
-  # .gbw file, which orca.mo (the MO parser) cannot read. Verified this
-  # flag makes ORCA print a "MOLECULAR ORBITALS" text block identical in
-  # intent to Gaussian's fort.7 dump / NWChem's inline MO printing.
-  #  Print[P_OrbEn] 2 lifts ORCA's default truncation of the "ORBITAL
-  #  ENERGIES" block to the first ten virtuals (verified against ORCA
-  #  6.1.1: def2-SVP water listed 16 of its 24 orbitals by default, all
-  #  24 with this).  orca.orbsym reads the Irrep column out of that
-  #  block, and a truncated symmetry vector would mislabel every row of
-  #  the MO table rather than just stop early -- see that script's
-  #  header.  Unconditional, like Print[P_MOs]: it only lengthens the
-  #  listing of numbers ORCA already computed.
-  # Scans need this at every point; orca.scanmos takes each converged set.
-  $result .= "%output\n  Print[P_MOs] 1\n  Print[P_OrbEn] 2\nend\n";
-  $result .= "%moinp \"" . &OrbitalGuessFile() . "\"\n"
-    if (&OrbitalGuessFile() ne "");
-  #  A workflow step (Fragment analysis recipe) stores the charges as an input.
-  $result .= "%pointcharges \"" . $AbiDict{"ES.Theory.SCF.PointChargeFile"} . "\"\n"
-    if (defined($AbiDict{"ES.Theory.SCF.PointChargeFile"}) &&
-        $AbiDict{"ES.Theory.SCF.PointChargeFile"} ne "");
-  # One %elprop block. Quadrupole is unconditional (orca.quadpole needs
-  # it; ORCA has no octupole/hexadecapole flag). Polar 1 gives Raman
-  # activities; verifyRamanRequest warns about combinations ORCA
-  # cannot do.
-  my $elprop = "  Quadrupole true\n";
-  if ($AbiDict{"ES.Runtype.Vibration.UseRaman"} eq "1" &&
-      &HasFrequencies($AbiDict{"RunType"})) {
-    $elprop .= "  Polar 1\n";
-  }
-  $result .= "%elprop\n" . $elprop . "end\n";
-  #  SMD solvation. Unlike CPCM there is no route-card form: ORCA takes
-  #  it inside the %cpcm block. Verified against ORCA 6.1.1 -- this alone
-  #  produces "CPCM SOLVATION MODEL" with the SMD-CDS descriptors.
-  if ($AbiDict{"ES.Theory.SCF.UseSolvation"} eq "1" &&
-      $AbiDict{"ES.Theory.SCF.SolvationModel"} eq "SMD") {
-    my $solvent = $AbiDict{"ES.Theory.SCF.Solvent"};
-    $solvent = "water" if ($solvent eq "");
-    die "ai.orca error: a Custom solvent needs the CPCM model.\n"
-      if ($solvent eq "Custom");
-    $result .= "%cpcm\n  smd true\n  SMDsolvent \"" . $solvent . "\"\nend\n";
-  }
-  #  Custom solvent: epsilon/refrac as ORCA 6.1.1 accepts them (reported
-  #  back as "Epsilon" and "Refrac" in the CPCM block of the output).
-  if ($AbiDict{"ES.Theory.SCF.UseSolvation"} eq "1" &&
-      $AbiDict{"ES.Theory.SCF.SolvationModel"} eq "CPCM" &&
-      $AbiDict{"ES.Theory.SCF.Solvent"} eq "Custom") {
-    my $eps = $AbiDict{"ES.Theory.SCF.Dielectric"};
-    my $n = $AbiDict{"ES.Theory.SCF.RefractiveIndex"};
-    $eps = 30.0 if ($eps eq "");
-    $n = 1.4 if ($n eq "");
-    $result .= "%cpcm\n  epsilon $eps\n  refrac $n\nend\n";
-  }
-  #  TD-DFT/CIS.  ORCA's UKS has no singlet/triplet split, so triplets
-  #  are only requested for restricted references.
-  if ($AbiDict{"ES.Theory.TDDFT.Use"} eq "1") {
-    my $nroots = int($AbiDict{"ES.Theory.TDDFT.NStates"} || 10);
-    $nroots = 10 if ($nroots < 1);
-    $result .= "%tddft\n  nroots $nroots\n";
-    $result .= "  triplets true\n"
-      if ($AbiDict{"ES.Theory.TDDFT.Spin"} =~ /triplets/i &&
-          $AbiDict{"Theory"} !~ /^U/);
-    $result .= "  tda " . ($AbiDict{"ES.Theory.TDDFT.TDA"} eq "1" ? "true" : "false") . "\n";
-    $result .= "end\n";
-  }
-  # %maxcore is memory per core, in MB -- the Theory Details dialog takes
-  # GB (per-core) for UX consistency with the other codes, so convert.
-  my $maxcoreGB = $AbiDict{"ES.Theory.SCF.MemorySize"};
-  if ($maxcoreGB ne "") {
-    # Plausibility guard against legacy MB-era stored values.  This field
-    # meant MB/core until 78bb8d0 (orcatheory.py default=1000, 6619e05);
-    # it means GB/core now.  A calc saved before that change still has a
-    # three- or four-digit number in it, and 1000 restored into a GB
-    # field became "%maxcore 1000000" -- 1 TB per core, from a dialog
-    # reading "1000 Gigabytes / core", with nothing typed.  Seen live on
-    # a real ORCA job, 2026-09-21.
-    #
-    # templates.py now declines to restore a value whose stored unit no
-    # longer matches the widget's, which catches calcs still carrying the
-    # old label -- but not ones whose stale number has since been
-    # re-saved under the new label, which is how the live case arose.
-    # So also guard here, at the point closest to the generated input:
-    # nobody has 512 GB per core, whereas 512 MB per core was an
-    # ordinary old setting, so a value this large can only be legacy MB.
-    my $maxcore;
-    if ($maxcoreGB > 512) {
-      $maxcore = int($maxcoreGB);
-      print STDERR "ai.orca: MemorySize=$maxcoreGB is implausible as " .
-                   "GB/core; treating it as a legacy MB/core value and " .
-                   "writing %maxcore $maxcore. Re-save this calc's " .
-                   "Theory Details to clear it.\n";
-    } else {
-      $maxcore = int($maxcoreGB * 1000);
-    }
-    $result .= "%maxcore $maxcore\n";
-  }
-  # No %pal here: the Launcher's processor count is the one setting, and
-  # gensub's orca() writes it at launch. A value stored by the theory
-  # dialog's old Processors field is ignored, so it cannot override that.
-  my $maxiter = $AbiDict{"ES.Theory.SCF.ConvergenceIterations"};
-  my $scf = "";
-  $scf .= "  MaxIter $maxiter\n" if ($maxiter ne "");
-  #  A UHF singlet stays on the closed-shell solution from a symmetric
-  #  guess.  GuessMix rotates the alpha HOMO and LUMO by this angle (deg);
-  #  ORCA 6.1.1 applies it at every scan point, so an H2 scan finds the
-  #  broken-symmetry solution beyond the Coulson-Fischer point and the
-  #  restricted one inside it (verified both ways, #858).
-  $scf .= "  GuessMix 75\n"
-    if ($AbiDict{"ES.Theory.SCF.BrokenSymmetryGuess"} eq "1" &&
-        $AbiDict{"Theory"} =~ /^(UHF|UDFT)$/);
-  $result .= "%scf\n$scf" . "end\n" if ($scf ne "");
-  my $runtype = $AbiDict{"RunType"};
-  if ($runtype =~ /Geo/i && !&NoOptForOneAtom()) {
-    my $maxsteps = $AbiDict{"ES.Runtype.GeomOpt.MaximumStepsValue"};
-    my $geom = "";
-    $geom .= "  MaxIter $maxsteps\n" if ($maxsteps ne "");
-    $geom .= "  Calc_Hess true\n"
-      if ($AbiDict{"ES.Runtype.GeomOpt.InitialHessian"} eq "Calculate");
-    my $recalc = $AbiDict{"ES.Runtype.GeomOpt.RecalcFC"};
-    $geom .= "  inhess read\n  InHessName \"" .
-             $AbiDict{"ES.Runtype.GeomOpt.HessianFile"} . "\"\n"
-      if (&ReadsHessian());
-    $geom .= "  Recalc_Hess $recalc\n"
-      if (defined($recalc) && $recalc =~ /^\d+$/ && $recalc > 0);
-    $geom .= " Constraints\n" . join("", @orcaConstraints) . " end\n"
-      if (@orcaConstraints);
-    $geom .= join("", @orcaScans);
-    $result .= "%geom\n" . $geom . "end\n" if ($geom ne "");
-  }
-  $result .= &NebBlock() if (&IsNebTS($runtype));
-  if ($runtype eq "IRC") {
+    # %scf / %geom blocks -- approximate, unverified (see header note).
+    # Per the modifyInputFile contract (see ai.gauss16's CheckpointFile), a
+    # resolver returning empty must also clear self.line, or the ##tag## text is
+    # left in the output verbatim instead of being blanked.
+    # Unconditionally request full MO coefficient printing to the text
+    # output -- without this, ORCA only prints orbital energies/occupations
+    # (ORBITAL ENERGIES) and leaves the coefficient matrix in the binary
+    # .gbw file, which orca.mo (the MO parser) cannot read. Verified this
+    # flag makes ORCA print a "MOLECULAR ORBITALS" text block identical in
+    # intent to Gaussian's fort.7 dump / NWChem's inline MO printing.
+    #  Print[P_OrbEn] 2 lifts ORCA's default truncation of the "ORBITAL
+    #  ENERGIES" block to the first ten virtuals (verified against ORCA
+    #  6.1.1: def2-SVP water listed 16 of its 24 orbitals by default, all
+    #  24 with this).  orca.orbsym reads the Irrep column out of that
+    #  block, and a truncated symmetry vector would mislabel every row of
+    #  the MO table rather than just stop early -- see that script's
+    #  header.  Unconditional, like Print[P_MOs]: it only lengthens the
+    #  listing of numbers ORCA already computed.
+    # Scans need this at every point; orca.scanmos takes each converged set.
+    #  A workflow step (Fragment analysis recipe) stores the charges as an input.
+    # One %elprop block. Quadrupole is unconditional (orca.quadpole needs
+    # it; ORCA has no octupole/hexadecapole flag). Polar 1 gives Raman
+    # activities; verifyRamanRequest warns about combinations ORCA
+    # cannot do.
+    #  SMD solvation. Unlike CPCM there is no route-card form: ORCA takes
+    #  it inside the %cpcm block. Verified against ORCA 6.1.1 -- this alone
+    #  produces "CPCM SOLVATION MODEL" with the SMD-CDS descriptors.
+    #  Custom solvent: epsilon/refrac as ORCA 6.1.1 accepts them (reported
+    #  back as "Epsilon" and "Refrac" in the CPCM block of the output).
+    #  TD-DFT/CIS.  ORCA's UKS has no singlet/triplet split, so triplets
+    #  are only requested for restricted references.
+    # %maxcore is memory per core, in MB -- the Theory Details dialog takes
+    # GB (per-core) for UX consistency with the other codes, so convert.
+    # A legacy value may still be MB/core even after being re-saved with a
+    # GB label. Restoring 1000 as GB would request 1 TB per core. The widget
+    # rejects mismatched stored units, but cannot detect a stale value that
+    # was re-saved; values above 512 are therefore treated as legacy MB here.
+    # No %pal here: the Launcher's processor count is the one setting, and
+    # gensub's orca() writes it at launch. A value stored by the theory
+    # dialog's old Processors field is ignored, so it cannot override that.
+    #  A UHF singlet stays on the closed-shell solution from a symmetric
+    #  guess.  GuessMix rotates the alpha HOMO and LUMO by this angle (deg);
+    #  ORCA 6.1.1 applies it at every scan point, so an H2 scan finds the
+    #  broken-symmetry solution beyond the Coulson-Fischer point and the
+    #  restricted one inside it (verified both ways, #858).
     # ORCA has no ECCE-side Hessian file to read back, so the initial
     # Hessian is always computed here (calc_anfreq unless asked numerical).
-    my $maxsteps = $AbiDict{"ES.Runtype.IRC.MaximumStepsValue"};
-    my $dir = lc($AbiDict{"ES.Runtype.IRC.Direction"});
-    $dir = "both" if ($dir !~ /^(both|forward|backward)$/);
-    my $hess = ($AbiDict{"ES.Runtype.IRC.InitHess"} eq "Numerical") ?
-               "calc_numfreq" : "calc_anfreq";
-    $maxsteps = 20 if ($maxsteps eq "");
-    $result .= "%irc\n  MaxIter $maxsteps\n  InitHess $hess\n  Direction $dir\nend\n";
-  }
-  $_ = $result;
-  return $result;
-}
+    def ORCABlocks(self, *args):
+        v = self.value
+        result = b'%output\n  Print[P_MOs] 1\n  Print[P_OrbEn] 2\nend\n'
+        if self.OrbitalGuessFile():
+            result += b'%moinp "' + self.OrbitalGuessFile() + b'"\n'
+        if v('ES.Theory.SCF.PointChargeFile'):
+            result += b'%pointcharges "' + v('ES.Theory.SCF.PointChargeFile') + b'"\n'
+        result += b'%elprop\n  Quadrupole true\n'
+        if v('ES.Runtype.Vibration.UseRaman') == b'1' and self.HasFrequencies(v('RunType')):
+            result += b'  Polar 1\n'
+        result += b'end\n'
+        if v('ES.Theory.SCF.UseSolvation') == b'1':
+            model, solvent = v('ES.Theory.SCF.SolvationModel'), v('ES.Theory.SCF.Solvent')
+            if model == b'SMD':
+                solvent = solvent or b'water'
+                if solvent == b'Custom':
+                    self.error(b'a Custom solvent needs the CPCM model.')
+                result += b'%cpcm\n  smd true\n  SMDsolvent "' + solvent + b'"\nend\n'
+            if model == b'CPCM' and solvent == b'Custom':
+                result += b'%cpcm\n  epsilon ' + (v('ES.Theory.SCF.Dielectric') or b'30') + b'\n  refrac ' + (v('ES.Theory.SCF.RefractiveIndex') or b'1.4') + b'\nend\n'
+        if v('ES.Theory.TDDFT.Use') == b'1':
+            raw = v('ES.Theory.TDDFT.NStates')
+            nroots = int(numeric(raw)) if raw not in (b'', b'0') else 10
+            nroots = nroots if nroots >= 1 else 10
+            result += b'%%tddft\n  nroots %d\n' % nroots
+            if re.search(b'triplets', v('ES.Theory.TDDFT.Spin'), re.I) and not v('Theory').startswith(b'U'):
+                result += b'  triplets true\n'
+            result += b'  tda ' + (b'true' if v('ES.Theory.TDDFT.TDA') == b'1' else b'false') + b'\nend\n'
+        gb = v('ES.Theory.SCF.MemorySize')
+        if gb:
+            mem = int(numeric(gb)) if numeric(gb) > 512 else int(numeric(gb) * 1000)
+            if numeric(gb) > 512:
+                sys.stderr.buffer.write(b'ai.orca: MemorySize=' + gb + b" is implausible as GB/core; treating it as a legacy MB/core value and writing %%maxcore %d. Re-save this calc's Theory Details to clear it.\n" % mem)
+            result += b'%%maxcore %d\n' % mem
+        scf = b''
+        if v('ES.Theory.SCF.ConvergenceIterations'):
+            scf += b'  MaxIter ' + v('ES.Theory.SCF.ConvergenceIterations') + b'\n'
+        if v('ES.Theory.SCF.BrokenSymmetryGuess') == b'1' and v('Theory') in (b'UHF', b'UDFT'):
+            scf += b'  GuessMix 75\n'
+        if scf:
+            result += b'%scf\n' + scf + b'end\n'
+        runtype = v('RunType')
+        if re.search(b'Geo', runtype, re.I) and not self.NoOptForOneAtom():
+            geom = b''
+            if v('ES.Runtype.GeomOpt.MaximumStepsValue'):
+                geom += b'  MaxIter ' + v('ES.Runtype.GeomOpt.MaximumStepsValue') + b'\n'
+            if v('ES.Runtype.GeomOpt.InitialHessian') == b'Calculate':
+                geom += b'  Calc_Hess true\n'
+            if self.ReadsHessian():
+                geom += b'  inhess read\n  InHessName "' + v('ES.Runtype.GeomOpt.HessianFile') + b'"\n'
+            recalc = v('ES.Runtype.GeomOpt.RecalcFC')
+            if re.match(rb'^\d+$', recalc) and numeric(recalc) > 0:
+                geom += b'  Recalc_Hess ' + recalc + b'\n'
+            if self.constraints:
+                geom += b' Constraints\n' + b''.join(self.constraints) + b' end\n'
+            geom += b''.join(self.scans)
+            if geom:
+                result += b'%geom\n' + geom + b'end\n'
+        if self.IsNebTS(runtype):
+            result += self.NebBlock()
+        if runtype == b'IRC':
+            direction = v('ES.Runtype.IRC.Direction').lower()
+            if direction not in (b'both', b'forward', b'backward'):
+                direction = b'both'
+            hess = b'calc_numfreq' if v('ES.Runtype.IRC.InitHess') == b'Numerical' else b'calc_anfreq'
+            result += b'%irc\n  MaxIter ' + (v('ES.Runtype.IRC.MaximumStepsValue') or b'20') + b'\n  InitHess ' + hess + b'\n  Direction ' + direction + b'\nend\n'
+        self.line = result
+        return result
 
-# Inline the already-translated %basis block written by wrORCAGBS.pm
-# (via std2ORCA) into $BasisFILE -- unless it was a named-library
-# shortcut ("useRouteCard <name>"), in which case the name already went
-# onto the "!" line in ORCARoute and nothing needs to be inlined here.
-sub ORCABasis {
-  my $result = "";
-  if ($useExplicitBasis == 1 && !&IsComposite3c()) {
-    open(GBS, $BasisFILE) || die "ai.orca error: Couldn't open $BasisFILE\n";
-    while (<GBS>) { $result .= $_; }
-    close(GBS);
-  }
-  $_ = $result;
-  return $result;
-}
+    # Inline the already-translated %basis block written by wrORCAGBS.pm
+    # (via std2ORCA) into the basis file -- unless it was a named-library
+    # shortcut ("useRouteCard <name>"), in which case the name already went
+    # onto the "!" line in ORCARoute and nothing needs to be inlined here.
+    def ORCABasis(self, *args):
+        if self.explicit and not self.IsComposite3c():
+            self.perl_status = 255
+        result = self.basis if self.explicit and not self.IsComposite3c() else b''
+        self.line = result
+        return result
 
-sub Theory {
-  my ($category, $theory) = @_;
-  my $result;
-
-  if ($category eq "DFT") {
-    my $functional = &DFTXCFun($AbiDict{"ES.Theory.DFT.XCFunctionals"});
-    if ($functional eq "HF-3c") {
-      #  A Hartree-Fock composite: no KS prefix.
-      $result = ($theory eq "UDFT") ? "UHF HF-3c" : "HF-3c";
-    } elsif ($theory eq "UDFT") {
-      $result = "UKS $functional";
-    } elsif ($theory eq "RODFT") {
-      $result = "ROKS $functional";
-    } else {
-      $result = "RKS $functional";
-    }
-  } elsif ($theory eq "RHF") {
-    $result = "HF";
-  } elsif ($theory eq "UHF") {
-    $result = "UHF";
-  } elsif ($theory eq "ROHF") {
-    $result = "ROHF";
-  } elsif ($theory eq "RMP2") {
-    $result = "MP2";
-  } elsif ($theory eq "UMP2") {
+    #  A Hartree-Fock composite: no KS prefix.
     #  ORCA needs the reference stated explicitly for an open-shell MP2.
-    $result = "UHF MP2";
-  } elsif ($theory eq "CCSD") {
-    $result = "CCSD";
-  } elsif ($theory eq "CCSD(T)") {
-    $result = "CCSD(T)";
-  } elsif ($theory eq "DLPNO-MP2") {
-    $result = "DLPNO-MP2";
-  } elsif ($theory eq "DLPNO-CCSD") {
-    $result = "DLPNO-CCSD";
-  } elsif ($theory eq "DLPNO-CCSD(T)") {
-    $result = "DLPNO-CCSD(T)";
-  } else {
-    die "ai.orca error: unsupported theory '$theory'.\n" .
-        "  Supported: RHF, UHF, ROHF, RDFT, UDFT, RODFT, RMP2, UMP2, CCSD, CCSD(T),\n" .
-        "  DLPNO-MP2, DLPNO-CCSD, DLPNO-CCSD(T).\n";
-  }
-  return $result;
-}
+    def Theory(self, category=b'', theory=b''):
+        if category == b'DFT':
+            functional = self.DFTXCFun(self.value('ES.Theory.DFT.XCFunctionals'))
+            if functional == b'HF-3c':
+                return b'UHF HF-3c' if theory == b'UDFT' else b'HF-3c'
+            return {b'UDFT': b'UKS ', b'RODFT': b'ROKS '}.get(theory, b'RKS ') + functional
+        mapping = {b'RHF': b'HF', b'UHF': b'UHF', b'ROHF': b'ROHF', b'RMP2': b'MP2', b'UMP2': b'UHF MP2'}
+        if theory in (b'CCSD', b'CCSD(T)', b'DLPNO-MP2', b'DLPNO-CCSD', b'DLPNO-CCSD(T)'):
+            return theory
+        if theory in mapping:
+            return mapping[theory]
+        self.error(b"unsupported theory '" + theory + b"'.\n  Supported: RHF, UHF, ROHF, RDFT, UDFT, RODFT, RMP2, UMP2, CCSD, CCSD(T),\n  DLPNO-MP2, DLPNO-CCSD, DLPNO-CCSD(T).")
 
-# Translate ECCE's descriptive functional label to ORCA's keyword. Only a
-# handful of common functionals are mapped since orcatheory.py (the
-# Theory Details dialog that will define the descriptive labels) hasn't
-# been written yet -- extend this table to match whatever labels that
-# dialog ends up using, the way DFTXCFun in ai.gauss16 does for Gaussian.
-sub DFTXCFun {
-  my ($xcFun) = @_;
-  ($xcFun) = &SplitDispersion($xcFun);
-  my %map = (
-    "B3LYP"     => "B3LYP",
-    "PBE0"      => "PBE0",
-    "PBE"       => "PBE",
-    "revPBE"    => "revPBE",
-    "RPBE"      => "RPBE",
-    "BP86"      => "BP86",
-    "BLYP"      => "BLYP",
-    "B97-D3"    => "B97-D3",
-    "TPSS"      => "TPSS",
-    "TPSSh"     => "TPSSh",
-    "M06L"      => "M06L",
-    "M06"       => "M06",
-    "M062X"     => "M062X",
-    "CAM-B3LYP" => "CAM-B3LYP",
-    "wB97X-D3"  => "wB97X-D3",
+    # Functional labels are ORCA keywords; legacy dispersion/grid suffixes
+    # are peeled off before looking up the functional.
     #  Verified against ORCA 6.1.1; see orcatheory.py for why SCAN, M11
     #  and MN15 are deliberately not here.
-    "r2SCAN"    => "r2SCAN",
-    "r2SCAN-3c" => "r2SCAN-3c",
-    "B97-3c"    => "B97-3c",
-    "PBEh-3c"   => "PBEh-3c",
-    "HF-3c"     => "HF-3c",
-    "wB97X-3c"  => "wB97X-3c",
-    "revTPSS"   => "revTPSS",
-    "wB97X-V"   => "wB97X-V",
-    "wB97M-V"   => "wB97M-V",
-    "B97M-V"    => "B97M-V",
     #  Double hybrids (issue #91). Keep in lockstep with
     #  orcatheory.py's list AND with IsDoubleHybrid above -- a
     #  functional missing from the latter generates a deck with no
     #  AuxC basis, which ORCA accepts and then kills at runtime.
-    "B2PLYP"     => "B2PLYP",
-    "B2GP-PLYP"  => "B2GP-PLYP",
-    "mPW2PLYP"   => "mPW2PLYP",
-    "wB2PLYP"    => "wB2PLYP",
-    "DSD-BLYP"   => "DSD-BLYP",
-    "DSD-PBEP86" => "DSD-PBEP86",
-    "PWPB95"     => "PWPB95",
-  );
-  return $map{$xcFun} || $xcFun;
-}
+    def DFTXCFun(self, xc=b''):
+        # Keep the explicit set: the checker harvests supported keywords here.
+        names = (
+            b'B3LYP',
+            b'PBE0',
+            b'PBE',
+            b'revPBE',
+            b'RPBE',
+            b'BP86',
+            b'BLYP',
+            b'B97-D3',
+            b'TPSS',
+            b'TPSSh',
+            b'M06L',
+            b'M06',
+            b'M062X',
+            b'CAM-B3LYP',
+            b'wB97X-D3',
+            b'r2SCAN',
+            b'r2SCAN-3c',
+            b'B97-3c',
+            b'PBEh-3c',
+            b'HF-3c',
+            b'wB97X-3c',
+            b'revTPSS',
+            b'wB97X-V',
+            b'wB97M-V',
+            b'B97M-V',
+            b'B2PLYP',
+            b'B2GP-PLYP',
+            b'mPW2PLYP',
+            b'wB2PLYP',
+            b'DSD-BLYP',
+            b'DSD-PBEP86',
+            b'PWPB95',
+        )
+        mapping = {name: name for name in names}
+        xc = self.SplitDispersion(xc)[0]
+        return mapping.get(xc, xc)
 
-# NEB-TS (#419): reactant is this calculation, the product (and an optional
-# TS guess) are .xyz files CalcEd wrote next to the generator files; they
-# are staged to the run directory as auxiliary input files.
-sub IsNebTS {
-  my ($runtype) = @_;
-  return ($runtype =~ /^Transition State \(NEB-TS\)/) ? 1 : 0;
-}
+    # NEB-TS (#419): reactant is this calculation, the product (and an optional
+    # TS guess) are .xyz files CalcEd wrote next to the generator files; they
+    # are staged to the run directory as auxiliary input files.
+    def IsNebTS(self, runtype=b''):
+        return runtype.startswith(b'Transition State (NEB-TS)')
 
-sub HasFrequencies {
-  my ($runtype) = @_;
-  return ($runtype =~ /Vib/i ||
-          $runtype eq "Transition State (NEB-TS) + Frequencies") ? 1 : 0;
-}
 
-# Re-optimise reactant and product at the NEB level: always when asked,
-# and under "Automatic" when CalcEd found the end points made at another
-# level (ES.Runtype.NEB.LevelsDiffer).
-sub PreoptEnds {
-  my $choice = $AbiDict{"ES.Runtype.NEB.PreoptEnds"};
-  return 1 if ($choice eq "Yes");
-  return 0 if ($choice eq "No");
-  return ($AbiDict{"ES.Runtype.NEB.LevelsDiffer"} eq "true") ? 1 : 0;
-}
+    def HasFrequencies(self, runtype=b''):
+        return bool(re.search(b'Vib', runtype, re.I)) or runtype == b'Transition State (NEB-TS) + Frequencies'
 
-sub NebBlock {
-  if (! -r "neb_product.xyz") {
-    die "ai.orca error: Transition State (NEB-TS) needs a product structure: " .
-        "pick the product calculation in the Runtype Details.\n";
-  }
-  my $images = $AbiDict{"ES.Runtype.NEB.Images"};
-  $images = 8 if ($images eq "");
-  my $neb = "%neb\n  NEB_End_XYZFile \"neb_product.xyz\"\n";
-  $neb .= "  NEB_TS_XYZFile \"neb_guess.xyz\"\n" if (-r "neb_guess.xyz");
-  $neb .= "  Preopt_Ends TRUE\n" if (&PreoptEnds());
-  return $neb . "  Nimages $images\nend\n";
-}
+    # Re-optimise reactant and product at the NEB level: always when asked,
+    # and under "Automatic" when CalcEd found the end points made at another
+    # level (ES.Runtype.NEB.LevelsDiffer).
+    def PreoptEnds(self, *args):
+        choice = self.value('ES.Runtype.NEB.PreoptEnds')
+        return choice == b'Yes' or choice != b'No' and self.value('ES.Runtype.NEB.LevelsDiffer') == b'true'
 
-sub RunType {
-  my ($runtype) = @_;
-  my $result;
 
-  if (&NoOptForOneAtom()) {
-    $result = ($runtype eq "GeoVib") ? "Freq" : "";
-  } elsif ($runtype eq "Energy") {
-    $result = "";
-  } elsif ($runtype eq "Gradient") {
-    $result = "EnGrad";
-  } elsif ($runtype eq "Geometry") {
-    $result = &IsOptTS($runtype) ? "OptTS" : "Opt";
-  } elsif ($runtype eq "Vibration") {
-    $result = "Freq";
-  } elsif ($runtype eq "GeoVib") {
-    $result = &IsOptTS($runtype) ? "OptTS Freq" : "Opt Freq";
-  } elsif ($runtype eq "Magnetic") {
-    $result = "NMR";
-  } elsif ($runtype eq "IRC") {
-    $result = "IRC";
-  } elsif ($runtype eq "Transition State (NEB-TS)") {
-    $result = "NEB-TS";
-  } elsif ($runtype eq "Transition State (NEB-TS) + Frequencies") {
-    $result = "NEB-TS Freq";
-  } else {
-    die "ai.orca error: unsupported runtype '$runtype' (reduced scope covers Energy/Gradient/Geometry/Vibration/GeoVib/Magnetic/IRC/NEB-TS only)\n";
-  }
-  #  ORCA 6.1.1 has analytic CCSD gradients for a closed-shell reference
-  #  only; an open-shell one aborts ("Please turn on NumGrad").
-  $result .= " NumGrad"
-    if ($AbiDict{"Theory"} eq "CCSD" && &Multiplicity() > 1 &&
-        $runtype =~ /^(Gradient|Geometry)$/);
-  #  With "Freq" on the line ORCA 6.1.1 takes the analytic Hessian path even
-  #  when NumFreq (FreqMethodToken) is there too, and B88-exchange Raman
-  #  aborts at the input check (exit 55).
-  if (&HasFrequencies($runtype) &&
-      $AbiDict{"ES.Runtype.Vibration.Method"} eq "Numerical") {
-    $result =~ s/\s*\bFreq\b//;
-  }
-  return $result;
-}
+    def NebBlock(self, *args):
+        if not os.access('neb_product.xyz', os.R_OK):
+            self.error(b'Transition State (NEB-TS) needs a product structure: pick the product calculation in the Runtype Details.', errno.ENOENT)
+        neb = b'%neb\n  NEB_End_XYZFile "neb_product.xyz"\n'
+        if os.access('neb_guess.xyz', os.R_OK):
+            neb += b'  NEB_TS_XYZFile "neb_guess.xyz"\n'
+        if self.PreoptEnds():
+            neb += b'  Preopt_Ends TRUE\n'
+        return neb + b'  Nimages ' + (self.value('ES.Runtype.NEB.Images') or b'8') + b'\nend\n'
 
-sub ChargeAndMultiplicity {
-  my $charge = ($AbiDict{"Charge"} eq "") ? 0 : $AbiDict{"Charge"};
-  return $charge . " " . &Multiplicity;
-}
+    #  ORCA 6.1.1 has analytic CCSD gradients for a closed-shell reference
+    #  only; an open-shell one aborts ("Please turn on NumGrad").
+    #  With "Freq" on the line ORCA 6.1.1 takes the analytic Hessian path even
+    #  when NumFreq (FreqMethodToken) is there too, and B88-exchange Raman
+    #  aborts at the input check (exit 55).
+    def RunType(self, runtype=b''):
+        if self.NoOptForOneAtom():
+            result = b'Freq' if runtype == b'GeoVib' else b''
+        elif runtype in (b'Geometry', b'GeoVib'):
+            result = (b'OptTS' if self.IsOptTS(runtype) else b'Opt') + (b' Freq' if runtype == b'GeoVib' else b'')
+        else:
+            result = {b'Energy': b'', b'Gradient': b'EnGrad', b'Vibration': b'Freq', b'Magnetic': b'NMR', b'IRC': b'IRC', b'Transition State (NEB-TS)': b'NEB-TS', b'Transition State (NEB-TS) + Frequencies': b'NEB-TS Freq'}.get(runtype)
+            if result is None:
+                self.error(b"unsupported runtype '" + runtype + b"' (reduced scope covers Energy/Gradient/Geometry/Vibration/GeoVib/Magnetic/IRC/NEB-TS only)")
+        if self.value('Theory') == b'CCSD' and numeric(self.Multiplicity()) > 1 and runtype in (b'Gradient', b'Geometry'):
+            result += b' NumGrad'
+        if self.HasFrequencies(runtype) and self.value('ES.Runtype.Vibration.Method') == b'Numerical':
+            result = re.sub(rb'\s*\bFreq\b', b'', result, count=1)
+        return result
 
-sub Multiplicity {
-  my $multiplicity = 1;
-  if ($AbiDict{"ChemSys.Multiplicity"} =~ /(\d+)/) {
-    $multiplicity = $1;
-  }
-  return $multiplicity;
-}
+    def ChargeAndMultiplicity(self, *args):
+        return (self.value('Charge') or b'0') + b' ' + self.Multiplicity()
 
-# " Symbol X Y Z" per atom, one per line -- same format Gaussian's chemsys
-# sub emits, and what ORCA's "* xyz charge mult ... *" block expects.
-sub chemsys {
-  ($chemsys_atoms != 0) || die "ai.orca error: Fragment has no atoms!\n";
-  for (my $index = 0; $index < $chemsys_atoms; $index++) {
-    my $symbol = $tags{$index};
-    $symbol = "DA" if ($symbol eq "X");   # ORCA's dummy atom
-    print(NEWFILE " $symbol     $coords{$index,0}     ");
-    print(NEWFILE "$coords{$index,1}     $coords{$index,2}\n");
-  }
-  $_ = "";
-}
 
-################################################################################
-# Generic file I/O -- copied from ai.gauss16, code-agnostic
-################################################################################
+    def Multiplicity(self, *args):
+        match = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
+        return match[1] if match else b'1'
 
-sub verifyAbiFile {
-  open(ABIDICT, $AbiFILE) || die "ai.orca error: Couldn't open $AbiFILE\n";
-}
+    # " Symbol X Y Z" per atom, one per line -- same format Gaussian's chemsys
+    # sub emits, and what ORCA's "* xyz charge mult ... *" block expects.
+    def chemsys(self, *args):
+        if not self.atoms:
+            self.error(b'Fragment has no atoms!')
+        for symbol, coords in self.atoms:
+            self.output.write(b' ' + (b'DA' if symbol == b'X' else symbol) + b'     ' + b'     '.join(coords) + b'\n')
+        self.line = b''
+        return b''
 
-sub verifyFragFile {
-  open(CHEMSYS, $FragFILE) || die "ai.orca error: Couldn't open $FragFILE\n";
-}
+    # Frozen atoms and fixed bond/angle/torsion values, as ORCA %geom Constraints
+    # entries.  ORCA counts atoms from 0 like the file's Group does, and a dummy
+    # atom (DA) is a numbered centre, so the indices are used unchanged.
+    # Same points as Gaussian's 'S n step': n steps, so n+1 points.
+    # Rounded: 5.0 + 92 * -0.05 would be written 0.399999999999999.
+    def readCnstrntFile(self, filename):
+        try:
+            lines = iter(Path(filename).read_bytes().split(b'\n'))
+        except OSError:
+            return
+        for line in lines:
+            if not re.search(rb'<Constraint\s', line, re.I):
+                continue
+            match = re.search(rb'type\s*=\s*"\s*(\S*)\s*"', line, re.I)
+            kind = match[1].lower() if match else b''
+            value, group, steps, step = b'', [], 0, b'0'
+            for row in lines:
+                if re.search(rb'</Constraint>', row, re.I):
+                    break
+                val = re.search(rb'<Value>\s*(\S*)\s*</Value>', row, re.I)
+                grp = re.search(rb'<Group>(.*)</Group>', row, re.I)
+                scan = re.search(rb'<Scan\s+steps="(\d+)"\s+step="([^"]+)"', row, re.I)
+                if val:
+                    value = val[1]
+                if grp:
+                    group = grp[1].split()
+                if scan:
+                    steps, step = int(scan[1]), scan[2]
+            letter = {b'bond': b'B', b'angle': b'A', b'torsion': b'D'}.get(kind, b'')
+            if letter and steps > 0:
+                end_value = float('%.6f' % (numeric(value) + steps * numeric(step)))
+                # Adding zero in Perl removes a rounded negative-zero sign.
+                end = scalar(end_value or 0)
+                self.scans.append(b'  Scan ' + letter + b' ' + b' '.join(group) + b' = ' + value + b', ' + end + b', %d end\n' % (steps + 1))
+            elif letter:
+                self.constraints.append(b'  { ' + letter + b' ' + b' '.join(group) + b' ' + value + b' C }\n')
+            elif kind == b'fixed':
+                self.constraints.extend(b'  { C ' + atom + b' C }\n' for atom in group)
 
-sub verifyCnstrntFile {
-  if ($CnstrntFILE ne "") {
-    open(GEOCNST, $CnstrntFILE);
-  }
-}
+    # CalcEd also passes -e (ECP), -s (spherical), and -q (ESP constraints).
+    # ORCA ignores these: its basis carries ECPs and is spherical-only.
+    def run(self):
+        values = {}
+        flags, _ = options(':n:t:pfbcqeshv', sys.argv[1:], values)
+        if 'h' in flags or 'v' not in flags and not values.get('t'):
+            sys.stdout.buffer.write(b'Usage: ai.orca -p -f -b -n <basename> -t <template>\nOptions:    -h        this help\n            -v        version\n')
+            return
+        if 'v' in flags:
+            sys.stdout.buffer.write(b'Revision: 1 \n')
+            return
+        base = values.get('n') or ''
+        def read(suffix, flag):
+            filename = base + suffix if flag in flags else ''
+            try:
+                if not filename:
+                    raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT))
+                return Path(filename).read_bytes()
+            except OSError as exc:
+                self.error(b"Couldn't open " + os.fsencode(filename), exc.errno)
+        dictionary = read('.param', 'p')
+        fragment = read('.frag', 'f')
+        self.read_dict(dictionary)
+        self.debug_dict()
+        # std2ORCA writes either a named route-card basis or the full %basis.
+        self.basis = read('.basis', 'b')
+        for line in self.basis.split(b'\n'):
+            match = re.search(rb'useRouteCard\s+(\S*)', line)
+            if match:
+                self.explicit, self.basis_name = False, match[1]
+        self.read_frag(fragment)
+        for line in fragment.split(b'\n')[1:]:
+            if line.startswith(b'title:'):
+                self.title = re.sub(rb'^title:\s*', b'', line)
+        if 'c' in flags:
+            self.readCnstrntFile(base + '.con')
+        self.verifyRamanRequest()
+        self.verifyGeometryRequest()
+        try:
+            template = Path(values['t']).read_bytes()
+        except OSError:
+            template = b''
+        self.modify(template)
+        # The complex stays first; gensub splits monomers at ecce-run comments.
+        # ORCA ghosts use Symbol: in the xyz block.
+        z = {symbol.encode(): number for number, symbol in number_to_symbol.items()}
+        runs = cpPlan(base + '.frag' if 'f' in flags else '', self.d, self.value('Charge') or b'0', lambda i: z.get(self.atoms[i][0], 0))
+        if runs:
+            cpWriteDecks(self.d, runs, 'orca')
+        # Close the source before replacing it; copy overwrites across platforms.
+        # A failed copy must reject the deck rather than accept the template.
+        try:
+            target = Path(values['t'])
+            if target.is_dir():
+                target = target / 'tmpfile'
+            shutil.copyfile('tmpfile', str(target))
+        except OSError as exc:
+            raise GeneratorError(b'Input generator error: Could not write generated input ' + os.fsencode(values['t']) + b': ' + os.strerror(exc.errno).encode() + b'\n', exc.errno)
+        try:
+            os.unlink('tmpfile')
+        except OSError as exc:
+            raise GeneratorError(b'Input generator error: Could not remove temporary input tmpfile: ' + os.strerror(exc.errno).encode() + b'\n', exc.errno)
 
-# Mirrors ai.gauss16's verifyGBSFile: std2ORCA/wrORCAGBS.pm write either
-# a single "useRouteCard <name>" line (named library basis, put on the
-# "!" line instead) or the full explicit %basis block.
-sub verifyGBSFile {
-  $useExplicitBasis = 1;
-  open(GBS, $BasisFILE) || die "ai.orca error: Couldn't open $BasisFILE\n";
-  while (<GBS>) {
-    if (/useRouteCard\s+(\S*)/) {
-      $useExplicitBasis = 0;
-      $NameBasis = $1;
-    }
-  }
-  close(GBS);
-}
 
-# Counterpoise (#1091): the complex deck stays first and stands alone; each
-# monomer deck follows a "# ecce-run <name>" line, split off by gensub.
-# A ghost atom is "Symbol:" in the * xyz block.
-sub counterpoiseDecks {
-  my %z = reverse %number_to_symbol;
-  my @runs = &cpPlan($FragFILE, \%AbiDict,
-                     ($AbiDict{"Charge"} eq "" ? 0 : $AbiDict{"Charge"}),
-                     sub { $z{$tags{$_[0]}} || 0 });
-  return unless (@runs);
-  &cpWriteDecks(\%AbiDict, \@runs, "orca");
-}
-
-sub cleanup {
-  &counterpoiseDecks;
-  # Close the source before replacing it; the copy overwrites existing targets
-  # reliably across platforms, and failures must not leave the template in place.
-  close(TEMPLATE);
-  require File::Copy;
-  File::Copy::copy("tmpfile", $inputFile)
-      or die "Input generator error: Could not write generated input $inputFile: $!\n";
-  unlink("tmpfile")
-      or die "Input generator error: Could not remove temporary input tmpfile: $!\n";
-  close(ABIDICT);
-}
-
-sub readDict {
-  while (<ABIDICT>) {
-    $_ =~ s/\s*!.*$//;
-    if (/:/) {
-      my ($key, $value) = split(/:/);
-      $key =~ s/^\s*//;
-      $key =~ s/\s*$//;
-      $value =~ s/^\s*//;
-      $value =~ s/\s*$//;
-      my $tagkey = $key;
-      while ($tagkey ne "") {
-        $AbiDict{$tagkey} = $value;
-        $tagkey =~ s/^[^\.]*//;
-        $tagkey =~ s/^\.//;
-      }
-    }
-  }
-}
-
-sub readChemSys {
-  my $symbols = 0;
-  $chemsys_atoms = 0;
-  $_ = <CHEMSYS>;
-  while (<CHEMSYS>) {
-    if (/^num_atoms:/) {
-      (undef, $chemsys_atoms) = split;
-    } elsif (/^title:/) {
-      ($chemsys_name = $_) =~ s/^title:\s*//;
-      chomp($chemsys_name);
-    } elsif (/^atom_info:/) {
-      $symbols = /symbol/;
-    } elsif (/^atom_list:/) {
-      for (my $index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($tags{$index}, $coords{$index,0}, $coords{$index,1}, $coords{$index,2}) = split;
-        if (!$symbols) {
-          $tags{$index} = $number_to_symbol{$tags{$index}};
-        }
-      }
-    }
-  }
-}
-
-# Frozen atoms and fixed bond/angle/torsion values, as ORCA %geom Constraints
-# entries.  ORCA counts atoms from 0 like the file's Group does, and a dummy
-# atom (DA) is a numbered centre, so the indices are used unchanged.
-sub readCnstrntFile {
-  @orcaConstraints = ();
-  @orcaScans = ();
-  return if ($CnstrntFILE eq "" || !open(GEOCNST, $CnstrntFILE));
-  while (<GEOCNST>) {
-    next unless (/<Constraint\s/i);
-    my ($type, $value, @group) = ("", "");
-    my ($scanSteps, $scanStep) = (0, 0);
-    $type = lc $1 if (/type\s*=\s*"\s*(\S*)\s*"/i);
-    while (<GEOCNST>) {
-      last if (/<\/Constraint>/i);
-      $value = $1 if (/<Value>\s*(\S*)\s*<\/Value>/i);
-      @group = split(' ', $1) if (/<Group>(.*)<\/Group>/i);
-      ($scanSteps, $scanStep) = ($1, $2)
-        if (/<Scan\s+steps="(\d+)"\s+step="([^"]+)"/i);
-    }
-    my $letter = $type eq "bond" ? "B" : $type eq "angle" ? "A" :
-                 $type eq "torsion" ? "D" : "";
-    if ($letter ne "" && $scanSteps > 0) {
-      # Same points as Gaussian's 'S n step': n steps, so n+1 points.
-      # Rounded: 5.0 + 92 * -0.05 would be written 0.399999999999999.
-      my $end = sprintf("%.6f", $value + $scanSteps * $scanStep) + 0;
-      push(@orcaScans, sprintf("  Scan %s %s = %s, %s, %d end\n",
-                               $letter, "@group", $value, $end, $scanSteps + 1));
-    } elsif ($letter ne "") {
-      push(@orcaConstraints, "  { $letter @group $value C }\n");
-    } elsif ($type eq "fixed") {
-      push(@orcaConstraints, map { "  { C $_ C }\n" } @group);
-    }
-  }
-  close(GEOCNST);
-}
-
-sub usage {
-  print "Usage: ai.orca -p -f -b -n <basename> -t <template>\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
-
-sub handle_options {
-  &usage && exit if ($opt_h || $opt_help);
-  my $revision = '$Revision: 1 $';
-  $revision =~ s/\$//g;
-  print "$revision\n" if ($opt_v);
-  exit if ($opt_v);
-  $AbiFILE = "$opt_n.param" if ($opt_p);
-  $FragFILE = "$opt_n.frag" if ($opt_f);
-  $BasisFILE = "$opt_n.basis" if ($opt_b);
-  $CnstrntFILE = "$opt_n.con" if ($opt_c);
-  $TplFILE = $opt_t;
-}
+if __name__ == '__main__':
+    main(Orca())

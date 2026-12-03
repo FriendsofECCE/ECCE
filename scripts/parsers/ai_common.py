@@ -1,0 +1,294 @@
+"""Shared ai.* dictionary, fragment and single-tag-per-line template contract.
+
+Dictionary and template values stay bytes: Perl's byte whitespace and verbatim
+passthrough are part of the deck format. Only numeric fields are interpreted.
+Resolvers return bytes, or set ``line``/write to ``output`` and return b''.
+"""
+import errno
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+from pertab import number_to_symbol
+from xtb_parse import number, options
+
+WS = b' \t\r\n\f\v'
+SYMBOLS = {str(k).encode(): v.encode() for k, v in number_to_symbol.items()}
+
+
+def numeric(value):
+    return number(value.decode('latin1'))
+
+
+def scalar(value):
+    return ('%.15g' % value).encode('ascii')
+
+
+def matches(pattern, value):
+    return re.search(pattern, value) is not None
+
+
+class GeneratorError(Exception):
+    def __init__(self, message, status=errno.ENOTTY):
+        # Perl retains the stream ioctl errno when a resolver dies.
+        self.message, self.status = message, status
+
+
+# Generic ##tag## substitution engine -- identical to ai.orca's/ai.gauss16's
+# modifyInputFile. Walks the template line by line, replaces ##key## with
+# either &key(value) if such a sub exists, else the raw dictionary value,
+# else (no match at any level of the dot-separated key) drops the line.
+# CONTRACT (same as ai.gauss16's CheckpointFile / ai.orca's ORCABlocks): a
+# resolver that wants to emit nothing must set line = b'' itself, because the
+# engine only overwrites line when the sub's return value is non-empty.
+# Verbose troubleshooting output for the ##tag## substitution engine.
+# Every silent-failure bug this project has chased through the input
+# generators has one shape: a tag resolves to the empty string, its line is
+# dropped, and the setting the user picked is simply not in the deck.  Nothing
+# says so -- the script exits 0 and the job runs with different settings than
+# the dialog showed.  (The NWChem BP86 case: the dialog offered "BP86 (GGA)",
+# the resolver only matched "BP86 (hybrid)", and every such job silently ran
+# on the default LDA instead.)
+# Set ECCE_AI_DEBUG=1 for one line per tag on STDERR saying what it resolved
+# to and, crucially, when it resolved to nothing.  An environment variable
+# rather than a switch because these scripts are invoked with a fixed argument
+# list from C++, so this needs no C++ change to turn on.
+class Generator:
+    def __init__(self, code):
+        self.code = code
+        self.d = {}
+        self.atoms = []
+        self.count_text = b'0'
+        self.cell = []
+        self.line = b''
+
+    def value(self, key):
+        return self.d.get(key.encode('ascii') if isinstance(key, str) else key, b'')
+
+    def error(self, message, status=errno.ENOTTY):
+        raise GeneratorError(b'ai.' + self.code.encode() + b' error: ' + message + b'\n', status)
+
+    def debug(self, message):
+        if os.environ.get('ECCE_AI_DEBUG') not in (None, '', '0'):
+            sys.stderr.buffer.write(b'[ecce-ai] ' + message + b'\n')
+
+    def read_dict(self, data):
+        for line in data.split(b"\n"):
+            line = re.sub(rb'\s*!.*$', b'', line)
+            if b':' not in line:
+                continue
+            parts = line.split(b':')
+            key, value = parts[0].strip(WS), parts[1].strip(WS)
+            while key:
+                self.d[key] = value
+                key = key.partition(b'.')[2]
+
+    # The full dictionary from the dialogs and Calculation Editor is logged
+    # once at startup: wrong-settings reports need both what was asked for
+    # and what reached the deck. read_dict stores every dotted SUFFIX, so a
+    # setting appears four or five times. Print only the longest form: a key
+    # no other key ends with, or the dump is mostly noise.
+    def debug_dict(self):
+        if os.environ.get('ECCE_AI_DEBUG') in (None, '', '0'):
+            return
+        keys = sorted(self.d)
+        self.debug(b'dictionary as read from the .param file:')
+        for key in keys:
+            if not any(other != key and other.endswith(b'.' + key) for other in keys):
+                self.debug(b'    %-46s = \'%s\'' % (key, self.d[key]))
+
+    def read_frag(self, data):
+        lines = iter(data.split(b'\n'))
+        next(lines, b'')
+        symbols, count = False, 0
+        for line in lines:
+            if line.startswith(b'num_atoms:'):
+                self.count_text = line.split()[1]
+                count = int(numeric(self.count_text))
+            elif line.startswith(b'atom_info:'):
+                symbols = b'symbol' in line
+            elif line.startswith(b'lattice_vectors:') and self.code == 'mlp':
+                # A unit cell is written before num_atoms in the fragment.
+                self.cell = [next(lines, b'').split()[:3] for _ in range(3)]
+            elif line.startswith(b'atom_list:'):
+                for _ in range(count):
+                    row = next(lines, b'').split()
+                    row += [b''] * (4 - len(row))
+                    symbol = row[0] if symbols else SYMBOLS.get(row[0], b'')
+                    self.atoms.append((symbol, row[1:4]))
+
+    # A resolver that returns b'' is not automatically a bug. A resolver
+    # producing several lines either sets line itself or writes straight to
+    # output and returns b''. Four outcomes must be distinguished; only the
+    # first two are trouble:
+    #   line still holds ##tag##: nothing replaced it; literal tag text is
+    #                            about to be written into the input deck.
+    #   nothing written at all: the line is dropped. Intentional for an optional
+    #                            setting, and a silent failure when it is not;
+    #                            the message names the setting that vanished.
+    #   bytes went to output: the resolver wrote its own output (chemsys and
+    #                         friends do this); fine.
+    #   line became something else: likewise fine.
+    # The output byte count separates dropped lines from output written another
+    # way; without it every multiline resolver looks like a silent drop.
+    # If a dialog offers a value its resolver has no case for, returning empty
+    # can make a job run without the setting. The dictionary and per-tag logs
+    # provide both halves of a report: what was asked for and what was emitted.
+    # Resolver errors must escape: accepting an incomplete deck hides errors.
+    def modify(self, template):
+        self.output = open('tmpfile', 'wb')
+        newlines = template.count(b'\n')
+        with self.output:
+            for lineno, line in enumerate(template.split(b'\n')[:-1] if template.endswith(b'\n') else template.split(b'\n'), 1):
+                # Preserve a missing final LF on lines the resolver leaves alone.
+                self.line = line + (b'\n' if lineno <= newlines else b'')
+                tag = re.search(rb'([^#]*)##([^#]*)##(.*)', self.line)
+                if tag:
+                    prefix, original, postfix = tag.groups()
+                    key = original
+                    self.debug(b'tag ##' + key + b'## (template line ' + str(lineno).encode() + b')')
+                    while True:
+                        name = key.replace(b'.', b'_')
+                        method = getattr(self, name.decode('latin1'), None)
+                        before = self.output.tell()
+                        if method is not None:
+                            result = method(self.d[key]) if key in self.d else method()
+                            if result:
+                                self.debug(b"  ##" + original + b"## -> '" + result + b"'")
+                                self.line = prefix + result + postfix + b'\n'
+                            else:
+                                if b'##' + original + b'##' in self.line:
+                                    msg = b'returned EMPTY and nothing replaced the tag -- the literal ##' + original + b'## text will appear in the input file'
+                                elif self.output.tell() > before:
+                                    msg = b'wrote ' + str(self.output.tell() - before).encode() + b' bytes to the input directly'
+                                elif not self.line:
+                                    msg = b'returned EMPTY and wrote nothing -- the line was dropped; if that setting was chosen in the GUI, it is NOT in the generated input'
+                                else:
+                                    msg = b'replaced the line itself'
+                                self.debug(b'  ##' + original + b'##: &' + name + b' ' + msg)
+                            break
+                        if key in self.d:
+                            self.line = self.line.replace(b'##' + original + b'##', self.d[key], 1)
+                            break
+                        if b'.' in key:
+                            key = key.rsplit(b'.', 1)[0]
+                            self.debug(b'  no &' + name + b'; retrying as ##' + key + b'##')
+                        else:
+                            self.debug(b'  ##' + original + b'##: no dictionary value and no resolver -- LINE REMOVED')
+                            self.line = b''
+                            break
+                self.output.write(self.line)
+
+    def flag(self, key, default=0):
+        value = self.value(key)
+        return default if not value else int(value.lower() in (b'1', b'true', b'yes', b'on'))
+
+    # The solvent menu is the ALPB list; GBSA has fewer solvents and its own
+    # spellings, so a solvent it lacks is refused here rather than by xtb.
+    def _solvent_options(self):
+        model = self.value('ES.Theory.Solvent.Model')
+        qcg = self.code == 'crest' and self.value('RunType') == b'Solvation Shell'
+        if qcg and not model:
+            model = b'ALPB'
+        if model in (b'', b'None'):
+            return []
+        solvent = (self.SolventName() if qcg else self.value('ES.Theory.Solvent.Name')).lower() or b'water'
+        if model == b'ALPB':
+            return [b'--alpb', solvent]
+        if model == b'GBSA':
+            gbsa = {s: s for s in (b'acetone', b'acetonitrile', b'benzene', b'ch2cl2', b'chcl3', b'cs2', b'dmf', b'dmso', b'ether', b'methanol', b'thf', b'toluene')}
+            gbsa.update({b'water': b'h2o', b'hexane': b'n-hexane'})
+            if solvent not in gbsa:
+                self.error(b'GBSA has no parameters for ' + solvent + b'; choose ALPB or another solvent')
+            if self.code == 'xtb' and gbsa[solvent] in (b'dmf', b'n-hexane') and self.value('Theory') == b'GFN1-xTB':
+                self.error(b'GBSA ' + solvent + b' is not parametrized for GFN1-xTB')
+            return [b'--gbsa', gbsa[solvent]]
+        self.error(b"unknown solvent model '" + model + b"'")
+
+    def SolventOptions(self, *args):
+        options = self._solvent_options()
+        return options[-1] if options else b''
+
+    def Charge(self, *args):
+        return self.value('Charge') or b'0'
+
+    # xTB and CREST count unpaired electrons, the multiplicity minus one.
+    def Unpaired(self, *args):
+        match = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
+        return str(int(match.group(1)) - 1 if match else 0).encode()
+
+    def TitleLine(self, *args):
+        return self.value('title').strip(WS) or b'ECCE ' + self.code.encode() + b' calculation'
+
+    def CountLine(self, *args):
+        return self.count_text + b'\n' + self.TitleLine()
+
+    def chemsys(self, *args):
+        if not self.atoms:
+            self.error(b'Fragment has no atoms!')
+        for symbol, coords in self.atoms:
+            if symbol == b'X':
+                self.error(b'the potential has no dummy atom' if self.code == 'mlp' else self.code.encode() + b' has no dummy atom')
+            self.output.write(b'%-2s  %14.9f  %14.9f  %14.9f\n' % ((symbol,) + tuple(numeric(c) for c in coords)))
+        self.line = b''
+        return b''
+
+    def run(self):
+        values = {}
+        flags, _ = options(':n:t:pfbcqeshv', sys.argv[1:], values)
+        if 'h' in flags or not values.get('t') and 'v' not in flags:
+            sys.stdout.buffer.write(('Usage: ai.%s -p -f -n <basename> -t <template>\nOptions:    -h        this help\n            -v        version\n' % self.code).encode())
+            return
+        if 'v' in flags:
+            sys.stdout.buffer.write(b'Revision: 1 \n')
+            return
+        base = values.get('n') or ''
+        self.fragfile = base + '.frag' if 'f' in flags else ''
+        files = [base + '.param' if 'p' in flags else '', self.fragfile]
+        data = []
+        for filename in files:
+            try:
+                if not filename:
+                    raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT))
+                data.append(Path(filename).read_bytes())
+            except OSError as exc:
+                # xTB's original open diagnostic names MOPAC too.
+                code = self.code
+                self.code = 'mopac' if code == 'xtb' else code
+                self.error(b"Couldn't open " + os.fsencode(filename), exc.errno)
+        self.read_dict(data[0])
+        self.debug_dict()
+        self.read_frag(data[1])
+        try:
+            template = Path(values['t']).read_bytes()
+        except OSError:
+            template = b''
+        self.modify(template)
+        # Close the source before replacing it, including on Windows.
+        if self.code == 'mopac':
+            target = Path(values['t'])
+            if target.is_dir():
+                target = target / 'tmpfile'
+            try:
+                shutil.copyfile('tmpfile', str(target))
+            except OSError as exc:
+                raise GeneratorError(b'Input generator error: Could not write generated input ' + os.fsencode(values['t']) + b': ' + os.strerror(exc.errno).encode() + b'\n', exc.errno)
+            try:
+                os.unlink('tmpfile')
+            except OSError as exc:
+                raise GeneratorError(b'Input generator error: Could not remove temporary input tmpfile: ' + os.strerror(exc.errno).encode() + b'\n', exc.errno)
+        else:
+            try:
+                os.replace('tmpfile', values['t'])
+            except OSError:
+                pass
+
+
+def main(generator):
+    try:
+        generator.run()
+    except GeneratorError as exc:
+        sys.stderr.buffer.write(exc.message)
+        sys.exit(exc.status)

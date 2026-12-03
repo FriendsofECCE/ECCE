@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 # FILENAME:  ai.xtb
 #
@@ -16,537 +16,164 @@
 # other ai.<code> scripts.  xtb is semiempirical: no basis set, no -b.
 ################################################################################
 
-use Getopt::Std;
-use vars qw($opt_h $opt_help $opt_v $opt_n $opt_p $opt_f $opt_b $opt_c $opt_t
-            $opt_e $opt_s $opt_q);
+import os
+import re
+import subprocess
+import sys
 
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "pertab.pl";
-&loadPT;
+from ai_common import Generator, main, matches, numeric, scalar
 
-$| = 1;
 
-&getopts(':n:t:pfbcqeshv');
-&handle_options;
+class Xtb(Generator):
+    def __init__(self):
+        super().__init__('xtb')
 
-%AbiDict = ();
+    # Code-specific tag resolvers
+    # The three positional header lines of a MOPAC data set: keywords,
+    # title, comment.  Emitted as one block by one sub so the "never blank"
+    # rule for lines 2 and 3 (see the header note about prettyInput) is
+    # enforced in exactly one place.
+    # A docking deck is the option line and blocks that chemsys writes.
+    def XtbHeader(self, *args):
+        if self.value('RunType') == b'Docking (aISS)':
+            self.line = self.DockOptionLine()
+        else:
+            self.line = self.OptionLine() + b'\n' + self.MdBlock() + self.CountLine()
+        return self.line
 
-if ($TplFILE eq "") {
-  &usage;
-}
+    def OptionLine(self, *args):
+        kw = [b'xtb', self.MethodOption(), b'--chrg', self.Charge(), b'--uhf', self.Unpaired(), self.RunTypeOptions()] + self._solvent_options()
+        for key, option, default in [('ElectronicTemperature', b'--etemp', 300), ('Accuracy', b'--acc', 1)]:
+            v = self.value('ES.Theory.SCF.' + key)
+            if v and numeric(v) > 0 and numeric(v) != default:
+                kw += [option, v]
+        return b' '.join(v for v in kw if v)
 
-&verifyAbiFile;
-&verifyFragFile;
-&readDict;
-&aiDebugDict;
-&readChemSys;
-&modifyInputFile;
-&cleanup;
-exit(0);
+    # xtb dock takes molecule A (receptor) and B (ligand); the charges and the
+    # unpaired electrons of A and B are separate options.  The unpaired electrons
+    # all go on the receptor.
+    def DockOptionLine(self, *args):
+        theory = self.value('Theory')
+        methods = {b'GFN2-xTB': b'--gfn2', b'GFN-FF': b'--gfnff'}
+        if theory not in methods:
+            self.error(b"Docking (aISS) runs with GFN2-xTB or GFN-FF, not '" + theory + b"'")
+        charge = self.value('ES.Runtype.Docking.LigandCharge')
+        charge = numeric(charge) if matches(rb'^\s*-?\d+\s*$', charge) else 0
+        kw = [b'xtb dock', methods[theory], b'--chrg', scalar(numeric(self.Charge()) - charge), b'--chrg2', scalar(charge), b'--uhf', self.Unpaired()] + self._solvent_options()
+        if self.flag('ES.Runtype.Docking.Fast', 1):
+            kw.append(b'--fast')
+        n = self.value('ES.Runtype.Docking.NumPoses')
+        if matches(rb'^\s*\d+\s*$', n) and numeric(n) > 0:
+            kw += [b'--nfinal', scalar(numeric(n))]
+        return b' '.join(v for v in kw if v)
 
-################################################################################
-# Generic ##tag## substitution engine -- identical to ai.orca's/ai.gauss16's
-# modifyInputFile. Walks the template line by line, replaces ##key## with
-# either &key(value) if such a sub exists, else the raw dictionary value,
-# else (no match at any level of the dot-separated key) drops the line.
-#
-# CONTRACT (same as ai.gauss16's CheckpointFile / ai.orca's ORCABlocks): a
-# sub that wants to emit nothing must set $_ = "" itself, because the
-# engine only overwrites $_ when the sub's return value is non-empty.
-################################################################################
-################################################################################
-# Verbose troubleshooting output for the ##tag## substitution engine.
-#
-# Every silent-failure bug this project has chased through the input
-# generators has one shape: a tag resolves to the empty string, its line is
-# dropped, and the setting the user picked is simply not in the deck.  Nothing
-# says so -- the script exits 0 and the job runs with different settings than
-# the dialog showed.  (The NWChem BP86 case: the dialog offered "BP86 (GGA)",
-# the resolver only matched "BP86 (hybrid)", and every such job silently ran
-# on the default LDA instead.)
-#
-# Set ECCE_AI_DEBUG=1 for one line per tag on STDERR saying what it resolved
-# to and, crucially, when it resolved to nothing.  An environment variable
-# rather than a switch because these scripts are invoked with a fixed argument
-# list from C++, so this needs no C++ change to turn on.
-################################################################################
-sub aiDebug {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($message) = @_;
-  print STDERR "[ecce-ai] $message\n";
-}
+    def MethodOption(self, *args):
+        theory = self.value('Theory')
+        methods = {b'GFN2-xTB': b'--gfn 2', b'GFN1-xTB': b'--gfn 1', b'GFN-FF': b'--gfnff'}
+        if theory not in methods:
+            self.error(b"unsupported theory '" + theory + b"'")
+        return methods[theory]
 
-# A resolver that returns "" is not automatically a bug.  The convention in
-# these scripts is that a resolver which produces several lines either sets $_
-# itself or prints straight to NEWFILE, and returns "" either way.  Four
-# outcomes have to be told apart, and only the first two are trouble:
-#
-#   $_ still holds ##tag##   nothing replaced it; the literal tag text is
-#                            about to be written into the input deck
-#   nothing written at all   the line is dropped.  Intentional for an optional
-#                            setting, and the silent-drop bug when it is not --
-#                            the message names the tag, so a user report names
-#                            the setting that vanished
-#   bytes went to NEWFILE    the resolver wrote its own output (chemsys and
-#                            friends do this); fine
-#   $_ became something else likewise fine
-#
-# The NEWFILE byte count is what separates "dropped" from "written another
-# way"; without it every multi-line resolver looks like a silent drop.
-# Called from the `else { &aiUnmatched(@_); $result = ""; }` fallback that ends almost every
-# translator in these scripts.  That fallback IS the silent-failure mechanism:
-# the dialog offered a string, this sub has no case for it, the empty result
-# propagates, and the job runs without the setting -- or, as with the Gaussian
-# "None" case, the whole method string collapses to a bare "r".  @_ is the
-# sub's own argument list, so the unmatched value reports itself without each
-# call site having to name its parameter.
-sub aiUnmatched {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my $sub = (caller(1))[3] || "main";
-  $sub =~ s/^main:://;
-  my $value = defined($_[0]) ? $_[0] : "(no argument)";
-  &aiDebug("  !! &$sub has no case for '$value' -- returning empty. If that "
-           . "value came from a dialog, the dialog and this script disagree "
-           . "and the setting will be missing from the input.");
-}
+    # --hess is the frequencies at the given geometry, --ohess optimizes first.
+    # The settings go in an xtb control block (the "$md" lines below line 1);
+    # scripts/gensub writes them to xtb.md.
+    # Not an xtb option: gensub strips it and hands the settings to
+    # ecce-confsearch, which runs xtb --opt on each random start structure.
+    def RunTypeOptions(self, *args):
+        run = self.value('RunType')
+        if run in (b'Energy', b'Vibration'):
+            return b'--sp' if run == b'Energy' else b'--hess'
+        if run in (b'Geometry', b'GeoVib'):
+            level = self.value('ES.Runtype.GeomOpt.Level')
+            if level.lower() not in (b'crude', b'sloppy', b'loose', b'normal', b'tight', b'vtight', b'extreme'):
+                level = b'normal'
+            if level.lower() == b'vtight':
+                level = b'verytight'
+            return (b'--ohess ' if run == b'GeoVib' else b'--opt ') + level.lower()
+        if run == b'Molecular Dynamics':
+            return b'--md --input xtb.md'
+        if run == b'Conformer search (simple)':
+            n = int(self.MdNumber('ES.Runtype.Conformers.Samples', 30))
+            seed = int(self.MdNumber('ES.Runtype.Conformers.Seed', 682))
+            ewin = scalar(self.MdNumber('ES.Runtype.Conformers.EnergyWindow', 6))
+            rmsd = scalar(self.MdNumber('ES.Runtype.Conformers.RMSD', .25))
+            return b'--opt normal --ecce-confsearch samples=%d,seed=%d,ewin=%s,rmsd=%s' % (n, seed, ewin, rmsd)
+        self.error(b"unsupported runtype '" + run + b"' (Energy, Geometry, Vibration, GeoVib, Molecular Dynamics, Conformer search (simple) and Docking (aISS) only)")
 
-# The full dictionary the dialogs and calced handed this script.  Logged once
-# at startup because every "the job ran with the wrong settings" report needs
-# both halves: what was asked for, and what reached the deck.
-sub aiDebugDict {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  # readDict() stores every dotted SUFFIX of each key, so a single setting
-  # appears four or five times.  Print only the longest form of each -- a key
-  # that no other key ends with -- or the dump is mostly noise.
-  my @keys = sort keys %AbiDict;
-  my %isSuffix;
-  foreach my $key (@keys) {
-    foreach my $other (@keys) {
-      $isSuffix{$key} = 1 if ($other ne $key && $other =~ /\.\Q$key\E$/);
-    }
-  }
-  &aiDebug("dictionary as read from the .param file:");
-  foreach my $key (@keys) {
-    next if $isSuffix{$key};
-    &aiDebug(sprintf("    %-46s = '%s'", $key, $AbiDict{$key}));
-  }
-}
+    def MdNumber(self, key, default):
+        v = self.value(key)
+        return numeric(v) if matches(rb'^\s*\d*\.?\d+\s*$', v) and numeric(v) > 0 else default
 
-sub aiDebugEmpty {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($tag, $sub, $tellBefore) = @_;
-  my $wrote = tell(NEWFILE) - $tellBefore;
-  if ($_ =~ /\#\#\Q$tag\E\#\#/) {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and nothing replaced the tag "
-             . "-- the literal ##$tag## text will appear in the input file");
-  } elsif ($wrote > 0) {
-    &aiDebug("  ##$tag##: &$sub wrote $wrote bytes to the input directly");
-  } elsif ($_ eq "") {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and wrote nothing -- the line "
-             . "was dropped; if that setting was chosen in the GUI, it is NOT "
-             . "in the generated input");
-  } else {
-    &aiDebug("  ##$tag##: &$sub replaced the line itself");
-  }
-}
+    # The control block of an MD run; empty for any other run type.  xtb's
+    # GFN-FF segfaults with SHAKE (6.7.1), so that combination is refused here.
+    def MdBlock(self, *args):
+        if self.value('RunType') != b'Molecular Dynamics':
+            return b''
+        time, step, dump, temp = [self.MdNumber('ES.Runtype.MD.' + key, default) for key, default in [('Time', 1), ('Step', 1), ('Dump', 20), ('Temperature', 300)]]
+        shake = self.value('ES.Runtype.MD.Shake')
+        codes = {b'off': 0, b'X-H bonds': 1, b'all bonds': 2}
+        if shake not in codes:
+            shake = b'off'
+        if shake != b'off' and self.value('Theory') == b'GFN-FF':
+            self.error(b'GFN-FF cannot be combined with SHAKE (xtb crashes); set SHAKE to off')
+        if dump < step:
+            self.error(b'the dump interval (' + scalar(dump) + b' fs) is shorter than the step (' + scalar(step) + b' fs)')
+        if time * 1000 < dump:
+            self.error(b'the run (' + scalar(time * 1000) + b' fs) is shorter than the dump interval (' + scalar(dump) + b' fs)')
+        return b'$md\n  temp=%s\n  time=%s\n  step=%s\n  dump=%s\n  shake=%d\n$end\n' % (scalar(temp), scalar(time), scalar(step), scalar(dump), codes[shake])
 
-sub modifyInputFile {
-  local($keysave, $key, $subname, $prefix, $postfix, $finished);
-  $inputFile = $TplFILE;
-  open(TEMPLATE, $inputFile);
-  open(NEWFILE, ">tmpfile");
-  while (<TEMPLATE>) {
-    if (/([^#]*)##([^#]*)##(.*)/) {
-      $prefix = $1;
-      $postfix = $3;
-      $keysave = $key = $2;
-      &aiDebug("tag ##$key## (template line $.)");
-      $finished = 0;
-      while ($finished == 0) {
-        $subname = $key;
-        $subname =~ s/\./_/g;
-        if (defined($AbiDict{$key})) {
-          $finished = 1;
-          $value = $AbiDict{$key};
-          $fct = "&$subname('$value')";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            s/##$keysave##/$value/;
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        } else {
-          $finished = 1;
-          $fct = "&$subname";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            if (index($key, ".") >= $[) {
-              $key =~ s/\.[^\.]*$//;
-              &aiDebug("  no &$subname; retrying as ##$key##");
-              $finished = 0;
-            } else {
-              &aiDebug("  ##$keysave##: no dictionary value and no resolver -- LINE REMOVED");
-              $_ = "";
-            }
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        }
-      }
-    }
-    print(NEWFILE);
-  }
-  close(TEMPLATE);
-  close(NEWFILE);
-}
+    def chemsys(self, *args):
+        if not self.atoms:
+            self.error(b'Fragment has no atoms!')
+        if self.value('RunType') == b'Docking (aISS)':
+            return self.dockChemsys()
+        return super().chemsys()
 
-################################################################################
-# Code-specific tag resolvers
-################################################################################
+    # The receptor/ligand split is ecce-docksplit's (#1335); it reads the same
+    # .frag this script does and prints the receptor's, then the ligand's, atom
+    # ranges.  $withResidues is 0 where the residue rules must not apply.
+    # Checked before the open so the message names the binary; Windows
+    # installs it with an .exe the configured path leaves off.
+    def dockSplit(self, *args):
+        spec = self.value('ES.Runtype.Docking.LigandAtoms')
+        prog = os.path.basename(sys.argv[0])
+        exe = os.environ.get('ECCE_DOCKSPLIT') or os.path.join(os.environ.get('ECCE_HOME', ''), 'bin', 'ecce-docksplit')
+        if os.name == 'nt' and not os.path.exists(exe):
+            exe += '.exe'
+        if not os.access(exe, os.X_OK):
+            self.error(os.fsencode(exe) + b' is missing or not executable', 2)
+        try:
+            result = subprocess.run([exe, '--frag', self.fragfile, '--atoms', os.fsdecode(spec), '--print', 'both', '--prog', prog, '--no-residues'], stdout=subprocess.PIPE)
+        except OSError:
+            self.error(b'cannot run ' + os.fsencode(exe))
+        if result.returncode:
+            # Preserve the splitter's failure status for the Input Checker.
+            self.error(b'the receptor/ligand split failed' + (b' (see above)' if result.stdout else b''), result.returncode if result.returncode > 0 else 255)
+        lists = []
+        for line in result.stdout.splitlines():
+            atoms = []
+            for part in line.split(b','):
+                lo, _, hi = part.partition(b'-')
+                atoms.extend(range(int(lo) - 1, int(hi or lo)))
+            lists.append(atoms)
+        return lists
 
-# The three positional header lines of a MOPAC data set: keywords,
-# title, comment.  Emitted as one block by one sub so the "never blank"
-# rule for lines 2 and 3 (see the header note about prettyInput) is
-# enforced in exactly one place.
+    # $order lists the atoms of the receptor and then of the ligand by their
+    # number in the calculation, so gensub can put the poses back in that order.
+    def dockChemsys(self, *args):
+        rec, lig = self.dockSplit()
+        self.output.write(b'$order\n' + b' '.join(str(i + 1).encode() for i in rec + lig) + b'\n$end\n')
+        for name, atoms in ((b'receptor', rec), (b'ligand', lig)):
+            self.output.write(b'$' + name + b'\n' + str(len(atoms)).encode() + b'\n' + self.TitleLine() + b' (' + name + b')\n')
+            for index in atoms:
+                symbol, coords = self.atoms[index]
+                if symbol == b'X':
+                    self.error(b'xtb has no dummy atom')
+                self.output.write(b'%-2s  %14.9f  %14.9f  %14.9f\n' % ((symbol,) + tuple(numeric(c) for c in coords)))
+            self.output.write(b'$end\n')
+        self.line = b''
+        return b''
 
-sub XtbHeader {
-  # A docking deck is the option line and blocks that chemsys writes.
-  if ($AbiDict{"RunType"} eq "Docking (aISS)") {
-    $_ = &DockOptionLine;
-    return $_;
-  }
-  my $result = &OptionLine . "\n" . &MdBlock . &CountLine;
-  $_ = $result;
-  return $result;
-}
 
-sub CountLine {
-  return $chemsys_atoms . "\n" . &TitleLine;
-}
-
-sub TitleLine {
-  my $title = $AbiDict{"title"};
-  $title =~ s/^\s+//;
-  $title =~ s/\s+$//;
-  $title = "ECCE xtb calculation" if ($title eq "");
-  return $title;
-}
-
-sub OptionLine {
-  my @kw = ("xtb");
-  push(@kw, &MethodOption);
-  push(@kw, "--chrg", &Charge);
-  push(@kw, "--uhf", &Unpaired);
-  push(@kw, &RunTypeOptions);
-  push(@kw, &SolventOptions);
-
-  my $etemp = $AbiDict{"ES.Theory.SCF.ElectronicTemperature"};
-  push(@kw, "--etemp", $etemp)
-    if ($etemp ne "" && $etemp > 0 && $etemp != 300);
-  my $acc = $AbiDict{"ES.Theory.SCF.Accuracy"};
-  push(@kw, "--acc", $acc) if ($acc ne "" && $acc > 0 && $acc != 1);
-
-  return join(" ", grep { $_ ne "" } @kw);
-}
-
-# xtb dock takes molecule A (receptor) and B (ligand); the charges and the
-# unpaired electrons of A and B are separate options.  The unpaired electrons
-# all go on the receptor.
-sub DockOptionLine {
-  my $theory = $AbiDict{"Theory"};
-  my %map = ("GFN2-xTB" => "--gfn2", "GFN-FF" => "--gfnff");
-  die "ai.xtb error: Docking (aISS) runs with GFN2-xTB or GFN-FF, not " .
-      "'$theory'\n" if (!defined($map{$theory}));
-  my $lcharge = $AbiDict{"ES.Runtype.Docking.LigandCharge"};
-  $lcharge = 0 if (!defined($lcharge) || $lcharge !~ /^\s*-?\d+\s*$/);
-  my @kw = ("xtb dock", $map{$theory});
-  push(@kw, "--chrg", &Charge - $lcharge, "--chrg2", $lcharge + 0);
-  push(@kw, "--uhf", &Unpaired);
-  push(@kw, &SolventOptions);
-  push(@kw, "--fast") if (&flag("ES.Runtype.Docking.Fast", 1));
-  my $n = $AbiDict{"ES.Runtype.Docking.NumPoses"};
-  push(@kw, "--nfinal", $n + 0) if (defined($n) && $n =~ /^\s*\d+\s*$/ && $n > 0);
-  return join(" ", grep { $_ ne "" } @kw);
-}
-
-sub flag {
-  my ($key, $default) = @_;
-  my $v = $AbiDict{$key};
-  return $default if (!defined($v) || $v eq "");
-  return ($v eq "1" || $v =~ /^(true|yes|on)$/i) ? 1 : 0;
-}
-
-sub MethodOption {
-  my $theory = $AbiDict{"Theory"};
-  my %map = ("GFN2-xTB" => "--gfn 2", "GFN1-xTB" => "--gfn 1",
-             "GFN-FF" => "--gfnff");
-  my $opt = $map{$theory};
-  die "ai.xtb error: unsupported theory '$theory'\n" if (!defined($opt));
-  return $opt;
-}
-
-sub RunTypeOptions {
-  my $runtype = $AbiDict{"RunType"};
-  return "--sp" if ($runtype eq "Energy");
-  # --hess is the frequencies at the given geometry, --ohess optimizes first.
-  return "--hess" if ($runtype eq "Vibration");
-  if ($runtype eq "Geometry" || $runtype eq "GeoVib") {
-    my $level = $AbiDict{"ES.Runtype.GeomOpt.Level"};
-    my %ok = ("crude" => 1, "sloppy" => 1, "loose" => 1, "normal" => 1,
-              "tight" => 1, "vtight" => 1, "extreme" => 1);
-    $level = "normal" if (!defined($level) || !$ok{lc($level)});
-    $level = "verytight" if (lc($level) eq "vtight");
-    return ($runtype eq "GeoVib" ? "--ohess " : "--opt ") . lc($level);
-  }
-  # The settings go in an xtb control block (the "$md" lines below line 1);
-  # scripts/gensub writes them to xtb.md.
-  return "--md --input xtb.md" if ($runtype eq "Molecular Dynamics");
-  # Not an xtb option: gensub strips it and hands the settings to
-  # ecce-confsearch, which runs xtb --opt on each random start structure.
-  if ($runtype eq "Conformer search (simple)") {
-    my $n = int(&MdNumber("ES.Runtype.Conformers.Samples", 30));
-    my $seed = int(&MdNumber("ES.Runtype.Conformers.Seed", 682));
-    my $ewin = &MdNumber("ES.Runtype.Conformers.EnergyWindow", 6);
-    my $rmsd = &MdNumber("ES.Runtype.Conformers.RMSD", 0.25);
-    return "--opt normal --ecce-confsearch samples=$n,seed=$seed,ewin=$ewin,rmsd=$rmsd";
-  }
-  die "ai.xtb error: unsupported runtype '$runtype' (Energy, Geometry, " .
-      "Vibration, GeoVib, Molecular Dynamics, Conformer search (simple) and Docking (aISS) only)\n";
-}
-
-sub MdNumber {
-  my ($key, $default) = @_;
-  my $v = $AbiDict{$key};
-  return $default if (!defined($v) || $v !~ /^\s*\d*\.?\d+\s*$/ || $v + 0 <= 0);
-  return $v + 0;
-}
-
-# The control block of an MD run; empty for any other run type.  xtb's
-# GFN-FF segfaults with SHAKE (6.7.1), so that combination is refused here.
-sub MdBlock {
-  return "" if ($AbiDict{"RunType"} ne "Molecular Dynamics");
-  my $time = &MdNumber("ES.Runtype.MD.Time", 1.0);
-  my $step = &MdNumber("ES.Runtype.MD.Step", 1.0);
-  my $dump = &MdNumber("ES.Runtype.MD.Dump", 20.0);
-  my $temp = &MdNumber("ES.Runtype.MD.Temperature", 300.0);
-  my $shake = $AbiDict{"ES.Runtype.MD.Shake"};
-  my %code = ("off" => 0, "X-H bonds" => 1, "all bonds" => 2);
-  $shake = "off" if (!defined($shake) || !defined($code{$shake}));
-  die "ai.xtb error: GFN-FF cannot be combined with SHAKE (xtb crashes); " .
-      "set SHAKE to off\n" if ($shake ne "off" && $AbiDict{"Theory"} eq "GFN-FF");
-  die "ai.xtb error: the dump interval ($dump fs) is shorter than the step " .
-      "($step fs)\n" if ($dump < $step);
-  die "ai.xtb error: the run (" . ($time * 1000) . " fs) is shorter than the " .
-      "dump interval ($dump fs)\n" if ($time * 1000 < $dump);
-  return join("\n", '$md', "  temp=$temp", "  time=$time", "  step=$step",
-              "  dump=$dump", "  shake=$code{$shake}", '$end') . "\n";
-}
-
-# The solvent menu is the ALPB list; GBSA has fewer solvents and its own
-# spellings, so a solvent it lacks is refused here rather than by xtb.
-sub SolventOptions {
-  my $model = $AbiDict{"ES.Theory.Solvent.Model"};
-  return "" if (!defined($model) || $model eq "" || $model eq "None");
-  my $solvent = lc($AbiDict{"ES.Theory.Solvent.Name"});
-  $solvent = "water" if ($solvent eq "");
-  if ($model eq "ALPB") {
-    return ("--alpb", $solvent);
-  }
-  if ($model eq "GBSA") {
-    my %gbsa = ("acetone" => "acetone", "acetonitrile" => "acetonitrile",
-                "benzene" => "benzene", "ch2cl2" => "ch2cl2",
-                "chcl3" => "chcl3", "cs2" => "cs2", "dmf" => "dmf",
-                "dmso" => "dmso", "ether" => "ether", "water" => "h2o",
-                "methanol" => "methanol", "hexane" => "n-hexane",
-                "thf" => "thf", "toluene" => "toluene");
-    die "ai.xtb error: GBSA has no parameters for $solvent; choose ALPB " .
-        "or another solvent\n" if (!defined($gbsa{$solvent}));
-    my $theory = $AbiDict{"Theory"};
-    die "ai.xtb error: GBSA $solvent is not parametrized for $theory\n"
-      if (($gbsa{$solvent} eq "dmf" || $gbsa{$solvent} eq "n-hexane")
-          && $theory eq "GFN1-xTB");
-    return ("--gbsa", $gbsa{$solvent});
-  }
-  die "ai.xtb error: unknown solvent model '$model'\n";
-}
-
-sub Charge {
-  my $charge = $AbiDict{"Charge"};
-  return ($charge eq "") ? 0 : $charge;
-}
-
-# xtb counts unpaired electrons, the multiplicity minus one.
-sub Unpaired {
-  my $multiplicity = 1;
-  if ($AbiDict{"ChemSys.Multiplicity"} =~ /(\d+)/) {
-    $multiplicity = $1;
-  }
-  return $multiplicity - 1;
-}
-
-sub chemsys {
-  ($chemsys_atoms != 0) || die "ai.xtb error: Fragment has no atoms!\n";
-  return &dockChemsys if ($AbiDict{"RunType"} eq "Docking (aISS)");
-  for (my $index = 0; $index < $chemsys_atoms; $index++) {
-    my $symbol = $tags{$index};
-    die "ai.xtb error: xtb has no dummy atom\n" if ($symbol eq "X");
-    printf(NEWFILE "%-2s  %14.9f  %14.9f  %14.9f\n", $symbol,
-           $coords{$index,0}, $coords{$index,1}, $coords{$index,2});
-  }
-  $_ = "";
-}
-
-# The receptor/ligand split is ecce-docksplit's (#1335); it reads the same
-# .frag this script does and prints the receptor's, then the ligand's, atom
-# ranges.  $withResidues is 0 where the residue rules must not apply.
-sub dockSplit {
-  my ($dict, $withResidues) = @_;
-  my $spec = $dict->{"ES.Runtype.Docking.LigandAtoms"} // "";
-  my $prog = $0;
-  $prog =~ s{.*/}{};
-  my $exe = $ENV{ECCE_DOCKSPLIT} || "$ENV{ECCE_HOME}/bin/ecce-docksplit";
-  # Checked before the open so the message names the binary; Windows
-  # installs it with an .exe the configured path leaves off.
-  $exe .= ".exe" if $^O eq "MSWin32" && !-e $exe;
-  die "$prog error: $exe is missing or not executable\n" unless -x $exe;
-  open(my $split, "-|", $exe, "--frag", $FragFILE, "--atoms", $spec,
-       "--print", "both", "--prog", $prog, ($withResidues ? () : ("--no-residues")))
-      || die "$prog error: cannot run $exe\n";
-  my @lines = <$split>;
-  my $where = @lines ? " (see above)" : "";
-  close($split) || die "$prog error: the receptor/ligand split failed$where\n";
-  my @lists;
-  foreach my $line (@lines) {
-    chomp($line);
-    my @atoms;
-    foreach my $part (split(/,/, $line)) {
-      my ($lo, $hi) = split(/-/, $part);
-      push(@atoms, map { $_ - 1 } ($lo .. ($hi // $lo)));
-    }
-    push(@lists, \@atoms);
-  }
-  return @lists;
-}
-
-# $order lists the atoms of the receptor and then of the ligand by their
-# number in the calculation, so gensub can put the poses back in that order.
-sub dockChemsys {
-  my ($rec, $lig) = &dockSplit(\%AbiDict, 0);
-  print(NEWFILE join("\n", '$order', join(" ", map { $_ + 1 } (@$rec, @$lig)),
-                     '$end') . "\n");
-  foreach my $part (["receptor", $rec], ["ligand", $lig]) {
-    my ($name, $list) = @$part;
-    print(NEWFILE '$' . "$name\n" . scalar(@$list) . "\n" .
-          &TitleLine . " ($name)\n");
-    foreach my $index (@$list) {
-      die "ai.xtb error: xtb has no dummy atom\n" if ($tags{$index} eq "X");
-      printf(NEWFILE "%-2s  %14.9f  %14.9f  %14.9f\n", $tags{$index},
-             $coords{$index,0}, $coords{$index,1}, $coords{$index,2});
-    }
-    print(NEWFILE '$end' . "\n");
-  }
-  $_ = "";
-}
-
-sub verifyAbiFile {
-  open(ABIDICT, $AbiFILE) || die "ai.mopac error: Couldn't open $AbiFILE\n";
-}
-
-sub verifyFragFile {
-  open(CHEMSYS, $FragFILE) || die "ai.mopac error: Couldn't open $FragFILE\n";
-}
-
-sub cleanup {
-  rename("tmpfile", $inputFile);   # perl itself: Windows perl has no /bin/mv
-  close(ABIDICT);
-}
-
-sub readDict {
-  while (<ABIDICT>) {
-    $_ =~ s/\s*!.*$//;
-    if (/:/) {
-      my ($key, $value) = split(/:/);
-      $key =~ s/^\s*//;
-      $key =~ s/\s*$//;
-      $value =~ s/^\s*//;
-      $value =~ s/\s*$//;
-      my $tagkey = $key;
-      while ($tagkey ne "") {
-        $AbiDict{$tagkey} = $value;
-        $tagkey =~ s/^[^\.]*//;
-        $tagkey =~ s/^\.//;
-      }
-    }
-  }
-}
-
-sub readChemSys {
-  my $symbols = 0;
-  $chemsys_atoms = 0;
-  $_ = <CHEMSYS>;
-  while (<CHEMSYS>) {
-    if (/^num_atoms:/) {
-      (undef, $chemsys_atoms) = split;
-    } elsif (/^title:/) {
-      ($chemsys_name = $_) =~ s/^title:\s*//;
-      chomp($chemsys_name);
-    } elsif (/^atom_info:/) {
-      $symbols = /symbol/;
-    } elsif (/^atom_list:/) {
-      for (my $index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($tags{$index}, $coords{$index,0}, $coords{$index,1}, $coords{$index,2}) = split;
-        if (!$symbols) {
-          $tags{$index} = $number_to_symbol{$tags{$index}};
-        }
-      }
-    }
-  }
-}
-
-sub usage {
-  print "Usage: ai.xtb -p -f -n <basename> -t <template>\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
-
-sub handle_options {
-  &usage && exit if ($opt_h || $opt_help);
-  my $revision = '$Revision: 1 $';
-  $revision =~ s/\$//g;
-  print "$revision\n" if ($opt_v);
-  exit if ($opt_v);
-  $AbiFILE = "$opt_n.param" if ($opt_p);
-  $FragFILE = "$opt_n.frag" if ($opt_f);
-  $BasisFILE = "$opt_n.basis" if ($opt_b);
-  $CnstrntFILE = "$opt_n.con" if ($opt_c);
-  $TplFILE = $opt_t;
-}
-
+if __name__ == '__main__':
+    main(Xtb())

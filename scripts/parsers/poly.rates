@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # $Source$
@@ -12,501 +12,153 @@
 #
 ##############################################################################
 
-($key, $basis, $theorycat, $theoryname, $xcfunc) = @ARGV;
+import math
+import os
+import sys
+from md_parse import match, num, raw, write
 
-# Force output to be flushed
-$| = 1;
+key, basis, theorycat, theoryname, xcfunc = (list(map(os.fsencode, sys.argv[1:])) + [b''] * 5)[:5]
+Rconst = 0.0019872  # kcal-mol/K
+error_flag = False
+deltaERand = deltaESyst = 0.0
+# Set error factors based on basis, theory category/name and DFT functional.
+factors = {b'Mod. Perdew-Wang 1K (hybrid)': (2.41, -0.11), b'B3LYP (hybrid)': (5.75, -2.03), b'BB1K (hybrid)': (2.13, -0.09)}
+if basis == b'6-31++G**':
+    if theorycat == b'DFT' and xcfunc in factors:
+        error_flag = True
+        deltaERand, deltaESyst = factors[xcfunc]
+    elif theorycat == b'MP':
+        error_flag = True
+        deltaERand, deltaESyst = 4.72, 6.07
+elif basis == b'aug-cc-pVTZ' and theorycat == b'CC':
+    error_flag = True
+    deltaERand, deltaESyst = 0.77, -0.2375
+# To generate errors for any method, set error_flag and the two factors above.
+forward, reverse, equilibrium = [], [], []
+tst_flag = False
+record = 0
 
-$Rconst = 0.0019872; # kcal-mol/K
+def fatal(message, site):
+    sys.stderr.buffer.write(message + b' at ' + os.fsencode(sys.argv[0]) + b' line ' + raw(site) + b', <STDIN> line ' + raw(record) + b'.\n')
+    sys.exit(255)
 
-$deltaERand = 0.0;
-$deltaESyst = 0.0;
-$error_flag = 0;
+def logarithm(value, site):
+    if value <= 0:
+        fatal(b"Can't take log of " + raw(value), site)
+    return math.log(value)
 
-# Uncomment the following 3 lines to generate error values for any method
-#$error_flag = 1;
-#$deltaERand =  2.41;
-#$deltaESyst = -0.11;
+def divide(a, b, site):
+    if b == 0:
+        fatal(b'Illegal division by zero', site)
+    return a / b
 
-# Set the error factors based on the basis, theory category/name, and
-# functional for DFT
-if ($basis eq "6-31++G**") {
-  if ($theorycat eq "DFT") {
-    if ($xcfunc eq "Mod. Perdew-Wang 1K (hybrid)") {
-      $error_flag = 1;
-      $deltaERand =  2.41;
-      $deltaESyst = -0.11;
-    } elsif ($xcfunc eq "B3LYP (hybrid)") {
-      $error_flag = 1;
-      $deltaERand =  5.75;
-      $deltaESyst = -2.03;
-    } elsif ($xcfunc eq "BB1K (hybrid)") {
-      $error_flag = 1;
-      $deltaERand =  2.13;
-      $deltaESyst = -0.09;
-    }
-  } elsif ($theorycat eq "MP") {
-    $error_flag = 1;
-    $deltaERand =  4.72;
-    $deltaESyst =  6.07;
-  }
-} elsif ($basis eq "aug-cc-pVTZ") {
-  if ($theorycat eq "CC") {
-    $error_flag = 1;
-    $deltaERand =  0.77;
-    $deltaESyst = -0.2375;
-  }
-}
+def exponential(value):
+    try:
+        return math.exp(value)
+    except OverflowError:
+        return float('inf')
 
-$frtmp_cnt = 0;
-$rrtmp_cnt = 0;
-$eqtmp_cnt = 0;
-$tst_flag = 0;
-@frtmp = ();
-@fr_tst = ();
-@fr_cvt = ();
-@fr_tstlo1s = ();
-@fr_tsthi1s = ();
-@fr_tstlo2s = ();
-@fr_tsthi2s = ();
-@fr_cvtlo1s = ();
-@fr_cvthi1s = ();
-@fr_cvtlo2s = ();
-@fr_cvthi2s = ();
-@fr_tstcvt = ();
-@rrtmp = ();
-@rr_tst = ();
-@rr_tstlo1s = ();
-@rr_tsthi1s = ();
-@rr_tstlo2s = ();
-@rr_tsthi2s = ();
-@rr_cvt = ();
-@rr_cvtlo1s = ();
-@rr_cvthi1s = ();
-@rr_cvtlo2s = ();
-@rr_cvthi2s = ();
-@rr_tstcvt = ();
-@eqtmp = ();
-@eq_fr = ();
-@eq_lnfr = ();
-@eq_invrt = ();
+def read():
+    global record
+    line = sys.stdin.buffer.readline()
+    if line:
+        record += 1
+    return line
 
-# Parse rates and equilibrium constants from output and put in arrays
-# The format for rates is variable to support both VTST and TST calculations.
-# Unfortunately the number of header lines is also different between these
-# two types of calculations (4 for VTST and 3 for TST).  So the logic needs
-# to accomodate for that as well, which is the final check of $_.
-while (<STDIN>) {
-  last if (/\*\*\*/);
-  if (/Forward rates/) {
-    $line = <STDIN>;
-    $line = <STDIN>;
-    $line = <STDIN>;
-    $gotdata = 0;
-    while(<STDIN>) {
-      if (/^\s*(\S+)\s+(\S+)\s+\S+\s+\S+\s+(\S+)\s*$/) {
-        $frtmp[$frtmp_cnt] = $1;
-        $fr1000tmp[$frtmp_cnt] = 1000.0/$frtmp[$frtmp_cnt];
-        $fr_tst[$frtmp_cnt] = $2;
-        $fr_lntst[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]);
-        $fr_cvt[$frtmp_cnt] = $3;
-        $fr_lncvt[$frtmp_cnt] = log($fr_cvt[$frtmp_cnt]);
-        if ($fr_tst[$frtmp_cnt] > 0.0 && $fr_cvt[$frtmp_cnt] > 0.0) {
-          $fr_tstcvt[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]/$fr_cvt[$frtmp_cnt]);
-        }
-#       Calculate error estimates
-        if ($error_flag && $fr_tst[$frtmp_cnt] > 0.0) {
-          $fr_lntstlo1s[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]*exp(-$deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp($deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-          $fr_lntsthi1s[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]*exp( $deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp($deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-          $fr_lntstlo2s[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]*exp(-2.0*$deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp(2.0*$deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-          $fr_lntsthi2s[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]*exp( 2.0*$deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp(2.0*$deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-        } else {
-          $fr_lntstlo1s[$frtmp_cnt] = 0.0;
-          $fr_lntsthi1s[$frtmp_cnt] = 0.0;
-          $fr_lntstlo2s[$frtmp_cnt] = 0.0;
-          $fr_lntsthi2s[$frtmp_cnt] = 0.0;
-        }
-        if ($error_flag && $fr_cvt[$frtmp_cnt] > 0.0) {
-          $fr_lncvtlo1s[$frtmp_cnt] = log($fr_cvt[$frtmp_cnt]*exp(-$deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp($deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-          $fr_lncvthi1s[$frtmp_cnt] = log($fr_cvt[$frtmp_cnt]*exp( $deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp($deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-          $fr_lncvtlo2s[$frtmp_cnt] = log($fr_cvt[$frtmp_cnt]*exp(-2.0*$deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp(2.0*$deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-          $fr_lncvthi2s[$frtmp_cnt] = log($fr_cvt[$frtmp_cnt]*exp( 2.0*$deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp(2.0*$deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-        } else {
-          $fr_lncvtlo1s[$frtmp_cnt] = 0.0;
-          $fr_lncvthi1s[$frtmp_cnt] = 0.0;
-          $fr_lncvtlo2s[$frtmp_cnt] = 0.0;
-          $fr_lncvthi2s[$frtmp_cnt] = 0.0;
-        }
+# Rate formats vary between VTST and TST, as do the header counts (4 and 3).
+# The final check for a blank line accommodates both formats.
+line = read()
+while line:
+    if b'***' in line:
+        break
+    for heading, target, offset in ((b'Forward rates', forward, 0), (b'Reverse rates', reverse, 71)):
+        if heading not in line:
+            continue
+        for _ in range(3):
+            read()
+        gotdata = False
+        line = read()
+        while line:
+            m = match(rb'^\s*(\S+)\s+(\S+)\s+\S+\s+\S+\s+(\S+)\s*$', line)
+            simple = False
+            if not m:
+                m = match(rb'^\s*(\S+)\s+(\S+)\s*$', line)
+                simple = bool(m)
+            if m:
+                if simple:
+                    tst_flag = True
+                t, rate = num(m[1]), num(m[2])
+                inv = divide(1000, t, (147 if simple else 109) + offset)
+                lnrate = logarithm(rate, (149 if simple else 111) + offset)
+                row = [m[1], inv, lnrate]
+                cvt = num(m[3]) if not simple else None
+                lncvt = logarithm(cvt, 113 + offset) if not simple else b''
+                ratio = logarithm(rate / cvt, 115 + offset) if not simple and rate > 0 and cvt > 0 else b''
+                # Calculate error estimates.
+                errors = []
+                for value, start in ((rate, (152 if simple else 119) + offset), (cvt, 130 + offset)):
+                    result = []
+                    for i, (n, sign) in enumerate(((1, -1), (1, 1), (2, -1), (2, 1))):
+                        if error_flag and value is not None and value > 0:
+                            # Forward TST applies the systematic factor once at both deviations.
+                            v = value * exponential(sign * n * deltaERand / Rconst / t) * exponential((1 if simple and offset == 0 else n) * deltaESyst / Rconst / t)
+                            result.append(logarithm(v, start + i))
+                        else:
+                            result.append(0)
+                    errors.append(result)
+                target.append((row, lncvt, ratio, errors))
+                gotdata = True
+            elif line == b'\n' and gotdata:
+                break
+            line = read()
+    if b'Equilibrium constants' in line:
+        for _ in range(3):
+            read()
+        line = read()
+        while line:
+            m = match(rb'^\s*(\S+)\s+(\S+)', line)
+            if not m:
+                break
+            equilibrium.append([m[1], m[2], logarithm(num(m[2]), 251), divide(1, Rconst * num(m[1]), 252)])
+            line = read()
+    line = read()
 
-        $frtmp_cnt++;
-        $gotdata = 1;
-      }
-      elsif (/^\s*(\S+)\s+(\S+)\s*$/) {
-        $tst_flag = 1;
-        $frtmp[$frtmp_cnt] = $1;
-        $fr1000tmp[$frtmp_cnt] = 1000.0/$frtmp[$frtmp_cnt];
-        $fr_tst[$frtmp_cnt] = $2;
-        $fr_lntst[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]);
-#       Calculate error estimates
-        if ($error_flag && $fr_tst[$frtmp_cnt] > 0.0) {
-          $fr_lntstlo1s[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]*exp(-$deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp($deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-          $fr_lntsthi1s[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]*exp( $deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp($deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-          $fr_lntstlo2s[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]*exp(-2.0*$deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp($deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-          $fr_lntsthi2s[$frtmp_cnt] = log($fr_tst[$frtmp_cnt]*exp( 2.0*$deltaERand/$Rconst/$frtmp[$frtmp_cnt])*exp($deltaESyst/$Rconst/$frtmp[$frtmp_cnt]));
-        } else {
-          $fr_lntstlo1s[$frtmp_cnt] = 0.0;
-          $fr_lntsthi1s[$frtmp_cnt] = 0.0;
-          $fr_lntstlo2s[$frtmp_cnt] = 0.0;
-          $fr_lntsthi2s[$frtmp_cnt] = 0.0;
-        }
+# Print rates as formatted tables, with error values if applicable.
+def table(key, rows, columns):
+    if not rows:
+        return
+    write(b'key: ' + key + b'\nsize:\n' + raw(len(rows)) + b' ' + raw(len(columns)) + b'\nrowlabels:\n')
+    for i in range(1, len(rows) + 1):
+        write(raw(i) + b' ')
+        if i % 8 == 0:
+            write(b'\n')
+    write(b'\ncolumnlabels:\n' + b' '.join(columns) + b'\nvalues:\n')
+    for row in rows:
+        write(b' '.join(raw(v) for v in row) + b'\n')
+    write(b'END\n')
 
-        $frtmp_cnt++;
-        $gotdata = 1;
-      }
-      elsif ($_ eq "\n") {
-        last if ($gotdata == 1);
-      }
-    }
-  }
-
-  if (/Reverse rates/) {
-    $line = <STDIN>;
-    $line = <STDIN>;
-    $line = <STDIN>;
-    $gotdata = 0;
-    while(<STDIN>) {
-      if (/^\s*(\S+)\s+(\S+)\s+\S+\s+\S+\s+(\S+)\s*$/) {
-        $rrtmp[$rrtmp_cnt] = $1;
-        $rr1000tmp[$rrtmp_cnt] = 1000.0/$rrtmp[$rrtmp_cnt];
-        $rr_tst[$rrtmp_cnt] = $2;
-        $rr_lntst[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]);
-        $rr_cvt[$rrtmp_cnt] = $3;
-        $rr_lncvt[$rrtmp_cnt] = log($rr_cvt[$rrtmp_cnt]);
-        if ($rr_tst[$rrtmp_cnt] > 0.0 && $rr_cvt[$rrtmp_cnt] > 0.0) {
-          $rr_tstcvt[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]/$rr_cvt[$rrtmp_cnt]);
-        }
-#       Calculate error estimates
-        if ($error_flag && $rr_tst[$rrtmp_cnt] > 0.0) {
-          $rr_lntstlo1s[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]*exp(-$deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp($deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-          $rr_lntsthi1s[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]*exp( $deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp($deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-          $rr_lntstlo2s[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]*exp(-2.0*$deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp(2.0*$deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-          $rr_lntsthi2s[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]*exp( 2.0*$deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp(2.0*$deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-        } else {
-          $rr_lntstlo1s[$rrtmp_cnt] = 0.0;
-          $rr_lntsthi1s[$rrtmp_cnt] = 0.0;
-          $rr_lntstlo2s[$rrtmp_cnt] = 0.0;
-          $rr_lntsthi2s[$rrtmp_cnt] = 0.0;
-        }
-        if ($error_flag && $rr_cvt[$rrtmp_cnt] > 0.0) {
-          $rr_lncvtlo1s[$rrtmp_cnt] = log($rr_cvt[$rrtmp_cnt]*exp(-$deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp($deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-          $rr_lncvthi1s[$rrtmp_cnt] = log($rr_cvt[$rrtmp_cnt]*exp( $deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp($deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-          $rr_lncvtlo2s[$rrtmp_cnt] = log($rr_cvt[$rrtmp_cnt]*exp(-2.0*$deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp(2.0*$deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-          $rr_lncvthi2s[$rrtmp_cnt] = log($rr_cvt[$rrtmp_cnt]*exp( 2.0*$deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp(2.0*$deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-        } else {
-          $rr_lncvtlo1s[$rrtmp_cnt] = 0.0;
-          $rr_lncvthi1s[$rrtmp_cnt] = 0.0;
-          $rr_lncvtlo2s[$rrtmp_cnt] = 0.0;
-          $rr_lncvthi2s[$rrtmp_cnt] = 0.0;
-        }
-
-        $rrtmp_cnt++;
-        $gotdata = 1;
-      }
-      elsif (/^\s*(\S+)\s+(\S+)\s*$/) {
-        $tst_flag = 1;
-        $rrtmp[$rrtmp_cnt] = $1;
-        $rr1000tmp[$rrtmp_cnt] = 1000.0/$rrtmp[$rrtmp_cnt];
-        $rr_tst[$rrtmp_cnt] = $2;
-        $rr_lntst[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]);
-#       Calculate error estimates
-        if ($error_flag && $rr_tst[$rrtmp_cnt] > 0.0) {
-          $rr_lntstlo1s[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]*exp(-$deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp($deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-          $rr_lntsthi1s[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]*exp( $deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp($deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-          $rr_lntstlo2s[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]*exp(-2.0*$deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp(2.0*$deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-          $rr_lntsthi2s[$rrtmp_cnt] = log($rr_tst[$rrtmp_cnt]*exp( 2.0*$deltaERand/$Rconst/$rrtmp[$rrtmp_cnt])*exp(2.0*$deltaESyst/$Rconst/$rrtmp[$rrtmp_cnt]));
-        } else {
-          $rr_lntstlo1s[$rrtmp_cnt] = 0.0;
-          $rr_lntsthi1s[$rrtmp_cnt] = 0.0;
-          $rr_lntstlo2s[$rrtmp_cnt] = 0.0;
-          $rr_lntsthi2s[$rrtmp_cnt] = 0.0;
-        }
-
-        $rrtmp_cnt++;
-        $gotdata = 1;
-      }
-      elsif ($_ eq "\n") {
-        last if ($gotdata == 1);
-      }
-    }
-  }
-#
-  if (/Equilibrium constants/) {
-    $line = <STDIN>;
-    $line = <STDIN>;
-    $line = <STDIN>;
-    while(<STDIN>) {
-      last if (!/^\s*(\S+)\s+(\S+)/);
-      $eqtmp[$eqtmp_cnt] = $1;
-      $eq_fr[$eqtmp_cnt] = $2;
-      $eq_lnfr[$eqtmp_cnt] = log($eq_fr[$eqtmp_cnt]);
-      $eq_invrt[$eqtmp_cnt] = 1.0/($Rconst*$eqtmp[$eqtmp_cnt]);
-      $eqtmp_cnt++;
-    }
-  }
-}
-
-# Print out rates as formatted tables, with error values if applicable
-
-if ($error_flag) {
-  # 1 std dev errors
-  if ($frtmp_cnt > 0) {
-    print "key: FORWARD_RATE1\n";
-    if ($tst_flag == 0) {
-      print "size:\n$frtmp_cnt 9\n";
-    } else {
-      print "size:\n$frtmp_cnt 5\n";
-    }
-
-    print "rowlabels:\n";
-    $icnt = 1;
-    for ($i = 0; $i < $frtmp_cnt; $i++) {
-      print "$icnt ";
-      if ($icnt % 8 == 0) {
-        print "\n";
-      }
-      $icnt++;
-    }
-
-    if ($tst_flag == 0) {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST) ln(k_TST-lower) ln(k_TST-upper) ln(k_CVT) ln(k_CVT-lower) ln(k_CVT-upper) ln(k_TST/k_CVT)\n";
-      print "values:\n";
-      for ($i=0; $i<$frtmp_cnt; $i++) {
-        print "$frtmp[$i] $fr1000tmp[$i] $fr_lntst[$i] $fr_lntstlo1s[$i] $fr_lntsthi1s[$i] $fr_lncvt[$i] $fr_lncvtlo1s[$i] $fr_lncvthi1s[$i] $fr_tstcvt[$i]\n";
-      }
-    } else {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST) ln(k_TST-lower) ln(k_TST-upper)\n";
-      print "values:\n";
-      for ($i=0; $i<$frtmp_cnt; $i++) {
-        print "$frtmp[$i] $fr1000tmp[$i] $fr_lntst[$i] $fr_lntstlo1s[$i] $fr_lntsthi1s[$i]\n";
-      }
-    }
-    print "END\n";
-  }
-
-  # Print out reverse reaction rate
-
-  if ($rrtmp_cnt > 0) {
-    print "key: REVERSE_RATE1\n";
-    if ($tst_flag == 0) {
-      print "size:\n$rrtmp_cnt 9\n";
-    } else {
-      print "size:\n$rrtmp_cnt 5\n";
-    }
-  
-    print "rowlabels:\n";
-    $icnt = 1;
-    for ($i = 0; $i < $rrtmp_cnt; $i++) {
-      print "$icnt ";
-      if ($icnt % 8 == 0) {
-        print "\n";
-      }
-      $icnt++;
-    }
-
-    if ($tst_flag == 0) {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST) ln(k_TST-lower) ln(k_TST-upper) ln(k_CVT) ln(k_CVT-lower) ln(k_CVT-upper) ln(k_TST/k_CVT)\n";
-      print "values:\n";
-      for ($i=0; $i<$rrtmp_cnt; $i++) {
-        print "$rrtmp[$i] $rr1000tmp[$i] $rr_lntst[$i] $rr_lntstlo1s[$i] $rr_lntsthi1s[$i] $rr_lncvt[$i] $rr_lncvtlo1s[$i] $rr_lncvthi1s[$i] $rr_tstcvt[$i]\n";
-      }
-    } else {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST) ln(k_TST-lower) ln(k_TST-upper)\n";
-      print "values:\n";
-      for ($i=0; $i<$rrtmp_cnt; $i++) {
-        print "$rrtmp[$i] $rr1000tmp[$i] $rr_lntst[$i] $rr_lntstlo1s[$i] $rr_lntsthi1s[$i]\n";
-      }
-    }
-    print "END\n";
-  }
-
-  # 2 std dev errors
-  if ($frtmp_cnt > 0) {
-    print "key: FORWARD_RATE2\n";
-    if ($tst_flag == 0) {
-      print "size:\n$frtmp_cnt 9\n";
-    } else {
-      print "size:\n$frtmp_cnt 5\n";
-    }
-
-    print "rowlabels:\n";
-    $icnt = 1;
-    for ($i = 0; $i < $frtmp_cnt; $i++) {
-      print "$icnt ";
-      if ($icnt % 8 == 0) {
-        print "\n";
-      }
-      $icnt++;
-    }
-
-    if ($tst_flag == 0) {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST) ln(k_TST-lower) ln(k_TST-upper) ln(k_CVT) ln(k_CVT-lower) ln(k_CVT-upper) ln(k_TST/k_CVT)\n";
-      print "values:\n";
-      for ($i=0; $i<$frtmp_cnt; $i++) {
-        print "$frtmp[$i] $fr1000tmp[$i] $fr_lntst[$i] $fr_lntstlo2s[$i] $fr_lntsthi2s[$i] $fr_lncvt[$i] $fr_lncvtlo2s[$i] $fr_lncvthi2s[$i] $fr_tstcvt[$i]\n";
-      }
-    } else {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST) ln(k_TST-lower) ln(k_TST-upper)\n";
-      print "values:\n";
-      for ($i=0; $i<$frtmp_cnt; $i++) {
-        print "$frtmp[$i] $fr1000tmp[$i] $fr_lntst[$i] $fr_lntstlo2s[$i] $fr_lntsthi2s[$i]\n";
-      }
-    }
-    print "END\n";
-  }
-
-  # Print out reverse reaction rate
-
-  if ($rrtmp_cnt > 0) {
-    print "key: REVERSE_RATE2\n";
-    if ($tst_flag == 0) {
-      print "size:\n$rrtmp_cnt 9\n";
-    } else {
-      print "size:\n$rrtmp_cnt 5\n";
-    }
-  
-    print "rowlabels:\n";
-    $icnt = 1;
-    for ($i = 0; $i < $rrtmp_cnt; $i++) {
-      print "$icnt ";
-      if ($icnt % 8 == 0) {
-        print "\n";
-      }
-      $icnt++;
-    }
-
-    if ($tst_flag == 0) {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST) ln(k_TST-lower) ln(k_TST-upper) ln(k_CVT) ln(k_CVT-lower) ln(k_CVT-upper) ln(k_TST/k_CVT)\n";
-      print "values:\n";
-      for ($i=0; $i<$rrtmp_cnt; $i++) {
-        print "$rrtmp[$i] $rr1000tmp[$i] $rr_lntst[$i] $rr_lntstlo2s[$i] $rr_lntsthi2s[$i] $rr_lncvt[$i] $rr_lncvtlo2s[$i] $rr_lncvthi2s[$i] $rr_tstcvt[$i]\n";
-      }
-    } else {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST) ln(k_TST-lower) ln(k_TST-upper)\n";
-      print "values:\n";
-      for ($i=0; $i<$rrtmp_cnt; $i++) {
-        print "$rrtmp[$i] $rr1000tmp[$i] $rr_lntst[$i] $rr_lntstlo2s[$i] $rr_lntsthi2s[$i]\n";
-      }
-    }
-    print "END\n";
-  }
-} else {
-  # no error values calculated
-
-  if ($frtmp_cnt > 0) {
-    print "key: FORWARD_RATE\n";
-    if ($tst_flag == 0) {
-      print "size:\n$frtmp_cnt 5\n";
-    } else {
-      print "size:\n$frtmp_cnt 3\n";
-    }
-
-    print "rowlabels:\n";
-    $icnt = 1;
-    for ($i = 0; $i < $frtmp_cnt; $i++) {
-      print "$icnt ";
-      if ($icnt % 8 == 0) {
-        print "\n";
-      }
-      $icnt++;
-    }
-
-    if ($tst_flag == 0) {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST) ln(k_CVT) ln(k_TST/k_CVT)\n";
-      print "values:\n";
-      for ($i=0; $i<$frtmp_cnt; $i++) {
-        print "$frtmp[$i] $fr1000tmp[$i] $fr_lntst[$i] $fr_lncvt[$i] $fr_tstcvt[$i]\n";
-      }
-    } else {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST)\n";
-      print "values:\n";
-      for ($i=0; $i<$frtmp_cnt; $i++) {
-        print "$frtmp[$i] $fr1000tmp[$i] $fr_lntst[$i]\n";
-      }
-    }
-    print "END\n";
-  }
-
-  # Print out reverse reaction rate
-
-  if ($rrtmp_cnt > 0) {
-    print "key: REVERSE_RATE\n";
-    if ($tst_flag == 0) {
-      print "size:\n$rrtmp_cnt 5\n";
-    } else {
-      print "size:\n$rrtmp_cnt 3\n";
-    }
-
-    print "rowlabels:\n";
-    $icnt = 1;
-    for ($i = 0; $i < $rrtmp_cnt; $i++) {
-      print "$icnt ";
-      if ($icnt % 8 == 0) {
-        print "\n";
-      }
-      $icnt++;
-    }
-
-    if ($tst_flag == 0) {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST) ln(k_CVT) ln(k_TST/k_CVT)\n";
-      print "values:\n";
-      for ($i=0; $i<$rrtmp_cnt; $i++) {
-        print "$rrtmp[$i] $rr1000tmp[$i] $rr_lntst[$i] $rr_lncvt[$i] $rr_tstcvt[$i]\n";
-      }
-    } else {
-      print "\ncolumnlabels:\n";
-      print "T 1000/T ln(k_TST)\n";
-      print "values:\n";
-      for ($i=0; $i<$rrtmp_cnt; $i++) {
-        print "$rrtmp[$i] $rr1000tmp[$i] $rr_lntst[$i]\n";
-      }
-    }
-    print "END\n";
-  }
-}
-
-# Print out equilibrium constants
-
-if ($eqtmp_cnt > 0) {
-  print "key: EQUILIBRIUM_CONST\n";
-  print "size:\n$eqtmp_cnt 4\n";
-
-  print "rowlabels:\n";
-  $icnt = 1;
-  for ($i = 0; $i < $eqtmp_cnt; $i++) {
-    print "$icnt ";
-    if ($icnt % 8 == 0) {
-      print "\n";
-    }
-    $icnt++;
-  }
-
-  print "\ncolumnlabels:\n";
-  print "T K_eq ln(K_eq) 1/(RT)[mol/kcal]\n";
-  print "values:\n";
-  for ($i=0; $i<$eqtmp_cnt; $i++) {
-    print "$eqtmp[$i] $eq_fr[$i] $eq_lnfr[$i] $eq_invrt[$i]\n";
-  }
-  print "END\n";
-}
-
+# One and two standard deviation errors; otherwise no error values calculated.
+for deviation in ((1, 2) if error_flag else (0,)):
+    for key, source in ((b'FORWARD_RATE', forward), (b'REVERSE_RATE', reverse)):
+        columns = [b'T', b'1000/T', b'ln(k_TST)']
+        if deviation:
+            columns += [b'ln(k_TST-lower)', b'ln(k_TST-upper)']
+        if not tst_flag:
+            columns += [b'ln(k_CVT)']
+            if deviation:
+                columns += [b'ln(k_CVT-lower)', b'ln(k_CVT-upper)']
+            columns += [b'ln(k_TST/k_CVT)']
+        rows = []
+        for row, lncvt, ratio, errors in source:
+            values = list(row)
+            if deviation:
+                values += errors[0][(deviation - 1) * 2:deviation * 2]
+            if not tst_flag:
+                values += [lncvt]
+                if deviation:
+                    values += errors[1][(deviation - 1) * 2:deviation * 2]
+                values += [ratio]
+            rows.append(values)
+        table(key + (raw(deviation) if deviation else b''), rows, columns)
+# Print equilibrium constants.
+table(b'EQUILIBRIUM_CONST', equilibrium, [b'T', b'K_eq', b'ln(K_eq)', b'1/(RT)[mol/kcal]'])

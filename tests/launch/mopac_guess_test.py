@@ -46,7 +46,7 @@ def makeDeck(work, name, guess):
                 "O 0.0 0.0 0.1173\nH 0.0 0.7572 -0.4692\nH 0.0 -0.7572 -0.4692\n")
     deck = os.path.join(folder, "deck")
     shutil.copy(os.path.join(PARSERS, "mopac.tpl"), deck)
-    subprocess.run(["perl", os.path.join(PARSERS, "ai.mopac"), "-n", "w", "-p",
+    subprocess.run([sys.executable, os.path.join(PARSERS, "ai.mopac"), "-n", "w", "-p",
                     "-f", "-t", deck], cwd=folder,
                    env=dict(os.environ, ECCE_HOME=REPO), check=True,
                    capture_output=True)

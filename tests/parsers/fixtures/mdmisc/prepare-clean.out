@@ -1,0 +1,2 @@
+ECCE-PREPARE system atoms=5913 residues=20 waters=1866 pos=5 neg=6 posname=NA negname=CL
+ECCE-PREPARE box charge0=1.000000 charge1=0 box=dodecahedron a=4.392 b=4.392 c=4.392 alpha=60.00 beta=60.00 gamma=90.00

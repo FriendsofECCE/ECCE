@@ -61,7 +61,7 @@ def deck(work, runtype, product=True):
         with open(os.path.join(work, "neb_product.xyz"), "w") as f:
             f.write("3\nproduct\n" + "\n".join(frames(XYZ)[-1]) + "\n")
     env = dict(os.environ, ECCE_HOME=REPO)
-    return subprocess.run(["perl", os.path.join(PARSERS, "ai.orca"), "-p", "-f",
+    return subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-p", "-f",
                            "-b", "-n", "w", "-t", "t.tpl"], cwd=work, env=env,
                           capture_output=True, text=True)
 

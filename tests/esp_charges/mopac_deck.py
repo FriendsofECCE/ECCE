@@ -20,7 +20,7 @@ def deck(extra):
                   "ChemSys.Multiplicity: 1"] + extra
         open(os.path.join(work, "w.param"), "w").write("\n".join(params) + "\n")
         env = dict(os.environ, ECCE_HOME=ROOT)
-        p = subprocess.run(["perl", os.path.join(PARSERS, "ai.mopac"), "-p", "-f",
+        p = subprocess.run([sys.executable, os.path.join(PARSERS, "ai.mopac"), "-p", "-f",
                             "-n", "w", "-t", "t.tpl"], cwd=work, env=env,
                            capture_output=True, text=True)
         if p.returncode:

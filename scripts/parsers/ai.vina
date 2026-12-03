@@ -292,6 +292,15 @@ sub VinaDeck {
   push(@out, "#| LIGAND_ATOMS=" . &ranges($lig));
   push(@out, "#| RECEPTOR_ATOMS=" . &ranges($rec));
   push(@out, "#| FLEXIBLE_AMIDES=" . (&flag("ES.Runtype.Vina.FlexibleAmides", 0) ? 1 : 0));
+  # DockSetupCalc stores this; the Builder's Docking Box Around Selection
+  # clears it.  Verify says so at set-up, before Launch's own box check.
+  if (&flag("ES.Runtype.Vina.BoxUnplaced", 0) && &flag("ES.Runtype.Vina.BoxAuto", 1)) {
+    print STDERR "ai.vina warning [BoxAuto]: the search box has not been placed. " .
+        "It is built around the ligand, which was set beside the receptor, not " .
+        "in its binding site, so it may hold no receptor atoms. Select the " .
+        "binding-site residues in the Builder and use Tools > Docking Box " .
+        "Around Selection.\n";
+  }
   # vina.launchpp words its box warning differently for a hand-set box.
   push(@out, "#| BOX_AUTO=" . (&flag("ES.Runtype.Vina.BoxAuto", 1) ? 1 : 0));
   # DeckWriter stores it beside the deck as the code's auxiliary input

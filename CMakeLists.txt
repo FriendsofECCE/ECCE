@@ -337,6 +337,7 @@ find_package(OpenSSL REQUIRED)
 target_link_libraries(eccecipc PUBLIC OpenSSL::SSL OpenSSL::Crypto)
 ecce_library(eccedav    src/dsm/dav)
 ecce_library(eccedsi    src/dsm/edsiimpl)
+target_link_libraries(eccedsi PUBLIC eccedock)
 ecce_library(eccefaces  src/dsm/faces)
 
 # --- src/viz -> libeccevizsg.a ---
@@ -2695,6 +2696,11 @@ add_test(NAME dock_contacts_addh COMMAND dock_contacts_addh_test ${CMAKE_SOURCE_
 # fixture is in the repository, so a run that cannot start is a failure.
 set_tests_properties(dock_contacts_addh PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockaddh;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dock-addh-home")
+add_executable(dock_setup_test tests/dock/dock_setup_test.C)
+target_link_libraries(dock_setup_test PRIVATE eccedock eccetdat ecceutil)
+add_test(NAME dock_setup COMMAND dock_setup_test ${CMAKE_SOURCE_DIR})
+set_tests_properties(dock_setup PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=docksetup;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/dock-setup-home")
 add_executable(dock_saltbridge_test tests/dock/dock_saltbridge_test.C)
 target_link_libraries(dock_saltbridge_test PRIVATE eccedock eccetdat ecceutil)
 add_test(NAME dock_saltbridge COMMAND dock_saltbridge_test ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
@@ -3329,6 +3335,31 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/run_tests.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  add_test(NAME parsers_gaussian_expt_basis
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gaussian_expt_basis_test.py)
+  set_tests_properties(parsers_gaussian_expt_basis PROPERTIES TIMEOUT 120)
+
+  foreach(_code ecceqm mopac qe orca nwchem)
+    add_test(NAME parsers_expt_${_code}_bytes
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/expt_port_test.py
+                     --code ${_code})
+    set_tests_properties(parsers_expt_${_code}_bytes PROPERTIES TIMEOUT 300)
+  endforeach()
+
+  add_test(NAME parsers_ai_inputs
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_inputs_test.py
+                   --docksplit $<TARGET_FILE:ecce-docksplit>)
+  set_tests_properties(parsers_ai_inputs PROPERTIES TIMEOUT 300)
+  add_test(NAME parsers_ai_orca
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_orca_test.py)
+  add_test(NAME parsers_ai_cpfrag
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_cpfrag_test.py)
+  set_tests_properties(parsers_ai_orca parsers_ai_cpfrag PROPERTIES TIMEOUT 300)
+  add_test(NAME parsers_ai_common
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_common_test.py)
+
   add_test(NAME parsers_ecceqm_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/ecceqm_bytes_test.py)
@@ -3344,6 +3375,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/cp2k_port_test.py)
   set_tests_properties(parsers_cp2k_port PROPERTIES TIMEOUT 300)
 
+  add_test(NAME parsers_retired_bytes
+    COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/retired_bytes_test.py)
+  set_tests_properties(parsers_retired_bytes PROPERTIES TIMEOUT 600)
+
   add_test(NAME parsers_g03_a_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g03_a_bytes_test.py)
@@ -3358,6 +3394,10 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g09_b_bytes_test.py)
   set_tests_properties(parsers_g09_b_bytes PROPERTIES TIMEOUT 600)
+
+  add_test(NAME parsers_mdmisc_port
+    COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/mdmisc_port_test.py)
+  set_tests_properties(parsers_mdmisc_port PROPERTIES TIMEOUT 600)
 
   add_test(NAME parsers_nwchem_b_port
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -6539,6 +6579,9 @@ set_tests_properties(pdbqt_formal_charge PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=dockcharge;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/pdbqt-charge-home")
 # Automatic ligand choice in ai.vina and ecce-docksplit and the atom-list checks of
 # verifyinput (#962, #963); Python checker, Perl ai.vina generator.
+add_test(NAME dock_vina_boxmark COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/dock/vina_boxmark_test.py ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR})
+set_tests_properties(dock_vina_boxmark PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME vina_autoligand COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/dock/vina_autoligand_test.py ${CMAKE_SOURCE_DIR}
   $<TARGET_FILE:ecce-docksplit>)

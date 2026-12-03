@@ -5,6 +5,7 @@
 #include "dock/PocketFinder.H"
 #include "tdat/LigandSelect.H"
 #include "viz/TranslateCmd.H"
+#include "tdat/DockSetup.H"
 #include "tdat/Residue.H"
 #include "dock/DockSplit.H"
 #include <algorithm>
@@ -304,6 +305,30 @@ void Builder::vinaDetailsChanged(const string& url, const std::map<string, strin
 }
 
 
+//  Opening a docking calculation highlights its stored ligand, selected through
+//  setSelection like the add-structure path (the viewer draws only that).
+void Builder::vinaSelectStoredLigand()
+{
+  ICalculation *ic = dynamic_cast<ICalculation*>(vinaJob());
+  SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  if (!ic || !frag) return;
+  string spec;
+  if (GUIValues *g = ic->guiparams()) {
+    spec = value(g, "ES.Runtype.Docking.LigandAtoms", "");
+    delete g;
+  }
+  vector<int> idx = LigandSelect::atomRangeIndices(spec, frag->numAtoms());
+  if (idx.empty()) return;
+  // The context is set again whenever the calculation is reopened or its tab
+  // comes back, so showing the ligand must never discard a selection the user
+  // made themselves: only an empty selection is filled in.
+  if (!frag->m_atomHighLight.empty()) return;
+  frag->m_atomHighLight.assign(idx.begin(), idx.end());
+  setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+  getViewer().refreshRenderArea();
+}
+
+
 //  Atoms [first, numAtoms) were just added to a Vina calculation: move them
 //  clear of the receptor, make them the ligand and leave them selected.
 //  Clear = just past the receptor's +x face (5 A gap), centred on it in y and
@@ -316,21 +341,15 @@ void Builder::vinaPlaceAddedLigand(int first)
   SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
   if (!ic || !frag || first <= 0 || first >= frag->numAtoms()) return;
   const int n = frag->numAtoms();
-  double rlo[3] = {1e30, 1e30, 1e30}, rhi[3] = {-1e30, -1e30, -1e30};
-  double llo[3] = {1e30, 1e30, 1e30}, lhi[3] = {-1e30, -1e30, -1e30};
-  for (int i = 0; i < n; i++) {
-    const double *p = frag->atomRef(i)->coordinates();
-    double *lo = i < first ? rlo : llo, *hi = i < first ? rhi : lhi;
-    for (int k = 0; k < 3; k++) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); }
-  }
-  const double GAP = 5.0;
+  double shift[3];
+  DockSetup::ligandShift(*frag, first, shift);
   frag->m_atomHighLight.clear();
   for (int i = first; i < n; i++) frag->m_atomHighLight.push_back(i);
   Command *cmd = new TranslateCmd("Translate", getSG());
   cmd->getParameter("apply")->setString("selected");
-  cmd->getParameter("x")->setDouble(rhi[0] + GAP - llo[0]);
-  cmd->getParameter("y")->setDouble((rlo[1] + rhi[1]) / 2 - (llo[1] + lhi[1]) / 2);
-  cmd->getParameter("z")->setDouble((rlo[2] + rhi[2]) / 2 - (llo[2] + lhi[2]) / 2);
+  cmd->getParameter("x")->setDouble(shift[0]);
+  cmd->getParameter("y")->setDouble(shift[1]);
+  cmd->getParameter("z")->setDouble(shift[2]);
   execute(cmd);
   // execute() may leave the selection as the command found it; set it again.
   // m_atomHighLight alone draws nothing -- the viewer draws the Open
@@ -377,6 +396,7 @@ string Builder::commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g,
   snprintf(buf, sizeof buf, "%.1f", box.margin);
   store(g, "ES.Runtype.Vina.BoxMargin", buf, "float_input", "A");
   store(g, "ES.Runtype.Vina.BoxAuto", "0", "toggle_input", "");
+  store(g, "ES.Runtype.Vina.BoxUnplaced", "0", "toggle_input", "");
   const bool ok = ic->guiparams(g);
   delete g;
   if (!ok) return "the box could not be stored with the calculation";

@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Purpose:
@@ -11,7 +11,7 @@
 #   is checked against a short whitelist and a bad one stops the launch.
 #
 #   Input (stdin) is either KEY=value lines (tests, hand-made recipes) or
-#   the task model XML.  Both front ends fill the same %R; only read_xml
+#   the task model XML.  Both front ends fill the same R; only read_xml
 #   knows the model's element names.
 #
 # Keys: SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN NEUT PNAME NNAME
@@ -21,103 +21,90 @@
 #
 ###############################################################################
 
-use strict;
+import sys
+from md_parse import WS, match, num, raw, write
 
-my %DEFAULT = (SOURCE => "protein", FF => "amber99sb-ildn", WATER => "tip3p",
-               HIS => "auto", IGNH => 1, MERGE => 1, BOX => "dodecahedron",
-               DIST => 1.0, CENTER => "", SIZE => "", CONC => 0.15, RMIN => 0.6, PNAME => "NA", NNAME => "CL", NEUT => 1);
+DEFAULT = dict(SOURCE=b'protein', FF=b'amber99sb-ildn', WATER=b'tip3p', HIS=b'auto',
+               IGNH=b'1', MERGE=b'1', BOX=b'dodecahedron', DIST=b'1', CENTER=b'',
+               SIZE=b'', CONC=b'0.15', RMIN=b'0.6', PNAME=b'NA', NNAME=b'CL', NEUT=b'1')
+# SOURCE=minff: topology and structure were built on the client and staged;
+# FF, HIS, IGNH, MERGE and BOX do not apply. DIST adds water above the mineral
+# (0 keeps its cell). PNAME names an ions.itp ion, PQ is derived here.
+MINFF_DEFAULT = dict(WATER=b'opc3', DIST=b'0', CONC=b'0', PNAME=b'Na', NNAME=b'Cl')
+MINFF_POS = {k.encode('ascii'): q for q, names in (
+    (1, 'Li Na K Rb Cs Cu+'), (2, 'Mg Ca Sr Ba Mn Ni Zn Cd Fe2+ Co2+ Cu2+'),
+    (3, 'Al3+ Fe3+ Cr3+ La3+')) for k in names.split(' ')}
+MINFF_NEG = (b'F', b'Cl', b'Br', b'I')
+MINFF_WATER = sorted(b'opc3 opc spc spce tip3p tip3p-fb tip4p-fb tip4pew'.split(b' '))
+R = {}
 
-# SOURCE=minff: the topology and structure were built on the client
-# (scripts/minff_topology.py) and are staged, so FF, HIS, IGNH, MERGE and BOX
-# do not apply.  WATER is then MINFF's water model, DIST the water layer
-# added above the mineral (0 = keep its cell), PNAME a counter-ion of MINFF's
-# ions.itp and PQ its charge, derived here.
-my %MINFF_DEFAULT = (WATER => "opc3", DIST => 0, CONC => 0, PNAME => "Na", NNAME => "Cl");
-my %MINFF_POS = (Li => 1, Na => 1, K => 1, Rb => 1, Cs => 1, "Cu+" => 1,
-                 Mg => 2, Ca => 2, Sr => 2, Ba => 2, Mn => 2, Ni => 2, Zn => 2,
-                 Cd => 2, "Fe2+" => 2, "Co2+" => 2, "Cu2+" => 2,
-                 "Al3+" => 3, "Fe3+" => 3, "Cr3+" => 3, "La3+" => 3);
-my %MINFF_NEG = (F => 1, Cl => 1, Br => 1, I => 1);
-my %MINFF_WATER = map { $_ => 1 } qw(opc3 opc spc spce tip3p tip3p-fb tip4p-fb tip4pew);
+def die(message):
+    sys.stderr.buffer.write(b'md.gmxprep: ' + message + b'\n')
+    sys.exit(255)
 
-my %R;
+# GromacsPrepareModelXMLizer's elements; an empty value keeps the default.
+XMLKEY = dict(zip(b'Source ForceField WaterModel Histidine IgnoreHydrogens MergeChains BoxType BoxDistance BoxCenter BoxSize IonConcentration IonMinDistance PositiveIon NegativeIon Neutralise'.split(b' '),
+                  'SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN PNAME NNAME NEUT'.split(' ')))
+data = sys.stdin.buffer.read()
+if match(rb'^\s*<', data):
+    if b'<GromacsPrepareModel>' not in data:
+        die(b'not a GromacsPrepareModel document.')
+    for line in data.split(b'\n'):
+        m = match(rb'^\s*<([A-Za-z]+)>\s*([^<]*?)\s*</\1>\s*$', line)
+        if m and m[1] in XMLKEY:
+            R[XMLKEY[m[1]]] = m[2]
+else:
+    for line in data.split(b'\n'):
+        line = line.strip(WS)
+        if not line or line.startswith(b'#'):
+            continue
+        m = match(rb'^([A-Z]+)=(.*)$', line)
+        if not m:
+            die(b'not a KEY=value line: ' + line)
+        key = m[1].decode('ascii')
+        if key not in DEFAULT:
+            die(b'unknown key ' + m[1])
+        R[key] = m[2]
+if R.get('SOURCE') == b'minff':
+    for key, value in MINFF_DEFAULT.items():
+        if not R.get(key):
+            R[key] = value
+for key, value in DEFAULT.items():
+    if not R.get(key):
+        R[key] = value
 
-sub read_kv {
-  my ($text) = @_;
-  foreach my $line (split(/\n/, $text)) {
-    $line =~ s/^\s+|\s+$//g;
-    next if ($line eq "" || $line =~ /^#/);
-    die "md.gmxprep: not a KEY=value line: $line\n" if ($line !~ /^([A-Z]+)=(.*)$/);
-    die "md.gmxprep: unknown key $1\n" if (!exists($DEFAULT{$1}));
-    $R{$1} = $2;
-  }
-}
+def need(key, pattern, what):
+    if not match(pattern, R[key]):
+        die(key.encode('ascii') + b'=' + R[key] + b' is not ' + what + b'.')
 
-# GromacsPrepareModelXMLizer's elements; one without a value keeps the default.
-my %XMLKEY = (Source => "SOURCE", ForceField => "FF", WaterModel => "WATER",
-              Histidine => "HIS", IgnoreHydrogens => "IGNH",
-              MergeChains => "MERGE", BoxType => "BOX", BoxDistance => "DIST", BoxCenter => "CENTER",
-              BoxSize => "SIZE",
-              IonConcentration => "CONC", IonMinDistance => "RMIN", PositiveIon => "PNAME",
-              NegativeIon => "NNAME", Neutralise => "NEUT");
-sub read_xml {
-  my ($text) = @_;
-  die "md.gmxprep: not a GromacsPrepareModel document.\n"
-    if ($text !~ /<GromacsPrepareModel>/);
-  foreach my $line (split(/\n/, $text)) {
-    if ($line =~ /^\s*<([A-Za-z]+)>\s*([^<]*?)\s*<\/\1>\s*$/ && exists($XMLKEY{$1})) {
-      $R{$XMLKEY{$1}} = $2;
-    }
-  }
-}
-
-my $in = do { local $/; <STDIN> };
-if ($in =~ /^\s*</) { read_xml($in); } else { read_kv($in); }
-
-if (($R{SOURCE} || "") eq "minff") {
-  foreach my $k (keys %MINFF_DEFAULT) {
-    $R{$k} = $MINFF_DEFAULT{$k} if (!defined($R{$k}) || $R{$k} eq "");
-  }
-}
-foreach my $k (keys %DEFAULT) {
-  $R{$k} = $DEFAULT{$k} if (!defined($R{$k}) || $R{$k} eq "");
-}
-
-sub need {
-  my ($k, $ok, $what) = @_;
-  die "md.gmxprep: $k=$R{$k} is not $what.\n" if ($R{$k} !~ $ok);
-}
-need("SOURCE", qr/^(protein|minff)$/, "a source this version prepares (protein, minff)");
-my $minff = ($R{SOURCE} eq "minff");
-need("FF",     qr/^[A-Za-z0-9][A-Za-z0-9_.+-]*$/, "a force field directory name");
-need("WATER",  qr/^[a-z0-9-]+$/, "a water model name");
-if ($minff) {
-  die "md.gmxprep: WATER=$R{WATER} is not a MINFF water model (" .
-      join(", ", sort keys %MINFF_WATER) . ").\n" if (!$MINFF_WATER{$R{WATER}});
-  die "md.gmxprep: PNAME=$R{PNAME} is not a positive ion of MINFF's ions.itp.\n"
-    if (!$MINFF_POS{$R{PNAME}});
-  die "md.gmxprep: NNAME=$R{NNAME} is not a negative ion of MINFF's ions.itp.\n"
-    if (!$MINFF_NEG{$R{NNAME}});
-  $R{PQ} = $MINFF_POS{$R{PNAME}};
-} else {
-  $R{PQ} = 1;
-}
-need("HIS",    qr/^auto$/, "auto (pdb2gmx chooses the histidine states)");
-need("IGNH",   qr/^[01]$/, "0 or 1");
-need("MERGE",  qr/^[01]$/, "0 or 1");
-need("BOX",    qr/^(cubic|dodecahedron|octahedron|triclinic)$/, "a box type");
-need("DIST",   qr/^\d+(\.\d+)?$/, "a distance in nm");
-need("CENTER", qr/^(|-?\d+(\.\d+)?( +-?\d+(\.\d+)?){2})$/, "empty (box centre) or three coordinates in nm");
-need("SIZE",   qr/^(|\d+(\.\d+)?( +\d+(\.\d+)?){2})$/, "empty (sized by DIST) or three box lengths in nm");
-need("CONC",   qr/^\d+(\.\d+)?$/, "a concentration in mol/L (0 neutralises only)");
-need("RMIN",   qr/^\d+(\.\d+)?$/, "a distance in nm (genion -rmin)");
-need("NEUT",   qr/^[01]$/, "0 or 1");
-need("PNAME",  qr/^[A-Za-z0-9+-]+$/, "an ion name");
-need("NNAME",  qr/^[A-Za-z0-9+-]+$/, "an ion name");
-die "md.gmxprep: DIST=$R{DIST} must be above 0.\n" if ($R{DIST} <= 0 && !$minff);
-
-print "# ECCE GROMACS prepare recipe\n";
-foreach my $k (qw(SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN NEUT PNAME NNAME PQ)) {
-  print "$k=$R{$k}\n";
-}
-exit(0);
+need('SOURCE', rb'^(protein|minff)$', b'a source this version prepares (protein, minff)')
+minff = R['SOURCE'] == b'minff'
+need('FF', rb'^[A-Za-z0-9][A-Za-z0-9_.+-]*$', b'a force field directory name')
+need('WATER', rb'^[a-z0-9-]+$', b'a water model name')
+if minff:
+    if R['WATER'] not in MINFF_WATER:
+        die(b'WATER=' + R['WATER'] + b' is not a MINFF water model (' + b', '.join(MINFF_WATER) + b').')
+    if R['PNAME'] not in MINFF_POS:
+        die(b'PNAME=' + R['PNAME'] + b" is not a positive ion of MINFF's ions.itp.")
+    if R['NNAME'] not in MINFF_NEG:
+        die(b'NNAME=' + R['NNAME'] + b" is not a negative ion of MINFF's ions.itp.")
+    R['PQ'] = raw(MINFF_POS[R['PNAME']])
+else:
+    R['PQ'] = b'1'
+need('HIS', rb'^auto$', b'auto (pdb2gmx chooses the histidine states)')
+need('IGNH', rb'^[01]$', b'0 or 1')
+need('MERGE', rb'^[01]$', b'0 or 1')
+need('BOX', rb'^(cubic|dodecahedron|octahedron|triclinic)$', b'a box type')
+need('DIST', rb'^\d+(\.\d+)?$', b'a distance in nm')
+need('CENTER', rb'^(|-?\d+(\.\d+)?( +-?\d+(\.\d+)?){2})$', b'empty (box centre) or three coordinates in nm')
+need('SIZE', rb'^(|\d+(\.\d+)?( +\d+(\.\d+)?){2})$', b'empty (sized by DIST) or three box lengths in nm')
+need('CONC', rb'^\d+(\.\d+)?$', b'a concentration in mol/L (0 neutralises only)')
+need('RMIN', rb'^\d+(\.\d+)?$', b'a distance in nm (genion -rmin)')
+need('NEUT', rb'^[01]$', b'0 or 1')
+need('PNAME', rb'^[A-Za-z0-9+-]+$', b'an ion name')
+need('NNAME', rb'^[A-Za-z0-9+-]+$', b'an ion name')
+if num(R['DIST']) <= 0 and not minff:
+    die(b'DIST=' + R['DIST'] + b' must be above 0.')
+write(b'# ECCE GROMACS prepare recipe\n')
+for key in 'SOURCE FF WATER HIS IGNH MERGE BOX DIST CENTER SIZE CONC RMIN NEUT PNAME NNAME PQ'.split(' '):
+    write(key.encode('ascii') + b'=' + R[key] + b'\n')

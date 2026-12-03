@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 # FILENAME:  ORCA.expt
 #
@@ -28,424 +28,291 @@
 # blocks, not written from documentation alone.
 #
 ###############################################################################
+import os
+import re
+import sys
 
-use Getopt::Std;
+from xtb_parse import configure_streams, options
+from nwchem_parse import match, numeric
+from wrORCAGBS import NameToBasis
 
 # The editor's names for ORCA's convergence keywords (orcatheory.dlg).
-%convName = (LOOSE => "Loose", TIGHT => "Tight", VERYTIGHT => "Very Tight");
+CONV = {b'LOOSE': b'Loose', b'TIGHT': b'Tight', b'VERYTIGHT': b'Very Tight'}
+BASIS = {v.upper().encode('ascii'): k.encode('ascii') for k, v in NameToBasis.items()}
 
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "wrORCAGBS.pm";  # for %NameToBasis / setupBasisTranslation
 
-$| = 1;
+def usage():
+    print("Usage: ORCA.expt <outfile>\nOptions:    -h        this help\n"
+          "            -v        version")
+    sys.exit(0)
 
-&getopts(':hv');
-&handle_options;
 
-if ($#ARGV != 0) {
-  &usage;
-}
+def blocks(echo, state):
+    # %geom and %irc settings that have an editor key (orcaruntype.dlg).
+    block = b''
+    for line in echo:
+        if match(rb'^\s*!', line):
+            continue
+        found = match(rb'^\s*%\s*(\w+)', line)
+        if found:
+            block = found[1].lower()
+        text = re.sub(rb'^\s*%\s*\w+', b'', line, flags=re.ASCII)
+        one_line = match(rb'^\s*%.*\bend\s*$', line, re.I)
+        if block == b'geom':
+            if match(rb'\bCalc_Hess\s+true\b', text, re.I):
+                state['initHess'] = b'Calculate'
+            found = match(rb'\bRecalc_Hess\s+(\d+)', text, re.I)
+            if found:
+                state['recalcHess'] = found[1]
+            # "%geom Convergence tight" is the same setting as TightOpt.
+            found = match(rb'\bConvergence\s+(loose|tight|verytight)\b', text, re.I)
+            if state.get('geomConv') is None and found:
+                state['geomConv'] = CONV.get(found[1].upper())
+        elif block == b'irc':
+            found = match(rb'\bMaxIter\s+(\d+)', text, re.I)
+            if found:
+                state['ircMaxIter'] = found[1]
+            found = match(rb'\bDirection\s+(both|forward|backward)\b', text, re.I)
+            if found:
+                state['ircDirection'] = found[1].lower().capitalize()
+            found = match(rb'\bInitHess\s+(calc_numfreq|calc_anfreq)\b', text, re.I)
+            if found:
+                state['ircInitHess'] = b'Numerical' if found[1].lower() == b'calc_numfreq' else b'Analytic'
+        if one_line or match(rb'^\s*end\s*$', line, re.I):
+            block = b''
 
-&setupBasisTranslation;
-foreach my $ecceName (keys %NameToBasis) {
-  $BasisToName{uc($NameToBasis{$ecceName})} = $ecceName;
-}
 
-open(INPUT, $ARGV[0]) || die "Can't locate log file $ARGV[0]";
-&getVersion;
-&getInputEcho;
-&parseKeywordLine;
-&getChargeAndMultiplicity;
-&getMolecule;
-if (!defined($molecule)) {
-  # Same refusal as Gaussian-16.expt: an empty .frag would only turn into
-  # an opaque "Unable to import chemical system" on the client.
-  print "No molecular geometry found in $ARGV[0]\n";
-  exit(1);
-}
-# Bare HF or a functional alone: ORCA runs a non-singlet unrestricted.
-if ($restrictionFromMult && defined($multiplicity) && $multiplicity > 1) {
-  $theory = ($theoryCat eq "DFT") ? "UDFT" : "UHF";
-}
-&writeDictAndMVM($ARGV[0]);
-exit(0);
+def keywords(echo, state):
+    # Decode the "!" lines; unknown methods and runtypes stay undefined.
+    kwline = b' '.join(re.sub(rb'^\s*!\s*', b'', line, flags=re.ASCII)
+                       for line in echo if match(rb'^\s*!', line))
+    if not kwline:
+        return
+    xc = {x: x for x in (b'B3LYP', b'PBE0', b'PBE', b'BP86', b'BLYP', b'TPSS', b'M06L', b'M06')}
+    # Recognized NEB/SCANTS must not silently fall through to Energy.
+    # NMR is Magnetic; the list is deliberately short, not exhaustive.
+    # The -3c composites fix their own basis (orcatheory.py COMPOSITES_3C).
+    # Names follow ORCA 6's composite-methods table; absent library bases stay unset.
+    composites = {b'R2SCAN-3C': (b'r2SCAN-3c', b'DFT', b'def2-mTZVPP'),
+                  b'B97-3C': (b'B97-3c', b'DFT', b'def2-mTZVP'),
+                  b'PBEH-3C': (b'PBEh-3c', b'DFT', b'def2-mSVP'),
+                  b'WB97X-3C': (b'wB97X-3c', b'DFT', b'vDZP'),
+                  b'HF-3C': (b'HF-3c', b'SCF', b'MINIX')}
+    saw = set()
+    composite = None
+    cc = None
+    for tok in kwline.split():
+        upper = tok.upper()
+        # RHF is accepted too: external jobs need not use ai.orca's bare HF.
+        if upper in (b'HF', b'RHF'):
+            saw.add(b'HF')
+        elif upper in (b'CCSD', b'CCSD(T)'):
+            cc = upper
+        elif upper in (b'UHF', b'RKS', b'UKS'):
+            saw.add(upper)
+        elif upper in (b'RIJCOSX', b'RIJONX'):
+            state['riMode'] = upper
+        elif upper == b'NORI':
+            state['riMode'] = b'None'
+        elif upper in (b'DEF2/J', b'DEF2/JK', b'SARC/J'):
+            state['riAuxBasis'] = {b'DEF2/J': b'def2/J', b'DEF2/JK': b'def2/JK', b'SARC/J': b'SARC/J'}[upper]
+        elif upper in composites:
+            composite = composites[upper]
+        elif upper in xc:
+            state['xcFunctional'] = xc[upper]
+        # ORCA keywords ignore case; B88 Raman needs NumFreq.
+        elif match(rb'^(LOOSE|NORMAL|TIGHT|VERYTIGHT)?OPT$', upper):
+            saw.add(b'OPT')
+            found = match(rb'^(LOOSE|NORMAL|TIGHT|VERYTIGHT)?OPT$', upper)
+            if found[1] in CONV:
+                state['geomConv'] = CONV[found[1]]
+        elif upper == b'OPTTS':
+            saw.update((b'OPT', b'TS'))
+        elif match(rb'^(LOOSE|NORMAL|TIGHT|VERYTIGHT)SCF$', upper):
+            state['scfConv'] = CONV.get(match(rb'^(LOOSE|NORMAL|TIGHT|VERYTIGHT)SCF$', upper)[1])
+        elif upper in (b'D3BJ', b'D4', b'D3ZERO', b'D3'):
+            state['dispersion'] = b'D3(0)' if upper in (b'D3ZERO', b'D3') else upper
+        elif match(rb'^DEFGRID([123])$', upper):
+            state['grid'] = b'DefGrid' + match(rb'^DEFGRID([123])$', upper)[1]
+        elif match(rb'^(NUM|AN)?FREQ$', upper):
+            saw.add(b'FREQ')
+        elif upper in (b'ENGRAD', b'NMR', b'IRC', b'NEB-TS', b'NEB', b'SCANTS'):
+            saw.add(upper)
+        # Only known library names qualify; performance/auxiliary keywords
+        # after a basis must not overwrite and erase its assignment.
+        elif upper in BASIS:
+            state['basisName'] = tok
+    # Effective output auxiliary settings win even when ORCA chose them.
+    if 'reportedAuxBasis' in state:
+        state['riAuxBasis'] = state['reportedAuxBasis']
+    # Printed basis wins over a composite's implied basis.
+    if 'basisName' not in state and state.get('reportedBasis', b'').upper() in BASIS:
+        state['basisName'] = state['reportedBasis']
+    if composite:
+        name, category, basis = composite
+        if 'basisName' not in state and basis.upper() in BASIS:
+            state['basisName'] = basis
+        if category == b'DFT' and 'xcFunctional' not in state:
+            state['xcFunctional'] = name
+        if category == b'SCF':
+            saw.add(b'HF')
+    if cc:
+        state.update(theoryCat=b'CC', theory=cc)
+    elif b'UKS' in saw or b'RKS' in saw:
+        state.update(theoryCat=b'DFT', theory=b'UDFT' if b'UKS' in saw else b'RDFT')
+    elif b'UHF' in saw:
+        state.update(theoryCat=b'SCF', theory=b'UHF')
+    elif b'HF' in saw:
+        state.update(theoryCat=b'SCF', theory=b'RHF', restrictionFromMult=True)
+    elif 'xcFunctional' in state:
+        # Bare functional: restricted for singlets, unrestricted otherwise.
+        state.update(theoryCat=b'DFT', theory=b'RDFT', restrictionFromMult=True)
+    state['searchTS'] = b'TS' in saw
+    blocks(echo, state)
+    if b'NEB-TS' in saw:
+        state['runType'] = b'Transition State (NEB-TS)' + (b' + Frequencies' if b'FREQ' in saw else b'')
+    elif b'OPT' in saw and b'FREQ' in saw:
+        state['runType'] = b'GeoVib'
+    else:
+        state['runType'] = next((value for token, value in ((b'OPT', b'Geometry'), (b'FREQ', b'Vibration'),
+                               (b'ENGRAD', b'Gradient'), (b'NMR', b'Magnetic'), (b'IRC', b'IRC')) if token in saw),
+                               None if saw.intersection((b'NEB', b'SCANTS')) else b'Energy')
 
-###############################################################################
-# Program Version 6.1.1  -  RELEASE   -
-###############################################################################
-sub getVersion {
-  while (<INPUT>) {
-    if (/Program Version\s+(\S+)/) {
-      $version = $1;
-      last;
-    }
-  }
-}
 
-###############################################################################
-# ================================================================================
-#                                       INPUT FILE
-# ================================================================================
-# NAME = h2o.inp
-# |  1> ! HF STO-3G Opt Freq
-# |  2>
-# |  3> * xyz 0 1
-# |  4> O   0.000000   0.000000   0.000000
-# ...
-# |  9>                          ****END OF INPUT****
-###############################################################################
-sub getInputEcho {
-  while (<INPUT>) {
-    # Printed before the echo; names the basis however it was given
-    # (keyword line or %basis block).
-    $reportedBasis = $1 if (/^Your calculation utilizes the basis:\s*(\S+)/);
-    $reportedAuxBasis = $1
-      if (/^Your calculation utilizes the auxiliary basis:\s*(\S+)/);
-    last if (/^\s*INPUT FILE\s*$/);
-  }
-  $_ = <INPUT>;  # ====... line
-  $_ = <INPUT>;  # NAME = ...
-  @inputEchoLines = ();
-  while (<INPUT>) {
-    last if (/END OF INPUT/);
-    if (/^\|\s*\d+>\s?(.*)$/) {
-      push(@inputEchoLines, $1);
-    }
-  }
-}
-
-###############################################################################
-# Decode the "! <keywords>" line into Category/Theory/RunType/basis name.
-# Only recognizes the vocabulary ai.orca itself generates -- anything else
-# (MP2/CC/CI methods, other DFT functionals, other runtypes) is left
-# undefined rather than guessed at.
-###############################################################################
-sub parseKeywordLine {
-  my $kwline = join(" ", map { s/^\s*!\s*//r }
-                          grep(/^\s*!/, @inputEchoLines));
-  return if ($kwline eq "");
-  my @tokens = split(/\s+/, $kwline);
-
-  my %xcFunctionals = map { uc($_) => $_ }
-                      ("B3LYP","PBE0","PBE","BP86","BLYP","TPSS","M06L","M06");
-
-  # Recognized-but-out-of-reduced-scope runtype keywords: seeing one of
-  # these must NOT fall through to the Energy default below (that was
-  # the actual bug -- an IRC or NMR job was silently mislabeled
-  # "RunType: Energy" instead of either being recognized properly or
-  # left blank). NMR is now handled properly (-> Magnetic); this list
-  # is deliberately short (just what's been tested) and not exhaustive
-  # of every ORCA runtype keyword.
-  # The -3c composites fix their own basis (orcatheory.py COMPOSITES_3C).
-  # Names as in the ORCA 6 manual's composite-methods table, not checked
-  # against the manual text here; a basis the ECCE library lacks is left unset.
-  my %composites = ("R2SCAN-3C" => ["r2SCAN-3c", "DFT", "def2-mTZVPP"],
-                    "B97-3C"    => ["B97-3c",    "DFT", "def2-mTZVP"],
-                    "PBEH-3C"   => ["PBEh-3c",   "DFT", "def2-mSVP"],
-                    "WB97X-3C"  => ["wB97X-3c",  "DFT", "vDZP"],
-                    "HF-3C"     => ["HF-3c",     "SCF", "MINIX"]);
-  my ($compositeName, $compositeCat, $compositeBasis);
-
-  my %unsupportedRuntypeTokens = map { $_ => 1 } ("NEB","SCANTS");
-
-  my ($sawHF, $sawUHF, $sawRKS, $sawUKS, $sawCC,
-      $sawOpt, $sawFreq, $sawEnGrad, $sawNMR, $sawIRC, $sawNebTS, $sawUnsupportedRuntype);
-  foreach my $tok (@tokens) {
-    my $ucTok = uc($tok);
-    # RHF as well as HF: ai.orca only ever emits bare "HF" for a
-    # closed-shell job, which is what the comment above means by "the
-    # vocabulary ai.orca itself generates" -- but ORCA accepts RHF too and
-    # people write it, and an imported job is by definition one ECCE did
-    # not generate. Without this, a perfectly ordinary "! RHF STO-3G Opt
-    # Freq" run imported with no Category and no Theory at all.
-    if ($ucTok eq "HF" || $ucTok eq "RHF") { $sawHF = 1; }
-    elsif ($ucTok eq "UHF") { $sawUHF = 1; }
-    elsif ($ucTok eq "CCSD" || $ucTok eq "CCSD(T)") { $sawCC = $tok; }
-    elsif ($ucTok eq "RKS") { $sawRKS = 1; }
-    elsif ($ucTok eq "UKS") { $sawUKS = 1; }
-    elsif ($ucTok eq "RIJCOSX" || $ucTok eq "RIJONX") { $riMode = $ucTok; }
-    elsif ($ucTok eq "NORI") { $riMode = "None"; }
-    elsif ($ucTok eq "DEF2/J") { $riAuxBasis = "def2/J"; }
-    elsif ($ucTok eq "DEF2/JK") { $riAuxBasis = "def2/JK"; }
-    elsif ($ucTok eq "SARC/J") { $riAuxBasis = "SARC/J"; }
-    elsif (exists($composites{$ucTok})) {
-      ($compositeName, $compositeCat, $compositeBasis) = @{$composites{$ucTok}};
-    }
-    elsif (exists($xcFunctionals{$ucTok})) { $xcFunctional = $xcFunctionals{$ucTok}; }
-    # ORCA keywords ignore case, and Raman with B88 functionals needs NumFreq.
-    elsif ($ucTok =~ /^(LOOSE|NORMAL|TIGHT|VERYTIGHT)?OPT$/) {
-      $sawOpt = 1;
-      $geomConv = $convName{$1} if (defined($1) && exists($convName{$1}));
-    }
-    elsif ($ucTok eq "OPTTS") { $sawOpt = 1; $sawTS = 1; }
-    elsif ($ucTok =~ /^(LOOSE|NORMAL|TIGHT|VERYTIGHT)SCF$/) {
-      $scfConv = $convName{$1};
-    }
-    elsif ($ucTok eq "D3BJ") { $dispersion = "D3BJ"; }
-    elsif ($ucTok eq "D3ZERO" || $ucTok eq "D3") { $dispersion = "D3(0)"; }
-    elsif ($ucTok eq "D4") { $dispersion = "D4"; }
-    elsif ($ucTok =~ /^DEFGRID([123])$/) { $grid = "DefGrid$1"; }
-    elsif ($ucTok =~ /^(NUM|AN)?FREQ$/) { $sawFreq = 1; }
-    elsif ($ucTok eq "ENGRAD") { $sawEnGrad = 1; }
-    elsif ($ucTok eq "NMR") { $sawNMR = 1; }
-    elsif ($ucTok eq "IRC") { $sawIRC = 1; }
-    elsif ($ucTok eq "NEB-TS") { $sawNebTS = 1; }
-    elsif (exists($unsupportedRuntypeTokens{$ucTok})) { $sawUnsupportedRuntype = 1; }
-    # Any other token is either a basis name or an auxiliary/
-    # performance keyword (RIJCOSX, def2/J, TightSCF, ...) that ORCA
-    # jobs commonly carry -- only accept it as the basis name if it's
-    # actually a known library name, so e.g. "TightSCF" appearing after
-    # the real basis name can't silently overwrite it and wipe out the
-    # whole basis assignment on import (confirmed happening before this
-    # fix, 2026-09-06 session).
-    elsif (exists($BasisToName{$ucTok})) { $basisName = $tok; }
-  }
-  # The output records the effective auxiliary basis even when ORCA chose it.
-  $riAuxBasis = $reportedAuxBasis if (defined($reportedAuxBasis));
-  $basisName = $reportedBasis
-    if (!defined($basisName) && defined($reportedBasis) &&
-        exists($BasisToName{uc($reportedBasis)}));
-
-  # The printed basis wins; the composite's implied one is the fallback.
-  $basisName = $compositeBasis
-    if (!defined($basisName) && defined($compositeBasis) &&
-        exists($BasisToName{uc($compositeBasis)}));
-  $xcFunctional = $compositeName
-    if (defined($compositeName) && $compositeCat eq "DFT" &&
-        !defined($xcFunctional));
-  $sawHF = 1 if (defined($compositeName) && $compositeCat eq "SCF");
-
-  if ($sawCC) {
-    $theoryCat = "CC";
-    $theory = uc($sawCC);
-  } elsif ($sawUKS || $sawRKS) {
-    $theoryCat = "DFT";
-    $theory = $sawUKS ? "UDFT" : "RDFT";
-  } elsif ($sawUHF) {
-    $theoryCat = "SCF";
-    $theory = "UHF";
-  } elsif ($sawHF) {
-    $theoryCat = "SCF";
-    $theory = "RHF";
-    $restrictionFromMult = 1;
-  } elsif (defined($xcFunctional)) {
-    # "! B3LYP ..." without RKS/UKS: ORCA picks restricted for a singlet,
-    # unrestricted otherwise; settled once the multiplicity is known.
-    $theoryCat = "DFT";
-    $theory = "RDFT";
-    $restrictionFromMult = 1;
-  }
-
-  $searchTS = $sawTS ? 1 : 0;
-  parseBlocks();
-
-  if ($sawNebTS) {
-    $runType = $sawFreq ? "Transition State (NEB-TS) + Frequencies"
-                        : "Transition State (NEB-TS)";
-  }
-  elsif ($sawOpt && $sawFreq) { $runType = "GeoVib"; }
-  elsif ($sawOpt) { $runType = "Geometry"; }
-  elsif ($sawFreq) { $runType = "Vibration"; }
-  elsif ($sawEnGrad) { $runType = "Gradient"; }
-  elsif ($sawNMR) { $runType = "Magnetic"; }
-  elsif ($sawIRC) { $runType = "IRC"; }
-  elsif ($sawUnsupportedRuntype) { $runType = undef; }
-  else { $runType = "Energy"; }
-}
-
-###############################################################################
-# %geom and %irc settings that have an editor key (orcaruntype.dlg).
-###############################################################################
-sub parseBlocks {
-  my $block = "";
-  foreach my $line (@inputEchoLines) {
-    next if ($line =~ /^\s*!/);
-    $block = lc($1) if ($line =~ /^\s*%\s*(\w+)/);
-    my $text = $line;
-    $text =~ s/^\s*%\s*\w+//;
-    my $oneLine = ($line =~ /^\s*%.*\bend\s*$/i);
-    if ($block eq "geom") {
-      $initHess = "Calculate" if ($text =~ /\bCalc_Hess\s+true\b/i);
-      $recalcHess = $1 if ($text =~ /\bRecalc_Hess\s+(\d+)/i);
-      # "%geom Convergence tight" is the same setting as the TightOpt keyword.
-      $geomConv = $convName{uc($1)}
-        if (!defined($geomConv) && $text =~ /\bConvergence\s+(loose|tight|verytight)\b/i);
-    } elsif ($block eq "irc") {
-      $ircMaxIter = $1 if ($text =~ /\bMaxIter\s+(\d+)/i);
-      $ircDirection = ucfirst(lc($1))
-        if ($text =~ /\bDirection\s+(both|forward|backward)\b/i);
-      $ircInitHess = ($1 =~ /^calc_numfreq$/i) ? "Numerical" : "Analytic"
-        if ($text =~ /\bInitHess\s+(calc_numfreq|calc_anfreq)\b/i);
-    }
-    $block = "" if ($oneLine || $line =~ /^\s*end\s*$/i);
-  }
-}
-
-###############################################################################
-# "* xyz <charge> <multiplicity>" line from the input echo
-###############################################################################
-sub getChargeAndMultiplicity {
-  my ($xyzline) = grep(/^\*\s*xyz/i, @inputEchoLines);
-  return if (!defined($xyzline));
-  if ($xyzline =~ /^\*\s*xyz\s+(-?\d+)\s+(\d+)/i) {
-    $charge = $1;
-    $multiplicity = $2;
-  }
-}
-
-###############################################################################
-# Use the LAST "CARTESIAN COORDINATES (ANGSTROEM)" block in the file as the
-# geometry -- for a geometry optimization this is the converged structure;
-# for a single point it is (and, checked against real output, always is)
-# the only such block ORCA prints.
-###############################################################################
-sub getMolecule {
-  my @atoms;
-  my ($symGroup, $thermoGroup);
-  while (<INPUT>) {
-    # What ORCA ran with, from its SCF settings; these win over the
-    # input echo, which "* xyzfile" or "%coords" leave without them.
-    if (/^\s*Total Charge\s+Charge\s+\.+\s+(-?\d+)/) { $charge = $1; }
-    if (/^\s*Multiplicity\s+Mult\s+\.+\s+(\d+)/) { $multiplicity = $1; }
-    # ORCA may enable RI without a keyword, so use the effective SCF settings.
-    if (/^\s*RI-approximation to the Coulomb term is turned on/) {
-      $riMode = "RIJONX";
-    }
-    if (/^\s*RIJ-COSX\b.*\.+\s+on\s*$/) { $riMode = "RIJCOSX"; }
-    # The molecule's point group: "Auto-detected point group .... D6h"
-    # with UseSym, else the thermochemistry's "Point Group:  C2v, ...".
-    # Not the "Reduced point group" (D2h for benzene): that is the abelian
-    # subgroup ORCA labels its orbitals in, not the molecule's group.
-    if (/^Auto-detected point group\s+\.+\s+(\S+)/) { $symGroup = $1; }
-    if (/^Point Group:\s*([^\s,]+)\s*,/) { $thermoGroup = $1; }
-    if (/^CARTESIAN COORDINATES \(ANGSTROEM\)/) {
-      $_ = <INPUT>;  # dashes
-      my @thisBlock;
-      my $blockClosed = 0;
-      while (<INPUT>) {
-        if (/^\s*([A-Za-z]{1,2})\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)/) {
-          push(@thisBlock, [$1, $2, $3, $4]);
-        } else {
-          $blockClosed = 1;
-          last;
-        }
-      }
-      # A block cut off by the end of a still-growing file never reaches
-      # its closing line; keep the previous complete one instead.
-      @atoms = @thisBlock if (@thisBlock && $blockClosed);
-    }
-  }
-  return if (!@atoms);
-
-  ($title = $ARGV[0]) =~ s/\.[^.]*$//;
-  $molecule = "title:\t$title\n";
-  $molecule .= "type:\tmolecule\n";
-  $molecule .= "charge:\t" . (defined($charge) ? $charge : 0) . "\n";
-  $molecule .= "num_atoms:\t" . ($#atoms + 1) . "\n";
-  my $group = defined($symGroup) ? $symGroup : $thermoGroup;
-  if (defined($group) && uc($group) ne "C1") {
-    $molecule .= "fragment_attributes:\n  point_group: $group\n";
-    $molecule .= "end_fragment_attributes:\n";
-  }
-  $molecule .= "atom_info:\tsymbol cart\n";
-  $molecule .= "atom_list:\n";
-  foreach my $atomRef (@atoms) {
-    my ($symbol, $x, $y, $z) = @{$atomRef};
-    $molecule .= " $symbol $x $y $z\n";
-    $atomList{$symbol} = $symbol;
-  }
-}
-
-# Note: ORCA prints only a total elapsed duration at the very end
-# ("TOTAL RUN TIME: 0 days ... msec"), not wall-clock start/end
-# timestamps the way Gaussian does -- StartDate/StartTime/EndDate/
-# EndTime are left out of the .param rather than fabricated.
-
-###############################################################################
-# Write the .param dictionary and .frag molecule, mirroring
-# Gaussian-16.expt's writeDictAndMVM. Only writes a .gbs (basis set) file
-# when the basis was named on the keyword line and recognized in
-# %BasisToName (the reverse of wrORCAGBS.pm's %NameToBasis) -- an
-# explicit basis block has no reverse-translation path yet (see header).
-###############################################################################
-sub writeDictAndMVM {
-  my ($rootFile) = @_;
-  $rootFile =~ s/\.[^.]*$//;
-
-  open(PARAMS, ">$rootFile.param");
-  print(PARAMS "title:\t$title\n") if (defined($title));
-  print(PARAMS "version:\t$version\n") if (defined($version));
-  print(PARAMS "Category:\t$theoryCat\n") if (defined($theoryCat));
-  print(PARAMS "Theory:\t$theory\n") if (defined($theory));
-  print(PARAMS "RunType:\t$runType\n") if (defined($runType));
-  print(PARAMS "Charge:\t" . (defined($charge) ? $charge : 0) . "\n");
-  # The key DavCalculation::processImportParameters reads.
-  print(PARAMS "ES.ChemSys.Multiplicity:\t$multiplicity\n")
-        if (defined($multiplicity));
-  print(PARAMS "ES.Theory.DFT.XCFunctionals:\t$xcFunctional\n")
-        if (defined($xcFunctional));
-  print(PARAMS "ES.Theory.SCF.RIMode:\t$riMode\n") if (defined($riMode));
-  print(PARAMS "ES.Theory.SCF.RIJCOSXAuxBasis:\t$riAuxBasis\n")
-        if (defined($riMode) && $riMode ne "None" && defined($riAuxBasis));
-  print(PARAMS "ES.Theory.SCF.Dispersion:\t$dispersion\n") if (defined($dispersion));
-  print(PARAMS "ES.Theory.DFT.Grid:\t$grid\n") if (defined($grid));
-  print(PARAMS "ES.Theory.SCF.ConvergenceTolerance:\t$scfConv\n") if (defined($scfConv));
-  if ($runType =~ /^(Geometry|GeoVib)$/) {
-    print(PARAMS "ES.Runtype.GeomOpt.SearchFor:\tTransition State\n") if ($searchTS);
-    print(PARAMS "ES.Runtype.GeomOpt.ConvergenceGradient:\t$geomConv\n") if (defined($geomConv));
-    print(PARAMS "ES.Runtype.GeomOpt.InitialHessian:\t$initHess\n") if (defined($initHess));
-    print(PARAMS "ES.Runtype.GeomOpt.RecalcFC:\t$recalcHess\n") if (defined($recalcHess));
-  }
-  if ($runType eq "IRC") {
-    print(PARAMS "ES.Runtype.IRC.MaximumStepsValue:\t$ircMaxIter\n") if (defined($ircMaxIter));
-    print(PARAMS "ES.Runtype.IRC.Direction:\t$ircDirection\n") if (defined($ircDirection));
-    print(PARAMS "ES.Runtype.IRC.InitHess:\t$ircInitHess\n") if (defined($ircInitHess));
-  }
-  # ai.orca's broken-symmetry guess (#858), so a rerun keeps it.
-  print(PARAMS "ES.Theory.SCF.BrokenSymmetryGuess:\t1\n")
-        if (grep(/^\s*GuessMix\b/i, @inputEchoLines));
-  # ORCA has spherical basis functions only; without this key the import
-  # records the basis as Cartesian.
-  print(PARAMS "SphericalBasis:\tTRUE\n");
-  close(PARAMS);
-
-  open(MOL, ">$rootFile.frag");
-  print(MOL "$molecule") if (defined($molecule));
-  close(MOL);
-
-  if (defined($basisName) && exists($BasisToName{uc($basisName)})) {
-    my $ecceName = $BasisToName{uc($basisName)};
-    open(GBS, ">$rootFile.gbs");
-    print(GBS "NameBasis\n");
-    # This "print" keyword and the unindented library lines below were
-    # originally required to work around two overly strict regexes in
-    # rdStandardGBS.pm (no leading-whitespace tolerance on either line,
-    # and a mandatory trailing "print" on the basis line) that broke
-    # named-library basis import for every other code's *.expt in this
-    # repo (Gaussian-16/09/03/98/94, GAMESS-UK, NWChem all write this
-    # line indented and without "print"). rdStandardGBS.pm has since
-    # been fixed (issue #72) to tolerate both, so this exact formatting
-    # is no longer required -- kept as-is since it's already correct.
-    print(GBS "basis \"ao basis\" spherical print\n");  # ORCA's usual
-                                                   # default; not checked
-                                                   # against "! Cartesian" jobs
-    foreach my $atsym (sort keys(%atomList)) {
-      print(GBS "$atsym library \"$ecceName\"\n");
-    }
-    print(GBS "END\n");
-    print(GBS "EndNameBasis\n");
-    close(GBS);
-  }
-}
-
-sub usage {
-  print "Usage: ORCA.expt <outfile>\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
-
-sub handle_options {
-  &usage && exit if ($opt_h || $opt_help);
-  exit if ($opt_v);
-}
+configure_streams()
+opts, args = options(':hv', sys.argv[1:])
+if 'h' in opts:
+    usage()
+if 'v' in opts:
+    sys.exit(0)
+if len(args) != 1:
+    usage()
+path = args[0]
+try:
+    source = open(path, 'rb')
+except OSError as error:
+    sys.stderr.buffer.write(b"Can't locate log file " + os.fsencode(path) + b' at ' + os.fsencode(sys.argv[0]) + b' line 54.\n')
+    sys.exit(error.errno or 255)
+state, echo, atoms = {}, [], []
+sym_group = thermo_group = None
+with source:
+    # Program Version 6.1.1 - RELEASE -
+    for line in source:
+        found = match(rb'Program Version\s+(\S+)', line)
+        if found:
+            state['version'] = found[1]
+            break
+    # INPUT FILE / NAME = ... / |  1> ! HF STO-3G Opt Freq
+    for line in source:
+        for key, pattern in (('reportedBasis', rb'^Your calculation utilizes the basis:\s*(\S+)'),
+                             ('reportedAuxBasis', rb'^Your calculation utilizes the auxiliary basis:\s*(\S+)')):
+            found = match(pattern, line)
+            if found:
+                state[key] = found[1]
+        if match(rb'^\s*INPUT FILE\s*$', line):
+            break
+    source.readline()  # rule
+    source.readline()  # NAME = ...
+    for line in source:
+        if b'END OF INPUT' in line:
+            break
+        found = match(rb'^\|\s*\d+>\s?(.*)$', line)
+        if found:
+            echo.append(found[1])
+    keywords(echo, state)
+    # First "* xyz <charge> <multiplicity>" in the echo.
+    xyz = next((line for line in echo if match(rb'^\*\s*xyz', line, re.I)), b'')
+    found = match(rb'^\*\s*xyz\s+(-?\d+)\s+(\d+)', xyz, re.I)
+    if found:
+        state.update(charge=found[1], multiplicity=found[2])
+    for line in source:
+        # Effective SCF settings win over xyzfile/%coords input echoes.
+        for key, pattern in (('charge', rb'^\s*Total Charge\s+Charge\s+\.+\s+(-?\d+)'),
+                             ('multiplicity', rb'^\s*Multiplicity\s+Mult\s+\.+\s+(\d+)')):
+            found = match(pattern, line)
+            if found:
+                state[key] = found[1]
+        # ORCA may enable RI without a keyword.
+        if match(rb'^\s*RI-approximation to the Coulomb term is turned on', line):
+            state['riMode'] = b'RIJONX'
+        if match(rb'^\s*RIJ-COSX\b.*\.+\s+on\s*$', line):
+            state['riMode'] = b'RIJCOSX'
+        # Use the molecule's auto-detected group or thermochemistry group.
+        # "Reduced point group" is the abelian orbital subgroup, not this.
+        found = match(rb'^Auto-detected point group\s+\.+\s+(\S+)', line)
+        if found:
+            sym_group = found[1]
+        found = match(rb'^Point Group:\s*([^\s,]+)\s*,', line)
+        if found:
+            thermo_group = found[1]
+        # Last complete Angstroem block is the converged geometry.
+        if match(rb'^CARTESIAN COORDINATES \(ANGSTROEM\)', line):
+            source.readline()  # dashes
+            block, closed = [], False
+            for row in source:
+                found = match(rb'^\s*([A-Za-z]{1,2})\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)', row)
+                if not found:
+                    closed = True
+                    break
+                block.append(list(found.groups()))
+            # A still-growing block cut off at EOF keeps the previous one.
+            if block and closed:
+                atoms = block
+if not atoms:
+    # An empty .frag would only give an opaque chemical-system import error.
+    sys.stdout.buffer.write(b'No molecular geometry found in ' + os.fsencode(path) + b'\n')
+    sys.exit(1)
+if state.get('restrictionFromMult') and numeric(state.get('multiplicity', b'')) > 1:
+    state['theory'] = b'UDFT' if state.get('theoryCat') == b'DFT' else b'UHF'
+root = re.sub(r'\.[^.]*$', '', path, flags=re.ASCII)
+state['title'] = os.fsencode(root)
+state.setdefault('charge', b'0')
+# ORCA prints elapsed duration only; no fabricated wall-clock timestamps.
+with open(root + '.param', 'wb') as out:
+    def param(key, name):
+        value = state.get(name)
+        if value is not None:
+            out.write(key + b':\t' + value + b'\n')
+    for key, name in ((b'title', 'title'), (b'version', 'version'), (b'Category', 'theoryCat'),
+                      (b'Theory', 'theory'), (b'RunType', 'runType'), (b'Charge', 'charge'),
+                      # This is the literal key processImportParameters reads.
+                      (b'ES.ChemSys.Multiplicity', 'multiplicity'),
+                      (b'ES.Theory.DFT.XCFunctionals', 'xcFunctional'), (b'ES.Theory.SCF.RIMode', 'riMode')):
+        param(key, name)
+    if state.get('riMode') is not None and state['riMode'] != b'None':
+        param(b'ES.Theory.SCF.RIJCOSXAuxBasis', 'riAuxBasis')
+    for key, name in ((b'ES.Theory.SCF.Dispersion', 'dispersion'), (b'ES.Theory.DFT.Grid', 'grid'),
+                      (b'ES.Theory.SCF.ConvergenceTolerance', 'scfConv')):
+        param(key, name)
+    if state.get('runType') in (b'Geometry', b'GeoVib'):
+        if state.get('searchTS'):
+            out.write(b'ES.Runtype.GeomOpt.SearchFor:\tTransition State\n')
+        for key, name in ((b'ConvergenceGradient', 'geomConv'), (b'InitialHessian', 'initHess'), (b'RecalcFC', 'recalcHess')):
+            param(b'ES.Runtype.GeomOpt.' + key, name)
+    if state.get('runType') == b'IRC':
+        for key, name in ((b'MaximumStepsValue', 'ircMaxIter'), (b'Direction', 'ircDirection'), (b'InitHess', 'ircInitHess')):
+            param(b'ES.Runtype.IRC.' + key, name)
+    # Preserve ai.orca's broken-symmetry guess on rerun.
+    if any(match(rb'^\s*GuessMix\b', line, re.I) for line in echo):
+        out.write(b'ES.Theory.SCF.BrokenSymmetryGuess:\t1\n')
+    # ORCA is spherical-only; absent this key import records Cartesian.
+    out.write(b'SphericalBasis:\tTRUE\n')
+with open(root + '.frag', 'wb') as out:
+    out.write(b'title:\t' + state['title'] + b'\ntype:\tmolecule\ncharge:\t' + state['charge'] + b'\n')
+    out.write(b'num_atoms:\t%d\n' % len(atoms))
+    group = sym_group if sym_group is not None else thermo_group
+    if group is not None and group.upper() != b'C1':
+        out.write(b'fragment_attributes:\n  point_group: ' + group + b'\nend_fragment_attributes:\n')
+    out.write(b'atom_info:\tsymbol cart\natom_list:\n')
+    for atom in atoms:
+        out.write(b' ' + b' '.join(atom) + b'\n')
+# Reverse the writer's library-name table only; explicit blocks have no inverse.
+if state.get('basisName', b'').upper() in BASIS:
+    with open(root + '.gbs', 'wb') as out:
+        # Keep the unindented library lines and trailing "print" understood
+        # by older rdStandardGBS readers; current readers accept either form.
+        # Spherical is ORCA's usual default; ! Cartesian jobs are unchecked.
+        out.write(b'NameBasis\nbasis "ao basis" spherical print\n')
+        for sym in sorted(set(atom[0] for atom in atoms)):
+            out.write(sym + b' library "' + BASIS[state['basisName'].upper()] + b'"\n')
+        out.write(b'END\nEndNameBasis\n')

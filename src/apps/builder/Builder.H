@@ -775,6 +775,8 @@ class Builder: public BuilderGUI,
       string vinaBoxFromSelection(double margin);
       /// A structure was added at atoms [first, n) of a Vina calculation.
       void vinaPlaceAddedLigand(int first);
+      /// Select the stored Ligand atoms of a docking calculation, as on opening it.
+      void vinaSelectStoredLigand();
       /// The box around pocket n (1 = best) of the detector; "" or why not.
       /// `what` names the pocket used.
       string vinaBoxFromPocket(int n, double margin, string *what = 0);

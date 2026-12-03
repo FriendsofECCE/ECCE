@@ -1,45 +1,16 @@
-#!/usr/bin/env perl
-###############################################################################
-#
-# $Source$
-#
-#
-# Purpose:
-#
-# Command line parameters:
-#           
-# Description:
-#
-##############################################################################
+#!/usr/bin/env python3
+import sys
+from nwchem_parse import match, write
+from xtb_parse import configure_streams
 
-# Force output to be flushed
-$| = 1;
-
-$dx_flag = 0;
-$dy_flag = 0;
-$dz_flag = 0;
-while (<STDIN>) {
-  if (/^\s*x\s*\S*\s*\S*\s*(\S*)/) {
-    $dx = $1;
-    $dx_flag = 1;
-  }
-  if (/^\s*y\s*\S*\s*\S*\s*(\S*)/) {
-    $dy = $1;
-    $dy_flag = 1;
-  }
-  if (/^\s*z\s*\S*\s*\S*\s*(\S*)/) {
-    $dz = $1;
-    $dz_flag = 1;
-  }
-  if ($dx_flag && $dy_flag && $dz_flag) {
-    print "key: DIPOLE\n";
-    print "size:\n3\n";
-    print "rowlabels:\n";
-    print "x y z\n";
-    print "values:\n";
-    print " $dx $dy $dz";
-    print "\nEND\n";
-  }
-}
-
-exit();
+configure_streams()
+components = {}
+for line in sys.stdin.buffer:
+    for axis in (b'x', b'y', b'z'):
+        found = match(rb'^\s*' + axis + rb'\s*\S*\s*\S*\s*(\S*)', line)
+        if found:
+            components[axis] = found[1]
+    if len(components) == 3:
+        write(b'key: DIPOLE\nsize:\n3\nrowlabels:\nx y z\nvalues:\n '
+              + b' '.join(components[axis] for axis in (b'x', b'y', b'z')) + b'\nEND\n')
+        sys.stdout.buffer.flush()

@@ -157,6 +157,31 @@ distinct when generating decks. CP2K project names and QE prefixes still use
 their existing identifier filtering and 40-character limit. Regression test:
 `ctest -R inputgen_titles`.
 
+## Input generator byte parity
+
+`ai.xtb`, `ai.crest`, `ai.mlp`, `ai.mopac` and `ai.orca` run with Python 3 through
+their shebangs. They share `scripts/parsers/ai_common.py` for dictionary,
+fragment and `##tag##` handling. Dictionary and template passthrough values
+remain bytes, including non-UTF-8 data. `ECCE_AI_DEBUG=1` retains the dictionary
+and per-tag diagnostics on stderr.
+
+Run `ctest --test-dir build-cmake -R '^parsers_ai_(inputs|common)$' --output-on-failure`.
+The input test reads `tests/parsers/fixtures/ai-inputs.json` and compares every
+file, stdout, stderr and status with original-Perl answers in
+`tests/parsers/expected/ai-inputs.json`. `--artifacts DIR` keeps the bytes in
+fresh case directories. `--docksplit PATH` selects the built xTB split helper
+(CTest supplies it). `--capture-perl DIR` writes answers using original
+Perl scripts held in DIR; never capture answers from a Python port.
+
+ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
+`tests/parsers/{fixtures,expected}/ai-orca.json`. Run
+`ctest --test-dir build-cmake -R '^parsers_ai_(orca|cpfrag)$' --output-on-failure`.
+`ai_orca_test.py --capture-perl DIR --golden FILE` captures original Perl
+without overwriting the checked-in answer when FILE is supplied; `--artifacts
+DIR` retains all bytes. `parsers_ai_cpfrag` checks `cpfrag.py` fragment plans
+and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names the original
+`cpfrag.pl`. Keep `cpfrag.pl` for the generators still using Perl.
+
 ## Reading final periodic stress
 
 In the Builder, **Properties > Geometry > Stress Tensor** displays the
@@ -1014,6 +1039,26 @@ ai.vina writes `scoring = vinardo` only for vinardo; on a Vina without
 `--scoring` (before 1.2) the job script drops that line and writes an
 `ECCE warning:` line to the output, so the run scores with vina.
 
+**Docking set-up (#1298).** Organizer New > Docking (Vina) opens a dialog with a
+Receptor and a Ligand picker (the project's structures, with thumbnails; no typed
+paths) and one summary line, `Receptor 1IEP (4,538 atoms, 2 chains) - Ligand
+benzoate (14 atoms, net charge -1)`, the charge being the one ecce-pdbqt derives (or
+"cannot be decided: why"). Create makes a Vina calculation holding the receptor with
+the ligand appended 5 A past its +x face, sets `ES.Runtype.Docking.LigandAtoms` and
+opens the Builder with the ligand selected (the Builder selects the stored Ligand atoms of any docking calculation it opens). Script: `ECCE_TEST_ORGANIZER` command `dockset <receptor-url>
+<ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
+`DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
+
+**Unplaced search box (#1386).** Docking set-up stores
+`ES.Runtype.Vina.BoxUnplaced=1` (undeclared in the run-type dialog); while it is 1
+and `BoxAuto` is on, `ai.vina` prints `ai.vina warning [BoxAuto]: the search box
+has not been placed...`, shown in Verify. The Builder's Docking Box Around
+Selection sets it to 0. Not a gate; `vina.launchpp` still checks at Launch.
+The Set-up area's Notes panel says the same thing without being asked, so a
+user who never presses Verify still sees it; `ECCE_CALCED_SCRIPT notes`
+reports that panel as `CALCED: notes shown=N text=...`.
+Test `dock_vina_boxmark`.
+
 **Add Structure to a Vina calculation (#1297).** File > Add Structure from
 File (and the Builder script's `import FILE`, `ECCE_TEST_IMPORT`) on a
 calculation whose code is Vina and which already holds atoms moves the added
@@ -1304,7 +1349,10 @@ holds that login for every ECCE program of the user (Launcher, job store,
 copies); it ends `ECCE_SSH_MASTER_IDLE` (300) s after its last use. A job
 whose master has gone shows Waiting with "ECCE's shared login ... has
 ended"; `ecce-reconnect` (or Reconnect) logs in again. `ECCE_SSH_MASTER=off`
-turns it off. Test: `ECCE_MONLOGIN_SINGLE_ONLY=1
+turns it off. On a Windows client every machine on the built-in client
+works this way, single connection or not (the job monitor needs the
+master there), and with `ECCE_SSH_MASTER=off` a Windows launch is refused
+before the submit. Test: `ECCE_MONLOGIN_SINGLE_ONLY=1
 tests/transport/sshd/monitor_login_test.sh`.
 
 Machines ECCE cannot log in to (two-factor): `noRemoteAccess: true` in

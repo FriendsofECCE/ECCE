@@ -240,7 +240,7 @@ def main():
                      " Na 0 0 0", " Cl 0 0 2.8"]
             open(os.path.join(d, "x.frag"), "w").write("\n".join(frag) + "\n")
             open(os.path.join(d, "mlp.mlpin"), "w").write("##MlpHeader##\n##chemsys##\n")
-            res = subprocess.run(["perl", os.path.join(PARSERS, "ai.mlp"), "-p", "-f", "-n", "x",
+            res = subprocess.run([sys.executable, os.path.join(PARSERS, "ai.mlp"), "-p", "-f", "-n", "x",
                                   "-t", "mlp.mlpin"], cwd=d, env=dict(os.environ, ECCE_HOME=REPO),
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             f = os.path.join(d, "mlp.mlpin")
