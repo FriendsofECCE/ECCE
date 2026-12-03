@@ -119,7 +119,7 @@ def makeDeck(work, name, basis, guess):
         f.write("useRouteCard %s false\n" % basis)
     deck = os.path.join(folder, "deck")
     shutil.copy(os.path.join(PARSERS, "orca.tpl"), deck)
-    subprocess.run(["perl", os.path.join(PARSERS, "ai.orca"), "-n", "w", "-p",
+    subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-n", "w", "-p",
                     "-f", "-b", "-t", deck], cwd=folder,
                    env=dict(os.environ, ECCE_HOME=REPO), check=True,
                    capture_output=True)

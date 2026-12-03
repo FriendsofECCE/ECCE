@@ -749,7 +749,7 @@ def generator_warnings():
             with open(os.path.join(work, "w.param"), "w") as f:
                 f.write("\n".join(params) + "\n")
             env = dict(os.environ, ECCE_HOME=os.path.join(ROOT, os.pardir))
-            p = subprocess.run(["perl", os.path.join(parsers, script),
+            p = subprocess.run(["python3" if script == "ai.orca" else "perl", os.path.join(parsers, script),
                                 "-p", "-f", "-b", "-n", "w", "-t", "t.tpl"],
                                cwd=work, env=env, capture_output=True,
                                text=True)

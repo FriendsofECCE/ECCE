@@ -129,7 +129,7 @@ def orcaGeoVibDeck(gcst):
         open(os.path.join(work, "w.param"), "w").write(
             "Category: SCF\nTheory: RHF\nRunType: GeoVib\nCharge: 0\n"
             "ChemSys.Multiplicity: 1\nES.Theory.UseSymmetry: 1\n")
-        p = subprocess.run(["perl", os.path.join(parsers, "ai.orca"), "-p", "-f", "-b",
+        p = subprocess.run(["python3", os.path.join(parsers, "ai.orca"), "-p", "-f", "-b",
                             "-c", "-n", "w", "-t", "t.tpl"], cwd=work,
                            env=dict(os.environ, ECCE_HOME=REPO),
                            capture_output=True, text=True)
@@ -209,7 +209,7 @@ def main():
 
         kj = os.path.join(s.state, "scan-kj.csv")
         kcal = os.path.join(s.state, "scan-kcal.csv")
-        lines = ["wait 6000", "shot panel", "scancsv %s" % kj,
+        lines = ["wait 6000", "background 1 1 1", "shot panel", "scancsv %s" % kj,
                  "scancsv %s kcal" % kcal, "scanclick 3", "scanclick 5",
                  "scanrow 2", "scanstep next", "scanstep last",
                  "scanstep next", "scanstep first", "scanstep prev",

@@ -81,7 +81,7 @@ def generate(work, name, code):
     with open(os.path.join(work, name + ".basis"), "wb") as out:
         out.write(r.stdout)
     shutil.copy(os.path.join(PARSERS, code + ".tpl"), os.path.join(work, name + ".tpl"))
-    r = subprocess.run(["perl", os.path.join(PARSERS, "ai." + code), "-p", "-f", "-b",
+    r = subprocess.run(["python3" if code == "orca" else "perl", os.path.join(PARSERS, "ai." + code), "-p", "-f", "-b",
                         "-n", name, "-t", name + ".tpl"], cwd=work, env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if r.returncode != 0:

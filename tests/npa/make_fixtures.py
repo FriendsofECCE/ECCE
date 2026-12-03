@@ -110,7 +110,7 @@ def deck(name, charge, mult, atoms, g16=False):
         for el in sorted({a[0] for a in atoms}):
             g.write('%s library "def2-SVP"\n' % el)
         g.write("END\nEndNameBasis\n")
-    p = subprocess.run(["perl", os.path.join(PARSERS, "ai.gauss16" if g16 else "ai.orca"), "-p", "-f", "-b", "-n", "w", "-t", "t.tpl"],
+    p = subprocess.run(["perl" if g16 else "python3", os.path.join(PARSERS, "ai.gauss16" if g16 else "ai.orca"), "-p", "-f", "-b", "-n", "w", "-t", "t.tpl"],
                        cwd=work, env=dict(os.environ, ECCE_HOME=REPO), capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError(p.stderr)
