@@ -49,7 +49,7 @@ def deck(mol, category, theory, runtype, extra=(), work=None):
                   "ES.Theory.CC.ConvergenceIterations: 20"] + list(extra)
         open(os.path.join(work, "w.param"), "w").write("\n".join(params) + "\n")
         env = dict(os.environ, ECCE_HOME=ROOT)
-        p = subprocess.run(["perl", os.path.join(PARSERS, "ai.nwchem"), "-n", "w",
+        p = subprocess.run([sys.executable, os.path.join(PARSERS, "ai.nwchem"), "-n", "w",
                             "-p", "-f", "-b", "-t", tpl], cwd=work, env=env,
                            capture_output=True, text=True)
         if p.returncode:

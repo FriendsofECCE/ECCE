@@ -29,6 +29,9 @@ class Engine(Generator):
     def Parent(self, *args):
         return b'resolved'
 
+    def Fallback(self, *args):
+        return None
+
 
 class CommonTest(unittest.TestCase):
     def test_dictionary(self):
@@ -44,6 +47,18 @@ class CommonTest(unittest.TestCase):
                 with self.assertRaises(GeneratorError) as error:
                     Engine('test').modify(b'##Fail##\n')
                 self.assertEqual(error.exception.message, b'ai.test error: bad setting\n')
+            finally:
+                os.chdir(old)
+
+    def test_undefined_fallback(self):
+        g = Engine('test')
+        g.d[b'Fallback'] = b'raw\xff'
+        old = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                os.chdir(tmp)
+                g.modify(b'##Fallback.Child##\n##Fallback##\n')
+                self.assertEqual(Path('tmpfile').read_bytes(), b'raw\xff\nraw\xff\n')
             finally:
                 os.chdir(old)
 
