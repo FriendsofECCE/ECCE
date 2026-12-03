@@ -880,50 +880,16 @@ def espresso():
     espressoOptions(L)
 
 
-# Keep these names in step with QEFunctional.pm while ai.qe still uses Perl.
-_QE_FOUR = {
-    "SLA PW PBX PBC": "PBE", "SLA PW PSX PSC": "PBESOL",
-    "SLA PW RPB PBC": "REVPBE", "SLA PZ NOGX NOGC": "PZ",
-    "SLA PW NOGX NOGC": "PW", "SLA LYP B88 BLYP": "BLYP",
-    "SLA PW GGX GGC": "PW91",
-}
-_QE_ALIAS = {"LDA": "PZ", "SLA PZ": "PZ"}
-
-
+# The checker exposes text; the shared UPF helper keeps the generator's bytes.
 def qeCanonical(s):
-    if s is None:
-        return ""
-    t = re.findall(r'\S+', s.upper(), re.ASCII)
-    if not t:
-        return ""
-    if len(t) >= 4:
-        if t[2] == 'PBE':
-            t[2] = 'PBX'
-        if t[3] == 'PBE':
-            t[3] = 'PBC'
-        four = ' '.join(t[:4])
-        return _QE_FOUR.get(four, four)
-    name = ' '.join(t)
-    return _QE_ALIAS.get(name, name)
+    from qe_functional import canonical
+    value = None if s is None else s.encode('ascii', 'surrogateescape')
+    return canonical(value).decode('ascii', 'surrogateescape')
 
 
 def qeFunctionalOfFile(path):
-    found = ""
-    try:
-        with open(path, 'rb') as handle:
-            for n, raw in enumerate(handle):
-                if n >= 400:
-                    break
-                line = raw.decode('ascii', 'surrogateescape')
-                m = re.search(r'\bfunctional\s*=\s*"([^"]*)"', line, re.I | re.ASCII)
-                if not m:
-                    m = re.search(r'^\s*(.*?)\s+Exchange-Correlation functional', line, re.I | re.ASCII)
-                if m:
-                    found = m.group(1)
-                    break
-    except OSError:
-        return ""
-    return qeCanonical(found)
+    from qe_functional import of_file
+    return of_file(path).decode('ascii', 'surrogateescape')
 
 
 def espressoFunctional(Lref, inputDft):

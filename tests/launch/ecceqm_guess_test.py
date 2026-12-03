@@ -71,7 +71,7 @@ def makeDeck(work, name, mol, mult, guess):
     open(os.path.join(folder, "w.basis"), "wb").write(out)
     deck = os.path.join(folder, "deck")
     shutil.copy(os.path.join(PARSERS, "ecceqm.tpl"), deck)
-    subprocess.run(["perl", os.path.join(PARSERS, "ai.ecceqm"), "-n", "w", "-p", "-f",
+    subprocess.run([sys.executable, os.path.join(PARSERS, "ai.ecceqm"), "-n", "w", "-p", "-f",
                     "-b", "-t", deck], cwd=folder, env=env, check=True,
                    capture_output=True)
     return deck

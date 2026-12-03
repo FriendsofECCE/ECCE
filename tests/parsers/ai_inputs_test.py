@@ -8,6 +8,7 @@ import argparse
 import base64
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -32,6 +33,12 @@ def replay(case, script, directory, perl=False, docksplit=None):
     env['ECCE_DOCKSPLIT'] = str(docksplit or REPO / 'build-cmake/ecce-docksplit') if case.get('docksplit') else 'absent-docksplit'
     if case.get('debug'):
         env['ECCE_AI_DEBUG'] = '1'
+    if case.get('relative_script'):
+        local = directory / 'generator'
+        local.mkdir()
+        shutil.copyfile(str(script), str(local / script.name))
+        env['PYTHONPATH'] = str(script.parent)
+        script = Path('generator') / script.name
     command = (['perl'] if perl else [sys.executable]) + [str(script)] + case.get('args', ['-p', '-f', '-n', 'x', '-t', 'deck.tpl'])
     result = subprocess.run(command, cwd=str(directory), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     observed = {'stdout': result.stdout, 'stderr': result.stderr, 'rc': str(result.returncode).encode() + b'\n'}

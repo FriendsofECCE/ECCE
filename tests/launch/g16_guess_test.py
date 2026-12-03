@@ -86,7 +86,7 @@ def makeDeck(work, name, guess, checkpoint=True, mol=WATER, basis="STO-3G"):
         f.write("useRouteCard %s false\n" % basis)
     deck = os.path.join(folder, "deck")
     shutil.copy(os.path.join(PARSERS, "g16.tpl"), deck)
-    subprocess.run(["perl", os.path.join(PARSERS, "ai.gauss16"), "-n", "w", "-p",
+    subprocess.run(["python3", os.path.join(PARSERS, "ai.gauss16"), "-n", "w", "-p",
                     "-f", "-b", "-t", deck], cwd=folder,
                    env=dict(os.environ, ECCE_HOME=REPO), check=True,
                    capture_output=True)

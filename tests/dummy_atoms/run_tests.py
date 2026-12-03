@@ -49,7 +49,7 @@ def deck(code, frag=None, con=None, runtype=None):
             with open(os.path.join(work, "w." + ext), "w") as f:
                 f.write(txt)
         env = dict(os.environ, ECCE_HOME=ROOT)
-        p = subprocess.run([sys.executable if code in ("mopac", "orca") else "perl", os.path.join(PARSERS, "ai." + code), "-p", "-f",
+        p = subprocess.run([sys.executable if code in ("mopac", "orca", "nwchem") else "perl", os.path.join(PARSERS, "ai." + code), "-p", "-f",
                             "-b", "-c", "-n", "w", "-t", "t.tpl"], cwd=work, env=env,
                            capture_output=True, text=True)
         if p.returncode:

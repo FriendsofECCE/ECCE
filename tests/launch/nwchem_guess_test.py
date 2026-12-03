@@ -66,7 +66,7 @@ def makeDeck(work, name, guess):
         f.write("useRouteCard STO-3G false\n")
     deck = os.path.join(folder, "deck")
     shutil.copy(os.path.join(PARSERS, "nwch.tpl"), deck)
-    subprocess.run(["perl", os.path.join(PARSERS, "ai.nwchem"), "-n", "w", "-p",
+    subprocess.run([sys.executable, os.path.join(PARSERS, "ai.nwchem"), "-n", "w", "-p",
                     "-f", "-b", "-t", deck], cwd=folder,
                    env=dict(os.environ, ECCE_HOME=REPO), check=True,
                    capture_output=True)

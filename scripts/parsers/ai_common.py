@@ -109,7 +109,7 @@ class Generator:
                 count = int(numeric(self.count_text))
             elif line.startswith(b'atom_info:'):
                 symbols = b'symbol' in line
-            elif line.startswith(b'lattice_vectors:') and self.code == 'mlp':
+            elif line.startswith(b'lattice_vectors:') and self.code in ('mlp', 'qe'):
                 # A unit cell is written before num_atoms in the fragment.
                 self.cell = [next(lines, b'').split()[:3] for _ in range(3)]
             elif line.startswith(b'atom_list:'):
@@ -154,7 +154,18 @@ class Generator:
                         method = getattr(self, name.decode('latin1'), None)
                         before = self.output.tell()
                         if method is not None:
-                            result = method(self.d[key]) if key in self.d else method()
+                            result = self.resolve(name, method, key)
+                            if result is None:
+                                if key in self.d:
+                                    self.line = self.line.replace(b'##' + original + b'##', self.d[key], 1)
+                                elif b'.' in key:
+                                    key = key.rsplit(b'.', 1)[0]
+                                    self.debug(b'  no &' + name + b'; retrying as ##' + key + b'##')
+                                    continue
+                                else:
+                                    self.debug(b'  ##' + original + b'##: no dictionary value and no resolver -- LINE REMOVED')
+                                    self.line = b''
+                                break
                             if result:
                                 self.debug(b"  ##" + original + b"## -> '" + result + b"'")
                                 self.line = prefix + result + postfix + b'\n'
@@ -180,6 +191,11 @@ class Generator:
                             self.line = b''
                             break
                 self.output.write(self.line)
+
+    # Perl's undefined resolver return falls back to the raw dictionary value;
+    # an empty byte string instead leaves the resolver's line edits intact.
+    def resolve(self, name, method, key):
+        return method(self.d[key]) if key in self.d else method()
 
     def flag(self, key, default=0):
         value = self.value(key)
@@ -267,7 +283,7 @@ class Generator:
             template = b''
         self.modify(template)
         # Close the source before replacing it, including on Windows.
-        if self.code == 'mopac':
+        if self.code in ('mopac', 'qe'):
             target = Path(values['t'])
             if target.is_dir():
                 target = target / 'tmpfile'

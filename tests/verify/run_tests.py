@@ -749,7 +749,7 @@ def generator_warnings():
             with open(os.path.join(work, "w.param"), "w") as f:
                 f.write("\n".join(params) + "\n")
             env = dict(os.environ, ECCE_HOME=os.path.join(ROOT, os.pardir))
-            p = subprocess.run(["python3" if script == "ai.orca" else "perl", os.path.join(parsers, script),
+            p = subprocess.run(["python3" if script in ("ai.orca", "ai.gauss16") else "perl", os.path.join(parsers, script),
                                 "-p", "-f", "-b", "-n", "w", "-t", "t.tpl"],
                                cwd=work, env=env, capture_output=True,
                                text=True)
@@ -834,6 +834,7 @@ def compatibility_checks():
                 print("FAIL  ECCE-QM scan precedence compatibility: %s" % row)
                 failures += 1
 
+        sys.path.insert(0, os.path.dirname(CHECKER))
         checker = runpy.run_path(CHECKER)
         names = ["", "lda", "SLA PZ", "SLA PW PBE PBE", "SLA PW PBX PBC",
                  "SLA PW PSX PSC", "SLA PW RPB PBC", "SLA PZ NOGX NOGC",
@@ -851,21 +852,17 @@ def compatibility_checks():
                 handle.write(text)
             paths.append(path)
         paths.append(missing)
-        # ai.qe still uses the Perl module; every alias and the header limit
-        # must agree until its final Perl caller has been ported.
-        perl = ('my $n = shift @ARGV; '
-                'for (1..$n) { print QEFunctional::canonical(shift @ARGV), "\\n"; } '
-                'for (@ARGV) { print QEFunctional::ofFile($_), "\\n"; }')
-        p = subprocess.run(["perl", "-I" + os.path.dirname(CHECKER), "-MQEFunctional",
-                            "-e", perl, str(len(names))] + names + paths,
-                           capture_output=True, text=True)
+        # The generator's byte API and the checker's text API must agree.
+        from qe_functional import canonical, of_file
+        actual = [canonical(name.encode()).decode() for name in names]
+        actual += [of_file(path).decode() for path in paths]
         expected = [checker["qeCanonical"](name) for name in names]
         expected += [checker["qeFunctionalOfFile"](path) for path in paths]
-        if p.returncode or p.stderr or p.stdout != "\n".join(expected) + "\n":
-            print("FAIL  Python/Perl QE functional compatibility")
+        if actual != expected:
+            print("FAIL  QE functional compatibility")
             failures += 1
     if not failures:
-        print("ok    checker CLI and Python/Perl QE functional compatibility")
+        print("ok    checker CLI and QE functional compatibility")
     return failures
 
 

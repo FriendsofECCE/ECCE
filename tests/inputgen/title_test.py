@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -36,7 +37,7 @@ def generate(code, title, work, final_title=False):
         "Category: SCF\nTheory: " + ("HF" if code == "ecceqm" else "RHF") +
         "\nRunType: Energy\nCharge: 0\nChemSys.Multiplicity: 1\n")
     subprocess.run(
-        ["python3" if code == "orca" else "perl", str(PARSERS / ("ai." + code)), "-p", "-f", "-b",
+        ["python3" if code in ("orca", "ecceqm", "nwchem") else "perl", str(PARSERS / ("ai." + code)), "-p", "-f", "-b",
          "-n", "w", "-t", str(template)], cwd=work,
         env=dict(os.environ, ECCE_HOME=str(ROOT)),
         capture_output=True, text=True, check=True)
