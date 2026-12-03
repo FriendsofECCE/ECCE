@@ -143,7 +143,7 @@ def generateDeck(work, name):
         h.write(text)
     check(r.returncode == 0 and text.startswith("basis "), "std2ECCEQM wrote the basis")
     shutil.copy(PARSERS + "/ecceqm.tpl", os.path.join(work, name + ".tpl"))
-    rc, out = run([PERL, PARSERS + "/ai.ecceqm", "-p", "-f", "-b", "-n", name, "-t", name + ".tpl"],
+    rc, out = run([sys.executable, PARSERS + "/ai.ecceqm", "-p", "-f", "-b", "-n", name, "-t", name + ".tpl"],
                   cwd=work)
     check(rc == 0, "ai.ecceqm wrote the deck (rc=%d) %s" % (rc, out.strip()[-200:]))
     final = os.path.join(work, "ecceqm.qmin")

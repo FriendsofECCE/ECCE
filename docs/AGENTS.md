@@ -159,7 +159,7 @@ their existing identifier filtering and 40-character limit. Regression test:
 
 ## Input generator byte parity
 
-`ai.xtb`, `ai.crest`, `ai.mlp`, `ai.mopac` and `ai.orca` run with Python 3 through
+`ai.xtb`, `ai.crest`, `ai.mlp`, `ai.mopac`, `ai.orca` and `ai.ecceqm` run with Python 3 through
 their shebangs. They share `scripts/parsers/ai_common.py` for dictionary,
 fragment and `##tag##` handling. Dictionary and template passthrough values
 remain bytes, including non-UTF-8 data. `ECCE_AI_DEBUG=1` retains the dictionary
@@ -172,6 +172,15 @@ file, stdout, stderr and status with original-Perl answers in
 fresh case directories. `--docksplit PATH` selects the built xTB split helper
 (CTest supplies it). `--capture-perl DIR` writes answers using original
 Perl scripts held in DIR; never capture answers from a Python port.
+
+ECCE-QM parity is registered as `parsers_ai_ecceqm`; run
+`ctest --test-dir build-cmake -R '^parsers_ai_ecceqm$' --output-on-failure`.
+`tests/parsers/ai_ecceqm_test.py` replays the inputs in
+`tests/parsers/fixtures/ai-ecceqm.json` against original-Perl answers in
+`tests/parsers/expected/ai-ecceqm.json`, including constraints, counterpoise,
+stored examples, non-UTF-8 values, diagnostics and failure status.
+`--capture-perl DIR --golden FILE` captures answers from the original Perl;
+`--artifacts DIR` keeps every file and stream in fresh case directories.
 
 ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
 `tests/parsers/{fixtures,expected}/ai-orca.json`. Run
