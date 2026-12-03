@@ -109,7 +109,7 @@ class Generator:
                 count = int(numeric(self.count_text))
             elif line.startswith(b'atom_info:'):
                 symbols = b'symbol' in line
-            elif line.startswith(b'lattice_vectors:') and self.code == 'mlp':
+            elif line.startswith(b'lattice_vectors:') and self.code in ('mlp', 'qe'):
                 # A unit cell is written before num_atoms in the fragment.
                 self.cell = [next(lines, b'').split()[:3] for _ in range(3)]
             elif line.startswith(b'atom_list:'):
@@ -267,7 +267,7 @@ class Generator:
             template = b''
         self.modify(template)
         # Close the source before replacing it, including on Windows.
-        if self.code == 'mopac':
+        if self.code in ('mopac', 'qe'):
             target = Path(values['t'])
             if target.is_dir():
                 target = target / 'tmpfile'

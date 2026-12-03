@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 # FILENAME:  ai.qe
 #
@@ -9,7 +9,7 @@
 #       pw.x input file (a Fortran namelist deck).  Modeled on ai.mopac
 #       (which was modeled on ai.orca / ai.gauss16) -- the generic
 #       dictionary/geometry readers and the ##tag## template substitution
-#       engine (modifyInputFile) are copied verbatim since they are
+#       engine are shared in ai_common.py since they are
 #       code-agnostic.
 #
 # STATUS: REDUCED SCOPE, but no longer scf only.  Supported today:
@@ -88,1065 +88,556 @@
 #
 ################################################################################
 
-use Getopt::Std;
-use vars qw($opt_h $opt_help $opt_v $opt_n $opt_p $opt_f $opt_b $opt_c $opt_t
-            $opt_e $opt_s $opt_q);
+import os
+import re
+import sys
 
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "pertab.pl";
-require QEFunctional;
-&loadPT;
+from ai_common import Generator, GeneratorError, WS, main, numeric, scalar
+from qe_functional import canonical, of_file
 
-$| = 1;
 
-&getopts(':n:t:pfbcqeshv');
-&handle_options;
+class Qe(Generator):
+    def __init__(self):
+        super().__init__('qe')
 
-%AbiDict = ();
-$useLatticeVectors = 0;
+    def read_frag(self, data):
+        super().read_frag(data)
+        # Every check that can refuse a deck runs before tag substitution.
+        # An empty resolver result can otherwise leave an incomplete deck;
+        # ai_common logs the resolved tags and propagates resolver errors.
+        self.collectSpecies()
+        self.verifyPeriodic()
+        self.resolvePseudos()
+        self.warnOnOddElectronCount()
 
-if ($TplFILE eq "") {
-  &usage;
-}
+    def emit(self, lines):
+        self.line = b'\n'.join(lines)
+        return self.line
 
-&verifyAbiFile;
-&verifyFragFile;
-&readDict;
-&aiDebugDict;
-&readChemSys;
-&loadMasses;
-&collectSpecies;
-# NOTE ON WHERE VALIDATION LIVES.  Every check that can refuse to generate
-# a deck MUST run here, in the main flow, and never inside a ##tag##
-# resolver sub.  modifyInputFile calls each resolver through eval, so a
-# die() inside one is CAUGHT BY THAT eval and silently discarded: the tag
-# line simply disappears and the script exits 0 with a quietly incomplete
-# deck.  (Found the hard way: the "this structure has no unit cell" check
-# was originally inside QECellParameters and produced a cell-less deck
-# with exit status 0 and no message at all.  ai.mopac's die() inside
-# HamiltonianKeyword/RunTypeKeywords has the same latent shape.)
-&verifyPeriodic;
-&resolvePseudos;
-&warnOnOddElectronCount;
-&modifyInputFile;
-&cleanup;
-exit(0);
+    # Species bookkeeping
 
-################################################################################
-# Generic ##tag## substitution engine -- identical to ai.mopac's/ai.orca's
-# modifyInputFile. Walks the template line by line, replaces ##key## with
-# either &key(value) if such a sub exists, else the raw dictionary value,
-# else (no match at any level of the dot-separated key) drops the line.
-#
-# CONTRACT: a sub that wants to emit nothing must set $_ = "" itself,
-# because the engine only overwrites $_ when the sub's return value is
-# non-empty.
-################################################################################
-################################################################################
-# Verbose troubleshooting output for the ##tag## substitution engine.
-#
-# Every silent-failure bug this project has chased through the input
-# generators has one shape: a tag resolves to the empty string, its line is
-# dropped, and the setting the user picked is simply not in the deck.  Nothing
-# says so -- the script exits 0 and the job runs with different settings than
-# the dialog showed.  (The NWChem BP86 case: the dialog offered "BP86 (GGA)",
-# the resolver only matched "BP86 (hybrid)", and every such job silently ran
-# on the default LDA instead.)
-#
-# Set ECCE_AI_DEBUG=1 for one line per tag on STDERR saying what it resolved
-# to and, crucially, when it resolved to nothing.  An environment variable
-# rather than a switch because these scripts are invoked with a fixed argument
-# list from C++, so this needs no C++ change to turn on.
-################################################################################
-sub aiDebug {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($message) = @_;
-  print STDERR "[ecce-ai] $message\n";
-}
+    # The distinct element symbols in the fragment, in first-appearance order.
+    # ntyp is their count, and ATOMIC_SPECIES / starting_magnetization(i) are
+    # indexed by this order -- so it has to be computed once and reused, not
+    # recomputed per card.
+    def collectSpecies(self):
+        if not self.atoms:
+            self.error(b'Fragment has no atoms!', 255)
+        self.species, self.speciesIndex = [], {}
+        for raw, coords in self.atoms:
+            sym = self.normalizeSymbol(raw)
+            if sym not in self.speciesIndex:
+                self.speciesIndex[sym] = len(self.species)
+                self.species.append(sym)
 
-# A resolver that returns "" is not automatically a bug.  The convention in
-# these scripts is that a resolver which produces several lines either sets $_
-# itself or prints straight to NEWFILE, and returns "" either way.  Four
-# outcomes have to be told apart, and only the first two are trouble:
-#
-#   $_ still holds ##tag##   nothing replaced it; the literal tag text is
-#                            about to be written into the input deck
-#   nothing written at all   the line is dropped.  Intentional for an optional
-#                            setting, and the silent-drop bug when it is not --
-#                            the message names the tag, so a user report names
-#                            the setting that vanished
-#   bytes went to NEWFILE    the resolver wrote its own output (chemsys and
-#                            friends do this); fine
-#   $_ became something else likewise fine
-#
-# The NEWFILE byte count is what separates "dropped" from "written another
-# way"; without it every multi-line resolver looks like a silent drop.
-# Called from the `else { &aiUnmatched(@_); $result = ""; }` fallback that ends almost every
-# translator in these scripts.  That fallback IS the silent-failure mechanism:
-# the dialog offered a string, this sub has no case for it, the empty result
-# propagates, and the job runs without the setting -- or, as with the Gaussian
-# "None" case, the whole method string collapses to a bare "r".  @_ is the
-# sub's own argument list, so the unmatched value reports itself without each
-# call site having to name its parameter.
-sub aiUnmatched {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my $sub = (caller(1))[3] || "main";
-  $sub =~ s/^main:://;
-  my $value = defined($_[0]) ? $_[0] : "(no argument)";
-  &aiDebug("  !! &$sub has no case for '$value' -- returning empty. If that "
-           . "value came from a dialog, the dialog and this script disagree "
-           . "and the setting will be missing from the input.");
-}
+    # ECCE atom tags can carry a suffix (e.g. "C1", "Ow") or arrive as an
+    # atomic number when the .frag's atom_info: line does not say "symbol".
+    # The shared fragment reader already maps atomic numbers; this strips
+    # any trailing tag characters and normalizes capitalization, because a
+    # QE species label has to match the pseudopotential we look up and a UPF
+    # file is named for the real element.
+    def normalizeSymbol(self, raw):
+        sym = raw.strip(WS)
+        match = re.match(rb'([A-Za-z]{1,2})', sym)
+        return (match.group() if match else sym).lower().capitalize()
 
-# The full dictionary the dialogs and calced handed this script.  Logged once
-# at startup because every "the job ran with the wrong settings" report needs
-# both halves: what was asked for, and what reached the deck.
-sub aiDebugDict {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  # readDict() stores every dotted SUFFIX of each key, so a single setting
-  # appears four or five times.  Print only the longest form of each -- a key
-  # that no other key ends with -- or the dump is mostly noise.
-  my @keys = sort keys %AbiDict;
-  my %isSuffix;
-  foreach my $key (@keys) {
-    foreach my $other (@keys) {
-      $isSuffix{$key} = 1 if ($other ne $key && $other =~ /\.\Q$key\E$/);
-    }
-  }
-  &aiDebug("dictionary as read from the .param file:");
-  foreach my $key (@keys) {
-    next if $isSuffix{$key};
-    &aiDebug(sprintf("    %-46s = '%s'", $key, $AbiDict{$key}));
-  }
-}
+    # Pseudopotential resolution (see the header note for why this is here and
+    # not in the theory dialog)
+    def pseudoDir(self, *args):
+        return (self.value('ES.Theory.PW.PseudoDir') or b'/usr/share/espresso/pseudo').rstrip(b'/')
 
-sub aiDebugEmpty {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($tag, $sub, $tellBefore) = @_;
-  my $wrote = tell(NEWFILE) - $tellBefore;
-  if ($_ =~ /\#\#\Q$tag\E\#\#/) {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and nothing replaced the tag "
-             . "-- the literal ##$tag## text will appear in the input file");
-  } elsif ($wrote > 0) {
-    &aiDebug("  ##$tag##: &$sub wrote $wrote bytes to the input directly");
-  } elsif ($_ eq "") {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and wrote nothing -- the line "
-             . "was dropped; if that setting was chosen in the GUI, it is NOT "
-             . "in the generated input");
-  } else {
-    &aiDebug("  ##$tag##: &$sub replaced the line itself");
-  }
-}
+    # Classify a UPF filename by pseudopotential type from tokens that appear
+    # in the real packaged names.  "" means "could not tell" (one file in the
+    # packaged SSSP set, N.pbe-n-radius_5.UPF, is like this) and is always
+    # usable -- the type is a preference, never a filter that can eliminate
+    # an element's only pseudopotential.
+    def pseudoType(self, filename):
+        for pattern, kind in [(rb'oncv', b'NC'), (rb'paw', b'PAW'), (rb'rrkjus|uspp|\.us\.|_us[._-]', b'US')]:
+            if re.search(pattern, filename, re.I):
+                return kind
+        return b''
 
-sub modifyInputFile {
-  local($keysave, $key, $subname, $prefix, $postfix, $finished);
-  $inputFile = $TplFILE;
-  open(TEMPLATE, $inputFile);
-  open(NEWFILE, ">tmpfile");
-  while (<TEMPLATE>) {
-    if (/([^#]*)##([^#]*)##(.*)/) {
-      $prefix = $1;
-      $postfix = $3;
-      $keysave = $key = $2;
-      &aiDebug("tag ##$key## (template line $.)");
-      $finished = 0;
-      while ($finished == 0) {
-        $subname = $key;
-        $subname =~ s/\./_/g;
-        if (defined($AbiDict{$key})) {
-          $finished = 1;
-          $value = $AbiDict{$key};
-          $fct = "&$subname('$value')";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            s/##$keysave##/$value/;
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        } else {
-          $finished = 1;
-          $fct = "&$subname";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            if (index($key, ".") >= $[) {
-              $key =~ s/\.[^\.]*$//;
-              &aiDebug("  no &$subname; retrying as ##$key##");
-              $finished = 0;
-            } else {
-              &aiDebug("  ##$keysave##: no dictionary value and no resolver -- LINE REMOVED");
-              $_ = "";
-            }
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        }
-      }
-    }
-    print(NEWFILE);
-  }
-  close(TEMPLATE);
-  close(NEWFILE);
-}
-
-################################################################################
-# Species bookkeeping
-################################################################################
-
-# The distinct element symbols in the fragment, in first-appearance order.
-# ntyp is their count, and ATOMIC_SPECIES / starting_magnetization(i) are
-# indexed by this order -- so it has to be computed once and reused, not
-# recomputed per card.
-sub collectSpecies {
-  @species = ();
-  %speciesIndex = ();
-  ($chemsys_atoms != 0) ||
-    die "ai.qe error: Fragment has no atoms!\n";
-  for (my $i = 0; $i < $chemsys_atoms; $i++) {
-    my $sym = &normalizeSymbol($tags{$i});
-    if (!defined($speciesIndex{$sym})) {
-      $speciesIndex{$sym} = scalar(@species);
-      push(@species, $sym);
-    }
-  }
-}
-
-# ECCE atom tags can carry a suffix (e.g. "C1", "Ow") or arrive as an
-# atomic number when the .frag's atom_info: line does not say "symbol".
-# readChemSys already maps numbers through %number_to_symbol; this strips
-# any trailing tag characters and normalizes capitalization, because a
-# QE species label has to match the pseudopotential we look up and a UPF
-# file is named for the real element.
-sub normalizeSymbol {
-  my ($raw) = @_;
-  my $sym = $raw;
-  $sym =~ s/^\s+//;
-  $sym =~ s/\s+$//;
-  if ($sym =~ /^([A-Za-z]{1,2})/) {
-    $sym = $1;
-  }
-  $sym = ucfirst(lc($sym));
-  return $sym;
-}
-
-################################################################################
-# Pseudopotential resolution (see the header note for why this is here and
-# not in the theory dialog)
-################################################################################
-
-sub pseudoDir {
-  my $dir = $AbiDict{"ES.Theory.PW.PseudoDir"};
-  $dir = "/usr/share/espresso/pseudo" if (!defined($dir) || $dir eq "");
-  $dir =~ s{/+$}{};
-  return $dir;
-}
-
-# Classify a UPF filename by pseudopotential type from tokens that appear
-# in the real packaged names.  "" means "could not tell" (one file in the
-# packaged SSSP set, N.pbe-n-radius_5.UPF, is like this) and is always
-# usable -- the type is a preference, never a filter that can eliminate
-# an element's only pseudopotential.
-sub pseudoType {
-  my ($file) = @_;
-  return "NC"  if ($file =~ /oncv/i);
-  return "PAW" if ($file =~ /paw/i);
-  return "US"  if ($file =~ /rrkjus|uspp|\.us\.|_us[._-]/i);
-  return "";
-}
-
-# Build element -> UPF filename from what is ACTUALLY in pseudo_dir.  The
-# element token is the leading run of letters before the first '.', '_' or
-# '-', which covers every naming shape in the packaged set (verified
-# against all 103 files: 103 distinct elements, no collisions).
-sub resolvePseudos {
-  my $dir = &pseudoDir;
-  my $wanted = &pseudoTypePreference;
-
-  %pseudoFile = ();
-  my %candidates = ();
-
-  if (opendir(my $dh, $dir)) {
-    while (my $f = readdir($dh)) {
-      next unless ($f =~ /\.upf$/i);
-      next unless (-f "$dir/$f");
-      my ($el) = ($f =~ /^([A-Za-z]+)[._-]/);
-      next if (!defined($el));
-      push(@{$candidates{ucfirst(lc($el))}}, $f);
-    }
-    closedir($dh);
-  } else {
-    die "ai.qe error: pseudopotential directory '$dir' cannot be read.\n" .
-        "  Set it in the Theory Details dialog (Pseudopotentials ->\n" .
-        "  Directory).  On Debian the packaged library is\n" .
-        "  /usr/share/espresso/pseudo from the quantum-espresso-data-sssp\n" .
-        "  package.\n";
-  }
-
-  my @missing = grep { !defined($candidates{$_}) } @species;
-  &matchFunctional($dir, \%candidates) if (!@missing);
-
-  foreach my $sym (@species) {
-    my $list = $candidates{$sym};
-    next if (!defined($list));
-    my $pick = "";
-    if ($wanted ne "") {
-      foreach my $f (sort @$list) {
-        if (&pseudoType($f) eq $wanted) { $pick = $f; last; }
-      }
-    }
+    # Build element -> UPF filename from what is ACTUALLY in pseudo_dir.  The
+    # element token is the leading run of letters before the first '.', '_' or
+    # '-', which covers every naming shape in the packaged set (verified
+    # against all 103 files: 103 distinct elements, no collisions).
     # Fall back to the first file for this element in a stable order, so
     # the same fragment always produces the same deck.
-    $pick = (sort @$list)[0] if ($pick eq "");
-    $pseudoFile{$sym} = $pick;
-  }
+    def resolvePseudos(self):
+        directory = self.pseudoDir()
+        wanted = self.pseudoTypePreference()
+        candidates = {}
+        try:
+            files = os.listdir(os.fsdecode(directory))
+        except OSError as exc:
+            self.error(b"pseudopotential directory '" + directory + b"' cannot be read.\n"
+                       b"  Set it in the Theory Details dialog (Pseudopotentials ->\n"
+                       b"  Directory).  On Debian the packaged library is\n"
+                       b"  /usr/share/espresso/pseudo from the quantum-espresso-data-sssp\n"
+                       b"  package.", exc.errno)
+        for filename in files:
+            f = os.fsencode(filename)
+            if not re.search(rb'\.upf$', f, re.I) or not os.path.isfile(os.path.join(os.fsdecode(directory), filename)):
+                continue
+            el = re.match(rb'([A-Za-z]+)[._-]', f)
+            if el:
+                candidates.setdefault(el.group(1).lower().capitalize(), []).append(f)
+        missing = [s for s in self.species if s not in candidates]
+        if not missing:
+            self.matchFunctional(directory, candidates)
+        self.pseudoFile = {}
+        for sym in self.species:
+            if sym in candidates:
+                files = sorted(candidates[sym])
+                self.pseudoFile[sym] = next((f for f in files if wanted and self.pseudoType(f) == wanted), files[0])
+        if missing:
+            # A successful directory scan leaves Perl's errno zero here.
+            self.error(b"no pseudopotential file in '" + directory + b"' for element(s): " + b', '.join(missing) + b'\n'
+                       b'  Quantum ESPRESSO cannot run without a UPF file for every\n'
+                       b'  element in the structure.  Either point Theory Details ->\n'
+                       b'  Pseudopotentials -> Directory at a library that covers '
+                       b'them,\n  or remove those atoms from the structure.', 255)
 
-  if (scalar(@missing) > 0) {
-    die "ai.qe error: no pseudopotential file in '$dir' for element(s): " .
-        join(", ", @missing) . "\n" .
-        "  Quantum ESPRESSO cannot run without a UPF file for every\n" .
-        "  element in the structure.  Either point Theory Details ->\n" .
-        "  Pseudopotentials -> Directory at a library that covers " .
-        "them,\n  or remove those atoms from the structure.\n";
-  }
-}
+    # Keep, per element, only the files of one functional that every element
+    # has: pw.x stops with "conflicting values for icorr" when the
+    # pseudopotentials of a run were generated with different functionals,
+    # and a library such as Debian's quantum-espresso-data holds several
+    # functionals per element (sorted by name, Ni would be PBE and O BLYP).
+    # The functional chosen in input_dft wins, then PBE; with no common
+    # functional the lists are left alone and verifyinput reports the mix.
+    def matchFunctional(self, directory, candidates):
+        by_fun = {}
+        for sym in self.species:
+            for f in candidates[sym]:
+                fun = of_file(os.path.join(os.fsdecode(directory), os.fsdecode(f)))
+                if fun:
+                    by_fun.setdefault(fun, {}).setdefault(sym, []).append(f)
+        common = sorted(f for f in by_fun if all(s in by_fun[f] for s in self.species))
+        if not common:
+            return
+        dft = self.value('ES.Theory.PW.XCFunctionals')
+        want = canonical(dft) if not re.search(rb'pseudopotential', dft, re.I) else b''
+        fun = want if want in common else b'PBE' if b'PBE' in common else common[0]
+        for sym in self.species:
+            candidates[sym] = by_fun[fun][sym]
 
-# Keep, per element, only the files of one functional that every element
-# has: pw.x stops with "conflicting values for icorr" when the
-# pseudopotentials of a run were generated with different functionals,
-# and a library such as Debian's quantum-espresso-data holds several
-# functionals per element (sorted by name, Ni would be PBE and O BLYP).
-# The functional chosen in input_dft wins, then PBE; with no common
-# functional the lists are left alone and verifyinput reports the mix.
-sub matchFunctional {
-  my ($dir, $candidates) = @_;
-  my %byFun = ();
-  foreach my $sym (@species) {
-    foreach my $f (@{$candidates->{$sym}}) {
-      my $fun = QEFunctional::ofFile("$dir/$f");
-      push(@{$byFun{$fun}{$sym}}, $f) if ($fun ne "");
-    }
-  }
-  my @common = sort grep {
-    my $fun = $_;
-    scalar(grep { exists($byFun{$fun}{$_}) } @species) == scalar(@species);
-  } keys(%byFun);
-  return if (!@common);
+    def pseudoTypePreference(self, *args):
+        choice = self.value('ES.Theory.PW.PseudoType')
+        for pattern, kind in [(rb'ultrasoft', b'US'), (rb'paw', b'PAW'), (rb'norm', b'NC')]:
+            if re.search(pattern, choice, re.I):
+                return kind
+        return b''
 
-  my $dft = $AbiDict{"ES.Theory.PW.XCFunctionals"};
-  my $want = (defined($dft) && $dft !~ /pseudopotential/i)
-           ? QEFunctional::canonical($dft) : "";
-  my ($fun) = grep { $_ eq $want } @common;
-  ($fun) = grep { $_ eq "PBE" } @common if (!defined($fun));
-  $fun = $common[0] if (!defined($fun));
-  foreach my $sym (@species) {
-    $candidates->{$sym} = $byFun{$fun}{$sym};
-  }
-}
+    # Validation (main flow only -- see the note at the top of the main flow
+    # about why this cannot live inside a ##tag## resolver)
+    def verifyPeriodic(self):
+        if not self.cell:
+            self.error(b'this structure has no unit cell.\n'
+                       b'  Quantum ESPRESSO is a plane-wave code and requires periodic\n'
+                       b'  boundary conditions.  Open the structure in the Builder, show\n'
+                       b'  the "Periodic Builder" tool panel, and create a lattice\n'
+                       b'  (Create Lattice, then enter a/b/c/alpha/beta/gamma or the nine\n'
+                       b'  lattice-vector components) before generating the input file.', 255)
 
-sub pseudoTypePreference {
-  my $choice = $AbiDict{"ES.Theory.PW.PseudoType"};
-  return "" if (!defined($choice));
-  return "US"  if ($choice =~ /ultrasoft/i);
-  return "PAW" if ($choice =~ /paw/i);
-  return "NC"  if ($choice =~ /norm/i);
-  return "";
-}
+    # Not fatal, and deliberately only a warning: pw.x refuses an odd number
+    # of electrons with occupations='fixed' and nspin=1 --
+    #   "Error in routine electrons (1): charge is wrong: smearing is needed"
+    # (reproduced with a tot_charge = -1 silicon cell).  Whether the number is
+    # actually odd depends on each pseudopotential's Zval, which only pw.x
+    # knows, but the all-electron count ECCE has differs from it by closed
+    # core shells only, so its parity is a reliable proxy.  Printing this on
+    # stderr at generation time turns a run that dies seconds after launch
+    # into something the user can fix in the Theory Details dialog first.
+    def warnOnOddElectronCount(self):
+        nel = self.value('NumElectrons')
+        if not re.match(rb'^\s*-?\d+\s*$', nel) or int(nel) % 2 == 0:
+            return
+        occ = self.value('ES.Theory.PW.Occupations')
+        if occ and not re.search(rb'fixed', occ, re.I):
+            return
+        if self.multiplicity() > 1 or re.search(rb'unrestricted', self.value('ES.Theory.PW.SpinType'), re.I):
+            return
+        sys.stderr.buffer.write(b'ai.qe warning: this system has an odd number of electrons (' + nel + b') but\n'
+                                b"  Occupations is 'Fixed' and the calculation is spin-restricted.  pw.x will\n"
+                                b'  stop with "charge is wrong: smearing is needed".  Set Occupations to\n'
+                                b'  Smearing, or Spin Polarization to Unrestricted, in Theory Details.\n')
 
-################################################################################
-# Validation (main flow only -- see the note at the top of the main flow
-# about why this cannot live inside a ##tag## resolver)
-################################################################################
+    def multiplicity(self):
+        m = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
+        return int(m.group(1)) if m else 1
 
-sub verifyPeriodic {
-  if ($useLatticeVectors != 1) {
-    die "ai.qe error: this structure has no unit cell.\n" .
-        "  Quantum ESPRESSO is a plane-wave code and requires periodic\n" .
-        "  boundary conditions.  Open the structure in the Builder, show\n" .
-        "  the \"Periodic Builder\" tool panel, and create a lattice\n" .
-        "  (Create Lattice, then enter a/b/c/alpha/beta/gamma or the nine\n" .
-        "  lattice-vector components) before generating the input file.\n";
-  }
-}
+    # Namelists
 
-# Not fatal, and deliberately only a warning: pw.x refuses an odd number
-# of electrons with occupations='fixed' and nspin=1 --
-#   "Error in routine electrons (1): charge is wrong: smearing is needed"
-# (reproduced with a tot_charge = -1 silicon cell).  Whether the number is
-# actually odd depends on each pseudopotential's Zval, which only pw.x
-# knows, but the all-electron count ECCE has differs from it by closed
-# core shells only, so its parity is a reliable proxy.  Printing this on
-# stderr at generation time turns a run that dies seconds after launch
-# into something the user can fix in the Theory Details dialog first.
-sub warnOnOddElectronCount {
-  my $nel = $AbiDict{"NumElectrons"};
-  return if (!defined($nel) || $nel !~ /^\s*-?\d+\s*$/);
-  return if (($nel + 0) % 2 == 0);
-  my $occ = $AbiDict{"ES.Theory.PW.Occupations"};
-  return if (defined($occ) && $occ !~ /fixed/i && $occ ne "");
-  my $mult = 1;
-  $mult = $1 if ($AbiDict{"ChemSys.Multiplicity"} =~ /(\d+)/);
-  return if ($mult > 1 ||
-             $AbiDict{"ES.Theory.PW.SpinType"} =~ /unrestricted/i);
-  print STDERR "ai.qe warning: this system has an odd number of electrons " .
-    "($nel) but\n  Occupations is 'Fixed' and the calculation is spin-" .
-    "restricted.  pw.x will\n  stop with \"charge is wrong: smearing is " .
-    "needed\".  Set Occupations to\n  Smearing, or Spin Polarization to " .
-    "Unrestricted, in Theory Details.\n";
-}
-
-################################################################################
-# Namelists
-################################################################################
-
-# &CONTROL.  outdir and pseudo_dir are also rewritten at launch time by
-# qe.launchpp, which is where launch-time-only knowledge belongs; what is
-# written here has to be valid on its own so a hand-run deck works.
-# Maps ECCE's runtype name onto pw.x's &CONTROL calculation value.
-#
-# Phase 1 was scf only. "Geometry" was added once GEOMTRACE extraction
-# existed to read the result back (verified against a real 6-step BFGS
-# water relax with pw.x 6.7) -- there is no point offering an
-# optimisation whose trajectory ECCE cannot display.
-#
-# Dies in the MAIN FLOW rather than inside a ##token## resolver: ai.*
-# template engines run resolvers through eval, and a die inside one used
-# to be swallowed silently, emitting a deck with the line missing. That
-# is fixed (a6d0512) but the rule stands -- validate before generation,
-# as &verifyPeriodic does.
-sub QECalculationType {
-  my $runtype = $AbiDict{"RunType"};
-  return "scf" if ($runtype eq "Energy");
-  if ($runtype eq "Geometry") {
+    # &CONTROL.  outdir and pseudo_dir are also rewritten at launch time by
+    # qe.launchpp, which is where launch-time-only knowledge belongs; what is
+    # written here has to be valid on its own so a hand-run deck works.
+    # Maps ECCE's runtype name onto pw.x's &CONTROL calculation value.
+    #
+    # Phase 1 was scf only. "Geometry" was added once GEOMTRACE extraction
+    # existed to read the result back (verified against a real 6-step BFGS
+    # water relax with pw.x 6.7) -- there is no point offering an
+    # optimisation whose trajectory ECCE cannot display.
+    #
+    # Dies in the MAIN FLOW rather than inside a ##token## resolver: ai.*
+    # template engines run resolvers through eval, and a die inside one used
+    # to be swallowed silently, emitting a deck with the line missing. That
+    # is fixed (a6d0512) but the rule stands -- validate before generation,
+    # as &verifyPeriodic does.
     #  Variable cell is a checkbox on the Geometry runtype rather than a
     #  runtype of its own: ECCE's runtype vocabulary is fixed and has no
     #  name for it, and "optimise the cell as well" is how a user thinks
     #  about it anyway.
-    return ($AbiDict{"ES.Runtype.PW.OptimizeCell"} eq "1")
-         ? "vc-relax" : "relax";
-  }
-  return "md" if ($runtype eq "Dynamics");
-  die "Runtype '$runtype' is not supported for Quantum ESPRESSO.\n" .
-      "  Supported: Energy (scf), Geometry (relax), Dynamics (md).\n";
-}
+    def QECalculationType(self, *args):
+        rt = self.value('RunType')
+        if rt == b'Energy':
+            return b'scf'
+        if rt == b'Geometry':
+            return b'vc-relax' if self.value('ES.Runtype.PW.OptimizeCell') == b'1' else b'relax'
+        if rt == b'Dynamics':
+            return b'md'
+        raise GeneratorError(b"Runtype '" + rt + b"' is not supported for Quantum ESPRESSO.\n"
+                             b'  Supported: Energy (scf), Geometry (relax), Dynamics (md).\n')
 
-sub QEControl {
-  my @l = ();
-  my $calc = &QECalculationType;
-  push(@l, "&CONTROL");
-  push(@l, "  calculation = '" . $calc . "'");
-  push(@l, "  prefix = '" . &Prefix . "'");
-  push(@l, "  outdir = './qe.scratch'");
-  push(@l, "  pseudo_dir = '" . &pseudoDir . "/'");
-  # A relax cannot run without forces, whatever the checkbox says --
-  # pw.x needs them to move the ions. Forcing it here rather than
-  # hiding the control is deliberate: the generated deck stays valid
-  # even if someone unticks it.
-  my $forces = ($calc eq "relax" || $calc eq "vc-relax")
-             ? ".true."
-             : &FortranLogical("ES.Runtype.PW.PrintForces", 1);
-  push(@l, "  tprnfor = " . $forces);
-  push(@l, "  tstress = " . &FortranLogical("ES.Runtype.PW.PrintStress", 0));
-  if ($calc eq "relax" || $calc eq "vc-relax") {
+    # A relax cannot run without forces, whatever the checkbox says --
+    # pw.x needs them to move the ions. Forcing it here rather than
+    # hiding the control is deliberate: the generated deck stays valid
+    # even if someone unticks it.
     #  Both come from the Geometry branch of qeruntype.py. Defaults match
     #  pw.x's own (1.0d-3 Ry/bohr, 50 steps) and are stated explicitly so
     #  the deck does not change meaning if those defaults ever do.
-    push(@l, "  forc_conv_thr = " . &numOr("ES.Runtype.PW.ForcConvThr", "1.0d-3"));
-    push(@l, "  nstep = " . &numOr("ES.Runtype.PW.NStep", "50"));
-  }
-  if ($calc eq "md") {
     # The dialog is in fs; pw.x's dt is in Rydberg atomic units of time
     # (4.8377687e-17 s).
-    push(@l, "  dt = " . sprintf("%.4f",
-         &numOr("ES.Runtype.PW.MDTimeStep", "1.0") / 0.04837768652));
-    push(@l, "  nstep = " . &intOr("ES.Runtype.PW.MDSteps", 100));
-  }
-  push(@l, "/");
-  my $r = join("\n", @l);
-  $_ = $r;
-  return $r;
-}
+    def QEControl(self, *args):
+        calc = self.QECalculationType()
+        lines = [b'&CONTROL', b"  calculation = '" + calc + b"'", b"  prefix = '" + self.Prefix() + b"'",
+                 b"  outdir = './qe.scratch'", b"  pseudo_dir = '" + self.pseudoDir() + b"/'",
+                 b'  tprnfor = ' + (b'.true.' if calc in (b'relax', b'vc-relax') else self.FortranLogical('ES.Runtype.PW.PrintForces', 1)),
+                 b'  tstress = ' + self.FortranLogical('ES.Runtype.PW.PrintStress', 0)]
+        if calc in (b'relax', b'vc-relax'):
+            lines += [b'  forc_conv_thr = ' + self.numOr('ES.Runtype.PW.ForcConvThr', b'1.0d-3'),
+                      b'  nstep = ' + self.numOr('ES.Runtype.PW.NStep', b'50')]
+        if calc == b'md':
+            lines += [b'  dt = %.4f' % (numeric(self.numOr('ES.Runtype.PW.MDTimeStep', b'1.0')) / 0.04837768652),
+                      b'  nstep = ' + scalar(self.intOr('ES.Runtype.PW.MDSteps', 100))]
+        return self.emit(lines + [b'/'])
 
-# &IONS. Only present for a relax or md: pw.x rejects the namelist outright on
-# an scf run ("calculation='scf': namelist &IONS not needed"), so this
-# resolver returns the empty string and modifyInputFile drops the line.
-#
-# vc-relax is implemented: &CELL below, and qe.desc's [LATTICEVEC] reads
-# the changing cell back so GTStepCmd can animate the box, which it could
-# always do but had no producer for under QE.
-# &CELL. Only for vc-relax: pw.x rejects the namelist on anything else,
-# exactly as it does &IONS on an scf run. Returning the empty string
-# makes modifyInputFile drop the line.
-sub QECell {
-  my $calc = &QECalculationType;
-  if ($calc ne "vc-relax") { $_ = ""; return ""; }
+    # &IONS. Only present for a relax or md: pw.x rejects the namelist outright on
+    # an scf run ("calculation='scf': namelist &IONS not needed"), so this
+    # resolver returns the empty string and modifyInputFile drops the line.
+    #
+    # vc-relax is implemented: &CELL below, and qe.desc's [LATTICEVEC] reads
+    # the changing cell back so GTStepCmd can animate the box, which it could
+    # always do but had no producer for under QE.
+    # &CELL. Only for vc-relax: pw.x rejects the namelist on anything else,
+    # exactly as it does &IONS on an scf run. Returning the empty string
+    # makes modifyInputFile drop the line.
+    #  bfgs is pw.x's own default for vc-relax; stated explicitly so the
+    #  deck does not change meaning if that default ever does.
+    def QECell(self, *args):
+        if self.QECalculationType() != b'vc-relax':
+            self.line = b''
+            return b''
+        return self.emit([b'&CELL', b"  cell_dynamics = 'bfgs'", b'  press_conv_thr = ' + self.numOr('ES.Runtype.PW.PressureConv', b'0.5'), b'/'])
 
-  my @l = ();
-  push(@l, "&CELL");
-  #  bfgs is pw.x's own default for vc-relax; stated explicitly so the
-  #  deck does not change meaning if that default ever does.
-  push(@l, "  cell_dynamics = 'bfgs'");
-  push(@l, "  press_conv_thr = " .
-           &numOr("ES.Runtype.PW.PressureConv", "0.5"));
-  push(@l, "/");
-  my $r = join("\n", @l);
-  $_ = $r;
-  return $r;
-}
-
-sub QEIons {
-  my $calc = &QECalculationType;
-  if ($calc ne "relax" && $calc ne "vc-relax" && $calc ne "md") {
-    $_ = ""; return "";
-  }
-
-  my @l = ();
-  push(@l, "&IONS");
-  if ($calc eq "md") {
-    push(@l, "  ion_dynamics = 'verlet'");
-    push(@l, &QEThermostatLines);
-  } else {
     #  bfgs is pw.x's own default for relax; stated explicitly so the deck
     #  does not change meaning if that default ever does.
-    push(@l, "  ion_dynamics = 'bfgs'");
-  }
-  push(@l, "/");
-  my $r = join("\n", @l);
-  $_ = $r;
-  return $r;
-}
+    def QEIons(self, *args):
+        calc = self.QECalculationType()
+        if calc not in (b'relax', b'vc-relax', b'md'):
+            self.line = b''
+            return b''
+        return self.emit([b'&IONS'] + ([b"  ion_dynamics = 'verlet'"] + self.QEThermostatLines() if calc == b'md' else [b"  ion_dynamics = 'bfgs'"]) + [b'/'])
 
-# Only the &IONS keywords pw.x documents for each ion_temperature value:
-# it stops on a namelist key it does not expect.  tempw also sets the
-# starting temperature for every thermostat.
-sub QEThermostatLines {
-  my $c = $AbiDict{"ES.Runtype.PW.IonThermostat"};
-  $c = "" if (!defined($c));
-  my $temp = &numOr("ES.Runtype.PW.MDTemperature", "300.0");
-  my $nraise = &intOr("ES.Runtype.PW.MDCouplingSteps", 10);
-  if ($c =~ /initial/i) {
-    return ("  ion_temperature = 'initial'", "  tempw = $temp");
-  } elsif ($c =~ /berendsen/i) {
-    return ("  ion_temperature = 'berendsen'", "  tempw = $temp",
-            "  nraise = $nraise");
-  } elsif ($c =~ /andersen/i) {
-    return ("  ion_temperature = 'andersen'", "  tempw = $temp",
-            "  nraise = $nraise");
-  } elsif ($c =~ /stochastic/i) {
-    return ("  ion_temperature = 'svr'", "  tempw = $temp",
-            "  nraise = $nraise");
-  } elsif ($c =~ /rescaling/i) {
-    return ("  ion_temperature = 'rescaling'", "  tempw = $temp",
-            "  tolp = " . &numOr("ES.Runtype.PW.MDRescaleTol", "100.0"));
-  }
-  &aiUnmatched($c) if ($c ne "" && $c !~ /constant/i);
-  return ("  ion_temperature = 'not_controlled'");
-}
+    # Only the &IONS keywords pw.x documents for each ion_temperature value:
+    # it stops on a namelist key it does not expect.  tempw also sets the
+    # starting temperature for every thermostat.
+    def QEThermostatLines(self):
+        c = self.value('ES.Runtype.PW.IonThermostat')
+        temp = self.numOr('ES.Runtype.PW.MDTemperature', b'300.0')
+        for pattern, keyword in [(rb'initial', b'initial'), (rb'berendsen', b'berendsen'), (rb'andersen', b'andersen'), (rb'stochastic', b'svr'), (rb'rescaling', b'rescaling')]:
+            if re.search(pattern, c, re.I):
+                lines = [b"  ion_temperature = '" + keyword + b"'", b'  tempw = ' + temp]
+                if keyword == b'rescaling':
+                    lines += [b'  tolp = ' + self.numOr('ES.Runtype.PW.MDRescaleTol', b'100.0')]
+                elif keyword != b'initial':
+                    lines += [b'  nraise = ' + scalar(self.intOr('ES.Runtype.PW.MDCouplingSteps', 10))]
+                return lines
+        if c and not re.search(rb'constant', c, re.I):
+            self.aiUnmatched('QEThermostatLines', c)
+        return [b"  ion_temperature = 'not_controlled'"]
 
-# QE builds every scratch/save file name out of prefix, so it has to be a
-# plain identifier.  The calculation name can contain anything ECCE's
-# NameRule allows (dots, dashes), so it is squeezed down here rather than
-# trusted.
-sub Prefix {
-  my $name = $AbiDict{"title"};
-  $name = "" if (!defined($name));
-  $name =~ s/[^A-Za-z0-9_]/_/g;
-  $name =~ s/^_+//;
-  $name =~ s/_+$//;
-  $name = "ecce" if ($name eq "");
-  $name = substr($name, 0, 40);
-  return $name;
-}
+    # A resolver that returns "" is not automatically a bug.  The convention in
+    # these scripts is that a resolver which produces several lines either sets line
+    # itself or prints straight to output, and returns "" either way.  Four
+    # outcomes have to be told apart, and only the first two are trouble:
+    #
+    #   line still holds ##tag##   nothing replaced it; the literal tag text is
+    #                            about to be written into the input deck
+    #   nothing written at all   the line is dropped.  Intentional for an optional
+    #                            setting, and the silent-drop bug when it is not --
+    #                            the message names the tag, so a user report names
+    #                            the setting that vanished
+    #   bytes went to output    the resolver wrote its own output (chemsys and
+    #                            friends do this); fine
+    #   line became something else likewise fine
+    #
+    # The output byte count is what separates "dropped" from "written another
+    # way"; without it every multi-line resolver looks like a silent drop.
+    # Called from the unmatched-value fallback that ends almost every
+    # translator in these scripts.  That fallback IS the silent-failure mechanism:
+    # the dialog offered a string, this sub has no case for it, the empty result
+    # propagates, and the job runs without the setting -- or, as with the Gaussian
+    # "None" case, the whole method string collapses to a bare "r". The
+    # caller supplies its name and value so the diagnostic identifies both.
+    def aiUnmatched(self, name, value):
+        self.debug(b"  !! &" + name.encode() + b" has no case for '" + value + b"' -- returning empty. If that value came from a dialog, the dialog and this script disagree and the setting will be missing from the input.")
 
-sub FortranLogical {
-  my ($key, $default) = @_;
-  my $v = $AbiDict{$key};
-  $v = $default if (!defined($v) || $v eq "");
-  return ($v eq "1" || $v =~ /^(true|yes|on)$/i) ? ".true." : ".false.";
-}
+    # QE builds every scratch/save file name out of prefix, so it has to be a
+    # plain identifier.  The calculation name can contain anything ECCE's
+    # NameRule allows (dots, dashes), so it is squeezed down here rather than
+    # trusted.
+    def Prefix(self, *args):
+        return (re.sub(rb'[^A-Za-z0-9_]', b'_', self.value('title')).strip(b'_') or b'ecce')[:40]
 
-# &SYSTEM.  ibrav = 0 always (see header); nat/ntyp come from the
-# fragment; everything else from the theory dialog.
-sub QESystem {
-  my @l = ();
-  push(@l, "&SYSTEM");
-  push(@l, "  ibrav = 0");
-  push(@l, "  nat = $chemsys_atoms");
-  push(@l, "  ntyp = " . scalar(@species));
+    def FortranLogical(self, key, default):
+        v = self.value(key) or str(default).encode()
+        return b'.true.' if v.lower() in (b'1', b'true', b'yes', b'on') else b'.false.'
 
-  my $ecutwfc = &numOr("ES.Theory.PW.EcutWfc", "30.0");
-  push(@l, "  ecutwfc = $ecutwfc");
-
-  if ($AbiDict{"ES.Theory.PW.UseEcutRho"} eq "1") {
-    my $ecutrho = &numOr("ES.Theory.PW.EcutRho", "");
-    push(@l, "  ecutrho = $ecutrho") if ($ecutrho ne "");
-  } else {
+    # &SYSTEM.  ibrav = 0 always (see header); nat/ntyp come from the
+    # fragment; everything else from the theory dialog.
     #  pw.x's own default, 4 x ecutwfc, is too small for ultrasoft and PAW
     #  pseudopotentials (the SSSP set uses 8 x), and the energy then
     #  depends on it.  Say 8 x when one of them is in use.
-    foreach my $sym (@species) {
-      my $type = &pseudoType($pseudoFile{$sym});
-      if ($type eq "US" || $type eq "PAW") {
-        push(@l, "  ecutrho = " . (8 * $ecutwfc));
-        last;
-      }
-    }
-  }
-
-  # nosym.  QE uses the crystal symmetry it finds unless told not to,
-  # which is the behaviour the Calculation Editor's "Use symmetry" tick
-  # describes when it is on -- so nothing is written for that case and
-  # QE's own default stands.  Unticked has to be said explicitly.
-  #
-  # nosym = .true. also stops QE symmetrising the k-point mesh, so a
-  # deck written this way is doing more work on purpose; that is what
-  # the user asked for.
-  # Dynamics always runs without symmetry: thermostat velocities break it,
-  # and pw.x then stops in checkallsym at the first step.
-  my $useSymmetry = $AbiDict{"ES.Theory.UseSymmetry"};
-  if ((defined($useSymmetry) && $useSymmetry eq "0") ||
-      &QECalculationType() eq "md") {
-    push(@l, "  nosym = .true.");
-  }
-
-  # tot_charge is QE's net charge in units of e, the same sign convention
-  # as ECCE's Charge (verified against INPUT_PW: "the net charge of the
-  # system").  Only emitted when non-zero: a charged periodic cell needs
-  # a compensating background, which QE applies silently, and printing
-  # "tot_charge = 0.0" on every deck would hide that.
-  my $charge = $AbiDict{"Charge"};
-  if (defined($charge) && $charge ne "" && $charge + 0 != 0) {
-    push(@l, "  tot_charge = " . ($charge + 0));
-  }
-
-  # occupations / smearing.  A metal needs smearing or the scf will not
-  # converge; an insulator is better off with fixed occupations.  QE's own
-  # default is 'fixed', so this dialog defaults to that too and the user
-  # opts into smearing.
-  my $occ = $AbiDict{"ES.Theory.PW.Occupations"};
-  $occ = "Fixed" if (!defined($occ) || $occ eq "");
-  if ($occ =~ /smearing/i) {
-    push(@l, "  occupations = 'smearing'");
-    push(@l, "  smearing = '" . &SmearingKeyword . "'");
-    push(@l, "  degauss = " . &numOr("ES.Theory.PW.Degauss", "0.01"));
-  } elsif ($occ =~ /tetrahedra/i) {
-    push(@l, "  occupations = 'tetrahedra'");
-  } else {
-    push(@l, "  occupations = 'fixed'");
-  }
-
-  # Spin.  nspin = 2 either when the theory dialog asks for it or when the
-  # structure's spin multiplicity is not a singlet -- the second case must
-  # force it, because a triplet computed with nspin = 1 is silently just a
-  # closed-shell calculation.
-  my $mult = 1;
-  $mult = $1 if ($AbiDict{"ChemSys.Multiplicity"} =~ /(\d+)/);
-  my $unrestricted = ($AbiDict{"ES.Theory.PW.SpinType"} =~ /unrestricted/i) ||
-                     ($mult > 1);
-  if ($unrestricted) {
-    push(@l, "  nspin = 2");
+    # nosym.  QE uses the crystal symmetry it finds unless told not to,
+    # which is the behaviour the Calculation Editor's "Use symmetry" tick
+    # describes when it is on -- so nothing is written for that case and
+    # QE's own default stands.  Unticked has to be said explicitly.
+    #
+    # nosym = .true. also stops QE symmetrising the k-point mesh, so a
+    # deck written this way is doing more work on purpose; that is what
+    # the user asked for.
+    # Dynamics always runs without symmetry: thermostat velocities break it,
+    # and pw.x then stops in checkallsym at the first step.
+    # tot_charge is QE's net charge in units of e, the same sign convention
+    # as ECCE's Charge (verified against INPUT_PW: "the net charge of the
+    # system").  Only emitted when non-zero: a charged periodic cell needs
+    # a compensating background, which QE applies silently, and printing
+    # "tot_charge = 0.0" on every deck would hide that.
+    # occupations / smearing.  A metal needs smearing or the scf will not
+    # converge; an insulator is better off with fixed occupations.  QE's own
+    # default is 'fixed', so this dialog defaults to that too and the user
+    # opts into smearing.
+    # Spin.  nspin = 2 either when the theory dialog asks for it or when the
+    # structure's spin multiplicity is not a singlet -- the second case must
+    # force it, because a triplet computed with nspin = 1 is silently just a
+    # closed-shell calculation.
     # tot_magnetization = nelup - neldw = multiplicity - 1.  Fixing it is
     # the faithful reading of an ECCE spin multiplicity; without it QE
     # relaxes the magnetization away from whatever the user asked for.
     # Only meaningful with fixed or smeared occupations, which is all this
     # phase offers.
-    if ($mult > 1 && $occ !~ /tetrahedra/i) {
-      push(@l, "  tot_magnetization = " . ($mult - 1));
-    }
-    my $sm = &numOr("ES.Theory.PW.StartingMagnetization", "0.1");
-    for (my $i = 1; $i <= scalar(@species); $i++) {
-      push(@l, "  starting_magnetization($i) = $sm");
-    }
-  }
+    # input_dft overrides the functional the pseudopotentials were generated
+    # with.  Left unset by default ON PURPOSE: the packaged SSSP library is
+    # entirely PBE, and overriding the functional a pseudopotential was
+    # built for is physically inconsistent.  QE itself only warns about
+    # this, it does not refuse.
+    def QESystem(self, *args):
+        wfc = self.numOr('ES.Theory.PW.EcutWfc', b'30.0')
+        lines = [b'&SYSTEM', b'  ibrav = 0', b'  nat = ' + self.count_text,
+                 b'  ntyp = ' + scalar(len(self.species)), b'  ecutwfc = ' + wfc]
+        if self.value('ES.Theory.PW.UseEcutRho') == b'1':
+            rho = self.numOr('ES.Theory.PW.EcutRho', b'')
+            if rho:
+                lines += [b'  ecutrho = ' + rho]
+        elif any(self.pseudoType(self.pseudoFile[s]) in (b'US', b'PAW') for s in self.species):
+            lines += [b'  ecutrho = ' + scalar(8 * numeric(wfc))]
+        if self.value('ES.Theory.UseSymmetry') == b'0' or self.QECalculationType() == b'md':
+            lines += [b'  nosym = .true.']
+        charge = numeric(self.value('Charge'))
+        if charge:
+            lines += [b'  tot_charge = ' + scalar(charge)]
+        occ = self.value('ES.Theory.PW.Occupations') or b'Fixed'
+        if re.search(rb'smearing', occ, re.I):
+            lines += [b"  occupations = 'smearing'", b"  smearing = '" + self.SmearingKeyword() + b"'", b'  degauss = ' + self.numOr('ES.Theory.PW.Degauss', b'0.01')]
+        elif re.search(rb'tetrahedra', occ, re.I):
+            lines += [b"  occupations = 'tetrahedra'"]
+        else:
+            lines += [b"  occupations = 'fixed'"]
+        mult = self.multiplicity()
+        if mult > 1 or re.search(rb'unrestricted', self.value('ES.Theory.PW.SpinType'), re.I):
+            lines += [b'  nspin = 2']
+            if mult > 1 and not re.search(rb'tetrahedra', occ, re.I):
+                lines += [b'  tot_magnetization = ' + scalar(mult - 1)]
+            sm = self.numOr('ES.Theory.PW.StartingMagnetization', b'0.1')
+            lines += [b'  starting_magnetization(%d) = %s' % (i, sm) for i in range(1, len(self.species) + 1)]
+        dft = self.value('ES.Theory.PW.XCFunctionals')
+        if dft and not re.search(rb'pseudopotential', dft, re.I):
+            lines += [b"  input_dft = '" + dft + b"'"]
+        return self.emit(lines + self.QEDispersionLines() + self.QEHubbardLegacyLines() + [b'/'])
 
-  # input_dft overrides the functional the pseudopotentials were generated
-  # with.  Left unset by default ON PURPOSE: the packaged SSSP library is
-  # entirely PBE, and overriding the functional a pseudopotential was
-  # built for is physically inconsistent.  QE itself only warns about
-  # this, it does not refuse.
-  my $dft = $AbiDict{"ES.Theory.PW.XCFunctionals"};
-  if (defined($dft) && $dft ne "" && $dft !~ /pseudopotential/i) {
-    push(@l, "  input_dft = '$dft'");
-  }
+    # dftd3_version 3 is zero damping and 4 is Becke-Johnson in pw.x.
+    # dftd3_threebody is left at pw.x's own default.
+    def QEDispersionLines(self):
+        d = self.value('ES.Theory.PW.Dispersion')
+        if not d or re.match(rb'none', d, re.I):
+            return []
+        if b'D2' in d:
+            return [b"  vdw_corr = 'grimme-d2'"]
+        if re.search(rb'D3.*(Becke|BJ)', d, re.I):
+            return [b"  vdw_corr = 'grimme-d3'", b'  dftd3_version = 4']
+        if b'D3' in d:
+            return [b"  vdw_corr = 'grimme-d3'", b'  dftd3_version = 3']
+        for pattern, key in [(rb'Tkatchenko', b'ts'), (rb'XDM', b'xdm')]:
+            if re.search(pattern, d, re.I):
+                return [b"  vdw_corr = '" + key + b"'"]
+        self.aiUnmatched('QEDispersionLines', d)
+        return []
 
-  push(@l, &QEDispersionLines);
-  push(@l, &QEHubbardLegacyLines);
+    # The U rows of the Theory dialog as ([element, orbital, U], ...), only
+    # for elements that are in the structure.  A row for an absent element is
+    # ignored with a note, since the dialog cannot know the structure.
+    def hubbardRows(self):
+        rows = []
+        for i in range(1, 4):
+            el = self.value('ES.Theory.PW.HubbardElement%d' % i)
+            u = self.numOr('ES.Theory.PW.HubbardU%d' % i, b'')
+            if not re.search(rb'\S', el) or not u:
+                continue
+            el = self.normalizeSymbol(el)
+            if el not in self.speciesIndex:
+                sys.stderr.buffer.write(b'ai.qe warning: DFT+U row %d names %s, which is not in the structure; it is ignored.\n' % (i, el))
+                continue
+            orb = self.value('ES.Theory.PW.HubbardOrbital%d' % i)
+            if not re.match(rb'^\d[spdf]$', orb):
+                orb = b'3d'
+            rows.append((el, orb, u))
+        return rows
 
-  push(@l, "/");
-  my $r = join("\n", @l);
-  $_ = $r;
-  return $r;
-}
+    def hubbardProjector(self):
+        return b'atomic' if re.match(rb'atomic', self.value('ES.Theory.PW.HubbardProjector'), re.I) else b'ortho-atomic'
 
-# dftd3_version 3 is zero damping and 4 is Becke-Johnson in pw.x.
-# dftd3_threebody is left at pw.x's own default.
-sub QEDispersionLines {
-  my $d = $AbiDict{"ES.Theory.PW.Dispersion"};
-  return () if (!defined($d) || $d eq "" || $d =~ /^none/i);
-  return ("  vdw_corr = 'grimme-d2'") if ($d =~ /D2/);
-  return ("  vdw_corr = 'grimme-d3'", "  dftd3_version = 4")
-    if ($d =~ /D3.*(Becke|BJ)/i);
-  return ("  vdw_corr = 'grimme-d3'", "  dftd3_version = 3") if ($d =~ /D3/);
-  return ("  vdw_corr = 'ts'") if ($d =~ /Tkatchenko/i);
-  return ("  vdw_corr = 'xdm'") if ($d =~ /XDM/i);
-  &aiUnmatched($d);
-  return ();
-}
+    # Unset means the old keywords: Debian 13 ships pw.x 6.7, which ignores a
+    # HUBBARD card with only a warning and runs without U.
+    def hubbardLegacy(self):
+        s = self.value('ES.Theory.PW.HubbardSyntax')
+        return not s or b'lda_plus_u' in s
 
-# The U rows of the Theory dialog as ([element, orbital, U], ...), only
-# for elements that are in the structure.  A row for an absent element is
-# ignored with a note, since the dialog cannot know the structure.
-sub hubbardRows {
-  my @rows = ();
-  for (my $i = 1; $i <= 3; $i++) {
-    my $el = $AbiDict{"ES.Theory.PW.HubbardElement$i"};
-    my $u = &numOr("ES.Theory.PW.HubbardU$i", "");
-    next if (!defined($el) || $el !~ /\S/ || $u eq "");
-    $el = &normalizeSymbol($el);
-    if (!defined($speciesIndex{$el})) {
-      print STDERR "ai.qe warning: DFT+U row $i names $el, which is not " .
-        "in the structure; it is ignored.\n";
-      next;
-    }
-    my $orb = $AbiDict{"ES.Theory.PW.HubbardOrbital$i"};
-    $orb = "3d" if (!defined($orb) || $orb !~ /^\d[spdf]$/);
-    push(@rows, [$el, $orb, $u]);
-  }
-  return @rows;
-}
+    # QE before 7.1: pw.x picks the Hubbard orbital from the element
+    # (3d, 4f, 2p ...), so only U per species can be written.
+    def QEHubbardLegacyLines(self):
+        if not self.hubbardLegacy():
+            return []
+        rows = self.hubbardRows()
+        if not rows:
+            return []
+        return [b'  lda_plus_u = .true.', b'  lda_plus_u_kind = 0', b"  U_projection_type = '" + self.hubbardProjector() + b"'"] + [b'  Hubbard_U(%d) = %s' % (self.speciesIndex[el] + 1, u) for el, orb, u in rows]
 
-sub hubbardProjector {
-  my $p = $AbiDict{"ES.Theory.PW.HubbardProjector"};
-  return "atomic" if (defined($p) && $p =~ /^atomic/i);
-  return "ortho-atomic";
-}
+    # QE 7.1 and later: the HUBBARD card names the orbital.
+    def QEHubbard(self, *args):
+        rows = self.hubbardRows()
+        if self.hubbardLegacy() or not rows:
+            self.line = b''
+            return b''
+        return self.emit([b'HUBBARD {' + self.hubbardProjector() + b'}'] + [b'  U ' + el + b'-' + orb + b' ' + u for el, orb, u in rows])
 
-sub hubbardLegacy {
-  # Unset means the old keywords: Debian 13 ships pw.x 6.7, which ignores a
-  # HUBBARD card with only a warning and runs without U.
-  my $s = $AbiDict{"ES.Theory.PW.HubbardSyntax"};
-  return 1 if (!defined($s) || $s eq "");
-  return ($s =~ /lda_plus_u/) ? 1 : 0;
-}
+    def SmearingKeyword(self, *args):
+        s = self.value('ES.Theory.PW.Smearing')
+        for pattern, keyword in [(rb'marzari', b'marzari-vanderbilt'), (rb'methfessel', b'methfessel-paxton'), (rb'fermi', b'fermi-dirac')]:
+            if re.search(pattern, s, re.I):
+                return keyword
+        return b'gaussian'
 
-# QE before 7.1: pw.x picks the Hubbard orbital from the element
-# (3d, 4f, 2p ...), so only U per species can be written.
-sub QEHubbardLegacyLines {
-  return () if (!&hubbardLegacy);
-  my @rows = &hubbardRows;
-  return () if (!@rows);
-  my @l = ("  lda_plus_u = .true.", "  lda_plus_u_kind = 0",
-           "  U_projection_type = '" . &hubbardProjector . "'");
-  foreach my $r (@rows) {
-    push(@l, sprintf("  Hubbard_U(%d) = %s", $speciesIndex{$r->[0]} + 1, $r->[2]));
-  }
-  return @l;
-}
-
-# QE 7.1 and later: the HUBBARD card names the orbital.
-sub QEHubbard {
-  my @rows = &hubbardRows;
-  if (&hubbardLegacy || !@rows) { $_ = ""; return ""; }
-  my @l = ("HUBBARD {" . &hubbardProjector . "}");
-  foreach my $r (@rows) {
-    push(@l, "  U $r->[0]-$r->[1] $r->[2]");
-  }
-  my $res = join("\n", @l);
-  $_ = $res;
-  return $res;
-}
-
-sub SmearingKeyword {
-  my $s = $AbiDict{"ES.Theory.PW.Smearing"};
-  return "gaussian"     if (!defined($s) || $s eq "");
-  return "marzari-vanderbilt" if ($s =~ /marzari/i);
-  return "methfessel-paxton"  if ($s =~ /methfessel/i);
-  return "fermi-dirac"        if ($s =~ /fermi/i);
-  return "gaussian";
-}
-
-sub QEElectrons {
-  my @l = ();
-  push(@l, "&ELECTRONS");
-  if ($AbiDict{"ES.Theory.SCF.OrbitalGuessFile"} eq "guess.qesavein") {
     # Density alone avoids transporting the much larger wavefunction files.
-    push(@l, "  startingpot = 'file'");
-    push(@l, "  startingwfc = 'atomic+random'");
-  }
-  push(@l, "  conv_thr = " . &numOr("ES.Theory.PW.ConvergenceEnergy", "1.0e-6"));
-  push(@l, "  mixing_beta = " . &numOr("ES.Theory.PW.MixingBeta", "0.7"));
-  my $maxstep = $AbiDict{"ES.Theory.PW.ConvergenceIterations"};
-  push(@l, "  electron_maxstep = " . ($maxstep + 0))
-    if (defined($maxstep) && $maxstep ne "" && $maxstep + 0 > 0);
-  push(@l, "/");
-  my $r = join("\n", @l);
-  $_ = $r;
-  return $r;
+    def QEElectrons(self, *args):
+        lines = [b'&ELECTRONS']
+        if self.value('ES.Theory.SCF.OrbitalGuessFile') == b'guess.qesavein':
+            lines += [b"  startingpot = 'file'", b"  startingwfc = 'atomic+random'"]
+        lines += [b'  conv_thr = ' + self.numOr('ES.Theory.PW.ConvergenceEnergy', b'1.0e-6'), b'  mixing_beta = ' + self.numOr('ES.Theory.PW.MixingBeta', b'0.7')]
+        maxstep = numeric(self.value('ES.Theory.PW.ConvergenceIterations'))
+        if maxstep > 0:
+            lines += [b'  electron_maxstep = ' + scalar(maxstep)]
+        return self.emit(lines + [b'/'])
+
+    # A numeric dictionary value, or a default.  Kept as text rather than
+    # reformatted, so an exponent the user typed (1.0e-8) reaches the deck as
+    # typed -- pw.x reads both 1.0e-8 and 1.0d-8.
+    def numOr(self, key, default):
+        return self.value(key).strip(WS) or default
+
+    # Cards
+    def QEAtomicSpecies(self, *args):
+        return self.emit([b'ATOMIC_SPECIES'] + [b'  %-3s %10.4f  %s' % (sym, self.atomicMass(sym), self.pseudoFile[sym]) for sym in self.species])
+
+    # CELL_PARAMETERS in angstrom, straight from the fragment's lattice.
+    # MANDATORY: a QE calculation whose fragment has no LatticeDef cannot
+    # produce a valid deck, so this dies rather than emitting one.
+    def QECellParameters(self, *args):
+        return self.emit([b'CELL_PARAMETERS angstrom'] + [b'  %16.10f %16.10f %16.10f' % tuple(numeric(v) for v in row) for row in self.cell])
+
+    # ATOMIC_POSITIONS angstrom -- the Cartesians ECCE already has.  ECCE has
+    # no fractional-coordinate model at all (LatticeDef stores Cartesian
+    # vectors and reciprocal vectors, but nothing converts atom positions), so
+    # QE's 'crystal' units are not available and are not needed.
+    def QEAtomicPositions(self, *args):
+        return self.emit([b'ATOMIC_POSITIONS angstrom'] + [b'  %-3s %16.10f %16.10f %16.10f' % ((self.normalizeSymbol(sym),) + tuple(numeric(v) for v in coords)) for sym, coords in self.atoms])
+
+    # K_POINTS.  Minimal by design (docs/QE_ROADMAP.md section 8 Q4): an
+    # automatic Monkhorst-Pack grid with offsets, or gamma.  ECCE has no
+    # k-point machinery of any kind anywhere else -- NWChem's BAND theory has
+    # been gamma-only forever -- so there is nothing to reuse and nothing
+    # reuses this.
+    def QEKPoints(self, *args):
+        if re.search(rb'gamma', self.value('ES.Theory.PW.KPointScheme'), re.I):
+            return self.emit([b'K_POINTS gamma'])
+        nk = [self.intOr('ES.Theory.PW.KPointsNk%d' % i, 1) for i in range(1, 4)]
+        sk = [int(bool(self.intOr('ES.Theory.PW.KPointsSk%d' % i, 0))) for i in range(1, 4)]
+        return self.emit([b'K_POINTS automatic', b'  ' + b' '.join(scalar(v) for v in nk + sk)])
+
+    def intOr(self, key, default):
+        v = self.value(key)
+        return int(v) if re.match(rb'^\s*-?\d+\s*$', v) else default
+
+    # Not fatal: an element with no entry here still has a real
+    # pseudopotential (resolvePseudos already proved that) and the mass is
+    # unused by an scf run.  1.0 is an obviously-wrong placeholder rather
+    # than a plausible-looking guess.
+    def atomicMass(self, sym):
+        return MASSES.get(sym, 1.0)
+
+
+# ATOMIC_SPECIES requires a mass per species. pw.x does not use it for a
+# fixed-cell scf run, but a wrong value silently changes dynamics or phonons.
+# These are IUPAC standard weights; unstable elements use the longest-lived
+# isotope's mass number. pertab supplies only symbol/name/number maps.
+MASSES = {
+  b"H":   1.00794, b"He":   4.002602, b"Li":   6.941,   b"Be":   9.012182,
+  b"B":  10.811,   b"C":   12.0107,   b"N":  14.0067,   b"O":  15.9994,
+  b"F":  18.9984032,b"Ne": 20.1797,   b"Na":  22.98976928,b"Mg": 24.3050,
+  b"Al": 26.9815386,b"Si": 28.0855,   b"P":  30.973762, b"S":  32.065,
+  b"Cl": 35.453,   b"Ar":  39.948,    b"K":  39.0983,   b"Ca":  40.078,
+  b"Sc": 44.955912,b"Ti":  47.867,    b"V":  50.9415,   b"Cr":  51.9961,
+  b"Mn": 54.938045,b"Fe":  55.845,    b"Co":  58.933195,b"Ni":  58.6934,
+  b"Cu": 63.546,   b"Zn":  65.38,     b"Ga":  69.723,   b"Ge":  72.64,
+  b"As": 74.92160, b"Se":  78.96,     b"Br":  79.904,   b"Kr":  83.798,
+  b"Rb": 85.4678,  b"Sr":  87.62,     b"Y":   88.90585, b"Zr":  91.224,
+  b"Nb": 92.90638, b"Mo":  95.96,     b"Tc":  98.0,     b"Ru": 101.07,
+  b"Rh":102.90550, b"Pd": 106.42,     b"Ag": 107.8682,  b"Cd": 112.411,
+  b"In":114.818,   b"Sn": 118.710,    b"Sb": 121.760,   b"Te": 127.60,
+  b"I": 126.90447, b"Xe": 131.293,    b"Cs": 132.9054519,b"Ba":137.327,
+  b"La":138.90547, b"Ce": 140.116,    b"Pr": 140.90765, b"Nd": 144.242,
+  b"Pm":145.0,     b"Sm": 150.36,     b"Eu": 151.964,   b"Gd": 157.25,
+  b"Tb":158.92535, b"Dy": 162.500,    b"Ho": 164.93032, b"Er": 167.259,
+  b"Tm":168.93421, b"Yb": 173.054,    b"Lu": 174.9668,  b"Hf": 178.49,
+  b"Ta":180.94788, b"W":  183.84,     b"Re": 186.207,   b"Os": 190.23,
+  b"Ir":192.217,   b"Pt": 195.084,    b"Au": 196.966569,b"Hg": 200.59,
+  b"Tl":204.3833,  b"Pb": 207.2,      b"Bi": 208.98040, b"Po": 209.0,
+  b"At":210.0,     b"Rn": 222.0,      b"Fr": 223.0,     b"Ra": 226.0,
+  b"Ac":227.0,     b"Th": 232.03806,  b"Pa": 231.03588, b"U":  238.02891,
+  b"Np":237.0,     b"Pu": 244.0,      b"Am": 243.0,     b"Cm": 247.0,
+  b"Bk":247.0,     b"Cf": 251.0,      b"Es": 252.0,     b"Fm": 257.0,
+  b"Md":258.0,     b"No": 259.0,      b"Lr": 262.0,
 }
 
-# A numeric dictionary value, or a default.  Kept as text rather than
-# reformatted, so an exponent the user typed (1.0e-8) reaches the deck as
-# typed -- pw.x reads both 1.0e-8 and 1.0d-8.
-sub numOr {
-  my ($key, $default) = @_;
-  my $v = $AbiDict{$key};
-  return $default if (!defined($v));
-  $v =~ s/^\s+//;
-  $v =~ s/\s+$//;
-  return $default if ($v eq "");
-  return $v;
-}
 
-################################################################################
-# Cards
-################################################################################
-
-sub QEAtomicSpecies {
-  my @l = ("ATOMIC_SPECIES");
-  foreach my $sym (@species) {
-    push(@l, sprintf("  %-3s %10.4f  %s", $sym, &atomicMass($sym),
-                     $pseudoFile{$sym}));
-  }
-  my $r = join("\n", @l);
-  $_ = $r;
-  return $r;
-}
-
-# CELL_PARAMETERS in angstrom, straight from the fragment's lattice.
-# MANDATORY: a QE calculation whose fragment has no LatticeDef cannot
-# produce a valid deck, so this dies rather than emitting one.
-sub QECellParameters {
-  my @l = ("CELL_PARAMETERS angstrom");
-  for (my $i = 0; $i < 3; $i++) {
-    push(@l, sprintf("  %16.10f %16.10f %16.10f",
-                     $latvec{$i,0}, $latvec{$i,1}, $latvec{$i,2}));
-  }
-  my $r = join("\n", @l);
-  $_ = $r;
-  return $r;
-}
-
-# ATOMIC_POSITIONS angstrom -- the Cartesians ECCE already has.  ECCE has
-# no fractional-coordinate model at all (LatticeDef stores Cartesian
-# vectors and reciprocal vectors, but nothing converts atom positions), so
-# QE's 'crystal' units are not available and are not needed.
-sub QEAtomicPositions {
-  my @l = ("ATOMIC_POSITIONS angstrom");
-  for (my $i = 0; $i < $chemsys_atoms; $i++) {
-    push(@l, sprintf("  %-3s %16.10f %16.10f %16.10f",
-                     &normalizeSymbol($tags{$i}),
-                     $coords{$i,0}, $coords{$i,1}, $coords{$i,2}));
-  }
-  my $r = join("\n", @l);
-  $_ = $r;
-  return $r;
-}
-
-# K_POINTS.  Minimal by design (docs/QE_ROADMAP.md section 8 Q4): an
-# automatic Monkhorst-Pack grid with offsets, or gamma.  ECCE has no
-# k-point machinery of any kind anywhere else -- NWChem's BAND theory has
-# been gamma-only forever -- so there is nothing to reuse and nothing
-# reuses this.
-sub QEKPoints {
-  my $scheme = $AbiDict{"ES.Theory.PW.KPointScheme"};
-  my @l = ();
-  if (defined($scheme) && $scheme =~ /gamma/i) {
-    @l = ("K_POINTS gamma");
-  } else {
-    my $n1 = &intOr("ES.Theory.PW.KPointsNk1", 1);
-    my $n2 = &intOr("ES.Theory.PW.KPointsNk2", 1);
-    my $n3 = &intOr("ES.Theory.PW.KPointsNk3", 1);
-    my $s1 = &intOr("ES.Theory.PW.KPointsSk1", 0) ? 1 : 0;
-    my $s2 = &intOr("ES.Theory.PW.KPointsSk2", 0) ? 1 : 0;
-    my $s3 = &intOr("ES.Theory.PW.KPointsSk3", 0) ? 1 : 0;
-    @l = ("K_POINTS automatic", "  $n1 $n2 $n3 $s1 $s2 $s3");
-  }
-  my $r = join("\n", @l);
-  $_ = $r;
-  return $r;
-}
-
-sub intOr {
-  my ($key, $default) = @_;
-  my $v = $AbiDict{$key};
-  return $default if (!defined($v) || $v !~ /^\s*-?\d+\s*$/);
-  return $v + 0;
-}
-
-################################################################################
-# Atomic masses.
-#
-# ATOMIC_SPECIES requires a mass per species.  pw.x does not use it for a
-# fixed-cell scf run (it matters for dynamics and phonons), but a wrong
-# number would silently become a wrong phonon later, so the real standard
-# atomic weights are used.  There is no mass table anywhere in
-# scripts/parsers -- pertab.pl carries only symbol/name/number maps -- so
-# one lives here.  Values are IUPAC standard atomic weights; elements with
-# no stable isotope use the longest-lived isotope's mass number.
-################################################################################
-# NOTE: this MUST be a sub called from the main flow, not a bare top-level
-# assignment.  Perl executes top-level statements in order and the main
-# flow above ends in exit(0), so a bare "%atomicMassTable = (...)" down
-# here never runs -- every mass came out as the 1.0 placeholder.  (Found
-# by reading the first generated deck, which is the only place it shows.)
-sub loadMasses {
-%atomicMassTable = (
-  "H" =>   1.00794, "He" =>   4.002602, "Li" =>   6.941,   "Be" =>   9.012182,
-  "B" =>  10.811,   "C" =>   12.0107,   "N" =>  14.0067,   "O" =>  15.9994,
-  "F" =>  18.9984032,"Ne" => 20.1797,   "Na" =>  22.98976928,"Mg" => 24.3050,
-  "Al" => 26.9815386,"Si" => 28.0855,   "P" =>  30.973762, "S" =>  32.065,
-  "Cl" => 35.453,   "Ar" =>  39.948,    "K" =>  39.0983,   "Ca" =>  40.078,
-  "Sc" => 44.955912,"Ti" =>  47.867,    "V" =>  50.9415,   "Cr" =>  51.9961,
-  "Mn" => 54.938045,"Fe" =>  55.845,    "Co" =>  58.933195,"Ni" =>  58.6934,
-  "Cu" => 63.546,   "Zn" =>  65.38,     "Ga" =>  69.723,   "Ge" =>  72.64,
-  "As" => 74.92160, "Se" =>  78.96,     "Br" =>  79.904,   "Kr" =>  83.798,
-  "Rb" => 85.4678,  "Sr" =>  87.62,     "Y" =>   88.90585, "Zr" =>  91.224,
-  "Nb" => 92.90638, "Mo" =>  95.96,     "Tc" =>  98.0,     "Ru" => 101.07,
-  "Rh" =>102.90550, "Pd" => 106.42,     "Ag" => 107.8682,  "Cd" => 112.411,
-  "In" =>114.818,   "Sn" => 118.710,    "Sb" => 121.760,   "Te" => 127.60,
-  "I" => 126.90447, "Xe" => 131.293,    "Cs" => 132.9054519,"Ba" =>137.327,
-  "La" =>138.90547, "Ce" => 140.116,    "Pr" => 140.90765, "Nd" => 144.242,
-  "Pm" =>145.0,     "Sm" => 150.36,     "Eu" => 151.964,   "Gd" => 157.25,
-  "Tb" =>158.92535, "Dy" => 162.500,    "Ho" => 164.93032, "Er" => 167.259,
-  "Tm" =>168.93421, "Yb" => 173.054,    "Lu" => 174.9668,  "Hf" => 178.49,
-  "Ta" =>180.94788, "W" =>  183.84,     "Re" => 186.207,   "Os" => 190.23,
-  "Ir" =>192.217,   "Pt" => 195.084,    "Au" => 196.966569,"Hg" => 200.59,
-  "Tl" =>204.3833,  "Pb" => 207.2,      "Bi" => 208.98040, "Po" => 209.0,
-  "At" =>210.0,     "Rn" => 222.0,      "Fr" => 223.0,     "Ra" => 226.0,
-  "Ac" =>227.0,     "Th" => 232.03806,  "Pa" => 231.03588, "U" =>  238.02891,
-  "Np" =>237.0,     "Pu" => 244.0,      "Am" => 243.0,     "Cm" => 247.0,
-  "Bk" =>247.0,     "Cf" => 251.0,      "Es" => 252.0,     "Fm" => 257.0,
-  "Md" =>258.0,     "No" => 259.0,      "Lr" => 262.0,
-);
-}
-
-sub atomicMass {
-  my ($sym) = @_;
-  my $m = $atomicMassTable{$sym};
-  # Not fatal: an element with no entry here still has a real
-  # pseudopotential (resolvePseudos already proved that) and the mass is
-  # unused by an scf run.  1.0 is an obviously-wrong placeholder rather
-  # than a plausible-looking guess.
-  return defined($m) ? $m : 1.0;
-}
-
-################################################################################
-# Generic file I/O -- copied from ai.mopac/ai.orca, code-agnostic except
-# for readChemSys's lattice_vectors: branch (taken from ai.nwchem:1780).
-################################################################################
-
-sub verifyAbiFile {
-  open(ABIDICT, $AbiFILE) || die "ai.qe error: Couldn't open $AbiFILE\n";
-}
-
-sub verifyFragFile {
-  open(CHEMSYS, $FragFILE) || die "ai.qe error: Couldn't open $FragFILE\n";
-}
-
-sub cleanup {
-  # Close the source before replacing it; the copy overwrites existing targets
-  # reliably across platforms, and failures must not leave the template in place.
-  close(TEMPLATE);
-  require File::Copy;
-  File::Copy::copy("tmpfile", $inputFile)
-      or die "Input generator error: Could not write generated input $inputFile: $!\n";
-  unlink("tmpfile")
-      or die "Input generator error: Could not remove temporary input tmpfile: $!\n";
-  close(ABIDICT);
-}
-
-sub readDict {
-  while (<ABIDICT>) {
-    $_ =~ s/\s*!.*$//;
-    if (/:/) {
-      my ($key, $value) = split(/:/);
-      $key =~ s/^\s*//;
-      $key =~ s/\s*$//;
-      $value =~ s/^\s*//;
-      $value =~ s/\s*$//;
-      my $tagkey = $key;
-      while ($tagkey ne "") {
-        $AbiDict{$tagkey} = $value;
-        $tagkey =~ s/^[^\.]*//;
-        $tagkey =~ s/^\.//;
-      }
-    }
-  }
-}
-
-sub readChemSys {
-  my $symbols = 0;
-  $chemsys_atoms = 0;
-  $_ = <CHEMSYS>;
-  while (<CHEMSYS>) {
-    if (/^num_atoms:/) {
-      (undef, $chemsys_atoms) = split;
-    } elsif (/^title:/) {
-      ($chemsys_name = $_) =~ s/^title:\s*//;
-      chomp($chemsys_name);
-    } elsif (/^atom_info:/) {
-      $symbols = /symbol/;
-    } elsif (/^lattice_vectors:/) {
-      # Fragment::dumpMVM writes this block (3 rows, Angstrom) whenever
-      # the fragment has a LatticeDef, BEFORE num_atoms:.  ai.nwchem:1780
-      # is the existing reader.
-      $useLatticeVectors = 1;
-      for (my $index = 0; $index < 3; $index++) {
-        $_ = <CHEMSYS>;
-        ($latvec{$index,0},$latvec{$index,1},$latvec{$index,2}) = split;
-      }
-    } elsif (/^atom_list:/) {
-      for (my $index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($tags{$index}, $coords{$index,0}, $coords{$index,1}, $coords{$index,2}) = split;
-        if (!$symbols) {
-          $tags{$index} = $number_to_symbol{$tags{$index}};
-        }
-      }
-    }
-  }
-}
-
-sub usage {
-  print "Usage: ai.qe -p -f -n <basename> -t <template>\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
-
-sub handle_options {
-  &usage && exit if ($opt_h || $opt_help);
-  my $revision = '$Revision: 1 $';
-  $revision =~ s/\$//g;
-  print "$revision\n" if ($opt_v);
-  exit if ($opt_v);
-  $AbiFILE = "$opt_n.param" if ($opt_p);
-  $FragFILE = "$opt_n.frag" if ($opt_f);
-  $BasisFILE = "$opt_n.basis" if ($opt_b);
-  $CnstrntFILE = "$opt_n.con" if ($opt_c);
-  $TplFILE = $opt_t;
-}
+if __name__ == '__main__':
+    main(Qe())
