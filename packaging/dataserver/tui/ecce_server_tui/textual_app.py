@@ -8,6 +8,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlsplit, urlunsplit
 
 from textual import on
 from textual.app import App, ComposeResult
@@ -18,6 +19,50 @@ from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, 
 from . import app as backend
 from .profiles import ProfileError, empty_profile, load_profile, normalize_profile, save_profile
 from .store import Store, StoreError
+
+
+def _server_url_fields(url: str) -> tuple[str, str]:
+    """Separate an existing URL port for the data-server editor."""
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        return url, ""
+    if not parsed.netloc or not parsed.hostname:
+        return url, str(port or "")
+    userinfo, separator, _authority = parsed.netloc.rpartition("@")
+    hostname = parsed.hostname
+    if ":" in hostname:
+        hostname = f"[{hostname}]"
+    netloc = (userinfo + separator if separator else "") + hostname
+    base_url = urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
+    return base_url, str(port or "")
+
+
+def _server_url_with_port(url: str, port_text: str) -> str:
+    """Ensure a data-server URL has the requested port or default 8443."""
+    try:
+        parsed = urlsplit(url)
+        existing_port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"The data-server URL has an invalid port: {exc}") from exc
+    if not parsed.netloc or not parsed.hostname:
+        return url
+    port_text = port_text.strip()
+    if port_text:
+        if not port_text.isdecimal():
+            raise ValueError("The data-server port must be a number from 1 to 65535.")
+        port = int(port_text)
+    else:
+        port = existing_port or 8443
+    if not 1 <= port <= 65535:
+        raise ValueError("The data-server port must be from 1 to 65535.")
+    userinfo, separator, _authority = parsed.netloc.rpartition("@")
+    hostname = parsed.hostname
+    if ":" in hostname:
+        hostname = f"[{hostname}]"
+    netloc = (userinfo + separator if separator else "") + f"{hostname}:{port}"
+    return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
 
 
 class EntryDialog(ModalScreen[Optional[dict[str, str]]]):
@@ -173,6 +218,7 @@ class DataServerDefinitionDialog(ModalScreen[Optional[dict[str, str]]]):
     def __init__(self, old: dict[str, Any] | None = None):
         super().__init__()
         self.old = old or {}
+        self.url_value, self.port_value = _server_url_fields(self.old.get("url", ""))
         self.certificate_pem = self.old.get("tlsCertificatePem", "")
         self.dialog_title = "Edit data-server definition" if old else "New data-server definition"
 
@@ -182,7 +228,9 @@ class DataServerDefinitionDialog(ModalScreen[Optional[dict[str, str]]]):
             yield Label("Display name", classes="field-label")
             yield Input(value=self.old.get("name", ""), placeholder="Main data server", id="name")
             yield Label("Client URL", classes="field-label")
-            yield Input(value=self.old.get("url", ""), placeholder="https://server.example.org:8080/Ecce", id="url")
+            yield Input(value=self.url_value, placeholder="https://server.example.org/Ecce", id="url")
+            yield Label("Port (defaults to 8443)", classes="field-label")
+            yield Input(value=self.port_value, placeholder="8443", id="port")
             yield Label("Optional TLS certificate pin", classes="field-label")
             yield Static("Only the public certificate is attached to client profiles. The private key stays on the server.")
             yield Static(self._certificate_status(), id="certificate-status", classes="status-panel")
@@ -206,11 +254,18 @@ class DataServerDefinitionDialog(ModalScreen[Optional[dict[str, str]]]):
         if action == "cancel":
             self.dismiss(None)
         elif action == "save":
-            self.dismiss({
-                "name": self.query_one("#name", Input).value.strip(),
-                "url": self.query_one("#url", Input).value.strip(),
-                "pem": self.certificate_pem,
-            })
+            try:
+                url = _server_url_with_port(
+                    self.query_one("#url", Input).value.strip(),
+                    self.query_one("#port", Input).value,
+                )
+                self.dismiss({
+                    "name": self.query_one("#name", Input).value.strip(),
+                    "url": url,
+                    "pem": self.certificate_pem,
+                })
+            except ValueError as exc:
+                self.app.notify(str(exc), title="Invalid data-server port", severity="error")
         elif action == "load-certificate":
             self.app.push_screen(EntryDialog("Load a public TLS certificate", [
                 ("path", "Certificate PEM file", "~/server.pem")]), self.load_certificate)
