@@ -144,7 +144,7 @@ def gen(code, runtype, atoms, params="", con="", qst=(), neb=()):
         open(os.path.join(work, "w.param"), "w").write(
             "Category: SCF\nTheory: RHF\nRunType: %s\nCharge: 0\nChemSys.Multiplicity: 1\n%s"
             % (runtype, params))
-        p = subprocess.run(["perl" if code == "g16" else "python3", os.path.join(PARSERS, "ai.gauss16" if code == "g16" else "ai.orca"),
+        p = subprocess.run(["python3", os.path.join(PARSERS, "ai.gauss16" if code == "g16" else "ai.orca"),
                             "-p", "-f", "-b"] + flag + ["-n", "w", "-t", "t.tpl"], cwd=work,
                            env=dict(os.environ, ECCE_HOME=ROOT), capture_output=True, text=True)
         if p.returncode:

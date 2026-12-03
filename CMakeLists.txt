@@ -3332,6 +3332,10 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_inputs_test.py
                    --docksplit $<TARGET_FILE:ecce-docksplit>)
   set_tests_properties(parsers_ai_inputs PROPERTIES TIMEOUT 300)
+  add_test(NAME parsers_ai_gauss16
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_gauss16_test.py)
+  set_tests_properties(parsers_ai_gauss16 PROPERTIES TIMEOUT 600)
+
   add_test(NAME parsers_ai_orca
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_orca_test.py)
   add_test(NAME parsers_ai_cpfrag

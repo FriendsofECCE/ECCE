@@ -34,7 +34,7 @@ def deck(code, tpl, extra, work, cat="DFT", theory="RDFT", mult=1):
         "ChemSys.Multiplicity: %d\nES.Theory.DFT.XCFunctionals: B3LYP\n%s"
         % (cat, theory, mult, extra))
     env = dict(os.environ, ECCE_HOME=ROOT)
-    p = subprocess.run(["python3" if code == "orca" else "perl", os.path.join(PARSERS, "ai." + ("orca" if code == "orca" else "gauss16")),
+    p = subprocess.run(["python3", os.path.join(PARSERS, "ai." + ("orca" if code == "orca" else "gauss16")),
                         "-p", "-f", "-b", "-c", "-n", "w", "-t", "t.tpl"],
                        cwd=work, env=env, capture_output=True, text=True)
     if p.returncode:
