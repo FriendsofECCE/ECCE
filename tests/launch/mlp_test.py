@@ -62,7 +62,7 @@ def deck(atoms, runtype="Geometry", extra=""):
             "##MlpHeader##\n##chemsys##\n")
         env = dict(os.environ, ECCE_HOME=REPO)
         res = subprocess.run(
-            ["perl", os.path.join(REPO, "scripts", "parsers", "ai.mlp"),
+            [sys.executable, os.path.join(REPO, "scripts", "parsers", "ai.mlp"),
              "-p", "-f", "-n", "x", "-t", "mlp.mlpin"],
             cwd=tmp, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         text = open(os.path.join(tmp, "mlp.mlpin")).read()
