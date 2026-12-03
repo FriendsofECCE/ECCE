@@ -214,6 +214,17 @@ def choose_local():
     return rc == 0
 
 
+def _get_server_certificate(host, port):
+    """Return the presented PEM certificate, with a bounded connect on py3.9."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    with socket.create_connection((host, port), timeout=5) as raw:
+        with context.wrap_socket(raw, server_hostname=host) as conn:
+            der = conn.getpeercert(binary_form=True)
+    return ssl.DER_cert_to_PEM_cert(der)
+
+
 def _reachable(host, port, https, context):
     """The first HTTP(S) answer's peer certificate (DER) or b"", else None."""
     try:
@@ -246,7 +257,7 @@ def remote_setup(host, port):
         way, scheme, dport = "trusted", "https", tport
     else:
         try:
-            pem = ssl.get_server_certificate((host, tport), timeout=5)
+            pem = _get_server_certificate(host, tport)
             pinned = ssl.PEM_cert_to_DER_cert(pem)
             loose = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             loose.check_hostname = False
@@ -313,7 +324,7 @@ def test_server(address):
     if _reachable(host, tport, True, ctx) is not None:
         return True, "The server answers and its certificate is trusted."
     try:
-        pem = ssl.get_server_certificate((host, tport), timeout=5)
+        pem = _get_server_certificate(host, tport)
         pinned = ssl.PEM_cert_to_DER_cert(pem)
         loose = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         loose.check_hostname = False

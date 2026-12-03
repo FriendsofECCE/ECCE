@@ -713,6 +713,20 @@ The Organizer's menus and Preferences, item by item, are on the help pages
 `organizer-menubar` (menu bar, toolbar, Preferences) and `organizer-menus`
 (right-click menus).
 
+### Data servers (Preferences > Data)
+
+Choose the PEM certificate in the **Add Server** or **Edit Server** dialog,
+beside the HTTPS address. ECCE stores the pin for that server's origin in the
+user's preferences; without a pin, the system certificate store and host-name
+check apply. The same dialog has an optional **Username** field for the account
+on that server. It is saved with the server entry and included when exporting
+or importing a JSON configuration profile; connecting still prompts for that
+account's password. Profiles do not include passwords. The Organizer hook
+`prefs data cert PEM [PNG]` loads a certificate for the first listed HTTPS
+server and reports `loaded:<installed pin path>` or an error.
+`tests/apps/prefs_data_test.py` (ctest `apps_prefs_data`) covers the data server
+dialog, username persistence, and valid or invalid certificate files.
+
 ### Which codes are offered (Preferences > Codes, #1049)
 
 Codes unticked in **Edit > Preferences > Codes** are hidden from making new

@@ -10,13 +10,14 @@ input, output and parsed properties, in projects in the Organizer.
 
 ## How ECCE is organised
 
-![Two ways to run ECCE. With an ECCE server (on one computer, or a central server for a lab or class): the client saves to and loads from the server, which holds the data server and message broker. On its own (the default): the client keeps its data in a local folder with its own broker, and there is no ECCE server. In both, the client's job agent submits jobs over ssh to a compute machine and follows them.](images/ecce-architecture.svg)
+![Two ways to run ECCE. With an ECCE server (on one computer, or a central server for a lab or class): the client saves to and loads from the server, which holds the data server and message broker. On its own (the default for new users): the client keeps its data in a local folder with its own broker, and there is no ECCE server. Existing server configurations remain in place. In both, the client's job agent submits jobs over ssh to a compute machine and follows them.](images/ecce-architecture.svg)
 
 The **client** (`ecce-client`) is the window you work in (the Organizer and the tools as tabs; `ECCE_ONE_PROCESS=0 ecce` opens one window per tool), plus a job agent
 that submits and follows jobs. Normally it works with an **ECCE server**
 (`ecce-server`: a data server and a message broker) that stores projects
 and results. The client can instead run **on its own**, keeping its data
-in a folder on your disk (Edit → Preferences → Data folder; the default for a new installation);
+in a folder on your disk (the default for new users; Edit → Preferences →
+Data folder changes it; existing server configurations stay in server mode);
 it still starts a private message broker, ECCE's own (`eccebroker`, no
 Mosquitto needed), but no ECCE server. Neither
 server nor client runs calculations, except ECCE-QM on the client's own

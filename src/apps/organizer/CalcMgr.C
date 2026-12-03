@@ -981,7 +981,7 @@ void CalcMgr::runTestCommand(const string& line)
                                    EcceURL(proj));
       if (outcome.empty()) outcome = "done";
     } else if (command == "server") {
-      // "server roots|sync|connect NAME|copycheck SRC DST|launchcheck URL"
+      // "server roots|sync|connect NAME|activate NAME|copycheck SRC DST|launchcheck URL"
       std::istringstream args(calcName);
       string sub, a, b, c;
       args >> sub >> a >> b >> c;
@@ -1026,6 +1026,20 @@ void CalcMgr::runTestCommand(const string& line)
             ref = list[i].address;
         outcome = ref.empty() ? "no such server"
                               : (connectServer(ref) ? "connected" : "not connected");
+      } else if (sub == "activate") {
+        std::replace(a.begin(), a.end(), '_', ' ');
+        outcome = "no such server";
+        wxTreeItemIdValue cookie;
+        for (wxTreeItemId id = p_treeCtrl->GetFirstChild(p_treeCtrl->GetRootItem(), cookie);
+             id.IsOk(); id = p_treeCtrl->GetNextChild(p_treeCtrl->GetRootItem(), cookie)) {
+          WxResourceTreeItemData *data = dynamic_cast<WxResourceTreeItemData *>(
+              p_treeCtrl->GetItemData(id));
+          if (!data || data->serverName() != a) continue;
+          wxTreeEvent event(wxEVT_TREE_ITEM_ACTIVATED, p_treeCtrl, id);
+          p_treeCtrl->GetEventHandler()->ProcessEvent(event);
+          outcome = "activated";
+          break;
+        }
       } else if (sub == "rootpos") {
         // Screen centre of the root's label, for a real right-click (#1221).
         outcome = "no such root";
@@ -4244,11 +4258,13 @@ bool CalcMgr::connectServer(const string& ref)
   if (ref.compare(0, 7, "sftp://") == 0) return connectSsh(ref);
   string name = ref;
   vector<ServerEntry> list = ServerList::load();
-  for (size_t i = 0; i < list.size(); i++)
-    if (list[i].type == "ecce" && ServerList::refOf(list[i].address) == ref)
-      name = list[i].name;
-  ServerList::markAdded(ref);
   string user = ServerList::loginFor(ref), pass;
+  for (size_t i = 0; i < list.size(); i++)
+    if (list[i].type == "ecce" && ServerList::refOf(list[i].address) == ref) {
+      name = list[i].name;
+      if (user.empty()) user = list[i].username;
+    }
+  ServerList::markAdded(ref);
   if (!WxDavAuth::askAddedLogin(ref, user, pass)) {
     setMessage("Not connected to " + name + ": the login was cancelled.",
                WxFeedback::ERROR);
@@ -10383,7 +10399,8 @@ void CalcMgr::OnTreectrlDeleteItem( wxTreeEvent& event )
 void CalcMgr::OnTreectrlItemActivated( wxTreeEvent& event )
 {
   auto *item = dynamic_cast<WxResourceTreeItemData*>(p_treeCtrl->GetItemData(event.GetItem()));
-  if (item && item->getResource()->getResourceType() == ResourceDescriptor::RT_DOCUMENT)
+  Resource *resource = item ? item->getResource() : NULL;
+  if (resource && resource->getResourceType() == ResourceDescriptor::RT_DOCUMENT)
     viewFile(item->getUrl());
   else event.Skip();
 }
@@ -16451,8 +16468,10 @@ void CalcMgr::updateSelectionMenus()
     wxMenu *tools = menuBar->GetMenu(menuBar->FindMenu(_("Tools")));
     clearMenu(*tools);
     addGlobalTools(*tools);
-    enableTopMenu(menuBar, _("Tools"), allCalcs && p_currentSelection.size() == 2,
-                  p_menuTitlesChanged);
+    // Global tools do not depend on a calculation selection. Keep the menu
+    // available even when there is no selection (or a multi-selection other
+    // than the pair used by comparison tools).
+    enableTopMenu(menuBar, _("Tools"), true, p_menuTitlesChanged);
     enableMenuItem(menuBar, wxID_CHANGE_ACCESS, false);
     enableMenuItem(menuBar, wxID_RENAME, false);
     enableMenuItem(menuBar, wxID_VIEW_PROPERTY, false);

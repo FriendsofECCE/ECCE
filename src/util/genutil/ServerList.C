@@ -48,8 +48,11 @@ vector<ServerEntry> ServerList::load()
     e.name = line.substr(a + 1, b - a - 1);
     size_t c = line.find('\t', b + 1);
     e.address = line.substr(b + 1, c == string::npos ? c : c - b - 1);
+    const size_t d = c == string::npos ? string::npos : line.find('\t', c + 1);
     // Three-column entries predate the option and retain their startup behavior.
-    e.connectAtStart = c == string::npos || line.substr(c + 1) != "0";
+    e.connectAtStart = c == string::npos ||
+        line.substr(c + 1, d == string::npos ? d : d - c - 1) != "0";
+    if (d != string::npos) e.username = line.substr(d + 1);
     if (check(e).empty()) out.push_back(e);
   }
   return out;
@@ -63,9 +66,12 @@ bool ServerList::save(const vector<ServerEntry>& list)
   {
     std::ofstream out(tmp.c_str(), std::ios::binary | std::ios::trunc);
     if (!out) return false;
-    for (size_t i = 0; i < list.size(); i++)
+    for (size_t i = 0; i < list.size(); i++) {
       out << list[i].type << '\t' << list[i].name << '\t' << list[i].address
-          << '\t' << (list[i].connectAtStart ? 1 : 0) << '\n';
+          << '\t' << (list[i].connectAtStart ? 1 : 0);
+      if (!list[i].username.empty()) out << '\t' << list[i].username;
+      out << '\n';
+    }
     if (!out) return false;
   }
   remove(path.c_str());   // rename() does not replace on Windows
@@ -80,6 +86,10 @@ string ServerList::check(const ServerEntry& e)
   if (blank(e.address)) return "Type the address of the server.";
   if (!clean(e.name) || !clean(e.address))
     return "The name and the address cannot contain tabs or line breaks.";
+  if (!clean(e.username))
+    return "The username cannot contain tabs or line breaks.";
+  if (e.type == "ssh" && !e.username.empty())
+    return "A username field is only used for an ECCE data server.";
   if (e.type == "ecce" && e.address.compare(0, 8, "https://") != 0 &&
       !getenv("ECCE_TEST_ALLOW_HTTP_SERVER"))
     return "The address of an ECCE server starts with https://";

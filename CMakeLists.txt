@@ -3310,6 +3310,13 @@ add_test(NAME server_list
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/apps/serverlist_test.py
                  $<TARGET_FILE:ecce-localdata> ${CMAKE_BINARY_DIR}/server-list-test)
 set_tests_properties(server_list PROPERTIES TIMEOUT 60)
+add_executable(json_configuration_profile_test
+               tests/util/json_configuration_profile_test.C)
+target_link_libraries(json_configuration_profile_test PRIVATE ecceutil)
+add_test(NAME json_configuration_profile
+         COMMAND json_configuration_profile_test
+                 ${CMAKE_BINARY_DIR}/configuration-profile-test.json)
+set_tests_properties(json_configuration_profile PROPERTIES TIMEOUT 60)
 
 # The central server over TLS (#236): the real data server and broker scripts
 # on loopback with a fresh certificate, then the clients with and without

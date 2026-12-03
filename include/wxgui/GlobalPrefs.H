@@ -93,6 +93,10 @@ private:
   void OnEditServer(wxCommandEvent& event);
   void OnRemoveServer(wxCommandEvent& event);
   void OnServerSelect(wxListEvent& event);
+  bool loadServerCertificate(const string& address, const string& path,
+                             string& error);
+  void OnSaveConfiguration(wxCommandEvent& event);
+  void OnLoadConfiguration(wxCommandEvent& event);
   void updateServerButtons();
   long selectedServer() const;
   ProgramRow makeProgramRow(wxWindow* page, wxSizer* sizer,
@@ -166,13 +170,15 @@ private:
   struct ServerRow {
     enum { LISTED, ADMIN, EARLIER };
     int kind;
-    string name, type, address;
+    string name, type, address, username;
   };
   vector<ServerRow> p_serverRows;
   wxListCtrl* p_serverList;
   ewxButton* p_addServer;
   ewxButton* p_editServer;
   ewxButton* p_removeServer;
+  ewxButton* p_saveConfiguration;
+  ewxButton* p_loadConfiguration;
 
   // Advanced page (#307): one row per EnvSwitches::all() entry.
   struct AdvancedRow {

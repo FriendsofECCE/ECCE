@@ -67,4 +67,10 @@ check(open(fileName).read().splitlines() == [
     "ssh\tLegacy\tsftp://me@hpc.example.edu/home/me/ecce\t1",
     "ecce\tNew\thttps://ecce.example.edu\t0"],
     "legacy entries connect at start; new entries wait to be chosen")
+with open(fileName, "w") as f:
+    f.write("ecce\tCourse server\thttps://ecce.example.edu\t0\tcourseuser\n")
+check(run("add", "ssh", "Cluster storage", "sftp://me@hpc.example.edu/home/me/ecce")[0] == 0 and
+      open(fileName).read().splitlines()[0] ==
+      "ecce\tCourse server\thttps://ecce.example.edu\t0\tcourseuser",
+      "a saved data-server username survives later server-list updates")
 sys.exit(1 if failures else 0)
