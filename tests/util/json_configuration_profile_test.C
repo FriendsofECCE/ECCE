@@ -55,14 +55,24 @@ int main(int argc, char** argv)
            "\"dataServers\":[{\"name\":\"Old\","
            "\"url\":\"https://old.example.edu\","
            "\"tlsCertificatePem\":\"\"}],"
-           "\"computeResources\":[],\"jobCreationCodes\":[]}\n";
+           "\"computeResources\":[{\"name\":\"molecule\","
+           "\"host\":\"cluster.example.edu\",\"vendor\":\"\","
+           "\"model\":\"\",\"processor\":\"\","
+           "\"processors\":64,\"nodes\":1,\"allocationAccounts\":0,"
+           "\"queueManager\":\"None\",\"queues\":[],\"settings\":[],"
+           "\"codes\":[{\"name\":\"NWChem\",\"program\":\"EMSL\","
+           "\"modules\":[]}]}],\"jobCreationCodes\":[\"NWChem\"]}\n";
   }
   Profile old;
   error.clear();
   ok &= check(JsonConfigurationProfile::load(oldPath, old, error) &&
               old.version == 2 && old.dataServers.size() == 1 &&
-              old.dataServers[0].username.empty(),
-              "version 2 profiles load with an empty username");
+              old.dataServers[0].username.empty() &&
+              old.computeResources.size() == 1 &&
+              old.computeResources[0].vendor == "Unspecified" &&
+              old.computeResources[0].model == "Unspecified" &&
+              old.computeResources[0].processor == "Unspecified",
+              "version 2 profiles load with blank machine descriptors");
   std::remove(path.c_str());
   std::remove(oldPath.c_str());
   return ok ? 0 : 1;

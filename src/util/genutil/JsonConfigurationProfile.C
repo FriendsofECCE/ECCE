@@ -382,6 +382,16 @@ bool load(const string& path, Profile& profile, string& error)
       error = "A compute resource is missing machine registration details.";
       return false;
     }
+    // Older administrator profiles can contain machine definitions whose
+    // vendor, model, or processor was left blank.  MyMachines is tokenized
+    // on tabs, so empty columns would shift the remaining fields and make
+    // the resource unusable.  Use the same generic label as the machine
+    // registration UI for those optional descriptors.
+    if (fullMachineDefinitions) {
+      if (r.vendor.empty()) r.vendor = "Unspecified";
+      if (r.model.empty()) r.model = "Unspecified";
+      if (r.processor.empty()) r.processor = "Unspecified";
+    }
     if (fullMachineDefinitions) {
       unsigned int allocationAccounts = 0;
       if (!readUnsigned(item, "allocationAccounts", allocationAccounts) ||
