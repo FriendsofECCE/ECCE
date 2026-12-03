@@ -1015,6 +1015,9 @@ opens the Builder with the ligand selected (the Builder selects the stored Ligan
 and `BoxAuto` is on, `ai.vina` prints `ai.vina warning [BoxAuto]: the search box
 has not been placed...`, shown in Verify. The Builder's Docking Box Around
 Selection sets it to 0. Not a gate; `vina.launchpp` still checks at Launch.
+The Set-up area's Notes panel says the same thing without being asked, so a
+user who never presses Verify still sees it; `ECCE_CALCED_SCRIPT notes`
+reports that panel as `CALCED: notes shown=N text=...`.
 Test `dock_vina_boxmark`.
 
 **Add Structure to a Vina calculation (#1297).** File > Add Structure from

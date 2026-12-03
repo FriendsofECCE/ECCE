@@ -2617,6 +2617,22 @@ void CalcEd::updateNotes()
     note += string(note.empty() ? "" : "\n") +
         "Symmetry off: a transition-state search / scan must be able to "
         "break the starting symmetry";
+  //  The Organizer's docking set-up parks the ligand clear of the receptor so
+  //  the merged structure does not overlap (#1298), and the automatic box
+  //  follows the ligand there, off the protein.  Verify says so as well, but
+  //  a user who never presses Verify would otherwise meet it only as a launch
+  //  warning at the end of the workflow (#1386).
+  if (p_codeName == "Vina" && p_GUIValues) {
+    GUIValue *unplaced = p_GUIValues->get("ES.Runtype.Vina.BoxUnplaced");
+    GUIValue *automatic = p_GUIValues->get("ES.Runtype.Vina.BoxAuto");
+    if (unplaced != NULL && unplaced->getValueAsString() == "1" &&
+        (automatic == NULL || automatic->getValueAsString() != "0"))
+      note += string(note.empty() ? "" : "\n") +
+          "The search box has not been placed. The automatic box follows the "
+          "ligand, which was put clear of the receptor, so it is not on a "
+          "binding site: select the binding-site residues in the Builder and "
+          "use Tools > Docking Box Around Selection.";
+  }
   if (p_codeName == "ECCE-QM" && p_GUIValues) {
     GUIValue *solv = p_GUIValues->get("ES.Theory.ECCEQM.Solvent");
     GUIValue *tick = p_GUIValues->get("ES.Runtype.Vibration.UseRaman");
