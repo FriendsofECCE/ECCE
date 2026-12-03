@@ -78,7 +78,7 @@ def write_deck(work, mol, basis, method):
     if method != "hf":
         params.append("ES.Theory.DFT.XCFunctionals: B3LYP")
     open(os.path.join(work, "c.param"), "w").write("\n".join(params) + "\n")
-    p = subprocess.run(["perl", os.path.join(PARSERS, "ai.ecceqm"), "-p", "-f", "-b", "-n", "c",
+    p = subprocess.run([sys.executable, os.path.join(PARSERS, "ai.ecceqm"), "-p", "-f", "-b", "-n", "c",
                         "-t", "t.tpl"], cwd=work, capture_output=True, text=True, env=env)
     if p.returncode:
         raise RuntimeError(p.stderr)

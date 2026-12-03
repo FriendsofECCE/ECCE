@@ -174,7 +174,7 @@ def generateDeck(env, work, name):
     check(rc == 0 and out.startswith("basis "), "std2ECCEQM wrote the basis (rc=%d)" % rc)
     shutil.copy(os.path.join(PARSERS, "ecceqm.tpl"), os.path.join(work, name + ".tpl"))
     rc, out = subprocess.run(
-        ["perl", os.path.join(PARSERS, "ai.ecceqm"), "-p", "-f", "-b", "-n", name,
+        [sys.executable, os.path.join(PARSERS, "ai.ecceqm"), "-p", "-f", "-b", "-n", name,
          "-t", name + ".tpl"], cwd=work, env=env, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT).returncode, ""
     check(rc == 0, "ai.ecceqm wrote the deck (rc=%d)" % rc)
