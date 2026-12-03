@@ -2621,6 +2621,13 @@ sub vina()
   $retval .= "vinaStatus=\$?\n";
   $retval .= "fi\n";
 
+  # Vina prints neither num_modes nor energy_range; the plain "key = value"
+  # lines (not the #| structure) let vina.expt recover the run's settings.
+  $retval .= "\n$::CC - Echo the run's settings for the importer.\n";
+  $retval .= "echo ECCE-VINA-CONFIG >> $::outFile\n";
+  $retval .= "grep -E '^[a-z_]+ *=' $::inFile >> $::outFile\n";
+  $retval .= "echo ECCE-VINA-ENDCONFIG >> $::outFile\n";
+
   $retval .= "\n$::CC - Append the poses for the parser.\n";
   $retval .= "if [ \$vinaStatus = 0 ] && [ -s poses.pdbqt ] && [ -s ligand.map ]; then\n";
   $retval .= "cat > vina-frames.awk <<'ECCE_VINA_AWK_EOF'\n";

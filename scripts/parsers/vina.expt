@@ -361,6 +361,15 @@ def main(argv):
     ctr = grab(r"^Grid center:\s*X\s+(\S+)\s+Y\s+(\S+)\s+Z\s+(\S+)")
     size = grab(r"^Grid size\s*:\s*X\s+(\S+)\s+Y\s+(\S+)\s+Z\s+(\S+)")
     npose = len(re.findall(r"^ECCE-DOCK-FRAME\s", text, re.M))
+    cfg = {}
+    blk = re.search(r"^ECCE-VINA-CONFIG\n(.*?)^ECCE-VINA-ENDCONFIG", text, re.M | re.S)
+    if blk:
+        for m in re.finditer(r"^([a-z_]+)\s*=\s*(\S+)", blk.group(1), re.M):
+            cfg[m.group(1)] = m.group(2)
+    # The config states what was asked for; the output only what survived.
+    exh = (cfg["exhaustiveness"],) if "exhaustiveness" in cfg else exh
+    seed = (cfg["seed"],) if "seed" in cfg else seed
+    scoring = (cfg["scoring"],) if "scoring" in cfg else scoring
 
     with open(root + ".param", "w") as p:
         p.write("title:\t%s\n" % title)
@@ -371,7 +380,9 @@ def main(argv):
             p.write("ES.Theory.Vina.Scoring:\t%s\n" % scoring[0])
         if exh:
             p.write("ES.Runtype.Vina.Exhaustiveness:\t%s\n" % exh[0])
-        p.write("ES.Runtype.Vina.NumPoses:\t%d\n" % npose)
+        p.write("ES.Runtype.Vina.NumPoses:\t%s\n" % cfg.get("num_modes", npose))
+        if "energy_range" in cfg:
+            p.write("ES.Runtype.Vina.EnergyRange:\t%s\n" % cfg["energy_range"])
         if seed:
             p.write("ES.Runtype.Vina.Seed:\t%s\n" % seed[0])
         if ctr and size:
