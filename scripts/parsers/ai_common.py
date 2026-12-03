@@ -154,7 +154,18 @@ class Generator:
                         method = getattr(self, name.decode('latin1'), None)
                         before = self.output.tell()
                         if method is not None:
-                            result = method(self.d[key]) if key in self.d else method()
+                            result = self.resolve(name, method, key)
+                            if result is None:
+                                if key in self.d:
+                                    self.line = self.line.replace(b'##' + original + b'##', self.d[key], 1)
+                                elif b'.' in key:
+                                    key = key.rsplit(b'.', 1)[0]
+                                    self.debug(b'  no &' + name + b'; retrying as ##' + key + b'##')
+                                    continue
+                                else:
+                                    self.debug(b'  ##' + original + b'##: no dictionary value and no resolver -- LINE REMOVED')
+                                    self.line = b''
+                                break
                             if result:
                                 self.debug(b"  ##" + original + b"## -> '" + result + b"'")
                                 self.line = prefix + result + postfix + b'\n'
@@ -180,6 +191,11 @@ class Generator:
                             self.line = b''
                             break
                 self.output.write(self.line)
+
+    # Perl's undefined resolver return falls back to the raw dictionary value;
+    # an empty byte string instead leaves the resolver's line edits intact.
+    def resolve(self, name, method, key):
+        return method(self.d[key]) if key in self.d else method()
 
     def flag(self, key, default=0):
         value = self.value(key)

@@ -21,7 +21,7 @@ def deck(extra, theory="RDFT", category="DFT"):
                   "ES.Theory.DFT.XCFunctionals: rPBE1PBE"] + extra
         open(os.path.join(work, "w.param"), "w").write("\n".join(params) + "\n")
         env = dict(os.environ, ECCE_HOME=ROOT)
-        p = subprocess.run(["perl", os.path.join(PARSERS, "ai.gauss16"), "-p", "-f",
+        p = subprocess.run(["python3", os.path.join(PARSERS, "ai.gauss16"), "-p", "-f",
                             "-b", "-n", "w", "-t", "t.tpl"], cwd=work, env=env,
                            capture_output=True, text=True)
         if p.returncode:

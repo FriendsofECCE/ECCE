@@ -25,7 +25,7 @@ def deck(gen, tpl, basis, params):
         open(os.path.join(work, "w.param"), "w").write(
             "Category: SCF\nTheory: RHF\nRunType: Energy\nCharge: 0\n"
             "ChemSys.Multiplicity: 1\n" + params)
-        p = subprocess.run(["python3" if gen == "ai.orca" else "perl", os.path.join(PARSERS, gen), "-p", "-f",
+        p = subprocess.run(["python3" if gen in ("ai.orca", "ai.gauss16") else "perl", os.path.join(PARSERS, gen), "-p", "-f",
                             "-b", "-c", "-n", "w", "-t", "t.tpl"], cwd=work,
                            env=dict(os.environ, ECCE_HOME=ROOT),
                            capture_output=True, text=True)
