@@ -151,5 +151,27 @@ try:
 finally:
     shutil.rmtree(work, True)
 
+# settings: the echoed config block is what was asked for, the frames only what
+# survived the energy window (#1388); no block keeps the frame count
+work = tempfile.mkdtemp(prefix="vinaimp-")
+try:
+    src = open(glob.glob(os.path.join(DOCK, "mpro-nirmatrelvir", "*.out"))[0]).read()
+    nframes = len(re.findall(r"^ECCE-DOCK-FRAME\s", src, re.M))
+    block = "ECCE-VINA-CONFIG\nnum_modes = %d\nenergy_range = 7.5\nexhaustiveness = 24\nECCE-VINA-ENDCONFIG\n" % (nframes + 4)
+    for name, text in (("blk.out", src.replace("ECCE-DOCK-FRAME", block + "ECCE-DOCK-FRAME", 1)),
+                       ("old.out", src)):
+        open(os.path.join(work, name), "w").write(text)
+        r = subprocess.run([sys.executable, EXPT, name], cwd=work, capture_output=True, text=True)
+        param = open(os.path.join(work, name[:-4] + ".param")).read()
+        if name == "blk.out":
+            check("NumPoses:\t%d\n" % (nframes + 4) in param and "EnergyRange:\t7.5\n" in param
+                  and "Exhaustiveness:\t24\n" in param,
+                  "config block: requested modes, range and exhaustiveness recovered, not %d frames" % nframes)
+        else:
+            check("NumPoses:\t%d\n" % nframes in param and "EnergyRange" not in param,
+                  "no config block: pose count is the frame count, no energy range")
+finally:
+    shutil.rmtree(work, True)
+
 print("%d failure(s)" % len(failures))
 sys.exit(1 if failures else 0)
