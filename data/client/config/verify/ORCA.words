@@ -75,7 +75,7 @@ $wrote
 &$subname
 &$subname;
 &orbitalguessfile
-'$func'
+'$func':
 '$model'
 '$theory'.\n
 '$value'
@@ -140,11 +140,11 @@ $wrote
 \s*
 a
 activities
-activities.\n
 ahlrichs
 ai.orca
 ai.orca:
 also
+analytic
 and
 angle
 another
@@ -152,6 +152,7 @@ appear
 are
 argument
 as
+at
 atom:
 atoms!\n
 attached
@@ -185,6 +186,7 @@ b2gp-plyp
 b2plyp
 b3lyp
 b3lyp-d3
+b88
 b97-3c
 b97-d3
 b97m-v
@@ -241,12 +243,12 @@ cc-pwcvtz
 ccsd
 charge
 charges
+check
 chelpg
 chemsys.multiplicity
 ci
 clear
 coeff
-compute
 constraints\n
 convergence
 coordinants
@@ -293,6 +295,7 @@ def2-tzvppd
 defaults:
 defgrid
 defgrid3
+derivative
 descriptive
 details
 details.\n
@@ -358,6 +361,9 @@ es.theory.tddft.spin
 es.theory.tddft.tda
 es.theory.tddft.use
 es.theory.usesymmetry
+exchange
+exchange.
+exit
 expected
 exponent
 f
@@ -365,11 +371,12 @@ false
 file
 file:
 fixed
+for
+form
 fort.7
 fragment
 freq
 frequencies
-frequencies;
 from
 functional
 functional.\n
@@ -415,6 +422,7 @@ keyword
 l-sort
 label
 legacy
+libxc
 line
 literal
 lmax
@@ -433,7 +441,6 @@ maxiter
 mb/core
 mbis
 memorysize
-method
 midi
 mini
 missing
@@ -454,7 +461,6 @@ neb_end_xyzfile
 neb_guess.xyz
 neb_product.xyz
 neb_ts_xyzfile
-need
 needs
 newecp
 newgto
@@ -470,7 +476,7 @@ numfreq
 numgrad
 nwchem
 o
-off
+of
 oh
 on
 one
@@ -560,6 +566,7 @@ solvent
 sp
 state
 sto-3g
+stops
 sub
 subroutine
 substitution
@@ -581,6 +588,7 @@ th
 the
 them
 theory
+third
 this
 tight
 tightopt
@@ -630,6 +638,7 @@ wb97x-v
 where
 will
 with
+without
 writing
 wrong
 wrote
