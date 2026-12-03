@@ -85,7 +85,11 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error)
   for (size_t i = 0; i < p.dataServers.size(); ++i) {
     const JsonConfigurationProfile::DataServer& s = p.dataServers[i];
     if (s.name.empty() || s.url.empty() || !credentialFreeUrl(s.url)) {
-      error = "A data server needs a name and a URL without username or password information.";
+      error = "A data server needs a name and a URL without embedded credentials.";
+      return false;
+    }
+    if (s.username.find_first_of("\t\r\n") != string::npos) {
+      error = "A data-server username cannot contain tabs or line breaks.";
       return false;
     }
   }
@@ -219,12 +223,13 @@ bool save(const string& path, const Profile& profile, string& error)
   if (!valid(profile, error)) return false;
 
   std::ostringstream out;
-  out << "{\n  \"format\": \"ecce-configuration\",\n  \"version\": 2,\n";
+  out << "{\n  \"format\": \"ecce-configuration\",\n  \"version\": 3,\n";
   out << "  \"dataServers\": [";
   for (size_t i = 0; i < profile.dataServers.size(); ++i) {
     const DataServer& s = profile.dataServers[i];
     out << (i ? "," : "") << "\n    {\"name\":" << quote(s.name)
         << ",\"url\":" << quote(s.url)
+        << ",\"username\":" << quote(s.username)
         << ",\"tlsCertificatePem\":" << quote(s.tlsCertificatePem) << "}";
   }
   if (!profile.dataServers.empty()) out << '\n' << "  ";
@@ -322,11 +327,13 @@ bool load(const string& path, Profile& profile, string& error)
   string format;
   if (!readString(root, "format", format) || format != "ecce-configuration" ||
       root.get("version").type() != MiniJson::Number ||
-      (root.get("version").str() != "1" && root.get("version").str() != "2")) {
+      (root.get("version").str() != "1" && root.get("version").str() != "2" &&
+       root.get("version").str() != "3")) {
     error = "This is not a supported ECCE configuration profile.";
     return false;
   }
-  const bool fullMachineDefinitions = root.get("version").str() == "2";
+  const bool fullMachineDefinitions = root.get("version").str() == "2" ||
+                                     root.get("version").str() == "3";
 
   Profile parsed;
   parsed.version = static_cast<unsigned int>(atoi(root.get("version").str().c_str()));
@@ -341,6 +348,10 @@ bool load(const string& path, Profile& profile, string& error)
     if (!readString(item, "name", s.name) || !readString(item, "url", s.url) ||
         !readString(item, "tlsCertificatePem", s.tlsCertificatePem)) {
       error = "A data server entry is missing a required string field.";
+      return false;
+    }
+    if (parsed.version >= 3 && !readString(item, "username", s.username)) {
+      error = "A data server entry is missing its username field.";
       return false;
     }
     parsed.dataServers.push_back(s);

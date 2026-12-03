@@ -32,7 +32,7 @@ def shot(name):
     return os.path.join(SHOTS, "767-" + name + ".png")
 
 
-ECC = "ecce|Course server|https://ecce.example.edu"
+ECC = "ecce|Course server|https://ecce.example.edu|courseuser"
 SSH = "ssh|Cluster storage|sftp://me@hpc.example.edu/home/me/ecce"
 
 PLAIN = [
@@ -45,7 +45,7 @@ PLAIN = [
     ("prefs data discard off", lambda a: a == "box=off;file=off"),
     ("prefs data form ssh " + shot("add-ssh"), lambda a: a == "saved"),
     ("prefs data form ecce " + shot("add-ecce"), lambda a: a == "saved"),
-    ("prefs data add ecce Course_server https://ecce.example.edu " + shot("add-ecce-filled"),
+    ("prefs data add ecce Course_server https://ecce.example.edu courseuser " + shot("add-ecce-filled"),
      lambda a: a == "saved"),
     ("prefs data file", lambda a: a == ECC + ";"),
     ("prefs data add ssh Cluster_storage hpc.example.edu me /home/me/ecce " + shot("add-ssh-filled"),

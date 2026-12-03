@@ -170,7 +170,7 @@ private:
   struct ServerRow {
     enum { LISTED, ADMIN, EARLIER };
     int kind;
-    string name, type, address;
+    string name, type, address, username;
   };
   vector<ServerRow> p_serverRows;
   wxListCtrl* p_serverList;

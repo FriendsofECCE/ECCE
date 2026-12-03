@@ -4249,11 +4249,13 @@ bool CalcMgr::connectServer(const string& ref)
   if (ref.compare(0, 7, "sftp://") == 0) return connectSsh(ref);
   string name = ref;
   vector<ServerEntry> list = ServerList::load();
-  for (size_t i = 0; i < list.size(); i++)
-    if (list[i].type == "ecce" && ServerList::refOf(list[i].address) == ref)
-      name = list[i].name;
-  ServerList::markAdded(ref);
   string user = ServerList::loginFor(ref), pass;
+  for (size_t i = 0; i < list.size(); i++)
+    if (list[i].type == "ecce" && ServerList::refOf(list[i].address) == ref) {
+      name = list[i].name;
+      if (user.empty()) user = list[i].username;
+    }
+  ServerList::markAdded(ref);
   if (!WxDavAuth::askAddedLogin(ref, user, pass)) {
     setMessage("Not connected to " + name + ": the login was cancelled.",
                WxFeedback::ERROR);

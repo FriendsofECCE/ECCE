@@ -1,4 +1,4 @@
-// Versioned, credential-free configuration profiles saved from Preferences.
+// Versioned profiles include data-server usernames but never passwords.
 #ifndef JSONCONFIGURATIONPROFILE_HH
 #define JSONCONFIGURATIONPROFILE_HH
 
@@ -10,6 +10,7 @@ namespace JsonConfigurationProfile {
 struct DataServer {
   std::string name;
   std::string url;
+  std::string username;
   std::string tlsCertificatePem;
 };
 
@@ -66,11 +67,11 @@ struct Profile {
   std::vector<ComputeResource> computeResources;
   std::vector<std::string> jobCreationCodes;
 
-  Profile() : version(2) {}
+  Profile() : version(3) {}
 };
 
-// Save atomically. The schema has no username or password fields; URLs with
-// user-info and hosts containing a login prefix are rejected.
+// Save atomically. Only data-server usernames are included; passwords and
+// compute-resource machine credentials are excluded.
 bool save(const std::string& path, const Profile& profile, std::string& error);
 
 // Parse and validate without applying anything to ECCE preferences.

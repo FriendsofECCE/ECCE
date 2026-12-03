@@ -14,7 +14,7 @@ class ewxTextCtrl;
 class wxProcessEvent;
 
 // Add Server... / Edit...: an SSH folder (name, host, user, folder) or an
-// ECCE server (name, HTTPS address, optional TLS certificate). OK stores the
+// ECCE server (name, HTTPS address, username, optional TLS certificate). OK stores the
 // entry in the user's ServerList (replacing oldName when editing), so
 // Preferences and the Organizer share one dialog. A selected certificate is
 // pinned to that HTTPS origin for this user.
@@ -30,7 +30,8 @@ public:
 
   // Test hooks: fill the fields as typing does; press OK.
   void fillForTest(bool ssh, const std::string& name, const std::string& a,
-                   const std::string& b, const std::string& c);
+                   const std::string& b, const std::string& c,
+                   const std::string& username = "");
   void acceptForTest();
   void startupForTest(bool on) { p_startup->SetValue(on); }
 
@@ -55,17 +56,19 @@ private:
   ewxTextCtrl* p_folder;
   ewxTextCtrl* p_port;
   ewxTextCtrl* p_address;
+  ewxTextCtrl* p_eccUser;
   ewxTextCtrl* p_certificate;
   ewxButton* p_chooseCertificate;
   string p_certificatePath;
   wxWindow* p_certificateLabel;
+  wxWindow* p_eccUserLabel;
   ewxButton* p_test;
   ewxStaticText* p_status;
   wxProcess* p_proc;
   std::shared_ptr<std::atomic<bool> > p_alive;   // a login thread may outlive the dialog
   wxBoxSizer* p_top;
   wxWindow* p_sshRows[8];
-  wxWindow* p_eccRows[2];
+  wxWindow* p_eccRows[4];
 };
 
 #endif

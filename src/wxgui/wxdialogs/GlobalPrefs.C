@@ -1050,12 +1050,14 @@ void GlobalPrefs::updateDataPage()
     r.name = _("This installation").ToStdString();
     r.type = "ecce";
     r.address = addr;
+    r.username.clear();
     p_serverRows.push_back(r);
   } else if (chosenEarlier(addr)) {
     r.kind = ServerRow::EARLIER;
     r.name = _("Chosen at an earlier start").ToStdString();
     r.type = "ecce";
     r.address = addr;
+    r.username.clear();
     p_serverRows.push_back(r);
   }
   vector<ServerEntry> mine = ServerList::load();
@@ -1064,6 +1066,7 @@ void GlobalPrefs::updateDataPage()
     r.name = mine[i].name;
     r.type = mine[i].type;
     r.address = mine[i].address;
+    r.username = mine[i].username;
     p_serverRows.push_back(r);
   }
   for (size_t i = 0; i < p_serverRows.size(); i++) {
@@ -1160,6 +1163,7 @@ void GlobalPrefs::OnEditServer(wxCommandEvent& event)
   old.type = p_serverRows[at].type;
   old.name = p_serverRows[at].name;
   old.address = p_serverRows[at].address;
+  old.username = p_serverRows[at].username;
   AddServerDialog dlg(this, &old);
   dlg.ShowModal();
   updateDataPage();
@@ -1210,6 +1214,7 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
     JsonConfigurationProfile::DataServer server;
     server.name = row.name;
     server.url = row.address;
+    server.username = row.username;
     server.tlsCertificatePem = readPinnedCertificate(server.url);
     profile.dataServers.push_back(server);
   }
@@ -1345,6 +1350,7 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     server.type = "ecce";
     server.name = profile.dataServers[i].name;
     server.address = profile.dataServers[i].url;
+    server.username = profile.dataServers[i].username;
     server.connectAtStart = false;
     string invalid = ServerList::check(server);
     if (!invalid.empty()) {
@@ -1365,7 +1371,8 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
   }
 
   // Version 1 profiles contain code settings only and can be used with an
-  // existing registration. Version 2 profiles include a machine definition.
+  // existing registration. Version 2 adds machine definitions; version 3
+  // also carries data-server usernames.
   for (size_t i = 0; i < profile.computeResources.size(); ++i) {
     if (profile.version == 1) {
       RefMachine* machine = RefMachine::refLookup(profile.computeResources[i].name);
@@ -1407,7 +1414,7 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
           << "Merge adds or updates the listed resources and keeps other user resources.\n"
           << "Replace removes ECCE servers absent from the profile and clears empty code paths and omitted shared settings on listed resources.\n"
           << "SSH folders, unlisted user resources, and site machine definitions are kept.\n"
-          << "Compute resource login credentials are not included.";
+          << "Data-server usernames are included; passwords and compute-resource login credentials are not.";
   ewxMessageDialog message(this, wxString::FromUTF8(summary.str().c_str()),
                            _("Apply Configuration"),
                            wxYES_NO|wxCANCEL|wxICON_QUESTION);
@@ -2211,7 +2218,8 @@ string GlobalPrefs::dataTest(const string& line)
     string out;
     vector<ServerEntry> l = ServerList::load();
     for (size_t i = 0; i < l.size(); i++)
-      out += l[i].type + "|" + l[i].name + "|" + l[i].address + ";";
+      out += l[i].type + "|" + l[i].name + "|" + l[i].address +
+             (l[i].username.empty() ? string() : "|" + l[i].username) + ";";
     return out.empty() ? "empty" : out;
   }
   if (op == "remove") {
@@ -2236,7 +2244,8 @@ string GlobalPrefs::dataTest(const string& line)
     string result = "dialog did not close";
     timer.Bind(wxEVT_TIMER, [&](wxTimerEvent&) {
       if (op == "add") dlg.fillForTest(ssh, name(w[1]), w.size() > 3 ? w[2] : "",
-                                       w.size() > 4 ? w[3] : "", w.size() > 5 ? w[4] : "");
+                                       w.size() > 4 ? w[3] : "", w.size() > 5 ? w[4] : "",
+                                       !ssh && w.size() > 4 ? w[3] : "");
       else dlg.fillForTest(ssh, "", "", "", "");
       for (int i = 0; i < 5; i++) wxYield();
       result = ecceClientShot(&dlg, wxString::FromUTF8(snap.c_str())) ? "saved" : "not saved";
