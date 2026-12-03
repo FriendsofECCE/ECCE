@@ -3334,6 +3334,9 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(parsers_ai_inputs PROPERTIES TIMEOUT 300)
   add_test(NAME parsers_ai_common
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_common_test.py)
+  add_test(NAME parsers_ai_nwchem
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_nwchem_test.py)
+  set_tests_properties(parsers_ai_nwchem PROPERTIES TIMEOUT 600)
 
   add_test(NAME parsers_ecceqm_bytes
            COMMAND ${PYTHON3_EXECUTABLE}

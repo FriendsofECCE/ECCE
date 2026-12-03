@@ -155,6 +155,9 @@ class Generator:
                         before = self.output.tell()
                         if method is not None:
                             result = method(self.d[key]) if key in self.d else method()
+                        # Perl distinguishes undef from an empty string. Some
+                        # NWChem resolvers return undef to request fallback.
+                        if method is not None and result is not None:
                             if result:
                                 self.debug(b"  ##" + original + b"## -> '" + result + b"'")
                                 self.line = prefix + result + postfix + b'\n'

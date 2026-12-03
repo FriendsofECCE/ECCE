@@ -445,7 +445,7 @@ def checkUseSymmetryRule(verbose):
                 deck = os.path.join(work, "deck")
                 shutil.copy(os.path.join(parsers, tpl), deck)
                 env = dict(os.environ, ECCE_HOME=ROOT)
-                subprocess.run(["perl", os.path.join(parsers, gen), "-n", "w",
+                subprocess.run([sys.executable if gen == "ai.nwchem" else "perl", os.path.join(parsers, gen), "-n", "w",
                                 "-p", "-f", "-b", "-t", deck], cwd=work,
                                env=env, capture_output=True, text=True,
                                timeout=60)
