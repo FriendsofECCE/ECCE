@@ -1,6 +1,9 @@
 """Byte-preserving UPF functional names used to select compatible potentials."""
 import re
 
+# pw.x stops with "conflicting values for icorr" (or iexch, igcx, igcc)
+# when pseudopotentials disagree. Share comparable header names between
+# ai.qe's potential selection and verifyinput's deck checks so they cannot drift.
 # pw.x prints exchange, correlation, gradient exchange and correlation.
 # Anything not listed is compared by those four parts.
 FOUR = {
