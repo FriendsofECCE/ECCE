@@ -157,6 +157,22 @@ distinct when generating decks. CP2K project names and QE prefixes still use
 their existing identifier filtering and 40-character limit. Regression test:
 `ctest -R inputgen_titles`.
 
+## Input generator byte parity
+
+`ai.xtb`, `ai.crest`, `ai.mlp` and `ai.mopac` run with Python 3 through
+their shebangs. They share `scripts/parsers/ai_common.py` for dictionary,
+fragment and `##tag##` handling. Dictionary and template passthrough values
+remain bytes, including non-UTF-8 data. `ECCE_AI_DEBUG=1` retains the dictionary
+and per-tag diagnostics on stderr.
+
+Run `ctest --test-dir build-cmake -R '^parsers_ai_(inputs|common)$' --output-on-failure`.
+The input test reads `tests/parsers/fixtures/ai-inputs.json` and compares every
+file, stdout, stderr and status with original-Perl answers in
+`tests/parsers/expected/ai-inputs.json`. `--artifacts DIR` keeps the bytes in
+fresh case directories. `--docksplit PATH` selects the built xTB split helper
+(CTest supplies it). `--capture-perl DIR` writes answers using original
+Perl scripts held in DIR; never capture answers from a Python port.
+
 ## Reading final periodic stress
 
 In the Builder, **Properties > Geometry > Stress Tensor** displays the

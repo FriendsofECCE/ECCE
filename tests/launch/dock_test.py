@@ -114,7 +114,7 @@ def deck(atoms, theory="GFN-FF",
             "##XtbHeader##\n##chemsys##\n")
         env = dict(os.environ, ECCE_HOME=REPO)
         res = subprocess.run(
-            ["perl", os.path.join(REPO, "scripts", "parsers", "ai.xtb"),
+            [sys.executable, os.path.join(REPO, "scripts", "parsers", "ai.xtb"),
              "-p", "-f", "-n", "x", "-t", "xtb.xtbin"],
             cwd=tmp, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         return open(os.path.join(tmp, "xtb.xtbin")).read(), res.returncode

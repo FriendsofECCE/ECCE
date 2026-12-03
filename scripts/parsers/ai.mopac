@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 # FILENAME:  ai.mopac
 #
@@ -26,7 +26,7 @@
 # command-line shape as its siblings.
 #
 # EVERY KEYWORD EMITTED BELOW WAS VERIFIED AGAINST THE REAL MOPAC 23.1.2
-# BINARY at /usr/bin/mopac (2026-09-21 session) in two ways:
+# BINARY in two ways:
 #   (a) it appears in the binary's own built-in keyword table (the
 #       " *  <KEYWORD>   - <description>" banner strings), and
 #   (b) a generated input using it was actually run to completion and
@@ -48,600 +48,248 @@
 #
 ################################################################################
 
-use Getopt::Std;
-use POSIX qw(isfinite);
-use vars qw($opt_h $opt_help $opt_v $opt_n $opt_p $opt_f $opt_b $opt_c $opt_t
-            $opt_e $opt_s $opt_q);
+import errno
+import math
+import os
+import re
+import sys
+from pathlib import Path
 
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "pertab.pl";
-&loadPT;
+from ai_common import Generator, WS, main, matches, numeric
 
-$| = 1;
 
-&getopts(':n:t:pfbcqeshv');
-&handle_options;
+class Mopac(Generator):
+    def __init__(self):
+        super().__init__('mopac')
 
-%AbiDict = ();
+    # Code-specific tag resolvers
+    # The three positional header lines of a MOPAC data set: keywords,
+    # title, comment.  Emitted as one block by one sub so the "never blank"
+    # rule for lines 2 and 3 (see the header note about prettyInput) is
+    # enforced in exactly one place.
+    def MOPACHeader(self, *args):
+        self.line = self.KeywordLine() + b'\n' + self.TitleLine() + b'\n' + self.CommentLine()
+        return self.line
 
-if ($TplFILE eq "") {
-  &usage;
-}
+    # The second data set appended for a GeoVib run: a blank separator line,
+    # then keywords/title/comment again with OLDGEO (use the geometry the
+    # previous job ended with) and no geometry block of its own.  Verified
+    # against real MOPAC 23.1.2: "PM7 EF" followed by a blank line and
+    # "PM7 FORCE OLDGEO" in the same file runs both jobs and prints both a
+    # FINAL HEAT OF FORMATION and a full DESCRIPTION OF VIBRATIONS section.
+    # MOPAC has no single keyword that does "optimize then compute the
+    # Hessian" (unlike ORCA's "! Opt Freq" or Gaussian's "Opt Freq"), so the
+    # two-data-set form is the only way to express GeoVib.
+    # Thermochemistry is on unless the calculation stored an explicit 0, so
+    # runs never opened in Runtype Details get it too.  Bare THERMO gives
+    # 298 K plus 200-400 K in 10 K steps.
+    def ThermoOn(self, *args):
+        return self.value('ES.Runtype.Vibration.Thermo') != b'0'
 
-&verifyAbiFile;
-&verifyFragFile;
-&readDict;
-&aiDebugDict;
-&readChemSys;
-&modifyInputFile;
-&cleanup;
-exit(0);
+    def MOPACSecondJob(self, *args):
+        result = b''
+        if self.value('RunType') == b'GeoVib':
+            kw = [self.HamiltonianKeyword()]
+            if self.IsUnrestricted():
+                kw.append(b'UHF')
+            kw.append(b'FORCE')
+            if self.ThermoOn():
+                kw.append(b'THERMO')
+            kw += [b'OLDGEO', b'CHARGE=' + self.Charge(), self.SpinKeyword()]
+            if self.value('ES.Theory.SCF.Precise') == b'1':
+                kw.append(b'PRECISE')
+            solvent = self.SolventToken()
+            if solvent:
+                kw.append(solvent)
+            result = b'\n' + b' '.join(kw) + b'\n' + self.TitleLine() + b'\nVibrational analysis at the optimized geometry'
+        self.line = result
+        return result
 
-################################################################################
-# Generic ##tag## substitution engine -- identical to ai.orca's/ai.gauss16's
-# modifyInputFile. Walks the template line by line, replaces ##key## with
-# either &key(value) if such a sub exists, else the raw dictionary value,
-# else (no match at any level of the dot-separated key) drops the line.
-#
-# CONTRACT (same as ai.gauss16's CheckpointFile / ai.orca's ORCABlocks): a
-# sub that wants to emit nothing must set $_ = "" itself, because the
-# engine only overwrites $_ when the sub's return value is non-empty.
-################################################################################
-################################################################################
-# Verbose troubleshooting output for the ##tag## substitution engine.
-#
-# Every silent-failure bug this project has chased through the input
-# generators has one shape: a tag resolves to the empty string, its line is
-# dropped, and the setting the user picked is simply not in the deck.  Nothing
-# says so -- the script exits 0 and the job runs with different settings than
-# the dialog showed.  (The NWChem BP86 case: the dialog offered "BP86 (GGA)",
-# the resolver only matched "BP86 (hybrid)", and every such job silently ran
-# on the default LDA instead.)
-#
-# Set ECCE_AI_DEBUG=1 for one line per tag on STDERR saying what it resolved
-# to and, crucially, when it resolved to nothing.  An environment variable
-# rather than a switch because these scripts are invoked with a fixed argument
-# list from C++, so this needs no C++ change to turn on.
-################################################################################
-sub aiDebug {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($message) = @_;
-  print STDERR "[ecce-ai] $message\n";
-}
+    # Line 1: the space-separated MOPAC keyword line.
+    #  VECTORS prints the eigenvectors; ALLVEC extends that to the virtual
+    #  orbitals as well, which ECCE needs because its MO table and the
+    #  ORBENG/ORBSYM vectors are sized over ALL orbitals -- a
+    #  occupied-only listing would be shorter than the occupancy vector and
+    #  MoPanel would drop it.  Verified against MOPAC 23.1.2: the
+    #  "EIGENVECTORS" block is absent entirely without VECTORS.
+    #  Not unconditional.  MOPAC is routinely pointed at systems far larger
+    #  than the other codes here, where the full coefficient matrix is a
+    #  large amount of output for something nobody asked to see.
+    #  MISSING MEANS ON, matching the dialog's own default.  A calculation
+    #  created before this checkbox existed has no PrintMOs value stored at
+    #  all, and treating absent as "0" silently gave those calculations no
+    #  orbitals -- which is every calculation anyone already had.  Only an
+    #  explicit "0" turns it off.
+    #  GRAPHF as well as VECTORS.  They serve different readers: VECTORS
+    #  puts the eigenvectors in the output file where a person can read
+    #  them, GRAPHF writes <job>.mgf, which ECCE parses instead because it
+    #  carries full-precision coefficients, the occupancies and the
+    #  symmetry labels in one machine-readable place -- see mopac.mgf.
+    #  GRAPHF also records the Slater exponents, which is what a 3-D
+    #  orbital renderer for a semiempirical code would need.
+    #  NOTHING IS EMITTED FOR "Use symmetry", DELIBERATELY.
+    #  The Calculation Editor's tick writes ES.Theory.UseSymmetry for every
+    #  code, and Gaussian, NWChem and ORCA each turn it into a keyword.
+    #  MOPAC has no equivalent and needs none: it reports orbital symmetry
+    #  labels whatever is asked of it -- a deck of nothing but
+    #  "PM7 1SCF CHARGE=0 SINGLET VECTORS ALLVEC GRAPHF" produced a full
+    #  set of Td labels for methane, which is where ECCE's ORBSYM comes
+    #  from (see mopac.desc's [MO][MOBETA][ORBENG]...[ORBSYM] entry).
+    #  MOPAC's own SYMMETRY keyword is a different thing entirely: it
+    #  declares relationships between INTERNAL COORDINATES so a geometry
+    #  optimisation can hold them equal.  Emitting it here because a box
+    #  labelled "use symmetry" was ticked would constrain the geometry,
+    #  which is not what the box says and not what the user asked for.
+    # ESP: fits charges to the electrostatic potential (verified on 23.1.2).
+    # PRECISE: "TIGHTER CRITERIA TO BE USED" (binary's own banner text).
+    # ITRY=n is MOPAC's SCF iteration limit ("DO A MAXIMUM OF <n> ...").
+    # THREADS=n is MOPAC's only parallelism control.  MOPAC has NO memory
+    # keyword of any kind (confirmed against the full keyword table
+    # compiled into the 23.1.2 binary), which is why -- unlike every other
+    # code's theory dialog -- mopactheory.py has no "Memory (GB)" field.
+    # Nothing to convert, because there is nothing to set.
+    def KeywordLine(self, *args):
+        kw = [self.HamiltonianKeyword()]
+        if self.IsUnrestricted():
+            kw.append(b'UHF')
+        kw += self._run_keywords() + [b'DENOUT']
+        if self.value('ES.Theory.SCF.OrbitalGuessFile') not in (b'', b'0'):
+            kw.append(b'OLDENS')
+        kw += [b'CHARGE=' + self.Charge(), self.SpinKeyword()]
+        solvent = self.SolventToken()
+        if solvent:
+            kw.append(solvent)
+        if self.value('ES.Theory.SCF.PrintMOs') != b'0':
+            kw += [b'VECTORS', b'ALLVEC', b'GRAPHF']
+        for key, option in [('ESPCharges', b'ESP'), ('Precise', b'PRECISE')]:
+            if self.value('ES.Theory.SCF.' + key) == b'1':
+                kw.append(option)
+        for key, option, limit in [('ConvergenceIterations', b'ITRY=', 0), ('NumProcessors', b'THREADS=', 1)]:
+            v = self.value('ES.Theory.SCF.' + key)
+            if v and numeric(v) > limit:
+                kw.append(option + v)
+        return b' '.join(kw)
 
-# A resolver that returns "" is not automatically a bug.  The convention in
-# these scripts is that a resolver which produces several lines either sets $_
-# itself or prints straight to NEWFILE, and returns "" either way.  Four
-# outcomes have to be told apart, and only the first two are trouble:
-#
-#   $_ still holds ##tag##   nothing replaced it; the literal tag text is
-#                            about to be written into the input deck
-#   nothing written at all   the line is dropped.  Intentional for an optional
-#                            setting, and the silent-drop bug when it is not --
-#                            the message names the tag, so a user report names
-#                            the setting that vanished
-#   bytes went to NEWFILE    the resolver wrote its own output (chemsys and
-#                            friends do this); fine
-#   $_ became something else likewise fine
-#
-# The NEWFILE byte count is what separates "dropped" from "written another
-# way"; without it every multi-line resolver looks like a silent drop.
-# Called from the `else { &aiUnmatched(@_); $result = ""; }` fallback that ends almost every
-# translator in these scripts.  That fallback IS the silent-failure mechanism:
-# the dialog offered a string, this sub has no case for it, the empty result
-# propagates, and the job runs without the setting -- or, as with the Gaussian
-# "None" case, the whole method string collapses to a bare "r".  @_ is the
-# sub's own argument list, so the unmatched value reports itself without each
-# call site having to name its parameter.
-sub aiUnmatched {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my $sub = (caller(1))[3] || "main";
-  $sub =~ s/^main:://;
-  my $value = defined($_[0]) ? $_[0] : "(no argument)";
-  &aiDebug("  !! &$sub has no case for '$value' -- returning empty. If that "
-           . "value came from a dialog, the dialog and this script disagree "
-           . "and the setting will be missing from the input.");
-}
+    def SolventToken(self, *args):
+        model = self.value('ES.Theory.SCF.SolvationModel')
+        if model in (b'', b'None'):
+            return b''
+        if model != b'COSMO':
+            self.error(b"unsupported solvent model '" + model + b"'")
+        solvent = self.value('ES.Theory.SCF.Solvent') or b'Water'
+        eps = None
+        if solvent == b'Custom':
+            eps = self.value('ES.Theory.SCF.Dielectric')
+        else:
+            path = Path(os.environ.get('ECCE_HOME', '')) / 'scripts/codereg/cosmo_solvents.dat'
+            try:
+                table = path.read_bytes()
+            except OSError as exc:
+                self.error(b'cannot read COSMO solvents: ' + os.strerror(exc.errno).encode(), exc.errno)
+            for line in table.split(b'\n'):
+                match = re.search(rb'^' + re.escape(solvent) + rb':\s*(\S+)\s*$', line)
+                if match:
+                    eps = match.group(1)
+                    break
+            if eps is None:
+                # Table EOF clears the Perl errno used by the exit contract.
+                self.error(b"unknown COSMO solvent '" + solvent + b"'", 255)
+        # Numeric overflow sets ERANGE before Perl reports the invalid value.
+        if eps is None or not matches(rb'^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$', eps) or numeric(eps) < 1 or not math.isfinite(numeric(eps)):
+            self.error(b'COSMO dielectric constant must be a finite number >= 1', errno.ERANGE if eps and not math.isfinite(numeric(eps)) else errno.ENOTTY)
+        return b'EPS=' + eps
 
-# The full dictionary the dialogs and calced handed this script.  Logged once
-# at startup because every "the job ran with the wrong settings" report needs
-# both halves: what was asked for, and what reached the deck.
-sub aiDebugDict {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  # readDict() stores every dotted SUFFIX of each key, so a single setting
-  # appears four or five times.  Print only the longest form of each -- a key
-  # that no other key ends with -- or the dump is mostly noise.
-  my @keys = sort keys %AbiDict;
-  my %isSuffix;
-  foreach my $key (@keys) {
-    foreach my $other (@keys) {
-      $isSuffix{$key} = 1 if ($other ne $key && $other =~ /\.\Q$key\E$/);
-    }
-  }
-  &aiDebug("dictionary as read from the .param file:");
-  foreach my $key (@keys) {
-    next if $isSuffix{$key};
-    &aiDebug(sprintf("    %-46s = '%s'", $key, $AbiDict{$key}));
-  }
-}
+    # Line 2: the calculation title.  Never blank (see header note).
+    def TitleLine(self, *args):
+        return self.value('title').strip(WS) or b'ECCE MOPAC calculation'
 
-sub aiDebugEmpty {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($tag, $sub, $tellBefore) = @_;
-  my $wrote = tell(NEWFILE) - $tellBefore;
-  if ($_ =~ /\#\#\Q$tag\E\#\#/) {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and nothing replaced the tag "
-             . "-- the literal ##$tag## text will appear in the input file");
-  } elsif ($wrote > 0) {
-    &aiDebug("  ##$tag##: &$sub wrote $wrote bytes to the input directly");
-  } elsif ($_ eq "") {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and wrote nothing -- the line "
-             . "was dropped; if that setting was chosen in the GUI, it is NOT "
-             . "in the generated input");
-  } else {
-    &aiDebug("  ##$tag##: &$sub replaced the line itself");
-  }
-}
+    # Line 3: the second comment line.  Never blank (see header note).
+    def CommentLine(self, *args):
+        return self.value('annotation').strip(WS) or b'Generated by ECCE'
 
-sub modifyInputFile {
-  local($keysave, $key, $subname, $prefix, $postfix, $finished);
-  $inputFile = $TplFILE;
-  open(TEMPLATE, $inputFile);
-  open(NEWFILE, ">tmpfile");
-  while (<TEMPLATE>) {
-    if (/([^#]*)##([^#]*)##(.*)/) {
-      $prefix = $1;
-      $postfix = $3;
-      $keysave = $key = $2;
-      &aiDebug("tag ##$key## (template line $.)");
-      $finished = 0;
-      while ($finished == 0) {
-        $subname = $key;
-        $subname =~ s/\./_/g;
-        if (defined($AbiDict{$key})) {
-          $finished = 1;
-          $value = $AbiDict{$key};
-          $fct = "&$subname('$value')";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            s/##$keysave##/$value/;
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        } else {
-          $finished = 1;
-          $fct = "&$subname";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            if (index($key, ".") >= $[) {
-              $key =~ s/\.[^\.]*$//;
-              &aiDebug("  no &$subname; retrying as ##$key##");
-              $finished = 0;
-            } else {
-              &aiDebug("  ##$keysave##: no dictionary value and no resolver -- LINE REMOVED");
-              $_ = "";
-            }
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        }
-      }
-    }
-    print(NEWFILE);
-  }
-  close(TEMPLATE);
-  close(NEWFILE);
-}
+    # Strip the leading R/U restricted/unrestricted marker off the ECCE
+    # theory name to get MOPAC's own Hamiltonian keyword.  Every result is
+    # a keyword the installed binary lists in its own keyword table.
+    def HamiltonianKeyword(self, *args):
+        theory = self.value('Theory')
+        if theory[:1] not in (b'R', b'U') or theory[1:] not in (b'PM7', b'PM6', b'PM3', b'AM1', b'RM1', b'MNDO'):
+            self.error(b"unsupported theory '" + theory + b"' (reduced scope covers R/U x PM7/PM6/PM3/AM1/RM1/MNDO only)")
+        return theory[1:]
 
-################################################################################
-# Code-specific tag resolvers
-################################################################################
+    def IsUnrestricted(self, *args):
+        return self.value('Theory').startswith(b'U')
 
-# The three positional header lines of a MOPAC data set: keywords,
-# title, comment.  Emitted as one block by one sub so the "never blank"
-# rule for lines 2 and 3 (see the header note about prettyInput) is
-# enforced in exactly one place.
-sub MOPACHeader {
-  my $result = &KeywordLine . "\n" . &TitleLine . "\n" . &CommentLine;
-  $_ = $result;
-  return $result;
-}
+    def _run_keywords(self):
+        run = self.value('RunType')
+        if run == b'Energy':
+            return [b'1SCF']
+        if run == b'Gradient':
+            return [b'1SCF', b'GRADIENTS']
+        if run in (b'Geometry', b'GeoVib'):
+            transition = run == b'Geometry' and matches(rb'transition', self.value('ES.Runtype.GeomOpt.SearchFor').lower())
+            return [v for v in [b'TS' if transition else b'EF', self.GNormToken(), self.MaxCyclesToken()] if v]
+        if run == b'Vibration':
+            return [b'FORCE'] + ([b'THERMO'] if self.ThermoOn() else [])
+        self.error(b"unsupported runtype '" + run + b"' (reduced scope covers Energy/Gradient/Geometry/Vibration/GeoVib only)")
 
-# The second data set appended for a GeoVib run: a blank separator line,
-# then keywords/title/comment again with OLDGEO (use the geometry the
-# previous job ended with) and no geometry block of its own.  Verified
-# against real MOPAC 23.1.2: "PM7 EF" followed by a blank line and
-# "PM7 FORCE OLDGEO" in the same file runs both jobs and prints both a
-# FINAL HEAT OF FORMATION and a full DESCRIPTION OF VIBRATIONS section.
-#
-# MOPAC has no single keyword that does "optimize then compute the
-# Hessian" (unlike ORCA's "! Opt Freq" or Gaussian's "Opt Freq"), so the
-# two-data-set form is the only way to express GeoVib.
-# Thermochemistry is on unless the calculation stored an explicit 0, so
-# runs never opened in Runtype Details get it too.  Bare THERMO gives
-# 298 K plus 200-400 K in 10 K steps.
-sub ThermoOn {
-  my $t = $AbiDict{"ES.Runtype.Vibration.Thermo"};
-  return (!defined($t) || $t ne "0") ? 1 : 0;
-}
+    # Runtype -> MOPAC keyword(s).  All verified live:
+    #   Energy    1SCF               "DO 1 SCF AND THEN STOP"
+    #   Gradient  1SCF GRADIENTS     adds the PARAMETER/ATOM/TYPE gradient table
+    #   Geometry  EF                 "USE EF ROUTINE FOR MINIMUM SEARCH"
+    #   (TS)      TS                 "USE EF ROUTINE FOR TS SEARCH" -- the
+    #             keyword is real and accepted, but MOPAC's TS search needs
+    #             INTERNAL coordinates and this script writes Cartesians, so
+    #             a generated TS job aborts with "Too many variables ...
+    #             convert to internal coordinates and re-run" (confirmed by
+    #             running one).  mopacruntype.py therefore offers no
+    #             "Search for: Transition State" choice, so this branch is
+    #             unreachable from the GUI; it is kept, documented, as the
+    #             hook for whenever ai.mopac learns to emit a Z-matrix.
+    #   Vibration FORCE              "FORCE CALCULATION SPECIFIED"
+    #   GeoVib    EF                 (+ a second OLDGEO FORCE data set)
+    def RunTypeKeywords(self, *args):
+        return str(len(self._run_keywords())).encode()
 
-sub MOPACSecondJob {
-  my $result = "";
-  if ($AbiDict{"RunType"} eq "GeoVib") {
-    my @kw = ();
-    push(@kw, &HamiltonianKeyword);
-    push(@kw, "UHF") if (&IsUnrestricted);
-    push(@kw, "FORCE");
-    push(@kw, "THERMO") if (&ThermoOn);
-    push(@kw, "OLDGEO");
-    push(@kw, "CHARGE=" . &Charge);
-    push(@kw, &SpinKeyword);
-    push(@kw, "PRECISE") if ($AbiDict{"ES.Theory.SCF.Precise"} eq "1");
-    my $solvent = &SolventToken;
-    push(@kw, $solvent) if ($solvent ne "");
-    $result = "\n" . join(" ", @kw) . "\n" . &TitleLine .
-              "\n" . "Vibrational analysis at the optimized geometry";
-  }
-  $_ = $result;
-  return $result;
-}
+    # "GNORM=x" -- "EXIT WHEN GRADIENT NORM DROPS BELOW x", in
+    # kcal/mol/Angstrom (MOPAC's own gradient unit, as printed in its
+    # GRADIENTS table).  Only emitted if the runtype dialog's checkbox is on.
+    def GNormToken(self, *args):
+        value = self.value('ES.Runtype.GeomOpt.ConvergenceGradient.Value')
+        return b'GNORM=' + value if value and self.value('ES.Runtype.GeomOpt.ConvergenceGradient') == b'1' else b''
 
-# Line 1: the space-separated MOPAC keyword line.
-sub KeywordLine {
-  my @kw = ();
-  push(@kw, &HamiltonianKeyword);
-  push(@kw, "UHF") if (&IsUnrestricted);
-  push(@kw, &RunTypeKeywords);
-  push(@kw, "DENOUT");
-  push(@kw, "OLDENS") if ($AbiDict{"ES.Theory.SCF.OrbitalGuessFile"});
-  push(@kw, "CHARGE=" . &Charge);
-  push(@kw, &SpinKeyword);
-  my $solvent = &SolventToken;
-  push(@kw, $solvent) if ($solvent ne "");
+    # "CYCLES=n" -- "DO A MAXIMUM OF n <geometry optimization cycles>".
+    def MaxCyclesToken(self, *args):
+        value = self.value('ES.Runtype.GeomOpt.MaximumStepsValue')
+        return b'CYCLES=' + value if value and self.value('ES.Runtype.GeomOpt.MaximumSteps') == b'1' else b''
 
-  #  VECTORS prints the eigenvectors; ALLVEC extends that to the virtual
-  #  orbitals as well, which ECCE needs because its MO table and the
-  #  ORBENG/ORBSYM vectors are sized over ALL orbitals -- a
-  #  occupied-only listing would be shorter than the occupancy vector and
-  #  MoPanel would drop it.  Verified against MOPAC 23.1.2: the
-  #  "EIGENVECTORS" block is absent entirely without VECTORS.
-  #
-  #  Not unconditional.  MOPAC is routinely pointed at systems far larger
-  #  than the other codes here, where the full coefficient matrix is a
-  #  large amount of output for something nobody asked to see.
-  #  MISSING MEANS ON, matching the dialog's own default.  A calculation
-  #  created before this checkbox existed has no PrintMOs value stored at
-  #  all, and treating absent as "0" silently gave those calculations no
-  #  orbitals -- which is every calculation anyone already had.  Only an
-  #  explicit "0" turns it off.
-  #  GRAPHF as well as VECTORS.  They serve different readers: VECTORS
-  #  puts the eigenvectors in the output file where a person can read
-  #  them, GRAPHF writes <job>.mgf, which ECCE parses instead because it
-  #  carries full-precision coefficients, the occupancies and the
-  #  symmetry labels in one machine-readable place -- see mopac.mgf.
-  #  GRAPHF also records the Slater exponents, which is what a 3-D
-  #  orbital renderer for a semiempirical code would need.
-  my $printMOs = $AbiDict{"ES.Theory.SCF.PrintMOs"};
-  push(@kw, "VECTORS", "ALLVEC", "GRAPHF")
-    if (!defined($printMOs) || $printMOs ne "0");
+    # MOPAC names the spin state rather than giving a multiplicity number.
+    # All nine names are in the binary's own keyword table
+    # ("SPIN STATE DEFINED AS A <name>").
+    def SpinKeyword(self, *args):
+        m = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
+        n = int(m.group(1)) if m else 1
+        names = [b'', b'SINGLET', b'DOUBLET', b'TRIPLET', b'QUARTET', b'QUINTET', b'SEXTET', b'SEPTET', b'OCTET', b'NONET']
+        return names[n] if 0 < n < len(names) else b'SINGLET'
 
-  #  NOTHING IS EMITTED FOR "Use symmetry", DELIBERATELY.
-  #
-  #  The Calculation Editor's tick writes ES.Theory.UseSymmetry for every
-  #  code, and Gaussian, NWChem and ORCA each turn it into a keyword.
-  #  MOPAC has no equivalent and needs none: it reports orbital symmetry
-  #  labels whatever is asked of it -- a deck of nothing but
-  #  "PM7 1SCF CHARGE=0 SINGLET VECTORS ALLVEC GRAPHF" produced a full
-  #  set of Td labels for methane, which is where ECCE's ORBSYM comes
-  #  from (see mopac.desc's [MO][MOBETA][ORBENG]...[ORBSYM] entry).
-  #
-  #  MOPAC's own SYMMETRY keyword is a different thing entirely: it
-  #  declares relationships between INTERNAL COORDINATES so a geometry
-  #  optimisation can hold them equal.  Emitting it here because a box
-  #  labelled "use symmetry" was ticked would constrain the geometry,
-  #  which is not what the box says and not what the user asked for.
+    # " Symbol X Y Z" per atom, one per line.  MOPAC reads plain Cartesians
+    # in this form and, with no per-coordinate optimization flags given,
+    # treats every coordinate as optimizable (confirmed live: the echoed
+    # geometry marks all three columns with "*").
+    # MOPAC's dummy atom is XX.  It leaves it out of every table it prints;
+    # geometry traces are mapped onto the other atoms by the viewer, but
+    # per-atom tables (charges) then number the real atoms from 1 on.
+    def chemsys(self, *args):
+        if not self.atoms:
+            self.error(b'Fragment has no atoms!')
+        for index, (symbol, coords) in enumerate(self.atoms):
+            if symbol == b'X':
+                symbol = b'XX'
+                if index < len(self.atoms) - 1:
+                    sys.stderr.buffer.write(b'ai.mopac warning [XX]: MOPAC omits dummy atoms from its output, so per-atom results (charges, gradients) number the atoms after the dummy one lower than the Builder does. Put the dummy atom last to avoid this.\n')
+            self.output.write(b' %-2s  %14.9f  %14.9f  %14.9f\n' % ((symbol,) + tuple(numeric(c) for c in coords)))
+        self.line = b''
+        return b''
 
-  # ESP: fits charges to the electrostatic potential (verified on 23.1.2).
-  push(@kw, "ESP") if ($AbiDict{"ES.Theory.SCF.ESPCharges"} eq "1");
 
-  # PRECISE: "TIGHTER CRITERIA TO BE USED" (binary's own banner text).
-  push(@kw, "PRECISE") if ($AbiDict{"ES.Theory.SCF.Precise"} eq "1");
-
-  # ITRY=n is MOPAC's SCF iteration limit ("DO A MAXIMUM OF <n> ...").
-  my $maxiter = $AbiDict{"ES.Theory.SCF.ConvergenceIterations"};
-  push(@kw, "ITRY=$maxiter") if ($maxiter ne "" && $maxiter > 0);
-
-  # THREADS=n is MOPAC's only parallelism control.  MOPAC has NO memory
-  # keyword of any kind (confirmed against the full keyword table
-  # compiled into the 23.1.2 binary), which is why -- unlike every other
-  # code's theory dialog -- mopactheory.py has no "Memory (GB)" field.
-  # Nothing to convert, because there is nothing to set.
-  my $nprocs = $AbiDict{"ES.Theory.SCF.NumProcessors"};
-  push(@kw, "THREADS=$nprocs") if ($nprocs ne "" && $nprocs > 1);
-
-  return join(" ", @kw);
-}
-
-sub SolventToken {
-  my $model = $AbiDict{"ES.Theory.SCF.SolvationModel"};
-  return "" if (!defined($model) || $model eq "" || $model eq "None");
-  die "ai.mopac error: unsupported solvent model '$model'\n" if ($model ne "COSMO");
-  my $solvent = $AbiDict{"ES.Theory.SCF.Solvent"};
-  $solvent = "Water" if (!defined($solvent) || $solvent eq "");
-  my $eps;
-  if ($solvent eq "Custom") {
-    $eps = $AbiDict{"ES.Theory.SCF.Dielectric"};
-  } else {
-    open(my $table, "<", "$ENV{ECCE_HOME}/scripts/codereg/cosmo_solvents.dat")
-      or die "ai.mopac error: cannot read COSMO solvents: $!\n";
-    while (my $line = <$table>) {
-      if ($line =~ /^\Q$solvent\E:\s*(\S+)\s*$/) { $eps = $1; last; }
-    }
-    close($table);
-    die "ai.mopac error: unknown COSMO solvent '$solvent'\n" if (!defined($eps));
-  }
-  die "ai.mopac error: COSMO dielectric constant must be a finite number >= 1\n"
-    if (!defined($eps) || $eps !~ /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
-        || $eps < 1 || !isfinite($eps));
-  return "EPS=$eps";
-}
-
-# Line 2: the calculation title.  Never blank (see header note).
-sub TitleLine {
-  my $title = $AbiDict{"title"};
-  $title =~ s/^\s+//;
-  $title =~ s/\s+$//;
-  $title = "ECCE MOPAC calculation" if ($title eq "");
-  return $title;
-}
-
-# Line 3: the second comment line.  Never blank (see header note).
-sub CommentLine {
-  my $anno = $AbiDict{"annotation"};
-  $anno =~ s/^\s+//;
-  $anno =~ s/\s+$//;
-  $anno = "Generated by ECCE" if ($anno eq "");
-  return $anno;
-}
-
-# Strip the leading R/U restricted/unrestricted marker off the ECCE
-# theory name to get MOPAC's own Hamiltonian keyword.  Every result is
-# a keyword the installed binary lists in its own keyword table.
-sub HamiltonianKeyword {
-  my $theory = $AbiDict{"Theory"};
-  my %map = (
-    "RPM7"  => "PM7",   "UPM7"  => "PM7",
-    "RPM6"  => "PM6",   "UPM6"  => "PM6",
-    "RPM3"  => "PM3",   "UPM3"  => "PM3",
-    "RAM1"  => "AM1",   "UAM1"  => "AM1",
-    "RRM1"  => "RM1",   "URM1"  => "RM1",
-    "RMNDO" => "MNDO",  "UMNDO" => "MNDO",
-  );
-  my $kw = $map{$theory};
-  die "ai.mopac error: unsupported theory '$theory' (reduced scope covers " .
-      "R/U x PM7/PM6/PM3/AM1/RM1/MNDO only)\n" if (!defined($kw));
-  return $kw;
-}
-
-sub IsUnrestricted {
-  return ($AbiDict{"Theory"} =~ /^U/) ? 1 : 0;
-}
-
-# Runtype -> MOPAC keyword(s).  All verified live:
-#   Energy    1SCF               "DO 1 SCF AND THEN STOP"
-#   Gradient  1SCF GRADIENTS     adds the PARAMETER/ATOM/TYPE gradient table
-#   Geometry  EF                 "USE EF ROUTINE FOR MINIMUM SEARCH"
-#   (TS)      TS                 "USE EF ROUTINE FOR TS SEARCH" -- the
-#             keyword is real and accepted, but MOPAC's TS search needs
-#             INTERNAL coordinates and this script writes Cartesians, so
-#             a generated TS job aborts with "Too many variables ...
-#             convert to internal coordinates and re-run" (confirmed by
-#             running one).  mopacruntype.py therefore offers no
-#             "Search for: Transition State" choice, so this branch is
-#             unreachable from the GUI; it is kept, documented, as the
-#             hook for whenever ai.mopac learns to emit a Z-matrix.
-#   Vibration FORCE              "FORCE CALCULATION SPECIFIED"
-#   GeoVib    EF                 (+ a second OLDGEO FORCE data set)
-sub RunTypeKeywords {
-  my $runtype = $AbiDict{"RunType"};
-  my @kw = ();
-
-  if ($runtype eq "Energy") {
-    push(@kw, "1SCF");
-  } elsif ($runtype eq "Gradient") {
-    push(@kw, "1SCF", "GRADIENTS");
-  } elsif ($runtype eq "Geometry" || $runtype eq "GeoVib") {
-    if ($runtype eq "Geometry" &&
-        $AbiDict{"ES.Runtype.GeomOpt.SearchFor"} =~ /Transition/i) {
-      push(@kw, "TS");
-    } else {
-      push(@kw, "EF");
-    }
-    push(@kw, &GNormToken);
-    push(@kw, &MaxCyclesToken);
-  } elsif ($runtype eq "Vibration") {
-    push(@kw, "FORCE");
-    push(@kw, "THERMO") if (&ThermoOn);
-  } else {
-    die "ai.mopac error: unsupported runtype '$runtype' (reduced scope " .
-        "covers Energy/Gradient/Geometry/Vibration/GeoVib only)\n";
-  }
-
-  return grep { $_ ne "" } @kw;
-}
-
-# "GNORM=x" -- "EXIT WHEN GRADIENT NORM DROPS BELOW x", in
-# kcal/mol/Angstrom (MOPAC's own gradient unit, as printed in its
-# GRADIENTS table).  Only emitted if the runtype dialog's checkbox is on.
-sub GNormToken {
-  return "" if ($AbiDict{"ES.Runtype.GeomOpt.ConvergenceGradient"} ne "1");
-  my $gnorm = $AbiDict{"ES.Runtype.GeomOpt.ConvergenceGradient.Value"};
-  return "" if ($gnorm eq "");
-  return "GNORM=$gnorm";
-}
-
-# "CYCLES=n" -- "DO A MAXIMUM OF n <geometry optimization cycles>".
-sub MaxCyclesToken {
-  return "" if ($AbiDict{"ES.Runtype.GeomOpt.MaximumSteps"} ne "1");
-  my $steps = $AbiDict{"ES.Runtype.GeomOpt.MaximumStepsValue"};
-  return "" if ($steps eq "");
-  return "CYCLES=$steps";
-}
-
-sub Charge {
-  my $charge = $AbiDict{"Charge"};
-  return ($charge eq "") ? 0 : $charge;
-}
-
-# MOPAC names the spin state rather than giving a multiplicity number.
-# All nine names are in the binary's own keyword table
-# ("SPIN STATE DEFINED AS A <name>").
-sub SpinKeyword {
-  my $multiplicity = 1;
-  if ($AbiDict{"ChemSys.Multiplicity"} =~ /(\d+)/) {
-    $multiplicity = $1;
-  }
-  my @names = ("", "SINGLET", "DOUBLET", "TRIPLET", "QUARTET", "QUINTET",
-               "SEXTET", "SEPTET", "OCTET", "NONET");
-  return (defined($names[$multiplicity]) && $names[$multiplicity] ne "") ?
-         $names[$multiplicity] : "SINGLET";
-}
-
-# " Symbol X Y Z" per atom, one per line.  MOPAC reads plain Cartesians
-# in this form and, with no per-coordinate optimization flags given,
-# treats every coordinate as optimizable (confirmed live: the echoed
-# geometry marks all three columns with "*").
-sub chemsys {
-  ($chemsys_atoms != 0) || die "ai.mopac error: Fragment has no atoms!\n";
-  for (my $index = 0; $index < $chemsys_atoms; $index++) {
-    my $symbol = $tags{$index};
-    if ($symbol eq "X") {
-      # MOPAC's dummy atom is XX.  It leaves it out of every table it prints;
-      # geometry traces are mapped onto the other atoms by the viewer, but
-      # per-atom tables (charges) then number the real atoms from 1 on.
-      $symbol = "XX";
-      if ($index < $chemsys_atoms - 1) {
-        print STDERR "ai.mopac warning [XX]: MOPAC omits dummy atoms from " .
-            "its output, so per-atom results (charges, gradients) number " .
-            "the atoms after the dummy one lower than the Builder does. " .
-            "Put the dummy atom last to avoid this.\n";
-      }
-    }
-    printf(NEWFILE " %-2s  %14.9f  %14.9f  %14.9f\n", $symbol,
-           $coords{$index,0}, $coords{$index,1}, $coords{$index,2});
-  }
-  $_ = "";
-}
-
-################################################################################
-# Generic file I/O -- copied from ai.orca, code-agnostic
-################################################################################
-
-sub verifyAbiFile {
-  open(ABIDICT, $AbiFILE) || die "ai.mopac error: Couldn't open $AbiFILE\n";
-}
-
-sub verifyFragFile {
-  open(CHEMSYS, $FragFILE) || die "ai.mopac error: Couldn't open $FragFILE\n";
-}
-
-sub cleanup {
-  # Close the source before replacing it; the copy overwrites existing targets
-  # reliably across platforms, and failures must not leave the template in place.
-  close(TEMPLATE);
-  require File::Copy;
-  File::Copy::copy("tmpfile", $inputFile)
-      or die "Input generator error: Could not write generated input $inputFile: $!\n";
-  unlink("tmpfile")
-      or die "Input generator error: Could not remove temporary input tmpfile: $!\n";
-  close(ABIDICT);
-}
-
-sub readDict {
-  while (<ABIDICT>) {
-    $_ =~ s/\s*!.*$//;
-    if (/:/) {
-      my ($key, $value) = split(/:/);
-      $key =~ s/^\s*//;
-      $key =~ s/\s*$//;
-      $value =~ s/^\s*//;
-      $value =~ s/\s*$//;
-      my $tagkey = $key;
-      while ($tagkey ne "") {
-        $AbiDict{$tagkey} = $value;
-        $tagkey =~ s/^[^\.]*//;
-        $tagkey =~ s/^\.//;
-      }
-    }
-  }
-}
-
-sub readChemSys {
-  my $symbols = 0;
-  $chemsys_atoms = 0;
-  $_ = <CHEMSYS>;
-  while (<CHEMSYS>) {
-    if (/^num_atoms:/) {
-      (undef, $chemsys_atoms) = split;
-    } elsif (/^title:/) {
-      ($chemsys_name = $_) =~ s/^title:\s*//;
-      chomp($chemsys_name);
-    } elsif (/^atom_info:/) {
-      $symbols = /symbol/;
-    } elsif (/^atom_list:/) {
-      for (my $index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($tags{$index}, $coords{$index,0}, $coords{$index,1}, $coords{$index,2}) = split;
-        if (!$symbols) {
-          $tags{$index} = $number_to_symbol{$tags{$index}};
-        }
-      }
-    }
-  }
-}
-
-sub usage {
-  print "Usage: ai.mopac -p -f -n <basename> -t <template>\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
-
-sub handle_options {
-  &usage && exit if ($opt_h || $opt_help);
-  my $revision = '$Revision: 1 $';
-  $revision =~ s/\$//g;
-  print "$revision\n" if ($opt_v);
-  exit if ($opt_v);
-  $AbiFILE = "$opt_n.param" if ($opt_p);
-  $FragFILE = "$opt_n.frag" if ($opt_f);
-  $BasisFILE = "$opt_n.basis" if ($opt_b);
-  $CnstrntFILE = "$opt_n.con" if ($opt_c);
-  $TplFILE = $opt_t;
-}
+if __name__ == '__main__':
+    main(Mopac())

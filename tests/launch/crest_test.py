@@ -71,7 +71,7 @@ def deck(atoms, theory="GFN-FF", extra="", runtype="Conformer Search"):
             "##CrestHeader##\n##chemsys##\n")
         env = dict(os.environ, ECCE_HOME=REPO)
         res = subprocess.run(
-            ["perl", os.path.join(REPO, "scripts", "parsers", "ai.crest"),
+            [sys.executable, os.path.join(REPO, "scripts", "parsers", "ai.crest"),
              "-p", "-f", "-n", "x", "-t", "crest.crestin"],
             cwd=tmp, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         text = open(os.path.join(tmp, "crest.crestin")).read()
