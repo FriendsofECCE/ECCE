@@ -156,6 +156,11 @@ finally:
 work = tempfile.mkdtemp(prefix="vinaimp-")
 try:
     src = open(glob.glob(os.path.join(DOCK, "mpro-nirmatrelvir", "*.out"))[0]).read()
+    #  The shipped example carries a block of its own once it has been re-run
+    #  (#1348).  Both cases below build on a block-free copy, so that "no block"
+    #  stays block-free and "block" does not end up with two.
+    src = re.sub(r"^ECCE-VINA-CONFIG\n.*?^ECCE-VINA-ENDCONFIG\n", "", src,
+                 flags=re.M | re.S)
     nframes = len(re.findall(r"^ECCE-DOCK-FRAME\s", src, re.M))
     block = "ECCE-VINA-CONFIG\nnum_modes = %d\nenergy_range = 7.5\nexhaustiveness = 24\nECCE-VINA-ENDCONFIG\n" % (nframes + 4)
     for name, text in (("blk.out", src.replace("ECCE-DOCK-FRAME", block + "ECCE-DOCK-FRAME", 1)),
