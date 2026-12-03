@@ -23,7 +23,7 @@ def stderr(func, method, raman):
                     "ChemSys.Multiplicity: 1\nES.Theory.DFT.XCFunctionals: %s\n"
                     "ES.Runtype.Vibration.UseRaman: %s\n"
                     "ES.Runtype.Vibration.Method: %s\n" % (func, raman, method))
-        p = subprocess.run(["perl", os.path.join(PARSERS, "ai.orca"), "-p", "-f", "-b",
+        p = subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-p", "-f", "-b",
                             "-n", "w", "-t", "t.tpl"], cwd=work, capture_output=True,
                            text=True, env=dict(os.environ, ECCE_HOME=REPO))
         return p.stderr

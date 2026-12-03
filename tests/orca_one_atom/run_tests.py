@@ -23,7 +23,7 @@ def deck(work, runtype, natoms, mult):
         "Category: DFT\nTheory: UDFT\nRunType: %s\nCharge: 0\nChemSys.Multiplicity: %d\n"
         "ES.Theory.DFT.XCFunctionals: B3LYP\nES.Runtype.GeomOpt.ConvergenceGradient: Tight\n"
         "ES.Runtype.GeomOpt.MaximumStepsValue: 7\n" % (runtype, mult))
-    p = subprocess.run(["perl", os.path.join(PARSERS, "ai.orca"), "-p", "-f", "-b", "-c",
+    p = subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-p", "-f", "-b", "-c",
                         "-n", "w", "-t", "t.tpl"], cwd=work,
                        env=dict(os.environ, ECCE_HOME=ROOT), capture_output=True, text=True)
     if p.returncode:

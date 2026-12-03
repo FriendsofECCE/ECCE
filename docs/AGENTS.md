@@ -159,7 +159,7 @@ their existing identifier filtering and 40-character limit. Regression test:
 
 ## Input generator byte parity
 
-`ai.xtb`, `ai.crest`, `ai.mlp` and `ai.mopac` run with Python 3 through
+`ai.xtb`, `ai.crest`, `ai.mlp`, `ai.mopac` and `ai.orca` run with Python 3 through
 their shebangs. They share `scripts/parsers/ai_common.py` for dictionary,
 fragment and `##tag##` handling. Dictionary and template passthrough values
 remain bytes, including non-UTF-8 data. `ECCE_AI_DEBUG=1` retains the dictionary
@@ -172,6 +172,15 @@ file, stdout, stderr and status with original-Perl answers in
 fresh case directories. `--docksplit PATH` selects the built xTB split helper
 (CTest supplies it). `--capture-perl DIR` writes answers using original
 Perl scripts held in DIR; never capture answers from a Python port.
+
+ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
+`tests/parsers/{fixtures,expected}/ai-orca.json`. Run
+`ctest --test-dir build-cmake -R '^parsers_ai_(orca|cpfrag)$' --output-on-failure`.
+`ai_orca_test.py --capture-perl DIR --golden FILE` captures original Perl
+without overwriting the checked-in answer when FILE is supplied; `--artifacts
+DIR` retains all bytes. `parsers_ai_cpfrag` checks `cpfrag.py` fragment plans
+and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names the original
+`cpfrag.pl`. Keep `cpfrag.pl` for the generators still using Perl.
 
 ## Reading final periodic stress
 
