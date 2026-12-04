@@ -1439,6 +1439,12 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     if (shown && !shown->IsShown()) shown->Show();
   }
   placeMenus(activeTab());
+  // The tool's teardown after this call takes ~0.4 s without an event loop
+  // pass; unless the host is painted now, the window stays blank meanwhile.
+  s_book->Refresh();
+  s_hostFrame->Update();
+  lap("painted");
+  paintMark("mark:painted");
   if (t->menubar) {
     tool->SetMenuBar(t->menubar);
     setMoveToTabsItem(tool, t->menubar, showFrame);

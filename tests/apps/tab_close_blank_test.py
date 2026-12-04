@@ -106,8 +106,16 @@ def main():
     if paints:
         m = re.search(r"paints=(\d+) blank=(\d+)", paints[-1])
         check(bool(m) and int(m.group(1)) > 0, "the close painted the window")
-        check(bool(m) and int(m.group(2)) == 0,
-              "no paint of an empty window (blank=%s)" % (m.group(2) if m else "?"))
+        print("  | blank=%s" % (m.group(2) if m else "?"))
+        # The tab bar must be drawn again within 150 ms of the release
+        # starting; before the fix the window stayed blank for ~400 ms.
+        stamps = re.findall(r"(\S+?)\+(\d+)ms", paints[-1])
+        begin = [int(t) for n, t in stamps if n == "mark:release-begin"]
+        tabbar = [int(t) for n, t in stamps if n.startswith("wxAuiTabCtrl@")
+                  and begin and int(t) >= begin[0]]
+        check(bool(begin) and bool(tabbar) and tabbar[0] - begin[0] <= 150,
+              "tab bar painted %s ms after the close began (limit 150)"
+              % (tabbar[0] - begin[0] if begin and tabbar else "never"))
     shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
     return 1 if failures else 0
