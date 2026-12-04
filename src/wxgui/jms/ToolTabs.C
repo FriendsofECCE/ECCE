@@ -1385,6 +1385,8 @@ void ToolTabs::contextChanged()
 }
 
 
+namespace { void paintMark(const char *what); }
+
 void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
 {
   Tab *t = findTool(tlw);
@@ -1401,12 +1403,18 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   wxWindow *page = t->page;
   wxSize size = page->GetSize();
   int idx = s_book->GetPageIndex(page);
+  wxStopWatch relClock;
+  auto lap = [&](const char *what) {
+    if (getenv("ECCE_TIMING"))
+      fprintf(stderr, "ECCE_TIMING release %s %ld ms\n", what, relClock.Time());
+  };
   // Bring the tab that stays to the front before this one is taken apart,
   // or the window shows a blank page for a few frames on each close
   // (#1210). No Freeze: on GTK a frozen frame is shown black meanwhile.
   if (idx != wxNOT_FOUND && idx == s_book->GetSelection() &&
       s_book->GetPageCount() > 1)
     s_book->SetSelection(idx > 0 ? idx - 1 : 1);
+  lap("selected");
   // The tab's menu bar leaves the main window first.
   if (s_hostFrame->wxFrame::GetMenuBar() == t->menubar)
     putBar(!t->pinned && mainTab() ? mainTab()->menubar : 0);
@@ -1414,9 +1422,14 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     detachWindowMenu(t->menubar);
   t->page = 0;
   ToolPage *tp = static_cast<ToolPage*>(page);
+  paintMark("mark:release-begin");
   moveClient(tp->body(), tool, t->mgr);
+  lap("moveClient");
+  paintMark("mark:moved");
   tp->giveStatusBar(tool);
   if (idx != wxNOT_FOUND) s_book->DeletePage(idx);
+  lap("deletePage");
+  paintMark("mark:deleted");
   // Closing the last tool tab could leave the notebook with no selection,
   // so nothing showed the Organizer's page again: its desk stayed blank
   // until a focus change (#1237). Select a page and make sure it is shown.
@@ -1457,18 +1470,30 @@ public:
       wxWindow *w = wxDynamicCast(ev.GetEventObject(), wxWindow);
       if (w && wxGetTopLevelParent(w) == s_hostFrame) {
         count++;
+        // A paint while the notebook shows no page of its own is a blank
+        // window to the user (#1349).
+        int sel = s_book ? s_book->GetSelection() : wxNOT_FOUND;
+        if (!s_book || sel == wxNOT_FOUND || !s_book->GetPage(sel)->IsShown())
+          blank++;
         wxString e = wxString::Format("%s@%dx%d", w->GetClassInfo()->GetClassName(),
                                       w->GetSize().x, w->GetSize().y);
-        if (seq.empty() || seq.back().first != e) seq.push_back({e, 1});
-        else seq.back().second++;
+        mark(e);
       }
     }
     return Event_Skip;
   }
-  int count = 0;
+  void mark(const wxString& e)
+  {
+    if (seq.empty() || seq.back().first.BeforeFirst('+') != e)
+      seq.push_back({wxString::Format("%s+%ldms", e, clock.Time()), 1});
+    else seq.back().second++;
+  }
+  int count = 0, blank = 0;
+  wxStopWatch clock;
   std::vector<std::pair<wxString, int>> seq;
 };
 PaintLog *s_paintLog = 0;
+void paintMark(const char *what) { if (s_paintLog) s_paintLog->mark(what); }
 
 // Test hook "greywatch": times the main window was found disabled (a
 // wxSafeYield or a modal loop greys the whole window when tools are tabs).
@@ -1689,12 +1714,14 @@ bool ToolTabs::testCommand(const wxString& cmd, const wxString& arg,
     if (arg == "on") {
       if (!s_paintLog) { s_paintLog = new PaintLog; wxEvtHandler::AddFilter(s_paintLog); }
       s_paintLog->count = 0;
+      s_paintLog->blank = 0;
+      s_paintLog->clock.Start();
       s_paintLog->seq.clear();
       outcome = "on";
       return true;
     }
     if (!s_paintLog) { outcome = "off"; return true; }
-    outcome = wxString::Format("paints=%d seq=", s_paintLog->count);
+    outcome = wxString::Format("paints=%d blank=%d seq=", s_paintLog->count, s_paintLog->blank);
     for (auto& e : s_paintLog->seq) outcome += wxString::Format("%s*%d,", e.first, e.second);
   } else if (cmd == "greywatch") {
     // "greywatch on" starts counting from 0; "greywatch" reports the count.
