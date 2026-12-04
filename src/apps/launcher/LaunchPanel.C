@@ -6,6 +6,7 @@
 
 
 #include "wxgui/InputBlock.H"
+#include "wxgui/ToolTabs.H"
 #include <fstream>
     using std::ifstream;
     using std::ofstream;
@@ -2999,6 +3000,20 @@ struct GreyWatch : public wxEventFilter
  */
 void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
 {
+    //  Events run during a step, so a second Launch (a hook, the editor's
+    //  button) would start a second set of steps on the same calculation.
+    if (p_launching)
+    {
+        say("A launch of this calculation is already running.",
+            WxFeedback::WARNING);
+        return;
+    }
+    struct Running {
+        bool& f;
+        explicit Running(bool& flag) : f(flag) { f = true; }
+        ~Running() { f = false; }
+    } running(p_launching);
+
     string mesg;
 
     wxBusyCursor cursor;
@@ -3046,7 +3061,12 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
     //  No input while the steps run; the window still repaints. The log
     //  lines go out without a flush: a flush is wxSafeYield, which greys
     //  every window for each line (#1266); runLaunchStep paints them.
-    InputBlock noInput;
+    //  Only this tool's page is blocked: the tab bar and the other tabs stay
+    //  usable while a remote command waits (#1390).
+    wxWindow *page = NULL;
+    for (wxWindow *w = this; w && !page; w = w->GetParent())
+        if (ToolTabs::pageTool(w)) page = w;
+    InputBlock noInput(NULL, page);
     GreyWatch watch(wxGetTopLevelParent(this), p_launchGreyed);
 
     while (valid && !p_launchData->done())

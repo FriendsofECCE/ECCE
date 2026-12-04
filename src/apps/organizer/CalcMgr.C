@@ -634,7 +634,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
     auto depth = std::make_shared<int>(0);
     wxTimer *timer = new wxTimer();   // deleted with this window
     p_hookTimers.push_back(timer);
-    timer->Bind(wxEVT_TIMER, [this, path, done, depth](wxTimerEvent&) {
+    auto pump = [this, path, done, depth](wxTimerEvent&) {
       // The example import pumps timers from its progress dialog; a command
       // that rebuilds the tree there frees Resources the import still uses.
       if (p_batchImport) return;
@@ -648,14 +648,25 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
         // A command can run the event loop (a save's progress dialog, a
         // tool's close): the next one waits until it returns, except a
         // dialog answer, which is meant for that loop.
-        if (*depth > 0 && line.compare(0, 6, "answer") != 0) break;
+        // Tab commands too: a launch runs events for a long time, and the
+        // tabs must answer then (#1390).
+        if (*depth > 0 && line.compare(0, 6, "answer") != 0 &&
+            line.compare(0, 3, "tab") != 0) break;
         *done = n;
         ++*depth;
         runTestCommand(line);
         --*depth;
       }
-    });
+    };
+    timer->Bind(wxEVT_TIMER, pump);
     timer->Start(500);
+    // GLib does not dispatch a source inside its own callback, so while a
+    // command runs the event loop (a launch) this timer is silent; a second
+    // one lets the tab commands through then (#1390).
+    wxTimer *nested = new wxTimer();
+    p_hookTimers.push_back(nested);
+    nested->Bind(wxEVT_TIMER, pump);
+    nested->Start(500);
   }
 
   //  ECCE_TEST_HELP=<png>: open Help > Organizer, save the help window to
@@ -3784,7 +3795,7 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "mainwindow" || command == "menu" ||
                command == "hostclose" || command == "tabs" || command == "tab" ||
                command == "tabsel" || command == "tabsave" ||
-               command == "tabclose" || command == "tabfocus" ||
+               command == "tabclose" || command == "tabfocus" || command == "tabclick" ||
                command == "towindow" || command == "totabs" ||
                command == "charhook" || command == "tabinfo" || command == "sbinfo" ||
                command == "dialog" || command == "dialoginfo" ||

@@ -1788,6 +1788,34 @@ bool ToolTabs::testCommand(const wxString& cmd, const wxString& arg,
       if (target) target->SetFocus();
       outcome = target ? "focused" : "nothing to focus";
     }
+  } else if (cmd == "tabclick") {
+    // A real press and release on tab N's caption, sent to the tab strip as
+    // mouse events (they pass the event filters a user's click passes, which
+    // "tab N" does not); answers selected=<i>.
+    long n = -1;
+    if (!s_book || !arg.ToLong(&n) || n < 0 ||
+        n >= (long)s_book->GetPageCount()) {
+      outcome = "no such tab";
+      return true;
+    }
+    wxWindow *page = s_book->GetPage(n);
+    for (wxWindow *child : s_book->GetChildren()) {
+      wxAuiTabCtrl *tc = wxDynamicCast(child, wxAuiTabCtrl);
+      if (!tc) continue;
+      for (size_t i = 0; i < tc->GetPageCount(); i++) {
+        if (tc->GetPage(i).window != page) continue;
+        wxRect r = tc->GetPage(i).rect;
+        wxPoint at(r.x + r.width / 3, r.y + r.height / 2);
+        for (wxEventType type : {wxEVT_MOTION, wxEVT_LEFT_DOWN, wxEVT_LEFT_UP}) {
+          wxMouseEvent ev(type);
+          ev.SetPosition(at);
+          ev.SetEventObject(tc);
+          if (type == wxEVT_LEFT_DOWN) ev.SetLeftDown(true);
+          tc->GetEventHandler()->ProcessEvent(ev);
+        }
+      }
+    }
+    outcome = wxString::Format("selected=%d", s_book->GetSelection());
   } else if (cmd == "tab" || cmd == "towindow") {
     long n = -1;
     if (!s_book || !arg.ToLong(&n) || n < 0 ||

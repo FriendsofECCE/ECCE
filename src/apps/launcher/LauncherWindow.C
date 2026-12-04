@@ -77,6 +77,7 @@ public:
   }
   wxWindow *window() override { return p_panel; }
   bool go() override { return p_panel && p_panel->clickLaunch(); }
+  bool busy() const override { return p_panel && p_panel->launching(); }
   string get(const string& what) override
   {
     if (!p_panel) return "";
