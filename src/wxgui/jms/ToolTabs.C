@@ -1423,11 +1423,24 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   t->page = 0;
   ToolPage *tp = static_cast<ToolPage*>(page);
   paintMark("mark:release-begin");
+  // Drop the tab and draw the bar and the remaining page before the
+  // expensive reparent: the reparent of a GL canvas can block the main loop
+  // for ~0.4 s on a real GPU (#1349).
+  tp->Hide();
+  if (idx != wxNOT_FOUND) s_book->RemovePage(idx);
+  if (s_book->GetPageCount() > 0 && s_book->GetSelection() != wxNOT_FOUND) {
+    wxWindow *shown = s_book->GetPage(s_book->GetSelection());
+    if (shown && !shown->IsShown()) shown->Show();
+  }
+  s_book->Refresh();
+  s_hostFrame->Update();
+  lap("painted");
+  paintMark("mark:painted");
   moveClient(tp->body(), tool, t->mgr);
   lap("moveClient");
   paintMark("mark:moved");
   tp->giveStatusBar(tool);
-  if (idx != wxNOT_FOUND) s_book->DeletePage(idx);
+  tp->Destroy();
   lap("deletePage");
   paintMark("mark:deleted");
   // Closing the last tool tab could leave the notebook with no selection,
@@ -1439,12 +1452,6 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     if (shown && !shown->IsShown()) shown->Show();
   }
   placeMenus(activeTab());
-  // The tool's teardown after this call takes ~0.4 s without an event loop
-  // pass; unless the host is painted now, the window stays blank meanwhile.
-  s_book->Refresh();
-  s_hostFrame->Update();
-  lap("painted");
-  paintMark("mark:painted");
   if (t->menubar) {
     tool->SetMenuBar(t->menubar);
     setMoveToTabsItem(tool, t->menubar, showFrame);

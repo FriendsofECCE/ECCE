@@ -107,15 +107,21 @@ def main():
         m = re.search(r"paints=(\d+) blank=(\d+)", paints[-1])
         check(bool(m) and int(m.group(1)) > 0, "the close painted the window")
         print("  | blank=%s" % (m.group(2) if m else "?"))
-        # The tab bar must be drawn again within 150 ms of the release
-        # starting; before the fix the window stayed blank for ~400 ms.
-        stamps = re.findall(r"(?:^|,)([^,*]+?)\+(\d+)ms", paints[-1].split("seq=", 1)[-1])
-        begin = [int(t) for n, t in stamps if n == "mark:release-begin"]
-        tabbar = [int(t) for n, t in stamps if n.startswith("wxAuiTabCtrl@")
-                  and begin and int(t) >= begin[0]]
-        check(bool(begin) and bool(tabbar) and tabbar[0] - begin[0] <= 150,
-              "tab bar painted %s ms after the close began (limit 150)"
-              % (tabbar[0] - begin[0] if begin and tabbar else "never"))
+        # The remaining tab and the tab bar must be drawn before the slow
+        # reparent of the closed tool, and no paint may find the notebook
+        # without a shown page (the window blank to the user).
+        check(m is not None and int(m.group(2)) == 0,
+              "no paint of the host without a shown page (blank=%s)"
+              % (m.group(2) if m else "?"))
+        names = [e.split("+")[0] for e in
+                 re.findall(r"(?:^|,)([^,*]+?\+\d+ms)", paints[-1].split("seq=", 1)[-1])]
+        begin = names.index("mark:release-begin") if "mark:release-begin" in names else -1
+        moved = names.index("mark:moved") if "mark:moved" in names else -1
+        bar = [i for i, n in enumerate(names)
+               if n.startswith("wxAuiTabCtrl@") and i > begin]
+        check(begin >= 0 and moved > begin and bool(bar) and bar[0] < moved,
+              "tab bar painted before the reparent (begin=%d bar=%s moved=%d)"
+              % (begin, bar[:1], moved))
     shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
     return 1 if failures else 0
