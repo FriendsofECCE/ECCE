@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 # Counterpoise correction (#1091), for every code whose job script appends the
 # "begin counterpoise" block gensub writes after a counterpoise job:
@@ -14,81 +14,116 @@
 # runs.  BSSE = dE_CP - dE_raw = sum E_X(X) - sum E_X(AB), so it is positive.
 ################################################################################
 
-$| = 1;
-my ($first, @lines) = map { chomp; $_ } <STDIN>;
-exit(0) unless (defined($first) && $first =~ /^begin counterpoise/);
+import re
+import sys
 
-# Publish a scan only as a complete set. A failed or missing deck must not
-# silently shift subsequent energies onto the wrong stored geometry.
-my ($count) = map { /^points (\d+)$/ ? $1 : () } @lines;
-if (defined($count)) {
-  my %point;
-  foreach my $l (@lines) {
-    my ($name, $value) = split(' ', $l);
-    next unless defined($value) && $value =~ /^[-+]?\d+(\.\d*)?([eEdD][-+]?\d+)?$/;
-    $value =~ tr/dD/ee/;
-    if ($name eq "complex") { $point{1}{complex} = $value; }
-    elsif ($name =~ /^point-(\d+)-(complex|fragment-\d+(?:-own)?)$/) {
-      my ($i, $part) = (0+$1, $2);
-      exit(0) if exists($point{$i}{$part});
-      $point{$i}{$part} = $value;
-    }
-  }
-  my (@cp, @raw, @bsse, $signature);
-  exit(0) unless $count >= 1 && scalar(keys %point) == $count;
-  foreach my $i (1 .. $count) {
-    my $p = $point{$i};
-    exit(0) unless $p && exists($p->{complex});
-    my @ghost = sort grep { /^fragment-\d+$/ } keys %$p;
-    my $sig = join(" ", sort keys %$p);
-    $signature = $sig unless defined($signature);
-    exit(0) unless @ghost >= 2 && $signature eq $sig &&
-                   scalar(keys %$p) == 1 + 2 * scalar(@ghost);
-    my ($g, $o) = (0, 0);
-    foreach my $f (@ghost) {
-      exit(0) unless exists($p->{"$f-own"});
-      $g += $p->{$f}; $o += $p->{"$f-own"};
-    }
-    push(@cp, $p->{complex} - $g);
-    push(@raw, $p->{complex} - $o);
-    push(@bsse, $o - $g);
-  }
-  foreach my $entry (["SCANCP", \@cp], ["SCANRAW", \@raw], ["SCANBSSE", \@bsse]) {
-    my ($key, $v) = @$entry;
-    print "key: $key\nsize:\n$count\nvalues:\n",
-          join(" ", map { sprintf("%.10f", $_) } @$v), "\nunits:\nHartree\nEND\n";
-  }
-  exit(0);
-}
+from xtb_parse import fields, number, scalar
 
-my ($complex, $ghostSum, $ownSum, $nGhost, $nOwn) = (undef, 0, 0, 0, 0);
-foreach my $l (@lines) {
-  last if ($l =~ /^end counterpoise/);
-  my ($name, $e) = split(' ', $l);
-  next unless (defined($e) && $e =~ /^[-+]?\d+(\.\d*)?([eEdD][-+]?\d+)?$/);
-  $e =~ tr/dD/ee/;
-  if ($name eq "complex") { $complex = $e; }
-  elsif ($name =~ /^fragment-\d+-own$/) { $ownSum += $e; $nOwn++; }
-  elsif ($name =~ /^fragment-\d+$/) { $ghostSum += $e; $nGhost++; }
-}
-exit(0) unless (defined($complex) && $nGhost >= 2);
 
-sub scalarProp {
-  my ($key, $value) = @_;
-  print "key: $key\nsize:\n1\nvalues:\n", sprintf("%.10f", $value), "\nunits:\nHartree\nEND\n";
-}
+def energy(line):
+    parts = fields(line)
+    if len(parts) < 2 or not re.match(r"^[-+]?\d+(\.\d*)?([eEdD][-+]?\d+)?$", parts[1], re.ASCII):
+        return None
+    value = parts[1].replace("D", "e").replace("d", "e")
+    return parts[0], int(value) if re.match(r"^[-+]?\d+$", value) else number(value)
 
-my $kj = 2625.499638;
-my $kcal = 627.5094740631;
-my $cp = $complex - $ghostSum;
-&scalarProp("EINTCP", $cp);
-my @cells = (sprintf("dE_CP %.2f kJ/mol (%.2f kcal/mol)", $cp * $kj, $cp * $kcal));
-if ($nOwn == $nGhost) {
-  my $raw = $complex - $ownSum;
-  my $bsse = $cp - $raw;
-  &scalarProp("EINTRAW", $raw);
-  &scalarProp("EBSSE", $bsse);
-  unshift(@cells, sprintf("dE_raw %.2f kJ/mol (%.2f kcal/mol)", $raw * $kj, $raw * $kcal));
-  splice(@cells, 1, 0, sprintf("BSSE %.2f kJ/mol (%.2f kcal/mol)", $bsse * $kj, $bsse * $kcal));
-}
-print "key: CPTABLE\nsize:\n1\nvalues:\n", join("; ", @cells), "\nunits:\nNA\nEND\n";
+
+def formatted(value, digits=10):
+    return ("%.*f" % (digits, value)).replace("nan", "NaN").replace("inf", "Inf")
+
+
+def main():
+    # Keep bytes distinct while the ASCII grammar selects numeric fields.
+    lines = [line.rstrip(b"\n").decode("latin1") for line in sys.stdin.buffer]
+    if not lines or not lines[0].startswith("begin counterpoise"):
+        return
+    lines = lines[1:]
+
+    # Publish a scan only as a complete set. A failed or missing deck must not
+    # silently shift subsequent energies onto the wrong stored geometry.
+    counts = [re.match(r"^points (\d+)$", line, re.ASCII) for line in lines]
+    count = next((int(m.group(1)) for m in counts if m), None)
+    if count is not None:
+        points = {}
+        for line in lines:
+            item = energy(line)
+            if item is None:
+                continue
+            name, value = item
+            if name == "complex":
+                points.setdefault(1, {})["complex"] = value
+            else:
+                match = re.match(r"^point-(\d+)-(complex|fragment-\d+(?:-own)?)$", name, re.ASCII)
+                if match:
+                    i, part = int(match.group(1)), match.group(2)
+                    point = points.setdefault(i, {})
+                    if part in point:
+                        return
+                    point[part] = value
+        if count < 1 or len(points) != count:
+            return
+        cp, raw, bsse = [], [], []
+        signature = None
+        for i in range(1, count + 1):
+            point = points.get(i)
+            if not point or "complex" not in point:
+                return
+            ghost = sorted(k for k in point if re.match(r"^fragment-\d+$", k, re.ASCII))
+            sig = sorted(point)
+            if signature is None:
+                signature = sig
+            if len(ghost) < 2 or signature != sig or len(point) != 1 + 2 * len(ghost):
+                return
+            g, o = 0, 0
+            for fragment in ghost:
+                if fragment + "-own" not in point:
+                    return
+                g += point[fragment]
+                o += point[fragment + "-own"]
+            cp.append(point["complex"] - g)
+            raw.append(point["complex"] - o)
+            bsse.append(o - g)
+        for key, values in (("SCANCP", cp), ("SCANRAW", raw), ("SCANBSSE", bsse)):
+            print("key: {}\nsize:\n{}\nvalues:\n{}\nunits:\nHartree\nEND".format(
+                key, count, " ".join(formatted(v) for v in values)))
+        return
+
+    complex_energy, ghost_sum, own_sum, n_ghost, n_own = None, 0, 0, 0, 0
+    for line in lines:
+        if line.startswith("end counterpoise"):
+            break
+        item = energy(line)
+        if item is None:
+            continue
+        name, value = item
+        if name == "complex":
+            complex_energy = value
+        elif re.match(r"^fragment-\d+-own$", name, re.ASCII):
+            own_sum += value
+            n_own += 1
+        elif re.match(r"^fragment-\d+$", name, re.ASCII):
+            ghost_sum += value
+            n_ghost += 1
+    if complex_energy is None or n_ghost < 2:
+        return
+
+    kj, kcal = 2625.499638, 627.5094740631
+    cp = complex_energy - ghost_sum
+    scalar("EINTCP", formatted(cp))
+
+    def cell(label, value):
+        return "{} {} kJ/mol ({} kcal/mol)".format(
+            label, formatted(value * kj, 2), formatted(value * kcal, 2))
+
+    cells = [cell("dE_CP", cp)]
+    if n_own == n_ghost:
+        raw = complex_energy - own_sum
+        bsse = cp - raw
+        scalar("EINTRAW", formatted(raw))
+        scalar("EBSSE", formatted(bsse))
+        cells[:0] = [cell("dE_raw", raw), cell("BSSE", bsse)]
+    scalar("CPTABLE", "; ".join(cells), "NA")
+
+
+if __name__ == "__main__":
+    main()

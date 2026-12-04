@@ -3360,6 +3360,10 @@ if(PYTHON3_EXECUTABLE)
                      --code ${_code})
     set_tests_properties(parsers_ai_${_code} PROPERTIES TIMEOUT 300)
   endforeach()
+  add_test(NAME parsers_cpparse_bytes
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/cpparse_bytes_test.py)
+  set_tests_properties(parsers_cpparse_bytes PROPERTIES TIMEOUT 120)
+
   add_test(NAME parsers_ai_cpfrag
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_cpfrag_test.py)
   set_tests_properties(parsers_ai_orca parsers_ai_cpfrag PROPERTIES TIMEOUT 300)
