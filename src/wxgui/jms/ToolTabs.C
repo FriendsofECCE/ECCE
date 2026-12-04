@@ -1473,8 +1473,9 @@ public:
         // A paint while the notebook shows no page of its own is a blank
         // window to the user (#1349).
         int sel = s_book ? s_book->GetSelection() : wxNOT_FOUND;
-        if (!s_book || sel == wxNOT_FOUND || !s_book->GetPage(sel)->IsShown())
-          blank++;
+        wxWindow *shown = sel != wxNOT_FOUND && sel < (int)s_book->GetPageCount()
+                          ? s_book->GetPage(sel) : 0;
+        if (!shown || !shown->IsShown()) blank++;
         wxString e = wxString::Format("%s@%dx%d", w->GetClassInfo()->GetClassName(),
                                       w->GetSize().x, w->GetSize().y);
         mark(e);
