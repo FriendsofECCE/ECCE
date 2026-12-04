@@ -11,20 +11,28 @@ tested. To build your own instead, see
 
 ## 1. Install the packages
 
-9.x comes as two packages: `ecce-client` (the applications) and
-`ecce-server` (the data server and broker; it needs the client of the same
-version). Install both for a standalone machine. On Debian 13, from the
-directory you downloaded them to:
+9.x comes as `ecce-client` (the applications), `ecce-server` (the data
+server and broker; it needs the client of the same version), and the optional
+`ecce-server-tui` administration interface. Install the client and server
+for a standalone machine. On Debian 13, from the directory you downloaded
+them to:
 
 ```
 sudo apt install ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64.deb
+```
+
+To install the administration interface too, add its package:
+
+```
+sudo apt install ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64.deb ./ecce-server-tui_<version>_amd64.deb
 ```
 
 The `./` matters: it tells apt these are local files, and apt then pulls
 in the dependencies itself. `ecce-client` depends on `perl`, `xterm`,
 `curl`, `libmosquitto1`, wxPython (`python3-wxgtk4.0`) and Coin3D;
 `ecce-server` on Apache (`apache2`, `apache2-utils`), `mosquitto` and
-`libaprutil1`. A machine that only connects to someone else's central
+`libaprutil1`. `ecce-server-tui` depends on `ecce-server` and
+`python3-textual`. A machine that only connects to someone else's central
 server needs only `ecce-client`, and so does a computer that keeps its
 data in a local folder (a local session runs ECCE's own message broker);
 apt recommends `ecce-server` with it, and `--no-install-recommends` leaves
@@ -37,14 +45,21 @@ lines; your own lines there are kept) and reloads the profile; removing the
 package takes the block out again. If you install `mosquitto` after ECCE,
 run `sudo /opt/ecce/bin/ecce-apparmor-mosquitto install`.
 
-On RHEL, Rocky or Fedora, `sudo dnf install ./ecce-client-<version>.x86_64.rpm
-./ecce-server-<version>.x86_64.rpm`; on RHEL and Rocky run `sudo dnf install
+On RHEL, Rocky or Fedora, install the client and server RPMs; add the TUI RPM
+if you want the administration interface:
+
+```
+sudo dnf install ./ecce-client-<version>.x86_64.rpm ./ecce-server-<version>.x86_64.rpm ./ecce-server-tui-<version>.x86_64.rpm
+```
+
+On RHEL and Rocky run `sudo dnf install
 epel-release` first, since Mosquitto and Coin3D (`Coin4`) come from EPEL. The
 RPMs of 9.0.0-alpha.3 were run on RHEL 9; see
 [Deployment modes](../GETTING_STARTED.md#deployment-modes).
 
 ECCE installs to `/opt/ecce` and puts `ecce` and its helper commands
-(`ecce-dataserver-adduser`, `ecce-remote-setup`, `ecce-diagnose`, …) on
+(`ecce-dataserver-adduser`, `ecce-dataserver-deluser`, `ecce-remote-setup`,
+`ecce-diagnose`, …) on
 your `PATH`.
 
 **macOS and Windows** (experimental): native clients are in preview
@@ -98,6 +113,34 @@ Use your Linux username — that's what the login dialog defaults to.
 
 **On a central server** for a group or a class: the server's
 administrator creates your account; see [Deployment modes](#deployment-modes).
+
+The server administrator can run `ecce-server-tui` as the account that owns
+the data server. Its Textual interface has separate screens for service
+controls, users and groups, and profile setup. Within a profile, navigate among
+data servers, compute resources, and job-creation codes; profiles can be
+assigned to user groups and emailed to new or existing accounts. Profiles
+include data-server URLs and public TLS pins, compute resource registrations,
+queues, code paths and modules. They contain no passwords, SSH credentials or
+private keys. Users enter their own data-server and compute-resource
+credentials after loading the file in Preferences → Load Configuration. The
+`ecce-server-tui` package installs Textual as a runtime dependency and
+depends on the matching `ecce-server` version. When running from a source
+checkout, install Textual for the Python interpreter used to launch the TUI.
+
+TLS certificate actions are in the shared data-server definition form: load a
+public certificate pin, generate a certificate/key pair, or load a pair and
+enable TLS for the local server and broker. Only the public certificate is
+included in client profiles.
+
+Data servers and compute resources are defined in the shared resource catalog
+and referenced by profiles. Editing a catalog definition updates every profile
+that uses it; importing a client profile keeps its included resources local to
+that profile until you add catalog resources.
+
+For automatic email, configure a local sendmail-compatible mailer, or set
+`ECCE_SENDMAIL` to its executable path. `ECCE_TUI_FROM` can set the sender
+address. Create separate profiles or groups when local clients need a
+`localhost` server URL and remote clients need a network-reachable server URL.
 
 ## 3. Start ECCE
 

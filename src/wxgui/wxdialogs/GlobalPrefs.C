@@ -1214,8 +1214,13 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
     JsonConfigurationProfile::DataServer server;
     server.name = row.name;
     server.url = row.address;
+<<<<<<< HEAD
     server.username = row.username;
     server.tlsCertificatePem = readPinnedCertificate(server.url);
+=======
+    server.tlsCertificatePem = readPinnedCertificate(server.url);
+    server.username = ServerList::usernameFor(ServerList::refOf(server.url));
+>>>>>>> origin/codex/server-tui-rpm
     profile.dataServers.push_back(server);
   }
 
@@ -1297,6 +1302,24 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
       const string modulesKey = lowerAscii(codeName) + "modules";
       map<string,string>::const_iterator modules = config.find(modulesKey);
       if (modules != config.end()) code.modules = splitWords(modules->second);
+<<<<<<< HEAD
+=======
+      map<string,string>::const_iterator setup =
+          config.find(lowerAscii(codeName) + "_setup");
+      if (setup != config.end() &&
+          safeProfileValue(setup->second, localUser, remoteUser))
+        code.setup = setup->second;
+      map<string,string>::const_iterator command =
+          config.find(lowerAscii(codeName) + "command");
+      if (command != config.end() &&
+          safeProfileValue(command->second, localUser, remoteUser))
+        code.command = command->second;
+      map<string,string>::const_iterator environment =
+          config.find(lowerAscii(codeName) + "environment");
+      if (environment != config.end() &&
+          safeProfileValue(environment->second, localUser, remoteUser))
+        code.environment = environment->second;
+>>>>>>> origin/codex/server-tui-rpm
       // Do not export a literal local or remote login embedded in a custom
       // executable path. Module names are identifiers, not credentials.
       if ((!localUser.empty() &&
@@ -1350,8 +1373,13 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     server.type = "ecce";
     server.name = profile.dataServers[i].name;
     server.address = profile.dataServers[i].url;
+<<<<<<< HEAD
     server.username = profile.dataServers[i].username;
     server.connectAtStart = false;
+=======
+    server.connectAtStart = false;
+    server.username = profile.dataServers[i].username;
+>>>>>>> origin/codex/server-tui-rpm
     string invalid = ServerList::check(server);
     if (!invalid.empty()) {
       ewxMessageDialog message(this, wxString::FromUTF8(invalid.c_str()),
@@ -1371,8 +1399,12 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
   }
 
   // Version 1 profiles contain code settings only and can be used with an
+<<<<<<< HEAD
   // existing registration. Version 2 adds machine definitions; version 3
   // also carries data-server usernames.
+=======
+  // existing registration. Version 2 profiles include a machine definition.
+>>>>>>> origin/codex/server-tui-rpm
   for (size_t i = 0; i < profile.computeResources.size(); ++i) {
     if (profile.version == 1) {
       RefMachine* machine = RefMachine::refLookup(profile.computeResources[i].name);
@@ -1414,7 +1446,11 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
           << "Merge adds or updates the listed resources and keeps other user resources.\n"
           << "Replace removes ECCE servers absent from the profile and clears empty code paths and omitted shared settings on listed resources.\n"
           << "SSH folders, unlisted user resources, and site machine definitions are kept.\n"
+<<<<<<< HEAD
           << "Data-server usernames are included; passwords and compute-resource login credentials are not.";
+=======
+          << "Compute resource login credentials are not included.";
+>>>>>>> origin/codex/server-tui-rpm
   ewxMessageDialog message(this, wxString::FromUTF8(summary.str().c_str()),
                            _("Apply Configuration"),
                            wxYES_NO|wxCANCEL|wxICON_QUESTION);
@@ -1442,6 +1478,11 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
           errorDlg.ShowModal();
           return;
         }
+<<<<<<< HEAD
+=======
+        if (importedServers[i].username.empty())
+          importedServers[i].username = updatedServers[j].username;
+>>>>>>> origin/codex/server-tui-rpm
         updatedServers[j] = importedServers[i];
         replaced = true;
         break;
@@ -1458,9 +1499,18 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
       form += ProcessMachine::field("config", "external");
       form += ProcessMachine::field("machine", resource.host);
       form += ProcessMachine::field("name", resource.name);
+<<<<<<< HEAD
       form += ProcessMachine::field("vendor", resource.vendor);
       form += ProcessMachine::field("model", resource.model);
       form += ProcessMachine::field("processor", resource.processor);
+=======
+      form += ProcessMachine::field(
+          "vendor", resource.vendor.empty() ? "Unspecified" : resource.vendor);
+      form += ProcessMachine::field(
+          "model", resource.model.empty() ? "Unspecified" : resource.model);
+      form += ProcessMachine::field(
+          "processor", resource.processor.empty() ? "Unspecified" : resource.processor);
+>>>>>>> origin/codex/server-tui-rpm
       form += ProcessMachine::field("procs", std::to_string(resource.processors));
       form += ProcessMachine::field("nodes", std::to_string(resource.nodes));
       form += ProcessMachine::field("ssh", "true");
@@ -1564,6 +1614,23 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
           break;
         }
       } else if (replace) config.clear(modulesKey);
+<<<<<<< HEAD
+=======
+      const string codeKeys[] = {
+        lowerAscii(code.name) + "_setup",
+        lowerAscii(code.name) + "command",
+        lowerAscii(code.name) + "environment"
+      };
+      const string codeValues[] = {code.setup, code.command, code.environment};
+      for (size_t k = 0; k < 3; ++k) {
+        if (!codeValues[k].empty()) {
+          if (!config.set(codeKeys[k], codeValues[k], &configError)) {
+            configValid = false;
+            break;
+          }
+        } else if (replace) config.clear(codeKeys[k]);
+      }
+>>>>>>> origin/codex/server-tui-rpm
     }
     if (replace && profile.version >= 2) {
       const char* replaceable[] = {

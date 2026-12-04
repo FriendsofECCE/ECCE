@@ -93,8 +93,11 @@ private:
   void OnEditServer(wxCommandEvent& event);
   void OnRemoveServer(wxCommandEvent& event);
   void OnServerSelect(wxListEvent& event);
+<<<<<<< HEAD
   bool loadServerCertificate(const string& address, const string& path,
                              string& error);
+=======
+>>>>>>> origin/codex/server-tui-rpm
   void OnSaveConfiguration(wxCommandEvent& event);
   void OnLoadConfiguration(wxCommandEvent& event);
   void updateServerButtons();

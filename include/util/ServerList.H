@@ -4,7 +4,11 @@
  * The servers a user has added (#767): SSH folders and ECCE servers, kept
  * per user in one plain file, ~/.ECCE/AddedServers, one line per server:
  *
+<<<<<<< HEAD
  *     <type><TAB><name><TAB><address><TAB><connect-at-start: 0 or 1>[<TAB><username>]
+=======
+ *     <type><TAB><name><TAB><address><TAB><connect-at-start: 0 or 1><TAB><username>
+>>>>>>> origin/codex/server-tui-rpm
  *
  * type is "ssh" (address sftp://user@host/folder) or "ecce" (address
  * https://host[:port]).  wx-free; Edit > Preferences > Data lists them.
@@ -24,7 +28,11 @@ struct ServerEntry
   string name;
   string address;
   bool connectAtStart = false;
+<<<<<<< HEAD
   string username;  // configured account for an ECCE data server; no password
+=======
+  string username;   // Optional login hint imported with a client profile.
+>>>>>>> origin/codex/server-tui-rpm
 };
 
 class ServerList
@@ -62,6 +70,7 @@ class ServerList
     static bool isAdded(const string& ref);
     static void setLogin(const string& ref, const string& user);  // "" forgets
     static string loginFor(const string& ref);
+    static string usernameFor(const string& ref);
     // The account whose home /Ecce/users/<account> is meant under url: an
     // added server's own login ("" before it), else Ecce::serverUser().
     static string userFor(const string& url);

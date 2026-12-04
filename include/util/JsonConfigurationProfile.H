@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 // Versioned profiles include data-server usernames but never passwords.
+=======
+// Versioned, credential-free configuration profiles saved from Preferences.
+>>>>>>> origin/codex/server-tui-rpm
 #ifndef JSONCONFIGURATIONPROFILE_HH
 #define JSONCONFIGURATIONPROFILE_HH
 
@@ -10,14 +14,25 @@ namespace JsonConfigurationProfile {
 struct DataServer {
   std::string name;
   std::string url;
+<<<<<<< HEAD
   std::string username;
   std::string tlsCertificatePem;
+=======
+  std::string tlsCertificatePem;
+  std::string username;
+>>>>>>> origin/codex/server-tui-rpm
 };
 
 struct Code {
   std::string name;
   std::string program;
   std::vector<std::string> modules;
+<<<<<<< HEAD
+=======
+  std::string setup;
+  std::string command;
+  std::string environment;
+>>>>>>> origin/codex/server-tui-rpm
 };
 
 struct Queue {
@@ -67,11 +82,19 @@ struct Profile {
   std::vector<ComputeResource> computeResources;
   std::vector<std::string> jobCreationCodes;
 
+<<<<<<< HEAD
   Profile() : version(3) {}
 };
 
 // Save atomically. Only data-server usernames are included; passwords and
 // compute-resource machine credentials are excluded.
+=======
+  Profile() : version(2) {}
+};
+
+// Save atomically. The schema has no username or password fields; URLs with
+// user-info and hosts containing a login prefix are rejected.
+>>>>>>> origin/codex/server-tui-rpm
 bool save(const std::string& path, const Profile& profile, std::string& error);
 
 // Parse and validate without applying anything to ECCE preferences.
