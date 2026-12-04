@@ -159,6 +159,18 @@ their existing identifier filtering and 40-character limit. Regression test:
 
 ## Input generator byte parity
 
+`tests/dialogs/run_tests.py` checks dialog fixed-choice values by running
+each generator twice in fresh directories: the choice and `__ecce_probe__`.
+Byte-identical deck and stderr mean UNMAPPED. The default run includes
+retired generators and Vina; `--code CODE -v` prints contexts and activation
+settings. `KNOWN_UNMAPPED` exceptions must still reproduce or the test fails.
+Run `srun -c 3 ctest --test-dir build-cmake -R '^dialogs$' --output-on-failure`.
+`srun -c 2 nice python3 tests/dialogs/probe.py --proof --output verdicts.json`
+compares those verdicts with original Perl fetched read-only using `git show`;
+`--code CODE --key KEY --value VALUE` narrows a reproducer. The JSON contains
+every context, dependent-control setting and disagreement. See
+`tests/dialogs/README.md` for prerequisites, fixture sources and cache scope.
+
 `ai.xtb`, `ai.crest`, `ai.mlp`, `ai.mopac`, `ai.orca`, `ai.ecceqm`, `ai.gromacs`
 and `ai.cp2k` run with Python 3 through
 their shebangs. They share `scripts/parsers/ai_common.py` for dictionary,
