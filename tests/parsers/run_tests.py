@@ -837,20 +837,32 @@ def run_gaussian_name_table_checks(res):
         path = os.path.join(SCRIPTS, script)
         with open(path, encoding='utf-8') as fh:
             text = fh.read()
-        res.check(
-            '$NameToBasis{"6-31++g*"} = "6-31++G*";' in text, script,
-            '%s: "6-31++g*" no longer maps to "6-31++G*" -- check for the '
-            'duplicate-key typo that used to overwrite it with the double-'
-            'star entry' % script)
-        res.check(
-            '$NameToBasis{"6-31++g**"} = "6-31++G**";' in text, script,
-            '%s: "6-31++g**" does not map to "6-31++G**"' % script)
-        res.check(
-            text.count('$NameToBasis{"6-31++g*"} = "6-31++G**";') == 0,
-            script,
-            '%s: the "6-31++g*" key is assigned "6-31++G**" somewhere -- '
-            'that silently overwrites the correct single-star mapping '
-            '(the key should be "6-31++g**")' % script)
+        if script == 'Gaussian-16.expt':
+            import ast
+            tree = ast.parse(text, filename=path)
+            table = next(ast.literal_eval(node.value) for node in tree.body
+                         if isinstance(node, ast.Assign)
+                         and any(isinstance(t, ast.Name) and t.id == 'NAME_TO_BASIS'
+                                 for t in node.targets))
+            res.check(table.get(b'6-31++g*') == b'6-31++G*', script,
+                      'single-star basis mapping changed')
+            res.check(table.get(b'6-31++g**') == b'6-31++G**', script,
+                      'double-star basis mapping changed')
+        else:
+            res.check(
+                '$NameToBasis{"6-31++g*"} = "6-31++G*";' in text, script,
+                '%s: "6-31++g*" no longer maps to "6-31++G*" -- check for the '
+                'duplicate-key typo that used to overwrite it with the double-'
+                'star entry' % script)
+            res.check(
+                '$NameToBasis{"6-31++g**"} = "6-31++G**";' in text, script,
+                '%s: "6-31++g**" does not map to "6-31++G**"' % script)
+            res.check(
+                text.count('$NameToBasis{"6-31++g*"} = "6-31++G**";') == 0,
+                script,
+                '%s: the "6-31++g*" key is assigned "6-31++G**" somewhere -- '
+                'that silently overwrites the correct single-star mapping '
+                '(the key should be "6-31++g**")' % script)
 
 
 def make_expt_golden(case, produced):

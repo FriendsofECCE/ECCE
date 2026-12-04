@@ -15,7 +15,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 SCRIPTS = REPO / 'scripts/parsers'
-CODES = {'ecceqm': 'ECCE-QM', 'mopac': 'MOPAC', 'qe': 'QuantumESPRESSO', 'orca': 'ORCA', 'nwchem': 'NWChem'}
+CODES = {'g16': 'Gaussian-16', 'ecceqm': 'ECCE-QM', 'mopac': 'MOPAC', 'qe': 'QuantumESPRESSO', 'orca': 'ORCA', 'nwchem': 'NWChem'}
 TOKENS = [('nbsp', b'\xc2\xa0'), ('digit', b'\xd9\xa3'), ('word', b'\xc3\x85'),
           ('overflow', b'*****'), ('prefix', b'3x'), ('empty', b''), ('stray', b'\xff')]
 
@@ -465,6 +465,11 @@ def nwchem_cases():
         yield 'cli/' + arg[0], clean, arg
 
 
+def g16_cases():
+    from g16_expt_cases import cases
+    return cases()
+
+
 def canonical(files, code):
     result = dict(files)
     if code == 'nwchem':
@@ -478,12 +483,30 @@ def canonical(files, code):
 
 def run(script, data, args, directory, perl=False):
     directory.mkdir(parents=True)
-    (directory / 'job.qmout').write_bytes(data)
+    filename = 'job.qmout'
+    if args and args[0].startswith('--input-name='):
+        filename, args = args[0].split('=', 1)[1], args[1:]
+    (directory / filename).write_bytes(data)
     env = dict(os.environ, ECCE_HOME=str(REPO))
-    command = (['perl'] if perl else [sys.executable]) + [str(script)] + args + ['job.qmout']
+    if script.name == 'Gaussian-16.expt':
+        shutil.copyfile(str(script), str(directory / script.name))
+        env['PYTHONPATH'] = str(SCRIPTS)
+        script = Path(script.name)
+    if args and args[0] == '--seed-basis':
+        (directory / (Path(filename).stem + '.gbs')).write_bytes(b'old basis\n')
+        args = args[1:]
+    if args and args[0] == '--without-translator':
+        env['ECCE_HOME'] = str(directory)
+        env['PERL5LIB'] = str(SCRIPTS)
+        args = args[1:]
+    input_arg = [filename]
+    if args and args[0] in ('--no-input-arg', '--missing-input'):
+        input_arg = [] if args[0] == '--no-input-arg' else ['missing']
+        args = args[1:]
+    command = (['perl'] if perl else [sys.executable]) + [str(script)] + args + input_arg
     result = subprocess.run(command, cwd=str(directory), env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
-    files = {p.name: p.read_bytes() for p in directory.iterdir() if p.name != 'job.qmout'}
+    files = {p.name: p.read_bytes() for p in directory.iterdir() if p.name not in (filename, 'Gaussian-16.expt')}
     files.update(stdout=result.stdout, stderr=result.stderr, rc=str(result.returncode).encode('ascii'))
     return files
 

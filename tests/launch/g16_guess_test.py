@@ -104,7 +104,7 @@ def importFiles(g16, work, name):
         subprocess.run([g16], cwd=pre, stdin=inp, stdout=out,
                        stderr=subprocess.STDOUT, check=True,
                        env=dict(os.environ, GAUSS_SCRDIR=pre))
-    subprocess.run(["perl", os.path.join(PARSERS, "Gaussian-16.expt"), "g16.g16out"],
+    subprocess.run([sys.executable, os.path.join(PARSERS, "Gaussian-16.expt"), "g16.g16out"],
                    cwd=pre, env=dict(os.environ, ECCE_HOME=REPO), check=True,
                    capture_output=True)
     return pre
