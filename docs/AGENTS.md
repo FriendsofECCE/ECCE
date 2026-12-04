@@ -191,6 +191,18 @@ DIR` retains all bytes. `parsers_ai_cpfrag` checks `cpfrag.py` fragment plans
 and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names the original
 `cpfrag.pl`. Keep `cpfrag.pl` for the generators still using Perl.
 
+## Job submission generator byte parity
+
+`scripts/gensub.py` is the unwired stage A Python port; production callers
+still run the Perl `scripts/gensub`. Run
+`ctest --test-dir build-cmake -R '^gensub_parity$' --output-on-failure`.
+`tests/parsers/gensub_parity_test.py` checks options, configuration layers,
+shell helpers and Gaussian, NWChem, NWChemMD, ORCA and ECCE-QM generation
+against `tests/parsers/gensub_stage_a.json`, captured from the original Perl.
+`--capture DIR` retains both runs for byte comparison. `--record --golden FILE`
+regenerates answers from the unchanged Perl, and also checks the Python;
+recording fails if any case differs. No calculation or job is launched.
+
 ## Reading final periodic stress
 
 In the Builder, **Properties > Geometry > Stress Tensor** displays the
