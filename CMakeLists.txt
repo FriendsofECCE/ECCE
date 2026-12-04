@@ -3333,7 +3333,7 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gaussian_expt_basis_test.py)
   set_tests_properties(parsers_gaussian_expt_basis PROPERTIES TIMEOUT 120)
 
-  foreach(_code ecceqm mopac qe orca nwchem)
+  foreach(_code ecceqm mopac qe orca nwchem g16)
     add_test(NAME parsers_expt_${_code}_bytes
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/expt_port_test.py

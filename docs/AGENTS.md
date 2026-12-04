@@ -2110,6 +2110,19 @@ In this order:
 State what was checked and what was not. Do not claim agreement with the
 literature or another program without having compared.
 
+### Gaussian 16 importer byte contract
+
+`Gaussian-16.expt <output>` runs with Python 3 and writes `.frag`, `.param`
+and, when available, `.gbs` beside the output. `gaussian-942std` remains a
+separate translator invoked by path. `ctest --test-dir build-cmake -R
+'^parsers_expt_g16_bytes$'` replays real outputs, the #107 partial-output
+fractions and crafted route, theory, geometry, GEN-basis and byte cases
+against original-Perl goldens. To audit with an original script directory:
+`python3 tests/parsers/expt_port_test.py --code g16 --oracle-dir DIR
+--artifacts DIR2`; each stdout, stderr, status and written file is compared
+with `cmp` and `sha256sum`. `--self-test` deliberately corrupts stdout and
+must fail.
+
 ### Properties
 
 `Props/<KEY>` files. Common keys:

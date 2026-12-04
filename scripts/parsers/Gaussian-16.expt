@@ -1,1532 +1,869 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
-# FILENAME:  Gaussian-09.expt
-#
-#
-# SYNTAX: Gaussian-09.expt <outfile>
-#
-# PURPOSE:
-#       Reads a Gaussian-09 output file and generates an ECCE' .frag,
-#       .basis, and .param
-#
-# DESCRIPTION:
-#
-# LIMITATIONS:
-#
+# FILENAME: Gaussian-16.expt
+# SYNTAX: Gaussian-16.expt <outfile>
+# PURPOSE: Reads a Gaussian output file and generates ECCE .frag, .gbs and .param.
 ###############################################################################
+import os
+import re
+import subprocess
+import sys
 
-# NOTE: Uncomment for debug output.  It will cause all the stuff that
-# is written to files to be dumped to stdout also.
-# $debug = "true";
-
-# package for command-line options like -v
-use Getopt::Std;
-
-# Force output to be flushed
-$| = 1;
-
-# provides loadPT to setup periodic table hashes
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "pertab.pl";
-
-#
-#  Handle the options
-#
-&getopts(':hv');  # any option before ":" would take an argument
-&handle_options;
-
-## Setup dates and such
-($sec,$min,$hour,$mday,$mon,$year,$wday,$yday,$isdst) = localtime(time);
-$month = (January, February, March, April, May, June,
-	  July, August, September, October, November, December)[$mon];
-
-if ($#ARGV != 0) {
-  &usage;
-}
-
-# print "Executing: gaussian-09.expt $ARGV[0]\n";
-
-###############################################################################
-## Start Of Main Routine
-###############################################################################
-&loadPT;
-&setupBasisTranslation;   # NameToBasis associative array
-open(INPUT, $ARGV[0]) || die "Can't locate log file $ARGV[0]";
-&skipOverHeader;
-&getLink0Commands;
-&getRouteSection;
-&getStartTime;
-&getTitleChargeMulti;
-if (!defined($charge)) {
-  &scanForCharge;
-}
-if (!defined($charge)) {
-  $charge = 0; $multiplicity = 1;
-}
-&getMolecule($charge);
-if ($natoms == 0) {
-  seek(INPUT, 0, 0);
-  $why = "";
-  while (<INPUT>) {
-    if (/QPErr --- (.*)/) { $why = $1; last; }
-    if (/Error termination.*/) { $why = $_; chomp($why); last; }
-  }
-  if ($why eq "") { $why = "no reason found in the output file"; }
-  print "No molecular geometry found in $ARGV[0] -- Gaussian reported: $why\n";
-  exit(1);
-}
-if ($basis =~ /gen/i) {
-  &getGeneralBasis;
-} elsif (!($basis  =~ /^\s*$/)) {
-  &getNameBasis;
-}
-&convertMethod($method, $charge, $multiplicity, $basis);
-&convertBasis;
-# $_ = <INPUT>; print "$_\n";
-&getEndTime;
-&writeDictAndMVM($ARGV[0]);
-exit(0);
-###############################################################################
-## End Of Main Routine
-###############################################################################
+from xtb_parse import options
+from nwchem_parse import WS, at, chomp, match, numeric, write
+from pertab import atomicSymbol
 
 
-##
-## writeDictAndMVM
-##    Dump out a dictionary and mvm file to be read by the caller
-##    (hopefully the Experiment import routine).  The file names
-##    used are the passed file name with the ".???" extension
-##    replaced with ".mvm" and ".param".  This also dumps the GBS
-##    file if the general specification was located in the logfile.
-##
-sub writeDictAndMVM {
-  local($atsym);
-  local($rootFile) = @_;
-  $rootFile =~ s/\.[^\.]*$//;
+def usage():
+    write(b'Usage: gaussian-94.expt <logfile>\nOptions:    -h        this help\n'
+          b'            -v        version\n')
+    return 1
 
-  open(PARAMS, ">$rootFile.param");
-  $title =~ tr/\|/ /;
-  if (defined($title)) { print(PARAMS "title:\t\\|$title\n"); }
-  if (defined($version)) { print(PARAMS "version:\t$version\n"); }
-  if (defined($architecture)) {
-                              print(PARAMS "architecture:\t$architecture\n"); }
-  if (defined($memory)) { print(PARAMS "memory:\t$memory\n"); }
-  if (defined($numProc)) { print(PARAMS "nproc:\t$numProc\n"); }
-  if (defined($theoryCat)) { print(PARAMS "Category:\t$theoryCat\n"); }
-  if (defined($theory)) { print(PARAMS "Theory:\t$theory\n"); }
-  if (defined($runType)) { print(PARAMS "RunType:\t$runType\n"); }
-  if (defined($charge)) { print(PARAMS "charge:\t$charge\n"); }
-  if (defined($multiplicity)) {
-                   print(PARAMS "ES.ChemSys.Multiplicity:\t$multiplicity\n"); }
-  if (defined($startDate)) { $startDate =~ tr/\|/ /;
-                             print(PARAMS "StartDate:\t\\|$startDate\n"); }
-  if (defined($startTime)) { $startTime =~ tr/\|/ /;
-                             print(PARAMS "StartTime:\t\\|$startTime\n"); }
-  if (defined($endDate)) { $endDate =~ tr/\|/ /;
-                           print(PARAMS "EndDate:\t\\|$endDate\n"); }
-  if (defined($endTime)) { $endTime =~ tr/\|/ /;
-                           print(PARAMS "EndTime:\t\\|$endTime\n"); }
-  if (defined($guiDict)) { print(PARAMS "$guiDict\n"); }
-  if ($sphericalBasis eq "true")
-                          { print(PARAMS "SphericalBasis:\tTRUE\n"); }
-  close(PARAMS);
 
-  if (defined($debug)) {
-     print "Param Debug\n";
-     print "title:\t\\|$title\n";
-     print "version:\t$version\n";
-     print "architecture:\t$architecture\n";
-     print "memory:\t$memory\n";
-     print "nproc:\t$numProc\n";
-     print "Category:\t$theoryCat\n";
-     print "Theory:\t$theory\n";
-     print "RunType:\t$runType\n";
-     print "charge:\t$charge\n";
-     print "ES.ChemSys.Multiplicity:\t$multiplicity\n";
-     print "StartDate:\t\\|$startDate\n";
-     print "StartTime:\t\\|$startTime\n";
-     print "EndDate:\t\\|$endDate\n";
-     print "EndTime:\t\\|$endTime\n";
-     if ($basis ne "gen") { print "basis:\t\\|$basis\n"; }
-     print "SphericalBasis:\t$sphericalBasis\n";
-     print "$guiDict";
-  }
+class Importer:
+    def __init__(self, source, filename):
+        self.source = source
+        self.filename = filename
+        self.method = self.basis = self.basisData = b''
+        self.sphericalBasis = b''
+        self.charge = self.multiplicity = None
+        self.title = None
+        self.guiDict = b''
+        self.theoryCat = b''
+        self.atomList = set()
+        self.centerSymbols = {}
+        self.genNamedBasis = {}
+        self.useNameBasis = 0
+        self.natoms = 0
+        self.molecule = b''
 
-  open(MOL, ">$rootFile.frag");
-  print(MOL "$molecule");
-  close(MOL);
-  if (defined($debug)) {
-    print "Molecule Debug\n";
-    print "$molecule";
-  }
+    # The stars also occur in GEN basis data and population analysis. Validate
+    # the first header before trusting any of the later sections.
+    def skip_header(self):
+        for line in self.source:
+            if b'******' in line:
+                line = self.source.readline()
+                found = match(rb'Gaussian (\d\d):\s+([^-]+)-', line)
+                if not found:
+                    return line
+                self.version, self.architecture = found.groups()
+                self.source.readline()
+                self.source.readline()
+                break
+        return None
 
-  if ($basisData ne "") {
-    if ($useNameBasis == 0) {
-      # Now use the translator to produce standard gbs format
-      $translator = $ENV{'ECCE_HOME'} . "/scripts/parsers/gaussian-942std";
-      if (-r $translator) {
-        open(GBS, ">$rootFile.gbs.tmp");
-        print(GBS "$basisData");
-        close(GBS);
-        if (defined($debug)) {
-          print "Basis Debug\n";
-          print "$basisData";
-        }
-        if (-f "$rootFile.gbs") {
-          system("rm $rootFile.gbs");
-        }
-        system("$translator $rootFile.frag $rootFile.gbs.tmp import > $rootFile.gbs");
-      }
-    } elsif ($useNameBasis == 2) {
-      #
-      # A GEN basis specification whose groups are all *named library*
-      # references (see getGeneralBasis).  Gaussian never expands those
-      # into primitives in the log, so the numerical translator above
-      # would produce a structurally valid but completely EMPTY basis
-      # file -- which is what ECCE reports as "This calculation does not
-      # have a valid basis set. Orbitals cannot be computed." (issue #29).
-      # getGeneralBasis has already resolved every group's name through
-      # %NameToBasis and mapped its center numbers to element symbols,
-      # leaving %genNamedBasis as element => ECCE library name.
-      #
-      if (-f "$rootFile.gbs") {
-        system("rm $rootFile.gbs");
-      }
-      if ($sphericalBasis eq "true") {
-        $type = "spherical";
-      } else {
-        $type = "cartesian";
-      }
-      open(GBS, ">$rootFile.gbs");
-      print(GBS "NameBasis\n");
-      print(GBS "basis \"ao basis\" $type\n");
-      foreach $atsym (sort keys(%genNamedBasis)) {
-        print(GBS "$atsym library \"$genNamedBasis{$atsym}\"\n");
-      }
-      print(GBS "END\n");
-      print(GBS "EndNameBasis\n");
-      close(GBS);
-    } else {
-      #Try and see if we can come up with a named basis for system
-      if (-f "$rootFile.gbs") {
-        system("rm $rootFile.gbs");
-      }
-      #remove white space from around basis
-      $basisData =~ s/^\s*//;
-      $basisData =~ s/\s*$//;
-      $basisData = lc($basisData);
-      # Gaussian's own (d)/(d,p) polarization shorthand never appears
-      # in %NameToBasis's keys -- convertBasis() rewrites $basis to the
-      # '*'/'**' EMSL-style suffix, but $basisData was copied from the
-      # raw $basis by getNameBasis() *before* convertBasis() ran, so a
-      # basis like "6-31g(d)" missed the table and silently wrote no
-      # .gbs at all.  Normalise here too (order matters: (d,p) first).
-      $basisData =~ s/\(d,p\)/\*\*/;
-      $basisData =~ s/\(d\)/\*/;
-      if (defined($NameToBasis{$basisData})) {
-        if ($sphericalBasis eq "true") {
-          $type = "spherical";
-        } else {
-          $type = "cartesian";
-        }
-        open(GBS, ">$rootFile.gbs");
-        print(GBS "NameBasis\n");
-        print(GBS "basis \"ao basis\" $type\n");
-        foreach $atsym (sort keys(%atomList)) {
-          print(GBS "  $atsym library \"$NameToBasis{$basisData}\"\n");
-        }
-        print(GBS "END\n");
-        print(GBS "EndNameBasis\n");
-        close(GBS);
-      }
-    }
-  }
- 
-}
+    # LINK 0 ends at the root-command dash bar, which is consumed.
+    # TODO: size modifiers KB, MB, GB, KW, MW, GW; pre-Gaussian-90 output.
+    def link0(self):
+        for line in self.source:
+            if line.startswith(b' --'):
+                break
+            mem = match(rb'%Mem=(\d+)(..)?', line, re.I)
+            proc = match(rb'%(N|n)(P|p)roc=(\d+)', line)
+            if mem:
+                self.memory = mem[1]
+            elif proc:
+                self.numProc = proc[3]
+            elif match(rb'chk', line, re.I) or b'Will use up to' in line:
+                pass  # checkpoint acknowledgement needs no import metadata
+            else:
+                write(b'Unknown LINK 0 Command: ' + line)
 
-##
-## skipOverHeader
-##    Parse INPUT until we get past the section with the Gaussian 94
-##    version information:
-##     ***************************************
-##     Gaussian 94:  SGI-G94RevB.2  5-May-1995
-##                    8-Jan-1997
-##     ***************************************
-##
-##    The stars appear at other locations in the log file.  One place
-##    is in between Gaussians for GEN Basis Set specification.
-##    The other is population analysis section and the message
-##    "Axes restored to original set"
-##    We'll use 4 of them to find the first occurance and validate that
-##    the next line does indead contain the string "Gaussian 9?".
-##    The input is left following the Gaussian header section (the
-##    second "*** ... ***" line.
-##
-sub skipOverHeader {
-  while (<INPUT>) {
-    if (/\*\*\*\*\*\*/) {
-      $_ = <INPUT>;
-      if (!/Gaussian (\d\d):\s+([^-]+)-/) {
-        die "Apparently not a Gaussian log file. Failed at $_";
-      } else {
-	$version = $1;
-	$architecture = $2;
-	$_ = <INPUT>; $_ = <INPUT>; last;
-      }
-    }
-  }
-}
+    # The route is free-format and case-insensitive, with =, parentheses and
+    # comma-delimited options; keywords may be shortest unique substrings.
+    # Comments begin with !. Assume the first directive is method/basis.
+    # TODO: @filename read directives.
+    def route(self):
+        remainder = b''
+        for line in self.source:
+            if line.startswith(b' --'):
+                break
+            line = re.sub(rb'![^!]*$', b'', line).lower()
+            if match(rb'\s*#(t|p|n)?\s*([^\s]*)\s*', line):
+                flag = match(rb'\s*#(t|p|n)?', line)
+                line = line[:flag.start()] + line[flag.end():]
+                if flag[1] == b't':
+                    write(b'Warning: Terse Output Will Reduce Parsability=\n'
+                          b'         Please Specify #P in the Future\n')
+                # / or chkbas signals a method requiring a basis.
+                if b'/' in line:
+                    self.method, remainder = line.split(b'/', 1)
+                    found = match(rb'\s*([^\s]*)\s*', remainder)
+                    self.basis = found[1]
+                    basistype = match(rb'\s*([^\s]*)\s*([^\s]*)\s*', remainder)[2]
+                    remainder = remainder[found.end():]
+                    self.sphericalBasis = b'true' if match(rb'5d|7f', basistype, re.I) else b'false'
+                elif match(rb'chkbas', line, re.I):
+                    self.method = match(rb'(.*)chkbas(.*)', line)[1]
+                    # The original assigns the substitution count, and captures
+                    # one character from the route itself, in this legacy path.
+                    found = match(rb'\s*([^\s])\s*', line)
+                    self.basis = found[1] if found else b''
+                    remainder = b'1' if found else b''
+                else:
+                    self.method = remainder = line
+            self.method = self.method.lstrip(WS)
+            self.other_options(remainder)
 
-##
-## getLink0Commands
-##    Parse the LINK 0 Gaussian Commands (G94 Reference Manual pp. 159-160.
-##    The parsing stops as soon as the root command link is reached
-##    (currently identified by 2 '-' cahracters).  That line is consumed.
-##
-## TODO
-##    Handle size specification modifiers KB, MB, GB, KW, MW, GW.
-##    This Won't Work in Gaussian 90 (and previous versions).
-##
-sub getLink0Commands {
-  while (<INPUT>) {
-    if (/^ --/) {
-      last;
-    } elsif (/%Mem=(\d+)(..)?/i) {  # Memory Directive
-      $memory = $1;
-    } elsif (/%(N|n)(P|p)roc=(\d+)/) {     # Parallel Job
-      $numProc = $3;
-    } elsif (/chk/i) {                 # checkpoint file - don't care
-    } elsif (/Will use up to/) {       # nproc acknowledge from Gaussian
-    } else {
-      print "Unknown LINK 0 Command: $_";
-    }
-  }
-}
+    # RunTypes: opt -> Geometry, freq -> Vibration, polar -> Polarizability,
+    # nmr -> Magnetic, force -> Gradient (density's Excited mapping is absent).
+    def other_options(self, line):
+        self.runType = b'Energy'
+        if match(rb'qst[23]', line, re.I):
+            self.runType = b'Transition State (QST)' + (b' + Frequencies' if match(rb'freq', line, re.I) else b'')
+        elif match(rb'\birc\b', line, re.I):
+            # Before opt: gaussian-16.irc and .ircgeom require this run type.
+            self.runType = b'IRC'
+        else:
+            for pattern, kind in [(rb'opt.*freq|freq.*opt', b'GeoVib'), (b'opt', b'Geometry'),
+                                  (b'freq', b'Vibration'), (b'pol', b'Polarizability'),
+                                  (b'nmr', b'Magnetic'), (b'force', b'Gradient')]:
+                if match(pattern, line, re.I):
+                    self.runType = kind
+                    break
 
-##
-## getRouteSection
-##    This is the toughest section to parse.  Each line begins with a
-##    '#'.  We finish parsing when we locate a line that doesn't start
-##    with that character.  The problem with this section as described
-##    in the G94 Manual pp. 20-27 is that it is, "free-format and
-##    case-insensitive."  Options are generally space delimited but
-##    look like "\s*#[special]\s+[keyword]\s+[keyword]...".
-##    Each keyword, though, can be "keyword\s*=\s*option"
-##                                 "keyword(option)"
-##                                 "keyword\s*=\s*(option<delim>option2 ... )"
-##                                 "keyword(option<delim>option2 ... )"
-##    The manual states that <delim> is usually a ','.
-##    Keyword need only be their shortest, unique, case-insentive substrings.
-##    Comments have to be stripped (start with '!');
-##
-##    RunTypes - opt     -> Geometry
-##               freq    -> Vibration
-##               polar   -> Polarizability
-##               nmr     -> Magnetic
-##               force   -> Gradient
-##
-## TODO
-##    Handle file read directive @filename..
-##    We assume that the first field of the first directive is the
-##    method/basis-set specification.
-##
-sub getRouteSection {
-  local($basistype);
-  while (<INPUT>) {
-    if (/^ --/) {
-      last;
-    } else {
-###############################################################################
-#   Strip comment lines from route card. The beginning of a comment is
-#   identified by the ! symbol.
-###############################################################################
-      if (/!/) {
-        s/![^!]*$//;
-      }
-###############################################################################
-#   Convert everything to lower case.
-###############################################################################
-      tr/A-Z/a-z/;
-###############################################################################
-#   Strip off initial #P, #N, or #T from route card. Print warning if terse
-#   output specified.
-###############################################################################
+    # The best start-time guess is the end of Link 1 parsing. The title's
+    # dash bar means we went too far; the last Leave Link is the end time.
+    def times(self, start=False):
+        for line in self.source:
+            if start and line.startswith(b' -'):
+                break
+            if match(rb's*Leave\s+Link', line):
+                found = match(rb'\s+at\s+([^,]*),', line)
+                parts = (found[1] if found else b'').split()
+                date = at(parts, 1) + b' ' + at(parts, 2) + b', ' + at(parts, 4)
+                setattr(self, 'startDate' if start else 'endDate', date)
+                setattr(self, 'startTime' if start else 'endTime', at(parts, 3))
 
-      if (/\s*#(t|p|n)?\s*([^\s]*)\s*/) {
-	s/\s*#(t|p|n)?//;
-        if ((defined $1) && ($1 eq "t")) {
-	  print "Warning: Terse Output Will Reduce Parsability=\n";
-	  print "         Please Specify #P in the Future\n";
-        }
-###############################################################################
-#   Identify whether theory requires a basis set specification or not. Look
-#   for either the / character or the chkbas keyword. If neither appears,
-#   assume theory requires no basis. If basis set is found, split input at
-#   / or chkbas, assign first part of input to $method and second portion to
-#   $line. Then clip first word in $line and assign it to $basis.
-###############################################################################
-	if (/\//) {
-          /([^\/]*)\/(.*)/;
-          $method = $1;
-          $line = $2;
-          $basistype = $line;
-          $line =~ s/\s*([^\s]*)\s*//;
-          $basis = $1;
-          $basistype =~ s/\s*([^\s]*)\s*([^\s]*)\s*//;
-          $basistype = $2;
-          if ($basistype =~ /5d/i || $basistype =~ /7f/i) {
-            $sphericalBasis = "true";
-          } else {
-            $sphericalBasis = "false";
-          }
-        }
-        elsif (/chkbas/i) {
-          /(.*)chkbas(.*)/;
-          $method = $1;
-          $line = "chkbas " . $2;
-          $line = s/\s*([^\s])\s*//;
-          $basis = $1;
-        }
-        else {
-          $method = $_;
-          $line = $_;
-        }
-      }
-###############################################################################
-#   Get rid of leading white space in $method and parse the Remaining Tokens in
-#   $line
-###############################################################################
-      $method =~ s/^\s*//;
-      &otherOptions($line);
-    }
-  }
-}
+    # The title's leading bar was consumed by times(). Only its first line
+    # is used. Small titles may have no bar: use the logfile name if the
+    # symbolic z-matrix appears first. TODO: Experiment-name special chars.
+    def title_charge(self):
+        for line in self.source:
+            if match(rb'Symbolic (z|Z)-matrix:', line):
+                if self.title is None:
+                    self.title = self.filename
+                break
+            if self.title is None:
+                self.title = line.strip(WS)
+                break
+        self.read_charge(self.source.readline())
 
-##
-## otherOptions
-##    RunTypes - opt     -> Geometry
-##               freq    -> Vibration
-##               polar   -> Polarizability
-##               nmr     -> Magnetic
-##               density -> Excited
-##
-sub otherOptions {
-  local($line) = @_;
-  $runType = "Energy";
-  if ($line =~ /qst[23]/i) {
-    $runType = ($line =~ /freq/i) ? "Transition State (QST) + Frequencies"
-                                  : "Transition State (QST)";
-  } elsif ($line =~ /\birc\b/i) {
-    # before opt: the IRC parsers (gaussian-16.irc, .ircgeom) need it
-    $runType = "IRC";
-  } elsif ($line =~ /opt.*freq/i) {
-    $runType = "GeoVib";
-  } elsif ($line =~ /freq.*opt/i) {
-    $runType = "GeoVib";
-  } elsif ($line =~ /opt/i) {
-    $runType = "Geometry";
-  } elsif ($line =~ /freq/i) {
-    $runType = "Vibration";
-  } elsif ($line =~ /pol/i) {
-    $runType = "Polarizability";
-  } elsif ($line =~ /nmr/i) {
-    $runType = "Magnetic";
-  } elsif ($line =~ /force/i) {
-    $runType = "Gradient";
-  }
-}
+    def read_charge(self, line):
+        found = match(rb'Charge\s*=\s*(-?\d+)\s+Multiplicity\s*=\s*(\d+)', line)
+        if found:
+            self.charge, self.multiplicity = found.groups()
+            return True
+        return False
 
-##
-## Base names supported and translations:
-##  STO-3G                   *
-##  3-21G                    * x ++
-##  4-31G
-##  6-31G                    ( | ++) x (* | **)) | (3df,3pd) (no +G**)
-##  6-311G
-##  D95V   -> DUNHAYSV
-##  D95    -> DUNNINGDZ
-##  LanL2MB
-##  LanL2DZ
-##  cc-pV*Z
-## General Translations:
-##  /(d)$/  -> *
-##  /(d,p)/ -> **
-##
-sub convertBasis {
-  if (($basis =~ /gen/) && 
-     ($BasisData eq "") && 
-     ($ARGV[0] =~ /_?([^_]+)?_?([^_]+)_([^(_|\.log|\.out)]+)(\.(log|out)$)?/)) {
-    # Try One More Thing, Parsing the Basis Set Name From the File Name
-    #  - This Really Only Applies to Dave Feller's Advisor Data Set
-    #
-    # This code is probably obsolete
-    #
-    print "Could Convert Basis To \"$1\" or \"$2\" or \"$3\"\n";
-    if (defined $NameToBasis{$1}) {
-      $basis = $NameToBasis{$1};
-    } elsif (defined $NameToBasis{$2}) {
-      $basis = $NameToBasis{$2};
-    } elsif (defined $NameToBasis{$3}) {
-      $basis = $NameToBasis{$3};
-    } else {
-      # Don't set a default
-    }
-  } elsif (($basis =~ /gen/) && 
-          ($basisData eq "") && 
-          ($title =~ /_?([^_]+)?_?([^_]+)_([^_]+)/)) {
-    print "Could Convert Basis To \"$1\" or \"$2\" or \"$3\"\n";
-    if (defined $NameToBasis{$1}) {
-      $basis = $NameToBasis{$1};
-    } elsif (defined $NameToBasis{$2}) {
-      $basis = $NameToBasis{$2};
-    } elsif (defined $NameToBasis{$3}) {
-      $basis = $NameToBasis{$3};
-    } else {
-      # Don't set a default
-    }
-  } elsif (($basis =~ /^shc/) ||
-           ($basis =~ /^cep/) ||
-           ($basis =~ /^6-21/)) {
-    print "Basis: Basis Set $basis Not in EMSL Data Set\n";
-    $basis = "";
-  } else {
-    # Handle two known translations
-    $basis =~ s/^[Dd]95[Vv]/sv (dunning-hay)/;
-    $basis =~ s/^[Dd]95/dz (dunning)/;
-    $basis =~ s/\(d\)/\*/;
-    $basis =~ s/\(d,p\)/\*\*/;
-  }
-}
+    # A charge not immediately after the title may appear later. Restore
+    # the input position so the geometry search sees the same records.
+    def scan_charge(self):
+        pos = self.source.tell()
+        for line in self.source:
+            if self.read_charge(line):
+                break
+        self.source.seek(pos)
 
-###############################################################################
-##
-## convertMethod($method,$charge,$multiplicity,$basis)
-##    This routine translates from Gaussian method format to
-##    ECCE $theoryCategory and $theory. The general strategy is to first
-##    check to see if a basis set is required. If not then the calculation
-##    is assumed to be semi-empirical.
-##
-###############################################################################
-sub convertMethod {
-  local($method,$charge,$multiplicity,$basis) = @_;
-  local $tmptheory = "unknown";
+    # Prefer Standard, then Input, then Z-Matrix orientation. Coordinates
+    # are Angstroms. A complete later table replaces the earlier geometry.
+    def geometry(self):
+        atom_section = b''
+        resume = None
+        found_geometry = False
+        for orientation in (b'Standard orientation', b'Input orientation', b'Z-Matrix orientation'):
+            if orientation != b'Standard orientation':
+                self.source.seek(0)
+            for line in self.source:
+                # Full point group is the job store's PNTGRP value.
+                # Standard basis reports the convention actually used; the
+                # route states it only when 5D/6D was explicitly requested.
+                if orientation != b'Z-Matrix orientation':
+                    found = match(rb'^\s*Full point group\s+(\S+)', line)
+                    if found:
+                        self.pointGroup = found[1]
+                if orientation == b'Standard orientation':
+                    found = match(rb'^\s*Standard basis:.*\((\d+)D', line)
+                    if found:
+                        self.sphericalBasis = b'true' if found[1] == b'5' else b'false'
+                if orientation not in line:
+                    continue
+                for _ in range(4):
+                    self.source.readline()  # dash, center/atomic columns, XYZ, dash
+                # A cut-off table has no closing dashes. Drop the whole table,
+                # retaining the preceding complete geometry and atom count.
+                previous = self.molecule, atom_section, self.natoms
+                self.molecule = b'title:\t' + (self.title or b'') + b'\ntype:\tmolecule\ncharge:\t' + self.charge + b'\n'
+                atom_section = b'atom_info:\tsymbol cart\natom_list:\n'
+                self.natoms = 0
+                closed = False
+                for row in self.source:
+                    if row.startswith(b' --'):
+                        closed = True
+                        break
+                    parts = row.lstrip(WS).split()
+                    number = numeric(at(parts, 1))
+                    if number > 0:
+                        symbol = at(atomicSymbol, int(number)).encode('ascii')
+                        # GEN groups refer to center numbers, not element names.
+                        self.centerSymbols[numeric(at(parts, 0), True)] = symbol
+                        self.natoms += 1
+                        atom_section += b' ' + symbol + b' ' + b' '.join(at(parts, i) for i in (3, 4, 5)) + b'\n'
+                        self.atomList.add(symbol)
+                if not closed:
+                    self.molecule, atom_section, self.natoms = previous
+                    break
+                found_geometry = True
+                # Downstream basis parsing must resume after the FIRST table;
+                # scanning to EOF without rewinding would silently starve it.
+                if resume is None:
+                    resume = self.source.tell()
+            if resume is not None:
+                self.source.seek(resume)
+            if found_geometry:
+                break
+        group = getattr(self, 'pointGroup', b'')
+        if group and group.upper() != b'C1':
+            self.molecule += b'fragment_attributes:\n  point_group: ' + group + b'\nend_fragment_attributes:\n'
+        self.molecule += b'num_atoms:\t%d\n' % self.natoms + atom_section
 
-###############################################################################
-#   Theory requires a basis set. Must be HF, DFT, MP, CC, or CI.
-###############################################################################
-  if ($basis ne "") {
-###############################################################################
-#   Check for Hartree-Fock theory.
-###############################################################################
-    if ($method =~ /hf/){
-      $tmptheory = "hf";
-      $theoryCat = "SCF";
-    }
-###############################################################################
-#   Check for MP-type theory.
-###############################################################################
-    elsif ($method =~ /mp/) {
-      if ($method =~ /mp2/) {
-        $tmptheory = "mp2";
-      }
-      elsif ($method =~ /mp3/) {
-        $tmptheory = "mp3";    
-      }
-      elsif ($method =~ /mp4/) {
-        if ($method =~ /sdq/) {
-          $tmptheory = "mp4(sdq)";
-        }
-        elsif ($method =~ /dq/ && !($method =~ /sdq/)) {
-          $tmptheory = "mp4(dq)";
-        }
-        else {
-          $tmptheory = "mp4";
-        }
-      }
-      elsif ($method =~ /mp5/) {
-        $tmptheory = "mp5";
-      }
-      if ($method =~ /fc/ || $method =~ /rw/) {
-        $tmptheory = $tmptheory . "(fc)";
-      }
-      $theoryCat = "MP";
-    }
-###############################################################################
-#   Check for coupled cluster theory.
-###############################################################################
-    elsif ($method =~ /cc/) {
-      if ($method =~ /ccd/) {
-        $tmptheory = "ccd";
-      }
-      elsif ($method =~ /ccsd/) {
-        if (($method =~ /t/ && !($method =~ /t1d/)) || ($method =~ /t1d/
-           && $method =~ /t.*t/)) {
-          $tmptheory = "ccsd(t)";
-        }
-        else {
-          $tmptheory = "ccsd";
-        }
-      }
-      if ($method =~ /fc/ || $method =~ /rw/) {
-        $tmptheory = $tmptheory . "(fc)"; 
-      } 
-      $theoryCat = "CC";
-    }
-    elsif ($method =~ /qc/) {
-      if (($method =~ /t/ && !($method =~ /t1d/ && $method =~ /tq/)) || ($method =~ /t1d/
-           && $method =~ /t.*t/ && !($method =~ /tq/))) {
-        $tmptheory = "qcisd(t)";
-      }
-      else {
-        $tmptheory = "qcisd";
-      }
-      if ($method =~ /fc/ || $method =~ /rw/) {
-        $tmptheory = $tmptheory . "(fc)"; 
-      }  
-      $theoryCat = "CC";
-    }
-###############################################################################
-#   Check for configuration interaction theory.
-###############################################################################
-    elsif ($method =~ /ci/ && !($method =~ /qc/)) {
-      if ($method =~ /cis/ && !($method =~ /cisd/)) {
-        $tmptheory = "cis";
-      }
-      elsif ($method =~ /cisd/) {
-        $tmptheory = "cisd";
-      }
-      if ($method =~ /fc/ || $method =~ /rw/) {
-        $tmptheory = $tmptheory . "(fc)";
-      }
-      $theoryCat = "CI";
-    }
-###############################################################################
-#   No theory found yet. Check to see if theory is a density functional theory.
-###############################################################################
-    else {
-      local ($exchange,$correlation) = ("","");
-###############################################################################
-#   Check first for hydbrid methods
-###############################################################################
-      if ($method =~ /b.*3lyp/  ||
-          $method =~ /m06/      ||
-          $method =~ /x3lyp/	||
-          $method =~ /bp86/     ||
-          $method =~ /bhandh/   ||
-          $method =~ /vscx/     ||
-          $method =~ /hcth407/  ||
-          $method =~ /hcth147/  ||
-          $method =~ /hcth93/   ||
-          $method =~ /b3p86/    ||
-          $method =~ /b3pw91/   ||
-          $method =~ /b1b95/    ||
-          $method =~ /b1lyp/    ||
-          $method =~ /mpw1pw91/ ||
-          $method =~ /b98/      ||
-          $method =~ /b971/     ||
-          $method =~ /b972/     ||
-          $method =~ /pbe1pbe/  ||
-          $method =~ /bhandhlyp/) {
-        if ($method =~ /b.*3lyp/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tB3LYP (hybrid)";
-        }
-        elsif ($method =~ /bhandh/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tBecke Half and Half (hybrid)";
-        }
-        elsif ($method =~ /vscx/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tVSXC (nonlocal)";
-        }
-        elsif ($method =~ /hcth407/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tHCTH/407 (nonlocal)";
-        }
-        elsif ($method =~ /hcth147/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tHCTH/147 (nonlocal)";
-        }
-        elsif ($method =~ /hcth93/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tHCTH/93 (nonlocal)";
-        }
-        elsif ($method =~ /b3p86/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tB3P86 (hybrid)";
-        }
-        elsif ($method =~ /b3pw91/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tB3PW91 (hybrid)";
-        }
-        elsif ($method =~ /b1b95/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tB1B95 (hybrid)";
-        }
-        elsif ($method =~ /b1lyp/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tB1LYP (hybrid)";
-        }
-        elsif ($method =~ /mpw1pw91/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tMPW1PW91 (hybrid)";
-        }
-        elsif ($method =~ /b98/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tBecke98 (hybrid)";
-        }
-        elsif ($method =~ /b971/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tBecke97 (1) (hybrid)";
-        }
-        elsif ($method =~ /b972/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tBecke97 (2) (hybrid)";
-        }
-        elsif ($method =~ /pbe1pbe/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tPBE1PBE (hybrid)";
-        }
-        elsif ($method =~ /bhandhlyp/) {
-          $tmptheory = "dft";
-          $guiDict .= "\nES.Theory.DFT.XCFunctionals:\tBecke Half and LYP Half (hybrid)";
-        }
-        $theoryCat = "DFT";
-      }
-      else {
-###############################################################################
-#   Find exchange functional. Need to account for the possibility that there
-#   is a "r" or "u" prefix
-###############################################################################
-        $dftvar = $method;
-        $dftvar =~ s/\s*(r|u)//;
-        if ($dftvar =~ /^s/) {
-          $exchange = "s";
-          $guiDict .= "\nES.Theory.DFT.ExchangeFunctionals:\tSlater (local)";
-        }
-        elsif ($dftvar =~ /^xa/) {
-          $exchange = "xa";
-          $guiDict .= "\nES.Theory.DFT.ExchangeFunctionals:\tX-Alpha (local)";
-        }
-        elsif ($dftvar =~ /^b/) {
-          $exchange = "b";
-          $guiDict .= "\nES.Theory.DFT.ExchangeFunctionals:\tBecke88 (nonlocal)";
-        }
-        elsif ($dftvar =~ /^pw91/) {
-          $exchange = "pw91";
-          $guiDict .= "\nES.Theory.DFT.ExchangeFunctionals:\tPerdew-Wang 91";
-        }
-        elsif ($dftvar =~ /^mpw/) {
-          $exchange = "mpw";
-          $guiDict .= "\nES.Theory.DFT.ExchangeFunctionals:\tModified Perdew-Wang 91";
-        }
-        elsif ($dftvar =~ /^g96/) {
-          $exchange = "g96";
-          $guiDict .= "\nES.Theory.DFT.ExchangeFunctionals:\tGill 96";
-        }
-        elsif ($dftvar =~ /^pbe/) {
-          $exchange = "pbe";
-          $guiDict .= "\nES.Theory.DFT.ExchangeFunctionals:\tPBE 96";
-        }
-        elsif ($dftvar =~ /^o/) {
-          $exchange = "o";
-          $guiDict .= "\nES.Theory.DFT.ExchangeFunctionals:\tOPTX";
-        }
-###############################################################################
-#   Find correlation functional.
-###############################################################################
-        if ($method =~/vwn/ && !($method =~ /vwn5/)) {
-          $correlation = "vwn";
-          $guiDict .= "\nES.Theory.DFT.CorrelationFunctionals:\tVWN 1/RPA (local)";
-        }
-        elsif ($method =~/vwn5/) {
-          $correlation = "vwn5";
-          $guiDict .= "\nES.Theory.DFT.CorrelationFunctionals:\tVWN 5";
-        }
-        elsif ($method =~/lyp/) {
-          $correlation = "lyp";
-          $guiDict .= "\nES.Theory.DFT.CorrelationFunctionals:\tLee-Yang-Parr (nonlocal)";
-        }
-        elsif ($method =~/pl/) {
-          $correlation = "pl";
-          $guiDict .= "\nES.Theory.DFT.CorrelationFunctionals:\tPerdew 1981 (local)";
-        }
-        elsif ($method =~/p86/) {
-          $correlation = "p86";
-          $guiDict .= "\nES.Theory.DFT.CorrelationFunctionals:\tPerdew 1986 (nonlocal)";
-        }
-        elsif ($method =~/pw91/) {
-          $correlation = "pw91";
-          $guiDict .= "\nES.Theory.DFT.CorrelationFunctionals:\tPerdew 1991 (nonlocal)";
-        }
-        elsif ($method =~/b95/) {
-          $correlation = "b95";
-          $guiDict .= "\nES.Theory.DFT.CorrelationFunctionals:\tBecke95 (nonlocal)";
-        }
-        elsif ($method =~/pbe/) {
-          $correlation = "pbe";
-          $guiDict .= "\nES.Theory.DFT.CorrelationFunctionals:\tPBE 96 (nonlocal)";
-        }
-        if ($exchange ne "" && $correlation ne "") {
-          $tmptheory = "dft";
-          $theoryCat = "DFT";
-        }
-      }
-    }
-  }
-###############################################################################
-#   Theory does NOT require a basis set. Must be semi-empirical. Check all
-#   possibilities.
-###############################################################################
-  else {
-    if ($method =~ /cndo/) {
-      $tmptheory = "cndo";
-    }
-    elsif ($method =~ /mindo3/) {
-      $tmptheory = "mindo3";
-    }
-    elsif ($method =~ /indo/ && !($method =~ /mindo3/)) {
-      $tmptheory = "indo";
-    }
-    elsif ($method =~ /mndo/) {
-      $tmptheory = "mndo";
-    }
-    elsif ($method =~ /am1/) {
-      $tmptheory = "am1";
-    }
-    elsif ($method =~ /pm3/) {
-      $tmptheory = "pm3";
-    }
-    $theoryCat = "SE";
-  }
-###############################################################################
-#   Determine whether theory is restricted, unrestricted, or restricted open
-#   shell.
-###############################################################################
-  if ($method =~ /^r/ && !($method =~ /^ro/)) {
-    $tmptheory = "r" . $tmptheory;
-  }
-  elsif ($method =~ /^ro/) {
-    $tmptheory = "ro" . $tmptheory;
-  }
-  elsif ($method =~ /^u/) {
-    $tmptheory = "u" . $tmptheory;
-  }
-  elsif ($theoryCat eq "CI") {
-  }
-  elsif ($multiplicity > 1) {
-    $tmptheory = "u" . $tmptheory;
-  }
-  else {
-    $tmptheory = "r" . $tmptheory;
-  }
-  $method = $tmptheory;
-  if ($method =~ /unknown/) {
-    $method = "unknown";
-  }
-  $theory = uc $method;
-}
+    # GEN data may be absent even when the route says GEN. Stop at the
+    # link301 basis-functions line. Groups contain wrapped Centers: lists
+    # followed by either explicit primitives or a single library name, then
+    # ****. Gaussian never expands named references in the log; translating
+    # those numerically would produce an empty, unusable basis. Resolve names
+    # per group and map centers to elements instead.
+    # useNameBasis: 0 numerical, 1 whole-molecule name, 2 per-element GEN names.
+    def general_basis(self):
+        started = any_centers = False
+        groups = []
+        current = None
+        self.useNameBasis = 0
+        self.genNamedBasis = {}
+        for line in self.source:
+            if b' basis functions ' in line:
+                break
+            found = match(rb'General basis read from cards:\s*\((.*)\)\s*', line)
+            if found:
+                started = True
+                self.basisData = line
+                # Gaussian 09 supports spherical higher orbitals; Gaussian 94
+                # supports them only for D and F (legacy coordinate vocabulary).
+                if match(rb'(6D|10F|15G|21H|28I)', found[1]):
+                    self.sphericalBasis = b'false'
+                elif match(rb'(5D|7F|9G|11H|13I)', found[1]):
+                    self.sphericalBasis = b'true'
+            elif started:
+                if b'Centers:' in line:
+                    any_centers = True
+                self.basisData += line
+                found = match(rb'^\s*Centers:\s*(.*?)\s*$', line)
+                if found:
+                    if current is None:
+                        current = dict(centers=[], name=None, numeric=False, other=False)
+                    current['centers'].extend(found[1].split())
+                elif b'****' in line:
+                    if current is not None:
+                        groups.append(current)
+                    current = None
+                elif current is not None:
+                    if b'Exponent=' in line or b'Coefficients=' in line:
+                        current['numeric'] = True  # explicit primitive data
+                    elif match(rb'^\s*(\S+)\s*$', line):
+                        if current['name'] is not None:
+                            current['other'] = True
+                        else:
+                            current['name'] = match(rb'^\s*(\S+)\s*$', line)[1]
+                    elif match(rb'^\s*\S+\s+\d+\s+[\d.]+\s*$', line):
+                        current['numeric'] = True  # e.g. S 3 1.00
+                    else:
+                        current['other'] = True  # unrecognized cards, including ECP
+        if not any_centers:
+            self.basisData = b''
+            return
+        # Anything not purely named stays on the legacy numerical path.
+        named = sum(not g['other'] and not g['numeric'] and g['name'] is not None for g in groups)
+        if not named:
+            return
+        if named != len(groups):
+            write(b'Basis: The GEN basis specification mixes named basis set library references with explicit primitive data (or with cards this parser does not recognize).  ECCE cannot represent that combination, so no basis set was imported.\n')
+            self.basisData = b''
+            return
+        # Abort the whole basis on any resolution failure, avoiding partial data.
+        elements = {}
+        for group in groups:
+            name = group['name']
+            library = NAME_TO_BASIS.get(name.lower().strip(WS))
+            if library is None:
+                write(b'Basis: The GEN basis specification references basis set "' + name + b'", which is not in the ECCE basis set library.  No basis set was imported.\n')
+                self.basisData = b''
+                return
+            for center in group['centers']:
+                symbol = self.centerSymbols.get(numeric(center, True))
+                if symbol is None:
+                    write(b'Basis: The GEN basis specification assigns a basis set to center ' + center + b', which has no matching atom in the parsed geometry.  No basis set was imported.\n')
+                    self.basisData = b''
+                    return
+                if symbol in elements and elements[symbol] != library:
+                    write(b'Basis: The GEN basis specification assigns more than one basis set (' + elements[symbol] + b' and ' + library + b') to element ' + symbol + b'.  ECCE assigns basis sets per element, not per atom, so no basis set was imported.\n')
+                    self.basisData = b''
+                    return
+                elements[symbol] = library
+        for symbol in sorted(self.atomList):
+            if symbol not in elements:
+                write(b'Basis: The GEN basis specification does not assign a basis set to element ' + symbol + b'.  No basis set was imported.\n')
+                self.basisData = b''
+                return
+        self.genNamedBasis = elements
+        self.useNameBasis = 2
 
-##
-## getStartTime
-##    The best guess at start time is when the Link 1 parsing ends.
-##    In the output of Gaussian-94 this occurs at a line with
-##    /eave\s+Link/.
-##    However, if we hit the title section /^ --/ then we've gone too
-##    far and we might as well forget about getting times.
-##
-sub getStartTime {
-  local($dow, $month, $day, $year);
-  while (<INPUT>) {
-    if (/^ -/) {
-      last;
-    } elsif (/$\s*Leave\s+Link/) {
-      /\s+at\s+([^,]*),/;
-      $_ = $1;
-      ($dow, $month, $day, $startTime, $year) = split;
-      $startDate = "$month $day, $year";
-    }
-  }
-}
+    # Supported names include STO-3G, 3-21G, 4-31G, 6-31G, 6-311G, D95V,
+    # D95, LanL2MB/DZ and cc-pV*Z; (d) and (d,p) translate to * and **.
+    # 3-21G supports * and ++; 6-31G supports ++ with */**, or (3df,3pd),
+    # but not +G**. D95V maps to DUNHAYSV, D95 to DUNNINGDZ.
+    def convert_basis(self):
+        found = None
+        # Legacy fallback for advisor filenames, probably obsolete. The first
+        # test used the distinct, unset BasisData rather than basisData.
+        if b'gen' in self.basis:
+            found = match(rb'_?([^_]+)?_?([^_]+)_([^(_|\.log|\.out)]+)(\.(log|out)$)?', self.filename)
+            if not found and not self.basisData:
+                found = match(rb'_?([^_]+)?_?([^_]+)_([^_]+)', self.title or b'')
+        if found:
+            choices = [found[i] or b'' for i in (1, 2, 3)]
+            write(b'Could Convert Basis To "' + b'" or "'.join(choices) + b'"\n')
+            for choice in choices:
+                if choice in NAME_TO_BASIS:
+                    self.basis = NAME_TO_BASIS[choice]
+                    break  # no default
+        elif match(rb'^shc|^cep|^6-21', self.basis):
+            write(b'Basis: Basis Set ' + self.basis + b' Not in EMSL Data Set\n')
+            self.basis = b''
+        else:
+            self.basis = re.sub(rb'^[Dd]95[Vv]', b'sv (dunning-hay)', self.basis)
+            self.basis = re.sub(rb'^[Dd]95', b'dz (dunning)', self.basis)
+            self.basis = self.basis.replace(b'(d)', b'*', 1).replace(b'(d,p)', b'**', 1)
 
-##
-## getEndTime
-##    The end time will be the last "Leave Link" found in the file.
-##
-sub getEndTime {
-  local($dow, $month, $day, $year);
-  while (<INPUT>) {
-    if (/$\s*Leave\s+Link/) {
-      /\s+at\s+([^,]*),/;
-      $_ = $1;
-      ($dow, $month, $day, $endTime, $year) = split;
-      $endDate = "$month $day, $year";
-    }
-  }
-}
+    # The caller reads these dictionary/MVM files beside the logfile, replacing
+    # its extension. General basis data also supplies a standard GBS file.
+    def save(self):
+        root = re.sub(rb'\.[^.]*$', b'', self.filename)
+        self.title = (self.title or b'').replace(b'|', b' ')
+        with open(root + b'.param', 'wb') as out:
+            for key, name, free in [('title', 'title', True), ('version', 'version', False),
+                    ('architecture', 'architecture', False), ('memory', 'memory', False),
+                    ('nproc', 'numProc', False), ('Category', 'theoryCat', False),
+                    ('Theory', 'theory', False), ('RunType', 'runType', False),
+                    ('charge', 'charge', False), ('ES.ChemSys.Multiplicity', 'multiplicity', False),
+                    ('StartDate', 'startDate', True), ('StartTime', 'startTime', True),
+                    ('EndDate', 'endDate', True), ('EndTime', 'endTime', True)]:
+                value = getattr(self, name, None)
+                if value is not None and (name != 'theoryCat' or value):
+                    out.write(key.encode('ascii') + b':\t' + (b'\\|' if free else b'') + (value.replace(b'|', b' ') if free else value) + b'\n')
+            if self.guiDict:
+                out.write(self.guiDict + b'\n')
+            if self.sphericalBasis == b'true':
+                out.write(b'SphericalBasis:\tTRUE\n')
+        with open(root + b'.frag', 'wb') as out:
+            out.write(self.molecule)
+        if not self.basisData:
+            return
+        if self.useNameBasis == 0:
+            translator = os.path.join(os.fsencode(os.environ.get('ECCE_HOME', '')), b'scripts/parsers/gaussian-942std')
+            if os.access(translator, os.R_OK):
+                with open(root + b'.gbs.tmp', 'wb') as out:
+                    out.write(self.basisData)
+                # Keep the separate translator invocation by path and shebang.
+                command = os.fsdecode(translator) + ' ' + os.fsdecode(root) + '.frag ' + os.fsdecode(root) + '.gbs.tmp import > ' + os.fsdecode(root) + '.gbs'
+                sys.stdout.flush()
+                subprocess.call(command, shell=True)
+            return
+        if os.path.isfile(root + b'.gbs'):
+            os.remove(root + b'.gbs')
+        if self.useNameBasis == 2:
+            # Numerical translation of named GEN groups would yield an EMPTY
+            # basis and the viewer's "no valid basis set" diagnostic.
+            elements = self.genNamedBasis
+            prefix = b''
+        else:
+            # getNameBasis copied the raw name BEFORE convertBasis. Normalize
+            # polarization here too, with (d,p) first, to find the library key.
+            name = self.basisData.strip(WS).lower().replace(b'(d,p)', b'**', 1).replace(b'(d)', b'*', 1)
+            if name not in NAME_TO_BASIS:
+                return
+            elements = {symbol: NAME_TO_BASIS[name] for symbol in self.atomList}
+            prefix = b'  '
+        kind = b'spherical' if self.sphericalBasis == b'true' else b'cartesian'
+        with open(root + b'.gbs', 'wb') as out:
+            out.write(b'NameBasis\nbasis "ao basis" ' + kind + b'\n')
+            for symbol in sorted(elements):
+                out.write(prefix + symbol + b' library "' + elements[symbol] + b'"\n')
+            out.write(b'END\nEndNameBasis\n')
 
-##
-## getTitleChargeMulti
-##    The title section follows link1 (in link101).  We search for
-##    a title by its '-' bar separators.  For example:
-##    -------
-##    DMAGeom
-##    -------
-##    Now that we look for the start time we have already consumed the
-##    leading /^ --/ prior to calling this subroutine.  The first line
-##    we see, therefore, is considered the title.
-##    If we find "Symbolic z-matrix:" before finding a title then
-##    we'll make the title the name of this log file (set by default
-##    on program start).  This can happen for very small titles
-##    (less than four characters).
-##    Only yhe first line of the title will be used.
-##
-## TODO
-##    Translate out special characters not allowed in Experiment names.
-##
-sub getTitleChargeMulti {
-  while (<INPUT>) {
-    if (/Symbolic (z|Z)-matrix:/) {
-      if (!defined($title)) {
-        $title = $ARGV[0];
-      }
-      last;
-    } elsif (!defined($title)) {
-      $title = $_;
-      $title =~ s/^\s+//;
-      $title =~ s/\s+$//;
-      last;
-    }
-  }
-  $_ = <INPUT>;
-  if (/Charge\s*=\s*(-?\d+)\s+Multiplicity\s*=\s*(\d+)/) {
-    $charge = $1;
-    $multiplicity = $2;
-  }
-}
+    def input_line_count(self):
+        pos = self.source.tell()
+        self.source.seek(0)
+        data = self.source.read(pos)
+        self.source.seek(pos)
+        return data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
 
-##
-## scanForCharge
-##    If the charge wasn't found immediately following the title,
-##    this routine will scan until the end of the file looking for
-##    one.  The file pointer will be rewound to its position prior
-##    to this call.
-##
-sub scanForCharge {
-  local($filePos);
-  $filePos = tell(INPUT);
-  while (<INPUT>) {
-    if (/Charge\s*=\s*(-?\d+)\s+Multiplicity\s*=\s*(\d+)/) {
-      $charge = $1;
-      $multiplicity = $2;
-      last;
-    }
-  }
-  seek(INPUT, $filePos, 0);
-}
+    def run(self):
+        bad_header = self.skip_header()
+        if bad_header is not None:
+            # Perl die appends source context only without a trailing newline.
+            message = b'Apparently not a Gaussian log file. Failed at ' + bad_header
+            if not message.endswith(b'\n'):
+                message += b' at ' + os.fsencode(sys.argv[0]) + b' line 270, <INPUT> line ' + str(self.input_line_count()).encode() + b'.\n'
+            sys.stderr.buffer.write(message)
+            return 255 if not bad_header.endswith(b"\n") else 25
+        self.link0()
+        self.route()
+        self.times(start=True)
+        self.title_charge()
+        if self.charge is None:
+            self.scan_charge()
+        if self.charge is None:
+            self.charge, self.multiplicity = b'0', b'1'
+        self.geometry()
+        if not self.natoms:
+            self.source.seek(0)
+            why = b'no reason found in the output file'
+            for line in self.source:
+                found = match(rb'QPErr --- (.*)', line)
+                if found:
+                    why = found[1]
+                    break
+                if b'Error termination' in line:
+                    why = chomp(line)
+                    break
+            write(b'No molecular geometry found in ' + self.filename + b' -- Gaussian reported: ' + why + b'\n')
+            return 1
+        if match(rb'gen', self.basis, re.I):
+            self.general_basis()
+        elif not match(rb'^\s*$', self.basis):
+            self.useNameBasis = 1
+            self.basisData = self.basis
+        self.convert_method()
+        self.convert_basis()
+        self.times()
+        self.save()
+        return 0
 
-##
-## getMolecule
-##    This subroutine scans from the current file position to locate
-##    the geometry of the molecule. It first looks for the phrase
-##    "Standard orientation". If it can't find that then it goes back to
-##    the begining of the file and looks for "Input orientation". If it
-##    still hasn't found a geometry it goes back to the top of the file
-##    and looks for "Z-Matrix orientation". This could be potentially
-##    very slow if output file is large. The Geometry is parsed into
-##    a $molecule variable which is the molecule in mvm format.
-##
-sub getMolecule {
-  local($charge) = @_;
-  local($atomSection,$find_geom,$centerNum,$atomNum,$x,$y,$z,$atsym);
-  # $natoms is deliberately NOT in the local() list above -- it must survive
-  # past this sub returning so main can check whether any atoms were found.
-  my $resumePos;
-  $find_geom = 0;
-  $natoms = 0;
-  # Center number => element symbol.  A GEN basis specification refers to
-  # atoms by center number ("Centers:  1  5  8 ..."), so getGeneralBasis
-  # needs this to work out which element each basis group applies to.
-  @centerSymbols = ();
-#########################################################################
-#  Look for a geometry in "Standard orientation"
-#########################################################################
-  while (<INPUT>) {
-    # The group the job store's PNTGRP (gaussian-16.symmetry) records.
-    $pointGroup = $1 if (/^\s*Full point group\s+(\S+)/);
-    # "Standard basis: 6-31G(d) (6D, 7F)": what the job used, which the
-    # route only states when it carries 5D/6D explicitly.
-    $sphericalBasis = ($1 eq "5") ? "true" : "false"
-      if (/^\s*Standard basis:.*\((\d+)D/);
-    if (/Standard orientation/ ) {
-      $_ = <INPUT>;  # ------------------------------------------------------
-      $_ = <INPUT>;  # Center     Atomic   Atomic    Coordinates (Angstroms)
-      $_ = <INPUT>;  # Number     Number    Type    X           Y           Z
-      $_ = <INPUT>;  # ------------------------------------------------------
-      # A table cut off by the end of a still-growing file has no closing
-      # dashes; it is dropped whole, not kept as a short atom list.
-      my @prevGeom = ($molecule, $atomSection, $natoms);
-      my $tableClosed = 0;
-      $molecule = "title:\t$title\n";
-      $molecule .= "type:\tmolecule\n";
-      $molecule .= "charge:\t$charge\n";
-      $atomSection = "atom_info:\tsymbol cart\n";
-      $atomSection .= "atom_list:\n";
-      $natoms = 0;
-      while (<INPUT>) {
-        if (/^ --/) { $tableClosed = 1; last; }
-	s/^\s*//; 
-        ($centerNum,$atomNum,$atomType,$x,$y,$z) = split;
-        if ($atomNum > 0) {
-          $atsym = $atomicSymbol[$atomNum];
-          $centerSymbols[$centerNum] = $atsym;
-          $natoms++;
-          $atomSection .= " $atomicSymbol[$atomNum] $x $y $z\n";
-          if (!defined($atomList{$atsym})) {
-            $atomList{$atsym} = $atsym;
-          }
-        }
-      }
-    unless ($tableClosed) {
-      ($molecule, $atomSection, $natoms) = @prevGeom;
-      last;
-    }
-    $find_geom = 1;
-    # Remember where the FIRST block ended and carry on
-    # scanning: a geometry optimisation prints one of these
-    # per step and the user opening a finished job expects
-    # the final structure, not the starting guess. Each
-    # block overwrites the previous, so the last one wins.
-    $resumePos = tell(INPUT) if (!defined($resumePos));
-  }
-  }
-  # Downstream parsing (getGeneralBasis and friends) reads on
-  # from wherever this sub left the handle, and used to get the
-  # position just after the first geometry. Scanning to EOF
-  # would silently starve it, so put the handle back.
-  seek(INPUT, $resumePos, 0) if (defined($resumePos));
-#########################################################################
-#  Could not find geometry. Look for a geometry in "Input orientation"
-#########################################################################
-  if ($find_geom == 0) {
-    seek(INPUT, 0, 0);
-    while (<INPUT>) {
-      $pointGroup = $1 if (/^\s*Full point group\s+(\S+)/);
-      if (/Input orientation/ ) {
-        $_ = <INPUT>;  # ------------------------------------------------------
-        $_ = <INPUT>;  # Center     Atomic   Atomic    Coordinates (Angstroms)
-        $_ = <INPUT>;  # Number     Number    Type    X           Y           Z
-        $_ = <INPUT>;  # ------------------------------------------------------
-        # A table cut off by the end of a still-growing file has no closing
-        # dashes; it is dropped whole, not kept as a short atom list.
-        my @prevGeom = ($molecule, $atomSection, $natoms);
-        my $tableClosed = 0;
-        $molecule = "title:\t$title\n";
-        $molecule .= "type:\tmolecule\n";
-        $molecule .= "charge:\t$charge\n";
-        $atomSection = "atom_info:\tsymbol cart\n";
-        $atomSection .= "atom_list:\n";
-        $natoms = 0;
-        while (<INPUT>) {
-          if (/^ --/) { $tableClosed = 1; last; }
-          s/^\s*//;
-          ($centerNum,$atomNum,$atomType,$x,$y,$z) = split;
-          if ($atomNum > 0) {
-            $atsym = $atomicSymbol[$atomNum];
-            $centerSymbols[$centerNum] = $atsym;
-            $natoms++;
-            $atomSection .= " $atomicSymbol[$atomNum] $x $y $z\n";
-            if (!defined($atomList{$atsym})) {
-              $atomList{$atsym} = $atsym;
-            }
-          }
-        }
-      unless ($tableClosed) {
-        ($molecule, $atomSection, $natoms) = @prevGeom;
-        last;
-      }
-      $find_geom = 1;
-      # Remember where the FIRST block ended and carry on
-      # scanning: a geometry optimisation prints one of these
-      # per step and the user opening a finished job expects
-      # the final structure, not the starting guess. Each
-      # block overwrites the previous, so the last one wins.
-      $resumePos = tell(INPUT) if (!defined($resumePos));
-    }
-    }
-    # Downstream parsing (getGeneralBasis and friends) reads on
-    # from wherever this sub left the handle, and used to get the
-    # position just after the first geometry. Scanning to EOF
-    # would silently starve it, so put the handle back.
-    seek(INPUT, $resumePos, 0) if (defined($resumePos));
-  }
-#########################################################################
-#  Still no geometry. Look for a geometry in "Z-Matrix orientation"
-#########################################################################
- if ($find_geom == 0) {
-    seek(INPUT, 0, 0);
-    while (<INPUT>) {
-      if (/Z-Matrix orientation/ ) {
-        $_ = <INPUT>;  # ------------------------------------------------------
-        $_ = <INPUT>;  # Center     Atomic   Atomic    Coordinates (Angstroms)
-        $_ = <INPUT>;  # Number     Number    Type    X           Y           Z
-        $_ = <INPUT>;  # ------------------------------------------------------
-        # A table cut off by the end of a still-growing file has no closing
-        # dashes; it is dropped whole, not kept as a short atom list.
-        my @prevGeom = ($molecule, $atomSection, $natoms);
-        my $tableClosed = 0;
-        $molecule = "title:\t$title\n";
-        $molecule .= "type:\tmolecule\n";
-        $molecule .= "charge:\t$charge\n";
-        $atomSection = "atom_info:\tsymbol cart\n";
-        $atomSection .= "atom_list:\n";
-        $natoms = 0;
-        while (<INPUT>) {
-          if (/^ --/) { $tableClosed = 1; last; }
-          s/^\s*//;
-          ($centerNum,$atomNum,$atomType,$x,$y,$z) = split;
-          if ($atomNum > 0) {
-            $atsym = $atomicSymbol[$atomNum];
-            $centerSymbols[$centerNum] = $atsym;
-            $natoms++;
-            $atomSection .= " $atomicSymbol[$atomNum] $x $y $z\n";
-            if (!defined($atomList{$atsym})) {
-              $atomList{$atsym} = $atsym;
-            }
-          }
-        }
-      unless ($tableClosed) {
-        ($molecule, $atomSection, $natoms) = @prevGeom;
-        last;
-      }
-      $find_geom = 1;
-      # Remember where the FIRST block ended and carry on
-      # scanning: a geometry optimisation prints one of these
-      # per step and the user opening a finished job expects
-      # the final structure, not the starting guess. Each
-      # block overwrites the previous, so the last one wins.
-      $resumePos = tell(INPUT) if (!defined($resumePos));
-    }
-    }
-    # Downstream parsing (getGeneralBasis and friends) reads on
-    # from wherever this sub left the handle, and used to get the
-    # position just after the first geometry. Scanning to EOF
-    # would silently starve it, so put the handle back.
-    seek(INPUT, $resumePos, 0) if (defined($resumePos));
-  }
-  if (defined($pointGroup) && uc($pointGroup) ne "C1") {
-    $molecule .= "fragment_attributes:\n  point_group: $pointGroup\n";
-    $molecule .= "end_fragment_attributes:\n";
-  }
-  $molecule .= "num_atoms:\t$natoms\n$atomSection";
-}
+    def convert_method(self):
+        method, multiplicity, basis = self.method, self.multiplicity, self.basis
+        tmptheory = b"unknown"
+        ###############################################################################
+        #   Theory requires a basis set. Must be HF, DFT, MP, CC, or CI.
+        ###############################################################################
+        if (basis != b''):
+            ###############################################################################
+            #   Check for Hartree-Fock theory.
+            ###############################################################################
+            if (match(b'hf', method)):
+                tmptheory = b'hf'
+                self.theoryCat = b'SCF'
+            ###############################################################################
+            #   Check for MP-type theory.
+            ###############################################################################
+            elif (match(b'mp', method)):
+                if (match(b'mp2', method)):
+                    tmptheory = b'mp2'
+                elif (match(b'mp3', method)):
+                    tmptheory = b'mp3'
+                elif (match(b'mp4', method)):
+                    if (match(b'sdq', method)):
+                        tmptheory = b'mp4(sdq)'
+                    elif (match(b'dq', method) and not (match(b'sdq', method))):
+                        tmptheory = b'mp4(dq)'
+                    else:
+                        tmptheory = b'mp4'
+                elif (match(b'mp5', method)):
+                    tmptheory = b'mp5'
+                if (match(b'fc', method) or match(b'rw', method)):
+                    tmptheory = tmptheory + b'(fc)'
+                self.theoryCat = b'MP'
+            ###############################################################################
+            #   Check for coupled cluster theory.
+            ###############################################################################
+            elif (match(b'cc', method)):
+                if (match(b'ccd', method)):
+                    tmptheory = b'ccd'
+                elif (match(b'ccsd', method)):
+                    if ((match(b't', method) and not (match(b't1d', method))) or (match(b't1d', method) and match(b't.*t', method))):
+                        tmptheory = b'ccsd(t)'
+                    else:
+                        tmptheory = b'ccsd'
+                if (match(b'fc', method) or match(b'rw', method)):
+                    tmptheory = tmptheory + b'(fc)'
+                self.theoryCat = b'CC'
+            elif (match(b'qc', method)):
+                if ((match(b't', method) and not (match(b't1d', method) and match(b'tq', method))) or (match(b't1d', method) and match(b't.*t', method) and not (match(b'tq', method)))):
+                    tmptheory = b'qcisd(t)'
+                else:
+                    tmptheory = b'qcisd'
+                if (match(b'fc', method) or match(b'rw', method)):
+                    tmptheory = tmptheory + b'(fc)'
+                self.theoryCat = b'CC'
+            ###############################################################################
+            #   Check for configuration interaction theory.
+            ###############################################################################
+            elif (match(b'ci', method) and not (match(b'qc', method))):
+                if (match(b'cis', method) and not (match(b'cisd', method))):
+                    tmptheory = b'cis'
+                elif (match(b'cisd', method)):
+                    tmptheory = b'cisd'
+                if (match(b'fc', method) or match(b'rw', method)):
+                    tmptheory = tmptheory + b'(fc)'
+                self.theoryCat = b'CI'
+            ###############################################################################
+            #   No theory found yet. Check to see if theory is a density functional theory.
+            ###############################################################################
+            else:
+                exchange, correlation = b'', b''
+                ###############################################################################
+                #   Check first for hydbrid methods
+                ###############################################################################
+                if (match(b'b.*3lyp', method) or
+                        match(b'm06', method) or
+                        match(b'x3lyp', method) or
+                        match(b'bp86', method) or
+                        match(b'bhandh', method) or
+                        match(b'vscx', method) or
+                        match(b'hcth407', method) or
+                        match(b'hcth147', method) or
+                        match(b'hcth93', method) or
+                        match(b'b3p86', method) or
+                        match(b'b3pw91', method) or
+                        match(b'b1b95', method) or
+                        match(b'b1lyp', method) or
+                        match(b'mpw1pw91', method) or
+                        match(b'b98', method) or
+                        match(b'b971', method) or
+                        match(b'b972', method) or
+                        match(b'pbe1pbe', method) or
+                        match(b'bhandhlyp', method)):
+                    if (match(b'b.*3lyp', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tB3LYP (hybrid)'
+                    elif (match(b'bhandh', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tBecke Half and Half (hybrid)'
+                    elif (match(b'vscx', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tVSXC (nonlocal)'
+                    elif (match(b'hcth407', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tHCTH/407 (nonlocal)'
+                    elif (match(b'hcth147', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tHCTH/147 (nonlocal)'
+                    elif (match(b'hcth93', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tHCTH/93 (nonlocal)'
+                    elif (match(b'b3p86', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tB3P86 (hybrid)'
+                    elif (match(b'b3pw91', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tB3PW91 (hybrid)'
+                    elif (match(b'b1b95', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tB1B95 (hybrid)'
+                    elif (match(b'b1lyp', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tB1LYP (hybrid)'
+                    elif (match(b'mpw1pw91', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tMPW1PW91 (hybrid)'
+                    elif (match(b'b98', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tBecke98 (hybrid)'
+                    elif (match(b'b971', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tBecke97 (1) (hybrid)'
+                    elif (match(b'b972', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tBecke97 (2) (hybrid)'
+                    elif (match(b'pbe1pbe', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tPBE1PBE (hybrid)'
+                    elif (match(b'bhandhlyp', method)):
+                        tmptheory = b'dft'
+                        self.guiDict += b'\nES.Theory.DFT.XCFunctionals:\tBecke Half and LYP Half (hybrid)'
+                    self.theoryCat = b'DFT'
+                else:
+                    ###############################################################################
+                    #   Find exchange functional. Need to account for the possibility that there
+                    #   is an r or u prefix
+                    ###############################################################################
+                    dftvar = method
+                    dftvar = re.sub(rb'\s*(r|u)', b'', dftvar, count=1)
+                    if (match(b'^s', dftvar)):
+                        exchange = b's'
+                        self.guiDict += b'\nES.Theory.DFT.ExchangeFunctionals:\tSlater (local)'
+                    elif (match(b'^xa', dftvar)):
+                        exchange = b'xa'
+                        self.guiDict += b'\nES.Theory.DFT.ExchangeFunctionals:\tX-Alpha (local)'
+                    elif (match(b'^b', dftvar)):
+                        exchange = b'b'
+                        self.guiDict += b'\nES.Theory.DFT.ExchangeFunctionals:\tBecke88 (nonlocal)'
+                    elif (match(b'^pw91', dftvar)):
+                        exchange = b'pw91'
+                        self.guiDict += b'\nES.Theory.DFT.ExchangeFunctionals:\tPerdew-Wang 91'
+                    elif (match(b'^mpw', dftvar)):
+                        exchange = b'mpw'
+                        self.guiDict += b'\nES.Theory.DFT.ExchangeFunctionals:\tModified Perdew-Wang 91'
+                    elif (match(b'^g96', dftvar)):
+                        exchange = b'g96'
+                        self.guiDict += b'\nES.Theory.DFT.ExchangeFunctionals:\tGill 96'
+                    elif (match(b'^pbe', dftvar)):
+                        exchange = b'pbe'
+                        self.guiDict += b'\nES.Theory.DFT.ExchangeFunctionals:\tPBE 96'
+                    elif (match(b'^o', dftvar)):
+                        exchange = b'o'
+                        self.guiDict += b'\nES.Theory.DFT.ExchangeFunctionals:\tOPTX'
+                    ###############################################################################
+                    #   Find correlation functional.
+                    ###############################################################################
+                    if (match(b'vwn', method) and not (match(b'vwn5', method))):
+                        correlation = b'vwn'
+                        self.guiDict += b'\nES.Theory.DFT.CorrelationFunctionals:\tVWN 1/RPA (local)'
+                    elif (match(b'vwn5', method)):
+                        correlation = b'vwn5'
+                        self.guiDict += b'\nES.Theory.DFT.CorrelationFunctionals:\tVWN 5'
+                    elif (match(b'lyp', method)):
+                        correlation = b'lyp'
+                        self.guiDict += b'\nES.Theory.DFT.CorrelationFunctionals:\tLee-Yang-Parr (nonlocal)'
+                    elif (match(b'pl', method)):
+                        correlation = b'pl'
+                        self.guiDict += b'\nES.Theory.DFT.CorrelationFunctionals:\tPerdew 1981 (local)'
+                    elif (match(b'p86', method)):
+                        correlation = b'p86'
+                        self.guiDict += b'\nES.Theory.DFT.CorrelationFunctionals:\tPerdew 1986 (nonlocal)'
+                    elif (match(b'pw91', method)):
+                        correlation = b'pw91'
+                        self.guiDict += b'\nES.Theory.DFT.CorrelationFunctionals:\tPerdew 1991 (nonlocal)'
+                    elif (match(b'b95', method)):
+                        correlation = b'b95'
+                        self.guiDict += b'\nES.Theory.DFT.CorrelationFunctionals:\tBecke95 (nonlocal)'
+                    elif (match(b'pbe', method)):
+                        correlation = b'pbe'
+                        self.guiDict += b'\nES.Theory.DFT.CorrelationFunctionals:\tPBE 96 (nonlocal)'
+                    if (exchange != b'' and correlation != b''):
+                        tmptheory = b'dft'
+                        self.theoryCat = b'DFT'
+        ###############################################################################
+        #   Theory does NOT require a basis set. Must be semi-empirical. Check all
+        #   possibilities.
+        ###############################################################################
+        else:
+            if (match(b'cndo', method)):
+                tmptheory = b'cndo'
+            elif (match(b'mindo3', method)):
+                tmptheory = b'mindo3'
+            elif (match(b'indo', method) and not (match(b'mindo3', method))):
+                tmptheory = b'indo'
+            elif (match(b'mndo', method)):
+                tmptheory = b'mndo'
+            elif (match(b'am1', method)):
+                tmptheory = b'am1'
+            elif (match(b'pm3', method)):
+                tmptheory = b'pm3'
+            self.theoryCat = b'SE'
+        ###############################################################################
+        #   Determine whether theory is restricted, unrestricted, or restricted open
+        #   shell.
+        ###############################################################################
+        if (match(b'^r', method) and not (match(b'^ro', method))):
+            tmptheory = b'r' + tmptheory
+        elif (match(b'^ro', method)):
+            tmptheory = b'ro' + tmptheory
+        elif (match(b'^u', method)):
+            tmptheory = b'u' + tmptheory
+        elif (self.theoryCat == b'CI'):
+            pass
+        elif (numeric(multiplicity) > 1):
+            tmptheory = b'u' + tmptheory
+        else:
+            tmptheory = b'r' + tmptheory
+        method = tmptheory
+        if (match(b'unknown', method)):
+            method = b'unknown'
+        self.theory = method.upper()
 
-##
-## getGeneralBasis
-##    This is a little tricky.  Even if the basis set was specified as
-##    as "GEN", it may not be dumped in the log file for us to read.
-##    We'll search for either "General basis read" (as the beginning)
-##    or a line containing "basis functions" that appears at the end
-##    of link301.
-##
-##    A GEN block is a sequence of groups.  Each group is one or more
-##    "Centers:" lines (Gaussian wraps a long center list over several
-##    of them) followed by that group's basis specification, terminated
-##    by "****".  The specification comes in two flavours:
-##
-##      Centers:       1      2        Centers:  1  5  8  2 ...
-##      S 3 1.00                       Centers: 11
-##          Exponent= ... Coeff= ...    cc-pvtz
-##      ****                           ****
-##      (explicit primitives)          (named library reference)
-##
-##    Gaussian never expands a named library reference into primitives
-##    in the log -- it echoes only the bare name -- so handing that to
-##    the gaussian-942std numerical translator yields an empty basis
-##    file and ECCE then reports "This calculation does not have a
-##    valid basis set" (issue #29).  So classify each group here and,
-##    when every group is a named reference, resolve the names through
-##    %NameToBasis (per group, mapping the group's center numbers to
-##    element symbols via @centerSymbols built in getMolecule) and let
-##    writeDictAndMVM emit a NameBasis block instead.
-##
-##    $useNameBasis: 0 = numerical translation (unchanged legacy path),
-##    1 = single named basis for the whole molecule (non-GEN route
-##    section basis, see getNameBasis), 2 = per-element named bases
-##    resolved from a GEN block, in %genNamedBasis.
-##
-sub getGeneralBasis {
-  local($started);
-  $started = 0;
-  $anyCenters = 0;
-  $useNameBasis = 0;
-  @genGroups = ();
-  %genNamedBasis = ();
-  my $curCenters = undef;
-  my ($curName, $curNumeric, $curOther);
-  while (<INPUT>) {
-    if (/ basis functions /) {
-      last;
-    } elsif (/General basis read from cards:\s*\((.*)\)\s*/) {
-      $started = 1;
-      $basisData = $_;
-
-      my $coorddata = $1;
-      # Gaussian 09 may have ability to assign
-      # spherical coordinants to higher orbitals
-      # Gaussian 94 only supports sphericals in D
-      # and F orbitals
-      if($coorddata =~ /(6D|10F|15G|21H|28I)/) {
-        $sphericalBasis = "false";
-      } elsif($coorddata =~ /(5D|7F|9G|11H|13I)/) {
-        $sphericalBasis = "true";
-      }
-
-    } elsif ($started == 1) {
-      if (/Centers:/) {
-        $anyCenters = 1;
-      }
-      $basisData .= $_;
-
-      if (/^\s*Centers:\s*(.*?)\s*$/) {
-        if (!defined($curCenters)) {
-          $curCenters = [];
-          $curName = undef; $curNumeric = 0; $curOther = 0;
-        }
-        foreach my $centerNum (split(/\s+/, $1)) {
-          next if ($centerNum eq "");
-          push(@$curCenters, $centerNum);
-        }
-      } elsif (/\*\*\*\*/) {
-        if (defined($curCenters)) {
-          push(@genGroups, { "centers" => $curCenters,
-                             "name"    => $curName,
-                             "numeric" => $curNumeric,
-                             "other"   => $curOther });
-        }
-        $curCenters = undef;
-      } elsif (defined($curCenters)) {
-        if (/Exponent=/ || /Coefficients=/) {
-          # explicit primitive data
-          $curNumeric = 1;
-        } elsif (/^\s*(\S+)\s*$/) {
-          # a line holding exactly one token is a library name
-          if (defined($curName)) {
-            $curOther = 1;
-          } else {
-            $curName = $1;
-          }
-        } elsif (/^\s*\S+\s+\d+\s+[\d.]+\s*$/) {
-          # an orbital header such as "S   3 1.00"
-          $curNumeric = 1;
-        } else {
-          # something this parser does not understand (ECP cards, ...)
-          $curOther = 1;
-        }
-      }
-    }
-  }
-  if ($anyCenters == 0) {
-    $basisData = "";
-    return;
-  }
-
-  #
-  # Classify the block as a whole.  Anything that is not purely named
-  # library references is left to the legacy numerical path untouched.
-  #
-  my ($nNamed, $nNumeric, $nOther) = (0, 0, 0);
-  foreach my $group (@genGroups) {
-    if ($group->{"other"}) {
-      $nOther++;
-    } elsif ($group->{"numeric"}) {
-      $nNumeric++;
-    } elsif (defined($group->{"name"})) {
-      $nNamed++;
-    } else {
-      $nOther++;
-    }
-  }
-  return if ($nNamed == 0);
-
-  if ($nNumeric > 0 || $nOther > 0) {
-    print "Basis: The GEN basis specification mixes named basis set " .
-          "library references with explicit primitive data (or with " .
-          "cards this parser does not recognize).  ECCE cannot " .
-          "represent that combination, so no basis set was imported.\n";
-    $basisData = "";
-    return;
-  }
-
-  #
-  # Every group is a named library reference.  Resolve each name and
-  # map the group's center numbers onto element symbols.  Any failure
-  # here aborts the whole basis rather than writing partial data.
-  #
-  my %elemBasis;
-  foreach my $group (@genGroups) {
-    my $rawName = $group->{"name"};
-    my $key = lc($rawName);
-    $key =~ s/^\s*//;
-    $key =~ s/\s*$//;
-    if (!defined($NameToBasis{$key})) {
-      print "Basis: The GEN basis specification references basis set " .
-            "\"$rawName\", which is not in the ECCE basis set library.  " .
-            "No basis set was imported.\n";
-      $basisData = "";
-      return;
-    }
-    my $library = $NameToBasis{$key};
-    foreach my $centerNum (@{$group->{"centers"}}) {
-      my $atsym = $centerSymbols[$centerNum];
-      if (!defined($atsym)) {
-        print "Basis: The GEN basis specification assigns a basis set to " .
-              "center $centerNum, which has no matching atom in the " .
-              "parsed geometry.  No basis set was imported.\n";
-        $basisData = "";
-        return;
-      }
-      if (defined($elemBasis{$atsym}) && $elemBasis{$atsym} ne $library) {
-        print "Basis: The GEN basis specification assigns more than one " .
-              "basis set ($elemBasis{$atsym} and $library) to element " .
-              "$atsym.  ECCE assigns basis sets per element, not per " .
-              "atom, so no basis set was imported.\n";
-        $basisData = "";
-        return;
-      }
-      $elemBasis{$atsym} = $library;
-    }
-  }
-  foreach my $atsym (sort keys(%atomList)) {
-    if (!defined($elemBasis{$atsym})) {
-      print "Basis: The GEN basis specification does not assign a basis " .
-            "set to element $atsym.  No basis set was imported.\n";
-      $basisData = "";
-      return;
-    }
-  }
-
-  %genNamedBasis = %elemBasis;
-  $useNameBasis = 2;
-}
-
-sub getNameBasis {
-  $useNameBasis = 1;
-  $basisData = $basis;
-}
-
-sub basis {
-  local($symbol);
-  while(<GBS>) {
-    print NEWFILE;
-  }
-  $_ = "";
-}
-
-###############################################################################
-## EVERYTHING BEYOND THIS POINT IS UTILITY SUBROUTINES
-###############################################################################
-##
-## setupBasisTranslation
-##  This creates an associative array for translating Dave Feller's
-##  log file name basis sets into EMSL Basis Set Library basis set
-##  names.
-##
-sub setupBasisTranslation {
-  # Normal Names For Basis Sets
-  #
-  # Must take out all spaces for names since 
-  # name is declared in output filename as well
-  # as the title in the output file.
-
-  $NameToBasis{"sto-2g"} = "STO-2G";
-  $NameToBasis{"sto-3g"} = "STO-3G";
-  $NameToBasis{"sto-6g"} = "STO-6G";
-  $NameToBasis{"sto-3gs"} = "STO-3G*";
-  $NameToBasis{"sto-3g*"} = "STO-3G*";
-
-  $NameToBasis{"3-21g"} = "3-21G";
-  $NameToBasis{"3-21++g"} = "3-21++G";
-  $NameToBasis{"3-21gs"} = "3-21G*";
-  $NameToBasis{"3-21++gs"} = "3-21++G*";
-  $NameToBasis{"3-21++g*"} = "3-21++G*";
-  $NameToBasis{"3-21gsp"} = "3-21GSP";
-
-  $NameToBasis{"4-31g"} = "4-31G";
-  $NameToBasis{"4-22gsp"} = "4-22GSP";
-
-  $NameToBasis{"6-31g"} = "6-31G";
-  $NameToBasis{"6-31++g"} = "6-31++G";
-  $NameToBasis{"6-31gs"} = "6-31G*";
-  $NameToBasis{"6-31g*"} = "6-31G*";
-  $NameToBasis{"6-31gss"} = "6-31G**";
-  $NameToBasis{"6-31g**"} = "6-31G**";
-  $NameToBasis{"6-31+gs"} = "6-31+G*";
-  $NameToBasis{"6-31+g*"} = "6-31+G*";
-  $NameToBasis{"6-31++gs"} = "6-31++G*";
-  $NameToBasis{"6-31++g*"} = "6-31++G*";
-  $NameToBasis{"6-31++gss"} = "6-31++G**";
-  $NameToBasis{"6-31++g**"} = "6-31++G**";
-  $NameToBasis{"6-311g"} = "6-311G";
-  $NameToBasis{"6-311gs"} = "6-311G*";
-  $NameToBasis{"6-311g*"} = "6-311G*";
-  $NameToBasis{"6-311gss"} = "6-311G**";
-  $NameToBasis{"6-311g**"} = "6-311G**";
-  $NameToBasis{"6-311+gs"} = "6-311+G*";
-  $NameToBasis{"6-311+g*"} = "6-311+G*";
-  $NameToBasis{"6-311++gss"} = "6-311++G**";
-  $NameToBasis{"6-311++g**"} = "6-311++G**";
-  $NameToBasis{"6-31g(3df,3pd)"} = "6-31G(3df,3pd)";
-  $NameToBasis{"6-311++g(2d,2p)"} = "6-311++G(2d,2p)";
-  $NameToBasis{"6-311g(2df,2pd)"} = "6-311G(2df,2pd)";
-  $NameToBasis{"6-311++g(3df,3pd)"} = "6-311++G(3df,3pd)";
-  $NameToBasis{"6-31g-blaudeau"} = "6-31G-Blaudeau";
-  $NameToBasis{"6-31gs-blaudeau"} = "6-31G*-Blaudeau";
-  $NameToBasis{"6-31g*-blaudeau"} = "6-31G*-Blaudeau";
-
-  $NameToBasis{"midix"} = "MIDI!";
-  $NameToBasis{"d95"} = "DZ (Dunning)";
-  $NameToBasis{"d95v"} = "SV (Dunning-Hay)";
-  $NameToBasis{"mini(scaled)"} = "MINI (Scaled)";
-  $NameToBasis{"mini(huzinaga)"} = "MINI (Huzinaga)";
-  $NameToBasis{"mini(huzinaga)"} = "MINI (Huzinaga)";
-  $NameToBasis{"svp(dunning-hay)"} = "SVP (Dunning-Hay)";
-  $NameToBasis{"svp+diffuse(dunning-hay)"} = "SVP + Diffuse (Dunning-Hay)";
-  $NameToBasis{"dzp(dunning)"} = "DZP (Dunning)";
-  $NameToBasis{"dzp+diffuse(dunning)"} = "DZP + Diffuse (Dunning)";
-  $NameToBasis{"tz(dunning)"} = "TZ (Dunning)";
-  $NameToBasis{"chipman dzp+diffuse"} = "Chipman DZP + Diffuse";
-
-  $NameToBasis{"cc-pvdz"} = "cc-pVDZ";
-  $NameToBasis{"cc-pvtz"} = "cc-pVTZ";
-  $NameToBasis{"cc-pvqz"} = "cc-pVQZ";
-  $NameToBasis{"cc-pv5z"} = "cc-pV5Z";
-  $NameToBasis{"cc-pv6z"} = "cc-pV6Z";
-  $NameToBasis{"aug-cc-pvdz"} = "aug-cc-pVDZ";
-  $NameToBasis{"aug-cc-pvtz"} = "aug-cc-pVTZ";
-  $NameToBasis{"aug-cc-pvqz"} = "aug-cc-pVQZ";
-  $NameToBasis{"aug-cc-pv5z"} = "aug-cc-pV5Z";
-  $NameToBasis{"aug-cc-pv6z"} = "aug-cc-pV6Z";
-
-  $NameToBasis{"pv6z"} = "pV6Z";
-  $NameToBasis{"cc-pvdz(seg-opt)"} = "cc-pVDZ(seg-opt)";
-  $NameToBasis{"cc-pcvdz"} = "cc-pCVDZ";
-  $NameToBasis{"cc-pcvtz"} = "cc-pCVTZ";
-  $NameToBasis{"cc-pcvqz"} = "cc-pCVQZ";
-  $NameToBasis{"cc-pcv5z"} = "cc-pCV5Z";
-  $NameToBasis{"aug-cc-pcvdz"} = "aug-cc-pCVDZ";
-  $NameToBasis{"aug-cc-pcvtz"} = "aug-cc-pCVTZ";
-  $NameToBasis{"aug-cc-pcvqz"} = "aug-cc-pCVQZ";
-  $NameToBasis{"aug-cc-pcv5z"} = "aug-cc-pCV5Z";
-  $NameToBasis{"fellermisc.cvdz"} = "Feller Misc. CVDZ";
-  $NameToBasis{"fellermisc.cvtz"} = "Feller Misc. CVTZ";
-  $NameToBasis{"fellermisc.cvqz"} = "Feller Misc. CVQZ";
-  $NameToBasis{"nasaamesano"} = "NASA Ames ANO";
-  $NameToBasis{"roosaugmenteddoublezetaano"} = "Roos Augmented Double Zeta ANO";
-  $NameToBasis{"roosaugmentedtriplezetaano"} = "Roos Augmented Triple Zeta ANO";
-  $NameToBasis{"wtbs"} = "WTBS";
-  $NameToBasis{"gamessvtz"} = "GAMESS VTZ";
-  $NameToBasis{"gamesspvtz"} = "GAMESS PVTZ";
-  $NameToBasis{"partridgeuncontr.1"} = "Partridge Uncontr. 1";
-  $NameToBasis{"partridgeuncontr.2"} = "Partridge Uncontr. 2";
-  $NameToBasis{"partridgeuncontr.3"} = "Partridge Uncontr. 3";
-  $NameToBasis{"ahlrichsvdz"} = "Ahlrichs VDZ";
-  $NameToBasis{"ahlrichspvdz"} = "Ahlrichs pVDZ";
-  $NameToBasis{"ahlrichsvtz"} = "Ahlrichs VTZ";
-  $NameToBasis{"ahlrichstzv"} = "Ahlrichs TZV";
-  $NameToBasis{"binning/curtisssv"} = "Binning/Curtiss SV";
-  $NameToBasis{"binning/curtissvtz"} = "Binning/Curtiss VTZ";
-  $NameToBasis{"binning/curtisssvp"} = "Binning/Curtiss SVP";
-  $NameToBasis{"binning/curtissvtzp"} = "Binning/Curtiss VTZP";
-  $NameToBasis{"mcLean/chandlervtz"} = "McLean/Chandler VTZ";
-  $NameToBasis{"sv+rydberg(dunning-hay)"} = "SV + Rydberg (Dunning-Hay)";
-  $NameToBasis{"svp+rydberg(dunning-hay)"} = "SVP + Rydberg (Dunning-Hay)";
-  $NameToBasis{"svp+diffuse+rydberg"} = "SVP + Diffuse + Rydberg";
-  $NameToBasis{"dz+rydberg(dunning)"} = "DZ + Rydberg (Dunning)";
-  $NameToBasis{"dzp+rydberg(dunning)"} = "DZP + Rydberg (Dunning)";
-  $NameToBasis{"dz+doublerydberg(dunning-hay)"} = "DZ + Double Rydberg (Dunning-Hay)";
-  $NameToBasis{"sv+doublerydberg(dunning-hay)"} = "SV + Double Rydberg (Dunning-Hay)";
-  $NameToBasis{"wachters+f"} = "Wachters+f";
-  $NameToBasis{"bauschlicherano"} = "Bauschlicher ANO";
-  $NameToBasis{"sadlejpVTZ"} = "Sadlej pVTZ";
-  $NameToBasis{"hay-wadtmb(n+1)ecp"} = "Hay-Wadt MB (n+1) ECP";
-  $NameToBasis{"hay-wadtvdz(n+1)ecp"} = "Hay-Wadt VDZ (n+1) ECP";
-  $NameToBasis{"lanl2dz"} = "LANL2DZ ECP";
-  $NameToBasis{"sbkjcvdzexp"} = "SBKJC VDZ ECP";
-  $NameToBasis{"crenblecp"} = "CRENBL ECP";
-  $NameToBasis{"crenbsecp"} = "CRENBS ECP";
-  $NameToBasis{"stuttgartrlcecp"} = "Stuttgart RLC ECP";
-  $NameToBasis{"stuttgartrscecp"} = "Stuttgart RSC ECP";
-  $NameToBasis{"dsvp(dftorbital)"} = "DZVP (DFT Orbital)";
-  $NameToBasis{"dsvp2(dftorbital)"} = "DZVP2 (DFT Orbital)";
-  $NameToBasis{"tzvp(dftorbital)"} = "TZVP (DFT Orbital)";
-  $NameToBasis{"demoncoulombfitting"} = "DeMon Coulomb Fitting";
-  $NameToBasis{"dgaussa1dftcoulombfitting"} = "DGauss A1 DFT Coulomb Fitting";
-  $NameToBasis{"dgaussa1dftexchangefitting"} = "DGauss A1 DFT Exchange Fitting";
-  $NameToBasis{"dgaussa2dftcoulombfitting"} = "DGauss A2 DFT Coulomb Fitting";
-  $NameToBasis{"dgaussa2dftexchangefitting"} = "DGauss A2 DFT Exchange Fitting";
-  $NameToBasis{"ahlrichscoulombfitting"} = "Ahlrichs Coulomb Fitting";
-  $NameToBasis{"pople-stylediffuse"} = "Pople-style Diffuse";
-  $NameToBasis{"sto-3gspolarization"} = "STO-3G* Polarization";
-  $NameToBasis{"3-21gspolarization"} = "3-21G* Polarization";
-  $NameToBasis{"6-31gspolarization"} = "6-31G* Polarization";
-  $NameToBasis{"6-31gsspolarization"} = "6-31G** Polarization";
-  $NameToBasis{"6-311gspolarization"} = "6-311G* Polarization";
-  $NameToBasis{"6-311gsspolarization"} = "6-311G** Polarization";
-  $NameToBasis{"pople(2d,2p)polarization"} = "Pople (2d,2p) Polarization";
-  $NameToBasis{"pople(2df,2pd)polarization"} = "Pople (2df,2pd) Polarization";
-  $NameToBasis{"pople(3df,3pd)polarization"} = "Pople (3df,3pd) Polarization";
-  $NameToBasis{"hondo7polarization"} = "HONDO7 Polarization";
-  $NameToBasis{"huzinagapolarization"} = "Huzinaga Polarization";
-  $NameToBasis{"dunning-haydiffuse"} = "Dunning-Hay Diffuse";
-  $NameToBasis{"aug-cc-pvdzdiffuse"} = "aug-cc-pVDZ Diffuse";
-  $NameToBasis{"aug-cc-pvtzdiffuse"} = "aug-cc-pVTZ Diffuse";
-  $NameToBasis{"aug-cc-pvqzdiffuse"} = "aug-cc-pVQZ Diffuse";
-  $NameToBasis{"aug-cc-pv5zdiffuse"} = "aug-cc-pV5Z Diffuse";
-  $NameToBasis{"aug-cc-pv6zdiffuse"} = "aug-cc-pV6Z Diffuse";
-  $NameToBasis{"dhmspolarization"} = "DHMS Polarization";
-  $NameToBasis{"dunning-hayrydberg"} = "Dunning-Hay Rydberg";
-  $NameToBasis{"dunning-haydoublerydberg"} = "Dunning-Hay Double Rydberg";
-  $NameToBasis{"binning-curtiss(1d)polarization"} = "Binning-Curtiss (1d) Polarization";
-  $NameToBasis{"binning-curtiss(df)polarization"} = "Binning-Curtiss (df) Polarization";
-  $NameToBasis{"ahlrichspolarization"} = "Ahlrichs Polarization";
-  $NameToBasis{"glendeningpolarization"} = "Glendening Polarization";
-  $NameToBasis{"blaudeaupolarization"} = "Blaudeau Polarization";
-  $NameToBasis{"core/val.functions(cc-pcvdz)"} = "Core/val. Functions (cc-pCVDZ)";
-  $NameToBasis{"core/val.functions(cc-pcvtz)"} = "Core/val. Functions (cc-pCVTZ)";
-  $NameToBasis{"core/val.functions(cc-pcvqz)"} = "Core/val. Functions (cc-pCVQZ)";
-  $NameToBasis{"core/val.functions(cc-pcv5z)"} = "Core/val. Functions (cc-pCV5Z)";
-
-}
-
-## Debugging Aid for dumping out the dictionary we just read
-sub dumpData {
-  foreach $key (sort keys %AbiDict) {
-    print "\"$key\" = \"$AbiDict{$key}\"\n";
-  }
-  print "$chemsys_name\n";
-  print "$chemsys_atoms\n";
-  for ($index = 0; $index < $chemsys_atoms; $index++) {
-    print "$tags{$index} $coords{$index,0} $coords{$index,1} $coords{$index,2}";
-    print "\n";
-  }
+# Normal basis names translate logfile spellings to the EMSL library.
+# Remove whitespace from dataset names used as filenames and output titles.
+NAME_TO_BASIS = {
+    b'sto-2g': b'STO-2G',
+    b'sto-3g': b'STO-3G',
+    b'sto-6g': b'STO-6G',
+    b'sto-3gs': b'STO-3G*',
+    b'sto-3g*': b'STO-3G*',
+    b'3-21g': b'3-21G',
+    b'3-21++g': b'3-21++G',
+    b'3-21gs': b'3-21G*',
+    b'3-21++gs': b'3-21++G*',
+    b'3-21++g*': b'3-21++G*',
+    b'3-21gsp': b'3-21GSP',
+    b'4-31g': b'4-31G',
+    b'4-22gsp': b'4-22GSP',
+    b'6-31g': b'6-31G',
+    b'6-31++g': b'6-31++G',
+    b'6-31gs': b'6-31G*',
+    b'6-31g*': b'6-31G*',
+    b'6-31gss': b'6-31G**',
+    b'6-31g**': b'6-31G**',
+    b'6-31+gs': b'6-31+G*',
+    b'6-31+g*': b'6-31+G*',
+    b'6-31++gs': b'6-31++G*',
+    b'6-31++g*': b'6-31++G*',
+    b'6-31++gss': b'6-31++G**',
+    b'6-31++g**': b'6-31++G**',
+    b'6-311g': b'6-311G',
+    b'6-311gs': b'6-311G*',
+    b'6-311g*': b'6-311G*',
+    b'6-311gss': b'6-311G**',
+    b'6-311g**': b'6-311G**',
+    b'6-311+gs': b'6-311+G*',
+    b'6-311+g*': b'6-311+G*',
+    b'6-311++gss': b'6-311++G**',
+    b'6-311++g**': b'6-311++G**',
+    b'6-31g(3df,3pd)': b'6-31G(3df,3pd)',
+    b'6-311++g(2d,2p)': b'6-311++G(2d,2p)',
+    b'6-311g(2df,2pd)': b'6-311G(2df,2pd)',
+    b'6-311++g(3df,3pd)': b'6-311++G(3df,3pd)',
+    b'6-31g-blaudeau': b'6-31G-Blaudeau',
+    b'6-31gs-blaudeau': b'6-31G*-Blaudeau',
+    b'6-31g*-blaudeau': b'6-31G*-Blaudeau',
+    b'midix': b'MIDI!',
+    b'd95': b'DZ (Dunning)',
+    b'd95v': b'SV (Dunning-Hay)',
+    b'mini(scaled)': b'MINI (Scaled)',
+    b'mini(huzinaga)': b'MINI (Huzinaga)',
+    b'svp(dunning-hay)': b'SVP (Dunning-Hay)',
+    b'svp+diffuse(dunning-hay)': b'SVP + Diffuse (Dunning-Hay)',
+    b'dzp(dunning)': b'DZP (Dunning)',
+    b'dzp+diffuse(dunning)': b'DZP + Diffuse (Dunning)',
+    b'tz(dunning)': b'TZ (Dunning)',
+    b'chipman dzp+diffuse': b'Chipman DZP + Diffuse',
+    b'cc-pvdz': b'cc-pVDZ',
+    b'cc-pvtz': b'cc-pVTZ',
+    b'cc-pvqz': b'cc-pVQZ',
+    b'cc-pv5z': b'cc-pV5Z',
+    b'cc-pv6z': b'cc-pV6Z',
+    b'aug-cc-pvdz': b'aug-cc-pVDZ',
+    b'aug-cc-pvtz': b'aug-cc-pVTZ',
+    b'aug-cc-pvqz': b'aug-cc-pVQZ',
+    b'aug-cc-pv5z': b'aug-cc-pV5Z',
+    b'aug-cc-pv6z': b'aug-cc-pV6Z',
+    b'pv6z': b'pV6Z',
+    b'cc-pvdz(seg-opt)': b'cc-pVDZ(seg-opt)',
+    b'cc-pcvdz': b'cc-pCVDZ',
+    b'cc-pcvtz': b'cc-pCVTZ',
+    b'cc-pcvqz': b'cc-pCVQZ',
+    b'cc-pcv5z': b'cc-pCV5Z',
+    b'aug-cc-pcvdz': b'aug-cc-pCVDZ',
+    b'aug-cc-pcvtz': b'aug-cc-pCVTZ',
+    b'aug-cc-pcvqz': b'aug-cc-pCVQZ',
+    b'aug-cc-pcv5z': b'aug-cc-pCV5Z',
+    b'fellermisc.cvdz': b'Feller Misc. CVDZ',
+    b'fellermisc.cvtz': b'Feller Misc. CVTZ',
+    b'fellermisc.cvqz': b'Feller Misc. CVQZ',
+    b'nasaamesano': b'NASA Ames ANO',
+    b'roosaugmenteddoublezetaano': b'Roos Augmented Double Zeta ANO',
+    b'roosaugmentedtriplezetaano': b'Roos Augmented Triple Zeta ANO',
+    b'wtbs': b'WTBS',
+    b'gamessvtz': b'GAMESS VTZ',
+    b'gamesspvtz': b'GAMESS PVTZ',
+    b'partridgeuncontr.1': b'Partridge Uncontr. 1',
+    b'partridgeuncontr.2': b'Partridge Uncontr. 2',
+    b'partridgeuncontr.3': b'Partridge Uncontr. 3',
+    b'ahlrichsvdz': b'Ahlrichs VDZ',
+    b'ahlrichspvdz': b'Ahlrichs pVDZ',
+    b'ahlrichsvtz': b'Ahlrichs VTZ',
+    b'ahlrichstzv': b'Ahlrichs TZV',
+    b'binning/curtisssv': b'Binning/Curtiss SV',
+    b'binning/curtissvtz': b'Binning/Curtiss VTZ',
+    b'binning/curtisssvp': b'Binning/Curtiss SVP',
+    b'binning/curtissvtzp': b'Binning/Curtiss VTZP',
+    b'mcLean/chandlervtz': b'McLean/Chandler VTZ',
+    b'sv+rydberg(dunning-hay)': b'SV + Rydberg (Dunning-Hay)',
+    b'svp+rydberg(dunning-hay)': b'SVP + Rydberg (Dunning-Hay)',
+    b'svp+diffuse+rydberg': b'SVP + Diffuse + Rydberg',
+    b'dz+rydberg(dunning)': b'DZ + Rydberg (Dunning)',
+    b'dzp+rydberg(dunning)': b'DZP + Rydberg (Dunning)',
+    b'dz+doublerydberg(dunning-hay)': b'DZ + Double Rydberg (Dunning-Hay)',
+    b'sv+doublerydberg(dunning-hay)': b'SV + Double Rydberg (Dunning-Hay)',
+    b'wachters+f': b'Wachters+f',
+    b'bauschlicherano': b'Bauschlicher ANO',
+    b'sadlejpVTZ': b'Sadlej pVTZ',
+    b'hay-wadtmb(n+1)ecp': b'Hay-Wadt MB (n+1) ECP',
+    b'hay-wadtvdz(n+1)ecp': b'Hay-Wadt VDZ (n+1) ECP',
+    b'lanl2dz': b'LANL2DZ ECP',
+    b'sbkjcvdzexp': b'SBKJC VDZ ECP',
+    b'crenblecp': b'CRENBL ECP',
+    b'crenbsecp': b'CRENBS ECP',
+    b'stuttgartrlcecp': b'Stuttgart RLC ECP',
+    b'stuttgartrscecp': b'Stuttgart RSC ECP',
+    b'dsvp(dftorbital)': b'DZVP (DFT Orbital)',
+    b'dsvp2(dftorbital)': b'DZVP2 (DFT Orbital)',
+    b'tzvp(dftorbital)': b'TZVP (DFT Orbital)',
+    b'demoncoulombfitting': b'DeMon Coulomb Fitting',
+    b'dgaussa1dftcoulombfitting': b'DGauss A1 DFT Coulomb Fitting',
+    b'dgaussa1dftexchangefitting': b'DGauss A1 DFT Exchange Fitting',
+    b'dgaussa2dftcoulombfitting': b'DGauss A2 DFT Coulomb Fitting',
+    b'dgaussa2dftexchangefitting': b'DGauss A2 DFT Exchange Fitting',
+    b'ahlrichscoulombfitting': b'Ahlrichs Coulomb Fitting',
+    b'pople-stylediffuse': b'Pople-style Diffuse',
+    b'sto-3gspolarization': b'STO-3G* Polarization',
+    b'3-21gspolarization': b'3-21G* Polarization',
+    b'6-31gspolarization': b'6-31G* Polarization',
+    b'6-31gsspolarization': b'6-31G** Polarization',
+    b'6-311gspolarization': b'6-311G* Polarization',
+    b'6-311gsspolarization': b'6-311G** Polarization',
+    b'pople(2d,2p)polarization': b'Pople (2d,2p) Polarization',
+    b'pople(2df,2pd)polarization': b'Pople (2df,2pd) Polarization',
+    b'pople(3df,3pd)polarization': b'Pople (3df,3pd) Polarization',
+    b'hondo7polarization': b'HONDO7 Polarization',
+    b'huzinagapolarization': b'Huzinaga Polarization',
+    b'dunning-haydiffuse': b'Dunning-Hay Diffuse',
+    b'aug-cc-pvdzdiffuse': b'aug-cc-pVDZ Diffuse',
+    b'aug-cc-pvtzdiffuse': b'aug-cc-pVTZ Diffuse',
+    b'aug-cc-pvqzdiffuse': b'aug-cc-pVQZ Diffuse',
+    b'aug-cc-pv5zdiffuse': b'aug-cc-pV5Z Diffuse',
+    b'aug-cc-pv6zdiffuse': b'aug-cc-pV6Z Diffuse',
+    b'dhmspolarization': b'DHMS Polarization',
+    b'dunning-hayrydberg': b'Dunning-Hay Rydberg',
+    b'dunning-haydoublerydberg': b'Dunning-Hay Double Rydberg',
+    b'binning-curtiss(1d)polarization': b'Binning-Curtiss (1d) Polarization',
+    b'binning-curtiss(df)polarization': b'Binning-Curtiss (df) Polarization',
+    b'ahlrichspolarization': b'Ahlrichs Polarization',
+    b'glendeningpolarization': b'Glendening Polarization',
+    b'blaudeaupolarization': b'Blaudeau Polarization',
+    b'core/val.functions(cc-pcvdz)': b'Core/val. Functions (cc-pCVDZ)',
+    b'core/val.functions(cc-pcvtz)': b'Core/val. Functions (cc-pCVTZ)',
+    b'core/val.functions(cc-pcvqz)': b'Core/val. Functions (cc-pCVQZ)',
+    b'core/val.functions(cc-pcv5z)': b'Core/val. Functions (cc-pCV5Z)',
 }
 
 
-sub usage {
-    print "Usage: gaussian-94.expt <logfile>\n";
-    print "Options:    -h        this help\n";
-    print "            -v        version\n";
-    exit(1);
-}
-#
-#
-#
-sub handle_options {
-  &usage && exit(1) if ( $opt_h || $opt_help );
-  $revision = '$Revision: 23010 $';
-  $revision =~ (s/\$//g);
-  print "$revision\n" if ( $opt_v );
-  exit(1) if ( $opt_v );
-}
-#
+def main():
+    flags, args = options(':hv', sys.argv[1:])
+    if 'h' in flags:
+        return usage()
+    if 'v' in flags:
+        write(b'Revision: 23010 \n')
+        return 1
+    if len(args) != 1:
+        return usage()
+    try:
+        source = open(args[0], 'rb')
+    except OSError:
+        sys.stderr.buffer.write(b"Can't locate log file " + os.fsencode(args[0]) + b' at ' + os.fsencode(sys.argv[0]) + b' line 54.\n')
+        return 2
+    with source:
+        return Importer(source, os.fsencode(args[0])).run()
+
+
+if __name__ == '__main__':
+    sys.exit(main())
