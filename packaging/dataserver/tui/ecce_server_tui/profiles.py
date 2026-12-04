@@ -106,10 +106,14 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
         pem = _text(entry.get("tlsCertificatePem", ""), "TLS certificate")
         if "PRIVATE KEY" in pem:
             raise ProfileError("A client profile cannot contain a TLS private key.")
+        username = _text(entry.get("username", ""), "Data server username")
+        if username and not re.fullmatch(r"[A-Za-z0-9]+", username):
+            raise ProfileError("A data server username may contain only letters and numbers.")
         result["dataServers"].append({
             "name": name,
             "url": url,
             "tlsCertificatePem": pem,
+            "username": username,
         })
 
     resource_names: set[str] = set()

@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import getpass
 import ipaddress
+import csv
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
+import stat
+import string
 import subprocess
+import tempfile
 import sys
 from email.message import EmailMessage
 from pathlib import Path
@@ -158,9 +163,10 @@ class ServerTUI:
             print("\nManage users")
             print("1. List users")
             print("2. Add user and send client configuration")
-            print("3. Change user password")
-            print("4. Update user email and resend configuration")
-            print("5. Delete user account")
+            print("3. Bulk import users from CSV")
+            print("4. Change user password")
+            print("5. Update user email and resend configuration")
+            print("6. Delete user account")
             print("0. Back")
             choice = input("Choice: ").strip()
             if choice == "0":
@@ -170,10 +176,21 @@ class ServerTUI:
             elif choice == "2":
                 self.add_user()
             elif choice == "3":
-                self.change_password()
+                path = input("CSV file path: ").strip()
+                groups = input("Groups for these users (comma separated): ").strip()
+                profile = input("Profile override [optional]: ").strip()
+                location = input("Client location: [l]ocal to server, [r]emote: ").strip().lower()
+                try:
+                    result = self.import_users_csv(path, groups, profile, location)
+                    for line in result:
+                        print(line)
+                except (OSError, ValueError, StoreError, ProfileError) as exc:
+                    print(f"CSV import was not started: {exc}")
             elif choice == "4":
-                self.update_email_and_resend()
+                self.change_password()
             elif choice == "5":
+                self.update_email_and_resend()
+            elif choice == "6":
                 self.delete_user()
             else:
                 print("Choose one of the listed numbers.")
@@ -214,6 +231,149 @@ class ServerTUI:
         if value and not _EMAIL.fullmatch(value):
             raise ValueError("Enter a valid email address, or leave it blank.")
         return value
+
+    @staticmethod
+    def _random_password() -> str:
+        alphabet = string.ascii_letters + string.digits
+        alphabet = "".join(char for char in alphabet if char not in "0O1lI")
+        return "".join(secrets.choice(alphabet) for _ in range(16))
+
+    def email_user_credentials(self, username: str, address: str, password: str) -> tuple[bool, str]:
+        mailer = os.environ.get("ECCE_SENDMAIL") or shutil.which("sendmail")
+        if not mailer:
+            return False, "No sendmail-compatible mailer is configured."
+        message = EmailMessage()
+        message["To"] = address
+        sender = os.environ.get("ECCE_TUI_FROM", f"ecce@{socket.getfqdn()}")
+        if "\r" in sender or "\n" in sender:
+            return False, "ECCE_TUI_FROM must be a single email address line."
+        message["From"] = sender
+        message["Subject"] = "Your ECCE data-server account"
+        message.set_content(
+            f"Hello {username},\n\n"
+            "Your ECCE data-server account has been created.\n\n"
+            f"Username: {username}\nPassword: {password}\n\n"
+            "A separate email will contain your ECCE client configuration.\n"
+        )
+        try:
+            result = subprocess.run(
+                [mailer, "-t", "-oi"], input=message.as_bytes(),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=30, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return False, str(exc)
+        if result.returncode:
+            detail = result.stderr.decode("utf-8", errors="replace")[-2000:]
+            return False, detail or "Mailer returned an error."
+        return True, ""
+
+    def import_users_csv(self, path_text: str, groups_text: str,
+                         profile_name: str, client_location: str) -> list[str]:
+        """Create users from a heading-based CSV and mail credentials/profile separately."""
+        path = Path(path_text).expanduser()
+        if not path.is_file():
+            raise ValueError(f"CSV file does not exist: {path}")
+        db = self._database()
+        groups = list(dict.fromkeys(part.strip() for part in groups_text.split(",") if part.strip()))
+        missing_groups = sorted(set(groups) - set(db["groups"]))
+        if missing_groups:
+            raise ValueError("Create these groups first: " + ", ".join(missing_groups))
+        profile_name = profile_name.strip()
+        if profile_name:
+            self.store.load_profile(profile_name)
+        target = client_location.strip().lower()
+        if target not in {"l", "r", "local", "remote"}:
+            raise ValueError("Client location must be local or remote.")
+        target = "l" if target in {"l", "local"} else "r"
+        with path.open("r", encoding="utf-8-sig", newline="") as source:
+            reader = csv.DictReader(source)
+            if not reader.fieldnames:
+                raise ValueError("The CSV file must have a header row.")
+            normalized_headers = [" ".join((header or "").strip().casefold().split())
+                                  for header in reader.fieldnames]
+            if len(normalized_headers) != len(set(normalized_headers)):
+                raise ValueError("The CSV file contains duplicate column headings.")
+            group_columns = [header for header in normalized_headers
+                             if header in {"group", "groups", "group assignment"}]
+            if len(group_columns) > 1:
+                raise ValueError("Use only one 'group', 'groups', or 'group assignment' column.")
+            required = {"username", "email"}
+            if not required.issubset(normalized_headers):
+                raise ValueError("CSV headings must include 'username' and 'email'.")
+            rows: list[dict[str, str]] = []
+            seen: set[str] = set()
+            existing = self._server_accounts()
+            for line_number, raw in enumerate(reader, start=2):
+                if None in raw:
+                    raise ValueError(f"CSV line {line_number}: row has more values than the header.")
+                row: dict[str, str] = {}
+                for key, value in raw.items():
+                    normalized = " ".join((key or "").strip().casefold().split())
+                    row[normalized] = (value or "").strip()
+                if not any(row.values()):
+                    continue
+                username = row.get("username", "")
+                if not _USER.fullmatch(username):
+                    raise ValueError(f"CSV line {line_number}: username must contain letters and numbers only.")
+                if username in seen:
+                    raise ValueError(f"CSV line {line_number}: username '{username}' appears more than once.")
+                seen.add(username)
+                email = self._email(row.get("email", ""))
+                if not email:
+                    raise ValueError(f"CSV line {line_number}: email is required.")
+                if username in db["users"] or username in existing:
+                    raise ValueError(f"CSV line {line_number}: account '{username}' already exists.")
+                row_groups_text = row.get(group_columns[0], "") if group_columns else ""
+                row_groups_text = row_groups_text or groups_text
+                row_groups = list(dict.fromkeys(
+                    part.strip() for part in re.split(r"[,;]", row_groups_text) if part.strip()))
+                missing = sorted(set(row_groups) - set(db["groups"]))
+                if missing:
+                    raise ValueError(f"CSV line {line_number}: unknown group(s): {', '.join(missing)}.")
+                row_profile = row.get("profile", "") or profile_name
+                if row_profile:
+                    self.store.load_profile(row_profile)
+                if not row_groups and not row_profile:
+                    raise ValueError(f"CSV line {line_number}: assign a group or profile in the CSV or import form.")
+                user_record = {"email": email, "groups": row_groups, "profile": row_profile}
+                resolved_profile = self._user_profile(user_record, db)
+                self._validate_client_location(resolved_profile, target)
+                password = row.get("password", "") or self._random_password()
+                if "\n" in password or "\r" in password or not password:
+                    raise ValueError(f"CSV line {line_number}: password must be a non-empty single line.")
+                first = row.get("first name", "") or username
+                last = row.get("last name", "") or username
+                if any(char in first + last for char in "\r\n"):
+                    raise ValueError(f"CSV line {line_number}: names cannot contain line breaks.")
+                rows.append({"username": username, "email": email, "password": password,
+                             "first": first, "last": last, "groups": row_groups,
+                             "profile": row_profile})
+        if not rows:
+            raise ValueError("The CSV file contains no user rows.")
+
+        outcomes: list[str] = []
+        for row in rows:
+            username, password, email = row["username"], row["password"], row["email"]
+            code, output = self._command(
+                "ecce-dataserver-adduser", "--stdin", username, row["first"], row["last"],
+                input_text=password + "\n")
+            if code:
+                outcomes.append(f"{username}: account creation failed: {output or 'unknown error'}")
+                continue
+            record = {"email": email, "groups": row["groups"], "profile": row["profile"]}
+            db["users"][username] = record
+            self._sync_group_file_access(db)
+            self.store.save(db)
+            credentials_ok, detail = self.email_user_credentials(username, email, password)
+            outcomes.append(f"{username}: credentials email " +
+                            ("sent" if credentials_ok else f"failed ({detail})"))
+            try:
+                self.deliver_user_profile(username, record, target)
+                outcomes.append(f"{username}: configuration email attempted separately")
+            except (OSError, ValueError, StoreError, ProfileError) as exc:
+                outcomes.append(f"{username}: configuration email failed ({exc})")
+        return outcomes
 
     def add_user(self) -> None:
         db = self._database()
@@ -270,6 +430,7 @@ class ServerTUI:
                 return
 
         db["users"][username] = record
+        self._sync_group_file_access(db)
         self.store.save(db)
         if email and (selected_group or profile):
             self.deliver_user_profile(username, record, client_location)
@@ -318,6 +479,9 @@ class ServerTUI:
         rc, output = self._command("ecce-dataserver-deluser", *args)
         print(output or ("User deleted." if rc == 0 else "User deletion failed."))
         if rc == 0:
+            if username in db["users"]:
+                db["users"][username]["groups"] = []
+                self._sync_group_file_access(db)
             db["users"].pop(username, None)
             self.store.save(db)
             generated_profile = self.store.root / "users" / f"{username}.json"
@@ -335,6 +499,7 @@ class ServerTUI:
             print("4. Add user to group")
             print("5. Remove user from group")
             print("6. Delete group")
+            print("7. Set group file access policy")
             print("0. Back")
             choice = input("Choice: ").strip()
             if choice == "0":
@@ -344,7 +509,9 @@ class ServerTUI:
                 if not db["groups"]:
                     print("No groups defined.")
                 for name, value in sorted(db["groups"].items()):
-                    print(f"{name}: profile {value.get('profile') or '(unassigned)'}")
+                    policy = value.get("fileAccess", "none")
+                    print(f"{name}: profile {value.get('profile') or '(unassigned)'}; "
+                          f"member file access: {policy}")
             elif choice == "2":
                 self.create_group()
             elif choice == "3":
@@ -355,6 +522,8 @@ class ServerTUI:
                 self.change_membership(add=False)
             elif choice == "6":
                 self.delete_group()
+            elif choice == "7":
+                self.set_group_file_access()
             else:
                 print("Choose one of the listed numbers.")
 
@@ -363,7 +532,7 @@ class ServerTUI:
         name = self.store.safe_name(input("Group/user-type name: ").strip())
         if name in db["groups"]:
             raise ValueError(f"Group '{name}' already exists.")
-        db["groups"][name] = {"profile": ""}
+        db["groups"][name] = {"profile": "", "fileAccess": "none"}
         self.store.save(db)
         print(f"Created group '{name}'. Assign a profile to it next.")
 
@@ -409,6 +578,7 @@ class ServerTUI:
                 raise ValueError(f"User '{username}' is not in group '{group}'.")
             memberships.remove(group)
         self._user_profile(db["users"][username], db)
+        self._sync_group_file_access(db)
         self.store.save(db)
         print(f"Updated groups for '{username}'.")
         record = db["users"][username]
@@ -428,8 +598,116 @@ class ServerTUI:
         if input(f"Delete group '{group}'? [y/N] ").strip().lower() != "y":
             return
         del db["groups"][group]
+        self._sync_group_file_access(db)
         self.store.save(db)
         print(f"Deleted group '{group}'.")
+
+    def set_group_file_access(self) -> None:
+        db = self._database()
+        group = input("Group name: ").strip()
+        if group not in db["groups"]:
+            raise ValueError(f"No group named '{group}'.")
+        print("1. No group file access")
+        print("2. Group members can read one another's files")
+        print("3. Group members can read and write one another's files")
+        choice = input("File access policy: ").strip()
+        policies = {"1": "none", "2": "read", "3": "readwrite"}
+        if choice not in policies:
+            raise ValueError("Choose policy 1, 2, or 3.")
+        db["groups"][group]["fileAccess"] = policies[choice]
+        self._sync_group_file_access(db)
+        self.store.save(db)
+        print(f"Updated file access policy for '{group}'.")
+
+    def _sync_group_file_access(self, db: dict[str, Any]) -> None:
+        """Apply group membership ACLs while retaining non-group shares."""
+        members_by_group: dict[str, list[str]] = {
+            group: [username for username, record in db["users"].items()
+                    if _USER.fullmatch(username) and group in record.get("groups", [])]
+            for group in db["groups"]
+        }
+        users_root = self.home / ".ECCE" / "dataserver" / "htdocs" / "Ecce" / "users"
+        for username, record in db["users"].items():
+            if not _USER.fullmatch(username):
+                continue
+            directory = users_root / username
+            access_file = directory / ".htaccess"
+            if not directory.is_dir():
+                continue
+            if directory.is_symlink() or access_file.is_symlink():
+                raise ValueError(f"Cannot apply group file access for '{username}': account directory is a symbolic link.")
+            current = access_file.read_text(encoding="utf-8") if access_file.exists() else ""
+            read_line = re.search(r"(?m)^#R#(.*?)#R#\s*$", current)
+            write_line = re.search(r"(?m)^#RW#(.*?)#RW#\s*$", current)
+            readers = ({user for user in read_line.group(1).split()
+                        if _USER.fullmatch(user)} if read_line else set())
+            writers = ({user for user in write_line.group(1).split()
+                        if _USER.fullmatch(user)} if write_line else {username})
+            previous = record.get("groupFileAccess", {})
+            if isinstance(previous, dict):
+                readers.difference_update(previous.get("read", []))
+                writers.difference_update(previous.get("write", []))
+
+            group_readers: set[str] = set()
+            group_writers: set[str] = set()
+            for group in record.get("groups", []):
+                details = db["groups"].get(group, {})
+                policy = details.get("fileAccess", "none")
+                peers = set(members_by_group.get(group, [])) - {username}
+                if policy in {"read", "readwrite"}:
+                    group_readers.update(peers)
+                if policy == "readwrite":
+                    group_writers.update(peers)
+            group_readers.difference_update(group_writers)
+            readers.update(group_readers)
+            writers.update(group_writers)
+            readers.discard(username)
+            writers.add(username)
+            readers.difference_update(writers)
+
+            # The markers are also read by ECCE's Access Control dialog. Keep
+            # Apache's method-level authorization in sync with those lists.
+            read_users = sorted(readers | writers | {"ecceadm"})
+            write_users = sorted(writers | {"ecceadm"})
+            auth_name = re.search(r"(?m)^AuthName\s+.*$", current)
+            realm = auth_name.group(0) if auth_name else f"AuthName Ecce-{username}"
+            contents = (
+                "# ECCE .htaccess File #\n#\n## DO NOT EDIT ## - file automatically generated\n#\n"
+                f"#R#{' '.join(sorted(readers))}#R#\n"
+                f"#RW#{' '.join(sorted(writers))}#RW#\n"
+                f"{realm}\n"
+                "<Limit OPTIONS HEAD GET PROPFIND>\n"
+                "Allow from all\n"
+                f"require user {' '.join(read_users)}\n"
+                "</Limit>\n"
+                "<Limit PUT DELETE PROPPATCH MKCOL COPY MOVE LOCK UNLOCK POST>\n"
+                "Allow from all\n"
+                f"require user {' '.join(write_users)}\n"
+                "</Limit>\n"
+            )
+            mode = stat.S_IMODE(access_file.stat().st_mode) if access_file.exists() else 0o644
+            fd, temporary = tempfile.mkstemp(prefix=".htaccess.", dir=directory)
+            try:
+                os.fchmod(fd, mode)
+                with os.fdopen(fd, "w", encoding="utf-8") as output:
+                    output.write(contents)
+                    output.flush()
+                    os.fsync(output.fileno())
+                os.replace(temporary, access_file)
+            except Exception:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                try:
+                    os.unlink(temporary)
+                except OSError:
+                    pass
+                raise
+            record["groupFileAccess"] = {
+                "read": sorted(group_readers),
+                "write": sorted(group_writers),
+            }
 
     def profiles_menu(self) -> None:
         while True:
@@ -617,6 +895,10 @@ class ServerTUI:
             print("No email address is stored; configuration was not sent.")
             return
         profile = self._user_profile(record)
+        # Each configured data-server entry in this mailed profile belongs to
+        # the selected user. The username is a login hint; no password is sent.
+        for server in profile["dataServers"]:
+            server["username"] = username
         target = client_location or input("Client location: [l]ocal to server, [r]emote: ").strip().lower()
         self._validate_client_location(profile, target)
         output = self.store.root / "users" / f"{self.store.safe_name(username)}.json"

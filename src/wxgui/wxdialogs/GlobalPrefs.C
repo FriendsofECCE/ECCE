@@ -1184,6 +1184,7 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
     server.name = row.name;
     server.url = row.address;
     server.tlsCertificatePem = readPinnedCertificate(server.url);
+    server.username = ServerList::usernameFor(ServerList::refOf(server.url));
     profile.dataServers.push_back(server);
   }
 
@@ -1334,6 +1335,7 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     server.name = profile.dataServers[i].name;
     server.address = profile.dataServers[i].url;
     server.connectAtStart = false;
+    server.username = profile.dataServers[i].username;
     string invalid = ServerList::check(server);
     if (!invalid.empty()) {
       ewxMessageDialog message(this, wxString::FromUTF8(invalid.c_str()),
@@ -1423,6 +1425,8 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
           errorDlg.ShowModal();
           return;
         }
+        if (importedServers[i].username.empty())
+          importedServers[i].username = updatedServers[j].username;
         updatedServers[j] = importedServers[i];
         replaced = true;
         break;

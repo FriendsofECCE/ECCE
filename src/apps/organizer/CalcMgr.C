@@ -4061,6 +4061,7 @@ bool CalcMgr::connectServer(const string& ref)
       name = list[i].name;
   ServerList::markAdded(ref);
   string user = ServerList::loginFor(ref), pass;
+  if (user.empty()) user = ServerList::usernameFor(ref);
   if (!WxDavAuth::askAddedLogin(ref, user, pass)) {
     setMessage("Not connected to " + name + ": the login was cancelled.",
                WxFeedback::ERROR);

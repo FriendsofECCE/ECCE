@@ -144,6 +144,11 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error)
       error = "A data server needs a name and a URL without username or password information.";
       return false;
     }
+    if (s.username.find_first_not_of(
+          "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") != string::npos) {
+      error = "A data server username may contain only letters and numbers.";
+      return false;
+    }
   }
   for (size_t i = 0; i < p.computeResources.size(); ++i) {
     const JsonConfigurationProfile::ComputeResource& r = p.computeResources[i];
@@ -288,7 +293,8 @@ bool save(const string& path, const Profile& profile, string& error)
     const DataServer& s = profile.dataServers[i];
     out << (i ? "," : "") << "\n    {\"name\":" << quote(s.name)
         << ",\"url\":" << quote(s.url)
-        << ",\"tlsCertificatePem\":" << quote(s.tlsCertificatePem) << "}";
+        << ",\"tlsCertificatePem\":" << quote(s.tlsCertificatePem)
+        << ",\"username\":" << quote(s.username) << "}";
   }
   if (!profile.dataServers.empty()) out << '\n' << "  ";
   out << "],\n  \"computeResources\": [";
@@ -407,6 +413,12 @@ bool load(const string& path, Profile& profile, string& error)
     if (!readString(item, "name", s.name) || !readString(item, "url", s.url) ||
         !readString(item, "tlsCertificatePem", s.tlsCertificatePem)) {
       error = "A data server entry is missing a required string field.";
+      return false;
+    }
+    // Older client profiles do not carry a data-server username.
+    if (item.get("username").type() != MiniJson::Null &&
+        !readString(item, "username", s.username)) {
+      error = "A data server username must be a string.";
       return false;
     }
     parsed.dataServers.push_back(s);

@@ -14,7 +14,7 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, Label, Static, TextArea
+from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, Label, Select, Static, TextArea
 
 from . import app as backend
 from .profiles import ProfileError, empty_profile, load_profile, normalize_profile, save_profile
@@ -65,6 +65,29 @@ def _server_url_with_port(url: str, port_text: str) -> str:
     return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
 
 
+def _available_codes(ecce_home: Path) -> list[str]:
+    """Read selectable job codes from the installed ECCE capability files."""
+    cap_dir = ecce_home / "data" / "client" / "cap"
+    result = []
+    if not cap_dir.is_dir():
+        return result
+    for path in sorted(cap_dir.glob("*.edml"), key=lambda item: item.stem.casefold()):
+        try:
+            root = ET.parse(path).getroot()
+        except (ET.ParseError, OSError):
+            continue
+        elements = {element.tag.rsplit("}", 1)[-1].casefold(): element
+                    for element in root.iter()}
+        if "template" not in elements or not (
+            "inputgenerator" in elements or "taskinputgenerator" in elements
+        ):
+            continue
+        name = path.stem
+        if name != "ECCE-QM":
+            result.append(name)
+    return result
+
+
 class EntryDialog(ModalScreen[Optional[dict[str, str]]]):
     """A compact, keyboard-friendly form dialog."""
 
@@ -85,8 +108,12 @@ class EntryDialog(ModalScreen[Optional[dict[str, str]]]):
                     field_id, label, placeholder = field[:3]
                     value = field[3] if len(field) > 3 else ""
                     yield Label(label, classes="field-label")
-                    yield Input(value=value, placeholder=placeholder,
-                                password=field_id.startswith("password"), id=field_id)
+                    if len(field) > 4:
+                        yield Select(field[4], value=value, prompt=placeholder,
+                                     allow_blank=False, id=field_id)
+                    else:
+                        yield Input(value=value, placeholder=placeholder,
+                                    password=field_id.startswith("password"), id=field_id)
                 for field in self.text_fields:
                     field_id, label, placeholder = field[:3]
                     value = field[3] if len(field) > 3 else ""
@@ -101,8 +128,14 @@ class EntryDialog(ModalScreen[Optional[dict[str, str]]]):
         if event.button.id == "cancel":
             self.dismiss(None)
         elif event.button.id == "save":
-            values = {field[0]: self.query_one(f"#{field[0]}", Input).value.strip()
-                      for field in self.fields}
+            values: dict[str, str] = {}
+            for field in self.fields:
+                field_id = field[0]
+                if len(field) > 4:
+                    selected = self.query_one(f"#{field_id}", Select).value
+                    values[field_id] = "" if selected == "__group_profiles__" else str(selected)
+                else:
+                    values[field_id] = self.query_one(f"#{field_id}", Input).value.strip()
             values.update({field[0]: self.query_one(f"#{field[0]}", TextArea).text
                            for field in self.text_fields})
             self.dismiss(values)
@@ -131,6 +164,29 @@ class ConfirmDialog(ModalScreen[bool]):
 
     def action_cancel(self) -> None:
         self.dismiss(False)
+
+
+class GroupPolicyDialog(ModalScreen[Optional[str]]):
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def compose(self) -> ComposeResult:
+        with Container(id="dialog"):
+            yield Label("Group file access", classes="dialog-title")
+            yield Static("Choose what members can do in one another's data folders.")
+            yield Button("No group file access", id="none")
+            yield Button("Read files", id="read")
+            yield Button("Read and write files", id="readwrite")
+            yield Button("Cancel", id="cancel")
+
+    @on(Button.Pressed)
+    def choose(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel":
+            self.dismiss(None)
+        elif event.button.id in {"none", "read", "readwrite"}:
+            self.dismiss(event.button.id)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
 
 
 class CodeSelectionDialog(ModalScreen[Optional[list[dict[str, Any]]]]):
@@ -205,6 +261,45 @@ class CodeSelectionDialog(ModalScreen[Optional[list[dict[str, Any]]]]):
             "environment": values["environment"].strip(),
         }
         self.configuring_code = None
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class JobCreationCodeSelectionDialog(ModalScreen[Optional[list[str]]]):
+    """Choose job creation codes for a client configuration profile."""
+
+    BINDINGS = [("escape", "cancel", "Close selection")]
+
+    def __init__(self, codes: list[str], selected_codes: list[str]):
+        super().__init__()
+        self.codes = codes
+        self.selected_codes = set(selected_codes)
+
+    def compose(self) -> ComposeResult:
+        with Container(id="dialog"):
+            yield Label("Choose job creation codes", classes="dialog-title")
+            yield Static("Select the codes users can choose when creating calculations.")
+            with VerticalScroll(id="form-scroll"):
+                if not self.codes:
+                    yield Static("No code definitions were found under ECCE_HOME/data/client/cap.")
+                for index, code in enumerate(self.codes):
+                    with Horizontal(classes="code-row"):
+                        yield Checkbox(code, value=code in self.selected_codes,
+                                       id=f"job-code-{index}")
+            with Horizontal(classes="actions"):
+                yield Button("Cancel", id="cancel")
+                yield Button("Done", variant="primary", id="done")
+
+    @on(Button.Pressed)
+    def button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "cancel":
+            self.dismiss(None)
+        elif event.button.id == "done":
+            self.dismiss([
+                code for index, code in enumerate(self.codes)
+                if self.query_one(f"#job-code-{index}", Checkbox).value
+            ])
 
     def action_cancel(self) -> None:
         self.dismiss(None)
@@ -617,6 +712,7 @@ class ProfileDetailScreen(Screen):
                 self.visible_entries.append(("catalog", item_id, entry))
         for button_id in ("section-servers", "section-resources", "section-codes"):
             self.query_one(f"#{button_id}", Button).variant = "primary" if button_id.endswith(self.section) else "default"
+        self.query_one("#add", Button).label = "Select codes" if self.section == "codes" else "Add entry"
 
     @on(Button.Pressed)
     def action(self, event: Button.Pressed) -> None:
@@ -640,8 +736,12 @@ class ProfileDetailScreen(Screen):
         elif self.section == "resources":
             section = "computeResources"
         else:
-            self.app.push_screen(EntryDialog("Add job creation code", [
-                ("name", "Code name", "NWChem")]), self.save_code)
+            codes = _available_codes(self.app.backend.ecce_home)
+            codes.extend(sorted(set(self.profile["jobCreationCodes"]) - set(codes),
+                                key=str.casefold))
+            self.app.push_screen(
+                JobCreationCodeSelectionDialog(codes, self.profile["jobCreationCodes"]),
+                self.save_job_creation_codes)
             return
         self.app.push_screen(CatalogScreen(section, select_mode=True), self.attach_catalog_item)
 
@@ -670,11 +770,10 @@ class ProfileDetailScreen(Screen):
         except (OSError, ValueError, ProfileError, StoreError) as exc:
             self.app.notify(str(exc), title="Could not assign catalog item", severity="error")
 
-    def save_code(self, values: dict[str, str] | None) -> None:
-        if not values:
+    def save_job_creation_codes(self, selected: list[str] | None) -> None:
+        if selected is None:
             return
-        self.profile["jobCreationCodes"].append(values["name"])
-        self.profile["jobCreationCodes"] = sorted(set(self.profile["jobCreationCodes"]))
+        self.profile["jobCreationCodes"] = sorted(set(selected), key=str.casefold)
         try:
             self.save()
         except (ValueError, ProfileError, StoreError) as exc:
@@ -830,26 +929,7 @@ class CatalogScreen(Screen):
             )
 
     def available_codes(self) -> list[str]:
-        """Read selectable job codes from the installed ECCE capability files."""
-        cap_dir = self.app.backend.ecce_home / "data" / "client" / "cap"
-        result = []
-        if not cap_dir.is_dir():
-            return result
-        for path in sorted(cap_dir.glob("*.edml"), key=lambda item: item.stem.casefold()):
-            try:
-                root = ET.parse(path).getroot()
-            except (ET.ParseError, OSError):
-                continue
-            elements = {element.tag.rsplit("}", 1)[-1].casefold(): element
-                        for element in root.iter()}
-            if "template" not in elements or not (
-                "inputgenerator" in elements or "taskinputgenerator" in elements
-            ):
-                continue
-            name = path.stem
-            if name != "ECCE-QM":
-                result.append(name)
-        return result
+        return _available_codes(self.app.backend.ecce_home)
 
     def edit_compute_details(self, item_id: str | None, old: dict[str, Any],
                              selected: list[dict[str, Any]] | None) -> None:
@@ -1009,6 +1089,9 @@ class AccessScreen(Screen):
             yield Static("ACCESS  /  USERS AND GROUPS", classes="eyebrow")
             yield Label("User and group setup", classes="page-title")
             yield Static("Create accounts, set contact details, assign groups, and map each group to a client profile.", classes="subtitle")
+            with Horizontal(classes="section-tabs"):
+                yield Button("Open user management", variant="primary", id="users-tab")
+                yield Button("Open group management", id="groups-tab")
             with Horizontal(classes="home-cards"):
                 with Vertical(classes="home-card"):
                     yield Label("Users", classes="card-title")
@@ -1025,9 +1108,9 @@ class AccessScreen(Screen):
     def action(self, event: Button.Pressed) -> None:
         if event.button.id == "back":
             self.app.pop_screen()
-        elif event.button.id == "users":
+        elif event.button.id in {"users", "users-tab"}:
             self.app.push_screen(UsersScreen())
-        elif event.button.id == "groups":
+        elif event.button.id in {"groups", "groups-tab"}:
             self.app.push_screen(GroupsScreen())
 
 
@@ -1038,15 +1121,19 @@ class UsersScreen(Screen):
         yield Header()
         with Vertical(id="workspace"):
             yield Static("ACCESS  /  USERS", classes="eyebrow")
+            with Horizontal(classes="section-tabs"):
+                yield Button("Users", variant="primary", id="manage-users-tab")
+                yield Button("Groups / user types", id="manage-groups-tab")
             yield Label("Data-server users", classes="page-title")
             yield Static("A user can use a profile assigned directly or combine the profiles assigned to their groups.", classes="subtitle")
             yield DataTable(id="users-table", cursor_type="row")
             with Horizontal(classes="toolbar"):
                 yield Button("Add user", variant="primary", id="add")
+                yield Button("Bulk import CSV", id="import-csv")
                 yield Button("Edit user / profile", id="edit")
                 yield Button("Email configuration", id="send-profile")
             with Horizontal(classes="toolbar"):
-                yield Button("Change password", id="password")
+                yield Button("Change selected user's password", variant="primary", id="password")
                 yield Button("Delete account", variant="error", id="delete")
                 yield Button("Back", id="back")
         yield Footer()
@@ -1079,28 +1166,50 @@ class UsersScreen(Screen):
         action = event.button.id
         if action == "back":
             self.app.pop_screen()
+        elif action == "manage-groups-tab":
+            self.app.pop_screen()
+            self.app.push_screen(GroupsScreen())
         elif action == "add":
+            profile_options = [("Use assigned group profile(s)", "__group_profiles__")]
+            profile_options.extend((profile, profile) for profile in sorted(
+                p.stem for p in self.app.store.profiles_dir.glob("*.json")))
             self.app.push_screen(EntryDialog("Create data-server user", [
                 ("username", "Username (letters and numbers)", "jsmith"),
                 ("first", "First name", "Jordan"), ("last", "Last name", "Smith"),
                 ("email", "Email address", "jsmith@example.org"),
                 ("groups", "Groups (comma separated)", "research"),
-                ("profile", "Client profile override (optional; blank uses groups)",
-                 ", ".join(sorted(p.stem for p in self.app.store.profiles_dir.glob("*.json"))) or "No profiles yet"),
+                ("profile", "Client configuration profile", "Choose a profile", "__group_profiles__",
+                 profile_options),
                 ("client", "Client location: local or remote", "remote", "remote"),
                 ("password", "Initial password", "Enter password"),
                 ("password_again", "Repeat password", "Repeat password")]), self.create_user)
+        elif action == "import-csv":
+            groups = ", ".join(sorted(self.app.store.load()["groups"]))
+            profiles = ", ".join(sorted(p.stem for p in self.app.store.profiles_dir.glob("*.json")))
+            self.app.push_screen(EntryDialog("Bulk import CSV (username/email required; group(s)/profile optional)", [
+                ("path", "CSV file path", "/path/to/users.csv"),
+                ("groups", "Default groups (CSV group/groups column overrides)", groups),
+                ("profile", f"Default profile (CSV profile column overrides; available: {profiles or 'none'})", "Optional; blank uses group profiles"),
+                ("client", "Client location: local or remote", "remote", "remote")]),
+                self.import_csv_users)
         elif action == "edit":
             username = self.selected_user()
             if username:
                 record = self.app.store.load()["users"].get(username, {})
                 profiles = ", ".join(sorted(p.stem for p in self.app.store.profiles_dir.glob("*.json")))
+                profile_options = [("Use assigned group profile(s)", "__group_profiles__")]
+                profile_options.extend((profile, profile) for profile in sorted(
+                    p.stem for p in self.app.store.profiles_dir.glob("*.json")))
+                current_profile = record.get("profile", "") or "__group_profiles__"
+                if current_profile != "__group_profiles__" and current_profile not in {
+                        option[1] for option in profile_options}:
+                    profile_options.append((f"{current_profile} (unavailable)", current_profile))
                 self.app.push_screen(EntryDialog("Update user details", [
                     ("email", "Email address", "jsmith@example.org", record.get("email", "")),
                     ("groups", "Groups (comma separated)", "research, teaching",
                      ",".join(record.get("groups", []))),
-                    ("profile", f"Profile override (available: {profiles or 'none'})",
-                     "Leave blank to use group profiles", record.get("profile", "")),
+                    ("profile", f"Client configuration profile (available: {profiles or 'none'})",
+                     "Choose a profile", current_profile, profile_options),
                     ("client", "Client location: local or remote", "remote", "remote")]),
                     lambda values: self.update_user(username, values))
         elif action == "password":
@@ -1128,6 +1237,20 @@ class UsersScreen(Screen):
         if missing:
             raise ValueError("Create these groups first: " + ", ".join(missing))
         return names
+
+    def import_csv_users(self, values: dict[str, str] | None) -> None:
+        if not values:
+            return
+        try:
+            results = self.app.backend.import_users_csv(
+                values["path"], values["groups"], values["profile"], values["client"])
+            self.refresh_users()
+            for result in results:
+                print(result)
+            created = sum(1 for result in results if result.endswith("configuration email attempted separately"))
+            self.app.notify(f"CSV import finished: {created} users created. Check terminal output for separate email delivery results.")
+        except (OSError, ValueError, StoreError, ProfileError) as exc:
+            self.app.notify(str(exc), title="Could not import users", severity="error")
 
     def _profile_name(self, value: str) -> str:
         name = value.strip()
@@ -1169,6 +1292,7 @@ class UsersScreen(Screen):
             record = {"email": email, "groups": groups, "profile": profile_name}
             db = self.app.store.load()
             db["users"][username] = record
+            self.app.backend._sync_group_file_access(db)
             self.app.store.save(db)
             self.refresh_users()
             if email and (groups or profile_name):
@@ -1188,13 +1312,14 @@ class UsersScreen(Screen):
             record["groups"] = self._group_names(values["groups"])
             record["profile"] = self._profile_name(values.get("profile", ""))
             db = self.app.store.load()
+            db["users"][username] = record
             if record["email"] and (record["groups"] or record["profile"]):
                 location = values["client"].strip().lower()
                 if location not in {"local", "remote"}:
                     raise ValueError("Client location must be local or remote.")
                 profile = self.app.backend._user_profile(record, db)
                 self.app.backend._validate_client_location(profile, location[0])
-            db["users"][username] = record
+            self.app.backend._sync_group_file_access(db)
             self.app.store.save(db)
             self.refresh_users()
             if record["email"] and (record["groups"] or record["profile"]):
@@ -1264,6 +1389,9 @@ class UsersScreen(Screen):
             self.app.notify(output or "Account removal failed.", severity="error")
             return
         db = self.app.store.load()
+        if username in db["users"]:
+            db["users"][username]["groups"] = []
+            self.app.backend._sync_group_file_access(db)
         db["users"].pop(username, None)
         self.app.store.save(db)
         try:
@@ -1281,18 +1409,24 @@ class GroupsScreen(Screen):
         yield Header()
         with Vertical(id="workspace"):
             yield Static("ACCESS  /  GROUPS", classes="eyebrow")
+            with Horizontal(classes="section-tabs"):
+                yield Button("User management", id="manage-users-tab")
+                yield Button("Groups / user types", variant="primary", id="manage-groups-tab")
             yield Label("Groups and user types", classes="page-title")
-            yield Static("Each group maps to one profile. Users may belong to several groups.", classes="subtitle")
+            yield Static("Manage memberships, client profiles, and file-access privileges for each group.", classes="subtitle")
             yield DataTable(id="groups-table", cursor_type="row")
             with Horizontal(classes="toolbar"):
                 yield Button("Create group", variant="primary", id="create")
+                yield Button("View / edit members", id="members")
+            with Horizontal(classes="toolbar"):
                 yield Button("Assign profile", id="assign")
+                yield Button("Edit privileges", id="policy")
                 yield Button("Delete group", variant="error", id="delete")
                 yield Button("Back", id="back")
         yield Footer()
 
     def on_mount(self) -> None:
-        self.query_one("#groups-table", DataTable).add_columns("Group", "Client profile", "Members")
+        self.query_one("#groups-table", DataTable).add_columns("Group", "Client profile", "Members", "Member file access")
         self.refresh_groups()
 
     def refresh_groups(self) -> None:
@@ -1301,7 +1435,9 @@ class GroupsScreen(Screen):
         table.clear()
         for name, details in sorted(db["groups"].items()):
             members = [user for user, record in db["users"].items() if name in record.get("groups", [])]
-            table.add_row(name, details.get("profile") or "Unassigned", str(len(members)), key=name)
+            policy = {"none": "None", "read": "Read", "readwrite": "Read/write"}.get(
+                details.get("fileAccess", "none"), "None")
+            table.add_row(name, details.get("profile") or "Unassigned", str(len(members)), policy, key=name)
 
     def selected_group(self) -> str | None:
         table = self.query_one("#groups-table", DataTable)
@@ -1312,6 +1448,9 @@ class GroupsScreen(Screen):
         action = event.button.id
         if action == "back":
             self.app.pop_screen()
+        elif action == "manage-users-tab":
+            self.app.pop_screen()
+            self.app.push_screen(UsersScreen())
         elif action == "create":
             self.app.push_screen(EntryDialog("Create group / user type", [
                 ("name", "Group name", "research")]), self.create_group)
@@ -1322,6 +1461,15 @@ class GroupsScreen(Screen):
                 self.app.push_screen(EntryDialog("Assign a client profile", [
                     ("profile", f"Profile name (available: {profiles or 'none'})", "research-team")]),
                     lambda values: self.assign_profile(name, values))
+        elif action == "policy":
+            name = self.selected_group()
+            if name:
+                self.app.push_screen(GroupPolicyDialog(),
+                                     lambda policy: self.set_file_access(name, policy))
+        elif action == "members":
+            name = self.selected_group()
+            if name:
+                self.app.push_screen(GroupMembersScreen(name))
         elif action == "delete":
             name = self.selected_group()
             if name:
@@ -1336,12 +1484,29 @@ class GroupsScreen(Screen):
             db = self.app.store.load()
             if name in db["groups"]:
                 raise ValueError(f"Group '{name}' already exists.")
-            db["groups"][name] = {"profile": ""}
+            db["groups"][name] = {"profile": "", "fileAccess": "none"}
             self.app.store.save(db)
             self.refresh_groups()
             self.app.notify(f"Created group '{name}'.")
         except (ValueError, StoreError) as exc:
             self.app.notify(str(exc), title="Could not create group", severity="error")
+
+    def set_file_access(self, name: str, policy: str | None) -> None:
+        if not policy:
+            return
+        try:
+            db = self.app.store.load()
+            if name not in db["groups"]:
+                raise ValueError(f"No group named '{name}'.")
+            db["groups"][name]["fileAccess"] = policy
+            self.app.backend._sync_group_file_access(db)
+            self.app.store.save(db)
+            self.refresh_groups()
+            label = {"none": "no group file access", "read": "read access",
+                     "readwrite": "read and write access"}[policy]
+            self.app.notify(f"Set '{name}' to {label} for members' data folders.")
+        except (OSError, ValueError, StoreError) as exc:
+            self.app.notify(str(exc), title="Could not update group file access", severity="error")
 
     def assign_profile(self, name: str, values: dict[str, str] | None) -> None:
         if not values:
@@ -1372,6 +1537,83 @@ class GroupsScreen(Screen):
         self.app.store.save(db)
         self.refresh_groups()
         self.app.notify(f"Deleted group '{name}'.")
+
+
+class GroupMembersScreen(Screen):
+    BINDINGS = [("escape", "app.pop_screen", "Back")]
+
+    def __init__(self, group_name: str):
+        super().__init__()
+        self.group_name = group_name
+
+    def compose(self) -> ComposeResult:
+        yield Header()
+        with Vertical(id="workspace"):
+            yield Static("ACCESS  /  GROUPS  /  MEMBERS", classes="eyebrow")
+            yield Label(f"Members of {self.group_name}", classes="page-title")
+            yield Static("Select an account to add it to or remove it from this group.", classes="subtitle")
+            yield DataTable(id="members-table", cursor_type="row")
+            with Horizontal(classes="toolbar"):
+                yield Button("Add selected user", variant="primary", id="add-member")
+                yield Button("Remove selected user", variant="error", id="remove-member")
+                yield Button("Back to groups", id="back")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        self.query_one("#members-table", DataTable).add_columns("Username", "Email", "Membership")
+        self.refresh_members()
+
+    def refresh_members(self) -> None:
+        db = self.app.store.load()
+        table = self.query_one("#members-table", DataTable)
+        table.clear()
+        for username in sorted(self.app.backend._server_accounts()):
+            record = db["users"].get(username, {})
+            assigned = self.group_name in record.get("groups", [])
+            table.add_row(username, record.get("email") or "—",
+                          "Member" if assigned else "Not a member", key=username)
+
+    def selected_user(self) -> str | None:
+        table = self.query_one("#members-table", DataTable)
+        return str(table.get_row_at(table.cursor_row)[0]) if table.row_count else None
+
+    @on(Button.Pressed)
+    def action(self, event: Button.Pressed) -> None:
+        if event.button.id == "back":
+            self.app.pop_screen()
+        elif event.button.id == "add-member":
+            self.update_membership(add=True)
+        elif event.button.id == "remove-member":
+            self.update_membership(add=False)
+
+    def update_membership(self, *, add: bool) -> None:
+        username = self.selected_user()
+        if not username:
+            self.app.notify("Select a user first.", severity="warning")
+            return
+        try:
+            db = self.app.store.load()
+            if self.group_name not in db["groups"]:
+                raise ValueError(f"No group named '{self.group_name}'.")
+            record = db["users"].setdefault(
+                username, {"email": "", "groups": [], "profile": ""})
+            memberships = record.setdefault("groups", [])
+            if add:
+                if self.group_name in memberships:
+                    self.app.notify(f"'{username}' is already a member of '{self.group_name}'.", severity="warning")
+                    return
+                memberships.append(self.group_name)
+            else:
+                if self.group_name not in memberships:
+                    self.app.notify(f"'{username}' is not a member of '{self.group_name}'.", severity="warning")
+                    return
+                memberships.remove(self.group_name)
+            self.app.backend._sync_group_file_access(db)
+            self.app.store.save(db)
+            self.refresh_members()
+            self.app.notify(f"Updated '{username}' in group '{self.group_name}'.")
+        except (OSError, ValueError, StoreError) as exc:
+            self.app.notify(str(exc), title="Could not update group members", severity="error")
 
 
 class ServerAdminApp(App):

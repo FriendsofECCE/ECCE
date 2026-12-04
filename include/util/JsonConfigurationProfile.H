@@ -11,6 +11,7 @@ struct DataServer {
   std::string name;
   std::string url;
   std::string tlsCertificatePem;
+  std::string username;
 };
 
 struct Code {
