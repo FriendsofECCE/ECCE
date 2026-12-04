@@ -149,7 +149,8 @@ def run(script, files, param_name, values):
         env.update(HOME=work, ECCE_REALUSERHOME=work)
         env['PERL5LIB'] = str(script.parent) + os.pathsep + env.get('PERL5LIB', '')
         if script.name == 'ai.vina':
-            env['ECCE_DOCKSPLIT'] = str(REPO / 'build-cmake/ecce-docksplit')
+            # ctest passes the built tool; a tree built elsewhere has no build-cmake/.
+            env.setdefault('ECCE_DOCKSPLIT', str(REPO / 'build-cmake/ecce-docksplit'))
         for key in ('ECCE_AI_DEBUG', 'ECCEQM_EXTRA'):
             env.pop(key, None)
         result = subprocess.run(command, cwd=work, env=env, stdout=subprocess.PIPE,
