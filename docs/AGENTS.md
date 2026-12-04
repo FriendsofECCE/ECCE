@@ -193,15 +193,21 @@ and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names the original
 
 ## Job submission generator byte parity
 
-`scripts/gensub.py` is the unwired stage A Python port; production callers
-still run the Perl `scripts/gensub`. Run
-`ctest --test-dir build-cmake -R '^gensub_parity$' --output-on-failure`.
-`tests/parsers/gensub_parity_test.py` checks options, configuration layers,
-shell helpers and Gaussian, NWChem, NWChemMD, ORCA and ECCE-QM generation
-against `tests/parsers/gensub_stage_a.json`, captured from the original Perl.
-`--capture DIR` retains both runs for byte comparison. `--record --golden FILE`
-regenerates answers from the unchanged Perl, and also checks the Python;
-recording fails if any case differs. No calculation or job is launched.
+`scripts/gensub.py` is the unwired Python 3 port through stages A/B/C.
+Production callers still run the Perl `scripts/gensub`; the cutover awaits
+the complete frozen-oracle replay and caller integration tests.
+Run `srun -c 3 ctest --test-dir build-cmake -R '^gensub_parity$' --output-on-failure`.
+`tests/parsers/gensub_parity_test.py` checks all three stages: configuration,
+queues and shell helpers; Gaussian, NWChem, ORCA and ECCE-QM; GROMACS, MOPAC,
+xTB, CREST, Vina and MLP; Quantum ESPRESSO, CP2K and GAMESS.
+`gensub_stage_a.json`, `gensub_stage_b.json` and `gensub_stage_c.json` are byte
+goldens captured from the frozen original `tests/parsers/gensub.original.pl`.
+`--stage A|B|C|AB|ABC` selects the stages (default ABC); `--capture DIR`
+retains both runs for byte comparison. `--record --stage C --golden FILE`
+regenerates one stage from the frozen Perl, and also checks the Python;
+recording fails if any case differs or the Perl blob changed.
+No calculation or job is launched. The frozen Perl is the test oracle. The staged generator reuses the
+Python helpers; production Perl still uses its existing helpers.
 
 ## Reading final periodic stress
 

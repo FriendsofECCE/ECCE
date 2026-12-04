@@ -137,6 +137,35 @@ open(my $oh, ">", $dst) or exit 1;
 print $oh @o, "%moinp \"$gbw\"\n* xyzfile $chg $mult $xyz\n";
 """
 
+QE_RESTART = r"""
+qePrefix=$(sed -n "s/^[[:space:]]*prefix[[:space:]]*=[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" "$qeInput" | head -n 1)
+qeOutdir=$(sed -n "s/^[[:space:]]*outdir[[:space:]]*=[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" "$qeInput" | head -n 1)
+qeSave="$qeOutdir/$qePrefix.save"
+rm -f qe.qesave
+if [ -f guess.qesavein ] && grep -qi "startingpot[[:space:]]*=[[:space:]]*['\"]file['\"]" "$qeInput"; then
+  mkdir -p "$qeSave" || exit 1
+  for qeMember in charge-density.dat data-file-schema.xml; do
+    if ! tar -xOf guess.qesavein "$qeMember" > "$qeSave/$qeMember"; then
+      echo "Cannot unpack Quantum ESPRESSO starting density" >&2
+      exit 1
+    fi
+  done
+  # PAW pseudopotentials restart from paw.txt (the becsum) as well.
+  if tar -tf guess.qesavein 2>/dev/null | grep -qx "paw.txt"; then
+    tar -xOf guess.qesavein paw.txt > "$qeSave/paw.txt" || exit 1
+  fi
+fi
+"""
+QE_SAVE = r"""
+qeStatus=$?
+if [ "$qeStatus" -eq 0 ] && [ -s "$qeSave/charge-density.dat" ] && [ -s "$qeSave/data-file-schema.xml" ]; then
+  qeMembers="charge-density.dat data-file-schema.xml"
+  [ -s "$qeSave/paw.txt" ] && qeMembers="$qeMembers paw.txt"
+  tar -cf qe.qesave -C "$qeSave" $qeMembers || rm -f qe.qesave
+fi
+(exit "$qeStatus")
+"""
+
 
 def read(path):
     # Latin-1 is a reversible byte view for the shared shell-snippet helper.
@@ -2072,6 +2101,135 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             retval += self.t('"$mlp" ecce-mlp.py @inFile@ > @outFile@ 2>&1\n')
         return retval
 
+
+    ###########################################################################
+    # Quantum ESPRESSO (pw.x), phase 1 -- see docs/QE_ROADMAP.md.
+    #
+    # The sub name is not a free choice: the dispatcher above does
+    #   $fct = $lccode; $fct =~ s/-//g; eval "&$fct()"
+    # with $lccode = lc($applicationType), so this sub's name has to be
+    # exactly lc("QuantumESPRESSO") = "quantumespresso".  Both
+    # data/client/config/ResourceDescriptor.xml and ...Rxn.xml declare
+    # applicationType="QuantumESPRESSO" for qe_es, and $::config{$::lccode}
+    # (the machine-registration path key) is "quantumespresso" as a
+    # consequence, so the spelling is deliberately unhyphenated in all three
+    # places.  A hyphenated "Quantum-ESPRESSO" would reach this same sub (the
+    # dispatcher strips hyphens) but would look the binary path up under a
+    # DIFFERENT config key, which is exactly the kind of mismatch that fails
+    # only once a real machine is registered.
+    #
+    # Two notes on how pw.x is run:
+    #
+    #   * "-in <file>" (its own flag), not "< file" and not a bare argument.
+    #     pw.x writes its whole report to stdout, so the output redirect is
+    #     what produces the file QuantumESPRESSO.edml declares.  This is why
+    #     no symlink dance like MOPAC's is needed here.
+    #
+    #   * MPI: pw.x is a plain MPI program (unlike ORCA, which launches
+    #     mpirun itself from a %pal block in the input file), so wrapping it
+    #     in "mpirun -np N" is the correct and only way to parallelize it.
+    #     No "-nk" pool count is emitted: -nk must divide the process count
+    #     exactly or pw.x aborts at startup, and choosing it well needs the
+    #     k-point count, which is not known here.  Serial and plain-MPI both
+    #     verified against the real Quantum ESPRESSO 6.7 at /usr/bin/pw.x.
+    ###########################################################################
+    def quantumespresso(self):
+        pw = self.config[self.v['lccode']]
+        if pw == '':
+            self.fail('Path for Quantum ESPRESSO not found', 2800)
+        cmd = self.userCmd('quantumespressocommand')
+        retval = self.pathVar('pw', pw, 'ECCE_PWSCF')
+        retval += self.t('echo "Using Quantum ESPRESSO path: $pw" >> @logfile@\n')
+        # ai.qe writes the client's pseudopotential folder into pseudo_dir; on a
+        # cluster the same files live elsewhere, named by the code's
+        # ESPRESSO_PSEUDO setting, which then wins.
+        retval += self.t("if [ -n \"${ESPRESSO_PSEUDO:-}\" ]; then\n"
+                         "  sed \"s|^[[:space:]]*pseudo_dir[[:space:]]*=.*|  pseudo_dir = '$ESPRESSO_PSEUDO/'|\" "
+                         "@inFile@ > @inFile@.ecce && mv @inFile@.ecce @inFile@\n"
+                         "  echo \"pseudo_dir set to $ESPRESSO_PSEUDO\" >> @logfile@\nfi\n")
+        # Read the staged deck after launchpp has resolved its scratch directory.
+        # Archive members have fixed names: never extract paths supplied by a tar.
+        retval += 'qeInput='+self.shWord(self.v['inFile'])+'\n'
+        retval += QE_RESTART
+        if cmd != '':
+            retval += cmd+'\n'
+        elif number(pstr(self.v['totalprocs'])) <= 1:
+            retval += self.t('"$pw" -in @inFile@ > @outFile@ 2>&1\n')
+        else:
+            retval += self.t('\n@CC@ - pw.x is a plain MPI program; mpirun wraps it.\n'
+                             'mpirun -np @totalprocs@ "$pw" -in @inFile@ > @outFile@ 2>&1 < /dev/null\n')
+        return retval+QE_SAVE
+
+    ###########################################################################
+    # CP2K.  The sub name is lc(applicationType) of cp2k_es; the CONFIG key is
+    # "cp2k" for the path of cp2k.psmp (MPI + OpenMP), cp2k.popt (MPI) or
+    # cp2k.ssmp / cp2k.sopt (one process, threads).
+    #
+    # cp2k writes its report to stdout and its restart, wavefunction and
+    # trajectory files (<project>-pos-1.xyz, ...) into the run directory.  An MPI
+    # build gets one rank per process and one OpenMP thread each unless the
+    # user's CONFIG or environment says otherwise; a threads-only build gets
+    # the process count as threads, since mpirun would start it N times.
+    ###########################################################################
+    def cp2k(self):
+        cp2k = self.config[self.v['lccode']]
+        if cp2k == '':
+            self.fail('Path for CP2K not found', 2876)
+        cmd = self.userCmd('cp2kcommand')
+        # Threads need the OpenMP build; swap the MPI-only suffix.
+        if number(pstr(self.v['threads'])) > 1:
+            cp2k = re.sub(r'\.popt$', '.psmp', cp2k)
+        retval = self.pathVar('cp2k', cp2k, 'ECCE_CP2K')
+        retval += self.t('echo "Using CP2K path: $cp2k" >> @logfile@\n')
+        if cmd != '':
+            retval += cmd+'\n'
+        elif number(pstr(self.v['mpiRanks'])) <= 1 and number(pstr(self.v['threads'])) <= 1:
+            retval += self.t('"$cp2k" -i @inFile@ > @outFile@ 2>&1\n')
+        else:
+            retval += self.t('\n@CC@ - a threads-only build (ssmp, sopt) runs once with\n'
+                             '@CC@ - @totalprocs@ threads; an MPI build is wrapped in mpirun.\n'
+                             'case "$cp2k" in\n'
+                             '  *.ssmp|*.sopt)\n'
+                             '    OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n'
+                             '    "$cp2k" -i @inFile@ > @outFile@ 2>&1 ;;\n'
+                             '  *)\n'
+                             '    OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}; export OMP_NUM_THREADS\n'
+                             '    mpirun -np @mpiRanks@ "$cp2k" -i @inFile@ > @outFile@ 2>&1 < /dev/null ;;\n'
+                             'esac\n')
+        return retval
+
+    def gamessuk(self):
+        gamessuk = self.config[self.v['lccode']]
+        if gamessuk == '':
+            self.fail('Path for GAMESS-UK not found', 2910)
+        cmd = self.userCmd('gamess-ukcommand')
+        # The environment must still allow the user to override the path.
+        retval = self.pathVar('gamessuk', gamessuk, 'ECCE_GAMESSUK')
+        retval += self.t('echo "Using GAMESS-UK path: $gamessuk" >> @logfile@\n')
+        if cmd != '':
+            retval += cmd+'\n'
+        elif number(pstr(self.v['totalprocs'])) <= 1:
+            retval += self.t('"$gamessuk" @inFile@ > @outFile@ 2>&1\n')
+        return retval
+
+    ###########################################################################
+    # Description
+    #   GAMESS
+    ###########################################################################
+    def gamessus(self):
+        gamess = self.config[self.v['lccode']]
+        if gamess == '':
+            self.fail('Path for GAMESS not found', 2936)
+        cmd = self.userCmd('gamess-uscommand')
+        # The environment must still allow the user to override the path.
+        retval = self.pathVar('gamess', gamess, 'ECCE_GAMESS')
+        retval += self.t('echo "Using gamess path: $gamess" >> @logfile@\n')
+        if cmd != '':
+            retval += cmd+'\n'
+        elif number(pstr(self.v['totalprocs'])) <= 1:
+            retval += self.t('"$gamess" @inFile@ > @outFile@ 2>&1\n')
+        return retval
+
     def ionAwk(self):
         from gmx_ions import FAMILIES
         setup = ''
@@ -2286,8 +2444,9 @@ END {
             self.emit(self.shSnippet(fct,self.config[fct])+'\n')
         else:
             fct = self.v['lccode'].replace('-','')
-            if fct not in ('gaussian98','gaussian16','gaussian09','gaussian03','nwchem','nwchemmd','orca','ecceqm','gromacs','mopac','xtb','crest','vina','mlp'):
-                self.fail('Code '+self.v['code']+' is not ported in stages A/B\n')
+            if fct not in ('gaussian98','gaussian16','gaussian09','gaussian03','nwchem','nwchemmd','orca','ecceqm','gromacs','mopac','xtb','crest','vina','mlp','quantumespresso','cp2k','gamessuk','gamessus'):
+                # Unregistered code names retain the original dispatch diagnostic.
+                self.fail('Missing function '+fct+' because Undefined subroutine &main::'+fct+' called at (eval 5) line 1.\n')
             self.code_function = fct
             out = getattr(self,fct)()
             self.code_function = ''

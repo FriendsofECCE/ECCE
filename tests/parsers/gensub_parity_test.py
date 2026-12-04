@@ -2,7 +2,7 @@
 """Replay staged job generators against byte goldens from the original Perl.
 
 --capture DIR retains both runs for cmp/sha256sum. --record regenerates the
-JSON using the unchanged scripts/gensub; it never learns from the Python.
+JSON using the frozen original Perl; it never learns from the Python.
 """
 import argparse
 import base64
@@ -17,6 +17,8 @@ import tempfile
 REPO = Path(__file__).resolve().parents[2]
 GOLDEN = Path(__file__).with_name('gensub_stage_a.json')
 ORACLE_BLOB = 'e85d2a25412f30553166795ed589b78367918c8b'
+ORACLE = Path(__file__).resolve().with_name('gensub.original.pl')
+STAGE_C_CODES = ('QuantumESPRESSO', 'CP2K', 'GAMESS-UK', 'GAMESS-US')
 STAGE_B_CODES = ('GROMACS', 'MOPAC', 'xTB', 'CREST', 'Vina', 'MLP')
 CODES = ('Gaussian-98', 'Gaussian-16', 'Gaussian-09', 'Gaussian-03',
          'NWChem', 'NWChemMD', 'ORCA', 'ECCE-QM')
@@ -26,7 +28,7 @@ def encoded(data):
     return base64.b64encode(data).decode('ascii')
 
 
-def cases(stage='AB'):
+def cases(stage='ABC'):
     result = []
     def add(name, code='NWChem', extra=(), config=b'', deck=b'', env=None, files=None, argv=None):
         params = ['-H host', '-Q Shell', '-c '+code, '-n 1', '-N 1', '-r /qtest/run',
@@ -231,7 +233,68 @@ def cases(stage='AB'):
              files={'gromacs.mdp':proc.stdout,'model.xml':model})
     print('INPUTS umbrella decks through md.gmxtask -> ai.gromacs: 2')
 
-    return [c for c in a_cases+result if c['stage'] in stage]
+    b_cases = result
+    result = []
+    def cadd(name, code='QuantumESPRESSO', **kwargs):
+        c = add('C-'+name, code, **kwargs)
+        c['stage'] = 'C'
+        c['config'] = b''.join((key+': /codes/exe\n').encode() for key in STAGE_C_CODES)+c['config']
+        return c
+    for code in STAGE_C_CODES:
+        for variant, extra, config in [
+            ('serial', [], b''),
+            ('mpi', ['-n 8','-N 2'], b''),
+            ('hybrid', ['-n 8','-N 2','-K 2'], b''),
+            ('threads', ['-n 1','-K 4'], b''),
+            ('command', [], (code+'Command { echo raw \xff }\n').encode('latin-1')),
+            ('mpi-command', ['-n 8','-K 2'], (code+'Command { echo override }\n').encode()),
+            ('path', [], (code+": /opt/Codes With 'Quote'/exe\n").encode()),
+            ('missing', [], (code+': -\n').encode()),
+            ('empty', [], (code+': \n').encode()),
+            ('raw', ['-i raw-\xff.in','-o output-\xff.out'], b''),
+            ('nbsp', ['-n \xc2\xa03'], b''),
+            ('numeric-prefix', ['-n 3x'], b''),
+            ('zero', ['-n 0'], b''),
+            ('negative', ['-n -2'], b''),
+            ('huge', ['-n 1e20'], b''),
+            ('nan', ['-n NaN'], b''),
+        ]:
+            cadd(code+'-'+variant,code,extra=extra,config=config)
+        for label, deck in [('empty',b''),('byte',b'\xff'),('nbsp',b'\xc2\xa03'),('bad-number',b'3x'),('truncated',b'&control\n prefix =')]:
+            cadd(code+'-input-'+label,code,deck=deck)
+        for manager in ('Shell','Slurm','PBS','SGE','LSF','Moab','HTCondor','NQS','NQE','Maui','Silver'):
+            cadd(code+'-queue-'+manager,code,extra=['-Q '+manager,'-q debug','-a allocation','-m 2000','-n 8','-N 2','-K 2','-T 26:02:03','-w 26:02'])
+        cadd(code+'-modules',code,config=(code+'Modules { alpha\n beta }\n'+code+'Environment { RAW \xff }\n'+code+'_setup { echo before }\n'+code+'_wrapup { echo after }\n').encode('latin-1'))
+    for code in ('AMICA','Unknown'):
+        cadd('unsupported-'+code,code,argv=['-p','params'])
+    for suffix in ('popt','psmp','ssmp','sopt','popt\n'):
+        for n,k in [('1','1'),('8','1'),('8','2'),('1','4')]:
+            cadd('cp2k-suffix-'+repr(suffix)+'-'+n+'-'+k,'CP2K',extra=['-n '+n,'-K '+k],config=('CP2K: /codes/cp2k.'+suffix+'\n').encode())
+    for path in ('ordinary.pwin', "quote'input.pwin", '~/input file.pwin', 'raw-\xff.pwin'):
+        cadd('qe-input-'+str(len(result)),extra=['-i '+path])
+    for meta in sorted((REPO/'data/client/examples').rglob('.ecce-meta')):
+        props = {}
+        for line in meta.read_bytes().split(b'\n'):
+            if b'\t\t' in line:
+                key,value=line.split(b'\t\t',1)
+                props[key.rsplit(b':',1)[-1].decode('latin-1')]=value.decode('latin-1')
+        code=props.get('application')
+        if 'launch_machine' not in props or code not in STAGE_C_CODES:
+            continue
+        extra=[]
+        for key,opt in [('launch_machine','H'),('launch_queue','q'),('launch_nodes','N'),('launch_totalprocs','n'),('launch_threads','K'),('launch_maxmemory','m'),('launch_rundir','r'),('launch_scratchdir','s'),('launch_account','a')]:
+            if key in props: extra.append('-'+opt+' '+props[key])
+        cadd('stored-'+str(meta.relative_to(REPO)),code,extra=extra)
+        cadd('stored-defaults-'+str(meta.relative_to(REPO)),code,extra=[line for line in extra if not line.startswith(('-n ', '-N ', '-K ', '-r '))])
+    print('INPUTS stage C stored launches: %d' % sum(c['name'].startswith('C-stored-data/') for c in result))
+    suffixes={'.pwin':'QuantumESPRESSO','.cp2kin':'CP2K','.gukin':'GAMESS-UK','.gmsin':'GAMESS-US'}
+    for directory in ('tests','data/client/examples'):
+        for path in sorted((REPO/directory).rglob('*')):
+            if path.is_file() and path.suffix in suffixes:
+                cadd('deck-'+str(path.relative_to(REPO)),suffixes[path.suffix],deck=path.read_bytes(),extra=['-i input'+path.suffix],files={'input'+path.suffix:path.read_bytes()})
+    print('INPUTS stage C fixture/example decks: %d' % sum(c['name'].startswith('C-deck-') for c in result))
+
+    return [c for c in a_cases+b_cases+result if c['stage'] in stage]
 
 
 def snapshot(work):
@@ -239,7 +302,7 @@ def snapshot(work):
             for p in work.rglob('*') if p.is_file() and not p.is_symlink()}
 
 
-def run(case, script, work):
+def run(case, script, work, perl=False):
     work.mkdir(parents=True)
     files = {'home/siteconfig/Machines':b'host\thost\tUNSPECIFIED\tUNSPECIFIED\tUNSPECIFIED\n',
              'home/siteconfig/submit.site': (REPO/'siteconfig/submit.site').read_bytes(),
@@ -268,7 +331,8 @@ def run(case, script, work):
     env.update(HOME=str(work/'user'),ECCE_HOME='home',ECCE_REALUSERHOME='user',LC_ALL='C',
                PATH=str(work/'bin')+os.pathsep+os.environ['PATH'])
     env.update(case['env'])
-    command = ['perl','gensub'] if script.suffix != '.py' else [sys.executable,'gensub']
+    env['PERL5LIB'] = str(REPO/'scripts')
+    command = ['perl','gensub'] if perl or script == ORACLE else [sys.executable,'gensub']
     proc = subprocess.run(command+case['argv'], cwd=str(work),env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
     after = snapshot(work)
     outputs = {name:[encoded(data),mode] for name,(data,mode) in after.items() if before.get(name)!=(data,mode)}
@@ -283,21 +347,21 @@ def main():
         print('SKIP gensub parity uses POSIX shell fixtures and symlinks')
         return 77
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--stage',choices=['A','B','AB'],default='AB')
+    parser.add_argument('--stage',choices=['A','B','C','AB','ABC'],default='ABC')
     parser.add_argument('--record',action='store_true')
     parser.add_argument('--capture',type=Path)
     parser.add_argument('--golden',type=Path,default=None)
     parser.add_argument('--only',default='')
     args=parser.parse_args()
-    if args.record and args.stage == 'AB':
+    if args.record and len(args.stage) != 1:
         raise RuntimeError('Record one stage at a time')
-    golden = args.golden or (GOLDEN if args.stage == 'A' else GOLDEN.with_name('gensub_stage_b.json'))
+    golden = args.golden or GOLDEN.with_name('gensub_stage_'+args.stage.lower()+'.json')
     if args.record or args.capture:
-        source = (REPO/'scripts/gensub').read_bytes()
+        source = ORACLE.read_bytes()
         blob = hashlib.sha1(b'blob '+str(len(source)).encode()+b'\0'+source).hexdigest()
         if blob != ORACLE_BLOB:
             raise RuntimeError('Perl oracle is not the frozen origin/main blob: '+blob)
-    if args.record and args.only and golden in (GOLDEN, GOLDEN.with_name('gensub_stage_b.json')):
+    if args.record and args.only and golden in [GOLDEN.with_name('gensub_stage_'+stage.lower()+'.json') for stage in 'ABC']:
         raise RuntimeError('A partial capture needs a separate --golden file')
     os.umask(0o022)
     allcases=[c for c in cases(args.stage) if args.only in c['name']]
@@ -305,9 +369,13 @@ def main():
         raise RuntimeError('No matching cases')
     if len({c['name'] for c in allcases}) != len(allcases):
         raise RuntimeError('Duplicate case names')
-    expected={} if args.record else json.loads(golden.read_text())
-    if args.stage == 'AB' and args.golden is None:
-        expected.update(json.loads(GOLDEN.read_text()))
+    expected={}
+    if not args.record:
+        if args.golden:
+            expected.update(json.loads(golden.read_text()))
+        else:
+            for stage in args.stage:
+                expected.update(json.loads(GOLDEN.with_name('gensub_stage_'+stage.lower()+'.json').read_text()))
     if not args.record and not args.only and set(expected) != {c['name'] for c in allcases}:
         raise RuntimeError('Golden cases do not match the nonempty input inventory')
     actual={}
@@ -320,9 +388,17 @@ def main():
             (base/'inventory.json').write_text(json.dumps({('%04d'%i):c['name'] for i,c in enumerate(allcases)},indent=2)+'\n')
         else:
             base=Path(tmp)
+        if args.record or args.capture:
+            # FindBin-relative helpers need the original script-directory layout.
+            oracle_dir = base/'oracle'
+            oracle_dir.mkdir()
+            oracle_script = oracle_dir/'gensub'
+            oracle_script.write_bytes(ORACLE.read_bytes())
+            (oracle_dir/'parsers').symlink_to(REPO/'scripts/parsers', target_is_directory=True)
+            (oracle_dir/'CshToSh.pm').symlink_to(REPO/'scripts/CshToSh.pm')
         for i,case in enumerate(allcases):
             label='%04d'%i
-            oracle=run(case,REPO/'scripts/gensub',base/label/'perl') if args.record or args.capture else None
+            oracle=run(case,oracle_script,base/label/'perl',perl=True) if args.record or args.capture else None
             got=run(case,REPO/'scripts/gensub.py',base/label/'python')
             want=oracle if args.record else expected.get(case['name'])
             if oracle is not None and not args.record and oracle != want:
