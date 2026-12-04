@@ -27,7 +27,7 @@ import run_tests  # noqa: E402
 import progress_box_test as pb  # noqa: E402
 import one_process_test as op   # noqa: E402
 
-DELAY = 3
+DELAY = 1
 failures = []
 
 
@@ -86,7 +86,7 @@ def run(display):
             append("setup launch go", 2)
             append("tabclose 1", 2)
             append("tabs", 1)
-            time.sleep(DELAY * 12)
+            time.sleep(60)
             append("tabs", 2)
             append("close", 3)
             append("answer", 3)
