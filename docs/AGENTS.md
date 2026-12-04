@@ -159,7 +159,8 @@ their existing identifier filtering and 40-character limit. Regression test:
 
 ## Input generator byte parity
 
-`ai.xtb`, `ai.crest`, `ai.mlp`, `ai.mopac`, `ai.orca` and `ai.ecceqm` run with Python 3 through
+`ai.xtb`, `ai.crest`, `ai.mlp`, `ai.mopac`, `ai.orca`, `ai.ecceqm`, `ai.gromacs`
+and `ai.cp2k` run with Python 3 through
 their shebangs. They share `scripts/parsers/ai_common.py` for dictionary,
 fragment and `##tag##` handling. Dictionary and template passthrough values
 remain bytes, including non-UTF-8 data. `ECCE_AI_DEBUG=1` retains the dictionary
@@ -190,6 +191,19 @@ without overwriting the checked-in answer when FILE is supplied; `--artifacts
 DIR` retains all bytes. `parsers_ai_cpfrag` checks `cpfrag.py` fragment plans
 and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names the original
 `cpfrag.pl`. Keep `cpfrag.pl` for the generators still using Perl.
+
+GROMACS and CP2K parity is registered as `parsers_ai_gromacs` and
+`parsers_ai_cp2k`. Run `ctest --test-dir build-cmake -R
+'^parsers_ai_(gromacs|cp2k)$' --output-on-failure`.
+`tests/parsers/ai_misc2_test.py --code gromacs` (or `--code cp2k`) replays the explicit
+`fixtures/ai-<code>.json` corpus against SHA-256 answers in
+`expected/ai-<code>.json`, captured from the original Perl. Every written file,
+stdout, stderr and status is compared. `--capture-perl DIR --golden FILE`
+captures original Perl answers; `--artifacts DIR` retains the bytes for `cmp`.
+GROMACS includes XML models through `md.gmxtask`, including fixed-reference,
+zero-rate umbrella windows. Its dictionary keeps embedded colons and `!`,
+and its tags replace whole lines; these differences use the shared helper's
+GROMACS dialect.
 
 ## Reading final periodic stress
 
