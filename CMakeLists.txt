@@ -3657,6 +3657,8 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dialogs/run_tests.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/dialogs)
+  set_tests_properties(dialogs PROPERTIES
+                       ENVIRONMENT "ECCE_DOCKSPLIT=$<TARGET_FILE:ecce-docksplit>")
 
   add_test(NAME details_unit COMMAND details_unit_test
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/details)

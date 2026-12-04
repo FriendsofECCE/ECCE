@@ -2,23 +2,10 @@
 """
 ECCE code-registration dialog suite.
 
-Runs the real ``scripts/codereg`` dialogs headlessly, in every theory
-category their ``.edml`` declares, and diffs what each dialog OFFERS against
-what the matching ``ai.<code>`` generator RECOGNISES.
-
-Why
----
-A combo list in ``*theory.py`` and the ``eq "..."`` cases in ``ai.<code>``
-are two hand-maintained copies of one list, and every translator ends in
-``else { $result = ""; }``.  When they drift, the generated ``##token##``
-line is deleted and **the job runs without the setting the user picked** --
-no error, no warning, nothing in the log.  Nine instances were found by eye
-in one afternoon (2026-09-21); this finds them mechanically, in both
-directions, and keeps them found.
-
-It also exercises something nothing else does: whether each dialog can be
-constructed at all.  Two dialogs that raise during construction -- and so
-cannot be opened by a user either -- were found the first time this ran.
+Runs the real dialogs and generators. A dialog choice is UNMAPPED when
+its deck and stderr are byte-identical to those for a nonsense sentinel,
+in every panel context tried. This catches silently ignored settings in
+both Perl and Python generators without interpreting their source.
 
     ./run_tests.py                  everything
     ./run_tests.py -v               also list keys that matched cleanly
@@ -26,15 +13,13 @@ cannot be opened by a user either -- were found the first time this ran.
     ./run_tests.py --list           list codes
     ./run_tests.py --dump NWChem    print what the dialogs offer, and exit
 
-Needs python3 + wxPython, and a headless display: ``broadwayd`` (from
-libgtk-3-bin, present on a stock Debian desktop) or ``xvfb``.  No build, no
-ECCE server, no gateway, no chemistry codes.  Exit status is 0 only when
-every check passed.
+Needs Python 3, wxPython, Perl for unported generators, a headless display
+and the built ecce-docksplit helper for Vina. No ECCE services or chemistry
+codes. Exit status is 0 only when every check passed.
 """
 
 import argparse
 import os
-import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,7 +34,7 @@ import siteconfig                                              # noqa: E402
 import shellcmd                                                # noqa: E402
 import restore                                                 # noqa: E402
 import lint                                                    # noqa: E402
-from perlmap import Fallback, Generator                        # noqa: E402
+import probe                                                   # noqa: E402
 
 
 class Results(object):
@@ -62,7 +47,6 @@ class Results(object):
         self.checks = 0
         self.seenXfail = set()
         self.usedUnmapped = set()
-        self.usedUnoffered = set()
         self.usedSummaryKey = set()
 
     def fail(self, where, message):
@@ -72,25 +56,15 @@ class Results(object):
         self.checks += 1
 
 
-def templateTags(code):
-    """``##tag##`` names in the code's template, per its .edml <Template>."""
-    match = re.search(r"<Template>\s*([^<\s]+)",
-                      open(code.edml, errors="replace").read())
-    if not match:
-        return set()
-    path = os.path.join(CODES.PARSERS, match.group(1))
-    if not os.path.exists(path):
-        return set()
-    return set(re.findall(r"##([^#]+)##",
-                          open(path, errors="replace").read()))
-
-
 def checkCode(display, code, results, verbose=False):
     offers, failures, allNames, blanks = inventory.collect(display, code)
 
     for blank in blanks:
         results.check()
-        results.fail(code.name, "combo opens blank:\n    " + blank)
+        if code.name in CASEDEFS.RETIRED:
+            results.review.append("retired dialog opens blank: " + blank)
+        else:
+            results.fail(code.name, "combo opens blank:\n    " + blank)
 
     for failure in failures:
         # A dialog that will not construct is a finding in its own right.
@@ -121,87 +95,28 @@ def checkCode(display, code, results, verbose=False):
             "      so that summary row can never show a value"
             % (code.name, key, os.path.basename(code.edml)))
 
-    generator = Generator(code.generatorPath)
-    tags = templateTags(code)
-
-    for key, offer in sorted(offers.items()):
-        trace = generator.acceptedForKey(key, tags)
+    try:
+        observations = probe.check(code, offers)
+    except (RuntimeError, OSError, ValueError) as exc:
         results.check()
-
-        if key in CASEDEFS.FREEFORM_KEYS or not trace.enumerable:
-            if verbose:
-                results.notes.append(
-                    "%-16s %-42s no finite accepted set (%s)"
-                    % (code.name, key,
-                       (trace.untraced + trace.freeform
-                        or ["value used verbatim"])[0]))
-            continue
-
-        offered = set(offer.choices)
-        unmapped = sorted(offered - trace.literals)
-        unoffered = sorted(trace.literals - offered)
-
+        results.fail(code.name, "generator probe failed: %s" % exc)
+        return
+    for row in observations:
+        key, value = row['key'], row['value']
+        results.check()
         allowUnmapped = CASEDEFS.KNOWN_UNMAPPED.get((code.name, key), {})
-        allowUnoffered = CASEDEFS.KNOWN_UNOFFERED.get((code.name, key), {})
-
-        for value in unmapped:
+        if row['unmapped']:
             if value in allowUnmapped:
                 results.usedUnmapped.add((code.name, key, value))
-                continue
-            _report(results, code, key, value, trace, offer,
-                    "OFFERED BY THE DIALOG BUT NOT RECOGNISED BY %s"
-                    % os.path.basename(code.generatorPath))
-        for value in unoffered:
-            if value in allowUnoffered:
-                results.usedUnoffered.add((code.name, key, value))
-                continue
-            _report(results, code, key, value, trace, offer,
-                    "RECOGNISED BY %s BUT NOT OFFERED BY ANY DIALOG"
-                    % os.path.basename(code.generatorPath), unreachable=True)
-
-        if verbose and not unmapped and not unoffered:
-            results.notes.append("%-16s %-42s %3d values agree"
-                                 % (code.name, key, len(trace.literals)))
-
-
-def _report(results, code, key, value, trace, offer, headline,
-            unreachable=False):
-    xkey = _xfailKey(code.name, key, value)
-    detail = ("%s\n      %s\n      %-20s %s\n      dialog: %s\n"
-              "      generator: %s"
-              % (headline, "%r" % value,
-                 "on a miss:", _explain(trace.severity, unreachable),
-                 ", ".join(sorted(offer.sites)),
-                 ", ".join(sorted(trace.sites)[:3])))
-    where = "%s %s" % (code.name, key)
-    if xkey in CASEDEFS.XFAIL:
-        results.seenXfail.add(xkey)
-        results.xfails.append((xkey, "%s: %s" % (where, detail)))
-        return
-    if unreachable or trace.severity != Fallback.SILENT:
-        # Real, but not the catastrophic shape: a value the UI cannot reach,
-        # or a generator that passes the string through / dies loudly.
-        # Reported for review rather than failing the run, so that the
-        # failures that DO fire are always the silent-wrong-answer kind.
-        results.review.append("%s: %s" % (where, detail))
-        return
-    results.fail(where, detail)
-
-
-def _explain(severity, unreachable):
-    if unreachable:
-        return ("nothing -- this is a capability the dialog cannot reach")
-    return {
-        Fallback.SILENT:
-            "the setting is SILENTLY DROPPED and the job runs without it",
-        Fallback.DEFAULTS_EMPTY:
-            "nothing -- this resolver only emits a keyword for the "
-            "non-default values, so an unmatched one IS the default",
-        Fallback.PASSTHROUGH:
-            "the string is passed through verbatim for the code to judge",
-        Fallback.DIES:
-            "the generator dies with an error (visible since #92)",
-    }.get(severity, "unclear -- the generator's fallback could not be read")
+            else:
+                results.fail('%s %s' % (code.name, key),
+                             '%r: deck and stderr identical to %r; contexts: %s' %
+                             (value, probe.SENTINEL, row['contexts']))
+        if verbose:
+            results.notes.append('%s %s %r: %s; %s' %
+                                 (code.name, key, value,
+                                  'UNMAPPED' if row['unmapped'] else 'mapped',
+                                  row['contexts']))
 
 
 def _dialogOf(code, failure):
@@ -218,8 +133,7 @@ def checkStaleAllowlists(results, skipCodes=()):
     """Every allowlist entry must still apply.  A documented exception that
     no longer holds is a failure, exactly as in tests/parsers.
 
-    ``skipCodes`` are codes whose dialogs were not run at all this pass --
-    retired ones, or a narrowed ``--code`` selection.  Their entries were
+    ``skipCodes`` are codes outside a narrowed ``--code`` selection. Their entries were
     never given the chance to apply, so silence there is not staleness.
     """
     for (codeName, key), values in CASEDEFS.KNOWN_UNMAPPED.items():
@@ -229,15 +143,6 @@ def checkStaleAllowlists(results, skipCodes=()):
             if (codeName, key, value) not in results.usedUnmapped:
                 results.fail("cases.py",
                              "stale KNOWN_UNMAPPED entry %s / %s / %r -- it no "
-                             "longer applies; remove it"
-                             % (codeName, key, value))
-    for (codeName, key), values in CASEDEFS.KNOWN_UNOFFERED.items():
-        if codeName in skipCodes:
-            continue
-        for value in values:
-            if (codeName, key, value) not in results.usedUnoffered:
-                results.fail("cases.py",
-                             "stale KNOWN_UNOFFERED entry %s / %s / %r -- it no "
                              "longer applies; remove it"
                              % (codeName, key, value))
     for key in CASEDEFS.XFAIL:
@@ -414,22 +319,25 @@ def main():
     selected = [c for c in allCodes
                 if not args.code or c.name in args.code
                 or (args.dump and c.name == args.dump)]
-    #  Retired codes are left on disk so their old calculations still open,
-    #  but they are not maintained -- checking them only buries live findings
-    #  under ones nobody intends to fix.  Naming one explicitly still works.
-    if not args.code:
-        selected = [c for c in selected if c.name not in CASEDEFS.RETIRED]
     if args.dump:
         selected = [c for c in allCodes if c.name == args.dump]
         if not selected:
             print("no such code: %s" % args.dump, file=sys.stderr)
             return 2
+    if not selected:
+        print('FAIL: no codes selected', file=sys.stderr)
+        return 1
+    if not args.code and not args.dump:
+        import probe_test
+        if not probe_test.check():
+            print('FAIL: generator-probe integrity controls')
+            return 1
 
     try:
         display = harness.Display(debug=args.debug).__enter__()
     except harness.HarnessUnavailable as exc:
-        print("SKIP: %s" % exc)
-        return 0
+        print("FAIL: %s" % exc)
+        return 1
 
     results = Results()
     try:
@@ -453,12 +361,8 @@ def main():
         for code in selected:
             print("  %-20s %s" % (code.name, code.theoryDialog), flush=True)
             checkCode(display, code, results, verbose=args.verbose)
-        if not args.code:
-            ran = set(c.name for c in selected)
-            checkStaleAllowlists(
-                results,
-                skipCodes=set(CASEDEFS.RETIRED) | (
-                    set(c.name for c in allCodes) - ran))
+        ran = set(c.name for c in selected)
+        checkStaleAllowlists(results, skipCodes=set(c.name for c in allCodes) - ran)
     finally:
         display.__exit__(None, None, None)
 
@@ -473,9 +377,7 @@ def report(results, verbose):
 
     if results.review:
         print("\n--- FOR REVIEW (not failures) " + "-" * 39)
-        print("  Real mismatches, but not the silently-wrong-answer shape:\n"
-              "  a value the UI cannot reach, or a generator that forwards\n"
-              "  the string verbatim rather than dropping it.\n")
+        print("  Dialog and registration findings:\n")
         for item in results.review:
             print("  * " + item + "\n")
 

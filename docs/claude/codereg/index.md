@@ -162,7 +162,8 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A details dialog also runs without a window (NO_GUIValues): no event loop, no timers](details-dialog-values-only-run.md)
 - [NWChem aborts on three offered functionals and rejects its documented dispersion spellings](verify-a-codes-keyword-list-by-running.md)
 - [CP2K 2025.1: a trajectory to the output is FILENAME __STD_OUT__ (not =__STD_OUT__), an unconverged SCF aborts the run, OT line-search rows have no energy change, and three more](cp2k-output-and-input-facts.md)
-- [Retired codes are not maintained, and the suite no longer checks them](retired-codes-are-not-maintained-and-the.md)
+- [Retired codes are not maintained; dialog generator probes still cover them](retired-codes-are-not-maintained-and-the.md)
+- [Dialog mappings need behavioral probes and active panel contexts](dialog-generator-probes.md)
 - [A `.desc` entry's `Begin` wording can silently stop matching between versions of the same code](a-desc-entrys-begin-wording-can-silently.md)
 - [`eccejobmonitor`'s "enable all parse types" check is case-sensitive](eccejobmonitors-enable-all-parse-types-check-is.md)
 
