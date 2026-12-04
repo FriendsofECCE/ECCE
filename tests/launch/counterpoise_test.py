@@ -128,7 +128,7 @@ def checkDecks(parts, code):
 
 def parseBlock(energies):
     text = "begin counterpoise\n" + "".join("%s %.10f\n" % kv for kv in energies) + "end counterpoise\n"
-    r = subprocess.run(["perl", os.path.join(PARSERS, "counterpoise.parse")], input=text.encode(),
+    r = subprocess.run([os.path.join(PARSERS, "counterpoise.parse")], input=text.encode(),
                        stdout=subprocess.PIPE)
     out = r.stdout.decode()
     return {m.group(1): float(m.group(2)) for m in

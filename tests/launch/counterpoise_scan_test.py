@@ -62,7 +62,7 @@ def input_checks(work):
             block.append(prefix + part + ' ' + str(value))
     block.append('end counterpoise')
     def parse(lines):
-        return scan.parsed(subprocess.run(['perl', str(REPO / 'scripts/parsers/counterpoise.parse')],
+        return scan.parsed(subprocess.run([str(REPO / 'scripts/parsers/counterpoise.parse')],
                            input='\n'.join(lines) + '\n', text=True, capture_output=True, check=True).stdout)
     parsed = parse(block)
     assert len(parsed['SCANCP'][0]['values'][0].split()) == 3
