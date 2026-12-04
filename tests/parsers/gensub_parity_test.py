@@ -5,14 +5,17 @@
 JSON using the frozen original Perl; it never learns from the Python.
 """
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import base64
 import json
 import hashlib
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 REPO = Path(__file__).resolve().parents[2]
 GOLDEN = Path(__file__).with_name('gensub_stage_a.json')
@@ -342,6 +345,18 @@ def run(case, script, work, perl=False):
     return dict(rc=proc.returncode,stdout=encoded(proc.stdout),stderr=encoded(proc.stderr),files=outputs,deleted=deleted)
 
 
+def replay(job):
+    case, oracle_script, directory, capture = job
+    base = Path(directory)
+    if not capture:
+        # Reuse each worker's directory; no files may leak between cases.
+        base = base.parent/('worker-%d' % os.getpid())
+        shutil.rmtree(str(base/'python'), ignore_errors=True)
+    oracle = run(case, oracle_script, base/'perl', perl=True) if capture else None
+    got = run(case, REPO/'scripts/gensub', base/'python')
+    return oracle, got
+
+
 def main():
     if os.name == 'nt':
         print('SKIP gensub parity uses POSIX shell fixtures and symlinks')
@@ -363,6 +378,7 @@ def main():
             raise RuntimeError('Perl oracle is not the frozen origin/main blob: '+blob)
     if args.record and args.only and golden in [GOLDEN.with_name('gensub_stage_'+stage.lower()+'.json') for stage in 'ABC']:
         raise RuntimeError('A partial capture needs a separate --golden file')
+    started = time.monotonic()
     os.umask(0o022)
     allcases=[c for c in cases(args.stage) if args.only in c['name']]
     if not allcases:
@@ -396,10 +412,12 @@ def main():
             oracle_script.write_bytes(ORACLE.read_bytes())
             (oracle_dir/'parsers').symlink_to(REPO/'scripts/parsers', target_is_directory=True)
             (oracle_dir/'CshToSh.pm').symlink_to(REPO/'scripts/CshToSh.pm')
-        for i,case in enumerate(allcases):
-            label='%04d'%i
-            oracle=run(case,oracle_script,base/label/'perl',perl=True) if args.record or args.capture else None
-            got=run(case,REPO/'scripts/gensub.py',base/label/'python')
+        jobs = [(case, oracle_script if args.record or args.capture else None,
+                 str(base/('%04d'%i)), bool(args.record or args.capture))
+                for i,case in enumerate(allcases)]
+        with ProcessPoolExecutor(max_workers=3) as pool:
+            results = list(pool.map(replay, jobs))
+        for case,(oracle,got) in zip(allcases,results):
             want=oracle if args.record else expected.get(case['name'])
             if oracle is not None and not args.record and oracle != want:
                 failures.append(case['name']+' ORACLE differs from frozen golden')
@@ -415,6 +433,7 @@ def main():
             return 1
         if args.record:
             golden.write_text(json.dumps(actual,sort_keys=True,indent=2)+'\n')
+    print('REPLAY elapsed %.3f seconds (3 workers)' % (time.monotonic()-started))
     print('PASS gensub stages %s:' % args.stage + ' %d nonempty parity cases (rc, stdout, stderr, all changed/deleted files and modes)' % len(allcases))
     return 0
 

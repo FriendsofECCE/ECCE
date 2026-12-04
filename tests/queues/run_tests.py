@@ -1249,8 +1249,6 @@ def main():
         real = suite in REAL_MANAGERS
         if args.suite not in ("all", suite) and not (args.suite == "local" and not real):
             continue
-        if suite == "golden" and not shutil.which("perl"):
-            harness.skip("perl is not installed")
         try:
             fn(args, rep)
         except SystemExit as exc:

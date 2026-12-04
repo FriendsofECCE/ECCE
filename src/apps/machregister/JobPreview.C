@@ -129,7 +129,6 @@ bool generate(const Request& r, vector<Line>& lines, string& err)
     }
 
     vector<string> argv;
-    argv.push_back("perl");
     argv.push_back(string(Ecce::ecceHome()) + "/scripts/gensub");
     argv.push_back("-p");
     argv.push_back(params);
