@@ -1,3 +1,4 @@
+ecce-pdbqt: formal charges: none in the input and none derived (the ligand has no hydrogens (a crystal ligand usually has none), so its charges cannot be told from its bonding), atoms left neutral
 AutoDock Vina v1.2.7
 #################################################################
 # If you used AutoDock Vina in your work, please cite:          #
@@ -41,6 +42,20 @@ mode |   affinity | dist from best mode
    3       -8.208      3.472      5.615
    4        -6.72      2.006       4.08
    5       -6.127      4.936      6.453
+ECCE-VINA-CONFIG
+receptor = receptor.pdbqt
+ligand = ligand.pdbqt
+center_x = 4.7
+center_y = 67.3
+center_z = 66.1
+size_x = 16.0
+size_y = 17.4
+size_z = 17.7
+exhaustiveness = 8
+num_modes = 5
+energy_range = 8
+seed = 7
+ECCE-VINA-ENDCONFIG
 ECCE-DOCK-FRAME 1 4293
 score: -12.922
 N -12.942000 88.111000 34.537000
@@ -21523,10 +21538,10 @@ C -0.611000 64.069000 69.857000
 ECCE-DOCK-ENDFRAME
 
 -----ECCE Log Information-----
-Starting Job: Thu Dec  3 06:44:54 PM CET 2026
-Starting Job (UTC): 2026-12-03T17:44:54Z
+Starting Job: Thu 03 Dec 2026 23:42:16 CET
+Starting Job (UTC): 2026-12-03T22:42:16Z
 Using vina path: /usr/bin/vina, ecce-pdbqt path: <ecce>/bin/ecce-pdbqt
 vina exit status = 0
 Final exit status = 0
-Completed Job: Thu Dec  3 06:44:58 PM CET 2026
-Completed Job (UTC): 2026-12-03T17:44:58Z
+Completed Job: Thu 03 Dec 2026 23:42:18 CET
+Completed Job (UTC): 2026-12-03T22:42:18Z

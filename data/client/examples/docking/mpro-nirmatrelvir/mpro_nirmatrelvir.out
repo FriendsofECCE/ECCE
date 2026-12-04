@@ -1,3 +1,4 @@
+ecce-pdbqt: formal charges: none in the input and none derived (ligand atom C2 does not fit a normal valence (bonds sum to 3)), atoms left neutral
 AutoDock Vina v1.2.7
 #################################################################
 # If you used AutoDock Vina in your work, please cite:          #
@@ -41,6 +42,20 @@ mode |   affinity | dist from best mode
    3       -7.635      3.372      7.795
    4       -7.026      3.444       6.47
    5       -6.973      3.072      6.962
+ECCE-VINA-CONFIG
+receptor = receptor.pdbqt
+ligand = ligand.pdbqt
+center_x = 9.5
+center_y = 1.2
+center_z = 21.0
+size_x = 20.6
+size_y = 21.7
+size_z = 17.9
+exhaustiveness = 8
+num_modes = 5
+energy_range = 8
+seed = 7
+ECCE-VINA-ENDCONFIG
 ECCE-DOCK-FRAME 1 2435
 score: -8.463
 N -2.510000 5.253000 -17.128000
@@ -12233,10 +12248,10 @@ H 10.890000 0.169000 24.830000
 ECCE-DOCK-ENDFRAME
 
 -----ECCE Log Information-----
-Starting Job: Thu Dec  3 06:45:47 PM CET 2026
-Starting Job (UTC): 2026-12-03T17:45:47Z
+Starting Job: Thu 03 Dec 2026 23:42:01 CET
+Starting Job (UTC): 2026-12-03T22:42:01Z
 Using vina path: /usr/bin/vina, ecce-pdbqt path: <ecce>/bin/ecce-pdbqt
 vina exit status = 0
 Final exit status = 0
-Completed Job: Thu Dec  3 06:46:13 PM CET 2026
-Completed Job (UTC): 2026-12-03T17:46:13Z
+Completed Job: Thu 03 Dec 2026 23:42:12 CET
+Completed Job (UTC): 2026-12-03T22:42:12Z
