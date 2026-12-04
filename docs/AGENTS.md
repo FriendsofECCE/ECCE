@@ -737,9 +737,14 @@ on that server. It is saved with the server entry and included when exporting
 or importing a JSON configuration profile; connecting still prompts for that
 account's password. Profiles do not include passwords. The Organizer hook
 `prefs data cert PEM [PNG]` loads a certificate for the first listed HTTPS
-server and reports `loaded:<installed pin path>` or an error.
+server and reports `loaded:<installed pin path>` or an error. Select an HTTPS
+ECCE server and choose **Change Password** to set a new password; the dialog
+checks the current password through the server's TLS-authenticated endpoint
+and updates this session's cached credential after success. The button is
+disabled without a selected HTTPS ECCE server.
 `tests/apps/prefs_data_test.py` (ctest `apps_prefs_data`) covers the data server
-dialog, username persistence, and valid or invalid certificate files.
+dialog, username persistence, button enablement, and valid or invalid
+certificate files.
 
 ### Portable configuration profiles and server administration
 
@@ -2146,7 +2151,7 @@ calculation.
 | `ecce-diagnose [-o directory] [run-directory]` | Collects what is needed to diagnose a problem into one text file, `ecce-diagnostics-<host>-<time>.txt`; on macOS it also copies the newest five crash reports of ECCE's programs from the last 7 days (`~/Library/Logs/DiagnosticReports`, `/Library/Logs/DiagnosticReports`) into `crash-reports/` beside it. Help > Report a Problem... logs each step on stderr as `Report a Problem: ...` (Organizer hook `reportproblem`). Changes nothing and collects no passwords, but the file holds host names, user names and paths: read it before attaching it to an issue. `ecce --bug` runs it too |
 | `ecce-remote-setup <server-host> [data-port]` | Points this client installation at a central server; run once per client installation, as the owner of the installation. Users then start `ecce -remote` |
 | `ecce-dataserver-start`, `ecce-dataserver-status`, `ecce-dataserver-stop` | Start, check and stop this user's data server (`ecce-dataserver-stop --if-unused` refuses while another session or a job still uses it) |
-| `ecce-dataserver-adduser` | Add an account to this user's data server (`-b USER PASS [FIRST] [LAST]` or `--stdin USER [FIRST] [LAST]` without prompts) |
+| `ecce-dataserver-adduser` | Add an account to this user's data server (`-b USER PASS [FIRST] [LAST]` or `--stdin USER [FIRST] [LAST]` without prompts); `--passwd USER` changes an existing account's password from stdin or interactively |
 | `ecce-site-publish [DIR]` | Copy this install's site machine list to where the data server serves it to `-remote` clients |
 
 ## Checking a result

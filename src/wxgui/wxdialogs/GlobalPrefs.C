@@ -21,6 +21,8 @@
 #include <sstream>
 #include <algorithm>
 #include <cctype>
+#include <thread>
+#include <atomic>
 
 #include "util/JMSMessage.H"
 #include "util/JMSPublisher.H"
@@ -46,7 +48,13 @@
 
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/CTLSSocket.H"
+#include "dsm/CHTTPConnection.H"
+#include "dsm/CHTTPHeader.H"
+#include "dsm/CHTTPRequest.H"
+#include "dsm/CHTTPResponse.H"
 #include "util/EcceURL.H"
+#include "dsm/CHTTPUtils.H"
+#include "tdat/AuthCache.H"
 #include "tdat/TPerTab.H"
 
 #include "wxgui/ewxBitmap.H"
@@ -59,6 +67,7 @@
 #include "comm/SecretStore.H"
 #include "wxgui/ewxStaticText.H"
 #include "wxgui/ewxTextCtrl.H"
+#include "wxgui/ewxThemeColours.H"
 #include "wxgui/WxState.H"
 
 #include "wxgui/AddServerDialog.H"
@@ -171,6 +180,190 @@ namespace {
   const wxWindowID ID_PROGRAM_TEXT = wxNewId();
 
   const int PAD = 5;
+
+  string utf8(const wxString& value)
+  {
+    wxCharBuffer bytes = value.ToUTF8();
+    return bytes.data() ? string(bytes.data()) : string();
+  }
+
+  string jsonString(const string& value)
+  {
+    static const char hex[] = "0123456789abcdef";
+    string result("\"");
+    for (unsigned char c : value) {
+      switch (c) {
+        case '"': result += "\\\""; break;
+        case '\\': result += "\\\\"; break;
+        case '\b': result += "\\b"; break;
+        case '\f': result += "\\f"; break;
+        case '\n': result += "\\n"; break;
+        case '\r': result += "\\r"; break;
+        case '\t': result += "\\t"; break;
+        default:
+          if (c < 0x20) {
+            result += "\\u00";
+            result += hex[c >> 4];
+            result += hex[c & 0x0f];
+          } else {
+            result += (char)c;
+          }
+      }
+    }
+    result += '"';
+    return result;
+  }
+
+  string base64(const string& value)
+  {
+    static const char alphabet[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    string result;
+    for (size_t i = 0; i < value.size(); i += 3) {
+      const unsigned char a = (unsigned char)value[i];
+      const unsigned char b = i + 1 < value.size()
+          ? (unsigned char)value[i + 1] : 0;
+      const unsigned char c = i + 2 < value.size()
+          ? (unsigned char)value[i + 2] : 0;
+      result += alphabet[a >> 2];
+      result += alphabet[((a & 0x03) << 4) | (b >> 4)];
+      result += i + 1 < value.size() ? alphabet[((b & 0x0f) << 2) | (c >> 6)] : '=';
+      result += i + 2 < value.size() ? alphabet[c & 0x3f] : '=';
+    }
+    return result;
+  }
+
+  bool sendPasswordChange(const string& address, const string& username,
+                          const string& oldPassword, const string& newPassword,
+                          string& error)
+  {
+    EcceURL url(address);
+    if (url.getProtocol() != "https") {
+      error = "Password changes require an HTTPS data server.";
+      return false;
+    }
+    const string host = url.getHost();
+    const unsigned short port = url.getPort() > 0
+        ? (unsigned short)url.getPort() : (unsigned short)443;
+    const string body = "{\"newPassword\":" + jsonString(newPassword) + "}";
+
+    CHTTPConnection connection;
+    if (!connection.connect(host, port, "", true)) {
+      error = connection.certificateRejected()
+          ? "The server's TLS certificate was rejected. Check the certificate saved for this server."
+          : "Could not connect to " + host + ": " + connection.connectError();
+      return false;
+    }
+
+    CHTTPRequest request;
+    request.method(CHTTPRequest::POST);
+    request.URI("/cgi-bin/ecce-change-password");
+    request.HTTPVersion(CHTTPVersion(1, 1));
+    CHTTPHeader header;
+    string hostHeader = host;
+    if (host.find(':') != string::npos && host[0] != '[')
+      hostHeader = "[" + host + "]";
+    if (port != 443) hostHeader += ":" + std::to_string(port);
+    header.header(CHTTPHeader::HOST, hostHeader);
+    header.header(CHTTPHeader::CONNECTION, "close");
+    header.header(CHTTPHeader::AUTHORIZATION,
+                  "Basic " + base64(username + ":" + oldPassword));
+    header.header(CHTTPHeader::CONTENT_TYPE, "application/json");
+    header.header(CHTTPHeader::CONTENT_LENGTH, std::to_string(body.size()));
+    header.header(CHTTPHeader::ACCEPT, "application/json");
+    if (!connection.sendRequest(request, header) ||
+        connection.sendBody((void*)body.data(), (unsigned)body.size()) != body.size()) {
+      error = "The password-change request could not be sent.";
+      connection.disconnect();
+      return false;
+    }
+
+    CHTTPResponse response;
+    CHTTPHeader responseHeader;
+    if (!connection.getResponse(response, responseHeader, 30, 0)) {
+      error = "The server did not respond to the password-change request.";
+      connection.disconnect();
+      return false;
+    }
+    connection.disconnect();
+    if (response.status() == CHTTPResponse::OK) return true;
+    if (response.status() == CHTTPResponse::UNAUTHORIZED)
+      error = "The current password was not accepted.";
+    else if (response.status() == CHTTPResponse::NOT_FOUND)
+      error = "This server does not support password changes. Update its ECCE data-server software first.";
+    else if (response.status() == CHTTPResponse::FORBIDDEN)
+      error = "The server refused the request. Password changes require its HTTPS service.";
+    else
+      error = "The server could not change the password (HTTP " +
+              std::to_string(response.status()) + ").";
+    return false;
+  }
+
+  bool askPasswordChange(wxWindow* parent, const string& initialUser,
+                         string& username, string& oldPassword,
+                         string& newPassword)
+  {
+    wxDialog dlg(parent, wxID_ANY, _("Change Data Server Password"),
+                 wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE);
+    wxBoxSizer* top = new wxBoxSizer(wxVERTICAL);
+    wxFlexGridSizer* grid = new wxFlexGridSizer(2, PAD, PAD);
+    grid->AddGrowableCol(1);
+    const wxSize fieldSize = dlg.FromDIP(wxSize(280, -1));
+    wxTextCtrl* user = new wxTextCtrl(&dlg, wxID_ANY,
+        wxString::FromUTF8(initialUser.c_str()), wxDefaultPosition, fieldSize);
+    wxTextCtrl* current = new wxTextCtrl(&dlg, wxID_ANY, wxEmptyString,
+        wxDefaultPosition, fieldSize, wxTE_PASSWORD);
+    wxTextCtrl* next = new wxTextCtrl(&dlg, wxID_ANY, wxEmptyString,
+        wxDefaultPosition, fieldSize, wxTE_PASSWORD);
+    wxTextCtrl* again = new wxTextCtrl(&dlg, wxID_ANY, wxEmptyString,
+        wxDefaultPosition, fieldSize, wxTE_PASSWORD);
+    grid->Add(new wxStaticText(&dlg, wxID_ANY, _("Username:")), 0,
+              wxALIGN_CENTER_VERTICAL);
+    grid->Add(user, 1, wxGROW);
+    grid->Add(new wxStaticText(&dlg, wxID_ANY, _("Current password:")), 0,
+              wxALIGN_CENTER_VERTICAL);
+    grid->Add(current, 1, wxGROW);
+    grid->Add(new wxStaticText(&dlg, wxID_ANY, _("New password:")), 0,
+              wxALIGN_CENTER_VERTICAL);
+    grid->Add(next, 1, wxGROW);
+    grid->Add(new wxStaticText(&dlg, wxID_ANY, _("Confirm new password:")), 0,
+              wxALIGN_CENTER_VERTICAL);
+    grid->Add(again, 1, wxGROW);
+    top->Add(grid, 0, wxGROW|wxALL, PAD*2);
+    wxStaticText* status = new wxStaticText(&dlg, wxID_ANY, wxEmptyString);
+    status->SetForegroundColour(ewxThemeColours::statusText(ewxThemeColours::BAD));
+    status->Show(false);
+    top->Add(status, 0, wxLEFT|wxRIGHT|wxBOTTOM, PAD*2);
+    top->Add(dlg.CreateStdDialogButtonSizer(wxOK|wxCANCEL),
+             0, wxGROW|wxALL, PAD*2);
+    dlg.SetSizerAndFit(top);
+    dlg.CentreOnParent();
+    dlg.Bind(wxEVT_BUTTON, [&](wxCommandEvent& event) {
+      if (user->GetValue().Trim().IsEmpty() || current->GetValue().empty() ||
+          next->GetValue().empty() || next->GetValue() != again->GetValue()) {
+        status->SetLabel(user->GetValue().Trim().IsEmpty()
+            ? _("Enter the server username.")
+            : current->GetValue().empty()
+              ? _("Enter the current password.")
+              : next->GetValue().empty()
+                ? _("Enter a new password twice.")
+                : _("The new passwords do not match."));
+        status->Show(true);
+        dlg.Layout();
+        dlg.Fit();
+        return;
+      }
+      event.Skip();
+    }, wxID_OK);
+    if (dlg.ShowModal() != wxID_OK) return false;
+    username = utf8(user->GetValue().Trim().Trim(false));
+    oldPassword = utf8(current->GetValue());
+    newPassword = utf8(next->GetValue());
+    current->Clear();
+    next->Clear();
+    again->Clear();
+    return true;
+  }
 }
 
 
@@ -184,7 +377,7 @@ GlobalPrefs::GlobalPrefs(wxWindow* parent)
     p_leftClickNewApp(NULL), p_orientation(NULL),
     p_localFolder(NULL), p_changeFolder(NULL), p_openFolder(NULL),
     p_localNote(NULL), p_serverList(NULL), p_addServer(NULL),
-    p_editServer(NULL), p_removeServer(NULL),
+    p_editServer(NULL), p_removeServer(NULL), p_changeServerPassword(NULL),
     p_saveConfiguration(NULL), p_loadConfiguration(NULL),
     p_resetAll(NULL), p_restoring(true)
 {
@@ -944,11 +1137,14 @@ void GlobalPrefs::createDataPage(wxWindow* page)
   p_addServer = new ewxButton(ss, wxID_ANY, _("Add Server..."));
   p_editServer = new ewxButton(ss, wxID_ANY, _("Edit..."));
   p_removeServer = new ewxButton(ss, wxID_ANY, _("Remove"));
+  p_changeServerPassword = new ewxButton(ss, wxID_ANY, _("Change Password"));
+  p_changeServerPassword->SetToolTip(_("Change the password for the selected HTTPS data server."));
   p_removeServer->SetToolTip(_("Takes the server out of the list; nothing on "
                                "the server is deleted."));
   srow->Add(p_addServer, 0, wxRIGHT, PAD);
   srow->Add(p_editServer, 0, wxRIGHT, PAD);
-  srow->Add(p_removeServer, 0);
+  srow->Add(p_removeServer, 0, wxRIGHT, PAD);
+  srow->Add(p_changeServerPassword, 0);
   sbox->Add(srow, 0, wxLEFT|wxRIGHT|wxBOTTOM, PAD);
   outer->Add(sbox, 1, wxGROW|wxALL, PAD);
 
@@ -975,6 +1171,7 @@ void GlobalPrefs::createDataPage(wxWindow* page)
   p_addServer->Bind(wxEVT_BUTTON, &GlobalPrefs::OnAddServer, this);
   p_editServer->Bind(wxEVT_BUTTON, &GlobalPrefs::OnEditServer, this);
   p_removeServer->Bind(wxEVT_BUTTON, &GlobalPrefs::OnRemoveServer, this);
+  p_changeServerPassword->Bind(wxEVT_BUTTON, &GlobalPrefs::OnChangeServerPassword, this);
   p_serverList->Bind(wxEVT_LIST_ITEM_SELECTED, &GlobalPrefs::OnServerSelect, this);
   p_serverList->Bind(wxEVT_LIST_ITEM_DESELECTED, &GlobalPrefs::OnServerSelect, this);
   updateDataPage();
@@ -1105,8 +1302,17 @@ void GlobalPrefs::updateServerButtons()
   long at = selectedServer();
   bool have = at >= 0 && at < (long)p_serverRows.size();
   int kind = have ? p_serverRows[at].kind : -1;
+  bool httpsServer = false;
+  if (have && p_serverRows[at].type == "ecce") {
+    EcceURL url(p_serverRows[at].address);
+    httpsServer = url.getProtocol() == "https";
+  }
   p_editServer->Enable(kind == ServerRow::LISTED);
   p_removeServer->Enable(kind == ServerRow::LISTED || kind == ServerRow::EARLIER);
+  p_changeServerPassword->Enable(have && httpsServer);
+  p_changeServerPassword->SetToolTip(httpsServer
+      ? _("Change the password for the selected HTTPS data server.")
+      : _("Select an HTTPS ECCE data server to change its password."));
   p_removeServer->SetToolTip(kind == ServerRow::EARLIER ?
       _("Goes back to this computer's folder from the next start.") :
       _("Takes the server out of the list; nothing on the server is deleted."));
@@ -1195,6 +1401,70 @@ void GlobalPrefs::OnRemoveServer(wxCommandEvent& event)
     dlg.ShowModal();
   }
   updateDataPage();
+}
+
+
+void GlobalPrefs::OnChangeServerPassword(wxCommandEvent& event)
+{
+  long at = selectedServer();
+  if (at < 0 || at >= (long)p_serverRows.size()) return;
+  const ServerRow row = p_serverRows[at];
+  EcceURL url(row.address);
+  if (row.type != "ecce" || url.getProtocol() != "https") return;
+
+  string username, oldPassword, newPassword;
+  if (!askPasswordChange(this, row.username, username, oldPassword, newPassword))
+    return;
+
+  wxDialog progress(this, wxID_ANY, _("Change Data Server Password"),
+      wxDefaultPosition, wxDefaultSize, wxCAPTION|wxSTAY_ON_TOP);
+  wxBoxSizer* box = new wxBoxSizer(wxVERTICAL);
+  box->Add(new wxStaticText(&progress, wxID_ANY,
+      _("Changing the password on the data server...")), 0,
+      wxALL|wxALIGN_CENTER, PAD*3);
+  progress.SetSizerAndFit(box);
+  progress.CentreOnParent();
+  std::atomic<bool> done(false);
+  bool changed = false;
+  string error;
+  wxTimer timer(&progress);
+  progress.Bind(wxEVT_TIMER, [&](wxTimerEvent&) {
+    if (done.load()) progress.EndModal(wxID_OK);
+  }, timer.GetId());
+  std::thread worker;
+  try {
+    worker = std::thread([&]() {
+      try {
+        changed = sendPasswordChange(row.address, username, oldPassword,
+                                     newPassword, error);
+      } catch (...) {
+        error = "The password-change request failed.";
+      }
+      done.store(true);
+    });
+  } catch (...) {
+    ewxMessageDialog fail(this, _("Could not start the password-change request."),
+        _("Change Data Server Password"), wxOK|wxICON_EXCLAMATION);
+    fail.ShowModal();
+    return;
+  }
+  timer.Start(100);
+  progress.ShowModal();
+  timer.Stop();
+  worker.join();
+  oldPassword.clear();
+  if (changed) {
+    AuthCache::getCache().changePass(row.address, username, newPassword);
+    newPassword.clear();
+    ewxMessageDialog ok(this, _("The data-server password was changed."),
+        _("Change Data Server Password"), wxOK|wxICON_INFORMATION);
+    ok.ShowModal();
+  } else {
+    newPassword.clear();
+    ewxMessageDialog fail(this, wxString::FromUTF8(error.c_str()),
+        _("Change Data Server Password"), wxOK|wxICON_EXCLAMATION);
+    fail.ShowModal();
+  }
 }
 
 
@@ -2207,6 +2477,21 @@ string GlobalPrefs::dataTest(const string& line)
       out += ";" + p_serverRows[i].name + "|" + p_serverRows[i].type + "|" + p_serverRows[i].address;
     out += string(";folder=") + p_localFolder->GetValue().ToStdString();
     return out;
+  }
+  if (op == "password-button")
+    return p_changeServerPassword->IsEnabled() ? "enabled" : "disabled";
+  if (op == "select") {
+    vector<string> w = words();
+    if (w.empty()) return "bad arguments";
+    const string wanted = name(w[0]);
+    for (size_t i = 0; i < p_serverRows.size(); ++i) {
+      p_serverList->SetItemState(i, 0, wxLIST_STATE_SELECTED);
+      if (p_serverRows[i].name == wanted)
+        p_serverList->SetItemState(i, wxLIST_STATE_SELECTED,
+                                   wxLIST_STATE_SELECTED);
+    }
+    updateServerButtons();
+    return p_changeServerPassword->IsEnabled() ? "enabled" : "disabled";
   }
   if (op == "snap") {
     vector<string> w = words();

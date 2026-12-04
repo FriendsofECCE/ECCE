@@ -92,6 +92,7 @@ private:
   void OnAddServer(wxCommandEvent& event);
   void OnEditServer(wxCommandEvent& event);
   void OnRemoveServer(wxCommandEvent& event);
+  void OnChangeServerPassword(wxCommandEvent& event);
   void OnServerSelect(wxListEvent& event);
   bool loadServerCertificate(const string& address, const string& path,
                              string& error);
@@ -177,6 +178,7 @@ private:
   ewxButton* p_addServer;
   ewxButton* p_editServer;
   ewxButton* p_removeServer;
+  ewxButton* p_changeServerPassword;
   ewxButton* p_saveConfiguration;
   ewxButton* p_loadConfiguration;
 
