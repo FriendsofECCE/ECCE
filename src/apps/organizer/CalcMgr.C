@@ -8807,8 +8807,21 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         const string calcName = StoredCalcCopy::calcName(stored);
         string why;
         const auto c0 = std::chrono::steady_clock::now();
-        if (!getenv("ECCE_NO_PREPARSED") && !calcName.empty() &&
-            StoredCalcCopy::isCurrent(stored, dir + rel) &&
+        // A refusal falls back to the parse; say which check refused, since
+        // the only other sign is a slow first start.
+        const bool usePreparsed = !getenv("ECCE_NO_PREPARSED");
+        if (usePreparsed && calcName.empty()) {
+          why = "no single stored/<calc> in " + stored;
+        } else if (usePreparsed &&
+                   !StoredCalcCopy::isCurrent(stored, dir + rel)) {
+          string have;
+          std::ifstream sf((stored + "/stamp").c_str());
+          std::getline(sf, have);
+          why = "stamp " + (have.empty() ? string("(unreadable)") : have) +
+                " != " + StoredCalcCopy::stampOf(dir + rel) + " for " +
+                dir + rel;
+        }
+        if (usePreparsed && why.empty() &&
             StoredCalcCopy::copy(parent, stored + "/" + calcName, calcName,
                                  why)) {
           cerr << "Organizer: example copied: " << calcName << " in "

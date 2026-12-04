@@ -343,11 +343,55 @@ def checkSet(work, setId, failures):
     return 0
 
 
+def stampOf(path):
+    """StoredCalcCopy::stampOf: FNV-1a 64 over the bytes, "<format> <hex> <size>"."""
+    h, size = 1469598103934665603, 0
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            for b in chunk:
+                h = ((h ^ b) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+            size += len(chunk)
+    return "1 %x %d" % (h, size)
+
+
+def staleInstall(root, setIds):
+    """Problems with the stored/stamp files of the INSTALLED examples.
+
+    The Version string is the same for every build between releases, so a
+    days-old install passes versionMismatch(); a stamp that matches no
+    output beside it is the sign, and its failures are the install's.
+    """
+    problems = []
+    base = os.path.join(root, "data", "client", "examples")
+    for setId in setIds:
+        for b, d, _f in os.walk(os.path.join(base, setId)):
+            if "stored" not in d:
+                continue
+            try:
+                with open(os.path.join(b, "stored", "stamp")) as f:
+                    have = f.readline().rstrip("\n")
+            except OSError:
+                problems.append("%s: stored/stamp unreadable" % b)
+                continue
+            others = [os.path.join(b, n) for n in sorted(os.listdir(b))
+                      if os.path.isfile(os.path.join(b, n))]
+            if have not in {stampOf(o) for o in others}:
+                problems.append("%s: stamp %r matches none of its files"
+                                % (b, have))
+    return problems
+
+
 def main():
     msg = apps.versionMismatch()
     if msg:
         print(msg)
         return SKIP
+    stale = staleInstall(apps.INSTALL, sys.argv[1:] or SETS)
+    if stale:
+        print("FAIL  the installed examples under %s are stale or partial (the "
+              "install, not the working tree; reinstall this tree):\n  %s"
+              % (apps.INSTALL, "\n  ".join(stale[:20])))
+        return 1
     # A fresh test home (offload hosts) has no ~/.cache yet.
     os.makedirs(os.path.expanduser("~/.cache"), exist_ok=True)
     work = tempfile.mkdtemp(prefix="examples-preparsed-",

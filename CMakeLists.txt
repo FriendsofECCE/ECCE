@@ -3906,6 +3906,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_examples_preparsed PROPERTIES TIMEOUT 3600
                        SKIP_RETURN_CODE 77)
+  # A refused stored copy says which check refused it (#1392).
+  add_test(NAME apps_examples_refusal
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_refusal_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_examples_refusal PROPERTIES TIMEOUT 1800
+                       SKIP_RETURN_CODE 77)
   # No stored copy carries the preparsing machine's paths (#888).
   add_test(NAME apps_examples_stored_paths
            COMMAND ${PYTHON3_EXECUTABLE}
