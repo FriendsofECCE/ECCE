@@ -217,6 +217,23 @@ zero-rate umbrella windows. Its dictionary keeps embedded colons and `!`,
 and its tags replace whole lines; these differences use the shared helper's
 GROMACS dialect.
 
+## Job submission generator byte parity
+
+`scripts/gensub` is Python 3. Callers run it by path through its #! line
+(Launch via Ecce::scriptCommand, Register Machines' job preview), never
+with an explicit `perl`.
+Run `srun -c 3 ctest --test-dir build-cmake -R '^gensub_parity$' --output-on-failure`.
+`tests/parsers/gensub_parity_test.py` checks all three stages: configuration,
+queues and shell helpers; Gaussian, NWChem, ORCA and ECCE-QM; GROMACS, MOPAC,
+xTB, CREST, Vina and MLP; Quantum ESPRESSO, CP2K and GAMESS.
+`gensub_stage_a.json`, `gensub_stage_b.json` and `gensub_stage_c.json` are byte
+goldens captured from the frozen original `tests/parsers/gensub.original.pl`.
+`--stage A|B|C|AB|ABC` selects the stages (default ABC); `--capture DIR`
+retains both runs for byte comparison. `--record --stage C --golden FILE`
+regenerates one stage from the frozen Perl, and also checks the Python;
+recording fails if any case differs or the Perl blob changed.
+No calculation or job is launched. The frozen Perl is the test oracle only.
+
 ## Reading final periodic stress
 
 In the Builder, **Properties > Geometry > Stress Tensor** displays the
