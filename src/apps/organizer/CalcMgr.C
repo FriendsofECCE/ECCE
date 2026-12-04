@@ -3795,7 +3795,7 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "mainwindow" || command == "menu" ||
                command == "hostclose" || command == "tabs" || command == "tab" ||
                command == "tabsel" || command == "tabsave" ||
-               command == "tabclose" || command == "tabfocus" ||
+               command == "tabclose" || command == "tabfocus" || command == "tabclick" ||
                command == "towindow" || command == "totabs" ||
                command == "charhook" || command == "tabinfo" || command == "sbinfo" ||
                command == "dialog" || command == "dialoginfo" ||
