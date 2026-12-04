@@ -1,0 +1,132 @@
+"""Private account and group metadata for server-side client profiles."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import uuid
+from pathlib import Path
+from typing import Any
+
+
+class StoreError(ValueError):
+    pass
+
+
+class Store:
+    def __init__(self, real_home: Path):
+        self.root = real_home / ".ECCE" / "dataserver" / "admin"
+        self.profiles_dir = self.root / "profiles"
+        self.database = self.root / "accounts.json"
+        self.catalog_file = self.root / "resource-catalog.json"
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.profiles_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.root, 0o700)
+        os.chmod(self.profiles_dir, 0o700)
+
+    def load(self) -> dict[str, Any]:
+        if not self.database.exists():
+            return {"version": 1, "groups": {}, "users": {}, "profileCatalogs": {}}
+        try:
+            value = json.loads(self.database.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise StoreError(f"Cannot read server TUI account metadata: {exc}") from exc
+        if (not isinstance(value, dict) or value.get("version") != 1 or
+                not isinstance(value.get("groups"), dict) or
+                not isinstance(value.get("users"), dict)):
+            raise StoreError("Server TUI account metadata has an unsupported format.")
+        if "profileCatalogs" not in value:
+            value["profileCatalogs"] = {}
+        if not isinstance(value["profileCatalogs"], dict):
+            raise StoreError("Server TUI profile catalog assignments have an unsupported format.")
+        return value
+
+    def save(self, value: dict[str, Any]) -> None:
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.root, 0o700)
+        fd, temporary = tempfile.mkstemp(prefix=".accounts.", dir=self.root)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(value, stream, indent=2, ensure_ascii=False)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.database)
+        except Exception:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise
+
+    def load_catalog(self) -> dict[str, Any]:
+        if not self.catalog_file.exists():
+            return {"version": 1, "dataServers": {}, "computeResources": {}}
+        try:
+            value = json.loads(self.catalog_file.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise StoreError(f"Cannot read the shared resource catalog: {exc}") from exc
+        if (not isinstance(value, dict) or value.get("version") != 1 or
+                not isinstance(value.get("dataServers"), dict) or
+                not isinstance(value.get("computeResources"), dict)):
+            raise StoreError("The shared resource catalog has an unsupported format.")
+        return value
+
+    def save_catalog(self, value: dict[str, Any]) -> None:
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.root, 0o700)
+        fd, temporary = tempfile.mkstemp(prefix=".resource-catalog.", dir=self.root)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(value, stream, indent=2, ensure_ascii=False)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.catalog_file)
+        except Exception:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise
+
+    def load_profile(self, name: str) -> dict[str, Any]:
+        """Resolve catalog references and return a client-ready profile."""
+        from .profiles import load_profile, normalize_profile
+
+        profile = load_profile(self.profile_path(name))
+        db = self.load()
+        catalog = self.load_catalog()
+        assigned = db["profileCatalogs"].get(name, {})
+        if not isinstance(assigned, dict):
+            raise StoreError(f"Catalog assignments for profile '{name}' are invalid.")
+        for section in ("dataServers", "computeResources"):
+            refs = assigned.get(section, [])
+            if not isinstance(refs, list):
+                raise StoreError(f"Catalog assignments for profile '{name}' are invalid.")
+            for item_id in refs:
+                if not isinstance(item_id, str) or item_id not in catalog[section]:
+                    raise StoreError(f"Profile '{name}' refers to a missing {section} catalog entry.")
+                entry = catalog[section][item_id]
+                profile[section].append(entry)
+                if section == "computeResources":
+                    profile["jobCreationCodes"] = sorted(
+                        set(profile["jobCreationCodes"]) |
+                        {code["name"] for code in entry.get("codes", [])})
+        return normalize_profile(profile)
+
+    @staticmethod
+    def new_catalog_id() -> str:
+        return uuid.uuid4().hex
+
+    @staticmethod
+    def safe_name(name: str) -> str:
+        if not name or name in {".", ".."} or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for c in name):
+            raise StoreError("Names may contain letters, numbers, period, underscore, and hyphen.")
+        return name
+
+    def profile_path(self, name: str) -> Path:
+        return self.profiles_dir / (self.safe_name(name) + ".json")

@@ -50,13 +50,14 @@ endif()
 # job-side scripts the Launcher copies to compute hosts, the per-session
 # gateway scripts, ecce-remote-setup) and ecce-server (the per-user
 # or central WebDAV data server and its content, its mosquitto
-# dependency). Every install() rule below carries a
+# dependency), with the optional ecce-server-tui administration package.
+# Every install() rule below carries a
 # COMPONENT tag either way -- that costs nothing when this is OFF, since
 # plain `cpack`/`cpack -G DEB` ignores COMPONENT entirely and produces
 # one monolithic package exactly as before (CPACK_DEB_COMPONENT_INSTALL
 # defaults OFF). Turning this ON is what makes CPack actually split them.
-# ON from 9.0 (ecce-client and ecce-server); 8.x release branches are monolithic.
-option(ECCE_SPLIT_PACKAGES "Package ecce-client and ecce-server as separate .deb/.rpm files instead of one monolithic package" ON)
+# ON from 9.0 (ecce-client, ecce-server, and ecce-server-tui); 8.x release branches are monolithic.
+option(ECCE_SPLIT_PACKAGES "Package ecce-client, ecce-server, and ecce-server-tui separately instead of one monolithic package" ON)
 
 add_compile_options(
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall>"
@@ -1275,17 +1276,26 @@ endforeach()
 # below); nothing to vendor/extract here since both are ordinary Debian
 # packages.
 # ------------------------------------------------------------------------
-# The dataserver's own start/stop/status/adduser: only meaningful on a
-# machine actually running the Apache instance, so these -- and the
-# Apache config they resolve -- are server-only.
+# The data-server service tools ship with ecce-server. The optional TUI is
+# separate so headless/server-only installations do not need its Textual
+# runtime dependency. It still runs as the account that owns the Apache
+# instance and depends on ecce-server at package-install time.
 install(PROGRAMS
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-start
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-stop
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-status
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-adduser
+          ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-deluser
+          ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-cert-generate
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-site-publish
         DESTINATION bin
         COMPONENT server)
+install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-server-tui
+        DESTINATION bin
+        COMPONENT tui)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/packaging/dataserver/tui/ecce_server_tui
+        DESTINATION lib
+        COMPONENT tui)
 install(FILES ${CMAKE_SOURCE_DIR}/packaging/dataserver/httpd.conf.ecce
         DESTINATION server/httpd-conf
         COMPONENT server)
@@ -1334,7 +1344,7 @@ fi
 exec \"$ECCE_HOME/bin/ecce-launch\" \"$@\"
 ")
 install(PROGRAMS ${_launch_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT client)
-foreach(_ds start stop status adduser)
+foreach(_ds start stop status adduser deluser cert-generate)
   set(_ds_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-dataserver-${_ds})
   file(WRITE ${_ds_wrapper}
 "#!/bin/bash
@@ -1345,6 +1355,15 @@ exec \"$ECCE_HOME/bin/ecce-dataserver-${_ds}\" \"$@\"
 ")
   install(PROGRAMS ${_ds_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT server)
 endforeach()
+
+set(_server_tui_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-server-tui)
+file(WRITE ${_server_tui_wrapper}
+"#!/bin/bash
+${ECCE_HOME_SH}
+export ECCE_REALUSERHOME=\${ECCE_REALUSERHOME:-$HOME}
+exec \"$ECCE_HOME/bin/ecce-server-tui\" \"$@\"
+")
+install(PROGRAMS ${_server_tui_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT tui)
 
 # The same wrapper for the central-server setup helper, so an
 # administrator can type "ecce-remote-setup <host>" without knowing
@@ -2097,7 +2116,7 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # mod_ssl is in the apache2 package on Debian but its own package on RPM.
 # xterm: editing an input file with the default editor (vi) opens it in
 # an xterm (UserEditor.C).
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, python3-numpy, python3-tqdm, python3-gemmi, mosquitto, libaprutil1, perl, xterm, openssl")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, python3-numpy, python3-tqdm, python3-gemmi, python3-textual, mosquitto, libaprutil1, perl, xterm, openssl")
 # NWChem is a real Debian package (confirmed working: /usr/bin/nwchem,
 # symlinked to nwchem.openmpi by the package itself) and the auto-register-
 # this-machine flow (RunMgmt::registerLocalMachine()) defaults new machine
@@ -2152,7 +2171,7 @@ if(RPMBUILD_EXECUTABLE)
   set(CPACK_RPM_PACKAGE_LICENSE "ECL-2.0")
   set(CPACK_RPM_PACKAGE_GROUP "Applications/Engineering")
   set(CPACK_RPM_PACKAGE_URL "https://github.com/FriendsofECCE/ECCE")
-  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-wxpython4, python3-numpy, python3-tqdm, perl, xterm, mosquitto, apr-util${_coin_rpm}")
+  set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-wxpython4, python3-numpy, python3-tqdm, python3-textual, perl, xterm, mosquitto, apr-util${_coin_rpm}")
   set(CPACK_RPM_PACKAGE_SUGGESTS "nwchem, openssh-clients, firefox")
   set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
   #  /opt/ecce is ours, but /opt itself is owned by filesystem(5).  Without
@@ -2230,7 +2249,7 @@ set(CPACK_RPM_CLIENT_USER_FILELIST "${_ecce_rpm_filelist}")
 
 # ---------------------------------------------------------------------------
 # Split packaging (ECCE_SPLIT_PACKAGES). Every install() rule above already
-# carries COMPONENT client/server; this block only decides whether CPack
+# carries COMPONENT client/server/tui; this block only decides whether CPack
 # acts on those tags at all, and what each resulting package's own
 # metadata is. No ecce-common component: auditing every install() rule
 # above by which side reads it, nothing was needed by both -- siteconfig/
@@ -2273,7 +2292,7 @@ if(ECCE_SPLIT_PACKAGES)
   unset(CPACK_DEBIAN_PACKAGE_SUGGESTS)
 
   set(CPACK_DEB_COMPONENT_INSTALL ON)
-  set(CPACK_COMPONENTS_ALL client server)
+  set(CPACK_COMPONENTS_ALL client server tui)
   # Each component becomes its own independently installable package
   # rather than CPack's default of one combined "unspecified"-grouped
   # archive; auto-shlibdeps and auto-provides/requires run separately per
@@ -2321,8 +2340,13 @@ if(ECCE_SPLIT_PACKAGES)
   # The gateway scripts, ecce-remote-setup and the GUI-free job agent
   # (launchjob, eccejobmaster, eccejobstore) ship in ecce-client, and a server
   # needs them, so the server brings the client -- GUI libraries included,
-  # unused on a headless box. Accepted rather than a third package.
+  # unused on a headless box. A separate worker package is not warranted.
   set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "apache2, apache2-utils, mosquitto, libaprutil1, openssl, ecce-client (= ${_ecce_deb_version})")
+  set(CPACK_DEBIAN_TUI_PACKAGE_NAME "ecce-server-tui")
+  set(CPACK_DEBIAN_TUI_FILE_NAME DEB-DEFAULT)
+  set(CPACK_DEBIAN_TUI_PACKAGE_DESCRIPTION
+    "Extensible Computational Chemistry Environment - server administration terminal interface")
+  set(CPACK_DEBIAN_TUI_PACKAGE_DEPENDS "python3-textual, ecce-server (= ${_ecce_deb_version})")
   set(CPACK_DEBIAN_SERVER_PACKAGE_BREAKS "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION})")
   set(CPACK_DEBIAN_SERVER_PACKAGE_REPLACES "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION})")
 
@@ -2351,6 +2375,9 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_SERVER_PACKAGE_NAME "ecce-server")
     set(CPACK_RPM_SERVER_FILE_NAME RPM-DEFAULT)
     set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, mosquitto, apr-util, ecce-client = ${_ecce_deb_version}")
+    set(CPACK_RPM_TUI_PACKAGE_NAME "ecce-server-tui")
+    set(CPACK_RPM_TUI_FILE_NAME RPM-DEFAULT)
+    set(CPACK_RPM_TUI_PACKAGE_REQUIRES "python3-textual, ecce-server = ${_ecce_deb_version}")
     set(CPACK_RPM_SERVER_PACKAGE_OBSOLETES "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
     set(CPACK_RPM_SERVER_PACKAGE_CONFLICTS "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
     set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "/opt")
@@ -3310,6 +3337,20 @@ add_test(NAME server_list
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/apps/serverlist_test.py
                  $<TARGET_FILE:ecce-localdata> ${CMAKE_BINARY_DIR}/server-list-test)
 set_tests_properties(server_list PROPERTIES TIMEOUT 60)
+add_executable(json_configuration_profile_test
+               tests/util/json_configuration_profile_test.C)
+target_link_libraries(json_configuration_profile_test PRIVATE ecceutil)
+add_test(NAME json_configuration_profile
+         COMMAND json_configuration_profile_test
+                 ${CMAKE_BINARY_DIR}/configuration-profile-test.json)
+set_tests_properties(json_configuration_profile PROPERTIES TIMEOUT 60)
+if(UNIX)
+  add_test(NAME json_configuration_profile_interop
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/util/profile_interop_test.py
+                   $<TARGET_FILE:json_configuration_profile_test>)
+  set_tests_properties(json_configuration_profile_interop PROPERTIES TIMEOUT 60)
+endif()
+
 
 # The central server over TLS (#236): the real data server and broker scripts
 # on loopback with a fresh certificate, then the clients with and without

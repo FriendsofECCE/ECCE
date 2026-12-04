@@ -14,7 +14,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - **Local (mode 1, the default on Linux):** a per-user `mosquitto` on a Unix
   socket and a per-user Apache data server, both non-root.
 - **Local data folder** (`ECCE_LOCAL_DATA` or the Data folder preference;
-  the default on macOS): the same per-user broker, no data server; the
+  the default for new users on all platforms): the same per-user broker, no data server; the
   data lives in a local folder (FileEDSI).
 - **Central server (mode 2, `-remote`):** one server account runs Apache and
   Mosquitto (TCP, authenticated) for everyone; clients start no data server

@@ -173,8 +173,11 @@ added, with their name, type and address:
   another one. An **ECCE server (https)** needs a name and
   the address of the server, for example `https://ecce.example.edu`; a port
   other than 443 goes in the address, as in `https://ecce.example.edu:8443`.
-  The login is asked when you connect. **Test connection** checks that an ECCE
-  server answers and shows whether its certificate is trusted. For an SSH
+  The **TLS certificate** field lets you choose a PEM certificate for this
+  server; leave it blank to use the system certificate store. The certificate
+  is stored for this server's origin in your local preferences. The login is
+  asked when you connect. **Test connection** checks that an ECCE server
+  answers and shows whether its certificate is trusted. For an SSH
   folder it logs in, checks that the folder exists and can be written, and
   offers to create it if it is missing. The server needs only an SSH
   account and a folder; nothing is installed or run there. A login and a
@@ -311,25 +314,13 @@ gives you the host name.
 
 In local data mode there is no data server and no login. Your projects and
 calculations are stored in an ordinary folder, by default `~/.ECCE-local`.
-This suits one person on one computer.
+This is the default for new users on every platform. If ECCE finds an
+existing data-server configuration, it keeps using that server.
 
-To use it from the first start:
-
-1. Start ECCE with the folder named in the environment:
-
-   ```
-   ECCE_LOCAL_DATA=$HOME/.ECCE-local ecce
-   ```
-2. The Organizer opens without a login window.
-
-To make it permanent:
-
-1. In the Organizer, choose **Edit > Preferences**.
-2. Open the **Data** tab.
-3. To use another folder, click **Change...** next to **Folder:** and
-   choose it.
-4. Close the window and restart ECCE. The setting applies from the next
-   start.
+To use another folder, open **Edit > Preferences > Data**, click
+**Change...** next to **Folder:**, choose the folder, and restart ECCE.
+To select a folder for one session, start ECCE with
+`ECCE_LOCAL_DATA=$HOME/.ECCE-local ecce`.
 
 Changing mode copies nothing. The calculations of the other mode stay where
 they are, and the new mode starts empty. The variable `ECCE_LOCAL_DATA`

@@ -16,13 +16,19 @@
 #include "wx/scrolwin.h"
 
 #include <cstdlib>
+#include <fstream>
+#include <map>
 #include <sstream>
 #include <algorithm>
+#include <cctype>
 
 #include "util/JMSMessage.H"
 #include "util/JMSPublisher.H"
 #include "util/Preferences.H"
 #include "dsm/CodeChoice.H"
+#include "dsm/CodeFactory.H"
+#include "dsm/MachinePreferences.H"
+#include "tdat/RefMachine.H"
 #include "util/PreferenceLabels.H"
 #include "util/TDateTime.H"
 #include "util/UnitFactory.H"
@@ -32,9 +38,15 @@
 #include "util/RemoteServerDir.H"
 #include "util/LocalData.H"
 #include "util/ServerList.H"
+#include "util/ProcessMachine.H"
+#include "tdat/ConfigFile.H"
+#include "tdat/Queue.H"
+#include "tdat/QueueMgr.H"
 #include "util/WindowLayout.H"
 
 #include "dsm/ResourceDescriptor.H"
+#include "dsm/CTLSSocket.H"
+#include "util/EcceURL.H"
 #include "tdat/TPerTab.H"
 
 #include "wxgui/ewxBitmap.H"
@@ -52,6 +64,7 @@
 #include "wxgui/AddServerDialog.H"
 #include "wxgui/GlobalPrefs.H"
 #include "wxgui/WindowShot.H"
+#include "util/JsonConfigurationProfile.H"
 
 namespace {
 
@@ -95,6 +108,65 @@ namespace {
     return s.substr(a, s.find_last_not_of(" \t") - a + 1);
   }
 
+  vector<string> splitWords(const string& s)
+  {
+    std::istringstream in(s);
+    vector<string> words;
+    string word;
+    while (in >> word) words.push_back(word);
+    return words;
+  }
+
+  string lowerAscii(string s)
+  {
+    for (size_t i = 0; i < s.size(); ++i)
+      s[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(s[i])));
+    return s;
+  }
+
+  bool safeProfileValue(const string& value, const string& localUser,
+                        const string& remoteUser)
+  {
+    const string lower = lowerAscii(value);
+    const char* sensitive[] = { "password", "passwd", "credential", "token",
+                                "secret", "username", "user=", "--account",
+                                "account=" };
+    for (size_t i = 0; i < sizeof(sensitive)/sizeof(sensitive[0]); ++i)
+      if (lower.find(sensitive[i]) != string::npos) return false;
+    if ((!localUser.empty() && value.find(localUser) != string::npos) ||
+        (!remoteUser.empty() && value.find(remoteUser) != string::npos))
+      return false;
+    return true;
+  }
+
+  string profileRequestLines(const string& lines, const string& localUser,
+                             const string& remoteUser)
+  {
+    std::istringstream input(lines);
+    string line, result;
+    while (std::getline(input, line)) {
+      if (!safeProfileValue(line, localUser, remoteUser)) continue;
+      if (!result.empty()) result += '\n';
+      result += line;
+    }
+    return result;
+  }
+
+  string readPinnedCertificate(const string& url)
+  {
+    EcceURL server(url);
+    const string path = ipc::CTLSClientSocket::pinnedCertPath(
+        server.getHost(), server.getPort() > 0
+            ? (ipc::CTLSClientSocket::port_type)server.getPort()
+            : (ipc::CTLSClientSocket::port_type)443);
+    if (path.empty()) return "";
+    std::ifstream in(path.c_str(), std::ios::binary);
+    if (!in) return "";
+    std::ostringstream contents;
+    contents << in.rdbuf();
+    return contents.str();
+  }
+
   const wxWindowID ID_PROGRAM_CHOICE = wxNewId();
   const wxWindowID ID_PROGRAM_TEXT = wxNewId();
 
@@ -113,6 +185,7 @@ GlobalPrefs::GlobalPrefs(wxWindow* parent)
     p_localFolder(NULL), p_changeFolder(NULL), p_openFolder(NULL),
     p_localNote(NULL), p_serverList(NULL), p_addServer(NULL),
     p_editServer(NULL), p_removeServer(NULL),
+    p_saveConfiguration(NULL), p_loadConfiguration(NULL),
     p_resetAll(NULL), p_restoring(true)
 {
   p_editor.choice = p_terminal.choice = p_browser.choice = NULL;
@@ -338,6 +411,25 @@ void GlobalPrefs::createGeneralPage(wxWindow* page)
         0, wxLEFT|wxBOTTOM, PAD);
   }
   outer->Add(box4, 0, wxGROW|wxALL, PAD);
+
+  wxStaticBoxSizer* profiles = new wxStaticBoxSizer(wxVERTICAL, page,
+                                                     _("Configuration Profiles"));
+  wxWindow* profileBox = profiles->GetStaticBox();
+  profiles->Add(new ewxStaticText(profileBox, wxID_ANY,
+      _("Save or load data server and compute resource settings as a JSON file.")),
+      0, wxLEFT|wxRIGHT|wxTOP, PAD);
+  wxBoxSizer* profileButtons = new wxBoxSizer(wxHORIZONTAL);
+  p_saveConfiguration = new ewxButton(profileBox, wxID_ANY,
+                                       _("Save Configuration..."));
+  p_loadConfiguration = new ewxButton(profileBox, wxID_ANY,
+                                       _("Load Configuration..."));
+  profileButtons->Add(p_saveConfiguration, 0, wxRIGHT, PAD);
+  profileButtons->Add(p_loadConfiguration, 0);
+  profiles->Add(profileButtons, 0, wxALL, PAD);
+  outer->Add(profiles, 0, wxGROW|wxALL, PAD);
+
+  p_saveConfiguration->Bind(wxEVT_BUTTON, &GlobalPrefs::OnSaveConfiguration, this);
+  p_loadConfiguration->Bind(wxEVT_BUTTON, &GlobalPrefs::OnLoadConfiguration, this);
 
   page->SetSizer(outer);
 }
@@ -958,12 +1050,14 @@ void GlobalPrefs::updateDataPage()
     r.name = _("This installation").ToStdString();
     r.type = "ecce";
     r.address = addr;
+    r.username.clear();
     p_serverRows.push_back(r);
   } else if (chosenEarlier(addr)) {
     r.kind = ServerRow::EARLIER;
     r.name = _("Chosen at an earlier start").ToStdString();
     r.type = "ecce";
     r.address = addr;
+    r.username.clear();
     p_serverRows.push_back(r);
   }
   vector<ServerEntry> mine = ServerList::load();
@@ -972,6 +1066,7 @@ void GlobalPrefs::updateDataPage()
     r.name = mine[i].name;
     r.type = mine[i].type;
     r.address = mine[i].address;
+    r.username = mine[i].username;
     p_serverRows.push_back(r);
   }
   for (size_t i = 0; i < p_serverRows.size(); i++) {
@@ -1024,6 +1119,33 @@ void GlobalPrefs::OnServerSelect(wxListEvent& event)
 }
 
 
+bool GlobalPrefs::loadServerCertificate(const string& address,
+                                        const string& path,
+                                        string& error)
+{
+  EcceURL url(address);
+  if (url.getProtocol() != "https") {
+    error = "A TLS certificate can only be assigned to an HTTPS data server.";
+    return false;
+  }
+
+  std::ifstream file(path.c_str(), std::ios::binary);
+  std::ostringstream contents;
+  if (file) contents << file.rdbuf();
+  if (!file || contents.str().empty()) {
+    error = "The certificate file could not be read or is empty.";
+    return false;
+  }
+
+  const ipc::CTLSClientSocket::port_type port = url.getPort() > 0
+      ? (ipc::CTLSClientSocket::port_type)url.getPort()
+      : (ipc::CTLSClientSocket::port_type)443;
+  if (!ipc::CTLSClientSocket::storePinnedCertificate(
+          url.getHost(), port, contents.str(), error)) return false;
+  return true;
+}
+
+
 void GlobalPrefs::OnAddServer(wxCommandEvent& event)
 {
   AddServerDialog dlg(this);
@@ -1041,6 +1163,7 @@ void GlobalPrefs::OnEditServer(wxCommandEvent& event)
   old.type = p_serverRows[at].type;
   old.name = p_serverRows[at].name;
   old.address = p_serverRows[at].address;
+  old.username = p_serverRows[at].username;
   AddServerDialog dlg(this, &old);
   dlg.ShowModal();
   updateDataPage();
@@ -1072,6 +1195,474 @@ void GlobalPrefs::OnRemoveServer(wxCommandEvent& event)
     dlg.ShowModal();
   }
   updateDataPage();
+}
+
+
+void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
+{
+  wxFileDialog dlg(this, _("Save ECCE configuration"), wxEmptyString,
+                   "ecce-configuration.json", "JSON files (*.json)|*.json",
+                   wxFD_SAVE|wxFD_OVERWRITE_PROMPT);
+  if (dlg.ShowModal() != wxID_OK) return;
+
+  JsonConfigurationProfile::Profile profile;
+  for (size_t i = 0; i < p_serverRows.size(); ++i) {
+    const ServerRow& row = p_serverRows[i];
+    if (row.kind == ServerRow::ADMIN || row.type != "ecce" || row.address.empty() ||
+        row.address.find("@") != string::npos)
+      continue;
+    JsonConfigurationProfile::DataServer server;
+    server.name = row.name;
+    server.url = row.address;
+    server.username = row.username;
+    server.tlsCertificatePem = readPinnedCertificate(server.url);
+    profile.dataServers.push_back(server);
+  }
+
+  profile.jobCreationCodes = CodeFactory::getMachineCodeNames();
+  vector<string>* names = RefMachine::referenceNames(RefMachine::allMachines);
+  for (size_t i = 0; names != NULL && i < names->size(); ++i) {
+    if ((*names)[i] == "localhost") continue;
+    RefMachine* machine = RefMachine::refLookup((*names)[i]);
+    if (machine == NULL) continue;
+    JsonConfigurationProfile::ComputeResource resource;
+    resource.name = machine->refname();
+    resource.host = machine->fullname();
+    resource.vendor = machine->vendor();
+    resource.model = machine->model();
+    resource.processor = machine->proctype();
+    resource.processors = machine->proccount();
+    resource.nodes = machine->nodes();
+    resource.allocationAccounts =
+        machine->launchOptions().find("AA") != string::npos;
+    MachinePreferences* prefs = MachinePreferences::lookup(machine->refname());
+    const string localUser = Ecce::realUser();
+    const string remoteUser = prefs == NULL ? string() : prefs->getUsername();
+    resource.queueManager = "None";
+    const QueueManager* queueManager = QueueManager::lookup(resource.name);
+    if (queueManager != NULL) {
+      resource.queueManager = queueManager->queueMgrName();
+      const ESQHDict* queueDict = queueManager->queues();
+      if (queueDict != NULL) {
+        for (ESQHDict::const_iterator q = queueDict->begin();
+             q != queueDict->end(); ++q) {
+          const Queue* source = q->second;
+          if (source == NULL) continue;
+          JsonConfigurationProfile::Queue queue;
+          queue.name = source->name();
+          queue.minProcessors = source->minProcessors();
+          queue.maxProcessors = source->maxProcessors();
+          queue.maxCPU = source->runLimit();
+          queue.maxMemory = source->memLimit();
+          queue.minScratch = source->scratchLimit();
+          queue.defProcessors = source->defProcessors();
+          queue.defRun = source->defRun();
+          queue.defMemory = source->defMemory();
+          queue.defScratch = source->defScratch();
+          queue.memUnits = source->memUnits();
+          queue.requestLines = profileRequestLines(source->requestLines(),
+                                                    localUser, remoteUser);
+          resource.queues.push_back(queue);
+        }
+      }
+    }
+    map<string,string> config = RefMachine::config(machine->refname());
+    const char* profileSettings[] = {
+      "shell", "sourceFile", "allocationCommand", "frontendMachine",
+      "frontendBypass", "perlPath", "qmgrPath", "libPath", "xappsPath",
+      "noRemoteAccess", "userSubmit", "singleConnect", "checkScratch",
+      "isSameDomain"
+    };
+    for (size_t j = 0; j < sizeof(profileSettings)/sizeof(profileSettings[0]); ++j) {
+      const string key = lowerAscii(profileSettings[j]);
+      map<string,string>::const_iterator setting = config.find(key);
+      if (setting == config.end() || setting->second.empty()) continue;
+      const string& value = setting->second;
+      if (!safeProfileValue(value, localUser, remoteUser) ||
+          (!localUser.empty() && value.find("/" + localUser + "/") != string::npos) ||
+          (!remoteUser.empty() && value.find("/" + remoteUser + "/") != string::npos))
+        continue;
+      JsonConfigurationProfile::Setting exported;
+      exported.name = profileSettings[j];
+      exported.value = value;
+      resource.settings.push_back(exported);
+    }
+    for (size_t j = 0; j < profile.jobCreationCodes.size(); ++j) {
+      const string& codeName = profile.jobCreationCodes[j];
+      if (!machine->offersCode(codeName)) continue;
+      JsonConfigurationProfile::Code code;
+      code.name = codeName;
+      code.program = RefMachine::exePath(codeName, machine->refname(),
+                                         machine->vendor(), machine->model());
+      const string modulesKey = lowerAscii(codeName) + "modules";
+      map<string,string>::const_iterator modules = config.find(modulesKey);
+      if (modules != config.end()) code.modules = splitWords(modules->second);
+      map<string,string>::const_iterator setup =
+          config.find(lowerAscii(codeName) + "_setup");
+      if (setup != config.end() &&
+          safeProfileValue(setup->second, localUser, remoteUser))
+        code.setup = setup->second;
+      map<string,string>::const_iterator command =
+          config.find(lowerAscii(codeName) + "command");
+      if (command != config.end() &&
+          safeProfileValue(command->second, localUser, remoteUser))
+        code.command = command->second;
+      map<string,string>::const_iterator environment =
+          config.find(lowerAscii(codeName) + "environment");
+      if (environment != config.end() &&
+          safeProfileValue(environment->second, localUser, remoteUser))
+        code.environment = environment->second;
+      // Do not export a literal local or remote login embedded in a custom
+      // executable path. Module names are identifiers, not credentials.
+      if ((!localUser.empty() &&
+           code.program.find("/" + localUser + "/") != string::npos) ||
+          (!remoteUser.empty() &&
+           code.program.find("/" + remoteUser + "/") != string::npos) ||
+          !safeProfileValue(code.program, localUser, remoteUser))
+        code.program.clear();
+      resource.codes.push_back(code);
+    }
+    profile.computeResources.push_back(resource);
+    delete machine;
+  }
+  delete names;
+
+  string error;
+  const string path = dlg.GetPath().ToStdString();
+  if (!JsonConfigurationProfile::save(path, profile, error)) {
+    ewxMessageDialog message(this, wxString::FromUTF8(error.c_str()),
+                             _("Save Configuration"), wxOK|wxICON_ERROR);
+    message.ShowModal();
+    return;
+  }
+  ewxMessageDialog message(this, _("Configuration saved."),
+                           _("Save Configuration"), wxOK|wxICON_INFORMATION);
+  message.ShowModal();
+}
+
+
+void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
+{
+  wxFileDialog dlg(this, _("Load ECCE configuration"), wxEmptyString,
+                   wxEmptyString, "JSON files (*.json)|*.json",
+                   wxFD_OPEN|wxFD_FILE_MUST_EXIST);
+  if (dlg.ShowModal() != wxID_OK) return;
+
+  JsonConfigurationProfile::Profile profile;
+  string error;
+  if (!JsonConfigurationProfile::load(dlg.GetPath().ToStdString(), profile,
+                                      error)) {
+    ewxMessageDialog message(this, wxString::FromUTF8(error.c_str()),
+                             _("Load Configuration"), wxOK|wxICON_ERROR);
+    message.ShowModal();
+    return;
+  }
+
+  vector<ServerEntry> servers = ServerList::load();
+  vector<ServerEntry> importedServers;
+  for (size_t i = 0; i < profile.dataServers.size(); ++i) {
+    ServerEntry server;
+    server.type = "ecce";
+    server.name = profile.dataServers[i].name;
+    server.address = profile.dataServers[i].url;
+    server.username = profile.dataServers[i].username;
+    server.connectAtStart = false;
+    string invalid = ServerList::check(server);
+    if (!invalid.empty()) {
+      ewxMessageDialog message(this, wxString::FromUTF8(invalid.c_str()),
+                               _("Load Configuration"), wxOK|wxICON_ERROR);
+      message.ShowModal();
+      return;
+    }
+    for (size_t j = 0; j < importedServers.size(); ++j) {
+      if (importedServers[j].name == server.name) {
+        ewxMessageDialog message(this, _("The profile contains duplicate data server names."),
+                                 _("Load Configuration"), wxOK|wxICON_ERROR);
+        message.ShowModal();
+        return;
+      }
+    }
+    importedServers.push_back(server);
+  }
+
+  // Version 1 profiles contain code settings only and can be used with an
+  // existing registration. Version 2 adds machine definitions; version 3
+  // also carries data-server usernames.
+  for (size_t i = 0; i < profile.computeResources.size(); ++i) {
+    if (profile.version == 1) {
+      RefMachine* machine = RefMachine::refLookup(profile.computeResources[i].name);
+      if (machine == NULL) {
+        string missing = profile.computeResources[i].name;
+        ewxMessageDialog message(this,
+            wxString::Format(_("This older profile does not contain enough details to create '%s'. Ask an administrator to export a new profile."),
+                             wxString::FromUTF8(missing.c_str())),
+            _("Load Configuration"), wxOK|wxICON_ERROR);
+        message.ShowModal();
+        return;
+      }
+      delete machine;
+    }
+    for (size_t j = 0; j < profile.computeResources[i].codes.size(); ++j) {
+      const JsonConfigurationProfile::Code& code = profile.computeResources[i].codes[j];
+      if (code.program.find_first_of("\r\n") != string::npos) {
+        ewxMessageDialog message(this, _("A program path contains a line break."),
+                                 _("Load Configuration"), wxOK|wxICON_ERROR);
+        message.ShowModal();
+        return;
+      }
+      for (size_t k = 0; k < code.modules.size(); ++k) {
+        if (code.modules[k].find_first_of(" \t\r\n") != string::npos) {
+          ewxMessageDialog message(this, _("A module name contains whitespace."),
+                                   _("Load Configuration"), wxOK|wxICON_ERROR);
+          message.ShowModal();
+          return;
+        }
+      }
+    }
+  }
+
+  std::ostringstream summary;
+  summary << "This profile contains " << profile.dataServers.size()
+          << " data servers, " << profile.computeResources.size()
+          << " compute resources, and " << profile.jobCreationCodes.size()
+          << " job creation codes.\n\n"
+          << "Merge adds or updates the listed resources and keeps other user resources.\n"
+          << "Replace removes ECCE servers absent from the profile and clears empty code paths and omitted shared settings on listed resources.\n"
+          << "SSH folders, unlisted user resources, and site machine definitions are kept.\n"
+          << "Data-server usernames are included; passwords and compute-resource login credentials are not.";
+  ewxMessageDialog message(this, wxString::FromUTF8(summary.str().c_str()),
+                           _("Apply Configuration"),
+                           wxYES_NO|wxCANCEL|wxICON_QUESTION);
+  message.SetButtonLabel(wxID_YES, _("Merge"));
+  message.SetButtonLabel(wxID_NO, _("Replace"));
+  const int choice = message.ShowModal();
+  if (choice != wxID_YES && choice != wxID_NO) return;
+  const bool replace = choice == wxID_NO;
+
+  // Build and validate the new server list before writing it. Merge by name;
+  // replace only the ECCE entries, preserving SSH folder configuration.
+  vector<ServerEntry> updatedServers;
+  for (size_t i = 0; i < servers.size(); ++i) {
+    if (servers[i].type == "ssh" || !replace)
+      updatedServers.push_back(servers[i]);
+  }
+  for (size_t i = 0; i < importedServers.size(); ++i) {
+    bool replaced = false;
+    for (size_t j = 0; j < updatedServers.size(); ++j) {
+      if (updatedServers[j].name == importedServers[i].name) {
+        if (updatedServers[j].type != "ecce") {
+          ewxMessageDialog errorDlg(this,
+              _("A server with the same name is already used by an SSH folder."),
+              _("Load Configuration"), wxOK|wxICON_ERROR);
+          errorDlg.ShowModal();
+          return;
+        }
+        if (importedServers[i].username.empty())
+          importedServers[i].username = updatedServers[j].username;
+        updatedServers[j] = importedServers[i];
+        replaced = true;
+        break;
+      }
+    }
+    if (!replaced) updatedServers.push_back(importedServers[i]);
+  }
+
+  if (profile.version >= 2) {
+    for (size_t i = 0; i < profile.computeResources.size(); ++i) {
+      const JsonConfigurationProfile::ComputeResource& resource = profile.computeResources[i];
+      string form = "type=accept";
+      form += ProcessMachine::field("siteconfig", "false");
+      form += ProcessMachine::field("config", "external");
+      form += ProcessMachine::field("machine", resource.host);
+      form += ProcessMachine::field("name", resource.name);
+      form += ProcessMachine::field(
+          "vendor", resource.vendor.empty() ? "Unspecified" : resource.vendor);
+      form += ProcessMachine::field(
+          "model", resource.model.empty() ? "Unspecified" : resource.model);
+      form += ProcessMachine::field(
+          "processor", resource.processor.empty() ? "Unspecified" : resource.processor);
+      form += ProcessMachine::field("procs", std::to_string(resource.processors));
+      form += ProcessMachine::field("nodes", std::to_string(resource.nodes));
+      form += ProcessMachine::field("ssh", "true");
+      string registeredCodes;
+      for (size_t j = 0; j < resource.codes.size(); ++j) {
+        if (j) registeredCodes += ",";
+        registeredCodes += resource.codes[j].name;
+      }
+      form += ProcessMachine::field("registeredcodes", registeredCodes);
+      for (size_t j = 0; j < resource.codes.size(); ++j) {
+        const JsonConfigurationProfile::Code& code = resource.codes[j];
+        form += ProcessMachine::field(code.name,
+                                      code.program.empty() ? "EMSL" : code.program);
+      }
+      form += ProcessMachine::field("AA",
+                                    resource.allocationAccounts ? "true" : "false");
+      form += ProcessMachine::field("qmgr", resource.queueManager);
+      form += ProcessMachine::field("numQueues",
+                                    std::to_string(resource.queues.size()));
+      for (size_t j = 0; j < resource.queues.size(); ++j) {
+        const JsonConfigurationProfile::Queue& queue = resource.queues[j];
+        std::ostringstream details;
+        details << "name|" << queue.name
+                << ",minNodes|" << queue.minProcessors
+                << ",maxNodes|" << queue.maxProcessors
+                << ",maxCPU|" << queue.maxCPU
+                << ",maxMemory|" << queue.maxMemory
+                << ",minScratch|" << queue.minScratch
+                << ",defProcessors|" << queue.defProcessors
+                << ",defRun|" << queue.defRun
+                << ",defMemory|" << queue.defMemory
+                << ",defScratch|" << queue.defScratch
+                << ",memUnits|" << queue.memUnits;
+        string requestLines;
+        static const char hex[] = "0123456789ABCDEF";
+        for (size_t k = 0; k < queue.requestLines.size(); ++k) {
+          const unsigned char c = static_cast<unsigned char>(queue.requestLines[k]);
+          if (c == '%' || c == ',' || c == '|' || c == '\n' || c == '\r') {
+            requestLines += '%';
+            requestLines += hex[c >> 4];
+            requestLines += hex[c & 15];
+          } else requestLines += static_cast<char>(c);
+        }
+        details << ",requestLines|" << requestLines << ",";
+        form += ProcessMachine::field("q" + std::to_string(j), details.str());
+      }
+      if (ProcessMachine::run(form) != 0) {
+        const string failed = resource.name;
+        ewxMessageDialog errorDlg(this,
+            wxString::Format(_("Could not register compute resource '%s' in your user configuration."),
+                             wxString::FromUTF8(failed.c_str())),
+            _("Load Configuration"), wxOK|wxICON_ERROR);
+        errorDlg.ShowModal();
+        return;
+      }
+    }
+  }
+
+  // Write machine settings first. ConfigFile updates only the imported code
+  // keys in the user's layer, leaving site definitions and unrelated settings
+  // intact. Replace clears absent values for the codes in this profile.
+  string prefDir = Ecce::realUserPrefPath();
+  vector<ConfigFile> stagedConfigs;
+  for (size_t i = 0; i < profile.computeResources.size(); ++i) {
+    const JsonConfigurationProfile::ComputeResource& resource = profile.computeResources[i];
+    ConfigFile config;
+    const string configPath = prefDir + "CONFIG." + resource.name;
+    if (!config.load(configPath)) {
+      ewxMessageDialog errorDlg(this, _("Could not read a user machine configuration file."),
+                                _("Load Configuration"), wxOK|wxICON_ERROR);
+      errorDlg.ShowModal();
+      return;
+    }
+    bool configValid = true;
+    string configError;
+    for (size_t j = 0; j < resource.settings.size(); ++j) {
+      if (!config.set(resource.settings[j].name, resource.settings[j].value,
+                      &configError)) {
+        configValid = false;
+        break;
+      }
+    }
+    for (size_t j = 0; j < resource.codes.size(); ++j) {
+      if (!configValid) break;
+      const JsonConfigurationProfile::Code& code = resource.codes[j];
+      string modules;
+      for (size_t k = 0; k < code.modules.size(); ++k) {
+        if (k) modules += " ";
+        modules += code.modules[k];
+      }
+      const string modulesKey = lowerAscii(code.name) + "modules";
+      if (!code.program.empty() && code.program != "EMSL") {
+        if (!config.set(code.name, code.program, &configError)) {
+          configValid = false;
+          break;
+        }
+      } else if (replace) config.clear(code.name);
+      if (!modules.empty()) {
+        if (!config.set(modulesKey, modules, &configError)) {
+          configValid = false;
+          break;
+        }
+      } else if (replace) config.clear(modulesKey);
+      const string codeKeys[] = {
+        lowerAscii(code.name) + "_setup",
+        lowerAscii(code.name) + "command",
+        lowerAscii(code.name) + "environment"
+      };
+      const string codeValues[] = {code.setup, code.command, code.environment};
+      for (size_t k = 0; k < 3; ++k) {
+        if (!codeValues[k].empty()) {
+          if (!config.set(codeKeys[k], codeValues[k], &configError)) {
+            configValid = false;
+            break;
+          }
+        } else if (replace) config.clear(codeKeys[k]);
+      }
+    }
+    if (replace && profile.version >= 2) {
+      const char* replaceable[] = {
+        "shell", "sourceFile", "allocationCommand", "frontendMachine",
+        "frontendBypass", "perlPath", "qmgrPath", "libPath", "xappsPath",
+        "noRemoteAccess", "userSubmit", "singleConnect", "checkScratch",
+        "isSameDomain"
+      };
+      for (size_t j = 0; j < sizeof(replaceable)/sizeof(replaceable[0]); ++j) {
+        bool included = false;
+        for (size_t k = 0; k < resource.settings.size(); ++k)
+          if (lowerAscii(resource.settings[k].name) == lowerAscii(replaceable[j]))
+            included = true;
+        if (!included) config.clear(replaceable[j]);
+      }
+    }
+    if (!configValid) {
+      ewxMessageDialog errorDlg(this, wxString::FromUTF8(configError.c_str()),
+                                _("Load Configuration"), wxOK|wxICON_ERROR);
+      errorDlg.ShowModal();
+      return;
+    }
+    stagedConfigs.push_back(config);
+  }
+  for (size_t i = 0; i < stagedConfigs.size(); ++i) {
+    string configError;
+    if (stagedConfigs[i].modified() && !stagedConfigs[i].save(&configError)) {
+      ewxMessageDialog errorDlg(this, wxString::FromUTF8(configError.c_str()),
+                                _("Load Configuration"), wxOK|wxICON_ERROR);
+      errorDlg.ShowModal();
+      return;
+    }
+  }
+
+  // Save each pin against its URL origin; host-only/global certificate state
+  // is never changed by importing a profile.
+  for (size_t i = 0; i < profile.dataServers.size(); ++i) {
+    EcceURL url(profile.dataServers[i].url);
+    int port = url.getPort();
+    if (port < 0) port = 443;
+    string certError;
+    if (!ipc::CTLSClientSocket::storePinnedCertificate(
+            url.getHost(), port, profile.dataServers[i].tlsCertificatePem,
+            certError)) {
+      ewxMessageDialog errorDlg(this, wxString::FromUTF8(certError.c_str()),
+                                _("Load Configuration"), wxOK|wxICON_ERROR);
+      errorDlg.ShowModal();
+      return;
+    }
+  }
+  if (!ServerList::save(updatedServers)) {
+    ewxMessageDialog errorDlg(this, _("The data server list could not be saved."),
+                              _("Load Configuration"), wxOK|wxICON_ERROR);
+    errorDlg.ShowModal();
+    return;
+  }
+  if (profile.version >= 2) {
+    RefMachine::markUpdateUserPrefs();
+    QueueManager::finalize();
+  }
+  updateDataPage();
+  ewxMessageDialog done(this,
+                        _("Configuration settings were applied. Compute resource login credentials were not imported; each user must configure their own login."),
+                        _("Load Configuration"), wxOK|wxICON_INFORMATION);
+  done.ShowModal();
 }
 
 
@@ -1621,6 +2212,28 @@ string GlobalPrefs::dataTest(const string& line)
     vector<string> w = words();
     return !w.empty() && ecceClientShot(this, wxString::FromUTF8(w[0].c_str())) ? "saved" : "not saved";
   }
+  if (op == "cert") {
+    vector<string> w = words();
+    if (w.empty()) return "bad arguments";
+    for (size_t i = 0; i < p_serverRows.size(); ++i) {
+      if (p_serverRows[i].kind != ServerRow::LISTED) continue;
+      EcceURL url(p_serverRows[i].address);
+      if (url.getProtocol() != "https") continue;
+      p_serverList->SetItemState(i, wxLIST_STATE_SELECTED,
+                                wxLIST_STATE_SELECTED);
+      updateServerButtons();
+      string error;
+      if (!loadServerCertificate(p_serverRows[i].address, w[0], error))
+        return "error=" + error;
+      if (w.size() > 1)
+        ecceClientShot(this, wxString::FromUTF8(w[1].c_str()));
+      const ipc::CTLSClientSocket::port_type port = url.getPort() > 0
+          ? (ipc::CTLSClientSocket::port_type)url.getPort()
+          : (ipc::CTLSClientSocket::port_type)443;
+      return "loaded:" + ipc::CTLSClientSocket::pinnedCertPath(url.getHost(), port);
+    }
+    return "no HTTPS data server";
+  }
   if (op == "discard") {
     // discard [on|off]: tick or clear as a click does, then the box and the file
     vector<string> w = words();
@@ -1639,7 +2252,8 @@ string GlobalPrefs::dataTest(const string& line)
     string out;
     vector<ServerEntry> l = ServerList::load();
     for (size_t i = 0; i < l.size(); i++)
-      out += l[i].type + "|" + l[i].name + "|" + l[i].address + ";";
+      out += l[i].type + "|" + l[i].name + "|" + l[i].address +
+             (l[i].username.empty() ? string() : "|" + l[i].username) + ";";
     return out.empty() ? "empty" : out;
   }
   if (op == "remove") {
@@ -1664,7 +2278,8 @@ string GlobalPrefs::dataTest(const string& line)
     string result = "dialog did not close";
     timer.Bind(wxEVT_TIMER, [&](wxTimerEvent&) {
       if (op == "add") dlg.fillForTest(ssh, name(w[1]), w.size() > 3 ? w[2] : "",
-                                       w.size() > 4 ? w[3] : "", w.size() > 5 ? w[4] : "");
+                                       w.size() > 4 ? w[3] : "", w.size() > 5 ? w[4] : "",
+                                       !ssh && w.size() > 4 ? w[3] : "");
       else dlg.fillForTest(ssh, "", "", "", "");
       for (int i = 0; i < 5; i++) wxYield();
       result = ecceClientShot(&dlg, wxString::FromUTF8(snap.c_str())) ? "saved" : "not saved";

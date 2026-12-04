@@ -1,0 +1,110 @@
+#!/bin/bash
+# Generate a self-signed TLS certificate for this account's ECCE data server.
+# This writes ~/.ECCE/tls/server.pem and server.key but does not enable TLS,
+# configure the broker, or start or restart either service.
+
+set -u -o pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: ecce-dataserver-cert-generate [--force]
+
+Generate a 10-year self-signed TLS certificate and private key in
+$ECCE_REALUSERHOME/.ECCE/tls (default: $HOME/.ECCE/tls).
+The certificate covers this host's fully qualified name, host name,
+localhost, 127.0.0.1, and its reported IPv4 addresses.
+
+Existing server.pem or server.key files are preserved unless --force is used.
+This command does not enable TLS or start/restart the data server or broker.
+To activate TLS for the central server, run ecce-remote-setup --server --tls.
+USAGE
+}
+
+force=false
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --force) force=true ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "ecce-dataserver-cert-generate: unknown option $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+ECCE_REALUSERHOME="${ECCE_REALUSERHOME:-$HOME}"
+TLSDIR="$ECCE_REALUSERHOME/.ECCE/tls"
+
+if ! command -v openssl >/dev/null 2>&1; then
+  echo "ecce-dataserver-cert-generate: requires the openssl command" >&2
+  exit 1
+fi
+
+mkdir -p "$TLSDIR" || {
+  echo "ecce-dataserver-cert-generate: cannot create $TLSDIR" >&2
+  exit 1
+}
+chmod 700 "$TLSDIR" || {
+  echo "ecce-dataserver-cert-generate: cannot protect $TLSDIR" >&2
+  exit 1
+}
+
+CERT="$TLSDIR/server.pem"
+KEY="$TLSDIR/server.key"
+if [ "$force" != true ] && { [ -e "$CERT" ] || [ -e "$KEY" ]; }; then
+  echo "ecce-dataserver-cert-generate: certificate or key already exists in $TLSDIR" >&2
+  echo "Use --force to replace the existing files." >&2
+  exit 1
+fi
+
+TMPDIR_CERT="$(mktemp -d "$TLSDIR/.ecce-cert.XXXXXX")" || {
+  echo "ecce-dataserver-cert-generate: cannot create temporary files in $TLSDIR" >&2
+  exit 1
+}
+trap 'rm -rf "$TMPDIR_CERT"' EXIT
+trap 'exit 1' HUP INT TERM
+
+FQDN="$(hostname -f 2>/dev/null || hostname)"
+HOSTNAME_SHORT="$(hostname 2>/dev/null || printf localhost)"
+SAN="DNS:$FQDN,DNS:$HOSTNAME_SHORT,DNS:localhost,IP:127.0.0.1"
+for ip in $(hostname -I 2>/dev/null); do
+  case "$ip" in
+    *:*) ;;
+    *) SAN="$SAN,IP:$ip" ;;
+  esac
+done
+
+if ! (umask 077; openssl req -x509 -newkey rsa:3072 -nodes -days 3650 \
+        -subj "/CN=$FQDN/O=ECCE central server" \
+        -addext "subjectAltName=$SAN" \
+        -keyout "$TMPDIR_CERT/server.key" -out "$TMPDIR_CERT/server.pem" \
+        2>"$TMPDIR_CERT/openssl.err"); then
+  echo "ecce-dataserver-cert-generate: openssl could not generate a certificate:" >&2
+  cat "$TMPDIR_CERT/openssl.err" >&2
+  exit 1
+fi
+
+PUB_CERT="$(openssl x509 -in "$TMPDIR_CERT/server.pem" -noout -pubkey 2>/dev/null |
+  openssl pkey -pubin -outform der 2>/dev/null | openssl dgst -sha256)"
+PUB_KEY="$(openssl pkey -in "$TMPDIR_CERT/server.key" -pubout -outform der 2>/dev/null |
+  openssl dgst -sha256)"
+if [ -z "$PUB_CERT" ] || [ "$PUB_CERT" != "$PUB_KEY" ] ||
+   ! openssl x509 -in "$TMPDIR_CERT/server.pem" -noout -checkend 0 >/dev/null 2>&1; then
+  echo "ecce-dataserver-cert-generate: generated certificate/key validation failed" >&2
+  exit 1
+fi
+
+chmod 600 "$TMPDIR_CERT/server.key" || exit 1
+chmod 644 "$TMPDIR_CERT/server.pem" || exit 1
+mv -f "$TMPDIR_CERT/server.key" "$KEY" || {
+  echo "ecce-dataserver-cert-generate: cannot install private key in $TLSDIR" >&2
+  exit 1
+}
+mv -f "$TMPDIR_CERT/server.pem" "$CERT" || {
+  echo "ecce-dataserver-cert-generate: cannot install certificate in $TLSDIR" >&2
+  exit 1
+}
+
+echo "Generated a self-signed certificate for $FQDN, valid for 10 years."
+echo "Certificate: $CERT"
+echo "Private key: $KEY (permissions 600)"
+echo "SHA-256 fingerprint: $(openssl x509 -in "$CERT" -noout -fingerprint -sha256 2>/dev/null)"
+echo "TLS is not enabled. This command did not start or restart any service."
