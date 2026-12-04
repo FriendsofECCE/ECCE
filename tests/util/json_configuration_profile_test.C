@@ -16,6 +16,17 @@ static bool check(bool ok, const char* what)
 
 int main(int argc, char** argv)
 {
+  if (argc == 4 && std::string(argv[1]) == "--rewrite") {
+    Profile profile;
+    std::string error;
+    if (!JsonConfigurationProfile::load(argv[2], profile, error) ||
+        !JsonConfigurationProfile::save(argv[3], profile, error)) {
+      std::cerr << "FAIL profile rewrite: " << error << '\n';
+      return 1;
+    }
+    std::cout << "PASS C++ profile rewrite\n";
+    return 0;
+  }
   if (argc != 2) return 2;
   const std::string path = argv[1];
   std::string error;
@@ -73,6 +84,16 @@ int main(int argc, char** argv)
               old.computeResources[0].model == "Unspecified" &&
               old.computeResources[0].processor == "Unspecified",
               "version 2 profiles load with blank machine descriptors");
+  {
+    std::ofstream legacy(oldPath.c_str(), std::ios::binary);
+    legacy << "{\"format\":\"ecce-configuration\",\"version\":1,"
+              "\"dataServers\":[],\"computeResources\":[{\"name\":\"legacy\","
+              "\"host\":\"cluster.example.edu\",\"codes\":[]}],\"jobCreationCodes\":[]}\n";
+  }
+  error.clear();
+  ok &= check(JsonConfigurationProfile::load(oldPath, old, error) &&
+              old.version == 1 && old.computeResources.size() == 1,
+              "version 1 code override profiles still load");
   std::remove(path.c_str());
   std::remove(oldPath.c_str());
   return ok ? 0 : 1;

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 
 FORMAT = "ecce-configuration"
-VERSION = 2
+VERSION = 3
 PROFILE_SETTINGS = {
     "shell", "sourcefile", "allocationcommand", "frontendmachine",
     "frontendbypass", "perlpath", "qmgrpath", "libpath", "xappspath",
@@ -73,13 +73,8 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict) or raw.get("format") != FORMAT:
         raise ProfileError("This is not an ECCE configuration profile.")
     version = raw.get("version")
-    if version not in (1, 2):
+    if isinstance(version, bool) or not isinstance(version, int) or version not in (1, 2, 3):
         raise ProfileError("This ECCE configuration profile version is unsupported.")
-    if version != VERSION:
-        raise ProfileError(
-            "The server TUI needs a version-2 profile with complete machine definitions. "
-            "Import it from a client with the current profile support."
-        )
 
     servers = raw.get("dataServers")
     resources = raw.get("computeResources")
@@ -88,7 +83,7 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
 
     result: dict[str, Any] = {
         "format": FORMAT,
-        "version": VERSION,
+        "version": 1 if version == 1 else VERSION,
         "dataServers": [],
         "computeResources": [],
         "jobCreationCodes": _string_list(raw.get("jobCreationCodes"), "jobCreationCodes"),
@@ -106,7 +101,8 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
         pem = _text(entry.get("tlsCertificatePem", ""), "TLS certificate")
         if "PRIVATE KEY" in pem:
             raise ProfileError("A client profile cannot contain a TLS private key.")
-        username = _text(entry.get("username", ""), "Data server username")
+        username = _text(entry.get("username") if version >= 3 else entry.get("username", ""),
+                         "Data server username")
         if username and not re.fullmatch(r"[A-Za-z0-9]+", username):
             raise ProfileError("A data server username may contain only letters and numbers.")
         result["dataServers"].append({
@@ -132,7 +128,8 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
         vendor = _text(entry.get("vendor", ""), "Vendor")
         model = _text(entry.get("model", ""), "Model")
         processor = _text(entry.get("processor", ""), "Processor")
-        queue_manager = _text(entry.get("queueManager"), "Queue manager", nonempty=True)
+        queue_manager = ("None" if version == 1 else
+                         _text(entry.get("queueManager"), "Queue manager", nonempty=True))
         for label, value in (("Vendor", vendor), ("Model", model),
                              ("Processor", processor), ("Queue manager", queue_manager)):
             if any(c in value for c in "\t\r\n"):
@@ -190,6 +187,12 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
                 "command": command,
                 "environment": environment,
             })
+
+        if version == 1:
+            result["computeResources"].append({
+                "name": name, "host": host, "codes": clean_codes,
+            })
+            continue
 
         clean_queues = []
         queue_names: set[str] = set()
@@ -253,9 +256,9 @@ def normalize_profile(raw: Any) -> dict[str, Any]:
         result["computeResources"].append({
             "name": name,
             "host": host,
-            "vendor": vendor,
-            "model": model,
-            "processor": processor,
+            "vendor": vendor or "Unspecified",
+            "model": model or "Unspecified",
+            "processor": processor or "Unspecified",
             "processors": _integer(entry.get("processors"), "Processor count", minimum=1),
             "nodes": _integer(entry.get("nodes", 0), "Node count"),
             "allocationAccounts": int(allocation_accounts),
@@ -318,8 +321,14 @@ def combine_profiles(profiles: list[dict[str, Any]]) -> dict[str, Any]:
     servers: dict[str, dict[str, Any]] = {}
     resources: dict[str, dict[str, Any]] = {}
     codes: set[str] = set()
-    for raw in profiles:
-        profile = normalize_profile(raw)
+    normalized = [normalize_profile(raw) for raw in profiles]
+    legacy_resources = any(p["version"] == 1 and p["computeResources"] for p in normalized)
+    full_resources = any(p["version"] >= 2 and p["computeResources"] for p in normalized)
+    if legacy_resources and full_resources:
+        raise ProfileError("Version-1 code overrides cannot be combined with complete machine definitions.")
+    if legacy_resources:
+        combined["version"] = 1
+    for profile in normalized:
         for server in profile["dataServers"]:
             name = server["name"]
             if name in servers and servers[name] != server:

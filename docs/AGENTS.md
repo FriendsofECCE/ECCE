@@ -727,6 +727,45 @@ server and reports `loaded:<installed pin path>` or an error.
 `tests/apps/prefs_data_test.py` (ctest `apps_prefs_data`) covers the data server
 dialog, username persistence, and valid or invalid certificate files.
 
+### Portable configuration profiles and server administration
+
+Preferences > Data has **Save Configuration...** and **Load Configuration...**.
+The JSON `ecce-configuration` format writes version 3 and reads versions 1, 2,
+and 3. Version 1 supplies code overrides for existing machines; versions 2 and
+3 include machine registrations, queues and allowed settings. Version 3
+requires a data-server `username` string (empty is allowed). Version 2 may
+also supply that hint. Blank vendor/model/processor descriptors load as
+`Unspecified`. Code entries support `program`, `modules`, `setup`, `command`
+and `environment` (`NAME value` per line). Passwords, private keys and compute
+account credentials must stay out of profiles. Imports preview changes and
+ask whether to replace existing definitions; servers start disconnected.
+
+`ecce-server-tui` (the separate `ecce-server-tui` package) runs as the account
+owning the data server. It opens the Textual interface, or a numbered menu
+when Textual is unavailable. It controls server status/start/stop and TLS,
+manages users/password resets, groups/user types, shared resource catalogs,
+and client profiles, including profile delivery. Its private metadata is in
+`$ECCE_REALUSERHOME/.ECCE/dataserver/admin`; use a temporary home for tests.
+The TUI reads profile versions 1–3 and writes version 3 for full definitions;
+legacy version-1 overrides retain their version and cannot be combined with
+full machine definitions. Profiles can carry public TLS certificates and
+alphanumeric data-server usernames, never passwords or private keys.
+
+Server commands added with the TUI:
+
+- `ecce-dataserver-cert-generate [--force]` creates a self-signed certificate
+  and key under `.ECCE/tls`; `--force` replaces an existing pair. It does not
+  enable TLS. Activate with `ecce-remote-setup --server --tls` or the TUI.
+- `ecce-dataserver-deluser USER --yes [--delete-data]` revokes an account;
+  stored calculations remain unless `--delete-data` is given.
+
+Non-interactive interoperability check:
+`python3 tests/util/profile_interop_test.py build-cmake/json_configuration_profile_test`.
+It uses temporary files, tests both loaders and the TUI store, and exercises
+rejection paths. The C++ test's `--rewrite INPUT OUTPUT` mode loads with the
+client loader and saves with its writer.
+See `help/src/server-administration.md` for the administrator workflow.
+
 ### Which codes are offered (Preferences > Codes, #1049)
 
 Codes unticked in **Edit > Preferences > Codes** are hidden from making new

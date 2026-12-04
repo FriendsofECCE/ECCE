@@ -48,18 +48,10 @@ vector<ServerEntry> ServerList::load()
     e.name = line.substr(a + 1, b - a - 1);
     size_t c = line.find('\t', b + 1);
     e.address = line.substr(b + 1, c == string::npos ? c : c - b - 1);
-<<<<<<< HEAD
     const size_t d = c == string::npos ? string::npos : line.find('\t', c + 1);
     // Three-column entries predate the option and retain their startup behavior.
     e.connectAtStart = c == string::npos ||
         line.substr(c + 1, d == string::npos ? d : d - c - 1) != "0";
-=======
-    size_t d = c == string::npos ? c : line.find('\t', c + 1);
-    // Three-column entries predate the startup option; four-column entries
-    // predate the optional login hint.
-    e.connectAtStart = c == string::npos ||
-                       line.substr(c + 1, d == string::npos ? d : d - c - 1) != "0";
->>>>>>> origin/codex/server-tui-rpm
     if (d != string::npos) e.username = line.substr(d + 1);
     if (check(e).empty()) out.push_back(e);
   }
@@ -76,15 +68,10 @@ bool ServerList::save(const vector<ServerEntry>& list)
     if (!out) return false;
     for (size_t i = 0; i < list.size(); i++) {
       out << list[i].type << '\t' << list[i].name << '\t' << list[i].address
-<<<<<<< HEAD
           << '\t' << (list[i].connectAtStart ? 1 : 0);
       if (!list[i].username.empty()) out << '\t' << list[i].username;
       out << '\n';
     }
-=======
-          << '\t' << (list[i].connectAtStart ? 1 : 0) << '\t'
-          << list[i].username << '\n';
->>>>>>> origin/codex/server-tui-rpm
     if (!out) return false;
   }
   remove(path.c_str());   // rename() does not replace on Windows
@@ -97,21 +84,16 @@ string ServerList::check(const ServerEntry& e)
   if (e.type != "ssh" && e.type != "ecce") return "Choose the type of the server.";
   if (blank(e.name)) return "Give the server a name.";
   if (blank(e.address)) return "Type the address of the server.";
-<<<<<<< HEAD
   if (!clean(e.name) || !clean(e.address))
     return "The name and the address cannot contain tabs or line breaks.";
   if (!clean(e.username))
     return "The username cannot contain tabs or line breaks.";
   if (e.type == "ssh" && !e.username.empty())
     return "A username field is only used for an ECCE data server.";
-=======
-  if (!clean(e.name) || !clean(e.address) || !clean(e.username))
-    return "The name, address, and username cannot contain tabs or line breaks.";
   if (e.type == "ecce" &&
       e.username.find_first_not_of(
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") != string::npos)
     return "A data server username may contain only letters and numbers.";
->>>>>>> origin/codex/server-tui-rpm
   if (e.type == "ecce" && e.address.compare(0, 8, "https://") != 0 &&
       !getenv("ECCE_TEST_ALLOW_HTTP_SERVER"))
     return "The address of an ECCE server starts with https://";

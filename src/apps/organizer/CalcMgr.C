@@ -4259,16 +4259,12 @@ bool CalcMgr::connectServer(const string& ref)
   string name = ref;
   vector<ServerEntry> list = ServerList::load();
   string user = ServerList::loginFor(ref), pass;
-<<<<<<< HEAD
   for (size_t i = 0; i < list.size(); i++)
     if (list[i].type == "ecce" && ServerList::refOf(list[i].address) == ref) {
       name = list[i].name;
       if (user.empty()) user = list[i].username;
     }
   ServerList::markAdded(ref);
-=======
-  if (user.empty()) user = ServerList::usernameFor(ref);
->>>>>>> origin/codex/server-tui-rpm
   if (!WxDavAuth::askAddedLogin(ref, user, pass)) {
     setMessage("Not connected to " + name + ": the login was cancelled.",
                WxFeedback::ERROR);

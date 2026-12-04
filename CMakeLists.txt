@@ -3344,6 +3344,13 @@ add_test(NAME json_configuration_profile
          COMMAND json_configuration_profile_test
                  ${CMAKE_BINARY_DIR}/configuration-profile-test.json)
 set_tests_properties(json_configuration_profile PROPERTIES TIMEOUT 60)
+if(UNIX)
+  add_test(NAME json_configuration_profile_interop
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/util/profile_interop_test.py
+                   $<TARGET_FILE:json_configuration_profile_test>)
+  set_tests_properties(json_configuration_profile_interop PROPERTIES TIMEOUT 60)
+endif()
+
 
 # The central server over TLS (#236): the real data server and broker scripts
 # on loopback with a fresh certificate, then the clients with and without

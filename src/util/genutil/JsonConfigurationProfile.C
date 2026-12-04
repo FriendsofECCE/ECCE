@@ -50,8 +50,6 @@ string lower(const string& s)
   return out;
 }
 
-<<<<<<< HEAD
-=======
 bool safeCodeText(const string& value)
 {
   const string text = lower(value);
@@ -108,7 +106,6 @@ bool validCodeBlock(const string& value)
   return true;
 }
 
->>>>>>> origin/codex/server-tui-rpm
 bool allowedMachineSetting(const string& key)
 {
   const string k = lower(key);
@@ -144,20 +141,12 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error)
   for (size_t i = 0; i < p.dataServers.size(); ++i) {
     const JsonConfigurationProfile::DataServer& s = p.dataServers[i];
     if (s.name.empty() || s.url.empty() || !credentialFreeUrl(s.url)) {
-<<<<<<< HEAD
-      error = "A data server needs a name and a URL without embedded credentials.";
-      return false;
-    }
-    if (s.username.find_first_of("\t\r\n") != string::npos) {
-      error = "A data-server username cannot contain tabs or line breaks.";
-=======
       error = "A data server needs a name and a URL without username or password information.";
       return false;
     }
     if (s.username.find_first_not_of(
           "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") != string::npos) {
       error = "A data server username may contain only letters and numbers.";
->>>>>>> origin/codex/server-tui-rpm
       return false;
     }
   }
@@ -170,12 +159,7 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error)
       return false;
     }
     if (p.version >= 2 &&
-<<<<<<< HEAD
-        (r.host.empty() || r.vendor.empty() || r.model.empty() ||
-         r.processor.empty() || r.processors == 0 || r.queueManager.empty() ||
-=======
         (r.host.empty() || r.processors == 0 || r.queueManager.empty() ||
->>>>>>> origin/codex/server-tui-rpm
          r.vendor.find_first_of("\t\r\n") != string::npos ||
          r.model.find_first_of("\t\r\n") != string::npos ||
          r.processor.find_first_of("\t\r\n") != string::npos ||
@@ -192,9 +176,6 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error)
     for (size_t j = 0; j < r.codes.size(); ++j) {
       if (r.codes[j].name.empty() ||
           r.codes[j].name.find_first_of(":{}, \t\r\n") != string::npos ||
-<<<<<<< HEAD
-          r.codes[j].program.find_first_of("\t\r\n") != string::npos) {
-=======
           r.codes[j].program.find_first_of("\t\r\n") != string::npos ||
           !safeCodeText(r.codes[j].program) || !safeCodeText(r.codes[j].setup) ||
           !safeCodeText(r.codes[j].command) ||
@@ -204,7 +185,6 @@ bool valid(const JsonConfigurationProfile::Profile& p, string& error)
           !validCodeBlock(r.codes[j].command) ||
           !validCodeBlock(r.codes[j].environment) ||
           !validEnvironment(r.codes[j].environment)) {
->>>>>>> origin/codex/server-tui-rpm
         error = "A compute resource contains a code with no name.";
         return false;
       }
@@ -306,24 +286,17 @@ bool save(const string& path, const Profile& profile, string& error)
   if (path.empty()) { error = "Choose a file name."; return false; }
   if (!valid(profile, error)) return false;
 
+  // Legacy overrides lack the registration details required by newer versions.
   std::ostringstream out;
-<<<<<<< HEAD
-  out << "{\n  \"format\": \"ecce-configuration\",\n  \"version\": 3,\n";
-=======
-  out << "{\n  \"format\": \"ecce-configuration\",\n  \"version\": 2,\n";
->>>>>>> origin/codex/server-tui-rpm
+  out << "{\n  \"format\": \"ecce-configuration\",\n  \"version\": "
+      << (profile.version == 1 ? 1 : 3) << ",\n";
   out << "  \"dataServers\": [";
   for (size_t i = 0; i < profile.dataServers.size(); ++i) {
     const DataServer& s = profile.dataServers[i];
     out << (i ? "," : "") << "\n    {\"name\":" << quote(s.name)
         << ",\"url\":" << quote(s.url)
-<<<<<<< HEAD
         << ",\"username\":" << quote(s.username)
         << ",\"tlsCertificatePem\":" << quote(s.tlsCertificatePem) << "}";
-=======
-        << ",\"tlsCertificatePem\":" << quote(s.tlsCertificatePem)
-        << ",\"username\":" << quote(s.username) << "}";
->>>>>>> origin/codex/server-tui-rpm
   }
   if (!profile.dataServers.empty()) out << '\n' << "  ";
   out << "],\n  \"computeResources\": [";
@@ -344,12 +317,9 @@ bool save(const string& path, const Profile& profile, string& error)
       out << (j ? "," : "") << "{\"name\":" << quote(c.name)
           << ",\"program\":" << quote(c.program) << ",\"modules\":";
       strings(out, c.modules);
-<<<<<<< HEAD
-=======
       out << ",\"setup\":" << quote(c.setup)
           << ",\"command\":" << quote(c.command)
           << ",\"environment\":" << quote(c.environment);
->>>>>>> origin/codex/server-tui-rpm
       out << '}';
     }
     out << "],\"queues\":[";
@@ -426,7 +396,6 @@ bool load(const string& path, Profile& profile, string& error)
   string format;
   if (!readString(root, "format", format) || format != "ecce-configuration" ||
       root.get("version").type() != MiniJson::Number ||
-<<<<<<< HEAD
       (root.get("version").str() != "1" && root.get("version").str() != "2" &&
        root.get("version").str() != "3")) {
     error = "This is not a supported ECCE configuration profile.";
@@ -434,13 +403,6 @@ bool load(const string& path, Profile& profile, string& error)
   }
   const bool fullMachineDefinitions = root.get("version").str() == "2" ||
                                      root.get("version").str() == "3";
-=======
-      (root.get("version").str() != "1" && root.get("version").str() != "2")) {
-    error = "This is not a supported ECCE configuration profile.";
-    return false;
-  }
-  const bool fullMachineDefinitions = root.get("version").str() == "2";
->>>>>>> origin/codex/server-tui-rpm
 
   Profile parsed;
   parsed.version = static_cast<unsigned int>(atoi(root.get("version").str().c_str()));
@@ -457,15 +419,9 @@ bool load(const string& path, Profile& profile, string& error)
       error = "A data server entry is missing a required string field.";
       return false;
     }
-<<<<<<< HEAD
-    if (parsed.version >= 3 && !readString(item, "username", s.username)) {
-      error = "A data server entry is missing its username field.";
-=======
-    // Older client profiles do not carry a data-server username.
-    if (item.get("username").type() != MiniJson::Null &&
+    if ((parsed.version >= 3 || !item.get("username").isNull()) &&
         !readString(item, "username", s.username)) {
-      error = "A data server username must be a string.";
->>>>>>> origin/codex/server-tui-rpm
+      error = "A data server entry needs a string username field (required in version 3).";
       return false;
     }
     parsed.dataServers.push_back(s);
@@ -496,7 +452,6 @@ bool load(const string& path, Profile& profile, string& error)
       error = "A compute resource is missing machine registration details.";
       return false;
     }
-<<<<<<< HEAD
     // Older administrator profiles can contain machine definitions whose
     // vendor, model, or processor was left blank.  MyMachines is tokenized
     // on tabs, so empty columns would shift the remaining fields and make
@@ -507,8 +462,6 @@ bool load(const string& path, Profile& profile, string& error)
       if (r.model.empty()) r.model = "Unspecified";
       if (r.processor.empty()) r.processor = "Unspecified";
     }
-=======
->>>>>>> origin/codex/server-tui-rpm
     if (fullMachineDefinitions) {
       unsigned int allocationAccounts = 0;
       if (!readUnsigned(item, "allocationAccounts", allocationAccounts) ||
@@ -527,8 +480,6 @@ bool load(const string& path, Profile& profile, string& error)
         error = "A code entry is missing a required field.";
         return false;
       }
-<<<<<<< HEAD
-=======
       const MiniJson& setup = code.get("setup");
       const MiniJson& command = code.get("command");
       const MiniJson& environment = code.get("environment");
@@ -538,7 +489,6 @@ bool load(const string& path, Profile& profile, string& error)
         error = "A code entry has an invalid optional setting.";
         return false;
       }
->>>>>>> origin/codex/server-tui-rpm
       r.codes.push_back(c);
     }
     if (fullMachineDefinitions) {
