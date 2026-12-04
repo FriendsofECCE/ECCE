@@ -131,7 +131,7 @@ def run(display):
               "a click on the editor tab during the launch switches back",
               str((a1, click1, go)))
         tabs = pb.answers(log, "tabs")
-        check(len(tabs) >= 3 and "Editor" in tabs[-1],
+        check(len(tabs) >= 3 and "Editor" in tabs[2],
               "the editor tab is still open: its close was refused while the "
               "launch ran", str(tabs))
         check(not result.crashed and "Aborted" not in log,
