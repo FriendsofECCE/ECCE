@@ -26,7 +26,10 @@ conf() {
       # wrappers fall back to :0, the user's screen.
       # One job per host: a build or install is disk-heavy, and two at once
       # slow everything; JOBS never above the physical core count.
-      nerdegg)   echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=4 CTEST_JOBS=3 KEEP=3 BUILDWRAP= DISPLAY=:987' ;;
+      # MEMCAP: the job runs in a user systemd scope with that memory limit
+      # (swap held to 2G). Codex builds on nerdegg too; unbounded jobs beside
+      # them pushed it into swap until it stopped answering (2026-12-04).
+      nerdegg)   echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=4 CTEST_JOBS=3 KEEP=3 BUILDWRAP= DISPLAY=:987 MEMCAP=12G' ;;
       # The user's two desktops (niobium 8 threads, beryllium 20 cores;
       # two jobs at 10, not more: oversubscribed jobs all finish later):
       # whichever the user is not sitting at is an offload host.
@@ -83,18 +86,21 @@ fi
 JOBID=$(date +%s)-$$-$RANDOM
 envs="$(conf "$host") JOBID=$JOBID OFFLOAD_CLIENT=$(hostname):$$"
 args=$(printf '%q ' "$@")
+cap=$(printf '%s\n' $envs | sed -n 's/^MEMCAP=//p')
+wrap=
+[ -z "$cap" ] || wrap="systemd-run --user --scope -q -p MemoryMax=$cap -p MemorySwapMax=2G"
 # remote-run.sh is sent on stdin, so the host needs no checkout to start from.
 SSH=${ECCE_OFFLOAD_SSH:-ssh}
 remote() {  # remote <script args>: run remote-run.sh on the host
-    if [ "$host" = niobium ]; then nice -n 19 bash -c "env $envs bash -s -- $*" < "$here/remote-run.sh"
-    else $SSH -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 "$host" "env $envs bash -s -- $*" < "$here/remote-run.sh"; fi
+    if [ "$host" = niobium ]; then nice -n 19 bash -c "env $envs $wrap bash -s -- $*" < "$here/remote-run.sh"
+    else $SSH -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 "$host" "env $envs $wrap bash -s -- $*" < "$here/remote-run.sh"; fi
 }
 # A killed wrapper (TaskStop, Ctrl-C, closed terminal) must not leave the job
 # holding the host's slot: ask the host to kill this job's process group.
 cancel() {
     trap '' INT TERM HUP
     echo "offload: cancelling job $JOBID on $host" >&2
-    timeout 60 bash -c "$(declare -f remote); here=$here host=$host envs='$envs' SSH='$SSH'; remote --cancel $JOBID" >&2 || true
+    timeout 60 bash -c "$(declare -f remote); here=$here host=$host envs='$envs' wrap='$wrap' SSH='$SSH'; remote --cancel $JOBID" >&2 || true
     kill "$pid" 2>/dev/null
     exit 130
 }
