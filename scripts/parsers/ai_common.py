@@ -74,15 +74,23 @@ class Generator:
         if os.environ.get('ECCE_AI_DEBUG') not in (None, '', '0'):
             sys.stderr.buffer.write(b'[ecce-ai] ' + message + b'\n')
 
-    def read_dict(self, data):
+    def read_dict(self, data, dialect=None):
         for line in data.split(b"\n"):
-            line = re.sub(rb'\s*!.*$', b'', line)
+            if dialect == 'gromacs':
+                # GROMACS keeps colons and exclamation marks in user MDP
+                # lines, and the first dotted suffix wins.
+                if re.match(rb'^\s*(?:#|$)', line):
+                    continue
+            else:
+                line = re.sub(rb'\s*!.*$', b'', line)
             if b':' not in line:
                 continue
-            parts = line.split(b':')
+            parts = line.split(b':', 1) if dialect == 'gromacs' else line.split(b':')
             key, value = parts[0].strip(WS), parts[1].strip(WS)
+            full = key
             while key:
-                self.d[key] = value
+                if dialect != 'gromacs' or key == full or key not in self.d:
+                    self.d[key] = value
                 key = key.partition(b'.')[2]
 
     # The full dictionary from the dialogs and Calculation Editor is logged
@@ -109,8 +117,9 @@ class Generator:
                 count = int(numeric(self.count_text))
             elif line.startswith(b'atom_info:'):
                 symbols = b'symbol' in line
-            elif line.startswith(b'lattice_vectors:') and self.code == 'mlp':
-                # A unit cell is written before num_atoms in the fragment.
+            elif line.startswith(b'lattice_vectors:') and self.code in ('mlp', 'cp2k'):
+                # Fragment::dumpMVM writes these three rows in Angstrom,
+                # before num_atoms whenever the fragment has a LatticeDef.
                 self.cell = [next(lines, b'').split()[:3] for _ in range(3)]
             elif line.startswith(b'atom_list:'):
                 for _ in range(count):
@@ -137,7 +146,7 @@ class Generator:
     # can make a job run without the setting. The dictionary and per-tag logs
     # provide both halves of a report: what was asked for and what was emitted.
     # Resolver errors must escape: accepting an incomplete deck hides errors.
-    def modify(self, template):
+    def modify(self, template, dialect=None):
         self.output = open('tmpfile', 'wb')
         newlines = template.count(b'\n')
         with self.output:
@@ -145,6 +154,17 @@ class Generator:
                 # Preserve a missing final LF on lines the resolver leaves alone.
                 self.line = line + (b'\n' if lineno <= newlines else b'')
                 tag = re.search(rb'([^#]*)##([^#]*)##(.*)', self.line)
+                if dialect == 'gromacs':
+                    # This generator replaces the whole line and resolves
+                    # only named subs, never dictionary or parent tags.
+                    found = re.search(rb'##(\S+)##', self.line)
+                    tag = None
+                    if found:
+                        name = found[1].replace(b'.', b'_').decode('latin1')
+                        method = getattr(self, name, None)
+                        self.line = (method() or b'') + b'\n' if method else b''
+                        if self.line == b'\n':
+                            self.line = b''
                 if tag:
                     prefix, original, postfix = tag.groups()
                     key = original
@@ -235,6 +255,9 @@ class Generator:
         self.line = b''
         return b''
 
+    def _prepare(self):
+        pass
+
     def run(self):
         values = {}
         flags, _ = options(':n:t:pfbcqeshv', sys.argv[1:], values)
@@ -261,13 +284,14 @@ class Generator:
         self.read_dict(data[0])
         self.debug_dict()
         self.read_frag(data[1])
+        self._prepare()
         try:
             template = Path(values['t']).read_bytes()
         except OSError:
             template = b''
         self.modify(template)
         # Close the source before replacing it, including on Windows.
-        if self.code == 'mopac':
+        if self.code in ('mopac', 'cp2k'):
             target = Path(values['t'])
             if target.is_dir():
                 target = target / 'tmpfile'

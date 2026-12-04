@@ -92,7 +92,7 @@ def deck(system, runtype, params, work=None, lattice=True):
              "ChemSys.Multiplicity: 1"] + list(params)
         with open(os.path.join(work, "w.param"), "w") as f:
             f.write("\n".join(p) + "\n")
-        r = subprocess.run(["perl", os.path.join(PARSERS, "ai.cp2k"), "-n", "w", "-p", "-f",
+        r = subprocess.run([sys.executable, os.path.join(PARSERS, "ai.cp2k"), "-n", "w", "-p", "-f",
                             "-t", tpl], cwd=work, env=dict(os.environ, ECCE_HOME=ROOT),
                            capture_output=True, text=True)
         return open(tpl).read(), r.stderr, r.returncode
@@ -160,9 +160,9 @@ def key_tests():
         for m in re.finditer(r'name="(ES\.[A-Za-z0-9_.]+?)(%d)?"', text):
             dialog.add(m.group(1) + ("N" if m.group(2) else ""))
     gen = set()
-    for m in re.finditer(r'"(ES\.[A-Za-z0-9_.]+?)(\$i)?"',
+    for m in re.finditer(r"['\"](ES\.[A-Za-z0-9_.]+?)['\"](\s*\+\s*(?:str\(i\)|suffix))?",
                          open(os.path.join(PARSERS, "ai.cp2k")).read()):
-        gen.add(m.group(1) + ("N" if m.group(2) else ""))
+        gen.add(m.group(1) + ("N" if m.group(2) or re.search(r"\.(?:Kind|Hubbard)(?:Element|Basis|Potential|BasisFile|PotentialFile|U|Orbital)$", m.group(1)) else ""))
     # Set by the Calculation Editor when a duplicate carries final orbitals
     # (#407), not by a widget.
     gen -= {"ES.Theory.SCF.OrbitalGuessFile"}
