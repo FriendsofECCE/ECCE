@@ -1024,6 +1024,1112 @@ class Gensub:
         )
         return result+self.cpRuns(self.v['inFile'],self.v['outFile'],'"$ecceqm" CPIN',"grep '^energy_total' FILE | tail -1 | awk '{print $2}'",False)
 
+    ###########################################################################
+    # MOPAC.
+    #
+    # Two things make this different from every other code's sub here:
+    #
+    #   1. MOPAC takes its data set as a plain argument and writes almost
+    #      nothing to stdout (just a one-line "Job ... ended normally"), so
+    #      the usual "$code $inFile > $outFile" shape produces an empty
+    #      output file.  The real output goes to a file MOPAC names itself.
+    #
+    #   2. MOPAC names that file by stripping a known extension out of the
+    #      INPUT file name -- by substring, which is why MOPAC.edml has to
+    #      call the input "mopac.mop" and nothing more inventive (feeding it
+    #      "mopac.mopin" makes it write "mopac    in.out"; verified against
+    #      the real MOPAC 23.1.2 binary).  So the output is always
+    #      "<basename>.out", a generic extension Apache has no MIME mapping
+    #      for, which is exactly the failure mode the ORCA .in/.out episode
+    #      documented.
+    #
+    # Both are handled by symlinking the distinctive name MOPAC.edml
+    # declares (mopac.mopout) onto the file MOPAC will write (mopac.out),
+    # BEFORE running -- not by moving the file afterwards, because
+    # eccejobmonitor tails the declared output file live while the job runs
+    # and would have nothing to read until the very end.
+    #
+    # THREADS=n is MOPAC's only parallelism control and it is shared-memory
+    # threading, so there is no mpirun wrapper here; the thread count is
+    # injected into the input file's keyword line by mopac.launchpp
+    # (<LaunchPreprocessor>) before this script ever runs.
+    ###########################################################################
+    # A Prepare task (input gromacs.gmxprep, written by md.gmxprep): builds the
+    # solvated, neutral system the later tasks start from.  Four steps, each
+    # announced in the output file with its tool output below it; the first
+    # failure puts that tool's words in the output file and ends the script
+    # false.  Step 1 depends on SOURCE; the rest are shared.  A later SOURCE
+    # (MINFF files staged from the client, a ligand through acpype) is another
+    # arm of the case in step 1 and must leave step1.gro and topol.top.
+    # Written for sh: no arrays, no [[ ]].
+    def gromacsPrepare(self):
+        restart = self.v['mdSystemName']+'_'+self.v['mdCalcName']+'.gro'
+        t = r"""
+@@CC@@ - Read the recipe; md.gmxprep has checked every value.
+SOURCE=protein FF=amber99sb-ildn WATER=tip3p HIS=auto IGNH=1 MERGE=1 NEUT=1
+BOX=dodecahedron DIST=1.0 CENTER= SIZE= CONC=0.15 RMIN=0.6 PNAME=NA NNAME=CL PQ=1
+while IFS='=' read -r k v; do
+  case "$k" in
+    SOURCE) SOURCE=$v;; FF) FF=$v;; WATER) WATER=$v;; HIS) HIS=$v;;
+    IGNH) IGNH=$v;; NEUT) NEUT=$v;; MERGE) MERGE=$v;; BOX) BOX=$v;; DIST) DIST=$v;; CENTER) CENTER=$v;; SIZE) SIZE=$v;;
+    CONC) CONC=$v;; RMIN) RMIN=$v;; PNAME) PNAME=$v;; NNAME) NNAME=$v;; PQ) PQ=$v;;
+  esac
+done < @@IN@@
+rm -f @@OUT@@
+: > @@OUT@@
+
+@@IONAWK@@
+prepStep() {
+  echo "ECCE-PREPARE step $1/4 $2" >> @@OUT@@
+  echo "ECCE-PREPARE step $1/4 $2" >> @@LOG@@
+}
+# Runs the command with its output kept; a failure ends the step.
+prepRun() {
+  "$@" > prep.step 2>&1 < /dev/null
+  prepRc=$?
+  cat prep.step >> @@LOG@@
+  cat prep.step >> @@OUT@@
+  if [ $prepRc -ne 0 ]; then
+    echo "$1 $2 failed with status $prepRc" >> @@LOG@@
+    return 1
+  fi
+}
+genionRun() {
+  echo SOL | "$gmx" genion -s ions.tpr -o ion.gro -p topol.top \
+      -pname "$PNAME" -pq "$PQ" -nname "$NNAME" $GENION_NEUT $GENION_CONC $GENION_RMIN
+}
+
+case "$WATER" in
+  tip3p|spc|spce|opc3|tip3p-fb) WBOX=spc216.gro;;
+  tip4p|tip4pew|opc|tip4p-fb)   WBOX=tip4p.gro;;
+  tip5p)          WBOX=tip5p.gro;;
+  *) echo "No water box is known for the water model $WATER" >> @@OUT@@; WBOX="";;
+esac
+GENION_CONC=""
+GENION_NEUT="-neutral"
+[ "$NEUT" = 0 ] && GENION_NEUT=""
+if [ "`echo "$CONC" | awk '{print ($1 > 0)}'`" = 1 ]; then GENION_CONC="-conc $CONC"; fi
+# genion's own default is 0.6 nm; it is passed only when it differs
+GENION_RMIN=""
+[ "`echo "$RMIN" | awk '{print ($1 != 0.6)}'`" = 1 ] && GENION_RMIN="-rmin $RMIN"
+
+(
+  [ -n "$WBOX" ] || exit 1
+
+  # The mineral keeps its own cell: DIST (nm) is a water layer added on top
+  # of it, 0 adds none.  Without water there is nothing for genion to
+  # replace, so a charged mineral stays charged and the summary says so.
+  MINFF_WATER=0
+  if [ "$SOURCE" = minff ] && [ "`echo "$DIST" | awk '{print ($1 > 0)}'`" = 1 ]; then
+    MINFF_WATER=1
+  fi
+  if [ "$SOURCE" = minff ]; then prepStep 1 minff; else prepStep 1 pdb2gmx; fi
+  case "$SOURCE" in
+    minff)
+      # staged by Launch from what the editor built on the client; includes
+      # in folders (min.ff/) arrive flat
+      if [ ! -f topol.gmxmin ] || [ ! -f conf.gmxmin ]; then
+        echo "The mineral topology and structure (topol.gmxmin, conf.gmxmin) were not staged." >> @@OUT@@
+        exit 1
+      fi
+      for f in *__SLASH__*; do
+        [ -f "$f" ] || continue
+        d=`echo "$f" | sed 's#__SLASH__#/#g;s#\.gmxff$##'`
+        mkdir -p "`dirname "$d"`" && mv "$f" "$d"
+      done
+      cp topol.gmxmin topol.top
+      cp conf.gmxmin step1.gro
+      : > prep.pdb2gmx
+      ;;
+    protein)
+      # an imported force field arrives flat as <name>.ff__SLASH__<file>;
+      # pdb2gmx searches the current directory first
+      for f in *__SLASH__*; do
+        [ -f "$f" ] || continue
+        d=`echo "$f" | sed 's#__SLASH__#/#g;s#\.gmxff$##'`
+        mkdir -p "`dirname "$d"`" && mv "$f" "$d"
+      done
+      set -- *.gmxpdb
+      pdb=$1
+      [ -f "$pdb" ] || pdb=@@SYS@@.pdb
+      # pdb2gmx goes by the extension, and a staged name may not end in .pdb;
+      # a lone UNK atom that is an ion gets the force field's name for it
+      awk -v ff="$FF" -f ecce_ions.awk "$pdb" > prep_in.pdb 2> prep.ions
+      cat prep.ions >> @@OUT@@
+      pdb=prep_in.pdb
+      opts=""
+      [ "$IGNH" = 1 ] && opts="$opts -ignh"
+      [ "$MERGE" = 1 ] && opts="$opts -merge all"
+      prepRun "$gmx" pdb2gmx -f "$pdb" -ff "$FF" -water "$WATER" $opts \
+          -o step1.gro -p topol.top -i posre.itp || exit 1
+      cp prep.step prep.pdb2gmx
+      # Unmerged chains all restrain under the one name POSRES; give each its
+      # own POSRES_<chain id> too, so a run can restrain some chains only.
+      for f in topol_*_chain_*.itp; do
+        [ -f "$f" ] || continue
+        cid=${f##*_chain_}; cid=${cid%.itp}
+        [ -f "posre_${f#topol_}" ] || continue
+        printf '\n; Position restraints for this chain alone\n#ifdef POSRES_%s\n#include "posre_%s"\n#endif\n' \
+          "$cid" "${f#topol_}" >> "$f"
+      done
+      ;;
+    *) echo "Unknown SOURCE $SOURCE" >> @@OUT@@; exit 1;;
+  esac
+
+  # Solvent placed in the Builder (#1118): its waters came through pdb2gmx
+  # as SOL; keep them and the structure's cell, and add no more.
+  PRESOLV=`awk 'NR > 2 && substr($0, 6, 5) ~ /^(SOL|HOH|WAT) *$/ && substr($0, 11, 5) ~ /^ *O/ { n++ } END { print n + 0 }' step1.gro`
+  PREBOX=`tail -n 1 step1.gro | awk '{ print ($1 > 0 && $2 > 0 && $3 > 0) }'`
+  # A mineral typed with its water and ions (from the Builder, #1140): the
+  # structure is the system; no water layer, and ions only to neutralise.
+  MINFF_SYSTEM=0
+  if [ "$SOURCE" = minff ] && [ "$PRESOLV" -gt 0 ]; then
+    MINFF_SYSTEM=1
+    [ $MINFF_WATER = 1 ] && echo "The structure has its own water; the water layer of $DIST nm is not added." >> @@OUT@@
+    MINFF_WATER=0
+    awk '/\[ *molecules *\]/ { f = 1; next } f && NF == 2 && $1 !~ /^;/ { s = s (s ? ", " : "") $1 " " $2 }
+         END { print "Molecules in the structure: " s }' topol.top >> @@OUT@@
+  fi
+  prepStep 2 editconf
+  if [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ] && [ "$PREBOX" = 1 ]; then
+    cp step1.gro step2.gro
+    # the box in editconf's wording, which the summary below reads
+    tail -n 1 step2.gro | awk '
+      function acosd(x) { return atan2(sqrt(1 - x * x), x) * 180 / 3.14159265358979 }
+      { for (i = NF + 1; i <= 9; i++) $i = 0
+        la = sqrt($1 * $1 + $4 * $4 + $5 * $5); lb = sqrt($6 * $6 + $2 * $2 + $7 * $7)
+        lc = sqrt($8 * $8 + $9 * $9 + $3 * $3)
+        print "Solvent already present in the structure; its cell is kept."
+        printf "new box vectors : %.3f %.3f %.3f (nm)\n", la, lb, lc
+        printf "new box angles  : %.2f %.2f %.2f (degrees)\n",
+          acosd(($6 * $8 + $2 * $9 + $7 * $3) / (lb * lc)),
+          acosd(($1 * $8 + $4 * $9 + $5 * $3) / (la * lc)),
+          acosd(($1 * $6 + $4 * $2 + $5 * $7) / (la * lb)) }' > prep.step
+    cat prep.step >> @@OUT@@
+    BOX=cell
+  elif [ "$SOURCE" = minff ]; then
+    # z is the stacking direction: lengthen its component of the cell vector
+    # and keep the tilt, which editconf -box would drop
+    n=`wc -l < step1.gro | tr -d ' '`
+    head -n `expr $n - 1` step1.gro > step2.gro
+    tail -n 1 step1.gro | awk -v d="$DIST" -v add=$MINFF_WATER '
+      { for (i = NF + 1; i <= 9; i++) $i = 0
+        if (add) $3 = $3 + d
+        printf "%10.5f%10.5f%10.5f%10.5f%10.5f%10.5f%10.5f%10.5f%10.5f\n", $1,$2,$3,$4,$5,$6,$7,$8,$9 }' >> step2.gro
+    # no editconf here (it prints no box when it changes none): lengths and
+    # angles from the vectors, in editconf's own wording
+    tail -n 1 step2.gro | awk '
+      function acosd(x) { return atan2(sqrt(1 - x * x), x) * 180 / 3.14159265358979 }
+      { a = $1; b = $2; c = $3; v1y = $4; v1z = $5; v2x = $6; v2z = $7; v3x = $8; v3y = $9
+        # v1 = (a, v1y, v1z), v2 = (v2x, b, v2z), v3 = (v3x, v3y, c)
+        la = sqrt(a * a + v1y * v1y + v1z * v1z); lb = sqrt(v2x * v2x + b * b + v2z * v2z)
+        lc = sqrt(v3x * v3x + v3y * v3y + c * c)
+        printf "new box vectors : %.3f %.3f %.3f (nm)\n", la, lb, lc
+        printf "new box angles  : %.2f %.2f %.2f (degrees)\n",
+          acosd((v2x * v3x + b * v3y + v2z * c) / (lb * lc)),
+          acosd((a * v3x + v1y * v3y + v1z * c) / (la * lc)),
+          acosd((a * v2x + v1y * b + v1z * v2z) / (la * lb)) }' > prep.step
+    BOX=cell
+  else
+    # the box is sized round the solute, which is then placed at CENTER
+    CENTERARG=""
+    [ -n "$CENTER" ] && CENTERARG="-center $CENTER"
+    if [ -n "$SIZE" ]; then
+      # a box of the user's size (an off-centre solute with room to pull);
+      # three lengths make it rectangular, whatever BOX says
+      prepRun "$gmx" editconf -f step1.gro -o step2.gro -c $CENTERARG -bt triclinic -box $SIZE || exit 1
+    else
+      prepRun "$gmx" editconf -f step1.gro -o step2.gro -c $CENTERARG -bt "$BOX" -d "$DIST" || exit 1
+    fi
+  fi
+  cp prep.step prep.editconf
+
+  prepStep 3 solvate
+  if [ "$SOURCE" != minff ] && [ "$PRESOLV" -gt 0 ]; then
+    echo "Solvent already present in the structure ($PRESOLV water molecules); gmx solvate skipped." >> @@OUT@@
+    echo "Solvent already present in the structure; gmx solvate skipped." >> @@LOG@@
+    cp step2.gro step3.gro
+  elif [ $MINFF_SYSTEM = 1 ]; then
+    echo "Solvent already present in the structure ($PRESOLV water molecules); no water layer added, gmx solvate skipped." >> @@OUT@@
+    cp step2.gro step3.gro
+  elif [ "$SOURCE" = minff ] && [ $MINFF_WATER = 0 ]; then
+    echo "No water layer requested; the mineral keeps its cell and no water is added." >> @@OUT@@
+    cp step2.gro step3.gro
+  else
+    prepRun "$gmx" solvate -cp step2.gro -cs "$WBOX" -o step3.gro -p topol.top || exit 1
+  fi
+
+  prepStep 4 genion
+  RC=1.0
+  PERIODIC=""
+  RCCAP=1.0
+  if [ "$SOURCE" = minff ]; then RCCAP=0.5; PERIODIC="periodic-molecules = yes"; fi
+  # genion only reads charges from the .tpr, but grompp still wants the pair
+  # list (5% longer than the cut-off) inside half the shortest box vector: a
+  # small box (one ion in water) or a mineral cell needs a shorter cut-off
+  {
+    RC=`tail -n 1 step3.gro | awk -v cap=$RCCAP '
+      { for (i = NF + 1; i <= 9; i++) $i = 0
+        v[0,0] = $1; v[0,1] = $4; v[0,2] = $5; v[1,0] = $6; v[1,1] = $2; v[1,2] = $7
+        v[2,0] = $8; v[2,1] = $9; v[2,2] = $3; m = cap
+        for (k = 0; k < 3; k++) {
+          l = 0.5 * sqrt(v[k,0] ^ 2 + v[k,1] ^ 2 + v[k,2] ^ 2)
+          if (l < m) m = l
+          if (v[k,k] < m) m = v[k,k]
+        }
+        printf "%.3f\n", int(m / 1.05 * 980) / 1000 }'`
+    [ -n "$RC" ] || RC=0.5
+  }
+  cat > ions.mdp <<MDPEOF
+integrator = steep
+nsteps = 0
+cutoff-scheme = Verlet
+coulombtype = cutoff
+rcoulomb = $RC
+rvdw = $RC
+pbc = xyz
+$PERIODIC
+MDPEOF
+  # A net charge is only a note.  Every GROMOS force field draws one
+  # warning (its twin-range parametrisation), which is the one allowed here.
+  maxwarn=0
+  case "$FF" in gromos*) maxwarn=1;; esac
+  prepRun "$gmx" grompp -f ions.mdp -c step3.gro -p topol.top -o ions.tpr -maxwarn $maxwarn || exit 1
+  cp prep.step prep.grompp
+  QSYS=`sed -n 's/.*System has non-zero total charge: *\([-0-9.eE+]*\).*/\1/p' prep.grompp | head -1`
+  QSYS=${QSYS:-0}
+  if [ $MINFF_SYSTEM = 1 ] && [ -z "$GENION_CONC" ] &&
+     { [ "$NEUT" = 0 ] || [ "`echo "$QSYS" | awk '{ print ($1 < 0.01 && $1 > -0.01) }'`" = 1 ]; }; then
+    echo "The structure's ions are kept (total charge $QSYS); genion adds none." >> @@OUT@@
+    cp step3.gro ion.gro
+  elif [ "$SOURCE" = minff ] && [ $MINFF_WATER = 0 ] && [ $MINFF_SYSTEM = 0 ]; then
+    echo "No solvent to replace with ions; the charge of the mineral is left as it is." >> @@OUT@@
+    cp step3.gro ion.gro
+  elif [ "$NEUT" = 0 ] && [ -z "$GENION_CONC" ]; then
+    echo "Neutralising is off and the salt concentration is 0: no ions are added." >> @@OUT@@
+    cp step3.gro ion.gro
+  else
+    [ $MINFF_SYSTEM = 1 ] && echo "The structure's total charge is $QSYS: genion replaces water by $PNAME/$NNAME to neutralise it." >> @@OUT@@
+    if ! prepRun genionRun; then
+      # gmx's own text names neither the cause nor the editor's fields.
+      if grep -q 'No more replaceable solvent' prep.step; then
+        if [ "$SOURCE" = minff ]; then WFIELD="Water layer above the mineral"; else WFIELD="Distance to edge"; fi
+        echo "genion could not place every ion: too few waters lie at least $RMIN nm (Minimum ion distance) from the structure and from the ions already placed. Make \"$WFIELD\" larger or \"Minimum ion distance\" smaller." >> @@OUT@@
+      fi
+      exit 1
+    fi
+    if [ "$SOURCE" = minff ]; then
+      # genion names the ion atom after the molecule (Na), but min.ff's
+      # ions.itp calls the atom Na+; grompp warns about the mismatch and the
+      # tasks after this one would need -maxwarn.  Write the topology's name.
+      "$gmx" grompp -f ions.mdp -c ion.gro -p topol.top -pp processed.top -o fix.tpr -maxwarn 9 > prep.fix 2>&1 < /dev/null
+      for ion in "$PNAME" "$NNAME"; do
+        an=`awk -v m="$ion" '
+          /^\[ *moleculetype *\]/ { st = 1; next }
+          /^\[ *atoms *\]/ { if (cur == m) st = 3; else st = 0; next }
+          /^\[/ { st = 0; next }
+          /^;/ || NF == 0 { next }
+          st == 1 { cur = $1; st = 2; next }
+          st == 3 { print $5; exit }' processed.top`
+        [ -n "$an" ] || continue
+        awk -v ion="$ion" -v an="$an" '
+          NR > 2 { r = substr($0, 6, 5); gsub(/ /, "", r)
+                   if (r == ion) $0 = substr($0, 1, 10) sprintf("%-5s", an) substr($0, 16) }
+          { print }' ion.gro > ion.fixed && mv ion.fixed ion.gro
+      done
+    fi
+  fi
+  cp ion.gro @@RESTART@@ || exit 1
+  # An unticked "Neutralise" is a decision; the MD tasks' grompp reads the
+  # marker and lets the net-charge warning through instead of stopping.
+  [ "$NEUT" = 0 ] && echo "; ECCE-NETCHARGE-INTENDED" >> topol.top
+  cp topol.top @@SYS@@.gmxtop || exit 1
+
+  # The summary the Organizer and the Viewer show.  The numbers are gmx's
+  # own: the structure and topology it wrote, and what pdb2gmx, editconf
+  # and grompp said; a charge grompp does not mention is zero.
+  atoms=`sed -n 2p @@RESTART@@ | tr -d ' \r'`
+  resid=`sed -n 's/^Now there are \([0-9]*\) residues.*/\1/p' prep.pdb2gmx | tail -1`
+  [ -n "$resid" ] || resid=`sed -n 's/^.* and \([0-9]*\) residues with.*/\1/p' prep.pdb2gmx | tail -1`
+  molcount() { awk -v m="$1" '/\[ *molecules *\]/{f=1;next} f && $1==m {n+=$2} END{print n+0}' topol.top; }
+  waters=`molcount SOL`
+  npos=`molcount "$PNAME"`
+  nneg=`molcount "$NNAME"`
+  chargeOf() { q=`sed -n 's/.*System has non-zero total charge: *\([-0-9.eE+]*\).*/\1/p' "$1" | head -1`; echo "${q:-0}"; }
+  q0=`chargeOf prep.grompp`
+  if "$gmx" grompp -f ions.mdp -c @@RESTART@@ -p topol.top -o after.tpr -maxwarn $maxwarn > prep.after 2>&1 < /dev/null; then
+    q1=`chargeOf prep.after`
+  else
+    q1="?"
+  fi
+  # The structure the Viewer shows: in a dodecahedron or octahedron box the
+  # molecules are wrapped into that shape (solvate leaves a brick); the
+  # restart file the MD tasks use is not touched.
+  view=@@RESTART@@
+  case "$BOX" in
+    dodecahedron|octahedron)
+      if [ -s after.tpr ] && echo System | "$gmx" trjconv -s after.tpr -f @@RESTART@@ \
+           -o view.gro -pbc mol -ur compact > prep.view 2>&1; then
+        view=view.gro
+      fi;;
+  esac
+  prepRun "$gmx" editconf -f "$view" -o chemsys.pdb || exit 1
+  boxv=`sed -n 's/^new box vectors : *\([0-9.]*\) *\([0-9.]*\) *\([0-9.]*\).*/\1 \2 \3/p' prep.editconf | tail -1`
+  boxa=`sed -n 's/^new box angles  : *\([0-9.]*\) *\([0-9.]*\) *\([0-9.]*\).*/\1 \2 \3/p' prep.editconf | tail -1`
+  set -- $boxv; ba=$1; bb=$2; bc=$3
+  set -- $boxa; aa=$1; ab=$2; ag=$3
+  {
+    echo "ECCE-PREPARE system atoms=$atoms residues=$resid waters=$waters pos=$npos neg=$nneg posname=$PNAME negname=$NNAME"
+    echo "ECCE-PREPARE box charge0=$q0 charge1=$q1 box=$BOX a=$ba b=$bb c=$bc alpha=$aa beta=$ab gamma=$ag"
+    echo "ECCE-PREPARE done"
+  } | tee -a @@LOG@@ >> @@OUT@@
+)
+prepStatus=$?
+( exit $prepStatus )
+"""
+        ionawk = "cat > ecce_ions.awk << 'ECCE_AWK_END'\n"+self.ionAwk()+"ECCE_AWK_END\n"
+        t = t.replace('@@IONAWK@@\n', ionawk)
+        t = t.replace('@@CC@@', self.v['CC'])
+        t = t.replace('@@IN@@', self.v['inFile'])
+        t = t.replace('@@OUT@@', self.v['outFile'])
+        t = t.replace('@@LOG@@', self.v['logfile'])
+        t = t.replace('@@SYS@@', self.v['mdSystemName'])
+        t = t.replace('@@RESTART@@', restart)
+        return t
+
+    ###########################################################################
+    # GROMACS, run as a task of a GROMACS MD study (docs/GROMACS.md).
+    #
+    # GROMACS is not one binary reading one deck: grompp turns the .mdp (written
+    # by md.gmxtask), the topology and the starting structure into a binary .tpr,
+    # and mdrun runs the .tpr.  Both steps run here, on the machine that runs
+    # the job, because that is where gmx is known to exist; gromacs.launchpp
+    # has already tried grompp on the launching machine when it could, so
+    # a mistake in the inputs normally never gets this far.
+    #
+    # Launch stages the inputs under fixed names: gromacs.mdp (the declared
+    # input), topol.top, conf.gro, and any .itp/.ndx files the topology
+    # includes (one in a folder is staged as <folder>__SLASH__<file>).
+    # The final structure is written under the name the MD task
+    # code looks it up by (<system>_<calc>.gro, MdTask::getRestartName) and as
+    # chemsys.pdb (the output fragment name, which is VDoc's constant) for the
+    # Builder.
+    #
+    # If grompp fails its output is copied into the declared output file, so
+    # the reason is in the output the user opens, not only in the job log.
+    #
+    # The processor count goes on mdrun's command line, not into the .mdp:
+    # -ntmpi 1 -ntomp N for gmx, whose thread-MPI would otherwise try a domain
+    # decomposition a small box cannot have.  A program called gmx_mpi is an
+    # MPI build and is started with mpirun instead.
+    def gromacs(self):
+        retval = ''
+        gmx = self.config[self.v['lccode']]
+        if not gmx:
+            self.fail('Path for GROMACS not found', 2087)
+        cmd = self.userCmd('gromacscommand')
+
+        retval += self.pathVar('gmx', gmx, 'ECCE_GROMACS')
+        retval += self.t('echo "Using GROMACS path: $gmx" >> @logfile@\n')
+
+        if cmd:
+            retval += self.t('@cmd@\n', cmd=cmd)
+        elif re.search(r'\.gmxprep$', self.v['inFile'], re.ASCII):
+            retval += self.gromacsPrepare()
+        else:
+            restart = self.v['mdSystemName']+'_'+self.v['mdCalcName']+'.gro'
+            mpi = re.search(r'gmx_mpi[^/]*$', gmx, re.ASCII) is not None
+
+            #  Include files that live in a folder (min.ff/forcefield.itp) are staged
+            #  under flat names with the separator spelled out; put the folders back
+            #  where the topology's #include lines expect them.
+            retval += self.t('\n@CC@ - Recreate the include sub-folders of the topology.\n')
+            retval += 'for f in *__SLASH__*; do\n'
+            retval += '  [ -f "$f" ] || continue\n'
+            retval += '  d=`echo "$f" | sed \'s#__SLASH__#/#g;s#\\.gmxff$##\'`\n'
+            retval += '  mkdir -p "`dirname "$d"`" && mv "$f" "$d"\n'
+            retval += 'done\n'
+
+            #  What follows is one if/else so that the status the script goes on
+            #  to read as "the code's exit status" is grompp's when it failed and
+            #  mdrun's when it ran, not that of the editconf after it.
+            retval += self.t('\n@CC@ - grompp builds the .tpr; its complaints, which are\n')
+            retval += self.t('@CC@ - mostly about the topology, go where the user will look.\n')
+            #  -r: position restraints are held to the starting structure; grompp
+            #  refuses a restrained topology without it and ignores it otherwise.
+            #  grompp runs once with a -maxwarn no real run reaches; the warnings are
+            #  sorted by the table in parsers/GromppWarn.pm and the harmless ones
+            #  counted.  With any other warning grompp is run again with that count,
+            #  so that it stops with its own message.
+            retval += "cat > ecce_gromppwarn.awk << 'ECCE_AWK_END'\n"+self.warnAwk()+"ECCE_AWK_END\n"
+            #  An index file the user attached is used as it is; otherwise the one
+            #  gromacs.launchpp wrote from the groups in the .mdp (gromacs.mkndx),
+            #  which Launch shipped with the other inputs.
+            retval += 'ndx=\n'
+            retval += 'for f in *.ndx; do\n'
+            retval += '  [ -f "$f" ] && [ "$f" != ecce_groups.ndx ] && { ndx=$f; break; }\n'
+            retval += 'done\n'
+            retval += '[ -z "$ndx" ] && [ -f ecce_groups.ndx ] && ndx=ecce_groups.ndx\n'
+            #  -pp: the topology with every #include and #ifdef resolved, which
+            #  mdanalysis reads after the run (it has no GROMACS library search).
+            retval += self.t('grompp_args="-f @inFile@ -c conf.gro -r conf.gro -p topol.top ${ndx:+-n $ndx} -o topol.tpr -pp ecce_pp.top"\n')
+            #  A run made from a ready .tpr (run.gmxtpr) has nothing to grompp.
+            retval += 'if [ -f run.gmxtpr ]; then\n'
+            retval += '  cp run.gmxtpr topol.tpr\n'
+            retval += '  grompp_rc=$?\n'
+            retval += 'else\n'
+            retval += 'marked=0\ngrep -q ECCE-NETCHARGE-INTENDED topol.top && marked=1\n'
+            retval += '"$gmx" grompp $grompp_args -maxwarn 999 > grompp.out 2>&1\n'
+            retval += 'grompp_rc=$?\n'
+            retval += 'if [ $grompp_rc -eq 0 ]; then\n'
+            retval += '  awk -v marked=$marked -f ecce_gromppwarn.awk grompp.out > grompp.warn\n'
+            retval += self.t("  grep -E '^(harmless|stopping):' grompp.warn >> @logfile@\n")
+            retval += '  if [ "`sed -n \'s/^stopping //p\' grompp.warn`" != 0 ]; then\n'
+            retval += '    rm -f topol.tpr\n'
+            retval += '    "$gmx" grompp $grompp_args -maxwarn `sed -n \'s/^harmless //p\' grompp.warn` > grompp.out 2>&1\n'
+            retval += '    grompp_rc=$?\n'
+            retval += '  fi\n'
+            retval += 'fi\n'
+            retval += 'fi\n'
+            retval += 'if [ $grompp_rc -ne 0 ]; then\n'
+            retval += self.t('  cat grompp.out >> @logfile@\n')
+            retval += self.t('  cp grompp.out @outFile@\n')
+            retval += self.t('  echo "grompp failed; see @outFile@" >> @logfile@\n')
+            retval += '  false\n'
+            retval += 'else\n'
+
+            #  mdrun insists on a .log name for its log (given another extension
+            #  it adds .log), so it writes <base>.log and the declared output name
+            #  is a symlink to it for the length of the run, so that the monitor
+            #  can follow it live; afterwards the symlink is replaced by a copy,
+            #  because a symlink does not survive being uploaded.
+            log = self.v['outFile']
+            log = re.sub(r'\.[^.]*$', '', log, flags=re.ASCII)
+            log += '.log'
+            #  A rerun reuses the directory: the last run's log and frames must go
+            #  before the symlink is made, or the monitor opens the old log and keeps
+            #  reading it after mdrun moves it aside.
+            retval += self.t('  rm -f @outFile@ @log@ ecce-parse-traj.txt ecce_traj.pdb ecce-parse-pull.txt ecce-parse-md.txt\n', log=log)
+            retval += self.t('  ln -s @log@ @outFile@\n', log=log)
+            #  A minimiser prints Epot and Fmax per step only with -v; the monitor
+            #  plots them (gromacs.desc).  Dynamics gets no -v: it would only add
+            #  a line per step to the job's output.
+            retval += '  verbose=\n'
+            retval += self.t("  grep -qiE '^[[:space:]]*integrator[[:space:]]*=[[:space:]]*(steep|cg|l-bfgs)' @inFile@ && verbose=-v\n")
+            retval += self.t('  [ -n "$verbose" ] && echo "ECCE-EMTOL `sed -n \'s/^[[:space:]]*emtol[[:space:]]*=[[:space:]]*\\([^[:space:];]*\\).*/\\1/p\' @inFile@ | tail -1`" >> @logfile@\n')
+            #  The log has no density (the box is in the run averages only), so with
+            #  pressure coupling a helper reads it from a copy of the energy file
+            #  every 20 s and echoes the new points to the job output, where the
+            #  monitor reads them; it ends with the script, however that ends.
+            #  The count lives in a file: the 20 s loop is a subshell, and a shell
+            #  variable it updates is not seen by the final call in the main shell,
+            #  which would echo every point a second time.
+            retval += '  echo 0 > dens_n.txt\n'
+            retval += '  ecceDensity() {\n'
+            retval += '    [ -s ener.edr ] && cp ener.edr dens_tmp.edr && echo Density | "$gmx" energy -f dens_tmp.edr -o dens_tmp.xvg > /dev/null 2>&1 || return 0\n'
+            retval += self.t('    grep -v \'^[#@]\' dens_tmp.xvg | awk -v n=`cat dens_n.txt` \'NR>n{print "ECCE-DENSITY", $1, $2}\' >> @logfile@\n')
+            retval += self.t("    grep -vc '^[#@]' dens_tmp.xvg > dens_n.txt\n")
+            retval += '  }\n'
+            retval += '  densPid=\n'
+            retval += self.t("  if grep -qiE '^[[:space:]]*pcoupl[[:space:]]*=[[:space:]]*(berendsen|c-rescale|parrinello-rahman|mttk)' @inFile@; then\n")
+            retval += '    me=$$\n'
+            retval += '    ( while kill -0 $me 2>/dev/null; do sleep 20; ecceDensity; done ) &\n'
+            retval += '    densPid=$!\n'
+            retval += '  fi\n'
+            #  The frames go to ecce-parse-traj.txt, which gromacs.desc parses as a File=
+            #  of its own, so they are not part of the log.  The function also runs
+            #  every 30 s while mdrun writes traj.xtc, on a copy and moved into place
+            #  whole, so the Geometry Trace can be played on the frames so far.  Whole
+            #  molecules (-pbc mol) so the chain does not tear at the box edge; at
+            #  most 100 frames are kept (every k-th plus the last).  Each frame keeps
+            #  its box (CRYST1, Angstrom and degrees), so the cell follows the
+            #  pressure coupling when the trace plays.
+            retval += '  ecceTraj() {\n'
+            retval += '    [ -s traj.xtc ] && [ -s topol.tpr ] || return 1\n'
+            retval += '    cp traj.xtc ecce_traj_new.xtc && echo 0 | "$gmx" trjconv -s topol.tpr -f ecce_traj_new.xtc -pbc mol -ur compact -o ecce_traj_new.pdb || { rm -f ecce_traj_new.xtc ecce_traj_new.pdb; return 1; }\n'
+            retval += "    nfr=`grep -c '^ENDMDL' ecce_traj_new.pdb`\n"
+            retval += r"""    awk -v nfr="$nfr" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1} /^(ATOM|HETATM)/{ if(n==0){f++} n++; e=substr($0,77,2); gsub(/ /,"",e); if(e==""){e=substr($0,13,2); gsub(/[^A-Za-z]/,"",e); e=substr(e,1,1)} buf=buf sprintf("%s %.3f %.3f %.3f\n",e,substr($0,31,8)+0,substr($0,39,8)+0,substr($0,47,8)+0)} /^CRYST1/{box=sprintf("ECCE-TRAJ box %.3f %.3f %.3f %.2f %.2f %.2f\n",substr($0,7,9)+0,substr($0,16,9)+0,substr($0,25,9)+0,substr($0,34,7)+0,substr($0,41,7)+0,substr($0,48,7)+0)} /^ENDMDL/{ if((f-1)%k==0||f==nfr) printf "ECCE-TRAJ frame %d atoms %d\n%s%sECCE-TRAJ end\n",f,n,box,buf; n=0; buf=""; box=""}' ecce_traj_new.pdb > ecce-parse-traj.new
+"""
+            retval += '    mv ecce-parse-traj.new ecce-parse-traj.txt && mv ecce_traj_new.pdb ecce_traj.pdb\n'
+            retval += '    rm -f ecce_traj_new.xtc ecce_traj_new.pdb\n'
+            retval += '  }\n'
+            retval += '  trajPid=\n'
+            retval += '  me=$$\n'
+            retval += '  ( while kill -0 $me 2>/dev/null; do sleep 30; ecceTraj > /dev/null 2>&1; done ) &\n'
+            retval += '  trajPid=$!\n'
+            run = self.t('mdrun $verbose -s topol.tpr -g @log@ -c @restart@ -e ener.edr -x traj.xtc', log=log, restart=restart)
+            #  mdrun refuses to start when OMP_NUM_THREADS differs from -ntomp, and
+            #  cluster environments often preset it (Kebnekaise sets 1).
+            if mpi:
+                retval += '  OMP_NUM_THREADS=1; export OMP_NUM_THREADS\n'
+                retval += self.t('  mpirun -np @totalprocs@ "$gmx" @run@ -ntomp 1 >> @logfile@ 2>&1\n', run=run)
+            else:
+                retval += self.t('  OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n')
+                retval += self.t('  "$gmx" @run@ -ntmpi 1 -ntomp @totalprocs@ >> @logfile@ 2>&1\n', run=run)
+            retval += '  mdrunStatus=$?\n'
+            retval += '  kill $trajPid 2>/dev/null; wait $trajPid 2>/dev/null\n'
+            retval += '  [ -n "$densPid" ] && { kill $densPid 2>/dev/null; wait $densPid 2>/dev/null; ecceDensity; }\n'
+            retval += self.t('  rm -f @outFile@\n')
+            retval += self.t('  cp @log@ @outFile@\n', log=log)
+            #  Final frames, from the whole trajectory (ecceTraj is defined above).
+            retval += self.t('  ecceTraj >> @logfile@ 2>&1\n')
+            retval += self.gromacsMdAnalysis()
+            #  A pulling run: coordinate and force joined, for gromacs.pull.
+            retval += '  if [ -s pullx.xvg ] && [ -s pullf.xvg ]; then\n'
+            retval += self.t("    grep -v '^[#@]' pullx.xvg | awk '{print $1, $2}' > ecce_pullx.tmp\n")
+            retval += self.t("    grep -v '^[#@]' pullf.xvg | awk '{print $2}' > ecce_pullf.tmp\n")
+            retval += '    paste -d\' \' ecce_pullx.tmp ecce_pullf.tmp | awk \'{print "ECCE-PULL " $0}\' > ecce-parse-pull.txt\n'
+            retval += '    rm -f ecce_pullx.tmp ecce_pullf.tmp\n'
+            retval += '  fi\n'
+            retval += self.t('  @CC@ - The final structure as PDB: what the Builder shows.\n')
+            #  In a triclinic box mdrun leaves the brick; the Builder draws the compact
+            #  cell, so show the molecules wrapped into it.  The restart file is kept.
+            retval += self.t('  view=@restart@\n', restart=restart)
+            retval += self.t('  if [ "`sed -n \'$p\' @restart@ | wc -w`" -ge 9 ] && [ -s topol.tpr ] && echo System | "$gmx" trjconv -s topol.tpr -f @restart@ -o view.gro -pbc mol -ur compact >> @logfile@ 2>&1; then\n', restart=restart)
+            retval += '    view=view.gro\n'
+            retval += '  fi\n'
+            #  Without a final structure mdrun failed; an editconf error would only
+            #  bury mdrun's own message in the output.
+            retval += self.t('  [ -s "$view" ] && "$gmx" editconf -f "$view" -o chemsys.pdb >> @logfile@ 2>&1\n')
+            retval += '  ( exit $mdrunStatus )\n'
+            retval += 'fi\n'
+        return retval
+
+    #  The Speed Distribution and Displacement panels read ecce-parse-md.txt
+    #  (gromacs.md), which ECCE's mdanalysis program writes from the topology,
+    #  the .xtc (displacements) and, when nstvout saved velocities, the .trr
+    #  (speeds).  A run without velocities gets the record "none", so that its
+    #  Speed panel says why it is empty.  The program is ECCE's own: on a host
+    #  without ECCE (ECCE_MDANALYSIS, then ecce-mdanalysis on PATH) the step
+    #  only logs a line.  Nothing here changes the job's exit status.
+    def gromacsMdAnalysis(self):
+        t = self.pathVar('mda', self.t('@ecceHome@/bin/mdanalysis'), 'ECCE_MDANALYSIS')
+        t += r"""  ecceMdAnalysis() {
+    [ -s traj.xtc ] || return 0
+    grep -qiE '^[[:space:]]*integrator[[:space:]]*=[[:space:]]*(steep|cg|l-bfgs|nm|tpi|tpic)' @@IN@@ && return 0
+    [ -x "$mda" ] || mda=`command -v ecce-mdanalysis 2>/dev/null`
+    if [ -z "$mda" ] || [ ! -x "$mda" ]; then
+      echo "MD analysis skipped: ECCE's mdanalysis is not installed on this host" >> @@LOG@@
+      return 0
+    fi
+    top=topol.top
+    [ -s ecce_pp.top ] && top=ecce_pp.top
+    rm -f ecce_md_msd.txt ecce_md_speed.txt
+    if ! "$mda" --top "$top" --mdp @@IN@@ --traj traj.xtc --out ecce_md_msd.txt > ecce_md.out 2>&1; then
+      echo "MD analysis (displacement) failed: `tail -1 ecce_md.out`" >> @@LOG@@
+      rm -f ecce_md_msd.txt
+    fi
+    nstv=`sed -n 's/^[[:space:]]*nstvout[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' @@IN@@ | tail -1`
+    if [ "${nstv:-0}" -gt 0 ] 2>/dev/null && [ -s traj.trr ]; then
+      if ! "$mda" --top "$top" --mdp @@IN@@ --vel traj.trr --out ecce_md_speed.txt >> ecce_md.out 2>&1; then
+        echo "MD analysis (speeds) failed: `tail -1 ecce_md.out`" >> @@LOG@@
+        rm -f ecce_md_speed.txt
+      fi
+    elif [ -s ecce_md_msd.txt ]; then
+      echo "ECCE-MDSPEED none" > ecce_md_speed.txt
+    fi
+    if [ -s ecce_md_msd.txt ] || [ -s ecce_md_speed.txt ]; then
+      cat ecce_md_msd.txt ecce_md_speed.txt > ecce-parse-md.txt 2>/dev/null
+      echo "MD analysis: ecce-parse-md.txt written" >> @@LOG@@
+    fi
+    rm -f ecce_md_msd.txt ecce_md_speed.txt
+    return 0
+  }
+  [ $mdrunStatus -eq 0 ] && ecceMdAnalysis
+"""
+        t = t.replace('@@IN@@', self.v['inFile'])
+        t = t.replace('@@LOG@@', self.v['logfile'])
+        return t
+
+    def mopac(self):
+        retval = ''
+        mopac = self.config[self.v['lccode']]
+        if not mopac:
+            self.fail('Path for MOPAC not found', 2315)
+        cmd = self.userCmd('mopaccommand')
+
+        retval += self.pathVar('mopac', mopac, 'ECCE_MOPAC')
+        retval += self.t('echo "Using MOPAC path: $mopac" >> @logfile@\n')
+
+        if cmd:
+            retval += self.t('@cmd@\n', cmd=cmd)
+        else:
+            base = self.v['inFile']
+            base = re.sub(r'\.[^.]*$', '', base, flags=re.ASCII)
+            retval += self.t('\n@CC@ - MOPAC writes @base@.out itself; expose it under the\n', base=base)
+            retval += self.t('@CC@ - declared output name so live monitoring can follow it.\n')
+            retval += self.t('if [ "@base@.out" != "@outFile@" ]; then\n', base=base)
+            retval += self.t('  rm -f @outFile@\n')
+            retval += self.t('  ln -s @base@.out @outFile@ 2>/dev/null || :\n', base=base)
+            retval += 'fi\n'
+            retval += self.t('"$mopac" @inFile@ >> @logfile@ 2>&1\n')
+            retval += self.t('\n@CC@ - Now the run is finished, replace that symlink with a\n')
+            retval += self.t('@CC@ - real copy. The symlink is only needed DURING the run,\n')
+            retval += self.t('@CC@ - so live monitoring has the declared name to follow;\n')
+            retval += self.t('@CC@ - afterwards ECCE uploads the declared output file to the\n')
+            retval += self.t('@CC@ - data server, and a symlink does not survive that -- the\n')
+            retval += self.t("@CC@ - job's Outputs/ collection came back with only\n")
+            retval += self.t('@CC@ - eccejobstorelog in it while every regular file (the\n')
+            retval += self.t('@CC@ - input) and all 12 parsed properties uploaded fine.\n')
+            retval += self.t('if [ "@base@.out" != "@outFile@" ] && [ -e @base@.out ]; then\n', base=base)
+            retval += self.t('  rm -f @outFile@\n')
+            retval += self.t('  cp @base@.out @outFile@\n', base=base)
+            retval += 'fi\n'
+        return retval
+
+    ###########################################################################
+    # xtb.  The sub name is lc(applicationType) of xtb_es; the CONFIG key is
+    # "xtb" for the path of the xtb binary.
+    #
+    # The input file (xtb.xtbin, written by ai.xtb) is line 1 = the options for
+    # xtb, the rest an xyz file; xtb takes the geometry as a file argument, so
+    # the file is split here.  xtb prints no coordinates, so after the run the
+    # trajectory (xtbopt.log for an optimization, else the input geometry) is
+    # appended to the output between ECCE-XTB-FRAME markers for xtb.desc.  The
+    # script's status is xtb's own, kept across the appending.
+    ###########################################################################
+    def xtb(self):
+        retval = ''
+        xtb = self.config[self.v['lccode']]
+        if not xtb:
+            self.fail('Path for xtb not found', 2367)
+        cmd = self.userCmd('xtbcommand')
+
+        retval += self.pathVar('xtb', xtb, 'ECCE_XTB')
+        retval += self.t('echo "Using xtb path: $xtb" >> @logfile@\n')
+
+        retval += self.t('\n@CC@ - Split the deck: options on line 1, xyz geometry below.\n')
+        retval += self.t("xtbopts=`sed -n '1s/^[[:space:]]*xtb[[:space:]]*//p' @inFile@`\n")
+        # An MD deck has an xtb control block ($md ... $end) below line 1.
+        retval += 'rm -f xtb.md xtb.xyz\n'
+        retval += 'awk \'NR==1 {next} inmd {print > "xtb.md"; if (/^[$]end/) inmd=0; next}\n'
+        retval += self.t('  NR==2 && /^[$]md/ {inmd=1; print > "xtb.md"; next} {print > "xtb.xyz"}\' @inFile@\n')
+        retval += self.t('OMP_NUM_THREADS=@totalprocs@,1; export OMP_NUM_THREADS\n')
+        retval += self.t('MKL_NUM_THREADS=@totalprocs@; export MKL_NUM_THREADS\n')
+        retval += 'OMP_STACKSIZE=${OMP_STACKSIZE:-1G}; export OMP_STACKSIZE\n'
+        retval += 'ulimit -s unlimited 2>/dev/null || :\n'
+        # Docking (aISS): the deck is blocks, receptor and ligand go to files of their
+        # own, and the poses (receptor atoms then ligand atoms) are put back in the
+        # calculation's atom order from the $order block.  Everything else is below.
+        retval += 'case " $xtbopts" in *" dock "*) xtbDock=1 ;; *) xtbDock= ;; esac\n'
+        retval += 'if [ -n "$xtbDock" ]; then\n'
+        retval += '  xtbopts=${xtbopts#dock}\n'
+        retval += '  rm -f dock.order receptor.xyz ligand.xyz best_after_gen.xyz optimized_structures.xyz final_structures.xyz final_opt.xyz dock.eint\n'
+        retval += '  awk \'NR==1 {next} /^[$]order/ {o=1; next} /^[$]receptor/ {f="receptor.xyz"; next}\n'
+        retval += '    /^[$]ligand/ {f="ligand.xyz"; next} /^[$]end/ {o=0; f=""; next}\n'
+        retval += self.t('    o {print > "dock.order"; next} f {print > f}\' @inFile@\n')
+        retval += self.t('  "$xtb" dock receptor.xyz ligand.xyz $xtbopts > @outFile@ 2>&1\n')
+        retval += '  xtbStatus=$?\n'
+        # final_structures.xyz holds the poses in ranked order, with the total energy
+        # (Hartree) as the comment line; the interaction energies (kcal/mol) are only
+        # in xtb's stdout table, one row per pose in the same order.  Older xtb wrote
+        # optimized_structures.xyz or only best_after_gen.xyz.
+        retval += '  dockPoses=final_structures.xyz\n'
+        retval += '  if [ ! -s $dockPoses ]; then dockPoses=optimized_structures.xyz; fi\n'
+        retval += '  if [ ! -s $dockPoses ]; then dockPoses=best_after_gen.xyz; fi\n'
+        retval += self.t("  awk '/E_int [(]kcal/ {t=1; next} t && $1 ~ /^[0-9]+$/ && NF>=2 {print $2}' @outFile@ > dock.eint\n")
+        retval += '  if [ -s $dockPoses ] && [ -s dock.order ]; then\n'
+        retval += '    awk \'FILENAME=="dock.order" {for (i=1;i<=NF;i++) ord[++m]=$i; next}\n'
+        retval += '      FILENAME=="dock.eint" {ei[++q]=$1; next}\n'
+        retval += '      left==0 && NF==0 {next}\n'
+        retval += '      left==0 {n=$1+0; left=n+2; f++; k=0; delete a; next}\n'
+        retval += '      left==n+2 {e=""; if (match($0, /-?[0-9]+[.][0-9]+/)) e=substr($0, RSTART, RLENGTH)\n'
+        retval += '        print "ECCE-XTB-FRAME " f " " n; if (f in ei) print "score: " ei[f] " energy: " e; left--; next}\n'
+        retval += self.t('      {a[ord[++k]]=$0; left--; if (left==1) {left=0; for (i=1;i<=n;i++) print a[i]; print "ECCE-XTB-ENDFRAME"}}\' dock.order dock.eint $dockPoses >> @outFile@\n')
+        retval += '  fi\n'
+        retval += 'else\n'
+        # GFN-FF has no orbitals, so it gets no --molden.
+        retval += 'rm -f molden.input charges vibspectrum g98.out xtbopt.log xtb.trj\n'
+        # "Conformer search (simple)": ai.xtb leaves --ecce-confsearch <settings> on
+        # line 1; it is not an xtb option, so it goes to ecce-confsearch instead.
+        retval += 'confopts=`echo "$xtbopts" | sed -n \'s/.*--ecce-confsearch \\([^ ]*\\).*/\\1/p\'`\n'
+        retval += 'xtbopts=`echo "$xtbopts" | sed \'s/--ecce-confsearch [^ ]*//\'`\n'
+        retval += 'case " $xtbopts " in *" --gfnff "*) ;; *) [ -n "$confopts" ] || xtbopts="$xtbopts --molden" ;; esac\n'
+
+        if cmd:
+            retval += self.t('@cmd@\n', cmd=cmd)
+        else:
+            retval += 'if [ -n "$confopts" ]; then\n'
+            # The runner is written from here, so a cluster needs no ECCE installation.
+            runner = self.t('@ecceHome@/scripts/ecce-confsearch')
+            try:
+                source = read(runner)
+            except OSError as error:
+                self.fail('Cannot read '+runner+': '+error.strerror, 2427, rc=error.errno or 255)
+            if not source.endswith('\n'): source += '\n'
+            retval += self.t("cat > ecce-confsearch.py <<'ECCE_CONFSEARCH_EOF'\n@source@ECCE_CONFSEARCH_EOF\n", source=source)
+            retval += '  rm -rf confsearch_*\n'
+            retval += '  csamples=; cseed=; cewin=; crmsd=\n'
+            retval += '  eval `echo "$confopts" | sed \'s/,/ /g; s/\\([a-z]*\\)=\\([0-9.]*\\)/c\\1=\\2;/g\'`\n'
+            retval += self.t('  python3 ecce-confsearch.py xtb.xyz --xtb "$xtb" --opts "$xtbopts" --samples $csamples --seed $cseed --ewin $cewin --rmsd $crmsd --procs @totalprocs@ > @outFile@ 2>&1\n')
+            retval += 'else\n'
+            retval += self.t('"$xtb" xtb.xyz $xtbopts > @outFile@ 2>&1\n')
+            retval += 'fi\n'
+        retval += 'xtbStatus=$?\n'
+        retval += self.t('\n@CC@ - Append the geometries for the parser.\n')
+        # An MD run's trajectory is xtb.trj; its frames are dump fs apart, the
+        # first being the start geometry, so each gets its time (ps) in the comment.
+        retval += 'xtbDump=\n'
+        retval += "if [ -s xtb.trj ]; then xtbTraj=xtb.trj; xtbDump=`sed -n 's/^[[:space:]]*dump=\\([0-9.]*\\).*/\\1/p' xtb.md`;\n"
+        retval += 'elif [ -n "$confopts" ]; then xtbTraj=/dev/null;\n'
+        retval += 'elif [ -s xtbopt.log ]; then xtbTraj=xtbopt.log; else xtbTraj=xtb.xyz; fi\n'
+        retval += 'awk -v dump="$xtbDump" \'BEGIN{left=0;f=0} left==0 && NF==0 {next}\n'
+        retval += '  left==0 {n=$1; left=n+1; f++; print "ECCE-XTB-FRAME " f " " n; next}\n'
+        retval += self.t('  {if (dump != "" && left==n+1) printf "time: %.6f ", (f-1)*dump/1000; print; left--; if (left==0) print "ECCE-XTB-ENDFRAME"}\' $xtbTraj >> @outFile@\n')
+        retval += 'if [ -s molden.input ]; then\n'
+        retval += self.t('  echo ECCE-XTB-MOLDEN >> @outFile@\n')
+        retval += self.t('  cat molden.input >> @outFile@\n')
+        retval += self.t('  echo ECCE-XTB-ENDMOLDEN >> @outFile@\n')
+        retval += 'fi\n'
+        # Atomic charges, and for a frequency run the spectrum and normal modes.
+        retval += 'for f in charges:CHARGES vibspectrum:VIBSPECTRUM g98.out:G98; do\n'
+        retval += '  if [ -s ${f%%:*} ]; then\n'
+        retval += self.t('    echo ECCE-XTB-${f##*:} >> @outFile@\n')
+        retval += self.t('    cat ${f%%:*} >> @outFile@\n')
+        retval += self.t('    echo ECCE-XTB-END${f##*:} >> @outFile@\n')
+        retval += '  fi\n'
+        retval += 'done\n'
+        retval += 'fi\n'
+        retval += '(exit $xtbStatus)\n'
+        return retval
+
+    ###########################################################################
+    # CREST.  The CONFIG key "crest" is the program; it runs xtb itself, so the
+    # xtb path comes from the same machine's "xtb" key (CREST --xnam).
+    #
+    # Like xtb, the input file (crest.crestin, from ai.crest) is line 1 = the
+    # options, the rest an xyz file, split here.  CREST's ensemble is a file
+    # (crest_conformers.xyz), not output, so after the run its frames are
+    # appended to the output between ECCE-CREST-FRAME markers with each frame's
+    # energy relative to the lowest (kcal/mol) in the comment line, followed by
+    # crest_best.xyz, for crest.desc.  The status is CREST's own.
+    ###########################################################################
+    def crest(self):
+        retval = ''
+        crest = self.config[self.v['lccode']]
+        if not crest:
+            self.fail('Path for crest not found', 2487)
+        xtb = self.config['xtb']
+        if not xtb:
+            self.fail('CREST needs the xTB program: register xTB on this machine too', 2489)
+        cmd = self.userCmd('crestcommand')
+
+        retval += self.pathVar('crest', crest, 'ECCE_CREST')
+        retval += self.pathVar('xtb', xtb, 'ECCE_XTB')
+        retval += self.t('echo "Using crest path: $crest, xtb path: $xtb" >> @logfile@\n')
+
+        retval += self.t('\n@CC@ - Split the deck: options on line 1, xyz geometry below.\n')
+        retval += self.t("crestopts=`sed -n '1s/^[[:space:]]*crest[[:space:]]*//p' @inFile@`\n")
+        # A solvation-shell deck has the solvent molecule ($solvent ... $end) below line 1.
+        retval += 'rm -f crest.xyz solvent.xyz\n'
+        retval += "awk 'NR==1 {next} insolv {if (/^[$]end/) {insolv=0} else {sx[++ns]=$0}; next}\n"
+        retval += '  NR==2 && /^[$]solvent/ {insolv=1; next} {print > "crest.xyz"}\n'
+        retval += self.t('  END {if (ns) {print ns > "solvent.xyz"; print "solvent" > "solvent.xyz"; for (i=1;i<=ns;i++) print sx[i] > "solvent.xyz"}}\' @inFile@\n')
+        retval += self.t('OMP_NUM_THREADS=@totalprocs@,1; export OMP_NUM_THREADS\n')
+        retval += self.t('MKL_NUM_THREADS=@totalprocs@; export MKL_NUM_THREADS\n')
+        retval += 'OMP_STACKSIZE=${OMP_STACKSIZE:-1G}; export OMP_STACKSIZE\n'
+        retval += 'ulimit -s unlimited 2>/dev/null || :\n'
+        retval += 'rm -rf crest_conformers.xyz crest_best.xyz protonated.xyz tautomers.xyz cluster.xyz ecce_cluster.xyz final_ensemble.xyz ensemble grow\n'
+
+        if cmd:
+            retval += self.t('@cmd@\n', cmd=cmd)
+        else:
+            retval += self.t('"$crest" crest.xyz $crestopts --xnam "$xtb" -T @totalprocs@ > @outFile@ 2>&1\n')
+        retval += 'crestStatus=$?\n'
+        retval += self.t('\n@CC@ - Append the ensemble for the parser.\n')
+        # Which file holds the result depends on the run type.  The QCG names are
+        # CREST's own (checked on a real run).
+        retval += 'case " $crestopts " in\n'
+        retval += '  *" --protonate "*) crestEns=protonated.xyz ;;\n'
+        retval += '  *" --tautomerize "*) crestEns=tautomers.xyz ;;\n'
+        retval += '  *" --qcg "*) crestEns=\n'
+        retval += '    for f in ensemble/final_ensemble.xyz final_ensemble.xyz cluster.xyz grow/cluster.xyz; do\n'
+        retval += '      if [ -z "$crestEns" ] && [ -s $f ]; then crestEns=$f; fi; done\n'
+        # Without --ensemble the result is the grown cluster, whose comment line is
+        # empty; its energy is the last row of grow/qcg_energy.dat (column 2, Eh).
+        retval += '    case "$crestEns" in *cluster.xyz)\n'
+        retval += "      qe=`awk 'NF>=2 {e=$2} END {print e}' grow/qcg_energy.dat 2>/dev/null`\n"
+        retval += '      if [ -n "$qe" ]; then\n'
+        retval += '        awk -v e="$qe" \'NR==2 {print e; next} {print}\' "$crestEns" > ecce_cluster.xyz && crestEns=ecce_cluster.xyz\n'
+        retval += '      fi ;; esac ;;\n'
+        retval += '  *) crestEns=crest_conformers.xyz ;;\n'
+        retval += 'esac\n'
+        retval += 'if [ -n "$crestEns" ] && [ -s "$crestEns" ]; then\n'
+        retval += "  awk 'NF==0 {next}\n"
+        retval += '    left==0 {n=$1; left=n+1; f++; nat[f]=n; e[f]=$0; next}\n'
+        retval += '    left==n+1 {en[f]=$1; left--; next}\n'
+        retval += '    {a[f]=a[f] $0 "\\n"; left--}\n'
+        retval += '    END {m=en[1]; for (i=2;i<=f;i++) if (en[i]<m) m=en[i];\n'
+        retval += '      for (i=1;i<=f;i++) {print "ECCE-CREST-FRAME " i " " nat[i];\n'
+        retval += '        printf "energy: %s relative: %.4f\\n", en[i], (en[i]-m)*627.5094740631;\n'
+        retval += self.t('        printf "%s", a[i]; print "ECCE-CREST-ENDFRAME"}}\' "$crestEns" >> @outFile@\n')
+        retval += 'fi\n'
+        # The input molecule, for the parser's comparison of its bonding with the result's (#831).
+        retval += 'if [ -s crest.xyz ]; then\n'
+        retval += self.t('  echo ECCE-CREST-INPUT >> @outFile@\n')
+        retval += self.t('  cat crest.xyz >> @outFile@\n')
+        retval += self.t('  echo ECCE-CREST-ENDINPUT >> @outFile@\n')
+        retval += 'fi\n'
+        retval += 'if [ -s crest_best.xyz ]; then\n'
+        retval += self.t('  echo ECCE-CREST-BEST >> @outFile@\n')
+        retval += self.t('  cat crest_best.xyz >> @outFile@\n')
+        retval += self.t('  echo ECCE-CREST-ENDBEST >> @outFile@\n')
+        retval += 'fi\n'
+        retval += '(exit $crestStatus)\n'
+        return retval
+
+    ###########################################################################
+    # AutoDock Vina (#455).  The CONFIG key "vina" is the program.
+    #
+    # The input file (vina.vinain, from ai.vina) is Vina's configuration plus the
+    # structure as "#|" comment lines, because only the input file reaches the run
+    # directory.  ecce-pdbqt (the ECCE_PDBQT path, else the one of this ECCE
+    # installation) makes receptor.pdbqt and ligand.pdbqt from it; ligand.map
+    # says which atom of the structure each written ligand atom is.  Vina writes
+    # only the ligand, with nonpolar hydrogens merged, so each pose is put back
+    # into the whole system in the calculation's atom order: receptor atoms at
+    # their input coordinates, ligand atoms from the pose, and the merged
+    # hydrogens placed from the ligand's own geometry around the nearest atoms
+    # Vina kept.  The frames follow Vina's output for dock.poses.
+    ###########################################################################
+    def vina(self):
+        retval = ''
+        vina = self.config[self.v['lccode']]
+        if not vina:
+            self.fail('Path for vina not found', 2579)
+        cmd = self.userCmd('vinacommand')
+
+        retval += self.pathVar('vina', vina, 'ECCE_VINA')
+        retval += self.pathVar('pdbqt', self.t('@ecceHome@/bin/ecce-pdbqt'), 'ECCE_PDBQT')
+        retval += self.t('echo "Using vina path: $vina, ecce-pdbqt path: $pdbqt" >> @logfile@\n')
+
+        retval += self.t('\n@CC@ - The structure (auxiliary input vina.vinafrag; a deck made before it\n')
+        retval += self.t('@CC@ - existed carries it between #| BEGIN-FRAG/END-FRAG) and the atom lists.\n')
+        retval += 'rm -f vina.frag vina.ecceprep receptor.pdbqt ligand.pdbqt ligand.map poses.pdbqt vina.prep.log\n'
+        retval += 'if [ -s vina.vinafrag ]; then cp vina.vinafrag vina.frag; else\n'
+        retval += self.t('awk \'/^#\\| END-FRAG/ {f=0} f {sub(/^#\\| ?/, ""); print} /^#\\| BEGIN-FRAG/ {f=1}\' @inFile@ > vina.frag\n')
+        retval += 'fi\n'
+        retval += self.t('awk \'/^#\\| (LIGAND_ATOMS|RECEPTOR_ATOMS|FLEXIBLE_AMIDES)=/ {sub(/^#\\| /, ""); print}\' @inFile@ > vina.ecceprep\n')
+        retval += "LIGAND_ATOMS=`sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep`\n"
+        retval += "RECEPTOR_ATOMS=`sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep`\n"
+        retval += "FLEXIBLE_AMIDES=`sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep`\n"
+        retval += 'flexopt=\n'
+        retval += 'if [ "$FLEXIBLE_AMIDES" = 1 ]; then flexopt=--flexible-amides; fi\n'
+
+        retval += self.t('\n@CC@ - PDBQT preparation.\n')
+        retval += 'vinaStatus=0\n'
+        retval += '"$pdbqt" --frag vina.frag --atoms "$RECEPTOR_ATOMS" --as receptor -o receptor.pdbqt > vina.prep.log 2>&1 || vinaStatus=1\n'
+        retval += 'if [ $vinaStatus = 0 ]; then\n'
+        retval += '  "$pdbqt" --frag vina.frag --atoms "$LIGAND_ATOMS" --as ligand $flexopt --map ligand.map -o ligand.pdbqt >> vina.prep.log 2>&1 || vinaStatus=1\n'
+        retval += 'fi\n'
+        retval += self.t('cat vina.prep.log > @outFile@\n')
+        retval += 'if [ $vinaStatus != 0 ]; then\n'
+        retval += self.t('  echo "ecce-pdbqt failed: the receptor or ligand could not be prepared" >> @outFile@\n')
+        retval += 'else\n'
+
+        # Vina 1.1 rejects an unknown config key: warn and fall back to its only
+        # scoring function rather than fail the job.
+        retval += self.t('  if grep -q \'^scoring\' @inFile@ && ! "$vina" --help 2>&1 | grep -q -- \'--scoring\'; then\n')
+        retval += self.t('    echo "ECCE warning: this Vina has no --scoring option (Vina 1.2 or later); scoring with vina" >> @outFile@\n')
+        retval += self.t("    grep -v '^scoring' @inFile@ > @inFile@.tmp && mv @inFile@.tmp @inFile@\n")
+        retval += '  fi\n'
+        if cmd:
+            retval += self.t('@cmd@\n', cmd=cmd)
+        else:
+            retval += self.t('"$vina" --config @inFile@ --cpu @totalprocs@ --out poses.pdbqt >> @outFile@ 2>&1\n')
+        retval += 'vinaStatus=$?\n'
+        retval += 'fi\n'
+
+        # Vina prints neither num_modes nor energy_range; the plain "key = value"
+        # lines (not the #| structure) let vina.expt recover the run's settings.
+        retval += self.t("\n@CC@ - Echo the run's settings for the importer.\n")
+        retval += self.t('echo ECCE-VINA-CONFIG >> @outFile@\n')
+        retval += self.t("grep -E '^[a-z_]+ *=' @inFile@ >> @outFile@\n")
+        retval += self.t('echo ECCE-VINA-ENDCONFIG >> @outFile@\n')
+
+        retval += self.t('\n@CC@ - Append the poses for the parser.\n')
+        retval += 'if [ $vinaStatus = 0 ] && [ -s poses.pdbqt ] && [ -s ligand.map ]; then\n'
+        retval += "cat > vina-frames.awk <<'ECCE_VINA_AWK_EOF'\n"
+        retval += r"""# vina.ligatoms: the ligand atoms of the calculation, one per line
+BEGIN { while ((getline l < ligfile) > 0) if (l + 0 > 0) islig[l + 0] = 1 }
+FNR == 1 { f++ }
+# 1: vina.frag, the whole system as the calculation has it
+f == 1 {
+  if (inatoms) { if (n < natoms) { n++; sym[n] = $1; x0[n] = $2; y0[n] = $3; z0[n] = $4 } }
+  else if ($1 == "num_atoms:") natoms = $2
+  else if ($1 == "atom_list:") inatoms = 1
+  next
+}
+# 2: ligand.map, line k = atom of the frag that PDBQT atom k is (0: unknown)
+f == 2 { m[++nm] = $1 + 0; mapped[$1 + 0] = 1; next }
+# 3: poses.pdbqt, one MODEL per pose; atoms by their serial (= ligand.map line)
+f == 3 {
+  if ($0 ~ /^MODEL/) { delete px; delete py; delete pz; delete has; score = ""; next }
+  if ($0 ~ /^REMARK VINA RESULT:/) { score = $4; next }
+  if ($0 ~ /^(ATOM|HETATM)/) {
+    k = m[$2 + 0]
+    if (k > 0) { px[k] = $(NF - 6); py[k] = $(NF - 5); pz[k] = $(NF - 4); has[k] = 1 }
+    next
+  }
+  if ($0 ~ /^ENDMDL/) { frame++; emit(); }
+}
+function emit(   i, h, nl, l) {
+  print "ECCE-DOCK-FRAME " frame " " natoms
+  print "score: " score
+  for (i = 1; i <= natoms; i++) {
+    if (islig[i] && has[i]) printf "%s %.6f %.6f %.6f\n", sym[i], px[i], py[i], pz[i]
+    else if (islig[i]) { place(i); printf "%s %.6f %.6f %.6f\n", sym[i], qx, qy, qz }
+    else printf "%s %.6f %.6f %.6f\n", sym[i], x0[i], y0[i], z0[i]
+  }
+  print "ECCE-DOCK-ENDFRAME"
+}
+# A hydrogen Vina merged: keep its position in the frame of its nearest kept
+# atom P and the two kept atoms next to P, in the original structure and in the
+# pose.  Without three non-collinear atoms it moves with P.
+function place(h,   p, a, b, i, d, dp, da, db, ax, ay, az, bx, by, bz, c1, c2, c3, t) {
+  p = 0; dp = 1e30
+  for (i = 1; i <= natoms; i++) if (islig[i] && has[i]) {
+    d = dist(i, h); if (d < dp) { dp = d; p = i }
+  }
+  if (!p) { qx = x0[h]; qy = y0[h]; qz = z0[h]; return }
+  a = 0; da = 1e30
+  for (i = 1; i <= natoms; i++) if (islig[i] && has[i] && i != p) {
+    d = dist(i, p); if (d < da) { da = d; a = i }
+  }
+  if (!a) { qx = px[p] + x0[h] - x0[p]; qy = py[p] + y0[h] - y0[p]; qz = pz[p] + z0[h] - z0[p]; return }
+  # frame from the original coordinates
+  ax = x0[a] - x0[p]; ay = y0[a] - y0[p]; az = z0[a] - z0[p]
+  t = sqrt(ax*ax + ay*ay + az*az); o1x = ax/t; o1y = ay/t; o1z = az/t
+  b = 0; db = 1e30
+  for (i = 1; i <= natoms; i++) if (islig[i] && has[i] && i != p && i != a) {
+    bx = x0[i] - x0[p]; by = y0[i] - y0[p]; bz = z0[i] - z0[p]
+    t = bx*o1x + by*o1y + bz*o1z
+    bx -= t*o1x; by -= t*o1y; bz -= t*o1z
+    d = sqrt(bx*bx + by*by + bz*bz)
+    if (d > 0.3) { d = dist(i, p); if (d < db) { db = d; b = i } }
+  }
+  if (!b) { qx = px[p] + x0[h] - x0[p]; qy = py[p] + y0[h] - y0[p]; qz = pz[p] + z0[h] - z0[p]; return }
+  frameOf(x0, y0, z0, p, a, b); c1 = (x0[h]-x0[p])*o1x + (y0[h]-y0[p])*o1y + (z0[h]-z0[p])*o1z
+  c2 = (x0[h]-x0[p])*o2x + (y0[h]-y0[p])*o2y + (z0[h]-z0[p])*o2z
+  c3 = (x0[h]-x0[p])*o3x + (y0[h]-y0[p])*o3y + (z0[h]-z0[p])*o3z
+  frameOf(px, py, pz, p, a, b)
+  qx = px[p] + c1*o1x + c2*o2x + c3*o3x
+  qy = py[p] + c1*o1y + c2*o2y + c3*o3y
+  qz = pz[p] + c1*o1z + c2*o2z + c3*o3z
+}
+# Orthonormal o1 (towards a), o2 (towards b, made orthogonal), o3 = o1 x o2.
+function frameOf(X, Y, Z, p, a, b,   ax, ay, az, bx, by, bz, t) {
+  ax = X[a] - X[p]; ay = Y[a] - Y[p]; az = Z[a] - Z[p]
+  t = sqrt(ax*ax + ay*ay + az*az); o1x = ax/t; o1y = ay/t; o1z = az/t
+  bx = X[b] - X[p]; by = Y[b] - Y[p]; bz = Z[b] - Z[p]
+  t = bx*o1x + by*o1y + bz*o1z
+  bx -= t*o1x; by -= t*o1y; bz -= t*o1z
+  t = sqrt(bx*bx + by*by + bz*bz); o2x = bx/t; o2y = by/t; o2z = bz/t
+  o3x = o1y*o2z - o1z*o2y; o3y = o1z*o2x - o1x*o2z; o3z = o1x*o2y - o1y*o2x
+}
+function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[j])^2) }
+"""
+        retval += 'ECCE_VINA_AWK_EOF\n'
+        retval += 'echo "$LIGAND_ATOMS" | tr \',\' \'\\n\' | awk -F- \'NF == 2 { for (i = $1; i <= $2; i++) print i; next } { print }\' > vina.ligatoms\n'
+        retval += self.t('awk -v ligfile=vina.ligatoms -f vina-frames.awk vina.frag ligand.map poses.pdbqt >> @outFile@\n')
+        retval += 'fi\n'
+        retval += '(exit $vinaStatus)\n'
+        return retval
+
+    ###########################################################################
+    # ML potential (#728).  The CONFIG key "mlp" is the Python interpreter of the
+    # environment that has ASE and the potential (mace-torch).  The runner,
+    # scripts/ecce-mlp, is written into the run directory from here, so a cluster
+    # needs no ECCE installation; the deck is the input file itself.
+    ###########################################################################
+    def mlp(self):
+        retval = ''
+        python = self.config[self.v['lccode']]
+        if not python:
+            self.fail('Path for the ML Potential Python not found', 2735)
+        cmd = self.userCmd('mlpcommand')
+
+        runner = self.t('@ecceHome@/scripts/ecce-mlp')
+        try:
+            source = read(runner)
+        except OSError as error:
+            self.fail('Cannot read '+runner+': '+error.strerror, 2739, rc=error.errno or 255)
+        if not source.endswith('\n'): source += '\n'
+
+        retval += self.pathVar('mlp', python, 'ECCE_MLP')
+        retval += self.t('echo "Using python path: $mlp" >> @logfile@\n')
+        retval += self.t('\n@CC@ - The runner, so a remote machine needs no ECCE installation.\n')
+        retval += self.t("cat > ecce-mlp.py <<'ECCE_MLP_RUNNER_EOF'\n@source@ECCE_MLP_RUNNER_EOF\n", source=source)
+        retval += self.t('OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n')
+        retval += self.t('MKL_NUM_THREADS=@totalprocs@; export MKL_NUM_THREADS\n')
+        retval += 'rm -f ecce-mlp.extxyz\n'
+        # ECCE's optimiser/dynamics driver, when this machine has it here; on a
+        # cluster ecce-mlp-setup builds it into the environment instead.
+        retval += self.t('ECCE_MLP_DRIVER=@ecceHome@/bin/ecce-mlp-driver; export ECCE_MLP_DRIVER\n')
+        if cmd:
+            retval += self.t('@cmd@\n', cmd=cmd)
+        else:
+            retval += self.t('"$mlp" ecce-mlp.py @inFile@ > @outFile@ 2>&1\n')
+        return retval
+
+    def ionAwk(self):
+        from gmx_ions import FAMILIES
+        setup = ''
+        for family in FAMILIES:
+            setup += '  if (!done && ff ~ /'+family['re']+'/) { done = 1\n'
+            for element, name in sorted(family['ions'].items()):
+                setup += '    ion["'+element+'"] = "'+name+'"\n'
+            setup += '  }\n'
+        return r"""function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+BEGIN {
+  sub(/\.ff$/, "", ff)
+@@SETUP@@}
+{ line[NR] = $0 }
+/^(ATOM  |HETATM)/ { count[substr($0, 18, 10)]++ }
+END {
+  for (i = 1; i <= NR; i++) {
+    l = line[i]
+    if (l ~ /^(ATOM  |HETATM)/ && count[substr(l, 18, 10)] == 1) {
+      res = trim(substr(l, 18, 3))
+      el = toupper(trim(length(l) > 76 ? substr(l, 77, 2) : ""))
+      if (el in ion && (res == "" || res == "UNK" || res == ion[el])) {
+        nm = ion[el]
+        an = (length(el) > 1) ? sprintf("%-4s", nm) : sprintf(" %-3s", nm)
+        l = substr(l, 1, 12) an substr(l, 17, 1) sprintf("%-3s", nm) substr(l, 21)
+        if (res != nm) print "ECCE-PREPARE ion " el ": residue " (res == "" ? "(none)" : res) " -> " nm > "/dev/stderr"
+      }
+    }
+    print l
+  }
+}
+""".replace('@@SETUP@@', setup)
+
+    def warnAwk(self):
+        from grompp_warn import TABLE, CHARGE_LIMIT
+        setup = ''
+        for entry in TABLE:
+            test = 't ~ /'+entry['re']+'/'
+            if entry.get('charge'):
+                test += ' && (marked == 1 || (q != "" && q < '+pstr(CHARGE_LIMIT)+'))'
+            setup += '    if ('+test+') h = 1\n'
+        return r"""function push() { if (inw) { n++; txt[n] = cur }; inw = 0; cur = "" }
+/^WARNING [0-9]+( \[.*\])?:[ \t]*$/ { push(); inw = 1; next }
+inw && /^[ \t]+[^ \t]/ { l = $0; sub(/^[ \t]+/, "", l); cur = (cur == "" ? l : cur " " l); next }
+{ push() }
+/System has non-zero total charge:/ { q = $NF + 0; if (q < 0) q = -q }
+END {
+  push()
+  for (i = 1; i <= n; i++) {
+    t = txt[i]; h = 0
+@@CONDS@@    if (h) nh++; else ns++
+    line[i] = (h ? "harmless: " : "stopping: ") t
+  }
+  print "harmless " nh + 0
+  print "stopping " ns + 0
+  for (i = 1; i <= n; i++) print line[i]
+}
+""".replace('@@CONDS@@', setup)
+
     def addModulePrologue(self, text):
         cmd = re.compile(r'(?:^|[;&|(`{]|\b(?:then|do|else|elif|if|while|until)\b)\s*(?:module|ml)(?:\s|;|$)',re.ASCII)
         lines = records(text)
@@ -1180,8 +2286,8 @@ class Gensub:
             self.emit(self.shSnippet(fct,self.config[fct])+'\n')
         else:
             fct = self.v['lccode'].replace('-','')
-            if fct not in ('gaussian98','gaussian16','gaussian09','gaussian03','nwchem','nwchemmd','orca','ecceqm'):
-                self.fail('Code '+self.v['code']+' is not ported in stage A\n')
+            if fct not in ('gaussian98','gaussian16','gaussian09','gaussian03','nwchem','nwchemmd','orca','ecceqm','gromacs','mopac','xtb','crest','vina','mlp'):
+                self.fail('Code '+self.v['code']+' is not ported in stages A/B\n')
             self.code_function = fct
             out = getattr(self,fct)()
             self.code_function = ''
@@ -1214,7 +2320,9 @@ class Gensub:
         self.output.close()
         if self.errors:
             os.unlink(self.v['submitFile'].encode('latin-1'))
-            self.fail('The job script would contain csh syntax, which ECCE no longer runs (job scripts are POSIX sh, #!/bin/sh).\nFix these entries (line numbers count within the entry) in the config file that defines them, one of those listed below; see GETTING_STARTED.md, "Job scripts are POSIX sh".  ecce-csh2sh --check (--user or --siteconfig) lists them with the file and line, and ecce-csh2sh --convert rewrites what can be rewritten:\n'+''.join(self.errors)+'Config files read: '+', '.join(self.files)+'\n')
+            self.fail(r"""The job script would contain csh syntax, which ECCE no longer runs (job scripts are POSIX sh, #!/bin/sh).
+Fix these entries (line numbers count within the entry) in the config file that defines them, one of those listed below; see GETTING_STARTED.md, "Job scripts are POSIX sh".  ecce-csh2sh --check (--user or --siteconfig) lists them with the file and line, and ecce-csh2sh --convert rewrites what can be rewritten:
+"""+''.join(self.errors)+'Config files read: '+', '.join(self.files)+'\n')
         write(self.v['submitFile'],self.addModulePrologue(read(self.v['submitFile'])))
         subprocess.run(('chmod 744 '+self.v['submitFile']).encode('latin-1'), shell=True, stdout=subprocess.PIPE)
 
