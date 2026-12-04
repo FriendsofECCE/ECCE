@@ -116,8 +116,13 @@ def run(display):
         print("      go answers at %s, tabclick 0 at %s, tabclick 1 at %s"
               % (go, click0, click1))
         a0, a1 = pb.answers(log, "tabclick 0"), pb.answers(log, "tabclick 1")
+        try:
+            sshlog = open(os.path.join(work, "ssh.log")).read()
+        except OSError:
+            sshlog = "(no ssh was run)"
         if not check(go and click0 and click1 and a0 and a1,
-                     "all hook answers arrived", log[-1500:]):
+                     "all hook answers arrived",
+                     "ssh commands:\n" + sshlog[-1500:] + "\n" + log[-3000:]):
             return
         check(click0[0] < go[0] and "selected=0" in a0[0],
               "a click on the Organizer tab during the launch switches to it",
