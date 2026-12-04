@@ -84,6 +84,10 @@ def make_home(name):
         for f in os.listdir(os.path.join(PK, d)):
             if f.startswith("ecce-") or f.endswith(".sh"):
                 os.symlink(os.path.join(PK, d, f), os.path.join(home, "bin", f))
+    cgi_dir = os.path.join(home, "server/cgi-bin")
+    os.makedirs(cgi_dir)
+    os.symlink(os.path.join(PK, "dataserver/ecce-change-password"),
+               os.path.join(cgi_dir, "ecce-change-password"))
     os.symlink(os.path.join(build, "ecce-flock"), home + "/bin/ecce-flock")
     os.symlink(os.path.join(REPO, "data"), home + "/data")
     shutil.copytree(os.path.join(REPO, "siteconfig"), home + "/siteconfig")
@@ -141,6 +145,8 @@ try:
     check(r.returncode == 0, "ecce-dataserver-start with TLS: " + r.stderr[-300:])
     r = run([bin_ + "ecce-dataserver-adduser", "-b", "tlsuser", "tlspw", "Tls", "User"], senv)
     check(r.returncode == 0, "account created")
+    check(os.access(server_user + "/.ECCE/dataserver/cgi-bin/ecce-change-password", os.X_OK),
+          "password-change CGI is seeded as executable")
     r = run([bin_ + "ecce-gateway-start"], senv)
     check(r.returncode == 0, "ecce-gateway-start (central broker, TLS): " + r.stderr[-300:])
 
@@ -158,6 +164,13 @@ try:
         print("NOTE  no non-loopback address on this host: network checks skipped")
     check(listening("127.0.0.1", dport) and listening("127.0.0.1", bport),
           "plain ports are open on loopback only")
+
+    plain_change = "http://127.0.0.1:%d/cgi-bin/ecce-change-password" % dport
+    r = subprocess.run(["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}",
+        "-u", "tlsuser:tlspw", "-H", "Content-Type: application/json",
+        "--data-binary", '{"newPassword":"must-not-work"}', plain_change],
+        capture_output=True, text=True)
+    check(r.stdout.strip() == "403", "password change is refused over plain HTTP")
 
     # ---- a client installation with the right pin, through the real setup
     good_home = make_home("client-home")
@@ -186,6 +199,26 @@ try:
                            + creds + [siteurl], capture_output=True, text=True)
         check(r.stdout.strip() == want, "site INDEX over TLS %s: %s"
               % ("with a login" if creds else "without one", r.stdout.strip()))
+
+    change_url = "https://%s:%s/cgi-bin/ecce-change-password" % (host, tport_s)
+    pin_args = ["--insecure", "--pinnedpubkey", "sha256//" + pinhash]
+    request = ["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}"]
+    r = subprocess.run(request + pin_args + ["-u", "tlsuser:wrongpw",
+        "-H", "Content-Type: application/json", "--data-binary",
+        '{"newPassword":"newpw"}', change_url], capture_output=True, text=True)
+    check(r.stdout.strip() == "401", "password change rejects the wrong current password")
+    r = subprocess.run(request + pin_args + ["-u", "tlsuser:tlspw",
+        "-H", "Content-Type: application/json", "--data-binary",
+        '{"newPassword":"newpw"}', change_url], capture_output=True, text=True)
+    check(r.stdout.strip() == "200", "password change accepts an authenticated HTTPS request")
+    r = subprocess.run(request + pin_args + ["-u", "tlsuser:tlspw",
+        "-H", "Content-Type: application/json", "--data-binary",
+        '{"newPassword":"tlspw"}', change_url], capture_output=True, text=True)
+    check(r.stdout.strip() == "401", "password change rejects the previous password after update")
+    r = subprocess.run(request + pin_args + ["-u", "tlsuser:newpw",
+        "-H", "Content-Type: application/json", "--data-binary",
+        '{"newPassword":"tlspw"}', change_url], capture_output=True, text=True)
+    check(r.stdout.strip() == "200", "new password authenticates and can be restored")
 
     # ---- a wrong pin: another certificate
     other = os.path.join(scratch, "other")

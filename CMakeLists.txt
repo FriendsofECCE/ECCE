@@ -1296,6 +1296,9 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-server-tui
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/packaging/dataserver/tui/ecce_server_tui
         DESTINATION lib
         COMPONENT tui)
+install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-change-password
+        DESTINATION server/cgi-bin
+        COMPONENT server)
 install(FILES ${CMAKE_SOURCE_DIR}/packaging/dataserver/httpd.conf.ecce
         DESTINATION server/httpd-conf
         COMPONENT server)

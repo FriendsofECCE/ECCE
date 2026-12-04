@@ -401,6 +401,12 @@ LogLevel error
     ScriptAlias /cgi-bin/ "##HTTPDROOT##/cgi-bin/"
 </IfModule>
 
+# Pass the installation prefix from the process that started this per-user
+# Apache instance; the CGI never accepts an executable path from a request.
+<IfModule env_module>
+    PassEnv ECCE_HOME
+</IfModule>
+
 <Directory "##HTTPDROOT##/cgi-bin">
     AllowOverride None
     Options None
@@ -462,4 +468,14 @@ BrowserMatch "^Mozilla/5\.25 Netscape/5\.0" redirect-carefully
     SSLCertificateKeyFile "##TLSDIR##/server.key"
     SSLProtocol -all +TLSv1.2 +TLSv1.3
 </VirtualHost>
+
+# The current password is checked by Apache against the data server's
+# htpasswd file. This block is removed when TLS is not configured.
+<Files "ecce-change-password">
+    AuthName "ECCE password change"
+    AuthType Basic
+    AuthUserFile "##HTTPDROOT##/users"
+    Require valid-user
+    SSLRequireSSL
+</Files>
 #TLS-END

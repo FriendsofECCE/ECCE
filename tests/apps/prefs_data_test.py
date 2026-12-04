@@ -37,6 +37,7 @@ SSH = "ssh|Cluster storage|sftp://me@hpc.example.edu/home/me/ecce"
 
 PLAIN = [
     ("prefs data show", lambda a: a.startswith("rows=1;This installation|ecce|Set by your administrator;")),
+    ("prefs data password-button", lambda a: a == "disabled"),
     ("prefs data snap " + shot("data-empty"), lambda a: a == "saved"),
     ("prefs data snap " + shot("data_empty"), lambda a: a == "saved"),
     # #690: the switch is off until ticked, and the tick reaches EcceGlobal
@@ -47,9 +48,11 @@ PLAIN = [
     ("prefs data form ecce " + shot("add-ecce"), lambda a: a == "saved"),
     ("prefs data add ecce Course_server https://ecce.example.edu courseuser " + shot("add-ecce-filled"),
      lambda a: a == "saved"),
+    ("prefs data select Course_server", lambda a: a == "enabled"),
     ("prefs data file", lambda a: a == ECC + ";"),
     ("prefs data add ssh Cluster_storage hpc.example.edu me /home/me/ecce " + shot("add-ssh-filled"),
      lambda a: a == "saved"),
+    ("prefs data select Cluster_storage", lambda a: a == "disabled"),
     ("prefs data file", lambda a: a == ECC + ";" + SSH + ";"),
     ("prefs data show", lambda a: a.startswith("rows=3;This installation|ecce|Set by your administrator;Course server|ecce|https://ecce.example.edu;Cluster storage|ssh|sftp://me@hpc.example.edu/home/me/ecce;")),
     ("prefs data snap " + shot("data-two"), lambda a: a == "saved"),
