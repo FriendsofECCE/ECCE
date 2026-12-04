@@ -63,7 +63,6 @@ def main():
         shutil.copytree(LIF, os.path.join(project, name), symlinks=True)
     urls = ["file://" + os.path.join(project, n) for n in names]
     os.environ["ECCE_LOCAL_DATA"] = data
-    os.environ["ECCE_TEST_ORGANIZER_NOLAUNCH"] = "1"
     os.environ["ECCE_TIMING"] = "1"
     os.environ["ECCE_ONE_PROCESS"] = "1"
     cmds = os.path.join(work, "close.commands")
@@ -77,7 +76,6 @@ def main():
     def drive(_display):
         time.sleep(15)
         for u in urls:
-            send("select " + u, 3)
             send("start CalculationViewer " + u, 25)
         send("tabs", 2)
         send("paintlog on", 1)
