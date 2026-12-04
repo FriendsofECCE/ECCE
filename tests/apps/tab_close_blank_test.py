@@ -109,7 +109,7 @@ def main():
         print("  | blank=%s" % (m.group(2) if m else "?"))
         # The tab bar must be drawn again within 150 ms of the release
         # starting; before the fix the window stayed blank for ~400 ms.
-        stamps = re.findall(r"(\S+?)\+(\d+)ms", paints[-1])
+        stamps = re.findall(r"(?:^|,)([^,*]+?)\+(\d+)ms", paints[-1].split("seq=", 1)[-1])
         begin = [int(t) for n, t in stamps if n == "mark:release-begin"]
         tabbar = [int(t) for n, t in stamps if n.startswith("wxAuiTabCtrl@")
                   and begin and int(t) >= begin[0]]
