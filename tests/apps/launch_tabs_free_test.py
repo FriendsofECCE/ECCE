@@ -27,7 +27,7 @@ import run_tests  # noqa: E402
 import progress_box_test as pb  # noqa: E402
 import one_process_test as op   # noqa: E402
 
-DELAY = 6
+DELAY = 3
 failures = []
 
 

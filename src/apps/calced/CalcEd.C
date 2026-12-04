@@ -2114,6 +2114,13 @@ string CalcEd::matchingEcp(const string& basis, const vector<string>& elements,
 
 void CalcEd::OnCloseWindow( wxCloseEvent& event )
 {
+  //  The launch's steps use this editor's panel and calculation (#1390).
+  if (p_setupArea && p_setupArea->launchBusy() && event.CanVeto()) {
+    event.Veto();
+    p_feedback->setMessage("A launch is running: close this tab when it ends.",
+                           WxFeedback::WARNING, false, false);
+    return;
+  }
   saveSettings();
   //  Cancel keeps the window: say so, or the Organizer's Quit (#983, one
   //  process) takes the close as done.

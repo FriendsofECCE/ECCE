@@ -54,6 +54,7 @@ public:
   bool showLaunch();
   std::string launchGet(const std::string& what);
   bool launchGo();
+  bool launchBusy() const;  // a launch is running its steps
   void basisFilter(const std::string& text);
   bool basisPick(const std::string& name);
   bool basisUseAll();

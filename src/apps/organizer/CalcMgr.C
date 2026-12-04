@@ -648,7 +648,10 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
         // A command can run the event loop (a save's progress dialog, a
         // tool's close): the next one waits until it returns, except a
         // dialog answer, which is meant for that loop.
-        if (*depth > 0 && line.compare(0, 6, "answer") != 0) break;
+        // Tab commands too: a launch runs events for a long time, and the
+        // tabs must answer then (#1390).
+        if (*depth > 0 && line.compare(0, 6, "answer") != 0 &&
+            line.compare(0, 3, "tab") != 0) break;
         *done = n;
         ++*depth;
         runTestCommand(line);
