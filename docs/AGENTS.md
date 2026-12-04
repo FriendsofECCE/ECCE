@@ -587,6 +587,10 @@ fresh log of every paint of a window in the main window; `paintlog` answers
 `paints=N seq=Class@WxH*count,...` in order (repeats merged), or `off`. Use it
 to see what reaches the screen while a tab opens or closes;
 `tests/apps/one_process_test.py --1210-only` runs it for a Viewer tab.
+The reply also carries `blank=N` (paints while the notebook had no shown
+page), each entry a `+<ms>` stamp, and `mark:release-*` entries from
+`ToolTabs::release()` (#1349); `tests/apps/tab_close_blank_test.py` checks
+that the tab bar is painted within 150 ms of a Viewer tab's close.
 
 Greyed main window (#1268, `ECCE_TEST_ORGANIZER`): `greywatch on` starts
 counting the times the main window is found disabled (a wxSafeYield or a
