@@ -603,6 +603,11 @@ target_include_directories(eccejobmaster PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(eccejobmaster PRIVATE
   eccecommxt eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
   ${XercesC_LIBRARIES})
+add_executable(eccejobcontrol src/apps/jobstore/eccejobcontrol.C)
+target_include_directories(eccejobcontrol PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(eccejobcontrol PRIVATE
+  eccecommxt eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+  ${XercesC_LIBRARIES})
 # The wrappers ask it which data mode a session is in (#216).
 add_executable(ecce-localdata src/apps/localdata/ecce-localdata.C)
 target_include_directories(ecce-localdata PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -1403,7 +1408,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd eccejobmaster eccejobstore ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
+  load_tgbs ecmd eccejobmaster eccejobstore eccejobcontrol ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis)
 if(LIBSSH_FOUND)
@@ -1838,7 +1843,7 @@ endif()
 # #233), and every program of the session must derive the same host.
 # DISPLAY is defaulted only so that X programs start under cron or ssh; it
 # is not part of the session (drop the default with #166).
-set(ECCE_MESSAGING_APPS ${ECCE_GUI_APPS} eccejobmaster eccejobstore)
+set(ECCE_MESSAGING_APPS ${ECCE_GUI_APPS} eccejobmaster eccejobstore eccejobcontrol)
 
 foreach(_app ${ECCE_GUI_APPS} ${ECCE_CLI_APPS})
   # Tools already named ecce-* keep their name (#960: ecce-ecce-launch etc.).
@@ -2341,8 +2346,8 @@ if(ECCE_SPLIT_PACKAGES)
   set(CPACK_DEBIAN_SERVER_PACKAGE_DESCRIPTION
     "Extensible Computational Chemistry Environment - server (WebDAV data server, message broker)")
   # The gateway scripts, ecce-remote-setup and the GUI-free job agent
-  # (launchjob, eccejobmaster, eccejobstore) ship in ecce-client, and a server
-  # needs them, so the server brings the client -- GUI libraries included,
+  # (launchjob, eccejobmaster, eccejobstore, eccejobcontrol) ship in ecce-client,
+  # and a server needs them, so the server brings the client -- GUI libraries included,
   # unused on a headless box. A separate worker package is not warranted.
   set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "apache2, apache2-utils, mosquitto, libaprutil1, openssl, ecce-client (= ${_ecce_deb_version})")
   set(CPACK_DEBIAN_TUI_PACKAGE_NAME "ecce-server-tui")

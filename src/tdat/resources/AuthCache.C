@@ -454,6 +454,128 @@ string AuthCache::pipeData() const
   return data;
 }
 
+string AuthCache::pipeDataFor(const vector<string>& urls) const
+{
+  vector<const AuthTuple*> selected;
+  vector<string> refs;
+  refs.reserve(urls.size());
+  for (size_t i = 0; i < urls.size(); ++i) {
+    const string ref = EcceURL(urls[i]).getRef();
+    if (!ref.empty()) refs.push_back(ref);
+  }
+
+  for (size_t r = 0; r < refs.size(); ++r) {
+    for (size_t i = 0; i < p_memcache.size(); ++i) {
+      const AuthTuple *entry = p_memcache[i];
+      if (entry->url.compare(0, refs[r].size(), refs[r]) == 0) {
+        selected.push_back(entry);
+        break;
+      }
+    }
+  }
+
+  string data = StringConverter::toString(selected.size()) + "\n";
+  for (size_t i = 0; i < selected.size(); ++i)
+    data += selected[i]->url + "|" + selected[i]->user + "|" +
+            selected[i]->pass + "\n";
+  return data;
+}
+
+// Import a complete pipeData frame without creating a FIFO or temporary
+// file. Parse and validate every row before changing the cache, so a partial
+// or malformed network frame cannot leave a half-imported credential set.
+bool AuthCache::pipeInData(const string& data,
+                           const vector<string>& allowedUrls)
+{
+  if (allowedUrls.empty()) return false;
+  vector<string> allowedRefs;
+  for (size_t i = 0; i < allowedUrls.size(); ++i) {
+    const string ref = EcceURL(allowedUrls[i]).getRef();
+    if (!ref.empty()) allowedRefs.push_back(ref);
+  }
+  if (allowedRefs.empty()) return false;
+
+  struct WipeString {
+    string& value;
+    ~WipeString() {
+      if (!value.empty()) memset(&value[0], 0, value.size());
+    }
+    void clear() {
+      if (!value.empty()) memset(&value[0], 0, value.size());
+      value.clear();
+    }
+  };
+  string line;
+  WipeString wipeLine = {line};
+  size_t offset = 0;
+  const auto nextLine = [&data, &offset, &line]() {
+    if (offset > data.size()) return false;
+    const size_t end = data.find('\n', offset);
+    if (end == string::npos) {
+      line.assign(data, offset, string::npos);
+      offset = data.size() + 1;
+    } else {
+      line.assign(data, offset, end - offset);
+      offset = end + 1;
+    }
+    return true;
+  };
+  if (!nextLine() || line.empty()) return false;
+  char *end = NULL;
+  errno = 0;
+  long count = strtol(line.c_str(), &end, 10);
+  const bool validCount = !errno && end != line.c_str() && *end == '\0';
+  wipeLine.clear();
+  if (!validCount || count <= 0 || count > 4096)
+    return false;
+
+  struct Entry {
+    string url, user, pass;
+    ~Entry() {
+      if (!pass.empty()) memset(&pass[0], 0, pass.size());
+    }
+  };
+  vector<Entry> entries;
+  entries.reserve((size_t)count);
+  for (long i = 0; i < count; ++i) {
+    if (!nextLine()) return false;
+    const string::size_type first = line.find('|');
+    const string::size_type second = first == string::npos ? string::npos :
+                                     line.find('|', first + 1);
+    if (first == string::npos || second == string::npos || first == 0 ||
+        second == first + 1 || second + 1 == line.size())
+      return false;
+    Entry e;
+    e.url = line.substr(0, first);
+    e.user = line.substr(first + 1, second - first - 1);
+    e.pass = line.substr(second + 1);
+    bool allowed = false;
+    for (size_t r = 0; r < allowedRefs.size(); ++r) {
+      const string& ref = allowedRefs[r];
+      if (e.url.compare(0, ref.size(), ref) == 0 &&
+          (e.url.size() == ref.size() || ref[ref.size()-1] == '/' ||
+           e.url[ref.size()] == '/')) {
+        allowed = true;
+        break;
+      }
+    }
+    if (!allowed) return false;
+    entries.push_back(e);
+    wipeLine.clear();
+  }
+  while (offset <= data.size()) {
+    if (!nextLine()) break;
+    const bool empty = line.empty();
+    wipeLine.clear();
+    if (!empty) return false;
+  }
+
+  for (size_t i = 0; i < entries.size(); ++i)
+    addTransientAuthentication(entries[i].url, entries[i].user,
+                               entries[i].pass);
+  return true;
+}
+
 void AuthCache::pipeOutData(const string& pipeName, const string& data)
 {
   // pipeName will be a unique name per invocation
@@ -1113,6 +1235,23 @@ bool AuthCache::addAuthentication
   const bool& publish
 )
 {
+  return addAuthenticationImpl(url, user, pass, realm, publish, true);
+}
+
+bool AuthCache::addTransientAuthentication(const string& url,
+                                           const string& user,
+                                           const string& pass,
+                                           const string& realm)
+{
+  return addAuthenticationImpl(url, user, pass, realm, false, false);
+}
+
+bool AuthCache::addAuthenticationImpl(const string& url,
+                                      const string& user,
+                                      const string& pass,
+                                      const string& realm,
+                                      bool publish, bool persist)
+{
    bool ret = false;
 
    string key = makeKey(url, realm);
@@ -1154,7 +1293,7 @@ bool AuthCache::addAuthentication
    // real change, not only on publish, so a process that learned the
    // credential over JMS also leaves the store correct if it happens to
    // be the first one to see it.
-   if (ret && sessionWorthy(key)) {
+   if (ret && persist && sessionWorthy(key)) {
       sessionSave();
    }
 

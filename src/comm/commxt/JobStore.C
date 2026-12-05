@@ -22,6 +22,7 @@
 #include <stdio.h> // snprintf
 #include <signal.h>
 #include <unistd.h>
+#include <sys/wait.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -244,6 +245,8 @@ static const char* programName = "eccejobstore";
 // global variables
 static RCommand* remoteconn = 0;
 static RCommand* localconn = 0;
+static int gWorkerStartupFd = -1;
+static string gWorkerStartupLog;
 static int fdesc;
 static TaskJob* calculation = 0;
 static JobParser* jobparser = 0;
@@ -331,6 +334,33 @@ static string cpRxnMetadynamicsTask;
 // Space-separated wildcard patterns the launch found in the deck (a CP2K
 // &PDOS or cube section); copied back in addition to the generic list.
 static string cpExtraPatterns;
+
+void jobstore_set_startup_channel(int fd, const string& logFile)
+{
+  gWorkerStartupFd = fd;
+  gWorkerStartupLog = logFile;
+}
+
+static bool detachWorkerProcess(const string& logFile)
+{
+#ifdef _WIN32
+  (void)logFile;
+  return false;
+#else
+  bool detached = setsid() >= 0;
+  int nullFd = open("/dev/null", O_RDONLY);
+  int logFd = open(logFile.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
+  detached = detached && nullFd >= 0 && logFd >= 0;
+  if (detached && dup2(nullFd, STDIN_FILENO) < 0) detached = false;
+  if (logFd >= 0) {
+    if (dup2(logFd, STDOUT_FILENO) < 0 ||
+        dup2(logFd, STDERR_FILENO) < 0) detached = false;
+    if (logFd > STDERR_FILENO) close(logFd);
+  }
+  if (nullFd >= 0) close(nullFd);
+  return detached;
+#endif
+}
 
 #ifdef JSPERLTIMER
 ETimer perlTimer;
@@ -448,6 +478,103 @@ cout << "total JobParser::storeProperty DAV storage time (" << dbTimer.elapsedTi
 
   // success
   exit(0);
+}
+
+// Keep a server-owned monitor independent of the short-lived SSH control
+// process. jobstore_main exits with a status that tells its supervisor
+// whether to restart; isolate every run so that exit cannot end this loop.
+void jobstore_supervisor(RCommand* initialConnection, const string& jobId,
+                         const string& configFileName,
+                         const string& logFileName, int startupFd,
+                         bool restartFirst)
+{
+  int maxRuns = 25;
+  const char *configuredRuns = getenv("ECCE_JOB_MAXCONNECTS");
+  if (configuredRuns) {
+    const int value = atoi(configuredRuns);
+    if (value > 0) maxRuns = value;
+  }
+
+  bool restart = restartFirst;
+  for (int run = 0; run < maxRuns; ++run) {
+    int monitorReady[2] = {-1, -1};
+    const bool waitForLogin = startupFd >= 0 && run == 0;
+    if (waitForLogin && pipe(monitorReady) != 0) {
+      const char failed = 'E';
+      (void)write(startupFd, &failed, 1);
+      close(startupFd);
+      startupFd = -1;
+      break;
+    }
+    const pid_t child = fork();
+    if (child < 0) {
+      if (monitorReady[0] >= 0) close(monitorReady[0]);
+      if (monitorReady[1] >= 0) close(monitorReady[1]);
+      if (startupFd >= 0) {
+        const char failed = 'E';
+        (void)write(startupFd, &failed, 1);
+        close(startupFd);
+        startupFd = -1;
+      }
+      ofstream log(logFileName.c_str(), ios::app);
+      if (log) log << "unable to fork jobstore monitor; stopping supervisor"
+                   << endl;
+      break;
+    }
+    if (child == 0) {
+      if (waitForLogin) {
+        close(monitorReady[0]);
+        jobstore_set_startup_channel(monitorReady[1], logFileName);
+      }
+      // Reuse the authenticated submit connection for the first monitor.
+      // Later runs create a fresh connection with this user's transient
+      // AuthCache. If that is insufficient, jobstore's existing recovery
+      // path parks the job for login instead of resubmitting it.
+      jobstore_main(restart ? (RCommand*)0 : initialConnection,
+                    jobId, configFileName, restart);
+      _exit(0);
+    }
+
+    bool startupFailed = false;
+    if (waitForLogin) {
+      close(monitorReady[1]);
+      char workerReady = 0;
+      ssize_t count;
+      do { count = read(monitorReady[0], &workerReady, 1); }
+      while (count < 0 && errno == EINTR);
+      close(monitorReady[0]);
+
+      bool detached = count == 1 && workerReady == 'R' &&
+                      detachWorkerProcess(logFileName);
+      const char ready = detached ? 'R' : 'E';
+      (void)write(startupFd, &ready, 1);
+      close(startupFd);
+      startupFd = -1;
+      startupFailed = !detached;
+      if (startupFailed) kill(child, SIGTERM);
+    }
+
+    int status = 0;
+    pid_t waited;
+    do { waited = waitpid(child, &status, 0); }
+    while (waited < 0 && errno == EINTR);
+
+    int code = 2;
+    if (waited == child && WIFEXITED(status)) code = WEXITSTATUS(status);
+    {
+      ofstream log(logFileName.c_str(), ios::app);
+      if (log) log << "jobstore run " << run << " exited with status "
+                   << code << endl;
+    }
+
+    if (startupFailed) break;
+
+    // Match eccejobmaster: success, terminal failure, and parked waiting for
+    // login are final. Lost-monitor status 4 and unexpected failures restart.
+    if (code == 0 || code == 3 || code == 5 || run + 1 >= maxRuns) break;
+    restart = true;
+    sleep(15);
+  }
 }
 
 
@@ -2239,6 +2366,22 @@ void initConn(void)
     message = "Failure to connect to compute server: " +
               remoteconn->commError();
     logMessage("Compute Server", message);
+  }
+
+  // A reconnecting control client stays attached while this first monitor
+  // login performs any password/TOTP exchange. Once the compute connection
+  // is live, detach this monitor's streams and let its supervisor report
+  // readiness before the client closes SSH.
+  if (gWorkerStartupFd >= 0) {
+    const int readyFd = gWorkerStartupFd;
+    gWorkerStartupFd = -1;
+    const bool connected = remoteconn && remoteconn->isOpen();
+    const bool detached = connected &&
+        detachWorkerProcess(gWorkerStartupLog);
+    const char ready = detached ? 'R' : 'E';
+    (void)write(readyFd, &ready, 1);
+    close(readyFd);
+    if (!detached) exit(4);
   }
 }
 

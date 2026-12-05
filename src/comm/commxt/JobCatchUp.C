@@ -23,6 +23,7 @@
 #include "dsm/PropertyTask.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/TaskJob.H"
+#include "dsm/EDSIServerCentral.H"
 #include "dsm/VDoc.H"
 
 #include "comm/JobCatchUp.H"
@@ -76,7 +77,8 @@ bool JobCatchUp::loginFor(const TaskJob* calc, RCommandLogin& login, string& why
 
 
 bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginFn,
-                           const RemoteFn& remote, bool forget)
+                           const RemoteFn& remote, bool forget,
+                           const AuthDataFn& authData)
 {
   Jobdata job = calc->jobdata();
   if (job.jobid.empty()) {
@@ -88,6 +90,12 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
   if (WaitingJobs::watched(calc->getURL().toString())) {
     message = "previous monitor still running";
     return false;
+  }
+  EDSIServerCentral servers;
+  if (servers.remoteSubmitEnabled(calc->getURL()) && authData) {
+    bool handled = false;
+    const bool resumed = Launch::resumeRemote(calc, message, authData, handled);
+    if (handled) return resumed;
   }
   ResourceDescriptor::RUNSTATE state = calc->getState();
 
@@ -211,7 +219,8 @@ JobCatchUp::Plan JobCatchUp::plan(TaskJob* calc)
 
 vector<JobCatchUp::Result> JobCatchUp::run(
     std::function<bool(size_t, size_t)> progress, const LoginFn& login,
-    const RemoteFn& remote, std::function<bool(const std::string&)> include)
+    const RemoteFn& remote, std::function<bool(const std::string&)> include,
+    const AuthDataFn& authData)
 {
   vector<Result> results;
   vector<string> urls = WaitingJobs::list();
@@ -241,7 +250,7 @@ vector<JobCatchUp::Result> JobCatchUp::run(
       WaitingJobs::remove(urls[i]);
       continue;
     }
-    r.ok = reconnect(calc, r.message, login, remote, false);
+    r.ok = reconnect(calc, r.message, login, remote, false, authData);
     r.message = calc->getName() + ": " + r.message;
     results.push_back(r);
   }

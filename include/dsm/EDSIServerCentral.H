@@ -77,6 +77,13 @@ class EDSIServerCentral
            */
     Bookmark getDefaultProvider();
 
+         /**
+          * Whether the data server that owns this URL permits clients to
+          * submit jobs through a server-side worker. Missing settings default
+          * to false.
+          */
+    bool remoteSubmitEnabled(const EcceURL& url);
+
           /**
            * Get URLs for location of default libraries.
            */
