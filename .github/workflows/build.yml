@@ -167,9 +167,7 @@ jobs:
   ubuntu:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'ubuntu' }}
     name: Ubuntu (apt)
-    # The release notes name Ubuntu 24.04; ubuntu-latest moved to 26.04,
-    # where AppArmor confines /usr/sbin/mosquitto to system paths.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.
     timeout-minutes: 90
@@ -213,7 +211,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ecce-ubuntu-latest-deb
+          name: ecce-ubuntu-26.04-deb
           path: build-cmake/*.deb
 
   rocky:
