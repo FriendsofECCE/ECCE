@@ -53,7 +53,7 @@ ECCE_LIBS =  \
 
 LIBS = $(ECCE_LIBS) $(EXPECT_LIBS) $(XLIBS) $(XERCES_LIBS)
 
-PROGRAMS = eccejobmaster eccejobstore
+PROGRAMS = eccejobmaster eccejobstore eccejobcontrol
 
 default: $(OBJ_PATH) $(SRCS:%.C=.%.D) $(PROGRAMS)
 

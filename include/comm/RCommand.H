@@ -64,7 +64,10 @@ public:
              const string& password="", const string& frontendMachine="",
              const string& frontendBypass="", const string& shellPath="",
              const string& libPath="", const string& sourceFile="",
-             int port = 0, bool shareLogin = false);
+             int port = 0, bool shareLogin = false,
+             bool cachePassword = true);
+  // Set cachePassword=false for a transient SSH control login whose
+  // credentials must not be read from or written to the shared AuthCache.
 
   // Destructor
     ~RCommand(void);
@@ -136,6 +139,8 @@ public:
 
     bool streamWrite(const string& command);
     bool streamWrite(const char* command);
+    // Write exact bytes without adding the line terminator used by streamWrite.
+    bool streamWriteRaw(const string& data);
     // Timeout in seconds for execout() and friends; 0 restores the default,
     // negative means none.
     void streamTimeout(const int& timeout=0);
@@ -159,6 +164,15 @@ public:
     // the user is told to run ssh once by hand.
     typedef bool (*HostKeyHook)(const string& host, const string& fingerprint);
     static HostKeyHook hostKeyHook;
+
+    // Handles a keyboard-interactive or password prompt from libssh. The
+    // callback may run on the connection thread; it must marshal the prompt
+    // to its control client and wait for an answer without touching wx. With
+    // this hook installed, SSH uses libssh so OpenSSH askpass cannot bypass it.
+    typedef bool (*AuthPromptHook)(const string& prompt, const string& host,
+                                   const string& user, bool echo,
+                                   string& answer);
+    static AuthPromptHook authPromptHook;
 
     // RC_CONNECT_TIMEOUT, or ECCE_SSH_CONNECT_TIMEOUT seconds (tests).
     static int connectTimeout();
@@ -306,6 +320,9 @@ private:
     bool p_timedOut = false;
     bool p_shareLogin = false;
     string p_sharedLoginError;
+    // Some short-lived control connections must not publish their SSH
+    // password into the shared ECCE AuthCache.
+    bool p_cachePassword = true;
     Transport* p_transport;  // null until a connection is made
     bool p_ssh;              // the Transport is a RemoteTransport
     string p_scriptPrefix;   // PATH/LD_LIBRARY_PATH setup for every script

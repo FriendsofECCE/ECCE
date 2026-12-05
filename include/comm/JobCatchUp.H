@@ -25,9 +25,9 @@ class TaskJob;
 
 namespace JobCatchUp {
 
-// On failure the calculation is left waiting for login, with the reason.
+// The compute-host path leaves a failed login waiting with its reason.
 // Opens a login; the Organizer runs it off its GUI thread, so that a host
-// that does not answer can be abandoned.  False (with why) when no login.
+// that does not answer can be abandoned. False (with why) when no login.
 using LoginFn = std::function<bool(const RCommandLogin&, RCommand*& login,
                                    std::string& why)>;
 
@@ -40,13 +40,16 @@ bool loginFor(const TaskJob* calc, RCommandLogin& login, std::string& why);
 using RemoteFn = std::function<bool(const std::string& what,
                                     const std::function<bool()>& work,
                                     bool& result)>;
+// Reads this user's data-server credentials on the owning AuthCache thread.
+using AuthDataFn = std::function<std::string(const std::string& url)>;
 
 // forget: drop the remembered cancelled or refused logins first, so that
 // the user's Reconnect may ask again; a run over many jobs does it once, so
 // that one Cancel is not followed by a dialog per job.
 bool reconnect(TaskJob* calc, std::string& message,
                const LoginFn& login = nullptr,
-               const RemoteFn& remote = nullptr, bool forget = true);
+               const RemoteFn& remote = nullptr, bool forget = true,
+               const AuthDataFn& authData = nullptr);
 
 // Re-Parse Outputs (#651): the code's parsers and the progress record run
 // again over the outputs stored with the calculation, with no login to the
@@ -76,7 +79,8 @@ std::vector<Result> run(
     std::function<bool(size_t, size_t)> progress = nullptr,
     const LoginFn& login = nullptr,
     const RemoteFn& remote = nullptr,
-    std::function<bool(const std::string&)> include = nullptr);
+    std::function<bool(const std::string&)> include = nullptr,
+    const AuthDataFn& authData = nullptr);
 
 // ecce-fetch: copy the run directory's files matching `patterns` (file-name
 // globs) over the calculation's login into its stored Outputs, or only list

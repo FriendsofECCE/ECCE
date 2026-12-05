@@ -30,6 +30,8 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 
 - [`packaging/gateway/`](packaging-gateway.md)
 - [`packaging/dataserver/`](packaging-dataserver.md)
+- [Remote launch requests use an SSH control session; the worker owns compute SSH](remote-job-launch-request.md)
+- [Remote jobs use a durable system worker under the owning user's UID](server-job-worker.md)
 
 ### The Gateway window and session end
 
