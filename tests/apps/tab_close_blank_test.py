@@ -6,6 +6,7 @@ The log reports `blank=N`: paints of the main window while the notebook had
 no shown page.  Marks (`mark:*`) and `+<ms>` stamps show where the time goes.
 """
 
+import argparse
 import os
 import re
 import shutil
@@ -27,6 +28,11 @@ PROJECT_META = os.path.join(HERE, "..", "..", "tools", "screenshots", "data",
 LIF = os.path.join(HERE, "..", "..", "data", "client", "examples", "genchem",
                    "molecular-orbitals-of-diatomics", "ecceqm-LiF", "stored", "LiF")
 failures = []
+# A frame is bad when its black share exceeds the larger of the frames
+# before and after the close by this much (per mille), or when one colour
+# covers this much of the window.
+BLACK_MARGIN = 100
+FLAT = 990
 
 
 def check(ok, what, log=""):
@@ -37,6 +43,9 @@ def check(ok, what, log=""):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--hold", help="ECCE_1349_HOLD for a measurement run")
+    args = parser.parse_args()
     if not os.path.exists(os.path.join(apps.WRAPPERS, "ecce-organizer")):
         print("SKIP: no ecce-organizer under %s" % apps.WRAPPERS)
         return SKIP
@@ -73,16 +82,25 @@ def main():
             f.write(line + "\n")
         time.sleep(wait)
 
+    # Organizer + three Viewers, the last one selected.  Closed in turn: an
+    # inactive tab, the selected tab, the last tool tab (back to the
+    # Organizer).  (tab to close, tabs before, tabs after, selected after)
+    steps = (("inactive", 2, 4, 3, 2), ("selected", 2, 3, 2, 1),
+             ("last", 1, 2, 1, 0))
+
     def drive(_display):
         time.sleep(15)
         for u in urls:
             send("start CalculationViewer " + u, 25)
-        send("tabs", 2)
-        send("paintlog on", 1)
-        send("tabclose 2", 6)
-        send("paintlog", 2)
+        for _name, n, _before, _after, _sel in steps:
+            send("tabs", 2)
+            send("paintlog on pixels", 1)
+            send("tabclose %d" % n, 6)
+            send("paintlog", 2)
         send("tabs", 2)
 
+    if args.hold:
+        os.environ["ECCE_1349_HOLD"] = args.hold
     with xdisplay.Display() as display:
         subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
                        env=display.env(), timeout=180)
@@ -97,34 +115,70 @@ def main():
     for l in log.splitlines():
         if any(k in l for k in ("paintlog:", "ECCE_TIMING release",
                                 "ECCE_TEST_ORGANIZER: tabs")):
-            print("  | " + l[:1500])
-    tabs = [l for l in log.splitlines() if "ECCE_TEST_ORGANIZER: tabs" in l]
-    check(len(tabs) == 2 and tabs[0].count(":") >= 4,
-          "four tabs before the close, fewer after: %s" % tabs, log[-3000:])
-    paints = [l for l in log.splitlines() if "ECCE_TEST_ORGANIZER: paintlog: " in l]
-    check(bool(paints), "paintlog answered", log[-3000:])
-    if paints:
-        m = re.search(r"paints=(\d+) blank=(\d+)", paints[-1])
-        check(bool(m) and int(m.group(1)) > 0, "the close painted the window")
-        print("  | blank=%s" % (m.group(2) if m else "?"))
-        # The remaining tab and the tab bar must be drawn before the slow
-        # reparent of the closed tool, and no paint may find the notebook
-        # without a shown page (the window blank to the user).
-        check(m is not None and int(m.group(2)) == 0,
-              "no paint of the host without a shown page (blank=%s)"
-              % (m.group(2) if m else "?"))
-        names = [e.split("+")[0] for e in
-                 re.findall(r"(?:^|,)([^,*]+?\+\d+ms)", paints[-1].split("seq=", 1)[-1])]
-        begin = names.index("mark:release-begin") if "mark:release-begin" in names else -1
-        moved = names.index("mark:moved") if "mark:moved" in names else -1
-        bar = [i for i, n in enumerate(names)
-               if n.startswith("wxAuiTabCtrl@") and i > begin]
-        check(begin >= 0 and moved > begin and bool(bar) and bar[0] < moved,
-              "tab bar painted before the reparent (begin=%d bar=%s moved=%d)"
-              % (begin, bar[:1], moved))
+            print("  | " + l[:2000])
+    tabs = [l.split("ECCE_TEST_ORGANIZER: tabs: ", 1)[1]
+            for l in log.splitlines() if "ECCE_TEST_ORGANIZER: tabs: " in l]
+    paints = [l.split("paintlog: ", 1)[1] for l in log.splitlines()
+              if "ECCE_TEST_ORGANIZER: paintlog: paints=" in l]
+    check(len(tabs) == len(steps) + 1 and len(paints) == len(steps),
+          "tabs and paintlog answered for every close (%d, %d)"
+          % (len(tabs), len(paints)), log[-3000:])
+    for i, (name, _n, before, after, sel) in enumerate(steps):
+        if i + 1 < len(tabs):
+            check(pages(tabs[i])[0] == before,
+                  "%s: %d tabs before the close: %s" % (name, before, tabs[i]))
+            check(pages(tabs[i + 1]) == (after, sel),
+                  "%s: %d tabs after, tab %d selected: %s"
+                  % (name, after, sel, tabs[i + 1]))
+        if i < len(paints):
+            checkClose(name, paints[i])
     shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
     return 1 if failures else 0
+
+
+def pages(reply):
+    """(tab count, selected index) from a `tabs` reply: `0:title* 1:title `."""
+    head = reply.split("menus=", 1)[0]
+    starts = []
+    for m in re.finditer(r"(?:^|\s)(\d+):", head):
+        if int(m.group(1)) == len(starts):
+            starts.append(m.start(1))
+    starts.append(len(head))
+    sel = [i for i in range(len(starts) - 1)
+           if head[starts[i]:starts[i + 1]].rstrip().endswith("*")]
+    return len(starts) - 1, sel[0] if len(sel) == 1 else None
+
+
+def checkClose(name, report):
+    m = re.search(r"paints=(\d+) blank=(\d+)", report)
+    check(bool(m) and int(m.group(1)) > 0, "%s: the close painted the window" % name)
+    # No paint may find the notebook without a shown page.
+    check(m is not None and int(m.group(2)) == 0,
+          "%s: no paint of the host without a shown page (blank=%s)"
+          % (name, m.group(2) if m else "?"))
+    seq = report.split("seq=", 1)[-1].split(" px=", 1)[0]
+    names = [e.split("+")[0] for e in seq.split(",") if e]
+    begin = names.index("mark:release-begin") if "mark:release-begin" in names else -1
+    moved = names.index("mark:moved") if "mark:moved" in names else -1
+    bar = [i for i, n in enumerate(names)
+           if n.startswith("wxAuiTabCtrl@") and i > begin]
+    check(begin >= 0 and moved > begin and bool(bar) and bar[0] < moved,
+          "%s: tab bar painted before the reparent (begin=%d bar=%s moved=%d)"
+          % (name, begin, bar[:1], moved))
+    # What the X server shows at each step of the close: b = black, d = the
+    # most common colour, per mille of the main window's client area.  A
+    # frame drawn while frozen comes out black; a blank one is one colour.
+    px = {k: (int(b), int(d)) for k, b, d in
+          re.findall(r"([\w-]+):b(\d+)/d(\d+)", report.split(" px=", 1)[-1])}
+    check("release-begin" in px and "end" in px,
+          "%s: pixels captured (%s)" % (name, px))
+    if "release-begin" in px and "end" in px:
+        ref = max(px["release-begin"][0], px["end"][0])
+        bad = {k: v for k, v in px.items()
+               if v[0] > ref + BLACK_MARGIN or v[1] >= FLAT}
+        check(not bad, "%s: no black or blank frame reaches the screen: %s"
+              % (name, px))
 
 
 if __name__ == "__main__":
