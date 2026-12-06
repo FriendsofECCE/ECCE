@@ -7,6 +7,7 @@
 #include <wx/utils.h>
 #include <wx/stopwatch.h>
 #include <wx/timer.h>
+#include <wx/wupdlock.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -1410,7 +1411,8 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   };
   // Bring the tab that stays to the front before this one is taken apart,
   // or the window shows a blank page for a few frames on each close
-  // (#1210). No Freeze: on GTK a frozen frame is shown black meanwhile.
+  // (#1210). No Freeze across an event loop turn: on GTK the frozen frame
+  // is shown black.
   if (idx != wxNOT_FOUND && idx == s_book->GetSelection() &&
       s_book->GetPageCount() > 1)
     s_book->SetSelection(idx > 0 ? idx - 1 : 1);
@@ -1427,13 +1429,15 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   // expensive reparent: the reparent of a GL canvas can block the main loop
   // for ~0.4 s on a real GPU (#1349).
   tp->Hide();
-  // RemovePage freezes the notebook, and an Update inside it paints
-  // whatever the host still has pending: the frame without the notebook,
-  // a blank window. Flush that now, while a page is shown and nothing is
-  // frozen.
-  s_hostFrame->Update();
-  paintMark("mark:flushed");
-  if (idx != wxNOT_FOUND) s_book->RemovePage(idx);
+  // On GTK3 RemovePage ends in wxAuiManager::Repaint, a synchronous
+  // Update of the notebook it has itself frozen: the host frame is painted
+  // without the notebook, a blank window. Freezing the host for the call
+  // makes that Update paint nothing; no event loop turn happens inside, so
+  // the screen keeps the last frame until the Update below.
+  if (idx != wxNOT_FOUND) {
+    wxWindowUpdateLocker hold(s_hostFrame);
+    s_book->RemovePage(idx);
+  }
   paintMark("mark:removed");
   if (s_book->GetPageCount() > 0 && s_book->GetSelection() != wxNOT_FOUND) {
     wxWindow *shown = s_book->GetPage(s_book->GetSelection());
