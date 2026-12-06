@@ -1203,11 +1203,16 @@ bool ToolTabs::adopt(wxFrame *tool, wxAuiManager *mgr, const wxString& title)
 }
 
 
+namespace {
+wxMenuBar *pendingMenuBar(const wxTopLevelWindow *tool);
+wxWindow *pendingBody(const wxTopLevelWindow *tool);
+}
+
 wxMenuBar *ToolTabs::menuBar(const wxTopLevelWindow *tool, wxMenuBar *own)
 {
   if (own) return own;
   Tab *t = findTool(tool);
-  return t && t->page ? t->menubar : 0;
+  return t && t->page ? t->menubar : pendingMenuBar(tool);
 }
 
 
@@ -1245,7 +1250,8 @@ wxTopLevelWindow *ToolTabs::pageTool(const wxWindow *w)
 wxWindow *ToolTabs::client(const wxTopLevelWindow *tool)
 {
   Tab *t = findTool(tool);
-  return t && t->page ? static_cast<ToolPage*>(t->page)->body() : 0;
+  return t && t->page ? static_cast<ToolPage*>(t->page)->body()
+                      : pendingBody(tool);
 }
 
 
@@ -1411,6 +1417,26 @@ struct PendingRelease {
   wxSize size;
 };
 std::map<wxFrame*, PendingRelease> s_pending;
+
+// Until its release finishes, a closed tab's tool still runs queued events
+// and timers that look up its menu bar and windows: they are in the page.
+const PendingRelease *pendingOf(const wxTopLevelWindow *tool)
+{
+  for (auto& e : s_pending)
+    if (e.first == tool) return &e.second;
+  return 0;
+}
+wxMenuBar *pendingMenuBar(const wxTopLevelWindow *tool)
+{
+  const PendingRelease *p = pendingOf(tool);
+  return p ? p->menubar : 0;
+}
+wxWindow *pendingBody(const wxTopLevelWindow *tool)
+{
+  const PendingRelease *p = pendingOf(tool);
+  ToolPage *tp = p ? static_cast<ToolPage*>(p->page.get()) : 0;
+  return tp ? tp->body() : 0;
+}
 
 // Holds the host's drawing while release() rearranges the notebook. The
 // selection change, the menu bar swap and RemovePage each paint the host
