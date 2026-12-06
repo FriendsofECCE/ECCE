@@ -95,7 +95,8 @@ Complex splitComplex(const std::string& pdbPath)
   c.ligandPdb += "END\n";
   Fragment rec;
   std::istringstream is(c.receptorPdb);
-  if (!rec.restorePDB(is, 1.0, false, 1, " ", true, false, " ") ||
+  // useCell false: a crystal's CRYST1 must not make the receptor a periodic system.
+  if (!rec.restorePDB(is, 1.0, false, 1, " ", true, false, " ", false) ||
       !DockSetup::looksLikeProtein(rec)) {
     c.why = "the larger part is not a protein";
     return c;

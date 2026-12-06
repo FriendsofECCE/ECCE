@@ -140,7 +140,11 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   FragUtil util(&frag);
   // Bonds only for a ligand: its net charge is read from them, while perceiving
   // bonds over a whole protein on every file choice would be slow for no use.
-  if (util.load(in, ext, 1.0, genBonds) && frag.numAtoms() > 0) return true;
+  // A PDB goes to restorePDB directly: FragUtil::load cannot say "no unit cell", and a
+  // CRYST1 record must not turn an X-ray structure into a periodic crystal.
+  const bool loaded = ext == "PDB" ? frag.restorePDB(in, 1.0, genBonds, 1, " ", true, false, " ", false)
+                                   : util.load(in, ext, 1.0, genBonds);
+  if (loaded && frag.numAtoms() > 0) return true;
   // DockFragmentIO clears its error only in read(), so it speaks for this file only
   // when it is a format it handles.
   const bool fragIO = DockFragmentIO::canRead(ext) || DockFragmentIO::isNative(ext);
@@ -205,8 +209,8 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
       if (ans == wxID_YES) {
         Fragment rec, lig;
         std::istringstream rs(c.receptorPdb), ls(c.ligandPdb);
-        if (!rec.restorePDB(rs, 1.0, false, 1, " ", true, false, " ") ||
-            !lig.restorePDB(ls, 1.0, true, 1, " ", true, false, " ")) {
+        if (!rec.restorePDB(rs, 1.0, false, 1, " ", true, false, " ", false) ||
+            !lig.restorePDB(ls, 1.0, true, 1, " ", true, false, " ", false)) {
           fail("the protein and ligand could not be separated");
           return false;
         }
