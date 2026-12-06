@@ -17,6 +17,7 @@
 #include "dsm/ChemistryTask.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/Series.H"
+#include "tdat/CifIO.H"
 #include "tdat/DockFragmentIO.H"
 #include "tdat/FragUtil.H"
 #include "tdat/DockSetup.H"
@@ -140,6 +141,18 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   // DockFragmentIO clears its error only in read(), so it speaks for this file only
   // when it is a format it handles.
   const bool fragIO = DockFragmentIO::canRead(ext) || DockFragmentIO::isNative(ext);
+  if (ext == "CIF") {
+    if (!CifIO::lastError().empty()) why = CifIO::lastError();
+    std::ifstream again(path.c_str());
+    std::string ln;
+    while (std::getline(again, ln))
+      if (ln.find("_atom_site.Cartn_x") != std::string::npos) {
+        why = path + " is a PDBx/mmCIF file, which ECCE does not read. Download the same "
+              "entry in PDB format from the RCSB and open that instead.";
+        break;
+      }
+    if (!why.empty()) return false;
+  }
   if (fragIO && !DockFragmentIO::lastError().empty()) why = DockFragmentIO::lastError();
   else why = "no atoms could be read from " + path +
              " (the ." + ext + " format may not be one ECCE reads)";
