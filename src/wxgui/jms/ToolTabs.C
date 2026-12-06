@@ -1029,6 +1029,8 @@ ToolTabs::MenuPlacement ToolTabs::menuPlacement()
 }
 
 
+namespace { void finishReleases(); }
+
 void ToolTabs::setHost(wxFrame *host)
 {
   if (s_hostFrame || !host) return;
