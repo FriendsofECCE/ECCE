@@ -822,11 +822,6 @@ void hookTabCtrls()
 void onPageChanged(wxAuiNotebookEvent& ev)
 {
   hookTabCtrls();  // a split made a new tab strip
-  // wxAuiNotebook sends this before it shows the new page; the menu bar
-  // swap below lays the host out and paints it, with the page still hidden.
-  if (wxWindow *p = s_book && s_book->GetSelection() != wxNOT_FOUND
-                    ? s_book->GetPage(s_book->GetSelection()) : 0)
-    if (!p->IsShown()) p->Show();
   Tab *t = activeTab();
   placeMenus(t);
   activateTool(t);
@@ -1411,6 +1406,35 @@ struct PendingRelease {
   wxSize size;
 };
 std::map<wxFrame*, PendingRelease> s_pending;
+
+// Holds the host's drawing while release() rearranges the notebook. The
+// selection change, the menu bar swap and RemovePage each paint the host
+// synchronously on X11, with the new page still hidden or the notebook's
+// area empty; held, the screen keeps the last frame instead. GDK's own
+// freeze, not wxWindow::Freeze: on GTK3 a wx-frozen frame reaches the
+// screen black. Never held across an event loop turn.
+class HostDrawHold {
+public:
+  HostDrawHold()
+  {
+#ifdef __WXGTK__
+    m_w = s_hostFrame ? gtk_widget_get_window(s_hostFrame->GetHandle()) : 0;
+    if (m_w) gdk_window_freeze_updates(m_w);
+#endif
+  }
+  ~HostDrawHold() { release(); }
+  void release()
+  {
+#ifdef __WXGTK__
+    if (m_w) gdk_window_thaw_updates(m_w);
+    m_w = 0;
+#endif
+  }
+private:
+#ifdef __WXGTK__
+  GdkWindow *m_w = 0;
+#endif
+};
 void finishReleases();
 
 // One-shot: the first paint on the host, or a timer for a host that does
@@ -1503,6 +1527,7 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   wxFrame *tool = t->tool;
   wxWindow *page = t->page;
   int idx = s_book->GetPageIndex(page);
+  HostDrawHold hold;
   // Bring the tab that stays to the front before this one is taken apart,
   // or the window shows a blank page for a few frames on each close
   // (#1210). No Freeze across an event loop turn: on GTK the frozen frame
@@ -1528,13 +1553,16 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     if (s_book->GetSelection() == wxNOT_FOUND) s_book->SetSelection(0);
     wxWindow *shown = s_book->GetPage(s_book->GetSelection());
     if (shown && !shown->IsShown()) shown->Show();
+  }
+  placeMenus(activeTab());
+  hold.release();
+  if (s_book->GetPageCount() > 0) {
     s_book->Refresh();
-    // On X11 RemovePage has already drawn the notebook's area empty: draw
-    // the remaining page now rather than at the next loop turn.
+    // X11: draw now, not at the next loop turn (a no-op on Wayland, where
+    // the deferred reparent below is what keeps the window drawn).
     s_hostFrame->Update();
   }
   paintMark("mark:painted");
-  placeMenus(activeTab());
   if (!showFrame)
     for (size_t i = 0; i < tabs().size(); i++)
       if (tabs()[i].tool == tool) { tabs().erase(tabs().begin() + i); break; }
