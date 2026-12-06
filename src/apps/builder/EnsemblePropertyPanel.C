@@ -460,6 +460,8 @@ void EnsemblePropertyPanel::initialize()
   addViewerToggle();
   GetSizer()->Fit(this);
   GetSizer()->SetSizeHints(this);
+  // The trace opens on its last frame, Vina's worst pose; the note describes pose 1.
+  if (kind() == "Poses" && !p_members.empty()) selectRank(p_members.front().rank);
 }
 
 
