@@ -1428,6 +1428,7 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   // for ~0.4 s on a real GPU (#1349).
   tp->Hide();
   if (idx != wxNOT_FOUND) s_book->RemovePage(idx);
+  paintMark("mark:removed");
   if (s_book->GetPageCount() > 0 && s_book->GetSelection() != wxNOT_FOUND) {
     wxWindow *shown = s_book->GetPage(s_book->GetSelection());
     if (shown && !shown->IsShown()) shown->Show();
@@ -1488,7 +1489,12 @@ public:
         int sel = s_book ? s_book->GetSelection() : wxNOT_FOUND;
         wxWindow *shown = sel != wxNOT_FOUND && sel < (int)s_book->GetPageCount()
                           ? s_book->GetPage(sel) : 0;
-        if (!shown || !shown->IsShown()) blank++;
+        if (!shown || !shown->IsShown()) {
+          blank++;
+          mark(wxString::Format("blank:sel=%d,pages=%d,shown=%s", sel,
+                                s_book ? (int)s_book->GetPageCount() : -1,
+                                !shown ? "none" : "hidden"));
+        }
         wxString e = wxString::Format("%s@%dx%d", w->GetClassInfo()->GetClassName(),
                                       w->GetSize().x, w->GetSize().y);
         mark(e);
