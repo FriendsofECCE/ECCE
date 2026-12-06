@@ -1,7 +1,9 @@
 #include "DockSetupDialog.H"
 
+#include <cctype>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <wx/bmpcbox.h>
 #include <wx/button.h>
@@ -14,6 +16,7 @@
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 
+#include "dock/DockPrep.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/Resource.H"
@@ -183,13 +186,48 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   return false;
 }
 
+static void appendExt(std::string& mask, const std::string& low)
+{
+  std::string up = low;
+  for (char& c : up) c = (char)std::toupper((unsigned char)c);
+  if (!mask.empty()) mask += ';';
+  mask += "*." + low;
+  if (up != low) mask += ";*." + up;
+}
+
+wxString DockSetupDialog::wildcard()
+{
+  // Native formats come first in fixed order; Open Babel's ~140 extra formats
+  // get their own entry only when obabel is installed, as in the Builder.
+  static const char *const kNative[] = {
+    "pdb", "ent", "sdf", "mol", "mol2", "pdbqt",
+    "xyz", "cif", "mvm", "car", "gro"
+  };
+  std::set<std::string> seen;
+  std::string nativeMask;
+  for (const char *ext : kNative) {
+    seen.insert(ext);
+    appendExt(nativeMask, ext);
+  }
+  std::string obMask;
+  for (const std::string& fmt : DockObabel::readFormats()) {
+    std::string low = fmt;
+    for (char& c : low) c = (char)std::tolower((unsigned char)c);
+    if (low.empty() || low.find_first_of(" \t\r\n;|*") != std::string::npos) continue;
+    if (!seen.insert(low).second) continue;
+    appendExt(obMask, low);
+  }
+  std::string filter = "Structures|" + nativeMask;
+  if (!obMask.empty()) filter += "|Other formats (Open Babel)|" + obMask;
+  filter += "|All files|*";
+  return wxString::FromUTF8(filter.c_str());
+}
+
 void DockSetupDialog::openFile(bool receptor)
 {
   wxString path;
   if (!ecceLocalFile(this, receptor ? _("Open receptor") : _("Open ligand"),
-                     "Structures|*.pdb;*.PDB;*.ent;*.ENT;*.sdf;*.SDF;*.mol;*.MOL;*.mol2;*.MOL2;"
-                     "*.pdbqt;*.PDBQT;*.xyz;*.XYZ;*.cif;*.CIF;*.mvm;*.MVM;*.car;*.CAR;"
-                     "*.gro;*.GRO|All files|*",
+                     wildcard(),
                      wxFD_OPEN | wxFD_FILE_MUST_EXIST,
                      receptor ? "DockSetupReceptor" : "DockSetupLigand", path))
     return;
