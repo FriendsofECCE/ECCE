@@ -395,9 +395,14 @@ void EnsemblePropertyPanel::initialize()
   p_key = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 90), wxLC_REPORT);
   p_key->AppendColumn("Member", wxLIST_FORMAT_RIGHT, 75);
   p_key->AppendColumn("Colour", wxLIST_FORMAT_LEFT, 85);
-  p_key->AppendColumn(wxString::FromUTF8("RMSD to selected (Å)"), wxLIST_FORMAT_RIGHT, 140);
+  const bool posesKey = kind() == "Poses";
+  p_key->AppendColumn(wxString::FromUTF8(posesKey ? "Ligand RMSD to selected (Å)" :
+                                                    "RMSD to selected (Å)"),
+                      wxLIST_FORMAT_RIGHT, posesKey ? 180 : 140);
   p_key->AssignImageList(new wxImageList(12, 12, false), wxIMAGE_LIST_SMALL);
-  p_key->SetToolTip("Heavy atoms, matching atom indices; RMSD to the first selected member.");
+  p_key->SetToolTip(posesKey ?
+      "Ligand heavy atoms, matching atom indices; RMSD to the first selected member." :
+      "Heavy atoms, matching atom indices; RMSD to the first selected member.");
   GetSizer()->Add(p_key, 0, wxEXPAND | wxALL, 5);
 
   p_plotCtrl = new XYPlotCanvas(this);
@@ -460,6 +465,8 @@ void EnsemblePropertyPanel::initialize()
   addViewerToggle();
   GetSizer()->Fit(this);
   GetSizer()->SetSizeHints(this);
+  // The trace opens on its last frame, Vina's worst pose; the note describes pose 1.
+  if (kind() == "Poses" && !p_members.empty()) selectRank(p_members.front().rank);
 }
 
 
@@ -1169,13 +1176,26 @@ void EnsemblePropertyPanel::updateSelection()
   Timed rmsdTimed("updateSelection.superpose", (long)p_selection.size());
   const Geometry& ref = geometry(p_selRank);
   if (ref.xyz.empty()) return;
+  // The receptor is identical in every pose and would dilute the ligand RMSD.
+  const int nAtoms = (int)ref.elements.size();
+  vector<char> fitAtom(nAtoms, 1);
+  if (kind() == "Poses") {
+    const vector<int> lig = ligandAtoms();
+    if (!lig.empty()) {
+      fitAtom.assign(nAtoms, 0);
+      for (int i : lig) if (i >= 0 && i < nAtoms) fitAtom[i] = 1;
+    }
+  }
   vector<double> heavyRef;
-  for (size_t i = 0; i < ref.elements.size(); i++)
-    if (ref.elements[i] > 1)
+  for (int i = 0; i < nAtoms; i++)
+    if (fitAtom[i] && ref.elements[i] > 1)
       for (int k = 0; k < 3; k++) heavyRef.push_back(ref.xyz[3*i+k]);
   // All-hydrogen ensembles have no heavy atoms: fit all real atoms instead.
   const bool all = heavyRef.empty();
-  if (all) heavyRef = ref.xyz;
+  if (all)
+    for (int i = 0; i < nAtoms; i++)
+      if (fitAtom[i])
+        for (int k = 0; k < 3; k++) heavyRef.push_back(ref.xyz[3*i+k]);
   vector<int> identity(heavyRef.size()/3);
   for (size_t i = 0; i < identity.size(); i++) identity[i] = i;
 
@@ -1193,8 +1213,8 @@ void EnsemblePropertyPanel::updateSelection()
       return;
     }
     vector<double> heavy;
-    for (size_t i = 0; i < g.elements.size(); i++)
-      if (all || g.elements[i] > 1)
+    for (int i = 0; i < nAtoms; i++)
+      if (fitAtom[i] && (all || g.elements[i] > 1))
         for (int k = 0; k < 3; k++) heavy.push_back(g.xyz[3*i+k]);
     AtomAlignment fit;
     if (m != 0) fit = AtomMap::align(heavyRef, heavy, identity);

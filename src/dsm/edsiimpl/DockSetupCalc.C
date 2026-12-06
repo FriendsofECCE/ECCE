@@ -52,6 +52,10 @@ std::string storeStructure(const EcceURL& folder, const std::string& stem,
     const char c = stem[i];
     base += (isalnum((unsigned char)c) || c == '_' || c == '-' || c == '.') ? c : '_';
   }
+  // A leading dot would hide the stored structure from every listing
+  // (FileEDSI skips dot names), so the caller's file would vanish silently.
+  size_t start = base.find_first_not_of('.');
+  base = (start == std::string::npos) ? "" : base.substr(start);
   if (base.empty()) base = "structure";
   std::string name = base;
   for (int n = 2; EDSIFactory::getResource(folder.getChild(name)); n++)

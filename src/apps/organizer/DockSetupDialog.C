@@ -1,7 +1,9 @@
 #include "DockSetupDialog.H"
 
+#include <cctype>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <wx/bmpcbox.h>
 #include <wx/button.h>
@@ -14,8 +16,10 @@
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 
+#include "dock/DockPrep.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/EDSIFactory.H"
+#include "dsm/Resource.H"
 #include "dsm/Series.H"
 #include "tdat/CifIO.H"
 #include "tdat/DockFragmentIO.H"
@@ -182,13 +186,48 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   return false;
 }
 
+static void appendExt(std::string& mask, const std::string& low)
+{
+  std::string up = low;
+  for (char& c : up) c = (char)std::toupper((unsigned char)c);
+  if (!mask.empty()) mask += ';';
+  mask += "*." + low;
+  if (up != low) mask += ";*." + up;
+}
+
+wxString DockSetupDialog::wildcard()
+{
+  // Native formats come first in fixed order; Open Babel's ~140 extra formats
+  // get their own entry only when obabel is installed, as in the Builder.
+  static const char *const kNative[] = {
+    "pdb", "ent", "sdf", "mol", "mol2", "pdbqt",
+    "xyz", "cif", "mvm", "car", "gro"
+  };
+  std::set<std::string> seen;
+  std::string nativeMask;
+  for (const char *ext : kNative) {
+    seen.insert(ext);
+    appendExt(nativeMask, ext);
+  }
+  std::string obMask;
+  for (const std::string& fmt : DockObabel::readFormats()) {
+    std::string low = fmt;
+    for (char& c : low) c = (char)std::tolower((unsigned char)c);
+    if (low.empty() || low.find_first_of(" \t\r\n;|*") != std::string::npos) continue;
+    if (!seen.insert(low).second) continue;
+    appendExt(obMask, low);
+  }
+  std::string filter = "Structures|" + nativeMask;
+  if (!obMask.empty()) filter += "|Other formats (Open Babel)|" + obMask;
+  filter += "|All files|*";
+  return wxString::FromUTF8(filter.c_str());
+}
+
 void DockSetupDialog::openFile(bool receptor)
 {
   wxString path;
   if (!ecceLocalFile(this, receptor ? _("Open receptor") : _("Open ligand"),
-                     "Structures|*.pdb;*.PDB;*.ent;*.ENT;*.sdf;*.SDF;*.mol;*.MOL;*.mol2;*.MOL2;"
-                     "*.pdbqt;*.PDBQT;*.xyz;*.XYZ;*.cif;*.CIF;*.mvm;*.MVM;*.car;*.CAR;"
-                     "*.gro;*.GRO|All files|*",
+                     wildcard(),
                      wxFD_OPEN | wxFD_FILE_MUST_EXIST,
                      receptor ? "DockSetupReceptor" : "DockSetupLigand", path))
     return;
@@ -197,8 +236,11 @@ void DockSetupDialog::openFile(bool receptor)
 
 bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
 {
-  const std::string stem = wxFileName(wxString::FromUTF8(path.c_str())).GetName().utf8_str().data();
-  std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Lower().utf8_str().data();
+  const wxFileName fn(wxString::FromUTF8(path.c_str()));
+  // wxFileName splits at the last dot, so ".4hhb.pdb" has the name ".4hhb" and
+  // a bare ".pdb" has none at all; storeStructure makes a usable name of either.
+  const std::string stem = fn.GetName().utf8_str().data();
+  std::string ext = fn.GetExt().Lower().utf8_str().data();
   std::string why;
   Fragment frag;
   if (!readStructure(path, frag, why, !receptor)) { fail(why); return false; }
@@ -246,9 +288,15 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
         }
         const std::string ru = DockSetupCalc::storeStructure(p_folder, stem + "-receptor", rec, why);
         if (ru.empty()) { fail(why); return false; }
-        p_stored = true;
         const std::string lu = DockSetupCalc::storeStructure(p_folder, stem + "-ligand", lig, why);
-        if (lu.empty()) { fail(why); return false; }
+        if (lu.empty()) {
+          // Roll back the receptor so a failed split does not leave half a pair behind.
+          Resource *r = EDSIFactory::getResource(EcceURL(ru));
+          if (!r || !r->remove()) p_stored = true;
+          fail(why);
+          return false;
+        }
+        p_stored = true;
         p_notes[ru] = altNote;
         fill(ru, lu);
         refresh();
