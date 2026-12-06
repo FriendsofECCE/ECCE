@@ -137,7 +137,10 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   // the Builder asks because a hand-written one may be in bohr.
   FragUtil util(&frag);
   if (util.load(in, ext, 1.0, false) && frag.numAtoms() > 0) return true;
-  if (!DockFragmentIO::lastError().empty()) why = DockFragmentIO::lastError();
+  // DockFragmentIO clears its error only in read(), so it speaks for this file only
+  // when it is a format it handles.
+  const bool fragIO = DockFragmentIO::canRead(ext) || DockFragmentIO::isNative(ext);
+  if (fragIO && !DockFragmentIO::lastError().empty()) why = DockFragmentIO::lastError();
   else why = "no atoms could be read from " + path +
              " (the ." + ext + " format may not be one ECCE reads)";
   return false;
