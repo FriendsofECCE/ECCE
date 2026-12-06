@@ -28,7 +28,12 @@ who=${user:-${USER:-ecce}}@$host
 master=${FAKE_SSH_MASTERS:+$FAKE_SSH_MASTERS/$who}
 case $mode in
   G) printf 'controlmaster false\ncontrolpath none\nproxycommand none\n'; exit 0 ;;
-  O) [ -n "$FAKE_SSH_PASSWORD" ] || exit 0
+  O) # An unreachable host has no live control master either.
+     if [ -n "$FAKE_SSH_FAIL_FILE" ] && [ -e "$FAKE_SSH_FAIL_FILE" ]; then
+       echo "Control socket connect($host): No such file or directory" >&2
+       exit 255
+     fi
+     [ -n "$FAKE_SSH_PASSWORD" ] || exit 0
      case $op in
        check) [ -e "$master" ] && exit 0
               echo "Control socket connect($host): No such file or directory" >&2; exit 255 ;;

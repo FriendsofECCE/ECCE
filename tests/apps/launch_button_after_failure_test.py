@@ -3,7 +3,8 @@
 #1391: after a failed launch, the editor's Launch button launches again.
 
 One process, the Launch panel of an ECCE-QM calculation set to a registered
-machine whose ssh (tests/apps/fakessh/ssh) fails every connection.  The hook
+machine whose ssh (tests/apps/fakessh/ssh) fails every connection, control
+master check included.  The hook
 `setup launch go` fails the launch; `setup launch button` then runs the
 handler of the editor's own Launch button, which with the panel open must
 press the panel's Launch, so a second round of ssh attempts follows.
@@ -25,7 +26,6 @@ import run_tests  # noqa: E402
 import progress_box_test as pb  # noqa: E402
 import one_process_test as op   # noqa: E402
 
-DELAY = 1
 failures = []
 
 
@@ -58,9 +58,6 @@ def run(display):
         with open(os.path.join(prefs, "MyMachines"), "a") as h:
             h.write("slowbox\tslowbox.invalid\tLinux\tx86_64\tZen4\t4:1\tssh\t"
                     ":ECCE-QM\tMN:RD:SD:UN:PW\n")
-        delay = os.path.join(work, "delay")
-        with open(delay, "w") as h:
-            h.write(str(DELAY))
         control = os.path.join(work, "cm")
         os.makedirs(control, mode=0o700)
 
@@ -103,25 +100,24 @@ def run(display):
                                "ECCE_LOCAL_DATA": data,
                                "PATH": os.path.join(HERE, "fakessh") +
                                os.pathsep + display.env()["PATH"],
-                               "FAKE_SSH_DELAY_FILE": delay,
                                "FAKE_SSH_FAIL_FILE": failfile,
                                "FAKE_SSH_ATTEMPTS": attempts,
-                               "FAKE_SSH_LOG": os.path.join(work, "ssh.log"),
                                "ECCE_SSH_CONTROL_DIR": control,
                                "ECCE_ASKPASS": "/bin/false"},
                           inspect=inspect)
         log = result.log or ""
-        lines = log.splitlines()
 
-        def at(prefix):
-            return [i for i, l in enumerate(lines)
-                    if re.search(r"ECCE_TEST_ORGANIZER: %s[^:]*: " % prefix, l)]
+        clicks = pb.answers(log, "tabclick")
         print("      ssh attempts after the panel's Launch, then after the "
               "editor's Launch button: %s" % counts)
         if not check(len(counts) == 2 and counts[0] > 0,
                      "the first launch failed through the fake ssh",
                      str(counts) + "\n" + log[-3000:]):
             return
+        # tab 1 is the editor: the press ran with the panel hidden and back.
+        check(clicks == ["selected=0", "selected=1"],
+              "the editor tab was left and re-selected before the press",
+              str(clicks))
         check(counts[1] > counts[0],
               "the editor's Launch button launched a second time",
               str(counts))
