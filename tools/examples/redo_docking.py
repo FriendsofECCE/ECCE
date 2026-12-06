@@ -15,8 +15,9 @@ poses stay reproducible).  The results land in STAGE/<set>/.
 `install` copies them into data/client/examples/docking: the .out file, the run
 log, Props/POSESCORE and GEOMTRACE, and the run's dates/job id/state in the
 stored .ecce-meta; the molecule (Parameters/) stays.  It rewrites stored/stamp
-with the same hash StoredCalcCopy::stampOf computes.  Run it on the host that
-has the build or copy STAGE back first.
+with the same hash StoredCalcCopy::stampOf computes, and takes the run host out
+of what it copies (paths, the client name, the ecce-pdbqt it was given).  Run it
+on the host that has the build or copy STAGE back first.
 
 Do NOT run tools/examples/preparse.py on docking, and do not hand-assemble a
 stored/ tree: stored/ here is a copy of a launched run (Inputs/, Outputs/,
@@ -119,6 +120,45 @@ def run(build, out):
         s.stop()
 
 
+def neutralRun(stored, home):
+    """Take this run's host out of the sidecars and the run log.
+
+    preparse's own patterns only know /tmp and ~/.cache, so a run under some
+    other session root keeps its paths, and replacing the home prefix on its
+    own leaves halves like "<ecce><rundir>".  The calculation and the job
+    cache sit beside ECCE_HOME, not under it: map them whole, from the session
+    root, before the home prefix, and let preparse mop up the rest.
+    """
+    root = os.path.dirname(home)
+    rules = ((re.compile(re.escape(root) + r"/(localdata|tmp/ecce_)[^\s\"\'<>&]*"),
+              "<rundir>"),
+             (re.compile(re.escape(home)), "<ecce>"),
+             (re.compile(re.escape(root)), "<ecce>"))
+    for base, _dirs, names in os.walk(stored):
+        for n in names:
+            if n != ".ecce-meta" and not n.endswith(".ecce_run_log"):
+                continue
+            path = os.path.join(base, n)
+            text = open(path, errors="surrogateescape").read()
+            for rx, to in rules:
+                if n != ".ecce-meta":
+                    to = to.replace("<", "&lt;").replace(">", "&gt;")
+                text = rx.sub(to, text)
+            if n != ".ecce-meta":
+                text = re.sub(r'(name="eccejobstore running on client"[^>]*>)\S+',
+                              r"\1localhost", text)
+            open(path, "w", errors="surrogateescape").write(text)
+
+
+def neutralOutput(path):
+    """The .out keeps the ecce-pdbqt it was handed; for the run that makes the
+    examples that is a build tree, and only the installed path means anything
+    to a reader."""
+    text = open(path, errors="surrogateescape").read()
+    text = re.sub(r"(ecce-pdbqt path: )\S+", r"\1<ecce>/bin/ecce-pdbqt", text)
+    open(path, "w", errors="surrogateescape").write(text)
+
+
 def readMeta(path):
     return [l.rstrip("\n").split("\t") for l in open(path, errors="replace")]
 
@@ -146,15 +186,10 @@ def install(out):
             lines.append("\t".join(f))
         with open(os.path.join(stored, ".ecce-meta"), "w") as h:
             h.write("\n".join(lines) + "\n")
-        for base, _d, names in os.walk(stored):
-            for n in names:
-                if n == ".ecce-meta" or n.endswith(".ecce_run_log"):
-                    p = os.path.join(base, n)
-                    t = open(p, errors="surrogateescape").read()
-                    for prefix in (home, os.path.dirname(home)):
-                        t = t.replace(prefix, "<ecce>")
-                    open(p, "w", errors="surrogateescape").write(t)
+        neutralRun(stored, home)
         preparse.neutralPaths(stored)
+        neutralOutput(os.path.join(setDir, name + ".out"))
+        neutralOutput(os.path.join(stored, "Outputs", "vina.vinaout"))
         with open(os.path.join(setDir, "stored", "stamp"), "w") as h:
             h.write(preparse.stamp(os.path.join(setDir, name + ".out")) + "\n")
         n = open(os.path.join(setDir, name + ".out"), errors="replace").read()
