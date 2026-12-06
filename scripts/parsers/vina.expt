@@ -362,13 +362,15 @@ def main(argv):
     size = grab(r"^Grid size\s*:\s*X\s+(\S+)\s+Y\s+(\S+)\s+Z\s+(\S+)")
     npose = len(re.findall(r"^ECCE-DOCK-FRAME\s", text, re.M))
     cfg = {}
-    blk = re.search(r"^ECCE-VINA-CONFIG\n(.*?)^ECCE-VINA-ENDCONFIG", text, re.M | re.S)
+    blk = re.search(r"^ECCE-VINA-CONFIG\r?\n(.*?)^ECCE-VINA-ENDCONFIG", text, re.M | re.S)
     if blk:
-        for m in re.finditer(r"^([a-z_]+)\s*=\s*(\S+)", blk.group(1), re.M):
+        for m in re.finditer(r"^([a-z_]+)[ \t]*=[ \t]*(\S+)", blk.group(1), re.M):
             cfg[m.group(1)] = m.group(2)
     # The config states what was asked for; the output only what survived.
     exh = (cfg["exhaustiveness"],) if "exhaustiveness" in cfg else exh
-    seed = (cfg["seed"],) if "seed" in cfg else seed
+    # Seed is the exception: Vina echoes the seed it used, and a config "seed = 0"
+    # only means "choose one", so the printed seed wins.
+    seed = seed or ((cfg["seed"],) if "seed" in cfg else None)
     scoring = (cfg["scoring"],) if "scoring" in cfg else scoring
 
     with open(root + ".param", "w") as p:

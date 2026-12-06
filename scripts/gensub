@@ -1971,8 +1971,10 @@ prepStatus=$?
 
         # Vina prints neither num_modes nor energy_range; the plain "key = value"
         # lines (not the #| structure) let vina.expt recover the run's settings.
+        # The leading newline keeps the marker at a line start when Vina's output
+        # was cut off mid-line; otherwise the importer would lose the whole block.
         retval += self.t("\n@CC@ - Echo the run's settings for the importer.\n")
-        retval += self.t('echo ECCE-VINA-CONFIG >> @outFile@\n')
+        retval += self.t("printf '\\nECCE-VINA-CONFIG\\n' >> @outFile@\n")
         retval += self.t("grep -E '^[a-z_]+ *=' @inFile@ >> @outFile@\n")
         retval += self.t('echo ECCE-VINA-ENDCONFIG >> @outFile@\n')
 

@@ -7,6 +7,7 @@ the importer's structure is the stored one (pose 1), and the parse
 specification run over the imported output delivers the stored POSESCORE and
 GEOMTRACE, pose for pose.  A run that parses nothing fails.
 """
+import ast
 import glob
 import os
 import re
@@ -175,6 +176,44 @@ try:
         else:
             check("NumPoses:\t%d\n" % nframes in param and "EnergyRange" not in param,
                   "no config block: pose count is the frame count, no energy range")
+finally:
+    shutil.rmtree(work, True)
+
+# #1398: three ways the echoed block was misread
+work = tempfile.mkdtemp(prefix="vinaimp-")
+try:
+    src = open(glob.glob(os.path.join(DOCK, "mpro-nirmatrelvir", "*.out"))[0]).read()
+    src = re.sub(r"^ECCE-VINA-CONFIG\n.*?^ECCE-VINA-ENDCONFIG\n", "", src,
+                 flags=re.M | re.S)
+    src = re.sub(r"^.*random seed:.*\n", "", src, flags=re.M)
+    head, frames = src.split("ECCE-DOCK-FRAME", 1)
+    frames = "ECCE-DOCK-FRAME" + frames
+
+    def param_of(name, text):
+        open(os.path.join(work, name), "w").write(text)
+        subprocess.run([sys.executable, EXPT, name], cwd=work, capture_output=True, text=True)
+        return open(os.path.join(work, name[:-4] + ".param")).read()
+
+    cfg = "ECCE-VINA-CONFIG\nseed =\nnum_modes = 9\nECCE-VINA-ENDCONFIG\n"
+    param = param_of("empty.out", head + cfg + frames)
+    check("NumPoses:\t9\n" in param, "config: an empty value does not swallow the next key")
+
+    # the block as the gensub snippet writes it, after output with no final newline
+    cut = os.path.join(work, "cut.out")
+    open(cut, "w").write(head.rstrip("\n") + "\nVina stopped mid-li")
+    gs = open(os.path.join(REPO, "scripts", "gensub")).read()
+    marker = ast.literal_eval(re.search(
+        r"self\.t\(('echo ECCE-VINA-CONFIG[^\n]*'|\"printf [^\n]*ECCE-VINA-CONFIG[^\n]*\")\)", gs).group(1))
+    sh = (marker.replace("@outFile@", "cut.out")
+          + "printf 'energy_range = 6.5\\n' >> cut.out; echo ECCE-VINA-ENDCONFIG >> cut.out")
+    subprocess.run(["sh", "-c", sh], cwd=work, check=True)
+    open(cut, "a").write(frames)
+    param = param_of("cut.out", open(cut).read())
+    check("EnergyRange:\t6.5\n" in param, "partial last line: the config block is still found")
+
+    cfg = "ECCE-VINA-CONFIG\nseed = 0\nECCE-VINA-ENDCONFIG\n"
+    param = param_of("seed.out", head + "Using random seed: -1234567\n" + cfg + frames)
+    check("ES.Runtype.Vina.Seed:\t-1234567\n" in param, "printed seed wins over config seed = 0")
 finally:
     shutil.rmtree(work, True)
 
