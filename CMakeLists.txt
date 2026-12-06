@@ -4114,6 +4114,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_another_code PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Docking set-up: Open File... beside both pickers (hook docksetup, #1399).
+  add_test(NAME apps_dock_setup_open
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/dock_setup_open_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_dock_setup_open PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Details pane fills before the slow parts (hook refreshtimes, #1237).
   add_test(NAME apps_refresh_timing
            COMMAND ${PYTHON3_EXECUTABLE}

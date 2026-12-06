@@ -942,6 +942,9 @@ protected:
   // The Tail window the ECCE_TEST_ORGANIZER hook opened.
   wxWeakRef<WxTailWindow> p_testTail;
   wxWeakRef<TextFileViewer> p_testViewer;
+  // The Docking set-up dialog while it is shown, for the ECCE_TEST_ORGANIZER hook.
+  class DockSetupDialog *p_dockDlg = nullptr;
+  void runDockSetup(class WxResourceTreeItemData *parent, const string& preselect);
   //  Set by the "new" test command: createResource reports its error
   //  here instead of in a modal dialog.
   string *p_testCreateError = 0;

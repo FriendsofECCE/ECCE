@@ -1,10 +1,15 @@
 #include "DockSetupDialog.H"
 
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <wx/bmpcbox.h>
 #include <wx/button.h>
 #include <wx/image.h>
+#include <wx/filedlg.h>
+#include <wx/filename.h>
 #include <wx/log.h>
+#include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
@@ -12,9 +17,11 @@
 #include "dsm/ChemistryTask.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/Series.H"
+#include "tdat/DockFragmentIO.H"
 #include "tdat/DockSetup.H"
 #include "tdat/Fragment.H"
 #include "util/SFile.H"
+#include "wxgui/LocalFileDialog.H"
 #include "util/TempStorage.H"
 
 static wxBitmap thumbnailOf(const std::string& url)
@@ -37,7 +44,6 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
                                  const std::string& preselect)
   : wxDialog(parent, wxID_ANY, _("Docking set-up")), p_folder(folder)
 {
-  p_items = DockSetupCalc::structures(folder);
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
   p_receptor = new wxBitmapComboBox(this, wxID_ANY, "", wxDefaultPosition, wxSize(360, -1),
                                     0, nullptr, wxCB_READONLY);
@@ -45,24 +51,27 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
                                   0, nullptr, wxCB_READONLY);
   p_receptor->SetName("dock-receptor");
   p_ligand->SetName("dock-ligand");
-  // Neither picker takes typed text: a structure outside the project has no name or thumbnail.
-  p_receptor->Append(_("(choose)"));
-  p_ligand->Append(_("(choose)"));
-  int pre = 0;
-  for (size_t i = 0; i < p_items.size(); i++) {
-    const wxBitmap b = thumbnailOf(p_items[i].url);
-    const wxString n = wxString::FromUTF8(p_items[i].name.c_str());
-    p_receptor->Append(n, b);
-    p_ligand->Append(n, b);
-    if (p_items[i].url == preselect && p_items[i].protein) pre = (int)i + 1;
-  }
-  p_receptor->SetSelection(pre);
-  p_ligand->SetSelection(0);
+  // Neither picker takes typed text: a structure outside the project has no name or
+  // thumbnail, so Open File... stores it in the project first.
+  fill(preselect, "");
+  // The preselected structure is the receptor only when it looks like a protein.
+  if (p_receptor->GetSelection() > 0 && !p_items[p_receptor->GetSelection() - 1].protein)
+    p_receptor->SetSelection(0);
   wxFlexGridSizer *grid = new wxFlexGridSizer(2, 5, 5);
   grid->Add(new wxStaticText(this, wxID_ANY, _("Receptor")), 0, wxALIGN_CENTER_VERTICAL);
-  grid->Add(p_receptor);
+  wxBoxSizer *rrow = new wxBoxSizer(wxHORIZONTAL);
+  rrow->Add(p_receptor, 1, wxALIGN_CENTER_VERTICAL);
+  wxButton *ropen = new wxButton(this, wxID_ANY, _("Open File..."));
+  ropen->SetName("dock-receptor-open");
+  rrow->Add(ropen, 0, wxLEFT, 5);
+  grid->Add(rrow);
   grid->Add(new wxStaticText(this, wxID_ANY, _("Ligand")), 0, wxALIGN_CENTER_VERTICAL);
-  grid->Add(p_ligand);
+  wxBoxSizer *lrow = new wxBoxSizer(wxHORIZONTAL);
+  lrow->Add(p_ligand, 1, wxALIGN_CENTER_VERTICAL);
+  wxButton *lopen = new wxButton(this, wxID_ANY, _("Open File..."));
+  lopen->SetName("dock-ligand-open");
+  lrow->Add(lopen, 0, wxLEFT, 5);
+  grid->Add(lrow);
   grid->Add(new wxStaticText(this, wxID_ANY, _("Name")), 0, wxALIGN_CENTER_VERTICAL);
   p_name = new wxTextCtrl(this, wxID_ANY, "docking");
   grid->Add(p_name, 1, wxEXPAND);
@@ -78,7 +87,126 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
   SetSizerAndFit(top);
   p_receptor->Bind(wxEVT_COMBOBOX, &DockSetupDialog::OnChange, this);
   p_ligand->Bind(wxEVT_COMBOBOX, &DockSetupDialog::OnChange, this);
+  ropen->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openFile(true); });
+  lopen->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openFile(false); });
   refresh();
+}
+
+// Rebuilds both pickers from the project; a selection is kept by URL.
+void DockSetupDialog::fill(const std::string& selReceptor, const std::string& selLigand)
+{
+  const std::string keepR = selReceptor.empty() && p_receptor->GetCount() ? receptorUrl() : "";
+  const std::string keepL = selLigand.empty() && p_ligand->GetCount() ? ligandUrl() : "";
+  p_items = DockSetupCalc::structures(p_folder);
+  p_receptor->Clear();
+  p_ligand->Clear();
+  p_receptor->Append(_("(choose)"));
+  p_ligand->Append(_("(choose)"));
+  int rs = 0, ls = 0;
+  for (size_t i = 0; i < p_items.size(); i++) {
+    const wxBitmap b = thumbnailOf(p_items[i].url);
+    const wxString n = wxString::FromUTF8(p_items[i].name.c_str());
+    p_receptor->Append(n, b);
+    p_ligand->Append(n, b);
+    const std::string& u = p_items[i].url;
+    if (u == selReceptor || (!keepR.empty() && u == keepR)) rs = (int)i + 1;
+    if (u == selLigand || (!keepL.empty() && u == keepL)) ls = (int)i + 1;
+  }
+  p_receptor->SetSelection(rs);
+  p_ligand->SetSelection(ls);
+}
+
+void DockSetupDialog::fail(const std::string& why)
+{
+  p_summary->SetLabel(wxString::FromUTF8(("Could not open the file: " + why).c_str()));
+  Layout();
+}
+
+bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why)
+{
+  std::string ext = path.substr(path.find_last_of('.') == std::string::npos
+                                ? path.size() : path.find_last_of('.') + 1);
+  for (char& c : ext) c = (char)toupper((unsigned char)c);
+  // A PDB goes through restorePDB for its residues, not DockFragmentIO (#1383).
+  if (ext == "PDB" || ext == "ENT") {
+    std::ifstream in(path.c_str());
+    if (in && frag.restorePDB(in, 1.0, false, 1, " ", true, false, " ") && frag.numAtoms() > 0)
+      return true;
+    why = "no atoms could be read from " + path;
+    return false;
+  }
+  if (!DockFragmentIO::canRead(ext)) {
+    why = "the ." + ext + " format cannot be read here (PDB, SDF, MOL, MOL2 and PDBQT can)";
+    return false;
+  }
+  if (DockFragmentIO::read(frag, path, ext) && frag.numAtoms() > 0) return true;
+  why = DockFragmentIO::lastError().empty() ? "no atoms could be read from " + path
+                                            : DockFragmentIO::lastError();
+  return false;
+}
+
+void DockSetupDialog::openFile(bool receptor)
+{
+  wxString path;
+  if (!ecceLocalFile(this, receptor ? _("Open receptor") : _("Open ligand"),
+                     "Structures|*.pdb;*.ent;*.sdf;*.mol;*.mol2;*.pdbqt|All files|*",
+                     wxFD_OPEN | wxFD_FILE_MUST_EXIST,
+                     receptor ? "DockSetupReceptor" : "DockSetupLigand", path))
+    return;
+  storeFile(path.utf8_str().data(), receptor);
+}
+
+bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
+{
+  const std::string stem = wxFileName(wxString::FromUTF8(path.c_str())).GetName().utf8_str().data();
+  std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Lower().utf8_str().data();
+  std::string why;
+  Fragment frag;
+  if (!readStructure(path, frag, why)) { fail(why); return false; }
+
+  if (receptor && (ext == "pdb" || ext == "ent")) {
+    DockSetupCalc::Complex c = DockSetupCalc::splitComplex(path);
+    if (c.found) {
+      int ans = wxID_NO;
+      if (p_splitAnswer == "yes") ans = wxID_YES;
+      else if (p_splitAnswer.empty()) {
+        wxMessageDialog q(this, _("This file holds a protein and a ligand. Use them as "
+                                  "receptor and ligand?"), _("Docking set-up"),
+                          wxYES_NO | wxYES_DEFAULT);
+        ans = q.ShowModal();
+      }
+      if (ans == wxID_YES) {
+        Fragment rec, lig;
+        std::istringstream rs(c.receptorPdb), ls(c.ligandPdb);
+        if (!rec.restorePDB(rs, 1.0, false, 1, " ", true, false, " ") ||
+            !lig.restorePDB(ls, 1.0, false, 1, " ", true, false, " ")) {
+          fail("the protein and ligand could not be separated");
+          return false;
+        }
+        const std::string ru = DockSetupCalc::storeStructure(p_folder, stem + "-receptor", rec, why);
+        if (ru.empty()) { fail(why); return false; }
+        const std::string lu = DockSetupCalc::storeStructure(p_folder, stem + "-ligand", lig, why);
+        if (lu.empty()) { fail(why); return false; }
+        fill(ru, lu);
+        refresh();
+        return true;
+      }
+    }
+  }
+  const std::string url = DockSetupCalc::storeStructure(p_folder, stem, frag, why);
+  if (url.empty()) { fail(why); return false; }
+  fill(receptor ? url : "", receptor ? "" : url);
+  refresh();
+  return true;
+}
+
+std::string DockSetupDialog::info() const
+{
+  const int r = p_receptor->GetSelection(), l = p_ligand->GetSelection();
+  return "receptor=" + (r > 0 ? p_items[r - 1].name : std::string("-")) +
+         " ligand=" + (l > 0 ? p_items[l - 1].name : std::string("-")) +
+         " items=" + std::to_string(p_items.size()) +
+         " ok=" + (FindWindow(wxID_OK)->IsEnabled() ? "1" : "0");
 }
 
 std::string DockSetupDialog::receptorUrl() const
