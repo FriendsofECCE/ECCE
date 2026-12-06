@@ -233,6 +233,12 @@ void DockSetupDialog::refresh()
   if (!receptorUrl().empty()) r.reset(Series::structure(receptorUrl(), "", rn, why));
   if (!ligandUrl().empty()) l.reset(Series::structure(ligandUrl(), "", ln, why));
   p_summary->SetLabel(wxString::FromUTF8(DockSetup::summaryLine(rn, r.get(), ln, l.get()).c_str()));
+  // Wrap, or a long pair of names pushes the ligand's atom count and net
+  // charge past the edge -- and that is what says the split took the right
+  // molecule.  Grow only: the dialog must not resize under the pointer.
+  p_summary->Wrap(p_summary->GetParent()->GetClientSize().x - 20);
   FindWindow(wxID_OK)->Enable(r && l && receptorUrl() != ligandUrl());
   Layout();
+  const wxSize best = GetBestSize(), now = GetSize();
+  if (best.y > now.y) SetSize(wxSize(now.x, best.y));
 }
