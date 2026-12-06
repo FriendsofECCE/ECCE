@@ -1427,6 +1427,12 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   // expensive reparent: the reparent of a GL canvas can block the main loop
   // for ~0.4 s on a real GPU (#1349).
   tp->Hide();
+  // RemovePage freezes the notebook, and an Update inside it paints
+  // whatever the host still has pending: the frame without the notebook,
+  // a blank window. Flush that now, while a page is shown and nothing is
+  // frozen.
+  s_hostFrame->Update();
+  paintMark("mark:flushed");
   if (idx != wxNOT_FOUND) s_book->RemovePage(idx);
   paintMark("mark:removed");
   if (s_book->GetPageCount() > 0 && s_book->GetSelection() != wxNOT_FOUND) {
