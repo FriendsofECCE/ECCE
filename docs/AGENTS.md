@@ -159,6 +159,18 @@ their existing identifier filtering and 40-character limit. Regression test:
 
 ## Input generator byte parity
 
+`tests/dialogs/run_tests.py` checks dialog fixed-choice values by running
+each generator twice in fresh directories: the choice and `__ecce_probe__`.
+Byte-identical deck and stderr mean UNMAPPED. The default run includes
+retired generators and Vina; `--code CODE -v` prints contexts and activation
+settings. `KNOWN_UNMAPPED` exceptions must still reproduce or the test fails.
+Run `srun -c 3 ctest --test-dir build-cmake -R '^dialogs$' --output-on-failure`.
+`srun -c 2 nice python3 tests/dialogs/probe.py --proof --output verdicts.json`
+compares those verdicts with original Perl fetched read-only using `git show`;
+`--code CODE --key KEY --value VALUE` narrows a reproducer. The JSON contains
+every context, dependent-control setting and disagreement. See
+`tests/dialogs/README.md` for prerequisites, fixture sources and cache scope.
+
 `ai.xtb`, `ai.crest`, `ai.mlp`, `ai.mopac`, `ai.orca`, `ai.ecceqm`, `ai.gromacs`
 and `ai.cp2k` run with Python 3 through
 their shebangs. They share `scripts/parsers/ai_common.py` for dictionary,
@@ -204,6 +216,23 @@ GROMACS includes XML models through `md.gmxtask`, including fixed-reference,
 zero-rate umbrella windows. Its dictionary keeps embedded colons and `!`,
 and its tags replace whole lines; these differences use the shared helper's
 GROMACS dialect.
+
+## Job submission generator byte parity
+
+`scripts/gensub` is Python 3. Callers run it by path through its #! line
+(Launch via Ecce::scriptCommand, Register Machines' job preview), never
+with an explicit `perl`.
+Run `srun -c 3 ctest --test-dir build-cmake -R '^gensub_parity$' --output-on-failure`.
+`tests/parsers/gensub_parity_test.py` checks all three stages: configuration,
+queues and shell helpers; Gaussian, NWChem, ORCA and ECCE-QM; GROMACS, MOPAC,
+xTB, CREST, Vina and MLP; Quantum ESPRESSO, CP2K and GAMESS.
+`gensub_stage_a.json`, `gensub_stage_b.json` and `gensub_stage_c.json` are byte
+goldens captured from the frozen original `tests/parsers/gensub.original.pl`.
+`--stage A|B|C|AB|ABC` selects the stages (default ABC); `--capture DIR`
+retains both runs for byte comparison. `--record --stage C --golden FILE`
+regenerates one stage from the frozen Perl, and also checks the Python;
+recording fails if any case differs or the Perl blob changed.
+No calculation or job is launched. The frozen Perl is the test oracle only.
 
 ## Reading final periodic stress
 
@@ -706,7 +735,7 @@ the tool's **Window > Move to Tabs** puts it back. With
 `ECCE_ONE_PROCESS=0` every tool opens in a window whatever the setting. Test
 hooks: `tabs` (tabs, `*` = active, tools in windows, the menu bar's menus;
 `tabs dots` also appends each tab's painted dot colour as `dots=0:#3060B0 ...`),
-`launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 title=...`, the atoms its scene draws and whether the structure has a cell; `not a Builder tab` otherwise), `tab N`, `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ...`, or `host=none`
+`launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 title=...`, the atoms its scene draws and whether the structure has a cell; `not a Builder tab` otherwise), `tab N` (selects tab N by code), `tabclick N` (presses tab N's caption with mouse events, as a click does; answers `selected=<i>`; during a launch the tab bar and the other tabs stay usable, only the launching tab is blocked, and its Close is refused until the launch ends), `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ...`, or `host=none`
 when the Organizer is its own window), `menu exit|about|preferences|minimize|<id>` and `hostclose` (a menu command, or the window
 manager's close, on the main window; queued, answer the questions with `answer`; Quit, Preferences and About always reach the Organizer, also from a tool tab; a logged error never opens a modal box: a tool tab's goes to its log panel, others to a non-modal box on the main window, and with `ECCE_TEST_ORGANIZER` every log message is also on stderr), `windowmenu [N]` (the **Window** menu every bar has while hosted, `0:Organizer* 1:Viewer`; N chooses that entry and switches the tab; the main window's title then reads "ECCE Organizer <ver> - <tab>"; on macOS this menu has its own Minimize (Cmd-M; hook `menu minimize`) but no Zoom item or window list, since wx's automatic Window menu is off in one-program mode; `ECCE_DEBUG_MENUS=1` logs every menu-bar swap on stderr), `tabtips` (each tab's tooltip, `0:|1:(HOME)/proj/calc – Viewer|`; the Organizer's is empty; tab labels are the tool's name only), `nexttab` / `prevtab` (Window > Next Tab / Previous Tab, wrapping; answers the selected index), `tabkey next|prev|pgdn|pgup` (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn, Ctrl+PgUp as the key hook gets them; answers the selected index; steps less than 400 ms after the previous one only move a pending target, selected 150 ms after the last, #1267), `tabsteps N` (N Next Tab steps in a row; answers `selected=<i> selects=<tabs drawn>`), `windowitems` (every Window menu item in order: `Next Tab[Ctrl+PgDn]|Previous Tab[Ctrl+PgUp]|-|` on Linux (Ctrl+Tab on Windows, Cmd+Shift+] on macOS) then `Organizer|Viewer – (HOME)/proj/calc*|`, `-` a separator, `*` the active tab; starting a Builder, Viewer, Calculation Editor or Launcher for a calculation that already has that tool's tab selects that tab instead of opening another), `orgwindow prefs|find|props URL` then `orgwindowinfo` (the Organizer's modeless windows sit on the main window: `transient=host inside=1 mapped=1`), `layout show|normal|small|wide|KEY=tab|window`
 (prints `preset=... rows=builder:tab,...`), `tabmenu N` (the tab's
@@ -732,6 +761,64 @@ describe every window; `help/src/index.md` lists them.
 The Organizer's menus and Preferences, item by item, are on the help pages
 `organizer-menubar` (menu bar, toolbar, Preferences) and `organizer-menus`
 (right-click menus).
+
+### Data servers (Preferences > Data)
+
+Choose the PEM certificate in the **Add Server** or **Edit Server** dialog,
+beside the HTTPS address. ECCE stores the pin for that server's origin in the
+user's preferences; without a pin, the system certificate store and host-name
+check apply. The same dialog has an optional **Username** field for the account
+on that server. It is saved with the server entry and included when exporting
+or importing a JSON configuration profile; connecting still prompts for that
+account's password. Profiles do not include passwords. The Organizer hook
+`prefs data cert PEM [PNG]` loads a certificate for the first listed HTTPS
+server and reports `loaded:<installed pin path>` or an error. Select an HTTPS
+ECCE server and choose **Change Password** to set a new password; the dialog
+checks the current password through the server's TLS-authenticated endpoint
+and updates this session's cached credential after success. The button is
+disabled without a selected HTTPS ECCE server.
+`tests/apps/prefs_data_test.py` (ctest `apps_prefs_data`) covers the data server
+dialog, username persistence, button enablement, and valid or invalid
+certificate files.
+
+### Portable configuration profiles and server administration
+
+Preferences > Data has **Save Configuration...** and **Load Configuration...**.
+The JSON `ecce-configuration` format writes version 3 and reads versions 1, 2,
+and 3. Version 1 supplies code overrides for existing machines; versions 2 and
+3 include machine registrations, queues and allowed settings. Version 3
+requires a data-server `username` string (empty is allowed). Version 2 may
+also supply that hint. Blank vendor/model/processor descriptors load as
+`Unspecified`. Code entries support `program`, `modules`, `setup`, `command`
+and `environment` (`NAME value` per line). Passwords, private keys and compute
+account credentials must stay out of profiles. Imports preview changes and
+ask whether to replace existing definitions; servers start disconnected.
+
+`ecce-server-tui` (the separate `ecce-server-tui` package) runs as the account
+owning the data server. It opens the Textual interface, or a numbered menu
+when Textual is unavailable. It controls server status/start/stop and TLS,
+manages users/password resets, groups/user types, shared resource catalogs,
+and client profiles, including profile delivery. Its private metadata is in
+`$ECCE_REALUSERHOME/.ECCE/dataserver/admin`; use a temporary home for tests.
+The TUI reads profile versions 1–3 and writes version 3 for full definitions;
+legacy version-1 overrides retain their version and cannot be combined with
+full machine definitions. Profiles can carry public TLS certificates and
+alphanumeric data-server usernames, never passwords or private keys.
+
+Server commands added with the TUI:
+
+- `ecce-dataserver-cert-generate [--force]` creates a self-signed certificate
+  and key under `.ECCE/tls`; `--force` replaces an existing pair. It does not
+  enable TLS. Activate with `ecce-remote-setup --server --tls` or the TUI.
+- `ecce-dataserver-deluser USER --yes [--delete-data]` revokes an account;
+  stored calculations remain unless `--delete-data` is given.
+
+Non-interactive interoperability check:
+`python3 tests/util/profile_interop_test.py build-cmake/json_configuration_profile_test`.
+It uses temporary files, tests both loaders and the TUI store, and exercises
+rejection paths. The C++ test's `--rewrite INPUT OUTPUT` mode loads with the
+client loader and saves with its writer.
+See `help/src/server-administration.md` for the administrator workflow.
 
 ### Which codes are offered (Preferences > Codes, #1049)
 
@@ -2099,7 +2186,7 @@ calculation.
 | `ecce-diagnose [-o directory] [run-directory]` | Collects what is needed to diagnose a problem into one text file, `ecce-diagnostics-<host>-<time>.txt`; on macOS it also copies the newest five crash reports of ECCE's programs from the last 7 days (`~/Library/Logs/DiagnosticReports`, `/Library/Logs/DiagnosticReports`) into `crash-reports/` beside it. Help > Report a Problem... logs each step on stderr as `Report a Problem: ...` (Organizer hook `reportproblem`). Changes nothing and collects no passwords, but the file holds host names, user names and paths: read it before attaching it to an issue. `ecce --bug` runs it too |
 | `ecce-remote-setup <server-host> [data-port]` | Points this client installation at a central server; run once per client installation, as the owner of the installation. Users then start `ecce -remote` |
 | `ecce-dataserver-start`, `ecce-dataserver-status`, `ecce-dataserver-stop` | Start, check and stop this user's data server (`ecce-dataserver-stop --if-unused` refuses while another session or a job still uses it) |
-| `ecce-dataserver-adduser` | Add an account to this user's data server (`-b USER PASS [FIRST] [LAST]` or `--stdin USER [FIRST] [LAST]` without prompts) |
+| `ecce-dataserver-adduser` | Add an account to this user's data server (`-b USER PASS [FIRST] [LAST]` or `--stdin USER [FIRST] [LAST]` without prompts); `--passwd USER` changes an existing account's password from stdin or interactively |
 | `ecce-site-publish [DIR]` | Copy this install's site machine list to where the data server serves it to `-remote` clients |
 
 ## Checking a result

@@ -26,3 +26,8 @@ always parses.
   together when the copy or the stored layout changes.
 - Packaging needs nothing: `data/client` is installed as a whole, dot-files
   included (deb, rpm, MSI and dmg alike).
+- `preparse.py` refuses a set whose stored copy is a launched run (Inputs/ or
+  non-zero `launch_nodes`; today only Docking): its generic path replaces the
+  run with a parse. Changing a Docking `.out` alone also turns its stamp stale,
+  so `apps_examples_preparsed` fails until the stored run arm is re-launched
+  through ECCE (#1393, #1348).

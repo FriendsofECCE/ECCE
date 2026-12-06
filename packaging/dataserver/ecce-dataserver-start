@@ -325,11 +325,27 @@ mkdir -p "$STATEDIR/logs" "$STATEDIR/cgi-bin"
 # attempted). Use ecce-dataserver-adduser to actually add an account.
 [ -f "$STATEDIR/users" ] || : > "$STATEDIR/users"
 
+# The password-change CGI is package-managed and refreshed on every start,
+# including when Apache is already running. Requests execute it per
+# invocation, and the handler keeps no state.
+PASSWORD_CGI_SRC="$ECCE_HOME/server/cgi-bin/ecce-change-password"
+if [ -x "$PASSWORD_CGI_SRC" ]; then
+  if ! cmp -s "$PASSWORD_CGI_SRC" "$STATEDIR/cgi-bin/ecce-change-password"; then
+    if ! cp "$PASSWORD_CGI_SRC" "$STATEDIR/cgi-bin/ecce-change-password.new" ||
+       ! chmod 755 "$STATEDIR/cgi-bin/ecce-change-password.new" ||
+       ! mv -f "$STATEDIR/cgi-bin/ecce-change-password.new" \
+         "$STATEDIR/cgi-bin/ecce-change-password"; then
+      rm -f "$STATEDIR/cgi-bin/ecce-change-password.new"
+      echo "ecce-dataserver-start: could not install the password-change CGI" >&2
+      exit 1
+    fi
+  fi
+fi
+
 # Seed the context-sensitive help CGI scripts (toolhelp/cshelp -- see
 # CMakeLists.txt's ecce_help_cgi_patch step for how these get patched for
 # this install) the first time only, same idempotency rule as the
-# DocumentRoot seed above. The account-creation CGI this same cgi-bin/
-# could eventually also host is deliberately still not seeded here.
+# DocumentRoot seed above.
 HELP_CGI_SRC="$ECCE_HOME/data/client/WebHelp/EcceHelp/cgi-bin"
 if [ ! -e "$STATEDIR/cgi-bin/EcceHelp" ] && [ -d "$HELP_CGI_SRC" ]; then
   cp -r "$HELP_CGI_SRC" "$STATEDIR/cgi-bin/EcceHelp"

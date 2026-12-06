@@ -499,10 +499,9 @@ Unix socket, no port, no password) and data server. The broker stops when
 that user's last session ends. Several users on one
 machine each get their own broker; mode 3 is only needed to share one.
 
-A single-user install can keep its projects in a folder instead of a data
-server; see the next section. Server mode remains the default on Linux;
-on macOS, which has no mod_dav for a per-user data server, the data folder
-is the default (#133).
+A new or unconfigured user keeps projects in a folder by default on every
+platform. An explicit server preference or an existing data-server setup
+continues to use that server. See the next section for local data mode.
 
 #### Local data mode (a data folder instead of a data server)
 

@@ -402,6 +402,12 @@ string SetupArea::launchGet(const string& what)
 }
 
 
+bool SetupArea::launchBusy() const
+{
+  return p_launch && p_launch->busy();
+}
+
+
 bool SetupArea::launchGo()
 {
   return p_launch && p_launch->go();

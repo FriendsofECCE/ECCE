@@ -78,6 +78,9 @@ def main():
         notConn = lambda a: ROOT + " (not connected)" in a and "Local data" in a
         steps = [
             ("server roots", notConn),
+            # Activating a disconnected placeholder must not dereference its
+            # absent Resource (the tree root has one only after connecting).
+            ("server activate " + NAME, lambda a: a == "activated"),
             ("server menu", lambda a: "[ ] " + NAME in a),
             ("server rootmenu " + NAME, lambda a: a == "Connect;Remove from list"),
             ("server connect " + NAME, lambda a: a == "connected"),

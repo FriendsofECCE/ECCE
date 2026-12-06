@@ -102,8 +102,14 @@ void WxLauncher::saveSettings()
 }
 
 
-void WxLauncher::closeCB(wxCloseEvent&)
+void WxLauncher::closeCB(wxCloseEvent& ev)
 {
+    //  The launch steps still use the panel; its tab or window stays.
+    if (p_panel->launching() && ev.CanVeto())
+    {
+        ev.Veto();
+        return;
+    }
     p_panel->applyEdits();
     Destroy();
 }

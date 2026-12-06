@@ -19,8 +19,12 @@ only), then logs in with it. The password goes on stdin, never argv (`-b`
 shows it in `ps`); the tool's stderr is shown on failure. A central server
 (`ECCE_REMOTE_SERVER`) is never offered either: its accounts are the
 administrator's, and a refused login there names the administrator's command
-`ecce-dataserver-adduser --passwd NAME`. The per-user broker is a Unix socket
-and anonymous, so there is no second password list.
+`ecce-dataserver-adduser --passwd NAME`. For a TLS-enabled packaged server,
+the separate `/cgi-bin/ecce-change-password` endpoint authenticates the
+user's current password through Apache and then calls
+`ecce-dataserver-adduser --passwd USER` with the new password on stdin. The
+per-user broker is a Unix socket and anonymous, so there is no second password
+list.
 Test hooks: `ECCE_TEST_AUTH_ANSWER=login:USER:PASS` fills the login window
 and answers Yes; `=reset:USER:PASS` presses Forgot password... once and
 enters PASS; both log `reset offered|not offered` and a refused login's

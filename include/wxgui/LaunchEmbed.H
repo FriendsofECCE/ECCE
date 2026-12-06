@@ -24,6 +24,8 @@ public:
   virtual std::string get(const std::string& what) = 0;
   // Clicks Launch; false when it is off.
   virtual bool go() = 0;
+  // True while a launch runs its steps: the panel must not be destroyed.
+  virtual bool busy() const { return false; }
 
   // parent, the calculation's URL, and what to call when the panel's host
   // must close it or lay it out again, and where its messages go.

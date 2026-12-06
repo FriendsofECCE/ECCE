@@ -634,7 +634,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
     auto depth = std::make_shared<int>(0);
     wxTimer *timer = new wxTimer();   // deleted with this window
     p_hookTimers.push_back(timer);
-    timer->Bind(wxEVT_TIMER, [this, path, done, depth](wxTimerEvent&) {
+    auto pump = [this, path, done, depth](wxTimerEvent&) {
       // The example import pumps timers from its progress dialog; a command
       // that rebuilds the tree there frees Resources the import still uses.
       if (p_batchImport) return;
@@ -648,14 +648,25 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
         // A command can run the event loop (a save's progress dialog, a
         // tool's close): the next one waits until it returns, except a
         // dialog answer, which is meant for that loop.
-        if (*depth > 0 && line.compare(0, 6, "answer") != 0) break;
+        // Tab commands too: a launch runs events for a long time, and the
+        // tabs must answer then (#1390).
+        if (*depth > 0 && line.compare(0, 6, "answer") != 0 &&
+            line.compare(0, 3, "tab") != 0) break;
         *done = n;
         ++*depth;
         runTestCommand(line);
         --*depth;
       }
-    });
+    };
+    timer->Bind(wxEVT_TIMER, pump);
     timer->Start(500);
+    // GLib does not dispatch a source inside its own callback, so while a
+    // command runs the event loop (a launch) this timer is silent; a second
+    // one lets the tab commands through then (#1390).
+    wxTimer *nested = new wxTimer();
+    p_hookTimers.push_back(nested);
+    nested->Bind(wxEVT_TIMER, pump);
+    nested->Start(500);
   }
 
   //  ECCE_TEST_HELP=<png>: open Help > Organizer, save the help window to
@@ -981,7 +992,7 @@ void CalcMgr::runTestCommand(const string& line)
                                    EcceURL(proj));
       if (outcome.empty()) outcome = "done";
     } else if (command == "server") {
-      // "server roots|sync|connect NAME|copycheck SRC DST|launchcheck URL"
+      // "server roots|sync|connect NAME|activate NAME|copycheck SRC DST|launchcheck URL"
       std::istringstream args(calcName);
       string sub, a, b, c;
       args >> sub >> a >> b >> c;
@@ -1026,6 +1037,20 @@ void CalcMgr::runTestCommand(const string& line)
             ref = list[i].address;
         outcome = ref.empty() ? "no such server"
                               : (connectServer(ref) ? "connected" : "not connected");
+      } else if (sub == "activate") {
+        std::replace(a.begin(), a.end(), '_', ' ');
+        outcome = "no such server";
+        wxTreeItemIdValue cookie;
+        for (wxTreeItemId id = p_treeCtrl->GetFirstChild(p_treeCtrl->GetRootItem(), cookie);
+             id.IsOk(); id = p_treeCtrl->GetNextChild(p_treeCtrl->GetRootItem(), cookie)) {
+          WxResourceTreeItemData *data = dynamic_cast<WxResourceTreeItemData *>(
+              p_treeCtrl->GetItemData(id));
+          if (!data || data->serverName() != a) continue;
+          wxTreeEvent event(wxEVT_TREE_ITEM_ACTIVATED, p_treeCtrl, id);
+          p_treeCtrl->GetEventHandler()->ProcessEvent(event);
+          outcome = "activated";
+          break;
+        }
       } else if (sub == "rootpos") {
         // Screen centre of the root's label, for a real right-click (#1221).
         outcome = "no such root";
@@ -3784,7 +3809,7 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "mainwindow" || command == "menu" ||
                command == "hostclose" || command == "tabs" || command == "tab" ||
                command == "tabsel" || command == "tabsave" ||
-               command == "tabclose" || command == "tabfocus" ||
+               command == "tabclose" || command == "tabfocus" || command == "tabclick" ||
                command == "towindow" || command == "totabs" ||
                command == "charhook" || command == "tabinfo" || command == "sbinfo" ||
                command == "dialog" || command == "dialoginfo" ||
@@ -4244,11 +4269,13 @@ bool CalcMgr::connectServer(const string& ref)
   if (ref.compare(0, 7, "sftp://") == 0) return connectSsh(ref);
   string name = ref;
   vector<ServerEntry> list = ServerList::load();
-  for (size_t i = 0; i < list.size(); i++)
-    if (list[i].type == "ecce" && ServerList::refOf(list[i].address) == ref)
-      name = list[i].name;
-  ServerList::markAdded(ref);
   string user = ServerList::loginFor(ref), pass;
+  for (size_t i = 0; i < list.size(); i++)
+    if (list[i].type == "ecce" && ServerList::refOf(list[i].address) == ref) {
+      name = list[i].name;
+      if (user.empty()) user = list[i].username;
+    }
+  ServerList::markAdded(ref);
   if (!WxDavAuth::askAddedLogin(ref, user, pass)) {
     setMessage("Not connected to " + name + ": the login was cancelled.",
                WxFeedback::ERROR);
@@ -8807,8 +8834,21 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
         const string calcName = StoredCalcCopy::calcName(stored);
         string why;
         const auto c0 = std::chrono::steady_clock::now();
-        if (!getenv("ECCE_NO_PREPARSED") && !calcName.empty() &&
-            StoredCalcCopy::isCurrent(stored, dir + rel) &&
+        // A refusal falls back to the parse; say which check refused, since
+        // the only other sign is a slow first start.
+        const bool usePreparsed = !getenv("ECCE_NO_PREPARSED");
+        if (usePreparsed && calcName.empty()) {
+          why = "no single stored/<calc> in " + stored;
+        } else if (usePreparsed &&
+                   !StoredCalcCopy::isCurrent(stored, dir + rel)) {
+          string have;
+          std::ifstream sf((stored + "/stamp").c_str());
+          std::getline(sf, have);
+          why = "stamp " + (have.empty() ? string("(unreadable)") : have) +
+                " != " + StoredCalcCopy::stampOf(dir + rel) + " for " +
+                dir + rel;
+        }
+        if (usePreparsed && why.empty() &&
             StoredCalcCopy::copy(parent, stored + "/" + calcName, calcName,
                                  why)) {
           cerr << "Organizer: example copied: " << calcName << " in "
@@ -10383,7 +10423,8 @@ void CalcMgr::OnTreectrlDeleteItem( wxTreeEvent& event )
 void CalcMgr::OnTreectrlItemActivated( wxTreeEvent& event )
 {
   auto *item = dynamic_cast<WxResourceTreeItemData*>(p_treeCtrl->GetItemData(event.GetItem()));
-  if (item && item->getResource()->getResourceType() == ResourceDescriptor::RT_DOCUMENT)
+  Resource *resource = item ? item->getResource() : NULL;
+  if (resource && resource->getResourceType() == ResourceDescriptor::RT_DOCUMENT)
     viewFile(item->getUrl());
   else event.Skip();
 }
@@ -16451,8 +16492,10 @@ void CalcMgr::updateSelectionMenus()
     wxMenu *tools = menuBar->GetMenu(menuBar->FindMenu(_("Tools")));
     clearMenu(*tools);
     addGlobalTools(*tools);
-    enableTopMenu(menuBar, _("Tools"), allCalcs && p_currentSelection.size() == 2,
-                  p_menuTitlesChanged);
+    // Global tools do not depend on a calculation selection. Keep the menu
+    // available even when there is no selection (or a multi-selection other
+    // than the pair used by comparison tools).
+    enableTopMenu(menuBar, _("Tools"), true, p_menuTitlesChanged);
     enableMenuItem(menuBar, wxID_CHANGE_ACCESS, false);
     enableMenuItem(menuBar, wxID_RENAME, false);
     enableMenuItem(menuBar, wxID_VIEW_PROPERTY, false);

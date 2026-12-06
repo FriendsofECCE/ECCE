@@ -16,7 +16,7 @@ build/configedit.
   output before the write), gensub's explain after the write and the C++
   merged view (configdump) all agree.
 
-Exit status 77 (CTest SKIP) without perl or the test programs.
+Exit status 77 (CTest SKIP) without the test programs.
 """
 
 import argparse
@@ -70,8 +70,8 @@ def read(path):
 
 
 class Tools:
-    def __init__(self, build, perl):
-        self.build, self.perl = build, perl
+    def __init__(self, build):
+        self.build = build
         self.edit = os.path.join(build, "configedit")
         self.dump = os.path.join(build, "configdump")
 
@@ -357,7 +357,7 @@ class World:
 
     def explain(self, admin=False):
         r = subprocess.run(
-            [self.t.perl, os.path.join(REPO, "scripts", "gensub"), "-p",
+            [os.path.join(REPO, "scripts", "gensub"), "-p",
              self.params], env=dict(self.env(admin), GENSUB_EXPLAIN="1"),
             cwd=self.tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True)
@@ -455,7 +455,7 @@ def job_script(w, admin=False):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     env = w.env(admin)
-    r = subprocess.run([w.t.perl, os.path.join(REPO, "scripts", "gensub"),
+    r = subprocess.run([os.path.join(REPO, "scripts", "gensub"),
                         "-p", w.params], env=env, cwd=out,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                        text=True)
@@ -614,10 +614,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
     args = ap.parse_args()
-    perl = shutil.which("perl")
-    t = Tools(args.build, perl)
-    if not perl or not os.path.exists(t.edit) or not os.path.exists(t.dump):
-        print("SKIP  needs perl, %s and %s" % (t.edit, t.dump))
+    t = Tools(args.build)
+    if not os.path.exists(t.edit) or not os.path.exists(t.dump):
+        print("SKIP  needs %s and %s" % (t.edit, t.dump))
         return SKIP
     tmp = tempfile.mkdtemp(prefix="ecce-cfgedit-")
     try:
