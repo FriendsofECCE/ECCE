@@ -115,7 +115,7 @@ def main():
     for l in log.splitlines():
         if any(k in l for k in ("paintlog:", "ECCE_TIMING release",
                                 "ECCE_TEST_ORGANIZER: tabs")):
-            print("  | " + l[:2000])
+            print("  | " + l)
     tabs = [l.split("ECCE_TEST_ORGANIZER: tabs: ", 1)[1]
             for l in log.splitlines() if "ECCE_TEST_ORGANIZER: tabs: " in l]
     paints = [l.split("paintlog: ", 1)[1] for l in log.splitlines()

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <vector>
 
@@ -1570,6 +1571,22 @@ wxString screenStats()
   wxSize sz = s_hostFrame->GetClientSize();
   if (sz.x <= 0 || sz.y <= 0) return "none";
   wxPoint org = s_hostFrame->ClientToScreen(wxPoint(0, 0));
+#ifdef __WXGTK__
+  // XGetImage of the root window: what the X server shows. A wxScreenDC
+  // blit on GTK3 does not read the screen back.
+  GdkPixbuf *pb = gdk_pixbuf_get_from_window(gdk_get_default_root_window(),
+                                             org.x, org.y, sz.x, sz.y);
+  if (!pb) return "none";
+  wxImage img(sz.x, sz.y);
+  const int stride = gdk_pixbuf_get_rowstride(pb),
+            nch = gdk_pixbuf_get_n_channels(pb);
+  const unsigned char *src = gdk_pixbuf_get_pixels(pb);
+  unsigned char *dst = img.GetData();
+  for (int y = 0; y < sz.y; y++)
+    for (int x = 0; x < sz.x; x++)
+      memcpy(dst + 3 * ((long)y * sz.x + x), src + (long)y * stride + x * nch, 3);
+  g_object_unref(pb);
+#else
   wxBitmap bmp(sz.x, sz.y);
   {
     wxMemoryDC mem(bmp);
@@ -1577,6 +1594,7 @@ wxString screenStats()
     mem.Blit(0, 0, sz.x, sz.y, &screen, org.x, org.y);
   }
   wxImage img = bmp.ConvertToImage();
+#endif
   const unsigned char *d = img.GetData();
   if (!d) return "none";
   long n = (long)sz.x * sz.y, black = 0, top = 0;

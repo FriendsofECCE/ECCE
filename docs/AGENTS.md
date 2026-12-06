@@ -617,10 +617,16 @@ fresh log of every paint of a window in the main window; `paintlog` answers
 to see what reaches the screen while a tab opens or closes;
 `tests/apps/one_process_test.py --1210-only` runs it for a Viewer tab.
 The reply also carries `blank=N` (paints while the notebook had no shown
-page; each such paint is preceded by a `blank:sel=N,pages=N,shown=none|hidden`
+page; each such paint is preceded by a `blank:sel=N/pages=N/shown=none|hidden`
 entry saying what the notebook showed), each entry a `+<ms>` stamp, and
-`mark:*` entries from `ToolTabs::release()` (#1349); `tests/apps/tab_close_blank_test.py`
-checks that a Viewer tab's close paints nothing blank and draws the tab bar
+`mark:*` entries from `ToolTabs::release()` (#1349). `paintlog on pixels`
+also reads the main window's client area back from the X server at each
+mark and when the log is read: the reply ends with
+`px=<mark>:b<black>/d<flat>;...;end:b<black>/d<flat>`, per mille of black
+pixels and of the most common colour (a frame drawn while frozen is black, a
+blank one is one colour). `tests/apps/tab_close_blank_test.py` closes an
+inactive Viewer tab, the selected one and the last tool tab, and checks that
+none paints or shows a blank or black frame and that the tab bar is drawn
 before the closed tool is reparented.
 
 Greyed main window (#1268, `ECCE_TEST_ORGANIZER`): `greywatch on` starts
