@@ -5843,7 +5843,11 @@ void CalcMgr::runDockSetup(WxResourceTreeItemData *parent, const string& presele
   p_dockDlg = &dlg;
   const int answer = dlg.ShowModal();
   p_dockDlg = nullptr;
-  if (answer != wxID_OK) return;
+  if (answer != wxID_OK) {
+    // Open File... has already put structures into the project.
+    if (dlg.storedAnything()) p_treeCtrl->refresh(parent);
+    return;
+  }
   DockSetupCalc::Made m = DockSetupCalc::create(dlg.folder(), dlg.calcName(),
                                                 dlg.receptorUrl(), dlg.ligandUrl());
   if (!m.ok) {

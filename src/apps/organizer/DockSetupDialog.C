@@ -246,6 +246,7 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
         }
         const std::string ru = DockSetupCalc::storeStructure(p_folder, stem + "-receptor", rec, why);
         if (ru.empty()) { fail(why); return false; }
+        p_stored = true;
         const std::string lu = DockSetupCalc::storeStructure(p_folder, stem + "-ligand", lig, why);
         if (lu.empty()) { fail(why); return false; }
         p_notes[ru] = altNote;
@@ -257,6 +258,7 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
   }
   const std::string url = DockSetupCalc::storeStructure(p_folder, stem, frag, why);
   if (url.empty()) { fail(why); return false; }
+  p_stored = true;
   // Unusual rather than wrong, so a warning and not a refusal.
   if (receptor && !splitAsked && !DockSetup::looksLikeProtein(frag)) {
     if (!altNote.empty()) altNote += " ";

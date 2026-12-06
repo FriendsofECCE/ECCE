@@ -24,6 +24,8 @@ public:
   std::string ligandUrl() const;
   std::string calcName() const;
   EcceURL folder() const { return p_folder; }
+  /// True once Open File... has written a structure into the project.
+  bool storedAnything() const { return p_stored; }
 
   /// The Open File... button of the Receptor or Ligand picker.
   void openFile(bool receptor);
@@ -47,6 +49,7 @@ private:
   wxStaticText *p_summary;
   wxTextCtrl *p_name;
   std::string p_splitAnswer;
+  bool p_stored = false;
   // Per stored structure URL: what the student must be told about the file
   // (alternate conformations dropped, a receptor that is not a protein).
   std::map<std::string, std::string> p_notes;
