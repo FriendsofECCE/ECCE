@@ -651,7 +651,8 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
         // Tab commands too: a launch runs events for a long time, and the
         // tabs must answer then (#1390).
         if (*depth > 0 && line.compare(0, 6, "answer") != 0 &&
-            line.compare(0, 3, "tab") != 0) break;
+            line.compare(0, 3, "tab") != 0 &&
+            !(p_dockDlg && line.compare(0, 9, "docksetup") == 0)) break;
         *done = n;
         ++*depth;
         runTestCommand(line);
@@ -964,6 +965,38 @@ void CalcMgr::runTestCommand(const string& line)
       dlg.registerListener(this);
       dlg.importFile(calcName);
       outcome = "done";
+    } else if (command == "docksetup") {
+      // "docksetup show <folder-url>" opens the Docking set-up dialog (modal: later lines
+      // run while it is up); "open receptor|ligand" presses that Open File... button
+      // (ECCE_TEST_LOCAL_FILE names the file); "split yes|no" answers the protein-and-ligand
+      // question; "info" reports the pickers.
+      std::istringstream args(calcName);
+      string sub, arg;
+      args >> sub >> arg;
+      if (sub == "show") {
+        WxResourceTreeItemData *node = p_dockDlg ? nullptr : findNode(EcceURL(arg), true, true);
+        if (p_dockDlg) outcome = "already open";
+        else if (!node) outcome = "no such folder";
+        else {
+          runDockSetup(node, string());
+          outcome = "closed";
+        }
+      } else if (sub == "file") {
+        setenv("ECCE_TEST_LOCAL_FILE", arg.c_str(), 1);   // the next Open File... pick
+        outcome = "file " + arg;
+      } else if (!p_dockDlg) {
+        outcome = "no dialog";
+      } else if (sub == "open" && (arg == "receptor" || arg == "ligand")) {
+        p_dockDlg->openFile(arg == "receptor");
+        outcome = p_dockDlg->info();
+      } else if (sub == "split") {
+        p_dockDlg->testSplitAnswer(arg);
+        outcome = "split answer " + arg;
+      } else if (sub == "info") {
+        outcome = p_dockDlg->info();
+      } else {
+        outcome = "unknown docksetup command";
+      }
     } else if (command == "dockset") {
       // "dockset <receptor-url> <ligand-url> [name]": Docking set-up's Create, no dialog.
       std::istringstream args(calcName);
@@ -5799,9 +5832,22 @@ void CalcMgr::OnNewDockingClick( wxCommandEvent& event )
   WxResourceTreeItemData *parent = nearestContainer(sel, rt);
   if (!parent) return;
   const bool selIsStructure = sel && sel != parent;
-  DockSetupDialog dlg(this, parent->getUrl(),
-                      selIsStructure ? sel->getUrl().toString() : string());
-  if (dlg.ShowModal() != wxID_OK) return;
+  runDockSetup(parent, selIsStructure ? sel->getUrl().toString() : string());
+}
+
+
+void CalcMgr::runDockSetup(WxResourceTreeItemData *parent, const string& preselect)
+{
+  DockSetupDialog dlg(this, parent->getUrl(), preselect);
+  // The ECCE_TEST_ORGANIZER "docksetup" commands reach the dialog while it is modal.
+  p_dockDlg = &dlg;
+  const int answer = dlg.ShowModal();
+  p_dockDlg = nullptr;
+  if (answer != wxID_OK) {
+    // Open File... has already put structures into the project.
+    if (dlg.storedAnything()) p_treeCtrl->refresh(parent);
+    return;
+  }
   DockSetupCalc::Made m = DockSetupCalc::create(dlg.folder(), dlg.calcName(),
                                                 dlg.receptorUrl(), dlg.ligandUrl());
   if (!m.ok) {

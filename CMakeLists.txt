@@ -2131,7 +2131,7 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, pyth
 # openssh-client: RCommand drives ssh/scp/sftp for remote machines;
 # a purely local install never uses it.
 # www-browser: the Help menu (BrowserHelp.C).
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel")
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "www-browser")
 # RelWithDebInfo keeps -g everywhere (useful while porting - see the
 # CMAKE_BUILD_TYPE default above), which makes for a needlessly huge .deb;
@@ -2327,7 +2327,10 @@ if(ECCE_SPLIT_PACKAGES)
   # this is Recommends, not Depends, matching the design brief.
   # autodock-vina: Debian's Vina 1.2.x, /usr/bin/vina, which the first-start
   # registration finds on PATH; docking is optional, so not a Depends (#455).
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "ecce-server, nwchem, openssh-client, autodock-vina")
+  # openbabel: without /usr/bin/obabel the Builder and the docking set-up read
+  # only the formats ECCE reads itself, and a V3000 molfile fails outright
+  # (#1343); the client works without it, so Recommends.
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "ecce-server, nwchem, openssh-client, autodock-vina, openbabel")
   set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "www-browser")
   # Lets dpkg upgrade a monolithic 8.x "ecce" straight into ecce-client:
   # without this, installing ecce-client while the old ecce package still
@@ -4113,6 +4116,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/another_code_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_another_code PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # Docking set-up: Open File... beside both pickers (hook docksetup, #1399).
+  add_test(NAME apps_dock_setup_open
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/dock_setup_open_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_dock_setup_open PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # Details pane fills before the slow parts (hook refreshtimes, #1237).
   add_test(NAME apps_refresh_timing

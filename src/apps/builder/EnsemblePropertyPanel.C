@@ -653,7 +653,7 @@ bool EnsemblePropertyPanel::exportCsv(const std::string& path) const
 {
   FILE *out = fopen(path.c_str(), "wb");
   if (!out) return false;
-  fprintf(out, "rank,%s%s%s\n",
+  fprintf(out, "rank,%s%s%s",
           p_population ? (p_isSites ? "energy_eV,population_percent" : "energy_kcal_per_mol,population_percent")
                        : "vina_score_kcal_per_mol",
           p_hasPatterns ? (p_isSites ? ",environment" : ",pattern") : "", p_fits.empty() ? "" :
@@ -661,6 +661,9 @@ bool EnsemblePropertyPanel::exportCsv(const std::string& path) const
   // The status travels with the number so a spreadsheet cannot lose the caveat.
   if (p_rmsdCol >= 0)
     fprintf(out, ",rmsd_to_input_angstrom,rmsd_to_input_status,contacts,contacts_total");
+  // The header ends only here: the Vina columns above are part of it, and
+  // ending the line before them put row 1 on the header line.
+  fprintf(out, "\n");
   for (size_t i = 0; i < p_members.size(); i++) {
     const Member& m = p_members[i];
     if (p_population) fprintf(out, "%d,%.3f,%.2f", m.rank, m.de, m.pop);

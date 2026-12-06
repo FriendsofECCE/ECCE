@@ -1148,6 +1148,21 @@ opens the Builder with the ligand selected (the Builder selects the stored Ligan
 <ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
 `DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
 
+**Open File... in Docking set-up (#1399).** Each picker has an Open File... button
+(config keys `DockSetupReceptor`/`DockSetupLigand`, the platform file chooser). The
+file is read by `FragUtil::load`, the same reader as Builder File > Open (so .pdb .ent
+.xyz .cif .mvm .car .gro .sdf .mol .mol2 .pdbqt and the Open Babel formats), stored in the
+folder as a structure named after the file (-2, -3 if taken) and selected; a failure
+is written on the summary line. A PDB opened from the Receptor button that holds a
+protein and a ligand asks "Use them as receptor and ligand?": Yes stores
+`<stem>-receptor` and `<stem>-ligand` (split by `DockSplit`, as ai.vina does), No
+stores the whole file as receptor. Script, while the dialog is up (the dialog is
+modal; these lines still run): `ECCE_TEST_ORGANIZER` commands `docksetup show <folder-url>`,
+`docksetup file <path>` (the next pick, via `ECCE_TEST_LOCAL_FILE`), `docksetup open
+receptor|ligand`, `docksetup split yes|no` (the question), `docksetup info` ->
+`receptor=<name> ligand=<name> items=<N> ok=<0|1>` (ok = Create enabled); end it with
+`answer cancel`. Test `apps_dock_setup_open`.
+
 **Unplaced search box (#1386).** Docking set-up stores
 `ES.Runtype.Vina.BoxUnplaced=1` (undeclared in the run-type dialog); while it is 1
 and `BoxAuto` is on, `ai.vina` prints `ai.vina warning [BoxAuto]: the search box

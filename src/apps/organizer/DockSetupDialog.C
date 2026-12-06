@@ -1,10 +1,15 @@
 #include "DockSetupDialog.H"
 
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <wx/bmpcbox.h>
 #include <wx/button.h>
 #include <wx/image.h>
+#include <wx/filedlg.h>
+#include <wx/filename.h>
 #include <wx/log.h>
+#include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
@@ -12,9 +17,13 @@
 #include "dsm/ChemistryTask.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/Series.H"
+#include "tdat/CifIO.H"
+#include "tdat/DockFragmentIO.H"
+#include "tdat/FragUtil.H"
 #include "tdat/DockSetup.H"
 #include "tdat/Fragment.H"
 #include "util/SFile.H"
+#include "wxgui/LocalFileDialog.H"
 #include "util/TempStorage.H"
 
 static wxBitmap thumbnailOf(const std::string& url)
@@ -37,7 +46,6 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
                                  const std::string& preselect)
   : wxDialog(parent, wxID_ANY, _("Docking set-up")), p_folder(folder)
 {
-  p_items = DockSetupCalc::structures(folder);
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
   p_receptor = new wxBitmapComboBox(this, wxID_ANY, "", wxDefaultPosition, wxSize(360, -1),
                                     0, nullptr, wxCB_READONLY);
@@ -45,24 +53,27 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
                                   0, nullptr, wxCB_READONLY);
   p_receptor->SetName("dock-receptor");
   p_ligand->SetName("dock-ligand");
-  // Neither picker takes typed text: a structure outside the project has no name or thumbnail.
-  p_receptor->Append(_("(choose)"));
-  p_ligand->Append(_("(choose)"));
-  int pre = 0;
-  for (size_t i = 0; i < p_items.size(); i++) {
-    const wxBitmap b = thumbnailOf(p_items[i].url);
-    const wxString n = wxString::FromUTF8(p_items[i].name.c_str());
-    p_receptor->Append(n, b);
-    p_ligand->Append(n, b);
-    if (p_items[i].url == preselect && p_items[i].protein) pre = (int)i + 1;
-  }
-  p_receptor->SetSelection(pre);
-  p_ligand->SetSelection(0);
+  // Neither picker takes typed text: a structure outside the project has no name or
+  // thumbnail, so Open File... stores it in the project first.
+  fill(preselect, "");
+  // The preselected structure is the receptor only when it looks like a protein.
+  if (p_receptor->GetSelection() > 0 && !p_items[p_receptor->GetSelection() - 1].protein)
+    p_receptor->SetSelection(0);
   wxFlexGridSizer *grid = new wxFlexGridSizer(2, 5, 5);
   grid->Add(new wxStaticText(this, wxID_ANY, _("Receptor")), 0, wxALIGN_CENTER_VERTICAL);
-  grid->Add(p_receptor);
+  wxBoxSizer *rrow = new wxBoxSizer(wxHORIZONTAL);
+  rrow->Add(p_receptor, 1, wxALIGN_CENTER_VERTICAL);
+  wxButton *ropen = new wxButton(this, wxID_ANY, _("Open File..."));
+  ropen->SetName("dock-receptor-open");
+  rrow->Add(ropen, 0, wxLEFT, 5);
+  grid->Add(rrow);
   grid->Add(new wxStaticText(this, wxID_ANY, _("Ligand")), 0, wxALIGN_CENTER_VERTICAL);
-  grid->Add(p_ligand);
+  wxBoxSizer *lrow = new wxBoxSizer(wxHORIZONTAL);
+  lrow->Add(p_ligand, 1, wxALIGN_CENTER_VERTICAL);
+  wxButton *lopen = new wxButton(this, wxID_ANY, _("Open File..."));
+  lopen->SetName("dock-ligand-open");
+  lrow->Add(lopen, 0, wxLEFT, 5);
+  grid->Add(lrow);
   grid->Add(new wxStaticText(this, wxID_ANY, _("Name")), 0, wxALIGN_CENTER_VERTICAL);
   p_name = new wxTextCtrl(this, wxID_ANY, "docking");
   grid->Add(p_name, 1, wxEXPAND);
@@ -78,7 +89,194 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
   SetSizerAndFit(top);
   p_receptor->Bind(wxEVT_COMBOBOX, &DockSetupDialog::OnChange, this);
   p_ligand->Bind(wxEVT_COMBOBOX, &DockSetupDialog::OnChange, this);
+  ropen->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openFile(true); });
+  lopen->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openFile(false); });
   refresh();
+}
+
+// Rebuilds both pickers from the project; a selection is kept by URL.
+void DockSetupDialog::fill(const std::string& selReceptor, const std::string& selLigand)
+{
+  const std::string keepR = selReceptor.empty() && p_receptor->GetCount() ? receptorUrl() : "";
+  const std::string keepL = selLigand.empty() && p_ligand->GetCount() ? ligandUrl() : "";
+  p_items = DockSetupCalc::structures(p_folder);
+  p_receptor->Clear();
+  p_ligand->Clear();
+  p_receptor->Append(_("(choose)"));
+  p_ligand->Append(_("(choose)"));
+  int rs = 0, ls = 0;
+  for (size_t i = 0; i < p_items.size(); i++) {
+    const wxBitmap b = thumbnailOf(p_items[i].url);
+    const wxString n = wxString::FromUTF8(p_items[i].name.c_str());
+    p_receptor->Append(n, b);
+    p_ligand->Append(n, b);
+    const std::string& u = p_items[i].url;
+    if (u == selReceptor || (!keepR.empty() && u == keepR)) rs = (int)i + 1;
+    if (u == selLigand || (!keepL.empty() && u == keepL)) ls = (int)i + 1;
+  }
+  p_receptor->SetSelection(rs);
+  p_ligand->SetSelection(ls);
+}
+
+// ATOM/HETATM records with an altLoc (column 17): restorePDB keeps only the blank one,
+// so the student is told how many atoms were left out.
+static int alternateConformationAtoms(const std::string& path)
+{
+  std::ifstream in(path.c_str());
+  std::string l;
+  int n = 0;
+  while (std::getline(in, l)) {
+    if (l.compare(0, 6, "ENDMDL") == 0) break;
+    if ((l.compare(0, 6, "ATOM  ") == 0 || l.compare(0, 6, "HETATM") == 0) &&
+        l.size() > 16 && l[16] != ' ')
+      n++;
+  }
+  return n;
+}
+
+void DockSetupDialog::fail(const std::string& why)
+{
+  p_summary->SetLabel(wxString::FromUTF8(("Could not open the file: " + why).c_str()));
+  Layout();
+}
+
+bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why,
+                                    bool genBonds)
+{
+  std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Upper().utf8_str().data();
+  for (char& c : ext) c = (char)toupper((unsigned char)c);
+  // One reader for every format the Builder's File > Open takes: FragUtil::load
+  // sends a PDB to restorePDB for its residues (#1383) and the rest to
+  // DockFragmentIO, Open Babel included.  .ent is a PDB under another name.
+  if (ext == "ENT") ext = "PDB";
+  std::ifstream in(path.c_str());
+  if (!in) { why = path + " could not be opened"; return false; }
+  // 1.0: an .xyz is taken as angstrom here, as a downloaded structure is;
+  // the Builder asks because a hand-written one may be in bohr.
+  FragUtil util(&frag);
+  // Bonds only for a ligand: its net charge is read from them, while perceiving
+  // bonds over a whole protein on every file choice would be slow for no use.
+  // A PDB goes to restorePDB directly: FragUtil::load cannot say "no unit cell", and a
+  // CRYST1 record must not turn an X-ray structure into a periodic crystal.
+  const bool loaded = ext == "PDB" ? frag.restorePDB(in, 1.0, genBonds, 1, " ", true, false, " ", false)
+                                   : util.load(in, ext, 1.0, genBonds);
+  if (loaded && frag.numAtoms() > 0) return true;
+  // DockFragmentIO clears its error only in read(), so it speaks for this file only
+  // when it is a format it handles.
+  const bool fragIO = DockFragmentIO::canRead(ext) || DockFragmentIO::isNative(ext);
+  if (ext == "CIF") {
+    if (!CifIO::lastError().empty()) why = CifIO::lastError();
+    std::ifstream again(path.c_str());
+    std::string ln;
+    while (std::getline(again, ln))
+      if (ln.find("_atom_site.Cartn_x") != std::string::npos) {
+        why = path + " is a PDBx/mmCIF file, which ECCE does not read. Download the same "
+              "entry in PDB format from the RCSB and open that instead.";
+        break;
+      }
+    if (!why.empty()) return false;
+  }
+  if (fragIO && !DockFragmentIO::lastError().empty()) why = DockFragmentIO::lastError();
+  else why = "no atoms could be read from " + path +
+             " (the ." + ext + " format may not be one ECCE reads)";
+  return false;
+}
+
+void DockSetupDialog::openFile(bool receptor)
+{
+  wxString path;
+  if (!ecceLocalFile(this, receptor ? _("Open receptor") : _("Open ligand"),
+                     "Structures|*.pdb;*.PDB;*.ent;*.ENT;*.sdf;*.SDF;*.mol;*.MOL;*.mol2;*.MOL2;"
+                     "*.pdbqt;*.PDBQT;*.xyz;*.XYZ;*.cif;*.CIF;*.mvm;*.MVM;*.car;*.CAR;"
+                     "*.gro;*.GRO|All files|*",
+                     wxFD_OPEN | wxFD_FILE_MUST_EXIST,
+                     receptor ? "DockSetupReceptor" : "DockSetupLigand", path))
+    return;
+  storeFile(path.utf8_str().data(), receptor);
+}
+
+bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
+{
+  const std::string stem = wxFileName(wxString::FromUTF8(path.c_str())).GetName().utf8_str().data();
+  std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Lower().utf8_str().data();
+  std::string why;
+  Fragment frag;
+  if (!readStructure(path, frag, why, !receptor)) { fail(why); return false; }
+  std::string altNote;
+  if (ext == "pdb" || ext == "ent") {
+    const int alt = alternateConformationAtoms(path);
+    if (alt > 0)
+      altNote = std::to_string(alt) + " atoms in alternate conformations were not used.";
+  }
+
+  bool splitAsked = false;
+  if (ext == "pdb" || ext == "ent") {
+    DockSetupCalc::Complex c = DockSetupCalc::splitComplex(path);
+    // A complex opened as the ligand would be stored whole, protein included.
+    if (!receptor && c.found) {
+      fail("this file holds a protein as well as a ligand. Open it with the Receptor "
+           "button, which splits it into receptor and ligand.");
+      return false;
+    }
+    if (receptor && c.found) {
+      splitAsked = true;
+      int ans = wxID_NO;
+      if (p_splitAnswer == "yes") ans = wxID_YES;
+      else if (p_splitAnswer.empty()) {
+        // The warnings name the ligand that was chosen; "no ligand at all" means the
+        // choice is probably wrong, so Yes is not the default then.
+        wxString msg = _("This file holds a protein and a ligand.");
+        bool doubtful = false;
+        for (const std::string& w : c.warnings) {
+          msg += "\n\n" + wxString::FromUTF8(w.c_str());
+          if (w.find("no ligand at all") != std::string::npos) doubtful = true;
+        }
+        msg += "\n\n" + _("Use them as receptor and ligand?");
+        wxMessageDialog q(this, msg, _("Docking set-up"),
+                          wxYES_NO | (doubtful ? wxNO_DEFAULT : wxYES_DEFAULT));
+        ans = q.ShowModal();
+      }
+      if (ans == wxID_YES) {
+        Fragment rec, lig;
+        std::istringstream rs(c.receptorPdb), ls(c.ligandPdb);
+        if (!rec.restorePDB(rs, 1.0, false, 1, " ", true, false, " ", false) ||
+            !lig.restorePDB(ls, 1.0, true, 1, " ", true, false, " ", false)) {
+          fail("the protein and ligand could not be separated");
+          return false;
+        }
+        const std::string ru = DockSetupCalc::storeStructure(p_folder, stem + "-receptor", rec, why);
+        if (ru.empty()) { fail(why); return false; }
+        p_stored = true;
+        const std::string lu = DockSetupCalc::storeStructure(p_folder, stem + "-ligand", lig, why);
+        if (lu.empty()) { fail(why); return false; }
+        p_notes[ru] = altNote;
+        fill(ru, lu);
+        refresh();
+        return true;
+      }
+    }
+  }
+  const std::string url = DockSetupCalc::storeStructure(p_folder, stem, frag, why);
+  if (url.empty()) { fail(why); return false; }
+  p_stored = true;
+  // Unusual rather than wrong, so a warning and not a refusal.
+  if (receptor && !splitAsked && !DockSetup::looksLikeProtein(frag)) {
+    if (!altNote.empty()) altNote += " ";
+    altNote += "Warning: this file does not look like a protein.";
+  }
+  p_notes[url] = altNote;
+  fill(receptor ? url : "", receptor ? "" : url);
+  refresh();
+  return true;
+}
+
+std::string DockSetupDialog::info() const
+{
+  const int r = p_receptor->GetSelection(), l = p_ligand->GetSelection();
+  return "receptor=" + (r > 0 ? p_items[r - 1].name : std::string("-")) +
+         " ligand=" + (l > 0 ? p_items[l - 1].name : std::string("-")) +
+         " items=" + std::to_string(p_items.size()) +
+         " ok=" + (FindWindow(wxID_OK)->IsEnabled() ? "1" : "0");
 }
 
 std::string DockSetupDialog::receptorUrl() const
@@ -103,7 +301,21 @@ void DockSetupDialog::refresh()
   std::unique_ptr<Fragment> r, l;
   if (!receptorUrl().empty()) r.reset(Series::structure(receptorUrl(), "", rn, why));
   if (!ligandUrl().empty()) l.reset(Series::structure(ligandUrl(), "", ln, why));
-  p_summary->SetLabel(wxString::FromUTF8(DockSetup::summaryLine(rn, r.get(), ln, l.get()).c_str()));
+  std::string summary = DockSetup::summaryLine(rn, r.get(), ln, l.get());
+  std::string last;
+  for (const std::string& u : {receptorUrl(), ligandUrl()}) {
+    auto n = p_notes.find(u);
+    if (u.empty() || n == p_notes.end() || n->second.empty() || n->second == last) continue;
+    summary += "\n" + n->second;
+    last = n->second;
+  }
+  p_summary->SetLabel(wxString::FromUTF8(summary.c_str()));
+  // Wrap, or a long pair of names pushes the ligand's atom count and net
+  // charge past the edge -- and that is what says the split took the right
+  // molecule.  Grow only: the dialog must not resize under the pointer.
+  p_summary->Wrap(p_summary->GetParent()->GetClientSize().x - 20);
   FindWindow(wxID_OK)->Enable(r && l && receptorUrl() != ligandUrl());
   Layout();
+  const wxSize best = GetBestSize(), now = GetSize();
+  if (best.y > now.y) SetSize(wxSize(now.x, best.y));
 }

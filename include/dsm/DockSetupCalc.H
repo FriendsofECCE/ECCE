@@ -7,12 +7,25 @@
 #include <vector>
 #include "util/EcceURL.H"
 
+class Fragment;
+
 namespace DockSetupCalc {
 
 struct Candidate { std::string name, url; bool protein = false; };
 
 /// The calculations of the folder that hold a structure, in name order.
 std::vector<Candidate> structures(const EcceURL& folder);
+
+/// A structure kept in the folder as a calculation of its own (no code, no job), named
+/// after `stem` (-2, -3, ... when taken).  Returns its URL, or "" with `why`.
+std::string storeStructure(const EcceURL& folder, const std::string& stem,
+                           Fragment& frag, std::string& why);
+
+/// A PDB holding a protein and a plausible ligand, split with the library rule that
+/// ai.vina and ecce-docksplit use.  found=false (and why) when it does not.
+struct Complex { bool found = false; std::string receptorPdb, ligandPdb, why;
+                 std::vector<std::string> warnings; };
+Complex splitComplex(const std::string& pdbPath);
 
 struct Made { bool ok = false; std::string url, summary, why, ligandAtoms; };
 
