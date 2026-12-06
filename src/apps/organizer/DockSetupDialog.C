@@ -124,7 +124,8 @@ void DockSetupDialog::fail(const std::string& why)
   Layout();
 }
 
-bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why)
+bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why,
+                                    bool genBonds)
 {
   std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Upper().utf8_str().data();
   for (char& c : ext) c = (char)toupper((unsigned char)c);
@@ -137,7 +138,9 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   // 1.0: an .xyz is taken as angstrom here, as a downloaded structure is;
   // the Builder asks because a hand-written one may be in bohr.
   FragUtil util(&frag);
-  if (util.load(in, ext, 1.0, false) && frag.numAtoms() > 0) return true;
+  // Bonds only for a ligand: its net charge is read from them, while perceiving
+  // bonds over a whole protein on every file choice would be slow for no use.
+  if (util.load(in, ext, 1.0, genBonds) && frag.numAtoms() > 0) return true;
   // DockFragmentIO clears its error only in read(), so it speaks for this file only
   // when it is a format it handles.
   const bool fragIO = DockFragmentIO::canRead(ext) || DockFragmentIO::isNative(ext);
@@ -178,7 +181,7 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
   std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Lower().utf8_str().data();
   std::string why;
   Fragment frag;
-  if (!readStructure(path, frag, why)) { fail(why); return false; }
+  if (!readStructure(path, frag, why, !receptor)) { fail(why); return false; }
 
   if (receptor && (ext == "pdb" || ext == "ent")) {
     DockSetupCalc::Complex c = DockSetupCalc::splitComplex(path);
@@ -203,7 +206,7 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
         Fragment rec, lig;
         std::istringstream rs(c.receptorPdb), ls(c.ligandPdb);
         if (!rec.restorePDB(rs, 1.0, false, 1, " ", true, false, " ") ||
-            !lig.restorePDB(ls, 1.0, false, 1, " ", true, false, " ")) {
+            !lig.restorePDB(ls, 1.0, true, 1, " ", true, false, " ")) {
           fail("the protein and ligand could not be separated");
           return false;
         }
