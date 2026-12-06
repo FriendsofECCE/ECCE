@@ -125,8 +125,7 @@ void DockSetupDialog::fail(const std::string& why)
 
 bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why)
 {
-  std::string ext = path.substr(path.find_last_of('.') == std::string::npos
-                                ? path.size() : path.find_last_of('.') + 1);
+  std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Upper().utf8_str().data();
   for (char& c : ext) c = (char)toupper((unsigned char)c);
   // One reader for every format the Builder's File > Open takes: FragUtil::load
   // sends a PDB to restorePDB for its residues (#1383) and the rest to
