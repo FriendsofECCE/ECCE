@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Docking set-up (New > Docking (Vina)) Open File... buttons (#1399), through the
+Organizer hook `docksetup show|file|open|split|info`.
+
+In an empty project: open 1iep.pdb as receptor and benzoate.sdf as ligand (each must
+be named in its picker and Create must be enabled); then a PDB holding protein and
+ligand, answered Yes, must give <stem>-receptor and <stem>-ligand in the pickers.
+
+    tests/apps/dock_setup_open_test.py     own Xvfb, services, local data
+
+Same installed tree, isolation and services as run_tests.py (ECCE_TEST_HOME,
+ECCE_TEST_WRAPPERS). Exit 77 (skip) without an install or Xvfb.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import apps       # noqa: E402
+import isolate    # noqa: E402
+import xdisplay   # noqa: E402
+
+SKIP = 77
+FIX = os.path.join(HERE, "fixtures")
+PROJECT_META = os.path.join(HERE, "..", "..", "tools", "screenshots", "data",
+                            "project.ecce-meta")
+failures = []
+
+
+def check(ok, what, log=""):
+    print("  %s %s" % ("ok  " if ok else "FAIL", what))
+    if not ok:
+        failures.append(what)
+        print("\n".join("      | " + l[-300:] for l in log.splitlines()[-15:]))
+
+
+FIXT = os.path.join(HERE, "..", "dock", "fixtures")
+
+
+def main():
+    if not os.path.exists(os.path.join(apps.WRAPPERS, "ecce-organizer")):
+        print("SKIP: no ecce-organizer under %s" % apps.WRAPPERS)
+        return SKIP
+    if not shutil.which("Xvfb"):
+        print("SKIP: no Xvfb")
+        return SKIP
+    try:
+        settings = isolate.apply(apps.INSTALL)
+    except isolate.IsolationError as exc:
+        print("refusing to run: %s" % exc)
+        return 1
+    print(isolate.describe(settings), flush=True)
+    os.environ["ECCE_NO_REAP"] = "1"
+    os.environ["GTK_THEME"] = "Adwaita"
+    os.environ.pop("DISPLAY", None)
+    work = tempfile.mkdtemp(prefix="docksetupopen-", dir=os.environ.get("ECCE_REALUSERHOME"))
+    data = os.path.join(work, "data")
+    project = os.path.join(data, "users", "local", "p")
+    os.makedirs(project)
+    shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
+    os.environ["ECCE_LOCAL_DATA"] = data
+    os.environ["ECCE_TEST_ORGANIZER_NOLAUNCH"] = "1"
+    cmds = os.path.join(work, "dock.commands")
+    pdb = os.path.abspath(os.path.join(FIXT, "1iep.pdb"))
+    sdf = os.path.abspath(os.path.join(FIXT, "benzoate.sdf"))
+    open(cmds, "w").write("docksetup show file://%s\n" % project)
+
+    def drive(_display):
+        time.sleep(15)
+        steps = ["docksetup split no",
+                 "docksetup file " + pdb, "docksetup open receptor",
+                 "docksetup file " + sdf, "docksetup open ligand",
+                 "docksetup split yes",
+                 "docksetup file " + pdb, "docksetup open receptor",
+                 "docksetup info", "answer cancel"]
+        for step in steps:
+            open(cmds, "a").write(step + "\n")
+            time.sleep(3)
+        time.sleep(3)
+
+    with xdisplay.Display() as display:
+        subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
+                       env=display.env(), timeout=180)
+        try:
+            result = apps.run(display, "organizer", windowTimeout=60, settle=10,
+                              env={"ECCE_TEST_ORGANIZER": cmds}, inspect=drive)
+        finally:
+            subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
+                           env=display.env(), timeout=120)
+    log = result.log or ""
+    check(not result.crashed, "the Organizer did not crash", log)
+    check("docksetup open receptor: receptor=1iep ligand=- items=1 ok=0" in log,
+          "Open File... for the receptor names 1iep in its picker, Create still off", log)
+    check("docksetup open ligand: receptor=1iep ligand=benzoate items=2 ok=1" in log,
+          "Open File... for the ligand names benzoate, and Create is enabled", log)
+    check("docksetup info: receptor=1iep-receptor ligand=1iep-ligand items=4 ok=1" in log,
+          "a protein-and-ligand PDB, answered Yes, fills both pickers", log)
+    shutil.rmtree(work, ignore_errors=True)
+    print("FAILED: " + ", ".join(failures) if failures else "PASSED")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
