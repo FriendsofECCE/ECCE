@@ -3,6 +3,7 @@
 #ifndef DOCKSETUPDIALOG_H
 #define DOCKSETUPDIALOG_H
 
+#include <map>
 #include <string>
 #include <vector>
 #include <wx/dialog.h>
@@ -46,6 +47,9 @@ private:
   wxStaticText *p_summary;
   wxTextCtrl *p_name;
   std::string p_splitAnswer;
+  // Per stored structure URL: what the student must be told about the file
+  // (alternate conformations dropped, a receptor that is not a protein).
+  std::map<std::string, std::string> p_notes;
 };
 
 #endif

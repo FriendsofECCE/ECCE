@@ -118,6 +118,22 @@ void DockSetupDialog::fill(const std::string& selReceptor, const std::string& se
   p_ligand->SetSelection(ls);
 }
 
+// ATOM/HETATM records with an altLoc (column 17): restorePDB keeps only the blank one,
+// so the student is told how many atoms were left out.
+static int alternateConformationAtoms(const std::string& path)
+{
+  std::ifstream in(path.c_str());
+  std::string l;
+  int n = 0;
+  while (std::getline(in, l)) {
+    if (l.compare(0, 6, "ENDMDL") == 0) break;
+    if ((l.compare(0, 6, "ATOM  ") == 0 || l.compare(0, 6, "HETATM") == 0) &&
+        l.size() > 16 && l[16] != ' ')
+      n++;
+  }
+  return n;
+}
+
 void DockSetupDialog::fail(const std::string& why)
 {
   p_summary->SetLabel(wxString::FromUTF8(("Could not open the file: " + why).c_str()));
@@ -186,6 +202,12 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
   std::string why;
   Fragment frag;
   if (!readStructure(path, frag, why, !receptor)) { fail(why); return false; }
+  std::string altNote;
+  if (ext == "pdb" || ext == "ent") {
+    const int alt = alternateConformationAtoms(path);
+    if (alt > 0)
+      altNote = std::to_string(alt) + " atoms in alternate conformations were not used.";
+  }
 
   if (receptor && (ext == "pdb" || ext == "ent")) {
     DockSetupCalc::Complex c = DockSetupCalc::splitComplex(path);
@@ -218,6 +240,7 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
         if (ru.empty()) { fail(why); return false; }
         const std::string lu = DockSetupCalc::storeStructure(p_folder, stem + "-ligand", lig, why);
         if (lu.empty()) { fail(why); return false; }
+        p_notes[ru] = altNote;
         fill(ru, lu);
         refresh();
         return true;
@@ -226,6 +249,7 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
   }
   const std::string url = DockSetupCalc::storeStructure(p_folder, stem, frag, why);
   if (url.empty()) { fail(why); return false; }
+  p_notes[url] = altNote;
   fill(receptor ? url : "", receptor ? "" : url);
   refresh();
   return true;
@@ -262,7 +286,15 @@ void DockSetupDialog::refresh()
   std::unique_ptr<Fragment> r, l;
   if (!receptorUrl().empty()) r.reset(Series::structure(receptorUrl(), "", rn, why));
   if (!ligandUrl().empty()) l.reset(Series::structure(ligandUrl(), "", ln, why));
-  p_summary->SetLabel(wxString::FromUTF8(DockSetup::summaryLine(rn, r.get(), ln, l.get()).c_str()));
+  std::string summary = DockSetup::summaryLine(rn, r.get(), ln, l.get());
+  std::string last;
+  for (const std::string& u : {receptorUrl(), ligandUrl()}) {
+    auto n = p_notes.find(u);
+    if (u.empty() || n == p_notes.end() || n->second.empty() || n->second == last) continue;
+    summary += "\n" + n->second;
+    last = n->second;
+  }
+  p_summary->SetLabel(wxString::FromUTF8(summary.c_str()));
   // Wrap, or a long pair of names pushes the ligand's atom count and net
   // charge past the edge -- and that is what says the split took the right
   // molecule.  Grow only: the dialog must not resize under the pointer.
