@@ -175,8 +175,13 @@ def checkClose(name, report):
           "%s: pixels captured (%s)" % (name, px))
     if "release-begin" in px and "end" in px:
         ref = max(px["release-begin"][0], px["end"][0])
+        flat = max(px["release-begin"][1], px["end"][1])
+        # An undrawn page leaves its area in one colour; the tab bar alone
+        # keeps the window short of FLAT, so also compare with the frames
+        # before and after.
         bad = {k: v for k, v in px.items()
-               if v[0] > ref + BLACK_MARGIN or v[1] >= FLAT}
+               if v[0] > ref + BLACK_MARGIN or v[1] >= FLAT
+               or v[1] > flat + BLACK_MARGIN}
         check(not bad, "%s: no black or blank frame reaches the screen: %s"
               % (name, px))
 
