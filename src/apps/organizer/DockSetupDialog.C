@@ -209,9 +209,17 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
       altNote = std::to_string(alt) + " atoms in alternate conformations were not used.";
   }
 
-  if (receptor && (ext == "pdb" || ext == "ent")) {
+  bool splitAsked = false;
+  if (ext == "pdb" || ext == "ent") {
     DockSetupCalc::Complex c = DockSetupCalc::splitComplex(path);
-    if (c.found) {
+    // A complex opened as the ligand would be stored whole, protein included.
+    if (!receptor && c.found) {
+      fail("this file holds a protein as well as a ligand. Open it with the Receptor "
+           "button, which splits it into receptor and ligand.");
+      return false;
+    }
+    if (receptor && c.found) {
+      splitAsked = true;
       int ans = wxID_NO;
       if (p_splitAnswer == "yes") ans = wxID_YES;
       else if (p_splitAnswer.empty()) {
@@ -249,6 +257,11 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
   }
   const std::string url = DockSetupCalc::storeStructure(p_folder, stem, frag, why);
   if (url.empty()) { fail(why); return false; }
+  // Unusual rather than wrong, so a warning and not a refusal.
+  if (receptor && !splitAsked && !DockSetup::looksLikeProtein(frag)) {
+    if (!altNote.empty()) altNote += " ";
+    altNote += "Warning: this file does not look like a protein.";
+  }
   p_notes[url] = altNote;
   fill(receptor ? url : "", receptor ? "" : url);
   refresh();
