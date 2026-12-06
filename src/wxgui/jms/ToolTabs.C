@@ -1410,7 +1410,6 @@ struct PendingRelease {
   wxMenuBar *menubar;
   bool showFrame;
   wxSize size;
-  bool heldDeletion = false;   // taken off wxPendingDelete until finished
 };
 std::map<wxFrame*, PendingRelease> s_pending;
 
@@ -1504,7 +1503,6 @@ void finishRelease(wxFrame *tool)
     tool->SetMenuBar(p.menubar);
     setMoveToTabsItem(tool, p.menubar, p.showFrame);
   }
-  if (p.heldDeletion) wxTheApp->ScheduleForDestruction(tool);
   if (p.showFrame) {
     tool->SetClientSize(p.size);
     tool->Show(true);
@@ -1527,11 +1525,13 @@ void holdDeletions()
     finishReleases();
     return;
   }
+  // A tool about to be deleted gets its windows back now. Its frame stays on
+  // wxPendingDelete: the close paths read IsScheduledForDestruction as
+  // "already closing", and a held frame would be closed a second time.
+  std::vector<wxFrame*> due;
   for (auto& e : s_pending)
-    if (wxTheApp->IsScheduledForDestruction(e.first)) {
-      wxPendingDelete.DeleteObject(e.first);
-      e.second.heldDeletion = true;
-    }
+    if (wxTheApp->IsScheduledForDestruction(e.first)) due.push_back(e.first);
+  for (wxFrame *f : due) finishRelease(f);
 }
 }
 
