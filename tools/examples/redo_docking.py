@@ -96,7 +96,7 @@ def run(build, out):
             shutil.copy(os.path.join(stored, "Inputs", "vina.vinafrag"), structure)
             xyz = os.path.join(work, name + ".xyz")
             xyzOf(open(structure).read(), name, xyz)
-            url, text = s.create(name, "docking", deck, "vina.vinain", rundir,
+            url, text = s.create(name, "vina_es", deck, "vina.vinain", rundir,
                                  extra=("procs=4", "code=Vina", "xyz=" + xyz,
                                         "input=" + structure))
             if url is None:
