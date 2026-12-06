@@ -18,6 +18,7 @@
 #include "dsm/EDSIFactory.H"
 #include "dsm/Series.H"
 #include "tdat/DockFragmentIO.H"
+#include "tdat/FragUtil.H"
 #include "tdat/DockSetup.H"
 #include "tdat/Fragment.H"
 #include "util/SFile.H"
@@ -127,21 +128,19 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   std::string ext = path.substr(path.find_last_of('.') == std::string::npos
                                 ? path.size() : path.find_last_of('.') + 1);
   for (char& c : ext) c = (char)toupper((unsigned char)c);
-  // A PDB goes through restorePDB for its residues, not DockFragmentIO (#1383).
-  if (ext == "PDB" || ext == "ENT") {
-    std::ifstream in(path.c_str());
-    if (in && frag.restorePDB(in, 1.0, false, 1, " ", true, false, " ") && frag.numAtoms() > 0)
-      return true;
-    why = "no atoms could be read from " + path;
-    return false;
-  }
-  if (!DockFragmentIO::canRead(ext)) {
-    why = "the ." + ext + " format cannot be read here (PDB, SDF, MOL, MOL2 and PDBQT can)";
-    return false;
-  }
-  if (DockFragmentIO::read(frag, path, ext) && frag.numAtoms() > 0) return true;
-  why = DockFragmentIO::lastError().empty() ? "no atoms could be read from " + path
-                                            : DockFragmentIO::lastError();
+  // One reader for every format the Builder's File > Open takes: FragUtil::load
+  // sends a PDB to restorePDB for its residues (#1383) and the rest to
+  // DockFragmentIO, Open Babel included.  .ent is a PDB under another name.
+  if (ext == "ENT") ext = "PDB";
+  std::ifstream in(path.c_str());
+  if (!in) { why = path + " could not be opened"; return false; }
+  // 1.0: an .xyz is taken as angstrom here, as a downloaded structure is;
+  // the Builder asks because a hand-written one may be in bohr.
+  FragUtil util(&frag);
+  if (util.load(in, ext, 1.0, false) && frag.numAtoms() > 0) return true;
+  if (!DockFragmentIO::lastError().empty()) why = DockFragmentIO::lastError();
+  else why = "no atoms could be read from " + path +
+             " (the ." + ext + " format may not be one ECCE reads)";
   return false;
 }
 
@@ -149,7 +148,9 @@ void DockSetupDialog::openFile(bool receptor)
 {
   wxString path;
   if (!ecceLocalFile(this, receptor ? _("Open receptor") : _("Open ligand"),
-                     "Structures|*.pdb;*.ent;*.sdf;*.mol;*.mol2;*.pdbqt|All files|*",
+                     "Structures|*.pdb;*.PDB;*.ent;*.ENT;*.sdf;*.SDF;*.mol;*.MOL;*.mol2;*.MOL2;"
+                     "*.pdbqt;*.PDBQT;*.xyz;*.XYZ;*.cif;*.CIF;*.mvm;*.MVM;*.car;*.CAR;"
+                     "*.gro;*.GRO|All files|*",
                      wxFD_OPEN | wxFD_FILE_MUST_EXIST,
                      receptor ? "DockSetupReceptor" : "DockSetupLigand", path))
     return;

@@ -1147,7 +1147,8 @@ opens the Builder with the ligand selected (the Builder selects the stored Ligan
 
 **Open File... in Docking set-up (#1399).** Each picker has an Open File... button
 (config keys `DockSetupReceptor`/`DockSetupLigand`, the platform file chooser). The
-file is read (PDB/ENT by `restorePDB`, other types by `DockFragmentIO`), stored in the
+file is read by `FragUtil::load`, the same reader as Builder File > Open (so .pdb .ent
+.xyz .cif .mvm .car .gro .sdf .mol .mol2 .pdbqt and the Open Babel formats), stored in the
 folder as a structure named after the file (-2, -3 if taken) and selected; a failure
 is written on the summary line. A PDB opened from the Receptor button that holds a
 protein and a ligand asks "Use them as receptor and ligand?": Yes stores
