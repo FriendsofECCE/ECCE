@@ -3108,6 +3108,10 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
     {
         say("Launch aborted...", WxFeedback::WARNING);
         p_launchData->removeStaging();
+        // Nothing reads it after a failed launch; the panel is ready again.
+        delete p_launchData;
+        p_launchData = NULL;
+        this->refreshLaunchControls();
     }
     else
     {

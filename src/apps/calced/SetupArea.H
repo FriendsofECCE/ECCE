@@ -54,6 +54,8 @@ public:
   bool showLaunch();
   std::string launchGet(const std::string& what);
   bool launchGo();
+  // The Launch panel is the one showing now.
+  bool launchShown() const { return p_kind == LAUNCH && p_launch; }
   bool launchBusy() const;  // a launch is running its steps
   void basisFilter(const std::string& text);
   bool basisPick(const std::string& name);

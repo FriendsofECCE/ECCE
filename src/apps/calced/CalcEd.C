@@ -1455,6 +1455,10 @@ wxString CalcEd::setupCommand(const wxString& arg)
     }
     delete msg;
     return "sent";
+  } else if (arg == "launch button") {
+    // The editor's own Launch button, as a click would run it.
+    wxCommandEvent click(wxEVT_BUTTON, 0);
+    OnButtonCalcedLaunchClick(click);
   } else if (arg == "launch" || arg == "launch info" || arg == "launch go") {
     if (arg != "launch info" && p_iCalc &&
         p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED)
@@ -2987,6 +2991,33 @@ void CalcEd::OnButtonCalcedLaunchClick( wxCommandEvent& event )
 
   if (!regenerateIfStructureChanged())
     return;
+
+  //  With the panel already open the button is its Launch button: showing
+  //  the panel again would do nothing, e.g. after a launch that failed.
+  //  A folded panel is shown, not launched from unseen.
+  if (p_setupArea && p_setupArea->launchShown() && !p_setupArea->folded()) {
+    if (p_setupArea->launchBusy()) {
+      p_feedback->setMessage("A launch is already running.",
+                             WxFeedback::INFO);
+      return;
+    }
+    doSave();
+    // Cancel in the hand-edit question leaves the edits unsaved: no launch.
+    if (p_feedback->getEditStatus() == WxFeedback::MODIFIED)
+      return;
+    // After the queued notices of this save (a new code or state) reach
+    // the panel, so it launches on what was just saved.
+    CallAfter([this]() {
+      if (!p_setupArea || !p_setupArea->launchShown() ||
+          p_setupArea->launchBusy())
+        return;
+      if (!p_setupArea->launchGo())
+        p_feedback->setMessage("Launch is not possible with the Launch "
+                               "panel's current settings; check its fields.",
+                               WxFeedback::WARNING);
+    });
+    return;
+  }
 
   ResourceTool *tool =
           ResourceDescriptor::getResourceDescriptor().getTool(LAUNCHER);
