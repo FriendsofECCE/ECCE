@@ -160,10 +160,16 @@ def runArms(setId):
             meta = os.path.join(dirpath, ".ecce-meta")
             launched = False
             if os.path.exists(meta):
-                for line in open(meta, errors="replace"):
-                    f = line.rstrip("\n").split("\t")
-                    if f[1:2] and f[1].endswith(":launch_nodes"):
-                        launched = f[-1].strip() not in ("", "0")
+                with open(meta, errors="replace") as fh:
+                    for line in fh:
+                        f = line.rstrip("\n").split("\t")
+                        #  Latch: one launched resource makes the copy a run,
+                        #  whatever a later line says.  The value is the third
+                        #  field, never the last -- a two-field line would
+                        #  otherwise read the key itself as the value.
+                        if len(f) >= 3 and f[1].endswith(":launch_nodes") \
+                                and f[2].strip() not in ("", "0"):
+                            launched = True
             if os.path.basename(dirpath) == "Inputs" or launched:
                 found.append(example)
                 break
@@ -174,11 +180,17 @@ def main():
     SETS = setsOnDisk()
     # PREPARSE_SETS: for runners that cannot pass arguments (run-offload apptest)
     named = sys.argv[1:] or os.environ.get("PREPARSE_SETS", "").split()
+    #  A named set may arrive with the trailing slash shell completion adds;
+    #  without this it misses SETS and walks past the refusal below.
+    named = [n.rstrip("/") for n in named]
     sets = named or sorted(SETS)
     arm = os.path.join(ROOT, "tests", "apps", "examples_arm.py")
     env = dict(os.environ, ECCE_NO_PREPARSED="1")
     refused = False
-    for setId in sets:
+    #  Iterate a copy: the loop drops skipped sets from `sets` itself, and
+    #  removing from the list being walked would step over the next entry --
+    #  which here would mean failing to check a set and then destroying it.
+    for setId in list(sets):
         runs = runArms(setId) if setId in SETS else []
         if runs:
             print("preparse.py: refusing set %r: the stored copy of %s is a "
