@@ -680,9 +680,9 @@ def runLayouts(display):
             append("answer no", 20)
 
         result, log, pw = organizer("wide", wide)
-        check(len(pw) >= 1 and pw[0].startswith("choice=wide preset=wide")
+        check(len(pw) >= 1 and pw[0].startswith("choice=windowed preset=wide")
               and "builder:window" in pw[0],
-              "Wide: the dropdown shows Wide, every row Window", str(pw))
+              "Windowed: the dropdown shows Windowed, every row Window", str(pw))
         tabs = pb.answers(log, "tabs")
         check(tabs == ["no tabs"], "Wide: no tab strip", str(tabs))
         mw = pb.answers(log, "mainwindow")

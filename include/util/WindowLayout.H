@@ -3,7 +3,7 @@
  *
  * Preferences > Windows and tabs (#983 stage 2): which tools open as tabs
  * of the Organizer's window and which in windows of their own.  A preset
- * (Normal, Small, Wide) fills one Tab/Window row per tool; editing a row
+ * (Normal, Small, Wide = "Windowed" in the GUI) fills one Tab/Window row per tool; editing a row
  * makes the layout Custom.  Stored in EcceGlobal; no wx dependency, so the
  * rules can be tested and read by scripts without a display.
  */

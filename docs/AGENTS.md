@@ -414,7 +414,7 @@ Calculation Editor at its basis panel (the start message carries
 item. `ECCE_FULL_BASIS_TOOL=1` (Preferences > Advanced, key
 `Advanced.FullBasisTool`) brings the window, the menu item and the panel's
 **Full Basis Set Tool...** button back; tests of the old window set it.
-Without tabs (`ECCE_ONE_PROCESS=0`, layout Wide) the old window still opens.
+Without tabs (`ECCE_ONE_PROCESS=0`, layout Windowed) the old window still opens.
 
 `tests/apps/basis_tool_size_test.py` (ctest `apps_basis_tool_size`) checks
 content sizing, selection-row growth and saved geometry on a private
@@ -677,7 +677,7 @@ Checked by `ECCE_1088_ONLY=1 tests/apps/one_process_test.py`.
 In one-program mode (the default): **Edit > Preferences > Windows
 and tabs** chooses which tools open as tabs of the Organizer's window (the
 Organizer is the first tab and cannot be closed). Presets **Normal**,
-**Small**, **Wide** (separate windows; default: Normal); **Customize...** sets
+**Small**, **Windowed** (separate windows; stored and scripted as `wide`, `windowed` also accepted; default: Normal); **Customize...** sets
 each tool's row (Builder / Viewer, Calculation Editor, Basis Set Tool, MD
 editors, MD Prepare) to Tab or Window, which makes the layout Custom. Under
 Normal the Calculation Editor's tab is the Set-up tab: a detail area right
@@ -725,7 +725,7 @@ not an editor). Stored in `~/.ECCE/EcceGlobal` as `WindowsAndTabs.Layout`
 (`normal|small|wide|custom`) and, for Custom, `WindowsAndTabs.<key>`
 (`tab|window`, keys `builder calced basistool mdeditors mdprepare launcher`). A tool
 opened after a change follows it; the tab strip itself is made when the
-Organizer starts, so going from Wide to tabs needs a restart (a fresh install is Normal). The window's
+Organizer starts, so going from Windowed to tabs needs a restart (a fresh install is Normal). The window's
 menu bar is the active tab's. Right-click on a tab: **Open in Window** (this
 time) and **Always open in a window** (also sets that tool's row to Window);
 the tool's **Window > Move to Tabs** puts it back. With
