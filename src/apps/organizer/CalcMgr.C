@@ -5304,8 +5304,8 @@ bool CalcMgr::confirmAndQuit()
   const char *outcome = !ok ? "refused"
                       : confirmed ? "quit-without-asking"
                       : "asked-and-accepted";
-  fprintf(stderr, "ECCE close: route=confirmAndQuit quit_confirmed=%d "
-          "asking=%d tab=\"%s\" outcome=%s\n", confirmed, asking,
+  MainFrame::closeLog("route=confirmAndQuit quit_confirmed=%d "
+          "asking=%d tab=\"%s\" outcome=%s", confirmed, asking,
           tab.c_str(), outcome);
   return ok;
 }
@@ -5372,9 +5372,9 @@ bool CalcMgr::finishQuit(int result)
     if (InProcessTools::closing()) {
       if (getenv("ECCE_TEST_ORGANIZER"))
         cerr << "ECCE_TEST_ORGANIZER: quit waits for a tool's close" << endl;
-      fprintf(stderr, "ECCE close: route=finishQuit quit_confirmed=%d "
+      MainFrame::closeLog("route=finishQuit quit_confirmed=%d "
               "asking=%d tab=\"%s\" outcome=deferred-tool-closing "
-              "answer=%d\n", p_quitConfirmed, p_quitAsking,
+              "answer=%d", p_quitConfirmed, p_quitAsking,
               MainFrame::selectedTabName().c_str(), result);
       p_quitAnswer = result;
       if (!p_quitRetry) {
@@ -5393,8 +5393,8 @@ bool CalcMgr::finishQuit(int result)
   }
 
   if (s_viaRetry)
-    fprintf(stderr, "ECCE close: route=finishQuit quit_confirmed=%d "
-            "asking=%d tab=\"%s\" outcome=quit-via-retry-timer answer=%d\n",
+    MainFrame::closeLog("route=finishQuit quit_confirmed=%d "
+            "asking=%d tab=\"%s\" outcome=quit-via-retry-timer answer=%d",
             p_quitConfirmed, p_quitAsking,
             MainFrame::selectedTabName().c_str(), result);
   p_quitConfirmed = true;
