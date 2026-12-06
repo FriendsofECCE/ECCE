@@ -16,6 +16,7 @@
 
 #include "dsm/ChemistryTask.H"
 #include "dsm/EDSIFactory.H"
+#include "dsm/Resource.H"
 #include "dsm/Series.H"
 #include "tdat/CifIO.H"
 #include "tdat/DockFragmentIO.H"
@@ -197,8 +198,11 @@ void DockSetupDialog::openFile(bool receptor)
 
 bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
 {
-  const std::string stem = wxFileName(wxString::FromUTF8(path.c_str())).GetName().utf8_str().data();
-  std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Lower().utf8_str().data();
+  const wxFileName fn(wxString::FromUTF8(path.c_str()));
+  // wxFileName splits at the last dot, so ".4hhb.pdb" has the name ".4hhb" and
+  // a bare ".pdb" has none at all; storeStructure makes a usable name of either.
+  const std::string stem = fn.GetName().utf8_str().data();
+  std::string ext = fn.GetExt().Lower().utf8_str().data();
   std::string why;
   Fragment frag;
   if (!readStructure(path, frag, why, !receptor)) { fail(why); return false; }
@@ -246,9 +250,15 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
         }
         const std::string ru = DockSetupCalc::storeStructure(p_folder, stem + "-receptor", rec, why);
         if (ru.empty()) { fail(why); return false; }
-        p_stored = true;
         const std::string lu = DockSetupCalc::storeStructure(p_folder, stem + "-ligand", lig, why);
-        if (lu.empty()) { fail(why); return false; }
+        if (lu.empty()) {
+          // Roll back the receptor so a failed split does not leave half a pair behind.
+          Resource *r = EDSIFactory::getResource(EcceURL(ru));
+          if (!r || !r->remove()) p_stored = true;
+          fail(why);
+          return false;
+        }
+        p_stored = true;
         p_notes[ru] = altNote;
         fill(ru, lu);
         refresh();
