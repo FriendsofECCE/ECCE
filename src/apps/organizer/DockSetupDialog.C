@@ -171,9 +171,17 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
       int ans = wxID_NO;
       if (p_splitAnswer == "yes") ans = wxID_YES;
       else if (p_splitAnswer.empty()) {
-        wxMessageDialog q(this, _("This file holds a protein and a ligand. Use them as "
-                                  "receptor and ligand?"), _("Docking set-up"),
-                          wxYES_NO | wxYES_DEFAULT);
+        // The warnings name the ligand that was chosen; "no ligand at all" means the
+        // choice is probably wrong, so Yes is not the default then.
+        wxString msg = _("This file holds a protein and a ligand.");
+        bool doubtful = false;
+        for (const std::string& w : c.warnings) {
+          msg += "\n\n" + wxString::FromUTF8(w.c_str());
+          if (w.find("no ligand at all") != std::string::npos) doubtful = true;
+        }
+        msg += "\n\n" + _("Use them as receptor and ligand?");
+        wxMessageDialog q(this, msg, _("Docking set-up"),
+                          wxYES_NO | (doubtful ? wxNO_DEFAULT : wxYES_DEFAULT));
         ans = q.ShowModal();
       }
       if (ans == wxID_YES) {

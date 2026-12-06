@@ -100,6 +100,7 @@ Complex splitComplex(const std::string& pdbPath)
     c.why = "the larger part is not a protein";
     return c;
   }
+  c.warnings = r.warnings;
   c.found = true;
   return c;
 }
