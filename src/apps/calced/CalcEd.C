@@ -2994,14 +2994,28 @@ void CalcEd::OnButtonCalcedLaunchClick( wxCommandEvent& event )
 
   //  With the panel already open the button is its Launch button: showing
   //  the panel again would do nothing, e.g. after a launch that failed.
-  if (p_setupArea && p_setupArea->launchShown()) {
-    doSave();
-    if (p_setupArea->launchBusy())
+  //  A folded panel is shown, not launched from unseen.
+  if (p_setupArea && p_setupArea->launchShown() && !p_setupArea->folded()) {
+    if (p_setupArea->launchBusy()) {
       p_feedback->setMessage("A launch is already running.",
                              WxFeedback::INFO);
-    else if (!p_setupArea->launchGo())
-      p_feedback->setMessage("Launch is switched off in the Launch panel; "
-                             "see the panel for why.", WxFeedback::WARNING);
+      return;
+    }
+    doSave();
+    // Cancel in the hand-edit question leaves the edits unsaved: no launch.
+    if (p_feedback->getEditStatus() == WxFeedback::MODIFIED)
+      return;
+    // After the queued notices of this save (a new code or state) reach
+    // the panel, so it launches on what was just saved.
+    CallAfter([this]() {
+      if (!p_setupArea || !p_setupArea->launchShown() ||
+          p_setupArea->launchBusy())
+        return;
+      if (!p_setupArea->launchGo())
+        p_feedback->setMessage("Launch is not possible with the Launch "
+                               "panel's current settings; check its fields.",
+                               WxFeedback::WARNING);
+    });
     return;
   }
 
