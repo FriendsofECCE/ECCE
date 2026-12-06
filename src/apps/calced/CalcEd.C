@@ -2978,6 +2978,16 @@ void CalcEd::OnButtonCalcedVerifyClick( wxCommandEvent& event )
 
 void CalcEd::OnButtonCalcedLaunchClick( wxCommandEvent& event )
 {
+  //  With the panel already open the button is its Launch button: showing
+  //  the panel again would do nothing, e.g. after a launch that failed.
+  if (p_setupArea && p_setupArea->launchShown()) {
+    doSave();
+    if (!p_setupArea->launchGo())
+      p_feedback->setMessage("Launch is switched off in the Launch panel; "
+                             "see the panel for why.", WxFeedback::WARNING);
+    return;
+  }
+
   //  A calculation that is ready but was never saved has no deck yet
   //  (codes without a basis choice never trigger basisMCB's auto-save):
   //  write it now, as Save would, and stop if the generator refuses.
