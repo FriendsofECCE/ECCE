@@ -29,6 +29,8 @@ public:
 
   /// The Open File... button of the Receptor or Ligand picker.
   void openFile(bool receptor);
+  /// File-open filter: native formats, Open Babel formats when present, All files.
+  static wxString wildcard();
   /// "receptor=<name> ligand=<name> items=<N> ok=<0|1>", for the test hook.
   std::string info() const;
   /// Test hook: answer the protein-and-ligand question without asking ("yes", "no").
