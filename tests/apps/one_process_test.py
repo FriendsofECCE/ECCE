@@ -637,8 +637,8 @@ def toolShown(inproc, cls):
 
 
 def runLayouts(display):
-    """Preferences > Windows and tabs (#983 stage 2): Wide keeps windows and
-    no tab strip; Normal (for now as Small) opens tabs; a Customize row set
+    """Preferences > Windows and tabs (#983 stage 2): Windowed keeps windows and
+    no tab strip; Normal opens tabs; a Customize row set
     to Window opens that tool in a window; the tab menu has Open in Window
     and Always open in a window, which makes the layout Custom."""
     data = tempfile.mkdtemp(prefix="ecce-oneproc-data-")
@@ -684,16 +684,16 @@ def runLayouts(display):
               and "builder:window" in pw[0],
               "Windowed: the dropdown shows Windowed, every row Window", str(pw))
         tabs = pb.answers(log, "tabs")
-        check(tabs == ["no tabs"], "Wide: no tab strip", str(tabs))
+        check(tabs == ["no tabs"], "Windowed: no tab strip", str(tabs))
         mw = pb.answers(log, "mainwindow")
         check(mw == ["host=none topwindow=CalcMgr"],
-              "Wide: no MainFrame, the Organizer's own frame is the main "
+              "Windowed: no MainFrame, the Organizer's own frame is the main "
               "window", str(mw))
         inproc = pb.answers(log, "inprocess")
         check(len(inproc) == 1 and toolShown(inproc[0], "Builder") == "window",
-              "Wide: the Builder opens in a window", str(inproc))
+              "Windowed: the Builder opens in a window", str(inproc))
         check(not result.crashed and result.returncode == 0,
-              "Wide: the Organizer ends cleanly", log[-1500:])
+              "Windowed: the Organizer ends cleanly", log[-1500:])
 
         def normal(_display):
             if shots:
@@ -715,6 +715,7 @@ def runLayouts(display):
             append("prefs windows show", 3)
             append("prefs windows preset small", 3)
             append("layout show", 2)
+            append("layout windowed", 2)
             append("layout normal", 2)
             append("close", 3)
             append("answer", 3)
@@ -725,8 +726,7 @@ def runLayouts(display):
         print("      prefs: " + "\n             ".join(pw))
         check(len(pw) >= 1 and pw[0].startswith("choice=normal preset=normal")
               and "builder:tab" in pw[0] and "calced:tab" in pw[0],
-              "Normal: the dropdown shows Normal, the rows are tabs (as Small "
-              "until the Set-up tab exists)", str(pw))
+              "Normal: the dropdown shows Normal, the rows are tabs", str(pw))
         check(len(pw) >= 2 and pw[1].startswith("choice=custom preset=custom")
               and "calced:window" in pw[1] and "builder:tab" in pw[1],
               "Customize: the Calculation Editor row set to Window makes the "
@@ -756,9 +756,11 @@ def runLayouts(display):
               and "window" not in pw[3].split("rows=")[-1],
               "choosing Small fills every row with Tab", str(pw))
         lay = pb.answers(log, "layout")
-        check(len(lay) == 2 and lay[0].startswith("preset=small")
-              and lay[1].startswith("preset=normal"),
-              "the layout hook reads and sets the preset", str(lay))
+        check(len(lay) == 3 and lay[0].startswith("preset=small")
+              and lay[1].startswith("preset=wide")
+              and lay[2].startswith("preset=normal"),
+              "the layout hook reads and sets the preset; windowed is "
+              "accepted and stored as wide", str(lay))
         check(not result.crashed and result.returncode == 0,
               "Normal/Custom: the Organizer ends cleanly", log[-1500:])
     finally:

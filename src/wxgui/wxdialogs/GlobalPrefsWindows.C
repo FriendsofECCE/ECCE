@@ -108,10 +108,9 @@ void GlobalPrefs::createWindowsPage(wxWindow* page)
   box->Add(p_layoutRows, 0, wxLEFT|wxRIGHT|wxBOTTOM, PAD);
 
   box->Add(new ewxStaticText(sb, wxID_ANY,
-      _("Normal: tools as tabs (later with one combined Set-up tab; for now "
-        "as Small).\nSmall: one tool per tab, full width (small screens, X "
-        "forwarding).\nWindowed: every tool in a window of its own (large or "
-        "several monitors).\nApplies to tools opened after the change.")),
+      _("Normal: tools as tabs, with one combined Set-up tab.\nSmall: one "
+        "tool per tab, full width (small screens, X forwarding).\nWindowed: "
+        "every tool in a window of its own (large or several monitors).\nApplies to tools opened after the change.")),
       0, wxLEFT|wxRIGHT|wxBOTTOM, PAD);
   if (!MqttLink::localDelivery())
     box->Add(new ewxStaticText(sb, wxID_ANY,
