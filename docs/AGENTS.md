@@ -1289,7 +1289,10 @@ hydrogens needs bond-order perception, which the panel does not do. A contacting
 is not a standard amino acid (e.g. HEM) is unjudged on its own row only: it gets a `?`
 in `residues=` (e.g. `HEM401?`), the status names it, and the other rows stay judged.
 The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,
-`contacts`, `contacts_total`. The key table's column is now "RMSD to selected".
+`contacts`, `contacts_total`. The key table's column is "RMSD to selected"; for a
+Poses ensemble it is "Ligand RMSD to selected" and the fit covers the ligand atoms
+only, so two binding modes are not averaged down by the receptor they share.
+A finished run opens on pose 1, the pose the note above the table describes.
 The panel's ligand (thumbnails, pocket view) is the one the job docked: a
 stored Ligand atoms field wins, otherwise the stored input's residues
 decide as in `ai.vina` (waters and ions skipped, largest non-polymer); only
