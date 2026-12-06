@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run a long ECCE build or test suite on an offload machine.
-#   run-offload.sh [--host nerdegg|niobium|beryllium|radium|auto] <git ref> <build|ctest [-R re]|teaching|apps|apptest <test.py ...>|clip|run ... (builds+installs first)|runraw ...> [args]
+#   run-offload.sh [--host nerdegg|niobium|beryllium|radium|raman|auto] <git ref> <build|ctest [-R re]|teaching|apps|apptest <test.py ...>|clip|run ... (builds+installs first)|runraw ...> [args]
 # The ref must already be pushed to GitHub.  See tools/offload/README.md.
 set -eu
 host=auto
@@ -38,6 +38,10 @@ conf() {
       # radium (6 physical cores) only when the user lends it, by name;
       # auto never picks it.
       radium)    echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=5 CTEST_JOBS=2 KEEP=4 BUILDWRAP=nice\ -n\ 10 DISPLAY=:987' ;;
+      # raman (the instrument computer at work, 4 cores) only by name, as
+      # radium is: auto's order below leaves both out.  3 build jobs, so a
+      # measurement running on it still has a core.
+      raman)     echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=3 CTEST_JOBS=2 KEEP=3 BUILDWRAP=nice\ -n\ 10 DISPLAY=:987 PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin' ;;
       beryllium) echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=16 CTEST_JOBS=4 KEEP=12 BUILDWRAP=nice\ -n\ 10 DISPLAY=:987 PATH=/opt/orca/orca_6_1_1_linux_x86-64_shared_openmpi418_nodmrg:$HOME/opt/xtb-git/bin:$HOME/opt/crest-git/bin:/usr/local/bin:/usr/bin:/bin' ;;
       # Tests only (tests/tools/offload_orphans_test.py), with ECCE_OFFLOAD_SSH set.
       localtest) echo "OFF=$ECCE_OFFLOAD_TEST_OFF MODE=native SLOTS=1 JOBS=1 KEEP=0 BUILDWRAP=" ;;
