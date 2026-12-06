@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Closing a Viewer tab with other tabs open must not paint an empty window (#1349).
 
-Three Viewers open on stored calculations, `paintlog on`, one tab is closed.
-The log reports `blank=N`: paints of the main window while the notebook had
-no shown page.  Marks (`mark:*`) and `+<ms>` stamps show where the time goes.
+Three Viewers open on stored calculations; an inactive tab, the selected tab
+and the last tool tab are closed in turn under `paintlog on pixels`.  The log
+reports `blank=N` (paints of the main window while the notebook had no shown
+page), the paint order (the tab bar must be drawn before the tool's windows
+are reparented, `mark:moved`), and what the X server showed at each mark.
 """
 
-import argparse
 import os
 import re
 import shutil
@@ -43,9 +44,6 @@ def check(ok, what, log=""):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--hold", help="ECCE_1349_HOLD for a measurement run")
-    args = parser.parse_args()
     if not os.path.exists(os.path.join(apps.WRAPPERS, "ecce-organizer")):
         print("SKIP: no ecce-organizer under %s" % apps.WRAPPERS)
         return SKIP
@@ -99,8 +97,6 @@ def main():
             send("paintlog", 2)
         send("tabs", 2)
 
-    if args.hold:
-        os.environ["ECCE_1349_HOLD"] = args.hold
     with xdisplay.Display() as display:
         subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
                        env=display.env(), timeout=180)
@@ -113,7 +109,7 @@ def main():
     log = result.log or ""
     check(not result.crashed, "the Organizer did not crash", log)
     for l in log.splitlines():
-        if any(k in l for k in ("paintlog:", "ECCE_TIMING release",
+        if any(k in l for k in ("paintlog:",
                                 "ECCE_TEST_ORGANIZER: tabs")):
             print("  | " + l)
     tabs = [l.split("ECCE_TEST_ORGANIZER: tabs: ", 1)[1]

@@ -822,6 +822,11 @@ void hookTabCtrls()
 void onPageChanged(wxAuiNotebookEvent& ev)
 {
   hookTabCtrls();  // a split made a new tab strip
+  // wxAuiNotebook sends this before it shows the new page; the menu bar
+  // swap below lays the host out and paints it, with the page still hidden.
+  if (wxWindow *p = s_book && s_book->GetSelection() != wxNOT_FOUND
+                    ? s_book->GetPage(s_book->GetSelection()) : 0)
+    if (!p->IsShown()) p->Show();
   Tab *t = activeTab();
   placeMenus(t);
   activateTool(t);
@@ -1393,40 +1398,98 @@ void ToolTabs::contextChanged()
 namespace {
 void paintMark(const char *what);
 
-// MEASUREMENT ONLY (#1349): ECCE_1349_HOLD=wx|gdk|none picks how the host
-// is held while RemovePage runs its synchronous Update.
-class DrawHold {
+// A closed tab's tool waits here with its windows still in the hidden page:
+// the reparent (up to ~0.4 s for a GL canvas on a real GPU) runs only once
+// the host has painted without the tab, so the window never shows a
+// half-taken-apart state for that long (#1349). Paint-driven, not
+// Update()-driven, because Update() does nothing on native Wayland.
+struct PendingRelease {
+  wxWindowRef page;
+  wxAuiManager *mgr;
+  wxMenuBar *menubar;
+  bool showFrame;
+  wxSize size;
+};
+std::map<wxFrame*, PendingRelease> s_pending;
+void finishReleases();
+
+// One-shot: the first paint on the host, or a timer for a host that does
+// not paint (minimised, hidden), finishes the waiting releases.
+class ReleaseWaiter : public wxEventFilter
+{
 public:
-  explicit DrawHold(wxWindow *w) : m_w(w)
+  ReleaseWaiter() { m_timer.Bind(wxEVT_TIMER, [](wxTimerEvent&) { finishReleases(); }); }
+  void arm()
   {
-    const char *e = getenv("ECCE_1349_HOLD");
-    m_mode = e ? e : "wx";
-    if (m_mode == "wx") m_w->Freeze();
-#ifdef __WXGTK__
-    else if (m_mode == "gdk") {
-      m_gw = gtk_widget_get_window(m_w->GetHandle());
-      if (m_gw) gdk_window_freeze_updates(m_gw);
-    }
-#endif
+    if (!m_on) { wxEvtHandler::AddFilter(this); m_on = true; }
+    m_timer.StartOnce(100);
   }
-  ~DrawHold()
+  void disarm()
   {
-    if (m_mode == "wx") m_w->Thaw();
-#ifdef __WXGTK__
-    if (m_gw) gdk_window_thaw_updates(m_gw);
-#endif
+    if (m_on) { wxEvtHandler::RemoveFilter(this); m_on = false; }
+    m_timer.Stop();
+  }
+  int FilterEvent(wxEvent& ev) override
+  {
+    if (ev.GetEventType() == wxEVT_PAINT && s_hostFrame && !m_queued) {
+      wxWindow *w = wxDynamicCast(ev.GetEventObject(), wxWindow);
+      if (w && wxGetTopLevelParent(w) == s_hostFrame) {
+        // After this paint has drawn, not inside it.
+        m_queued = true;
+        s_hostFrame->CallAfter([this]() { m_queued = false; finishReleases(); });
+      }
+    }
+    return Event_Skip;
   }
 private:
-  wxWindow *m_w;
-  std::string m_mode;
-#ifdef __WXGTK__
-  GdkWindow *m_gw = 0;
-#endif
+  wxTimer m_timer;
+  bool m_on = false, m_queued = false;
 };
+ReleaseWaiter *s_releaseWaiter = 0;
+
+void finishRelease(wxFrame *tool)
+{
+  auto it = s_pending.find(tool);
+  if (it == s_pending.end()) return;
+  PendingRelease p = it->second;
+  s_pending.erase(it);
+  if (s_pending.empty() && s_releaseWaiter) s_releaseWaiter->disarm();
+  ToolPage *tp = static_cast<ToolPage*>(p.page.get());
+  if (tp) {
+    moveClient(tp->body(), tool, p.mgr);
+    paintMark("mark:moved");
+    tp->giveStatusBar(tool);
+    // Deferred: the release can run from an event still being handled on
+    // this page (ToolPage::TryAfter, a launch step that yields).
+    tp->forgetTool();
+    wxTheApp->ScheduleForDestruction(tp);
+  }
+  if (p.menubar) {
+    tool->SetMenuBar(p.menubar);
+    setMoveToTabsItem(tool, p.menubar, p.showFrame);
+  }
+  if (p.showFrame) {
+    tool->SetClientSize(p.size);
+    tool->Show(true);
+    // The frame does not lay out its status bar again after a reparent.
+    tool->SendSizeEvent();
+    tool->SetStatusBar(tool->GetStatusBar());
+    tool->Raise();
+  }
+}
+
+void finishReleases()
+{
+  while (!s_pending.empty()) finishRelease(s_pending.begin()->first);
+}
 }
 
 void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
 {
+  // A tool destroyed while its reparent waits (Destroy, then the destructor
+  // calls this again): finish it now, the tool needs its windows back.
+  if (wxFrame *f = wxDynamicCast(tlw, wxFrame))
+    if (s_pending.count(f)) { finishRelease(f); return; }
   Tab *t = findTool(tlw);
   if (!t || !t->page) return;
   // The host went first (an exception ended the main loop, #1119): the
@@ -1439,13 +1502,7 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   }
   wxFrame *tool = t->tool;
   wxWindow *page = t->page;
-  wxSize size = page->GetSize();
   int idx = s_book->GetPageIndex(page);
-  wxStopWatch relClock;
-  auto lap = [&](const char *what) {
-    if (getenv("ECCE_TIMING"))
-      fprintf(stderr, "ECCE_TIMING release %s %ld ms\n", what, relClock.Time());
-  };
   // Bring the tab that stays to the front before this one is taken apart,
   // or the window shows a blank page for a few frames on each close
   // (#1210). No Freeze across an event loop turn: on GTK the frozen frame
@@ -1453,29 +1510,16 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   if (idx != wxNOT_FOUND && idx == s_book->GetSelection() &&
       s_book->GetPageCount() > 1)
     s_book->SetSelection(idx > 0 ? idx - 1 : 1);
-  lap("selected");
   // The tab's menu bar leaves the main window first.
   if (s_hostFrame->wxFrame::GetMenuBar() == t->menubar)
     putBar(!t->pinned && mainTab() ? mainTab()->menubar : 0);
   else
     detachWindowMenu(t->menubar);
   t->page = 0;
-  ToolPage *tp = static_cast<ToolPage*>(page);
   paintMark("mark:release-begin");
-  // Drop the tab and draw the bar and the remaining page before the
-  // expensive reparent: the reparent of a GL canvas can block the main loop
-  // for ~0.4 s on a real GPU (#1349).
-  const bool oldOrder = getenv("ECCE_1349_HOLD") &&
-                        std::string(getenv("ECCE_1349_HOLD")) == "old";
-  if (oldOrder) {
-    moveClient(tp->body(), tool, t->mgr);
-    paintMark("mark:moved");
-  }
-  tp->Hide();
-  if (idx != wxNOT_FOUND) {
-    DrawHold hold(s_hostFrame);
-    s_book->RemovePage(idx);
-  }
+  PendingRelease pending{page, t->mgr, t->menubar, showFrame, page->GetSize()};
+  page->Hide();
+  if (idx != wxNOT_FOUND) s_book->RemovePage(idx);
   paintMark("mark:removed");
   // Closing the last tool tab could leave the notebook with no selection,
   // so nothing showed the Organizer's page again: its desk stayed blank
@@ -1485,38 +1529,18 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     wxWindow *shown = s_book->GetPage(s_book->GetSelection());
     if (shown && !shown->IsShown()) shown->Show();
     s_book->Refresh();
+    // On X11 RemovePage has already drawn the notebook's area empty: draw
+    // the remaining page now rather than at the next loop turn.
     s_hostFrame->Update();
   }
-  lap("painted");
   paintMark("mark:painted");
-  if (!oldOrder) {
-  moveClient(tp->body(), tool, t->mgr);
-  lap("moveClient");
-  paintMark("mark:moved");
-  }
-  tp->giveStatusBar(tool);
-  // Deferred: release() can run from an event still being handled on this
-  // page (ToolPage::TryAfter, a launch step that yields).
-  tp->forgetTool();
-  wxTheApp->ScheduleForDestruction(tp);
-  paintMark("mark:deleted");
   placeMenus(activeTab());
-  if (t->menubar) {
-    tool->SetMenuBar(t->menubar);
-    setMoveToTabsItem(tool, t->menubar, showFrame);
-  }
-  if (showFrame) {
-    tool->SetClientSize(size);
-    tool->Show(true);
-    // The frame does not lay out its status bar again after a reparent.
-    tool->SendSizeEvent();
-    tool->SetStatusBar(tool->GetStatusBar());
-    tool->Raise();
-  } else {
-    // The tool is being destroyed.
+  if (!showFrame)
     for (size_t i = 0; i < tabs().size(); i++)
       if (tabs()[i].tool == tool) { tabs().erase(tabs().begin() + i); break; }
-  }
+  s_pending[tool] = pending;
+  if (!s_releaseWaiter) s_releaseWaiter = new ReleaseWaiter;
+  s_releaseWaiter->arm();
 }
 
 
