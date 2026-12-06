@@ -23,3 +23,12 @@ dates in .ecce-meta and `stored/stamp` (same FNV-1a as StoredCalcCopy::stampOf;
 a wrong stamp makes the GUI re-parse silently and the run arm is lost).
 The deck is the stored one with only num_modes/energy_range edited, so box and
 seed (7) stay.
+
+A run made on an offload host leaves that host in what ships, in three places
+preparse's own patterns miss: the calculation and the job cache sit *beside*
+ECCE_HOME (`<session root>/localdata/...`, `<session root>/tmp/ecce_...`), not
+under it, so mapping the home prefix alone leaves halves like
+`<ecce><rundir>`; the run log names the client host; and the .out names the
+`ecce-pdbqt` the run was handed, which is a build tree. `install` neutralises
+all three. After a regeneration, grep the set for `/home/`, the build host's
+name and `<ecce>&lt;rundir&gt;` before committing.
