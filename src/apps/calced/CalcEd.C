@@ -1455,6 +1455,10 @@ wxString CalcEd::setupCommand(const wxString& arg)
     }
     delete msg;
     return "sent";
+  } else if (arg == "launch button") {
+    // The editor's own Launch button, as a click would run it.
+    wxCommandEvent click(wxEVT_BUTTON, 0);
+    OnButtonCalcedLaunchClick(click);
   } else if (arg == "launch" || arg == "launch info" || arg == "launch go") {
     if (arg != "launch info" && p_iCalc &&
         p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED)

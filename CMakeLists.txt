@@ -4269,6 +4269,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_launch_tabs_free PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The editor's Launch button launches again after a failed launch (#1391).
+  add_test(NAME apps_launch_button_after_failure
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/launch_button_after_failure_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_launch_button_after_failure PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # The release workflow scripts W1-W6 (wiki Release-9.6.0) in one run;
   # launches real jobs, so label long.
   add_test(NAME releaseround

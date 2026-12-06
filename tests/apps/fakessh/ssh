@@ -35,6 +35,13 @@ case $mode in
        *) rm -f "$master"; exit 0 ;;
      esac ;;
 esac
+# FAKE_SSH_FAIL_FILE present: every connection fails, and each attempt is
+# appended to $FAKE_SSH_ATTEMPTS, so a test can count launches that failed.
+if [ -n "$FAKE_SSH_FAIL_FILE" ] && [ -e "$FAKE_SSH_FAIL_FILE" ]; then
+  [ -n "$FAKE_SSH_ATTEMPTS" ] && echo "$mode $host" >> "$FAKE_SSH_ATTEMPTS"
+  echo "ssh: connect to host $host port 22: Connection timed out" >&2
+  exit 255
+fi
 if [ -n "$FAKE_SSH_PASSWORD" ] && [ ! -e "$master" ]; then
   if [ $batch = yes ]; then
     echo "$who: Permission denied (publickey,password)." >&2
