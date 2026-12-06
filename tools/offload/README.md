@@ -4,7 +4,7 @@ Full builds and `tests/teaching` take long enough to overload the developer
 machine. `run-offload.sh` runs them on NerdEgg, or on whichever of the user's two
 desktops (niobium, beryllium) is not in use.
 
-    tools/offload/run-offload.sh [--host nerdegg|niobium|beryllium|radium|auto] <git ref> <command> [args]
+    tools/offload/run-offload.sh [--host nerdegg|niobium|beryllium|radium|raman|auto] <git ref> <command> [args]
 
 `<git ref>` is a branch, `origin/<branch>` or a commit that is **already
 pushed to GitHub**: the host fetches from GitHub, not from this machine.
@@ -49,7 +49,7 @@ exit status is the command's (77 is SKIP); `apptest` with no `*.py` named fails.
 The `Containerfile` image (`MODE=container`) remains for a host whose system
 is older than the CI's Debian.
 
-Each host keeps its `KEEP` most recent build trees (`conf` in `run-offload.sh`: 3 on NerdEgg and niobium, 4 radium, 12 beryllium; 8-16 GB each) and removes older
+Each host keeps its `KEEP` most recent build trees (`conf` in `run-offload.sh`: 3 on NerdEgg, niobium and raman, 4 radium, 12 beryllium; 8-16 GB each) and removes older
 ones before a job; a job refuses to start with less than 30 GB free. The CPU
 temperatures (`sensors`, package lm-sensors) are logged at the start and end
 of each job. A host that does not answer within 5 s is skipped; if none is
