@@ -107,7 +107,14 @@ def main():
             subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
                            env=display.env(), timeout=120)
     log = result.log or ""
-    check(not result.crashed, "the Organizer did not crash", log)
+    # apps.run only sees a crash before the window or while settling; one
+    # while the commands run shows in the log or in a signal status.
+    died = re.search(r"Segmentation fault|SIGSEGV|SIGABRT|Aborted|"
+                     r"terminate called", log)
+    check(not result.crashed and not died
+          and result.returncode not in (-6, -11),
+          "the Organizer did not crash (returncode %s)" % result.returncode,
+          log[-2000:])
     for l in log.splitlines():
         if any(k in l for k in ("paintlog:",
                                 "ECCE_TEST_ORGANIZER: tabs")):
@@ -167,8 +174,9 @@ def checkClose(name, report):
     # frame drawn while frozen comes out black; a blank one is one colour.
     px = {k: (int(b), int(d)) for k, b, d in
           re.findall(r"([\w-]+):b(\d+)/d(\d+)", report.split(" px=", 1)[-1])}
-    check("release-begin" in px and "end" in px,
-          "%s: pixels captured (%s)" % (name, px))
+    check(all(k in px for k in ("release-begin", "removed", "painted",
+                                "moved", "end")),
+          "%s: pixels captured at every mark (%s)" % (name, px))
     if "release-begin" in px and "end" in px:
         ref = max(px["release-begin"][0], px["end"][0])
         flat = max(px["release-begin"][1], px["end"][1])

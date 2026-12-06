@@ -7,7 +7,6 @@
 #include <wx/utils.h>
 #include <wx/stopwatch.h>
 #include <wx/timer.h>
-#include <wx/wupdlock.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -1463,7 +1462,7 @@ public:
   int FilterEvent(wxEvent& ev) override
   {
     // The app's idle event comes just before wx deletes the frames scheduled
-    // for it: a waiting tool must keep its frame until its windows are back.
+    // for it: a tool about to be deleted must get its windows back first.
     if (ev.GetEventType() == wxEVT_IDLE && ev.GetEventObject() == wxTheApp)
       holdDeletions();
     if (ev.GetEventType() == wxEVT_PAINT && s_hostFrame && !m_queued) {
@@ -1494,6 +1493,10 @@ void finishRelease(wxFrame *tool)
     moveClient(tp->body(), tool, p.mgr);
     paintMark("mark:moved");
     tp->giveStatusBar(tool);
+    // The side panel holds windows of the tool (the Set-up area) whose
+    // destroy handlers use it; the tool may be deleted before the page, so
+    // a closed tab's side windows go now, as DeletePage used to take them.
+    if (!p.showFrame && tp->side()) tp->side()->DestroyChildren();
     // Deferred: the release can run from an event still being handled on
     // this page (ToolPage::TryAfter, a launch step that yields).
     tp->forgetTool();
@@ -1527,7 +1530,7 @@ void holdDeletions()
   }
   // A tool about to be deleted gets its windows back now. Its frame stays on
   // wxPendingDelete: the close paths read IsScheduledForDestruction as
-  // "already closing", and a held frame would be closed a second time.
+  // "already closing".
   std::vector<wxFrame*> due;
   for (auto& e : s_pending)
     if (wxTheApp->IsScheduledForDestruction(e.first)) due.push_back(e.first);
@@ -1557,6 +1560,7 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   const bool pinned = t->pinned;
   if (pinned) finishReleases();
   int idx = s_book->GetPageIndex(page);
+  paintMark("mark:release-begin");
   HostDrawHold hold;
   // Bring the tab that stays to the front before this one is taken apart,
   // or the window shows a blank page for a few frames on each close
@@ -1571,7 +1575,6 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   else
     detachWindowMenu(t->menubar);
   t->page = 0;
-  paintMark("mark:release-begin");
   PendingRelease pending{page, t->mgr, t->menubar, showFrame, page->GetSize()};
   page->Hide();
   if (idx != wxNOT_FOUND) s_book->RemovePage(idx);
@@ -1656,6 +1659,7 @@ PaintLog *s_paintLog = 0;
 // pixels and of the most common colour (a blank window is one colour).
 wxString screenStats()
 {
+  if (!s_hostFrame) return "none";
   wxSize sz = s_hostFrame->GetClientSize();
   if (sz.x <= 0 || sz.y <= 0) return "none";
   wxPoint org = s_hostFrame->ClientToScreen(wxPoint(0, 0));
@@ -1665,6 +1669,10 @@ wxString screenStats()
   GdkPixbuf *pb = gdk_pixbuf_get_from_window(gdk_get_default_root_window(),
                                              org.x, org.y, sz.x, sz.y);
   if (!pb) return "none";
+  // Clipped at the screen edge, the pixbuf can be smaller than asked for.
+  sz.x = std::min(sz.x, gdk_pixbuf_get_width(pb));
+  sz.y = std::min(sz.y, gdk_pixbuf_get_height(pb));
+  if (sz.x <= 0 || sz.y <= 0) { g_object_unref(pb); return "none"; }
   wxImage img(sz.x, sz.y);
   const int stride = gdk_pixbuf_get_rowstride(pb),
             nch = gdk_pixbuf_get_n_channels(pb);

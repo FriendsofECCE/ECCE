@@ -618,7 +618,7 @@ to see what reaches the screen while a tab opens or closes;
 `tests/apps/one_process_test.py --1210-only` runs it for a Viewer tab.
 The reply also carries `blank=N` (paints while the notebook had no shown
 page; each such paint is preceded by a `blank:sel=N/pages=N/shown=none|hidden`
-entry saying what the notebook showed), each entry a `+<ms>` stamp, and
+entry saying what the notebook showed), each entry a `+<ms>ms` stamp, and
 `mark:*` entries from `ToolTabs::release()` (#1349). `paintlog on pixels`
 also reads the main window's client area back from the X server at each
 mark and when the log is read: the reply ends with
