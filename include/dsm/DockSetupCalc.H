@@ -23,7 +23,8 @@ std::string storeStructure(const EcceURL& folder, const std::string& stem,
 
 /// A PDB holding a protein and a plausible ligand, split with the library rule that
 /// ai.vina and ecce-docksplit use.  found=false (and why) when it does not.
-struct Complex { bool found = false; std::string receptorPdb, ligandPdb, why; };
+struct Complex { bool found = false; std::string receptorPdb, ligandPdb, why;
+                 std::vector<std::string> warnings; };
 Complex splitComplex(const std::string& pdbPath);
 
 struct Made { bool ok = false; std::string url, summary, why, ligandAtoms; };

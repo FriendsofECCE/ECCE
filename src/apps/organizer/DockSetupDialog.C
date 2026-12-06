@@ -17,6 +17,7 @@
 #include "dsm/ChemistryTask.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/Series.H"
+#include "tdat/CifIO.H"
 #include "tdat/DockFragmentIO.H"
 #include "tdat/FragUtil.H"
 #include "tdat/DockSetup.H"
@@ -125,8 +126,7 @@ void DockSetupDialog::fail(const std::string& why)
 
 bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why)
 {
-  std::string ext = path.substr(path.find_last_of('.') == std::string::npos
-                                ? path.size() : path.find_last_of('.') + 1);
+  std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Upper().utf8_str().data();
   for (char& c : ext) c = (char)toupper((unsigned char)c);
   // One reader for every format the Builder's File > Open takes: FragUtil::load
   // sends a PDB to restorePDB for its residues (#1383) and the rest to
@@ -138,7 +138,22 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   // the Builder asks because a hand-written one may be in bohr.
   FragUtil util(&frag);
   if (util.load(in, ext, 1.0, false) && frag.numAtoms() > 0) return true;
-  if (!DockFragmentIO::lastError().empty()) why = DockFragmentIO::lastError();
+  // DockFragmentIO clears its error only in read(), so it speaks for this file only
+  // when it is a format it handles.
+  const bool fragIO = DockFragmentIO::canRead(ext) || DockFragmentIO::isNative(ext);
+  if (ext == "CIF") {
+    if (!CifIO::lastError().empty()) why = CifIO::lastError();
+    std::ifstream again(path.c_str());
+    std::string ln;
+    while (std::getline(again, ln))
+      if (ln.find("_atom_site.Cartn_x") != std::string::npos) {
+        why = path + " is a PDBx/mmCIF file, which ECCE does not read. Download the same "
+              "entry in PDB format from the RCSB and open that instead.";
+        break;
+      }
+    if (!why.empty()) return false;
+  }
+  if (fragIO && !DockFragmentIO::lastError().empty()) why = DockFragmentIO::lastError();
   else why = "no atoms could be read from " + path +
              " (the ." + ext + " format may not be one ECCE reads)";
   return false;
@@ -171,9 +186,17 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
       int ans = wxID_NO;
       if (p_splitAnswer == "yes") ans = wxID_YES;
       else if (p_splitAnswer.empty()) {
-        wxMessageDialog q(this, _("This file holds a protein and a ligand. Use them as "
-                                  "receptor and ligand?"), _("Docking set-up"),
-                          wxYES_NO | wxYES_DEFAULT);
+        // The warnings name the ligand that was chosen; "no ligand at all" means the
+        // choice is probably wrong, so Yes is not the default then.
+        wxString msg = _("This file holds a protein and a ligand.");
+        bool doubtful = false;
+        for (const std::string& w : c.warnings) {
+          msg += "\n\n" + wxString::FromUTF8(w.c_str());
+          if (w.find("no ligand at all") != std::string::npos) doubtful = true;
+        }
+        msg += "\n\n" + _("Use them as receptor and ligand?");
+        wxMessageDialog q(this, msg, _("Docking set-up"),
+                          wxYES_NO | (doubtful ? wxNO_DEFAULT : wxYES_DEFAULT));
         ans = q.ShowModal();
       }
       if (ans == wxID_YES) {
