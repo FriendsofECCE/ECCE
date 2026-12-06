@@ -1050,7 +1050,11 @@ void ToolTabs::setHost(wxFrame *host)
   routeMenus(host);
   // The notebook goes with the host; nothing may reach it afterwards.
   host->Bind(wxEVT_DESTROY, [host](wxWindowDestroyEvent& ev) {
-    if (ev.GetEventObject() == host) { s_hostFrame = 0; s_book = 0; }
+    if (ev.GetEventObject() == host) {
+      finishReleases();
+      s_hostFrame = 0;
+      s_book = 0;
+    }
     ev.Skip();
   });
   // After the Organizer's own activate handler, which acts as Organizer.
@@ -1404,6 +1408,7 @@ struct PendingRelease {
   wxMenuBar *menubar;
   bool showFrame;
   wxSize size;
+  bool heldDeletion = false;   // taken off wxPendingDelete until finished
 };
 std::map<wxFrame*, PendingRelease> s_pending;
 
@@ -1436,6 +1441,7 @@ private:
 #endif
 };
 void finishReleases();
+void holdDeletions();
 
 // One-shot: the first paint on the host, or a timer for a host that does
 // not paint (minimised, hidden), finishes the waiting releases.
@@ -1455,6 +1461,10 @@ public:
   }
   int FilterEvent(wxEvent& ev) override
   {
+    // The app's idle event comes just before wx deletes the frames scheduled
+    // for it: a waiting tool must keep its frame until its windows are back.
+    if (ev.GetEventType() == wxEVT_IDLE && ev.GetEventObject() == wxTheApp)
+      holdDeletions();
     if (ev.GetEventType() == wxEVT_PAINT && s_hostFrame && !m_queued) {
       wxWindow *w = wxDynamicCast(ev.GetEventObject(), wxWindow);
       if (w && wxGetTopLevelParent(w) == s_hostFrame) {
@@ -1492,6 +1502,7 @@ void finishRelease(wxFrame *tool)
     tool->SetMenuBar(p.menubar);
     setMoveToTabsItem(tool, p.menubar, p.showFrame);
   }
+  if (p.heldDeletion) wxTheApp->ScheduleForDestruction(tool);
   if (p.showFrame) {
     tool->SetClientSize(p.size);
     tool->Show(true);
@@ -1505,6 +1516,20 @@ void finishRelease(wxFrame *tool)
 void finishReleases()
 {
   while (!s_pending.empty()) finishRelease(s_pending.begin()->first);
+}
+
+void holdDeletions()
+{
+  // The host going too takes the waiting pages with it: finish now.
+  if (!s_hostFrame || wxTheApp->IsScheduledForDestruction(s_hostFrame)) {
+    finishReleases();
+    return;
+  }
+  for (auto& e : s_pending)
+    if (wxTheApp->IsScheduledForDestruction(e.first)) {
+      wxPendingDelete.DeleteObject(e.first);
+      e.second.heldDeletion = true;
+    }
 }
 }
 
@@ -1526,6 +1551,9 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   }
   wxFrame *tool = t->tool;
   wxWindow *page = t->page;
+  // The Organizer goes at quit, just before the host: nothing may wait then.
+  const bool pinned = t->pinned;
+  if (pinned) finishReleases();
   int idx = s_book->GetPageIndex(page);
   HostDrawHold hold;
   // Bring the tab that stays to the front before this one is taken apart,
@@ -1567,6 +1595,12 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     for (size_t i = 0; i < tabs().size(); i++)
       if (tabs()[i].tool == tool) { tabs().erase(tabs().begin() + i); break; }
   s_pending[tool] = pending;
+  // Open in Window, and the Organizer at quit, finish at once: the frame
+  // must be up when the caller goes on (the host has drawn by now on X11).
+  if (showFrame || pinned) {
+    finishRelease(tool);
+    return;
+  }
   if (!s_releaseWaiter) s_releaseWaiter = new ReleaseWaiter;
   s_releaseWaiter->arm();
 }
