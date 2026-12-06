@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
 <tsvector name="POSESCORE" rowLabel="Geometry Step" rows="1" units="kcal/mol">
 
-  <step number="1">-8.424</step>
-  <step number="2">-8.159</step>
+  <step number="1">-8.463</step>
+  <step number="2">-8.181</step>
+  <step number="3">-7.635</step>
+  <step number="4">-7.026</step>
+  <step number="5">-6.973</step>
 
 </tsvector>
