@@ -172,7 +172,10 @@ def install(out):
         if not os.path.exists(outs):
             raise SystemExit("no run staged for " + name)
         home = open(os.path.join(src, "ECCE_HOME")).read().strip()
+        # results.h5 holds the same poses again: leaving it behind makes the
+        # stored copy disagree with its own .out, which the examples test sees.
         for sub in ("Outputs/vina.vinaout", "Outputs/eccejobstorelog.ecce_run_log",
+                    "Outputs/results.h5",
                     "Props/POSESCORE", "Props/GEOMTRACE"):
             shutil.copy(os.path.join(src, sub), os.path.join(stored, sub))
         shutil.copy(outs, os.path.join(setDir, name + ".out"))
