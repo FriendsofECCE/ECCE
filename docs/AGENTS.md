@@ -195,6 +195,8 @@ stored examples, non-UTF-8 values, diagnostics and failure status.
 `--capture-perl DIR --golden FILE` captures answers from the original Perl;
 `--artifacts DIR` keeps every file and stream in fresh case directories.
 
+The shipped Docking examples are regenerated with `tools/examples/redo_docking.py run --build BUILD --out STAGE` (real Launch through the test harness; needs vina and a built tree) and `install --out STAGE` (merges the result and rewrites `stored/stamp`). Never run `tools/examples/preparse.py` on docking: its `stored/` copy is a launched run.
+
 ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
 `tests/parsers/{fixtures,expected}/ai-orca.json`. Run
 `ctest --test-dir build-cmake -R '^parsers_ai_(orca|cpfrag)$' --output-on-failure`.
