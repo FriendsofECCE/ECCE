@@ -1324,6 +1324,10 @@ em dash and `why` says which. `poses contacts <rank>` prints
 (#1295): it has none, so polar receptor hydrogens were placed on a copy for this
 analysis only (the calculation and poses are never changed) and the status text
 says "hydrogens added for this analysis"; ligand N-H donors are not judged then.
+When the stored structure carries no residue information at all -- a molecule
+saved without its PDB records -- the Contacts column is an em dash and the
+status is `no residue could be named: the stored structure carries no residue
+information` rather than `labelled=0 of 0 contacting` (#1414).
 `no`: none present and none could be placed; the status text gives the reason.
 `sbmin=<d>|none` (#1295): the shortest distance in A from a charged ligand atom to an oppositely charged receptor atom, so `saltbridges=0` with `sbmin` above 4.0 is a pose that does not touch, not a miss. `saltbridges=<n>|unjudged` (#1295): a receptor Asp/Glu O or Lys NZ / Arg NE,NH1,NH2
 within 4.0 A of an oppositely charged ligand atom is marked `+` in `residues=`.

@@ -84,6 +84,9 @@ struct Result {
   std::string saltBridgeNote;    ///< why NotJudged
   double saltBridgeMin = -1;     ///< shortest charged ligand atom to opposite receptor atom, A; -1 none
   std::string unjudgedResidues;  ///< "HEM401, ..." when Judged but some rows were not
+  /// Why not one residue could be named: the structure carries no residue information
+  /// at all (#1414).  Empty when it does, and "no contact" then means what it says.
+  std::string residueNote;
 };
 
 constexpr double kSaltBridgeDistance = 4.0;  ///< charged receptor atom to opposite ligand atom, Angstrom

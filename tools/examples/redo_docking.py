@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Regenerate the shipped Docking examples with more poses (#1348).
 
-    tools/examples/redo_docking.py run     --build BUILD --out STAGE
-    tools/examples/redo_docking.py install --out STAGE
+    tools/examples/redo_docking.py run       --build BUILD --out STAGE
+    tools/examples/redo_docking.py install   --out STAGE
+    tools/examples/redo_docking.py structure --build BUILD
 
 `run` needs a built tree (BUILD, with an installable ecce-pdbqt), vina on PATH
 and no real HOME: it uses the launch-test harness, so every example is made
@@ -41,6 +42,12 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
 
 NUM_MODES, ENERGY_RANGE = "5", "6"
+#  The complex each example was built from.  `structure` reads these through
+#  the PDB path, so the stored molecule keeps its residues: without them the
+#  Poses panel can name no contacting residue at all (#1414).
+FIXTURES = {"ache_huprine": "1e66-complex.pdb",
+            "hiv_protease_xk263": "1hvr-complex.pdb",
+            "mpro_nirmatrelvir": "7rfw-complex.pdb"}
 #  Run-dependent keys of the top-level .ecce-meta taken from the new run.
 RUN_KEYS = ("completiondate", "creationdate", "startdate", "submitdate",
             "job_jobid", "progress", "state", "createdWith", "currentVersion")
@@ -116,6 +123,78 @@ def run(build, out):
             shutil.copytree(calc, dst, symlinks=True)
             open(os.path.join(dst, "ECCE_HOME"), "w").write(s.home)
             harness.say("staged " + dst)
+    finally:
+        s.stop()
+
+
+def atomsOf(mvm):
+    """[(symbol, x, y, z)] of an MVM's atom_list, rounded to the written digits."""
+    out = []
+    for line in mvm.split("atom_list: \n", 1)[1].splitlines():
+        f = line.split()
+        if len(f) != 4:
+            break
+        out.append((f[0], round(float(f[1]), 3), round(float(f[2]), 3),
+                    round(float(f[3]), 3)))
+    return out
+
+
+def everyConformer(src, dst):
+    """A copy of the PDB with the altLoc column blank, written to dst.
+
+    The stored molecules hold every alternate location (1E66 keeps both of its
+    115-atom pairs), while the PDB reader keeps the blank one alone.  The poses
+    are indexed by atom order, so the molecule has to come back atom for atom;
+    blanking column 17 asks for exactly that and changes nothing for a file
+    without alternates.
+    """
+    with open(dst, "w") as h:
+        for l in open(src, errors="surrogateescape"):
+            if l.startswith(("ATOM  ", "HETATM")) and len(l) > 16:
+                l = l[:16] + " " + l[17:]
+            h.write(l)
+    return dst
+
+
+def structure(build):
+    """Rewrite each example's stored molecule from its PDB, residues and all.
+
+    The poses are indexed by atom order, so the new molecule must be the old
+    one atom for atom: this refuses to install anything else.  The stamp covers
+    the .out alone, so it does not change.
+    """
+    import harness
+    harness.prerequisites(build, ())
+    s = harness.Session(build, "vina-structure", {}, local=True)
+    work = os.path.join(s.state, "decks")
+    os.makedirs(work, exist_ok=True)
+    try:
+        if not s.services(True):
+            raise SystemExit("services did not come up")
+        for setDir, name in examples():
+            fixture = everyConformer(
+                os.path.join(REPO, "tests", "dock", "fixtures", FIXTURES[name]),
+                os.path.join(work, FIXTURES[name]))
+            stored = os.path.join(setDir, "stored", name)
+            old = os.path.join(stored, "Parameters", "chemsys.mvm")
+            deck = os.path.join(work, name + ".vinain")
+            shutil.copy(os.path.join(stored, "Inputs", "vina.vinain"), deck)
+            url, text = s.create(name, "vina_es", deck, "vina.vinain", work,
+                                 extra=("code=Vina", "pdb=" + fixture))
+            if url is None:
+                raise SystemExit(text)
+            calc = url[len("file://"):] if url.startswith("file://") else url
+            new = os.path.join(calc.rstrip("/"), "Parameters", "chemsys.mvm")
+            a, b = atomsOf(open(old).read()), atomsOf(open(new).read())
+            if a != b:
+                raise SystemExit("%s: %s does not match the stored molecule "
+                                 "(%d atoms against %d)" % (name, FIXTURES[name],
+                                                            len(b), len(a)))
+            text = open(new).read()
+            if "pdb_list" not in text:
+                raise SystemExit("%s: the new molecule has no residues" % name)
+            shutil.copy(new, old)
+            print("%s: %d atoms, residues from %s" % (name, len(b), FIXTURES[name]))
     finally:
         s.stop()
 
@@ -202,10 +281,15 @@ def install(out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("mode", choices=("run", "install"))
+    ap.add_argument("mode", choices=("run", "install", "structure"))
     ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out")
     args = ap.parse_args()
+    if args.mode == "structure":
+        structure(os.path.abspath(args.build))
+        return
+    if not args.out:
+        raise SystemExit("--out is required for " + args.mode)
     if args.mode == "run":
         run(os.path.abspath(args.build), os.path.abspath(args.out))
     else:
