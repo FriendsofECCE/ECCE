@@ -43,24 +43,31 @@ def encoded(data):
     return base64.b64encode(data).decode('ascii')
 
 
-def diverged(want, applied):
-    """Apply the declared improvements to one golden case."""
+def diverged(case, want, applied):
+    """Apply the declared improvements to one golden case. Only the entries of
+    that case's own stage are tried, so a rule cannot patch -- or be counted as
+    matched by -- a stage whose generator does not carry it."""
     files = {}
     for name, (data, mode) in want['files'].items():
         raw = base64.b64decode(data)
-        for index, (_, before, after) in enumerate(DIVERGENCES):
-            if before in raw:
+        for index, (stage, before, after) in enumerate(DIVERGENCES):
+            if stage == case['stage'] and before in raw:
                 raw = raw.replace(before, after)
                 applied.add(index)
         files[name] = [encoded(raw), mode]
     return dict(want, files=files)
 
 
-def fixtures(directory):
-    """Files under directory, skipping scratch/hidden directories: a left-over
-    gitignored run directory must not join the inventory and fail every run."""
+def fixtures(directory, named=None):
+    """Files under directory, skipping anything hidden: a left-over gitignored
+    run directory or editor scratch file must not join the inventory and fail
+    every run before a case has run. `named` keeps one hidden file name, for
+    the .ecce-meta scan."""
     for path in sorted(directory.rglob('*')):
-        if any(part.startswith('.') for part in path.relative_to(directory).parts[:-1]):
+        parts = path.relative_to(directory).parts
+        if any(part.startswith('.') for part in parts[:-1]):
+            continue
+        if parts[-1].startswith('.') and parts[-1] != named:
             continue
         yield path
 
@@ -160,7 +167,7 @@ def cases(stage='ABC'):
     # Stored examples deliberately scrub volatile launch resources to zero/empty.
     # Keep those values, and use the explicit zero-node case as an error input.
     stored = 0
-    for meta in fixtures(REPO/'data/client/examples'):
+    for meta in fixtures(REPO/'data/client/examples', '.ecce-meta'):
         if meta.name != '.ecce-meta':
             continue
         props = {}
@@ -230,7 +237,7 @@ def cases(stage='ABC'):
     for code,runner in [('xTB','ecce-confsearch'),('MLP','ecce-mlp')]:
         for label,data in [('empty',b''),('no-lf',b'raw'),('raw',b'\xff\xc2\xa0raw\n'),('missing',None)]:
             badd(code+'-runner-'+label,code,files={'home/scripts/'+runner:data})
-    for meta in fixtures(REPO/'data/client/examples'):
+    for meta in fixtures(REPO/'data/client/examples', '.ecce-meta'):
         if meta.name != '.ecce-meta':
             continue
         props = {}
@@ -313,7 +320,7 @@ def cases(stage='ABC'):
             cadd('cp2k-suffix-'+repr(suffix)+'-'+n+'-'+k,'CP2K',extra=['-n '+n,'-K '+k],config=('CP2K: /codes/cp2k.'+suffix+'\n').encode())
     for path in ('ordinary.pwin', "quote'input.pwin", '~/input file.pwin', 'raw-\xff.pwin'):
         cadd('qe-input-'+str(len(result)),extra=['-i '+path])
-    for meta in fixtures(REPO/'data/client/examples'):
+    for meta in fixtures(REPO/'data/client/examples', '.ecce-meta'):
         if meta.name != '.ecce-meta':
             continue
         props = {}
@@ -418,6 +425,9 @@ def main():
             raise RuntimeError('Perl oracle is not the frozen origin/main blob: '+blob)
     if args.record and args.only and golden in [GOLDEN.with_name('gensub_stage_'+stage.lower()+'.json') for stage in 'ABC']:
         raise RuntimeError('A partial capture needs a separate --golden file')
+    for stage, before, _ in DIVERGENCES:
+        if stage not in ('A','B','C'):
+            raise RuntimeError('A divergence names one stage A, B or C: '+repr(stage))
     started = time.monotonic()
     os.umask(0o022)
     allcases=[c for c in cases(args.stage) if args.only in c['name']]
@@ -462,8 +472,10 @@ def main():
             want=oracle if args.record else expected.get(case['name'])
             if oracle is not None and not args.record and oracle != want:
                 failures.append(case['name']+' ORACLE differs from frozen golden')
-            if want is not None and not args.record:
-                want=diverged(want,applied)
+            # The golden written by --record stays pure Perl (actual[] below takes
+            # the oracle itself); only the comparison sees the improvements.
+            if want is not None:
+                want=diverged(case,want,applied)
             if got != want:
                 failures.append(case['name'])
                 print('FAIL '+case['name'])
