@@ -20,6 +20,13 @@ to anonymous clients only. Things that fail silently:
   `GatewayApp::OnInit` subscribes after `checkUser()` for that reason.
   The broker file's `user=` is ignored for TCP. A Unix-socket broker is
   anonymous and needs none.
+- **Remote startup when DAV reads are anonymous.** The gateway's startup
+  `HEAD`/`OPTIONS` checks may succeed without an HTTP challenge, so in
+  `-remote` mode it asks for the data server login if the session credential
+  store is still empty. It seeds that session-scoped cache before the first
+  broker subscription; the TCP broker validates the password against the
+  data server account list. The password is not written to configuration or
+  remembered between sessions.
 - **Accounts, central server (mode 2).** The broker loads
   `server/ecce_users_auth.so` (`src/mqttauth`, mosquitto plugin API v5,
   `MOSQ_EVT_BASIC_AUTH`) with `plugin_opt_users_file` set to the data
