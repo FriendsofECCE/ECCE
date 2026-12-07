@@ -2068,7 +2068,7 @@ bool ToolTabs::testCommand(const wxString& cmd, const wxString& arg,
   } else if (cmd == "dialoginfo") {
     outcome = s_dialogResult;
   } else if (cmd == "layout") {
-    // "layout show": the stored setting; "layout small|normal|wide" chooses
+    // "layout show": the stored setting; "layout small|normal|wide|windowed" chooses
     // a preset; "layout KEY=tab|window" edits one row (then Custom).
     wxString a = arg.Strip(wxString::both);
     if (a == "show") a.clear();
