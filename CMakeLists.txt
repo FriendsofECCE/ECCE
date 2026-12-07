@@ -4465,6 +4465,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_viewer_button_states PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The Poses panel says why it is empty (#1407).
+  add_test(NAME apps_poses_empty
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/poses_empty_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_poses_empty PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Out of contact and the folding Progress box (#284): state icons, the
   # greyed box and its actions, the amber table cell, the remembered fold.
   add_test(NAME apps_progress_contact

@@ -74,6 +74,7 @@ using std::vector;
 #include <wx/radiobut.h>
 #include "dsm/DavCalculation.H"
 #include "dsm/ICalculation.H"
+#include "EnsemblePropertyPanel.H"
 #include "dsm/JCode.H"
 #include "GeomConstraintsDialog.H"
 #include "tdat/ShapeData.H"
@@ -6926,6 +6927,17 @@ void Builder::updatePropertyMenus()
     }
   }
 
+  // A docking, conformer or similar run has its panel before any result
+  // exists, to say why it is empty (isRelevant decides).
+  if (EnsemblePropertyPanel::producesEnsemble(p_calculation)) {
+    const string kindName = EnsemblePropertyPanel::kindFor(
+        dynamic_cast<ICalculation*>(p_calculation)->runtype().name(), false);
+    if (!PropertyPanel::panelExists(urlstr, kindName, this)) {
+      createPropertyPanel(kindName);
+      needUpate = true;
+    }
+  }
+
   // Diffraction is a property of the structure rather than a parsed key.
   if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Diffraction", this)) {
     createPropertyPanel("Diffraction");
@@ -9284,6 +9296,9 @@ void Builder::propertyChanged(const string& urlstr, const string& propName,
   }
 
   if (needUpate) {
+    // So that a panel created as the job finishes reaches the Properties index.
+    refreshColumn();
+    updatePropertyIndex();
     updatePanes();
   }
 }
