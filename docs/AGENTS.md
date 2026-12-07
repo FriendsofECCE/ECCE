@@ -1281,6 +1281,11 @@ For Vina, the line above the table reports the retained count, energy range
 and maximum modes from the stored input deck (settings fallback).
 Builder script `poses note` returns that text; `poses thumb 1 <file.png>`
 saves the cached thumbnail of pose 1 for image checks.
+A docking (or other ensemble) run that has been submitted always has its
+Poses (Conformers, ...) panel; with no members it shows one line instead of
+the table: the run has not finished, it failed or was stopped, or it finished
+with none. `poses status` prints `members=<n> reason=<that line>` (reason empty
+when there are members).
 The Vina Poses table has two more columns (#1294). `poses rmsdinfo` prints
 `reference=yes|no why=<reason> heavy=<n> pose1=<value> ; <rank> <value> ...`:
 the heavy-atom RMSD to the input structure, measured IN PLACE (no fit; atom

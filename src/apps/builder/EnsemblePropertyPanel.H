@@ -48,6 +48,12 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     // The Properties entry name the calculation's ensemble belongs under.
     static std::string kindOf(IPropCalculation *calc);
     static std::string kindFor(const std::string& runtype, bool scored);
+    // A run type that is meant to produce an ensemble (its panel is then
+    // kept, with the reason, while empty).
+    static bool producesEnsemble(IPropCalculation *calc);
+    // Why there are no members ("" when there are), and "members=<n> reason=<text>".
+    std::string emptyReason() const;
+    std::string statusInfo() const;
 
     // "rank | dE | population % | pattern" per row, in the order shown.
     std::vector<std::string> tableRows() const;
@@ -132,6 +138,7 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     void OnTableMotion(wxMouseEvent& event);
 
     void load();
+    void showBody();
     void fillTable();
     void fillPlot();
     void OnRowSelected(wxListEvent& event);
@@ -174,6 +181,7 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     int p_sortCol;
     bool p_sortUp;
     wxStaticText *p_poseNote = nullptr;
+    wxStaticText *p_whyText = nullptr;
     wxListCtrl *p_table;
     wxButton *p_export;
     wxButton *p_newCalcs;

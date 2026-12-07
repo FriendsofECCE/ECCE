@@ -819,6 +819,7 @@ void Builder::OnFindPockets(wxCommandEvent&)
 //    poses rmsdinfo        reference=yes|no why=<reason> heavy=<n> pose1=<value>
 //    poses contacts <rank> labelled=<k> of <m> contacting, hbonds, residues
 //    poses info            rows, the energy label, population, pocket, thumbnails
+//    poses status          members=<n> reason=<why the panel is empty, or nothing>
 //    poses png <file>      the panel's Export .png
 //    poses pocket on|off   the Pocket view box
 string Builder::vinaScriptCommand(const vector<string>& w)
@@ -944,6 +945,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     if (w[1] == "png" && w.size() == 3)
       return en->exportPng(w[2]) ? "ok" : "FAIL: render or write failed";
     if (w[1] == "note") return en->poseNote();
+    if (w[1] == "status") return en->statusInfo();
     if (w[1] == "rmsdinfo") return en->rmsdInfo();
     if (w[1] == "contacts" && w.size() == 3) return en->contactInfo(atoi(w[2].c_str()));
     if (w[1] == "ligand") return en->ligandInfo();
