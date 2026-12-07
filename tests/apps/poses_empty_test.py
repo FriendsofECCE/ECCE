@@ -63,7 +63,7 @@ def run(display):
             calc = makeVina(project, "vina-" + state.lower(), state)
             log = sym.scripted(display, "builder", "ECCE_BUILDER_SCRIPT",
                                ["wait 4000", "poses status", "quit"],
-                               "file://" + calc + "/")
+                               "file://" + calc)
             m = re.search(r"poses status: (.*)", log)
             got = m.group(1) if m else ""
             if want:
