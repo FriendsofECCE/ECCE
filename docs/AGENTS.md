@@ -1302,6 +1302,11 @@ CREST/xTB docking is a run type of xTB.
 The Builder Poses panel shows cached ligand-only thumbnails for docking.
 For Vina, the line above the table reports the retained count, energy range
 and maximum modes from the stored input deck (settings fallback).
+New Calculation from Selected on a pose makes the ligand alone (not the
+receptor), at charge 0 and the multiplicity its electron count allows, and
+says so before it does. `poses newcalc <rank>` prints
+`ligand atoms=<n> of <m> charge=0 multiplicity=<s>` (or `FAIL: <reason>`)
+without creating anything; other ensemble kinds keep the whole structure.
 Builder script `poses note` returns that text; `poses thumb 1 <file.png>`
 saves the cached thumbnail of pose 1 for image checks.
 `poses refnote` returns the note under the table, which states the RMSD

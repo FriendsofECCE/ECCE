@@ -288,6 +288,8 @@ def main():
              "poses select 2",
              "wait 1500",
              "poses refnote",
+             # New Calculation from Selected takes the ligand alone (#1408).
+             "poses newcalc 1",
              "poses thumb 1 " + os.path.join(png, "pose1.png"),
              "shot pocket",
              "poses pocket off",
@@ -403,8 +405,18 @@ def main():
                                     "salt bridges could not be judged (" in con[0]),
                      "salt bridges reported as a count, or unjudged with the reason: " +
                      (con[0][-160:] if con else "absent"))
-        check(ran == (6 if displaced else 7),
-              "all %d pose-table checks ran (%d)" % (6 if displaced else 7, ran))
+        # #1408: a new calculation from a pose is of the ligand alone, with a
+        # charge and multiplicity of its own; the whole complex cannot run.
+        plan = re.findall(r"poses newcalc 1: (.*)", text)
+        made = re.search(r"ligand atoms=(\d+) of (\d+) charge=0 multiplicity=([12])",
+                         plan[0]) if plan else None
+        ligandAtoms = last - first + 1
+        ran += check(bool(made) and int(made.group(1)) == ligandAtoms and
+                     int(made.group(2)) > ligandAtoms,
+                     "a new calculation from pose 1 is the %d ligand atoms alone: %s"
+                     % (ligandAtoms, plan[0] if plan else "absent"))
+        check(ran == (7 if displaced else 8),
+              "all %d pose-table checks ran (%d)" % (7 if displaced else 8, ran))
         check("pocket" in shots, "the window was photographed")
         if "pocket" in shots:
             say("  screenshot: %s" % shots["pocket"])
