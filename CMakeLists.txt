@@ -1395,6 +1395,18 @@ exec \"$ECCE_HOME/bin/ecce-remote-setup\" \"$@\"
 ")
 install(PROGRAMS ${_remote_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT client)
 
+# SSH remote submissions invoke this fixed server-side entry point.  Keep
+# the implementation under ECCE_HOME/bin with the other ECCE programs, while
+# making a stable absolute command available to non-interactive SSH shells.
+set(_jobcontrol_wrapper ${CMAKE_BINARY_DIR}/wrappers/eccejobcontrol)
+file(WRITE ${_jobcontrol_wrapper}
+"#!/bin/bash
+${ECCE_HOME_SH}
+exec \"$ECCE_HOME/bin/eccejobcontrol\" \"$@\"
+")
+install(PROGRAMS ${_jobcontrol_wrapper}
+        DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT server)
+
 # ------------------------------------------------------------------------
 # Install rules. Everything installs under /opt/ecce (see
 # CPACK_PACKAGING_INSTALL_PREFIX below) - the compiled apps still expect

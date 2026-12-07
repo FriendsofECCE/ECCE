@@ -2629,7 +2629,7 @@ bool Launch::remoteSubmit(void)
                     p_controlConnection->commError();
     return false;
   }
-  if (!p_controlConnection->startStream("eccejobcontrol", true)) {
+  if (!p_controlConnection->startStream("/usr/bin/eccejobcontrol", true)) {
     p_lastMessage = p_controlConnection->commError();
     return false;
   }
@@ -2735,7 +2735,7 @@ bool Launch::resumeRemote(TaskJob* task, string& message,
     handled = true;
     return false;
   }
-  if (!connection.startStream("eccejobcontrol", true)) {
+  if (!connection.startStream("/usr/bin/eccejobcontrol", true)) {
     message = connection.commError();
     handled = true;
     return false;
