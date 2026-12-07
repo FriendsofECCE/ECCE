@@ -279,6 +279,11 @@ def main():
              "poses info",
              "poses note",
              "poses ligand",
+             # The note under the table must follow the selection (#1406).
+             "poses select 1",
+             "poses refnote",
+             "poses select 2",
+             "poses refnote",
              "poses thumb 1 " + os.path.join(png, "pose1.png"),
              "shot pocket",
              "poses pocket off",
@@ -315,8 +320,14 @@ def main():
         lig = re.findall(r"poses ligand: (.*)", text)
         check(bool(lig) and lig[-1] == "atoms=%s route=stored field" % ligand,
               "the panel's ligand is the stored Ligand atoms field: " + str(lig))
-        notes = re.findall(r"poses note: (.*)", text)
+        refnotes = re.findall(r"poses refnote: (.*)", text)
         count = infos[-1].count(" ; ") if infos else 0
+        wanted = ["Contacts of pose %d:" % k for k in (1, 2)][:max(1, min(2, count))]
+        check(len(refnotes) >= len(wanted) and
+              all(w in n for w, n in zip(wanted, refnotes)),
+              "the note under the table names the pose selected now (#1406): " +
+              str([n[:60] for n in refnotes]))
+        notes = re.findall(r"poses note: (.*)", text)
         energy_range = re.search(r"^energy_range\s*=\s*(\S+)", deck, re.M).group(1)
         modes = re.search(r"^num_modes\s*=\s*(\S+)", deck, re.M).group(1)
         expected = "%d %s within %s kcal/mol of the best (Vina keeps at most %s)" % (

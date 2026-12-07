@@ -1281,6 +1281,9 @@ For Vina, the line above the table reports the retained count, energy range
 and maximum modes from the stored input deck (settings fallback).
 Builder script `poses note` returns that text; `poses thumb 1 <file.png>`
 saves the cached thumbnail of pose 1 for image checks.
+`poses refnote` returns the note under the table, which states the RMSD
+reference and the contacts of the pose selected now (#1406): it names that
+pose's rank, so it is the check that the note followed `poses select <rank>`.
 The Vina Poses table has two more columns (#1294). `poses rmsdinfo` prints
 `reference=yes|no why=<reason> heavy=<n> pose1=<value> ; <rank> <value> ...`:
 the heavy-atom RMSD to the input structure, measured IN PLACE (no fit; atom

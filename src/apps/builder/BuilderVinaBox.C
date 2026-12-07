@@ -944,6 +944,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     if (w[1] == "png" && w.size() == 3)
       return en->exportPng(w[2]) ? "ok" : "FAIL: render or write failed";
     if (w[1] == "note") return en->poseNote();
+    if (w[1] == "refnote") return en->refNoteText();
     if (w[1] == "rmsdinfo") return en->rmsdInfo();
     if (w[1] == "contacts" && w.size() == 3) return en->contactInfo(atoi(w[2].c_str()));
     if (w[1] == "ligand") return en->ligandInfo();

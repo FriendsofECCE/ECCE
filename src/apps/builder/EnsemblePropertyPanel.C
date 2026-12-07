@@ -546,6 +546,9 @@ void EnsemblePropertyPanel::refresh()
   if (p_poseNote) p_poseNote->SetLabel(wxString::FromUTF8(poseNote().c_str()));
   p_selection.erase(std::remove_if(p_selection.begin(), p_selection.end(),
       [this](int k) { return k > (int)p_members.size(); }), p_selection.end());
+  // A shorter ensemble can leave the remembered rank past the end, and it
+  // indexes the plot and the contact table unchecked.
+  if (p_selRank > (int)p_members.size()) p_selRank = 0;
   fillTable();
   fillPlot();
   p_thumbTimer.Start(20);
@@ -1163,6 +1166,9 @@ void EnsemblePropertyPanel::updateSelection()
   if (p_key) p_key->GetImageList(wxIMAGE_LIST_SMALL)->RemoveAll();
   if (p_selection.empty()) return;
   p_selRank = p_selection.front();
+  // The note names the pose it describes, so it has to follow the selection
+  // even when the steps below bail out.
+  updateRefNote();
   string why;
   int frame = ScanPoint::frame(dynamic_cast<PropertyTask*>(getCalculation()),
                              "c" + std::to_string(p_selRank), why);
@@ -1828,6 +1834,11 @@ string EnsemblePropertyPanel::contactInfo(int rank)
                             ? std::to_string(sb) : string("unjudged")) +
          " sbmin=" + (r.saltBridgeMin < 0 ? string("none") : string(dmin)) +
          " residues=" + contactCell(rank);
+}
+
+string EnsemblePropertyPanel::refNoteText() const
+{
+  return p_refNote ? string(p_refNote->GetLabel().utf8_str()) : string();
 }
 
 void EnsemblePropertyPanel::updateRefNote()

@@ -108,6 +108,8 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::string contactInfo(int rank);
     // "atoms=<ranges> route=<how>" for the ligand the panel uses, for tests.
     std::string ligandInfo();
+    // The note under the table, which names the pose it describes (#1406).
+    std::string refNoteText() const;
 
   protected:
     virtual void initialize();
