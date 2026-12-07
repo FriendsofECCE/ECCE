@@ -4144,6 +4144,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_dock_setup_open PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The calculation Docking set-up makes is drawn with its bonds (#1419).
+  add_test(NAME apps_dock_setup_bonds
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/dock_setup_bonds_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_dock_setup_bonds PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Details pane fills before the slow parts (hook refreshtimes, #1237).
   add_test(NAME apps_refresh_timing
            COMMAND ${PYTHON3_EXECUTABLE}

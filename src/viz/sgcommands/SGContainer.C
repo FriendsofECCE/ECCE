@@ -2258,6 +2258,24 @@ std::map<std::string,int> SGContainer::drawnAtomsByElement() const
 }
 
 
+int SGContainer::drawnBondCount() const
+{
+   int drawn = 0;
+   SGFragment *frag = const_cast<SGContainer*>(this)->getFragment();
+   if (!frag) return 0;
+   const int n = (int)frag->numBonds();
+   for (size_t d = 0; d < p_displays.size(); d++) {
+      const MFVec2i& idx = p_displays[d]->bondIndex;
+      for (int i = 0; i < idx.getNum(); i++) {
+         const SbVec2i v = idx[i];
+         const int count = v[1] == CHEM_DISPLAY_USE_REST_OF_BONDS ? n - v[0] : v[1];
+         for (int b = v[0]; b < v[0] + count && b < n; b++) drawn++;
+      }
+   }
+   return drawn;
+}
+
+
 /**
  * Update mapping of atoms to ChemDisplay nodes.
  */

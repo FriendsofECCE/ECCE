@@ -148,8 +148,7 @@ void DockSetupDialog::fail(const std::string& why)
   Layout();
 }
 
-bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why,
-                                    bool genBonds)
+bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why)
 {
   std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Upper().utf8_str().data();
   for (char& c : ext) c = (char)toupper((unsigned char)c);
@@ -162,12 +161,13 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   // 1.0: an .xyz is taken as angstrom here, as a downloaded structure is;
   // the Builder asks because a hand-written one may be in bohr.
   FragUtil util(&frag);
-  // Bonds only for a ligand: its net charge is read from them, while perceiving
-  // bonds over a whole protein on every file choice would be slow for no use.
+  // Bonds for both halves: without them the receptor is drawn as bare crosses
+  // in the Builder and the Viewer, and nothing downstream puts them back
+  // (#1419).  A ligand's net charge is read from them as well.
   // A PDB goes to restorePDB directly: FragUtil::load cannot say "no unit cell", and a
   // CRYST1 record must not turn an X-ray structure into a periodic crystal.
-  const bool loaded = ext == "PDB" ? frag.restorePDB(in, 1.0, genBonds, 1, " ", true, false, " ", false)
-                                   : util.load(in, ext, 1.0, genBonds);
+  const bool loaded = ext == "PDB" ? frag.restorePDB(in, 1.0, true, 1, " ", true, false, " ", false)
+                                   : util.load(in, ext, 1.0, true);
   if (loaded && frag.numAtoms() > 0) return true;
   // DockFragmentIO clears its error only in read(), so it speaks for this file only
   // when it is a format it handles.
@@ -247,7 +247,7 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
   std::string ext = fn.GetExt().Lower().utf8_str().data();
   std::string why;
   Fragment frag;
-  if (!readStructure(path, frag, why, !receptor)) { fail(why); return false; }
+  if (!readStructure(path, frag, why)) { fail(why); return false; }
   std::string altNote;
   if (ext == "pdb" || ext == "ent") {
     const int alt = alternateConformationAtoms(path);
@@ -285,7 +285,9 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
       if (ans == wxID_YES) {
         Fragment rec, lig;
         std::istringstream rs(c.receptorPdb), ls(c.ligandPdb);
-        if (!rec.restorePDB(rs, 1.0, false, 1, " ", true, false, " ", false) ||
+        // Both halves bonded: a receptor stored without bonds is drawn as bare
+        // crosses and never gets them back (#1419).
+        if (!rec.restorePDB(rs, 1.0, true, 1, " ", true, false, " ", false) ||
             !lig.restorePDB(ls, 1.0, true, 1, " ", true, false, " ", false)) {
           fail("the protein and ligand could not be separated");
           return false;
