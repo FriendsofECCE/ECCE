@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <vector>
 
@@ -375,6 +376,9 @@ public:
     GetSizer()->Detach(sb);
     sb->Reparent(tool);
   }
+  // The page outlives its tool until idle (deferred deletion): stop
+  // forwarding events to a frame that may be gone by then.
+  void forgetTool() { p_tool = 0; }
 protected:
   bool TryAfter(wxEvent& ev) override
   {
@@ -1024,6 +1028,8 @@ ToolTabs::MenuPlacement ToolTabs::menuPlacement()
 }
 
 
+namespace { void finishReleases(); }
+
 void ToolTabs::setHost(wxFrame *host)
 {
   if (s_hostFrame || !host) return;
@@ -1045,7 +1051,11 @@ void ToolTabs::setHost(wxFrame *host)
   routeMenus(host);
   // The notebook goes with the host; nothing may reach it afterwards.
   host->Bind(wxEVT_DESTROY, [host](wxWindowDestroyEvent& ev) {
-    if (ev.GetEventObject() == host) { s_hostFrame = 0; s_book = 0; }
+    if (ev.GetEventObject() == host) {
+      finishReleases();
+      s_hostFrame = 0;
+      s_book = 0;
+    }
     ev.Skip();
   });
   // After the Organizer's own activate handler, which acts as Organizer.
@@ -1193,11 +1203,16 @@ bool ToolTabs::adopt(wxFrame *tool, wxAuiManager *mgr, const wxString& title)
 }
 
 
+namespace {
+wxMenuBar *pendingMenuBar(const wxTopLevelWindow *tool);
+wxWindow *pendingBody(const wxTopLevelWindow *tool);
+}
+
 wxMenuBar *ToolTabs::menuBar(const wxTopLevelWindow *tool, wxMenuBar *own)
 {
   if (own) return own;
   Tab *t = findTool(tool);
-  return t && t->page ? t->menubar : 0;
+  return t && t->page ? t->menubar : pendingMenuBar(tool);
 }
 
 
@@ -1235,7 +1250,8 @@ wxTopLevelWindow *ToolTabs::pageTool(const wxWindow *w)
 wxWindow *ToolTabs::client(const wxTopLevelWindow *tool)
 {
   Tab *t = findTool(tool);
-  return t && t->page ? static_cast<ToolPage*>(t->page)->body() : 0;
+  return t && t->page ? static_cast<ToolPage*>(t->page)->body()
+                      : pendingBody(tool);
 }
 
 
@@ -1385,8 +1401,175 @@ void ToolTabs::contextChanged()
 }
 
 
+namespace {
+void paintMark(const char *what);
+
+// A closed tab's tool waits here with its windows still in the hidden page:
+// the reparent (up to ~0.4 s for a GL canvas on a real GPU) runs only once
+// the host has painted without the tab, so the window never shows a
+// half-taken-apart state for that long (#1349). Paint-driven, not
+// Update()-driven, because Update() does nothing on native Wayland.
+struct PendingRelease {
+  wxWindowRef page;
+  wxAuiManager *mgr;
+  wxMenuBar *menubar;
+  bool showFrame;
+  wxSize size;
+};
+std::map<wxFrame*, PendingRelease> s_pending;
+
+// Until its release finishes, a closed tab's tool still runs queued events
+// and timers that look up its menu bar and windows: they are in the page.
+const PendingRelease *pendingOf(const wxTopLevelWindow *tool)
+{
+  for (auto& e : s_pending)
+    if (e.first == tool) return &e.second;
+  return 0;
+}
+wxMenuBar *pendingMenuBar(const wxTopLevelWindow *tool)
+{
+  const PendingRelease *p = pendingOf(tool);
+  return p ? p->menubar : 0;
+}
+wxWindow *pendingBody(const wxTopLevelWindow *tool)
+{
+  const PendingRelease *p = pendingOf(tool);
+  ToolPage *tp = p ? static_cast<ToolPage*>(p->page.get()) : 0;
+  return tp ? tp->body() : 0;
+}
+
+// Holds the host's drawing while release() rearranges the notebook. The
+// selection change, the menu bar swap and RemovePage each paint the host
+// synchronously on X11, with the new page still hidden or the notebook's
+// area empty; held, the screen keeps the last frame instead. GDK's own
+// freeze, not wxWindow::Freeze: on GTK3 a wx-frozen frame reaches the
+// screen black. Never held across an event loop turn.
+class HostDrawHold {
+public:
+  HostDrawHold()
+  {
+#ifdef __WXGTK__
+    m_w = s_hostFrame ? gtk_widget_get_window(s_hostFrame->GetHandle()) : 0;
+    if (m_w) gdk_window_freeze_updates(m_w);
+#endif
+  }
+  ~HostDrawHold() { release(); }
+  void release()
+  {
+#ifdef __WXGTK__
+    if (m_w) gdk_window_thaw_updates(m_w);
+    m_w = 0;
+#endif
+  }
+private:
+#ifdef __WXGTK__
+  GdkWindow *m_w = 0;
+#endif
+};
+void finishReleases();
+void holdDeletions();
+
+// One-shot: the first paint on the host, or a timer for a host that does
+// not paint (minimised, hidden), finishes the waiting releases.
+class ReleaseWaiter : public wxEventFilter
+{
+public:
+  ReleaseWaiter() { m_timer.Bind(wxEVT_TIMER, [](wxTimerEvent&) { finishReleases(); }); }
+  void arm()
+  {
+    if (!m_on) { wxEvtHandler::AddFilter(this); m_on = true; }
+    m_timer.StartOnce(100);
+  }
+  void disarm()
+  {
+    if (m_on) { wxEvtHandler::RemoveFilter(this); m_on = false; }
+    m_timer.Stop();
+  }
+  int FilterEvent(wxEvent& ev) override
+  {
+    // The app's idle event comes just before wx deletes the frames scheduled
+    // for it: a tool about to be deleted must get its windows back first.
+    if (ev.GetEventType() == wxEVT_IDLE && ev.GetEventObject() == wxTheApp)
+      holdDeletions();
+    if (ev.GetEventType() == wxEVT_PAINT && s_hostFrame && !m_queued) {
+      wxWindow *w = wxDynamicCast(ev.GetEventObject(), wxWindow);
+      if (w && wxGetTopLevelParent(w) == s_hostFrame) {
+        // After this paint has drawn, not inside it.
+        m_queued = true;
+        s_hostFrame->CallAfter([this]() { m_queued = false; finishReleases(); });
+      }
+    }
+    return Event_Skip;
+  }
+private:
+  wxTimer m_timer;
+  bool m_on = false, m_queued = false;
+};
+ReleaseWaiter *s_releaseWaiter = 0;
+
+void finishRelease(wxFrame *tool)
+{
+  auto it = s_pending.find(tool);
+  if (it == s_pending.end()) return;
+  PendingRelease p = it->second;
+  s_pending.erase(it);
+  if (s_pending.empty() && s_releaseWaiter) s_releaseWaiter->disarm();
+  ToolPage *tp = static_cast<ToolPage*>(p.page.get());
+  if (tp) {
+    moveClient(tp->body(), tool, p.mgr);
+    paintMark("mark:moved");
+    tp->giveStatusBar(tool);
+    // The side panel holds windows of the tool (the Set-up area) whose
+    // destroy handlers use it; the tool may be deleted before the page, so
+    // a closed tab's side windows go now, as DeletePage used to take them.
+    if (!p.showFrame && tp->side()) tp->side()->DestroyChildren();
+    // Deferred: the release can run from an event still being handled on
+    // this page (ToolPage::TryAfter, a launch step that yields).
+    tp->forgetTool();
+    wxTheApp->ScheduleForDestruction(tp);
+  }
+  if (p.menubar) {
+    tool->SetMenuBar(p.menubar);
+    setMoveToTabsItem(tool, p.menubar, p.showFrame);
+  }
+  if (p.showFrame) {
+    tool->SetClientSize(p.size);
+    tool->Show(true);
+    // The frame does not lay out its status bar again after a reparent.
+    tool->SendSizeEvent();
+    tool->SetStatusBar(tool->GetStatusBar());
+    tool->Raise();
+  }
+}
+
+void finishReleases()
+{
+  while (!s_pending.empty()) finishRelease(s_pending.begin()->first);
+}
+
+void holdDeletions()
+{
+  // The host going too takes the waiting pages with it: finish now.
+  if (!s_hostFrame || wxTheApp->IsScheduledForDestruction(s_hostFrame)) {
+    finishReleases();
+    return;
+  }
+  // A tool about to be deleted gets its windows back now. Its frame stays on
+  // wxPendingDelete: the close paths read IsScheduledForDestruction as
+  // "already closing".
+  std::vector<wxFrame*> due;
+  for (auto& e : s_pending)
+    if (wxTheApp->IsScheduledForDestruction(e.first)) due.push_back(e.first);
+  for (wxFrame *f : due) finishRelease(f);
+}
+}
+
 void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
 {
+  // A tool destroyed while its reparent waits (Destroy, then the destructor
+  // calls this again): finish it now, the tool needs its windows back.
+  if (wxFrame *f = wxDynamicCast(tlw, wxFrame))
+    if (s_pending.count(f)) { finishRelease(f); return; }
   Tab *t = findTool(tlw);
   if (!t || !t->page) return;
   // The host went first (an exception ended the main loop, #1119): the
@@ -1399,11 +1582,16 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   }
   wxFrame *tool = t->tool;
   wxWindow *page = t->page;
-  wxSize size = page->GetSize();
+  // The Organizer goes at quit, just before the host: nothing may wait then.
+  const bool pinned = t->pinned;
+  if (pinned) finishReleases();
   int idx = s_book->GetPageIndex(page);
+  paintMark("mark:release-begin");
+  HostDrawHold hold;
   // Bring the tab that stays to the front before this one is taken apart,
   // or the window shows a blank page for a few frames on each close
-  // (#1210). No Freeze: on GTK a frozen frame is shown black meanwhile.
+  // (#1210). No Freeze across an event loop turn: on GTK the frozen frame
+  // is shown black.
   if (idx != wxNOT_FOUND && idx == s_book->GetSelection() &&
       s_book->GetPageCount() > 1)
     s_book->SetSelection(idx > 0 ? idx - 1 : 1);
@@ -1413,10 +1601,10 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
   else
     detachWindowMenu(t->menubar);
   t->page = 0;
-  ToolPage *tp = static_cast<ToolPage*>(page);
-  moveClient(tp->body(), tool, t->mgr);
-  tp->giveStatusBar(tool);
-  if (idx != wxNOT_FOUND) s_book->DeletePage(idx);
+  PendingRelease pending{page, t->mgr, t->menubar, showFrame, page->GetSize()};
+  page->Hide();
+  if (idx != wxNOT_FOUND) s_book->RemovePage(idx);
+  paintMark("mark:removed");
   // Closing the last tool tab could leave the notebook with no selection,
   // so nothing showed the Organizer's page again: its desk stayed blank
   // until a focus change (#1237). Select a page and make sure it is shown.
@@ -1426,22 +1614,26 @@ void ToolTabs::release(wxTopLevelWindow *tlw, bool showFrame)
     if (shown && !shown->IsShown()) shown->Show();
   }
   placeMenus(activeTab());
-  if (t->menubar) {
-    tool->SetMenuBar(t->menubar);
-    setMoveToTabsItem(tool, t->menubar, showFrame);
+  hold.release();
+  if (s_book->GetPageCount() > 0) {
+    s_book->Refresh();
+    // X11: draw now, not at the next loop turn (a no-op on Wayland, where
+    // the deferred reparent below is what keeps the window drawn).
+    s_hostFrame->Update();
   }
-  if (showFrame) {
-    tool->SetClientSize(size);
-    tool->Show(true);
-    // The frame does not lay out its status bar again after a reparent.
-    tool->SendSizeEvent();
-    tool->SetStatusBar(tool->GetStatusBar());
-    tool->Raise();
-  } else {
-    // The tool is being destroyed.
+  paintMark("mark:painted");
+  if (!showFrame)
     for (size_t i = 0; i < tabs().size(); i++)
       if (tabs()[i].tool == tool) { tabs().erase(tabs().begin() + i); break; }
+  s_pending[tool] = pending;
+  // Open in Window, and the Organizer at quit, finish at once: the frame
+  // must be up when the caller goes on (the host has drawn by now on X11).
+  if (showFrame || pinned) {
+    finishRelease(tool);
+    return;
   }
+  if (!s_releaseWaiter) s_releaseWaiter = new ReleaseWaiter;
+  s_releaseWaiter->arm();
 }
 
 
@@ -1457,18 +1649,95 @@ public:
       wxWindow *w = wxDynamicCast(ev.GetEventObject(), wxWindow);
       if (w && wxGetTopLevelParent(w) == s_hostFrame) {
         count++;
+        // A paint while the notebook shows no page of its own is a blank
+        // window to the user (#1349).
+        int sel = s_book ? s_book->GetSelection() : wxNOT_FOUND;
+        wxWindow *shown = sel != wxNOT_FOUND && sel < (int)s_book->GetPageCount()
+                          ? s_book->GetPage(sel) : 0;
+        if (!shown || !shown->IsShown()) {
+          blank++;
+          mark(wxString::Format("blank:sel=%d/pages=%d/shown=%s", sel,
+                                s_book ? (int)s_book->GetPageCount() : -1,
+                                !shown ? "none" : "hidden"));
+        }
         wxString e = wxString::Format("%s@%dx%d", w->GetClassInfo()->GetClassName(),
                                       w->GetSize().x, w->GetSize().y);
-        if (seq.empty() || seq.back().first != e) seq.push_back({e, 1});
-        else seq.back().second++;
+        mark(e);
       }
     }
     return Event_Skip;
   }
-  int count = 0;
+  void mark(const wxString& e)
+  {
+    if (seq.empty() || seq.back().first.BeforeFirst('+') != e)
+      seq.push_back({wxString::Format("%s+%ldms", e, clock.Time()), 1});
+    else seq.back().second++;
+  }
+  int count = 0, blank = 0;
+  bool pixels = false;
+  wxStopWatch clock;
   std::vector<std::pair<wxString, int>> seq;
+  wxString px;
 };
 PaintLog *s_paintLog = 0;
+
+// The host's client area as the X server holds it: per mille of black
+// pixels and of the most common colour (a blank window is one colour).
+wxString screenStats()
+{
+  if (!s_hostFrame) return "none";
+  wxSize sz = s_hostFrame->GetClientSize();
+  if (sz.x <= 0 || sz.y <= 0) return "none";
+  wxPoint org = s_hostFrame->ClientToScreen(wxPoint(0, 0));
+#ifdef __WXGTK__
+  // XGetImage of the root window: what the X server shows. A wxScreenDC
+  // blit on GTK3 does not read the screen back.
+  GdkPixbuf *pb = gdk_pixbuf_get_from_window(gdk_get_default_root_window(),
+                                             org.x, org.y, sz.x, sz.y);
+  if (!pb) return "none";
+  // Clipped at the screen edge, the pixbuf can be smaller than asked for.
+  sz.x = std::min(sz.x, gdk_pixbuf_get_width(pb));
+  sz.y = std::min(sz.y, gdk_pixbuf_get_height(pb));
+  if (sz.x <= 0 || sz.y <= 0) { g_object_unref(pb); return "none"; }
+  wxImage img(sz.x, sz.y);
+  const int stride = gdk_pixbuf_get_rowstride(pb),
+            nch = gdk_pixbuf_get_n_channels(pb);
+  const unsigned char *src = gdk_pixbuf_get_pixels(pb);
+  unsigned char *dst = img.GetData();
+  for (int y = 0; y < sz.y; y++)
+    for (int x = 0; x < sz.x; x++)
+      memcpy(dst + 3 * ((long)y * sz.x + x), src + (long)y * stride + x * nch, 3);
+  g_object_unref(pb);
+#else
+  wxBitmap bmp(sz.x, sz.y);
+  {
+    wxMemoryDC mem(bmp);
+    wxScreenDC screen;
+    mem.Blit(0, 0, sz.x, sz.y, &screen, org.x, org.y);
+  }
+  wxImage img = bmp.ConvertToImage();
+#endif
+  const unsigned char *d = img.GetData();
+  if (!d) return "none";
+  long n = (long)sz.x * sz.y, black = 0, top = 0;
+  std::map<unsigned long, long> colours;
+  for (long i = 0; i < n; i++) {
+    const unsigned char *p = d + 3 * i;
+    if (p[0] < 24 && p[1] < 24 && p[2] < 24) black++;
+    long c = ++colours[(p[0] << 16) | (p[1] << 8) | p[2]];
+    if (c > top) top = c;
+  }
+  return wxString::Format("b%ld/d%ld", black * 1000 / n, top * 1000 / n);
+}
+
+void paintMark(const char *what)
+{
+  if (!s_paintLog) return;
+  s_paintLog->mark(what);
+  if (s_paintLog->pixels && s_hostFrame)
+    s_paintLog->px += wxString::Format("%s:%s;", wxString(what).AfterFirst(':'),
+                                       screenStats());
+}
 
 // Test hook "greywatch": times the main window was found disabled (a
 // wxSafeYield or a modal loop greys the whole window when tools are tabs).
@@ -1686,16 +1955,23 @@ bool ToolTabs::testCommand(const wxString& cmd, const wxString& arg,
         (int)s_book->GetPageCount(), s_hostFrame->GetTitle(), topName);
   } else if (cmd == "paintlog") {
     // "paintlog on" starts a fresh log; "paintlog" reports it.
-    if (arg == "on") {
+    if (arg == "on" || arg == "on pixels") {
       if (!s_paintLog) { s_paintLog = new PaintLog; wxEvtHandler::AddFilter(s_paintLog); }
       s_paintLog->count = 0;
+      s_paintLog->blank = 0;
+      s_paintLog->pixels = false;
+      s_paintLog->px.clear();
+      s_paintLog->clock.Start();
       s_paintLog->seq.clear();
+      s_paintLog->pixels = arg == "on pixels";
       outcome = "on";
       return true;
     }
     if (!s_paintLog) { outcome = "off"; return true; }
-    outcome = wxString::Format("paints=%d seq=", s_paintLog->count);
+    outcome = wxString::Format("paints=%d blank=%d seq=", s_paintLog->count, s_paintLog->blank);
     for (auto& e : s_paintLog->seq) outcome += wxString::Format("%s*%d,", e.first, e.second);
+    if (s_paintLog->pixels)
+      outcome += " px=" + s_paintLog->px + "end:" + screenStats();
   } else if (cmd == "greywatch") {
     // "greywatch on" starts counting from 0; "greywatch" reports the count.
     if (arg == "on") {

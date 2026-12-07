@@ -4255,6 +4255,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_one_process_core PROPERTIES TIMEOUT 3300
                        SKIP_RETURN_CODE 77)
+  # Closing a Viewer tab must not paint an empty window (#1349).
+  add_test(NAME apps_tab_close_blank
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/tab_close_blank_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_tab_close_blank PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # The basis panel's contraction editor and exponents view (#1063).
   add_test(NAME apps_basis_contractions
            COMMAND ${CMAKE_COMMAND} -E env ECCE_CONTRACTIONS_ONLY=1
