@@ -167,14 +167,25 @@ def main():
             check(False, "desk reply %d parses: %s" % (i, d[:200]))
             continue
         w, h, shown, sw, sh, sel = (m.group(k) for k in range(1, 7))
+        # With a tool tab on top the Organizer's page, and the desk on it,
+        # is rightly hidden: desks 0 and 3 (tools just opened) and 4 (the
+        # Editor closed, the Viewer selected).
+        if i in (0, 3, 4):
+            check(sel != "0" and sel != "none",
+                  "desk %d: a tool tab is on top (sel=%s)" % (i, sel))
+            continue
+        check(sel == "0", "desk %d: the Organizer's tab is on top (sel=%s)" % (i, sel))
         check(shown == "1", "desk %d: shown on screen" % i)
         check(sel != "none", "desk %d: the tool-tab notebook has a selection" % i)
         check("(hidden)" not in m.group(8), "desk %d: no hidden window in the chain" % i)
         check(int(w) * 2 >= int(sw) and int(h) * 2 >= int(sh),
               "desk %d: %sx%s at least half of the splitter %sx%s" % (i, w, h, sw, sh))
-    # The line means the self-repair fired, i.e. the bad state happened.
-    check(not any("ORGANIZER: desk panel" in l for l in log.splitlines()),
-          "no 'ORGANIZER: desk panel' self-repair line", log[-3000:])
+    # "-> shown again" means the self-repair fired, i.e. the bad state
+    # happened; without it the line only notes a desk rebuilt on a page
+    # under a tool tab.
+    check(not any("ORGANIZER: desk panel" in l and "shown again" in l
+                  for l in log.splitlines()),
+          "no 'ORGANIZER: desk panel ... shown again' self-repair line", log[-3000:])
     paints = [l for l in log.splitlines() if "ECCE_TEST_ORGANIZER: paintlog: " in l]
     check(bool(paints), "paintlog answered", log[-3000:])
     if paints:
