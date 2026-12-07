@@ -103,8 +103,9 @@ def main():
           "a protein-and-ligand PDB, answered Yes, fills both pickers", log)
     # An empty wxBitmapComboBox is measured with gtk_combo_box_text_insert(),
     # which it is not built for (#1400).
-    critical = [l for l in log.splitlines() if "Gtk-CRITICAL" in l]
-    check(not critical, "no Gtk-CRITICAL from the Organizer or the set-up dialog",
+    critical = [l for l in log.splitlines() if "-CRITICAL" in l]
+    check(log and not critical,
+          "no GTK/GLib CRITICAL from the Organizer or the set-up dialog",
           "\n".join(critical))
     shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
