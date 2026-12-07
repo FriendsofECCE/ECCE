@@ -279,6 +279,15 @@ def main():
              "poses info",
              "poses note",
              "poses ligand",
+             # The note under the table must follow the selection (#1406).
+             # A selection made while another is still being applied is
+             # retried on a timer, so each one is given time to land.
+             "poses select 1",
+             "wait 1500",
+             "poses refnote",
+             "poses select 2",
+             "wait 1500",
+             "poses refnote",
              "poses thumb 1 " + os.path.join(png, "pose1.png"),
              "shot pocket",
              "poses pocket off",
@@ -315,8 +324,15 @@ def main():
         lig = re.findall(r"poses ligand: (.*)", text)
         check(bool(lig) and lig[-1] == "atoms=%s route=stored field" % ligand,
               "the panel's ligand is the stored Ligand atoms field: " + str(lig))
-        notes = re.findall(r"poses note: (.*)", text)
         count = infos[-1].count(" ; ") if infos else 0
+        named = [re.search(r"Contacts of pose (\d+)", n) for n in
+                 re.findall(r"poses refnote: (.*)", text)]
+        named = [m.group(1) if m else "none" for m in named]
+        wanted = ["1", "2"][:max(1, min(2, count))]
+        check(named[:len(wanted)] == wanted,
+              "the note under the table names the pose selected now (#1406): "
+              "selected %s, note named %s" % (wanted, named))
+        notes = re.findall(r"poses note: (.*)", text)
         energy_range = re.search(r"^energy_range\s*=\s*(\S+)", deck, re.M).group(1)
         modes = re.search(r"^num_modes\s*=\s*(\S+)", deck, re.M).group(1)
         expected = "%d %s within %s kcal/mol of the best (Vina keeps at most %s)" % (
