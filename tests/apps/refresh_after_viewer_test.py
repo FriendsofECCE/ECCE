@@ -7,6 +7,10 @@ stayed empty until the window lost and regained focus. A second scenario opens a
 step answers `desk` (shown, notebook selection, hidden windows in the chain),
 `refreshtimes` (the pane's last refresh timing and its formula field) and
 `paintlog` (the windows painted on the main window since `paintlog on`).
+
+The tools really start: `tabs` must list them and `desk` count their pages
+before anything is closed, or the checks after a close test the Organizer
+alone (#1350). SKIP only where the X server has no GLX for the Viewer.
 """
 
 import os
@@ -66,7 +70,6 @@ def main():
     a = "file://" + os.path.join(project, "LiF-1-1")
     b = "file://" + os.path.join(project, "LiF-1")
     os.environ["ECCE_LOCAL_DATA"] = data
-    os.environ["ECCE_TEST_ORGANIZER_NOLAUNCH"] = "1"
     os.environ["ECCE_TIMING"] = "1"
     os.environ["ECCE_ONE_PROCESS"] = "1"
     cmds = os.path.join(work, "refresh.commands")
@@ -84,6 +87,7 @@ def main():
         send("select " + a, 3)
         send("start CalculationViewer " + a, 25)
         send("tabs", 2)
+        send("desk", 2)
         send("tabclose 1", 4)
         send("tabs", 2)
         send("desk", 2)
@@ -98,6 +102,7 @@ def main():
         send("start CalculationViewer " + a, 25)
         send("start CalculationEditor " + a, 25)
         send("tabs", 2)
+        send("desk", 2)
         send("tabclose 2", 4)
         send("desk", 2)
         send("tabclose 1", 4)
@@ -106,6 +111,9 @@ def main():
         send("desk", 2)
 
     with xdisplay.Display() as display:
+        if display.hasGL() is False:
+            print("SKIP: no GLX on the test display, so no Viewer can start")
+            return SKIP
         subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-start")],
                        env=display.env(), timeout=180)
         try:
@@ -131,9 +139,27 @@ def main():
         if m:
             check(m.group(3) not in ("", "none"),
                   "LiF-1 formula field filled: %s" % m.group(3))
+    tabs = [l.split("ECCE_TEST_ORGANIZER: tabs: ", 1)[1] for l in log.splitlines()
+            if "ECCE_TEST_ORGANIZER: tabs: " in l]
     desks = [l.split("ECCE_TEST_ORGANIZER: desk: ", 1)[1] for l in log.splitlines()
              if "ECCE_TEST_ORGANIZER: desk: " in l]
-    check(len(desks) == 5, "five desk replies (%d)" % len(desks), log[-3000:])
+    check(len(tabs) == 3, "three tabs replies (%d)" % len(tabs), log[-3000:])
+    check(len(desks) == 7, "seven desk replies (%d)" % len(desks), log[-3000:])
+    # Before the first close: Organizer and Viewer; before the second
+    # scenario's closes: Organizer, Viewer and Calculation Editor.
+    if tabs:
+        check(re.search(r"\b1:Viewer\b", tabs[0]) is not None,
+              "the Viewer opened as tab 1: " + tabs[0][:200])
+    if len(tabs) == 3:
+        check(re.search(r"\b1:Viewer\b", tabs[2]) is not None
+              and re.search(r"\b2:\S", tabs[2]) is not None,
+              "Viewer and Calculation Editor opened as tabs 1 and 2: " + tabs[2][:200])
+    for i, want in ((0, 2), (3, 3)):
+        if len(desks) > i:
+            got = re.search(r"pages=(\d+)", desks[i])
+            check(got is not None and int(got.group(1)) == want,
+                  "desk %d before closing: pages=%d (%s)"
+                  % (i, want, got.group(0) if got else "no pages field"))
     for i, d in enumerate(desks):
         print("  | desk %d: %s" % (i, d[:300]))
         m = re.match(r"desk (\d+)x(\d+) shown=(\d) splitter=(\d+)x(\d+) sel=(\S+) pages=(\d+) chain=(.*)", d)
