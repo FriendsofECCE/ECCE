@@ -104,8 +104,11 @@ def main():
             result = apps.run(display, "organizer", windowTimeout=60, settle=10,
                               env={"ECCE_TEST_ORGANIZER": cmds}, inspect=drive)
         finally:
+            # ECCE_NO_REAP would keep ecce-gateway-stop from stopping the broker.
+            env = dict(display.env())
+            env.pop("ECCE_NO_REAP", None)
             subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
-                           env=display.env(), timeout=120)
+                           env=env, timeout=120)
     log = result.log or ""
     # apps.run only sees a crash before the window or while settling; one
     # while the commands run shows in the log or in a signal status.
