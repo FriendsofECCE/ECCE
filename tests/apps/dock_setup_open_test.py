@@ -5,6 +5,7 @@ Organizer hook `docksetup show|file|open|split|info`.
 In an empty project: open 1iep.pdb as receptor and benzoate.sdf as ligand (each must
 be named in its picker and Create must be enabled); then a PDB holding protein and
 ligand, answered Yes, must give <stem>-receptor and <stem>-ligand in the pickers.
+Neither the Organizer nor the dialog may print a Gtk-CRITICAL (#1400).
 
     tests/apps/dock_setup_open_test.py     own Xvfb, services, local data
 
@@ -100,6 +101,12 @@ def main():
           "Open File... for the ligand names benzoate, and Create is enabled", log)
     check("docksetup info: receptor=1iep-receptor ligand=1iep-ligand items=4 ok=1" in log,
           "a protein-and-ligand PDB, answered Yes, fills both pickers", log)
+    # An empty wxBitmapComboBox is measured with gtk_combo_box_text_insert(),
+    # which it is not built for (#1400).
+    critical = [l for l in log.splitlines() if "-CRITICAL" in l]
+    check(log and not critical,
+          "no GTK/GLib CRITICAL from the Organizer or the set-up dialog",
+          "\n".join(critical))
     shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
     return 1 if failures else 0

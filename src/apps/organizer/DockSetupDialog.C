@@ -51,10 +51,14 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
   : wxDialog(parent, wxID_ANY, _("Docking set-up")), p_folder(folder)
 {
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
+  // Created with one item: wxGTK 3.2 measures an empty combo by inserting an
+  // item with gtk_combo_box_text_insert(), and a bitmap combo is no
+  // GtkComboBoxText (Gtk-CRITICAL). fill() replaces the item.
+  wxString placeholder(_("(choose)"));
   p_receptor = new wxBitmapComboBox(this, wxID_ANY, "", wxDefaultPosition, wxSize(360, -1),
-                                    0, nullptr, wxCB_READONLY);
+                                    1, &placeholder, wxCB_READONLY);
   p_ligand = new wxBitmapComboBox(this, wxID_ANY, "", wxDefaultPosition, wxSize(360, -1),
-                                  0, nullptr, wxCB_READONLY);
+                                  1, &placeholder, wxCB_READONLY);
   p_receptor->SetName("dock-receptor");
   p_ligand->SetName("dock-ligand");
   // Neither picker takes typed text: a structure outside the project has no name or
@@ -321,22 +325,24 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
 std::string DockSetupDialog::info() const
 {
   const int r = p_receptor->GetSelection(), l = p_ligand->GetSelection();
-  return "receptor=" + (r > 0 ? p_items[r - 1].name : std::string("-")) +
-         " ligand=" + (l > 0 ? p_items[l - 1].name : std::string("-")) +
+  const int n = (int)p_items.size();
+  return "receptor=" + (r > 0 && r <= n ? p_items[r - 1].name : std::string("-")) +
+         " ligand=" + (l > 0 && l <= n ? p_items[l - 1].name : std::string("-")) +
          " items=" + std::to_string(p_items.size()) +
          " ok=" + (FindWindow(wxID_OK)->IsEnabled() ? "1" : "0");
 }
 
 std::string DockSetupDialog::receptorUrl() const
 {
+  // Item 0 is "(choose)"; the pickers can hold it before p_items is filled.
   const int i = p_receptor->GetSelection();
-  return i > 0 ? p_items[i - 1].url : std::string();
+  return i > 0 && i <= (int)p_items.size() ? p_items[i - 1].url : std::string();
 }
 
 std::string DockSetupDialog::ligandUrl() const
 {
   const int i = p_ligand->GetSelection();
-  return i > 0 ? p_items[i - 1].url : std::string();
+  return i > 0 && i <= (int)p_items.size() ? p_items[i - 1].url : std::string();
 }
 
 std::string DockSetupDialog::calcName() const { return p_name->GetValue().ToStdString(); }

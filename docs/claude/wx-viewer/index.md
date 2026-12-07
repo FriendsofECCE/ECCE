@@ -142,3 +142,4 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Auto Center re-fits the camera after every Builder command not on its exempt list: a selection click zoomed out (#1260)](auto-center-refits-after-every-command-1260.md)
 - [Undoing the delete of a whole style group restored the atoms but drew nothing: their display style had been removed (#1248)](undo-restores-atoms-whose-style-was-dropped-1248.md)
 - [ECCE_BUILDER_SCRIPT and ECCE_VIEWER_SCENE are two languages: `display` is scene-only, `zoom F` is inverted (#1361)](two-script-languages-display-and-zoom-1361.md)
+- [An empty wxBitmapComboBox prints a gtk_combo_box_text_insert Gtk-CRITICAL on wxGTK 3.2: give it a placeholder item (#1400)](empty-bitmap-combo-prints-gtk-critical.md)
