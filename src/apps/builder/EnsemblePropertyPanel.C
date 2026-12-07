@@ -214,6 +214,52 @@ std::string EnsemblePropertyPanel::kindOf(IPropCalculation *calc)
 }
 
 
+// Only run types kindFor() names outright are meant to produce an ensemble;
+// any other run type gets its panel from the parsed data alone.
+bool EnsemblePropertyPanel::producesEnsemble(IPropCalculation *calc)
+{
+  ICalculation *c = dynamic_cast<ICalculation*>(calc);
+  if (!c) return false;
+  const std::string rt = c->runtype().name();
+  return rt == "Protonation Sites" || rt == "Tautomers" ||
+         rt == "Solvation Shell" || rt == "Docking (aISS)" ||
+         rt == "Docking (Vina)" || rt == "Conformer Search" ||
+         rt == "Conformer search (simple)";
+}
+
+
+// Why the panel has no members, from the task's state; "" when it has some.
+std::string EnsemblePropertyPanel::emptyReason() const
+{
+  if (!p_members.empty()) return "";
+  std::string noun = kind();
+  std::transform(noun.begin(), noun.end(), noun.begin(),
+                 [](unsigned char ch) { return (char)std::tolower(ch); });
+  TaskJob *job = dynamic_cast<TaskJob*>(getCalculation());
+  switch (job ? job->getState() : ResourceDescriptor::STATE_COMPLETED) {
+    case ResourceDescriptor::STATE_SUBMITTED:
+    case ResourceDescriptor::STATE_RUNNING:
+    case ResourceDescriptor::STATE_WAITING:
+      return "No " + noun + " yet: the run has not finished.";
+    case ResourceDescriptor::STATE_KILLED:
+    case ResourceDescriptor::STATE_UNSUCCESSFUL:
+    case ResourceDescriptor::STATE_FAILED:
+    case ResourceDescriptor::STATE_SYSTEM_FAILURE:
+      return "No " + noun + ": the run failed or was stopped before it "
+             "produced any. See the run log and the output file for the reason.";
+    default:
+      return "No " + noun + ": the run finished but produced none. See the "
+             "output file for the reason.";
+  }
+}
+
+
+std::string EnsemblePropertyPanel::statusInfo() const
+{
+  return "members=" + std::to_string(p_members.size()) + " reason=" + emptyReason();
+}
+
+
 std::string EnsemblePropertyPanel::kind() const
 {
   return kindOf(getCalculation());
@@ -223,8 +269,15 @@ std::string EnsemblePropertyPanel::kind() const
 bool EnsemblePropertyPanel::isRelevant(IPropCalculation *propCalc) const
 {
   if (!propCalc || !getDescription()) return false;
-  if (ScanPoint::ensembleSize(dynamic_cast<PropertyTask*>(propCalc)) < 1)
-    return false;
+  if (ScanPoint::ensembleSize(dynamic_cast<PropertyTask*>(propCalc)) < 1) {
+    // Empty: only a run that was meant to produce this ensemble gets a panel
+    // saying why, and only once it has been submitted.
+    TaskJob *job = dynamic_cast<TaskJob*>(propCalc);
+    return producesEnsemble(propCalc) && job &&
+           job->getState() >= ResourceDescriptor::STATE_SUBMITTED &&
+           kindFor(dynamic_cast<ICalculation*>(propCalc)->runtype().name(), false) ==
+               getDescription()->name;
+  }
   return kindOf(propCalc) == getDescription()->name;
 }
 
@@ -332,6 +385,9 @@ void EnsemblePropertyPanel::initialize()
   Timed timed("initialize");
   if (!GetSizer()) SetSizer(new wxBoxSizer(wxVERTICAL));
   load();
+
+  p_whyText = new wxStaticText(this, wxID_ANY, "");
+  GetSizer()->Add(p_whyText, 0, wxEXPAND | wxALL, 8);
 
   GetSizer()->Add(new wxStaticText(this, wxID_ANY,
       "Compare structures and choose members for further calculations."),
@@ -463,6 +519,7 @@ void EnsemblePropertyPanel::initialize()
   fillTable();
   fillPlot();
   addViewerToggle();
+  showBody();
   GetSizer()->Fit(this);
   GetSizer()->SetSizeHints(this);
   // The trace opens on its last frame, Vina's worst pose; the note describes pose 1.
@@ -528,6 +585,22 @@ void EnsemblePropertyPanel::fillPlot()
 }
 
 
+// With no members everything but the reason is hidden.
+void EnsemblePropertyPanel::showBody()
+{
+  wxSizer *sz = GetSizer();
+  const bool empty = p_members.empty();
+  p_whyText->SetLabel(wxString::FromUTF8(emptyReason().c_str()));
+  p_whyText->Wrap(420);
+  p_whyText->Show(empty);
+  for (size_t i = 0; i < sz->GetItemCount(); i++) {
+    wxSizerItem *item = sz->GetItem(i);
+    if (item->GetWindow() != p_whyText) sz->Show(i, !empty);
+  }
+  Layout();
+}
+
+
 void EnsemblePropertyPanel::refresh()
 {
   Timed timed("refresh");
@@ -551,6 +624,7 @@ void EnsemblePropertyPanel::refresh()
   if (p_selRank > (int)p_members.size()) p_selRank = 0;
   fillTable();
   fillPlot();
+  showBody();
   p_thumbTimer.Start(20);
   if (hasFocus()) updateSelection();
 }
