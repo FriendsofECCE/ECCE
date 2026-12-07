@@ -592,8 +592,11 @@ void EnsemblePropertyPanel::showBody()
   const bool empty = p_members.empty();
   p_whyText->SetLabel(wxString::FromUTF8(emptyReason().c_str()));
   p_whyText->Wrap(420);
-  sz->Show((size_t)0, empty);
-  for (size_t i = 1; i < sz->GetItemCount(); i++) sz->Show(i, !empty);
+  p_whyText->Show(empty);
+  for (size_t i = 0; i < sz->GetItemCount(); i++) {
+    wxSizerItem *item = sz->GetItem(i);
+    if (item->GetWindow() != p_whyText) sz->Show(i, !empty);
+  }
   Layout();
 }
 
