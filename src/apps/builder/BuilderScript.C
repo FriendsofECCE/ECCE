@@ -2515,6 +2515,12 @@ void Builder::runBuilderScript(const std::string& file)
         }
         fprintf(stderr, "BUILDER: drawn%s total=%d of %d\n", line.c_str(), total,
                 frag ? (int)frag->numAtoms() : -1);
+      } else if (w[0] == "drawnbonds") {
+        //  Bonds handed to the display nodes, against the fragment's own
+        //  count: a stored bond the scene never draws is invisible in every
+        //  other count (#1419).
+        fprintf(stderr, "BUILDER: drawnbonds drawn=%d of %d\n",
+                getSG()->drawnBondCount(), frag ? (int)frag->numBonds() : -1);
       } else if (w[0] == "bondlen" && frag) {
         //  The longest bond and the bonds longer than 2.5 A: a molecule
         //  broken over a cell face is bonded across the cell.

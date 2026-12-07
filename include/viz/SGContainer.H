@@ -85,6 +85,10 @@ public:
     virtual void touchChemDisplay(SGFragment* frag);
     // Atoms the ChemDisplay nodes were told to draw, by element symbol.
     std::map<std::string,int> drawnAtomsByElement() const;
+    // Bonds the ChemDisplay nodes were told to draw.  A bond whose style
+    // name matches no display is dropped without a trace, so the fragment's
+    // own bond count cannot tell whether anything is drawn.
+    int drawnBondCount() const;
     virtual void updateColorNodes();
 
     // Radius (A) of the sphere drawn for atom idx in its display style; 0

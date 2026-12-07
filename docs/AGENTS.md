@@ -118,7 +118,10 @@ view focused; `undolabel` logs `BUILDER: undolabel [<Edit > Undo label>]
 enabled=0|1`; `drawnstyles` logs `BUILDER: drawn N of M`, the atoms whose display
 style the 3-D view still has (an undone atom outside it is not drawn);
 `drawn` logs the atoms handed to the display nodes by element,
-`BUILDER: drawn <El>=n ... total=N of M`. `labelcolors` logs
+`BUILDER: drawn <El>=n ... total=N of M`; `drawnbonds` logs the bonds handed
+to them, `BUILDER: drawnbonds drawn=N of M`, where M is the fragment's own
+bond count — a stored bond the scene never draws shows up only here.
+`labelcolors` logs
 `BUILDER: labelcolors r,g,b ...`, the residue label colour of the main colour
 node and of each style's own one; all follow the Foreground colour (#1353).
 
