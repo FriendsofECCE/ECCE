@@ -2801,9 +2801,12 @@ static bool vinaDeckBox(const string& deck, int natoms,
     start = eol + 1;
     const string::size_type eq = one.find('=');
     if (eq == string::npos) continue;
+    //  A hand-edited deck may have indented the line; Vina accepts that.
     string key = one.substr(0, eq);
     while (!key.empty() && isspace((unsigned char)key[key.size()-1]))
       key.erase(key.size() - 1);
+    while (!key.empty() && isspace((unsigned char)key[0]))
+      key.erase(0, 1);
     for (int k = 0; k < 6; k++) {
       if (key != KEYS[k]) continue;
       have[k] = true;
