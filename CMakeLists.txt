@@ -4117,6 +4117,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_another_code PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The details pane refreshes after a Viewer tab closes (#1237); the Viewer
+  # must really open (#1350).
+  add_test(NAME apps_refresh_after_viewer
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/refresh_after_viewer_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_refresh_after_viewer PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Docking set-up: Open File... beside both pickers (hook docksetup, #1399).
   add_test(NAME apps_dock_setup_open
            COMMAND ${PYTHON3_EXECUTABLE}
