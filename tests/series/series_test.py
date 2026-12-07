@@ -3,7 +3,7 @@
 
 An ORCA template and three xyz files (neutral, charged, triplet) give three
 calculations with the template's theory and basis, each with its own
-geometry (to 1e-6 A), charge and multiplicity and a deck that names them.
+geometry (to 1e-10 A), charge and multiplicity and a deck that names them.
 The same for a Gaussian-16 and an ECCE-QM template with a methane, whose
 carbon the template's basis set was never assigned: the basis is rebuilt
 from the template's basis name.  The data folder is a temporary one; no
@@ -37,10 +37,11 @@ def check(ok, what):
     return ok
 
 
-WATER = ("O  0.000000  0.000000  0.117300\nH  0.000000  0.757200 -0.469200\n"
-         "H  0.000000 -0.757200 -0.469200\n")
-OH = "O 0.000000 0.000000 0.000000\nH 0.000000 0.000000 0.970000\n"
-O2 = "O 0.000000 0.000000 0.000000\nO 0.000000 0.000000 1.207000\n"
+WATER = ("O  0.0000000000  0.0000000000  0.1173012345\n"
+         "H  0.0000000000  0.7572012345 -0.4692012345\n"
+         "H  0.0000000000 -0.7572012345 -0.4692012345\n")
+OH = "O  -0.1424508249 -0.3920677660  1.9715694506\nH  -0.1424508249 -0.3920677660  2.9415694506\n"
+O2 = "O  0.0000000000  0.0000000000  0.0000000000\nO  0.0000000000  0.0000000000  1.2071569451\n"
 CH4 = ("C 0.000000 0.000000 0.000000\nH 0.629118 0.629118 0.629118\n"
        "H -0.629118 -0.629118 0.629118\nH -0.629118 0.629118 -0.629118\n"
        "H 0.629118 -0.629118 -0.629118\n")
@@ -149,9 +150,9 @@ def main():
                     check(calcname in deck, "%s: the deck names the calculation" % calcname)
                 got, want = atoms(deck), atoms(body)
                 check(len(got) == len(want) and all(
-                    g[0] == w[0] and all(abs(a - b) < 1e-6 for a, b in zip(g[1], w[1]))
+                    g[0] == w[0] and all(abs(a - b) < 1e-10 for a, b in zip(g[1], w[1]))
                     for g, w in zip(got, want)),
-                    "%s: the deck's geometry is the xyz file's to 1e-6 A" % calcname)
+                    "%s: the deck's geometry is the xyz file's to 1e-10 A" % calcname)
                 # charge and multiplicity as each code writes them
                 if code == "orca":
                     check(re.search(r"\*\s*xyz\s+%d\s+%d\b" % (charge, mult), deck) is not None,

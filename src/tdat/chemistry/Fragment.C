@@ -5787,13 +5787,20 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
     outfile << "atom_list: \n"; 
 
 // Print out atom list
-
+    // Fixed 10 decimals preserves full coordinate precision (e.g. for TS/IRC
+    // starts) instead of ostream's default 6 significant digits.
+    const std::ios_base::fmtflags savedFlags = outfile.flags();
+    const std::streamsize savedPrec = outfile.precision();
+    outfile.setf(ios::fixed, ios::floatfield);
+    outfile.precision(10);
     for (idx=0; idx<cnt; idx++) {
       atm = p_atoms[idx];
       coords = atm->coordinates();
       outfile << atm->atomicSymbol() << " ";
       outfile << coords[0] << " " << coords[1] << " " << coords[2] << "\n";
     }
+    outfile.flags(savedFlags);
+    outfile.precision(savedPrec);
 
 // Print out PDB list
 
