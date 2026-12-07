@@ -644,9 +644,11 @@ ctests, `apps_organizer_one_process_tabs1`..`6`, each under 30 min;
 
 Desk (#1237, `ECCE_TEST_ORGANIZER`): `desk` answers `desk WxH shown=0|1
 splitter=WxH sel=<tool-tab notebook selection or none> pages=N chain=<classes up
-to the top level, "(hidden)" after a hidden one>`. After a tool tab closes it
-must say shown=1, a selection and no hidden window;
-`tests/apps/refresh_after_viewer_test.py` checks that.
+to the top level, "(hidden)" after a hidden one>`. While a tool tab is on top
+the desk is rightly hidden (shown=0, sel = that tab). Once the last tool tab has
+closed it must say sel=0, shown=1, pages=1 and no hidden window;
+`tests/apps/refresh_after_viewer_test.py` (ctest `apps_refresh_after_viewer`,
+opens real Viewer and Editor tabs) checks that.
 
 Release round (#1279): `tests/releaseround/run_round.py [--only W1,...]
 [--keep] [--allow-missing-codes]` runs the release workflow scripts W1-W6 headlessly through the
