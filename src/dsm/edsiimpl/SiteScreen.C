@@ -36,7 +36,16 @@ using std::vector;
 namespace {
 
 const double kEvPerHartree = 27.211386245988;
-const string kNote = VDoc::getEcceNamespace() + ":annotation";
+
+// VDoc's namespace is a dynamically initialized std::string in another
+// translation unit.  Resolve this property lazily so Organizer's static
+// initialization cannot call VDoc::getEcceNamespace() before that string
+// has been constructed.
+const string& noteProperty()
+{
+  static const string name = VDoc::getEcceNamespace() + ":annotation";
+  return name;
+}
 
 string quote(const string& s) { return "'" + s + "'"; }
 
@@ -230,7 +239,7 @@ SiteScreen::MadeSites SiteScreen::make(const EcceURL& templ, const Options& opt)
     if (i == 0) continue;
     Resource *c = EDSIFactory::getResource(EcceURL(o.url));
     const string d = description(sources[i]);
-    if (c && !d.empty()) c->addProp(kNote, d);
+    if (c && !d.empty()) c->addProp(noteProperty(), d);
   }
   ecce::fs::remove_all(tmp, ec);
   out.ok = made > 0;
@@ -267,7 +276,7 @@ SiteScreen::Report SiteScreen::results(const EcceURL& at, bool writeEnsemble)
     m.row.name = k->getName();
     m.row.url = k->getURL().toString();
     m.row.host = m.row.name == "host";
-    m.row.description = k->getProp(kNote);
+    m.row.description = k->getProp(noteProperty());
     m.row.env = field(m.row.description, "env");
     m.site = atoi(field(m.row.description, "site").c_str());
     // An MLP run that stops at its step or time limit ends unsuccessful with
@@ -404,7 +413,7 @@ SiteScreen::Report SiteScreen::results(const EcceURL& at, bool writeEnsemble)
   std::ostringstream note;
   note << "Site screening results of " << folder->getName() << ": " << done.size()
        << " structures by E - E(host) in eV, lowest first. Rebuild with Site Screening Results.";
-  res->addProp(kNote, note.str());
+  res->addProp(noteProperty(), note.str());
   rep.resultsUrl = target.toString();
   rep.message += " Ensemble in " + resultsName + ".";
   return rep;
