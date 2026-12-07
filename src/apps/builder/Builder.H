@@ -771,15 +771,20 @@ class Builder: public BuilderGUI,
         double margin = 5, centre[3] = {0, 0, 0}, size[3] = {0, 0, 0};
       };
       /// The box from Builder selection; "" or why not.  margin < 0: the
-      /// calculation's ES.Runtype.Vina.BoxMargin.
-      string vinaBoxFromSelection(double margin);
+      /// calculation's ES.Runtype.Vina.BoxMargin.  receptorInBox, when given,
+      /// takes the non-ligand atom count of the box placed, -1 if unknown.
+      string vinaBoxFromSelection(double margin, int *receptorInBox = 0);
+      /// Non-ligand atoms of the structure shown inside the box, or -1 when the
+      /// receptor/ligand split fails (#1423).  ligandAtoms: the stored list.
+      int vinaReceptorAtomsInBox(const VinaBox& box, const string& ligandAtoms);
       /// A structure was added at atoms [first, n) of a Vina calculation.
       void vinaPlaceAddedLigand(int first);
       /// Select the stored Ligand atoms of a docking calculation, as on opening it.
       void vinaSelectStoredLigand();
       /// The box around pocket n (1 = best) of the detector; "" or why not.
       /// `what` names the pocket used.
-      string vinaBoxFromPocket(int n, double margin, string *what = 0);
+      string vinaBoxFromPocket(int n, double margin, string *what = 0,
+                               int *receptorInBox = 0);
       string findPocketsReport(PocketFinder::Result& res, bool fresh = false);
       /// The ONE entry to the pocket picker: searches (off the interface
       /// thread, with a lazily shown progress bar), lists the top `top`
@@ -794,7 +799,8 @@ class Builder: public BuilderGUI,
       /// see-through percentage, colouring "element"|"residue"|"pocket".
       string setReceptorSurface(bool on);
       string receptorScriptCommand(const vector<string>& w);
-      string commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g, const VinaBox& box);
+      string commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g,
+                           const VinaBox& box, int *receptorInBox = 0);
       /// Redraw for `url`: from the stored details, or from the editor's
       /// unsaved ones when `live` is given.
       void vinaDetailsChanged(const string& url,

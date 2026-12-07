@@ -9,7 +9,9 @@
 # drawn in the Builder or added from another file.  Vina then searches empty
 # space and returns ordinary-looking poses.  Provenance is not stored, so the
 # test is geometric: how many receptor atoms the box holds.  It only warns
-# (ECCE-LAUNCH-WARNING, exit 0); a check that cannot run exits 0 silently.
+# (ECCE-LAUNCH-WARNING, exit 0).  A check that cannot run still exits 0 -- it
+# must never stop a launch -- but says on stderr why, so a box that was never
+# judged cannot look like a box that passed.
 ###############################################################################
 use strict;
 use Getopt::Std;
@@ -24,17 +26,23 @@ if ($opt_v) {
 
 my $MINATOMS = 10;
 
+# Exit without a verdict, saying so: the launch goes on either way.
+sub cannot {
+  print STDERR "vina.launchpp: the search-box check did not run: $_[0]\n";
+  exit 0;
+}
+
 my $deckName = "";
 if (defined($opt_p) && open(my $pf, "<", $opt_p)) {
   while (<$pf>) { $deckName = $1 if (/^inputFile:\s*(\S+)/); }
   close($pf);
 }
-exit 0 if ($deckName eq "" || !-r $deckName);
+&cannot("no readable input file named in " . (defined($opt_p) ? $opt_p : "the parameter file")) if ($deckName eq "" || !-r $deckName);
 
 my %c;
 my @rec;
 my $boxAuto = 1;   # decks written before #1296 carry no BOX_AUTO; automatic is the default
-open(my $dk, "<", $deckName) or exit 0;
+open(my $dk, "<", $deckName) or &cannot("$deckName could not be read");
 while (<$dk>) {
   if (/^\s*(center|size)_([xyz])\s*=\s*(\S+)/) { $c{"$1$2"} = $3; }
   elsif (/^#\|\s*BOX_AUTO=(\d)/) { $boxAuto = $1; }
@@ -42,17 +50,17 @@ while (<$dk>) {
     foreach my $r (split(/,/, $1)) {
       if ($r =~ /^(\d+)-(\d+)$/) { push(@rec, $1 .. $2); }
       elsif ($r =~ /^(\d+)$/) { push(@rec, $1); }
-      else { exit 0; }
+      else { &cannot("RECEPTOR_ATOMS holds '$r', which is not an atom number or a range"); }
     }
   }
 }
 close($dk);
 foreach my $k (qw(centerx centery centerz sizex sizey sizez)) {
-  exit 0 unless (defined($c{$k}) && $c{$k} =~ /^[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?$/);
+  &cannot("the deck has no numeric $k") unless (defined($c{$k}) && $c{$k} =~ /^[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?$/);
 }
-exit 0 unless @rec;
+&cannot("the deck names no receptor atoms (no \"#| RECEPTOR_ATOMS=\" line)") unless @rec;
 
-open(my $fr, "<", "vina.vinafrag") or exit 0;
+open(my $fr, "<", "vina.vinafrag") or &cannot("the structure vina.vinafrag was not staged with the deck");
 my @xyz;
 my $inList = 0;
 while (<$fr>) {
@@ -66,7 +74,8 @@ close($fr);
 my $inside = 0;
 foreach my $i (@rec) {
   my $a = $xyz[$i - 1];
-  exit 0 unless defined($a);
+  &cannot("atom $i is not in vina.vinafrag, which has " . scalar(@xyz) . " atoms")
+      unless defined($a);
   my $in = 1;
   foreach my $k (0 .. 2) {
     my $ax = ("x", "y", "z")[$k];
