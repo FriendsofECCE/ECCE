@@ -51,10 +51,14 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
   : wxDialog(parent, wxID_ANY, _("Docking set-up")), p_folder(folder)
 {
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
+  // Created with one item: wxGTK 3.2 measures an empty combo by inserting an
+  // item with gtk_combo_box_text_insert(), and a bitmap combo is no
+  // GtkComboBoxText (Gtk-CRITICAL). fill() replaces the item.
+  wxString placeholder(_("(choose)"));
   p_receptor = new wxBitmapComboBox(this, wxID_ANY, "", wxDefaultPosition, wxSize(360, -1),
-                                    0, nullptr, wxCB_READONLY);
+                                    1, &placeholder, wxCB_READONLY);
   p_ligand = new wxBitmapComboBox(this, wxID_ANY, "", wxDefaultPosition, wxSize(360, -1),
-                                  0, nullptr, wxCB_READONLY);
+                                  1, &placeholder, wxCB_READONLY);
   p_receptor->SetName("dock-receptor");
   p_ligand->SetName("dock-ligand");
   // Neither picker takes typed text: a structure outside the project has no name or
