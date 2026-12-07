@@ -1254,7 +1254,27 @@ receptor. At launch (Launcher and `launchjob` alike) `vina.launchpp` counts the
 receptor atoms inside the box; below 10 it gives a launch warning ("The search
 box holds N receptor atoms, so it is not on a binding site", with the remedy
 Tools > Docking Box Around Selection; `LAUNCHJOB_WARNING=cancel` to stop).
-Never blocks; a hand-set box is checked the same way.
+Never blocks; a hand-set box is checked the same way. A check that cannot run
+(no deck, no `#| RECEPTOR_ATOMS=`, no staged `vina.vinafrag`) still exits 0 but
+says why on stderr, so an unjudged box is not taken for a good one.
+
+**Empty search box at placement and at Verify (#1423).** The same 10-atom rule
+(`ResidueContacts::receptorAtomsInBox`, `kMinReceptorAtoms`, the one C++
+implementation) is applied where the box is set and again before submission,
+since docking set-up parks the ligand clear of the receptor and the obvious
+move -- select it, Tools > Docking Box Around Selection -- puts the box in open
+space. Tools > Docking Box Around Selection appends to its message "But the
+search box holds only N receptor atoms: it is in open space, and Vina will dock
+into nothing. Select the residues lining the site, or a pocket from Tools >
+Find Binding Pockets."; the box is left placed (warn, never block). The
+Calculation Editor's Verify repeats it as a BAD `box` finding, judged in the
+editor because the checker script is given the deck alone and the deck carries
+no coordinates. Builder script: `vinaboxinfo` now ends with `receptor=<n>`
+(non-ligand atoms inside the drawn box, -1 when the receptor/ligand split
+fails), and `vinabox` adds `warning: <text>` when it placed an empty box.
+`ECCE_TEST_CALCED`/`ECCE_CALCED_SCRIPT` command `verify` runs the editor's
+Verify and answers `LEVEL|CHECK|MESSAGE ; ...` (or `not checked`). Test:
+`tests/apps/vina_emptybox_test.py` (ctest `apps_vina_emptybox`).
 
 **Importing a Vina run made at the command line (#1342).** `vina.expt
 <output> [<rundir>]` (File > Import) accepts an output with no ECCE frames by

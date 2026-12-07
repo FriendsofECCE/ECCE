@@ -6792,6 +6792,15 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_vina_add_ligand PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+  # #1423: a search box placed around the parked ligand holds no receptor --
+  # the Builder's warning and the editor's Verify finding.  Same prerequisites.
+  add_test(NAME apps_vina_emptybox
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/vina_emptybox_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_vina_emptybox PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
   # #1320: binding pockets to the Vina search box (script hook); needs Xvfb
   # and the 1IEP fixture, skips (77) otherwise.
   add_test(NAME apps_pocket_box

@@ -221,8 +221,13 @@ def boxCheck():
         res = subprocess.run(
             ["perl", os.path.join(REPO, "scripts", "parsers", "vina.launchpp"),
              "-p", "nothere"], cwd=tmp, stdout=subprocess.PIPE,
-            universal_newlines=True)
-        check(res.returncode == 0 and res.stdout == "", "nothing staged: silent exit 0")
+            stderr=subprocess.PIPE, universal_newlines=True)
+        #  Exit 0 with nothing on stdout, so the launch goes on; the reason is
+        #  on stderr, so a box that was never judged is not taken for a good
+        #  one (#1423).
+        check(res.returncode == 0 and res.stdout == "" and
+              "did not run" in res.stderr,
+              "nothing staged: exit 0, and says why (%r)" % res.stderr.strip()[:80])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

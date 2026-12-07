@@ -121,6 +121,16 @@ Result ligandContactsAddingH(const std::vector<int>& elements, const std::vector
 
 struct Box { bool valid = false; double centre[3] = {0, 0, 0}, size[3] = {0, 0, 0}; };
 
+/// A box holding fewer non-ligand atoms than this is not on a binding site: Vina
+/// searches open space and still returns ordinary-looking poses (#1296, #1423).
+/// scripts/parsers/vina.launchpp keeps the same number for the launch-time check.
+const int kMinReceptorAtoms = 10;
+
+/// Non-ligand atoms of the structure inside the box.  xyz: 3 doubles per atom;
+/// ligand: atom indices.  0 when the box is not valid.
+int receptorAtomsInBox(const Box& box, const std::vector<double>& xyz,
+                       const std::vector<int>& ligand);
+
 struct Reference {
   bool ok = false;
   std::string why;               ///< the reason when !ok
@@ -133,7 +143,8 @@ struct Reference {
 Reference inputReference(const Box& box, const std::vector<int>& inputElements,
                          const std::vector<double>& inputXyz,
                          const std::vector<int>& poseElements,
-                         const std::vector<int>& ligand, int minReceptor = 10);
+                         const std::vector<int>& ligand,
+                         int minReceptor = kMinReceptorAtoms);
 
 /// Heavy-atom RMSD of the pose's ligand against the input, in place: NO fit.  Index order
 /// as docked, no symmetry correction.
