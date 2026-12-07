@@ -754,10 +754,15 @@ dialogs open centred over the Organizer's window: `dialog` opens a test
 message box over the active tool tab and closes it 1.5 s later;
 `dialoginfo` then reports whether it was transient for the Organizer,
 shown and inside its window, its and the window's rectangles, and whether
-the focus came back (`focus=set`). While any modal dialog is open (the
+the focus came back (`focus=set`). While a modal wx dialog is open (the
 .xyz **Units Prompt Dialog**, a tool's save question), `dialoginfo` instead
-answers `modal title=<title> buttons=<label>|<label>`, also while another
-command waits on that dialog; `answer ok|cancel|no` closes it.
+answers `modal title=<title> buttons=<label>|<label>` for the innermost one
+(its shown buttons only), also while another command waits on that dialog;
+`answer ok|cancel|no` closes it. Native dialogs (a `wxMessageDialog` /
+`wxMessageBox`, file and folder choosers) are not wx windows on GTK, macOS or
+Windows: `dialoginfo` does not see them and `answer` cannot close them. Only
+one command can be waiting inside a dialog at a time; a second blocking
+command stops the hook until the first returns.
 Popup menus and floating panes of a tab: `popup` pops a menu over the
 active tool tab and closes it after 1 s; `popupinfo` reports `parent=page
 shown mapped inside near`. `float` floats the first docked pane of

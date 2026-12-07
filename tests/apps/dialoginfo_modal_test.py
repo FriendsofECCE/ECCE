@@ -86,8 +86,11 @@ def main():
             result = apps.run(display, "organizer", windowTimeout=60, settle=10,
                               env={"ECCE_TEST_ORGANIZER": cmds}, inspect=drive)
         finally:
+            # ECCE_NO_REAP would keep ecce-gateway-stop from stopping the broker.
+            env = dict(display.env())
+            env.pop("ECCE_NO_REAP", None)
             subprocess.run([os.path.join(apps.INSTALL, "bin", "ecce-gateway-stop")],
-                           env=display.env(), timeout=120)
+                           env=env, timeout=120)
     log = result.log or ""
     info = answers(log, "dialoginfo")
     said = answers(log, "answer ok")
@@ -96,12 +99,12 @@ def main():
     check(not result.crashed, "the Organizer did not crash", log)
     check(len(info) == 3, "three dialoginfo replies (%d)" % len(info), log)
     if len(info) == 3:
-        check(not info[0].startswith("modal "),
+        check(info[0] == "none",
               "no modal dialog before the file is opened: " + info[0])
         check(info[1].startswith("modal title=Units Prompt Dialog ")
               and "OK" in info[1].split("buttons=", 1)[-1].split("|"),
               "the units prompt is reported with its OK button: " + info[1])
-        check(not info[2].startswith("modal "),
+        check(info[2] == "none",
               "no modal dialog after `answer ok`: " + info[2])
     check(said == ["answered Units Prompt Dialog"],
           "`answer ok` closed the units prompt: %s" % said, log)

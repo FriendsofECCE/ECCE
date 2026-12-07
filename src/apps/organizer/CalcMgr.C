@@ -393,6 +393,8 @@ CalcMgr::CalcMgr( wxWindow* parent, wxWindowID id, const wxString& caption,
 }
 
 
+static wxDialog *openModalDialog();
+
 bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
 		                  const wxPoint& pos, const wxSize& size, long style )
 {
@@ -651,7 +653,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
         // Tab commands too: a launch runs events for a long time, and the
         // tabs must answer then (#1390).
         if (*depth > 0 && line.compare(0, 6, "answer") != 0 &&
-            line.compare(0, 10, "dialoginfo") != 0 &&
+            !(line.compare(0, 10, "dialoginfo") == 0 && openModalDialog()) &&
             line.compare(0, 3, "tab") != 0 &&
             !(p_dockDlg && line.compare(0, 9, "docksetup") == 0)) break;
         *done = n;
@@ -803,8 +805,8 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  * tablestates     the shown project table's State cells
  * close [n]       n (default 1) window close requests in a row, as clicks on
  *                 the title bar's X, each queued as its own event
- * answer ok|stop  answer the modal dialog that is open (Quit ECCE) with OK
- *                 or Quit and Stop Server
+ * answer ok|stop|cancel|no  answer the innermost open modal wx dialog
+ * dialoginfo      that dialog's title and buttons (else the "dialog" box's)
  */
 static wxDialog *makeExamplesDialog(wxWindow *parent, int *chosen);
 static const int ID_COMPARE_ENERGIES = wxNewId();
@@ -929,16 +931,18 @@ static string deskChain(wxWindow *w, wxWindow **firstHidden = 0)
   return chain;
 }
 
-// The first modal wx dialog among the top-level windows: what "answer"
-// ends and "dialoginfo" describes.
+// The innermost modal wx dialog: what "answer" ends and "dialoginfo"
+// describes. Top-level windows are listed oldest first, so a modal opened
+// from another modal comes later. Native dialogs (wxMessageDialog,
+// wxFileDialog) are not wxDialog windows here and are not found.
 static wxDialog *openModalDialog()
 {
-  for (wxWindowList::iterator it = wxTopLevelWindows.begin();
-       it != wxTopLevelWindows.end(); ++it) {
-    wxDialog *dlg = wxDynamicCast(*it, wxDialog);
-    if (dlg && dlg->IsModal()) return dlg;
+  wxDialog *found = 0;
+  for (wxWindow *w : wxTopLevelWindows) {
+    wxDialog *dlg = wxDynamicCast(w, wxDialog);
+    if (dlg && dlg->IsModal()) found = dlg;
   }
-  return 0;
+  return found;
 }
 
 
@@ -3853,13 +3857,13 @@ void CalcMgr::runTestCommand(const string& line)
           outcome += string(" tlw=") + wxString(w->GetClassInfo()->GetClassName()).utf8_str().data() +
                      (w->IsShown() ? "" : "(hidden)") + (w->IsEnabled() ? "" : "(disabled)") +
                      "/" + string(w->GetLabel().utf8_str());
-    } else if (command == "dialoginfo" && openModalDialog()) {
+    } else if (wxDialog *dlg = command == "dialoginfo" ? openModalDialog() : 0) {
       // Any open modal dialog (the .xyz units prompt, a tool's question):
       // a script can see what a load or a close is waiting on (#1132).
-      wxDialog *dlg = openModalDialog();
       wxString buttons;
       std::function<void(wxWindow*)> collect = [&](wxWindow *w) {
         for (wxWindow *c : w->GetChildren()) {
+          if (c->IsTopLevel() || !c->IsShown()) continue;
           if (wxButton *b = wxDynamicCast(c, wxButton))
             buttons += (buttons.empty() ? "" : "|") + b->GetLabelText();
           collect(c);
