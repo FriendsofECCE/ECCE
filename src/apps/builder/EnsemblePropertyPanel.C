@@ -1838,7 +1838,12 @@ string EnsemblePropertyPanel::contactInfo(int rank)
 
 string EnsemblePropertyPanel::refNoteText() const
 {
-  return p_refNote ? string(p_refNote->GetLabel().utf8_str()) : string();
+  // Wrap() rewrites the label with the line breaks it chose; a script hook
+  // answers on one line, so they come back out.
+  if (!p_refNote) return string();
+  string t(p_refNote->GetLabel().utf8_str());
+  std::replace(t.begin(), t.end(), '\n', ' ');
+  return t;
 }
 
 void EnsemblePropertyPanel::updateRefNote()
