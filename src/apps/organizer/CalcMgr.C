@@ -651,6 +651,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
         // Tab commands too: a launch runs events for a long time, and the
         // tabs must answer then (#1390).
         if (*depth > 0 && line.compare(0, 6, "answer") != 0 &&
+            line.compare(0, 10, "dialoginfo") != 0 &&
             line.compare(0, 3, "tab") != 0 &&
             !(p_dockDlg && line.compare(0, 9, "docksetup") == 0)) break;
         *done = n;
@@ -927,6 +928,19 @@ static string deskChain(wxWindow *w, wxWindow **firstHidden = 0)
   }
   return chain;
 }
+
+// The first modal wx dialog among the top-level windows: what "answer"
+// ends and "dialoginfo" describes.
+static wxDialog *openModalDialog()
+{
+  for (wxWindowList::iterator it = wxTopLevelWindows.begin();
+       it != wxTopLevelWindows.end(); ++it) {
+    wxDialog *dlg = wxDynamicCast(*it, wxDialog);
+    if (dlg && dlg->IsModal()) return dlg;
+  }
+  return 0;
+}
+
 
 void CalcMgr::runTestCommand(const string& line)
 {
@@ -3839,6 +3853,21 @@ void CalcMgr::runTestCommand(const string& line)
           outcome += string(" tlw=") + wxString(w->GetClassInfo()->GetClassName()).utf8_str().data() +
                      (w->IsShown() ? "" : "(hidden)") + (w->IsEnabled() ? "" : "(disabled)") +
                      "/" + string(w->GetLabel().utf8_str());
+    } else if (command == "dialoginfo" && openModalDialog()) {
+      // Any open modal dialog (the .xyz units prompt, a tool's question):
+      // a script can see what a load or a close is waiting on (#1132).
+      wxDialog *dlg = openModalDialog();
+      wxString buttons;
+      std::function<void(wxWindow*)> collect = [&](wxWindow *w) {
+        for (wxWindow *c : w->GetChildren()) {
+          if (wxButton *b = wxDynamicCast(c, wxButton))
+            buttons += (buttons.empty() ? "" : "|") + b->GetLabelText();
+          collect(c);
+        }
+      };
+      collect(dlg);
+      outcome = "modal title=" + string(dlg->GetTitle().utf8_str()) +
+                " buttons=" + string(buttons.utf8_str());
     } else if (command == "mainwindow" || command == "menu" ||
                command == "hostclose" || command == "tabs" || command == "tab" ||
                command == "tabsel" || command == "tabsave" ||
@@ -3940,19 +3969,14 @@ void CalcMgr::runTestCommand(const string& line)
       outcome = "queued";
     } else if (command == "answer") {
       outcome = "no dialog";
-      for (wxWindowList::iterator it = wxTopLevelWindows.begin();
-           it != wxTopLevelWindows.end(); ++it) {
-        wxDialog *dlg = wxDynamicCast(*it, wxDialog);
-        if (dlg && dlg->IsModal()) {
-          // "cancel" and "no" also answer an in-process tool's save
-          // question (#983).
-          dlg->EndModal(calcName == "stop" ? (int)ID_ORGANIZER_QUIT_STOP_SERVER
-                        : calcName == "cancel" ? (int)wxID_CANCEL
-                        : calcName == "no" ? (int)wxID_NO
-                                           : (int)wxID_OK);
-          outcome = "answered " + string(dlg->GetTitle().utf8_str());
-          break;
-        }
+      if (wxDialog *dlg = openModalDialog()) {
+        // "cancel" and "no" also answer an in-process tool's save
+        // question (#983).
+        dlg->EndModal(calcName == "stop" ? (int)ID_ORGANIZER_QUIT_STOP_SERVER
+                      : calcName == "cancel" ? (int)wxID_CANCEL
+                      : calcName == "no" ? (int)wxID_NO
+                                         : (int)wxID_OK);
+        outcome = "answered " + string(dlg->GetTitle().utf8_str());
       }
     } else if (command == "reportproblem") {
       // Help > Report a Problem... without its dialog: the archive path
