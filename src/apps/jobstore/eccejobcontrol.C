@@ -502,6 +502,13 @@ int resumeMonitor(TaskJob* task, const string& spool, const string& calcUrl,
 
 int run()
 {
+#ifndef _WIN32
+  // stdout is the framed client/server control protocol.  Bug-report mode
+  // enables RCommand tracing, whose diagnostic text also goes to stdout;
+  // an inherited setting would corrupt the frames once Launch opens the
+  // compute-side remote shell.
+  unsetenv("ECCE_RCOM_LOGMODE");
+#endif
   Ecce::initialize();
 #ifndef _WIN32
   umask(077);
