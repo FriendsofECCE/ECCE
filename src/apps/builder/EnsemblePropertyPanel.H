@@ -156,6 +156,8 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::string contactCell(int rank);
     std::string contactStatus(int rank);
     void updateRefNote();
+    //  The notes are re-wrapped to the pane: a dock column is narrow.
+    void wrapNotes();
     void OnTableMotion(wxMouseEvent& event);
 
     void load();
@@ -201,6 +203,7 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     int p_selRank;
     int p_sortCol;
     bool p_sortUp;
+    wxStaticText *p_intro = nullptr;
     wxStaticText *p_poseNote = nullptr;
     wxStaticText *p_whyText = nullptr;
     wxListCtrl *p_table;

@@ -4480,6 +4480,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_poses_empty PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The Poses panel keeps its share of the window (#1413): the shipped
+  # acetylcholinesterase + huprine example at 1366x768.
+  add_test(NAME apps_poses_pane_width
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/poses_pane_width_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_poses_pane_width PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Out of contact and the folding Progress box (#284): state icons, the
   # greyed box and its actions, the amber table cell, the remembered fold.
   add_test(NAME apps_progress_contact

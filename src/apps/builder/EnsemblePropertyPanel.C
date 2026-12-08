@@ -21,6 +21,7 @@
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/toolbar.h>
+#include <wx/wrapsizer.h>
 #include <wx/dcmemory.h>
 #include <wx/imaglist.h>
 #include <wx/stattext.h>
@@ -389,9 +390,9 @@ void EnsemblePropertyPanel::initialize()
   p_whyText = new wxStaticText(this, wxID_ANY, "");
   GetSizer()->Add(p_whyText, 0, wxEXPAND | wxALL, 8);
 
-  GetSizer()->Add(new wxStaticText(this, wxID_ANY,
-      "Compare structures and choose members for further calculations."),
-      0, wxEXPAND | wxALL, 5);
+  p_intro = new wxStaticText(this, wxID_ANY,
+      "Compare structures and choose members for further calculations.");
+  GetSizer()->Add(p_intro, 0, wxEXPAND | wxALL, 5);
 
   if (isVina(getCalculation())) {
     p_poseNote = new wxStaticText(this, wxID_ANY,
@@ -401,6 +402,11 @@ void EnsemblePropertyPanel::initialize()
 
   p_table = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 220),
                            wxLC_REPORT);
+  //  The columns below add up to far more than a dock column is wide, and a
+  //  report list asks its sizer for the sum of them: that widened the whole
+  //  property column and left the viewer a strip (#1413).  Ask for a width
+  //  a column can give and let the list scroll sideways for the rest.
+  p_table->SetMinSize(wxSize(FromDIP(260), 220));
   p_images = new wxImageList(72, 56, false);
   // The GTK list sizes its rows from the image list when it is set; an
   // empty list gives text-high rows that clip the thumbnails, so it starts
@@ -449,6 +455,7 @@ void EnsemblePropertyPanel::initialize()
   GetSizer()->Add(p_distinctText, 0, wxLEFT | wxRIGHT, 6);
 
   p_key = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 90), wxLC_REPORT);
+  p_key->SetMinSize(wxSize(FromDIP(260), 90));   //  scrolls sideways, as p_table
   p_key->AppendColumn("Member", wxLIST_FORMAT_RIGHT, 75);
   p_key->AppendColumn("Colour", wxLIST_FORMAT_LEFT, 85);
   const bool posesKey = kind() == "Poses";
@@ -478,7 +485,8 @@ void EnsemblePropertyPanel::initialize()
       "choose, a Geometry Optimization run type, this calculation's charge and "
       "multiplicity and the structure of that row. Select several rows with Ctrl or Shift.");
   p_newCalcs->Bind(wxEVT_BUTTON, &EnsemblePropertyPanel::OnNewCalcs, this);
-  wxBoxSizer *buttons = new wxBoxSizer(wxHORIZONTAL);
+  //  Wraps: four buttons and a checkbox in one row are wider than the dock.
+  wxWrapSizer *buttons = new wxWrapSizer(wxHORIZONTAL);
   buttons->Add(p_export, 0, wxALL, 4);
   buttons->Add(p_newCalcs, 0, wxALL, 4);
   if (offersDistinct()) {
@@ -516,12 +524,18 @@ void EnsemblePropertyPanel::initialize()
   Bind(wxEVT_TIMER, [this](wxTimerEvent&) { thumbnailBatch(); }, p_thumbTimer.GetId());
   p_thumbTimer.Start(20);
 
+  Bind(wxEVT_SIZE, [this](wxSizeEvent& e) { e.Skip(); wrapNotes(); });
+
   fillTable();
   fillPlot();
   addViewerToggle();
   showBody();
-  GetSizer()->Fit(this);
-  GetSizer()->SetSizeHints(this);
+  //  No SetSizeHints(): it made the panel's minimum the width of all of its
+  //  content at once, and AUI then forced that on the whole column (#1413).
+  //  createPropertyPanel()'s 400 px minimum stands; what does not fit in the
+  //  column scrolls (the two lists) or wraps (the notes, the button row).
+  wrapNotes();
+  GetSizer()->Layout();
   // The trace opens on its last frame, Vina's worst pose; the note describes pose 1.
   if (kind() == "Poses" && !p_members.empty()) selectRank(p_members.front().rank);
 }
@@ -616,7 +630,7 @@ void EnsemblePropertyPanel::refresh()
   p_images->RemoveAll();
   addBlankImage();
   load();
-  if (p_poseNote) p_poseNote->SetLabel(wxString::FromUTF8(poseNote().c_str()));
+  wrapNotes();
   p_selection.erase(std::remove_if(p_selection.begin(), p_selection.end(),
       [this](int k) { return k > (int)p_members.size(); }), p_selection.end());
   // A shorter ensemble can leave the remembered rank past the end, and it
@@ -2037,6 +2051,22 @@ string EnsemblePropertyPanel::refNoteText() const
   return t;
 }
 
+//  A dock column is narrow: the notes wrap to it rather than widen it.
+void EnsemblePropertyPanel::wrapNotes()
+{
+  const int width = std::max(FromDIP(260), GetClientSize().x - 16);
+  if (p_intro) {
+    p_intro->SetLabel("Compare structures and choose members for further "
+                      "calculations.");
+    p_intro->Wrap(width);
+  }
+  if (p_poseNote) {
+    p_poseNote->SetLabel(wxString::FromUTF8(poseNote().c_str()));
+    p_poseNote->Wrap(width);
+  }
+}
+
+
 void EnsemblePropertyPanel::updateRefNote()
 {
   if (!p_refNote || p_members.empty()) return;
@@ -2048,7 +2078,7 @@ void EnsemblePropertyPanel::updateRefNote()
   t += "  Contacts of pose " + std::to_string(rank) + ": " + contactStatus(rank) +
        "; * = hydrogen bond, + = salt bridge, ? = salt bridge not judged for that residue.";
   p_refNote->SetLabel(wxString::FromUTF8(t.c_str()));
-  p_refNote->Wrap(std::max(300, GetClientSize().x - 20));
+  p_refNote->Wrap(std::max(FromDIP(260), GetClientSize().x - 20));
 }
 
 void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
