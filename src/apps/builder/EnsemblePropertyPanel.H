@@ -18,6 +18,7 @@ class wxButton;
 class wxListEvent;
 class wxImageList;
 class SoSeparator;
+class Fragment;
 
 // The members of a conformer, protonation-site, tautomer, cluster or pose
 // ensemble ranked by energy: table, population, energy-against-rank plot.
@@ -81,6 +82,21 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     // orca_es) with that structure and this calculation's charge and
     // multiplicity: a linked workflow step if this is a workflow step, else a
     // calculation beside it.  The URLs created.
+    // What a new calculation from a rank starts from: how many atoms it
+    // takes of the pose's `total`, and the multiplicity to set (0 = inherit
+    // the source's charge and multiplicity).  `why` says why there is none.
+    struct Plan {
+      int atoms;
+      int total;
+      int mult;
+      std::string why;
+      Plan() : atoms(0), total(0), mult(0) {}
+    };
+
+    // What "new calculation" from `rank` would be, without creating it:
+    // "ligand atoms=<n> of <m> charge=0 multiplicity=<s>" for poses (the
+    // ligand alone), "whole structure atoms=<n>" otherwise, or "FAIL: <why>".
+    std::string newCalcPlan(int rank);
     std::vector<std::string> newCalcsFromRanks(const std::vector<int>& ranks,
                                                const std::string& typeName,
                                                std::string& why);
@@ -126,6 +142,9 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     struct Member { int rank; double de; double pop; std::string pattern; };
 
     std::vector<int> ligandAtoms();
+    Fragment *newCalcFragment(int rank, Plan& plan);
+    static Fragment *ligandOnly(const Fragment& frame,
+                                const std::vector<int>& lig);
 
     void showPocket();
 

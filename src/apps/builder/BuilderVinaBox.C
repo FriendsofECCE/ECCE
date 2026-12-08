@@ -877,6 +877,7 @@ void Builder::OnFindPockets(wxCommandEvent&)
 //    poses contacts <rank> labelled=<k> of <m> contacting, hbonds, residues
 //    poses info            rows, the energy label, population, pocket, thumbnails
 //    poses status          members=<n> reason=<why the panel is empty, or nothing>
+//    poses newcalc <rank>  what New Calculation from Selected would make, not creating it
 //    poses png <file>      the panel's Export .png
 //    poses pocket on|off   the Pocket view box
 string Builder::vinaScriptCommand(const vector<string>& w)
@@ -1024,6 +1025,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     if (w[1] == "rmsdinfo") return en->rmsdInfo();
     if (w[1] == "contacts" && w.size() == 3) return en->contactInfo(atoi(w[2].c_str()));
     if (w[1] == "ligand") return en->ligandInfo();
+    if (w[1] == "newcalc" && w.size() == 3) return en->newCalcPlan(atoi(w[2].c_str()));
     if (w[1] == "thumb" && w.size() == 4)
       return en->exportThumbnail(atoi(w[2].c_str()), w[3]) ? "ok" : "FAIL";
     if (w[1] == "info") {

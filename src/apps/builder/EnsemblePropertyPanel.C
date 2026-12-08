@@ -831,6 +831,73 @@ vector<string> EnsemblePropertyPanel::codeChoices(int& dflt)
 }
 
 
+// The structure a new calculation from `rank` starts from, and what the
+// caller must tell the user about it.  A pose's frame is the receptor and the
+// ligand together; refining it means the ligand alone, with charge 0 and the
+// multiplicity its own electron count allows (as DockSetupCalc does), since
+// the complex's values mean nothing for it.  plan.mult is 0 when the caller is
+// to inherit the source's charge and multiplicity instead.
+Fragment *EnsemblePropertyPanel::newCalcFragment(int rank, Plan& plan)
+{
+  plan = Plan();
+  PropertyTask *task = dynamic_cast<PropertyTask*>(getCalculation());
+  Fragment *frame = ScanPoint::fragment(task, "c" + std::to_string(rank),
+                                        plan.why);
+  if (!frame) return 0;
+  plan.total = (int)frame->numAtoms();
+  plan.atoms = plan.total;
+  if (kind() != "Poses") return frame;
+  const vector<int> lig = ligandAtoms();
+  if (lig.empty()) {
+    delete frame;
+    plan.why = "the ligand in this pose could not be identified, so no "
+               "ligand-only calculation can be made. Give the Ligand atoms in "
+               "the docking run type details.";
+    return 0;
+  }
+  Fragment *only = ligandOnly(*frame, lig);
+  delete frame;
+  plan.atoms = (int)only->numAtoms();
+  plan.mult = (only->nuclearCharge() % 2 == 0) ? 1 : 2;
+  return only;
+}
+
+
+// The atoms of `lig` (0-based indices into `frame`) as a fragment of their
+// own, bonded afresh and neutral.  Shared with the workflow path, which
+// filters the carried geometry the same way.
+Fragment *EnsemblePropertyPanel::ligandOnly(const Fragment& frame,
+                                            const vector<int>& lig)
+{
+  Fragment *only = new Fragment;
+  for (size_t i = 0; i < lig.size(); i++) {
+    const int a = lig[i];
+    if (a < 0 || a >= (int)frame.numAtoms()) continue;
+    TAtm *at = frame.atomRef(a);
+    only->addAtom(at->atomicSymbol(), at->coordinates());
+  }
+  only->addCovalentBonds();
+  only->charge(0);
+  return only;
+}
+
+
+// "ligand atoms=<n> of <m> charge=0 multiplicity=<s>" for the new calculation
+// from `rank`, without creating it; "whole structure atoms=<n>" for an
+// ensemble that is not poses; "FAIL: <reason>" when none can be made.
+string EnsemblePropertyPanel::newCalcPlan(int rank)
+{
+  Plan plan;
+  std::unique_ptr<Fragment> f(newCalcFragment(rank, plan));
+  if (!f) return "FAIL: " + plan.why;
+  if (!plan.mult)
+    return "whole structure atoms=" + std::to_string(plan.atoms);
+  return "ligand atoms=" + std::to_string(plan.atoms) + " of " +
+         std::to_string(plan.total) + " charge=0 multiplicity=" +
+         std::to_string(plan.mult);
+}
+
+
 // A workflow step goes through WorkflowSteps (link geometry.cK, annotation);
 // otherwise the calculation is made beside this one.  The structure is the
 // frame of GEOMTRACE for the rank, found with ScanPoint so a sorted table and
@@ -854,14 +921,33 @@ vector<string> EnsemblePropertyPanel::newCalcsFromRanks(const vector<int>& ranks
   const EcceURL here = task->getURL();
   Resource *parent = EDSIFactory::getResource(here.getParent());
   Session *wf = dynamic_cast<Session*>(parent);
+  // A pose refines the ligand alone, in a workflow step as beside it: the
+  // ligand's own multiplicity is set on every step made below.
+  const bool poses = (kind() == "Poses");
+  int ligMult = 0;
+  if (poses) {
+    Plan plan;
+    std::unique_ptr<Fragment> f(newCalcFragment(ranks[0], plan));
+    if (!f) {
+      why = plan.why;
+      return urls;
+    }
+    ligMult = plan.mult;
+  }
   vector<Resource*> made;
   if (wf) {
+    WorkflowSteps::Carry carry;
+    if (poses) {
+      carry.atoms = ligandAtoms();
+      carry.chargeMult = false;
+    }
     made = WorkflowSteps::createRanks(wf, rt, here.getFilePathTail(), task,
-                                      ranks, WorkflowSteps::Carry(), why);
+                                      ranks, carry, why);
   } else if (parent) {
     for (size_t i = 0; i < ranks.size(); i++) {
-      string err;
-      Fragment *frag = ScanPoint::fragment(task, "c" + std::to_string(ranks[i]), err);
+      Plan plan;
+      Fragment *frag = newCalcFragment(ranks[i], plan);
+      const string err = plan.why;
       Resource *r = frag ? parent->createChild(here.getFilePathTail() + "_" +
           tag(kind()) + std::to_string(ranks[i]), rt) : 0;
       ChemistryTask *ct = dynamic_cast<ChemistryTask*>(r);
@@ -874,8 +960,10 @@ vector<string> EnsemblePropertyPanel::newCalcsFromRanks(const vector<int>& ranks
       }
       ct->fragment(frag);
       delete frag;
-      to->spinMultiplicity(from->spinMultiplicity());
-      to->openShells(from->openShells());
+      if (!poses) {
+        to->spinMultiplicity(from->spinMultiplicity());
+        to->openShells(from->openShells());
+      }
       made.push_back(r);
     }
   }
@@ -885,6 +973,10 @@ vector<string> EnsemblePropertyPanel::newCalcsFromRanks(const vector<int>& ranks
       TRunType rtype;
       rtype.name("Geometry");
       to->runtype(rtype);
+      if (ligMult) {
+        to->spinMultiplicity((SpinMult::SpinMultEnum)ligMult);
+        to->openShells(ligMult - 1);
+      }
     }
     EDSIFactory::notifyCreate(made[i]->getURL().toString(), true);
     urls.push_back(made[i]->getURL().toString());
@@ -1074,6 +1166,26 @@ void EnsemblePropertyPanel::OnNewCalcs(wxCommandEvent&)
     wxMessageBox("Select one or more rows first (Ctrl or Shift for several).",
                  "New calculation", wxOK | wxICON_INFORMATION, this);
     return;
+  }
+  if (kind() == "Poses") {
+    Plan plan;
+    std::unique_ptr<Fragment> f(newCalcFragment(ranks[0], plan));
+    if (!f) {
+      wxMessageBox(wxString::FromUTF8(plan.why.c_str()), "New calculation",
+                   wxOK | wxICON_WARNING, this);
+      return;
+    }
+    // A crystal ligand has no hydrogens, so its charge cannot come from its
+    // bonding: say that the values are assumed rather than read.
+    const wxString text = wxString::FromUTF8((
+        "This makes a new calculation of the ligand alone, not the receptor: " +
+        std::to_string(plan.atoms) + " atoms of " + std::to_string(plan.total) +
+        ", charge 0, spin multiplicity " + std::to_string(plan.mult) +
+        ". These are assumed, not read from the structure: a crystal ligand has "
+        "no hydrogens, so its charge cannot be worked out from its bonds. Check "
+        "the charge and multiplicity in the editor before you launch.").c_str());
+    if (wxMessageBox(text, "New calculation from a pose", wxOK | wxCANCEL |
+                     wxICON_INFORMATION, this) != wxOK) return;
   }
   int dflt = 0;
   const vector<string> choices = codeChoices(dflt);
