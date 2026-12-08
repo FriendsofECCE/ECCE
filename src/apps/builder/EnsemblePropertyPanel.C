@@ -1857,6 +1857,7 @@ const ResidueContacts::Result& EnsemblePropertyPanel::contactsFor(int rank)
 string EnsemblePropertyPanel::contactCell(int rank)
 {
   const ResidueContacts::Result& r = contactsFor(rank);
+  if (!r.residueNote.empty()) return kEmDash;
   string out;
   for (const ResidueContacts::Contact& c : r.shown) {
     if (!out.empty()) out += " ";
@@ -1870,6 +1871,10 @@ string EnsemblePropertyPanel::contactCell(int rank)
 string EnsemblePropertyPanel::contactStatus(int rank)
 {
   const ResidueContacts::Result& r = contactsFor(rank);
+  // The hydrogen and salt-bridge legends would read as the reason for an empty
+  // list; with no residues at all they are beside the point (#1414).
+  if (!r.residueNote.empty())
+    return "no residue could be named: " + r.residueNote;
   string s = "labelled=" + std::to_string(r.shown.size()) + " of " +
              std::to_string(r.total) + " contacting";
   const string legend = ResidueContacts::hydrogenLegend(r);

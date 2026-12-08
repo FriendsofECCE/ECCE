@@ -87,6 +87,14 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
   for (int z : el) if (z == 1) out.hydrogens = Hydrogens::Present;
   if (out.hydrogens == Hydrogens::None) out.hydrogenNote = "the structure has no hydrogens";
 
+  // A structure stored without its PDB records has no residue to name, which is a
+  // different statement from "no residue is in contact" (#1414).
+  bool haveResidues = false;
+  for (int j = 0; j < n && !haveResidues; j++)
+    if (!isLig[j] && residueOf[j] >= 0) haveResidues = true;
+  if (!haveResidues)
+    out.residueNote = "the stored structure carries no residue information";
+
   // Residues that can count: not water, ion or additive.
   std::vector<char> counts(residues.size(), 1);
   for (size_t r = 0; r < residues.size(); r++)

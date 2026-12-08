@@ -6732,6 +6732,11 @@ add_test(NAME vina_autoligand COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/dock/vina_autoligand_test.py ${CMAKE_SOURCE_DIR}
   $<TARGET_FILE:ecce-docksplit>)
 
+# The shipped Docking examples keep the residues of their PDB complex (#1414):
+# without them the Poses panel can name no contacting residue at all.
+add_test(NAME dock_examples_residues COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/dock/examples_residues_test.py)
+
 add_executable(smiles_test tests/tdat/smiles_test.C)
 target_link_libraries(smiles_test PRIVATE eccetdat ecceutil)
 add_test(NAME smiles COMMAND smiles_test ${CMAKE_SOURCE_DIR}/tests/tdat/smiles_corpus.txt)
