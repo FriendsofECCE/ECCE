@@ -129,7 +129,7 @@ class AuthCache
     string find(const string& url, const string& user,int retryCount);
     bool exists(const string& url, const string& user) const;
     int  index(const string& url, const string& user) const;
-    string findBest(const string& url, const string& user, int retryCount);
+    string findBest(const string& url, string& user, int retryCount);
     string findAny(const string& url, string& user, int retryCount);
     string forMachine(const string& machine, const string& user,
                           int retryCount);

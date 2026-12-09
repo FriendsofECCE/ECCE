@@ -1133,7 +1133,7 @@ string AuthCache::find(const string& url, const string& user, int retryCount)
  * works for lots of realms.  Note that on mod_dav, each url can have
  * a unique realm name.
  */
-string AuthCache::findBest(const string& url, const string& user, 
+string AuthCache::findBest(const string& url, string& user,
                            int retryCount)
 {
    string ret = "";
@@ -1149,7 +1149,14 @@ string AuthCache::findBest(const string& url, const string& user,
       if (pos != string::npos) {
          server = server.substr(0,pos);
       }
-      if (cur->user == user && url.find(server) == 0) {
+      // Remote job control imports only credentials for this data-server
+      // URL. Its Unix login can differ from the WebDAV login, so ANY_USER
+      // may choose a different account for HTTP(S) URLs. Keep SSH strictly
+      // bound to its original user and host.
+      const bool anyDataServerUser = p_userPolicy == ANY_USER &&
+                                     sessionWorthy(url) &&
+                                     sessionWorthy(cur->url);
+      if ((cur->user == user || anyDataServerUser) && url.find(server) == 0) {
          if (retryCount == idx) {
             if (cur->pass.length() == 0) {
                // erase(it) invalidates it, so it must be reseated from
@@ -1159,6 +1166,7 @@ string AuthCache::findBest(const string& url, const string& user,
                delete cur;
             } else {
                ret = cur->pass;
+               user = cur->user;
                break;
             }
          } else {
