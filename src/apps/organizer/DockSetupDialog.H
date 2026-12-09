@@ -24,8 +24,10 @@ public:
   std::string ligandUrl() const;
   std::string calcName() const;
   EcceURL folder() const { return p_folder; }
-  /// True once Open File... has written a structure into the project.
-  bool storedAnything() const { return p_stored; }
+  /// True while Open File...'s structures are in the project.
+  bool storedAnything() const { return !p_storedUrls.empty(); }
+  /// Cancel changed nothing: take back the structures Open File... stored.
+  void discardStored();
 
   /// The Open File... button of the Receptor or Ligand picker.
   void openFile(bool receptor);
@@ -44,6 +46,8 @@ private:
   bool storeFile(const std::string& origPath, bool receptor);
   bool readStructure(const std::string& path, Fragment& frag, std::string& why,
                      const std::string& type = "");
+  /// Identifies the file as it was read, so an edited one is not mistaken for it.
+  static std::string fileKey(const std::string& path);
 
   EcceURL p_folder;
   std::vector<DockSetupCalc::Candidate> p_items;
@@ -51,7 +55,10 @@ private:
   wxStaticText *p_summary;
   wxTextCtrl *p_name;
   std::string p_splitAnswer;
-  bool p_stored = false;
+  // What this dialog has written into the project, oldest first, and which
+  // file each came from: re-opening one file must not store it twice.
+  std::vector<std::string> p_storedUrls;
+  std::map<std::string, std::vector<std::string> > p_byFile;
   // Per stored structure URL: what the student must be told about the file
   // (alternate conformations dropped, a receptor that is not a protein).
   std::map<std::string, std::string> p_notes;
