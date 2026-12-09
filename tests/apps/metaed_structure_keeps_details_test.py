@@ -5,7 +5,8 @@ The editor replaced every stored theory/runtype value with an empty set when
 the structure was newer than the input, so the next save regenerated the
 deck from the dialog defaults.  Checked: a non-default plane-wave cutoff and
 CPMD time step survive a Builder save and a second editor save.
-Exit 77 (skip) without an install or Xvfb.
+Exit 77 (skip) without an install or Xvfb.  Not in ctest: MetaEd aborts on
+any calculation while MetaDyn has no resource type (no Metadynamics.edml).
 """
 
 import os

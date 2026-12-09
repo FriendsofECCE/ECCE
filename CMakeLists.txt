@@ -4076,13 +4076,6 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_calced_runtype_keeps_theory PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
-  # A Builder save keeps the Metadynamics Editor's details values (#1381).
-  add_test(NAME apps_metaed_structure_keeps_details
-           COMMAND ${PYTHON3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/metaed_structure_keeps_details_test.py
-           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_metaed_structure_keeps_details PROPERTIES TIMEOUT 900
-                       SKIP_RETURN_CODE 77)
   add_test(NAME apps_calced_details_enabled
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_details_enabled_test.py

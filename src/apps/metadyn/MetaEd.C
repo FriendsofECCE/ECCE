@@ -290,9 +290,13 @@ void MetaEd::doSetContext()
     enableSave();
   } else if (isReady() && p_iCalc->isFragmentNew()) {
     p_feedback->setMessage("Chemical system has changed since the "
-            "Electronic Structure Editor was last up.  Resetting theory and "
-            "runtype details dialog values to defaults.", WxFeedback::WARNING);
-    p_GUIValues = new GUIValues();
+            "Metadynamics Editor was last up.  Theory and runtype details "
+            "are kept; save to regenerate the input file.", WxFeedback::WARNING);
+    //  No MetaDyn detail value refers to the atoms (no symmetry, orbital
+    //  guess or atom selection, unlike CalcEd's run types), so all are kept.
+    //  The metadynamics potentials live in their own document.
+    p_GUIValues = p_iCalc->guiparams();
+    if (!p_GUIValues) p_GUIValues = new GUIValues();
     enableSave();
   } else if (isReady() &&
              p_iCalc->getState()==ResourceDescriptor::STATE_CREATED) {

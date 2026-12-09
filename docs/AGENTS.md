@@ -131,6 +131,18 @@ goes to Save As instead of overwriting it; under `ECCE_BUILDER_SCRIPT` that
 logs `BUILDER: save goes to Save As` and opens no dialog
 (`tests/apps/builder_pdb_open_test.py`).
 
+## Scripted Metadynamics Editor
+
+`ECCE_METAED_SCRIPT=<file>` drives the Metadynamics Editor (`metadyn -context
+URL`) one command per 500 ms: `wait MS`, `ready` (until theory and runtype
+details values are present), `values PREFIX` (logs `METAED: KEY=VALUE` for each
+stored GUI value), `save`, `quit`. Each answers `ECCE_METAED_SCRIPT: <line>:
+ok` on stderr. A structure changed by the Builder keeps every stored details
+value; the next save only regenerates the deck
+(`tests/apps/metaed_structure_keeps_details_test.py`). MetaDyn has no
+registered resource type (`data/client/config/disabled-codes-archive.txt`), so
+`metadyn -context URL` currently aborts on a missing `Metadynamics.edml`.
+
 ## Scripted total charge and multiplicity
 
 `ECCE_CALCED_SCRIPT` and `ECCE_BUILDER_SCRIPT` accept `charge INTEGER` and
