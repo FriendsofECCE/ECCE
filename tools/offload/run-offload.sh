@@ -96,8 +96,11 @@ wrap=
 # remote-run.sh is sent on stdin, so the host needs no checkout to start from.
 SSH=${ECCE_OFFLOAD_SSH:-ssh}
 remote() {  # remote <script args>: run remote-run.sh on the host
-    if [ "$host" = niobium ]; then nice -n 19 bash -c "env $envs $wrap bash -s -- $*" < "$here/remote-run.sh"
-    else $SSH -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 "$host" "env $envs $wrap bash -s -- $*" < "$here/remote-run.sh"; fi
+    # --cancel and --follow are bookkeeping, not the job: no memory scope.
+    local w=$wrap
+    case ${1:-} in --cancel|--follow) w= ;; esac
+    if [ "$host" = niobium ]; then nice -n 19 bash -c "env $envs $w bash -s -- $*" < "$here/remote-run.sh"
+    else $SSH -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 "$host" "env $envs $w bash -s -- $*" < "$here/remote-run.sh"; fi
 }
 # A killed wrapper (TaskStop, Ctrl-C, closed terminal) must not leave the job
 # holding the host's slot: ask the host to kill this job's process group.
@@ -113,4 +116,21 @@ remote "$args" &
 pid=$!
 rc=0
 while :; do wait "$pid" && break; rc=$?; kill -0 "$pid" 2>/dev/null || break; done
+# ssh exits 255 when the connection itself failed, not the command.  The job
+# is still running on the host, so reconnect and follow its log: a blink after
+# six hours of tests used to lose the whole run (2026-12-09).  --follow also
+# tells the host's watcher that a client is still there.
+tries=0
+while [ "$rc" = 255 ] && [ "$host" != niobium ] && [ $tries -lt "${RECONNECT_TRIES:-120}" ]; do
+    tries=$((tries + 1))
+    echo "offload: connection to $host lost; following job $JOBID (try $tries)" >&2
+    remote --follow "$JOBID" &
+    pid=$!
+    rc=0; wait "$pid" || rc=$?
+    case $rc in
+      255|3) sleep "${RECONNECT_WAIT:-15}"; rc=255 ;;   # dropped again: try once more
+      2) echo "offload: job $JOBID is no longer on $host" >&2; rc=255; break ;;
+      *) break ;;
+    esac
+done
 exit $rc
