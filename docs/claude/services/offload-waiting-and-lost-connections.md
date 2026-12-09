@@ -29,3 +29,12 @@ written however the job ends). The watchdog cancels only when nothing has
 touched `locks/alive-<jobid>` for `RECONNECT_WINDOW` seconds (900), which a
 following client does on every poll. A client that is really gone still frees
 the slot, just later.
+
+**Do not edit `run-offload.sh` or `remote-run.sh` while a job is using them.**
+Bash reads a script lazily, by byte offset, so an edit that moves the text
+after the point the running shell has reached makes it resume in the middle of
+something else. `remote-run.sh` is safe once sent (it goes to the host on
+stdin at the start), but the local wrapper sits in its wait loop for hours.
+To run a changed wrapper while a job is in flight, copy both scripts to a
+scratch directory and run the copy: `run-offload.sh` finds `remote-run.sh`
+beside itself, so a copied pair is self-contained.
