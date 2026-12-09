@@ -78,6 +78,9 @@ def main():
         steps = ["docksetup split no",
                  "docksetup file " + pdb, "docksetup open receptor",
                  "docksetup file " + sdf, "docksetup open ligand",
+                 # the same file again: it must not be stored a second time
+                 "docksetup file " + sdf, "docksetup open ligand",
+                 "docksetup info",
                  "docksetup split yes",
                  "docksetup file " + pdb, "docksetup open receptor",
                  "docksetup info",
@@ -103,6 +106,8 @@ def main():
           "Open File... for the receptor names 1iep in its picker, Create still off", log)
     check("docksetup open ligand: receptor=1iep ligand=benzoate items=2 ok=1" in log,
           "Open File... for the ligand names benzoate, and Create is enabled", log)
+    check("docksetup info: receptor=1iep ligand=benzoate items=2 ok=1" in log,
+          "opening the same file twice does not store it twice (#1416)", log)
     check("docksetup info: receptor=1iep-receptor ligand=1iep-ligand items=4 ok=1" in log,
           "a protein-and-ligand PDB, answered Yes, fills both pickers", log)
     # The mmCIF of the same entry: the second pair is named -2 because the first
@@ -115,6 +120,11 @@ def main():
     check(log and not critical,
           "no GTK/GLib CRITICAL from the Organizer or the set-up dialog",
           "\n".join(critical))
+    # Cancel must leave the project as it was: six structures were stored to
+    # fill the pickers, and none of them may survive the Cancel (#1416).
+    left = sorted(e for e in os.listdir(project) if not e.startswith("."))
+    check(not left, "Cancel leaves no structure behind in the project (#1416)",
+          "left: " + ", ".join(left))
     shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
     return 1 if failures else 0
