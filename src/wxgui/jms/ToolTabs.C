@@ -1052,6 +1052,34 @@ void ToolTabs::setHost(wxFrame *host)
   sizer->Add(s_book, 1, wxEXPAND);
   host->SetSizer(sizer);
   routeMenus(host);
+  // GTK allocates nothing while the window is minimized, and the idle pass
+  // that sizes never-allocated widgets only runs when some later event comes:
+  // a panel rebuilt meanwhile could stay blank after a restore (#1339). Size
+  // the page on view again when the window comes back.
+  auto restored = [host]() {
+    host->CallAfter([]() {
+      if (!s_book || s_book->GetSelection() == wxNOT_FOUND) return;
+      wxWindow *page = s_book->GetPage(s_book->GetSelection());
+      page->Layout();
+      std::function<void(wxWindow*)> resize = [&resize](wxWindow *w) {
+        if (wxSplitterWindow *sp = wxDynamicCast(w, wxSplitterWindow)) sp->SizeWindows();
+        for (wxWindow *c : w->GetChildren())
+          if (!c->IsTopLevel() && c->IsShown()) resize(c);
+      };
+      resize(page);
+      ToolTabs::allocate(page);
+      allocateNeverSized(page);
+      page->Refresh();
+    });
+  };
+  host->Bind(wxEVT_ICONIZE, [restored](wxIconizeEvent& ev) {
+    if (!ev.IsIconized()) restored();
+    ev.Skip();
+  });
+  host->Bind(wxEVT_MAXIMIZE, [restored](wxMaximizeEvent& ev) {
+    restored();
+    ev.Skip();
+  });
   // The notebook goes with the host; nothing may reach it afterwards.
   host->Bind(wxEVT_DESTROY, [host](wxWindowDestroyEvent& ev) {
     if (ev.GetEventObject() == host) {

@@ -5033,6 +5033,9 @@ void CalcMgr::setContextPanel()
     if (!desk || !p_splitterWindow) return;
     p_splitterWindow->SizeWindows();
     desk->Layout();
+    // A desk built while the window was minimized has no GTK allocation
+    // yet; give it one now rather than wait for an idle pass (#1339).
+    ToolTabs::allocate(p_splitterWindow);
     desk->Refresh();
     const wxSize d = desk->GetSize(), sp = p_splitterWindow->GetClientSize();
     if (d.x < sp.x / 4 || d.y < sp.y / 2 || !desk->IsShownOnScreen()) {
