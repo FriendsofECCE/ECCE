@@ -2394,6 +2394,24 @@ if(ECCE_SPLIT_PACKAGES)
   endif()
 endif()
 
+# A .deb/.rpm puts the files under /opt/ecce and the wrappers in /usr/bin,
+# but the wrappers, the systemd unit and the scripts carry ECCE_HOME_DIR as
+# configured. A tree configured for a private install would package without
+# error into a package whose `ecce` is not on PATH and whose
+# ecce-broker.service never starts, so cpack refuses it.
+file(WRITE ${CMAKE_BINARY_DIR}/CPackProjectConfig.cmake "
+if(CPACK_GENERATOR MATCHES \"^(DEB|RPM)$\" AND
+   NOT (\"${ECCE_HOME_DIR}\" STREQUAL \"${CPACK_PACKAGING_INSTALL_PREFIX}\" AND
+        \"${ECCE_WRAPPER_DESTINATION}\" STREQUAL \"/usr/bin\"))
+  message(FATAL_ERROR \"This tree is configured for a private install \"
+    \"(ECCE_HOME_DIR=${ECCE_HOME_DIR}, ECCE_WRAPPER_DESTINATION=\"
+    \"${ECCE_WRAPPER_DESTINATION}); a package needs \"
+    \"${CPACK_PACKAGING_INSTALL_PREFIX} and /usr/bin. \"
+    \"Package from a tree configured with the defaults.\")
+endif()
+")
+set(CPACK_PROJECT_CONFIG_FILE ${CMAKE_BINARY_DIR}/CPackProjectConfig.cmake)
+
 include(CPack)
 
 # ---------------------------------------------------------------------------
