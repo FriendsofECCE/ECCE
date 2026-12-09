@@ -1,6 +1,11 @@
 #include <fstream>
+#include <sstream>
+#include <wx/timer.h>
   using std::flush;
   using std::ofstream;
+  using std::ifstream;
+  using std::istringstream;
+  using std::vector;
 #include <signal.h>
 
 #include <wx/combo.h>
@@ -324,6 +329,77 @@ void MetaEd::doSetContext()
 
   updateQMMMModel();
   p_qmmmPotentials = new QMMMPotentials(this, this, wxID_ANY, "QM/MM Potential Terms");
+
+  static bool scriptStarted = false;
+  if (!scriptStarted && getenv("ECCE_METAED_SCRIPT")) {
+    scriptStarted = true;
+    runMetaEdScript(getenv("ECCE_METAED_SCRIPT"));
+  }
+}
+
+
+//  ECCE_METAED_SCRIPT=<file>: drives the editor for tests, one command per
+//  500 ms tick; inert unless the variable is set.  Commands:
+//    wait MS        pause
+//    ready          wait until theory and runtype details values are present
+//    values PREFIX  print each stored GUI value under PREFIX ("METAED: K=V")
+//    save           the File > Save handler
+//    quit
+//  Each command is answered on stderr: "ECCE_METAED_SCRIPT: <line>: ok".
+void MetaEd::runMetaEdScript(const string& file)
+{
+  struct Script {
+    vector<string> lines;
+    size_t next = 0;
+    wxLongLong notBefore = 0, readySince = 0;
+  };
+  Script *st = new Script();
+  ifstream in(file.c_str());
+  for (string line; getline(in, line); ) {
+    size_t hash = line.find('#');
+    if (hash != string::npos) line.erase(hash);
+    if (line.find_first_not_of(" \t\r") != string::npos)
+      st->lines.push_back(line);
+  }
+  wxTimer *timer = ewxWindowTimer(this);
+  timer->Bind(wxEVT_TIMER, [this, st, timer](wxTimerEvent&) {
+    if (wxGetLocalTimeMillis() < st->notBefore) return;
+    if (st->next >= st->lines.size()) { timer->Stop(); return; }
+    string line = st->lines[st->next];
+    istringstream words(line);
+    vector<string> w;
+    for (string t; words >> t; ) w.push_back(t);
+    string outcome = "ok";
+    if (w[0] == "ready" &&
+        !(theoryDetailsAvailable() && runtypeDetailsAvailable())) return;
+    st->next++;
+    if (w[0] == "wait" && w.size() == 2) {
+      st->notBefore = wxGetLocalTimeMillis() + atoi(w[1].c_str());
+    } else if (w[0] == "ready") {
+    } else if (w[0] == "values" && w.size() == 2) {
+      for (GUIValues::const_iterator it = p_GUIValues->begin();
+           it != p_GUIValues->end(); ++it) {
+        if (it->first.compare(0, w[1].size(), w[1]) == 0)
+          fprintf(stderr, "METAED: %s=%s\n", it->first.c_str(),
+                  it->second->getValueAsString().c_str());
+      }
+    } else if (w[0] == "save") {
+      doSave();
+    } else if (w[0] == "quit") {
+      fprintf(stderr, "ECCE_METAED_SCRIPT: quit\n");
+      closeTheoryApp(true);
+      closeRuntypeApp(true);
+      timer->Stop();
+      Destroy();
+      return;
+    } else {
+      outcome = "FAIL: unknown command";
+    }
+    fprintf(stderr, "ECCE_METAED_SCRIPT: %s: %s\n", line.c_str(),
+            outcome.c_str());
+    fflush(stderr);
+  });
+  timer->Start(500);
 }
 
 

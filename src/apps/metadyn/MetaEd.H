@@ -190,6 +190,8 @@ class MetaEd: public MetaEdGUI,
     unsigned long getCoreElectrons(const unsigned long atomicNumber) const;
 
     // wxPython IPC functions
+    void runMetaEdScript(const string& file);
+
     void startTheoryApp(const bool& localInitFlag);
     void startRuntypeApp(const bool& localInitFlag);
     void OnTheoryIPC(wxSocketEvent& event);
