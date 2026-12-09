@@ -200,9 +200,12 @@ def delivery(pm, host, port, label, key="k0", ca="alice", cb="bob"):
     """Cross-user delivery between alice (in 'alice') and bob (in 'bob')."""
     bob_topics = ["#", "ecce/#", "ecce/+/#", "ecce/alice/#",
                   "ecce/+/session/#"]
-    watch(pm, cb, host, port, "bob", PW["bob"], bob_topics, "b" + label, 40)
+    # The subscribers must outlive every publish below: with live sessions
+    # in the containers each podman exec takes seconds, and 40 s ran out
+    # before bob's own message was sent.
+    watch(pm, cb, host, port, "bob", PW["bob"], bob_topics, "b" + label, 180)
     watch(pm, ca, host, port, "alice", PW["alice"],
-          ["ecce/alice/#", "ecce/bob/#"], "a" + label, 40)
+          ["ecce/alice/#", "ecce/bob/#"], "a" + label, 180)
     # Subscribers start in the background: publish a probe each user may
     # see until it shows in those captures, so none is late (#850).
     def ready(cont, user, topic, tag, files):
