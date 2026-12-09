@@ -11,7 +11,8 @@ src="${1:?source dir}"
 gw="$src/packaging/gateway"
 work="$(mktemp -d)"
 holder=""
-trap '[ -n "$holder" ] && kill $holder 2>/dev/null; rm -rf "$work"' EXIT
+release() { [ -z "$holder" ] || { kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null; holder=""; }; }
+trap 'release; rm -rf "$work"' EXIT
 mkdir -p "$work/home/.ECCE" "$work/ecce/bin"
 S="$work/home/.ECCE"
 export ECCE_REALUSERHOME="$work/home" ECCE_HOME="$work/ecce" \
@@ -52,7 +53,7 @@ touch -d '-10 minutes' "$S/broker_testhost_00000000000dead1.d"
 mkdir -p "$S/leases/$live"
 lease="$S/leases/$live/organizer.$$"
 : > "$lease"
-flock "$lease" sleep 120 & holder=$!
+flock -F "$lease" sleep 120 >/dev/null 2>&1 & holder=$!   # -F: the holder is $holder
 sleep 0.5
 
 ECCE_GATEWAY_LOCKED=1 ECCE_REAP_QUIET=1 "$gw/ecce-gateway-reap" 2>"$work/err"
@@ -62,7 +63,7 @@ check "a live session's file and folder are kept" "$(state "$live")" keptkept
 check "a session younger than a minute is kept" "$(state "$young")" keptkept
 check "another host's are kept" "$(state "$other")" keptkept
 check "the sweep says nothing on stderr" "$(cat "$work/err")" ""
-kill $holder 2>/dev/null; holder=""
+release
 rm -rf "$S"/broker_* "$S/leases"
 
 # --- ecce-broker-win's start sweep (Windows) ---------------------------
@@ -77,11 +78,14 @@ fileonly=testhost_00000000000f11e0     # the Organizer's own broker (#990), or -
 printf 'host=127.0.0.1\nport=50001\n' > "$S/broker_$fileonly"
 touch -d '-10 minutes' "$S/broker_$fileonly"
 mkdir -p "$S/broker_testhost_00000000000dead1.d"   # no pid at all, file gone
-touch -d '-10 minutes' "$S/broker_testhost_00000000000dead1.d"
+touch -d '-2 days' "$S/broker_testhost_00000000000dead1.d"
+oldlive=testhost_00000000000a12ee      # an older version's folder: no winpid
+plant "$oldlive" '-10 minutes'
 ECCE_SESSION_ID=${own#testhost_} ECCE_BROKER_PID_PROBE="$work/probe" \
   bash "$src/packaging/windows/ecce-broker-win" sweep 2>"$work/err"
 check "win: a dead broker's file and folder go" "$(state "$dead")" gonegone
-check "win: a folder with no pid and no file goes" "$(state testhost_00000000000dead1)" gonegone
+check "win: no winpid, unchanged for a day: goes" "$(state testhost_00000000000dead1)" gonegone
+check "win: no winpid, changed within a day: kept" "$(state "$oldlive")" keptkept
 check "win: the session being started is kept" "$(state "$own")" keptkept
 check "win: a running broker's are kept" "$(state "$live")" keptkept
 check "win: a broker younger than a minute is kept" "$(state "$young")" keptkept

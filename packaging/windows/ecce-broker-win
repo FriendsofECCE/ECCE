@@ -57,8 +57,11 @@ win_pid_running() {
 folder_broker_live() {
   local wp
   wp="$(cat "$1/mosquitto.winpid" 2>/dev/null | tr -d '\r')"
-  if [ -n "$wp" ]; then ${ECCE_BROKER_PID_PROBE:-win_pid_running} "$wp"
-  else alive "$(cat "$1/mosquitto.pid" 2>/dev/null)"; fi
+  if [ -n "$wp" ]; then ${ECCE_BROKER_PID_PROBE:-win_pid_running} "$wp"; return; fi
+  # No Windows pid (a folder of an older ecce-broker-win): its MSYS pid
+  # says nothing about another shell's broker, so count it live until
+  # nothing in the pair has changed for a day.
+  [ -n "$(find "${1%.d}" "$1" ! -mmin +1440 2>/dev/null | head -n1)" ]
 }
 # The sweep's verdict on a broker file (#1318). Windows runs no reap sweep,
 # so a crashed session's file and folder stay unless a later start removes
