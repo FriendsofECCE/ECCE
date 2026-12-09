@@ -149,11 +149,17 @@ done
 # The broker files of sessions with no app left. One written a minute ago
 # belongs to a session whose first app is about to start (the start script
 # writes it, then releases the lock, then the wrapper launches the app).
+# A broker_<key>.d folder (ecce-broker-win's mosquitto) goes with its
+# broker_<key> file: live with it, and young while anything in either was
+# touched within the minute, since the file is written only once the
+# broker in the folder answers.
 broker_prefix="$STATEDIR/broker_$(ecce_session_prefix)"
 for f in "$broker_prefix"*; do
-  [ -e "$f" ] || continue
-  case " $live_broker " in *" $f "*) continue ;; esac
-  [ -n "$(find "$f" -mmin +1 2>/dev/null)" ] && rm -f "$f"
+  [ -e "$f" ] || [ -L "$f" ] || continue
+  base="${f%.d}"
+  case " $live_broker " in *" $base "*) continue ;; esac
+  [ -z "$(find "$base" "$base.d" ! -mmin +1 2>/dev/null | head -n1)" ] || continue
+  rm -rf "$f"
 done
 
 # Sockets of ECCE's own broker (#1007) that a crash left behind. A socket
