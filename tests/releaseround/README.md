@@ -57,7 +57,7 @@ out.
 | W1.7 | `menu exit`, a new Organizer, `state URL` |
 | W2.1 | `$ECCE_HOME/libexec/ecce-one-instance FILE` (what `ecce FILE` and Open With do) |
 | W4.2 | `select URL`, `desk`, `refreshtimes` (`ECCE_TIMING=1`) |
-| W5 | `tabs`, `towindow`, `totabs`, `windowitems`, `windowmenu N`, `tabclose`, `menu exit`, then processes whose environment holds this round's `ECCE_LOCAL_DATA` |
+| W5 | `tabs`, `towindow`, `totabs`, `windowitems`, `windowmenu N`, `tabclose`, `menu exit`, then processes whose environment holds this round's `ECCE_LOCAL_DATA` and W5's own `ECCE_TEST_ORGANIZER` (an earlier workflow's example import may still be parsing: no gateway runs to send `ecce_quit`) |
 | W6 | `tests/apps/fakessh/ssh` on PATH: `server connect`, `server newproject`, `server paste copy`, `server rootchoose ... Disconnect\|Connect` |
 
 ## Not scripted (reported MANUAL)
