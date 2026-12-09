@@ -2266,7 +2266,8 @@ void CalcMgr::runTestCommand(const string& line)
         o << "desk " << d.x << "x" << d.y << " shown=" << desk->IsShownOnScreen()
           << " splitter=" << sp.x << "x" << sp.y << " sel=";
         if (nb && nb->GetSelection() != wxNOT_FOUND) o << nb->GetSelection(); else o << "none";
-        o << " pages=" << (nb ? (int)nb->GetPageCount() : 0) << " chain=" << deskChain(desk);
+        o << " pages=" << (nb ? (int)nb->GetPageCount() : 0) << " "
+          << ToolTabs::screenState(desk).utf8_str() << " chain=" << deskChain(desk);
         outcome = o.str();
       }
     } else if (command == "refreshtimes") {
