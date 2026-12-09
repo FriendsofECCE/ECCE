@@ -1,4 +1,5 @@
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -150,19 +151,51 @@ static void addTable(std::string& out, const char* role,
    }
 }
 
+// Product and guess carry the reactant's precision: 10 decimals, as
+// Fragment::dumpMVM writes chemsys.mvm; a value that rounds to 0 is +0.
+static void writeCoords(std::ostream& os, const std::vector<std::string>& el,
+                        const std::vector<double>& xyz)
+{
+   const std::ios_base::fmtflags flags = os.flags();
+   const std::streamsize prec = os.precision();
+   os.setf(std::ios::fixed, std::ios::floatfield);
+   os.precision(10);
+   for (size_t i = 0; i < el.size(); i++) {
+      os << el[i];
+      for (int k = 0; k < 3; k++) {
+         const double v = xyz[3*i+k];
+         os << ' ' << (std::fabs(v) < 5.0e-11 ? 0.0 : v);
+      }
+      os << '\n';
+   }
+   os.flags(flags);
+   os.precision(prec);
+}
+
+void qstWriteFragText(std::ostream& os, const std::string& title,
+                      const std::vector<std::string>& el,
+                      const std::vector<double>& xyz)
+{
+   os << "ecce\nnum_atoms: " << el.size() << "\ntitle: " << title
+      << "\natom_info: symbol x y z\natom_list:\n";
+   writeCoords(os, el, xyz);
+}
+
+void qstWriteXyzText(std::ostream& os, const std::string& title,
+                     const std::vector<std::string>& el,
+                     const std::vector<double>& xyz)
+{
+   os << el.size() << '\n' << title << '\n';
+   writeCoords(os, el, xyz);
+}
+
 static bool writeFrag(const std::string& file, const std::string& title,
                       const std::vector<std::string>& el,
                       const std::vector<double>& xyz)
 {
    std::ofstream os(file.c_str());
    if (!os) return false;
-   os.setf(std::ios::fixed);
-   os.precision(8);
-   os << "ecce\nnum_atoms: " << el.size() << "\ntitle: " << title
-      << "\natom_info: symbol x y z\natom_list:\n";
-   for (size_t i = 0; i < el.size(); i++)
-      os << el[i] << ' ' << xyz[3*i] << ' ' << xyz[3*i+1] << ' '
-         << xyz[3*i+2] << '\n';
+   qstWriteFragText(os, title, el, xyz);
    return (bool)os;
 }
 
@@ -283,12 +316,7 @@ static bool writeXyz(const std::string& file, const std::string& title,
 {
    std::ofstream os(file.c_str());
    if (!os) return false;
-   os.setf(std::ios::fixed);
-   os.precision(8);
-   os << el.size() << '\n' << title << '\n';
-   for (size_t i = 0; i < el.size(); i++)
-      os << el[i] << ' ' << xyz[3*i] << ' ' << xyz[3*i+1] << ' '
-         << xyz[3*i+2] << '\n';
+   qstWriteXyzText(os, title, el, xyz);
    return (bool)os;
 }
 

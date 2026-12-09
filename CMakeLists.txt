@@ -2689,10 +2689,22 @@ add_executable(counterpoise_test tests/tdat/counterpoise_test.C)
 target_link_libraries(counterpoise_test PRIVATE eccetdat ecceutil)
 add_test(NAME counterpoise COMMAND counterpoise_test)
 add_executable(mvm_precision_test tests/tdat/mvm_precision_test.C)
-target_link_libraries(mvm_precision_test PRIVATE eccetdat ecceutil)
+target_link_libraries(mvm_precision_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
+add_dependencies(mvm_precision_test cleansym genmol genmollat)
 add_test(NAME mvm_precision COMMAND mvm_precision_test)
+# SymmetryOps finds its helpers as $ECCE_HOME/bin/<name> (resolved at static
+# initialisation), so the test gets an ECCE_HOME of its own: bin/ links to
+# this build's helpers, data/ to the source tree's.
+set(_mvmp_home ${CMAKE_BINARY_DIR}/mvmprecision-ecce)
+if(NOT WIN32)
+  file(MAKE_DIRECTORY ${_mvmp_home}/bin)
+  file(CREATE_LINK ${CMAKE_SOURCE_DIR}/data ${_mvmp_home}/data SYMBOLIC)
+  foreach(_h cleansym genmol genmollat)
+    file(CREATE_LINK ${CMAKE_BINARY_DIR}/${_h} ${_mvmp_home}/bin/${_h} SYMBOLIC)
+  endforeach()
+endif()
 set_tests_properties(mvm_precision PROPERTIES
-  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=mvmprecision;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/mvmprecision-home")
+  ENVIRONMENT "ECCE_HOME=${_mvmp_home};ECCE_REALUSER=mvmprecision;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/mvmprecision-home")
 add_test(NAME counterpoise_orca
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/tdat/counterpoise_orca_test.py
           $<TARGET_FILE:counterpoise_test>)
