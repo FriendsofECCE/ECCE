@@ -5872,8 +5872,13 @@ void CalcMgr::runDockSetup(WxResourceTreeItemData *parent, const string& presele
   const int answer = dlg.ShowModal();
   p_dockDlg = nullptr;
   if (answer != wxID_OK) {
-    // Open File... has already put structures into the project.
-    if (dlg.storedAnything()) p_treeCtrl->refresh(parent);
+    // Cancel has to leave the project as it was.  Open File... stores each
+    // structure it opens, so trying several candidate files used to leave one
+    // behind for each (#1416); the dialog takes them back, and the tree is
+    // refreshed because any that would not go are still there.
+    const bool stored = dlg.storedAnything();
+    dlg.discardStored();
+    if (stored) p_treeCtrl->refresh(parent);
     return;
   }
   DockSetupCalc::Made m = DockSetupCalc::create(dlg.folder(), dlg.calcName(),

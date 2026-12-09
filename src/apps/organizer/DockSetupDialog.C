@@ -256,6 +256,33 @@ struct TempPdb
 };
 }
 
+// A file is the same file only if its size and time are unchanged too: a
+// student who fixes a file and opens it again must get what the file says now.
+std::string DockSetupDialog::fileKey(const std::string& path)
+{
+  const wxFileName fn(wxString::FromUTF8(path.c_str()));
+  wxDateTime when;
+  if (!fn.GetTimes(0, &when, 0)) return path + "|?";
+  return path + "|" + std::to_string(fn.GetSize().GetValue()) +
+         "|" + std::to_string((long long)when.GetTicks());
+}
+
+void DockSetupDialog::discardStored()
+{
+  // Open File... has to write each structure into the project: one outside it
+  // has no name and no thumbnail for the pickers.  Nothing else can refer to
+  // them yet -- this dialog is modal, and a calculation is only made when it
+  // is left with Create -- so Cancel takes them all back (#1416).  One that
+  // will not go stays, and stays reported, so the tree shows what is there.
+  std::vector<std::string> urls;
+  urls.swap(p_storedUrls);
+  for (size_t i = urls.size(); i-- > 0; ) {
+    Resource *r = EDSIFactory::getResource(EcceURL(urls[i]));
+    if (!r || !r->remove()) p_storedUrls.push_back(urls[i]);
+  }
+  p_byFile.clear();
+}
+
 bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
 {
   const wxFileName fn(wxString::FromUTF8(origPath.c_str()));
@@ -266,6 +293,7 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
   std::string path = origPath;
   std::string why;
   bool converted = false;
+  const std::string key = fileKey(origPath);
   // A PDBx/mmCIF becomes a PDB file first, so that the receptor/ligand split,
   // the alternate-conformation count and the residues all work from it exactly
   // as they do for the PDB the RCSB offers for the same entry (#1415).
@@ -328,6 +356,14 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
         ans = q.ShowModal();
       }
       if (ans == wxID_YES) {
+        // The same file, split the same way, is already in the project.
+        std::map<std::string, std::vector<std::string> >::iterator had =
+            p_byFile.find(key + "|split");
+        if (had != p_byFile.end() && had->second.size() == 2) {
+          fill(had->second[0], had->second[1]);
+          refresh();
+          return true;
+        }
         Fragment rec, lig;
         std::istringstream rs(c.receptorPdb), ls(c.ligandPdb);
         // Both halves bonded: a receptor stored without bonds is drawn as bare
@@ -339,15 +375,18 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
         }
         const std::string ru = DockSetupCalc::storeStructure(p_folder, stem + "-receptor", rec, why);
         if (ru.empty()) { fail(why); return false; }
+        p_storedUrls.push_back(ru);
         const std::string lu = DockSetupCalc::storeStructure(p_folder, stem + "-ligand", lig, why);
         if (lu.empty()) {
           // Roll back the receptor so a failed split does not leave half a pair behind.
           Resource *r = EDSIFactory::getResource(EcceURL(ru));
-          if (!r || !r->remove()) p_stored = true;
+          if (r && r->remove()) p_storedUrls.pop_back();
           fail(why);
           return false;
         }
-        p_stored = true;
+        p_storedUrls.push_back(lu);
+        p_byFile[key + "|split"].assign(1, ru);
+        p_byFile[key + "|split"].push_back(lu);
         p_notes[ru] = altNote;
         fill(ru, lu);
         refresh();
@@ -355,9 +394,14 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
       }
     }
   }
-  const std::string url = DockSetupCalc::storeStructure(p_folder, stem, frag, why);
-  if (url.empty()) { fail(why); return false; }
-  p_stored = true;
+  std::vector<std::string>& whole = p_byFile[key + "|whole"];
+  if (whole.empty()) {
+    const std::string u = DockSetupCalc::storeStructure(p_folder, stem, frag, why);
+    if (u.empty()) { p_byFile.erase(key + "|whole"); fail(why); return false; }
+    p_storedUrls.push_back(u);
+    whole.push_back(u);
+  }
+  const std::string url = whole[0];
   // Unusual rather than wrong, so a warning and not a refusal.
   if (receptor && !splitAsked && !DockSetup::looksLikeProtein(frag)) {
     if (!altNote.empty()) altNote += " ";
