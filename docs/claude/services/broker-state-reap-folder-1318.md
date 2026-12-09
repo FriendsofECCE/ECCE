@@ -27,8 +27,9 @@ shared broker's state is never reached.
   checked by its Windows pid, `<key>.d/mosquitto.winpid` (written at start
   from `/proc/<pid>/winpid`), with `tasklist` filtered to mosquitto.exe:
   MSYS kill/ps do not see a native process another shell started. No
-  winpid file (an older version's folder): live until nothing in the pair
-  has changed for a day, since its MSYS pid proves nothing.
+  winpid file (an older version's folder): never removed, since its MSYS
+  pid proves nothing and age does not establish a session's death (a live
+  broker's files do not change); the user removes those by hand.
   `ECCE_BROKER_PID_PROBE` replaces the tasklist probe (tests only).
 
 Linux and macOS write no folder (eccebroker and the per-user mosquitto

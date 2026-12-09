@@ -84,8 +84,8 @@ plant "$oldlive" '-10 minutes'
 ECCE_SESSION_ID=${own#testhost_} ECCE_BROKER_PID_PROBE="$work/probe" \
   bash "$src/packaging/windows/ecce-broker-win" sweep 2>"$work/err"
 check "win: a dead broker's file and folder go" "$(state "$dead")" gonegone
-check "win: no winpid, unchanged for a day: goes" "$(state testhost_00000000000dead1)" gonegone
-check "win: no winpid, changed within a day: kept" "$(state "$oldlive")" keptkept
+check "win: no winpid, unchanged for two days: kept" "$(state testhost_00000000000dead1)" gonekept
+check "win: no winpid, changed 10 minutes ago: kept" "$(state "$oldlive")" keptkept
 check "win: the session being started is kept" "$(state "$own")" keptkept
 check "win: a running broker's are kept" "$(state "$live")" keptkept
 check "win: a broker younger than a minute is kept" "$(state "$young")" keptkept
