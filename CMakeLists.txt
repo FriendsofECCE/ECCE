@@ -2394,6 +2394,24 @@ if(ECCE_SPLIT_PACKAGES)
   endif()
 endif()
 
+# A .deb/.rpm puts the files under /opt/ecce and the wrappers in /usr/bin,
+# but the wrappers, the systemd unit and the scripts carry ECCE_HOME_DIR as
+# configured. A tree configured for a private install would package without
+# error into a package whose `ecce` is not on PATH and whose
+# ecce-broker.service never starts, so cpack refuses it.
+file(WRITE ${CMAKE_BINARY_DIR}/CPackProjectConfig.cmake "
+if(CPACK_GENERATOR MATCHES \"^(DEB|RPM)$\" AND
+   NOT (\"${ECCE_HOME_DIR}\" STREQUAL \"${CPACK_PACKAGING_INSTALL_PREFIX}\" AND
+        \"${ECCE_WRAPPER_DESTINATION}\" STREQUAL \"/usr/bin\"))
+  message(FATAL_ERROR \"This tree is configured for a private install \"
+    \"(ECCE_HOME_DIR=${ECCE_HOME_DIR}, ECCE_WRAPPER_DESTINATION=\"
+    \"${ECCE_WRAPPER_DESTINATION}); a package needs \"
+    \"${CPACK_PACKAGING_INSTALL_PREFIX} and /usr/bin. \"
+    \"Package from a tree configured with the defaults.\")
+endif()
+")
+set(CPACK_PROJECT_CONFIG_FILE ${CMAKE_BINARY_DIR}/CPackProjectConfig.cmake)
+
 include(CPack)
 
 # ---------------------------------------------------------------------------
@@ -2689,10 +2707,26 @@ add_executable(counterpoise_test tests/tdat/counterpoise_test.C)
 target_link_libraries(counterpoise_test PRIVATE eccetdat ecceutil)
 add_test(NAME counterpoise COMMAND counterpoise_test)
 add_executable(mvm_precision_test tests/tdat/mvm_precision_test.C)
-target_link_libraries(mvm_precision_test PRIVATE eccetdat ecceutil)
+target_link_libraries(mvm_precision_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
+add_dependencies(mvm_precision_test cleansym genmol genmollat)
 add_test(NAME mvm_precision COMMAND mvm_precision_test)
+# SymmetryOps finds its helpers as $ECCE_HOME/bin/<name> (resolved at static
+# initialisation), so the test gets an ECCE_HOME of its own: bin/ links to
+# this build's helpers, data/ to the source tree's. Windows keeps the source
+# tree: ecceBinCommand falls back to the .exe beside the test there, and
+# symlinks need privileges.
+if(WIN32)
+  set(_mvmp_home ${CMAKE_SOURCE_DIR})
+else()
+  set(_mvmp_home ${CMAKE_BINARY_DIR}/mvmprecision-ecce)
+  file(MAKE_DIRECTORY ${_mvmp_home}/bin)
+  file(CREATE_LINK ${CMAKE_SOURCE_DIR}/data ${_mvmp_home}/data SYMBOLIC)
+  foreach(_h cleansym genmol genmollat)
+    file(CREATE_LINK ${CMAKE_BINARY_DIR}/${_h} ${_mvmp_home}/bin/${_h} SYMBOLIC)
+  endforeach()
+endif()
 set_tests_properties(mvm_precision PROPERTIES
-  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=mvmprecision;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/mvmprecision-home")
+  ENVIRONMENT "ECCE_HOME=${_mvmp_home};ECCE_REALUSER=mvmprecision;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/mvmprecision-home")
 add_test(NAME counterpoise_orca
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/tdat/counterpoise_orca_test.py
           $<TARGET_FILE:counterpoise_test>)
