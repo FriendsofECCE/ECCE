@@ -121,6 +121,24 @@ int main(int argc, char** argv)
     check(z1 == 0.0 && z2 == 9.0, "two models: each model has its own coordinates");
   }
 
+  // A loop is a stream of values: blank lines, comments and a row wrapped over
+  // two lines are all legal, and must not cost atoms.
+  {
+    Fragment f;
+    check(load(fix + "loop_gaps.cif", f, false, 2) && f.numAtoms() == 5,
+          "blank lines, a comment and a wrapped row inside the loop cost no atoms");
+  }
+
+  // A row with values missing: an error, never a short structure.
+  {
+    std::ifstream in((fix + "short_row.cif").c_str());
+    std::ostringstream out;
+    std::string why;
+    const bool read = in && MmcifIO::toPdb(in, out, why);
+    check(!read && !why.empty(),
+          "a row with values missing is refused, not read short: " + why);
+  }
+
   // The other CIF under the same extension still goes to CifIO.
   {
     const std::string nacl = tests + "/fixtures/cif/nacl.cif";

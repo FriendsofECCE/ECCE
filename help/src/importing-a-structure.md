@@ -82,13 +82,16 @@ What happens next depends on the format:
   file holds records ECCE does not write (HEADER, REMARK, CRYST1 and so on),
   **File > Save** asks for a new file name, so the original file is never
   overwritten; the message area says so when the file opens.
-- PDBx/mmCIF: loaded like a PDB file, and asks the same questions when the
-  file has several models or alternate locations. This is the format the
+- PDBx/mmCIF: loaded like a PDB file, and the window "ECCE PDB Reader" asks
+  which model, alternate location and chain to use when the file offers a
+  choice. This is the format the
   RCSB's Download button gives you, and the only one for entries too large
   for the legacy PDB format; ECCE tells the two CIFs apart by their contents,
   not by the extension they share. The residues, chains and the
   protein/ligand distinction come across, so a structure downloaded this way
-  can be used for docking exactly like the entry's PDB file.
+  can be used for docking exactly like the entry's PDB file. ECCE does not
+  write mmCIF, so **File > Save** asks for a new file name and the file you
+  downloaded is never overwritten.
 - CIF: loaded without a question. ECCE builds the whole unit cell (1 x 1 x 1)
   from the atoms and symmetry operations in the file, or from the space-group
   name when the file lists no operations. A site shared by several species

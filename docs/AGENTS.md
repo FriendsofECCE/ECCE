@@ -1181,7 +1181,14 @@ altLocs and ATOM/HETATM groups -- for every entry the RCSB publishes in both
 formats they are the entry's PDB file, record for record (test `mmcif`,
 fixtures `tests/fixtures/mmcif/`). The model/altLoc/chain arguments of
 `restoreCIF` are the `restorePDB` ones and apply to mmCIF only; an mmCIF
-ensemble gets MODEL/ENDMDL. Chains with ids longer than one character (large
+ensemble gets MODEL/ENDMDL, and the Builder asks for them with the same "ECCE
+PDB Reader" prompt it uses for a PDB (`WxPDBPrompt::askIfNeeded`, the one copy
+of that question) -- without it every alternate-conformation atom is dropped
+silently. ECCE has no mmCIF writer, so such a document reports
+`canSaveInPlace() == false` and File > Save asks for a new name, as it does for
+a PDB with records ECCE cannot write. The loop is read as a stream of values:
+blank lines, comments and rows wrapped over several lines are legal and cost no
+atoms, and a row short of values is an error rather than a short structure. Chains with ids longer than one character (large
 assemblies) are mapped onto free single characters rather than merged. No unit
 cell is written: an X-ray protein must not become a periodic crystal.
 

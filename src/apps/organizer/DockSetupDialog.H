@@ -42,7 +42,8 @@ private:
   void fill(const std::string& selReceptor, const std::string& selLigand);
   void fail(const std::string& why);
   bool storeFile(const std::string& origPath, bool receptor);
-  bool readStructure(const std::string& path, Fragment& frag, std::string& why);
+  bool readStructure(const std::string& path, Fragment& frag, std::string& why,
+                     const std::string& type = "");
 
   EcceURL p_folder;
   std::vector<DockSetupCalc::Candidate> p_items;

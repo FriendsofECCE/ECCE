@@ -18,6 +18,7 @@ class CifCalculation : public AbstractPropCalculation
     virtual bool getFragment(Fragment &frag);
     virtual EcceURL getURL() const;
     virtual bool isReadOnly() const;
+    virtual bool canSaveInPlace() const;
 
     // IPropCalculation framework
     static bool canOpen(const EcceURL& url);
@@ -26,6 +27,9 @@ class CifCalculation : public AbstractPropCalculation
 
   private:
     EcceURL p_url;
+    //  A PDBx/mmCIF read through MmcifIO: ECCE has no writer for it, and the
+    //  structure has no cell for CifIO to write either (#1415).
+    bool p_mmcif = false;
 
     DECLARE_CALCULATION()
 };

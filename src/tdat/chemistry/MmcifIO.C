@@ -134,50 +134,62 @@ bool MmcifIO::toPdb(istream& in, ostream& out, string& err)
   string line;
   bool inLoop = false;
   vector< vector<string> > rows;
+  vector<string> row;
   size_t ncol = 0;
-  long badRow = 0;
-  long lineNo = 0;
+  long badRow = 0, lineNo = 0;
 
+  // A CIF loop is a stream of values, not a table of lines: blank lines and
+  // comments may sit inside it and one row may be wrapped over several lines.
+  // Values are therefore collected until a row is full, and the loop ends only
+  // at a real CIF construct -- at a row boundary, since a bare word like
+  // "loop_" could otherwise be an atom name.
   while (std::getline(in, line)) {
     lineNo++;
     if (!line.empty() && line[line.size() - 1] == '\r') line.erase(line.size() - 1);
+    vector<string> t;
+    tokenize(line, t);
+    const bool tag = line.compare(0, 11, "_atom_site.") == 0;
     if (!inLoop) {
-      if (line.compare(0, 11, "_atom_site.") == 0) {
-        inLoop = true;
-        vector<string> t;
-        tokenize(line, t);
-        if (!t.empty()) cols.index[t[0].substr(11)] = (int)cols.index.size();
-        ncol = cols.index.size();
-      }
-      continue;
+      if (!tag) continue;
+      inLoop = true;
     }
-    if (line.compare(0, 11, "_atom_site.") == 0) {
-      vector<string> t;
-      tokenize(line, t);
+    if (tag && row.empty()) {
+      if (!rows.empty()) break;            // a second _atom_site loop; one is read
       if (!t.empty()) cols.index[t[0].substr(11)] = (int)cols.index.size();
       ncol = cols.index.size();
       continue;
     }
-    if (line.empty() || line[0] == '#' || line[0] == '_' ||
-        line.compare(0, 5, "loop_") == 0 || line.compare(0, 5, "data_") == 0)
-      break;                                      // the loop ends at the next block
-    vector<string> t;
-    tokenize(line, t);
-    // A row with the wrong number of values would cost atoms without a word,
-    // so it ends the read instead.
-    if (t.size() == ncol) rows.push_back(t);
-    else if (badRow == 0) badRow = lineNo;
+    if (t.empty()) continue;               // blank line, or a comment line
+    if (row.empty() && ncol > 0 &&
+        (t[0][0] == '_' || t[0] == "loop_" || t[0] == "stop_" ||
+         t[0].compare(0, 5, "data_") == 0 || t[0].compare(0, 5, "save_") == 0))
+      break;                               // the loop ends at the next block
+    if (ncol == 0) continue;
+    // A semicolon in the first column opens a value that runs to the next line
+    // holding a semicolon alone.  Unheard of in _atom_site, but one would
+    // otherwise be read as several values and shift every row after it.
+    if (line[0] == ';') {
+      string text = line.substr(1);
+      while (std::getline(in, line)) {
+        lineNo++;
+        if (!line.empty() && line[line.size() - 1] == '\r') line.erase(line.size() - 1);
+        if (!line.empty() && line[0] == ';') break;
+        text += "\n" + line;
+      }
+      t.assign(1, text);
+    }
+    for (size_t i = 0; i < t.size(); i++) {
+      row.push_back(t[i]);
+      if (row.size() == ncol) { rows.push_back(row); row.clear(); }
+    }
   }
+  // A part of a row left over means the file holds fewer values than its
+  // columns promise; atoms would go missing without a word.
+  if (!row.empty()) badRow = lineNo;
 
   if (badRow != 0) {
     err = "line " + std::to_string(badRow) + " of the PDBx/mmCIF file does not "
           "hold one value per _atom_site column";
-    return false;
-  }
-
-  if (rows.empty()) {
-    err = cols.index.empty() ? "no PDBx/mmCIF atom records (_atom_site) in the file"
-                             : "the PDBx/mmCIF _atom_site records could not be read";
     return false;
   }
 

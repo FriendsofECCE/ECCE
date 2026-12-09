@@ -9,6 +9,7 @@
 #include <wx/button.h>
 #include <wx/image.h>
 #include <wx/filedlg.h>
+#include <wx/file.h>
 #include <wx/filefn.h>
 #include <wx/filename.h>
 #include <wx/log.h>
@@ -150,9 +151,14 @@ void DockSetupDialog::fail(const std::string& why)
   Layout();
 }
 
-bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why)
+bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why,
+                                    const std::string& type)
 {
-  std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Upper().utf8_str().data();
+  // The type is given when the file is a temporary one whose name says nothing
+  // about its contents; otherwise it is the extension.
+  std::string ext = type.empty()
+    ? std::string(wxFileName(wxString::FromUTF8(path.c_str())).GetExt().utf8_str().data())
+    : type;
   for (char& c : ext) c = (char)toupper((unsigned char)c);
   // One reader for every format the Builder's File > Open takes: FragUtil::load
   // sends a PDB to restorePDB for its residues (#1383) and the rest to
@@ -259,6 +265,7 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
   std::string ext = fn.GetExt().Lower().utf8_str().data();
   std::string path = origPath;
   std::string why;
+  bool converted = false;
   // A PDBx/mmCIF becomes a PDB file first, so that the receptor/ligand split,
   // the alternate-conformation count and the residues all work from it exactly
   // as they do for the PDB the RCSB offers for the same entry (#1415).
@@ -266,13 +273,14 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
   if (ext == "cif") {
     std::ifstream cif(origPath.c_str());
     if (MmcifIO::isMmcif(cif)) {
-      // The name has to end in .pdb: readStructure and the split below pick
-      // their reader from the extension.
-      const wxString base = wxFileName::CreateTempFileName("ecce-mmcif");
-      wxRemoveFile(base);
-      temp.path = (base + ".pdb").utf8_str().data();
-      std::ofstream out(temp.path.c_str());
-      if (!out || !MmcifIO::toPdb(cif, out, why)) {
+      // CreateTempFileName creates the file itself, with no one else able to
+      // slip a symlink in between; the name it gives is used as it stands, so
+      // readStructure is told the type instead of reading it off the name.
+      wxFile held;
+      temp.path = wxFileName::CreateTempFileName("ecce-mmcif", &held).utf8_str().data();
+      held.Close();
+      std::ofstream out(temp.path.c_str(), std::ios::trunc);
+      if (temp.path.empty() || !out || !MmcifIO::toPdb(cif, out, why)) {
         if (why.empty()) why = "the PDBx/mmCIF file could not be converted";
         fail(why);
         return false;
@@ -280,10 +288,11 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
       out.close();
       path = temp.path;
       ext = "pdb";
+      converted = true;
     }
   }
   Fragment frag;
-  if (!readStructure(path, frag, why)) { fail(why); return false; }
+  if (!readStructure(path, frag, why, converted ? "PDB" : "")) { fail(why); return false; }
   std::string altNote;
   if (ext == "pdb" || ext == "ent") {
     const int alt = alternateConformationAtoms(path);

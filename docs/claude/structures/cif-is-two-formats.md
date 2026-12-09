@@ -45,6 +45,16 @@ Traps in the conversion itself, each of which cost a round of oracle diffs:
   column 13 — otherwise calcium reads as a C-alpha.
 - No CRYST1 is written. A protein's cell must not turn an X-ray structure into
   a periodic crystal.
+- **A loop is a stream of values, not a table of lines.** Blank lines, comments
+  and a row wrapped over several lines are all legal CIF; reading one line as
+  one row loses atoms over any of them without a word.
+- **Reading it is not writing it.** ECCE has no mmCIF writer, and the fragment
+  has no cell for `CifIO::write` either, so `CifCalculation::canSaveInPlace()`
+  is false for one and Save asks for a new name.
+- **The reader is only half of it.** `restorePDB` with `selectAlt == " "` keeps
+  the blank alternate location and silently drops the rest, so an import path
+  that does not ask (`WxPDBPrompt::askIfNeeded`) loses 175 of 1ejg's 637 atoms
+  without a word. Every GUI path that reads PDB records has to ask.
 
 ## How it is checked
 
