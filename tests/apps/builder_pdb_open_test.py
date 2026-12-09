@@ -18,13 +18,15 @@ import fixture    # noqa: E402
 
 STRUCTURE = os.path.join(HERE, "..", "fragreaders", "data", "181L.pdb")
 SCRIPT = [
-    "wait 2500", "info", "resatoms", "drawnstyles",
+    "wait 2500", "info", "resatoms", "residues", "drawnstyles",
     "menuenabled Build|Add Hydrogen",
     "menu Edit|Select Solvent", "wait 500",
     #  The Delete key as a hand test presses it: the frame's key hook.
-    "delkey", "wait 500", "info", "resatoms", "undolabel",
-    "ctrlz", "wait 500", "info", "resatoms", "drawnstyles",
-    "redo", "wait 500", "info",
+    "delkey", "wait 500", "info", "resatoms", "residues", "undolabel",
+    "ctrlz", "wait 500", "info", "resatoms", "residues", "drawnstyles",
+    #  Redo replays the delete on the fragment the undo restored: the same
+    #  atoms and residues must go (#1370).
+    "redo", "wait 500", "info", "resatoms", "residues",
     "undo", "wait 500", "info", "drawnstyles",
     "menu Build|Add Hydrogen", "wait 3000", "info",
     "savemenu", "wait 500", "savestate",
@@ -52,9 +54,11 @@ def run(display):
         auth = fixture.authFile(os.path.join(work, "auth.pipe"),
                                 user=fixture.realUser())
         #  Quit asks about the unsaved edits; the dialog hook closes it
-        #  without saving.
+        #  without saving.  The script ends in quit, so settle is only a
+        #  ceiling: passing runs take up to ~90 s under ctest -j3 load, and
+        #  a 90 s ceiling cut the script off at the redo.
         result = apps.run(display, "builder", args=("-pipe", auth, pdb),
-                          windowTimeout=60, settle=90,
+                          windowTimeout=60, settle=240,
                           env={"ECCE_BUILDER_SCRIPT": path,
                                "ECCE_FEEDBACK_STDERR": "1",
                                "ECCE_TEST_DIALOG_CLOSE": "1"})
@@ -81,14 +85,15 @@ def problemsIn(log, kept):
                         % (m.group(0) if m else "no line"))
     atoms = [int(n) for n in re.findall(r"BUILDER: atoms=(\d+)", log)]
     res = re.findall(r"BUILDER: resatoms (\S+)", log)
+    nres = [len(r.split(",")) for r in re.findall(r"BUILDER: residues=(\S*)", log)]
     drawn = [int(n) for n in re.findall(r"BUILDER: drawn (\d+) of", log)]
     labels = re.findall(r"BUILDER: undolabel \[(.*)\] enabled=(\d)", log)
     if len(labels) != 1 or "Delete" not in labels[0][0] or labels[0][1] != "1":
         problems.append("the Delete key was not recorded: Edit > Undo is %s"
                         % (labels or "not logged"))
-    if len(atoms) != 6 or len(res) != 3 or len(drawn) != 3:
-        problems.append("atoms %s resatoms %s drawn %s: want 6, 3 and 3 lines"
-                        % (atoms, res, drawn))
+    if len(atoms) != 6 or len(res) != 4 or len(nres) != 4 or len(drawn) != 3:
+        problems.append("atoms %s resatoms %s residues %s drawn %s: want 6, 4, 4 "
+                        "and 3 lines" % (atoms, res, nres, drawn))
     else:
         if not atoms[1] < atoms[0] or "HOH=" in res[1]:
             problems.append("Delete key on the solvent: atoms %s, %s" % (atoms[:2], res[1]))
@@ -98,8 +103,11 @@ def problemsIn(log, kept):
         if drawn[1] != drawn[0]:
             problems.append("Ctrl+Z restored the water undrawn: drawn %s of %s"
                             % (drawn[:2], atoms[0]))
-        if atoms[3] != atoms[1]:
-            problems.append("Redo of the solvent delete: atoms %s" % atoms[:4])
+        if not nres[1] < nres[0] or nres[2] != nres[0]:
+            problems.append("Delete and Ctrl+Z: residues %s" % nres[:3])
+        if atoms[3] != atoms[1] or res[3] != res[1] or nres[3] != nres[1]:
+            problems.append("Redo of the solvent delete: atoms %s residues %s, "
+                            "%s -> %s" % (atoms[:4], nres, res[1], res[3]))
         if atoms[4] != atoms[0] or drawn[2] != drawn[0]:
             problems.append("Undo after redo: atoms %s drawn %s" % (atoms, drawn))
         if not atoms[5] > atoms[4]:
