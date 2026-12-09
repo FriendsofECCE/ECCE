@@ -57,6 +57,22 @@ ecce_broker_file() {
   printf '%s/broker_%s' "$STATEDIR" "$key"
 }
 
+# ecce_reap_broker_state LIVE...: remove this host's broker_<key> files and
+# broker_<key>.d folders (ecce-broker-win's mosquitto) whose session the
+# command LIVE, given the broker file's path, does not call live. File and
+# folder are one unit: live together, and kept while anything in either is
+# under a minute old (a session about to start, or a broker still coming up).
+ecce_reap_broker_state() {
+  local f base
+  for f in "$STATEDIR/broker_$(ecce_session_prefix)"*; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    base="${f%.d}"
+    "$@" "$base" && continue
+    [ -z "$(find "$base" "$base.d" ! -mmin +1 2>/dev/null | head -n1)" ] || continue
+    rm -rf "$f"
+  done
+}
+
 ecce_auth_file() {
   local key
   key="$(ecce_session_key "$@")" || return 1

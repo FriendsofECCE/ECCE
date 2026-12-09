@@ -3083,6 +3083,8 @@ if(NOT WIN32 AND NOT APPLE)
   add_test(NAME session-stale-broker-socket COMMAND bash
            ${CMAKE_SOURCE_DIR}/tests/session/stale_broker_socket.sh ${CMAKE_SOURCE_DIR}
            $<TARGET_FILE:eccebroker>)
+  add_test(NAME session-broker-state-reap COMMAND bash
+           ${CMAKE_SOURCE_DIR}/tests/session/broker_state_reap.sh ${CMAKE_SOURCE_DIR})
 endif()
 
 # tests/gromacs_md -- GROMACS MD study tasks.  gromacs_structure checks the
