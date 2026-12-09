@@ -41,7 +41,7 @@ private:
   void refresh();
   void fill(const std::string& selReceptor, const std::string& selLigand);
   void fail(const std::string& why);
-  bool storeFile(const std::string& path, bool receptor);
+  bool storeFile(const std::string& origPath, bool receptor);
   bool readStructure(const std::string& path, Fragment& frag, std::string& why);
 
   EcceURL p_folder;

@@ -193,8 +193,14 @@ the structure. The preparation follows what AutoDock expects.
 Select a folder and choose **New > Docking (Vina)**. The *Docking set-up* dialog has two
 pickers, **Receptor** and **Ligand**, both listing the structures in the project with their
 thumbnails. The receptor is preset to the selected structure when it looks like a protein;
-the ligand has no preset. A molecule that is not in the project has to be saved there first
-(draw it in the Builder, or import it), so no path can be typed.
+the ligand has no preset. **Open File...** beside either picker reads a
+structure file and stores it in the project first; a path cannot be typed.
+
+A file downloaded from the RCSB works in either of the two formats its
+Download button offers, PDB and PDBx/mmCIF, and mmCIF is the only one for
+entries too large for the legacy PDB format. A file that holds the protein
+and its ligand together is offered as a receptor/ligand pair; see
+[Importing a structure](importing-a-structure.md) for the formats ECCE reads.
 
 The line below the pickers reads, for example, `Receptor 1IEP (4,538 atoms, 2 chains) -
 Ligand benzoate (14 atoms, net charge -1)`. The net charge is the one the preparation will

@@ -5368,6 +5368,14 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/cifio/cifio_oracle_test.py
                    $<TARGET_FILE:cifio>)
+  # PDBx/mmCIF, the RCSB's default download, against the entry's own PDB (#1415).
+  add_executable(mmcif tests/cifio/mmcif.C)
+  target_link_libraries(mmcif PRIVATE eccetdat ecceutil)
+  add_test(NAME mmcif COMMAND mmcif ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  set_tests_properties(mmcif PROPERTIES TIMEOUT 300
+    ENVIRONMENT
+    "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home"
+    ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
   # A CIF with only a space-group name goes through the genmollat helper,
   # which is found on PATH when $ECCE_HOME/bin lacks it.
   set_tests_properties(cifio cifio_oracle PROPERTIES SKIP_RETURN_CODE 77
