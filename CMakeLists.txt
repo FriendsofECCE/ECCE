@@ -1520,11 +1520,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(tools_offload_orphans PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
-# gbsDAVConverter against its captured Perl run (#868).
+# gbsDAVConverter against its captured Perl run (#868).  The script is only
+# in the source tree, and the test's default path is relative to the build
+# directory ctest runs it from, so it has to be named here.
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_gbsdav_converter
            COMMAND ${PYTHON3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/gbsdav_converter_test.py)
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/gbsdav_converter_test.py
+                   --script ${CMAKE_CURRENT_SOURCE_DIR}/scripts/gbsDAVConverter)
 endif()
 
 # ecce-contacts (#693, #708): coordination shells, H-bonds, ensemble patterns.
