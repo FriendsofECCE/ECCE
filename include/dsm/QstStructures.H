@@ -7,6 +7,7 @@
 #ifndef QSTSTRUCTURES_HH
 #define QSTSTRUCTURES_HH
 
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -60,6 +61,15 @@ bool qstWriteStructureFiles(ICalculation* self, const std::string& baseName,
                             std::string& status, std::string& warning,
                             std::string* detail = 0,
                             std::string* table = 0);
+
+/** The text of a <name>.qst<k>.frag (atom_list) and of an ORCA NEB-TS .xyz
+ *  for one mapped structure: coordinates with 10 decimals. */
+void qstWriteFragText(std::ostream& os, const std::string& title,
+                      const std::vector<std::string>& el,
+                      const std::vector<double>& xyz);
+void qstWriteXyzText(std::ostream& os, const std::string& title,
+                     const std::vector<std::string>& el,
+                     const std::vector<double>& xyz);
 
 /** ORCA NEB-TS: writes neb_product.xyz (and neb_guess.xyz when picked) in
  *  the working directory, each mapped and aligned onto self's structure,
