@@ -118,37 +118,12 @@ bool PdbCalculation::getFragment(Fragment &frag)
   is.clear();
   is.seekg(0, ios::beg);
 
-  // check for multiple models, etc
-  int numModels = 1;
-  vector<string> altLocVec;
-  vector<bool> groupFlgVec;
-  vector<string> chainVec;
-  int totalAtoms;
-  string altLoc;
-  int model;
-  string chain;
-  bool hasStuff = frag.prescanPDB(is, numModels, altLocVec, groupFlgVec,
-                  chainVec, totalAtoms) && (numModels>1 || altLocVec[0]!="");
-  // prescanPDB can invalidate our file stream
-  is.clear();
-  is.seekg(0, ios::beg);
-  if (hasStuff) {
-    WxPDBPrompt prompt(NULL, wxID_ANY, "ECCE PDB Reader");
-    prompt.setModelRange(numModels);
-    prompt.setAltLocOptions(altLocVec);
-    prompt.setChainOptions(chainVec);
-    if (prompt.ShowModal() == wxID_OK) {
-      model = prompt.getPDBModel();
-      altLoc = prompt.getAltLocation();
-      chain = prompt.getChainID();
-      if (chain == "All") chain = " ";
-      //  A molecular calculation has no cell: CRYST1 would make the
-      //  structure periodic and draw a box round a speck (#968).
-      ret = frag.restorePDB(is,1.0,true,model,altLoc,true,false,chain,false);
-    }
-  } else {
-    ret = frag.restorePDB(is, 1.0, true, 1, " ", true, false, " ", false);
-  }
+  //  A molecular calculation has no cell: CRYST1 would make the structure
+  //  periodic and draw a box round a speck (#968).
+  int model = 1;
+  string altLoc = " ", chain = " ";
+  if (WxPDBPrompt::askIfNeeded(NULL, is, model, altLoc, chain))
+    ret = frag.restorePDB(is, 1.0, true, model, altLoc, true, false, chain, false);
 
   is.close();
   file->remove();

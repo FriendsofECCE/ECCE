@@ -5,7 +5,8 @@ Organizer hook `docksetup show|file|open|split|info`.
 In an empty project: open 1iep.pdb as receptor and benzoate.sdf as ligand (each must
 be named in its picker and Create must be enabled); then a PDB holding protein and
 ligand, answered Yes, must give <stem>-receptor and <stem>-ligand in the pickers.
-Neither the Organizer nor the dialog may print a Gtk-CRITICAL (#1400).
+The same entry as a PDBx/mmCIF, the RCSB's default download, must split the same
+way (#1415).  Neither the Organizer nor the dialog may print a Gtk-CRITICAL (#1400).
 
     tests/apps/dock_setup_open_test.py     own Xvfb, services, local data
 
@@ -69,6 +70,7 @@ def main():
     cmds = os.path.join(work, "dock.commands")
     pdb = os.path.abspath(os.path.join(FIXT, "1iep.pdb"))
     sdf = os.path.abspath(os.path.join(FIXT, "benzoate.sdf"))
+    cif = os.path.abspath(os.path.join(HERE, "..", "fixtures", "mmcif", "1iep.cif"))
     open(cmds, "w").write("docksetup show file://%s\n" % project)
 
     def drive(_display):
@@ -78,6 +80,8 @@ def main():
                  "docksetup file " + sdf, "docksetup open ligand",
                  "docksetup split yes",
                  "docksetup file " + pdb, "docksetup open receptor",
+                 "docksetup info",
+                 "docksetup file " + cif, "docksetup open receptor",
                  "docksetup info", "answer cancel"]
         for step in steps:
             open(cmds, "a").write(step + "\n")
@@ -101,6 +105,10 @@ def main():
           "Open File... for the ligand names benzoate, and Create is enabled", log)
     check("docksetup info: receptor=1iep-receptor ligand=1iep-ligand items=4 ok=1" in log,
           "a protein-and-ligand PDB, answered Yes, fills both pickers", log)
+    # The mmCIF of the same entry: the second pair is named -2 because the first
+    # is already there, which is also the proof that it was read, not refused.
+    check("docksetup info: receptor=1iep-receptor-2 ligand=1iep-ligand-2 items=6 ok=1" in log,
+          "the same entry as a PDBx/mmCIF splits the same way (#1415)", log)
     # An empty wxBitmapComboBox is measured with gtk_combo_box_text_insert(),
     # which it is not built for (#1400).
     critical = [l for l in log.splitlines() if "-CRITICAL" in l]

@@ -10,6 +10,8 @@
 #include <limits.h>
 
 #include <sstream>
+  using std::istringstream;
+  using std::ostringstream;
 #include <fstream>
   using std::ifstream;
 
@@ -47,6 +49,7 @@
 #include "tdat/CompactCell.H"
 #include "tdat/Fragment.H"
 #include "tdat/CifIO.H"
+#include "tdat/MmcifIO.H"
 #include "tdat/LinearPointGroup.H"
 #include "tdat/FragUtil.H"
 #include "tdat/TFormula.H"
@@ -5401,8 +5404,21 @@ bool Fragment::restoreGRO(istream& infile, bool genBonds)
   return true;
 }
 
-bool Fragment::restoreCIF(istream& infile, bool genBonds)
+bool Fragment::restoreCIF(istream& infile, bool genBonds, int selectMdl,
+                          const string& selectAlt, const string& selectChain)
 {
+  // PDBx/mmCIF, what the RCSB hands out by default, shares the extension with
+  // the small-molecule CIF but is a different format.  Its atom loop is read
+  // as PDB records, which is what keeps the residues, chains and the
+  // ATOM/HETATM distinction a protein structure is useless without (#1415).
+  if (MmcifIO::isMmcif(infile)) {
+    ostringstream pdb;
+    string why;
+    if (!MmcifIO::toPdb(infile, pdb, why)) return false;
+    istringstream pdbIn(pdb.str());
+    return restorePDB(pdbIn, 1.0, genBonds, selectMdl, selectAlt, true, false,
+                      selectChain);
+  }
   return CifIO::read(*this, infile, genBonds);
 }
 
