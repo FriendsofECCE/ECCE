@@ -1173,6 +1173,25 @@ opens the Builder with the ligand selected (the Builder selects the stored Ligan
 <ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
 `DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
 
+**PDBx/mmCIF (#1415).** `.cif` carries two formats. `Fragment::restoreCIF` picks
+by content, not by extension: `MmcifIO::isMmcif` (an `_atom_site.` loop) sends a
+PDBx/mmCIF through `MmcifIO::toPdb` and `restorePDB`, anything else to `CifIO`.
+The converted records keep the entry's own numbering, chains, TER positions,
+altLocs and ATOM/HETATM groups -- for every entry the RCSB publishes in both
+formats they are the entry's PDB file, record for record (test `mmcif`,
+fixtures `tests/fixtures/mmcif/`). The model/altLoc/chain arguments of
+`restoreCIF` are the `restorePDB` ones and apply to mmCIF only; an mmCIF
+ensemble gets MODEL/ENDMDL, and the Builder asks for them with the same "ECCE
+PDB Reader" prompt it uses for a PDB (`WxPDBPrompt::askIfNeeded`, the one copy
+of that question) -- without it every alternate-conformation atom is dropped
+silently. ECCE has no mmCIF writer, so such a document reports
+`canSaveInPlace() == false` and File > Save asks for a new name, as it does for
+a PDB with records ECCE cannot write. The loop is read as a stream of values:
+blank lines, comments and rows wrapped over several lines are legal and cost no
+atoms, and a row short of values is an error rather than a short structure. Chains with ids longer than one character (large
+assemblies) are mapped onto free single characters rather than merged. No unit
+cell is written: an X-ray protein must not become a periodic crystal.
+
 **Open File... in Docking set-up (#1399).** Each picker has an Open File... button
 (config keys `DockSetupReceptor`/`DockSetupLigand`, the platform file chooser). The
 file is read by `FragUtil::load`, the same reader as Builder File > Open (so .pdb .ent
@@ -1181,7 +1200,10 @@ folder as a structure named after the file (-2, -3 if taken) and selected; a fai
 is written on the summary line. A PDB opened from the Receptor button that holds a
 protein and a ligand asks "Use them as receptor and ligand?": Yes stores
 `<stem>-receptor` and `<stem>-ligand` (split by `DockSplit`, as ai.vina does), No
-stores the whole file as receptor. Script, while the dialog is up (the dialog is
+stores the whole file as receptor. A `.cif` that is a PDBx/mmCIF is written to a
+temporary PDB file first (#1415), so the split, the alternate-conformation count
+and the residues work from it as they do for the entry's own PDB file. Script,
+while the dialog is up (the dialog is
 modal; these lines still run): `ECCE_TEST_ORGANIZER` commands `docksetup show <folder-url>`,
 `docksetup file <path>` (the next pick, via `ECCE_TEST_LOCAL_FILE`), `docksetup open
 receptor|ligand`, `docksetup split yes|no` (the question), `docksetup info` ->

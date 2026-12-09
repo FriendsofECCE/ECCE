@@ -10,6 +10,8 @@
 #include <limits.h>
 
 #include <sstream>
+  using std::istringstream;
+  using std::ostringstream;
 #include <fstream>
   using std::ifstream;
 
@@ -47,6 +49,7 @@
 #include "tdat/CompactCell.H"
 #include "tdat/Fragment.H"
 #include "tdat/CifIO.H"
+#include "tdat/MmcifIO.H"
 #include "tdat/LinearPointGroup.H"
 #include "tdat/FragUtil.H"
 #include "tdat/TFormula.H"
@@ -2833,7 +2836,7 @@ void Fragment::deleteAtom(TAtm *atom)
 ///////////////////////////////////////////////////////////////////////////////
 void Fragment::deleteAtom(int index, bool renumber)
 { 
-  EE_ASSERT(index <= numAtoms(), EE_FATAL, "Range Error on Atom Index");
+  EE_ASSERT(index >= 0 && index < numAtoms(), EE_FATAL, "Range Error on Atom Index");
   TAtm* atom = p_atoms[index];
 
   // special case:  is this atom the first atom ptr in a residue?
@@ -5401,8 +5404,21 @@ bool Fragment::restoreGRO(istream& infile, bool genBonds)
   return true;
 }
 
-bool Fragment::restoreCIF(istream& infile, bool genBonds)
+bool Fragment::restoreCIF(istream& infile, bool genBonds, int selectMdl,
+                          const string& selectAlt, const string& selectChain)
 {
+  // PDBx/mmCIF, what the RCSB hands out by default, shares the extension with
+  // the small-molecule CIF but is a different format.  Its atom loop is read
+  // as PDB records, which is what keeps the residues, chains and the
+  // ATOM/HETATM distinction a protein structure is useless without (#1415).
+  if (MmcifIO::isMmcif(infile)) {
+    ostringstream pdb;
+    string why;
+    if (!MmcifIO::toPdb(infile, pdb, why)) return false;
+    istringstream pdbIn(pdb.str());
+    return restorePDB(pdbIn, 1.0, genBonds, selectMdl, selectAlt, true, false,
+                      selectChain);
+  }
   return CifIO::read(*this, infile, genBonds);
 }
 
@@ -5717,6 +5733,13 @@ bool Fragment::dumpPDB(ostream& outfile, bool writeBonds)
 }
 
 
+// A value that rounds to zero at 10 decimals (including -0.0) is written
+// as 0.0000000000, not -0.0000000000.
+static double mvmZero(double v)
+{
+  return fabs(v) < 5.0e-11 ? 0.0 : v;
+}
+
 /**
  * Dump in mvm format.
  * Currently dumps lattice in vector format and geometry in cartesian only.
@@ -5741,6 +5764,9 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
     const TRefIsotope *isotope;
 
     cnt = numAtoms();
+    // Saved before showpoint so the caller's stream comes back unchanged.
+    const std::ios_base::fmtflags callerFlags = outfile.flags();
+    const std::streamsize callerPrec = outfile.precision();
     outfile.setf(ios::showpoint);
     outfile << "title: " << p_name << "\n";
     outfile << "type: molecule\n";
@@ -5776,7 +5802,9 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
        vector<MPoint> *vecs = p_lattice->toVectors();
        for (int idx=0; idx<3; idx++) {
           MPoint p = (*vecs)[idx];
-          sprintf(lbuf, "%10.6lf %10.6lf %10.6lf\n",p.x(), p.y(), p.z());
+          // 10 decimals, as the atoms: ai.qe/cp2k/mlp write the cell %.10f.
+          snprintf(lbuf, sizeof lbuf, "%.10f %.10f %.10f\n",
+                   mvmZero(p.x()), mvmZero(p.y()), mvmZero(p.z()));
           outfile << lbuf;
        }
        delete vecs;
@@ -5797,7 +5825,8 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
       atm = p_atoms[idx];
       coords = atm->coordinates();
       outfile << atm->atomicSymbol() << " ";
-      outfile << coords[0] << " " << coords[1] << " " << coords[2] << "\n";
+      outfile << mvmZero(coords[0]) << " " << mvmZero(coords[1]) << " "
+              << mvmZero(coords[2]) << "\n";
     }
     outfile.flags(savedFlags);
     outfile.precision(savedPrec);
@@ -6083,6 +6112,8 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
       }
     }
 
+    outfile.flags(callerFlags);
+    outfile.precision(callerPrec);
     // failure to flush pending output results in file getting truncated
     // (missing bond information)
     outfile.flush();
@@ -6825,11 +6856,12 @@ bool Fragment::generateFullMolecule(void)
       double threshold = 0.01;
       fprintf(fp, "%zu\n%G\n%-8s\n", numAtoms(), threshold, symmetry.c_str());
 
+      // %.17G: genmol reads list-directed and its output replaces the atoms.
       double* coords = coordinates();
       TAtm* aref;
       for (int index=0; index<numAtoms(); index++) {
         aref = atomRef(index);
-        fprintf(fp, "%-16s\n%d %G %G %G\n",
+        fprintf(fp, "%-16s\n%d %.17G %.17G %.17G\n",
                 (char*)aref->atomicSymbol().c_str(),
                 aref->atomicNumber(), coords[3*index],
                 coords[3*index+1], coords[3*index+2]);
@@ -6909,7 +6941,7 @@ void Fragment::generateIrreducibleFragment(void)
     TAtm* aref;
     for (index=0; index<numAtoms(); index++) {
       aref = atomRef(index);
-      fprintf(fp, "%-16s\n%d %G %G %G\n",
+      fprintf(fp, "%-16s\n%d %.17G %.17G %.17G\n",
               (char*)aref->atomicSymbol().c_str(),
               aref->atomicNumber(), coords[3*index],
               coords[3*index+1], coords[3*index+2]);

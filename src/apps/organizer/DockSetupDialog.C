@@ -9,6 +9,8 @@
 #include <wx/button.h>
 #include <wx/image.h>
 #include <wx/filedlg.h>
+#include <wx/file.h>
+#include <wx/filefn.h>
 #include <wx/filename.h>
 #include <wx/log.h>
 #include <wx/msgdlg.h>
@@ -24,6 +26,7 @@
 #include "tdat/CifIO.H"
 #include "tdat/DockFragmentIO.H"
 #include "tdat/FragUtil.H"
+#include "tdat/MmcifIO.H"
 #include "tdat/DockSetup.H"
 #include "tdat/Fragment.H"
 #include "util/SFile.H"
@@ -148,9 +151,14 @@ void DockSetupDialog::fail(const std::string& why)
   Layout();
 }
 
-bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why)
+bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why,
+                                    const std::string& type)
 {
-  std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Upper().utf8_str().data();
+  // The type is given when the file is a temporary one whose name says nothing
+  // about its contents; otherwise it is the extension.
+  std::string ext = type.empty()
+    ? std::string(wxFileName(wxString::FromUTF8(path.c_str())).GetExt().utf8_str().data())
+    : type;
   for (char& c : ext) c = (char)toupper((unsigned char)c);
   // One reader for every format the Builder's File > Open takes: FragUtil::load
   // sends a PDB to restorePDB for its residues (#1383) and the rest to
@@ -173,16 +181,17 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   // when it is a format it handles.
   const bool fragIO = DockFragmentIO::canRead(ext) || DockFragmentIO::isNative(ext);
   if (ext == "CIF") {
-    if (!CifIO::lastError().empty()) why = CifIO::lastError();
+    // Two formats share the extension: FragUtil sends a PDBx/mmCIF through
+    // MmcifIO and the rest to CifIO, so the message must come from the one
+    // that was actually tried (#1415).
     std::ifstream again(path.c_str());
-    std::string ln;
-    while (std::getline(again, ln))
-      if (ln.find("_atom_site.Cartn_x") != std::string::npos) {
-        why = path + " is a PDBx/mmCIF file, which ECCE does not read. Download the same "
-              "entry in PDB format from the RCSB and open that instead.";
-        break;
-      }
-    if (!why.empty()) return false;
+    if (MmcifIO::isMmcif(again)) {
+      std::ostringstream pdb;
+      if (!MmcifIO::toPdb(again, pdb, why)) return false;
+    } else if (!CifIO::lastError().empty()) {
+      why = CifIO::lastError();
+      return false;
+    }
   }
   if (fragIO && !DockFragmentIO::lastError().empty()) why = DockFragmentIO::lastError();
   else why = "no atoms could be read from " + path +
@@ -238,16 +247,52 @@ void DockSetupDialog::openFile(bool receptor)
   storeFile(path.utf8_str().data(), receptor);
 }
 
-bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
+// A file written beside the structure for as long as it is being read.
+namespace {
+struct TempPdb
 {
-  const wxFileName fn(wxString::FromUTF8(path.c_str()));
+  std::string path;
+  ~TempPdb() { if (!path.empty()) wxRemoveFile(wxString::FromUTF8(path.c_str())); }
+};
+}
+
+bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
+{
+  const wxFileName fn(wxString::FromUTF8(origPath.c_str()));
   // wxFileName splits at the last dot, so ".4hhb.pdb" has the name ".4hhb" and
   // a bare ".pdb" has none at all; storeStructure makes a usable name of either.
   const std::string stem = fn.GetName().utf8_str().data();
   std::string ext = fn.GetExt().Lower().utf8_str().data();
+  std::string path = origPath;
   std::string why;
+  bool converted = false;
+  // A PDBx/mmCIF becomes a PDB file first, so that the receptor/ligand split,
+  // the alternate-conformation count and the residues all work from it exactly
+  // as they do for the PDB the RCSB offers for the same entry (#1415).
+  TempPdb temp;
+  if (ext == "cif") {
+    std::ifstream cif(origPath.c_str());
+    if (MmcifIO::isMmcif(cif)) {
+      // CreateTempFileName creates the file itself, with no one else able to
+      // slip a symlink in between; the name it gives is used as it stands, so
+      // readStructure is told the type instead of reading it off the name.
+      wxFile held;
+      temp.path = wxFileName::CreateTempFileName("ecce-mmcif", &held).utf8_str().data();
+      held.Close();
+      std::ofstream out(temp.path.c_str(), std::ios::trunc);
+      if (temp.path.empty() || !out || !MmcifIO::toPdb(cif, out, why)) {
+        if (why.empty()) why = "the PDBx/mmCIF file could not be converted";
+        fail(why);
+        return false;
+      }
+      out.close();
+      path = temp.path;
+      ext = "pdb";
+      converted = true;
+    }
+  }
   Fragment frag;
-  if (!readStructure(path, frag, why)) { fail(why); return false; }
+  if (!readStructure(path, frag, why, converted ? "PDB" : "")) { fail(why); return false; }
   std::string altNote;
   if (ext == "pdb" || ext == "ent") {
     const int alt = alternateConformationAtoms(path);

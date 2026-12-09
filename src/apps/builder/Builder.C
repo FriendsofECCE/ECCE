@@ -113,6 +113,7 @@ using std::vector;
 #include "wxgui/ToolLog.H"
 #include "wxgui/ewxMessageDialog.H"
 #include "tdat/CifIO.H"
+#include "tdat/MmcifIO.H"
 #include "tdat/LatticeDef.H"
 #include "wxgui/ewxPanel.H"
 #include "wxgui/ewxTextCtrl.H"
@@ -6266,7 +6267,9 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
   string selChain = " ";
 
   if (ret) {
-    if (ext.IsSameAs("PDB",false)) {
+    //  A .cif holding a PDBx/mmCIF asks the same questions a PDB does; a
+    //  small-molecule CIF has neither models nor alternate locations (#1415).
+    if (ext.IsSameAs("PDB",false) || ext.IsSameAs("CIF",false)) {
       ret = getPDBOptions(file->path(), altLoc, selModel, selChain);
       cmd->getParameter("selectAltLoc")->setString(altLoc);
       cmd->getParameter("selectModel")->setInteger(selModel);
@@ -6316,51 +6319,18 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
  */
 bool Builder::getPDBOptions(const string& filename, string& altLoc, int& model, string& chain)
 {
-   bool ret = true;
    ifstream is(filename.c_str());
-   if (is.good()) {
-      SGFragment *sgfrag = getSG()->getFragment();
-      int numModels = 1;
-      vector<string> altLocVec;
-      vector<bool> groupFlgVec;
-      vector<string> chainVec;
-      int totalAtoms;
-
-      if (sgfrag->prescanPDB(is,numModels,
-               altLocVec,groupFlgVec,chainVec,totalAtoms)) {
-         // TODO note that I commented the last part (groupFlgVec?)
-         // out for now because its not supported.  No need
-         // to pop up the dialog.
-         //bool towire = false;
-         //if (setWireFrame(totalAtoms, towire))
-         if (true) {
-            if (numModels>1 || altLocVec[0]!="" /*|| groupFlgVec[0]*/) {
-               WxPDBPrompt prompt(this, -1, "ECCE PDB Reader",
-                  wxDefaultPosition, wxDefaultSize );
-               prompt.setModelRange(numModels);
-               prompt.setAltLocOptions(altLocVec);
-               prompt.setChainOptions(chainVec);
-               if (prompt.ShowModal() == wxID_OK) {
-                  // grab data from ui for return params
-                  model = prompt.getPDBModel();
-                  altLoc = prompt.getAltLocation();
-                  chain = prompt.getChainID();
-                  if (chain == "All") chain = " ";
-
-               } else {
-                  ret = false;
-               }
-               prompt.Destroy();
-
-            }
-         } else {
-            ret = false;
-         }
-
-      }
+   if (!is.good()) return true;
+   //  A PDBx/mmCIF is read as PDB records, so it has the same models and
+   //  alternate locations to choose from (#1415).
+   if (MmcifIO::isMmcif(is)) {
+      ostringstream pdb;
+      string why;
+      if (!MmcifIO::toPdb(is, pdb, why)) return true;   // the reader reports it
+      std::istringstream records(pdb.str());
+      return WxPDBPrompt::askIfNeeded(this, records, model, altLoc, chain);
    }
-   is.close();
-   return ret;
+   return WxPDBPrompt::askIfNeeded(this, is, model, altLoc, chain);
 }
 
 

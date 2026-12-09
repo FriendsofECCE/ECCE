@@ -9,6 +9,7 @@
 #include "tdat/DockFragmentIO.H"
 #include <fstream>
 #include <iostream>
+#include <sstream>
   using namespace std;
 #include <stdio.h>
 #include <stdlib.h>
@@ -1246,7 +1247,9 @@ bool FragUtil::load( istream& is,
    } else if (STLUtil::compareString(type,string("GRO"))==0) {
       ret = frag->restoreGRO(is,genBOs);
    } else if (STLUtil::compareString(type,string("CIF"))==0) {
-      ret = frag->restoreCIF(is,genBOs);
+      // restoreCIF takes both formats under this extension: a small-molecule
+      // CIF and the PDBx/mmCIF the RCSB hands out by default (#1415).
+      ret = frag->restoreCIF(is,genBOs,selectMdl,selectAlt,selectChain);
    } else if (STLUtil::compareString(type,string("PDB"))==0) {
       bool groupFlg = true;
       bool readBonds = false;
