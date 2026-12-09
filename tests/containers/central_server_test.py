@@ -91,6 +91,34 @@ class Podman:
         self.p("network", "rm", self.net, check=False)
 
 
+def save_png(pm, cont, path, user, name):
+    """Copy a screenshot to the log directory, if the guest made one: only
+    stdout of a successful base64 is decoded, never an error message."""
+    r = pm.sh(cont, "base64 -w0 %s" % path, user)
+    if r.returncode == 0 and r.stdout.strip():
+        with open(os.path.join(LOGDIR, name), "wb") as f:
+            f.write(base64.b64decode(r.stdout))
+
+
+def deb_prefix_problem(pk):
+    """A package cpack made from a tree configured for a private install
+    (ECCE_HOME_DIR/ECCE_WRAPPER_DESTINATION not /opt/ecce and /usr/bin, as
+    the offload `run` tree is) has no /usr/bin/ecce and a systemd unit that
+    names the build machine's path; every login check would fail for that
+    reason alone."""
+    r = subprocess.run(["dpkg-deb", "--fsys-tarfile", pk["client"]],
+                       capture_output=True)
+    if r.returncode:
+        return "dpkg-deb cannot read %s" % pk["client"]
+    r = subprocess.run(["tar", "-xOf", "-", "./usr/bin/ecce"],
+                       input=r.stdout, capture_output=True)
+    if r.returncode or b"ECCE_HOME:-/opt/ecce}" not in r.stdout:
+        return ("%s has no /usr/bin/ecce for /opt/ecce: it was packaged from "
+                "a tree configured for a private install; run cpack in a "
+                "tree configured with the defaults" % pk["client"])
+    return None
+
+
 def find_debs(d):
     pk = {}
     for kind in ("client", "server"):
@@ -364,10 +392,7 @@ def session_end(pm, state):
     check(s and not s["procs"].get("gateway") and
           not [t for t in s["titles"] if "Organizer" in t],
           "alice quits: her Organizer, gateway and apps are gone", o)
-    b64, _ = pm.out("alice", "base64 -w0 /tmp/close.png 2>/dev/null", "alice")
-    if b64.strip():
-        with open(os.path.join(LOGDIR, "alice-close.png"), "wb") as f:
-            f.write(base64.b64decode(b64))
+    save_png(pm, "alice", "/tmp/close.png", "alice", "alice-close.png")
     o, _ = pm.out("alice", "pgrep -u alice -a 'ecce|gateway|organizer' || true")
     check(not o.strip(), "no ECCE process of alice's is left", o)
     o, _ = pm.out("bob", "python3 /harness/guest.py state", "bob")
@@ -638,10 +663,7 @@ def tls(pm, image):
     check(s and not s.get("procs"),
           "tls: eve's session ends cleanly after the dialog is dismissed",
           json.dumps(s))
-    b64, _ = pm.out("teve", "base64 -w0 /tmp/dialog.png", "eve")
-    if b64.strip():
-        with open(os.path.join(LOGDIR, "tls-cert-dialog.png"), "wb") as f:
-            f.write(base64.b64decode(b64))
+    save_png(pm, "teve", "/tmp/dialog.png", "eve", "tls-cert-dialog.png")
     log, _ = pm.out("tsrv", "cat ~/.ECCE/dataserver/logs/access_log", "ecce")
     ip = pm.out("teve", "hostname -i")[0].split()[0]
     check(not any(l.startswith(ip + " ") and " 207 " in l
@@ -676,6 +698,10 @@ def main():
         print("SKIP: no ecce-client/ecce-server .deb in %s (cpack -G DEB)"
               % a.debs)
         return 77
+    bad = deb_prefix_problem(pk)
+    if bad:
+        print("ERROR: " + bad)
+        return 2
     only = a.only.split(",")
     os.makedirs(a.logdir, exist_ok=True)
     global LOGDIR
