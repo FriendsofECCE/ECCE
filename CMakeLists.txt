@@ -2694,9 +2694,13 @@ add_dependencies(mvm_precision_test cleansym genmol genmollat)
 add_test(NAME mvm_precision COMMAND mvm_precision_test)
 # SymmetryOps finds its helpers as $ECCE_HOME/bin/<name> (resolved at static
 # initialisation), so the test gets an ECCE_HOME of its own: bin/ links to
-# this build's helpers, data/ to the source tree's.
-set(_mvmp_home ${CMAKE_BINARY_DIR}/mvmprecision-ecce)
-if(NOT WIN32)
+# this build's helpers, data/ to the source tree's. Windows keeps the source
+# tree: ecceBinCommand falls back to the .exe beside the test there, and
+# symlinks need privileges.
+if(WIN32)
+  set(_mvmp_home ${CMAKE_SOURCE_DIR})
+else()
+  set(_mvmp_home ${CMAKE_BINARY_DIR}/mvmprecision-ecce)
   file(MAKE_DIRECTORY ${_mvmp_home}/bin)
   file(CREATE_LINK ${CMAKE_SOURCE_DIR}/data ${_mvmp_home}/data SYMBOLIC)
   foreach(_h cleansym genmol genmollat)
