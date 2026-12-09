@@ -29,6 +29,7 @@
 #include "dsm/EDSIServerCentral.H"
 #include "dsm/TaskJob.H"
 #include "tdat/AuthCache.H"
+#include "tdat/DefaultDavAuth.H"
 #include "util/Ecce.H"
 #include "util/EcceMap.H"
 #include "util/EcceURL.H"
@@ -584,6 +585,12 @@ int run()
   Launch::inputPrompt = launchPrompt;
   Launch::serverOwnedMonitoring = true;
   Launch::serverWorkerPid = 0;
+
+  // The control process imports the client's WebDAV credential above.
+  // Register the same cache-backed handler used by eccejobstore so EDSI can
+  // answer the data server's 401 challenge with that credential.
+  DefaultDavAuth authhandler;
+  EDSIFactory::addAuthEventListener(&authhandler);
 
   Resource *resource = EDSIFactory::getResource(url);
   TaskJob *task = dynamic_cast<TaskJob*>(resource);
