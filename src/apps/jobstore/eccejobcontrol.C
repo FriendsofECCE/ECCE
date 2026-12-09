@@ -194,7 +194,8 @@ bool createPrivateRequestDirectory(const string& path)
 
 string stateRecord(const string& requestId, const string& calcUrl,
                    const string& phase, const string& schedulerId="",
-                   long workerPid=0, const string& configFile="")
+                   long workerPid=0, const string& configFile="",
+                   const string& stage="", const string& failure="")
 {
   string record = "{\"version\":1,\"owner_uid\":" +
     std::to_string((unsigned long)geteuid()) +
@@ -205,6 +206,10 @@ string stateRecord(const string& requestId, const string& calcUrl,
     ",\"worker_pid\":" + std::to_string(workerPid);
   if (!configFile.empty())
     record += ",\"config_file\":" + jsonString(configFile);
+  if (!stage.empty())
+    record += ",\"stage\":" + jsonString(stage);
+  if (!failure.empty())
+    record += ",\"failure\":" + jsonString(failure.substr(0, 4096));
   record += "}\n";
   return record;
 }
@@ -684,12 +689,14 @@ int run()
 
   EcceMap options;
   string phase = "preparing";
+  string stage = "constructing launch plan";
   string why;
   bool ok = false;
   {
     Launch launch(task, options, true);
     while (!launch.done()) {
       const string description = launch.description();
+      stage = description;
       if (!event("{\"type\":\"progress\",\"text\":" +
                  jsonString(description) + "}")) {
         why = "client control session ended before submission completed";
@@ -698,14 +705,16 @@ int run()
       if (description.find("Running submit script") == 0) {
         phase = "submitting";
         if (!atomicState(statePath,
-              stateRecord(requestId, calcUrl, "submitting"), false)) {
+              stateRecord(requestId, calcUrl, "submitting", "", 0, "",
+                          stage), false)) {
           phase = "failed";
           why = "unable to persist submission state; job was not submitted";
           break;
         }
       } else if (phase == "preparing") {
         if (!atomicState(statePath,
-              stateRecord(requestId, calcUrl, "preparing"), false)) {
+              stateRecord(requestId, calcUrl, "preparing", "", 0, "",
+                          stage), false)) {
           phase = "failed";
           why = "unable to persist request state; job was not submitted";
           break;
@@ -745,7 +754,9 @@ int run()
   }
   if (phase != "scheduler-id-recorded" && phase != "monitoring") {
     if (phase == "submitting") phase = "uncertain";
-    atomicState(statePath, stateRecord(requestId, calcUrl, phase), false);
+    else if (phase == "preparing") phase = "failed";
+    atomicState(statePath, stateRecord(requestId, calcUrl, phase, "", 0, "",
+                                       stage, why), false);
     result(phase, requestId, why);
   }
   delete resource;
