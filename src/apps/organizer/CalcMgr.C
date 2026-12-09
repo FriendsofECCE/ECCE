@@ -3249,11 +3249,15 @@ void CalcMgr::runTestCommand(const string& line)
         for (int i = 0; i < 20; ++i) { wxYield(); wxMilliSleep(25); }
         wxMenu menu;
         clock.Start();
+        // As a right-click on the tree: otherwise a row still selected in
+        // the project table stands in for the folder (#1397).
+        menuSource(p_treeCtrl);
         if (rememberedServer(node->serverRef())) {
           serverRootMenu(menu, node->serverRef());
           menu.AppendSeparator();
         }
         getContextMenu(menu);
+        p_popupOnTree = false;
         const long menuMs = clock.Time();
         std::function<void(wxMenu*, const string&)> dump =
             [&](wxMenu *m, const string& prefix) {
