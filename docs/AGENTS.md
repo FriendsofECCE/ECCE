@@ -1208,7 +1208,11 @@ modal; these lines still run): `ECCE_TEST_ORGANIZER` commands `docksetup show <f
 `docksetup file <path>` (the next pick, via `ECCE_TEST_LOCAL_FILE`), `docksetup open
 receptor|ligand`, `docksetup split yes|no` (the question), `docksetup info` ->
 `receptor=<name> ligand=<name> items=<N> ok=<0|1>` (ok = Create enabled); end it with
-`answer cancel`. Test `apps_dock_setup_open`.
+`answer cancel`. Cancel removes again every structure Open File... stored, so a
+run that ends in `answer cancel` leaves the project as it found it (#1416), and
+`items` does not grow when the same file is opened twice: a file already opened
+is reused, keyed on its path, size and modification time and on the answer given
+to the split question. Create keeps them all. Test `apps_dock_setup_open`.
 
 **Unplaced search box (#1386).** Docking set-up stores
 `ES.Runtype.Vina.BoxUnplaced=1` (undeclared in the run-type dialog); while it is 1
