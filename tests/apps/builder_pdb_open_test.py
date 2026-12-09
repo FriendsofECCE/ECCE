@@ -85,7 +85,9 @@ def problemsIn(log, kept):
                         % (m.group(0) if m else "no line"))
     atoms = [int(n) for n in re.findall(r"BUILDER: atoms=(\d+)", log)]
     res = re.findall(r"BUILDER: resatoms (\S+)", log)
-    nres = [len(r.split(",")) for r in re.findall(r"BUILDER: residues=(\S*)", log)]
+    #  PDB residue names are padded (" CL", "BNZ "): take the whole line.
+    nres = [len(r.split(",")) if r else 0
+            for r in re.findall(r"BUILDER: residues=([^\n]*)", log)]
     drawn = [int(n) for n in re.findall(r"BUILDER: drawn (\d+) of", log)]
     labels = re.findall(r"BUILDER: undolabel \[(.*)\] enabled=(\d)", log)
     if len(labels) != 1 or "Delete" not in labels[0][0] or labels[0][1] != "1":
