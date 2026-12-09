@@ -80,6 +80,16 @@ int main(int argc, char** argv)
   check(lookup("ssh://hostb.example.org", "alice") == "",
         "LAST_URL: an ssh host never gets the data server's password");
 
+  c.flushCache();
+  c.setURLPolicy(AuthCache::BEST_URL);
+  c.addAuthentication("https://server.example.org:8443/Ecce/", "asplund",
+                      "pw-data", "", false);
+  check(lookup("https://server.example.org:8443/Ecce/users/asplund/testing/job",
+               "mca32") == "pw-data",
+        "BEST_URL: imported data-server login works when Unix login differs");
+  check(lookup("ssh://server.example.org", "mca32") == "",
+        "BEST_URL: data-server fallback never supplies an SSH password");
+
   string cmd = string("rm -rf '") + dir + "'";
   if (system(cmd.c_str()) != 0) cerr << "could not remove " << dir << endl;
   cout << (g_fail ? "FAILED" : "ALL PASSED") << endl;
