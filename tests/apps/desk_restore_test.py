@@ -56,6 +56,8 @@ class WindowManager:
         self.x.XOpenDisplay.argtypes = [ctypes.c_char_p]
         for f in (self.x.XUnmapWindow, self.x.XMapWindow):
             f.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self.x.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
+                                         ctypes.c_uint, ctypes.c_uint]
         self.x.XFlush.argtypes = [ctypes.c_void_p]
         self.x.XCloseDisplay.argtypes = [ctypes.c_void_p]
         self.dpy = self.x.XOpenDisplay(display.name.encode())
@@ -66,8 +68,10 @@ class WindowManager:
         self.x.XUnmapWindow(self.dpy, wid)
         self.x.XFlush(self.dpy)
 
-    def restore(self, wid):
+    def restore(self, wid, size=None):
         self.x.XMapWindow(self.dpy, wid)
+        if size:
+            self.x.XResizeWindow(self.dpy, wid, size[0], size[1])
         self.x.XFlush(self.dpy)
 
     def close(self):
@@ -118,6 +122,7 @@ def main():
         shutil.copytree(LIF, os.path.join(project, name), symlinks=True)
     a = "file://" + os.path.join(project, "LiF-1-1")
     b = "file://" + os.path.join(project, "LiF-1")
+    proj = "file://" + project
     os.environ["ECCE_LOCAL_DATA"] = data
     os.environ["ECCE_ONE_PROCESS"] = "1"
     cmds = os.path.join(work, "restore.commands")
@@ -154,6 +159,26 @@ def main():
             time.sleep(2)
             send("setstate " + a + " completed", 5)
             wm.restore(int(wid, 16))
+            time.sleep(4)
+            send("desk", 2)
+            # 3: the project is selected and a new calculation appears in it
+            # while off screen, as ecce-launch makes one: the folder reloads.
+            send("select " + proj, 5)
+            send("autoreloads", 1)
+            wm.iconify(int(wid, 16))
+            time.sleep(2)
+            shutil.copytree(LIF, os.path.join(project, "LiF-2"), symlinks=True)
+            time.sleep(8)
+            send("autoreloads", 1)
+            send("desk", 2)
+            wm.restore(int(wid, 16))
+            time.sleep(4)
+            send("desk", 2)
+            # 4: restored and enlarged at once, as a maximize from the dock.
+            wm.iconify(int(wid, 16))
+            time.sleep(2)
+            send("select " + b, 5)
+            wm.restore(int(wid, 16), (1200, 900))
             time.sleep(4)
             send("desk", 2)
         finally:
@@ -195,16 +220,27 @@ def main():
               + mains[0][:200])
     if len(mains) == 2:
         check(" iconized=0 " in mains[1], "mapped again, it is not: " + mains[1][:200])
-    check(len(desks) == 3, "three desk replies (%d)" % len(desks), log[-3000:])
+    reloads = [l.split("ECCE_TEST_ORGANIZER: autoreloads: ", 1)[1].strip()
+               for l in log.splitlines() if "ECCE_TEST_ORGANIZER: autoreloads: " in l]
+    check(len(reloads) == 2 and reloads[1].isdigit() and reloads[0].isdigit()
+          and int(reloads[1]) > int(reloads[0]),
+          "the project reloaded while minimized (%s)" % reloads)
+    whats = ("before minimizing", "after a new desk while minimized",
+             "after a refresh while minimized", None,
+             "after the project reloaded while minimized",
+             "after a restore that enlarged the window")
+    check(len(desks) == len(whats), "%d desk replies (%d)" % (len(whats), len(desks)),
+          log[-3000:])
     for i, d in enumerate(desks):
+        what = whats[i] if i < len(whats) else "extra"
+        if what is None:
+            continue   # asked while minimized, for the log
         m = re.match(r"desk (\d+)x(\d+) shown=(\d) splitter=(\d+)x(\d+) .*"
                      r"alloc=(\d+)x(\d+) px=b(\d+)/d(\d+)", d)
         if not m:
             check(False, "desk reply %d parses: %s" % (i, d[:200]))
             continue
         w, h, shown, sw, sh, aw, ah, black, top = (int(m.group(k)) for k in range(1, 10))
-        what = ("before minimizing", "after a new desk while minimized",
-                "after a refresh while minimized")[i]
         check(shown == 1 and w * 2 >= sw and h * 2 >= sh,
               "desk %s: shown, %dx%d in the splitter %dx%d" % (what, w, h, sw, sh))
         check((aw, ah) == (w, h),
