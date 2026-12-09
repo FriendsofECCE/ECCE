@@ -63,11 +63,20 @@ group, recorded in `locks/slotN.pgid`, and the wrapper asks the host to
 `kill -TERM` that group (`-KILL` after 10 s). The job is named by a `JOBID` the
 wrapper passes; never `pkill ctest` by hand, it would kill other people's
 runs. If the connection is lost without a signal (the wrapper is `kill -9`ed,
-the network drops), a watchdog on the host notices its ssh parent is gone and
-does the same within 5 s. `locks/slotN.holder` records who holds a slot (pid,
+the network drops), a watchdog on the host notices its ssh parent is gone.
+It does not cancel at once: the wrapper reconnects (`--follow <job>`, which
+streams the log it missed and ends with the job's exit status), and the
+watchdog gives up only when nothing has touched `locks/alive-<job>` for
+`RECONNECT_WINDOW` seconds (900). A blink after six hours of tests therefore
+costs a reconnect, not the run. `locks/slotN.holder` records who holds a slot (pid,
 job, ref, command, start time, client `host:pid`); a waiting job prints it, and
 a slot whose holder pid no longer exists is reclaimed (its leftover process
 group is killed) with a line saying so. Test: ctest `tools_offload_orphans`.
+
+Wait for a job by running `run-offload.sh` itself as the background command:
+its exit is the job's. Do not poll with `pgrep -f "run-offload.sh ..."` — the
+polling shell's own command line contains that pattern, so `pgrep` matches
+itself and the wait never ends.
 
 Packages for a native (non-container) host: the list in `Containerfile`, plus `gromacs
 python3-numpy python3-tqdm python3-gemmi quantum-espresso

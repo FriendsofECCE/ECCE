@@ -144,4 +144,6 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Client shell scripts under macOS bash 3.2: an empty array is unbound under set -u; macOS CA file (#1385)](macos-bash32-empty-array-1385.md)
 - [An Organizer started without the gateway leaves its import job stores running at Quit (#1426)](organizer-without-gateway-leaves-imports-1426.md)
 - [An offload ref must be a full 40-character sha, not a short one](offload-ref-must-be-a-full-sha.md) — a short sha dies at `git fetch` but reads as a busy host
+- [A guard read before its find_program silently drops tests from a fresh build tree](fresh-build-tree-drops-python-tests.md) — every offload gate on a new ref ran without the offload tests
+- [Waiting for an offload job: pgrep matches itself, and a lost ssh used to kill the run](offload-waiting-and-lost-connections.md) — wait by running the wrapper in the background; a dropped connection is now followed, not cancelled
 - [Never run cpack on an offload build tree](never-cpack-an-offload-build-tree.md) — the `bi/` tree bakes `$BLD/install-bin` into the deb; always check for `/home` paths

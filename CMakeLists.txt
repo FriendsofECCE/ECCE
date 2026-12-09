@@ -6,6 +6,14 @@ if(UNIX AND NOT APPLE)
 endif()
 project(ECCE CXX C Fortran)
 
+# Python 3 drives many tests and build steps.  It is looked for here, before
+# anything uses it: the find_program calls further down populate the cache, so
+# a tree configured a second time had the tests that are guarded by
+# if(PYTHON3_EXECUTABLE) and a *fresh* tree silently did not -- five of them,
+# tools_check_props through tools_gbsdav_converter, which is every test of the
+# offload scripts.  A new offload build tree gated without them (2026-12-09).
+find_program(PYTHON3_EXECUTABLE NAMES python3)
+
 # ------------------------------------------------------------------------
 # This replaces the wx-independent portion of the old build_ecce / recursive
 # Makefile system (build/build_ecce, build/make/Makefile.*). It targets the
@@ -1512,11 +1520,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(tools_offload_orphans PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
-# gbsDAVConverter against its captured Perl run (#868).
+# gbsDAVConverter against its captured Perl run (#868).  The script is only
+# in the source tree, and the test's default path is relative to the build
+# directory ctest runs it from, so it has to be named here.
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_gbsdav_converter
            COMMAND ${PYTHON3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/gbsdav_converter_test.py)
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/gbsdav_converter_test.py
+                   --script ${CMAKE_CURRENT_SOURCE_DIR}/scripts/gbsDAVConverter)
 endif()
 
 # ecce-contacts (#693, #708): coordination shells, H-bonds, ensemble patterns.

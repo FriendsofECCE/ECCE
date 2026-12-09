@@ -69,16 +69,20 @@ sh("git", "-C", repo, "add", ".")
 sh("git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
 
 stub = tmp + "/ssh"
+# ssh exits 255 when the connection fails, whatever the command was doing.
 open(stub, "w").write("""#!/bin/bash
 echo $$ > %s/ssh.pid
+trap 'exit 255' TERM
 cmd=${@: -1}
-bash -c "$cmd"
+exec 4<&0            # a background job would otherwise read /dev/null
+bash -c "$cmd" <&4 &
+wait $!
 """ % tmp)
 os.chmod(stub, 0o755)
 
 env = dict(os.environ, ECCE_OFFLOAD_SSH=stub, ECCE_OFFLOAD_TEST_OFF=off,
            REPO_URL="file://" + repo, MINFREE_G="0", WATCH_INTERVAL="1",
-           CANCEL_GRACE="3", SLOT_POLL="1", HOME=tmp)
+           CANCEL_GRACE="3", SLOT_POLL="1", RECONNECT_WINDOW="4", FOLLOW_POLL="1", HOME=tmp)
 env.pop("DISPLAY", None)
 # A job: record the pid of a grandchild sleeping in the job's process group.
 dummy = "sh -c 'sleep 300 & echo $! > %s/sleep.pid; wait'"
@@ -118,7 +122,39 @@ wait_for(lambda: not alive(sp), 30, "sleep still alive after lost connection")
 wait_for(slot_free, 10, "slot not freed after lost connection")
 print("ok: lost connection kills the job")
 
-# 3: a dead holder with leftover processes
+# 3: a client that reconnects keeps the job alive past the watcher's window
+p, sp = begin("reconnect")
+jobid = [l[4:] for l in open(off + "/locks/slot1.holder").read().splitlines()
+         if l.startswith("job=")][0]
+os.kill(p.pid, signal.SIGKILL)
+os.kill(read_pid(tmp + "/ssh.pid"), signal.SIGKILL)
+# No communicate() here: it would wait for the pipe the job still holds, and
+# the touching below has to start before the watcher's window runs out.
+alive_f = off + "/locks/alive-" + jobid
+deadline = time.time() + 12          # 3x RECONNECT_WINDOW
+while time.time() < deadline:
+    open(alive_f, "w").close()       # what --follow does for a reconnected client
+    time.sleep(0.5)
+if not alive(sp):
+    fail("job cancelled although a client kept following it")
+wait_for(lambda: not alive(sp), 20, "job not cancelled once the client stopped")
+wait_for(slot_free, 10, "slot not freed after the client stopped")
+p.stdout.close()
+print("ok: a reconnected client keeps the job, and only then is it cancelled")
+
+# 4: the wrapper follows its job through a lost connection, end to end
+os.unlink(tmp + "/ssh.pid")                 # not the connection of an earlier test
+p = start_job("follow", "sh -c 'sleep 6; echo done-marker'")
+wait_for(lambda: not slot_free(), 90, "job start")
+wait_for(lambda: read_pid(tmp + "/ssh.pid"), 20, "no connection to lose")
+os.kill(read_pid(tmp + "/ssh.pid"), signal.SIGTERM)   # the connection, not the job
+out, _ = p.communicate(timeout=180)
+if p.returncode != 0 or "done-marker" not in out or "following job" not in out:
+    fail("the wrapper did not follow its job home: rc=%s\n%s" % (p.returncode, out))
+wait_for(slot_free, 20, "slot not freed after the followed job")
+print("ok: a lost connection is followed, not thrown away")
+
+# 5: a dead holder with leftover processes
 env["WATCH_INTERVAL"] = "0"
 p, sp = begin("stale")
 holder = open(off + "/locks/slot1.holder").read()
