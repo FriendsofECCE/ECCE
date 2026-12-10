@@ -102,6 +102,12 @@ const char* hydrogensWord(const Result& r);
 /// Legend text: says when a marked bond rests on hydrogens added here, not observed.
 std::string hydrogenLegend(const Result& r);
 
+/// The same two caveats in a few words, for a labelled line in a narrow panel; the
+/// sentence above belongs in that line's tooltip (#1417).  Empty when there is no
+/// caveat to make.
+std::string hydrogenShort(const Result& r);
+std::string saltBridgeShort(const Result& r);
+
 /// elements/xyz: every atom of a pose (3 doubles each); residueOf: per atom an index
 /// into residues or -1; ligand: atom indices.  Waters, ions and additives (LigandSelect::
 /// residueClass) never count.  hbondMaxDist/hbondMaxAngle: HydrogenBondsCmd's settings.

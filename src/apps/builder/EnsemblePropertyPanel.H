@@ -131,7 +131,11 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     // "atoms=<ranges> route=<how>" for the ligand the panel uses, for tests.
     std::string ligandInfo();
     // The note under the table, which names the pose it describes (#1406).
+    // One labelled line per fact; the hook joins them with " | " (#1417).
     std::string refNoteText() const;
+    // The same lines' tooltips, "<label>=<tooltip>" joined with " | ": the long
+    // explanations live there, so a test can show they were moved, not dropped.
+    std::string refNoteTips() const;
 
   protected:
     virtual void initialize();
@@ -193,7 +197,8 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     bool p_multiChain = false;
     std::map<int, ResidueContacts::Result> p_contacts;
     int p_rmsdCol = -1, p_contactCol = -1;   // -1: not a docking table
-    wxStaticText *p_refNote = nullptr;
+    wxBoxSizer *p_refNoteBox = nullptr;
+    std::vector<wxStaticText*> p_refLines;   // one labelled line each (#1417)
 
     std::vector<Member> p_members;   // as shown (sorted by the user's column)
     std::string p_deName;            // energy column header

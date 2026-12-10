@@ -38,3 +38,11 @@ stdin at the start), but the local wrapper sits in its wait loop for hours.
 To run a changed wrapper while a job is in flight, copy both scripts to a
 scratch directory and run the copy: `run-offload.sh` finds `remote-run.sh`
 beside itself, so a copied pair is self-contained.
+
+**Gate GUI tests with `ctesti`, never `ctest`.** The `ctest` mode builds but
+does not install, so every `apps_*` test runs against whatever `/opt/ecce`
+holds on the host - on nerdegg a months-old package. The failures look like
+the branch's own: a script hook added last week is an `unknown command`, a
+panel added for #1407 is "no ensemble panel", and a width check measures the
+old layout. `ctesti` installs the ref into the job's own tree first and
+points `ECCE_TEST_HOME`/`ECCE_TEST_WRAPPERS` at it (2026-12-10, #1417).
