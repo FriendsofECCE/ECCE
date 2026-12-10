@@ -16335,8 +16335,8 @@ void CalcMgr::importValidationComplete(TaskJob *ipc, bool status,
         // has parsed the output (it sets the state to Loaded last).
         if (getenv("ECCE_TEST_IMPORTREPORT")) {
           // Wait for the store's own end (Loaded, or a failed state), not a
-          // fixed time: on a busy host the parse can take minutes. The bound
-          // only keeps a dead store from hanging the test (#1364).
+          // fixed time: on a busy host it can take minutes. The bound only
+          // keeps a dead store from hanging the test (#1364).
           // getState() is -1 before the store writes one, hence int.
           auto storeEnded = [ipc]() {
             const int s = (int)ipc->getState();
