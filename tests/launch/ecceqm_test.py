@@ -47,9 +47,11 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(REPO, "tests", "apps"))
 sys.path.insert(0, os.path.join(REPO, "tests", "qm"))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "tests"))
 
 import isolate        # noqa: E402
 import run_tests as launch   # noqa: E402  (tests/launch/run_tests.py)
+import buildtree  # noqa: E402
 from molecules import MOLECULES   # noqa: E402
 
 CODE = "ECCE-QM"
@@ -298,7 +300,7 @@ def checkDiagramNotOffered(build):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    parser.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--only", metavar="CASE", help="run just this case")
     parser.add_argument("--export", metavar="DIR",
@@ -306,19 +308,19 @@ def main():
                         "(how tests/ecceqm/fixtures was made)")
     parser.add_argument("-v", "--verbose", action="store_true")
     opts = parser.parse_args()
-    build = os.path.abspath(opts.build)
+    build = buildtree.find(opts.build)
 
     qm = os.path.join(build, "src", "qm", "ecce-qm")
     for exe in ("launchjob", "eccejobstore", "eccejobmaster", "ecmd", "mocomp"):
-        if not os.access(os.path.join(build, exe), os.X_OK):
-            launch.skip("%s is not built in %s" % (exe, build))
-    if not os.access(qm, os.X_OK):
-        launch.skip("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
+        if not os.access(buildtree.exe(os.path.join(build, exe)), os.X_OK):
+            buildtree.missing("%s is not built in %s" % (exe, build))
+    if not os.access(buildtree.exe(qm), os.X_OK):
+        buildtree.missing("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
     for tool in ("mosquitto", "perl"):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             launch.skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):
-        launch.skip("%s/siteconfig-local is missing (run cmake)" % build)
+        buildtree.missing("%s/siteconfig-local is missing (run cmake)" % build)
     with open(ORACLE) as handle:
         oracle = json.load(handle)
 

@@ -172,16 +172,16 @@ def runCase(s, work, base, tag, mol, mult):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--central", action="store_true")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     qm = os.path.join(build, "src", "qm", "ecce-qm")
     harness.prerequisites(build, ())
-    if not os.access(qm, os.X_OK):
-        harness.skip("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
+    if not os.access(harness.buildtree.exe(qm), os.X_OK):
+        harness.buildtree.missing("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
 
     s = harness.Session(build, "qmguess", {"ecce-qm": qm, "ECCE-QM": qm},
                         local=not args.central, keep=args.keep)

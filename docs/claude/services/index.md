@@ -149,3 +149,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A guard read before its find_program silently drops tests from a fresh build tree](fresh-build-tree-drops-python-tests.md) — every offload gate on a new ref ran without the offload tests
 - [Waiting for an offload job: pgrep matches itself, and a lost ssh used to kill the run](offload-waiting-and-lost-connections.md) — wait by running the wrapper in the background; a dropped connection is now followed, not cancelled
 - [Never run cpack on an offload build tree](never-cpack-an-offload-build-tree.md) — the `bi/` tree bakes `$BLD/install-bin` into the deb; always check for `/home` paths
+- [A test given a build tree must fail, not skip, when a build product is missing (#1368)](test-given-a-build-tree-fails-not-skips.md) — use `tests/buildtree.py`; skips only on a hand run without `build-cmake`

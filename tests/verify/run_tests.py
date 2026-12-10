@@ -45,6 +45,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+
+import buildtree  # noqa: E402
+
 CHECKER = os.path.join(ROOT, os.pardir, "scripts", "parsers", "verifyinput")
 FIXTURES = os.path.join(HERE, "fixtures")
 
@@ -266,9 +270,9 @@ def run(fixture, code, atoms):
 #  crashes while being constructed (#78) or shortly after Show() returns
 #  (the layout-reentrancy class).  A compile does not reach either, and
 #  neither does anything above -- so the new dialog gets built, sized,
-#  laid out and destroyed on a headless X server.  It SKIPs cleanly
-#  without a build tree, a compiler or Xvfb rather than failing, because
-#  its absence is an environment fact and not a regression.
+#  laid out and destroyed on a headless X server.  It SKIPs without a
+#  compiler or Xvfb, an environment fact; a build tree that ctest gave
+#  (--build) but that is missing or does not link FAILS (buildtree.py).
 SMOKE = os.path.join(HERE, "dialog_smoke.C")
 
 LIBS = ["eccecomm", "eccercmd", "eccewxgui", "eccewxplotctrl",
@@ -284,14 +288,17 @@ def which(name):
     return None
 
 
-def dialog_smoke(verbose):
+def dialog_smoke(verbose, tree, libssh):
     """Returns (ran, ok, reason)."""
-    tree = os.path.join(ROOT, os.pardir, "build-cmake")
     if not os.path.isdir(tree):
-        return (False, True, "no build-cmake tree")
-    for tool in ("g++", "wx-config", "Xvfb"):
+        return (buildtree.given(), not buildtree.given(),
+                "no build tree at %s" % tree)
+    #  pkg-config supplies the hdf5/GTK flags below; without it, skip.
+    for tool in ("g++", "wx-config", "Xvfb", "pkg-config"):
         if not which(tool):
             return (False, True, "no %s" % tool)
+    if libssh is None:
+        libssh = subprocess.run(["pkg-config", "--exists", "libssh"]).returncode == 0
 
     #  CLEANED UP, ALWAYS. On the reporting machine /tmp is a tmpfs, so
     #  every directory left here is RAM that never comes back: 252 of
@@ -317,20 +324,24 @@ def dialog_smoke(verbose):
             "-I" + calced]
            + wxflags("--cxxflags")
            + ["-L" + tree] + ["-l" + lib for lib in LIBS]
-           + ["--libs=core,base,adv,html"] + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"])
+           + ["--libs=core,base,adv,html,gl,aui"] + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"])
     #  wx-config --libs takes its component list as an argument, which
     #  the line above cannot express; build it properly.
     cmd = [c for c in cmd if not c.startswith("--libs=")]
-    p = subprocess.run(["wx-config", "--libs", "core,base,adv,html"],
+    p = subprocess.run(["wx-config", "--libs", "core,base,adv,html,gl,aui"],
                        capture_output=True, text=True)
-    #  libeccercmd's SSH transport needs libssh.
-    cmd = cmd[:-1] + p.stdout.split() + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lssh", "-lssl", "-lcrypto"]
+    #  libeccercmd's SSH transport needs libssh when the build has it (#1368);
+    #  eccewxgui calls GTK itself.
+    gtk = subprocess.run(["pkg-config", "--libs", "gtk+-3.0"],
+                         capture_output=True, text=True).stdout.split()
+    cmd = cmd[:-1] + p.stdout.split() + gtk + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"] + (["-lssh"] if libssh else []) + ["-lssl", "-lcrypto"]
 
     build = subprocess.run(cmd, capture_output=True, text=True)
     if build.returncode != 0:
         if verbose:
             print(build.stderr[-2000:])
-        return (False, True, "the harness did not link against this tree")
+        return (buildtree.given(), not buildtree.given(),
+                "the harness did not link against %s" % tree)
 
     #  A display of its own, and a home of its own: this must not touch
     #  the running user's ECCE state.
@@ -869,7 +880,15 @@ def compatibility_checks():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-v", "--verbose", action="store_true")
+    buildtree.add_argument(ap)
+    ap.add_argument("--libssh", type=int, choices=(0, 1),
+                    help="whether the build links libssh (ctest passes "
+                         "CMake's LIBSSH_FOUND; default: pkg-config)")
     args = ap.parse_args()
+    libssh = None if args.libssh is None else bool(args.libssh)
+    tree = buildtree.find(args.build)
+    #  The build tree's engine stands in when none is installed.
+    CODE_RUNNERS["ECCE-QM"]["binaries"][1] = os.path.join(tree, "src", "qm", "ecce-qm")
 
     failures = 0
     for fixture, code, atoms, expected in CASES:
@@ -986,7 +1005,7 @@ def main():
         print("ok    %d route cards agree with Gaussian's own parser"
               % checked)
 
-    ran, ok, reason = dialog_smoke(args.verbose)
+    ran, ok, reason = dialog_smoke(args.verbose, tree, libssh)
     if not ran:
         print("SKIP  report dialog construction (%s)" % reason)
     elif ok:

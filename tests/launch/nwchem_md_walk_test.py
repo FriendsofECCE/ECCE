@@ -54,10 +54,10 @@ def tail_files(task):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     nwchem = shutil.which("nwchem")
     if not nwchem or not os.path.isdir(os.path.join(NWDATA, "amber_s")):
@@ -67,8 +67,8 @@ def main():
     harness.prerequisites(build, ())
     exes = ("mdprepare", "mdoptimize", "mdenergy", "mddynamics")
     for exe in exes:
-        if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+        if not os.access(harness.buildtree.exe(os.path.join(build, exe)), os.X_OK):
+            harness.buildtree.missing("%s is not built in %s" % (exe, build))
     import xdisplay
 
     s = harness.Session(build, "nwmdwalk", {"NWChem": nwchem}, local=True,

@@ -354,9 +354,12 @@ def main():
     py = os.path.abspath(a.py)
     dlg = os.path.abspath(a.dlg or os.path.splitext(py)[0] + ".dlg")
     binary = os.path.abspath(a.dialog)
-    if not (shutil.which("Xvfb") and shutil.which("python3")
-            and os.path.exists(binary)):
-        print("skip: needs Xvfb, python3 and the built ecce-dialog")
+    if not os.path.exists(binary):
+        # --dialog is required, so a missing binary is a broken build.
+        print("FAIL: %s is not built" % binary)
+        return 1
+    if not (shutil.which("Xvfb") and shutil.which("python3")):
+        print("skip: needs Xvfb and python3")
         return 77
     try:
         subprocess.run([sys.executable, "-c", "import wx"], check=True,

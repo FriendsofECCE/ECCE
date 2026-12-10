@@ -68,17 +68,17 @@ def steps_of(info):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--shots")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     if not shutil.which("Xvfb"):
         harness.skip("Xvfb is not installed")
     harness.prerequisites(build, ())
-    if not os.access(os.path.join(build, "organizer"), os.X_OK):
-        harness.skip("organizer is not built in %s" % build)
+    if not os.access(harness.buildtree.exe(os.path.join(build, "organizer")), os.X_OK):
+        harness.buildtree.missing("organizer is not built in %s" % build)
     wfexe = os.path.join(build, "ecce-workflow")
     if not os.access(wfexe, os.X_OK):
         say("FAIL: ecce-workflow is not built")

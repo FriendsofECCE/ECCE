@@ -208,12 +208,12 @@ def stop(proc):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--png", help="copy the panel screenshots here")
     ap.add_argument("--procs", type=int, default=4, help="threads for the NaCl run (at most 4)")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     gmx = shutil.which("gmx")
     if not gmx:
@@ -222,8 +222,8 @@ def main():
         harness.skip("Xvfb is not installed")
     harness.prerequisites(build, ())
     for exe in ("mdanalysis", "builder"):
-        if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+        if not os.access(harness.buildtree.exe(os.path.join(build, exe)), os.X_OK):
+            harness.buildtree.missing("%s is not built in %s" % (exe, build))
     import builder_overlay_test as bo
     import xdisplay
 

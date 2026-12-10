@@ -283,7 +283,7 @@ def screen(s, work, rundir, name, atoms, cell, mode, extra, nsites, org=None,
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(harness.REPO if hasattr(harness, "REPO") else ".", "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--organizer", action="store_true")
     ap.add_argument("--mace", help="the MACE environment's python (no mock)")
@@ -292,7 +292,7 @@ def main():
                     help="step limit of the vacancy screen (default: --steps)")
     ap.add_argument("--png", help="photograph the Sites panel (needs --organizer)")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
     try:
         import ase  # noqa: F401
     except ImportError:
