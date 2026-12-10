@@ -5048,6 +5048,15 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_pbc_ux PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # No GTK "for_size smaller than min-size" warning from a spin control
+  # squeezed to 1 px while the Builder opens and the PBC panes are used (#995).
+  add_test(NAME apps_spin_width
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/spin_width_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_spin_width PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # Builder scene-script photo hooks (#860): measure labels and no selection,
   # assigncharges, gtstep moving the plot marker, panelfloat/panelsize.
   add_test(NAME apps_shot_hooks
