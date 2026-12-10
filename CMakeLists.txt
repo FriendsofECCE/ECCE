@@ -6910,6 +6910,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_pocket_picker PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
+  # #1357: residue labels must be dark on the white background.
+  add_test(NAME apps_residue_label_colour
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/residue_label_colour_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_residue_label_colour PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
   # #1351: the receptor surface, compared as rendered pixels.
   add_test(NAME apps_receptor_surface
            COMMAND ${PYTHON3_EXECUTABLE}
