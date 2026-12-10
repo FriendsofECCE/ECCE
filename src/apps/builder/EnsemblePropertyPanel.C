@@ -1796,8 +1796,11 @@ void EnsemblePropertyPanel::showPocket()
     p_pocketRole = role;
     p_pocketBondRole = bondRole;
   }
+  //  The roles were selected only to style them; the styling drew the last
+  //  one selected, so the cleared selection has to be drawn too.
   frag->m_atomHighLight.clear();
   frag->m_bondHighLight.clear();
+  publishSelection();
   p_pocketBonds[0] = p_pocketBonds[1] = 0;
   {
     for (const TBond *b : *allBonds) {

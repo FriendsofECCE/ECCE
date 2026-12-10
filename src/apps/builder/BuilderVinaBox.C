@@ -899,6 +899,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
       for (int i = a; i <= b; i++)
         if (i >= 1 && i <= frag->numAtoms()) frag->m_atomHighLight.push_back(i - 1);
     }
+    publishSelection();
     getViewer().refreshRenderArea();
     snprintf(buf, sizeof buf, "selected %d", (int)frag->m_atomHighLight.size());
     return buf;

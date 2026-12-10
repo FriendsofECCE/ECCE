@@ -9462,8 +9462,10 @@ bool Builder::createSolventSoluteStyles(SGFragment& frag)
       //execute(cmd);
       cmd->execute();
       delete wire;
+      //  The highlight was only the style commands' argument.
       frag.m_atomHighLight.clear();
       frag.m_bondHighLight.clear();
+      publishSelection();
    } else {
 
       /*

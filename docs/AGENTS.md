@@ -59,6 +59,15 @@ Builder and Viewer runs the script when it opens, so a test can rewrite the
 file between `start` commands and give each tab its own steps (the
 Viewer-tab close test in `tests/apps/one_process_test.py --panels-only`).
 
+## Reading the selection (#1359)
+
+`ECCE_BUILDER_SCRIPT` command `selection` prints
+`BUILDER: selection atoms=N bonds=M drawn=D`: `atoms`/`bonds` are what the
+next command (Delete, Copy, a style, the docking box) acts on, `drawn` is
+the number of atoms the 3-D view shows selected (the Open Inventor
+selection). After any selecting step the two atom counts must agree; a
+`drawn` that differs means a selection the user cannot see.
+
 ## Select heteroatoms (#1244)
 
 Builder `Edit > Select Heteroatoms (not protein)` selects every atom outside

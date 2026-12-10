@@ -11,6 +11,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 - [A list cell longer than its column is fitted with a "+n" tail (#1418)](list-cell-fitted-to-its-column.md)
 - [ChemDisplay's cached SoSF members are not initialised; one compared before it was set left the Cartoon cylinder NULL (#1427)](chemdisplay-cached-fields-must-be-initialised-1427.md)
+- [m_atomHighLight is not what the view draws: every write to it must end in publishSelection() or selectCommand() (#1359)](highlight-is-not-the-drawn-selection-1359.md)
 - [A panel note is labelled lines with the detail in tooltips, and both need a script hook (#1417)](panel-notes-labelled-lines-and-tooltips.md)
 - [macOS: wx's automatic Window menu empties any menu titled "Window"; deleting a wx item from it raises an NSMenu exception (#1119)](macos-auto-window-menu-empties-our-window-menu.md)
 - [Unlit butane thumbnails have exactly three colours on white (#1103)](ensemble-thumbnail-colours.md)

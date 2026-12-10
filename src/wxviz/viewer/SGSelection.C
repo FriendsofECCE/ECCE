@@ -218,6 +218,23 @@ SoNode *SGSelection::getSelectedNode() const
   return lll_node;
 }
 
+int SGSelection::countSelectedAtoms(SGFragment *sgfrag)
+{
+  int count = 0;
+  const int length = getNumDisplaysSelected();
+  for (int nDisplay = 0; nDisplay < length; nDisplay++) {
+    const MFVec2i &atomIndex = getDisplayPath(nDisplay)->getAtomIndex();
+    for (int k = 0; k < atomIndex.getNum(); k++) {
+      int32_t atomStart, atomEnd;
+      atomIndex[k].getValue(atomStart, atomEnd);
+      count += atomEnd == CHEM_DISPLAY_USE_REST_OF_ATOMS
+                   ? (int)sgfrag->getNumberOfAtoms() - atomStart : atomEnd;
+    }
+  }
+  return count;
+}
+
+
 /**
  * Move selection to SGFragment m_atom/m_bond HighLight vectors.
  *
