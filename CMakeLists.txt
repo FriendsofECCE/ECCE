@@ -1402,6 +1402,7 @@ set(_jobcontrol_wrapper ${CMAKE_BINARY_DIR}/wrappers/eccejobcontrol)
 file(WRITE ${_jobcontrol_wrapper}
 "#!/bin/bash
 ${ECCE_HOME_SH}
+export PATH=\"\$ECCE_HOME/scripts:\$ECCE_HOME/scripts/parsers:\$PATH\"
 exec \"$ECCE_HOME/bin/eccejobcontrol\" \"$@\"
 ")
 install(PROGRAMS ${_jobcontrol_wrapper}
