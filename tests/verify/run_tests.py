@@ -288,7 +288,7 @@ def which(name):
     return None
 
 
-def dialog_smoke(verbose, tree):
+def dialog_smoke(verbose, tree, libssh):
     """Returns (ran, ok, reason)."""
     if not os.path.isdir(tree):
         return (buildtree.given(), not buildtree.given(),
@@ -327,10 +327,11 @@ def dialog_smoke(verbose, tree):
     cmd = [c for c in cmd if not c.startswith("--libs=")]
     p = subprocess.run(["wx-config", "--libs", "core,base,adv,html,gl,aui"],
                        capture_output=True, text=True)
-    #  libeccercmd's SSH transport needs libssh; eccewxgui calls GTK itself.
+    #  libeccercmd's SSH transport needs libssh when the build has it (#1368);
+    #  eccewxgui calls GTK itself.
     gtk = subprocess.run(["pkg-config", "--libs", "gtk+-3.0"],
                          capture_output=True, text=True).stdout.split()
-    cmd = cmd[:-1] + p.stdout.split() + gtk + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto", "-lssh", "-lssl", "-lcrypto"]
+    cmd = cmd[:-1] + p.stdout.split() + gtk + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"] + (["-lssh"] if libssh else []) + ["-lssl", "-lcrypto"]
 
     build = subprocess.run(cmd, capture_output=True, text=True)
     if build.returncode != 0:
@@ -877,7 +878,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-v", "--verbose", action="store_true")
     buildtree.add_argument(ap)
+    ap.add_argument("--libssh", type=int, choices=(0, 1),
+                    help="whether the build links libssh (ctest passes "
+                         "CMake's LIBSSH_FOUND; default: pkg-config)")
     args = ap.parse_args()
+    libssh = bool(args.libssh) if args.libssh is not None else subprocess.run(
+        ["pkg-config", "--exists", "libssh"]).returncode == 0
     tree = buildtree.find(args.build)
     #  The build tree's engine stands in when none is installed.
     CODE_RUNNERS["ECCE-QM"]["binaries"][1] = os.path.join(tree, "src", "qm", "ecce-qm")
@@ -997,7 +1003,7 @@ def main():
         print("ok    %d route cards agree with Gaussian's own parser"
               % checked)
 
-    ran, ok, reason = dialog_smoke(args.verbose, tree)
+    ran, ok, reason = dialog_smoke(args.verbose, tree, libssh)
     if not ran:
         print("SKIP  report dialog construction (%s)" % reason)
     elif ok:

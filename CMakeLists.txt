@@ -3773,7 +3773,7 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME verify
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify/run_tests.py
-                   --build ${CMAKE_BINARY_DIR}
+                   --build ${CMAKE_BINARY_DIR} --libssh $<BOOL:${LIBSSH_FOUND}>
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify)
 
   add_test(NAME inputgen_titles

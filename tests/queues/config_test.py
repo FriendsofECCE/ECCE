@@ -795,7 +795,7 @@ def main():
         sentinelScript()
         moduleScript()
         explain(args.build)
-    encoder = os.path.join(args.build, "pmform")
+    encoder = buildtree.exe(os.path.join(args.build, "pmform"))
     if buildtree.given():
         check(os.path.exists(encoder), "%s is built" % encoder)
     processmachine(args.processmachine,
