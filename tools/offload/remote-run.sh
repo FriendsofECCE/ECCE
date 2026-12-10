@@ -26,7 +26,32 @@ cancel_job() {
     kill -KILL -- $pids 2>/dev/null
     echo "cancel: job $id killed"
 }
+# Follow a running job from a new connection: the client lost its ssh and came
+# back, so stream the log it has not seen and end with the job's exit status.
+# Touching alive-$id is what tells the job's watcher a client is still there.
+follow_job() {
+    local id=$1 lf rcf from tot p0=$PPID
+    lf=$(cat "$OFF/locks/log-$id" 2>/dev/null) || true
+    rcf=$OFF/locks/rc-$id
+    [ -n "${lf:-}" ] && [ -e "$lf" ] || { echo "follow: no job $id on $(hostname)"; return 2; }
+    from=$(( $(wc -l <"$lf") + 1 ))
+    while :; do
+        touch "$OFF/locks/alive-$id"
+        tot=$(wc -l <"$lf")
+        if [ "$tot" -ge "$from" ]; then
+            sed -n "$from,${tot}p" "$lf"
+            from=$((tot + 1))
+        fi
+        [ -e "$rcf" ] && break
+        # Reparented: this client's ssh is gone too.  Stop touching the alive
+        # file, so the watcher's window starts running again.
+        [ "$(ps -o ppid= -p $$ 2>/dev/null | tr -d ' ')" = "$p0" ] || return 3
+        sleep "${FOLLOW_POLL:-10}"
+    done
+    return "$(cat "$rcf")"
+}
 if [ "${1:-}" = --cancel ]; then cancel_job "$2"; exit 0; fi
+if [ "${1:-}" = --follow ]; then follow_job "$2"; exit $?; fi
 
 ref=$1; shift
 cmd=$1; shift
@@ -42,7 +67,21 @@ KEEP=${KEEP:-0}
 mkdir -p "$OFF"/{src,wt,build,logs,locks,home,cache,tmp}
 echo $$ > "$OFF/locks/job-$JOBID"
 # The holder files go with a normal end, so a stale pgid is never signalled.
-trap 'rm -f "$OFF/locks/job-$JOBID"; [ "$(sed -n s/^pid=//p "$OFF/locks/slot${got:-0}.holder" 2>/dev/null)" = $$ ] && rm -f "$OFF/locks/slot$got".{holder,pgid}' EXIT
+# rc-$JOBID is what a reconnecting client waits for: write it however the job
+# ends, or a follower would wait for a job that is already gone.
+on_exit() {
+    local rc=$?
+    echo "$rc" >"$OFF/locks/rc-$JOBID"
+    rm -f "$OFF/locks/job-$JOBID" "$OFF/locks/alive-$JOBID"
+    [ "$(sed -n s/^pid=//p "$OFF/locks/slot${got:-0}.holder" 2>/dev/null)" = $$ ] &&
+        rm -f "$OFF/locks/slot$got".{holder,pgid}
+    # Keep only the last few jobs' breadcrumbs.
+    ls -1t "$OFF"/locks/rc-* 2>/dev/null | tail -n +20 | while read -r f; do
+        rm -f "$f" "${f/\/rc-//log-}"
+    done
+    return 0
+}
+trap on_exit EXIT
 
 safe=$(printf %s "$ref" | tr -c 'A-Za-z0-9._-' '_')
 stamp=$(date +%Y%m%d-%H%M%S)
@@ -53,14 +92,23 @@ exec >"$log" 2>&1
 say() { echo "$@" >&3; }
 fail() { say "FAIL: $*  (log: $(hostname):$log)"; exit 1; }
 
-# A lost ssh connection reparents this driver: cancel the job then, or its
-# children keep the slot.  WATCH_INTERVAL=0 turns it off.
+echo "$log" >"$OFF/locks/log-$JOBID"
+# A lost ssh connection reparents this driver.  Its children would keep the
+# slot for ever, but cancelling at once threw away hours of work whenever the
+# link blinked, so wait: a client that reconnects with --follow touches
+# alive-$JOBID, and the job is only cancelled once nobody has for
+# $RECONNECT_WINDOW seconds.  WATCH_INTERVAL=0 turns the watcher off.
 if [ "${WATCH_INTERVAL:-5}" -gt 0 ]; then
-    ( ppid0=$PPID; drv=$$
+    ( ppid0=$PPID; drv=$$; lost=0
       while kill -0 $drv 2>/dev/null; do
           sleep "${WATCH_INTERVAL:-5}"
-          [ "$(ps -o ppid= -p $drv 2>/dev/null | tr -d ' ')" = "$ppid0" ] && continue
-          echo "connection lost: cancelling job $JOBID"
+          if [ "$(ps -o ppid= -p $drv 2>/dev/null | tr -d ' ')" = "$ppid0" ]; then lost=0; continue; fi
+          now=$(date +%s)
+          [ "$lost" -gt 0 ] || lost=$now
+          seen=$(stat -c %Y "$OFF/locks/alive-$JOBID" 2>/dev/null || echo 0)
+          [ "$seen" -gt "$lost" ] || seen=$lost
+          [ $((now - seen)) -ge "${RECONNECT_WINDOW:-900}" ] || continue
+          echo "connection lost and no client for ${RECONNECT_WINDOW:-900}s: cancelling job $JOBID"
           cancel_job "$JOBID"; break
       done ) >>"$log" 2>&1 8>&- 9>&- 3>&- &
 fi
@@ -266,5 +314,7 @@ echo "temperatures at end: $(temps)"
 say "---- last lines of the log ----"
 tail -n 25 "$log" >&3
 if [ $rc -eq 0 ]; then verdict=PASS; elif [ $rc -eq 77 ]; then verdict=SKIP; else verdict=FAIL; fi
-say "$verdict: $cmd $* on $ref (${sha:0:10}) exit $rc, ${secs}s  (log: $(hostname):$log)"
+summary="$verdict: $cmd $* on $ref (${sha:0:10}) exit $rc, ${secs}s  (log: $(hostname):$log)"
+say "$summary"
+echo "$summary"          # in the log as well: a reconnected client reads it there
 exit $rc

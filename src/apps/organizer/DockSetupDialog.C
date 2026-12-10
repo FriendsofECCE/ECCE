@@ -9,6 +9,8 @@
 #include <wx/button.h>
 #include <wx/image.h>
 #include <wx/filedlg.h>
+#include <wx/file.h>
+#include <wx/filefn.h>
 #include <wx/filename.h>
 #include <wx/log.h>
 #include <wx/msgdlg.h>
@@ -24,6 +26,7 @@
 #include "tdat/CifIO.H"
 #include "tdat/DockFragmentIO.H"
 #include "tdat/FragUtil.H"
+#include "tdat/MmcifIO.H"
 #include "tdat/DockSetup.H"
 #include "tdat/Fragment.H"
 #include "util/SFile.H"
@@ -148,9 +151,14 @@ void DockSetupDialog::fail(const std::string& why)
   Layout();
 }
 
-bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why)
+bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std::string& why,
+                                    const std::string& type)
 {
-  std::string ext = wxFileName(wxString::FromUTF8(path.c_str())).GetExt().Upper().utf8_str().data();
+  // The type is given when the file is a temporary one whose name says nothing
+  // about its contents; otherwise it is the extension.
+  std::string ext = type.empty()
+    ? std::string(wxFileName(wxString::FromUTF8(path.c_str())).GetExt().utf8_str().data())
+    : type;
   for (char& c : ext) c = (char)toupper((unsigned char)c);
   // One reader for every format the Builder's File > Open takes: FragUtil::load
   // sends a PDB to restorePDB for its residues (#1383) and the rest to
@@ -173,16 +181,17 @@ bool DockSetupDialog::readStructure(const std::string& path, Fragment& frag, std
   // when it is a format it handles.
   const bool fragIO = DockFragmentIO::canRead(ext) || DockFragmentIO::isNative(ext);
   if (ext == "CIF") {
-    if (!CifIO::lastError().empty()) why = CifIO::lastError();
+    // Two formats share the extension: FragUtil sends a PDBx/mmCIF through
+    // MmcifIO and the rest to CifIO, so the message must come from the one
+    // that was actually tried (#1415).
     std::ifstream again(path.c_str());
-    std::string ln;
-    while (std::getline(again, ln))
-      if (ln.find("_atom_site.Cartn_x") != std::string::npos) {
-        why = path + " is a PDBx/mmCIF file, which ECCE does not read. Download the same "
-              "entry in PDB format from the RCSB and open that instead.";
-        break;
-      }
-    if (!why.empty()) return false;
+    if (MmcifIO::isMmcif(again)) {
+      std::ostringstream pdb;
+      if (!MmcifIO::toPdb(again, pdb, why)) return false;
+    } else if (!CifIO::lastError().empty()) {
+      why = CifIO::lastError();
+      return false;
+    }
   }
   if (fragIO && !DockFragmentIO::lastError().empty()) why = DockFragmentIO::lastError();
   else why = "no atoms could be read from " + path +
@@ -238,16 +247,80 @@ void DockSetupDialog::openFile(bool receptor)
   storeFile(path.utf8_str().data(), receptor);
 }
 
-bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
+// A file written beside the structure for as long as it is being read.
+namespace {
+struct TempPdb
+{
+  std::string path;
+  ~TempPdb() { if (!path.empty()) wxRemoveFile(wxString::FromUTF8(path.c_str())); }
+};
+}
+
+// A file is the same file only if its size and time are unchanged too: a
+// student who fixes a file and opens it again must get what the file says now.
+std::string DockSetupDialog::fileKey(const std::string& path)
 {
   const wxFileName fn(wxString::FromUTF8(path.c_str()));
+  wxDateTime when;
+  if (!fn.GetTimes(0, &when, 0)) return path + "|?";
+  return path + "|" + std::to_string(fn.GetSize().GetValue()) +
+         "|" + std::to_string((long long)when.GetTicks());
+}
+
+void DockSetupDialog::discardStored()
+{
+  // Open File... has to write each structure into the project: one outside it
+  // has no name and no thumbnail for the pickers.  Nothing else can refer to
+  // them yet -- this dialog is modal, and a calculation is only made when it
+  // is left with Create -- so Cancel takes them all back (#1416).  One that
+  // will not go stays, and stays reported, so the tree shows what is there.
+  std::vector<std::string> urls;
+  urls.swap(p_storedUrls);
+  for (size_t i = urls.size(); i-- > 0; ) {
+    Resource *r = EDSIFactory::getResource(EcceURL(urls[i]));
+    if (!r || !r->remove()) p_storedUrls.push_back(urls[i]);
+  }
+  p_byFile.clear();
+}
+
+bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
+{
+  const wxFileName fn(wxString::FromUTF8(origPath.c_str()));
   // wxFileName splits at the last dot, so ".4hhb.pdb" has the name ".4hhb" and
   // a bare ".pdb" has none at all; storeStructure makes a usable name of either.
   const std::string stem = fn.GetName().utf8_str().data();
   std::string ext = fn.GetExt().Lower().utf8_str().data();
+  std::string path = origPath;
   std::string why;
+  bool converted = false;
+  const std::string key = fileKey(origPath);
+  // A PDBx/mmCIF becomes a PDB file first, so that the receptor/ligand split,
+  // the alternate-conformation count and the residues all work from it exactly
+  // as they do for the PDB the RCSB offers for the same entry (#1415).
+  TempPdb temp;
+  if (ext == "cif") {
+    std::ifstream cif(origPath.c_str());
+    if (MmcifIO::isMmcif(cif)) {
+      // CreateTempFileName creates the file itself, with no one else able to
+      // slip a symlink in between; the name it gives is used as it stands, so
+      // readStructure is told the type instead of reading it off the name.
+      wxFile held;
+      temp.path = wxFileName::CreateTempFileName("ecce-mmcif", &held).utf8_str().data();
+      held.Close();
+      std::ofstream out(temp.path.c_str(), std::ios::trunc);
+      if (temp.path.empty() || !out || !MmcifIO::toPdb(cif, out, why)) {
+        if (why.empty()) why = "the PDBx/mmCIF file could not be converted";
+        fail(why);
+        return false;
+      }
+      out.close();
+      path = temp.path;
+      ext = "pdb";
+      converted = true;
+    }
+  }
   Fragment frag;
-  if (!readStructure(path, frag, why)) { fail(why); return false; }
+  if (!readStructure(path, frag, why, converted ? "PDB" : "")) { fail(why); return false; }
   std::string altNote;
   if (ext == "pdb" || ext == "ent") {
     const int alt = alternateConformationAtoms(path);
@@ -283,6 +356,14 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
         ans = q.ShowModal();
       }
       if (ans == wxID_YES) {
+        // The same file, split the same way, is already in the project.
+        std::map<std::string, std::vector<std::string> >::iterator had =
+            p_byFile.find(key + "|split");
+        if (had != p_byFile.end() && had->second.size() == 2) {
+          fill(had->second[0], had->second[1]);
+          refresh();
+          return true;
+        }
         Fragment rec, lig;
         std::istringstream rs(c.receptorPdb), ls(c.ligandPdb);
         // Both halves bonded: a receptor stored without bonds is drawn as bare
@@ -294,15 +375,18 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
         }
         const std::string ru = DockSetupCalc::storeStructure(p_folder, stem + "-receptor", rec, why);
         if (ru.empty()) { fail(why); return false; }
+        p_storedUrls.push_back(ru);
         const std::string lu = DockSetupCalc::storeStructure(p_folder, stem + "-ligand", lig, why);
         if (lu.empty()) {
           // Roll back the receptor so a failed split does not leave half a pair behind.
           Resource *r = EDSIFactory::getResource(EcceURL(ru));
-          if (!r || !r->remove()) p_stored = true;
+          if (r && r->remove()) p_storedUrls.pop_back();
           fail(why);
           return false;
         }
-        p_stored = true;
+        p_storedUrls.push_back(lu);
+        p_byFile[key + "|split"].assign(1, ru);
+        p_byFile[key + "|split"].push_back(lu);
         p_notes[ru] = altNote;
         fill(ru, lu);
         refresh();
@@ -310,9 +394,14 @@ bool DockSetupDialog::storeFile(const std::string& path, bool receptor)
       }
     }
   }
-  const std::string url = DockSetupCalc::storeStructure(p_folder, stem, frag, why);
-  if (url.empty()) { fail(why); return false; }
-  p_stored = true;
+  std::vector<std::string>& whole = p_byFile[key + "|whole"];
+  if (whole.empty()) {
+    const std::string u = DockSetupCalc::storeStructure(p_folder, stem, frag, why);
+    if (u.empty()) { p_byFile.erase(key + "|whole"); fail(why); return false; }
+    p_storedUrls.push_back(u);
+    whole.push_back(u);
+  }
+  const std::string url = whole[0];
   // Unusual rather than wrong, so a warning and not a refusal.
   if (receptor && !splitAsked && !DockSetup::looksLikeProtein(frag)) {
     if (!altNote.empty()) altNote += " ";

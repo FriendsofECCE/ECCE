@@ -426,7 +426,9 @@ void EnsemblePropertyPanel::initialize()
     p_rmsdCol = p_table->GetColumnCount();
     p_table->AppendColumn(wxString::FromUTF8("RMSD to input (Å)"), wxLIST_FORMAT_RIGHT, 130);
     p_contactCol = p_table->GetColumnCount();
-    p_table->AppendColumn("Contacts", wxLIST_FORMAT_LEFT, 360);
+    p_table->AppendColumn("Contacts", wxLIST_FORMAT_LEFT,
+                          s_contactWidth > 0 ? s_contactWidth : 360);
+    p_table->Bind(wxEVT_LIST_COL_END_DRAG, &EnsemblePropertyPanel::OnColumnDrag, this);
     // The list's rows live in a child window; mouse motion arrives there.
     for (wxWindow *child : p_table->GetChildren())
       child->Bind(wxEVT_MOTION, &EnsemblePropertyPanel::OnTableMotion, this);
@@ -446,8 +448,8 @@ void EnsemblePropertyPanel::initialize()
   p_table->Bind(wxEVT_LIST_COL_CLICK, &EnsemblePropertyPanel::OnColumn, this);
   GetSizer()->Add(p_table, 1, wxEXPAND|wxALL, 2);
   if (p_rmsdCol >= 0) {
-    p_refNote = new wxStaticText(this, wxID_ANY, "");
-    GetSizer()->Add(p_refNote, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
+    p_refNoteBox = new wxBoxSizer(wxVERTICAL);
+    GetSizer()->Add(p_refNoteBox, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
     updateRefNote();
   }
   p_distinctText = new wxStaticText(this, wxID_ANY, "");
@@ -558,7 +560,8 @@ void EnsemblePropertyPanel::fillTable()
       p_table->SetItem(row, p_population ? 4 : 3, wxString::FromUTF8(m.pattern.c_str()));
     if (p_rmsdCol >= 0) {
       p_table->SetItem(row, p_rmsdCol, wxString::FromUTF8(rmsdCell(m.rank).c_str()));
-      p_table->SetItem(row, p_contactCol, wxString::FromUTF8(contactCell(m.rank).c_str()));
+      p_table->SetItem(row, p_contactCol,
+                       wxString::FromUTF8(contactCellFitted(m.rank).c_str()));
     }
     p_table->SetItemData(row, m.rank);
     if (std::find(p_selection.begin(), p_selection.end(), m.rank) != p_selection.end())
@@ -1793,8 +1796,11 @@ void EnsemblePropertyPanel::showPocket()
     p_pocketRole = role;
     p_pocketBondRole = bondRole;
   }
+  //  The roles were selected only to style them; the styling drew the last
+  //  one selected, so the cleared selection has to be drawn too.
   frag->m_atomHighLight.clear();
   frag->m_bondHighLight.clear();
+  publishSelection();
   p_pocketBonds[0] = p_pocketBonds[1] = 0;
   {
     for (const TBond *b : *allBonds) {
@@ -1980,16 +1986,88 @@ const ResidueContacts::Result& EnsemblePropertyPanel::contactsFor(int rank)
   return p_contacts[rank] = r;
 }
 
+std::vector<string> EnsemblePropertyPanel::contactTokens(int rank)
+{
+  const ResidueContacts::Result& r = contactsFor(rank);
+  std::vector<string> out;
+  for (const ResidueContacts::Contact& c : r.shown) {
+    string t;
+    if (p_multiChain && c.residue.chain != ' ') t = string(1, c.residue.chain) + ":";
+    t += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "") +
+         (c.saltBridge ? "+" : "") + (c.saltBridgeUnjudged ? "?" : "");
+    out.push_back(t);
+  }
+  return out;
+}
+
+//  The width the user drags the Contacts column to is kept for the rest of
+//  the session: a pose table is opened again and again (#1418).
+int EnsemblePropertyPanel::s_contactWidth = 0;
+
 string EnsemblePropertyPanel::contactCell(int rank)
 {
   const ResidueContacts::Result& r = contactsFor(rank);
   if (!r.residueNote.empty()) return kEmDash;
   string out;
-  for (const ResidueContacts::Contact& c : r.shown) {
+  for (const string& t : contactTokens(rank)) {
     if (!out.empty()) out += " ";
-    if (p_multiChain && c.residue.chain != ' ') out += string(1, c.residue.chain) + ":";
-    out += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "") +
-                (c.saltBridge ? "+" : "") + (c.saltBridgeUnjudged ? "?" : "");
+    out += t;
+  }
+  return out;
+}
+
+//  The list is longer than any sensible column, so the cell is cut to the
+//  width the column has now and says how many residues it left out: cut in
+//  the middle of a residue name it told the reader neither (#1418).
+string EnsemblePropertyPanel::contactCellFitted(int rank)
+{
+  const ResidueContacts::Result& r = contactsFor(rank);
+  if (!r.residueNote.empty()) return kEmDash;
+  const std::vector<string> tok = contactTokens(rank);
+  if (tok.empty()) return string();
+  const int avail = p_table->GetColumnWidth(p_contactCol) - FromDIP(14);
+  if (avail <= 0) return contactCell(rank);
+  string out;
+  for (size_t keep = tok.size(); keep > 0; --keep) {
+    out.clear();
+    for (size_t i = 0; i < keep; ++i) {
+      if (i) out += " ";
+      out += tok[i];
+    }
+    if (keep < tok.size()) out += " +" + std::to_string(tok.size() - keep);
+    if (p_table->GetTextExtent(wxString::FromUTF8(out.c_str())).x <= avail) return out;
+  }
+  //  Not even one residue and its "+n" fit: the count alone still says there
+  //  is a list, and the tooltip has it.
+  return "+" + std::to_string(tok.size());
+}
+
+void EnsemblePropertyPanel::refitContacts()
+{
+  if (p_contactCol < 0 || !p_table) return;
+  for (long row = 0; row < p_table->GetItemCount(); ++row)
+    p_table->SetItem(row, p_contactCol,
+                     wxString::FromUTF8(contactCellFitted((int)p_table->GetItemData(row)).c_str()));
+}
+
+void EnsemblePropertyPanel::OnColumnDrag(wxListEvent& event)
+{
+  event.Skip();
+  if (event.GetColumn() != p_contactCol) return;
+  //  The width the user chose is kept for the next pose table of this session.
+  CallAfter([this]() {
+    s_contactWidth = p_table->GetColumnWidth(p_contactCol);
+    refitContacts();
+  });
+}
+
+string EnsemblePropertyPanel::contactCellInfo()
+{
+  if (p_contactCol < 0) return "col=0";
+  string out = "col=" + std::to_string(p_table->GetColumnWidth(p_contactCol));
+  for (long row = 0; row < p_table->GetItemCount(); ++row) {
+    const int rank = (int)p_table->GetItemData(row);
+    out += " ; " + std::to_string(rank) + " " + contactCellFitted(rank);
   }
   return out;
 }
@@ -2043,12 +2121,33 @@ string EnsemblePropertyPanel::contactInfo(int rank)
 
 string EnsemblePropertyPanel::refNoteText() const
 {
-  // Wrap() rewrites the label with the line breaks it chose; a script hook
-  // answers on one line, so they come back out.
-  if (!p_refNote) return string();
-  string t(p_refNote->GetLabel().utf8_str());
-  std::replace(t.begin(), t.end(), '\n', ' ');
-  return t;
+  // Wrap() rewrites a label with the line breaks it chose; a script hook
+  // answers on one line, so they come back out and the lines are joined.
+  string out;
+  for (const wxStaticText *line : p_refLines) {
+    if (!line->IsShown()) continue;
+    string t(line->GetLabel().utf8_str());
+    std::replace(t.begin(), t.end(), '\n', ' ');
+    if (!out.empty()) out += " | ";
+    out += t;
+  }
+  return out;
+}
+
+string EnsemblePropertyPanel::refNoteTips() const
+{
+  string out;
+  for (const wxStaticText *line : p_refLines) {
+    if (!line->IsShown()) continue;
+    string label(line->GetLabel().utf8_str());
+    const size_t colon = label.find(':');
+    if (colon != string::npos) label.erase(colon);
+    string tip(line->GetToolTipText().utf8_str());
+    std::replace(tip.begin(), tip.end(), '\n', ' ');
+    if (!out.empty()) out += " | ";
+    out += label + "=" + tip;
+  }
+  return out;
 }
 
 //  A dock column is narrow: the notes wrap to it rather than widen it.
@@ -2064,21 +2163,72 @@ void EnsemblePropertyPanel::wrapNotes()
     p_poseNote->SetLabel(wxString::FromUTF8(poseNote().c_str()));
     p_poseNote->Wrap(width);
   }
+  updateRefNote();   //  its lines wrap to the pane too
 }
 
 
 void EnsemblePropertyPanel::updateRefNote()
 {
-  if (!p_refNote || p_members.empty()) return;
+  if (!p_refNoteBox || p_members.empty()) return;
   ensureReference();
   const int rank = p_selRank > 0 ? p_selRank : p_members.front().rank;
-  string t = p_ref.ok ? "RMSD to input: in place, atom order as docked; no symmetry correction, "
-                        "so a symmetric ring flip reads higher than it is."
-                      : "RMSD to input not shown: " + p_ref.why + ".";
-  t += "  Contacts of pose " + std::to_string(rank) + ": " + contactStatus(rank) +
-       "; * = hydrogen bond, + = salt bridge, ? = salt bridge not judged for that residue.";
-  p_refNote->SetLabel(wxString::FromUTF8(t.c_str()));
-  p_refNote->Wrap(std::max(FromDIP(260), GetClientSize().x - 20));
+  const ResidueContacts::Result& r = contactsFor(rank);
+
+  // One labelled line per fact, its explanation in that line's tooltip: as a
+  // single paragraph the count, the legend and three caveats could not be told
+  // apart in a dock-wide column (#1417).
+  std::vector<std::pair<string, string> > lines;   // label + text, tooltip
+  if (p_ref.ok)
+    lines.push_back(std::make_pair(
+        string("RMSD to input: in place, no symmetry correction"),
+        string("Measured where the poses lie, atom order as docked: they are not "
+               "re-aligned first. There is no symmetry correction, so a flip of a "
+               "symmetric group reads higher than it is.")));
+  else
+    lines.push_back(std::make_pair(string("RMSD to input: not shown"),
+                                   "No reference structure: " + p_ref.why + "."));
+
+  const string pose = "Contacts of pose " + std::to_string(rank) + ": ";
+  if (!r.residueNote.empty()) {
+    lines.push_back(std::make_pair(pose + "no residue could be named",
+                                   "No residue could be named: " + r.residueNote + "."));
+  } else {
+    lines.push_back(std::make_pair(
+        pose + std::to_string(r.shown.size()) + " of " + std::to_string(r.total) +
+        " labelled",
+        "Receptor residues with a ligand heavy atom within 4.5 A; the most "
+        "contacting " + std::to_string(ResidueContacts::kMax) + " are labelled."));
+    lines.push_back(std::make_pair(
+        string("Marks: * hydrogen bond, + salt bridge, ? not judged"),
+        "A salt bridge is a charged ligand atom within " +
+        std::to_string((int)ResidueContacts::kSaltBridgeDistance) +
+        " A of an opposite formal charge on the residue; ? marks a residue whose "
+        "charge could not be assigned."));
+    const string hyd = ResidueContacts::hydrogenShort(r);
+    if (!hyd.empty())
+      lines.push_back(std::make_pair("Hydrogens: " + hyd,
+                                     ResidueContacts::hydrogenLegend(r) + "."));
+    const string salt = ResidueContacts::saltBridgeShort(r);
+    if (!salt.empty())
+      lines.push_back(std::make_pair("Salt bridges: " + salt,
+                                     ResidueContacts::saltBridgeLegend(r) + "."));
+  }
+
+  const int width = std::max(FromDIP(260), GetClientSize().x - 20);
+  for (size_t i = 0; i < lines.size(); ++i) {
+    if (i >= p_refLines.size()) {
+      p_refLines.push_back(new wxStaticText(this, wxID_ANY, ""));
+      p_refNoteBox->Add(p_refLines.back(), 0, wxEXPAND | wxTOP, 1);
+    }
+    wxStaticText *line = p_refLines[i];
+    line->SetLabel(wxString::FromUTF8(lines[i].first.c_str()));
+    line->SetToolTip(wxString::FromUTF8(lines[i].second.c_str()));
+    line->Wrap(width);
+    line->Show();
+  }
+  //  A caveat that no longer applies is hidden, not left as an empty line.
+  for (size_t i = lines.size(); i < p_refLines.size(); ++i) p_refLines[i]->Hide();
+  Layout();
 }
 
 void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
@@ -2096,7 +2246,8 @@ void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
     if (col == p_rmsdCol) tip = rmsdTip(rank);
     else if (col == p_contactCol)
       tip = "Receptor residues with a ligand heavy atom within 4.5 A, most contacts first, at most " +
-            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 A of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " + contactStatus(rank);
+            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 A of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " +
+            contactStatus(rank) + "\n" + contactCell(rank);
   }
   over->SetToolTip(wxString::FromUTF8(tip.c_str()));
 }

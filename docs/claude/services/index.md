@@ -102,6 +102,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Tabs: floating AUI frames not children of the page; wxAuiManager::Update non-virtual (#983)](aui-floating-frames-and-update-in-a-tab.md)
 - [The app suite tests the INSTALLED ECCE (/opt/ecce), not build-cmake (#385)](app-tests-run-the-installed-tree.md)
 - [Details and Builder upgrade tests must wait for readiness (#1046)](gui-readiness-waits-1046.md)
+- [Import tests wait for the job store's end: a short settle SIGTERMs the store with the Organizer, read as "stored nothing" (#1364)](import-tests-wait-for-the-job-store-1364.md)
 - [The Launcher runs each Launch step on a worker thread; nothing a step calls may touch wx; submit timeout 120 s idle (#424)](launch-steps-run-off-the-gui-thread.md)
 - [Windows MSI: Repair waits ~85 s before its progress page (REINSTALLMODE ecmus); progress-page placeholders; uninstall time (#431)](windows-msi-repair-and-uninstall-time.md)
 - [A failed job's output ends inside a .desc block; the monitor drops it instead of dying, so output, status and progress are stored (#470, #467)](failed-job-ends-inside-a-parse-block.md)
@@ -126,6 +127,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [ecce-launch --move: queue check, terminate path, wait for the monitor, reset to Ready, relaunch (#830)](ecce-launch-move-830.md)
 - [Launch stores its line-by-line cache copy of the deck back; a 255-byte getline buffer cut decks at the first long line (#455)](launch-copies-stored-files-line-by-line.md)
 - [Windows broker: retries need their own folder (#958)](windows-broker-retry-needs-its-own-folder-958.md)
+- [Broker file and its .d folder are reaped as one (#1318)](broker-state-reap-folder-1318.md)
 - [Batch Add from SMILES (#961): SmilesBatch builds each structure without the Builder and hands an xyz to Series::make](batch-add-from-smiles-961.md)
 - [Fibre diffraction (#971): helix sample geometry, Ewald effects](xrd-fibre-diffraction-971.md)
 - [QSAR descriptor table (#961): ecce-qsar from the stored SMILES, ChecksDialog (QSAR mode, no longer shown from Tools; see qsar-window-996.md), writeFolder must export what the script reads](qsar-descriptor-table-961.md)
@@ -144,4 +146,6 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Client shell scripts under macOS bash 3.2: an empty array is unbound under set -u; macOS CA file (#1385)](macos-bash32-empty-array-1385.md)
 - [An Organizer started without the gateway leaves its import job stores running at Quit (#1426)](organizer-without-gateway-leaves-imports-1426.md)
 - [An offload ref must be a full 40-character sha, not a short one](offload-ref-must-be-a-full-sha.md) — a short sha dies at `git fetch` but reads as a busy host
+- [A guard read before its find_program silently drops tests from a fresh build tree](fresh-build-tree-drops-python-tests.md) — every offload gate on a new ref ran without the offload tests
+- [Waiting for an offload job: pgrep matches itself, and a lost ssh used to kill the run](offload-waiting-and-lost-connections.md) — wait by running the wrapper in the background; a dropped connection is now followed, not cancelled
 - [Never run cpack on an offload build tree](never-cpack-an-offload-build-tree.md) — the `bi/` tree bakes `$BLD/install-bin` into the deb; always check for `/home` paths

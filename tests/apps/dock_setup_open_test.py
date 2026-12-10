@@ -5,7 +5,8 @@ Organizer hook `docksetup show|file|open|split|info`.
 In an empty project: open 1iep.pdb as receptor and benzoate.sdf as ligand (each must
 be named in its picker and Create must be enabled); then a PDB holding protein and
 ligand, answered Yes, must give <stem>-receptor and <stem>-ligand in the pickers.
-Neither the Organizer nor the dialog may print a Gtk-CRITICAL (#1400).
+The same entry as a PDBx/mmCIF, the RCSB's default download, must split the same
+way (#1415).  Neither the Organizer nor the dialog may print a Gtk-CRITICAL (#1400).
 
     tests/apps/dock_setup_open_test.py     own Xvfb, services, local data
 
@@ -69,6 +70,7 @@ def main():
     cmds = os.path.join(work, "dock.commands")
     pdb = os.path.abspath(os.path.join(FIXT, "1iep.pdb"))
     sdf = os.path.abspath(os.path.join(FIXT, "benzoate.sdf"))
+    cif = os.path.abspath(os.path.join(HERE, "..", "fixtures", "mmcif", "1iep.cif"))
     open(cmds, "w").write("docksetup show file://%s\n" % project)
 
     def drive(_display):
@@ -76,8 +78,13 @@ def main():
         steps = ["docksetup split no",
                  "docksetup file " + pdb, "docksetup open receptor",
                  "docksetup file " + sdf, "docksetup open ligand",
+                 # the same file again: it must not be stored a second time
+                 "docksetup file " + sdf, "docksetup open ligand",
+                 "docksetup info",
                  "docksetup split yes",
                  "docksetup file " + pdb, "docksetup open receptor",
+                 "docksetup info",
+                 "docksetup file " + cif, "docksetup open receptor",
                  "docksetup info", "answer cancel"]
         for step in steps:
             open(cmds, "a").write(step + "\n")
@@ -99,14 +106,25 @@ def main():
           "Open File... for the receptor names 1iep in its picker, Create still off", log)
     check("docksetup open ligand: receptor=1iep ligand=benzoate items=2 ok=1" in log,
           "Open File... for the ligand names benzoate, and Create is enabled", log)
+    check("docksetup info: receptor=1iep ligand=benzoate items=2 ok=1" in log,
+          "opening the same file twice does not store it twice (#1416)", log)
     check("docksetup info: receptor=1iep-receptor ligand=1iep-ligand items=4 ok=1" in log,
           "a protein-and-ligand PDB, answered Yes, fills both pickers", log)
+    # The mmCIF of the same entry: the second pair is named -2 because the first
+    # is already there, which is also the proof that it was read, not refused.
+    check("docksetup info: receptor=1iep-receptor-2 ligand=1iep-ligand-2 items=6 ok=1" in log,
+          "the same entry as a PDBx/mmCIF splits the same way (#1415)", log)
     # An empty wxBitmapComboBox is measured with gtk_combo_box_text_insert(),
     # which it is not built for (#1400).
     critical = [l for l in log.splitlines() if "-CRITICAL" in l]
     check(log and not critical,
           "no GTK/GLib CRITICAL from the Organizer or the set-up dialog",
           "\n".join(critical))
+    # Cancel must leave the project as it was: six structures were stored to
+    # fill the pickers, and none of them may survive the Cancel (#1416).
+    left = sorted(e for e in os.listdir(project) if not e.startswith("."))
+    check(not left, "Cancel leaves no structure behind in the project (#1416)",
+          "left: " + ", ".join(left))
     shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
     return 1 if failures else 0

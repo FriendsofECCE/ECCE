@@ -752,6 +752,9 @@ class Builder: public BuilderGUI,
                              const string& outdir);
       bool selectOverlayCommand(SceneScript& s, const vector<string>& w);
       bool selectOverlay(const vector<string>& w, string& err);
+      //  Script atom numbers (from 1) in w[first..], as 0-based indices.
+      bool scriptAtoms(const vector<string>& w, size_t first,
+                       vector<int>& atoms);
       string selectionDetailText();
       bool atomNumbersCommand(SceneScript& s, const vector<string>& w);
       bool clipCommand(SceneScript& s, const vector<string>& w,

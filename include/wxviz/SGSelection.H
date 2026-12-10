@@ -88,6 +88,10 @@ public:
 
   bool readSelection(SGFragment *frag);
 
+  /* Atoms the selection node holds, which is what the view draws as
+     selected; m_atomHighLight can differ from it. Reads, changes nothing. */
+  int countSelectedAtoms(SGFragment *frag);
+
   /* Not used but saved in case of value. */
   bool readLassoSelection(SGFragment *frag);
 

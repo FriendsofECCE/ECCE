@@ -228,6 +228,20 @@ std::string hydrogenLegend(const Result& r)
   return "";
 }
 
+std::string hydrogenShort(const Result& r)
+{
+  if (r.hydrogens == Hydrogens::Added) return "added for this analysis";
+  if (r.hydrogens == Hydrogens::None) return "none: contacts only";
+  return "";
+}
+
+std::string saltBridgeShort(const Result& r)
+{
+  if (r.saltBridges != SaltBridges::Judged) return "not judged";
+  if (r.unjudgedResidues.empty()) return "";
+  return "not judged for " + r.unjudgedResidues;
+}
+
 Result ligandContactsAddingH(const std::vector<int>& el, const std::vector<double>& xyz,
                              const std::vector<int>& residueOf,
                              const std::vector<Residue>& residues,

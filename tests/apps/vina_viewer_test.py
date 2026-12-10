@@ -276,7 +276,9 @@ def main():
              "poses pocket off",
              "poses pocket on",
              "wait 3000",
+             "selection",
              "poses info",
+             "poses contactcells",
              "poses note",
              "poses ligand",
              # The note under the table must follow the selection (#1406).
@@ -288,6 +290,7 @@ def main():
              "poses select 2",
              "wait 1500",
              "poses refnote",
+             "poses refnotetips",
              # New Calculation from Selected takes the ligand alone (#1408).
              "poses newcalc 1",
              "poses thumb 1 " + os.path.join(png, "pose1.png"),
@@ -323,6 +326,12 @@ def main():
             fit = re.search(r"fit=([\d.]+)", infos[-1])
             check(bool(fit) and 0 < float(fit.group(1)) < 60,
                   "pocket view framed: %s A across" % (fit.group(1) if fit else "absent"))
+        # The pocket view uses the selection to style its atoms; what it
+        # leaves must be what the view draws (#1359).
+        sel = re.search(r"BUILDER: selection atoms=(\d+) bonds=\d+ drawn=(\d+)", text)
+        check(bool(sel) and sel.group(1) == sel.group(2),
+              "after the pocket view the selection is drawn: atoms/drawn %s" % (
+                  "/".join(sel.groups()) if sel else "absent"))
         lig = re.findall(r"poses ligand: (.*)", text)
         check(bool(lig) and lig[-1] == "atoms=%s route=stored field" % ligand,
               "the panel's ligand is the stored Ligand atoms field: " + str(lig))
@@ -334,6 +343,44 @@ def main():
         check(named[:len(wanted)] == wanted,
               "the note under the table names the pose selected now (#1406): "
               "selected %s, note named %s" % (wanted, named))
+        # The Contacts cell is cut to the column, never mid-name, and says how
+        # many residues it left out (#1418).
+        cells = re.findall(r"poses contactcells: (.*)", text)
+        con1 = re.findall(r"poses contacts 1: (.*)", text)
+        colm = re.search(r"col=(\d+)", cells[-1]) if cells else None
+        check(bool(colm), "the Contacts column answers its width (#1418): %s" %
+              (cells[-1] if cells else "no answer"))
+        if colm and con1 and "residues=" in con1[0]:
+            full = con1[0].split("residues=", 1)[1].split(" ; ")[0].strip().split()
+            drawn = [e.strip() for e in cells[-1].split(" ; ")[1:]]
+            cell1 = [d.split(" ", 1)[1] for d in drawn
+                     if d.split(" ", 1)[0] == "1" and " " in d][:1]
+            shown = cell1[0].split() if cell1 else []
+            more = 0
+            if shown and shown[-1].startswith("+"):
+                more = int(shown.pop()[1:])
+            check(bool(shown) and shown == full[:len(shown)] and
+                  len(shown) + more == len(full),
+                  "the Contacts cell is whole residues plus a count of the rest "
+                  "(#1418): %r of %d, col=%s" %
+                  (cell1[0] if cell1 else "none", len(full), colm.group(1)))
+            check(more > 0 or len(shown) == len(full),
+                  "a cut cell says how many it left out (#1418): %r" %
+                  (cell1[0] if cell1 else "none"))
+        # The note is labelled lines, not a run-on paragraph, and the long
+        # explanations sit in the tooltips instead of the panel (#1417).
+        noteLine = re.findall(r"poses refnote: (.*)", text)[-1]
+        parts = [p.strip() for p in noteLine.split(" | ")]
+        check(len(parts) >= 3 and all(re.match(r"^[A-Z][^:]{0,32}: \S", p) for p in parts),
+              "the note is short labelled lines (#1417): %r" % parts)
+        check(any(p.startswith("Marks: ") for p in parts) and
+              any(p.startswith("RMSD to input: ") for p in parts),
+              "the legend and the RMSD caveat each have their own line: %r" % parts)
+        tips = re.findall(r"poses refnotetips: (.*)", text)
+        check(bool(tips) and "formal charge" in tips[-1] and
+              "formal charge" not in noteLine,
+              "the long explanations moved into the tooltips (#1417): %s" %
+              (tips[-1] if tips else "no tooltips"))
         notes = re.findall(r"poses note: (.*)", text)
         energy_range = re.search(r"^energy_range\s*=\s*(\S+)", deck, re.M).group(1)
         modes = re.search(r"^num_modes\s*=\s*(\S+)", deck, re.M).group(1)

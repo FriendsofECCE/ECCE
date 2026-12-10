@@ -3252,11 +3252,15 @@ void CalcMgr::runTestCommand(const string& line)
         for (int i = 0; i < 20; ++i) { wxYield(); wxMilliSleep(25); }
         wxMenu menu;
         clock.Start();
+        // As a right-click on the tree: otherwise a row still selected in
+        // the project table stands in for the folder (#1397).
+        menuSource(p_treeCtrl);
         if (rememberedServer(node->serverRef())) {
           serverRootMenu(menu, node->serverRef());
           menu.AppendSeparator();
         }
         getContextMenu(menu);
+        p_popupOnTree = false;
         const long menuMs = clock.Time();
         std::function<void(wxMenu*, const string&)> dump =
             [&](wxMenu *m, const string& prefix) {
@@ -5878,8 +5882,13 @@ void CalcMgr::runDockSetup(WxResourceTreeItemData *parent, const string& presele
   const int answer = dlg.ShowModal();
   p_dockDlg = nullptr;
   if (answer != wxID_OK) {
-    // Open File... has already put structures into the project.
-    if (dlg.storedAnything()) p_treeCtrl->refresh(parent);
+    // Cancel has to leave the project as it was.  Open File... stores each
+    // structure it opens, so trying several candidate files used to leave one
+    // behind for each (#1416); the dialog takes them back, and the tree is
+    // refreshed because any that would not go are still there.
+    const bool stored = dlg.storedAnything();
+    dlg.discardStored();
+    if (stored) p_treeCtrl->refresh(parent);
     return;
   }
   DockSetupCalc::Made m = DockSetupCalc::create(dlg.folder(), dlg.calcName(),
@@ -16335,11 +16344,22 @@ void CalcMgr::importValidationComplete(TaskJob *ipc, bool status,
         // What the finished import stored, read back after the job store
         // has parsed the output (it sets the state to Loaded last).
         if (getenv("ECCE_TEST_IMPORTREPORT")) {
-          for (int i = 0; i < 90 && ipc->getState() !=
-                                     ResourceDescriptor::STATE_LOADED; i++) {
+          // Wait for the store's own end (Loaded, or a failed state), not a
+          // fixed time: on a busy host it can take minutes. The bound only
+          // keeps a dead store from hanging the test (#1364).
+          // getState() is -1 before the store writes one, hence int.
+          auto storeEnded = [ipc]() {
+            const int s = (int)ipc->getState();
+            return s >= (int)ResourceDescriptor::STATE_LOADED &&
+                   s < (int)ResourceDescriptor::NUMBER_OF_STATES;
+          };
+          int waited = 0;
+          for (; waited < 600 && !storeEnded(); waited++) {
             wxMilliSleep(1000);
             wxYield();
           }
+          fprintf(stderr, "ECCE_TEST_IMPORTREPORT: store %s after %d s\n",
+                  storeEnded() ? "ended" : "still running", waited);
           ChemistryTask *chem = dynamic_cast<ChemistryTask*>(ipc);
           ICalculation *icalc = dynamic_cast<ICalculation*>(ipc);
           Fragment *frag = chem ? chem->fragment() : 0;

@@ -899,6 +899,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
       for (int i = a; i <= b; i++)
         if (i >= 1 && i <= frag->numAtoms()) frag->m_atomHighLight.push_back(i - 1);
     }
+    publishSelection();
     getViewer().refreshRenderArea();
     snprintf(buf, sizeof buf, "selected %d", (int)frag->m_atomHighLight.size());
     return buf;
@@ -1021,9 +1022,11 @@ string Builder::vinaScriptCommand(const vector<string>& w)
       return en->exportPng(w[2]) ? "ok" : "FAIL: render or write failed";
     if (w[1] == "note") return en->poseNote();
     if (w[1] == "refnote") return en->refNoteText();
+    if (w[1] == "refnotetips") return en->refNoteTips();
     if (w[1] == "status") return en->statusInfo();
     if (w[1] == "rmsdinfo") return en->rmsdInfo();
     if (w[1] == "contacts" && w.size() == 3) return en->contactInfo(atoi(w[2].c_str()));
+    if (w[1] == "contactcells") return en->contactCellInfo();
     if (w[1] == "ligand") return en->ligandInfo();
     if (w[1] == "newcalc" && w.size() == 3) return en->newCalcPlan(atoi(w[2].c_str()));
     if (w[1] == "thumb" && w.size() == 4)

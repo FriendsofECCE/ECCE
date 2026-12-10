@@ -6,6 +6,14 @@ if(UNIX AND NOT APPLE)
 endif()
 project(ECCE CXX C Fortran)
 
+# Python 3 drives many tests and build steps.  It is looked for here, before
+# anything uses it: the find_program calls further down populate the cache, so
+# a tree configured a second time had the tests that are guarded by
+# if(PYTHON3_EXECUTABLE) and a *fresh* tree silently did not -- five of them,
+# tools_check_props through tools_gbsdav_converter, which is every test of the
+# offload scripts.  A new offload build tree gated without them (2026-12-09).
+find_program(PYTHON3_EXECUTABLE NAMES python3)
+
 # ------------------------------------------------------------------------
 # This replaces the wx-independent portion of the old build_ecce / recursive
 # Makefile system (build/build_ecce, build/make/Makefile.*). It targets the
@@ -1512,11 +1520,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(tools_offload_orphans PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
-# gbsDAVConverter against its captured Perl run (#868).
+# gbsDAVConverter against its captured Perl run (#868).  The script is only
+# in the source tree, and the test's default path is relative to the build
+# directory ctest runs it from, so it has to be named here.
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_gbsdav_converter
            COMMAND ${PYTHON3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/gbsdav_converter_test.py)
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/gbsdav_converter_test.py
+                   --script ${CMAKE_CURRENT_SOURCE_DIR}/scripts/gbsDAVConverter)
 endif()
 
 # ecce-contacts (#693, #708): coordination shells, H-bonds, ensemble patterns.
@@ -3072,6 +3083,8 @@ if(NOT WIN32 AND NOT APPLE)
   add_test(NAME session-stale-broker-socket COMMAND bash
            ${CMAKE_SOURCE_DIR}/tests/session/stale_broker_socket.sh ${CMAKE_SOURCE_DIR}
            $<TARGET_FILE:eccebroker>)
+  add_test(NAME session-broker-state-reap COMMAND bash
+           ${CMAKE_SOURCE_DIR}/tests/session/broker_state_reap.sh ${CMAKE_SOURCE_DIR})
 endif()
 
 # tests/gromacs_md -- GROMACS MD study tasks.  gromacs_structure checks the
@@ -3925,6 +3938,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/render_alpha_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_render_alpha PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
+  # #1427: Cartoon chosen a second time must not crash the Builder.
+  add_test(NAME apps_cartoon_twice
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/cartoon_twice_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_cartoon_twice PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
   # A Builder is marked modified only by its own edits, not by another
   # tab's load (#1307).
   add_test(NAME apps_builder_dirty_scope
@@ -5042,6 +5063,15 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_pbc_ux PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # No GTK "for_size smaller than min-size" warning from a spin control
+  # squeezed to 1 px while the Builder opens and the PBC panes are used (#995).
+  add_test(NAME apps_spin_width
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/spin_width_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_spin_width PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # Builder scene-script photo hooks (#860): measure labels and no selection,
   # assigncharges, gtstep moving the plot marker, panelfloat/panelsize.
   add_test(NAME apps_shot_hooks
@@ -5409,6 +5439,14 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/cifio/cifio_oracle_test.py
                    $<TARGET_FILE:cifio>)
+  # PDBx/mmCIF, the RCSB's default download, against the entry's own PDB (#1415).
+  add_executable(mmcif tests/cifio/mmcif.C)
+  target_link_libraries(mmcif PRIVATE eccetdat ecceutil)
+  add_test(NAME mmcif COMMAND mmcif ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  set_tests_properties(mmcif PROPERTIES TIMEOUT 300
+    ENVIRONMENT
+    "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home"
+    ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
   # A CIF with only a space-group name goes through the genmollat helper,
   # which is found on PATH when $ECCE_HOME/bin lacks it.
   set_tests_properties(cifio cifio_oracle PROPERTIES SKIP_RETURN_CODE 77
@@ -6136,6 +6174,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_select_within_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_select_within PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # Every script selection is drawn as well as stored (#1359).
+  add_test(NAME apps_builder_selection_drawn
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_selection_drawn_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_selection_drawn PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
   add_test(NAME apps_builder_import_pdb
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -6886,6 +6931,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_pocket_picker PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
+  # #1357: residue labels must be dark on the white background.
+  add_test(NAME apps_residue_label_colour
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/residue_label_colour_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_residue_label_colour PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
   # #1351: the receptor surface, compared as rendered pixels.
   add_test(NAME apps_receptor_surface

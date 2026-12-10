@@ -3,7 +3,7 @@ type: pitfall
 title: "GROMACS COM pull: grompp wants a pbc atom for chain-sized groups, the distance cannot pass half the box, and 0.1 nm/ps drags a chain nowhere"
 area: codereg
 paths: [src/wxgui/mdtools/GromacsPreparePanel.C, include/dsm/GromacsPrepareModel.H, scripts/parsers/md.gmxprep, scripts/parsers/ai.gromacs, scripts/parsers/md.gmxtask, scripts/parsers/gromacs.pull, scripts/parsers/gromacs.desc, scripts/gensub, src/wxgui/mdtools/GromacsRunPanel.C, src/apps/builder/PullPanel.C, tests/gromacs_md/pull_test.py]
-issues: [410]
+issues: [410, 1345]
 ---
 - Settings live in `GromacsRun` (`GmxPull*` tags) -> `md.gmxtask`
   (`ES.Runtype.MD.Pull*`) -> `GMXPull` in `ai.gromacs`; dynamics tasks only.
@@ -32,8 +32,15 @@ issues: [410]
 - 0.1 nm/ps is 100 m/s: Stokes drag on a 20-residue chain is then several
   hundred kJ/mol/nm and a 1000 kJ/mol/nm^2 spring lags by most of the
   reference's travel. The tutorial's 0.01 nm/ps is not a typo. The test uses
-  0.03 nm/ps with k = 5000 and fits the slope over the second half only
-  (the first 2 ps are the spring settling).
+  0.03 nm/ps with k = 5000.
+- Checking a pull rate (#1345): the COM distance in pullx.xvg is not the
+  rate. With pullf = -k (x - ref), x = ref - f/k, so its slope is
+  rate - (df/dt)/k; in a 4 ps run of 1L2Y in water the drag swings by
+  hundreds of kJ/mol/nm and the fitted slope ranged 0.003-0.049 nm/ps for
+  0.03 set. `x + f/k` is the spring's reference, start + rate*t to the
+  printed digits: `pull_test.py` fits that and bounds the slope by the
+  rounding alone; a wrong k shows as residuals. `--rate R` runs with
+  another rate and must fail.
 - pullx.xvg / pullf.xvg are joined by gensub into `ecce-parse-pull.txt`
   (a File= parse like the trajectory) and become PULLTIME, PULLDIST,
   PULLFORCE for the Pull Force panel.

@@ -59,6 +59,15 @@ Builder and Viewer runs the script when it opens, so a test can rewrite the
 file between `start` commands and give each tab its own steps (the
 Viewer-tab close test in `tests/apps/one_process_test.py --panels-only`).
 
+## Reading the selection (#1359)
+
+`ECCE_BUILDER_SCRIPT` command `selection` prints
+`BUILDER: selection atoms=N bonds=M drawn=D`: `atoms`/`bonds` are what the
+next command (Delete, Copy, a style, the docking box) acts on, `drawn` is
+the number of atoms the 3-D view shows selected (the Open Inventor
+selection). After any selecting step the two atom counts must agree; a
+`drawn` that differs means a selection the user cannot see.
+
 ## Select heteroatoms (#1244)
 
 Builder `Edit > Select Heteroatoms (not protein)` selects every atom outside
@@ -674,7 +683,7 @@ without the check a round could pass having docked nothing.
 `--allow-missing-codes` turns that into a SKIP for a deliberately partial
 round.
 ctest `releaseround` (label `long`, so `-LE long` leaves it out); for a release,
-run the script itself or check that ctest ran 1 test; offload `ctest`/`ctesti` fail (non-zero) when `-R` matches no test (`--no-tests=error`, #1301); stopping the `run-offload.sh` wrapper (TERM/INT/HUP, or a lost ssh) kills that job's process group on the host and frees its slot, never by tool name (#1302), and a slot held by a dead pid is reclaimed; offload: `run-offload.sh <sha> apptest
+run the script itself or check that ctest ran 1 test; offload `ctest`/`ctesti` fail (non-zero) when `-R` matches no test (`--no-tests=error`, #1301); stopping the `run-offload.sh` wrapper (TERM/INT/HUP) kills that job's process group on the host and frees its slot, never by tool name (#1302), and a slot held by a dead pid is reclaimed; a *lost* ssh no longer throws the run away: the wrapper reconnects and follows the job's log to its exit status, and the host cancels the job only after `RECONNECT_WINDOW` (900 s) with no client; wait for an offload job by running `run-offload.sh` itself in the background, never with `pgrep -f "run-offload.sh ..."`, which matches the polling shell itself and waits for ever; offload: `run-offload.sh <sha> apptest
 tests/releaseround/run_round.py`. Steps without a hook (a drag, the
 pointer over a menu, a Slurm submit) are listed as MANUAL;
 `tests/releaseround/README.md` maps each step to its hook.
@@ -1180,6 +1189,25 @@ opens the Builder with the ligand selected (the Builder selects the stored Ligan
 <ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
 `DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
 
+**PDBx/mmCIF (#1415).** `.cif` carries two formats. `Fragment::restoreCIF` picks
+by content, not by extension: `MmcifIO::isMmcif` (an `_atom_site.` loop) sends a
+PDBx/mmCIF through `MmcifIO::toPdb` and `restorePDB`, anything else to `CifIO`.
+The converted records keep the entry's own numbering, chains, TER positions,
+altLocs and ATOM/HETATM groups -- for every entry the RCSB publishes in both
+formats they are the entry's PDB file, record for record (test `mmcif`,
+fixtures `tests/fixtures/mmcif/`). The model/altLoc/chain arguments of
+`restoreCIF` are the `restorePDB` ones and apply to mmCIF only; an mmCIF
+ensemble gets MODEL/ENDMDL, and the Builder asks for them with the same "ECCE
+PDB Reader" prompt it uses for a PDB (`WxPDBPrompt::askIfNeeded`, the one copy
+of that question) -- without it every alternate-conformation atom is dropped
+silently. ECCE has no mmCIF writer, so such a document reports
+`canSaveInPlace() == false` and File > Save asks for a new name, as it does for
+a PDB with records ECCE cannot write. The loop is read as a stream of values:
+blank lines, comments and rows wrapped over several lines are legal and cost no
+atoms, and a row short of values is an error rather than a short structure. Chains with ids longer than one character (large
+assemblies) are mapped onto free single characters rather than merged. No unit
+cell is written: an X-ray protein must not become a periodic crystal.
+
 **Open File... in Docking set-up (#1399).** Each picker has an Open File... button
 (config keys `DockSetupReceptor`/`DockSetupLigand`, the platform file chooser). The
 file is read by `FragUtil::load`, the same reader as Builder File > Open (so .pdb .ent
@@ -1188,12 +1216,19 @@ folder as a structure named after the file (-2, -3 if taken) and selected; a fai
 is written on the summary line. A PDB opened from the Receptor button that holds a
 protein and a ligand asks "Use them as receptor and ligand?": Yes stores
 `<stem>-receptor` and `<stem>-ligand` (split by `DockSplit`, as ai.vina does), No
-stores the whole file as receptor. Script, while the dialog is up (the dialog is
+stores the whole file as receptor. A `.cif` that is a PDBx/mmCIF is written to a
+temporary PDB file first (#1415), so the split, the alternate-conformation count
+and the residues work from it as they do for the entry's own PDB file. Script,
+while the dialog is up (the dialog is
 modal; these lines still run): `ECCE_TEST_ORGANIZER` commands `docksetup show <folder-url>`,
 `docksetup file <path>` (the next pick, via `ECCE_TEST_LOCAL_FILE`), `docksetup open
 receptor|ligand`, `docksetup split yes|no` (the question), `docksetup info` ->
 `receptor=<name> ligand=<name> items=<N> ok=<0|1>` (ok = Create enabled); end it with
-`answer cancel`. Test `apps_dock_setup_open`.
+`answer cancel`. Cancel removes again every structure Open File... stored, so a
+run that ends in `answer cancel` leaves the project as it found it (#1416), and
+`items` does not grow when the same file is opened twice: a file already opened
+is reused, keyed on its path, size and modification time and on the answer given
+to the split question. Create keeps them all. Test `apps_dock_setup_open`.
 
 **Unplaced search box (#1386).** Docking set-up stores
 `ES.Runtype.Vina.BoxUnplaced=1` (undeclared in the run-type dialog); while it is 1
@@ -1319,12 +1354,23 @@ saves the cached thumbnail of pose 1 for image checks.
 `poses refnote` returns the note under the table, which states the RMSD
 reference and the contacts of the pose selected now (#1406): it names that
 pose's rank, so it is the check that the note followed `poses select <rank>`.
+The note is a short labelled line per fact - `RMSD to input:`, `Contacts of
+pose <rank>:`, `Marks:`, and `Hydrogens:`/`Salt bridges:` only when there is
+that caveat to make - and the hook joins the lines it shows with ` | ` (#1417).
+The explanation behind each line is its tooltip; `poses refnotetips` returns
+them as `<label>=<tooltip>` joined the same way.
 A docking (or other ensemble) run that has been submitted always has its
 Poses (Conformers, ...) panel; with no members it shows one line instead of
 the table: the run has not finished, it failed or was stopped, or it finished
 with none. `poses status` prints `members=<n> reason=<that line>` (reason empty
 when there are members). `tests/apps/poses_empty_test.py` opens a Vina calculation
 without results in each stored run state and checks `poses status`.
+The Contacts cell is cut to the width the column has now and ends with
+`+<n>` for the residues it left out, so the column never breaks a residue
+name and always says that the list goes on (#1418); the cell's tooltip has
+the whole list. Dragging the column wider re-fits every cell, and the width
+is kept for the rest of the session. `poses contactcells` prints
+`col=<px> ; <rank> <cell as drawn> ; ...`.
 The Vina Poses table has two more columns (#1294). `poses rmsdinfo` prints
 `reference=yes|no why=<reason> heavy=<n> pose1=<value> ; <rank> <value> ...`:
 the heavy-atom RMSD to the input structure, measured IN PLACE (no fit; atom
