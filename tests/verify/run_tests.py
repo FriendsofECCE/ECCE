@@ -327,8 +327,10 @@ def dialog_smoke(verbose, tree):
     cmd = [c for c in cmd if not c.startswith("--libs=")]
     p = subprocess.run(["wx-config", "--libs", "core,base,adv,html"],
                        capture_output=True, text=True)
-    #  libeccercmd's SSH transport needs libssh.
-    cmd = cmd[:-1] + p.stdout.split() + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lssh", "-lssl", "-lcrypto"]
+    #  libeccercmd's SSH transport needs libssh; eccewxgui calls GTK itself.
+    gtk = subprocess.run(["pkg-config", "--libs", "gtk+-3.0"],
+                         capture_output=True, text=True).stdout.split()
+    cmd = cmd[:-1] + p.stdout.split() + gtk + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lssh", "-lssl", "-lcrypto"]
 
     build = subprocess.run(cmd, capture_output=True, text=True)
     if build.returncode != 0:

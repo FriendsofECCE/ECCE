@@ -122,6 +122,10 @@ def main():
     ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
+    #  ai.qe reads the UPF names from the packaged library.
+    if not os.access("/usr/share/espresso/pseudo", os.R_OK):
+        harness.skip("/usr/share/espresso/pseudo is missing "
+                     "(quantum-espresso-data-sssp)")
     work = os.path.join(harness.buildtree.find(args.build), "qe-pseudodir-work")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
