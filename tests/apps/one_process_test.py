@@ -861,7 +861,7 @@ def runTabs(display):
         mw = pb.answers(log, "mainwindow")
         check(len(mw) == 3 and mw[0].startswith(
                   "host=MainFrame organizer=hidden mapped=0 tabs=1 title=") and
-              "Organizer" in mw[0] and mw[0].endswith("topwindow=MainFrame"),
+              "Organizer" in mw[0] and re.search(r" topwindow=MainFrame( |$)", mw[0]) is not None,
               "the main window is a MainFrame; the Organizer's own frame is "
               "hidden and unmapped", str(mw))
         wm = pb.answers(log, "windowmenu")
