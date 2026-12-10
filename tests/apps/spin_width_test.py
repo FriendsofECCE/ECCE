@@ -38,7 +38,7 @@ SCRIPT = ["toolmenu %s on" % PBC, "pbcpress create",
           "toolmenu Layer_Builder on", "pbcpress save"]
 
 
-def check(display, results, only=None):
+def check(display, results, modes):
     state = fixture.stateHome()
     calc, error = pbc_ux_test.install("spin-width", pbc_ux_test.notRun)
     if error:
@@ -47,9 +47,7 @@ def check(display, results, only=None):
     args = ("-pipe", fixture.authFile(
         os.path.join(state, ".ECCE", "auth.pipe"), user=fixture.USER),
         "-context", calc)
-    for mode in MODES:
-        if only and not re.search(only, mode):
-            continue
+    for mode in modes:
         results.checks += 1
         work, problems, log = pbc_ux_test.runScene(
             display, "spin-" + mode, ["panelmode " + mode] + SCRIPT, calc,
@@ -69,6 +67,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only")
     args = parser.parse_args()
+    modes = [m for m in MODES if not args.only or re.search(args.only, m)]
+    if not modes:
+        print("FAIL  --only %r matches no layout (%s)"
+              % (args.only, ", ".join(MODES)))
+        return 1
 
     import isolate
     import xdisplay
@@ -95,7 +98,7 @@ def main():
             fixture.ensureRealUserAccount()
             restore = fixture.settleUpgradeNotices()
             try:
-                check(display, results, args.only)
+                check(display, results, modes)
             finally:
                 restore()
         finally:
@@ -104,6 +107,9 @@ def main():
         print("  " + note)
     for failure in results.failures:
         print("FAIL  " + failure)
+    if not results.failures and not results.checks:
+        results.failures.append("no layout was checked")
+        print("FAIL  no layout was checked")
     if not results.failures:
         print("PASS  spin width (%d checks)" % results.checks)
     return 1 if results.failures else 0
