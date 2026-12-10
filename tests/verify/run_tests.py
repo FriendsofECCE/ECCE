@@ -293,9 +293,12 @@ def dialog_smoke(verbose, tree, libssh):
     if not os.path.isdir(tree):
         return (buildtree.given(), not buildtree.given(),
                 "no build tree at %s" % tree)
-    for tool in ("g++", "wx-config", "Xvfb"):
+    #  pkg-config supplies the hdf5/GTK flags below; without it, skip.
+    for tool in ("g++", "wx-config", "Xvfb", "pkg-config"):
         if not which(tool):
             return (False, True, "no %s" % tool)
+    if libssh is None:
+        libssh = subprocess.run(["pkg-config", "--exists", "libssh"]).returncode == 0
 
     #  CLEANED UP, ALWAYS. On the reporting machine /tmp is a tmpfs, so
     #  every directory left here is RAM that never comes back: 252 of
@@ -882,8 +885,7 @@ def main():
                     help="whether the build links libssh (ctest passes "
                          "CMake's LIBSSH_FOUND; default: pkg-config)")
     args = ap.parse_args()
-    libssh = bool(args.libssh) if args.libssh is not None else subprocess.run(
-        ["pkg-config", "--exists", "libssh"]).returncode == 0
+    libssh = None if args.libssh is None else bool(args.libssh)
     tree = buildtree.find(args.build)
     #  The build tree's engine stands in when none is installed.
     CODE_RUNNERS["ECCE-QM"]["binaries"][1] = os.path.join(tree, "src", "qm", "ecce-qm")
