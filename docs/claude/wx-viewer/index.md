@@ -9,6 +9,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 ## Entries
 
+- [m_atomHighLight is not what the view draws: every write to it must end in publishSelection() or selectCommand() (#1359)](highlight-is-not-the-drawn-selection-1359.md)
 - [A panel note is labelled lines with the detail in tooltips, and both need a script hook (#1417)](panel-notes-labelled-lines-and-tooltips.md)
 - [macOS: wx's automatic Window menu empties any menu titled "Window"; deleting a wx item from it raises an NSMenu exception (#1119)](macos-auto-window-menu-empties-our-window-menu.md)
 - [Unlit butane thumbnails have exactly three colours on white (#1103)](ensemble-thumbnail-colours.md)

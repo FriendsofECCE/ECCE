@@ -568,6 +568,7 @@ bool Builder::traceStressCommand(SceneScript& s, const vector<string>& w)
     const int n = atoi(w[1].c_str());
     for (int i = 0; i < n && i < (int)frag->numAtoms(); i++)
       frag->m_atomHighLight.push_back(i);
+    publishSelection();
     getSG()->touchChemDisplay();
     return true;
   }

@@ -1410,9 +1410,11 @@ void TrajectoryPanel::SetDisplayStyle(const DisplayStyle& style,
     delete dd;
   }
 
-  // Clear these so we have a consistent state
+  // The highlight was only the style commands' argument; the view must not
+  // keep showing the selection it had before.
   frag.m_atomHighLight.clear();
   frag.m_bondHighLight.clear();
+  publishSelection();
 }
 
 

@@ -51,6 +51,13 @@ class WxVizTool
       virtual void selectCommand(const vector<bool>& atoms,
                                  const vector<bool>& bonds);
 
+      /* The view draws the Open Inventor selection, not m_atomHighLight:
+         code that changes the fragment's highlight must end here (or in
+         selectCommand), or the next command acts on atoms that do not look
+         selected. Publishes "SelectionChanged"; the Builder's handler
+         redraws it, the panels' tables follow. */
+      void publishSelection();
+
       /* Set selection in viewer. */
       virtual void setSelection(const vector<int>& atoms, 
                                 const vector<int>& bonds);

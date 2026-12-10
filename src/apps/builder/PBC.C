@@ -1167,6 +1167,8 @@ void PBC::OnButtonPbcRestoreClick( wxCommandEvent& event )
 
    Command *cmd = restoreUnitCell();
    delete cmd;
+   //  The restored cell brings its own highlight; draw it.
+   publishSelection();
 
    event.Skip();
 }

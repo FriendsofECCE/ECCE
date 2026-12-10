@@ -981,6 +981,7 @@ void Builder::runBuilderScript(const std::string& file)
         frag->m_atomHighLight.clear();
         if (atoi(w[1].c_str()) >= 1)
           frag->m_atomHighLight.assign(1, atoi(w[1].c_str()) - 1);
+        publishSelection();
       } else if (w[0] == "select_within" && w.size() >= 2 && frag) {
         bool molecules = false, keep = true, valid = w.size() <= 4;
         for (size_t i = 2; i < w.size(); ++i) {
@@ -1077,6 +1078,7 @@ void Builder::runBuilderScript(const std::string& file)
         for (size_t i = 0; i < frag->numAtoms(); i++)
           if (frag->atomRef(i)->atomicSymbol() == w[1]) {
             frag->m_atomHighLight.assign(1, (int)i);
+            publishSelection();
             outcome = "ok";
             break;
           }
@@ -1086,6 +1088,7 @@ void Builder::runBuilderScript(const std::string& file)
         for (size_t i = frag->numAtoms(); i-- > 0; )
           if (frag->atomRef(i)->atomicSymbol() == w[1]) {
             frag->m_atomHighLight.push_back((int)i);
+            publishSelection();
             outcome = "ok";
             break;
           }
@@ -1203,6 +1206,7 @@ void Builder::runBuilderScript(const std::string& file)
           TAtm *o = b->atom1() == last ? b->atom2() : b->atom1();
           if (o->atomicSymbol() == "Nub") {
             frag->m_atomHighLight.assign(1, o->index());
+            publishSelection();
             outcome = "ok";
             break;
           }
