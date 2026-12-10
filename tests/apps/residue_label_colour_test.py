@@ -4,7 +4,9 @@
 1IEP in the Builder, labels off then on: in the state the Builder opens in
 (white background), then after choosing another style on white; the labels
 must add dark pixels there, white-on-white adds none.  A control on black
-shows that the labels are drawn at all.
+shows that the labels are drawn at all.  Cartoon, last, must draw its labels
+on black and on white (#1362): its residues have their own colour node and
+their own label pass.
 
     tests/apps/residue_label_colour_test.py [--build build-cmake] [--png DIR] [--keep]
 
@@ -153,24 +155,40 @@ def main():
              "display background 0 0 0",
              "hold 2", "shot k0",
              "display residuelabels on",
-             "hold 3", "shot k1"], os.path.join(s.state, "png"), "reslabel",
+             "hold 3", "shot k1",
+             # Cartoon: on black, then back on white.
+             "display residuelabels off",
+             "display style Cartoon",
+             "viewall",
+             "hold 2", "shot kc0",
+             "display residuelabels on",
+             "hold 3", "shot kc1",
+             "display residuelabels off",
+             "display background 1 1 1",
+             "hold 2", "shot c0",
+             "display residuelabels on",
+             "hold 3", "shot c1"], os.path.join(s.state, "png"), "reslabel",
             scene=True)
         png = os.path.join(s.state, "png")
         failed = [l for l in text.splitlines() if l.startswith("ECCE_VIEWER_SCENE:")]
         check(not failed, "the scene script ran: %s" % "; ".join(failed))
-        shots = {n: os.path.join(png, "reslabel-%s.png" % n) for n in ("s0", "s1", "t0", "t1", "k0", "k1")}
+        shots = {n: os.path.join(png, "reslabel-%s.png" % n) for n in ("s0", "s1", "t0", "t1", "k0", "k1",
+                                                                "kc0", "kc1", "c0", "c1")}
         if args.png:
             os.makedirs(args.png, exist_ok=True)
             for n, f in shots.items():
                 if os.path.exists(f):
                     shutil.copy(f, os.path.join(args.png, "labels-%s.png" % n))
-        check(all(os.path.exists(f) for f in shots.values()), "six pictures were taken")
+        check(all(os.path.exists(f) for f in shots.values()), "ten pictures were taken")
         if all(os.path.exists(f) for f in shots.values()):
-            n = changed(shots["k0"], shots["k1"], "black")
-            say("    control, on black: %d pixels turned light" % n)
-            check(n > MINDARK, "control: residue labels show on black: %d pixels" % n)
+            for off, on, what in (("k0", "k1", "control, on black"),
+                                  ("kc0", "kc1", "Cartoon on black")):
+                n = changed(shots[off], shots[on], "black")
+                say("    %s: %d pixels turned light" % (what, n))
+                check(n > MINDARK, "%s: residue labels show: %d pixels" % (what, n))
             for off, on, what in (("s0", "s1", "as the Builder opens"),
-                                  ("t0", "t1", "after choosing Stick")):
+                                  ("t0", "t1", "after choosing Stick"),
+                                  ("c0", "c1", "Cartoon on white")):
                 n = changed(shots[off], shots[on], "white")
                 say("    %s: %d pixels turned dark" % (what, n))
                 check(n > MINDARK, "%s: residue labels are dark on white: %d pixels" % (what, n))
