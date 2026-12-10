@@ -24,6 +24,7 @@
 #endif
 
 #include "comm/Launch.H"
+#include "comm/LaunchBatch.H"
 #include "comm/RCommand.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/EDSIServerCentral.H"
@@ -688,6 +689,7 @@ int run()
   Launch::serverWorkerDirectory = workerDirectory;
 
   EcceMap options;
+  LaunchBatch::buildArgs(task, options);
   string phase = "preparing";
   string stage = "constructing launch plan";
   string why;
