@@ -9,7 +9,7 @@ failed.  Only a run by hand on an unbuilt tree, which falls back to
     import buildtree
     buildtree.add_argument(ap)          # --build, default None
     build = buildtree.find(args.build)  # --build, else $ECCE_TEST_BUILD, else build-cmake
-    if not os.path.exists(os.path.join(build, "mocomp")):
+    if not os.path.exists(buildtree.exe(os.path.join(build, "mocomp"))):
         buildtree.missing("mocomp is not built in %s" % build)
 """
 
@@ -21,6 +21,10 @@ FALLBACK = os.path.join(REPO, "build-cmake")
 SKIP = 77
 
 _given = False
+#  CMake's WIN32, as seen from native or MSYS2 Python: executables are
+#  <target>.exe, and some targets are not built (if(NOT WIN32)).
+WINDOWS = sys.platform in ("win32", "cygwin", "msys")
+EXE = ".exe" if WINDOWS else ""
 
 
 def add_argument(parser):
@@ -35,6 +39,11 @@ def find(arg=None):
     path = arg or os.environ.get("ECCE_TEST_BUILD")
     _given = bool(path)
     return os.path.abspath(path or FALLBACK)
+
+
+def exe(path):
+    """`path` with the platform's executable suffix."""
+    return path if not EXE or path.endswith(EXE) else path + EXE
 
 
 def given():

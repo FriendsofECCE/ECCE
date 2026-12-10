@@ -220,7 +220,7 @@ def main():
     cli = os.path.abspath(args.cli)
     build = buildtree.find(args.build)
     for exe in (cli, os.path.join(build, "autosym"), os.path.join(build, "symops")):
-        if not os.access(exe, os.X_OK):
+        if not os.access(buildtree.exe(exe), os.X_OK):
             buildtree.missing("%s is not built" % exe)
 
     home = tempfile.mkdtemp(prefix="vibanalysis-home-")

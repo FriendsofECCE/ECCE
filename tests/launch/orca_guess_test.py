@@ -149,7 +149,7 @@ def editorPhase(s, build, orca, work, rundir, urlA, andy=False, late=False):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             say("  SKIP the editor phase: %s is not installed" % tool)
             return
-    if not os.access(os.path.join(build, "calced"), os.X_OK):
+    if not os.access(harness.buildtree.exe(os.path.join(build, "calced")), os.X_OK):
         if harness.buildtree.given():
             check(False, "calced is built in %s" % build)
         else:
@@ -337,7 +337,7 @@ def main():
     if not orca:
         harness.skip("ORCA 6 is not installed under /opt/orca")
     harness.prerequisites(build, ())
-    if not os.access(os.path.join(build, "launchjob"), os.X_OK):
+    if not os.access(harness.buildtree.exe(os.path.join(build, "launchjob")), os.X_OK):
         harness.buildtree.missing("launchjob is not built")
 
     s = harness.Session(build, "orcaguess", {"ORCA": orca},

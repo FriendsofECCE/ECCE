@@ -26,7 +26,7 @@ ORCA = {
 def main():
     build = buildtree.find(sys.argv[1] if len(sys.argv) > 1 else None)
     exe = os.path.join(build, "mocomp")
-    if not os.path.exists(exe):
+    if not os.path.exists(buildtree.exe(exe)):
         buildtree.missing("no mocomp in %s" % build)
     bad = 0
     for name, ref in ORCA.items():

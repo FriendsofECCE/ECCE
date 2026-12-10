@@ -141,7 +141,9 @@ def free_port():
 def apache(tmp, build):
     """The real Apache of ecce-dataserver-start, with one account."""
     flock = os.path.join(build, "ecce-flock")
-    if not os.path.exists(flock) and buildtree.given():
+    #  ecce-flock is built only where CMake has if(NOT WIN32); elsewhere the
+    #  login checks below cannot run, which is the platform, not the build.
+    if not os.path.exists(flock) and buildtree.given() and not buildtree.WINDOWS:
         check(False, "%s is built" % flock)
         return
     have = any(shutil.which(c) or os.path.exists("/usr/sbin/" + c)

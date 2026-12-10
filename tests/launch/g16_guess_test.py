@@ -234,7 +234,7 @@ def main():
     if not g16:
         harness.skip("Gaussian 16 is not installed under /opt/gaussian/g16")
     harness.prerequisites(build, ())
-    if not os.access(os.path.join(build, "launchjob"), os.X_OK):
+    if not os.access(harness.buildtree.exe(os.path.join(build, "launchjob")), os.X_OK):
         harness.buildtree.missing("launchjob is not built")
 
     s = harness.Session(build, "g16guess", {"Gaussian-16": g16},

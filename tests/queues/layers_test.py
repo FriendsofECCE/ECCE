@@ -76,7 +76,7 @@ def main():
     args = ap.parse_args()
     args.build = buildtree.find(args.build)
     exe = os.path.join(args.build, "configdump")
-    if not os.path.exists(exe):
+    if not os.path.exists(buildtree.exe(exe)):
         buildtree.missing("needs %s" % exe, status=SKIP)
 
     tmp = tempfile.mkdtemp(prefix="ecce-layers-")

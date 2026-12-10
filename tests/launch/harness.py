@@ -164,7 +164,7 @@ def seenBinaries(home):
 
 def prerequisites(build, tools):
     for exe in BINARIES:
-        if not os.access(os.path.join(build, exe), os.X_OK):
+        if not os.access(buildtree.exe(os.path.join(build, exe)), os.X_OK):
             buildtree.missing("%s is not built in %s (ninja launchjob "
                               "eccejobmaster eccejobstore ecmd)" % (exe, build))
     for tool in ("apache2", "htpasswd", "mosquitto", "perl") + tuple(tools):

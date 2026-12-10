@@ -87,7 +87,7 @@ def main():
     build = Path(harness.buildtree.find(args.build))
     harness.prerequisites(str(build), ())
     qm = build / 'src/qm/ecce-qm'
-    if not qm.is_file():
+    if not Path(harness.buildtree.exe(str(qm))).is_file():
         harness.buildtree.missing('ecce-qm is not built in %s' % build)
     if not shutil.which('Xvfb'):
         harness.skip('Xvfb is not installed')

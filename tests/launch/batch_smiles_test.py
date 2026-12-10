@@ -135,7 +135,7 @@ def main():
     if not xtb:
         harness.skip("xtb is not installed")
     harness.prerequisites(build, ())
-    if not os.path.exists(os.path.join(build, "ecce-batch-smiles")):
+    if not os.path.exists(harness.buildtree.exe(os.path.join(build, "ecce-batch-smiles"))):
         harness.buildtree.missing("ecce-batch-smiles is not built")
     if args.organizer and not shutil.which("Xvfb"):
         harness.skip("Xvfb is not installed")

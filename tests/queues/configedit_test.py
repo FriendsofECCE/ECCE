@@ -619,7 +619,7 @@ def main():
     args = ap.parse_args()
     args.build = buildtree.find(args.build)
     t = Tools(args.build)
-    if not os.path.exists(t.edit) or not os.path.exists(t.dump):
+    if not os.path.exists(buildtree.exe(t.edit)) or not os.path.exists(buildtree.exe(t.dump)):
         buildtree.missing("needs %s and %s" % (t.edit, t.dump), status=SKIP)
     tmp = tempfile.mkdtemp(prefix="ecce-cfgedit-")
     try:

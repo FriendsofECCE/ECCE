@@ -101,7 +101,7 @@ def main():
     if not os.path.isfile("/usr/share/cp2k/BASIS_MOLOPT"):
         harness.skip("the CP2K data directory /usr/share/cp2k is missing")
     harness.prerequisites(build, ())
-    if not os.access(os.path.join(build, "calced"), os.X_OK):
+    if not os.access(harness.buildtree.exe(os.path.join(build, "calced")), os.X_OK):
         harness.buildtree.missing("calced is not built in %s" % build)
     import xdisplay
 

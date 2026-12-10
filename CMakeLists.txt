@@ -2980,7 +2980,7 @@ if(PYTHON3_FOR_SPECTRUM)
   add_test(NAME spectrum_canvas
            COMMAND ${PYTHON3_FOR_SPECTRUM}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/spectrum/run_tests.py
-                   ${CMAKE_BINARY_DIR}/spectrum-render)
+                   $<TARGET_FILE:spectrum-render>)
   set_tests_properties(spectrum_canvas PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
 endif()
@@ -5714,7 +5714,7 @@ if(PYTHON3_EXECUTABLE)
   #  --qm only when ecce-qm is built: given, a missing engine fails the test.
   set(_cp_qm "")
   if(ECCE_BUILD_QM)
-    set(_cp_qm --qm ${CMAKE_BINARY_DIR}/src/qm/ecce-qm)
+    set(_cp_qm --qm $<TARGET_FILE:ecce-qm>)
   endif()
   add_test(NAME counterpoise_input
            COMMAND ${PYTHON3_EXECUTABLE}

@@ -467,7 +467,7 @@ def main():
     if status != 0:
         return status
     build = buildtree.find(sys.argv[1] if len(sys.argv) > 1 else None)
-    if not os.path.exists(os.path.join(build, "fragorb")):
+    if not os.path.exists(buildtree.exe(os.path.join(build, "fragorb"))):
         buildtree.missing("the fixture checks need %s/fragorb" % build,
                           status=0)
     print()

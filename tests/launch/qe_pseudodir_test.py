@@ -75,7 +75,7 @@ def part1(work):
 def part2(build, work, names, keep):
     say("launch on localhost")
     harness.prerequisites(build, ())
-    if not os.access(os.path.join(build, "launchjob"), os.X_OK):
+    if not os.access(harness.buildtree.exe(os.path.join(build, "launchjob")), os.X_OK):
         harness.buildtree.missing("launchjob is not built")
     s = harness.Session(build, "qepseudo", {"QuantumESPRESSO": "/bin/true"},
                         local=True, keep=keep)

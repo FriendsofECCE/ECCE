@@ -121,7 +121,7 @@ def main():
     harness.prerequisites(build, ())
     exes = ("mdoptimize", "mddynamics", "gmxprepare", "builder", "organizer")
     for exe in exes:
-        if not os.access(os.path.join(build, exe), os.X_OK):
+        if not os.access(harness.buildtree.exe(os.path.join(build, exe)), os.X_OK):
             harness.buildtree.missing("%s is not built in %s" % (exe, build))
     import xdisplay
 

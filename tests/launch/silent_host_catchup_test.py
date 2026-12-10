@@ -98,7 +98,7 @@ def main():
     if not os.access("/usr/bin/ssh", os.X_OK):
         harness.skip("no /usr/bin/ssh")
     harness.prerequisites(build, ("mopac",))
-    if not os.access(os.path.join(build, "organizer"), os.X_OK):
+    if not os.access(harness.buildtree.exe(os.path.join(build, "organizer")), os.X_OK):
         harness.buildtree.missing("organizer is not built in %s" % build)
     import xdisplay
 

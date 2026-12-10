@@ -79,7 +79,7 @@ def main():
             harness.skip("%s is not installed" % tool)
     harness.prerequisites(build, ())
     for exe in GUI:
-        if not os.access(os.path.join(build, exe), os.X_OK):
+        if not os.access(harness.buildtree.exe(os.path.join(build, exe)), os.X_OK):
             harness.buildtree.missing("%s is not built in %s" % (exe, build))
     import xdisplay
 

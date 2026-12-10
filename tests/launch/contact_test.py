@@ -351,9 +351,9 @@ def main():
 
     qmExe = os.path.join(build, "src", "qm", "ecce-qm")
     for exe in ("launchjob", "eccejobstore", "eccejobmaster"):
-        if not os.access(os.path.join(build, exe), os.X_OK):
+        if not os.access(buildtree.exe(os.path.join(build, exe)), os.X_OK):
             buildtree.missing("%s is not built in %s" % (exe, build))
-    if not os.access(qmExe, os.X_OK):
+    if not os.access(buildtree.exe(qmExe), os.X_OK):
         buildtree.missing("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
     for tool in ("mosquitto", "perl"):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):

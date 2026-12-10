@@ -49,7 +49,7 @@ def main():
     if not shutil.which("Xvfb"):
         harness.skip("Xvfb is not installed")
     harness.prerequisites(build, ())
-    if not os.access(os.path.join(build, "organizer"), os.X_OK):
+    if not os.access(harness.buildtree.exe(os.path.join(build, "organizer")), os.X_OK):
         harness.buildtree.missing("organizer is not built in %s" % build)
     import xdisplay
 

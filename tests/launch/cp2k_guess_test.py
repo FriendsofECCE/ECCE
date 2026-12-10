@@ -116,7 +116,7 @@ def main():
     if not program:
         harness.skip("CP2K is not installed")
     harness.prerequisites(build, ())
-    if not os.access(os.path.join(build, "launchjob"), os.X_OK):
+    if not os.access(harness.buildtree.exe(os.path.join(build, "launchjob")), os.X_OK):
         harness.buildtree.missing("launchjob is not built")
 
     s = harness.Session(build, "cp2kguess", {"CP2K": program},
