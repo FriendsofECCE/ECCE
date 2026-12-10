@@ -133,9 +133,17 @@ def main():
         # Which folder: preference off, on, overridden, and under -remote.
         pref = os.path.join(home, ".ECCE", "EcceGlobal")
         rc, out = run(env, )
-        check(rc == 0 and out == "" and not os.path.exists(
-              os.path.join(home, ".ECCE-local")),
-              "no preference: a data server, and no folder made", out)
+        check(rc == 0 and out == os.path.join(home, ".ECCE-local"),
+              "no preference, a new user: ~/.ECCE-local", out)
+        os.makedirs(os.path.join(home, ".ECCE", "dataserver"))
+        rc, out = run(env, )
+        check(rc == 0 and out == "",
+              "no preference, an existing data server setup: the server", out)
+        os.rmdir(os.path.join(home, ".ECCE", "dataserver"))
+        with open(pref, "w") as f:
+            f.write("LOCALDATA:\tfalse\n")
+        rc, out = run(env, )
+        check(rc == 0 and out == "", "preference off: a data server", out)
         with open(pref, "w") as f:
             f.write("LOCALDATA:\ttrue\n")
         rc, out = run(env)

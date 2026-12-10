@@ -164,7 +164,14 @@ def check_urls(state, env):
                       ECCE_LOCAL_DATA=data)
     print(out.rstrip())
     ok = ok and rc == 0 and os.path.isdir(data)
-    rc, out = run_url(new, env, "server-default", ECCE_HOME=REPO)
+    #  A new user with no preference gets a local folder; these server
+    #  checks need a user who chose the data server (LocalData off).
+    server_home = os.path.join(state, "serverhome")
+    os.makedirs(os.path.join(server_home, ".ECCE"), exist_ok=True)
+    with open(os.path.join(server_home, ".ECCE", "EcceGlobal"), "w") as f:
+        f.write("LOCALDATA:\tfalse\n")
+    on_server = dict(HOME=server_home, ECCE_REALUSERHOME=server_home)
+    rc, out = run_url(new, env, "server-default", ECCE_HOME=REPO, **on_server)
     print(out.rstrip())
     ok = ok and rc == 0
 
@@ -178,7 +185,7 @@ def check_urls(state, env):
         open(os.path.join(web, page), "w").close()
     keys = ["Gateway", "Gateway.ecceBtn", "Gateway.calcMgrIcon"]
     _, server = run_url(new, env, "help", *keys, ECCE_DATA=hdata,
-                        ECCE_HELP="http://h:8096/")
+                        ECCE_HELP="http://h:8096/", **on_server)
     _, localh = run_url(new, env, "help", *keys, ECCE_DATA=hdata,
                         ECCE_HELP="http://h:8096/", ECCE_LOCAL_DATA=root)
     want_server = ["Gateway http://h:8096/EcceHelp/homepage.html",
