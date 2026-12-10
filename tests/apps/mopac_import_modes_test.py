@@ -37,6 +37,12 @@ FIXTURES = ("nh3_geovib", "h2o_geovib", "ch4_force", "ch4_geovib",
 
 BUILDER_CASES = ("nh3_geovib", "ammonia")
 
+# Upper bounds, not waits: the Organizer exits by itself once the job store
+# has ended and it has printed its report, the Builder once it has drawn
+# the scene. The hook gives the store 600 s, so the Organizer gets more.
+IMPORT_LIMIT = 660
+BUILDER_LIMIT = 300
+
 failures = []
 
 
@@ -133,7 +139,7 @@ def builderArrows(display, log, work, mode):
         handle.write("\n".join(lines + [""]))
     result = apps.run(display, "builder",
                       args=("-pipe", newAuth(), "-context", url.group(1)),
-                      windowTimeout=120, settle=120,
+                      windowTimeout=120, settle=BUILDER_LIMIT,
                       env={"ECCE_VIEWER_SCENE": script,
                            "ECCE_VIEWER_SCENE_OUT": work,
                            "ECCE_REALUSER": fixture.realUser()})
@@ -188,11 +194,24 @@ def umbrellaProblems(arrows):
     return problems
 
 
-def check(display, name, log, work):
+def check(display, name, result, work):
+    log = result.log or ""
     p = props(name)
-    if not re.search(r"ECCE_TEST_IMPORTREPORT: state \d+ ", log) or p is None:
+    store = re.search(r"ECCE_TEST_IMPORTREPORT: store (ended|still running) "
+                      r"after (\d+) s", log)
+    why = None
+    if not store:
+        why = ("the Organizer had not reported the import after %d s "
+               "(returncode %s)\n%s" % (IMPORT_LIMIT, result.returncode,
+                                         log[-3000:]))
+    elif store.group(1) != "ended":
+        why = "the job store was still running after %s s" % store.group(2)
+    elif p is None:
+        why = "the job store ended after %s s but stored nothing" \
+            % store.group(2)
+    if why:
         failures.append(name)
-        print("FAIL  %s: the import did not finish or stored nothing" % name)
+        print("FAIL  %s: %s" % (name, why), flush=True)
         return
     if not os.path.exists(os.path.join(p, "VIB")):
         failures.append(name)
@@ -220,9 +239,10 @@ def check(display, name, log, work):
             extra += ", umbrella mode %d symmetric" % (umb + 1)
     if problems:
         failures.append(name)
-        print("FAIL  %s: %s" % (name, "; ".join(problems)))
+        print("FAIL  %s: %s" % (name, "; ".join(problems)), flush=True)
     else:
-        print("ok    %s: rigid-motion share %.1e%s" % (name, share, extra))
+        print("ok    %s: rigid-motion share %.1e%s, store ended after %s s"
+              % (name, share, extra, store.group(2)), flush=True)
 
 
 def main():
@@ -232,10 +252,10 @@ def main():
             os.environ["ECCE_TEST_CALCIMPORT"] = os.path.abspath(
                 os.path.join(DATA, case + ".out"))
             result = apps.run(display, "organizer", args=("-pipe", newAuth()),
-                              windowTimeout=60, settle=20)
+                              windowTimeout=60, settle=IMPORT_LIMIT)
             work = os.path.join(fixture.stateHome(), "builder-scene")
             os.makedirs(work, exist_ok=True)
-            check(display, os.path.basename(case), result.log or "", work)
+            check(display, os.path.basename(case), result, work)
         if failures:
             results.fail("mopac-import-modes", ", ".join(failures))
     run_tests.checkApp = checkApp

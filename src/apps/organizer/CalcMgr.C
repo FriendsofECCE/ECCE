@@ -16334,11 +16334,22 @@ void CalcMgr::importValidationComplete(TaskJob *ipc, bool status,
         // What the finished import stored, read back after the job store
         // has parsed the output (it sets the state to Loaded last).
         if (getenv("ECCE_TEST_IMPORTREPORT")) {
-          for (int i = 0; i < 90 && ipc->getState() !=
-                                     ResourceDescriptor::STATE_LOADED; i++) {
+          // Wait for the store's own end (Loaded, or a failed state), not a
+          // fixed time: on a busy host the parse can take minutes. The bound
+          // only keeps a dead store from hanging the test (#1364).
+          // getState() is -1 before the store writes one, hence int.
+          auto storeEnded = [ipc]() {
+            const int s = (int)ipc->getState();
+            return s >= (int)ResourceDescriptor::STATE_LOADED &&
+                   s < (int)ResourceDescriptor::NUMBER_OF_STATES;
+          };
+          int waited = 0;
+          for (; waited < 600 && !storeEnded(); waited++) {
             wxMilliSleep(1000);
             wxYield();
           }
+          fprintf(stderr, "ECCE_TEST_IMPORTREPORT: store %s after %d s\n",
+                  storeEnded() ? "ended" : "still running", waited);
           ChemistryTask *chem = dynamic_cast<ChemistryTask*>(ipc);
           ICalculation *icalc = dynamic_cast<ICalculation*>(ipc);
           Fragment *frag = chem ? chem->fragment() : 0;
