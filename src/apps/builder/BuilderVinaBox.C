@@ -1025,6 +1025,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     if (w[1] == "status") return en->statusInfo();
     if (w[1] == "rmsdinfo") return en->rmsdInfo();
     if (w[1] == "contacts" && w.size() == 3) return en->contactInfo(atoi(w[2].c_str()));
+    if (w[1] == "contactcells") return en->contactCellInfo();
     if (w[1] == "ligand") return en->ligandInfo();
     if (w[1] == "newcalc" && w.size() == 3) return en->newCalcPlan(atoi(w[2].c_str()));
     if (w[1] == "thumb" && w.size() == 4)
