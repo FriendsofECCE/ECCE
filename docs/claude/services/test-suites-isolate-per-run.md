@@ -32,3 +32,10 @@ already in use".
 - **Not covered**: `tests/launch/remote_test.sh` and `tests/transport/sshd`
   (containers; ports and the client home are env-selectable), `tests/hosts`
   (containers, fixed inside them).
+- **`ECCE_TEST_STATE` is for one run at a time.** It pins the state root
+  that each test otherwise makes fresh, so two `apps_*` tests running
+  together rebuild `<state>/ecce-home` under each other, and the loser's app
+  dies with `.../ecce-home/bin/organizer: No such file or directory` -
+  failures that look like the branch's own in every app the run touches.
+  Gate with `ctest -j1`, or leave `ECCE_TEST_STATE` unset and let each test
+  isolate itself (2026-12-10, while gating #1418).
