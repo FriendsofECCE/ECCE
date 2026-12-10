@@ -1349,6 +1349,12 @@ the table: the run has not finished, it failed or was stopped, or it finished
 with none. `poses status` prints `members=<n> reason=<that line>` (reason empty
 when there are members). `tests/apps/poses_empty_test.py` opens a Vina calculation
 without results in each stored run state and checks `poses status`.
+The Contacts cell is cut to the width the column has now and ends with
+`+<n>` for the residues it left out, so the column never breaks a residue
+name and always says that the list goes on (#1418); the cell's tooltip has
+the whole list. Dragging the column wider re-fits every cell, and the width
+is kept for the rest of the session. `poses contactcells` prints
+`col=<px> ; <rank> <cell as drawn> ; ...`.
 The Vina Poses table has two more columns (#1294). `poses rmsdinfo` prints
 `reference=yes|no why=<reason> heavy=<n> pose1=<value> ; <rank> <value> ...`:
 the heavy-atom RMSD to the input structure, measured IN PLACE (no fit; atom

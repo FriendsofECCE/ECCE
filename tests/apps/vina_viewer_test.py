@@ -277,6 +277,7 @@ def main():
              "poses pocket on",
              "wait 3000",
              "poses info",
+             "poses contactcells",
              "poses note",
              "poses ligand",
              # The note under the table must follow the selection (#1406).
@@ -335,6 +336,30 @@ def main():
         check(named[:len(wanted)] == wanted,
               "the note under the table names the pose selected now (#1406): "
               "selected %s, note named %s" % (wanted, named))
+        # The Contacts cell is cut to the column, never mid-name, and says how
+        # many residues it left out (#1418).
+        cells = re.findall(r"poses contactcells: (.*)", text)
+        con1 = re.findall(r"poses contacts 1: (.*)", text)
+        colm = re.search(r"col=(\d+)", cells[-1]) if cells else None
+        check(bool(colm), "the Contacts column answers its width (#1418): %s" %
+              (cells[-1] if cells else "no answer"))
+        if colm and con1 and "residues=" in con1[0]:
+            full = con1[0].split("residues=", 1)[1].split(" ; ")[0].strip().split()
+            drawn = [e.strip() for e in cells[-1].split(" ; ")[1:]]
+            cell1 = [d.split(" ", 1)[1] for d in drawn
+                     if d.split(" ", 1)[0] == "1" and " " in d][:1]
+            shown = cell1[0].split() if cell1 else []
+            more = 0
+            if shown and shown[-1].startswith("+"):
+                more = int(shown.pop()[1:])
+            check(bool(shown) and shown == full[:len(shown)] and
+                  len(shown) + more == len(full),
+                  "the Contacts cell is whole residues plus a count of the rest "
+                  "(#1418): %r of %d, col=%s" %
+                  (cell1[0] if cell1 else "none", len(full), colm.group(1)))
+            check(more > 0 or len(shown) == len(full),
+                  "a cut cell says how many it left out (#1418): %r" %
+                  (cell1[0] if cell1 else "none"))
         # The note is labelled lines, not a run-on paragraph, and the long
         # explanations sit in the tooltips instead of the panel (#1417).
         noteLine = re.findall(r"poses refnote: (.*)", text)[-1]

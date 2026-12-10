@@ -426,7 +426,9 @@ void EnsemblePropertyPanel::initialize()
     p_rmsdCol = p_table->GetColumnCount();
     p_table->AppendColumn(wxString::FromUTF8("RMSD to input (Å)"), wxLIST_FORMAT_RIGHT, 130);
     p_contactCol = p_table->GetColumnCount();
-    p_table->AppendColumn("Contacts", wxLIST_FORMAT_LEFT, 360);
+    p_table->AppendColumn("Contacts", wxLIST_FORMAT_LEFT,
+                          s_contactWidth > 0 ? s_contactWidth : 360);
+    p_table->Bind(wxEVT_LIST_COL_END_DRAG, &EnsemblePropertyPanel::OnColumnDrag, this);
     // The list's rows live in a child window; mouse motion arrives there.
     for (wxWindow *child : p_table->GetChildren())
       child->Bind(wxEVT_MOTION, &EnsemblePropertyPanel::OnTableMotion, this);
@@ -558,7 +560,8 @@ void EnsemblePropertyPanel::fillTable()
       p_table->SetItem(row, p_population ? 4 : 3, wxString::FromUTF8(m.pattern.c_str()));
     if (p_rmsdCol >= 0) {
       p_table->SetItem(row, p_rmsdCol, wxString::FromUTF8(rmsdCell(m.rank).c_str()));
-      p_table->SetItem(row, p_contactCol, wxString::FromUTF8(contactCell(m.rank).c_str()));
+      p_table->SetItem(row, p_contactCol,
+                       wxString::FromUTF8(contactCellFitted(m.rank).c_str()));
     }
     p_table->SetItemData(row, m.rank);
     if (std::find(p_selection.begin(), p_selection.end(), m.rank) != p_selection.end())
@@ -1980,16 +1983,88 @@ const ResidueContacts::Result& EnsemblePropertyPanel::contactsFor(int rank)
   return p_contacts[rank] = r;
 }
 
+std::vector<string> EnsemblePropertyPanel::contactTokens(int rank)
+{
+  const ResidueContacts::Result& r = contactsFor(rank);
+  std::vector<string> out;
+  for (const ResidueContacts::Contact& c : r.shown) {
+    string t;
+    if (p_multiChain && c.residue.chain != ' ') t = string(1, c.residue.chain) + ":";
+    t += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "") +
+         (c.saltBridge ? "+" : "") + (c.saltBridgeUnjudged ? "?" : "");
+    out.push_back(t);
+  }
+  return out;
+}
+
+//  The width the user drags the Contacts column to is kept for the rest of
+//  the session: a pose table is opened again and again (#1418).
+int EnsemblePropertyPanel::s_contactWidth = 0;
+
 string EnsemblePropertyPanel::contactCell(int rank)
 {
   const ResidueContacts::Result& r = contactsFor(rank);
   if (!r.residueNote.empty()) return kEmDash;
   string out;
-  for (const ResidueContacts::Contact& c : r.shown) {
+  for (const string& t : contactTokens(rank)) {
     if (!out.empty()) out += " ";
-    if (p_multiChain && c.residue.chain != ' ') out += string(1, c.residue.chain) + ":";
-    out += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "") +
-                (c.saltBridge ? "+" : "") + (c.saltBridgeUnjudged ? "?" : "");
+    out += t;
+  }
+  return out;
+}
+
+//  The list is longer than any sensible column, so the cell is cut to the
+//  width the column has now and says how many residues it left out: cut in
+//  the middle of a residue name it told the reader neither (#1418).
+string EnsemblePropertyPanel::contactCellFitted(int rank)
+{
+  const ResidueContacts::Result& r = contactsFor(rank);
+  if (!r.residueNote.empty()) return kEmDash;
+  const std::vector<string> tok = contactTokens(rank);
+  if (tok.empty()) return string();
+  const int avail = p_table->GetColumnWidth(p_contactCol) - FromDIP(14);
+  if (avail <= 0) return contactCell(rank);
+  string out;
+  for (size_t keep = tok.size(); keep > 0; --keep) {
+    out.clear();
+    for (size_t i = 0; i < keep; ++i) {
+      if (i) out += " ";
+      out += tok[i];
+    }
+    if (keep < tok.size()) out += " +" + std::to_string(tok.size() - keep);
+    if (p_table->GetTextExtent(wxString::FromUTF8(out.c_str())).x <= avail) return out;
+  }
+  //  Not even one residue and its "+n" fit: the count alone still says there
+  //  is a list, and the tooltip has it.
+  return "+" + std::to_string(tok.size());
+}
+
+void EnsemblePropertyPanel::refitContacts()
+{
+  if (p_contactCol < 0 || !p_table) return;
+  for (long row = 0; row < p_table->GetItemCount(); ++row)
+    p_table->SetItem(row, p_contactCol,
+                     wxString::FromUTF8(contactCellFitted((int)p_table->GetItemData(row)).c_str()));
+}
+
+void EnsemblePropertyPanel::OnColumnDrag(wxListEvent& event)
+{
+  event.Skip();
+  if (event.GetColumn() != p_contactCol) return;
+  //  The width the user chose is kept for the next pose table of this session.
+  CallAfter([this]() {
+    s_contactWidth = p_table->GetColumnWidth(p_contactCol);
+    refitContacts();
+  });
+}
+
+string EnsemblePropertyPanel::contactCellInfo()
+{
+  if (p_contactCol < 0) return "col=0";
+  string out = "col=" + std::to_string(p_table->GetColumnWidth(p_contactCol));
+  for (long row = 0; row < p_table->GetItemCount(); ++row) {
+    const int rank = (int)p_table->GetItemData(row);
+    out += " ; " + std::to_string(rank) + " " + contactCellFitted(rank);
   }
   return out;
 }
@@ -2168,7 +2243,8 @@ void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
     if (col == p_rmsdCol) tip = rmsdTip(rank);
     else if (col == p_contactCol)
       tip = "Receptor residues with a ligand heavy atom within 4.5 A, most contacts first, at most " +
-            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 A of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " + contactStatus(rank);
+            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 A of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " +
+            contactStatus(rank) + "\n" + contactCell(rank);
   }
   over->SetToolTip(wxString::FromUTF8(tip.c_str()));
 }
