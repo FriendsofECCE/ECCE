@@ -232,11 +232,15 @@ def main():
             # (a job monitor's notice), the desk refreshes in place.
             wm.iconify(int(wid, 16))
             until("mainwindow", lambda r: " iconized=1 " in r, "iconized again (2)")
+            # Failed: a real change from the stored (imported) state, and
+            # one that starts no job monitoring.
+            was = ask("state " + a)
             ask("counts")
-            must("setstate " + a + " completed")
+            must("setstate " + a + " failed")
             until("counts", lambda r: re.search(r"applied=[1-9]", r) is not None,
                   "the state notice was applied while minimized")
-            check(ask("state " + a) == "completed", "the state is completed")
+            now = ask("state " + a)
+            check(now == "Failed" and was != now, "the state changed: %s -> %s" % (was, now))
             minimized("after the state change")
             wm.restore(int(wid, 16))
             until("mainwindow", lambda r: " iconized=0 " in r, "mapped again (2)")
