@@ -166,19 +166,26 @@ def unknownCommands(text):
 
 
 def runScript(s, display, env, wrappers, argv, lines, png, prefix, extra=None,
-              allowUnknown=False):
-    """Runs the Builder with ECCE_BUILDER_SCRIPT; photographs each "shot"."""
+              scene=False, allowUnknown=False):
+    """Runs the Builder with ECCE_BUILDER_SCRIPT; photographs each "shot".
+    scene=True runs the lines as an ECCE_VIEWER_SCENE script instead, for the
+    commands only that hook has ("display ...", "residuelabels ..."); its
+    "shot" uses the same .ready/.go handshake and the Builder closes at the end."""
     work = os.path.join(s.state, prefix)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     script = os.path.join(work, "script")
     #  viewerBox and the thumbnail check look for black; the default is white.
-    if not any(l.startswith("background") for l in lines):
+    if not scene and not any(l.startswith("background") for l in lines):
         lines = lines[:1] + ["background 0 0 0"] + lines[1:]
     with open(script, "w") as handle:
         handle.write("\n".join(lines) + "\n")
     log = os.path.join(work, "builder.log")
-    benv = dict(env, ECCE_BUILDER_SCRIPT=script, **(extra or {}))
+    if scene:
+        benv = dict(env, ECCE_VIEWER_SCENE=script, ECCE_VIEWER_SCENE_OUT=work,
+                    **(extra or {}))
+    else:
+        benv = dict(env, ECCE_BUILDER_SCRIPT=script, **(extra or {}))
     command = os.path.join(wrappers, "ecce-builder")
     gdb = bool(benv.get("ECCE_TEST_GDB")) and shutil.which("gdb")
     if gdb:
@@ -233,7 +240,7 @@ def runScript(s, display, env, wrappers, argv, lines, png, prefix, extra=None,
         stop(proc)
     with open(log, errors="replace") as handle:
         text = handle.read()
-    if "ECCE_BUILDER_SCRIPT" not in text:
+    if not scene and "ECCE_BUILDER_SCRIPT" not in text:
         print("  builder produced no script output; log tail:\n" + "\n".join(text.splitlines()[-25:]))
     # An unknown line is skipped, not failed, so a step meant to run did not (#1361).
     bad = [] if allowUnknown else unknownCommands(text)
