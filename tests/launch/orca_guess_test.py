@@ -150,7 +150,10 @@ def editorPhase(s, build, orca, work, rundir, urlA, andy=False, late=False):
             say("  SKIP the editor phase: %s is not installed" % tool)
             return
     if not os.access(os.path.join(build, "calced"), os.X_OK):
-        say("  SKIP the editor phase: calced is not built")
+        if harness.buildtree.given():
+            check(False, "calced is built in %s" % build)
+        else:
+            say("  SKIP the editor phase: calced is not built")
         return
     import xdisplay
     harness.link(os.path.join(build, "calced"), os.path.join(s.home, "bin", "calced"))
@@ -322,20 +325,20 @@ def finish(s, url, name):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--central", action="store_true")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--no-editor", action="store_true",
                     help="skip the Calculation Editor phase (needs Xvfb)")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     orca = findOrca()
     if not orca:
         harness.skip("ORCA 6 is not installed under /opt/orca")
     harness.prerequisites(build, ())
     if not os.access(os.path.join(build, "launchjob"), os.X_OK):
-        harness.skip("launchjob is not built")
+        harness.buildtree.missing("launchjob is not built")
 
     s = harness.Session(build, "orcaguess", {"ORCA": orca},
                         local=not args.central, keep=args.keep)

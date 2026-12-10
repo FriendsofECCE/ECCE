@@ -97,7 +97,7 @@ def verify(csv, nwin):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--host", help="USER@HOST of a Slurm machine to run the jobs on (default: this machine)")
     ap.add_argument("--rundir", help="run folder root on that machine")
     ap.add_argument("--gmx-remote", default="/usr/bin/gmx")
@@ -105,7 +105,7 @@ def main():
     ap.add_argument("--png")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
     remote = args.host is not None
     if remote and not args.rundir:
         ap.error("--host needs --rundir")
@@ -122,7 +122,7 @@ def main():
     exes = ("mdoptimize", "mddynamics", "gmxprepare", "builder", "organizer")
     for exe in exes:
         if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+            harness.buildtree.missing("%s is not built in %s" % (exe, build))
     import xdisplay
 
     s = harness.Session(build, "umb2beg", {"GROMACS": gmx}, local=True, keep=args.keep)

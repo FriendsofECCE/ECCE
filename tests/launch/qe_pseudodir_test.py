@@ -76,7 +76,7 @@ def part2(build, work, names, keep):
     say("launch on localhost")
     harness.prerequisites(build, ())
     if not os.access(os.path.join(build, "launchjob"), os.X_OK):
-        harness.skip("launchjob is not built")
+        harness.buildtree.missing("launchjob is not built")
     s = harness.Session(build, "qepseudo", {"QuantumESPRESSO": "/bin/true"},
                         local=True, keep=keep)
     try:
@@ -119,16 +119,16 @@ def part2(build, work, names, keep):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    work = os.path.join(os.path.abspath(args.build), "qe-pseudodir-work")
+    work = os.path.join(harness.buildtree.find(args.build), "qe-pseudodir-work")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     try:
         names = part1(work)
         if len(names) == 2:
-            part2(os.path.abspath(args.build), work, names, args.keep)
+            part2(harness.buildtree.find(args.build), work, names, args.keep)
     finally:
         if not args.keep:
             shutil.rmtree(work, ignore_errors=True)

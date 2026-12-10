@@ -45,6 +45,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+
+import buildtree  # noqa: E402
+
 CHECKER = os.path.join(ROOT, os.pardir, "scripts", "parsers", "verifyinput")
 FIXTURES = os.path.join(HERE, "fixtures")
 
@@ -266,9 +270,9 @@ def run(fixture, code, atoms):
 #  crashes while being constructed (#78) or shortly after Show() returns
 #  (the layout-reentrancy class).  A compile does not reach either, and
 #  neither does anything above -- so the new dialog gets built, sized,
-#  laid out and destroyed on a headless X server.  It SKIPs cleanly
-#  without a build tree, a compiler or Xvfb rather than failing, because
-#  its absence is an environment fact and not a regression.
+#  laid out and destroyed on a headless X server.  It SKIPs without a
+#  compiler or Xvfb, an environment fact; a build tree that ctest gave
+#  (--build) but that is missing or does not link FAILS (buildtree.py).
 SMOKE = os.path.join(HERE, "dialog_smoke.C")
 
 LIBS = ["eccecomm", "eccercmd", "eccewxgui", "eccewxplotctrl",
@@ -284,11 +288,11 @@ def which(name):
     return None
 
 
-def dialog_smoke(verbose):
+def dialog_smoke(verbose, tree):
     """Returns (ran, ok, reason)."""
-    tree = os.path.join(ROOT, os.pardir, "build-cmake")
     if not os.path.isdir(tree):
-        return (False, True, "no build-cmake tree")
+        return (buildtree.given(), not buildtree.given(),
+                "no build tree at %s" % tree)
     for tool in ("g++", "wx-config", "Xvfb"):
         if not which(tool):
             return (False, True, "no %s" % tool)
@@ -330,7 +334,8 @@ def dialog_smoke(verbose):
     if build.returncode != 0:
         if verbose:
             print(build.stderr[-2000:])
-        return (False, True, "the harness did not link against this tree")
+        return (buildtree.given(), not buildtree.given(),
+                "the harness did not link against %s" % tree)
 
     #  A display of its own, and a home of its own: this must not touch
     #  the running user's ECCE state.
@@ -869,7 +874,11 @@ def compatibility_checks():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-v", "--verbose", action="store_true")
+    buildtree.add_argument(ap)
     args = ap.parse_args()
+    build = buildtree.find(args.build)
+    #  The build tree's engine stands in when none is installed.
+    CODE_RUNNERS["ECCE-QM"]["binaries"][1] = os.path.join(build, "src", "qm", "ecce-qm")
 
     failures = 0
     for fixture, code, atoms, expected in CASES:
@@ -986,7 +995,7 @@ def main():
         print("ok    %d route cards agree with Gaussian's own parser"
               % checked)
 
-    ran, ok, reason = dialog_smoke(args.verbose)
+    ran, ok, reason = dialog_smoke(args.verbose, build)
     if not ran:
         print("SKIP  report dialog construction (%s)" % reason)
     elif ok:

@@ -3774,6 +3774,7 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME verify
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify/run_tests.py
+                   --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/verify)
 
   add_test(NAME inputgen_titles
@@ -5141,7 +5142,8 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(filedsi_range PROPERTIES SKIP_RETURN_CODE 77)
 
   add_test(NAME filedsi
-           COMMAND ${PYTHON3_EXECUTABLE}
+           COMMAND ${CMAKE_COMMAND} -E env ECCE_TEST_BUILD=${CMAKE_BINARY_DIR}
+                   ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/run_tests.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi)
   set_tests_properties(filedsi PROPERTIES TIMEOUT 300)
@@ -5686,30 +5688,41 @@ if(PYTHON3_EXECUTABLE)
   endif()
   # #1091: counterpoise inputs, parser, and the water dimer run by ECCE-QM
   # (and ORCA when ECCE_ORCA names it); then through Launch.
+  #  --qm only when ecce-qm is built: given, a missing engine fails the test.
+  set(_cp_qm "")
+  if(ECCE_BUILD_QM)
+    set(_cp_qm --qm ${CMAKE_BINARY_DIR}/src/qm/ecce-qm)
+  endif()
   add_test(NAME counterpoise_input
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/counterpoise_test.py
-                   --offline --qm ${CMAKE_BINARY_DIR}/src/qm/ecce-qm
+                   --offline ${_cp_qm}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(counterpoise_input PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  #  Tests that run ecce-qm exist only when it is built, so that a missing
+  #  ecce-qm in a build that has it is a failure, not a skip (#1368).
+  if(ECCE_BUILD_QM)
   add_test(NAME launch_counterpoise
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/counterpoise_test.py
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_counterpoise PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  endif()
 
   add_test(NAME counterpoise_scan_input
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/counterpoise_scan_test.py --offline
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(counterpoise_scan_input PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+  if(ECCE_BUILD_QM)
   add_test(NAME launch_counterpoise_scan
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/counterpoise_scan_test.py
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_counterpoise_scan PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  endif()
 
   # #329: CP2K, silicon and a NiO+U optimisation, created and run through
   # Launch in a local data folder; skipped (77) without cp2k.psmp and mpirun.
@@ -5945,6 +5958,7 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(launch_nwchem_guess_central PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
   # #407: an ECCE-QM job's final orbitals as the guess of the next.
+  if(ECCE_BUILD_QM)
   add_test(NAME launch_ecceqm_guess
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/ecceqm_guess_test.py
@@ -5957,6 +5971,7 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR} --central
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_ecceqm_guess_central PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  endif()
 
   foreach(_code mopac cp2k qe)
     foreach(_mode local central)

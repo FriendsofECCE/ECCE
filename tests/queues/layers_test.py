@@ -23,6 +23,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+
+import buildtree  # noqa: E402
 SKIP = 77
 failures = []
 
@@ -69,12 +72,12 @@ def parse(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    buildtree.add_argument(ap)
     args = ap.parse_args()
+    args.build = buildtree.find(args.build)
     exe = os.path.join(args.build, "configdump")
     if not os.path.exists(exe):
-        print("SKIP  needs %s" % exe)
-        return SKIP
+        buildtree.missing("needs %s" % exe, status=SKIP)
 
     tmp = tempfile.mkdtemp(prefix="ecce-layers-")
     try:

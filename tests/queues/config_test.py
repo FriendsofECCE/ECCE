@@ -28,6 +28,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+
+import buildtree  # noqa: E402
 SKIP = 77
 
 failures = []
@@ -776,14 +779,14 @@ def escaping(home, user, tmp, script, encoder):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    buildtree.add_argument(ap)
     ap.add_argument("--processmachine",
                     help="test this processmachine instead (to see old bugs)")
     args = ap.parse_args()
+    args.build = buildtree.find(args.build)
     exe = os.path.join(args.build, "configdump")
     if not os.path.exists(exe):
-        print("SKIP  needs %s" % exe)
-        return SKIP
+        buildtree.missing("needs %s" % exe, status=SKIP)
 
     if not args.processmachine:
         precedence(args.build)
@@ -793,6 +796,8 @@ def main():
         moduleScript()
         explain(args.build)
     encoder = os.path.join(args.build, "pmform")
+    if buildtree.given():
+        check(os.path.exists(encoder), "%s is built" % encoder)
     processmachine(args.processmachine,
                    encoder if os.path.exists(encoder) else None)
     print("")

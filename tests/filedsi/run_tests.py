@@ -10,9 +10,10 @@ throwaway directory and checks metadata (the per-directory .ecce-meta
 sidecar), append and ranged reads, and that copy, move and remove carry
 the metadata with the resource.  No server of any kind is started.
 
-Links the static libraries of build-cmake (ECCE_TEST_BUILD overrides) and
-SKIPs when there is no build tree.  Exit status is 0 only if every check
-passed (or the suite was skipped).
+Links the static libraries of the build tree in ECCE_TEST_BUILD (ctest sets
+it); missing libraries there FAIL.  Run by hand without it, it falls back to
+build-cmake and SKIPs if that is not built.  Exit status is 0 only if every
+check passed (or the suite was skipped).
 """
 
 import os
@@ -24,7 +25,10 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(REPO, "build-cmake"))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+import buildtree  # noqa: E402
+
+BUILD = buildtree.find()
 LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "eccecipc", "ecceutil", "eccecomm", "eccercmd"]
 
@@ -226,9 +230,8 @@ def main():
     if not mime_ok:
         return 1
     if not all(os.path.exists(os.path.join(BUILD, "lib%s.a" % l)) for l in LIBS):
-        print("SKIP: no built static libraries in %s (set ECCE_TEST_BUILD)"
-              % BUILD)
-        return 0
+        buildtree.missing("no built static libraries in %s (set ECCE_TEST_BUILD)"
+                          % BUILD, status=0)
     state = tempfile.mkdtemp(prefix="filedsi.")
     try:
         env = dict(os.environ)

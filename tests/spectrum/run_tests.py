@@ -32,6 +32,9 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 
 import oracle  # noqa: E402
 
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import buildtree  # noqa: E402
+
 failures = 0
 
 
@@ -69,12 +72,16 @@ def main():
     keep = "-k" in sys.argv
     render = args[0] if args else os.path.join(ROOT, "build-cmake",
                                                "spectrum-render")
-    if not os.access(render, os.X_OK) or shutil.which("xvfb-run") is None:
-        print("SKIP: needs `ninja spectrum-render` (%s) and xvfb-run" % render)
+    if not os.access(render, os.X_OK):
+        buildtree.missing("needs `ninja spectrum-render` (%s)" % render,
+                          given=bool(args))
+    if shutil.which("xvfb-run") is None:
+        print("SKIP: needs xvfb-run")
         return 77
 
     #  Scratch lives in the build tree, never in /tmp.
-    scratch = os.path.join(ROOT, "build-cmake", "spectrum-test")
+    scratch = os.path.join(os.path.dirname(os.path.abspath(render)),
+                           "spectrum-test")
     os.makedirs(scratch, exist_ok=True)
     work = tempfile.mkdtemp(prefix="run-", dir=scratch)
     try:

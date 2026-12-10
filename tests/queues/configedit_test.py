@@ -31,6 +31,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+
+import buildtree  # noqa: E402
 SKIP = 77
 CPP_KEYS = ["shell", "sourcefile", "frontendmachine", "frontendbypass",
             "perlpath", "qmgrpath", "libpath", "xappspath", "noremoteaccess",
@@ -612,12 +615,12 @@ HOSTILE = "+ & = % \" $ \\ ' `x` $(id)"
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    buildtree.add_argument(ap)
     args = ap.parse_args()
+    args.build = buildtree.find(args.build)
     t = Tools(args.build)
     if not os.path.exists(t.edit) or not os.path.exists(t.dump):
-        print("SKIP  needs %s and %s" % (t.edit, t.dump))
-        return SKIP
+        buildtree.missing("needs %s and %s" % (t.edit, t.dump), status=SKIP)
     tmp = tempfile.mkdtemp(prefix="ecce-cfgedit-")
     try:
         w = World(os.path.join(tmp, "json"), t)

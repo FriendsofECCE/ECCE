@@ -57,10 +57,10 @@ def monitoring(s, name):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     gmx = shutil.which("gmx")
     if not gmx:
@@ -70,7 +70,7 @@ def main():
     harness.prerequisites(build, ())
     for exe in ("organizer", "ecce-terminate"):
         if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+            harness.buildtree.missing("%s is not built in %s" % (exe, build))
     import xdisplay
 
     s = harness.Session(build, "mdterminate", {"GROMACS": gmx}, local=True,

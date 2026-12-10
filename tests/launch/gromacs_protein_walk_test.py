@@ -41,12 +41,12 @@ def where(u):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--png")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--save-example", help="write the small files of the run here")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     gmx = shutil.which("gmx")
     if not gmx:
@@ -61,7 +61,7 @@ def main():
     exes = ("mdoptimize", "mddynamics", "gmxprepare", "builder", "organizer")
     for exe in exes:
         if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+            harness.buildtree.missing("%s is not built in %s" % (exe, build))
     import xdisplay
 
     s = harness.Session(build, "gmxwalk", {"GROMACS": gmx}, local=True,

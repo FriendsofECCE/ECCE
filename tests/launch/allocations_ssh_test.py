@@ -63,15 +63,15 @@ def rows(log, seen):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
     if not shutil.which("Xvfb"):
         harness.skip("Xvfb is not installed")
     harness.prerequisites(build, ())
     if not os.access(os.path.join(build, "organizer"), os.X_OK):
-        harness.skip("organizer is not built in %s" % build)
+        harness.buildtree.missing("organizer is not built in %s" % build)
     import xdisplay
 
     s = harness.Session(build, "allocssh", {}, local=True, keep=args.keep)

@@ -125,18 +125,18 @@ def waitAll(s, urls, t0):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--organizer", action="store_true")
     ap.add_argument("--png", help="keep the dialog's capture (needs --organizer)")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
     xtb = shutil.which("xtb")
     if not xtb:
         harness.skip("xtb is not installed")
     harness.prerequisites(build, ())
     if not os.path.exists(os.path.join(build, "ecce-batch-smiles")):
-        harness.skip("ecce-batch-smiles is not built")
+        harness.buildtree.missing("ecce-batch-smiles is not built")
     if args.organizer and not shutil.which("Xvfb"):
         harness.skip("Xvfb is not installed")
     s = harness.Session(build, "batchsmiles", {"xTB": xtb}, local=True, keep=args.keep)
