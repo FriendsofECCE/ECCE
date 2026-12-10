@@ -1235,6 +1235,9 @@ to the split question. Create keeps them all. Test `apps_dock_setup_open`.
 and `BoxAuto` is on, `ai.vina` prints `ai.vina warning [BoxAuto]: the search box
 has not been placed...`, shown in Verify. The Builder's Docking Box Around
 Selection sets it to 0. Not a gate; `vina.launchpp` still checks at Launch.
+Both say why the ligand is parked beside the receptor: set aside on purpose
+so the structures do not overlap, its present position meaningless, and Vina
+searching for it inside the box once one is placed (#1420).
 The Set-up area's Notes panel says the same thing without being asked, so a
 user who never presses Verify still sees it; `ECCE_CALCED_SCRIPT notes`
 reports that panel as `CALCED: notes shown=N text=...`.

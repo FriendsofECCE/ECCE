@@ -56,6 +56,17 @@ check(W not in ai("ES.Runtype.Vina.BoxUnplaced:\t0\n"), "flag cleared: no warnin
 check(W not in ai(""), "no flag: no warning")
 check(W not in ai("ES.Runtype.Vina.BoxUnplaced:\t1\nES.Runtype.Vina.BoxAuto:\t0\n"),
       "hand box: no warning")
+# #1420: the merged structure shows the ligand parked beside the receptor, and
+# the user's first reading is that the split went wrong.  Wherever the unplaced
+# box is announced, it has to say that the ligand was set aside on purpose,
+# that its position means nothing now, and that Vina will find it in the box.
+said = ai("ES.Runtype.Vina.BoxUnplaced:\t1\n")
+for phrase in ("on purpose", "means nothing", "searches for its position"):
+    check(phrase in said, "ai.vina explains the parked ligand (#1420): %r" % phrase)
+notes = src("src/apps/calced/CalcEd.C")
+for phrase in ("on purpose", "means nothing", "searches for ",
+               "its position inside the box"):
+    check(phrase in notes, "the Notes panel explains it too (#1420): %r" % phrase)
 setup = src("src/dsm/edsiimpl/DockSetupCalc.C")
 check('"ES.Runtype.Vina.BoxUnplaced"' in setup and 'np.setValue("1")' in setup,
       "set-up route stores the flag as 1")

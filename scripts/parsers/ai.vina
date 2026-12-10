@@ -296,10 +296,12 @@ sub VinaDeck {
   # clears it.  Verify says so at set-up, before Launch's own box check.
   if (&flag("ES.Runtype.Vina.BoxUnplaced", 0) && &flag("ES.Runtype.Vina.BoxAuto", 1)) {
     print STDERR "ai.vina warning [BoxAuto]: the search box has not been placed. " .
-        "It is built around the ligand, which was set beside the receptor, not " .
-        "in its binding site, so it may hold no receptor atoms. Select the " .
-        "binding-site residues in the Builder and use Tools > Docking Box " .
-        "Around Selection.\n";
+        "Docking set-up put the ligand clear of the receptor on purpose, so the " .
+        "two structures do not overlap: where it lies now means nothing, and " .
+        "Vina searches for its position inside the box. The box is built around " .
+        "the ligand there, not in a binding site, so it may hold no receptor " .
+        "atoms. Select the binding-site residues in the Builder and use Tools > " .
+        "Docking Box Around Selection.\n";
   }
   # vina.launchpp words its box warning differently for a hand-set box.
   push(@out, "#| BOX_AUTO=" . (&flag("ES.Runtype.Vina.BoxAuto", 1) ? 1 : 0));

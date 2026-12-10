@@ -2649,10 +2649,13 @@ void CalcEd::updateNotes()
     if (unplaced != NULL && unplaced->getValueAsString() == "1" &&
         (automatic == NULL || automatic->getValueAsString() != "0"))
       note += string(note.empty() ? "" : "\n") +
-          "The search box has not been placed. The automatic box follows the "
-          "ligand, which was put clear of the receptor, so it is not on a "
-          "binding site: select the binding-site residues in the Builder and "
-          "use Tools > Docking Box Around Selection.";
+          "The search box has not been placed. Docking set-up put the ligand "
+          "clear of the receptor on purpose, so the two structures do not "
+          "overlap: where it lies now means nothing, and Vina searches for "
+          "its position inside the box. The automatic box follows the ligand "
+          "there, so it is not on a binding site: select the binding-site "
+          "residues in the Builder and use Tools > Docking Box Around "
+          "Selection.";
   }
   if (p_codeName == "ECCE-QM" && p_GUIValues) {
     GUIValue *solv = p_GUIValues->get("ES.Theory.ECCEQM.Solvent");
