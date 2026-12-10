@@ -359,6 +359,9 @@ ChemDisplay::ChemDisplay()
 // <-- line ribbon
 // --> schematic
 	schematicUnitCylinder = NULL;
+	// A plain SoSFFloat member is not initialised; left as garbage it can equal
+	// the param's complexity, and setupSchematic would never build the cylinder.
+	schematicCylinderComplexity = -1.0f;
 	scvtx = NULL;
 	scnrm = NULL;
 	schematicTubeShapeSegments = 0;

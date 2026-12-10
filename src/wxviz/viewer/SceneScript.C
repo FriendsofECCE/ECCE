@@ -336,9 +336,11 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
     else if (rest == "charge4") type = AtomLabelsCmd::CHARGE4;
     else if (rest == "type") type = AtomLabelsCmd::TYPE;
     else if (rest != "none") return fail("labels: unknown type " + rest);
-    //  Labels apply to the selection if there is one; clear it first.
+    //  Labels apply to the selection if there is one; clear it first,
+    //  in the view as well.
     frag->m_atomHighLight.clear();
     frag->m_bondHighLight.clear();
+    p_viewer->getSel()->deselectAll();
     AtomLabelsCmd cmd("AtomLabel", p_sg);
     cmd.getParameter("type")->setInteger(type);
     cmd.execute();

@@ -9,6 +9,9 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 ## Entries
 
+- [A list cell longer than its column is fitted with a "+n" tail (#1418)](list-cell-fitted-to-its-column.md)
+- [ChemDisplay's cached SoSF members are not initialised; one compared before it was set left the Cartoon cylinder NULL (#1427)](chemdisplay-cached-fields-must-be-initialised-1427.md)
+- [m_atomHighLight is not what the view draws: every write to it must end in publishSelection() or selectCommand() (#1359)](highlight-is-not-the-drawn-selection-1359.md)
 - [A panel note is labelled lines with the detail in tooltips, and both need a script hook (#1417)](panel-notes-labelled-lines-and-tooltips.md)
 - [macOS: wx's automatic Window menu empties any menu titled "Window"; deleting a wx item from it raises an NSMenu exception (#1119)](macos-auto-window-menu-empties-our-window-menu.md)
 - [Unlit butane thumbnails have exactly three colours on white (#1103)](ensemble-thumbnail-colours.md)
@@ -65,6 +68,8 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [The wx3.2 AUI port lost the ewxAUI caption buttons; `EVT_CHILD_FOCUS` on Builder now triggers `receiveFocus()`](wx3-2-aui-port-dropped-the-custom.md)
 - [`SoWxRenderArea::renderCB` during a paint defers the redraw through `p_redrawPending`](sowxrenderarea-rendercb-silently-drops-a-redraw.md)
 - [A static `EVT_RADIOBOX` entry never reaches an `ewxRadioBox`'s panel; Bind on the widget (#81)](resolved-81-fixed-9a3004e-confirmed-live-2026.md)
+- [ChemDisplay's culling octree must be sized from residues too: Cartoon had an empty box and no residue labels (#1362)](octree-box-must-hold-residues-1362.md)
+- [Label colours live in every ChemColor node; a style with its own colour scheme has its own (#1357)](label-colour-is-per-chemcolor-node.md)
 - [ChemDisplay's `glPopAttrib` undoes what Coin's lazy element sent inside it; the first offscreen render drew an ESP surface unlit](chemdisplay-glpopattrib-undoes-lazy-element-sends.md)
 - [Ball and Stick spent most of its frame in the bond-cap test, O(atoms x bonds) (#224)](bond-cap-test-was-quadratic.md)
 - [The unit cell is drawn only while the Periodic Builder panel is open](unit-cell-drawn-only-by-the-periodic-builder.md)
@@ -133,10 +138,12 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Workflow table and boxes: one selection, multi-select (#951, #931)](workflow-table-and-boxes-one-selection-951.md)
 - [Context panel matched to its tree node by address; Make Workflow selects the step in the workflow view (#1010)](context-panel-node-pointer-and-make-workflow-selection-1010.md)
 - [The viewer's rotation row wraps: a box sizer squeezed the Y/Z spin controls to 0 px in a narrow viewer (#839)](viewer-rotation-row-wraps-when-the-viewer-is-narrow.md)
+- [The Builder's first layout runs at the viewer panel's construction size: at 20x20 the X rotation spinner got 20x1 px and GTK warned (#995)](builder-viewer-panel-first-layout-at-20x20-995.md)
 - [Select Protein / Select Ligand: one name-based residue rule in SGFragment (#967)](select-protein-ligand-one-residue-rule.md)
 - [CIF import: operations in-process, name-only via genmollat, warnings drained by the Builder (#358)](cif-import-builds-the-cell-and-warns-358.md)
 - [ECCE's tree-list control must not reuse wx 3.x class names: exit crash in libwx_gtk3u_core (#983)](treelistctrl-name-clash.md)
 - [wxGTK3: children reparented into a window whose size then never changes stay unallocated, blank though laid out (#983)](gtk-reparented-children-never-allocated.md)
+- [GTK3: a minimized window allocates nothing; Xvfb cannot minimize (#1339)](gtk-minimized-window-allocates-nothing-1339.md)
 - [A new tool tab is painted empty for about a dozen frames before its tool draws; freezing the main window in adopt() does not help (#1210)](tool-tab-drawn-empty-before-the-tool-1210.md)
 - [Depth cueing hazes into the background colour; perspective keeps its own angle; SyncToggle names its Builder (#1214)](depthcue-perspective-toggles-1214.md)
 - [A wxStaticText rewrapped from its own size events loops forever and hangs the tool (#1246)](statictext-rewrapped-from-its-own-size-event-loops-1246.md)

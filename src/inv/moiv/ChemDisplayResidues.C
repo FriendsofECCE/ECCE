@@ -3572,7 +3572,8 @@ void ChemDisplay::setupSchematic(SoGLRenderAction *action, SoState *&state,
 	//displayStyle = cdp->residueCylinderDisplayStyle.getValue();
 
 	schematicCylinderRadius = cdp->schematicCylinderRadius;
-	if (schematicCylinderComplexity != cdp->schematicCylinderComplexity)
+	if (schematicUnitCylinder == NULL ||
+		schematicCylinderComplexity != cdp->schematicCylinderComplexity)
 	{
 		schematicCylinderComplexity = cdp->schematicCylinderComplexity;
 		if (schematicUnitCylinder != NULL) delete schematicUnitCylinder;

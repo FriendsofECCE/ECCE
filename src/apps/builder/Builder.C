@@ -1150,7 +1150,13 @@ void Builder::createMenus()
 
 void Builder::createMainPanel()
 {
-  wxPanel * mainPanel = new wxPanel(this, wxID_ANY);
+  // At the frame's size, not wx's 20x20 default: the raise in setContext
+  // maps the frame before AUI lays the panes out, and a 20x20 layout let the
+  // rotation row's wrap sizer give the X spin control 20x1 px, which GTK3
+  // reports as "for_size smaller than min-size" (#995).
+  wxSize start = GetClientSize();
+  start.IncTo(wxSize(400, 300));
+  wxPanel * mainPanel = new wxPanel(this, wxID_ANY, wxDefaultPosition, start);
   p_mainSizer = new wxBoxSizer(wxVERTICAL);
   mainPanel->SetSizer(p_mainSizer);
 
@@ -9456,8 +9462,10 @@ bool Builder::createSolventSoluteStyles(SGFragment& frag)
       //execute(cmd);
       cmd->execute();
       delete wire;
+      //  The highlight was only the style commands' argument.
       frag.m_atomHighLight.clear();
       frag.m_bondHighLight.clear();
+      publishSelection();
    } else {
 
       /*

@@ -3938,6 +3938,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/render_alpha_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_render_alpha PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
+  # #1427: Cartoon chosen a second time must not crash the Builder.
+  add_test(NAME apps_cartoon_twice
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/cartoon_twice_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_cartoon_twice PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
   # A Builder is marked modified only by its own edits, not by another
   # tab's load (#1307).
   add_test(NAME apps_builder_dirty_scope
@@ -4176,6 +4184,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/refresh_after_viewer_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_refresh_after_viewer PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # The desk is drawn after a minimize and restore (#1339).
+  add_test(NAME apps_desk_restore
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/desk_restore_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_desk_restore PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # dialoginfo names an open modal dialog, the .xyz units prompt (#1132).
   add_test(NAME apps_dialoginfo_modal
@@ -5046,6 +5061,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/pbc_ux_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_pbc_ux PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # No GTK "for_size smaller than min-size" warning from a spin control
+  # squeezed to 1 px while the Builder opens and the PBC panes are used (#995).
+  add_test(NAME apps_spin_width
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/spin_width_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_spin_width PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
   # Builder scene-script photo hooks (#860): measure labels and no selection,
@@ -6165,6 +6189,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_select_within PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # Every script selection is drawn as well as stored (#1359).
+  add_test(NAME apps_builder_selection_drawn
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_selection_drawn_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_selection_drawn PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   add_test(NAME apps_builder_import_pdb
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_import_pdb_test.py
@@ -6914,6 +6945,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_pocket_picker PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
+  # #1357: residue labels must be dark on the white background.
+  add_test(NAME apps_residue_label_colour
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/residue_label_colour_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_residue_label_colour PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
   # #1351: the receptor surface, compared as rendered pixels.
   add_test(NAME apps_receptor_surface

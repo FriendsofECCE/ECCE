@@ -59,6 +59,15 @@ Builder and Viewer runs the script when it opens, so a test can rewrite the
 file between `start` commands and give each tab its own steps (the
 Viewer-tab close test in `tests/apps/one_process_test.py --panels-only`).
 
+## Reading the selection (#1359)
+
+`ECCE_BUILDER_SCRIPT` command `selection` prints
+`BUILDER: selection atoms=N bonds=M drawn=D`: `atoms`/`bonds` are what the
+next command (Delete, Copy, a style, the docking box) acts on, `drawn` is
+the number of atoms the 3-D view shows selected (the Open Inventor
+selection). After any selecting step the two atom counts must agree; a
+`drawn` that differs means a selection the user cannot see.
+
 ## Select heteroatoms (#1244)
 
 Builder `Edit > Select Heteroatoms (not protein)` selects every atom outside
@@ -646,12 +655,19 @@ ctests, `apps_organizer_one_process_tabs1`..`6`, each under 30 min;
 `ECCE_TABS_PART=N` runs group N alone and each step prints `time <step> N s`.
 
 Desk (#1237, `ECCE_TEST_ORGANIZER`): `desk` answers `desk WxH shown=0|1
-splitter=WxH sel=<tool-tab notebook selection or none> pages=N chain=<classes up
-to the top level, "(hidden)" after a hidden one>`. While a tool tab is on top
+splitter=WxH sel=<tool-tab notebook selection or none> pages=N alloc=WxH
+px=b<black>/d<top colour> node=<URL the desk shows> chain=<classes up to the top level, "(hidden)" after a
+hidden one>`; `alloc` is the desk's GTK allocation and `px` the per mille of
+black pixels and of the most common colour in the desk as the X server shows it
+(a desk that drew nothing is one colour, d near 1000). While a tool tab is on top
 the desk is rightly hidden (shown=0, sel = that tab). Once the last tool tab has
 closed it must say sel=0, shown=1, pages=1 and no hidden window;
 `tests/apps/refresh_after_viewer_test.py` (ctest `apps_refresh_after_viewer`,
-opens real Viewer and Editor tabs) checks that.
+opens real Viewer and Editor tabs) checks that. After a minimize and restore
+(#1339) the desk must be drawn again: `tests/apps/desk_restore_test.py` (ctest
+`apps_desk_restore`) minimizes by unmapping the main window from a second X
+client, as a window manager does (Xvfb has none, so `Iconize` does nothing
+there), and `mainwindow` then says `iconized=1`.
 
 Release round (#1279): `tests/releaseround/run_round.py [--only W1,...]
 [--keep] [--allow-missing-codes]` runs the release workflow scripts W1-W6 headlessly through the
@@ -749,7 +765,7 @@ the tool's **Window > Move to Tabs** puts it back. With
 `ECCE_ONE_PROCESS=0` every tool opens in a window whatever the setting. Test
 hooks: `tabs` (tabs, `*` = active, tools in windows, the menu bar's menus;
 `tabs dots` also appends each tab's painted dot colour as `dots=0:#3060B0 ...`),
-`launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 title=...`, the atoms its scene draws and whether the structure has a cell; `not a Builder tab` otherwise), `tab N` (selects tab N by code), `tabclick N` (presses tab N's caption with mouse events, as a click does; answers `selected=<i>`; during a launch the tab bar and the other tabs stay usable, only the launching tab is blocked, and its Close is refused until the launch ends), `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ...`, or `host=none`
+`launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 title=...`, the atoms its scene draws and whether the structure has a cell; `not a Builder tab` otherwise), `tab N` (selects tab N by code), `tabclick N` (presses tab N's caption with mouse events, as a click does; answers `selected=<i>`; during a launch the tab bar and the other tabs stay usable, only the launching tab is blocked, and its Close is refused until the launch ends), `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ... iconized=0|1 xid=0x...` (its X window), or `host=none`
 when the Organizer is its own window), `menu exit|about|preferences|minimize|<id>` and `hostclose` (a menu command, or the window
 manager's close, on the main window; queued, answer the questions with `answer`; Quit, Preferences and About always reach the Organizer, also from a tool tab; a logged error never opens a modal box: a tool tab's goes to its log panel, others to a non-modal box on the main window, and with `ECCE_TEST_ORGANIZER` every log message is also on stderr), `windowmenu [N]` (the **Window** menu every bar has while hosted, `0:Organizer* 1:Viewer`; N chooses that entry and switches the tab; the main window's title then reads "ECCE Organizer <ver> - <tab>"; on macOS this menu has its own Minimize (Cmd-M; hook `menu minimize`) but no Zoom item or window list, since wx's automatic Window menu is off in one-program mode; `ECCE_DEBUG_MENUS=1` logs every menu-bar swap on stderr), `tabtips` (each tab's tooltip, `0:|1:(HOME)/proj/calc – Viewer|`; the Organizer's is empty; tab labels are the tool's name only), `nexttab` / `prevtab` (Window > Next Tab / Previous Tab, wrapping; answers the selected index), `tabkey next|prev|pgdn|pgup` (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn, Ctrl+PgUp as the key hook gets them; answers the selected index; steps less than 400 ms after the previous one only move a pending target, selected 150 ms after the last, #1267), `tabsteps N` (N Next Tab steps in a row; answers `selected=<i> selects=<tabs drawn>`), `windowitems` (every Window menu item in order: `Next Tab[Ctrl+PgDn]|Previous Tab[Ctrl+PgUp]|-|` on Linux (Ctrl+Tab on Windows, Cmd+Shift+] on macOS) then `Organizer|Viewer – (HOME)/proj/calc*|`, `-` a separator, `*` the active tab; starting a Builder, Viewer, Calculation Editor or Launcher for a calculation that already has that tool's tab selects that tab instead of opening another), `orgwindow prefs|find|props URL` then `orgwindowinfo` (the Organizer's modeless windows sit on the main window: `transient=host inside=1 mapped=1`), `layout show|normal|small|wide|windowed|KEY=tab|window`
 (prints `preset=... rows=builder:tab,...`), `tabmenu N` (the tab's
@@ -1349,6 +1365,12 @@ the table: the run has not finished, it failed or was stopped, or it finished
 with none. `poses status` prints `members=<n> reason=<that line>` (reason empty
 when there are members). `tests/apps/poses_empty_test.py` opens a Vina calculation
 without results in each stored run state and checks `poses status`.
+The Contacts cell is cut to the width the column has now and ends with
+`+<n>` for the residues it left out, so the column never breaks a residue
+name and always says that the list goes on (#1418); the cell's tooltip has
+the whole list. Dragging the column wider re-fits every cell, and the width
+is kept for the rest of the session. `poses contactcells` prints
+`col=<px> ; <rank> <cell as drawn> ; ...`.
 The Vina Poses table has two more columns (#1294). `poses rmsdinfo` prints
 `reference=yes|no why=<reason> heavy=<n> pose1=<value> ; <rank> <value> ...`:
 the heavy-atom RMSD to the input structure, measured IN PLACE (no fit; atom

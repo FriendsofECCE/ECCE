@@ -179,7 +179,7 @@ def main():
                   % (i, want, got.group(0) if got else "no pages field"))
     for i, d in enumerate(desks):
         print("  | desk %d: %s" % (i, d[:300]))
-        m = re.match(r"desk (\d+)x(\d+) shown=(\d) splitter=(\d+)x(\d+) sel=(\S+) pages=(\d+) chain=(.*)", d)
+        m = re.match(r"desk (\d+)x(\d+) shown=(\d) splitter=(\d+)x(\d+) sel=(\S+) pages=(\d+) .*?chain=(.*)", d)
         if not m:
             check(False, "desk reply %d parses: %s" % (i, d[:200]))
             continue
