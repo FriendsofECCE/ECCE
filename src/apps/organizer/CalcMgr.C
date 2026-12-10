@@ -2266,7 +2266,10 @@ void CalcMgr::runTestCommand(const string& line)
         o << "desk " << d.x << "x" << d.y << " shown=" << desk->IsShownOnScreen()
           << " splitter=" << sp.x << "x" << sp.y << " sel=";
         if (nb && nb->GetSelection() != wxNOT_FOUND) o << nb->GetSelection(); else o << "none";
-        o << " pages=" << (nb ? (int)nb->GetPageCount() : 0) << " chain=" << deskChain(desk);
+        o << " pages=" << (nb ? (int)nb->GetPageCount() : 0) << " "
+          << ToolTabs::screenState(desk).utf8_str()
+          << " node=" << (p_panelNode ? p_panelNode->getUrl().toString() : string("none"))
+          << " chain=" << deskChain(desk);
         outcome = o.str();
       }
     } else if (command == "refreshtimes") {
@@ -5036,6 +5039,9 @@ void CalcMgr::setContextPanel()
     if (!desk || !p_splitterWindow) return;
     p_splitterWindow->SizeWindows();
     desk->Layout();
+    // A desk built while the window was minimized has no GTK allocation
+    // yet; give it one now rather than wait for an idle pass (#1339).
+    ToolTabs::allocate(p_splitterWindow);
     desk->Refresh();
     const wxSize d = desk->GetSize(), sp = p_splitterWindow->GetClientSize();
     if (d.x < sp.x / 4 || d.y < sp.y / 2 || !desk->IsShownOnScreen()) {

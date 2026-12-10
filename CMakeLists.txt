@@ -4185,6 +4185,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_refresh_after_viewer PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The desk is drawn after a minimize and restore (#1339).
+  add_test(NAME apps_desk_restore
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/desk_restore_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_desk_restore PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # dialoginfo names an open modal dialog, the .xyz units prompt (#1132).
   add_test(NAME apps_dialoginfo_modal
            COMMAND ${PYTHON3_EXECUTABLE}

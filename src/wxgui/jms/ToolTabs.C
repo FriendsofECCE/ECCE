@@ -44,6 +44,9 @@
 
 #ifdef __WXGTK__
 #include <gtk/gtk.h>
+#ifdef GDK_WINDOWING_X11
+#include <gdk/gdkx.h>
+#endif
 #endif
 
 #include "util/MqttLink.H"
@@ -1049,6 +1052,34 @@ void ToolTabs::setHost(wxFrame *host)
   sizer->Add(s_book, 1, wxEXPAND);
   host->SetSizer(sizer);
   routeMenus(host);
+  // GTK allocates nothing while the window is minimized, and the idle pass
+  // that sizes never-allocated widgets only runs when some later event comes:
+  // a panel rebuilt meanwhile could stay blank after a restore (#1339). Size
+  // the page on view again when the window comes back.
+  auto restored = [host]() {
+    host->CallAfter([]() {
+      if (!s_book || s_book->GetSelection() == wxNOT_FOUND) return;
+      wxWindow *page = s_book->GetPage(s_book->GetSelection());
+      page->Layout();
+      std::function<void(wxWindow*)> resize = [&resize](wxWindow *w) {
+        if (wxSplitterWindow *sp = wxDynamicCast(w, wxSplitterWindow)) sp->SizeWindows();
+        for (wxWindow *c : w->GetChildren())
+          if (!c->IsTopLevel() && c->IsShown()) resize(c);
+      };
+      resize(page);
+      ToolTabs::allocate(page);
+      allocateNeverSized(page);
+      page->Refresh();
+    });
+  };
+  host->Bind(wxEVT_ICONIZE, [restored](wxIconizeEvent& ev) {
+    if (!ev.IsIconized()) restored();
+    ev.Skip();
+  });
+  host->Bind(wxEVT_MAXIMIZE, [restored](wxMaximizeEvent& ev) {
+    restored();
+    ev.Skip();
+  });
   // The notebook goes with the host; nothing may reach it afterwards.
   host->Bind(wxEVT_DESTROY, [host](wxWindowDestroyEvent& ev) {
     if (ev.GetEventObject() == host) {
@@ -1681,14 +1712,16 @@ public:
 };
 PaintLog *s_paintLog = 0;
 
-// The host's client area as the X server holds it: per mille of black
-// pixels and of the most common colour (a blank window is one colour).
-wxString screenStats()
+// A window's (default: the host's) client area as the X server holds it:
+// per mille of black pixels and of the most common colour (a blank window
+// is one colour).
+wxString screenStats(wxWindow *w = 0)
 {
-  if (!s_hostFrame) return "none";
-  wxSize sz = s_hostFrame->GetClientSize();
+  if (!w) w = s_hostFrame;
+  if (!w) return "none";
+  wxSize sz = w->GetClientSize();
   if (sz.x <= 0 || sz.y <= 0) return "none";
-  wxPoint org = s_hostFrame->ClientToScreen(wxPoint(0, 0));
+  wxPoint org = w->ClientToScreen(wxPoint(0, 0));
 #ifdef __WXGTK__
   // XGetImage of the root window: what the X server shows. A wxScreenDC
   // blit on GTK3 does not read the screen back.
@@ -1758,6 +1791,20 @@ public:
   bool was = true;
 };
 GreyLog *s_greyLog = 0;
+}
+
+wxString ToolTabs::screenState(wxWindow *w)
+{
+  if (!w) return "none";
+  wxString alloc = "none";
+#ifdef __WXGTK__
+  if (GtkWidget *wd = w->m_widget) {
+    GtkAllocation a;
+    gtk_widget_get_allocation(wd, &a);
+    alloc = wxString::Format("%dx%d", a.width, a.height);
+  }
+#endif
+  return "alloc=" + alloc + " px=" + screenStats(w);
 }
 
 namespace {
@@ -1948,11 +1995,21 @@ bool ToolTabs::testCommand(const wxString& cmd, const wxString& arg,
     if (GtkWidget *gw = (GtkWidget*)m->tool->GetHandle())
       mapped = gtk_widget_get_mapped(gw);
 #endif
+    // The host's X window, for a test that unmaps and maps it as a window
+    // manager's minimize and restore do (Xvfb has no window manager).
+    unsigned long xid = 0;
+#if defined(__WXGTK__) && defined(GDK_WINDOWING_X11)
+    if (GtkWidget *hw = (GtkWidget*)s_hostFrame->GetHandle())
+      if (GdkWindow *gw = gtk_widget_get_window(hw))
+        if (GDK_IS_X11_WINDOW(gw)) xid = gdk_x11_window_get_xid(gw);
+#endif
     outcome = wxString::Format(
-        "host=%s organizer=%s mapped=%d tabs=%d title=%s topwindow=%s",
+        "host=%s organizer=%s mapped=%d tabs=%d title=%s topwindow=%s "
+        "iconized=%d xid=0x%lx",
         s_hostFrame->GetClassInfo()->GetClassName(),
         m->tool->IsShown() ? "shown" : "hidden", (int)mapped,
-        (int)s_book->GetPageCount(), s_hostFrame->GetTitle(), topName);
+        (int)s_book->GetPageCount(), s_hostFrame->GetTitle(), topName,
+        (int)s_hostFrame->IsIconized(), xid);
   } else if (cmd == "paintlog") {
     // "paintlog on" starts a fresh log; "paintlog" reports it.
     if (arg == "on" || arg == "on pixels") {
