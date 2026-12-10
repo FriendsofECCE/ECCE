@@ -9,6 +9,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 ## Entries
 
+- [ChemDisplay's cached SoSF members are not initialised; one compared before it was set left the Cartoon cylinder NULL (#1427)](chemdisplay-cached-fields-must-be-initialised-1427.md)
 - [A panel note is labelled lines with the detail in tooltips, and both need a script hook (#1417)](panel-notes-labelled-lines-and-tooltips.md)
 - [macOS: wx's automatic Window menu empties any menu titled "Window"; deleting a wx item from it raises an NSMenu exception (#1119)](macos-auto-window-menu-empties-our-window-menu.md)
 - [Unlit butane thumbnails have exactly three colours on white (#1103)](ensemble-thumbnail-colours.md)

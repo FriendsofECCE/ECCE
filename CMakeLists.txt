@@ -6901,6 +6901,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_pocket_picker PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 
+  # #1427: Cartoon chosen a second time must not crash the Builder.
+  add_test(NAME apps_cartoon_twice
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/cartoon_twice_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_cartoon_twice PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+
   # #1351: the receptor surface, compared as rendered pixels.
   add_test(NAME apps_receptor_surface
            COMMAND ${PYTHON3_EXECUTABLE}
