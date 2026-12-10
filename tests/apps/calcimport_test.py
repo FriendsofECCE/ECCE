@@ -121,8 +121,10 @@ def check(display, name, expected):
     authPath = fixture.authFile(
         os.path.join(fixture.stateHome(), ".ECCE", "auth.pipe"),
         user=fixture.realUser())
+    # An upper bound: the Organizer exits once the job store has ended
+    # (the hook waits up to 600 s for it, #1364).
     result = apps.run(display, "organizer", args=("-pipe", authPath),
-                      windowTimeout=60, settle=90)
+                      windowTimeout=60, settle=660)
     log = result.log or ""
     done = re.search(r"ECCE_TEST_CALCIMPORT: (\w+), code (\S+): (.*)", log)
     if result.crashed:
