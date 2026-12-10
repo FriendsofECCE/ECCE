@@ -1164,9 +1164,12 @@ void Builder::runBuilderScript(const std::string& file)
           }
         fprintf(stderr, "BUILDER: atomstyles%s\n", out.c_str());
       } else if (w[0] == "selection" && frag) {
-        fprintf(stderr, "BUILDER: selection atoms=%d bonds=%d\n",
+        //  drawn= is what the view shows (the Open Inventor selection);
+        //  atoms= is what the next command acts on. They must agree.
+        fprintf(stderr, "BUILDER: selection atoms=%d bonds=%d drawn=%d\n",
                 (int)frag->m_atomHighLight.size(),
-                (int)frag->m_bondHighLight.size());
+                (int)frag->m_bondHighLight.size(),
+                p_viewer->getSel()->countSelectedAtoms(frag));
       } else if (w[0] == "bondorders" && frag) {
         //  Each bond between real atoms: its stored order and the type
         //  the display draws it as.

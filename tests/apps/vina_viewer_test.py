@@ -276,6 +276,7 @@ def main():
              "poses pocket off",
              "poses pocket on",
              "wait 3000",
+             "selection",
              "poses info",
              "poses note",
              "poses ligand",
@@ -324,6 +325,12 @@ def main():
             fit = re.search(r"fit=([\d.]+)", infos[-1])
             check(bool(fit) and 0 < float(fit.group(1)) < 60,
                   "pocket view framed: %s A across" % (fit.group(1) if fit else "absent"))
+        # The pocket view uses the selection to style its atoms; what it
+        # leaves must be what the view draws (#1359).
+        sel = re.search(r"BUILDER: selection atoms=(\d+) bonds=\d+ drawn=(\d+)", text)
+        check(bool(sel) and sel.group(1) == sel.group(2),
+              "after the pocket view the selection is drawn: atoms/drawn %s" % (
+                  "/".join(sel.groups()) if sel else "absent"))
         lig = re.findall(r"poses ligand: (.*)", text)
         check(bool(lig) and lig[-1] == "atoms=%s route=stored field" % ligand,
               "the panel's ligand is the stored Ligand atoms field: " + str(lig))
