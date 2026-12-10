@@ -647,7 +647,7 @@ ctests, `apps_organizer_one_process_tabs1`..`6`, each under 30 min;
 
 Desk (#1237, `ECCE_TEST_ORGANIZER`): `desk` answers `desk WxH shown=0|1
 splitter=WxH sel=<tool-tab notebook selection or none> pages=N alloc=WxH
-px=b<black>/d<top colour> chain=<classes up to the top level, "(hidden)" after a
+px=b<black>/d<top colour> node=<URL the desk shows> chain=<classes up to the top level, "(hidden)" after a
 hidden one>`; `alloc` is the desk's GTK allocation and `px` the per mille of
 black pixels and of the most common colour in the desk as the X server shows it
 (a desk that drew nothing is one colour, d near 1000). While a tool tab is on top

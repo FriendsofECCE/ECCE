@@ -2267,7 +2267,9 @@ void CalcMgr::runTestCommand(const string& line)
           << " splitter=" << sp.x << "x" << sp.y << " sel=";
         if (nb && nb->GetSelection() != wxNOT_FOUND) o << nb->GetSelection(); else o << "none";
         o << " pages=" << (nb ? (int)nb->GetPageCount() : 0) << " "
-          << ToolTabs::screenState(desk).utf8_str() << " chain=" << deskChain(desk);
+          << ToolTabs::screenState(desk).utf8_str()
+          << " node=" << (p_panelNode ? p_panelNode->getUrl().toString() : string("none"))
+          << " chain=" << deskChain(desk);
         outcome = o.str();
       }
     } else if (command == "refreshtimes") {

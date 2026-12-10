@@ -12,6 +12,10 @@ what a window manager does on minimize and restore instead: another X client
 unmaps the main window and later maps it again. GTK takes an unmap it did not
 ask for as iconified, so wx sees the same iconize events as on a desktop;
 `mainwindow` must say iconized=1 in between.
+
+Each command's reply is awaited, and a failed one fails the test; the change
+must be seen while the window is still minimized (the state notice applied,
+the folder reloaded, `desk` naming the new node) before it is restored.
 """
 
 import ctypes
@@ -128,59 +132,142 @@ def main():
     cmds = os.path.join(work, "restore.commands")
     open(cmds, "w").write("")
     host = {}
+    state = {"sent": 0}
 
-    def send(line, wait):
+    def ask(line, timeout=30):
+        """Send a command and wait for its reply; None on a timeout."""
+        name = line.split(" ", 1)[0]
+        tag = "ECCE_TEST_ORGANIZER: %s: " % line
+        before = display_.appLog().count(tag)
         with open(cmds, "a") as f:
             f.write(line + "\n")
-        time.sleep(wait)
+        end = time.time() + timeout
+        while time.time() < end:
+            log = display_.appLog()
+            if log.count(tag) > before:
+                return log.rsplit(tag, 1)[1].split("\n", 1)[0]
+            time.sleep(0.3)
+        check(False, "%s answered within %d s" % (name, timeout))
+        return None
+
+    def must(line, want="ok"):
+        got = ask(line)
+        check(got == want, "%s: %s" % (line.split(" ", 1)[0], got))
+        return got == want
+
+    def until(line, test, what, timeout=30):
+        end = time.time() + timeout
+        got = None
+        while time.time() < end:
+            got = ask(line)
+            if got is not None and test(got):
+                check(True, what)
+                return got
+            time.sleep(0.5)
+        check(False, "%s (last: %s)" % (what, got))
+        return got
+
+    def minimized(why):
+        got = ask("mainwindow")
+        check(got is not None and " iconized=1 " in got,
+              "still minimized %s: %s" % (why, (got or "")[:160]))
+
+    def deskNode(url, why):
+        until("desk", lambda d: " node=" in d and
+              d.split(" node=", 1)[1].split(" ", 1)[0].rstrip("/") == url.rstrip("/"),
+              "desk rebuilt for %s while minimized (%s)" % (url.rsplit("/", 1)[-1], why))
+
+    def onScreen(what):
+        """After a restore: the desk has its size, a GTK allocation and pixels."""
+        d = ask("desk")
+        m = re.match(r"desk (\d+)x(\d+) shown=(\d) splitter=(\d+)x(\d+) .*"
+                     r"alloc=(\d+)x(\d+) px=b(\d+)/d(\d+)", d or "")
+        if not m:
+            check(False, "desk reply parses (%s): %s" % (what, (d or "")[:200]))
+            return
+        print("  | desk %s: %s" % (what, d[:300]), flush=True)
+        w, h, shown, sw, sh, aw, ah, black, top = (int(m.group(k)) for k in range(1, 10))
+        check(shown == 1 and w * 2 >= sw and h * 2 >= sh,
+              "desk %s: shown, %dx%d in the splitter %dx%d" % (what, w, h, sw, sh))
+        check((aw, ah) == (w, h),
+              "desk %s: GTK allocation %dx%d is its size %dx%d" % (what, aw, ah, w, h))
+        # A filled desk has labels, fields and an image; a blank one is the
+        # page's background colour alone, or black where nothing is mapped.
+        check(top < 950 and black < 900,
+              "desk %s: drawn on screen (top colour %d, black %d per mille)"
+              % (what, top, black))
+
+    display_ = None
 
     def drive(display):
+        nonlocal display_
+        display_ = display
         time.sleep(15)
-        send("select " + b, 4)
-        send("desk", 2)
+        if not must("select " + b):
+            return
+        time.sleep(2)
+        onScreen("before minimizing")
         wid = mainWindow(display)
         host["wid"] = wid
+        check(bool(wid), "found the main window (%s)" % wid)
         if not wid:
             return
+        got = ask("mainwindow")
+        xid = re.search(r"xid=(0x[0-9a-f]+)", got or "")
+        check(xid is not None and int(xid.group(1), 16) == int(wid, 16),
+              "the window to unmap is the main window: " + (got or "")[:200])
         wm = WindowManager(display)
         try:
             # 1: a new desk is built while the window is off screen.
             wm.iconify(int(wid, 16))
-            time.sleep(2)
-            send("mainwindow", 2)
-            send("select " + a, 5)
+            until("mainwindow", lambda r: " iconized=1 " in r, "unmapped, the window is iconized")
+            must("select " + a)
+            deskNode(a, "new desk")
+            minimized("after the new desk")
             wm.restore(int(wid, 16))
-            time.sleep(4)
-            send("mainwindow", 2)
-            send("desk", 2)
+            until("mainwindow", lambda r: " iconized=0 " in r, "mapped again, it is not")
+            time.sleep(2)
+            onScreen("after a new desk while minimized")
             # 2: the selected calculation's state changes while off screen
             # (a job monitor's notice), the desk refreshes in place.
             wm.iconify(int(wid, 16))
-            time.sleep(2)
-            send("setstate " + a + " completed", 5)
+            until("mainwindow", lambda r: " iconized=1 " in r, "iconized again (2)")
+            ask("counts")
+            must("setstate " + a + " completed")
+            until("counts", lambda r: re.search(r"applied=[1-9]", r) is not None,
+                  "the state notice was applied while minimized")
+            check(ask("state " + a) == "completed", "the state is completed")
+            minimized("after the state change")
             wm.restore(int(wid, 16))
-            time.sleep(4)
-            send("desk", 2)
+            until("mainwindow", lambda r: " iconized=0 " in r, "mapped again (2)")
+            time.sleep(2)
+            onScreen("after a refresh while minimized")
             # 3: the project is selected and a new calculation appears in it
             # while off screen, as ecce-launch makes one: the folder reloads.
-            send("select " + proj, 5)
-            send("autoreloads", 1)
-            wm.iconify(int(wid, 16))
+            must("select " + proj)
             time.sleep(2)
+            n0 = ask("autoreloads")
+            wm.iconify(int(wid, 16))
+            until("mainwindow", lambda r: " iconized=1 " in r, "iconized again (3)")
             shutil.copytree(LIF, os.path.join(project, "LiF-2"), symlinks=True)
-            time.sleep(8)
-            send("autoreloads", 1)
-            send("desk", 2)
+            until("autoreloads", lambda r: r.isdigit() and n0 is not None and n0.isdigit()
+                  and int(r) > int(n0), "the project reloaded while minimized")
+            deskNode(proj, "project reload")
+            minimized("after the reload")
             wm.restore(int(wid, 16))
-            time.sleep(4)
-            send("desk", 2)
+            until("mainwindow", lambda r: " iconized=0 " in r, "mapped again (3)")
+            time.sleep(2)
+            onScreen("after the project reloaded while minimized")
             # 4: restored and enlarged at once, as a maximize from the dock.
             wm.iconify(int(wid, 16))
-            time.sleep(2)
-            send("select " + b, 5)
+            until("mainwindow", lambda r: " iconized=1 " in r, "iconized again (4)")
+            must("select " + b)
+            deskNode(b, "before an enlarging restore")
+            minimized("before the enlarging restore")
             wm.restore(int(wid, 16), (1200, 900))
-            time.sleep(4)
-            send("desk", 2)
+            until("mainwindow", lambda r: " iconized=0 " in r, "mapped again (4)")
+            time.sleep(2)
+            onScreen("after a restore that enlarged the window")
         finally:
             wm.close()
 
@@ -203,53 +290,7 @@ def main():
           and result.returncode not in (-6, -11),
           "the Organizer did not crash (returncode %s)" % result.returncode,
           log[-2000:])
-    check(bool(host.get("wid")), "found the main window (%s)" % host.get("wid"))
-    for l in log.splitlines():
-        if "ECCE_TEST_ORGANIZER: " in l or "ORGANIZER: desk panel" in l:
-            print("  | " + l[:500])
-    mains = [l.split("ECCE_TEST_ORGANIZER: mainwindow: ", 1)[1] for l in log.splitlines()
-             if "ECCE_TEST_ORGANIZER: mainwindow: " in l]
-    desks = [l.split("ECCE_TEST_ORGANIZER: desk: ", 1)[1] for l in log.splitlines()
-             if "ECCE_TEST_ORGANIZER: desk: " in l]
-    check(len(mains) == 2, "two mainwindow replies (%d)" % len(mains), log[-3000:])
-    if mains and host.get("wid"):
-        xid = re.search(r"xid=(0x[0-9a-f]+)", mains[0])
-        check(xid is not None and int(xid.group(1), 16) == int(host["wid"], 16),
-              "the window unmapped is the main window (%s)" % mains[0][:200])
-        check(" iconized=1 " in mains[0], "unmapped, the main window is iconized: "
-              + mains[0][:200])
-    if len(mains) == 2:
-        check(" iconized=0 " in mains[1], "mapped again, it is not: " + mains[1][:200])
-    reloads = [l.split("ECCE_TEST_ORGANIZER: autoreloads: ", 1)[1].strip()
-               for l in log.splitlines() if "ECCE_TEST_ORGANIZER: autoreloads: " in l]
-    check(len(reloads) == 2 and reloads[1].isdigit() and reloads[0].isdigit()
-          and int(reloads[1]) > int(reloads[0]),
-          "the project reloaded while minimized (%s)" % reloads)
-    whats = ("before minimizing", "after a new desk while minimized",
-             "after a refresh while minimized", None,
-             "after the project reloaded while minimized",
-             "after a restore that enlarged the window")
-    check(len(desks) == len(whats), "%d desk replies (%d)" % (len(whats), len(desks)),
-          log[-3000:])
-    for i, d in enumerate(desks):
-        what = whats[i] if i < len(whats) else "extra"
-        if what is None:
-            continue   # asked while minimized, for the log
-        m = re.match(r"desk (\d+)x(\d+) shown=(\d) splitter=(\d+)x(\d+) .*"
-                     r"alloc=(\d+)x(\d+) px=b(\d+)/d(\d+)", d)
-        if not m:
-            check(False, "desk reply %d parses: %s" % (i, d[:200]))
-            continue
-        w, h, shown, sw, sh, aw, ah, black, top = (int(m.group(k)) for k in range(1, 10))
-        check(shown == 1 and w * 2 >= sw and h * 2 >= sh,
-              "desk %s: shown, %dx%d in the splitter %dx%d" % (what, w, h, sw, sh))
-        check((aw, ah) == (w, h),
-              "desk %s: GTK allocation %dx%d is its size %dx%d" % (what, aw, ah, w, h))
-        # A filled desk has labels, fields and an image; a blank one is the
-        # page's background colour alone, or black where nothing is mapped.
-        check(top < 950 and black < 900,
-              "desk %s: drawn on screen (top colour %d, black %d per mille)"
-              % (what, top, black))
+    check(display_ is not None, "the commands ran")
     shutil.rmtree(work, ignore_errors=True)
     print("FAILED: " + ", ".join(failures) if failures else "PASSED")
     return 1 if failures else 0
