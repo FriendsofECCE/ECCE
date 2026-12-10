@@ -133,6 +133,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Workflow table and boxes: one selection, multi-select (#951, #931)](workflow-table-and-boxes-one-selection-951.md)
 - [Context panel matched to its tree node by address; Make Workflow selects the step in the workflow view (#1010)](context-panel-node-pointer-and-make-workflow-selection-1010.md)
 - [The viewer's rotation row wraps: a box sizer squeezed the Y/Z spin controls to 0 px in a narrow viewer (#839)](viewer-rotation-row-wraps-when-the-viewer-is-narrow.md)
+- [The Builder's first layout runs at the viewer panel's construction size: at 20x20 the X rotation spinner got 20x1 px and GTK warned (#995)](builder-viewer-panel-first-layout-at-20x20-995.md)
 - [Select Protein / Select Ligand: one name-based residue rule in SGFragment (#967)](select-protein-ligand-one-residue-rule.md)
 - [CIF import: operations in-process, name-only via genmollat, warnings drained by the Builder (#358)](cif-import-builds-the-cell-and-warns-358.md)
 - [ECCE's tree-list control must not reuse wx 3.x class names: exit crash in libwx_gtk3u_core (#983)](treelistctrl-name-clash.md)
