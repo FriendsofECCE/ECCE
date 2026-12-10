@@ -294,7 +294,7 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
                       if wid not in before]
     if inspect is not None:
         # What the app has written so far, for an inspect that waits on the
-        # replies to its own commands.
+        # replies to its own commands; it can end mid-line.
         display.appLog = lambda: b"".join(chunks).decode("utf-8", "replace")
         result.inspected = inspect(display)
     _terminate(proc)

@@ -134,16 +134,22 @@ def main():
     host = {}
     state = {"sent": 0}
 
+    def complete():
+        # A reply is written in several pieces and read in arbitrary chunks:
+        # only lines already ended by a newline are whole.
+        log = display_.appLog()
+        return log[:log.rfind("\n") + 1]
+
     def ask(line, timeout=30):
         """Send a command and wait for its reply; None on a timeout."""
         name = line.split(" ", 1)[0]
         tag = "ECCE_TEST_ORGANIZER: %s: " % line
-        before = display_.appLog().count(tag)
+        before = complete().count(tag)
         with open(cmds, "a") as f:
             f.write(line + "\n")
         end = time.time() + timeout
         while time.time() < end:
-            log = display_.appLog()
+            log = complete()
             if log.count(tag) > before:
                 return log.rsplit(tag, 1)[1].split("\n", 1)[0]
             time.sleep(0.3)
