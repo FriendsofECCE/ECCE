@@ -114,6 +114,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -978,10 +979,15 @@ void Builder::runBuilderScript(const std::string& file)
       } else if (w[0] == "select" && w.size() == 2 && frag) {
         //  The atom (or Nub) a click on it would select, numbered from 1 as
         //  everywhere the user sees an atom number; 0 or less clears.
-        frag->m_atomHighLight.clear();
-        if (atoi(w[1].c_str()) >= 1)
-          frag->m_atomHighLight.assign(1, atoi(w[1].c_str()) - 1);
-        publishSelection();
+        vector<int> atoms;
+        char *end = 0;
+        const long n = strtol(w[1].c_str(), &end, 10);
+        if (w[1].empty() || *end || (n >= 1 && !scriptAtoms(w, 1, atoms))) {
+          outcome = "FAIL: select: no atom " + w[1];
+        } else {
+          frag->m_atomHighLight = atoms;
+          publishSelection();
+        }
       } else if (w[0] == "select_within" && w.size() >= 2 && frag) {
         bool molecules = false, keep = true, valid = w.size() <= 4;
         for (size_t i = 2; i < w.size(); ++i) {
@@ -1667,11 +1673,14 @@ void Builder::runBuilderScript(const std::string& file)
           showConstraints();
           fprintf(stderr, "BUILDER: constraints shown=%d\n", dlg->IsShown() ? 1 : 0);
         } else if (w[1] == "select" && frag) {
-          frag->m_atomHighLight.clear();
-          for (size_t i = 2; i < w.size(); i++)
-            frag->m_atomHighLight.push_back(atoi(w[i].c_str()) - 1);
-          EventDispatcher::getDispatcher().publish(Event("SelectionChanged"));
-          fprintf(stderr, "BUILDER: constraints pick: %s\n", dlg->selectionText().c_str());
+          vector<int> atoms;
+          if (!scriptAtoms(w, 2, atoms)) {
+            outcome = "FAIL: constraints select: not atoms of the structure";
+          } else {
+            frag->m_atomHighLight = atoms;
+            publishSelection();
+            fprintf(stderr, "BUILDER: constraints pick: %s\n", dlg->selectionText().c_str());
+          }
         } else if (w[1] == "press" && w.size() == 4) {
           fprintf(stderr, "BUILDER: constraints %s: %s\n", w[2].c_str(),
                   dlg->press(w[2], w[3] == "yes").c_str());
@@ -2772,6 +2781,25 @@ void Builder::runBuilderScript(const std::string& file)
 //  information, or with nothing of the kind, it warns and selects nothing.
 //  Both replace the selection, so Select Ligand then Select Protein leaves
 //  only the protein selected.
+//  False, with atoms untouched, unless every word is an atom of the
+//  structure: a published selection reaches atomRef, which aborts on a bad
+//  index, so a bad script line must change nothing.
+bool Builder::scriptAtoms(const vector<string>& w, size_t first,
+                          vector<int>& atoms)
+{
+  SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  if (!frag) return false;
+  vector<int> out;
+  for (size_t i = first; i < w.size(); i++) {
+    char *end = 0;
+    const long n = strtol(w[i].c_str(), &end, 10);
+    if (w[i].empty() || *end || n < 1 || n > (long)frag->numAtoms()) return false;
+    out.push_back((int)n - 1);
+  }
+  atoms.swap(out);
+  return true;
+}
+
 bool Builder::selectResidueClass(bool ligand)
 {
   SGFragment *frag = getSG()->getFragment();

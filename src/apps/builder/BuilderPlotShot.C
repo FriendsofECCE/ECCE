@@ -385,13 +385,10 @@ bool Builder::selectOverlay(const vector<string>& w, string& err)
 {
   SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
   if (!frag) { err = "selectoverlay: no structure"; return false; }
+  vector<int> atoms;
+  if (!scriptAtoms(w, 1, atoms)) { err = "selectoverlay: no such atom"; return false; }
   frag->m_bondHighLight.clear();
-  frag->m_atomHighLight.clear();
-  for (size_t i = 1; i < w.size(); i++) {
-    const int n = atoi(w[i].c_str());
-    if (n < 1 || n > (int)frag->numAtoms()) { err = "selectoverlay: no such atom"; return false; }
-    frag->m_atomHighLight.push_back(n - 1);
-  }
+  frag->m_atomHighLight = atoms;
   publishSelection();
   updateSelectionText();
   fprintf(stderr, "SELOVERLAY: %zu [%s]\n", frag->m_atomHighLight.size(),
@@ -516,9 +513,10 @@ bool Builder::densityProfileCommand(SceneScript& s, const vector<string>& w,
     //  The viewer's selection set to these atoms and announced as a click does.
     SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
     if (!frag) return s.fail("dpselect: no structure");
-    frag->m_atomHighLight.clear();
-    for (size_t i = 1; i < w.size(); i++) frag->m_atomHighLight.push_back(atoi(w[i].c_str()) - 1);
-    ecce::EventDispatcher::getDispatcher().publish(ecce::Event("SelectionChanged"));
+    vector<int> atoms;
+    if (!scriptAtoms(w, 1, atoms)) return s.fail("dpselect: no such atom");
+    frag->m_atomHighLight = atoms;
+    publishSelection();
   } else if (cmd == "dppick" && w.size() >= 2) {
     vector<int> atoms;
     for (size_t i = 1; i < w.size(); i++) atoms.push_back(atoi(w[i].c_str()));
@@ -648,8 +646,9 @@ bool Builder::opdosCommand(SceneScript& s, const vector<string>& w, const string
   } else if (cmd == "opdosselect" && w.size() >= 3) {
     SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
     if (!frag) return s.fail("opdosselect: no structure");
-    frag->m_atomHighLight.clear();
-    for (size_t i = 2; i < w.size(); i++) frag->m_atomHighLight.push_back(atoi(w[i].c_str()) - 1);
+    vector<int> atoms;
+    if (!scriptAtoms(w, 2, atoms)) return s.fail("opdosselect: no such atom");
+    frag->m_atomHighLight = atoms;
     publishSelection();
     ok = op->useSelection(w[1] == "B" ? 1 : 0);
   } else if (cmd == "opdoswidth" && w.size() == 2) {

@@ -17,18 +17,24 @@ import apps       # noqa: E402
 import fixture    # noqa: E402
 
 STRUCTURE = os.path.join(HERE, "fixtures", "select-within-waters.car")
-#  (script line, atoms it selects)
+#  (script line, atoms selected after it, whether the line must be refused)
+#  A refused line keeps the selection it found; the Builder must go on.
 STEPS = [
-    ("select 1", 1),
-    ("select_within 3.0", 4),
-    ("selectelem O", 1),
-    ("addelem H", 2),
-    ("selectatoms 1-3", 3),
-    ("selectoverlay 4 5", 2),
-    ("select 0", 0),
+    ("select 1", 1, False),
+    ("select_within 3.0", 4, False),
+    ("selectelem O", 1, False),
+    ("addelem H", 2, False),
+    ("selectatoms 1-3", 3, False),
+    ("selectoverlay 4 5", 2, False),
+    ("select 99", 2, True),
+    ("select x", 2, True),
+    ("selectoverlay 1 99", 2, True),
+    ("selectoverlay 1 0", 2, True),
+    ("constraints select 1 abc", 2, True),
+    ("select 0", 0, False),
 ]
 SCRIPT = ["wait 2000", "expect atoms 9"]
-for line, _ in STEPS:
+for line, _, _ in STEPS:
     SCRIPT += [line, "selection"]
 SCRIPT.append("quit")
 
@@ -60,13 +66,18 @@ def run(display):
 
 def problemsIn(log):
     problems = []
+    refused = [line for line, _, bad in STEPS if bad]
     for line in log.splitlines():
         if "ECCE_BUILDER_SCRIPT" in line and "FAIL" in line:
-            problems.append(line.strip())
+            if not any("ECCE_BUILDER_SCRIPT: %s:" % r in line for r in refused):
+                problems.append(line.strip())
+    for r in refused:
+        if not re.search(r"ECCE_BUILDER_SCRIPT: %s: FAIL" % re.escape(r), log):
+            problems.append("%s: not refused" % r)
     found = re.findall(r"BUILDER: selection atoms=(\d+) bonds=\d+ drawn=(\d+)", log)
     if len(found) != len(STEPS):
         problems.append("%d selection reports, want %d" % (len(found), len(STEPS)))
-    for (line, want), (atoms, drawn) in zip(STEPS, found):
+    for (line, want, _), (atoms, drawn) in zip(STEPS, found):
         if int(atoms) != want or int(drawn) != want:
             problems.append("%s: atoms=%s drawn=%s, want %d" % (line, atoms, drawn, want))
     print("%s  selection drawn: %s" % ("FAIL" if problems else "PASS",
