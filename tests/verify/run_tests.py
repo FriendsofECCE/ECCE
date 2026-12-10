@@ -321,11 +321,11 @@ def dialog_smoke(verbose, tree):
             "-I" + calced]
            + wxflags("--cxxflags")
            + ["-L" + tree] + ["-l" + lib for lib in LIBS]
-           + ["--libs=core,base,adv,html"] + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"])
+           + ["--libs=core,base,adv,html,aui"] + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"])
     #  wx-config --libs takes its component list as an argument, which
     #  the line above cannot express; build it properly.
     cmd = [c for c in cmd if not c.startswith("--libs=")]
-    p = subprocess.run(["wx-config", "--libs", "core,base,adv,html"],
+    p = subprocess.run(["wx-config", "--libs", "core,base,adv,html,aui"],
                        capture_output=True, text=True)
     #  libeccercmd's SSH transport needs libssh; eccewxgui calls GTK itself.
     gtk = subprocess.run(["pkg-config", "--libs", "gtk+-3.0"],
