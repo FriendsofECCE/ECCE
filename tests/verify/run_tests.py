@@ -876,9 +876,9 @@ def main():
     ap.add_argument("-v", "--verbose", action="store_true")
     buildtree.add_argument(ap)
     args = ap.parse_args()
-    build = buildtree.find(args.build)
+    tree = buildtree.find(args.build)
     #  The build tree's engine stands in when none is installed.
-    CODE_RUNNERS["ECCE-QM"]["binaries"][1] = os.path.join(build, "src", "qm", "ecce-qm")
+    CODE_RUNNERS["ECCE-QM"]["binaries"][1] = os.path.join(tree, "src", "qm", "ecce-qm")
 
     failures = 0
     for fixture, code, atoms, expected in CASES:
@@ -995,7 +995,7 @@ def main():
         print("ok    %d route cards agree with Gaussian's own parser"
               % checked)
 
-    ran, ok, reason = dialog_smoke(args.verbose, build)
+    ran, ok, reason = dialog_smoke(args.verbose, tree)
     if not ran:
         print("SKIP  report dialog construction (%s)" % reason)
     elif ok:
