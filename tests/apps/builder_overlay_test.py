@@ -97,8 +97,14 @@ def largestWindow(display, env):
 def snap(display, env, path):
     """The screen cut to the largest window: importing a GL frame by id
     fails under Xvfb."""
-    argv = ["import", "-window", "root"]
     best = largestWindow(display, env)
+    if not shutil.which("import"):
+        # Hosts without ImageMagick: Pillow reads the X server itself.
+        from PIL import ImageGrab
+        box = (best[0], best[1], best[0] + best[2], best[1] + best[3]) if best else None
+        ImageGrab.grab(bbox=box, xdisplay=env.get("DISPLAY")).save(path)
+        return os.path.exists(path)
+    argv = ["import", "-window", "root"]
     if best:
         argv += ["-crop", "%dx%d+%d+%d" % (best[2], best[3], best[0], best[1]),
                  "+repage"]
