@@ -167,6 +167,26 @@ void ChemOctreeNode::build(const ChemDisplay* chemDisplay, const ChemData* chemD
 			minatom[Z] = atom[Z];
 	ATOMLOOP_END
 
+	// Residue-only styles (Cartoon, ribbons) leave atomIndex empty, and
+	// residues and their labels are filed by CA or centre: the box must hold
+	// them too, or it is empty and culling drops every residue label.
+	int globalNumberOfResidues=chemData->numberOfResidues.getValue();
+	SbVec3f coord;
+	for (int pass = 0; pass < 2; pass++) {
+	RESIDUELOOP_START(pass == 0 ? chemDisplay->residueIndex : chemDisplay->residueLabelIndex)
+		if (chemData->residues[theResidue].checkControlPoints())
+			coord = chemData->getAtomCoordinates(chemData->residues[theResidue][SbResidue::RESIDUE_CONTROL_POINT_CA]);
+		else if (!chemData->residues[theResidue].computeCenterOfMass(chemData,coord))
+			continue;
+		for (int q = 0; q < 3; q++) {
+			if (coord[q] > maxatom[q]) maxatom[q] = coord[q];
+			if (coord[q] < minatom[q]) minatom[q] = coord[q];
+		}
+	RESIDUELOOP_END
+	}
+	// Nothing to place: a zero box rather than one built from FLT_MAX.
+	if (minatom[X] > maxatom[X]) minatom = maxatom = SbVec3f(0,0,0);
+
 	center = minatom + 0.5f * (maxatom - minatom);
 	maxatom -= center;
 	minatom -= center;
