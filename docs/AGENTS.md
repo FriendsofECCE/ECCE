@@ -1338,6 +1338,11 @@ saves the cached thumbnail of pose 1 for image checks.
 `poses refnote` returns the note under the table, which states the RMSD
 reference and the contacts of the pose selected now (#1406): it names that
 pose's rank, so it is the check that the note followed `poses select <rank>`.
+The note is a short labelled line per fact - `RMSD to input:`, `Contacts of
+pose <rank>:`, `Marks:`, and `Hydrogens:`/`Salt bridges:` only when there is
+that caveat to make - and the hook joins the lines it shows with ` | ` (#1417).
+The explanation behind each line is its tooltip; `poses refnotetips` returns
+them as `<label>=<tooltip>` joined the same way.
 A docking (or other ensemble) run that has been submitted always has its
 Poses (Conformers, ...) panel; with no members it shows one line instead of
 the table: the run has not finished, it failed or was stopped, or it finished

@@ -288,6 +288,7 @@ def main():
              "poses select 2",
              "wait 1500",
              "poses refnote",
+             "poses refnotetips",
              # New Calculation from Selected takes the ligand alone (#1408).
              "poses newcalc 1",
              "poses thumb 1 " + os.path.join(png, "pose1.png"),
@@ -334,6 +335,20 @@ def main():
         check(named[:len(wanted)] == wanted,
               "the note under the table names the pose selected now (#1406): "
               "selected %s, note named %s" % (wanted, named))
+        # The note is labelled lines, not a run-on paragraph, and the long
+        # explanations sit in the tooltips instead of the panel (#1417).
+        noteLine = re.findall(r"poses refnote: (.*)", text)[-1]
+        parts = [p.strip() for p in noteLine.split(" | ")]
+        check(len(parts) >= 3 and all(re.match(r"^[A-Z][^:]{0,32}: \S", p) for p in parts),
+              "the note is short labelled lines (#1417): %r" % parts)
+        check(any(p.startswith("Marks: ") for p in parts) and
+              any(p.startswith("RMSD to input: ") for p in parts),
+              "the legend and the RMSD caveat each have their own line: %r" % parts)
+        tips = re.findall(r"poses refnotetips: (.*)", text)
+        check(bool(tips) and "formal charge" in tips[-1] and
+              "formal charge" not in noteLine,
+              "the long explanations moved into the tooltips (#1417): %s" %
+              (tips[-1] if tips else "no tooltips"))
         notes = re.findall(r"poses note: (.*)", text)
         energy_range = re.search(r"^energy_range\s*=\s*(\S+)", deck, re.M).group(1)
         modes = re.search(r"^num_modes\s*=\s*(\S+)", deck, re.M).group(1)
