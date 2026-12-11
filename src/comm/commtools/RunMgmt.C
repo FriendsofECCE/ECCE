@@ -314,15 +314,24 @@ RunMgmt::MachineCheck RunMgmt::checkOnMachine(const TaskJob *calc,
   c.outputName = out.name();
 
   // One script, one round trip: the run directory, the clock, the output's
-  // time and size (perl: the monitor needs it there anyway, and stat's
-  // options differ between GNU and BSD), the status file, then the job.
+  // time and size (GNU stat, BSD/macOS stat, or python3 fallback so it works
+  // without Perl and across stat dialects), the status file, then the job.
   string script = "cd " + RCommand::quotePath(job.jobpath) +
                   " || { echo 'ecce-check nodir'; exit 0; }\n"
                   "echo \"ecce-check now `date +%s`\"\n";
-  if (!c.outputName.empty())
-    script += "perl -e '@s = stat($ARGV[0]); "
-              "print \"ecce-check out $s[9] $s[7]\\n\" if @s' " +
-              RCommand::quotePath(c.outputName) + "\n";
+  if (!c.outputName.empty()) {
+    script += "_ecce_f=" + RCommand::quotePath(c.outputName) + "\n"
+              "if [ -e \"$_ecce_f\" ]; then\n"
+              "  _ecce_s=`stat -L -c '%Y %s' -- \"$_ecce_f\" 2>/dev/null`"
+              " || _ecce_s=`stat -L -f '%m %z' -- \"$_ecce_f\" 2>/dev/null`"
+              " || _ecce_s=`python3 -c 'import os,sys; s=os.stat(sys.argv[1]);"
+              " print(int(s.st_mtime), s.st_size)' \"$_ecce_f\" 2>/dev/null`\n"
+              "  case \"$_ecce_s\" in"
+              " *[!0-9\" \"]*|*\" \"*\" \"*|\"\") ;;"
+              " [0-9]*\" \"[0-9]*) echo \"ecce-check out $_ecce_s\" ;;"
+              " esac\n"
+              "fi\n";
+  }
   script += "if [ -f .ecce.status ]; then echo \"ecce-check status "
             "`head -c 32 .ecce.status | tr -d '\\n'`\"; fi\n"
             "echo 'ecce-check job-begin'\n";

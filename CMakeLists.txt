@@ -6507,10 +6507,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gensub_parity_test.py)
   set_tests_properties(gensub_parity PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 
+  # RunMgmt::checkOnMachine output-stat snippet against original Perl stat (#868).
+  add_test(NAME runmgmt_stat
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/runmgmt_stat_test.py)
+
   # tests/csh2sh -- ecce-csh2sh and the csh rules gensub shares with it: fixtures
   # converted and reported, converted snippets run under dash against tcsh's own
   # environment, backups and idempotence, and the launcher's once-per-version
-  # run.  Needs perl (gensub is Perl); the tcsh comparisons skip without tcsh.
+  # run.  The tcsh comparisons skip without tcsh.
   add_test(NAME csh2sh
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/csh2sh/run_tests.py
