@@ -357,7 +357,7 @@ void addColor(SoVertexProperty *theLineSetVP)
 {
    int32_t i;
    int32_t nPt = theLineSetVP->vertex.getNum();
-   float xx;
+   float xx = 0.0f;
    SbVec3f p;
    const SbVec3f *coords = theLineSetVP->vertex.getValues(0);
 
@@ -936,16 +936,26 @@ void contour(
     int32_t nInd;
     int32_t *indices;
 
-    const void   *datPtr;
+    const void   *datPtr = dataVals;
 
-    float dx, dy;
-    float xs, ys;
+    float dx = 0.0f, dy = 0.0f;
+    float xs = 0.0f, ys = 0.0f;
 
     glob.coordType = coordType;
     glob.coord = coord;
     glob.dims = dims;
 
     ChemCondenser *condenser;
+
+    if ((coordType != LATTICE_COORD_UNIFORM &&
+         coordType != LATTICE_COORD_RECTILINEAR) ||
+        (dataType != LATTICE_DATA_INT8 &&
+         dataType != LATTICE_DATA_INT16 &&
+         dataType != LATTICE_DATA_INT32 &&
+         dataType != LATTICE_DATA_FLOAT32 &&
+         dataType != LATTICE_DATA_FLOAT64)) {
+        return;
+    }
 
     /* handle 2D and 3D separately. */
     if (nDim == 2) {
@@ -1295,7 +1305,7 @@ void contourLibContour(
     short dataType = theLat->getDataType();
     short coordType = theLat->getCoordType();
     const float *coord = theLat->coord.getValues(0);
-    const void *dataVals;
+    const void *dataVals = NULL;
 
     int dims[3];
     SbVec3i vdim = theLat->dimension.getValue();
@@ -1422,7 +1432,7 @@ void contourLibContour2(
     short dataType = dataLat->getDataType();
     short coordType = dataLat->getCoordType();
     const float *coord = dataLat->coord.getValues(0);
-    const void *dataVals;
+    const void *dataVals = NULL;
 
     int dims[3];
     SbVec3i vdim = dataLat->dimension.getValue();
