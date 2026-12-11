@@ -80,6 +80,8 @@ class EDSIFactory {
     static void notifyProperty(const string & url, const string & name, 
                                const string & value);
     static void notifyState(const string & url, const string & state);
+    static bool refreshResourceProperties(const EcceURL& url,
+                                          const vector<string>& properties);
 
     ///////////////
     // Deprecated

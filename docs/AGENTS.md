@@ -848,6 +848,13 @@ A calculation has a run state (help page `run-states`):
 In `.ecce-meta` the state is `state`; the reason for an ended job is
 `runStatusReason`.
 
+For remote data-server calculations, the Organizer refreshes the selected
+calculation's state, progress, and contact properties every 10 seconds, and
+also checks active calculations in the displayed folder. Status changes appear
+without restarting ECCE. The poll uses cached DAV credentials and does not
+open a login dialog; reconnecting the client resumes polling from the saved
+server state.
+
 ### Projects, studies and workflows
 
 - A **project** is a folder. Calculations live in a project, optionally in

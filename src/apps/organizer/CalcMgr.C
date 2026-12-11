@@ -3964,6 +3964,8 @@ CalcMgr::~CalcMgr( )
   p_autoDebounce = 0;
   delete p_autoPoll;
   p_autoPoll = 0;
+  delete p_autoJobPoll;
+  p_autoJobPoll = 0;
   delete p_serverTimer;
   p_serverTimer = 0;
   delete p_quitRetry;
@@ -12489,6 +12491,7 @@ void CalcMgr::OnActivate(wxActivateEvent& event)
   if (event.GetActive()) {
     refreshMachineNotice();
     CallAfter([this]() { autoRefreshCheck(); });
+    CallAfter([this]() { autoRefreshJobsCheck(); });
   }
   event.Skip();
 }
@@ -16814,9 +16817,18 @@ void CalcMgr::autoRefreshArm()
     });
     p_autoPoll = new wxTimer();
     p_autoPoll->Bind(wxEVT_TIMER, [this](wxTimerEvent&) { autoRefreshCheck(); });
+    p_autoJobPoll = new wxTimer();
+    p_autoJobPoll->Bind(wxEVT_TIMER, [this](wxTimerEvent&) { autoRefreshJobsCheck(); });
   }
   WxResourceTreeItemData *folder = autoRefreshFolder();
   string url = folder ? folder->getUrl().toString() : string();
+  WxResourceTreeItemData *selected = p_treeCtrl ? p_treeCtrl->getSelection() : 0;
+  const bool remoteJob = selected && selected->getResource() &&
+      dynamic_cast<TaskJob*>(selected->getResource()) &&
+      !selected->getUrl().isLocal();
+  const bool remoteFolder = folder && !folder->getUrl().isLocal();
+  if (remoteJob || remoteFolder) p_autoJobPoll->Start(10000);
+  else p_autoJobPoll->Stop();
   if (url == p_autoUrl) return;
 
   if (p_autoWatcher) { delete p_autoWatcher; p_autoWatcher = 0; }
@@ -16864,6 +16876,50 @@ void CalcMgr::autoRefreshCheck()
   if (!now.empty() && now != p_autoStamp) {
     p_autoStamp = now;
     autoRefreshMark();
+  }
+}
+
+// The folder's DAV modification time does not reliably change when a job's
+// properties are updated. Refresh the selected job and any active jobs in the
+// displayed remote folder directly, then use the normal UI update path.
+void CalcMgr::autoRefreshJobsCheck()
+{
+  if (ToolTabs::screenWindow(this)->IsIconized() || !autoRefreshIdle()) return;
+
+  std::set<string> checked;
+  const string ecce = VDoc::getEcceNamespace();
+  auto refreshJob = [&](WxResourceTreeItemData *node, bool selectedJob) {
+    if (!node || !node->getResource() || node->getUrl().isLocal()) return;
+    TaskJob *job = dynamic_cast<TaskJob*>(node->getResource());
+    if (!job || !checked.insert(node->getUrl().toString()).second) return;
+    const ResourceDescriptor::RUNSTATE state = job->getState();
+    if (!selectedJob && (state < ResourceDescriptor::STATE_SUBMITTED ||
+                         state >= ResourceDescriptor::STATE_COMPLETED)) return;
+
+    const EcceURL url = node->getUrl();
+    // Timer-driven requests use cached credentials and fail quietly if they
+    // have expired; they must never raise a password dialog.
+    const string progress = job->getProp(ecce + ":progress");
+    const string contact = job->getProp(ecce + ":contact");
+    const vector<string> properties = {ecce + ":state", ecce + ":progress",
+                                       ecce + ":contact"};
+    if (!EDSIFactory::refreshResourceProperties(url, properties)) return;
+    if (state != job->getState() || progress != job->getProp(ecce + ":progress") ||
+        contact != job->getProp(ecce + ":contact"))
+      queueUpdate(UPDATE_CHANGED, url);
+  };
+
+  WxResourceTreeItemData *selected = p_treeCtrl ? p_treeCtrl->getSelection() : 0;
+  refreshJob(selected, true);
+
+  WxResourceTreeItemData *folder = autoRefreshFolder();
+  if (!folder || folder->getUrl().isLocal()) return;
+  wxTreeItemIdValue cookie;
+  for (wxTreeItemId child = p_treeCtrl->GetFirstChild(folder->GetId(), cookie);
+       child.IsOk(); child = p_treeCtrl->GetNextChild(folder->GetId(), cookie)) {
+    WxResourceTreeItemData *node = dynamic_cast<WxResourceTreeItemData*>(
+        p_treeCtrl->GetItemData(child));
+    refreshJob(node, false);
   }
 }
 
