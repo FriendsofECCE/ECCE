@@ -1732,18 +1732,13 @@ if(APPLE)
 endif()
 
 # scripts/ecce-csh2sh (Python) and its rules module ecce_cshtosh.py: converts the
-# csh snippets in submit.site / CONFIG.* to the sh gensub now writes.  The
-# launcher runs ecce-csh2sh once per user and version, and the package scripts
-# run it (--check only) over the site files.  gensub is Perl and `use`s
-# CshToSh.pm from its own directory, so that file stays; it is needed or gensub
-# itself fails to compile.
+# csh snippets in submit.site / CONFIG.* to the sh gensub writes.  The launcher
+# runs ecce-csh2sh once per user and version, the package scripts run it
+# (--check only) over the site files, and scripts/gensub imports ecce_cshtosh.py.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-csh2sh
         DESTINATION scripts
         COMPONENT client)
 install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_cshtosh.py
-        DESTINATION scripts
-        COMPONENT client)
-install(FILES ${CMAKE_SOURCE_DIR}/scripts/CshToSh.pm
         DESTINATION scripts
         COMPONENT client)
 set(_c2s_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-csh2sh)

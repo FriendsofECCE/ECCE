@@ -2,8 +2,8 @@
 (setup, wrapup, <Code>Command, <Code>_loophole in submit.site and CONFIG.*).
 
 Used by ecce-csh2sh (structured mode: also rewrites if/foreach/while and
-source).  scripts/gensub, which is Perl, still carries its own copy of these
-rules in CshToSh.pm; tests/csh2sh compares the two so they cannot drift.  A
+source) and scripts/gensub (basic mode).  tests/csh2sh compares it against the
+frozen Perl reference in tests/csh2sh/CshToSh.pm.  A
 construct is converted only when its sh form means exactly the same;
 everything else is left and reported.
 

@@ -283,8 +283,8 @@ def rulesSuite():
     gensub = read(os.path.join(REPO, "scripts", "gensub"))
     check("from ecce_cshtosh import snippet" in gensub, "gensub uses the shared Python translator")
     check("@cshOnly" not in gensub, "gensub carries no second rule list")
-    check("refusal" in read(os.path.join(REPO, "scripts", "CshToSh.pm")), "the rule list is in CshToSh.pm")
-    r = subprocess.run(["perl", "-I", os.path.join(REPO, "scripts"), "-MCshToSh", "-e",
+    check("refusal" in read(os.path.join(HERE, "CshToSh.pm")), "the rule list is in CshToSh.pm")
+    r = subprocess.run(["perl", "-I", HERE, "-MCshToSh", "-e",
                         'my $r = CshToSh::snippet("setenv A b\\nif (-e x) then\\nendif\\n"); '
                         'print $r->{text}, "|", scalar(@{$r->{issues}}), "\\n"'],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -306,7 +306,7 @@ def rulesSuite():
     for path in srcs:
         text = read(path)
         for mode, twins in (("b", "0"), ("s", "0"), ("s", "1")):
-            p = subprocess.run(["perl", "-I", os.path.join(REPO, "scripts"), "-e", perl_prog, mode, twins],
+            p = subprocess.run(["perl", "-I", HERE, "-e", perl_prog, mode, twins],
                                input=text.encode("latin-1"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             want = json.loads(p.stdout.decode("latin-1"))
             kw = {} if mode == "b" else dict(structured=True, assume_twins=twins == "1",

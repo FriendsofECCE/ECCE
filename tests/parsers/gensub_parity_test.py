@@ -462,7 +462,7 @@ def main():
             oracle_script = oracle_dir/'gensub'
             oracle_script.write_bytes(ORACLE.read_bytes())
             (oracle_dir/'parsers').symlink_to(REPO/'tests/gromacs_md/perl', target_is_directory=True)
-            (oracle_dir/'CshToSh.pm').symlink_to(REPO/'scripts/CshToSh.pm')
+            (oracle_dir/'CshToSh.pm').symlink_to(REPO/'tests/csh2sh/CshToSh.pm')
         jobs = [(case, oracle_script if args.record or args.capture else None,
                  str(base/('%04d'%i)), bool(args.record or args.capture))
                 for i,case in enumerate(allcases)]
