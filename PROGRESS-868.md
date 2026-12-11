@@ -1,0 +1,37 @@
+# Progress on #868 — Port `scripts/eccejobmonitor` to Python 3
+
+## Done
+- Moved the original Perl monitor to `scripts/eccejobmonitor.pl` (retained in-tree for parity tests).
+- Wrote the Python 3.6 stdlib-only port at `scripts/eccejobmonitor` (`#!/usr/bin/env python3`), preserving the command-line interface, configuration file parser, stdio/socket packet framing (`\001<seq><4d><payload>` with `\n` -> `\002`), `eccejobmonitor.propbuf` / `-bookmark` restart support, `Begin`/`Skip`/`Lines`/`End`/`Frequency`/`File`/`Follow` parsing, `[PROGRESS]` snapshots (including Perl `\G` continuation patterns in `gaussian-16.desc`, `mopac.desc`, and `nwchem.desc`), scheduler checks (`shell`, `slurm`, `pbs`, `lsf`, `moab`, `sge`, `htcondor`, `loadleveler`, `maui`, `easy`, `nqe`, `nqs`), `SchedulerErrSend`, `SchedulerEndOutputSettle`, `fileSizeLimit`, and Windows guards.
+- Enforced deterministic descriptor-file ordering across `PDMatchListCreate`, `MsgSendBlockFlush`, `MsgSendBlockEnd` (`propbuf`), `FollowRead`, `JobFilesGet` (`File=` entries), and `PDTableSprint`.
+- Switched all callers from `perl` to `python3` / `sys.executable`:
+  - `src/comm/commxt/JobStore.C` (`python3 eccejobmonitor ...`)
+  - `src/apps/organizer/CalcMgr.C` (`python3 "<monitor>" ...`)
+  - `CMakeLists.txt` (updated comments; existing `install(PROGRAMS scripts/eccejobmonitor ...)` rule installs the Python port unchanged; registered `parsers_eccejobmonitor_parity` test)
+  - `tests/e2e/pipeline.py`, `tests/e2e/README.md`, `tests/launch/{failed_output,filewait,jobwait,progress_final_chunk,run_tests,scheduler_stderr,slurm_cancel,slurm_pending}_test.py`, `tests/parsers/{import_sibling,monitor_follow}_test.py`, `tests/progress/{codes,gromacs,monitor}_test.py`
+- Added `tests/parsers/eccejobmonitor_parity_test.py` (registered in `CMakeLists.txt` as `parsers_eccejobmonitor_parity`) comparing `scripts/eccejobmonitor.pl` vs `scripts/eccejobmonitor` across CLI/error cases, synthetic edge cases, socket mode, `propbuf`/bookmark restart, `fileSizeLimit`, deterministic `File=` ordering, Python 3.6 syntax/stdlib audit, and 21 real chemistry fixtures across 11 codes.
+
+## Verified (no C++ build)
+- `tests/parsers/eccejobmonitor_parity_test.py`: PASSED (54/54 checks; also verified 1-byte mutation fails the test)
+- `tests/parsers/partial_replay.py`: PASSED (75,152 checks)
+- `tests/parsers/monitor_follow_test.py`: ok
+- `tests/parsers/import_sibling_test.py`: PASS
+- `tests/progress/monitor_test.py`: PASSED
+- `tests/progress/codes_test.py`: PASSED
+- `tests/progress/gromacs_test.py`: PASSED
+- `tests/launch/failed_output_test.py`: PASSED
+- `tests/launch/scheduler_stderr_test.py`: PASSED
+- `tests/launch/slurm_pending_test.py`: PASSED
+- `tests/launch/jobwait_test.py`: PASSED
+- `tests/launch/filewait_test.py`: PASSED
+- `tests/launch/progress_final_chunk_test.py`: PASSED
+- `tests/launch/slurm_cancel_test.py`: PASSED
+
+## Not verified here (requires C++ build / remote hosts / Windows)
+- Compiling `JobStore.C` and `CalcMgr.C` and running full C++/GUI launch & backfill tests (`tests/launch/run_tests.py`, `tests/apps/progress_backfill_test.py`, `tests/windows/launch_local.py`).
+- Running on an actual Python 3.6 interpreter (tested on Python 3.13.5 + AST/stdlib audit for 3.6 restrictions).
+- Non-Slurm/non-Shell queue managers (`pbs`, `lsf`, `moab`, `sge`, `htcondor`, `loadleveler`, `nqe`/`nqs`) live against real schedulers.
+
+## Notes / Doubts
+- In `scripts/eccejobmonitor.pl`, `JobFilesGet`'s `fileSizeLimit` handler reused the bareword `OUT` filehandle to append a note to `jobOutputFile2` and closed it, which broke `stdio` mode in Perl whenever a file exceeded `fileSizeLimit`; Perl's `LogPrint` also chomped the trailing `\n` off `$msg` in place. The Python port uses a local file handle (fixing the `stdio` clobber) and keeps the trailing `\n` in the appended note.
+- `JobFilesGet` in Perl iterates `keys %gPdTableFiles` in randomized hash order; Python iterates in descriptor file order for deterministic output.

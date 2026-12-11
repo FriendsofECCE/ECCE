@@ -2251,7 +2251,7 @@ void initMon(void)
     // specify command to invoke eccejobmonitor
     // -progress: this job store relays jmPROG; an older one would treat it
     // as a protocol error, so the monitor sends it only when asked.
-    string cmd = "perl eccejobmonitor -configFile eccejobmonitor.conf"
+    string cmd = "python3 eccejobmonitor -configFile eccejobmonitor.conf"
                  " -progress 1";
 
     if (cpJobId != "")

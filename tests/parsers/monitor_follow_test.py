@@ -77,7 +77,7 @@ def follow_blocks(msgs):
 
 def run(work, mode, job=None, steps=()):
     out = os.path.join(work, "out-%s" % mode)
-    cmd = ["perl", MONITOR, "-commType", "stdio", "-monitoringMode", mode,
+    cmd = [sys.executable, MONITOR, "-commType", "stdio", "-monitoringMode", mode,
            "-jobOutputFile", "job.out", "-parseDescriptorFile", "t.desc",
            "-parseTypes", "ALL", "-outputFile", out, "-calcName", "p",
            "-logFile", os.path.join(work, "m-%s.log" % mode),

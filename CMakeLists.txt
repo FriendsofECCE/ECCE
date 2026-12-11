@@ -1687,12 +1687,10 @@ endif()
 # one other real gap: Launch.C's moveJobMonitoringFiles()/similar SCPs
 # $ECCE_HOME/scripts/eccejobmonitor to the remote machine as part of job
 # submission (a full-path reference, not $PATH-dependent, so no wrapper
-# change needed) then runs `perl eccejobmonitor -configFile ...` there to
+# change needed) then runs `python3 eccejobmonitor -configFile ...` there to
 # report job progress/completion back to ECCE -- would have failed the
 # same way gensub did, just one step later in the launch sequence.
-# Confirmed portable: perl -c clean, only core modules (POSIX, Socket, no
-# CPAN deps), no hardcoded EMSL paths despite being a large (4800+ line)
-# legacy script.
+# Uses only the Python 3.6 standard library so it runs on older clusters.
 #
 # The rest of that audit came back clean: everything else under scripts/
 # (ecce, ebuilder, eviewer, epmf, eprp, ecce_checks, ecce_env,
@@ -2121,9 +2119,8 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # Details dialogs (see the scripts/codereg install() block above) -- a
 # spawned `python3 .../codereg/*.py`, not a linked dependency of any
 # ECCE binary, so dpkg-shlibdeps can't see it either.
-# perl: the whole job pipeline (ai.<code>, *.expt, gensub,
-# eccejobmonitor, processmachine) is Perl, and Getopt::Std and
-# Sys::Hostname are in perl-modules, which perl-base alone lacks.
+# perl: remaining legacy scripts (processmachine, remaining parsers) use Perl,
+# and Getopt::Std and Sys::Hostname are in perl-modules, which perl-base alone lacks.
 # openssl: ecce-remote-setup --tls makes and checks certificates with the
 # command line tool (#236); the libraries come from shlibdeps. Apache's
 # mod_ssl is in the apache2 package on Debian but its own package on RPM.
@@ -3689,6 +3686,14 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_follow_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+
+  # Perl vs Python parity for scripts/eccejobmonitor (#868).
+  add_test(NAME parsers_eccejobmonitor_parity
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/eccejobmonitor_parity_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_eccejobmonitor_parity PROPERTIES
+                       SKIP_RETURN_CODE 77 TIMEOUT 300)
 
   # The same fixtures cut off part-way, through the real eccejobmonitor and
   # parser scripts (#107 part B).

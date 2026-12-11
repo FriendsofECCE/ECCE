@@ -15571,7 +15571,7 @@ void CalcMgr::backfillProgress(const EcceURL & url)
   }
 
   wxString cmd;
-  cmd << "perl \"" << monitor << "\" -commType stdio -monitoringMode post"
+  cmd << "python3 \"" << monitor << "\" -commType stdio -monitoringMode post"
       << " -jobOutputFile \"" << (haveParse ? parse : out2) << "\"";
   if (haveParse && haveOut) cmd << " -jobOutputFile2 \"" << out2 << "\"";
   cmd << " -parseDescriptorFile \"" << desc << "\" -parseTypes NONE"

@@ -80,7 +80,7 @@ def run_monitor(job_output, desc_file, workdir, parse_types='ALL',
     results = os.path.join(workdir, 'results.out')
     log = os.path.join(workdir, 'monitor.log')
     cmd = [
-        'perl', os.path.join(SCRIPTS, 'eccejobmonitor'),
+        sys.executable, os.path.join(SCRIPTS, 'eccejobmonitor'),
         '-commType', 'stdio',
         '-monitoringMode', 'post',
         '-jobOutputFile', job_output,

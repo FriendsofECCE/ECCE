@@ -41,7 +41,7 @@ def replay(desc, out, parse_types="ALL", out2=None):
     work = tempfile.mkdtemp(prefix="ecce-progress-")
     try:
         results = os.path.join(work, "results.out")
-        cmd = ["perl", MONITOR, "-commType", "stdio", "-monitoringMode", "post",
+        cmd = [sys.executable, MONITOR, "-commType", "stdio", "-monitoringMode", "post",
                "-jobOutputFile", out, "-parseDescriptorFile", desc,
                "-parseTypes", parse_types, "-outputFile", results,
                "-calcName", "p", "-logFile", os.path.join(work, "monitor.log"),
@@ -351,8 +351,6 @@ def main():
     ap.add_argument("--show", nargs="+")
     ap.add_argument("--file2", help="with --show: the stdout file (jobOutputFile2)")
     a = ap.parse_args()
-    if not shutil.which("perl"):
-        return 77
     if a.show:
         n, stages, text = replay(os.path.abspath(a.show[0]),
                                  os.path.abspath(a.show[1]),

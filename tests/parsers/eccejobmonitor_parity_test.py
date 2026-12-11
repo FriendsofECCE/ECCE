@@ -1,0 +1,608 @@
+#!/usr/bin/env python3
+"""Parity tests comparing scripts/eccejobmonitor (Python) against
+scripts/eccejobmonitor.pl (Perl) (#868).
+
+Runs both implementations over recorded chemistry-code outputs across codes
+(stdio/post mode, with and without -progress 1), plus synthetic edge cases
+(CLI flags, errors, config files, CRLF descriptors, regExp=0, all Frequency
+modes, multi-packet framing, propbuf/bookmark restarts, incomplete EOF blocks,
+fileSizeLimit, socket comms, and deterministic File= ordering).
+
+    tests/parsers/eccejobmonitor_parity_test.py
+"""
+
+import ast
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+PARSERS = os.path.join(REPO, "scripts", "parsers")
+FIXTURES = os.path.join(HERE, "fixtures")
+PY_MON = os.path.join(REPO, "scripts", "eccejobmonitor")
+PL_MON = os.path.join(REPO, "scripts", "eccejobmonitor.pl")
+
+SENT_RE = re.compile(rb"(# seq=\d+ sent=)\d+\.\d+( idle=\d+)")
+failures = []
+
+
+def check(ok, label, detail=""):
+    print("%s %s" % ("ok   " if ok else "FAIL ", label))
+    if not ok:
+        if detail:
+            print("      " + detail)
+        failures.append(label)
+    return ok
+
+
+def split_messages(raw):
+    """Split a framed stream into a list of (raw_msg_bytes, payload_bytes)."""
+    msgs = []
+    cur_raw = []
+    cur_pay = []
+    i = 0
+    n = len(raw)
+    while i < n:
+        if raw[i:i + 1] != b"\x01":
+            raise ValueError("missing prefix byte at offset %d: %r" % (i, raw[i:i + 16]))
+        seq = raw[i + 1:i + 2]
+        length = int(raw[i + 2:i + 6])
+        pkt = raw[i:i + 6 + length]
+        pay = raw[i + 6:i + 6 + length]
+        if len(pay) != length:
+            raise ValueError("truncated packet at offset %d" % i)
+        cur_raw.append(pkt)
+        cur_pay.append(pay)
+        i += 6 + length
+        if seq in (b"0", b"3"):
+            msgs.append((b"".join(cur_raw), b"".join(cur_pay)))
+            cur_raw = []
+            cur_pay = []
+    if cur_raw:
+        raise ValueError("unterminated multi-packet message at EOF")
+    return msgs
+
+
+def normalize_progress_msg(raw_msg, payload):
+    """Normalize only the wall-clock sent=<epoch> field inside jmPROG."""
+    if not payload.startswith(b"jmPROG\x00"):
+        return raw_msg
+    # Rebuild packet framing after normalizing sent= so lengths stay exact.
+    norm_pay = SENT_RE.sub(rb"\g<1>0.000\g<2>", payload)
+    return b"NORM_PROG:" + norm_pay
+
+
+def is_desc_file_msg(payload):
+    """True for a File= message (or its missing-file info) emitted in JobFilesGet."""
+    if payload.startswith(b"jmFILE\x00prop\x00"):
+        return True
+    if payload.startswith(b"jmERROR\x00info\x00MsgSendFile: file "):
+        return True
+    return False
+
+
+def compare_streams(label, pl_raw, py_raw, progress=False, multi_file=False):
+    if not progress and not multi_file:
+        if pl_raw == py_raw:
+            return check(True, "%s (byte-identical, %d bytes)" % (label, len(py_raw)))
+        return check(False, label,
+                     "raw streams differ: perl=%d bytes, py=%d bytes" % (len(pl_raw), len(py_raw)))
+
+    pl_msgs = split_messages(pl_raw)
+    py_msgs = split_messages(py_raw)
+    if len(pl_msgs) != len(py_msgs):
+        return check(False, label,
+                     "message count differs: perl=%d, py=%d" % (len(pl_msgs), len(py_msgs)))
+
+    # Perl iterates %gPdTableFiles in randomized hash order; Python iterates in
+    # descriptor file order.  Partition the JobFilesGet File= section and verify
+    # every other message matches in exact order and exact framed bytes.
+    if multi_file:
+        pl_pre, pl_files, pl_post = [], [], []
+        py_pre, py_files, py_post = [], [], []
+        for src, pre, mid, post in ((pl_msgs, pl_pre, pl_files, pl_post),
+                                    (py_msgs, py_pre, py_files, py_post)):
+            seen_file_phase = False
+            left_file_phase = False
+            for r, p in src:
+                item = normalize_progress_msg(r, p) if progress else r
+                if not left_file_phase and is_desc_file_msg(p):
+                    seen_file_phase = True
+                    mid.append(item)
+                else:
+                    if seen_file_phase:
+                        left_file_phase = True
+                    (post if left_file_phase else pre).append(item)
+        ok = (pl_pre == py_pre and pl_post == py_post and
+              sorted(pl_files) == sorted(py_files))
+        detail = ""
+        if not ok:
+            detail = "pre=%s files=%s post=%s" % (
+                pl_pre == py_pre, sorted(pl_files) == sorted(py_files),
+                pl_post == py_post)
+        return check(ok, "%s (%d msgs, %d bytes)" % (label, len(py_msgs), len(py_raw)), detail)
+
+    pl_norm = [normalize_progress_msg(r, p) for r, p in pl_msgs]
+    py_norm = [normalize_progress_msg(r, p) for r, p in py_msgs]
+    if pl_norm == py_norm:
+        return check(True, "%s (%d msgs, %d bytes)" % (label, len(py_msgs), len(py_raw)))
+    for idx, (a, b) in enumerate(zip(pl_norm, py_norm)):
+        if a != b:
+            return check(False, label,
+                         "first diff at msg %d:\n  perl: %r\n  py  : %r"
+                         % (idx, a[:160], b[:160]))
+    return check(False, label)
+
+
+def run_mon(which, args, cwd, stdin_data=b"", timeout=120):
+    interp = "perl" if which == "perl" else sys.executable
+    script = PL_MON if which == "perl" else PY_MON
+    p = subprocess.run(
+        [interp, script] + list(args),
+        cwd=cwd,
+        input=stdin_data,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=timeout,
+    )
+    return p.returncode, p.stdout, p.stderr
+
+
+def run_fixture_case(label, desc_rel, out_rel, progress=0, parse_types="ALL",
+                     out2_rel=None, import_dir=None, multi_file=False):
+    desc = os.path.join(PARSERS, desc_rel)
+    out = out_rel if os.path.isabs(out_rel) else os.path.join(FIXTURES, out_rel)
+    out2 = None
+    if out2_rel:
+        out2 = out2_rel if os.path.isabs(out2_rel) else os.path.join(FIXTURES, out2_rel)
+
+    work = tempfile.mkdtemp(prefix="ecce-mon-parity-")
+    try:
+        idir = import_dir if import_dir else (work + os.sep)
+        raws = {}
+        rcs = {}
+        for which in ("perl", "python"):
+            sub = os.path.join(work, which)
+            os.makedirs(sub)
+            res = os.path.join(sub, "results.out")
+            log = os.path.join(sub, "monitor.log")
+            args = [
+                "-commType", "stdio",
+                "-monitoringMode", "post",
+                "-jobOutputFile", out,
+                "-parseDescriptorFile", desc,
+                "-parseTypes", parse_types,
+                "-outputFile", res,
+                "-calcName", "parity",
+                "-logFile", log,
+                "-filesToTransfer", "",
+                "-importDir", idir,
+                "-progress", str(progress),
+            ]
+            if out2:
+                args += ["-jobOutputFile2", out2]
+            rc, stdout, stderr = run_mon(which, args, sub)
+            rcs[which] = rc
+            if rc != 0:
+                check(False, label,
+                      "%s exited %d stderr=%r" % (which, rc, stderr[:300]))
+                return
+            raws[which] = open(res, "rb").read()
+        compare_streams(label, raws["perl"], raws["python"],
+                        progress=bool(progress), multi_file=multi_file)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def check_cli_and_errors():
+    work = tempfile.mkdtemp(prefix="ecce-mon-cli-")
+    try:
+        for flag in ("-v", "-h"):
+            rc1, out1, err1 = run_mon("perl", [flag], work)
+            rc2, out2, err2 = run_mon("python", [flag], work)
+            check(rc1 == rc2 == 0 and out1 == out2 and err1 == err2,
+                  "CLI %s byte-identical" % flag)
+
+        error_cases = [
+            ("CLI missing arg", ["-jobOutputFile"]),
+            ("CLI unknown option", ["bogus"]),
+            ("CLI invalid logLevel", ["-logLevel", "9", "-jobOutputFile", "x", "-logMode", "no"]),
+            ("CLI missing jobOutputFile", ["-logMode", "no"]),
+            ("CLI missing configFile", ["-configFile", "no_such.conf"]),
+        ]
+        for label, args in error_cases:
+            rc1, out1, _ = run_mon("perl", args, work)
+            rc2, out2, _ = run_mon("python", args, work)
+            check(rc1 == rc2 == 1 and out1 == out2,
+                  "%s (rc=%d, %d bytes)" % (label, rc2, len(out2)),
+                  "perl=%r\npy  =%r" % (out1, out2))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def check_synthetic_features():
+    work = tempfile.mkdtemp(prefix="ecce-mon-syn-")
+    try:
+        # 1. All Frequency modes + CRLF .desc + small msgLength (multi-packet)
+        #    + incomplete block at EOF + configFile + CLI override.
+        desc_text = (
+            "# CRLF descriptor exercising every Frequency mode\r\n"
+            "[ALLP]\r\nScript=s.all\r\nBegin=^ALL \r\nLines=1\r\nFrequency=all\r\n[END]\r\n"
+            "[FIRSTP]\r\nScript=s.first\r\nBegin=^FIRST \r\nLines=1\r\nFrequency=first\r\n[END]\r\n"
+            "[LASTP]\r\nScript=s.last\r\nBegin=^LAST \r\nSkip=1\r\nEnd=^ENDLAST\r\nFrequency=last\r\n[END]\r\n"
+            "[FLASTP]\r\nScript=s.flast\r\nBegin=^FLAST \r\nLines=2\r\nFrequency=firstlast\r\n[END]\r\n"
+            "[EVERY2]\r\nScript=s.e2\r\nBegin=^E2 \r\nLines=1\r\nFrequency=2\r\n[END]\r\n"
+            "[NONEP]\r\nScript=s.none\r\nBegin=^NONE \r\nLines=1\r\nFrequency=none\r\n[END]\r\n"
+            "[BLANKEND]\r\nScript=s.be\r\nBegin=^BLANKSTART\r\nEnd=\r\n[END]\r\n"
+        )
+        out_text = (
+            "ALL one " + ("X" * 90) + "\n"
+            "ALL two\n"
+            "FIRST 1\nFIRST 2\n"
+            "LAST 1\nbody one\nENDLAST\n"
+            "LAST 2\nbody two\nENDLAST\n"
+            "FLAST 1\nline 1b\n"
+            "FLAST 2\nline 2b\n"
+            "FLAST 3\nline 3b\n"
+            "E2 1\nE2 2\nE2 3\nE2 4\n"
+            "NONE ignored\n"
+            "BLANKSTART\ninside blank-ended block\n\n"
+            "LAST 3\nunfinished block at EOF\n"
+        )
+        desc_path = os.path.join(work, "syn.desc")
+        out_path = os.path.join(work, "syn.out")
+        conf_path = os.path.join(work, "syn.conf")
+        with open(desc_path, "wb") as f:
+            f.write(desc_text.encode("latin-1"))
+        with open(out_path, "wb") as f:
+            f.write(out_text.encode("latin-1"))
+        with open(conf_path, "w") as f:
+            f.write(
+                "# comment\n"
+                "commType stdio\n"
+                "monitoringMode post\n"
+                "jobOutputFile %s\n"
+                "parseDescriptorFile %s\n"
+                "parseTypes ALL\n"
+                "msgLength 40\n"
+                "calcName overridden_by_cli\n"
+                "filesToTransfer\n"
+                "EndOfText\n"
+                "garbage after endOfParams\n"
+                % (out_path, desc_path)
+            )
+
+        raws = {}
+        propbufs = {}
+        for which in ("perl", "python"):
+            sub = os.path.join(work, "syn_" + which)
+            os.makedirs(sub)
+            res = os.path.join(sub, "res.out")
+            rc, _, err = run_mon(which, [
+                "-configFile", conf_path,
+                "-calcName", "syn",
+                "-outputFile", res,
+                "-logFile", os.path.join(sub, "m.log"),
+                "-importDir", work + os.sep,
+            ], sub)
+            check(rc == 0, "synthetic freq/CRLF/multipacket/EOF %s rc=0" % which, err.decode("latin-1"))
+            raws[which] = open(res, "rb").read()
+            pbuf = os.path.join(sub, "eccejobmonitor.propbuf")
+            propbufs[which] = open(pbuf, "rb").read() if os.path.exists(pbuf) else b""
+
+        compare_streams("synthetic freq/CRLF/multipacket/EOF", raws["perl"], raws["python"])
+        check(len(propbufs["python"]) > 0, "eccejobmonitor.propbuf written")
+
+        # 2. Bookmark + propbuf restart parity: restart from mid-file using propbuf.
+        bm_off = out_text.index("E2 3\n")
+        bm_raws = {}
+        for which in ("perl", "python"):
+            sub = os.path.join(work, "bm_" + which)
+            os.makedirs(sub)
+            # Feed the exact propbuf produced by Perl to both to test reading parity.
+            with open(os.path.join(sub, "eccejobmonitor.propbuf"), "wb") as f:
+                f.write(propbufs["perl"])
+            res = os.path.join(sub, "res.out")
+            rc, _, err = run_mon(which, [
+                "-commType", "stdio", "-monitoringMode", "post",
+                "-jobOutputFile", out_path, "-parseDescriptorFile", desc_path,
+                "-parseTypes", "ALL", "-bookmark", str(bm_off),
+                "-outputFile", res, "-calcName", "bm",
+                "-logFile", os.path.join(sub, "m.log"),
+                "-filesToTransfer", "", "-importDir", work + os.sep,
+            ], sub)
+            check(rc == 0, "bookmark+propbuf restart %s rc=0" % which, err.decode("latin-1"))
+            bm_raws[which] = open(res, "rb").read()
+        compare_streams("bookmark+propbuf restart", bm_raws["perl"], bm_raws["python"])
+
+        # 3. regExp=0 (literal metacharacters in Begin/End)
+        lit_desc = os.path.join(work, "lit.desc")
+        lit_out = os.path.join(work, "lit.out")
+        with open(lit_desc, "w") as f:
+            f.write("[LIT]\nScript=s.lit\nBegin=E[1+2]=(*)\nEnd=DONE.$^\n[END]\n")
+        with open(lit_out, "w") as f:
+            f.write("E1=(a)\nE[1+2]=(*)\nval=42\nDONE.x\nDONE.$^\n")
+        lit_raws = {}
+        for which in ("perl", "python"):
+            sub = os.path.join(work, "lit_" + which)
+            os.makedirs(sub)
+            res = os.path.join(sub, "res.out")
+            rc, _, _ = run_mon(which, [
+                "-commType", "stdio", "-monitoringMode", "post",
+                "-regExp", "0",
+                "-jobOutputFile", lit_out, "-parseDescriptorFile", lit_desc,
+                "-parseTypes", "ALL", "-outputFile", res, "-calcName", "lit",
+                "-logFile", os.path.join(sub, "m.log"),
+                "-filesToTransfer", "", "-importDir", work + os.sep,
+            ], sub)
+            check(rc == 0, "regExp=0 %s rc=0" % which)
+            lit_raws[which] = open(res, "rb").read()
+        compare_streams("regExp=0 literal match", lit_raws["perl"], lit_raws["python"])
+
+        # 4. fileSizeLimit skipping large traj.xtc while keeping small files.
+        #    Perl's JobFilesGet opens bareword OUT when appending the note to
+        #    jobOutputFile2, which closes stdio's OUT handle; test Perl vs
+        #    Python parity over socket mode (where OUT is unused) and also
+        #    verify Python succeeds in stdio mode.
+        lim_dir = os.path.join(work, "lim_files")
+        os.makedirs(lim_dir)
+        open(os.path.join(lim_dir, "traj.xtc"), "wb").write(b"0" * (2 * 1024 * 1024))
+        open(os.path.join(lim_dir, "small.dat"), "wb").write(b"hi\n")
+        lim_raws = {}
+        lim_notes = {}
+        j2 = os.path.join(work, "lim_out2_sock.log")
+        for which in ("perl", "python"):
+            sub = os.path.join(work, "lim_" + which)
+            os.makedirs(sub)
+            open(j2, "wb").write(b"stdout\n")
+            interp = "perl" if which == "perl" else sys.executable
+            script = PL_MON if which == "perl" else PY_MON
+            proc = subprocess.Popen(
+                [interp, script,
+                 "-commType", "socket", "-monitoringMode", "post",
+                 "-regExp", "0",
+                 "-portStart", "19500", "-portRange", "200",
+                 "-jobOutputFile", lit_out, "-jobOutputFile2", j2,
+                 "-parseDescriptorFile", lit_desc, "-parseTypes", "NONE",
+                 "-calcName", "lim",
+                 "-logFile", os.path.join(sub, "m.log"),
+                 "-fileSizeLimit", "1",
+                 "-filesToTransfer", "traj.xtc small.dat",
+                 "-importDir", lim_dir + os.sep],
+                cwd=sub, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            hdr = proc.stdout.read(6)
+            pay = proc.stdout.read(int(hdr[2:6]))
+            port = int(pay.split(b"\x00")[1])
+            s = socket.create_connection(("127.0.0.1", port), timeout=10)
+            chunks = []
+            while True:
+                data = s.recv(4096)
+                if not data:
+                    break
+                chunks.append(data)
+            s.close()
+            proc.wait(timeout=30)
+            check(proc.returncode == 0, "fileSizeLimit (socket) %s rc=0" % which)
+            lim_raws[which] = b"".join(chunks)
+            lim_notes[which] = open(j2, "rb").read()
+        check(lim_raws["perl"] == lim_raws["python"],
+              "fileSizeLimit stream byte-identical (%d bytes)" % len(lim_raws["python"]))
+        check(lim_notes["perl"].rstrip(b"\n") == lim_notes["python"].rstrip(b"\n")
+              and b"traj.xtc was left in the run directory" in lim_notes["python"],
+              "fileSizeLimit note appended to jobOutputFile2 matches")
+        check(b"traj.xtc" not in lim_raws["python"] and b"small.dat" in lim_raws["python"],
+              "fileSizeLimit skips oversized traj.xtc and keeps small.dat")
+
+        j2_stdio = os.path.join(work, "lim_out2.log")
+        open(j2_stdio, "wb").write(b"stdout\n")
+        res_note = os.path.join(work, "lim_note.res")
+        rc_note, _, _ = run_mon("python", [
+            "-commType", "stdio", "-monitoringMode", "post",
+            "-regExp", "0",
+            "-jobOutputFile", lit_out, "-jobOutputFile2", j2_stdio,
+            "-parseDescriptorFile", lit_desc, "-parseTypes", "NONE",
+            "-outputFile", res_note, "-calcName", "lim",
+            "-logFile", os.path.join(work, "lim_note.log"),
+            "-fileSizeLimit", "1",
+            "-filesToTransfer", "traj.xtc small.dat",
+            "-importDir", lim_dir + os.sep,
+        ], work)
+        check(rc_note == 0 and b"traj.xtc was left in the run directory" in open(j2_stdio, "rb").read(),
+              "fileSizeLimit stdio mode appends fetch note without closing stream")
+
+        # 5. Socket mode parity (jmPORT on stdout -> TCP stream)
+        sock_raws = {}
+        for which in ("perl", "python"):
+            sub = os.path.join(work, "sock_" + which)
+            os.makedirs(sub)
+            interp = "perl" if which == "perl" else sys.executable
+            script = PL_MON if which == "perl" else PY_MON
+            proc = subprocess.Popen(
+                [interp, script,
+                 "-commType", "socket", "-monitoringMode", "post",
+                 "-regExp", "0",
+                 "-portStart", "19400", "-portRange", "200",
+                 "-jobOutputFile", lit_out, "-parseDescriptorFile", lit_desc,
+                 "-parseTypes", "ALL", "-calcName", "sock",
+                 "-logFile", os.path.join(sub, "m.log"),
+                 "-filesToTransfer", "", "-importDir", work + os.sep],
+                cwd=sub, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            hdr = proc.stdout.read(6)
+            length = int(hdr[2:6])
+            pay = proc.stdout.read(length)
+            parts = pay.split(b"\x00")
+            assert parts[0] == b"jmPORT", "expected jmPORT, got %r" % (parts,)
+            port = int(parts[1])
+            s = socket.create_connection(("127.0.0.1", port), timeout=10)
+            chunks = []
+            while True:
+                data = s.recv(4096)
+                if not data:
+                    break
+                chunks.append(data)
+            s.close()
+            proc.wait(timeout=30)
+            check(proc.returncode == 0, "socket mode %s rc=0" % which)
+            sock_raws[which] = b"".join(chunks)
+        compare_streams("socket mode stream", sock_raws["perl"], sock_raws["python"])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def check_deterministic_file_order():
+    """Python must emit File= entries in descriptor file order, identically every run."""
+    work = tempfile.mkdtemp(prefix="ecce-mon-det-")
+    try:
+        desc = os.path.join(PARSERS, "orca.desc")
+        out = os.path.join(FIXTURES, "orca", "h2o_optfreq.out")
+        runs = []
+        for idx in range(3):
+            sub = os.path.join(work, "r%d" % idx)
+            os.makedirs(sub)
+            res = os.path.join(sub, "res.out")
+            rc, _, _ = run_mon("python", [
+                "-commType", "stdio", "-monitoringMode", "post",
+                "-jobOutputFile", out, "-parseDescriptorFile", desc,
+                "-parseTypes", "ALL", "-outputFile", res, "-calcName", "det",
+                "-logFile", os.path.join(sub, "m.log"),
+                "-filesToTransfer", "", "-importDir", work + os.sep,
+            ], sub)
+            check(rc == 0, "deterministic run %d rc=0" % idx)
+            runs.append(open(res, "rb").read())
+        check(runs[0] == runs[1] == runs[2],
+              "Python output identical across 3 runs on multi-File= orca.desc")
+        # Verify the missing File= info messages appear in orca.desc order.
+        msgs = [p for _, p in split_messages(runs[0])
+                if b"MsgSendFile: file " in p and b"h2o_optfreq" not in p]
+        expected_order = [
+            b"orca.orcain.allxyz",
+            b"orca.orcaout",
+            b"orca.orcain_IRC_Full_trj.xyz",
+        ]
+        found = [next((e for e in expected_order if e in m), None) for m in msgs]
+        check(found == expected_order,
+              "File= entries emitted in orca.desc order (%r)" % (found,))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def check_python36_compatibility():
+    """Verify scripts/eccejobmonitor uses only Python 3.6 syntax and stdlib."""
+    src = open(PY_MON, "r", encoding="utf-8").read()
+    tree = ast.parse(src, filename=PY_MON)
+    bad = []
+    for node in ast.walk(tree):
+        if type(node).__name__ == "NamedExpr":
+            bad.append("walrus operator at line %d" % node.lineno)
+        if isinstance(node, ast.JoinedStr):
+            bad.append("f-string at line %d" % node.lineno)
+        if isinstance(node, ast.Call):
+            for kw in node.keywords:
+                if kw.arg in ("capture_output", "text"):
+                    bad.append("Python 3.7+ subprocess kwarg %s at line %d"
+                               % (kw.arg, node.lineno))
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module]
+            for mod in names:
+                if mod in ("dataclasses", "zoneinfo", "tomllib"):
+                    bad.append("non-3.6 module %s at line %d" % (mod, node.lineno))
+    check(not bad, "Python 3.6 stdlib/syntax audit", "; ".join(bad))
+
+
+def main():
+    if not shutil.which("perl"):
+        print("SKIP: perl not found")
+        return 77
+
+    check_python36_compatibility()
+    check_cli_and_errors()
+    check_synthetic_features()
+    check_deterministic_file_order()
+
+    # Recorded real chemistry outputs across codes (stdio, post mode).
+    run_fixture_case("NWChem opt (progress=0)",
+                     "nwchem.desc", "nwchem/h2o_opt.eprint",
+                     progress=0, multi_file=True)
+    run_fixture_case("NWChem sym opt+freq (progress=0)",
+                     "nwchem.desc", "nwchem/h2o_sym_optfreq.eprint",
+                     progress=0, multi_file=True)
+    run_fixture_case("NWChem opt + stdout (progress=1)",
+                     "nwchem.desc", "nwchem/h2o_opt.eprint",
+                     progress=1, out2_rel="nwchem/h2o_opt_stdout.out",
+                     multi_file=True)
+    run_fixture_case("Gaussian 16 opt+freq (progress=0)",
+                     "gaussian-16.desc", "gaussian-16/h2o_optfreq.log",
+                     progress=0, multi_file=True)
+    run_fixture_case("Gaussian 16 stray non-UTF8 bytes (progress=0)",
+                     "gaussian-16.desc", "gaussian-16/h2o_optfreq_stray_byte.log",
+                     progress=0, multi_file=True)
+    run_fixture_case("Gaussian 16 freq \\G progress (progress=1)",
+                     "gaussian-16.desc", "gaussian-16/h2o_freq_thermo.log",
+                     progress=1, multi_file=True)
+    run_fixture_case("ORCA opt+freq (progress=0)",
+                     "orca.desc", "orca/h2o_optfreq.out",
+                     progress=0, multi_file=True)
+    run_fixture_case("ORCA opt+freq (progress=1)",
+                     "orca.desc", "orca/h2o_optfreq.out",
+                     progress=1, multi_file=True)
+    run_fixture_case("ORCA IRC sibling trajectory (progress=0)",
+                     "orca.desc", "orca/hcn_irc4.out",
+                     progress=0,
+                     import_dir=os.path.join(FIXTURES, "orca") + os.sep,
+                     multi_file=True)
+    run_fixture_case("MOPAC CH4 opt (progress=0)",
+                     "mopac.desc", "mopac/ch4_opt.out",
+                     progress=0, multi_file=False)
+    run_fixture_case("MOPAC CH4 geovib \\G+Times progress (progress=1)",
+                     "mopac.desc", "mopac/ch4_geovib.out",
+                     progress=1, multi_file=False)
+    ammonia_dir = os.path.join(REPO, "data", "client", "examples",
+                               "getting-started", "mopac-ammonia")
+    run_fixture_case("MOPAC ammonia import sibling .mgf (progress=0)",
+                     "mopac.desc", os.path.join(ammonia_dir, "ammonia.out"),
+                     progress=0, import_dir=ammonia_dir + os.sep,
+                     multi_file=False)
+    run_fixture_case("Quantum ESPRESSO relax (progress=0)",
+                     "qe.desc", "qe/h2o_relax.pwout",
+                     progress=0, multi_file=False)
+    run_fixture_case("Quantum ESPRESSO MD (progress=1)",
+                     "qe.desc", "qe/si_md.pwout",
+                     progress=1, multi_file=False)
+    run_fixture_case("CP2K opt (progress=0)",
+                     "cp2k.desc", "cp2k/nio_u_opt.cp2kout",
+                     progress=0, multi_file=False)
+    run_fixture_case("GROMACS NPT Table+Average (progress=1)",
+                     "gromacs.desc", "gromacs/water_npt.log",
+                     progress=1, multi_file=True)
+    run_fixture_case("GROMACS prepare (progress=1)",
+                     "gromacs.desc", "gromacs/prepare.gmxlog",
+                     progress=1, multi_file=True)
+    run_fixture_case("ECCE-QM opt+freq (progress=1)",
+                     "ecceqm.desc", "ecceqm/h2o_optfreq.qmout",
+                     progress=1, multi_file=False)
+    run_fixture_case("xTB ohess (progress=0)",
+                     "xtb.desc", "xtb/h2o_ohess.out",
+                     progress=0, multi_file=False)
+    run_fixture_case("CREST conformer search (progress=1)",
+                     "crest.desc", "crest_mlp/crest.out",
+                     progress=1, multi_file=False)
+    run_fixture_case("MLP MD (progress=0)",
+                     "mlp.desc", "crest_mlp/mlp_md.out",
+                     progress=0, multi_file=False)
+
+    print("FAILED (%d): %s" % (len(failures), "; ".join(failures))
+          if failures else "PASSED")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
