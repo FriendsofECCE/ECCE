@@ -173,3 +173,31 @@ def parse(out, intended=False):
             w.update(harmless=1, why=entry['why'])
             break
     return warnings
+
+
+def awk_program():
+    conds = []
+    for entry in TABLE:
+        if '/' in entry['re']:
+            raise ValueError("GromppWarn: '/' in a pattern")
+        test = 't ~ /{}/'.format(entry['re'])
+        if entry.get('charge'):
+            test += ' && (marked == 1 || (q != "" && q < {:g}))'.format(CHARGE_LIMIT)
+        conds.append('    if ({}) h = 1\n'.format(test))
+    return r"""function push() { if (inw) { n++; txt[n] = cur }; inw = 0; cur = "" }
+/^WARNING [0-9]+( \[.*\])?:[ \t]*$/ { push(); inw = 1; next }
+inw && /^[ \t]+[^ \t]/ { l = $0; sub(/^[ \t]+/, "", l); cur = (cur == "" ? l : cur " " l); next }
+{ push() }
+/System has non-zero total charge:/ { q = $NF + 0; if (q < 0) q = -q }
+END {
+  push()
+  for (i = 1; i <= n; i++) {
+    t = txt[i]; h = 0
+@@CONDS@@    if (h) nh++; else ns++
+    line[i] = (h ? "harmless: " : "stopping: ") t
+  }
+  print "harmless " nh + 0
+  print "stopping " ns + 0
+  for (i = 1; i <= n; i++) print line[i]
+}
+""".replace('@@CONDS@@', ''.join(conds), 1)
