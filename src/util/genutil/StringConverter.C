@@ -375,8 +375,8 @@ bool StringConverter::validateRange(const bool& float_flag,
                                     string& message)
 {
   bool ret = false;
-  int int_val;
-  double dbl_val;
+  int int_val = 0;
+  double dbl_val = 0.0;
 
   char* tail;
 

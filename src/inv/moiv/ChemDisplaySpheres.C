@@ -3966,7 +3966,7 @@ ChemDisplay::generateAtomsAsSpheres(SoAction *action)
 printf ("In ChemDisplay::generateAtomsAsSpheres\n");
 #endif
 	int32_t	i;
-	float	rad;
+	float	rad = 0.0f;
 	float	radScaleFactor;
 	SbVec3f vec;
 	SbVec3f	sphereCoords;

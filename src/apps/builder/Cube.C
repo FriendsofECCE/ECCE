@@ -183,7 +183,7 @@ void Cube::refresh()
   IPropCalculation *calc = getCalculation();
   PropertyTask *task = NULL;
   CubeCalculation *cube = NULL;
-  istream *is;
+  istream *is = NULL;
   try {
     if ((task = dynamic_cast<PropertyTask*>(calc))) {
       // Get the PropVecGrid and then attemp to consolidate its PropGrids.

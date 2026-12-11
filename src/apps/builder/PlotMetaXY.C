@@ -282,7 +282,7 @@ void PlotMetaXY::doPlot()
   // get property data
   int size, xsize;
   int i;
-  PropVector *prop;
+  PropVector *prop = NULL;
   PropTSVector *keprop;
   if (p_dataNames.size() > 0) {
     for (i=0; i<p_dataNames.size(); i++) {
@@ -311,6 +311,7 @@ void PlotMetaXY::doPlot()
       }
     }
   }
+  if (!prop) return;
   size = prop->rows();
   vector<double> &vectorData = prop->values();
   vector<string> *x_axis = prop->rowLabels();

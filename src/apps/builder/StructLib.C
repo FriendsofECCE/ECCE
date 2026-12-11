@@ -178,7 +178,8 @@ void StructLib::windowSizedCB(wxSizeEvent& event)
         wxSize size = this->GetSize();
         w = size.GetWidth();
         h = size.GetHeight();
-        int postn;
+        int postn = 0;
+        bool hasSashPosition = false;
 
 //        cout << "\tw=" << StringConverter::toString(w) << "; h=" << StringConverter::toString(h) << endl;
 
@@ -196,6 +197,7 @@ void StructLib::windowSizedCB(wxSizeEvent& event)
                 //  Not changing orientation but
                 postn = h - w;
             }
+            hasSashPosition = true;
         }
         else if (p_viewerSplit->GetSplitMode() == wxSPLIT_VERTICAL)
         {
@@ -211,11 +213,13 @@ void StructLib::windowSizedCB(wxSizeEvent& event)
             {
                 postn = w - h;
             }
-
+            hasSashPosition = true;
         }
+        if (hasSashPosition) {
 //        cout << "\tWill set position to " << StringConverter::toString(postn) << endl;
-        p_viewerSplit->SetSashPosition(postn);
-        p_viewerSplit->UpdateWindowUI();
+            p_viewerSplit->SetSashPosition(postn);
+            p_viewerSplit->UpdateWindowUI();
+        }
     }
 
     this->Layout();
