@@ -624,6 +624,14 @@ int MachinePreferences::countItems()
         MachinePreferences::loadSettings();
     }
 
+    //  Registration can change after this cache has loaded. The Launcher
+    //  and Machine Browser both enumerate these entries when they open, so
+    //  add any newly registered machines before either view builds its list.
+    vector<string> *refnames = RefMachine::referenceNames();
+    for (size_t i = 0; i < refnames->size(); i++)
+        MachinePreferences::ensureItemExists((*refnames)[i]);
+    delete refnames;
+
     return (p_prefsElmts->size());
 }
 
