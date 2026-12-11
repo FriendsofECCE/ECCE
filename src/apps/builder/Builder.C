@@ -2118,6 +2118,7 @@ bool Builder::mouseEvent(wxMouseEvent *event)
       } else {
          sinphi = mx[0][2];
          cosphi = mx[0][0];
+         phi = atan2(sinphi, cosphi);
          psi = 0.0;
       }
       p_rotx = static_cast<int>(theta*180.0/M_PI);
@@ -7096,7 +7097,7 @@ void Builder::updatePropertyMenus()
           wxMilliSleep(10);
         }
       }
-      fprintf(stderr, "ECCE_TEST_IMPORT: done, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_IMPORT: done, %zu atoms\n",
               getSG()->getFragment()->numAtoms());
       // Close() would ask to save the imported system.
       fflush(stderr);
@@ -7235,7 +7236,7 @@ void Builder::updatePropertyMenus()
       driver->Start(1000);
       doSaveAs(false);
       driver->Stop();
-      fprintf(stderr, "ECCE_TEST_SAVEAS: done, context %s, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_SAVEAS: done, context %s, %zu atoms\n",
               p_calculation->getURL().toString().c_str(),
               getSG()->getFragment()->numAtoms());
       fflush(stderr);
@@ -7288,7 +7289,7 @@ void Builder::updatePropertyMenus()
       wxCommandEvent none;
       OnOpenRemoteClick(none);
       driver->Stop();
-      fprintf(stderr, "ECCE_TEST_OPEN: done, context %s, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_OPEN: done, context %s, %zu atoms\n",
               p_calculation->getURL().toString().c_str(),
               getSG()->getFragment()->numAtoms());
       fflush(stderr);

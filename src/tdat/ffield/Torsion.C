@@ -152,7 +152,7 @@ double Torsion::energy(const double *c1, const double *c2,
   double cosPhi = dot12_43/(rn12p*rn43p);
 
   double nPeriod = p_params[2];
-  double result;
+  double result = 0.0;
 
   if(nPeriod == 2) {
 
@@ -292,7 +292,7 @@ void Torsion::forceVector(const double *c1, const double *c2,
   }
   double sinPhi = sqrt(1.0-cosPhi*cosPhi*ONEMINUS5EPS);
 
-  double scalar;
+  double scalar = 0.0;
   double nPeriod = p_params[2];
 
   if(nPeriod == 2) {

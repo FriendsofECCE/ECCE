@@ -5976,12 +5976,15 @@ void CalcMgr::OnToolClick( wxCommandEvent& event )
   if (param)
     forceNew = param->forceNew;
 
-  WxResourceTreeItemData * itemData;
-  if (getSelection()) {
-    itemData = findNode(p_currentSelection[0], false, true);
+  if (!getSelection() || p_currentSelection.empty()) {
+    stopDisabler();
+    return;
   }
-  else {
-    // @todo Do we allow tools invoke in multi selection mode?
+  WxResourceTreeItemData *itemData =
+    findNode(p_currentSelection[0], false, true);
+  if (!itemData || !itemData->getResource()) {
+    stopDisabler();
+    return;
   }
   if (tool->getName() == LAUNCHER && p_currentSelection.size() == 1 &&
       dynamic_cast<TaskJob*>(itemData->getResource()))
@@ -6861,10 +6864,10 @@ bool CalcMgr::mkdirForCommand(const vector<EcceURL>& urls, bool parents,
     WxResourceTreeItemData *foundNode = findNodeFresh(found->getURL(), false);
     ResourceType *foundType = found->getDescriptor();
     const bool foundCalc = (foundType && foundType->getResourceType() == "virtual_document") ||
-        foundNode && foundNode->getResource() &&
+        (foundNode && foundNode->getResource() &&
         (foundNode->getResource()->getContentType() == ResourceDescriptor::CT_CALCULATION ||
          dynamic_cast<TaskJob*>(foundNode->getResource()) ||
-         !p_treeCtrl->setExpandable(foundNode));
+         !p_treeCtrl->setExpandable(foundNode)));
     if (missing.empty()) {
       if (foundCalc)
         no("a calculation with that name exists");
@@ -14410,7 +14413,7 @@ void CalcMgr::createTestSuite(WxResourceTreeItemData *itemData)
 
     // we're going to need the resource of the duplicated calculation as an
     // ICalculation rather than a resource
-    ICalculation *escalc;
+    ICalculation *escalc = 0;
     if (status) {
       escalc = dynamic_cast<ICalculation*>(escalcItemData->getResource());
       if (escalc == (ICalculation*)0) {
@@ -14573,7 +14576,8 @@ void CalcMgr::createTestSuite(WxResourceTreeItemData *itemData)
 
     // delete our temporary calculation. 
     // reset to rerun however caused a refresh of the tree, update needed
-    p_treeCtrl->removeFromTree(escalc->getURL(), true);
+    if (escalc)
+      p_treeCtrl->removeFromTree(escalc->getURL(), true);
 
     // be nice and open the newly created test suite project folder
     findNode(testSuiteURL, true, true);

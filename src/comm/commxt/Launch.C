@@ -2271,7 +2271,7 @@ bool Launch::moveFiles(void)
         p_lastMessage = p_connection->commError();
     }
 
-    delete fromFiles;
+    free(fromFiles);
   }
   else {
     ret = false;

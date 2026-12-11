@@ -1473,7 +1473,7 @@ void MDPrep::setContext(const string& urlstr)
 {
    wxBusyCursor busy;
 
-   bool topology;
+   bool topology = false;
 
    if (p_model) {
 

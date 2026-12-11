@@ -243,7 +243,7 @@ int main()
       TBond* b = m.bond(0, i);
       if (b && b->order() == TBond::Metal) nm++;
     }
-    printf("     threw=%d nm=%d atoms=%d\n", (int)threw, nm, m.numAtoms());
+    printf("     threw=%d nm=%d atoms=%zu\n", (int)threw, nm, m.numAtoms());
     check(!threw && msg.find("eta5") == 0 && nm == 5, "Cp attaches eta5 with five Metal bonds");
     check(count(m, "Nub") == 0 && count(m, "H") == 5 && m.numAtoms() == 1 + 10,
           "no nubs left on the metal or the Cp; its hydrogens stay");
