@@ -3461,7 +3461,7 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_gauss16_test.py)
   set_tests_properties(parsers_ai_gauss16 PROPERTIES TIMEOUT 600)
 
-  foreach(_code gauss09 gauss03 gauss98)
+  foreach(_code gauss09 gauss03 gauss98 gamess-uk)
     add_test(NAME parsers_ai_${_code}
              COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/retired_ai_parity_test.py
                      --code ${_code})

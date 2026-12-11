@@ -28,6 +28,7 @@ CODES = {
     'gauss09': ('ai.gauss09', 'g09.tpl'),
     'gauss03': ('ai.gauss03', 'g03.tpl'),
     'gauss98': ('ai.gauss98', 'g98.tpl'),
+    'gamess-uk': ('ai.gamess-uk', 'gamess-uk.tpl'),
 }
 
 WATER_FRAG = (
@@ -299,6 +300,209 @@ def gauss_cases(code):
     yield case('cli/missing-con', args=['-n', 'x', '-p', '-f', '-b', '-c', '-t', 'deck.tpl'])
 
 
+def gamess_uk_cases():
+    tpl = (SCRIPTS / 'gamess-uk.tpl').read_bytes()
+    guk_basis = (
+        b'basis\n'
+        b'  O library sto-3g\n'
+        b'  H library sto-3g\n'
+        b'end\n'
+    )
+    guk_explicit_basis = (
+        b'basis\n'
+        b'O s\n  130.7 0.154\n'
+        b'O p\n  5.0 0.2\n'
+        b'H s\n  3.425 0.154\n'
+        b'end\n'
+        b'ecp\n'
+        b'O nelec 2\n  1 1.0 1.0\n'
+        b'end\n'
+    )
+    base_params = [
+        (b'annotation', b'GAMESS-UK water'),
+        (b'ES.Theory.MemorySize', b'2'),
+        (b'Category', b'SCF'),
+        (b'Theory', b'RHF'),
+        (b'RunType', b'Energy'),
+        (b'Charge', b'0'),
+        (b'ChemSys.Multiplicity', b'1'),
+        (b'ES.Theory.UseSymmetry', b'1'),
+    ]
+
+    def case(name, extra_params=(), frag=WATER_FRAG, basis=guk_basis,
+             con=None, template=tpl, args=None, debug=False):
+        files = {'deck.tpl': template}
+        if extra_params is not None:
+            files['x.param'] = param_bytes(base_params + list(extra_params))
+        if frag is not None:
+            files['x.frag'] = frag
+        if basis is not None:
+            files['x.basis'] = basis
+        if con is not None:
+            files['x.con'] = con
+        if args is None:
+            args = ['-n', 'x', '-p', '-f', '-b', '-t', 'deck.tpl']
+            if con is not None:
+                args.insert(-2, '-c')
+        return name, files, args, debug
+
+    yield case('basic/rhf')
+    yield case('basic/rhf-nosym', extra_params=[(b'ES.Theory.UseSymmetry', b'0')])
+    yield case('basic/rhf-debug', extra_params=[(b'ES.Theory.SCF.UseDIIS', b'0')], debug=True)
+    yield case('basic/mem-fractional', extra_params=[(b'ES.Theory.MemorySize', b'0.5')])
+    yield case('basic/empty-frag', frag=b'# MVM\ntitle: empty\nnum_atoms: 0\natom_info: symbol cart\natom_list:\n')
+    yield case('basic/non-symbol-frag', frag=b'# MVM\ntitle: num\nnum_atoms: 1\natom_info: number cart\natom_list:\n8 0 0 0\n')
+    yield case('basic/suffix-and-point',
+               frag=WATER_FRAG + b'suffix_list:\n_1\n_2\n_3\natom_behavior_list:\nnormal\npoint\nnormal\nattr_list:\n0.5\n-0.25\n0.0\n')
+    yield case('basic/bqx-library',
+               frag=WATER_FRAG + b'atom_behavior_list:\nnormal\nbqx\nnormal\n',
+               basis=guk_basis)
+    yield case('basic/bqx-explicit-ecp',
+               frag=WATER_FRAG + b'atom_behavior_list:\nbqx\nbqx\nnormal\n',
+               basis=guk_explicit_basis)
+
+    # RunTypes & Geometry search options & Constraints
+    for label, extra, con in [
+        ('grad', [(b'RunType', b'Gradient')], None),
+        ('geom-opt', [(b'RunType', b'Geometry'), (b'ES.Runtype.GeomOpt.SearchAlgorithm', b'Optimise'),
+                      (b'ES.Runtype.GeomOpt.MaxSteps', b'50'), (b'ES.Runtype.GeomOpt.Convergence', b'Tight'),
+                      (b'StepSizeMax', b'0.3')], CONSTRAINTS),
+        ('geom-optxyz', [(b'RunType', b'Geometry'), (b'ES.Runtype.GeomOpt.SearchAlgorithm', b'Optxyz'),
+                         (b'ES.Runtype.GeomOpt.Convergence', b'Loose')], None),
+        ('geom-saddle', [(b'RunType', b'Geometry'), (b'ES.Runtype.GeomOpt.SearchAlgorithm', b'Saddle'),
+                         (b'ES.Runtype.GeomOpt.Convergence', b'Default')], None),
+        ('geom-explicit-tol', [(b'RunType', b'Geometry'), (b'ES.Runtype.GeomOpt.Convergence', b'Explicit'),
+                               (b'ES.Runtype.GeomOpt.StepSizeTol', b'0.001')], None),
+        ('geom-bad-conv', [(b'RunType', b'Geometry'), (b'ES.Runtype.GeomOpt.Convergence', b'Weird')], None),
+        ('vib-rhf', [(b'RunType', b'Vibration'), (b'Theory', b'RHF')], None),
+        ('vib-uhf', [(b'RunType', b'Vibration'), (b'Theory', b'UHF')], None),
+        ('prop', [(b'RunType', b'Property')], None),
+        ('esp', [(b'RunType', b'ESP')], None),
+        ('unknown-rt', [(b'RunType', b'Bogus')], None),
+    ]:
+        yield case('runtype/' + label, extra_params=extra, con=con)
+
+    # SCF / MP / CC / DFT scfType, Direct, LevelShift, DIIS, Threshold, Guess, FrozenOrbitals
+    for label, extra in [
+        ('rohf-direct', [(b'Theory', b'ROHF'), (b'ES.Theory.SCF.Direct', b'Direct')]),
+        ('uhf-level', [(b'Theory', b'UHF'), (b'ES.Theory.SCF.LevelShiftSize1', b'0.5'),
+                       (b'ES.Theory.SCF.LevelShiftIter', b'10')]),
+        ('rhf-level2', [(b'ES.Theory.SCF.LevelShiftSize1', b'0.5'),
+                        (b'ES.Theory.SCF.LevelShiftSize2', b'0.2'),
+                        (b'ES.Theory.SCF.LevelShiftIter', b'10')]),
+        ('scf-thresh-diis', [(b'ES.Theory.SCF.ConvGradient', b'1e-6'),
+                             (b'ES.Theory.SCF.UseDIIS', b'0'),
+                             (b'SCF.ConvIterations', b'80')]),
+        ('scf-bad-thresh', [(b'ES.Theory.SCF.ConvGradient', b'0')]),
+        ('scf-neg-thresh', [(b'ES.Theory.SCF.ConvGradient', b'-1')]),
+        ('guess-atoms', [(b'ES.Theory.SCF.InitGuess', b'Atomic Guess')]),
+        ('guess-hcore', [(b'ES.Theory.SCF.InitGuess', b'Core Hamiltonian')]),
+        ('guess-vec-rhf', [(b'ES.Theory.SCF.InitGuess', b'Vectors'), (b'ES.Theory.SCF.InitVector1', b'1')]),
+        ('guess-vec-uhf', [(b'Theory', b'UHF'), (b'ES.Theory.SCF.InitGuess', b'Vectors'),
+                           (b'ES.Theory.SCF.InitVector1', b'1'), (b'ES.Theory.SCF.InitVector2', b'2')]),
+        ('rmp2-frozen', [(b'Category', b'MP'), (b'Theory', b'RMP2'),
+                         (b'NumOccupiedOrbs', b'5'), (b'NumVirtualOrbs', b'10'),
+                         (b'ES.Theory.PostHF.UseFrozenCore', b'1'), (b'ES.Theory.PostHF.NumFrozenCore', b'1'),
+                         (b'ES.Theory.PostHF.UseFrozenVirt', b'1'), (b'ES.Theory.PostHF.NumFrozenVirt', b'2')]),
+        ('rmp2-frozen-ok', [(b'Category', b'MP'), (b'Theory', b'RMP2'), (b'SCF.ConvIterations', b'50'),
+                            (b'NumOccupiedOrbs', b'5'), (b'NumVirtualOrbs', b'10'),
+                            (b'ES.Theory.PostHF.UseFrozenCore', b'1'), (b'ES.Theory.PostHF.NumFrozenCore', b'1'),
+                            (b'ES.Theory.PostHF.UseFrozenVirt', b'1'), (b'ES.Theory.PostHF.NumFrozenVirt', b'2')]),
+        ('ump2-frozen-zero', [(b'Category', b'MP'), (b'Theory', b'UMP2'),
+                              (b'ES.Theory.PostHF.UseFrozenCore', b'1'), (b'ES.Theory.PostHF.NumFrozenCore', b'1')]),
+        ('ump2-frozen-zero-ok', [(b'Category', b'MP'), (b'Theory', b'UMP2'), (b'SCF.ConvIterations', b'50'),
+                                 (b'ES.Theory.PostHF.UseFrozenCore', b'1'), (b'ES.Theory.PostHF.NumFrozenCore', b'1')]),
+        ('frozen-numeric-theory', [(b'ES.Theory', b'5')]),
+    ]:
+        yield case('scf/' + label, extra_params=extra)
+
+    # DFT combined functionals, separate exchange/correlation, GridDensity, GridWeights
+    for label, xc in [
+        ('svwn', b'SVWN (LDA)'), ('blyp', b'BLYP (GGA)'), ('edf1', b'EDF1 (GGA)'),
+        ('ft97', b'Filatov-Thiel 1997 (GGA)'), ('hcth93', b'HCTH93 (GGA)'),
+        ('hcth120', b'HCTH120 (GGA)'), ('hcth147', b'HCTH147 (GGA)'),
+        ('hcth407', b'HCTH407 (GGA)'), ('pb86', b'PB86 (GGA)'),
+        ('pbe', b'PBE (GGA)'), ('pw91', b'PW91 (GGA)'), ('b3lyp', b'B3LYP (hybrid)'),
+        ('b97', b'Becke 1997 (hybrid)'), ('b97-1', b'Becke 1997-1 (hybrid)'),
+        ('b97-2', b'Becke 1997-2 (hybrid)'), ('b1b95', b'B1B95 (meta-GGA)'),
+        ('bb1k', b'BB1K (meta-GGA)'), ('bb95', b'BB95 (meta-GGA)'),
+        ('none', b'None'), ('bad', b'UnknownXC'),
+    ]:
+        yield case('dft-xc/' + label,
+                   extra_params=[(b'Category', b'DFT'), (b'Theory', b'RDFT'),
+                                 (b'ES.Theory.DFT.XCFunctionals', xc)])
+
+    for label, exch, corr in [
+        ('none-none', b'None', b'None'),
+        ('hf-pz81', b'Hartree-Fock', b'Perdew-Zunger 1981 (LDA)'),
+        ('lda-pw92', b'Slater (LDA)', b'Perdew-Wang 1992 (LDA)'),
+        ('b88-vwn5', b'Becke 1988 (GGA)', b'Vosko-Wilk-Nusair (LDA)'),
+        ('edf1-vwn5rpa', b'EDF1 (GGA)', b'Vosko-Wilk-Nusair 5-RPA (LDA)'),
+        ('ft97-edf1', b'Filatov-Thiel 1997 (GGA)', b'EDF1 (GGA)'),
+        ('ft97a-ft97', b'Filatov-Thiel 1997 A (GGA)', b'Filatov-Thiel 1997 (GGA)'),
+        ('pbe-lyp', b'Perdew-Burke-Ernzerhof (GGA)', b'Lee-Yang-Parr (GGA)'),
+        ('pw91-pbe', b'Perdew-Wang 1991 (GGA)', b'Perdew-Burke-Ernzerhof (GGA)'),
+        ('b3-p86', b'Becke 3 (hybrid)', b'Perdew 1986 (GGA)'),
+        ('b97-p91', b'Becke 1997 (hybrid)', b'Perdew 1991 (GGA)'),
+        ('lda-pw91', b'Slater (LDA)', b'Perdew-Wang 1991 (GGA)'),
+        ('lda-b95', b'Slater (LDA)', b'Becke 1995 (meta-GGA)'),
+        ('bad-bad', b'BadX', b'BadC'),
+    ]:
+        yield case('dft-split/' + label,
+                   extra_params=[(b'Category', b'DFT'), (b'Theory', b'UDFT'),
+                                 (b'ES.Theory.DFT.XCFunctionals', b'None'),
+                                 (b'ES.Theory.DFT.XFunctionals', exch),
+                                 (b'ES.Theory.DFT.CFunctionals', corr)])
+
+    for label, grid, weight in [
+        ('low-becke', b'Low', b'Becke'),
+        ('med-ssf', b'Medium', b'Stratmann-Scuseria-Frisch (SSF)'),
+        ('high-mhl', b'High', b'Murray-Handy-Laming (MHL)'),
+        ('vhigh-mhl4', b'Very High', b'MHL4SSF'),
+        ('bad-mhl8', b'BadGrid', b'MHL8SSF'),
+        ('low-badw', b'Low', b'BadWeight'),
+    ]:
+        yield case('dft-grid/' + label,
+                   extra_params=[(b'Category', b'DFT'), (b'Theory', b'RDFT'),
+                                 (b'ES.Theory.DFT.GridAccuracy', grid),
+                                 (b'ES.Theory.DFT.GridPartition', weight)])
+
+    # removeUnusedSections when Category != DFT but dft directives exist
+    yield case('sections/scf-with-dft-lines',
+               extra_params=[(b'Category', b'SCF'), (b'Theory', b'RHF'),
+                             (b'ES.Theory.DFT.XCFunctionals', b'B3LYP (hybrid)')])
+
+    # Auxiliary resolvers via custom template
+    aux_tpl = (
+        b'##SCFTheory##\n'
+        b'##UseFrozenCoreValue##\n'
+        b'##Nopen##\n'
+        b'##SCF##\n'
+        b'##dumpData##\n'
+    )
+    yield case('aux/scf',
+               extra_params=[(b'Category', b'SCF'), (b'Theory', b'RHF'), (b'SCF', b'RHF'),
+                             (b'ES.Theory.UseFrozenCores', b'1'),
+                             (b'ES.Theory.CorrelOrb.FrozenCoreValue', b'2'),
+                             (b'ChemSys.Multiplicity', b'3')],
+               template=aux_tpl)
+    yield case('aux/dft',
+               extra_params=[(b'Category', b'DFT'), (b'Theory', b'UDFT'), (b'SCF', b'UHF')],
+               template=aux_tpl)
+    yield case('aux/bad-cat-scf',
+               extra_params=[(b'Category', b'MP'), (b'Theory', b'RMP2'), (b'SCF', b'RHF')],
+               template=aux_tpl)
+
+    # CLI & missing file errors
+    yield case('cli/help', args=['-h'])
+    yield case('cli/version', args=['-v'])
+    yield case('cli/no-template', args=['-n', 'x', '-p', '-f'])
+    yield case('cli/missing-param', extra_params=None)
+    yield case('cli/missing-frag', frag=None)
+    yield case('cli/missing-basis', basis=None)
+    yield case('cli/no-b-flag', basis=None, args=['-n', 'x', '-p', '-f', '-t', 'deck.tpl'])
+
+
 def run_one(script_path, files, args, debug, directory, perl=False):
     directory.mkdir(parents=True)
     for name, body in files.items():
@@ -378,7 +582,7 @@ def main():
         if has_perl:
             assert perl_script.read_bytes().startswith(b'#!/usr/bin/env perl'), perl_script
 
-        code_cases = list(gauss_cases(code))
+        code_cases = list(gamess_uk_cases() if code == 'gamess-uk' else gauss_cases(code))
         assert code_cases, code
         code_hashes = {}
         with tempfile.TemporaryDirectory(prefix='retired-ai-') as tmp:
