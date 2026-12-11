@@ -2712,8 +2712,18 @@ bool Launch::remoteSubmit(void)
       return false;
     }
   }
-  p_lastMessage = "The data-server control session ended before it confirmed "
-                  "the scheduler job ID";
+  const string ended = "The data-server control session ended before it "
+                       "confirmed the scheduler job ID";
+  string recovery;
+  bool handled = false;
+  if (resumeRemote(p_taskjob, recovery, authDataForUrl, handled)) {
+    p_lastMessage.clear();
+    p_infoMessage = recovery.empty() ?
+      "Job submission was accepted; monitoring resumed" : recovery;
+    return true;
+  }
+  p_lastMessage = ended;
+  if (handled && !recovery.empty()) p_lastMessage += ". " + recovery;
   return false;
 }
 

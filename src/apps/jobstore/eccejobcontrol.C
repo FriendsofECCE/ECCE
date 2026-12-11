@@ -389,6 +389,15 @@ int resumeMonitor(TaskJob* task, const string& spool, const string& calcUrl,
     return 1;
   }
 
+  // A lost submit confirmation can be recovered after a very short job has
+  // already completed. Return its durable scheduler ID without restarting
+  // a monitor for a terminal calculation.
+  if (state >= ResourceDescriptor::STATE_COMPLETED) {
+    result("scheduler-id-recorded", controlRequestId, schedulerId,
+           (int)state);
+    return 0;
+  }
+
   if ((phase == "monitoring" || phase == "starting") && workerPid > 0 &&
       (kill((pid_t)workerPid, 0) == 0 || errno == EPERM)) {
     result("scheduler-id-recorded", controlRequestId, schedulerId,
