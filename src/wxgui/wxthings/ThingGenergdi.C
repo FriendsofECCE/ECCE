@@ -566,7 +566,7 @@ class wxGenericBrushRefData : public wxObjectRefData
 {
 public:
     wxGenericBrushRefData(const wxGenericColour& c = wxNullGenericColour,
-                          int style = wxSOLID) : wxObjectRefData(),
+                          int style = wxBRUSHSTYLE_SOLID) : wxObjectRefData(),
                           m_colour(c), m_style(style) {}
 
     wxGenericBrushRefData(const wxGenericBrushRefData& data) : wxObjectRefData(),
@@ -670,7 +670,8 @@ wxBrush wxGenericBrush::GetBrush() const
     if (M_GBRUSHDATA->m_stipple.Ok())
         return wxBrush(M_GBRUSHDATA->m_stipple);
 
-    return wxBrush(M_GBRUSHDATA->m_colour.GetColour(), M_GBRUSHDATA->m_style);
+    return wxBrush(M_GBRUSHDATA->m_colour.GetColour(),
+                   static_cast<wxBrushStyle>(M_GBRUSHDATA->m_style));
 }
 
 wxGenericColour wxGenericBrush::GetGenericColour() const
@@ -685,7 +686,7 @@ wxColour wxGenericBrush::GetColour() const
 }
 int wxGenericBrush::GetStyle() const
 {
-    wxCHECK_MSG(Ok(), wxSOLID, wxT("Invalid generic brush"));
+    wxCHECK_MSG(Ok(), wxBRUSHSTYLE_SOLID, wxT("Invalid generic brush"));
     return M_GBRUSHDATA->m_style;
 }
 wxBitmap* wxGenericBrush::GetStipple() const

@@ -1,10 +1,5 @@
-#include <sys/types.h>
-#include <sys/timeb.h>
+#include <chrono>
 #include <time.h>
-
-#ifdef __APPLE__
-#include <sys/time.h>
-#endif
 
 #include "util/ETimer.H"
 
@@ -108,13 +103,7 @@ unsigned long ETimer::milliseconds() const
 //////////////////////////////////////////////////////////////////////////////
 unsigned long ETimer::currentMilliseconds()
 {
-#ifdef __APPLE__
-  timeval aTime;
-  gettimeofday(&aTime, NULL);
-  return aTime.tv_sec*1000 + aTime.tv_usec/1000;
-#else
-  timeb aTime;
-  ftime(&aTime);
-  return (unsigned long)(aTime.time*1000 + aTime.millitm);
-#endif
+  return static_cast<unsigned long>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now().time_since_epoch()).count());
 }

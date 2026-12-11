@@ -1101,9 +1101,9 @@ ewxTreeListHeaderWindow::~ewxTreeListHeaderWindow()
 void ewxTreeListHeaderWindow::DoDrawRect( wxDC *dc, int x, int y, int w, int h )
 {
 #if !wxCHECK_VERSION(2, 5, 0)
-    wxPen pen (wxSystemSettings::GetSystemColour (wxSYS_COLOUR_BTNSHADOW ), 1, wxSOLID);
+    wxPen pen (wxSystemSettings::GetSystemColour (wxSYS_COLOUR_BTNSHADOW ), 1, wxPENSTYLE_SOLID);
 #else
-    wxPen pen (wxSystemSettings::GetColour (wxSYS_COLOUR_BTNSHADOW ), 1, wxSOLID);
+    wxPen pen (wxSystemSettings::GetColour (wxSYS_COLOUR_BTNSHADOW ), 1, wxPENSTYLE_SOLID);
 #endif
 
     const int m_corner = 1;
@@ -1118,7 +1118,7 @@ void ewxTreeListHeaderWindow::DoDrawRect( wxDC *dc, int x, int y, int w, int h )
     dc->DrawRectangle( x, y+h, w+1, 1 );          // bottom (outer)
 
 #if defined( __WXMAC__  )
-    pen = wxPen( wxColour( 0x88 , 0x88 , 0x88 ), 1, wxSOLID );
+    pen = wxPen( wxColour( 0x88 , 0x88 , 0x88 ), 1, wxPENSTYLE_SOLID );
 #endif
     dc->SetPen( pen );
     dc->DrawLine( x+w-m_corner, y, x+w-1, y+h );  // right (inner)
@@ -1256,7 +1256,7 @@ void ewxTreeListHeaderWindow::DrawCurrent()
 
     wxScreenDC dc;
     dc.SetLogicalFunction (wxINVERT);
-    dc.SetPen (wxPen (*wxBLACK, 2, wxSOLID));
+    dc.SetPen (wxPen (*wxBLACK, 2, wxPENSTYLE_SOLID));
     dc.SetBrush (*wxTRANSPARENT_BRUSH);
 
     AdjustDC(dc);
@@ -1685,11 +1685,11 @@ void ewxTreeListMainWindow::Init() {
     m_linespacing = ewxBitmap::scaled(4);
 
 #if !wxCHECK_VERSION(2, 5, 0)
-    m_hilightBrush = new wxBrush (wxSystemSettings::GetSystemColour (wxSYS_COLOUR_HIGHLIGHT), wxSOLID);
-    m_hilightUnfocusedBrush = new wxBrush (wxSystemSettings::GetSystemColour (wxSYS_COLOUR_BTNSHADOW), wxSOLID);
+    m_hilightBrush = new wxBrush (wxSystemSettings::GetSystemColour (wxSYS_COLOUR_HIGHLIGHT), wxBRUSHSTYLE_SOLID);
+    m_hilightUnfocusedBrush = new wxBrush (wxSystemSettings::GetSystemColour (wxSYS_COLOUR_BTNSHADOW), wxBRUSHSTYLE_SOLID);
 #else
-    m_hilightBrush = new wxBrush (wxSystemSettings::GetColour (wxSYS_COLOUR_HIGHLIGHT), wxSOLID);
-    m_hilightUnfocusedBrush = new wxBrush (wxSystemSettings::GetColour (wxSYS_COLOUR_BTNSHADOW), wxSOLID);
+    m_hilightBrush = new wxBrush (wxSystemSettings::GetColour (wxSYS_COLOUR_HIGHLIGHT), wxBRUSHSTYLE_SOLID);
+    m_hilightUnfocusedBrush = new wxBrush (wxSystemSettings::GetColour (wxSYS_COLOUR_BTNSHADOW), wxBRUSHSTYLE_SOLID);
 #endif
 
     m_imageListNormal = (wxImageList *) NULL;
@@ -1719,13 +1719,13 @@ void ewxTreeListMainWindow::Init() {
 #else
     m_normalFont = wxSystemSettings::GetFont (wxSYS_DEFAULT_GUI_FONT);
 #endif
-    m_boldFont = wxFont( m_normalFont.GetPointSize(),
-                         m_normalFont.GetFamily(),
-                         m_normalFont.GetStyle(),
-                         wxBOLD,
-                         m_normalFont.GetUnderlined(),
-                         m_normalFont.GetFaceName(),
-                         m_normalFont.GetEncoding());
+    m_boldFont = wxFont(wxFontInfo(m_normalFont.GetPointSize())
+                            .Family(m_normalFont.GetFamily())
+                            .Style(m_normalFont.GetStyle())
+                            .Weight(wxFONTWEIGHT_BOLD)
+                            .Underlined(m_normalFont.GetUnderlined())
+                            .FaceName(m_normalFont.GetFaceName())
+                            .Encoding(m_normalFont.GetEncoding()));
 }
 
 bool ewxTreeListMainWindow::Create (ewxTreeListCtrl *parent,
@@ -1768,7 +1768,7 @@ bool ewxTreeListMainWindow::Create (ewxTreeListCtrl *parent,
     }
 #else
 //?    m_dottedPen = wxPen( *wxGREY_PEN, 1, wxDOT );  // too slow under XFree86
-    m_dottedPen = wxPen( _T("grey"), 0, 0 ); // Bitmap based pen is not supported by GTK!
+    m_dottedPen = wxPen( wxColour(_T("grey")), 0, wxPENSTYLE_SOLID ); // Bitmap based pen is not supported by GTK!
 #endif
 
     m_owner = parent;
@@ -1923,12 +1923,12 @@ void ewxTreeListMainWindow::SetItemFont (const wxTreeItemId& item,
 bool ewxTreeListMainWindow::SetFont (const wxFont &font) {
     wxScrolledWindow::SetFont (font);
     m_normalFont = font;
-    m_boldFont = wxFont (m_normalFont.GetPointSize(),
-                         m_normalFont.GetFamily(),
-                         m_normalFont.GetStyle(),
-                         wxBOLD,
-                         m_normalFont.GetUnderlined(),
-                         m_normalFont.GetFaceName());
+    m_boldFont = wxFont(wxFontInfo(m_normalFont.GetPointSize())
+                            .Family(m_normalFont.GetFamily())
+                            .Style(m_normalFont.GetStyle())
+                            .Weight(wxFONTWEIGHT_BOLD)
+                            .Underlined(m_normalFont.GetUnderlined())
+                            .FaceName(m_normalFont.GetFaceName()));
     CalculateLineHeight();
     return true;
 }
@@ -2885,7 +2885,7 @@ void ewxTreeListMainWindow::PaintItem (ewxTreeListItem *item, wxDC& dc) {
     }else{
         colBg = m_backgroundColour;
     }
-    dc.SetBrush (wxBrush (colBg, wxSOLID));
+    dc.SetBrush (wxBrush (colBg, wxBRUSHSTYLE_SOLID));
     dc.SetPen (*wxTRANSPARENT_PEN);
     if (HasFlag (wxTR_FULL_ROW_HIGHLIGHT)) {
         if (item == m_dragItem) {

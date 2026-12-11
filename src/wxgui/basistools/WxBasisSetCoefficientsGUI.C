@@ -109,7 +109,8 @@ void WxBasisSetCoefficientsGUI::CreateControls()
     itemBoxSizer2->Add(itemStaticText3, 0, wxGROW|wxALL, 3);
 
     ewxTextCtrl* itemTextCtrl4 = new ewxTextCtrl( itemDialog1, ID_TEXTCTRL_WXBASISSETCOEFFICIENTS_DETAIL, _T(""), wxDefaultPosition, wxSize(300, 300), wxTE_MULTILINE|wxTE_READONLY );
-    itemTextCtrl4->SetFont(wxFont(10, wxDEFAULT, wxNORMAL, wxNORMAL, false, _T("Luxi Mono")));
+    itemTextCtrl4->SetFont(wxFont(wxFontInfo(10).Family(wxFONTFAMILY_DEFAULT)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Luxi Mono"))));
     itemBoxSizer2->Add(itemTextCtrl4, 1, wxGROW|wxALL, 3);
 
     wxGridSizer* itemGridSizer5 = new wxGridSizer(1, 2, 0, 0);

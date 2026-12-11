@@ -112,7 +112,8 @@ void WxMachineStatusGUI::CreateControls()
     itemPanel3->SetSizer(itemBoxSizer4);
 
     ewxStaticText* itemStaticText5 = new ewxStaticText( itemPanel3, ID_STATIC_WXMACHINESTATUS_MODE, _("(Mode)"), wxDefaultPosition, wxDefaultSize, 0 );
-    itemStaticText5->SetFont(wxFont(10, wxSWISS, wxNORMAL, wxBOLD, false, _T("Sans")));
+    itemStaticText5->SetFont(wxFont(wxFontInfo(10).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_BOLD).FaceName(_T("Sans"))));
     itemBoxSizer4->Add(itemStaticText5, 0, wxGROW|wxALL, 3);
 
     ewxTextCtrl* itemTextCtrl6 = new ewxTextCtrl( itemPanel3, ID_TEXTCTRL_WXMACHINESTATUS_STATUS, _T(""), wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE|wxTE_READONLY|wxHSCROLL );

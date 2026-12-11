@@ -893,7 +893,8 @@ void GridColWindowEvtHandler::OnColumnHeaderPaint(wxPaintEvent &event)
 #else
     int colRight = totColSize + colSize - 1;
 
-    dc.SetPen( wxPen(wxSystemSettings::GetColour(wxSYS_COLOUR_3DDKSHADOW),1, wxSOLID) );
+    dc.SetPen( wxPen(wxSystemSettings::GetColour(wxSYS_COLOUR_3DDKSHADOW),
+                     1, wxPENSTYLE_SOLID) );
     dc.DrawLine( colRight, 0,
                  colRight, colHeight-1 );
 

@@ -2152,7 +2152,8 @@ void MDPrepGUI::CreateControls()
     itemFlexGridSizer506->Add(itemTextCtrl508, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
     ewxStaticText* itemStaticText509 = new ewxStaticText( itemPanel504, wxID_STATIC, _("Mb"), wxDefaultPosition, wxDefaultSize, 0 );
-    itemStaticText509->SetFont(wxFont(8, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText509->SetFont(wxFont(wxFontInfo(8).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemFlexGridSizer506->Add(itemStaticText509, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_BOTTOM|wxALL, 3);
 
     ewxStaticText* itemStaticText510 = new ewxStaticText( itemPanel504, wxID_STATIC, _("Stack: "), wxDefaultPosition, wxDefaultSize, 0 );
@@ -2162,7 +2163,8 @@ void MDPrepGUI::CreateControls()
     itemFlexGridSizer506->Add(itemTextCtrl511, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL|wxALL, 3);
 
     ewxStaticText* itemStaticText512 = new ewxStaticText( itemPanel504, wxID_STATIC, _("Mb"), wxDefaultPosition, wxDefaultSize, 0 );
-    itemStaticText512->SetFont(wxFont(8, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText512->SetFont(wxFont(wxFontInfo(8).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemFlexGridSizer506->Add(itemStaticText512, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_BOTTOM|wxALL, 3);
 
     ewxStaticText* itemStaticText513 = new ewxStaticText( itemPanel504, wxID_STATIC, _("Global:"), wxDefaultPosition, wxDefaultSize, 0 );
@@ -2172,7 +2174,8 @@ void MDPrepGUI::CreateControls()
     itemFlexGridSizer506->Add(itemTextCtrl514, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL|wxALL, 3);
 
     ewxStaticText* itemStaticText515 = new ewxStaticText( itemPanel504, wxID_STATIC, _("Mb"), wxDefaultPosition, wxDefaultSize, 0 );
-    itemStaticText515->SetFont(wxFont(8, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText515->SetFont(wxFont(wxFontInfo(8).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemFlexGridSizer506->Add(itemStaticText515, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_BOTTOM|wxALL, 3);
 
     wxBoxSizer* itemBoxSizer516 = new wxBoxSizer(wxHORIZONTAL);

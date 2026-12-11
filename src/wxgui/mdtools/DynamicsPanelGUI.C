@@ -262,7 +262,8 @@ void DynamicsPanelGUI::CreateControls()
 
     ewxStaticText* itemStaticText5 = new ewxStaticText( itemPanel1, wxID_STATIC, _("* "), wxDefaultPosition, wxDefaultSize, 0 );
     itemStaticText5->SetForegroundColour(ewxThemeColours::statusText(ewxThemeColours::BAD));
-    itemStaticText5->SetFont(wxFont(14, wxSWISS, wxNORMAL, wxBOLD, false, _T("Sans")));
+    itemStaticText5->SetFont(wxFont(wxFontInfo(14).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_BOLD).FaceName(_T("Sans"))));
     itemBoxSizer3->Add(itemStaticText5, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
 
     ewxTextCtrl* itemTextCtrl6 = new ewxTextCtrl( itemPanel1, ID_TEXTCTRL_DYNMC_DATSTP, _T(""), wxDefaultPosition, wxDefaultSize, 0 );
@@ -693,7 +694,8 @@ void DynamicsPanelGUI::CreateControls()
 
     ewxStaticText* itemStaticText150 = new ewxStaticText( itemPanel1, wxID_STATIC, _("*"), wxDefaultPosition, wxDefaultSize, 0 );
     itemStaticText150->SetForegroundColour(ewxThemeColours::statusText(ewxThemeColours::BAD));
-    itemStaticText150->SetFont(wxFont(14, wxSWISS, wxNORMAL, wxBOLD, false, _T("Sans")));
+    itemStaticText150->SetFont(wxFont(wxFontInfo(14).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_BOLD).FaceName(_T("Sans"))));
     itemBoxSizer148->Add(itemStaticText150, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
 
     ewxStaticText* itemStaticText151 = new ewxStaticText( itemPanel1, wxID_STATIC, _("Required value"), wxDefaultPosition, wxDefaultSize, 0 );
