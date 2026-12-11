@@ -22,6 +22,8 @@ PORTS = {
     'crest': '6d04daf5e', 'xtb': '6d04daf5e',
     'mopac': '6d04daf5e', 'mlp': '6d04daf5e',
     'pw.metadyn': 'd48686ad1',
+    'gauss09': 'b0736b06f', 'gauss03': 'b0736b06f',
+    'gauss98': 'b0736b06f', 'gamess-uk': '94965438e',
 }
 
 
