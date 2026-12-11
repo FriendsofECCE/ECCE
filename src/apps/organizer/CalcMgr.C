@@ -3782,7 +3782,9 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string what, arg;
       args >> what >> arg;
-      if (p_prefs == (GlobalPrefs*)0) p_prefs = new GlobalPrefs(winParent()); onHost(p_prefs);
+      if (p_prefs == (GlobalPrefs*)0)
+        p_prefs = new GlobalPrefs(winParent());
+      onHost(p_prefs);
       p_prefs->Show(true);
       if (what == "codes") {
         // "prefs codes list|page [hiddenfirst]|tick NAME on|off|all|registered"
@@ -5823,7 +5825,9 @@ void CalcMgr::appendMoreCodes( wxMenu& menu )
 
 void CalcMgr::OnMoreCodesClick( wxCommandEvent& event )
 {
-  if (p_prefs == (GlobalPrefs*)0) p_prefs = new GlobalPrefs(winParent()); onHost(p_prefs);
+  if (p_prefs == (GlobalPrefs*)0)
+    p_prefs = new GlobalPrefs(winParent());
+  onHost(p_prefs);
   p_prefs->showCodesPage(true);
   p_prefs->Show(true);
   p_prefs->Raise();
