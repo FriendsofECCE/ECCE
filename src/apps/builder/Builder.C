@@ -148,6 +148,7 @@ using std::vector;
 #include "viz/AtomRotDragger.H"
 #include "viz/NodesInit.H"
 #include "viz/SGContainer.H"
+#include "viz/CoordPolyhedra.H"
 #include "viz/SGFragment.H"
 #include "viz/PropSGFragment.H"
 #include "viz/MoveAction.H"
@@ -3575,6 +3576,8 @@ void Builder::eventMCB(const Event& event)
    }
    else if (name == "SelectionChanged") {
       setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+      if (CoordPolyhedra::settings().show && CoordPolyhedra::usesSelection())
+        getSG()->updatePolyhedra();
       if (p_constraintsDialog && p_constraintsDialog->IsShown())
         p_constraintsDialog->refresh();
    }

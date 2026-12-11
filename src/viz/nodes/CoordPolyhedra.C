@@ -1,0 +1,360 @@
+#include "viz/CoordPolyhedra.H"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <iomanip>
+#include <set>
+#include <sstream>
+
+#include "inv/nodes/SoCoordinate3.H"
+#include "inv/nodes/SoDrawStyle.H"
+#include "inv/nodes/SoIndexedFaceSet.H"
+#include "inv/nodes/SoIndexedLineSet.H"
+#include "inv/nodes/SoLightModel.H"
+#include "inv/nodes/SoMaterial.H"
+#include "inv/nodes/SoPickStyle.H"
+#include "inv/nodes/SoSeparator.H"
+#include "inv/nodes/SoShapeHints.H"
+#include "inv/nodes/SoTranslation.H"
+#include "inv/ChemKit/ChemColor.H"
+
+#include "util/ConvexHull.H"
+#include "tdat/LatticeDef.H"
+#include "tdat/TAtm.H"
+#include "tdat/TPerTab.H"
+#include "viz/SGFragment.H"
+
+namespace {
+
+CoordPolyhedra::Settings g_settings;
+
+const TPerTab& perTab()
+{
+  static TPerTab t;
+  return t;
+}
+
+bool transitionMetal(int z)
+{
+  return (z >= 21 && z <= 30) || (z >= 39 && z <= 48) || z == 57 ||
+         (z >= 72 && z <= 80) || z == 89 || (z >= 104 && z <= 112);
+}
+
+std::vector<std::string> tokens(const std::string& s)
+{
+  std::string t = s;
+  for (char& c : t) if (c == ',' || c == ';') c = ' ';
+  std::istringstream in(t);
+  std::vector<std::string> out;
+  for (std::string w; in >> w; ) out.push_back(w);
+  return out;
+}
+
+}  // namespace
+
+const CoordPolyhedra::Settings& CoordPolyhedra::settings() { return g_settings; }
+
+void CoordPolyhedra::setSettings(const Settings& s) { g_settings = s; }
+
+bool CoordPolyhedra::usesSelection()
+{
+  for (const std::string& t : tokens(g_settings.centres)) {
+    std::string l = t;
+    for (char& c : l) c = (char)tolower((unsigned char)c);
+    if (l == "selection") return true;
+  }
+  return false;
+}
+
+double CoordPolyhedra::defaultCutoff(int z)
+{
+  // Most coordination polyhedra are of O, N or a halide; oxygen's radius
+  // keeps a bonded-looking first shell and leaves out the next cation
+  // (Ti-O 1.95 in, Ti-Sr 3.38 out; Si-O 1.62 in, Si-Si 3.1 out).
+  double rc = perTab().covalentRadius(z);
+  if (rc <= 0.0) rc = 1.5;
+  return 1.25 * (rc + perTab().covalentRadius(8));
+}
+
+double CoordPolyhedra::cutoff(int z)
+{
+  auto it = g_settings.cutoffs.find(perTab().atomicSymbol(z));
+  return it != g_settings.cutoffs.end() && it->second > 0 ? it->second
+                                                          : defaultCutoff(z);
+}
+
+std::string CoordPolyhedra::cutoffsText(const std::map<std::string, double>& m)
+{
+  std::ostringstream o;
+  for (const auto& kv : m) {
+    if (o.tellp() > 0) o << " ";
+    o << kv.first << "=" << kv.second;
+  }
+  return o.str();
+}
+
+bool CoordPolyhedra::parseCutoffs(const std::string& text,
+                                  std::map<std::string, double>& m)
+{
+  std::map<std::string, double> out;
+  for (const std::string& t : tokens(text)) {
+    size_t eq = t.find('=');
+    if (eq == std::string::npos || eq == 0) return false;
+    std::string sym = t.substr(0, eq);
+    for (char& c : sym) c = (char)tolower((unsigned char)c);
+    sym[0] = (char)toupper((unsigned char)sym[0]);
+    char *end = 0;
+    double d = strtod(t.c_str() + eq + 1, &end);
+    if (!perTab().isValid(sym) || !end || *end || d <= 0.0 || d > 10.0) return false;
+    out[sym] = d;
+  }
+  m = out;
+  return true;
+}
+
+CoordPolyhedra::CoordPolyhedra()
+{
+  p_root = new SoSeparator;
+  p_root->ref();
+  p_root->setName("polyhedra");
+  p_images = new SoSeparator;
+  p_images->ref();
+  p_images->setName("polyhedraimages");
+}
+
+CoordPolyhedra::~CoordPolyhedra()
+{
+  p_root->unref();
+  p_images->unref();
+}
+
+void CoordPolyhedra::update(SGFragment *frag, bool cellShown,
+                            const ChemColor *elementColors)
+{
+  p_root->removeAllChildren();
+  p_images->removeAllChildren();
+  p_count = p_faces = p_edges = 0;
+  p_report.clear();
+  if (!g_settings.show || !frag) return;
+  const int n = (int)frag->numAtoms();
+  if (n == 0) return;
+
+  // Which atoms are centres.
+  std::set<int> elements;
+  bool tm = false, sel = false;
+  for (const std::string& t : tokens(g_settings.centres)) {
+    std::string l = t;
+    for (char& c : l) c = (char)tolower((unsigned char)c);
+    if (l == "tm") tm = true;
+    else if (l == "selection") sel = true;
+    else {
+      std::string sym = l;
+      sym[0] = (char)toupper((unsigned char)sym[0]);
+      if (perTab().isValid(sym)) elements.insert(perTab().atomicNumber(sym));
+    }
+  }
+  std::vector<bool> centre(n, false);
+  for (int i = 0; i < n; i++) {
+    int z = frag->atomRef(i)->atomicNumber();
+    centre[i] = z > 0 && (elements.count(z) || (tm && transitionMetal(z)));
+  }
+  if (sel)
+    for (int i : frag->m_atomHighLight)
+      if (i >= 0 && i < n && frag->atomRef(i)->atomicNumber() > 0) centre[i] = true;
+
+  // The periodic box: after Replicate the replicas are real atoms, so the
+  // repeat unit is the whole replicated block (as for the cell images).
+  LatticeDef *lattice = frag->getLattice();
+  double v[3][3] = {{0}}, cr[3][3] = {{0}}, vol = 0.0, corner[3] = {0, 0, 0};
+  if (lattice) {
+    int nrep[3];
+    lattice->getReplicationFactors(nrep[0], nrep[1], nrep[2]);
+    std::vector<MPoint> *vecs = lattice->toVectors();
+    for (int k = 0; k < 3; k++) {
+      double f = nrep[k] > 0 ? nrep[k] : 1;
+      v[k][0] = (*vecs)[k].x() * f; v[k][1] = (*vecs)[k].y() * f; v[k][2] = (*vecs)[k].z() * f;
+    }
+    delete vecs;
+    MPoint c = lattice->getLatticeCorner();
+    corner[0] = c.x(); corner[1] = c.y(); corner[2] = c.z();
+    for (int k = 0; k < 3; k++) {
+      const double *p = v[(k+1)%3], *q = v[(k+2)%3];
+      cr[k][0] = p[1]*q[2] - p[2]*q[1];
+      cr[k][1] = p[2]*q[0] - p[0]*q[2];
+      cr[k][2] = p[0]*q[1] - p[1]*q[0];
+    }
+    vol = v[0][0]*cr[0][0] + v[0][1]*cr[0][1] + v[0][2]*cr[0][2];
+    if (std::fabs(vol) < 1e-9) lattice = 0;
+  }
+  auto frac = [&](const double d[3], int k) {
+    return (d[0]*cr[k][0] + d[1]*cr[k][1] + d[2]*cr[k][2]) / vol;
+  };
+
+  // Bonded partners; a bond across a cell face does not exist, so a
+  // periodic structure always uses the cut-off over neighbouring images.
+  std::vector<std::vector<int>> bonded(n);
+  if (!lattice)
+    for (int b = 0; b < (int)frag->numBonds(); b++) {
+      int i = frag->getBondFrom(b), j = frag->getBondTo(b);
+      if (i < 0 || j < 0 || i >= n || j >= n) continue;
+      bonded[i].push_back(j);
+      bonded[j].push_back(i);
+    }
+
+  SoPickStyle *pick = new SoPickStyle;
+  pick->style.setValue(SoPickStyle::UNPICKABLE);
+  // Both sides lit: the far faces show through the near ones.
+  SoShapeHints *hints = new SoShapeHints;
+  hints->vertexOrdering = SoShapeHints::COUNTERCLOCKWISE;
+  hints->shapeType = SoShapeHints::UNKNOWN_SHAPE_TYPE;
+  hints->faceType = SoShapeHints::CONVEX;
+  hints->creaseAngle = 0.0f;
+  for (SoSeparator *top : {p_root, p_images}) {
+    top->addChild(pick);
+    top->addChild(hints);
+  }
+
+  std::ostringstream rep;
+  for (int i = 0; i < n; i++) {
+    if (!centre[i]) continue;
+    TAtm *atm = frag->atomRef(i);
+    if (!atm->displayStyle().isDisplayed()) continue;
+    const int z = atm->atomicNumber();
+    const double *r = atm->coordinates();
+    std::vector<ConvexHull::Point> pts;
+    std::vector<int> bondedReal;
+    for (int j : bonded[i])
+      if (frag->atomRef(j)->atomicNumber() > 0) bondedReal.push_back(j);
+    if (!lattice && !bondedReal.empty()) {
+      for (int j : bondedReal) {
+        const double *q = frag->atomRef(j)->coordinates();
+        pts.push_back({q[0] - r[0], q[1] - r[1], q[2] - r[2]});
+      }
+    } else {
+      const double cut = cutoff(z);
+      int range[3] = {0, 0, 0};
+      if (lattice)
+        for (int k = 0; k < 3; k++) {
+          // Cell height along k is vol/|cr_k|; after the nearest image a
+          // neighbour within `cut` is at most cut/height + 1/2 cells away.
+          double h = std::fabs(vol) / std::sqrt(cr[k][0]*cr[k][0] + cr[k][1]*cr[k][1] + cr[k][2]*cr[k][2]);
+          range[k] = std::min(3, (int)std::floor(cut / h + 0.5));
+        }
+      for (int j = 0; j < n; j++) {
+        if (frag->atomRef(j)->atomicNumber() <= 0) continue;
+        const double *q = frag->atomRef(j)->coordinates();
+        double d[3] = {q[0] - r[0], q[1] - r[1], q[2] - r[2]};
+        if (lattice) {
+          double f[3] = {frac(d, 0), frac(d, 1), frac(d, 2)};
+          for (int k = 0; k < 3; k++) {
+            double s = std::floor(f[k] + 0.5);
+            for (int x = 0; x < 3; x++) d[x] -= s * v[k][x];
+          }
+        }
+        for (int a = -range[0]; a <= range[0]; a++)
+          for (int b = -range[1]; b <= range[1]; b++)
+            for (int c = -range[2]; c <= range[2]; c++) {
+              double e[3];
+              for (int x = 0; x < 3; x++) e[x] = d[x] + a*v[0][x] + b*v[1][x] + c*v[2][x];
+              double dd = std::sqrt(e[0]*e[0] + e[1]*e[1] + e[2]*e[2]);
+              if (dd > 1e-3 && dd <= cut) pts.push_back({e[0], e[1], e[2]});
+            }
+      }
+    }
+    if (pts.size() < 4) continue;
+    double meanDist = 0.0;
+    for (const auto& q : pts) meanDist += std::sqrt(q[0]*q[0] + q[1]*q[1] + q[2]*q[2]) / pts.size();
+    std::vector<std::vector<int>> faces = ConvexHull::faces(pts);
+    if (faces.empty()) continue;
+    std::vector<std::array<int, 2>> edges = ConvexHull::edges(faces);
+
+    float col[3] = {0.7f, 0.7f, 0.7f};
+    if (elementColors && z < elementColors->atomColor.getNum()) {
+      SbColor c = elementColors->atomColor[z];
+      col[0] = c[0]; col[1] = c[1]; col[2] = c[2];
+    }
+    // The geometry, relative to the centre; shared by its images.
+    SoSeparator *shape = new SoSeparator;
+    SoMaterial *mat = new SoMaterial;
+    mat->diffuseColor.setValue(col[0], col[1], col[2]);
+    mat->ambientColor.setValue(0.3f*col[0], 0.3f*col[1], 0.3f*col[2]);
+    mat->specularColor.setValue(0.2f, 0.2f, 0.2f);
+    mat->shininess.setValue(0.2f);
+    mat->transparency.setValue(0.5f);
+    shape->addChild(mat);
+    SoCoordinate3 *xyz = new SoCoordinate3;
+    for (size_t p = 0; p < pts.size(); p++)
+      xyz->point.set1Value((int)p, (float)pts[p][0], (float)pts[p][1], (float)pts[p][2]);
+    shape->addChild(xyz);
+    SoIndexedFaceSet *fs = new SoIndexedFaceSet;
+    int at = 0;
+    for (const auto& f : faces) {
+      for (int idx : f) fs->coordIndex.set1Value(at++, idx);
+      fs->coordIndex.set1Value(at++, -1);
+    }
+    shape->addChild(fs);
+    SoSeparator *lines = new SoSeparator;
+    SoLightModel *flat = new SoLightModel;
+    flat->model.setValue(SoLightModel::BASE_COLOR);
+    lines->addChild(flat);
+    SoMaterial *lmat = new SoMaterial;
+    lmat->diffuseColor.setValue(0.45f*col[0], 0.45f*col[1], 0.45f*col[2]);
+    lines->addChild(lmat);
+    SoDrawStyle *ds = new SoDrawStyle;
+    ds->lineWidth.setValue(1.5f);
+    lines->addChild(ds);
+    SoIndexedLineSet *ls = new SoIndexedLineSet;
+    at = 0;
+    for (const auto& e : edges) {
+      ls->coordIndex.set1Value(at++, e[0]);
+      ls->coordIndex.set1Value(at++, e[1]);
+      ls->coordIndex.set1Value(at++, -1);
+    }
+    lines->addChild(ls);
+    shape->addChild(lines);
+
+    // Where it is drawn: at the centre, and with the cell shown also at
+    // every boundary image of the centre (the rule of the cell images).
+    std::vector<std::array<double, 3>> places(1, {r[0], r[1], r[2]});
+    if (lattice) {
+      double d[3] = {r[0] - corner[0], r[1] - corner[1], r[2] - corner[2]};
+      int shift[3] = {0, 0, 0};
+      for (int k = 0; k < 3; k++) {
+        double f = frac(d, k), rf = std::floor(f + 0.5);
+        if (std::fabs(f - rf) < 1e-3 && (rf == 0.0 || rf == 1.0))
+          shift[k] = rf == 0.0 ? 1 : -1;
+      }
+      for (int m = 1; m < 8; m++) {
+        bool ok = true;
+        double pos[3] = {r[0], r[1], r[2]};
+        for (int k = 0; k < 3; k++)
+          if (m & (1 << k)) {
+            if (!shift[k]) ok = false;
+            for (int x = 0; x < 3; x++) pos[x] += shift[k] * v[k][x];
+          }
+        if (ok) places.push_back({pos[0], pos[1], pos[2]});
+      }
+    }
+    for (size_t p = 0; p < places.size(); p++) {
+      SoSeparator *sep = new SoSeparator;
+      SoTranslation *tr = new SoTranslation;
+      tr->translation.setValue((float)places[p][0], (float)places[p][1],
+                               (float)places[p][2]);
+      sep->addChild(tr);
+      sep->addChild(shape);
+      (p > 0 ? p_images : p_root)->addChild(sep);
+      // The copies sit under the cell's switch and are drawn only with it.
+      if (p > 0 && !cellShown) continue;
+      p_count++;
+      p_faces += (int)faces.size();
+      p_edges += (int)edges.size();
+      rep << "polyhedron " << i + 1 << " " << perTab().atomicSymbol(z)
+          << " ligands " << pts.size() << " faces " << faces.size()
+          << " edges " << edges.size() << " image " << (p > 0 ? 1 : 0)
+          << " mean " << std::fixed << std::setprecision(3) << meanDist << "\n";
+    }
+  }
+  p_report = rep.str();
+}

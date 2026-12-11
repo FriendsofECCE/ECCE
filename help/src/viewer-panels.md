@@ -167,5 +167,33 @@ sets the color of the unit cell edges.
 **Labels** has the Atom Labels choice, bond, residue and summary text labels,
 the axes, and the a/b/c labels on the unit cell.
 
+**Coordination polyhedra** draws, around each chosen centre atom, the
+polyhedron spanned by its coordinating atoms: semi-transparent faces in the
+centre's element color with thin edges, so octahedral and tetrahedral sites,
+corner and edge sharing, and distortions can be seen at a glance. The atoms
+keep their display style.
+
+- **Centres**: element symbols, `TM` for all transition metals, or
+  `selection` for the atoms selected now (it follows the selection); they can
+  be mixed, e.g. `Si Al` or `TM selection`. The default is `TM`.
+- The coordinating atoms are the atoms bonded to the centre. A centre with no
+  bonds uses a distance cut-off instead, and so does every centre in a
+  periodic cell, where the atoms are taken from the neighbouring cells as
+  well, so a polyhedron at the cell boundary is complete.
+- **Cut-offs (Å)** sets the cut-off per centre element, e.g. `Ti=2.6 Sr=3.0`.
+  An element without one uses 1.25 times the sum of its covalent radius and
+  that of oxygen. An entry that cannot be read turns red and is not used.
+- A centre with fewer than four coordinating atoms gets no polyhedron; four or
+  more in one plane (square-planar ML4) are drawn as a single face.
+- With the unit cell shown, a centre on a face, edge or corner of the cell is
+  drawn at the equivalent positions too, as the cell's boundary atoms are;
+  after Replicate the polyhedra follow the replicated block.
+- The polyhedra follow every change of the atoms: editing, geometry trace
+  steps and normal mode animation. They cannot be selected and are not part
+  of the structure that is saved or exported.
+
+The settings are remembered the next time you start ECCE and apply to every
+Builder and Viewer.
+
 **Reset to defaults** returns the style, background and surface colors,
-opacity, surface type and cell settings to their original values.
+opacity, surface type, cell and polyhedra settings to their original values.

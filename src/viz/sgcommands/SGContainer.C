@@ -52,6 +52,7 @@
 #include "viz/AtomMeasureTorsion.H"
 #include "viz/AtomMeasureDist.H"
 #include "viz/SGLattice.H"
+#include "viz/CoordPolyhedra.H"
 #include "viz/SGContainer.H"
 #include "viz/VRVector.H"
 #include "viz/PropSGFragment.H"   
@@ -207,6 +208,8 @@ void SGContainer::constructor()
    p_cellImages->setName("cellimages");
    p_numCellImages = 0;
    latticeswitch->addChild(p_cellImages);
+   p_polyhedra = new CoordPolyhedra;
+   latticeswitch->addChild(p_polyhedra->imagesRoot());
 
    // Plane switch - goes with lattice code
    SoSwitch *planeswitch = new SoSwitch;
@@ -295,6 +298,9 @@ void SGContainer::constructor()
 
    p_chemSysTop = new SoSeparator;
    p_csSwitch->addChild(p_chemSysTop);
+
+   // After the structure, so the opaque atoms are drawn before the faces.
+   p_mainSep->addChild(p_polyhedra->root());
 
    // Top for clip plane manips
    //SbBox3f bbox( -12, -12, -12, 12, 12, 12 ) ;
@@ -1353,6 +1359,7 @@ SGContainer::~SGContainer()
   // ChemDisplay and ChemDisplayParam) alive after the container (#1136).
   if (p_dynamicStyles) p_dynamicStyles->unref();
   if (p_display) p_display->unref();
+  delete p_polyhedra;
 }
 
 
@@ -1974,8 +1981,18 @@ void SGContainer::updateColorNodes()
 }
 
 
+void SGContainer::updatePolyhedra()
+{
+   SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
+   p_polyhedra->update(getFragment(),
+                       sw && sw->whichChild.getValue() != SO_SWITCH_NONE,
+                       p_colors);
+}
+
+
 void SGContainer::updateCellImages()
 {
+   updatePolyhedra();
    p_cellImages->removeAllChildren();
    p_numCellImages = 0;
    SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");

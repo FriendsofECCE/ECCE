@@ -42,6 +42,8 @@ class PropTSVecTable;
 #include "inv/ChemKit/ChemDisplayParam.H"
 #include "inv/ChemKit/ChemSelection.H"
 
+class CoordPolyhedra;
+
 //////////////////////////////////////////////////////////////////////////////
 //
 // Basic Scene Graph:
@@ -100,6 +102,9 @@ public:
     // at their equivalent boundary positions (#859); number drawn.
     void updateCellImages();
     int numCellImages() const { return p_numCellImages; }
+    // Coordination polyhedra (#1432), rebuilt with the cell images.
+    void updatePolyhedra();
+    const CoordPolyhedra *polyhedra() const { return p_polyhedra; }
     // Re-seat the normal-mode arrows on the spheres now drawn.
     void updateNMVecStarts();
     // Bond cylinders are drawn thinner while normal-mode arrows are shown.
@@ -255,6 +260,7 @@ SoINTERNAL public:
     SoSeparator *p_chemSysTop;
     SoSeparator *p_cellImages;
     int p_numCellImages;
+    CoordPolyhedra *p_polyhedra;
     SoSeparator *p_mainSep;
 
   private:

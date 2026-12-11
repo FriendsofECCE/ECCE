@@ -149,6 +149,9 @@
 #include "inv/SoPrimitiveVertex.H"
 #include "inv/SoPath.H"
 
+#include "viz/CoordPolyhedra.H"
+#include "viz/TranslateCmd.H"
+#include "DisplayPanel.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/Residue.H"
 #include "wxviz/MoleculeDataTable.H"
@@ -930,6 +933,9 @@ void Builder::runBuilderScript(const std::string& file)
         fprintf(stderr, "BUILDER: atoms=%d lattice=%s nubs=%d\n",
                 frag ? (int)frag->numAtoms() : -1, lat ? "yes" : "no", nubs);
         fprintf(stderr, "BUILDER: cell_images=%d\n", getSG()->numCellImages());
+        fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d\n",
+                getSG()->polyhedra()->count(), getSG()->polyhedra()->faceCount(),
+                getSG()->polyhedra()->edgeCount());
         if (frag && frag->numAtoms() > 0) {
           double alo[3], ahi[3];
           for (size_t i = 0; i < frag->numAtoms(); i++) {
@@ -2758,6 +2764,28 @@ void Builder::runBuilderScript(const std::string& file)
           }
         }
         outcome = ok ? "ok" : "FAIL: NMR command";
+      } else if (w[0] == "translate" && (w.size() == 4 ||
+                 (w.size() == 5 && w[4] == "selected"))) {
+        //  The Translate panel's command: every atom, or the selected ones.
+        Command *cmd = new TranslateCmd("Translate", getSG());
+        cmd->getParameter("x")->setDouble(atof(w[1].c_str()));
+        cmd->getParameter("y")->setDouble(atof(w[2].c_str()));
+        cmd->getParameter("z")->setDouble(atof(w[3].c_str()));
+        cmd->getParameter("apply")->setString(w.size() == 5 ? "selected" : "all");
+        execute(cmd);
+      } else if (w[0] == "polyhedra" && w.size() >= 2) {
+        //  The Display panel's own controls (#1432); every form then prints
+        //  what is drawn, "polyhedra info" only that.
+        std::string err;
+        if (w[1] != "info" && (!p_displayPanel || !p_displayPanel->script(w, err)))
+          outcome = "FAIL: " + (err.empty() ? std::string("no Display panel") : err);
+        if (w[1] == "info") getSG()->updatePolyhedra();
+        const CoordPolyhedra *p = getSG()->polyhedra();
+        fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d\n",
+                p->count(), p->faceCount(), p->edgeCount());
+        std::istringstream rep(p->report());
+        for (std::string l; std::getline(rep, l); )
+          fprintf(stderr, "BUILDER: %s\n", l.c_str());
       } else if (w[0] == "quit") {
         fprintf(stderr, "ECCE_BUILDER_SCRIPT: quit\n");
         Close(true);

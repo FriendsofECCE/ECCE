@@ -1,10 +1,12 @@
 #include "DisplayPanel.H"
 
+#include <map>
 #include <sstream>
 
 #include <wx/colordlg.h>
 
 #include "SurfaceStyle.H"
+#include "viz/CoordPolyhedra.H"
 #include "wxviz/VizStyleChooser.H"
 #include "wxviz/ViewerEvtHandler.H"
 
@@ -197,6 +199,45 @@ void DisplayPanel::build()
   g->Add(new wxStaticText(this, wxID_ANY, "Cell edges"), 0, wxALIGN_CENTER_VERTICAL);
   g->Add(p_cell, 1, wxEXPAND);
 
+  header("Coordination polyhedra");
+  p_poly = new wxCheckBox(this, wxID_ANY, "Draw coordination polyhedra");
+  p_poly->SetToolTip("For each centre atom, the convex hull of the atoms bonded "
+                     "to it (or within the cut-off), drawn semi-transparent.");
+  p_poly->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
+    if (!p_building) applyPolyhedra();
+  });
+  top->Add(p_poly, 0, wxLEFT | wxTOP, 8);
+  g = grid();
+  p_polyCentres = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
+                                 wxDefaultSize, wxTE_PROCESS_ENTER);
+  p_polyCentres->SetToolTip("Element symbols, TM for the transition metals, "
+                            "and/or selection, e.g. \"Si Al\" or \"TM selection\".");
+  p_polyCutoffs = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
+                                 wxDefaultSize, wxTE_PROCESS_ENTER);
+  p_polyCutoffs->SetToolTip("Distance cut-off per centre element in Angstrom, "
+                            "e.g. \"Ti=2.6 Sr=3.0\". Used when a centre has no "
+                            "bonds, and always in a periodic cell. Empty: 1.25 x "
+                            "(covalent radius of the centre + that of O).");
+  for (wxTextCtrl *t : {p_polyCentres, p_polyCutoffs}) {
+    t->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent&) { applyPolyhedra(); });
+    // Only an edit applies on leaving the field: focus also leaves while
+    // the window is being destroyed.
+    t->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& e) {
+      bool show;
+      std::string centres, cutoffs;
+      SurfaceStyle::polyhedra(show, centres, cutoffs);
+      if (!p_building && (p_polyCentres->GetValue().ToStdString() != centres ||
+                          p_polyCutoffs->GetValue().ToStdString() != cutoffs))
+        applyPolyhedra();
+      e.Skip();
+    });
+  }
+  g->Add(new wxStaticText(this, wxID_ANY, "Centres"), 0, wxALIGN_CENTER_VERTICAL);
+  g->Add(p_polyCentres, 1, wxEXPAND);
+  g->Add(new wxStaticText(this, wxID_ANY, wxString::FromUTF8("Cut-offs (Å)")), 0, wxALIGN_CENTER_VERTICAL);
+  g->Add(p_polyCutoffs, 1, wxEXPAND);
+  syncPolyhedra();   // scripts use the controls before the panel is shown
+
   header("Labels");
   g = grid();
   p_atomLabels = new wxChoice(this, wxID_ANY);
@@ -275,6 +316,7 @@ void DisplayPanel::refresh()
   SurfaceStyle::cellColor(v);
   p_cell->set(v);
   p_cellLabels->SetValue(SurfaceStyle::cellLabels());
+  syncPolyhedra();
   if (p_h.checked) {
     p_bond->SetValue(p_h.checked(ViewerEvtHandler::ID_BOND_LABEL));
     p_res->SetValue(p_h.checked(ViewerEvtHandler::ID_RESIDUE_LABEL));
@@ -376,6 +418,35 @@ void DisplayPanel::applyAtomLabel(int index)
   p_h.menuAction(ViewerEvtHandler::ID_LABEL_NONE + index, false, false);
 }
 
+void DisplayPanel::syncPolyhedra()
+{
+  bool show;
+  std::string centres, cutoffs;
+  SurfaceStyle::polyhedra(show, centres, cutoffs);
+  p_poly->SetValue(show);
+  // Not while the user is typing in it.
+  wxWindow *focus = wxWindow::FindFocus();
+  if (focus != p_polyCentres) p_polyCentres->ChangeValue(centres);
+  if (focus != p_polyCutoffs) p_polyCutoffs->ChangeValue(cutoffs);
+}
+
+void DisplayPanel::applyPolyhedra()
+{
+  std::map<std::string, double> m;
+  const std::string cut = p_polyCutoffs->GetValue().ToStdString();
+  const bool ok = CoordPolyhedra::parseCutoffs(cut, m);
+  // A malformed cut-off is shown in red and the stored one kept.
+  p_polyCutoffs->SetForegroundColour(ok ? wxNullColour : *wxRED);
+  p_polyCutoffs->Refresh();
+  bool show;
+  std::string centres, stored;
+  SurfaceStyle::polyhedra(show, centres, stored);
+  SurfaceStyle::setPolyhedra(p_poly->GetValue(),
+                             p_polyCentres->GetValue().ToStdString(),
+                             ok ? CoordPolyhedra::cutoffsText(m) : stored);
+  if (p_h.polyhedraChanged) p_h.polyhedraChanged();
+}
+
 void DisplayPanel::applyReset()
 {
   SurfaceStyle::reset();
@@ -438,6 +509,25 @@ bool DisplayPanel::script(const std::vector<std::string>& w, std::string& err)
     applyToggle(ViewerEvtHandler::ID_CORNER_LABELS, on());
   } else if (c == "axes") {
     applyToggle(ViewerEvtHandler::ID_SHOW_AXES, on());
+  } else if (c == "polyhedra" && w.size() >= 2) {
+    std::string rest;
+    for (size_t i = 2; i < w.size(); i++) rest += (i > 2 ? " " : "") + w[i];
+    if (w[1] == "on" || w[1] == "off") {
+      p_poly->SetValue(w[1] == "on");
+    } else if (w[1] == "centres" || w[1] == "centers") {
+      p_polyCentres->ChangeValue(rest);
+    } else if (w[1] == "cutoffs") {
+      std::map<std::string, double> m;
+      if (!CoordPolyhedra::parseCutoffs(rest, m)) {
+        err = "display polyhedra: bad cut-offs";
+        return false;
+      }
+      p_polyCutoffs->ChangeValue(rest);
+    } else {
+      err = "display polyhedra: on|off|centres ...|cutoffs ...";
+      return false;
+    }
+    applyPolyhedra();
   } else if (c == "reset") {
     applyReset();
   } else {
@@ -471,5 +561,12 @@ std::string DisplayPanel::info()
     << "surface " << SurfaceStyle::surfaceType() << "\n"
     << "cell " << cell[0] << " " << cell[1] << " " << cell[2] << "\n"
     << "celllabels " << SurfaceStyle::cellLabels() << "\n";
+  bool show;
+  std::string centres, cutoffs;
+  SurfaceStyle::polyhedra(show, centres, cutoffs);
+  o << "polyhedra " << show << "\n"
+    << "polycentres " << centres << "\n"
+    << "polycutoffs " << cutoffs << "\n";
+  if (p_h.polyhedraReport) o << "polydrawn " << p_h.polyhedraReport() << "\n";
   return o.str();
 }

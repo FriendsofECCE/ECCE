@@ -6,6 +6,8 @@
 //    display lobes r g b r g b | preset 0-3 | surface solid|mesh|contour
 //    display opacity <percent> | cell r g b | celllabels on|off
 //    display atomlabels <0-6> | bondlabels|residuelabels|summary|axes on|off
+//    display polyhedra on|off | polyhedra centres <El.. TM selection>
+//    display polyhedra cutoffs <El=A ..>
 
 #include <fstream>
 
@@ -14,6 +16,8 @@
 #include "dsm/IPropCalculation.H"
 #include "viz/ForegroundCmd.H"
 #include "viz/SGContainer.H"
+#include "viz/CoordPolyhedra.H"
+#include "wxviz/SGViewer.H"
 #include "wxgui/ewxConfig.H"
 #include "wxviz/SceneScript.H"
 #include "wxviz/VizStyleChooser.H"
@@ -34,6 +38,7 @@ static const char *DISPLAY_PANE = "Display";
 void Builder::createDisplayPanel()
 {
   SurfaceStyle::applyCell();
+  SurfaceStyle::applyPolyhedra();
   DisplayHost h;
   h.chooser = [this]() { return p_viewerEvtHandler->styleChooser(); };
   h.openCustomStyle = [this]() { p_viewerEvtHandler->openStyleChooser(); };
@@ -78,6 +83,20 @@ void Builder::createDisplayPanel()
     ewxConfig::getConfig("vizstyles.ini")->DeleteEntry("Ball And Stick");
     p_viewerEvtHandler->doStyleChange("Ball And Stick");
     p_viewerEvtHandler->setBackground(1, 1, 1);
+  };
+  h.polyhedraChanged = [this]() {
+    if (!getSG()) return;
+    getSG()->updatePolyhedra();
+    // The lobes' request: depth-peeled blending in a Coin build, so the far
+    // faces show correctly through the near ones.
+    if (CoordPolyhedra::settings().show)
+      getViewer().setTransparencyType(SoGLRenderAction::SCREEN_DOOR);
+  };
+  h.polyhedraReport = [this]() -> std::string {
+    const CoordPolyhedra *p = getSG() ? getSG()->polyhedra() : 0;
+    if (!p) return "count 0 faces 0 edges 0";
+    return "count " + std::to_string(p->count()) + " faces " +
+           std::to_string(p->faceCount()) + " edges " + std::to_string(p->edgeCount());
   };
   p_displayPanel = new DisplayPanel(this, h);
   wxAuiPaneInfo info;
