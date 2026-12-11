@@ -41,6 +41,7 @@
   <EcceServer>
     <Url>http://eccetera.emsl.pnl.gov:8096/Ecce</Url>
     <Desc>ECCE Data Server</Desc>
+    <RemoteSubmit>false</RemoteSubmit>
   </EcceServer>
 
   <BasisSet>http://eccetera.emsl.pnl.gov:8096/Ecce/system/GaussianBasisSetLibrary</BasisSet>

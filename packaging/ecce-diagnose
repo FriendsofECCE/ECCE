@@ -122,7 +122,7 @@ note "using $HOME_DIR"
 [ -r "$HOME_DIR/data/client/config/Version" ] && \
   { note ""; note "--- Version"; cat "$HOME_DIR/data/client/config/Version" >> "$OUT"; }
 run ls -la "$HOME_DIR/bin"
-shell_run "command -v ecce ecce-gateway ecce-diagnose ecmd eccejobmaster eccejobstore 2>&1"
+shell_run "command -v ecce ecce-gateway ecce-diagnose ecmd eccejobmaster eccejobstore eccejobcontrol 2>&1"
 # 9.x ships ecce-client and ecce-server separately; a client-only machine
 # has no local data server, which changes what the later sections mean.
 if have dpkg; then shell_run "dpkg -l 'ecce*' 2>&1 | grep -E '^(ii|rc|Desired|\\|\\+)' | cut -c1-120"; fi
@@ -414,7 +414,7 @@ if have ss; then
 elif have netstat; then
   shell_run "netstat -ltnp 2>/dev/null | grep -E 'httpd|apache2|mosquitto|:8096|:1883|:8883' || echo 'no ECCE listening sockets seen'"
 fi
-shell_run "pgrep -a -u \"\$(id -un)\" -f 'httpd|apache2|mosquitto|ecce-gateway|eccejobstore|eccejobmaster' || echo 'no ECCE service processes for this user'"
+shell_run "pgrep -a -u \"\$(id -un)\" -f 'httpd|apache2|mosquitto|ecce-gateway|eccejobstore|eccejobmaster|eccejobcontrol' || echo 'no ECCE service processes for this user'"
 note ""
 note "--- full ECCE process tree"
 shell_run "ps -u \"\$(id -un)\" -o pid,ppid,stat,etime,rss,args --forest 2>/dev/null | grep -iE 'ecce|mosquitto|httpd|apache2|nwchem|orca|mopac|g16|PID' | cut -c1-220 | head -60 || ps -u \"\$(id -un)\" -f | head -40"

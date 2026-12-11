@@ -74,6 +74,12 @@ class AuthCache
     // pipeOut in two halves: the cache is read on the thread that owns it,
     // the pipe (which waits for its reader) may be written on another.
     string pipeData() const;
+    // Serialize the most recently used credential for each data-server root;
+    // compute-host and unrelated server credentials are omitted.
+    string pipeDataFor(const vector<string>& urls) const;
+    // Import the existing pipeData format directly into this process. Use for
+    // encrypted control-session handoff so credentials need not touch disk.
+    bool pipeInData(const string& data, const vector<string>& allowedUrls);
     static void pipeOutData(const string& pipeName, const string& data);
     void pipeIn(const string& pipeName);
 #ifndef _WIN32
@@ -101,6 +107,9 @@ class AuthCache
     virtual bool addAuthentication(const string& url, const string& user,
                                    const string& pass, const string& realm,
                                    const bool& publish);
+    // In-memory only: no session-file persistence and no messaging broadcast.
+    bool addTransientAuthentication(const string& url, const string& user,
+                                    const string& pass, const string& realm="");
 
     virtual bool remove(const string& url, const string& user, 
                         const string& realm="");
@@ -128,6 +137,9 @@ class AuthCache
     string makeKey(const string& url, const string& realm) const;
 
     void addIt(const string& url,const string& user, const string& pass);
+    bool addAuthenticationImpl(const string& url, const string& user,
+                               const string& pass, const string& realm,
+                               bool publish, bool persist);
 
     static bool sessionWorthy(const string& url);
     static void sessionRead(vector<AuthTuple>& stored);

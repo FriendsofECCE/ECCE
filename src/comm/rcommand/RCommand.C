@@ -83,6 +83,7 @@ static ShellDialect classifyShell(const string& locShell)
 }
 
 RCommand::HostKeyHook RCommand::hostKeyHook = 0;
+RCommand::AuthPromptHook RCommand::authPromptHook = 0;
 
 static string shQuote(const string& s)
 {
@@ -323,8 +324,11 @@ bool RCommand::sshConnectLibssh(const string& machine, const string& userName,
   auto promptFor = [shell, theUser](std::shared_ptr<Creds> c, const string& host) {
     return SshTransport::PromptFn([c, shell, host, theUser](const string& prompt,
                                                             bool echo, string& answer) {
-      if (echo || looksLikeCode(prompt))
+      if (echo || looksLikeCode(prompt)) {
+        if (RCommand::authPromptHook)
+          return RCommand::authPromptHook(prompt, host, theUser, echo, answer);
         return askPassdialog("passcode", host, theUser, answer);
+      }
       if (!c->passTried && c->pass == "") c->pass = c->cached;
       if (!c->passTried && c->pass != "") {
         c->passTried = true;
@@ -332,7 +336,10 @@ bool RCommand::sshConnectLibssh(const string& machine, const string& userName,
         return true;
       }
       c->passTried = true;
-      if (!askPassdialog("password", host, theUser, c->pass)) {
+      const bool answered = RCommand::authPromptHook
+        ? RCommand::authPromptHook(prompt, host, theUser, false, c->pass)
+        : askPassdialog("password", host, theUser, c->pass);
+      if (!answered) {
         c->cancelled = true;
         return false;
       }
@@ -343,8 +350,10 @@ bool RCommand::sshConnectLibssh(const string& machine, const string& userName,
   std::shared_ptr<Creds> c = newCreds(), cj = newCreds();
   //  Looked up here: a front end's prompt runs on libssh's front-end thread,
   //  which has no deferral and must not touch AuthCache.
-  RCommand::getPassCache(shell, passHost(machine), theUser, c->cached);
-  if (jumpHost != "") RCommand::getPassCache(shell, jumpHost, theUser, cj->cached);
+  if (p_cachePassword) {
+    RCommand::getPassCache(shell, passHost(machine), theUser, c->cached);
+    if (jumpHost != "") RCommand::getPassCache(shell, jumpHost, theUser, cj->cached);
+  }
 
   // Port 0 leaves the port to ~/.ssh/config, as for the ssh command.
   SshTransport* t = new SshTransport(machine, p_port, userName);
@@ -393,9 +402,9 @@ bool RCommand::sshConnectLibssh(const string& machine, const string& userName,
 
   adoptTransport(t);
 
-  if (thePass != "")
+  if (p_cachePassword && thePass != "")
     RCommand::setPassCache(p_shell, passHost(machine), theUser, thePass);
-  if (jumpHost != "" && theJumpPass != "")
+  if (p_cachePassword && jumpHost != "" && theJumpPass != "")
     RCommand::setPassCache(p_shell, jumpHost, theUser, theJumpPass);
 
   if (getenv("ECCE_RCOM_LOGMODE"))
@@ -502,7 +511,8 @@ bool RCommand::sshConnectOpenssh(const string& machine, const string& userName,
   t->setAskpass(askpassProgram());
   // Offered to an ECCE-owned master's password prompt only (see setPassword).
   string pw = password;
-  if (pw == "" && !OpenSshTransport::ownedControlDir().empty())
+  if (pw == "" && p_cachePassword &&
+      !OpenSshTransport::ownedControlDir().empty())
     RCommand::getPassCache(p_shell, passHost(machine),
                            userName == "" ? string(Ecce::realUser()) : userName, pw);
   t->setPassword(pw);
@@ -510,10 +520,11 @@ bool RCommand::sshConnectOpenssh(const string& machine, const string& userName,
   const bool connected = t->connect(error);
   // A stored password that was refused is forgotten here too, whatever the
   // dialog that followed came to.
-  if (t->forgetCached())
+  if (p_cachePassword && t->forgetCached())
     forgetPassCache("ssh", passHost(machine),
                     userName == "" ? string(Ecce::realUser()) : userName);
-  if (connected && t->ownsMaster() && !t->acceptedPassword().empty())
+  if (p_cachePassword && connected && t->ownsMaster() &&
+      !t->acceptedPassword().empty())
     setPassCache(p_shell, passHost(machine),
                  userName == "" ? string(Ecce::realUser()) : userName,
                  t->acceptedPassword());
@@ -566,7 +577,13 @@ bool RCommand::sshConnect(const string& machine, const string& userName,
                           const string& password, const string& jumpHost)
 {
   ecceSshTiming("sshConnect " + machine + ": choosing the backend");
-  if (useOpenssh(machine, userName, jumpHost)) {
+  // A headless worker relays keyboard-interactive prompts through its
+  // connected client. OpenSSH's askpass process cannot use that callback.
+  bool openssh = useOpenssh(machine, userName, jumpHost);
+#ifdef ECCE_HAVE_LIBSSH
+  if (authPromptHook) openssh = false;
+#endif
+  if (openssh) {
     ecceSshTiming("sshConnect: OpenSSH");
     bool tryLibssh = false;
     if (sshConnectOpenssh(machine, userName, jumpHost, password, &tryLibssh))
@@ -777,7 +794,11 @@ static bool sendAll(int fd, const string& data)
 {
   size_t done = 0;
   while (done < data.size()) {
+#ifdef _WIN32
+    ssize_t w = send(fd, data.data() + done, (int)(data.size() - done), 0);
+#else
     ssize_t w = send(fd, data.data() + done, data.size() - done, MSG_NOSIGNAL);
+#endif
     if (w > 0) done += w;
     else if (w < 0 && errno == EINTR) continue;
     else return false;
@@ -792,13 +813,18 @@ int RCommand::streamFd(void)
 
 bool RCommand::streamWrite(const string& command)
 {
+  return streamWriteRaw(command + "\n");
+}
+
+bool RCommand::streamWriteRaw(const string& data)
+{
   if (p_stream.wfd < 0) {
     p_errMessage = "No job monitor stream is open";
     return false;
   }
-  if (p_ssh ? sendAll(p_stream.wfd, command + "\n")
+  if (p_ssh ? sendAll(p_stream.wfd, data)
             : static_cast<DirectTransport*>(p_transport)->writeStream(
-                p_stream, command + "\n"))
+                p_stream, data))
     return true;
   p_errMessage = "Lost connection to the job monitor attempting to send command";
   return false;
@@ -969,7 +995,7 @@ RCommand::RCommand(const string& machine, const string& remShell,
                    const string& password, const string& frontendMachine,
                    const string& frontendBypass, const string& shellPath,
                    const string& libPath, const string& sourceFile,
-                   int port, bool shareLogin)
+                   int port, bool shareLogin, bool cachePassword)
 {
   p_connected = false;
 #ifdef _WIN32
@@ -985,6 +1011,7 @@ RCommand::RCommand(const string& machine, const string& remShell,
   p_transport = 0;
   p_ssh = false;
   p_sshStream = 0;
+  p_cachePassword = cachePassword;
 
   noteLegacyTransport();
 

@@ -11,6 +11,11 @@ DataServers - information on data servers used at this site.
 This information is filled in by the installation script and can be hand
 modified later.
 
+Each <EcceServer> may contain <RemoteSubmit>true</RemoteSubmit> to allow
+clients to request job submission and monitoring by that data server. The
+setting is false when omitted; enable it only after the server-side worker
+and job-control interface are installed.
+
 RemoteServer/ - data server address used by "ecce -remote" (written by ecce-remote-setup).
 
 remote_shells.site - removed.  Site-defined remote shells are no longer

@@ -7742,12 +7742,30 @@ void CalcMgr::reconnectSelected(const vector<EcceURL>& urls, bool interactive,
     if (outcome) *outcome = "not reconnected";
     return;
   }
+  // AuthCache is GUI-thread-owned. Remote recovery may be running on an
+  // Organizer worker, so marshal its read back to the application thread.
+  const JobCatchUp::AuthDataFn authData = [](const string& url) {
+    if (wxThread::IsMain()) {
+      RCommand::applyDeferredPassCache();
+      return AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+    }
+    std::promise<string> answer;
+    wxTheApp->CallAfter([url, &answer]() {
+      string data;
+      try {
+        RCommand::applyDeferredPassCache();
+        data = AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+      } catch (...) {}
+      answer.set_value(data);
+    });
+    return answer.get_future().get();
+  };
   // One at a time, rows of a machine together: the first login makes the
   // connection (and the per-host lock) that the later jobs and their job
   // stores reuse, so one machine asks once.
   OpenSshTransport::forgetMasterAttempts();
   ReconnectSelected::run(this, rows, interactive,
-      [this](ReconnectSelected::Row& r, wxProgressDialog *pd) {
+      [this, authData](ReconnectSelected::Row& r, wxProgressDialog *pd) {
         EcceURL url(r.plan.url);
         // A Waiting job can still have its eccejobmaster, restarting the store.
         if (r.task->getState() != ResourceDescriptor::STATE_WAITING ||
@@ -7767,7 +7785,7 @@ void CalcMgr::reconnectSelected(const vector<EcceURL>& urls, bool interactive,
             },
             [this, pd](const string& what, const std::function<bool()>& work, bool& res) {
               return ReconnectSelected::runRemote(this, pd, what, work, res);
-            }, false);
+            }, false, authData);
         if (ok) {
           p_contact.erase(progressKey(url));
           p_machineCheck.erase(progressKey(url));
@@ -13723,6 +13741,21 @@ void CalcMgr::catchUpWaitingJobs()
       const string ref = url.compare(0, 7, "sftp://") == 0
           ? ServerList::sshRootOf(url) : ServerList::refOf(url);
       return !rememberedServer(ref) || !ServerList::loginFor(ref).empty();
+    }, [](const string& url) {
+      if (wxThread::IsMain()) {
+        RCommand::applyDeferredPassCache();
+        return AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+      }
+      std::promise<string> answer;
+      wxTheApp->CallAfter([url, &answer]() {
+        string data;
+        try {
+          RCommand::applyDeferredPassCache();
+          data = AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+        } catch (...) {}
+        answer.set_value(data);
+      });
+      return answer.get_future().get();
     });
   delete progress;
 
@@ -13786,6 +13819,21 @@ void CalcMgr::reconnectJob(WxResourceTreeItemData *itemData)
         },
         [this](const string& what, const std::function<bool()>& work, bool& res) {
           return ReconnectSelected::runRemote(this, 0, what, work, res);
+        }, true, [](const string& url) {
+          if (wxThread::IsMain()) {
+            RCommand::applyDeferredPassCache();
+            return AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+          }
+          std::promise<string> answer;
+          wxTheApp->CallAfter([url, &answer]() {
+            string data;
+            try {
+              RCommand::applyDeferredPassCache();
+              data = AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+            } catch (...) {}
+            answer.set_value(data);
+          });
+          return answer.get_future().get();
         });
   }
   if (reconnected) {

@@ -69,6 +69,26 @@ public:
         // to one thread; an app that runs steps on another sets this to read
         // it there.  Empty: read it on the calling thread.
         static std::function<string()> authPipeData;
+        static std::function<string(const string&)> authDataForUrl;
+        // Headless server-side launches route interactive submit questions
+        // (for example a site that requires a manually entered scheduler ID)
+        // over the attached client control session. The callback must not
+        // retain answers after returning.
+        static std::function<bool(const string&, bool, string&)> inputPrompt;
+        // The remote control process keeps the compute SSH session on the
+        // data-server host and forks the monitor there before it replies.
+        static bool serverOwnedMonitoring;
+        // Persistent per-request directory for configs and monitor bookmark
+        // when serverOwnedMonitoring is active; empty uses normal temp space.
+        static string serverWorkerDirectory;
+        // PID of the detached server-side monitor supervisor (zero if none).
+        static long serverWorkerPid;
+        // Resume a dead server-owned monitor without submitting again.
+        // handled=false means no remote request record exists and the caller
+        // may use the established client-side reconnect path.
+        static bool resumeRemote(TaskJob* task, string& message,
+            const std::function<string(const string&)>& authData,
+            bool& handled);
 
   // Accessors
         string description(void) const;
@@ -123,6 +143,8 @@ private:
         // (issue #94). Same operations, in the same order, minus every
         // step that needs to reach the machine.
         static const LaunchData p_opDataLocal[];
+        // Client-side delegation to eccejobcontrol on an opted-in data server.
+        static const LaunchData p_opDataRemoteSubmit[];
         // Whichever of the two this launch is using.
         const LaunchData       *p_ops;
         TaskJob                *p_taskjob;
@@ -139,8 +161,10 @@ private:
         unsigned long           p_numOps;
         // True when this launch only prepares files locally (issue #94).
         bool                    p_localOnly;
+        bool                    p_remoteSubmit;
         unsigned long           p_curOp;
         RCommand               *p_connection;
+        RCommand               *p_controlConnection;
         RCommand               *p_localconn;
         bool                    p_valid;
         bool                    p_storeStarted;
@@ -174,6 +198,7 @@ private:
         bool moveFiles(void);
         bool launchNormal(void);
         bool findQueuedJob(void);
+        bool remoteSubmit(void);
 
         ///////////
         // Operations helper functions

@@ -59,6 +59,21 @@ on:
         options: [all, arm64, x86_64, x86_64-1013]
         required: false
         default: all
+      skip_gromacs:
+        description: "Skip the macOS GROMACS study check"
+        type: boolean
+        required: false
+        default: false
+      skip_ecce_qm:
+        description: "Skip the ecce-qm package check"
+        type: boolean
+        required: false
+        default: false
+      skip_diatomics:
+        description: "Skip the macOS diatomics lab check"
+        type: boolean
+        required: false
+        default: false
 
 # One run per branch.  Without this every push starts a full run and none
 # of them cancel the older ones, so a run of quick pushes leaves a dozen
@@ -152,9 +167,7 @@ jobs:
   ubuntu:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'ubuntu' }}
     name: Ubuntu (apt)
-    # The release notes name Ubuntu 24.04; ubuntu-latest moved to 26.04,
-    # where AppArmor confines /usr/sbin/mosquitto to system paths.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.
     timeout-minutes: 90
@@ -198,7 +211,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ecce-ubuntu-latest-deb
+          name: ecce-ubuntu-26.04-deb
           path: build-cmake/*.deb
 
   rocky:
@@ -425,6 +438,7 @@ jobs:
       # They need no build, so this runs whatever the build did; it is
       # allowed to fail until it has been seen to pass on a runner.
       - name: GROMACS MD study suite
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_gromacs != true }}
         continue-on-error: true
         timeout-minutes: 15
         env:
@@ -502,6 +516,7 @@ jobs:
           exit ${rc:-0}
 
       - name: ecce-qm in the app
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_ecce_qm != true }}
         run: |
           mnt=$(mktemp -d)
           hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
@@ -559,7 +574,7 @@ jobs:
       # the apps' test hooks, on the app's own Python.  Energies are in the
       # summary and the lab-out artifact.
       - name: Diatomics lab (local client)
-        if: always() && steps.dmg.outputs.have == '1'
+        if: ${{ always() && steps.dmg.outputs.have == '1' && (github.event_name != 'workflow_dispatch' || inputs.skip_diatomics != true) }}
         continue-on-error: true
         timeout-minutes: 40
         run: |

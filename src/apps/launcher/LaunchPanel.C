@@ -47,6 +47,7 @@
 #include "tdat/QmSolventWarning.H"
 #include "tdat/QueueMgr.H"
 #include "tdat/TTheory.H"
+#include "tdat/AuthCache.H"
 
 #include "MemoryUnits.H"
 
@@ -3022,6 +3023,22 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
 
     EcceMap kvargs;
     buildArgs(kvargs);
+
+    // Remote-submit credentials are read only on AuthCache's owning GUI
+    // thread, and only for the data-server root that contains this task.
+    Launch::authDataForUrl = [](const string& url) {
+        if (wxThread::IsMain()) {
+            RCommand::applyDeferredPassCache();
+            return AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+        }
+        std::promise<string> data;
+        wxTheApp->CallAfter([url, &data]() {
+            RCommand::applyDeferredPassCache();
+            data.set_value(AuthCache::getCache().pipeDataFor(
+                                      vector<string>(1, url)));
+        });
+        return data.get_future().get();
+    };
 
     // userSubmit configuration setting forces a staged launch
     RefMachine *rgstn = p_slctPrefs->getRegisteredMachine();

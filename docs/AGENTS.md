@@ -1770,6 +1770,29 @@ the commands; a folder path is only turned into an address for local data.
 The URL is shown in the Organizer and has the form
 `http://<server>:<port>/<root>/users/<user>/<project>/<calculation>`.
 
+In `siteconfig/DataServers` or the active `RemoteServer/DataServers`, an
+`<EcceServer>` may set `<RemoteSubmit>true</RemoteSubmit>` to opt that server
+into client-requested server-side job submission. An omitted setting means
+false. Local-folder data does not support remote submission.
+The launch request uses an authenticated SSH control session to the data
+server; the worker owns a separate SSH connection to the compute host. Read
+`docs/claude/services/remote-job-launch-request.md` for the versioned request
+fields, identity mapping, and access checks. Read
+`docs/claude/services/server-job-worker.md` for the per-user worker model,
+connected submission boundary, and transient `AuthCache` handoff. Import the
+separate credential frame with `AuthCache::pipeDataFor` filtered to the
+calculation's data-server root, then import it with `AuthCache::pipeInData`,
+which uses transient cache insertion and does not save credentials to the
+session file. A headless
+worker forwards libssh prompts through `RCommand::authPromptHook`; callbacks
+may run on the SSH thread and must not call wx directly. Installing the hook
+selects libssh so an OpenSSH askpass helper cannot bypass prompt forwarding.
+`Launch::inputPrompt` lets a headless launch request manual scheduler IDs over
+the same attached control session. Construct the client-to-data-server control
+connection with `RCommand`'s final
+`cachePassword=false` argument so that its password is neither read from nor
+written to the shared `AuthCache`.
+
 ### A calculation
 
 | Item | Contents |

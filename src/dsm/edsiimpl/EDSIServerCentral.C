@@ -531,6 +531,57 @@ Bookmark EDSIServerCentral::getDefaultProvider()
 
 
 //////////////////////////////////////////////////////////////////////////////
+// Remote submission is an opt-in capability of the data server that owns
+// the calculation URL. Use the longest matching server URL so nested mounts
+// can have independent settings.
+//////////////////////////////////////////////////////////////////////////////
+bool EDSIServerCentral::remoteSubmitEnabled(const EcceURL& url)
+{
+  if (!localDataDir().empty()) return false;
+
+  loadMountPointInfo();
+  const string requestUrl = url.toString();
+  string selectedBase;
+  bool enabled = false;
+
+  XMLCh *tmpStr = XMLString::transcode(p_serverKey.c_str());
+  DOMNodeList *servers = p_doc->getElementsByTagName(tmpStr);
+  delete [] tmpStr;
+
+  for (XMLSize_t i = 0; i < servers->getLength(); ++i) {
+    DOMNode *server = servers->item(i);
+    string serverUrl;
+    string remoteSubmit;
+    for (DOMNode *child = server->getFirstChild(); child != 0;
+         child = child->getNextSibling()) {
+      if (child->getNodeType() != DOMNode::ELEMENT_NODE) continue;
+      char *name = XMLString::transcode(child->getNodeName());
+      if (strcmp(name, p_UrlKey.c_str()) == 0)
+        serverUrl = getNodeValue(child);
+      else if (strcmp(name, "RemoteSubmit") == 0)
+        remoteSubmit = getNodeValue(child);
+      delete [] name;
+    }
+
+    while (serverUrl.size() > 1 && serverUrl[serverUrl.size() - 1] == '/')
+      serverUrl.erase(serverUrl.size() - 1);
+    if (serverUrl.empty() ||
+        requestUrl.compare(0, serverUrl.size(), serverUrl) != 0 ||
+        (requestUrl.size() > serverUrl.size() &&
+         requestUrl[serverUrl.size()] != '/'))
+      continue;
+
+    if (serverUrl.size() > selectedBase.size()) {
+      selectedBase = serverUrl;
+      enabled = remoteSubmit == "true";
+    }
+  }
+
+  return enabled;
+}
+
+
+//////////////////////////////////////////////////////////////////////////////
 // Currently reads GBSL Url from the DataServers file
 //////////////////////////////////////////////////////////////////////////////
 EcceURL EDSIServerCentral::getDefaultBasisSetLibrary()
