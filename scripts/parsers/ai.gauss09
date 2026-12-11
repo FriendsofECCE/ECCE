@@ -1,2231 +1,760 @@
-#!/usr/bin/env perl
-################################################################################
-# FILENAME:  ai.gauss09
-#
-#
-# SYNTAX: ai.gauss09 -p <abichem> -f <frag> -b <gbs> -t <outfile>
-#                     dictionary geometry basis targetfile
-#
-# PURPOSE:
-#       Take an AbiChem generated dictionary and produce an input
-#       file for a Gaussian09 run.
-#
-# DESCRIPTION:
-#
-# LIMITATIONS:
-#
-################################################################################
-{
-# package for command-line options like -v
-  use Getopt::Std;
+#!/usr/bin/env python3
+"""Generate Gaussian 09 input from an ECCE dictionary and fragment."""
+import errno
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
 
-# provides loadPT to setup periodic table hashes
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "pertab.pl";
-&loadPT;
-my $useExplicitBasis;
-my $NameBasis;
-my $useSpherical;
- 
-# Force output to be flushed
-  $| = 1;
+from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
+from pertab import symbol_to_number
+from xtb_parse import options
 
-#
-#  Handle the options
-#
-  &getopts(':n:t:pfbqchvse');
-  &handle_options;
 
-## Setup dates and such
-  ($sec,$min,$hour,$mday,$mon,$year,$wday,$yday,$isdst) = localtime(time);
-  $month = (January, February, March, April, May, June,
-            July, August, September, October, November, December)[$mon];
+def truth(value):
+    return value not in (b'', b'0', None)
 
-## Dictionary to be parsed from specified input file
-  %AbiDict = ();
 
-  if ($TplFILE eq "") {
-    &usage;
-  }
+class Missing(bytes):
+    pass
 
-#  print "Executing: ai.gauss09 $ARGV[0] $ARGV[1] $ARGV[2] $ARGV[3]\n";
 
-## Main Routine
-  &verifyAbiFile;
-  &verifyFragFile;
-  &verifyCnstrntFile;
-  &readDict;
-  &aiDebugDict;
-  $hasECPs = 0;
-  if ( $AbiDict{"Category"} ne "SE") {
-    &verifyGBSFile;
-  }
-  &readChemSys;
-  &readCnstrntFile;
-  &modifyInputFile;
-# This should be turned off for releases
-#  &dumpData;
- &cleanup;
-}
-## Modify the existing template or create a new copy of the
-##   template and then begin modifying it.  We go line-by-line
-##   throught the template, replacing all /##(.*)##/ tags with
-##   translated dictionary values.  If no key is found in the
-##   dictionary, we remove the line entirely
-################################################################################
-# Verbose troubleshooting output for the ##tag## substitution engine.
-#
-# Every silent-failure bug this project has chased through the input
-# generators has one shape: a tag resolves to the empty string, its line is
-# dropped, and the setting the user picked is simply not in the deck.  Nothing
-# says so -- the script exits 0 and the job runs with different settings than
-# the dialog showed.  (The NWChem BP86 case: the dialog offered "BP86 (GGA)",
-# the resolver only matched "BP86 (hybrid)", and every such job silently ran
-# on the default LDA instead.)
-#
-# Set ECCE_AI_DEBUG=1 for one line per tag on STDERR saying what it resolved
-# to and, crucially, when it resolved to nothing.  An environment variable
-# rather than a switch because these scripts are invoked with a fixed argument
-# list from C++, so this needs no C++ change to turn on.
-################################################################################
-sub aiDebug {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($message) = @_;
-  print STDERR "[ecce-ai] $message\n";
-}
+UNDEFINED = Missing(b'')
 
-# A resolver that returns "" is not automatically a bug.  The convention in
-# these scripts is that a resolver which produces several lines either sets $_
-# itself or prints straight to NEWFILE, and returns "" either way.  Four
-# outcomes have to be told apart, and only the first two are trouble:
-#
-#   $_ still holds ##tag##   nothing replaced it; the literal tag text is
-#                            about to be written into the input deck
-#   nothing written at all   the line is dropped.  Intentional for an optional
-#                            setting, and the silent-drop bug when it is not --
-#                            the message names the tag, so a user report names
-#                            the setting that vanished
-#   bytes went to NEWFILE    the resolver wrote its own output (chemsys and
-#                            friends do this); fine
-#   $_ became something else likewise fine
-#
-# The NEWFILE byte count is what separates "dropped" from "written another
-# way"; without it every multi-line resolver looks like a silent drop.
-# Called from the `else { &aiUnmatched(@_); $result = ""; }` fallback that ends almost every
-# translator in these scripts.  That fallback IS the silent-failure mechanism:
-# the dialog offered a string, this sub has no case for it, the empty result
-# propagates, and the job runs without the setting -- or, as with the Gaussian
-# "None" case, the whole method string collapses to a bare "r".  @_ is the
-# sub's own argument list, so the unmatched value reports itself without each
-# call site having to name its parameter.
-sub aiUnmatched {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my $sub = (caller(1))[3] || "main";
-  $sub =~ s/^main:://;
-  my $value = defined($_[0]) ? $_[0] : "(no argument)";
-  &aiDebug("  !! &$sub has no case for '$value' -- returning empty. If that "
-           . "value came from a dialog, the dialog and this script disagree "
-           . "and the setting will be missing from the input.");
-}
 
-# The full dictionary the dialogs and calced handed this script.  Logged once
-# at startup because every "the job ran with the wrong settings" report needs
-# both halves: what was asked for, and what reached the deck.
-sub aiDebugDict {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  # readDict() stores every dotted SUFFIX of each key, so a single setting
-  # appears four or five times.  Print only the longest form of each -- a key
-  # that no other key ends with -- or the dump is mostly noise.
-  my @keys = sort keys %AbiDict;
-  my %isSuffix;
-  foreach my $key (@keys) {
-    foreach my $other (@keys) {
-      $isSuffix{$key} = 1 if ($other ne $key && $other =~ /\.\Q$key\E$/);
-    }
-  }
-  &aiDebug("dictionary as read from the .param file:");
-  foreach my $key (@keys) {
-    next if $isSuffix{$key};
-    &aiDebug(sprintf("    %-46s = '%s'", $key, $AbiDict{$key}));
-  }
-}
+class UndefinedResolver(Exception):
+    pass
 
-sub aiDebugEmpty {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($tag, $sub, $tellBefore) = @_;
-  my $wrote = tell(NEWFILE) - $tellBefore;
-  if ($_ =~ /\#\#\Q$tag\E\#\#/) {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and nothing replaced the tag "
-             . "-- the literal ##$tag## text will appear in the input file");
-  } elsif ($wrote > 0) {
-    &aiDebug("  ##$tag##: &$sub wrote $wrote bytes to the input directly");
-  } elsif ($_ eq "") {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and wrote nothing -- the line "
-             . "was dropped; if that setting was chosen in the GUI, it is NOT "
-             . "in the generated input");
-  } else {
-    &aiDebug("  ##$tag##: &$sub replaced the line itself");
-  }
-}
 
-sub modifyInputFile {
-  local($keysave, $key, $subname, $prefix, $postfix, $finished);
-  $inputFile = $TplFILE;
-  open(TEMPLATE, $inputFile);
-  open(NEWFILE, ">tmpfile");
-  # Do Specialized Key Replacement Before Trying Generic Subroutines
-  while (<TEMPLATE>) {  
-    if (/([^#]*)##([^#]*)##(.*)/) {  ## Locate Tag
-# cpp   if (/dummy/) {  ## Use this instead of above line for emacs indenting
-      $prefix = $1;
-      $postfix = $3;
-      $keysave = $key = $2;
-      &aiDebug("tag ##$key## (template line $.)");
-      $finished = 0;
-      while ($finished == 0) {
-        $subname = $key;
-        $subname =~ s/\./_/g;     ## Replace "." with "_" For Sub Name
-        if (defined($AbiDict{$key})) { ## Value is in Dictionary
-          $finished = 1;              ## Match Means We'll Be Done
-          $value = $AbiDict{$key};
-          $fct = "&$subname('$value')";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {   ## Simple Replacement if No Sub
-            s/##$keysave##/$value/;
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {   ## Replace With Subs Value
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          } ## Else The Subroutine Did What it Needed
-        } else {                      ## Value Wasn't in Dictionary
-          $finished = 1;
-          $fct = "&$subname";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            # Instead of Failing Outright, Try Reducing Keyword
-            if (index($key, ".") >= $[) {
-              $key =~ s/\.[^\.]*$//;
-              &aiDebug("  no &$subname; retrying as ##$key##");
-              $finished = 0;
-            } else {
-              ## print "Removing token $key\n";
-              &aiDebug("  ##$keysave##: no dictionary value and no resolver -- LINE REMOVED");
-              $_ = "";
-            }
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {    ## Replace With Subs Value
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          } ## Else The Subroutine Did What it Needed
+class Gaussian09(Generator):
+    def __init__(self):
+        super().__init__('gauss09')
+        self.geo_zcoords = []
+        self.behavior = []
+        self.basis_data = b''
+        self.basis_pos = 0
+        self.explicit = False
+        self.basis_name = b''
+        self.has_ecps = False
+        self.found, self.found2 = set(), set()
+        self.default_core = 0
+        self.uses_bq = False
+        self.perl_status = errno.ENOTTY
+
+    def value(self, key):
+        return self.d.get(key.encode('ascii') if isinstance(key, str) else key, UNDEFINED)
+
+    def fail(self, message, status=None):
+        raise GeneratorError(message + b'\n', self.perl_status if status is None else status)
+
+    def unmatched(self, name, args):
+        value = args[0] if args and args[0] is not None and not isinstance(args[0], Missing) else b'(no argument)'
+        self.debug(b"  !! &" + name.encode() + b" has no case for '" + value + b"' -- returning empty. If that value came from a dialog, the dialog and this script disagree and the setting will be missing from the input.")
+
+    def empty(self, name, args, clear=False):
+        self.unmatched(name, args)
+        if clear:
+            self.line = b''
+        return b''
+
+    def CheckpointFile(self, *args):
+        result = b'%Chk=' + self.value('title') + b'.chk' if numeric(self.value('CreateCheckpoint')) == 1 else b''
+        self.line = result
+        return result
+
+    def G09Route(self, *args):
+        if self.value('Category') == b'SE':
+            source = b' '
+        elif self.explicit:
+            ds, fs = self.checkForDsAndFs()
+            source = b'/GEN '
+            if ds:
+                source += b'5D ' if 's' in self.flags else b'6D '
+            if fs:
+                source += b'7F ' if 's' in self.flags else b'10F '
+        else:
+            source = b'/' + self.basis_name + (b' 5D 7F ' if 's' in self.flags else b' 6D 10F ')
+        if self.has_ecps:
+            source += b'Pseudo(Read) '
+        if truth(self.value('ES.Theory.UseFrozenCores')):
+            self.d[b'Theory'] = self.value('Theory') + b'(FC)'
+        route = b'#P ' + self.Theory(self.value('Category'), self.value('Theory')) + source
+        if self.uses_bq:
+            route += b'Massage '
+        route += self.RunType(self.value('RunType')) + self.SCFOptions() + (self.SCRFOptions() or b'')
+        route += self.Symmetry(self.value('UseSymmetry'), self.value('Symmetry'))
+        route += self.IntOptions()
+        route += self.InitialGuess(self.d.get(b'SCF.InitialGuess'))
+        route += self.MaxDisk(self.d.get(b'DiskSize'))
+        if self.value('Category') != b'SE':
+            route += b' Punch=(MO)'
+        if truth(self.value('UseMayer')):
+            route += b' iop(6/80=1)'
+        if truth(self.value('UseAIM')):
+            route += b' AIM=(CP)'
+        dispersion = {b'Grimme D2': b'GD2', b'Grimme D3': b'GD3', b'Grimme D3(BJ)': b'GD3BJ', b'Petersson-Frisch': b'PFD'}
+        disp = self.value('ES.Theory.DFT.Dispersion')
+        if disp in dispersion:
+            route += b' empiricaldispersion=' + dispersion[disp]
+        elif truth(self.value('ES.Theory.DFT.UseGD3BJ')):
+            route += b' empiricaldispersion=GD3BJ'
+        theory = self.value('Theory')
+        if ((re.search(rb'MP4|MP5', theory) and b'SDQ' not in theory) or re.search(rb'CCSD|QCISD.T.|ROMP|HF|DFT', theory)):
+            if truth(self.value('UseNBO')):
+                route += b' Pop=(NBO6, savenbos,full)'
+            else:
+                route += b' Pop=(full)'
+        else:
+            route += b' Density Pop=(full)'
+        result = self.multiLineString(route, 78)
+        if b'MPW1K' in result:
+            result = result.replace(b'MPW1K', b'MPWPW91', 1) + b'\nIOp(3/76=0572004280)'
+        elif b'BB1K' in result:
+            result = result.replace(b'BB1K', b'BB95', 1) + b'\nIOp(3/76=0580004200)'
+        return result
+
+    def multiLineString(self, text=b'', maxcolumns=78):
+        result, length = b'', 0
+        words = text.split(b' ')
+        while words and not words[-1]:
+            words.pop()
+        for word in words:
+            if length == 0:
+                result += word
+                length = len(word)
+            elif length + len(word) + 1 >= maxcolumns:
+                result += b'\n' + word
+                length = len(word)
+            else:
+                result += b' ' + word
+                length += 1 + len(word)
+        return result
+
+    def MaxDisk(self, value=UNDEFINED):
+        return b'MaxDisk=' + scalar(numeric(value) * 1000000) + b' ' if value else self.empty('MaxDisk', (value,))
+
+    def Theory(self, category=b'', theory=UNDEFINED):
+        if category == b'DFT':
+            prefix = {b'RDFT': b'r', b'UDFT': b'u', b'RODFT': b'ro'}.get(theory)
+            if prefix is None:
+                self.fail(b'ai.gauss09 error:  bad $theory in subroutine Theory: ' + theory)
+            combined = self.value('XCFunctionals')
+            return prefix + (self.DFTXCFun(combined) if truth(combined) and combined != b'None' else self.DFTExchFun(self.value('ExchangeFunctionals')) + self.DFTCorrelFun(self.value('CorrelationFunctionals')))
+        if category == b'SCF':
+            if theory not in (b'RHF', b'ROHF', b'UHF'):
+                self.fail(b'ai.gauss09 error:  bad SCF theory type: ' + theory)
+            return theory.lower()
+        if category == b'MP':
+            match = re.search(rb'(\D+)MP(\d)(\(\w+\))?(\(\w+\))?', theory)
+            if not match:
+                self.fail(b'ai.gauss09 error:  bad MP theory type: ' + theory)
+            spin, order, sdq, frozen = (x or b'' for x in match.groups())
+            if b'FC' in sdq:
+                sdq, frozen = b'', sdq
+            else:
+                sdq = sdq.replace(b'(', b'').replace(b')', b'')
+            if frozen:
+                self.d[b'FrozenCore'] = b'TRUE'
+            return spin + b'MP' + order + sdq + self.MPOptions()
+        if category == b'CC':
+            match = re.search(rb'(\D+)(CC|QCI)(\w*)((\(T\))?)((\(FC\))?)', theory)
+            if not match:
+                self.fail(b'ai.gauss09 error:  unrecognized CC theory: ' + theory)
+            spin, cc, terms, trips, _, frozen, _ = match.groups()
+            result = spin + cc + terms + self.CCOptions()
+            if frozen:
+                self.d[b'FrozenCore'] = b'TRUE'
+            return result
+        if category == b'MCSCF':
+            if theory != b'CASSCF':
+                self.fail(b'ai.gauss09 error: bad MCSCF theory')
+            return b'cas' + self.CASOptions()
+        if category == b'CI':
+            return (b'cis' if theory in (b'CIS', b'CIS(FC)') else b'cisd') + self.CIOptions() if theory in (b'CIS', b'CIS(FC)', b'CISD', b'CISD(FC)') else b''
+        return theory if category == b'SE' else b'ai.gauss09 error BadCategory:' + category
+
+    def CASOptions(self, *args):
+        self.ConvergenceTolerance(self.value('MCSCF.ConvergenceGradient.Value'))
+        self.ConvergenceIterations(self.value('MCSCF.ConvergenceIterations'))
+        raise UndefinedResolver('StateAverage')
+
+    def MPOptions(self, *args):
+        self.fixOrbitalOrdering()
+        return b'(' + (self.FrozenCore(self.value('FrozenCore'), self.value('FrozenCoreValue'), self.value('ExcludedVirtualValue')) or b'') + self.MPMemoryDiskUsage(self.value('ES.Theory.MP.Direct')) + b')'
+
+    def CCOptions(self, *args):
+        self.fixOrbitalOrdering()
+        return b'(' + self.Triples(self.value('Theory')) + (self.FrozenCore(self.value('FrozenCore'), self.value('FrozenCoreValue'), self.value('ExcludedVirtualValue')) or b'') + self.ConvergenceTolerance(self.value('CC.ConvergenceEnergy.Value')) + self.ConvergenceIterations(self.value('CC.ConvergenceIterations')) + b') '
+
+    def CIOptions(self, *args):
+        self.fixOrbitalOrdering()
+        return b'(' + (self.FrozenCore(self.value('FrozenCore'), self.value('FrozenCoreValue'), self.value('ExcludedVirtualValue')) or b'') + self.ConvergenceTolerance(self.value('CI.ConvergenceEnergy.Value')) + self.ConvergenceIterations(self.value('CI.ConvergenceIterations')) + self.ConvergenceStates(self.value('CI.ConvergenceStates')) + b') '
+
+    def ConvergenceStates(self, value=UNDEFINED):
+        return b'nstates=' + value if truth(value) else b''
+
+    def Triples(self, theory=UNDEFINED):
+        return b'T ' if b'T' in theory else self.empty('Triples', (theory,))
+
+    def FrozenCore(self, flag=b'', value=UNDEFINED, excluded=b''):
+        if flag == b'TRUE' or numeric(excluded) != 0:
+            if numeric(value) != 0 or numeric(excluded) != 0:
+                return b'RW ' if numeric(value) != self.default_core or numeric(excluded) != 0 else b'FC '
+            return None
+        return b'Full '
+
+    def OrbitalsToCorrelate(self, *args):
+        frozen, excluded = self.value('FrozenCoreValue'), self.value('ExcludedVirtualValue')
+        kind = self.FrozenCore(self.value('FrozenCore'), frozen, excluded)
+        if kind and b'RW' in kind:
+            if numeric(frozen) != 0:
+                return scalar(numeric(frozen) + 1) + (b',-' + excluded if numeric(excluded) != 0 else b',0') + b'\n'
+            if numeric(excluded) != 0:
+                return b'0,-' + excluded + b'\n'
+        return self.empty('OrbitalsToCorrelate', args, True)
+
+    def SCFOptions(self, *args):
+        value = self.ConvergenceIterations(self.value('SCF.ConvergenceIterations')) + self.levelShift(self.value('SCF.LevelShiftSize')) + self.MemoryDiskUsage(self.value('ES.Theory.SCF.Direct')) + self.SCFConvergenceAlgorithm(self.value('SCF.ConvergenceAlgorithm')) + self.ConvergenceTolerance(self.value('SCF.ConvergenceDensity.Value'))
+        return b'SCF=(' + value + b') ' if value else b''
+
+    def IntOptions(self, *args):
+        value = self.GridDensity()
+        return b'Integral(' + value + b') ' if value else b''
+
+    def DFTOptions(self, *args):
+        return b'(' + self.levelShift(self.value('SCF.LevelShiftSize')) + b') '
+
+    def RunType(self, value=UNDEFINED):
+        if value == b'Energy':
+            return b' '
+        if value == b'Geometry':
+            return b'Opt' + self.GeomOptions()
+        if value == b'Gradient':
+            return b'Force' + self.GradientOptions()
+        if value == b'Vibration':
+            return b'Freq' + self.VibOptions()
+        if value == b'Polarizability':
+            return b'Polar' + self.PolarOptions(self.value('Theory'), self.value('ES.Runtype.Polar.Method'))
+        if value == b'Magnetic':
+            return b'NMR' + self.NMROptions(self.value('Magnetic.Method'))
+        if value == b'localizeMO':
+            return b'AIM(BondOrders) '
+        if value == b'GeoVib':
+            return b'Opt' + self.GeomOptions() + b' Freq' + self.VibOptions()
+        if value == b'IRC':
+            return b'IRC=(calcfc)'
+        self.fail(b'ai.gauss09 error:  bad runtype in ai.gauss09')
+
+    def PolarOptions(self, theory=UNDEFINED, method=b''):
+        result = b'('
+        analytic = theory in (b'RHF', b'UHF', b'RMP2', b'UMP2', b'RMP2(FC)', b'UMP2(FC)', b'RDFT', b'UDFT')
+        gradients = theory in (b'ROHF', b'RMP3', b'UMP3', b'RMP3(FC)', b'UMP3(FC)', b'RMP4(SDQ)', b'UMP4(SDQ)', b'RMP4(SDQ)(FC)', b'UMP4(SDQ)(FC)', b'RCCD', b'UCCD', b'RQCISD', b'UQCISD', b'CIS', b'CISD', b'CIS(FC)', b'CISD(FC)')
+        if analytic and method == b'Numerical Polariz.':
+            result += b'Numerical '
+        elif not analytic and gradients and method == b'Numerical Polariz. + Hyperpol.':
+            result += b'EnOnly '
+        step = self.value('EFieldStepSize')
+        if step and (not analytic or method == b'Numerical Polariz.'):
+            result += b'Step=%d ' % int(numeric(step) * 10000 + 0.5)
+        return result + b') '
+
+    def AIMOptions(self, *args):
+        return b'AIM=(' + (self.value('ES.Theory.AIM.AIM') or b'CriticalPoints') + b',) ' if truth(self.value('ES.Theory.AIM.UseAIM')) else None
+
+    def SCRFOptions(self, *args):
+        if not truth(self.value('ES.Theory.SCF.UseSCRF')):
+            return None
+        opts = (self.value('ES.Theory.SCF.SCRF') or b'PCM') + b','
+        solvent = self.value('ES.Theory.SCF.Solvent')
+        if solvent == b'Manual':
+            if b'ES.Theory.SCF.Dielectric' in self.d:
+                opts += b'Dielectric=' + self.d[b'ES.Theory.SCF.Dielectric']
+        elif solvent == b'':
+            opts += b'Solvent=water'
+        else:
+            opts += b'Solvent=' + solvent
+        return b'SCRF=(' + opts + b') '
+
+    def GeomOptions(self, *args):
+        result = b'=(' + self.ZcoordConstraints()
+        result += self.StationaryPointType(self.value('SearchFor'))
+        result += self.ConvergenceToleranceGeom(self.value('ES.Runtype.GeomOpt.ConvergenceGradient'))
+        result += self.FlaggedConvergenceIterations(self.value('ES.Runtype.GeomOpt.MaximumStepsValue'))
+        result += self.ComputeHessian(self.value('InitialHessian'))
+        if truth(self.value('ES.Theory.UseCartesian')):
+            result += b'Cartesian'
+        return result + b') '
+
+    def VibOptions(self, *args):
+        result = b'=(' + {b'Numerical 2nd Derivative': b'Numerical ', b'Numerical 1st and 2nd Derivative': b'EnOnly '}.get(self.value('ES.Runtype.Vibration.Method'), b'')
+        step = self.value('ES.Runtype.Vibration.FiniteStepSize')
+        if truth(step):
+            result += b'Step=%d ' % int(10000 * numeric(step))
+        return result + b') '
+
+    def GradientOptions(self, *args):
+        result = b'=(' + (b'EnOnly ' if self.value('ES.Runtype.Gradient.Method') == b'Finite Difference' else b'')
+        step = numeric(self.value('ES.Runtype.Gradient.FiniteStepSize'))
+        if step != 0:
+            result += b'StepSize = %d' % int(10000 * step + 0.5)
+        return result + b') '
+
+    def ComputeHessian(self, value=UNDEFINED):
+        return b'CalcFC ' if value == b'Calculate' else b''
+
+    def StationaryPointType(self, value=UNDEFINED):
+        return b'TS noeigen calcfc ' if value == b'Transition State' else b''
+
+    def chemsys(self, *args):
+        if not self.atoms:
+            self.fail(b'ai.gauss09 error:  Fragment has no atoms!')
+        for symbol, coords in self.atoms:
+            self.output.write(b' ' + symbol + b'     ' + b'     '.join(coords) + b'\n')
+        if self.geo_zcoords and re.search(b'geo', self.value('RunType'), re.I):
+            self.output.write(b'\n' + b''.join(self.geo_zcoords))
+        self.line = b''
+        return b''
+
+    def levelShift(self, value=UNDEFINED):
+        return b'VShift=%d ' % int(numeric(value) * 1000) if truth(value) else b''
+
+    def Symmetry(self, use=b'', group=b''):
+        if numeric(use) == 0:
+            return b'NoSymm '
+        group = group.strip(WS).upper()
+        if re.match(rb'^C\(?(\*|INF|OO)\)?V$', group):
+            group = b'C4V'
+        if re.match(rb'^D\(?(\*|INF|OO)\)?H$', group):
+            group = b'D4H'
+        if group and group != b'C1' and b'UNKNOWN' not in group:
+            return b'Symmetry=(PG=' + group + b',Loose) '
+        if self.geo_zcoords:
+            sys.stdout.buffer.write(b'Constraints may interact with automatic symmetry recognition to give unexpected results. You may want to turn off automatic symmetry recognition or make sure that all symmetry-equivalent constraints have been specified.')
+        return b''
+
+    def ZcoordConstraints(self, *args):
+        return b'ModRedundant ' if self.geo_zcoords else b''
+
+    def ConvergenceIterations(self, value=UNDEFINED):
+        return b'MaxCycle=' + value + b' ' if truth(value) else b''
+
+    def FlaggedConvergenceIterations(self, value=UNDEFINED):
+        return b'MaxCycle=' + value + b' ' if value else b''
+
+    def oldbasis(self, *args):
+        rows = self.basis_data[self.basis_pos:]
+        match = re.search(rb'^\s*Basis\s+"(\S*)"', rows, re.M)
+        name = b''
+        if match:
+            self.basis_pos += rows.find(b'\n', match.end()) + 1
+            name = re.sub(rb'\s', b'_', match[1].lower(), count=1)
+        if not self.atoms:
+            self.fail(b'ai.gauss09 error:  Fragment has no atoms!')
+        for symbol, _ in self.atoms:
+            if symbol not in self.found:
+                self.found.add(symbol)
+                self.output.write(b' ' + symbol + b'  library  ' + name + b'\n')
+        self.line = b''
+        return b''
+
+    def checkForDsAndFs(self, *args):
+        rows = [r for r in self.basis_data[self.basis_pos:].split(b'\n') if b'useRouteCard' not in r]
+        self.basis_pos = 0
+        return any(re.match(rb'^\s*D', r) for r in rows), any(re.match(rb'^\s*F', r) for r in rows)
+
+    def basis(self, *args):
+        self.output.write(b'\n')
+        if self.explicit:
+            self.output.write(self.basis_data[self.basis_pos:])
+            self.basis_pos = len(self.basis_data)
+        if self.uses_bq:
+            extra = b''.join(b' %d Nuc 0.0\n' % (i + 1) for i, behavior in enumerate(self.behavior) if b'bqx' in behavior.lower())
+            self.output.write(extra + b'\n')
+        else:
+            self.output.write(b'\n')
+        self.line = b''
+        return b''
+
+    def _fit(self, value, kind):
+        if value == b'TRUE':
+            if not self.atoms:
+                self.fail(b'ai.gauss09 error:  Fragment has no atoms!')
+            self.output.write(b'basis "' + kind + b' basis" cartesian print\n')
+            for symbol, _ in self.atoms:
+                if symbol not in self.found2:
+                    self.found2.add(symbol)
+                    self.output.write(b' ' + symbol + b'  library  ' + kind + b'-demon\n')
+            self.output.write(b'end\n')
+        self.line = b''
+        return b''
+
+    def ChargeDensityFit(self, value=UNDEFINED):
+        return self._fit(value, b'cd')
+
+    def ExchangeCorrelationFit(self, value=UNDEFINED):
+        return self._fit(value, b'xc')
+
+    def ChargeAndMultiplicity(self, *args):
+        return (self.value('Charge') or b'0') + b' ' + self.Multiplicity()
+
+    def Multiplicity(self, *args):
+        match = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
+        return match[1] if match else b'1'
+
+    def _exponent(self, name, value):
+        value = value or self.value('ConvergenceTolerance')
+        if not value:
+            return self.empty(name, (b'',), True)
+        return scalar(int(('%e' % numeric(value))[-2:]))
+
+    def ConvergenceEnergy(self, value=UNDEFINED):
+        return self._exponent('ConvergenceEnergy', value)
+
+    def GeomOpt_ConvergenceEnergy(self, value=UNDEFINED):
+        return self._exponent('GeomOpt_ConvergenceEnergy', value)
+
+    def ConvergenceGradient(self, value=UNDEFINED):
+        return self._exponent('ConvergenceGradient', value)
+
+    def GeomOpt_ConvergenceGradient(self, value=UNDEFINED):
+        return self._exponent('GeomOpt_ConvergenceGradient', value)
+
+    def ConvergenceTolerance(self, value=UNDEFINED):
+        if value:
+            n = numeric(value)
+            if n <= 0:
+                self.fail(b"Can't take log of " + scalar(n) + b' at ' + os.fsencode(sys.argv[0]) + b' line 1811.')
+            int(-0.434294481904 * math.log(n))
+        return b''
+
+    def ConvergenceAlgorithm(self, value=UNDEFINED):
+        return b'nodiis' if value == b'iscf' else self.empty('ConvergenceAlgorithm', (value,), True)
+
+    def _tolerance(self, name, value):
+        value = value or self.value('Tolerance')
+        return b'%e' % numeric(value) if value else self.empty(name, (b'',), True)
+
+    def Tolerance_Energy(self, value=UNDEFINED):
+        return self._tolerance('Tolerance_Energy', value)
+
+    def Tolerance_Gradient(self, value=UNDEFINED):
+        return self._tolerance('Tolerance_Gradient', value)
+
+    def SearchFor(self, value=UNDEFINED):
+        return b'min' if value == b'Minimum' else b'ts' if value else self.empty('SearchFor', (value,), True)
+
+    def numCoreElectrons(self, number=0):
+        for limit, core in [(2, 0), (10, 2), (18, 10), (36, 18), (54, 36), (86, 54)]:
+            if number <= limit:
+                return core
+        return 86
+
+    def fixOrbitalOrdering(self, *args):
+        if b'FC' in self.value('Theory'):
+            self.d[b'FrozenCore'] = b'TRUE'
+        else:
+            self.d[b'FrozenCore'], self.d[b'FrozenCoreValue'] = b'FALSE', b'0'
+
+    def resolve(self, name, method, key):
+        try:
+            result = super().resolve(name, method, key)
+        except UndefinedResolver:
+            return None
+        if name == b'checkForDsAndFs':
+            return b'true' if result[1] else b'false'
+        if name == b'fixOrbitalOrdering':
+            return self.value('FrozenCore') if b'FC' in self.value('Theory') else b'0'
+        if isinstance(result, bool):
+            return b'1' if result else b''
+        if isinstance(result, (int, float)):
+            return scalar(result)
+        return result
+
+    def dumpData(self, *args):
+        for key in sorted(self.d):
+            sys.stdout.buffer.write(b'"' + key + b'" = "' + self.d[key] + b'"\n')
+        sys.stdout.buffer.write(self.title + b'\n' + scalar(len(self.atoms)) + b'\n')
+        for symbol, xyz in self.atoms:
+            sys.stdout.buffer.write(b' '.join([symbol] + xyz) + b'\n')
+        return b''
+
+    def readChemSys(self, data):
+        self.read_frag(data)
+        rows = iter(data.split(b'\n'))
+        next(rows, b'')
+        self.title = b''
+        for row in rows:
+            if row.startswith(b'title:'):
+                self.title = re.sub(rb'^title:\s*', b'', row)
+            elif row.startswith(b'atom_behavior_list:'):
+                self.behavior = [next(rows, b'') for _ in self.atoms]
+        self.uses_bq = any(b'bqx' in v.lower() for v in self.behavior)
+        if not re.search(rb'^atom_info:.*symbol', data, re.M):
+            self.atoms = [(b'', coords) for _, coords in self.atoms]
+        self.default_core = sum(self.numCoreElectrons(symbol_to_number.get(s.decode('latin1'), 0)) for s, _ in self.atoms) / 2
+
+    def readCnstrntFile(self):
+        rows = iter(self.constraints.split(b'\n'))
+        value = b''
+        for row in rows:
+            if not re.search(b'<Constraint', row, re.I):
+                continue
+            match = re.search(rb'Type\s*\=\s*"\s*(\S*)\s*"\s*>', row, re.I)
+            if match:
+                kind = match[1].lower()
+            else:
+                self.unmatched('readCnstrntFile', ())
+                kind = b''
+            group = []
+            for row in rows:
+                if re.search(b'</Constraint>', row, re.I):
+                    break
+                match = re.match(rb'^\s*<Value>(.*)</Value>\s*$', row, re.I)
+                if match:
+                    value = match[1]
+                match = re.match(rb'^\s*<Group>(.*)</Group>\s*$', row, re.I)
+                if match:
+                    group = re.split(b' +', match[1])
+                    while group and not group[-1]:
+                        group.pop()
+            line = {b'bond': b'B', b'angle': b'A', b'torsion': b'D', b'fixed': b'X'}.get(kind, b'')
+            if kind == b'fixed':
+                value = b''
+            for g in group:
+                line += b' ' + scalar(numeric(g) + 1)
+            if not value:
+                line += b' F\n'
+            else:
+                if b'.' not in value:
+                    value = value.strip(WS) + b'.0'
+                line += b' ' + value + b' F\n'
+            self.geo_zcoords.append(line)
+
+    def DFTXCFun(self, value=UNDEFINED):
+        mapping = {
+            b'SVWN 1/RPA (local)': b'SVWN',
+            b'SVWN 5 (local)': b'SVWN5',
+            b'M06 (hybrid)': b'M06',
+            b'BP86 (GGA)': b'BP86',
+            b'PW91PW91 (GGA)': b'PW91PW91',
+            b'X3LYP (hybrid)': b'X3LYP',
+            b'PBE0 (hybrid)': b'PBE1PBE',
+            b'BLYP (nonlocal)': b'BLYP',
+            b'B3LYP (hybrid)': b'B3LYP',
+            b'Becke Half and Half (hybrid)': b'BHandH',
+            b'VSXC (nonlocal)': b'VSCX',
+            b'HCTH/407 (nonlocal)': b'HCTH407',
+            b'HCTH (nonlocal)': b'HCTH',
+            b'HCTH/147 (nonlocal)': b'HCTH147',
+            b'HCTH/93 (nonlocal)': b'HCTH93',
+            b'SOGGA11 (nonlocal)': b'SOGGA11',
+            b'M11L (nonlocal)': b'M11L',
+            b'N12 (nonlocal)': b'N12',
+            b'MN12L (nonlocal)': b'MN12L',
+            b'M06L (meta-GGA)': b'M06L',
+            b'B97D (nonlocal)': b'B97D',
+            b'B97D3 (nonlocal)': b'B97D3',
+            b'tHCTH (nonlocal)': b'tHCTH',
+            b'B3P86 (hybrid)': b'B3P86',
+            b'B3PW91 (hybrid)': b'B3PW91',
+            b'B1B95 (hybrid)': b'B1B95',
+            b'B1LYP (hybrid)': b'B1LYP',
+            b'BB95 (hybrid)': b'BB95',
+            b'BB1K (hybrid)': b'BB1K',
+            b'MPW1PW91 (hybrid)': b'MPW1PW91',
+            b'MPWPW91 (hybrid)': b'MPWPW91',
+            b'MPW1K (hybrid)': b'MPW1K',
+            b'Becke98 (hybrid)': b'B98',
+            b'Becke97 (1) (hybrid)': b'B971',
+            b'Becke97 (2) (hybrid)': b'B972',
+            b'PBE1PBE (hybrid)': b'PBE1PBE',
+            b'PBE (GGA)': b'PBEPBE',
+            b'OPBE (GGA)': b'OPBE',
+            b'M06HF (hybrid)': b'M06HF',
+            b'M062X (hybrid)': b'M062X',
+            b'MPW1LYP (hybrid)': b'mPW1LYP',
+            b'MPW1PBE (hybrid)': b'mPW1PBE',
+            b'MPw3PBE (hybrid)': b'mPW3PBE',
+            b'O3LYP (hybrid)': b'O3LYP',
+            b'BMK (hybrid)': b'BMK',
+            b'APFD (hybrid)': b'APFD',
+            b'APF (hybrid)': b'APF',
+            b'SOGGA11X (hybrid)': b'SOGGA11X',
+            b'TPSSh (hybrid)': b'tpssh',
+            b'tHCTHhyb (hybrid)': b'SOGGA11X',
+            b'HSEH1PBE (range)': b'HSEH1PBE',
+            b'OHSE1PBE (range)': b'OHSE1PBE',
+            b'OHSE2PBE (range)': b'OHSE2PBE',
+            b'wB97XD (range)': b'wB97XD',
+            b'wB97 (range)': b'wB97',
+            b'wB97X (range)': b'wB97X',
+            b'LC-wPBE (range)': b'LC-wPBE',
+            b'CAM-B3LYP (range)': b'CAM-B3LYP',
+            b'HISSbPBE (range)': b'HISSbPBE',
+            b'M11 (range)': b'M11',
+            b'N12SX (range)': b'N12SX',
+            b'MN12SX (range)': b'MN12SX',
+            b'Becke Half and LYP Half (hybrid)': b'BHandHLYP',
         }
-      }
-    }
-    print(NEWFILE);
-  }
-}
+        return mapping[value] if value in mapping else self.empty('DFTXCFun', (value,), False)
 
-##############################################################################
-#
-#  Description:
-#      Constructs the checkpoint file directive
-#
-##############################################################################
-sub CheckpointFile {
-  my  $result;
-
-  $result = "";
-  if ($AbiDict{"CreateCheckpoint"} == 1) {
-    $result = "%Chk=" . $AbiDict{"title"} . ".chk";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Constructs the Gaussian 09 "Route section" (see G09 manual).  Uses
-#      multiple lines if necessary
-#       
-############################################################################## 
-sub G09Route {
-
-  ########################################################################
-  #  basis set directive.  Semi-empirical calculations do not have basis
-  #  input (the basis is hardwired into each semiempirical model).
-  #  The sphericalECPs require a separate instruction.  Although G09
-  #  allows separate specification of cartesians and sphericals 
-  #  for d's and for f and higher, ECCE' requires the same be used
-  #  for both.
-  #  According to the manual and Dave Feller, the default with GEN is
-  #  5D 7F.  For minimal input we leave defaults out and only specify
-  #  this info for 6D 10F.  For historical reasons, there are no
-  #  keywords like 9G etc.
-  #
-  #  The Gaussian manual is ambiguous about how the spherical vs cartesian
-  #  situation is handled for certain basis sets whose default
-  #  configuration is cartesian (6D 10F). To make sure that the use of
-  #  spherical or cartesian functions is clear, we include the keywords
-  #  5D and 7F.
-  ########################################################################
-  if ($AbiDict{"Category"} eq "SE" ) {
-    $BasisSrc = " ";
-  } elsif ($opt_s) {
-    my ($ds,$fs);
-    if ($useExplicitBasis == 1) {
-      ($ds,$fs) = checkForDsAndFs();
-      $BasisSrc = "/GEN ";
-      if ($ds eq "true") { $BasisSrc .= "5D ";}
-      if ($fs eq "true") { $BasisSrc .= "7F ";}
-    } else {
-      $BasisSrc = "/$NameBasis ";
-      $BasisSrc .= "5D 7F ";
-    }
-  } else {
-    my ($ds,$fs);
-    if ($useExplicitBasis == 1) {
-      ($ds,$fs) = checkForDsAndFs();
-      $BasisSrc = "/GEN ";
-      if ($ds eq "true") { $BasisSrc .= "6D ";}
-      if ($fs eq "true") { $BasisSrc .= "10F ";}
-    } else {
-      $BasisSrc = "/$NameBasis ";
-      $BasisSrc .= "6D 10F ";
-    }
-  }
-
-#  if ( $opt_e ) {
-  if ( $hasECPs == 1 ) {
-    $BasisSrc .= "Pseudo(Read) ";
-  }
-
-  if ($AbiDict{"ES.Theory.UseFrozenCores"}) {
-    $theory = $AbiDict{"Theory"};
-    $theory .= "(FC)";
-    $AbiDict{"Theory"} = $theory;
-  }
-
-  $route =  "#P ";
-  $route .= &Theory($AbiDict{"Category"},$AbiDict{"Theory"}).$BasisSrc;
-  if ($usesBQAtoms == 1) {
-    $route .= "Massage ";
-  }
-  $route .= &RunType($AbiDict{"RunType"});
-  $route .= &SCFOptions;
-  $route .= &SCRFOptions;
-#  $route .= &AIMOptions;
-  $route .= &Symmetry($AbiDict{"UseSymmetry"}, $AbiDict{"Symmetry"});
-  # This is so we can detect the basis set on import.
-  # - GFInput flag is unneeded to dump basissets - jmc
-  #$route .= " GFInput";
-  $route .= &IntOptions ;
-  $route .= &InitialGuess($AbiDict{"SCF.InitialGuess"});
-  $route .= &MaxDisk($AbiDict{"DiskSize"});
-  if ($AbiDict{"Category"} ne "SE") {
-    $route .= " Punch=(MO)";
-  }
-# Andy
-  if ($AbiDict{"UseMayer"}) { 
-    $route .= " iop(6/80=1)";
-  } 
-   if ($AbiDict{"UseAIM"}) { 
-    $route .= " AIM=(CP)";
-  } 
- 
-  #  Gaussian REJECTS "GD3-BJ" -- the keyword is GD3BJ, no hyphen.  Every
-  #  deck that ticked the old "Use GD3-BJ" box was refused outright by
-  #  Gaussian 16 ("A syntax error was detected in the input line"), so
-  #  that option has never worked.  Verified against the installed g16,
-  #  along with the other three ECCE now offers:
-  #
-  #      GD2    Grimme D2            -76.408793 for water/B3LYP/6-31G*
-  #      GD3    Grimme D3            -76.408762
-  #      GD3BJ  Grimme D3(BJ)        -76.409328
-  #      PFD    Petersson-Frisch     -76.408754
-  #
-  #  The old boolean key is still honoured so a calculation saved before
-  #  this keeps working -- and now actually runs.
-  my %g16Dispersion = ("Grimme D2"        => "GD2",
-                       "Grimme D3"        => "GD3",
-                       "Grimme D3(BJ)"    => "GD3BJ",
-                       "Petersson-Frisch" => "PFD");
-  my $disp = $AbiDict{"ES.Theory.DFT.Dispersion"};
-  if (defined($disp) && exists($g16Dispersion{$disp})) {
-    $route .= " empiricaldispersion=" . $g16Dispersion{$disp};
-  } elsif ($AbiDict{"ES.Theory.DFT.UseGD3BJ"}) {
-    $route .= " empiricaldispersion=GD3BJ";
-  }
-# End Andy
-  
-  # Boy this is confusing.  We use Punch(MO) to get the orbitals in the fort.7
-  # file which is easily parsed.  Then we use Pop(FULL) to get the occupations
-  # The user does not get a choice between natural and hf orbitals at this point.
-  # If we were to support this, it would be Punch(NOAB) Pop(NOAB) or something
-  # like this. 
-  #
-  # Now the Density keyword causes gaussian to use the "current" or "highest"
-  # density.  If not supplied, the default is HF density.  For some theories,
-  # HF is the only option.  So based on running lots of calcs, we decided when
-  # when should exclude the Density keyword.
-  # If you have Density but its not supported, you get the following:
-  #       Post-SCF densities or gradients only with  
-  #       Real MP2, MP3, MP4SDQ, CI, CCD, and QCI
-  $tmpTheory = $AbiDict{"Theory"};
-  if ((($tmpTheory =~ /MP4/ || $tmpTheory =~ /MP5/) &&  $tmpTheory !~ /SDQ/) || 
-        $tmpTheory =~ /CCSD/ || $tmpTheory =~ /QCISD.T./ ||
-        $tmpTheory =~ /ROMP/ || $tmpTheory =~ /HF/ || $tmpTheory =~ /DFT/) {
-#Andy
-    if ($AbiDict{"UseNBO"}) { 
-    $route .= " Pop=(NBO6, savenbos,full)"; #Andy
-    } else {
-# end Andy
-    $route .= " Pop=(full)";
-    } 
-  } else {
-    $route .= " Density Pop=(full)";
-  }
-  $result = &multiLineString($route,78); # break the route line if too long
-
-  # Special logic for supporting the MPW1K and BB1K DFT functionals that G09
-  # doesn't support out of the box, but we wanted for the reaction rate
-  # module because they are useful functionals
-  if ($result =~ /MPW1K/) {
-    $result =~ s/MPW1K/MPWPW91/;
-    $result .= "\nIOp(3/76=0572004280)";
-  }
-  elsif ($result =~ /BB1K/) {
-    $result =~ s/BB1K/BB95/;
-    $result .= "\nIOp(3/76=0580004200)";
-  }
-  return $result;
-}
-
-sub multiLineString {
-  local($text,$maxcolumns) = @_;
-#
-# insert newlines into a character string to break it into 
-# sub-$columns lines
-#
-  local(@line) = split(/ /,$text);
-  local($linelength,$result) = (0, "");
-  foreach $word (@line) {
-    if ($linelength == 0) {
-      $result = join('',$result,$word);
-      $linelength = length($word);
-    } elsif ( $linelength+length($word)+1 >= $maxcolumns ) {
-      $result = join("\n",$result,$word);
-      $linelength = length($word);
-    } else {
-      $result = join(' ',$result,$word);
-      $linelength += 1 + length($word);
-    }
-  }
-  return $result;
-}
-
-sub MaxDisk {
-  local ($maxdisk) = @_;
-  local ($result);
-
-  if ($maxdisk ne "") {
-    $words = $maxdisk*1000000;
-    $result = "MaxDisk=".$words." ";
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  return $result;
-}
-
-sub Theory {
-  local($category,$theory) = @_;
-  local($result);
-
-  if ($category eq "DFT" ) {  # name by functional type
-    $combinedFun = $AbiDict{"XCFunctionals"};
-    $exchangeFun = $AbiDict{"ExchangeFunctionals"};
-    $correlFun = $AbiDict{"CorrelationFunctionals"};
-    if ($theory eq "RDFT") {
-      $result = "r";
-    } elsif ($theory eq "UDFT") {             
-      $result = "u";
-    } elsif ($theory eq "RODFT") {      
-      $result = "ro";
-    } else {
-      die "ai.gauss09 error:  bad \$theory in subroutine Theory: $theory\n";
-    }
-    # "None" is the dialog's first combined-functional entry and means
-    # "use the separate exchange and correlation pickers instead" --
-    # ged*theory.py enables those two combos only when this one reads
-    # None. It is a truthy string in Perl, so without this guard it
-    # reached &DFTXCFun, matched nothing, and the whole method string
-    # collapsed to a bare "r"/"u"/"ro". ai.nwchem has always had the
-    # equivalent guard.
-    if ($combinedFun && $combinedFun ne "None") {
-      $result .= &DFTXCFun($combinedFun);
-    } else {
-      $result .= &DFTExchFun($exchangeFun);
-      $result .= &DFTCorrelFun($correlFun);
-    }
-  } elsif ($category eq "SCF" ) {
-    if ($theory eq "RHF") {
-      $result = "rhf";
-    } elsif ($theory eq "ROHF") {
-      $result = "rohf";
-    } elsif ($theory eq "UHF") {
-      $result = "uhf";
-    } else {
-      die "ai.gauss09 error:  bad SCF theory type: $theory\n";
-    }
-  } elsif ($category eq "MP" ) {
-    if ($theory =~ /(\D+)MP(\d)(\(\w+\))?(\(\w+\))?/) {  # e.g, RMP4(SDQ)(FC)
-      $spin = $1;  $order = $2; 
-      if ( $3 =~ /FC/ ) {
-	$sdq = "";  $frozen = $3;
-      } else {
-	$sdq = $3;  $frozen = $4;
-	$sdq =~ tr/()//d; # delete parentheses
-      }
-    } else {
-      die "ai.gauss09 error:  bad MP theory type: $theory\n";
-    }
-
-    if ($frozen ne "") {
-      $AbiDict{"FrozenCore"} = "TRUE";
-    }
-    $result = $spin."MP".$order.$sdq;
-    $result .= &MPOptions;
-  } elsif ($category eq "CC" ) {
-    if ( $theory =~ /(\D+)(CC|QCI)(\w*)((\(T\))?)((\(FC\))?)/ ) {
-      $spin = $1;  $ccqci = $2;  $terms = $3; $trips = $4; $frozen = $6;
-      $result = $spin.$ccqci.$terms.&CCOptions;
-      if ($frozen ne "") {
-        $AbiDict{"FrozenCore"} = "TRUE";
-      }
-    } else {
-      die "ai.gauss09 error:  unrecognized CC theory: $theory\n";
-    }
-  } elsif ($category eq "MCSCF" ) {
-    if ($theory eq "CASSCF") {
-      $result = "cas".&CASOptions;
-    } else {
-      die "ai.gauss09 error: bad MCSCF theory\n";
-    }
-  } elsif ($category eq "CI" ) {
-    if ($theory eq "CIS" || $theory eq "CIS(FC)") {
-      $result = "cis".&CIOptions();
-    } elsif ($theory eq "CISD" || $theory eq "CISD(FC)") {
-      $result = "cisd".&CIOptions();
-    }
-  } elsif ($category eq "SE" ) {
-    $result = $theory;
-  } else {
-    $result = "ai.gauss09 error BadCategory:".$category;
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Options field for CASSCF
-#
-############################################################################## 
-sub CASOptions {
-  local($result);
-
-  $result =  "(";
-  $result .= $AbiDict{"ActiveElectrons"} . ",";
-  $result .= $AbiDict{"ActiveOrbitals"} . " ";
-  $result .= &ConvergenceTolerance($AbiDict{"MCSCF.ConvergenceGradient.Value"});
-  $result .= &ConvergenceIterations($AbiDict{"MCSCF.ConvergenceIterations"});
-  $result .= &StateAverage($AbiDict{"AverageEnergyStates"});
-  $result .=  ")";
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Options field for MP methods
-#
-############################################################################## 
-sub MPOptions {
-  local($result);
-
-  &fixOrbitalOrdering();
-
-  $result = "(";
-  $result .= &FrozenCore($AbiDict{"FrozenCore"},
-                         $AbiDict{"FrozenCoreValue"},
-                         $AbiDict{"ExcludedVirtualValue"});
-  $result .= &MPMemoryDiskUsage($AbiDict{"ES.Theory.MP.Direct"});
-  $result .= ")";
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Options field for Coupled-Cluster
-#
-############################################################################## 
-sub CCOptions {
-  local($result);
-
-  &fixOrbitalOrdering();
-
-  $result = "(";
-  $result .= &Triples($AbiDict{"Theory"});
-  $result .= &FrozenCore($AbiDict{"FrozenCore"},
-                         $AbiDict{"FrozenCoreValue"},
-                         $AbiDict{"ExcludedVirtualValue"});
-  $result .= &ConvergenceTolerance($AbiDict{"CC.ConvergenceEnergy.Value"});
-  $result .= &ConvergenceIterations($AbiDict{"CC.ConvergenceIterations"});
-  $result .= ") ";
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Options field for CI (Configuration-Interaction)
-#
-############################################################################## 
-sub CIOptions {
-  local($result);
-  $result = "(";
-
-  &fixOrbitalOrdering();
-
-  $result .= &FrozenCore($AbiDict{"FrozenCore"},
-                         $AbiDict{"FrozenCoreValue"},
-                         $AbiDict{"ExcludedVirtualValue"});
-  $result .= &ConvergenceTolerance($AbiDict{"CI.ConvergenceEnergy.Value"});
-  $result .= &ConvergenceIterations($AbiDict{"CI.ConvergenceIterations"});
-  $result .= &ConvergenceStates($AbiDict{"CI.ConvergenceStates"});
-  $result .= ") ";
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Number of states to converge in a CI calculation
-#       
-############################################################################## 
-sub ConvergenceStates {
-  local($nstates) = @_;
-  local($result) = ("");
-  if ( $nstates ) {
-    $result = "nstates=".$nstates;
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Triples option for MP and CC methods (adds option "(T)" found in 
-#      the theory name)
-#
-############################################################################## 
-sub Triples { 
-  local($theory) = @_;
-  local($result);
-
-  if ($theory =~ /(T)/) {
-    $result = "T "; 
-  } else {
-    &aiUnmatched(@_);
-    $result =  "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Adds FrozenCore option if default number of orbitals is frozen.
-#      If the user freezes some other number of orbitals, or excludes
-#      virtual orbitals, it adds the ReadWindow option instead.
-#       
-############################################################################## 
-sub FrozenCore { 
-  local($frozenCoreFlag,$frozenCoreVal,$exclVirVal) = @_;
-  local($result);
-
-  if ( $frozenCoreFlag eq "TRUE" || $exclVirVal != 0) {
-    if ($frozenCoreVal != 0 || $exclVirVal != 0 ) {
-      if ($frozenCoreVal != $defaultCoreOrbs || $exclVirVal != 0) {
-        $result = "RW ";
-      } else {
-        $result = "FC ";
-      }
-    }
-  } else {
-    $result = "Full ";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Inserts a pair of integers IF the "ReadWindow" option in G09 is used.
-#      Else it sets a blank line (see g09.tpl, this appears on its own line
-#      after the basis set description
-#
-############################################################################## 
-sub OrbitalsToCorrelate {
-  local($frozenCoreVal,$exclVirVal);
-  local($type,$result);
-  $result = "";
-
-  $frozenCoreVal  = $AbiDict{"FrozenCoreValue"};
-  $exclVirVal     = $AbiDict{"ExcludedVirtualValue"};
-  $type = &FrozenCore($AbiDict{"FrozenCore"},$frozenCoreVal,$exclVirVal);
-
-  if ($type =~ /RW/) {
-    if ($frozenCoreVal != 0 ) {
-      $fp1 = $frozenCoreVal + 1;
-      if ( $exclVirVal != 0 ) {
-        $result = $fp1.",-".$exclVirVal."\n";
-      } else {
-        $result = $fp1.",0\n";
-      }
-    } elsif ($exclVirVal != 0) {
-      $result = "0,-".$exclVirVal."\n";
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";   # since this goes directly into the output file
-      $result = "";
-    }
-  } else {
-    &aiUnmatched(@_);
-    $_ = "";   # since this goes directly into the output file
-    $result = "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Add SCF options field.  Leave it out if its empty.
-#      Users don't like extra garbage in their input.
-#       
-############################################################################## 
-sub SCFOptions {
-  my($options,$result);
-
-  $result = "";
-  $options = "";
-
-  $options .= &ConvergenceIterations($AbiDict{"SCF.ConvergenceIterations"});
-  $options .= &levelShift($AbiDict{"SCF.LevelShiftSize"});
-  $options .= &MemoryDiskUsage($AbiDict{"ES.Theory.SCF.Direct"});
-  $options .= &SCFConvergenceAlgorithm($AbiDict{"SCF.ConvergenceAlgorithm"});
-  $options .= &ConvergenceTolerance($AbiDict{"SCF.ConvergenceDensity.Value"});
-
-  if ($options ne "") {
-    $result =  "SCF=(";
-    $result .= $options;
-    $result .= ") ";
-  }
-
-  return  $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Add integral-handling options field.  (mostly for grid options for DFT)
-#       
-############################################################################## 
-sub IntOptions {
-  my($options,$result);
-
-  $result = "";
-  $options =  &GridDensity;
-  if ($options ne "") {
-    $result = "Integral(";
-    $result .=  $options;
-    $result .= ") ";
-  }
-
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      DFT quadrature grid density
-#       
-############################################################################## 
-sub GridDensity {
-  local($result);
-
-  if ($AbiDict{"ES.Theory.DFT.GridDensity"} eq "Coarse") {
-    $result =  "CoarseGrid ";
-  } elsif ($AbiDict{"ES.Theory.DFT.GridDensity"} eq "Fine") {
-    $result =  "FineGrid ";
-  } elsif ($AbiDict{"ES.Theory.DFT.GridDensity"} eq "Ultra Fine") {
-    $result =  "UltraFine ";
-  } elsif ($AbiDict{"ES.Theory.DFT.GridDensity"} eq "Super Fine") {
-    $result =  "SuperFine ";
-  } else {
-    &aiUnmatched(@_);
-    $result =  "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Combined DFT exchange-correlation functional
-#       
-############################################################################## 
-sub DFTXCFun {
-  local($xcFun) = @_;
-  local ($result);
-
-  if ($xcFun eq "SVWN 1/RPA (local)") {# convert our terminology to Gaussian's
-    $result = "SVWN";
-  } elsif ($xcFun eq "SVWN 5 (local)") {
-    $result = "SVWN5";
-    } elsif ($xcFun eq "M06 (hybrid)") {
-	$result = "M06";
-	} elsif ($xcFun eq "BP86 (GGA)") {
-	$result = "BP86";
-	} elsif ($xcFun eq "PW91PW91 (GGA)") {
-	$result = "PW91PW91";
- } elsif ($xcFun eq "X3LYP (hybrid)") {
-	$result = "X3LYP";
- } elsif ($xcFun eq "PBE0 (hybrid)") {
-	$result = "PBE1PBE";
-  } elsif ($xcFun eq "BLYP (nonlocal)") {
-    $result = "BLYP";
-  } elsif ($xcFun eq "B3LYP (hybrid)") {
-    $result = "B3LYP";
-  } elsif ($xcFun eq "Becke Half and Half (hybrid)") {
-    $result = "BHandH";
-  } elsif ($xcFun eq "VSXC (nonlocal)") {
-    $result = "VSCX";
-  } elsif ($xcFun eq "HCTH/407 (nonlocal)") {
-    $result = "HCTH407";
-  } elsif ($xcFun eq "HCTH (nonlocal)") {
-    $result = "HCTH";
-  } elsif ($xcFun eq "HCTH/147 (nonlocal)") {
-    $result = "HCTH147";
-  } elsif ($xcFun eq "HCTH/93 (nonlocal)") {
-    $result = "HCTH93";
-  } elsif ($xcFun eq "SOGGA11 (nonlocal)") {
-    $result = "SOGGA11";
-  } elsif ($xcFun eq "M11L (nonlocal)") {
-    $result = "M11L";
-  } elsif ($xcFun eq "N12 (nonlocal)") {
-    $result = "N12";
-  } elsif ($xcFun eq "MN12L (nonlocal)") {
-    $result = "MN12L";
-  } elsif ($xcFun eq "M06L (meta-GGA)") {
-    $result = "M06L";
-  } elsif ($xcFun eq "B97D (nonlocal)") {
-    $result = "B97D";
-  } elsif ($xcFun eq "B97D3 (nonlocal)") {
-    $result = "B97D3";
-  } elsif ($xcFun eq "tHCTH (nonlocal)") {
-    $result = "tHCTH";
-  } elsif ($xcFun eq "B3P86 (hybrid)") {
-    $result = "B3P86";
-  } elsif ($xcFun eq "B3PW91 (hybrid)") {
-    $result = "B3PW91";
-  } elsif ($xcFun eq "B1B95 (hybrid)") {
-    $result = "B1B95";
-  } elsif ($xcFun eq "B1LYP (hybrid)") {
-    $result = "B1LYP";
-  } elsif ($xcFun eq "BB95 (hybrid)") {
-    $result = "BB95";
-  } elsif ($xcFun eq "BB1K (hybrid)") {
-    $result = "BB1K";
-  } elsif ($xcFun eq "MPW1PW91 (hybrid)") {
-    $result = "MPW1PW91";
-  } elsif ($xcFun eq "MPWPW91 (hybrid)") {
-    $result = "MPWPW91";
-  } elsif ($xcFun eq "MPW1K (hybrid)") {
-    $result = "MPW1K";
-  } elsif ($xcFun eq "Becke98 (hybrid)") {
-    $result = "B98";
-  } elsif ($xcFun eq "Becke97 (1) (hybrid)") {
-    $result = "B971";
-  } elsif ($xcFun eq "Becke97 (2) (hybrid)") {
-    $result = "B972";
-  } elsif ($xcFun eq "PBE1PBE (hybrid)") {
-    $result = "PBE1PBE";
-  } elsif ($xcFun eq "PBE (GGA)") {
-    $result = "PBEPBE";
-  } elsif ($xcFun eq "OPBE (GGA)") {
-    $result = "OPBE";
-  } elsif ($xcFun eq "M06HF (hybrid)") {
-    $result = "M06HF";
-   } elsif ($xcFun eq "M062X (hybrid)") {
-    $result = "M062X";       
-   } elsif ($xcFun eq "MPW1LYP (hybrid)") {
-    $result = "mPW1LYP";       
-   } elsif ($xcFun eq "MPW1PBE (hybrid)") {
-    $result = "mPW1PBE";       
-   } elsif ($xcFun eq "MPw3PBE (hybrid)") {
-    $result = "mPW3PBE";       
-   } elsif ($xcFun eq "O3LYP (hybrid)") {
-    $result = "O3LYP";       
-   } elsif ($xcFun eq "BMK (hybrid)") {
-    $result = "BMK";       
-   } elsif ($xcFun eq "APFD (hybrid)") {
-    $result = "APFD";       
-   } elsif ($xcFun eq "APF (hybrid)") {
-    $result = "APF";       
-   } elsif ($xcFun eq "SOGGA11X (hybrid)") {
-    $result = "SOGGA11X";       
-   } elsif ($xcFun eq "TPSSh (hybrid)") {
-    $result = "tpssh";       
-   } elsif ($xcFun eq "tHCTHhyb (hybrid)") {
-    $result = "SOGGA11X";       
-   } elsif ($xcFun eq "HSEH1PBE (range)") {
-    $result = "HSEH1PBE";       
-   } elsif ($xcFun eq "OHSE1PBE (range)") {
-    $result = "OHSE1PBE";       
-   } elsif ($xcFun eq "OHSE2PBE (range)") {
-    $result = "OHSE2PBE";       
-   } elsif ($xcFun eq "wB97XD (range)") {
-    $result = "wB97XD";       
-   } elsif ($xcFun eq "wB97 (range)") {
-    $result = "wB97";       
-   } elsif ($xcFun eq "wB97X (range)") {
-    $result = "wB97X";       
-   } elsif ($xcFun eq "LC-wPBE (range)") {
-    $result = "LC-wPBE";       
-   } elsif ($xcFun eq "CAM-B3LYP (range)") {
-    $result = "CAM-B3LYP";       
-   } elsif ($xcFun eq "HISSbPBE (range)") {
-    $result = "HISSbPBE";       
-   } elsif ($xcFun eq "M11 (range)") {
-    $result = "M11";       
-   } elsif ($xcFun eq "N12SX (range)") {
-    $result = "N12SX";       
-   } elsif ($xcFun eq "MN12SX (range)") {
-    $result = "MN12SX";       
-  } elsif ($xcFun eq "Becke Half and LYP Half (hybrid)") {
-    $result = "BHandHLYP";
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      DFT correlation functional
-#       
-############################################################################## 
-sub DFTCorrelFun {
-  local($correlFun) = @_;
-  local ($result);
-
-  if ($correlFun eq "VWN 1/RPA (local)") {
-    $result = "VWN";   # Gaussian calls this vwn3
-  } elsif ($correlFun eq "VWN 5 (local)") {
-    $result = "VWN5";
-  } elsif ($correlFun eq "Lee-Yang-Parr (nonlocal)") {
-    $result = "LYP";
-  } elsif ($correlFun eq "Perdew 1981 (local)") {
-    $result = "PL";
-  } elsif ($correlFun eq "Perdew 1986 (nonlocal)") {
-    $result = "P86";
-  } elsif ($correlFun eq "Perdew 1991 (nonlocal)") {
-    $result = "PW91";
-  } elsif ($correlFun eq "Becke95 (nonlocal)") {
-    $result = "B95";
-  } elsif ($correlFun eq "PBE 96 (nonlocal)") {
-    $result = "PBE";
-  } elsif ($correlFun eq "TPSS") {
-    $result = "TPSS";
-  } elsif ($correlFun eq "RevTPSS") {
-    $result = "RevTPSS";
-  } elsif ($correlFun eq "KCIS") {
-    $result = "KCIS";
-  } elsif ($correlFun eq "BRC") {
-    $result = "BRC";
-  } elsif ($correlFun eq "PKZB") {
-    $result = "PKZB";
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      DFT exchange functional
-#       
-############################################################################## 
-sub DFTExchFun {
-  local($exchFun) = @_;
-  local($result);
-
-  if ($exchFun eq "Slater (local)") {
-    $result = "S";
-  } elsif ($exchFun eq "X-Alpha (local)") {
-    $result = "XA";
-  } elsif ($exchFun eq "Becke88 (nonlocal)") {
-    $result = "B";
-  } elsif ($exchFun eq "Perdew-Wang 91") {
-    $result = "PW91";
-  } elsif ($exchFun eq "Modified Perdew-Wang 91") {
-    $result = "MPW";
-  } elsif ($exchFun eq "Gill 96") {
-    $result = "G96";
-  } elsif ($exchFun eq "PBE 96") {
-    $result = "PBE";
-  } elsif ($exchFun eq "OPTX") {
-    $result = "O";
-  } elsif ($exchFun eq "TPSS") {
-    $result = "TPSS";
-#  } elsif ($exchFun eq "RevTPSS") {
-#    $result = "O";
-  } elsif ($exchFun eq "Becke89") {
-    $result = "BRx";
-  } elsif ($exchFun eq "PKZB") {
-    $result = "PKZB";
-  } elsif ($exchFun eq "wPBEh") {
-    $result = "wPBEh";
-  } elsif ($exchFun eq "PBEh") {
-    $result = "PBEh";
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  return $result;
-}
-
-
-##############################################################################
-#
-#  Description:
-#      DFT options field
-#       
-############################################################################## 
-sub DFTOptions {
-  local($result);
-  
-  $result = "(";
-  $result .=  &levelShift($AbiDict{"SCF.LevelShiftSize"});
-  $result .= ") ";
-
-  return $result;
-}
-
-
-##############################################################################
-#
-#  Description:
-#      Returns the runtype (a.k.a. Task)
-#       
-############################################################################## 
-sub RunType {
-  local($runtype) = @_;
-  local($result);
-
-  if ($runtype eq "Energy") {
-    $result = " ";
-  } elsif ($runtype eq "Geometry") {
-    $result = "Opt".&GeomOptions();
-  } elsif ($runtype eq "Gradient") {
-    $result = "Force".&GradientOptions();
-  } elsif ($runtype eq "Vibration") {
-    $result = "Freq".&VibOptions();
-  } elsif ($runtype eq "Polarizability") {
-    $result = "Polar".&PolarOptions($AbiDict{"Theory"},
-                                    $AbiDict{"ES.Runtype.Polar.Method"});
-  } elsif ($runtype eq "Magnetic") {
-    $result = "NMR".&NMROptions($AbiDict{"Magnetic.Method"});
-  } elsif ($runtype eq "localizeMO") {
-    $result = "AIM(BondOrders) ";
-  } elsif ($runtype eq "GeoVib") {
-    $result = "Opt".&GeomOptions()." Freq".&VibOptions();
-  } elsif ($runtype eq "IRC") {
-    $result = "IRC=(calcfc)";
-  } else {
-    $result = "bad runtype in ai.gauss09\n";
-    die "ai.gauss09 error:  bad runtype in ai.gauss09\n";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Options field for polarizability runtype
-#
-#  Implementation:
-#       
-# if RHF, UHF, MP2, analytic 2nds, hence hypers, available
-# elsif CIS, MP2, MP3, MP4SDQ, CID, CISD, CCD, QCISD, CASSCF, 
-#       analytic gradients, hence polarizabilities, available.  Hypers are FD.
-# else must FD the energy (once for polariz, twice for hyper)
-#
-# Gaussian manual is not real clear as to what you get with the different
-# arguments to the Polar() keyword. It looks like if you have analytic first
-# and second derivatives then Polar() gives you polarizabilities and
-# hyperpolarizabilities. If you have only analytic first derivatives then
-# Polar() gives you polarizabilities only and Polar(EnOnly) gives you
-# numerical polarizabilities and numerically evaluated hyperpolarizabilities.
-# If you don't have any analytic first derivatives then Polar() gives you
-# numerical polarizabilities. If no analytic first derivatives are
-# available, then hyperpolarizabilities do not appear to be an option.
-#
-##############################################################################
-
-sub PolarOptions {
-  local($theory,$method) = @_;
-  local($stepsize);
-  local($istep);
-  local($result) = "(";
-
-# 
-########################################################################
-# behavior varies according to availability of analytic gradient and hessian
-# "EnOnly" means do finite difference second derivatives ==> polarizabilities
-# from energies or hyperpolarizabilities from gradients.  
-# "Numerical" means to compute the polarizability as a numerical first 
-# derivative of the dipole moment.
-########################################################################
-  if ($theory eq "RHF" || $theory eq "UHF" || $theory eq "RMP2" || $theory eq
-      "UMP2" || $theory eq "RMP2(FC)" || $theory eq "UMP2(FC)" ||
-      $theory eq "RDFT" || $theory eq "UDFT" ) { # an. hessian
-    if ( $method eq "Numerical Polariz." ) { # use finite difference
-        $result .= "Numerical "; # numerical 1st deriv for polarizabilities     
-########################################################################
-# if an FD step has been set, include it
-########################################################################
-        $stepsize = $AbiDict{"EFieldStepSize"};
-        if ($stepsize ne "") {
-          $istep = int($stepsize * 10000.0+0.5);
-          $result .= "Step=".$istep." "; # units of 1.e-4 au
+    def DFTCorrelFun(self, value=UNDEFINED):
+        mapping = {
+            b'VWN 1/RPA (local)': b'VWN',
+            b'VWN 5 (local)': b'VWN5',
+            b'Lee-Yang-Parr (nonlocal)': b'LYP',
+            b'Perdew 1981 (local)': b'PL',
+            b'Perdew 1986 (nonlocal)': b'P86',
+            b'Perdew 1991 (nonlocal)': b'PW91',
+            b'Becke95 (nonlocal)': b'B95',
+            b'PBE 96 (nonlocal)': b'PBE',
+            b'TPSS': b'TPSS',
+            b'RevTPSS': b'RevTPSS',
+            b'KCIS': b'KCIS',
+            b'BRC': b'BRC',
+            b'PKZB': b'PKZB',
         }
-      }
-  } elsif ( $theory eq "ROHF" ||  $theory eq "RMP3" ||  $theory eq "UMP3"
-           || $theory eq "RMP3(FC)" || $theory eq "UMP3(FC)" 
-           || $theory eq "RMP4(SDQ)" || $theory eq "UMP4(SDQ)"
-           || $theory eq "RMP4(SDQ)(FC)" || $theory eq "UMP4(SDQ)(FC)"
-           || $theory eq "RCCD" || $theory eq "UCCD" || $theory eq "RQCISD"
-           || $theory eq "UQCISD" || $theory eq "CIS"
-           || $theory eq "CIS" || $theory eq "CISD"
-           || $theory eq "CIS(FC)" || $theory eq "CISD(FC)") {
-##############################################################################
-#
-#  Description:
-#      AIM options field -CAO
-#       
-############################################################################## 
-sub AIMOptions {
-  my($options,$result);
-
-  $result = "";
-  $options = "";
-
-  # aim type
-  if ($AbiDict{"ES.Theory.AIM.UseAIM"}) {
-    if ($AbiDict{"ES.Theory.AIM.AIM"} eq "" ) {
-      $options .= "CriticalPoints,";
-    } else {
-      $options .= ($AbiDict{"ES.Theory.AIM.AIM"}).","
-    }
-  
-
-    if ($options ne "") {
-      $result =  "AIM=(";
-      $result .= $options;
-      $result .= ") ";
-    }
-
-    return  $result;
-  }
-}
-
-
-
-##############################################################################
-#
-#  Description:
-#      SCRF options field -CAO
-#       
-############################################################################## 
-sub SCRFOptions {
-  my($options,$result);
-
-  $result = "";
-  $options = "";
-
-  # scrf type
-  if ($AbiDict{"ES.Theory.SCF.UseSCRF"}) {
-    if ($AbiDict{"ES.Theory.SCF.SCRF"} eq "" ) {
-      $options .= "PCM,";
-    } else {
-      $options .= ($AbiDict{"ES.Theory.SCF.SCRF"}).","
-    }
-  
-    # solvent/dielectric 
-    if ($AbiDict{"ES.Theory.SCF.Solvent"} eq "Manual") {
-      if (defined($AbiDict{"ES.Theory.SCF.Dielectric"})) {
-        $options .= "Dielectric=".$AbiDict{"ES.Theory.SCF.Dielectric"}."";
-      }
-    } elsif ($AbiDict{"ES.Theory.SCF.Solvent"} eq "") {
-      $options .= "Solvent=water";
-    } else {
-      $options .= "Solvent=".$AbiDict{"ES.Theory.SCF.Solvent"};
-    }
-
-    if ($options ne "") {
-      $result =  "SCRF=(";
-      $result .= $options;
-      $result .= ") ";
-    }
-
-    return  $result;
-  }
-}
-
-
-########################################################################
-# analytic gradients, no hessian 
-########################################################################
-    if ( $method eq "Numerical Polariz. + Hyperpol." ) {
-      $result .= "EnOnly "; # numerical 1st deriv for polarizabilities
-    }
-########################################################################
-# if an FD step has been set, include it
-########################################################################
-    $stepsize = $AbiDict{"EFieldStepSize"};
-    if ($stepsize ne "") {
-      $istep = int($stepsize * 10000.0+0.5);
-      $result .= "Step=".$istep." "; # units of 1.e-4 au
-    }
-  } else {
-
-########################################################################
-# no analytic gradients or hessian; use second finite difference to
-# get polarizability
-########################################################################
-    $result .= "";
-########################################################################
-# if an FD step has been set, include it
-########################################################################
-    $stepsize = $AbiDict{"EFieldStepSize"};
-    if ($stepsize ne "") {
-      $istep = int($stepsize * 10000.0+0.5);
-      $result .= "Step=".$istep." "; # units of 1.e-4 au
-    }
-  }
-
-  $result .= ") ";
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Options field for Magnetic runtype
-#       
-############################################################################## 
-sub NMROptions {
-  local($method) = @_;
-  local($result) = (" ");
-
-  if ( $method eq "Gauge-Independent Atomic Orbitals" ) {
-    $result = "=(GIAO) ";
-  } elsif ( $method eq "Continuous Set of Gauge Transformations" ) {
-    $result = "=(CSGT) ";
-  } elsif ( $method eq "Atoms-In-Molecules Gauge" ) {
-    $result = "=(IGAIM) ";
-  } elsif ( $method eq "Single Origin" ) {
-    $result = "=(SingleOrigin) ";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Options field for geometry optimization runtype
-#       
-############################################################################## 
-sub GeomOptions {
-  local($result);
-  
-  $result = "=(";
-  $result .= &ZcoordConstraints();
-  $result .= &StationaryPointType($AbiDict{"SearchFor"});
-  $result .= &ConvergenceToleranceGeom
-             ($AbiDict{"ES.Runtype.GeomOpt.ConvergenceGradient"});
-  $result .= 
-    &FlaggedConvergenceIterations(
-    $AbiDict{"ES.Runtype.GeomOpt.MaximumStepsValue"});
-  $result .= &ComputeHessian($AbiDict{"InitialHessian"});
-
-  if ($AbiDict{"ES.Theory.UseCartesian"}) {
-    $result .= "Cartesian"; 
-  }
-  $result .= ") ";
-
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Options field for Vibration runtype
-#       
-############################################################################## 
-sub VibOptions {
-  local($result);
-  local($nstep);
-  
-  $result = "=(";
-  if($AbiDict{"ES.Runtype.Vibration.Method"}){
-    if($AbiDict{"ES.Runtype.Vibration.Method"}
-       eq "Numerical 2nd Derivative"){
-      $result .= "Numerical ";
-    }
-    if($AbiDict{"ES.Runtype.Vibration.Method"}
-       eq "Numerical 1st and 2nd Derivative"){
-      $result .= "EnOnly ";
-    }
-  }
-  if($AbiDict{"ES.Runtype.Vibration.FiniteStepSize"}){
-    $nstep = int(10000*$AbiDict{"ES.Runtype.Vibration.FiniteStepSize"});
-    $result .= "Step=$nstep ";
-  }
-#  $result .= &StationaryPointType($AbiDict{""});
-  $result .= ") ";
-
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Options field for Gradient runtype
-#         If Gradient Method is analytic, no option is provided, if
-#         Gradient Method is finite difference, stepsize can be specified
-#       
-############################################################################## 
-sub GradientOptions {
-  local($result);
-  local($grad_meth)=$AbiDict{"ES.Runtype.Gradient.Method"};
-  local($stp_siz)=$AbiDict{"ES.Runtype.Gradient.FiniteStepSize"};
-  
-  $result = "=(";
-  if ($grad_meth eq "Finite Difference"){
-    $result .= "EnOnly ";
-  }
-  if ($stp_siz != "") {
-    $result .= "StepSize = ";
-    $result .= int(10000*$stp_siz+0.5);
-  }
-  $result .= ") ";
-
-  return $result;
-}
-
-
-##############################################################################
-#
-#  Description:
-#      Convergence tolerances for geometry optimization
-#  Implementation:
-#      Gaussian actually considers several quantities in geometry convergence,
-#      the gradient norm, the max gradient norm on any atom, and the length
-#      of the last step.  The incoming value is assumed here to be the max
-#      force (gradient) on any atom.
-#
-############################################################################## 
-sub ConvergenceToleranceGeom {
-  local($value) = @_;
-  local($result); 
-
-########################################################################
-# these values are in terms of the Max atomic force, not RMS force 
-########################################################################
-  if ($value eq "Loose") { 
-    $result =  "Loose ";
-  } elsif ($value eq "Medium") {
-    $result = " ";
-  } elsif ($value eq "Tight") {
-    $result = "Tight ";
-  } elsif ($value eq "Very Tight") {
-    $result = "VeryTight ";
-  } else {
-    &aiUnmatched(@_);
-    $_ = "";
-    $result = "";
-  }
-  return $result;
-}
-
-
-##############################################################################
-#
-#  Description:
-#      Compute the Hessian matrix at initial point of a geometry optimization
-#       
-############################################################################## 
-sub ComputeHessian {
-  local($inithess) = @_;
-  local($result) = "";
-
-  if ($inithess eq "Calculate") {
-    $result = "CalcFC ";
-  }
-
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#    Include keyword TS for transition state searches
-#
-##############################################################################
-sub StationaryPointType {
-  local($statPtType) = @_;
-  local($result) = "";
-  if ($statPtType eq "Transition State") {
-    $result = "TS noeigen calcfc ";
-  }
-  return $result;
-}    
-
-##############################################################################
-#
-#  Description:
-#      Insert the geometry (atom tags and coordinates).
-#       
-############################################################################## 
-sub chemsys {
-  local($symbol);
-  ($chemsys_atoms != 0) || die "ai.gauss09 error:  Fragment has no atoms!\n";
-  for ($index = 0; $index < $chemsys_atoms; $index++) {
-    $symbol = $tags{$index};
-    print(NEWFILE " $symbol     $coords{$index,0}     ");
-    print(NEWFILE "$coords{$index,1}     $coords{$index,2}\n");
-  }
-  $runtype = $AbiDict{"RunType"};
-  if (@geo_zcoords > 0 && $runtype =~ /geo/i) {
-    print(NEWFILE "\n");
-    for ($i = 0; $i<@geo_zcoords; $i++) {
-      print(NEWFILE "$geo_zcoords[$i]");
-    }
-  }
-  $_ = "";
-}
-
-sub levelShift {
-#
-#   format shift size as integer number of milliHartrees
-#
-  local($shiftsize) = @_;
-  local($result) = "";
-
-  if ($shiftsize) {
-    $shiftstring = sprintf("%d",$shiftsize*1000);
-    $result = "VShift=".$shiftstring." ";  # in milliHartrees
-  }
-  return $result;
-}
-
-#  The point group the user chose has to reach the deck, or Gaussian
-#  detects its own and the calculation is not the one that was asked
-#  for.  ECCE writes it into the .param file as "Symmetry:" and this
-#  sub simply never read it: ticking "use symmetry" and choosing D2h
-#  emitted NOTHING, so ethene -- whose coordinates differ in the sixth
-#  decimal -- came back as Cs, and every orbital label with it.
-#
-#  PG= ALONE IS NOT ENOUGH, and makes things worse.  Verified on that
-#  same ethene deck: Symmetry=(PG=D2H) could not fit the geometry to
-#  D2h within the default tolerance and fell back to C1, which is
-#  worse than the Cs it started with.  Loose absorbs the numerical
-#  noise a built structure carries and gives D2h.  Both were run
-#  through Gaussian 16 rather than reasoned about.
-#
-#  Only when the user has actually chosen a group: C1 is Gaussian's
-#  own answer for "no symmetry" and asserting it forces the molecule
-#  to be treated as having none.
-sub Symmetry {
-  local($useSymmetry, $group) = @_;
-  local($result);
-
-  if ($useSymmetry == 0) {
-    $result = "NoSymm ";
-  } else {
-    $group =~ s/^\s+|\s+$//g;
-    $group = uc($group);
-    #  NOT the star spelling Gaussian prints ("Full point group D*H"):
-    #  PG=D*H is a route-card syntax error that kills l1 with a
-    #  segfault (testrt agrees).  PG= is an upper bound ("use no more
-    #  than"), and the largest finite subgroup is enough -- PG=D4H on
-    #  N2 and PG=C4V on CO still report D*H / C*V and SGG/PIU labels.
-    #  Verified by running Gaussian 16 C.01, 2026-09-27.
-    #  Any spelling of the infinite groups: a molecule can carry the one
-    #  a previous job's code reported (Gaussian's own C*V, ORCA's C(inf)v).
-    $group = "C4V" if ($group =~ /^C\(?(\*|INF|OO)\)?V$/);
-    $group = "D4H" if ($group =~ /^D\(?(\*|INF|OO)\)?H$/);
-    if ($group ne "" && $group ne "C1" && $group !~ /UNKNOWN/) {
-      return "Symmetry=(PG=$group,Loose) ";
-    }
-    if (@geo_zcoords > 0) {
-      $message = "Constraints may interact with automatic symmetry recognition";
-      $message .= " to give unexpected results. You may want to turn off automatic";
-      $message .= " symmetry recognition or make sure that all symmetry-equivalent";
-      $message .= " constraints have been specified.";
-      print "$message";
-    }
-    $result = "";
-  }
-
-  return $result;
-}
-
-sub ZcoordConstraints {
-  if (@geo_zcoords > 0 ) {
-    return "ModRedundant ";
-  } else {
-    return "";
-  }
-}
-
-sub ConvergenceIterations {
-  if ($_[0] ) {
-    return "MaxCycle=$_[0] ";
-  } else {
-    return "";
-  }
-}
-
-sub FlaggedConvergenceIterations {
-  local($iter) = @_;
-  local($result) = "";
-  if ($iter ne "") {
-    $result =  "MaxCycle=$iter ";
-  }
-  return $result;
-}
-
-sub SCFConvergenceAlgorithm {
-  if ($_[0] eq "Iterative SCF") {
-    return "NoDIIS ";
-  } elsif($_[0] eq "Steepest Descent") {
-    return "SD ";
-  } elsif($_[0] eq "DIIS") {
-    return "DIIS ";
-  } elsif($_[0] eq "Quadratic") {
-    return "QC ";
-  } else {
-    return "";
-  }
-}
-
-sub MemoryDiskUsage {
-  if ($_[0] eq "To Disk") {
-    return "NoDirect ";
-  } elsif ($_[0] eq "In Core") {
-    return "InCore ";
-  } else {
-    return "";
-  }
-}
-
-sub MPMemoryDiskUsage {
-  if ($_[0] eq "") {
-    return "";
-  } elsif ($_[0] eq "Direct") {
-    return "Direct ";
-  } elsif ($_[0] eq "Semi-Direct") {
-    return "SemiDirect ";
-  } elsif ($_[0] eq "Full-Direct") {
-    return "FullDirect ";
-  } elsif ($_[0] eq "In Core") {
-    return "InCore ";
-  } else {
-    return "";
-  }
-}
-
-##
-## This Version Just Dumped the Tag and Symbolic Basis Set Name
-##
-sub oldbasis {
-  local($symbol);
-  while(<GBS>) {
-    if (/^\s*Basis\s+\"(\S*)\"/) {                # " <- Fix Emacs Highlighting
-      $bs_name = $1;
-      last;
-    }
-  }
-  $bs_name =~ tr/A-Z/a-z/;
-  $bs_name =~ s/\s/\_/;
-  ($chemsys_atoms != 0) || die "ai.gauss09 error:  Fragment has no atoms!\n";
-  for ($index = 0; $index < $chemsys_atoms; $index++) {
-    $symbol = $tags{$index};
-    if ($found{$symbol} ne "found") {
-      $found{$symbol} = "found";
-      print(NEWFILE " $symbol  library  $bs_name\n");
-    }
-  }
-  $_ = "";
-}
-
-#####
-# This function goes through the entire basis set dataset
-# and determines if D and or F functions are actually
-# being used.  It needs to rewind the file since the original
-# design was to open the filedescriptor up top and keep it
-# open until the end.  &basis gets called later.
-#####
-sub checkForDsAndFs {
-  my ($ds, $fs);
-  $ds = $fs = "false";
-  while(<GBS>) {
-    if (!/useRouteCard/) {
-      if ( /^\s*D/) { $ds = "true"; }
-      if ( /^\s*F/) { $fs = "true"; }
-    }
-  }
-  seek(GBS,0,0);  # rewind
-  return ($ds, $fs);
-}
-
-sub basis {
-  local($extraBasis);
-  $extraBasis = "";
-  if ($useExplicitBasis == 1) {
-    print(NEWFILE "\n");
-    while(<GBS>) {
-      print NEWFILE;
-    }
-  } else {
-    print(NEWFILE "\n");
-  }
-  if ($usesBQAtoms == 1) {
-    for ($index = 0; $index < $chemsys_atoms; $index++) {
-      if ($atomBehavior[$index] =~ /bqx/i) {
-        $i = $index + 1;
-        $extraBasis .= " $i Nuc 0.0\n";
-      }
-    }
-    print (NEWFILE "$extraBasis\n");
-  } else {
-    print(NEWFILE "\n");
-  }
-  $_ = "";
-}
-
-##
-## Hard-Coded CD_basis Section for Gauss09 - We Specify Demon CD
-##
-sub ChargeDensityFit {
-  local($symbol);
-  if ($_[0] eq "TRUE") {
-    ($chemsys_atoms != 0) || die "ai.gauss09 error:  Fragment has no atoms!\n";
-    print(NEWFILE "basis \"cd basis\" cartesian print\n");
-    for ($index = 0; $index < $chemsys_atoms; $index++) {
-      $symbol = $tags{$index};
-      if ($found2{$symbol} ne "found") {
-        $found2{$symbol} = "found";
-        print(NEWFILE " $symbol  library  cd-demon\n");
-      }
-    }
-    print(NEWFILE "end\n");
-  }
-  $_ = "";
-}
-
-##
-## Hard-Coded XC_basis Section for Gauss09 - We Specify Demon CD
-##
-sub ExchangeCorrelationFit {
-  local($symbol);
-  if ($_[0] eq "TRUE") {
-    ($chemsys_atoms != 0) || die "ai.gauss09 error:  Fragment has no atoms!\n";
-    print(NEWFILE "basis \"xc basis\" cartesian print\n");
-    for ($index = 0; $index < $chemsys_atoms; $index++) {
-      $symbol = $tags{$index};
-      if ($found2{$symbol} ne "found") {
-        $found2{$symbol} = "found";
-        print(NEWFILE " $symbol  library  xc-demon\n");
-      }
-    }
-    print(NEWFILE "end\n");
-  }
-  $_ = "";
-}
-
-sub ChargeAndMultiplicity {
-  local($charge,$value);
-
-  if ( $AbiDict{"Charge"} eq "") {
-    $charge = 0;
-  } else {
-    $charge = $AbiDict{"Charge"};
-  }
-  $value = $charge." ".&Multiplicity;
-  return $value;
-}
-
-##
-##  Multiplicity is now just a number signifying the number of open shells
-##
-sub Multiplicity {
-  local($multiplicity);
-
-  if ( $AbiDict{"ChemSys.Multiplicity"} =~ /(\d+)/) {
-    $multiplicity = $1;
-  } else {
-    $multiplicity = 1;
-  }
-  return $multiplicity;
-}
-
-##############################################################################
-#
-#  Description:
-#      InitialGuess Gets Translated: corehamiltonian->hcore, 
-#      gaussguess->atomic
-#       
-############################################################################## 
-##
-## 
-##
-sub InitialGuess {
-  local($guess) = @_;
-  local($result);
-
-  $result = "";
-  if ($guess eq "Core Hamiltonian") {
-    $result = "Guess=Core ";
-  } elsif ($guess eq "Gaussian Guess") {
-    $result = "";  # default (Indo/Mindo/Huckel for rows 1,2,3 manual p85)
-  } elsif ($guess eq "Extended Huckel") {
-    $result = "Guess=Huckel ";
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  return $result;
-}
-
-##
-## Unsigned Exponent
-##
-sub ConvergenceEnergy {
-  local($value, $digit);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"ConvergenceTolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      $digit = chop($value);
-      return ((10 * chop($value)) + $digit);
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    $digit = chop($value);
-    return ((10 * chop($value)) + $digit);
-  }
-}
-
-##
-## Unsigned Exponent
-##
-sub GeomOpt_ConvergenceEnergy {
-  local($value, $digit);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"ConvergenceTolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      $digit = chop($value);
-      return ((10 * chop($value)) + $digit);
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    $digit = chop($value);
-    return ((10 * chop($value)) + $digit);
-  }
-}
-
-##
-## Unsigned Exponent
-##
-sub ConvergenceTolerance {
-  local($value) = @_;
-  local($result);
-
-  if ($value eq "") { 
-    $result =  "";
-#  } elsif ($value eq "loose") { 
-#    $result =  "SinglePoint";
-  } else {
-    $exponent = int(-0.434294481904 * log($value));
-#    $result = "Conver=$exponent ";
-    $result = "";
-#    $result = "Conver=".$value." ";
-  }
-  return $result;
-}
-
-##
-## Unsigned Exponent
-##
-sub ConvergenceGradient {
-  local($value, $digit);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"ConvergenceTolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      $digit = chop($value);
-      return ((10 * chop($value)) + $digit);
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    $digit = chop($value);
-    return ((10 * chop($value)) + $digit);
-  }
-}
-
-##
-## Unsigned Exponent
-##
-sub GeomOpt_ConvergenceGradient {
-  local($value, $digit);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"ConvergenceTolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      $digit = chop($value);
-      return ((10 * chop($value)) + $digit);
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    $digit = chop($value);
-    return ((10 * chop($value)) + $digit);
-  }
-}
-
-##
-## Gauss09 
-##
-sub ConvergenceAlgorithm {
-  local($value, $digit,$result);
-  if ($_[0] eq "iscf") {
-    $result = "nodiis";
-  } else {
-    &aiUnmatched(@_);
-    $_ = "";
-    $result =  "";
-  }
-  return $result;
-}
-
-##
-## Unsigned Exponent - May Have to Get Value From ConvergenceTolerance Keyword
-##
-sub Tolerance_Energy {
-  local($value);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"Tolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      return $value;
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    return $value;
-  }
-  return $value;
-}
-
-##
-## Unsigned Exponent - May Have to Get Value From ConvergenceTolerance Keyword
-##
-sub Tolerance_Gradient {
-  local($value);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"Tolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      return $value;
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    return $value;
-  }
-}
-
-##
-## SearchFor Gets Translated: minimum->min, [high]transition->ts
-##
-sub SearchFor {
-  if ($_[0] eq "Minimum") {
-    return "min";
-  } elsif ($_[0] ne "") {
-    return "ts";
-  } else {
-    &aiUnmatched(@_);
-    $_ = "";
-    return "";
-  }
-}
-
-
-###############################################################################
-## EVERYTHING BEYOND THIS POINT IS UTILITY SUBROUTINES
-###############################################################################
-## Check to make sure the specified input file is a valid dictionary file.
-sub verifyAbiFile {
-  # print "Opening $AbiFILE as abichem dictionary file\n";
-  open(ABIDICT, $AbiFILE)
-      || die "ai.gauss09 error:  Couldn't open 0: $AbiFILE\n";
-  # check for correct version and program header !!!!!
-}
-
-## Check to make sure the specified input file is a valid chemsys file.
-sub verifyFragFile {
-  # print "Opening $FragFILE as fragment file\n";
-  open(CHEMSYS, $FragFILE)
-      || die "ai.gauss09 error:  Couldn't open 1: $FragFILE\n";
-  # check for correct version and program header !!!!!
-}
-
-## Check to make sure the specified input file is a valid constraint file.
-sub verifyCnstrntFile {
-  if ($CnstrntFILE ne "") {
-    # print "Opening $CnstrntFILE as constraint file\n";
-    open(GEOCNST, $CnstrntFILE);
-    # check for correct version and program header !!!!!
-  }
-}
-
-## Check to make sure the specified input file is a valid bais set file.
-sub verifyGBSFile {
-  # print "Opening $BasisFILE as gaussian basis set file\n";
-  open(GBS, $BasisFILE)
-    || die "ai.gauss09 error:  Couldn't open 2: $BasisFILE\n";
-  # check for correct version and program header !!!!!
-  while(<GBS>) {
-    $useExplicitBasis = 1;
-    if (/useRouteCard\s+(\S*)\s+(\S*)/) {
-      $useExplicitBasis = 0;
-      $NameBasis = $1;
-      $useSpherical = $2;
-    }
-    if (/ECP/) {$hasECPs = 1;}
-  }
-  close(GBS);
-  open(GBS, $BasisFILE)
-      || die "ai.gauss09 error:  Couldn't open 2: $BasisFILE\n";
-}
-
-## Close input file and exit nicely.
-sub cleanup {
-  close(NEWFILE);
-  # Close the source before replacing it; the copy overwrites existing targets
-  # reliably across platforms, and failures must not leave the template in place.
-  close(TEMPLATE);
-  require File::Copy;
-  File::Copy::copy("tmpfile", $inputFile)
-      or die "Input generator error: Could not write generated input $inputFile: $!\n";
-  unlink("tmpfile")
-      or die "Input generator error: Could not remove temporary input tmpfile: $!\n";
-  close(ABIDICT);
-}
-
-## Read in the dictionary of AbiChem values from the input file.
-##    Start by reading simple key, value pairs (: separated)
-sub readDict {
-  while(<ABIDICT>) {
-    $_ =~ s/\s*!.*$//;
-    if (/:/) {
-      ($key, $value) = split(/:/);
-      $key =~ s/^\s*//;
-      $key =~ s/\s*$//;
-      $value =~ s/^\s*//;
-      $value =~ s/\s*$//;
-      # Here we do successive refinements of the tag just found
-      # Starting with the full name we keep stripping off ^[^.]*.
-      #  until we find a match or we've emptied the string
-      $tagkey = $key;
-      while ($tagkey  ne "") {
-        # Handle special continuation lines here !!!!!
-        $AbiDict{$tagkey} = $value;
-        $tagkey =~ s/^[^\.]*//;
-        $tagkey =~ s/^\.//;
-      }
-    }
-  }
-}
-
-## Read the MVM format fragment into internal perl structures
-sub readChemSys {
-  local($tag);
-  local($symbols) = 0;
-  local($index, $junk);
-
-  $chemsys_atoms = 0;
-  $usesBQAtoms = 0;
-  @atomBehavior = ();
-  $_ = <CHEMSYS>;
-  while (<CHEMSYS>) {
-    if (/^num_atoms:/) {
-      ($junk, $chemsys_atoms) = split;
-    } elsif (/^title:/) {
-      ($chemsys_name = $_) =~ s/^title:\s*//;
-      chomp($chemsys_name);
-    } elsif (/^atom_info:/) {
-      $symbols = /symbol/;
-    } elsif (/^atom_list:/) {
-      if ($symbols) {
-        for ($index = 0; $index < $chemsys_atoms; $index++) {
-          $_ = <CHEMSYS>;
-          ($tags{$index},
-           $coords{$index,0},$coords{$index,1},$coords{$index,2}) = split;
+        return mapping[value] if value in mapping else self.empty('DFTCorrelFun', (value,), False)
+
+    def DFTExchFun(self, value=UNDEFINED):
+        mapping = {
+            b'Slater (local)': b'S',
+            b'X-Alpha (local)': b'XA',
+            b'Becke88 (nonlocal)': b'B',
+            b'Perdew-Wang 91': b'PW91',
+            b'Modified Perdew-Wang 91': b'MPW',
+            b'Gill 96': b'G96',
+            b'PBE 96': b'PBE',
+            b'OPTX': b'O',
+            b'TPSS': b'TPSS',
+            b'Becke89': b'BRx',
+            b'PKZB': b'PKZB',
+            b'wPBEh': b'wPBEh',
+            b'PBEh': b'PBEh',
         }
-      } else {
-        for ($index = 0; $index < $chemsys_atoms; $index++) {
-          $_ = <CHEMSYS>;
-          ($tags{$index},
-           $coords{$index,0},$coords{$index,1},$coords{$index,2}) = split;
-           $tags{$index} = $number_to_symbol{$tag{$index}};
+        return mapping[value] if value in mapping else self.empty('DFTExchFun', (value,), False)
+
+    def GridDensity(self, *args):
+        value = self.value('ES.Theory.DFT.GridDensity')
+        mapping = {
+            b'Coarse': b'CoarseGrid ',
+            b'Fine': b'FineGrid ',
+            b'Ultra Fine': b'UltraFine ',
+            b'Super Fine': b'SuperFine ',
         }
-      }
-    } elsif (/^atom_behavior_list:/) {
-      for ($index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        $atomBehavior[$index] = $_;
-        if (/bqx/i) {
-          $usesBQAtoms = 1;
+        return mapping[value] if value in mapping else self.empty('GridDensity', args, False)
+
+    def NMROptions(self, value=UNDEFINED):
+        mapping = {
+            b'Gauge-Independent Atomic Orbitals': b'=(GIAO) ',
+            b'Continuous Set of Gauge Transformations': b'=(CSGT) ',
+            b'Atoms-In-Molecules Gauge': b'=(IGAIM) ',
+            b'Single Origin': b'=(SingleOrigin) ',
         }
-      }
-    }
-  }
-#
-# Find default number of core orbitals
-#
-  $defaultCoreOrbs = 0;
-  for ($index = 0; $index < $chemsys_atoms; $index++) {
-     $defaultCoreOrbs += &numCoreElectrons($symbol_to_number{$tags{$index}});
-  }
-  $defaultCoreOrbs = $defaultCoreOrbs/2
-}
+        return mapping.get(value, b' ')
 
-##############################################################################
-#
-#  Description:
-#    Read geometry constraint/restraint file
-#
-##############################################################################
-sub readCnstrntFile {
-  local($newline, $type, $value, $tgroup, $i);
-  local($forceConstant);
-  local(@group);
-  @fixed_atoms = ();
-  @geo_constraints = ();
-  @geo_restraints = ();
-
-  while (<GEOCNST>) {
-    if (/<Constraint/i) {
-      if (/Type\s*\=\s*\"\s*(\S*)\s*\"\s*>/i) {
-        $type = lc $1;
-      } else {
-        &aiUnmatched(@_);
-        $type = "";
-      }
-      $newline = "";
-      @group = ();
-      while (<GEOCNST>) {
-        if (/<\/Constraint>/i) {
-          last;
+    def ConvergenceToleranceGeom(self, value=UNDEFINED):
+        mapping = {
+            b'Loose': b'Loose ',
+            b'Medium': b' ',
+            b'Tight': b'Tight ',
+            b'Very Tight': b'VeryTight ',
         }
-        if (/^\s*<Value>(.*)<\/Value>\s*$/i) {
-          $value = $1;
+        return mapping[value] if value in mapping else self.empty('ConvergenceToleranceGeom', (value,), True)
+
+    def InitialGuess(self, value=UNDEFINED):
+        mapping = {
+            b'Core Hamiltonian': b'Guess=Core ',
+            b'Gaussian Guess': b'',
+            b'Extended Huckel': b'Guess=Huckel ',
         }
-        if (/^\s*<Group>(.*)<\/Group>\s*$/i) {
-          $tgroup = $1;
-          @group = split(/ +/,$tgroup);
+        return mapping[value] if value in mapping else self.empty('InitialGuess', (value,), False)
+
+    def SCFConvergenceAlgorithm(self, value=UNDEFINED):
+        mapping = {
+            b'Iterative SCF': b'NoDIIS ',
+            b'Steepest Descent': b'SD ',
+            b'DIIS': b'DIIS ',
+            b'Quadratic': b'QC ',
         }
-      }
-      if ($type eq "bond") {
-        $newline = "B";
-      } elsif ($type eq "angle") {
-        $newline = "A";
-      } elsif ($type eq "torsion") {
-        $newline = "D";
-      } elsif ($type eq "fixed") {
-        $newline = "X";
-        $value = "";
-      }
-      for ($i=0; $i<@group; $i++) {
-        $itmp = $group[$i] + 1;
-        $newline .= " $itmp";
-      }
-      if ($value eq "") {
-        $newline .= " F\n";
-      } else {
-        # force integer values of $value to be written out with a decimal place
-        if (!($value =~ /\./)) {
-          $value =~ s/^\s*//;
-          $value =~ s/\s*$//;
-          $value .= ".0";
+        return mapping.get(value, b'')
+
+    def MemoryDiskUsage(self, value=UNDEFINED):
+        mapping = {
+            b'To Disk': b'NoDirect ',
+            b'In Core': b'InCore ',
         }
-        $newline .= " $value F\n";
-      }
-      push(@geo_zcoords, $newline);
-    }
-  }
-}
+        return mapping.get(value, b'')
 
-##############################################################################
-#
-#  Description:
-#      Return the number of core electrons for a given atomic number
-#
-##############################################################################
-sub numCoreElectrons {
+    def MPMemoryDiskUsage(self, value=UNDEFINED):
+        mapping = {
+            b'': b'',
+            b'Direct': b'Direct ',
+            b'Semi-Direct': b'SemiDirect ',
+            b'Full-Direct': b'FullDirect ',
+            b'In Core': b'InCore ',
+        }
+        return mapping.get(value, b'')
 
-  my ($atomicNumber) = @_;
-  my $numCore = 0;
+    def run(self):
+        values = {}
+        self.flags, _ = options(':n:t:pfbqchvse', sys.argv[1:], values)
+        if 'h' in self.flags or not values.get('t') and 'v' not in self.flags:
+            sys.stdout.buffer.write(b'Usage: ai.gauss09 <abichem> <frag> <gbs> <outfile>\nOptions:    -h        this help\n            -v        version\n            -t        (test mode) do not overwrite template file\n')
+            return
+        if 'v' in self.flags:
+            sys.stdout.buffer.write(b'Revision: 23010 \n')
+            return
+        self.base = values.get('n') or ''
+        inputs = []
+        for flag, extension, index in [('p', '.param', 0), ('f', '.frag', 1)]:
+            name = self.base + extension if flag in self.flags else ''
+            try:
+                inputs.append(Path(name).read_bytes() if name else Path('').open('rb').read())
+            except OSError as exc:
+                self.fail(b"ai.gauss09 error:  Couldn't open %d: " % index + os.fsencode(name), errno.ENOENT if not name else exc.errno)
+        self.constraints = b''
+        if 'c' in self.flags:
+            try:
+                self.constraints = Path(self.base + '.con').read_bytes()
+            except OSError as exc:
+                self.perl_status = exc.errno
+        self.read_dict(inputs[0])
+        self.debug_dict()
+        if self.value('Category') != b'SE':
+            name = self.base + '.basis' if 'b' in self.flags else ''
+            try:
+                self.basis_data = Path(name).read_bytes() if name else Path('').open('rb').read()
+            except OSError as exc:
+                self.fail(b"ai.gauss09 error:  Couldn't open 2: " + os.fsencode(name), errno.ENOENT if not name else exc.errno)
+            self.perl_status = errno.ENOTTY
+            for row in re.findall(rb'[^\n]*\n|[^\n]+$', self.basis_data):
+                self.explicit = True
+                match = re.search(rb'useRouteCard\s+(\S*)\s+(\S*)', row)
+                if match:
+                    self.explicit, self.basis_name = False, match[1]
+                if b'ECP' in row:
+                    self.has_ecps = True
+        self.readChemSys(inputs[1])
+        self.readCnstrntFile()
+        try:
+            template = Path(values['t']).read_bytes()
+        except OSError:
+            template = b''
+        self.perl_status = errno.ENOTTY
+        self.modify(template)
+        try:
+            target = Path(values['t'])
+            shutil.copyfile('tmpfile', str(target / 'tmpfile' if target.is_dir() else target))
+        except OSError as exc:
+            self.fail(b'Input generator error: Could not write generated input ' + os.fsencode(values['t']) + b': ' + os.strerror(exc.errno).encode(), exc.errno)
+        try:
+            os.unlink('tmpfile')
+        except OSError as exc:
+            self.fail(b'Input generator error: Could not remove temporary input tmpfile: ' + os.strerror(exc.errno).encode(), exc.errno)
 
-  if ( $atomicNumber <= 2 ) {
-    $numCore = 0;
-  } elsif ( $atomicNumber <= 10 ) {
-    $numCore = 2;
-  } elsif ( $atomicNumber <= 18 ) {
-    $numCore = 10;
-  } elsif ( $atomicNumber <= 36 ) {
-    $numCore = 18;
-  } elsif ( $atomicNumber <= 54 ) {
-    $numCore = 36;
-  } elsif ( $atomicNumber <= 86 ) {
-    $numCore = 54;
-  } else {
-    $numCore = 86;
-  }
-  return $numCore;
-}
 
-########################################################################
-# Hugh:
-#   This is a hack to fix the input if non-frozen-core calc has value set
-#   in dictionary (calced bug?)
-# Karen/Gary:
-#  The calced is designed to NOT reset the fields even when the theory
-#  changes so it is possible to set a value, change theory that doesn't
-#  use that value and then have it show up in the dictionary since it
-#  is no longer the default value.  This method patches some of these.
-########################################################################
-sub fixOrbitalOrdering {
-  if ($AbiDict{"Theory"} =~ /(FC)/) {
-    $AbiDict{"FrozenCore"} = "TRUE";
-  } else {
-    $AbiDict{"FrozenCore"} = "FALSE";
-    $AbiDict{"FrozenCoreValue"} = 0;
-  }
-}
-
-## Debugging Aid for dumping out the dictionary we just read
-sub dumpData {
-  foreach $key (sort keys %AbiDict) {
-    print "\"$key\" = \"$AbiDict{$key}\"\n";
-  }
-  print "$chemsys_name\n";
-  print "$chemsys_atoms\n";
-  for ($index = 0; $index < $chemsys_atoms; $index++) {
-    print "$tags{$index} $coords{$index,0} $coords{$index,1} $coords{$index,2}";
-    print "\n";
-  }
-}
-
-
-sub usage {
-    print "Usage: ai.gauss09 <abichem> <frag> <gbs> <outfile>\n";
-    print "Options:    -h        this help\n";
-    print "            -v        version\n";
-    print "            -t        (test mode) do not overwrite template file\n";
-    exit;
-}
-
-sub handle_options {
-  &usage && exit if ( $opt_h || $opt_help );
-  $revision = '$Revision: 23010 $';
-  $revision =~ (s/\$//g);
-  print "$revision\n" if ( $opt_v );
-  exit if ( $opt_v );
-  $AbiFILE = "";
-  $FragFILE = "";
-  $BasisFILE = "";
-  $CnstrntFILE = "";
-  $TplFILE = "";
-  $AbiFILE = "$opt_n\.param" if ( $opt_p );
-  $FragFILE = "$opt_n\.frag" if ( $opt_f );
-  $BasisFILE = "$opt_n\.basis" if ( $opt_b );
-  $CnstrntFILE = "$opt_n\.con" if ( $opt_c );
-  $TplFILE = $opt_t;
-}
+if __name__ == '__main__':
+    main(Gaussian09())

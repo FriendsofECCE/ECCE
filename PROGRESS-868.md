@@ -10,16 +10,23 @@ Branch: `wip/agy-868-retired`
   - `scripts/parsers/Gaussian-94.expt`
   - `scripts/parsers/GAMESS-UK.expt`
   - Shared helper: `scripts/parsers/gaussian_retired_expt.py`
-- Kept unmodified Perl originals under `tests/parsers/perl/` so live Perl-vs-Python parity tests run directly without polluting the installed `scripts/parsers/` directory.
-- Added `tests/parsers/retired_expt_parity_test.py` (1,388 cases across all 5 scripts) with Perl-captured SHA-256 goldens in `tests/parsers/expected/retired-expt-bytes.json` (used when `perl` is unavailable) and registered `parsers_expt_{g09,g03,g98,g94,gamess-uk}_bytes` in `CMakeLists.txt`.
-- Updated `tests/parsers/run_tests.py` `run_gaussian_name_table_checks` for Python AST checks on `Gaussian-09.expt` and `Gaussian-03.expt`.
+- Ported 3 of 4 retired `ai.*` input generators to Python 3 (stdlib only, Python 3.6 compatible):
+  - `scripts/parsers/ai.gauss09`
+  - `scripts/parsers/ai.gauss03`
+  - `scripts/parsers/ai.gauss98`
+- Preserved unmodified Perl originals under `tests/parsers/perl/`.
+- Added parity tests and Perl-captured SHA-256 goldens:
+  - `tests/parsers/retired_expt_parity_test.py` + `tests/parsers/expected/retired-expt-bytes.json` (1,388 cases, CTest `parsers_expt_{g09,g03,g98,g94,gamess-uk}_bytes`)
+  - `tests/parsers/retired_ai_parity_test.py` + `tests/parsers/expected/retired-ai-bytes.json` (345 cases so far, CTest `parsers_ai_{gauss09,gauss03,gauss98}`)
+- Updated callers and checks:
+  - `tests/parsers/run_tests.py` (`run_gaussian_name_table_checks`)
+  - `tests/symmetry/run_tests.py` (`ai.gauss09` runs under `python3`)
+  - `data/client/config/verify/Gaussian-09.words` refreshed via `tools/verify/build_vocabulary.py`
 
 ## Remaining
-- Port `scripts/parsers/ai.gauss09`, `scripts/parsers/ai.gauss03`, `scripts/parsers/ai.gauss98`
 - Port `scripts/parsers/ai.gamess-uk`
-- Update callers (`tests/symmetry/run_tests.py`, check `tools/verify/build_vocabulary.py`)
-- Add parity tests + Perl originals + CMakeLists.txt registrations for all 4 `ai.*` generators
+- Add `gamess-uk` cases to `tests/parsers/retired_ai_parity_test.py`, re-capture goldens, and register `parsers_ai_gamess_uk` in `CMakeLists.txt`
 - Run full verification suites and create `.agy-done`
 
 ## Doubts / Notes
-- None so far; all 1,388 retired `.expt` parity cases pass byte-for-byte against Perl.
+- `tests/dialogs/probe.py`'s `PORTS` dict tracks pre-port Perl commit hashes for `--proof`; will check whether updating it is needed once all 4 `ai.*` scripts are committed (note: `probe.py` only uses `PORTS` under `--proof`, normal `dialogs` probe runs current shebang).
