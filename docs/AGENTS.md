@@ -215,8 +215,8 @@ ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
 `ai_orca_test.py --capture-perl DIR --golden FILE` captures original Perl
 without overwriting the checked-in answer when FILE is supplied; `--artifacts
 DIR` retains all bytes. `parsers_ai_cpfrag` checks `cpfrag.py` fragment plans
-and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names the original
-`cpfrag.pl`. Keep `cpfrag.pl` for the generators still using Perl.
+and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names an original
+`cpfrag.pl`.
 
 GROMACS and CP2K parity is registered as `parsers_ai_gromacs` and
 `parsers_ai_cp2k`. Run `ctest --test-dir build-cmake -R

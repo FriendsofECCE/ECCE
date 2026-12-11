@@ -86,9 +86,9 @@ gaussian-942std		- Script that translates basis set from Gaussian-94
 gus_enr_mp.tpl		- Input file template for GAMESS-US.
 gus_enr_scf.tpl		- Input file template for GAMESS-US.
 include			- Directory containing Perl modules.
-  rdGaussianGBS.pm	- Read a Gaussian-94 format GBS file.
-  rdStandardGBS.pm	- Read a standard format GBS file.
-  wrNWChemGBS.pm	- Write an NWChem format GBS file.
+  rdGaussianGBS.py	- Read a Gaussian-94 format GBS file.
+  rdStandardGBS.py	- Read a standard format GBS file.
+  wrNWChemGBS.py	- Write an NWChem format GBS file.
 nwch.tpl		- Input file template for NWChem.
 nwch_geom_dft.tpl	- Link to nwch.tpl.
 nwch_geom_scf.tpl	- Link to nwch.tpl.

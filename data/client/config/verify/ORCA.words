@@ -1,13 +1,9 @@
+"%s"
 "\n
 "\nend\n
 "\s+step
 "neb_guess.xyz"\n
 "neb_product.xyz"\n
-$en
-$en\n
-$lmax\n
-$nametobasis{$oldbasis}\n
-$numelectrons\n
 %%maxcore
 %%tddft\n
 %.6f
@@ -26,6 +22,7 @@ $numelectrons\n
 %output\n
 %pointcharges
 %s
+%s\n
 %scf\n
 'es.runtype.geomopt.hessianfile'
 'es.theory.scf.pointchargefile'
@@ -184,7 +181,7 @@ charges
 chelpg
 chemsys.multiplicity
 ci
-coeff
+coefficient
 constraints\n
 convergence
 coordinants
@@ -232,7 +229,6 @@ defaults:
 defgrid
 defgrid3
 dft
-differs
 direction
 dlpno-
 dlpno-ccsd
@@ -240,7 +236,6 @@ dlpno-mp2
 dsd-blyp
 dsd-pbep86
 dump
-ecce
 ecce_home
 ecp
 else
@@ -288,8 +283,6 @@ es.theory.tddft.tda
 es.theory.tddft.use
 es.theory.usesymmetry
 exc.errno
-expected
-exponent
 f
 false
 fixed
@@ -301,6 +294,7 @@ frequencies
 from
 func
 g
+gaussexponent
 gbs
 generated
 generator
@@ -316,11 +310,9 @@ hf-3c
 hirshfeld
 huzinaga
 i
-idx
 iglo-ii
 iglo-iii
 ih
-in
 inhess
 inhessname
 inithess
@@ -328,7 +320,6 @@ input
 irc
 is
 keyword
-l-sort
 lmax
 loose
 looseopt
@@ -407,19 +398,20 @@ pcsseg-4
 please
 polar
 polarization
-potential
 preopt_ends
 previous
 print[p_mos]
 print[p_orben]
 printbasis
-puts
 pvdz
 pwpb95
 quadrupole
+r
+r'^
 r2scan
 r2scan-3c
 raman
+re.sub
 read
 read\n
 recalc_hess
@@ -427,6 +419,7 @@ refrac
 revision:
 revpbe
 revtpss
+rexponent
 rhf
 ri
 rijcosx
@@ -439,7 +432,6 @@ roks
 rpbe
 runtype
 s
-s-f
 s4
 s6
 s8
@@ -450,7 +442,6 @@ self.constraints
 self.d
 self.orbitalguessfile
 self.value
-set
 smd
 smd.
 smdsolvent
@@ -470,7 +461,6 @@ td
 tda
 th
 the
-them
 theory
 tight
 tightopt
@@ -513,7 +503,6 @@ wb97m-v
 wb97x-3c
 wb97x-d3
 wb97x-v
-where
 write
 x
 xyz

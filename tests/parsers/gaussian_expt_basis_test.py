@@ -163,8 +163,9 @@ def run(tree, interpreter, args, frag, data):
         # relocatable, without normalising stdout, stderr or field contents.
         modules = work / 'oracle/scripts/parsers'
         modules.mkdir(parents=True)
-        for name in ('rdGaussianGBS.pm', 'wrNWChemGBS.pm'):
-            shutil.copyfile(str(tree / 'scripts/parsers' / name), str(modules / name))
+        if interpreter == 'perl':
+            for name in ('rdGaussianGBS.pm', 'wrNWChemGBS.pm'):
+                shutil.copyfile(str(tree / 'scripts/parsers' / name), str(modules / name))
         shutil.copyfile(str(tree / 'scripts/parsers/gaussian-942std'), str(work / 'gaussian-942std'))
         (work / 'fragment.frag').write_bytes(frag)
         (work / 'basis.echo').write_bytes(data)
