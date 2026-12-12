@@ -261,6 +261,8 @@ stored examples, non-UTF-8 values, diagnostics and failure status.
 `--capture-perl DIR --golden FILE` captures answers from the original Perl;
 `--artifacts DIR` keeps every file and stream in fresh case directories.
 
+Each copied example calculation records the shipped `stored/stamp` as `ecce:exampleStamp`. When an example set is topped up (File > Open Example Calculations, or the first start after `kExampleSetVersion` changes), a shipped example whose recorded stamp differs, or is missing, is replaced by the current stored copy, unless its annotation is neither the shipped nor the Organizer's note (the user edited it). The Organizer log says `example refreshed: <calc>` or `example kept, annotation changed: <calc>` (#1434).
+
 The shipped Docking examples are regenerated with `tools/examples/redo_docking.py run --build BUILD --out STAGE` (real Launch through the test harness; needs vina and a built tree) and `install --out STAGE` (merges the result and rewrites `stored/stamp`). Never run `tools/examples/preparse.py` on docking: its `stored/` copy is a launched run.
 
 ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
