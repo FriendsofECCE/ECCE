@@ -485,11 +485,9 @@ static bool residueWantsLabel(const SbResidue &res)
 
 void ChemDisplay::computeResidueLabelsCulling(SoGLRenderAction *action)
 {
-	int32_t numberOfResidueLabels = getNumberOfResidueLabels(action);
-	if (numberOfResidueLabels == 0)
-	{
-		return;
-	}
+	// Not getNumberOfResidueLabels(): it counts residueIndex, which the
+	// Builder leaves empty, and this pass then never ran (#1437).
+	if (globalNumberOfResidues == 0) return;
 
 	SoState *state = action->getState();
 	ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);

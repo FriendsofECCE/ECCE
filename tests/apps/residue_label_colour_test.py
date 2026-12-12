@@ -234,7 +234,9 @@ def main():
             clash += [(what, i, j) for i in range(len(boxes)) for j in range(i)
                       if overlap(boxes[i], boxes[j])]
             say("    %s: %d labels" % (what, len(labels)))
-        check(not water, "no water is labelled (%d were)" % len(water))
+        # 1IEP has ~120 waters: a pass that labels every residue would show some.
+        check(not water and any(len(l) for _, l in placed),
+              "labels were placed, none on water (%d were)" % len(water))
         check(not clash, "no two labels overlap (%d pairs do)" % len(clash))
     finally:
         if display:
