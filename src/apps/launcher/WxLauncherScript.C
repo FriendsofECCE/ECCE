@@ -82,7 +82,12 @@ static void layoutFaults(wxWindow *parent, vector<string>& out)
 {
     auto name = [](wxWindow *w) {
         string l = w->GetLabel().ToStdString();
-        return wxString(w->GetClassInfo()->GetClassName()).ToStdString() + (l.empty() ? "" : " '" + l + "'");
+        const wxRect r = w->GetRect();
+        const wxSize a = w->GetClientSize();
+        return wxString(w->GetClassInfo()->GetClassName()).ToStdString() +
+            (l.empty() ? "" : " '" + l + "'") +
+            wxString::Format(" id=%d rect=(%d,%d %dx%d) client=%dx%d",
+                w->GetId(), r.x, r.y, r.width, r.height, a.x, a.y).ToStdString();
     };
     vector<wxWindow*> kids;
     for (wxWindow *c : parent->GetChildren())
@@ -93,7 +98,8 @@ static void layoutFaults(wxWindow *parent, vector<string>& out)
     for (size_t i = 0; i < kids.size(); i++) {
         wxRect a = kids[i]->GetRect();
         if (a.width <= 0 || a.height <= 0) continue;
-        if (!scrolled && (a.GetRight() >= area.x || a.GetBottom() >= area.y))
+        if (!scrolled && (a.x < 0 || a.y < 0 ||
+                          a.GetRight() >= area.x || a.GetBottom() >= area.y))
             out.push_back(name(kids[i]) + " outside " + name(parent));
         for (size_t j = 0; j < i; j++) {
             wxRect b = kids[j]->GetRect();

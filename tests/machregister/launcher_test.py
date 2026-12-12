@@ -304,11 +304,13 @@ expect ranksinfo 'MPI ranks: 1 (1 per node)'
 expect coreswarn '6 processors is not divisible by 4 threads per rank: the job will run 1 rank(s).'
 threads 1
 expect coreswarn ''
+layout
 %s
 pick nio
 expect machine nio
 expect queue debug
 expect rundir /home/andy/jobs
+layout
 quit
 """ % shot)
     clean(p, "a picked machine: refused while read-only, every field follows when editable; "
