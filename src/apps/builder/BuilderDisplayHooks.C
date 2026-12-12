@@ -18,6 +18,8 @@
 #include "viz/SGContainer.H"
 #include "viz/CoordPolyhedra.H"
 #include "wxviz/SGViewer.H"
+#include "util/EventDispatcher.H"
+#include "util/Event.H"
 #include "wxgui/ewxConfig.H"
 #include "wxviz/SceneScript.H"
 #include "wxviz/VizStyleChooser.H"
@@ -84,21 +86,19 @@ void Builder::createDisplayPanel()
     p_viewerEvtHandler->doStyleChange("Ball And Stick");
     p_viewerEvtHandler->setBackground(1, 1, 1);
   };
-  h.polyhedraChanged = [this]() {
-    if (!getSG()) return;
-    getSG()->updatePolyhedra();
-    // The lobes' request: depth-peeled blending in a Coin build, so the far
-    // faces show correctly through the near ones.
-    if (CoordPolyhedra::settings().show)
-      getViewer().setTransparencyType(SoGLRenderAction::SCREEN_DOOR);
+  // Every Builder and Viewer tab, this one included, redraws (eventMCB).
+  h.polyhedraChanged = []() {
+    ecce::EventDispatcher::getDispatcher().publish(ecce::Event("PolyhedraChanged"));
   };
   h.polyhedraReport = [this]() -> std::string {
-    const CoordPolyhedra *p = getSG() ? getSG()->polyhedra() : 0;
-    if (!p) return "count 0 faces 0 edges 0";
-    return "count " + std::to_string(p->count()) + " faces " +
-           std::to_string(p->faceCount()) + " edges " + std::to_string(p->edgeCount());
+    if (!getSG()) return "count 0 faces 0 edges 0";
+    CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
+    return "count " + std::to_string(d.count) + " faces " +
+           std::to_string(d.faces) + " edges " + std::to_string(d.edges);
   };
   p_displayPanel = new DisplayPanel(this, h);
+  // Polyhedra kept on from the last session need the blend now.
+  applyPolyhedraTransparency();
   wxAuiPaneInfo info;
   info.Name(DISPLAY_PANE).Caption("Display").CaptionVisible(true).Right()
       .Layer(2).Resizable(true).CloseButton(true).Floatable(true)
@@ -109,6 +109,30 @@ void Builder::createDisplayPanel()
                        wxITEM_NORMAL);
   Bind(wxEVT_MENU, [this](wxCommandEvent&) { showDisplayPanel(); },
        ID_DISPLAY_SETTINGS);
+}
+
+void Builder::refreshSelectionPolyhedra()
+{
+  if (getSG() && CoordPolyhedra::settings().show && CoordPolyhedra::usesSelection())
+    getSG()->updatePolyhedra();
+}
+
+void Builder::polyhedraSettingsChanged()
+{
+  if (p_displayPanel) p_displayPanel->syncPolyhedra();
+  if (getSG()) getSG()->updatePolyhedra();
+  applyPolyhedraTransparency();
+}
+
+// The lobes' request, SCREEN_DOOR, is depth-peeled blending in a Coin build
+// on hardware GL. Where it cannot peel (software GL, no alpha, a slow
+// scene) the render area would stipple, which leaves the far faces of a
+// polyhedron invisible; with polyhedra shown it sorts and blends instead.
+void Builder::applyPolyhedraTransparency()
+{
+  const bool show = CoordPolyhedra::settings().show;
+  getViewer().setBlendInsteadOfStipple(show);
+  if (show) getViewer().setTransparencyType(SoGLRenderAction::SCREEN_DOOR);
 }
 
 void Builder::showDisplayPanel()

@@ -1,8 +1,12 @@
 // ConvexHull on the coordination shapes the viewer draws (#1432): face and
-// edge counts, Euler's V - E + F = 2, and every face turned outward.
+// edge counts, Euler's V - E + F = 2, a closed two-manifold (every edge on
+// two faces, once in each direction), and every face turned outward.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
+#include <map>
+#include <utility>
 #include <vector>
 #include "util/ConvexHull.H"
 
@@ -14,6 +18,43 @@ static void check(bool ok, const char *what)
   if (!ok) fails++;
 }
 
+// Closed, consistently oriented surface, and V - E + F = 2.
+static bool closed(const std::vector<Point>& p, const std::vector<std::vector<int>>& f,
+                   std::string& why)
+{
+  std::map<std::pair<int, int>, int> dir;
+  for (auto& face : f)
+    for (size_t i = 0; i < face.size(); i++)
+      dir[{face[i], face[(i + 1) % face.size()]}]++;
+  for (auto& kv : dir)
+    if (kv.second != 1 || !dir.count({kv.first.second, kv.first.first})) {
+      why = "edge " + std::to_string(kv.first.first) + "-" +
+            std::to_string(kv.first.second) + " not shared by two faces";
+      return false;
+    }
+  std::vector<bool> used(p.size(), false);
+  for (auto& face : f) for (int i : face) used[i] = true;
+  int v = 0;
+  for (bool u : used) v += u;
+  int e = (int)dir.size() / 2, euler = v - e + (int)f.size();
+  if (euler != 2) { why = "V - E + F = " + std::to_string(euler); return false; }
+  // Outward: the centroid is behind each face's (Newell) normal.
+  Point c = {0, 0, 0};
+  for (auto& q : p) for (int k = 0; k < 3; k++) c[k] += q[k] / p.size();
+  for (auto& face : f) {
+    double n[3] = {0, 0, 0}, s = 0;
+    for (size_t i = 0; i < face.size(); i++) {
+      const Point &a = p[face[i]], &b = p[face[(i + 1) % face.size()]];
+      n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+      n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+      n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    for (int k = 0; k < 3; k++) s += n[k] * (p[face[0]][k] - c[k]);
+    if (s <= 0) { why = "a face turned inward"; return false; }
+  }
+  return true;
+}
+
 static void shape(const char *name, const std::vector<Point>& p, int nf, int ne)
 {
   auto f = ConvexHull::faces(p);
@@ -23,29 +64,17 @@ static void shape(const char *name, const std::vector<Point>& p, int nf, int ne)
            name, (int)f.size(), nf, (int)e.size(), ne);
   check((int)f.size() == nf && (int)e.size() == ne, msg);
   if (nf < 2) return;
-  int verts = 0;
-  std::vector<bool> used(p.size(), false);
-  for (auto& face : f) for (int i : face) used[i] = true;
-  for (bool u : used) verts += u;
-  snprintf(msg, sizeof msg, "%s: V - E + F = %d", name, verts - (int)e.size() + (int)f.size());
-  check(verts - (int)e.size() + (int)f.size() == 2, msg);
-  // Outward: the centroid is behind every face's counter-clockwise normal.
-  Point c = {0, 0, 0};
-  for (auto& q : p) for (int k = 0; k < 3; k++) c[k] += q[k] / p.size();
-  bool out = true;
-  for (auto& face : f) {
-    const Point &a = p[face[0]], &b = p[face[1]], &d = p[face[2]];
-    double u[3] = {b[0]-a[0], b[1]-a[1], b[2]-a[2]}, v[3] = {d[0]-a[0], d[1]-a[1], d[2]-a[2]};
-    double n[3] = {u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]};
-    double s = n[0]*(a[0]-c[0]) + n[1]*(a[1]-c[1]) + n[2]*(a[2]-c[2]);
-    if (s <= 0) out = false;
-  }
-  snprintf(msg, sizeof msg, "%s: faces turned outward", name);
-  check(out, msg);
+  std::string why;
+  bool ok = closed(p, f, why);
+  snprintf(msg, sizeof msg, "%s: closed and outward %s", name, why.c_str());
+  check(ok, msg);
 }
+
+static double jitter(double a) { return a * (2.0 * rand() / RAND_MAX - 1); }
 
 int main()
 {
+  char msg[240];
   const double r = 1.95;
   std::vector<Point> oct = {{r,0,0},{-r,0,0},{0,r,0},{0,-r,0},{0,0,r},{0,0,-r}};
   shape("octahedron", oct, 8, 12);
@@ -81,29 +110,71 @@ int main()
   check(f.size() == 1 && f[0].size() == 4, "square planar: one face of four vertices");
   std::vector<Point> line = {{0,0,0},{1,0,0},{2,0,0},{3,0,0}};
   check(ConvexHull::faces(line).empty(), "collinear points: no face");
-  // Random clouds on a sphere: Euler holds and faces face outward.
+  // A hexagonal pyramid with its base puckered by up to 0.023 A: faces
+  // merged by one triangle's plane must not overlap another's (review case).
+  std::vector<Point> hp = {{2,0,0.023},{1,1.7321,-0.006},{-1,1.7321,-0.0173},
+                           {-2,0,0.0129},{-1,-1.7321,0.0012},{1,-1.7321,-0.0063},{0,0,2.0}};
+  {
+    std::string why;
+    bool ok = closed(hp, ConvexHull::faces(hp), why);
+    check(ok, ("puckered hexagonal pyramid: closed and outward " + why).c_str());
+  }
+  // Random puckering of pyramids, rings, octahedra and clouds on a sphere.
   srand(1432);
-  for (int t = 0; t < 20; t++) {
-    std::vector<Point> cloud;
-    int n = 4 + t % 9;
-    for (int i = 0; i < n; i++) {
-      double z = 2.0 * rand() / RAND_MAX - 1, ph = 6.2831853 * rand() / RAND_MAX;
-      double s = std::sqrt(1 - z*z);
-      cloud.push_back({2.1 * s * std::cos(ph), 2.1 * s * std::sin(ph), 2.1 * z});
+  int bad = 0, runs = 0;
+  char what[120] = "";
+  for (int t = 0; t < 2000; t++) {
+    std::vector<Point> q;
+    const double amp = 0.01 + 0.03 * (t % 4) / 3.0;
+    if (t % 4 == 0) {          // hexagonal pyramid
+      for (int i = 0; i < 6; i++)
+        q.push_back({2 * std::cos(i * 1.0471976), 2 * std::sin(i * 1.0471976), jitter(amp)});
+      q.push_back({0, 0, 2.0});
+    } else if (t % 4 == 1) {   // hexagonal bipyramid
+      for (int i = 0; i < 6; i++)
+        q.push_back({2 * std::cos(i * 1.0471976) + jitter(amp),
+                     2 * std::sin(i * 1.0471976) + jitter(amp), jitter(amp)});
+      q.push_back({0, 0, 2.0});
+      q.push_back({jitter(amp), jitter(amp), -2.0});
+    } else if (t % 4 == 2) {   // octahedron
+      for (const Point& o : oct) q.push_back({o[0] + jitter(amp), o[1] + jitter(amp), o[2] + jitter(amp)});
+    } else {                   // 4-14 points on a sphere
+      int n = 4 + t % 11;
+      for (int i = 0; i < n; i++) {
+        double z = 2.0 * rand() / RAND_MAX - 1, ph = 6.2831853 * rand() / RAND_MAX;
+        double r = std::sqrt(1 - z*z);
+        q.push_back({2.1 * r * std::cos(ph), 2.1 * r * std::sin(ph), 2.1 * z});
+      }
     }
-    auto ff = ConvexHull::faces(cloud);
-    auto ee = ConvexHull::edges(ff);
-    std::vector<bool> used(n, false);
-    for (auto& face : ff) for (int i : face) used[i] = true;
-    int v = 0;
-    for (bool u : used) v += u;
-    if (v - (int)ee.size() + (int)ff.size() != 2) {
-      char msg[80];
-      snprintf(msg, sizeof msg, "random cloud %d (n=%d): Euler", t, n);
-      check(false, msg);
+    auto ff = ConvexHull::faces(q);
+    if (ff.size() < 2) continue;   // flat within the tolerance: one face
+    runs++;
+    std::string why;
+    if (!closed(q, ff, why)) {
+      if (!bad) snprintf(what, sizeof what, "case %d: %s", t, why.c_str());
+      bad++;
     }
   }
-  check(true, "random clouds checked");
+  snprintf(msg, sizeof msg, "random puckered shells: %d of %d not closed %s", bad, runs, what);
+  check(bad == 0 && runs > 1500, msg);
+  // A planar six-ring puckered within the tolerance is one face.
+  std::vector<Point> ring;
+  for (int i = 0; i < 6; i++)
+    ring.push_back({2 * std::cos(i * 1.0471976), 2 * std::sin(i * 1.0471976), i % 2 ? 0.008 : -0.008});
+  auto rf = ConvexHull::faces(ring);
+  check(rf.size() == 1 && rf[0].size() == 6, "six-ring puckered by 0.008 A: one face of six");
+  // A shell of 300 points takes milliseconds, not the brute force's minutes.
+  std::vector<Point> big;
+  for (int i = 0; i < 300; i++) {
+    double z = 2.0 * rand() / RAND_MAX - 1, ph = 6.2831853 * rand() / RAND_MAX;
+    double r = std::sqrt(1 - z*z);
+    big.push_back({8 * r * std::cos(ph), 8 * r * std::sin(ph), 8 * z});
+  }
+  {
+    std::string why;
+    bool ok = closed(big, ConvexHull::faces(big), why);
+    check(ok, ("300 points on a sphere: closed " + why).c_str());
+  }
   printf(fails ? "FAILED: %d\n" : "PASSED\n", fails);
   return fails ? 1 : 0;
 }

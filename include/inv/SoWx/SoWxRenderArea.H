@@ -92,6 +92,9 @@ public:
   // the canvas has no alpha, or a scene was too slow to peel (then
   // fallbackCallback is told once).  No effect with the vendored core.
   void setQuickTransparency(bool quick);
+  // Where a SCREEN_DOOR request is not peeled, blend sorted objects instead
+  // of the stipple (coordination polyhedra are shown, #1432).
+  void setBlendInsteadOfStipple(bool on);
   typedef void (*FallbackCallback)(void *data);
   void setFallbackCallback(FallbackCallback cb, void *data);
 
@@ -314,6 +317,7 @@ private:
   void timeFrame(double ms);
   SoGLRenderAction::TransparencyType p_requestedTransp;
   bool p_quickTransp;
+  bool p_blendNoStipple;
   bool p_noAlpha;          // canvas has no 8-bit alpha: peeling impossible
   bool p_alphaChecked;
   bool p_softwareGL;     // software renderer: quick transparency from the start

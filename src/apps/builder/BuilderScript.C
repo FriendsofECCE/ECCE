@@ -933,9 +933,11 @@ void Builder::runBuilderScript(const std::string& file)
         fprintf(stderr, "BUILDER: atoms=%d lattice=%s nubs=%d\n",
                 frag ? (int)frag->numAtoms() : -1, lat ? "yes" : "no", nubs);
         fprintf(stderr, "BUILDER: cell_images=%d\n", getSG()->numCellImages());
-        fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d\n",
-                getSG()->polyhedra()->count(), getSG()->polyhedra()->faceCount(),
-                getSG()->polyhedra()->edgeCount());
+        {
+          CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
+          fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d oversized=%d\n",
+                  d.count, d.faces, d.edges, d.oversized);
+        }
         if (frag && frag->numAtoms() > 0) {
           double alo[3], ahi[3];
           for (size_t i = 0; i < frag->numAtoms(); i++) {
@@ -2775,15 +2777,15 @@ void Builder::runBuilderScript(const std::string& file)
         execute(cmd);
       } else if (w[0] == "polyhedra" && w.size() >= 2) {
         //  The Display panel's own controls (#1432); every form then prints
-        //  what is drawn, "polyhedra info" only that.
+        //  what is drawn, "polyhedra info" only that. Reading never rebuilds,
+        //  so a missed refresh shows as stale geometry.
         std::string err;
         if (w[1] != "info" && (!p_displayPanel || !p_displayPanel->script(w, err)))
           outcome = "FAIL: " + (err.empty() ? std::string("no Display panel") : err);
-        if (w[1] == "info") getSG()->updatePolyhedra();
-        const CoordPolyhedra *p = getSG()->polyhedra();
-        fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d\n",
-                p->count(), p->faceCount(), p->edgeCount());
-        std::istringstream rep(p->report());
+        CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
+        fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d oversized=%d\n",
+                d.count, d.faces, d.edges, d.oversized);
+        std::istringstream rep(d.report);
         for (std::string l; std::getline(rep, l); )
           fprintf(stderr, "BUILDER: %s\n", l.c_str());
       } else if (w[0] == "quit") {

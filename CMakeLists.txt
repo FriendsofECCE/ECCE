@@ -4079,8 +4079,8 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_packing_cells PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
-  # Coordination polyhedra: octahedral complex, silicate tetrahedra and a
-  # perovskite cell with its boundary octahedra (#1432).
+  # Coordination polyhedra: octahedral complex, silicate tetrahedra, a
+  # perovskite cell with its boundary octahedra and a skewed cell (#1432).
   add_test(NAME apps_polyhedra_octahedral
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
@@ -4101,6 +4101,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR} --case srtio3
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_polyhedra_perovskite PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_polyhedra_skewed
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
+                   --build ${CMAKE_BINARY_DIR} --case skewed
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_polyhedra_skewed PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
   # The Builder's new element chooser (#222) and the old popup it replaces
   # by default, driven headless with the tree's builder binary.

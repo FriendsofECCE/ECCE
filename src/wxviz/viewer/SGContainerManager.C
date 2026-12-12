@@ -251,6 +251,8 @@ void SGContainerManager::loadAtomColors(SGContainer* sg)
       cmd->getParameter("blue")->setDouble(b);
       cmd->execute();
    }
+   // Polyhedra take the element colour when they are built.
+   sg->updatePolyhedra();
 }
 
 

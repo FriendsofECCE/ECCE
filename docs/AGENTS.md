@@ -76,27 +76,31 @@ mix, e.g. `Si Al` or `TM selection`) and **Cut-offs (Å)** (`Ti=2.6 Sr=3.0`).
 A centre's polyhedron is the convex hull of its bonded atoms; a centre with
 no bonds, and every centre in a periodic cell, takes the atoms within its
 element's cut-off (default 1.25 x (covalent radius of the centre + that of
-O)), from the neighbouring cells too. Fewer than four such atoms: none;
-all in one plane: one face. With the cell shown, a centre on a cell face is
-drawn at its boundary images as well, as the cell's boundary atoms are.
-The settings are kept in `wxbuilder.ini` (`Display/Polyhedra*`) for every
-Builder and Viewer. Display only: not pickable, not in the saved or exported structure.
+O); at most 10 A), from the neighbouring cells too. Fewer than four such
+atoms: none; all in one plane: one face; more than 24: none (counted as
+`oversized`). With the cell shown, a centre on a cell face is drawn at its
+boundary images as well, as the cell's boundary atoms are. The settings are
+kept in `wxbuilder.ini` (`Display/Polyhedra*`) and a change reaches every
+Builder and Viewer tab. Display only: not pickable, not in the saved or
+exported structure, not in calculation thumbnails.
 
 `ECCE_BUILDER_SCRIPT`: `polyhedra on|off`, `polyhedra centres <tokens>`,
 `polyhedra cutoffs [El=A ...]` (empty clears), `polyhedra info`. Each prints
-`BUILDER: polyhedra=N faces=F edges=E` (images included) and one
+`BUILDER: polyhedra=N faces=F edges=E oversized=K` (boundary copies counted
+only while the cell is shown) and one
 `BUILDER: polyhedron <atom> <El> ligands L faces F edges E image 0|1 mean D`
-per polyhedron drawn; `info` prints the count line too. Scene script
-(`ECCE_VIEWER_SCENE`): `display polyhedra ...` with the same forms, and
-`display info` reports `polyhedra`, `polycentres`, `polycutoffs`, `polydrawn`.
+per polyhedron drawn; `info` prints the count line too. `polyhedra info`
+reads what is drawn and never rebuilds it. Scene script
+(`ECCE_VIEWER_SCENE`): `display polyhedra on|off|centres ..|cutoffs ..` (no
+`info` form); `display info` reports `polyhedra`, `polycentres`,
+`polycutoffs`, `polydrawn`.
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
 `pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show
-Lattice boxes. A CIF imported by a script has its cell hidden, and a CIF that
-gets bonds has a centred box, so its atoms are on no cell face until both
-are set. Test: `tests/apps/polyhedra_test.py` (`--png DIR` photographs; set
-`ECCE_TRANSPARENCY_FALLBACK_MS=0` and `ECCE_GL_PATH=hardware` under Xvfb, or
-llvmpipe falls back to the stippled screen door).
+Lattice boxes (an error without a lattice). A CIF imported by a script has
+its cell hidden, and a CIF that gets bonds has a centred box, so its atoms
+are on no cell face until both are set. Test: `tests/apps/polyhedra_test.py`
+(`--png DIR` photographs, with peeling forced on under Xvfb).
 
 ## Select heteroatoms (#1244)
 

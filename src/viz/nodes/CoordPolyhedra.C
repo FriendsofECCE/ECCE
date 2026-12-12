@@ -107,7 +107,8 @@ bool CoordPolyhedra::parseCutoffs(const std::string& text,
     sym[0] = (char)toupper((unsigned char)sym[0]);
     char *end = 0;
     double d = strtod(t.c_str() + eq + 1, &end);
-    if (!perTab().isValid(sym) || !end || *end || d <= 0.0 || d > 10.0) return false;
+    if (!perTab().isValid(sym) || !end || *end || !std::isfinite(d) ||
+        d <= 0.0 || d > 10.0) return false;
     out[sym] = d;
   }
   m = out;
@@ -130,14 +131,27 @@ CoordPolyhedra::~CoordPolyhedra()
   p_images->unref();
 }
 
-void CoordPolyhedra::update(SGFragment *frag, bool cellShown,
-                            const ChemColor *elementColors)
+CoordPolyhedra::Drawn CoordPolyhedra::drawn(bool cellShown) const
+{
+  Drawn d;
+  for (const Entry& e : p_entries) {
+    if (e.image && !cellShown) continue;
+    d.count++;
+    d.faces += e.faces;
+    d.edges += e.edges;
+    d.report += e.line;
+  }
+  d.oversized = p_oversized;
+  return d;
+}
+
+void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
 {
   p_root->removeAllChildren();
   p_images->removeAllChildren();
-  p_count = p_faces = p_edges = 0;
-  p_report.clear();
-  if (!g_settings.show || !frag) return;
+  p_entries.clear();
+  p_oversized = 0;
+  if (!p_enabled || !g_settings.show || !frag) return;
   const int n = (int)frag->numAtoms();
   if (n == 0) return;
 
@@ -191,6 +205,36 @@ void CoordPolyhedra::update(SGFragment *frag, bool cellShown,
   auto frac = [&](const double d[3], int k) {
     return (d[0]*cr[k][0] + d[1]*cr[k][1] + d[2]*cr[k][2]) / vol;
   };
+  // Neighbours are searched in a reduced basis of the same lattice: in a
+  // skewed cell the nearest images can be many cells away along a long,
+  // slanted vector, but in a reduced basis they are within a cell or two.
+  double rv[3][3], rcr[3][3], rvol = vol, height[3] = {0, 0, 0};
+  for (int k = 0; k < 3; k++) for (int x = 0; x < 3; x++) rv[k][x] = v[k][x];
+  if (lattice) {
+    for (int iter = 0; iter < 100; iter++) {
+      bool changed = false;
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+          if (i == j) continue;
+          double vj = rv[j][0]*rv[j][0] + rv[j][1]*rv[j][1] + rv[j][2]*rv[j][2];
+          double mu = std::round((rv[i][0]*rv[j][0] + rv[i][1]*rv[j][1] + rv[i][2]*rv[j][2]) / vj);
+          if (mu == 0.0) continue;
+          for (int x = 0; x < 3; x++) rv[i][x] -= mu * rv[j][x];
+          changed = true;
+        }
+      if (!changed) break;
+    }
+    for (int k = 0; k < 3; k++) {
+      const double *p = rv[(k+1)%3], *q = rv[(k+2)%3];
+      rcr[k][0] = p[1]*q[2] - p[2]*q[1];
+      rcr[k][1] = p[2]*q[0] - p[0]*q[2];
+      rcr[k][2] = p[0]*q[1] - p[1]*q[0];
+    }
+    rvol = rv[0][0]*rcr[0][0] + rv[0][1]*rcr[0][1] + rv[0][2]*rcr[0][2];
+    for (int k = 0; k < 3; k++)
+      height[k] = std::fabs(rvol) / std::sqrt(rcr[k][0]*rcr[k][0] +
+                                              rcr[k][1]*rcr[k][1] + rcr[k][2]*rcr[k][2]);
+  }
 
   // Bonded partners; a bond across a cell face does not exist, so a
   // periodic structure always uses the cut-off over neighbouring images.
@@ -216,7 +260,6 @@ void CoordPolyhedra::update(SGFragment *frag, bool cellShown,
     top->addChild(hints);
   }
 
-  std::ostringstream rep;
   for (int i = 0; i < n; i++) {
     if (!centre[i]) continue;
     TAtm *atm = frag->atomRef(i);
@@ -234,34 +277,33 @@ void CoordPolyhedra::update(SGFragment *frag, bool cellShown,
       }
     } else {
       const double cut = cutoff(z);
+      // After the nearest image a neighbour within `cut` is at most
+      // cut/height + 1/2 cells away along each reduced vector.
       int range[3] = {0, 0, 0};
       if (lattice)
-        for (int k = 0; k < 3; k++) {
-          // Cell height along k is vol/|cr_k|; after the nearest image a
-          // neighbour within `cut` is at most cut/height + 1/2 cells away.
-          double h = std::fabs(vol) / std::sqrt(cr[k][0]*cr[k][0] + cr[k][1]*cr[k][1] + cr[k][2]*cr[k][2]);
-          range[k] = std::min(3, (int)std::floor(cut / h + 0.5));
-        }
-      for (int j = 0; j < n; j++) {
+        for (int k = 0; k < 3; k++) range[k] = (int)std::floor(cut / height[k] + 0.5);
+      for (int j = 0; j < n && (int)pts.size() <= MAX_LIGANDS; j++) {
         if (frag->atomRef(j)->atomicNumber() <= 0) continue;
         const double *q = frag->atomRef(j)->coordinates();
         double d[3] = {q[0] - r[0], q[1] - r[1], q[2] - r[2]};
-        if (lattice) {
-          double f[3] = {frac(d, 0), frac(d, 1), frac(d, 2)};
+        if (lattice)
           for (int k = 0; k < 3; k++) {
-            double s = std::floor(f[k] + 0.5);
-            for (int x = 0; x < 3; x++) d[x] -= s * v[k][x];
+            double s = std::floor((d[0]*rcr[k][0] + d[1]*rcr[k][1] + d[2]*rcr[k][2]) / rvol + 0.5);
+            for (int x = 0; x < 3; x++) d[x] -= s * rv[k][x];
           }
-        }
         for (int a = -range[0]; a <= range[0]; a++)
           for (int b = -range[1]; b <= range[1]; b++)
             for (int c = -range[2]; c <= range[2]; c++) {
               double e[3];
-              for (int x = 0; x < 3; x++) e[x] = d[x] + a*v[0][x] + b*v[1][x] + c*v[2][x];
+              for (int x = 0; x < 3; x++) e[x] = d[x] + a*rv[0][x] + b*rv[1][x] + c*rv[2][x];
               double dd = std::sqrt(e[0]*e[0] + e[1]*e[1] + e[2]*e[2]);
               if (dd > 1e-3 && dd <= cut) pts.push_back({e[0], e[1], e[2]});
             }
       }
+    }
+    if ((int)pts.size() > MAX_LIGANDS) {
+      p_oversized++;
+      continue;
     }
     if (pts.size() < 4) continue;
     double meanDist = 0.0;
@@ -345,16 +387,12 @@ void CoordPolyhedra::update(SGFragment *frag, bool cellShown,
       sep->addChild(tr);
       sep->addChild(shape);
       (p > 0 ? p_images : p_root)->addChild(sep);
-      // The copies sit under the cell's switch and are drawn only with it.
-      if (p > 0 && !cellShown) continue;
-      p_count++;
-      p_faces += (int)faces.size();
-      p_edges += (int)edges.size();
+      std::ostringstream rep;
       rep << "polyhedron " << i + 1 << " " << perTab().atomicSymbol(z)
           << " ligands " << pts.size() << " faces " << faces.size()
           << " edges " << edges.size() << " image " << (p > 0 ? 1 : 0)
           << " mean " << std::fixed << std::setprecision(3) << meanDist << "\n";
+      p_entries.push_back({(int)faces.size(), (int)edges.size(), p > 0, rep.str()});
     }
   }
-  p_report = rep.str();
 }

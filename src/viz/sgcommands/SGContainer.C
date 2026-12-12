@@ -1983,10 +1983,21 @@ void SGContainer::updateColorNodes()
 
 void SGContainer::updatePolyhedra()
 {
+   p_polyhedra->update(getFragment(), p_colors);
+}
+
+
+CoordPolyhedra::Drawn SGContainer::polyhedraDrawn()
+{
    SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
-   p_polyhedra->update(getFragment(),
-                       sw && sw->whichChild.getValue() != SO_SWITCH_NONE,
-                       p_colors);
+   return p_polyhedra->drawn(sw && sw->whichChild.getValue() != SO_SWITCH_NONE);
+}
+
+
+void SGContainer::setPolyhedraEnabled(bool on)
+{
+   p_polyhedra->setEnabled(on);
+   updatePolyhedra();
 }
 
 
@@ -2157,6 +2168,9 @@ void SGContainer::touchLattice()
       }
       // Could just do sgl->touch() if we overload to redo setLattice??
       sgl->setLattice(lattice);
+      updateCellImages();
+   } else {
+      // The cell was deleted: its images and periodic polyhedra go too.
       updateCellImages();
    }
 }

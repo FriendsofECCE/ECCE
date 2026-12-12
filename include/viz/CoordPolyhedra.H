@@ -2,7 +2,7 @@
 // atom the convex hull of its coordinating atoms, semi-transparent in the
 // centre's element colour with thin edges. Display only: not pickable, not
 // part of the structure. SGContainer rebuilds it wherever the cell images
-// are rebuilt (atoms moved, style or cell changed).
+// are rebuilt (atoms moved, style, colours or cell changed).
 #ifndef COORDPOLYHEDRA_H
 #define COORDPOLYHEDRA_H
 
@@ -44,21 +44,31 @@ public:
   /// the cell's switch, so they show and hide with the cell.
   SoSeparator *imagesRoot() const { return p_images; }
 
-  /// Rebuild from the fragment. A centre on a cell face is drawn again at
-  /// its boundary images; `cellShown` says whether those count as drawn.
-  void update(SGFragment *frag, bool cellShown, const ChemColor *elementColors);
+  /// Largest shell drawn: a coordination polyhedron has at most ~20
+  /// vertices, and a larger cut-off would only cost time.
+  static const int MAX_LIGANDS = 24;
 
-  int count() const { return p_count; }       // polyhedra drawn, images included
-  int faceCount() const { return p_faces; }
-  int edgeCount() const { return p_edges; }
-  /// One line per polyhedron: centre (1-based), element, ligands, faces,
-  /// edges, image (0 at the centre, 1 a boundary copy), mean distance.
-  std::string report() const { return p_report; }
+  /// Rebuild from the fragment. A centre on a cell face is drawn again at
+  /// its boundary images, under imagesRoot().
+  void update(SGFragment *frag, const ChemColor *elementColors);
+  /// Off: draw nothing whatever the settings (thumbnails).
+  void setEnabled(bool on) { p_enabled = on; }
+  bool enabled() const { return p_enabled; }
+
+  /// What is on screen now: the copies count only while the cell is shown.
+  /// `report` has one line per polyhedron: centre (1-based), element,
+  /// ligands, faces, edges, image (0 at the centre, 1 a boundary copy),
+  /// mean distance; `oversized` counts centres skipped for a shell over
+  /// MAX_LIGANDS.
+  struct Drawn { int count = 0, faces = 0, edges = 0, oversized = 0; std::string report; };
+  Drawn drawn(bool cellShown) const;
 
 private:
+  struct Entry { int faces, edges; bool image; std::string line; };
   SoSeparator *p_root, *p_images;
-  int p_count = 0, p_faces = 0, p_edges = 0;
-  std::string p_report;
+  bool p_enabled = true;
+  std::vector<Entry> p_entries;
+  int p_oversized = 0;
 };
 
 #endif

@@ -639,6 +639,15 @@ void SoWxRenderArea::setQuickTransparency(bool quick)
 }
 
 
+void SoWxRenderArea::setBlendInsteadOfStipple(bool on)
+{
+  if (on == p_blendNoStipple) return;
+  p_blendNoStipple = on;
+  applyTransparency();
+  p_sceneMgr->scheduleRedraw();
+}
+
+
 void SoWxRenderArea::setFallbackCallback(FallbackCallback cb, void *data)
 {
   p_fallbackCB = cb;
@@ -664,6 +673,10 @@ void SoWxRenderArea::applyTransparency()
     return;
   }
 #endif
+  if (p_requestedTransp == SoGLRenderAction::SCREEN_DOOR && p_blendNoStipple) {
+    a->setTransparencyType(SoGLRenderAction::SORTED_OBJECT_BLEND);
+    return;
+  }
   a->setTransparencyType(p_requestedTransp);
 }
 
@@ -1210,6 +1223,7 @@ void SoWxRenderArea::redraw()
     if (getenv("ECCE_DEBUG_TRANSPARENCY"))
       fprintf(stderr, "[TRANSPARENCY] first frame alpha bits=%d\n", (int)alphaBits);
     if (alphaBits < 8) { p_noAlpha = true; applyTransparency(); }
+    else if (p_softwareGL && p_blendNoStipple) applyTransparency();
   }
   const bool peeling = p_sceneMgr->getGLRenderAction()->getTransparencyType()
                        == SoGLRenderAction::SORTED_LAYERS_BLEND;
@@ -1649,6 +1663,7 @@ void SoWxRenderArea::constructorCommon(SbBool getMouseInput,
 #endif
   p_requestedTransp = SoGLRenderAction::SCREEN_DOOR;
   p_quickTransp = false;
+  p_blendNoStipple = false;
   p_noAlpha = false;
   p_alphaChecked = false;
   p_softwareGL = false;

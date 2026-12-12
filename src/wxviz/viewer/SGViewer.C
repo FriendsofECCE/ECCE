@@ -275,6 +275,12 @@ void SGViewer::setTransparencyType(SoGLRenderAction::TransparencyType type)
 }
 
 
+void SGViewer::setBlendInsteadOfStipple(bool on)
+{
+  p_renderArea->setBlendInsteadOfStipple(on);
+}
+
+
 // The render area gave up on accurate transparency for this scene.
 void SGViewer::transparencyFallbackCB(void *data)
 {

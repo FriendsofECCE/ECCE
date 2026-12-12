@@ -11,15 +11,22 @@ which reports what is drawn):
   * [Co(NH3)6]3+ (XYZ, bonds from the import): one octahedron, 8 faces and
     12 edges around Co; the centre's bonded N, not the H within reach.
     Moving one N (Translate, selected atoms) changes the drawn polyhedron,
-    and Undo restores it. Centres = selection follows the selection.
+    and Undo restores it. Centres = selection follows the selection, also
+    through Undo and Redo of a click on empty space.
   * a pyrosilicate fragment H6Si2O7: two corner-sharing tetrahedra, 4 faces
     and 6 edges each.
   * cubic SrTiO3 (CIF, Ti on the cell corner): the Ti octahedron takes O
     from the neighbouring cells and is drawn at all 8 corners of the shown
     cell (Center Lattice off, so the box starts at the origin); Sr with a
-    3.0 A cut-off is a cuboctahedron (14 faces); after
-    Replicate 2x2x2 the 8 Ti give 27 octahedra on the block, and 8 once
-    the cell is hidden.
+    3.0 A cut-off is a cuboctahedron (14 faces); Ti=10 A gives a shell too
+    large to draw and nan is refused; after
+    Replicate 2x2x2 the 8 Ti give 27 octahedra on the block, 8 once the
+    cell is hidden.
+  * a skewed, unreduced cell (b = 4a + (0, 2, 0)): one Ti finds its six
+    images 2 A away, four cells along a; none once the cell is deleted.
+
+Steps are read with "polyhedra info", which never rebuilds: a refresh the
+Builder misses shows as stale geometry.
 
 With --png each case is photographed on white. Exit status 77 (skip)
 without Xvfb, import, python3-pil or the built binaries.
@@ -35,14 +42,39 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "tests"))
 sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
 
+import buildtree  # noqa: E402
 import builder_overlay_test as bo  # noqa: E402
 import harness  # noqa: E402
 from harness import say  # noqa: E402
 
 GUI = ("builder",)
 SRTIO3 = os.path.join(REPO, "tests", "fixtures", "cif", "srtio3.cif")
+CASES = ("co", "si", "srtio3", "skewed")
+#  A valid but unreduced cell: a = 2 along x, b = (8, 2, 0), c = 2 along z.
+#  One Ti; its six nearest images (+-a, +-c, and b - 4a = (0, 2, 0)) are
+#  2 A away, four cells along a.
+SKEWED = """data_skewed
+_cell_length_a 2.0
+_cell_length_b %.6f
+_cell_length_c 2.0
+_cell_angle_alpha 90.0
+_cell_angle_beta 90.0
+_cell_angle_gamma %.6f
+_symmetry_space_group_name_H-M 'P 1'
+loop_
+_symmetry_equiv_pos_as_xyz
+'x,y,z'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+Ti1 Ti 0.5 0.5 0.5
+""" % (math.sqrt(68.0), math.degrees(math.atan2(2.0, 8.0)))
 
 
 def unit(v):
@@ -137,13 +169,13 @@ def shot_lines(args, tag):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    buildtree.add_argument(ap)
     ap.add_argument("--png")
     ap.add_argument("--keep", action="store_true")
-    ap.add_argument("--case", choices=("co", "si", "srtio3"), action="append",
+    ap.add_argument("--case", choices=CASES, action="append",
                     help="run only this structure (repeatable); default all")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = buildtree.find(args.build)
     for tool in ("Xvfb", "import"):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             harness.skip("%s is not installed" % tool)
@@ -153,11 +185,11 @@ def main():
         harness.skip("python3-pil is needed")
     harness.prerequisites(build, ())
     for exe in GUI:
-        if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+        if not os.access(buildtree.exe(os.path.join(build, exe)), os.X_OK):
+            buildtree.missing("%s is not built in %s" % (exe, build))
     import xdisplay
 
-    cases = args.case or ("co", "si", "srtio3")
+    cases = args.case or CASES
     s = harness.Session(build, "polyhedra-" + "-".join(cases), {}, local=True,
                         keep=args.keep)
     png = args.png or os.path.join(s.state, "png")
@@ -177,9 +209,16 @@ def main():
         handle.write(cobalt_hexammine())
     with open(si, "w") as handle:
         handle.write(pyrosilicate())
+    skewed = os.path.join(files, "skewed.cif")
+    with open(skewed, "w") as handle:
+        handle.write(SKEWED)
 
     display = None
     extra = {"ECCE_PANEL_MODE": "detail", "ECCE_TEST_XYZ_UNITS": "angstrom"}
+    if args.png:
+        #  Under Xvfb (llvmpipe) peeling is slow and would fall back; the
+        #  pictures are meant to show the blended faces as on hardware.
+        extra.update({"ECCE_GL_PATH": "hardware", "ECCE_TRANSPARENCY_FALLBACK_MS": "0"})
     try:
         if not s.services(True):
             bo.check(False, "services came up")
@@ -193,7 +232,8 @@ def main():
             text, _ = bo.runScript(s, display, env, wrappers, [], lines, png,
                                    "polyhedra-" + name, extra)
             fails = [l for l in text.splitlines()
-                     if "ECCE_BUILDER_SCRIPT" in l and "FAIL" in l]
+                     if "ECCE_BUILDER_SCRIPT" in l and "=nan" not in l and
+                     ("FAIL" in l or "missing or disabled" in l or "no lattice" in l)]
             bo.check(not fails, "%s: every script line ran %s" % (name, fails))
             return text
 
@@ -206,12 +246,16 @@ def main():
                         "undo", "wait 500", "polyhedra info",
                         "polyhedra centres selection", "select 0", "wait 300", "polyhedra info",
                         "select 1", "wait 300", "polyhedra info",
+                        "emptyclick", "wait 300", "polyhedra info",
+                        "undo", "wait 300", "polyhedra info",
+                        "redo", "wait 300", "polyhedra info",
                         "polyhedra off", "polyhedra info", "quit"])
             on, moved, back = (poly(text, "polyhedra on"), poly(text, "polyhedra info"),
                                poly(text, "polyhedra info", 1))
-            none_sel, co_sel, off = (poly(text, "polyhedra info", 2),
-                                     poly(text, "polyhedra info", 3), poly(text, "polyhedra info", 4))
-            if bo.check(None not in (on, moved, back, none_sel, co_sel, off),
+            none_sel, co_sel = poly(text, "polyhedra info", 2), poly(text, "polyhedra info", 3)
+            cleared, undone, redone, off = (poly(text, "polyhedra info", k) for k in (4, 5, 6, 7))
+            if bo.check(None not in (on, moved, back, none_sel, co_sel, cleared, undone,
+                                     redone, off),
                         "co: every step reported"):
                 bo.check(on[0] == (1, 8, 12), "co: one octahedron, %s" % (on[0],))
                 bo.check(len(on[1]) == 1 and on[1][0][:3] == (1, "Co", 6) and
@@ -226,6 +270,11 @@ def main():
                          "co: centres=selection, nothing selected: %s" % (none_sel[0],))
                 bo.check(co_sel[0] == (1, 8, 12),
                          "co: centres=selection, Co selected: %s" % (co_sel[0],))
+                bo.check(cleared[0] == (0, 0, 0),
+                         "co: a click on empty space clears it: %s" % (cleared[0],))
+                bo.check(undone[0] == (1, 8, 12),
+                         "co: Undo of that click brings it back: %s" % (undone[0],))
+                bo.check(redone[0] == (0, 0, 0), "co: Redo clears it again: %s" % (redone[0],))
                 bo.check(off[0] == (0, 0, 0), "co: off draws none: %s" % (off[0],))
 
         # Pyrosilicate: two corner-sharing tetrahedra.
@@ -250,7 +299,9 @@ def main():
                        + shot_lines(args, "srtio3") +
                        ["polyhedra info",
                         "polyhedra centres Sr", "polyhedra cutoffs Sr=3.0", "wait 300",
-                        "polyhedra info"]
+                        "polyhedra info",
+                        "polyhedra centres Ti", "polyhedra cutoffs Ti=10", "wait 300",
+                        "polyhedra info", "polyhedra cutoffs Ti=nan"]
                        + (["polyhedra centres Ti Sr", "wait 300"] + shot_lines(args, "srtio3-tisr")
                           if args.png else []) +
                        ["polyhedra centres Ti", "polyhedra cutoffs",
@@ -267,7 +318,16 @@ def main():
                      % (m.group(1) if m else None))
             ti, sr, rep = (poly(text, "polyhedra info"), poly(text, "polyhedra info", 1),
                            poly(text, "info", 1))
-            hidden = poly(text, "polyhedra info", 2)
+            big, hidden = poly(text, "polyhedra info", 2), poly(text, "polyhedra info", 3)
+            m = re.search(r"polyhedra cutoffs Ti=nan: (.*)", text)
+            bo.check(m is not None and "FAIL" in m.group(1),
+                     "srtio3: a cut-off of nan is refused: %s" % (m.group(1) if m else None))
+            info = [lines for cmd, lines in steps(text) if cmd == "polyhedra info"]
+            over = [int(x) for l in (info[2] if len(info) > 2 else [])
+                    for x in re.findall(r"oversized=(\d+)", l)]
+            bo.check(big is not None and big[0] == (0, 0, 0) and over == [1],
+                     "srtio3: Ti=10 A is no polyhedron, one shell over 24 ligands: %s %s"
+                     % (big[0] if big else None, over))
             if bo.check(None not in (ti, sr, rep, hidden), "srtio3: every step reported"):
                 per = [x for x in ti[1] if x[1] == "Ti"]
                 bo.check(ti[0] == (8, 64, 96) and len(per) == 8 and
@@ -283,6 +343,22 @@ def main():
                          "srtio3 replicated 2x2x2: 27 octahedra on the block, %s" % (rep[0],))
                 bo.check(hidden[0] == (8, 64, 96),
                          "srtio3 2x2x2, cell hidden: the 8 real Ti only, %s" % (hidden[0],))
+
+        if "skewed" in cases:
+            text = run("skewed", ["wait 3000", "import " + skewed, "wait 2500", "info",
+                                  "polyhedra centres Ti", "polyhedra cutoffs Ti=2.5",
+                                  "polyhedra on", "wait 500", "polyhedra info",
+                                  "panel Periodic Builder", "wait 1500",
+                                  "pbc delete", "wait 1000", "polyhedra info",
+                                  "polyhedra off", "quit"])
+            got, deleted = poly(text, "polyhedra info"), poly(text, "polyhedra info", 1)
+            bo.check(got is not None and got[0] == (1, 8, 12) and got[1] and
+                     got[1][0][2] == 6 and abs(got[1][0][6] - 2.0) < 0.01,
+                     "skewed cell: Ti among its six images 2 A away, an octahedron: %s"
+                     % (got,))
+            bo.check(deleted is not None and deleted[0] == (0, 0, 0),
+                     "skewed: Delete of the cell takes the periodic polyhedron away: %s"
+                     % (deleted,))
 
     finally:
         if display:

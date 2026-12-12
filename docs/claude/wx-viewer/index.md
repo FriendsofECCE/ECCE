@@ -9,7 +9,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 ## Entries
 
-- [Coordination polyhedra (#1432): rebuilt with the cell images; periodic centres use the cut-off; sync Display panel controls before a script uses them](coordination-polyhedra-1432.md)
+- [Coordination polyhedra (#1432): rebuilt with the cell images plus five paths that skip them; the info hook must not rebuild; periodic search in a reduced basis](coordination-polyhedra-1432.md)
 - [A list cell longer than its column is fitted with a "+n" tail (#1418)](list-cell-fitted-to-its-column.md)
 - [ChemDisplay's cached SoSF members are not initialised; one compared before it was set left the Cartoon cylinder NULL (#1427)](chemdisplay-cached-fields-must-be-initialised-1427.md)
 - [m_atomHighLight is not what the view draws: every write to it must end in publishSelection() or selectCommand() (#1359)](highlight-is-not-the-drawn-selection-1359.md)

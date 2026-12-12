@@ -40,6 +40,9 @@ public:
   /// One scripted control: "style ...", "slider ...", etc. (BuilderDisplayHooks.C).
   bool script(const std::vector<std::string>& w, std::string& err);
   std::string info();
+  /// Re-read the polyhedra controls from the preferences (another tab
+  /// may have changed them).
+  void syncPolyhedra();
 
 private:
   class Swatch;
@@ -56,7 +59,6 @@ private:
   void applyToggle(int id, bool on);
   void applyAtomLabel(int index);
   void applyReset();
-  void syncPolyhedra();
   void applyPolyhedra();
   void surfaces();
 

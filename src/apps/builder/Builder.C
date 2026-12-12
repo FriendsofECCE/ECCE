@@ -3281,6 +3281,8 @@ void Builder::quitMenuItemClickCB( wxCommandEvent& event )
 void Builder::OnUndoClick( wxCommandEvent& event )
 {
    getCM()->undo();
+   // Undoing a selection command restores the selection without an event.
+   refreshSelectionPolyhedra();
 
    // Make camera view all after execute.
    if (isAutoCenter()) {
@@ -3302,6 +3304,7 @@ void Builder::OnRedoClick( wxCommandEvent& event )
 
    try {
       getCM()->redo();
+      refreshSelectionPolyhedra();
       // Make camera view all after execute.
       if (isAutoCenter()) {
          center();
@@ -3574,10 +3577,13 @@ void Builder::eventMCB(const Event& event)
    else if (name == "StepChange") {
      updateForAnyEdit();
    }
+   else if (name == "PolyhedraChanged") {
+     // Settings are process-wide: every tab redraws with them.
+     polyhedraSettingsChanged();
+   }
    else if (name == "SelectionChanged") {
       setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
-      if (CoordPolyhedra::settings().show && CoordPolyhedra::usesSelection())
-        getSG()->updatePolyhedra();
+      refreshSelectionPolyhedra();
       if (p_constraintsDialog && p_constraintsDialog->IsShown())
         p_constraintsDialog->refresh();
    }
@@ -5896,6 +5902,8 @@ void Builder::doSaveThumb()
     //  The corner texts ("5 atoms") are part of the viewer's scene graph.
     const bool hadText = p_viewer->textLabelsShown();
     p_viewer->showTextLabels(false);
+    //  A thumbnail identifies the structure; polyhedra would hide it.
+    getSG()->setPolyhedraEnabled(false);
     //  64 px at 100 %.  On a scaled display twice the button's physical
     //  size: the button shrinks it with a smoothing filter, which gives
     //  clean edges on the atoms and sticks of the small picture.
@@ -5905,6 +5913,7 @@ void Builder::doSaveThumb()
                               tpx, tpx))
       showMessage(VizRender::msg(), true);
     p_viewer->showTextLabels(hadText);
+    getSG()->setPolyhedraEnabled(true);
     // turn labels back on
     cmd.undo();
   }

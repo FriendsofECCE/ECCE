@@ -184,16 +184,19 @@ keep their display style.
   An element without one uses 1.25 times the sum of its covalent radius and
   that of oxygen. An entry that cannot be read turns red and is not used.
 - A centre with fewer than four coordinating atoms gets no polyhedron; four or
-  more in one plane (square-planar ML4) are drawn as a single face.
+  more in one plane (square-planar ML4) are drawn as a single face. More than
+  24 within the cut-off is not a coordination shell, and no polyhedron is
+  drawn for that centre.
 - With the unit cell shown, a centre on a face, edge or corner of the cell is
   drawn at the equivalent positions too, as the cell's boundary atoms are;
   after Replicate the polyhedra follow the replicated block.
 - The polyhedra follow every change of the atoms: editing, geometry trace
-  steps and normal mode animation. They cannot be selected and are not part
-  of the structure that is saved or exported.
+  steps and normal mode animation. They cannot be selected, are not part
+  of the structure that is saved or exported, and are left out of the
+  calculation's thumbnail picture.
 
-The settings are remembered the next time you start ECCE and apply to every
-Builder and Viewer.
+The settings are remembered the next time you start ECCE, and a change applies
+at once to every open Builder and Viewer.
 
 **Reset to defaults** returns the style, background and surface colors,
 opacity, surface type, cell and polyhedra settings to their original values.

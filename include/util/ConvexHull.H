@@ -1,6 +1,6 @@
-// Convex hull of a handful of points, for coordination polyhedra (#1432).
-// Brute force over point triples: coordination numbers are 4-12, where
-// O(n^4) is a few thousand operations and needs no robust predicates.
+// Convex hull of a handful of points, for coordination polyhedra (#1432):
+// a triangulated hull (incremental, O(n^2)) whose near-coplanar neighbours
+// are then merged, so the faces always close into one surface.
 #ifndef CONVEXHULL_H
 #define CONVEXHULL_H
 
@@ -13,7 +13,7 @@ typedef std::array<double, 3> Point;
 
 /// Faces of the hull of `pts`, each a polygon of indices into `pts`,
 /// counter-clockwise seen from outside. Coplanar facets are merged into one
-/// polygon; a point within `tol` (Angstrom) of a face plane is on it.
+/// polygon when all their vertices lie within `tol` (Angstrom) of one plane.
 /// All points in one plane give a single face; collinear points, or fewer
 /// than three, give none.
 std::vector<std::vector<int>> faces(const std::vector<Point>& pts,

@@ -223,13 +223,18 @@ void DisplayPanel::build()
     // Only an edit applies on leaving the field: focus also leaves while
     // the window is being destroyed.
     t->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& e) {
+      e.Skip();
+      wxWindow *top = wxGetTopLevelParent(this);
+      if (p_building || IsBeingDeleted() || (top && top->IsBeingDeleted())) return;
       bool show;
       std::string centres, cutoffs;
       SurfaceStyle::polyhedra(show, centres, cutoffs);
-      if (!p_building && (p_polyCentres->GetValue().ToStdString() != centres ||
-                          p_polyCutoffs->GetValue().ToStdString() != cutoffs))
+      std::map<std::string, double> m;
+      const std::string typed = p_polyCutoffs->GetValue().ToStdString();
+      const std::string cut = CoordPolyhedra::parseCutoffs(typed, m)
+                            ? CoordPolyhedra::cutoffsText(m) : typed;
+      if (p_polyCentres->GetValue().ToStdString() != centres || cut != cutoffs)
         applyPolyhedra();
-      e.Skip();
     });
   }
   g->Add(new wxStaticText(this, wxID_ANY, "Centres"), 0, wxALIGN_CENTER_VERTICAL);
@@ -510,6 +515,8 @@ bool DisplayPanel::script(const std::vector<std::string>& w, std::string& err)
   } else if (c == "axes") {
     applyToggle(ViewerEvtHandler::ID_SHOW_AXES, on());
   } else if (c == "polyhedra" && w.size() >= 2) {
+    // Another tab may have changed the fields this one has not re-read.
+    syncPolyhedra();
     std::string rest;
     for (size_t i = 2; i < w.size(); i++) rest += (i > 2 ? " " : "") + w[i];
     if (w[1] == "on" || w[1] == "off") {

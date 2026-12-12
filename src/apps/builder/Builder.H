@@ -741,6 +741,10 @@ class Builder: public BuilderGUI,
       bool traceFrame(int index);
       void createDisplayPanel();
       void showDisplayPanel();
+      // Coordination polyhedra (#1432), BuilderDisplayHooks.C.
+      void refreshSelectionPolyhedra();
+      void polyhedraSettingsChanged();
+      void applyPolyhedraTransparency();
       bool displayCommand(SceneScript& s, const vector<string>& w,
                           const string& outdir);
       bool shotHookCommand(SceneScript& s, const vector<string>& w,
