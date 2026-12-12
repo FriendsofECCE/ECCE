@@ -826,7 +826,7 @@ void SGFragment::getAtomsFromNWChemString(string selection, vector<int> &atomsLi
       StringTokenizer intrvl_tokenizer(res_tokens[i], "-");
       vector<string> intrvl = intrvl_tokenizer.tokenize("-");
       int ibeg, iend;
-      bool lbeg, lend;
+      bool lbeg = false, lend = false;
       if (intrvl.size() == 2) {
         lbeg = StringConverter::toInt(intrvl[0], ibeg);
         lend = StringConverter::toInt(intrvl[1], iend);

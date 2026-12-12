@@ -57,7 +57,7 @@ WxMeasurePrompt::WxMeasurePrompt(wxWindow *parent,
 
     // Set some things based on the type
     wxString message,tglmsg, tip;
-    double min, max;
+    double min = 0.0, max = 0.0;
     if (type == DISTANCE) {
        SetTitle("Edit Distance");
        message = "Enter new distance.  Second atom selected will move.";

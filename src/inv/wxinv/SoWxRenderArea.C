@@ -894,10 +894,11 @@ void SoWxRenderArea::scheduleRedraw()
 {
   if (isAutoRedraw())
     p_sceneMgr->scheduleRedraw();
-  else
+  else {
     //    redraw();
     Refresh(false);
-    Update();
+  }
+  Update();
 }
 
 

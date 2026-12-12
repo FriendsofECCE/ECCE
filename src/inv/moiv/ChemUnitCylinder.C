@@ -1035,6 +1035,7 @@ generateRoundCapVerticesArray(int numSections, int numSides,
     dRadius[2] = 1.0;
     dRadius[1] = cos(M_PI / 6.0);
     dRadius[0] = cos(M_PI / 3.0);
+    innerRadius = dRadius[0];
 
     for (section = numSections - 1; section > 0; --section) {
 

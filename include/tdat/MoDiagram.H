@@ -222,10 +222,9 @@ struct MoLevel
    int            coreAtom;
    int            coreSide;
 
-   MoLevel() : energy(0.0), occupancy(0.0), degeneracy(0),
-               occupancyBeta(-1.0),
-               shareLeft(-1.0), shareRight(-1.0), shell(-1), slot(-1),
-               tabulated(0.0), character(UNKNOWN), pairing(-1),
+   MoLevel() : energy(0.0), shareLeft(-1.0), shareRight(-1.0),
+               shell(-1), slot(-1), tabulated(0.0), character(UNKNOWN),
+               pairing(-1), occupancy(0.0), degeneracy(0), occupancyBeta(-1.0),
                model(false), clipped(false), hasCalc(false), calcEnergy(0.0), calcOverlap(0.0),
                calcOccupancy(0.0), calcOccupancyBeta(-1.0), calcDegeneracy(0), nearMerged(false),
                coreAtom(-1), coreSide(0) {}
@@ -332,8 +331,9 @@ struct MoColumn
    /** Virtuals folded away at the top, counted the same way. */
    int    hiddenAboveCount;
 
-   MoColumn() : fromHalves(false), hiddenCount(0), hiddenMaxEnergy(0.0),
-               hiddenSemicoreCount(0), hiddenAboveCount(0), sketchView(0), sketchNormal(2) {}
+   MoColumn() : fromHalves(false), sketchView(0), sketchNormal(2),
+               hiddenCount(0), hiddenMaxEnergy(0.0), hiddenSemicoreCount(0),
+               hiddenAboveCount(0) {}
 };
 
 

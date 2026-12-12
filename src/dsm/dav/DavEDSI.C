@@ -2071,7 +2071,7 @@ bool DavEDSI::moveResource(EcceURL& targetURL, EDSIOverwrite overwrite)
   p_EcceDAVClient->url(p_url);
   m_msgStack.clear();
   EcceURL localTargetURL = targetURL;
-  int istatus;
+  int istatus = EcceDAVStatus::INTERNAL_SERVER_ERROR;
   string message;
 
   switch (overwrite) {
@@ -2100,6 +2100,8 @@ bool DavEDSI::moveResource(EcceURL& targetURL, EDSIOverwrite overwrite)
       istatus = p_EcceDAVClient->move(localTargetURL);
       break;
     }
+    default:
+      break;
   }
   p_EcceDAVClient->url(localTargetURL);  
 
@@ -2125,7 +2127,7 @@ bool DavEDSI::copyResource(EcceURL& targetURL, EDSIOverwrite overwrite)
   initProgress();
   EcceURL localTargetURL = targetURL;
   p_EcceDAVClient->url(p_url);
-  int status;
+  int status = EcceDAVStatus::INTERNAL_SERVER_ERROR;
   string message;
 
   switch (overwrite) {
@@ -2136,7 +2138,7 @@ bool DavEDSI::copyResource(EcceURL& targetURL, EDSIOverwrite overwrite)
     case NO:  {
       p_EcceDAVClient->url(localTargetURL);
       if (resourceExists())
-        message = "overwrite condition = NO";
+        status = EcceDAVStatus::PRECONDITION_FAILED;
       else {
         p_EcceDAVClient->url(p_url);
         status = p_EcceDAVClient->copy(localTargetURL);
@@ -2155,6 +2157,8 @@ bool DavEDSI::copyResource(EcceURL& targetURL, EDSIOverwrite overwrite)
       status = p_EcceDAVClient->copy(localTargetURL);
       break;
     }
+    default:
+      break;
   }
   if ( status != EcceDAVStatus::NO_CONTENT  && status != EcceDAVStatus::CREATED)
   {

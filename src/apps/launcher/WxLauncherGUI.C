@@ -243,7 +243,8 @@ void WxLauncherGUI::CreateControls()
     itemFlexGridSizer10->Add(itemStaticText12, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 3);
 
     ewxStaticText* itemStaticText13 = new ewxStaticText( itemPanel5, ID_STATIC_WXLAUNCHER_NOMACHINE, _("(None available)"), wxDefaultPosition, wxDefaultSize, wxALIGN_CENTRE );
-    itemStaticText13->SetFont(wxFont(10, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText13->SetFont(wxFont(wxFontInfo(10).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemStaticText13->Show(false);
     itemBoxSizer6->Add(itemStaticText13, 0, wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
@@ -332,7 +333,8 @@ void WxLauncherGUI::CreateControls()
 
     ewxStaticText* itemStaticText33 = new ewxStaticText( itemPanel30, wxID_STATIC, _("*"), wxDefaultPosition, FromDIP(wxSize(7, -1)), 0 );
     itemStaticText33->SetForegroundColour(ewxThemeColours::statusText(ewxThemeColours::BAD));
-    itemStaticText33->SetFont(wxFont(14, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText33->SetFont(wxFont(wxFontInfo(14).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemFlexGridSizer31->Add(itemStaticText33, 0, wxALIGN_LEFT|wxALIGN_CENTER_VERTICAL, 5);
 
     ewxTextCtrl* itemTextCtrl34 = new ewxTextCtrl( itemPanel30, ID_TEXTCTRL_WXLAUNCHER_ALLOCACCT, _T(""), wxDefaultPosition, FromDIP(wxSize(100, -1)), wxTE_PROCESS_ENTER );
@@ -563,7 +565,8 @@ void WxLauncherGUI::CreateControls()
 
     ewxStaticText* itemStaticText92 = new ewxStaticText( itemPanel89, ID_STATIC_WXLAUNCHER_USERNAMEREQUIRED, _("*"), wxDefaultPosition, FromDIP(wxSize(7, -1)), 0 );
     itemStaticText92->SetForegroundColour(ewxThemeColours::statusText(ewxThemeColours::BAD));
-    itemStaticText92->SetFont(wxFont(14, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText92->SetFont(wxFont(wxFontInfo(14).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemFlexGridSizer90->Add(itemStaticText92, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
 
     ewxTextCtrl* itemTextCtrl93 = new ewxTextCtrl( itemPanel89, ID_TEXTCTRL_WXLAUNCHER_USERNAME, _T(""), wxDefaultPosition, FromDIP(wxSize(100, -1)), wxTE_PROCESS_ENTER );
@@ -581,7 +584,8 @@ void WxLauncherGUI::CreateControls()
 
     ewxStaticText* itemStaticText97 = new ewxStaticText( itemPanel94, wxID_STATIC, _("*"), wxDefaultPosition, FromDIP(wxSize(7, -1)), 0 );
     itemStaticText97->SetForegroundColour(ewxThemeColours::statusText(ewxThemeColours::BAD));
-    itemStaticText97->SetFont(wxFont(14, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText97->SetFont(wxFont(wxFontInfo(14).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemFlexGridSizer95->Add(itemStaticText97, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
 
     ewxTextCtrl* itemTextCtrl98 = new ewxTextCtrl( itemPanel94, ID_TEXTCTRL_WXLAUNCHER_PASSWORD1, _T(""), wxDefaultPosition, FromDIP(wxSize(100, -1)), wxTE_PROCESS_ENTER|wxTE_PASSWORD );
@@ -633,7 +637,8 @@ void WxLauncherGUI::CreateControls()
 
     ewxStaticText* itemStaticText117 = new ewxStaticText( itemPanel114, wxID_STATIC, _("*"), wxDefaultPosition, FromDIP(wxSize(7, -1)), 0 );
     itemStaticText117->SetForegroundColour(ewxThemeColours::statusText(ewxThemeColours::BAD));
-    itemStaticText117->SetFont(wxFont(14, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText117->SetFont(wxFont(wxFontInfo(14).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemFlexGridSizer115->Add(itemStaticText117, 0, wxALIGN_CENTER_HORIZONTAL|wxALIGN_CENTER_VERTICAL, 5);
 
     ewxTextCtrl* itemTextCtrl118 = new ewxTextCtrl( itemPanel114, ID_TEXTCTRL_WXLAUNCHER_CALCDIR, _T(""), wxDefaultPosition, FromDIP(wxSize(350, -1)), wxTE_PROCESS_ENTER );
@@ -665,7 +670,8 @@ void WxLauncherGUI::CreateControls()
 
     ewxStaticText* itemStaticText126 = new ewxStaticText( itemPanel3, ID_STATICTEXT, _("*"), wxDefaultPosition, wxDefaultSize, 0 );
     itemStaticText126->SetForegroundColour(ewxThemeColours::statusText(ewxThemeColours::BAD));
-    itemStaticText126->SetFont(wxFont(14, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText126->SetFont(wxFont(wxFontInfo(14).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemBoxSizer124->Add(itemStaticText126, 0, wxALIGN_CENTER_VERTICAL|wxALL, 3);
 
     ewxStaticText* itemStaticText127 = new ewxStaticText( itemPanel3, ID_STATIC_WXLAUNCHER_REQUIREDFIELDSKEY, _("Required value"), wxDefaultPosition, wxDefaultSize, 0 );

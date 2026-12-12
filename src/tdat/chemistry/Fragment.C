@@ -608,7 +608,7 @@ void Fragment::absorb(Fragment& tmpfrag,
     Residue* oldres = tmpfrag.findResidue(0);
     Residue* curres;
     Residue* fragres = findResidue(newresidx);
-    char chainID,oldchainID;
+    char chainID = ' ', oldchainID = oldres->chain();
     editResidueMode(true,newresidx);
     fragres->name(oldres->name().c_str());
     fragres->couplingInfo(oldres->couplingInfo());
@@ -6405,7 +6405,7 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
   bool numbers = false;
   bool has_indexes = false;
   bool error = false;
-  int atomNum, atmCnt, ijunk1;
+  int atomNum, atmCnt = 0, ijunk1;
   int numBonds=0;
   int offset = numAtoms();
   int fragmentOffset = 0;
@@ -7441,7 +7441,7 @@ int Fragment::insertResidue(TAtm* atom)
 {
   if (atom != (TAtm*)0) {
     Residue* residue = findResidue((const TAtm*)atom);
-    int ires;
+    int ires = -1;
 //
 // find index of residue containing atom
 //
@@ -7452,6 +7452,7 @@ int Fragment::insertResidue(TAtm* atom)
         break;
       } else it++;
     }
+    if (ires < 0) return insertResidue(NULL);
 //
 // Get data from residues ires and the residue after ires.
 //
@@ -7578,7 +7579,7 @@ int Fragment::prependResidue(TAtm* atom)
 {
   if (atom != (TAtm*)0) {
     Residue* residue = findResidue((const TAtm*)atom);
-    int ires;
+    int ires = -1;
 //
 // find index of residue containing atom
 //
@@ -7589,6 +7590,7 @@ int Fragment::prependResidue(TAtm* atom)
         break;
       } else it++;
     }
+    if (ires < 0) return prependResidue(NULL);
 //
 // Get data from residues ires and the residue before ires.
 //
@@ -8004,7 +8006,7 @@ Fragment* Fragment::clipFragment(vector<int> atoms)
     if (this->numResidues() > 0) {
       Residue* oldres = (Residue*)0;
       Residue* curres;
-      Residue* bufres;
+      Residue* bufres = NULL;
       for (idx = 0; idx < numCopyAtoms; idx++) {
         curres = this->atomRef(buftofrag[idx])->getResidue();
         if (curres != oldres) {

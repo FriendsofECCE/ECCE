@@ -186,7 +186,7 @@ if (cdp->displayStyle.getValue() != ChemDisplayParam::DISPLAY_STICK) { \
 bool renderFrom, renderTo; \
 ADJUST_CYLINDER(from,renderFrom);\
 ADJUST_CYLINDER(to,renderTo); \
-float radFrom, radTo; \
+float radFrom = 0.0f, radTo = 0.0f; \
 float dirlength,t1,t2; \
 SbVec3f dir; \
 int localAtomIndex; \
@@ -2764,7 +2764,7 @@ generateCylinderOV
 	SbVec3f 	coords1, coords2;
 	SbBool		genTexCoords;
 	SoPrimitiveVertex					pv;
-	const SoTextureCoordinateElement	*tce;
+	const SoTextureCoordinateElement	*tce = nullptr;
 
 	SoState *state = action->getState();
 	ChemBaseData *chemData = ChemBaseDataElement::get(state);
@@ -2783,6 +2783,8 @@ generateCylinderOV
 			break;
 		case SoTextureCoordinateElement::FUNCTION:
 			genTexCoords = FALSE;
+			break;
+		default:
 			break;
 	}
 
@@ -2834,7 +2836,7 @@ generateCylinderBB
 	SbVec3f 	coords1, coords2;
 	SbBool		genTexCoords;
 	SoPrimitiveVertex					pv;
-	const SoTextureCoordinateElement	*tce;
+	const SoTextureCoordinateElement	*tce = nullptr;
 
 	SoState *state = action->getState();
 	ChemBaseData *chemData = ChemBaseDataElement::get(state);
@@ -2853,6 +2855,8 @@ generateCylinderBB
 			break;
 		case SoTextureCoordinateElement::FUNCTION:
 			genTexCoords = FALSE;
+			break;
+		default:
 			break;
 	}
 
@@ -2904,7 +2908,7 @@ generateCylinderBI
 	SbVec3f 	coords1, coords2;
 	SbBool		genTexCoords;
 	SoPrimitiveVertex					pv;
-	const SoTextureCoordinateElement	*tce;
+	const SoTextureCoordinateElement	*tce = nullptr;
 
 	SoState *state = action->getState();
 	ChemBaseData *chemData = ChemBaseDataElement::get(state);
@@ -2923,6 +2927,8 @@ generateCylinderBI
 			break;
 		case SoTextureCoordinateElement::FUNCTION:
 			genTexCoords = FALSE;
+			break;
+		default:
 			break;
 	}
 
@@ -2974,7 +2980,7 @@ generateCylinderBAAA
 	SbVec3f 	coords1, coords2;
 	SbBool		genTexCoords;
 	SoPrimitiveVertex					pv;
-	const SoTextureCoordinateElement	*tce;
+	const SoTextureCoordinateElement	*tce = nullptr;
 
 	SoState *state = action->getState();
 	ChemBaseData *chemData = ChemBaseDataElement::get(state);
@@ -2992,6 +2998,8 @@ generateCylinderBAAA
 			break;
 		case SoTextureCoordinateElement::FUNCTION:
 			genTexCoords = FALSE;
+			break;
+		default:
 			break;
 	}
 
@@ -3046,7 +3054,7 @@ generateCylinderBAAI
 	SbVec3f 	coords1, coords2;
 	SbBool		genTexCoords;
 	SoPrimitiveVertex					pv;
-	const SoTextureCoordinateElement	*tce;
+	const SoTextureCoordinateElement	*tce = nullptr;
 
 	SoState *state = action->getState();
 	ChemBaseData *chemData = ChemBaseDataElement::get(state);
@@ -3064,6 +3072,8 @@ generateCylinderBAAI
 			break;
 		case SoTextureCoordinateElement::FUNCTION:
 			genTexCoords = FALSE;
+			break;
+		default:
 			break;
 	}
 
@@ -3118,7 +3128,7 @@ generateCylinderBHAA
 	SbVec3f 	coords1, coords2;
 	SbBool		genTexCoords;
 	SoPrimitiveVertex					pv;
-	const SoTextureCoordinateElement	*tce;
+	const SoTextureCoordinateElement	*tce = nullptr;
 
 	SoState *state = action->getState();
 	ChemBaseData *chemData = ChemBaseDataElement::get(state);
@@ -3136,6 +3146,8 @@ generateCylinderBHAA
 			break;
 		case SoTextureCoordinateElement::FUNCTION:
 			genTexCoords = FALSE;
+			break;
+		default:
 			break;
 	}
 
@@ -3190,7 +3202,7 @@ generateCylinderBHAI
 	SbVec3f 	coords1, coords2;
 	SbBool		genTexCoords;
 	SoPrimitiveVertex					pv;
-	const SoTextureCoordinateElement	*tce;
+	const SoTextureCoordinateElement	*tce = nullptr;
 
 	SoState *state = action->getState();
 	ChemBaseData *chemData = ChemBaseDataElement::get(state);
@@ -3208,6 +3220,8 @@ generateCylinderBHAI
 			break;
 		case SoTextureCoordinateElement::FUNCTION:
 			genTexCoords = FALSE;
+			break;
+		default:
 			break;
 	}
 

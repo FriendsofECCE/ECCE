@@ -3966,7 +3966,7 @@ ChemDisplay::generateAtomsAsSpheres(SoAction *action)
 printf ("In ChemDisplay::generateAtomsAsSpheres\n");
 #endif
 	int32_t	i;
-	float	rad;
+	float	rad = 0.0f;
 	float	radScaleFactor;
 	SbVec3f vec;
 	SbVec3f	sphereCoords;
@@ -3976,7 +3976,7 @@ printf ("In ChemDisplay::generateAtomsAsSpheres\n");
 	SbVec4f tex;
 	SbBool	genTexCoords;
 	SoPrimitiveVertex	pv;
-	const SoTextureCoordinateElement	*tce;
+	const SoTextureCoordinateElement	*tce = nullptr;
 
 	SoState *state = action->getState();
 
@@ -4004,6 +4004,8 @@ printf ("In ChemDisplay::generateAtomsAsSpheres\n");
 			break;
 		case SoTextureCoordinateElement::FUNCTION:
 			genTexCoords = FALSE;
+			break;
+		default:
 			break;
 	}
 

@@ -878,7 +878,8 @@ void PovrayCmd::addVectors(ostream& ostr, SoNode *top)
 
     SoCylinder *cylinder;
     node = findFirst(top,SoCylinder::getClassTypeId());
-    if (node) cylinder = (SoCylinder *)node;
+    if (!node) continue;
+    cylinder = (SoCylinder *)node;
     SoSFFloat value;
     value = cylinder->height;
     float vlen = value.getValue();
@@ -887,7 +888,8 @@ void PovrayCmd::addVectors(ostream& ostr, SoNode *top)
 
     SoCone *cone;
     node = findFirst(top,SoCone::getClassTypeId());
-    if (node) cone = (SoCone *)node;
+    if (!node) continue;
+    cone = (SoCone *)node;
     value = cone->height;
     float clen = value.getValue();
     value = cone->bottomRadius;

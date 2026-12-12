@@ -431,11 +431,11 @@ void ewxPlotCtrl::OnClick( wxPlotCtrlEvent &event )
   event.Skip();
 
   wxPlotCtrl *plotCtrl = this;
-  wxPlotData *curve;
+  wxPlotData *curve = NULL;
   double mouseX = event.GetX(),
          mouseY = event.GetY();
-  int closestCurveDataIndex;
-  int closestCurveIndex;
+  int closestCurveDataIndex = -1;
+  int closestCurveIndex = event.GetCurveIndex();
 
   if (event.GetCurveIndex() != -1) {
     // User clicked directly on a point.

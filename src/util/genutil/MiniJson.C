@@ -147,10 +147,10 @@ private:
         case 'r': out += '\r'; break;
         case 't': out += '\t'; break;
         case 'u': {
-          unsigned long cp;
+          unsigned long cp = 0;
           if (!hex4(cp)) return false;
           if (cp >= 0xD800 && cp < 0xDC00) {
-            unsigned long lo;
+            unsigned long lo = 0;
             if (s.compare(i, 2, "\\u") != 0)
               return bad("lone surrogate");
             i += 2;

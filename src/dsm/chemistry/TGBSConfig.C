@@ -226,7 +226,7 @@ TGBSConfig::~TGBSConfig()
 *******************************************************************/
 TGBSConfig::ConfigType TGBSConfig::strToConfigType(string ct)
 {
-  TGBSConfig::ConfigType configType;
+  TGBSConfig::ConfigType configType = TGBSConfig::UnknownConfigType;
   if (ct == "simple")
     configType = TGBSConfig::simple;
   else if (ct == "element")

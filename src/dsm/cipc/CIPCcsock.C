@@ -418,36 +418,35 @@ long csocket_send(
  *       string.
  */
 {
-  long  rval,
-        offset;
-  if (s)
+  long rval;
+  long offset = 0;
+  if (!s)
+    return -1;
+
+  if (nbytes < 0)
   {
-    if (nbytes < 0)
-    {
-      if (!buff)
-        return 0;   /* no message to send */
+    if (!buff)
+      return 0;   /* no message to send */
 
-      /* Save string length + null terminator */
-      nbytes = strlen((const char *) buff) + 1;
-    }
+    /* Save string length + null terminator */
+    nbytes = strlen((const char *) buff) + 1;
+  }
 
-    offset = 0;
-    while (offset != nbytes)
+  while (offset != nbytes)
+  {
+    rval = send(
+      s->sock_,
+      (const char *) buff + offset,
+      nbytes - offset,
+      SEND_FLAGS);
+    if (rval == -1)
     {
-      rval = send(
-        s->sock_,
-        (const char *) buff + offset,
-        nbytes - offset,
-        SEND_FLAGS);
-        if (rval == -1)
-        {
 #ifdef DEBUG
-          fprintf(stderr, "csocket_send(): error returned from send()\n");
+      fprintf(stderr, "csocket_send(): error returned from send()\n");
 #endif
-          return rval; 
-        }
-        offset += rval;
-     }
+      return rval;
+    }
+    offset += rval;
   }
 
   return offset;

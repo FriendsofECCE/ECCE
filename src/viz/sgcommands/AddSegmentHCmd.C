@@ -24,6 +24,7 @@ using namespace ecce;
 #include <cmath>
 #include <set>
 #include <array>
+#include <cstdlib>
 
 #include "viz/AddSegmentHCmd.H"
 #include "viz/SGFragment.H"
@@ -269,7 +270,7 @@ bool AddSegmentHCmd::execute()
     for (;segptr != NULL; segptr = strtok(NULL, ":\n")) {
       segfactory.addEDSI(segptr);
     }
-    delete [] sdirect;
+    std::free(sdirect);
 
     // Scan through all residues
     int nresidues = frag->numResidues();
@@ -315,7 +316,7 @@ bool AddSegmentHCmd::execute()
 
           vector<int> sngbr;
           vector<bool> sused;
-          int idihedral;
+          int idihedral = 0;
           for (int k=0; k<nsatom; k++) {
             if (rname == snames[k]) {
 
