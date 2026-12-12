@@ -226,6 +226,9 @@ def main():
                 say("    %s: %d pixels turned dark" % (what, n))
                 check(n > MINDARK, "%s: residue labels are dark on white: %d pixels" % (what, n))
         placed = labelSets(text)
+        traces = [l for l in text.splitlines() if "ECCE_RESIDUE_LABELS:" in l]
+        say("    %d trace lines, %d with labels; first: %s"
+            % (len(traces), len(placed), traces[0][:160] if traces else "-"))
         check(placed, "the residue labels were traced")
         water, clash = [], []
         for what, labels in placed:
