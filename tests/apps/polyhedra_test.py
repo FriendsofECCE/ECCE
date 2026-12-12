@@ -508,14 +508,16 @@ def main():
             with open(needle, "w") as handle:
                 handle.write(cif(0.001, 0.001, 30.0, [("O1", "O", 0.5, 0.5, 0.0),
                                                       ("Ti1", "Ti", 0.5, 0.5, 0.5)]))
-            # And an O just beyond 10 A along c (z + 0.0000040): every one
-            # of its images lies outside the sphere, however many the short
-            # axes allow (4e8 by a box bound per axis).
-            for name, oz in (("needle", 0.0), ("grazing", 0.8333334)):
+            # And a 40 A needle with an O exactly 10 A along c and half a
+            # cell off on both short axes: every one of its images is just
+            # outside the sphere, however many the short axes allow (4e8
+            # with a bound per axis).
+            for name, c, atoms in (
+                    ("needle", 30.0, [("O1", "O", 0.0, 0.0, 0.0), ("Ti1", "Ti", 0.5, 0.5, 0.5)]),
+                    ("grazing", 40.0, [("O1", "O", 0.5, 0.5, 0.25), ("Ti1", "Ti", 0.0, 0.0, 0.0)])):
                 path = os.path.join(files, name + ".cif")
                 with open(path, "w") as handle:
-                    handle.write(cif(0.001, 0.001, 30.0, [("O1", "O", 0.0, 0.0, oz),
-                                                          ("Ti1", "Ti", 0.5, 0.5, 0.5)]))
+                    handle.write(cif(0.001, 0.001, c, atoms))
                 text = run(name, ["wait 3000", "import " + path, "wait 2500",
                                   "polyhedra centres Ti", "polyhedra cutoffs Ti=10",
                                   "polyhedra on", "wait 300", "polyhedra info",
