@@ -241,6 +241,10 @@ class CalcEd: public CalcEdGUI,
     void refreshAllFields();
     void refreshChemSysFields();
     void refreshChemSysThumb();
+    //  "stored=<yes|no|empty> shown=<thumbnail|icon> size=<w>x<h> ink=<n>":
+    //  what the Chemical System box draws, for the check that it is a picture
+    //  of the structure and not a blank square (#1421).
+    std::string chemSysThumbInfo();
     void refreshBasisSetFields();
     void refreshDetailsFields();
 

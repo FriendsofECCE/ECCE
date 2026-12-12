@@ -383,6 +383,8 @@ void CalcEd::runCalcEdScript(const string& file)
         fprintf(stderr, "CALCED: symmetry box=%d stored=%d note=%s\n",
                 useSymmetryBox() ? 1 : 0, getUseSymmetry() ? 1 : 0,
                 oneLine(std::string(p_notes->GetLabel().ToUTF8().data())).c_str());
+      } else if (w[0] == "thumbinfo") {
+        fprintf(stderr, "CALCED: thumbinfo %s\n", chemSysThumbInfo().c_str());
       } else if (w[0] == "notes") {
         //  The Notes panel as the user sees it: whether it shows at all and
         //  what it says.  "constraints" reports the same panel, but only as

@@ -4904,6 +4904,32 @@ void CalcEd::refreshChemSysThumb()
 }
 
 
+std::string CalcEd::chemSysThumbInfo()
+{
+  string stored = "no";
+  if (p_iCalc) {
+    SFile *t = TempStorage::getTempFile();
+    if (p_iCalc->getThumbnail(t)) stored = t->size() > 0 ? "yes" : "empty";
+    t->remove();
+    delete t;
+  }
+  const wxBitmap& shown = p_builderTool ? p_builderTool->thumbnail() : wxNullBitmap;
+  if (!shown.IsOk()) return "stored=" + stored + " shown=icon size=0x0 ink=0";
+  const wxImage img = shown.ConvertToImage();
+  const unsigned char *d = img.GetData();
+  //  Ink: pixels that differ from the corner, i.e. anything drawn on the
+  //  background.  A blank square has none.
+  long ink = 0;
+  const int n = img.GetWidth() * img.GetHeight();
+  for (int i = 0; i < n; ++i)
+    if (abs(d[3 * i] - d[0]) > 12 || abs(d[3 * i + 1] - d[1]) > 12 ||
+        abs(d[3 * i + 2] - d[2]) > 12) ink++;
+  char buf[64];
+  snprintf(buf, sizeof buf, " size=%dx%d ink=%ld", img.GetWidth(), img.GetHeight(), ink);
+  return "stored=" + stored + " shown=thumbnail" + buf;
+}
+
+
 void CalcEd::refreshBasisSetFields()
 {
   bool hasFullFragment(p_fullFrag);

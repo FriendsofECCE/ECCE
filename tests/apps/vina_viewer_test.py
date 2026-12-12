@@ -179,6 +179,10 @@ def main():
                     time.sleep(1)
                 check("ES.Runtype.Vina.BoxAuto=" in landed,
                       "the run type dialog's values reached the editor: " + landed)
+                # #1421: the Chemical System box must show the structure, not
+                # a blank square.
+                thumb = ask(cmdfile, logpath, proc, "thumbinfo", asked) or ""
+                say("    chemsys thumbnail: " + thumb)
                 time.sleep(3)
                 # displaced: a box on the real site, which the input ligand is not in.
                 boxset = (("ES.Runtype.Vina.BoxAuto", "0"),
