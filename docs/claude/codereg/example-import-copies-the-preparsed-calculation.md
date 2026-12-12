@@ -3,7 +3,7 @@ type: map
 title: "Example import copies a pre-parsed calculation; the parse is the fallback"
 area: codereg
 paths: ["data/client/examples", "src/dsm/edsiimpl/StoredCalcCopy.C", "src/apps/organizer/CalcMgr.C", "tools/examples/preparse.py", "tests/apps/examples_preparsed_test.py"]
-issues: [448, 444]
+issues: [448, 444, 1434]
 ---
 Each file-output example holds `<[topic/]example>/stored/<calc>/` (the calculation
 folder as the data layer writes it: files plus `.ecce-meta` sidecars) and
@@ -31,3 +31,9 @@ always parses.
   run with a parse. Changing a Docking `.out` alone also turns its stamp stale,
   so `apps_examples_preparsed` fails until the stored run arm is re-launched
   through ECCE (#1393, #1348).
+- A top-up replaces a shipped example whose `ecce:exampleStamp` is not the
+  current `stored/stamp` (copies from before #1434 have none), so re-storing an
+  example reaches existing users; bump `kExampleSetVersion` with it, or only
+  File > Open Example Calculations triggers the top-up. Only when the stored
+  copy is current (a parse fallback would repeat at every top-up); an
+  annotation the user changed keeps the old copy.

@@ -8369,7 +8369,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "50";
+const char *const kExampleSetVersion = "51";
 
 string treeName(string s)
 {
@@ -8707,278 +8707,8 @@ vector<string> CalcMgr::removeOldExamples()
 }
 
 
-string CalcMgr::openExampleSet(const string& setId, string& message,
-                               bool& created)
-{
-  created = false;
-  const ExampleSet *set = nullptr;
-  for (const ExampleSet& s : exampleSets())
-    if (setId == s.id) set = &s;
-  if (!set) {
-    message = "There is no example set " + setId + ".";
-    return "";
-  }
-  const string dir = examplesDir() + set->id + "/";
-  EDSIServerCentral central;
-  EcceURL home = central.getDefaultUserHome();
-  Resource *homeRes = EDSIFactory::getResource(home);
-  if (!homeRes) {
-    message = "Cannot reach your home folder for the examples.";
-    return "";
-  }
-  for (const ExampleTopic &t : set->topics) {
-    for (const ExampleOut &o : t.outputs) {
-      if (!SFile(dir + o.rel).exists()) {
-        message = "The example calculations are not installed (" + dir +
-                  o.rel + " is missing).";
-        return "";
-      }
-    }
-  }
-
-  // Flat projects of an earlier version must not sit beside or inside the
-  // new ones.
-  removeOldExamples();
-  ResourceType *projectType =
-      ResourceDescriptor::getResourceDescriptor().getResourceType(
-          "collection", "ecceProject", "");
-  Resource *topRes = EDSIFactory::getResource(home.getChild(kExamplesTop));
-  if (!topRes) {
-    topRes = homeRes->createChild(kExamplesTop, projectType);
-    if (WxResourceTreeItemData *homeNode = findNode(home, false, false))
-      p_treeCtrl->refresh(homeNode);
-  }
-  if (!topRes) {
-    message = string("Cannot create the project ") + kExamplesTop + ".";
-    return "";
-  }
-  const EcceURL topUrl = topRes->getURL();
-  const string name = string(kExamplesTop) + "/" + set->project;
-  // An existing project is topped up: only topics and calculations that
-  // are missing are imported, nothing the user has is touched.
-  Resource *proj = EDSIFactory::getResource(topUrl.getChild(set->project));
-  const bool topUp = proj != nullptr;
-  if (!proj) {
-    created = true;
-    proj = topRes->createChild(set->project, projectType);
-  }
-  if (!proj) {
-    message = "Cannot create the project " + name + ".";
-    return "";
-  }
-  vector<MetaDataResult> mark(1);
-  mark[0].name = VDoc::getEcceNamespace() + ":exampleSet";
-  mark[0].value = kExampleSetVersion;
-  proj->addProps(mark);
-  auto childOf = [](Resource *parent, const string &child) -> Resource * {
-    return parent ? EDSIFactory::getResource(parent->getURL().getChild(child))
-                  : nullptr;
-  };
-  std::map<const ExampleTopic *, vector<const ExampleOut *>> missing;
-  int nExamples = 0;
-  for (const ExampleTopic &topic : set->topics) {
-    Resource *folder = topic.name.empty() ? proj
-                                          : childOf(proj, treeName(topic.name));
-    for (const ExampleOut &ex : topic.outputs)
-      if (!childOf(folder, ex.calc)) {
-        missing[&topic].push_back(&ex);
-        nExamples++;
-      }
-  }
-  // Steps imported by an older build lack the "!key" roles of workflow.txt
-  // (the Rate box needs them); fill in what is unset, nothing else.
-  if (topUp) {
-    const string ns = VDoc::getEcceNamespace();
-    for (const ExampleTopic &topic : set->topics) {
-      if (!topic.workflow || topic.name.empty()) continue;
-      Resource *folder = childOf(proj, treeName(topic.name));
-      for (const auto &k : topic.keys) {
-        Resource *step = childOf(folder, k.calc);
-        if (!step) continue;
-        if (!k.role.empty() && step->getProp(ns + ":recipe.key").empty())
-          step->addProp(ns + ":recipe.key", k.role);
-        if (step->getProp(ns + ":recipe.thermo").empty())
-          step->addProp(ns + ":recipe.thermo", k.thermo ? "1" : "0");
-      }
-    }
-  }
-  if (topUp && nExamples == 0) {
-    findNode(topUrl.getChild(set->project), true, true);
-    setContextPanel();
-    message = "The example calculations are in the project " + name + ".";
-    return name;
-  }
-
-  EcceURL project = proj->getURL();
-  if (WxResourceTreeItemData *topNode = findNode(topUrl, false, false))
-    p_treeCtrl->refresh(topNode);
-
-  // The topic's project is selected while its calculations are imported
-  // (getContainer files each calculation under the selection's project);
-  // the tree is rebuilt once afterwards, not per calculation.
-  p_batchImport = true;
-  std::set<string> added;           // calculations imported now
-  vector<string> addedTopics;
-  const auto t0 = std::chrono::steady_clock::now();
-  double gmxSeconds = 0;
-  ResourceType *workflowType = 0;
-  for (ResourceType *rt :
-       ResourceDescriptor::getResourceDescriptor().getResourceTypes())
-    if (rt->getName() == "workflow") workflowType = rt;
-  {
-    WxCalcImport dlg(this);
-    dlg.registerListener(this);
-    // Shown at once: the import is always slow, and the window was
-    // otherwise silent for its whole length.
-    ewxProgressDialog progress(_("Example calculations"),
-        _("Importing example calculations"), nExamples, this,
-        wxPD_APP_MODAL | wxPD_SMOOTH);
-    int step = 0;
-    for (const ExampleTopic &topic : set->topics) {
-    auto todo = missing.find(&topic);
-    if (todo == missing.end()) continue;
-    Resource *parent = proj;
-    if (!topic.name.empty()) {
-      parent = childOf(proj, treeName(topic.name));
-      if (!parent) {
-        parent = proj->createChild(treeName(topic.name),
-                                   topic.workflow ? workflowType : projectType);
-        if (parent) addedTopics.push_back(topic.name);
-      }
-      if (!parent) {
-        p_batchError = "Cannot create the topic " + topic.name + ".";
-        continue;
-      }
-      if (WxResourceTreeItemData *n = findNode(project, false, false))
-        p_treeCtrl->refresh(n);
-    }
-    Session *flow = topic.workflow ? dynamic_cast<Session*>(parent) : 0;
-    // Calculation names can repeat in other topics and sets; only this
-    // topic's workflow definitions may be used by the import callbacks.
-    p_flowSources.clear();
-    p_flowHessian.clear();
-    p_flowKeys.clear();
-    if (flow)
-    {
-      for (const auto &l : topic.links)
-        p_flowSources[l.to].push_back({l.from, l.name});
-      for (const auto &h : topic.hessian) p_flowHessian[h.first] = h.second;
-      for (const auto &k : topic.keys) p_flowKeys[k.calc] = {k.role, k.thermo};
-    }
-    findNode(parent->getURL(), true, true);
-    for (const ExampleOut *exp : todo->second) {
-      const ExampleOut &ex = *exp;
-      added.insert(ex.calc);
-      const char *rel = ex.rel.c_str();
-      // "mopac-ammonia" is shown as "MOPAC ammonia"
-      string label;
-      {
-        static const struct { const char *key, *shown; } kCodes[] = {
-          {"ecceqm", "ECCE-QM"}, {"mopac", "MOPAC"}, {"nwchem", "NWChem"},
-          {"orca", "ORCA"}, {"gromacs", "GROMACS"}, {"xtb", "xTB"},
-          {"qe", "Quantum ESPRESSO"}};
-        size_t dash = ex.name.find('-');
-        size_t from = dash == string::npos ? 0 : dash + 1;
-        string code = ex.name.substr(0, dash);
-        string what = ex.name.substr(from);
-        for (const auto &c : kCodes)
-          if (code == c.key) code = c.shown;
-        label = code + " " + what;
-      }
-      step++;
-      // Update() also pumps events: the window keeps painting and answering.
-      auto show = [&](const string &detail) {
-        string text = string("Importing example calculations: ") +
-            std::to_string(step) + " of " + std::to_string(nExamples) + " - " +
-            label + detail;
-        // Test hook "<step> <url>": a Viewer request queued as a message
-        // would be, so it runs inside the next Update(), mid-import (#1249).
-        static const char *during = getenv("ECCE_TEST_START_DURING_IMPORT");
-        static bool fired = false;
-        if (during && !fired && detail.empty() && atoi(during) == step) {
-          fired = true;
-          string url = strchr(during, ' ') ? strchr(during, ' ') + 1 : "";
-          cerr << "Organizer: test start during import at step " << step
-               << endl;
-          wxTheApp->CallAfter([this, url]() {
-            startApp("CalculationViewer", 0, url);
-          });
-        }
-        progress.Update(step - 1, wxString::FromUTF8(text.c_str()));
-        cerr << "Organizer: example progress: " << step << " of "
-             << nExamples << " - " << label << detail << endl;
-      };
-      show("");
-      // A directory is a GROMACS run (GromacsImport.H), a study named
-      // after the example.
-      if (ex.run) {
-        string why;
-        const auto g0 = std::chrono::steady_clock::now();
-        if (importGromacsRun(parent, ex.calc, dir + rel, why,
-                             [&](const string &task) {
-                               show(" (" + task + ")");
-                             }).empty() || !why.empty())
-          p_batchError = why;
-        gmxSeconds += std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - g0).count();
-      } else {
-        // A copy of what the parsers made of this very output when the
-        // package was built is much faster than parsing it again; the
-        // parse stays as the fallback.
-        bool copied = false;
-        const string stored = dir + ex.dirRel + "/stored";
-        const string calcName = StoredCalcCopy::calcName(stored);
-        string why;
-        const auto c0 = std::chrono::steady_clock::now();
-        // A refusal falls back to the parse; say which check refused, since
-        // the only other sign is a slow first start.
-        const bool usePreparsed = !getenv("ECCE_NO_PREPARSED");
-        if (usePreparsed && calcName.empty()) {
-          why = "no single stored/<calc> in " + stored;
-        } else if (usePreparsed &&
-                   !StoredCalcCopy::isCurrent(stored, dir + rel)) {
-          string have;
-          std::ifstream sf((stored + "/stamp").c_str());
-          std::getline(sf, have);
-          why = "stamp " + (have.empty() ? string("(unreadable)") : have) +
-                " != " + StoredCalcCopy::stampOf(dir + rel) + " for " +
-                dir + rel;
-        }
-        if (usePreparsed && why.empty() &&
-            StoredCalcCopy::copy(parent, stored + "/" + calcName, calcName,
-                                 why)) {
-          cerr << "Organizer: example copied: " << calcName << " in "
-               << std::chrono::duration<double>(
-                      std::chrono::steady_clock::now() - c0).count()
-               << " s" << endl;
-          copied = true;
-        } else {
-          if (!why.empty())
-            cerr << "Organizer: example copy failed (" << why
-                 << "), parsing" << endl;
-          dlg.importFile(unpackedExample(dir, ex.rel));
-        }
-        // A parsed step joins at importValidationComplete().
-        if (flow && copied)
-          joinExampleWorkflow(EDSIFactory::getResource(
-              flow->getURL().getChild(ex.calc)));
-      }
-    }
-    }
-    // Not the maximum: wxProgressDialog then waits for a click on Close.
-    progress.Update(nExamples - 1, _("Reading results..."));
-  }
-  p_flowSources.clear();
-  p_flowHessian.clear();
-  p_flowKeys.clear();
-  p_batchImport = false;
-  cerr << "Organizer: examples " << set->id << " imported in "
-       << std::chrono::duration<double>(
-              std::chrono::steady_clock::now() - t0).count()
-       << " s, of which the GROMACS run " << gmxSeconds << " s" << endl;
-
-  // What each example is for, in its Annotation field.
-  static const struct { const char *name, *text; } kNotes[] = {
+// What each example is for, in its Annotation field.
+static const struct { const char *name, *text; } kNotes[] = {
     {"mpro_nirmatrelvir", "AutoDock Vina, rigid receptor, search box around "
                           "the crystallographic ligand. This calculation "
                           "shows nirmatrelvir redocked into the SARS-CoV-2 "
@@ -10069,7 +9799,324 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
                 "minimisation, equilibration and production. The temperature "
                 "and energy plots show the system settling during "
                 "equilibration; the run is too short to show folding."},
+};
+
+// The note an example calculation gets: a "<folder>/<calc>" entry wins
+// over a bare one, since names repeat across sets.
+static const char *exampleNote(const string &folder, const string &calc)
+{
+  const string qualified = folder + "/" + calc;
+  for (const auto &note : kNotes)
+    if (qualified == note.name) return note.text;
+  for (const auto &note : kNotes)
+    if (calc == note.name) return note.text;
+  return nullptr;
+}
+
+
+string CalcMgr::openExampleSet(const string& setId, string& message,
+                               bool& created)
+{
+  created = false;
+  const ExampleSet *set = nullptr;
+  for (const ExampleSet& s : exampleSets())
+    if (setId == s.id) set = &s;
+  if (!set) {
+    message = "There is no example set " + setId + ".";
+    return "";
+  }
+  const string dir = examplesDir() + set->id + "/";
+  EDSIServerCentral central;
+  EcceURL home = central.getDefaultUserHome();
+  Resource *homeRes = EDSIFactory::getResource(home);
+  if (!homeRes) {
+    message = "Cannot reach your home folder for the examples.";
+    return "";
+  }
+  for (const ExampleTopic &t : set->topics) {
+    for (const ExampleOut &o : t.outputs) {
+      if (!SFile(dir + o.rel).exists()) {
+        message = "The example calculations are not installed (" + dir +
+                  o.rel + " is missing).";
+        return "";
+      }
+    }
+  }
+
+  // Flat projects of an earlier version must not sit beside or inside the
+  // new ones.
+  removeOldExamples();
+  ResourceType *projectType =
+      ResourceDescriptor::getResourceDescriptor().getResourceType(
+          "collection", "ecceProject", "");
+  Resource *topRes = EDSIFactory::getResource(home.getChild(kExamplesTop));
+  if (!topRes) {
+    topRes = homeRes->createChild(kExamplesTop, projectType);
+    if (WxResourceTreeItemData *homeNode = findNode(home, false, false))
+      p_treeCtrl->refresh(homeNode);
+  }
+  if (!topRes) {
+    message = string("Cannot create the project ") + kExamplesTop + ".";
+    return "";
+  }
+  const EcceURL topUrl = topRes->getURL();
+  const string name = string(kExamplesTop) + "/" + set->project;
+  // An existing project is topped up: only topics and calculations that
+  // are missing are imported, nothing the user has is touched.
+  Resource *proj = EDSIFactory::getResource(topUrl.getChild(set->project));
+  const bool topUp = proj != nullptr;
+  if (!proj) {
+    created = true;
+    proj = topRes->createChild(set->project, projectType);
+  }
+  if (!proj) {
+    message = "Cannot create the project " + name + ".";
+    return "";
+  }
+  vector<MetaDataResult> mark(1);
+  mark[0].name = VDoc::getEcceNamespace() + ":exampleSet";
+  mark[0].value = kExampleSetVersion;
+  proj->addProps(mark);
+  auto childOf = [](Resource *parent, const string &child) -> Resource * {
+    return parent ? EDSIFactory::getResource(parent->getURL().getChild(child))
+                  : nullptr;
   };
+  std::map<const ExampleTopic *, vector<const ExampleOut *>> missing;
+  int nExamples = 0;
+  const string stampKey = VDoc::getEcceNamespace() + ":exampleStamp";
+  for (const ExampleTopic &topic : set->topics) {
+    Resource *folder = topic.name.empty() ? proj
+                                          : childOf(proj, treeName(topic.name));
+    for (const ExampleOut &ex : topic.outputs) {
+      Resource *have = childOf(folder, ex.calc);
+      // A copy made before the shipped one was re-stored keeps its old
+      // results (no orbitals, say) for good unless it is replaced (#1434).
+      // Only when the new copy is a fast stored one, so a parse fallback
+      // cannot repeat at every top-up; a changed annotation keeps it.
+      if (have && !ex.run) {
+        const string stored = dir + ex.dirRel + "/stored";
+        const string calcName = StoredCalcCopy::calcName(stored);
+        const string stamp = StoredCalcCopy::storedStamp(stored);
+        const string note = have->getProp(VDoc::getEcceNamespace() +
+                                          ":annotation");
+        if (calcName == ex.calc && !getenv("ECCE_NO_PREPARSED") &&
+            StoredCalcCopy::isCurrent(stored, dir + ex.rel) &&
+            have->getProp(stampKey) != stamp) {
+          const char *ours = exampleNote(folder ? folder->getName() : "",
+                                         ex.calc);
+          if (!note.empty() &&
+              note != StoredCalcCopy::annotation(stored + "/" + calcName) &&
+              !(ours && note == ours)) {
+            cerr << "Organizer: example kept, annotation changed: "
+                 << ex.calc << endl;
+          } else {
+            cerr << "Organizer: example refreshed: " << ex.calc << endl;
+            have->remove();
+            have = nullptr;
+          }
+        }
+      }
+      if (!have) {
+        missing[&topic].push_back(&ex);
+        nExamples++;
+      }
+    }
+  }
+  // Steps imported by an older build lack the "!key" roles of workflow.txt
+  // (the Rate box needs them); fill in what is unset, nothing else.
+  if (topUp) {
+    const string ns = VDoc::getEcceNamespace();
+    for (const ExampleTopic &topic : set->topics) {
+      if (!topic.workflow || topic.name.empty()) continue;
+      Resource *folder = childOf(proj, treeName(topic.name));
+      for (const auto &k : topic.keys) {
+        Resource *step = childOf(folder, k.calc);
+        if (!step) continue;
+        if (!k.role.empty() && step->getProp(ns + ":recipe.key").empty())
+          step->addProp(ns + ":recipe.key", k.role);
+        if (step->getProp(ns + ":recipe.thermo").empty())
+          step->addProp(ns + ":recipe.thermo", k.thermo ? "1" : "0");
+      }
+    }
+  }
+  if (topUp && nExamples == 0) {
+    findNode(topUrl.getChild(set->project), true, true);
+    setContextPanel();
+    message = "The example calculations are in the project " + name + ".";
+    return name;
+  }
+
+  EcceURL project = proj->getURL();
+  if (WxResourceTreeItemData *topNode = findNode(topUrl, false, false))
+    p_treeCtrl->refresh(topNode);
+
+  // The topic's project is selected while its calculations are imported
+  // (getContainer files each calculation under the selection's project);
+  // the tree is rebuilt once afterwards, not per calculation.
+  p_batchImport = true;
+  std::set<string> added;           // calculations imported now
+  vector<string> addedTopics;
+  const auto t0 = std::chrono::steady_clock::now();
+  double gmxSeconds = 0;
+  ResourceType *workflowType = 0;
+  for (ResourceType *rt :
+       ResourceDescriptor::getResourceDescriptor().getResourceTypes())
+    if (rt->getName() == "workflow") workflowType = rt;
+  {
+    WxCalcImport dlg(this);
+    dlg.registerListener(this);
+    // Shown at once: the import is always slow, and the window was
+    // otherwise silent for its whole length.
+    ewxProgressDialog progress(_("Example calculations"),
+        _("Importing example calculations"), nExamples, this,
+        wxPD_APP_MODAL | wxPD_SMOOTH);
+    int step = 0;
+    for (const ExampleTopic &topic : set->topics) {
+    auto todo = missing.find(&topic);
+    if (todo == missing.end()) continue;
+    Resource *parent = proj;
+    if (!topic.name.empty()) {
+      parent = childOf(proj, treeName(topic.name));
+      if (!parent) {
+        parent = proj->createChild(treeName(topic.name),
+                                   topic.workflow ? workflowType : projectType);
+        if (parent) addedTopics.push_back(topic.name);
+      }
+      if (!parent) {
+        p_batchError = "Cannot create the topic " + topic.name + ".";
+        continue;
+      }
+      if (WxResourceTreeItemData *n = findNode(project, false, false))
+        p_treeCtrl->refresh(n);
+    }
+    Session *flow = topic.workflow ? dynamic_cast<Session*>(parent) : 0;
+    // Calculation names can repeat in other topics and sets; only this
+    // topic's workflow definitions may be used by the import callbacks.
+    p_flowSources.clear();
+    p_flowHessian.clear();
+    p_flowKeys.clear();
+    if (flow)
+    {
+      for (const auto &l : topic.links)
+        p_flowSources[l.to].push_back({l.from, l.name});
+      for (const auto &h : topic.hessian) p_flowHessian[h.first] = h.second;
+      for (const auto &k : topic.keys) p_flowKeys[k.calc] = {k.role, k.thermo};
+    }
+    findNode(parent->getURL(), true, true);
+    for (const ExampleOut *exp : todo->second) {
+      const ExampleOut &ex = *exp;
+      added.insert(ex.calc);
+      const char *rel = ex.rel.c_str();
+      // "mopac-ammonia" is shown as "MOPAC ammonia"
+      string label;
+      {
+        static const struct { const char *key, *shown; } kCodes[] = {
+          {"ecceqm", "ECCE-QM"}, {"mopac", "MOPAC"}, {"nwchem", "NWChem"},
+          {"orca", "ORCA"}, {"gromacs", "GROMACS"}, {"xtb", "xTB"},
+          {"qe", "Quantum ESPRESSO"}};
+        size_t dash = ex.name.find('-');
+        size_t from = dash == string::npos ? 0 : dash + 1;
+        string code = ex.name.substr(0, dash);
+        string what = ex.name.substr(from);
+        for (const auto &c : kCodes)
+          if (code == c.key) code = c.shown;
+        label = code + " " + what;
+      }
+      step++;
+      // Update() also pumps events: the window keeps painting and answering.
+      auto show = [&](const string &detail) {
+        string text = string("Importing example calculations: ") +
+            std::to_string(step) + " of " + std::to_string(nExamples) + " - " +
+            label + detail;
+        // Test hook "<step> <url>": a Viewer request queued as a message
+        // would be, so it runs inside the next Update(), mid-import (#1249).
+        static const char *during = getenv("ECCE_TEST_START_DURING_IMPORT");
+        static bool fired = false;
+        if (during && !fired && detail.empty() && atoi(during) == step) {
+          fired = true;
+          string url = strchr(during, ' ') ? strchr(during, ' ') + 1 : "";
+          cerr << "Organizer: test start during import at step " << step
+               << endl;
+          wxTheApp->CallAfter([this, url]() {
+            startApp("CalculationViewer", 0, url);
+          });
+        }
+        progress.Update(step - 1, wxString::FromUTF8(text.c_str()));
+        cerr << "Organizer: example progress: " << step << " of "
+             << nExamples << " - " << label << detail << endl;
+      };
+      show("");
+      // A directory is a GROMACS run (GromacsImport.H), a study named
+      // after the example.
+      if (ex.run) {
+        string why;
+        const auto g0 = std::chrono::steady_clock::now();
+        if (importGromacsRun(parent, ex.calc, dir + rel, why,
+                             [&](const string &task) {
+                               show(" (" + task + ")");
+                             }).empty() || !why.empty())
+          p_batchError = why;
+        gmxSeconds += std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - g0).count();
+      } else {
+        // A copy of what the parsers made of this very output when the
+        // package was built is much faster than parsing it again; the
+        // parse stays as the fallback.
+        bool copied = false;
+        const string stored = dir + ex.dirRel + "/stored";
+        const string calcName = StoredCalcCopy::calcName(stored);
+        string why;
+        const auto c0 = std::chrono::steady_clock::now();
+        // A refusal falls back to the parse; say which check refused, since
+        // the only other sign is a slow first start.
+        const bool usePreparsed = !getenv("ECCE_NO_PREPARSED");
+        if (usePreparsed && calcName.empty()) {
+          why = "no single stored/<calc> in " + stored;
+        } else if (usePreparsed &&
+                   !StoredCalcCopy::isCurrent(stored, dir + rel)) {
+          string have;
+          std::ifstream sf((stored + "/stamp").c_str());
+          std::getline(sf, have);
+          why = "stamp " + (have.empty() ? string("(unreadable)") : have) +
+                " != " + StoredCalcCopy::stampOf(dir + rel) + " for " +
+                dir + rel;
+        }
+        if (usePreparsed && why.empty() &&
+            StoredCalcCopy::copy(parent, stored + "/" + calcName, calcName,
+                                 why)) {
+          cerr << "Organizer: example copied: " << calcName << " in "
+               << std::chrono::duration<double>(
+                      std::chrono::steady_clock::now() - c0).count()
+               << " s" << endl;
+          copied = true;
+          if (Resource *made = EDSIFactory::getResource(
+                  parent->getURL().getChild(calcName)))
+            made->addProp(stampKey, StoredCalcCopy::storedStamp(stored));
+        } else {
+          if (!why.empty())
+            cerr << "Organizer: example copy failed (" << why
+                 << "), parsing" << endl;
+          dlg.importFile(unpackedExample(dir, ex.rel));
+        }
+        // A parsed step joins at importValidationComplete().
+        if (flow && copied)
+          joinExampleWorkflow(EDSIFactory::getResource(
+              flow->getURL().getChild(ex.calc)));
+      }
+    }
+    }
+    // Not the maximum: wxProgressDialog then waits for a click on Close.
+    progress.Update(nExamples - 1, _("Reading results..."));
+  }
+  p_flowSources.clear();
+  p_flowHessian.clear();
+  p_flowKeys.clear();
+  p_batchImport = false;
+  cerr << "Organizer: examples " << set->id << " imported in "
+       << std::chrono::duration<double>(
+              std::chrono::steady_clock::now() - t0).count()
+       << " s, of which the GROMACS run " << gmxSeconds << " s" << endl;
+
   vector<string> thumbUrls;
   std::function<void(Resource *)> annotate = [&](Resource *projRes) {
     vector<Resource *> *calcs = projRes->getChildren(true);
