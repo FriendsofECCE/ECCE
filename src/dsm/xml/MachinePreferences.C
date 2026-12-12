@@ -624,6 +624,18 @@ int MachinePreferences::countItems()
         MachinePreferences::loadSettings();
     }
 
+    //  Registration can change after this cache has loaded. The Launcher
+    //  and Machine Browser both enumerate these entries when they open, so
+    //  add any newly registered machines before either view builds its list.
+    //  A Launcher or Machine Browser opened in the Organizer shares its
+    //  process-wide RefMachine cache and may not have received the registration
+    //  notification, so invalidate that snapshot before enumerating names.
+    RefMachine::markUpdateUserPrefs();
+    vector<string> *refnames = RefMachine::referenceNames();
+    for (size_t i = 0; i < refnames->size(); i++)
+        MachinePreferences::ensureItemExists((*refnames)[i]);
+    delete refnames;
+
     return (p_prefsElmts->size());
 }
 
