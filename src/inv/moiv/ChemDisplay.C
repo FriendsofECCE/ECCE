@@ -294,6 +294,7 @@ ChemDisplay::ChemDisplay()
 
 	normalFont = NULL;
 	highlightFont = NULL;
+	residueFont = NULL;
 
 	bitmapsEqual = TRUE;
 
@@ -423,6 +424,7 @@ ChemDisplay::~ChemDisplay()
 
 	if (normalFont != NULL) normalFont->unref();
 	if (highlightFont != NULL) highlightFont->unref();
+	if (residueFont != NULL) residueFont->unref();
 
 	if (unitSphere != NULL) delete unitSphere;
 	if (unitCylinder != NULL) delete unitCylinder;
