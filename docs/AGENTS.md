@@ -115,6 +115,14 @@ reads what is drawn and never rebuilds it.
   info`; the report has `polyhedra`, `polycentres`, `polycutoffs`,
   `polyfield`, `polyfieldred`, `polydrawn`.
 
+Residue labels (`display residuelabels on`, #1437): a style made after the
+toggle (Cartoon chosen on load) takes it too; water (HOH, WAT, SOL ...) and
+one-atom ions get no label, and a label that would cover one already drawn
+is left out, so a dense view shows a readable subset that changes with
+rotation and zoom. With `ECCE_RESIDUE_LABEL_TRACE=1` the viewer prints
+`ECCE_RESIDUE_LABELS: NAME @x0,y0,x1,y1 ...` (screen boxes) to stderr each
+time the placed set changes. Test: `tests/apps/residue_label_colour_test.py`.
+
 `select N ...` (Builder script) selects atoms N, ... (from 1).
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
@@ -2516,6 +2524,8 @@ dialog. Its `ECCE_LAUNCHER_SCRIPT` hook accepts `answer yes` after
 `launch` (or `sizecheck`) to choose **Launch anyway**; `answer cancel`
 keeps the calculation Ready. `answer ok` and `answer no` handle other
 wx modal dialogs. Commands run in order, including while a dialog is open.
+`layout` FAILs for every pair of visible sibling controls that overlap and
+every control outside its parent's client area, after idle layout (#1438).
 
 `ecce-launch --accept-large-qm CALCULATION` explicitly accepts the size
 warning. The Organizer's batch submission already proceeds without this
