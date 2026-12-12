@@ -37,6 +37,13 @@ const TPerTab& perTab()
   return t;
 }
 
+// A real atom: not a ghost (0) and not a Nub, the open-valence marker the
+// Builder puts on a bare atom, which would otherwise be its ligands.
+bool realAtom(int z)
+{
+  return z > 0 && z != perTab().nubAtom();
+}
+
 bool transitionMetal(int z)
 {
   return (z >= 21 && z <= 30) || (z >= 39 && z <= 48) || z == 57 ||
@@ -175,11 +182,11 @@ void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
   std::vector<bool> centre(n, false);
   for (int i = 0; i < n; i++) {
     int z = frag->atomRef(i)->atomicNumber();
-    centre[i] = z > 0 && (elements.count(z) || (tm && transitionMetal(z)));
+    centre[i] = realAtom(z) && (elements.count(z) || (tm && transitionMetal(z)));
   }
   if (sel)
     for (int i : frag->m_atomHighLight)
-      if (i >= 0 && i < n && frag->atomRef(i)->atomicNumber() > 0) centre[i] = true;
+      if (i >= 0 && i < n && realAtom(frag->atomRef(i)->atomicNumber())) centre[i] = true;
 
   // The periodic box: after Replicate the replicas are real atoms, so the
   // repeat unit is the whole replicated block (as for the cell images).
@@ -278,7 +285,7 @@ void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
     std::vector<ConvexHull::Point> pts;
     std::vector<int> bondedReal;
     for (int j : bonded[i])
-      if (frag->atomRef(j)->atomicNumber() > 0) bondedReal.push_back(j);
+      if (realAtom(frag->atomRef(j)->atomicNumber())) bondedReal.push_back(j);
     if (!lattice && !bondedReal.empty()) {
       for (int j : bondedReal) {
         const double *q = frag->atomRef(j)->coordinates();
@@ -310,7 +317,7 @@ void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
       };
       auto more = [&]() { return (int)pts.size() <= MAX_LIGANDS; };
       for (int j = 0; j < n && more(); j++) {
-        if (frag->atomRef(j)->atomicNumber() <= 0) continue;
+        if (!realAtom(frag->atomRef(j)->atomicNumber())) continue;
         const double *q = frag->atomRef(j)->coordinates();
         const double d[3] = {q[0] - r[0], q[1] - r[1], q[2] - r[2]};
         auto take = [&](const double e[3]) {

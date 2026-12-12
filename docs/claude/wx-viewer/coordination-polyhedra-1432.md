@@ -33,6 +33,9 @@ and Invert Selection on exactly half published nothing).
   does not rebuild) and sets transparency. A panel's own unreadable cut-off
   stays, red, until edited, reset, or replaced by a valid change elsewhere.
   `script()` syncs first, or a stale tab would overwrite another's change.
+- Nubs (atomic number `TPerTab::nubAtom()`, the open valences on a bare
+  Builder atom) and ghosts (0) are neither centres nor ligands; a bare
+  tetrahedral Si drew a tetrahedron of its Nubs.
 - Ligands: bonded atoms for a molecule; the per-element cut-off for a centre
   without bonds and for every centre of a periodic structure, because ECCE
   bonds do not cross a cell face. Search: a pairwise-reduced basis of the
@@ -83,4 +86,7 @@ and Invert Selection on exactly half published nothing).
   and `polyfieldred`), `info`, `translate X Y Z [selected]`, `select N ...`,
   `emptyclick`, `pbc center|showlattice on|off`; scene script `display
   polyhedra ...`. Tests: `apps_polyhedra_{octahedral,silicate,perovskite,
-  skewed,tiny_cell,contexts,invert}`, `convexhull`.
+  skewed,tiny_cell,contexts,invert,nub}`, `convexhull`.
+- `DisplayPanel::script` fills the style/scheme choices first if the panel
+  was never shown (they were empty, and `display style X` did nothing and
+  reported ok); a name not in the list is a FAIL.

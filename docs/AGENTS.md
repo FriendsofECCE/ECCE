@@ -73,7 +73,8 @@ selection). After any selecting step the two atom counts must agree; a
 Render > Display Settings..., section "Coordination polyhedra": a check box,
 **Centres** (element symbols, `TM` for the d-block metals, `selection`; any
 mix, e.g. `Si Al` or `TM selection`) and **Cut-offs (Å)** (`Ti=2.6 Sr=3.0`).
-A centre's polyhedron is the convex hull of its bonded atoms; a centre with
+A centre's polyhedron is the convex hull of its bonded atoms (Nubs, the
+open valences, are not ligands and never centres); a centre with
 no bonds, and every centre in a periodic cell, takes the atoms within its
 element's cut-off (default 1.25 x (covalent radius of the centre + that of
 O); at most 10 A), from the neighbouring cells too. Fewer than four such
@@ -102,7 +103,8 @@ reads what is drawn and never rebuilds it.
   (`style`, `scheme`, `slider`, `auto`, `background`, `foreground`, `lobes`,
   `preset`, `surface`, `opacity`, `cell`, `celllabels`, `atomlabels`,
   `bondlabels`, `residuelabels`, `summary`, `axes`, `polyhedra ...`,
-  `reset`); `display info` prints the panel's report to the log as
+  `reset`; an unknown style or scheme name is a FAIL, also before the
+  panel has been shown); `display info` prints the panel's report to the log as
   `BUILDER: display <key> <value>` lines, including `polyfield` and
   `polyfieldred` (the Cut-offs field's text and whether it is red).
 - Scene script (`ECCE_VIEWER_SCENE`): the same panel forms, plus

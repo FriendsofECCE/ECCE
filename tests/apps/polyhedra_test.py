@@ -53,7 +53,7 @@ from harness import say  # noqa: E402
 
 GUI = ("builder", "organizer")
 SRTIO3 = os.path.join(REPO, "tests", "fixtures", "cif", "srtio3.cif")
-CASES = ("co", "si", "srtio3", "skewed", "tiny", "contexts", "invert")
+CASES = ("co", "si", "srtio3", "skewed", "tiny", "contexts", "invert", "nub")
 #  A valid but unreduced cell: a = 2 along x, b = (8, 2, 0), c = 2 along z.
 #  One Ti; its six nearest images (+-a, +-c, and b - 4a = (0, 2, 0)) are
 #  2 A away, four cells along a.
@@ -330,6 +330,7 @@ def main():
             fails = [l for l in text.splitlines()
                      if "ECCE_BUILDER_SCRIPT" in l and "=nan" not in l and "=abc" not in l and
                      "select 1 999" not in l and "select 0 x" not in l and
+                     "style Nope" not in l and
                      ("FAIL" in l or "missing or disabled" in l or "no lattice" in l)]
             bo.check(not fails, "%s: every script line ran %s" % (name, fails))
             seen, bad = scene_matches(text)
@@ -551,6 +552,40 @@ def main():
             at = [scene(text, "polyhedra info", k) for k in (0, 1)]
             bo.check(None not in at and abs(at[1][2][0] - at[0][2][0] - 10.0) < 0.01,
                      "invert: the drawn octahedron moves 10 A, to the other Co: %s" % (at,))
+
+        if "nub" in cases:
+            # A bare Si from the Builder has four Nubs (open valences), not
+            # ligands; the same Si with four O has a tetrahedron. The first
+            # line also checks that "display style" works before the
+            # Display panel has ever been shown.
+            sio4 = os.path.join(files, "sio4.xyz")
+            with open(sio4, "w") as handle:
+                handle.write(xyz([("Si", (0, 0, 0))] +
+                                 [("O", tuple(1.63 / math.sqrt(3) * x for x in v))
+                                  for v in ((1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1))],
+                                 "SiO4"))
+            text = run("nub", ["wait 3000", "display style CPK", "display info",
+                               "display style Nope",
+                               "add Si Tetrahedral 0 0 0", "wait 500", "info",
+                               "polyhedra centres Si Nub", "polyhedra on", "wait 300",
+                               "polyhedra info", "import " + sio4, "wait 1500",
+                               "polyhedra info", "polyhedra off", "quit"])
+            first = display_info(text)
+            bo.check(first is not None and first.get("style") == "CPK",
+                     "nub: display style CPK in a fresh Builder applies: %s"
+                     % (first and first.get("style"),))
+            m = re.search(r"ECCE_BUILDER_SCRIPT: display style Nope: (.*)", text)
+            bo.check(m is not None and m.group(1).startswith("FAIL"),
+                     "nub: an unknown style is a FAIL: %s" % (m and m.group(1),))
+            m = re.search(r"BUILDER: atoms=(\d+) lattice=\S+ nubs=(\d+)", text)
+            bare, real = poly(text, "polyhedra info"), poly(text, "polyhedra info", 1)
+            bo.check(m is not None and m.group(2) == "4" and bare is not None and
+                     bare[0] == (0, 0, 0),
+                     "nub: Si with four Nubs draws nothing: %s %s"
+                     % (m and m.groups(), bare and bare[0]))
+            bo.check(real is not None and real[0] == (1, 4, 6) and real[1] and
+                     real[1][-1][2] == 4,
+                     "nub: Si with four O draws a tetrahedron: %s" % (real,))
 
         if "contexts" in cases:
             first, other = (newCalc(s, env, wrappers, name) for name in ("first", "other"))

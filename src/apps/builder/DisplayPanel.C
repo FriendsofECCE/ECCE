@@ -486,15 +486,24 @@ bool DisplayPanel::script(const std::vector<std::string>& w, std::string& err)
   const std::string& c = w[0];
   double v[3], v2[3];
   auto on = [&]() { return w.size() > 1 && (w[1] == "on" || w[1] == "1"); };
+  // The choices are filled when the panel is first shown; a script may
+  // come before that.
+  if (p_style->GetCount() == 0) refresh();
   if (c == "style" && w.size() >= 2) {
     std::string name = w[1];
     for (size_t i = 2; i < w.size(); i++) name += " " + w[i];
-    p_style->SetStringSelection(name);
+    if (!p_style->SetStringSelection(name)) {
+      err = "display style: no style " + name;
+      return false;
+    }
     applyStyle();
   } else if (c == "scheme" && w.size() >= 2) {
     std::string name = w[1];
     for (size_t i = 2; i < w.size(); i++) name += " " + w[i];
-    p_scheme->SetStringSelection(name);
+    if (!p_scheme->SetStringSelection(name)) {
+      err = "display scheme: no scheme " + name;
+      return false;
+    }
     applyStyle();
   } else if (c == "slider" && w.size() == 3) {
     applySlider(w[1], atoi(w[2].c_str()));
