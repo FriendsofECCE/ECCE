@@ -173,6 +173,10 @@ centre's element color with thin edges, so octahedral and tetrahedral sites,
 corner and edge sharing, and distortions can be seen at a glance. The atoms
 keep their display style.
 
+**Render > Style > Coordination Polyhedra** switches them on and off from the
+menu; **Render > Style > Coordination Polyhedra Settings...** opens this
+section.
+
 - **Centres**: element symbols, `TM` for all transition metals, or
   `selection` for the atoms selected now (it follows the selection); they can
   be mixed, e.g. `Si Al` or `TM selection`. The default is `TM`.

@@ -354,6 +354,9 @@ def main():
                         "polyhedra cutoffs Co=2.5", "display info",
                         "polyhedra cutoffs Co=abc", "polyhedra on",
                         "display reset", "wait 300", "polyhedra info", "display info",
+                        # Render > Style > Coordination Polyhedra toggles them
+                        "menu Render|Coordination Polyhedra", "wait 300", "polyhedra info",
+                        "menu Render|Coordination Polyhedra", "wait 300", "polyhedra info",
                         "quit"])
             on, moved, back = (poly(text, "polyhedra on"), poly(text, "polyhedra info"),
                                poly(text, "polyhedra info", 1))
@@ -390,6 +393,13 @@ def main():
                          "co: Undo of that click brings it back: %s" % (undone[0],))
                 bo.check(redone[0] == (0, 0, 0), "co: Redo clears it again: %s" % (redone[0],))
                 bo.check(off[0] == (0, 0, 0), "co: Reset turns them off: %s" % (off[0],))
+            menuOn, menuOff = poly(text, "polyhedra info", 8), poly(text, "polyhedra info", 9)
+            if bo.check(None not in (menuOn, menuOff), "co: the Style menu steps reported"):
+                bo.check(menuOn[0] == (1, 8, 12),
+                         "co: Render > Style > Coordination Polyhedra draws them: %s"
+                         % (menuOn[0],))
+                bo.check(menuOff[0] == (0, 0, 0),
+                         "co: choosing it again removes them: %s" % (menuOff[0],))
             bad, good, reset = (display_info(text, k) for k in range(3))
             if bo.check(None not in (bad, good, reset), "co: the panel reported three times"):
                 bo.check(bad.get("polyfield") == "Co=abc" and bad.get("polyfieldred") == "1",
