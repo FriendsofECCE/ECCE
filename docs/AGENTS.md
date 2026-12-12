@@ -1291,6 +1291,11 @@ to the split question. Create keeps them all. Test `apps_dock_setup_open`.
 and `BoxAuto` is on, `ai.vina` prints `ai.vina warning [BoxAuto]: the search box
 has not been placed...`, shown in Verify. The Builder's Docking Box Around
 Selection sets it to 0. Not a gate; `vina.launchpp` still checks at Launch.
+The box keys and the ligand are carried into the editor whatever state it
+opens in, so a box placed in the Builder on a saved calculation is still
+there when the editor opens to save it (#1410); an open Runtype Details
+panel is rebuilt on the new values and the Notes row is rewritten. The
+editor's `guivalue <key>` prints what it holds, which is the check.
 Both say why the ligand is parked beside the receptor: set aside on purpose
 so the structures do not overlap, its present position meaningless, and Vina
 searching for it inside the box once one is placed (#1420).
