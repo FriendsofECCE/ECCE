@@ -17082,7 +17082,11 @@ int CalcMgr::stopDisabler()
     delete p_cursor;
     p_cursor = 0;
     // Not while a tool's tab is in front (#1088): the tree is hidden then.
-    if (p_focusOnTreeBeforeDisabler && !ToolTabs::activeTool())
+    // Nor while another window is active: a tool's message (a Save in an
+    // editor window) ends here, and the focus call brought the Organizer
+    // in front of the window the user was working in.
+    wxTopLevelWindow *top = wxDynamicCast(wxGetTopLevelParent(p_treeCtrl), wxTopLevelWindow);
+    if (p_focusOnTreeBeforeDisabler && !ToolTabs::activeTool() && top && top->IsActive())
       p_treeCtrl->SetFocus();
   }
 
