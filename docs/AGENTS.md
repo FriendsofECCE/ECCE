@@ -2087,7 +2087,7 @@ job id N` or `name: not reconnected: reason`.
 Runs the Organizer's Run Mgmt > Re-Parse Outputs: the current parsers read the
 outputs stored with each finished calculation again, with no login to the
 machine. This is how an existing calculation picks up a parser fix. The
-properties are replaced; state, dates and the run log stay. The command waits
+properties are replaced; state, dates and the run log stay. An imported calculation with no theory, or with no basis set although its theory needs one (an ORCA -3c composite imported before #898), also gets its setup again from the output's import script, so its orbitals can be computed (#1436). The command waits
 until the last calculation has been parsed. Output per calculation: `name:
 done`, `name: failed: reason`, or `name: refused: reason` (a Submitted,
 Running or Waiting job, GROMACS and NWChemMD, no stored output, or not a
