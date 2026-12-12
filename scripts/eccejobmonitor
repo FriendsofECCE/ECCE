@@ -66,15 +66,22 @@ PD_VAL_DEF_FREQ = PD_VAL_FREQ_ALL
 
 # communication protocol constants
 MSG_FMT = '%s%s%4d%s'           # printf format for packets
+MSG_FMT_B = b'%s%s%4d%s'
 MSG_MAXLEN = 2042               # + 1 byte for msg start sentinel
                                 # + 1 byte for sequence type
                                 # + 4 bytes for length
 MSG_PREFIX = '\001'             # first byte of message
+MSG_PREFIX_B = b'\001'
 MSG_SEP = '\000'                # field separator
+MSG_SEP_B = b'\000'
 MSG_SEQ_1_1 = '0'               # single packet for property
+MSG_SEQ_1_1_B = b'0'
 MSG_SEQ_1_N = '1'               # first of multiple packets
+MSG_SEQ_1_N_B = b'1'
 MSG_SEQ_M_N = '2'               # middle packet
+MSG_SEQ_M_N_B = b'2'
 MSG_SEQ_N_N = '3'               # last packet for property
+MSG_SEQ_N_N_B = b'3'
 
 MSG_TYPE_DONE = 'jmDONE'        # end of communication
 MSG_TYPE_EOFS = 'jmEOFS'        # end of files to be sent message
@@ -149,7 +156,7 @@ gMppMdScratchDir = '/scratch'
 gMsgBlockBuf = {}
 gMsgBlockBuffering = 0
 gMsgBlockBufParseType = None
-gMsgBlockCurrent = ''
+gMsgBlockCurrent = []
 gMsgBlockSaved = ()             # (type, existed, buffered block) before the open block
 gMsgDest = None
 gMsgDestOwned = False
@@ -301,25 +308,379 @@ gStat = {
 
 
 # --------------------------------------------------------------------------- #
-# Regex helpers: ASCII semantics + Perl \G continuation support.
+# Regex helpers: ASCII semantics, Python 3.6 translation of atomic groups /
+# possessive quantifiers, and Perl \G continuation support.
 # --------------------------------------------------------------------------- #
 
+_QUANT_BRACE_RE = re.compile(r'\{(?:\d+(?:,\d*)?|,\d+)\}', re.ASCII)
+_GLOBAL_FLAG_RE = re.compile(r'[aiLmsux]+\)', re.ASCII)
+_SCOPED_FLAG_RE = re.compile(r'[aiLmsux]*(?:-[imsx]+)?:', re.ASCII)
+_NAMED_GRP_RE = re.compile(r'P<([A-Za-z_]\w*)>', re.ASCII)
+_NAMED_REF_RE = re.compile(r'P=([A-Za-z_]\w*)\)', re.ASCII)
+_COND_GRP_RE = re.compile(r'\(([A-Za-z_]\w*|\d+)\)', re.ASCII)
+
+
+def _replace_unescaped_G(pattern, replacement):
+    """Replace unescaped \\G outside character classes, leaving \\\\G untouched."""
+    if r'\G' not in pattern:
+        return (pattern, False)
+    out = []
+    i = 0
+    n = len(pattern)
+    in_class = False
+    found = False
+    while i < n:
+        ch = pattern[i]
+        if ch == '\\' and i + 1 < n:
+            nxt = pattern[i + 1]
+            if not in_class and nxt == 'G':
+                out.append(replacement)
+                found = True
+            else:
+                out.append(pattern[i:i + 2])
+            i += 2
+            continue
+        if in_class:
+            if ch == ']':
+                in_class = False
+            out.append(ch)
+            i += 1
+            continue
+        if ch == '[':
+            in_class = True
+            out.append(ch)
+            i += 1
+            if i < n and pattern[i] == '^':
+                out.append('^')
+                i += 1
+            if i < n and pattern[i] == ']':
+                out.append(']')
+                i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return (''.join(out), found)
+
+
+def _translate_re_py36(pattern):
+    """Translate Python 3.11+ atomic groups (?>...) and possessive quantifiers
+    (*+, ++, ?+, {m,n}+) into Python 3.6-compatible lookahead+backreference
+    expressions, preserving original capturing group numbering.
+
+    Returns (translated_pattern, orig_group_indices) where orig_group_indices
+    is None when no synthetic groups were inserted, or a tuple of 1-based group
+    numbers corresponding to the pattern's original capturing groups.
+    """
+    if ('(?>' not in pattern and '*+' not in pattern and '++' not in pattern
+            and '?+' not in pattern and '}+' not in pattern):
+        return (pattern, None)
+
+    n = len(pattern)
+    state = {'pos': 0, 'old_groups': 0, 'has_atomic': False, 'used_names': set()}
+
+    class _BadRegex(Exception):
+        pass
+
+    def read_char_class():
+        start = state['pos']
+        i = start + 1
+        if i < n and pattern[i] == '^':
+            i += 1
+        if i < n and pattern[i] == ']':
+            i += 1
+        while i < n:
+            if pattern[i] == '\\':
+                i += 2
+                continue
+            if pattern[i] == ']':
+                state['pos'] = i + 1
+                return ('lit', pattern[start:i + 1])
+            i += 1
+        raise _BadRegex()
+
+    def read_escape():
+        start = state['pos']
+        if start + 1 >= n:
+            raise _BadRegex()
+        nxt = pattern[start + 1]
+        if nxt in '123456789':
+            # Three octal digits (\100..\777) are a character escape, not a backref.
+            if (start + 3 < n and nxt in '1234567'
+                    and pattern[start + 2] in '01234567'
+                    and pattern[start + 3] in '01234567'):
+                state['pos'] = start + 4
+                return ('lit', pattern[start:start + 4])
+            if start + 2 < n and pattern[start + 2].isdigit():
+                num = int(pattern[start + 1:start + 3])
+                state['pos'] = start + 3
+                return ('backref', num, pattern[start:start + 3])
+            state['pos'] = start + 2
+            return ('backref', int(nxt), pattern[start:start + 2])
+        if nxt == 'x' and start + 3 < n:
+            state['pos'] = start + 4
+            return ('lit', pattern[start:start + 4])
+        if nxt == 'u' and start + 5 < n:
+            state['pos'] = start + 6
+            return ('lit', pattern[start:start + 6])
+        if nxt == 'U' and start + 9 < n:
+            state['pos'] = start + 10
+            return ('lit', pattern[start:start + 10])
+        if nxt == 'N' and start + 2 < n and pattern[start + 2] == '{':
+            end = pattern.find('}', start + 3)
+            if end < 0:
+                raise _BadRegex()
+            state['pos'] = end + 1
+            return ('lit', pattern[start:end + 1])
+        state['pos'] = start + 2
+        return ('lit', pattern[start:start + 2])
+
+    def parse_branch():
+        alts = [parse_seq()]
+        while state['pos'] < n and pattern[state['pos']] == '|':
+            state['pos'] += 1
+            alts.append(parse_seq())
+        return alts[0] if len(alts) == 1 else ('branch', alts)
+
+    def parse_seq():
+        items = []
+        while state['pos'] < n:
+            ch = pattern[state['pos']]
+            if ch in ')|':
+                break
+            repeatable = True
+            if ch == '\\':
+                atom = read_escape()
+            elif ch == '[':
+                atom = read_char_class()
+            elif ch == '(':
+                atom, repeatable = parse_group()
+            else:
+                state['pos'] += 1
+                atom = ('lit', ch)
+                if ch in '^$':
+                    repeatable = False
+
+            if repeatable and state['pos'] < n:
+                qch = pattern[state['pos']]
+                quant = None
+                if qch in '*+?':
+                    quant = qch
+                    state['pos'] += 1
+                elif qch == '{':
+                    mq = _QUANT_BRACE_RE.match(pattern, state['pos'])
+                    if mq:
+                        quant = mq.group(0)
+                        state['pos'] = mq.end()
+                if quant is not None:
+                    mode = ''
+                    if state['pos'] < n and pattern[state['pos']] in '?+':
+                        mode = pattern[state['pos']]
+                        state['pos'] += 1
+                    if mode == '+':
+                        state['has_atomic'] = True
+                        atom = ('atomic', ('repeat', atom, quant, ''))
+                    else:
+                        atom = ('repeat', atom, quant, mode)
+            items.append(atom)
+        return ('seq', items)
+
+    def parse_group():
+        start = state['pos']
+        if start + 1 < n and pattern[start + 1] == '?':
+            i = start + 2
+            if i >= n:
+                raise _BadRegex()
+            c = pattern[i]
+            if c == '#':
+                end = pattern.find(')', i + 1)
+                if end < 0:
+                    raise _BadRegex()
+                state['pos'] = end + 1
+                return (('lit', pattern[start:end + 1]), False)
+            if c == '>':
+                state['has_atomic'] = True
+                state['pos'] = i + 1
+                body = parse_branch()
+                if state['pos'] >= n or pattern[state['pos']] != ')':
+                    raise _BadRegex()
+                state['pos'] += 1
+                return (('atomic', body), True)
+            if c in ':=!':
+                hdr = '(?' + c
+                state['pos'] = i + 1
+                body = parse_branch()
+                if state['pos'] >= n or pattern[state['pos']] != ')':
+                    raise _BadRegex()
+                state['pos'] += 1
+                return (('group', hdr, body), c == ':')
+            if c == '<' and i + 1 < n and pattern[i + 1] in '=!':
+                hdr = '(?<' + pattern[i + 1]
+                state['pos'] = i + 2
+                body = parse_branch()
+                if state['pos'] >= n or pattern[state['pos']] != ')':
+                    raise _BadRegex()
+                state['pos'] += 1
+                return (('group', hdr, body), False)
+            if c == 'P':
+                mn = _NAMED_GRP_RE.match(pattern, i)
+                if mn:
+                    state['old_groups'] += 1
+                    old_num = state['old_groups']
+                    state['used_names'].add(mn.group(1))
+                    state['pos'] = mn.end()
+                    body = parse_branch()
+                    if state['pos'] >= n or pattern[state['pos']] != ')':
+                        raise _BadRegex()
+                    state['pos'] += 1
+                    return (('capture', '(?' + mn.group(0), body, old_num), True)
+                mr = _NAMED_REF_RE.match(pattern, i)
+                if mr:
+                    state['pos'] = mr.end()
+                    return (('lit', '(?' + mr.group(0)), True)
+                raise _BadRegex()
+            if c == '(':
+                mc = _COND_GRP_RE.match(pattern, i)
+                if not mc:
+                    raise _BadRegex()
+                gid = mc.group(1)
+                state['pos'] = mc.end()
+                body = parse_branch()
+                if state['pos'] >= n or pattern[state['pos']] != ')':
+                    raise _BadRegex()
+                state['pos'] += 1
+                return (('cond', gid, body), True)
+            mg = _GLOBAL_FLAG_RE.match(pattern, i)
+            if mg:
+                state['pos'] = mg.end()
+                return (('lit', '(?' + mg.group(0)), False)
+            ms = _SCOPED_FLAG_RE.match(pattern, i)
+            if ms:
+                state['pos'] = ms.end()
+                body = parse_branch()
+                if state['pos'] >= n or pattern[state['pos']] != ')':
+                    raise _BadRegex()
+                state['pos'] += 1
+                return (('group', '(?' + ms.group(0), body), True)
+            raise _BadRegex()
+
+        state['old_groups'] += 1
+        old_num = state['old_groups']
+        state['pos'] = start + 1
+        body = parse_branch()
+        if state['pos'] >= n or pattern[state['pos']] != ')':
+            raise _BadRegex()
+        state['pos'] += 1
+        return (('capture', '(', body, old_num), True)
+
+    try:
+        tree = parse_branch()
+        if state['pos'] != n:
+            raise _BadRegex()
+    except _BadRegex:
+        return (pattern, None)
+
+    if not state['has_atomic']:
+        return (pattern, None)
+
+    old_to_new = {}
+    orig_groups = []
+    atomic_names = {}
+    counters = {'group': 0, 'atom': 0}
+
+    def number_groups(node):
+        kind = node[0]
+        if kind == 'seq':
+            for item in node[1]:
+                number_groups(item)
+        elif kind == 'branch':
+            for alt in node[1]:
+                number_groups(alt)
+        elif kind == 'repeat':
+            number_groups(node[1])
+        elif kind == 'capture':
+            counters['group'] += 1
+            old_to_new[node[3]] = counters['group']
+            orig_groups.append(counters['group'])
+            number_groups(node[2])
+        elif kind == 'atomic':
+            counters['group'] += 1
+            while True:
+                aname = '_ecce_a%d' % counters['atom']
+                counters['atom'] += 1
+                if aname not in state['used_names']:
+                    state['used_names'].add(aname)
+                    break
+            atomic_names[id(node)] = aname
+            number_groups(node[1])
+        elif kind in ('group', 'cond'):
+            number_groups(node[2])
+
+    number_groups(tree)
+
+    def emit(node):
+        kind = node[0]
+        if kind == 'lit':
+            return node[1]
+        if kind == 'backref':
+            old_num, raw_tok = node[1], node[2]
+            new_num = old_to_new.get(old_num, old_num)
+            return raw_tok if new_num == old_num else ('\\%d' % new_num)
+        if kind == 'seq':
+            return ''.join(emit(item) for item in node[1])
+        if kind == 'branch':
+            return '|'.join(emit(alt) for alt in node[1])
+        if kind == 'repeat':
+            return '%s%s%s' % (emit(node[1]), node[2], node[3])
+        if kind == 'capture':
+            return '%s%s)' % (node[1], emit(node[2]))
+        if kind == 'group':
+            return '%s%s)' % (node[1], emit(node[2]))
+        if kind == 'cond':
+            gid = node[1]
+            if gid.isdigit():
+                gid = str(old_to_new.get(int(gid), int(gid)))
+            return '(?(%s)%s)' % (gid, emit(node[2]))
+        if kind == 'atomic':
+            aname = atomic_names[id(node)]
+            return '(?:(?=(?P<%s>%s))(?P=%s))' % (aname, emit(node[1]), aname)
+        return ''
+
+    return (emit(tree), tuple(orig_groups))
+
+
+def _compile_pat(pattern):
+    """Compile a descriptor/marker pattern with Python 3.6 compatibility."""
+    trans, _ = _translate_re_py36(pattern)
+    return re.compile(trans, re.ASCII)
+
+
 def _compile_re(pattern):
-    """Compile a descriptor pattern with ASCII classes.
+    """Compile a [PROGRESS] pattern with ASCII classes, 3.6 translation, and
+    Perl \\G continuation support.
 
     Perl's \\G anchor is used by frequency-counting [PROGRESS] entries to walk
     along a row of numbers; Python's re lacks \\G, so we keep a pair of
     compiled patterns (anchored at pos vs. searching forward with \\G disabled).
     """
-    if r'\G' not in pattern:
-        return (re.compile(pattern, re.ASCII), None)
-    re_here = re.compile(pattern.replace(r'\G', ''), re.ASCII)
-    re_never = re.compile(pattern.replace(r'\G', '(?!)'), re.ASCII)
-    return (re_here, re_never)
+    p_here, has_g = _replace_unescaped_G(pattern, '')
+    if not has_g:
+        trans, orig_groups = _translate_re_py36(pattern)
+        return (re.compile(trans, re.ASCII), None, orig_groups)
+    p_never, _ = _replace_unescaped_G(pattern, '(?!)')
+    t_here, orig_groups = _translate_re_py36(p_here)
+    t_never, _ = _translate_re_py36(p_never)
+    return (re.compile(t_here, re.ASCII), re.compile(t_never, re.ASCII), orig_groups)
+
+
+def _re_groups(compiled, match):
+    orig_groups = compiled[2]
+    if orig_groups is None:
+        return match.groups()
+    return tuple(match.group(i) for i in orig_groups)
 
 
 def _re_search_first(compiled, text):
-    re_here, re_never = compiled
+    re_here, re_never, _ = compiled
     if re_never is None:
         return re_here.search(text)
     m = re_here.match(text, 0)
@@ -329,7 +690,7 @@ def _re_search_first(compiled, text):
 
 
 def _re_finditer(compiled, text):
-    re_here, re_never = compiled
+    re_here, re_never, _ = compiled
     if re_never is None:
         return list(re_here.finditer(text))
     matches = []
@@ -357,6 +718,28 @@ def _err_str(exc):
     if isinstance(exc, OSError) and exc.strerror:
         return exc.strerror
     return str(exc)
+
+
+def _decode_fs(raw):
+    """Decode filesystem/config bytes into a str using the OS encoding."""
+    try:
+        return os.fsdecode(raw)
+    except UnicodeDecodeError:
+        return raw.decode('latin-1')
+
+
+def _encode_meta(text):
+    """Encode path/metadata text to wire bytes using the OS filesystem encoding.
+
+    POSIX round-trips raw pathname bytes via surrogateescape; Windows (Python
+    3.6+, PEP 529) encodes UTF-8, matching ECCE's UTF-8 manifest code page.
+    """
+    if isinstance(text, bytes):
+        return text
+    try:
+        return os.fsencode(text)
+    except UnicodeEncodeError:
+        return text.encode('utf-8', 'surrogateescape')
 
 
 def _pd_type_order(parse_type):
@@ -818,7 +1201,7 @@ def ConfigCheck():
 def ConfigRead(file_name):
     line_num = 0
     end_marker = gConfig.get('endOfParams')
-    end_re = re.compile('^%s$' % end_marker, re.ASCII) if _perl_truthy(end_marker) else None
+    end_re = _compile_pat('^%s$' % end_marker) if _perl_truthy(end_marker) else None
 
     try:
         if file_name == '-':
@@ -836,7 +1219,7 @@ def ConfigRead(file_name):
             if not raw:
                 break
             line_num += 1
-            line = raw.decode('latin-1')
+            line = _decode_fs(raw)
             if IS_WIN32 and line.endswith('\r\n'):
                 line = line[:-2] + '\n'
 
@@ -1174,18 +1557,22 @@ def FileFindBookmark(pos):
 
 def FileReopen(fileName, fileHandle):
     global gFileHandle
-    try:
-        fileHandle.close()
-    except OSError:
-        pass
+    entry = gFileReadBuf.get(fileName)
+    curr = entry['handle'] if entry else fileHandle
+    for h in (curr, fileHandle):
+        if h is not None:
+            try:
+                h.close()
+            except OSError:
+                pass
     try:
         new_handle = open(fileName, 'rb')
     except OSError as exc:
         Die("FileReopen: cannot open '%s': %s" % (fileName, _err_str(exc)))
 
     gFileHandle = new_handle
-    if fileName in gFileReadBuf:
-        gFileReadBuf[fileName]['handle'] = new_handle
+    if entry is not None:
+        entry['handle'] = new_handle
 
     LogMsg('FileReopen: current file position: %d' % gFilePosition)
     FileFindBookmark(gFilePosition)
@@ -1406,7 +1793,8 @@ def _handle_mpp_hop():
     else:
         FileReadInit(hopFile, fh)
         node, errMsg = FileReadLine(hopFile)
-        fh.close()
+        entry = gFileReadBuf.pop(hopFile, None)
+        (entry['handle'] if entry else fh).close()
         if errMsg:
             errMsg = "error reading %s '%s': %s" % (hopWhat, hopFile, errMsg)
         else:
@@ -1801,7 +2189,12 @@ def SlurmQueueSend(job_id):
     if value == gQueueLast:
         return
     gQueueLast = value
-    MsgSend(MSG_SEP.join((MSG_TYPE_UP, time.ctime(), 'queue', value)))
+    MsgSend(MSG_SEP_B.join((
+        MSG_TYPE_UP.encode('ascii'),
+        _encode_meta(time.ctime()),
+        b'queue',
+        _encode_meta(value),
+    )))
 
 
 # --------------------------------------------------------------------------- #
@@ -1855,7 +2248,7 @@ def SchedulerErrSend():
     name = None
     with fh:
         for raw in fh:
-            line = raw.decode('latin-1')
+            line = _decode_fs(raw)
             m = re.match(
                 r'^#(?:SBATCH|PBS|BSUB|MSUB|\$)\s+.*?(?:--error[=\s]|-e\s+)(\S+)',
                 line, re.ASCII)
@@ -1968,7 +2361,7 @@ def JobFilesGet():
             if out2:
                 try:
                     with open(out2, 'ab') as ofh:
-                        ofh.write(msg.encode('latin-1'))
+                        ofh.write(_encode_meta(msg))
                 except OSError:
                     pass
 
@@ -2025,7 +2418,8 @@ def JobFilesGet():
         else:
             FileReadInit(sFile, sfh)
             buf, errMsg = FileReadLine(sFile)
-            sfh.close()
+            entry = gFileReadBuf.pop(sFile, None)
+            (entry['handle'] if entry else sfh).close()
             if errMsg:
                 errMsg = "error reading %s '%s': %s" % (sWhat, sFile, errMsg)
             else:
@@ -2182,6 +2576,9 @@ def JobOutputGet():
                     continue
 
                 line_str, errMsg = FileReadLine(fullCurrFile)
+                entry = gFileReadBuf.get(fullCurrFile)
+                if entry is not None:
+                    jof = entry['handle']
 
                 if errMsg:
                     Die("JobOutputGet: error reading %s '%s': %s"
@@ -2221,7 +2618,8 @@ def JobOutputGet():
                 if entry and entry['lines']:
                     line_str = entry['lines'].pop(0)
                 else:
-                    raw_line = jof.readline()
+                    curr_fh = entry['handle'] if entry else jof
+                    raw_line = curr_fh.readline()
                     if not raw_line:
                         if entry and entry['buf']:
                             line_str = entry['buf'].decode('latin-1')
@@ -2317,10 +2715,14 @@ def JobOutputGet():
                                 PDTableDeleteType(gPdTable[parseHandle][PD_KEY_TYPE])
                             parseHandle = None
 
-        try:
-            jof.close()
-        except OSError:
-            pass
+        entry = gFileReadBuf.pop(fullCurrFile, None)
+        curr_fh = entry['handle'] if entry else jof
+        for h in (curr_fh, jof):
+            if h is not None:
+                try:
+                    h.close()
+                except OSError:
+                    pass
         gFileHandle = None
 
         LogMsg('JobOutputGet: read %d lines from %s' % (line_count, fullCurrFile))
@@ -2381,7 +2783,7 @@ def JobBufferedPropertiesGet():
                 continue
             buf = fh.read(length)
             if len(buf) == length:
-                gMsgBlockBuf[k] = buf.decode('latin-1')
+                gMsgBlockBuf[k] = buf
 
 
 # --------------------------------------------------------------------------- #
@@ -2513,12 +2915,18 @@ def LogMsg(*args):
 def LogPrint(*args):
     if not LogIsOpen():
         return
-    text = ''.join(str(a) for a in args)
-    if text.endswith('\n'):
-        text = text[:-1]
-    line = '%s: %s\n' % (time.ctime(), text)
+    parts = []
+    for a in args:
+        if isinstance(a, bytes):
+            parts.append(a)
+        else:
+            parts.append(_encode_meta(str(a)))
+    body = b''.join(parts)
+    if body.endswith(b'\n'):
+        body = body[:-1]
+    line = _encode_meta(time.ctime()) + b': ' + body + b'\n'
     try:
-        gLogFh.write(line.encode('latin-1', 'replace'))
+        gLogFh.write(line)
         gLogFh.flush()
     except OSError:
         pass
@@ -2541,7 +2949,7 @@ def MsgSelect(handle):
 
 def _write_stdio_packet(packet):
     try:
-        gMsgDest.write(packet.encode('latin-1'))
+        gMsgDest.write(packet)
         gMsgDest.flush()
         return True
     except OSError:
@@ -2549,34 +2957,36 @@ def _write_stdio_packet(packet):
 
 
 def MsgSend(msg):
+    if not isinstance(msg, bytes):
+        msg = _encode_meta(str(msg))
     # Map \n to \002 so line-ending translation cannot change packet byte lengths.
-    msg = msg.replace('\n', '\002')
+    msg = msg.replace(b'\n', b'\002')
     length = len(msg)
 
     use_stdio = (gConfig['commType'] == 'stdio') or (SocketSelected() is None)
 
     if length <= MSG_MAXLEN:
-        packets = [MSG_FMT % (MSG_PREFIX, MSG_SEQ_1_1, length, msg)]
+        packets = [MSG_FMT_B % (MSG_PREFIX_B, MSG_SEQ_1_1_B, length, msg)]
     else:
         packets = []
         ptr = 0
         while ptr < length:
             if ptr == 0:
-                seq = MSG_SEQ_1_N
+                seq = MSG_SEQ_1_N_B
                 nbytes = MSG_MAXLEN
             elif ptr + MSG_MAXLEN < length:
-                seq = MSG_SEQ_M_N
+                seq = MSG_SEQ_M_N_B
                 nbytes = MSG_MAXLEN
             else:
-                seq = MSG_SEQ_N_N
+                seq = MSG_SEQ_N_N_B
                 nbytes = length - ptr
-            packets.append(MSG_FMT % (MSG_PREFIX, seq, nbytes, msg[ptr:ptr + nbytes]))
+            packets.append(MSG_FMT_B % (MSG_PREFIX_B, seq, nbytes, msg[ptr:ptr + nbytes]))
             ptr += MSG_MAXLEN
 
     for packet in packets:
         if use_stdio:
             if not _write_stdio_packet(packet):
-                errMsg = "cannot print '%s'" % packet
+                errMsg = "cannot print '%s'" % _decode_fs(packet)
                 if gConfig['commFailWriteAction'] == 'die':
                     if WithinDie():
                         return
@@ -2584,7 +2994,7 @@ def MsgSend(msg):
                 else:
                     LogErr(errMsg)
         else:
-            errMsg = SocketWrite(packet.encode('latin-1'))
+            errMsg = SocketWrite(packet)
             if errMsg is not None:
                 if gConfig['commFailWriteAction'] == 'die':
                     if WithinDie():
@@ -2594,7 +3004,7 @@ def MsgSend(msg):
                     LogErr(errMsg)
 
         if int(gConfig['logLevel']) >= 2:
-            LogMsg('SEND: %s' % packet)
+            LogMsg(b'SEND: ', packet)
 
 
 # --------------------------------------------------------------------------- #
@@ -2619,23 +3029,29 @@ def MsgSendBlockBegin(parseType, count):
                 gMsgBlockBuffering = 1
 
     if gMsgBlockBuffering:
-        gMsgBlockBuf[parseType] = '%d%s' % (count, MSG_SEP)
+        gMsgBlockBuf[parseType] = [('%d%s' % (count, MSG_SEP)).encode('latin-1')]
         gMsgBlockBufParseType = parseType
     else:
         gMsgBlockBuf.pop(parseType, None)
-        gMsgBlockCurrent = '%s%s%d%s' % (parseType, MSG_SEP, count, MSG_SEP)
+        gMsgBlockCurrent = [('%s%s%d%s' % (parseType, MSG_SEP, count, MSG_SEP)).encode('latin-1')]
 
 
 def MsgSendBlockEnd(pos, seq):
-    global gBookmarkLast
+    global gBookmarkLast, gMsgBlockCurrent
 
     if gMsgBlockBuffering:
+        cur = gMsgBlockBuf.get(gMsgBlockBufParseType)
+        if isinstance(cur, list):
+            gMsgBlockBuf[gMsgBlockBufParseType] = b''.join(cur)
         try:
             with open(gProgramName + '.propbuf', 'wb') as fh:
                 for k in sorted(gMsgBlockBuf, key=lambda x: (_pd_type_order(x), x)):
                     val = gMsgBlockBuf[k]
+                    if isinstance(val, list):
+                        val = b''.join(val)
+                        gMsgBlockBuf[k] = val
                     fh.write(('%s %d\n' % (k, len(val))).encode('latin-1'))
-                    fh.write(val.encode('latin-1'))
+                    fh.write(val)
         except OSError:
             return
     else:
@@ -2643,12 +3059,18 @@ def MsgSendBlockEnd(pos, seq):
         if seq > 0:
             bookmark += ':%d' % seq
         gBookmarkLast = bookmark
-        MsgSend(MSG_SEP.join((MSG_TYPE_PROP, bookmark, gMsgBlockCurrent)))
+        payload = b''.join(gMsgBlockCurrent)
+        gMsgBlockCurrent = []
+        MsgSend(MSG_SEP_B.join((
+            MSG_TYPE_PROP.encode('ascii'),
+            bookmark.encode('ascii'),
+            payload,
+        )))
 
 
 def MsgSendBlockDrop():
     global gMsgBlockCurrent
-    gMsgBlockCurrent = ''
+    gMsgBlockCurrent = []
     if not gMsgBlockSaved:
         return
     parseType, existed, buf = gMsgBlockSaved
@@ -2664,23 +3086,31 @@ def MsgSendBlockFlush():
     # Flush in descriptor file order so downstream scripts that share helper
     # files (e.g. nwchem.symlab -> nwchem.molab) run deterministically.
     for k in sorted(gMsgBlockBuf, key=lambda x: (_pd_type_order(x), x)):
-        MsgSend(MSG_SEP.join((MSG_TYPE_PROP, 'EOF', k, gMsgBlockBuf[k])))
+        val = gMsgBlockBuf[k]
+        if isinstance(val, list):
+            val = b''.join(val)
+        MsgSend(MSG_SEP_B.join((
+            MSG_TYPE_PROP.encode('ascii'),
+            b'EOF',
+            k.encode('latin-1'),
+            val,
+        )))
 
 
 def MsgSendBlockLine(line):
-    global gMsgBlockCurrent
+    chunk = line if isinstance(line, bytes) else line.encode('latin-1')
     if gMsgBlockBuffering:
-        gMsgBlockBuf[gMsgBlockBufParseType] += line
+        gMsgBlockBuf[gMsgBlockBufParseType].append(chunk)
     else:
-        gMsgBlockCurrent += line
+        gMsgBlockCurrent.append(chunk)
 
 
 def MsgSendDone():
-    MsgSend(MSG_TYPE_DONE)
+    MsgSend(MSG_TYPE_DONE.encode('ascii'))
 
 
 def MsgSendNode(node):
-    MsgSend(MSG_SEP.join((MSG_TYPE_NODE, node)))
+    MsgSend(MSG_SEP_B.join((MSG_TYPE_NODE.encode('ascii'), node.encode('latin-1'))))
 
 
 def MsgSendUp(*args):
@@ -2688,7 +3118,10 @@ def MsgSendUp(*args):
     gUpCount += 1
     if (gUpCount % gUpFreq) == 0:
         gUpCount = 0
-        MsgSend(MSG_SEP.join((MSG_TYPE_UP, time.ctime()) + tuple(str(a) for a in args)))
+        MsgSend(MSG_SEP_B.join(
+            (MSG_TYPE_UP.encode('ascii'), _encode_meta(time.ctime()))
+            + tuple(_encode_meta(str(a)) for a in args)
+        ))
 
 
 def MsgSendErr(msgType, msg):
@@ -2701,7 +3134,11 @@ def MsgSendErr(msgType, msg):
         LogWarn(msg)
     elif msgType == MSG_TYPE_E_FATAL:
         LogFatal(msg)
-    MsgSend(MSG_SEP.join((MSG_TYPE_ERROR, msgType, msg)))
+    MsgSend(MSG_SEP_B.join((
+        MSG_TYPE_ERROR.encode('ascii'),
+        msgType.encode('ascii'),
+        _encode_meta(msg),
+    )))
 
 
 def ImportSibling(idir, file_name):
@@ -2754,19 +3191,25 @@ def MsgSendFile(file_name, msgType, parseType=''):
     except OSError:
         pass
 
-    MsgSend(MSG_SEP.join((MSG_TYPE_FILE, msgType, parseType, count, file_name)))
+    MsgSend(MSG_SEP_B.join((
+        MSG_TYPE_FILE.encode('ascii'),
+        msgType.encode('ascii'),
+        parseType.encode('latin-1'),
+        count.encode('ascii'),
+        _encode_meta(file_name),
+    )))
 
 
 def MsgSendEndOfFiles():
-    MsgSend(MSG_TYPE_EOFS)
+    MsgSend(MSG_TYPE_EOFS.encode('ascii'))
 
 
 def MsgSendPort(port):
-    MsgSend(MSG_SEP.join((MSG_TYPE_PORT, str(port))))
+    MsgSend(MSG_SEP_B.join((MSG_TYPE_PORT.encode('ascii'), _encode_meta(str(port)))))
 
 
 def MsgSendStatus(status):
-    MsgSend(MSG_SEP.join((MSG_TYPE_STATUS, str(status))))
+    MsgSend(MSG_SEP_B.join((MSG_TYPE_STATUS.encode('ascii'), _encode_meta(str(status)))))
 
 
 # --------------------------------------------------------------------------- #
@@ -2812,7 +3255,7 @@ def PDFileRead(file_name):
     what = 'parse descriptor file'
 
     end_pdf = gConfig.get('endOfPDF')
-    end_pdf_re = re.compile('^%s$' % end_pdf, re.ASCII) if _perl_truthy(end_pdf) else None
+    end_pdf_re = _compile_pat('^%s$' % end_pdf) if _perl_truthy(end_pdf) else None
 
     try:
         if file_name == '-':
@@ -2920,7 +3363,7 @@ def PDFileRead(file_name):
                         break
 
                     if PD_KEY_FILE in pdBuf:
-                        fval = pdBuf[PD_KEY_FILE]
+                        fval = _decode_fs(pdBuf[PD_KEY_FILE].encode('latin-1'))
                         fval = fval.replace('##SystemName##', str(gConfig['systemName']), 1)
                         fval = fval.replace('##CalcName##', str(gConfig['calcName']), 1)
 
@@ -3004,7 +3447,7 @@ def ProgressEntryAdd(buf, line_num, file_name):
     if 'stream' in buf:
         if len(buf) > 2:
             return '%s: Stream stands alone' % where
-        gProgStream = buf['stream'].strip()
+        gProgStream = _decode_fs(buf['stream'].encode('latin-1')).strip()
         return None
 
     if PD_KEY_BEGIN not in buf or not ('progress' in buf or 'remember' in buf or 'table' in buf):
@@ -3141,16 +3584,17 @@ def FollowRead(force):
         end = raw.rfind(b'\n')
         if end < 0:
             continue
-        chunk = raw[:end + 1].replace(b'\r\n', b'\n').decode('latin-1')
+        chunk_bytes = raw[:end + 1].replace(b'\r\n', b'\n')
         gPdCount[parseType] = gPdCount.get(parseType, 0) + 1
         count = gPdCount[parseType]
         bm = gBookmarkLast if gBookmarkLast is not None else str(gConfig['bookmark'])
-        MsgSend(MSG_SEP.join((
-            MSG_TYPE_PROP,
-            bm,
-            parseType,
-            str(count),
-            '#ECCE-FOLLOW %s %d\n%s' % (fname, off, chunk),
+        follow_hdr = b'#ECCE-FOLLOW ' + _encode_meta(fname) + (' %d\n' % off).encode('ascii')
+        MsgSend(MSG_SEP_B.join((
+            MSG_TYPE_PROP.encode('ascii'),
+            bm.encode('ascii'),
+            parseType.encode('latin-1'),
+            str(count).encode('ascii'),
+            follow_hdr + chunk_bytes,
         )))
         gPdTableFollow[fname][1] = off + end + 1
 
@@ -3223,13 +3667,14 @@ def ProgressLine(line):
         m = _re_search_first(compiled, line)
         if m is None:
             continue
-        cap = list(m.groups()) if m.re.groups else ['1']
+        m_groups = _re_groups(compiled, m)
+        cap = list(m_groups) if m_groups else ['1']
 
         if count_name is not None:
             if when_name is not None and gProgMem.get(when_name, '') != 'on':
                 continue
             for cm in _re_finditer(compiled, line):
-                groups = cm.groups()[:6]
+                groups = _re_groups(compiled, cm)[:6]
                 for v_str in groups:
                     if v_str is None:
                         continue
@@ -3443,7 +3888,7 @@ def ProgressFlush(force):
             break
         keep = (keep - 10) if keep > 10 else 0
 
-    MsgSend(MSG_SEP.join((MSG_TYPE_PROG, text)))
+    MsgSend(MSG_SEP_B.join((MSG_TYPE_PROG.encode('ascii'), text.encode('latin-1'))))
 
 
 # --------------------------------------------------------------------------- #
@@ -3480,10 +3925,10 @@ def PDMatchListCreate():
         if PD_KEY_FILE in gPdTable[pd]:
             continue
         begin_pat = gPdTable[pd][PD_KEY_BEGIN]
-        gPdMatchList.append((pd, begin_pat, re.compile(begin_pat, re.ASCII)))
+        gPdMatchList.append((pd, begin_pat, _compile_pat(begin_pat)))
 
 
-def PDTableDeleteType(parseType):
+def PDTableDeleteType(parseType, rebuild=True):
     for k in [k for k in gPdTable if gPdTable[k][PD_KEY_TYPE] == parseType]:
         del gPdTable[k]
         gPdEndRe.pop(k, None)
@@ -3491,7 +3936,8 @@ def PDTableDeleteType(parseType):
         del gPdTableFiles[k]
     for k in [k for k in gPdTableFollow if gPdTableFollow[k][0] == parseType]:
         del gPdTableFollow[k]
-    PDMatchListCreate()
+    if rebuild:
+        PDMatchListCreate()
 
 
 def PDTableSprint():
@@ -3557,7 +4003,7 @@ def PDTypesInit():
         if val is not None:
             gPdTable[k][PD_KEY_FREQ] = str(val).lower()
             if gPdTable[k][PD_KEY_FREQ] == PD_VAL_FREQ_NONE:
-                PDTableDeleteType(gPdTable[k][PD_KEY_TYPE])
+                PDTableDeleteType(gPdTable[k][PD_KEY_TYPE], rebuild=False)
                 continue
         else:
             gPdTable[k][PD_KEY_FREQ] = PD_VAL_DEF_FREQ
@@ -3571,7 +4017,7 @@ def PDTypesInit():
                 gPdTable[k][PD_KEY_END] = re.escape(eval_str)
 
         if PD_KEY_END in gPdTable[k]:
-            gPdEndRe[k] = re.compile(gPdTable[k][PD_KEY_END], re.ASCII)
+            gPdEndRe[k] = _compile_pat(gPdTable[k][PD_KEY_END])
 
 
 # --------------------------------------------------------------------------- #

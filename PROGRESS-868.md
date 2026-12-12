@@ -10,9 +10,15 @@
   - `CMakeLists.txt` (updated comments; existing `install(PROGRAMS scripts/eccejobmonitor ...)` rule installs the Python port unchanged; registered `parsers_eccejobmonitor_parity` test)
   - `tests/e2e/pipeline.py`, `tests/e2e/README.md`, `tests/launch/{failed_output,filewait,jobwait,progress_final_chunk,run_tests,scheduler_stderr,slurm_cancel,slurm_pending}_test.py`, `tests/parsers/{import_sibling,monitor_follow}_test.py`, `tests/progress/{codes,gromacs,monitor}_test.py`
 - Added `tests/parsers/eccejobmonitor_parity_test.py` (registered in `CMakeLists.txt` as `parsers_eccejobmonitor_parity`) comparing `scripts/eccejobmonitor.pl` vs `scripts/eccejobmonitor` across CLI/error cases, synthetic edge cases, socket mode, `propbuf`/bookmark restart, `fileSizeLimit`, deterministic `File=` ordering, Python 3.6 syntax/stdlib audit, and 21 real chemistry fixtures across 11 codes.
+- Fixed all 6 review findings on `scripts/eccejobmonitor` with failing-first parity/regression tests in `tests/parsers/eccejobmonitor_parity_test.py`:
+  - **[P1] Python 3.6 atomic/possessive regex translation**: added `_translate_re_py36`, `_compile_pat`, and escape-aware `_replace_unescaped_G` so `(?>...)` and possessive quantifiers (`*+`, `++`, `?+`, `{m,n}+`) in `.desc` files (notably `gaussian-09.desc` and `gaussian-16.desc`) are translated at load time into Python 3.6-compatible lookahead+backreference expressions while preserving original capture group numbering and backreferences. Added `check_py36_regex_compatibility` verifying all 20 shipped `.desc` files + synthetic atomic/possessive descriptors load cleanly under a `re.compile` checker that rejects Python 3.11+ `ATOMIC_GROUP`/`POSSESSIVE_REPEAT` ops.
+  - **[P2] Filesystem path decoding & byte-framed metadata**: decoded config files (`ConfigRead`), submit scripts (`SchedulerErrSend`), and `File=`/`Stream=` names with `os.fsdecode` (`_decode_fs`), kept raw scientific output text byte-preserving (`latin-1`/`bytes`), and updated `MsgSend` and all `MsgSend*`/`FollowRead`/`LogPrint`/`fileSizeLimit` callers to frame and measure lengths on encoded `bytes` (using `os.fsencode` for paths/metadata and raw bytes for output blocks). Added `check_non_ascii_paths_and_metadata` covering UTF-8 config paths (`Åsa Öberg`, `Łódź`), CLI paths, `os.listdir` `.rst`/`.itp` files, missing-file errors, and stray non-UTF-8 output bytes in the same run.
+  - **[P2] Linear-time property block accumulation**: replaced repeated string concatenation in `MsgSendBlockLine` with chunk list accumulation (`list` of `bytes`) joined once in `MsgSendBlockEnd` (and stored as raw `bytes` in `gMsgBlockBuf`/`JobBufferedPropertiesGet`). Added `check_large_block_linear_accumulation` (two 1.5 MB buffered/unbuffered blocks dropped from ~6.1s to ~0.2–0.3s, byte-identical to Perl).
+  - **[P2] Current handle after internal `FileReopen`**: updated `FileReopen`, `JobOutputGet`, `JobFilesGet`, and hop-file reading to always read from and close the current handle in `gFileReadBuf`, fixing the `ValueError: readline of closed file` crash on live batch/PMF MD rollover after an internal partial-line reopen. Added `check_md_rollover_after_reopen`.
+  - **[P2] Literal-pattern (`-regExp 0`) initialization order**: added `rebuild=False` to `PDTableDeleteType` during `PDTypesInit` so deleting a `Frequency=none` entry no longer compiles later unescaped `Begin=` literals (e.g. `E[1`) before `re.escape()` runs. Added `check_regexp0_freq_none_init`.
 
 ## Verified (no C++ build)
-- `tests/parsers/eccejobmonitor_parity_test.py`: PASSED (54/54 checks; also verified 1-byte mutation fails the test)
+- `tests/parsers/eccejobmonitor_parity_test.py`: PASSED (92/92 checks; every new regression test verified to fail before its fix and pass after)
 - `tests/parsers/partial_replay.py`: PASSED (75,152 checks)
 - `tests/parsers/monitor_follow_test.py`: ok
 - `tests/parsers/import_sibling_test.py`: PASS
@@ -29,7 +35,7 @@
 
 ## Not verified here (requires C++ build / remote hosts / Windows)
 - Compiling `JobStore.C` and `CalcMgr.C` and running full C++/GUI launch & backfill tests (`tests/launch/run_tests.py`, `tests/apps/progress_backfill_test.py`, `tests/windows/launch_local.py`).
-- Running on an actual Python 3.6 interpreter (tested on Python 3.13.5 + AST/stdlib audit for 3.6 restrictions).
+- Running on an actual Python 3.6 interpreter (verified on Python 3.13.5 with AST/stdlib audit and a `re._parser` checker rejecting Python 3.11+ `ATOMIC_GROUP`/`POSSESSIVE_REPEAT` opcodes across all 20 shipped `.desc` files).
 - Non-Slurm/non-Shell queue managers (`pbs`, `lsf`, `moab`, `sge`, `htcondor`, `loadleveler`, `nqe`/`nqs`) live against real schedulers.
 
 ## Notes / Doubts

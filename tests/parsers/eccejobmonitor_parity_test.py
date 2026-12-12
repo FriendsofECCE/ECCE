@@ -12,6 +12,9 @@ fileSizeLimit, socket comms, and deterministic File= ordering).
 """
 
 import ast
+import glob
+import importlib.machinery
+import importlib.util
 import os
 import re
 import shutil
@@ -19,6 +22,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -518,14 +522,548 @@ def check_python36_compatibility():
     check(not bad, "Python 3.6 stdlib/syntax audit", "; ".join(bad))
 
 
+def _load_monitor_module():
+    """Load scripts/eccejobmonitor as an isolated Python module."""
+    loader = importlib.machinery.SourceFileLoader("eccejobmonitor_under_test", PY_MON)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def _has_py311_regex_syntax(pattern, flags=0):
+    """Return a description if pattern uses Python 3.11+ regex syntax."""
+    try:
+        parser_mod = re._parser
+    except AttributeError:
+        import sre_parse as parser_mod
+    parsed = parser_mod.parse(pattern, flags)
+    found = []
+
+    def walk(seq):
+        for op, av in seq:
+            name = str(op)
+            if name in ("ATOMIC_GROUP", "POSSESSIVE_REPEAT"):
+                found.append(name)
+            if isinstance(av, parser_mod.SubPattern):
+                walk(av)
+            elif isinstance(av, tuple):
+                for item in av:
+                    if isinstance(item, parser_mod.SubPattern):
+                        walk(item)
+                    elif isinstance(item, list):
+                        for sub in item:
+                            if isinstance(sub, parser_mod.SubPattern):
+                                walk(sub)
+
+    walk(parsed)
+    return ", ".join(sorted(set(found)))
+
+
+def check_py36_regex_compatibility():
+    """Verify descriptor loading never sends Python 3.11+ regex syntax to re.compile."""
+    mod = _load_monitor_module()
+    real_compile = re.compile
+
+    def py36_checked_compile(pattern, flags=0):
+        if isinstance(pattern, str):
+            bad_ops = _has_py311_regex_syntax(pattern, flags)
+            if bad_ops:
+                raise re.error("Python 3.11-only regex syntax (%s): %s" % (bad_ops, pattern))
+        return real_compile(pattern, flags)
+
+    desc_files = sorted(glob.glob(os.path.join(PARSERS, "*.desc")))
+    check(len(desc_files) >= 15, "found %d shipped .desc files" % len(desc_files))
+
+    mod.re.compile = py36_checked_compile
+    try:
+        bad_descs = []
+        for desc_path in desc_files:
+            mod.gPdTable.clear()
+            mod.gPdTableFiles.clear()
+            mod.gPdTableFollow.clear()
+            mod.gPdTableFreq.clear()
+            mod.gPdTypeOrder.clear()
+            mod.gPdEndRe.clear()
+            mod.gPdMatchList.clear()
+            mod.gPdCount.clear()
+            mod.gProgList.clear()
+            mod.gProgStream = None
+            mod.gPdOrderNext = 0
+            mod.gConfig['regExp'] = 1
+            mod.gConfig['systemName'] = 'sys'
+            mod.gConfig['calcName'] = 'calc'
+            try:
+                err = mod.PDFileRead(desc_path)
+                if err is None:
+                    mod.PDTypesEnable('ALL')
+            except Exception as exc:
+                err = "%s: %s" % (type(exc).__name__, exc)
+            if err is not None:
+                bad_descs.append("%s: %s" % (os.path.basename(desc_path), err))
+        check(not bad_descs,
+              "all %d .desc files load with Python 3.6 regex checker" % len(desc_files),
+              "; ".join(bad_descs))
+
+        # Synthetic descriptor exercising atomic groups and possessive quantifiers
+        # in both [PROGRESS] and normal Begin/End rules, with captures before/after.
+        work = tempfile.mkdtemp(prefix="ecce-mon-re36-")
+        try:
+            syn_desc = os.path.join(work, "re36.desc")
+            syn_out = os.path.join(work, "re36.out")
+            with open(syn_desc, "w") as f:
+                f.write(
+                    "[ATOMPROP]\n"
+                    "Script=s.ap\n"
+                    "Begin=^ATOM(?>\\s+)(?!2\\s*$)\\d+\n"
+                    "End=^END\\s++(?!NO\\s*$)OK\n"
+                    "[END]\n"
+                    "[ARCH]\n"
+                    "Script=s.arch\n"
+                    "Begin= 1\\\\1\\\\GINC\n"
+                    "Lines=1\n"
+                    "[END]\n"
+                    "[PROGRESS]\n"
+                    "Begin=^ Step number\\s+(\\d+) out of a maximum of(?>\\s+)(?!2\\s*$)\n"
+                    "Progress=opt step=$1\n"
+                    "[END]\n"
+                    "[PROGRESS]\n"
+                    "Begin=^(?>\\s+)(?!2\\s*$)(\\d+)\\s+after\n"
+                    "Progress=after val=$1\n"
+                    "[END]\n"
+                    "[PROGRESS]\n"
+                    "Begin=^POSS\\s++(?!2\\s*$)(\\d+)\\s*+(?!x\\s*$)(\\w+)\\s{1,3}+(?!z\\s*$)(\\w+)\n"
+                    "Progress=poss a=$1 b=$2 c=$3\n"
+                    "[END]\n"
+                )
+            with open(syn_out, "w") as f:
+                f.write(
+                    "ATOM   2\n"
+                    "ATOM   20\n"
+                    "END   NO\n"
+                    "END   OK\n"
+                    " 1\\1\\GINC-FOO\n"
+                    " Step number   1 out of a maximum of   2\n"
+                    " Step number   3 out of a maximum of  20\n"
+                    "   2 after\n"
+                    "  42 after\n"
+                    "POSS   2 foo bar\n"
+                    "POSS  17 x bar\n"
+                    "POSS  17 foo z\n"
+                    "POSS  17 foo bar\n"
+                )
+
+            # Verify loading syn_desc passes the 3.6 regex checker too.
+            mod.gPdTable.clear()
+            mod.gPdTableFiles.clear()
+            mod.gPdTableFollow.clear()
+            mod.gPdTableFreq.clear()
+            mod.gPdTypeOrder.clear()
+            mod.gPdEndRe.clear()
+            mod.gPdMatchList.clear()
+            mod.gPdCount.clear()
+            mod.gProgList.clear()
+            mod.gProgStream = None
+            mod.gPdOrderNext = 0
+            mod.gConfig['regExp'] = 1
+            syn_err = None
+            try:
+                syn_err = mod.PDFileRead(syn_desc)
+                if syn_err is None:
+                    mod.PDTypesEnable('ALL')
+            except Exception as exc:
+                syn_err = "%s: %s" % (type(exc).__name__, exc)
+            check(syn_err is None,
+                  "synthetic atomic/possessive .desc loads with 3.6 regex checker",
+                  str(syn_err or ""))
+
+            # Run Perl vs Python parity on syn_desc.
+            raws = {}
+            for which in ("perl", "python"):
+                sub = os.path.join(work, which)
+                os.makedirs(sub)
+                res = os.path.join(sub, "res.out")
+                rc, _, err = run_mon(which, [
+                    "-commType", "stdio", "-monitoringMode", "post",
+                    "-jobOutputFile", syn_out, "-parseDescriptorFile", syn_desc,
+                    "-parseTypes", "ALL", "-outputFile", res, "-calcName", "re36",
+                    "-logFile", os.path.join(sub, "m.log"),
+                    "-filesToTransfer", "", "-importDir", work + os.sep,
+                    "-progress", "1",
+                ], sub)
+                check(rc == 0, "atomic/possessive parity %s rc=0" % which,
+                      err.decode("latin-1", "replace"))
+                raws[which] = open(res, "rb").read() if os.path.exists(res) else b""
+            if raws["perl"] and raws["python"]:
+                compare_streams("atomic/possessive regex parity",
+                                raws["perl"], raws["python"], progress=True)
+                check(b"opt step=3" in raws["python"] and b"opt step=1" not in raws["python"],
+                      "atomic group blocks backtracking on max=2 and matches max=20")
+                check(b"after val=42" in raws["python"] and b"after val=2" not in raws["python"],
+                      "atomic group before capture preserves $1 numbering")
+                check(b"poss a=17 b=foo c=bar" in raws["python"],
+                      "possessive quantifiers match with exact captures")
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    finally:
+        mod.re.compile = real_compile
+
+
+def check_non_ascii_paths_and_metadata():
+    """Verify UTF-8 config paths, CLI paths, listdir names, and raw output bytes."""
+    work = tempfile.mkdtemp(prefix="ecce-mon-utf8-")
+    try:
+        # Case A: config file containing UTF-8 directory/file paths (Åsa Öberg & Łódź)
+        for label, dname, cname in (
+            ("config UTF-8 path (Åsa Öberg)", "Åsa Öberg", "Åsa_calc"),
+            ("config UTF-8 path (Łódź)", "Łódź", "Łódź_calc"),
+        ):
+            job_dir = os.path.join(work, dname)
+            os.makedirs(job_dir)
+            desc_path = os.path.join(job_dir, "utf8.desc")
+            out_path = os.path.join(job_dir, "%s.out" % cname)
+            sib_path = os.path.join(job_dir, "%s.xyz" % cname)
+            extra_name = "%s_extra.dat" % cname
+            extra_path = os.path.join(job_dir, extra_name)
+            conf_path = os.path.join(job_dir, "mon.conf")
+
+            with open(desc_path, "wb") as f:
+                f.write(
+                    b"[VAL]\nScript=s.val\nBegin=^VAL \nLines=1\n[END]\n"
+                    b"[SIB]\nScript=s.sib\nBegin=NEVER\nFile=##CalcName##.xyz\n[END]\n"
+                )
+            # Include stray non-UTF-8 bytes in the scientific output to ensure
+            # output text stays byte-preserving while paths use filesystem encoding.
+            with open(out_path, "wb") as f:
+                f.write(b"VAL raw \xff\xfe\xc5 ok\n")
+            with open(sib_path, "wb") as f:
+                f.write(b"1\nH 0 0 0\n")
+            with open(extra_path, "wb") as f:
+                f.write(b"extra\n")
+
+            conf_bytes = (
+                "commType stdio\n"
+                "monitoringMode post\n"
+                "jobOutputFile %s\n"
+                "parseDescriptorFile %s\n"
+                "parseTypes ALL\n"
+                "calcName %s\n"
+                "importDir %s\n"
+                "filesToTransfer %s\n"
+                "EndOfText\n"
+                % (out_path, desc_path, cname, job_dir + os.sep, extra_name)
+            ).encode("utf-8")
+            with open(conf_path, "wb") as f:
+                f.write(conf_bytes)
+
+            raws = {}
+            for which in ("perl", "python"):
+                sub = os.path.join(work, "run_%s_%s" % (dname, which))
+                os.makedirs(sub)
+                res = os.path.join(sub, "res.out")
+                rc, _, err = run_mon(which, [
+                    "-configFile", conf_path,
+                    "-outputFile", res,
+                    "-logFile", os.path.join(sub, "m.log"),
+                ], sub)
+                check(rc == 0, "%s %s rc=0" % (label, which),
+                      err.decode("utf-8", "replace"))
+                raws[which] = open(res, "rb").read() if os.path.exists(res) else b""
+            if raws["perl"] and raws["python"]:
+                compare_streams(label, raws["perl"], raws["python"])
+                check(b"VAL raw \xff\xfe\xc5 ok" in raws["python"],
+                      "%s preserves raw non-UTF8 output bytes" % label)
+                check(("%s.out" % cname).encode("utf-8") in raws["python"]
+                      and ("%s.xyz" % cname).encode("utf-8") in raws["python"]
+                      and extra_name.encode("utf-8") in raws["python"],
+                      "%s emits UTF-8 path bytes in jmFILE" % label)
+                # Ensure every framed packet parses cleanly with exact byte length.
+                try:
+                    msgs = split_messages(raws["python"])
+                    check(any(p == b"jmDONE" for _, p in msgs),
+                          "%s reaches jmDONE with valid byte framing" % label)
+                except ValueError as exc:
+                    check(False, "%s reaches jmDONE with valid byte framing" % label, str(exc))
+
+        # Case B: CLI non-ASCII filename + os.listdir() .rst/.itp with Ł/Å +
+        # missing non-ASCII File= error message + small msgLength multi-packet framing.
+        run_dir = os.path.join(work, "run_listdir")
+        os.makedirs(run_dir)
+        desc_b = os.path.join(run_dir, "b.desc")
+        out_b = os.path.join(run_dir, "Åsa_out.log")
+        rst_b = os.path.join(run_dir, "Łódź.rst")
+        itp_b = os.path.join(run_dir, "Łódź.itp")
+        with open(desc_b, "wb") as f:
+            f.write(
+                b"[VAL]\nScript=s.val\nBegin=^VAL \nLines=1\n[END]\n"
+                b"[MISS]\nScript=s.miss\nBegin=NEVER\nFile=missing_##CalcName##.dat\n[END]\n"
+            )
+        with open(out_b, "wb") as f:
+            f.write(b"VAL byte\xffdata\n")
+        with open(rst_b, "wb") as f:
+            f.write(b"restart\n")
+        with open(itp_b, "wb") as f:
+            f.write(b"itp\n")
+
+        raws_b = {}
+        for which in ("perl", "python"):
+            res = os.path.join(work, "listdir_%s.res" % which)
+            rc, _, err = run_mon(which, [
+                "-commType", "stdio", "-monitoringMode", "post",
+                "-mdPrepareTask", "yes",
+                "-msgLength", "40",
+                "-jobOutputFile", out_b,
+                "-parseDescriptorFile", desc_b,
+                "-parseTypes", "ALL",
+                "-calcName", "Łódź",
+                "-outputFile", res,
+                "-logFile", os.path.join(work, "listdir_%s.log" % which),
+                "-filesToTransfer", "",
+                "-importDir", run_dir + os.sep,
+            ], run_dir)
+            check(rc == 0, "CLI + listdir non-ASCII (Łódź/Åsa) %s rc=0" % which,
+                  err.decode("utf-8", "replace"))
+            raws_b[which] = open(res, "rb").read() if os.path.exists(res) else b""
+        if raws_b["perl"] and raws_b["python"]:
+            compare_streams("CLI + listdir non-ASCII (Łódź/Åsa)",
+                            raws_b["perl"], raws_b["python"])
+            try:
+                msgs_b = split_messages(raws_b["python"])
+                check(any(b"\xc5\x81\xc3\xb3d\xc5\xba.rst" in p for _, p in msgs_b)
+                      and any(b"\xc5\x81\xc3\xb3d\xc5\xba.itp" in p for _, p in msgs_b)
+                      and any(b"\xc3\x85sa_out.log" in p for _, p in msgs_b)
+                      and any(b"jmDONE" == p for _, p in msgs_b),
+                      "listdir Łódź.rst/Łódź.itp and Åsa_out.log framed with exact UTF-8 byte lengths")
+            except ValueError as exc:
+                check(False,
+                      "listdir Łódź.rst/Łódź.itp and Åsa_out.log framed with exact UTF-8 byte lengths",
+                      str(exc))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def check_large_block_linear_accumulation():
+    """Verify large buffered and unbuffered property blocks accumulate in linear time."""
+    work = tempfile.mkdtemp(prefix="ecce-mon-bigblk-")
+    try:
+        desc_path = os.path.join(work, "big.desc")
+        out_path = os.path.join(work, "big.out")
+        with open(desc_path, "w") as f:
+            f.write(
+                "[BIGALL]\nScript=s.ba\nBegin=^BEGIN_ALL\nEnd=^END_ALL\nFrequency=all\n[END]\n"
+                "[BIGLAST]\nScript=s.bl\nBegin=^BEGIN_LAST\nEnd=^END_LAST\nFrequency=last\n[END]\n"
+            )
+        # Two ~1.5 MB blocks (20,000 lines x ~78 bytes each).
+        body_line = (" 1234567890" * 7) + "\n"
+        with open(out_path, "wb") as f:
+            f.write(b"BEGIN_ALL\n")
+            for _ in range(20000):
+                f.write(body_line.encode("ascii"))
+            f.write(b"END_ALL\n")
+            f.write(b"BEGIN_LAST\n")
+            for _ in range(20000):
+                f.write(body_line.encode("ascii"))
+            f.write(b"END_LAST\n")
+
+        raws = {}
+        elapsed = {}
+        for which in ("perl", "python"):
+            sub = os.path.join(work, which)
+            os.makedirs(sub)
+            res = os.path.join(sub, "res.out")
+            t0 = time.monotonic()
+            rc, _, err = run_mon(which, [
+                "-commType", "stdio", "-monitoringMode", "post",
+                "-jobOutputFile", out_path, "-parseDescriptorFile", desc_path,
+                "-parseTypes", "ALL", "-outputFile", res, "-calcName", "big",
+                "-logFile", os.path.join(sub, "m.log"),
+                "-filesToTransfer", "", "-importDir", work + os.sep,
+            ], sub)
+            elapsed[which] = time.monotonic() - t0
+            check(rc == 0, "large block %s rc=0 (%.2fs)" % (which, elapsed[which]),
+                  err.decode("latin-1", "replace"))
+            raws[which] = open(res, "rb").read() if os.path.exists(res) else b""
+        if raws["perl"] and raws["python"]:
+            compare_streams("large 3MB blocks parity", raws["perl"], raws["python"])
+        check(elapsed.get("python", 999.0) < 2.0,
+              "large 3MB blocks complete in linear time (py=%.2fs, perl=%.2fs)"
+              % (elapsed.get("python", -1.0), elapsed.get("perl", -1.0)))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def check_md_rollover_after_reopen():
+    """Verify live MD batch rollover drains cleanly after FileReadLine reopens the file."""
+    work = tempfile.mkdtemp(prefix="ecce-mon-mdreopen-")
+    try:
+        desc_path = os.path.join(work, "md.desc")
+        with open(desc_path, "w") as f:
+            f.write("[VAL]\nScript=s.val\nBegin=^VAL \nLines=1\n[END]\n")
+
+        for which in ("perl", "python"):
+            sub = os.path.join(work, which)
+            os.makedirs(sub)
+            md1 = os.path.join(sub, "md001.out")
+            md2 = os.path.join(sub, "md002.out")
+            st_file = os.path.join(sub, ".ecce.status")
+            res = os.path.join(sub, "res.out")
+            log = os.path.join(sub, "m.log")
+
+            # Start with a partial line (no trailing newline) so FileReadLine
+            # sleeps and calls FileReopen internally.
+            with open(md1, "wb") as f:
+                f.write(b"VAL one")
+
+            sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+            try:
+                interp = "perl" if which == "perl" else sys.executable
+                script = PL_MON if which == "perl" else PY_MON
+                proc = subprocess.Popen(
+                    [interp, script,
+                     "-commType", "stdio",
+                     "-monitoringMode", "live",
+                     "-mdBatchOutput", "yes",
+                     "-jobQ", "shell",
+                     "-jobId", str(sleeper.pid),
+                     "-jobOutputFile", "md.out",
+                     "-jobStatusFile", ".ecce.status",
+                     "-parseDescriptorFile", desc_path,
+                     "-parseTypes", "ALL",
+                     "-outputFile", res,
+                     "-calcName", "md",
+                     "-logFile", log,
+                     "-filesToTransfer", "",
+                     "-timeLimitJobExist", "10",
+                     "-timeLimitFileExist", "10",
+                     "-timeLimitFileExistStat", "10",
+                     "-timePauseJobExist", "1",
+                     "-timePauseFileExist", "1",
+                     "-timePauseFileExistStat", "1",
+                     "-timePauseReadLine", "1",
+                     "-timePauseReadLinePartial", "1",
+                     "-freqFileReopen", "1",
+                     "-timePauseJobDone", "0",
+                     "-triesFileReopenJobDone", "0"],
+                    cwd=sub, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                )
+
+                # Wait until FileReadLine has performed an internal FileReopen.
+                reopened = False
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline:
+                    if os.path.exists(log):
+                        if b"FileReopen: current file position:" in open(log, "rb").read():
+                            reopened = True
+                            break
+                    if proc.poll() is not None:
+                        break
+                    time.sleep(0.1)
+                check(reopened, "MD live rollover %s triggered internal FileReopen" % which)
+
+                # Create md002.out BEFORE completing the partial line in md001.out
+                # so the very next JobOutputGet iteration after FileReadLine
+                # returns immediately enters the waitForOutput=0 drain branch
+                # (calling readline() without an intervening outer FileReopen).
+                with open(md2, "wb") as f:
+                    f.write(b"VAL two\n")
+                with open(md1, "ab") as f:
+                    f.write(b" complete\n")
+
+                # Wait until md002.out has been read (or monitor crashes early).
+                read_md2 = False
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline:
+                    if os.path.exists(res) and b"VAL two" in open(res, "rb").read():
+                        read_md2 = True
+                        break
+                    if proc.poll() is not None:
+                        break
+                    time.sleep(0.1)
+
+                with open(st_file, "wb") as f:
+                    f.write(b"0\n")
+                sleeper.terminate()
+                sleeper.wait(timeout=5)
+
+                _, stderr = proc.communicate(timeout=20)
+                check(proc.returncode == 0,
+                      "MD live rollover after reopen %s rc=0" % which,
+                      stderr.decode("latin-1", "replace"))
+                raw = open(res, "rb").read() if os.path.exists(res) else b""
+                msgs = split_messages(raw) if raw else []
+                payloads = [p for _, p in msgs]
+                has_all = (
+                    read_md2
+                    and any(b"VAL one complete" in p for p in payloads)
+                    and any(b"VAL two" in p for p in payloads)
+                    and any(b"jmFILE\x00output\x00\x00" in p and b"md001.out" in p for p in payloads)
+                    and any(b"jmFILE\x00output\x00\x00" in p and b"md002.out" in p for p in payloads)
+                    and any(p == b"jmEOFS" for p in payloads)
+                    and any(p == b"jmSTATUS\x000" for p in payloads)
+                    and any(p == b"jmDONE" for p in payloads)
+                )
+                check(has_all,
+                      "MD live rollover after reopen %s delivers all props and completion" % which,
+                      "payloads=%r" % (payloads,))
+            finally:
+                if sleeper.poll() is None:
+                    sleeper.kill()
+                    sleeper.wait()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def check_regexp0_freq_none_init():
+    """Verify -regExp 0 with Frequency=none before an unescaped literal Begin (e.g. E[1)."""
+    work = tempfile.mkdtemp(prefix="ecce-mon-re0-")
+    try:
+        desc_path = os.path.join(work, "re0.desc")
+        out_path = os.path.join(work, "re0.out")
+        with open(desc_path, "w") as f:
+            f.write(
+                "[DISABLED]\nScript=s.dis\nBegin=SKIP[0\nLines=1\nFrequency=none\n[END]\n"
+                "[LIT]\nScript=s.lit\nBegin=E[1\nEnd=DONE[2\n[END]\n"
+            )
+        with open(out_path, "w") as f:
+            f.write("SKIP[0\nE[1\nbody\nDONE[2\n")
+
+        raws = {}
+        for which in ("perl", "python"):
+            sub = os.path.join(work, which)
+            os.makedirs(sub)
+            res = os.path.join(sub, "res.out")
+            rc, _, err = run_mon(which, [
+                "-commType", "stdio", "-monitoringMode", "post",
+                "-regExp", "0",
+                "-jobOutputFile", out_path, "-parseDescriptorFile", desc_path,
+                "-parseTypes", "ALL", "-outputFile", res, "-calcName", "re0",
+                "-logFile", os.path.join(sub, "m.log"),
+                "-filesToTransfer", "", "-importDir", work + os.sep,
+            ], sub)
+            check(rc == 0, "regExp=0 Frequency=none before E[1 %s rc=0" % which,
+                  err.decode("latin-1", "replace"))
+            raws[which] = open(res, "rb").read() if os.path.exists(res) else b""
+        if raws["perl"] and raws["python"]:
+            compare_streams("regExp=0 Frequency=none before E[1",
+                            raws["perl"], raws["python"])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     if not shutil.which("perl"):
         print("SKIP: perl not found")
         return 77
 
     check_python36_compatibility()
+    check_py36_regex_compatibility()
     check_cli_and_errors()
     check_synthetic_features()
+    check_regexp0_freq_none_init()
+    check_non_ascii_paths_and_metadata()
+    check_large_block_linear_accumulation()
+    check_md_rollover_after_reopen()
     check_deterministic_file_order()
 
     # Recorded real chemistry outputs across codes (stdio, post mode).
