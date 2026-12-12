@@ -18,6 +18,7 @@
 #include "viz/SGContainer.H"
 #include "viz/CoordPolyhedra.H"
 #include "wxviz/SGViewer.H"
+#include "wxviz/SGContainerManager.H"
 #include "util/EventDispatcher.H"
 #include "util/Event.H"
 #include "wxgui/ewxConfig.H"
@@ -120,19 +121,22 @@ void Builder::refreshSelectionPolyhedra()
 void Builder::polyhedraSettingsChanged()
 {
   if (p_displayPanel) p_displayPanel->syncPolyhedra();
-  if (getSG()) getSG()->updatePolyhedra();
+  // Every structure open in this Builder, not only the one on screen: a
+  // context switch shows another scene graph without rebuilding it.
+  if (p_sgMgr) p_sgMgr->updatePolyhedra();
   applyPolyhedraTransparency();
 }
 
-// The lobes' request, SCREEN_DOOR, is depth-peeled blending in a Coin build
-// on hardware GL. Where it cannot peel (software GL, no alpha, a slow
-// scene) the render area would stipple, which leaves the far faces of a
-// polyhedron invisible; with polyhedra shown it sorts and blends instead.
+// The viewer's default request, SCREEN_DOOR, is depth-peeled blending in a
+// Coin build on hardware GL. Where it cannot peel (software GL, no alpha, a
+// slow scene) the render area would stipple, which leaves the far faces of
+// a polyhedron invisible, and the orbital panels ask for additive blending
+// as they close, which washes them out; with polyhedra shown the render
+// area blends instead. Off again (Reset), the panels' requests apply as
+// they were.
 void Builder::applyPolyhedraTransparency()
 {
-  const bool show = CoordPolyhedra::settings().show;
-  getViewer().setBlendInsteadOfStipple(show);
-  if (show) getViewer().setTransparencyType(SoGLRenderAction::SCREEN_DOOR);
+  getViewer().setBlendInsteadOfStipple(CoordPolyhedra::settings().show);
 }
 
 void Builder::showDisplayPanel()

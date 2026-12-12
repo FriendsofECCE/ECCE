@@ -430,9 +430,15 @@ void DisplayPanel::syncPolyhedra()
   SurfaceStyle::polyhedra(show, centres, cutoffs);
   p_poly->SetValue(show);
   // Not while the user is typing in it.
+  // An entry that could not be read stays, red, until it is edited or the
+  // panel is reset.
   wxWindow *focus = wxWindow::FindFocus();
   if (focus != p_polyCentres) p_polyCentres->ChangeValue(centres);
-  if (focus != p_polyCutoffs) p_polyCutoffs->ChangeValue(cutoffs);
+  if (focus != p_polyCutoffs && !p_cutoffsBad) {
+    p_polyCutoffs->ChangeValue(cutoffs);
+    p_polyCutoffs->SetForegroundColour(wxNullColour);
+    p_polyCutoffs->Refresh();
+  }
 }
 
 void DisplayPanel::applyPolyhedra()
@@ -440,6 +446,7 @@ void DisplayPanel::applyPolyhedra()
   std::map<std::string, double> m;
   const std::string cut = p_polyCutoffs->GetValue().ToStdString();
   const bool ok = CoordPolyhedra::parseCutoffs(cut, m);
+  p_cutoffsBad = !ok;
   // A malformed cut-off is shown in red and the stored one kept.
   p_polyCutoffs->SetForegroundColour(ok ? wxNullColour : *wxRED);
   p_polyCutoffs->Refresh();
@@ -457,6 +464,10 @@ void DisplayPanel::applyReset()
   SurfaceStyle::reset();
   if (p_h.resetAll) p_h.resetAll();
   surfaces();
+  // The reset cut-offs replace even an unread (red) entry here.
+  p_cutoffsBad = false;
+  // Polyhedra off in every tab, and their transparency handed back.
+  if (p_h.polyhedraChanged) p_h.polyhedraChanged();
   refresh();
 }
 
@@ -524,12 +535,14 @@ bool DisplayPanel::script(const std::vector<std::string>& w, std::string& err)
     } else if (w[1] == "centres" || w[1] == "centers") {
       p_polyCentres->ChangeValue(rest);
     } else if (w[1] == "cutoffs") {
+      // As typed and entered: a bad entry turns the field red and is not used.
       std::map<std::string, double> m;
+      p_polyCutoffs->ChangeValue(rest);
       if (!CoordPolyhedra::parseCutoffs(rest, m)) {
+        applyPolyhedra();
         err = "display polyhedra: bad cut-offs";
         return false;
       }
-      p_polyCutoffs->ChangeValue(rest);
     } else {
       err = "display polyhedra: on|off|centres ...|cutoffs ...";
       return false;
@@ -573,7 +586,9 @@ std::string DisplayPanel::info()
   SurfaceStyle::polyhedra(show, centres, cutoffs);
   o << "polyhedra " << show << "\n"
     << "polycentres " << centres << "\n"
-    << "polycutoffs " << cutoffs << "\n";
+    << "polycutoffs " << cutoffs << "\n"
+    << "polyfield " << p_polyCutoffs->GetValue().ToStdString() << "\n"
+    << "polyfieldred " << (p_polyCutoffs->GetForegroundColour() == *wxRED) << "\n";
   if (p_h.polyhedraReport) o << "polydrawn " << p_h.polyhedraReport() << "\n";
   return o.str();
 }

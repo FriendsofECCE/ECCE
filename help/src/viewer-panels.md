@@ -182,7 +182,8 @@ keep their display style.
   well, so a polyhedron at the cell boundary is complete.
 - **Cut-offs (Å)** sets the cut-off per centre element, e.g. `Ti=2.6 Sr=3.0`.
   An element without one uses 1.25 times the sum of its covalent radius and
-  that of oxygen. An entry that cannot be read turns red and is not used.
+  that of oxygen. An entry that cannot be read turns red and is not used;
+  it stays in the field until you correct it.
 - A centre with fewer than four coordinating atoms gets no polyhedron; four or
   more in one plane (square-planar ML4) are drawn as a single face. More than
   24 within the cut-off is not a coordination shell, and no polyhedron is

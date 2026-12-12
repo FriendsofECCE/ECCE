@@ -92,8 +92,9 @@ public:
   // the canvas has no alpha, or a scene was too slow to peel (then
   // fallbackCallback is told once).  No effect with the vendored core.
   void setQuickTransparency(bool quick);
-  // Where a SCREEN_DOOR request is not peeled, blend sorted objects instead
-  // of the stipple (coordination polyhedra are shown, #1432).
+  // Coordination polyhedra are shown (#1432): an additive request is drawn
+  // as SCREEN_DOOR, and where SCREEN_DOOR is not peeled, sorted objects are
+  // blended instead of the stipple.
   void setBlendInsteadOfStipple(bool on);
   typedef void (*FallbackCallback)(void *data);
   void setFallbackCallback(FallbackCallback cb, void *data);

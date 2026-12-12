@@ -2775,6 +2775,19 @@ void Builder::runBuilderScript(const std::string& file)
         cmd->getParameter("z")->setDouble(atof(w[3].c_str()));
         cmd->getParameter("apply")->setString(w.size() == 5 ? "selected" : "all");
         execute(cmd);
+      } else if (w[0] == "display" && w.size() >= 2) {
+        //  The Display panel's scene-script forms (#1432), e.g. "display
+        //  reset"; "display info" prints what the panel shows.
+        std::vector<std::string> rest(w.begin() + 1, w.end());
+        std::string err;
+        if (!p_displayPanel)
+          outcome = "FAIL: no Display panel";
+        else if (rest[0] == "info") {
+          std::istringstream in(p_displayPanel->info());
+          for (std::string l; std::getline(in, l); )
+            fprintf(stderr, "BUILDER: display %s\n", l.c_str());
+        } else if (!p_displayPanel->script(rest, err))
+          outcome = "FAIL: " + err;
       } else if (w[0] == "polyhedra" && w.size() >= 2) {
         //  The Display panel's own controls (#1432); every form then prints
         //  what is drawn, "polyhedra info" only that. Reading never rebuilds,

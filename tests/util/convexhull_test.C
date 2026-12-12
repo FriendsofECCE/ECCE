@@ -1,6 +1,6 @@
 // ConvexHull on the coordination shapes the viewer draws (#1432): face and
 // edge counts, Euler's V - E + F = 2, a closed two-manifold (every edge on
-// two faces, once in each direction), and every face turned outward.
+// two faces, once in each direction), every face turned outward and convex.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -51,6 +51,19 @@ static bool closed(const std::vector<Point>& p, const std::vector<std::vector<in
     }
     for (int k = 0; k < 3; k++) s += n[k] * (p[face[0]][k] - c[k]);
     if (s <= 0) { why = "a face turned inward"; return false; }
+    // Convex: no reflex turn seen along the face's normal.
+    for (size_t i = 0; i < face.size(); i++) {
+      const Point &a = p[face[i]], &b = p[face[(i + 1) % face.size()]],
+                  &d = p[face[(i + 2) % face.size()]];
+      double u[3] = {b[0]-a[0], b[1]-a[1], b[2]-a[2]}, w[3] = {d[0]-b[0], d[1]-b[1], d[2]-b[2]};
+      double x[3] = {u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]};
+      double lu = std::sqrt(u[0]*u[0]+u[1]*u[1]+u[2]*u[2]), lw = std::sqrt(w[0]*w[0]+w[1]*w[1]+w[2]*w[2]);
+      double ln = std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+      if (lu > 0 && lw > 0 && (x[0]*n[0]+x[1]*n[1]+x[2]*n[2]) / (lu*lw*ln) < -0.02) {
+        why = "a concave face";
+        return false;
+      }
+    }
   }
   return true;
 }
@@ -157,6 +170,90 @@ int main()
   }
   snprintf(msg, sizeof msg, "random puckered shells: %d of %d not closed %s", bad, runs, what);
   check(bad == 0 && runs > 1500, msg);
+  // Shells with exactly coplanar points (face centres, cube corners),
+  // turned at random and rounded to 6 decimals as a CIF gives them, or
+  // moved by 1e-9: one rounding in the visibility test tears these.
+  {
+    const double h = 1.9525;
+    std::vector<Point> cubeoct;   // SrTiO3 Ti, cut-off 3.5: 6 O + 8 Sr
+    for (int k = 0; k < 3; k++) for (int sg : {-1, 1}) {
+      Point q = {0, 0, 0}; q[k] = sg * h; cubeoct.push_back(q);
+    }
+    for (int i = 0; i < 8; i++) cubeoct.push_back({i & 1 ? h : -h, i & 2 ? h : -h, i & 4 ? h : -h});
+    std::vector<Point> twenty = cubeoct;   // + 6 more on the cube's edges
+    for (int k = 0; k < 3; k++) for (int sg : {-1, 1}) {
+      Point q = {h, h, h}; q[k] = 0; q[(k + 1) % 3] *= sg; twenty.push_back(q);
+    }
+    std::vector<Point> cubo;   // cuboctahedron, 12 edge midpoints
+    for (int k = 0; k < 3; k++) for (int a : {-1, 1}) for (int b : {-1, 1}) {
+      Point q = {0, 0, 0}; q[(k + 1) % 3] = a * h; q[(k + 2) % 3] = b * h; cubo.push_back(q);
+    }
+    struct { const char *name; const std::vector<Point> *pts; } sets[] = {
+      {"cube + octahedron (14)", &cubeoct}, {"20-point cube shell", &twenty},
+      {"cuboctahedron", &cubo}};
+    for (auto& set : sets)
+      for (int mode = 0; mode < 2; mode++) {
+        int nbad = 0;
+        std::string first;
+        for (int t = 0; t < 500; t++) {
+          // A random rotation from a random unit quaternion.
+          double q[4], l = 0;
+          for (double& x : q) { x = jitter(1); l += x * x; }
+          l = std::sqrt(l);
+          for (double& x : q) x /= l;
+          double w = q[0], x = q[1], y = q[2], z = q[3];
+          double m[3][3] = {{1-2*(y*y+z*z), 2*(x*y-w*z), 2*(x*z+w*y)},
+                            {2*(x*y+w*z), 1-2*(x*x+z*z), 2*(y*z-w*x)},
+                            {2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y)}};
+          std::vector<Point> r;
+          for (const Point& p0 : *set.pts) {
+            Point o;
+            for (int i = 0; i < 3; i++) {
+              o[i] = m[i][0]*p0[0] + m[i][1]*p0[1] + m[i][2]*p0[2];
+              o[i] = mode == 0 ? std::round(o[i] * 1e6) / 1e6 : o[i] + jitter(1e-9);
+            }
+            r.push_back(o);
+          }
+          // Shuffled: the insertion order must not matter.
+          for (size_t i = r.size(); i > 1; i--) std::swap(r[i - 1], r[rand() % i]);
+          std::string why;
+          if (!closed(r, ConvexHull::faces(r), why)) { if (!nbad++) first = why; }
+        }
+        snprintf(msg, sizeof msg, "%s, 500 rotations %s: %d torn %s", set.name,
+                 mode == 0 ? "rounded to 1e-6" : "moved by 1e-9", nbad, first.c_str());
+        check(nbad == 0, msg);
+      }
+    // The faces must be the polyhedron's: 6 squares of the cube (the face
+    // centres and edge midpoints lie on them), 8+6 for the cuboctahedron.
+    auto f14 = ConvexHull::faces(cubeoct), f20 = ConvexHull::faces(twenty),
+         fco = ConvexHull::faces(cubo);
+    snprintf(msg, sizeof msg, "cube shells: 14 points %d faces, 20 points %d faces; cuboctahedron %d",
+             (int)f14.size(), (int)f20.size(), (int)fco.size());
+    check(f14.size() == 6 && f20.size() == 6 && fco.size() == 14, msg);
+  }
+  // A face merged across a reflex turn would be drawn folded: agy's
+  // boomerang quad on a near-sphere must not come out as one face.
+  {
+    std::vector<Point> boom = {{0.8604,1.7452,-0.6161},{-0.6771,1.2165,-1.3759},
+                               {-0.5604,1.1780,-1.5280},{-1.2396,1.3241,-0.7498}};
+    int nbad = 0, runs = 0;
+    std::string first;
+    for (int t = 0; t < 1000; t++) {
+      std::vector<Point> q = t == 0 ? boom : std::vector<Point>();
+      int nv = 8 + t % 17;
+      while ((int)q.size() < nv) {
+        double z = 2.0 * rand() / RAND_MAX - 1, ph = 6.2831853 * rand() / RAND_MAX;
+        double rr = 2.0 + jitter(0.05), s2 = std::sqrt(1 - z*z);
+        q.push_back({rr * s2 * std::cos(ph), rr * s2 * std::sin(ph), rr * z});
+      }
+      runs++;
+      std::string why;
+      if (!closed(q, ConvexHull::faces(q), why)) { if (!nbad++) first = why; }
+    }
+    snprintf(msg, sizeof msg, "1000 near-spherical shells of 8-24 (one with the boomerang): %d bad %s",
+             nbad, first.c_str());
+    check(nbad == 0, msg);
+  }
   // A planar six-ring puckered within the tolerance is one face.
   std::vector<Point> ring;
   for (int i = 0; i < 6; i++)

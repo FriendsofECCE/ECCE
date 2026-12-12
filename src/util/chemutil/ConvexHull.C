@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <set>
 
@@ -54,51 +55,77 @@ std::vector<int> polygon(const std::vector<P>& pts, const std::vector<int>& on,
   return out.size() >= 3 ? out : std::vector<int>();
 }
 
-struct Tri { int v[3]; P n; double d; bool alive; };
+struct Tri { int v[3]; P n; double d, area; bool alive; };
 
 Tri makeTri(const std::vector<P>& p, int a, int b, int c)
 {
-  Tri t{{a, b, c}, cross(sub(p[b], p[a]), sub(p[c], p[a])), 0.0, true};
+  Tri t{{a, b, c}, cross(sub(p[b], p[a]), sub(p[c], p[a])), 0.0, 0.0, true};
   double l = norm(t.n);
+  t.area = l / 2;
   if (l > 0) for (double& x : t.n) x /= l;
   t.d = dot(t.n, p[a]);
   return t;
 }
 
+// The hull is decided on the points snapped to a grid of scale/2^20, with
+// exact integer orientation tests: with rounding in the test, a point a
+// hair off a flat face (CIF coordinates, rotated shells) can see one of the
+// face's triangles but not its coplanar twin, and the surface tears.
+typedef std::array<long long, 3> I;
+int orient(const I& a, const I& b, const I& c, const I& q)
+{
+  __int128 u[3], v[3], w[3];
+  for (int k = 0; k < 3; k++) { u[k] = b[k] - a[k]; v[k] = c[k] - a[k]; w[k] = q[k] - a[k]; }
+  __int128 det = u[0] * (v[1] * w[2] - v[2] * w[1]) -
+                 u[1] * (v[0] * w[2] - v[2] * w[0]) +
+                 u[2] * (v[0] * w[1] - v[1] * w[0]);
+  return det > 0 ? 1 : det < 0 ? -1 : 0;
+}
+bool collinear(const I& a, const I& b, const I& c)
+{
+  long long u[3] = {b[0]-a[0], b[1]-a[1], b[2]-a[2]}, v[3] = {c[0]-a[0], c[1]-a[1], c[2]-a[2]};
+  return u[1]*v[2] == u[2]*v[1] && u[2]*v[0] == u[0]*v[2] && u[0]*v[1] == u[1]*v[0];
+}
+
 // Triangulated hull by the incremental (beneath-beyond) method: every edge
 // is shared by exactly two triangles, so merging them afterwards cannot
 // leave a crack or an overlap. Empty when the points span no volume.
-std::vector<Tri> triangulate(const std::vector<P>& p, double eps)
+std::vector<Tri> triangulate(const std::vector<P>& p, double scale)
 {
   const int n = (int)p.size();
+  const double grid = scale / (1 << 20);
+  std::vector<I> g(n);
+  for (int i = 0; i < n; i++)
+    for (int k = 0; k < 3; k++) g[i][k] = std::llround((p[i][k] - p[0][k]) / grid);
   int i0 = 0, i1 = -1, i2 = -1, i3 = -1;
-  double best = eps;
+  double best = 0;
   for (int i = 1; i < n; i++) {
     double d = norm(sub(p[i], p[i0]));
-    if (d > best) { best = d; i1 = i; }
+    if (g[i] != g[i0] && d > best) { best = d; i1 = i; }
   }
   if (i1 < 0) return {};
-  best = eps;
+  best = 0;
   for (int i = 0; i < n; i++) {
-    double d = norm(cross(sub(p[i1], p[i0]), sub(p[i], p[i0]))) / norm(sub(p[i1], p[i0]));
-    if (d > best) { best = d; i2 = i; }
+    double d = norm(cross(sub(p[i1], p[i0]), sub(p[i], p[i0])));
+    if (!collinear(g[i0], g[i1], g[i]) && d > best) { best = d; i2 = i; }
   }
   if (i2 < 0) return {};
   Tri base = makeTri(p, i0, i1, i2);
-  best = eps;
+  best = 0;
   for (int i = 0; i < n; i++) {
     double d = std::fabs(dot(base.n, p[i]) - base.d);
-    if (d > best) { best = d; i3 = i; }
+    if (orient(g[i0], g[i1], g[i2], g[i]) != 0 && d >= best) { best = d; i3 = i; }
   }
   if (i3 < 0) return {};
-  if (dot(base.n, p[i3]) - base.d > 0) std::swap(i1, i2);
+  if (orient(g[i0], g[i1], g[i2], g[i3]) > 0) std::swap(i1, i2);
   std::vector<Tri> t = {makeTri(p, i0, i1, i2), makeTri(p, i0, i3, i1),
                         makeTri(p, i1, i3, i2), makeTri(p, i2, i3, i0)};
   for (int q = 0; q < n; q++) {
     if (q == i0 || q == i1 || q == i2 || q == i3) continue;
     std::vector<int> visible;
     for (int f = 0; f < (int)t.size(); f++)
-      if (t[f].alive && dot(t[f].n, p[q]) - t[f].d > eps) visible.push_back(f);
+      if (t[f].alive && orient(g[t[f].v[0]], g[t[f].v[1]], g[t[f].v[2]], g[q]) > 0)
+        visible.push_back(f);
     if (visible.empty()) continue;   // inside, or on the surface
     // The horizon: edges of visible triangles whose twin is not visible.
     std::set<std::pair<int, int>> edges;
@@ -113,6 +140,48 @@ std::vector<Tri> triangulate(const std::vector<P>& p, double eps)
   std::vector<Tri> out;
   for (const Tri& x : t) if (x.alive) out.push_back(x);
   return out;
+}
+
+// The outline of a group of triangles as one counter-clockwise loop, or
+// empty when the group is not a disc.
+std::vector<int> outline(const std::vector<Tri>& tri, const std::vector<int>& members,
+                         const std::set<int>& in,
+                         const std::map<std::pair<int, int>, int>& owner)
+{
+  std::map<int, int> next;
+  for (int f : members)
+    for (int e = 0; e < 3; e++) {
+      int a = tri[f].v[e], b = tri[f].v[(e + 1) % 3];
+      auto it = owner.find({b, a});
+      if (it != owner.end() && in.count(it->second)) continue;
+      if (next.count(a)) return {};
+      next[a] = b;
+    }
+  std::vector<int> loop;
+  if (next.empty()) return loop;
+  int start = next.begin()->first, v = start;
+  do {
+    loop.push_back(v);
+    auto it = next.find(v);
+    if (it == next.end() || loop.size() > next.size()) return {};
+    v = it->second;
+  } while (v != start);
+  if (loop.size() != next.size()) return {};
+  return loop;
+}
+
+// No reflex turn, seen along n: the face is drawn as a convex polygon.
+bool convex(const std::vector<P>& p, const std::vector<int>& loop, const P& n)
+{
+  const size_t m = loop.size();
+  for (size_t i = 0; i < m; i++) {
+    const P &a = p[loop[i]], &b = p[loop[(i + 1) % m]], &c = p[loop[(i + 2) % m]];
+    P u = sub(b, a), w = sub(c, b);
+    double lu = norm(u), lw = norm(w);
+    if (lu == 0 || lw == 0) continue;
+    if (dot(cross(u, w), n) / (lu * lw) < -0.01) return false;
+  }
+  return true;
 }
 
 std::vector<int> allOf(int n)
@@ -136,7 +205,7 @@ std::vector<std::vector<int>> faces(const std::vector<Point>& pts, double tol)
   if (scale <= 0) return out;
   const double eps = 1e-9 * scale;
 
-  std::vector<Tri> tri = triangulate(pts, eps);
+  std::vector<Tri> tri = triangulate(pts, scale);
   if (tri.empty()) {
     // In one plane exactly, or on a line.
     P nrm = {0, 0, 0};
@@ -154,6 +223,7 @@ std::vector<std::vector<int>> faces(const std::vector<Point>& pts, double tol)
   }
   // Within tol of one plane (a slightly puckered square-planar ML4).
   for (const Tri& t : tri) {
+    if (t.area <= eps * scale) continue;   // a sliver has no plane
     bool flat = true;
     for (const P& q : pts)
       if (std::fabs(dot(t.n, q) - t.d) > tol) { flat = false; break; }
@@ -164,62 +234,80 @@ std::vector<std::vector<int>> faces(const std::vector<Point>& pts, double tol)
     }
   }
 
-  // Merge neighbouring triangles into one face while every vertex of the
-  // group stays within tol of the plane of the triangle that started it.
+  // Merge neighbouring triangles into one face while every vertex stays
+  // within tol of the plane of the (largest) triangle that started it. A
+  // sliver (from points snapped onto a face) has no reliable normal; it
+  // joins by distance alone. A group whose outline is not one convex loop
+  // is cut into convex pieces, grown the same way.
   std::map<std::pair<int, int>, int> owner;   // directed edge -> triangle
-  for (int f = 0; f < (int)tri.size(); f++)
+  std::vector<int> order(tri.size());
+  for (int f = 0; f < (int)tri.size(); f++) {
+    order[f] = f;
     for (int e = 0; e < 3; e++)
       owner[{tri[f].v[e], tri[f].v[(e + 1) % 3]}] = f;
-  std::vector<int> group(tri.size(), -1);
-  for (int seed = 0; seed < (int)tri.size(); seed++) {
-    if (group[seed] >= 0) continue;
+  }
+  std::sort(order.begin(), order.end(),
+            [&](int l, int r) { return tri[l].area > tri[r].area; });
+  // Grow from `seed` over unused triangles allowed by `ok`; with `convexOnly`
+  // a triangle joins only if the outline stays one convex loop.
+  std::vector<bool> used(tri.size(), false);
+  auto grow = [&](int seed, const std::function<bool(int)>& ok, bool convexOnly,
+                  std::vector<int>& members) {
     const Tri& s = tri[seed];
-    std::vector<int> members(1, seed), stack(1, seed);
-    group[seed] = seed;
-    while (!stack.empty()) {
-      int f = stack.back();
-      stack.pop_back();
-      for (int e = 0; e < 3; e++) {
-        auto it = owner.find({tri[f].v[(e + 1) % 3], tri[f].v[e]});
-        if (it == owner.end() || group[it->second] >= 0) continue;
-        const Tri& g = tri[it->second];
-        bool coplanar = dot(g.n, s.n) > 0.9;
-        for (int k = 0; k < 3 && coplanar; k++)
-          coplanar = std::fabs(dot(s.n, pts[g.v[k]]) - s.d) <= tol;
-        if (!coplanar) continue;
-        group[it->second] = seed;
-        members.push_back(it->second);
-        stack.push_back(it->second);
-      }
+    members.assign(1, seed);
+    std::set<int> in = {seed};
+    used[seed] = true;
+    // Until nothing more joins: a triangle refused because it pinched the
+    // outline may fit once its neighbours are in.
+    for (bool grew = true; grew; ) {
+      grew = false;
+      for (size_t m = 0; m < members.size(); m++)
+        for (int e = 0; e < 3; e++) {
+          const Tri& f = tri[members[m]];
+          auto it = owner.find({f.v[(e + 1) % 3], f.v[e]});
+          if (it == owner.end() || used[it->second] || !ok(it->second)) continue;
+          const int gi = it->second;
+          const Tri& g = tri[gi];
+          double longest = 0;
+          for (int k = 0; k < 3; k++)
+            longest = std::max(longest, norm(sub(pts[g.v[k]], pts[g.v[(k + 1) % 3]])));
+          bool coplanar = g.area < 0.5 * tol * longest || dot(g.n, s.n) > 0.9;
+          for (int k = 0; k < 3 && coplanar; k++)
+            coplanar = std::fabs(dot(s.n, pts[g.v[k]]) - s.d) <= tol;
+          if (!coplanar) continue;
+          if (convexOnly) {
+            members.push_back(gi);
+            in.insert(gi);
+            std::vector<int> l = outline(tri, members, in, owner);
+            members.pop_back();
+            in.erase(gi);
+            if (l.size() < 3 || !convex(pts, l, s.n)) continue;
+          }
+          members.push_back(gi);
+          in.insert(gi);
+          used[gi] = true;
+          grew = true;
+        }
     }
-    // The group's outline, as one loop; a group that is not a disc stays
-    // as its triangles.
-    std::map<int, int> next;
-    bool simple = true;
-    for (int f : members)
-      for (int e = 0; e < 3; e++) {
-        int a = tri[f].v[e], b = tri[f].v[(e + 1) % 3];
-        auto it = owner.find({b, a});
-        if (it != owner.end() && group[it->second] == seed) continue;
-        if (next.count(a)) simple = false;
-        next[a] = b;
-      }
-    std::vector<int> loop;
-    if (simple && !next.empty()) {
-      int start = next.begin()->first, v = start;
-      do {
-        loop.push_back(v);
-        auto it = next.find(v);
-        if (it == next.end() || loop.size() > next.size()) { simple = false; break; }
-        v = it->second;
-      } while (v != start);
-      if (loop.size() != next.size()) simple = false;
-    }
-    if (simple && loop.size() >= 3) {
+    return std::set<int>(members.begin(), members.end());
+  };
+  for (int seed : order) {
+    if (used[seed]) continue;
+    std::vector<int> members;
+    std::set<int> in = grow(seed, [](int) { return true; }, false, members);
+    std::vector<int> loop = outline(tri, members, in, owner);
+    if (loop.size() >= 3 && convex(pts, loop, tri[seed].n)) {
       out.push_back(loop);
-    } else {
-      for (int f : members)
-        out.push_back({tri[f].v[0], tri[f].v[1], tri[f].v[2]});
+      continue;
+    }
+    for (int f : members) used[f] = false;
+    for (int piece : order) {
+      if (!in.count(piece) || used[piece]) continue;
+      std::vector<int> part;
+      std::set<int> pin = grow(piece, [&](int f) { return in.count(f) > 0; }, true, part);
+      std::vector<int> l = outline(tri, part, pin, owner);
+      if (l.size() >= 3) out.push_back(l);
+      else out.push_back({tri[piece].v[0], tri[piece].v[1], tri[piece].v[2]});
     }
   }
   return out;

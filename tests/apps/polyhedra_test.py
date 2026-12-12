@@ -37,6 +37,7 @@ import math
 import os
 import re
 import shutil
+import time
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -50,9 +51,9 @@ import builder_overlay_test as bo  # noqa: E402
 import harness  # noqa: E402
 from harness import say  # noqa: E402
 
-GUI = ("builder",)
+GUI = ("builder", "organizer")
 SRTIO3 = os.path.join(REPO, "tests", "fixtures", "cif", "srtio3.cif")
-CASES = ("co", "si", "srtio3", "skewed")
+CASES = ("co", "si", "srtio3", "skewed", "tiny", "contexts")
 #  A valid but unreduced cell: a = 2 along x, b = (8, 2, 0), c = 2 along z.
 #  One Ti; its six nearest images (+-a, +-c, and b - 4a = (0, 2, 0)) are
 #  2 A away, four cells along a.
@@ -160,11 +161,49 @@ def poly(text, command, k=0):
     return count, per
 
 
+def tiny_cif(a):
+    """A one-atom cubic cell of edge a: with Ti=10 every image within the
+    cut-off, millions of them, is a ligand."""
+    return SKEWED.replace("data_skewed", "data_tiny").replace(
+        "_cell_length_a 2.0", "_cell_length_a %g" % a).replace(
+        "_cell_length_b %.6f" % math.sqrt(68.0), "_cell_length_b %g" % a).replace(
+        "_cell_length_c 2.0", "_cell_length_c %g" % a).replace(
+        "_cell_angle_gamma %.6f" % math.degrees(math.atan2(2.0, 8.0)), "_cell_angle_gamma 90.0")
+
+
+def display_info(text, k=0):
+    """The Display panel's "display info" lines (k-th), as a dict."""
+    infos = [lines for cmd, lines in steps(text) if cmd == "display info"]
+    if k >= len(infos):
+        return None
+    out = {}
+    for l in infos[k]:
+        m = re.match(r"display (\S+) ?(.*)", l)
+        if m:
+            out[m.group(1)] = m.group(2)
+    return out
+
+
 def shot_lines(args, tag):
     if not args.png:
         return []
     return ["background 1 1 1", "rotatex 20", "rotate 25", "viewall",
             "wait 800", "shot " + tag]
+
+
+def newCalc(s, env, wrappers, name):
+    """A new NWChem calculation in project "polyhedra"; its URL."""
+    work = os.path.join(s.state, "orgcmd")
+    os.makedirs(work, exist_ok=True)
+    cmd = os.path.join(work, name + ".cmd")
+    open(cmd, "w").close()
+    org, log = bo.organizer(s, None, env, wrappers, cmd, name)
+    try:
+        bo.orgCommand(cmd, log, "newproject polyhedra")
+        out = bo.orgCommand(cmd, log, "newcalc polyhedra %s NWChem" % name)
+    finally:
+        bo.stop(org)
+    return out.split()[1] if out.startswith("ok ") else ""
 
 
 def main():
@@ -232,7 +271,7 @@ def main():
             text, _ = bo.runScript(s, display, env, wrappers, [], lines, png,
                                    "polyhedra-" + name, extra)
             fails = [l for l in text.splitlines()
-                     if "ECCE_BUILDER_SCRIPT" in l and "=nan" not in l and
+                     if "ECCE_BUILDER_SCRIPT" in l and "=nan" not in l and "=abc" not in l and
                      ("FAIL" in l or "missing or disabled" in l or "no lattice" in l)]
             bo.check(not fails, "%s: every script line ran %s" % (name, fails))
             return text
@@ -249,7 +288,11 @@ def main():
                         "emptyclick", "wait 300", "polyhedra info",
                         "undo", "wait 300", "polyhedra info",
                         "redo", "wait 300", "polyhedra info",
-                        "polyhedra off", "polyhedra info", "quit"])
+                        "polyhedra cutoffs Co=abc", "display info",
+                        "polyhedra cutoffs Co=2.5", "display info",
+                        "polyhedra cutoffs Co=abc", "polyhedra on",
+                        "display reset", "wait 300", "polyhedra info", "display info",
+                        "quit"])
             on, moved, back = (poly(text, "polyhedra on"), poly(text, "polyhedra info"),
                                poly(text, "polyhedra info", 1))
             none_sel, co_sel = poly(text, "polyhedra info", 2), poly(text, "polyhedra info", 3)
@@ -275,7 +318,19 @@ def main():
                 bo.check(undone[0] == (1, 8, 12),
                          "co: Undo of that click brings it back: %s" % (undone[0],))
                 bo.check(redone[0] == (0, 0, 0), "co: Redo clears it again: %s" % (redone[0],))
-                bo.check(off[0] == (0, 0, 0), "co: off draws none: %s" % (off[0],))
+                bo.check(off[0] == (0, 0, 0), "co: Reset turns them off: %s" % (off[0],))
+            bad, good, reset = (display_info(text, k) for k in range(3))
+            if bo.check(None not in (bad, good, reset), "co: the panel reported three times"):
+                bo.check(bad.get("polyfield") == "Co=abc" and bad.get("polyfieldred") == "1",
+                         "co: an unreadable cut-off stays in the field, red: %s"
+                         % ((bad.get("polyfield"), bad.get("polyfieldred")),))
+                bo.check(good.get("polyfield") == "Co=2.5" and good.get("polyfieldred") == "0"
+                         and good.get("polycutoffs") == "Co=2.5",
+                         "co: a readable one is used and the red goes: %s"
+                         % ((good.get("polyfield"), good.get("polyfieldred")),))
+                bo.check(reset.get("polyhedra") == "0" and reset.get("polyfield") == "" and
+                         reset.get("polyfieldred") == "0",
+                         "co: Reset clears the field and the red: %s" % (reset,))
 
         # Pyrosilicate: two corner-sharing tetrahedra.
         if "si" in cases:
@@ -302,7 +357,8 @@ def main():
                         "polyhedra info",
                         "polyhedra centres Ti", "polyhedra cutoffs Ti=10", "wait 300",
                         "polyhedra info", "polyhedra cutoffs Ti=nan"]
-                       + (["polyhedra centres Ti Sr", "wait 300"] + shot_lines(args, "srtio3-tisr")
+                       + (["polyhedra centres Ti Sr", "polyhedra cutoffs Sr=3.0", "wait 300"]
+                          + shot_lines(args, "srtio3-tisr")
                           if args.png else []) +
                        ["polyhedra centres Ti", "polyhedra cutoffs",
                         "pbc replicate 2 2 2", "wait 2000", "info"]
@@ -359,6 +415,43 @@ def main():
             bo.check(deleted is not None and deleted[0] == (0, 0, 0),
                      "skewed: Delete of the cell takes the periodic polyhedron away: %s"
                      % (deleted,))
+
+        if "tiny" in cases:
+            tiny = os.path.join(files, "tiny.cif")
+            with open(tiny, "w") as handle:
+                handle.write(tiny_cif(0.02))
+            began = time.time()
+            text = run("tiny", ["wait 3000", "import " + tiny, "wait 2500",
+                                "polyhedra centres Ti", "polyhedra cutoffs Ti=10",
+                                "polyhedra on", "wait 300", "polyhedra info",
+                                "polyhedra off", "quit"])
+            took = time.time() - began
+            got = poly(text, "polyhedra info")
+            over = [int(x) for x in re.findall(r"oversized=(\d+)", text)]
+            bo.check(got is not None and got[0] == (0, 0, 0) and 1 in over and took < 120,
+                     "tiny: a 0.02 A cell with Ti=10 is one oversized shell, found at "
+                     "once (%s, oversized %s, %.0f s)" % (got and got[0], over, took))
+
+        if "contexts" in cases:
+            first, other = (newCalc(s, env, wrappers, name) for name in ("first", "other"))
+            if bo.check(first and other, "contexts: two calculations made"):
+                text, _ = bo.runScript(
+                    s, display, env, wrappers, ["-context", first],
+                    ["wait 3000", "import " + co, "wait 1500", "polyhedra centres TM",
+                     "context " + other, "wait 2000", "import " + co, "wait 1500",
+                     "polyhedra on", "wait 300", "polyhedra info",
+                     "context " + first, "wait 2000", "polyhedra info",
+                     "polyhedra off", "context " + other, "wait 2000", "polyhedra info",
+                     "quit"], png, "polyhedra-contexts", extra)
+                on_other, back_first, off_other = (poly(text, "polyhedra info", k)
+                                                   for k in range(3))
+                bo.check(on_other is not None and on_other[0] == (1, 8, 12),
+                         "contexts: on in the second calculation: %s" % (on_other,))
+                bo.check(back_first is not None and back_first[0] == (1, 8, 12),
+                         "contexts: switched back, the first one has it too: %s"
+                         % (back_first,))
+                bo.check(off_other is not None and off_other[0] == (0, 0, 0),
+                         "contexts: off in the first, gone in the second: %s" % (off_other,))
 
     finally:
         if display:

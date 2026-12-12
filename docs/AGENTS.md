@@ -80,8 +80,9 @@ O); at most 10 A), from the neighbouring cells too. Fewer than four such
 atoms: none; all in one plane: one face; more than 24: none (counted as
 `oversized`). With the cell shown, a centre on a cell face is drawn at its
 boundary images as well, as the cell's boundary atoms are. The settings are
-kept in `wxbuilder.ini` (`Display/Polyhedra*`) and a change reaches every
-Builder and Viewer tab. Display only: not pickable, not in the saved or
+kept in `wxbuilder.ini` (`Display/Polyhedra*`) and a change (Reset
+included) reaches every Builder and Viewer tab and every structure open in
+it. Display only: not pickable, not in the saved or
 exported structure, not in calculation thumbnails.
 
 `ECCE_BUILDER_SCRIPT`: `polyhedra on|off`, `polyhedra centres <tokens>`,
@@ -90,7 +91,11 @@ exported structure, not in calculation thumbnails.
 only while the cell is shown) and one
 `BUILDER: polyhedron <atom> <El> ligands L faces F edges E image 0|1 mean D`
 per polyhedron drawn; `info` prints the count line too. `polyhedra info`
-reads what is drawn and never rebuilds it. Scene script
+reads what is drawn and never rebuilds it. `display <form>` runs a scene
+`display` form from the Builder script (`display reset`), and `display info`
+prints the panel's report as `BUILDER: display <key> <value>` lines, with
+`polyfield`/`polyfieldred` (the Cut-offs field's text and whether it is red:
+an unreadable entry stays, red, until edited or reset). Scene script
 (`ECCE_VIEWER_SCENE`): `display polyhedra on|off|centres ..|cutoffs ..` (no
 `info` form); `display info` reports `polyhedra`, `polycentres`,
 `polycutoffs`, `polydrawn`.

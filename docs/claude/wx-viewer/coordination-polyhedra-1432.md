@@ -35,15 +35,31 @@ no lattice (PBC Delete returned early), selection undo/redo
   more cells per reduced axis. Without the reduction a skewed cell
   (b = 4a + (0,2,0)) needs images four cells away. Shells over
   `MAX_LIGANDS` (24) are skipped and counted as `oversized`.
-- Hull: incremental triangulated hull, then neighbouring triangles merged
-  while within 0.02 A of the seed's plane. The earlier brute force over
-  triples kept overlapping polygons on faces puckered by about the
-  tolerance (V - E + F = 1). `convexhull_test` checks Euler and two-manifold
-  on 2000 puckered shells.
-- Transparency: switching on, and start-up with polyhedra on, request
-  SCREEN_DOOR (peeling on Coin hardware GL) and
-  `setBlendInsteadOfStipple(true)`: where the render area would stipple
-  (software GL, no alpha, slow-scene fallback) it uses SORTED_OBJECT_BLEND.
+- Hull: incremental triangulated hull with EXACT orientation tests on
+  coordinates snapped to scale/2^20 (`__int128` determinant). With a
+  floating-point test, a point 1e-6 off a flat face (CIF rounding, rotated
+  shells with face centres or edge midpoints) sees one triangle of the face
+  but not its coplanar twin, and the surface tears. Then triangles are
+  merged while within 0.02 A of the largest seed's plane; slivers join by
+  distance alone. A merged group whose outline is not one convex loop is
+  cut into convex pieces (Coin draws faces with `SoShapeHints::CONVEX`).
+  Checking convexity per added triangle is wrong: a square split through
+  its centre is concave half-way through. `convexhull_test` checks
+  two-manifold, Euler, outward and convex on puckered, rotated and rounded
+  shells.
+- Image search: images are walked from the nearest outward and stop at the
+  25th ligand; walking the whole range first meant ~8e9 steps for a
+  0.01 A cell at Ti=10. Range uses `ceil`, not `floor`.
+- Transparency: while polyhedra are shown, `setBlendInsteadOfStipple(true)`
+  makes the render area draw an additive request (MoPanel/QuadPolePanel ask
+  for DELAYED_ADD as they lose focus; it makes faces vanish on white) as
+  SCREEN_DOOR, and an unpeeled SCREEN_DOOR (software GL, no alpha,
+  slow-scene fallback) as SORTED_OBJECT_BLEND. No request is forced, so an
+  ESP map's SORTED_OBJECT_BLEND stays; off again (Reset publishes
+  `PolyhedraChanged` too) the panels' own requests apply.
+- `polyhedraSettingsChanged` rebuilds every scene graph in the Builder's
+  `SGContainerManager`: `setContext` back to an open calculation shows its
+  scene graph as it was left.
 - Thumbnails (`VizRender::thumbnail`, the Builder's on Save) disable the
   polyhedra (`setPolyhedraEnabled(false)`).
 - Pitfall: the Display panel fills its controls in `refresh()`, which runs

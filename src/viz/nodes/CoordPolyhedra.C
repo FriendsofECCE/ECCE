@@ -278,10 +278,15 @@ void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
     } else {
       const double cut = cutoff(z);
       // After the nearest image a neighbour within `cut` is at most
-      // cut/height + 1/2 cells away along each reduced vector.
+      // cut/height + 1/2 cells away along each reduced vector (ceil: an
+      // image exactly at the cut-off must not be lost to rounding).
       int range[3] = {0, 0, 0};
       if (lattice)
-        for (int k = 0; k < 3; k++) range[k] = (int)std::floor(cut / height[k] + 0.5);
+        for (int k = 0; k < 3; k++)
+          range[k] = (int)std::min(1e6, std::ceil(cut / height[k] + 0.5));
+      // Images from the nearest outward, so a shell too large to draw is
+      // known after MAX_LIGANDS + 1 hits, however small the cell.
+      auto step = [](int i) { return i % 2 ? (i + 1) / 2 : -(i / 2); };
       for (int j = 0; j < n && (int)pts.size() <= MAX_LIGANDS; j++) {
         if (frag->atomRef(j)->atomicNumber() <= 0) continue;
         const double *q = frag->atomRef(j)->coordinates();
@@ -291,9 +296,10 @@ void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
             double s = std::floor((d[0]*rcr[k][0] + d[1]*rcr[k][1] + d[2]*rcr[k][2]) / rvol + 0.5);
             for (int x = 0; x < 3; x++) d[x] -= s * rv[k][x];
           }
-        for (int a = -range[0]; a <= range[0]; a++)
-          for (int b = -range[1]; b <= range[1]; b++)
-            for (int c = -range[2]; c <= range[2]; c++) {
+        for (int ia = 0; ia <= 2 * range[0] && (int)pts.size() <= MAX_LIGANDS; ia++)
+          for (int ib = 0; ib <= 2 * range[1] && (int)pts.size() <= MAX_LIGANDS; ib++)
+            for (int ic = 0; ic <= 2 * range[2] && (int)pts.size() <= MAX_LIGANDS; ic++) {
+              const int a = step(ia), b = step(ib), c = step(ic);
               double e[3];
               for (int x = 0; x < 3; x++) e[x] = d[x] + a*rv[0][x] + b*rv[1][x] + c*rv[2][x];
               double dd = std::sqrt(e[0]*e[0] + e[1]*e[1] + e[2]*e[2]);

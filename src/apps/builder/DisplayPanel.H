@@ -74,6 +74,7 @@ private:
   wxCheckBox *p_bond, *p_res, *p_sum, *p_axes, *p_cellLabels;
   wxCheckBox *p_poly;
   wxTextCtrl *p_polyCentres, *p_polyCutoffs;
+  bool p_cutoffsBad = false;   // the cut-off field holds an unread entry
   bool p_building = true;
 };
 

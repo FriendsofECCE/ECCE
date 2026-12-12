@@ -185,6 +185,14 @@ void SGContainerManager::loadAtomColors()
 
 
 
+void SGContainerManager::updatePolyhedra()
+{
+  for (int i = 0; i < getNumChildren(); i++)
+    ((SGContainer*) getChild(i))->updatePolyhedra();
+}
+
+
+
 void SGContainerManager::loadAtomRadii()
 {
   int numChildren = getNumChildren();

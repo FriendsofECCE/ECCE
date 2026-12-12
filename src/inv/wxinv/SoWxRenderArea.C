@@ -664,8 +664,16 @@ void SoWxRenderArea::applyTransparency()
     fprintf(stderr, "[TRANSPARENCY] request=%d quick=%d noAlpha=%d fellBack=%d\n",
             (int)p_requestedTransp, (int)p_quickTransp, (int)p_noAlpha,
             (int)p_fellBack);
+  // With polyhedra shown, additive blending (what the orbital panels ask
+  // for as they hide their lobes) would wash the faces out on white: it is
+  // drawn as a lobe request instead.
+  SoGLRenderAction::TransparencyType req = p_requestedTransp;
+  if (p_blendNoStipple &&
+      (req == SoGLRenderAction::ADD || req == SoGLRenderAction::DELAYED_ADD ||
+       req == SoGLRenderAction::SORTED_OBJECT_ADD))
+    req = SoGLRenderAction::SCREEN_DOOR;
 #ifdef OIV_COIN
-  if (p_requestedTransp == SoGLRenderAction::SCREEN_DOOR &&
+  if (req == SoGLRenderAction::SCREEN_DOOR &&
       !p_quickTransp && !p_noAlpha && !p_fellBack && !p_softwareGL) {
     a->setTransparencyType(SoGLRenderAction::SORTED_LAYERS_BLEND);
     a->setSortedLayersNumPasses(6);   // measured: 4 passes miss ~5% of overlaps
@@ -673,11 +681,11 @@ void SoWxRenderArea::applyTransparency()
     return;
   }
 #endif
-  if (p_requestedTransp == SoGLRenderAction::SCREEN_DOOR && p_blendNoStipple) {
+  if (req == SoGLRenderAction::SCREEN_DOOR && p_blendNoStipple) {
     a->setTransparencyType(SoGLRenderAction::SORTED_OBJECT_BLEND);
     return;
   }
-  a->setTransparencyType(p_requestedTransp);
+  a->setTransparencyType(req);
 }
 
 
