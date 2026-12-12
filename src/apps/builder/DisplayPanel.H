@@ -45,6 +45,8 @@ public:
   /// Re-read the polyhedra controls from the preferences (another tab
   /// may have changed them).
   void syncPolyhedra(bool clearUnread = false);
+  // Scroll to the Coordination polyhedra section.
+  void showPolyhedra();
 
 private:
   class Swatch;

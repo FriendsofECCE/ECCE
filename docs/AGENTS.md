@@ -70,6 +70,8 @@ selection). After any selecting step the two atom counts must agree; a
 
 ## Coordination polyhedra (#1432)
 
+Render > Style > Coordination Polyhedra (a check item: on/off) and
+Render > Style > Coordination Polyhedra Settings... (opens the section below);
 Render > Display Settings..., section "Coordination polyhedra": a check box,
 **Centres** (element symbols, `TM` for the d-block metals, `selection`; any
 mix, e.g. `Si Al` or `TM selection`) and **Cut-offs (Å)** (`Ti=2.6 Sr=3.0`).
