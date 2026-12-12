@@ -322,6 +322,7 @@ CalcEd::CalcEd( wxWindow* parent, wxWindowID id, const wxString& caption,
  *   runtype <label>   choose a run type as the Runtype menu does
  *   detail <key> <v>  set one run type/theory detail, as its dialog sends it
  *   details <prefix>  the details whose key starts with <prefix>
+ *   thumbinfo         what the Chemical System box draws (#1421)
  */
 void CalcEd::runTestCommand(const string& line)
 {
@@ -465,6 +466,8 @@ void CalcEd::runTestCommand(const string& line)
     outcome = std::string(setupCommand(wxString::FromUTF8(line.substr(6).c_str())).utf8_str());
   } else if (line == "watch" || line.compare(0, 6, "watch ") == 0) {
     outcome = watchCommand(line.size() > 6 ? line.substr(6) : "");
+  } else if (line == "thumbinfo") {
+    outcome = chemSysThumbInfo();
   } else if (line == "quit") {
     cerr << "ECCE_TEST_CALCED: quit: ok" << endl;
     closeTheoryApp(true);
