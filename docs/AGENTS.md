@@ -68,6 +68,60 @@ the number of atoms the 3-D view shows selected (the Open Inventor
 selection). After any selecting step the two atom counts must agree; a
 `drawn` that differs means a selection the user cannot see.
 
+## Coordination polyhedra (#1432)
+
+Render > Display Settings..., section "Coordination polyhedra": a check box,
+**Centres** (element symbols, `TM` for the d-block metals, `selection`; any
+mix, e.g. `Si Al` or `TM selection`) and **Cut-offs (Å)** (`Ti=2.6 Sr=3.0`).
+A centre's polyhedron is the convex hull of its bonded atoms (Nubs, the
+open valences, are not ligands and never centres); a centre with
+no bonds, and every centre in a periodic cell, takes the atoms within its
+element's cut-off (default 1.25 x (covalent radius of the centre + that of
+O); at most 10 A), from the neighbouring cells too. Fewer than four such
+atoms: none; all in one plane: one face; more than 24: none (counted as
+`oversized`). With the cell shown, a centre on a cell face is drawn at its
+boundary images as well, as the cell's boundary atoms are. The settings are
+kept in `wxbuilder.ini` (`Display/Polyhedra*`) and a change (Reset
+included) reaches every Builder and Viewer tab and every structure open in
+it. Display only: not pickable, not in the saved or
+exported structure, not in calculation thumbnails.
+
+`ECCE_BUILDER_SCRIPT`: `polyhedra on|off`, `polyhedra centres <tokens>`,
+`polyhedra cutoffs [El=A ...]` (empty clears; an unreadable entry is put in
+the field, red, and reported as FAIL), `polyhedra info`. Each prints
+`BUILDER: polyhedra=N faces=F edges=E oversized=K searched=S` (boundary
+copies counted only while the cell is shown; S = neighbour positions
+examined in the last rebuild), `BUILDER: polyscene sets=N vertices=V
+centre=X Y Z mean=D` (what a render traversal reaches: face sets, their
+vertices, the first one's world centre and mean vertex distance) and one
+`BUILDER: polyhedron <atom> <El> ligands L faces F edges E image 0|1 mean D`
+per polyhedron drawn; `info` prints the count line too. `polyhedra info`
+reads what is drawn and never rebuilds it.
+
+`display` in the two script languages:
+- Builder script: `display <form>` takes the Display panel's own forms
+  (`style`, `scheme`, `slider`, `auto`, `background`, `foreground`, `lobes`,
+  `preset`, `surface`, `opacity`, `cell`, `celllabels`, `atomlabels`,
+  `bondlabels`, `residuelabels`, `summary`, `axes`, `polyhedra ...`,
+  `reset`; an unknown style or scheme name is a FAIL, also before the
+  panel has been shown); `display info` prints the panel's report to the log as
+  `BUILDER: display <key> <value>` lines, including `polyfield` and
+  `polyfieldred` (the Cut-offs field's text and whether it is red).
+- Scene script (`ECCE_VIEWER_SCENE`): the same panel forms, plus
+  `display open` and `display info <name>` (the report written to
+  `<name>.txt` in `ECCE_VIEWER_SCENE_OUT`). There is no `display polyhedra
+  info`; the report has `polyhedra`, `polycentres`, `polycutoffs`,
+  `polyfield`, `polyfieldred`, `polydrawn`.
+
+`select N ...` (Builder script) selects atoms N, ... (from 1).
+`translate X Y Z [selected]` (Builder script) moves every atom or the
+selected ones, as the Translate panel does; `pbc center on|off` and
+`pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show
+Lattice boxes (an error without a lattice). A CIF imported by a script has
+its cell hidden, and a CIF that gets bonds has a centred box, so its atoms
+are on no cell face until both are set. Test: `tests/apps/polyhedra_test.py`
+(`--png DIR` photographs, with peeling forced on under Xvfb).
+
 ## Select heteroatoms (#1244)
 
 Builder `Edit > Select Heteroatoms (not protein)` selects every atom outside

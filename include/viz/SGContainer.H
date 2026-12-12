@@ -42,6 +42,8 @@ class PropTSVecTable;
 #include "inv/ChemKit/ChemDisplayParam.H"
 #include "inv/ChemKit/ChemSelection.H"
 
+#include "viz/CoordPolyhedra.H"
+
 //////////////////////////////////////////////////////////////////////////////
 //
 // Basic Scene Graph:
@@ -100,6 +102,15 @@ public:
     // at their equivalent boundary positions (#859); number drawn.
     void updateCellImages();
     int numCellImages() const { return p_numCellImages; }
+    // Coordination polyhedra (#1432), rebuilt with the cell images.
+    void updatePolyhedra();
+    // What is drawn now (the boundary copies only while the cell is shown).
+    CoordPolyhedra::Drawn polyhedraDrawn();
+    // The polyhedra a render traversal reaches: face sets, their vertices,
+    // and the first one's world centre and mean vertex distance (test hook).
+    std::string polyhedraScene();
+    // Off for pictures that show the structure only (thumbnails).
+    void setPolyhedraEnabled(bool on);
     // Re-seat the normal-mode arrows on the spheres now drawn.
     void updateNMVecStarts();
     // Bond cylinders are drawn thinner while normal-mode arrows are shown.
@@ -255,6 +266,7 @@ SoINTERNAL public:
     SoSeparator *p_chemSysTop;
     SoSeparator *p_cellImages;
     int p_numCellImages;
+    CoordPolyhedra *p_polyhedra;
     SoSeparator *p_mainSep;
 
   private:

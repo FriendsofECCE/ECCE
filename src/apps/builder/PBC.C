@@ -1253,6 +1253,21 @@ string PBC::scriptCommand(const vector<string>& w)
       }
       return "";
    }
+   if ((what == "center" || what == "showlattice") && w.size() == 2) {
+      // Center Lattice / Show Lattice, ticked or cleared as a click does.
+      SGFragment *frag = getFW().getSceneGraph().getFragment();
+      if (!frag || !frag->getLattice()) return what + ": no lattice";
+      const wxWindowID id = what == "center" ? ID_CHECKBOX_PBC_CENTER
+                                             : ID_CHECKBOX_PBC_SHOWLATTICE;
+      wxCheckBox *box = (wxCheckBox*)FindWindow(id);
+      if (!box) return what + ": no check box";
+      box->SetValue(w[1] == "on");
+      wxCommandEvent ev(wxEVT_CHECKBOX, id);
+      ev.SetEventObject(box);
+      ev.SetInt(w[1] == "on" ? 1 : 0);
+      GetEventHandler()->ProcessEvent(ev);
+      return "";
+   }
    if (what == "spacegroup" && w.size() == 2) {
       wxComboCtrl *cc = (wxComboCtrl*)FindWindow(ID_COMBO_SPACE_GROUP);
       cc->SetValue(w[1]);

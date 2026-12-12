@@ -6,6 +6,8 @@
 //    display lobes r g b r g b | preset 0-3 | surface solid|mesh|contour
 //    display opacity <percent> | cell r g b | celllabels on|off
 //    display atomlabels <0-6> | bondlabels|residuelabels|summary|axes on|off
+//    display polyhedra on|off | polyhedra centres <El.. TM selection>
+//    display polyhedra cutoffs <El=A ..>
 
 #include <fstream>
 
@@ -14,6 +16,11 @@
 #include "dsm/IPropCalculation.H"
 #include "viz/ForegroundCmd.H"
 #include "viz/SGContainer.H"
+#include "viz/CoordPolyhedra.H"
+#include "wxviz/SGViewer.H"
+#include "wxviz/SGContainerManager.H"
+#include "util/EventDispatcher.H"
+#include "util/Event.H"
 #include "wxgui/ewxConfig.H"
 #include "wxviz/SceneScript.H"
 #include "wxviz/VizStyleChooser.H"
@@ -34,6 +41,7 @@ static const char *DISPLAY_PANE = "Display";
 void Builder::createDisplayPanel()
 {
   SurfaceStyle::applyCell();
+  SurfaceStyle::applyPolyhedra();
   DisplayHost h;
   h.chooser = [this]() { return p_viewerEvtHandler->styleChooser(); };
   h.openCustomStyle = [this]() { p_viewerEvtHandler->openStyleChooser(); };
@@ -79,7 +87,20 @@ void Builder::createDisplayPanel()
     p_viewerEvtHandler->doStyleChange("Ball And Stick");
     p_viewerEvtHandler->setBackground(1, 1, 1);
   };
+  // Every Builder and Viewer tab, this one included, redraws (eventMCB).
+  h.polyhedraChanged = [](bool valid) {
+    ecce::EventDispatcher::getDispatcher().publish(
+        ecce::Event("PolyhedraChanged", valid ? "valid" : "unread"));
+  };
+  h.polyhedraReport = [this]() -> std::string {
+    if (!getSG()) return "count 0 faces 0 edges 0";
+    CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
+    return "count " + std::to_string(d.count) + " faces " +
+           std::to_string(d.faces) + " edges " + std::to_string(d.edges);
+  };
   p_displayPanel = new DisplayPanel(this, h);
+  // Polyhedra kept on from the last session need the blend now.
+  applyPolyhedraTransparency();
   wxAuiPaneInfo info;
   info.Name(DISPLAY_PANE).Caption("Display").CaptionVisible(true).Right()
       .Layer(2).Resizable(true).CloseButton(true).Floatable(true)
@@ -90,6 +111,35 @@ void Builder::createDisplayPanel()
                        wxITEM_NORMAL);
   Bind(wxEVT_MENU, [this](wxCommandEvent&) { showDisplayPanel(); },
        ID_DISPLAY_SETTINGS);
+}
+
+void Builder::refreshSelectionPolyhedra()
+{
+  if (getSG() && CoordPolyhedra::settings().show && CoordPolyhedra::usesSelection())
+    getSG()->updatePolyhedra();
+}
+
+void Builder::polyhedraSettingsChanged(bool clearUnread)
+{
+  if (p_displayPanel) p_displayPanel->syncPolyhedra(clearUnread);
+  // Every structure open in this Builder, not only the one on screen: a
+  // context switch shows another scene graph without rebuilding it.
+  if (p_sgMgr) p_sgMgr->updatePolyhedra();
+  applyPolyhedraTransparency();
+}
+
+// The viewer's default request, SCREEN_DOOR, is depth-peeled blending in a
+// Coin build on hardware GL. Where it cannot peel (software GL, no alpha, a
+// slow scene) the render area would stipple, which leaves the far faces of
+// a polyhedron invisible, and the orbital panels ask for additive blending
+// as they close, which washes them out; with polyhedra shown the render
+// area blends instead. Off again (Reset), the panels' requests apply as
+// they were.
+void Builder::applyPolyhedraTransparency()
+{
+  getViewer().setBlendInsteadOfStipple(CoordPolyhedra::settings().show);
+  // The scene script's own capture viewer draws the same scene graph.
+  if (p_sceneViewer) p_sceneViewer->setBlendInsteadOfStipple(CoordPolyhedra::settings().show);
 }
 
 void Builder::showDisplayPanel()

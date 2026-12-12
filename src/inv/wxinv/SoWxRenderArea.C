@@ -626,6 +626,7 @@ void SoWxRenderArea::setTransparencyType(SoGLRenderAction::TransparencyType type
 {
   p_fellBack = false;   // every request is a fresh scene: measure again
   p_requestedTransp = type;
+  p_transpRequested = true;
   applyTransparency();
   p_sceneMgr->scheduleRedraw();
 }
@@ -636,6 +637,15 @@ void SoWxRenderArea::setQuickTransparency(bool quick)
   if (quick == p_quickTransp) return;
   p_quickTransp = quick;
   applyTransparency();
+}
+
+
+void SoWxRenderArea::setBlendInsteadOfStipple(bool on)
+{
+  if (on == p_blendNoStipple) return;
+  p_blendNoStipple = on;
+  applyTransparency();
+  p_sceneMgr->scheduleRedraw();
 }
 
 
@@ -655,8 +665,22 @@ void SoWxRenderArea::applyTransparency()
     fprintf(stderr, "[TRANSPARENCY] request=%d quick=%d noAlpha=%d fellBack=%d\n",
             (int)p_requestedTransp, (int)p_quickTransp, (int)p_noAlpha,
             (int)p_fellBack);
+  // With polyhedra shown, additive blending (what the orbital panels ask
+  // for as they hide their lobes) would wash the faces out on white: it is
+  // drawn as a lobe request instead.
+  // Nothing transparent asked for yet: the single-pass mode the viewer was
+  // built with, not six peeling passes over an opaque scene.
+  if (!p_transpRequested && !p_blendNoStipple) {
+    a->setTransparencyType(SoGLRenderAction::SCREEN_DOOR);
+    return;
+  }
+  SoGLRenderAction::TransparencyType req = p_requestedTransp;
+  if (p_blendNoStipple &&
+      (req == SoGLRenderAction::ADD || req == SoGLRenderAction::DELAYED_ADD ||
+       req == SoGLRenderAction::SORTED_OBJECT_ADD))
+    req = SoGLRenderAction::SCREEN_DOOR;
 #ifdef OIV_COIN
-  if (p_requestedTransp == SoGLRenderAction::SCREEN_DOOR &&
+  if (req == SoGLRenderAction::SCREEN_DOOR &&
       !p_quickTransp && !p_noAlpha && !p_fellBack && !p_softwareGL) {
     a->setTransparencyType(SoGLRenderAction::SORTED_LAYERS_BLEND);
     a->setSortedLayersNumPasses(6);   // measured: 4 passes miss ~5% of overlaps
@@ -664,7 +688,11 @@ void SoWxRenderArea::applyTransparency()
     return;
   }
 #endif
-  a->setTransparencyType(p_requestedTransp);
+  if (req == SoGLRenderAction::SCREEN_DOOR && p_blendNoStipple) {
+    a->setTransparencyType(SoGLRenderAction::SORTED_OBJECT_BLEND);
+    return;
+  }
+  a->setTransparencyType(req);
 }
 
 
@@ -1210,6 +1238,7 @@ void SoWxRenderArea::redraw()
     if (getenv("ECCE_DEBUG_TRANSPARENCY"))
       fprintf(stderr, "[TRANSPARENCY] first frame alpha bits=%d\n", (int)alphaBits);
     if (alphaBits < 8) { p_noAlpha = true; applyTransparency(); }
+    else if (p_softwareGL && p_blendNoStipple) applyTransparency();
   }
   const bool peeling = p_sceneMgr->getGLRenderAction()->getTransparencyType()
                        == SoGLRenderAction::SORTED_LAYERS_BLEND;
@@ -1648,7 +1677,9 @@ void SoWxRenderArea::constructorCommon(SbBool getMouseInput,
   p_sceneMgr->getGLRenderAction()->setTransparencyType(SoGLRenderAction::SCREEN_DOOR);
 #endif
   p_requestedTransp = SoGLRenderAction::SCREEN_DOOR;
+  p_transpRequested = false;
   p_quickTransp = false;
+  p_blendNoStipple = false;
   p_noAlpha = false;
   p_alphaChecked = false;
   p_softwareGL = false;

@@ -1,10 +1,12 @@
 #include "DisplayPanel.H"
 
+#include <map>
 #include <sstream>
 
 #include <wx/colordlg.h>
 
 #include "SurfaceStyle.H"
+#include "viz/CoordPolyhedra.H"
 #include "wxviz/VizStyleChooser.H"
 #include "wxviz/ViewerEvtHandler.H"
 
@@ -197,6 +199,52 @@ void DisplayPanel::build()
   g->Add(new wxStaticText(this, wxID_ANY, "Cell edges"), 0, wxALIGN_CENTER_VERTICAL);
   g->Add(p_cell, 1, wxEXPAND);
 
+  header("Coordination polyhedra");
+  p_poly = new wxCheckBox(this, wxID_ANY, "Draw coordination polyhedra");
+  p_poly->SetToolTip("For each centre atom, the convex hull of the atoms bonded "
+                     "to it (or within the cut-off), drawn semi-transparent.");
+  p_poly->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
+    if (!p_building) applyPolyhedra();
+  });
+  top->Add(p_poly, 0, wxLEFT | wxTOP, 8);
+  g = grid();
+  p_polyCentres = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
+                                 wxDefaultSize, wxTE_PROCESS_ENTER);
+  p_polyCentres->SetToolTip("Element symbols, TM for the transition metals, "
+                            "and/or selection, e.g. \"Si Al\" or \"TM selection\".");
+  p_polyCutoffs = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
+                                 wxDefaultSize, wxTE_PROCESS_ENTER);
+  p_polyCutoffs->SetToolTip("Distance cut-off per centre element in Angstrom, "
+                            "e.g. \"Ti=2.6 Sr=3.0\". Used when a centre has no "
+                            "bonds, and always in a periodic cell. Empty: 1.25 x "
+                            "(covalent radius of the centre + that of O).");
+  for (wxTextCtrl *t : {p_polyCentres, p_polyCutoffs}) {
+    t->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent&) { applyPolyhedra(); });
+    // Only an edit applies on leaving the field: focus also leaves while
+    // the window is being destroyed.
+    t->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& e) {
+      e.Skip();
+      wxWindow *top = wxGetTopLevelParent(this);
+      if (p_building || IsBeingDeleted() || (top && top->IsBeingDeleted())) return;
+      bool show;
+      std::string centres, cutoffs;
+      SurfaceStyle::polyhedra(show, centres, cutoffs);
+      std::map<std::string, double> m;
+      const std::string typed = p_polyCutoffs->GetValue().ToStdString();
+      const std::string cut = CoordPolyhedra::parseCutoffs(typed, m)
+                            ? CoordPolyhedra::cutoffsText(m) : typed;
+      // An unread (red) entry corrected back to the stored value clears too.
+      if (p_polyCentres->GetValue().ToStdString() != centres || cut != cutoffs ||
+          p_cutoffsBad)
+        applyPolyhedra();
+    });
+  }
+  g->Add(new wxStaticText(this, wxID_ANY, "Centres"), 0, wxALIGN_CENTER_VERTICAL);
+  g->Add(p_polyCentres, 1, wxEXPAND);
+  g->Add(new wxStaticText(this, wxID_ANY, wxString::FromUTF8("Cut-offs (Å)")), 0, wxALIGN_CENTER_VERTICAL);
+  g->Add(p_polyCutoffs, 1, wxEXPAND);
+  syncPolyhedra();   // scripts use the controls before the panel is shown
+
   header("Labels");
   g = grid();
   p_atomLabels = new wxChoice(this, wxID_ANY);
@@ -275,6 +323,7 @@ void DisplayPanel::refresh()
   SurfaceStyle::cellColor(v);
   p_cell->set(v);
   p_cellLabels->SetValue(SurfaceStyle::cellLabels());
+  syncPolyhedra();
   if (p_h.checked) {
     p_bond->SetValue(p_h.checked(ViewerEvtHandler::ID_BOND_LABEL));
     p_res->SetValue(p_h.checked(ViewerEvtHandler::ID_RESIDUE_LABEL));
@@ -376,11 +425,52 @@ void DisplayPanel::applyAtomLabel(int index)
   p_h.menuAction(ViewerEvtHandler::ID_LABEL_NONE + index, false, false);
 }
 
+void DisplayPanel::syncPolyhedra(bool clearUnread)
+{
+  if (clearUnread) p_cutoffsBad = false;
+  bool show;
+  std::string centres, cutoffs;
+  SurfaceStyle::polyhedra(show, centres, cutoffs);
+  p_poly->SetValue(show);
+  // Not while the user is typing in it.
+  // An entry that could not be read stays, red, until it is edited or the
+  // panel is reset.
+  wxWindow *focus = wxWindow::FindFocus();
+  if (focus != p_polyCentres) p_polyCentres->ChangeValue(centres);
+  if (focus != p_polyCutoffs && !p_cutoffsBad) {
+    p_polyCutoffs->ChangeValue(cutoffs);
+    p_polyCutoffs->SetForegroundColour(wxNullColour);
+    p_polyCutoffs->Refresh();
+  }
+}
+
+void DisplayPanel::applyPolyhedra()
+{
+  std::map<std::string, double> m;
+  const std::string cut = p_polyCutoffs->GetValue().ToStdString();
+  const bool ok = CoordPolyhedra::parseCutoffs(cut, m);
+  p_cutoffsBad = !ok;
+  // A malformed cut-off is shown in red and the stored one kept.
+  p_polyCutoffs->SetForegroundColour(ok ? wxNullColour : *wxRED);
+  p_polyCutoffs->Refresh();
+  bool show;
+  std::string centres, stored;
+  SurfaceStyle::polyhedra(show, centres, stored);
+  SurfaceStyle::setPolyhedra(p_poly->GetValue(),
+                             p_polyCentres->GetValue().ToStdString(),
+                             ok ? CoordPolyhedra::cutoffsText(m) : stored);
+  if (p_h.polyhedraChanged) p_h.polyhedraChanged(ok);
+}
+
 void DisplayPanel::applyReset()
 {
   SurfaceStyle::reset();
   if (p_h.resetAll) p_h.resetAll();
   surfaces();
+  // The reset cut-offs replace even an unread (red) entry here.
+  p_cutoffsBad = false;
+  // Polyhedra off in every tab, and their transparency handed back.
+  if (p_h.polyhedraChanged) p_h.polyhedraChanged(true);
   refresh();
 }
 
@@ -396,15 +486,24 @@ bool DisplayPanel::script(const std::vector<std::string>& w, std::string& err)
   const std::string& c = w[0];
   double v[3], v2[3];
   auto on = [&]() { return w.size() > 1 && (w[1] == "on" || w[1] == "1"); };
+  // The choices are filled when the panel is first shown; a script may
+  // come before that.
+  if (p_style->GetCount() == 0) refresh();
   if (c == "style" && w.size() >= 2) {
     std::string name = w[1];
     for (size_t i = 2; i < w.size(); i++) name += " " + w[i];
-    p_style->SetStringSelection(name);
+    if (!p_style->SetStringSelection(name)) {
+      err = "display style: no style " + name;
+      return false;
+    }
     applyStyle();
   } else if (c == "scheme" && w.size() >= 2) {
     std::string name = w[1];
     for (size_t i = 2; i < w.size(); i++) name += " " + w[i];
-    p_scheme->SetStringSelection(name);
+    if (!p_scheme->SetStringSelection(name)) {
+      err = "display scheme: no scheme " + name;
+      return false;
+    }
     applyStyle();
   } else if (c == "slider" && w.size() == 3) {
     applySlider(w[1], atoi(w[2].c_str()));
@@ -438,6 +537,29 @@ bool DisplayPanel::script(const std::vector<std::string>& w, std::string& err)
     applyToggle(ViewerEvtHandler::ID_CORNER_LABELS, on());
   } else if (c == "axes") {
     applyToggle(ViewerEvtHandler::ID_SHOW_AXES, on());
+  } else if (c == "polyhedra" && w.size() >= 2) {
+    // Another tab may have changed the fields this one has not re-read.
+    syncPolyhedra();
+    std::string rest;
+    for (size_t i = 2; i < w.size(); i++) rest += (i > 2 ? " " : "") + w[i];
+    if (w[1] == "on" || w[1] == "off") {
+      p_poly->SetValue(w[1] == "on");
+    } else if (w[1] == "centres" || w[1] == "centers") {
+      p_polyCentres->ChangeValue(rest);
+    } else if (w[1] == "cutoffs") {
+      // As typed and entered: a bad entry turns the field red and is not used.
+      std::map<std::string, double> m;
+      p_polyCutoffs->ChangeValue(rest);
+      if (!CoordPolyhedra::parseCutoffs(rest, m)) {
+        applyPolyhedra();
+        err = "display polyhedra: bad cut-offs";
+        return false;
+      }
+    } else {
+      err = "display polyhedra: on|off|centres ...|cutoffs ...";
+      return false;
+    }
+    applyPolyhedra();
   } else if (c == "reset") {
     applyReset();
   } else {
@@ -471,5 +593,14 @@ std::string DisplayPanel::info()
     << "surface " << SurfaceStyle::surfaceType() << "\n"
     << "cell " << cell[0] << " " << cell[1] << " " << cell[2] << "\n"
     << "celllabels " << SurfaceStyle::cellLabels() << "\n";
+  bool show;
+  std::string centres, cutoffs;
+  SurfaceStyle::polyhedra(show, centres, cutoffs);
+  o << "polyhedra " << show << "\n"
+    << "polycentres " << centres << "\n"
+    << "polycutoffs " << cutoffs << "\n"
+    << "polyfield " << p_polyCutoffs->GetValue().ToStdString() << "\n"
+    << "polyfieldred " << (p_polyCutoffs->GetForegroundColour() == *wxRED) << "\n";
+  if (p_h.polyhedraReport) o << "polydrawn " << p_h.polyhedraReport() << "\n";
   return o.str();
 }

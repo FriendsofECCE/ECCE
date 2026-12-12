@@ -20,6 +20,10 @@
 #include "inv/actions/SoGLRenderAction.H"
 #include "inv/actions/SoSearchAction.H"
 #include "inv/actions/SoCallbackAction.H"
+#include "inv/actions/SoGetMatrixAction.H"
+#include "inv/nodes/SoCoordinate3.H"
+#include "inv/nodes/SoIndexedFaceSet.H"
+#include "inv/SoPath.H"
 #include "inv/fields/SoMFNode.H"
 
 #include "util/ETimer.H"   
@@ -52,6 +56,7 @@
 #include "viz/AtomMeasureTorsion.H"
 #include "viz/AtomMeasureDist.H"
 #include "viz/SGLattice.H"
+#include "viz/CoordPolyhedra.H"
 #include "viz/SGContainer.H"
 #include "viz/VRVector.H"
 #include "viz/PropSGFragment.H"   
@@ -207,6 +212,8 @@ void SGContainer::constructor()
    p_cellImages->setName("cellimages");
    p_numCellImages = 0;
    latticeswitch->addChild(p_cellImages);
+   p_polyhedra = new CoordPolyhedra;
+   latticeswitch->addChild(p_polyhedra->imagesRoot());
 
    // Plane switch - goes with lattice code
    SoSwitch *planeswitch = new SoSwitch;
@@ -295,6 +302,9 @@ void SGContainer::constructor()
 
    p_chemSysTop = new SoSeparator;
    p_csSwitch->addChild(p_chemSysTop);
+
+   // After the structure, so the opaque atoms are drawn before the faces.
+   p_mainSep->addChild(p_polyhedra->root());
 
    // Top for clip plane manips
    //SbBox3f bbox( -12, -12, -12, 12, 12, 12 ) ;
@@ -1353,6 +1363,7 @@ SGContainer::~SGContainer()
   // ChemDisplay and ChemDisplayParam) alive after the container (#1136).
   if (p_dynamicStyles) p_dynamicStyles->unref();
   if (p_display) p_display->unref();
+  delete p_polyhedra;
 }
 
 
@@ -1974,8 +1985,75 @@ void SGContainer::updateColorNodes()
 }
 
 
+void SGContainer::updatePolyhedra()
+{
+   p_polyhedra->update(getFragment(), p_colors);
+}
+
+
+CoordPolyhedra::Drawn SGContainer::polyhedraDrawn()
+{
+   SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
+   return p_polyhedra->drawn(sw && sw->whichChild.getValue() != SO_SWITCH_NONE);
+}
+
+
+std::string SGContainer::polyhedraScene()
+{
+   // What a render traversal reaches: switches followed as drawn.
+   SoSearchAction sa;
+   sa.setType(SoIndexedFaceSet::getClassTypeId());
+   sa.setInterest(SoSearchAction::ALL);
+   sa.setSearchingAll(FALSE);
+   sa.apply(this);
+   SoPathList& paths = sa.getPaths();
+   int sets = 0, vertices = 0;
+   double centre[3] = {0, 0, 0}, mean = 0;
+   for (int p = 0; p < paths.getLength(); p++) {
+      SoPath *path = paths[p];
+      bool ours = false;
+      for (int k = 0; k < path->getLength(); k++) {
+         const SbName nm = path->getNode(k)->getName();
+         if (nm == "polyhedra" || nm == "polyhedraimages") ours = true;
+      }
+      if (!ours || path->getLength() < 2) continue;
+      SoGroup *shape = (SoGroup*)path->getNodeFromTail(1);
+      SoCoordinate3 *xyz = 0;
+      for (int c = 0; c < shape->getNumChildren() && !xyz; c++)
+         if (shape->getChild(c)->isOfType(SoCoordinate3::getClassTypeId()))
+            xyz = (SoCoordinate3*)shape->getChild(c);
+      if (!xyz) continue;
+      sets++;
+      vertices += xyz->point.getNum();
+      if (sets > 1) continue;
+      SoGetMatrixAction ma(SbViewportRegion(100, 100));
+      ma.apply(path);
+      const SbMatrix& m = ma.getMatrix();
+      SbVec3f o(0, 0, 0), w;
+      m.multVecMatrix(o, o);
+      for (int k = 0; k < 3; k++) centre[k] = o[k];
+      for (int v = 0; v < xyz->point.getNum(); v++) {
+         m.multVecMatrix(xyz->point[v], w);
+         mean += (w - o).length() / xyz->point.getNum();
+      }
+   }
+   char buf[200];
+   snprintf(buf, sizeof buf, "sets=%d vertices=%d centre=%.3f %.3f %.3f mean=%.3f",
+            sets, vertices, centre[0], centre[1], centre[2], mean);
+   return buf;
+}
+
+
+void SGContainer::setPolyhedraEnabled(bool on)
+{
+   p_polyhedra->setEnabled(on);
+   updatePolyhedra();
+}
+
+
 void SGContainer::updateCellImages()
 {
+   updatePolyhedra();
    p_cellImages->removeAllChildren();
    p_numCellImages = 0;
    SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
@@ -2140,6 +2218,9 @@ void SGContainer::touchLattice()
       }
       // Could just do sgl->touch() if we overload to redo setLattice??
       sgl->setLattice(lattice);
+      updateCellImages();
+   } else {
+      // The cell was deleted: its images and periodic polyhedra go too.
       updateCellImages();
    }
 }

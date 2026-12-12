@@ -741,6 +741,10 @@ class Builder: public BuilderGUI,
       bool traceFrame(int index);
       void createDisplayPanel();
       void showDisplayPanel();
+      // Coordination polyhedra (#1432), BuilderDisplayHooks.C.
+      void refreshSelectionPolyhedra();
+      void polyhedraSettingsChanged(bool clearUnread);
+      void applyPolyhedraTransparency();
       bool displayCommand(SceneScript& s, const vector<string>& w,
                           const string& outdir);
       bool shotHookCommand(SceneScript& s, const vector<string>& w,
@@ -847,6 +851,7 @@ class Builder: public BuilderGUI,
 
    private:
       SGContainerManager *p_sgMgr;
+      SGViewer *p_sceneViewer = nullptr;   // ECCE_VIEWER_SCENE capture frame
       SGViewer           *p_viewer;
 
       int                 p_currentMode;

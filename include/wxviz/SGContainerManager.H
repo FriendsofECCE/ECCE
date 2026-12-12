@@ -35,6 +35,7 @@ class SGContainerManager : public SoSeparator
     void showAll(const bool& show=true);
 
     void loadAtomColors();
+    void updatePolyhedra();   // in every scene graph
     void loadAtomRadii();
 
   protected:

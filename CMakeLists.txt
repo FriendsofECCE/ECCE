@@ -2506,6 +2506,11 @@ add_executable(coordcombine_test tests/tdat/coordcombine_test.C)
 target_link_libraries(coordcombine_test PRIVATE eccetdat ecceutil)
 add_test(NAME coordcombine COMMAND coordcombine_test)
 
+# Convex hulls of coordination shells for the viewer's polyhedra (#1432).
+add_executable(convexhull_test tests/util/convexhull_test.C)
+target_link_libraries(convexhull_test PRIVATE ecceutil)
+add_test(NAME convexhull COMMAND convexhull_test)
+
 # The ECCE_HIDE_MO_DIAGRAM site setting (#280).
 add_executable(sitehide_test tests/systemfolder/sitehide_test.C)
 target_link_libraries(sitehide_test PRIVATE ecceutil)
@@ -4073,6 +4078,65 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_packing_cells PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # Coordination polyhedra: octahedral complex, silicate tetrahedra, a
+  # perovskite cell with its boundary octahedra, a skewed cell, a tiny cell
+  # two calculations in one Builder, Invert Selection and Nubs (#1432).
+  add_test(NAME apps_polyhedra_octahedral
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
+                   --build ${CMAKE_BINARY_DIR} --case co
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_polyhedra_octahedral PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_polyhedra_silicate
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
+                   --build ${CMAKE_BINARY_DIR} --case si
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_polyhedra_silicate PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_polyhedra_perovskite
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
+                   --build ${CMAKE_BINARY_DIR} --case srtio3
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_polyhedra_perovskite PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_polyhedra_skewed
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
+                   --build ${CMAKE_BINARY_DIR} --case skewed
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_polyhedra_skewed PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_polyhedra_tiny_cell
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
+                   --build ${CMAKE_BINARY_DIR} --case tiny
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_polyhedra_tiny_cell PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_polyhedra_contexts
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
+                   --build ${CMAKE_BINARY_DIR} --case contexts
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_polyhedra_contexts PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_polyhedra_invert
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
+                   --build ${CMAKE_BINARY_DIR} --case invert
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_polyhedra_invert PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  add_test(NAME apps_polyhedra_nub
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/polyhedra_test.py
+                   --build ${CMAKE_BINARY_DIR} --case nub
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_polyhedra_nub PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
   # The Builder's new element chooser (#222) and the old popup it replaces
   # by default, driven headless with the tree's builder binary.

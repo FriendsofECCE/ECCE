@@ -148,6 +148,7 @@ using std::vector;
 #include "viz/AtomRotDragger.H"
 #include "viz/NodesInit.H"
 #include "viz/SGContainer.H"
+#include "viz/CoordPolyhedra.H"
 #include "viz/SGFragment.H"
 #include "viz/PropSGFragment.H"
 #include "viz/MoveAction.H"
@@ -3157,6 +3158,9 @@ bool Builder::execute(Command *cmd, bool batch)
       SGFragment *frag = NULL;
       if (getSG() && (frag = getSG()->getFragment()))
          setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+      // Polyhedra on the selection follow the selection drawn here, also
+      // when a command changed it without saying so.
+      refreshSelectionPolyhedra();
       p_viewer->refreshRenderArea();
    }
    return didit;
@@ -3280,6 +3284,8 @@ void Builder::quitMenuItemClickCB( wxCommandEvent& event )
 void Builder::OnUndoClick( wxCommandEvent& event )
 {
    getCM()->undo();
+   // Undoing a selection command restores the selection without an event.
+   refreshSelectionPolyhedra();
 
    // Make camera view all after execute.
    if (isAutoCenter()) {
@@ -3301,6 +3307,7 @@ void Builder::OnRedoClick( wxCommandEvent& event )
 
    try {
       getCM()->redo();
+      refreshSelectionPolyhedra();
       // Make camera view all after execute.
       if (isAutoCenter()) {
          center();
@@ -3573,8 +3580,13 @@ void Builder::eventMCB(const Event& event)
    else if (name == "StepChange") {
      updateForAnyEdit();
    }
+   else if (name == "PolyhedraChanged") {
+     // Settings are process-wide: every tab redraws with them.
+     polyhedraSettingsChanged(event.getValue() == "valid");
+   }
    else if (name == "SelectionChanged") {
       setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+      refreshSelectionPolyhedra();
       if (p_constraintsDialog && p_constraintsDialog->IsShown())
         p_constraintsDialog->refresh();
    }
@@ -5893,6 +5905,8 @@ void Builder::doSaveThumb()
     //  The corner texts ("5 atoms") are part of the viewer's scene graph.
     const bool hadText = p_viewer->textLabelsShown();
     p_viewer->showTextLabels(false);
+    //  A thumbnail identifies the structure; polyhedra would hide it.
+    getSG()->setPolyhedraEnabled(false);
     //  64 px at 100 %.  On a scaled display twice the button's physical
     //  size: the button shrinks it with a smoothing filter, which gives
     //  clean edges on the atoms and sticks of the small picture.
@@ -5902,6 +5916,7 @@ void Builder::doSaveThumb()
                               tpx, tpx))
       showMessage(VizRender::msg(), true);
     p_viewer->showTextLabels(hadText);
+    getSG()->setPolyhedraEnabled(true);
     // turn labels back on
     cmd.undo();
   }
@@ -7344,6 +7359,8 @@ void Builder::updatePropertyMenus()
       if (!hold && !photographed) {
         wxFrame *frame = new wxFrame(NULL, wxID_ANY, "scene capture");
         viewer = new SGViewer(frame, wxID_ANY);
+        p_sceneViewer = viewer;
+        applyPolyhedraTransparency();
         viewer->setText("", "", "", "");
         viewer->setSceneGraph(p_sgMgr);
         viewer->setViewing(false);

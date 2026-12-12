@@ -149,6 +149,9 @@
 #include "inv/SoPrimitiveVertex.H"
 #include "inv/SoPath.H"
 
+#include "viz/CoordPolyhedra.H"
+#include "viz/TranslateCmd.H"
+#include "DisplayPanel.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/Residue.H"
 #include "wxviz/MoleculeDataTable.H"
@@ -930,6 +933,11 @@ void Builder::runBuilderScript(const std::string& file)
         fprintf(stderr, "BUILDER: atoms=%d lattice=%s nubs=%d\n",
                 frag ? (int)frag->numAtoms() : -1, lat ? "yes" : "no", nubs);
         fprintf(stderr, "BUILDER: cell_images=%d\n", getSG()->numCellImages());
+        {
+          CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
+          fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d oversized=%d\n",
+                  d.count, d.faces, d.edges, d.oversized);
+        }
         if (frag && frag->numAtoms() > 0) {
           double alo[3], ahi[3];
           for (size_t i = 0; i < frag->numAtoms(); i++) {
@@ -976,14 +984,22 @@ void Builder::runBuilderScript(const std::string& file)
                 p_viewer->isViewing() ? "viewing" : "picking");
       } else if (w[0] == "libatom" && w.size() == 2) {
         p_structLib->setTestAtom(atoi(w[1].c_str()));
-      } else if (w[0] == "select" && w.size() == 2 && frag) {
-        //  The atom (or Nub) a click on it would select, numbered from 1 as
-        //  everywhere the user sees an atom number; 0 or less clears.
+      } else if (w[0] == "select" && w.size() >= 2 && frag) {
+        //  The atoms (or Nubs) clicks on them would select, numbered from 1
+        //  as everywhere the user sees an atom number; 0 or less clears.
         vector<int> atoms;
         char *end = 0;
         const long n = strtol(w[1].c_str(), &end, 10);
-        if (w[1].empty() || *end || (n >= 1 && !scriptAtoms(w, 1, atoms))) {
-          outcome = "FAIL: select: no atom " + w[1];
+        std::string bad;
+        if (w[1].empty() || *end) bad = w[1];
+        else if (n < 1 && w.size() > 2) bad = w[2];   // "0" clears, alone
+        else if (n >= 1)
+          for (size_t i = 1; i < w.size() && bad.empty(); i++) {
+            const long k = strtol(w[i].c_str(), &end, 10);
+            if (w[i].empty() || *end || k < 1 || k > (long)frag->numAtoms()) bad = w[i];
+          }
+        if (!bad.empty() || (n >= 1 && !scriptAtoms(w, 1, atoms))) {
+          outcome = "FAIL: select: no atom " + bad;
         } else {
           frag->m_atomHighLight = atoms;
           publishSelection();
@@ -2758,6 +2774,42 @@ void Builder::runBuilderScript(const std::string& file)
           }
         }
         outcome = ok ? "ok" : "FAIL: NMR command";
+      } else if (w[0] == "translate" && (w.size() == 4 ||
+                 (w.size() == 5 && w[4] == "selected"))) {
+        //  The Translate panel's command: every atom, or the selected ones.
+        Command *cmd = new TranslateCmd("Translate", getSG());
+        cmd->getParameter("x")->setDouble(atof(w[1].c_str()));
+        cmd->getParameter("y")->setDouble(atof(w[2].c_str()));
+        cmd->getParameter("z")->setDouble(atof(w[3].c_str()));
+        cmd->getParameter("apply")->setString(w.size() == 5 ? "selected" : "all");
+        execute(cmd);
+      } else if (w[0] == "display" && w.size() >= 2) {
+        //  The Display panel's scene-script forms (#1432), e.g. "display
+        //  reset"; "display info" prints what the panel shows.
+        std::vector<std::string> rest(w.begin() + 1, w.end());
+        std::string err;
+        if (!p_displayPanel)
+          outcome = "FAIL: no Display panel";
+        else if (rest[0] == "info") {
+          std::istringstream in(p_displayPanel->info());
+          for (std::string l; std::getline(in, l); )
+            fprintf(stderr, "BUILDER: display %s\n", l.c_str());
+        } else if (!p_displayPanel->script(rest, err))
+          outcome = "FAIL: " + err;
+      } else if (w[0] == "polyhedra" && w.size() >= 2) {
+        //  The Display panel's own controls (#1432); every form then prints
+        //  what is drawn, "polyhedra info" only that. Reading never rebuilds,
+        //  so a missed refresh shows as stale geometry.
+        std::string err;
+        if (w[1] != "info" && (!p_displayPanel || !p_displayPanel->script(w, err)))
+          outcome = "FAIL: " + (err.empty() ? std::string("no Display panel") : err);
+        CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
+        fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d oversized=%d searched=%lld\n",
+                d.count, d.faces, d.edges, d.oversized, d.searched);
+        fprintf(stderr, "BUILDER: polyscene %s\n", getSG()->polyhedraScene().c_str());
+        std::istringstream rep(d.report);
+        for (std::string l; std::getline(rep, l); )
+          fprintf(stderr, "BUILDER: %s\n", l.c_str());
       } else if (w[0] == "quit") {
         fprintf(stderr, "ECCE_BUILDER_SCRIPT: quit\n");
         Close(true);

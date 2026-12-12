@@ -55,7 +55,9 @@ public:
   SbColor calculateContrastingColor();
 
   void setTransparencyType(SoGLRenderAction::TransparencyType type);
+  void setBlendInsteadOfStipple(bool on);
   static void transparencyFallbackCB(void *data);
+  void loadTransparencyPrefs();   // QuickTransparency, fallback notice
 
   void refreshRenderArea();
 
