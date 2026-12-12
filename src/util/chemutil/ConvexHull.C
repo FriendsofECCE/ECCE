@@ -277,27 +277,22 @@ std::vector<std::vector<int>> faces(const std::vector<Point>& pts, double tol)
     return out;
   }
   // Within tol of one plane (a slightly puckered square-planar ML4): the
-  // fitted plane, or one of the hull's.
+  // points' slab across the fitted plane's normal, or a hull facet's, is at
+  // most 2 tol thick (the plane is the slab's middle, not the centroid).
+  auto thin = [&](const P& nrm) {
+    double lo = dot(nrm, pts[0]), hi = lo;
+    for (const P& q : pts) { lo = std::min(lo, dot(nrm, q)); hi = std::max(hi, dot(nrm, q)); }
+    return hi - lo <= 2 * tol;
+  };
   {
     P fn;
     double fd;
     fittedPlane(pts, fn, fd);
-    bool flat = true;
-    for (const P& q : pts)
-      if (std::fabs(dot(fn, q) - fd) > tol) { flat = false; break; }
+    bool flat = thin(fn);
+    for (size_t t = 0; t < tri.size() && !flat; t++)
+      if (tri[t].area > eps * scale && thin(tri[t].n)) { fn = tri[t].n; flat = true; }
     if (flat) {
       std::vector<int> poly = polygon(pts, allOf(n), fn, tol);
-      if (!poly.empty()) out.push_back(poly);
-      return out;
-    }
-  }
-  for (const Tri& t : tri) {
-    if (t.area <= eps * scale) continue;   // a sliver has no plane
-    bool flat = true;
-    for (const P& q : pts)
-      if (std::fabs(dot(t.n, q) - t.d) > tol) { flat = false; break; }
-    if (flat) {
-      std::vector<int> poly = polygon(pts, allOf(n), t.n, tol);
       if (!poly.empty()) out.push_back(poly);
       return out;
     }

@@ -233,7 +233,9 @@ void DisplayPanel::build()
       const std::string typed = p_polyCutoffs->GetValue().ToStdString();
       const std::string cut = CoordPolyhedra::parseCutoffs(typed, m)
                             ? CoordPolyhedra::cutoffsText(m) : typed;
-      if (p_polyCentres->GetValue().ToStdString() != centres || cut != cutoffs)
+      // An unread (red) entry corrected back to the stored value clears too.
+      if (p_polyCentres->GetValue().ToStdString() != centres || cut != cutoffs ||
+          p_cutoffsBad)
         applyPolyhedra();
     });
   }

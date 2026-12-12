@@ -7359,6 +7359,8 @@ void Builder::updatePropertyMenus()
       if (!hold && !photographed) {
         wxFrame *frame = new wxFrame(NULL, wxID_ANY, "scene capture");
         viewer = new SGViewer(frame, wxID_ANY);
+        p_sceneViewer = viewer;
+        applyPolyhedraTransparency();
         viewer->setText("", "", "", "");
         viewer->setSceneGraph(p_sgMgr);
         viewer->setViewing(false);

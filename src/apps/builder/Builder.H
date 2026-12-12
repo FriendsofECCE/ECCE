@@ -851,6 +851,7 @@ class Builder: public BuilderGUI,
 
    private:
       SGContainerManager *p_sgMgr;
+      SGViewer *p_sceneViewer = nullptr;   // ECCE_VIEWER_SCENE capture frame
       SGViewer           *p_viewer;
 
       int                 p_currentMode;

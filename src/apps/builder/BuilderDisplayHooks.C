@@ -138,6 +138,8 @@ void Builder::polyhedraSettingsChanged(bool clearUnread)
 void Builder::applyPolyhedraTransparency()
 {
   getViewer().setBlendInsteadOfStipple(CoordPolyhedra::settings().show);
+  // The scene script's own capture viewer draws the same scene graph.
+  if (p_sceneViewer) p_sceneViewer->setBlendInsteadOfStipple(CoordPolyhedra::settings().show);
 }
 
 void Builder::showDisplayPanel()

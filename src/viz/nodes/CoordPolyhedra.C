@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <iomanip>
 #include <set>
 #include <sstream>
@@ -210,7 +211,7 @@ void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
   // Neighbours are searched in a reduced basis of the same lattice: in a
   // skewed cell the nearest images can be many cells away along a long,
   // slanted vector, but in a reduced basis they are within a cell or two.
-  double rv[3][3], rcr[3][3], rvol = vol, height[3] = {0, 0, 0};
+  double rv[3][3];
   for (int k = 0; k < 3; k++) for (int x = 0; x < 3; x++) rv[k][x] = v[k][x];
   if (lattice) {
     for (int iter = 0; iter < 100; iter++) {
@@ -226,16 +227,22 @@ void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
         }
       if (!changed) break;
     }
-    for (int k = 0; k < 3; k++) {
-      const double *p = rv[(k+1)%3], *q = rv[(k+2)%3];
-      rcr[k][0] = p[1]*q[2] - p[2]*q[1];
-      rcr[k][1] = p[2]*q[0] - p[0]*q[2];
-      rcr[k][2] = p[0]*q[1] - p[1]*q[0];
+  }
+  // The same basis shortest first, orthogonalised (Gram-Schmidt): the
+  // image search walks the sphere level by level in it.
+  double gb[3][3] = {{0}}, gs[3][3] = {{0}}, gg[3] = {1, 1, 1}, mu[3][3] = {{0}};
+  if (lattice) {
+    int ord[3] = {0, 1, 2};
+    auto len2 = [&](int k) { return rv[k][0]*rv[k][0] + rv[k][1]*rv[k][1] + rv[k][2]*rv[k][2]; };
+    std::sort(ord, ord + 3, [&](int l, int r) { return len2(l) < len2(r); });
+    for (int i = 0; i < 3; i++) {
+      for (int x = 0; x < 3; x++) gb[i][x] = gs[i][x] = rv[ord[i]][x];
+      for (int j = 0; j < i; j++) {
+        mu[i][j] = (gb[i][0]*gs[j][0] + gb[i][1]*gs[j][1] + gb[i][2]*gs[j][2]) / gg[j];
+        for (int x = 0; x < 3; x++) gs[i][x] -= mu[i][j] * gs[j][x];
+      }
+      gg[i] = gs[i][0]*gs[i][0] + gs[i][1]*gs[i][1] + gs[i][2]*gs[i][2];
     }
-    rvol = rv[0][0]*rcr[0][0] + rv[0][1]*rcr[0][1] + rv[0][2]*rcr[0][2];
-    for (int k = 0; k < 3; k++)
-      height[k] = std::fabs(rvol) / std::sqrt(rcr[k][0]*rcr[k][0] +
-                                              rcr[k][1]*rcr[k][1] + rcr[k][2]*rcr[k][2]);
   }
 
   // Bonded partners; a bond across a cell face does not exist, so a
@@ -279,51 +286,67 @@ void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
       }
     } else {
       const double cut = cutoff(z);
-      // Along reduced vector k an image a cells away is at least
-      // |f_k + a| x height_k from the centre (f_k: the nearest image's
-      // fractional offset), so only shifts with that within `cut` can hold
-      // a ligand; an atom with none along some axis costs nothing more.
-      // Shifts are walked from the nearest outward, so a shell too large to
+      // Images in the sphere of radius `cut`, enumerated level by level
+      // (Fincke-Pohst): an image's squared distance is the sum over the
+      // orthogonalised vectors of y_i^2 |g_i|^2, so after the outer shifts
+      // only the radius left bounds the next, and every position walked
+      // can be in the sphere; an atom out of reach costs a few steps.
+      // Each level goes from the nearest outward, so a shell too large to
       // draw is known after MAX_LIGANDS + 1 hits, however small the cell.
-      auto step = [](long i) { return i % 2 ? (i + 1) / 2 : -(i / 2); };
-      for (int j = 0; j < n && (int)pts.size() <= MAX_LIGANDS; j++) {
+      const double R2 = cut * cut * (1 + 1e-9);   // an image at the cut-off is kept
+      auto range = [](double c, double r2, double g2, long& lo, long& hi) {
+        const double w = std::min(1e7, std::sqrt(std::max(0.0, r2) / g2));
+        lo = (long)std::ceil(-c - w);
+        hi = (long)std::floor(-c + w);
+        return lo <= hi;
+      };
+      // lo..hi from the value nearest -c outward.
+      auto walk = [](double c, long lo, long hi, const std::function<bool(long)>& f) {
+        long mid = std::min(hi, std::max(lo, (long)std::lround(-c)));
+        for (long k = 0; mid - k >= lo || mid + k <= hi; k++) {
+          if (mid + k <= hi && !f(mid + k)) return;
+          if (k > 0 && mid - k >= lo && !f(mid - k)) return;
+        }
+      };
+      auto more = [&]() { return (int)pts.size() <= MAX_LIGANDS; };
+      for (int j = 0; j < n && more(); j++) {
         if (frag->atomRef(j)->atomicNumber() <= 0) continue;
         const double *q = frag->atomRef(j)->coordinates();
-        double d[3] = {q[0] - r[0], q[1] - r[1], q[2] - r[2]};
-        long lo[3] = {0, 0, 0}, hi[3] = {0, 0, 0};
-        bool reach = true;
-        if (lattice)
-          for (int k = 0; k < 3 && reach; k++) {
-            double f = (d[0]*rcr[k][0] + d[1]*rcr[k][1] + d[2]*rcr[k][2]) / rvol;
-            double s = std::floor(f + 0.5);
-            for (int x = 0; x < 3; x++) d[x] -= s * rv[k][x];
-            f -= s;
-            // A small margin: an image exactly at the cut-off is kept.
-            const double w = std::min(1e6, cut / height[k] + 1e-9);
-            lo[k] = (long)std::ceil(-w - f);
-            hi[k] = (long)std::floor(w - f);
-            reach = lo[k] <= hi[k];
-          }
-        if (!reach) continue;
-        const long span[3] = {std::max(-lo[0], hi[0]), std::max(-lo[1], hi[1]),
-                              std::max(-lo[2], hi[2])};
-        for (long ia = 0; ia <= 2 * span[0] && (int)pts.size() <= MAX_LIGANDS; ia++) {
-          const long a = step(ia);
-          if (a < lo[0] || a > hi[0]) continue;
-          for (long ib = 0; ib <= 2 * span[1] && (int)pts.size() <= MAX_LIGANDS; ib++) {
-            const long b = step(ib);
-            if (b < lo[1] || b > hi[1]) continue;
-            for (long ic = 0; ic <= 2 * span[2] && (int)pts.size() <= MAX_LIGANDS; ic++) {
-              const long c = step(ic);
-              if (c < lo[2] || c > hi[2]) continue;
+        const double d[3] = {q[0] - r[0], q[1] - r[1], q[2] - r[2]};
+        auto take = [&](const double e[3]) {
+          p_searched++;
+          double dd = std::sqrt(e[0]*e[0] + e[1]*e[1] + e[2]*e[2]);
+          if (dd > 1e-3 && dd <= cut) pts.push_back({e[0], e[1], e[2]});
+        };
+        if (!lattice) { take(d); continue; }
+        double t[3];
+        for (int i = 0; i < 3; i++)
+          t[i] = (d[0]*gs[i][0] + d[1]*gs[i][1] + d[2]*gs[i][2]) / gg[i];
+        long lo, hi;
+        if (!range(t[2], R2, gg[2], lo, hi)) continue;
+        walk(t[2], lo, hi, [&](long x2) {
+          p_searched++;
+          const double y2 = x2 + t[2], r1 = R2 - y2 * y2 * gg[2];
+          const double c1 = t[1] + mu[2][1] * x2;
+          long lo1, hi1;
+          if (range(c1, r1, gg[1], lo1, hi1))
+            walk(c1, lo1, hi1, [&](long x1) {
               p_searched++;
-              double e[3];
-              for (int x = 0; x < 3; x++) e[x] = d[x] + a*rv[0][x] + b*rv[1][x] + c*rv[2][x];
-              double dd = std::sqrt(e[0]*e[0] + e[1]*e[1] + e[2]*e[2]);
-              if (dd > 1e-3 && dd <= cut) pts.push_back({e[0], e[1], e[2]});
-            }
-          }
-        }
+              const double y1 = x1 + c1, r0 = r1 - y1 * y1 * gg[1];
+              const double c0 = t[0] + mu[1][0] * x1 + mu[2][0] * x2;
+              long lo0, hi0;
+              if (range(c0, r0, gg[0], lo0, hi0))
+                walk(c0, lo0, hi0, [&](long x0) {
+                  double e[3];
+                  for (int x = 0; x < 3; x++)
+                    e[x] = d[x] + x0 * gb[0][x] + x1 * gb[1][x] + x2 * gb[2][x];
+                  take(e);
+                  return more();
+                });
+              return more();
+            });
+          return more();
+        });
       }
     }
     if ((int)pts.size() > MAX_LIGANDS) {

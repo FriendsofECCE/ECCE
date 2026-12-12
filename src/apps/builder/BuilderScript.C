@@ -990,8 +990,16 @@ void Builder::runBuilderScript(const std::string& file)
         vector<int> atoms;
         char *end = 0;
         const long n = strtol(w[1].c_str(), &end, 10);
-        if (w[1].empty() || *end || (n >= 1 && !scriptAtoms(w, 1, atoms))) {
-          outcome = "FAIL: select: no atom " + w[1];
+        std::string bad;
+        if (w[1].empty() || *end) bad = w[1];
+        else if (n < 1 && w.size() > 2) bad = w[2];   // "0" clears, alone
+        else if (n >= 1)
+          for (size_t i = 1; i < w.size() && bad.empty(); i++) {
+            const long k = strtol(w[i].c_str(), &end, 10);
+            if (w[i].empty() || *end || k < 1 || k > (long)frag->numAtoms()) bad = w[i];
+          }
+        if (!bad.empty() || (n >= 1 && !scriptAtoms(w, 1, atoms))) {
+          outcome = "FAIL: select: no atom " + bad;
         } else {
           frag->m_atomHighLight = atoms;
           publishSelection();

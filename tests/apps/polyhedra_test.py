@@ -215,7 +215,7 @@ def cif(a, b, c, atoms):
         "_cell_angle_gamma %.6f" % math.degrees(math.atan2(2.0, 8.0)), "_cell_angle_gamma 90.0")
     text += ("loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n"
              "_atom_site_fract_y\n_atom_site_fract_z\n")
-    return text + "".join("%s %s %g %g %g\n" % at for at in atoms)
+    return text + "".join("%s %s %.7g %.7g %.7g\n" % at for at in atoms)
 
 
 def tiny_cif(a):
@@ -324,11 +324,12 @@ def main():
         env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
                      "PATH": wrappers + os.pathsep + s.env()["PATH"]})
 
-        def run(name, lines):
-            text, _ = bo.runScript(s, display, env, wrappers, [], lines, png,
+        def run(name, lines, argv=()):
+            text, _ = bo.runScript(s, display, env, wrappers, list(argv), lines, png,
                                    "polyhedra-" + name, extra)
             fails = [l for l in text.splitlines()
                      if "ECCE_BUILDER_SCRIPT" in l and "=nan" not in l and "=abc" not in l and
+                     "select 1 999" not in l and "select 0 x" not in l and
                      ("FAIL" in l or "missing or disabled" in l or "no lattice" in l)]
             bo.check(not fails, "%s: every script line ran %s" % (name, fails))
             seen, bad = scene_matches(text)
@@ -507,15 +508,24 @@ def main():
             with open(needle, "w") as handle:
                 handle.write(cif(0.001, 0.001, 30.0, [("O1", "O", 0.5, 0.5, 0.0),
                                                       ("Ti1", "Ti", 0.5, 0.5, 0.5)]))
-            text = run("needle", ["wait 3000", "import " + needle, "wait 2500",
+            # And an O just beyond 10 A along c (z + 0.0000040): every one
+            # of its images lies outside the sphere, however many the short
+            # axes allow (4e8 by a box bound per axis).
+            for name, oz in (("needle", 0.0), ("grazing", 0.8333334)):
+                path = os.path.join(files, name + ".cif")
+                with open(path, "w") as handle:
+                    handle.write(cif(0.001, 0.001, 30.0, [("O1", "O", 0.0, 0.0, oz),
+                                                          ("Ti1", "Ti", 0.5, 0.5, 0.5)]))
+                text = run(name, ["wait 3000", "import " + path, "wait 2500",
                                   "polyhedra centres Ti", "polyhedra cutoffs Ti=10",
                                   "polyhedra on", "wait 300", "polyhedra info",
                                   "polyhedra off", "quit"])
-            info = [lines for cmd, lines in steps(text) if cmd == "polyhedra info"]
-            m = re.search(r"oversized=(\d+) searched=(\d+)", "\n".join(info[0]) if info else "")
-            bo.check(m is not None and m.group(1) == "1" and int(m.group(2)) < 100000,
-                     "needle: Ti=10 oversized, the far O skipped (positions searched: %s)"
-                     % (m.group(2) if m else None))
+                info = [lines for cmd, lines in steps(text) if cmd == "polyhedra info"]
+                m = re.search(r"oversized=(\d+) searched=(\d+)",
+                              "\n".join(info[0]) if info else "")
+                bo.check(m is not None and m.group(1) == "1" and int(m.group(2)) < 10000,
+                         "%s: Ti=10 oversized, the O out of reach costs little "
+                         "(positions searched: %s)" % (name, m.group(2) if m else None))
 
         if "invert" in cases:
             cof = os.path.join(files, "two_cof6.xyz")
@@ -525,25 +535,32 @@ def main():
                                   "polyhedra centres selection", "polyhedra on",
                                   "select 1 2 3 4 5 6 7", "selectbonds", "wait 300",
                                   "polyhedra info", "menu Edit|Invert Selection", "wait 300",
-                                  "polyhedra info", "polyhedra off", "quit"])
+                                  "polyhedra info", "select 1 999", "select 0 x",
+                                  "polyhedra off", "quit"])
             before, after = poly(text, "polyhedra info"), poly(text, "polyhedra info", 1)
+            bad = re.findall(r"ECCE_BUILDER_SCRIPT: select (?:1 999|0 x): (.*)", text)
+            bo.check(bad == ["FAIL: select: no atom 999", "FAIL: select: no atom x"],
+                     "invert: select names the bad atom: %s" % (bad,))
             bo.check(before is not None and [x[0] for x in before[1]] == [1],
                      "invert: one unit selected, its Co (1) is the centre: %s" % (before,))
             bo.check(after is not None and [x[0] for x in after[1]] == [8],
                      "invert: Invert Selection (same atom and bond counts) moves it to "
                      "the other Co (8): %s" % (after,))
+            at = [scene(text, "polyhedra info", k) for k in (0, 1)]
+            bo.check(None not in at and abs(at[1][2][0] - at[0][2][0] - 10.0) < 0.01,
+                     "invert: the drawn octahedron moves 10 A, to the other Co: %s" % (at,))
 
         if "contexts" in cases:
             first, other = (newCalc(s, env, wrappers, name) for name in ("first", "other"))
             if bo.check(first and other, "contexts: two calculations made"):
-                text, _ = bo.runScript(
-                    s, display, env, wrappers, ["-context", first],
+                text = run(
+                    "contexts",
                     ["wait 3000", "import " + co, "wait 1500", "polyhedra centres TM",
                      "context " + other, "wait 2000", "import " + co, "wait 1500",
                      "polyhedra on", "wait 300", "polyhedra info",
                      "context " + first, "wait 2000", "polyhedra info",
                      "polyhedra off", "context " + other, "wait 2000", "polyhedra info",
-                     "quit"], png, "polyhedra-contexts", extra)
+                     "quit"], ["-context", first])
                 on_other, back_first, off_other = (poly(text, "polyhedra info", k)
                                                    for k in range(3))
                 bo.check(on_other is not None and on_other[0] == (1, 8, 12),

@@ -36,19 +36,23 @@ and Invert Selection on exactly half published nothing).
 - Ligands: bonded atoms for a molecule; the per-element cut-off for a centre
   without bonds and for every centre of a periodic structure, because ECCE
   bonds do not cross a cell face. Search: a pairwise-reduced basis of the
-  (replicated) cell, nearest image, then per atom and reduced axis only the
-  shifts a with |f + a| x height <= cut (a far atom costs O(1)), walked
-  from the nearest outward and stopped at the 25th ligand (`MAX_LIGANDS`;
-  larger shells are `oversized`). Without the reduction a skewed cell
-  (b = 4a + (0,2,0)) needs images four cells away; without the pruning a
-  0.001 x 0.001 x 30 A cell walks 1e9 positions for one far atom.
+  (replicated) cell, ordered shortest first and orthogonalised, then the
+  images inside the cut-off sphere enumerated level by level (Fincke-Pohst:
+  the radius left after the outer shifts bounds the next), each level from
+  the nearest outward, stopped at the 25th ligand (`MAX_LIGANDS`; larger
+  shells are `oversized`). Without the reduction a skewed cell
+  (b = 4a + (0,2,0)) needs images four cells away. A box bound per axis is
+  not enough: in a 0.001 x 0.001 x 30 A cell an atom just beyond the
+  cut-off along c admits 4e8 positions, all outside the sphere.
   `searched=` in the hook counts positions examined.
 - Hull: incremental triangulated hull with exact `int64_t` orientation
   tests on coordinates snapped to scale/2^18 (the bound is a static_assert
   in ConvexHull.C). With a floating-point test, a point 1e-6 off a flat face
   (CIF rounding, rotated shells with face centres) sees one triangle of the
-  face but not its coplanar twin, and the surface tears. A shell within tol
-  of its least-squares plane, or of a hull facet's, is one face. Triangles
+  face but not its coplanar twin, and the surface tears. A shell whose
+  slab across its least-squares plane's normal, or a hull facet's, is at
+  most 2 tol thick is one face (measured from the slab's middle: the
+  centroid misjudges points weighted to one side). Triangles
   are then merged while within tol of the largest seed's plane and facing
   within ~25 deg; only slivers of snapping size join by distance alone (a
   tol-size bypass swallowed thin side walls and inverted the base). A group
@@ -62,7 +66,9 @@ and Invert Selection on exactly half published nothing).
   `setTransparencyType` does) makes the render area draw an additive request
   (orbital panels ask for DELAYED_ADD as they lose focus; faces vanish on
   white) as SCREEN_DOOR, and an unpeeled SCREEN_DOOR (software GL, no alpha,
-  quick mode, slow-scene fallback) as SORTED_OBJECT_BLEND. No request is
+  quick mode, slow-scene fallback) as SORTED_OBJECT_BLEND. It is applied to
+  the scene script's separate capture viewer too (`p_sceneViewer`, made
+  when `ECCE_VIEWER_SCENE` has no `shot` and no HOLD). No request is
   forced, so an ESP map's SORTED_OBJECT_BLEND stays. Until a panel has made
   a request the render area keeps the single-pass mode it was built with,
   so turning polyhedra off (or Reset) leaves no six-pass peeling behind.

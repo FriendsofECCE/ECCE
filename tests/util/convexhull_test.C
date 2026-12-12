@@ -284,6 +284,24 @@ int main()
     auto pf = ConvexHull::faces(pent);
     check(pf.size() == 1 && pf[0].size() == 5,
           "pentagon puckered by up to 0.012 A: one face of five");
+    // Points weighted to one side of the slab: its middle, not the
+    // centroid, is the plane they are within tol of.
+    std::vector<Point> lid;
+    for (int i = 0; i < 5; i++)
+      lid.push_back({2 * std::cos(i * 1.2566371), 2 * std::sin(i * 1.2566371), 0.0});
+    lid.push_back({0, 0, 0.025});
+    auto lf = ConvexHull::faces(lid);
+    check(lf.size() == 1 && lf[0].size() == 5,
+          "pentagon with a point 0.025 A above its centre: one face of five");
+    std::vector<Point> rim;
+    for (double z : {0.0, 0.015})
+      for (int i = 0; i < 5; i++)
+        rim.push_back({2 * std::cos(i * 1.2566371), 2 * std::sin(i * 1.2566371), z});
+    rim.push_back({0, 0, 0.03});
+    auto rmf = ConvexHull::faces(rim);
+    snprintf(msg, sizeof msg, "pentagon with a 0.015 A rim and a point at 0.03: %d faces "
+             "(want one face of five)", (int)rmf.size());
+    check(rmf.size() == 1 && rmf[0].size() == 5, msg);
     for (double apex : {2.0, 0.05, 0.03}) {
       std::vector<Point> pyr = {{2,0,0},{0,2,0},{-2,0,0},{0,-2,0},
                                 {2,0,0.015},{0,2,0.015},{-2,0,0.015},{0,-2,0.015},{0,0,apex}};
@@ -292,7 +310,7 @@ int main()
       bool ok = closed(pyr, f, why);
       snprintf(msg, sizeof msg, "square with a 0.015 A rim, apex at %.2f: %d faces, closed %s",
                apex, (int)f.size(), why.c_str());
-      // At 0.03 every point is within 0.02 A of the plane z = 0.01: flat.
+      // At 0.03 every point is within 0.015 A of the plane z = 0.015: flat.
       check(apex == 0.03 ? f.size() == 1 && f[0].size() == 4
                          : ok && (apex < 1 || f.size() == 9), msg);
     }
