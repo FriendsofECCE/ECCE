@@ -4933,6 +4933,15 @@ std::string CalcEd::chemSysThumbInfo()
     t->remove();
     delete t;
   }
+  string asked = "no";
+  int atoms = -1;
+  if (p_iCalc) {
+    asked = p_thumbAsked.count(p_iCalc->getURL().toString()) ? "yes" : "no";
+    ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_iCalc);
+    Fragment f;
+    if (task && task->hasFragment() && task->getFragment(f)) atoms = f.numAtoms();
+  }
+  stored += " asked=" + asked + " atoms=" + std::to_string(atoms);
   const wxBitmap& shown = p_builderTool ? p_builderTool->thumbnail() : wxNullBitmap;
   if (!shown.IsOk()) return "stored=" + stored + " shown=icon size=0x0 ink=0";
   const wxImage img = shown.ConvertToImage();
