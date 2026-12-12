@@ -1685,6 +1685,15 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   on that machine as a launch warning (`LAUNCHJOB_WARNING=cancel` to stop);
   an unreachable machine gives "Could not check ..." and no warning. Unset:
   the deck is not changed.
+- **Program (#1422):** before the deck is made, Launch looks on the machine for
+  the program registered here (`[ -x ]`, or `command -v` for a bare name) and
+  warns, never blocks: "<Code> was not found at <path> on <machine>", or
+  "<Code> has no program registered for <machine>" when the entry names none.
+  Skipped for ECCE-QM on localhost, for a code with `<code>modules`, for a
+  Windows path (gensub translates it) and for a reparse; an unreachable
+  machine gives "Could not look for <Code> on <machine>" as information.
+  `LAUNCHJOB_WARNING=cancel` stops the launch at it; test
+  `tests/launch/code_missing_test.py` (`launch_code_missing`).
 - **Environment variables:** `NAME value` per line; names containing `PATH`
   are appended to, others replace. Stored as `<Code>Environment { }`.
 - Gaussian 16: `g16root` and a scratch directory (`GAUSS_SCRDIR`); ECCE sets
