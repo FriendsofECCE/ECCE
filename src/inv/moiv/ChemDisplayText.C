@@ -462,9 +462,16 @@ static void parseResidueLabel(const char *labelFormat, const int32_t theResidue,
 // Water and lone ions get no label: in a crystal structure they outnumber
 // the residues and bury the labels that matter (#1437).  A one-atom residue
 // with a three-letter name is kept, so a CA-only trace stays labelled.
-static bool residueWantsLabel(const SbResidue &res)
+static SbString residueNameOf(const ChemData *chemData, int32_t r)
 {
-	SbString full = res.getName();
+	return chemData->getResidueIndex(r) == -1 ? chemData->getCustomResidueName(r)
+	                                          : chemData->getResidueName(r);
+}
+
+static bool residueWantsLabel(const ChemData *chemData, int32_t r)
+{
+	const SbResidue &res = chemData->residues[r];
+	SbString full = residueNameOf(chemData, r);
 	const char *s = full.getString();
 	while (*s == ' ') s++;
 	char name[8];
@@ -527,7 +534,7 @@ void ChemDisplay::computeResidueLabelsCulling(SoGLRenderAction *action)
 				bool keep = false;
 				SbVec3f coord;
 				const SbResidue &res = chemData->residues[r];
-				if (residueWantsLabel(res))
+				if (residueWantsLabel(chemData, r))
 				{
 					bool have = true;
 					if (res.checkControlPoints())
@@ -546,7 +553,7 @@ void ChemDisplay::computeResidueLabelsCulling(SoGLRenderAction *action)
 							if (box.intersect(other)) { keep = false; break; }
 						if (keep) {
 							placed.push_back(box);
-							placedNames.push_back(res.getName());
+							placedNames.push_back(residueNameOf(chemData, r));
 						}
 					}
 				}
@@ -584,7 +591,7 @@ void ChemDisplay::computeResidueLabelsCulling(SoGLRenderAction *action)
 			float x0, y0, x1, y1;
 			placed[i].getBounds(x0, y0, x1, y1);
 			snprintf(buf, sizeof buf, " %s@%.0f,%.0f,%.0f,%.0f",
-				placedNames[i].getString(), x0, y0, x1, y1);
+				placedNames[i].getLength() ? placedNames[i].getString() : "?", x0, y0, x1, y1);
 			line += buf;
 		}
 		if (line != last) {
