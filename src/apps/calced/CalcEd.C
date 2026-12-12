@@ -4915,7 +4915,13 @@ void CalcEd::requestChemSysThumb()
   //  thumbnail back, which brings us here again; ask once per calculation.
   if (!p_iCalc || getenv("ECCE_NO_VIZIMAGES")) return;
   const string url = p_iCalc->getURL().toString();
-  if (!p_thumbAsked.insert(url).second) return;
+  //  The renderer is started by the gateway when the request reaches it; a
+  //  request published while this editor's own connection is still coming up
+  //  is lost, so ask again if no picture has arrived (#1421).
+  const long now = (long)wxGetLocalTime();
+  std::map<std::string, long>::iterator seen = p_thumbAsked.find(url);
+  if (seen != p_thumbAsked.end() && now - seen->second < 15) return;
+  p_thumbAsked[url] = now;
   ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_iCalc);
   Fragment fragment;
   if (!task || !task->hasFragment() || !task->getFragment(fragment) ||
@@ -4933,6 +4939,9 @@ std::string CalcEd::chemSysThumbInfo()
     t->remove();
     delete t;
   }
+  //  Reports what the box would draw now, so it asks for the picture as the
+  //  editor itself does.
+  refreshChemSysThumb();
   string asked = "no";
   int atoms = -1;
   if (p_iCalc) {

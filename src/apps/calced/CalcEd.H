@@ -478,7 +478,7 @@ class CalcEd: public CalcEdGUI,
 
     WxFeedback *p_feedback;
     EcceTool   *p_builderTool;
-    std::set<std::string> p_thumbAsked;   // calculations already sent to the renderer
+    std::map<std::string, long> p_thumbAsked;   // calculation -> when the renderer was asked
     // The "Results" box under the buttons once the job is submitted: the
     // Viewer icon, and Terminate (job live) or Duplicate and Reset (ended).
     wxStaticBoxSizer *p_resultsRow = nullptr;
