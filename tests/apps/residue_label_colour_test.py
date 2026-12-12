@@ -78,7 +78,7 @@ def labelSets(text):
             continue
         body = line.split("ECCE_RESIDUE_LABELS:", 1)[1]
         labels = [(m.group(1), tuple(float(v) for v in m.group(2, 3, 4, 5)))
-                  for m in re.finditer(r"(\S+)@(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)", body)]
+                  for m in re.finditer(r"(\S+) *@(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)", body)]
         if labels:
             out.append(("trace %d" % (len(out) + 1), labels))
     return out
