@@ -181,8 +181,15 @@ def main():
                       "the run type dialog's values reached the editor: " + landed)
                 # #1421: the Chemical System box must show the structure, not
                 # a blank square.
-                thumb = ask(cmdfile, logpath, proc, "thumbinfo", asked) or ""
-                ink = re.search(r"ink=(\d+)", thumb)
+                # The picture is rendered by another process and published
+                # back, so give it a moment to arrive.
+                thumb, ink = "", None
+                for _ in range(30):
+                    thumb = ask(cmdfile, logpath, proc, "thumbinfo", asked) or ""
+                    ink = re.search(r"ink=(\d+)", thumb)
+                    if ink and int(ink.group(1)) > 0:
+                        break
+                    time.sleep(2)
                 check(bool(ink) and int(ink.group(1)) > 0,
                       "the Chemical System box draws the structure (#1421): " +
                       (thumb or "no answer"))

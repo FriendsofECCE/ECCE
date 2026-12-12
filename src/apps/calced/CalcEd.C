@@ -1,3 +1,4 @@
+#include "util/VizThumbnail.H"
 #include "util/LiveCount.H"
 #ifdef _WIN32
 #include <algorithm>
@@ -4883,6 +4884,7 @@ void CalcEd::refreshChemSysThumb()
 
   if (p_iCalc) {
     SFile *thumbnail = TempStorage::getTempFile();
+    if (!p_iCalc->getThumbnail(thumbnail)) requestChemSysThumb();
     if (p_iCalc->getThumbnail(thumbnail)) {
       wxLogNull quiet;   // an unreadable thumbnail is shown as the plain icon
       wxBitmap bitmap(thumbnail->path(), wxBITMAP_TYPE_JPEG);
@@ -4904,6 +4906,21 @@ void CalcEd::refreshChemSysThumb()
     //  if it were a thumbnail.
     p_builderTool->clearBitMap();
   }
+}
+
+
+void CalcEd::requestChemSysThumb()
+{
+  //  The renderer works in its own process and publishes the stored
+  //  thumbnail back, which brings us here again; ask once per calculation.
+  if (!p_iCalc || getenv("ECCE_NO_VIZIMAGES")) return;
+  const string url = p_iCalc->getURL().toString();
+  if (!p_thumbAsked.insert(url).second) return;
+  ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_iCalc);
+  Fragment fragment;
+  if (!task || !task->hasFragment() || !task->getFragment(fragment) ||
+      fragment.numAtoms() == 0) return;
+  VizThumbnail::thumbnail(CALCED, url);
 }
 
 
