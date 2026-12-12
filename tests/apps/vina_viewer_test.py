@@ -182,7 +182,10 @@ def main():
                 # #1421: the Chemical System box must show the structure, not
                 # a blank square.
                 thumb = ask(cmdfile, logpath, proc, "thumbinfo", asked) or ""
-                say("    chemsys thumbnail: " + thumb)
+                ink = re.search(r"ink=(\d+)", thumb)
+                check(bool(ink) and int(ink.group(1)) > 0,
+                      "the Chemical System box draws the structure (#1421): " +
+                      (thumb or "no answer"))
                 time.sleep(3)
                 # displaced: a box on the real site, which the input ligand is not in.
                 boxset = (("ES.Runtype.Vina.BoxAuto", "0"),
