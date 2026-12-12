@@ -1474,7 +1474,12 @@ decide as in `ai.vina` (waters and ions skipped, largest non-polymer); only
 without the input, or if its atoms differ from the poses', the element and
 size rules apply, and the Builder's stderr then carries `[panel] Poses
 ligand: no residues for the split ...` with the reason. `poses ligand` returns
-`atoms=<range> route=<stored field|residue-aware split|fallback (...)>`.
+`atoms=<range> route=<stored field|stored deck|residue-aware split|fallback (...)>`.
+With no Ligand atoms field the run's own deck decides: `#| LIGAND_ATOMS=` in
+PRIMARY_INPUT, route `stored deck` (#1409); only a calculation with neither
+falls back to the split, and the note under the table then says so
+("Ligand: guessed from the poses, not taken from the run"). Test
+`tests/apps/poses_ligand_deck_test.py` (`apps_poses_ligand_deck`).
 
 **Diffraction.** Properties > Diffraction and scattering > Diffraction opens a docked Builder
 pane (`fibre-diffraction`); Tools > Diffraction opens a standalone window.
