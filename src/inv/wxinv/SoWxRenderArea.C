@@ -626,6 +626,7 @@ void SoWxRenderArea::setTransparencyType(SoGLRenderAction::TransparencyType type
 {
   p_fellBack = false;   // every request is a fresh scene: measure again
   p_requestedTransp = type;
+  p_transpRequested = true;
   applyTransparency();
   p_sceneMgr->scheduleRedraw();
 }
@@ -667,6 +668,12 @@ void SoWxRenderArea::applyTransparency()
   // With polyhedra shown, additive blending (what the orbital panels ask
   // for as they hide their lobes) would wash the faces out on white: it is
   // drawn as a lobe request instead.
+  // Nothing transparent asked for yet: the single-pass mode the viewer was
+  // built with, not six peeling passes over an opaque scene.
+  if (!p_transpRequested && !p_blendNoStipple) {
+    a->setTransparencyType(SoGLRenderAction::SCREEN_DOOR);
+    return;
+  }
   SoGLRenderAction::TransparencyType req = p_requestedTransp;
   if (p_blendNoStipple &&
       (req == SoGLRenderAction::ADD || req == SoGLRenderAction::DELAYED_ADD ||
@@ -1670,6 +1677,7 @@ void SoWxRenderArea::constructorCommon(SbBool getMouseInput,
   p_sceneMgr->getGLRenderAction()->setTransparencyType(SoGLRenderAction::SCREEN_DOOR);
 #endif
   p_requestedTransp = SoGLRenderAction::SCREEN_DOOR;
+  p_transpRequested = false;
   p_quickTransp = false;
   p_blendNoStipple = false;
   p_noAlpha = false;

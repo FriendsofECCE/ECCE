@@ -60,7 +60,9 @@ public:
   /// ligands, faces, edges, image (0 at the centre, 1 a boundary copy),
   /// mean distance; `oversized` counts centres skipped for a shell over
   /// MAX_LIGANDS.
-  struct Drawn { int count = 0, faces = 0, edges = 0, oversized = 0; std::string report; };
+  /// `searched`: neighbour positions examined in the last rebuild.
+  struct Drawn { int count = 0, faces = 0, edges = 0, oversized = 0;
+                 long long searched = 0; std::string report; };
   Drawn drawn(bool cellShown) const;
 
 private:
@@ -69,6 +71,7 @@ private:
   bool p_enabled = true;
   std::vector<Entry> p_entries;
   int p_oversized = 0;
+  long long p_searched = 0;
 };
 
 #endif

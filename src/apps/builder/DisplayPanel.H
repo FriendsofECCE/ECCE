@@ -26,8 +26,10 @@ struct DisplayHost {
   /// Redraw every open MO/density/cube panel and the unit cell.
   std::function<void()> surfacesChanged;
   std::function<void()> resetAll;
-  /// Rebuild the coordination polyhedra; "count N faces F edges E" reports them.
-  std::function<void()> polyhedraChanged;
+  /// Rebuild the coordination polyhedra in every tab; `valid` says the
+  /// cut-offs applied were readable (or reset), which replaces an unread
+  /// entry in other tabs. "count N faces F edges E" reports them.
+  std::function<void(bool valid)> polyhedraChanged;
   std::function<std::string()> polyhedraReport;
 };
 
@@ -42,7 +44,7 @@ public:
   std::string info();
   /// Re-read the polyhedra controls from the preferences (another tab
   /// may have changed them).
-  void syncPolyhedra();
+  void syncPolyhedra(bool clearUnread = false);
 
 private:
   class Swatch;

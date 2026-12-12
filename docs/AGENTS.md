@@ -86,19 +86,32 @@ it. Display only: not pickable, not in the saved or
 exported structure, not in calculation thumbnails.
 
 `ECCE_BUILDER_SCRIPT`: `polyhedra on|off`, `polyhedra centres <tokens>`,
-`polyhedra cutoffs [El=A ...]` (empty clears), `polyhedra info`. Each prints
-`BUILDER: polyhedra=N faces=F edges=E oversized=K` (boundary copies counted
-only while the cell is shown) and one
+`polyhedra cutoffs [El=A ...]` (empty clears; an unreadable entry is put in
+the field, red, and reported as FAIL), `polyhedra info`. Each prints
+`BUILDER: polyhedra=N faces=F edges=E oversized=K searched=S` (boundary
+copies counted only while the cell is shown; S = neighbour positions
+examined in the last rebuild), `BUILDER: polyscene sets=N vertices=V
+centre=X Y Z mean=D` (what a render traversal reaches: face sets, their
+vertices, the first one's world centre and mean vertex distance) and one
 `BUILDER: polyhedron <atom> <El> ligands L faces F edges E image 0|1 mean D`
 per polyhedron drawn; `info` prints the count line too. `polyhedra info`
-reads what is drawn and never rebuilds it. `display <form>` runs a scene
-`display` form from the Builder script (`display reset`), and `display info`
-prints the panel's report as `BUILDER: display <key> <value>` lines, with
-`polyfield`/`polyfieldred` (the Cut-offs field's text and whether it is red:
-an unreadable entry stays, red, until edited or reset). Scene script
-(`ECCE_VIEWER_SCENE`): `display polyhedra on|off|centres ..|cutoffs ..` (no
-`info` form); `display info` reports `polyhedra`, `polycentres`,
-`polycutoffs`, `polydrawn`.
+reads what is drawn and never rebuilds it.
+
+`display` in the two script languages:
+- Builder script: `display <form>` takes the Display panel's own forms
+  (`style`, `scheme`, `slider`, `auto`, `background`, `foreground`, `lobes`,
+  `preset`, `surface`, `opacity`, `cell`, `celllabels`, `atomlabels`,
+  `bondlabels`, `residuelabels`, `summary`, `axes`, `polyhedra ...`,
+  `reset`); `display info` prints the panel's report to the log as
+  `BUILDER: display <key> <value>` lines, including `polyfield` and
+  `polyfieldred` (the Cut-offs field's text and whether it is red).
+- Scene script (`ECCE_VIEWER_SCENE`): the same panel forms, plus
+  `display open` and `display info <name>` (the report written to
+  `<name>.txt` in `ECCE_VIEWER_SCENE_OUT`). There is no `display polyhedra
+  info`; the report has `polyhedra`, `polycentres`, `polycutoffs`,
+  `polyfield`, `polyfieldred`, `polydrawn`.
+
+`select N ...` (Builder script) selects atoms N, ... (from 1).
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and
 `pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show

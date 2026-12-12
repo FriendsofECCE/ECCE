@@ -142,6 +142,7 @@ CoordPolyhedra::Drawn CoordPolyhedra::drawn(bool cellShown) const
     d.report += e.line;
   }
   d.oversized = p_oversized;
+  d.searched = p_searched;
   return d;
 }
 
@@ -151,6 +152,7 @@ void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
   p_images->removeAllChildren();
   p_entries.clear();
   p_oversized = 0;
+  p_searched = 0;
   if (!p_enabled || !g_settings.show || !frag) return;
   const int n = (int)frag->numAtoms();
   if (n == 0) return;
@@ -277,34 +279,51 @@ void CoordPolyhedra::update(SGFragment *frag, const ChemColor *elementColors)
       }
     } else {
       const double cut = cutoff(z);
-      // After the nearest image a neighbour within `cut` is at most
-      // cut/height + 1/2 cells away along each reduced vector (ceil: an
-      // image exactly at the cut-off must not be lost to rounding).
-      int range[3] = {0, 0, 0};
-      if (lattice)
-        for (int k = 0; k < 3; k++)
-          range[k] = (int)std::min(1e6, std::ceil(cut / height[k] + 0.5));
-      // Images from the nearest outward, so a shell too large to draw is
-      // known after MAX_LIGANDS + 1 hits, however small the cell.
-      auto step = [](int i) { return i % 2 ? (i + 1) / 2 : -(i / 2); };
+      // Along reduced vector k an image a cells away is at least
+      // |f_k + a| x height_k from the centre (f_k: the nearest image's
+      // fractional offset), so only shifts with that within `cut` can hold
+      // a ligand; an atom with none along some axis costs nothing more.
+      // Shifts are walked from the nearest outward, so a shell too large to
+      // draw is known after MAX_LIGANDS + 1 hits, however small the cell.
+      auto step = [](long i) { return i % 2 ? (i + 1) / 2 : -(i / 2); };
       for (int j = 0; j < n && (int)pts.size() <= MAX_LIGANDS; j++) {
         if (frag->atomRef(j)->atomicNumber() <= 0) continue;
         const double *q = frag->atomRef(j)->coordinates();
         double d[3] = {q[0] - r[0], q[1] - r[1], q[2] - r[2]};
+        long lo[3] = {0, 0, 0}, hi[3] = {0, 0, 0};
+        bool reach = true;
         if (lattice)
-          for (int k = 0; k < 3; k++) {
-            double s = std::floor((d[0]*rcr[k][0] + d[1]*rcr[k][1] + d[2]*rcr[k][2]) / rvol + 0.5);
+          for (int k = 0; k < 3 && reach; k++) {
+            double f = (d[0]*rcr[k][0] + d[1]*rcr[k][1] + d[2]*rcr[k][2]) / rvol;
+            double s = std::floor(f + 0.5);
             for (int x = 0; x < 3; x++) d[x] -= s * rv[k][x];
+            f -= s;
+            // A small margin: an image exactly at the cut-off is kept.
+            const double w = std::min(1e6, cut / height[k] + 1e-9);
+            lo[k] = (long)std::ceil(-w - f);
+            hi[k] = (long)std::floor(w - f);
+            reach = lo[k] <= hi[k];
           }
-        for (int ia = 0; ia <= 2 * range[0] && (int)pts.size() <= MAX_LIGANDS; ia++)
-          for (int ib = 0; ib <= 2 * range[1] && (int)pts.size() <= MAX_LIGANDS; ib++)
-            for (int ic = 0; ic <= 2 * range[2] && (int)pts.size() <= MAX_LIGANDS; ic++) {
-              const int a = step(ia), b = step(ib), c = step(ic);
+        if (!reach) continue;
+        const long span[3] = {std::max(-lo[0], hi[0]), std::max(-lo[1], hi[1]),
+                              std::max(-lo[2], hi[2])};
+        for (long ia = 0; ia <= 2 * span[0] && (int)pts.size() <= MAX_LIGANDS; ia++) {
+          const long a = step(ia);
+          if (a < lo[0] || a > hi[0]) continue;
+          for (long ib = 0; ib <= 2 * span[1] && (int)pts.size() <= MAX_LIGANDS; ib++) {
+            const long b = step(ib);
+            if (b < lo[1] || b > hi[1]) continue;
+            for (long ic = 0; ic <= 2 * span[2] && (int)pts.size() <= MAX_LIGANDS; ic++) {
+              const long c = step(ic);
+              if (c < lo[2] || c > hi[2]) continue;
+              p_searched++;
               double e[3];
               for (int x = 0; x < 3; x++) e[x] = d[x] + a*rv[0][x] + b*rv[1][x] + c*rv[2][x];
               double dd = std::sqrt(e[0]*e[0] + e[1]*e[1] + e[2]*e[2]);
               if (dd > 1e-3 && dd <= cut) pts.push_back({e[0], e[1], e[2]});
             }
+          }
+        }
       }
     }
     if ((int)pts.size() > MAX_LIGANDS) {

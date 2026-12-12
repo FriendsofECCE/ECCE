@@ -423,8 +423,9 @@ void DisplayPanel::applyAtomLabel(int index)
   p_h.menuAction(ViewerEvtHandler::ID_LABEL_NONE + index, false, false);
 }
 
-void DisplayPanel::syncPolyhedra()
+void DisplayPanel::syncPolyhedra(bool clearUnread)
 {
+  if (clearUnread) p_cutoffsBad = false;
   bool show;
   std::string centres, cutoffs;
   SurfaceStyle::polyhedra(show, centres, cutoffs);
@@ -456,7 +457,7 @@ void DisplayPanel::applyPolyhedra()
   SurfaceStyle::setPolyhedra(p_poly->GetValue(),
                              p_polyCentres->GetValue().ToStdString(),
                              ok ? CoordPolyhedra::cutoffsText(m) : stored);
-  if (p_h.polyhedraChanged) p_h.polyhedraChanged();
+  if (p_h.polyhedraChanged) p_h.polyhedraChanged(ok);
 }
 
 void DisplayPanel::applyReset()
@@ -467,7 +468,7 @@ void DisplayPanel::applyReset()
   // The reset cut-offs replace even an unread (red) entry here.
   p_cutoffsBad = false;
   // Polyhedra off in every tab, and their transparency handed back.
-  if (p_h.polyhedraChanged) p_h.polyhedraChanged();
+  if (p_h.polyhedraChanged) p_h.polyhedraChanged(true);
   refresh();
 }
 

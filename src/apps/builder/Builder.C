@@ -3158,6 +3158,9 @@ bool Builder::execute(Command *cmd, bool batch)
       SGFragment *frag = NULL;
       if (getSG() && (frag = getSG()->getFragment()))
          setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+      // Polyhedra on the selection follow the selection drawn here, also
+      // when a command changed it without saying so.
+      refreshSelectionPolyhedra();
       p_viewer->refreshRenderArea();
    }
    return didit;
@@ -3579,7 +3582,7 @@ void Builder::eventMCB(const Event& event)
    }
    else if (name == "PolyhedraChanged") {
      // Settings are process-wide: every tab redraws with them.
-     polyhedraSettingsChanged();
+     polyhedraSettingsChanged(event.getValue() == "valid");
    }
    else if (name == "SelectionChanged") {
       setSelection(frag->m_atomHighLight, frag->m_bondHighLight);

@@ -259,8 +259,15 @@ SGViewer::~SGViewer()
  */
 void SGViewer::setTransparencyType(SoGLRenderAction::TransparencyType type)
 {
-  // Read at each request, so the Preferences checkbox takes effect the next
-  // time a panel asks for the lobe mode (a new scene).
+  loadTransparencyPrefs();
+  p_renderArea->setTransparencyType(type);
+}
+
+
+// Read at each request, so the Preferences checkbox takes effect the next
+// time a panel asks for the lobe mode (a new scene), or polyhedra are shown.
+void SGViewer::loadTransparencyPrefs()
+{
   bool quick = false;
   const char *env = getenv("ECCE_QUICK_TRANSPARENCY");
   if (env && *env) {
@@ -271,12 +278,12 @@ void SGViewer::setTransparencyType(SoGLRenderAction::TransparencyType type)
   }
   p_renderArea->setQuickTransparency(quick);
   p_renderArea->setFallbackCallback(&SGViewer::transparencyFallbackCB, this);
-  p_renderArea->setTransparencyType(type);
 }
 
 
 void SGViewer::setBlendInsteadOfStipple(bool on)
 {
+  if (on) loadTransparencyPrefs();
   p_renderArea->setBlendInsteadOfStipple(on);
 }
 

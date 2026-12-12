@@ -902,6 +902,7 @@ void TrajectoryPanel::ReadStep(const long& step)
     sg.touchChemDisplay();
   } else {
     frag->touch();
+    sg.updatePolyhedra();   // touchChemDisplay would have done it
     if (sg.proteinStyleExists()) {
       frag->touchProteins();
     }

@@ -53,7 +53,7 @@ from harness import say  # noqa: E402
 
 GUI = ("builder", "organizer")
 SRTIO3 = os.path.join(REPO, "tests", "fixtures", "cif", "srtio3.cif")
-CASES = ("co", "si", "srtio3", "skewed", "tiny", "contexts")
+CASES = ("co", "si", "srtio3", "skewed", "tiny", "contexts", "invert")
 #  A valid but unreduced cell: a = 2 along x, b = (8, 2, 0), c = 2 along z.
 #  One Ti; its six nearest images (+-a, +-c, and b - 4a = (0, 2, 0)) are
 #  2 A away, four cells along a.
@@ -113,6 +113,16 @@ def cobalt_hexammine():
     return xyz(atoms, "hexaamminecobalt(III)")
 
 
+def two_cof6():
+    """Two octahedral CoF6 10 A apart: atoms 1-7 and 8-14, 6 bonds each."""
+    atoms = []
+    for x0 in (0.0, 10.0):
+        atoms.append(("Co", (x0, 0.0, 0.0)))
+        for u in ([1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]):
+            atoms.append(("F", (x0 + 1.9 * u[0], 1.9 * u[1], 1.9 * u[2])))
+    return xyz(atoms, "two CoF6")
+
+
 def pyrosilicate():
     """H6Si2O7: Si-O 1.62, Si-O-Si 145 deg, O-H 0.96."""
     half = math.radians(145 / 2)
@@ -159,6 +169,53 @@ def poly(text, command, k=0):
             per.append((int(m.group(1)), m.group(2), int(m.group(3)), int(m.group(4)),
                         int(m.group(5)), int(m.group(6)), float(m.group(7))))
     return count, per
+
+
+def scene(text, command, k=0):
+    """What a render traversal of the k-th `command` reached: (sets,
+    vertices, centre, mean) of the attached face sets, or None."""
+    hits = [lines for cmd, lines in steps(text) if cmd == command]
+    if len(hits) <= k:
+        return None
+    for line in hits[k]:
+        m = re.match(r"polyscene sets=(\d+) vertices=(\d+) centre=(\S+) (\S+) (\S+) "
+                     r"mean=(\S+)", line)
+        if m:
+            return (int(m.group(1)), int(m.group(2)),
+                    tuple(float(x) for x in m.group(3, 4, 5)), float(m.group(6)))
+    return None
+
+
+def scene_matches(text):
+    """Every report against the geometry actually attached: as many face
+    sets as polyhedra drawn, as many vertices as their ligands."""
+    bad, seen = [], 0
+    for cmd, lines in steps(text):
+        count = [re.match(r"polyhedra=(\d+)", l) for l in lines]
+        count = [int(m.group(1)) for m in count if m]
+        sc = [re.match(r"polyscene sets=(\d+) vertices=(\d+)", l) for l in lines]
+        sc = [(int(m.group(1)), int(m.group(2))) for m in sc if m]
+        if not count or not sc:
+            continue
+        seen += 1
+        ligands = sum(int(m.group(1)) for m in
+                      (re.match(r"polyhedron \d+ \S+ ligands (\d+)", l) for l in lines) if m)
+        if sc[0] != (count[0], ligands):
+            bad.append("%s: drawn %s, reported %d with %d ligands" % (cmd, sc[0], count[0], ligands))
+    return seen, bad
+
+
+def cif(a, b, c, atoms):
+    """A P1 cell with right angles and atoms [(label, element, fx, fy, fz)]."""
+    text = SKEWED.split("loop_\n_atom_site_label")[0]
+    text = text.replace("data_skewed", "data_cell").replace(
+        "_cell_length_a 2.0", "_cell_length_a %g" % a).replace(
+        "_cell_length_b %.6f" % math.sqrt(68.0), "_cell_length_b %g" % b).replace(
+        "_cell_length_c 2.0", "_cell_length_c %g" % c).replace(
+        "_cell_angle_gamma %.6f" % math.degrees(math.atan2(2.0, 8.0)), "_cell_angle_gamma 90.0")
+    text += ("loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n"
+             "_atom_site_fract_y\n_atom_site_fract_z\n")
+    return text + "".join("%s %s %g %g %g\n" % at for at in atoms)
 
 
 def tiny_cif(a):
@@ -274,6 +331,9 @@ def main():
                      if "ECCE_BUILDER_SCRIPT" in l and "=nan" not in l and "=abc" not in l and
                      ("FAIL" in l or "missing or disabled" in l or "no lattice" in l)]
             bo.check(not fails, "%s: every script line ran %s" % (name, fails))
+            seen, bad = scene_matches(text)
+            bo.check(seen > 0 and not bad,
+                     "%s: the scene holds what is reported (%d steps) %s" % (name, seen, bad))
             return text
 
         # [Co(NH3)6]3+
@@ -307,6 +367,15 @@ def main():
                 mean = moved[1][0][6] if moved[1] else 0
                 bo.check(moved[0] == (1, 8, 12) and abs(mean - (5 * 1.97 + 2.37) / 6) < 0.005,
                          "co: moving an N moves the polyhedron (mean %.3f)" % mean)
+                drawn = [scene(text, "polyhedra on"), scene(text, "polyhedra info"),
+                         scene(text, "polyhedra info", 1)]
+                bo.check(None not in drawn and
+                         abs(drawn[0][3] - 1.97) < 0.01 and
+                         abs(drawn[1][3] - (5 * 1.97 + 2.37) / 6) < 0.005 and
+                         abs(drawn[2][3] - 1.97) < 0.01 and
+                         max(abs(x) for x in drawn[0][2]) < 0.01,
+                         "co: the drawn octahedron sits on Co and its vertices move "
+                         "and come back: %s" % (drawn,))
                 mean = back[1][0][6] if back[1] else 0
                 bo.check(abs(mean - 1.97) < 0.01, "co: Undo restores it (mean %.3f)" % mean)
                 bo.check(none_sel[0] == (0, 0, 0),
@@ -431,6 +500,38 @@ def main():
             bo.check(got is not None and got[0] == (0, 0, 0) and 1 in over and took < 120,
                      "tiny: a 0.02 A cell with Ti=10 is one oversized shell, found at "
                      "once (%s, oversized %s, %.0f s)" % (got and got[0], over, took))
+            # A needle cell (0.001 x 0.001 x 30 A) with an O half the long
+            # axis away, listed first: no shift along c brings it within
+            # 10 A, so it must cost nothing, not 20001^2 x 3 positions.
+            needle = os.path.join(files, "needle.cif")
+            with open(needle, "w") as handle:
+                handle.write(cif(0.001, 0.001, 30.0, [("O1", "O", 0.5, 0.5, 0.0),
+                                                      ("Ti1", "Ti", 0.5, 0.5, 0.5)]))
+            text = run("needle", ["wait 3000", "import " + needle, "wait 2500",
+                                  "polyhedra centres Ti", "polyhedra cutoffs Ti=10",
+                                  "polyhedra on", "wait 300", "polyhedra info",
+                                  "polyhedra off", "quit"])
+            info = [lines for cmd, lines in steps(text) if cmd == "polyhedra info"]
+            m = re.search(r"oversized=(\d+) searched=(\d+)", "\n".join(info[0]) if info else "")
+            bo.check(m is not None and m.group(1) == "1" and int(m.group(2)) < 100000,
+                     "needle: Ti=10 oversized, the far O skipped (positions searched: %s)"
+                     % (m.group(2) if m else None))
+
+        if "invert" in cases:
+            cof = os.path.join(files, "two_cof6.xyz")
+            with open(cof, "w") as handle:
+                handle.write(two_cof6())
+            text = run("invert", ["wait 3000", "import " + cof, "wait 1500",
+                                  "polyhedra centres selection", "polyhedra on",
+                                  "select 1 2 3 4 5 6 7", "selectbonds", "wait 300",
+                                  "polyhedra info", "menu Edit|Invert Selection", "wait 300",
+                                  "polyhedra info", "polyhedra off", "quit"])
+            before, after = poly(text, "polyhedra info"), poly(text, "polyhedra info", 1)
+            bo.check(before is not None and [x[0] for x in before[1]] == [1],
+                     "invert: one unit selected, its Co (1) is the centre: %s" % (before,))
+            bo.check(after is not None and [x[0] for x in after[1]] == [8],
+                     "invert: Invert Selection (same atom and bond counts) moves it to "
+                     "the other Co (8): %s" % (after,))
 
         if "contexts" in cases:
             first, other = (newCalc(s, env, wrappers, name) for name in ("first", "other"))

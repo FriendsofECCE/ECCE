@@ -743,7 +743,7 @@ class Builder: public BuilderGUI,
       void showDisplayPanel();
       // Coordination polyhedra (#1432), BuilderDisplayHooks.C.
       void refreshSelectionPolyhedra();
-      void polyhedraSettingsChanged();
+      void polyhedraSettingsChanged(bool clearUnread);
       void applyPolyhedraTransparency();
       bool displayCommand(SceneScript& s, const vector<string>& w,
                           const string& outdir);

@@ -88,8 +88,9 @@ void Builder::createDisplayPanel()
     p_viewerEvtHandler->setBackground(1, 1, 1);
   };
   // Every Builder and Viewer tab, this one included, redraws (eventMCB).
-  h.polyhedraChanged = []() {
-    ecce::EventDispatcher::getDispatcher().publish(ecce::Event("PolyhedraChanged"));
+  h.polyhedraChanged = [](bool valid) {
+    ecce::EventDispatcher::getDispatcher().publish(
+        ecce::Event("PolyhedraChanged", valid ? "valid" : "unread"));
   };
   h.polyhedraReport = [this]() -> std::string {
     if (!getSG()) return "count 0 faces 0 edges 0";
@@ -118,9 +119,9 @@ void Builder::refreshSelectionPolyhedra()
     getSG()->updatePolyhedra();
 }
 
-void Builder::polyhedraSettingsChanged()
+void Builder::polyhedraSettingsChanged(bool clearUnread)
 {
-  if (p_displayPanel) p_displayPanel->syncPolyhedra();
+  if (p_displayPanel) p_displayPanel->syncPolyhedra(clearUnread);
   // Every structure open in this Builder, not only the one on screen: a
   // context switch shows another scene graph without rebuilding it.
   if (p_sgMgr) p_sgMgr->updatePolyhedra();

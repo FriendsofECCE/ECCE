@@ -984,9 +984,9 @@ void Builder::runBuilderScript(const std::string& file)
                 p_viewer->isViewing() ? "viewing" : "picking");
       } else if (w[0] == "libatom" && w.size() == 2) {
         p_structLib->setTestAtom(atoi(w[1].c_str()));
-      } else if (w[0] == "select" && w.size() == 2 && frag) {
-        //  The atom (or Nub) a click on it would select, numbered from 1 as
-        //  everywhere the user sees an atom number; 0 or less clears.
+      } else if (w[0] == "select" && w.size() >= 2 && frag) {
+        //  The atoms (or Nubs) clicks on them would select, numbered from 1
+        //  as everywhere the user sees an atom number; 0 or less clears.
         vector<int> atoms;
         char *end = 0;
         const long n = strtol(w[1].c_str(), &end, 10);
@@ -2796,8 +2796,9 @@ void Builder::runBuilderScript(const std::string& file)
         if (w[1] != "info" && (!p_displayPanel || !p_displayPanel->script(w, err)))
           outcome = "FAIL: " + (err.empty() ? std::string("no Display panel") : err);
         CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
-        fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d oversized=%d\n",
-                d.count, d.faces, d.edges, d.oversized);
+        fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d oversized=%d searched=%lld\n",
+                d.count, d.faces, d.edges, d.oversized, d.searched);
+        fprintf(stderr, "BUILDER: polyscene %s\n", getSG()->polyhedraScene().c_str());
         std::istringstream rep(d.report);
         for (std::string l; std::getline(rep, l); )
           fprintf(stderr, "BUILDER: %s\n", l.c_str());

@@ -319,6 +319,7 @@ private:
   SoGLRenderAction::TransparencyType p_requestedTransp;
   bool p_quickTransp;
   bool p_blendNoStipple;
+  bool p_transpRequested;   // a panel has called setTransparencyType
   bool p_noAlpha;          // canvas has no 8-bit alpha: peeling impossible
   bool p_alphaChecked;
   bool p_softwareGL;     // software renderer: quick transparency from the start

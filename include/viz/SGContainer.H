@@ -106,6 +106,9 @@ public:
     void updatePolyhedra();
     // What is drawn now (the boundary copies only while the cell is shown).
     CoordPolyhedra::Drawn polyhedraDrawn();
+    // The polyhedra a render traversal reaches: face sets, their vertices,
+    // and the first one's world centre and mean vertex distance (test hook).
+    std::string polyhedraScene();
     // Off for pictures that show the structure only (thumbnails).
     void setPolyhedraEnabled(bool on);
     // Re-seat the normal-mode arrows on the spheres now drawn.

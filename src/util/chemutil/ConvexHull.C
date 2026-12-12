@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <set>
@@ -55,11 +56,11 @@ std::vector<int> polygon(const std::vector<P>& pts, const std::vector<int>& on,
   return out.size() >= 3 ? out : std::vector<int>();
 }
 
-struct Tri { int v[3]; P n; double d, area; bool alive; };
+struct Tri { int v[3]; P n; double d, area; bool alive, degenerate; };
 
 Tri makeTri(const std::vector<P>& p, int a, int b, int c)
 {
-  Tri t{{a, b, c}, cross(sub(p[b], p[a]), sub(p[c], p[a])), 0.0, 0.0, true};
+  Tri t{{a, b, c}, cross(sub(p[b], p[a]), sub(p[c], p[a])), 0.0, 0.0, true, false};
   double l = norm(t.n);
   t.area = l / 2;
   if (l > 0) for (double& x : t.n) x /= l;
@@ -67,23 +68,29 @@ Tri makeTri(const std::vector<P>& p, int a, int b, int c)
   return t;
 }
 
-// The hull is decided on the points snapped to a grid of scale/2^20, with
+// The hull is decided on the points snapped to a grid of scale/2^18, with
 // exact integer orientation tests: with rounding in the test, a point a
 // hair off a flat face (CIF coordinates, rotated shells) can see one of the
 // face's triangles but not its coplanar twin, and the surface tears.
-typedef std::array<long long, 3> I;
+// Snapped coordinates are within 2^18 + 1 of the first point's, so a
+// difference is below 2^20, each of the determinant's three terms below
+// 2 x 2^60, and their sum below 2^63.
+const int GRID_BITS = 18;
+static_assert(3 * 2 * (1.0 * (1 << (GRID_BITS + 2))) * (1 << (GRID_BITS + 2)) *
+              (1 << (GRID_BITS + 2)) < 9.2e18, "orient() overflows int64_t");
+typedef std::array<int64_t, 3> I;
 int orient(const I& a, const I& b, const I& c, const I& q)
 {
-  __int128 u[3], v[3], w[3];
+  int64_t u[3], v[3], w[3];
   for (int k = 0; k < 3; k++) { u[k] = b[k] - a[k]; v[k] = c[k] - a[k]; w[k] = q[k] - a[k]; }
-  __int128 det = u[0] * (v[1] * w[2] - v[2] * w[1]) -
+  int64_t det = u[0] * (v[1] * w[2] - v[2] * w[1]) -
                  u[1] * (v[0] * w[2] - v[2] * w[0]) +
                  u[2] * (v[0] * w[1] - v[1] * w[0]);
   return det > 0 ? 1 : det < 0 ? -1 : 0;
 }
 bool collinear(const I& a, const I& b, const I& c)
 {
-  long long u[3] = {b[0]-a[0], b[1]-a[1], b[2]-a[2]}, v[3] = {c[0]-a[0], c[1]-a[1], c[2]-a[2]};
+  int64_t u[3] = {b[0]-a[0], b[1]-a[1], b[2]-a[2]}, v[3] = {c[0]-a[0], c[1]-a[1], c[2]-a[2]};
   return u[1]*v[2] == u[2]*v[1] && u[2]*v[0] == u[0]*v[2] && u[0]*v[1] == u[1]*v[0];
 }
 
@@ -93,7 +100,7 @@ bool collinear(const I& a, const I& b, const I& c)
 std::vector<Tri> triangulate(const std::vector<P>& p, double scale)
 {
   const int n = (int)p.size();
-  const double grid = scale / (1 << 20);
+  const double grid = scale / (1 << GRID_BITS);
   std::vector<I> g(n);
   for (int i = 0; i < n; i++)
     for (int k = 0; k < 3; k++) g[i][k] = std::llround((p[i][k] - p[0][k]) / grid);
@@ -138,8 +145,56 @@ std::vector<Tri> triangulate(const std::vector<P>& p, double scale)
         t.push_back(makeTri(p, e.first, e.second, q));
   }
   std::vector<Tri> out;
-  for (const Tri& x : t) if (x.alive) out.push_back(x);
+  for (Tri x : t)
+    if (x.alive) {
+      x.degenerate = collinear(g[x.v[0]], g[x.v[1]], g[x.v[2]]);
+      out.push_back(x);
+    }
   return out;
+}
+
+// Unit normal of the least-squares plane of `pts` (smallest eigenvector of
+// the scatter matrix, by Jacobi rotations) and its offset.
+void fittedPlane(const std::vector<P>& pts, P& nrm, double& d)
+{
+  P c = {0, 0, 0};
+  for (const P& q : pts) for (int k = 0; k < 3; k++) c[k] += q[k] / pts.size();
+  double a[3][3] = {{0}}, v[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+  for (const P& q : pts)
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 3; j++) a[i][j] += (q[i] - c[i]) * (q[j] - c[j]);
+  for (int sweep = 0; sweep < 50; sweep++) {
+    double off = std::fabs(a[0][1]) + std::fabs(a[0][2]) + std::fabs(a[1][2]);
+    if (off < 1e-30) break;
+    for (int p = 0; p < 2; p++)
+      for (int q = p + 1; q < 3; q++) {
+        if (std::fabs(a[p][q]) < 1e-300) continue;
+        double th = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+        double t = (th >= 0 ? 1 : -1) / (std::fabs(th) + std::sqrt(th * th + 1));
+        double cs = 1 / std::sqrt(t * t + 1), sn = t * cs;
+        for (int k = 0; k < 3; k++) {   // a = J^T a J, v = v J
+          double akp = a[k][p], akq = a[k][q];
+          a[k][p] = cs * akp - sn * akq;
+          a[k][q] = sn * akp + cs * akq;
+        }
+        for (int k = 0; k < 3; k++) {
+          double apk = a[p][k], aqk = a[q][k];
+          a[p][k] = cs * apk - sn * aqk;
+          a[q][k] = sn * apk + cs * aqk;
+        }
+        for (int k = 0; k < 3; k++) {
+          double vkp = v[k][p], vkq = v[k][q];
+          v[k][p] = cs * vkp - sn * vkq;
+          v[k][q] = sn * vkp + cs * vkq;
+        }
+      }
+  }
+  int m = 0;
+  for (int k = 1; k < 3; k++) if (a[k][k] < a[m][m]) m = k;
+  nrm = {v[0][m], v[1][m], v[2][m]};
+  double l = norm(nrm);
+  for (double& x : nrm) x /= l;
+  d = dot(nrm, c);
 }
 
 // The outline of a group of triangles as one counter-clockwise loop, or
@@ -221,7 +276,21 @@ std::vector<std::vector<int>> faces(const std::vector<Point>& pts, double tol)
     if (!poly.empty()) out.push_back(poly);
     return out;
   }
-  // Within tol of one plane (a slightly puckered square-planar ML4).
+  // Within tol of one plane (a slightly puckered square-planar ML4): the
+  // fitted plane, or one of the hull's.
+  {
+    P fn;
+    double fd;
+    fittedPlane(pts, fn, fd);
+    bool flat = true;
+    for (const P& q : pts)
+      if (std::fabs(dot(fn, q) - fd) > tol) { flat = false; break; }
+    if (flat) {
+      std::vector<int> poly = polygon(pts, allOf(n), fn, tol);
+      if (!poly.empty()) out.push_back(poly);
+      return out;
+    }
+  }
   for (const Tri& t : tri) {
     if (t.area <= eps * scale) continue;   // a sliver has no plane
     bool flat = true;
@@ -236,8 +305,8 @@ std::vector<std::vector<int>> faces(const std::vector<Point>& pts, double tol)
 
   // Merge neighbouring triangles into one face while every vertex stays
   // within tol of the plane of the (largest) triangle that started it. A
-  // sliver (from points snapped onto a face) has no reliable normal; it
-  // joins by distance alone. A group whose outline is not one convex loop
+  // sliver of snapping size (points snapped onto a face or an edge) has no
+  // reliable normal, and joins by distance alone. A group whose outline is not one convex loop
   // is cut into convex pieces, grown the same way.
   std::map<std::pair<int, int>, int> owner;   // directed edge -> triangle
   std::vector<int> order(tri.size());
@@ -250,6 +319,7 @@ std::vector<std::vector<int>> faces(const std::vector<Point>& pts, double tol)
             [&](int l, int r) { return tri[l].area > tri[r].area; });
   // Grow from `seed` over unused triangles allowed by `ok`; with `convexOnly`
   // a triangle joins only if the outline stays one convex loop.
+  const double grid = scale / (1 << GRID_BITS);
   std::vector<bool> used(tri.size(), false);
   auto grow = [&](int seed, const std::function<bool(int)>& ok, bool convexOnly,
                   std::vector<int>& members) {
@@ -271,7 +341,9 @@ std::vector<std::vector<int>> faces(const std::vector<Point>& pts, double tol)
           double longest = 0;
           for (int k = 0; k < 3; k++)
             longest = std::max(longest, norm(sub(pts[g.v[k]], pts[g.v[(k + 1) % 3]])));
-          bool coplanar = g.area < 0.5 * tol * longest || dot(g.n, s.n) > 0.9;
+          // Altitude within a few grid steps: its normal is noise.
+          const bool sliver = g.degenerate || g.area < 4 * grid * longest;
+          bool coplanar = sliver || dot(g.n, s.n) > 0.9;
           for (int k = 0; k < 3 && coplanar; k++)
             coplanar = std::fabs(dot(s.n, pts[g.v[k]]) - s.d) <= tol;
           if (!coplanar) continue;

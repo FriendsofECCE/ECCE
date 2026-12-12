@@ -123,8 +123,8 @@ int main()
   check(f.size() == 1 && f[0].size() == 4, "square planar: one face of four vertices");
   std::vector<Point> line = {{0,0,0},{1,0,0},{2,0,0},{3,0,0}};
   check(ConvexHull::faces(line).empty(), "collinear points: no face");
-  // A hexagonal pyramid with its base puckered by up to 0.023 A: faces
-  // merged by one triangle's plane must not overlap another's (review case).
+  // A hexagonal pyramid with its base puckered by up to 0.023 A, just over
+  // the tolerance: faces merged by one triangle's plane must not overlap.
   std::vector<Point> hp = {{2,0,0.023},{1,1.7321,-0.006},{-1,1.7321,-0.0173},
                            {-2,0,0.0129},{-1,-1.7321,0.0012},{1,-1.7321,-0.0063},{0,0,2.0}};
   {
@@ -231,8 +231,8 @@ int main()
              (int)f14.size(), (int)f20.size(), (int)fco.size());
     check(f14.size() == 6 && f20.size() == 6 && fco.size() == 14, msg);
   }
-  // A face merged across a reflex turn would be drawn folded: agy's
-  // boomerang quad on a near-sphere must not come out as one face.
+  // A face merged across a reflex turn would be drawn folded: no merged
+  // face may be concave. The first shell holds a quad that would be.
   {
     std::vector<Point> boom = {{0.8604,1.7452,-0.6161},{-0.6771,1.2165,-1.3759},
                                {-0.5604,1.1780,-1.5280},{-1.2396,1.3241,-0.7498}};
@@ -250,7 +250,7 @@ int main()
       std::string why;
       if (!closed(q, ConvexHull::faces(q), why)) { if (!nbad++) first = why; }
     }
-    snprintf(msg, sizeof msg, "1000 near-spherical shells of 8-24 (one with the boomerang): %d bad %s",
+    snprintf(msg, sizeof msg, "1000 near-spherical shells of 8-24 (one with a concave quad): %d bad %s",
              nbad, first.c_str());
     check(nbad == 0, msg);
   }
@@ -260,7 +260,7 @@ int main()
     ring.push_back({2 * std::cos(i * 1.0471976), 2 * std::sin(i * 1.0471976), i % 2 ? 0.008 : -0.008});
   auto rf = ConvexHull::faces(ring);
   check(rf.size() == 1 && rf[0].size() == 6, "six-ring puckered by 0.008 A: one face of six");
-  // A shell of 300 points takes milliseconds, not the brute force's minutes.
+  // A large shell: the hull is O(n^2), so 300 points take milliseconds.
   std::vector<Point> big;
   for (int i = 0; i < 300; i++) {
     double z = 2.0 * rand() / RAND_MAX - 1, ph = 6.2831853 * rand() / RAND_MAX;
@@ -271,6 +271,52 @@ int main()
     std::string why;
     bool ok = closed(big, ConvexHull::faces(big), why);
     check(ok, ("300 points on a sphere: closed " + why).c_str());
+  }
+  // Near-planar shells. All points within the tolerance of one plane but
+  // of no hull facet's (a puckered pentagon): one face. A rim just under
+  // the tolerance with an apex well over it: its thin walls are faces, not
+  // swallowed into the base.
+  {
+    const double hgt[5] = {.010, -.006, .012, -.012, -.011};
+    std::vector<Point> pent;
+    for (int i = 0; i < 5; i++)
+      pent.push_back({2 * std::cos(i * 1.2566371), 2 * std::sin(i * 1.2566371), hgt[i]});
+    auto pf = ConvexHull::faces(pent);
+    check(pf.size() == 1 && pf[0].size() == 5,
+          "pentagon puckered by up to 0.012 A: one face of five");
+    for (double apex : {2.0, 0.05, 0.03}) {
+      std::vector<Point> pyr = {{2,0,0},{0,2,0},{-2,0,0},{0,-2,0},
+                                {2,0,0.015},{0,2,0.015},{-2,0,0.015},{0,-2,0.015},{0,0,apex}};
+      auto f = ConvexHull::faces(pyr);
+      std::string why;
+      bool ok = closed(pyr, f, why);
+      snprintf(msg, sizeof msg, "square with a 0.015 A rim, apex at %.2f: %d faces, closed %s",
+               apex, (int)f.size(), why.c_str());
+      // At 0.03 every point is within 0.02 A of the plane z = 0.01: flat.
+      check(apex == 0.03 ? f.size() == 1 && f[0].size() == 4
+                         : ok && (apex < 1 || f.size() == 9), msg);
+    }
+    int nbad = 0, runs = 0;
+    std::string first;
+    for (int t = 0; t < 5000; t++) {
+      // A puckered n-gon and its copy a little above: a thin prism.
+      int m = 3 + t % 6;
+      double hh = 0.005 + 0.045 * rand() / RAND_MAX;
+      std::vector<Point> q;
+      for (int lid = 0; lid < 2; lid++)
+        for (int i = 0; i < m; i++)
+          q.push_back({2 * std::cos(i * 6.2831853 / m) + jitter(0.01),
+                       2 * std::sin(i * 6.2831853 / m) + jitter(0.01),
+                       lid * hh + jitter(0.005)});
+      auto f = ConvexHull::faces(q);
+      if (f.size() < 2) continue;
+      runs++;
+      std::string why;
+      if (!closed(q, f, why)) { if (!nbad++) first = why; }
+    }
+    snprintf(msg, sizeof msg, "5000 thin puckered prisms: %d of %d bad %s", nbad, runs,
+             first.c_str());
+    check(nbad == 0 && runs > 1000, msg);
   }
   printf(fails ? "FAILED: %d\n" : "PASSED\n", fails);
   return fails ? 1 : 0;
