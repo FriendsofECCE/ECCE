@@ -389,6 +389,11 @@ void Builder::vinaPlaceAddedLigand(int first)
           LigandSelect::atomRangeString(vector<int>(frag->m_atomHighLight.begin(),
                                                     frag->m_atomHighLight.end())),
           "text_input", "");
+    //  The added ligand is parked past the receptor's face, so the automatic
+    //  box around it is not on a binding site -- the same state docking set-up
+    //  marks, and the warnings that follow from it were skipped here (#1411).
+    if (value(g, "ES.Runtype.Vina.BoxAuto", "1") != "0")
+      store(g, "ES.Runtype.Vina.BoxUnplaced", "1", "toggle_input", "");
     ic->guiparams(g);
     delete g;
     if (job->getState() > ResourceDescriptor::STATE_CREATED)
@@ -400,6 +405,35 @@ void Builder::vinaPlaceAddedLigand(int first)
   }
   getViewer().viewAll();
   getViewer().refreshRenderArea();
+}
+
+
+// Too large to search, or too small to hold the ligand (#1411): the same rule
+// the editor's Verify applies, so the Builder and the deck agree.  The ligand
+// is the calculation's own; without one only the volume is judged.
+string Builder::vinaBoxSizeNote(const VinaBox& box)
+{
+  SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  const int n = frag ? frag->numAtoms() : 0;
+  if (!n || !box.valid) return "";
+  string ligandAtoms;
+  if (ICalculation *ic = dynamic_cast<ICalculation*>(vinaJob()))
+    if (GUIValues *g = ic->guiparams()) {
+      ligandAtoms = value(g, "ES.Runtype.Docking.LigandAtoms", "");
+      delete g;
+    }
+  DockSplitResult split = DockSplit::split(splitAtoms(frag), ligandAtoms);
+  std::vector<double> xyz;
+  xyz.reserve(3 * n);
+  for (int i = 0; i < n; i++) {
+    const double *p = frag->atomRef(i)->coordinates();
+    xyz.insert(xyz.end(), p, p + 3);
+  }
+  ResidueContacts::Box b;
+  b.valid = true;
+  for (int k = 0; k < 3; k++) { b.centre[k] = box.centre[k]; b.size[k] = box.size[k]; }
+  return ResidueContacts::boxSizeNote(b, xyz,
+                                      split.ok ? split.ligand : vector<int>());
 }
 
 
@@ -849,7 +883,8 @@ void Builder::OnVinaBoxFromSelection(wxCommandEvent&)
              p_vinaBox.centre[1], p_vinaBox.centre[2], p_vinaBox.size[0],
              p_vinaBox.size[1], p_vinaBox.size[2]);
     //  The box stays where it was asked for -- warn, never block.
-    const string note = emptyBoxNote(receptor);
+    string note = emptyBoxNote(receptor);
+    if (note.empty()) note = vinaBoxSizeNote(p_vinaBox);
     showMessage(note.empty() ? string(buf) : string(buf) + " But " + note,
                 !note.empty());
   }
@@ -950,6 +985,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     if (!why.empty()) return "FAIL: " + why;
     //  What the menu puts in the message bar, so a script sees it too.
     placed = emptyBoxNote(receptor);
+    if (placed.empty()) placed = vinaBoxSizeNote(p_vinaBox);
   }
   if (w[0] == "pockets") return pocketScriptCommand(w);
   if (w[0] == "findpockets") {

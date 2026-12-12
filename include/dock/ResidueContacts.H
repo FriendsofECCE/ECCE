@@ -135,6 +135,20 @@ struct Box { bool valid = false; double centre[3] = {0, 0, 0}, size[3] = {0, 0, 
 /// scripts/parsers/vina.launchpp keeps the same number for the launch-time check.
 const int kMinReceptorAtoms = 10;
 
+/// Vina's own guidance: a search space over this volume is not recommended.
+/// At a given exhaustiveness the search is spread over the whole box, so a
+/// box far larger than the pocket samples the site less, not more (#1411).
+const double kMaxBoxVolume = 27000.0;        ///< A^3, i.e. 30 A cubed
+
+/// What is wrong with the box's size, as one sentence to append to a warning,
+/// or "" when it is a sensible size for this ligand (#1411).  Too large: over
+/// kMaxBoxVolume.  Too small: a side shorter than the ligand's longest
+/// dimension, which no rotation of the ligand can fit into.  xyz holds 3
+/// doubles per atom and ligand the ligand's atom indices; with no ligand only
+/// the volume is judged.
+std::string boxSizeNote(const Box& box, const std::vector<double>& xyz,
+                        const std::vector<int>& ligand);
+
 /// Non-ligand atoms of the structure inside the box.  xyz: 3 doubles per atom;
 /// ligand: atom indices.  0 when the box is not valid.
 int receptorAtomsInBox(const Box& box, const std::vector<double>& xyz,

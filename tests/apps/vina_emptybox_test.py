@@ -33,7 +33,7 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 from vina_viewer_test import ask, complexPdb  # noqa: E402
 
-CHECKS = checks.Checks(8, "vina empty box")
+CHECKS = checks.Checks(10, "vina empty box")
 check = CHECKS
 
 WARNING = "the search box holds only 0 receptor atoms"
@@ -148,6 +148,10 @@ def main():
              "selectatoms 1-200",
              "vinabox 2",
              "vinaboxinfo",
+             #  The same selection with a margin that makes the box far
+             #  larger than Vina can sample (#1411).
+             "vinabox 30",
+             "vinaboxinfo",
              #  Then the user's obvious move: select the parked ligand.
              "selectatoms " + ligand,
              "vinabox 5",
@@ -157,11 +161,16 @@ def main():
             if "ECCE_BUILDER_SCRIPT: " in line and "vinabox" in line:
                 say("    " + line.strip()[:260])
         onsite = info(text, "vinabox 2")
+        huge = info(text, "vinabox 30")
         empty = info(text, "vinabox 5")
         m = re.search(r"receptor=(-?\d+)", onsite)
         check(bool(m) and int(m.group(1)) >= 10,
               "a box on the receptor reports its atoms: %s" % onsite[:120])
         check("warning" not in onsite, "and is not warned about")
+        check("over the 27000 A^3 Vina recommends" in huge,
+              "a box too large to sample is warned about: %s" % huge[:160])
+        check(re.search(r"drawn=1 auto=0", huge) is not None,
+              "and that box too is left placed")
         m = re.search(r"receptor=(-?\d+)", empty)
         check(bool(m) and int(m.group(1)) == 0,
               "the box around the parked ligand holds none: %s" % empty[:120])

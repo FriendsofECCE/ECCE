@@ -784,6 +784,8 @@ class Builder: public BuilderGUI,
       /// Non-ligand atoms of the structure shown inside the box, or -1 when the
       /// receptor/ligand split fails (#1423).  ligandAtoms: the stored list.
       int vinaReceptorAtomsInBox(const VinaBox& box, const string& ligandAtoms);
+      // What is wrong with the box's size for this ligand, or "" (#1411).
+      string vinaBoxSizeNote(const VinaBox& box);
       /// A structure was added at atoms [first, n) of a Vina calculation.
       void vinaPlaceAddedLigand(int first);
       /// Select the stored Ligand atoms of a docking calculation, as on opening it.

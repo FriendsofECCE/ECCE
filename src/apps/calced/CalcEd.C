@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <windows.h>
 #endif
+#include <cctype>
 #include <cstdint>
 #include <fstream>
 #include <sstream>
@@ -2842,6 +2843,18 @@ void CalcEd::addVinaBoxFinding(const string& deck, vector<VerifyFinding>& findin
   for (int i = 0; i < n; i++) {
     const double *p = p_frag->atomRef(i)->coordinates();
     xyz.insert(xyz.end(), p, p + 3);
+  }
+  //  A box that is too large to sample or too small to hold the ligand is
+  //  the other way a placed box fails (#1411); the rule is ResidueContacts'.
+  const string size = ResidueContacts::boxSizeNote(box, xyz, ligand);
+  if (!size.empty()) {
+    VerifyFinding f;
+    f.level = VerifyFinding::BAD;
+    f.line = f.lineEnd = line;
+    f.check = "box";
+    f.message = size;                      //  "the search box is ..."
+    f.message[0] = (char)toupper((unsigned char)f.message[0]);
+    findings.push_back(f);
   }
   const int receptor = ResidueContacts::receptorAtomsInBox(box, xyz, ligand);
   if (receptor >= ResidueContacts::kMinReceptorAtoms) return;

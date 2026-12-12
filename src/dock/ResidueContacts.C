@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <map>
@@ -306,6 +307,47 @@ Result ligandContactsAddingH(const std::vector<int>& el, const std::vector<doubl
   out.hydrogens = Hydrogens::Added;
   out.hydrogenNote = std::to_string(added) + " receptor hydrogens";
   return out;
+}
+
+std::string boxSizeNote(const Box& box, const std::vector<double>& xyz,
+                        const std::vector<int>& ligand)
+{
+  if (!box.valid) return "";
+  char b[400];
+  const double volume = box.size[0] * box.size[1] * box.size[2];
+  if (volume > kMaxBoxVolume) {
+    snprintf(b, sizeof b, "the search box is %.0f A^3 (%.0f x %.0f x %.0f), "
+             "over the %.0f A^3 Vina recommends: the search is spread over the "
+             "whole box, so a larger box samples the site less, not more. A "
+             "pocket box of 20 to 25 A a side is usual.",
+             volume, box.size[0], box.size[1], box.size[2], kMaxBoxVolume);
+    return b;
+  }
+  //  The ligand's longest dimension: it is rigid in that direction however it
+  //  is rotated, so a shorter side of the box cannot hold it.
+  const int n = (int)(xyz.size() / 3);
+  double longest = 0;
+  for (size_t i = 0; i < ligand.size(); i++)
+    for (size_t j = i + 1; j < ligand.size(); j++) {
+      const int a = ligand[i], c = ligand[j];
+      if (a < 0 || a >= n || c < 0 || c >= n) continue;
+      double d2 = 0;
+      for (int k = 0; k < 3; k++) {
+        const double d = xyz[3*a+k] - xyz[3*c+k];
+        d2 += d * d;
+      }
+      if (d2 > longest) longest = d2;
+    }
+  longest = std::sqrt(longest);
+  const double shortest = std::min(box.size[0], std::min(box.size[1], box.size[2]));
+  if (longest > 0 && shortest < longest) {
+    snprintf(b, sizeof b, "the search box is %.0f A across at its narrowest "
+             "and the ligand is %.0f A long: it cannot be searched in every "
+             "orientation. Raise the margin, or set the size by hand.",
+             shortest, longest);
+    return b;
+  }
+  return "";
 }
 
 int receptorAtomsInBox(const Box& box, const std::vector<double>& xyz,

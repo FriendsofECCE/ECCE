@@ -1380,6 +1380,20 @@ fails), and `vinabox` adds `warning: <text>` when it placed an empty box.
 Verify and answers `LEVEL|CHECK|MESSAGE ; ...` (or `not checked`). Test:
 `tests/apps/vina_emptybox_test.py` (ctest `apps_vina_emptybox`).
 
+**Box size (#1411).** The same rule at placement and at Verify
+(`ResidueContacts::boxSizeNote`, `kMaxBoxVolume` = 27000 A^3, Vina's own
+guidance): a box over that volume is warned about ("the search box is N A^3
+..., over the 27000 A^3 Vina recommends"), and so is one whose narrowest side
+is shorter than the ligand's longest dimension ("it cannot be searched in
+every orientation"). The empty-box warning (#1423) comes first when both
+apply. Warn, never block: the box is left placed and Launch stays available.
+The Builder's `vinabox`/`vinaboxinfo` carry it as `warning: <text>`, and the
+editor's `verify` as another BAD `box` finding. File > Add Structure from
+File on a Vina calculation now also sets `ES.Runtype.Vina.BoxUnplaced` while
+the box is automatic, since the added ligand is parked past the receptor;
+that path used to skip the unplaced warnings entirely. Test:
+`tests/apps/vina_emptybox_test.py`.
+
 **Importing a Vina run made at the command line (#1342).** `vina.expt
 <output> [<rundir>]` (File > Import) accepts an output with no ECCE frames by
 reading the run directory (the output's own directory, `<rundir>` when given,
