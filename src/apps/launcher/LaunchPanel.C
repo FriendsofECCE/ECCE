@@ -361,6 +361,9 @@ static void layoutTree(wxWindow *w)
  */
 void LaunchPanel::refit()
 {
+    // The generated form set an explicit minimum before dynamic rows existed.
+    // Let the host measure the current sizer instead of that initial size.
+    SetMinSize(wxDefaultSize);
     invalidateTree(this);
     Layout();
     p_host->relayout();
