@@ -71,6 +71,7 @@ def main():
     pdb = os.path.abspath(os.path.join(FIXT, "1iep.pdb"))
     sdf = os.path.abspath(os.path.join(FIXT, "benzoate.sdf"))
     cif = os.path.abspath(os.path.join(HERE, "..", "fixtures", "mmcif", "1iep.cif"))
+    salt = os.path.abspath(os.path.join(HERE, "..", "fixtures", "cif", "nacl.cif"))
     open(cmds, "w").write("docksetup show file://%s\n" % project)
 
     def drive(_display):
@@ -85,6 +86,14 @@ def main():
                  "docksetup file " + pdb, "docksetup open receptor",
                  "docksetup info",
                  "docksetup file " + cif, "docksetup open receptor",
+                 "docksetup info",
+                 # Each button must run its own side, whatever came before: a
+                 # non-protein opened beside Receptor is the receptor, and a
+                 # complex opened there is split, not refused (#1441).
+                 "docksetup file " + salt, "docksetup open receptor",
+                 "docksetup info",
+                 "docksetup split yes",
+                 "docksetup file " + pdb, "docksetup open receptor",
                  "docksetup info", "answer cancel"]
         for step in steps:
             open(cmds, "a").write(step + "\n")
@@ -114,6 +123,12 @@ def main():
     # is already there, which is also the proof that it was read, not refused.
     check("docksetup info: receptor=1iep-receptor-2 ligand=1iep-ligand-2 items=6 ok=1" in log,
           "the same entry as a PDBx/mmCIF splits the same way (#1415)", log)
+    check("docksetup info: receptor=nacl ligand=1iep-ligand-2 items=7 ok=1" in log,
+          "a non-protein opened beside Receptor is the receptor, not the ligand "
+          "(#1441)", log)
+    check("docksetup info: receptor=1iep-receptor-3 ligand=1iep-ligand-3 items=9 ok=1"
+          in log,
+          "a complex opened beside Receptor after that is still split (#1441)", log)
     # An empty wxBitmapComboBox is measured with gtk_combo_box_text_insert(),
     # which it is not built for (#1400).
     critical = [l for l in log.splitlines() if "-CRITICAL" in l]
