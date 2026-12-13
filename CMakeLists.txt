@@ -1504,6 +1504,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_props_test.py)
 endif()
 
+# #1393: preparse.py must refuse an example set whose stored copy is a run.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_preparse_run_arm
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/preparse_run_arm_test.py)
+endif()
+
 # #1409: the shipped decks name their ligand, and the residue-blind rules the
 # Poses panel used to fall back on do not agree with them.
 if(PYTHON3_EXECUTABLE)
