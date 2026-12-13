@@ -232,6 +232,9 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     // The input fragment's elements and residues, read once for ligandAtoms().
     std::vector<DockSplitAtom> p_inputAtoms;
     bool p_inputRead = false;
+    //  The run's own ligand atom list, from the stored deck (#1409).
+    std::string p_deckLigand;
+    bool p_deckRead = false;
     std::string p_ligandRoute;
     std::map<int, wxBitmap> p_thumbnails;
     bool p_population = true;

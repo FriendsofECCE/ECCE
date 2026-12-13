@@ -1052,6 +1052,25 @@ void CalcEd::doSetContext(const string& codeName)
     p_GUIValues = p_iCalc->guiparams();
   }
 
+  //  Docking Box Around Selection stores the box with the calculation and
+  //  puts the job back to CREATED, so opening the editor to save it took one
+  //  of the branches above that start from empty or theory-only values: the
+  //  box the user had just placed was back at its defaults before it could be
+  //  written (#1410).  The box and the ligand describe the structure, not the
+  //  deck, so they are carried over whichever branch ran.
+  if (p_code != NULL && p_code->name() == "Vina" && p_GUIValues != NULL) {
+    GUIValues *stored = p_iCalc->guiparams();
+    if (stored != NULL) {
+      for (GUIValues::const_iterator it = stored->begin();
+           it != stored->end(); ++it)
+        if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
+            it->first == "ES.Runtype.Docking.LigandAtoms")
+          if (p_GUIValues->get(it->first) == NULL)
+            p_GUIValues->set(it->first, new GUIValue(*it->second));
+      delete stored;
+    }
+  }
+
   // The stored deck may have been generated from the unconverted number,
   // and Launch reuses a deck unless the calc is modified -- so mark it.
   if (p_GUIValues->convertedLegacyUnits() &&
@@ -3250,10 +3269,14 @@ void CalcEd::detailsMCB(wxCommandEvent& event)
     if (kv.first.compare(0, 19, "ES.Runtype.Vina.Box") != 0 &&
         kv.first != "ES.Runtype.Docking.LigandAtoms") continue;
     GUIValue *mine = p_GUIValues->get(kv.first);
-    if (mine && mine->getValueAsString() == kv.second->getValueAsString())
-      continue;
+    const bool same = mine != NULL &&
+        mine->getValueAsString() == kv.second->getValueAsString();
+    //  Taken whole even when the value matches: an axis the run type dialog
+    //  disabled is held but not written, and the deck then falls back to a
+    //  20 A cube at the origin (#1367), so the stored entry's flags matter
+    //  as much as its value (#1410).
     p_GUIValues->set(kv.first, new GUIValue(*kv.second));
-    changed = true;
+    if (!same) changed = true;
   }
   delete stored;
   if (!changed) return;
@@ -3265,6 +3288,15 @@ void CalcEd::detailsMCB(wxCommandEvent& event)
     enableAllFields();
   }
   populateSummaryField("RuntypeSummary");
+  //  The box has been placed, so the note that says it has not must go, and
+  //  a Runtype Details panel on show is still drawing the old numbers (#1410).
+  updateNotes();
+  //  Only when a details dialog is already up and done: restarting one that
+  //  is still reporting its defaults throws that run away, and the editor
+  //  then has no run type values at all.
+  if (p_runtypeInitFlag && p_setupArea != NULL &&
+      p_setupArea->current() == SetupArea::RUNTYPE)
+    startRuntypeApp(false);
   p_feedback->setMessage("The docking box was set in the Builder.  Save to "
                          "write it into the input file.", WxFeedback::WARNING);
   enableSave();
@@ -4014,6 +4046,11 @@ bool CalcEd::hasDetailsValues(const string& prefix) const
   if (p_GUIValues == (GUIValues*)0) return false;
   for (GUIValues::const_iterator it = p_GUIValues->begin();
        it != p_GUIValues->end(); ++it) {
+    //  The docking box comes from the Builder, not from the run type dialog
+    //  (#1410), so it must not stand for the dialog's own defaults: counting
+    //  it leaves a calculation with a box and nothing else of its run type.
+    if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
+        it->first == "ES.Runtype.Docking.LigandAtoms") continue;
     if (it->first != "ES.Theory.UseSymmetry" &&
         it->first.compare(0, prefix.size(), prefix) == 0)
       return true;

@@ -20,6 +20,5 @@ dg-state/
 tests/containers/logs/
 /build-qm/
 
-# Session scratch, not part of the tree
-STATUS.md
+# internal session notes, not part of the source
 knowledge/

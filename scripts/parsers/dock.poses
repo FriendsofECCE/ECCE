@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 # Reader for a code with a docking section of its own (xtb folds the same two
 # properties into xtb.geomtrace, since a property key can have only one section).
 # One pose between ECCE-DOCK-FRAME markers a docking code's gensub appends: a
@@ -7,26 +7,41 @@
 # the same frame so they stay the same length.  A code with another score (an
 # empirical one, say) gives it its own property and label; this reader serves
 # the interaction energies.
-$| = 1;
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+import re
+import sys
 
-my (@coordlines, $rowLabels, $score);
-$rowLabels = "";
-while (<STDIN>) {
-  if (/^\s*score:\s*(-?\d+\.?\d*)/) {
-    $score = $1;
-  } elsif (/^\s*([A-Za-z]{1,2})\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$/) {
-    push(@coordlines, "$2 $3 $4");
-    $rowLabels .= " " . scalar(@coordlines) . "-$1";
-  }
-}
+SCORE = re.compile(rb'^\s*score:\s*(-?\d+\.?\d*)')
+ATOM = re.compile(rb'^\s*([A-Za-z]{1,2})\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)'
+                  rb'\s+(-?\d+\.\d+)\s*$')
 
-my $size = scalar(@coordlines);
-exit(0) if ($size < 1 || !defined($score));
 
-print "key: GEOMTRACE\nsize:\n1 $size 3\nrowlabels:\n$rowLabels\n";
-print "columnlabels:\nX Y Z\nvalues:\n";
-print " $_\n" foreach (@coordlines);
-print "units:\nAngstrom\nEND\n";
-print "key: POSESCORE\nsize:\n1\nvalues:\n$score\nunits:\nkcal/mol\nEND\n";
-exit(0);
+def main():
+    coordlines = []
+    labels = []
+    score = None
+    for line in sys.stdin.buffer:
+        line = line.rstrip(b'\n').rstrip(b'\r') + b'\n'
+        found = SCORE.match(line)
+        if found:
+            score = found.group(1)
+            continue
+        found = ATOM.match(line)
+        if found:
+            coordlines.append(b' '.join(found.group(2, 3, 4)))
+            labels.append(b'%d-%s' % (len(coordlines), found.group(1)))
+    if not coordlines or score is None:
+        return 0
+    out = sys.stdout.buffer
+    out.write(b'key: GEOMTRACE\nsize:\n1 %d 3\nrowlabels:\n%s\n' %
+              (len(coordlines), b''.join(b' ' + l for l in labels)))
+    out.write(b'columnlabels:\nX Y Z\nvalues:\n')
+    for row in coordlines:
+        out.write(b' ' + row + b'\n')
+    out.write(b'units:\nAngstrom\nEND\n')
+    out.write(b'key: POSESCORE\nsize:\n1\nvalues:\n' + score +
+              b'\nunits:\nkcal/mol\nEND\n')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

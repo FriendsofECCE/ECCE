@@ -1504,6 +1504,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_props_test.py)
 endif()
 
+# #1409: the shipped decks name their ligand, and the residue-blind rules the
+# Poses panel used to fall back on do not agree with them.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_poses_ligand_deck
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/poses_ligand_deck_test.py)
+  set_tests_properties(tools_poses_ligand_deck PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 # #1301: the offload ctest modes must fail a -R that matches no test.
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_offload_ctest_empty
@@ -1732,18 +1741,13 @@ if(APPLE)
 endif()
 
 # scripts/ecce-csh2sh (Python) and its rules module ecce_cshtosh.py: converts the
-# csh snippets in submit.site / CONFIG.* to the sh gensub now writes.  The
-# launcher runs ecce-csh2sh once per user and version, and the package scripts
-# run it (--check only) over the site files.  gensub is Perl and `use`s
-# CshToSh.pm from its own directory, so that file stays; it is needed or gensub
-# itself fails to compile.
+# csh snippets in submit.site / CONFIG.* to the sh gensub writes.  The launcher
+# runs ecce-csh2sh once per user and version, the package scripts run it
+# (--check only) over the site files, and scripts/gensub imports ecce_cshtosh.py.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-csh2sh
         DESTINATION scripts
         COMPONENT client)
 install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_cshtosh.py
-        DESTINATION scripts
-        COMPONENT client)
-install(FILES ${CMAKE_SOURCE_DIR}/scripts/CshToSh.pm
         DESTINATION scripts
         COMPONENT client)
 set(_c2s_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-csh2sh)
@@ -2698,6 +2702,8 @@ add_test(NAME basislegacy COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basislegacy/
 add_test(NAME basis_molcas_port COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basis/molpro_molcas_port_test.py)
 # std2GAMESS-UK in Python against cases captured from its Perl (#868).
 add_test(NAME basis_gamessuk_port COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basis/gamess_python_port_test.py)
+# std2NWChem, std2ORCA, std2ECCEQM and rdStandardGBS in Python against Perl (#868).
+add_test(NAME basis_core_port COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basis/python_port_test.py)
 set_tests_properties(basisflatten PROPERTIES ENVIRONMENT ECCE_TEST_BUILD=${CMAKE_BINARY_DIR})
 # ORCA Geometry/GeoVib on one atom: no Opt, Freq kept; runs ORCA when installed (#623).
 add_test(NAME orca_one_atom COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_one_atom/run_tests.py)
@@ -3579,6 +3585,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
   # A finished Vina run imports and reproduces the stored poses (#1341).
+  # #868: the two small Vina helpers must say in Python exactly what they said
+  # in Perl; the originals are kept in tests/parsers/perl/.
+  add_test(NAME parsers_vina_port
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/vina_port_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_vina_port PROPERTIES TIMEOUT 300
+                       SKIP_RETURN_CODE 77)
+
   add_test(NAME parsers_vina_import
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/vina_import_test.py
@@ -4605,6 +4620,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/viewer_button_states_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_viewer_button_states PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # A box placed in the Builder survives into the Calculation Editor (#1410).
+  add_test(NAME apps_vina_box_kept
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/vina_box_kept_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_vina_box_kept PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # The Poses panel says why it is empty (#1407).
   add_test(NAME apps_poses_empty
@@ -6285,6 +6307,12 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_delete_undo PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  add_test(NAME apps_builder_dirty_execute
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_dirty_execute_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_dirty_execute PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   add_test(NAME apps_builder_pdb_open
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_pdb_open_test.py
@@ -6587,10 +6615,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gensub_parity_test.py)
   set_tests_properties(gensub_parity PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 
+  # RunMgmt::checkOnMachine output-stat snippet against original Perl stat (#868).
+  add_test(NAME runmgmt_stat
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/runmgmt_stat_test.py)
+
   # tests/csh2sh -- ecce-csh2sh and the csh rules gensub shares with it: fixtures
   # converted and reported, converted snippets run under dash against tcsh's own
   # environment, backups and idempotence, and the launcher's once-per-version
-  # run.  Needs perl (gensub is Perl); the tcsh comparisons skip without tcsh.
+  # run.  The tcsh comparisons skip without tcsh.
   add_test(NAME csh2sh
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/csh2sh/run_tests.py

@@ -18,6 +18,7 @@ class SelectBondDisCmd : public Command
       virtual ~SelectBondDisCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
       virtual void undo();
 
    protected:

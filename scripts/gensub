@@ -1487,7 +1487,7 @@ prepStatus=$?
             #  -r: position restraints are held to the starting structure; grompp
             #  refuses a restrained topology without it and ignores it otherwise.
             #  grompp runs once with a -maxwarn no real run reaches; the warnings are
-            #  sorted by the table in parsers/GromppWarn.pm and the harmless ones
+            #  sorted by the table in parsers/grompp_warn.py and the harmless ones
             #  counted.  With any other warning grompp is run again with that count,
             #  so that it stops with its own message.
             retval += "cat > ecce_gromppwarn.awk << 'ECCE_AWK_END'\n"+self.warnAwk()+"ECCE_AWK_END\n"
@@ -2233,62 +2233,12 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         return retval
 
     def ionAwk(self):
-        from gmx_ions import FAMILIES
-        setup = ''
-        for family in FAMILIES:
-            setup += '  if (!done && ff ~ /'+family['re']+'/) { done = 1\n'
-            for element, name in sorted(family['ions'].items()):
-                setup += '    ion["'+element+'"] = "'+name+'"\n'
-            setup += '  }\n'
-        return r"""function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
-BEGIN {
-  sub(/\.ff$/, "", ff)
-@@SETUP@@}
-{ line[NR] = $0 }
-/^(ATOM  |HETATM)/ { count[substr($0, 18, 10)]++ }
-END {
-  for (i = 1; i <= NR; i++) {
-    l = line[i]
-    if (l ~ /^(ATOM  |HETATM)/ && count[substr(l, 18, 10)] == 1) {
-      res = trim(substr(l, 18, 3))
-      el = toupper(trim(length(l) > 76 ? substr(l, 77, 2) : ""))
-      if (el in ion && (res == "" || res == "UNK" || res == ion[el])) {
-        nm = ion[el]
-        an = (length(el) > 1) ? sprintf("%-4s", nm) : sprintf(" %-3s", nm)
-        l = substr(l, 1, 12) an substr(l, 17, 1) sprintf("%-3s", nm) substr(l, 21)
-        if (res != nm) print "ECCE-PREPARE ion " el ": residue " (res == "" ? "(none)" : res) " -> " nm > "/dev/stderr"
-      }
-    }
-    print l
-  }
-}
-""".replace('@@SETUP@@', setup)
+        from gmx_ions import awk_program
+        return awk_program()
 
     def warnAwk(self):
-        from grompp_warn import TABLE, CHARGE_LIMIT
-        setup = ''
-        for entry in TABLE:
-            test = 't ~ /'+entry['re']+'/'
-            if entry.get('charge'):
-                test += ' && (marked == 1 || (q != "" && q < '+pstr(CHARGE_LIMIT)+'))'
-            setup += '    if ('+test+') h = 1\n'
-        return r"""function push() { if (inw) { n++; txt[n] = cur }; inw = 0; cur = "" }
-/^WARNING [0-9]+( \[.*\])?:[ \t]*$/ { push(); inw = 1; next }
-inw && /^[ \t]+[^ \t]/ { l = $0; sub(/^[ \t]+/, "", l); cur = (cur == "" ? l : cur " " l); next }
-{ push() }
-/System has non-zero total charge:/ { q = $NF + 0; if (q < 0) q = -q }
-END {
-  push()
-  for (i = 1; i <= n; i++) {
-    t = txt[i]; h = 0
-@@CONDS@@    if (h) nh++; else ns++
-    line[i] = (h ? "harmless: " : "stopping: ") t
-  }
-  print "harmless " nh + 0
-  print "stopping " ns + 0
-  for (i = 1; i <= n; i++) print line[i]
-}
-""".replace('@@CONDS@@', setup)
+        from grompp_warn import awk_program
+        return awk_program()
 
     def addModulePrologue(self, text):
         cmd = re.compile(r'(?:^|[;&|(`{]|\b(?:then|do|else|elif|if|while|until)\b)\s*(?:module|ml)(?:\s|;|$)',re.ASCII)

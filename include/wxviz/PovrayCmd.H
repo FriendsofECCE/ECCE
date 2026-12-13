@@ -26,6 +26,7 @@ class PovrayCmd : public Command
     ~PovrayCmd();
 
     virtual bool execute();
+    bool changesStructure() const override { return false; }
     virtual void undo();
 
   protected:
