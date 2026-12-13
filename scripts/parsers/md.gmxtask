@@ -220,9 +220,7 @@ with tempfile.TemporaryDirectory(prefix='gmxtask.') as directory:
     command = [child]
     if os.name == 'nt':
         # Windows does not dispatch executable scripts through their shebang.
-        with open(child, 'rb') as source:
-            shebang = source.readline()
-        command = [sys.executable if b'python' in shebang else 'perl', child]
+        command = [sys.executable, child]
     rc = subprocess.call(command + ['-n', 'mdp', '-t', 'mdp.tpl'], cwd=directory, stdout=sys.stderr)
     if rc:
         die(b'ai.gromacs failed')

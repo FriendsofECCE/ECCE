@@ -272,7 +272,7 @@ rm -rf "$TMPD"
 
 # ------------------------------------------------------------- toolchain
 say "Tools ECCE shells out to"
-for t in perl python3 httpd apache2 mosquitto ssh flock nohup env sed awk; do
+for t in python3 httpd apache2 mosquitto ssh flock nohup env sed awk; do
   p=$(command -v "$t" 2>/dev/null) && { note ""; note "$t -> $p"; T 10 "$t" --version >> "$OUT" 2>&1 || T 10 "$t" -V >> "$OUT" 2>&1 || true; } \
                                    || note "$t -> NOT FOUND"
 done
