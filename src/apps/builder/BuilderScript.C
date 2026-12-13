@@ -34,6 +34,8 @@
 //    save                        File > Save
 //    charge INTEGER | mult INTEGER   total charge / spin multiplicity
 //    savemenu                    the File > Save menu event, if enabled
+//    silentedit                  an undoable edit that publishes no change event (#1305)
+//    markclean                   clear the dirty flag, as a Save does
 //    savestate                   dirty flag and Save menu/toolbar enabled state
 //    context URL                 switch to (or back to) calculation URL
 //    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count and ms
@@ -191,6 +193,7 @@
 #include "wxgui/PerTabPanel.H"
 #include "wxgui/TearableContent.H"
 #include "Builder.H"
+#include "util/Command.H"
 #include "ContextPanel.H"
 #include "GeomConstraintsDialog.H"
 #include "inv/SoWx/SoWxRenderArea.H"
@@ -228,6 +231,18 @@
 #include "NmrPanel.H"
 #include "DistortBondsDialog.H"
 #include "wxgui/ewxModalGuard.H"
+
+namespace {
+// An edit as far as Builder::execute can tell (undoable, changes the
+// structure) that publishes nothing: the dirty flag must follow anyway.
+class SilentEditCmd : public Command
+{
+  public:
+    explicit SilentEditCmd(Receiver *r) : Command("Silent Edit", r) {}
+    bool execute() override { return true; }
+    void undo() override {}
+};
+}
 
 namespace {
 
@@ -915,6 +930,11 @@ void Builder::runBuilderScript(const std::string& file)
         //  File > Save as the menu or Ctrl+S sends it; ignored when disabled
         wxCommandEvent saveEv(wxEVT_MENU, wxID_SAVE);
         if (p_fileMenu->IsEnabled(wxID_SAVE)) GetEventHandler()->ProcessEvent(saveEv);
+      } else if (w[0] == "silentedit") {
+        execute(new SilentEditCmd(getSG()));
+      } else if (w[0] == "markclean") {
+        setDirty(false);
+        updateSave();
       } else if (w[0] == "savestate") {
         fprintf(stderr, "BUILDER: dirty=%d save_enabled=%d toolbar_save_enabled=%d\n",
                 isDirty() ? 1 : 0, p_fileMenu->IsEnabled(wxID_SAVE) ? 1 : 0,
