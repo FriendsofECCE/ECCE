@@ -105,12 +105,17 @@ def main():
             #  before the file is opened, or the question waits for a click
             #  that never comes.  "no" keeps the receptor this test was
             #  written against, so it still measures bonds and nothing else.
+            #  Opening the file is the slow step: 1IEP is 4 710 atoms, and
+            #  the split, the copies scan and storing both halves all happen
+            #  before "open receptor" can report anything.  Four seconds was
+            #  enough until it was not, and the failure looked like a broken
+            #  split rather than a test that did not wait.
             for step in ("docksetup split yes", "docksetup copies no",
                          "docksetup file " + PDB,
                          "docksetup open receptor", "docksetup info",
                          "answer ok"):
                 open(cmds, "a").write(step + "\n")
-                time.sleep(4)
+                time.sleep(20 if step.startswith("docksetup file") else 4)
             time.sleep(10)
         finally:
             if proc.poll() is None:
