@@ -100,7 +100,13 @@ def main():
                                 start_new_session=True)
         try:
             time.sleep(20)
-            for step in ("docksetup split yes", "docksetup file " + PDB,
+            #  1iep holds the ligand in both chains, so set-up asks whether
+            #  the other copies come out of the receptor (#1444).  Answer it
+            #  before the file is opened, or the question waits for a click
+            #  that never comes.  "no" keeps the receptor this test was
+            #  written against, so it still measures bonds and nothing else.
+            for step in ("docksetup split yes", "docksetup copies no",
+                         "docksetup file " + PDB,
                          "docksetup open receptor", "docksetup info",
                          "answer ok"):
                 open(cmds, "a").write(step + "\n")

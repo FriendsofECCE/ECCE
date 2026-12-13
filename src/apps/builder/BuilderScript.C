@@ -1447,13 +1447,17 @@ void Builder::runBuilderScript(const std::string& file)
         //  nub-filling "cmd addh": what the menu does is what leaves open
         //  bonds behind on a crystal structure (#1443).
         int before = 0;
-        if (SGFragment *f0 = getSG()->getFragment())
+        SGFragment *f0 = getSG()->getFragment();
+        //  ViewerEvtHandler::addHydrogens dereferences the fragment at once,
+        //  so with nothing open this must report, not crash.
+        if (f0 != 0)
           for (int i = 0; i < (int)f0->numAtoms(); i++)
             if (f0->atomRef(i)->atomicNumber() == 1) before++;
-        ViewerEvtHandler::addHydrogens(getFW());
-        SGFragment *f = getSG()->getFragment();
+        if (f0 != 0) ViewerEvtHandler::addHydrogens(getFW());
+        SGFragment *f = f0 == 0 ? 0 : getSG()->getFragment();
         if (f == 0) {
           fprintf(stderr, "BUILDER: addhydrogens h=0 added=0 nubs=0 in -\n");
+          if (f0 == 0) outcome = "no structure";
         } else {
           int nub = 0, h = 0;
           string where;

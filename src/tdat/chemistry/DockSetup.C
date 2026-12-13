@@ -6,6 +6,7 @@
 #include "dock/ResidueContacts.H"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <memory>
 #include <set>
@@ -87,14 +88,13 @@ std::string summaryLine(const std::string& rn, const Fragment* rec,
   return s;
 }
 
-//  PDB and the force fields each spell water their own way; SOL is what a
-//  GROMACS structure brings in.
-bool isWaterName(const std::string& name)
+//  One list of water names for the whole tree: a second copy here went out of
+//  step with LigandSelect's and let T3P waters pass unseen.
+static bool isWaterName(const std::string& name)
 {
-  const std::string nm = trimmed(name);
-  return nm == "HOH" || nm == "WAT" || nm == "DOD" || nm == "H2O" ||
-         nm == "SOL" || nm == "TIP" || nm == "TIP3" || nm == "TIP4" ||
-         nm == "TIP3P" || nm == "TIP4P" || nm == "SPC" || nm == "SPCE";
+  std::string nm = trimmed(name);
+  for (char& c : nm) c = toupper((unsigned char)c);
+  return LigandSelect::isWaterName(nm);
 }
 
 static int waterResidues(const Fragment& f, const std::set<int>& skip)
@@ -137,15 +137,25 @@ static std::string note(int water, bool recH, bool ligH, bool haveLigand)
     s += !recH && !ligH ? "Neither structure has hydrogens."
        : !recH ? "The receptor has no hydrogens."
        : "The ligand has no hydrogens.";
-    s += "  Vina counts a hydrogen bond only where a polar hydrogen marks the "
-         "donor, so the donors are not scored at all without them.";
+    //  Launch does add the polar hydrogens to the PDBQT files it writes
+    //  (ecce-pdbqt, unless --no-add-hydrogens), so saying they go unscored
+    //  would be false.  What is true is that they are placed from geometry
+    //  alone, unseen, and are not kept.
+    s += "  Launch adds the polar ones to the file it gives Vina, placed from "
+         "the geometry alone and not saved; adding them yourself in the "
+         "Builder lets you see and keep what is used.";
   }
-  //  The order matters: Add Hydrogens on a structure that still has its
-  //  waters leaves open bonds behind (#1443).
-  s += water > 0
-     ? "  ECCE changes neither: in the Builder, delete the solvent first, then "
-       "Tools > Add Hydrogens -- in that order."
-     : "  ECCE adds none: run Tools > Add Hydrogens in the Builder.";
+  if (water > 0) {
+    //  The order matters: Add Hydrogens on a structure that still has its
+    //  waters leaves open bonds behind (#1443).
+    s += recH && ligH
+       ? "  Vina scores no water: delete the solvent in the Builder if it is "
+         "not meant to be part of the receptor."
+       : "  In the Builder, delete the solvent first, then Tools > Add "
+         "Hydrogens -- in that order.";
+  } else {
+    s += "  Run Tools > Add Hydrogens in the Builder to add them yourself.";
+  }
   return s;
 }
 

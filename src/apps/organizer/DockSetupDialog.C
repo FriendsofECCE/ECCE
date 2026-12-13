@@ -356,25 +356,13 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
         ans = q.ShowModal();
       }
       if (ans == wxID_YES) {
-        //  The answer about the other copies belongs in the key: the same
-        //  file split the same way but answered differently is a different
-        //  receptor (#1444).
-        const std::string splitKey = key + "|split|" +
-            (p_copiesAnswer.empty() ? std::string("ask") : p_copiesAnswer);
-        // The same file, split the same way, is already in the project.
-        std::map<std::string, std::vector<std::string> >::iterator had =
-            p_byFile.find(splitKey);
-        if (had != p_byFile.end() && had->second.size() == 2) {
-          fill(had->second[0], had->second[1]);
-          refresh();
-          return true;
-        }
         //  Every other copy of the same ligand residue stays in the receptor
         //  unless it is taken out: it is reported as a contacting residue and
         //  it fills a second copy of the site.  Removing them is the
         //  recommendation, but a student may mean to keep one, so this asks
         //  rather than decides (#1444).
         std::string receptorPdb = c.receptorPdb;
+        bool dropped = false;
         if (!c.copies.empty() && !c.receptorPdbNoCopies.empty()) {
           //  Only "yes" and "no" are answers; anything else is the test
           //  hook's mistake and must not quietly change the receptor.
@@ -400,6 +388,20 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
             drop = q.ShowModal();
           }
           if (drop == wxID_YES) receptorPdb = c.receptorPdbNoCopies;
+          dropped = drop == wxID_YES;
+        }
+        //  The answer about the other copies belongs in the key, and it has
+        //  to be the answer actually given: keying on "ask" made the second
+        //  opening of the same file reuse the first answer without asking
+        //  (#1444).
+        const std::string splitKey = key + "|split|" + (dropped ? "yes" : "no");
+        // The same file, split and answered the same way, is already here.
+        std::map<std::string, std::vector<std::string> >::iterator had =
+            p_byFile.find(splitKey);
+        if (had != p_byFile.end() && had->second.size() == 2) {
+          fill(had->second[0], had->second[1]);
+          refresh();
+          return true;
         }
         Fragment rec, lig;
         std::istringstream rs(receptorPdb), ls(c.ligandPdb);

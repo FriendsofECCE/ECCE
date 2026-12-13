@@ -2886,14 +2886,19 @@ void CalcEd::addVinaBoxFinding(const string& deck, vector<VerifyFinding>& findin
 //  (#1442).
 void CalcEd::addVinaPrepFinding(const string& deck, vector<VerifyFinding>& findings)
 {
-  if (!p_frag) return;
+  //  Nothing to say about a structure that is not there, or is empty: a note
+  //  about an empty receptor would be a finding against nothing.
+  if (!p_frag || p_frag->numAtoms() == 0) return;
   //  The editor's structure holds receptor and ligand together, so the deck's
   //  own ligand atoms say which is which; a ligand that has its hydrogens
-  //  would otherwise speak for a receptor that has none.
+  //  would otherwise speak for a receptor that has none.  Without a usable
+  //  LIGAND_ATOMS there is no way to tell the two sides apart, and a note
+  //  that counted the ligand's hydrogens as the receptor's would be wrong.
   ResidueContacts::Box box;
   vector<int> ligand;
   int line = 0;
-  vinaDeckBox(deck, p_frag->numAtoms(), box, ligand, line);
+  if (!vinaDeckBox(deck, p_frag->numAtoms(), box, ligand, line)) return;
+  if (ligand.empty() || (int)ligand.size() >= p_frag->numAtoms()) return;
   const string note = DockSetup::preparationNote(*p_frag, ligand);
   if (note.empty()) return;
   VerifyFinding f;

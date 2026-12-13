@@ -120,30 +120,40 @@ Complex splitComplex(const std::string& pdbPath)
   std::set<std::string> copySeen;
   std::set<size_t> copyAtoms;
   if (!ligRes.empty()) {
-    //  A copy is a whole residue of the same name AND the same size as the
-    //  chosen ligand, gathered per residue.  The name alone is not enough:
-    //  MSE, and other modified residues, carry a HETATM name while sitting
-    //  inside a chain, and removing those would cut the protein apart.
-    std::map<std::string, std::vector<size_t> > byResidue;
-    for (size_t i = 0; i < r.receptor.size(); i++) {
-      const DockSplitAtom& a = atoms[r.receptor[i]];
-      if (a.resName != ligRes) continue;
-      byResidue[a.resNum + "|" + a.chain].push_back(r.receptor[i]);
-    }
-    //  The ligand's own residues, so a ligand spanning more than one residue
-    //  is measured against the size of one of them.
-    std::map<std::string, size_t> ligSizes;
-    for (size_t i = 0; i < r.ligand.size(); i++) {
-      const DockSplitAtom& a = atoms[r.ligand[i]];
-      ligSizes[a.resNum + "|" + a.chain]++;
-    }
+    //  A copy must be a whole molecule of its own: every atom of the chosen
+    //  ligand's residue name that hangs together by itself, with the same
+    //  atom count as the ligand.  Matching by residue name and size alone
+    //  was not safe -- an N-linked NAG, a phosphoserine, a residue split by
+    //  an insertion code or an alternate location all match that way while
+    //  being bonded into the protein, and removing them cuts it apart.
+    std::vector<int> comp;
+    DockSplit::components(atoms, comp);
+    std::map<int, std::vector<size_t> > byMolecule;   //  whole molecules
+    std::set<int> ligandMolecules;
+    for (size_t i = 0; i < r.ligand.size(); i++)
+      ligandMolecules.insert(comp[r.ligand[i]]);
+    for (size_t i = 0; i < atoms.size(); i++) byMolecule[comp[i]].push_back(i);
+    //  What one copy weighs: the chosen ligand's own molecule.
     size_t ligSize = 0;
-    for (std::map<std::string, size_t>::const_iterator it = ligSizes.begin();
-         it != ligSizes.end(); ++it)
-      if (it->second > ligSize) ligSize = it->second;
-    for (std::map<std::string, std::vector<size_t> >::const_iterator it =
-             byResidue.begin(); it != byResidue.end(); ++it) {
+    for (std::set<int>::const_iterator it = ligandMolecules.begin();
+         it != ligandMolecules.end(); ++it)
+      ligSize = std::max(ligSize, byMolecule[*it].size());
+    std::set<size_t> inReceptor(r.receptor.begin(), r.receptor.end());
+    for (std::map<int, std::vector<size_t> >::const_iterator it =
+             byMolecule.begin(); it != byMolecule.end(); ++it) {
+      if (ligandMolecules.count(it->first)) continue;     //  the ligand itself
       if (it->second.size() != ligSize) continue;
+      bool whole = true;
+      for (size_t k = 0; k < it->second.size() && whole; k++) {
+        //  Every atom of the molecule must be the ligand's residue and must
+        //  be on the receptor's side; a molecule the split divided is not a
+        //  copy of anything.
+        std::string nm = atoms[it->second[k]].resName;
+        while (!nm.empty() && nm.back() == ' ') nm.erase(nm.size() - 1);
+        while (!nm.empty() && nm.front() == ' ') nm.erase(nm.begin());
+        if (nm != ligRes || !inReceptor.count(it->second[k])) whole = false;
+      }
+      if (!whole) continue;
       for (size_t k = 0; k < it->second.size(); k++) copyAtoms.insert(it->second[k]);
       const DockSplitAtom& a = atoms[it->second.front()];
       std::string label = ligRes + " " + a.resNum;
@@ -155,12 +165,17 @@ Complex splitComplex(const std::string& pdbPath)
   }
   for (const std::string& s : copySeen)
     c.copies.push_back(s.substr(s.find('\t') + 1));
-  if (copyAtoms.empty()) c.copies.clear();
-  for (size_t i = 0; i < r.receptor.size(); i++) {
-    if (copyAtoms.count(r.receptor[i])) continue;
-    c.receptorPdbNoCopies += lines[r.receptor[i]] + "\n";
+  //  Nothing to offer unless a copy was really found: an empty
+  //  receptorPdbNoCopies is what says so, as the header promises.
+  if (copyAtoms.empty()) {
+    c.copies.clear();
+  } else {
+    for (size_t i = 0; i < r.receptor.size(); i++) {
+      if (copyAtoms.count(r.receptor[i])) continue;
+      c.receptorPdbNoCopies += lines[r.receptor[i]] + "\n";
+    }
+    c.receptorPdbNoCopies += "END\n";
   }
-  c.receptorPdbNoCopies += "END\n";
   for (size_t i = 0; i < r.receptor.size(); i++) c.receptorPdb += lines[r.receptor[i]] + "\n";
   for (size_t i = 0; i < r.ligand.size(); i++) c.ligandPdb += lines[r.ligand[i]] + "\n";
   c.receptorPdb += "END\n";

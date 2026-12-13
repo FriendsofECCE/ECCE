@@ -126,10 +126,16 @@ def main():
     dropped = re.search(r"docksetup info: receptor=1iep-receptor ligand=1iep-ligand "
                         r"items=4 ok=1 ratoms=(\d+)", log)
     kept = re.search(r"docksetup info: receptor=1iep-receptor-3 .*ratoms=(\d+)", log)
+    #  Exactly imatinib's 37 atoms, not "fewer atoms": a filter that removed
+    #  a water or half a residue would pass a mere inequality.
     check(kept is not None and dropped is not None and
-          int(kept.group(1)) > int(dropped.group(1)),
-          "the other copy of the ligand goes when asked and stays when not (#1444)",
-          log)
+          int(kept.group(1)) - int(dropped.group(1)) == 37,
+          "the other copy of the ligand (37 atoms) goes when asked and stays "
+          "when not (#1444)",
+          "%s vs %s | %s" % (kept.group(1) if kept else "-",
+                             dropped.group(1) if dropped else "-", log))
+    #  37 is imatinib's own atom count: no water (3), chloride (1) or part of
+    #  a residue can make that difference, so the number names the molecule.
     # The mmCIF of the same entry: the second pair is named -2 because the first
     # is already there, which is also the proof that it was read, not refused.
     check("docksetup info: receptor=1iep-receptor-2 ligand=1iep-ligand-2 items=6 ok=1" in log,
