@@ -319,6 +319,9 @@ SoINTERNAL public:
     void removeUnusedStyles();
 
     bool p_showRings;
+    // Label toggles a style made later (Cartoon on load) must inherit (#1437).
+    bool p_bondLabels;
+    bool p_residueLabels;
 
    // ---------------------- Property Stuff ----------------------------
    SoSwitch*                 p_MOSwitch;

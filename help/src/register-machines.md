@@ -177,6 +177,15 @@ no such sign in it, so "does not look like" is expected for one. The result
 is only a warning: you can save the path either way. Codes without a
 known sign, such as GAMESS-US and the older Gaussian versions, are not checked.
 
+Launch looks for the program again on the machine itself, before it makes
+the input deck, and says so when it is not there ("Vina was not found at
+/usr/bin/vina on niobium") or when the entry registers no program for the
+code at all. It is a warning, not a block: **Launch anyway** submits as
+set, for a machine whose own setup provides the program another way. A
+code loaded with **Modules** is not looked for, since the module provides
+it only once the job script runs, and a machine ECCE cannot reach says
+"Could not look for ...".
+
 ## Set the environment for Gaussian 16
 
 Gaussian 16 needs `g16root` and a scratch directory before it starts. Set

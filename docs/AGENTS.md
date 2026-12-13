@@ -70,6 +70,8 @@ selection). After any selecting step the two atom counts must agree; a
 
 ## Coordination polyhedra (#1432)
 
+Render > Style > Coordination Polyhedra (a check item: on/off) and
+Render > Style > Coordination Polyhedra Settings... (opens the section below);
 Render > Display Settings..., section "Coordination polyhedra": a check box,
 **Centres** (element symbols, `TM` for the d-block metals, `selection`; any
 mix, e.g. `Si Al` or `TM selection`) and **Cut-offs (Å)** (`Ti=2.6 Sr=3.0`).
@@ -112,6 +114,14 @@ reads what is drawn and never rebuilds it.
   `<name>.txt` in `ECCE_VIEWER_SCENE_OUT`). There is no `display polyhedra
   info`; the report has `polyhedra`, `polycentres`, `polycutoffs`,
   `polyfield`, `polyfieldred`, `polydrawn`.
+
+Residue labels (`display residuelabels on`, #1437): a style made after the
+toggle (Cartoon chosen on load) takes it too; water (HOH, WAT, SOL ...) and
+one-atom ions get no label, and a label that would cover one already drawn
+is left out, so a dense view shows a readable subset that changes with
+rotation and zoom. With `ECCE_RESIDUE_LABEL_TRACE=1` the viewer prints
+`ECCE_RESIDUE_LABELS: NAME @x0,y0,x1,y1 ...` (screen boxes) to stderr each
+time the placed set changes. Test: `tests/apps/residue_label_colour_test.py`.
 
 `select N ...` (Builder script) selects atoms N, ... (from 1).
 `translate X Y Z [selected]` (Builder script) moves every atom or the
@@ -1685,6 +1695,15 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   on that machine as a launch warning (`LAUNCHJOB_WARNING=cancel` to stop);
   an unreachable machine gives "Could not check ..." and no warning. Unset:
   the deck is not changed.
+- **Program (#1422):** before the deck is made, Launch looks on the machine for
+  the program registered here (`[ -x ]`, or `command -v` for a bare name) and
+  warns, never blocks: "<Code> was not found at <path> on <machine>", or
+  "<Code> has no program registered for <machine>" when the entry names none.
+  Skipped for ECCE-QM on localhost, for a code with `<code>modules`, for a
+  Windows path (gensub translates it) and for a reparse; an unreachable
+  machine gives "Could not look for <Code> on <machine>" as information.
+  `LAUNCHJOB_WARNING=cancel` stops the launch at it; test
+  `tests/launch/code_missing_test.py` (`launch_code_missing`).
 - **Environment variables:** `NAME value` per line; names containing `PATH`
   are appended to, others replace. Stored as `<Code>Environment { }`.
 - Gaussian 16: `g16root` and a scratch directory (`GAUSS_SCRDIR`); ECCE sets
@@ -2087,7 +2106,7 @@ job id N` or `name: not reconnected: reason`.
 Runs the Organizer's Run Mgmt > Re-Parse Outputs: the current parsers read the
 outputs stored with each finished calculation again, with no login to the
 machine. This is how an existing calculation picks up a parser fix. The
-properties are replaced; state, dates and the run log stay. The command waits
+properties are replaced; state, dates and the run log stay. An imported calculation with no theory, or with no basis set although its theory needs one (an ORCA -3c composite imported before #898), also gets its setup again from the output's import script, so its orbitals can be computed (#1436). The command waits
 until the last calculation has been parsed. Output per calculation: `name:
 done`, `name: failed: reason`, or `name: refused: reason` (a Submitted,
 Running or Waiting job, GROMACS and NWChemMD, no stored output, or not a
@@ -2514,6 +2533,8 @@ dialog. Its `ECCE_LAUNCHER_SCRIPT` hook accepts `answer yes` after
 `launch` (or `sizecheck`) to choose **Launch anyway**; `answer cancel`
 keeps the calculation Ready. `answer ok` and `answer no` handle other
 wx modal dialogs. Commands run in order, including while a dialog is open.
+`layout` FAILs for every pair of visible sibling controls that overlap and
+every control outside its parent's client area, after idle layout (#1438).
 
 `ecce-launch --accept-large-qm CALCULATION` explicitly accepts the size
 warning. The Organizer's batch submission already proceeds without this

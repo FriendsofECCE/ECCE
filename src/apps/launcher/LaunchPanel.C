@@ -336,14 +336,38 @@ void LaunchPanel::setFeedbackCaption(string cptn)
  *
  *  This method assumes that the slctPrefs object is non-null.
  */
+static void invalidateTree(wxWindow *w)
+{
+    w->InvalidateBestSize();
+    for (wxWindow *c : w->GetChildren())
+        if (!c->IsTopLevel()) invalidateTree(c);
+}
+
+
+static void layoutTree(wxWindow *w)
+{
+    if (w->GetSizer()) w->Layout();
+    for (wxWindow *c : w->GetChildren())
+        if (c->IsShown() && !c->IsTopLevel()) layoutTree(c);
+}
+
+
 /**
  *  Size the frame to the controls now shown.  Fit() alone cannot shrink it:
  *  the minimum size set when every panel was still shown would hold it tall.
+ *  A nested panel keeps the best size it had before a block in it was shown
+ *  or hidden, and a panel whose size does not change is not laid out again,
+ *  so both are redone for the whole tree; else blocks overlap (#1438).
  */
 void LaunchPanel::refit()
 {
+    // The generated form set an explicit minimum before dynamic rows existed.
+    // Let the host measure the current sizer instead of that initial size.
+    SetMinSize(wxDefaultSize);
+    invalidateTree(this);
     Layout();
     p_host->relayout();
+    layoutTree(this);
 }
 
 
