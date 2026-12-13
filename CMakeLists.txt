@@ -5731,6 +5731,12 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/qe_pseudodir_test.py
                    --build ${CMAKE_BINARY_DIR})
   set_tests_properties(launch_qe_pseudodir PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+  # #1422: the code is not installed on the machine, so Launch says so.
+  add_test(NAME launch_code_missing
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/code_missing_test.py
+                   --build ${CMAKE_BINARY_DIR})
+  set_tests_properties(launch_code_missing PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   # #216: the same job with the data in a local folder, no data server.
   add_test(NAME launch_local
            COMMAND ${PYTHON3_EXECUTABLE}

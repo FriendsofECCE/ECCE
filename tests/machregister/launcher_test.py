@@ -229,6 +229,25 @@ expect advanced closed
 quit
 """)
     clean(p, "closing the fold is remembered too")
+    # #1438: the window laid out for one machine and not again for the next
+    # drew one block's fields over another's.
+    for first in ("mine", "loc", "locq"):
+        p = run_launcher(disp, build, e, "machine %s\nlayout\nquit\n" % first)
+        clean(p, "opened on %s: no two controls overlap, none outside its panel" % first)
+    p = run_launcher(disp, build, e, """
+machine mine
+layout
+machine loc
+layout
+click advanced
+layout
+machine locq
+layout
+machine mine
+layout
+quit
+""")
+    clean(p, "switching remote, local and queued machines: no overlap")
     shutil.rmtree(tmp + "-local", ignore_errors=True)
 
 
@@ -285,11 +304,13 @@ expect ranksinfo 'MPI ranks: 1 (1 per node)'
 expect coreswarn '6 processors is not divisible by 4 threads per rank: the job will run 1 rank(s).'
 threads 1
 expect coreswarn ''
+layout
 %s
 pick nio
 expect machine nio
 expect queue debug
 expect rundir /home/andy/jobs
+layout
 quit
 """ % shot)
     clean(p, "a picked machine: refused while read-only, every field follows when editable; "
