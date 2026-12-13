@@ -75,7 +75,7 @@ def run(display):
             log = sym.scripted(display, "builder", "ECCE_BUILDER_SCRIPT",
                                ["wait 6000", "poses ligand", "poses select 1",
                                 "wait 1500", "poses refnote", "quit"],
-                               urls[name])
+                               urls[name], env={"ECCE_OPEN_PANEL": "Poses"})
             m = re.search(r"poses ligand: (.*)", log)
             got = m.group(1).strip() if m else ""
             check(got == "atoms=%s route=stored deck" % spec,

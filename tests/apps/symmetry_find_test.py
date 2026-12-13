@@ -66,12 +66,16 @@ def makeCalculations(folder, modes=("g16", "mopac")):
     return None
 
 
-def scripted(display, app, var, script, url):
+def scripted(display, app, var, script, url, env=None):
+    # env: anything else the app needs, e.g. ECCE_OPEN_PANEL for a panel that
+    # is not up by default -- a script cannot ask a panel that was never made.
     path = os.path.join(fixture.stateDir(), "%s.script" % app)
     with open(path, "w") as handle:
         handle.write("\n".join(script) + "\n")
+    environ = {var: path, "ECCE_FEEDBACK_STDERR": "1"}
+    environ.update(env or {})
     result = apps.run(display, app, args=("-context", url), windowTimeout=60,
-                      settle=90, env={var: path, "ECCE_FEEDBACK_STDERR": "1"})
+                      settle=90, env=environ)
     return result.log or ""
 
 
