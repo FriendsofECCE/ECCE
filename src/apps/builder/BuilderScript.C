@@ -1421,6 +1421,31 @@ void Builder::runBuilderScript(const std::string& file)
           fprintf(stderr, "BUILDER: %s %s at %d %d\n", w[0].c_str(),
                   w[1].c_str(), at.x, at.y);
         }
+      } else if (w[0] == "addhydrogens") {
+        //  Tools > Add Hydrogens itself (templates, then geometry), not the
+        //  nub-filling "cmd addh": what the menu does is what leaves open
+        //  bonds behind on a crystal structure (#1443).
+        ViewerEvtHandler::addHydrogens(getFW());
+        if (SGFragment *f = getSG()->getFragment()) {
+          int nub = 0, h = 0;
+          string where;
+          for (int i = 0; i < (int)f->numAtoms(); i++) {
+            const string sym = f->atomRef(i)->atomicSymbol();
+            if (sym == "H") { h++; continue; }
+            if (sym != "Nub") continue;
+            nub++;
+            //  Which residue each open bond is in: that is what says what
+            //  Add Hydrogens could not finish.
+            if (nub <= 12) {
+              const Residue *r = f->atomRef(i)->getResidue();
+              where += " " + (r ? r->name() + ":" +
+                              std::to_string(f->atomRef(i)->residueNumber())
+                            : string("-"));
+            }
+          }
+          fprintf(stderr, "BUILDER: addhydrogens h=%d nubs=%d in%s\n", h, nub,
+                  nub ? where.c_str() : " -");
+        }
       } else if (w[0] == "element" && w.size() == 2) {
         //  The element chosen in the Build panel.
         EventDispatcher::getDispatcher().publish(Event("ElementChanged", w[1]));
