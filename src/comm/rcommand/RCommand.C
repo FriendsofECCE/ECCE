@@ -153,10 +153,13 @@ bool RCommand::importSourceFile(const string& sourceFile, const string& locShell
   const string srcLine = csh ?
     "if (-e " + sourceFile + ") source " + sourceFile :
     "[ -e " + sourceFile + " ] && source " + sourceFile;
-  // BSD env (macOS) has no -0, so python3 prints the same NUL-separated list.
+  // BSD env (macOS) has no -0: python3, else perl, print the same NUL list.
+  // ECCE_ENV_FAIL marks all three failing, so nothing is imported silently.
   const string dumpEnv =
     "env -0 || python3 -c 'import os,sys; sys.stdout.buffer.write(b\"\".join("
-    "os.fsencode(k) + b\"=\" + os.fsencode(v) + b\"\\0\" for k, v in os.environ.items()))'";
+    "os.fsencode(k) + b\"=\" + os.fsencode(v) + b\"\\0\" for k, v in os.environ.items()))'"
+    " || perl -e 'print \"$_=$ENV{$_}\\0\" for keys %ENV'"
+    " || printf 'ECCE_ENV_FAIL\\n'";
   const string inner = dumpEnv + "; printf 'ECCE_SRC_A\\n'; " + srcLine +
     "; printf 'ECCE_SRC_B\\n'; " + dumpEnv + "; printf 'ECCE_SRC_E\\n'";
   string script = p_scriptPrefix + shQuote(shell) +
@@ -168,6 +171,12 @@ bool RCommand::importSourceFile(const string& sourceFile, const string& locShell
   bool complete = r.status == 0 && pa != string::npos && pb != string::npos &&
                   pb > pa && r.out.size() >= me.size() &&
                   r.out.compare(r.out.size() - me.size(), me.size(), me) == 0;
+  if (complete && r.out.find("ECCE_ENV_FAIL") != string::npos) {
+    p_errMessage = "Unsuccessful remote shell login--source " + sourceFile +
+                   " failed: neither env -0, python3 nor perl could list the environment on " +
+                   p_machine;
+    return false;
+  }
   if (!complete) {
     string why = r.error != "" ? r.error : r.err;
     while (!why.empty() && (why[why.size()-1] == '\n' || why[why.size()-1] == '\r'))

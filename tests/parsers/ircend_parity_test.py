@@ -3,6 +3,8 @@
 python3 3.6+) against IRC_PERL (the shipped fallback), and the grep that strips
 %pal against the Perl one-liner it replaced."""
 import ast
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -13,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-PAL_PERL = r"/^\s*%pal\b/i"
+GOLDEN = HERE/'ircend_expected.json'   # what the Perl original produced
 
 CASES = {
     'plain': b'! B3LYP IRC\n%irc\n MaxIter 20\nend\n* xyz 0 1\nC 0 0 0\n*\n',
@@ -47,6 +49,11 @@ def run(command, cwd, argv):
     return proc.returncode, out.read_bytes() if out.exists() else None
 
 
+def digest(result):
+    rc, out = result
+    return [rc, None if out is None else hashlib.sha256(out).hexdigest()]
+
+
 def tools(tmp, have_perl):
     py = ('python', [sys.executable, str(tmp/'ircend.py')])
     return ((('perl', ['perl', str(tmp/'ircend.pl')]), py) if have_perl else (py,))
@@ -62,6 +69,8 @@ def main():
     if not have_perl:
         print('SKIPPED (partly): perl not found, so the shipped Perl fallback ecce_ircend.pl is NOT compared')
     failures = 0
+    golden = json.loads(GOLDEN.read_text()) if GOLDEN.exists() else {}
+    fresh = {}
     with tempfile.TemporaryDirectory(prefix='.ircend-', dir=str(REPO)) as tmp:
         tmp = Path(tmp)
         (tmp/'ircend.py').write_text(gensub_text('IRC_PY'))
@@ -76,9 +85,18 @@ def main():
                     argv = [str(work/'in.inp'), os.fsdecode(gbw.encode('latin-1')),
                             os.fsdecode(xyz.encode('latin-1')), 'out.inp']
                     got[tool] = run(command, work, argv)
-                if have_perl and got['perl'] != got['python']:
+                key = name+'|'+label
+                if have_perl:
+                    fresh[key] = digest(got['perl'])
+                    if got['perl'] != got['python']:
+                        failures += 1
+                        print('FAIL ircend', name, label, got)
+                # With or without perl, the Python step must give what the
+                # Perl original gave when the goldens were made.
+                if golden.get(key) != digest(got['python']):
                     failures += 1
-                    print('FAIL ircend', name, label, got)
+                    print('FAIL ircend vs stored Perl result', key,
+                          golden.get(key), digest(got['python']))
         # Missing input: both must fail with no output file.
         for tool, command in tools(tmp, have_perl):
             work = tmp/(tool+'-missing')
@@ -101,6 +119,12 @@ def main():
         if want != have:
             failures += 1
             print('FAIL %pal filter', want, have)
+    if have_perl and os.environ.get('IRCEND_WRITE_GOLDEN') == '1':
+        GOLDEN.write_text(json.dumps(fresh, indent=1, sort_keys=True)+'\n')
+        print('wrote', GOLDEN)
+    elif have_perl and fresh != golden:
+        failures += 1
+        print('FAIL stored ircend results are stale; rerun with IRCEND_WRITE_GOLDEN=1')
     if failures:
         return 1
     print('PASS ircend parity: %d decks x %d argument sets, missing input, %%pal filter'

@@ -1,0 +1,98 @@
+{
+ "crlf|gbw": [
+  0,
+  "06372bbccf625eae2d03f8638b133b5eaf3f35394c951c6935b63f53a2001805"
+ ],
+ "crlf|odd": [
+  0,
+  "28533e4813380e64d4908239efce5f6db97193e87081807e0f01c88660c66598"
+ ],
+ "empty|gbw": [
+  1,
+  null
+ ],
+ "empty|odd": [
+  1,
+  null
+ ],
+ "ends-no-newline|gbw": [
+  1,
+  null
+ ],
+ "ends-no-newline|odd": [
+  1,
+  null
+ ],
+ "irc-word-in-comment|gbw": [
+  0,
+  "912d7766f9ae57d60cb9a21a4808b2c1342803240e7211ca8826568bdb75ba69"
+ ],
+ "irc-word-in-comment|odd": [
+  0,
+  "cb57edc861240996f8ae74acd3e40088ae6dc73eaad36f24237cd7aab6d96218"
+ ],
+ "no-final-newline|gbw": [
+  0,
+  "a5349b15454cc3096b24120c12131dd74d097ae18c2616cfdf4952e883e6b5b3"
+ ],
+ "no-final-newline|odd": [
+  0,
+  "1b678557ebbfc514a66b136f39d5ca944707d9fb337d91502db41ac1c6eab86b"
+ ],
+ "no-geometry|gbw": [
+  1,
+  null
+ ],
+ "no-geometry|odd": [
+  1,
+  null
+ ],
+ "one-line-irc|gbw": [
+  0,
+  "bddb4039ae8b2836d840dc9dbfec3085bed712538dce98e0c20c80c4dee9745a"
+ ],
+ "one-line-irc|odd": [
+  0,
+  "36a68598286e9a597a353bb73896b1f307a81047bb2532dcdd05ebaa8989fb87"
+ ],
+ "plain|gbw": [
+  0,
+  "a978614b30da06680c682a3a9119eea63a4b979740df00e838eb6d69dc3dd5b8"
+ ],
+ "plain|odd": [
+  0,
+  "5d83207456a98c004aaa1915a4a1504a3f28143817c20a5b6565654735eafd2e"
+ ],
+ "raw-bytes|gbw": [
+  0,
+  "a23e189c4d67a1958d886f634c33b40400e5401d8e78432b76d6a0133e34698d"
+ ],
+ "raw-bytes|odd": [
+  0,
+  "b8fdf9b41975b29adf69dea7e7d301b80db867f2a43f8a1ac2057e16727c5abd"
+ ],
+ "space-after-star|gbw": [
+  1,
+  null
+ ],
+ "space-after-star|odd": [
+  1,
+  null
+ ],
+ "star-bad-charge|gbw": [
+  1,
+  null
+ ],
+ "star-bad-charge|odd": [
+  1,
+  null
+ ],
+ "two-irc-blocks|gbw": [
+  0,
+  "d0d41210f4ff1c0ed418e5cf8eb5a57cd79c489aed7441f006cd045fd48f3812"
+ ],
+ "two-irc-blocks|odd": [
+  0,
+  "b3f3e1d700e81e12eb1565251c1afa4ef8d6049337a81a9e46e551f016894a4e"
+ ]
+}

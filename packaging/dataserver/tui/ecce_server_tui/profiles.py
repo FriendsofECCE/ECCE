@@ -15,7 +15,7 @@ FORMAT = "ecce-configuration"
 VERSION = 3
 PROFILE_SETTINGS = {
     "shell", "sourcefile", "allocationcommand", "frontendmachine",
-    "frontendbypass", "perlpath", "qmgrpath", "libpath", "xappspath",
+    "frontendbypass", "perlpath", "pythonpath", "qmgrpath", "libpath", "xappspath",
     "noremoteaccess", "usersubmit", "singleconnect", "checkscratch",
     "issamedomain",
 }
