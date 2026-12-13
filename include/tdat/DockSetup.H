@@ -24,6 +24,15 @@ bool ligandNetCharge(const Fragment& f, int& net, std::string& why);
 std::string summaryLine(const std::string& receptorName, const Fragment* receptor,
                         const std::string& ligandName, const Fragment* ligand);
 
+/// What the structure still needs before it is docked: crystal waters left in
+/// the receptor, and hydrogens that are not there.  Vina scores a hydrogen
+/// bond only where a polar hydrogen marks the donor, so a structure straight
+/// from the RCSB is judged without its donors; waters sit in volume the ligand
+/// would otherwise use.  ECCE neither strips nor adds them: this is the text
+/// that says so, empty when there is nothing to say.  ligand may be null (it
+/// is then not judged); whole is the receptor with the ligand already in it.
+std::string preparationNote(const Fragment& receptor, const Fragment* ligand);
+
 /// The translation that puts atoms [first, n) of f just past the +x face of atoms
 /// [0, first) (5 A gap, centred in y and z).  The one placement rule: combine() and the
 /// Builder's add-structure path (vinaPlaceAddedLigand) both take it from here.

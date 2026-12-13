@@ -2569,3 +2569,14 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 `ECCE_AUFBAU_ONLY=<atom>` in `tests/apps/modiagram_aufbau_test.py` now
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.
+
+## Docking: what the structure still needs (#1442)
+
+`DockSetup::preparationNote` (wx-free, `tdat`) returns one sentence when the
+receptor still holds crystal waters or either structure has no hydrogens, and
+an empty string when there is nothing to say.  It is shown under the pickers
+in New > Docking (Vina) and as a `preparation` finding (UNSURE) in the
+Calculation Editor's Verify.  ECCE neither removes the waters nor adds the
+hydrogens: the note gives the order to do it by hand (delete the solvent
+first, then Tools > Add Hydrogens), because Add Hydrogens with the waters
+still there leaves open bonds (#1443).

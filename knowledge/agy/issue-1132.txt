@@ -1,0 +1,5 @@
+TITLE: Test hooks: dialoginfo does not see the .xyz Units Prompt Dialog
+
+While the modal 'Units Prompt Dialog' that an .xyz file opens before loading is up, the test hook `dialoginfo` answers "none" (seen on macOS 12, main 209ccb7ed, file opened from Finder at first start). `answer ok` does close it, so the dialog is reachable, but a script cannot tell that a load is waiting on it. dialoginfo should report this dialog (title and buttons) like the other modal dialogs.
+
+

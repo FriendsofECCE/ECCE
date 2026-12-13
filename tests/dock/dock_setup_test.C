@@ -40,6 +40,20 @@ int main(int argc, char **argv)
   check(DockSetup::summaryLine("a", 0, "b", 0) == "Receptor none chosen - Ligand none chosen",
         "empty pickers");
 
+  //  The receptor is a crystal structure: waters still in it, no hydrogens
+  //  anywhere, and nothing in ECCE changes either (#1442).
+  const std::string prep = DockSetup::preparationNote(rec, &lig);
+  std::cout << prep << "\n";
+  check(prep.find("crystal water") != std::string::npos &&
+        prep.find("delete the solvent first") != std::string::npos,
+        "the preparation note counts the waters and gives the order: " + prep);
+  check(prep.find("The receptor has no hydrogens") != std::string::npos,
+        "the preparation note says the receptor has no hydrogens: " + prep);
+  //  Nothing to say about a ligand that has its hydrogens and no solvent:
+  //  a note that appears anyway would be noise on every calculation.
+  check(DockSetup::preparationNote(lig, 0).empty(),
+        "a prepared structure gets no note");
+
   int first = 0, count = 0;
   Fragment *both = DockSetup::combine(rec, lig, first, count);
   check(first == rec.numAtoms() && count == lig.numAtoms() &&

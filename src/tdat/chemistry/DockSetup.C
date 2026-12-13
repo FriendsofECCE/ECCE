@@ -87,6 +87,53 @@ std::string summaryLine(const std::string& rn, const Fragment* rec,
   return s;
 }
 
+static int waterResidues(const Fragment& f)
+{
+  std::set<const Residue*> seen;
+  int n = 0;
+  for (int i = 0; i < f.numAtoms(); i++) {
+    const Residue *r = f.atomRef(i)->getResidue();
+    if (!r || !seen.insert(r).second) continue;
+    const std::string nm = trimmed(r->name());
+    if (nm == "HOH" || nm == "WAT" || nm == "DOD" || nm == "H2O") n++;
+  }
+  return n;
+}
+
+static int hydrogens(const Fragment& f)
+{
+  int n = 0;
+  for (int i = 0; i < f.numAtoms(); i++) if (f.atomRef(i)->atomicNumber() == 1) n++;
+  return n;
+}
+
+std::string preparationNote(const Fragment& receptor, const Fragment* ligand)
+{
+  const int water = waterResidues(receptor);
+  const bool recH = hydrogens(receptor) > 0;
+  const bool ligH = !ligand || hydrogens(*ligand) > 0;
+  if (water == 0 && recH && ligH) return "";
+  std::string s;
+  if (water > 0)
+    s = "The receptor keeps " + grouped(water) + " crystal water" +
+        (water == 1 ? "" : "s") + ".";
+  if (!recH || !ligH) {
+    if (!s.empty()) s += " ";
+    s += !recH && !ligH ? "Neither structure has hydrogens."
+       : !recH ? "The receptor has no hydrogens."
+       : "The ligand has no hydrogens.";
+    s += "  Vina counts a hydrogen bond only where a polar hydrogen marks the "
+         "donor, so the donors are not scored at all without them.";
+  }
+  //  The order matters: Add Hydrogens on a structure that still has its
+  //  waters leaves open bonds behind (#1443).
+  s += water > 0
+     ? "  ECCE changes neither: in the Builder, delete the solvent first, then "
+       "Tools > Add Hydrogens -- in that order."
+     : "  ECCE adds none: run Tools > Add Hydrogens in the Builder.";
+  return s;
+}
+
 void ligandShift(const Fragment& f, int first, double d[3])
 {
   const double GAP = 5.0;

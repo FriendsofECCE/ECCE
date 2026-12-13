@@ -32,6 +32,7 @@
 #include "util/TypedFile.H"
 #include "util/EditEvent.H"
 
+#include "tdat/DockSetup.H"
 #include "tdat/Fragment.H"
 #include "tdat/LigandSelect.H"
 #include "dock/ResidueContacts.H"
@@ -2861,6 +2862,23 @@ void CalcEd::addVinaBoxFinding(const string& deck, vector<VerifyFinding>& findin
 }
 
 
+//  Crystal waters and absent hydrogens: facts about the structure, not the
+//  deck, and the student's to decide, so a warning and never a refusal
+//  (#1442).
+void CalcEd::addVinaPrepFinding(vector<VerifyFinding>& findings)
+{
+  if (!p_frag) return;
+  const string note = DockSetup::preparationNote(*p_frag, NULL);
+  if (note.empty()) return;
+  VerifyFinding f;
+  f.level = VerifyFinding::UNSURE;
+  f.line = f.lineEnd = 0;
+  f.check = "preparation";
+  f.message = note;
+  findings.push_back(f);
+}
+
+
 bool CalcEd::verifyInput(vector<VerifyFinding>* out)
 {
   if (out) out->clear();
@@ -2962,7 +2980,10 @@ bool CalcEd::verifyInput(vector<VerifyFinding>* out)
   //  handed the deck alone, and the deck carries the box and the atom lists
   //  but no coordinates, so it cannot tell a box on the binding site from one
   //  in open space.
-  if (p_codeName == "Vina") addVinaBoxFinding(text, findings);
+  if (p_codeName == "Vina") {
+    addVinaBoxFinding(text, findings);
+    addVinaPrepFinding(findings);
+  }
 
   vector<VerifyFinding> checked;
   string error;

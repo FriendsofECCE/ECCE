@@ -447,6 +447,13 @@ void DockSetupDialog::refresh()
   if (!receptorUrl().empty()) r.reset(Series::structure(receptorUrl(), "", rn, why));
   if (!ligandUrl().empty()) l.reset(Series::structure(ligandUrl(), "", ln, why));
   std::string summary = DockSetup::summaryLine(rn, r.get(), ln, l.get());
+  //  Waters and missing hydrogens change what Vina scores, and only the
+  //  student can decide about them, so they are said here and not acted on
+  //  (#1442).
+  if (r) {
+    const std::string prep = DockSetup::preparationNote(*r, l.get());
+    if (!prep.empty()) summary += "\n" + prep;
+  }
   std::string last;
   for (const std::string& u : {receptorUrl(), ligandUrl()}) {
     auto n = p_notes.find(u);

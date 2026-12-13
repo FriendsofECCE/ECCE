@@ -1,0 +1,94 @@
+You are reviewing a branch of ECCE (FriendsofECCE/ECCE), a legacy C++/wxWidgets + Python 3 computational chemistry desktop application being modernised. Your current directory is a git worktree with the branch checked out (detached). REVIEW ONLY: do not edit, create or delete any file, do not commit, do not push, do not build.
+
+Steps:
+1. Read CLAUDE.md (repo root).
+2. Run `git diff $(git merge-base HEAD origin/main) HEAD` and `git log --oneline $(git merge-base HEAD origin/main)..HEAD` to see the change.
+3. For every changed file, run `grep -rl '<file or directory name>' docs/claude` and read the hits: they record silent failures not visible in the code.
+4. Read the surrounding code of each change, and its callers, to check it.
+
+Report only your top 5 to 10 findings, ranked by severity (most severe first), not everything. For each: file:line, what is wrong, a concrete scenario (input/state -> wrong result), and severity (bug / risk / nit). Look for: correctness bugs, missed callers or sibling code that needs the same change, tests that would pass without the fix (vacuous assertions), stale docs (help pages, docs/AGENTS.md), comments that tell history instead of why, and breaks of the central-server deployment mode. Say explicitly if you found nothing serious. Do not pad the list; uncertain findings are fine if marked as uncertain.
+
+BRANCH UNDER REVIEW:
+wip/1432-polyhedra, FOURTH ROUND after the fixes in bc405de52 (issue #1432: coordination polyhedra). The third round's findings are below. Check each is really fixed, and look for new problems the fixes introduced: the least-squares near-planar test, the int64 orientation on a scale/2^18 grid (check the static_assert bound really holds for the largest coordinates and cut-offs accepted), the per-axis pruning, SelectCmd comparing selection contents, the transparency mode restore, and the polyscene traversal hook. Report only real defects; say so plainly if nothing serious is left.
+
+THIRD-ROUND FINDINGS:
+The patch has a reproducible near-planar hull error, a missed selection-refresh path, and ignored transparency preferences. Its GUI tests also cannot detect detached rendering geometry.
+
+Full review comments:
+
+- [P2] Detect near-planarity independently of individual hull facets — /home/andy/cx/rev-90/src/util/chemutil/ConvexHull.C:225-229
+  A radius-2 regular pentagon with vertex heights `{.010,-.006,.012,-.012,-.011}` reproduces an invalid result: `faces()` returns four faces, and the unchanged test helper reports `a face turned inward`. Although every point lies within 0.012 Å of z=0, none of the tested facet planes identifies the shell as planar, and subsequent merging produces inward geometry. Use a stable fitted plane for near-planar shells and add this regression, preserving the documented [outward-hull invariant](docs/claude/wx-viewer/coordination-polyhedra-1432.md#L43-L48).
+
+- [P2] Refresh selection polyhedra after silent selection commands — /home/andy/cx/rev-90/src/apps/builder/Builder.C:3584-3586
+  With centres set to `selection`, Invert Selection leaves the old polyhedra displayed when exactly half the atoms and bonds were selected. `SelectCmd::execute()` detects changes only through selection counts, so this case publishes no event and returns false; consequently, `Builder::execute()` also skips `touchLattice()`. The visible selection changes through its final `setSelection()`, but this refresh never runs. Refresh polyhedra alongside that selection update, or make `SelectCmd` compare selection contents. The existing [command-update exception](docs/claude/wx-viewer/highlight-is-not-the-drawn-selection-1359.md#L21-L23) identifies this separate path.
+
+- [P2] Load transparency preferences before enabling polyhedra blending — /home/andy/cx/rev-90/src/wxviz/viewer/SGViewer.C:278-280
+  In a fresh hardware-backed viewer, enabling polyhedra ignores `QuickTransparency` and `ECCE_QUICK_TRANSPARENCY=1` unless an orbital/isosurface panel previously called `setTransparencyType()`. This new entry point bypasses the preference loading above it, leaving `p_quickTransp=false`, so `applyTransparency()` enables six-pass depth peeling despite quick mode being requested. Factor the [preference initialization](docs/claude/wx-viewer/coin-sorted-layers-blend-is-the-default-lobe-transparency.md#L35-L38) into both entry points without overwriting the current transparency request.
+
+- [P2] Verify scene geometry rather than polyhedra bookkeeping — /home/andy/cx/rev-90/tests/apps/polyhedra_test.py:303-309
+  These assertions claim that the drawn polyhedron moves, but inspect only `p_entries`, whose counts and mean distance are calculated independently of the attached Inventor geometry. Removing `sep->addChild(shape)` would leave these reports unchanged, and the GUI cases contain no rendered-image assertions; optional photographs are not checked either. Add a scene traversal checking attached geometry and coordinates, or an on/off pixel comparison, and demonstrate failure with the geometry detached. This is the silent-rendering failure explicitly covered by [AGENTS.md](AGENTS.md#L18-L21).
+=====AGY
+### Review of `wip/1432-polyhedra` — Third Round (`ca90e442c`)
+
+**Second-round findings check:**
+- **Fixed cleanly:** exact integer orientation in `ConvexHull::triangulate` (rotated/6-decimal/1e-9 coplanar shells no longer tear), non-convex merged-face splitting (boomerang quad and 10k near-spherical shells pass), `ceil(cut / height[k] + 0.5)` range rounding, `SGContainerManager::updatePolyhedra()` rebuilding every scene graph on settings changes (including `setContext` back to an already-loaded calculation), `DisplayPanel::applyReset()` broadcasting `PolyhedraChanged`, single-tab preservation of red invalid cut-offs on focus-out, and `srtio3-tisr` restoring `Sr=3.0` before `--png` capture.
+- **Partially fixed / regressions introduced:** the sliver-merge bypass in `ConvexHull::faces` can drop exterior hull vertices and invert faces, the new transparency path ignores `QuickTransparency` and leaves hardware GL on 6-pass peeling after polyhedra are turned off, the image search still freezes on anisotropic tiny cells with distant atoms, cross-tab Reset does not clear another tab's red cut-off flag, and `__int128` limits portability. Central-server deployment mode and Coin node ownership remain clean.
+
+---
+
+#### 1. `[bug]` `ConvexHull::faces` sliver-merge bypass swallows perpendicular/back-facing narrow triangles up to `0.02` Å wide, dropping exterior vertices and inverting faces
+- **Where:** [ConvexHull.C:271-277](file:///home/andy/agy/rev-1432/src/util/chemutil/ConvexHull.C#L271-L277)
+- **What is wrong:** `bool coplanar = g.area < 0.5 * tol * longest || dot(g.n, s.n) > 0.9;` bypasses the normal check for any triangle whose altitude is `< tol` (`0.02` Å) — ~4000× larger than the snapping grid (`scale / 2^20`) it was meant for — without even checking `dot(g.n, s.n) > 0`. Because any neighbor sharing an edge with `members` and having altitude `< tol` automatically has its third vertex within `tol` of `s`'s plane, `grow()` swallows perpendicular (`dot = 0`) and back-facing (`dot < 0`) narrow triangles.
+- **Concrete scenario:**
+  - On a 9-point square pyramid with a 0.015 Å rim (`(±2,0,0), (0,±2,0), (±2,0,0.015), (0,±2,0.015), (0,0,2.0)`), the base swallows all 8 vertical side-wall triangles (`dot = 0`, height `0.015 < 0.02`), turning vertices `0..3` into interior vertices so `outline()` drops all 4 bottom vertices completely.
+  - With the apex at `(0,0,0.03)` (`0.03 > tol`, so the flat check at [ConvexHull.C:225-235](file:///home/andy/agy/rev-1432/src/util/chemutil/ConvexHull.C#L225-L235) does not trigger), the swallowed bottom face `[4, 7, 6, 5]` sits at `z = 0.015` facing `-z` — above the centroid (`z = 0.010`), giving `s = -0.08 < 0` (an inward-facing collapsed hull that fails `convexhull_test`'s own `closed()` check; also reproduced on 2/5000 random thin puckered prisms).
+  - Restrict the normal-less bypass to true snapping-scale slivers (e.g. a small multiple of `scale / (1 << 20)`) rather than `tol`.
+
+---
+
+#### 2. `[bug]` `SGViewer::setBlendInsteadOfStipple` ignores `QuickTransparency` / `FallbackCallback`, and turning polyhedra off leaves hardware GL stuck in 6-pass `SORTED_LAYERS_BLEND`
+- **Where:** [SGViewer.C:260-281](file:///home/andy/agy/rev-1432/src/wxviz/viewer/SGViewer.C#L260-L281), [SoWxRenderArea.C:642-689](file:///home/andy/agy/rev-1432/src/inv/wxinv/SoWxRenderArea.C#L642-L689), [SoWxRenderArea.C:1236-1243](file:///home/andy/agy/rev-1432/src/inv/wxinv/SoWxRenderArea.C#L1236-L1243), [SoWxRenderArea.C:1670-1681](file:///home/andy/agy/rev-1432/src/inv/wxinv/SoWxRenderArea.C#L1670-L1681), [BuilderDisplayHooks.C:137-140](file:///home/andy/agy/rev-1432/src/apps/builder/BuilderDisplayHooks.C#L137-L140)
+- **What is wrong:**
+  1. `SGViewer::setBlendInsteadOfStipple()` forwards straight to `p_renderArea->setBlendInsteadOfStipple(on)` without reading `PrefLabels::QUICKTRANSPARENCY` / `ECCE_QUICK_TRANSPARENCY` or registering `transparencyFallbackCB` (unlike `SGViewer::setTransparencyType()`).
+  2. `SoWxRenderArea::constructorCommon()` sets the Coin render action directly to 1-pass `SCREEN_DOOR` (`:1670`) while initializing `p_requestedTransp = SCREEN_DOOR` (`:1672`) without running `applyTransparency()`. Toggling polyhedra ON calls `applyTransparency()` and switches the render action to 6-pass `SORTED_LAYERS_BLEND` (+ per-frame `glFinish()`). Toggling polyhedra OFF (or Reset) calls `applyTransparency()` again with `p_requestedTransp == SCREEN_DOOR`, which stays on 6-pass `SORTED_LAYERS_BLEND` instead of returning to the initial 1-pass `SCREEN_DOOR`.
+- **Concrete scenario:**
+  - Enable **Preferences > General > 3D viewer > Quick Transparency** (or `ECCE_QUICK_TRANSPARENCY=1`) and open a Builder without first opening an MO/Cube panel. Turn polyhedra ON: `p_quickTransp` is still `false`, so hardware GL runs 6-pass depth peeling instead of `SORTED_OBJECT_BLEND`; if a large scene exceeds 100 ms, `timeFrame()` falls back without showing `"Large scene: quick transparency"` in the status bar because `p_fallbackCB` is `NULL`.
+  - With Quick Transparency OFF, toggle polyhedra ON then OFF (or Reset): every subsequent redraw of an opaque scene remains in 6-pass `SORTED_LAYERS_BLEND` + `glFinish()` until a property panel requests another transparency type.
+
+---
+
+#### 3. `[bug]` Periodic image search has no per-axis distance pruning, so anisotropic tiny cells with a distant atom still freeze
+- **Where:** [CoordPolyhedra.C:283-309](file:///home/andy/agy/rev-1432/src/viz/nodes/CoordPolyhedra.C#L283-L309)
+- **What is wrong:** The early exit `(int)pts.size() <= MAX_LIGANDS` bounds isotropic tiny cells (such as `tiny.cif`), but the outer loop iterates over atoms `j = 0..n-1` and walks the entire `[-range[0]..range[0]] × [-range[1]..range[1]] × [-range[2]..range[2]]` box for each `j` without checking whether atom `j`'s reduced offset along each axis can even reach `cut` (`|f_k + shift| * height[k] <= cut`).
+- **Concrete scenario:** A 2-atom periodic cell with `a = 0.001` Å, `b = 0.001` Å, `c = 30.0` Å (`vol = 3e-5 >> 1e-9`), atom 0 (`O`) at `(0, 0, 15.0)` and atom 1 (`Ti`) at `(0, 0, 0.0)`, with `Ti=10`: `range = [10001, 10001, 1]`. For centre `i = 1`, atom `j = 0` has `|e[2]| >= 15 > 10` for every `(a, b, c)`, so `pts.size()` stays `0` through all `20003 × 20003 × 3 = 1.2 × 10⁹` iterations before `j = 1` is ever reached, freezing the GUI thread (at `a = b = 0.01`, it still wastes 12M iterations per distant atom). Pruning each `(j, k)` by `|f_k + shift| * height[k] <= cut` skips atom `j = 0` in O(1).
+
+---
+
+#### 4. `[bug]` Cross-tab Reset (or valid cut-off edit in another tab) leaves a red invalid cut-off stuck in other tabs' Display panels
+- **Where:** [DisplayPanel.C:426-442](file:///home/andy/agy/rev-1432/src/apps/builder/DisplayPanel.C#L426-L442), [DisplayPanel.C:462-472](file:///home/andy/agy/rev-1432/src/apps/builder/DisplayPanel.C#L462-L472), [DisplayPanel.C:225-238](file:///home/andy/agy/rev-1432/src/apps/builder/DisplayPanel.C#L225-L238)
+- **What is wrong:** `p_cutoffsBad` is cleared only in the initiating tab's `applyReset()` (`:468`). When `PolyhedraChanged` reaches other open tabs, `syncPolyhedra()` checks `if (focus != p_polyCutoffs && !p_cutoffsBad)` (`:437`) and refuses to replace the field or reset its foreground colour.
+- **Concrete scenario:** With Builder/Viewer tabs A and B open, enter `Ti=abc` in Tab B's **Cut-offs (Å)** field and click away (Tab B sets `p_cutoffsBad = true`, red `"Ti=abc"`). Switch to Tab A and click **Reset to defaults** (or enter a valid cut-off `Sr=3.0`). Tab B keeps displaying red `"Ti=abc"` despite the global reset/update; subsequently focusing and leaving Tab B's **Centres** box also re-runs `applyPolyhedra()` on `wxEVT_KILL_FOCUS` (`:236`) because `cut != cutoffs`.
+
+---
+
+#### 5. `[bug]` MD trajectory playback (`TrajectoryPanel::ReadStep`) moves atoms via `frag->touch()` without rebuilding polyhedra
+- **Where:** [TrajectoryPanel.C:892-908](file:///home/andy/agy/rev-1432/src/apps/builder/TrajectoryPanel.C#L892-L908), [TrajectoryReaderXyz.C:91,133-163](file:///home/andy/agy/rev-1432/src/wxviz/viztools/TrajectoryReaderXyz.C#L133-L163)
+- **What is wrong:** Like `TwoDMoveCmd`, `TrajectoryPanel::ReadStep` bypasses `sg.touchChemDisplay()` whenever `p_reader->readStep(...)` returns `false` (which `TrajectoryReaderXyz::readStep` does on every frame with the same atom count) and `recomputeBonds` is off (the default), calling only `frag->touch()` (`:904`). `help/src/viewer-panels.md:194` states that polyhedra follow every change of the atoms.
+- **Concrete scenario:** Open a multi-frame XYZ trajectory with coordination polyhedra enabled (Recompute Bonds unchecked) and step or play through frames: the atoms move while the polyhedra stay frozen at the initial frame.
+
+---
+
+#### 6. `[risk]` `__int128` in `ConvexHull.C` breaks 32-bit GCC/Clang and MSVC builds when `int64_t` suffices
+- **Where:** [ConvexHull.C:75-83](file:///home/andy/agy/rev-1432/src/util/chemutil/ConvexHull.C#L75-L83), [ConvexHull.C:96](file:///home/andy/agy/rev-1432/src/util/chemutil/ConvexHull.C#L96)
+- **What is wrong:** `orient()` uses `__int128`, the only non-standard 128-bit integer use in the codebase. ECCE's current Linux/macOS/MSYS2-MinGW64 64-bit builds accept it, so it does not break current CI, but `__int128` does not exist on 32-bit GCC/Clang targets (e.g. Debian `i386`/`armhf`) or MSVC, and warns under `-Wpedantic`.
+- **Concrete scenario:** Compiling `ecceutil` on 32-bit Linux (`armhf`/`i386`) or MSVC fails on `__int128`. Snapping to `scale / (1 << 18)` (still `3.8e-6 * scale`, >500× finer than `tol = 0.02` Å) bounds each difference to `≤ 2^19` and the 3×3 determinant intermediate sum to `≤ 6 × (2^19)^3 = 8.6 × 10^17 < INT64_MAX`, making `orient()` exact in portable `int64_t`.
+
+---
+
+#### 7. `[nit]` Stale knowledge-bundle docs and minor history-in-comments
+- **Where:**
+  - [coordination-polyhedra-1432.md:34,52,69-72](file:///home/andy/agy/rev-1432/docs/claude/wx-viewer/coordination-polyhedra-1432.md#L34-L72): line 34 still says `floor(cut/height + 1/2)`, contradicting line 52 (`Range uses ceil, not floor`); lines 69–72 omit the new Builder-script `display <form>` / `display info` hooks and the two new ctests (`apps_polyhedra_tiny_cell`, `apps_polyhedra_contexts`).
+  - [two-script-languages-display-and-zoom-1361.md:3,10-13](file:///home/andy/agy/rev-1432/docs/claude/wx-viewer/two-script-languages-display-and-zoom-1361.md#L3-L13): still states `display` is scene-only and fails as unknown in `ECCE_BUILDER_SCRIPT`, which [BuilderScript.C:2778-2790](file:///home/andy/agy/rev-1432/src/apps/builder/BuilderScript.C#L2778-L2790) changed (note also `display open` still exists only in `ECCE_VIEWER_SCENE`'s `Builder::displayCommand`, not `DisplayPanel::script`, which [docs/AGENTS.md:94-95](file:///home/andy/agy/rev-1432/docs/AGENTS.md#L94-L95) does not distinguish).
+  - [convexhull_test.C:127,234,263](file:///home/andy/agy/rev-1432/tests/util/convexhull_test.C#L127-L263): comments cite history/provenance (`(review case)`, `agy's boomerang quad`, `not the brute force's minutes`) rather than pure "why" per [CLAUDE.md:22-26](file:///home/andy/agy/rev-1432/CLAUDE.md#L22-L26).
+
+Gemini Models	Weekly Limit Remaining	7%	2026-12-13T09:41:13Z
