@@ -1589,6 +1589,16 @@ the contents of a periodic cell, with the Powder sources and 2θ curve exports.
 **Other analysis from the command line** (thermochemistry, RMSD, bands,
 MD analysis, orbital composition, Morse fits): see "Other command-line tools".
 
+## Installing or upgrading ECCE with apt
+
+On Debian 13 or Ubuntu 24.04 the latest release is in a signed apt repository
+(FriendsofECCE/apt; `trixie` or `noble`; key fingerprint
+`B9B40271567E5725AF99E3A17A53973904214C3E`). Set it up as in README.md
+("Install with apt"), then `sudo apt update && sudo apt install ecce-client`
+(and/or `ecce-server`); `sudo apt install --only-upgrade ecce-client ecce-server`
+upgrades. Only the latest release is kept there, so a specific older version
+must come from the GitHub release page.
+
 ## Compute machines and HPC
 
 A calculation runs on a **machine** registered in ECCE. `localhost` is
