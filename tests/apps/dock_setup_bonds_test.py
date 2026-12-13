@@ -35,6 +35,19 @@ META = os.path.join(REPO, "tools", "screenshots", "data", "project.ecce-meta")
 failures = []
 
 
+def storedBytes(folder):
+    """How much the data server holds under `folder` -- the structure is by
+    far the largest part of it, and it arrives after Create has answered."""
+    total = 0
+    for dirpath, _dirs, names in os.walk(folder):
+        for name in names:
+            try:
+                total += os.path.getsize(os.path.join(dirpath, name))
+            except OSError:
+                pass
+    return total
+
+
 def check(ok, what, detail=""):
     say("  %s %s" % ("ok  " if ok else "FAIL", what))
     if not ok:
@@ -129,6 +142,17 @@ def main():
                         "answer ok"):
                 if not step(one):
                     break
+            #  Create answers before the structure is written, and the
+            #  Organizer is killed below: too short a wait here stores a
+            #  calculation with no structure in it, which the Builder then
+            #  opens as an empty frame.
+            size = 0
+            for _ in range(120):
+                size = storedBytes(project)
+                if size > 50000:
+                    break
+                time.sleep(1)
+            say("    project holds %d bytes after %ds" % (size, _ + 1))
             time.sleep(5)
         finally:
             if proc.poll() is None:
@@ -152,20 +176,6 @@ def main():
         if not check(os.path.isdir(calc), "Create made the docking calculation",
                      orglog):
             return 1
-        #  Create returns before the structure is on disk, and the Builder
-        #  opened too early draws an empty frame (bonds=0) -- which reads as
-        #  the #1419 regression this test is about.  Wait for the stored
-        #  structure to stop growing instead of guessing a delay.
-        size, stable = -1, 0
-        for _ in range(60):
-            now = sum(os.path.getsize(os.path.join(dp, f))
-                      for dp, _dn, fn in os.walk(calc) for f in fn)
-            stable = stable + 1 if now == size and now > 0 else 0
-            size = now
-            if stable >= 3:
-                break
-            time.sleep(1)
-        say("    stored calculation: %d bytes after %ds" % (size, _ + 1))
 
         #  allowUnknown: the bond count of the structure comes from `bondlen`,
         #  which every build has, so an older Builder without `drawnbonds`
@@ -205,6 +215,11 @@ def main():
         check(addh is not None, "Add Hydrogens ran on the stored receptor",
               out[-800:])
         if addh:
+            #  nubs=0 on an empty structure says nothing: there must be a
+            #  structure with hydrogens in it before the count means anything.
+            check(int(addh.group(1)) > 3000,
+                  "Add Hydrogens had a structure to work on (h=%s)"
+                  % addh.group(1), out[-800:])
             check(int(addh.group(3)) == 0,
                   "Add Hydrogens leaves no open bond on the stored receptor "
                   "(#1443): got %s, in %s"
