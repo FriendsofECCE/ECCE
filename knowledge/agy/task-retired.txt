@@ -1,4 +1,0 @@
-Port the Perl scripts of the retired codes to Python, following how the Gaussian-16, ORCA and NWChem .expt drivers and ai.* input generators were ported:
-- scripts/parsers/GAMESS-UK.expt, Gaussian-94.expt, Gaussian-98.expt, Gaussian-03.expt, Gaussian-09.expt
-- scripts/parsers/ai.gamess-uk, ai.gauss98, ai.gauss03, ai.gauss09
-Retired codes get no new features: this is a straight port only. Where the tree has no real output or input for a code, use crafted parity inputs, as the earlier ports did (see the parsers_retired_bytes test).
