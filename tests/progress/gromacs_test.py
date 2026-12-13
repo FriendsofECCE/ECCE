@@ -69,7 +69,7 @@ def run(cmd, cwd, out=None, err=None):
 
 def monitor(work, parse, second, name):
     results = os.path.join(work, name + ".msg")
-    cmd = ["perl", MONITOR, "-commType", "stdio", "-monitoringMode", "post",
+    cmd = [sys.executable, MONITOR, "-commType", "stdio", "-monitoringMode", "post",
            "-jobOutputFile", parse, "-jobOutputFile2", second,
            "-parseDescriptorFile", DESC, "-parseTypes", "ALL",
            "-outputFile", results, "-calcName", "p",
@@ -103,8 +103,8 @@ def history(snapshot, stage):
 
 def main():
     gmx, mpi = gmx_command()
-    if not gmx or not shutil.which("perl") or (mpi and not shutil.which("mpirun")):
-        print("SKIP: needs gmx, perl (and mpirun for gmx_mpi)")
+    if not gmx or (mpi and not shutil.which("mpirun")):
+        print("SKIP: needs gmx (and mpirun for gmx_mpi)")
         return 77
     work = tempfile.mkdtemp(prefix="ecce-gmxprogress-")
     try:

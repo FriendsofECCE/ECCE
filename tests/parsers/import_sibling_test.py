@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as work:
     os.symlink(EX + "ammonia.out", os.path.join(work, "ammonia.out"))
     res = os.path.join(work, "x.res")
     subprocess.run(
-        ["perl", os.path.join(ROOT, "scripts", "eccejobmonitor"),
+        [sys.executable, os.path.join(ROOT, "scripts", "eccejobmonitor"),
          "-commType", "stdio", "-monitoringMode", "post",
          "-jobOutputFile", "ammonia.out", "-parseDescriptorFile",
          os.path.join(ROOT, "scripts", "parsers", "mopac.desc"),

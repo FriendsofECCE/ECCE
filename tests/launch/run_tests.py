@@ -199,9 +199,9 @@ def monitorStdin():
 
 
 #  pids of the remote monitors; the script is sh so the login shell may be csh.
-MONITOR_PIDS = "pgrep -f '^perl eccejobmonitor'; true"
+MONITOR_PIDS = "pgrep -f '^python3 eccejobmonitor'; true"
 
-REMOTE_MONITOR = ("for p in $(pgrep -f '^perl eccejobmonitor'); do "
+REMOTE_MONITOR = ("for p in $(pgrep -f '^python3 eccejobmonitor'); do "
                   "echo \"$p $(readlink /proc/$p/fd/0 2>/dev/null || "
                   "lsof -a -p $p -d 0 -Fn 2>/dev/null | sed -n 's/^n//p')\"; done")
 
@@ -209,7 +209,7 @@ REMOTE_MONITOR = ("for p in $(pgrep -f '^perl eccejobmonitor'); do "
 #  of the monitor whose command name is sshd*, which is the user's own
 #  process after privilege separation.
 DROP_SESSION = (
-    "p=$(pgrep -f '^perl eccejobmonitor' | head -1); "
+    "p=$(pgrep -f '^python3 eccejobmonitor' | head -1); "
     "while [ -n \"$p\" ] && [ \"$p\" != 1 ]; do "
     "c=$(cat /proc/$p/comm); "
     "case $c in sshd*) kill -9 $p; echo \"killed $p $c\"; exit 0;; esac; "
@@ -445,7 +445,7 @@ class Suite(object):
             left = self.monitorPids()
             self.check(not left, "no eccejobmonitor left over from the "
                        "previous run%s" % (" (pids %s)" % left if left else ""))
-            self.sshRun("pkill -9 -f '^perl eccejobmonitor'; "
+            self.sshRun("pkill -9 -f '^python3 eccejobmonitor'; "
                         "pkill -f mopac-slow; true")
             self.setMopacDelay(150 if kills else 45 if outage else 30 if drop or self.args.hold else 12)
             if os.path.exists(self.stubLog()):
@@ -1222,7 +1222,7 @@ def main():
             suite.check(inBuild, "ran while the job was alive: %s" % path)
     finally:
         if suite.remote():
-            suite.sshRun("pkill -9 -f '^perl eccejobmonitor'; "
+            suite.sshRun("pkill -9 -f '^python3 eccejobmonitor'; "
                          "pkill -f mopac-slow; true")
         if not args.keep:
             suite.services(False)
