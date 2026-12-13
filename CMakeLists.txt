@@ -2344,15 +2344,17 @@ if(ECCE_SPLIT_PACKAGES)
   # A client on the SAME machine as a server benefits from it (the
   # default "everything on one box" case this project still ships), but
   # a client of an already-central server (#167/#138 -- the teaching
-  # deployment) has no use for a local data server or broker at all, so
-  # this is Recommends, not Depends, matching the design brief.
+  # deployment) has no use for a local data server or broker at all, and
+  # local mode needs neither, so ecce-server and nwchem are only Suggests:
+  # apt installs Recommends by default, and those two pulled in Apache and
+  # MPI for every client.
   # autodock-vina: Debian's Vina 1.2.x, /usr/bin/vina, which the first-start
   # registration finds on PATH; docking is optional, so not a Depends (#455).
   # openbabel: without /usr/bin/obabel the Builder and the docking set-up read
   # only the formats ECCE reads itself, and a V3000 molfile fails outright
   # (#1343); the client works without it, so Recommends.
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "ecce-server, nwchem, openssh-client, autodock-vina, openbabel")
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "www-browser")
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client, autodock-vina, openbabel")
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, www-browser")
   # Lets dpkg upgrade a monolithic 8.x "ecce" straight into ecce-client:
   # without this, installing ecce-client while the old ecce package still
   # owns e.g. /opt/ecce/bin/organizer is a file-already-owned conflict,
