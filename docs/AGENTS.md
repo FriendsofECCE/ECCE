@@ -281,8 +281,8 @@ ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
 `ai_orca_test.py --capture-perl DIR --golden FILE` captures original Perl
 without overwriting the checked-in answer when FILE is supplied; `--artifacts
 DIR` retains all bytes. `parsers_ai_cpfrag` checks `cpfrag.py` fragment plans
-and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names the original
-`cpfrag.pl`. Keep `cpfrag.pl` for the generators still using Perl.
+and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names an original
+`cpfrag.pl`.
 
 GROMACS and CP2K parity is registered as `parsers_ai_gromacs` and
 `parsers_ai_cp2k`. Run `ctest --test-dir build-cmake -R
@@ -1301,6 +1301,11 @@ to the split question. Create keeps them all. Test `apps_dock_setup_open`.
 and `BoxAuto` is on, `ai.vina` prints `ai.vina warning [BoxAuto]: the search box
 has not been placed...`, shown in Verify. The Builder's Docking Box Around
 Selection sets it to 0. Not a gate; `vina.launchpp` still checks at Launch.
+The box keys and the ligand are carried into the editor whatever state it
+opens in, so a box placed in the Builder on a saved calculation is still
+there when the editor opens to save it (#1410); an open Runtype Details
+panel is rebuilt on the new values and the Notes row is rewritten. The
+editor's `guivalue <key>` prints what it holds, which is the check.
 Both say why the ligand is parked beside the receptor: set aside on purpose
 so the structures do not overlap, its present position meaningless, and Vina
 searching for it inside the box once one is placed (#1420).
@@ -1484,7 +1489,12 @@ decide as in `ai.vina` (waters and ions skipped, largest non-polymer); only
 without the input, or if its atoms differ from the poses', the element and
 size rules apply, and the Builder's stderr then carries `[panel] Poses
 ligand: no residues for the split ...` with the reason. `poses ligand` returns
-`atoms=<range> route=<stored field|residue-aware split|fallback (...)>`.
+`atoms=<range> route=<stored field|stored deck|residue-aware split|fallback (...)>`.
+With no Ligand atoms field the run's own deck decides: `#| LIGAND_ATOMS=` in
+PRIMARY_INPUT, route `stored deck` (#1409); only a calculation with neither
+falls back to the split, and the note under the table then says so
+("Ligand: guessed from the poses, not taken from the run"). Test
+`tests/apps/poses_ligand_deck_test.py` (`apps_poses_ligand_deck`).
 
 **Diffraction.** Properties > Diffraction and scattering > Diffraction opens a docked Builder
 pane (`fibre-diffraction`); Tools > Diffraction opens a standalone window.
@@ -2569,3 +2579,13 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 `ECCE_AUFBAU_ONLY=<atom>` in `tests/apps/modiagram_aufbau_test.py` now
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.
+
+## The Vina scripts are Python (#868)
+
+`scripts/parsers/ai.vina`, `dock.poses` and `vina.launchpp` are Python 3
+(stdlib only, element table from `pertab.py`); nothing in the docking path
+needs Perl at runtime.  `ai.vina` is built on `ai_common.Generator` like the
+other input generators.  Parity with the Perl they replace is held by
+`parsers_ai_inputs` (24 `vina/*` cases: every deck, side file, stdout, stderr
+and exit code) and `parsers_vina_port` (17 cases for the two helpers, run
+against the originals kept in `tests/parsers/perl/` whenever perl is there).

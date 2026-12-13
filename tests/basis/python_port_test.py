@@ -9,11 +9,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
 PARSERS = Path(os.environ.get('ECCE_TEST_PARSERS', str(HERE.parents[1] / 'scripts' / 'parsers')))
+PERL_DIR = HERE / 'perl'
 sys.path.insert(0, str(PARSERS))
 
 
@@ -47,20 +49,23 @@ def reader_agreement():
     refs = json.loads((HERE / 'python_port_reference.json').read_text())
     inputs = {((HERE / 'fixtures' / ref['fixture']).read_text() if ref['fixture']
                else ref.get('input', '')) for ref in refs}
-    for data in inputs:
-        legacy = subprocess.run(
-            ['perl', '-I', str(PARSERS), '-MJSON::PP', '-e',
-             'require "rdStandardGBS.pm"; print JSON::PP->new->encode(readStandardBS());'],
-            input=data.encode('latin1'), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            timeout=20)
-        if legacy.returncode or readStandardBS(io.StringIO(data)) != json.loads(legacy.stdout):
-            failures.append('shared reader disagrees with Perl for input %r' % data[:100])
+    compared = 0
+    if shutil.which('perl'):
+        for data in inputs:
+            legacy = subprocess.run(
+                ['perl', '-I', str(PERL_DIR), '-MJSON::PP', '-e',
+                 'require "rdStandardGBS.pm"; print JSON::PP->new->encode(readStandardBS());'],
+                input=data.encode('latin1'), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=20)
+            if legacy.returncode or readStandardBS(io.StringIO(data)) != json.loads(legacy.stdout):
+                failures.append('shared reader disagrees with Perl for input %r' % data[:100])
+            compared += 1
     legacy_names = dict(re.findall(
         r'\$NameToBasis\{"([^"]+)"\}\s*=\s*"([^"]+)"',
-        (PARSERS / 'wrORCAGBS.pm').read_text()))
+        (PERL_DIR / 'wrORCAGBS.pm').read_text()))
     if NameToBasis != legacy_names:
         failures.append('ORCA export name table disagrees with the Perl importer')
-    return failures, len(inputs) + 1
+    return failures, compared + 1
 
 
 def main():

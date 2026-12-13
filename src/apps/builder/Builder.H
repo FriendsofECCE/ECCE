@@ -843,6 +843,8 @@ class Builder: public BuilderGUI,
       bool isReadOnly(IPropCalculation *calc) const;
       bool isDirty(IPropCalculation *calc=NULL);
       void setDirty(const bool& val, IPropCalculation *calc=NULL);
+      /** Mark the current calculation modified and refresh Save. */
+      void markModified();
       bool isImport(IPropCalculation *calc=NULL);
       void setImport(const bool& val, IPropCalculation *calc=NULL);
 

@@ -18,6 +18,7 @@ public:
   virtual ~UnselectCmd();
 
   virtual bool execute();
+  bool changesStructure() const override { return false; }
   virtual void undo();
 
 protected:

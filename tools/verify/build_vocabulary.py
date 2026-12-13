@@ -47,8 +47,8 @@ OUT = os.path.join(ROOT, "data", "client", "config", "verify")
 SOURCES = {
     "Gaussian-16": ("ai.gauss16", "g16.tpl", "wrGaussian16GBS.py"),
     "Gaussian-09": ("ai.gauss09", "g09.tpl", "wrGaussian09GBS.py"),
-    "ORCA":        ("ai.orca",    "orca.tpl", "wrORCAGBS.pm"),
-    "NWChem":      ("ai.nwchem",  "nwch.tpl", "wrNWChemGBS.pm"),
+    "ORCA":        ("ai.orca",    "orca.tpl", "wrORCAGBS.py"),
+    "NWChem":      ("ai.nwchem",  "nwch.tpl", "wrNWChemGBS.py"),
     "MOPAC":       ("ai.mopac",   "mopac.tpl", None),
 }
 
