@@ -1939,9 +1939,12 @@ prepStatus=$?
         retval += self.t('awk \'/^#\\| END-FRAG/ {f=0} f {sub(/^#\\| ?/, ""); print} /^#\\| BEGIN-FRAG/ {f=1}\' @inFile@ > vina.frag\n')
         retval += 'fi\n'
         retval += self.t('awk \'/^#\\| (LIGAND_ATOMS|RECEPTOR_ATOMS|FLEXIBLE_AMIDES)=/ {sub(/^#\\| /, ""); print}\' @inFile@ > vina.ecceprep\n')
-        retval += "LIGAND_ATOMS=`sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep`\n"
-        retval += "RECEPTOR_ATOMS=`sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep`\n"
-        retval += "FLEXIBLE_AMIDES=`sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep`\n"
+        #  A hand-edited deck may repeat a key. The last one wins, as it does
+        #  in the editor's own reader and for Vina's box keys; without the
+        #  tail the variable would hold every line at once (#1446).
+        retval += "LIGAND_ATOMS=`sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep | tail -n 1`\n"
+        retval += "RECEPTOR_ATOMS=`sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep | tail -n 1`\n"
+        retval += "FLEXIBLE_AMIDES=`sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep | tail -n 1`\n"
         retval += 'flexopt=\n'
         retval += 'if [ "$FLEXIBLE_AMIDES" = 1 ]; then flexopt=--flexible-amides; fi\n'
 
