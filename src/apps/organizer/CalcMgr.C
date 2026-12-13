@@ -1014,8 +1014,13 @@ void CalcMgr::runTestCommand(const string& line)
         else {
           wxCommandEvent press(wxEVT_BUTTON, w->GetId());
           press.SetEventObject(w);
-          w->GetEventHandler()->ProcessEvent(press);
-          outcome = p_dockDlg->info();
+          //  The handler can run a modal file dialog, and the set-up dialog
+          //  can be gone by the time it returns, so nothing is dereferenced
+          //  afterwards without looking again.
+          const bool handled = w->GetEventHandler()->ProcessEvent(press);
+          if (!p_dockDlg) outcome = "the dialog closed during the click";
+          else if (!handled) outcome = "nothing handled the " + which + " button";
+          else outcome = p_dockDlg->info();
         }
       } else if (sub == "split") {
         p_dockDlg->testSplitAnswer(arg);

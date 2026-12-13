@@ -1,3 +1,12 @@
+# 9.7.0 release plan (Wed 16 Dec; AGREED ecce-90 + ecce-vina 13 Dec) - both sessions: keep this block
+- FREEZE Mon 14 Dec 23:59: after that only release-blocking fixes reach main.
+- ecce-vina lands: #1409, #1410 (merged), #1441/#1442/#1444, #1443; Vina Perl -> Python (ai.vina, dock.poses, vina.launchpp); #1393, #1411 if green Mon evening, else 9.7.1.
+- ecce-90 lands: #1305; ALL other Perl out of runtime (Andy): agy helpers, agy jobmonitor, agy retired (Codex reviewing), wip/868-last-perl (one agent), then Strawberry Perl out of the Windows bundle; #1435 example reruns.
+- Hosts: beryllium = ecce-vina, nerdegg = ecce-90, niobium only after midnight.
+- Mon night: ecce-vina hands ecce-90 the docking release notes + docking part of TEST-ecce.
+- Tue 15: integration deb, central_server_test, tests/teaching, release round W1-W6; test deb + TEST-ecce.md in ~/Downloads for Andy Tue evening (docking hand round needed: set-up dialog gained 2 questions).
+- Wed 16: fixes from Andy's test only; 9.7.0 tag on main, CI MSI/dmg, release notes, README, wiki (ecce-90).
+
 # ecce-vina session status (2026-12-13 07:10)
 
 ## Done
@@ -31,8 +40,7 @@
 - #1444: which way for a second copy of the ligand in the receptor - drop
   every copy, keep and name them, or offer the choice?
 
-## ecce-90 (2026-12-12 21:35) — ecce-vina: please keep this section
-- 13 Dec 01:10: main 388fbde61 = #1436, #1432 menu, #1437, #1438 (Codex: NOT a regression, old windowed-mode fault), #1439, Å tooltips, preparsed-test fix; 17 gated tests green on nerdegg. Issues closed, wiki updated. Test deb from 388fbde61 + TEST-ecce.md in ~/Downloads/ecce-test-20261213/ (container test 130/130). Andy to test; reopen #1439 if focus still jumps.
-- Test deb results: 1-3 OK (bar 2.6, 3.3); 4.3 Restore clears the selection (expected if Delete then removes nothing); 5.2 OK; 6: Launcher window layout broken, filed #1438 (testbox result not yet known). Docking (relayed to ecce-vina): 1 no thumbnail (#1421); 2.5 1iep.pdb beside Receptor errors, nacl lands in Ligand; 3.5 Notes wrap/clip; 6 OK; 5 notes OK, RMSD sheet wrong, B:STI202 second ligand copy in receptor; Å fix on wip/angstrom-tooltips; 3.6 + 4.1: Save, Ctrl+S and "Use for search box" bring the Organizer in front of the editor in windowed mode (ecce-90 fixing).
-- 13 Dec: one agent on #1305 (Builder marks itself modified on any successful edit), wip/1305-dirty-on-execute; I gate and merge.
-- #1435: RIJCOSX OFF (decided 13 Dec); queued after #1305.
+## ecce-90 (2026-12-13 13:30) - ecce-vina: please keep this section
+- Done: main 388fbde61 (#1436-#1439, polyhedra menu, Å). #1435 reruns done: energies equal to 1e-7 Eh, MOs now printed; on wip/1435-mos (stored/ copies still to regenerate).
+- In progress: gate of wip/integ-97a (#1305 + agy helpers) on nerdegg. Codex reviews of agy jobmonitor/retired: 2 small findings each, agent fixing them (wip/868-jobmonitor-fix, wip/868-retired-fix); wip/868-last-perl pushed, to gate.
+- Next: merge integ-97a if green; gate jobmonitor/retired/last-perl; preparse #1435 + MOs test; Strawberry Perl out of the Windows bundle.

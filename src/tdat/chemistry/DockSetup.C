@@ -87,32 +87,47 @@ std::string summaryLine(const std::string& rn, const Fragment* rec,
   return s;
 }
 
-static int waterResidues(const Fragment& f)
+//  PDB and the force fields each spell water their own way; SOL is what a
+//  GROMACS structure brings in.
+bool isWaterName(const std::string& name)
+{
+  const std::string nm = trimmed(name);
+  return nm == "HOH" || nm == "WAT" || nm == "DOD" || nm == "H2O" ||
+         nm == "SOL" || nm == "TIP" || nm == "TIP3" || nm == "TIP4" ||
+         nm == "TIP3P" || nm == "TIP4P" || nm == "SPC" || nm == "SPCE";
+}
+
+static int waterResidues(const Fragment& f, const std::set<int>& skip)
 {
   std::set<const Residue*> seen;
   int n = 0;
   for (int i = 0; i < f.numAtoms(); i++) {
+    if (skip.count(i)) continue;
     const Residue *r = f.atomRef(i)->getResidue();
     if (!r || !seen.insert(r).second) continue;
-    const std::string nm = trimmed(r->name());
-    if (nm == "HOH" || nm == "WAT" || nm == "DOD" || nm == "H2O") n++;
+    if (isWaterName(r->name())) n++;
   }
   return n;
 }
 
-static int hydrogens(const Fragment& f)
+//  Hydrogens that are not a water's own: a receptor of bare heavy atoms with
+//  crystal waters written as H2O still has no hydrogens where it matters.
+static int hydrogens(const Fragment& f, const std::set<int>& skip)
 {
   int n = 0;
-  for (int i = 0; i < f.numAtoms(); i++) if (f.atomRef(i)->atomicNumber() == 1) n++;
+  for (int i = 0; i < f.numAtoms(); i++) {
+    if (skip.count(i) || f.atomRef(i)->atomicNumber() != 1) continue;
+    const Residue *r = f.atomRef(i)->getResidue();
+    if (r && isWaterName(r->name())) continue;
+    n++;
+  }
   return n;
 }
 
-std::string preparationNote(const Fragment& receptor, const Fragment* ligand)
+static std::string note(int water, bool recH, bool ligH, bool haveLigand)
 {
-  const int water = waterResidues(receptor);
-  const bool recH = hydrogens(receptor) > 0;
-  const bool ligH = !ligand || hydrogens(*ligand) > 0;
   if (water == 0 && recH && ligH) return "";
+  (void)haveLigand;
   std::string s;
   if (water > 0)
     s = "The receptor keeps " + grouped(water) + " crystal water" +
@@ -132,6 +147,25 @@ std::string preparationNote(const Fragment& receptor, const Fragment* ligand)
        "Tools > Add Hydrogens -- in that order."
      : "  ECCE adds none: run Tools > Add Hydrogens in the Builder.";
   return s;
+}
+
+std::string preparationNote(const Fragment& receptor, const Fragment* ligand)
+{
+  const std::set<int> none;
+  return note(waterResidues(receptor, none), hydrogens(receptor, none) > 0,
+              !ligand || hydrogens(*ligand, none) > 0, ligand != 0);
+}
+
+std::string preparationNote(const Fragment& both, const std::vector<int>& ligandAtoms)
+{
+  std::set<int> lig(ligandAtoms.begin(), ligandAtoms.end());
+  std::set<int> rec;
+  int ligH = 0;
+  for (int i = 0; i < both.numAtoms(); i++)
+    if (lig.count(i) && both.atomRef(i)->atomicNumber() == 1) ligH++;
+  //  Waters belong to the receptor side whatever the ligand range says.
+  return note(waterResidues(both, lig), hydrogens(both, lig) > 0,
+              lig.empty() || ligH > 0, !lig.empty());
 }
 
 void ligandShift(const Fragment& f, int first, double d[3])

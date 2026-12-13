@@ -2587,6 +2587,10 @@ A crystal structure usually holds the ligand in every chain.  After the
 protein-and-ligand question, set-up asks whether the other copies are taken
 out of the receptor; removing them is the recommended default, since a copy
 left behind is reported as a contacting residue and fills a second copy of
-the site.  Script hook: `docksetup copies yes|no` (before the Open File...
+the site.  The question is asked only when the ligand is a single residue of
+its own kind (LigandSelect::RES_OTHER) and a copy is a whole residue of the
+same name and size: a free amino acid, a glycan or an ion says nothing about
+the copies, and removing every residue of that name would cut the receptor
+apart.  Script hook: `docksetup copies yes|no` (before the Open File...
 that triggers the split), and `docksetup info` now ends with `ratoms=<n>`,
 the receptor's atom count.

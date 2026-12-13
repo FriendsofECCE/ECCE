@@ -44,12 +44,13 @@ def run(display):
     log = sym.scripted(display, "builder", "ECCE_BUILDER_SCRIPT",
                        ["wait 4000", "addhydrogens", "wait 8000", "quit"],
                        "file://" + PDB)
-    m = re.search(r"addhydrogens h=(\d+) nubs=(\d+) in(.*)", log)
+    m = re.search(r"addhydrogens h=(\d+) added=(\d+) nubs=(\d+) in(.*)", log)
     check(m is not None, "Add Hydrogens ran", run_tests._tail(log, 15))
     if not m:
         return
-    h, nubs, where = int(m.group(1)), int(m.group(2)), m.group(3).strip()
-    check(h > 3000, "it added the protein's hydrogens (%d)" % h,
+    h, added, nubs, where = (int(m.group(1)), int(m.group(2)),
+                             int(m.group(3)), m.group(4).strip())
+    check(added > 3000, "it added the protein's hydrogens (%d of %d)" % (added, h),
           run_tests._tail(log, 15))
     check(nubs == 0,
           "it leaves no open bond behind (%d, in %s)" % (nubs, where),

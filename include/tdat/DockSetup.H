@@ -4,6 +4,7 @@
 #define DOCKSETUP_HH
 
 #include <string>
+#include <vector>
 
 class Fragment;
 
@@ -32,6 +33,11 @@ std::string summaryLine(const std::string& receptorName, const Fragment* recepto
 /// that says so, empty when there is nothing to say.  ligand may be null (it
 /// is then not judged); whole is the receptor with the ligand already in it.
 std::string preparationNote(const Fragment& receptor, const Fragment* ligand);
+
+/// The same, for one structure holding both: ligandAtoms are the ligand's
+/// 0-based atoms (the deck's LIGAND_ATOMS).  Each side is judged on its own,
+/// or a hydrogen-bearing ligand hides a receptor that has none.
+std::string preparationNote(const Fragment& both, const std::vector<int>& ligandAtoms);
 
 /// The translation that puts atoms [first, n) of f just past the +x face of atoms
 /// [0, first) (5 A gap, centred in y and z).  The one placement rule: combine() and the

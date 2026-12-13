@@ -54,6 +54,20 @@ int main(int argc, char **argv)
   check(DockSetup::preparationNote(lig, 0).empty(),
         "a prepared structure gets no note");
 
+  //  One structure holding both, judged per side: a ligand with its hydrogens
+  //  must not speak for a receptor that has none (#1442).
+  {
+    int f0 = 0, c0 = 0;
+    Fragment *mix = DockSetup::combine(rec, lig, f0, c0);
+    std::vector<int> ligAtoms;
+    for (int i = f0; i < f0 + c0; i++) ligAtoms.push_back(i);
+    const std::string both = DockSetup::preparationNote(*mix, ligAtoms);
+    check(both.find("The receptor has no hydrogens") != std::string::npos &&
+          both.find("crystal water") != std::string::npos,
+          "the combined structure is still judged per side: " + both);
+    delete mix;
+  }
+
   int first = 0, count = 0;
   Fragment *both = DockSetup::combine(rec, lig, first, count);
   check(first == rec.numAtoms() && count == lig.numAtoms() &&

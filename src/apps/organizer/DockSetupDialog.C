@@ -356,9 +356,14 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
         ans = q.ShowModal();
       }
       if (ans == wxID_YES) {
+        //  The answer about the other copies belongs in the key: the same
+        //  file split the same way but answered differently is a different
+        //  receptor (#1444).
+        const std::string splitKey = key + "|split|" +
+            (p_copiesAnswer.empty() ? std::string("ask") : p_copiesAnswer);
         // The same file, split the same way, is already in the project.
         std::map<std::string, std::vector<std::string> >::iterator had =
-            p_byFile.find(key + "|split");
+            p_byFile.find(splitKey);
         if (had != p_byFile.end() && had->second.size() == 2) {
           fill(had->second[0], had->second[1]);
           refresh();
@@ -371,14 +376,22 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
         //  rather than decides (#1444).
         std::string receptorPdb = c.receptorPdb;
         if (!c.copies.empty() && !c.receptorPdbNoCopies.empty()) {
-          int drop = wxID_YES;
-          if (p_copiesAnswer == "no") drop = wxID_NO;
-          else if (p_copiesAnswer.empty()) {
+          //  Only "yes" and "no" are answers; anything else is the test
+          //  hook's mistake and must not quietly change the receptor.
+          int drop = p_copiesAnswer == "yes" ? wxID_YES : wxID_NO;
+          if (p_copiesAnswer.empty()) {
             wxString msg = wxString::Format(
                 _("The receptor still holds %d other cop%s of the same ligand:"),
                 (int)c.copies.size(), c.copies.size() == 1 ? "y" : "ies");
-            for (const std::string& w : c.copies)
-              msg += "\n    " + wxString::FromUTF8(w.c_str());
+            //  A capsid can hold dozens; the dialog has no scrollbar, so the
+            //  list is cut and counted rather than pushing the buttons off
+            //  the screen.
+            const size_t show = std::min<size_t>(c.copies.size(), 8);
+            for (size_t i = 0; i < show; i++)
+              msg += "\n    " + wxString::FromUTF8(c.copies[i].c_str());
+            if (show < c.copies.size())
+              msg += wxString::Format("\n    ... and %d more",
+                                      (int)(c.copies.size() - show));
             msg += "\n\n" + _("A copy left in the receptor is reported as a "
                                "contacting residue and fills a second copy of "
                                "the site.  Remove them (recommended)?");
@@ -409,8 +422,8 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
           return false;
         }
         p_storedUrls.push_back(lu);
-        p_byFile[key + "|split"].assign(1, ru);
-        p_byFile[key + "|split"].push_back(lu);
+        p_byFile[splitKey].assign(1, ru);
+        p_byFile[splitKey].push_back(lu);
         p_notes[ru] = altNote;
         fill(ru, lu);
         refresh();
@@ -446,8 +459,10 @@ std::string DockSetupDialog::info() const
   std::string ratoms = "-";
   if (!receptorUrl().empty()) {
     std::string rn, why;
-    std::unique_ptr<Fragment> f(Series::structure(receptorUrl(), "", rn, why));
-    if (f) ratoms = std::to_string(f->numAtoms());
+    try {
+      std::unique_ptr<Fragment> f(Series::structure(receptorUrl(), "", rn, why));
+      if (f) ratoms = std::to_string(f->numAtoms());
+    } catch (...) { ratoms = "?"; }
   }
   return "receptor=" + (r > 0 && r <= n ? p_items[r - 1].name : std::string("-")) +
          " ligand=" + (l > 0 && l <= n ? p_items[l - 1].name : std::string("-")) +

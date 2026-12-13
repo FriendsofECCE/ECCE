@@ -1425,26 +1425,35 @@ void Builder::runBuilderScript(const std::string& file)
         //  Tools > Add Hydrogens itself (templates, then geometry), not the
         //  nub-filling "cmd addh": what the menu does is what leaves open
         //  bonds behind on a crystal structure (#1443).
+        int before = 0;
+        if (SGFragment *f0 = getSG()->getFragment())
+          for (int i = 0; i < (int)f0->numAtoms(); i++)
+            if (f0->atomRef(i)->atomicNumber() == 1) before++;
         ViewerEvtHandler::addHydrogens(getFW());
-        if (SGFragment *f = getSG()->getFragment()) {
+        SGFragment *f = getSG()->getFragment();
+        if (f == 0) {
+          fprintf(stderr, "BUILDER: addhydrogens h=0 added=0 nubs=0 in -\n");
+        } else {
           int nub = 0, h = 0;
           string where;
           for (int i = 0; i < (int)f->numAtoms(); i++) {
             const string sym = f->atomRef(i)->atomicSymbol();
-            if (sym == "H") { h++; continue; }
+            if (f->atomRef(i)->atomicNumber() == 1) { h++; continue; }
             if (sym != "Nub") continue;
             nub++;
             //  Which residue each open bond is in: that is what says what
             //  Add Hydrogens could not finish.
             if (nub <= 12) {
               const Residue *r = f->atomRef(i)->getResidue();
-              where += " " + (r ? r->name() + ":" +
-                              std::to_string(f->atomRef(i)->residueNumber())
-                            : string("-"));
+              string nm = r ? r->name() : string("-");
+              while (!nm.empty() && nm.back() == ' ') nm.erase(nm.size() - 1);
+              while (!nm.empty() && nm.front() == ' ') nm.erase(nm.begin());
+              where += " " + nm + (r ? ":" +
+                  std::to_string(f->atomRef(i)->residueNumber()) : string());
             }
           }
-          fprintf(stderr, "BUILDER: addhydrogens h=%d nubs=%d in%s\n", h, nub,
-                  nub ? where.c_str() : " -");
+          fprintf(stderr, "BUILDER: addhydrogens h=%d added=%d nubs=%d in%s\n",
+                  h, h - before, nub, nub ? where.c_str() : " -");
         }
       } else if (w[0] == "element" && w.size() == 2) {
         //  The element chosen in the Build panel.

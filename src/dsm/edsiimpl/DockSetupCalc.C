@@ -7,12 +7,14 @@
 #include "dsm/ResourceType.H"
 #include "dsm/Series.H"
 #include "tdat/DockSetup.H"
+#include "tdat/LigandSelect.H"
 #include "tdat/Fragment.H"
 #include "tdat/GUIValues.H"
 #include "tdat/SpinMult.H"
 #include "dock/DockSplit.H"
 
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -96,19 +98,64 @@ Complex splitComplex(const std::string& pdbPath)
   if (lines.size() != atoms.size()) { c.why = "unreadable PDB records"; return c; }
   //  The chosen ligand's residue, and every other copy of it left among the
   //  receptor atoms (#1444).
-  const std::string ligRes = r.ligand.empty() ? std::string()
-                           : atoms[r.ligand.front()].resName;
+  std::string ligRes = r.ligand.empty() ? std::string()
+                     : atoms[r.ligand.front()].resName;
+  while (!ligRes.empty() && ligRes.back() == ' ') ligRes.erase(ligRes.size() - 1);
+  while (!ligRes.empty() && ligRes.front() == ' ') ligRes.erase(ligRes.begin());
+  //  Only a ligand that is one residue of its own kind is looked for again.
+  //  A polymer, water or ion name (a free TRP, a glycan, a chloride) says
+  //  nothing about the copies: removing every residue of that name would cut
+  //  the receptor apart, so the question is not asked at all then.
+  {
+    bool oneResidue = true;
+    for (size_t i = 1; i < r.ligand.size() && oneResidue; i++)
+      if (atoms[r.ligand[i]].resName != atoms[r.ligand.front()].resName ||
+          atoms[r.ligand[i]].resNum != atoms[r.ligand.front()].resNum ||
+          atoms[r.ligand[i]].chain != atoms[r.ligand.front()].chain)
+        oneResidue = false;
+    if (!oneResidue ||
+        LigandSelect::residueClass(ligRes) != LigandSelect::RES_OTHER)
+      ligRes.clear();
+  }
   std::set<std::string> copySeen;
   std::set<size_t> copyAtoms;
   if (!ligRes.empty()) {
+    //  A copy is a whole residue of the same name AND the same size as the
+    //  chosen ligand, gathered per residue.  The name alone is not enough:
+    //  MSE, and other modified residues, carry a HETATM name while sitting
+    //  inside a chain, and removing those would cut the protein apart.
+    std::map<std::string, std::vector<size_t> > byResidue;
     for (size_t i = 0; i < r.receptor.size(); i++) {
       const DockSplitAtom& a = atoms[r.receptor[i]];
       if (a.resName != ligRes) continue;
-      copyAtoms.insert(r.receptor[i]);
-      copySeen.insert(a.resName + " " + a.resNum + " " + a.chain);
+      byResidue[a.resNum + "|" + a.chain].push_back(r.receptor[i]);
+    }
+    //  The ligand's own residues, so a ligand spanning more than one residue
+    //  is measured against the size of one of them.
+    std::map<std::string, size_t> ligSizes;
+    for (size_t i = 0; i < r.ligand.size(); i++) {
+      const DockSplitAtom& a = atoms[r.ligand[i]];
+      ligSizes[a.resNum + "|" + a.chain]++;
+    }
+    size_t ligSize = 0;
+    for (std::map<std::string, size_t>::const_iterator it = ligSizes.begin();
+         it != ligSizes.end(); ++it)
+      if (it->second > ligSize) ligSize = it->second;
+    for (std::map<std::string, std::vector<size_t> >::const_iterator it =
+             byResidue.begin(); it != byResidue.end(); ++it) {
+      if (it->second.size() != ligSize) continue;
+      for (size_t k = 0; k < it->second.size(); k++) copyAtoms.insert(it->second[k]);
+      const DockSplitAtom& a = atoms[it->second.front()];
+      std::string label = ligRes + " " + a.resNum;
+      if (!a.chain.empty() && a.chain != " ") label += " " + a.chain;
+      //  Keyed by residue number so 201 comes before 1001, not after it.
+      copySeen.insert(std::string(8 - std::min<size_t>(8, a.resNum.size()), '0') +
+                      a.resNum + "\t" + label);
     }
   }
-  for (const std::string& s : copySeen) c.copies.push_back(s);
+  for (const std::string& s : copySeen)
+    c.copies.push_back(s.substr(s.find('\t') + 1));
+  if (copyAtoms.empty()) c.copies.clear();
   for (size_t i = 0; i < r.receptor.size(); i++) {
     if (copyAtoms.count(r.receptor[i])) continue;
     c.receptorPdbNoCopies += lines[r.receptor[i]] + "\n";

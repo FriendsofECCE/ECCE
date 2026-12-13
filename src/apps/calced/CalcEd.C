@@ -2865,10 +2865,17 @@ void CalcEd::addVinaBoxFinding(const string& deck, vector<VerifyFinding>& findin
 //  Crystal waters and absent hydrogens: facts about the structure, not the
 //  deck, and the student's to decide, so a warning and never a refusal
 //  (#1442).
-void CalcEd::addVinaPrepFinding(vector<VerifyFinding>& findings)
+void CalcEd::addVinaPrepFinding(const string& deck, vector<VerifyFinding>& findings)
 {
   if (!p_frag) return;
-  const string note = DockSetup::preparationNote(*p_frag, NULL);
+  //  The editor's structure holds receptor and ligand together, so the deck's
+  //  own ligand atoms say which is which; a ligand that has its hydrogens
+  //  would otherwise speak for a receptor that has none.
+  ResidueContacts::Box box;
+  vector<int> ligand;
+  int line = 0;
+  vinaDeckBox(deck, p_frag->numAtoms(), box, ligand, line);
+  const string note = DockSetup::preparationNote(*p_frag, ligand);
   if (note.empty()) return;
   VerifyFinding f;
   f.level = VerifyFinding::UNSURE;
@@ -2982,7 +2989,7 @@ bool CalcEd::verifyInput(vector<VerifyFinding>* out)
   //  in open space.
   if (p_codeName == "Vina") {
     addVinaBoxFinding(text, findings);
-    addVinaPrepFinding(findings);
+    addVinaPrepFinding(text, findings);
   }
 
   vector<VerifyFinding> checked;
