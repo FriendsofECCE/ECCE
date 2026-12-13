@@ -2352,9 +2352,9 @@ if(ECCE_SPLIT_PACKAGES)
   # registration finds on PATH; docking is optional, so Suggests (#455).
   # openbabel: without /usr/bin/obabel the Builder and the docking set-up read
   # only the formats ECCE reads itself, and a V3000 molfile fails outright
-  # (#1343); the client works without it, so Recommends.
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client, openbabel")
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, autodock-vina, www-browser")
+  # (#1343); the client works without it, so Suggests.
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client")
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, autodock-vina, openbabel, www-browser")
   # Lets dpkg upgrade a monolithic 8.x "ecce" straight into ecce-client:
   # without this, installing ecce-client while the old ecce package still
   # owns e.g. /opt/ecce/bin/organizer is a file-already-owned conflict,
