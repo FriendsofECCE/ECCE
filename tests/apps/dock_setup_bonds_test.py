@@ -139,6 +139,20 @@ def main():
         if not check(os.path.isdir(calc), "Create made the docking calculation",
                      orglog):
             return 1
+        #  Create returns before the structure is on disk, and the Builder
+        #  opened too early draws an empty frame (bonds=0) -- which reads as
+        #  the #1419 regression this test is about.  Wait for the stored
+        #  structure to stop growing instead of guessing a delay.
+        size, stable = -1, 0
+        for _ in range(60):
+            now = sum(os.path.getsize(os.path.join(dp, f))
+                      for dp, _dn, fn in os.walk(calc) for f in fn)
+            stable = stable + 1 if now == size and now > 0 else 0
+            size = now
+            if stable >= 3:
+                break
+            time.sleep(1)
+        say("    stored calculation: %d bytes after %ds" % (size, _ + 1))
 
         #  allowUnknown: the bond count of the structure comes from `bondlen`,
         #  which every build has, so an older Builder without `drawnbonds`
