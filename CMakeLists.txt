@@ -2354,7 +2354,7 @@ if(ECCE_SPLIT_PACKAGES)
   # only the formats ECCE reads itself, and a V3000 molfile fails outright
   # (#1343); the client works without it, so Recommends.
   set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client, autodock-vina, openbabel")
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, www-browser")
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, www-browser")
   # Lets dpkg upgrade a monolithic 8.x "ecce" straight into ecce-client:
   # without this, installing ecce-client while the old ecce package still
   # owns e.g. /opt/ecce/bin/organizer is a file-already-owned conflict,
@@ -2392,7 +2392,7 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_CLIENT_PACKAGE_REQUIRES
         "python3-wxpython4, python3-numpy, python3-tqdm, perl, xterm, mosquitto, curl, openssl${_coin_rpm}")
     set(CPACK_RPM_CLIENT_PACKAGE_SUGGESTS
-        "ecce-server, nwchem, openssh-clients, firefox")
+        "ecce-server, nwchem, gromacs, mopac, openssh-clients, firefox")
     # RPM has no direct Breaks/Replaces pair; Obsoletes+Provides is the
     # idiomatic equivalent for "this package supersedes an older one
     # that owned the same paths", and Conflicts blocks the two from
