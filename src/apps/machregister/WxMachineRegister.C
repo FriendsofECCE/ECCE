@@ -653,8 +653,9 @@ wxWindow* WxMachineRegister::createConnectionPage(wxWindow* parent)
 
     addHeading(page, sizer, "Paths on the remote machine");
     GRID(paths)
-    addCfgRow(page, paths, "perlPath", "Perl program", CfgText,
-              "Directory of the Perl 5 interpreter on the remote machine.");
+    addCfgRow(page, paths, "pythonPath", "Python 3 program", CfgText,
+              "Directory of python3 (3.6 or newer) on the remote machine; "
+              "the job monitor runs with it.");
     addCfgRow(page, paths, "qmgrPath", "Directory of sbatch, squeue, ...", CfgText, "");
     addCfgRow(page, paths, "libPath", "Library directory", CfgText,
               "Directory added to LD_LIBRARY_PATH on the remote machine.");
@@ -2190,7 +2191,7 @@ string WxMachineRegister::explain(const string& refName, string& err) const
           << " -Q Shell\n -c NWChem\n -d localhost\n -n 1\n -N 1\n"
           << " -r " << dir << "\n -i a\n -o a\n -f " << dir << "/submit__x\n";
     }
-    wxString cmd = "perl \"" + string(Ecce::ecceHome()) +
+    wxString cmd = "python3 \"" + string(Ecce::ecceHome()) +
                    "/scripts/gensub\" -p \"" + params + "\"";
     wxExecuteEnv env;
     wxGetEnvMap(&env.env);
@@ -2814,7 +2815,7 @@ string WxMachineRegister::cfgHint(const CfgRow& r) const
     if (k == "frontendmachine") return "e.g. login.example.org";
     if (k == "frontendbypass") return "e.g. .example.org";
     if (k == "allocationcommand") return "e.g. projinfo";
-    if (k == "perlpath") return "e.g. /usr/bin/perl";
+    if (k == "pythonpath") return "e.g. /usr/bin";
     if (k == "libpath") return "e.g. /opt/lib";
     if (k == "xappspath") return "e.g. /usr/X11R6/bin";
     if (k == "qmgrpath")

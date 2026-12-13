@@ -93,7 +93,8 @@ class Handler(object):
         # owns, but never deleted if anything else is in it.
         self.configflag = any(self.get(code) not in ("", "EMSL")
                               for code in self.registered)
-        if self.get("perlPath") not in ("", "EMSL"):
+        if (self.get("perlPath") not in ("", "EMSL")
+                or self.get("pythonPath") not in ("", "EMSL")):
             self.configflag = True
         if self.get("qmgrPath") != "":
             self.configflag = True
@@ -339,7 +340,7 @@ class Handler(object):
             return
         lines = read_lines(cpath)
 
-        managed = list(self.registered) + ["perlPath", "qmgrPath"]
+        managed = list(self.registered) + ["perlPath", "pythonPath", "qmgrPath"]
         opens = [re.compile(r"^\s*" + re.escape(code) + r"(?:\s*:|\s)",
                             RE_FLAGS | re.I) for code in managed]
         blocks = [re.compile(r"^\s*" + re.escape(code) + r"\s*:?\s*\{",
@@ -369,6 +370,8 @@ class Handler(object):
                 done.append("%s: %s\n" % (code, self.get(code)))
         if self.get("perlPath") not in ("", "EMSL"):
             done.append("perlPath: %s\n" % self.get("perlPath"))
+        if self.get("pythonPath") not in ("", "EMSL"):
+            done.append("pythonPath: %s\n" % self.get("pythonPath"))
         if self.get("qmgrPath") != "":
             done.append("qmgrPath: %s\n" % self.get("qmgrPath"))
         done.extend(kept[first:])

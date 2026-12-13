@@ -28,7 +28,7 @@
 # (for example "setup: -" in ~/.ECCE/CONFIG.machinename).  An empty value
 # does not override anything.  The same merge, site then user, applies to
 # the keys ECCE itself reads from CONFIG.machinename (shell, sourceFile,
-# perlPath, frontendMachine, noRemoteAccess, ...).
+# pythonPath, frontendMachine, noRemoteAccess, ...).
 #
 #
 # Shell snippets (setup, wrapup, <code>Command, <code>_loophole) become part

@@ -126,7 +126,7 @@ instead):
   dialogs, the job-side scripts the Launcher copies to compute hosts
   (`gensub`, `eccejobmonitor`, `*.desc`), the scripts that start the
   per-user broker, `siteconfig/`, and `ecce-remote-setup`/`ecce-diagnose`.
-  Depends on `python3-wxgtk4.0`, `perl`, `xterm`, `libmosquitto1`, `curl`
+  Depends on `python3-wxgtk4.0`, `xterm`, `libmosquitto1`, `curl`
   and Coin3D (every ECCE process links `libmosquitto`); Recommends
   `ecce-server`, `nwchem` and `openssh-client` (a local session runs
   ECCE's own broker, so the `mosquitto` program comes only with
@@ -230,7 +230,7 @@ GUI, run `gensub` with `GENSUB_EXPLAIN=1`: it prints each key's value, the
 layer it came from and the values it overrode.
 
 The same rule applies to everything in a machine's CONFIG file, for `gensub`
-and for ECCE itself (`shell`, `sourceFile`, `perlPath`, `frontendMachine`,
+and for ECCE itself (`shell`, `sourceFile`, `pythonPath`, `frontendMachine`,
 `noRemoteAccess`, ...): the site file `siteconfig/CONFIG.<host>` is read
 first, then `~/.ECCE/CONFIG.<host>`, and for each key the last non-empty value
 wins. Keys are case-insensitive and a repeated key keeps its last value. Set
@@ -275,6 +275,15 @@ which keeps their definitions verbatim if you ever need one back.
 The script `gensub` writes starts with `#!/bin/sh`, so a compute machine needs
 no `csh` or `tcsh` to run ECCE jobs. Scheduler shell-selection directives
 (`#PBS -S`, `#BSUB -L`, `#$ -S`) name `/bin/sh` too.
+
+A compute machine needs no Perl: the job monitor (`eccejobmonitor`) and the
+small helpers in the job script run on `python3` 3.6 or newer, standard library
+only. The Launcher checks for it ("Verifying remote python...") and says so if
+it is missing. If `python3` is not on the default PATH there, set `pythonPath`
+in `CONFIG.<host>` (the "Python 3 program" field in Register Machines) to its
+directory; an old `perlPath` is still added to the PATH but nothing needs it.
+Perl is only needed for the Vina docking scripts and the data server's help
+CGIs, so the packages Recommend it rather than depend on it.
 
 Text you put in `CONFIG.<host>` or `submit.site` that becomes part of that
 script (`setup`, `wrapup`, `<Code>Command`, `<Code>_loophole`) must therefore

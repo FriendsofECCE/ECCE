@@ -14,12 +14,12 @@
 #******
 # The following can be set through the registration GUI.
 #
-# perl path information is required only if it located in non-standard
+# python path information is required only if it located in non-standard
 # location that is unlikely to be in the users path.  
 #******
 NWChem: /home2/mhackler/nwchem-4.1/bin/LINUX/nwchem
 qmgrPath: /usr/local/bin
-perlPath: /usr/bin
+pythonPath: /usr/bin
 
 #******
 # There are system defaults in $ECCE_HOME/submit.site for the rest of the

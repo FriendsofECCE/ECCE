@@ -17,7 +17,7 @@
 #******
 # The following can be set through the registration GUI.
 #
-# perl path information is required only if it located in non-standard
+# python path information is required only if it located in non-standard
 # location that is unlikely to be in the users path.  
 #******
 NWChem: /msrc/proj/nwchem/bin/nwchem

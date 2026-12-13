@@ -124,8 +124,8 @@ const LaunchData Launch::p_opData[] = {
      (launchOperation)&Launch::validateRemoteDir},
   {  "Verifying scratch directory...",
      (launchOperation)&Launch::validateScratchDir},
-  {  "Verifying remote perl...",
-     (launchOperation)&Launch::validateRemotePerl},
+  {  "Verifying remote python...",
+     (launchOperation)&Launch::validateRemotePython},
 
   // Local=>Remote copy before submit
   {  "Transferring files...",
@@ -1494,12 +1494,15 @@ string Launch::cp2kCopyBackPatterns(const string& deck)
 //  man
 //
 //  Description
-//    Returns true if perl (hopefully v5) is found on the remote server.
+//    Returns true if python3 (3.6 or newer) is found on the remote server;
+//    the job monitor and the generated job scripts' helpers run on it.
 //
 //////////////////////////////////////////////////////////////////////////////
-bool Launch::validateRemotePerl(void)
+bool Launch::validateRemotePython(void)
 {
-  return (checkRemoteCmd("perl -v", "perl not found on remote machine."));
+  return (checkRemoteCmd(
+      "python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)'",
+      "python3 (version 3.6 or newer) not found on remote machine."));
 }
 
 

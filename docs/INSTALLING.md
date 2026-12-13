@@ -28,7 +28,7 @@ sudo apt install ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64
 ```
 
 The `./` matters: it tells apt these are local files, and apt then pulls
-in the dependencies itself. `ecce-client` depends on `perl`, `xterm`,
+in the dependencies itself. `ecce-client` depends on `xterm`,
 `curl`, `libmosquitto1`, wxPython (`python3-wxgtk4.0`) and Coin3D;
 `ecce-server` on Apache (`apache2`, `apache2-utils`), `mosquitto` and
 `libaprutil1`. `ecce-server-tui` depends on `ecce-server` and

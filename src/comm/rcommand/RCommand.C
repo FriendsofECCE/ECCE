@@ -153,9 +153,10 @@ bool RCommand::importSourceFile(const string& sourceFile, const string& locShell
   const string srcLine = csh ?
     "if (-e " + sourceFile + ") source " + sourceFile :
     "[ -e " + sourceFile + " ] && source " + sourceFile;
-  // BSD env (macOS) has no -0, so perl prints the same NUL-separated list.
+  // BSD env (macOS) has no -0, so python3 prints the same NUL-separated list.
   const string dumpEnv =
-    "env -0 || perl -e 'print map {qq($_=$ENV{$_}\\0)} keys %ENV'";
+    "env -0 || python3 -c 'import os,sys; sys.stdout.buffer.write(b\"\".join("
+    "os.fsencode(k) + b\"=\" + os.fsencode(v) + b\"\\0\" for k, v in os.environ.items()))'";
   const string inner = dumpEnv + "; printf 'ECCE_SRC_A\\n'; " + srcLine +
     "; printf 'ECCE_SRC_B\\n'; " + dumpEnv + "; printf 'ECCE_SRC_E\\n'";
   string script = p_scriptPrefix + shQuote(shell) +

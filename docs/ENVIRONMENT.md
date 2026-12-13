@@ -94,7 +94,7 @@ those settings.
 | `ECCE_JOB_MAXQUICKTIME` | The time limit for those quick attempts. | Seconds. Default 60. |
 | `ECCE_JOB_RESTARTRESET` | A job-monitoring run that lasted at least this long before failing resets the `ECCE_JOB_MAXCONNECTS` count, so only rapid failures use up the budget. Matters on login nodes that kill long-running processes. | Seconds. Default 600. |
 | `ECCE_SUBMIT_TIMEOUT` | How long a job submission command may run. | Seconds. Default 120. |
-| `ECCE_JOB_PARSE_TIMEOUT` | How long one perl parse script may run on the client. | Minutes. Default 5. |
+| `ECCE_JOB_PARSE_TIMEOUT` | How long one parse script may run on the client. | Minutes. Default 5. |
 | `ECCE_JOB_PARSE_IGNORE` | Parse descriptor blocks whose `Script` name occurs in this text are dropped when the descriptor is staged for a job. | Text containing script names. Default unset. |
 | `ECCE_JOB_MESSAGE_BODY` | Size above which a property message body is treated as large. Exact effect not traced. | Bytes. Default 2048. |
 

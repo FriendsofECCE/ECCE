@@ -110,7 +110,7 @@ bool allowedMachineSetting(const string& key)
 {
   const string k = lower(key);
   return k == "shell" || k == "sourcefile" || k == "allocationcommand" ||
-      k == "frontendmachine" || k == "frontendbypass" || k == "perlpath" ||
+      k == "frontendmachine" || k == "frontendbypass" || k == "perlpath" || k == "pythonpath" ||
       k == "qmgrpath" || k == "libpath" || k == "xappspath" ||
       k == "noremoteaccess" || k == "usersubmit" ||
       k == "singleconnect" || k == "checkscratch" || k == "issamedomain";
