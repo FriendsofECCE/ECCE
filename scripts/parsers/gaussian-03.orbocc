@@ -1,7 +1,6 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
-# Name:   $Source$
 #
 #
 # Purpose:
@@ -10,8 +9,7 @@
 # Command line parameters:
 #           
 # Description:
-#  Prior to revision 1.10, the occupations were generated according to
-#  some algorithm Hugh put together.  Now we use the punch card keyword.
+#  Occupations use the punch card keyword rather than an inferred algorithm.
 #
 #  Note that parsing orboccs must account for the different data recieved
 #  when running UHF.  For U* calcs, there will be both alpha and beta
@@ -21,7 +19,7 @@
 #  Note that we have to handle the differences between RHF, UHF, and ROHF.
 #  The latter is a special case.  This is all kind of strange because for
 #  anything other than HF orbitals, the occupations won't be just 0s and 1s.
-#  Between Dave, Theresa, and Karen, we decided:
+#  The occupation rules are:
 #     if V -> assign 0
 #     if O -> assign 1s if you have alphas and betas
 #             assign 2s if you just have "alphas"
@@ -59,320 +57,148 @@
 #  use this information to determine the occupation of an orbital of unknown
 #  occupation.
 #
-#  Needed to change line in the parse descriptor file terminating parsing of
-#  MO section to help improve imports of calculations without molecular
-#  orbital coefficients. Included a line that causes the processing of the
-#  text block to terminate where the old parse descriptor used to stop
-#  (at the keyword "DENSITY").
+#  The descriptor extends beyond the MO section to support imports without
+#  molecular orbital coefficients. Stop at DENSITY when it is present in the
+#  input block.
 #
 ##############################################################################
-
-# Force output to be flushed
-$| = 1;
-
 ######
 # The command line arguments
 ######
-($key, $runtype, $ucCategory, $theory, $openShells) = @ARGV;
-
 # This could be the ORBOCC or ORBOCCBETA
-$whichocc = "ORBOCC";
-
 ##############################################################################
 #  Count number of occupied orbitals in orbital symmetry section. These can
 #  then be used to figure out whether orbitals are occupied or not in the
-#  translateOccupations subroutine.
+#  translate function.
 ##############################################################################
-
-$a_flag=1;
-$b_flag=0;
-$r_flag=0;
-$alpha_occ=0;
-$beta_occ=0;
-@alpha_sym=();
-@beta_sym=();
-
-$_ = <STDIN>;
-if (/Orbital symmetries/) {
-  while (<STDIN>) {
-    chop;
-    if (/Alpha\s*Orbitals/) {
-      $a_flag = 1;
-      $b_flag = 0;
-    }
-    elsif (/Beta\s*Orbitals/) {
-      $a_flag = 0;
-      $b_flag = 1;
-    }
-    elsif (/Occupied/) {
-      $r_flag = 1;
-      s/^\s*Occupied\s*//;
-      s/\s*$//;
-      @junk = ();
-      @junk = split(/ +/);
-      if ($a_flag) {
-        $alpha_occ += @junk;
-        push(@alpha_sym,@junk);
-      }
-      else {
-        $beta_occ += @junk;
-        push(@beta_sym,@junk);
-      }
-    }
-    elsif (/Virtual/) {
-      $r_flag = 0;
-      s/^\s*Virtual\s*//;
-      s/\s*$//;
-      @junk = ();
-      @junk = split(/ +/);
-      if ($a_flag) {
-        push(@alpha_sym,@junk);
-      }
-      else {
-        push(@beta_sym,@junk);
-      }
-    }
-    elsif ($r_flag==1) {
-      s/^\s*//;
-      s/\s*$//;
-      @junk = ();
-      @junk = split(/ +/);
-      if ($a_flag) {
-        $alpha_occ += @junk;
-        push(@alpha_sym,@junk);
-      }
-      else {
-        $beta_occ += @junk;
-        push(@beta_sym,@junk);
-      }
-    }
-    elsif (/electronic/) {
-      last;
-    }
-    else {
-      s/^\s*//;
-      s/\s*$//;
-      @junk = ();
-      @junk = split(/ +/);
-      if ($a_flag) {
-        push(@alpha_sym,@junk);
-      }
-      else {
-        push(@beta_sym,@junk);
-      }
-    }
-  }
-  while (<STDIN>) {
-    if (/Molecular Orbital Coefficients/) {
-      if ($alpha_occ > 0) {last;}
-    }
-  }
-}
 #
 # Remove parantheses from symmetry labels
 #
-for ($i=0; $i < @alpha_sym ; $i++) {
-  $alpha_sym[$i] =~ s/\(//;
-  $alpha_sym[$i] =~ s/\)//;
-}
-for ($i=0; $i < @beta_sym ; $i++) {
-  $beta_sym[$i] =~ s/\(//;
-  $beta_sym[$i] =~ s/\)//;
-}
-
-$multiplier = 2.0;
-if ($theory =~ /^u/ || $theory =~ /^U/ || @beta_sym > 0) {
-  $multiplier = 1.0;
-}
-
-if ($alpha_occ == 0) {
-  $need_occ = 1;
-} else {
-  $need_occ = 0;
-}
-if (!$need_occ) {
-  for ($i=0; $i<@alpha_sym; $i++) {
-    if ($i < $alpha_occ) {
-      $values[$i] = "O";
-    } else {
-      $values[$i] = "V";
-    }
-  }
-  if (@beta_sym > 0) {
-    &translateOccupations();
-    &printThem();
-    @values=();
-    $whichocc = "ORBOCCBETA";
-    for ($i=0; $i<@beta_sym; $i++) {
-      if ($i < $beta_occ) {
-        $values[$i] = "O";
-      } else {
-        $values[$i] = "V";
-      }
-    }
-  }
-} else {
-  $use_beta = 0;
-  while (<STDIN>) {
-    chop;
-    # V means 0., O means 1.0 for open shell and 2.0 for closed shell
-    if (/beta molec/i || /alpha molec/i) { $multiplier = 1.0; }
-
-    if (/^\s*Beta/) {
-      if ($need_occ) {
-        $size = @values;
-        for ($i=0; $i<$size; $i++) {
-          if ($values[$i] eq "O") {$alpha_occ++;}
-        }
-      }
-      $multiplier = 1.0;
-      &translateOccupations();
-      &printThem();
-      @values=();
-      $whichocc = "ORBOCCBETA";
-      $use_beta = 1;
-    } elsif (/.*--[OV]/) {
-      s/^\s*//;
-      s/[^\s]*--(O|V)/$1/g;
-      @values = (@values,split(/ +/));
-    } elsif (/^\s*[OV]\s*$/ || /^\s*[OV]\s*[OV]\s*$/ ||
-             /^\s*[OV]\s*[OV]\s*[OV]\s*$/ ||
-             /^\s*[OV]\s*[OV]\s*[OV]\s*[OV]\s*$/ ||
-             /^\s*[OV]\s*[OV]\s*[OV]\s*[OV]\s*[OV]\s*/) {
-      s/^\s*//;
-      if ($need_occ) {@values = (@values,split(/ +/));}
-    } elsif (/DLT..--/) {
-      s/^\s*//;
-      @values = (@values,split(/ +/));
-    } elsif (/DENSITY/) {
-      last;
-    } else {
-      next;
-    }
-  }
-  if ($use_beta) {
-    if ($need_occ) {
-      $size = @values;
-      for ($i=0; $i<$size; $i++) {
-        if ($values[$i] eq "O") {$beta_occ++;}
-      }
-    }
-  }
-}
-
-&translateOccupations();
-&printThem();
-&printSym();
-
+# V means 0., O means 1.0 for open shell and 2.0 for closed shell
 # In this special case, we need to look at the number of openshells
 # to set the occupations correctly.  Just post-process the array
 # since its easiest.
 # All we get with this output is V's and O's.  These must be translated
 # into 0.0s and 1.0s.
-sub translateOccupations() {
-  $size = @values;
-  $numdone = 0;
-  for ($idx=$size-1; $idx>=0; $idx--) {
-    if (@values[$idx] =~ /V/) {
-        @values[$idx] = 0.0;
-    } elsif (@values[$idx] =~ /O/) {
-      if ($theory =~ /RO/i && $numdone < $openShells) {
-        @values[$idx] = 1.0;
-        $numdone++;
-      } else {
-        @values[$idx] = $multiplier;
-      }
-    } elsif (@values[$idx] =~ /--$/) {
 #
 # Orbital may be occupied or unoccupied
 #
-      if ($beta_occ==0) {
-        $occ_level = $alpha_occ;
-      } else {
-        $occ_level = $beta_occ;
-      }
-      if ($idx+1 <= $occ_level) {
-        if ($theory =~ /RO/i && $numdone < $openShells) {
-          @values[$idx] = 1.0;
-          $numdone++;
-        } else {
-          @values[$idx] = $multiplier;
-        }
-      } else {
-        @values[$idx] = 0.0
-      }
-    }
-  }
-}
-
-
-
 # Print the data global structures - useful since this script may
 # pick up both the alpha and beta occupations.
-sub printThem {
-  my ($size);
-  $size = @values;
-  print "key: $whichocc\n";
-  print "size: $size\n";
+import re
+import sys
+from xtb_parse import configure_streams, number
 
-  # Just generate some numbers here
-  print "rowlabels:\n";
-  for ($idx=1; $idx<$size+1; $idx++) {
-    print "$idx ";
-    if (($idx % 25) == 0) { print "\n"; }
-  }
-  print "\n";
+configure_streams()
 
-  print "values:\n";
-  $idx = 1;
-  foreach $value (@values) {
-   print "$value ";
-   if (($idx % 25) == 0) { print "\n"; }
-   $idx++;
-  }
-  print "\nEND\n";
-}
+args = sys.argv[1:] + [''] * 5
+theory, openshells = args[3], number(args[4])
+which = b'ORBOCC'
+alpha_occ = beta_occ = 0
+alpha_sym, beta_sym, values = [], [], []
+lines = iter(sys.stdin.buffer)
 
-sub printSym {
+def spaces(line):
+    parts = re.split(rb' +', line, flags=re.ASCII) if line else []
+    while parts and not parts[-1]:
+        parts.pop()
+    return parts
 
-  $size = @alpha_sym;
-  if ($size > 0) {
-    print  "key: ORBSYM\n";
-    print  "size: $size\n";
+line = next(lines, b'')
+if re.search(rb'Orbital symmetries', line, re.ASCII):
+    alpha, occupied = True, False
+    for line in lines:
+        line = line[:-1]
+        if re.search(rb'Alpha\s*Orbitals', line, re.ASCII):
+            alpha = True
+        elif re.search(rb'Beta\s*Orbitals', line, re.ASCII):
+            alpha = False
+        else:
+            if re.search(rb'Occupied', line, re.ASCII):
+                occupied = True
+                line = re.sub(rb'^\s*Occupied\s*', b'', line, flags=re.ASCII)
+            elif re.search(rb'Virtual', line, re.ASCII):
+                occupied = False
+                line = re.sub(rb'^\s*Virtual\s*', b'', line, flags=re.ASCII)
+            elif not occupied and re.search(rb'electronic', line, re.ASCII):
+                break
+            else:
+                line = line.lstrip(b' \t\n\r\f\v')
+            junk = spaces(line.rstrip(b' \t\n\r\f\v'))
+            if alpha:
+                alpha_sym.extend(junk)
+                alpha_occ += len(junk) if occupied else 0
+            else:
+                beta_sym.extend(junk)
+                beta_occ += len(junk) if occupied else 0
+    for line in lines:
+        if re.search(rb'Molecular Orbital Coefficients', line, re.ASCII) and alpha_occ > 0:
+            break
+alpha_sym = [s.replace(b'(', b'', 1).replace(b')', b'', 1) for s in alpha_sym]
+beta_sym = [s.replace(b'(', b'', 1).replace(b')', b'', 1) for s in beta_sym]
+multiplier = 1 if re.search(r'^[uU]', theory, re.ASCII) or beta_sym else 2
+need_occ = alpha_occ == 0
 
-# just generate some numbers here
+def translate():
+    done = 0
+    for idx in range(len(values) - 1, -1, -1):
+        val = values[idx]
+        if re.search(rb'V', val, re.ASCII):
+            values[idx] = b'0'
+        elif re.search(rb'O', val, re.ASCII) or re.search(rb'--$', val, re.ASCII):
+            level = beta_occ if beta_occ else alpha_occ
+            if b'O' in val or idx + 1 <= level:
+                if re.search(r'RO', theory, re.ASCII | re.I) and done < openshells:
+                    values[idx] = b'1'
+                    done += 1
+                else:
+                    values[idx] = b'%d' % multiplier
+            else:
+                values[idx] = b'0'
 
-    print "rowlabels:\n";
-    for ($idx=1; $idx <= $size; $idx++) {
-      print "$idx ";
-      if (($idx % 8) == 0) {print "\n"; }
-    }
-    print "\n";
-    print "values:\n";
-    for ($idx=1; $idx <= $size; $idx++) {
-      print "$alpha_sym[$idx-1] ";
-      if (($idx % 8) == 0) {print "\n"; }
-    }
-    print "\nEND\n";
-  }
-  $size = @beta_sym;
-  if ($size > 0) {
-    print  "key: ORBSYMBETA\n";
-    print  "size: $size\n";
+def print_table(key, vals, period):
+    out = b'key: ' + key + b'\nsize: %d\nrowlabels:\n' % len(vals)
+    for idx in range(1, len(vals) + 1):
+        out += b'%d ' % idx + (b'\n' if idx % period == 0 else b'')
+    out += b'\nvalues:\n'
+    for idx, val in enumerate(vals, 1):
+        out += val + b' ' + (b'\n' if idx % period == 0 else b'')
+    sys.stdout.buffer.write(out + b'\nEND\n')
 
-# just generate some numbers here
-
-    print "rowlabels:\n";
-    for ($idx=1; $idx <= $size; $idx++) {
-      print "$idx ";
-      if (($idx % 8) == 0) {print "\n"; }
-    }
-    print "\n";
-    print "values:\n";
-    for ($idx=1; $idx <= $size; $idx++) {
-      print "$beta_sym[$idx-1] ";
-      if (($idx % 8) == 0) {print "\n"; }
-    }
-    print "\nEND\n";
-  }
-}
+if not need_occ:
+    values = [b'O' if i < alpha_occ else b'V' for i in range(len(alpha_sym))]
+    if beta_sym:
+        translate()
+        print_table(which, values, 25)
+        which = b'ORBOCCBETA'
+        values = [b'O' if i < beta_occ else b'V' for i in range(len(beta_sym))]
+else:
+    use_beta = False
+    for line in lines:
+        line = line[:-1]
+        if re.search(rb'beta molec|alpha molec', line, re.ASCII | re.I):
+            multiplier = 1
+        if re.search(rb'^\s*Beta', line, re.ASCII):
+            alpha_occ += values.count(b'O')
+            multiplier = 1
+            translate()
+            print_table(which, values, 25)
+            values, which, use_beta = [], b'ORBOCCBETA', True
+        elif re.search(rb'.*--[OV]', line, re.ASCII):
+            line = re.sub(rb'[^\s]*--(O|V)', rb'\1', line.lstrip(b' \t\n\r\f\v'), flags=re.ASCII)
+            values.extend(spaces(line))
+        elif (any(re.search(rb'^\s*' + rb'\s*'.join([b'[OV]'] * n) + rb'\s*$', line, re.ASCII) for n in range(1, 5))
+              or re.search(rb'^\s*[OV]\s*[OV]\s*[OV]\s*[OV]\s*[OV]\s*', line, re.ASCII)):
+            values.extend(spaces(line.lstrip(b' \t\n\r\f\v')))
+        elif re.search(rb'DLT..--', line, re.ASCII):
+            values.extend(spaces(line.lstrip(b' \t\n\r\f\v')))
+        elif re.search(rb'DENSITY', line, re.ASCII):
+            break
+    if use_beta:
+        beta_occ += values.count(b'O')
+translate()
+print_table(which, values, 25)
+if alpha_sym:
+    print_table(b'ORBSYM', alpha_sym, 8)
+if beta_sym:
+    print_table(b'ORBSYMBETA', beta_sym, 8)

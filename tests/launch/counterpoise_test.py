@@ -30,6 +30,7 @@ PARSERS = os.path.join(REPO, "scripts", "parsers")
 sys.path.insert(0, os.path.join(REPO, "tests", "apps"))
 sys.path.insert(0, os.path.join(REPO, "tests", "qm"))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "tests"))
 
 failures = []
 KJ = 2625.499638
@@ -81,7 +82,7 @@ def generate(work, name, code):
     with open(os.path.join(work, name + ".basis"), "wb") as out:
         out.write(r.stdout)
     shutil.copy(os.path.join(PARSERS, code + ".tpl"), os.path.join(work, name + ".tpl"))
-    r = subprocess.run(["perl", os.path.join(PARSERS, "ai." + code), "-p", "-f", "-b",
+    r = subprocess.run(["python3" if code in ("orca", "ecceqm") else "perl", os.path.join(PARSERS, "ai." + code), "-p", "-f", "-b",
                         "-n", name, "-t", name + ".tpl"], cwd=work, env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if r.returncode != 0:
@@ -128,7 +129,7 @@ def checkDecks(parts, code):
 
 def parseBlock(energies):
     text = "begin counterpoise\n" + "".join("%s %.10f\n" % kv for kv in energies) + "end counterpoise\n"
-    r = subprocess.run(["perl", os.path.join(PARSERS, "counterpoise.parse")], input=text.encode(),
+    r = subprocess.run([os.path.join(PARSERS, "counterpoise.parse")], input=text.encode(),
                        stdout=subprocess.PIPE)
     out = r.stdout.decode()
     return {m.group(1): float(m.group(2)) for m in
@@ -157,7 +158,10 @@ def runSplit(work, parts, code, exe):
 def offline(opts):
     parserCheck()
     for code, exe in (("ecceqm", opts.qm), ("orca", opts.orca)):
+        #  A path given on the command line (ctest) that is missing is a
+        #  failure: the run below would otherwise drop out unnoticed.
         if exe and not os.access(exe, os.X_OK):
+            check(False, "%s is executable" % exe)
             exe = ""
         say("--- %s input generation" % code)
         work = tempfile.mkdtemp(prefix="cp_%s_" % code)
@@ -210,19 +214,20 @@ def parserCheck():
 def launch(opts):
     import ecceqm_test as q
     import isolate
+    import buildtree
     import run_tests as lt
-    build = os.path.abspath(opts.build)
+    build = buildtree.find(opts.build)
     qm = os.path.join(build, "src", "qm", "ecce-qm")
     for exe in ("launchjob", "eccejobstore", "eccejobmaster", "ecmd"):
-        if not os.access(os.path.join(build, exe), os.X_OK):
-            lt.skip("%s is not built in %s" % (exe, build))
-    if not os.access(qm, os.X_OK):
-        lt.skip("ecce-qm is not built")
+        if not os.access(buildtree.exe(os.path.join(build, exe)), os.X_OK):
+            buildtree.missing("%s is not built in %s" % (exe, build))
+    if not os.access(buildtree.exe(qm), os.X_OK):
+        buildtree.missing("ecce-qm is not built")
     for tool in ("mosquitto", "perl"):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             lt.skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):
-        lt.skip("%s/siteconfig-local is missing (run cmake)" % build)
+        buildtree.missing("%s/siteconfig-local is missing (run cmake)" % build)
 
     state = isolate.resolveStateDir(isolate.runState("counterpoise", keep=opts.keep))
     os.makedirs(state, exist_ok=True)
@@ -302,7 +307,7 @@ def main():
     ap.add_argument("--offline", action="store_true")
     ap.add_argument("--qm", default="")
     ap.add_argument("--orca", default="")
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     opts = ap.parse_args()
     opts.orca = opts.orca or os.environ.get("ECCE_ORCA", "")

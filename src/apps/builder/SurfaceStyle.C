@@ -5,6 +5,7 @@
 
 #include "wxgui/ewxConfig.H"
 #include "viz/SGLattice.H"
+#include "viz/CoordPolyhedra.H"
 #include <wx/wx.h>
 #include "tdat/PropVector.H"
 #include "tdat/PropVecString.H"
@@ -16,6 +17,8 @@ const char *INIFILE = "wxbuilder.ini";
 const char *K_POS = "Display/PosColor", *K_NEG = "Display/NegColor";
 const char *K_OPACITY = "Display/Opacity", *K_CELL = "Display/CellColor";
 const char *K_CELLLABELS = "Display/CellLabels";
+const char *K_POLY = "Display/Polyhedra", *K_POLYCENTRES = "Display/PolyhedraCentres";
+const char *K_POLYCUTOFFS = "Display/PolyhedraCutoffs";
 
 const double PRESETS[4][6] = {
   {1.0, 0.0, 0.0,   0.0, 1.0, 0.0},
@@ -165,6 +168,32 @@ void applyCell()
   SGLattice::setLabelsShown(cellLabels());
 }
 
+void polyhedra(bool& show, std::string& centres, std::string& cutoffs)
+{
+  CoordPolyhedra::Settings d;
+  cfg()->Read(K_POLY, &show, d.show);
+  centres = cfg()->Read(K_POLYCENTRES, wxString(d.centres)).ToStdString();
+  cutoffs = cfg()->Read(K_POLYCUTOFFS, "").ToStdString();
+}
+
+void setPolyhedra(bool show, const std::string& centres, const std::string& cutoffs)
+{
+  cfg()->Write(K_POLY, show);
+  cfg()->Write(K_POLYCENTRES, wxString(centres));
+  cfg()->Write(K_POLYCUTOFFS, wxString(cutoffs));
+  cfg()->Flush();
+  applyPolyhedra();
+}
+
+void applyPolyhedra()
+{
+  CoordPolyhedra::Settings s;
+  std::string cutoffs;
+  polyhedra(s.show, s.centres, cutoffs);
+  CoordPolyhedra::parseCutoffs(cutoffs, s.cutoffs);
+  CoordPolyhedra::setSettings(s);
+}
+
 void reset()
 {
   clearCustom();
@@ -173,8 +202,12 @@ void reset()
   setSurfaceType(0);
   cfg()->DeleteEntry(K_CELL);
   cfg()->DeleteEntry(K_CELLLABELS);
+  cfg()->DeleteEntry(K_POLY);
+  cfg()->DeleteEntry(K_POLYCENTRES);
+  cfg()->DeleteEntry(K_POLYCUTOFFS);
   cfg()->Flush();
   applyCell();
+  applyPolyhedra();
 }
 
 }  // namespace SurfaceStyle

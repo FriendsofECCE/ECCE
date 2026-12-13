@@ -13,6 +13,7 @@
 #endif
 
 #include <cwctype>
+#include <fstream>
 #include <map>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include "util/LocalData.H"
 #include "util/PreferenceLabels.H"
 #include "util/Preferences.H"
+#include "util/RemoteServerDir.H"
 
 namespace {
 
@@ -57,6 +59,24 @@ void mkdirs(const string& path, mode_t mode)
     sofar = path.substr(0, pos);
     if (!sofar.empty()) mkdir(sofar.c_str(), mode);
   }
+}
+
+// Keep a pre-local-default Linux setup on its existing data server when no
+// LocalData preference was ever written.  These markers are only consulted
+// for the default: an explicit preference or session environment wins.
+bool hasExistingDataServerSetup()
+{
+  const string userPrefs = Ecce::realUserPrefPath();
+  if (isDir(userPrefs + "dataserver")) return true;
+  if (access((userPrefs + "RemoteServer/DataServers").c_str(), R_OK) == 0 ||
+      access((remoteServerDir() + "/DataServers").c_str(), R_OK) == 0)
+    return true;
+
+  std::ifstream answer((userPrefs + "first-start-answer").c_str());
+  string value;
+  if (std::getline(answer, value) && value.compare(0, 6, "server") == 0)
+    return true;
+  return false;
 }
 
 // Windows opens files as text unless told otherwise.
@@ -226,12 +246,10 @@ bool LocalData::prefEnabled()
   Preferences pref(PrefLabels::GLOBALPREFFILE);
   bool on = false;
   if (pref.getBool(PrefLabels::LOCALDATA, on)) return on;
-#ifdef __APPLE__
-  // macOS has no mod_dav for a per-user data server: local by default.
-  return true;
-#else
-  return false;
-#endif
+  // New users keep jobs in a folder on every platform. Preserve an older
+  // server setup when its preference is still unset; an explicit off value
+  // above continues to select that server deliberately.
+  return !hasExistingDataServerSetup();
 }
 
 string LocalData::prefFolder()

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run a long ECCE build or test suite on an offload machine.
-#   run-offload.sh [--host nerdegg|niobium|beryllium|radium|auto] <git ref> <build|ctest [-R re]|teaching|apps|apptest <test.py ...>|clip|run ... (builds+installs first)|runraw ...> [args]
+#   run-offload.sh [--host nerdegg|niobium|beryllium|radium|raman|auto] <git ref> <build|ctest [-R re]|teaching|apps|apptest <test.py ...>|clip|run ... (builds+installs first)|runraw ...> [args]
 # The ref must already be pushed to GitHub.  See tools/offload/README.md.
 set -eu
 host=auto
@@ -26,7 +26,10 @@ conf() {
       # wrappers fall back to :0, the user's screen.
       # One job per host: a build or install is disk-heavy, and two at once
       # slow everything; JOBS never above the physical core count.
-      nerdegg)   echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=4 CTEST_JOBS=3 KEEP=3 BUILDWRAP= DISPLAY=:987' ;;
+      # MEMCAP: the job runs in a user systemd scope with that memory limit
+      # (swap held to 2G). Codex builds on nerdegg too; unbounded jobs beside
+      # them pushed it into swap until it stopped answering (2026-12-04).
+      nerdegg)   echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=4 CTEST_JOBS=3 KEEP=3 BUILDWRAP= DISPLAY=:987 MEMCAP=12G' ;;
       # The user's two desktops (niobium 8 threads, beryllium 20 cores;
       # two jobs at 10, not more: oversubscribed jobs all finish later):
       # whichever the user is not sitting at is an offload host.
@@ -35,6 +38,10 @@ conf() {
       # radium (6 physical cores) only when the user lends it, by name;
       # auto never picks it.
       radium)    echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=5 CTEST_JOBS=2 KEEP=4 BUILDWRAP=nice\ -n\ 10 DISPLAY=:987' ;;
+      # raman (the instrument computer at work, 4 cores) only by name, as
+      # radium is: auto's order below leaves both out.  3 build jobs, so a
+      # measurement running on it still has a core.
+      raman)     echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=3 CTEST_JOBS=2 KEEP=3 BUILDWRAP=nice\ -n\ 10 DISPLAY=:987 PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin' ;;
       beryllium) echo 'OFF=$HOME/ecce-offload MODE=native SLOTS=1 JOBS=16 CTEST_JOBS=4 KEEP=12 BUILDWRAP=nice\ -n\ 10 DISPLAY=:987 PATH=/opt/orca/orca_6_1_1_linux_x86-64_shared_openmpi418_nodmrg:$HOME/opt/xtb-git/bin:$HOME/opt/crest-git/bin:/usr/local/bin:/usr/bin:/bin' ;;
       # Tests only (tests/tools/offload_orphans_test.py), with ECCE_OFFLOAD_SSH set.
       localtest) echo "OFF=$ECCE_OFFLOAD_TEST_OFF MODE=native SLOTS=1 JOBS=1 KEEP=0 BUILDWRAP=" ;;
@@ -83,18 +90,24 @@ fi
 JOBID=$(date +%s)-$$-$RANDOM
 envs="$(conf "$host") JOBID=$JOBID OFFLOAD_CLIENT=$(hostname):$$"
 args=$(printf '%q ' "$@")
+cap=$(printf '%s\n' $envs | sed -n 's/^MEMCAP=//p')
+wrap=
+[ -z "$cap" ] || wrap="systemd-run --user --scope -q -p MemoryMax=$cap -p MemorySwapMax=2G"
 # remote-run.sh is sent on stdin, so the host needs no checkout to start from.
 SSH=${ECCE_OFFLOAD_SSH:-ssh}
 remote() {  # remote <script args>: run remote-run.sh on the host
-    if [ "$host" = niobium ]; then nice -n 19 bash -c "env $envs bash -s -- $*" < "$here/remote-run.sh"
-    else $SSH -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 "$host" "env $envs bash -s -- $*" < "$here/remote-run.sh"; fi
+    # --cancel and --follow are bookkeeping, not the job: no memory scope.
+    local w=$wrap
+    case ${1:-} in --cancel|--follow) w= ;; esac
+    if [ "$host" = niobium ]; then nice -n 19 bash -c "env $envs $w bash -s -- $*" < "$here/remote-run.sh"
+    else $SSH -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 "$host" "env $envs $w bash -s -- $*" < "$here/remote-run.sh"; fi
 }
 # A killed wrapper (TaskStop, Ctrl-C, closed terminal) must not leave the job
 # holding the host's slot: ask the host to kill this job's process group.
 cancel() {
     trap '' INT TERM HUP
     echo "offload: cancelling job $JOBID on $host" >&2
-    timeout 60 bash -c "$(declare -f remote); here=$here host=$host envs='$envs' SSH='$SSH'; remote --cancel $JOBID" >&2 || true
+    timeout 60 bash -c "$(declare -f remote); here=$here host=$host envs='$envs' wrap='$wrap' SSH='$SSH'; remote --cancel $JOBID" >&2 || true
     kill "$pid" 2>/dev/null
     exit 130
 }
@@ -103,4 +116,21 @@ remote "$args" &
 pid=$!
 rc=0
 while :; do wait "$pid" && break; rc=$?; kill -0 "$pid" 2>/dev/null || break; done
+# ssh exits 255 when the connection itself failed, not the command.  The job
+# is still running on the host, so reconnect and follow its log: a blink after
+# six hours of tests used to lose the whole run (2026-12-09).  --follow also
+# tells the host's watcher that a client is still there.
+tries=0
+while [ "$rc" = 255 ] && [ "$host" != niobium ] && [ $tries -lt "${RECONNECT_TRIES:-120}" ]; do
+    tries=$((tries + 1))
+    echo "offload: connection to $host lost; following job $JOBID (try $tries)" >&2
+    remote --follow "$JOBID" &
+    pid=$!
+    rc=0; wait "$pid" || rc=$?
+    case $rc in
+      255|3) sleep "${RECONNECT_WAIT:-15}"; rc=255 ;;   # dropped again: try once more
+      2) echo "offload: job $JOBID is no longer on $host" >&2; rc=255; break ;;
+      *) break ;;
+    esac
+done
 exit $rc

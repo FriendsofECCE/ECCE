@@ -1,52 +1,52 @@
-#!/usr/bin/env perl
-use strict;
-use vars qw($opt_h $opt_help $opt_v);
-use Getopt::Std;
+#!/usr/bin/env python3
+"""Translate Gaussian's general-basis echo to ECCE's standard basis dump."""
 
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
+import os
+import sys
 
-require "rdGaussianGBS.pm";
-require "wrNWChemGBS.pm";
-
-#
-#  Handle the options
-#
-my $import = 0;
-getopts('hv');
-&handle_options;  # subroutine in this file
-
-if ($#ARGV > 1 && $ARGV[2] ne "import") {
-  &usage;
-  exit;
-}
-if ($#ARGV == 2 && $ARGV[2] eq "import") {
-  $import = 1;
-} 
-
-my $gbsPtr = &getGaussianGBS($ARGV[0], $ARGV[1]);
-
-if ($import == 1) {
-  print("NumericalBasis\n");
-}
-&wrNWChem($gbsPtr);
-if ($import == 1) {
-  print("EndNumericalBasis\n");
-}
+from rdGaussianGBS import getGaussianGBS
+from wrNWChemGBS import wrNWChem
+from xtb_parse import configure_streams, options
 
 
-sub usage {
-  print "Usage: gaussian-942std <fragment> <stdfile> [import]\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
-#
-#
-#
-sub handle_options {
-  &usage && exit if ( $opt_h || $opt_help );
-  my $revision = '$Revision: 6308 $';
-  $revision =~ (s/\$//g);
-  print "$revision\n" if ( $opt_v );
-  exit if ( $opt_v );
-}
+def usage():
+    print('Usage: gaussian-942std <fragment> <stdfile> [import]')
+    print('Options:    -h        this help')
+    print('            -v        version')
+
+
+def main():
+    configure_streams()
+    # Handle the options before reading either file.
+    found, args = options('hv', sys.argv[1:])
+    if 'h' in found:
+        usage()
+        return 0
+    if 'v' in found:
+        print('Revision: 6308 ')
+        return 0
+    if len(args) > 2 and args[2] != 'import':
+        usage()
+        return 0
+    importing = len(args) == 3 and args[2] == 'import'
+    try:
+        basis = getGaussianGBS(args[0] if args else '',
+                               args[1] if len(args) > 1 else '')
+    except OSError as error:
+        # Keep the legacy diagnostic and exit code for unreadable input.
+        filename = error.filename or ''
+        line = 36 if filename == (args[1] if len(args) > 1 else '') else 40
+        module = os.environ.get('ECCE_HOME', '') + '/scripts/parsers/rdGaussianGBS.pm'
+        sys.stderr.write('Cannot open file ./{} at {} line {}.\n'.format(
+            filename, module, line))
+        return error.errno or 255
+    if importing:
+        sys.stdout.buffer.write(b'NumericalBasis\n')
+    wrNWChem(basis, binary=True)
+    if importing:
+        sys.stdout.buffer.write(b'EndNumericalBasis\n')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

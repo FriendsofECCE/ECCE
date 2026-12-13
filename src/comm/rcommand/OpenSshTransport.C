@@ -64,7 +64,11 @@ std::vector<std::string> splitLines(const std::string& t)
   while (pos < t.size()) {
     size_t nl = t.find('\n', pos);
     if (nl == std::string::npos) nl = t.size();
-    if (nl > pos) v.push_back(t.substr(pos, nl - pos));
+    // Windows' ssh.exe ends its lines with CRLF: a kept '\r' made
+    // "controlmaster false" read as sharing, so every host took OpenSSH (#1384).
+    size_t end = nl;
+    while (end > pos && t[end-1] == '\r') end--;
+    if (end > pos) v.push_back(t.substr(pos, end - pos));
     pos = nl + 1;
   }
   return v;
@@ -1295,7 +1299,13 @@ RemoteStream* OpenSshTransport::openStream(const std::string& script, int& fd,
   for (int attempt = 0;; attempt++) {
   int sp[2];
   if (socketpairCloexec(AF_UNIX, SOCK_STREAM, 0, sp) != 0) {
+#ifdef _WIN32
+    // No socketpair() here, so a monitor cannot run over ssh.exe (#1384).
+    error = "the OpenSSH client cannot carry a job monitor on Windows "
+            "(ECCE_SSH_BACKEND=libssh uses the built-in client)";
+#else
     error = strerror(errno);
+#endif
     return 0;
   }
   int devnull = -1;

@@ -21,6 +21,7 @@ class MeasureDistCmd : public MeasureBaseCmd
       virtual ~MeasureDistCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
 
    protected:
       virtual void init();

@@ -76,18 +76,18 @@ def summary(s, display, genv, wrappers, urls, png=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--png", help="save the Organizer's summaries here")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     if not shutil.which("Xvfb"):
         harness.skip("Xvfb is not installed")
     harness.prerequisites(build, ())
     for exe in GUI:
-        if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+        if not os.access(harness.buildtree.exe(os.path.join(build, exe)), os.X_OK):
+            harness.buildtree.missing("%s is not built in %s" % (exe, build))
     import xdisplay
 
     s = harness.Session(build, "mdeditors", {}, local=True, keep=args.keep)

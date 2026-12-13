@@ -4,7 +4,7 @@ Full builds and `tests/teaching` take long enough to overload the developer
 machine. `run-offload.sh` runs them on NerdEgg, or on whichever of the user's two
 desktops (niobium, beryllium) is not in use.
 
-    tools/offload/run-offload.sh [--host nerdegg|niobium|beryllium|radium|auto] <git ref> <command> [args]
+    tools/offload/run-offload.sh [--host nerdegg|niobium|beryllium|radium|raman|auto] <git ref> <command> [args]
 
 `<git ref>` is a branch, `origin/<branch>` or a commit that is **already
 pushed to GitHub**: the host fetches from GitHub, not from this machine.
@@ -49,7 +49,7 @@ exit status is the command's (77 is SKIP); `apptest` with no `*.py` named fails.
 The `Containerfile` image (`MODE=container`) remains for a host whose system
 is older than the CI's Debian.
 
-Each host keeps its `KEEP` most recent build trees (`conf` in `run-offload.sh`: 3 on NerdEgg and niobium, 4 radium, 12 beryllium; 8-16 GB each) and removes older
+Each host keeps its `KEEP` most recent build trees (`conf` in `run-offload.sh`: 3 on NerdEgg, niobium and raman, 4 radium, 12 beryllium; 8-16 GB each) and removes older
 ones before a job; a job refuses to start with less than 30 GB free. The CPU
 temperatures (`sensors`, package lm-sensors) are logged at the start and end
 of each job. A host that does not answer within 5 s is skipped; if none is
@@ -63,11 +63,20 @@ group, recorded in `locks/slotN.pgid`, and the wrapper asks the host to
 `kill -TERM` that group (`-KILL` after 10 s). The job is named by a `JOBID` the
 wrapper passes; never `pkill ctest` by hand, it would kill other people's
 runs. If the connection is lost without a signal (the wrapper is `kill -9`ed,
-the network drops), a watchdog on the host notices its ssh parent is gone and
-does the same within 5 s. `locks/slotN.holder` records who holds a slot (pid,
+the network drops), a watchdog on the host notices its ssh parent is gone.
+It does not cancel at once: the wrapper reconnects (`--follow <job>`, which
+streams the log it missed and ends with the job's exit status), and the
+watchdog gives up only when nothing has touched `locks/alive-<job>` for
+`RECONNECT_WINDOW` seconds (900). A blink after six hours of tests therefore
+costs a reconnect, not the run. `locks/slotN.holder` records who holds a slot (pid,
 job, ref, command, start time, client `host:pid`); a waiting job prints it, and
 a slot whose holder pid no longer exists is reclaimed (its leftover process
 group is killed) with a line saying so. Test: ctest `tools_offload_orphans`.
+
+Wait for a job by running `run-offload.sh` itself as the background command:
+its exit is the job's. Do not poll with `pgrep -f "run-offload.sh ..."` — the
+polling shell's own command line contains that pattern, so `pgrep` matches
+itself and the wait never ends.
 
 Packages for a native (non-container) host: the list in `Containerfile`, plus `gromacs
 python3-numpy python3-tqdm python3-gemmi quantum-espresso

@@ -16,7 +16,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(REPO, "tests", "apps"))
+sys.path.insert(0, os.path.join(REPO, "tests"))
 
+import buildtree  # noqa: E402
 import isolate  # noqa: E402
 
 SKIP = 77
@@ -162,15 +164,15 @@ def seenBinaries(home):
 
 def prerequisites(build, tools):
     for exe in BINARIES:
-        if not os.access(os.path.join(build, exe), os.X_OK):
-            skip("%s is not built in %s (ninja launchjob eccejobmaster "
-                 "eccejobstore ecmd)" % (exe, build))
+        if not os.access(buildtree.exe(os.path.join(build, exe)), os.X_OK):
+            buildtree.missing("%s is not built in %s (ninja launchjob "
+                              "eccejobmaster eccejobstore ecmd)" % (exe, build))
     for tool in ("apache2", "htpasswd", "mosquitto", "perl") + tuple(tools):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin") and not (
                 tool == "apache2" and os.access("/usr/sbin/apache2", os.X_OK)):
             skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):
-        skip("%s/siteconfig-local is missing (run cmake)" % build)
+        buildtree.missing("%s/siteconfig-local is missing (run cmake)" % build)
 
 
 class Session(object):

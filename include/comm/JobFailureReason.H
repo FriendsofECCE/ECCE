@@ -259,6 +259,24 @@ inline bool matchOrcaError(const std::vector<std::string>& lines,
   static const std::regex fileError("\\[file [^\\]]*\\]:\\s*$");
   static const std::regex errorWord("\\bERROR\\b");
 
+  static const std::regex thirdDeriv("Third functional derivative");
+
+  // Analytic Raman with a B88 functional. Checked first: the "INPUT ERROR"
+  // box above the sentence would otherwise be the whole reason.
+  for (size_t i = 0; i < lines.size(); i++) {
+    if (std::regex_search(lines[i], thirdDeriv)) {
+      std::string text = trimmed(lines[i]);
+      for (size_t j = i + 1; j < lines.size() && j < i + 4 &&
+                             text.back() != '.'; j++) {
+        std::string t = trimmed(lines[j]);
+        if (t.empty()) break;
+        text += " " + t;
+      }
+      reason = "\"" + truncate(text) + "\"";
+      return true;
+    }
+  }
+
   for (size_t i = 0; i < lines.size(); i++) {
     if (std::regex_search(lines[i], fileError)) {
       // ORCA's "[file orca_tools/qcmsg.cpp, line 394]:" is a source

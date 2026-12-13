@@ -1,0 +1,72 @@
+#!/bin/bash
+# Revoke an ECCE data-server account; stored user data is kept by default.
+
+set -u
+
+usage() {
+  cat <<'USAGE'
+Usage: ecce-dataserver-deluser USER --yes [--delete-data]
+
+Remove USER from this account's ECCE data-server password file. The user's
+stored calculations are kept unless --delete-data is supplied.
+USAGE
+}
+
+userid="${1:-}"
+if [ "$#" -gt 0 ]; then shift; fi
+if ! [[ "$userid" =~ ^[A-Za-z0-9]+$ ]]; then
+  echo "ecce-dataserver-deluser: user name must contain letters and digits only" >&2
+  usage >&2
+  exit 2
+fi
+
+delete_data=false
+confirmed=false
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --delete-data) delete_data=true ;;
+    --yes) confirmed=true ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "ecce-dataserver-deluser: unknown option $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [ "$confirmed" != true ]; then
+  echo "ecce-dataserver-deluser: pass --yes after confirming the account deletion" >&2
+  exit 2
+fi
+
+ECCE_REALUSERHOME="${ECCE_REALUSERHOME:-$HOME}"
+STATEDIR="$ECCE_REALUSERHOME/.ECCE/dataserver"
+USERS="$STATEDIR/users"
+if [ ! -f "$USERS" ]; then
+  echo "ecce-dataserver-deluser: data-server account file not found at $USERS" >&2
+  exit 1
+fi
+if ! grep -q "^${userid}:" "$USERS"; then
+  echo "ecce-dataserver-deluser: no account named '$userid'" >&2
+  exit 1
+fi
+if ! command -v htpasswd >/dev/null 2>&1; then
+  echo "ecce-dataserver-deluser: requires htpasswd (apache2-utils/httpd-tools)" >&2
+  exit 1
+fi
+
+if ! htpasswd -D "$USERS" "$userid"; then
+  echo "ecce-dataserver-deluser: could not remove '$userid' from the account file" >&2
+  exit 1
+fi
+
+if [ "$delete_data" = true ]; then
+  USERDIR="$STATEDIR/htdocs/Ecce/users/$userid"
+  if [ -e "$USERDIR" ] || [ -L "$USERDIR" ]; then
+    if ! rm -rf -- "$USERDIR"; then
+      echo "ecce-dataserver-deluser: account revoked, but could not remove $USERDIR" >&2
+      exit 1
+    fi
+  fi
+  echo "ecce-dataserver-deluser: removed account '$userid' and its stored user directory"
+else
+  echo "ecce-dataserver-deluser: revoked account '$userid'; stored user data was kept"
+fi

@@ -84,7 +84,7 @@ def deck(system, runtype, params, work=None):
         with open(os.path.join(work, "w.param"), "w") as f:
             f.write("\n".join(p) + "\n")
         env = dict(os.environ, ECCE_HOME=ROOT)
-        r = subprocess.run(["perl", os.path.join(PARSERS, "ai.qe"), "-n", "w", "-p", "-f",
+        r = subprocess.run([os.path.join(PARSERS, "ai.qe"), "-n", "w", "-p", "-f",
                             "-t", tpl], cwd=work, env=env, capture_output=True, text=True)
         if r.returncode:
             raise RuntimeError(r.stderr)

@@ -277,6 +277,25 @@ int main(int argc, char** argv)
     expectEmpty("no files present", reason);
   }
 
+  // ORCA 6.1.1, analytic Raman with B3LYP: the reason is the sentence, not
+  // the "INPUT ERROR" heading above it.
+  {
+    string path = "/tmp/ecce-orca-b88-unit.out";
+    FILE* f = fopen(path.c_str(), "w");
+    fputs("-----\nINPUT ERROR\n-----\n"
+          "Third functional derivative of a B88 exchange-containing\n"
+          "functional requested. This is currently not available natively "
+          "with ORCA.\nPlease, use the LibXC version.\n", f);
+    fclose(f);
+    vector<string> files;
+    files.push_back(path);
+    string reason = JobFailureReason::extractReason(files);
+    expectContains("ORCA B88 third derivative", reason,
+                   "Third functional derivative of a B88 exchange-containing "
+                   "functional requested.");
+    remove(path.c_str());
+  }
+
   // The scheduler's stderr file: named with its last non-empty line, and
   // no note for an empty or missing file.
   {

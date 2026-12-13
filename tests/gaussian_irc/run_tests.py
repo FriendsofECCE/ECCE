@@ -24,7 +24,7 @@ def route(extra):
         open(os.path.join(work, "w.param"), "w").write(
             "Category: SCF\nTheory: RHF\nRunType: IRC\nCharge: 0\n"
             "ChemSys.Multiplicity: 1\n" + extra)
-        p = subprocess.run(["perl", os.path.join(PARSERS, "ai.gauss16"), "-p", "-f",
+        p = subprocess.run(["python3", os.path.join(PARSERS, "ai.gauss16"), "-p", "-f",
                             "-b", "-c", "-n", "w", "-t", "t.tpl"], cwd=work,
                            env=dict(os.environ, ECCE_HOME=ROOT),
                            capture_output=True, text=True)

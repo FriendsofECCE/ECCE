@@ -26,7 +26,7 @@ def deck(runtype, raman):
         if raman is not None:
             params.append("ES.Runtype.Vibration.UseRaman: " + raman)
         open(os.path.join(work, "w.param"), "w").write("\n".join(params) + "\n")
-        p = subprocess.run(["perl", os.path.join(PARSERS, "ai.ecceqm"), "-p", "-f", "-b",
+        p = subprocess.run([sys.executable, os.path.join(PARSERS, "ai.ecceqm"), "-p", "-f", "-b",
                             "-n", "w", "-t", "t.tpl"], cwd=work, capture_output=True,
                            text=True, env=dict(os.environ, ECCE_HOME=ROOT))
         if p.returncode:

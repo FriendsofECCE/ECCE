@@ -26,6 +26,7 @@
 # the central ones instead.
 
 set -u
+# ${a[@]+"${a[@]}"} below: macOS bash 3.2 calls an empty array unbound under set -u.
 
 usage() {
   cat <<'USAGE'
@@ -257,7 +258,7 @@ fetch_machine_list() {
   trap 'rm -rf "$FETCHDIR"' EXIT
   curl_tls_args "$URL" || return 1
   curl_auth_args "$FETCHDIR" || return 1
-  if ! curl "${CURL_TLS[@]}" "${CURL_AUTH[@]}" -sf --connect-timeout 5 "$URL/system/siteconfig/MANIFEST" \
+  if ! curl ${CURL_TLS[@]+"${CURL_TLS[@]}"} ${CURL_AUTH[@]+"${CURL_AUTH[@]}"} -sf --connect-timeout 5 "$URL/system/siteconfig/MANIFEST" \
        -o "$FETCHDIR/MANIFEST" 2>/dev/null; then
     echo "WARNING: could not read the machine list at $URL/system/siteconfig/MANIFEST"
     echo "  (the server is not up yet, or it asks for a login: --login NAME, or"
@@ -273,7 +274,7 @@ fetch_machine_list() {
         echo "WARNING: ignoring bad name '$name' in the server's MANIFEST" >&2
         continue ;;
     esac
-    if ! curl "${CURL_TLS[@]}" "${CURL_AUTH[@]}" -sf --connect-timeout 5 \
+    if ! curl ${CURL_TLS[@]+"${CURL_TLS[@]}"} ${CURL_AUTH[@]+"${CURL_AUTH[@]}"} -sf --connect-timeout 5 \
            "$URL/system/siteconfig/$name" -o "$FETCHDIR/$name" 2>/dev/null; then
       echo "WARNING: could not fetch $name from the server -- machine list not copied." >&2
       ok=false
@@ -359,7 +360,7 @@ if [ "$AUTO" = true ]; then
   self="$0"
   for way in "--tls --system-ca" "--tls --fetch-pin" ""; do
     # shellcheck disable=SC2086
-    if "$self" "$HOST" "${PORTARG[@]}" --user $way >/dev/null 2>&1; then
+    if "$self" "$HOST" ${PORTARG[@]+"${PORTARG[@]}"} --user $way >/dev/null 2>&1; then
       case "$way" in
         *system-ca*) echo "trusted" ;;
         *fetch-pin*) echo "pinned" ;;
@@ -458,7 +459,7 @@ echo "Central server: $URL"
 if command -v curl >/dev/null 2>&1; then
   CURL_TLS=()
   [ "$WANT_TLS" = true ] && [ -n "$NEWPIN" ] && { curl_tls_args "$URL" "$NEWPIN" || exit 1; }
-  curl -s -o /dev/null --connect-timeout 5 "${CURL_TLS[@]}" "$SCHEME://$HOST:$DATA_PORT/"
+  curl -s -o /dev/null --connect-timeout 5 ${CURL_TLS[@]+"${CURL_TLS[@]}"} "$SCHEME://$HOST:$DATA_PORT/"
   rc=$?
   if [ $rc -eq 0 ]; then
     echo "  reachable"

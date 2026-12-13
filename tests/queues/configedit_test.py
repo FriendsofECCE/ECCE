@@ -16,7 +16,7 @@ build/configedit.
   output before the write), gensub's explain after the write and the C++
   merged view (configdump) all agree.
 
-Exit status 77 (CTest SKIP) without perl or the test programs.
+Exit status 77 (CTest SKIP) without the test programs.
 """
 
 import argparse
@@ -31,6 +31,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+
+import buildtree  # noqa: E402
 SKIP = 77
 CPP_KEYS = ["shell", "sourcefile", "frontendmachine", "frontendbypass",
             "perlpath", "qmgrpath", "libpath", "xappspath", "noremoteaccess",
@@ -70,8 +73,8 @@ def read(path):
 
 
 class Tools:
-    def __init__(self, build, perl):
-        self.build, self.perl = build, perl
+    def __init__(self, build):
+        self.build = build
         self.edit = os.path.join(build, "configedit")
         self.dump = os.path.join(build, "configdump")
 
@@ -357,7 +360,7 @@ class World:
 
     def explain(self, admin=False):
         r = subprocess.run(
-            [self.t.perl, os.path.join(REPO, "scripts", "gensub"), "-p",
+            [os.path.join(REPO, "scripts", "gensub"), "-p",
              self.params], env=dict(self.env(admin), GENSUB_EXPLAIN="1"),
             cwd=self.tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True)
@@ -455,7 +458,7 @@ def job_script(w, admin=False):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     env = w.env(admin)
-    r = subprocess.run([w.t.perl, os.path.join(REPO, "scripts", "gensub"),
+    r = subprocess.run([os.path.join(REPO, "scripts", "gensub"),
                         "-p", w.params], env=env, cwd=out,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                        text=True)
@@ -612,13 +615,12 @@ HOSTILE = "+ & = % \" $ \\ ' `x` $(id)"
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    buildtree.add_argument(ap)
     args = ap.parse_args()
-    perl = shutil.which("perl")
-    t = Tools(args.build, perl)
-    if not perl or not os.path.exists(t.edit) or not os.path.exists(t.dump):
-        print("SKIP  needs perl, %s and %s" % (t.edit, t.dump))
-        return SKIP
+    args.build = buildtree.find(args.build)
+    t = Tools(args.build)
+    if not os.path.exists(buildtree.exe(t.edit)) or not os.path.exists(buildtree.exe(t.dump)):
+        buildtree.missing("needs %s and %s" % (t.edit, t.dump), status=SKIP)
     tmp = tempfile.mkdtemp(prefix="ecce-cfgedit-")
     try:
         w = World(os.path.join(tmp, "json"), t)

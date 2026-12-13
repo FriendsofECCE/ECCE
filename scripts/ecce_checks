@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ##############################################################################
 # FILENAME: ecce_checks
 #
@@ -10,38 +10,50 @@
 #  make sure that the system is ready to run ecce.
 ##############################################################################
 
+import re
+from pathlib import Path
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "parsers"))
+from xtb_parse import number
+
+
+def output(command):
+    return subprocess.run(command, shell=True, stdout=subprocess.PIPE).stdout
+
+
 # SETUP VARIABLES ------------------------------------------------------
 
-chomp( $host = `hostname`);
-($host) = split(/\./,$host);
+host = output("hostname").rstrip(b"\n").split(b".")[0]
+warning_threshold = 90
+kill_threshold = 95
 
-$warning_threshold = 90;
-$kill_threshold = 95;
 
 # CHECK DISK SPACE ----------------------------------------------------
 
-$exitVal = 0;
-$val = &checkUnixDir("/tmp");
-if ($val > $kill_threshold) {
-  print "  Error:  The /tmp partition is $val% full. You should cleanup
-  the /tmp partition before runing ecce.\n\n";
-  $exitVal = -1;
-}
-elsif ($val > $warning_threshold) {
-  print "  Warning:  The /tmp partition is $val% full. Please cleanup
-  the /tmp partition if problems are encountered.\n\n";
-}
 
-exit ($exitVal);
+def checkUnixDir(directory):
+    uname = output("uname")
+    rows = [row for row in output("df -k " + directory).split(b"\n")
+            if b"Filesystem" not in row]
+    # Keep the sixth field, including its raw bytes, for legacy df layouts.
+    parts = re.split(rb"[ \t\n\r\f\v]+", rows[0] if rows else b"")
+    return parts[5] if len(parts) > 5 else b""
 
 
-sub checkUnixDir {
-  my ($dir) = @_;
-  my ($val);
-  $uname = `uname`;
-  @junk = grep(!/Filesystem/,split(/\n/,`df -k $dir`));
-  @junk = split(/\s+/,$junk[0]);
-  $val = $junk[5];
-  return $val;
-}
+def numeric(value):
+    text = value.decode("latin1")
+    # Perl recognizes Inf/NaN prefixes as well as decimal numeric prefixes.
+    special = re.match(r"^[ \t\n\r\f\v]*([+-]?(?:inf|nan))", text, re.IGNORECASE | re.ASCII)
+    return float(special.group(1)) if special else number(text)
 
+
+exit_value = 0
+value = checkUnixDir("/tmp")
+if numeric(value) > kill_threshold:
+    sys.stdout.buffer.write(b"\a\a\a  Error:  The /tmp partition is " + value + b"% full. You should cleanup\n  the /tmp partition before runing ecce.\n\n")
+    exit_value = -1
+elif numeric(value) > warning_threshold:
+    sys.stdout.buffer.write(b"\a\a\a  Warning:  The /tmp partition is " + value + b"% full. Please cleanup\n  the /tmp partition if problems are encountered.\n\n")
+sys.exit(exit_value)

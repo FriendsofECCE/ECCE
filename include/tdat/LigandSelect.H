@@ -36,6 +36,9 @@ std::vector<Candidate> ligandCandidates(const Fragment& frag);
 /// 0-based atom indices as the 1-based list Ligand atoms uses, "1-5,9".
 std::string atomRangeString(std::vector<int> indices);
 
+/// The inverse: 0-based indices of "1-5,9", clipped to [1, natoms].
+std::vector<int> atomRangeIndices(const std::string& spec, int natoms);
+
 }
 
 #endif

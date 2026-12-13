@@ -84,13 +84,18 @@ already be in the queue. Launch anyway goes ahead.
 With ECCE running, calculations prepared outside the window can be launched
 from a terminal:
 
-    ecce-launch [--accept-large-qm] [on=MACHINE] [profile=NAME] [queue=QUEUE] [wall=H:MM] <calculation folder or URL>...
+    ecce-launch [--accept-large-qm] [on=MACHINE] [profile=NAME] [queue=QUEUE] [wall=H:MM] [procs=N] <calculation folder or URL>...
 
 The Organizer submits them in one batch, with the same rules as Launch
 Selected, and its tree shows the change at once. `on=` and `profile=` act as
 **Launch on** and **Profile** do. `queue=` and `wall=` replace the stored
 queue and wall time (`wall=1:30` is an hour and a half; a stored form such as
-`0 1:30` also works), with or without `on=`. A folder inside the data folder is turned
+`0 1:30` also works), with or without `on=`. `procs=N` sets the number of cores; it must lie within
+the queue's processor limits, otherwise the calculation is refused with that
+reason. A calculation with no stored core count (one made by `ecce-series` from
+a template that was never launched) needs `procs=` or `on=`: `on=` then uses
+the core count set for that machine in Machine Preferences, and a note says
+so. A folder inside the data folder is turned
 into the calculation's address; with a data server, give the address.
 
 When a setting was filled in or dropped, a line `name: note: ...` says so

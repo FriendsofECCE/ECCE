@@ -232,9 +232,11 @@ c--->Zero out temp arrays
          do 20 j=1,4
             temp(i,j)=0d0
             temp2(i,j)=0d0
-            trans(j)=0d0
 20       continue
 10    continue
+      do 25 i=1,3
+         trans(i)=0d0
+25    continue
 c
 c--->Begin similarity transformation: M=P^-1RP ... compute RP
       do 200 i=1,3

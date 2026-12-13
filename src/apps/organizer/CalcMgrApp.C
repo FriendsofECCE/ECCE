@@ -507,6 +507,7 @@ void CalcMgrApp::launchRequestMCB(JMSMessage& msg)
   target.profile = msg.getProperty("profile");
   target.queue = msg.getProperty("queue");
   target.wall = msg.getProperty("wall");
+  target.procs = strtoul(msg.getProperty("procs").c_str(), 0, 10);
   vector<EcceURL> urls;
   int n = msg.getIntProperty("n");
   for (int i = 0; i < n; i++)

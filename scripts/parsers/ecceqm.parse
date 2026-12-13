@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -13,372 +13,227 @@
 #   MOOrdering.
 #
 ################################################################################
+import math
+import re
+import sys
 
-$| = 1;
+from xtb_parse import configure_streams
+from nwchem_parse import match, numeric, raw, write, chomp, emit, at
 
-my @lines = <STDIN>;
-chomp(@lines);
-my $first = shift(@lines);
-exit(0) if (!defined($first));
+configure_streams()
 
-sub scalarProp {
-  my ($key, $value, $units) = @_;
-  print "key: $key\nsize:\n1\nvalues:\n$value\n";
-  print "units:\n$units\n" if (defined($units));
-  print "END\n";
-}
 
-sub vectorProp {
-  my ($key, $vals, $units) = @_;
-  print "key: $key\nsize:\n", scalar(@$vals), "\nvalues:\n", join(" ", @$vals), "\n";
-  print "units:\n$units\n" if (defined($units));
-  print "END\n";
-}
+def fields(line):
+    return re.findall(rb'[^ \t\n\r\f\v]+', line, re.ASCII)
 
-sub stringProp {
-  my ($key, $val) = @_;
-  print "key: $key\nsize:\n1\nvalues:\n$val\nunits:\nNA\nEND\n";
-}
 
-my %energyKey = (
-  energy_total          => 'TE',
-  energy_nuclear        => 'NNREPUL',
-  energy_one_electron   => 'ONEELEC',
-  energy_coulomb        => 'COULOMB',
-  energy_exchange_hf    => 'EXCHANGE',
-  energy_xc             => 'EXCORR',
-  energy_dispersion     => 'EDISP',    # D3(BJ), already in energy_total
-);
+def vector(key, vals, units):
+    write(b'key: ' + key + b'\nsize:\n' + raw(len(vals)) + b'\nvalues:\n' +
+          b' '.join(vals) + b'\nunits:\n' + units + b'\nEND\n')
 
-if ($first =~ /^(energy_\w+)\s+(\S+)/ && exists($energyKey{$1})) {
-  &scalarProp($energyKey{$1}, $2, "Hartree");
-} elsif ($first =~ /^solvation_energy\s+(\S+)/) {
-  # q.V/2 of the CPCM surface charges, already in energy_total; not E(sol) - E(gas)
-  &scalarProp("EPCM", $1, "Hartree");
-} elsif ($first =~ /^solvent_model\s+(.*\S)/) {
-  print "key: SOLVMODEL\nsize:\n1\nvalues:\n$1\nunits:\nNA\nEND\n";
-} elsif ($first =~ /^energy_step\s+(\S+)/) {
-  &scalarProp("TEVEC", $1, "Hartree");
-} elsif ($first =~ /^begin geometry\b/) {
-  # index symbol x y z (angstrom): one geometry of the trace
-  my (@rows, $labels);
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    next if (@f < 5);
-    push(@rows, " $f[2] $f[3] $f[4]");
-    $labels .= " $f[0]-$f[1]";
-  }
-  if (@rows) {
-    print "key: GEOMTRACE\nsize:\n1 ", scalar(@rows), " 3\nrowlabels:\n$labels\n";
-    print "columnlabels:\nX Y Z\nvalues:\n", join("\n", @rows), "\nunits:\nAngstrom\nEND\n";
-  }
-} elsif ($first =~ /^begin scan_table\b/) {
-  # point value energy converged; the unit is in the header comment
-  my (@c, @e);
-  my $unit = ($first =~ /unit\s+bond|unit\s+angstrom/i) ? "Angstrom" : "Degree";
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    next if (@f < 3);
-    push(@c, sprintf("%.5f", $f[1]));
-    push(@e, $f[2]);
-  }
-  if (@c) {
-    &vectorProp("SCANCOORD", \@c, $unit);
-    &vectorProp("SCANENERGY", \@e, "Hartree");
-  }
-} elsif ($first =~ /^begin scan_geometry\b/) {
-  my (@rows, $labels);
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    next if (@f < 5);
-    push(@rows, " $f[2] $f[3] $f[4]");
-    $labels .= " $f[0]-$f[1]";
-  }
-  if (@rows) {
-    print "key: SCANGEOM\nsize:\n1 ", scalar(@rows), " 3\nrowlabels:\n$labels\n";
-    print "columnlabels:\nX Y Z\nvalues:\n", join("\n", @rows), "\nunits:\nAngstrom\nEND\n";
-  }
-} elsif ($first =~ /^begin irc_table\b/) {
-  # point s energy; the TS is the row with s = 0
-  my (@c, @e);
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    next if (@f < 3);
-    push(@c, $f[1]);
-    push(@e, $f[2]);
-  }
-  if (@c > 1) {
-    &vectorProp("IRCCOORD", \@c, "sqrt(amu)*bohr");
-    &vectorProp("IRCENERGY", \@e, "Hartree");
-  }
-} elsif ($first =~ /^begin irc_geometry\b/) {
-  my (@rows, $labels);
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    next if (@f < 5);
-    push(@rows, " $f[2] $f[3] $f[4]");
-    $labels .= " $f[0]-$f[1]";
-  }
-  if (@rows) {
-    print "key: IRCGEOM\nsize:\n1 ", scalar(@rows), " 3\nrowlabels:\n$labels\n";
-    print "columnlabels:\nX Y Z\nvalues:\n", join("\n", @rows), "\nunits:\nAngstrom\nEND\n";
-  }
-} elsif ($first =~ /^begin gradient\b/) {
-  # index symbol dE/dx dE/dy dE/dz (hartree/bohr)
-  my (@rows, @v);
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    next if (@f < 5);
-    push(@rows, "$f[2] $f[3] $f[4]");
-    push(@v, @f[2, 3, 4]);
-  }
-  if (@rows) {
-    my $norm = 0;
-    $norm += $_ * $_ foreach (@v);
-    &scalarProp("EGRAD", sprintf("%.10f", sqrt($norm)), "Hartree/Bohr");
-    print "key: EGRADVEC\nsize:\n", scalar(@rows), " 3\nrowlabels:\n";
-    print join(" ", 1 .. scalar(@rows)), "\ncolumnlabels:\nX Y Z\nvalues:\n", join("\n", @rows), "\n";
-    print "units:\nHartree/Bohr\nEND\n";
-  }
-} elsif ($first =~ /^(zero_point_energy|thermal_energy|enthalpy|entropy_ts|gibbs_energy)\s+(\S+)/) {
-  my %k = (zero_point_energy => 'EZEROPT', thermal_energy => 'ETHERM', enthalpy => 'ENTHALPY',
-           entropy_ts => 'ENTROPY', gibbs_energy => 'EGIBBS');
-  &scalarProp($k{$1}, $2, "Hartree");
-} elsif ($first =~ /^thermo_temperature\s+(\S+)/) {
-  &scalarProp('THERMOTEMP', sprintf("%.2f", $1), "Kelvin");
-} elsif ($first =~ /^symmetry_number\s+(\d+)/) {
-  # the sigma ECCE-QM's own S used; ecce-thermo takes it over (#1043)
-  &scalarProp('THERMOSIGMA', $1, "NA");
-} elsif ($first =~ /^thermo_pressure_atm\s+(\S+)/) {
-  &scalarProp('THERMOPRES', sprintf("%.5g", $1), "atm");
-} elsif ($first =~ /^begin vibrations\b/) {
-  # index frequency(cm-1) ir(km/mol), every mode of the 3N, translations and
-  # rotations first with 0 (the rows of VIBFREQ, VIBIR and VIB line up)
-  my (@f, @ir);
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @c = split(' ', $l);
-    next if (@c < 3);
-    push(@f, $c[1]);
-    push(@ir, $c[2]);
-  }
-  if (@f) {
-    my $n = scalar(@f);
-    my $labels = join(" ", 1 .. $n);
-    print "key: VIBFREQ\nsize:\n$n\nrowlabels:\n$labels\nvalues:\n", join(" ", @f), "\nunits:\ncm-1\nEND\n";
-    print "key: VIBIR\nsize:\n$n\nrowlabels:\n$labels\nvalues:\n", join(" ", @ir), "\nunits:\nKM/Mole\nEND\n";
-  }
-} elsif ($first =~ /^begin raman\b/) {
-  # index activity depolarization_ratio, rows as in the vibrations block
-  my (@act, @dep);
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @c = split(' ', $l);
-    next if (@c < 3);
-    push(@act, $c[1]);
-    push(@dep, $c[2]);
-  }
-  if (@act) {
-    my $n = scalar(@act);
-    my $labels = join(" ", 1 .. $n);
-    print "key: VIBRAM\nsize:\n$n\nrowlabels:\n$labels\nvalues:\n", join(" ", @act), "\nunits:\nA**4/AMU\nEND\n";
-    print "key: VIBRAMDEPOL\nsize:\n$n\nrowlabels:\n$labels\nvalues:\n", join(" ", @dep), "\nunits:\nNA\nEND\n";
-  }
-} elsif ($first =~ /^begin polarizability\b/) {
-  # three rows of the symmetric tensor; POLARIZ holds XX XY XZ YY YZ ZZ
-  my @t;
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @c = split(' ', $l);
-    push(@t, [@c]) if (@c == 3);
-  }
-  if (@t == 3) {
-    my @v = ($t[0][0], $t[0][1], $t[0][2], $t[1][1], $t[1][2], $t[2][2]);
-    print "key: POLARIZ\nsize:\n6\nrowlabels:\nXX XY XZ YY YZ ZZ\nvalues:\n", join(" ", @v), "\nEND\n";
-  }
-} elsif ($first =~ /^begin normal_modes\b/) {
-  # index then x y z per atom: one Cartesian displacement vector per mode
-  my @modes;
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @c = split(' ', $l);
-    shift(@c);
-    push(@modes, [@c]) if (@c);
-  }
-  if (@modes) {
-    my $nm = scalar(@modes);
-    my $na = scalar(@{$modes[0]}) / 3;
-    print "key: VIB\nsize:\n$nm $na 3\nvectorlabels:\n", join(" ", ("NA") x $nm), "\nrowlabels:\n";
-    print join(" ", 1 .. $na), "\ncolumnlabels:\nX Y Z\nvalues:\n";
-    foreach my $m (@modes) {
-      for my $a (0 .. $na - 1) {
-        print join(" ", @{$m}[3 * $a .. 3 * $a + 2]), "\n";
-      }
-    }
-    print "units:\nAngstrom\nEND\n";
-  }
-} elsif ($first =~ /^s_squared\s+(\S+)/) {
-  &scalarProp("S2", $1);
-} elsif ($first =~ /^wall_seconds\s+(\S+)/) {
-  &scalarProp("ETIME", $1);
-} elsif ($first =~ /^dipole_debye\s+(\S+)\s+(\S+)\s+(\S+)/) {
-  print "key: DIPOLE\nsize:\n3\nrowlabels:\nX Y Z\nvalues:\n$1 $2 $3\nunits:\nDebye\nEND\n";
-} elsif ($first =~ /^dipole_origin\s+(\S+)/) {
-  &stringProp("DIPOLEORIGIN", $1);
-} elsif ($first =~ /^begin atoms\b/) {
-  # index symbol Z x y z mulliken_net_charge
-  my @q;
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    push(@q, $f[6]) if (@f >= 7);
-  }
-  &vectorProp("MULLIKEN", \@q, "e") if (@q);
-} elsif ($first =~ /^begin charges\s+(\w+)/) {
-  # index symbol net_charge; one block per scheme asked for with "charges"
-  my %key = ("loewdin" => "LOEWDIN", "chelpg" => "ESPFIT", "mk" => "MKFIT");
-  my @q;
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    push(@q, $f[2]) if (@f >= 3);
-  }
-  &vectorProp($key{$1}, \@q, "e") if (@q && $key{$1});
-} elsif ($first =~ /^begin localised_orbitals\s+(\w+)/) {
-  my $lspin = ($1 eq 'beta') ? 'BETA' : '';
-  # index energy occupation label...; the label's spaces become "_" because a
-  # string vector is stored whitespace separated (the MO panel turns them back)
-  my (@en, @occ, @lab);
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    next if (@f < 4);
-    push(@en, $f[1]);
-    push(@occ, $f[2]);
-    push(@lab, join("_", @f[3 .. $#f]));
-  }
-  if (@en) {
-    &vectorProp("LOCMOENG$lspin", \@en, "Hartree");
-    &vectorProp("LOCMOOCC$lspin", \@occ, "electrons");
-    print "key: LOCMOLABEL$lspin\nsize:\n", scalar(@lab), "\nrowlabels:\n";
-    print join(" ", 1 .. scalar(@lab)), "\nvalues:\n", join(" ", @lab), "\nEND\n";
-  }
-} elsif ($first =~ /^virtual_orbitals(?:_note)?\s+(.*\S)/) {
-  # "ivo", or why improved virtuals were asked for but not made
-  my $v = join("_", split(' ', $1));
-  print "key: MOVIRTNOTE\nsize:\n1\nrowlabels:\n1\nvalues:\n$v\nEND\n";
-} elsif ($first =~ /^localisation_skipped\s+(.*\S)/) {
-  # why no localised set was written; spaces become "_" as in the labels
-  my $why = join("_", split(' ', $1));
-  print "key: LOCMONOTE\nsize:\n1\nrowlabels:\n1\nvalues:\n$why\nEND\n";
-} elsif ($first =~ /^begin localised_mo_coefficients\s+(\w+)/) {
-  my $lkey = ($1 eq 'beta') ? 'LOCMOBETA' : 'LOCMO';
-  my @rows;
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    shift(@f);
-    push(@rows, [@f]) if (@f);
-  }
-  exit(0) if (!@rows);
-  my $nmo = scalar(@rows);
-  my $nbas = scalar(@{$rows[0]});
-  print "key: $lkey\nsize:\n$nmo $nbas\nrowlabels:\n";
-  for my $m (1 .. $nmo) {
-    print "LMO-$m ";
-    print "\n" if (($m % 8) == 0);
-  }
-  print "\ncolumnlabels:\n";
-  for my $b (1 .. $nbas) {
-    print "BasFun-$b ";
-    print "\n" if (($b % 6) == 0);
-  }
-  print "\nvalues:\n";
-  foreach my $r (@rows) {
-    print join(" ", @$r), "\n";
-  }
-  print "END\n";
-} elsif ($first =~ /^begin point_orbitals\s+(\w+)/) {
-  # one scan/IRC point: index energy occupation, one table per point
-  my $key = ($1 eq 'beta') ? 'PTORBBETA' : 'PTORB';
-  my @rows;
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    push(@rows, "$f[1] $f[2]") if (@f >= 3);
-  }
-  if (@rows) {
-    print "key: $key\nsize:\n1 ", scalar(@rows), " 2\nrowlabels:\n";
-    print join(" ", map { "MO-$_" } 1 .. scalar(@rows)), "\n";
-    print "columnlabels:\nEnergy Occupation\nvalues:\n", join("\n", @rows), "\nunits:\nNA\nEND\n";
-  }
-} elsif ($first =~ /^begin point_mo_coefficients\s+(\w+)/) {
-  my $key = ($1 eq 'beta') ? 'PTMOBETA' : 'PTMO';
-  my @rows;
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    shift(@f);
-    push(@rows, join(" ", @f)) if (@f);
-  }
-  if (@rows) {
-    my $nbas = scalar(split(' ', $rows[0]));
-    print "key: $key\nsize:\n1 ", scalar(@rows), " $nbas\nrowlabels:\n";
-    print join(" ", map { "MO-$_" } 1 .. scalar(@rows)), "\n";
-    print "columnlabels:\n", join(" ", map { "BasFun-$_" } 1 .. $nbas), "\n";
-    print "values:\n", join("\n", @rows), "\nunits:\nElectrons\nEND\n";
-  }
-} elsif ($first =~ /^begin orbitals\s+(\w+)/) {
-  my $spin = $1;
-  my (@en, @occ);
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    next if (@f < 3);
-    push(@en, $f[1]);
-    push(@occ, $f[2]);
-  }
-  my ($e, $o) = ($spin eq 'beta') ? ('ORBENGBETA', 'ORBOCCBETA') : ('ORBENG', 'ORBOCC');
-  if (@en) {
-    &vectorProp($e, \@en, "Hartree");
-    &vectorProp($o, \@occ, "electrons");
-  }
-} elsif ($first =~ /^begin mo_coefficients\s+(\w+)/) {
-  my $spin = $1;
-  my @rows;
-  foreach my $l (@lines) {
-    last if ($l =~ /^end\b/);
-    my @f = split(' ', $l);
-    shift(@f);
-    push(@rows, [@f]) if (@f);
-  }
-  exit(0) if (!@rows);
-  my $nmo = scalar(@rows);
-  my $nbas = scalar(@{$rows[0]});
-  my $key = ($spin eq 'beta') ? 'MOBETA' : 'MO';
-  print "key: $key\nsize:\n$nmo $nbas\nrowlabels:\n";
-  for my $m (1 .. $nmo) {
-    print "MO-$m ";
-    print "\n" if (($m % 8) == 0);
-  }
-  print "\ncolumnlabels:\n";
-  for my $b (1 .. $nbas) {
-    print "BasFun-$b ";
-    print "\n" if (($b % 6) == 0);
-  }
-  print "\nvalues:\n";
-  foreach my $r (@rows) {
-    print join(" ", @$r), "\n";
-  }
-  print "END\n";
-  if ($spin ne 'beta') {
-    print "key: MOAOORDER\nsize:\n1\nvalues:\nangular-momentum\nEND\n";
-  }
-}
-exit(0);
+
+def labelled(key, vals, units):
+    write(b'key: ' + key + b'\nsize:\n' + raw(len(vals)) + b'\nrowlabels:\n' +
+          b' '.join(raw(i) for i in range(1, len(vals) + 1)) + b'\nvalues:\n' +
+          b' '.join(vals) + b'\n')
+    if units is not None:
+        write(b'units:\n' + units + b'\n')
+    write(b'END\n')
+
+
+def main():
+    source = sys.stdin.buffer
+    first = source.readline()
+    if not first:
+        return
+    first = chomp(first)
+    lines = []
+    for line in source:
+        line = chomp(line)
+        if match(rb'^end\b', line):
+            break
+        lines.append(fields(line))
+
+    energy = dict(zip((b'energy_total', b'energy_nuclear', b'energy_one_electron',
+                       b'energy_coulomb', b'energy_exchange_hf', b'energy_xc',
+                       b'energy_dispersion'),
+                      (b'TE', b'NNREPUL', b'ONEELEC', b'COULOMB', b'EXCHANGE',
+                       b'EXCORR', b'EDISP')))  # D3(BJ), already in energy_total
+    thermo = dict(zip((b'zero_point_energy', b'thermal_energy', b'enthalpy',
+                       b'entropy_ts', b'gibbs_energy'),
+                      (b'EZEROPT', b'ETHERM', b'ENTHALPY', b'ENTROPY', b'EGIBBS')))
+    m = match(rb'^(energy_\w+)\s+(\S+)', first)
+    if m and m[1] in energy:
+        emit(energy[m[1]], m[2], b'Hartree')
+        return
+    for pattern, key, units in (
+            # q.V/2 of the CPCM surface charges, already in energy_total; not E(sol) - E(gas)
+            (rb'^solvation_energy\s+(\S+)', b'EPCM', b'Hartree'),
+            (rb'^solvent_model\s+(.*\S)', b'SOLVMODEL', b'NA'),
+            (rb'^energy_step\s+(\S+)', b'TEVEC', b'Hartree'),
+            (rb'^s_squared\s+(\S+)', b'S2', None),
+            (rb'^wall_seconds\s+(\S+)', b'ETIME', None),
+            (rb'^dipole_origin\s+(\S+)', b'DIPOLEORIGIN', b'NA')):
+        m = match(pattern, first)
+        if m:
+            emit(key, m[1], units)
+            return
+    for name, key in thermo.items():
+        m = match(b'^' + name + rb'\s+(\S+)', first)
+        if m:
+            emit(key, m[1], b'Hartree')
+            return
+    for pattern, key, fmt, unit in (
+            (rb'^thermo_temperature\s+(\S+)', b'THERMOTEMP', '%.2f', b'Kelvin'),
+            (rb'^thermo_pressure_atm\s+(\S+)', b'THERMOPRES', '%.5g', b'atm')):
+        m = match(pattern, first)
+        if m:
+            emit(key, raw(fmt % numeric(m[1])), unit)
+            return
+    m = match(rb'^symmetry_number\s+(\d+)', first)
+    if m:
+        # the sigma ECCE-QM's own S used; ecce-thermo takes it over (#1043)
+        emit(b'THERMOSIGMA', m[1], b'NA')
+        return
+    m = match(rb'^dipole_debye\s+(\S+)\s+(\S+)\s+(\S+)', first)
+    if m:
+        write(b'key: DIPOLE\nsize:\n3\nrowlabels:\nX Y Z\nvalues:\n' +
+              b' '.join(m.groups()) + b'\nunits:\nDebye\nEND\n')
+        return
+    for pattern, key in ((rb'^virtual_orbitals(?:_note)?\s+(.*\S)', b'MOVIRTNOTE'),
+                         (rb'^localisation_skipped\s+(.*\S)', b'LOCMONOTE')):
+        m = match(pattern, first)
+        if m:
+            # "ivo", or why improved virtuals were asked for but not made.
+            # Why no localised set was written; spaces become "_" as in the labels.
+            write(b'key: ' + key + b'\nsize:\n1\nrowlabels:\n1\nvalues:\n' +
+                  b'_'.join(fields(m[1])) + b'\nEND\n')
+            return
+    m = match(rb'^begin (\w+)\b', first)
+    if not m:
+        return
+    kind = m[1]
+    spin = match(b'^begin ' + kind + rb'\s+(\w+)', first)
+    beta = spin is not None and spin[1] == b'beta'
+    if kind in (b'geometry', b'scan_geometry', b'irc_geometry', b'gradient'):
+        # index symbol x y z (angstrom): one geometry of the trace
+        # gradient: index symbol dE/dx dE/dy dE/dz (hartree/bohr)
+        rows = [f for f in lines if len(f) >= 5]
+        if not rows:
+            return
+        if kind == b'gradient':
+            norm = 0.0
+            for row in rows:
+                for value in row[2:5]:
+                    norm += numeric(value) * numeric(value)
+            emit(b'EGRAD', raw('%.10f' % math.sqrt(norm)), b'Hartree/Bohr')
+            write(b'key: EGRADVEC\nsize:\n' + raw(len(rows)) + b' 3\nrowlabels:\n' +
+                  b' '.join(raw(i) for i in range(1, len(rows) + 1)) +
+                  b'\ncolumnlabels:\nX Y Z\nvalues:\n' +
+                  b'\n'.join(b' '.join(f[2:5]) for f in rows) + b'\nunits:\nHartree/Bohr\nEND\n')
+        else:
+            key = {b'geometry': b'GEOMTRACE', b'scan_geometry': b'SCANGEOM',
+                   b'irc_geometry': b'IRCGEOM'}[kind]
+            write(b'key: ' + key + b'\nsize:\n1 ' + raw(len(rows)) + b' 3\nrowlabels:\n' +
+                  b''.join(b' ' + f[0] + b'-' + f[1] for f in rows) +
+                  b'\ncolumnlabels:\nX Y Z\nvalues:\n' +
+                  b'\n'.join(b' ' + b' '.join(f[2:5]) for f in rows) + b'\nunits:\nAngstrom\nEND\n')
+    elif kind in (b'scan_table', b'irc_table'):
+        # point value energy converged; the scan unit is in the header comment.
+        # IRC: point s energy; the TS is the row with s = 0.
+        rows = [f for f in lines if len(f) >= 3]
+        if len(rows) < (2 if kind == b'irc_table' else 1):
+            return
+        if kind == b'scan_table':
+            unit = b'Angstrom' if match(rb'unit\s+bond|unit\s+angstrom', first, re.I) else b'Degree'
+            vector(b'SCANCOORD', [raw('%.5f' % numeric(f[1])) for f in rows], unit)
+            vector(b'SCANENERGY', [f[2] for f in rows], b'Hartree')
+        else:
+            vector(b'IRCCOORD', [f[1] for f in rows], b'sqrt(amu)*bohr')
+            vector(b'IRCENERGY', [f[2] for f in rows], b'Hartree')
+    elif kind in (b'vibrations', b'raman'):
+        # index frequency(cm-1) ir(km/mol), every mode of the 3N, translations and
+        # rotations first with 0 (the rows of VIBFREQ, VIBIR and VIB line up)
+        # Raman: index activity depolarization_ratio, rows as in the vibrations block
+        rows = [f for f in lines if len(f) >= 3]
+        keys = ((b'VIBFREQ', b'cm-1', b'VIBIR', b'KM/Mole') if kind == b'vibrations'
+                else (b'VIBRAM', b'A**4/AMU', b'VIBRAMDEPOL', b'NA'))
+        if rows:
+            labelled(keys[0], [f[1] for f in rows], keys[1])
+            labelled(keys[2], [f[2] for f in rows], keys[3])
+    elif kind == b'polarizability':
+        # three rows of the symmetric tensor; POLARIZ holds XX XY XZ YY YZ ZZ
+        rows = [f for f in lines if len(f) == 3]
+        if len(rows) == 3:
+            vals = rows[0] + rows[1][1:] + rows[2][2:]
+            write(b'key: POLARIZ\nsize:\n6\nrowlabels:\nXX XY XZ YY YZ ZZ\nvalues:\n' +
+                  b' '.join(vals) + b'\nEND\n')
+    elif kind == b'normal_modes':
+        # index then x y z per atom: one Cartesian displacement vector per mode
+        rows = [f[1:] for f in lines if len(f) > 1]
+        if rows:
+            na = len(rows[0]) / 3
+            write(b'key: VIB\nsize:\n' + raw(len(rows)) + b' ' + raw('%.15g' % na) +
+                  b' 3\nvectorlabels:\n' + b' '.join([b'NA'] * len(rows)) + b'\nrowlabels:\n' +
+                  b' '.join(raw(i) for i in range(1, int(na) + 1)) + b'\ncolumnlabels:\nX Y Z\nvalues:\n')
+            for row in rows:
+                # Perl's range truncates the upper bound after subtracting one.
+                for a in range(int(na - 1) + 1):
+                    write(b' '.join(at(row, 3*a + j) for j in range(3)) + b'\n')
+            write(b'units:\nAngstrom\nEND\n')
+    elif kind in (b'atoms', b'charges'):
+        # index symbol Z x y z mulliken_net_charge
+        # charges: index symbol net_charge; one block per scheme asked for with "charges"
+        index = 6 if kind == b'atoms' else 2
+        key = b'MULLIKEN' if kind == b'atoms' else (
+            {b'loewdin': b'LOEWDIN', b'chelpg': b'ESPFIT', b'mk': b'MKFIT'}.get(spin[1]) if spin else None)
+        vals = [f[index] for f in lines if len(f) > index]
+        if vals and key:
+            vector(key, vals, b'e')
+    elif spin and kind in (b'orbitals', b'localised_orbitals', b'point_orbitals'):
+        # index energy occupation label...; the label's spaces become "_" because a
+        # string vector is stored whitespace separated (the MO panel turns them back)
+        # point_orbitals: one scan/IRC point, one table per point
+        rows = [f for f in lines if len(f) >= (4 if kind == b'localised_orbitals' else 3)]
+        if not rows:
+            return
+        if kind == b'point_orbitals':
+            key = b'PTORBBETA' if beta else b'PTORB'
+            write(b'key: ' + key + b'\nsize:\n1 ' + raw(len(rows)) + b' 2\nrowlabels:\n' +
+                  b' '.join(b'MO-' + raw(i) for i in range(1, len(rows) + 1)) +
+                  b'\ncolumnlabels:\nEnergy Occupation\nvalues:\n' +
+                  b'\n'.join(b' '.join(f[1:3]) for f in rows) + b'\nunits:\nNA\nEND\n')
+        else:
+            suffix = b'BETA' if beta else b''
+            prefix = b'LOCMO' if kind == b'localised_orbitals' else b'ORB'
+            vector(prefix + b'ENG' + suffix, [f[1] for f in rows], b'Hartree')
+            vector(prefix + b'OCC' + suffix, [f[2] for f in rows], b'electrons')
+            if kind == b'localised_orbitals':
+                labelled(b'LOCMOLABEL' + suffix, [b'_'.join(f[3:]) for f in rows], None)
+    elif spin and kind in (b'mo_coefficients', b'localised_mo_coefficients', b'point_mo_coefficients'):
+        rows = [f[1:] for f in lines if len(f) > 1]
+        if not rows:
+            return
+        nmo, nbas = len(rows), len(rows[0])
+        prefix = {b'mo_coefficients': b'MO', b'localised_mo_coefficients': b'LOCMO',
+                  b'point_mo_coefficients': b'PTMO'}[kind]
+        key = prefix + (b'BETA' if beta else b'')
+        point = kind == b'point_mo_coefficients'
+        write(b'key: ' + key + b'\nsize:\n' + (b'1 ' if point else b'') +
+              raw(nmo) + b' ' + raw(nbas) + b'\nrowlabels:\n')
+        for count, label, width in ((nmo, b'LMO-' if prefix == b'LOCMO' else b'MO-', 8),
+                                    (nbas, b'BasFun-', 6)):
+            if point:
+                write(b' '.join(label + raw(i) for i in range(1, count + 1)))
+            else:
+                for i in range(1, count + 1):
+                    write(label + raw(i) + b' ' + (b'\n' if i % width == 0 else b''))
+            write(b'\ncolumnlabels:\n' if label != b'BasFun-' else b'\nvalues:\n')
+        write(b'\n'.join(b' '.join(row) for row in rows) + b'\n')
+        write(b'units:\nElectrons\n' if point else b'')
+        write(b'END\n')
+        if kind == b'mo_coefficients' and not beta:
+            write(b'key: MOAOORDER\nsize:\n1\nvalues:\nangular-momentum\nEND\n')
+
+
+main()

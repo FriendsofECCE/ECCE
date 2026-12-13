@@ -12,6 +12,7 @@
 #ifndef MOLSURFACE_HH
 #define MOLSURFACE_HH
 
+#include <cstddef>
 #include <vector>
 
 namespace MolSurface {
@@ -23,8 +24,8 @@ struct Mesh {
   std::vector<int> tri;          ///< 3 per triangle, counter-clockwise seen from outside
   double seconds = 0;
   int nx = 0, ny = 0, nz = 0;
-  size_t vertices() const { return atom.size(); }
-  size_t triangles() const { return tri.size() / 3; }
+  std::size_t vertices() const { return atom.size(); }
+  std::size_t triangles() const { return tri.size() / 3; }
 };
 
 /// centres: 3 per sphere; radius: van der Waals radius per sphere.

@@ -10,9 +10,10 @@ throwaway directory and checks metadata (the per-directory .ecce-meta
 sidecar), append and ranged reads, and that copy, move and remove carry
 the metadata with the resource.  No server of any kind is started.
 
-Links the static libraries of build-cmake (ECCE_TEST_BUILD overrides) and
-SKIPs when there is no build tree.  Exit status is 0 only if every check
-passed (or the suite was skipped).
+Links the static libraries of the build tree in ECCE_TEST_BUILD (ctest sets
+it); missing libraries there FAIL.  Run by hand without it, it falls back to
+build-cmake and SKIPs if that is not built.  Exit status is 0 only if every
+check passed (or the suite was skipped).
 """
 
 import os
@@ -24,7 +25,10 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(REPO, "build-cmake"))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+import buildtree  # noqa: E402
+
+BUILD = buildtree.find()
 LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "eccecipc", "ecceutil", "eccecomm", "eccercmd"]
 
@@ -160,7 +164,14 @@ def check_urls(state, env):
                       ECCE_LOCAL_DATA=data)
     print(out.rstrip())
     ok = ok and rc == 0 and os.path.isdir(data)
-    rc, out = run_url(new, env, "server-default", ECCE_HOME=REPO)
+    #  A new user with no preference gets a local folder; these server
+    #  checks need a user who chose the data server (LocalData off).
+    server_home = os.path.join(state, "serverhome")
+    os.makedirs(os.path.join(server_home, ".ECCE"), exist_ok=True)
+    with open(os.path.join(server_home, ".ECCE", "EcceGlobal"), "w") as f:
+        f.write("LOCALDATA:\tfalse\n")
+    on_server = dict(HOME=server_home, ECCE_REALUSERHOME=server_home)
+    rc, out = run_url(new, env, "server-default", ECCE_HOME=REPO, **on_server)
     print(out.rstrip())
     ok = ok and rc == 0
 
@@ -174,7 +185,7 @@ def check_urls(state, env):
         open(os.path.join(web, page), "w").close()
     keys = ["Gateway", "Gateway.ecceBtn", "Gateway.calcMgrIcon"]
     _, server = run_url(new, env, "help", *keys, ECCE_DATA=hdata,
-                        ECCE_HELP="http://h:8096/")
+                        ECCE_HELP="http://h:8096/", **on_server)
     _, localh = run_url(new, env, "help", *keys, ECCE_DATA=hdata,
                         ECCE_HELP="http://h:8096/", ECCE_LOCAL_DATA=root)
     want_server = ["Gateway http://h:8096/EcceHelp/homepage.html",
@@ -226,9 +237,8 @@ def main():
     if not mime_ok:
         return 1
     if not all(os.path.exists(os.path.join(BUILD, "lib%s.a" % l)) for l in LIBS):
-        print("SKIP: no built static libraries in %s (set ECCE_TEST_BUILD)"
-              % BUILD)
-        return 0
+        buildtree.missing("no built static libraries in %s (set ECCE_TEST_BUILD)"
+                          % BUILD, status=0)
     state = tempfile.mkdtemp(prefix="filedsi.")
     try:
         env = dict(os.environ)

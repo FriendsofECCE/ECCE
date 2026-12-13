@@ -75,7 +75,7 @@ def write_deck(work, mol):
     params = ["Category: SCF", "Theory: HF", "RunType: Energy",
               "Charge: %d" % charge, "ChemSys.Multiplicity: %d" % mult]
     open(os.path.join(work, "c.param"), "w").write("\n".join(params) + "\n")
-    p = subprocess.run(["perl", os.path.join(PARSERS, "ai.ecceqm"), "-p", "-f", "-b",
+    p = subprocess.run([sys.executable, os.path.join(PARSERS, "ai.ecceqm"), "-p", "-f", "-b",
                         "-n", "c", "-t", "t.tpl"], cwd=work, capture_output=True,
                        text=True, env=env)
     if p.returncode:

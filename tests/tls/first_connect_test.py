@@ -134,6 +134,9 @@ good.shutdown()
 
 p = free_port()
 first = serve(p, *cert("self1"))
+r = sh(sys.executable, SETUP, "--test-server", f"https://localhost:{p}")
+check(r.returncode == 0 and "not from a trusted authority" in r.stdout,
+      "dialog test accepts a self-signed TLS server: " + r.stdout + r.stderr)
 r, d = connect("pinned", p)
 check(r.returncode == 0 and r.stdout.strip() == "pinned", "self-signed: " + r.stdout + r.stderr)
 check(os.path.exists(d + "/server.pem")

@@ -14,6 +14,7 @@ class NModeTraceCmd : public PropCmd
       ~NModeTraceCmd();
       void init();
       bool execute();
+      bool changesStructure() const override { return false; }
 
    protected:
 

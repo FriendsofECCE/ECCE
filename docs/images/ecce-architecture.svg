@@ -60,5 +60,5 @@
   <path d="M127.5,592 V612 H832.5 V600" fill="none" stroke="#8a5a00" stroke-width="2"/>
   <polygon points="832.5,594 826.5,606 838.5,606" fill="#8a5a00"/>
   <text x="480" y="628" text-anchor="middle" font-size="12" fill="#8a5a00">ssh: submit, progress, results</text>
-  <text x="480" y="648" text-anchor="middle" font-size="12" font-style="italic" fill="#555">One user, one computer; no data server. To become the default once native macOS and Windows clients build.</text>
+  <text x="480" y="648" text-anchor="middle" font-size="12" font-style="italic" fill="#555">One user, one computer; local folder by default for new users.</text>
 </svg>

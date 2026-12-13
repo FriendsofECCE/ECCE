@@ -269,7 +269,6 @@ class CalcEd: public CalcEdGUI,
     void urlChangeNotify(const string& topic) const;
     void publishVinaBox() const;
     bool generateInput(const bool& paramFlag);
-    void storeInputFingerprint();
     bool inputEditedByHand();
     bool p_keepHandInput = false;   // set by doSave: leave the input alone
 
@@ -347,6 +346,12 @@ class CalcEd: public CalcEdGUI,
      *         one the user will believe.
      */
     bool verifyInput(vector<VerifyFinding>* findings = 0);
+
+    /** A Vina deck whose search box holds almost no receptor (#1423): the
+     *  checker script is given no coordinates, so this is judged here. */
+    void addVinaBoxFinding(const string& deck, vector<VerifyFinding>& findings);
+    void addVinaBoxSizeFinding(const string& deck, vector<VerifyFinding>& findings);
+    void addVinaPrepFinding(const string& deck, vector<VerifyFinding>& findings);
 
     /** Set the lamp, or clear it when `checked` is false. */
     void setVerifyLight(bool checked, VerifyFinding::Level level,

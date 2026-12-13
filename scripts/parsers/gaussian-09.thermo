@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -24,42 +24,39 @@
 # The pressure is stored as THERMOPRES (atm), for the panel heading.
 #
 ################################################################################
+from gaussian_16_parse import stdin, search, emit, number
 
-$| = 1;
-
-use constant KCAL_PER_HARTREE => 627.5094740631;
-
-my ($temp, $pres, $zpe, $etherm, $enth, $gibbs, $S, $sigma);
-my $inTable = 0;
-while (<STDIN>) {
-  if (/^\s*Temperature\s+(\d+\.\d+)\s+Kelvin\.\s+Pressure\s+(\d+\.\d+)\s+Atm/) { $temp = $1; $pres = $2; }
-  elsif (/^\s*Temperature\s+(\d+\.\d+)\s+Kelvin/) { $temp = $1; }
-  elsif (/Rotational symmetry number\s+(\d+)/) { $sigma = $1; }
-  elsif (/Zero-point correction=\s+(-?\d+\.\d+)/) { $zpe = $1; }
-  elsif (/Sum of electronic and thermal Energies=\s+(-?\d+\.\d+)/) { $etherm = $1; }
-  elsif (/Sum of electronic and thermal Enthalpies=\s+(-?\d+\.\d+)/) { $enth = $1; }
-  elsif (/Sum of electronic and thermal Free Energies=\s+(-?\d+\.\d+)/) { $gibbs = $1; }
-  elsif (/E \(Thermal\)\s+CV\s+S/) { $inTable = 1; }
-  elsif ($inTable && /^\s*Total\s+\S+\s+\S+\s+(-?\d+\.\d+)\s*$/) { $S = $1; $inTable = 0; }
-}
-
-sub emit {
-  my ($key, $value, $units) = @_;
-  print "key: $key\n";
-  print "size:\n1\n";
-  print "values:\n$value\n";
-  print "units:\n$units\n";
-  print "END\n";
-}
-
-&emit("EZEROPT", $zpe, "Hartree") if (defined($zpe));
-&emit("ETHERM", $etherm, "Hartree") if (defined($etherm));
-&emit("ENTHALPY", $enth, "Hartree") if (defined($enth));
-if (defined($S) && defined($temp)) {
-  &emit("ENTROPY", sprintf("%.8f", $S * $temp / 1000.0 / KCAL_PER_HARTREE), "Hartree");
-}
-&emit("EGIBBS", $gibbs, "Hartree") if (defined($gibbs));
-&emit("THERMOTEMP", $temp, "Kelvin") if (defined($temp));
-&emit("THERMOPRES", $pres, "atm") if (defined($pres));
-&emit("THERMOSIGMA", $sigma, "NA") if (defined($sigma));
-exit(0);
+values = {}
+in_table = False
+patterns = [
+    (rb"^\s*Temperature\s+(\d+\.\d+)\s+Kelvin\.\s+Pressure\s+(\d+\.\d+)\s+Atm", ("temp", "pres")),
+    (rb"^\s*Temperature\s+(\d+\.\d+)\s+Kelvin", ("temp",)),
+    (rb"Rotational symmetry number\s+(\d+)", ("sigma",)),
+    (rb"Zero-point correction=\s+(-?\d+\.\d+)", ("zpe",)),
+    (rb"Sum of electronic and thermal Energies=\s+(-?\d+\.\d+)", ("etherm",)),
+    (rb"Sum of electronic and thermal Enthalpies=\s+(-?\d+\.\d+)", ("enth",)),
+    (rb"Sum of electronic and thermal Free Energies=\s+(-?\d+\.\d+)", ("gibbs",)),
+]
+for line in stdin:
+    for pattern, keys in patterns:
+        m = search(pattern, line)
+        if m:
+            values.update(zip(keys, m.groups()))
+            break
+    else:
+        if search(rb"E \(Thermal\)\s+CV\s+S", line):
+            in_table = True
+        elif in_table:
+            m = search(rb"^\s*Total\s+\S+\s+\S+\s+(-?\d+\.\d+)\s*$", line)
+            if m:
+                values["S"] = m[1]
+                in_table = False
+for name, key in [("zpe", "EZEROPT"), ("etherm", "ETHERM"), ("enth", "ENTHALPY")]:
+    if name in values:
+        emit(key, values[name], "Hartree")
+if "S" in values and "temp" in values:
+    emit("ENTROPY", "%.8f" % (number(values["S"]) * number(values["temp"]) / 1000.0 / 627.5094740631), "Hartree")
+for name, key, units in [("gibbs", "EGIBBS", "Hartree"), ("temp", "THERMOTEMP", "Kelvin"),
+                         ("pres", "THERMOPRES", "atm"), ("sigma", "THERMOSIGMA", "NA")]:
+    if name in values:
+        emit(key, values[name], units)

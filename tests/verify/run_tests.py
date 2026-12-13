@@ -45,6 +45,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+
+import buildtree  # noqa: E402
+
 CHECKER = os.path.join(ROOT, os.pardir, "scripts", "parsers", "verifyinput")
 FIXTURES = os.path.join(HERE, "fixtures")
 
@@ -266,9 +270,9 @@ def run(fixture, code, atoms):
 #  crashes while being constructed (#78) or shortly after Show() returns
 #  (the layout-reentrancy class).  A compile does not reach either, and
 #  neither does anything above -- so the new dialog gets built, sized,
-#  laid out and destroyed on a headless X server.  It SKIPs cleanly
-#  without a build tree, a compiler or Xvfb rather than failing, because
-#  its absence is an environment fact and not a regression.
+#  laid out and destroyed on a headless X server.  It SKIPs without a
+#  compiler or Xvfb, an environment fact; a build tree that ctest gave
+#  (--build) but that is missing or does not link FAILS (buildtree.py).
 SMOKE = os.path.join(HERE, "dialog_smoke.C")
 
 LIBS = ["eccecomm", "eccercmd", "eccewxgui", "eccewxplotctrl",
@@ -284,14 +288,17 @@ def which(name):
     return None
 
 
-def dialog_smoke(verbose):
+def dialog_smoke(verbose, tree, libssh):
     """Returns (ran, ok, reason)."""
-    tree = os.path.join(ROOT, os.pardir, "build-cmake")
     if not os.path.isdir(tree):
-        return (False, True, "no build-cmake tree")
-    for tool in ("g++", "wx-config", "Xvfb"):
+        return (buildtree.given(), not buildtree.given(),
+                "no build tree at %s" % tree)
+    #  pkg-config supplies the hdf5/GTK flags below; without it, skip.
+    for tool in ("g++", "wx-config", "Xvfb", "pkg-config"):
         if not which(tool):
             return (False, True, "no %s" % tool)
+    if libssh is None:
+        libssh = subprocess.run(["pkg-config", "--exists", "libssh"]).returncode == 0
 
     #  CLEANED UP, ALWAYS. On the reporting machine /tmp is a tmpfs, so
     #  every directory left here is RAM that never comes back: 252 of
@@ -317,20 +324,24 @@ def dialog_smoke(verbose):
             "-I" + calced]
            + wxflags("--cxxflags")
            + ["-L" + tree] + ["-l" + lib for lib in LIBS]
-           + ["--libs=core,base,adv,html"] + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"])
+           + ["--libs=core,base,adv,html,gl,aui"] + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"])
     #  wx-config --libs takes its component list as an argument, which
     #  the line above cannot express; build it properly.
     cmd = [c for c in cmd if not c.startswith("--libs=")]
-    p = subprocess.run(["wx-config", "--libs", "core,base,adv,html"],
+    p = subprocess.run(["wx-config", "--libs", "core,base,adv,html,gl,aui"],
                        capture_output=True, text=True)
-    #  libeccercmd's SSH transport needs libssh.
-    cmd = cmd[:-1] + p.stdout.split() + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lssh", "-lssl", "-lcrypto"]
+    #  libeccercmd's SSH transport needs libssh when the build has it (#1368);
+    #  eccewxgui calls GTK itself.
+    gtk = subprocess.run(["pkg-config", "--libs", "gtk+-3.0"],
+                         capture_output=True, text=True).stdout.split()
+    cmd = cmd[:-1] + p.stdout.split() + gtk + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"] + (["-lssh"] if libssh else []) + ["-lssl", "-lcrypto"]
 
     build = subprocess.run(cmd, capture_output=True, text=True)
     if build.returncode != 0:
         if verbose:
             print(build.stderr[-2000:])
-        return (False, True, "the harness did not link against this tree")
+        return (buildtree.given(), not buildtree.given(),
+                "the harness did not link against %s" % tree)
 
     #  A display of its own, and a home of its own: this must not touch
     #  the running user's ECCE state.
@@ -749,7 +760,7 @@ def generator_warnings():
             with open(os.path.join(work, "w.param"), "w") as f:
                 f.write("\n".join(params) + "\n")
             env = dict(os.environ, ECCE_HOME=os.path.join(ROOT, os.pardir))
-            p = subprocess.run(["perl", os.path.join(parsers, script),
+            p = subprocess.run(["python3" if script in ("ai.orca", "ai.gauss16") else "perl", os.path.join(parsers, script),
                                 "-p", "-f", "-b", "-n", "w", "-t", "t.tpl"],
                                cwd=work, env=env, capture_output=True,
                                text=True)
@@ -834,6 +845,7 @@ def compatibility_checks():
                 print("FAIL  ECCE-QM scan precedence compatibility: %s" % row)
                 failures += 1
 
+        sys.path.insert(0, os.path.dirname(CHECKER))
         checker = runpy.run_path(CHECKER)
         names = ["", "lda", "SLA PZ", "SLA PW PBE PBE", "SLA PW PBX PBC",
                  "SLA PW PSX PSC", "SLA PW RPB PBC", "SLA PZ NOGX NOGC",
@@ -851,28 +863,32 @@ def compatibility_checks():
                 handle.write(text)
             paths.append(path)
         paths.append(missing)
-        # ai.qe still uses the Perl module; every alias and the header limit
-        # must agree until its final Perl caller has been ported.
-        perl = ('my $n = shift @ARGV; '
-                'for (1..$n) { print QEFunctional::canonical(shift @ARGV), "\\n"; } '
-                'for (@ARGV) { print QEFunctional::ofFile($_), "\\n"; }')
-        p = subprocess.run(["perl", "-I" + os.path.dirname(CHECKER), "-MQEFunctional",
-                            "-e", perl, str(len(names))] + names + paths,
-                           capture_output=True, text=True)
+        # The generator's byte API and the checker's text API must agree.
+        from qe_functional import canonical, of_file
+        actual = [canonical(name.encode()).decode() for name in names]
+        actual += [of_file(path).decode() for path in paths]
         expected = [checker["qeCanonical"](name) for name in names]
         expected += [checker["qeFunctionalOfFile"](path) for path in paths]
-        if p.returncode or p.stderr or p.stdout != "\n".join(expected) + "\n":
-            print("FAIL  Python/Perl QE functional compatibility")
+        if actual != expected:
+            print("FAIL  QE functional compatibility")
             failures += 1
     if not failures:
-        print("ok    checker CLI and Python/Perl QE functional compatibility")
+        print("ok    checker CLI and QE functional compatibility")
     return failures
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-v", "--verbose", action="store_true")
+    buildtree.add_argument(ap)
+    ap.add_argument("--libssh", type=int, choices=(0, 1),
+                    help="whether the build links libssh (ctest passes "
+                         "CMake's LIBSSH_FOUND; default: pkg-config)")
     args = ap.parse_args()
+    libssh = None if args.libssh is None else bool(args.libssh)
+    tree = buildtree.find(args.build)
+    #  The build tree's engine stands in when none is installed.
+    CODE_RUNNERS["ECCE-QM"]["binaries"][1] = os.path.join(tree, "src", "qm", "ecce-qm")
 
     failures = 0
     for fixture, code, atoms, expected in CASES:
@@ -989,7 +1005,7 @@ def main():
         print("ok    %d route cards agree with Gaussian's own parser"
               % checked)
 
-    ran, ok, reason = dialog_smoke(args.verbose)
+    ran, ok, reason = dialog_smoke(args.verbose, tree, libssh)
     if not ran:
         print("SKIP  report dialog construction (%s)" % reason)
     elif ok:

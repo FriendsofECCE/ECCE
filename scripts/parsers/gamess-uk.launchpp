@@ -1,24 +1,11 @@
-#!/usr/bin/env perl
-###############################################################################
-#
-# Purpose:
-#   Post-process the generated input file to add launch control information.
-#
-# Description:
-#   At this time, no post processing of the amica input file is necessary.
-#   See the files for other codes if you need to add this functionality.
-#
-##############################################################################
+#!/usr/bin/env python3
+# Post-process the generated input to add launch control information.
+# No post-processing of the amica input file is necessary at present;
+# other codes' launch preprocessors show how to add it if needed.
+import sys
+from xtb_parse import configure_streams, options
 
-use Getopt::Std;
-
-&getopts('p:v');  # if it takes an arg, need trailing :
-
-if ( $opt_v) {
-   $revision = '$Revision: 1.0';
-   $revision =~ (s/\$//g);
-   print "$revision\n";
-   exit 0 ;
-}
-
-exit(0);
+configure_streams()
+found, args = options('p:v', sys.argv[1:])
+if 'v' in found:
+    print('Revision: 1.0')

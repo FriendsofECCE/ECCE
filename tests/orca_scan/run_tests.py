@@ -32,7 +32,7 @@ def deck(constraint, work):
         "Category: SCF\nTheory: RHF\nRunType: Geometry\nCharge: 0\n"
         "ChemSys.Multiplicity: 1\nES.Theory.UseSymmetry: 1\n")
     env = dict(os.environ, ECCE_HOME=ROOT)
-    p = subprocess.run(["perl", os.path.join(PARSERS, "ai.orca"), "-p", "-f", "-b",
+    p = subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-p", "-f", "-b",
                         "-c", "-n", "w", "-t", "t.tpl"], cwd=work, env=env,
                        capture_output=True, text=True)
     if p.returncode:

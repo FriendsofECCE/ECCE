@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -10,18 +10,8 @@
 # kcal/mol is converted to Hartree like every other energy.
 #
 ################################################################################
+from gaussian_16_parse import stdin, search, number, emit
 
-$| = 1;
-
-use constant KCAL_PER_HARTREE => 627.5094740631;
-
-$_ = <STDIN>;
-exit(0) if (!defined($_) || !/=\s*(-?\d+\.\d+)\s*$/);
-my $value = sprintf("%.10f", $1 / KCAL_PER_HARTREE);
-
-print "key: ESOLVCDS\n";
-print "size:\n1\n";
-print "values:\n$value\n";
-print "units:\nHartree\n";
-print "END\n";
-exit(0);
+m = search(rb"=\s*(-?\d+\.\d+)\s*$", stdin.readline())
+if m:
+    emit("ESOLVCDS", "%.10f" % (number(m[1]) / 627.5094740631), "Hartree")

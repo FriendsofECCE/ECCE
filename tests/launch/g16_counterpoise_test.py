@@ -50,7 +50,7 @@ def generate(work, enabled=True, ids=(1, 2), states=((0, 1), (0, 1)),
                                stdin=inp, capture_output=True, env=env, check=True)
     (work / 'dimer.basis').write_bytes(basis.stdout)
     shutil.copy(PARSERS / 'g16.tpl', work / 'dimer.tpl')
-    result = subprocess.run(['perl', str(PARSERS / 'ai.gauss16'), '-p', '-f', '-b',
+    result = subprocess.run([sys.executable, str(PARSERS / 'ai.gauss16'), '-p', '-f', '-b',
                              '-n', 'dimer', '-t', 'dimer.tpl'],
                             cwd=work, env=env, capture_output=True, text=True)
     return result, (work / 'dimer.tpl').read_text()
@@ -140,7 +140,7 @@ def main():
         generate(work, enabled=False)
         with (work / 'dimer.param').open('a') as out:
             out.write('ES.Runtype.Counterpoise: 1\n')
-        result = subprocess.run(['perl', str(PARSERS / 'ai.gauss16'), '-p', '-f', '-b',
+        result = subprocess.run([sys.executable, str(PARSERS / 'ai.gauss16'), '-p', '-f', '-b',
                                  '-n', 'dimer', '-t', 'dimer.tpl'], cwd=work,
                                 env=dict(os.environ, ECCE_HOME=str(REPO)), capture_output=True, text=True)
         assert result.returncode != 0 and 'at least two fragments' in result.stderr

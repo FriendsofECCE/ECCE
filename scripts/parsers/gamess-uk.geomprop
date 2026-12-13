@@ -1,56 +1,20 @@
-#!/usr/bin/env perl
-################################################################################
-#
-# $Source$
-#
-#
-# Purpose:
-#
-# Command line parameters:
-#           
-# Description:
-#
-#
-#
-################################################################################
+#!/usr/bin/env python3
+import sys
+from nwchem_parse import match, numeric, raw, write
+from xtb_parse import configure_streams
 
-# Force output to be flushed
-$| = 1;
-
-# Stash the script arguments.
-($key, $runtype, $category, $theory) = @ARGV;
-
-$natom = 0;
-@x = ();
-@y = ();
-@z = ();
-$Ang = 1.0/1.889725989;
-########################################################################
-# read the data from stdin:
-########################################################################
-while (<STDIN>) {
-  if (/\*\s+\S+\s*\S+\s*(\S+)\s*(\S+)\s*(\S+)\s*\d+\s+\*/) {
-     $x[$natom] = $Ang * $1;
-     $y[$natom] = $Ang * $2;
-     $z[$natom] = $Ang * $3;
-     $natom++;
-  }
-}
-
-#
-# Print out the data in standard format.
-#
-print "key: GEOMTRACE\n";
-print "size:\n";
-print "1 " . ($natom) . " 3\n";
-print "rowlabels:\n";
-for ($i=0; $i<$natom; $i++) { print "$i "; }
-print "\ncolumnlabels:\nX Y Z\n";
-print "values:\n";
-for ($i=0; $i<$natom; $i++) {
-  printf("%.15e %.15e %.15e\n",$x[$i],$y[$i],$z[$i]); 
-}
-
-print "END\n";
-
-exit(0);
+configure_streams()
+ang = 1.0 / 1.889725989
+rows = []
+# Read the data from stdin, converting atomic units to Angstrom.
+for line in sys.stdin.buffer:
+    found = match(rb'\*\s+\S+\s*\S+\s*(\S+)\s*(\S+)\s*(\S+)\s*\d+\s+\*', line)
+    if found:
+        rows.append(tuple(ang * numeric(val) for val in found.groups()))
+# Print the data in standard format.
+write(b'key: GEOMTRACE\nsize:\n1 ' + raw(len(rows)) + b' 3\nrowlabels:\n')
+write(b''.join(raw(i) + b' ' for i in range(len(rows))))
+write(b'\ncolumnlabels:\nX Y Z\nvalues:\n')
+for row in rows:
+    write(('%.15e %.15e %.15e\n' % row).encode('ascii'))
+write(b'END\n')

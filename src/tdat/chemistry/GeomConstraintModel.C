@@ -589,8 +589,8 @@ bool GeomConstraintModel::removeLike(const GeomConstraint& constraint)
 
    if (it != p_constraints.end()) {
       ret = true;
+      delete *it;   // before erase: erase invalidates it
       p_constraints.erase(it);
-      delete *it;
    }
    return ret;
 }

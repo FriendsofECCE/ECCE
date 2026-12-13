@@ -10,6 +10,7 @@ job's monitor reads them, and the snapshot it sends.
 
     tests/progress/gromacs_test.py     SKIP (77) without gmx and mpirun/perl.
 """
+import ast
 import os
 import re
 import shutil
@@ -22,6 +23,26 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 MONITOR = os.path.join(ROOT, "scripts", "eccejobmonitor")
 DESC = os.path.join(ROOT, "scripts", "parsers", "gromacs.desc")
 CONF = os.path.join(ROOT, "tests", "gromacs_md", "fixtures", "dodeca_water.gro")
+
+
+def gensub_block(first):
+    """The shell text gensub appends to its job script, from the line `first`
+    through the next closing "  }": the string literals added to `retval`, in
+    source order, so the test runs the shell the job script contains."""
+    tree = ast.parse(open(os.path.join(ROOT, "scripts", "gensub")).read())
+    parts = []
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name)
+                and node.target.id == "retval"):
+            v = node.value
+            if isinstance(v, ast.Call) and v.args:
+                v = v.args[0]
+            if isinstance(v, ast.Constant) and isinstance(v.value, str):
+                parts.append((node.lineno, v.value))
+    parts = [t for _, t in sorted(parts)]
+    i = parts.index(first)
+    j = parts.index("  }\n", i)
+    return "".join(parts[i:j + 1])
 
 failures = []
 
@@ -131,16 +152,11 @@ def main():
         # gensub's helper, as the job script runs it: the 20 s loop is a
         # subshell and the last call is in the main shell; together they must
         # echo each energy-file record once.
-        src = open(os.path.join(ROOT, "scripts", "gensub")).read()
-        i = src.index('"  echo 0 > dens_n.txt')
-        j = src.index('"  }\\n";', i) + 1
-        helper = "".join(re.sub(r'\\(["$`])', r"\1", m.group(1)).replace("\\n", "\n") for m in
-                         re.finditer(r'\.= "(.*)";', src[i:j + 8]))
+        helper = gensub_block("  echo 0 > dens_n.txt\n").replace("@logfile@", "dens.log")
         script = "gmx='%s'\n%s\ncp md.edr ener.edr\n" % (gmx[0], helper)
         script += "( ecceDensity ) \necceDensity\n"
         with open(os.path.join(work, "dens.log"), "wb"):
             pass
-        script = script.replace("$::logfile", "dens.log").replace("$::logfile", "dens.log")
         subprocess.run(["sh", "-c", script], cwd=work, capture_output=True)
         times = [l.split()[1] for l in open(os.path.join(work, "dens.log")) if l.startswith("ECCE-DENSITY")]
         check(len(times) == 9 and len(set(times)) == 9,
@@ -149,12 +165,7 @@ def main():
         # gensub's trajectory function, run on the finished xtc and on a
         # truncated copy (a running job's file): the Geometry Trace reads
         # ecce-parse-traj.txt, so frames so far must be there mid-run.
-        i = src.index('"  ecceTraj() {')
-        j = src.index('"  }\\n";', i) + 1
-        # The strings are Perl's: evaluate them as gensub does.
-        func = subprocess.run(["perl", "-e", 'our $logfile = "x.log"; for (split /\\n/, shift) { '
-                               'print eval(qq("$1")) if /\\.= "(.*)";\\s*$/ }', src[i:j + 8]],
-                              capture_output=True, text=True).stdout
+        func = gensub_block("  ecceTraj() {\n")
         def frames_after(xtc):
             d = os.path.join(work, "traj_" + str(len(xtc)))
             os.mkdir(d)

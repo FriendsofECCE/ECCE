@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<GromacsPrepareModel>
+<Source>protein</Source>
+<ForceField>gromos53a6</ForceField>
+<WaterModel>spc</WaterModel>
+<Histidine>auto</Histidine>
+<IgnoreHydrogens>1</IgnoreHydrogens>
+<MergeChains>0</MergeChains>
+<Neutralise>1</Neutralise>
+<BoxType>dodecahedron</BoxType>
+<BoxDistance>1</BoxDistance>
+<BoxCenter>3.28 2.181 1.65</BoxCenter>
+<BoxSize>6.56 4.362 8</BoxSize>
+<IonConcentration>0.1</IonConcentration>
+<IonMinDistance>0.6</IonMinDistance>
+<PositiveIon>NA</PositiveIon>
+<NegativeIon>CL</NegativeIon>
+<MinffVariant>gminff</MinffVariant>
+<MinffMineral></MinffMineral>
+<MinffAngleK>500</MinffAngleK>
+<MinffReplicate>1 1 1</MinffReplicate>
+<MinffSubstitutions></MinffSubstitutions>
+<MinffSeed></MinffSeed>
+<MinffStructure>cell</MinffStructure>
+<MinffCell></MinffCell>
+<MinffSummary></MinffSummary>
+<MinffIonSet>HFE</MinffIonSet>
+<MineralForceField>minff</MineralForceField>
+<ClayffBend>none</ClayffBend>
+<ClayffRigidWater>0</ClayffRigidWater>
+</GromacsPrepareModel>

@@ -33,7 +33,7 @@ def deck(constraint, runtype, work):
         "<GeomConstraintModel>\n" + constraint + "</GeomConstraintModel>\n")
     open(os.path.join(work, "w.param"), "w").write(
         "Category: SCF\nTheory: HF\nRunType: %s\nCharge: 0\nChemSys.Multiplicity: 1\n" % runtype)
-    p = subprocess.run(["perl", os.path.join(PARSERS, "ai.ecceqm"), "-p", "-f", "-b",
+    p = subprocess.run([sys.executable, os.path.join(PARSERS, "ai.ecceqm"), "-p", "-f", "-b",
                         "-c", "-n", "w", "-t", "t.tpl"], cwd=work, capture_output=True,
                        text=True, env=dict(os.environ, ECCE_HOME=ROOT))
     if p.returncode:

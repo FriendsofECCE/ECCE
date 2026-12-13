@@ -15,7 +15,7 @@ once-per-version run, and the rule list gensub and ecce-csh2sh share.
 
     tests/csh2sh/run_tests.py [--build DIR] [--update] [-v]
 
-Exit 77 (CTest SKIP) without perl (gensub's) or dash.
+Exit 77 (CTest SKIP) without Perl (the frozen helper comparisons) or dash.
 """
 
 import argparse
@@ -278,14 +278,13 @@ def runSuite():
 
 def rulesSuite():
     say("shared rules")
-    # gensub's own translate/refuse behaviour is covered by tests/queues.  gensub is
-    # Perl and keeps CshToSh.pm, ecce-csh2sh is Python (ecce_cshtosh.py): the two must
-    # give the same text, changes and issues for every fixture, in both modes.
+    # Keep the frozen Perl helper checked against the shared Python rules:
+    # text, changes and issues must agree for every fixture, in both modes.
     gensub = read(os.path.join(REPO, "scripts", "gensub"))
-    check("CshToSh::snippet" in gensub, "gensub translates through CshToSh")
+    check("from ecce_cshtosh import snippet" in gensub, "gensub uses the shared Python translator")
     check("@cshOnly" not in gensub, "gensub carries no second rule list")
-    check("refusal" in read(os.path.join(REPO, "scripts", "CshToSh.pm")), "the rule list is in CshToSh.pm")
-    r = subprocess.run(["perl", "-I", os.path.join(REPO, "scripts"), "-MCshToSh", "-e",
+    check("refusal" in read(os.path.join(HERE, "CshToSh.pm")), "the rule list is in CshToSh.pm")
+    r = subprocess.run(["perl", "-I", HERE, "-MCshToSh", "-e",
                         'my $r = CshToSh::snippet("setenv A b\\nif (-e x) then\\nendif\\n"); '
                         'print $r->{text}, "|", scalar(@{$r->{issues}}), "\\n"'],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -307,7 +306,7 @@ def rulesSuite():
     for path in srcs:
         text = read(path)
         for mode, twins in (("b", "0"), ("s", "0"), ("s", "1")):
-            p = subprocess.run(["perl", "-I", os.path.join(REPO, "scripts"), "-e", perl_prog, mode, twins],
+            p = subprocess.run(["perl", "-I", HERE, "-e", perl_prog, mode, twins],
                                input=text.encode("latin-1"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             want = json.loads(p.stdout.decode("latin-1"))
             kw = {} if mode == "b" else dict(structured=True, assume_twins=twins == "1",

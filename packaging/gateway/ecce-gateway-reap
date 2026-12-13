@@ -149,12 +149,8 @@ done
 # The broker files of sessions with no app left. One written a minute ago
 # belongs to a session whose first app is about to start (the start script
 # writes it, then releases the lock, then the wrapper launches the app).
-broker_prefix="$STATEDIR/broker_$(ecce_session_prefix)"
-for f in "$broker_prefix"*; do
-  [ -e "$f" ] || continue
-  case " $live_broker " in *" $f "*) continue ;; esac
-  [ -n "$(find "$f" -mmin +1 2>/dev/null)" ] && rm -f "$f"
-done
+in_live_broker() { case " $live_broker " in *" $1 "*) return 0 ;; esac; return 1; }
+ecce_reap_broker_state in_live_broker
 
 # Sockets of ECCE's own broker (#1007) that a crash left behind. A socket
 # is stale when nothing accepts a connection on it -- not by its age: a

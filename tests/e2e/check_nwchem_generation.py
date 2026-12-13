@@ -70,7 +70,7 @@ def regenerate(name, workdir):
     env = dict(os.environ)
     env["ECCE_HOME"] = ROOT
     proc = subprocess.run(
-        ["perl", os.path.join(PARSERS, "ai.nwchem"),
+        [sys.executable, os.path.join(PARSERS, "ai.nwchem"),
          "-n", name, "-p", "-f", "-b", "-t", tpl],
         cwd=workdir, capture_output=True, text=True, env=env)
     if proc.returncode != 0:

@@ -175,7 +175,7 @@ void WxState::createBrushesAndPens()
       if (idx == ResourceDescriptor::STATE_LOADED ||
           idx == ResourceDescriptor::STATE_WAITING) {
         p_brushes[i].push_back(new wxBrush(ewxColor(p_defaultColors[idx]),
-                                                    wxTRANSPARENT));
+                                                    wxBRUSHSTYLE_TRANSPARENT));
         p_pens[i].push_back(new wxPen(outlineFor(ewxColor(p_defaultColors[idx]))));
       } else {
         p_brushes[i].push_back(new wxBrush(ewxColor(p_defaultColors[idx])));

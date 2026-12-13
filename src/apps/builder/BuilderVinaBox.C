@@ -3,8 +3,10 @@
 //  numbers change.  The box values live in the calculation's run type
 //  details (ES.Runtype.Vina.*), which ai.vina turns into the config.
 #include "dock/PocketFinder.H"
+#include "dock/ResidueContacts.H"
 #include "tdat/LigandSelect.H"
 #include "viz/TranslateCmd.H"
+#include "tdat/DockSetup.H"
 #include "tdat/Residue.H"
 #include "dock/DockSplit.H"
 #include <algorithm>
@@ -96,6 +98,39 @@ void store(GUIValues *g, const string& key, const string& val,
   }
 }
 
+// The structure as DockSplit sees it; ai.vina runs the same split (through
+// ecce-docksplit), so the Builder and the deck mean the same ligand.
+vector<DockSplitAtom> splitAtoms(SGFragment *frag)
+{
+  const int n = frag ? frag->numAtoms() : 0;
+  vector<DockSplitAtom> atoms(n);
+  for (int i = 0; i < n; i++) {
+    TAtm *at = frag->atomRef(i);
+    DockSplitAtom& a = atoms[i];
+    a.element = at->atomicSymbol();
+    a.x = at->coordinates()[0]; a.y = at->coordinates()[1]; a.z = at->coordinates()[2];
+    if (Residue *r = at->getResidue()) {
+      a.resName = r->name();
+      a.resNum = std::to_string(at->residueNumber());
+      a.chain = string(1, r->chain());
+    }
+  }
+  return atoms;
+}
+
+// The one wording of the empty-box warning (#1423), so the menu and the script
+// hook say the same thing; "" when the box is on the receptor or unjudged.
+string emptyBoxNote(int receptor)
+{
+  if (receptor < 0 || receptor >= ResidueContacts::kMinReceptorAtoms) return "";
+  char b[300];
+  snprintf(b, sizeof b, "the search box holds only %d receptor atom%s: it is in "
+           "open space, and Vina will dock into nothing. Select the residues "
+           "lining the site, or a pocket from Tools > Find Binding Pockets.",
+           receptor, receptor == 1 ? "" : "s");
+  return b;
+}
+
 // As ai.vina's round1 (sprintf "%.1f"), so the drawn and written boxes agree.
 double round1(double v)
 {
@@ -143,19 +178,8 @@ Builder::VinaBox Builder::vinaBoxFromDetails(const std::map<string, string>& d,
   // follows the same ligand the job script will dock.
   vector<int> lig;
   if (n) {
-    vector<DockSplitAtom> atoms(n);
-    for (int i = 0; i < n; i++) {
-      TAtm *at = frag->atomRef(i);
-      DockSplitAtom& a = atoms[i];
-      a.element = at->atomicSymbol();
-      a.x = at->coordinates()[0]; a.y = at->coordinates()[1]; a.z = at->coordinates()[2];
-      if (Residue *r = at->getResidue()) {
-        a.resName = r->name();
-        a.resNum = std::to_string(at->residueNumber());
-        a.chain = string(1, r->chain());
-      }
-    }
-    DockSplitResult r = DockSplit::split(atoms, get("ES.Runtype.Docking.LigandAtoms", ""));
+    DockSplitResult r = DockSplit::split(splitAtoms(frag),
+                                         get("ES.Runtype.Docking.LigandAtoms", ""));
     if (r.ok) lig = r.ligand;
     else if (error) *error = r.error;
   }
@@ -304,6 +328,30 @@ void Builder::vinaDetailsChanged(const string& url, const std::map<string, strin
 }
 
 
+//  Opening a docking calculation highlights its stored ligand, selected through
+//  setSelection like the add-structure path (the viewer draws only that).
+void Builder::vinaSelectStoredLigand()
+{
+  ICalculation *ic = dynamic_cast<ICalculation*>(vinaJob());
+  SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  if (!ic || !frag) return;
+  string spec;
+  if (GUIValues *g = ic->guiparams()) {
+    spec = value(g, "ES.Runtype.Docking.LigandAtoms", "");
+    delete g;
+  }
+  vector<int> idx = LigandSelect::atomRangeIndices(spec, frag->numAtoms());
+  if (idx.empty()) return;
+  // The context is set again whenever the calculation is reopened or its tab
+  // comes back, so showing the ligand must never discard a selection the user
+  // made themselves: only an empty selection is filled in.
+  if (!frag->m_atomHighLight.empty()) return;
+  frag->m_atomHighLight.assign(idx.begin(), idx.end());
+  setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+  getViewer().refreshRenderArea();
+}
+
+
 //  Atoms [first, numAtoms) were just added to a Vina calculation: move them
 //  clear of the receptor, make them the ligand and leave them selected.
 //  Clear = just past the receptor's +x face (5 A gap), centred on it in y and
@@ -316,21 +364,15 @@ void Builder::vinaPlaceAddedLigand(int first)
   SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
   if (!ic || !frag || first <= 0 || first >= frag->numAtoms()) return;
   const int n = frag->numAtoms();
-  double rlo[3] = {1e30, 1e30, 1e30}, rhi[3] = {-1e30, -1e30, -1e30};
-  double llo[3] = {1e30, 1e30, 1e30}, lhi[3] = {-1e30, -1e30, -1e30};
-  for (int i = 0; i < n; i++) {
-    const double *p = frag->atomRef(i)->coordinates();
-    double *lo = i < first ? rlo : llo, *hi = i < first ? rhi : lhi;
-    for (int k = 0; k < 3; k++) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); }
-  }
-  const double GAP = 5.0;
+  double shift[3];
+  DockSetup::ligandShift(*frag, first, shift);
   frag->m_atomHighLight.clear();
   for (int i = first; i < n; i++) frag->m_atomHighLight.push_back(i);
   Command *cmd = new TranslateCmd("Translate", getSG());
   cmd->getParameter("apply")->setString("selected");
-  cmd->getParameter("x")->setDouble(rhi[0] + GAP - llo[0]);
-  cmd->getParameter("y")->setDouble((rlo[1] + rhi[1]) / 2 - (llo[1] + lhi[1]) / 2);
-  cmd->getParameter("z")->setDouble((rlo[2] + rhi[2]) / 2 - (llo[2] + lhi[2]) / 2);
+  cmd->getParameter("x")->setDouble(shift[0]);
+  cmd->getParameter("y")->setDouble(shift[1]);
+  cmd->getParameter("z")->setDouble(shift[2]);
   execute(cmd);
   // execute() may leave the selection as the command found it; set it again.
   // m_atomHighLight alone draws nothing -- the viewer draws the Open
@@ -347,6 +389,11 @@ void Builder::vinaPlaceAddedLigand(int first)
           LigandSelect::atomRangeString(vector<int>(frag->m_atomHighLight.begin(),
                                                     frag->m_atomHighLight.end())),
           "text_input", "");
+    //  The added ligand is parked clear of the receptor, just as docking
+    //  set-up parks it, so the automatic box follows it off the protein and
+    //  is not on a binding site.  Set-up marks that; this path did not, and
+    //  the warning was skipped here altogether (#1411).
+    store(g, "ES.Runtype.Vina.BoxUnplaced", "1", "toggle_input", "");
     ic->guiparams(g);
     delete g;
     if (job->getState() > ResourceDescriptor::STATE_CREATED)
@@ -361,13 +408,41 @@ void Builder::vinaPlaceAddedLigand(int first)
 }
 
 
+// The box's receptor content, by the shared #1296 rule (ResidueContacts, which
+// the Poses panel's RMSD reference uses too; vina.launchpp repeats it in Perl
+// at launch).  A box in open space holds none, and Vina docks into nothing.
+int Builder::vinaReceptorAtomsInBox(const VinaBox& box, const string& ligandAtoms)
+{
+  SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  const int n = frag ? frag->numAtoms() : 0;
+  if (!n || !box.valid) return -1;
+  DockSplitResult split = DockSplit::split(splitAtoms(frag), ligandAtoms);
+  if (!split.ok) return -1;   // no ligand means no receptor: say nothing
+  std::vector<double> xyz;
+  xyz.reserve(3 * n);
+  for (int i = 0; i < n; i++) {
+    const double *p = frag->atomRef(i)->coordinates();
+    xyz.insert(xyz.end(), p, p + 3);
+  }
+  ResidueContacts::Box b;
+  b.valid = true;
+  for (int k = 0; k < 3; k++) { b.centre[k] = box.centre[k]; b.size[k] = box.size[k]; }
+  return ResidueContacts::receptorAtomsInBox(b, xyz, split.ligand);
+}
+
+
 // The tail shared by every way of setting the box: the six keys (stored by the
 // caller into g), the job back to CREATED, the drawing and the editor message.
 // Takes ownership of g.
 string Builder::commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g,
-                              const VinaBox& box)
+                              const VinaBox& box, int *receptorInBox)
 {
   char buf[32];
+  // Before g is handed over and deleted: the ligand list the caller may just
+  // have stored is the one this box has to be judged against.
+  if (receptorInBox)
+    *receptorInBox =
+        vinaReceptorAtomsInBox(box, value(g, "ES.Runtype.Docking.LigandAtoms", ""));
   for (int k = 0; k < 3; k++) {
     snprintf(buf, sizeof buf, "%.1f", box.centre[k]);
     store(g, string("ES.Runtype.Vina.BoxCenter") + AXES[k], buf, "float_input", "A");
@@ -377,6 +452,7 @@ string Builder::commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g,
   snprintf(buf, sizeof buf, "%.1f", box.margin);
   store(g, "ES.Runtype.Vina.BoxMargin", buf, "float_input", "A");
   store(g, "ES.Runtype.Vina.BoxAuto", "0", "toggle_input", "");
+  store(g, "ES.Runtype.Vina.BoxUnplaced", "0", "toggle_input", "");
   const bool ok = ic->guiparams(g);
   delete g;
   if (!ok) return "the box could not be stored with the calculation";
@@ -678,7 +754,8 @@ string Builder::usePocketForBox()
 }
 
 
-string Builder::vinaBoxFromPocket(int n, double margin, string *what)
+string Builder::vinaBoxFromPocket(int n, double margin, string *what,
+                                  int *receptorInBox)
 {
   TaskJob *job = vinaJob();
   ICalculation *ic = dynamic_cast<ICalculation*>(job);
@@ -711,11 +788,11 @@ string Builder::vinaBoxFromPocket(int n, double margin, string *what)
              n, (int)res.pockets.size(), pk.volume, (int)pk.lining.size());
     *what = b;
   }
-  return commitVinaBox(job, ic, g, box);
+  return commitVinaBox(job, ic, g, box, receptorInBox);
 }
 
 
-string Builder::vinaBoxFromSelection(double margin)
+string Builder::vinaBoxFromSelection(double margin, int *receptorInBox)
 {
   TaskJob *job = vinaJob();
   ICalculation *ic = dynamic_cast<ICalculation*>(job);
@@ -759,13 +836,14 @@ string Builder::vinaBoxFromSelection(double margin)
       store(g, "ES.Runtype.Docking.LigandAtoms", ranges, "text_input", "");
     }
   }
-  return commitVinaBox(job, ic, g, box);
+  return commitVinaBox(job, ic, g, box, receptorInBox);
 }
 
 
 void Builder::OnVinaBoxFromSelection(wxCommandEvent&)
 {
-  const string why = vinaBoxFromSelection(-1);
+  int receptor = -1;
+  const string why = vinaBoxFromSelection(-1, &receptor);
   if (!why.empty()) {
     showMessage("Docking box: " + why + ".", true);
   } else {
@@ -775,7 +853,10 @@ void Builder::OnVinaBoxFromSelection(wxCommandEvent&)
              "write it into the input.", p_vinaBox.centre[0],
              p_vinaBox.centre[1], p_vinaBox.centre[2], p_vinaBox.size[0],
              p_vinaBox.size[1], p_vinaBox.size[2]);
-    showMessage(buf);
+    //  The box stays where it was asked for -- warn, never block.
+    const string note = emptyBoxNote(receptor);
+    showMessage(note.empty() ? string(buf) : string(buf) + " But " + note,
+                !note.empty());
   }
 }
 
@@ -794,17 +875,21 @@ void Builder::OnFindPockets(wxCommandEvent&)
 //    findpockets           one line per binding pocket, best first
 //    pockets [top]         open the picker (Tools > Find Binding Pockets); #1 shown
 //    pockets list|select N|use|info   the picker's rows, a row click, its button
-//    vinaboxinfo           the box drawn: "drawn=0|1 centre x y z size x y z"
+//    vinaboxinfo           the box drawn: "drawn=0|1 centre x y z size x y z
+//                          receptor=<n>" (non-ligand atoms in it, -1 unknown)
 //    poses select <rank>   show a pose, as a click on its row
 //    poses rmsdinfo        reference=yes|no why=<reason> heavy=<n> pose1=<value>
 //    poses contacts <rank> labelled=<k> of <m> contacting, hbonds, residues
 //    poses info            rows, the energy label, population, pocket, thumbnails
+//    poses status          members=<n> reason=<why the panel is empty, or nothing>
+//    poses newcalc <rank>  what New Calculation from Selected would make, not creating it
 //    poses png <file>      the panel's Export .png
 //    poses pocket on|off   the Pocket view box
 string Builder::vinaScriptCommand(const vector<string>& w)
 {
   SGFragment *frag = getSG()->getFragment();
   char buf[256];
+  string placed;   // the warning a vinabox placement produced, if any
   if (w[0] == "selectatoms" && w.size() == 2) {
     frag->m_atomHighLight.clear();
     string spec = w[1];
@@ -819,6 +904,7 @@ string Builder::vinaScriptCommand(const vector<string>& w)
       for (int i = a; i <= b; i++)
         if (i >= 1 && i <= frag->numAtoms()) frag->m_atomHighLight.push_back(i - 1);
     }
+    publishSelection();
     getViewer().refreshRenderArea();
     snprintf(buf, sizeof buf, "selected %d", (int)frag->m_atomHighLight.size());
     return buf;
@@ -863,8 +949,12 @@ string Builder::vinaScriptCommand(const vector<string>& w)
         margin = atof(w[i].c_str());
       }
     }
-    const string why = pocket ? vinaBoxFromPocket(pocket, margin) : vinaBoxFromSelection(margin);
+    int receptor = -1;
+    const string why = pocket ? vinaBoxFromPocket(pocket, margin, 0, &receptor)
+                              : vinaBoxFromSelection(margin, &receptor);
     if (!why.empty()) return "FAIL: " + why;
+    //  What the menu puts in the message bar, so a script sees it too.
+    placed = emptyBoxNote(receptor);
   }
   if (w[0] == "pockets") return pocketScriptCommand(w);
   if (w[0] == "findpockets") {
@@ -888,6 +978,18 @@ string Builder::vinaScriptCommand(const vector<string>& w)
              p_vinaBox.centre[1], p_vinaBox.centre[2], p_vinaBox.size[0],
              p_vinaBox.size[1], p_vinaBox.size[2]);
     string out = buf;
+    // Non-ligand atoms in the drawn box (#1423): near zero means the box is in
+    // open space, where Vina docks into nothing.  -1: no split, so no judgement.
+    string ligandAtoms;
+    if (ICalculation *ic = dynamic_cast<ICalculation*>(vinaJob()))
+      if (GUIValues *g = ic->guiparams()) {
+        ligandAtoms = value(g, "ES.Runtype.Docking.LigandAtoms", "");
+        delete g;
+      }
+    snprintf(buf, sizeof buf, " receptor=%d",
+             vinaReceptorAtomsInBox(p_vinaBox, ligandAtoms));
+    out += buf;
+    if (!placed.empty()) out += " warning: " + placed;
     // The ligand atoms (the deck's list) of the structure shown against the
     // drawn box: all of them inside means the box is in the shown frame.
     VinaBox deck;
@@ -924,9 +1026,14 @@ string Builder::vinaScriptCommand(const vector<string>& w)
     if (w[1] == "png" && w.size() == 3)
       return en->exportPng(w[2]) ? "ok" : "FAIL: render or write failed";
     if (w[1] == "note") return en->poseNote();
+    if (w[1] == "refnote") return en->refNoteText();
+    if (w[1] == "refnotetips") return en->refNoteTips();
+    if (w[1] == "status") return en->statusInfo();
     if (w[1] == "rmsdinfo") return en->rmsdInfo();
     if (w[1] == "contacts" && w.size() == 3) return en->contactInfo(atoi(w[2].c_str()));
+    if (w[1] == "contactcells") return en->contactCellInfo();
     if (w[1] == "ligand") return en->ligandInfo();
+    if (w[1] == "newcalc" && w.size() == 3) return en->newCalcPlan(atoi(w[2].c_str()));
     if (w[1] == "thumb" && w.size() == 4)
       return en->exportThumbnail(atoi(w[2].c_str()), w[3]) ? "ok" : "FAIL";
     if (w[1] == "info") {

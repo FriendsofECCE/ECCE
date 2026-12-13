@@ -55,12 +55,14 @@ def options(spec, argv, values=None):
                 banner += "\nUsage: {} [-OPTIONS [-MORE_OPTIONS]] [--] [PROGRAM_ARG1 ...]\n".format(
                     os.path.basename(sys.argv[0].replace("\\", "/")))
                 banner += "\nThe following single-character options are accepted:\n"
-                if spec == "p:v":
-                    banner += "\tWith arguments: -p\n\tBoolean (without arguments): -v\n"
-                else:
-                    banner += "\tBoolean (without arguments): -h -v\n"
+                witharg = re.findall(r"(\S)\s*:", spec, re.ASCII)
+                boolean = re.findall(r"([^\s:])(?!\s*:)", spec, re.ASCII)
+                if witharg:
+                    banner += "\tWith arguments: -" + " -".join(witharg) + "\n"
+                if boolean:
+                    banner += "\tBoolean (without arguments): -" + " -".join(boolean) + "\n"
                 banner += "\nOptions may be merged together.  -- stops processing of options."
-                if spec == "p:v":
+                if witharg:
                     banner += "\nSpace is not required between options and their arguments."
                 banner += "\n"
             banner += ("  [Now continuing due to backward compatibility and excessive paranoia.\n"
@@ -71,7 +73,7 @@ def options(spec, argv, values=None):
         while raw:
             opt, raw = raw[:1], raw[1:]
             char = opt.decode("ascii", "replace")
-            if char == "p" and spec == "p:v":
+            if char in spec and spec[spec.index(char) + 1:spec.index(char) + 2] == ":":
                 value = os.fsdecode(raw) if raw else (args.pop(0) if args else None)
                 if values is not None:
                     values[char] = value

@@ -587,7 +587,7 @@ void TrajectoryReaderNWChem::readHeader()
    coords[0] = 0.0;
    coords[1] = 0.0;
    coords[2] = 0.0;
-   Residue* res;
+   Residue* res = 0;
    for (i=0; i<p_soluteAtoms; i++) {
       std::getline(p_stream, buf);
       if (!p_stream.good()) {
@@ -641,7 +641,7 @@ void TrajectoryReaderNWChem::readHeader()
          TAtm* atm = new TAtm(a2,coords);
          frag->addAtom(atm);
          atm->atomName(a4);
-         if (ires != iresold) {
+         if (ires != iresold || !res) {
             Residue *residue = new Residue(aa4,ires);
             res = residue;
             frag->addResidue(residue);

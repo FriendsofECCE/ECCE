@@ -13,6 +13,7 @@ ECCE_TEST_WRAPPERS).  Exit 77 (skip) without an install or Xvfb.
 """
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -31,11 +32,12 @@ def shot(name):
     return os.path.join(SHOTS, "767-" + name + ".png")
 
 
-ECC = "ecce|Course server|https://ecce.example.edu"
+ECC = "ecce|Course server|https://ecce.example.edu|courseuser"
 SSH = "ssh|Cluster storage|sftp://me@hpc.example.edu/home/me/ecce"
 
 PLAIN = [
     ("prefs data show", lambda a: a.startswith("rows=1;This installation|ecce|Set by your administrator;")),
+    ("prefs data password-button", lambda a: a == "disabled"),
     ("prefs data snap " + shot("data-empty"), lambda a: a == "saved"),
     ("prefs data snap " + shot("data_empty"), lambda a: a == "saved"),
     # #690: the switch is off until ticked, and the tick reaches EcceGlobal
@@ -44,11 +46,13 @@ PLAIN = [
     ("prefs data discard off", lambda a: a == "box=off;file=off"),
     ("prefs data form ssh " + shot("add-ssh"), lambda a: a == "saved"),
     ("prefs data form ecce " + shot("add-ecce"), lambda a: a == "saved"),
-    ("prefs data add ecce Course_server https://ecce.example.edu " + shot("add-ecce-filled"),
+    ("prefs data add ecce Course_server https://ecce.example.edu courseuser " + shot("add-ecce-filled"),
      lambda a: a == "saved"),
+    ("prefs data select Course_server", lambda a: a == "enabled"),
     ("prefs data file", lambda a: a == ECC + ";"),
     ("prefs data add ssh Cluster_storage hpc.example.edu me /home/me/ecce " + shot("add-ssh-filled"),
      lambda a: a == "saved"),
+    ("prefs data select Cluster_storage", lambda a: a == "disabled"),
     ("prefs data file", lambda a: a == ECC + ";" + SSH + ";"),
     ("prefs data show", lambda a: a.startswith("rows=3;This installation|ecce|Set by your administrator;Course server|ecce|https://ecce.example.edu;Cluster storage|ssh|sftp://me@hpc.example.edu/home/me/ecce;")),
     ("prefs data snap " + shot("data-two"), lambda a: a == "saved"),
@@ -94,19 +98,48 @@ def run(display, steps, extra, label):
 
 
 def main():
+    cert_dir = tempfile.mkdtemp(prefix="ecce-prefsdata-cert-")
+    cert = os.path.join(cert_dir, "data-server.pem")
+    invalid_cert = os.path.join(cert_dir, "invalid.pem")
+    with open(invalid_cert, "w") as handle:
+        handle.write("not a PEM certificate\n")
+    steps = list(PLAIN)
+    if shutil.which("openssl"):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                        "-nodes", "-keyout", os.path.join(cert_dir, "key.pem"),
+                        "-out", cert, "-days", "3", "-subj",
+                        "/CN=ecce.example.edu", "-addext",
+                        "subjectAltName=DNS:ecce.example.edu"],
+                       check=True, capture_output=True)
+        insert_at = next(i for i, (command, _) in enumerate(steps)
+                         if command == "prefs data file") + 1
+        steps[insert_at:insert_at] = [
+            ("prefs data cert " + invalid_cert,
+             lambda a: a.startswith("error=")),
+            ("prefs data cert " + cert + " " + shot("server-cert"),
+             lambda a: a.startswith("loaded:") and "/TlsCertificates/" in a
+                       and a.endswith(".pem")),
+        ]
+
     def checkApp(display, name, results, verbose=False):
         # One organizer start: a second one in the same isolated state hit an
         # unrelated bookmark-file parse abort.
-        run(display, PLAIN, {"ECCE_TEST_PREFS_ADMIN_SERVER": "1"}, "prefs")
-        for png in ("data-empty", "data_empty", "add-ssh", "add-ecce", "data-two"):
+        run(display, steps, {"ECCE_TEST_PREFS_ADMIN_SERVER": "1"}, "prefs")
+        for png in ("data-empty", "data_empty", "add-ssh", "add-ecce", "data-two",
+                    "server-cert"):
             if not os.path.exists(shot(png)):
+                if png == "server-cert" and not shutil.which("openssl"):
+                    continue
                 failures.append("no picture " + png)
                 print("FAIL  missing " + shot(png))
         if failures:
             results.fail("prefs-data", "; ".join(failures))
-    run_tests.checkApp = checkApp
-    sys.argv = [sys.argv[0], "--app", "organizer"] + sys.argv[1:]
-    return run_tests.main()
+    try:
+        run_tests.checkApp = checkApp
+        sys.argv = [sys.argv[0], "--app", "organizer"] + sys.argv[1:]
+        return run_tests.main()
+    finally:
+        shutil.rmtree(cert_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

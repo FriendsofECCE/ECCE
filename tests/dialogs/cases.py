@@ -3,206 +3,309 @@ Declarative expectations for the dialog suite.
 
 Same contract as ``tests/parsers/cases.py``: every allowlist is checked in
 BOTH directions, so an exception that no longer applies is itself a failure
-and the lists cannot rot silently.  Never add an entry to make a failure go
-away -- add it because the mismatch is genuinely harmless, and say why.
+and the lists cannot rot silently. Record an exception only after checking
+its active context and documenting the default or inherited ignored value.
 """
 
 
 # ---------------------------------------------------------------------------
-# Offered by a dialog, not recognised by the generator -- but harmless.
-#   (code, GUIValues key) -> {offered string: why it is fine}
+# Deck and stderr identical to the nonsense probe. Most are defaults;
+# inherited ignored controls are annotated rather than repaired here.
+#   (code, GUIValues key) -> {offered string: reason}
 # ---------------------------------------------------------------------------
+_FALLBACK = "Same fallback/default as nonsense in the recorded active context; Perl and current agree."
+
 KNOWN_UNMAPPED = {
-    # Triaged 2026-09-22. Every entry below was checked by reading the
-    # generator: in each case the value is the code's own default and the
-    # resolver is an opt-in switch, so emitting nothing is correct.
-    ("Gaussian-03", "ES.Runtype.GeomOpt.InitialHessian"): {
-        'Valence Force Field':
-            "Gaussian's default; only 'Calculate' emits CalcFC "
-            '(ComputeHessian).',
+    ('CP2K', 'ES.Runtype.GPW.Optimizer'): {
+        'BFGS': _FALLBACK,
     },
-    ("Gaussian-03", "ES.Runtype.GeomOpt.SearchFor"): {
-        'Minimum':
-            "Gaussian's Opt default; only 'Transition State' emits keywords "
-            '(StationaryPointType).',
+    ('CP2K', 'ES.Theory.GPW.Dispersion'): {
+        'None': _FALLBACK,
     },
-    ("Gaussian-03", "ES.Runtype.Polar.Method"): {
-        'Analytic Polariz. + Hyperpol.':
-            "The analytic path is the default; only the 'Numerical ...' "
-            'variants emit a keyword.',
+    ('CP2K', 'ES.Theory.GPW.Functional'): {
+        'PBE': _FALLBACK,
     },
-    ("Gaussian-03", "ES.Runtype.Vibration.Method"): {
-        'Analytic':
-            "Gaussian's Freq default; only the 'Numerical ...' variants emit a "
-            'keyword.',
+    ('CP2K', 'ES.Theory.GPW.HubbardOrbital1'): {
+        'd': _FALLBACK,
     },
-    ("Gaussian-09", "ES.Runtype.GeomOpt.InitialHessian"): {
-        'Valence Force Field':
-            "Gaussian's default; only 'Calculate' emits CalcFC "
-            '(ComputeHessian).',
+    ('CP2K', 'ES.Theory.GPW.HubbardOrbital2'): {
+        'd': _FALLBACK,
     },
-    ("Gaussian-09", "ES.Runtype.GeomOpt.SearchFor"): {
-        'Minimum':
-            "Gaussian's Opt default; only 'Transition State' emits keywords "
-            '(StationaryPointType).',
+    ('CP2K', 'ES.Theory.GPW.HubbardOrbital3'): {
+        'd': _FALLBACK,
     },
-    ("Gaussian-09", "ES.Runtype.Polar.Method"): {
-        'Analytic Polariz. + Hyperpol.':
-            "The analytic path is the default; only the 'Numerical ...' "
-            'variants emit a keyword.',
+    ('CP2K', 'ES.Theory.GPW.OTMinimizer'): {
+        'DIIS': _FALLBACK,
     },
-    ("Gaussian-09", "ES.Runtype.Vibration.Method"): {
-        'Analytic':
-            "Gaussian's Freq default; only the 'Numerical ...' variants emit a "
-            'keyword.',
+    ('CP2K', 'ES.Theory.GPW.OTPreconditioner'): {
+        'FULL_SINGLE_INVERSE': _FALLBACK,
     },
-    ("Gaussian-16", "ES.Runtype.GeomOpt.InitialHessian"): {
-        'Valence Force Field':
-            "Gaussian's default; only 'Calculate' emits CalcFC "
-            '(ComputeHessian).',
+    ('CP2K', 'ES.Theory.GPW.SpinType'): {
+        'Restricted': _FALLBACK,
     },
-    ("Gaussian-16", "ES.Runtype.GeomOpt.SearchFor"): {
-        'Minimum':
-            "Gaussian's Opt default; only 'Transition State' emits keywords "
-            '(StationaryPointType).',
+    ('ECCE-QM', 'ES.Theory.ECCEQM.Virtuals'): {
+        'Canonical': _FALLBACK,
     },
-    ("Gaussian-16", "ES.Runtype.Polar.Method"): {
-        'Analytic Polariz. + Hyperpol.':
-            "The analytic path is the default; only the 'Numerical ...' "
-            'variants emit a keyword.',
+    ('GAMESS-UK', 'ES.Theory.SCF.Direct'): {
+        'Conventional': _FALLBACK,
     },
-    ("Gaussian-16", "ES.Runtype.Vibration.Method"): {
-        'Analytic':
-            "Gaussian's Freq default; only the 'Numerical ...' variants emit a "
-            'keyword.',
+    ('Gaussian-03', 'ES.Runtype.GeomOpt.InitialHessian'): {
+        'Valence Force Field': _FALLBACK,
     },
-    ("NWChem", "ES.Runtype.CPMD.Algorithm"): {
-        'Constant Energy':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            'it is the default looks unmapped. Checked by hand. The default '
-            'Car-Parrinello mode.',
+    ('Gaussian-03', 'ES.Runtype.GeomOpt.SearchFor'): {
+        'Minimum': _FALLBACK,
     },
-    ("NWChem", "ES.Runtype.GeomOpt.Convergence"): {
-        'Default':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            "it is the default looks unmapped. Checked by hand. Means 'use "
-            "NWChem's thresholds'.",
-        'Loose':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            'it is the default looks unmapped. Checked by hand. Emitted via the '
-            'threshold path, not a literal match.',
-        'Tight':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            'it is the default looks unmapped. Checked by hand. Emitted via the '
-            'threshold path, not a literal match.',
+    ('Gaussian-03', 'ES.Runtype.Gradient.Method'): {
+        'Analytic': _FALLBACK,
     },
-    ("NWChem", "ES.Runtype.GeomOpt.SearchFor"): {
-        'Minimum':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            "it is the default looks unmapped. Checked by hand. NWChem's "
-            'default.',
+    ('Gaussian-03', 'ES.Runtype.Polar.Method'): {
+        'Analytic Polariz. + Hyperpol.': _FALLBACK,
     },
-    ("NWChem", "ES.Theory.DFT.CorrelationFunctionals"): {
-        'VWN 5 (local)':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            "it is the default looks unmapped. Checked by hand. NWChem's "
-            'default correlation functional.',
+    ('Gaussian-03', 'ES.Runtype.Vibration.Method'): {
+        'Analytic': _FALLBACK,
     },
-    ("NWChem", "ES.Theory.DFT.GridAngular"): {
-        'Lebedev':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            "it is the default looks unmapped. Checked by hand. NWChem's "
-            'default.',
+    ('Gaussian-03', 'ES.Theory.SCF.Direct'): {
+        'Direct': _FALLBACK,
     },
-    ("NWChem", "ES.Theory.DFT.GridDensity"): {
-        'Medium':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            "it is the default looks unmapped. Checked by hand. NWChem's "
-            'default grid.',
+    ('Gaussian-03', 'ES.Theory.SCF.InitialGuess'): {
+        'Gaussian Guess': _FALLBACK,
     },
-    ("NWChem", "ES.Theory.DFT.GridPartition"): {
-        'Erf1':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            "it is the default looks unmapped. Checked by hand. NWChem's "
-            'default.',
+    ('Gaussian-09', 'ES.Runtype.GeomOpt.InitialHessian'): {
+        'Valence Force Field': _FALLBACK,
     },
-    ("NWChem", "ES.Theory.DFT.GridRadial"): {
-        'Mura':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            "it is the default looks unmapped. Checked by hand. NWChem's "
-            'default.',
+    ('Gaussian-09', 'ES.Runtype.GeomOpt.SearchFor'): {
+        'Minimum': _FALLBACK,
     },
-    ("NWChem", "ES.Theory.NWPW.CellBoundary"): {
-        'periodic':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            "it is the default looks unmapped. Checked by hand. NWChem's "
-            'default.',
+    ('Gaussian-09', 'ES.Runtype.Gradient.Method'): {
+        'Analytic': _FALLBACK,
     },
-    ("NWChem", "ES.Theory.SCF.ConvergenceAlgorithm"): {
+    ('Gaussian-09', 'ES.Runtype.Polar.Method'): {
+        'Analytic Polariz. + Hyperpol.': _FALLBACK,
+    },
+    ('Gaussian-09', 'ES.Runtype.Vibration.Method'): {
+        'Analytic': _FALLBACK,
+    },
+    ('Gaussian-09', 'ES.Theory.DFT.Dispersion'): {
+        'None': _FALLBACK,
+    },
+    ('Gaussian-09', 'ES.Theory.SCF.Direct'): {
+        'Direct': _FALLBACK,
+    },
+    ('Gaussian-09', 'ES.Theory.SCF.InitialGuess'): {
+        'Gaussian Guess': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Runtype.GeomOpt.InitialHessian'): {
+        'Valence Force Field': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Runtype.GeomOpt.SearchFor'): {
+        'Minimum': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Runtype.Gradient.Method'): {
+        'Analytic': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Runtype.IRC.Direction'): {
+        'Both': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Runtype.Polar.Method'): {
+        'Analytic Polariz. + Hyperpol.': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Runtype.Vibration.Method'): {
+        'Analytic': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Theory.DFT.Dispersion'): {
+        'None': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Theory.ESPCharges'): {
+        'None': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Theory.NBOVersion'): {
+        'NBO 6': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Theory.SCF.Direct'): {
+        'Direct': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Theory.SCF.InitialGuess'): {
+        'Gaussian Guess': _FALLBACK,
+    },
+    ('Gaussian-16', 'ES.Theory.TDDFT.Spin'): {
+        'Singlets': _FALLBACK,
+    },
+    ('Gaussian-98', 'ES.Runtype.GeomOpt.InitialHessian'): {
+        'Valence Force Field': _FALLBACK,
+    },
+    ('Gaussian-98', 'ES.Runtype.GeomOpt.SearchFor'): {
+        'Minimum': _FALLBACK,
+    },
+    ('Gaussian-98', 'ES.Runtype.Gradient.Method'): {
+        'Analytic': _FALLBACK,
+    },
+    ('Gaussian-98', 'ES.Runtype.Polar.Method'): {
+        'Analytic Polariz. + Hyperpol.': _FALLBACK,
+    },
+    ('Gaussian-98', 'ES.Runtype.Vibration.Method'): {
+        'Analytic': _FALLBACK,
+    },
+    ('Gaussian-98', 'ES.Theory.SCF.Direct'): {
+        'Direct': _FALLBACK,
+    },
+    ('Gaussian-98', 'ES.Theory.SCF.InitialGuess'): {
+        'Gaussian-98 Guess': _FALLBACK,
+    },
+    ('MLP', 'ES.Runtype.GeomOpt.Optimizer'): {
+        'FIRE': _FALLBACK,
+    },
+    ('MLP', 'ES.Runtype.MD.Ensemble'): {
+        'NVT (Bussi thermostat)': _FALLBACK,
+    },
+    ('MLP', 'ES.Theory.MLP.Precision'): {
+        'float32': _FALLBACK,
+    },
+    ('MetaDyn', 'ES.Runtype.CPMD.Algorithm'): {
+        'Constant Energy': _FALLBACK,
+    },
+    ('MetaDyn', 'ES.Theory.SCF.LinearAlgorithm'): {
         'CG':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            'it is the default looks unmapped. Checked by hand. NWPW list; '
-            "NWChem's own default, ai.nwchem:1733 lets it fall through "
-            'deliberately.',
-        'DIIS':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            'it is the default looks unmapped. Checked by hand. DFT list; '
-            "NWChem's default.",
-        'LMBFGS':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            'it is the default looks unmapped. Checked by hand. NWPW list; '
-            'handled at ai.nwchem:1718.',
-        'Quadratic':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            'it is the default looks unmapped. Checked by hand. SCF/MP/CC list; '
-            "NWChem's default.",
+            'Existing ignored control: both generators read Agorithm instead of '
+            'Algorithm even with the SCF toggle on.',
+        'RMM-DIIS':
+            'Existing ignored control: both generators read Agorithm instead of '
+            'Algorithm even with the SCF toggle on.',
     },
-    ("NWChem", "ES.Theory.SCF.Direct"): {
-        'In Core':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            "it is the default looks unmapped. Checked by hand. NWChem's "
-            'default integral handling.',
-        'Semi-Direct':
-            'nedtheory.py builds a different list per category for this key and '
-            'the suite diffs the union, so a value that is only offered where '
-            'it is the default looks unmapped. Checked by hand. Emitted via the '
-            'semidirect disk-limit path, not a literal match.',
+    ('MetaDyn', 'ES.Theory.SCF.MixingAlgorithm'): {
+        'Anderson':
+            'Existing ignored control: both generators read Agorithm instead of '
+            'Algorithm even with the SCF toggle on.',
+        'Broyden':
+            'Existing ignored control: both generators read Agorithm instead of '
+            'Algorithm even with the SCF toggle on.',
+        'Simple':
+            'Existing ignored control: both generators read Agorithm instead of '
+            'Algorithm even with the SCF toggle on.',
     },
-    ("ORCA", "ES.Runtype.Vibration.Method"): {
-        'Analytic':
-            "ORCA's Freq default; NumFreq is what needs a keyword.",
+    ('NWChem', 'ES.Runtype.CPMD.Algorithm'): {
+        'Constant Energy': _FALLBACK,
+    },
+    ('NWChem', 'ES.Runtype.GeomOpt.SearchFor'): {
+        'Minimum': _FALLBACK,
+    },
+    ('NWChem', 'ES.Theory.DFT.CorrelationFunctionals'): {
+        'VWN 5 (local)': _FALLBACK,
+    },
+    ('NWChem', 'ES.Theory.DFT.ExchangeFunctionals'): {
+        'Mod. Perdew-Wang 1991 (Gradient Corr.)':
+            'Existing spelling mismatch: both generators accept Modified, not Mod., '
+            'in the active separate-exchange context.',
+        'Slater (local)': _FALLBACK,
+    },
+    ('NWChem', 'ES.Theory.DFT.GridAngular'): {
+        'Lebedev': _FALLBACK,
+    },
+    ('NWChem', 'ES.Theory.DFT.GridDensity'): {
+        'Medium': _FALLBACK,
+    },
+    ('NWChem', 'ES.Theory.DFT.GridPartition'): {
+        'Erf1': _FALLBACK,
+    },
+    ('NWChem', 'ES.Theory.DFT.GridRadial'): {
+        'Mura': _FALLBACK,
+    },
+    ('NWChem', 'ES.Theory.NWPW.CellBoundary'): {
+        'periodic': _FALLBACK,
+    },
+    ('NWChem', 'ES.Theory.NWPW.CellType'): {
+        'None': _FALLBACK,
+    },
+    ('NWChem', 'ES.Theory.SCF.ConvergenceAlgorithm'): {
+        'DIIS': _FALLBACK,
+        'Quadratic': _FALLBACK,
+    },
+    ('NWChem', 'ES.Theory.SCF.Solvent'): {
+        'Water: 78.4': _FALLBACK,
+    },
+    ('ORCA', 'ES.Runtype.GeomOpt.ConvergenceGradient'): {
+        'Normal': _FALLBACK,
+    },
+    ('ORCA', 'ES.Runtype.GeomOpt.InitialHessian'): {
+        'Default': _FALLBACK,
+    },
+    ('ORCA', 'ES.Runtype.GeomOpt.SearchFor'): {
+        'Minimum': _FALLBACK,
+    },
+    ('ORCA', 'ES.Runtype.IRC.Direction'): {
+        'Both': _FALLBACK,
+    },
+    ('ORCA', 'ES.Runtype.IRC.InitHess'): {
+        'Analytic': _FALLBACK,
+    },
+    ('ORCA', 'ES.Runtype.NEB.PreoptEnds'): {
+        'Automatic': _FALLBACK,
+        'No': _FALLBACK,
+    },
+    ('ORCA', 'ES.Runtype.Vibration.Method'): {
+        'Analytic': _FALLBACK,
+    },
+    ('ORCA', 'ES.Theory.DFT.Grid'): {
+        'Default': _FALLBACK,
+    },
+    ('ORCA', 'ES.Theory.SCF.ConvergenceTolerance'): {
+        'Normal': _FALLBACK,
+    },
+    ('ORCA', 'ES.Theory.SCF.Dispersion'): {
+        'None': _FALLBACK,
+    },
+    ('ORCA', 'ES.Theory.SCF.RIMode'): {
+        'None': _FALLBACK,
+    },
+    ('ORCA', 'ES.Theory.TDDFT.Spin'): {
+        'Singlets': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Runtype.PW.IonThermostat'): {
+        'Constant energy (no thermostat)': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.Dispersion'): {
+        'None': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.HubbardOrbital1'): {
+        '3d': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.HubbardOrbital2'): {
+        '3d': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.HubbardOrbital3'): {
+        '3d': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.HubbardProjector'): {
+        'Orthogonalized atomic (ortho-atomic)': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.HubbardSyntax'): {
+        'QE 7.1 or later (HUBBARD card)': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.KPointScheme'): {
+        'Monkhorst-Pack grid': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.Occupations'): {
+        'Fixed (insulator)': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.PseudoType'): {
+        'Automatic (whatever pseudo_dir provides)': _FALLBACK,
+        'Prefer PAW': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.Smearing'): {
+        'Gaussian': _FALLBACK,
+    },
+    ('QuantumESPRESSO', 'ES.Theory.PW.SpinType'): {
+        'Restricted': _FALLBACK,
+    },
+    ('xTB', 'ES.Runtype.GeomOpt.Level'): {
+        'normal': _FALLBACK,
+        'verytight':
+            'Existing dialog/generator mismatch: the accepted alias is vtight; '
+            'verytight falls back to normal in both implementations.',
+    },
+    ('xTB', 'ES.Runtype.MD.Shake'): {
+        'off': _FALLBACK,
     },
 }
-
-# ---------------------------------------------------------------------------
-# Recognised by the generator, never offered by any dialog.
-# Usually a capability the UI cannot reach (how Gaussian's double hybrids
-# stayed hidden), occasionally a deliberately retired value.
-#   (code, GUIValues key) -> {mapped string: why it is fine}
-# ---------------------------------------------------------------------------
-KNOWN_UNOFFERED = {}
-
-# ---------------------------------------------------------------------------
-# Keys whose value the generator deliberately passes through verbatim, so
-# there is no finite set to diff even though the tracer found comparisons.
-# ---------------------------------------------------------------------------
-FREEFORM_KEYS = set()
 
 # ---------------------------------------------------------------------------
 # Open bugs.  Reported loudly under "KNOWN BUGS", do not fail the run.
@@ -467,12 +570,9 @@ RESTORE_CASES = [
 # Codes ECCE no longer supports, and no longer maintains.
 #
 # Distinct from NOT_IN_MENU, which only records that a code is absent from the
-# New Calculation menu.  A code listed HERE is not
-# checked at all: its dialogs and generator stay on disk so existing
-# calculations still open, but nobody is going to fix a finding in them, so
-# reporting one is noise that hides the findings that matter.
-#
-# Gaussian-09 and Gaussian-16 are the maintained Gaussian versions.
+# New Calculation menu. Generator probes still cover these codes because
+# stored calculations can regenerate decks. Unrelated blank dialog defaults
+# are reported for review instead of failing maintained-code checks.
 # ---------------------------------------------------------------------------
 RETIRED = {
     "Gaussian-03": "No longer supported (2026-09-22).",

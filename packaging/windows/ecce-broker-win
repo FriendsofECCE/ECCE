@@ -1,5 +1,6 @@
 #!/bin/bash
-# ecce-broker-win start|stop: this session's message broker on Windows (#133).
+# ecce-broker-win start|stop|watch|sweep: this session's message broker on
+# Windows (#133).
 #
 # Windows mosquitto has no Unix-socket listener, so a local session gets a
 # TCP broker on 127.0.0.1 at a free port, with a login made up for the
@@ -46,6 +47,33 @@ stop() {
   rm -rf "$DIR" "$BROKERFILE"
 }
 
+# Is the mosquitto of a <key>.d folder running? By its Windows pid: MSYS
+# kill/ps do not see a native process another shell started. ECCE_BROKER_PID_PROBE
+# names another command taking that pid (the tests' stand-in for tasklist).
+win_pid_running() {
+  tasklist //FI "PID eq $1" //FI "IMAGENAME eq mosquitto.exe" //NH //FO CSV 2>/dev/null |
+    grep -q ",\"$1\","
+}
+folder_broker_live() {
+  local wp
+  wp="$(cat "$1/mosquitto.winpid" 2>/dev/null | tr -d '\r')"
+  # No Windows pid (a folder of an older ecce-broker-win): its MSYS pid
+  # says nothing about another shell's broker, and age says nothing about
+  # a session's death, so it is never judged dead.
+  [ -n "$wp" ] || return 0
+  ${ECCE_BROKER_PID_PROBE:-win_pid_running} "$wp"
+}
+# The sweep's verdict on a broker file (#1318). Windows runs no reap sweep,
+# so a crashed session's file and folder stay unless a later start removes
+# them. Only pairs with a folder are judged: a file alone is the Organizer's
+# own broker (#990) or a -remote/shared-broker session's, whose liveness
+# this script cannot tell.
+session_broker_live() {
+  case "$1" in "$BROKERFILE" | "$BROKERFILE".*) return 0 ;; esac
+  [ -d "$1.d" ] || return 0
+  folder_broker_live "$1.d"
+}
+
 # The windows of an ECCE session (ecce.cmd starts the Organizer, which starts
 # the rest); job monitors are not among them.
 gui_running() {
@@ -64,8 +92,9 @@ watch() {
 case "${1:-start}" in
   stop) stop; exit 0 ;;
   watch) watch; exit 0 ;;
-  start) ;;
-  *) echo "usage: ecce-broker-win start|stop|watch" >&2; exit 2 ;;
+  sweep) ecce_reap_broker_state session_broker_live; exit 0 ;;
+  start) ecce_reap_broker_state session_broker_live ;;
+  *) echo "usage: ecce-broker-win start|stop|watch|sweep" >&2; exit 2 ;;
 esac
 
 # Already up for this session: keep it (the file has the login).
@@ -140,7 +169,12 @@ CONF
   limit=240; [ $attempt -gt 1 ] && limit=100
   i=0
   while [ $i -lt $limit ] && ! port_open "$port" && alive "$pid"; do i=$((i + 1)); sleep 0.25; done
-  if port_open "$port"; then started=1; LASTDIR="$ADIR"; break; fi
+  if port_open "$port"; then
+    started=1; LASTDIR="$ADIR"
+    wp="$(cat "/proc/$pid/winpid" 2>/dev/null)"
+    [ -z "$wp" ] || echo "$wp" > "$DIR/mosquitto.winpid"
+    break
+  fi
   echo "ecce-broker-win: broker did not come up on port $port (attempt $attempt of 3)" >&2
   kill -9 "$pid" 2>/dev/null
   wp="$(cat "/proc/$pid/winpid" 2>/dev/null)"

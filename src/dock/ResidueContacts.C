@@ -87,6 +87,14 @@ Result ligandContacts(const std::vector<int>& el, const std::vector<double>& xyz
   for (int z : el) if (z == 1) out.hydrogens = Hydrogens::Present;
   if (out.hydrogens == Hydrogens::None) out.hydrogenNote = "the structure has no hydrogens";
 
+  // A structure stored without its PDB records has no residue to name, which is a
+  // different statement from "no residue is in contact" (#1414).
+  bool haveResidues = false;
+  for (int j = 0; j < n && !haveResidues; j++)
+    if (!isLig[j] && residueOf[j] >= 0) haveResidues = true;
+  if (!haveResidues)
+    out.residueNote = "the stored structure carries no residue information";
+
   // Residues that can count: not water, ion or additive.
   std::vector<char> counts(residues.size(), 1);
   for (size_t r = 0; r < residues.size(); r++)
@@ -220,6 +228,20 @@ std::string hydrogenLegend(const Result& r)
   return "";
 }
 
+std::string hydrogenShort(const Result& r)
+{
+  if (r.hydrogens == Hydrogens::Added) return "added for this analysis";
+  if (r.hydrogens == Hydrogens::None) return "none: contacts only";
+  return "";
+}
+
+std::string saltBridgeShort(const Result& r)
+{
+  if (r.saltBridges != SaltBridges::Judged) return "not judged";
+  if (r.unjudgedResidues.empty()) return "";
+  return "not judged for " + r.unjudgedResidues;
+}
+
 Result ligandContactsAddingH(const std::vector<int>& el, const std::vector<double>& xyz,
                              const std::vector<int>& residueOf,
                              const std::vector<Residue>& residues,
@@ -286,6 +308,24 @@ Result ligandContactsAddingH(const std::vector<int>& el, const std::vector<doubl
   return out;
 }
 
+int receptorAtomsInBox(const Box& box, const std::vector<double>& xyz,
+                       const std::vector<int>& ligand)
+{
+  if (!box.valid) return 0;
+  const int n = (int)(xyz.size() / 3);
+  std::vector<char> isLig(n, 0);
+  for (int i : ligand) if (i >= 0 && i < n) isLig[i] = 1;
+  int count = 0;
+  for (int i = 0; i < n; i++) {
+    if (isLig[i]) continue;
+    bool in = true;
+    for (int k = 0; k < 3; k++)
+      if (std::fabs(xyz[3*i+k] - box.centre[k]) > box.size[k] / 2) in = false;
+    if (in) count++;
+  }
+  return count;
+}
+
 Reference inputReference(const Box& box, const std::vector<int>& inEl,
                          const std::vector<double>& inXyz, const std::vector<int>& poseEl,
                          const std::vector<int>& ligand, int minReceptor)
@@ -314,8 +354,7 @@ Reference inputReference(const Box& box, const std::vector<int>& inEl,
   };
   bool all = true;
   for (int i : ref.atoms) all = all && inside(i);
-  int receptor = 0;
-  for (int i = 0; i < n; i++) if (!isLig[i] && inside(i)) receptor++;
+  const int receptor = receptorAtomsInBox(box, inXyz, ligand);
   // Two different faults, and a user told the wrong one looks in the wrong
   // place: the ligand may sit squarely in a box that is itself off the protein.
   if (!all) {

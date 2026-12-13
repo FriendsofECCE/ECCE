@@ -314,7 +314,7 @@ void PlotMeta3D::doPlot()
   // get property data
   int xsize, ysize, nsize;
   int i, j, icnt;
-  PropTable *prop;
+  PropTable *prop = NULL;
   PropTSVector *keprop;
   if (p_dataNames.size() > 0) {
     for (i=0; i<p_dataNames.size(); i++) {
@@ -342,6 +342,7 @@ void PlotMeta3D::doPlot()
       }
     }
   }
+  if (!prop) return;
   xsize = prop->columns();
   ysize = prop->rows();
   vector<double> &vectorData = prop->values();

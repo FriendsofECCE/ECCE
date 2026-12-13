@@ -13,13 +13,14 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 PARSERS = REPO / 'scripts/parsers'
+PERL_DIR = HERE / 'perl'
 sys.path.insert(0, str(PARSERS))
 import gmx_ions
 import grompp_warn
 
 
 def perl_json(code, data=None):
-    r = subprocess.run(['perl', '-I' + str(PARSERS), '-MGmxIons', '-MGromppWarn', '-MJSON::PP',
+    r = subprocess.run(['perl', '-I' + str(PERL_DIR), '-MGmxIons', '-MGromppWarn', '-MJSON::PP',
                         '-e', code], input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
@@ -77,7 +78,9 @@ def tables():
                                    json.dumps([text, ff]).encode())
                 actual = gmx_ions.rewrite(text, ff)
                 assert anchor == list(actual)
-    print('PASS: all ion families, warning rows, patterns, reasons, keys and explanation messages equal Perl')
+    anchor = perl_json('print encode_json([GmxIons::awkProgram(), GromppWarn::awkProgram()])')
+    assert anchor == [gmx_ions.awk_program(), grompp_warn.awk_program()]
+    print('PASS: all ion families, warning rows, patterns, reasons, keys, awk programs and explanation messages equal Perl')
 
 
 PERL_RUN = ('use File::Temp (); no warnings "redefine"; '
@@ -237,13 +240,13 @@ class Comparison:
                 target = work / f
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content if isinstance(content, bytes) else content.encode())
-            env = dict(os.environ, TMPDIR=str(tmp), PERL5LIB=str(PARSERS),
+            env = dict(os.environ, TMPDIR=str(tmp), PERL5LIB=str(PERL_DIR),
                        GMX_NO_QUOTES='1', GMX_MAXBACKUP='-1', OMP_NUM_THREADS='1')
             if path is not None:
                 env['PATH'] = path
             # Identical scratch paths let raw failure diagnostics be compared without filtering.
             if script in DRIVERS:
-                command = ([shutil.which('perl'), '-I' + str(PARSERS), '-e', DRIVERS[script][0]]
+                command = ([shutil.which('perl'), '-I' + str(PERL_DIR), '-e', DRIVERS[script][0]]
                            if language == 'perl' else
                            [sys.executable, '-c', 'import sys; sys.path.insert(0, ' + repr(str(PARSERS)) + ');' + DRIVERS[script][1]])
             else:

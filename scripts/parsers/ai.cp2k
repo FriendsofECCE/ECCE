@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 # FILENAME:  ai.cp2k
 #
@@ -31,903 +31,412 @@
 # a die() inside one used to vanish with the tag's line.
 ################################################################################
 
-use Getopt::Std;
-use vars qw($opt_h $opt_help $opt_v $opt_n $opt_p $opt_f $opt_b $opt_c $opt_t
-            $opt_e $opt_s $opt_q);
 
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "pertab.pl";
-&loadPT;
+import os
+from pathlib import Path
+import re
+import sys
 
-$| = 1;
+from ai_common import Generator, GeneratorError, WS, main, numeric, scalar
+from pertab import symbol_to_number
 
-&getopts(':n:t:pfbcqeshv');
-&handle_options;
-
-%AbiDict = ();
-$useLatticeVectors = 0;
-
-if ($TplFILE eq "") {
-  &usage;
-}
-
-&verifyAbiFile;
-&verifyFragFile;
-&readDict;
-&aiDebugDict;
-&readChemSys;
-&collectSpecies;
-&verifyPeriodic;
-&verifyRunType;
-&resolveLibrary;
-&verifyDispersion;
-&warnOnOddElectronCount;
-&modifyInputFile;
-&cleanup;
-exit(0);
+DEFAULT_LIBDIR = b'/usr/share/cp2k'
 
 
-################################################################################
-# Species bookkeeping
-################################################################################
+def indent(n, lines):
+    return [b' ' * n + line for line in lines]
 
-# The distinct element symbols of the fragment in first-appearance order.
-sub collectSpecies {
-  @species = ();
-  %speciesIndex = ();
-  ($chemsys_atoms != 0) ||
-    die "ai.cp2k error: Fragment has no atoms!\n";
-  for (my $i = 0; $i < $chemsys_atoms; $i++) {
-    my $sym = &normalizeSymbol($tags{$i});
-    if (!defined($speciesIndex{$sym})) {
-      $speciesIndex{$sym} = scalar(@species);
-      push(@species, $sym);
-    }
-  }
-}
 
-# ECCE atom tags can carry a suffix ("C1", "Ow"); a CP2K kind here is the
-# element, because the library files are looked up by element.
-sub normalizeSymbol {
-  my ($raw) = @_;
-  my $sym = $raw;
-  $sym =~ s/^\s+//;
-  $sym =~ s/\s+$//;
-  if ($sym =~ /^([A-Za-z]{1,2})/) {
-    $sym = $1;
-  }
-  return ucfirst(lc($sym));
-}
+class CP2K(Generator):
+    def __init__(self):
+        super().__init__('cp2k')
+        self.species = []
+        self.kindBasis = {}
+        self.kindPotential = {}
+        self.kindPotentialFile = {}
+        self.basisFilesInDeck = []
 
-# Same element, any spelling the user typed in a dialog row.
-sub typedElement {
-  my ($raw) = @_;
-  return "" if (!defined($raw) || $raw !~ /\S/);
-  return &normalizeSymbol($raw);
-}
+    # ECCE atom tags can carry a suffix ("C1", "Ow"); a CP2K kind here is the
+    # element, because the library files are looked up by element.
+    def normalizeSymbol(self, raw):
+        sym = raw.strip(WS)
+        match = re.match(rb'([A-Za-z]{1,2})', sym)
+        return (match[1] if match else sym).lower().capitalize()
 
-################################################################################
-# Validation (main flow only)
-################################################################################
+    # Same element, any spelling the user typed in a dialog row.
+    def typedElement(self, raw):
+        return self.normalizeSymbol(raw) if re.search(rb'\S', raw) else b''
 
-sub verifyPeriodic {
-  if ($useLatticeVectors != 1) {
-    die "ai.cp2k error: this structure has no unit cell.\n" .
-        "  This CP2K setup is periodic and takes its cell from the Builder.\n" .
-        "  Open the structure in the Builder, show the \"Periodic Builder\"\n" .
-        "  tool panel, and create a lattice (Create Lattice, then enter\n" .
-        "  a/b/c/alpha/beta/gamma or the nine lattice-vector components)\n" .
-        "  before generating the input file.\n";
-  }
-}
+    # The distinct element symbols of the fragment in first-appearance order.
+    def collectSpecies(self):
+        if numeric(self.count_text) == 0:
+            self.error(b'Fragment has no atoms!', 255)
+        self.species = list(dict.fromkeys(self.normalizeSymbol(tag) for tag, _ in self.atoms))
 
-sub verifyRunType {
-  my $rt = $AbiDict{"RunType"};
-  return if ($rt eq "Energy" || $rt eq "Geometry");
-  die "Runtype '$rt' is not supported for CP2K.\n" .
-      "  Supported: Energy (ENERGY), Geometry (GEO_OPT).\n";
-}
+    def verifyPeriodic(self):
+        if not self.cell:
+            self.error(b'this structure has no unit cell.\n'
+                       b'  This CP2K setup is periodic and takes its cell from the Builder.\n'
+                       b'  Open the structure in the Builder, show the "Periodic Builder"\n'
+                       b'  tool panel, and create a lattice (Create Lattice, then enter\n'
+                       b'  a/b/c/alpha/beta/gamma or the nine lattice-vector components)\n'
+                       b'  before generating the input file.', 255)
 
-sub verifyDispersion {
-  my $d = &dispersionType;
-  return if ($d eq "");
-  my $f = &functionalInfo;
-  return if ($f->{d3} ne "");
-  die "ai.cp2k error: DFT-D3 has no parameters for the $f->{label} " .
-      "functional.\n  Choose another functional or set Dispersion to " .
-      "None in Theory Details.\n";
-}
+    def verifyRunType(self):
+        rt = self.value('RunType')
+        if rt not in (b'Energy', b'Geometry'):
+            raise GeneratorError(b"Runtype '" + rt + b"' is not supported for CP2K.\n  Supported: Energy (ENERGY), Geometry (GEO_OPT).\n", 255)
 
-# Not fatal: an odd electron count with a restricted calculation makes CP2K
-# stop in its SCF setup.  The all-electron count differs from CP2K's valence
-# count by closed core shells only, so its parity is the same.
-sub warnOnOddElectronCount {
-  my $nel = $AbiDict{"NumElectrons"};
-  return if (!defined($nel) || $nel !~ /^\s*-?\d+\s*$/);
-  return if (($nel + 0) % 2 == 0);
-  return if (&unrestricted);
-  print STDERR "ai.cp2k warning: this system has an odd number of electrons " .
-    "($nel) but the calculation is spin-restricted.\n  CP2K will stop; set " .
-    "Spin to Unrestricted or the Multiplicity above 1.\n";
-}
+    def verifyDispersion(self):
+        if self.dispersionType() and not self.functionalInfo()['d3']:
+            self.error(b'DFT-D3 has no parameters for the ' + self.functionalInfo()['label'] + b' functional.\n  Choose another functional or set Dispersion to None in Theory Details.', 255)
 
-################################################################################
-# Settings
-################################################################################
+    # Not fatal: an odd electron count with a restricted calculation makes CP2K
+    # stop in its SCF setup.  The all-electron count differs from CP2K's valence
+    # count by closed core shells only, so its parity is the same.
+    def warnOnOddElectronCount(self):
+        nel = self.value('NumElectrons')
+        if re.fullmatch(rb'\s*-?\d+\s*', nel) and int(nel) % 2 and not self.unrestricted():
+            sys.stderr.buffer.write(b'ai.cp2k warning: this system has an odd number of electrons (' + nel + b') but the calculation is spin-restricted.\n  CP2K will stop; set Spin to Unrestricted or the Multiplicity above 1.\n')
 
-sub multiplicity {
-  my $mult = 1;
-  $mult = $1 if ($AbiDict{"ChemSys.Multiplicity"} =~ /(\d+)/);
-  return $mult;
-}
+    def multiplicity(self):
+        match = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
+        return match[1] if match else b'1'
 
-sub unrestricted {
-  return 1 if (&multiplicity > 1);
-  return ($AbiDict{"ES.Theory.GPW.SpinType"} =~ /unrestricted/i) ? 1 : 0;
-}
+    def unrestricted(self):
+        return numeric(self.multiplicity()) > 1 or bool(re.search(rb'unrestricted', self.value('ES.Theory.GPW.SpinType'), re.I))
 
-# The functional's CP2K section, the GTH family its potentials belong to and
-# the reference name DFT-D3 knows it under ("" if it has none).
-sub functionalInfo {
-  my $f = $AbiDict{"ES.Theory.GPW.Functional"};
-  $f = "PBE" if (!defined($f) || $f eq "");
-  return { label => "PBE", family => "GTH-PBE", d3 => "PBE",
-           lines => ["&PBE", "&END PBE"] }
-    if ($f =~ /^PBE\b/i);
-  return { label => "revPBE", family => "GTH-PBE", d3 => "revPBE",
-           lines => ["&PBE", "  PARAMETRIZATION REVPBE", "&END PBE"] }
-    if ($f =~ /^revPBE/i);
-  return { label => "BLYP", family => "GTH-BLYP", d3 => "BLYP",
-           lines => ["&BECKE88", "&END BECKE88", "&LYP", "&END LYP"] }
-    if ($f =~ /^BLYP/i);
-  return { label => "BP86", family => "GTH-BP", d3 => "BP",
-           lines => ["&BECKE88", "&END BECKE88", "&P86C", "&END P86C"] }
-    if ($f =~ /^BP/i);
-  return { label => "LDA", family => "GTH-PADE", d3 => "",
-           lines => ["&PADE", "&END PADE"] }
-    if ($f =~ /^LDA/i);
-  &aiUnmatched($f);
-  return { label => "PBE", family => "GTH-PBE", d3 => "PBE",
-           lines => ["&PBE", "&END PBE"] };
-}
+    # The functional's CP2K section, the GTH family its potentials belong to and
+    # the reference name DFT-D3 knows it under ("" if it has none).
+    def functionalInfo(self):
+        f = self.value('ES.Theory.GPW.Functional') or b'PBE'
+        for pattern, label, family, d3, lines in [
+            (rb'^PBE\b', b'PBE', b'GTH-PBE', b'PBE', [b'&PBE', b'&END PBE']),
+            (rb'^revPBE', b'revPBE', b'GTH-PBE', b'revPBE', [b'&PBE', b'  PARAMETRIZATION REVPBE', b'&END PBE']),
+            (rb'^BLYP', b'BLYP', b'GTH-BLYP', b'BLYP', [b'&BECKE88', b'&END BECKE88', b'&LYP', b'&END LYP']),
+            (rb'^BP', b'BP86', b'GTH-BP', b'BP', [b'&BECKE88', b'&END BECKE88', b'&P86C', b'&END P86C']),
+            (rb'^LDA', b'LDA', b'GTH-PADE', b'', [b'&PADE', b'&END PADE'])]:
+            if re.search(pattern, f, re.I):
+                return dict(label=label, family=family, d3=d3, lines=lines)
+        self.aiUnmatched('functionalInfo', f)
+        return dict(label=b'PBE', family=b'GTH-PBE', d3=b'PBE', lines=[b'&PBE', b'&END PBE'])
 
-# "" for none, else the TYPE keyword of &PAIR_POTENTIAL.
-sub dispersionType {
-  my $d = $AbiDict{"ES.Theory.GPW.Dispersion"};
-  return "" if (!defined($d) || $d eq "" || $d =~ /^none/i);
-  return "DFTD3(BJ)" if ($d =~ /D3.*(Becke|BJ)/i);
-  return "DFTD3" if ($d =~ /D3/);
-  &aiUnmatched($d);
-  return "";
-}
+    # "" for none, else the TYPE keyword of &PAIR_POTENTIAL.
+    def dispersionType(self):
+        d = self.value('ES.Theory.GPW.Dispersion')
+        if not d or re.match(rb'none', d, re.I):
+            return b''
+        if re.search(rb'D3.*(Becke|BJ)', d, re.I):
+            return b'DFTD3(BJ)'
+        if b'D3' in d:
+            return b'DFTD3'
+        self.aiUnmatched('dispersionType', d)
+        return b''
 
-sub projectName {
-  my $name = $AbiDict{"title"};
-  $name = "" if (!defined($name));
-  $name =~ s/[^A-Za-z0-9_]/_/g;
-  $name =~ s/^_+//;
-  $name =~ s/_+$//;
-  $name = "ecce" if ($name eq "");
-  return substr($name, 0, 40);
-}
+    # A dialog value with no matching translator case can lose its setting
+    # silently. Log both the argument and the resolver, alongside the shared
+    # dictionary and per-tag diagnostics, so a report shows what disappeared.
+    def aiUnmatched(self, name, value):
+        self.debug(b"  !! &" + name.encode() + b" has no case for '" + value + b"' -- returning empty. If that value came from a dialog, the dialog and this script disagree and the setting will be missing from the input.")
 
-sub numOr {
-  my ($key, $default) = @_;
-  my $v = $AbiDict{$key};
-  return $default if (!defined($v));
-  $v =~ s/^\s+//;
-  $v =~ s/\s+$//;
-  return ($v eq "") ? $default : $v;
-}
+    def projectName(self):
+        name = re.sub(rb'[^A-Za-z0-9_]', b'_', self.value('title')).strip(b'_')
+        return (name or b'ecce')[:40]
 
-sub intOr {
-  my ($key, $default) = @_;
-  my $v = $AbiDict{$key};
-  return $default if (!defined($v) || $v !~ /^\s*-?\d+\s*$/);
-  return $v + 0;
-}
+    def numOr(self, key, default):
+        return self.value(key).strip(WS) or default
 
-sub flag {
-  my ($key, $default) = @_;
-  my $v = $AbiDict{$key};
-  $v = $default if (!defined($v) || $v eq "");
-  return ($v eq "1" || $v =~ /^(true|yes|on)$/i) ? 1 : 0;
-}
+    def intOr(self, key, default):
+        value = self.value(key)
+        return scalar(numeric(value) + 0) if re.fullmatch(rb'\s*-?\d+\s*', value) else default
 
-# The ADDED_MOS count to write into &SCF (0 = none): the dialog's Added MOs
-# first, then one for the HOMO-LUMO gap, then the previous hard-wired 20 for
-# a smeared diagonalisation with neither, so existing decks stay byte-identical.
-sub addedMos {
-  my $added = &intOr("ES.Theory.GPW.AddedMos", 0);
-  return $added if ($added > 0);
-  return 1 if (&flag("ES.Theory.GPW.PrintHomoLumoGap", 0));
-  my $temp = &numOr("ES.Theory.GPW.SmearTemperature", "0");
-  return 20 if ($temp + 0 > 0);
-  return 0;
-}
+    # The ADDED_MOS count to write into &SCF (0 = none): the dialog's Added MOs
+    # first, then one for the HOMO-LUMO gap, then the previous hard-wired 20 for
+    # a smeared diagonalisation with neither, so existing decks stay byte-identical.
+    def addedMos(self):
+        added = self.intOr('ES.Theory.GPW.AddedMos', b'0')
+        if numeric(added) > 0:
+            return added
+        if self.flag('ES.Theory.GPW.PrintHomoLumoGap', 0):
+            return b'1'
+        return b'20' if numeric(self.numOr('ES.Theory.GPW.SmearTemperature', b'0')) > 0 else b'0'
 
-################################################################################
-# Basis and potential per element, from the library files
-################################################################################
+    def libraryDir(self):
+        return self.numOr('ES.Theory.GPW.LibraryDir', DEFAULT_LIBDIR).rstrip(b'/') or DEFAULT_LIBDIR
 
-use constant DEFAULT_LIBDIR => "/usr/share/cp2k";
+    # The file as read here (client side) and as written into the deck.  The
+    # deck gets the bare name while the directory is CP2K's own default, since
+    # CP2K finds its data directory itself, and wherever that is on the machine
+    # that runs the job; a directory typed in the dialog is written in full.
+    def libraryPath(self, name):
+        return name if name.startswith(b'/') else self.libraryDir() + b'/' + name
 
-sub libraryDir {
-  my $d = &numOr("ES.Theory.GPW.LibraryDir", DEFAULT_LIBDIR);
-  $d =~ s{/+$}{};
-  return ($d eq "") ? DEFAULT_LIBDIR : $d;
-}
+    def libraryDeckName(self, name):
+        return name if name.startswith(b'/') or self.libraryDir() == DEFAULT_LIBDIR else self.libraryDir() + b'/' + name
 
-# The file as read here (client side) and as written into the deck.  The
-# deck gets the bare name while the directory is CP2K's own default, since
-# CP2K finds its data directory itself, and wherever that is on the machine
-# that runs the job; a directory typed in the dialog is written in full.
-sub libraryPath {
-  my ($name) = @_;
-  return $name if ($name =~ m{^/});
-  return &libraryDir . "/" . $name;
-}
+    def basisFileName(self):
+        return self.numOr('ES.Theory.GPW.BasisFile', b'BASIS_MOLOPT')
 
-sub libraryDeckName {
-  my ($name) = @_;
-  return $name if ($name =~ m{^/});
-  return $name if (&libraryDir eq DEFAULT_LIBDIR);
-  return &libraryDir . "/" . $name;
-}
+    def potentialFileName(self):
+        return self.numOr('ES.Theory.GPW.PotentialFile', b'GTH_POTENTIALS')
 
-sub basisFileName { return &numOr("ES.Theory.GPW.BasisFile", "BASIS_MOLOPT"); }
-sub potentialFileName { return &numOr("ES.Theory.GPW.PotentialFile", "GTH_POTENTIALS"); }
+    # {element => [[name, alias, ...], ...]} for a CP2K library file: a header
+    # line is an element symbol followed by names, the data under it starts with
+    # a number.
+    def scanLibrary(self, path):
+        try:
+            data = Path(os.fsdecode(path)).read_bytes()
+        except OSError:
+            return None
+        entries = {}
+        for line in data.split(b'\n'):
+            if re.match(rb'^\s*#', line):
+                continue
+            match = re.fullmatch(rb'\s*([A-Z][a-z]?)\s+([A-Za-z]\S*(?:\s+\S+)*)\s*', line)
+            if match and match[1].decode('ascii') in symbol_to_number:
+                entries.setdefault(match[1], []).append(re.split(rb'\s+', match[2].rstrip(WS)))
+        return entries
 
-# {element => [[name, alias, ...], ...]} for a CP2K library file: a header
-# line is an element symbol followed by names, the data under it starts with
-# a number.
-sub scanLibrary {
-  my ($path) = @_;
-  my %entries = ();
-  open(my $fh, "<", $path) || return undef;
-  while (<$fh>) {
-    next if (/^\s*#/);
-    if (/^\s*([A-Z][a-z]?)\s+([A-Za-z]\S*(?:\s+\S+)*)\s*$/) {
-      my ($el, $rest) = ($1, $2);
-      next if (!defined($symbol_to_number{$el}));
-      push(@{$entries{$el}}, [split(/\s+/, $rest)]);
-    }
-  }
-  close($fh);
-  return \%entries;
-}
+    # The charge state (valence electrons) a library name ends with, or undef.
+    def qOf(self, name):
+        match = re.search(rb'-q(\d+)$', name)
+        return int(match[1]) if match else None
 
-# The charge state (valence electrons) a library name ends with, or undef.
-sub qOf {
-  my ($name) = @_;
-  return ($name =~ /-q(\d+)$/) ? $1 + 0 : undef;
-}
+    # The potential names for an element, best first: the entry of the family
+    # that carries the plain family name as an alias (the file's default), then
+    # the others by falling number of valence electrons.
+    def potentialCandidates(self, el, family, lib):
+        default, byQ = None, {}
+        for names in lib.get(el, []):
+            qname = next((name for name in names if re.fullmatch(re.escape(family) + rb'-q\d+', name)), None)
+            if qname is None:
+                continue
+            if family in names:
+                default = qname
+            byQ[self.qOf(qname)] = qname
+        candidates = [byQ[q] for q in sorted(byQ, reverse=True)]
+        return list(dict.fromkeys(([default] if default else []) + candidates))
 
-# The potential names for an element, best first: the entry of the family
-# that carries the plain family name as an alias (the file's default), then
-# the others by falling number of valence electrons.
-sub potentialCandidates {
-  my ($el, $family, $lib) = @_;
-  my ($default, %byQ);
-  foreach my $entry (@{$lib->{$el}}) {
-    my @names = @$entry;
-    my ($qname) = grep { /^\Q$family\E-q\d+$/ } @names;
-    next if (!defined($qname));
-    $default = $qname if (grep { $_ eq $family } @names);
-    $byQ{qOf($qname)} = $qname;
-  }
-  my @list = map { $byQ{$_} } sort { $b <=> $a } keys %byQ;
-  unshift(@list, $default) if (defined($default));
-  my %seen;
-  return grep { !$seen{$_}++ } @list;
-}
+    def basisStems(self):
+        stem = self.numOr('ES.Theory.GPW.BasisLevel', b'DZVP-MOLOPT-SR-GTH')
+        stems = [stem]
+        if stem.endswith(b'-SR-GTH'):
+            stems.append(stem[:-7] + b'-GTH')
+        elif stem.endswith(b'-GTH'):
+            stems.append(stem[:-4] + b'-SR-GTH')
+        return stems
 
-sub basisStems {
-  my $s = &numOr("ES.Theory.GPW.BasisLevel", "DZVP-MOLOPT-SR-GTH");
-  my @stems = ($s);
-  my $alt = $s;
-  if ($alt =~ s/-SR-GTH$/-GTH/) { push(@stems, $alt); }
-  elsif ($alt =~ s/-GTH$/-SR-GTH/) { push(@stems, $alt); }
-  return @stems;
-}
+    def pickBasis(self, el, q, lib):
+        for stem in self.basisStems():
+            name = stem + b'-q%d' % q
+            if any(name in entry for entry in lib.get(el, [])):
+                return name
+        return b''
 
-sub pickBasis {
-  my ($el, $q, $lib) = @_;
-  foreach my $stem (&basisStems) {
-    foreach my $entry (@{$lib->{$el}}) {
-      return "$stem-q$q" if (grep { $_ eq "$stem-q$q" } @$entry);
-    }
-  }
-  return "";
-}
+    # Scan each library file once, however many rows name it; the entry for a
+    # name is keyed by the bare file name so a missing file is not rescanned.
+    # The calculation's own basis file is written first in the deck, even when
+    # every element is overridden, so a deck never loses the default.
+    def resolveLibrary(self):
+        scan = {}
+        def cached(name):
+            if name not in scan:
+                scan[name] = self.scanLibrary(self.libraryPath(name))
+            return scan[name]
+        gb, gp = self.basisFileName(), self.potentialFileName()
+        if cached(gb) is None:
+            self.error(b"the basis set file '" + self.libraryPath(gb) + b"' cannot be read.\n  Set Theory Details -> Library Files (Directory and Basis file); on\n  Debian the CP2K data is in /usr/share/cp2k (package cp2k-data).", 2)
+        if cached(gp) is None:
+            self.error(b"the potential file '" + self.libraryPath(gp) + b"' cannot be read.\n  Set Theory Details -> Library Files (Directory and Potential file).", 2)
+        override = {}
+        for i in range(1, 7):
+            suffix = str(i)
+            el = self.typedElement(self.value('ES.Theory.GPW.KindElement' + suffix))
+            if not el:
+                continue
+            if el not in self.species:
+                sys.stderr.buffer.write(b'ai.cp2k warning: the per-element row %d names ' % i + el + b', which is not in the structure; it is ignored.\n')
+                continue
+            override[el] = [self.value(key + suffix) for key in ('ES.Theory.GPW.KindBasis', 'ES.Theory.GPW.KindPotential', 'ES.Theory.GPW.KindBasisFile', 'ES.Theory.GPW.KindPotentialFile')]
+        family = self.functionalInfo()['family']
+        self.basisFilesInDeck = [gb]
+        problems = []
+        for el in self.species:
+            ob, op, obf, opf = override.get(el, [b''] * 4)
+            bfile, pfile = obf or gb, opf or gp
+            bpath, ppath = self.libraryPath(bfile), self.libraryPath(pfile)
+            blib, plib = cached(bfile), cached(pfile)
+            if blib is None:
+                self.error(b"the basis set file '" + bpath + b"' cannot be read.\n  Set Theory Details -> Per-element Basis and Potential (Basis file).", 2)
+            if plib is None:
+                self.error(b"the potential file '" + ppath + b"' cannot be read.\n  Set Theory Details -> Per-element Basis and Potential (Potential file).", 2)
+            if bfile not in self.basisFilesInDeck:
+                self.basisFilesInDeck.append(bfile)
+            pots = [op] if op else self.potentialCandidates(el, family, plib)
+            if not pots:
+                problems.append(el + b': no ' + family + b' potential in ' + ppath)
+                continue
+            pot, basis = b'', ob
+            for candidate in pots:
+                if ob:
+                    pot = candidate
+                    break
+                q = self.qOf(candidate)
+                b = self.pickBasis(el, q, blib) if q is not None else b''
+                if b:
+                    pot, basis = candidate, b
+                    break
+            if not pot:
+                q = self.qOf(pots[0])
+                problems.append(el + b': no ' + b' or '.join(stem + b'-q' + (str(q).encode() if q is not None else b'?') for stem in self.basisStems()) + b' basis in ' + bpath)
+                continue
+            found = any(pot in entry for entry in plib.get(el, []))
+            if op and not found:
+                sys.stderr.buffer.write(b'ai.cp2k warning: ' + pot + b' is not an ' + el + b' entry of ' + ppath + b'; CP2K will stop unless it is defined elsewhere.\n')
+            self.kindBasis[el], self.kindPotential[el], self.kindPotentialFile[el] = basis, pot, pfile
+        if problems:
+            self.error(b'no basis set and potential for\n  ' + b'\n  '.join(problems) + b'\n  Choose another Basis level, or name them in Theory Details ->\n  Per-element Basis and Potential.', 255)
 
-sub resolveLibrary {
-  # Scan each library file once, however many rows name it; the entry for a
-  # name is keyed by the bare file name so a missing file is not rescanned.
-  my %scan;
-  my $cached = sub {
-    my ($name) = @_;
-    return $scan{$name} if (exists $scan{$name});
-    $scan{$name} = &scanLibrary(&libraryPath($name));
-    return $scan{$name};
-  };
+    # The U rows of the Theory dialog as ([element, l, U-J in eV], ...), only
+    # for elements in the structure.
+    def hubbardRows(self):
+        rows = []
+        for i in range(1, 4):
+            el = self.typedElement(self.value('ES.Theory.GPW.HubbardElement' + str(i)))
+            u = self.numOr('ES.Theory.GPW.HubbardU' + str(i), b'')
+            if not el or not u:
+                continue
+            if el not in self.species:
+                sys.stderr.buffer.write(b'ai.cp2k warning: DFT+U row %d names ' % i + el + b', which is not in the structure; it is ignored.\n')
+                continue
+            rows.append((el, {b'p': b'1', b'd': b'2', b'f': b'3'}.get(self.value('ES.Theory.GPW.HubbardOrbital' + str(i)).lower(), b'2'), u))
+        return rows
 
-  my $gb = &basisFileName;
-  my $gp = &potentialFileName;
-  my $gblib = $cached->($gb);
-  die "ai.cp2k error: the basis set file '" . &libraryPath($gb) . "' cannot be read.\n" .
-      "  Set Theory Details -> Library Files (Directory and Basis file); on\n" .
-      "  Debian the CP2K data is in /usr/share/cp2k (package cp2k-data).\n"
-    if (!defined($gblib));
-  my $gplib = $cached->($gp);
-  die "ai.cp2k error: the potential file '" . &libraryPath($gp) . "' cannot be read.\n" .
-      "  Set Theory Details -> Library Files (Directory and Potential file).\n"
-    if (!defined($gplib));
+    def CP2KGlobal(self, *args):
+        run = b'GEO_OPT' if self.value('RunType') == b'Geometry' else (b'ENERGY_FORCE' if self.flag('ES.Runtype.GPW.PrintForces', 1) else b'ENERGY')
+        return b'\n'.join([b'&GLOBAL', b'  PROJECT ' + self.projectName(), b'  RUN_TYPE ' + run, b'  PRINT_LEVEL MEDIUM', b'&END GLOBAL'])
 
-  my %override = ();
-  for (my $i = 1; $i <= 6; $i++) {
-    my $el = &typedElement($AbiDict{"ES.Theory.GPW.KindElement$i"});
-    next if ($el eq "");
-    if (!defined($speciesIndex{$el})) {
-      print STDERR "ai.cp2k warning: the per-element row $i names $el, " .
-        "which is not in the structure; it is ignored.\n";
-      next;
-    }
-    my $b = $AbiDict{"ES.Theory.GPW.KindBasis$i"};
-    my $p = $AbiDict{"ES.Theory.GPW.KindPotential$i"};
-    $override{$el} = [
-      (defined($b) ? $b : ""),
-      (defined($p) ? $p : ""),
-      &numOr("ES.Theory.GPW.KindBasisFile$i", ""),
-      &numOr("ES.Theory.GPW.KindPotentialFile$i", ""),
-    ];
-  }
+    def needsForces(self):
+        return self.value('RunType') == b'Geometry' or self.flag('ES.Runtype.GPW.PrintForces', 1)
 
-  my $family = (&functionalInfo)->{family};
-  %kindBasis = ();
-  %kindPotential = ();
-  %kindBasisFile = ();
-  %kindPotentialFile = ();
-  # The calculation's own basis file is written first in the deck, even when
-  # every element is overridden, so a deck never loses the default.
-  @basisFilesInDeck = ($gb);
-  my %seenBasisFile = ($gb => 1);
-  my @problems = ();
-  foreach my $el (@species) {
-    my ($ob, $op, $obf, $opf) = defined($override{$el})
-        ? @{$override{$el}} : ("", "", "", "");
-    my $bfile = ($obf ne "") ? $obf : $gb;
-    my $pfile = ($opf ne "") ? $opf : $gp;
-    my $bpath = &libraryPath($bfile);
-    my $ppath = &libraryPath($pfile);
-    my $blib = $cached->($bfile);
-    die "ai.cp2k error: the basis set file '$bpath' cannot be read.\n" .
-        "  Set Theory Details -> Per-element Basis and Potential (Basis file).\n"
-      if (!defined($blib));
-    my $plib = $cached->($pfile);
-    die "ai.cp2k error: the potential file '$ppath' cannot be read.\n" .
-        "  Set Theory Details -> Per-element Basis and Potential (Potential file).\n"
-      if (!defined($plib));
-
-    push(@basisFilesInDeck, $bfile) if (!$seenBasisFile{$bfile}++);
-
-    my @pots = ($op ne "") ? ($op) : &potentialCandidates($el, $family, $plib);
-    if (!@pots) {
-      push(@problems, "$el: no $family potential in $ppath");
-      next;
-    }
-    my ($pot, $basis) = ("", $ob);
-    foreach my $cand (@pots) {
-      if ($ob ne "") { $pot = $cand; last; }
-      my $q = qOf($cand);
-      my $b = defined($q) ? &pickBasis($el, $q, $blib) : "";
-      if ($b ne "") { ($pot, $basis) = ($cand, $b); last; }
-    }
-    if ($pot eq "") {
-      my $q = qOf($pots[0]);
-      push(@problems, "$el: no " . join(" or ", map { "$_-q" . (defined($q) ? $q : "?") } &basisStems) .
-           " basis in $bpath");
-      next;
-    }
-    my $found = grep { grep { $_ eq $pot } @$_ } @{$plib->{$el}};
-    print STDERR "ai.cp2k warning: $pot is not an $el entry of $ppath; " .
-      "CP2K will stop unless it is defined elsewhere.\n"
-      if ($op ne "" && !$found);
-    $kindBasis{$el} = $basis;
-    $kindPotential{$el} = $pot;
-    $kindBasisFile{$el} = $bfile;
-    $kindPotentialFile{$el} = $pfile;
-  }
-  die "ai.cp2k error: no basis set and potential for\n  " .
-      join("\n  ", @problems) . "\n" .
-      "  Choose another Basis level, or name them in Theory Details ->\n" .
-      "  Per-element Basis and Potential.\n"
-    if (@problems);
-}
-
-# The U rows of the Theory dialog as ([element, l, U-J in eV], ...), only
-# for elements in the structure.
-sub hubbardRows {
-  my @rows = ();
-  my %lOf = ("p" => 1, "d" => 2, "f" => 3);
-  for (my $i = 1; $i <= 3; $i++) {
-    my $el = &typedElement($AbiDict{"ES.Theory.GPW.HubbardElement$i"});
-    my $u = &numOr("ES.Theory.GPW.HubbardU$i", "");
-    next if ($el eq "" || $u eq "");
-    if (!defined($speciesIndex{$el})) {
-      print STDERR "ai.cp2k warning: DFT+U row $i names $el, which is not " .
-        "in the structure; it is ignored.\n";
-      next;
-    }
-    my $orb = lc($AbiDict{"ES.Theory.GPW.HubbardOrbital$i"});
-    $orb = "d" if (!defined($lOf{$orb}));
-    push(@rows, [$el, $lOf{$orb}, $u]);
-  }
-  return @rows;
-}
-
-################################################################################
-# Sections
-################################################################################
-
-sub emit {
-  my ($r) = @_;
-  $_ = $r;
-  return $r;
-}
-
-sub indent {
-  my ($n, @lines) = @_;
-  return map { (" " x $n) . $_ } @lines;
-}
-
-sub CP2KGlobal {
-  my $rt = $AbiDict{"RunType"};
-  my $run;
-  if ($rt eq "Geometry") { $run = "GEO_OPT"; }
-  elsif (&flag("ES.Runtype.GPW.PrintForces", 1)) { $run = "ENERGY_FORCE"; }
-  else { $run = "ENERGY"; }
-  return &emit(join("\n", "&GLOBAL", "  PROJECT " . &projectName,
-                    "  RUN_TYPE $run", "  PRINT_LEVEL MEDIUM", "&END GLOBAL"));
-}
-
-sub needsForces {
-  my $rt = $AbiDict{"RunType"};
-  return 1 if ($rt eq "Geometry");
-  return &flag("ES.Runtype.GPW.PrintForces", 1);
-}
-
-sub scfLines {
-  my $guess = $AbiDict{"ES.Theory.SCF.OrbitalGuessFile"} ? "RESTART" : "ATOMIC";
-  my @l = ("&SCF", "  SCF_GUESS $guess",
-           "  MAX_SCF " . &intOr("ES.Theory.GPW.MaxScf", 100),
-           "  EPS_SCF " . &numOr("ES.Theory.GPW.EpsScf", "1.0E-6"));
-  if (&flag("ES.Theory.GPW.UseOT", 1)) {
-    my $min = ($AbiDict{"ES.Theory.GPW.OTMinimizer"} =~ /^CG/i) ? "CG" : "DIIS";
-    my $pre = ($AbiDict{"ES.Theory.GPW.OTPreconditioner"} =~ /FULL_ALL/i)
-            ? "FULL_ALL" : "FULL_SINGLE_INVERSE";
-    push(@l, "  &OT", "    PRECONDITIONER $pre", "    MINIMIZER $min");
-    push(@l, "    LINESEARCH 2PNT") if ($min eq "CG");
-    push(@l, "  &END OT");
     # A short inner OT loop wrapped in outer cycles converges cases where one
     # long OT loop stalls; the outer threshold follows the inner one.
-    if (&flag("ES.Theory.GPW.OuterScf", 1)) {
-      push(@l, "  &OUTER_SCF",
-               "    MAX_SCF " . &intOr("ES.Theory.GPW.OuterMaxScf", 10),
-               "    EPS_SCF " . &numOr("ES.Theory.GPW.EpsScf", "1.0E-6"),
-               "  &END OUTER_SCF");
-    }
-  } else {
-    my $temp = &numOr("ES.Theory.GPW.SmearTemperature", "0");
-    my $added = &addedMos;
-    push(@l, "  ADDED_MOS $added") if ($added > 0);
-    push(@l, "  &DIAGONALIZATION", "    ALGORITHM STANDARD",
-             "  &END DIAGONALIZATION",
-             "  &MIXING", "    METHOD BROYDEN_MIXING",
-             "    ALPHA " . &numOr("ES.Theory.GPW.MixingAlpha", "0.4"),
-             "    NBROYDEN " . &intOr("ES.Theory.GPW.NBroyden", 8),
-             "  &END MIXING");
-    push(@l, "  &SMEAR", "    METHOD FERMI_DIRAC",
-             "    ELECTRONIC_TEMPERATURE [K] $temp", "  &END SMEAR")
-      if ($temp + 0 > 0);
-  }
-  # Keep one final wavefunction under a fixed name for the stored outputs.
-  push(@l, "  &PRINT", "    &RESTART ON",
-           "      FILENAME =cp2k-RESTART.wfn", "      BACKUP_COPIES 0",
-           "    &END RESTART", "  &END PRINT", "&END SCF");
-  return @l;
-}
+    # Keep one final wavefunction under a fixed name for the stored outputs.
+    def scfLines(self):
+        guess = b'RESTART' if self.value('ES.Theory.SCF.OrbitalGuessFile') not in (b'', b'0') else b'ATOMIC'
+        lines = [b'&SCF', b'  SCF_GUESS ' + guess,
+                 b'  MAX_SCF ' + self.intOr('ES.Theory.GPW.MaxScf', b'100'),
+                 b'  EPS_SCF ' + self.numOr('ES.Theory.GPW.EpsScf', b'1.0E-6')]
+        if self.flag('ES.Theory.GPW.UseOT', 1):
+            minimizer = b'CG' if re.match(rb'CG', self.value('ES.Theory.GPW.OTMinimizer'), re.I) else b'DIIS'
+            pre = b'FULL_ALL' if re.search(rb'FULL_ALL', self.value('ES.Theory.GPW.OTPreconditioner'), re.I) else b'FULL_SINGLE_INVERSE'
+            lines += [b'  &OT', b'    PRECONDITIONER ' + pre, b'    MINIMIZER ' + minimizer]
+            if minimizer == b'CG':
+                lines.append(b'    LINESEARCH 2PNT')
+            lines.append(b'  &END OT')
+            if self.flag('ES.Theory.GPW.OuterScf', 1):
+                lines += [b'  &OUTER_SCF', b'    MAX_SCF ' + self.intOr('ES.Theory.GPW.OuterMaxScf', b'10'), b'    EPS_SCF ' + self.numOr('ES.Theory.GPW.EpsScf', b'1.0E-6'), b'  &END OUTER_SCF']
+        else:
+            temp = self.numOr('ES.Theory.GPW.SmearTemperature', b'0')
+            added = self.addedMos()
+            if numeric(added) > 0:
+                lines.append(b'  ADDED_MOS ' + added)
+            lines += [b'  &DIAGONALIZATION', b'    ALGORITHM STANDARD', b'  &END DIAGONALIZATION',
+                      b'  &MIXING', b'    METHOD BROYDEN_MIXING', b'    ALPHA ' + self.numOr('ES.Theory.GPW.MixingAlpha', b'0.4'),
+                      b'    NBROYDEN ' + self.intOr('ES.Theory.GPW.NBroyden', b'8'), b'  &END MIXING']
+            if numeric(temp) > 0:
+                lines += [b'  &SMEAR', b'    METHOD FERMI_DIRAC', b'    ELECTRONIC_TEMPERATURE [K] ' + temp, b'  &END SMEAR']
+        lines += [b'  &PRINT', b'    &RESTART ON', b'      FILENAME =cp2k-RESTART.wfn', b'      BACKUP_COPIES 0', b'    &END RESTART', b'  &END PRINT', b'&END SCF']
+        return lines
 
-sub xcLines {
-  my $f = &functionalInfo;
-  my @l = ("&XC", "  &XC_FUNCTIONAL", &indent(4, @{$f->{lines}}),
-           "  &END XC_FUNCTIONAL");
-  my $d = &dispersionType;
-  if ($d ne "") {
-    push(@l, "  &VDW_POTENTIAL", "    POTENTIAL_TYPE PAIR_POTENTIAL",
-             "    &PAIR_POTENTIAL",
-             "      PARAMETER_FILE_NAME dftd3.dat",
-             "      TYPE $d",
-             "      REFERENCE_FUNCTIONAL $f->{d3}",
-             "      R_CUTOFF [angstrom] 16",
-             "    &END PAIR_POTENTIAL",
-             "  &END VDW_POTENTIAL");
-  }
-  push(@l, "&END XC");
-  return @l;
-}
+    def xcLines(self):
+        f = self.functionalInfo()
+        lines = [b'&XC', b'  &XC_FUNCTIONAL'] + indent(4, f['lines']) + [b'  &END XC_FUNCTIONAL']
+        dispersion = self.dispersionType()
+        if dispersion:
+            lines += [b'  &VDW_POTENTIAL', b'    POTENTIAL_TYPE PAIR_POTENTIAL', b'    &PAIR_POTENTIAL',
+                      b'      PARAMETER_FILE_NAME dftd3.dat', b'      TYPE ' + dispersion,
+                      b'      REFERENCE_FUNCTIONAL ' + f['d3'], b'      R_CUTOFF [angstrom] 16',
+                      b'    &END PAIR_POTENTIAL', b'  &END VDW_POTENTIAL']
+        return lines + [b'&END XC']
 
-sub kindLines {
-  my %u = ();
-  foreach my $r (&hubbardRows) { $u{$r->[0]} = $r; }
-  my @l = ();
-  foreach my $el (@species) {
-    push(@l, "&KIND $el", "  BASIS_SET $kindBasis{$el}",
-             "  POTENTIAL $kindPotential{$el}");
     # CP2K takes a POTENTIAL_FILE_NAME inside a &KIND too; the row's own
     # potential file is written there, the calculation-wide one stays in &DFT.
-    push(@l, "  POTENTIAL_FILE_NAME " . &libraryDeckName($kindPotentialFile{$el}))
-      if ($kindPotentialFile{$el} ne &potentialFileName);
-    if (defined($u{$el})) {
-      push(@l, "  &DFT_PLUS_U", "    L $u{$el}->[1]",
-               "    U_MINUS_J [eV] $u{$el}->[2]", "  &END DFT_PLUS_U");
-    }
-    push(@l, "&END KIND");
-  }
-  return @l;
-}
+    def kindLines(self):
+        u = {row[0]: row for row in self.hubbardRows()}
+        lines = []
+        for el in self.species:
+            lines += [b'&KIND ' + el, b'  BASIS_SET ' + self.kindBasis[el], b'  POTENTIAL ' + self.kindPotential[el]]
+            if self.kindPotentialFile[el] != self.potentialFileName():
+                lines.append(b'  POTENTIAL_FILE_NAME ' + self.libraryDeckName(self.kindPotentialFile[el]))
+            if el in u:
+                lines += [b'  &DFT_PLUS_U', b'    L ' + u[el][1], b'    U_MINUS_J [eV] ' + u[el][2], b'  &END DFT_PLUS_U']
+            lines.append(b'&END KIND')
+        return lines
 
-sub CP2KForceEval {
-  my @dft = ("&DFT");
-  my $guess = $AbiDict{"ES.Theory.SCF.OrbitalGuessFile"};
-  push(@dft, "  WFN_RESTART_FILE_NAME $guess") if ($guess);
-  # CP2K reads every BASIS_SET_FILE_NAME line, so one per distinct basis file
-  # in use (the calculation's file first) names the per-element overrides.
-  push(@dft, "  BASIS_SET_FILE_NAME " . &libraryDeckName($_))
-    for (@basisFilesInDeck);
-  push(@dft, "  POTENTIAL_FILE_NAME " . &libraryDeckName(&potentialFileName));
-  my $charge = $AbiDict{"Charge"};
-  $charge = 0 if (!defined($charge) || $charge !~ /^\s*-?\d+\s*$/);
-  push(@dft, "  CHARGE " . ($charge + 0));
-  my $mult = &multiplicity;
-  push(@dft, "  UKS") if (&unrestricted);
-  push(@dft, "  MULTIPLICITY $mult") if (&unrestricted);
-  push(@dft, "  &MGRID",
-       "    NGRIDS " . &intOr("ES.Theory.GPW.NGrids", 4),
-       "    CUTOFF " . &numOr("ES.Theory.GPW.Cutoff", "400"),
-       "    REL_CUTOFF " . &numOr("ES.Theory.GPW.RelCutoff", "60"),
-       "  &END MGRID",
-       "  &QS", "    METHOD GPW", "    EPS_DEFAULT 1.0E-10", "  &END QS",
-       "  &POISSON", "    PERIODIC XYZ", "  &END POISSON");
-  push(@dft, &indent(2, &scfLines), &indent(2, &xcLines));
-  # The HOMO-LUMO gap is read from the MO eigenvalues CP2K prints when asked;
-  # nothing else in the deck prints them, so the section is opt-in.
-  push(@dft, "  &PRINT", "    &MO", "      EIGENVALUES T",
-             "    &END MO", "  &END PRINT")
-    if (&flag("ES.Theory.GPW.PrintHomoLumoGap", 0) && !&flag("ES.Theory.GPW.UseOT", 1));
-  push(@dft, "&END DFT");
-
-  my @sub = ("&SUBSYS", "  &CELL");
-  my @axis = ("A", "B", "C");
-  for (my $i = 0; $i < 3; $i++) {
+    # CP2K reads every BASIS_SET_FILE_NAME line, so one per distinct basis file
+    # in use (the calculation's file first) names the per-element overrides.
+    # The HOMO-LUMO gap is read from the MO eigenvalues CP2K prints when asked;
+    # nothing else in the deck prints them, so the section is opt-in.
     #  The unit is spelled out so the line is not an element and three
     #  numbers (A, B and C are elements) to the input checker.
-    push(@sub, sprintf("    %s [angstrom] %.10f %.10f %.10f", $axis[$i],
-                       $latvec{$i,0}, $latvec{$i,1}, $latvec{$i,2}));
-  }
-  push(@sub, "    PERIODIC XYZ", "  &END CELL", "  &COORD");
-  for (my $i = 0; $i < $chemsys_atoms; $i++) {
-    push(@sub, sprintf("    %-3s %16.10f %16.10f %16.10f",
-                       &normalizeSymbol($tags{$i}),
-                       $coords{$i,0}, $coords{$i,1}, $coords{$i,2}));
-  }
-  push(@sub, "  &END COORD", &indent(2, &kindLines), "&END SUBSYS");
+    def CP2KForceEval(self, *args):
+        dft = [b'&DFT']
+        guess = self.value('ES.Theory.SCF.OrbitalGuessFile')
+        if guess not in (b'', b'0'):
+            dft.append(b'  WFN_RESTART_FILE_NAME ' + guess)
+        dft += [b'  BASIS_SET_FILE_NAME ' + self.libraryDeckName(name) for name in self.basisFilesInDeck]
+        dft.append(b'  POTENTIAL_FILE_NAME ' + self.libraryDeckName(self.potentialFileName()))
+        charge = self.value('Charge')
+        dft.append(b'  CHARGE ' + (scalar(numeric(charge) + 0) if re.fullmatch(rb'\s*-?\d+\s*', charge) else b'0'))
+        if self.unrestricted():
+            dft += [b'  UKS', b'  MULTIPLICITY ' + self.multiplicity()]
+        dft += [b'  &MGRID', b'    NGRIDS ' + self.intOr('ES.Theory.GPW.NGrids', b'4'),
+                b'    CUTOFF ' + self.numOr('ES.Theory.GPW.Cutoff', b'400'),
+                b'    REL_CUTOFF ' + self.numOr('ES.Theory.GPW.RelCutoff', b'60'), b'  &END MGRID',
+                b'  &QS', b'    METHOD GPW', b'    EPS_DEFAULT 1.0E-10', b'  &END QS',
+                b'  &POISSON', b'    PERIODIC XYZ', b'  &END POISSON']
+        dft += indent(2, self.scfLines()) + indent(2, self.xcLines())
+        if self.flag('ES.Theory.GPW.PrintHomoLumoGap', 0) and not self.flag('ES.Theory.GPW.UseOT', 1):
+            dft += [b'  &PRINT', b'    &MO', b'      EIGENVALUES T', b'    &END MO', b'  &END PRINT']
+        dft.append(b'&END DFT')
+        sub = [b'&SUBSYS', b'  &CELL']
+        for axis, vector in zip((b'A', b'B', b'C'), self.cell):
+            sub.append(b'    %s [angstrom] %.10f %.10f %.10f' % ((axis,) + tuple(numeric(v) for v in vector)))
+        sub += [b'    PERIODIC XYZ', b'  &END CELL', b'  &COORD']
+        for tag, xyz in self.atoms:
+            sub.append(b'    %-3s %16.10f %16.10f %16.10f' % ((self.normalizeSymbol(tag),) + tuple(numeric(v) for v in xyz)))
+        sub += [b'  &END COORD'] + indent(2, self.kindLines()) + [b'&END SUBSYS']
+        fe = [b'&FORCE_EVAL', b'  METHOD Quickstep'] + indent(2, dft) + indent(2, sub)
+        if self.needsForces():
+            fe += [b'  &PRINT', b'    &FORCES ON', b'    &END FORCES', b'  &END PRINT']
+        return b'\n'.join(fe + [b'&END FORCE_EVAL'])
 
-  my @fe = ("&FORCE_EVAL", "  METHOD Quickstep", &indent(2, @dft),
-            &indent(2, @sub));
-  push(@fe, "  &PRINT", "    &FORCES ON", "    &END FORCES", "  &END PRINT")
-    if (&needsForces);
-  push(@fe, "&END FORCE_EVAL");
-  return &emit(join("\n", @fe));
-}
+    # The optimiser criteria: CP2K wants all four, and its own defaults keep
+    # the RMS values at 2/3 (forces) and 1/2 (displacements) of the maxima.
+    def CP2KMotion(self, *args):
+        if self.value('RunType') != b'Geometry':
+            self.line = b''
+            return b''
+        match = re.match(rb'(LBFGS|CG)', self.value('ES.Runtype.GPW.Optimizer'), re.I)
+        opt = match[1].upper() if match else b'BFGS'
+        maxf = self.numOr('ES.Runtype.GPW.MaxForce', b'4.5E-4')
+        maxdr = self.numOr('ES.Runtype.GPW.MaxDR', b'3.0E-3')
+        return b'\n'.join([b'&MOTION', b'  &GEO_OPT', b'    OPTIMIZER ' + opt,
+                           b'    MAX_ITER ' + self.intOr('ES.Runtype.GPW.MaxIter', b'100'),
+                           b'    MAX_FORCE ' + maxf, b'    RMS_FORCE %.6g' % (numeric(maxf) * 2.0 / 3.0),
+                           b'    MAX_DR ' + maxdr, b'    RMS_DR %.6g' % (numeric(maxdr) / 2.0),
+                           b'  &END GEO_OPT', b'  &PRINT', b'    &TRAJECTORY', b'      FILENAME __STD_OUT__',
+                           b'      FORMAT XYZ', b'    &END TRAJECTORY', b'  &END PRINT', b'&END MOTION'])
 
-# The optimiser criteria: CP2K wants all four, and its own defaults keep
-# the RMS values at 2/3 (forces) and 1/2 (displacements) of the maxima.
-sub CP2KMotion {
-  if ($AbiDict{"RunType"} ne "Geometry") { $_ = ""; return ""; }
-  my $opt = $AbiDict{"ES.Runtype.GPW.Optimizer"};
-  $opt = ($opt =~ /^(LBFGS|CG)/i) ? uc($1) : "BFGS";
-  my $maxf = &numOr("ES.Runtype.GPW.MaxForce", "4.5E-4");
-  my $maxdr = &numOr("ES.Runtype.GPW.MaxDR", "3.0E-3");
-  my @l = ("&MOTION", "  &GEO_OPT", "    OPTIMIZER $opt",
-           "    MAX_ITER " . &intOr("ES.Runtype.GPW.MaxIter", 100),
-           "    MAX_FORCE $maxf",
-           sprintf("    RMS_FORCE %.6g", $maxf * 2.0 / 3.0),
-           "    MAX_DR $maxdr",
-           sprintf("    RMS_DR %.6g", $maxdr / 2.0),
-           "  &END GEO_OPT",
-           "  &PRINT", "    &TRAJECTORY", "      FILENAME __STD_OUT__",
-           "      FORMAT XYZ", "    &END TRAJECTORY", "  &END PRINT",
-           "&END MOTION");
-  return &emit(join("\n", @l));
-}
+    def _prepare(self):
+        self.collectSpecies()
+        self.verifyPeriodic()
+        self.verifyRunType()
+        self.resolveLibrary()
+        self.verifyDispersion()
+        self.warnOnOddElectronCount()
 
-################################################################################
-# Generic ##tag## substitution engine -- identical to ai.mopac's/ai.orca's
-# modifyInputFile. Walks the template line by line, replaces ##key## with
-# either &key(value) if such a sub exists, else the raw dictionary value,
-# else (no match at any level of the dot-separated key) drops the line.
-#
-# CONTRACT: a sub that wants to emit nothing must set $_ = "" itself,
-# because the engine only overwrites $_ when the sub's return value is
-# non-empty.
-################################################################################
-################################################################################
-# Verbose troubleshooting output for the ##tag## substitution engine.
-#
-# Every silent-failure bug this project has chased through the input
-# generators has one shape: a tag resolves to the empty string, its line is
-# dropped, and the setting the user picked is simply not in the deck.  Nothing
-# says so -- the script exits 0 and the job runs with different settings than
-# the dialog showed.  (The NWChem BP86 case: the dialog offered "BP86 (GGA)",
-# the resolver only matched "BP86 (hybrid)", and every such job silently ran
-# on the default LDA instead.)
-#
-# Set ECCE_AI_DEBUG=1 for one line per tag on STDERR saying what it resolved
-# to and, crucially, when it resolved to nothing.  An environment variable
-# rather than a switch because these scripts are invoked with a fixed argument
-# list from C++, so this needs no C++ change to turn on.
-################################################################################
-sub aiDebug {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($message) = @_;
-  print STDERR "[ecce-ai] $message\n";
-}
 
-# A resolver that returns "" is not automatically a bug.  The convention in
-# these scripts is that a resolver which produces several lines either sets $_
-# itself or prints straight to NEWFILE, and returns "" either way.  Four
-# outcomes have to be told apart, and only the first two are trouble:
-#
-#   $_ still holds ##tag##   nothing replaced it; the literal tag text is
-#                            about to be written into the input deck
-#   nothing written at all   the line is dropped.  Intentional for an optional
-#                            setting, and the silent-drop bug when it is not --
-#                            the message names the tag, so a user report names
-#                            the setting that vanished
-#   bytes went to NEWFILE    the resolver wrote its own output (chemsys and
-#                            friends do this); fine
-#   $_ became something else likewise fine
-#
-# The NEWFILE byte count is what separates "dropped" from "written another
-# way"; without it every multi-line resolver looks like a silent drop.
-# Called from the `else { &aiUnmatched(@_); $result = ""; }` fallback that ends almost every
-# translator in these scripts.  That fallback IS the silent-failure mechanism:
-# the dialog offered a string, this sub has no case for it, the empty result
-# propagates, and the job runs without the setting -- or, as with the Gaussian
-# "None" case, the whole method string collapses to a bare "r".  @_ is the
-# sub's own argument list, so the unmatched value reports itself without each
-# call site having to name its parameter.
-sub aiUnmatched {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my $sub = (caller(1))[3] || "main";
-  $sub =~ s/^main:://;
-  my $value = defined($_[0]) ? $_[0] : "(no argument)";
-  &aiDebug("  !! &$sub has no case for '$value' -- returning empty. If that "
-           . "value came from a dialog, the dialog and this script disagree "
-           . "and the setting will be missing from the input.");
-}
-
-# The full dictionary the dialogs and calced handed this script.  Logged once
-# at startup because every "the job ran with the wrong settings" report needs
-# both halves: what was asked for, and what reached the deck.
-sub aiDebugDict {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  # readDict() stores every dotted SUFFIX of each key, so a single setting
-  # appears four or five times.  Print only the longest form of each -- a key
-  # that no other key ends with -- or the dump is mostly noise.
-  my @keys = sort keys %AbiDict;
-  my %isSuffix;
-  foreach my $key (@keys) {
-    foreach my $other (@keys) {
-      $isSuffix{$key} = 1 if ($other ne $key && $other =~ /\.\Q$key\E$/);
-    }
-  }
-  &aiDebug("dictionary as read from the .param file:");
-  foreach my $key (@keys) {
-    next if $isSuffix{$key};
-    &aiDebug(sprintf("    %-46s = '%s'", $key, $AbiDict{$key}));
-  }
-}
-
-sub aiDebugEmpty {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($tag, $sub, $tellBefore) = @_;
-  my $wrote = tell(NEWFILE) - $tellBefore;
-  if ($_ =~ /\#\#\Q$tag\E\#\#/) {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and nothing replaced the tag "
-             . "-- the literal ##$tag## text will appear in the input file");
-  } elsif ($wrote > 0) {
-    &aiDebug("  ##$tag##: &$sub wrote $wrote bytes to the input directly");
-  } elsif ($_ eq "") {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and wrote nothing -- the line "
-             . "was dropped; if that setting was chosen in the GUI, it is NOT "
-             . "in the generated input");
-  } else {
-    &aiDebug("  ##$tag##: &$sub replaced the line itself");
-  }
-}
-
-sub modifyInputFile {
-  local($keysave, $key, $subname, $prefix, $postfix, $finished);
-  $inputFile = $TplFILE;
-  open(TEMPLATE, $inputFile);
-  open(NEWFILE, ">tmpfile");
-  while (<TEMPLATE>) {
-    if (/([^#]*)##([^#]*)##(.*)/) {
-      $prefix = $1;
-      $postfix = $3;
-      $keysave = $key = $2;
-      &aiDebug("tag ##$key## (template line $.)");
-      $finished = 0;
-      while ($finished == 0) {
-        $subname = $key;
-        $subname =~ s/\./_/g;
-        if (defined($AbiDict{$key})) {
-          $finished = 1;
-          $value = $AbiDict{$key};
-          $fct = "&$subname('$value')";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            s/##$keysave##/$value/;
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        } else {
-          $finished = 1;
-          $fct = "&$subname";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            if (index($key, ".") >= $[) {
-              $key =~ s/\.[^\.]*$//;
-              &aiDebug("  no &$subname; retrying as ##$key##");
-              $finished = 0;
-            } else {
-              &aiDebug("  ##$keysave##: no dictionary value and no resolver -- LINE REMOVED");
-              $_ = "";
-            }
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        }
-      }
-    }
-    print(NEWFILE);
-  }
-  close(TEMPLATE);
-  close(NEWFILE);
-}
-
-################################################################################
-# Generic file I/O -- copied from ai.mopac/ai.orca, code-agnostic except
-# for readChemSys's lattice_vectors: branch (taken from ai.nwchem:1780).
-################################################################################
-
-sub verifyAbiFile {
-  open(ABIDICT, $AbiFILE) || die "ai.cp2k error: Couldn't open $AbiFILE\n";
-}
-
-sub verifyFragFile {
-  open(CHEMSYS, $FragFILE) || die "ai.cp2k error: Couldn't open $FragFILE\n";
-}
-
-sub cleanup {
-  # Close the source before replacing it; the copy overwrites existing targets
-  # reliably across platforms, and failures must not leave the template in place.
-  close(TEMPLATE);
-  require File::Copy;
-  File::Copy::copy("tmpfile", $inputFile)
-      or die "Input generator error: Could not write generated input $inputFile: $!\n";
-  unlink("tmpfile")
-      or die "Input generator error: Could not remove temporary input tmpfile: $!\n";
-  close(ABIDICT);
-}
-
-sub readDict {
-  while (<ABIDICT>) {
-    $_ =~ s/\s*!.*$//;
-    if (/:/) {
-      my ($key, $value) = split(/:/);
-      $key =~ s/^\s*//;
-      $key =~ s/\s*$//;
-      $value =~ s/^\s*//;
-      $value =~ s/\s*$//;
-      my $tagkey = $key;
-      while ($tagkey ne "") {
-        $AbiDict{$tagkey} = $value;
-        $tagkey =~ s/^[^\.]*//;
-        $tagkey =~ s/^\.//;
-      }
-    }
-  }
-}
-
-sub readChemSys {
-  my $symbols = 0;
-  $chemsys_atoms = 0;
-  $_ = <CHEMSYS>;
-  while (<CHEMSYS>) {
-    if (/^num_atoms:/) {
-      (undef, $chemsys_atoms) = split;
-    } elsif (/^title:/) {
-      ($chemsys_name = $_) =~ s/^title:\s*//;
-      chomp($chemsys_name);
-    } elsif (/^atom_info:/) {
-      $symbols = /symbol/;
-    } elsif (/^lattice_vectors:/) {
-      # Fragment::dumpMVM writes this block (3 rows, Angstrom) whenever
-      # the fragment has a LatticeDef, BEFORE num_atoms:.  ai.nwchem:1780
-      # is the existing reader.
-      $useLatticeVectors = 1;
-      for (my $index = 0; $index < 3; $index++) {
-        $_ = <CHEMSYS>;
-        ($latvec{$index,0},$latvec{$index,1},$latvec{$index,2}) = split;
-      }
-    } elsif (/^atom_list:/) {
-      for (my $index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($tags{$index}, $coords{$index,0}, $coords{$index,1}, $coords{$index,2}) = split;
-        if (!$symbols) {
-          $tags{$index} = $number_to_symbol{$tags{$index}};
-        }
-      }
-    }
-  }
-}
-
-sub usage {
-  print "Usage: ai.cp2k -p -f -n <basename> -t <template>\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
-
-sub handle_options {
-  &usage && exit if ($opt_h || $opt_help);
-  my $revision = '$Revision: 1 $';
-  $revision =~ s/\$//g;
-  print "$revision\n" if ($opt_v);
-  exit if ($opt_v);
-  $AbiFILE = "$opt_n.param" if ($opt_p);
-  $FragFILE = "$opt_n.frag" if ($opt_f);
-  $BasisFILE = "$opt_n.basis" if ($opt_b);
-  $CnstrntFILE = "$opt_n.con" if ($opt_c);
-  $TplFILE = $opt_t;
-}
-
+if __name__ == '__main__':
+    main(CP2K())

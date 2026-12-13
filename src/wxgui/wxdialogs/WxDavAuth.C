@@ -653,7 +653,10 @@ bool WxDavAuth::prompt(const string& strurl,
          where += ":" + std::to_string(url.getPort());
        authDlg.setServer(where);
        if (secure) {
-         authDlg.setEncryption(ipc::CTLSClientSocket::pinnedCertPath().empty()
+         authDlg.setEncryption(ipc::CTLSClientSocket::pinnedCertPath(
+             url.getHost(), url.getPort() > 0
+                 ? (ipc::CTLSClientSocket::port_type)url.getPort()
+                 : (ipc::CTLSClientSocket::port_type)443).empty()
            ? "Encrypted connection (TLS), certificate checked by the system"
            : "Encrypted connection (TLS), server certificate pinned");
        }

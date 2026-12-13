@@ -21,6 +21,7 @@
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/toolbar.h>
+#include <wx/wrapsizer.h>
 #include <wx/dcmemory.h>
 #include <wx/imaglist.h>
 #include <wx/stattext.h>
@@ -214,6 +215,52 @@ std::string EnsemblePropertyPanel::kindOf(IPropCalculation *calc)
 }
 
 
+// Only run types kindFor() names outright are meant to produce an ensemble;
+// any other run type gets its panel from the parsed data alone.
+bool EnsemblePropertyPanel::producesEnsemble(IPropCalculation *calc)
+{
+  ICalculation *c = dynamic_cast<ICalculation*>(calc);
+  if (!c) return false;
+  const std::string rt = c->runtype().name();
+  return rt == "Protonation Sites" || rt == "Tautomers" ||
+         rt == "Solvation Shell" || rt == "Docking (aISS)" ||
+         rt == "Docking (Vina)" || rt == "Conformer Search" ||
+         rt == "Conformer search (simple)";
+}
+
+
+// Why the panel has no members, from the task's state; "" when it has some.
+std::string EnsemblePropertyPanel::emptyReason() const
+{
+  if (!p_members.empty()) return "";
+  std::string noun = kind();
+  std::transform(noun.begin(), noun.end(), noun.begin(),
+                 [](unsigned char ch) { return (char)std::tolower(ch); });
+  TaskJob *job = dynamic_cast<TaskJob*>(getCalculation());
+  switch (job ? job->getState() : ResourceDescriptor::STATE_COMPLETED) {
+    case ResourceDescriptor::STATE_SUBMITTED:
+    case ResourceDescriptor::STATE_RUNNING:
+    case ResourceDescriptor::STATE_WAITING:
+      return "No " + noun + " yet: the run has not finished.";
+    case ResourceDescriptor::STATE_KILLED:
+    case ResourceDescriptor::STATE_UNSUCCESSFUL:
+    case ResourceDescriptor::STATE_FAILED:
+    case ResourceDescriptor::STATE_SYSTEM_FAILURE:
+      return "No " + noun + ": the run failed or was stopped before it "
+             "produced any. See the run log and the output file for the reason.";
+    default:
+      return "No " + noun + ": the run finished but produced none. See the "
+             "output file for the reason.";
+  }
+}
+
+
+std::string EnsemblePropertyPanel::statusInfo() const
+{
+  return "members=" + std::to_string(p_members.size()) + " reason=" + emptyReason();
+}
+
+
 std::string EnsemblePropertyPanel::kind() const
 {
   return kindOf(getCalculation());
@@ -223,8 +270,15 @@ std::string EnsemblePropertyPanel::kind() const
 bool EnsemblePropertyPanel::isRelevant(IPropCalculation *propCalc) const
 {
   if (!propCalc || !getDescription()) return false;
-  if (ScanPoint::ensembleSize(dynamic_cast<PropertyTask*>(propCalc)) < 1)
-    return false;
+  if (ScanPoint::ensembleSize(dynamic_cast<PropertyTask*>(propCalc)) < 1) {
+    // Empty: only a run that was meant to produce this ensemble gets a panel
+    // saying why, and only once it has been submitted.
+    TaskJob *job = dynamic_cast<TaskJob*>(propCalc);
+    return producesEnsemble(propCalc) && job &&
+           job->getState() >= ResourceDescriptor::STATE_SUBMITTED &&
+           kindFor(dynamic_cast<ICalculation*>(propCalc)->runtype().name(), false) ==
+               getDescription()->name;
+  }
   return kindOf(propCalc) == getDescription()->name;
 }
 
@@ -333,9 +387,12 @@ void EnsemblePropertyPanel::initialize()
   if (!GetSizer()) SetSizer(new wxBoxSizer(wxVERTICAL));
   load();
 
-  GetSizer()->Add(new wxStaticText(this, wxID_ANY,
-      "Compare structures and choose members for further calculations."),
-      0, wxEXPAND | wxALL, 5);
+  p_whyText = new wxStaticText(this, wxID_ANY, "");
+  GetSizer()->Add(p_whyText, 0, wxEXPAND | wxALL, 8);
+
+  p_intro = new wxStaticText(this, wxID_ANY,
+      "Compare structures and choose members for further calculations.");
+  GetSizer()->Add(p_intro, 0, wxEXPAND | wxALL, 5);
 
   if (isVina(getCalculation())) {
     p_poseNote = new wxStaticText(this, wxID_ANY,
@@ -345,6 +402,11 @@ void EnsemblePropertyPanel::initialize()
 
   p_table = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 220),
                            wxLC_REPORT);
+  //  The columns below add up to far more than a dock column is wide, and a
+  //  report list asks its sizer for the sum of them: that widened the whole
+  //  property column and left the viewer a strip (#1413).  Ask for a width
+  //  a column can give and let the list scroll sideways for the rest.
+  p_table->SetMinSize(wxSize(FromDIP(260), 220));
   p_images = new wxImageList(72, 56, false);
   // The GTK list sizes its rows from the image list when it is set; an
   // empty list gives text-high rows that clip the thumbnails, so it starts
@@ -364,7 +426,9 @@ void EnsemblePropertyPanel::initialize()
     p_rmsdCol = p_table->GetColumnCount();
     p_table->AppendColumn(wxString::FromUTF8("RMSD to input (Å)"), wxLIST_FORMAT_RIGHT, 130);
     p_contactCol = p_table->GetColumnCount();
-    p_table->AppendColumn("Contacts", wxLIST_FORMAT_LEFT, 360);
+    p_table->AppendColumn("Contacts", wxLIST_FORMAT_LEFT,
+                          s_contactWidth > 0 ? s_contactWidth : 360);
+    p_table->Bind(wxEVT_LIST_COL_END_DRAG, &EnsemblePropertyPanel::OnColumnDrag, this);
     // The list's rows live in a child window; mouse motion arrives there.
     for (wxWindow *child : p_table->GetChildren())
       child->Bind(wxEVT_MOTION, &EnsemblePropertyPanel::OnTableMotion, this);
@@ -384,8 +448,8 @@ void EnsemblePropertyPanel::initialize()
   p_table->Bind(wxEVT_LIST_COL_CLICK, &EnsemblePropertyPanel::OnColumn, this);
   GetSizer()->Add(p_table, 1, wxEXPAND|wxALL, 2);
   if (p_rmsdCol >= 0) {
-    p_refNote = new wxStaticText(this, wxID_ANY, "");
-    GetSizer()->Add(p_refNote, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
+    p_refNoteBox = new wxBoxSizer(wxVERTICAL);
+    GetSizer()->Add(p_refNoteBox, 0, wxEXPAND | wxLEFT | wxRIGHT, 6);
     updateRefNote();
   }
   p_distinctText = new wxStaticText(this, wxID_ANY, "");
@@ -393,11 +457,17 @@ void EnsemblePropertyPanel::initialize()
   GetSizer()->Add(p_distinctText, 0, wxLEFT | wxRIGHT, 6);
 
   p_key = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 90), wxLC_REPORT);
+  p_key->SetMinSize(wxSize(FromDIP(260), 90));   //  scrolls sideways, as p_table
   p_key->AppendColumn("Member", wxLIST_FORMAT_RIGHT, 75);
   p_key->AppendColumn("Colour", wxLIST_FORMAT_LEFT, 85);
-  p_key->AppendColumn(wxString::FromUTF8("RMSD to selected (Å)"), wxLIST_FORMAT_RIGHT, 140);
+  const bool posesKey = kind() == "Poses";
+  p_key->AppendColumn(wxString::FromUTF8(posesKey ? "Ligand RMSD to selected (Å)" :
+                                                    "RMSD to selected (Å)"),
+                      wxLIST_FORMAT_RIGHT, posesKey ? 180 : 140);
   p_key->AssignImageList(new wxImageList(12, 12, false), wxIMAGE_LIST_SMALL);
-  p_key->SetToolTip("Heavy atoms, matching atom indices; RMSD to the first selected member.");
+  p_key->SetToolTip(posesKey ?
+      "Ligand heavy atoms, matching atom indices; RMSD to the first selected member." :
+      "Heavy atoms, matching atom indices; RMSD to the first selected member.");
   GetSizer()->Add(p_key, 0, wxEXPAND | wxALL, 5);
 
   p_plotCtrl = new XYPlotCanvas(this);
@@ -417,7 +487,8 @@ void EnsemblePropertyPanel::initialize()
       "choose, a Geometry Optimization run type, this calculation's charge and "
       "multiplicity and the structure of that row. Select several rows with Ctrl or Shift.");
   p_newCalcs->Bind(wxEVT_BUTTON, &EnsemblePropertyPanel::OnNewCalcs, this);
-  wxBoxSizer *buttons = new wxBoxSizer(wxHORIZONTAL);
+  //  Wraps: four buttons and a checkbox in one row are wider than the dock.
+  wxWrapSizer *buttons = new wxWrapSizer(wxHORIZONTAL);
   buttons->Add(p_export, 0, wxALL, 4);
   buttons->Add(p_newCalcs, 0, wxALL, 4);
   if (offersDistinct()) {
@@ -455,11 +526,20 @@ void EnsemblePropertyPanel::initialize()
   Bind(wxEVT_TIMER, [this](wxTimerEvent&) { thumbnailBatch(); }, p_thumbTimer.GetId());
   p_thumbTimer.Start(20);
 
+  Bind(wxEVT_SIZE, [this](wxSizeEvent& e) { e.Skip(); wrapNotes(); });
+
   fillTable();
   fillPlot();
   addViewerToggle();
-  GetSizer()->Fit(this);
-  GetSizer()->SetSizeHints(this);
+  showBody();
+  //  No SetSizeHints(): it made the panel's minimum the width of all of its
+  //  content at once, and AUI then forced that on the whole column (#1413).
+  //  createPropertyPanel()'s 400 px minimum stands; what does not fit in the
+  //  column scrolls (the two lists) or wraps (the notes, the button row).
+  wrapNotes();
+  GetSizer()->Layout();
+  // The trace opens on its last frame, Vina's worst pose; the note describes pose 1.
+  if (kind() == "Poses" && !p_members.empty()) selectRank(p_members.front().rank);
 }
 
 
@@ -480,7 +560,8 @@ void EnsemblePropertyPanel::fillTable()
       p_table->SetItem(row, p_population ? 4 : 3, wxString::FromUTF8(m.pattern.c_str()));
     if (p_rmsdCol >= 0) {
       p_table->SetItem(row, p_rmsdCol, wxString::FromUTF8(rmsdCell(m.rank).c_str()));
-      p_table->SetItem(row, p_contactCol, wxString::FromUTF8(contactCell(m.rank).c_str()));
+      p_table->SetItem(row, p_contactCol,
+                       wxString::FromUTF8(contactCellFitted(m.rank).c_str()));
     }
     p_table->SetItemData(row, m.rank);
     if (std::find(p_selection.begin(), p_selection.end(), m.rank) != p_selection.end())
@@ -521,6 +602,22 @@ void EnsemblePropertyPanel::fillPlot()
 }
 
 
+// With no members everything but the reason is hidden.
+void EnsemblePropertyPanel::showBody()
+{
+  wxSizer *sz = GetSizer();
+  const bool empty = p_members.empty();
+  p_whyText->SetLabel(wxString::FromUTF8(emptyReason().c_str()));
+  p_whyText->Wrap(420);
+  p_whyText->Show(empty);
+  for (size_t i = 0; i < sz->GetItemCount(); i++) {
+    wxSizerItem *item = sz->GetItem(i);
+    if (item->GetWindow() != p_whyText) sz->Show(i, !empty);
+  }
+  Layout();
+}
+
+
 void EnsemblePropertyPanel::refresh()
 {
   Timed timed("refresh");
@@ -536,11 +633,15 @@ void EnsemblePropertyPanel::refresh()
   p_images->RemoveAll();
   addBlankImage();
   load();
-  if (p_poseNote) p_poseNote->SetLabel(wxString::FromUTF8(poseNote().c_str()));
+  wrapNotes();
   p_selection.erase(std::remove_if(p_selection.begin(), p_selection.end(),
       [this](int k) { return k > (int)p_members.size(); }), p_selection.end());
+  // A shorter ensemble can leave the remembered rank past the end, and it
+  // indexes the plot and the contact table unchecked.
+  if (p_selRank > (int)p_members.size()) p_selRank = 0;
   fillTable();
   fillPlot();
+  showBody();
   p_thumbTimer.Start(20);
   if (hasFocus()) updateSelection();
 }
@@ -653,7 +754,7 @@ bool EnsemblePropertyPanel::exportCsv(const std::string& path) const
 {
   FILE *out = fopen(path.c_str(), "wb");
   if (!out) return false;
-  fprintf(out, "rank,%s%s%s\n",
+  fprintf(out, "rank,%s%s%s",
           p_population ? (p_isSites ? "energy_eV,population_percent" : "energy_kcal_per_mol,population_percent")
                        : "vina_score_kcal_per_mol",
           p_hasPatterns ? (p_isSites ? ",environment" : ",pattern") : "", p_fits.empty() ? "" :
@@ -661,6 +762,9 @@ bool EnsemblePropertyPanel::exportCsv(const std::string& path) const
   // The status travels with the number so a spreadsheet cannot lose the caveat.
   if (p_rmsdCol >= 0)
     fprintf(out, ",rmsd_to_input_angstrom,rmsd_to_input_status,contacts,contacts_total");
+  // The header ends only here: the Vina columns above are part of it, and
+  // ending the line before them put row 1 on the header line.
+  fprintf(out, "\n");
   for (size_t i = 0; i < p_members.size(); i++) {
     const Member& m = p_members[i];
     if (p_population) fprintf(out, "%d,%.3f,%.2f", m.rank, m.de, m.pop);
@@ -744,6 +848,73 @@ vector<string> EnsemblePropertyPanel::codeChoices(int& dflt)
 }
 
 
+// The structure a new calculation from `rank` starts from, and what the
+// caller must tell the user about it.  A pose's frame is the receptor and the
+// ligand together; refining it means the ligand alone, with charge 0 and the
+// multiplicity its own electron count allows (as DockSetupCalc does), since
+// the complex's values mean nothing for it.  plan.mult is 0 when the caller is
+// to inherit the source's charge and multiplicity instead.
+Fragment *EnsemblePropertyPanel::newCalcFragment(int rank, Plan& plan)
+{
+  plan = Plan();
+  PropertyTask *task = dynamic_cast<PropertyTask*>(getCalculation());
+  Fragment *frame = ScanPoint::fragment(task, "c" + std::to_string(rank),
+                                        plan.why);
+  if (!frame) return 0;
+  plan.total = (int)frame->numAtoms();
+  plan.atoms = plan.total;
+  if (kind() != "Poses") return frame;
+  const vector<int> lig = ligandAtoms();
+  if (lig.empty()) {
+    delete frame;
+    plan.why = "the ligand in this pose could not be identified, so no "
+               "ligand-only calculation can be made. Give the Ligand atoms in "
+               "the docking run type details.";
+    return 0;
+  }
+  Fragment *only = ligandOnly(*frame, lig);
+  delete frame;
+  plan.atoms = (int)only->numAtoms();
+  plan.mult = (only->nuclearCharge() % 2 == 0) ? 1 : 2;
+  return only;
+}
+
+
+// The atoms of `lig` (0-based indices into `frame`) as a fragment of their
+// own, bonded afresh and neutral.  Shared with the workflow path, which
+// filters the carried geometry the same way.
+Fragment *EnsemblePropertyPanel::ligandOnly(const Fragment& frame,
+                                            const vector<int>& lig)
+{
+  Fragment *only = new Fragment;
+  for (size_t i = 0; i < lig.size(); i++) {
+    const int a = lig[i];
+    if (a < 0 || a >= (int)frame.numAtoms()) continue;
+    TAtm *at = frame.atomRef(a);
+    only->addAtom(at->atomicSymbol(), at->coordinates());
+  }
+  only->addCovalentBonds();
+  only->charge(0);
+  return only;
+}
+
+
+// "ligand atoms=<n> of <m> charge=0 multiplicity=<s>" for the new calculation
+// from `rank`, without creating it; "whole structure atoms=<n>" for an
+// ensemble that is not poses; "FAIL: <reason>" when none can be made.
+string EnsemblePropertyPanel::newCalcPlan(int rank)
+{
+  Plan plan;
+  std::unique_ptr<Fragment> f(newCalcFragment(rank, plan));
+  if (!f) return "FAIL: " + plan.why;
+  if (!plan.mult)
+    return "whole structure atoms=" + std::to_string(plan.atoms);
+  return "ligand atoms=" + std::to_string(plan.atoms) + " of " +
+         std::to_string(plan.total) + " charge=0 multiplicity=" +
+         std::to_string(plan.mult);
+}
+
+
 // A workflow step goes through WorkflowSteps (link geometry.cK, annotation);
 // otherwise the calculation is made beside this one.  The structure is the
 // frame of GEOMTRACE for the rank, found with ScanPoint so a sorted table and
@@ -767,14 +938,33 @@ vector<string> EnsemblePropertyPanel::newCalcsFromRanks(const vector<int>& ranks
   const EcceURL here = task->getURL();
   Resource *parent = EDSIFactory::getResource(here.getParent());
   Session *wf = dynamic_cast<Session*>(parent);
+  // A pose refines the ligand alone, in a workflow step as beside it: the
+  // ligand's own multiplicity is set on every step made below.
+  const bool poses = (kind() == "Poses");
+  int ligMult = 0;
+  if (poses) {
+    Plan plan;
+    std::unique_ptr<Fragment> f(newCalcFragment(ranks[0], plan));
+    if (!f) {
+      why = plan.why;
+      return urls;
+    }
+    ligMult = plan.mult;
+  }
   vector<Resource*> made;
   if (wf) {
+    WorkflowSteps::Carry carry;
+    if (poses) {
+      carry.atoms = ligandAtoms();
+      carry.chargeMult = false;
+    }
     made = WorkflowSteps::createRanks(wf, rt, here.getFilePathTail(), task,
-                                      ranks, WorkflowSteps::Carry(), why);
+                                      ranks, carry, why);
   } else if (parent) {
     for (size_t i = 0; i < ranks.size(); i++) {
-      string err;
-      Fragment *frag = ScanPoint::fragment(task, "c" + std::to_string(ranks[i]), err);
+      Plan plan;
+      Fragment *frag = newCalcFragment(ranks[i], plan);
+      const string err = plan.why;
       Resource *r = frag ? parent->createChild(here.getFilePathTail() + "_" +
           tag(kind()) + std::to_string(ranks[i]), rt) : 0;
       ChemistryTask *ct = dynamic_cast<ChemistryTask*>(r);
@@ -787,8 +977,10 @@ vector<string> EnsemblePropertyPanel::newCalcsFromRanks(const vector<int>& ranks
       }
       ct->fragment(frag);
       delete frag;
-      to->spinMultiplicity(from->spinMultiplicity());
-      to->openShells(from->openShells());
+      if (!poses) {
+        to->spinMultiplicity(from->spinMultiplicity());
+        to->openShells(from->openShells());
+      }
       made.push_back(r);
     }
   }
@@ -798,6 +990,10 @@ vector<string> EnsemblePropertyPanel::newCalcsFromRanks(const vector<int>& ranks
       TRunType rtype;
       rtype.name("Geometry");
       to->runtype(rtype);
+      if (ligMult) {
+        to->spinMultiplicity((SpinMult::SpinMultEnum)ligMult);
+        to->openShells(ligMult - 1);
+      }
     }
     EDSIFactory::notifyCreate(made[i]->getURL().toString(), true);
     urls.push_back(made[i]->getURL().toString());
@@ -988,6 +1184,26 @@ void EnsemblePropertyPanel::OnNewCalcs(wxCommandEvent&)
                  "New calculation", wxOK | wxICON_INFORMATION, this);
     return;
   }
+  if (kind() == "Poses") {
+    Plan plan;
+    std::unique_ptr<Fragment> f(newCalcFragment(ranks[0], plan));
+    if (!f) {
+      wxMessageBox(wxString::FromUTF8(plan.why.c_str()), "New calculation",
+                   wxOK | wxICON_WARNING, this);
+      return;
+    }
+    // A crystal ligand has no hydrogens, so its charge cannot come from its
+    // bonding: say that the values are assumed rather than read.
+    const wxString text = wxString::FromUTF8((
+        "This makes a new calculation of the ligand alone, not the receptor: " +
+        std::to_string(plan.atoms) + " atoms of " + std::to_string(plan.total) +
+        ", charge 0, spin multiplicity " + std::to_string(plan.mult) +
+        ". These are assumed, not read from the structure: a crystal ligand has "
+        "no hydrogens, so its charge cannot be worked out from its bonds. Check "
+        "the charge and multiplicity in the editor before you launch.").c_str());
+    if (wxMessageBox(text, "New calculation from a pose", wxOK | wxCANCEL |
+                     wxICON_INFORMATION, this) != wxOK) return;
+  }
   int dflt = 0;
   const vector<string> choices = codeChoices(dflt);
   if (choices.empty()) {
@@ -1153,6 +1369,9 @@ void EnsemblePropertyPanel::updateSelection()
   if (p_key) p_key->GetImageList(wxIMAGE_LIST_SMALL)->RemoveAll();
   if (p_selection.empty()) return;
   p_selRank = p_selection.front();
+  // The note names the pose it describes, so it has to follow the selection
+  // even when the steps below bail out.
+  updateRefNote();
   string why;
   int frame = ScanPoint::frame(dynamic_cast<PropertyTask*>(getCalculation()),
                              "c" + std::to_string(p_selRank), why);
@@ -1166,13 +1385,26 @@ void EnsemblePropertyPanel::updateSelection()
   Timed rmsdTimed("updateSelection.superpose", (long)p_selection.size());
   const Geometry& ref = geometry(p_selRank);
   if (ref.xyz.empty()) return;
+  // The receptor is identical in every pose and would dilute the ligand RMSD.
+  const int nAtoms = (int)ref.elements.size();
+  vector<char> fitAtom(nAtoms, 1);
+  if (kind() == "Poses") {
+    const vector<int> lig = ligandAtoms();
+    if (!lig.empty()) {
+      fitAtom.assign(nAtoms, 0);
+      for (int i : lig) if (i >= 0 && i < nAtoms) fitAtom[i] = 1;
+    }
+  }
   vector<double> heavyRef;
-  for (size_t i = 0; i < ref.elements.size(); i++)
-    if (ref.elements[i] > 1)
+  for (int i = 0; i < nAtoms; i++)
+    if (fitAtom[i] && ref.elements[i] > 1)
       for (int k = 0; k < 3; k++) heavyRef.push_back(ref.xyz[3*i+k]);
   // All-hydrogen ensembles have no heavy atoms: fit all real atoms instead.
   const bool all = heavyRef.empty();
-  if (all) heavyRef = ref.xyz;
+  if (all)
+    for (int i = 0; i < nAtoms; i++)
+      if (fitAtom[i])
+        for (int k = 0; k < 3; k++) heavyRef.push_back(ref.xyz[3*i+k]);
   vector<int> identity(heavyRef.size()/3);
   for (size_t i = 0; i < identity.size(); i++) identity[i] = i;
 
@@ -1190,8 +1422,8 @@ void EnsemblePropertyPanel::updateSelection()
       return;
     }
     vector<double> heavy;
-    for (size_t i = 0; i < g.elements.size(); i++)
-      if (all || g.elements[i] > 1)
+    for (int i = 0; i < nAtoms; i++)
+      if (fitAtom[i] && (all || g.elements[i] > 1))
         for (int k = 0; k < 3; k++) heavy.push_back(g.xyz[3*i+k]);
     AtomAlignment fit;
     if (m != 0) fit = AtomMap::align(heavyRef, heavy, identity);
@@ -1396,6 +1628,26 @@ vector<int> EnsemblePropertyPanel::ligandAtoms()
   GUIValue *v = g ? g->get("ES.Runtype.Docking.LigandAtoms") : 0;
   string spec = v ? v->getValueAsString() : "";
   delete g;
+  //  The deck the job ran carries the split ai.vina actually made
+  //  (#| LIGAND_ATOMS=), which beats re-deriving it from the poses: a tight
+  //  contact or a metal ion fuses the ligand into the receptor there (#1409).
+  bool fromDeck = false;
+  if (spec.empty() && ic) {
+    if (!p_deckRead) {
+      p_deckRead = true;
+      std::unique_ptr<std::istream> in(ic->getDataFile(JCode::PRIMARY_INPUT));
+      for (string line; in && std::getline(*in, line); )
+        if (line.compare(0, 16, "#| LIGAND_ATOMS=") == 0) {
+          p_deckLigand = line.substr(16);
+          while (!p_deckLigand.empty() &&
+                 (p_deckLigand.back() == '\r' || p_deckLigand.back() == ' '))
+            p_deckLigand.erase(p_deckLigand.size() - 1);
+          break;
+        }
+    }
+    spec = p_deckLigand;
+    fromDeck = !spec.empty();
+  }
   if (p_members.empty()) return out;
   // The poses carry no residue names; the stored input fragment has them in
   // the job's atom order, which is what ai.vina split.  Without it (or when
@@ -1426,9 +1678,11 @@ vector<int> EnsemblePropertyPanel::ligandAtoms()
   string why;
   if (p_inputAtoms.empty()) why = "the stored input fragment is unavailable";
   const bool resid = !p_inputAtoms.empty() && DockSplit::applyResidues(atoms, p_inputAtoms, &why);
-  p_ligandRoute = !spec.empty() ? "stored field" : resid ? "residue-aware split"
-                                : "fallback (element and size rules): " + why;
-  if (!resid)
+  p_ligandRoute = fromDeck ? "stored deck"
+                : !spec.empty() ? "stored field"
+                : resid ? "residue-aware split"
+                : "fallback (element and size rules): " + why;
+  if (!resid && spec.empty())
     fprintf(stderr, "[panel] Poses ligand: no residues for the split, so it may differ "
             "from the molecule the job docked: %s\n", why.c_str());
   DockSplitResult r = DockSplit::split(atoms, spec);
@@ -1564,8 +1818,11 @@ void EnsemblePropertyPanel::showPocket()
     p_pocketRole = role;
     p_pocketBondRole = bondRole;
   }
+  //  The roles were selected only to style them; the styling drew the last
+  //  one selected, so the cleared selection has to be drawn too.
   frag->m_atomHighLight.clear();
   frag->m_bondHighLight.clear();
+  publishSelection();
   p_pocketBonds[0] = p_pocketBonds[1] = 0;
   {
     for (const TBond *b : *allBonds) {
@@ -1751,15 +2008,88 @@ const ResidueContacts::Result& EnsemblePropertyPanel::contactsFor(int rank)
   return p_contacts[rank] = r;
 }
 
+std::vector<string> EnsemblePropertyPanel::contactTokens(int rank)
+{
+  const ResidueContacts::Result& r = contactsFor(rank);
+  std::vector<string> out;
+  for (const ResidueContacts::Contact& c : r.shown) {
+    string t;
+    if (p_multiChain && c.residue.chain != ' ') t = string(1, c.residue.chain) + ":";
+    t += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "") +
+         (c.saltBridge ? "+" : "") + (c.saltBridgeUnjudged ? "?" : "");
+    out.push_back(t);
+  }
+  return out;
+}
+
+//  The width the user drags the Contacts column to is kept for the rest of
+//  the session: a pose table is opened again and again (#1418).
+int EnsemblePropertyPanel::s_contactWidth = 0;
+
 string EnsemblePropertyPanel::contactCell(int rank)
 {
   const ResidueContacts::Result& r = contactsFor(rank);
+  if (!r.residueNote.empty()) return kEmDash;
   string out;
-  for (const ResidueContacts::Contact& c : r.shown) {
+  for (const string& t : contactTokens(rank)) {
     if (!out.empty()) out += " ";
-    if (p_multiChain && c.residue.chain != ' ') out += string(1, c.residue.chain) + ":";
-    out += c.residue.name + std::to_string(c.residue.number) + (c.hbond ? "*" : "") +
-                (c.saltBridge ? "+" : "") + (c.saltBridgeUnjudged ? "?" : "");
+    out += t;
+  }
+  return out;
+}
+
+//  The list is longer than any sensible column, so the cell is cut to the
+//  width the column has now and says how many residues it left out: cut in
+//  the middle of a residue name it told the reader neither (#1418).
+string EnsemblePropertyPanel::contactCellFitted(int rank)
+{
+  const ResidueContacts::Result& r = contactsFor(rank);
+  if (!r.residueNote.empty()) return kEmDash;
+  const std::vector<string> tok = contactTokens(rank);
+  if (tok.empty()) return string();
+  const int avail = p_table->GetColumnWidth(p_contactCol) - FromDIP(14);
+  if (avail <= 0) return contactCell(rank);
+  string out;
+  for (size_t keep = tok.size(); keep > 0; --keep) {
+    out.clear();
+    for (size_t i = 0; i < keep; ++i) {
+      if (i) out += " ";
+      out += tok[i];
+    }
+    if (keep < tok.size()) out += " +" + std::to_string(tok.size() - keep);
+    if (p_table->GetTextExtent(wxString::FromUTF8(out.c_str())).x <= avail) return out;
+  }
+  //  Not even one residue and its "+n" fit: the count alone still says there
+  //  is a list, and the tooltip has it.
+  return "+" + std::to_string(tok.size());
+}
+
+void EnsemblePropertyPanel::refitContacts()
+{
+  if (p_contactCol < 0 || !p_table) return;
+  for (long row = 0; row < p_table->GetItemCount(); ++row)
+    p_table->SetItem(row, p_contactCol,
+                     wxString::FromUTF8(contactCellFitted((int)p_table->GetItemData(row)).c_str()));
+}
+
+void EnsemblePropertyPanel::OnColumnDrag(wxListEvent& event)
+{
+  event.Skip();
+  if (event.GetColumn() != p_contactCol) return;
+  //  The width the user chose is kept for the next pose table of this session.
+  CallAfter([this]() {
+    s_contactWidth = p_table->GetColumnWidth(p_contactCol);
+    refitContacts();
+  });
+}
+
+string EnsemblePropertyPanel::contactCellInfo()
+{
+  if (p_contactCol < 0) return "col=0";
+  string out = "col=" + std::to_string(p_table->GetColumnWidth(p_contactCol));
+  for (long row = 0; row < p_table->GetItemCount(); ++row) {
+    const int rank = (int)p_table->GetItemData(row);
+    out += " ; " + std::to_string(rank) + " " + contactCellFitted(rank);
   }
   return out;
 }
@@ -1767,6 +2097,10 @@ string EnsemblePropertyPanel::contactCell(int rank)
 string EnsemblePropertyPanel::contactStatus(int rank)
 {
   const ResidueContacts::Result& r = contactsFor(rank);
+  // The hydrogen and salt-bridge legends would read as the reason for an empty
+  // list; with no residues at all they are beside the point (#1414).
+  if (!r.residueNote.empty())
+    return "no residue could be named: " + r.residueNote;
   string s = "labelled=" + std::to_string(r.shown.size()) + " of " +
              std::to_string(r.total) + " contacting";
   const string legend = ResidueContacts::hydrogenLegend(r);
@@ -1807,18 +2141,128 @@ string EnsemblePropertyPanel::contactInfo(int rank)
          " residues=" + contactCell(rank);
 }
 
+string EnsemblePropertyPanel::refNoteText() const
+{
+  // Wrap() rewrites a label with the line breaks it chose; a script hook
+  // answers on one line, so they come back out and the lines are joined.
+  string out;
+  for (const wxStaticText *line : p_refLines) {
+    if (!line->IsShown()) continue;
+    string t(line->GetLabel().utf8_str());
+    std::replace(t.begin(), t.end(), '\n', ' ');
+    if (!out.empty()) out += " | ";
+    out += t;
+  }
+  return out;
+}
+
+string EnsemblePropertyPanel::refNoteTips() const
+{
+  string out;
+  for (const wxStaticText *line : p_refLines) {
+    if (!line->IsShown()) continue;
+    string label(line->GetLabel().utf8_str());
+    const size_t colon = label.find(':');
+    if (colon != string::npos) label.erase(colon);
+    string tip(line->GetToolTipText().utf8_str());
+    std::replace(tip.begin(), tip.end(), '\n', ' ');
+    if (!out.empty()) out += " | ";
+    out += label + "=" + tip;
+  }
+  return out;
+}
+
+//  A dock column is narrow: the notes wrap to it rather than widen it.
+void EnsemblePropertyPanel::wrapNotes()
+{
+  const int width = std::max(FromDIP(260), GetClientSize().x - 16);
+  if (p_intro) {
+    p_intro->SetLabel("Compare structures and choose members for further "
+                      "calculations.");
+    p_intro->Wrap(width);
+  }
+  if (p_poseNote) {
+    p_poseNote->SetLabel(wxString::FromUTF8(poseNote().c_str()));
+    p_poseNote->Wrap(width);
+  }
+  updateRefNote();   //  its lines wrap to the pane too
+}
+
+
 void EnsemblePropertyPanel::updateRefNote()
 {
-  if (!p_refNote || p_members.empty()) return;
+  if (!p_refNoteBox || p_members.empty()) return;
   ensureReference();
   const int rank = p_selRank > 0 ? p_selRank : p_members.front().rank;
-  string t = p_ref.ok ? "RMSD to input: in place, atom order as docked; no symmetry correction, "
-                        "so a symmetric ring flip reads higher than it is."
-                      : "RMSD to input not shown: " + p_ref.why + ".";
-  t += "  Contacts of pose " + std::to_string(rank) + ": " + contactStatus(rank) +
-       "; * = hydrogen bond, + = salt bridge, ? = salt bridge not judged for that residue.";
-  p_refNote->SetLabel(wxString::FromUTF8(t.c_str()));
-  p_refNote->Wrap(std::max(300, GetClientSize().x - 20));
+  const ResidueContacts::Result& r = contactsFor(rank);
+
+  // One labelled line per fact, its explanation in that line's tooltip: as a
+  // single paragraph the count, the legend and three caveats could not be told
+  // apart in a dock-wide column (#1417).
+  std::vector<std::pair<string, string> > lines;   // label + text, tooltip
+  if (p_ref.ok)
+    lines.push_back(std::make_pair(
+        string("RMSD to input: in place, no symmetry correction"),
+        string("Measured where the poses lie, atom order as docked: they are not "
+               "re-aligned first. There is no symmetry correction, so a flip of a "
+               "symmetric group reads higher than it is.")));
+  else
+    lines.push_back(std::make_pair(string("RMSD to input: not shown"),
+                                   "No reference structure: " + p_ref.why + "."));
+
+  //  Which ligand the numbers below are about.  Said only when it had to be
+  //  guessed from the poses: the contacts, the RMSD and the pocket view all
+  //  rest on that guess, and it used to be reported on stderr alone (#1409).
+  if (p_ligandRoute.empty()) (void)ligandAtoms();
+  if (p_ligandRoute.compare(0, 8, "fallback") == 0)
+    lines.push_back(std::make_pair(
+        string("Ligand: guessed from the poses, not taken from the run"),
+        "The run's own ligand atoms could not be read, so the ligand was "
+        "identified by element and size and may not be the molecule that was "
+        "docked. Give the ligand atoms in the docking run type details to "
+        "settle it."));
+
+  const string pose = "Contacts of pose " + std::to_string(rank) + ": ";
+  if (!r.residueNote.empty()) {
+    lines.push_back(std::make_pair(pose + "no residue could be named",
+                                   "No residue could be named: " + r.residueNote + "."));
+  } else {
+    lines.push_back(std::make_pair(
+        pose + std::to_string(r.shown.size()) + " of " + std::to_string(r.total) +
+        " labelled",
+        "Receptor residues with a ligand heavy atom within 4.5 Å; the most "
+        "contacting " + std::to_string(ResidueContacts::kMax) + " are labelled."));
+    lines.push_back(std::make_pair(
+        string("Marks: * hydrogen bond, + salt bridge, ? not judged"),
+        "A salt bridge is a charged ligand atom within " +
+        std::to_string((int)ResidueContacts::kSaltBridgeDistance) +
+        " A of an opposite formal charge on the residue; ? marks a residue whose "
+        "charge could not be assigned."));
+    const string hyd = ResidueContacts::hydrogenShort(r);
+    if (!hyd.empty())
+      lines.push_back(std::make_pair("Hydrogens: " + hyd,
+                                     ResidueContacts::hydrogenLegend(r) + "."));
+    const string salt = ResidueContacts::saltBridgeShort(r);
+    if (!salt.empty())
+      lines.push_back(std::make_pair("Salt bridges: " + salt,
+                                     ResidueContacts::saltBridgeLegend(r) + "."));
+  }
+
+  const int width = std::max(FromDIP(260), GetClientSize().x - 20);
+  for (size_t i = 0; i < lines.size(); ++i) {
+    if (i >= p_refLines.size()) {
+      p_refLines.push_back(new wxStaticText(this, wxID_ANY, ""));
+      p_refNoteBox->Add(p_refLines.back(), 0, wxEXPAND | wxTOP, 1);
+    }
+    wxStaticText *line = p_refLines[i];
+    line->SetLabel(wxString::FromUTF8(lines[i].first.c_str()));
+    line->SetToolTip(wxString::FromUTF8(lines[i].second.c_str()));
+    line->Wrap(width);
+    line->Show();
+  }
+  //  A caveat that no longer applies is hidden, not left as an empty line.
+  for (size_t i = lines.size(); i < p_refLines.size(); ++i) p_refLines[i]->Hide();
+  Layout();
 }
 
 void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
@@ -1835,8 +2279,9 @@ void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
     const int rank = (int)p_table->GetItemData(row);
     if (col == p_rmsdCol) tip = rmsdTip(rank);
     else if (col == p_contactCol)
-      tip = "Receptor residues with a ligand heavy atom within 4.5 A, most contacts first, at most " +
-            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 A of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " + contactStatus(rank);
+      tip = "Receptor residues with a ligand heavy atom within 4.5 Å, most contacts first, at most " +
+            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 Å of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " +
+            contactStatus(rank) + "\n" + contactCell(rank);
   }
   over->SetToolTip(wxString::FromUTF8(tip.c_str()));
 }

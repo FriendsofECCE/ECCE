@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Lone UNK ions get the force field's residue names (scripts/parsers/GmxIons.pm).
+"""Lone UNK ions get the force field's residue names (scripts/parsers/gmx_ions.py).
 
 Real gmx is the oracle: for every force field of its share directory and every
 ion the table lists for it, a one-atom PDB as the Builder writes it (residue
-UNK) is refused by pdb2gmx as it stands and accepted once renamed, by the Perl
+UNK) is refused by pdb2gmx as it stands and accepted once renamed, by the Python
 function (the launch check) and by the awk program (the job script), which
 must write the same text.  Atoms that must stay alone: a residue the user
 named, a residue with two atoms, an element the force field has no ion for.
@@ -22,9 +22,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import run_tests as rt  # noqa: E402
 from run_tests import check, PARSERS, run  # noqa: E402
-
-PERL = ("use lib '%s'; use GmxIons; local $/; my $t = <STDIN>; "
-        "my ($o) = GmxIons::rewrite($t, $ARGV[0]); print $o;" % PARSERS)
+sys.path.insert(0, PARSERS)
+import gmx_ions  # noqa: E402
 
 
 def pdb(res, atom, el, resno=1, serial=1):
@@ -32,9 +31,8 @@ def pdb(res, atom, el, resno=1, serial=1):
             % (serial, atom, res, " ", resno, 0.0, 0.0, 0.0, el))
 
 
-def perl(text, ff):
-    return subprocess.run(["perl", "-e", PERL, ff], input=text.encode(),
-                          stdout=subprocess.PIPE).stdout.decode()
+def rewrite(text, ff):
+    return gmx_ions.rewrite(text, ff)[0]
 
 
 def awk(text, ff, awkfile):
@@ -71,30 +69,17 @@ def main():
     try:
         awkfile = os.path.join(tmp, "ions.awk")
         with open(awkfile, "w") as h:
-            h.write(subprocess.run(["perl", "-I" + PARSERS, "-MGmxIons", "-e",
-                                    "print GmxIons::awkProgram()"],
-                                   stdout=subprocess.PIPE).stdout.decode())
-        ions = subprocess.run(
-            ["perl", "-I" + PARSERS, "-MGmxIons", "-e",
-             'for my $f (@GmxIons::FAMILIES) { print join(" ", $f->{re}, '
-             'map { "$_=$f->{ions}{$_}" } sort keys %{$f->{ions}}), "\\n" }'],
-            stdout=subprocess.PIPE).stdout.decode()
+            h.write(gmx_ions.awk_program())
         n = 0
         for ffdir in sorted(d for d in os.listdir(top) if d.endswith(".ff")):
             ff = ffdir[:-3]
-            table = None
-            for line in ions.splitlines():
-                re_, *items = line.split()
-                import re
-                if re.search(re_, ff):
-                    table = dict(i.split("=") for i in items)
-                    break
-            if table is None:
+            table = gmx_ions.ions(ff)
+            if not table:
                 continue
             for el, name in sorted(table.items()):
                 text = pdb("UNK", el + "1", el)
-                p, a = perl(text, ff), awk(text, ff, awkfile)
-                check(p == a, "%s %s: Perl and awk write the same text" % (ff, el))
+                p, a = rewrite(text, ff), awk(text, ff, awkfile)
+                check(p == a, "%s %s: Python and awk write the same text" % (ff, el))
                 check(not pdb2gmx(gmx, ff, text, tmp),
                       "%s %s: pdb2gmx refuses the UNK ion (the premise)" % (ff, el))
                 check(pdb2gmx(gmx, ff, p, tmp),
@@ -108,19 +93,19 @@ def main():
             ("a carbon", pdb("UNK", "C1", "C")),
         ]
         for what, text in keep:
-            check(perl(text, ff) == text and awk(text, ff, awkfile) == text,
+            check(rewrite(text, ff) == text and awk(text, ff, awkfile) == text,
                   "unchanged: %s" % what)
         # the Residue Table edit: residue typed as the ion's name, Builder atom name NA1
         named = pdb("NA", "NA1", "NA")
-        check(perl(named, ff) == awk(named, ff, awkfile) and pdb2gmx(gmx, ff, perl(named, ff), tmp)
+        check(rewrite(named, ff) == awk(named, ff, awkfile) and pdb2gmx(gmx, ff, rewrite(named, ff), tmp)
               and not pdb2gmx(gmx, ff, named, tmp),
               "a residue already named NA gets the atom name pdb2gmx wants")
         two = pdb("UNK", "NA1", "NA", 1, 1) + pdb("UNK", "CL1", "CL", 2, 2)
-        check(perl(two, ff) == awk(two, ff, awkfile) and perl(two, ff).count(" NA ") >= 1
-              and " CL " in perl(two, ff) and "UNK" not in perl(two, ff),
+        check(rewrite(two, ff) == awk(two, ff, awkfile) and rewrite(two, ff).count(" NA ") >= 1
+              and " CL " in rewrite(two, ff) and "UNK" not in rewrite(two, ff),
               "two lone ions in one file are both renamed")
-        check(perl(pdb("", "NA1", "NA"), ff) == awk(pdb("", "NA1", "NA"), ff, awkfile)
-              and "UNK" not in perl(pdb("", "NA1", "NA"), ff) and " NA " in perl(pdb("", "NA1", "NA"), ff),
+        check(rewrite(pdb("", "NA1", "NA"), ff) == awk(pdb("", "NA1", "NA"), ff, awkfile)
+              and "UNK" not in rewrite(pdb("", "NA1", "NA"), ff) and " NA " in rewrite(pdb("", "NA1", "NA"), ff),
               "an empty residue name is renamed too")
         print("%d ion/force-field pairs checked against pdb2gmx" % n)
     finally:

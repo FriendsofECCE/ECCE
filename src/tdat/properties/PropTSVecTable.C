@@ -492,9 +492,8 @@ bool PropTSVecTable::update(const string& msg)
    istrstream input(msg.c_str());
    string temp;
    vector<double> values;
-   int numRows, numCols;
+   int numRows = 0, numCols = 0;
    double currentValue;
-   numRows = 0;
 
    while(std::getline(input, temp)) {
      istrstream row(temp.c_str());

@@ -162,7 +162,8 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A details dialog also runs without a window (NO_GUIValues): no event loop, no timers](details-dialog-values-only-run.md)
 - [NWChem aborts on three offered functionals and rejects its documented dispersion spellings](verify-a-codes-keyword-list-by-running.md)
 - [CP2K 2025.1: a trajectory to the output is FILENAME __STD_OUT__ (not =__STD_OUT__), an unconverged SCF aborts the run, OT line-search rows have no energy change, and three more](cp2k-output-and-input-facts.md)
-- [Retired codes are not maintained, and the suite no longer checks them](retired-codes-are-not-maintained-and-the.md)
+- [Retired codes are not maintained; dialog generator probes still cover them](retired-codes-are-not-maintained-and-the.md)
+- [Dialog mappings need behavioral probes and active panel contexts](dialog-generator-probes.md)
 - [A `.desc` entry's `Begin` wording can silently stop matching between versions of the same code](a-desc-entrys-begin-wording-can-silently.md)
 - [`eccejobmonitor`'s "enable all parse types" check is case-sensitive](eccejobmonitors-enable-all-parse-types-check-is.md)
 
@@ -255,6 +256,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A Save starts at most two shell commands: file work in process (#940)](save-starts-two-processes-940.md)
 - [The Vina search box in the viewer and the Poses panel for docking](vina-box-and-poses-455.md) - picking and drawing the box, the pose panel without a Boltzmann population, pocket view (#455).
 - [The Poses panel's cost is per pose selection, not per open](poses-panel-cost-on-a-protein-966.md) - measured ms per part on a 4673-atom receptor; the pocket restyle is what costs, and it is skipped when the shown set does not change (#966).
+- [The docking examples' stored/ copy is a launched run; preparse.py must not touch it (#1348)](docking-examples-stored-is-a-launched-run-1348.md) - regenerate with redo_docking.py.
 - [Vina's automatic ligand skips water and ions and is reported (#962)](vina-automatic-ligand-skips-water-and-ions-962.md) - dockSplit rules, pdb_list columns, warning channel.
 - [verifyinput judged a Vina deck by the generic atom count (#963)](verifyinput-counted-zero-atoms-in-a-vina-deck-963.md) - skip for Vina, ligand/receptor list coverage check.
 - [NPA: core orthogonalised apart from the valence minimal basis](npa-core-orthogonalised-apart.md) — ecce-npa vs NBO 7; ECP cores inferred; route-card basis gives no results.h5 (#1054)
@@ -263,3 +265,5 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Counterpoise job and properties](counterpoise-job-and-properties-1091.md): one input, split by gensub, block parsed by counterpoise.parse (#1091)
 - [GROMACS Prepare, Mineral from the Builder (#1140)](gromacs-prepare-mineral-from-builder-1140.md) - `minff_topology.py system`, MIN/ions/SOL order, no water layer, genion only for a charge.
 - [GROMACS NPT on a mineral stack: compressibility (#1140)](gromacs-npt-mineral-compressibility-1140.md) - water's value makes C-rescale oscillate and mdrun segfault; default 2e-6 /bar with PeriodicMolecules.
+- [A structure change must not reset Theory Details values](structure-change-keeps-theory-values-1379.md) — Builder save wiped D3BJ/grid at the next editor save (#1379)
+- [A molecule stored from an XYZ has no residues, so Poses said "0 of 0 contacting" for every Docking example (#1414)](example-molecules-made-from-xyz-have-no-residues-1414.md) - regenerate with `redo_docking.py structure`; atom order and alternate locations must come back unchanged.

@@ -127,7 +127,7 @@ void PBonds::setBondParameters(void)
   int nbonds = p_bondList.size();
   int ibond=0;
   int iat, jat, kat, lat;
-  double bondOrder;
+  double bondOrder = 1.0;
   TAtm *atm1, *atm2;
   for (ibond=0; ibond<nbonds; ibond++) {
     iat = p_bondList[ibond]->atom1Index();

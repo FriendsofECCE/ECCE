@@ -4,7 +4,9 @@
  * The one-process main window; see MainFrame.H and
  * docs/claude/services/tools-as-tabs.md.
  */
+#include <cstdarg>
 #include <cstdio>
+#include <ctime>
 #include <cstdlib>
 #ifdef __GLIBC__
 #include <execinfo.h>
@@ -162,12 +164,34 @@ void MainFrame::onClose(wxCloseEvent& ev)
         : !ev.CanVeto() ? "quit-without-asking(unvetoable)"
         : !p_close ? "quit-without-asking(no-handler)"
         : "handler-allowed";
-    fprintf(stderr, "ECCE close: route=host can_veto=%d shutdown=%d "
-            "handler=%d tab=\"%s\" outcome=%s\n", ev.CanVeto(), p_shutdown,
+    closeLog("route=host can_veto=%d shutdown=%d "
+            "handler=%d tab=\"%s\" outcome=%s", ev.CanVeto(), p_shutdown,
             p_close ? 1 : 0, selectedTabName().c_str(), outcome);
   }
   if (!skip) return;
   shutdown();
+}
+
+
+// The quit decisions are kept for #1291 (a close that quits without asking)
+// in a file rather than on the terminal, where they were noise.
+void MainFrame::closeLog(const char *fmt, ...)
+{
+  const char *home = getenv("ECCE_REALUSERHOME");
+  if (!home || !*home) home = getenv("HOME");
+  if (!home || !*home) return;
+  FILE *f = fopen((std::string(home) + "/.ECCE/close.log").c_str(), "a");
+  if (!f) return;
+  char stamp[32];
+  time_t now = time(nullptr);
+  strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", localtime(&now));
+  fprintf(f, "%s ", stamp);
+  va_list ap;
+  va_start(ap, fmt);
+  vfprintf(f, fmt, ap);
+  va_end(ap);
+  fputc('\n', f);
+  fclose(f);
 }
 
 

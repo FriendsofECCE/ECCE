@@ -76,11 +76,14 @@ WxVizTool::selectCommand(const vector<int>& atoms, const vector<int>& bonds)
    if (frag) {
       frag->m_atomHighLight = atoms;
       frag->m_bondHighLight = bonds;
-
-      Event event("SelectionChanged","");
-      EventDispatcher::getDispatcher().publish(event);
-
+      publishSelection();
    }
+}
+
+
+void WxVizTool::publishSelection()
+{
+   EventDispatcher::getDispatcher().publish(Event("SelectionChanged", ""));
 }
 
 /**
@@ -106,9 +109,7 @@ WxVizTool::selectCommand(const vector<bool>& atoms, const vector<bool>& bonds)
       for (idx=0; idx<numBonds; idx++) {
          if (bonds[idx]) frag->m_bondHighLight.push_back(idx);
       }
-      Event event("SelectionChanged","");
-      EventDispatcher::getDispatcher().publish(event);
-
+      publishSelection();
    }
 }
 
@@ -204,84 +205,15 @@ WxVizTool::setSelection(const vector<int>& atoms, const vector<int>& bonds)
 
 
 /**
- *   This method takes a set of atoms (and bonds) and sets the inventor
- *   selection node to those atoms.
- *
- *  supports multiple ChemDisplay objects
- *  (same as other setSelection, but this is faster with the BitVec)
- *
- * NOTE if its not working try clearing selection first.
+ *   The bit-mask form of setSelection; it draws through the index form.
  */
 void 
 WxVizTool::setSelection(const vector<bool>& atoms, const vector<bool>& bonds)
 {
-  // Important performance note: don't call the fragment bonds() method
-  // since for large systems this can be slow.  Instead assume that
-  // SGFragment::touchNumbers has been called to generate a cached
-  // bondIndices instance that can be used for fast access
-   
-  int j;
-  int numSelAtoms ;
-  int numSelBonds ;
-  SGSelection *esel = getFW().getViewer().getSel();
-  esel->deselectAll();
-  MFVec2i *lAtoms = new MFVec2i;
-  MFVec2i *lBonds = new MFVec2i;
-
-  SGContainer& sg = getFW().getSceneGraph();
-  SGFragment *frag = sg.getFragment();
-
-  // for each displayStyle
-
-  vector<string> names = sg.getDisplayStyleNames();
-  int numDisplayStyles = names.size();
-  for (int ds = 0; ds < numDisplayStyles; ds++)
-  {
-     numSelAtoms = 0 ;
-     numSelBonds = 0 ;
-     lAtoms->deleteValues(0,-1);
-     lBonds->deleteValues(0,-1);
-     SoPath * pathCD =  sg.getSelectionPath(esel, ds);
-     PathRef keepPath{pathCD};
-
-     if (pathCD == NULL) { continue; }
-     string name = names[ds];
-
-     int numAtoms = atoms.size();
-     for (j=0 ; j < numAtoms ; j++) {
-       if (atoms[j] == 1 && 
-           frag->atomRef(j)->displayStyle().getName() == name ) {
-           lAtoms->set1Value(numSelAtoms,SbVec2i(j,1));
-           numSelAtoms++;
-        }
-     }
-     lAtoms->setNum(numSelAtoms);
-
-     int numBonds = bonds.size();
-     for (j=0; j< numBonds; j++) {
-       if (bonds[j] == 1 && frag->getBondStyle(bonds[j]).getName() == name) { 
-           lBonds->set1Value(numSelBonds,SbVec2i(j,1));
-           numSelBonds++;
-        }
-     }
-     lBonds->setNum(numSelBonds);
-     /*
-     if (lAtoms->getNum() > 0 || lBonds->getNum() > 0 ) {
-        ChemDisplayPath * cpt = new ChemDisplayPath;
-        cpt->ref();
-        (void)cpt->setPath(pathCD, lAtoms , lBonds ,NULL ,NULL);
-        //esel->select(cpt);
-        esel->merge(cpt);
-        cpt->unref();
-     }
-     */
-  }
-
-
-  // Not sure if these should be deleted or not.  With simple testing it
-  // seems ok to do so.  Added 3/22/2000
-  if (lAtoms) delete lAtoms;
-  if (lBonds) delete lBonds;
+  vector<int> atomIdx, bondIdx;
+  for (size_t j = 0; j < atoms.size(); j++) if (atoms[j]) atomIdx.push_back((int)j);
+  for (size_t j = 0; j < bonds.size(); j++) if (bonds[j]) bondIdx.push_back((int)j);
+  setSelection(atomIdx, bondIdx);
 }
 
 void WxVizTool::invertSelection()
@@ -311,7 +243,7 @@ void WxVizTool::invertSelection()
       if (!vbonds[idx]) frag->m_bondHighLight.push_back(idx);
    }
 
-   setSelection(vatoms, vbonds);
+   publishSelection();
 
 }
 
@@ -378,6 +310,7 @@ WxVizTool::selectResidues(const vector<int>& resIndicies, bool extendSelect)
    for (idx=0; idx<numBonds; idx++) {
       if (bondbits[idx]) bondHighLight->push_back(idx);
    }
+   publishSelection();
 
 }
 
@@ -436,6 +369,7 @@ void WxVizTool::selectResidue(const Residue& res, bool extendSelect)
    for (idx=0; idx<numBonds; idx++) {
       if (bondbits[idx]) bondHighLight->push_back(idx);
    }
+   publishSelection();
 
 }
 

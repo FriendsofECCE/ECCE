@@ -14,8 +14,9 @@ same numbers through the moved code -- and checks the result against an
 independent closed-form oracle (see testBasisFlatten.C), not against the
 moved code's own intermediate steps.
 
-Needs a configured CMake build tree; exit 0 and "skipped" if there isn't
-one (this is the register-with-ECCE's-own-XML/JCode test, not the
+Needs a built CMake tree (ECCE_TEST_BUILD, which ctest sets; a missing one
+there FAILS).  Run by hand it falls back to build-cmake and exits 0 with
+"SKIP" if there isn't one (this is the register-with-ECCE's-own-XML/JCode test, not the
 no-build-tree-needed kind tests/symmetry and tests/slater otherwise use).
 
 Also runs testCrOMoAoOrder: the real scripts/parsers/orca.mo against a
@@ -36,15 +37,18 @@ _SSH = (["-lssh"] if __import__("subprocess").run(
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
-BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(ROOT, "build-cmake"))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import buildtree  # noqa: E402
+
+BUILD = buildtree.find()
 LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "ecceutil", "eccecomm", "eccecipc", "eccercmd"]
 
 
 def main():
     if not os.path.isdir(BUILD):
-        print("  skipped: no build tree at %s (set ECCE_TEST_BUILD)" % BUILD)
-        return 0
+        buildtree.missing("no build tree at %s (set ECCE_TEST_BUILD)" % BUILD,
+                          status=0)
 
     out = os.path.join(HERE, "testBasisFlatten")
     cmd = (["g++", "-O0", "-w", "-I", os.path.join(ROOT, "include"),

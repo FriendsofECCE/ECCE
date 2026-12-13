@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Purpose:
@@ -13,78 +13,59 @@
 #
 ##############################################################################
 
-use Getopt::Std;
+import os
+import re
+import sys
+from xtb_parse import options
+from md_parse import WS, file_error, match, write
 
-&getopts('p:v');  # any option before ":" would take an argument
+values = {}
+flags, args = options('p:v', sys.argv[1:], values)
+if 'v' in flags:
+    write(b'Revision: 1.0\n')
+    sys.exit(0)
+try:
+    source = open(values.get('p'), 'rb')
+except (OSError, TypeError):
+    sys.stderr.buffer.write(b'parameter file does not exist!\n')
+    sys.exit(2)
+params = {}
+with source:
+    for line in source:
+        line = re.sub(rb'\s*!.*$', b'', line, flags=re.ASCII)
+        if b':' in line:
+            # A Windows path holds a colon; split only the key separator.
+            key, value = (p.strip(WS) for p in line.split(b':', 1))
+            if key:
+                params[key] = value
 
-if ( $opt_v) {
-   $revision = '$Revision: 1.0';
-   $revision =~ (s/\$//g);
-   print "$revision\n";
-   exit 0 ;
-}
-
-open(PARAMDICT, "<$opt_p") || die "parameter file does not exist!\n";
-
-while(<PARAMDICT>) {
-  $_ =~ s/\s*!.*$//;
-  if (/:/) {
-    ($key, $value) = split(/:/, $_, 2);   # a Windows path holds a colon
-
-    # strip leading and trailing white space from both key and value
-    $key =~ s/^\s*//;
-    $key =~ s/\s*$//;
-    $value =~ s/^\s*//;
-    $value =~ s/\s*$//;
-
-    # add to dictionary
-    if ($key ne "") {
-      $ParamDict{$key} = $value;
-    }
-  }
-}
-close(PARAMDICT);
-
-# Read the file into an array
-unless (open(INFILE, $ParamDict{'inputFile'})) {
-  die "Cannot open nwchem input file";
-}
-@contents = <INFILE>;
-close(INFILE);
-
-if ( ! -w $ParamDict{'inputFile'}) {
-  die "Cannot write to nwchem input file $ParamDict{'inputFile'}!";
-}
-
-unless (open(PPFILE,">$ParamDict{'inputFile'}")) {
-  die "Cannot overwrite nwchem input file $ParamDict{'inputFile'}";
-}
-
-$size = @contents;
-$start = 0;
-$scratchdirneeded = 1;
-for ($idx=$start; $idx<$size; $idx++) {
-  if (@contents[$idx] =~ /scratch_dir/) {
-     if ($ParamDict{'scratchDir'} eq "") {
-        @contents[$idx] = "";
-     } else {
-       @contents[$idx] = "scratch_dir $ParamDict{'scratchDir'}\n";
-     }
-     $scratchdirneeded = 0;
-  } elsif (@contents[$idx] =~ /ecce_print/) {
-    if (@contents[$idx] =~ /\//) {
-       #Pick off the file name part of the fully qualified path 
-       @contents[$idx] =~ /.*\/([a-z,A-Z,.]*)$/;
-       @contents[$idx] = "ecce_print $ParamDict{'runDir'}\/$1\n";
-    } else {
-       @contents[$idx] =~ s/ecce_print /ecce_print $ParamDict{'runDir'}\//;
-    }
-  }
-}
-if ($scratchdirneeded == 1) {
-  print PPFILE "scratch_dir $ParamDict{'scratchDir'}\n" if ($ParamDict{'scratchDir'} ne "");
-}
-print PPFILE (@contents);
-close PPFILE;
-
-exit(0);
+# Read the file into an array.
+path = params.get(b'inputFile', b'')
+try:
+    with open(path, 'rb') as source:
+        contents = source.readlines()
+except OSError as error:
+    file_error(b'Cannot open nwchem input file', 50, error.errno or 255)
+if not os.access(path, os.W_OK):
+    file_error(b'Cannot write to nwchem input file ' + path + b'!', 56)
+scratch = params.get(b'scratchDir', b'')
+run = params.get(b'runDir', b'')
+needed = True
+for i, line in enumerate(contents):
+    if b'scratch_dir' in line:
+        contents[i] = b'scratch_dir ' + scratch + b'\n' if scratch else b''
+        needed = False
+    elif b'ecce_print' in line:
+        if b'/' in line:
+            # Pick off the file name part of the fully qualified path.
+            m = match(rb'.*/([a-z,A-Z,.]*)$', line)
+            contents[i] = b'ecce_print ' + run + b'/' + (m[1] if m else b'') + b'\n'
+        else:
+            contents[i] = line.replace(b'ecce_print ', b'ecce_print ' + run + b'/', 1)
+try:
+    with open(path, 'wb') as target:
+        if needed and scratch:
+            target.write(b'scratch_dir ' + scratch + b'\n')
+        target.writelines(contents)
+except OSError as error:
+    file_error(b'Cannot overwrite nwchem input file ' + path, 60, error.errno or 255)
