@@ -135,7 +135,7 @@ class Env:
               "long|minProcessors: 1\nlong|maxProcessors: 256\n"
               "long|runLimit: 2880\nlong|memLimit: 512000\n")
         write(os.path.join(self.sc, "CONFIG.cluster"),
-              "# the site's cluster\nNWChem: /site/nwchem\nperlPath: /site/perl\n"
+              "# the site's cluster\nNWChem: /site/nwchem\npythonPath: /site/python\n"
               "shell: tcsh\nsourceFile: /site/modules.sh\n"
               "qmgrPath: /site/slurm/bin\nnoRemoteAccess: yes\n"
               "checkScratch: no\nfrontendBypass: .site.org\n", mode=0o644)
@@ -207,13 +207,13 @@ expect dirty 0
 expect save-enabled 1
 expect title-star 0
 set code:orca /opt/orca
-set perlpath '/p+a&t=h%x y'
+set pythonpath '/p+a&t=h%x y'
 set vendor Acme
 save
 expect dirty 0
 expect save-enabled 0
 expect title-star 0
-expect field perlpath '/p+a&t=h%x y'
+expect field pythonpath '/p+a&t=h%x y'
 quit
 """)
     clean(p, "own machine: edit, revert, save")
@@ -221,7 +221,7 @@ quit
           "the hook reports the binary under test")
     cfg = keys(os.path.join(e.ue, "CONFIG.mine"))
     check(cfg.get("orca") == "/opt/orca" and cfg.get("nwchem") == "/opt/nwchem"
-          and cfg.get("perlpath") == "/p+a&t=h%x y" and cfg.get("foo") == "bar",
+          and cfg.get("pythonpath") == "/p+a&t=h%x y" and cfg.get("foo") == "bar",
           "CONFIG.mine has the new keys, the old ones and the hand-written one: %r"
           % cfg)
     check("# written by hand" in read(os.path.join(e.ue, "CONFIG.mine")),
@@ -565,7 +565,7 @@ expect banner 1
 expect delete-enabled 0
 expect list cluster %s
 expect field code:nwchem /site/nwchem
-expect field perlpath /site/perl
+expect field pythonpath /site/python
 expect field qmgr Slurm
 expect save-enabled 0
 set code:orca /user/orca
@@ -611,7 +611,7 @@ quit
 
 
 CPP_KEYS = ["shell", "sourcefile", "frontendmachine", "frontendbypass",
-            "perlpath", "qmgrpath", "libpath", "xappspath", "noremoteaccess",
+            "perlpath", "pythonpath", "qmgrpath", "libpath", "xappspath", "noremoteaccess",
             "usersubmit", "singleconnect", "checkscratch",
             "allocationcommand"]
 DEFAULTS = {"shell": "bash", "noremoteaccess": "false", "usersubmit": "false",
@@ -770,7 +770,7 @@ expect save-enabled %(pend)s
 set shell sh
 set sourcefile ''
 set frontendmachine login.example.org
-set perlpath /admin/perl
+set pythonpath /admin/python
 set qmgrpath /admin/slurm
 set libpath /admin/lib
 set jobs:none 0
@@ -787,11 +787,11 @@ set sourcefile ''
 expect label tag:sourcefile '%(Y)s'
 expect field sourcefile ''
 set frontendmachine login.example.org
-set perlpath /my/perl
-expect label tag:perlpath '%(Y)s'
-undo perlpath
-expect field perlpath /site/perl
-expect label tag:perlpath '%(site)s'
+set pythonpath /my/python
+expect label tag:pythonpath '%(Y)s'
+undo pythonpath
+expect field pythonpath /site/python
+expect label tag:pythonpath '%(site)s'
 set qmgrpath ''
 expect label tag:qmgrpath '%(Y)s'
 set libpath /my/lib
@@ -821,7 +821,7 @@ quit
         check(cfg.get("foo") == "bar", "the hand-written key is kept")
         check(cfg.get("shell") == "bash" and cfg.get("sourcefile") == "-" and
               cfg.get("qmgrpath") == "-" and cfg.get("noremoteaccess") == "false"
-              and cfg.get("perlpath") is None and
+              and cfg.get("pythonpath") is None and
               cfg.get("libpath") == "/my/lib" and
               cfg.get("frontendmachine") == "login.example.org" and
               cfg.get("usersubmit") == "true" and
@@ -901,7 +901,7 @@ select cluster
 tab connection
 wait 800
 shot %(o)s/connection-site.png
-set perlpath /my/perl
+set pythonpath /my/python
 wait 500
 shot %(o)s/connection-yours.png
 set jobs:none 0
@@ -1239,7 +1239,7 @@ quit
 """ % {"o": out, "hdr": esc("#SBATCH --qos=normal\n" + hdr)})
     clean(p, "job script PNGs")
     write(os.path.join(e.ue, "CONFIG.cluster"),
-          "# my settings\nperlPath: /my/perl\nsetup {\n  module load mine\n"
+          "# my settings\npythonPath: /my/python\nsetup {\n  module load mine\n"
           "  setenv A 1\n}\nbogus: 1\n")
     p = run(display, build, e, """
 select cluster
@@ -1922,17 +1922,17 @@ expect size-kept 1
 click advanced:toggle
 expect advanced 0
 expect size-kept 1
-expect shown undo:perlpath 0
-set perlpath /saved
-expect shown undo:perlpath 1
+expect shown undo:pythonpath 0
+set pythonpath /saved
+expect shown undo:pythonpath 1
 save
-expect shown undo:perlpath 0
-set perlpath /changed
-expect shown undo:perlpath 1
-undo perlpath
-expect field perlpath /saved
+expect shown undo:pythonpath 0
+set pythonpath /changed
+expect shown undo:pythonpath 1
+undo pythonpath
+expect field pythonpath /saved
 expect dirty 0
-expect shown undo:perlpath 0
+expect shown undo:pythonpath 0
 set jobs:user 1
 save
 set jobs:user 0
@@ -1959,7 +1959,7 @@ quit
     clean(p, "undo restores the saved value on a machine of your own; Advanced "
           "keeps the frame size; the words link needs no queue manager")
     cfg = keys(os.path.join(e.ue, "CONFIG.mine"))
-    check(cfg.get("perlpath") == "/saved", "the saved value is in the file")
+    check(cfg.get("pythonpath") == "/saved", "the saved value is in the file")
 
 
 def help_button(tmp, display, build, pngs=None):
@@ -2077,14 +2077,14 @@ expect list cluster site
 expect list mine <absent>
 expect delete-enabled 1
 set code:orca /admin/orca
-set perlpath /admin/perl
+set pythonpath /admin/python
 save
 expect dirty 0
 close
 """, args=["-admin"])
     clean(p, "admin: edit a site machine, close without a quit prompt", False)
     cfg = keys(site_cfg)
-    check(cfg.get("orca") == "/admin/orca" and cfg.get("perlpath") == "/admin/perl"
+    check(cfg.get("orca") == "/admin/orca" and cfg.get("pythonpath") == "/admin/python"
           and cfg.get("nwchem") == "/site/nwchem" and cfg.get("shell") == "tcsh",
           "siteconfig/CONFIG.cluster was updated: %r" % cfg)
     check("# the site's cluster" in read(site_cfg), "its comment is kept")
