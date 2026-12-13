@@ -4599,6 +4599,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_viewer_button_states PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # A box placed in the Builder survives into the Calculation Editor (#1410).
+  add_test(NAME apps_vina_box_kept
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/vina_box_kept_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_vina_box_kept PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # The Poses panel says why it is empty (#1407).
   add_test(NAME apps_poses_empty
            COMMAND ${PYTHON3_EXECUTABLE}
