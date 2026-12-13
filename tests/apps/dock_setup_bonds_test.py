@@ -136,7 +136,8 @@ def main():
         out, _shots = bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc],
             ["wait 12000", "background 1 1 1", "bondlen", "drawnbonds",
-             "shot docking", "quit"], png, "dock", allowUnknown=True)
+             "shot docking", "addhydrogens", "wait 10000", "quit"],
+            png, "dock", allowUnknown=True)
         for line in out.splitlines():
             if "bondlen" in line or "drawnbonds" in line:
                 say("    " + line.strip()[:200])
@@ -157,6 +158,21 @@ def main():
                   "no bond is dropped between the structure and the scene",
                   "held=%s drawn=%s of %s" % (held.group(1), drawn.group(1),
                                               drawn.group(2)))
+        #  The hand round's route to #1443: Add Hydrogens on the receptor as
+        #  docking set-up stored it (waters still in, bonds restored rather
+        #  than read from CONECT), not on a PDB imported into the Builder --
+        #  that one leaves no open bonds at all.
+        addh = re.search(r"BUILDER: addhydrogens h=(\d+) added=(\d+) "
+                         r"nubs=(\d+) in(.*)", out)
+        say("    %s" % (addh.group(0)[:200] if addh else "no addhydrogens line"))
+        check(addh is not None, "Add Hydrogens ran on the stored receptor",
+              out[-800:])
+        if addh:
+            check(int(addh.group(3)) == 0,
+                  "Add Hydrogens leaves no open bond on the stored receptor "
+                  "(#1443): got %s, in %s"
+                  % (addh.group(3), addh.group(4).strip()), out[-800:])
+
     finally:
         if display is not None:
             display.__exit__(None, None, None)
