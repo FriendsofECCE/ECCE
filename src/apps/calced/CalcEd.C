@@ -3263,7 +3263,11 @@ void CalcEd::detailsMCB(wxCommandEvent& event)
   //  The box has been placed, so the note that says it has not must go, and
   //  a Runtype Details panel on show is still drawing the old numbers (#1410).
   updateNotes();
-  if (p_setupArea != NULL && p_setupArea->current() == SetupArea::RUNTYPE)
+  //  Only when a details dialog is already up and done: restarting one that
+  //  is still reporting its defaults throws that run away, and the editor
+  //  then has no run type values at all.
+  if (p_runtypeInitFlag && p_setupArea != NULL &&
+      p_setupArea->current() == SetupArea::RUNTYPE)
     startRuntypeApp(false);
   p_feedback->setMessage("The docking box was set in the Builder.  Save to "
                          "write it into the input file.", WxFeedback::WARNING);
