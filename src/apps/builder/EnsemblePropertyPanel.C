@@ -1628,6 +1628,26 @@ vector<int> EnsemblePropertyPanel::ligandAtoms()
   GUIValue *v = g ? g->get("ES.Runtype.Docking.LigandAtoms") : 0;
   string spec = v ? v->getValueAsString() : "";
   delete g;
+  //  The deck the job ran carries the split ai.vina actually made
+  //  (#| LIGAND_ATOMS=), which beats re-deriving it from the poses: a tight
+  //  contact or a metal ion fuses the ligand into the receptor there (#1409).
+  bool fromDeck = false;
+  if (spec.empty() && ic) {
+    if (!p_deckRead) {
+      p_deckRead = true;
+      std::unique_ptr<std::istream> in(ic->getDataFile(JCode::PRIMARY_INPUT));
+      for (string line; in && std::getline(*in, line); )
+        if (line.compare(0, 16, "#| LIGAND_ATOMS=") == 0) {
+          p_deckLigand = line.substr(16);
+          while (!p_deckLigand.empty() &&
+                 (p_deckLigand.back() == '\r' || p_deckLigand.back() == ' '))
+            p_deckLigand.erase(p_deckLigand.size() - 1);
+          break;
+        }
+    }
+    spec = p_deckLigand;
+    fromDeck = !spec.empty();
+  }
   if (p_members.empty()) return out;
   // The poses carry no residue names; the stored input fragment has them in
   // the job's atom order, which is what ai.vina split.  Without it (or when
@@ -1658,9 +1678,11 @@ vector<int> EnsemblePropertyPanel::ligandAtoms()
   string why;
   if (p_inputAtoms.empty()) why = "the stored input fragment is unavailable";
   const bool resid = !p_inputAtoms.empty() && DockSplit::applyResidues(atoms, p_inputAtoms, &why);
-  p_ligandRoute = !spec.empty() ? "stored field" : resid ? "residue-aware split"
-                                : "fallback (element and size rules): " + why;
-  if (!resid)
+  p_ligandRoute = fromDeck ? "stored deck"
+                : !spec.empty() ? "stored field"
+                : resid ? "residue-aware split"
+                : "fallback (element and size rules): " + why;
+  if (!resid && spec.empty())
     fprintf(stderr, "[panel] Poses ligand: no residues for the split, so it may differ "
             "from the molecule the job docked: %s\n", why.c_str());
   DockSplitResult r = DockSplit::split(atoms, spec);
@@ -2187,6 +2209,18 @@ void EnsemblePropertyPanel::updateRefNote()
   else
     lines.push_back(std::make_pair(string("RMSD to input: not shown"),
                                    "No reference structure: " + p_ref.why + "."));
+
+  //  Which ligand the numbers below are about.  Said only when it had to be
+  //  guessed from the poses: the contacts, the RMSD and the pocket view all
+  //  rest on that guess, and it used to be reported on stderr alone (#1409).
+  if (p_ligandRoute.empty()) (void)ligandAtoms();
+  if (p_ligandRoute.compare(0, 8, "fallback") == 0)
+    lines.push_back(std::make_pair(
+        string("Ligand: guessed from the poses, not taken from the run"),
+        "The run's own ligand atoms could not be read, so the ligand was "
+        "identified by element and size and may not be the molecule that was "
+        "docked. Give the ligand atoms in the docking run type details to "
+        "settle it."));
 
   const string pose = "Contacts of pose " + std::to_string(rank) + ": ";
   if (!r.residueNote.empty()) {

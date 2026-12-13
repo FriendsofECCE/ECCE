@@ -1504,6 +1504,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_props_test.py)
 endif()
 
+# #1409: the shipped decks name their ligand, and the residue-blind rules the
+# Poses panel used to fall back on do not agree with them.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_poses_ligand_deck
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/poses_ligand_deck_test.py)
+  set_tests_properties(tools_poses_ligand_deck PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 # #1301: the offload ctest modes must fail a -R that matches no test.
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_offload_ctest_empty
@@ -3588,6 +3597,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
   # A finished Vina run imports and reproduces the stored poses (#1341).
+  # #868: the two small Vina helpers must say in Python exactly what they said
+  # in Perl; the originals are kept in tests/parsers/perl/.
+  add_test(NAME parsers_vina_port
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/vina_port_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_vina_port PROPERTIES TIMEOUT 300
+                       SKIP_RETURN_CODE 77)
+
   add_test(NAME parsers_vina_import
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/vina_import_test.py

@@ -1,0 +1,10 @@
+Port scripts/eccejobmonitor (Perl, about 5,900 lines) to Python.
+
+It runs on the compute host (local or over ssh) and sends the calculation's output and parsed properties back to the job store. src/comm/commxt/JobStore.C starts it as `perl eccejobmonitor -configFile eccejobmonitor.conf ...` (around line 2254) and reads its framed messages; JobStore.C also removes it after the job (around line 1061); src/apps/organizer/CalcMgr.C (around line 15554) uses it for local runs. Find every other caller with `git grep eccejobmonitor`. It reads the *.desc files in scripts/parsers and runs the parse scripts they name.
+
+Requirements:
+- The same command-line interface, the same message protocol (stdio and post modes, framing, property buffer eccejobmonitor.propbuf) and the same file-transfer behaviour, so that Launch, the job store and remote hosts see no difference.
+- Only the Python 3.6 standard library (it runs on old clusters).
+- Process the parse descriptors in a fixed, sorted order (see docs/claude for #126: Perl hash order once made extraction non-deterministic).
+- Name the port scripts/eccejobmonitor.py, or keep the name eccejobmonitor and move the Perl version to eccejobmonitor.pl; choose what fits how the file is copied to remote hosts and installed, and make the C++ start it with python3 instead of perl.
+- Add a parity test that runs both versions on recorded job output (reuse the fixtures that existing tests use, e.g. under tests/ or examples/) in stdio mode, and compares the complete message stream.
