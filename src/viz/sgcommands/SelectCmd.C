@@ -3,6 +3,7 @@
  *
  *
  */
+#include <algorithm>
 #include <iostream>
   using namespace std;
 
@@ -250,9 +251,12 @@ bool SelectCmd::execute()
       }
    }
 
-  // Really rough guess as to whether selection changed
-  if (!ret && (p_selAtoms.size() != frag->m_atomHighLight.size() ||
-     p_selBonds.size() != frag->m_bondHighLight.size())) ret = true;
+  // Changed: compared as sets, since Invert can keep the counts.
+  if (!ret) {
+     auto sorted = [](vector<int> v) { std::sort(v.begin(), v.end()); return v; };
+     ret = sorted(p_selAtoms) != sorted(frag->m_atomHighLight) ||
+           sorted(p_selBonds) != sorted(frag->m_bondHighLight);
+  }
 
    if (ret) {
       Event event("SelectionChanged","",p_sender);

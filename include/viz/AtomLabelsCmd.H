@@ -23,6 +23,7 @@ public:
   enum AtomLabelType { NONE=0, ELEMENT, ATOMNAME, CHARGE2, CHARGE3, CHARGE4, TYPE };
 
   virtual bool execute();
+  bool changesStructure() const override { return false; }
   virtual void undo();
   virtual bool isUndoable() const;
 

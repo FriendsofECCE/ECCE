@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -14,19 +14,16 @@
 #
 ################################################################################
 
-$| = 1;
+import sys
+from qe_parse import configure_streams, search, number, scalar
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
-my $ry;
-while (<STDIN>) {
-  if (/=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)\s*Ry/) {
-    $ry = $1;
-    $ry =~ s/[Dd]/E/;
-  }
-}
-exit(0) if (!defined($ry));
-
-my $hartree = $ry * 0.5;
-print "key: EDISP\nsize:\n1\nvalues:\n$hartree\nunits:\nHartree\nEND\n";
-exit(0);
+ry = None
+for line in sys.stdin.buffer:
+    m = search(rb'=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)\s*Ry', line)
+    if m:
+        ry = number(m[1])
+if ry is not None:
+    scalar("EDISP", ry * 0.5)

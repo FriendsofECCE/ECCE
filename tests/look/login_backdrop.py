@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 LIBS = ["eccewxgui", "eccewxplotctrl", "eccewxthings", "eccewxgui",
         "eccecomm", "eccercmd", "eccedsi", "eccedav", "eccecipc",
-        "eccefaces", "eccexml", "eccetdat", "ecceutil"]
+        "eccefaces", "eccexml", "eccetdat", "eccedock", "ecceutil"]
 THEMES = ("Adwaita", "Adwaita:dark")
 
 
@@ -49,9 +49,12 @@ def build(src, work, o):
            + (["-DHAVE_NEW"] if o.tag == "after" else []) + cxx
            + ["-L" + o.libdir, "-Wl,-rpath," + o.libdir]
            + ["-Wl,--start-group"] + ["-l" + lib for lib in LIBS] + ["-Wl,--end-group"]
-           + libs + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lssh", "-lmosquitto", "-lssl",
-                     "-lcrypto", "-lgtk-3", "-lgdk-3", "-lgobject-2.0", "-lglib-2.0",
-                     "-lX11"])
+           + libs + ["-lxerces-c"]
+           + out(["pkg-config", "--libs", "hdf5"]).stdout.split()
+           + ["-lssh", "-lmosquitto", "-lssl", "-lcrypto"]
+           # All of GTK's own dependencies: eccewxgui calls gdk-pixbuf directly.
+           + out(["pkg-config", "--libs", "gtk+-3.0"]).stdout.split()
+           + ["-lX11"])
     b = out(cmd)
     if b.returncode:
         print(b.stderr[-3000:])

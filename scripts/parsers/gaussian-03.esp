@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Name:   $Source$
@@ -16,56 +16,30 @@
 # meaningless and really slow down loading of the data.
 #
 ################################################################################
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "pertab.pl";
+from gaussian_16_parse import stdin, split, sub, number, formatted, output
 
-&loadPT;
+from pertab import atomicSymbol
 
-# Force output to be flushed
-$| = 1;
-
-local($dims, $tmp, $size, @values);
-
-#print "esp garbage\n";
-<STDIN>;  # Read line that says "Potential"
-<STDIN>;  # Read line that says SCF Total Density
-<STDIN>;  # Read line with NAtoms and xyz origin - I don't know if we need this
-
+# Discard the Potential and SCF Total Density titles, then NAtoms and XYZ origin.
+for i in range(3):
+    stdin.readline()
 # Read in the N1, X1, Y1, Z1 line and only keep N1
-for ($idx=0; $idx<3; $idx++) {
-  $_ = <STDIN>;
-  chop;
-  s/^\s*//;
-  ($tmp) = split(/ +/,$_);
-  push(@dims,$tmp);
-}
-
+dims = []
+for i in range(3):
+    q = split(rb" +", sub(rb"^\s*", b"", stdin.readline()[:-1], count=1))
+    dims.append(q[0] if q else b"")
 # Now print what we have
-if ($dims[0] > 0 && $dims[1] > 0 && $dims[2] > 0) {
-  print "key: ESPDIM\n";
-  print "size:\n3\n";
-  print "values:\n";
-  print "@dims\n";
-  print "END\n";
-
-  # Skip 3 lines which we don't want now
-  <STDIN>; <STDIN>; <STDIN>;
-
-  # We must be doing ok at this point - now read the vector
-  while (<STDIN>) {
-    s/^\s*//;
-    push(@values,split(/ +/));
-  }
-
-  # Before we write it, lets make sure the vector matches the dimensions
-  $size = $dims[0] * $dims[1] * $dims[2];
-  if ($size == $#values+1) {
-    print "key: ESPVEC\n";
-    print "size:\n$size\n";
-    print "values:\n";
-    print "@values\n";
-    print "END\n";
-  }
-}
-
-exit(0);
+if all(number(d) > 0 for d in dims):
+    output(b"key: ESPDIM\nsize:\n3\nvalues:\n" + b" ".join(dims) + b"\nEND\n")
+    # Skip 3 lines which we don't want now
+    for i in range(3):
+        stdin.readline()
+    # We must be doing ok at this point - now read the vector
+    values = []
+    for line in stdin:
+        values.extend(split(rb" +", sub(rb"^\s*", b"", line, count=1)))
+    # Before we write it, lets make sure the vector matches the dimensions
+    size = number(dims[0]) * number(dims[1]) * number(dims[2])
+    if size == len(values):
+        output(b"key: ESPVEC\nsize:\n" + formatted(size) + b"\nvalues:\n" +
+               b" ".join(values) + b"\nEND\n")

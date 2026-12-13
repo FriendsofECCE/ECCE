@@ -51,7 +51,7 @@ def makeDeck(work, name, guess):
                 "O 0.0 0.0 0.1173\nH 0.0 0.7572 -0.4692\nH 0.0 -0.7572 -0.4692\n")
     deck = os.path.join(folder, "deck")
     shutil.copy(os.path.join(PARSERS, "qe.tpl"), deck)
-    subprocess.run(["perl", os.path.join(PARSERS, "ai.qe"), "-n", "w", "-p",
+    subprocess.run([os.path.join(PARSERS, "ai.qe"), "-n", "w", "-p",
                     "-f", "-t", deck], cwd=folder,
                    env=dict(os.environ, ECCE_HOME=REPO), check=True,
                    capture_output=True)
@@ -110,18 +110,18 @@ def log(calc):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--central", action="store_true")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     program = findCode()
     if not program:
         harness.skip("QuantumESPRESSO is not installed")
     harness.prerequisites(build, ())
-    if not os.access(os.path.join(build, "launchjob"), os.X_OK):
-        harness.skip("launchjob is not built")
+    if not os.access(harness.buildtree.exe(os.path.join(build, "launchjob")), os.X_OK):
+        harness.buildtree.missing("launchjob is not built")
 
     s = harness.Session(build, "qeguess", {"QuantumESPRESSO": program},
                         local=not args.central, keep=args.keep)

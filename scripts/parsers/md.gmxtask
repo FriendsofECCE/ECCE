@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Purpose:
@@ -19,252 +19,212 @@
 #
 ###############################################################################
 
-use strict;
-use FindBin qw($Bin);
-use File::Temp qw(tempdir);
-use File::Copy qw(copy);
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from md_parse import WS, match, num, raw, write
 
-$| = 1;
+# Section -> key -> value; Top holds keys outside a section.
+D = {b'Top': {}}
+sect = b'Top'
+for line in sys.stdin.buffer:
+    m = match(rb'^\s*<(Interaction|Constraints|Optimize|Control|Dynamics|Thermodynamics|Files)>\s*$', line)
+    end = match(rb'^\s*</(Interaction|Constraints|Optimize|Control|Dynamics|Thermodynamics|Files)>\s*$', line)
+    field = match(rb'^\s*<([A-Za-z0-9_]+)>\s*([^<]*?)\s*</[A-Za-z0-9_]+>\s*$', line)
+    if m:
+        sect = m[1]
+    elif end:
+        sect = b'Top'
+    elif field:
+        v = field[2]
+        for before, after in ((b'&#10;', b'\n'), (b'&#9;', b'\t'), (b'&lt;', b'<'), (b'&gt;', b'>'), (b'&amp;', b'&')):
+            v = v.replace(before, after)
+        D.setdefault(sect, {})[field[1]] = v
 
-my %D;       # section -> key -> value ("Top" holds the keys outside a section)
-my $sect = "Top";
-while (<STDIN>) {
-  if (/^\s*<(Interaction|Constraints|Optimize|Control|Dynamics|Thermodynamics|Files)>\s*$/) {
-    $sect = $1;
-  } elsif (/^\s*<\/(Interaction|Constraints|Optimize|Control|Dynamics|Thermodynamics|Files)>\s*$/) {
-    $sect = "Top";
-  } elsif (/^\s*<([A-Za-z0-9_]+)>\s*([^<]*?)\s*<\/[A-Za-z0-9_]+>\s*$/) {
-    my ($k, $v) = ($1, $2);
-    $v =~ s/&#10;/\n/g; $v =~ s/&#9;/\t/g; $v =~ s/&lt;/</g;
-    $v =~ s/&gt;/>/g; $v =~ s/&amp;/&/g;
-    $D{$sect}{$k} = $v;
-  }
-}
+def get(section, key, default=b''):
+    return D.get(section.encode('ascii'), {}).get(key.encode('ascii'), b'') or raw(default)
 
-sub get {
-  my ($s, $k, $def) = @_;
-  return (defined($D{$s}) && defined($D{$s}{$k}) && $D{$s}{$k} ne "")
-         ? $D{$s}{$k} : $def;
-}
+def die(message):
+    sys.stderr.buffer.write(b'md.gmxtask: ' + message + b'\n')
+    sys.exit(255)
 
-my $task = get("Top", "TaskType", "");
-my %runtype = ("ecceMdEnergy" => "Energy", "ecceMdOptimize" => "Geometry",
-               "ecceMdEquilibrate" => "Dynamics", "ecceMdDynamics" => "Dynamics");
-die "md.gmxtask: the model names no GROMACS task type (TaskType is '$task').\n"
-  if (!defined($runtype{$task}));
+task = get('Top', 'TaskType')
+runtype = {b'ecceMdEnergy': b'Energy', b'ecceMdOptimize': b'Geometry', b'ecceMdEquilibrate': b'Dynamics', b'ecceMdDynamics': b'Dynamics'}
+if task not in runtype:
+    die(b"the model names no GROMACS task type (TaskType is '" + task + b"').")
+p = {'RunType': runtype[task]}
 
-my %p;       # the .param dictionary ai.gromacs reads
-$p{"RunType"} = $runtype{$task};
+def setp(key, value):
+    p['ES.Runtype.MD.' + key] = raw(value)
 
-# ---- Interaction: electrostatics, cutoffs, neighbour list ----
-my $cut = get("Interaction", "ShortRangeCutoff", 0.9);
-$p{"ES.Theory.MD.CoulombCutoff"} = $cut;
-$p{"ES.Theory.MD.VdwCutoff"}     = $cut;
-if (get("Interaction", "InteractionOption", 1) == 0) {
-  $p{"ES.Theory.MD.Coulombtype"} = "PME";
-  $p{"ES.Theory.MD.PMEOrder"}    = get("Interaction", "BSplineOrder", 4);
-  my $grid = get("Interaction", "GridDimensions", 8);
-  # A grid of the default 8 is NWChem's, not a choice; let grompp pick the
-  # spacing unless the user asked for something else.
-  $p{"ES.Theory.MD.FourierGrid"} = $grid if ($grid != 8);
-} else {
-  $p{"ES.Theory.MD.Coulombtype"} = "Reaction-Field";
-}
-# Bonds that cross the cell boundary need periodic-molecules, or grompp
-# reports a molecule that is not whole.  Only written when set.
-$p{"ES.Theory.MD.PeriodicMolecules"} = 1
-  if (get("Interaction", "PeriodicMolecules", 0) == 1);
-$p{"ES.Runtype.MD.NeighbourListInterval"} =
-    get("Interaction", "ShortListUpdateFrequency", 10)
-  if (defined($D{"Interaction"}{"ShortListUpdateFrequency"}));
+def interaction(key, default=0):
+    return get('Interaction', key, default)
 
-# ---- Constraints ----
-$p{"ES.Runtype.MD.Constraints"} =
-    (get("Constraints", "UseSHAKE", 1) == 1) ? "h-bonds" : "none";
+def dynamics(key, default=0):
+    return get('Dynamics', key, default)
 
-# ---- Output ----
-# The energies in the log are what the plots are made from, so there are
-# always some: every PrintMDFreq steps if the user asked, else about a
-# hundred over the run.
-my $nsteps = 0;
-if ($task eq "ecceMdOptimize") {
-  $nsteps = get("Optimize", "SDMaxIterations", 100);
-} elsif ($runtype{$task} eq "Dynamics") {
-  $nsteps = get("Dynamics", "EquilibrationSteps", 0) +
-            get("Dynamics", "DataSteps", 0);
-}
-my $logfreq = (get("Files", "PrintMD", 0) == 1) ? get("Files", "PrintMDFreq", 10)
-            : ($nsteps > 100 ? int($nsteps / 100) : 1);
-$p{"ES.Runtype.MD.LogInterval"}    = $logfreq;
-$p{"ES.Runtype.MD.EnergyInterval"} = $logfreq;
-if (get("Files", "WriteTrajectory", 0) == 1) {
-  $p{"ES.Runtype.MD.TrajectoryInterval"} =
-      get("Files", "CoordinatesSoluteFreq", 100);
-}
-
-if ($task eq "ecceMdOptimize") {
-  # steep only: cg cannot be used with constraints, and steep is what a
-  # first minimisation wants.  The model's CG settings have no effect.
-  $p{"ES.Runtype.MD.MaxSteps"}      = get("Optimize", "SDMaxIterations", 100);
-  $p{"ES.Runtype.MD.MinimizerStep"} = get("Optimize", "SDInitialStepSize", 0.001);
-  $p{"ES.Runtype.MD.EnergyTolerance"} = get("Optimize", "SDTolerance", 0.0001);
-}
-
-if ($runtype{$task} eq "Dynamics") {
-  my $eq   = get("Dynamics", "EquilibrationSteps", 0);
-  my $data = get("Dynamics", "DataSteps", 0);
-  $p{"ES.Runtype.MD.NumberOfSteps"} = $eq + $data;
-  $p{"ES.Runtype.MD.TimeStep"}      = get("Dynamics", "TimeStep", 0.001);
-  # A chained task continues the previous task's clock: the editor injects
-  # the provider's end time/step (Top section).  A time the user set wins;
-  # the serializer omits a zero InitialTime, so 0 means "continue".  When the
-  # user set a time, the step counter restarts at 0 (tinit = init-step*dt).
-  my $initTime = get("Dynamics", "InitialTime", "");
-  if ($initTime eq "") {
-    $initTime = get("Top", "ProviderEndTime", 0);
-    $p{"ES.Runtype.MD.InitStep"} = get("Top", "ProviderEndStep", 0);
-  }
-  $p{"ES.Runtype.MD.InitialTime"} = $initTime;
-
-  my $nvt = get("Dynamics", "UseNVT", 0) == 1;
-  my $npt = get("Dynamics", "UseNPT", 0) == 1;
-  my $temp = get("Dynamics", "NVTTemperature", 298.15);
-  if ($nvt) {
-    $p{"ES.Runtype.MD.Thermostat"}   = "v-rescale";
-    $p{"ES.Runtype.MD.Temperature"}  = $temp;
-    $p{"ES.Runtype.MD.CouplingTime"} = get("Dynamics", "SolventRxTime", 0.1);
-    if (get("Dynamics", "UseAnnealing", 0) == 1) {
-      $p{"ES.Runtype.MD.AnnealTemperature"} =
-          get("Dynamics", "FinalAnnealTemp", 298.15);
-      $p{"ES.Runtype.MD.AnnealStart"} = get("Dynamics", "InitAnnealTime", 0);
-      $p{"ES.Runtype.MD.AnnealEnd"}   = get("Dynamics", "FinalAnnealTime", 100);
-    }
-  } else {
-    $p{"ES.Runtype.MD.Thermostat"} = "none";
-  }
-  if ($npt) {
-    # Pa -> bar, 1/Pa -> 1/bar
-    $p{"ES.Runtype.MD.Pressure"} = get("Dynamics", "NPTPressure", 1.01325e5) / 1.0e5;
-    $p{"ES.Runtype.MD.PressureTime"} = get("Dynamics", "NPTRxTime", 0.5);
-    # Only a value the user set: the model leaves its default out, and
-    # ai.gromacs picks the default by what the system is.
-    $p{"ES.Runtype.MD.Compressibility"} = get("Dynamics", "Compressibility", 0) * 1.0e5
-      if (get("Dynamics", "Compressibility", "") ne "");
-  }
-  $p{"ES.Runtype.MD.RemoveCM"} =
-      (get("Dynamics", "RemoveCM", 0) == 1) ?
-      get("Dynamics", "RemoveCMFreq", 10) : 0;
-
-  # Starting velocities: a run that resumes carries them in the structure
-  # file; any other starts from new ones at the target temperature.
-  if (get("Dynamics", "ResumeOpt", 0) == 1) {
-    $p{"ES.Runtype.MD.Resume"} = 1;
-  } else {
-    $p{"ES.Runtype.MD.Resume"}   = 0;
-    $p{"ES.Runtype.MD.GenTemp"}  = $temp;
-  }
-}
-
-# ---- GROMACS run settings (Interaction section, every task) ----
-# defines and position restraints
-my $defs = get("Interaction", "GmxDefines", "");
-$defs =~ s/\s+/ /g; $defs =~ s/^ //; $defs =~ s/ $//;
-if (get("Interaction", "GmxPosres", 0) == 1) {
-  # one or several names: a topology may restrain per chain (POSRES_A POSRES_B)
-  foreach my $name (split(/\s+/, get("Interaction", "GmxPosresName", "POSRES"))) {
-    $name =~ s/^-D//;
-    next if ($name eq "");
-    $defs .= " " if ($defs ne "");
-    $defs .= "-D$name" if ($defs !~ /(^| )-D\Q$name\E(=\S*)?( |$)/);
-  }
-}
-$p{"ES.Runtype.MD.Defines"} = $defs if ($defs ne "");
-# grompp objects to restraints with a barostat unless the reference
-# coordinates scale with the centre of mass; the per-chain boxes restrain
-# through the defines alone (-DPOSRES_A), without GmxPosres
-$p{"ES.Runtype.MD.RefcoordScaling"} = "com"
-  if ($defs =~ /(^| )-DPOSRES/ && $runtype{$task} eq "Dynamics"
-      && get("Dynamics", "UseNPT", 0) == 1);
-
-# groups by residue name: "name = RES RES" per line
-my @groups;
-foreach my $line (split(/\n/, get("Interaction", "GmxGroups", ""))) {
-  next if ($line =~ /^\s*$/);
-  if ($line =~ /^\s*([^\s=:]+)\s*[=:]\s*(.*?)\s*$/ && $2 ne "") {
-    push(@groups, [$1, $2]);
-  } else {
-    die "md.gmxtask: group line '$line' is not 'name = residue names'.\n";
-  }
-}
-if (@groups) {
-  $p{"ES.Runtype.MD.GroupDefs"} = join("|", map { "$_->[0]=$_->[1]" } @groups);
-}
-my @nogroups;
-foreach my $pair (["GmxComGroups", "ComGroups"], ["GmxTcGroups", "TcGroups"]) {
-  next if (get("Interaction", $pair->[0], 0) != 1 || $runtype{$task} ne "Dynamics");
-  if (!@groups) {   # a stale choice must not stop the run: System, and say so
-    push(@nogroups, $pair->[1]);
-    next;
-  }
-  $p{"ES.Runtype.MD.$pair->[1]"} = join(" ", map { $_->[0] } @groups);
-}
-
-$p{"ES.Runtype.MD.GroupsNote"} = join(" and ", @nogroups) if (@nogroups);
-
-# barostat, coupling type, how often
-if (defined($p{"ES.Runtype.MD.Pressure"})) {
-  my @bar = ("C-rescale", "Berendsen", "Parrinello-Rahman");
-  my @typ = ("isotropic", "semiisotropic", "anisotropic");
-  $p{"ES.Runtype.MD.Barostat"} = $bar[get("Interaction", "GmxBarostat", 0)] || $bar[0];
-  $p{"ES.Runtype.MD.PressureType"} = $typ[get("Interaction", "GmxPcoupltype", 0)] || $typ[0];
-  $p{"ES.Runtype.MD.PressureInterval"} = get("Interaction", "GmxNstpcouple", 0)
-    if (get("Interaction", "GmxNstpcouple", 0) > 0);
-}
-
-# centre-of-mass pulling between two groups (dynamics only)
-if (get("Interaction", "GmxPull", 0) == 1 && $runtype{$task} eq "Dynamics") {
-  my ($g1, $g2) = (get("Interaction", "GmxPullGroup1", ""),
-                   get("Interaction", "GmxPullGroup2", ""));
-  $g1 =~ s/^\s+|\s+$//g; $g2 =~ s/^\s+|\s+$//g;
-  die "md.gmxtask: pulling needs two group names.\n" if ($g1 eq "" || $g2 eq "");
-  die "md.gmxtask: a pull group name may not contain spaces.\n"
-    if ($g1 =~ /\s/ || $g2 =~ /\s/);
-  my $dim = get("Interaction", "GmxPullDim", "Y Y Y");
-  die "md.gmxtask: pull dimensions are three of Y/N, not '$dim'.\n"
-    if ($dim !~ /^[YN] [YN] [YN]$/);
-  my $geom = get("Interaction", "GmxPullGeom", 0) == 1 ? "direction" : "distance";
-  my $axis = get("Interaction", "GmxPullAxis", 2);
-  my @vec = (0, 0, 0); $vec[$axis] = 1 if ($axis >= 0 && $axis <= 2);
-  $p{"ES.Runtype.MD.PullGroups"} = "$g1 $g2";
-  $p{"ES.Runtype.MD.PullGeometry"} = $geom;
-  $p{"ES.Runtype.MD.PullVec"} = join(" ", @vec) if ($geom eq "direction");
-  $p{"ES.Runtype.MD.PullDim"} = $dim;
-  $p{"ES.Runtype.MD.PullRate"} = get("Interaction", "GmxPullRate", 0.01);
-  $p{"ES.Runtype.MD.PullK"} = get("Interaction", "GmxPullK", 1000);
-  my $init = get("Interaction", "GmxPullInit", -1);
-  $p{"ES.Runtype.MD.PullInit"} = $init if ($init >= 0);
-}
-
-# lines of the user's own, merged over ours by ai.gromacs
-my @extra = grep { /\S/ } split(/\n/, get("Interaction", "GmxExtraMdp", ""));
-# velocities for the Speed Distribution panel; an nstvout of the user's own wins
-my $nstv = get("Interaction", "GmxNstvout", 0);
-unshift(@extra, "nstvout = $nstv")
-  if ($nstv > 0 && $runtype{$task} eq "Dynamics" && !grep { /^\s*nstvout\s*=/i } @extra);
-$p{"ES.Runtype.MD.ExtraLines"} = join("|", @extra) if (@extra);
-
-# ---- write the .param file and let ai.gromacs fill the template ----
-my $dir = tempdir("gmxtask.XXXXXX", TMPDIR => 1, CLEANUP => 1);
-copy("$Bin/gromacs.tpl", "$dir/mdp.tpl")
-  or die "md.gmxtask: cannot read $Bin/gromacs.tpl: $!\n";
-open(my $pf, ">", "$dir/mdp.param") or die "md.gmxtask: $!\n";
-foreach my $k (sort keys %p) { print $pf "$k: $p{$k}\n"; }
-close($pf);
-
-my $rc = system("cd '$dir' && '$^X' '$Bin/ai.gromacs' -n mdp -t mdp.tpl 1>&2");
-die "md.gmxtask: ai.gromacs failed\n" if ($rc != 0);
-
-open(my $in, "<", "$dir/mdp.tpl") or die "md.gmxtask: no .mdp produced\n";
-print while (<$in>);
-close($in);
-exit(0);
+# Interaction: electrostatics, cutoffs, neighbour list.
+cut = interaction('ShortRangeCutoff', 0.9)
+p['ES.Theory.MD.CoulombCutoff'] = p['ES.Theory.MD.VdwCutoff'] = cut
+if num(interaction('InteractionOption', 1)) == 0:
+    p['ES.Theory.MD.Coulombtype'] = b'PME'
+    p['ES.Theory.MD.PMEOrder'] = interaction('BSplineOrder', 4)
+    grid = interaction('GridDimensions', 8)
+    # The default 8 is NWChem's, not a choice; let grompp pick the spacing.
+    if num(grid) != 8:
+        p['ES.Theory.MD.FourierGrid'] = grid
+else:
+    p['ES.Theory.MD.Coulombtype'] = b'Reaction-Field'
+# Bonds crossing the boundary need periodic-molecules to stay whole.
+if num(interaction('PeriodicMolecules')) == 1:
+    p['ES.Theory.MD.PeriodicMolecules'] = b'1'
+if b'ShortListUpdateFrequency' in D.get(b'Interaction', {}):
+    setp('NeighbourListInterval', interaction('ShortListUpdateFrequency', 10))
+# Constraints.
+setp('Constraints', b'h-bonds' if num(get('Constraints', 'UseSHAKE', 1)) == 1 else b'none')
+# Plots need energies in the log: every requested PrintMDFreq, otherwise
+# about a hundred over the run.
+nsteps = 0
+if task == b'ecceMdOptimize':
+    nsteps = num(get('Optimize', 'SDMaxIterations', 100))
+elif runtype[task] == b'Dynamics':
+    nsteps = num(dynamics('EquilibrationSteps')) + num(dynamics('DataSteps'))
+logfreq = get('Files', 'PrintMDFreq', 10) if num(get('Files', 'PrintMD', 0)) == 1 else (num(nsteps / 100, integer=True) if nsteps > 100 else 1)
+setp('LogInterval', logfreq); setp('EnergyInterval', logfreq)
+if num(get('Files', 'WriteTrajectory', 0)) == 1:
+    setp('TrajectoryInterval', get('Files', 'CoordinatesSoluteFreq', 100))
+if task == b'ecceMdOptimize':
+    # cg cannot be used with constraints; first minimisation wants steep.
+    # The model's CG settings have no effect.
+    for key, model, default in (('MaxSteps', 'SDMaxIterations', 100), ('MinimizerStep', 'SDInitialStepSize', 0.001), ('EnergyTolerance', 'SDTolerance', 0.0001)):
+        setp(key, get('Optimize', model, default))
+if runtype[task] == b'Dynamics':
+    setp('NumberOfSteps', num(dynamics('EquilibrationSteps')) + num(dynamics('DataSteps')))
+    setp('TimeStep', dynamics('TimeStep', 0.001))
+    # A chained task continues the provider's end time and step. A user's
+    # time wins, restarting the step counter (tinit = init-step*dt).
+    initTime = dynamics('InitialTime', b'')
+    if not initTime:
+        initTime = get('Top', 'ProviderEndTime', 0)
+        setp('InitStep', get('Top', 'ProviderEndStep', 0))
+    setp('InitialTime', initTime)
+    temp = dynamics('NVTTemperature', 298.15)
+    if num(dynamics('UseNVT')) == 1:
+        setp('Thermostat', b'v-rescale'); setp('Temperature', temp)
+        setp('CouplingTime', dynamics('SolventRxTime', 0.1))
+        if num(dynamics('UseAnnealing')) == 1:
+            for k, m, d in (('AnnealTemperature', 'FinalAnnealTemp', 298.15), ('AnnealStart', 'InitAnnealTime', 0), ('AnnealEnd', 'FinalAnnealTime', 100)):
+                setp(k, dynamics(m, d))
+    else:
+        setp('Thermostat', b'none')
+    if num(dynamics('UseNPT')) == 1:
+        # Pa -> bar, 1/Pa -> 1/bar.
+        setp('Pressure', num(dynamics('NPTPressure', 1.01325e5)) / 1e5)
+        setp('PressureTime', dynamics('NPTRxTime', 0.5))
+        # Omitted default stays ai.gromacs's choice for this system.
+        if dynamics('Compressibility', b''):
+            setp('Compressibility', num(dynamics('Compressibility')) * 1e5)
+    setp('RemoveCM', dynamics('RemoveCMFreq', 10) if num(dynamics('RemoveCM')) == 1 else 0)
+    # Resuming carries velocities in the structure; otherwise generate them.
+    resume = num(dynamics('ResumeOpt')) == 1
+    setp('Resume', 1 if resume else 0)
+    if not resume:
+        setp('GenTemp', temp)
+# Run settings, in Interaction for every task: defines and position restraints.
+defs = re.sub(rb'\s+', b' ', interaction('GmxDefines', b''), flags=re.ASCII).strip(b' ')
+if num(interaction('GmxPosres')) == 1:
+    # A topology may restrain per chain (POSRES_A POSRES_B).
+    for name in re.split(rb'\s+', interaction('GmxPosresName', b'POSRES'), flags=re.ASCII):
+        name = re.sub(rb'^-D', b'', name, flags=re.ASCII)
+        if name:
+            if defs:
+                defs += b' '
+            if not match(rb'(^| )-D' + re.escape(name) + rb'(=\S*)?( |$)', defs):
+                defs += b'-D' + name
+if defs:
+    setp('Defines', defs)
+# Restraints with a barostat need reference coordinates scaling with the COM.
+# Per-chain boxes use defines alone, without GmxPosres.
+if match(rb'(^| )-DPOSRES', defs) and runtype[task] == b'Dynamics' and num(dynamics('UseNPT')) == 1:
+    setp('RefcoordScaling', b'com')
+# Groups by residue name: "name = RES RES" per line.
+groups = []
+for line in interaction('GmxGroups', b'').split(b'\n'):
+    if match(rb'^\s*$', line):
+        continue
+    m = match(rb'^\s*([^\s=:]+)\s*[=:]\s*(.*?)\s*$', line)
+    if not m or not m[2]:
+        die(b"group line '" + line + b"' is not 'name = residue names'.")
+    groups.append((m[1], m[2]))
+if groups:
+    setp('GroupDefs', b'|'.join(k + b'=' + v for k, v in groups))
+nogroups = []
+for model, key in (('GmxComGroups', 'ComGroups'), ('GmxTcGroups', 'TcGroups')):
+    if num(interaction(model)) != 1 or runtype[task] != b'Dynamics':
+        continue
+    if not groups:
+        # A stale choice must not stop the run: use System, and say so.
+        nogroups.append(key.encode('ascii'))
+    else:
+        setp(key, b' '.join(k for k, v in groups))
+if nogroups:
+    setp('GroupsNote', b' and '.join(nogroups))
+# Barostat, coupling type, how often.
+if 'ES.Runtype.MD.Pressure' in p:
+    for key, model, choices in (('Barostat', 'GmxBarostat', (b'C-rescale', b'Berendsen', b'Parrinello-Rahman')), ('PressureType', 'GmxPcoupltype', (b'isotropic', b'semiisotropic', b'anisotropic'))):
+        index = num(interaction(model), integer=True)
+        setp(key, choices[index] if -len(choices) <= index < len(choices) else choices[0])
+    if num(interaction('GmxNstpcouple')) > 0:
+        setp('PressureInterval', interaction('GmxNstpcouple'))
+# COM pulling between two groups, dynamics only.
+if num(interaction('GmxPull')) == 1 and runtype[task] == b'Dynamics':
+    g1, g2 = (interaction(k, b'').strip(WS) for k in ('GmxPullGroup1', 'GmxPullGroup2'))
+    if not g1 or not g2:
+        die(b'pulling needs two group names.')
+    if match(rb'\s', g1) or match(rb'\s', g2):
+        die(b'a pull group name may not contain spaces.')
+    dim = interaction('GmxPullDim', b'Y Y Y')
+    if not match(rb'^[YN] [YN] [YN]$', dim):
+        die(b"pull dimensions are three of Y/N, not '" + dim + b"'.")
+    geom = b'direction' if num(interaction('GmxPullGeom')) == 1 else b'distance'
+    axis = num(interaction('GmxPullAxis', 2))
+    vec = [b'0', b'0', b'0']
+    if 0 <= axis <= 2:
+        vec[num(axis, integer=True)] = b'1'
+    setp('PullGroups', g1 + b' ' + g2); setp('PullGeometry', geom)
+    if geom == b'direction':
+        setp('PullVec', b' '.join(vec))
+    setp('PullDim', dim); setp('PullRate', interaction('GmxPullRate', 0.01)); setp('PullK', interaction('GmxPullK', 1000))
+    init = interaction('GmxPullInit', -1)
+    if num(init) >= 0:
+        setp('PullInit', init)
+# User lines are merged over ours by ai.gromacs.
+extra = [line for line in interaction('GmxExtraMdp', b'').split(b'\n') if match(rb'\S', line)]
+# Velocities for Speed Distribution; the user's own nstvout wins.
+nstv = interaction('GmxNstvout')
+if num(nstv) > 0 and runtype[task] == b'Dynamics' and not any(match(rb'^\s*nstvout\s*=', line, re.I) for line in extra):
+    extra.insert(0, b'nstvout = ' + nstv)
+if extra:
+    setp('ExtraLines', b'|'.join(extra))
+# Write .param and let ai.gromacs fill the template, through its shebang.
+binpath = os.path.dirname(os.path.abspath(__file__))
+with tempfile.TemporaryDirectory(prefix='gmxtask.') as directory:
+    shutil.copyfile(os.path.join(binpath, 'gromacs.tpl'), os.path.join(directory, 'mdp.tpl'))
+    with open(os.path.join(directory, 'mdp.param'), 'wb') as target:
+        for key in sorted(p):
+            target.write(key.encode('ascii') + b': ' + p[key] + b'\n')
+    child = os.path.join(binpath, 'ai.gromacs')
+    command = [child]
+    if os.name == 'nt':
+        # Windows does not dispatch executable scripts through their shebang.
+        with open(child, 'rb') as source:
+            shebang = source.readline()
+        command = [sys.executable if b'python' in shebang else 'perl', child]
+    rc = subprocess.call(command + ['-n', 'mdp', '-t', 'mdp.tpl'], cwd=directory, stdout=sys.stderr)
+    if rc:
+        die(b'ai.gromacs failed')
+    with open(os.path.join(directory, 'mdp.tpl'), 'rb') as source:
+        write(source.read())

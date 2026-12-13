@@ -1,90 +1,109 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 # Relaxed scan orbitals (#549), from the whole log, which
 # gaussian-16.scangeom passes on (one File= parse type per file).  With
 # Pop=Always (ai.gauss16 adds it for scans) every optimisation step prints
 # its MOs; a point's set is the last one before its
 # "Optimization completed", which is also the structure SCANGEOM stores.
 # fort.7 holds only the last point, so the log's 5-decimal table is used.
-$| = 1;
-use strict;
-use warnings;
+# A point without its own MOs (a log written without Pop=Always) means
+# the sequence would mislabel points, so nothing is stored.
+import re
+import sys
+from xtb_parse import configure_streams, number
 
-my ($key, $runtype) = @ARGV;
-exit(0) unless (defined($runtype) && $runtype =~ /Geo/i);
+configure_streams()
 
-my ($scan, %set, $fresh, @points, $spin, $occ, @energy, @occ, @coef, $base);
-my $ok = 1;
+if len(sys.argv) < 3 or not re.search(r"Geo", sys.argv[2], re.ASCII | re.I):
+    sys.exit(0)
+scan, fresh, ok = False, False, True
+sets, points = {}, []
+spin = base = None
+energy, occupations, coefficients = [], [], []
 
-sub finishBlock {
-  return unless (defined($spin) && @energy);
-  $set{$spin} = [[@energy], [@occ], [@coef]];
-  $fresh = 1;
-  undef $spin;
-}
+def finish_block():
+    global spin, fresh
+    if spin is not None and energy:
+        sets[spin] = (energy[:], occupations[:], [row[:] for row in coefficients])
+        fresh = True
+        spin = None
 
-while (<STDIN>) {
-  $scan = 1 if (/^\s*!.*\sScan\s+!\s*$/);
-  if (/^\s+(Alpha |Beta )?Molecular Orbital Coefficients:/) {
-    &finishBlock();
-    my $which = defined($1) ? $1 : "";
-    %set = () if ($which ne "Beta ");
-    $spin = ($which eq "Beta ") ? "beta" : "alpha";
-    $occ = ($which eq "") ? 2 : 1;
-    (@energy, @occ, @coef) = ((), (), ());
-    next;
-  }
-  if (/Optimization completed/) {
-    &finishBlock();
-    # A point without its own MOs (a log written without Pop=Always) means
-    # the sequence would mislabel points, so nothing is stored.
-    $ok = 0 unless ($fresh && $set{alpha});
-    push(@points, {%set});
-    $fresh = 0;
-    next;
-  }
-  next unless (defined($spin));
-  if (/^\s+(\d+\s+)+$/) {               # orbital numbers of a column group
-    $base = scalar(@energy);
-    next;
-  }
-  if (/Eigenvalues --(.*)$/) {
-    push(@energy, $1 =~ /(-?\d+\.\d{5})/g);
-    next;
-  }
-  if (/^\s+(?:\(\S+\)--)?[OV](\s+(?:\(\S+\)--)?[OV])*\s*$/) {
-    push(@occ, map { /O$/ ? $occ : 0 } split);
-    next;
-  }
-  if (/^\s+(\d+)\s+\S/ && defined($base)) {   # one AO row of a column group
-    my $ao = $1 - 1;
-    my @v = (substr($_, 20) =~ /(-?\d+\.\d{5})/g);
-    $coef[$base + $_][$ao] = $v[$_] for (0 .. $#v);
-    next;
-  }
-  &finishBlock();                        # Density Matrix and the like
-}
+line_count = 0
+for line_count, line in enumerate(sys.stdin.buffer, 1):
+    if re.search(rb"^\s*!.*\sScan\s+!\s*$", line, re.ASCII):
+        scan = True
+    m = re.search(rb"^\s+(Alpha |Beta )?Molecular Orbital Coefficients:", line, re.ASCII)
+    if m:
+        finish_block()
+        which = m[1] or b""
+        if which != b"Beta ":
+            sets = {}
+        spin = 'beta' if which == b"Beta " else 'alpha'
+        occ = 2 if which == b"" else 1
+        energy, occupations, coefficients = [], [], []
+        continue
+    if re.search(rb"Optimization completed", line, re.ASCII):
+        finish_block()
+        if not fresh or 'alpha' not in sets:
+            ok = False
+        points.append(sets.copy())
+        fresh = False
+        continue
+    if spin is None:
+        continue
+    if re.search(rb"^\s+(\d+\s+)+$", line, re.ASCII):
+        # Orbital numbers start each column group.
+        base = len(energy)
+        continue
+    m = re.search(rb"Eigenvalues --(.*)$", line, re.ASCII)
+    if m:
+        energy.extend(re.findall(rb"(-?\d+\.\d{5})", m[1], re.ASCII))
+        continue
+    if re.search(rb"^\s+(?:\(\S+\)--)?[OV](\s+(?:\(\S+\)--)?[OV])*\s*$", line, re.ASCII):
+        occupations.extend(occ if re.search(rb"O$", v, re.ASCII) else 0 for v in line.split())
+        continue
+    m = re.search(rb"^\s+(\d+)\s+\S", line, re.ASCII)
+    if m and base is not None:
+        # AO coefficients begin at byte column 21 in each column group.
+        ao = number(m[1].decode('utf-8', 'replace'), integer=True) - 1
+        vals = re.findall(rb"(-?\d+\.\d{5})", line[20:], re.ASCII)
+        for n, val in enumerate(vals):
+            while len(coefficients) <= base + n:
+                coefficients.append([])
+            row = coefficients[base + n]
+            while len(row) <= ao:
+                row.append(b"")
+            if ao >= 0:
+                row[ao] = val
+        continue
+    finish_block()
 
-exit(0) unless ($scan && $ok && @points);
+def print_tables(orbkey, mokey, state):
+    e, o, c = state
+    # Preserve the parser's diagnostic when an energy block has no AO rows.
+    if not c:
+        sys.stderr.write("Can't use an undefined value as an ARRAY reference at %s line 73, <STDIN> line %d.\n"
+                         % (sys.argv[0], line_count))
+        sys.exit(255)
+    nmo, nbas = len(e), len(c[0])
+    if not nmo or not nbas or len(o) != nmo or len(c) != nmo:
+        return
+    labels = b" ".join(b"MO-%d" % n for n in range(1, nmo + 1))
+    out = b"key: " + orbkey + b"\nsize:\n1 %d 2\nrowlabels:\n" % nmo + labels
+    out += b"\ncolumnlabels:\nEnergy Occupation\nvalues:\n"
+    out += b"".join(v + b" %d\n" % n for v, n in zip(e, o)) + b"units:\nNA\nEND\n"
+    out += b"key: " + mokey + b"\nsize:\n1 %d %d\nrowlabels:\n" % (nmo, nbas) + labels
+    out += b"\ncolumnlabels:\n" + b" ".join(b"BasFun-%d" % n for n in range(1, nbas + 1))
+    out += b"\nvalues:\n"
+    for row in c:
+        for value in row:
+            if value == b"":
+                sys.stderr.write("Use of uninitialized value in join or string at %s line 82, <STDIN> line %d.\n"
+                                 % (sys.argv[0], line_count))
+        out += b" ".join(row) + b"\n"
+    sys.stdout.buffer.write(out + b"units:\nElectrons\nEND\n")
 
-sub printTables {
-  my ($orbKey, $moKey, $s) = @_;
-  my ($e, $o, $c) = @$s;
-  my $nmo = scalar(@$e);
-  my $nbas = scalar(@{$c->[0]});
-  return if ($nmo == 0 || $nbas == 0 || scalar(@$o) != $nmo || scalar(@$c) != $nmo);
-  print "key: $orbKey\nsize:\n1 $nmo 2\nrowlabels:\n",
-        join(" ", map { "MO-$_" } 1 .. $nmo), "\ncolumnlabels:\nEnergy Occupation\nvalues:\n";
-  print "$e->[$_] $o->[$_]\n" for (0 .. $nmo - 1);
-  print "units:\nNA\nEND\n";
-  print "key: $moKey\nsize:\n1 $nmo $nbas\nrowlabels:\n",
-        join(" ", map { "MO-$_" } 1 .. $nmo), "\ncolumnlabels:\n",
-        join(" ", map { "BasFun-$_" } 1 .. $nbas), "\nvalues:\n";
-  print join(" ", @{$c->[$_]}), "\n" for (0 .. $nmo - 1);
-  print "units:\nElectrons\nEND\n";
-}
-
-for my $p (@points) {
-  &printTables("PTORB", "PTMO", $p->{alpha});
-  &printTables("PTORBBETA", "PTMOBETA", $p->{beta}) if ($p->{beta});
-}
-exit(0);
+if scan and ok and points:
+    for point in points:
+        print_tables(b"PTORB", b"PTMO", point['alpha'])
+        if 'beta' in point:
+            print_tables(b"PTORBBETA", b"PTMOBETA", point['beta'])

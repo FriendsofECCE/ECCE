@@ -228,11 +228,45 @@ def homeOverlay(install, state, dataserverPort):
                     ignore=lambda d, names: [n for n in names if d == os.path.join(install, "siteconfig")
                                              and n in ("RemoteServer", "SharedBroker", "SharedBroker.passwd")])
 
+    fault = os.environ.get("ECCE_TEST_EXAMPLES_FAULT")
+    if fault:
+        _faultExamples(install, home, fault)
+
     _rewrite(os.path.join(siteconfig, "DataServers"),
              (r"(<(?:Url|BasisSet)>\s*http://[^:<\s]+):\d+",
               r"\1:%d" % dataserverPort),
              expect=":%d" % dataserverPort)
     return home
+
+
+def _faultExamples(install, home, kind):
+    """Give `home` its own copy of the docking examples with a refusable
+    stored/ tree ("stamp": wrong stamp; "calc": two stored calcs), so the
+    Organizer's refusal log can be checked.  Test-only."""
+    rel = os.path.join("data", "client", "examples")
+    dst = os.path.join(home, rel)
+    # Replace the symlinked data/ and data/client/ levels by real folders.
+    cur = home
+    for part in ("data", "client"):
+        cur = os.path.join(cur, part)
+        link = os.path.islink(cur)
+        target = os.path.realpath(cur) if link else None
+        if link:
+            os.unlink(cur)
+            os.makedirs(cur)
+            for e in os.listdir(target):
+                _link(os.path.join(target, e), os.path.join(cur, e))
+    os.unlink(dst)
+    shutil.copytree(os.path.join(install, rel), dst, symlinks=True)
+    for b, d, _f in os.walk(os.path.join(dst, "docking")):
+        if "stored" not in d:
+            continue
+        stored = os.path.join(b, "stored")
+        if kind == "stamp":
+            with open(os.path.join(stored, "stamp"), "w") as f:
+                f.write("1 deadbeef 1\n")
+        else:
+            os.makedirs(os.path.join(stored, "extra"))
 
 
 def _rewrite(path, substitution, expect):

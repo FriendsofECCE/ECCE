@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -39,42 +39,25 @@
 #
 ################################################################################
 
-$| = 1;
+import sys
+from qe_parse import configure_streams, search, number
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
-my @values;
-my @labels;
-my $natom = 0;
-
-while (<STDIN>) {
-  # "atom    1 type  1   force =   fx   fy   fz"
-  if (/^\s*atom\s+(\d+)\s+type\s+\d+\s+force\s*=\s*
-       (-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)/x) {
-    push(@labels, $1);
-    # -0.5: sign flip (force -> gradient) and Ry/bohr -> Hartree/bohr.
-    # The ?: keeps "-0" from being printed for an exact zero, matching
-    # what gaussian-16.egradvec does.
-    foreach my $f ($2, $3, $4) {
-      my $g = ($f == 0) ? 0 : -0.5 * $f;
-      push(@values, sprintf("%.10f", $g));
-    }
-    $natom++;
-  }
-}
-
-exit(0) if ($natom == 0);
-
-print "key: EGRADVEC\n";
-print "size:\n$natom 3\n";
-print "rowlabels:\n";
-print join(" ", @labels), "\n";
-print "columnlabels:\nX Y Z\n";
-print "values:\n";
-for (my $i = 0; $i <= $#values; $i++) {
-  print "$values[$i] ";
-  print "\n" if (($i % 3) == 2);
-}
-print "units:\nHartree/Bohr\n";
-print "END\n";
-exit(0);
+values, labels = [], []
+for line in sys.stdin.buffer:
+    # "atom    1 type  1   force =   fx   fy   fz"
+    m = search(rb'^\s*atom\s+(\d+)\s+type\s+\d+\s+force\s*=\s*'
+               rb'(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)', line)
+    if m:
+        labels.append(m[1])
+        # -0.5: sign flip (force -> gradient) and Ry/bohr -> Hartree/bohr.
+        # Keep exact zero positive, as in gaussian-16.egradvec.
+        values.append(["%.10f" % (0 if number(f) == 0 else -0.5 * number(f))
+                       for f in m.groups()[1:]])
+if labels:
+    sys.stdout.buffer.write(("key: EGRADVEC\nsize:\n%d 3\nrowlabels:\n" % len(labels)).encode("ascii") +
+                            b" ".join(labels) + b"\ncolumnlabels:\nX Y Z\nvalues:\n" +
+                            "".join(" ".join(row) + " \n" for row in values).encode("ascii") +
+                            b"units:\nHartree/Bohr\nEND\n")

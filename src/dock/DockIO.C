@@ -37,14 +37,24 @@ bool DockReader::readSdf(const std::string& path, DockMol& mol, std::string& err
   std::getline(is, l1); std::getline(is, l2); std::getline(is, l3);
   std::getline(is, counts);
   if (counts.size() < 6) { err = "short counts line in " + path; return false; }
+  if (counts.find("V3000") != std::string::npos) {
+    err = "V3000 molfiles need Open Babel (obabel), which was not found";
+    return false;
+  }
   int na = atoi(counts.substr(0,3).c_str());
   int nb = atoi(counts.substr(3,3).c_str());
   if (na <= 0) { err = "no atoms in " + path; return false; }
 
   mol.atoms.clear(); mol.bonds.clear();
+  mol.formalChargesKnown = true;
   for (int i = 0; i < na; i++) {
     std::string line;
     if (!std::getline(is, line)) { err = "truncated atom block"; return false; }
+    if (line.size() < 30) {
+      err = "truncated molfile: atom line " + std::to_string(5 + i) + " of " + path +
+            " is shorter than 30 characters";
+      return false;
+    }
     DockAtom a;
     a.x  = atof(line.substr(0,10).c_str());
     a.y  = atof(line.substr(10,10).c_str());
@@ -59,6 +69,11 @@ bool DockReader::readSdf(const std::string& path, DockMol& mol, std::string& err
   for (int i = 0; i < nb; i++) {
     std::string line;
     if (!std::getline(is, line)) { err = "truncated bond block"; return false; }
+    if (line.size() < 9) {
+      err = "truncated molfile: bond line " + std::to_string(5 + na + i) + " of " + path +
+            " is shorter than 9 characters";
+      return false;
+    }
     int ai = atoi(line.substr(0,3).c_str()) - 1;
     int aj = atoi(line.substr(3,3).c_str()) - 1;
     int o  = atoi(line.substr(6,3).c_str());
@@ -83,15 +98,148 @@ bool DockReader::readSdf(const std::string& path, DockMol& mol, std::string& err
   return true;
 }
 
+// ----------------------------------------------------------------- MOL2 ---
+
+namespace {
+
+// Element for a SYBYL type ("C.ar", "Cl", "N.am") or, for the dummy types,
+// from the atom name; 0 means the atom is not a real one and is skipped.
+int mol2Element(const std::string& type, const std::string& name)
+{
+  std::string el = type.substr(0, type.find('.'));
+  if (el == "LP") return 0;
+  if (el == "Du" || el == "Any" || el == "Hal" || el == "Het" || el == "Hev") {
+    if (el != "Du") return 0;
+    // "Fe", "FE1" -> Fe, "C12", "CD1" -> C: a two-letter reading counts only
+    // when it is spelt as a symbol or names a metal, so carbon names stay C.
+    if (name.size() >= 2 && isalpha((unsigned char)name[1])) {
+      int z = DockMol::elementFromSymbol(name.substr(0, 2));
+      if (z && (islower((unsigned char)name[1]) || DockMol::isMetal(z)))
+        return z;
+    }
+    return name.empty() ? 0 :
+      DockMol::elementFromSymbol(std::string(1, name[0]));
+  }
+  return DockMol::elementFromSymbol(el);
+}
+
+}
+
+bool DockReader::readMol2(const std::string& path, DockMol& mol,
+                          std::string& err)
+{
+  std::ifstream is(path.c_str());
+  if (!is) { err = "cannot open " + path; return false; }
+  mol.atoms.clear(); mol.bonds.clear();
+  std::map<int,int> byId;
+  std::string line, section;
+  int nmol = 0;
+  while (std::getline(is, line)) {
+    std::string t = trim(line);
+    if (t.empty() || t[0] == '#') continue;
+    if (t.compare(0, 9, "@<TRIPOS>") == 0) {
+      section = t.substr(9);
+      if (section == "MOLECULE" && ++nmol > 1) break;   // first molecule only
+      continue;
+    }
+    std::istringstream ss(t);
+    if (section == "ATOM") {
+      int id; std::string name, type; DockAtom a;
+      if (!(ss >> id >> name >> a.x >> a.y >> a.zc >> type)) continue;
+      a.z = mol2Element(type, name);
+      if (a.z == 0) continue;
+      a.name = name;
+      int subst; std::string sname; double q;
+      if (ss >> subst >> sname) {
+        a.resSeq = subst; a.resName = sname.substr(0, 3);
+        if (ss >> q) a.charge = q;
+      }
+      byId[id] = (int)mol.atoms.size();
+      mol.atoms.push_back(a);
+    } else if (section == "BOND") {
+      int id, a1, a2; std::string ty;
+      if (!(ss >> id >> a1 >> a2 >> ty)) continue;
+      std::map<int,int>::const_iterator i1 = byId.find(a1), i2 = byId.find(a2);
+      if (i1 == byId.end() || i2 == byId.end()) continue;
+      int o = 1;
+      if (ty == "2") o = 2;
+      else if (ty == "3") o = 3;
+      else if (ty == "ar") o = 4;
+      else if (ty == "nc") continue;
+      mol.addBond(i1->second, i2->second, o);
+    }
+  }
+  if (mol.atoms.empty()) { err = "no atoms in " + path; return false; }
+  mol.perceive(false);
+  return true;
+}
+
+// ---------------------------------------------------------------- PDBQT ---
+
+namespace {
+
+// AutoDock atom type -> element; 0 for the G0-G3 macrocycle dummies.
+int pdbqtElement(const std::string& adtype)
+{
+  std::string t;
+  for (size_t i = 0; i < adtype.size(); i++)
+    t += (char)toupper((unsigned char)adtype[i]);
+  if (t.size() == 2 && t[0] == 'G' && isdigit((unsigned char)t[1])) return 0;
+  if (t == "A" || t == "C" || (t.size() == 3 && t.compare(0, 2, "CG") == 0))
+    return 6;
+  if (t == "NA" || t == "NS") return 7;     // not sodium
+  if (t == "OA" || t == "OS") return 8;
+  if (t == "SA") return 16;
+  if (t == "HD" || t == "HS") return 1;
+  return DockMol::elementFromSymbol(t);
+}
+
+}
+
+bool DockReader::readPdbqt(const std::string& path, DockMol& mol,
+                           std::string& err)
+{
+  std::ifstream is(path.c_str());
+  if (!is) { err = "cannot open " + path; return false; }
+  mol.atoms.clear(); mol.bonds.clear();
+  std::string line;
+  while (std::getline(is, line)) {
+    if (line.compare(0, 6, "ENDMDL") == 0) break;     // first model only
+    if (line.compare(0, 4, "ATOM") != 0 && line.compare(0, 6, "HETATM") != 0)
+      continue;
+    if (line.size() < 54) continue;
+    DockAtom a;
+    a.name    = col(line, 12, 4);
+    a.resName = col(line, 17, 3);
+    a.chain   = col(line, 21, 1);
+    a.resSeq  = atoi(col(line, 22, 4).c_str());
+    a.x  = atof(line.substr(30, 8).c_str());
+    a.y  = atof(line.substr(38, 8).c_str());
+    a.zc = atof(line.substr(46, 8).c_str());
+    if (line.size() >= 76) a.charge = atof(col(line, 70, 6).c_str());
+    a.adType = col(line, 76, 4);
+    a.z = pdbqtElement(a.adType);
+    if (a.z == 0) continue;
+    mol.atoms.push_back(a);
+  }
+  if (mol.atoms.empty()) { err = "no atoms in " + path; return false; }
+  mol.perceive(true);
+  return true;
+}
+
 // ------------------------------------------------------------------ PDB ---
 
 bool DockReader::readPdb(const std::string& path, DockMol& mol,
-                         const std::string& hetSelect, std::string& err)
+                         PdbRole role, const std::string& hetSelect,
+                         std::string& err)
 {
   std::ifstream is(path.c_str());
   if (!is) { err = "cannot open " + path; return false; }
   mol.atoms.clear(); mol.bonds.clear();
 
+  // The same list means different things per role, so the role is passed
+  // rather than guessed from an empty list (#1363).
+  const bool receptor = (role == PdbReceptor);
   std::set<std::string> want;
   { std::string s = hetSelect; size_t p;
     while (!(s = trim(s)).empty()) {
@@ -110,10 +258,15 @@ bool DockReader::readPdb(const std::string& path, DockMol& mol,
     if (!isAtom && !isHet) continue;
     if (line.size() < 54) continue;
     std::string resName = col(line, 17, 3);
-    if (resName == "HOH" || resName == "WAT" || resName == "DOD") continue;
-    if (isAtom && !want.empty()) continue;      // ligand mode: HETATM only
-    if (isHet && want.empty()) continue;        // receptor mode: protein only
-    if (isHet && !want.empty() && !want.count(resName)) continue;
+    // Waters are dropped unless the caller named them.
+    if ((resName == "HOH" || resName == "WAT" || resName == "DOD") &&
+        !want.count(resName)) continue;
+    if (receptor) {
+      if (isHet && !want.count(resName)) continue;   // protein + named extras
+    } else {
+      if (isAtom) continue;                          // ligand: HETATM only
+      if (!want.count(resName)) continue;
+    }
     // Keep only the first alternate location.
     std::string alt = col(line, 16, 1);
     if (!alt.empty() && alt != "A") continue;
@@ -251,6 +404,30 @@ int DockProtonator::addPolarHydrogens(DockMol& mol)
 int DockProtonator::completePolarHydrogens(DockMol& mol)
 { return addPolarH(mol, false); }
 
+// One table, lowest valence first: normalValence is the first entry (what hydrogen
+// placement needs), allowedValences the whole list (hypervalent S and P, for charges).
+static std::vector<int> valenceTable(int z)
+{
+  switch (z) {
+    case 1: case 9: case 17: case 35: case 53: return {1};
+    case 8: return {2};
+    case 16: return {2, 4, 6};
+    case 15: return {3, 5};
+    case 7: return {3};
+    case 6: return {4};
+    default: return {};
+  }
+}
+
+std::vector<int> DockProtonator::allowedValences(int z)
+{ return valenceTable(z); }
+
+int DockProtonator::normalValence(int z)
+{
+  const std::vector<int> v = valenceTable(z);
+  return v.empty() ? 0 : v[0];
+}
+
 static int addPolarH(DockMol& mol, bool byTemplate)
 {
   int n0 = mol.numAtoms();
@@ -280,7 +457,7 @@ static int addPolarH(DockMol& mol, bool byTemplate)
 
     int need = 0; bool sp2 = true;
     if (!byTemplate) {
-      int want = (a.z == 7) ? 3 : 2;
+      const int want = DockProtonator::normalValence(a.z);
       need = want - mol.valence(i) + a.formalCharge;
       // An aromatic ring atom's missing bond order is the ring's, not a
       // hydrogen's: only a five-ring N-H is a real donor here.

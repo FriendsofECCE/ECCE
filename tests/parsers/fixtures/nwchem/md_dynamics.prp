@@ -1,0 +1,231 @@
+    100 11/30/26   00:22:37     1    0
+Step                                              
+Time                                            ps
+Number solvent-solvent interactions SR            
+Number solvent-solute interactions  SR            
+Number solute-solute interactions   SR            
+Number of solvent SHAKE iterations                
+Number of solute SHAKE iterations                 
+Volume                                       nm**3
+Mass density                               kg/m**3
+Pressure                                        Pa
+Pressure scaling                                  
+Temperature                                      K
+Temperature solvent                              K
+Temperature solute                               K
+Temperature scaling solvent                       
+Temperature scaling solute                        
+Energy electrostatic                        kJ/mol
+Energy van der Waals                        kJ/mol
+Energy potential                            kJ/mol
+Energy kinetic                              kJ/mol
+Energy total                                kJ/mol
+Energy solvent intra electrostatic          kJ/mol
+Energy solvent intra van der Waals          kJ/mol
+Energy solvent inter electrostatic          kJ/mol
+Energy solvent inter van der Waals          kJ/mol
+Energy solvent bonds                        kJ/mol
+Energy solvent Urey-Bradley                 kJ/mol
+Energy solvent proper dihedrals             kJ/mol
+Energy solvent improper dihedrals           kJ/mol
+Energy solvent polarization                 kJ/mol
+Energy solvent kinetic                      kJ/mol
+Synchronization time                             s
+Efficiency load balancing                         
+Time per step                                    s
+Virial tensor element (1,1)                 kJ/mol
+Virial tensor element (1,2)                 kJ/mol
+Virial tensor element (1,3)                 kJ/mol
+Virial tensor element (2,1)                 kJ/mol
+Virial tensor element (2,2)                 kJ/mol
+Virial tensor element (2,3)                 kJ/mol
+Virial tensor element (3,1)                 kJ/mol
+Virial tensor element (3,2)                 kJ/mol
+Virial tensor element (3,3)                 kJ/mol
+Pressure tensor element (1,1)                   Pa
+Pressure tensor element (1,2)                   Pa
+Pressure tensor element (1,3)                   Pa
+Pressure tensor element (2,1)                   Pa
+Pressure tensor element (2,2)                   Pa
+Pressure tensor element (2,3)                   Pa
+Pressure tensor element (3,1)                   Pa
+Pressure tensor element (3,2)                   Pa
+Pressure tensor element (3,3)                   Pa
+Kinetic energy element (1,1)                kJ/mol
+Kinetic energy element (1,2)                kJ/mol
+Kinetic energy element (1,3)                kJ/mol
+Kinetic energy element (2,1)                kJ/mol
+Kinetic energy element (2,2)                kJ/mol
+Kinetic energy element (2,3)                kJ/mol
+Kinetic energy element (3,1)                kJ/mol
+Kinetic energy element (3,2)                kJ/mol
+Kinetic energy element (3,3)                kJ/mol
+Box x-dimension                                 nm
+Box y-dimension                                 nm
+Box z-dimension                                 nm
+Energy solute   1 intra-electrostatic       kJ/mol
+Energy solute   1 intra-van der Waals       kJ/mol
+Energy solute   1-solvent electrostatic     kJ/mol
+Energy solute   1-solvent van der Waals     kJ/mol
+Energy solute   1 bonds                     kJ/mol
+Energy solute   1 angles                    kJ/mol
+Energy solute   1 Urey-Bradley              kJ/mol
+Energy solute   1 proper dihedrals          kJ/mol
+Energy solute   1 improper dihedrals        kJ/mol
+Energy solute   1 van der Waals 3rd         kJ/mol
+Energy solute   1 electrostatic 3rd         kJ/mol
+Energy solute   1 van der Waals nb          kJ/mol
+Energy solute   1 electrostatic nb          kJ/mol
+Energy solute   1 kinetic                   kJ/mol
+Energy solute   1 potential                 kJ/mol
+Energy solute   2 intra-electrostatic       kJ/mol
+Energy solute   2 intra-van der Waals       kJ/mol
+Energy solute   2-solvent electrostatic     kJ/mol
+Energy solute   2-solvent van der Waals     kJ/mol
+Energy solute   2 bonds                     kJ/mol
+Energy solute   2 angles                    kJ/mol
+Energy solute   2 Urey-Bradley              kJ/mol
+Energy solute   2 proper dihedrals          kJ/mol
+Energy solute   2 improper dihedrals        kJ/mol
+Energy solute   2 van der Waals 3rd         kJ/mol
+Energy solute   2 electrostatic 3rd         kJ/mol
+Energy solute   2 van der Waals nb          kJ/mol
+Energy solute   2 electrostatic nb          kJ/mol
+Energy solute   2 kinetic                   kJ/mol
+Energy solute   2 potential                 kJ/mol
+Energy solute   1-  2 electrostatic         kJ/mol
+Energy solute   1-  2 van der Waals         kJ/mol
+Force  solute   1-  2 x                  kJ/mol nm
+Force  solute   1-  2 y                  kJ/mol nm
+Force  solute   1-  2 z                  kJ/mol nm
+Force  solute   1-  2                    kJ/mol nm
+frame
+ 1.00000E+02 1.00000E-01 4.12546E+05 3.24000E+02
+ 3.08000E+02 2.30000E+01 3.00000E+00 2.38328E+02
+ 1.01203E+03-4.40906E+08 1.00000E+00 4.27360E+01
+ 4.25770E+01 1.38675E+02 1.00000E+00 1.00000E+00
+-4.80089E+05 8.33345E+04-3.96623E+05 8.59211E+03
+-3.88031E+05 4.20053E+04 0.00000E+00-5.20966E+05
+ 8.33273E+04 0.00000E+00 0.00000E+00 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 1.12430E-05
+ 9.99944E-01 1.99795E-01 7.99864E+04 2.49331E+03
+-1.08207E+04 2.45703E+03 6.09283E+04 2.68609E+02
+-1.03799E+04 3.06123E+02 6.54144E+04-1.72680E+08
+-5.47064E+06 2.46338E+07-5.38638E+06-1.29997E+08
+-3.09873E+05 2.36101E+07-3.97002E+05-1.38229E+08
+ 2.81812E+03 6.89150E+01-1.07121E+02 6.89150E+01
+ 2.47796E+03 6.75938E+01-1.07121E+02 6.75938E+01
+ 2.94884E+03 6.20000E+00 6.20000E+00 6.20000E+00
+ 1.41826E+02-8.94843E+00-1.27018E+02-5.21144E+01
+ 1.69361E+01 2.61228E+01 0.00000E+00 8.83520E+01
+ 0.00000E+00 3.46720E+01-7.27487E+02-8.94843E+00
+ 1.41826E+02 3.81155E+01-2.28689E+01 0.00000E+00
+ 0.00000E+00-3.70800E+02 3.50824E+01 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
+ 8.00457E+00-1.67859E+02-4.42433E+01-1.49457E+00
+ 1.13004E+02 5.97538E+01-2.51027E+00 1.27854E+02
+frame
+ 2.00000E+02 2.00000E-01 4.12364E+05 3.24000E+02
+ 3.08000E+02 2.30000E+01 3.00000E+00 2.38328E+02
+ 1.01203E+03-3.18724E+08 1.00000E+00 4.98571E+01
+ 4.96132E+01 1.97044E+02 1.00000E+00 1.00000E+00
+-4.87319E+05 8.90710E+04-3.98123E+05 1.00238E+04
+-3.88099E+05 4.20053E+04 0.00000E+00-5.28133E+05
+ 8.90710E+04 0.00000E+00 0.00000E+00 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 1.14530E-05
+ 9.99942E-01 1.97227E-01 6.08821E+04-1.15402E+03
+-8.83253E+03-1.02413E+03 4.79918E+04-6.96573E+02
+-9.06193E+03-8.44506E+02 4.73378E+04-1.26023E+08
+ 2.59076E+06 2.02691E+07 2.28909E+06-9.76132E+07
+ 1.45400E+06 2.08019E+07 1.79758E+06-9.50874E+07
+ 3.31039E+03-1.92637E+01-5.26663E+01-1.92637E+01
+ 2.98140E+03-3.52641E+01-5.26663E+01-3.52641E+01
+ 3.19820E+03 6.20000E+00 6.20000E+00 6.20000E+00
+ 1.49446E+02-1.22964E+01-1.48366E+02-5.61707E+01
+ 1.50176E+01 2.45362E+01 0.00000E+00 8.55318E+01
+ 0.00000E+00 3.32800E+01-7.26993E+02-1.22964E+01
+ 1.49446E+02 6.20261E+01-1.85064E+01 0.00000E+00
+ 0.00000E+00-4.29809E+02 3.62539E+01 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
+ 3.50620E+00-1.96777E+02-3.59590E+01-1.05371E+00
+ 1.05837E+02 2.08898E+01-8.95611E-01 1.07883E+02
+frame
+ 3.00000E+02 3.00000E-01 4.11897E+05 3.29000E+02
+ 3.08000E+02 2.30000E+01 3.00000E+00 2.38328E+02
+ 1.01203E+03-3.45818E+08 1.00000E+00 5.16426E+01
+ 5.16423E+01 5.18616E+01 1.00000E+00 1.00000E+00
+-4.85907E+05 8.75151E+04-3.98232E+05 1.03828E+04
+-3.87849E+05 4.20053E+04 0.00000E+00-5.26679E+05
+ 8.75131E+04 0.00000E+00 0.00000E+00 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 1.11740E-05
+ 9.99944E-01 1.98735E-01 6.50453E+04-9.56470E+02
+-3.27715E+03-1.01346E+03 5.42825E+04 5.77481E+03
+-3.05118E+03 5.86050E+03 4.88106E+04-1.35093E+08
+ 1.11715E+06 8.05424E+06 1.24951E+06-1.11892E+08
+-1.36500E+07 7.52941E+06-1.38490E+07-9.88342E+07
+ 3.43944E+03-2.37732E+02 9.53676E+01-2.37732E+02
+ 3.05290E+03-5.12095E+01 9.53676E+01-5.12095E+01
+ 3.12797E+03 6.20000E+00 6.20000E+00 6.20000E+00
+ 1.34573E+02-1.28692E+01-1.63299E+02-4.83064E+01
+ 3.31889E+01 3.99132E+01 0.00000E+00 8.69912E+01
+ 0.00000E+00 3.47479E+01-7.19667E+02-1.28692E+01
+ 1.34573E+02 1.57911E+01-1.11341E+01 0.00000E+00
+ 0.00000E+00-4.64000E+02 2.93488E+01 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
+ 1.45682E+00-2.17325E+02-2.14455E+01-8.22771E-01
+ 6.53678E+01 4.10503E+00 3.86421E+00 6.56105E+01
+frame
+ 4.00000E+02 4.00000E-01 4.12040E+05 3.20000E+02
+ 3.08000E+02 2.30000E+01 3.00000E+00 2.38328E+02
+ 1.01203E+03-3.18235E+08 1.00000E+00 5.40872E+01
+ 5.39269E+01 1.50775E+02 1.00000E+00 1.00000E+00
+-4.87303E+05 8.87930E+04-3.98387E+05 1.08743E+04
+-3.87513E+05 4.20053E+04 0.00000E+00-5.28052E+05
+ 8.87789E+04 0.00000E+00 0.00000E+00 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 1.08950E-05
+ 9.99946E-01 2.00108E-01 5.71087E+04-5.62130E+03
+-2.09052E+03-5.57748E+03 5.56106E+04 4.03256E+03
+-2.00601E+03 3.41533E+03 4.41536E+04-1.17199E+08
+ 1.31459E+07 4.48017E+06 1.30441E+07-1.13502E+08
+-8.35996E+06 4.28388E+06-6.92644E+06-8.75343E+07
+ 3.32331E+03 1.94439E+01-8.07567E+01 1.94439E+01
+ 3.37032E+03 2.16519E+02-8.07567E+01 2.16519E+02
+ 3.23211E+03 6.20000E+00 6.20000E+00 6.20000E+00
+ 1.32546E+02-1.35330E+01-1.90010E+02-5.22200E+01
+ 1.08941E+01 2.04181E+01 0.00000E+00 9.13406E+01
+ 0.00000E+00 3.56374E+01-7.16570E+02-1.35330E+01
+ 1.32546E+02 4.99204E+01-1.12141E+01 0.00000E+00
+ 0.00000E+00-4.60557E+02 4.50532E+01 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
+ 2.23869E-01-2.07752E+02-2.15963E+01-8.31919E-01
+ 7.16962E+01 4.79670E+00 8.20009E+00 7.23228E+01
+frame
+ 5.00000E+02 5.00000E-01 4.12230E+05 3.22000E+02
+ 3.08000E+02 2.30000E+01 3.00000E+00 2.38328E+02
+ 1.01203E+03-2.74000E+08 1.00000E+00 5.49283E+01
+ 5.48464E+01 1.04385E+02 1.00000E+00 1.00000E+00
+-4.89479E+05 9.09594E+04-3.98389E+05 1.10434E+04
+-3.87346E+05 4.20053E+04 0.00000E+00-5.30190E+05
+ 9.09281E+04 0.00000E+00 0.00000E+00 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 1.23610E-05
+ 9.99940E-01 2.05681E-01 4.85824E+04-3.88263E+03
+-3.13375E+03-3.75981E+03 4.83474E+04 3.97566E+03
+-3.74449E+03 4.29372E+03 4.08653E+04-9.83557E+07
+ 9.02533E+06 7.26661E+06 8.74007E+06-9.56962E+07
+-8.58694E+06 8.68506E+06-9.32565E+06-7.99485E+07
+ 3.11685E+03 1.68718E+00-2.49344E+00 1.68718E+00
+ 3.57191E+03 1.39204E+02-2.49344E+00 1.39204E+02
+ 3.22105E+03 6.20000E+00 6.20000E+00 6.20000E+00
+ 1.43660E+02-1.24181E+01-2.14546E+02-4.18408E+01
+ 1.73008E+01 2.88126E+01 0.00000E+00 8.44550E+01
+ 0.00000E+00 3.52021E+01-7.21045E+02-1.24181E+01
+ 1.43660E+02 3.36133E+01-1.44092E+01 0.00000E+00
+ 0.00000E+00-4.75363E+02 5.13694E+01 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
+ 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
+ 1.10263E+00-2.11997E+02-2.78408E+01-9.77591E-01
+ 1.01479E+02 7.86219E+00 1.43795E+01 1.02793E+02

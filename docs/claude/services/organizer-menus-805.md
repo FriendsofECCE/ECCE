@@ -3,13 +3,16 @@ type: map
 title: "Organizer right-click menus and project table columns (#805): what is GUI and what is command line only"
 area: services
 paths: ["src/apps/organizer/CalcMgr.C", "src/apps/organizer/ChecksDialog.C", "src/apps/organizer/SiExport.C", "data/client/config/ResourceDescriptor.xml", "data/client/config/ResourceDescriptorRxn.xml", "tests/apps/organizer_menus_test.py"]
-issues: [805, 703, 573]
+issues: [805, 703, 573, 1397]
 ---
 - **Calculation menu**: Cut/Copy/Paste/Rename/Delete, New from This (the
   three `wxID_DUPLICATE*` items), Run (Launch, Reconnect via `reconnectProblem`,
   Terminate and Shell in Run Directory = the state-based Run Mgmt tasks, listed
   always and grey when the state does not offer them). The tool list is gone.
-  Hook `menulabels URL` prints the labels.
+  Hook `menulabels URL` prints the labels as for a right-click on that tree
+  item (`menuSource(p_treeCtrl)`); without that, a row still selected in the
+  project table answered `getSelection()` and a folder lost Compare Energies
+  (#1397).
 - **Command line only** (no GUI entry): Checks table, SI export, core-hours,
   New Series, Compare Forces, contacts, the excluded mark (neither set nor
   drawn; `ecce-annotate --exclude` still stores it, Launch Ready Steps still

@@ -32,7 +32,7 @@ def deck(constraint, work):
         "Category: SCF\nTheory: RHF\nRunType: Geometry\nCharge: 0\n"
         "ChemSys.Multiplicity: 1\nES.Theory.UseSymmetry: 1\n")
     env = dict(os.environ, ECCE_HOME=ROOT)
-    p = subprocess.run(["perl", os.path.join(PARSERS, "ai.orca"), "-p", "-f", "-b",
+    p = subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-p", "-f", "-b",
                         "-c", "-n", "w", "-t", "t.tpl"], cwd=work, env=env,
                        capture_output=True, text=True)
     if p.returncode:
@@ -75,7 +75,7 @@ def main():
         i = out.rfind("RELAXED SURFACE SCAN RESULTS")
         j = out.find("Calculated Surface using the SCF energy", i)
         check(i > 0 and j > i, "results table present")
-        p = subprocess.run(["perl", os.path.join(PARSERS, "orca.scan"), "SCANCOORD", "Geometry"],
+        p = subprocess.run([sys.executable, os.path.join(PARSERS, "orca.scan"), "SCANCOORD", "Geometry"],
                            cwd=work, input=out[i:j], capture_output=True, text=True)
         recs = {}
         for blk in p.stdout.split("END\n"):

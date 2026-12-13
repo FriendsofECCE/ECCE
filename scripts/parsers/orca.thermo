@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -7,7 +7,7 @@
 # THERMOCHEMISTRY block. Shared across all four .desc entries (ETHERM/
 # ENTHALPY/ENTROPY/EGIBBS), each with its own Begin match -- but the
 # output key is decided by pattern-matching the line's own content,
-# NOT $ARGV[0]/$key: nwchem.scalar's own header comment documents that
+# NOT the first argument/key: nwchem.scalar's own header comment documents that
 # eccejobmonitor doesn't reliably pass the triggering bracket's key
 # through that argument for every invocation shape (it can be a PID
 # number instead) -- same shared-script idiom as nwchem.scalar, for
@@ -26,33 +26,19 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams, scalar
 
-$_ = <STDIN>;
-my $propKey;
-if (/Total thermal energy/) {
-  $propKey = "ETHERM";
-} elsif (/Total Enthalpy/) {
-  $propKey = "ENTHALPY";
-} elsif (/Final entropy term/) {
-  $propKey = "ENTROPY";
-} elsif (/Final Gibbs free/) {
-  $propKey = "EGIBBS";
-} else {
-  exit(0);
-}
+configure_streams()
 
-my $value = 0.0;
-if (/(-?\d+\.\d+)\s*Eh/) {
-  $value = $1;
-}
-
-print "key: $propKey\n";
-print "size:\n1\n";
-print "values:\n$value\n";
-print "units:\nHartree\n";
-print "END\n";
-
-exit(0);
+line = sys.stdin.readline()
+for pattern, key in (("Total thermal energy", "ETHERM"),
+                     ("Total Enthalpy", "ENTHALPY"),
+                     ("Final entropy term", "ENTROPY"),
+                     ("Final Gibbs free", "EGIBBS")):
+    if re.search(pattern, line, re.ASCII):
+        m = re.search(r"(-?\d+\.\d+)\s*Eh", line, re.ASCII)
+        scalar(key, m.group(1) if m else "0")
+        break

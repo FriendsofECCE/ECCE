@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 LIBS = ["eccewxgui", "eccewxplotctrl", "eccewxthings", "eccewxgui",
         "eccecomm", "eccercmd", "eccedsi", "eccercmd", "eccedav", "eccecipc",
-        "eccefaces", "eccexml", "eccetdat", "ecceutil"]
+        "eccefaces", "eccexml", "eccetdat", "eccedock", "ecceutil"]
 FILES = ["benzene.xyz", "water.xyz", "WATER2.XYZ", "glycine.pdb", "glycine.ent",
          "1ABC.PDB", "benzene.car", "nacl_periodic.car", "phenol.mvm",
          "nwchem_water_density.cube", "run.trj", "water.out", "water.log",

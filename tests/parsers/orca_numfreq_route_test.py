@@ -27,7 +27,7 @@ def route(runtype, method):
                     "ChemSys.Multiplicity: 1\nES.Theory.DFT.XCFunctionals: B3LYP\n"
                     "ES.Runtype.Vibration.UseRaman: 1\n"
                     "ES.Runtype.Vibration.Method: %s\n" % (runtype, method))
-        p = subprocess.run(["perl", os.path.join(PARSERS, "ai.orca"), "-p", "-f", "-b",
+        p = subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-p", "-f", "-b",
                             "-n", "w", "-t", "t.tpl"], cwd=work, capture_output=True,
                            text=True, env=dict(os.environ, ECCE_HOME=REPO))
         deck = open(os.path.join(work, "t.tpl")).read()   # filled in place

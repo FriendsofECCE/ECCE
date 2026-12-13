@@ -6,8 +6,10 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
+#include "tdat/DockFragmentIO.H"
 #include <fstream>
 #include <iostream>
+#include <sstream>
   using namespace std;
 #include <stdio.h>
 #include <stdlib.h>
@@ -209,7 +211,7 @@ void FragUtil::changeGeometry(TAtm *orig_atom,
   nonMetalBonds(orig_atom,nmlist);
   MPoint oldXYZ, newXYZ;
   double len =0 ,minLen= 999;
-  int theAngle;
+  int theAngle = 0;
   if (nmlist.size() > 1) {
 
     //newNub2 = frag->atomRef(nidx+2); // must be valid
@@ -1061,8 +1063,8 @@ void FragUtil::doBond( vector<TAtm*>& atoms,
       }
    }
 
-   TResItem::Classification ftype;
-   TResItem::Classification ptype;
+   TResItem::Classification ftype = TResItem::Other;
+   TResItem::Classification ptype = TResItem::Other;
    TResTab restab;
    if (frag->numResidues() > 0) {
       ptype = restab.verify(baseparent->getResidue()->name().c_str());
@@ -1245,13 +1247,17 @@ bool FragUtil::load( istream& is,
    } else if (STLUtil::compareString(type,string("GRO"))==0) {
       ret = frag->restoreGRO(is,genBOs);
    } else if (STLUtil::compareString(type,string("CIF"))==0) {
-      ret = frag->restoreCIF(is,genBOs);
+      // restoreCIF takes both formats under this extension: a small-molecule
+      // CIF and the PDBx/mmCIF the RCSB hands out by default (#1415).
+      ret = frag->restoreCIF(is,genBOs,selectMdl,selectAlt,selectChain);
    } else if (STLUtil::compareString(type,string("PDB"))==0) {
       bool groupFlg = true;
       bool readBonds = false;
 
       ret = frag->restorePDB(is,mult,genBOs,selectMdl,selectAlt,groupFlg,
             readBonds, selectChain);
+   } else if (DockFragmentIO::canRead(type)) {
+      ret = DockFragmentIO::read(*frag, is, type);
    }
    return ret;
 

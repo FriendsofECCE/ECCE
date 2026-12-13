@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Name:   $Source$
@@ -15,25 +15,10 @@
 # Framework group D*H[C*(HC.CH)]
 #
 ##############################################################################
-
-# Force output to be flushed
-$| = 1;
-
 ######
-# The command line arguments
 ######
-($key, $runtype, $ucCategory, $theory) = @ARGV;
-local ($result,@store);
+from gaussian_16_parse import stdin, sub, split, emit
 
-$result = <STDIN>;
-chop($result);
-$result =~ s/\s*Full point group\s*//;
-@store = split(/\s+/,$result);
-$result = $store[0];
-
-print "key: PNTGRP\n";
-print "size: \n1\n";
-print "values: \n$result\n";
-print "END\n";
-
-exit(0);
+line = sub(rb"\s*Full point group\s*", b"", stdin.readline()[:-1], count=1)
+values = split(rb"\s+", line)
+emit("PNTGRP", values[0] if values else b"", spaced=True)

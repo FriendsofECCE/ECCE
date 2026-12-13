@@ -18,7 +18,7 @@ PARSERS = REPO / "scripts/parsers"
 
 
 def parse(text):
-    run = subprocess.run(["perl", str(PARSERS / "orca.epr")], input=text,
+    run = subprocess.run([sys.executable, str(PARSERS / "orca.epr")], input=text,
                          text=True, capture_output=True, check=True)
     if run.stderr:
         raise AssertionError(run.stderr)
@@ -88,7 +88,7 @@ class EprTest(unittest.TestCase):
     def test_property_registry_and_store(self):
         from propinterp_test import buildDriver
         text = FIXTURE.read_text()
-        stream = subprocess.run(['perl', str(PARSERS / 'orca.epr')],
+        stream = subprocess.run([sys.executable, str(PARSERS / 'orca.epr')],
                                 input=text, text=True, capture_output=True,
                                 check=True).stdout
         with tempfile.TemporaryDirectory(prefix='epr-store-') as work:

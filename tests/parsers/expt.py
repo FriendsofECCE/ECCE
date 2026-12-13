@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -61,7 +62,9 @@ def run(script, outputPath):
         shutil.copyfile(outputPath, local)
         env = dict(os.environ)
         env.setdefault("ECCE_HOME", REPO)
-        result = subprocess.run(["perl", path, os.path.basename(local)],
+        with open(path, 'rb') as handle:
+            interpreter = sys.executable if b'python' in handle.readline() else 'perl'
+        result = subprocess.run([interpreter, path, os.path.basename(local)],
                                 cwd=workdir, env=env,
                                 stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, timeout=120)

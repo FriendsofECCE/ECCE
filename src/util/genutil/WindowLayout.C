@@ -27,7 +27,7 @@ const std::vector<WindowLayout::Tool>& WindowLayout::tools()
 }
 
 
-// Normal: a first-week user gets one window with tabs; Wide stays a choice
+// Normal: a first-week user gets one window with tabs; Windowed stays a choice
 // for large or several monitors.
 WindowLayout::Preset WindowLayout::defaultPreset()
 {
@@ -50,6 +50,9 @@ bool WindowLayout::presetFromName(const std::string& name, Preset& p)
 {
   for (Preset q : {Normal, Small, Wide, Custom})
     if (name == presetName(q)) { p = q; return true; }
+  // The preset is labelled Windowed; "wide" stays the stored value so older
+  // EcceGlobal files keep their choice.
+  if (name == "windowed") { p = Wide; return true; }
   return false;
 }
 

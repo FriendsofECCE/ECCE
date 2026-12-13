@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Name:   $Source$
@@ -16,55 +16,29 @@
 #     3          1           0.000000000    0.010383238   -0.007189418
 #  -------------------------------------------------------------------
 #
-#Bruce says that we should multiply the numbers by -1 in G94 so that
-#we get proper gradients rather than forces.  This will make us
-#consistent with the NWChem output.  Otherwise all the signs are
-#wrong.
+# We multiply the numbers by -1 in G94 so that
+# we get proper gradients rather than forces.  This will make us
+# consistent with the NWChem output.  Otherwise all the signs are
+# wrong.
 #
 #
 ###############################################################################
-
-# Force output to be flushed
-$| = 1;
-
 ######
-# The command line arguments
 ######
-($key, $runtype, $ucCategory, $theory) = @ARGV;
-
 #Don't parse gradients for runtypes with geometry optimization
 #since we can't match gradients with correct geometry.
+#
+# Print out the data in standard format.
+#
+from gaussian_16_parse import stdin, search, split, sub, number, formatted, output, raw
 
-#if (!($runtype =~ /Geo/i)) {
-  $natom = 0;
-  while (<STDIN>) {
-    if (/-----/) { last; }
-    chop;
-
-    s/^\s*//;
-    ($cnt,$atom,$x,$y,$z) = split(/ +/);
-    push (@x,$x==0?$x:$x*-1.);
-    push (@y,$y==0?$y:$y*-1.);
-    push (@z,$z==0?$z:$z*-1.);
-    $natom += 1;
-  }
-
-  #
-  # Print out the data in standard format.
-  #
-  print "key: EGRADVEC\n";
-  print "size:\n";
-  print "$natom  3\n";
-  print "rowlabels:\n";
-  for ($i=1;$i<=$natom;$i++) { print "$i "; }
-
-  print "\ncolumnlabels:\nX Y Z\n";
-
-  print "values:\n";
-  for ($i=0; $i<= $#x; $i++) {
-    print "$x[$i] $y[$i] $z[$i]"; 
-    print "\n";
-  }
-  print "units:\nHartree/Bohr\n";
-  print "END\n";
-#}
+rows = []
+for line in stdin:
+    if search(rb"-----", line):
+        break
+    q = split(rb" +", sub(rb"^\s*", b"", line[:-1], count=1)) + [b""] * 5
+    rows.append([v if number(v) == 0 else formatted(number(v) * -1.0) for v in q[2:5]])
+output(b"key: EGRADVEC\nsize:\n" + raw(len(rows)) + b"  3\nrowlabels:\n" +
+       b"".join(raw(i) + b" " for i in range(1, len(rows) + 1)) +
+       b"\ncolumnlabels:\nX Y Z\nvalues:\n" +
+       b"".join(b" ".join(row) + b"\n" for row in rows) + b"units:\nHartree/Bohr\nEND\n")

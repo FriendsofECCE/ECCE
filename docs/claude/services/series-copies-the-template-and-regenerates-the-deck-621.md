@@ -33,3 +33,9 @@ of eight codes byte for byte (stored under `tests/apps/fixtures/decks/`).
   is a separate process, so the Organizer cannot see it close: a small window
   with "Make the Others" ends the setup step. `Series::makeReady` generates the
   first one's deck when the editor left it unsaved.
+- The editor asks "edited after ECCE generated it" by comparing the deck to the
+  `inputfingerprint` property. `Resource::copy` copies that property from the
+  template, so a series copy whose deck `generate` rewrote kept the template's
+  fingerprint and looked hand-edited on its first Save (#1376).
+  `DeckWriter::generate` now records the fingerprint itself on every non-dry-run
+  success; do not record it only in the editor.

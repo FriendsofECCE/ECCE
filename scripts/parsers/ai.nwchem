@@ -1,2697 +1,925 @@
-#!/usr/bin/env perl
-################################################################################
-# FILENAME:  ai.nwchem
-#
-#
-# SYNTAX: ai.nwchem -p paramdictionary -f frag -q esp -b gbs -t template -c constraint
-#
-# PURPOSE:
-#	Take an AbiChem generated dictionary and produce an input
-#       file for a NWChem run. Note that the template file is
-#       overwritten when generating the input file.
-#
-# DESCRIPTION:
-#
-# LIMITATIONS:
-#
-###########################################################################
-
-{
-# package for command-line options like -v
-  use Getopt::Std;
-
-  push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-
-# provides loadPT to setup periodic table hashes
-  require "pertab.pl";
-
-# Force output to be flushed
-  $| = 1;
-
-#
-#  Handle the options
-#
-  &getopts(':n:t:pfbqchvse');
-  &handle_options;
-
-## Setup dates and such
-  ($sec,$min,$hour,$mday,$mon,$year,$wday,$yday,$isdst) = localtime(time);
-  $month = (January, February, March, April, May, June,
-	    July, August, September, October, November, December)[$mon];
-
-## Dictionary to be parsed from specified input file
-  %AbiDict = ();
-
-  if ($TplFILE eq "") {
-    &usage;
-  }
-
-#  print "Executing: ai.nwchem $ARGV[0] $ARGV[1] $ARGV[2] $ARGV[3]\n";
-# set some flags to determine what kind of basis is used.
-  $usesXCBasis = 0;
-  $usesCDBasis = 0;
-  $usesECPBasis = 0;
-  $usesBQAtoms = 0;
-  %BQAtomsList = ();
-
-## Main Routine
-  &loadPT;
-  &verifyAbiFile;
-  &verifyFragFile;
-  &verifyESPFile;
-  &verifyCnstrntFile;
-  &verifyGBSFile;
-  &readDict;
-  &aiDebugDict;
-  &verifyDispersion;
-  &readChemSys;
-  &readESPFile;
-  &readCnstrntFile;
-  &modifyInputFile;
-  &removeUnusedSections;
-# uncomment for debugging help
-#  &dumpData;
-  &cleanup;
-}
-## Modify the existing template or create a new copy of the
-##   template and then begin modifying it.  We go line-by-line
-##   throught the template, replacing all /##(.*)##/ tags with
-##   translated dictionary values.  If no key is found in the
-##   dictionary, we remove the line entirely
-################################################################################
-# Verbose troubleshooting output for the ##tag## substitution engine.
-#
-# Every silent-failure bug this project has chased through the input
-# generators has one shape: a tag resolves to the empty string, its line is
-# dropped, and the setting the user picked is simply not in the deck.  Nothing
-# says so -- the script exits 0 and the job runs with different settings than
-# the dialog showed.  (The NWChem BP86 case: the dialog offered "BP86 (GGA)",
-# the resolver only matched "BP86 (hybrid)", and every such job silently ran
-# on the default LDA instead.)
-#
-# Set ECCE_AI_DEBUG=1 for one line per tag on STDERR saying what it resolved
-# to and, crucially, when it resolved to nothing.  An environment variable
-# rather than a switch because these scripts are invoked with a fixed argument
-# list from C++, so this needs no C++ change to turn on.
-################################################################################
-sub aiDebug {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($message) = @_;
-  print STDERR "[ecce-ai] $message\n";
-}
-
-# A resolver that returns "" is not automatically a bug.  The convention in
-# these scripts is that a resolver which produces several lines either sets $_
-# itself or prints straight to NEWFILE, and returns "" either way.  Four
-# outcomes have to be told apart, and only the first two are trouble:
-#
-#   $_ still holds ##tag##   nothing replaced it; the literal tag text is
-#                            about to be written into the input deck
-#   nothing written at all   the line is dropped.  Intentional for an optional
-#                            setting, and the silent-drop bug when it is not --
-#                            the message names the tag, so a user report names
-#                            the setting that vanished
-#   bytes went to NEWFILE    the resolver wrote its own output (chemsys and
-#                            friends do this); fine
-#   $_ became something else likewise fine
-#
-# The NEWFILE byte count is what separates "dropped" from "written another
-# way"; without it every multi-line resolver looks like a silent drop.
-# Called from the `else { &aiUnmatched(@_); $result = ""; }` fallback that ends almost every
-# translator in these scripts.  That fallback IS the silent-failure mechanism:
-# the dialog offered a string, this sub has no case for it, the empty result
-# propagates, and the job runs without the setting -- or, as with the Gaussian
-# "None" case, the whole method string collapses to a bare "r".  @_ is the
-# sub's own argument list, so the unmatched value reports itself without each
-# call site having to name its parameter.
-sub aiUnmatched {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my $sub = (caller(1))[3] || "main";
-  $sub =~ s/^main:://;
-  my $value = defined($_[0]) ? $_[0] : "(no argument)";
-  &aiDebug("  !! &$sub has no case for '$value' -- returning empty. If that "
-           . "value came from a dialog, the dialog and this script disagree "
-           . "and the setting will be missing from the input.");
-}
-
-# The full dictionary the dialogs and calced handed this script.  Logged once
-# at startup because every "the job ran with the wrong settings" report needs
-# both halves: what was asked for, and what reached the deck.
-sub aiDebugDict {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  # readDict() stores every dotted SUFFIX of each key, so a single setting
-  # appears four or five times.  Print only the longest form of each -- a key
-  # that no other key ends with -- or the dump is mostly noise.
-  my @keys = sort keys %AbiDict;
-  my %isSuffix;
-  foreach my $key (@keys) {
-    foreach my $other (@keys) {
-      $isSuffix{$key} = 1 if ($other ne $key && $other =~ /\.\Q$key\E$/);
-    }
-  }
-  &aiDebug("dictionary as read from the .param file:");
-  foreach my $key (@keys) {
-    next if $isSuffix{$key};
-    &aiDebug(sprintf("    %-46s = '%s'", $key, $AbiDict{$key}));
-  }
-}
-
-sub aiDebugEmpty {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($tag, $sub, $tellBefore) = @_;
-  my $wrote = tell(NEWFILE) - $tellBefore;
-  if ($_ =~ /\#\#\Q$tag\E\#\#/) {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and nothing replaced the tag "
-             . "-- the literal ##$tag## text will appear in the input file");
-  } elsif ($wrote > 0) {
-    &aiDebug("  ##$tag##: &$sub wrote $wrote bytes to the input directly");
-  } elsif ($_ eq "") {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and wrote nothing -- the line "
-             . "was dropped; if that setting was chosen in the GUI, it is NOT "
-             . "in the generated input");
-  } else {
-    &aiDebug("  ##$tag##: &$sub replaced the line itself");
-  }
-}
-
-sub modifyInputFile {
-  local($keysave, $key, $subname, $prefix, $postfix, $finished);
-  $inputFile = $TplFILE;
-  open(TEMPLATE, $inputFile);
-  open(NEWFILE, ">tmpfile");
-  # Do Specialized Key Replacement Before Trying Generic Subroutines
-  while (<TEMPLATE>) {
-    if (/([^#]*)##([^#]*)##(.*)/) {  ## Locate Tag
-# cpp     if (/dummy/) {  ## Use this instead of above line for emacs indenting
-      $prefix = $1;
-      $postfix = $3;
-      $keysave = $key = $2;
-      &aiDebug("tag ##$key## (template line $.)");
-      $finished = 0;
-      while ($finished == 0) {
-	$subname = $key;
-	$subname =~ s/\./_/g;          ## Replace "." with "_" For Sub Name
-	if (defined($AbiDict{$key})) { ## Value is in Dictionary
-	  $finished = 1;                       ## Match Means We'll Be Done
-	  $value = $AbiDict{$key};
-	  $fct = "&$subname('$value')";
-	  $eccePrevLine = $_;
-	  $eccePrevTell = tell(NEWFILE);
-	  $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-	  if (!(defined $result)) {            ## Simple Replacement if No Sub
-	    s/##$keysave##/$value/;
-	  } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {            ## Replace With Subs Value
-	    &aiDebug("  ##$keysave## -> \'$result\'");
-	    $_ = $prefix . $result . $postfix . "\n";
-	  } ## Else The Subroutine Did What it Needed
-	} else {                      ## Value Wasn't in Dictionary
-	  $finished = 1;
-	  $fct = "&$subname";
-	  $eccePrevLine = $_;
-	  $eccePrevTell = tell(NEWFILE);
-	  $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-	  if (!(defined $result)) {
-	    # Instead of Failing Outright, Try Reducing Keyword
-	    if (index($key, ".") >= $[) {
-	      $key =~ s/\.[^\.]*$//;
-              &aiDebug("  no &$subname; retrying as ##$key##");
-	      $finished = 0;
-	    } else {
-	      ## print "Removing token $key\n";
-	      &aiDebug("  ##$keysave##: no dictionary value and no resolver -- LINE REMOVED");
-	      $_ = "";
-	    }
-	  } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {            ## Replace With Subs Value
-	    &aiDebug("  ##$keysave## -> \'$result\'");
-	    $_ = $prefix . $result . $postfix . "\n";
-	  } ## Else The Subroutine Did What it Needed
-	}
-      }
-    }
-    print(NEWFILE);
-  }
-  close TEMPLATE;
-}
-
-##############################################################################
-#
-#  Description:
-#      Generate one or more task lines; goes with ##Tasks## key in template.
-#       
-#  Implementation:
-#      Includes a hack to get around the fact that NWChem does not provide
-#      energies when it evaluates numerical gradients and hessians.
-#
-############################################################################## 
-sub Tasks {
-  local($result);
-  local($runtype,$local_runtype,$local_theory);
-  $runtype = $AbiDict{"RunType"};
-  $local_runtype = &RunType($runtype);
-  $local_theory = &NWTheoryKey;
-  $result = "";
-#
-# Include "task theory energy" line if task requires numerical gradient or
-# hessian or is a property calculation
-#
-  if (($local_runtype =~/gradient/ && $local_theory =~ /ccsd/)
-      || ($local_runtype =~ /gradient/ && $local_runtype =~ /numerical/)
-      || ($local_runtype =~ /freq/ && !($local_theory =~ /ccsd|tce/))
-      || $local_runtype =~ /property/ || $local_runtype =~ /esp/) {
-    $result .= "task ";
-    $result .= &NWTheoryKey." ";
-    $result .= "energy\n";
-  }
-  # Start Eric Bylaska's planewave module integration
-  if ($AbiDict{"ES.Runtype.CPMD.Restart"}){
-    $result .= "task ";
-    $result .= &NWTheoryKey." ";
-    $result .= "energy\n";
-  }
-  # End Eric Bylaska's planewave module integration
-  if (!($local_runtype =~ /esp/)) {
-    $result .= "task ";
-    $result .= &NWTheoryKey." ";
-    $result .= $local_runtype;
-    if ( $runtype eq "GeoVib" ) {
-      $result .= "\ntask ".&NWTheoryKey." freq";
-      if ( $usesECPBasis == 1 || $usesCDBasis == 1 || $usesXCBasis == 1) {
-        $result .= " numerical";
-      } elsif ($AbiDict{"Theory"} eq "UDFT") {
-        $result .= " numerical";
-      }
-    } elsif (($local_runtype eq "optimize" || $local_runtype eq "saddle")
-             && ($local_theory eq "scf" || $local_theory eq "dft")) {
-      #
-      # NWChem prints the MO vectors eccejobmonitor/nwchem.desc read
-      # only once per process -- the optimizer's first SCF/DFT call --
-      # never again for the rest of the run, so the trace never carries
-      # the converged geometry's orbitals.  Re-opening the (now empty)
-      # theory block and running one more task, restarting from the
-      # converged vectors, gets a fresh print.  gradient rather than
-      # energy: both are needed to force it (energy alone stayed
-      # silent), and gradient's task tag keeps TEVEC/GEOMTRACE growing
-      # together instead of leaving TEVEC one point ahead.  GeoVib needs
-      # none of this: its own trailing freq task already reprints.
-      # Left for MP2/CCSD/NWPW: unverified there.
-      $result .= "\n".$local_theory."\nend\ntask ".$local_theory." gradient";
-    }
-  } else {
-    $result .= "task ";
-    $result .= $local_runtype;
-  }
-  # esp fits to the density of the preceding scf/dft task, so it goes last
-  # (after an optimisation: the final geometry).
-  if ($AbiDict{"ES.Theory.NWChem.ESPCharges"} eq "1" && $runtype ne "ESP"
-      && ($local_theory eq "scf" || $local_theory eq "dft")) {
-    $result .= "\ntask esp";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Add charge or qcharge directive to input.
-#
-############################################################################## 
-sub Charge {
-  local($result, $charge);
-  $charge = $AbiDict{"Charge"};
-  if ($useAtomBehavior == 1 && !$usesBQAtoms) {
-    $result = "qcharge $charge";
-  } else {
-    $result = "charge $charge";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Generate an NWChem theory key from an ecce Category
-#
-############################################################################## 
-# The ccsd module is closed-shell only; the open-shell references (UCCSD,
-# ROCCSD, with or without (T)) go through the tensor contraction engine,
-# which also needs symmetry off (see chemsys).
-sub UsesTCE {
-  return ($AbiDict{"Category"} eq "CC" && $AbiDict{"Theory"} =~ /^(U|RO)/) ? 1 : 0;
-}
-
-# The method keyword inside the tce block.
-sub TCEMethod {
-  my $result = "";
-  if (&UsesTCE) {
-    $result = ($AbiDict{"Theory"} =~ /\(T\)/) ? "ccsd(t)" : "ccsd";
-  }
-  $_ = $result;
-  return $result;
-}
-
-sub NWTheoryKey {
-  my($result);
-  if ($AbiDict{"Category"} eq "DFT" ) {
-    $result =  "dft";
-  # Start Eric Bylaska's planewave module integration
-  } elsif ($AbiDict{"Category"} eq "NWPW" ) {
-    if ( $AbiDict{"Theory"} eq "PSPW" ) {
-      $result =  "pspw";
-    } elsif ( $AbiDict{"Theory"} eq "BAND" ) {
-      $result =  "band";
-    } else {
-      $result =  "pspw";
-    }
-    # End Eric Bylaska's planewave module integration
-  } elsif ($AbiDict{"Category"} eq "SCF" ) {
-    $result =  "scf";
-  } elsif ($AbiDict{"Category"} eq "RISCF" ) {
-    $result =  "riscf";
-  } elsif ($AbiDict{"Category"} eq "MP" ) {
-    if ($AbiDict{"ES.Theory.MP.Direct"} eq "direct") {
-      $result =  "direct_mp2";
-    } else {
-      $result =  "mp2";
-    }
-  } elsif ($AbiDict{"Category"} eq "RIMP" ) {
-    $result =  "rimp2";
-  } elsif ($AbiDict{"Category"} eq "CC" ) {
-    if ( &UsesTCE ) {
-      $result =  "tce";
-    } elsif ( $AbiDict{"Theory"} =~ /CCSD\(T\)/ ) {
-      $result =  "ccsd(t)";
-    } elsif ( $AbiDict{"Theory"} =~ /CCSDPT/ ) {
-      $result =  "ccsd+t(ccsd)";
-    } else {
-      $result =  "ccsd";
-    }
-  }
-  return $result;
-}
-
-# sub Theory {
-#   local($result);
-#   if ($AbiDict{"Category"} eq "DFT" ) {
-#     if ($AbiDict{"Theory"} eq "RDFT" ) {
-#       $result =  "rdft";
-#     } elsif ($AbiDict{"Theory"} eq "UDFT" ) {
-#       $result = "odft";
-#     } else {
-#       $_[0] = "";
-#       $result = "";
-#     }
-#   } elsif ($AbiDict{"Category"} eq "SCF" ) {
-#     if ($AbiDict{"Theory"} eq "RHF" ) {
-#       $result =  "rhf";
-#     } elsif ($AbiDict{"Theory"} eq "ROHF" ) {
-#       $result =  "rohf";
-#     } elsif ($AbiDict{"Theory"} eq "UHF" ) {
-#       $result =  "uhf";
-#     } else {
-#       $_[0] = "";
-#       $result = "";
-#     }
-#   } elsif ($AbiDict{"Category"} eq "RISCF" ) {
-#     if ($AbiDict{"Theory"} eq "RRISCF" ) {
-#       $result =  "rhf";
-#     } elsif ($AbiDict{"Theory"} eq "RORISCF" ) {
-#       $result =  "rohf";
-#     } elsif ($AbiDict{"Theory"} eq "URISCF" ) {
-#       $result =  "uhf";
-#     } else {
-#       $_[0] = "";
-#       $result = "";
-#     }
-#   } elsif ($AbiDict{"Category"} eq "MP" ) {
-#     if ($AbiDict{"Theory"} =~ /RMP2/ ) {
-#       $result =  "rmp2";
-#     } elsif ($AbiDict{"Theory"} =~ /ROMP2/  ) {
-#       $result =  "romp2";
-#     } elsif ($AbiDict{"Theory"} =~ /UMP2/ ) {
-#       $result =  "ump2";
-#     } else {
-#       $_[0] = "";
-#       $result = "";
-#     }
-#   } elsif ($AbiDict{"Category"} eq "RIMP" ) {
-#     if ($AbiDict{"Theory"} eq "RHF" ) {
-#       $result =  "rimp2";
-#     } elsif ($AbiDict{"Theory"} eq "UHF" ) {
-#       $result =  "urimp2";
-#     } else {
-#       $_[0] = "";
-#       $result = "";
-#     }
-#   } elsif ($AbiDict{"Category"} eq "CC" ) {
-#     if ($AbiDict{"Theory"} eq "RCCSD" ) {
-#       $result =  "rccsd";
-#      } else {
-#        $_[0] = "";
-#        $result = "";
-#     }
-#   } else {
-#     $_[0] = "";
-#     $result = "";
-#   }
-#   return $result;
-# }
-
-##############################################################################
-#
-#  Description:
-#      For use inside SCF context
-#       
-############################################################################## 
-sub SCFTheory {
-  local($result);
-  if ($AbiDict{"Category"} eq "SCF") {
-    $result = $AbiDict{"Theory"};
-  } elsif ( $AbiDict{"Theory"} =~ /^RO/ ) {
-    $result = "rohf";
-  } elsif ( $AbiDict{"Theory"} =~ /^R/ ) {
-    $result = "rhf";
-  } elsif ( $AbiDict{"Theory"} =~ /^U/ ) {
-    $result = "uhf";
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  $_ = $result;
-  return $result;
-}
-##############################################################################
-#
-#  Description:
-#      Generate an NWChem runtype from an ecce runtype
-#       
-##############################################################################
-sub RunType {
-  local($runtype) = @_;
-  local($result);
-  if ($runtype eq "Energy") {
-    $result = "energy";
-  } elsif ($runtype eq "Gradient") {
-    $result = "gradient";
-  } elsif ($runtype eq "Geometry" || $runtype eq "GeoVib" ) {
-    if ( $AbiDict{"GeomOpt.SearchFor"} eq "Transition State" ) {
-      $result = "saddle"; 
-    } else {
-      $result = "optimize";
-    }
-  } elsif ($runtype eq "Vibration") {
-    $result = "freq";
-  } elsif ($runtype eq "Property") {
-    $result = "property"
-  } elsif ($runtype eq "ESP") {
-    $result = "esp"
-  # Start Eric Bylaska's planewave module integration
-  } elsif ($runtype eq "Car-Parrinello") {
-    $result = "car-parrinello"
-    # End Eric Bylaska's planewave module integration
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#     generates SCF input line for level shifting and convergence algorithm
-#     if the final level is zero, NR convergence algorithm is assumed.
-#       
-############################################################################## 
-sub SCFLevel {
-  local($shift1, $shift2, $crossover, $result);
-  $shift1 = $AbiDict{"LevelShiftSize"};
-  $shift2 = $AbiDict{"NewLevelShiftSize"};
-  $crossover = $AbiDict{"NewLevelShiftCrossover"};
-  
-  if ($shift1) {
-    if($crossover && (! $shift2 )) {$shift2 = 0.0 }
-    $result = "level pcg $shift1 $crossover $shift2";
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      For NWChem SCF, turn off Newton-Raphson if the user 
-#      selects Preconditioned Conjugate Gradient as the algorithm
-#       
-##############################################################################
-sub NRSwitch {
-  local($result);
-
-  $result = "";
-  if ($AbiDict{"Category"} ne "DFT" &&
-      $AbiDict{"ES.Theory.SCF.ConvergenceAlgorithm"}
-      eq "Conjugate Gradient" ) {
-    $result = "nr 0";
-  }
-  $_ = $result;
-  return $result;
-}
-
-
-##############################################################################
-#
-#  Description:
-#      Add disk limit, if there is one, to the semidirect keyword
-#       
-############################################################################## 
-sub SCFDirect {
-  local($result);
-  
-  $result = $AbiDict{"ES.Theory.SCF.Direct"};
-	
-  if ($result eq "" && $AbiDict{"SCF.DiskSize"}) {
-    $result = "semidirect filesize ".$AbiDict{"SCF.DiskSize"}."000000";
-  } elsif ($result eq "Direct") {
-    $result = "direct";
-  }
-
-  $_ = "";
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Handle direct option for DFT.  
-#       
-############################################################################## 
-sub DFTDirect {
-  local($result);
-  
-  $result = $AbiDict{"ES.Theory.SCF.Direct"};
-
-# If the user specifies Direct (no memory or disk caching of integrals)
-# they probably wouldn't want to store inverse matrices either, so set
-# noio
-# GDB 10/1/12  Take out noio directive because a user suggested it to
-# be able to support restarts and Edo said it would be better for ECCE not
-# to be extra keywords and thus overriding NWChem defaults.
-  if ( $result eq "Direct" ) {
-    $result = "direct";
-#    $result .= "\n  noio";
-  }
-
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      For NWChem DFT, turn off DIIS optimization if the user
-#      selects iterative scf (iscf)
-#       
-##############################################################################
-sub DFTNoDIIS {
-  my  $result;
-
-  $result = "";
-  if ($AbiDict{"Category"} eq "DFT" &&
-      $AbiDict{"ES.Theory.SCF.ConvergenceAlgorithm"} eq "Iterative SCF" ) {
-    $result = "convergence diisoff";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Add GIAO keyword for properties calculation
-#       
-##############################################################################
-sub Property {
-  my  $result;
-  $result = "";
-
-  if ($AbiDict{"RunType"} eq "Property") {
-    $result = "property\n";
-    $count = 0;
-    
-    if (defined($AbiDict{"ES.Runtype.Property.Efield"})) {
-      if ($AbiDict{"ES.Runtype.Property.Efield"}){
-        $result .= "  efield\n";
-        $count++;
-      }
-    }
-    if (defined($AbiDict{"ES.Runtype.Property.EfieldGrad"})) {
-      if ($AbiDict{"ES.Runtype.Property.EfieldGrad"}){
-        $result .= "  efieldgrad\n";
-        $count++;
-      }
-    }
-    if (defined($AbiDict{"ES.Runtype.Property.EDens"})) {
-      if ($AbiDict{"ES.Runtype.Property.EDens"}){
-        $result .= "  electrondensity\n";
-        $count++;
-      }
-    }
-    if (defined($AbiDict{"ES.Runtype.Property.Hyperfine"})) {
-      if ($AbiDict{"ES.Runtype.Property.Hyperfine"}){
-        $result .= "  hyperfine\n";
-        $count++;
-      }
-    }
-    if (defined($AbiDict{"ES.Runtype.Property.GIAO"})) {
-      if ($AbiDict{"ES.Runtype.Property.GIAO"}){
-        $result .= "  shielding\n";
-        $count++;
-      }
-    }
-    if (defined($AbiDict{"ES.Runtype.Property.SpinSpin"})) {
-      if ($AbiDict{"ES.Runtype.Property.SpinSpin"}){
-        $result .= "  spinspin\n";
-        $count++;
-      }
-    }
-    $result .= "end";
-  }
-  # Get rid of property list if no properties specified
-  if ($count == 0) {
-    $result = "";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Add parameters for ESP charge fitting calculation
-#       
-##############################################################################
-sub ESPfit {
-  my $result, $value, $str, $i;
-  $result = "";
-
-  if ($AbiDict{"RunType"} eq "ESP") {
-    $result = "esp\n";
-    $count = 0;
-    if (defined($AbiDict{"ES.Runtype.ESP.GridRange"})) {
-      $value = $AbiDict{"ES.Runtype.ESP.GridRange"};
-      $result .= "  range $value\n";
-      $count++;
-    }
-    if (defined($AbiDict{"ES.Runtype.ESP.GridSpacing"})) {
-      $value = $AbiDict{"ES.Runtype.ESP.GridSpacing"};
-      $result .= "  spacing $value\n";
-      $count++;
-    }
-    if (defined($AbiDict{"ES.Runtype.ESP.ProbeRadius"})) {
-      $value = $AbiDict{"ES.Runtype.ESP.ProbeRadius"};
-      $result .= "  probe $value\n";
-      $count++;
-    }
-    if (defined($AbiDict{"ES.Runtype.ESP.ProbeScaleFactor"})) {
-      $value = $AbiDict{"ES.Runtype.ESP.ProbeScaleFactor"};
-      $result .= "  factor $value\n";
-      $count++;
-    }
-    if (defined($AbiDict{"ES.Runtype.ESP.Screening"})) {
-      $str = "  screen";
-      $count++;
-      if (defined($AbiDict{"ES.Runtype.ESP.ScreeningTolerance"})) {
-        $value = $AbiDict{"ES.Runtype.ESP.ScreeningTolerance"};
-        $str .= " $value\n";
-      } else {
-        $str .= "\n";
-      }
-      $result .= $str;
-    }
-    if (defined($AbiDict{"ES.Runtype.ESP.UseRestraints"})) {
-      $str = "  restrain";
-      $count++;
-      if (defined($AbiDict{"ES.Runtype.ESP.HydrogenFree"})) {
-        $str .= " hfree";
-      }
-      if (defined($AbiDict{"ES.Runtype.ESP.RestraintAlgorithm"})) {
-        if ($AbiDict{"ES.Runtype.ESP.RestraintAlgorithm"} eq "Harmonic") {
-          $str .= " harmonic";
-        } else {
-          $str .= " hyperbolic";
-        }
-      }
-      $result .= $str;
-      if (defined($AbiDict{"ES.Runtype.ESP.HarmForceConstant"})) {
-        $value = $AbiDict{"ES.Runtype.ESP.HarmForceConstant"};
-        $result .= " $value";
-      }
-      if (defined($AbiDict{"ES.Runtype.ESP.HypForceConstant"})) {
-        $value = $AbiDict{"ES.Runtype.ESP.HypForceConstant"};
-        $result .= " $value";
-      }
-      if (defined($AbiDict{"ES.Runtype.ESP.Tightness"})) {
-        $value = $AbiDict{"ES.Runtype.ESP.Tightness"};
-        $result .= " $value";
-      }
-      if (defined($AbiDict{"ES.Runtype.ESP.MaxIterations"})) {
-        $value = $AbiDict{"ES.Runtype.ESP.MaxIterations"};
-        $result .= " maxiter $value";
-      }
-      if (defined($AbiDict{"ES.Runtype.ESP.HypTolerance"})) {
-        $value = $AbiDict{"ES.Runtype.ESP.HypTolerance"};
-        $result .= " tolerance $value";
-      }
-      $result .= "\n";
-    }
-    if (@esp_constraints > 0) {
-      $count++;
-      for ($i=0; $i<@esp_constraints; $i++) {
-        $result .= $esp_constraints[$i];
-      }
-    }
-    $result .= "end";
-    if ($count == 0) {
-      $result = "";
-    }
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Add fixed atom constraints and geometry restraints for optimizations
-#       
-##############################################################################
-sub GeomConstraints {
-  my $result, $value, $str, $i;
-  $result = "";
-  if (@geo_constraints > 0 || @geo_restraints > 0) {
-    $result .= "constraints\n";
-    if (@geo_constraints > 0) {
-      for ($i=0; $i<@geo_constraints; $i++) {
-        $result .= "$geo_constraints[$i]";
-      }
-    }
-    if (@geo_restraints > 0) {
-      for ($i=0; $i<@geo_restraints; $i++) {
-        $result .= "$geo_restraints[$i]";
-      }
-    }
-    $result .= "end\n";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Input section for the selected optimization algorithm.  "driver"
-#      has been changed to "other" to enable linesearch with a constraint
-#      for driver only.  The routine is organized to separate labels from
-#      values, due to the completely different labels used by the two
-#      available algorithms.  
-#       
-############################################################################## 
-sub Optimizer {
-  local($runtype,$result);
-  $runtype = $AbiDict{"RunType"};
-
-  if ( $runtype eq "Geometry" || $runtype eq "GeoVib" ) {
-    $algorithm = $AbiDict{"GeomOpt.SearchAlgorithm"};
-
-    # different labels for same parameters in the two optimizers
-
-    if ($algorithm eq "NWChem Stepper") {
-      $convggLabel = "convggm";
-      $transitionModeLabel = "track ";
-    } else { # NWChem Driver
-      $convggLabel = "gmax";
-      $transitionModeLabel = "moddir";
-    }
-    $maxiterLabel = "maxiter";
-
-    # generate the optimizer input section, starting with the algorithm
-    # name (section name in input file)
-    
-    if ( $algorithm eq "NWChem Stepper" ) {
-      $result .= "stepper\n";
-    } else {
-      $result .= "driver\n";
-    }
-
-    if ( $AbiDict{"GeomOpt.SearchFor"} eq "Transition State" ) {
-      if ( $AbiDict{"GeomOpt.TransitionMode"} > 1 ) {
-	$result .= "  $transitionModeLabel "
-	    .$AbiDict{"GeomOpt.TransitionMode"}."\n";
-      }
-    }
-    if ($algorithm eq "NWChem Driver") {
-      if ($AbiDict{"ES.Runtype.GeomOpt.Convergence"} ne "Explicit") {
-        $tmp = lc $AbiDict{"ES.Runtype.GeomOpt.Convergence"};
-        $result .= "  $tmp\n";
-      } else {
-        $tmp = $AbiDict{"ES.Runtype.GeomOpt.GradientMax"};
-        $result .= "  gmax $tmp\n";
-        $tmp = $AbiDict{"ES.Runtype.GeomOpt.GradientRMS"};
-        $result .= "  grms $tmp\n";
-        $tmp = $AbiDict{"ES.Runtype.GeomOpt.StepSizeMax"};
-        $result .= "  xmax $tmp\n";
-        $tmp = $AbiDict{"ES.Runtype.GeomOpt.StepSizeRMS"};
-        $result .= "  xrms $tmp\n";
-      }
-    } else {
-      if ($AbiDict{"ES.Runtype.GeomOpt.ConvergenceGradient.Value"}) {
-        $tmp = $AbiDict{"ES.Runtype.GeomOpt.ConvergenceGradient.Value"};
-        $result .= "  convggm $tmp\n";
-      }
-    }
-    if ( $maxiter = $AbiDict{"GeomOpt.MaximumStepsValue"} ) {
-      $result .= "  $maxiterLabel $maxiter\n";
-    }
-
-    if ($algorithm eq "other") {
-      if ( $AbiDict{"GeomOpt.LinesearchSteps"} ) {
-	$result .= "  linopt ".$AbiDict{"GeomOpt.LinesearchSteps"}."\n";
-      } 
-    }
-
-    # max step size is supported only for stepper, not driver.  The
-    # available constraint w/r algorithm is already used for linesearch,
-    # so it cannot be disabled for driver.  It is therefore ignored for
-    # stepper, which is the old algorithm anyway.
-
-    if ( $AbiDict{"GeomOpt.MaximumStepSize"} ) {
-      if ($algorithm ne "other") {
-	$result .= "  trust ".$AbiDict{"GeomOpt.MaximumStepSize"}."\n";
-      }
-    }
-    $result .= "end\n";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Add options for freqency calculations (if any)
-##############################################################################
-sub Frequency {
-  local($runtype,$result);
-  $runtype = $AbiDict{"RunType"};
-  if ($useAtomMass == 1 && $runtype =~ /Vib/) {
-    $result .= "freq\n";
-    for ($index = 0; $index < $chemsys_atoms; $index++) {
-      $iat = $index + 1;
-      $result .= "  mass $iat $atomMass{$index}\n"; 
-    }
-    $result .= "end\n";
-  }
-  $_ = $result;
-  return $result;
-}
-
-sub Cosmo {
-  local($result);
-  if ($AbiDict{"ES.Theory.SCF.UseCosmo"}) {
-    $result .= "cosmo\n";
-    if ($AbiDict{"ES.Theory.SCF.Solvent"} eq "Water") {
-    } elsif ($AbiDict{"ES.Theory.SCF.Solvent"} =~ "Methanol") {
-      $result .= "  dielec 33.0\n";
-    } elsif ($AbiDict{"ES.Theory.SCF.Solvent"} =~ "Cyclohexane") {
-      $result .= "  dielec 2.0243\n";
-    } elsif ($AbiDict{"ES.Theory.SCF.Solvent"} =~ "Benzene") {
-      $result .= "  dielec 2.2825\n";
-    } elsif ($AbiDict{"ES.Theory.SCF.Solvent"} =~ "Acetonitrile") {
-      $result .= "  dielec 36.64\n";
-    } elsif ($AbiDict{"ES.Theory.SCF.Solvent"} eq "Other") {
-	    if (defined($AbiDict{"ES.Theory.SCF.Dielectric"})) {
-	      $result .= "  dielec ".$AbiDict{"ES.Theory.SCF.Dielectric"}."\n";
-      }
-    }
-    if ($AbiDict{"ES.Theory.SCF.SolventRadius"}) {
-      $result .= "  rsolv ".$AbiDict{"ES.Theory.SCF.SolventRadius"}."\n";
-    }
-    $result .= "end\n";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Output Tight keyword in MP2 calculations
-#      
-############################################################################## 
-sub MP_UseTightConvergence {
-  local($result);
-
-  if (defined($AbiDict{"ES.Theory.MP.UseTightConvergence"})) {
-    if ($AbiDict{"ES.Theory.MP.UseTightConvergence"}) {
-      $result = "tight";
-    } else {
-      &aiUnmatched(@_);
-      $result = "";
-    }
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#    Output CC convergence threshold
-#      
-############################################################################## 
-sub CCThresh {
-  local($thresh,$result);
-
-  $thresh = $AbiDict{"CC.ConvergenceEnergy.Value"};
-  # There used to be a die() here when the threshold was zero or absent.
-  # It contradicted the three lines below, which already handle that case
-  # by emitting nothing -- and nwch.tpl carries ##CCThresh## whatever the
-  # theory is, so ANY job without coupled-cluster settings (an ordinary
-  # SCF energy, say) reached it.
-  #
-  # It did no visible harm while the template engine swallowed die()s
-  # (#92): the tag's line silently vanished and generation continued.
-  # Since a6d0512 made those errors real, this aborted NWChem input
-  # generation outright -- "Input files could not be generated ...
-  # ai.nwchem ... failed" -- for the most common kind of NWChem job there
-  # is. Reported from a live session 2026-09-22; confirmed identical
-  # before and after that day's changes, so it is the die that is wrong,
-  # not anything recent.
-  $result = "";
-
-  if ($thresh) { 
-    $result = "thresh $thresh";  
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#    Output DFT Coulomb screening exponent
-#      
-############################################################################## 
-sub DFTCoulombScreenExp {
-  local($thresh,$result);
-
-  $thresh = $AbiDict{"DFT.CoulombCutoff"};
-  $result = "";
-
-  if ($thresh) { 
-    $exponent = int(-0.434294481904 * log($thresh));
-    $result = "tolerances accCoul $exponent";  
-    $_ = $result;
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-    $_ = "";
-  }
-  return $result;
-}
-##############################################################################
-#
-#  Description:
-#
-##############################################################################
-sub GridAngularDensity {
-  local($result);
-
-  $result = "";
-  if ($AbiDict{"ES.Theory.DFT.GridAngular"} eq "Gauss-Legendre") {
-    $result = "gausleg";
-  }
-  $_ = $result;
-  return $result;
-}
-
-
-sub chemsys {
-  local($symbol, $task, $index);
-  ($chemsys_atoms != 0) || die "Sorry, Fragment has no atoms!\n";
-  $task = "geometry";
-  # Fixed atoms are Cartesian and want noautoz; zcoord needs autoz.  NWChem
-  # cannot combine them, so keep autoz and let it stop loudly (Verify says
-  # why) instead of silently ignoring the zcoord constraints.
-  if (@geo_constraints > 0 && @geo_zcoords == 0) {
-    $task .= " noautoz";
-  }
-  # TCE aborts on a non-Abelian point group (any linear molecule), so its
-  # decks never use automatic symmetry.
-  if ($AbiDict{"ES.Theory.UseSymmetry"} && !&UsesTCE) {
-    $task .= " autosym";
-    if (defined($AbiDict{"ES.Theory.SymmetryTol"})) {
-      $symbol = $AbiDict{"ES.Theory.SymmetryTol"};
-      $task .= " $symbol";
-    }
-    if (@geo_zcoords > 0) {
-      $message = "Constraints may interact with automatic symmetry recognition";
-      $message .= " to give unexpected results. You may want to turn off automatic";
-      $message .= " symmetry recognition or make sure that all symmetry-equivalent";
-      $message .= " constraints have been specified.";
-      print "$message";
-    }
-  } else {
-    $task .= " noautosym";
-  }
-  if (defined($AbiDict{"ES.Theory.UseAutoZ"})) {
-    if (!$AbiDict{"ES.Theory.UseAutoZ"}) {
-      $task .= " noautoz";
-    }
-  }
-  print(NEWFILE "$task units angstrom\n");
-
-  # output lattice vectors if applicable
-  if (($useLatticeVectors == 1) && ($AbiDict{"Category"} eq "NWPW") &&
-      ($AbiDict{"NWPW.CellType"} eq "None")) {
-    print(NEWFILE "  system crystal cartesian\n");
-    print(NEWFILE "    lattice_vectors\n");
-    for ($index = 0; $index < 3; $index++) {
-      print(NEWFILE "      $latvec{$index,0} $latvec{$index,1} $latvec{$index,2}\n");
-    }
-    print(NEWFILE "  end\n");
-  }
-
-  for ($index = 0; $index < $chemsys_atoms; $index++) {
-    $symbol = $tags{$index};
-    $charge = "";
-    if ($useAtomBehavior == 1) {
-      if ($atomBehavior{$index} =~ /point/i) {
-        $symbol = "bq";
-        if ($useAtomCharge == 1) {
-          $charge = " charge $atomCharge{$index}";
-        } else {
-          $charge = " charge 0.00";
-        }
-      } elsif ($atomBehavior{$index} =~ /bqx/i) {
-        $tmp = "bq";
-        $tag = $symbol;
-        $symbol = $tmp . $symbol;
-        if ($usesBQAtoms == 1) {
-          $tag = ucfirst lc $tag;
-          if (!defined($BQAtomsList{$tag})) {
-            $BQAtomsList{$tag} = 1;
-          }
-        }
-      }
-    }
-    print(NEWFILE " $symbol$suffixHack{$index}     $coords{$index,0}     ");
-    print(NEWFILE "$coords{$index,1}     $coords{$index,2}$charge\n");
-  }
-  if (@geo_zcoords > 0) {
-    print(NEWFILE " zcoord\n");
-    for ($i=0; $i<@geo_zcoords; $i++) {
-      print(NEWFILE "$geo_zcoords[$i]");
-    }
-    print(NEWFILE " end\n");
-  }
-  print(NEWFILE "end\n");
-  $_ = "";
-}
-
-
-#
-# XC and CD fitting bases will always be used if they appear in the 
-# nwchem input.
-#
-# if they are toggled off in the GUI, this used to insert the word IGNORE in
-# the label string.   Now it just skips the block.
-#
-# KLS 7/9/98
-# There used to be a set of toggles in the calced that allowed users
-# to remove them or keep them.  These toggles are gone and the bst
-# alone is in control.  So this sub is not really needed but I
-# didn't know how to get rid of it.  Therefore,  I just deleted 
-# the code that stripped out data sets.
-#
-sub basis {
-  local($tag, $oldtag, $gap, $gap2, $library, $remainder, $extraBasis);
-  local($writeBasis, $amomt, $line, $nelec, $ECPFlag);
-  $writeBasis = 1;
-  $oldtag = "";
-  $extraBasis = "";
-  $ECPFlag = 0;
-  while(<GBS>) {
-    if (/cd\s+basis/i) { $usesCDBasis = 1; }
-    if (/xc\s+basis/i) { $usesXCBasis = 1; }
-    if (/ecp/i) { $usesECPBasis = 1; }
-    $line = $_;
-#
-# Most of this code is designed to handle the situation that occurs when
-# BQX atoms are in the system (usually for a BSSE counterpoise correction
-# calculation)
-#
-    if ($usesBQAtoms == 1 && /^(\s*)(\S*)(\s*library)(.*)/i) {
-      $gap = $1;
-      $tag = ucfirst lc $2;
-      $library = $3;
-      $remainder = $4;
-      if ($writeBasis == 0 && $extraBasis ne "") {
-        if (defined($BQAtomsList{$oldtag}) && $ECPFlag == 0) {
-          print (NEWFILE $extraBasis);
-        }
-        $extraBasis = "";
-        $writeBasis = 1;
-      }
-      if (defined($BQAtomsList{$tag})) {
-        $extraBasis = $gap . "bq" . $tag . $library . " " . $tag . $remainder ."\n";
-      }
-    } elsif ($usesBQAtoms && /^(\s*)([a-z][a-z]?)(\s+)([a-z][a-z]?)\s*$/i) {
-      $writeBasis = 0;
-      $gap = $1;
-      $tag = ucfirst lc $2;
-      $gap2 = $3;
-      $amomt = $4;
-      if ($writeBasis == 0 && $extraBasis ne "" && $oldtag ne $tag) {
-        if (defined($BQAtomsList{$oldtag}) && $ECPFlag == 0) {
-          print (NEWFILE $extraBasis);
-        }
-        $ECPFlag = 0;
-        $extraBasis = "";
-      }
-      $extraBasis .= $gap . "bq" . $tag . $gap2 . $amomt . "\n";
-      $oldtag = $tag;
-    } elsif ($usesBQAtoms && /^(\s*)([a-z][a-z]?)(\s+nelec\s*\d*)/i) {
-      $ECPFlag = 1;
-      $writeBasis = 0;
-      $gap = $1;
-      $tag = ucfirst lc $2;
-      $nelec = $3;
-      if ($writeBasis == 0 && $extraBasis ne "") {
-        $extraBasis = "";
-      }
-      $extraBasis = $gap . "bq" . $tag . $nelec . "\n";
-      $oldtag = $tag;
-    } elsif ($writeBasis == 0 && !/end/i && !/basis/i && !/ecp/i) {
-      $extraBasis .= $line;
-    }
-    if (/end/i && $writeBasis == 0 && $extraBasis ne "") {
-      if (defined($BQAtomsList{$oldtag}) && $ECPFlag == 0) {
-        print (NEWFILE $extraBasis);
-      }
-      $ECPFlag = 0;
-      $extraBasis = "";
-    }
-    print (NEWFILE $line);
-    if ($writeBasis == 1 && $extraBasis ne "") {
-      print (NEWFILE $extraBasis);
-      $extraBasis = "";
-    }
-  }
-  $_ = "";
-}
-
-##############################################################################
-#
-#  Description:
-#      For MP or CC theory, insert frozen core line only if UseFrozenCores 
-#      is true
-#       
-############################################################################## 
-sub UseFrozenCoreValue {
-
-  my $result = "freeze core ";
-
-  if ($AbiDict{"ES.Theory.UseFrozenCores"} &&
-      $AbiDict{"ES.Theory.UseFrozenCores"} == 1) {
-    $result .= $AbiDict{"ES.Theory.CorrelOrb.FrozenCoreValue"};
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  $_ = "";
-  return $result;
-}
-
-##
-##  Multiplicity is now just a number signifying the number of open shells
-##
-sub Multiplicity {
-  if ( $AbiDict{"ChemSys.Multiplicity"} =~ /(\d+)/) {
-    $multiplicity = $1;
-    if ( $AbiDict{"Theory"} eq "UDFT" && $multiplicity == 1) {
-      $multiplicity .= "\n  odft";
-    }
-  } else {
-    $multiplicity = 1;
-  }
-  $_ = "";
-  return $multiplicity;
-}
-
-sub Nopen {
-  local($nopen);
-  $nopen = &Multiplicity - 1;
-  $_ = $nopen;
-  return $nopen;
-}
-
-##
-## SCF Gets Translated for DFT: RHF->dft, UHF->odft
-##
-sub SCF {
-  if ($AbiDict{"Category"} eq "DFT") {
-    if ($_[0] eq "RHF") {
-      return "dft";
-    } elsif ($_[0] eq "UHF") {
-      return "odft";
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } elsif ($AbiDict{"Category"} eq "SCF") {
-    if ($_[0] eq "RHF") {
-      return "rhf";
-    } elsif ($_[0] eq "ROHF") {
-      return "rohf";
-    } elsif ($_[0] eq "UHF") {
-      return "uhf";
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    # The template's dft block reaches here for every category (its
-    # ##SCF.ConvergenceIterations## retries as ##SCF##); MP/CC/NWPW decks
-    # must drop the line, not abort -- the block is removed afterwards.
-    &aiUnmatched(@_);
-    $_ = "";
-    return "";
-  }
-}
-##
-## InitialGuess Gets Translated: Core Hamiltonian->hcore,
-## NWChem Atomic Guess->atomic
-##
-sub InitialGuess {
-  local($result);
-  my $f = $AbiDict{"ES.Theory.SCF.OrbitalGuessFile"};
-  $f = "" unless defined($f);
-  if ($f ne "") {
-    # The staged movecs of an earlier calculation, read as is: same basis
-    # set only (a different one would need "project <basis> <file>").
-    $result = "input $f";
-  } elsif ($_[0] eq "Core Hamiltonian") {
-    $result = "hcore";
-  } elsif ($_[0] eq "NWChem Atomic Guess") {
-    $result = "atomic";
-  } else { 
-    $AbiDict{'InitialGuess'} = "";
-    $_ = "";
-    $result = "";
-  }
-  # A fixed output name lets the edml retain the vectors whatever the
-  # calculation is called; only the scf and dft blocks (not nwpw) use it.
-  $result .= " output nwchem.movecs"
-    if ($AbiDict{"Category"} eq "SCF" || $AbiDict{"Category"} eq "DFT");
-  $result =~ s/^ //;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Create directive for adding exchange and/or correlation functionals
-############################################################################## 
-sub ExchangeAndCorrelation {
-  my $result, $exchange, $correlation;
-##
-##
-  $exchange = $AbiDict{"ES.Theory.DFT.ExchangeFunctionals"};
-  if ($exchange eq "Becke88 (Gradient Corr.)") {
-    $result =  "becke88 ";
-  } elsif ($exchange eq "Perdew 1991 (Gradient Corr.)") {
-    $result =  "xperdew91 ";
-  } elsif ($exchange eq "PBE 1996 (Gradient Corr.)") {
-    $result =  "xpbe96 ";
-  } elsif ($exchange eq "Gill 1996 (Gradient Corr.)") {
-    $result =  "gill96 ";
-  } elsif ($exchange eq "Optimized Exchange (Gradient Corr.)") {
-    $result =  "optx ";
-  } elsif ($exchange eq "Modified Perdew-Wang 1991 (Gradient Corr.)") {
-    $result =  "mpw91 ";
-  } elsif ($exchange eq "Filatov-Thiel 1997 (Gradient Corr.)") {
-    $result =  "xft97 ";
-# start -- added by CAO
-  } elsif ($exchange eq "rPBE (Hybr.)") {
-    $result =  "rpbe ";
-  } elsif ($exchange eq "revPBE (Hybr.)") {
-    $result =  "revpbe ";
-  } elsif ($exchange eq "PW6B95 (Hybr.)") {
-    $result =  "xpw6b95 ";
-  } elsif ($exchange eq "PWB6k (Hybr.)") {
-    $result =  "xpwb6k ";
-  } elsif ($exchange eq "PKZB99 (Meta-GGA)") {
-    $result =  "xpkzb99 ";
-  } elsif ($exchange eq "TPSS03 (Meta-GGA)") {
-    $result =  "xtpss03 ";
-  } elsif ($exchange eq "M05 (Meta-GGA)") {
-    $result =  "xm05 ";
-  } elsif ($exchange eq "M05-2X (Meta-GGA)") {
-    $result =  "xm05-2x ";
-  } elsif ($exchange eq "VSXC (Meta-GGA)") {
-    $result =  "xvsxc ";
-  } elsif ($exchange eq "M06-L (Meta-GGA)") {
-    $result =  "xm06-L ";
-  } elsif ($exchange eq "M06-HF (Meta-GGA)") {
-    $result =  "xm06-hf ";
-  } elsif ($exchange eq "M06 (Meta-GGA)") {
-    $result =  "xm06 ";
-  } elsif ($exchange eq "M06-2X (Meta-GGA)") {
-    $result =  "xm06-2x ";
-# end -- added by CAO
-  } else {
-    $result =  "slater ";
-  }
-##
-# Add correlation functional if available
-##
-  $correlation = $AbiDict{"ES.Theory.DFT.CorrelationFunctionals"};
-  if ($correlation eq "VWN 1 (local)") {
-    $result .=  "vwn_1";
-  } elsif ($correlation eq "VWN 2 (local)") {
-    $result .=  "vwn_2";
-  } elsif ($correlation eq "VWN 3 (local)") {
-    $result .=  "vwn_3";
-  } elsif ($correlation eq "VWN 4 (local)") {
-    $result .=  "vwn_4";
-  } elsif ($correlation eq "VWN 1/RPA (local)") {
-    $result .=  "vwn_1_rpa";
-  } elsif ($correlation eq "Perdew 1981 (local)") {
-    $result .=  "perdew81";
-  } elsif ($correlation eq "Perdew-Wang 1991 (local)") {
-    $result .=  "pw91lda";
-  } elsif ($correlation eq "Perdew 1986 (Gradient Corr.)") {
-    $result .=  "perdew86";
-  } elsif ($correlation eq "Lee-Yang-Parr (Gradient Corr.)") {
-    $result .=  "lyp";
-  } elsif ($correlation eq "Perdew 1991 (Gradient Corr.)") {
-    $result .=  "perdew91";
-  } elsif ($correlation eq "PBE 1996 (Gradient Corr.)") {
-    $result .=  "cpbe96";
-  } elsif ($correlation eq "Filatov-Thiel 1997 (Gradient Corr.)") {
-    $result .=  "cft97 ";
-# start -- added by CAO  
-  } elsif ($correlation eq "OP (Gradient Corr.)") {
-    $result .=  "op";
-  } elsif ($correlation eq "PKZB99 (Meta-GGA)") {
-    $result .=  "cpkzb99";
-  } elsif ($correlation eq "TPSS03 (Meta-GGA)") {
-    $result .=  "ctpss03";
-  } elsif ($correlation eq "BC95 (Meta-GGA)") {
-    $result .=  "bc95";
-  } elsif ($correlation eq "PW6B95 (Meta-GGA)") {
-    $result .=  "cpw6b95";
-  } elsif ($correlation eq "PWB6K (Meta-GGA)") {
-    $result .=  "cpwb6k";
-  } elsif ($correlation eq "M05 (Meta-GGA)") {
-    $result .=  "cm05";
-  } elsif ($correlation eq "M05-2X (Meta-GGA)") {
-    $result .=  "cm05-2x";
-  } elsif ($correlation eq "VSXC (Meta-GGA)") {
-    $result .=  "cvsxc";
-  } elsif ($correlation eq "M06-L (Meta-GGA)") {
-    $result .=  "cm06-L";
-  } elsif ($correlation eq "M06-2X (Meta-GGA)") {
-    $result .=  "cm06-2x";
-  } elsif ($correlation eq "M06 (Meta-GGA)") {
-    $result .=  "cm06";
-  } elsif ($correlation eq "M06-HF (Meta-GGA)") {
-    $result .=  "cm06-hf"; 
-# end -- added by CAO  
-  } else {
-    $result .=  "vwn_5";
-  }
-##
-# If default functional, set $result = ""
-##
-  if ($result eq "slater vwn_5") {
-    $result = "";
-    $_ = "";
-  }
-##
-# combined functional rules out separate exchange and correlation
-##
-  if ( $AbiDict{"XCFunctionals"} && $AbiDict{"XCFunctionals"} ne "None") {
-    $_ = "";
-    $result =  "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Combined DFT exchange-correlation functional
-#       
-############################################################################## 
-
-# Edited by CAO using http://www.nwchem-sw.org/index.php/Special:AWCforum/st/id721/Are_these_definitions_correct_fo....html
-
-sub XCFunctionals {
-  my ($xcFun) = @_;
-  my ($result);
-
-  if ($xcFun eq "Becke Half and Half (hybrid)") {
-    $result = "beckehandh";
-  } elsif ($xcFun eq "Adiabatic Conn. (hybrid)") {
-    $result = "acm";
-  } elsif ($xcFun eq "B3LYP (hybrid)") {
-    $result = "b3lyp";
-  } elsif ($xcFun eq "HCTH (Gradient Corr.)") {
-    $result = "hcth";
-  } elsif ($xcFun eq "HCTH 120 (Gradient Corr.)") {
-    $result = "hcth120";
-  } elsif ($xcFun eq "HCTH 147 (Gradient Corr.)") {
-    #  Plain "hcth147" is deprecated and ABORTS the job in NWChem 7.x --
-    #  it insists on the @tz2p-parameterised form unless dft:use_hcth147
-    #  is set.  Verified against nwchem 7.2.3.
-    $result = "hcth147\@tz2p";
-  } elsif ($xcFun eq "HCTH 407 (Gradient Corr.)") {
-    $result = "hcth407";
-  } elsif ($xcFun eq "HCTHP 14 (Gradient Corr.)") {
-    $result = "hcth407";
-  } elsif ($xcFun eq "Becke 1997 (hybrid)") {
-    $result = "becke97";
-  } elsif ($xcFun eq "Becke 1997-1 (hybrid)") {
-    $result = "becke97-1";
-  } elsif ($xcFun eq "Becke 1997-2 (hybrid)") {
-    $result = "becke97-2";
-  } elsif ($xcFun eq "Becke 1997-GGA1 (Gradient Corr.)") {
-    $result = "becke97gga1";
-  } elsif ($xcFun eq "Becke 1998 (hybrid)") {
-    $result = "becke98";
-  } elsif ($xcFun eq "PBE0 (hybrid)") {
-    $result = "pbe0";
-  } elsif ($xcFun eq "Mod. Perdew-Wang 1K (hybrid)") {
-    $result = "mpw1k";
-  } elsif ($xcFun eq "BB1K (hybrid)") {
-    $result = "bb1k";
-  } elsif ($xcFun eq "Filatov-Thiel 1997 (Gradient Corr.)") {
-    $result = "ft97";
-# added by CAO -- start    
-  } elsif ($xcFun eq "Gaussian B3 (hybrid)") {
-    $result = "slater 0.8 becke88 nonlocal 0.72 HFexch 0.2";
-  } elsif ($xcFun eq "BP86 (GGA)" || $xcFun eq "BP86 (hybrid)") {
-    # nedtheory.py:721 offers "BP86 (GGA)"; this case only ever matched
-    # "BP86 (hybrid)", which no dialog has ever offered -- so selecting BP86
-    # for an NWChem DFT job matched nothing, &XCFunctionals returned "", the
-    # xc line was dropped, and the job silently ran on NWChem's default
-    # (slater vwn_5, i.e. LDA) rather than BP86. BP86 is a GGA, so the
-    # dialog's label is the correct one; the old string is kept as an
-    # alternative so any calculation saved under it still resolves, the same
-    # way the Gaussian-16 Mulliken Begin pattern was fixed (#80).
-    $result = "becke88 perdew86";
-  } elsif ($xcFun eq "X3LYP (hybrid)") {
-    $result = "vwn_1_rpa 0.129 lyp 0.871 hfexch 0.218 slater 0.782 becke88 nonlocal 0.542  xperdew91 nonlocal 0.167";
-  } elsif ($xcFun eq "B3PW91 (hybrid)") {
-    $result = "acm";
-  } elsif ($xcFun eq "B1LYP (hybrid)") {
-    $result = "becke88 0.75 HFexch 0.25 lyp ";
-  } elsif ($xcFun eq "CAM-B3LYP (range)") {
-    #  "cam" is a dft directive in its own right, NOT part of the xc line;
-    #  run together on one line NWChem fails with "xc_input: invalid
-    #  format" and the job dies.  The newline puts it on its own line.
-    $result = "xcamb88 1.00 lyp 0.81 vwn_5 0.19 hfexch 1.00\n  cam 0.33 cam_alpha 0.19 cam_beta 0.46";
-  } elsif ($xcFun eq "B3P86 (hybrid)") {
-    $result = "vwn_1_rpa 1.00 perdew86 0.81 HFexch 0.20 slater 0.80 becke88 nonlocal 0.72 ";
-  } elsif ($xcFun eq "mPW1PW91 (hybrid)") {
-    $result = "mpw91 0.75 HFexch 0.25 perdew91";
-  } elsif ($xcFun eq "mPW1PBE (hybrid)") {
-    $result = "mpw91 0.75 HFexch 0.25 cpbe96";
-  } elsif ($xcFun eq "mPW1LYP (hybrid)") {
-    $result = "mpw91 0.75 HFexch 0.25 lyp";
-  } elsif ($xcFun eq "mPW3PBE (hybrid)") {
-    $result = "cpbe96 0.81 HFexch 0.2 slater 0.8 mpw91 nonlocal 0.72";
-  } elsif ($xcFun eq "TPSSh (hybrid)") {
-    $result = "xctpssh";
-  } elsif ($xcFun eq "VSXC (hybrid)") {
-    $result = "vs98";
-  } elsif ($xcFun eq "BLYP (hybrid)") {
-    $result = "becke88 lyp";
-  } elsif ($xcFun eq "BOP (Gradient Corr.)") {
-    $result = "bop";
-  } elsif ($xcFun eq "PBE (GGA)") {
-    $result = "pbe96";
-  } elsif ($xcFun eq "PBEOP (Gradient Corr.)") {
-    $result = "pbeop";
-  } elsif ($xcFun eq "M05 (hybrid)") {
-    $result = "m05";
-  } elsif ($xcFun eq "M05-2X (hybrid)") {
-    $result = "m05-2x";
-  } elsif ($xcFun eq "M06 (hybrid)") {
-    $result = "m06";
-  } elsif ($xcFun eq "M06-HF (hybrid)") {
-    $result = "m06-hf";
-  } elsif ($xcFun eq "M06-2X (hybrid)") {
-    $result = "m06-2x";
-  } elsif ($xcFun eq "M06-L (hybrid)") {
-    $result = "m06-l";
-  } elsif ($xcFun eq "s12g (GGA)") {
-    $result = "s12g";
-  } elsif ($xcFun eq "CAM-s12g (range)") {
-    $result = "cam-s12g";
-   } elsif ($xcFun eq "s12h (hybrid)") {
-    $result = "s12h";
-  } elsif ($xcFun eq "CAM-s12h (range)") {
-    $result = "cam-s12h";
-   } elsif ($xcFun eq "OPBE (GGA)") {
-    $result = "vwn_5 optx cpbe96 nonlocal";
-   } elsif ($xcFun eq "SSB-D (GGA)") {
-    $result = "SSB-D";
-#  Modern functionals, each verified against the real NWChem 7.2 binary
-#  (water/STO-3G, "Total DFT energy" produced) rather than taken from the
-#  manual. Keep in lockstep with nedtheory.py's list -- a mismatch here
-#  produces an empty keyword, the xc line is dropped, and the job runs
-#  with NWChem's default functional instead of the one the user picked,
-#  silently.
-  } elsif ($xcFun eq "SCAN (Meta-GGA)") {
-    $result = "scan";
-  } elsif ($xcFun eq "r2SCAN (Meta-GGA)") {
-    $result = "r2scan";
-  } elsif ($xcFun eq "wB97X (range)") {
-    $result = "wb97x";
-  } elsif ($xcFun eq "M11 (range)") {
-    $result = "m11";
-  } elsif ($xcFun eq "MN15 (hybrid)") {
-    $result = "mn15";
-  } elsif ($xcFun eq "xTPSS03 (Meta-GGA)") {
-    $result = "xtpss03";
-  } elsif ($xcFun eq "HSE03 (range)") {
-    $result = "hse03";
-  } elsif ($xcFun eq "LC-wPBE (range)") {
-    #  Same "cam" split as CAM-B3LYP above; one line is a fatal
-    #  "xc_input: invalid format".
-    $result = "xwpbe 1.00 cpbe96 1.0 hfexch 1.00\n  cam 0.3 cam_alpha 0.00 cam_beta 1.00";
-#added by CAO  -- end
-  } elsif ($xcFun eq "None") {
-    $result = "";
-    $_ = "";
-  } elsif ($_[0] ne "") {
-    $result = $_[0];
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-    $_ = "";
-  }
-  return $result;
-}
-sub GridDensity {
-   my ($result)="";
-   if ($AbiDict{"ES.Theory.DFT.GridDensity"}) {
-     $value = $AbiDict{"ES.Theory.DFT.GridDensity"};
-     if ($value eq "Extra Coarse") {
-       $result = "xcoarse";
-     } elsif ($value eq "Coarse") {
-       $result = "coarse";
-     } elsif ($value eq "Fine") {
-       $result = "fine";
-     } elsif ($value eq "Extra Fine") {
-       $result = "xfine";
-     } else {
-       &aiUnmatched(@_);
-       $result = "";
-       $_ = "";
-     }
-   } else {
-     &aiUnmatched(@_);
-     $result = "";
-     $_ = "";
-   }
-   return $result;
-}
-
-sub GridPartition {
-   my ($result)="";
-   if ($AbiDict{"ES.Theory.DFT.GridPartition"}) {
-     $value = $AbiDict{"ES.Theory.DFT.GridPartition"};
-     if ($value eq "Becke") {
-       $result = "becke";
-     } elsif ($value eq "SSF") {
-       $result = "ssf";
-     } else {
-       &aiUnmatched(@_);
-       $result = "";
-       $_ = "";
-     }
-   } else {
-     &aiUnmatched(@_);
-     $result = "";
-     $_ = "";
-   }
-   return $result;
-}
-
-sub GridRadial {
-   my ($result)="";
-   if ($AbiDict{"ES.Theory.DFT.GridRadial"}) {
-     $value = $AbiDict{"ES.Theory.DFT.GridRadial"};
-     if ($value eq "Euler") {
-       $result = "euler";
-     } elsif ($value eq "Treutler") {
-       $result = "treutler";
-     } else {
-       &aiUnmatched(@_);
-       $result = "";
-       $_ = "";
-     }
-   } else {
-     &aiUnmatched(@_);
-     $result = "";
-     $_ = "";
-   }
-   return $result;
-}
-##
-## Unsigned Exponent
-##
-sub SCF_ConvergenceEnergy {
-  local($value, $digit);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"ConvergenceTolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      $digit = chop($value);
-      return ((10 * chop($value)) + $digit);
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    $digit = chop($value);
-    return ((10 * chop($value)) + $digit);
-  }
-}
-
-##
-## Unsigned Exponent
-##
-sub GeomOpt_ConvergenceEnergy {
-  local($value, $digit);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"ConvergenceTolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      $digit = chop($value);
-      return ((10 * chop($value)) + $digit);
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    $digit = chop($value);
-    return ((10 * chop($value)) + $digit);
-  }
-}
-
-##
-## Unsigned Exponent
-##
-sub SCF_ConvergenceDensity {
-  local($value, $digit);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"ConvergenceTolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      $digit = chop($value);
-      return ((10 * chop($value)) + $digit);
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    $digit = chop($value);
-    return ((10 * chop($value)) + $digit);
-  }
-}
-
-##
-## Unsigned Exponent
-##
-sub SCF_ConvergenceGradient {
-  local($value, $digit);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"ConvergenceTolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      $digit = chop($value);
-      return ((10 * chop($value)) + $digit);
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    $digit = chop($value);
-    return ((10 * chop($value)) + $digit);
-  }
-}
-
-##
-## Unsigned Exponent
-##
-sub GeomOpt_ConvergenceGradient {
-  local($value, $digit);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"ConvergenceTolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      $digit = chop($value);
-      return ((10 * chop($value)) + $digit);
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    $digit = chop($value);
-    return ((10 * chop($value)) + $digit);
-  }
-}
-
-##
-## NWChem Uses "nodiis" instead of "iscf" - Silly People
-##
-sub ConvergenceAlgorithm {
-  local($value, $digit);
-  if ($_[0] eq "Iterative SCF") {
-    return "nodiis";
-  } elsif ($_[0] eq "LMBFGS") {
-    # NWPW: nedtheory.py offers ["CG", "LMBFGS"] for the plane-wave
-    # category, but neither was handled here, so both fell through to ""
-    # and the ##SCF.ConvergenceAlgorithm## line inside nwch.tpl's nwpw
-    # block was silently deleted -- the minimizer choice never reached
-    # the deck at all (issue #89).
-    #
-    # Verified against real NWChem 7.2.3 (task pspw energy, water in an
-    # 8 Bohr cell): a bare "lmbfgs" in the nwpw block is accepted and
-    # takes effect, switching the banner from
-    #   ====== Grassmann conjugate gradient iteration ======
-    # to
-    #   ====== Grassmann lmbfgs iteration ======
-    return "lmbfgs";
-  } else {
-    # "CG" lands here deliberately: conjugate gradient is NWChem's own
-    # nwpw default, confirmed by the banner above for a deck with no
-    # minimizer keyword at all, so emitting nothing is correct and
-    # avoids depending on a keyword we don't need. (A bare "cg" is also
-    # accepted and gives the identical banner, if it ever needs to be
-    # explicit.)
-    $_ = "";
-    return "";
-  }
-}
-
-##
-## Unsigned Exponent - May Have to Get Value From ConvergenceTolerance Keyword
-##
-sub Tolerance_Energy {
-  local($value);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"Tolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      return $value;
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    return $value;
-  }
-}
-
-##
-## Unsigned Exponent - May Have to Get Value From ConvergenceTolerance Keyword
-##
-sub Tolerance_Gradient {
-  local($value);
-  if ($_[0] eq "") {   # No Specific Energy Value, Use Root Keyword
-    $value = $AbiDict{"Tolerance"};
-    if ($value ne "") {
-      $value = sprintf("%e", $value);
-      return $value;
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    $value = sprintf("%e", $_[0]);
-    return $value;
-  }
-}
-
-##
-## SearchFor Gets Translated: minimum->min, [high]transition->ts
-##
-sub SearchFor {
-  if ($_[0] eq "minimum") {
-    return "min";
-  } elsif ($_[0] ne "") {
-    return "ts";
-  } else {
-    &aiUnmatched(@_);
-    $_ = "";
-    return "";
-  }
-}
-
-###############################################################################
-## EVERYTHING BEYOND THIS POINT IS UTILITY SUBROUTINES
-###############################################################################
-## Check to make sure the specified input file is a valid dictionary file.
-#  Dispersion correction ------------------------------------------------
-#
-#  NWChem spells these as a numeric vdw model on the dft block's "disp"
-#  directive.  The numbers, and which functionals each model actually has
-#  parameters for, were established by running nwchem 7.2.3 over every
-#  functional this code offers -- NOT from the documentation:
-#
-#    disp vdw 1   Grimme D1     every functional
-#    disp vdw 2   Grimme D2     every functional  (also plain "disp")
-#    disp vdw 3   Grimme D3     22 of 52
-#    disp vdw 4   Grimme D3(BJ) 18 of 52
-#
-#  Asking for D3 or D3BJ with a functional that has no parameters for it is
-#  FATAL -- nwchem aborts rather than falling back -- so the combination is
-#  rejected up front by &verifyDispersion rather than being discovered an
-#  hour into a run.  Note also that the named forms ("disp grimme3") and a
-#  trailing "bj" are NOT accepted by this nwchem; only the vdw integers are.
-#  BEGIN, because this file's main routine runs at the TOP and these
-#  tables are defined near the bottom.  Perl executes file-scope
-#  statements in order, so a plain assignment here is not done yet
-#  when &verifyDispersion is called -- every choice looked unknown
-#  and NWChem dispersion could not be used at all.  BEGIN populates
-#  them at compile time, before any of the main flow runs.
-BEGIN {
-
-%dispersionModel = (
-  "None"          => "",
-  "Grimme D1"     => "vdw 1",
-  "Grimme D2"     => "vdw 2",
-  "Grimme D3"     => "vdw 3",
-  "Grimme D3(BJ)" => "vdw 4",
-);
-
-#  Functionals with D3 parameters in nwchem 7.2.3, by this dialog's name.
-%dispersionD3 = map { $_ => 1 } (
-  "B3LYP (hybrid)", "PBE0 (hybrid)", "BP86 (GGA)", "BP86 (hybrid)",
-  "TPSSh (hybrid)", "BLYP (hybrid)", "BOP (Gradient Corr.)", "PBE (GGA)",
-  "M05 (hybrid)", "M05-2X (hybrid)", "M06 (hybrid)", "M06-HF (hybrid)",
-  "M06-2X (hybrid)", "M06-L (hybrid)", "s12g (GGA)", "CAM-s12g (range)",
-  "s12h (hybrid)", "CAM-s12h (range)", "SSB-D (GGA)", "wB97X (range)",
-  "M11 (range)", "HSE03 (range)",
-);
-
-#  ... and with D3BJ parameters.  Not a subset of the above: HCTH 120, SCAN
-#  and r2SCAN have BJ parameters but no plain D3 ones, while the whole M05
-#  and M06 family is the other way round.
-%dispersionD3BJ = map { $_ => 1 } (
-  "B3LYP (hybrid)", "HCTH 120 (Gradient Corr.)", "PBE0 (hybrid)",
-  "BP86 (GGA)", "BP86 (hybrid)", "TPSSh (hybrid)", "BLYP (hybrid)",
-  "BOP (Gradient Corr.)", "PBE (GGA)", "M06-HF (hybrid)",
-  "CAM-s12g (range)", "CAM-s12h (range)", "SSB-D (GGA)",
-  "SCAN (Meta-GGA)", "r2SCAN (Meta-GGA)", "wB97X (range)", "M11 (range)",
-  "HSE03 (range)",
-);
-
-}
-
-#  Checked in the MAIN FLOW, before any generation starts.  A die() inside a
-#  ##token## resolver is swallowed by modifyInputFile's eval and would leave
-#  a quietly incomplete deck instead of reporting anything -- see the
-#  "template engine silently swallows die()" note in CLAUDE.md.
-sub verifyDispersion {
-  my $choice = $AbiDict{"ES.Theory.DFT.Dispersion"};
-  return unless ($choice && $choice ne "None");
-
-  unless (exists $dispersionModel{$choice}) {
-    die "Unknown dispersion correction \"$choice\".\n";
-  }
-
-  my $xcFun = $AbiDict{"ES.Theory.DFT.XCFunctionals"};
-  return unless ($xcFun && $xcFun ne "None");
-
-  if ($choice eq "Grimme D3" && !$dispersionD3{$xcFun}) {
-    die "NWChem has no Grimme D3 parameters for the $xcFun functional, "
-      . "and aborts rather than ignoring the request.\n"
-      . "Choose Grimme D1 or D2 (available for every functional), or a "
-      . "functional with D3 parameters.\n";
-  }
-  if ($choice eq "Grimme D3(BJ)" && !$dispersionD3BJ{$xcFun}) {
-    die "NWChem has no Grimme D3(BJ) parameters for the $xcFun functional, "
-      . "and aborts rather than ignoring the request.\n"
-      . "Choose Grimme D1 or D2 (available for every functional), or a "
-      . "functional with D3(BJ) parameters.\n";
-  }
-}
-
-
-sub DispersionCorrection {
-  my $choice = $AbiDict{"ES.Theory.DFT.Dispersion"};
-  $result = "";
-  if ($choice && exists $dispersionModel{$choice}
-      && $dispersionModel{$choice} ne "") {
-    $result = "disp " . $dispersionModel{$choice};
-  }
-  # The engine keeps the template line unless $_ is set, as the other
-  # resolvers do; without it the bare template tag stayed in the deck.
-  $_ = $result;
-  return $result;
-}
-
-
-sub verifyAbiFile {
-  if ($AbiFILE ne "") {
-    # print "Opening $AbiFILE as abichem dictionary file\n";
-    open(ABIDICT, $AbiFILE) || die "Sorry, Couldn't open parameter file!\n";
-    # check for correct version and program header !!!!!
-  }
-}
-
-## Check to make sure the specified input file is a valid geometry file.
-sub verifyFragFile {
-  local($hasBehavior);
-  $hasBehavior = 0;
-  if ($FragFILE ne "") {
-    # print "Opening $FragFILE as fragment file\n";
-    open(CHEMSYS, $FragFILE) || die "Sorry, Couldn't open geometry file!\n";
-    # check for correct version and program header !!!!!
-  }
-  while (<CHEMSYS>) {
-    if (/behavior/) {
-      $hasBehavior = 1;
-    }
-    if (/bq(\S+)/ && $hasBehavior == 1) {
-      $usesBQAtoms = 1;
-    }
-  }
-  seek(CHEMSYS,0,0); # rewind
-}
-
-## Check to make sure the specified input file is a valid constraint file.
-sub verifyESPFile {
-  if ($EspFILE ne "") {
-    # print "Opening $EspFILE as esp file\n";
-    open(ESPCNST, $EspFILE);
-    # check for correct version and program header !!!!!
-  }
-}
-
-## Check to make sure the specified input file is a valid constraint file.
-sub verifyCnstrntFile {
-  if ($CnstrntFILE ne "") {
-    # print "Opening $CnstrntFILE as constraint file\n";
-    open(GEOCNST, $CnstrntFILE);
-    # check for correct version and program header !!!!!
-  }
-}
-
-## Check to make sure the specified input file is a valid basis set file.
-sub verifyGBSFile {
-  if ($BasisFILE ne "") {
-    # print "Opening $BasisFile as gaussian basis set file\n";
-    open(GBS, $BasisFILE) || die "Sorry, Couldn't open basis set file!\n";
-    # check for correct version and program header !!!!!
-  }
-}
-
-## Close input file and exit nicely.
-sub cleanup {
-  close(NEWFILE);
-  # Close the source before replacing it; the copy overwrites existing targets
-  # reliably across platforms, and failures must not leave the template in place.
-  close(TEMPLATE);
-  require File::Copy;
-  File::Copy::copy("tmpfile", $inputFile)
-      or die "Input generator error: Could not write generated input $inputFile: $!\n";
-  unlink("tmpfile")
-      or die "Input generator error: Could not remove temporary input tmpfile: $!\n";
-  unlink("tmpfile2");
-  close(ABIDICT);
-  close(CHEMSYS);
-  close(GBS);
-  exit(0);
-}
-
-## Read in the dictionary of AbiChem values from the input file.
-##    Start by reading simple key, value pairs (: separated)
-sub readDict {
-  while(<ABIDICT>) {
-    $_ =~ s/\s*!.*$//;
-    if (/:/) {
-      ($key, $value) = split(/:/);
-      $key =~ s/^\s*//;
-      $key =~ s/\s*$//;
-      $value =~ s/^\s*//;
-      $value =~ s/\s*$//;
-      # Here we do successive refinements of the tag just found
-      # Starting with the full name we keep stripping off ^[^.]*.
-      #  until we find a match or we've emptied the string
-      $tagkey = $key;
-      while ($tagkey  ne "") {
-        # Handle special continuation lines here !!!!!
-        $AbiDict{$tagkey} = $value;
-        $tagkey =~ s/^[^\.]*//;
-        $tagkey =~ s/^\.//;
-      }
-    }
-  }
-}
-
-## Read the MVM format fragment into internal perl structures
-sub readChemSys {
-  local($tag);
-  local($symbols) = 0;
-  local($index, $junk);
-
-  $chemsys_atoms = 0;
-  $useAtomMass = 0;
-  $useAtomBehavior = 0;
-  $useAtomCharge = 0;
-  $useLatticeVectors = 0;
-  $_ = <CHEMSYS>;
-  while (<CHEMSYS>) {
-    if (/^num_atoms:/) {
-      ($junk, $chemsys_atoms) = split;
-    } elsif (/^title:/) {
-      ($chemsys_name = $_) =~ s/^title:\s*//;
-      chomp($chemsys_name);
-    } elsif (/^atom_info:/) {
-      $symbols = /symbol/;
-    } elsif (/^atom_list:/) {
-      if ($symbols) {
-        for ($index = 0; $index < $chemsys_atoms; $index++) {
-          $_ = <CHEMSYS>;
-          ($tags{$index},
-           $coords{$index,0},$coords{$index,1},$coords{$index,2}) = split;
-          $suffixHack{$index} = "";
-        }
-      } else {
-        for ($index = 0; $index < $atomCount; $index++) {
-          $_ = <CHEMSYS>;
-          ($tags{$index},
-           $coords{$index,0},$coords{$index,1},$coords{$index,2}) = split;
-           $tags{$index} = $number_to_symbol{$tag{$index}};
-          $suffixHack{$index} = "";
-        }
-      }
-    } elsif (/^suffix_list:/) {
-      for ($index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($suffixHack{$index}) = split;
-      }
-    } elsif (/^atom_mass_list:/) {
-      $useAtomMass = 1;
-      for ($index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($atomMass{$index}) = split;
-      }
-    } elsif (/^atom_behavior_list:/) {
-      $useAtomBehavior = 1;
-      for ($index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($atomBehavior{$index}) = split;
-      }
-    } elsif (/^attr_list:/) {
-      @attributes = ();
-      $useAtomCharge = 1;
-      for ($index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-         @attributes = split;
-        ($atomCharge{$index}) = $attributes[0];
-      }
-    } elsif (/^lattice_vectors:/) {
-      $useLatticeVectors = 1;
-      for ($index = 0; $index < 3; $index++) {
-        $_ = <CHEMSYS>;
-        ($latvec{$index,0},$latvec{$index,1},$latvec{$index,2}) = split;
-      }
-    }
-  }
-}
-
-## Read ESP constraint file
-sub readESPFile {
-  local($newline, $type, $charge, $tgroup, $i, $tval);
-  local(@group1, @group2);
-  local ($saveType);
-  @esp_constraints = ();
-
-  while (<ESPCNST>) {
-    if (/<Constraint>/) {
-      $newline = "";
-      @group1 = ();
-      @group2 = ();
-      $annotation = "";
-      while (<ESPCNST>) {
-        if (/<\/Constraint>/) {
-          last;
-        }
-        if (/^\s*<Type>(.*)<\/Type>\s*$/) {
-          $saveType = $1;
-          if ($1 =~ /All charge equal/) {
-            $type = "  constrain equal";
-          } elsif ($1 =~ /Fix atom charge/) {
-            $type = "  constrain";
-          } elsif ($1 =~ /Total charge fixed/) {
-            $type = "  constrain";
-          } elsif ($1 =~ /Constrain group1 to group2/) {
-            $type = "  constrain group";
-            $charge = "";
-          } elsif ($1 =~ /Constrain Methyl group/) {
-            $type = "  constrain xhn";
-            $charge = "";
-          } elsif ($1 =~ /Constrain special \(Methyl type\)/) {
-            $type = "  constrain xhn";
-            $charge = "";
-          }
-        }
-        if (/^\s*<Charge>(.*)<\/Charge>\s*$/) {
-          $charge = $1;
-        }
-        if (/^\s*<Group1>(.*)<\/Group1>\s*$/) {
-          $tgroup = $1;
-          @group1 = split(/ +/,$tgroup);
-        }
-        if (/^\s*<Group2>(.*)<\/Group2>\s*$/) {
-          $tgroup = $1;
-          @group2 = split(/ +/,$tgroup);
-        }
-        if (/^\s*<Annotation>(.*)<\/Annotation>\s*$/) {
-          $annotation = $1;
-        }
-      }
-      if ($type ne "  constrain group") {
-        $newline = "$type";
-        if ($type eq "  constrain") {
-          $newline .= " $charge";
-        }
-        if ($saveType =~ /Total charge fixed/) {
-          if (@group1 > 0) {
-            $amin = $group1[0];
-            $amax = $group1[0];
-            for ($i=0; $i<@group1; $i++) {
-              if ($group1[$i] < $amin) {
-                $amin = $group1[$i];
-              }
-              if ($group1[$i] > $amax) {
-                $amax = $group1[$i];
-              }
-            }
-            $amin++;
-            $amax++;
-            $newline .= " $amin through $amax";
-          }
-        } else {
-          for ($i = 0; $i<@group1; $i++) {
-            $tval = $group1[$i] + 1;
-            $newline .= " $tval";
-          }
-        }
-        if ($type ne "  constrain") {
-          for ($i = 0; $i<@group2; $i++) {
-            $tval = $group2[$i] + 1;
-            $newline .= " $tval";
-          }
-        }
-      } else {
-        $newline = "$type";
-        if (@group1 > 0) {
-          $amin = $group1[0];
-          $amax = $group1[0];
-          for ($i=0; $i<@group1; $i++) {
-            if ($group1[$i] < $amin) {
-              $amin = $group1[$i];
-            }
-            if ($group1[$i] > $amax) {
-              $amax = $group1[$i];
-            }
-          }
-          $amin++;
-          $amax++;
-        }
-        $newline .= " $amin $amax";
-        $newline .= " to";
-        if (@group2 > 0) {
-          $amin = $group2[0];
-          $amax = $group2[0];
-          for ($i=0; $i<@group2; $i++) {
-            if ($group2[$i] < $amin) {
-              $amin = $group2[$i];
-            }
-            if ($group2[$i] > $amax) {
-              $amax = $group2[$i];
-            }
-          }
-          $amin++;
-          $amax++;
-        }
-        $newline .= " $amin $amax";
-      }
-      if ($annotation ne "") {
-        $newline .= "      # $annotation";
-      }
-      $newline .= "\n";
-      push(@esp_constraints, $newline);
-    }
-  }
-}
-
-## Read geometry constraint/restraint file
-sub readCnstrntFile {
-  local($newline, $type, $value, $tgroup, $i);
-  local($forceConstant);
-  local(@group);
-  @fixed_atoms = ();
-  @geo_constraints = ();
-  @geo_restraints = ();
-
-  while (<GEOCNST>) {
-    if (/<Constraint/i) {
-      if (/Type\s*\=\s*\"\s*(\S*)\s*\"\s*>/i) {
-        $type = lc $1;
-      } else {
-        &aiUnmatched(@_);
-        $type = "";
-      }
-      $newline = "";
-      @group = ();
-      while (<GEOCNST>) {
-        if (/<\/Constraint>/i) {
-          last;
-        }
-        if (/^\s*<Value>(.*)<\/Value>\s*$/i) {
-          $value = $1;
-        }
-        if (/^\s*<Group>(.*)<\/Group>\s*$/i) {
-          $tgroup = $1;
-          @group = split(/ +/,$tgroup);
-        }
-      }
-      if ($type eq "bond") {
-        $newline = "    bond";
-      } elsif ($type eq "angle") {
-        $newline = "    angle";
-      } elsif ($type eq "torsion") {
-        $newline = "    torsion";
-      } elsif ($type eq "fixed") {
-         push(@fixed_atoms,@group);
-      }
-      if ($type ne "fixed") {
-        for ($i=0; $i<@group; $i++) {
-          $itmp = $group[$i] + 1;
-          $newline .= " $itmp";
-        }
-        $newline .= " $value constant\n";
-        push(@geo_zcoords, $newline);
-      }
-    } elsif (/<Restraint/i) {
-      if (/Type\s*\=\s*\"\s*(\S*)\s*\"\s*>/i) {
-        $type = lc $1;
-      } else {
-        &aiUnmatched(@_);
-        $type = "";
-      }
-      $newline = "";
-      @group = ();
-      while (<GEOCNST>) {
-        if (/<\/Restraint>/i) {
-          last;
-        }
-        if (/^\s*<Value>(.*)<\/Value>\s*$/i) {
-          $value = $1 * 1.889725989;
-        }
-        if (/^\s*<ForceConstant>(.*)<\/ForceConstant>\s*$/i) {
-          $forceConstant = $1;
-        }
-        if (/^\s*<Group>(.*)<\/Group>\s*$/i) {
-          $tgroup = $1;
-          @group = split(/ +/,$tgroup);
-        }
-      }
-      if ($type eq "bond") {
-        $newline = "  spring bond";
-      }
-      for ($i=0; $i<@group; $i++) {
-        $itmp = $group[$i] + 1;
-        $newline .= " $itmp";
-      }
-      $newline .= " $forceConstant $value\n";
-      push(@geo_restraints, $newline);
-    }
-  }
-  if (@fixed_atoms > 0) {
-    $ifix = (@fixed_atoms - @fixed_atoms%10)/10;
-    if (@fixed_atoms%10 > 0) {
-      $ifix++;
-    }
-    $icnt = 0;
-    for ($i=0; $i<$ifix; $i++) {
-      $plus10 = $icnt + 10;
-      $newline = "  fix atom";
-      while ($icnt < @fixed_atoms && $icnt < $plus10) {
-         $itmp = $fixed_atoms[$icnt] + 1;
-         $newline .= " $itmp";
-         $icnt++;
-      }
-      $newline .= "\n";
-      push(@geo_constraints, $newline);
-    } 
-  }
-}
-
-## the following has been replaced by including pertab.pl
-##
-## Load periodic table information from reference .tbl format
-# sub loadPT {
-#   $pt_tbl_file = $ENV{'ECCE_HOME'} . "/data/client/config/PeriodicTable";
-#   open(PT, $pt_tbl_file) || die "Sorry, Couldn't open specified file!\n";
-#   while (<PT>) {
-#     last if /\s*X/;
-#   }
-#   $count = 1;
-#   while (<PT>) {
-#     s/^\s*//;
-#     ($atom_symbol, $atom_name) = split;
-#     $symbol_to_name{$atom_symbol} = $atom_name;
-#     $name_to_symbol{$atom_name} = $atom_symbol;
-#     $symbol_to_number{$atom_symbol} = $count;
-#     $count++
-#       }
-# }
-
-## remove irrelevant sections from generated file
-## this is for NWChem only
-sub removeUnusedSections {
-  my $category = $AbiDict{"Category"};
-  my %toRemove;
-
-  $toRemove{"scf"} = 1  if ( $category eq "DFT" );
-  $toRemove{"dft"} = 1  unless ( $category eq "DFT" );
-  $toRemove{"mp2"} = 1  unless ( $category eq "MP" );
-  $toRemove{"ccsd"} = 1 unless ( $category eq "CC" && !&UsesTCE );
-  $toRemove{"tce"} = 1  unless ( &UsesTCE );
-  # Start Eric Bylaska's planewave module integration
-  $toRemove{"scf"} = 1  if ( $category eq "NWPW" );
-  $toRemove{"nwpw"} = 1 unless ( $category eq "NWPW" );
-  # End Eric Bylaska's planewave module integration
-
-#  print "remove the headers: \@toRemove\n";
-
-  close(NEWFILE);
-  rename("tmpfile", "tmpfile2");
-  open(NEWFILE2,"tmpfile2");
-  open(NEWFILE,">tmpfile");
-
-  my @field;
-  while (<NEWFILE2>) {
-    @field = split;
-    # Only a block header (column 0): the method line inside the tce block
-    # is itself a bare "ccsd" and would otherwise start a removal there.
-    if ( /^\S/ && $toRemove{$field[0]} == 1 ) {  # skip this line and until end
-      while (<NEWFILE2>) { last if /end/; }
-      $_ = <NEWFILE2>;
-    }
-    print NEWFILE "$_";
-  }
-  close NEWFILE2;
-}
-
-##
-## The four "Use..." checkboxes in nedtheory.py's plane-wave panel had no
-## effect whatsoever: nothing anywhere read them, while the values beside
-## them were written into the deck unconditionally (issue #89). These
-## resolvers honour them, so ticking a box means "send this value" and
-## unticking means "leave it out and let NWChem choose".
-##
-## Measured against real NWChem 7.2.3 (task pspw energy, water in an
-## 8 Bohr cell) before wiring this up, because omitting a value is only
-## safe if you know what NWChem does instead:
-##
-##   cutoff 30.0  ->  ramps 10/20/30 Ry,    E = -17.07747182 Ha
-##   omitted      ->  ramps 12.5/25/37.5/50 Ry, E = -17.09002982 Ha
-##
-## i.e. NWChem's own default is MORE converged than the 30.0 the dialog
-## has always sent, and the difference is 0.0126 Ha (~7.9 kcal/mol) with
-## roughly double the plane waves. That is far too big to change silently
-## under existing users, which is why UseCutoff defaults to TICKED in
-## nedtheory.py -- today's behaviour is preserved exactly and the box
-## becomes a working opt-out rather than a behaviour change.
-##
-## ewald_rcut 0.0 and ewald_ncut 1, by contrast, are exact no-ops:
-## NWChem reports "cut radius= 2.55 and 1" whether they are present or
-## absent, and the total energy is identical to the bit. So those boxes
-## default to unticked -- omitting them is bit-identical, and it stops
-## the deck carrying a meaningless "ewald_rcut 0.0" line.
-##
-sub NWPW_Cutoff {
-  my ($value) = @_;
-  if ($AbiDict{"NWPW.UseCutoff"} ne "1") {
-    $_ = "";            # drop the whole "cutoff ##...##" line
-    return "";
-  }
-  return $value;
-}
-
-sub NWPW_EwaldRcut {
-  my ($value) = @_;
-  if ($AbiDict{"NWPW.UseRcut"} ne "1") {
-    $_ = "";
-    return "";
-  }
-  return $value;
-}
-
-sub NWPW_EwaldNcut {
-  my ($value) = @_;
-  if ($AbiDict{"NWPW.UseNcut"} ne "1") {
-    $_ = "";
-    return "";
-  }
-  return $value;
-}
-
-sub NWPWDimensions2 {
-  local($value);
-
-  # Gated like the three above: unticked means let NWChem pick its own
-  # processor grid, which is what the -1 -1 placeholder meant anyway.
-  if ($AbiDict{"NWPW.UseNpDimensions"} ne "1") {
-    $_ = "";
-    return "";
-  }
-
-  $dimrows = $AbiDict{"NWPW.NpDimensionsRows"};
-  $dimcols = $AbiDict{"NWPW.NpDimensionsCols"};
-  if ($dimrows eq "" or $dimrows eq "0") {
-    $dimrows = "-1";
-  }
-  if ($dimcols eq "" or $dimcols eq "0") {
-    $dimcols = "-1";
-  }
-  $value   = "np_dimensions ".$dimrows."  ".$dimcols;
-
-  return $value
-}
-
-sub NWPWTolerances2 {
-  local($value);
-
-  $thresh1 = $AbiDict{"NWPW.ConvergenceEnergy.Value"};
-  $thresh2 = $AbiDict{"NWPW.ConvergenceDensity.Value"};
-  if ($thresh1 eq "") {
-    $thresh1 = "1e-7";
-  }
-  if ($thresh2 eq "") {
-    $thresh2 = "1e-7";
-  }
-  $value   = "tolerances ".$thresh1."  ".$thresh2;
-
-  return $value
-}
-
-sub NWPWSimulationCell {
-  local($value);
-
-  if (($AbiDict{"NWPW.CellType"} eq  "LatticeVectors") or
-      ($AbiDict{"NWPW.CellType"} eq  "Lattice")        or
-      ($AbiDict{"NWPW.CellType"} eq  "SC")             or
-      ($AbiDict{"NWPW.CellType"} eq  "BCC")            or
-      ($AbiDict{"NWPW.CellType"} eq  "FCC")            or
-      ($AbiDict{"NWPW.CellBoundary"} eq "aperiodic")) {
-    $value  = "simulation_cell\n";
-
-    if ($AbiDict{"NWPW.CellBoundary"} eq "aperiodic"){
-      $value  .= "     boundary_conditions aperiodic\n";
-    }
-
-    if ($AbiDict{"NWPW.CellType"} eq "LatticeVectors") {
-      $value  .= "     lattice_vectors\n";
-
-      $x = $AbiDict{"NWPW.a1x"}; if ($x eq "") {$x=20.0;}
-      $y = $AbiDict{"NWPW.a1y"}; if ($y eq "") {$y= 0.0;}
-      $z = $AbiDict{"NWPW.a1z"}; if ($z eq "") {$z= 0.0;}
-      $value .= sprintf("      %e %e %e\n", $x,$y,$z);
-      $x = $AbiDict{"NWPW.a2x"}; if ($x eq "") {$x= 0.0;}
-      $y = $AbiDict{"NWPW.a2y"}; if ($y eq "") {$y=20.0;}
-      $z = $AbiDict{"NWPW.a2z"}; if ($z eq "") {$z= 0.0;}
-      $value .= sprintf("      %e %e %e\n", $x,$y,$z);
-      $x = $AbiDict{"NWPW.a3x"}; if ($x eq "") {$x= 0.0;}
-      $y = $AbiDict{"NWPW.a3y"}; if ($y eq "") {$y= 0.0;}
-      $z = $AbiDict{"NWPW.a3z"}; if ($z eq "") {$z=20.0;}
-      $value .= sprintf("      %e %e %e\n", $x,$y,$z);
-    }
-    if ($AbiDict{"NWPW.CellType"} eq "SC") {
-      $x = $AbiDict{"NWPW.CellL"}; if ($x eq "") {$x=20.0;}
-      $value .= sprintf("     SC %e\n", $x);
-    }
-    if ($AbiDict{"NWPW.CellType"} eq "FCC") {
-      $x = $AbiDict{"NWPW.CellL"}; if ($x eq "") {$x=20.0;}
-      $value .= sprintf("     FCC %e\n", $x);
-    }
-    if ($AbiDict{"NWPW.CellType"} eq "BCC") {
-      $x = $AbiDict{"NWPW.CellL"}; if ($x eq "") {$x=20.0;}
-      $value .= sprintf("     BCC %e\n", $x);
-    }
-
-    $value .= "  end";
-  }
-
-  return $value
-}
-
-sub NWPW_CPMD {
-  local($value);
-
-  if ($AbiDict{"RunType"} eq  "Car-Parrinello") {
-    $value  = "car-parrinello\n";
-
-    if ($AbiDict{"CPMD.Algorithm"} eq  "Constant Temperature") {
-      $x1 = $AbiDict{"CPMD.electronPeriod"};
-      if ($x1 eq "") { $x1 = 1000.0; }
-      $y1 = $AbiDict{"CPMD.electronTemperature"};
-      if ($y1 eq "") { $y1 = 298.15; }
-      $x2 = $AbiDict{"CPMD.ionPeriod"};
-      if ($x2 eq "") { $x2 = 1000.0; }
-      $y2 = $AbiDict{"CPMD.ionTemperature"};
-      if ($y2 eq "") { $y2 = 298.15; }
-      $value .= sprintf("    nose-hoover %e %e %e %e\n", $x1,$y1,$x2,$y2);
-    }
-    if ($AbiDict{"CPMD.TimeStep"}) {
-      $x1 = $AbiDict{"CPMD.TimeStep"};
-      $value .= sprintf("    time_step %e\n", $x1);
-    }
-    if ($AbiDict{"CPMD.FakeMass"}) {
-      $x1 = $AbiDict{"CPMD.FakeMass"};
-      $value .= sprintf("    fake_mass %e\n", $x1);
-    }
-    $x1 = $AbiDict{"CPMD.InnerIterations"};
-    if ($x1 eq "") { $x1 = 10; }
-    $y1 = $AbiDict{"CPMD.OuterIterations"};
-    if ($y1 eq "") { $y1 = 100; }
-    $value .= sprintf("    loop %d %d\n", $x1,$y1);
-    if (($AbiDict{"CPMD.electronscaling"}) or ($AbiDict{"CPMD.ionscaling"})) {
-      $x1 = $AbiDict{"CPMD.electronscaling"};
-      if ($x1 eq "") { $x1 = 1.0; }
-      $y1 = $AbiDict{"CPMD.ionscaling"};
-      if ($y1 eq "") { $y1 = 1.0; }
-      $value .= sprintf("    scaling %e %e\n", $x1,$y1);
-    }
-
-    $value  .= "  end";
-    if ($AbiDict{"CPMD.Rotation"}) {
-      $value  .= "\n  rotation off";
-    }
-    if (!($AbiDict{"CPMD.Translation"})) {
-      $value  .= "\n  translation off";
-    }
-  }
-
-  return $value
-}
-
-## Debugging Aid for dumping out the dictionary we just read
-sub dumpData {
-  foreach $key (sort keys %AbiDict) {
-    print "\"$key\" = \"$AbiDict{$key}\"\n";
-  }
-  print "$chemsys_name\n";
-  print "$chemsys_atoms\n";
-  for ($index = 0; $index < $chemsys_atoms; $index++) {
-    print "$tags{$index}$suffixHack{$index} $coords{$index,0} $coords{$index,1} $coords{$index,2}";
-    print "\n";
-  }
-}
-
-sub usage {
-  print "Usage: ai.nwchem calc.param calc.frag calc.esp calc.basis template\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
-
-sub handle_options {
-  &usage && exit if ( $opt_h || $opt_help );
-  $revision = '$Revision: 23010 $';
-  $revision =~ (s/\$//g);
-  print "$revision\n" if ( $opt_v );
-  exit if ( $opt_v );
-  $AbiFILE = "";
-  $FragFILE = "";
-  $BasisFILE = "";
-  $EspFILE = "";
-  $CnstrntFILE = "";
-  $TplFILE = "";
-  $AbiFILE = "$opt_n\.param" if ( $opt_p );
-  $FragFILE = "$opt_n\.frag" if ( $opt_f );
-  $BasisFILE = "$opt_n\.basis" if ( $opt_b );
-  $EspFILE = "$opt_n\.esp" if ( $opt_q );
-  $CnstrntFILE = "$opt_n\.con" if ( $opt_c );
-  $TplFILE = $opt_t;
-}
-
+#!/usr/bin/env python3
+# FILENAME: ai.nwchem
+# SYNTAX: ai.nwchem -p -f -q -b -t template -c -n basename
+# Take an AbiChem dictionary and produce an NWChem input file. The template
+# is overwritten. Dictionary strings, coordinates and user blocks stay bytes.
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+
+from ai_common import Generator, GeneratorError, main, numeric, scalar
+from xtb_parse import options
+
+
+def truth(value):
+    return value not in (b'', b'0', 0, None)
+
+
+def lines(data):
+    # splitlines treats form feed and other byte controls as line boundaries.
+    return data.split(b'\n')[:-1] if data.endswith(b'\n') else data.split(b'\n')
+
+
+def records(data):
+    parts = data.split(b'\n')
+    return [part + b'\n' for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+
+
+def split(value):
+    return value.split()
+
+
+class NWChem(Generator):
+    def __init__(self):
+        super().__init__('nwchem')
+        self.usesCDBasis = self.usesXCBasis = self.usesECPBasis = False
+        self.usesBQAtoms = False
+        self.bq = set()
+        self.geo_constraints, self.geo_zcoords, self.geo_restraints = [], [], []
+        self.esp_constraints = []
+        self.mass, self.behavior, self.charge, self.suffix = [], [], [], []
+        self.chemsys_name = b''
+        self.gbs = iter(())
+
+    def setline(self, result):
+        self.line = result
+        return result
+
+    def unmatched(self, name, args):
+        value = args[0] if args else b'(no argument)'
+        self.debug(b"  !! &" + name.encode() + b" has no case for '" + value +
+                   b"' -- returning empty. If that value came from a dialog, the dialog and this script disagree and the setting will be missing from the input.")
+
+    def empty(self, name, args):
+        self.unmatched(name, args)
+        return self.setline(b'')
+
+    def UsesTCE(self, *args):
+        return self.value('Category') == b'CC' and re.search(rb'^(U|RO)', self.value('Theory')) is not None
+
+    def TCEMethod(self, *args):
+        return self.setline((b'ccsd(t)' if b'(T)' in self.value('Theory') else b'ccsd') if self.UsesTCE() else b'')
+
+    def NWTheoryKey(self, *args):
+        category, theory = self.value('Category'), self.value('Theory')
+        if category == b'NWPW':
+            return b'band' if theory == b'BAND' else b'pspw'
+        if category == b'MP':
+            return b'direct_mp2' if self.value('ES.Theory.MP.Direct') == b'direct' else b'mp2'
+        if category == b'CC':
+            return b'tce' if self.UsesTCE() else (b'ccsd(t)' if b'CCSD(T)' in theory else (b'ccsd+t(ccsd)' if b'CCSDPT' in theory else b'ccsd'))
+        return {b'DFT': b'dft', b'SCF': b'scf', b'RISCF': b'riscf', b'RIMP': b'rimp2'}.get(category)
+
+    def RunType(self, value=None):
+        if value is None:
+            self.unmatched('RunType', ())
+            return b''
+        if value in (b'Geometry', b'GeoVib'):
+            return b'saddle' if self.value('GeomOpt.SearchFor') == b'Transition State' else b'optimize'
+        result = {b'Energy': b'energy', b'Gradient': b'gradient', b'Vibration': b'freq', b'Property': b'property', b'ESP': b'esp', b'Car-Parrinello': b'car-parrinello'}.get(value)
+        if result is None:
+            self.unmatched('RunType', (value,))
+        return result or b''
+
+    # Numerical gradients and Hessians need a separate energy task.
+    def Tasks(self, *args):
+        runtype = self.value('RunType')
+        rt, theory = self.RunType(self.d.get(b'RunType')), self.NWTheoryKey() or b''
+        result = b''
+        if (b'gradient' in rt and b'ccsd' in theory or b'gradient' in rt and b'numerical' in rt or b'freq' in rt and not re.search(rb'ccsd|tce', theory) or b'property' in rt or b'esp' in rt):
+            result += b'task ' + theory + b' energy\n'
+        if truth(self.value('ES.Runtype.CPMD.Restart')):
+            result += b'task ' + theory + b' energy\n'
+        if b'esp' not in rt:
+            result += b'task ' + theory + b' ' + rt
+            if runtype == b'GeoVib':
+                result += b'\ntask ' + theory + b' freq'
+                if self.usesECPBasis or self.usesCDBasis or self.usesXCBasis or self.value('Theory') == b'UDFT':
+                    result += b' numerical'
+            elif rt in (b'optimize', b'saddle') and theory in (b'scf', b'dft'):
+                # MO vectors are printed only on the first SCF/DFT call.
+                # Reopen the block after optimization to print final orbitals.
+                # A gradient task keeps TEVEC and GEOMTRACE growing together;
+                # energy alone stays silent. GeoVib's freq already reprints.
+                # MP2/CCSD/NWPW remain unverified here.
+                result += b'\n' + theory + b'\nend\ntask ' + theory + b' gradient'
+        else:
+            result += b'task ' + rt
+        # Fit the density of the preceding task, after the final geometry.
+        if self.value('ES.Theory.NWChem.ESPCharges') == b'1' and runtype != b'ESP' and theory in (b'scf', b'dft'):
+            result += b'\ntask esp'
+        return result
+
+    def Charge(self, *args):
+        return self.setline((b'qcharge ' if self.behavior and not self.usesBQAtoms else b'charge ') + self.value('Charge'))
+
+    def SCFTheory(self, *args):
+        theory = self.value('Theory')
+        if self.value('Category') == b'SCF':
+            return self.setline(theory)
+        for prefix, keyword in ((b'RO', b'rohf'), (b'R', b'rhf'), (b'U', b'uhf')):
+            if theory.startswith(prefix):
+                return self.setline(keyword)
+        return self.empty('SCFTheory', args)
+
+    # A zero final level implies Newton-Raphson convergence.
+    def SCFLevel(self, *args):
+        a, b, cross = (self.value(k) for k in ('LevelShiftSize', 'NewLevelShiftSize', 'NewLevelShiftCrossover'))
+        if not truth(a):
+            return self.empty('SCFLevel', args)
+        if truth(cross) and not truth(b):
+            b = b'0'
+        return self.setline(b'level pcg ' + a + b' ' + cross + b' ' + b)
+
+    # Preconditioned conjugate gradient disables Newton-Raphson for SCF.
+    def NRSwitch(self, *args):
+        return self.setline(b'nr 0' if self.value('Category') != b'DFT' and self.value('ES.Theory.SCF.ConvergenceAlgorithm') == b'Conjugate Gradient' else b'')
+
+    # Disk size is appended to the semidirect keyword in millions.
+    def SCFDirect(self, *args):
+        result = self.value('ES.Theory.SCF.Direct')
+        if result == b'' and truth(self.value('SCF.DiskSize')):
+            result = b'semidirect filesize ' + self.value('SCF.DiskSize') + b'000000'
+        elif result == b'Direct':
+            result = b'direct'
+        self.line = b''
+        return result if b'ES.Theory.SCF.Direct' in self.d or result else None
+
+    # Do not add noio: storing inverse matrices supports restarts and leaves
+    # NWChem's defaults in control.
+    def DFTDirect(self, *args):
+        result = self.value('ES.Theory.SCF.Direct')
+        self.line = b'direct' if result == b'Direct' else result
+        return self.line if b'ES.Theory.SCF.Direct' in self.d else None
+
+    def DFTNoDIIS(self, *args):
+        return self.setline(b'convergence diisoff' if self.value('Category') == b'DFT' and self.value('ES.Theory.SCF.ConvergenceAlgorithm') == b'Iterative SCF' else b'')
+
+    def Property(self, *args):
+        result = b''
+        if self.value('RunType') == b'Property':
+            for key, word in (('Efield', b'efield'), ('EfieldGrad', b'efieldgrad'), ('EDens', b'electrondensity'), ('Hyperfine', b'hyperfine'), ('GIAO', b'shielding'), ('SpinSpin', b'spinspin')):
+                if truth(self.value('ES.Runtype.Property.' + key)):
+                    result += b'  ' + word + b'\n'
+        return self.setline(b'property\n' + result + b'end' if result else b'')
+
+    def ESPfit(self, *args):
+        result = b''
+        if self.value('RunType') == b'ESP':
+            for key, word in (('GridRange', b'range'), ('GridSpacing', b'spacing'), ('ProbeRadius', b'probe'), ('ProbeScaleFactor', b'factor')):
+                key = 'ES.Runtype.ESP.' + key
+                if key.encode() in self.d:
+                    result += b'  ' + word + b' ' + self.value(key) + b'\n'
+            if b'ES.Runtype.ESP.Screening' in self.d:
+                result += b'  screen' + (b' ' + self.value('ES.Runtype.ESP.ScreeningTolerance') if b'ES.Runtype.ESP.ScreeningTolerance' in self.d else b'') + b'\n'
+            if b'ES.Runtype.ESP.UseRestraints' in self.d:
+                result += b'  restrain'
+                if b'ES.Runtype.ESP.HydrogenFree' in self.d:
+                    result += b' hfree'
+                if b'ES.Runtype.ESP.RestraintAlgorithm' in self.d:
+                    result += b' harmonic' if self.value('ES.Runtype.ESP.RestraintAlgorithm') == b'Harmonic' else b' hyperbolic'
+                for key, word in (('HarmForceConstant', b''), ('HypForceConstant', b''), ('Tightness', b''), ('MaxIterations', b'maxiter '), ('HypTolerance', b'tolerance ')):
+                    key = 'ES.Runtype.ESP.' + key
+                    if key.encode() in self.d:
+                        result += b' ' + word + self.value(key)
+                result += b'\n'
+            result += b''.join(self.esp_constraints)
+        return self.setline(b'esp\n' + result + b'end' if result else b'')
+
+    def GeomConstraints(self, *args):
+        result = b''.join(self.geo_constraints + self.geo_restraints)
+        return self.setline(b'constraints\n' + result + b'end\n' if result else b'')
+
+    # Driver and stepper have different labels for the same parameters.
+    # The internal "other" name enables linesearch for driver constraints.
+    def Optimizer(self, *args):
+        result = b''
+        if self.value('RunType') in (b'Geometry', b'GeoVib'):
+            algorithm = self.value('GeomOpt.SearchAlgorithm')
+            stepper = algorithm == b'NWChem Stepper'
+            result = b'stepper\n' if stepper else b'driver\n'
+            if self.value('GeomOpt.SearchFor') == b'Transition State' and numeric(self.value('GeomOpt.TransitionMode')) > 1:
+                result += b'  ' + (b'track ' if stepper else b'moddir') + b' ' + self.value('GeomOpt.TransitionMode') + b'\n'
+            if algorithm == b'NWChem Driver':
+                if self.value('ES.Runtype.GeomOpt.Convergence') != b'Explicit':
+                    result += b'  ' + self.value('ES.Runtype.GeomOpt.Convergence').lower() + b'\n'
+                else:
+                    for key, label in (('GradientMax', b'gmax'), ('GradientRMS', b'grms'), ('StepSizeMax', b'xmax'), ('StepSizeRMS', b'xrms')):
+                        result += b'  ' + label + b' ' + self.value('ES.Runtype.GeomOpt.' + key) + b'\n'
+            elif truth(self.value('ES.Runtype.GeomOpt.ConvergenceGradient.Value')):
+                result += b'  convggm ' + self.value('ES.Runtype.GeomOpt.ConvergenceGradient.Value') + b'\n'
+            if truth(self.value('GeomOpt.MaximumStepsValue')):
+                result += b'  maxiter ' + self.value('GeomOpt.MaximumStepsValue') + b'\n'
+            if algorithm == b'other' and truth(self.value('GeomOpt.LinesearchSteps')):
+                result += b'  linopt ' + self.value('GeomOpt.LinesearchSteps') + b'\n'
+            # The GUI cannot disable max step size for driver: its algorithm
+            # constraint is already used by linesearch. Preserve the gate.
+            if truth(self.value('GeomOpt.MaximumStepSize')) and algorithm != b'other':
+                result += b'  trust ' + self.value('GeomOpt.MaximumStepSize') + b'\n'
+            result += b'end\n'
+        self.line = result
+        return result or None
+
+    def Frequency(self, *args):
+        result = b''
+        if self.mass and b'Vib' in self.value('RunType'):
+            result = b'freq\n' + b''.join(b'  mass %d %s\n' % (i + 1, mass) for i, mass in enumerate(self.mass)) + b'end\n'
+        self.line = result
+        return result or None
+
+    def Cosmo(self, *args):
+        result = b''
+        if truth(self.value('ES.Theory.SCF.UseCosmo')):
+            result = b'cosmo\n'
+            solvent = self.value('ES.Theory.SCF.Solvent')
+            if solvent != b'Water':
+                for name, value in ((b'Methanol', b'33.0'), (b'Cyclohexane', b'2.0243'), (b'Benzene', b'2.2825'), (b'Acetonitrile', b'36.64')):
+                    if name in solvent:
+                        result += b'  dielec ' + value + b'\n'
+                        break
+                else:
+                    if solvent == b'Other' and b'ES.Theory.SCF.Dielectric' in self.d:
+                        result += b'  dielec ' + self.value('ES.Theory.SCF.Dielectric') + b'\n'
+            if truth(self.value('ES.Theory.SCF.SolventRadius')):
+                result += b'  rsolv ' + self.value('ES.Theory.SCF.SolventRadius') + b'\n'
+            result += b'end\n'
+        self.line = result
+        return result or None
+
+    def MP_UseTightConvergence(self, *args):
+        if b'ES.Theory.MP.UseTightConvergence' in self.d and not truth(self.value('ES.Theory.MP.UseTightConvergence')):
+            self.unmatched('MP_UseTightConvergence', args)
+        return (b'tight' if truth(self.value('ES.Theory.MP.UseTightConvergence')) else b'') if b'ES.Theory.MP.UseTightConvergence' in self.d else None
+
+    # The template requests CCThresh for every theory; absent/zero means
+    # omit it, including ordinary SCF jobs without coupled-cluster settings.
+    def CCThresh(self, *args):
+        value = self.value('CC.ConvergenceEnergy.Value')
+        return self.setline(b'thresh ' + value if truth(value) else b'')
+
+    def DFTCoulombScreenExp(self, *args):
+        value = self.value('DFT.CoulombCutoff')
+        if not truth(value):
+            return self.empty('DFTCoulombScreenExp', args)
+        n = numeric(value)
+        if n <= 0:
+            raise GeneratorError(b"Can't take log of " + scalar(n) + b'\n')
+        return self.setline(b'tolerances accCoul %d' % int(-0.434294481904 * math.log(n)))
+
+    def GridAngularDensity(self, *args):
+        return self.setline(b'gausleg' if self.value('ES.Theory.DFT.GridAngular') == b'Gauss-Legendre' else b'')
+
+    def chemsys(self, *args):
+        if numeric(self.count_text) == 0:
+            raise GeneratorError(b'Sorry, Fragment has no atoms!\n')
+        task = b'geometry'
+        # Fixed atoms need Cartesian noautoz; zcoord needs autoz. Combining
+        # them fails loudly instead of silently ignoring zcoord constraints.
+        if self.geo_constraints and not self.geo_zcoords:
+            task += b' noautoz'
+        # TCE aborts for non-Abelian point groups, including linear molecules.
+        if truth(self.value('ES.Theory.UseSymmetry')) and not self.UsesTCE():
+            task += b' autosym'
+            if b'ES.Theory.SymmetryTol' in self.d:
+                task += b' ' + self.value('ES.Theory.SymmetryTol')
+            if self.geo_zcoords:
+                sys.stdout.buffer.write(b'Constraints may interact with automatic symmetry recognition to give unexpected results. You may want to turn off automatic symmetry recognition or make sure that all symmetry-equivalent constraints have been specified.')
+        else:
+            task += b' noautosym'
+        if b'ES.Theory.UseAutoZ' in self.d and not truth(self.value('ES.Theory.UseAutoZ')):
+            task += b' noautoz'
+        self.output.write(task + b' units angstrom\n')
+        # The fragment's lattice is used only when no dialog cell overrides it.
+        if self.cell and self.value('Category') == b'NWPW' and self.value('NWPW.CellType') == b'None':
+            self.output.write(b'  system crystal cartesian\n    lattice_vectors\n')
+            for row in self.cell:
+                self.output.write(b'      ' + b' '.join(row) + b'\n')
+            self.output.write(b'  end\n')
+        for i in range(int(numeric(self.count_text))):
+            symbol, coords = self.atoms[i] if i < len(self.atoms) else (b'', [b'', b'', b''])
+            charge = b''
+            behavior = self.behavior[i].lower() if self.behavior else b''
+            if b'point' in behavior:
+                symbol = b'bq'
+                charge = b' charge ' + (self.charge[i] if self.charge else b'0.00')
+            elif b'bqx' in behavior:
+                if self.usesBQAtoms:
+                    self.bq.add(symbol.lower().capitalize())
+                symbol = b'bq' + symbol
+            suffix = self.suffix[i] if self.suffix else b''
+            self.output.write(b' ' + symbol + suffix + b'     ' + b'     '.join(coords) + charge + b'\n')
+        if self.geo_zcoords:
+            self.output.write(b' zcoord\n' + b''.join(self.geo_zcoords) + b' end\n')
+        self.output.write(b'end\n')
+        self.line = b''
+        return b''
+
+    # XC/CD fitting bases are always used if present. Basis Set Tool owns
+    # their inclusion; the removed CalcEd toggles no longer strip blocks.
+    def basis(self, *args):
+        write, oldtag, extra, ecp = True, b'', b'', False
+        for line in self.gbs:
+            if re.search(rb'cd\s+basis', line, re.I): self.usesCDBasis = True
+            if re.search(rb'xc\s+basis', line, re.I): self.usesXCBasis = True
+            if re.search(rb'ecp', line, re.I): self.usesECPBasis = True
+            # BQX atoms need duplicate basis entries for counterpoise work.
+            library = re.search(rb'^(\s*)(\S*)(\s*library)(.*)', line, re.I)
+            shell = re.search(rb'^(\s*)([a-z][a-z]?)(\s+)([a-z][a-z]?)\s*$', line, re.I)
+            nelec = re.search(rb'^(\s*)([a-z][a-z]?)(\s+nelec\s*\d*)', line, re.I)
+            if self.usesBQAtoms and library:
+                gap, tag, lib, rest = library.groups()
+                tag = tag.lower().capitalize()
+                if not write and extra:
+                    if oldtag in self.bq and not ecp: self.output.write(extra)
+                    extra, write = b'', True
+                if tag in self.bq:
+                    extra = gap + b'bq' + tag + lib + b' ' + tag + rest + b'\n'
+            elif self.usesBQAtoms and shell:
+                write = False
+                gap, tag, gap2, amomt = shell.groups()
+                tag = tag.lower().capitalize()
+                if extra and oldtag != tag:
+                    if oldtag in self.bq and not ecp: self.output.write(extra)
+                    ecp, extra = False, b''
+                extra += gap + b'bq' + tag + gap2 + amomt + b'\n'
+                oldtag = tag
+            elif self.usesBQAtoms and nelec:
+                ecp, write = True, False
+                gap, tag, val = nelec.groups()
+                tag = tag.lower().capitalize()
+                extra, oldtag = gap + b'bq' + tag + val + b'\n', tag
+            elif not write and not re.search(rb'end|basis|ecp', line, re.I):
+                extra += line
+            if re.search(rb'end', line, re.I) and not write and extra:
+                if oldtag in self.bq and not ecp: self.output.write(extra)
+                ecp, extra = False, b''
+            self.output.write(line)
+            if write and extra:
+                self.output.write(extra)
+                extra = b''
+        self.line = b''
+        return b''
+
+    def UseFrozenCoreValue(self, *args):
+        value = self.value('ES.Theory.UseFrozenCores')
+        self.line = b''
+        if truth(value) and numeric(value) == 1:
+            return b'freeze core ' + self.value('ES.Theory.CorrelOrb.FrozenCoreValue')
+        self.unmatched('UseFrozenCoreValue', args)
+        return b''
+
+    # Multiplicity is a number, with singlet unrestricted DFT explicitly odft.
+    def Multiplicity(self, *args):
+        m = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
+        result = m.group(1) if m else b'1'
+        if m and self.value('Theory') == b'UDFT' and numeric(result) == 1:
+            result += b'\n  odft'
+        self.line = b''
+        return result
+
+    def Nopen(self, *args):
+        return self.setline(scalar(numeric(self.Multiplicity()) - 1))
+
+    # DFT's RHF/UHF keys become dft/odft. All other categories must drop
+    # fallback ##SCF.ConvergenceIterations## lines until their block is removed.
+    def SCF(self, *args):
+        result = {b'DFT': {b'RHF': b'dft', b'UHF': b'odft'}, b'SCF': {b'RHF': b'rhf', b'ROHF': b'rohf', b'UHF': b'uhf'}}.get(self.value('Category'), {}).get(args[0] if args else b'')
+        return result if result is not None else self.empty('SCF', args)
+
+    def InitialGuess(self, value=b''):
+        f = self.value('ES.Theory.SCF.OrbitalGuessFile')
+        if f:
+            # Staged movecs must have the same basis; projecting needs an
+            # additional old-basis tag which is not written here.
+            result = b'input ' + f
+        elif value in (b'Core Hamiltonian', b'NWChem Atomic Guess'):
+            result = b'hcore' if value == b'Core Hamiltonian' else b'atomic'
+        else:
+            self.d[b'InitialGuess'] = b''
+            self.line = result = b''
+        # Retention uses this fixed name only for SCF/DFT, not NWPW vectors.
+        if self.value('Category') in (b'SCF', b'DFT'):
+            result += b' output nwchem.movecs'
+        return result[1:] if result.startswith(b' ') else result
+
+    def ExchangeAndCorrelation(self, *args):
+        result = EXCHANGEANDCORRELATION.get(self.value('ES.Theory.DFT.ExchangeFunctionals'), b'slater ') + CORRELATION.get(self.value('ES.Theory.DFT.CorrelationFunctionals'), b'vwn_5')
+        # The default slater/vwn_5 needs no line; combined XC rules out both.
+        if result == b'slater vwn_5' or truth(self.value('XCFunctionals')) and self.value('XCFunctionals') != b'None':
+            return self.setline(b'')
+        return result
+
+    def XCFunctionals(self, *args):
+        value = args[0] if args else b''
+        result = XCFUNCTIONALS.get(value, value)
+        if not value:
+            self.unmatched('XCFunctionals', args)
+        if not result:
+            self.line = b''
+        return result
+
+    def grid(self, name, args, choices):
+        result = choices.get(self.value('ES.Theory.DFT.' + name))
+        return result if result is not None else self.empty(name, args)
+
+    def GridDensity(self, *args):
+        return self.grid('GridDensity', args, {b'Extra Coarse': b'xcoarse', b'Coarse': b'coarse', b'Fine': b'fine', b'Extra Fine': b'xfine'})
+
+    def GridPartition(self, *args):
+        return self.grid('GridPartition', args, {b'Becke': b'becke', b'SSF': b'ssf'})
+
+    def GridRadial(self, *args):
+        return self.grid('GridRadial', args, {b'Euler': b'euler', b'Treutler': b'treutler'})
+
+    # The unsigned exponent is the LAST TWO digits of sprintf("%e"),
+    # including zero and positive exponents; preserve the historical rule.
+    def exponent(self, name, args):
+        value = (args[0] if args else b'') or self.value('ConvergenceTolerance')
+        if not value:
+            return self.empty(name, args)
+        text = b'%e' % numeric(value)
+        return scalar(numeric(text[-2:-1]) * 10 + numeric(text[-1:]))
+
+    def SCF_ConvergenceEnergy(self, *args):
+        return self.exponent('SCF_ConvergenceEnergy', args)
+
+    def SCF_ConvergenceDensity(self, *args):
+        return self.exponent('SCF_ConvergenceDensity', args)
+
+    def SCF_ConvergenceGradient(self, *args):
+        return self.exponent('SCF_ConvergenceGradient', args)
+
+    def GeomOpt_ConvergenceEnergy(self, *args):
+        return self.exponent('GeomOpt_ConvergenceEnergy', args)
+
+    def GeomOpt_ConvergenceGradient(self, *args):
+        return self.exponent('GeomOpt_ConvergenceGradient', args)
+
+    def ConvergenceAlgorithm(self, value=b''):
+        if value == b'Iterative SCF': return b'nodiis'
+        # Plane-wave LMBFGS changes the minimizer banner. CG is NWChem's
+        # default and deliberately emits nothing (both verified with 7.2.3).
+        if value == b'LMBFGS': return b'lmbfgs'
+        return self.setline(b'')
+
+    def tolerance(self, name, args):
+        value = (args[0] if args else b'') or self.value('Tolerance')
+        return b'%e' % numeric(value) if value else self.empty(name, args)
+
+    def Tolerance_Energy(self, *args):
+        return self.tolerance('Tolerance_Energy', args)
+
+    def Tolerance_Gradient(self, *args):
+        return self.tolerance('Tolerance_Gradient', args)
+
+    def SearchFor(self, *args):
+        value = args[0] if args else b''
+        return (b'min' if value == b'minimum' else b'ts') if value else self.empty('SearchFor', args)
+
+    def verifyDispersion(self):
+        choice = self.value('ES.Theory.DFT.Dispersion')
+        if not truth(choice) or choice == b'None': return
+        if choice not in DISPERSION:
+            raise GeneratorError(b'Unknown dispersion correction "' + choice + b'".\n', 255)
+        xc = self.value('ES.Theory.DFT.XCFunctionals')
+        if not truth(xc) or xc == b'None': return
+        for model, allowed in ((b'Grimme D3', DISPERSIOND3), (b'Grimme D3(BJ)', DISPERSIOND3BJ)):
+            if choice == model and xc not in allowed:
+                raise GeneratorError(b'NWChem has no ' + model + b' parameters for the ' + xc + b' functional, and aborts rather than ignoring the request.\nChoose Grimme D1 or D2 (available for every functional), or a functional with ' + (b'D3' if model == b'Grimme D3' else b'D3(BJ)') + b' parameters.\n', 255)
+
+    def DispersionCorrection(self, *args):
+        result = DISPERSION.get(self.value('ES.Theory.DFT.Dispersion'), b'')
+        # Empty return alone retains the tag: explicitly replace the line.
+        return self.setline(b'disp ' + result if result else b'')
+
+    def readFrag(self, data):
+        it = iter(lines(data))
+        next(it, b'')
+        symbols = False
+        for line in it:
+            if line.startswith(b'num_atoms:'):
+                row = split(line)
+                self.count_text = row[1] if len(row) > 1 else b''
+            elif line.startswith(b'title:'):
+                self.chemsys_name = re.sub(rb'^title:\s*', b'', line)
+            elif line.startswith(b'atom_info:'):
+                symbols = b'symbol' in line
+            elif line.startswith(b'atom_list:') and symbols:
+                for _ in range(int(numeric(self.count_text))):
+                    row = (split(next(it, b'')) + [b''] * 4)[:4]
+                    self.atoms.append((row[0], row[1:]))
+                # The original numeric-atom branch iterates an unset atomCount,
+                # reading no atoms. Keep that behavior for legacy fragments.
+            elif line.startswith(b'lattice_vectors:'):
+                self.cell = [(split(next(it, b'')) + [b''] * 3)[:3] for _ in range(3)]
+            else:
+                for header, attr in ((b'suffix_list:', 'suffix'), (b'atom_mass_list:', 'mass'), (b'atom_behavior_list:', 'behavior'), (b'attr_list:', 'charge')):
+                    if line.startswith(header):
+                        setattr(self, attr, [(split(next(it, b'')) + [b''])[0] for _ in range(int(numeric(self.count_text)))])
+                        break
+
+    def readESP(self, data):
+        it = iter(lines(data))
+        kind = charge = saved = b''
+        amin = amax = b''
+        for line in it:
+            if b'<Constraint>' not in line: continue
+            group1, group2, annotation = [], [], b''
+            for line in it:
+                if b'</Constraint>' in line: break
+                for tag in (b'Type', b'Charge', b'Group1', b'Group2', b'Annotation'):
+                    m = re.search(rb'^\s*<' + tag + rb'>(.*)</' + tag + rb'>\s*$', line)
+                    if not m: continue
+                    value = m.group(1)
+                    if tag == b'Type':
+                        saved = value
+                        for label, word in ((b'All charge equal', b'  constrain equal'), (b'Fix atom charge', b'  constrain'), (b'Total charge fixed', b'  constrain'), (b'Constrain group1 to group2', b'  constrain group'), (b'Constrain Methyl group', b'  constrain xhn'), (b'Constrain special (Methyl type)', b'  constrain xhn')):
+                            if label in value:
+                                kind = word
+                                if word in (b'  constrain group', b'  constrain xhn'): charge = b''
+                                break
+                    elif tag == b'Charge': charge = value
+                    elif tag == b'Annotation': annotation = value
+                    else:
+                        group = re.split(rb' +', value)
+                        while group and not group[-1]: group.pop()
+                        if tag == b'Group1': group1 = group
+                        else: group2 = group
+            result = kind
+            if kind != b'  constrain group':
+                if kind == b'  constrain': result += b' ' + charge
+                if b'Total charge fixed' in saved:
+                    if group1:
+                        amin, amax = min(group1, key=numeric), max(group1, key=numeric)
+                        result += b' ' + scalar(numeric(amin) + 1) + b' through ' + scalar(numeric(amax) + 1)
+                else:
+                    result += b''.join(b' ' + scalar(numeric(v) + 1) for v in group1)
+                if kind != b'  constrain':
+                    result += b''.join(b' ' + scalar(numeric(v) + 1) for v in group2)
+            else:
+                for i, group in enumerate((group1, group2)):
+                    if group:
+                        amin, amax = (scalar(numeric(v) + 1) for v in (min(group, key=numeric), max(group, key=numeric)))
+                    result += (b' to' if i else b'') + b' ' + amin + b' ' + amax
+            if annotation: result += b'      # ' + annotation
+            self.esp_constraints.append(result + b'\n')
+
+    def readConstraints(self, data):
+        it = iter(lines(data))
+        value = force = b''
+        fixed = []
+        for line in it:
+            restraint = re.search(rb'<Restraint', line, re.I)
+            if not restraint and not re.search(rb'<Constraint', line, re.I): continue
+            m = re.search(rb'Type\s*=\s*"\s*(\S*)\s*"\s*>', line, re.I)
+            kind = m.group(1).lower() if m else b''
+            if not m: self.unmatched('readCnstrntFile', ())
+            group = []
+            for line in it:
+                if re.search(rb'</Restraint>' if restraint else rb'</Constraint>', line, re.I): break
+                for tag in (b'Value', b'ForceConstant', b'Group'):
+                    m = re.search(rb'^\s*<' + tag + rb'>(.*)</' + tag + rb'>\s*$', line, re.I)
+                    if not m: continue
+                    if tag == b'Value':
+                        value = scalar(numeric(m.group(1)) * 1.889725989) if restraint else m.group(1)
+                    elif tag == b'ForceConstant': force = m.group(1)
+                    else:
+                        group = re.split(rb' +', m.group(1))
+                        while group and not group[-1]: group.pop()
+            if not restraint and kind == b'fixed':
+                fixed.extend(group)
+                continue
+            result = (b'  spring bond' if kind == b'bond' else b'') if restraint else (b'    ' + kind if kind in (b'bond', b'angle', b'torsion') else b'')
+            result += b''.join(b' ' + scalar(numeric(v) + 1) for v in group)
+            result += b' ' + (force + b' ' + value if restraint else value + b' constant') + b'\n'
+            (self.geo_restraints if restraint else self.geo_zcoords).append(result)
+        self.geo_constraints = [b'  fix atom' + b''.join(b' ' + scalar(numeric(v) + 1) for v in fixed[i:i+10]) + b'\n' for i in range(0, len(fixed), 10)]
+
+    def removeUnusedSections(self):
+        category = self.value('Category')
+        remove = set()
+        if category in (b'DFT', b'NWPW'): remove.add(b'scf')
+        if category != b'DFT': remove.add(b'dft')
+        if category != b'MP': remove.add(b'mp2')
+        if category != b'CC' or self.UsesTCE(): remove.add(b'ccsd')
+        if not self.UsesTCE(): remove.add(b'tce')
+        if category != b'NWPW': remove.add(b'nwpw')
+        os.replace('tmpfile', 'tmpfile2')
+        # Only column-0 headers start removal: the indented TCE method line
+        # is also "ccsd". The first line after end is emitted without retest.
+        with open('tmpfile2', 'rb') as source, open('tmpfile', 'wb') as target:
+            for line in source:
+                fields = split(line)
+                if re.match(rb'^\S', line) and fields[0] in remove:
+                    for line in source:
+                        if b'end' in line: break
+                    line = next(source, b'')
+                target.write(line)
+
+    # The plane-wave checkboxes mean "send this value"; unchecked means
+    # leave NWChem in control. Its cutoff default is 50 Ry, versus the GUI's
+    # 30 Ry (water: -17.09002982 vs -17.07747182 Ha in an 8 Bohr cell).
+    # UseCutoff defaults on to avoid silently changing existing energies.
+    # ewald_rcut 0.0 and ewald_ncut 1 are exact no-ops (reported cut radii
+    # 2.55 and 1, identical energy); these default off.
+    def nwpwGate(self, flag, value):
+        if self.value('NWPW.' + flag) != b'1':
+            return self.setline(b'')
+        return value
+
+    def NWPW_Cutoff(self, value=b''):
+        return self.nwpwGate('UseCutoff', value)
+
+    def NWPW_EwaldRcut(self, value=b''):
+        return self.nwpwGate('UseRcut', value)
+
+    def NWPW_EwaldNcut(self, value=b''):
+        return self.nwpwGate('UseNcut', value)
+
+    def NWPWDimensions2(self, *args):
+        if self.value('NWPW.UseNpDimensions') != b'1': return self.setline(b'')
+        # -1 -1 lets NWChem choose its processor grid.
+        row, col = (self.value('NWPW.NpDimensions' + k) for k in ('Rows', 'Cols'))
+        return b'np_dimensions ' + (row if truth(row) else b'-1') + b'  ' + (col if truth(col) else b'-1')
+
+    def NWPWTolerances2(self, *args):
+        return b'tolerances ' + (self.value('NWPW.ConvergenceEnergy.Value') or b'1e-7') + b'  ' + (self.value('NWPW.ConvergenceDensity.Value') or b'1e-7')
+
+    def NWPWSimulationCell(self, *args):
+        kind = self.value('NWPW.CellType')
+        aperiodic = self.value('NWPW.CellBoundary') == b'aperiodic'
+        if kind not in (b'LatticeVectors', b'Lattice', b'SC', b'BCC', b'FCC') and not aperiodic:
+            return None
+        result = b'simulation_cell\n'
+        if aperiodic: result += b'     boundary_conditions aperiodic\n'
+        if kind == b'LatticeVectors':
+            result += b'     lattice_vectors\n'
+            for i in range(1, 4):
+                row = [numeric(self.value('NWPW.a%d%s' % (i, c)) or (b'20' if i == j else b'0')) for j, c in enumerate('xyz', 1)]
+                result += b'      %e %e %e\n' % tuple(row)
+        if kind in (b'SC', b'FCC', b'BCC'):
+            result += b'     ' + kind + b' %e\n' % numeric(self.value('NWPW.CellL') or b'20')
+        return result + b'  end'
+
+    def NWPW_CPMD(self, *args):
+        if self.value('RunType') != b'Car-Parrinello': return None
+        result = b'car-parrinello\n'
+        if self.value('CPMD.Algorithm') == b'Constant Temperature':
+            values = [numeric(self.value('CPMD.' + key) or default) for key, default in (('electronPeriod', b'1000'), ('electronTemperature', b'298.15'), ('ionPeriod', b'1000'), ('ionTemperature', b'298.15'))]
+            result += b'    nose-hoover %e %e %e %e\n' % tuple(values)
+        for key, label in (('TimeStep', b'time_step'), ('FakeMass', b'fake_mass')):
+            if truth(self.value('CPMD.' + key)):
+                result += b'    ' + label + b' %e\n' % numeric(self.value('CPMD.' + key))
+        result += b'    loop %d %d\n' % (numeric(self.value('CPMD.InnerIterations') or b'10'), numeric(self.value('CPMD.OuterIterations') or b'100'))
+        if truth(self.value('CPMD.electronscaling')) or truth(self.value('CPMD.ionscaling')):
+            result += b'    scaling %e %e\n' % (numeric(self.value('CPMD.electronscaling') or b'1'), numeric(self.value('CPMD.ionscaling') or b'1'))
+        result += b'  end'
+        if truth(self.value('CPMD.Rotation')): result += b'\n  rotation off'
+        if not truth(self.value('CPMD.Translation')): result += b'\n  translation off'
+        return result
+
+    # Dump the parsed dictionary and fragment for template troubleshooting.
+    def dumpData(self, *args):
+        out = sys.stdout.buffer
+        for key in sorted(self.d):
+            out.write(b'"' + key + b'" = "' + self.d[key] + b'"\n')
+        out.write(self.chemsys_name + b'\n' + self.count_text + b'\n')
+        for i in range(int(numeric(self.count_text))):
+            symbol, coords = self.atoms[i] if i < len(self.atoms) else (b'', [b'', b'', b''])
+            out.write(symbol + (self.suffix[i] if self.suffix else b'') + b' ' + b' '.join(coords) + b'\n')
+        return b''
+
+    def run(self):
+        values = {}
+        flags, _ = options(':n:t:pfbqchvse', sys.argv[1:], values)
+        if 'h' in flags or 'v' not in flags and not values.get('t'):
+            sys.stdout.buffer.write(b'Usage: ai.nwchem calc.param calc.frag calc.esp calc.basis template\nOptions:    -h        this help\n            -v        version\n')
+            return
+        if 'v' in flags:
+            sys.stdout.buffer.write(b'Revision: 23010 \n')
+            return
+        base = values.get('n') or ''
+        data = {}
+        for flag, extension, label in (('p', 'param', b'parameter'), ('f', 'frag', b'geometry'), ('q', 'esp', b''), ('c', 'con', b''), ('b', 'basis', b'basis set')):
+            data[extension] = b''
+            if flag in flags:
+                try:
+                    data[extension] = Path(base + '.' + extension).read_bytes()
+                except OSError as exc:
+                    if label:
+                        raise GeneratorError(b"Sorry, Couldn't open " + label + b' file!\n', exc.errno)
+        self.read_dict(data['param'])
+        self.debug_dict()
+        self.verifyDispersion()
+        behavior = False
+        for line in lines(data['frag']):
+            if b'behavior' in line: behavior = True
+            if behavior and re.search(rb'bq(\S+)', line): self.usesBQAtoms = True
+        self.readFrag(data['frag'])
+        self.readESP(data['esp'])
+        self.readConstraints(data['con'])
+        self.gbs = iter(records(data['basis']))
+        target = values['t']
+        try:
+            template = Path(target).read_bytes()
+        except OSError:
+            template = b''
+        self.modify(template)
+        self.removeUnusedSections()
+        # Close the source before copying, on all platforms. Failure must not
+        # leave the original template looking like a successfully written deck.
+        dest = Path(target)
+        if dest.is_dir(): dest = dest / 'tmpfile'
+        try:
+            shutil.copyfile('tmpfile', str(dest))
+        except OSError as exc:
+            raise GeneratorError(b'Input generator error: Could not write generated input ' + os.fsencode(target) + b': ' + os.strerror(exc.errno).encode() + b'\n', exc.errno)
+        try:
+            os.unlink('tmpfile')
+        except OSError as exc:
+            raise GeneratorError(b'Input generator error: Could not remove temporary input tmpfile: ' + os.strerror(exc.errno).encode() + b'\n', exc.errno)
+        try:
+            os.unlink('tmpfile2')
+        except OSError:
+            pass
+
+
+# NWChem accepts numeric vdw models, not named grimme3/bj forms. D1/D2
+# work for all functionals; D3 and BJ without parameters abort the calculation.
+# These sets were established by running every offered functional on 7.2.3.
+DISPERSION = {b'None': b'', b'Grimme D1': b'vdw 1', b'Grimme D2': b'vdw 2', b'Grimme D3': b'vdw 3', b'Grimme D3(BJ)': b'vdw 4'}
+
+# Separate exchange and correlation are combined only without a combined XC.
+EXCHANGEANDCORRELATION = {
+    b'Becke88 (Gradient Corr.)': b'becke88 ',
+    b'Perdew 1991 (Gradient Corr.)': b'xperdew91 ',
+    b'PBE 1996 (Gradient Corr.)': b'xpbe96 ',
+    b'Gill 1996 (Gradient Corr.)': b'gill96 ',
+    b'Optimized Exchange (Gradient Corr.)': b'optx ',
+    b'Modified Perdew-Wang 1991 (Gradient Corr.)': b'mpw91 ',
+    b'Filatov-Thiel 1997 (Gradient Corr.)': b'xft97 ',
+    b'rPBE (Hybr.)': b'rpbe ',
+    b'revPBE (Hybr.)': b'revpbe ',
+    b'PW6B95 (Hybr.)': b'xpw6b95 ',
+    b'PWB6k (Hybr.)': b'xpwb6k ',
+    b'PKZB99 (Meta-GGA)': b'xpkzb99 ',
+    b'TPSS03 (Meta-GGA)': b'xtpss03 ',
+    b'M05 (Meta-GGA)': b'xm05 ',
+    b'M05-2X (Meta-GGA)': b'xm05-2x ',
+    b'VSXC (Meta-GGA)': b'xvsxc ',
+    b'M06-L (Meta-GGA)': b'xm06-L ',
+    b'M06-HF (Meta-GGA)': b'xm06-hf ',
+    b'M06 (Meta-GGA)': b'xm06 ',
+    b'M06-2X (Meta-GGA)': b'xm06-2x ',
+}
+
+# Add the selected correlation functional, defaulting to VWN 5.
+CORRELATION = {
+    b'VWN 1 (local)': b'vwn_1',
+    b'VWN 2 (local)': b'vwn_2',
+    b'VWN 3 (local)': b'vwn_3',
+    b'VWN 4 (local)': b'vwn_4',
+    b'VWN 1/RPA (local)': b'vwn_1_rpa',
+    b'Perdew 1981 (local)': b'perdew81',
+    b'Perdew-Wang 1991 (local)': b'pw91lda',
+    b'Perdew 1986 (Gradient Corr.)': b'perdew86',
+    b'Lee-Yang-Parr (Gradient Corr.)': b'lyp',
+    b'Perdew 1991 (Gradient Corr.)': b'perdew91',
+    b'PBE 1996 (Gradient Corr.)': b'cpbe96',
+    b'Filatov-Thiel 1997 (Gradient Corr.)': b'cft97 ',
+    b'OP (Gradient Corr.)': b'op',
+    b'PKZB99 (Meta-GGA)': b'cpkzb99',
+    b'TPSS03 (Meta-GGA)': b'ctpss03',
+    b'BC95 (Meta-GGA)': b'bc95',
+    b'PW6B95 (Meta-GGA)': b'cpw6b95',
+    b'PWB6K (Meta-GGA)': b'cpwb6k',
+    b'M05 (Meta-GGA)': b'cm05',
+    b'M05-2X (Meta-GGA)': b'cm05-2x',
+    b'VSXC (Meta-GGA)': b'cvsxc',
+    b'M06-L (Meta-GGA)': b'cm06-L',
+    b'M06-2X (Meta-GGA)': b'cm06-2x',
+    b'M06 (Meta-GGA)': b'cm06',
+    b'M06-HF (Meta-GGA)': b'cm06-hf',
+}
+
+# HCTH147's plain spelling aborts NWChem 7.x unless use_hcth147 is set;
+# the @tz2p form works on 7.2.3. BP86 accepts the dialog's GGA label and
+# the old hybrid label, so both new and saved calculations keep their choice.
+# CAM is a DFT directive of its own: a newline separates it from XC or
+# NWChem aborts with "xc_input: invalid format". LC-wPBE needs the same split.
+# Modern functionals were each run on water/STO-3G with NWChem 7.2, yielding
+# Total DFT energy. Keep these names aligned with nedtheory.py: an unhandled
+# label can silently drop the XC line and run NWChem's default functional.
+XCFUNCTIONALS = {
+    b'Becke Half and Half (hybrid)': b'beckehandh',
+    b'Adiabatic Conn. (hybrid)': b'acm',
+    b'B3LYP (hybrid)': b'b3lyp',
+    b'HCTH (Gradient Corr.)': b'hcth',
+    b'HCTH 120 (Gradient Corr.)': b'hcth120',
+    b'HCTH 147 (Gradient Corr.)': b'hcth147@tz2p',
+    b'HCTH 407 (Gradient Corr.)': b'hcth407',
+    b'HCTHP 14 (Gradient Corr.)': b'hcth407',
+    b'Becke 1997 (hybrid)': b'becke97',
+    b'Becke 1997-1 (hybrid)': b'becke97-1',
+    b'Becke 1997-2 (hybrid)': b'becke97-2',
+    b'Becke 1997-GGA1 (Gradient Corr.)': b'becke97gga1',
+    b'Becke 1998 (hybrid)': b'becke98',
+    b'PBE0 (hybrid)': b'pbe0',
+    b'Mod. Perdew-Wang 1K (hybrid)': b'mpw1k',
+    b'BB1K (hybrid)': b'bb1k',
+    b'Filatov-Thiel 1997 (Gradient Corr.)': b'ft97',
+    b'Gaussian B3 (hybrid)': b'slater 0.8 becke88 nonlocal 0.72 HFexch 0.2',
+    b'BP86 (GGA)': b'becke88 perdew86',
+    b'BP86 (hybrid)': b'becke88 perdew86',
+    b'X3LYP (hybrid)': b'vwn_1_rpa 0.129 lyp 0.871 hfexch 0.218 slater 0.782 becke88 nonlocal 0.542  xperdew91 nonlocal 0.167',
+    b'B3PW91 (hybrid)': b'acm',
+    b'B1LYP (hybrid)': b'becke88 0.75 HFexch 0.25 lyp ',
+    b'CAM-B3LYP (range)': b'xcamb88 1.00 lyp 0.81 vwn_5 0.19 hfexch 1.00\n  cam 0.33 cam_alpha 0.19 cam_beta 0.46',
+    b'B3P86 (hybrid)': b'vwn_1_rpa 1.00 perdew86 0.81 HFexch 0.20 slater 0.80 becke88 nonlocal 0.72 ',
+    b'mPW1PW91 (hybrid)': b'mpw91 0.75 HFexch 0.25 perdew91',
+    b'mPW1PBE (hybrid)': b'mpw91 0.75 HFexch 0.25 cpbe96',
+    b'mPW1LYP (hybrid)': b'mpw91 0.75 HFexch 0.25 lyp',
+    b'mPW3PBE (hybrid)': b'cpbe96 0.81 HFexch 0.2 slater 0.8 mpw91 nonlocal 0.72',
+    b'TPSSh (hybrid)': b'xctpssh',
+    b'VSXC (hybrid)': b'vs98',
+    b'BLYP (hybrid)': b'becke88 lyp',
+    b'BOP (Gradient Corr.)': b'bop',
+    b'PBE (GGA)': b'pbe96',
+    b'PBEOP (Gradient Corr.)': b'pbeop',
+    b'M05 (hybrid)': b'm05',
+    b'M05-2X (hybrid)': b'm05-2x',
+    b'M06 (hybrid)': b'm06',
+    b'M06-HF (hybrid)': b'm06-hf',
+    b'M06-2X (hybrid)': b'm06-2x',
+    b'M06-L (hybrid)': b'm06-l',
+    b's12g (GGA)': b's12g',
+    b'CAM-s12g (range)': b'cam-s12g',
+    b's12h (hybrid)': b's12h',
+    b'CAM-s12h (range)': b'cam-s12h',
+    b'OPBE (GGA)': b'vwn_5 optx cpbe96 nonlocal',
+    b'SSB-D (GGA)': b'SSB-D',
+    b'SCAN (Meta-GGA)': b'scan',
+    b'r2SCAN (Meta-GGA)': b'r2scan',
+    b'wB97X (range)': b'wb97x',
+    b'M11 (range)': b'm11',
+    b'MN15 (hybrid)': b'mn15',
+    b'xTPSS03 (Meta-GGA)': b'xtpss03',
+    b'HSE03 (range)': b'hse03',
+    b'LC-wPBE (range)': b'xwpbe 1.00 cpbe96 1.0 hfexch 1.00\n  cam 0.3 cam_alpha 0.00 cam_beta 1.00',
+    b'None': b'',
+}
+
+# Functionals with D3 parameters, by their dialog names.
+DISPERSIOND3 = {
+    b'B3LYP (hybrid)',
+    b'BLYP (hybrid)',
+    b'BOP (Gradient Corr.)',
+    b'BP86 (GGA)',
+    b'BP86 (hybrid)',
+    b'CAM-s12g (range)',
+    b'CAM-s12h (range)',
+    b'HSE03 (range)',
+    b'M05 (hybrid)',
+    b'M05-2X (hybrid)',
+    b'M06 (hybrid)',
+    b'M06-2X (hybrid)',
+    b'M06-HF (hybrid)',
+    b'M06-L (hybrid)',
+    b'M11 (range)',
+    b'PBE (GGA)',
+    b'PBE0 (hybrid)',
+    b'SSB-D (GGA)',
+    b'TPSSh (hybrid)',
+    b's12g (GGA)',
+    b's12h (hybrid)',
+    b'wB97X (range)',
+}
+
+# BJ is not a subset of D3: HCTH120, SCAN and r2SCAN have BJ but no D3;
+# most of the M05/M06 family has D3 but no BJ.
+DISPERSIOND3BJ = {
+    b'B3LYP (hybrid)',
+    b'BLYP (hybrid)',
+    b'BOP (Gradient Corr.)',
+    b'BP86 (GGA)',
+    b'BP86 (hybrid)',
+    b'CAM-s12g (range)',
+    b'CAM-s12h (range)',
+    b'HCTH 120 (Gradient Corr.)',
+    b'HSE03 (range)',
+    b'M06-HF (hybrid)',
+    b'M11 (range)',
+    b'PBE (GGA)',
+    b'PBE0 (hybrid)',
+    b'SCAN (Meta-GGA)',
+    b'SSB-D (GGA)',
+    b'TPSSh (hybrid)',
+    b'r2SCAN (Meta-GGA)',
+    b'wB97X (range)',
+}
+
+if __name__ == '__main__':
+    main(NWChem())

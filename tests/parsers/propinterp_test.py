@@ -39,7 +39,7 @@ _SSH = (["-lssh"] if __import__("subprocess").run(
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(REPO, "build-cmake"))
-LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "eccecipc", "ecceutil", "eccecomm", "eccercmd"]
 SKIP = 77
 

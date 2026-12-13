@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 # FILENAME:  ai.ecceqm
 #
@@ -6,572 +6,265 @@
 #
 # PURPOSE:
 #       Take the dictionary CalcEd generated and produce the input file of
-#       ecce-qm, the engine bundled with ECCE (code ECCE-QM).  The generic
-#       dictionary/geometry readers and the ##tag## substitution engine are
-#       the same as ai.orca's.  Format of the input: src/qm/input.hpp.
+#       ecce-qm, the engine bundled with ECCE (code ECCE-QM). The generic
+#       dictionary/geometry readers and ##tag## engine live in ai_common.
+#       Format of the input: src/qm/input.hpp.
 #
 #       Dummy atoms (X) are written as atoms of the geometry block and the
 #       Builder's constraints as a `constraints` block (Geometry runs only).
 #       Energy, Gradient, Geometry (geometry optimisation), Vibration
 #       (frequencies, IR, thermochemistry), GeoVib and Transition State
 #       (Opt-TS: saddle-point search from the editor's structure, then
-#       frequencies) runtypes;
-#       RunType() is the one place that maps them to the engine's
-#       "runtype" keyword and refuses the others.  The basis set is always
+#       frequencies) runtypes; RunType() maps them to the engine's
+#       "runtype" keyword and refuses the others. The basis set is always
 #       written out in full by std2ECCEQM (wrECCEQMGBS.pm), so the engine
 #       never needs a library.
 #
 #       ECCEQM_EXTRA in the environment appends its text to the input; it is
 #       for tests and experts (grid, convergence), not for the GUI.
-#
 ################################################################################
+import errno
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
 
-use Getopt::Std;
-use vars qw($opt_h $opt_help $opt_v $opt_n $opt_p $opt_f $opt_b $opt_c $opt_t
-            $opt_e $opt_s $opt_q);
+from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
+from cpfrag import cpPlan, cpWriteDecks
+from pertab import number_to_symbol
+from xtb_parse import options
 
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "pertab.pl";
-require "cpfrag.pl";
-&loadPT;
+# Visible functional choices live here and in ecceqmtheory.py's list.
+XCKeyword = {b'SVWN': b'svwn', b'PBE': b'pbe', b'B3LYP': b'b3lyp', b'PBE0': b'pbe0'}
 
-$| = 1;
 
-# CalcEd passes the same flags to every generator: -e (ECPs present),
-# -s (spherical) and -q (an .esp constraint file exists).  ecce-qm needs none
-# of them -- the basis file carries its ECPs, it is spherical-only and has
-# no ESP runtype -- but they must parse, or Getopt prints an unknown-option
-# into the message CalcEd shows the user.
-&getopts(':n:t:pfbcqeshv');
-&handle_options;
+class EcceQM(Generator):
+    def __init__(self):
+        super().__init__('ecceqm')
+        self.title, self.basis = b'', b''
+        self.constraints, self.scans = [], []
+        self.perl_status = errno.ENOTTY
 
-%AbiDict = ();
+    def error(self, message, status=None):
+        super().error(message, self.perl_status if status is None else status)
 
-if ($TplFILE eq "") {
-  &usage;
-}
+    # Everything but the basis and the geometry.
+    def QMControl(self, *args):
+        v = self.value
+        rt = v('RunType')
+        lines = [b'title ' + (self.title or b'ECCE-QM'), b'runtype ' + self.RunType(rt),
+                 b'charge ' + (v('Charge') or b'0'), b'multiplicity ' + self.Multiplicity(),
+                 b'method ' + self.Method(v('Category'), v('Theory')), b'spherical true']
+        # Fixed final-orbital name for the edml; the guess is guess.qmorbin.
+        if v('ES.Theory.SCF.OrbitalGuessFile'):
+            lines.append(b'read_orbitals ' + v('ES.Theory.SCF.OrbitalGuessFile'))
+        lines.append(b'write_orbitals ecceqm.qmorb')
+        if rt == b'IRC':
+            lines.extend([b'irc_max_points ' + (v('ES.Runtype.IRC.MaximumStepsValue') or b'20'),
+                          b'irc_step ' + (v('ES.Runtype.IRC.StepSize') or b'0.1'),
+                          b'irc_direction ' + (v('ES.Runtype.IRC.Direction').lower() or b'both')])
+            every = v('ES.Runtype.IRC.HessianEvery')
+            if every and numeric(every) > 0:
+                lines.append(b'irc_hessian_every ' + every)
+        # Only the unticked box is written; the engine's default stores them.
+        if rt in (b'IRC', b'Geometry') and v('ES.Runtype.PointOrbitals') == b'0':
+            lines.append(b'point_orbitals no')
+        if rt == b'Transition State (Opt-TS)':
+            mode = v('ES.Runtype.TS.Mode')
+            if mode and numeric(mode) > 0:
+                lines.append(b'ts_mode ' + mode)
+            follow = v('ES.Runtype.TS.Follow')
+            if re.search(rb'\S', follow):
+                follow = follow.strip(WS)
+                if not re.fullmatch(rb'(bond \d+ \d+|angle \d+ \d+ \d+|torsion \d+ \d+ \d+ \d+)', follow, re.I):
+                    self.error(b"the TS coordinate '" + follow + b"' must be bond 1 2, angle 1 2 3 or torsion 1 2 3 4")
+                lines.append(b'ts_follow ' + follow.lower())
+            every = v('ES.Runtype.TS.HessianEvery')
+            if every and numeric(every) > 0:
+                lines.append(b'ts_hessian_every ' + every)
+        schemes = [name.lower().encode() for name in ('Loewdin', 'CHELPG', 'MK')
+                   if v('ES.Theory.ECCEQM.' + name) == b'1']
+        if schemes:
+            lines.append(b'charges ' + b' '.join(schemes))
+        # The engine localises by default: old calculations keep their input.
+        if v('ES.Theory.ECCEQM.Localise') == b'0':
+            lines.append(b'localise false')
+        # Canonical virtuals are the engine default and are not written.
+        if v('ES.Theory.ECCEQM.Virtuals') == b'Improved (IVO)':
+            lines.append(b'virtuals ivo')
+        # D3(BJ) has no parameters for SVWN, where the dialog greys the box out.
+        if v('ES.Theory.ECCEQM.Dispersion') == b'1' and not (v('Category') == b'DFT' and v('ES.Theory.DFT.XCFunctionals') == b'SVWN'):
+            lines.append(b'dispersion d3bj')
+        # Implicit solvent (CPCM); none is the engine default and is not written.
+        solvent = v('ES.Theory.ECCEQM.Solvent')
+        if solvent == b'Custom':
+            lines.append(b'epsilon ' + v('ES.Theory.ECCEQM.Epsilon'))
+        elif solvent and solvent != b'None':
+            lines.append(b'solvent ' + solvent.lower())
+        # Raman activities are offered and meaningful only for frequency runs.
+        if rt in (b'Vibration', b'GeoVib', b'Transition State (Opt-TS)') and v('ES.Runtype.Vibration.UseRaman') == b'1':
+            lines.append(b'raman true')
+        self.line = b'\n'.join(lines) + b'\n'
+        return self.line
 
-&verifyAbiFile;
-&verifyFragFile;
-&verifyCnstrntFile;
-&readDict;
-&aiDebugDict;
-&verifyGBSFile;
-&readChemSys;
-&readCnstrntFile;
-&modifyInputFile;
-&cleanup;
-exit(0);
+    # Prefix u for unrestricted orbitals. Without it the engine uses restricted
+    # singlets and restricted open-shell (ROHF/ROKS) otherwise.
+    def Method(self, category=b'', theory=b''):
+        if category == b'DFT':
+            functional = self.value('ES.Theory.DFT.XCFunctionals') or b'B3LYP'
+            method = XCKeyword.get(functional)
+            if method is None:
+                self.debug(b"  !! &Method has no case for '" + functional + b"' -- returning empty. If that value came from a dialog, the dialog and this script disagree and the setting will be missing from the input.")
+                self.error(b"functional '" + functional + b"' is not offered by ECCE-QM.\n  Offered: " + b', '.join(sorted(XCKeyword)))
+        elif category == b'SCF' and theory == b'HF':
+            method = b'hf'
+        else:
+            self.error(b"unsupported theory '" + category + b'/' + theory + b"'.\n  Supported: HF, DFT")
+        return (b'u' if self.value('ES.Theory.ECCEQM.Unrestricted') == b'1' else b'') + method
 
-################################################################################
-# Generic ##tag## substitution engine -- identical to ai.gauss16's
-# modifyInputFile. Walks the template line by line, replaces ##key## with
-# either &key(value) if such a sub exists, else the raw dictionary value,
-# else (no match at any level of the dot-separated key) drops the line.
-################################################################################
-################################################################################
-# Verbose troubleshooting output for the ##tag## substitution engine.
-#
-# Every silent-failure bug this project has chased through the input
-# generators has one shape: a tag resolves to the empty string, its line is
-# dropped, and the setting the user picked is simply not in the deck.  Nothing
-# says so -- the script exits 0 and the job runs with different settings than
-# the dialog showed.  (The NWChem BP86 case: the dialog offered "BP86 (GGA)",
-# the resolver only matched "BP86 (hybrid)", and every such job silently ran
-# on the default LDA instead.)
-#
-# Set ECCE_AI_DEBUG=1 for one line per tag on STDERR saying what it resolved
-# to and, crucially, when it resolved to nothing.  An environment variable
-# rather than a switch because these scripts are invoked with a fixed argument
-# list from C++, so this needs no C++ change to turn on.
-################################################################################
-sub aiDebug {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($message) = @_;
-  print STDERR "[ecce-ai] $message\n";
-}
+    # The supported run types and the engine keyword each maps to.
+    def RunType(self, runtype=b''):
+        types = {b'Energy': b'energy', b'Gradient': b'gradient', b'Geometry': b'optimize',
+                 b'Vibration': b'frequency', b'GeoVib': b'optfreq',
+                 b'Transition State (Opt-TS)': b'ts', b'IRC': b'irc'}
+        if runtype not in types:
+            self.error(b"unsupported runtype '" + runtype + b"' (ECCE-QM does Energy, Gradient, Geometry, Vibration, GeoVib, Transition State (Opt-TS) and IRC)")
+        return types[runtype]
 
-# A resolver that returns "" is not automatically a bug.  The convention in
-# these scripts is that a resolver which produces several lines either sets $_
-# itself or prints straight to NEWFILE, and returns "" either way.  Four
-# outcomes have to be told apart, and only the first two are trouble:
-#
-#   $_ still holds ##tag##   nothing replaced it; the literal tag text is
-#                            about to be written into the input deck
-#   nothing written at all   the line is dropped.  Intentional for an optional
-#                            setting, and the silent-drop bug when it is not --
-#                            the message names the tag, so a user report names
-#                            the setting that vanished
-#   bytes went to NEWFILE    the resolver wrote its own output (chemsys and
-#                            friends do this); fine
-#   $_ became something else likewise fine
-#
-# The NEWFILE byte count is what separates "dropped" from "written another
-# way"; without it every multi-line resolver looks like a silent drop.
-# Called from the `else { &aiUnmatched(@_); $result = ""; }` fallback that ends almost every
-# translator in these scripts.  That fallback IS the silent-failure mechanism:
-# the dialog offered a string, this sub has no case for it, the empty result
-# propagates, and the job runs without the setting -- or, as with the Gaussian
-# "None" case, the whole method string collapses to a bare "r".  @_ is the
-# sub's own argument list, so the unmatched value reports itself without each
-# call site having to name its parameter.
-sub aiUnmatched {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my $sub = (caller(1))[3] || "main";
-  $sub =~ s/^main:://;
-  my $value = defined($_[0]) ? $_[0] : "(no argument)";
-  &aiDebug("  !! &$sub has no case for '$value' -- returning empty. If that "
-           . "value came from a dialog, the dialog and this script disagree "
-           . "and the setting will be missing from the input.");
-}
+    # The basis_data block std2ECCEQM wrote, with its "basis <name>" line.
+    def QMBasis(self, *args):
+        # Reading the basis to EOF clears the errno Perl uses on a later die.
+        self.perl_status = 255
+        self.line = self.basis[:-1] if self.basis.endswith(b'\n') else self.basis
+        return self.line
 
-# The full dictionary the dialogs and calced handed this script.  Logged once
-# at startup because every "the job ran with the wrong settings" report needs
-# both halves: what was asked for, and what reached the deck.
-sub aiDebugDict {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  # readDict() stores every dotted SUFFIX of each key, so a single setting
-  # appears four or five times.  Print only the longest form of each -- a key
-  # that no other key ends with -- or the dump is mostly noise.
-  my @keys = sort keys %AbiDict;
-  my %isSuffix;
-  foreach my $key (@keys) {
-    foreach my $other (@keys) {
-      $isSuffix{$key} = 1 if ($other ne $key && $other =~ /\.\Q$key\E$/);
-    }
-  }
-  &aiDebug("dictionary as read from the .param file:");
-  foreach my $key (@keys) {
-    next if $isSuffix{$key};
-    &aiDebug(sprintf("    %-46s = '%s'", $key, $AbiDict{$key}));
-  }
-}
+    def QMExtra(self, *args):
+        self.line = os.fsencode(os.environ.get('ECCEQM_EXTRA', ''))
+        return self.line
 
-sub aiDebugEmpty {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($tag, $sub, $tellBefore) = @_;
-  my $wrote = tell(NEWFILE) - $tellBefore;
-  if ($_ =~ /\#\#\Q$tag\E\#\#/) {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and nothing replaced the tag "
-             . "-- the literal ##$tag## text will appear in the input file");
-  } elsif ($wrote > 0) {
-    &aiDebug("  ##$tag##: &$sub wrote $wrote bytes to the input directly");
-  } elsif ($_ eq "") {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and wrote nothing -- the line "
-             . "was dropped; if that setting was chosen in the GUI, it is NOT "
-             . "in the generated input");
-  } else {
-    &aiDebug("  ##$tag##: &$sub replaced the line itself");
-  }
-}
+    def Multiplicity(self, *args):
+        match = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
+        return match[1] if match else b'1'
 
-sub modifyInputFile {
-  local($keysave, $key, $subname, $prefix, $postfix, $finished);
-  $inputFile = $TplFILE;
-  open(TEMPLATE, $inputFile);
-  open(NEWFILE, ">tmpfile");
-  while (<TEMPLATE>) {
-    if (/([^#]*)##([^#]*)##(.*)/) {
-      $prefix = $1;
-      $postfix = $3;
-      $keysave = $key = $2;
-      &aiDebug("tag ##$key## (template line $.)");
-      $finished = 0;
-      while ($finished == 0) {
-        $subname = $key;
-        $subname =~ s/\./_/g;
-        if (defined($AbiDict{$key})) {
-          $finished = 1;
-          $value = $AbiDict{$key};
-          $fct = "&$subname('$value')";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            s/##$keysave##/$value/;
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        } else {
-          $finished = 1;
-          $fct = "&$subname";
-          $eccePrevLine = $_;
-          $eccePrevTell = tell(NEWFILE);
-          $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-          if (!(defined $result)) {
-            if (index($key, ".") >= $[) {
-              $key =~ s/\.[^\.]*$//;
-              &aiDebug("  no &$subname; retrying as ##$key##");
-              $finished = 0;
-            } else {
-              &aiDebug("  ##$keysave##: no dictionary value and no resolver -- LINE REMOVED");
-              $_ = "";
-            }
-          } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {
-            &aiDebug("  ##$keysave## -> \'$result\'");
-            $_ = $prefix . $result . $postfix . "\n";
-          }
-        }
-      }
-    }
-    print(NEWFILE);
-  }
-  close(TEMPLATE);
-  close(NEWFILE);
-}
+    # " Symbol X Y Z" per atom, one per line.
+    def chemsys(self, *args):
+        if numeric(self.count_text) == 0:
+            self.error(b'Fragment has no atoms!')
+        for symbol, coords in self.atoms:
+            self.output.write(b' ' + symbol + b'     ' + b'     '.join(coords) + b'\n')
+        self.line = b''
+        return b''
 
-################################################################################
-# Code-specific tag resolvers
-################################################################################
+    # Bond, angle, torsion values and fixed atoms: file indices start at 0,
+    # engine indices at 1, both count dummies. Units are Angstrom and degrees.
+    def readCnstrntFile(self, filename):
+        try:
+            lines = iter(Path(filename).read_bytes().split(b'\n'))
+        except OSError:
+            return
+        # A successful constraint read clears Perl's retained stream errno.
+        self.perl_status = 255
+        for line in lines:
+            if not re.search(rb'<Constraint\s', line, re.I):
+                continue
+            match = re.search(rb'type\s*=\s*"\s*(\S*)\s*"', line, re.I)
+            kind = match[1].lower() if match else b''
+            value, group, steps, step = b'', [], 0, b'0'
+            for row in lines:
+                if re.search(rb'</Constraint>', row, re.I):
+                    break
+                val = re.search(rb'<Value>\s*(\S*)\s*</Value>', row, re.I)
+                grp = re.search(rb'<Group>(.*)</Group>', row, re.I)
+                scan = re.search(rb'<Scan\s+steps="(\d+)"\s+step="([^"]+)"', row, re.I)
+                if val:
+                    value = val[1]
+                if grp:
+                    group = grp[1].split()
+                if scan:
+                    steps, step = int(scan[1]), scan[2]
+            atoms = b' '.join(scalar(numeric(atom) + 1) for atom in group)
+            if kind in (b'bond', b'angle', b'torsion'):
+                if steps > 0:
+                    # n steps are n+1 points, as for ORCA and Gaussian.
+                    end = scalar(numeric(value) + steps * numeric(step))
+                    self.scans.append(b'  ' + kind + b' ' + atoms + b' ' + value + b' ' + end + b' %d\n' % (steps + 1))
+                else:
+                    self.constraints.append(b'  ' + kind + b' ' + atoms + b' ' + value + b'\n')
+            elif kind == b'fixed':
+                self.constraints.extend(b'  fix ' + scalar(numeric(atom) + 1) + b'\n' for atom in group)
 
-# The visible choices end up here and nowhere else.  DFT functionals offered
-# by ecceqmtheory.py, with the keyword the engine takes; one more functional
-# is one line here and one in that dialog's list.
-%XCKeyword = ();
-BEGIN { %XCKeyword = (
-  "SVWN" => "svwn",
-  "PBE"  => "pbe",
-  "B3LYP" => "b3lyp",
-  "PBE0" => "pbe0",
-); }
+    # Only geometry optimisation uses constraints; the editor writes no file
+    # for other run types, so there is nothing to refuse here.
+    def QMConstraints(self, *args):
+        blocks = []
+        if self.value('RunType') == b'Geometry':
+            if self.constraints:
+                blocks.append(b'constraints\n' + b''.join(self.constraints) + b'end')
+            if self.scans:
+                if len(self.scans) > 1:
+                    self.error(b'a relaxed scan scans one coordinate; %d are marked in the Builder' % len(self.scans))
+                blocks.append(b'scan\n' + b''.join(self.scans) + b'end')
+        self.line = b'\n'.join(blocks)
+        return self.line
 
-# Everything but the basis and the geometry.
-sub QMControl {
-  my $result = "";
-  my $name = defined($chemsys_name) && $chemsys_name ne "" ? $chemsys_name : "ECCE-QM";
-  $result .= "title $name\n";
-  $result .= "runtype " . &RunType($AbiDict{"RunType"}) . "\n";
-  my $charge = ($AbiDict{"Charge"} eq "") ? 0 : $AbiDict{"Charge"};
-  $result .= "charge $charge\n";
-  $result .= "multiplicity " . &Multiplicity . "\n";
-  $result .= "method " . &Method($AbiDict{"Category"}, $AbiDict{"Theory"}) . "\n";
-  $result .= "spherical true\n";
-  # A fixed name lets the edml keep the final orbitals whatever the
-  # calculation is called; the guess, if any, is staged as guess.qmorbin.
-  my $guess = $AbiDict{"ES.Theory.SCF.OrbitalGuessFile"};
-  $result .= "read_orbitals $guess\n" if (defined($guess) && $guess ne "");
-  $result .= "write_orbitals ecceqm.qmorb\n";
-  if ($AbiDict{"RunType"} eq "IRC") {
-    my $steps = $AbiDict{"ES.Runtype.IRC.MaximumStepsValue"};
-    my $size = $AbiDict{"ES.Runtype.IRC.StepSize"};
-    my $dir = lc($AbiDict{"ES.Runtype.IRC.Direction"});
-    $result .= "irc_max_points " . (($steps eq "") ? 20 : $steps) . "\n";
-    $result .= "irc_step " . (($size eq "") ? 0.1 : $size) . "\n";
-    $result .= "irc_direction " . (($dir eq "") ? "both" : $dir) . "\n";
-    my $every = $AbiDict{"ES.Runtype.IRC.HessianEvery"};
-    $result .= "irc_hessian_every $every\n" if (defined($every) && $every ne "" && $every > 0);
-  }
-  # Only the unticked box is written; the engine's default is to store them.
-  if (($AbiDict{"RunType"} eq "IRC" || $AbiDict{"RunType"} eq "Geometry") &&
-      defined($AbiDict{"ES.Runtype.PointOrbitals"}) && $AbiDict{"ES.Runtype.PointOrbitals"} eq "0") {
-    $result .= "point_orbitals no\n";
-  }
-  if ($AbiDict{"RunType"} eq "Transition State (Opt-TS)") {
-    my $mode = $AbiDict{"ES.Runtype.TS.Mode"};
-    $result .= "ts_mode $mode\n" if (defined($mode) && $mode ne "" && $mode > 0);
-    my $follow = $AbiDict{"ES.Runtype.TS.Follow"};
-    if (defined($follow) && $follow =~ /\S/) {
-      $follow =~ s/^\s+|\s+$//g;
-      die "ai.ecceqm error: the TS coordinate '$follow' must be bond 1 2, angle 1 2 3 or torsion 1 2 3 4\n"
-        unless ($follow =~ /^(bond \d+ \d+|angle \d+ \d+ \d+|torsion \d+ \d+ \d+ \d+)$/i);
-      $result .= "ts_follow " . lc($follow) . "\n";
-    }
-    my $every = $AbiDict{"ES.Runtype.TS.HessianEvery"};
-    $result .= "ts_hessian_every $every\n" if (defined($every) && $every ne "" && $every > 0);
-  }
-  my @schemes;
-  push(@schemes, "loewdin") if ($AbiDict{"ES.Theory.ECCEQM.Loewdin"} eq "1");
-  push(@schemes, "chelpg") if ($AbiDict{"ES.Theory.ECCEQM.CHELPG"} eq "1");
-  push(@schemes, "mk") if ($AbiDict{"ES.Theory.ECCEQM.MK"} eq "1");
-  $result .= "charges " . join(" ", @schemes) . "\n" if (@schemes);
-  # The engine localises by default, so only switching it off is written:
-  # calculations saved before the box existed keep their input.
-  $result .= "localise false\n" if ($AbiDict{"ES.Theory.ECCEQM.Localise"} eq "0");
-  # Canonical virtuals are the engine default and are not written.
-  $result .= "virtuals ivo\n" if ($AbiDict{"ES.Theory.ECCEQM.Virtuals"} eq "Improved (IVO)");
-  # D3(BJ) has no parameters for SVWN, where the dialog greys the box out.
-  if ($AbiDict{"ES.Theory.ECCEQM.Dispersion"} eq "1" &&
-      !($AbiDict{"Category"} eq "DFT" && $AbiDict{"ES.Theory.DFT.XCFunctionals"} eq "SVWN")) {
-    $result .= "dispersion d3bj\n";
-  }
-  # Implicit solvent (CPCM); none is the engine default and is not written.
-  my $solv = $AbiDict{"ES.Theory.ECCEQM.Solvent"};
-  if (defined($solv) && $solv eq "Custom") {
-    $result .= "epsilon " . $AbiDict{"ES.Theory.ECCEQM.Epsilon"} . "\n";
-  } elsif (defined($solv) && $solv ne "" && $solv ne "None") {
-    $result .= "solvent " . lc($solv) . "\n";
-  }
-  # Raman activities are only offered (and only meaningful) for frequency runs.
-  if (($AbiDict{"RunType"} eq "Vibration" || $AbiDict{"RunType"} eq "GeoVib" ||
-       $AbiDict{"RunType"} eq "Transition State (Opt-TS)") &&
-      $AbiDict{"ES.Runtype.Vibration.UseRaman"} eq "1") {
-    $result .= "raman true\n";
-  }
-  $_ = $result;
-  return $result;
-}
+    # CalcEd passes -e (ECPs), -s (spherical), -q (ESP constraints) to all
+    # generators. The basis carries ECPs, the engine is spherical-only and
+    # has no ESP runtype, but the flags must parse without warnings.
+    def run(self):
+        values = {}
+        flags, _ = options(':n:t:pfbcqeshv', sys.argv[1:], values)
+        if 'h' in flags or 'v' not in flags and not values.get('t'):
+            sys.stdout.buffer.write(b'Usage: ai.ecceqm -p -f -b -n <basename> -t <template>\nOptions:    -h        this help\n            -v        version\n')
+            return
+        if 'v' in flags:
+            sys.stdout.buffer.write(b'Revision: 1 \n')
+            return
+        base = values.get('n') or ''
+        def read(suffix, flag):
+            filename = base + suffix if flag in flags else ''
+            try:
+                if not filename:
+                    raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT))
+                return Path(filename).read_bytes()
+            except OSError as exc:
+                self.error(b"Couldn't open " + os.fsencode(filename), exc.errno)
+        dictionary = read('.param', 'p')
+        fragment = read('.frag', 'f')
+        self.read_dict(dictionary)
+        self.debug_dict()
+        # The basis always arrives written out; nothing to decide here.
+        self.basis = read('.basis', 'b')
+        self.read_frag(fragment)
+        for line in fragment.split(b'\n')[1:]:
+            if line.startswith(b'title:'):
+                self.title = re.sub(rb'^title:\s*', b'', line)
+        if 'c' in flags:
+            self.readCnstrntFile(base + '.con')
+        try:
+            template = Path(values['t']).read_bytes()
+        except OSError:
+            template = b''
+        self.modify(template)
+        # The complex stays first; gensub splits monomers at ecce-run lines.
+        z = {symbol.encode(): number for number, symbol in number_to_symbol.items()}
+        runs = cpPlan(base + '.frag' if 'f' in flags else '', self.d, self.value('Charge') or b'0', lambda i: z.get(self.atoms[i][0], 0))
+        if runs:
+            cpWriteDecks(self.d, runs, 'ecceqm')
+        # Close the source before replacing it; copy overwrites across platforms.
+        # Failures must reject the deck rather than leave the template in place.
+        try:
+            target = Path(values['t'])
+            if target.is_dir():
+                target = target / 'tmpfile'
+            shutil.copyfile('tmpfile', str(target))
+        except OSError as exc:
+            raise GeneratorError(b'Input generator error: Could not write generated input ' + os.fsencode(values['t']) + b': ' + os.strerror(exc.errno).encode() + b'\n', exc.errno)
+        try:
+            os.unlink('tmpfile')
+        except OSError as exc:
+            raise GeneratorError(b'Input generator error: Could not remove temporary input tmpfile: ' + os.strerror(exc.errno).encode() + b'\n', exc.errno)
 
-# Functional keyword, prefixed u when the user asked for unrestricted orbitals.
-# Without a prefix the engine uses restricted orbitals for a singlet and
-# restricted open-shell (ROHF/ROKS) for any other multiplicity.
-sub Method {
-  my ($category, $theory) = @_;
-  my $m;
-  if ($category eq "DFT") {
-    my $f = $AbiDict{"ES.Theory.DFT.XCFunctionals"};
-    $f = "B3LYP" if ($f eq "");
-    $m = $XCKeyword{$f};
-    if (!defined($m)) {
-      &aiUnmatched($f);
-      die "ai.ecceqm error: functional '$f' is not offered by ECCE-QM.\n" .
-          "  Offered: " . join(", ", sort keys %XCKeyword) . "\n";
-    }
-  } elsif ($category eq "SCF" && $theory eq "HF") {
-    $m = "hf";
-  } else {
-    die "ai.ecceqm error: unsupported theory '$category/$theory'.\n  Supported: HF, DFT\n";
-  }
-  if ($AbiDict{"ES.Theory.ECCEQM.Unrestricted"} eq "1") {
-    $m = "u" . $m;
-  }
-  return $m;
-}
 
-# The supported run types and the engine keyword each maps to.
-sub RunType {
-  my ($runtype) = @_;
-  if ($runtype eq "Energy") {
-    return "energy";
-  } elsif ($runtype eq "Gradient") {
-    return "gradient";
-  } elsif ($runtype eq "Geometry") {
-    return "optimize";
-  } elsif ($runtype eq "Vibration") {
-    return "frequency";
-  } elsif ($runtype eq "GeoVib") {
-    return "optfreq";
-  } elsif ($runtype eq "Transition State (Opt-TS)") {
-    return "ts";
-  } elsif ($runtype eq "IRC") {
-    return "irc";
-  }
-  die "ai.ecceqm error: unsupported runtype '$runtype' (ECCE-QM does Energy, Gradient, Geometry, Vibration, GeoVib, Transition State (Opt-TS) and IRC)\n";
-}
-
-# The basis_data block std2ECCEQM wrote, with its "basis <name>" line.
-sub QMBasis {
-  my $result = "";
-  open(GBS, $BasisFILE) || die "ai.ecceqm error: Couldn't open $BasisFILE\n";
-  while (<GBS>) { $result .= $_; }
-  close(GBS);
-  chomp($result);
-  $_ = $result;
-  return $result;
-}
-
-sub QMExtra {
-  my $result = defined($ENV{"ECCEQM_EXTRA"}) ? $ENV{"ECCEQM_EXTRA"} : "";
-  $_ = $result;
-  return $result;
-}
-
-sub Multiplicity {
-  my $multiplicity = 1;
-  if ($AbiDict{"ChemSys.Multiplicity"} =~ /(\d+)/) {
-    $multiplicity = $1;
-  }
-  return $multiplicity;
-}
-
-# " Symbol X Y Z" per atom, one per line.
-sub chemsys {
-  ($chemsys_atoms != 0) || die "ai.ecceqm error: Fragment has no atoms!\n";
-  for (my $index = 0; $index < $chemsys_atoms; $index++) {
-    my $symbol = $tags{$index};
-    print(NEWFILE " $symbol     $coords{$index,0}     ");
-    print(NEWFILE "$coords{$index,1}     $coords{$index,2}\n");
-  }
-  $_ = "";
-}
-
-################################################################################
-# Generic file I/O -- copied from ai.gauss16, code-agnostic
-################################################################################
-
-sub verifyAbiFile {
-  open(ABIDICT, $AbiFILE) || die "ai.ecceqm error: Couldn't open $AbiFILE\n";
-}
-
-sub verifyFragFile {
-  open(CHEMSYS, $FragFILE) || die "ai.ecceqm error: Couldn't open $FragFILE\n";
-}
-
-sub verifyCnstrntFile {
-  if ($CnstrntFILE ne "") {
-    open(GEOCNST, $CnstrntFILE);
-  }
-}
-
-# The basis always arrives written out; nothing to decide here.
-sub verifyGBSFile {
-  open(GBS, $BasisFILE) || die "ai.ecceqm error: Couldn't open $BasisFILE\n";
-  close(GBS);
-}
-
-# Counterpoise (#1091): the complex deck stays first and stands alone; each
-# monomer deck follows a "# ecce-run <name>" line, split off by gensub.
-sub counterpoiseDecks {
-  my %z = reverse %number_to_symbol;
-  my @runs = &cpPlan($FragFILE, \%AbiDict,
-                     ($AbiDict{"Charge"} eq "" ? 0 : $AbiDict{"Charge"}),
-                     sub { $z{$tags{$_[0]}} || 0 });
-  return unless (@runs);
-  &cpWriteDecks(\%AbiDict, \@runs, "ecceqm");
-}
-
-sub cleanup {
-  &counterpoiseDecks;
-  # Close the source before replacing it; the copy overwrites existing targets
-  # reliably across platforms, and failures must not leave the template in place.
-  close(TEMPLATE);
-  require File::Copy;
-  File::Copy::copy("tmpfile", $inputFile)
-      or die "Input generator error: Could not write generated input $inputFile: $!\n";
-  unlink("tmpfile")
-      or die "Input generator error: Could not remove temporary input tmpfile: $!\n";
-  close(ABIDICT);
-}
-
-sub readDict {
-  while (<ABIDICT>) {
-    $_ =~ s/\s*!.*$//;
-    if (/:/) {
-      my ($key, $value) = split(/:/);
-      $key =~ s/^\s*//;
-      $key =~ s/\s*$//;
-      $value =~ s/^\s*//;
-      $value =~ s/\s*$//;
-      my $tagkey = $key;
-      while ($tagkey ne "") {
-        $AbiDict{$tagkey} = $value;
-        $tagkey =~ s/^[^\.]*//;
-        $tagkey =~ s/^\.//;
-      }
-    }
-  }
-}
-
-sub readChemSys {
-  my $symbols = 0;
-  $chemsys_atoms = 0;
-  $_ = <CHEMSYS>;
-  while (<CHEMSYS>) {
-    if (/^num_atoms:/) {
-      (undef, $chemsys_atoms) = split;
-    } elsif (/^title:/) {
-      ($chemsys_name = $_) =~ s/^title:\s*//;
-      chomp($chemsys_name);
-    } elsif (/^atom_info:/) {
-      $symbols = /symbol/;
-    } elsif (/^atom_list:/) {
-      for (my $index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($tags{$index}, $coords{$index,0}, $coords{$index,1}, $coords{$index,2}) = split;
-        if (!$symbols) {
-          $tags{$index} = $number_to_symbol{$tags{$index}};
-        }
-      }
-    }
-  }
-}
-
-# Bond, angle and torsion values and fixed atoms from the constraint file,
-# as the engine's `constraints` entries.  The file counts atoms from 0, the
-# engine from 1, both count a dummy atom; values are Angstrom and degrees.
-sub readCnstrntFile {
-  @qmConstraints = ();
-  @qmScans = ();
-  return if ($CnstrntFILE eq "" || !open(GEOCNST, $CnstrntFILE));
-  while (<GEOCNST>) {
-    next unless (/<Constraint\s/i);
-    my ($type, $value, @group) = ("", "");
-    my ($scanSteps, $scanStep) = (0, 0);
-    $type = lc $1 if (/type\s*=\s*"\s*(\S*)\s*"/i);
-    while (<GEOCNST>) {
-      last if (/<\/Constraint>/i);
-      $value = $1 if (/<Value>\s*(\S*)\s*<\/Value>/i);
-      @group = split(' ', $1) if (/<Group>(.*)<\/Group>/i);
-      ($scanSteps, $scanStep) = ($1, $2)
-        if (/<Scan\s+steps="(\d+)"\s+step="([^"]+)"/i);
-    }
-    my @atoms = map { $_ + 1 } @group;
-    if (($type eq "bond" || $type eq "angle" || $type eq "torsion") && $scanSteps > 0) {
-      # n steps are n+1 points, as for ORCA and Gaussian.
-      push(@qmScans, sprintf("  %s @atoms %s %s %d\n", $type, $value,
-                             $value + $scanSteps * $scanStep, $scanSteps + 1));
-    } elsif ($type eq "bond" || $type eq "angle" || $type eq "torsion") {
-      push(@qmConstraints, "  $type @atoms $value\n");
-    } elsif ($type eq "fixed") {
-      push(@qmConstraints, map { "  fix $_\n" } @atoms);
-    }
-  }
-  close(GEOCNST);
-}
-
-# Only a geometry optimisation uses them.  The editor writes no constraint
-# file for any other run type, so there is nothing to refuse here.
-sub QMConstraints {
-  my $result = "";
-  if (@qmConstraints && $AbiDict{"RunType"} eq "Geometry") {
-    $result = "constraints\n" . join("", @qmConstraints) . "end";
-  }
-  if (@qmScans && $AbiDict{"RunType"} eq "Geometry") {
-    die "ai.ecceqm error: a relaxed scan scans one coordinate; " .
-        scalar(@qmScans) . " are marked in the Builder\n" if (@qmScans > 1);
-    $result .= "\n" if ($result ne "");
-    $result .= "scan\n" . join("", @qmScans) . "end";
-  }
-  $_ = $result;
-  return $result;
-}
-
-sub usage {
-  print "Usage: ai.ecceqm -p -f -b -n <basename> -t <template>\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
-
-sub handle_options {
-  &usage && exit if ($opt_h || $opt_help);
-  my $revision = '$Revision: 1 $';
-  $revision =~ s/\$//g;
-  print "$revision\n" if ($opt_v);
-  exit if ($opt_v);
-  $AbiFILE = "$opt_n.param" if ($opt_p);
-  $FragFILE = "$opt_n.frag" if ($opt_f);
-  $BasisFILE = "$opt_n.basis" if ($opt_b);
-  $CnstrntFILE = "$opt_n.con" if ($opt_c);
-  $TplFILE = $opt_t;
-}
+if __name__ == '__main__':
+    main(EcceQM())

@@ -42,6 +42,14 @@ class Command
 
       virtual bool isUndoable() const;
 
+      /**
+       * True if a successful run changes the structure being edited, so the
+       * document counts as modified. Selection, measurement, display and
+       * camera commands return false. Default true: a command that forgets
+       * to say so costs an unneeded save prompt, not lost work.
+       */
+      virtual bool changesStructure() const;
+
       /** Undo the command; should do something if isUndoable returns true. */
       virtual void undo() = 0; 
 

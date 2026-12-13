@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -18,33 +18,6 @@
 #
 ################################################################################
 
-$| = 1;
+from orca_parse import main
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
-
-my (@rowlabels, @iso, @aniso);
-while (<STDIN>) {
-  if (/^\s*(\d+)\s+(\S+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)/) {
-    push(@rowlabels, "$1-$2");
-    push(@iso, $3);
-    push(@aniso, $4);
-  }
-}
-
-my $n = $#rowlabels + 1;
-exit(0) if ($n < 1);
-
-print "key: ISOSHIELD\n";
-print "size:\n$n\n";
-print "rowlabels:\n" . join(" ", @rowlabels) . "\n";
-print "values:\n" . join(" ", @iso) . "\n";
-print "units:\nppm\n";
-print "END\n";
-
-print "key: ANISOSHIELD\n";
-print "size:\n$n\n";
-print "rowlabels:\n" . join(" ", @rowlabels) . "\n";
-print "values:\n" . join(" ", @aniso) . "\n";
-print "units:\nppm\n";
-print "END\n";
-exit(0);
+main("orca.isoshield")

@@ -6,6 +6,7 @@
 
 
 #include "wxgui/InputBlock.H"
+#include "wxgui/ToolTabs.H"
 #include <fstream>
     using std::ifstream;
     using std::ofstream;
@@ -335,14 +336,38 @@ void LaunchPanel::setFeedbackCaption(string cptn)
  *
  *  This method assumes that the slctPrefs object is non-null.
  */
+static void invalidateTree(wxWindow *w)
+{
+    w->InvalidateBestSize();
+    for (wxWindow *c : w->GetChildren())
+        if (!c->IsTopLevel()) invalidateTree(c);
+}
+
+
+static void layoutTree(wxWindow *w)
+{
+    if (w->GetSizer()) w->Layout();
+    for (wxWindow *c : w->GetChildren())
+        if (c->IsShown() && !c->IsTopLevel()) layoutTree(c);
+}
+
+
 /**
  *  Size the frame to the controls now shown.  Fit() alone cannot shrink it:
  *  the minimum size set when every panel was still shown would hold it tall.
+ *  A nested panel keeps the best size it had before a block in it was shown
+ *  or hidden, and a panel whose size does not change is not laid out again,
+ *  so both are redone for the whole tree; else blocks overlap (#1438).
  */
 void LaunchPanel::refit()
 {
+    // The generated form set an explicit minimum before dynamic rows existed.
+    // Let the host measure the current sizer instead of that initial size.
+    SetMinSize(wxDefaultSize);
+    invalidateTree(this);
     Layout();
     p_host->relayout();
+    layoutTree(this);
 }
 
 
@@ -2999,6 +3024,20 @@ struct GreyWatch : public wxEventFilter
  */
 void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
 {
+    //  Events run during a step, so a second Launch (a hook, the editor's
+    //  button) would start a second set of steps on the same calculation.
+    if (p_launching)
+    {
+        say("A launch of this calculation is already running.",
+            WxFeedback::WARNING);
+        return;
+    }
+    struct Running {
+        bool& f;
+        explicit Running(bool& flag) : f(flag) { f = true; }
+        ~Running() { f = false; }
+    } running(p_launching);
+
     string mesg;
 
     wxBusyCursor cursor;
@@ -3046,7 +3085,12 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
     //  No input while the steps run; the window still repaints. The log
     //  lines go out without a flush: a flush is wxSafeYield, which greys
     //  every window for each line (#1266); runLaunchStep paints them.
-    InputBlock noInput;
+    //  Only this tool's page is blocked: the tab bar and the other tabs stay
+    //  usable while a remote command waits (#1390).
+    wxWindow *page = NULL;
+    for (wxWindow *w = this; w && !page; w = w->GetParent())
+        if (ToolTabs::pageTool(w)) page = w;
+    InputBlock noInput(NULL, page);
     GreyWatch watch(wxGetTopLevelParent(this), p_launchGreyed);
 
     while (valid && !p_launchData->done())
@@ -3088,6 +3132,10 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
     {
         say("Launch aborted...", WxFeedback::WARNING);
         p_launchData->removeStaging();
+        // Nothing reads it after a failed launch; the panel is ready again.
+        delete p_launchData;
+        p_launchData = NULL;
+        this->refreshLaunchControls();
     }
     else
     {

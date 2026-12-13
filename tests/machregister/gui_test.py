@@ -631,7 +631,7 @@ def explain(e, name, admin=False):
     os.makedirs(user, exist_ok=True)
     env = dict(os.environ, ECCE_HOME=e.home, ECCE_REALUSERHOME=user,
                GENSUB_EXPLAIN="1")
-    p = subprocess.run(["perl", os.path.join(REPO, "scripts", "gensub"), "-p",
+    p = subprocess.run([os.path.join(REPO, "scripts", "gensub"), "-p",
                         os.path.join(tmp, "params")], env=env, cwd=tmp,
                        stdout=subprocess.PIPE, text=True)
     check(p.returncode == 0, "gensub explain ran")
@@ -962,7 +962,7 @@ def job_script(e, user, code="NWChem"):
           " -n 4\n -N 1\n -T 1:00:00\n -m 8\n -r %s\n -i a.nw\n -o a.out\n"
           " -f %s/submit__x\n" % (code, out, out))
     env = dict(os.environ, ECCE_HOME=e.home, ECCE_REALUSERHOME=user)
-    p = subprocess.run(["perl", os.path.join(REPO, "scripts", "gensub"), "-p",
+    p = subprocess.run([os.path.join(REPO, "scripts", "gensub"), "-p",
                         os.path.join(out, "params")], env=env, cwd=out,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                        text=True)
@@ -2482,7 +2482,7 @@ quit
           " -n 4\n -N 1\n -T 1:00:00\n -w 1:00\n -r /path/to/run\n -i input\n"
           " -o output\n -f %s/submit__x\n" % gen)
     env = dict(os.environ, ECCE_HOME=e.home, ECCE_REALUSERHOME=e.user)
-    subprocess.run(["perl", os.path.join(REPO, "scripts", "gensub"), "-p",
+    subprocess.run([os.path.join(REPO, "scripts", "gensub"), "-p",
                     os.path.join(gen, "params")], env=env, cwd=gen, check=True)
     real = [l for l in read(os.path.join(gen, "submit__x")).splitlines()
             if not l.startswith("#  Generated")]

@@ -86,7 +86,7 @@ def makeDeck(work, name, guess, checkpoint=True, mol=WATER, basis="STO-3G"):
         f.write("useRouteCard %s false\n" % basis)
     deck = os.path.join(folder, "deck")
     shutil.copy(os.path.join(PARSERS, "g16.tpl"), deck)
-    subprocess.run(["perl", os.path.join(PARSERS, "ai.gauss16"), "-n", "w", "-p",
+    subprocess.run(["python3", os.path.join(PARSERS, "ai.gauss16"), "-n", "w", "-p",
                     "-f", "-b", "-t", deck], cwd=folder,
                    env=dict(os.environ, ECCE_HOME=REPO), check=True,
                    capture_output=True)
@@ -104,7 +104,7 @@ def importFiles(g16, work, name):
         subprocess.run([g16], cwd=pre, stdin=inp, stdout=out,
                        stderr=subprocess.STDOUT, check=True,
                        env=dict(os.environ, GAUSS_SCRDIR=pre))
-    subprocess.run(["perl", os.path.join(PARSERS, "Gaussian-16.expt"), "g16.g16out"],
+    subprocess.run([sys.executable, os.path.join(PARSERS, "Gaussian-16.expt"), "g16.g16out"],
                    cwd=pre, env=dict(os.environ, ECCE_HOME=REPO), check=True,
                    capture_output=True)
     return pre
@@ -224,18 +224,18 @@ def log(calc):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--central", action="store_true")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     g16 = findG16()
     if not g16:
         harness.skip("Gaussian 16 is not installed under /opt/gaussian/g16")
     harness.prerequisites(build, ())
-    if not os.access(os.path.join(build, "launchjob"), os.X_OK):
-        harness.skip("launchjob is not built")
+    if not os.access(harness.buildtree.exe(os.path.join(build, "launchjob")), os.X_OK):
+        harness.buildtree.missing("launchjob is not built")
 
     s = harness.Session(build, "g16guess", {"Gaussian-16": g16},
                         local=not args.central, keep=args.keep)

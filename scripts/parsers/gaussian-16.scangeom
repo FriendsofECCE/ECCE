@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 # Relaxed scan (#410): the optimised structure of every scan point, from the
 # whole log (File= entry in gaussian-16.desc).  The last "Input orientation"
 # before an "Optimization completed" is that point's converged geometry.
@@ -6,35 +6,44 @@
 # A plain optimisation also has one "Optimization completed", so frames are
 # only printed when the parameter table marks a coordinate "Scan"; otherwise
 # every opt job showed an empty Relaxed Scan panel.
-$| = 1;
-($key, $runtype) = @ARGV;
-exit(0) unless ($runtype =~ /Geo/i);
-
-my (@cur, $in, $scan, @out, @log);
-while (<STDIN>) {
-  push(@log, $_);
-  $scan = 1 if (/^\s*!.*\sScan\s+!\s*$/);
-  if (/Input orientation:/) { @cur = (); $in = 1; next; }
-  if (/Standard orientation:|Z-Matrix orientation:|Rotational constants/) { $in = 0; next; }
-  if (/Optimization completed/) {
-    next unless (@cur);
-    my $labels;
-    $labels .= " $_-X" for (1 .. scalar(@cur));
-    push @out, "key: SCANGEOM\nsize:\n1 ", scalar(@cur), " 3\nrowlabels:\n$labels\n",
-          "columnlabels:\nX Y Z\nvalues:\n", join("\n", @cur), "\nunits:\nAngstrom\nEND\n";
-    next;
-  }
-  next unless ($in);
-  if (/^\s+\d+\s+(-?\d+)\s+\d+\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$/) {
-    push(@cur, " $2 $3 $4") unless ($1 < 0);
-  }
-}
-print @out if ($scan);
 # Each point's orbitals come from the same log; see gaussian-16.scanmos.
-if ($scan && @out) {
-  use File::Basename qw(dirname);
-  open(my $mos, '|-', $^X, dirname($0) . '/gaussian-16.scanmos', @ARGV) or exit(0);
-  print {$mos} @log;
-  close($mos);
-}
-exit(0);
+import re
+import sys
+from xtb_parse import configure_streams, number
+
+configure_streams()
+
+import os
+import subprocess
+
+if len(sys.argv) < 3 or not re.search(r"Geo", sys.argv[2], re.ASCII | re.I):
+    sys.exit(0)
+cur, out, log = [], [], []
+inside = scan = False
+for line in sys.stdin.buffer:
+    log.append(line)
+    if re.search(rb"^\s*!.*\sScan\s+!\s*$", line, re.ASCII):
+        scan = True
+    if re.search(rb"Input orientation:", line, re.ASCII):
+        cur, inside = [], True
+        continue
+    if re.search(rb"Standard orientation:|Z-Matrix orientation:|Rotational constants", line, re.ASCII):
+        inside = False
+        continue
+    if re.search(rb"Optimization completed", line, re.ASCII):
+        if cur:
+            labels = b"".join(b" %d-X" % n for n in range(1, len(cur) + 1))
+            out.append(b"key: SCANGEOM\nsize:\n1 %d 3\nrowlabels:\n" % len(cur)
+                       + labels + b"\ncolumnlabels:\nX Y Z\nvalues:\n" + b"\n".join(cur)
+                       + b"\nunits:\nAngstrom\nEND\n")
+        continue
+    if inside:
+        m = re.search(rb"^\s+\d+\s+(-?\d+)\s+\d+\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$", line, re.ASCII)
+        if m and number(m[1].decode('utf-8', 'replace')) >= 0:
+            cur.append(b" " + b" ".join(m.group(2, 3, 4)))
+if scan:
+    sys.stdout.buffer.write(b"".join(out))
+    sys.stdout.buffer.flush()
+    if out:
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), 'gaussian-16.scanmos')]
+                       + sys.argv[1:], input=b"".join(log))

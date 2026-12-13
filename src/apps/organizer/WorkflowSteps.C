@@ -237,6 +237,20 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
     if (from && to && fromTask && toTask) {
       if (carry.geometry) {
         Fragment *frag = pointFrag ? pointFrag : finalGeometry(fromTask);
+        // A docked pose carries its ligand alone: the receptor would make an
+        // unrunnable calculation of the whole complex (#1408).
+        if (frag && !carry.atoms.empty()) {
+          Fragment *part = new Fragment;
+          for (size_t i = 0; i < carry.atoms.size(); i++) {
+            const int a = carry.atoms[i];
+            if (a < 0 || a >= (int)frag->numAtoms()) continue;
+            TAtm *at = frag->atomRef(a);
+            part->addAtom(at->atomicSymbol(), at->coordinates());
+          }
+          part->addCovalentBonds();
+          delete frag;
+          frag = part;
+        }
         if (frag) {
           if (!carry.chargeMult) frag->charge(0);
           toTask->fragment(frag);

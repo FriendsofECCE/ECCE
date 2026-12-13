@@ -383,6 +383,13 @@ void CalcEd::runCalcEdScript(const string& file)
         fprintf(stderr, "CALCED: symmetry box=%d stored=%d note=%s\n",
                 useSymmetryBox() ? 1 : 0, getUseSymmetry() ? 1 : 0,
                 oneLine(std::string(p_notes->GetLabel().ToUTF8().data())).c_str());
+      } else if (w[0] == "notes") {
+        //  The Notes panel as the user sees it: whether it shows at all and
+        //  what it says.  "constraints" reports the same panel, but only as
+        //  a side effect of the constraint checks (#1386).
+        fprintf(stderr, "CALCED: notes shown=%d text=%s\n",
+                p_notesPanel->IsShown() ? 1 : 0,
+                oneLine(std::string(p_notes->GetLabel().ToUTF8().data())).c_str());
       } else if (w[0] == "constraints") {
         //  The constraint count and the warning in the Settings box (#306)
         fprintf(stderr, "CALCED: constraints count=%d note=%s\n",

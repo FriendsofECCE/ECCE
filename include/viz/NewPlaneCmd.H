@@ -14,6 +14,7 @@ class NewPlaneCmd : public FragCloneCmd
       ~NewPlaneCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
 
    protected:
       void init();

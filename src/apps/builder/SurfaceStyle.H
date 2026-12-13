@@ -36,6 +36,12 @@ void setCellLabels(bool on);
 /// Push the stored cell settings into SGLattice (at start-up).
 void applyCell();
 
+/// Coordination polyhedra (#1432): read, store and push to the viewer.
+void polyhedra(bool& show, std::string& centres, std::string& cutoffs);
+void setPolyhedra(bool show, const std::string& centres, const std::string& cutoffs);
+/// Push the stored settings into CoordPolyhedra (at start-up).
+void applyPolyhedra();
+
 /// Forget every setting kept here.
 void reset();
 

@@ -71,7 +71,7 @@ def deck(atoms, theory="GFN-FF", extra="", runtype="Conformer Search"):
             "##CrestHeader##\n##chemsys##\n")
         env = dict(os.environ, ECCE_HOME=REPO)
         res = subprocess.run(
-            ["perl", os.path.join(REPO, "scripts", "parsers", "ai.crest"),
+            [sys.executable, os.path.join(REPO, "scripts", "parsers", "ai.crest"),
              "-p", "-f", "-n", "x", "-t", "crest.crestin"],
             cwd=tmp, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         text = open(os.path.join(tmp, "crest.crestin")).read()
@@ -130,10 +130,10 @@ def storedOutput(calc):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     crest, xtb = shutil.which("crest"), shutil.which("xtb")
     if not crest or not xtb:

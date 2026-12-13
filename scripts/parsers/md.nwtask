@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Name:   $Source$
@@ -12,1051 +12,676 @@
 #
 ##############################################################################
 
-# Force output to be flushed
-$| = 1;
+from md_parse import at, num, raw, write, read_model
+import sys
 
-######
-# The command line arguments
-######
-
-%AbiDict = ();
-%IntDict = ();
-%CnstDict = ();
-%OptDict = ();
-%CntlDict = ();
-%DynDict = ();
-%ThermoDict = ();
-%FileDict = ();
-@FixAtCmd = ();
-$UsesDyn = 0;
-$UsesThermo = 0;
-$UsesOpt = 0;
-$icmd = 0;
-$systemName = '';
-$calcId = '';
-$restartName = '';
-$mdOutputName = '';
-
-
-while(<STDIN>) {
-  $line = $_;
-  if ($line =~ /^\s*<([^>]*)>([^<]*)<\/([^>]*)>\s*$/) {
-    $key = $1;
-    $value = $2;
-    $key2 = $3;
-    $AbiDict{$key} = $value;
-  } elsif ($line =~ /^\s*<Interaction>/) {
-    while (<STDIN>) {
-      if (!/^\s*<\/Interaction>/) {
-        $line = $_;
-        if ($line =~ /^\s*<([^>]*)>([^<]*)<\/([^>]*)>\s*$/) {
-          $key = $1;
-          $value = $2;
-          $key2 = $3;
-          $IntDict{$key} = $value;
-        }
-      } else {
-        last;
-      }
-    }
-  } elsif ($line =~ /^\s*<Constraints>/) {
-    while (<STDIN>) {
-      if (!/^\s*<\/Constraints>/) {
-        $line = $_;
-        if ($line =~ /^\s*<([^>]*)>([^<]*)<\/([^>]*)>\s*$/) {
-          $key = $1;
-          $value = $2;
-          $key2 = $3;
-          $CnstDict{$key} = $value;
-        } elsif ($line =~ /^\s*<FixAtomCmds>/) {
-          $icmd = 0;
-          while (<STDIN>) {
-            if (!/^\s*<\/FixAtomCmds>/) {
-              $line = $_;
-              if ($line =~ /^\s*<Command>([^<]*)<\/Command>\s*$/) {
-                $value = $1;
-                $FixAtCmd[$icmd] = $value;
-                $icmd++;
-              }
-            } else {
-              last;
-            }
-          }
-        }
-      } else {
-        last;
-      }
-    }
-  } elsif ($line =~ /^\s*<Optimize>/) {
-    $UsesOpt = 1;
-    while (<STDIN>) {
-      if (!/^\s*<\/Optimize>/) {
-        $line = $_;
-        if ($line =~ /^\s*<([^>]*)>([^<]*)<\/([^>]*)>\s*$/) {
-          $key = $1;
-          $value = $2;
-          $key2 = $3;
-          $OptDict{$key} = $value;
-        }
-      } else {
-        last;
-      }
-    }
-  } elsif ($line =~ /^\s*<Control>/) {
-    while (<STDIN>) {
-      if (!/^\s*<\/Control>/) {
-        $line = $_;
-        if ($line =~ /^\s*<([^>]*)>([^<]*)<\/([^>]*)>\s*$/) {
-          $key = $1;
-          $value = $2;
-          $key2 = $3;
-          $CntlDict{$key} = $value;
-        }
-      } else {
-        last;
-      }
-    }
-  } elsif ($line =~ /^\s*<Dynamics>/) {
-    $UsesDyn = 1;
-    while (<STDIN>) {
-      if (!/^\s*<\/Dynamics>/) {
-        $line = $_;
-        if ($line =~ /^\s*<([^>]*)>([^<]*)<\/([^>]*)>\s*$/) {
-          $key = $1;
-          $value = $2;
-          $key2 = $3;
-          $DynDict{$key} = $value;
-        }
-      } else {
-        last;
-      }
-    }
-  } elsif ($line =~ /^\s*<Thermodynamics>/) {
-    $UsesThermo = 1;
-    while (<STDIN>) {
-      if (!/^\s*<\/Thermodynamics>/) {
-        $line = $_;
-        if ($line =~ /^\s*<([^>]*)>([^<]*)<\/([^>]*)>\s*$/) {
-          $key = $1;
-          $value = $2;
-          $key2 = $3;
-          $ThermoDict{$key} = $value;
-        }
-      } else {
-        last;
-      }
-    }
-  } elsif ($line =~ /^\s*<Files>/) {
-    while (<STDIN>) {
-      if (!/^\s*<\/Files>/) {
-        $line = $_;
-        if ($line =~ /^\s*<([^>]*)>([^<]*)<\/([^>]*)>\s*$/) {
-          $key = $1;
-          $value = $2;
-          $key2 = $3;
-          $FileDict{$key} = $value;
-        }
-      } else {
-        last;
-      }
-    }
-  }
-}
-
+AbiDict, sections, lists = read_model(sys.stdin.buffer)
+IntDict = sections.get(b"Interaction", {})
+CnstDict = sections.get(b"Constraints", {})
+OptDict = sections.get(b"Optimize", {})
+CntlDict = sections.get(b"Control", {})
+DynDict = sections.get(b"Dynamics", {})
+ThermoDict = sections.get(b"Thermodynamics", {})
+FileDict = sections.get(b"Files", {})
+FixAtCmd = lists.get(b"FixAtomCmds", [])
+icmd = len(FixAtCmd)
+UsesDyn = b"Dynamics" in sections
+UsesThermo = b"Thermodynamics" in sections
+UsesOpt = b"Optimize" in sections
+systemName = calcId = restartName = mdOutputName = keep = cmd = b""
 
 #
 # Get System name and other file names
 #
-if (defined($AbiDict{"SystemName"})) {
- $systemName = $AbiDict{"SystemName"};
-}
-if (defined($AbiDict{"CalcId"})) {
- $calcId = $AbiDict{"CalcId"};
-}
-if (defined($AbiDict{"RestartName"})) {
- $restartName = $AbiDict{"RestartName"};
-}
-if (defined($AbiDict{"MdOutputName"})) {
- $mdOutputName = $AbiDict{"MdOutputName"};
-}
+if (b'SystemName' in AbiDict):
+    systemName = AbiDict.get(b'SystemName', b'')
+if (b'CalcId' in AbiDict):
+    calcId = AbiDict.get(b'CalcId', b'')
+if (b'RestartName' in AbiDict):
+    restartName = AbiDict.get(b'RestartName', b'')
+if (b'MdOutputName' in AbiDict):
+    mdOutputName = AbiDict.get(b'MdOutputName', b'')
 
-print "start ".$systemName."\n\n";
-print "md\n";
-print "  system ".$systemName."_".$calcId."\n";
+write(b'start ' + systemName + b'\n\n')
+write(b'md\n')
+write(b'  system ' + systemName + b'_' + calcId + b'\n')
 #
 # Options from Interaction panel
 #
-if (defined($IntDict{"ParameterSet"})) {
-  $value = $IntDict{"ParameterSet"};
-  if (defined($IntDict{"FirstPerturbationSet"}) ||
-     defined($IntDict{"SecondPerturbationSet"})) {
-    print "  set 1\n";
-  } else {
-    print "  set $value\n";
-  }
-}
-if (defined($IntDict{"FirstPerturbationSet"}) &&
-    defined($IntDict{"SecondPerturbationSet"})) {
-  $val1 = $IntDict{"FirstPerturbationSet"};
-  $val2 = $IntDict{"SecondPerturbationSet"};
-  if ($val1 != 0 && $val2 == 0) {
-    print "  pset 2\n";
-  } elsif ($val1 == 0 && $val2 != 0) {
-    print "  pset 3\n";
-  } elsif ($val1 != 0 && $val2 != 0) {
-    print "  pset 2 3\n";
-  }
-}
+if (b'ParameterSet' in IntDict):
+    value = IntDict.get(b'ParameterSet', b'')
+    if (b'FirstPerturbationSet' in IntDict) or (b'SecondPerturbationSet' in IntDict):
+        write(b'  set 1\n')
+    else:
+        write(b'  set ' + raw(value) + b'\n')
+if (b'FirstPerturbationSet' in IntDict) and (b'SecondPerturbationSet' in IntDict):
+    val1 = IntDict.get(b'FirstPerturbationSet', b'')
+    val2 = IntDict.get(b'SecondPerturbationSet', b'')
+    if num(val1) != 0 and num(val2) == 0:
+        write(b'  pset 2\n')
+    elif num(val1) == 0 and num(val2) != 0:
+        write(b'  pset 3\n')
+    elif num(val1) != 0 and num(val2) != 0:
+        write(b'  pset 2 3\n')
 #
 # Nonbonding interaction options
 #
-if (defined($IntDict{"InteractionOption"})) {
-  $opt = $IntDict{"InteractionOption"};
-# Particle-Mesh Ewald
-  if ($opt == 0) {
-    print "  pme";
-    if (defined($IntDict{"GridDimensions"})) {
-      $value = $IntDict{"GridDimensions"};
-      print " grid $value";
-    }
-    if (defined($IntDict{"EwaldConvergence"})) {
-      $value = $IntDict{"EwaldConvergence"};
-      print " alpha $value";
-    }
-    if (defined($IntDict{"BSplineOrder"})) {
-      $value = $IntDict{"BSplineOrder"};
-      print " order $value";
-    }
-    if (defined($IntDict{"AdvancedFFT"})) {
-      $flag = $IntDict{"AdvancedFFT"};
-      if ($flag != 0) {
-        if (defined($IntDict{"FFTOption"})) {
-          print " fft 2";
-        }
-        if (defined($IntDict{"FFTNodes"})) {
-          $value = $IntDict{"FFTNodes"};
-          print " procs $value";
-        }
-      }
-    }
-    if (defined($IntDict{"ChargeGridOption"})) {
-      if ($IntDict{"ChargeGridOption"} != 0) {
-        print " solvent";
-      }
-    }
-    print "\n";
-# Polarization (Currently disabled, there is no option 2)
-  } elsif ($opt == 2) {
-    print "  polar";
-    if (defined($IntDict{"FirstOrderOption"})) {
-      if ($IntDict{"FirstOrderOption"} != 0) {
-        print " first";
-      } else {
-        print " scf";
-      }
-    } else {
-      print " scf";
-    }
-    if (defined($IntDict{"MaxPolarizationIterations"})) {
-      $value = $IntDict{"MaxPolarizationIterations"};
-      print " $value";
-    }
-    if (defined($IntDict{"PolarizationTolerance"})) {
-      $value = $IntDict{"PolarizationTolerance"};
-      print " $value";
-    }
-    print "\n";
-  }
-}
+if (b'InteractionOption' in IntDict):
+    opt = IntDict.get(b'InteractionOption', b'')
+    # Particle-Mesh Ewald
+    if num(opt) == 0:
+        write(b'  pme')
+        if (b'GridDimensions' in IntDict):
+            value = IntDict.get(b'GridDimensions', b'')
+            write(b' grid ' + raw(value))
+        if (b'EwaldConvergence' in IntDict):
+            value = IntDict.get(b'EwaldConvergence', b'')
+            write(b' alpha ' + raw(value))
+        if (b'BSplineOrder' in IntDict):
+            value = IntDict.get(b'BSplineOrder', b'')
+            write(b' order ' + raw(value))
+        if (b'AdvancedFFT' in IntDict):
+            flag = IntDict.get(b'AdvancedFFT', b'')
+            if num(flag) != 0:
+                if (b'FFTOption' in IntDict):
+                    write(b' fft 2')
+                if (b'FFTNodes' in IntDict):
+                    value = IntDict.get(b'FFTNodes', b'')
+                    write(b' procs ' + raw(value))
+        if (b'ChargeGridOption' in IntDict):
+            if num(IntDict.get(b'ChargeGridOption', b'')) != 0:
+                write(b' solvent')
+        write(b'\n')
+        # Polarization (Currently disabled, there is no option 2)
+    elif num(opt) == 2:
+        write(b'  polar')
+        if (b'FirstOrderOption' in IntDict):
+            if num(IntDict.get(b'FirstOrderOption', b'')) != 0:
+                write(b' first')
+            else:
+                write(b' scf')
+        else:
+            write(b' scf')
+        if (b'MaxPolarizationIterations' in IntDict):
+            value = IntDict.get(b'MaxPolarizationIterations', b'')
+            write(b' ' + raw(value))
+        if (b'PolarizationTolerance' in IntDict):
+            value = IntDict.get(b'PolarizationTolerance', b'')
+            write(b' ' + raw(value))
+        write(b'\n')
 # Cutoff options
-if (defined($IntDict{"CutoffOption"})) {
-  $value = $IntDict{"CutoffOption"};
-} else {
-  $value = 1;
-}
-if ($value == 1 && defined($IntDict{"ShortRangeCutoff"})) {
-  $scut = $IntDict{"ShortRangeCutoff"};
-  print "  cutoff short $scut\n";
-}
-if ($value == 2 && defined($IntDict{"ShortRangeCutoff"}) &&
-  defined($IntDict{"LongRangeCutoff"})) {
-  $scut = $IntDict{"ShortRangeCutoff"};
-  $lcut = $IntDict{"LongRangeCutoff"};
-  print "  cutoff short $scut long $lcut\n";
-}
+if (b'CutoffOption' in IntDict):
+    value = IntDict.get(b'CutoffOption', b'')
+else:
+    value = 1
+if num(value) == 1 and (b'ShortRangeCutoff' in IntDict):
+    scut = IntDict.get(b'ShortRangeCutoff', b'')
+    write(b'  cutoff short ' + raw(scut) + b'\n')
+if num(value) == 2 and (b'ShortRangeCutoff' in IntDict) and (b'LongRangeCutoff' in IntDict):
+    scut = IntDict.get(b'ShortRangeCutoff', b'')
+    lcut = IntDict.get(b'LongRangeCutoff', b'')
+    write(b'  cutoff short ' + raw(scut) + b' long ' + raw(lcut) + b'\n')
 #
 # Options from constraint panel
 #
-if (defined($CnstDict{"UseSHAKE"}) && 
-    ($UsesOpt != 0 || $UsesDyn != 0)) {
-  if ($CnstDict{"UseSHAKE"} == 1) {
-    print "  shake";
-  } else {
-    print "  noshake";
-  }
-  if (defined($CnstDict{"MaxSolventIter"})) {
-    $value = $CnstDict{"MaxSolventIter"};
-    print " $value";
-  }
-  if (defined($CnstDict{"MaxSoluteIter"})) {
-    $value = $CnstDict{"MaxSoluteIter"};
-    print " $value";
-  }
-  if (defined($CnstDict{"SolventTol"})) {
-    $value = $CnstDict{"SolventTol"};
-    print " $value";
-  }
-  if (defined($CnstDict{"SoluteTol"})) {
-    $value = $CnstDict{"SoluteTol"};
-    print " $value";
-  }
-  print "\n";
-}
-if (defined($CnstDict{"SHAKEOption"})) {
-  $opt = $CnstDict{"SHAKEOption"};
-  if ($opt == 1) {
-    print "  noshake solute\n";
-  } elsif ($opt == 2) {
-    print "  noshake solvent\n";
-  }
-}
+if (b'UseSHAKE' in CnstDict) and (UsesOpt != 0 or UsesDyn != 0):
+    if num(CnstDict.get(b'UseSHAKE', b'')) == 1:
+        write(b'  shake')
+    else:
+        write(b'  noshake')
+    if (b'MaxSolventIter' in CnstDict):
+        value = CnstDict.get(b'MaxSolventIter', b'')
+        write(b' ' + raw(value))
+    if (b'MaxSoluteIter' in CnstDict):
+        value = CnstDict.get(b'MaxSoluteIter', b'')
+        write(b' ' + raw(value))
+    if (b'SolventTol' in CnstDict):
+        value = CnstDict.get(b'SolventTol', b'')
+        write(b' ' + raw(value))
+    if (b'SoluteTol' in CnstDict):
+        value = CnstDict.get(b'SoluteTol', b'')
+        write(b' ' + raw(value))
+    write(b'\n')
+if (b'SHAKEOption' in CnstDict):
+    opt = CnstDict.get(b'SHAKEOption', b'')
+    if num(opt) == 1:
+        write(b'  noshake solute\n')
+    elif num(opt) == 2:
+        write(b'  noshake solvent\n')
 # Fix atom commands
-if ($icmd > 0) {
-  for ($i=0; $i < $icmd; $i++) {
-    print "  $FixAtCmd[i]\n";
-  }
-}
+if num(icmd) > 0:
+    for i in range(icmd):
+        write(b'  ' + raw(at(FixAtCmd, 0)) + b'\n')
 #
 # Options from Optimize panel
 #
-if (defined($OptDict{"UseSD"})) {
-  if ($OptDict{"UseSD"} != 0) {
-    print "  sd";
-    if (defined($OptDict{"SDMaxIterations"})) {
-      $value = $OptDict{"SDMaxIterations"};
-      print " $value";
-    }
-    if (defined($OptDict{"SDInitialStepSize"})) {
-      $value = $OptDict{"SDInitialStepSize"};
-      print " init $value";
-    }
-    if (defined($OptDict{"SDTolerance"})) {
-      $value = $OptDict{"SDTolerance"};
-      print " min $value";
-    }
-    if (defined($OptDict{"SDMaxStepSize"})) {
-      $value = $OptDict{"SDMaxStepSize"};
-      print " max $value";
-    }
-    print "\n"
-  }
-}
-if (defined($OptDict{"UseCG"})) {
-  if ($OptDict{"UseCG"} != 0) {
-    print "  cg";
-    if (defined($OptDict{"CGMaxIterations"})) {
-      $value = $OptDict{"CGMaxIterations"};
-      print " $value";
-    }
-    if (defined($OptDict{"CGInitialSearchInterval"})) {
-      $value = $OptDict{"CGInitialSearchInterval"};
-      print " init $value";
-    }
-    if (defined($OptDict{"CGThresholdSize"})) {
-      $value = $OptDict{"CGThresholdSize"};
-      print " min $value";
-    }
-    if (defined($OptDict{"CGRefreshCycle"})) {
-      $value = $OptDict{"CGRefreshCycle"};
-      print " cy $value";
-    }
-    print "\n"
-  }
-}
+if (b'UseSD' in OptDict):
+    if num(OptDict.get(b'UseSD', b'')) != 0:
+        write(b'  sd')
+        if (b'SDMaxIterations' in OptDict):
+            value = OptDict.get(b'SDMaxIterations', b'')
+            write(b' ' + raw(value))
+        if (b'SDInitialStepSize' in OptDict):
+            value = OptDict.get(b'SDInitialStepSize', b'')
+            write(b' init ' + raw(value))
+        if (b'SDTolerance' in OptDict):
+            value = OptDict.get(b'SDTolerance', b'')
+            write(b' min ' + raw(value))
+        if (b'SDMaxStepSize' in OptDict):
+            value = OptDict.get(b'SDMaxStepSize', b'')
+            write(b' max ' + raw(value))
+        write(b'\n')
+if (b'UseCG' in OptDict):
+    if num(OptDict.get(b'UseCG', b'')) != 0:
+        write(b'  cg')
+        if (b'CGMaxIterations' in OptDict):
+            value = OptDict.get(b'CGMaxIterations', b'')
+            write(b' ' + raw(value))
+        if (b'CGInitialSearchInterval' in OptDict):
+            value = OptDict.get(b'CGInitialSearchInterval', b'')
+            write(b' init ' + raw(value))
+        if (b'CGThresholdSize' in OptDict):
+            value = OptDict.get(b'CGThresholdSize', b'')
+            write(b' min ' + raw(value))
+        if (b'CGRefreshCycle' in OptDict):
+            value = OptDict.get(b'CGRefreshCycle', b'')
+            write(b' cy ' + raw(value))
+        write(b'\n')
 #
 # Update command, which contains contributions from miscellaneous
 # panels
 #
-if (defined($IntDict{"ShortListUpdateFrequency"}) ||
-    defined($IntDict{"LongListUpdateFrequency"})) {
-  print "  update";
-  if (defined($IntDict{"ShortListUpdateFrequency"})) {
-    $value = $IntDict{"ShortListUpdateFrequency"};
-    print " pairs $value";
-  }
-  if (defined($IntDict{"LongListUpdateFrequency"})) {
-    $value = $IntDict{"LongListUpdateFrequency"};
-    print " long $value";
-  }
-  print "\n";
-}
+if (b'ShortListUpdateFrequency' in IntDict) or (b'LongListUpdateFrequency' in IntDict):
+    write(b'  update')
+    if (b'ShortListUpdateFrequency' in IntDict):
+        value = IntDict.get(b'ShortListUpdateFrequency', b'')
+        write(b' pairs ' + raw(value))
+    if (b'LongListUpdateFrequency' in IntDict):
+        value = IntDict.get(b'LongListUpdateFrequency', b'')
+        write(b' long ' + raw(value))
+    write(b'\n')
 #
 # Options from control panel
 #
-if (defined($CntlDict{"LoadBalance"})) {
-  $icnt = 0;
-  if ($CntlDict{"LoadBalance"} != 0) {
-    $cmd = "  load";
-    if (defined($CntlDict{"RedistributePairs"})) {
-      if ($CntlDict{"RedistributePairs"} != 0) {
-        $cmd .= " pairs";
-        if (defined($CntlDict{"AdjustFrequency"})) {
-          $ifreq = $CntlDict{"AdjustFrequency"};
-          $cmd .= " $ifreq";
-        }
-      }
-    }
-    if (defined($CntlDict{"BalanceCellSize"})) {
-      if ($CntlDict{"BalanceCellSize"} != 0) {
-        if (defined($CntlDict{"BalanceZOnly"})) {
-          if ($CntlDict{"BalanceZOnly"} != 0) {
-            $cmd .= " sizez";
-          } else {
-            $cmd .= " size";
-          }
-        } else {
-          $cmd .= " size";
-        }
-        if (defined($CntlDict{"CouplingStrength"})) {
-          $rval = $CntlDict{"CouplingStrength"};
-          $cmd .= " $rval";
-        }
-        $icnt++; 
-      }
-    }
-  }
-  if (defined($CntlDict{"RedistributePairs"})) {
-    if ($CntlDict{"RedistributePairs"} != 0) {
-      if (defined($CntlDict{"SynchOption"})) {
-        if ($CntlDict{"SynchOption"} == 0) {
-          $cmd .= " last";
-        } elsif ($CntlDict{"SynchOption"} == 1) {
-          $cmd .=" minimum";
-        } elsif ($CntlDict{"SynchOption"} == 2) {
-          $cmd .= " average";
-        }
-      }
-    }
-  }
-  if ($icnt > 0) {
-    print "$cmd\n";
-  }
-}
-if (defined($CntlDict{"ProcessorConfig"})) {
-  if ($CntlDict{"ProcessorConfig"} != 0) {
-    $check = 1;
-    $ix = 0;
-    $iy = 0;
-    $iz = 0;
-    if (defined($CntlDict{"XProc"})) {
-      $ix = $CntlDict{"XProc"};
-    } else {
-      $check = 0;
-    }
-    if (defined($CntlDict{"YProc"})) {
-      $iy = $CntlDict{"YProc"};
-    } else {
-      $check = 0;
-    }
-    if (defined($CntlDict{"ZProc"})) {
-      $iz = $CntlDict{"ZProc"};
-    } else {
-      $check = 0;
-    }
-    if ($check != 0) {
-      print "  procs $ix $iy $iz\n";
-    }
-  }
-}
-if (defined($CntlDict{"CellConfig"})) {
-  if ($CntlDict{"CellConfig"} != 0) {
-    $check = 1;
-    $ix = 0;
-    $iy = 0;
-    $iz = 0;
-    if (defined($CntlDict{"XCell"})) {
-      $ix = $CntlDict{"XCell"};
-    } else {
-      $check = 0;
-    }
-    if (defined($CntlDict{"YCell"})) {
-      $iy = $CntlDict{"YCell"};
-    } else {
-      $check = 0;
-    }
-    if (defined($CntlDict{"ZCell"})) {
-      $iz = $CntlDict{"ZCell"};
-    } else {
-      $check = 0;
-    }
-    if ($check != 0) {
-      print "  cells $ix $iy $iz\n";
-    }
-  }
-}
-if (defined($CntlDict{"UseMaxSolvent"})) {
-  if ($CntlDict{"UseMaxSolvent"} != 0) {
-    if (defined($CntlDict{"MaxSolvent"})) {
-      $value = $CntlDict{"MaxSolvent"};
-      print "  mwm $value\n";
-    }
-  }
-}
-if (defined($CntlDict{"UseMaxSolute"})) {
-  if ($CntlDict{"UseMaxSolute"} != 0) {
-    if (defined($CntlDict{"MaxSolute"})) {
-      $value = $CntlDict{"MaxSolute"};
-      print "  msa $value\n";
-    }
-  }
-}
-if (defined($CntlDict{"PackOption"})) {
-  if ($CntlDict{"PackOption"} == 0) {
-    print "  nopack\n";
-  }
-}
+if (b'LoadBalance' in CntlDict):
+    icnt = 0
+    if num(CntlDict.get(b'LoadBalance', b'')) != 0:
+        cmd = b'  load'
+        if (b'RedistributePairs' in CntlDict):
+            if num(CntlDict.get(b'RedistributePairs', b'')) != 0:
+                cmd += b' pairs'
+                if (b'AdjustFrequency' in CntlDict):
+                    ifreq = CntlDict.get(b'AdjustFrequency', b'')
+                    cmd += b' ' + raw(ifreq)
+        if (b'BalanceCellSize' in CntlDict):
+            if num(CntlDict.get(b'BalanceCellSize', b'')) != 0:
+                if (b'BalanceZOnly' in CntlDict):
+                    if num(CntlDict.get(b'BalanceZOnly', b'')) != 0:
+                        cmd += b' sizez'
+                    else:
+                        cmd += b' size'
+                else:
+                    cmd += b' size'
+                if (b'CouplingStrength' in CntlDict):
+                    rval = CntlDict.get(b'CouplingStrength', b'')
+                    cmd += b' ' + raw(rval)
+                icnt += 1
+    if (b'RedistributePairs' in CntlDict):
+        if num(CntlDict.get(b'RedistributePairs', b'')) != 0:
+            if (b'SynchOption' in CntlDict):
+                if num(CntlDict.get(b'SynchOption', b'')) == 0:
+                    cmd += b' last'
+                elif num(CntlDict.get(b'SynchOption', b'')) == 1:
+                    cmd += b' minimum'
+                elif num(CntlDict.get(b'SynchOption', b'')) == 2:
+                    cmd += b' average'
+    if num(icnt) > 0:
+        write(raw(cmd) + b'\n')
+if (b'ProcessorConfig' in CntlDict):
+    if num(CntlDict.get(b'ProcessorConfig', b'')) != 0:
+        check = 1
+        ix = 0
+        iy = 0
+        iz = 0
+        if (b'XProc' in CntlDict):
+            ix = CntlDict.get(b'XProc', b'')
+        else:
+            check = 0
+        if (b'YProc' in CntlDict):
+            iy = CntlDict.get(b'YProc', b'')
+        else:
+            check = 0
+        if (b'ZProc' in CntlDict):
+            iz = CntlDict.get(b'ZProc', b'')
+        else:
+            check = 0
+        if num(check) != 0:
+            write(b'  procs ' + raw(ix) + b' ' + raw(iy) + b' ' + raw(iz) + b'\n')
+if (b'CellConfig' in CntlDict):
+    if num(CntlDict.get(b'CellConfig', b'')) != 0:
+        check = 1
+        ix = 0
+        iy = 0
+        iz = 0
+        if (b'XCell' in CntlDict):
+            ix = CntlDict.get(b'XCell', b'')
+        else:
+            check = 0
+        if (b'YCell' in CntlDict):
+            iy = CntlDict.get(b'YCell', b'')
+        else:
+            check = 0
+        if (b'ZCell' in CntlDict):
+            iz = CntlDict.get(b'ZCell', b'')
+        else:
+            check = 0
+        if num(check) != 0:
+            write(b'  cells ' + raw(ix) + b' ' + raw(iy) + b' ' + raw(iz) + b'\n')
+if (b'UseMaxSolvent' in CntlDict):
+    if num(CntlDict.get(b'UseMaxSolvent', b'')) != 0:
+        if (b'MaxSolvent' in CntlDict):
+            value = CntlDict.get(b'MaxSolvent', b'')
+            write(b'  mwm ' + raw(value) + b'\n')
+if (b'UseMaxSolute' in CntlDict):
+    if num(CntlDict.get(b'UseMaxSolute', b'')) != 0:
+        if (b'MaxSolute' in CntlDict):
+            value = CntlDict.get(b'MaxSolute', b'')
+            write(b'  msa ' + raw(value) + b'\n')
+if (b'PackOption' in CntlDict):
+    if num(CntlDict.get(b'PackOption', b'')) == 0:
+        write(b'  nopack\n')
 #
 # Options from Dynamics panel
 #
-if (defined($DynDict{"DataSteps"})) {
-  $value = $DynDict{"DataSteps"};
-  print "  data $value\n";
-}
-if (defined($DynDict{"ResumeOpt"}) && $DynDict{"ResumeOpt"} == 1) {
-  print "  resume\n";
-} else {
-  if (defined($DynDict{"IntegrationOpts"})) {
-    if ($DynDict{"IntegrationOpts"} == 1) {
-      print "  leapfrog_bc\n";
-    }
-  }
-  if (defined($DynDict{"EquilibrationSteps"})) {
-    $value = $DynDict{"EquilibrationSteps"};
-    print "  equil $value\n";
-  }
-  if (defined($DynDict{"TimeStep"})) {
-    $value = $DynDict{"TimeStep"};
-    print "  step $value\n";
-  }
-  if (defined($DynDict{"InitialTime"})) {
-    $value = $DynDict{"InitialTime"};
-    print "  time $value\n";
-  }
-  if (defined($DynDict{"RecenterSystem"})) {
-    if ($DynDict{"RecenterSystem"} != 0) {
-      print "  update center";
-      if (defined($DynDict{"RecenterFreq"})) {
-        $value = $DynDict{"RecenterFreq"};
-        print " $value";
-      }
-      if (defined($DynDict{"RecenterOpts"})) {
-        $value = $DynDict{"RecenterOpts"};
-        if ($value == 2) {
-          print " xyonly";
-        } elsif ($value == 3) {
-          print " zonly";
-        }
-      }
-      if (defined($DynDict{"UseFractions"})) {
-        if ($DynDict{"UseFractions"} != 0) {
-          print " fraction";
-          if (defined($DynDict{"Fraction1"})) {
-            $value = $DynDict{"Fraction1"};
-            print " $value";
-          }
-          if (defined($DynDict{"Fraction2"})) {
-            $value = $DynDict{"Fraction2"};
-            print " $value";
-          }
-          if (defined($DynDict{"Fraction3"})) {
-            $value = $DynDict{"Fraction3"};
-            print " $value";
-          }
-          if (defined($DynDict{"Fraction4"})) {
-            $value = $DynDict{"Fraction4"};
-            print " $value";
-          }
-          if (defined($DynDict{"Fraction5"})) {
-            $value = $DynDict{"Fraction5"};
-            print " $value";
-          }
-        }
-      }
-      print "\n";
-    }
-  }
-  if (defined($DynDict{"RemoveCM"})) {
-    if ($DynDict{"RemoveCM"} != 0) {
-      if (defined($DynDict{"RemoveCMFreq"})) {
-        $value = $DynDict{"RemoveCMFreq"};
-        print "  update motion $value\n";
-      }
-    }
-  }
-#
-#  Isothermal ensemble
-#
-  if (defined($DynDict{"UseNVT"})) {
-    if ($DynDict{"UseNVT"} != 0) {
-      print "  isotherm";
-      $use2Rx = 0;
-      if (defined($DynDict{"UseDoubleRelaxation"})) {
-        $use2Rx = $DynDict{"UseDoubleRelaxation"};
-        if (!defined($DynDict{"SolventRxTime"})) {
-          $use2Rx = 0;
-        }
-      }
-      $useAnnl = 0;
-      if (defined($DynDict{"UseAnnealing"})) {
-        $useAnnl = $DynDict{"UseAnnealing"};
-        if (!defined($DynDict{"NVTTemperature"})) {
-          $useAnnl = 0;
-        }
-        if (!defined($DynDict{"FinalAnnealTemp"})) {
-          $useAnnl = 0;
-        }
-        if (!defined($DynDict{"FinalAnnealTime"})) {
-          $useAnnl = 0;
-        }
-      }
-      if (defined($DynDict{"NVTTemperature"})) {
-        $value = $DynDict{"NVTTemperature"};
-        print " $value";
-      }
-      if ($useAnnl != 0) {
-        $value = $DynDict{"FinalAnnealTemp"};
-        print " $value";
-      }
-      if (defined($DynDict{"SolventRxTime"})) {
-        $value = $DynDict{"SolventRxTime"};
-        print " trelax $value";
-      }
-      if ($use2Rx != 0) {
-        $value = $DynDict{"SoluteRxTime"};
-        print " $value";
-      }
-      if ($useAnnl != 0) {
-        print " anneal";
-        if (defined($DynDict{"InitAnnealTime"})) {
-          $value = $DynDict{"InitAnnealTime"};
-          print " $value";
-        }
-        $value = $DynDict{"FinalAnnealTime"};
-        print " $value";
-      }
-      print "\n";
-    }
-  }
-#
-#  Isobaric ensemble
-#
-  if (defined($DynDict{"UseNPT"})) {
-    if ($DynDict{"UseNPT"} != 0) {
-      print "  isobar";
-      if (defined($DynDict{"NPTPressure"})) {
-        $value = $DynDict{"NPTPressure"};
-        print " $value";
-      }
-      if (defined($DynDict{"NPTRxTime"})) {
-        $value = $DynDict{"NPTRxTime"};
-        print " trelax $value";
-      }
-      if (defined($DynDict{"Compressibility"})) {
-        $value = $DynDict{"Compressibility"};
-        print " compress $value";
-      }
-      if (defined($DynDict{"VolumeAdjustAlg"})) {
-        $value = $DynDict{"VolumeAdjustAlg"};
-        print " anisotropic";
-        if ($value == 1) {
-          print " xy";
-        } elsif ($value == 2) {
-          print " z";
-        } elsif ($value == 3) {
-          print " xy-z";
-        }
-      }
-      print "\n";
-    }
-  }
-#
-#  Velocity Rethermalization
-#
-  if (defined($DynDict{"UseVelRetherm"})) {
-    if ($DynDict{"UseVelRetherm"} != 0) {
-      print "  vreass";
-      if (defined($DynDict{"RethermFreq"})) {
-        $value = $DynDict{"RethermFreq"};
-        print " $value";
-      }
-      if (defined($DynDict{"RethermTemp"})) {
-        $value = $DynDict{"RethermTemp"};
-        print " $value";
-      }
-      if (defined($DynDict{"RethermFrac"})) {
-        $value = $DynDict{"RethermFrac"};
-        print " fraction $value";
-      }
-      if (defined($DynDict{"RethermOpt"})) {
-        $value = $DynDict{"RethermOpt"};
-        if ($value == 1) {
-          print " once";
-        } elsif ($value == 2) {
-          print " first";
-        } elsif ($value == 3) {
-          print " last";
-        } elsif ($value == 4) {
-          print " first last";
-        }
-      }
-      print "\n";
-    }
-  }
-}
+if (b'DataSteps' in DynDict):
+    value = DynDict.get(b'DataSteps', b'')
+    write(b'  data ' + raw(value) + b'\n')
+if (b'ResumeOpt' in DynDict) and num(DynDict.get(b'ResumeOpt', b'')) == 1:
+    write(b'  resume\n')
+else:
+    if (b'IntegrationOpts' in DynDict):
+        if num(DynDict.get(b'IntegrationOpts', b'')) == 1:
+            write(b'  leapfrog_bc\n')
+    if (b'EquilibrationSteps' in DynDict):
+        value = DynDict.get(b'EquilibrationSteps', b'')
+        write(b'  equil ' + raw(value) + b'\n')
+    if (b'TimeStep' in DynDict):
+        value = DynDict.get(b'TimeStep', b'')
+        write(b'  step ' + raw(value) + b'\n')
+    if (b'InitialTime' in DynDict):
+        value = DynDict.get(b'InitialTime', b'')
+        write(b'  time ' + raw(value) + b'\n')
+    if (b'RecenterSystem' in DynDict):
+        if num(DynDict.get(b'RecenterSystem', b'')) != 0:
+            write(b'  update center')
+            if (b'RecenterFreq' in DynDict):
+                value = DynDict.get(b'RecenterFreq', b'')
+                write(b' ' + raw(value))
+            if (b'RecenterOpts' in DynDict):
+                value = DynDict.get(b'RecenterOpts', b'')
+                if num(value) == 2:
+                    write(b' xyonly')
+                elif num(value) == 3:
+                    write(b' zonly')
+            if (b'UseFractions' in DynDict):
+                if num(DynDict.get(b'UseFractions', b'')) != 0:
+                    write(b' fraction')
+                    if (b'Fraction1' in DynDict):
+                        value = DynDict.get(b'Fraction1', b'')
+                        write(b' ' + raw(value))
+                    if (b'Fraction2' in DynDict):
+                        value = DynDict.get(b'Fraction2', b'')
+                        write(b' ' + raw(value))
+                    if (b'Fraction3' in DynDict):
+                        value = DynDict.get(b'Fraction3', b'')
+                        write(b' ' + raw(value))
+                    if (b'Fraction4' in DynDict):
+                        value = DynDict.get(b'Fraction4', b'')
+                        write(b' ' + raw(value))
+                    if (b'Fraction5' in DynDict):
+                        value = DynDict.get(b'Fraction5', b'')
+                        write(b' ' + raw(value))
+            write(b'\n')
+    if (b'RemoveCM' in DynDict):
+        if num(DynDict.get(b'RemoveCM', b'')) != 0:
+            if (b'RemoveCMFreq' in DynDict):
+                value = DynDict.get(b'RemoveCMFreq', b'')
+                write(b'  update motion ' + raw(value) + b'\n')
+    #
+    #  Isothermal ensemble
+    #
+    if (b'UseNVT' in DynDict):
+        if num(DynDict.get(b'UseNVT', b'')) != 0:
+            write(b'  isotherm')
+            use2Rx = 0
+            if (b'UseDoubleRelaxation' in DynDict):
+                use2Rx = DynDict.get(b'UseDoubleRelaxation', b'')
+                if not (b'SolventRxTime' in DynDict):
+                    use2Rx = 0
+            useAnnl = 0
+            if (b'UseAnnealing' in DynDict):
+                useAnnl = DynDict.get(b'UseAnnealing', b'')
+                if not (b'NVTTemperature' in DynDict):
+                    useAnnl = 0
+                if not (b'FinalAnnealTemp' in DynDict):
+                    useAnnl = 0
+                if not (b'FinalAnnealTime' in DynDict):
+                    useAnnl = 0
+            if (b'NVTTemperature' in DynDict):
+                value = DynDict.get(b'NVTTemperature', b'')
+                write(b' ' + raw(value))
+            if num(useAnnl) != 0:
+                value = DynDict.get(b'FinalAnnealTemp', b'')
+                write(b' ' + raw(value))
+            if (b'SolventRxTime' in DynDict):
+                value = DynDict.get(b'SolventRxTime', b'')
+                write(b' trelax ' + raw(value))
+            if num(use2Rx) != 0:
+                value = DynDict.get(b'SoluteRxTime', b'')
+                write(b' ' + raw(value))
+            if num(useAnnl) != 0:
+                write(b' anneal')
+                if (b'InitAnnealTime' in DynDict):
+                    value = DynDict.get(b'InitAnnealTime', b'')
+                    write(b' ' + raw(value))
+                value = DynDict.get(b'FinalAnnealTime', b'')
+                write(b' ' + raw(value))
+            write(b'\n')
+    #
+    #  Isobaric ensemble
+    #
+    if (b'UseNPT' in DynDict):
+        if num(DynDict.get(b'UseNPT', b'')) != 0:
+            write(b'  isobar')
+            if (b'NPTPressure' in DynDict):
+                value = DynDict.get(b'NPTPressure', b'')
+                write(b' ' + raw(value))
+            if (b'NPTRxTime' in DynDict):
+                value = DynDict.get(b'NPTRxTime', b'')
+                write(b' trelax ' + raw(value))
+            if (b'Compressibility' in DynDict):
+                value = DynDict.get(b'Compressibility', b'')
+                write(b' compress ' + raw(value))
+            if (b'VolumeAdjustAlg' in DynDict):
+                value = DynDict.get(b'VolumeAdjustAlg', b'')
+                write(b' anisotropic')
+                if num(value) == 1:
+                    write(b' xy')
+                elif num(value) == 2:
+                    write(b' z')
+                elif num(value) == 3:
+                    write(b' xy-z')
+            write(b'\n')
+    #
+    #  Velocity Rethermalization
+    #
+    if (b'UseVelRetherm' in DynDict):
+        if num(DynDict.get(b'UseVelRetherm', b'')) != 0:
+            write(b'  vreass')
+            if (b'RethermFreq' in DynDict):
+                value = DynDict.get(b'RethermFreq', b'')
+                write(b' ' + raw(value))
+            if (b'RethermTemp' in DynDict):
+                value = DynDict.get(b'RethermTemp', b'')
+                write(b' ' + raw(value))
+            if (b'RethermFrac' in DynDict):
+                value = DynDict.get(b'RethermFrac', b'')
+                write(b' fraction ' + raw(value))
+            if (b'RethermOpt' in DynDict):
+                value = DynDict.get(b'RethermOpt', b'')
+                if num(value) == 1:
+                    write(b' once')
+                elif num(value) == 2:
+                    write(b' first')
+                elif num(value) == 3:
+                    write(b' last')
+                elif num(value) == 4:
+                    write(b' first last')
+            write(b'\n')
 #
 # Options from thermodynamics panel
 #
-if (defined($ThermoDict{"UsePmf"})) {
-  if ($ThermoDict{"UsePmf"} != 0) {
-    print "  pmf";
-    if ($ThermoDict{"PmfOpt"} == 1) {
-      if (defined($ThermoDict{"PmfScale"})) {
-        $value = $ThermoDict{"PmfScale"};
-        print " scale $value";
-      }
-    }
-    if ($ThermoDict{"PmfOpt"} == 2) {
-      if (defined($ThermoDict{"PmfEquilharm"})) {
-        $value = $ThermoDict{"PmfEquilharm"};
-        print " equilharm $value";
-      }
-    }
-    print "\n";
-  }
-}
-if (defined($ThermoDict{"UseTherm"})) {
-  if ($ThermoDict{"UseTherm"} != 0) {
-    if (defined($ThermoDict{"ThermInitialConditionsOpt"})) {
-      if ($ThermoDict{"ThermInitialConditionsOpt"} == 0) {
-        print "  new";
-      }
-      if ($ThermoDict{"ThermInitialConditionsOpt"} == 1) {
-        print "  renew";
-      }
-      if ($ThermoDict{"ThermInitialConditionsOpt"} == 2) {
-        print "  extend";
-      }
-      print "\n";
-    }
-    if (defined($ThermoDict{"ThermDirectionOpt"})) {
-      if ($ThermoDict{"ThermDirectionOpt"} == 0) {
-        print "  forward"
-      }
-      if ($ThermoDict{"ThermDirectionOpt"} == 1) {
-        print "  reverse"
-      }
-      if (defined($ThermoDict{"ThermEnsembleNumber"})) {
-        $value = $ThermoDict{"ThermEnsembleNumber"};
-        print " $value of";
-      }
-      if (defined($ThermoDict{"ThermEnsembleMax"})) {
-        $value = $ThermoDict{"ThermEnsembleMax"};
-        print " $value";
-      }
-      print "\n";
-    }
-    if (defined($ThermoDict{"ThermErrorMax"})) {
-      $value = $ThermoDict{"ThermErrorMax"};
-      print "  error $value\n";
-    }
-    if (defined($ThermoDict{"ThermDriftMax"})) {
-      $value = $ThermoDict{"ThermDriftMax"};
-      print "  drift $value\n";
-    }
-  }
-}
+if (b'UsePmf' in ThermoDict):
+    if num(ThermoDict.get(b'UsePmf', b'')) != 0:
+        write(b'  pmf')
+        if num(ThermoDict.get(b'PmfOpt', b'')) == 1:
+            if (b'PmfScale' in ThermoDict):
+                value = ThermoDict.get(b'PmfScale', b'')
+                write(b' scale ' + raw(value))
+        if num(ThermoDict.get(b'PmfOpt', b'')) == 2:
+            if (b'PmfEquilharm' in ThermoDict):
+                value = ThermoDict.get(b'PmfEquilharm', b'')
+                write(b' equilharm ' + raw(value))
+        write(b'\n')
+if (b'UseTherm' in ThermoDict):
+    if num(ThermoDict.get(b'UseTherm', b'')) != 0:
+        if (b'ThermInitialConditionsOpt' in ThermoDict):
+            if num(ThermoDict.get(b'ThermInitialConditionsOpt', b'')) == 0:
+                write(b'  new')
+            if num(ThermoDict.get(b'ThermInitialConditionsOpt', b'')) == 1:
+                write(b'  renew')
+            if num(ThermoDict.get(b'ThermInitialConditionsOpt', b'')) == 2:
+                write(b'  extend')
+            write(b'\n')
+        if (b'ThermDirectionOpt' in ThermoDict):
+            if num(ThermoDict.get(b'ThermDirectionOpt', b'')) == 0:
+                write(b'  forward')
+            if num(ThermoDict.get(b'ThermDirectionOpt', b'')) == 1:
+                write(b'  reverse')
+            if (b'ThermEnsembleNumber' in ThermoDict):
+                value = ThermoDict.get(b'ThermEnsembleNumber', b'')
+                write(b' ' + raw(value) + b' of')
+            if (b'ThermEnsembleMax' in ThermoDict):
+                value = ThermoDict.get(b'ThermEnsembleMax', b'')
+                write(b' ' + raw(value))
+            write(b'\n')
+        if (b'ThermErrorMax' in ThermoDict):
+            value = ThermoDict.get(b'ThermErrorMax', b'')
+            write(b'  error ' + raw(value) + b'\n')
+        if (b'ThermDriftMax' in ThermoDict):
+            value = ThermoDict.get(b'ThermDriftMax', b'')
+            write(b'  drift ' + raw(value) + b'\n')
 #
 # Options from print panel
 #
-if (defined($FileDict{"PrintMD"})) {
-  if ($FileDict{"PrintMD"} != 0) {
-    if (defined($FileDict{"PrintMDFreq"})) {
-      $value = $FileDict{"PrintMDFreq"};
-      print "  print step $value";
-      if (defined($FileDict{"SolventEnergy"})) {
-        if ($FileDict{"SolventEnergy"} != 0) {
-          print " extra";
-        }
-      }
-      if (defined($FileDict{"SoluteEnergy"})) {
-        if ($FileDict{"SoluteEnergy"} != 0) {
-          print " energy";
-        }
-      }
-      print "\n";
-    }
-  }
-}
-if (defined($FileDict{"PrintStat"})) {
-  if ($FileDict{"PrintStat"} != 0) {
-    if (defined($FileDict{"StatFreq"})) {
-      $value = $FileDict{"StatFreq"};
-      print "  print stat $value\n";
-    }
-  }
-}
-if (defined($FileDict{"SoluteBonds"})) {
-  if ($FileDict{"SoluteBonds"} != 0) {
-    if (defined($FileDict{"BondFreq"})) {
-      $value = $FileDict{"BondFreq"};
-      print "  print energies $value\n";
-    }
-  }
-}
-if (defined($FileDict{"SoluteForces"})) {
-  if ($FileDict{"SoluteForces"} != 0) {
-    if (defined($FileDict{"ForceFreq"})) {
-      $value = $FileDict{"ForceFreq"};
-      print "  print forces $value\n";
-    }
-  }
-}
-if (defined($FileDict{"PmfData"})) {
-  if ($FileDict{"PmfData"} != 0) {
-    if (defined($FileDict{"PmfFreq"})) {
-      $value = $FileDict{"PmfFreq"};
-      print "  print pmf $value\n";
-    }
-  }
-}
-if (defined($FileDict{"PrintTop"})) {
-  if ($FileDict{"PrintTop"} != 0) {
-    $cnt = 0;
-    $cmd = "  print topol";
-    if (defined($FileDict{"NbondPar"})) {
-      if ($FileDict{"NbondPar"} != 0) {
-        $cmd .= " nonbond";
-        $cnt++;
-      }
-    }
-    if (defined($FileDict{"SolventBondPar"})) {
-      if ($FileDict{"SolventBondPar"} != 0) {
-        $cmd .= " solvent";
-        $cnt++;
-      }
-    }
-    if (defined($FileDict{"SoluteBondPar"})) {
-      if ($FileDict{"SoluteBondPar"} != 0) {
-        $cmd .= " solute";
-        $cnt++;
-      }
-    }
-    $cmd .= "\n";
-    if ($cnt == 3) {
-      print "  print topol\n";
-    } elsif ($cnt > 0) {
-      print "$cmd";
-    }
-  }
-}
+if (b'PrintMD' in FileDict):
+    if num(FileDict.get(b'PrintMD', b'')) != 0:
+        if (b'PrintMDFreq' in FileDict):
+            value = FileDict.get(b'PrintMDFreq', b'')
+            write(b'  print step ' + raw(value))
+            if (b'SolventEnergy' in FileDict):
+                if num(FileDict.get(b'SolventEnergy', b'')) != 0:
+                    write(b' extra')
+            if (b'SoluteEnergy' in FileDict):
+                if num(FileDict.get(b'SoluteEnergy', b'')) != 0:
+                    write(b' energy')
+            write(b'\n')
+if (b'PrintStat' in FileDict):
+    if num(FileDict.get(b'PrintStat', b'')) != 0:
+        if (b'StatFreq' in FileDict):
+            value = FileDict.get(b'StatFreq', b'')
+            write(b'  print stat ' + raw(value) + b'\n')
+if (b'SoluteBonds' in FileDict):
+    if num(FileDict.get(b'SoluteBonds', b'')) != 0:
+        if (b'BondFreq' in FileDict):
+            value = FileDict.get(b'BondFreq', b'')
+            write(b'  print energies ' + raw(value) + b'\n')
+if (b'SoluteForces' in FileDict):
+    if num(FileDict.get(b'SoluteForces', b'')) != 0:
+        if (b'ForceFreq' in FileDict):
+            value = FileDict.get(b'ForceFreq', b'')
+            write(b'  print forces ' + raw(value) + b'\n')
+if (b'PmfData' in FileDict):
+    if num(FileDict.get(b'PmfData', b'')) != 0:
+        if (b'PmfFreq' in FileDict):
+            value = FileDict.get(b'PmfFreq', b'')
+            write(b'  print pmf ' + raw(value) + b'\n')
+if (b'PrintTop' in FileDict):
+    if num(FileDict.get(b'PrintTop', b'')) != 0:
+        cnt = 0
+        cmd = b'  print topol'
+        if (b'NbondPar' in FileDict):
+            if num(FileDict.get(b'NbondPar', b'')) != 0:
+                cmd += b' nonbond'
+                cnt += 1
+        if (b'SolventBondPar' in FileDict):
+            if num(FileDict.get(b'SolventBondPar', b'')) != 0:
+                cmd += b' solvent'
+                cnt += 1
+        if (b'SoluteBondPar' in FileDict):
+            if num(FileDict.get(b'SoluteBondPar', b'')) != 0:
+                cmd += b' solute'
+                cnt += 1
+        cmd += b'\n'
+        if num(cnt) == 3:
+            write(b'  print topol\n')
+        elif num(cnt) > 0:
+            write(raw(cmd))
 #
 # Options from record panel
 #
-if ($UsesOpt != 0 || $UsesDyn != 0) {
-  $value = 0;
-  if (defined($FileDict{"RestartFreq"})) {
-    $value = $FileDict{"RestartFreq"};
-    $keep = "";
-    if (defined($FileDict{"KeepRestart"})) {
-      if ($FileDict{"KeepRestart"} != 0) {
-        $keep = "keep";
-      } 
-    }
-  }
-  print "  record rest";
-  if ($value > 0) {
-    print " $value";
-  }
-  if ($keep ne "") {
-    print " $keep";
-  }
-  print "\n";
-}
-if (defined($FileDict{"WriteTrajectory"}) &&
-    ($UsesOpt != 0 || $UsesDyn != 0)) {
-  $icnt = 0;
-  $cmd = "  record";
-  if ($FileDict{"WriteTrajectory"} != 0) {
-    $val1 = 0;
-    $val2 = 0;
-    if (defined($FileDict{"CoordinatesSoluteFreq"})) {
-      $val1 = $FileDict{"CoordinatesSoluteFreq"};
-    }
-    if (defined($FileDict{"CoordinatesSolventFreq"})) {
-      $val2 = $FileDict{"CoordinatesSolventFreq"};
-    }
-    if ($FileDict{"CoordinatesSolutePrint"} != 0 && 
-        $FileDict{"CoordinatesSolventPrint"} != 0) {
-      if ($val1 == $val2) {
-        if ($val1 > 0) {
-          $cmd .= " coord $val1";
-          $icnt++;
-        }
-      } else {
-        if ($val1 > 0) {
-          $cmd .= " scoor $val1";
-          $icnt++;
-        }
-        if ($val2 > 0) {
-          $cmd .= " wcoor $val2";
-          $icnt++;
-        }
-      }
-    } elsif ($FileDict{"CoordinatesSolutePrint"} != 0) {
-      if ($val1 > 0) {
-        $cmd .= " scoor $val1";
-        $icnt++;
-      }
-    } elsif ($FileDict{"CoordinatesSolventPrint"} != 0) {
-      if ($val2 > 0) {
-        $cmd .= " wcoor $val2";
-        $icnt++;
-      }
-    }
-    $val1 = 0;
-    $val2 = 0;
-    if (defined($FileDict{"VelocitiesSoluteFreq"})) {
-      $val1 = $FileDict{"VelocitiesSoluteFreq"};
-    }
-    if (defined($FileDict{"VelocitiesSolventFreq"})) {
-      $val2 = $FileDict{"VelocitiesSolventFreq"};
-    }
-    if ($FileDict{"VelocitiesSolutePrint"} != 0 && 
-        $FileDict{"VelocitiesSolventPrint"} != 0) {
-      if ($val1 == $val2) {
-        if ($val1 > 0) {
-          $cmd .= " veloc $val1";
-          $icnt++;
-        }
-      } else {
-        if ($val1 > 0) {
-          $cmd .= " svelo $val1";
-          $icnt++;
-        }
-        if ($val2 > 0) {
-          $cmd .= " wvelo $val2";
-          $icnt++;
-        }
-      }
-    } elsif ($FileDict{"VelocitiesSolutePrint"} != 0) {
-      if ($val1 > 0) {
-        $cmd .= " svelo $val1";
-        $icnt++;
-      }
-    } elsif ($FileDict{"VelocitiesSolventPrint"} != 0) {
-      if ($val2 > 0) {
-        $cmd .= " wvelo $val2";
-        $icnt++;
-      }
-    }
-    $val1 = 0;
-    $val2 = 0;
-    if (defined($FileDict{"ForcesSoluteFreq"})) {
-      $val1 = $FileDict{"ForcesSoluteFreq"};
-    }
-    if (defined($FileDict{"ForcesSolventFreq"})) {
-      $val2 = $FileDict{"ForcesSolventFreq"};
-    }
-    if ($FileDict{"ForcesSolutePrint"} != 0 && 
-        $FileDict{"ForcesSolventPrint"} != 0) {
-      if ($val1 == $val2) {
-        if ($val1 > 0) {
-          $cmd .= " force $val1";
-          $icnt++;
-        }
-      } else {
-        if ($val1 > 0) {
-          $cmd .= " sforc $val1";
-          $icnt++;
-        }
-        if ($val2 > 0) {
-          $cmd .= " wforc $val2";
-          $icnt++;
-        }
-      }
-    } elsif ($FileDict{"ForcesSolutePrint"} != 0) {
-      if ($val1 > 0) {
-        $cmd .= " sforc $val1";
-        $icnt++;
-      }
-    } elsif ($FileDict{"ForcesSolventPrint"} != 0) {
-      if ($val2 > 0) {
-        $cmd .= " wforc $val2";
-        $icnt++;
-      }
-    }
-    if ($icnt > 0) {
-      $cmd .= "\n";
-      print "$cmd";
-    }
-    if (defined($FileDict{"UseBatches"})) {
-      if ($FileDict{"UseBatches"} != 0) {
-        if (defined($FileDict{"BatchSize"})) {
-          $value = $FileDict{"BatchSize"};
-          if ($value > 0) {
-            print "  batch $value\n";
-          }
-        }
-      }
-    }
-  }
-}
-$iopt = 0;
-if (defined($FileDict{"AverageProperties"})) {
-  $iopt = $FileDict{"AverageProperties"};
-}
-if ($UsesOpt != 0 || $UsesDyn != 0) {
-  $cmd = "  record";
-  if ($iopt == 0) {
-    $cmd .= " prop";
-  } else {
-    $cmd .= " prop_average";
-  }
-  if (defined($FileDict{"PropertyFreq"})) {
-    $value = $FileDict{"PropertyFreq"};
-    if ($value > 0) {
-      $cmd .= " $value\n";
-      print "$cmd";
-    }
-  }
-}
-print "end\n";
+if UsesOpt != 0 or UsesDyn != 0:
+    value = 0
+    if (b'RestartFreq' in FileDict):
+        value = FileDict.get(b'RestartFreq', b'')
+        keep = b""
+        if (b'KeepRestart' in FileDict):
+            if num(FileDict.get(b'KeepRestart', b'')) != 0:
+                keep = b'keep'
+    write(b'  record rest')
+    if num(value) > 0:
+        write(b' ' + raw(value))
+    if keep != b"":
+        write(b' ' + raw(keep))
+    write(b'\n')
+if (b'WriteTrajectory' in FileDict) and (UsesOpt != 0 or UsesDyn != 0):
+    icnt = 0
+    cmd = b'  record'
+    if num(FileDict.get(b'WriteTrajectory', b'')) != 0:
+        val1 = 0
+        val2 = 0
+        if (b'CoordinatesSoluteFreq' in FileDict):
+            val1 = FileDict.get(b'CoordinatesSoluteFreq', b'')
+        if (b'CoordinatesSolventFreq' in FileDict):
+            val2 = FileDict.get(b'CoordinatesSolventFreq', b'')
+        if num(FileDict.get(b'CoordinatesSolutePrint', b"b" )) != 0 and num(FileDict.get(b'CoordinatesSolventPrint', b'')) != 0:
+            if num(val1) == num(val2):
+                if num(val1) > 0:
+                    cmd += b' coord ' + raw(val1)
+                    icnt += 1
+            else:
+                if num(val1) > 0:
+                    cmd += b' scoor ' + raw(val1)
+                    icnt += 1
+                if num(val2) > 0:
+                    cmd += b' wcoor ' + raw(val2)
+                    icnt += 1
+        elif num(FileDict.get(b'CoordinatesSolutePrint', b'')) != 0:
+            if num(val1) > 0:
+                cmd += b' scoor ' + raw(val1)
+                icnt += 1
+        elif num(FileDict.get(b'CoordinatesSolventPrint', b'')) != 0:
+            if num(val2) > 0:
+                cmd += b' wcoor ' + raw(val2)
+                icnt += 1
+        val1 = 0
+        val2 = 0
+        if (b'VelocitiesSoluteFreq' in FileDict):
+            val1 = FileDict.get(b'VelocitiesSoluteFreq', b'')
+        if (b'VelocitiesSolventFreq' in FileDict):
+            val2 = FileDict.get(b'VelocitiesSolventFreq', b'')
+        if num(FileDict.get(b'VelocitiesSolutePrint', b"b" )) != 0 and num(FileDict.get(b'VelocitiesSolventPrint', b'')) != 0:
+            if num(val1) == num(val2):
+                if num(val1) > 0:
+                    cmd += b' veloc ' + raw(val1)
+                    icnt += 1
+            else:
+                if num(val1) > 0:
+                    cmd += b' svelo ' + raw(val1)
+                    icnt += 1
+                if num(val2) > 0:
+                    cmd += b' wvelo ' + raw(val2)
+                    icnt += 1
+        elif num(FileDict.get(b'VelocitiesSolutePrint', b'')) != 0:
+            if num(val1) > 0:
+                cmd += b' svelo ' + raw(val1)
+                icnt += 1
+        elif num(FileDict.get(b'VelocitiesSolventPrint', b'')) != 0:
+            if num(val2) > 0:
+                cmd += b' wvelo ' + raw(val2)
+                icnt += 1
+        val1 = 0
+        val2 = 0
+        if (b'ForcesSoluteFreq' in FileDict):
+            val1 = FileDict.get(b'ForcesSoluteFreq', b'')
+        if (b'ForcesSolventFreq' in FileDict):
+            val2 = FileDict.get(b'ForcesSolventFreq', b'')
+        if num(FileDict.get(b'ForcesSolutePrint', b"b" )) != 0 and num(FileDict.get(b'ForcesSolventPrint', b'')) != 0:
+            if num(val1) == num(val2):
+                if num(val1) > 0:
+                    cmd += b' force ' + raw(val1)
+                    icnt += 1
+            else:
+                if num(val1) > 0:
+                    cmd += b' sforc ' + raw(val1)
+                    icnt += 1
+                if num(val2) > 0:
+                    cmd += b' wforc ' + raw(val2)
+                    icnt += 1
+        elif num(FileDict.get(b'ForcesSolutePrint', b'')) != 0:
+            if num(val1) > 0:
+                cmd += b' sforc ' + raw(val1)
+                icnt += 1
+        elif num(FileDict.get(b'ForcesSolventPrint', b'')) != 0:
+            if num(val2) > 0:
+                cmd += b' wforc ' + raw(val2)
+                icnt += 1
+        if num(icnt) > 0:
+            cmd += b'\n'
+            write(raw(cmd))
+        if (b'UseBatches' in FileDict):
+            if num(FileDict.get(b'UseBatches', b'')) != 0:
+                if (b'BatchSize' in FileDict):
+                    value = FileDict.get(b'BatchSize', b'')
+                    if num(value) > 0:
+                        write(b'  batch ' + raw(value) + b'\n')
+iopt = 0
+if (b'AverageProperties' in FileDict):
+    iopt = FileDict.get(b'AverageProperties', b'')
+if UsesOpt != 0 or UsesDyn != 0:
+    cmd = b'  record'
+    if num(iopt) == 0:
+        cmd += b' prop'
+    else:
+        cmd += b' prop_average'
+    if (b'PropertyFreq' in FileDict):
+        value = FileDict.get(b'PropertyFreq', b'')
+        if num(value) > 0:
+            cmd += b' ' + raw(value) + b'\n'
+            write(raw(cmd))
+write(b'end\n')
 
-if ($UsesThermo != 0 && $ThermoDict{"UseTherm"} != 0) {
-  print "task md thermodynamics\n\n";
-}elsif ($UsesDyn != 0) {
-  print "task md dynamics\n\n";
-}elsif ($UsesOpt != 0) {
-  print "task md optimize\n\n";
-} else {
-  print "task md energy\n\n";
-}
+if UsesThermo != 0 and num(ThermoDict.get(b'UseTherm', b'')) != 0:
+    write(b'task md thermodynamics\n\n')
+elif UsesDyn != 0:
+    write(b'task md dynamics\n\n')
+elif UsesOpt != 0:
+    write(b'task md optimize\n\n')
+else:
+    write(b'task md energy\n\n')
 
 #
 #  Print out file containing final configuration if restart file is available
 #
-if ($UsesDyn != 0 || $UsesOpt != 0) {
-  print "\nprepare\n";
-  print "  system ".$systemName."_".$calcId."\n";
-  if ($UsesOpt != 0) {
-    print "  read ".$systemName."_".$calcId.".qrs\n";
-  }
-  else {
-    print "  read ".$systemName."_".$calcId.".rst\n";
-  }
-  print "  write chemsys.pdb\n";
-  print "end\n";
-  print "task prepare\n";
-}
+if UsesDyn != 0 or UsesOpt != 0:
+    write(b'\nprepare\n')
+    write(b'  system ' + systemName + b'_' + calcId + b'\n')
+    if UsesOpt != 0:
+        write(b'  read ' + systemName + b'_' + calcId + b".qrs\n")
+    else:
+        write(b'  read ' + systemName + b'_' + calcId + b".rst\n")
+    write(b'  write chemsys.pdb\n')
+    write(b'end\n')
+    write(b'task prepare\n')
 
-exit(0);
+sys.exit(0)

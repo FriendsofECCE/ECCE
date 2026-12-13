@@ -20,6 +20,10 @@
 #include "inv/actions/SoGLRenderAction.H"
 #include "inv/actions/SoSearchAction.H"
 #include "inv/actions/SoCallbackAction.H"
+#include "inv/actions/SoGetMatrixAction.H"
+#include "inv/nodes/SoCoordinate3.H"
+#include "inv/nodes/SoIndexedFaceSet.H"
+#include "inv/SoPath.H"
 #include "inv/fields/SoMFNode.H"
 
 #include "util/ETimer.H"   
@@ -52,6 +56,7 @@
 #include "viz/AtomMeasureTorsion.H"
 #include "viz/AtomMeasureDist.H"
 #include "viz/SGLattice.H"
+#include "viz/CoordPolyhedra.H"
 #include "viz/SGContainer.H"
 #include "viz/VRVector.H"
 #include "viz/PropSGFragment.H"   
@@ -127,6 +132,8 @@ void SGContainer::constructor()
    whichChild.setValue(SO_SWITCH_ALL);
 
    p_showRings = true;
+   p_bondLabels = false;
+   p_residueLabels = false;
 
    // Show one thing at a time
    p_mainSep = new SoSeparator;
@@ -207,6 +214,8 @@ void SGContainer::constructor()
    p_cellImages->setName("cellimages");
    p_numCellImages = 0;
    latticeswitch->addChild(p_cellImages);
+   p_polyhedra = new CoordPolyhedra;
+   latticeswitch->addChild(p_polyhedra->imagesRoot());
 
    // Plane switch - goes with lattice code
    SoSwitch *planeswitch = new SoSwitch;
@@ -295,6 +304,9 @@ void SGContainer::constructor()
 
    p_chemSysTop = new SoSeparator;
    p_csSwitch->addChild(p_chemSysTop);
+
+   // After the structure, so the opaque atoms are drawn before the faces.
+   p_mainSep->addChild(p_polyhedra->root());
 
    // Top for clip plane manips
    //SbBox3f bbox( -12, -12, -12, 12, 12, 12 ) ;
@@ -538,7 +550,12 @@ void SGContainer::createStyle( const DisplayDescriptor& dd, int pos)
    } else if (dd.getColorScheme() == "Residue Charge") {
       local = createResidueChargeColors(dd.get3ColorStyle(), new ChemColor);
    }
-   if (local != 0) styleNode->addChild(local);
+   if (local != 0) {
+      // A style's own colour node would otherwise draw its labels in the
+      // ChemColor default (white), not the current Foreground colour.
+      if (local != p_colors) copyLabelColors(local, p_colors);
+      styleNode->addChild(local);
+   }
 
    // Add a ref to the correct radii for this style
    if (dd.getStyle() == DisplayStyle::fromStyle(DisplayStyle::CPK)) {
@@ -1348,6 +1365,7 @@ SGContainer::~SGContainer()
   // ChemDisplay and ChemDisplayParam) alive after the container (#1136).
   if (p_dynamicStyles) p_dynamicStyles->unref();
   if (p_display) p_display->unref();
+  delete p_polyhedra;
 }
 
 
@@ -1359,6 +1377,8 @@ ChemDisplayParam * SGContainer::createDisplayParam(const DisplayDescriptor& dd)
 
    // Have to do this for each new display
    displayParam->setShowRings(p_showRings);
+   displayParam->showBondLabels.setValue(p_bondLabels);
+   displayParam->showResidueLabels.setValue(p_residueLabels);
 
    applyGlobalStyles(displayParam);
 
@@ -1709,6 +1729,43 @@ ChemColor *SGContainer::getColorNode(void)
 }
 
 /**
+ * Sets the atom, bond and residue label colours of the main colour node and of
+ * every style's own colour node, so labels follow the Foreground colour
+ * whatever the style is coloured by.
+ */
+void SGContainer::setLabelColor(float red, float green, float blue)
+{
+   p_colors->atomLabelColor.set1Value(0, red, green, blue);
+   p_colors->bondLabelColor.set1Value(0, red, green, blue);
+   p_colors->residueLabelColor.set1Value(0, red, green, blue);
+   for (ChemColor *cc : labelColorNodes())
+      if (cc != p_colors) copyLabelColors(cc, p_colors);
+}
+
+// The main node first, then each style's own colour node.
+std::vector<ChemColor*> SGContainer::labelColorNodes()
+{
+   std::vector<ChemColor*> nodes(1, p_colors);
+   for (int i = 0; i < p_dynamicStyles->getNumChildren(); i++) {
+      SoGroup *style = dynamic_cast<SoGroup*>(p_dynamicStyles->getChild(i));
+      ChemColor *cc = style && style->getNumChildren() > 0 ?
+         dynamic_cast<ChemColor*>(style->getChild(0)) : 0;
+      if (cc && cc != p_colors) nodes.push_back(cc);
+   }
+   return nodes;
+}
+
+void SGContainer::copyLabelColors(ChemColor *to, const ChemColor *from)
+{
+   to->atomLabelColor.set1Value(0, from->atomLabelColor[0]);
+   to->bondLabelColor.set1Value(0, from->bondLabelColor[0]);
+   to->residueLabelColor.set1Value(0, from->residueLabelColor[0]);
+   to->atomLabelColorBinding.setValue(from->atomLabelColorBinding.getValue());
+   to->bondLabelColorBinding.setValue(from->bondLabelColorBinding.getValue());
+   to->residueLabelColorBinding.setValue(from->residueLabelColorBinding.getValue());
+}
+
+/**
  * Gets main radii node.
  * This node is used/referenced for all by CPK.
  */
@@ -1750,6 +1807,7 @@ void SGContainer::setAtomLabels(int on_off)
  */
 void SGContainer::setBondLabels(int on_off)
 {
+   p_bondLabels = on_off != 0;
    for (size_t idx=0; idx<p_displays.size(); idx++) {
       ChemDisplayParam *param = p_displayParams[idx];
       param->showBondLabels.setValue(on_off);
@@ -1763,6 +1821,7 @@ void SGContainer::setBondLabels(int on_off)
  */
 void SGContainer::setResidueLabels(int on_off)
 {
+   p_residueLabels = on_off != 0;
    for (size_t idx=0; idx<p_displays.size(); idx++) {
       ChemDisplayParam *param = p_displayParams[idx];
       param->showResidueLabels.setValue(on_off);
@@ -1932,8 +1991,75 @@ void SGContainer::updateColorNodes()
 }
 
 
+void SGContainer::updatePolyhedra()
+{
+   p_polyhedra->update(getFragment(), p_colors);
+}
+
+
+CoordPolyhedra::Drawn SGContainer::polyhedraDrawn()
+{
+   SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
+   return p_polyhedra->drawn(sw && sw->whichChild.getValue() != SO_SWITCH_NONE);
+}
+
+
+std::string SGContainer::polyhedraScene()
+{
+   // What a render traversal reaches: switches followed as drawn.
+   SoSearchAction sa;
+   sa.setType(SoIndexedFaceSet::getClassTypeId());
+   sa.setInterest(SoSearchAction::ALL);
+   sa.setSearchingAll(FALSE);
+   sa.apply(this);
+   SoPathList& paths = sa.getPaths();
+   int sets = 0, vertices = 0;
+   double centre[3] = {0, 0, 0}, mean = 0;
+   for (int p = 0; p < paths.getLength(); p++) {
+      SoPath *path = paths[p];
+      bool ours = false;
+      for (int k = 0; k < path->getLength(); k++) {
+         const SbName nm = path->getNode(k)->getName();
+         if (nm == "polyhedra" || nm == "polyhedraimages") ours = true;
+      }
+      if (!ours || path->getLength() < 2) continue;
+      SoGroup *shape = (SoGroup*)path->getNodeFromTail(1);
+      SoCoordinate3 *xyz = 0;
+      for (int c = 0; c < shape->getNumChildren() && !xyz; c++)
+         if (shape->getChild(c)->isOfType(SoCoordinate3::getClassTypeId()))
+            xyz = (SoCoordinate3*)shape->getChild(c);
+      if (!xyz) continue;
+      sets++;
+      vertices += xyz->point.getNum();
+      if (sets > 1) continue;
+      SoGetMatrixAction ma(SbViewportRegion(100, 100));
+      ma.apply(path);
+      const SbMatrix& m = ma.getMatrix();
+      SbVec3f o(0, 0, 0), w;
+      m.multVecMatrix(o, o);
+      for (int k = 0; k < 3; k++) centre[k] = o[k];
+      for (int v = 0; v < xyz->point.getNum(); v++) {
+         m.multVecMatrix(xyz->point[v], w);
+         mean += (w - o).length() / xyz->point.getNum();
+      }
+   }
+   char buf[200];
+   snprintf(buf, sizeof buf, "sets=%d vertices=%d centre=%.3f %.3f %.3f mean=%.3f",
+            sets, vertices, centre[0], centre[1], centre[2], mean);
+   return buf;
+}
+
+
+void SGContainer::setPolyhedraEnabled(bool on)
+{
+   p_polyhedra->setEnabled(on);
+   updatePolyhedra();
+}
+
+
 void SGContainer::updateCellImages()
 {
+   updatePolyhedra();
    p_cellImages->removeAllChildren();
    p_numCellImages = 0;
    SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
@@ -2099,6 +2225,9 @@ void SGContainer::touchLattice()
       // Could just do sgl->touch() if we overload to redo setLattice??
       sgl->setLattice(lattice);
       updateCellImages();
+   } else {
+      // The cell was deleted: its images and periodic polyhedra go too.
+      updateCellImages();
    }
 }
 
@@ -2210,6 +2339,24 @@ std::map<std::string,int> SGContainer::drawnAtomsByElement() const
          const int count = v[1] == CHEM_DISPLAY_USE_REST_OF_ATOMS ? n - v[0] : v[1];
          for (int a = v[0]; a < v[0] + count && a < n; a++)
             drawn[frag->atomRef(a)->atomicSymbol()]++;
+      }
+   }
+   return drawn;
+}
+
+
+int SGContainer::drawnBondCount() const
+{
+   int drawn = 0;
+   SGFragment *frag = const_cast<SGContainer*>(this)->getFragment();
+   if (!frag) return 0;
+   const int n = (int)frag->numBonds();
+   for (size_t d = 0; d < p_displays.size(); d++) {
+      const MFVec2i& idx = p_displays[d]->bondIndex;
+      for (int i = 0; i < idx.getNum(); i++) {
+         const SbVec2i v = idx[i];
+         const int count = v[1] == CHEM_DISPLAY_USE_REST_OF_BONDS ? n - v[0] : v[1];
+         for (int b = v[0]; b < v[0] + count && b < n; b++) drawn++;
       }
    }
    return drawn;

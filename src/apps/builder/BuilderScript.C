@@ -34,6 +34,8 @@
 //    save                        File > Save
 //    charge INTEGER | mult INTEGER   total charge / spin multiplicity
 //    savemenu                    the File > Save menu event, if enabled
+//    silentedit                  an undoable edit that publishes no change event (#1305)
+//    markclean                   clear the dirty flag, as a Save does
 //    savestate                   dirty flag and Save menu/toolbar enabled state
 //    context URL                 switch to (or back to) calculation URL
 //    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count and ms
@@ -106,12 +108,15 @@
 //    chooser kind|pick SYM|search TEXT|enter TEXT|shot NAME|close
 //                                the element chooser popup: pick an element,
 //                                type a search, press Enter in it, save a PNG
+//    findpockets                 one line per binding pocket of the structure
+//    vinabox [pocket=N] [margin] the Vina search box around the selection or pocket N
 //    quit
 //  Each command is answered on stderr: "ECCE_BUILDER_SCRIPT: <line>: ok".
 
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -146,9 +151,13 @@
 #include "inv/SoPrimitiveVertex.H"
 #include "inv/SoPath.H"
 
+#include "viz/CoordPolyhedra.H"
+#include "viz/TranslateCmd.H"
+#include "DisplayPanel.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/Residue.H"
 #include "wxviz/MoleculeDataTable.H"
+#include "inv/ChemKit/ChemColor.H"
 #include "tdat/PropVector.H"
 #include "tdat/TBond.H"
 #include "tdat/Counterpoise.H"
@@ -184,6 +193,7 @@
 #include "wxgui/PerTabPanel.H"
 #include "wxgui/TearableContent.H"
 #include "Builder.H"
+#include "util/Command.H"
 #include "ContextPanel.H"
 #include "GeomConstraintsDialog.H"
 #include "inv/SoWx/SoWxRenderArea.H"
@@ -221,6 +231,19 @@
 #include "NmrPanel.H"
 #include "DistortBondsDialog.H"
 #include "wxgui/ewxModalGuard.H"
+
+namespace {
+// An edit as far as Builder::execute can tell (undoable, changes the
+// structure) that publishes nothing: the dirty flag must follow anyway.
+class SilentEditCmd : public Command
+{
+  public:
+    explicit SilentEditCmd(Receiver *r) : Command("Silent Edit", r) {}
+    bool execute() override { return true; }
+    void init() override {}
+    void undo() override {}
+};
+}
 
 namespace {
 
@@ -856,6 +879,17 @@ void Builder::runBuilderScript(const std::string& file)
         fprintf(stderr, "BUILDER: undolabel [%s] enabled=%d\n",
                 item ? (const char*)item->GetItemLabelText().utf8_str() : "none",
                 item && item->IsEnabled() ? 1 : 0);
+      } else if (w[0] == "labelcolors") {
+        //  Residue label colour of the main colour node and of every style's
+        //  own node, one "r,g,b" per node.
+        std::string out;
+        for (ChemColor *cc : getSG()->labelColorNodes()) {
+          char b[64];
+          snprintf(b, sizeof b, " %.2f,%.2f,%.2f", cc->residueLabelColor[0][0],
+                   cc->residueLabelColor[0][1], cc->residueLabelColor[0][2]);
+          out += b;
+        }
+        fprintf(stderr, "BUILDER: labelcolors%s\n", out.c_str());
       } else if (w[0] == "drawnstyles") {
         //  Atoms whose display style has a node in the scene graph; an atom
         //  with a style the graph no longer has exists but is not drawn.
@@ -897,6 +931,11 @@ void Builder::runBuilderScript(const std::string& file)
         //  File > Save as the menu or Ctrl+S sends it; ignored when disabled
         wxCommandEvent saveEv(wxEVT_MENU, wxID_SAVE);
         if (p_fileMenu->IsEnabled(wxID_SAVE)) GetEventHandler()->ProcessEvent(saveEv);
+      } else if (w[0] == "silentedit") {
+        execute(new SilentEditCmd(getSG()));
+      } else if (w[0] == "markclean") {
+        setDirty(false);
+        updateSave();
       } else if (w[0] == "savestate") {
         fprintf(stderr, "BUILDER: dirty=%d save_enabled=%d toolbar_save_enabled=%d\n",
                 isDirty() ? 1 : 0, p_fileMenu->IsEnabled(wxID_SAVE) ? 1 : 0,
@@ -915,6 +954,11 @@ void Builder::runBuilderScript(const std::string& file)
         fprintf(stderr, "BUILDER: atoms=%d lattice=%s nubs=%d\n",
                 frag ? (int)frag->numAtoms() : -1, lat ? "yes" : "no", nubs);
         fprintf(stderr, "BUILDER: cell_images=%d\n", getSG()->numCellImages());
+        {
+          CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
+          fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d oversized=%d\n",
+                  d.count, d.faces, d.edges, d.oversized);
+        }
         if (frag && frag->numAtoms() > 0) {
           double alo[3], ahi[3];
           for (size_t i = 0; i < frag->numAtoms(); i++) {
@@ -961,12 +1005,26 @@ void Builder::runBuilderScript(const std::string& file)
                 p_viewer->isViewing() ? "viewing" : "picking");
       } else if (w[0] == "libatom" && w.size() == 2) {
         p_structLib->setTestAtom(atoi(w[1].c_str()));
-      } else if (w[0] == "select" && w.size() == 2 && frag) {
-        //  The atom (or Nub) a click on it would select, numbered from 1 as
-        //  everywhere the user sees an atom number; 0 or less clears.
-        frag->m_atomHighLight.clear();
-        if (atoi(w[1].c_str()) >= 1)
-          frag->m_atomHighLight.assign(1, atoi(w[1].c_str()) - 1);
+      } else if (w[0] == "select" && w.size() >= 2 && frag) {
+        //  The atoms (or Nubs) clicks on them would select, numbered from 1
+        //  as everywhere the user sees an atom number; 0 or less clears.
+        vector<int> atoms;
+        char *end = 0;
+        const long n = strtol(w[1].c_str(), &end, 10);
+        std::string bad;
+        if (w[1].empty() || *end) bad = w[1];
+        else if (n < 1 && w.size() > 2) bad = w[2];   // "0" clears, alone
+        else if (n >= 1)
+          for (size_t i = 1; i < w.size() && bad.empty(); i++) {
+            const long k = strtol(w[i].c_str(), &end, 10);
+            if (w[i].empty() || *end || k < 1 || k > (long)frag->numAtoms()) bad = w[i];
+          }
+        if (!bad.empty() || (n >= 1 && !scriptAtoms(w, 1, atoms))) {
+          outcome = "FAIL: select: no atom " + bad;
+        } else {
+          frag->m_atomHighLight = atoms;
+          publishSelection();
+        }
       } else if (w[0] == "select_within" && w.size() >= 2 && frag) {
         bool molecules = false, keep = true, valid = w.size() <= 4;
         for (size_t i = 2; i < w.size(); ++i) {
@@ -1063,6 +1121,7 @@ void Builder::runBuilderScript(const std::string& file)
         for (size_t i = 0; i < frag->numAtoms(); i++)
           if (frag->atomRef(i)->atomicSymbol() == w[1]) {
             frag->m_atomHighLight.assign(1, (int)i);
+            publishSelection();
             outcome = "ok";
             break;
           }
@@ -1072,6 +1131,7 @@ void Builder::runBuilderScript(const std::string& file)
         for (size_t i = frag->numAtoms(); i-- > 0; )
           if (frag->atomRef(i)->atomicSymbol() == w[1]) {
             frag->m_atomHighLight.push_back((int)i);
+            publishSelection();
             outcome = "ok";
             break;
           }
@@ -1150,9 +1210,12 @@ void Builder::runBuilderScript(const std::string& file)
           }
         fprintf(stderr, "BUILDER: atomstyles%s\n", out.c_str());
       } else if (w[0] == "selection" && frag) {
-        fprintf(stderr, "BUILDER: selection atoms=%d bonds=%d\n",
+        //  drawn= is what the view shows (the Open Inventor selection);
+        //  atoms= is what the next command acts on. They must agree.
+        fprintf(stderr, "BUILDER: selection atoms=%d bonds=%d drawn=%d\n",
                 (int)frag->m_atomHighLight.size(),
-                (int)frag->m_bondHighLight.size());
+                (int)frag->m_bondHighLight.size(),
+                p_viewer->getSel()->countSelectedAtoms(frag));
       } else if (w[0] == "bondorders" && frag) {
         //  Each bond between real atoms: its stored order and the type
         //  the display draws it as.
@@ -1186,6 +1249,7 @@ void Builder::runBuilderScript(const std::string& file)
           TAtm *o = b->atom1() == last ? b->atom2() : b->atom1();
           if (o->atomicSymbol() == "Nub") {
             frag->m_atomHighLight.assign(1, o->index());
+            publishSelection();
             outcome = "ok";
             break;
           }
@@ -1639,21 +1703,32 @@ void Builder::runBuilderScript(const std::string& file)
         }
       } else if (w[0] == "constraints" && w.size() >= 2) {
         //  Geometry Constraints (#306): "show", "select I J ..", "press
-        //  constrain|restrain|fix yes|no", "scan N STEP [yes]", "list", "stored".
+        //  constrain|restrain|fix yes|no", "scan N STEP [yes]", "delete I J [K [L]]", "list", "stored".
         if (!p_constraintsDialog) showConstraints();
         GeomConstraintsDialog *dlg = p_constraintsDialog;
         if (w[1] == "show") {
           showConstraints();
           fprintf(stderr, "BUILDER: constraints shown=%d\n", dlg->IsShown() ? 1 : 0);
         } else if (w[1] == "select" && frag) {
-          frag->m_atomHighLight.clear();
-          for (size_t i = 2; i < w.size(); i++)
-            frag->m_atomHighLight.push_back(atoi(w[i].c_str()) - 1);
-          EventDispatcher::getDispatcher().publish(Event("SelectionChanged"));
-          fprintf(stderr, "BUILDER: constraints pick: %s\n", dlg->selectionText().c_str());
+          vector<int> atoms;
+          if (!scriptAtoms(w, 2, atoms)) {
+            outcome = "FAIL: constraints select: not atoms of the structure";
+          } else {
+            frag->m_atomHighLight = atoms;
+            publishSelection();
+            fprintf(stderr, "BUILDER: constraints pick: %s\n", dlg->selectionText().c_str());
+          }
         } else if (w[1] == "press" && w.size() == 4) {
           fprintf(stderr, "BUILDER: constraints %s: %s\n", w[2].c_str(),
                   dlg->press(w[2], w[3] == "yes").c_str());
+        } else if (w[1] == "delete" && w.size() >= 3) {
+          //  "delete I J [K [L]]": Remove on the constraint of exactly
+          //  these atoms.
+          std::vector<int> atoms;
+          for (size_t i = 2; i < w.size(); i++) atoms.push_back(atoi(w[i].c_str()));
+          std::string msg = dlg->removeAtoms(atoms);
+          fprintf(stderr, "BUILDER: constraints delete: %s\n", msg.c_str());
+          if (msg.compare(0, 7, "Removed") != 0) outcome = "FAIL: " + msg;
         } else if (w[1] == "scan" && (w.size() == 4 || (w.size() == 5 && w[4] == "yes"))) {
           //  "scan <steps> <step> [yes]": Scan... on the selection (Å or
           //  degrees); "yes" answers the unbonded-atoms question.
@@ -2493,6 +2568,12 @@ void Builder::runBuilderScript(const std::string& file)
         }
         fprintf(stderr, "BUILDER: drawn%s total=%d of %d\n", line.c_str(), total,
                 frag ? (int)frag->numAtoms() : -1);
+      } else if (w[0] == "drawnbonds") {
+        //  Bonds handed to the display nodes, against the fragment's own
+        //  count: a stored bond the scene never draws is invisible in every
+        //  other count (#1419).
+        fprintf(stderr, "BUILDER: drawnbonds drawn=%d of %d\n",
+                getSG()->drawnBondCount(), frag ? (int)frag->numBonds() : -1);
       } else if (w[0] == "bondlen" && frag) {
         //  The longest bond and the bonds longer than 2.5 A: a molecule
         //  broken over a cell face is bonded across the cell.
@@ -2677,8 +2758,12 @@ void Builder::runBuilderScript(const std::string& file)
         fprintf(stderr, "BUILDER: surface %s count=%d\n", w[1].c_str(),
                 sa.getPaths().getLength());
       } else if (w[0] == "vinabox" || w[0] == "vinaboxinfo" ||
-                 w[0] == "selectatoms" || w[0] == "poses") {
+                 w[0] == "selectatoms" || w[0] == "poses" ||
+                 w[0] == "vinaligandinfo" ||
+                 w[0] == "findpockets" || w[0] == "pockets") {
         outcome = vinaScriptCommand(w);
+      } else if (w[0] == "receptor") {
+        outcome = receptorScriptCommand(w);
       } else if (w[0].compare(0, 4, "gten") == 0 && w[0] != "gtenkind") {
         outcome = ensembleCommand(w);
         if (outcome.empty()) outcome = "ok";
@@ -2710,6 +2795,42 @@ void Builder::runBuilderScript(const std::string& file)
           }
         }
         outcome = ok ? "ok" : "FAIL: NMR command";
+      } else if (w[0] == "translate" && (w.size() == 4 ||
+                 (w.size() == 5 && w[4] == "selected"))) {
+        //  The Translate panel's command: every atom, or the selected ones.
+        Command *cmd = new TranslateCmd("Translate", getSG());
+        cmd->getParameter("x")->setDouble(atof(w[1].c_str()));
+        cmd->getParameter("y")->setDouble(atof(w[2].c_str()));
+        cmd->getParameter("z")->setDouble(atof(w[3].c_str()));
+        cmd->getParameter("apply")->setString(w.size() == 5 ? "selected" : "all");
+        execute(cmd);
+      } else if (w[0] == "display" && w.size() >= 2) {
+        //  The Display panel's scene-script forms (#1432), e.g. "display
+        //  reset"; "display info" prints what the panel shows.
+        std::vector<std::string> rest(w.begin() + 1, w.end());
+        std::string err;
+        if (!p_displayPanel)
+          outcome = "FAIL: no Display panel";
+        else if (rest[0] == "info") {
+          std::istringstream in(p_displayPanel->info());
+          for (std::string l; std::getline(in, l); )
+            fprintf(stderr, "BUILDER: display %s\n", l.c_str());
+        } else if (!p_displayPanel->script(rest, err))
+          outcome = "FAIL: " + err;
+      } else if (w[0] == "polyhedra" && w.size() >= 2) {
+        //  The Display panel's own controls (#1432); every form then prints
+        //  what is drawn, "polyhedra info" only that. Reading never rebuilds,
+        //  so a missed refresh shows as stale geometry.
+        std::string err;
+        if (w[1] != "info" && (!p_displayPanel || !p_displayPanel->script(w, err)))
+          outcome = "FAIL: " + (err.empty() ? std::string("no Display panel") : err);
+        CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
+        fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d oversized=%d searched=%lld\n",
+                d.count, d.faces, d.edges, d.oversized, d.searched);
+        fprintf(stderr, "BUILDER: polyscene %s\n", getSG()->polyhedraScene().c_str());
+        std::istringstream rep(d.report);
+        for (std::string l; std::getline(rep, l); )
+          fprintf(stderr, "BUILDER: %s\n", l.c_str());
       } else if (w[0] == "quit") {
         fprintf(stderr, "ECCE_BUILDER_SCRIPT: quit\n");
         Close(true);
@@ -2733,6 +2854,25 @@ void Builder::runBuilderScript(const std::string& file)
 //  information, or with nothing of the kind, it warns and selects nothing.
 //  Both replace the selection, so Select Ligand then Select Protein leaves
 //  only the protein selected.
+//  False, with atoms untouched, unless every word is an atom of the
+//  structure: a published selection reaches atomRef, which aborts on a bad
+//  index, so a bad script line must change nothing.
+bool Builder::scriptAtoms(const vector<string>& w, size_t first,
+                          vector<int>& atoms)
+{
+  SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  if (!frag) return false;
+  vector<int> out;
+  for (size_t i = first; i < w.size(); i++) {
+    char *end = 0;
+    const long n = strtol(w[i].c_str(), &end, 10);
+    if (w[i].empty() || *end || n < 1 || n > (long)frag->numAtoms()) return false;
+    out.push_back((int)n - 1);
+  }
+  atoms.swap(out);
+  return true;
+}
+
 bool Builder::selectResidueClass(bool ligand)
 {
   SGFragment *frag = getSG()->getFragment();

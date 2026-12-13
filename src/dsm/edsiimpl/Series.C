@@ -12,6 +12,7 @@
 #include "dsm/Series.H"
 #include "dsm/TGBSConfig.H"
 #include "dsm/TaskJob.H"
+#include "dsm/VDoc.H"
 #include "tdat/Fragment.H"
 #include "tdat/GeomConstraintModel.H"
 #include "tdat/GeomConstraintRules.H"
@@ -35,7 +36,7 @@ struct Structure {
 
 string baseName(const string& path)
 {
-  size_t s = path.find_last_of('/');
+  size_t s = path.find_last_of("/\\");  // Windows realpath gives backslashes
   string n = s == string::npos ? path : path.substr(s + 1);
   size_t dot = n.rfind('.');
   if (dot != string::npos && dot > 0) n = n.substr(0, dot);
@@ -218,6 +219,9 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
       // reuses it runs two calculations in one directory, and Clean Run
       // Directory on the copy would empty the template's.
       job->jobdata(Jobdata());
+      // The template's annotation describes the template's own results.
+      if (!cres->getProp(VDoc::getEcceNamespace() + ":annotation").empty())
+        cres->addProp(VDoc::getEcceNamespace() + ":annotation", "");
       // Remove the copied constraints; one stored without a configuration
       // entry is not found by name, so delete its file if it is still read.
       ctask->setGeomConstraintModel(0);
@@ -246,6 +250,12 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
       if (r.ok) job->setState(ResourceDescriptor::STATE_READY);
       else o.note = r.message;
       good = r.ok;
+      // No Verify dialog here, so the generator's warnings go in the note.
+      for (size_t w = 0; good && w < r.warnings.size(); w++) {
+        if (!o.note.empty()) o.note += "; ";
+        o.note += "warning [" + r.warnings[w].first + "]: " +
+                  r.warnings[w].second;
+      }
     }
     // The template's restricted theory is kept as it is; say so, since the
     // code will refuse or misread an open-shell structure under it.

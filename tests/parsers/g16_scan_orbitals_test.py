@@ -52,7 +52,9 @@ def records(output=FIXTURE):
                 text = FIXTURE.with_suffix('.fort7').read_text()
             else:
                 continue
-            proc = subprocess.run(['perl', str(PARSERS / entry.script)] + list(ARGS),
+            script = PARSERS / entry.script
+            language = sys.executable if b'python' in script.read_bytes().split(b'\n', 1)[0] else 'perl'
+            proc = subprocess.run([language, str(script)] + list(ARGS),
                                   input=text, capture_output=True, text=True, cwd=work,
                                   env={'ECCE_HOME': str(REPO), 'PATH': '/usr/bin:/bin'})
             assert proc.returncode == 0, proc.stderr

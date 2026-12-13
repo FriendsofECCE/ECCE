@@ -14,7 +14,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = Path(os.environ.get("ECCE_TEST_BUILD", ROOT / "build-cmake"))
-LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "eccecipc", "ecceutil", "eccecomm", "eccercmd"]
 
 

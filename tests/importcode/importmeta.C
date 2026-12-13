@@ -12,6 +12,8 @@
 #include "util/EcceURL.H"
 #include "util/SDirectory.H"
 #include "tdat/Fragment.H"
+#include "tdat/GUIValues.H"
+#include "dsm/VDoc.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/SpinMult.H"
 #include "dsm/ChemistryTask.H"
@@ -92,7 +94,16 @@ int main(int argc, char **argv)
   ICalculation *icalc = dynamic_cast<ICalculation*>(calc);
   Fragment *frag = chem ? chem->fragment() : 0;
   TGBSConfig *config = icalc ? icalc->gbsConfig() : 0;
+  // A note on the imported calculation lets a series test see it dropped.
+  if (getenv("IMPORTMETA_ANNOTATE"))
+    calc->addProp(VDoc::getEcceNamespace() + ":annotation", "template note");
   cout << "message: " << message << endl;
+  cout << "url: " << calc->getURL().toString() << endl;
+  if (GUIValues *g = icalc ? icalc->guiparams() : 0) {
+    for (const auto& kv : *g)
+      cout << "gui: " << kv.first << "=" << kv.second->getValueAsString() << endl;
+    delete g;
+  }
   cout << "atoms: " << (frag ? (int)frag->numAtoms() : -1) << endl;
   LatticeDef *lat = frag ? frag->getLattice() : 0;
   if (lat) {

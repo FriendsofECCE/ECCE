@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""
+#1390: while a launch waits on a slow remote command, the other tabs work.
+
+One process, the Launch panel of an ECCE-QM calculation set to a registered
+machine whose ssh (tests/apps/fakessh/ssh) takes DELAY s per command.  The
+hook `setup launch go` runs the launch inside its own answer, so every hook
+answer logged before it came while the launch was waiting.  `tabclick N`
+presses the tab with mouse events, which a user's click shares and `tab N`
+does not.  Checks: a click on the Organizer tab and one back switch tabs
+during the launch; a second Launch and a close of the tab are refused
+without a crash.  Exit 77 (skip) without an install or Xvfb.
+"""
+
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import apps       # noqa: E402
+import run_tests  # noqa: E402
+import progress_box_test as pb  # noqa: E402
+import one_process_test as op   # noqa: E402
+
+DELAY = 1
+failures = []
+
+
+def check(ok, what, detail=""):
+    print("%s %s%s" % ("ok   " if ok else "FAIL ", what,
+                       ("\n      " + detail) if (detail and not ok) else ""))
+    if not ok:
+        failures.append(what)
+    return ok
+
+
+def run(display):
+    data = tempfile.mkdtemp(prefix="ecce-launchfree-data-")
+    work = tempfile.mkdtemp(prefix="ecce-launchfree-")
+    try:
+        project = os.path.join(data, "users", "local", "lfree")
+        os.makedirs(project)
+        shutil.copy(pb.PROJECT_META, os.path.join(project, ".ecce-meta"))
+        calc = os.path.join(project, "water-s")
+        shutil.copytree(os.path.join(HERE, "..", "ecceqm", "fixtures",
+                                     "h2o-geometry"), calc, symlinks=True)
+        meta = open(os.path.join(calc, ".ecce-meta")).read()
+        meta = re.sub(r"(ecce:state\t\t)\w+", r"\1ready", meta)
+        meta = re.sub(r"(ecce:launch_machine\t\t)\S*", r"\1slowbox", meta)
+        open(os.path.join(calc, ".ecce-meta"), "w").write(meta)
+        url = "file://" + calc
+
+        prefs = os.path.join(display.env()["ECCE_REALUSERHOME"], ".ECCE")
+        os.makedirs(prefs, exist_ok=True)
+        with open(os.path.join(prefs, "MyMachines"), "a") as h:
+            h.write("slowbox\tslowbox.invalid\tLinux\tx86_64\tZen4\t4:1\tssh\t"
+                    ":ECCE-QM\tMN:RD:SD:UN:PW\n")
+        delay = os.path.join(work, "delay")
+        with open(delay, "w") as h:
+            h.write(str(DELAY))
+        control = os.path.join(work, "cm")
+        os.makedirs(control, mode=0o700)
+
+        cmds = os.path.join(work, "commands")
+        open(cmds, "w").close()
+
+        def append(line, wait):
+            with open(cmds, "a") as handle:
+                handle.write(line + "\n")
+            time.sleep(wait)
+
+        def inspect(_display):
+            append("start CalculationEditor " + url, 30)
+            append("setup launch", 6)
+            append("tabs", 2)
+            # Runs the launch: the lines below are answered during it.
+            append("setup launch go", 3)
+            append("tabclick 0", 3)
+            append("tabs", 1)
+            append("tabclick 1", 3)
+            append("setup launch go", 2)
+            append("tabclose 1", 2)
+            append("tabs", 1)
+            time.sleep(60)
+            append("tabs", 2)
+            append("close", 3)
+            append("answer", 3)
+            append("answer no", 3)
+            append("answer no", 20)
+
+        op.setLayout(display, "normal")
+        result = apps.run(display, "organizer", windowTimeout=60, settle=20,
+                          env={"ECCE_ONE_PROCESS": "1",
+                               "ECCE_TEST_ORGANIZER": cmds,
+                               "ECCE_LOCAL_DATA": data,
+                               "PATH": os.path.join(HERE, "fakessh") +
+                               os.pathsep + display.env()["PATH"],
+                               "FAKE_SSH_DELAY_FILE": delay,
+                               "FAKE_SSH_LOG": os.path.join(work, "ssh.log"),
+                               "ECCE_SSH_CONTROL_DIR": control,
+                               "ECCE_ASKPASS": "/bin/false"},
+                          inspect=inspect)
+        log = result.log or ""
+        lines = log.splitlines()
+
+        def at(prefix):
+            return [i for i, l in enumerate(lines)
+                    if re.search(r"ECCE_TEST_ORGANIZER: %s[^:]*: " % prefix, l)]
+        go = at("setup launch go")
+        click0, click1 = at("tabclick 0"), at("tabclick 1")
+        print("      go answers at %s, tabclick 0 at %s, tabclick 1 at %s"
+              % (go, click0, click1))
+        a0, a1 = pb.answers(log, "tabclick 0"), pb.answers(log, "tabclick 1")
+        try:
+            sshlog = open(os.path.join(work, "ssh.log")).read()
+        except OSError:
+            sshlog = "(no ssh was run)"
+        if not check(go and click0 and click1 and a0 and a1,
+                     "all hook answers arrived",
+                     "ssh commands:\n" + sshlog[-1500:] + "\n" + log[-3000:]):
+            return
+        check(click0[0] < go[0] and "selected=0" in a0[0],
+              "a click on the Organizer tab during the launch switches to it",
+              str((a0, click0, go)))
+        check(click1[0] < go[0] and "selected=1" in a1[0],
+              "a click on the editor tab during the launch switches back",
+              str((a1, click1, go)))
+        tabs = pb.answers(log, "tabs")
+        check(len(tabs) >= 3 and "Editor" in tabs[2],
+              "the editor tab is still open: its close was refused while the "
+              "launch ran", str(tabs))
+        check(not result.crashed and "Aborted" not in log,
+              "no crash", result.signalName or log[-1500:])
+    finally:
+        shutil.rmtree(data, ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def main():
+    def checkApp(display, name, results, verbose=False):
+        run(display)
+        if failures:
+            results.fail("launch-tabs-free", "; ".join(failures))
+    run_tests.checkApp = checkApp
+    sys.argv = [sys.argv[0], "--app", "organizer", "--budget", "900"] + \
+        sys.argv[1:]
+    return run_tests.main()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

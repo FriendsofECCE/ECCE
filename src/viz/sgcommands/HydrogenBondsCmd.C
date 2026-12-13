@@ -18,6 +18,7 @@
 #include "util/Event.H"
 using namespace ecce;
 
+#include "dock/HBondGeometry.H"
 #include "tdat/LinkCellList.H"
 #include "tdat/TPerTab.H"
 #include "tdat/TBond.H"
@@ -90,10 +91,9 @@ struct V3 {
    double z() const { return v[2]; }
 };
 
-// Donors N, O, F, S; acceptors N, O, F, and Cl/Br ions (no covalent bond).
-bool donorElement(int z) { return z == 7 || z == 8 || z == 9 || z == 16; }
-bool acceptorElement(int z) { return z == 7 || z == 8 || z == 9; }
-bool halideElement(int z) { return z == 17 || z == 35; }
+// Donors N, O, F, S; acceptors N, O, F, and Cl/Br ions (no covalent bond);
+// shared with the Poses panel.
+using namespace HBondGeometry;
 
 // Minimum-image difference vector for the lattice a[0..2] (triclinic safe).
 struct MinImage {
@@ -172,7 +172,6 @@ bool HydrogenBondsCmd::execute()
    vector<TAtm*> *atoms = frag->atoms();
    const int nAtoms = atoms->size();
    const double maxD = p_maxDist;
-   const double cosMin = cos(p_maxAngle * M_PI / 180.0);
    MinImage mi(frag->getLattice());
 
    // 1 = acceptor, 0 = not; computed once so the inner loop has no strings.
@@ -278,9 +277,8 @@ bool HydrogenBondsCmd::execute()
 
          const double *pa = acc->coordinates();
          V3 da = mi.reduce(V3(pa[0]-pd[0], pa[1]-pd[1], pa[2]-pd[2]));
-         double len = sqrt(MinImage::dot(da, da));
-         if (len > maxD || len < 1e-6) continue;
-         if (MinImage::dot(dh, da)/(dhLen*len) < cosMin) continue;
+         const double dhv[3] = {dh.x(), dh.y(), dh.z()}, dav[3] = {da.x(), da.y(), da.z()};
+         if (!geometryOk(dhv, dav, maxD, p_maxAngle)) continue;
 
          p_lastCount++;
          // Line to the acceptor's nearest image, not across the box.

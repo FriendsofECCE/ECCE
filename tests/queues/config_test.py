@@ -14,7 +14,7 @@ key and must never reach a generated job script.
 processmachine: it is fed the form Machine Registration posts and the files
 it leaves behind are checked for the keys and blocks it does not manage.
 
-Exit status 77 (CTest SKIP) without perl or configdump.
+Exit status 77 (CTest SKIP) without configdump.
 """
 
 import argparse
@@ -28,6 +28,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+
+import buildtree  # noqa: E402
 SKIP = 77
 
 failures = []
@@ -114,7 +117,7 @@ EXPECTED = {
 }
 
 
-def precedence(build, perl):
+def precedence(build):
     tmp = tempfile.mkdtemp(prefix="ecce-config-")
     try:
         home = os.path.join(tmp, "home")
@@ -138,7 +141,7 @@ def precedence(build, perl):
                       " -n 1\n -N 1\n -r %s\n -i a.nw\n -o a.out\n -f %s\n"
                       % (tmp, os.path.join(tmp, "submit__x")))
         gen = subprocess.run(
-            [perl, os.path.join(REPO, "scripts", "gensub"), "-p", params],
+            [os.path.join(REPO, "scripts", "gensub"), "-p", params],
             env=dict(env, GENSUB_DUMP_CONFIG="1"), cwd=tmp,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         genCfg = parseDump(gen.stdout)
@@ -222,7 +225,7 @@ def allocation(build):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def threeLayers(build, perl):
+def threeLayers(build):
     """-remote with the server's files cached (#192): [the user's copy of
     their server registrations, the server's site files, the install's].  The
     site CONFIG.<m> comes whole from one layer, the user's merges over it, and
@@ -274,7 +277,7 @@ def threeLayers(build, perl):
                           " -n 1\n -N 1\n -r %s\n -i a.nw\n -o a.out\n"
                           " -f %s\n" % (m, tmp, os.path.join(tmp, "submit__x")))
             return parseDump(subprocess.run(
-                [perl, os.path.join(REPO, "scripts", "gensub"), "-p", params],
+                [os.path.join(REPO, "scripts", "gensub"), "-p", params],
                 env=dict(env, GENSUB_DUMP_CONFIG="1",
                          ECCE_SITECONFIG_DIRS=dirList),
                 cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -304,7 +307,7 @@ def threeLayers(build, perl):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def explain(build, perl):
+def explain(build):
     """GENSUB_EXPLAIN agrees with GENSUB_DUMP_CONFIG and configdump, and its
     provenance matches layers built here, independently of gensub."""
     tmp = tempfile.mkdtemp(prefix="ecce-config-")
@@ -343,7 +346,7 @@ def explain(build, perl):
 
         def gensub(extra):
             return subprocess.run(
-                [perl, os.path.join(REPO, "scripts", "gensub"), "-p", params],
+                [os.path.join(REPO, "scripts", "gensub"), "-p", params],
                 env=dict(env, **extra), cwd=tmp, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True)
 
@@ -396,7 +399,7 @@ def explain(build, perl):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def sentinelScript(perl):
+def sentinelScript():
     """The sentinel is a clear, never a value, in a real job script."""
     tmp = tempfile.mkdtemp(prefix="ecce-config-")
     try:
@@ -424,7 +427,7 @@ def sentinelScript(perl):
                       " -n 1\n -N 1\n -r %s\n -i a.nw\n -o a.out\n -f %s\n"
                       % (tmp, out))
         gen = subprocess.run(
-            [perl, os.path.join(REPO, "scripts", "gensub"), "-p", params],
+            [os.path.join(REPO, "scripts", "gensub"), "-p", params],
             env=env, cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True)
         script = read(out)
@@ -441,7 +444,7 @@ def sentinelScript(perl):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def moduleScript(perl):
+def moduleScript():
     """A before-command using `module` gets one sh prologue that defines it."""
     tmp = tempfile.mkdtemp(prefix="ecce-module-")
     try:
@@ -467,7 +470,7 @@ def moduleScript(perl):
                           " -n 1\n -N 1\n -r %s\n -i a.nw\n -o a.out\n -f %s\n"
                           % (tmp, out))
             subprocess.run(
-                [perl, os.path.join(REPO, "scripts", "gensub"), "-p", params],
+                [os.path.join(REPO, "scripts", "gensub"), "-p", params],
                 env=env, cwd=tmp, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True)
             return read(out)
@@ -565,8 +568,9 @@ def post(home, user, fields, site=False, script=None, encoder=None,
         body = urlencode(fields)
     env = dict(os.environ, ECCE_HOME=home, ECCE_REALUSERHOME=user,
                CONTENT_LENGTH=str(len(body)))
-    return subprocess.run(["perl", script or os.path.join(REPO, "scripts",
-                                                         "processmachine")],
+    return subprocess.run([sys.executable,
+                           script or os.path.join(REPO, "scripts",
+                                                  "processmachine")],
                           input=body, env=env, text=True, cwd=cwd,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
@@ -775,24 +779,25 @@ def escaping(home, user, tmp, script, encoder):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    buildtree.add_argument(ap)
     ap.add_argument("--processmachine",
                     help="test this processmachine instead (to see old bugs)")
     args = ap.parse_args()
-    perl = shutil.which("perl")
+    args.build = buildtree.find(args.build)
     exe = os.path.join(args.build, "configdump")
-    if not perl or not os.path.exists(exe):
-        print("SKIP  needs perl and %s" % exe)
-        return SKIP
+    if not os.path.exists(buildtree.exe(exe)):
+        buildtree.missing("needs %s" % exe, status=SKIP)
 
     if not args.processmachine:
-        precedence(args.build, perl)
-        threeLayers(args.build, perl)
+        precedence(args.build)
+        threeLayers(args.build)
         allocation(args.build)
-        sentinelScript(perl)
-        moduleScript(perl)
-        explain(args.build, perl)
-    encoder = os.path.join(args.build, "pmform")
+        sentinelScript()
+        moduleScript()
+        explain(args.build)
+    encoder = buildtree.exe(os.path.join(args.build, "pmform"))
+    if buildtree.given():
+        check(os.path.exists(encoder), "%s is built" % encoder)
     processmachine(args.processmachine,
                    encoder if os.path.exists(encoder) else None)
     print("")

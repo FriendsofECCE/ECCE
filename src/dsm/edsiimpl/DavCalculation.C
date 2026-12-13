@@ -2256,7 +2256,17 @@ void DavCalculation::processImportParameters(const Preferences& params)
    bool changed = false;
    for (const char *key : {"ES.Theory.DFT.XCFunctionals",
                            "ES.Theory.SCF.RIMode",
-                           "ES.Theory.SCF.RIJCOSXAuxBasis"}) {
+                           "ES.Theory.SCF.RIJCOSXAuxBasis",
+                           "ES.Theory.SCF.Dispersion",
+                           "ES.Theory.DFT.Grid",
+                           "ES.Theory.SCF.ConvergenceTolerance",
+                           "ES.Runtype.GeomOpt.SearchFor",
+                           "ES.Runtype.GeomOpt.ConvergenceGradient",
+                           "ES.Runtype.GeomOpt.InitialHessian",
+                           "ES.Runtype.GeomOpt.RecalcFC",
+                           "ES.Runtype.IRC.MaximumStepsValue",
+                           "ES.Runtype.IRC.Direction",
+                           "ES.Runtype.IRC.InitHess"}) {
       string value;
       if (!params.getString(key, value) || value.empty()) continue;
       GUIValue *entry = new GUIValue();

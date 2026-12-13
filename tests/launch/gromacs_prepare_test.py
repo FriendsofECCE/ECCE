@@ -84,7 +84,7 @@ def urls_of(out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--png", help="where the editor's screenshot goes "
                     "(default: the test's state directory, with --keep)")
@@ -107,7 +107,7 @@ def main():
     ap.add_argument("--small-only", action="store_true",
                     help="run only the editor window at 1024x600 (#839)")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     gmx = shutil.which("gmx")
     if not gmx:

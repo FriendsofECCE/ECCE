@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Name:   $Source$
@@ -12,32 +12,18 @@
 # Description:
 #
 ###############################################################################
-
-# Force output to be flushed
-$| = 1;
-
 #
 # read the Mulliken charge for each atom
 #
-  @result = ();
-
-  while (<STDIN>) {
-    if ( /Sum/ ) { 
-      last; 
-    } else {
-      ($junk0,$junk1,$junk2,$value) = split(/ +/,$_);
-      chomp($value);
-      push(@result,($value));
-    }
-  }
 #
-  $size = $#result + 1;
-  print "key: MULLIKEN\n";
-  print "size:\n$size\n";
-#  print "rowlabels:\n";
-  print "values:\n";
-  foreach $i (0 .. $#result ) { print "$result[$i] "; }
-  print "\nunits:\ne\n";
-  print "END\n";
+from gaussian_16_parse import stdin, search, split, output, raw
 
-  exit(0);
+values, labels = [], []
+for line in stdin:
+    if search(b'Sum', line):
+        break
+    q = split(rb" +", line) + [b""] * 4
+    values.append((q[3][:-1] if q[3].endswith(b"\n") else q[3]))
+    labels.append(b"junk1-" + q[2])
+output(b"key: MULLIKEN\nsize:\n" + raw(len(values)) + b"\n")
+output(b"values:\n" + b"".join(v + b" " for v in values) + b"\nunits:\ne\nEND\n")

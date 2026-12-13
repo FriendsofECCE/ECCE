@@ -247,7 +247,12 @@ class Fragment
       bool  restoreCAR(istream& infile, double mult=1.0, bool genBonds=true);
       // GROMACS .gro: always nanometres in the file, always Angstroms here.
       bool  restoreGRO(istream& infile, bool genBonds=true);
-      bool  restoreCIF(istream& infile, bool genBonds=true);
+      /** CIF, both of them: a small-molecule CIF through CifIO, a PDBx/mmCIF
+       *  through MmcifIO and restorePDB (#1415).  The model, alternate
+       *  location and chain are the PDB ones and apply only to the latter. */
+      bool  restoreCIF(istream& infile, bool genBonds=true, int selectMdl=1,
+                       const string& selectAlt=" ",
+                       const string& selectChain=" ");
       // A triclinic lattice (GROMACS form): molecules made whole and moved
       // into the compact cell, as the Viewer draws it.  Atoms of residues
       // only; false and unchanged for no or a rectangular lattice.

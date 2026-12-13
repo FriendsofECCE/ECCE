@@ -10,6 +10,7 @@
 #include "wx/app.h"
 #include "wx/dialog.h"
 #include "wx/event.h"
+#include "wx/weakref.h"
 #include "wx/toplevel.h"
 #include "wx/window.h"
 
@@ -21,12 +22,15 @@
  * colour while the busy cursor shows the wait.  Otherwise it is the
  * wxWindowDisabler it replaces: the separate windows of the gateway mode
  * keep their old behaviour.
+ *
+ * With a scope only that window and its children are blocked (one-process
+ * mode): a tool's launch must not stop the other tabs or the tab bar (#1390).
  */
 class InputBlock : public wxEventFilter
 {
 public:
-  explicit InputBlock(wxWindow *except = 0)
-    : p_disabler(0)
+  explicit InputBlock(wxWindow *except = 0, wxWindow *scope = 0)
+    : p_disabler(0), p_scope(scope)
   {
     if (MqttLink::localDelivery()) wxTheApp->AddFilter(this);
     else p_disabler = new wxWindowDisabler(except);
@@ -49,11 +53,17 @@ public:
     wxWindow *w = wxDynamicCast(ev.GetEventObject(), wxWindow);
     // A prompt opened meanwhile must stay usable.
     if (w && wxDynamicCast(wxGetTopLevelParent(w), wxDialog)) return Event_Skip;
+    if (p_scope) {
+      for (wxWindow *p = w; p; p = p->GetParent())
+        if (p == p_scope) return Event_Processed;
+      return Event_Skip;
+    }
     return Event_Processed;
   }
 
 private:
   wxWindowDisabler *p_disabler;
+  wxWeakRef<wxWindow> p_scope;
 };
 
 #endif

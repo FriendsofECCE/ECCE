@@ -1,7 +1,6 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
-# $Source$
 #
 #
 # Purpose:
@@ -14,42 +13,9 @@
 # Description:
 #
 ###############################################################################
-
-# Force output to be flushed
-$| = 1;
-
-  $labelLine = <STDIN>;
-  $labelLine =~ /encies%(\d+)%/;
-  $nfrequencies = $1;
-
-  while (<STDIN>) {
-    last if (/freq/);
-    chomp;
-    push(@values,$_);
-  }
-
 # output the data
 #
-  print "key: VIBFREQ\n";
-  print "size:\n$nfrequencies\n";
-  print "rowlabels:\n";
-  foreach $i (1 .. $nfrequencies){
-    print " $i ";
-    if (($i % 10) == 0) {print "\n"}
-  }
-  if (($nfrequencies % 10) != 0) {
-    print "\nvalues:\n";
-  } else {
-    print "values:\n";
-  }
-  $nvalues = @values;
-  foreach $i (1 .. $nvalues) {
-    print " $values[$i-1]";
-    if (($i % 10) == 0) {print "\n"}
-  }
-  if (($nvalues % 10) != 0) {
-    print "\n";
-  }
-  print "units:\ncm-1\n";
-  print "END\n";
-  exit(0);
+
+from nwchem_parse import main
+
+main('vibfreq')

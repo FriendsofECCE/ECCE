@@ -18,7 +18,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-LIBS = ["eccetdat", "ecceutil", "eccexml", "eccetdat", "ecceutil"]
+LIBS = ["eccetdat", "eccedock", "ecceutil", "eccexml", "eccetdat", "eccedock", "ecceutil"]
 
 
 def run(binary, env, *args):

@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -49,212 +49,172 @@
 #
 ################################################################################
 
-$| = 1;
-
-($key, $runtype, $ucCategory, $theory) = @ARGV;
-
-my @lines;
-while (<STDIN>) {
-  chomp;
-  push(@lines, $_);
-}
-
-# Split into segments on blank lines; drop empty segments (trailing blanks
-# before the next output section).
-my @segments;
-my @current;
-foreach my $line (@lines) {
-  if ($line =~ /^\s*$/) {
-    push(@segments, [@current]) if (@current);
-    @current = ();
-  } else {
-    push(@current, $line);
-  }
-}
-push(@segments, [@current]) if (@current);
-
-#  ORCA prints this block in FIXED-WIDTH columns, so a value wide enough to
-#  fill its field runs straight into the previous one with no space between
-#  them: "0.452636-11.266403" (#108) and, with diffuse functions, positive
-#  ones too, "11.344124150.444498" (#719).  Each value on a line has the
-#  same number of decimals, so a token with more than one point is cut
-#  after that many decimals; the last token's tail gives the count.
-sub splitFixed {
-  my $text = shift;
-  my @tokens = split(' ', $text);
-  return @tokens unless grep { tr/.// > 1 } @tokens;
-  my $decimals = ($tokens[-1] =~ /\.(\d+)$/) ? length($1) : 0;
-  return @tokens unless $decimals;
-  return ($text =~ /-?\d*\.\d{$decimals}/g);
-}
+import re
+import sys
+from xtb_parse import configure_streams, number
 
 
-# Angular momentum letter -> l, for the AAO label ("1s"/"2pz"/"1dxy"/
-# "1f+3"/...) ORCA prints on each coefficient row.
-my %L_OF_LETTER = (s=>0, p=>1, d=>2, f=>3, g=>4, h=>5, i=>6);
+def numeric(value):
+    return number(value.decode("utf-8", "replace"), integer=True)
 
-# Given the (atomIndex, aoLabel) of every row IN THE ORIGINAL ORCA ORDER,
-# return the permutation new-row-index -> old-row-index that puts them
-# in ECCE's canonical order: grouped by atom (already contiguous in
-# ORCA's own output), stably sorted by angular momentum within each atom.
-sub canonicalRowOrder {
-  my @rowMeta = @_;  # array of [atomIndex, aoLabel]
-  my @order;
-  my $start = 0;
-  while ($start <= $#rowMeta) {
-    my $atomIdx = $rowMeta[$start][0];
-    my $end = $start;
-    $end++ while ($end <= $#rowMeta && $rowMeta[$end][0] == $atomIdx);
-    my @withKey;
-    for my $i ($start .. $end-1) {
-      my ($letter) = ($rowMeta[$i][1] =~ /^\d*([A-Za-z])/);
-      push(@withKey, [$i, $L_OF_LETTER{lc($letter)}]);
-    }
-    # Perl's sort is stable (guaranteed since 5.8), so shells sharing an
-    # l keep ORCA's own relative order.
-    push(@order, map { $_->[0] } sort { $a->[1] <=> $b->[1] } @withKey);
-    $start = $end;
-  }
-  return @order;
-}
 
-sub parseSegment {
-  my @seglines = @{$_[0]};
-  my (@orbEnergy, @orbOcc, %coeff);
-  my $nbas = 0;
-  my $i = 0;
-  my @rowMeta;
-  my $rowOrder;  # computed once, from the first column-group's rows
-  while ($i < @seglines) {
-    # header line: only integers and whitespace
-    last if ($seglines[$i] !~ /^\s*\d+(\s+\d+)*\s*$/);
-    my @idx = split(' ', $seglines[$i]); $i++;
-    my @en  = &splitFixed($seglines[$i]); $i++;
-    my @occ = &splitFixed($seglines[$i]); $i++;
-    $i++; # dashed separator line, discard
-    my $row = 0;
-    while ($i < @seglines &&
-           $seglines[$i] =~ /^\s*(\d+)([A-Za-z]+)\s+(\S+)\s+(.+)$/) {
-      my ($atomIdx, $aoLabel, $rest) = ($1, $3, $4);
-      my @vals = &splitFixed($rest);
-      for my $j (0 .. $#idx) {
-        $coeff{$idx[$j]}{$row} = $vals[$j];
-      }
-      push(@rowMeta, [$atomIdx, $aoLabel]) if (!defined $rowOrder);
-      $row++;
-      $i++;
-    }
-    $nbas = $row if ($row > $nbas);
-    $rowOrder = [ &canonicalRowOrder(@rowMeta) ] if (!defined $rowOrder);
-    for my $j (0 .. $#idx) {
-      $orbEnergy[$idx[$j]] = $en[$j];
-      $orbOcc[$idx[$j]] = $occ[$j];
-    }
-  }
-  if (defined $rowOrder && $nbas > 0) {
-    my %reordered;
-    for my $newRow (0 .. $#$rowOrder) {
-      my $oldRow = $rowOrder->[$newRow];
-      for my $col (keys %coeff) {
-        $reordered{$col}{$newRow} = $coeff{$col}{$oldRow};
-      }
-    }
-    %coeff = %reordered;
-  }
-  return (\@orbEnergy, \@orbOcc, \%coeff, $nbas);
-}
+# Coefficients are copied, not recalculated: even a damaged token must keep
+# its original bytes. Numeric coercions use permissive text decoding.
+# ORCA's fixed-width fields can run together: "0.452636-11.266403" or
+# "11.344124150.444498". Values share a decimal count; the last token's
+# tail supplies that count when a token contains more than one point.
+def split_fixed(text):
+    tokens = re.findall(rb"[^ \t\n\r\f\v]+", text, re.ASCII)
+    if not any(t.count(b".") > 1 for t in tokens):
+        return tokens
+    match = re.search(rb"\.(\d+)$", tokens[-1], re.ASCII)
+    decimals = len(match[1]) if match else 0
+    if not decimals:
+        return tokens
+    return re.findall(rb"-?\d*\.\d{" + str(decimals).encode("ascii") + rb"}", text, re.ASCII)
 
-sub printMO {
-  my ($moKey, $engKey, $occKey, $orbEnergyRef, $orbOccRef, $coeffRef, $nbas) = @_;
-  my @orbEnergy = @$orbEnergyRef;
-  my @orbOcc = @$orbOccRef;
-  my %coeff = %$coeffRef;
-  my $nmo = scalar(@orbEnergy);
-  return 0 if ($nmo == 0 || $nbas == 0);
 
-  print "key: $engKey\n";
-  print "size:\n$nmo\n";
-  print "values:\n";
-  print join(" ", @orbEnergy), "\n";
-  print "units:\nHartree\n";
-  print "END\n";
+# Angular momentum letter -> l for the AO label (1s/2pz/1dxy/1f+3/...).
+L_OF_LETTER = {letter: i for i, letter in enumerate(b"spdfghi")}
 
-  print "key: $occKey\n";
-  print "size:\n$nmo\n";
-  print "values:\n";
-  print join(" ", @orbOcc), "\n";
-  print "units:\nelectrons\n";
-  print "END\n";
 
-  print "key: $moKey\n";
-  print "size:\n$nmo $nbas\n";
-  print "rowlabels:\n";
-  for my $m (1 .. $nmo) {
-    print "MO-$m ";
-    print "\n" if (($m % 8) == 0);
-  }
-  print "\ncolumnlabels:\n";
-  for my $b (1 .. $nbas) {
-    print "BasFun-$b ";
-    print "\n" if (($b % 6) == 0);
-  }
-  print "\nvalues:\n";
-  for my $m (0 .. $nmo - 1) {
-    for my $b (0 .. $nbas - 1) {
-      print "$coeff{$m}{$b} ";
-    }
-    print "\n";
-  }
-  print "END\n";
-  return 1;
-}
+def canonical_row_order(meta):
+    # Group by contiguous atom, then sort stably by l within each atom.
+    # Shells sharing l keep ORCA's own order, matching ECCE basis storage.
+    order = []
+    start = 0
+    while start < len(meta):
+        atom = numeric(meta[start][0])
+        end = start
+        while end < len(meta) and numeric(meta[end][0]) == atom:
+            end += 1
+        def angular(i):
+            match = re.search(rb"^\d*([A-Za-z])", meta[i][1], re.ASCII)
+            return L_OF_LETTER.get(match[1].lower()[0], 0) if match else 0
+        order.extend(sorted(range(start, end), key=angular))
+        start = end
+    return order
 
-# Point tables need the same coefficient parser and AO ordering as final MOs.
-# orca.ptmo selects table-only output for converged scan or available IRC sets.
-my $isPointRun = ($runtype =~ /IRC|Geo/i);
-my $ptOnly = $main::PTONLY;
 
-sub printPointTables {
-  my ($moKey, $orbKey, $orbEnergyRef, $orbOccRef, $coeffRef, $nbas) = @_;
-  my @orbEnergy = @$orbEnergyRef;
-  my @orbOcc = @$orbOccRef;
-  my $nmo = scalar(@orbEnergy);
-  return if ($nmo == 0 || $nbas == 0);
-  print "key: $orbKey\nsize:\n1 $nmo 2\nrowlabels:\n",
-        join(" ", map { "MO-$_" } 1 .. $nmo), "\ncolumnlabels:\nEnergy Occupation\nvalues:\n";
-  print "$orbEnergy[$_] $orbOcc[$_]\n" for (0 .. $nmo - 1);
-  print "units:\nNA\nEND\n";
-  print "key: $moKey\nsize:\n1 $nmo $nbas\nrowlabels:\n",
-        join(" ", map { "MO-$_" } 1 .. $nmo), "\ncolumnlabels:\n",
-        join(" ", map { "BasFun-$_" } 1 .. $nbas), "\nvalues:\n";
-  for my $m (0 .. $nmo - 1) {
-    print join(" ", map { $$coeffRef{$m}{$_} } 0 .. $nbas - 1), "\n";
-  }
-  print "units:\nElectrons\nEND\n";
-}
+def parse_segment(lines):
+    energy, occ, coeff, meta = {}, {}, {}, []
+    nmo = nbas = i = 0
+    order = None  # computed once from the first column-group's rows
+    def at(i):
+        return lines[i] if i < len(lines) else b""
+    while i < len(lines):
+        # Header line: only integers and whitespace.
+        if not re.search(rb"^\s*\d+(\s+\d+)*\s*$", lines[i], re.ASCII):
+            break
+        idx = re.findall(rb"[^ \t\n\r\f\v]+", lines[i], re.ASCII)
+        en, occupations = split_fixed(at(i + 1)), split_fixed(at(i + 2))
+        i += 4  # discard the dashed separator
+        row = 0
+        while i < len(lines):
+            match = re.search(rb"^\s*(\d+)([A-Za-z]+)\s+(\S+)\s+(.+)$", lines[i], re.ASCII)
+            if not match:
+                break
+            vals = split_fixed(match[4])
+            for j, col in enumerate(idx):
+                coeff[col, row] = vals[j] if j < len(vals) else b""
+            if order is None:
+                meta.append((match[1], match[3]))
+            row += 1
+            i += 1
+        nbas = max(nbas, row)
+        if order is None:
+            order = canonical_row_order(meta)
+        for j, col in enumerate(idx):
+            m = numeric(col)
+            nmo = max(nmo, m + 1)
+            energy[m] = en[j] if j < len(en) else b""
+            occ[m] = occupations[j] if j < len(occupations) else b""
+    if order is not None and nbas > 0:
+        coeff = {(col, new): coeff.get((col, old), b"")
+                 for col in {col for col, _ in coeff}
+                 for new, old in enumerate(order)}
+    return ([energy.get(m, b"") for m in range(nmo)],
+            [occ.get(m, b"") for m in range(nmo)], coeff, nbas)
 
-my $printedAny = 0;
-if (@segments >= 1) {
-  my ($orbEnergy, $orbOcc, $coeff, $nbas) = parseSegment($segments[0]);
-  $printedAny |= printMO("MO", "ORBENG", "ORBOCC", $orbEnergy, $orbOcc, $coeff, $nbas) if (!$ptOnly);
-  &printPointTables("PTMO", "PTORB", $orbEnergy, $orbOcc, $coeff, $nbas) if ($ptOnly && $isPointRun);
-}
-if (@segments >= 2) {
-  my ($orbEnergy, $orbOcc, $coeff, $nbas) = parseSegment($segments[1]);
-  $printedAny |= printMO("MOBETA", "ORBENGBETA", "ORBOCCBETA", $orbEnergy, $orbOcc, $coeff, $nbas) if (!$ptOnly);
-  &printPointTables("PTMOBETA", "PTORBBETA", $orbEnergy, $orbOcc, $coeff, $nbas) if ($ptOnly && $isPointRun);
-}
 
-# Tells the C++ side (MoAoOrder::reorderToNative()) that MO/MOBETA's
-# basis-function columns are in canonical (atom, l, shell-of-that-l)
-# order rather than whatever order ORCA printed them in -- see
-# canonicalRowOrder() above. Absent on older/other-code data, which
-# means "native order, leave alone".
-if ($printedAny) {
-  print "key: MOAOORDER\n";
-  print "size:\n1\n";
-  print "values:\nangular-momentum\n";
-  print "END\n";
-}
+def labels(n, prefix):
+    return [prefix + str(i).encode("ascii") for i in range(1, n + 1)]
 
-exit(0);
+
+def emit(text):
+    sys.stdout.buffer.write(text)
+
+
+def print_mo(mo, eng, occupation, energy, occ, coeff, nbas):
+    nmo = len(energy)
+    if not nmo or not nbas:
+        return False
+    for key, values, units in ((eng, energy, b"Hartree"), (occupation, occ, b"electrons")):
+        emit(b"key: %s\nsize:\n%d\nvalues:\n%s\nunits:\n%s\nEND\n" %
+             (key, nmo, b" ".join(values), units))
+    emit(b"key: %s\nsize:\n%d %d\nrowlabels:\n" % (mo, nmo, nbas))
+    for i, label in enumerate(labels(nmo, b"MO-"), 1):
+        emit(label + b" " + (b"\n" if i % 8 == 0 else b""))
+    emit(b"\ncolumnlabels:\n")
+    for i, label in enumerate(labels(nbas, b"BasFun-"), 1):
+        emit(label + b" " + (b"\n" if i % 6 == 0 else b""))
+    emit(b"\nvalues:\n")
+    for m in range(nmo):
+        emit(b"".join(coeff.get((str(m).encode("ascii"), b), b"") + b" "
+                      for b in range(nbas)) + b"\n")
+    emit(b"END\n")
+    return True
+
+
+# Point tables share the coefficient parser and AO ordering with final MOs.
+# orca.ptmo selects tables only for converged scans or available IRC sets.
+def print_point_tables(mo, orb, energy, occ, coeff, nbas):
+    nmo = len(energy)
+    if not nmo or not nbas:
+        return
+    rowlabels = b" ".join(labels(nmo, b"MO-"))
+    emit(b"key: %s\nsize:\n1 %d 2\nrowlabels:\n%s\ncolumnlabels:\nEnergy Occupation\nvalues:\n" %
+         (orb, nmo, rowlabels))
+    for e, o in zip(energy, occ):
+        emit(e + b" " + o + b"\n")
+    emit(b"units:\nNA\nEND\n")
+    emit(b"key: %s\nsize:\n1 %d %d\nrowlabels:\n%s\ncolumnlabels:\n%s\nvalues:\n" %
+         (mo, nmo, nbas, rowlabels, b" ".join(labels(nbas, b"BasFun-"))))
+    for m in range(nmo):
+        emit(b" ".join(coeff.get((str(m).encode("ascii"), b), b"")
+                       for b in range(nbas)) + b"\n")
+    emit(b"units:\nElectrons\nEND\n")
+
+
+def main(point_only=False):
+    configure_streams()
+    runtype = sys.argv[2] if len(sys.argv) > 2 else ""
+    segments, current = [], []
+    # Perl chomp removes LF only. Blank lines separate alpha and beta;
+    # trailing empty segments before the following section are dropped.
+    for line in sys.stdin.buffer:
+        line = line.rstrip(b"\n")
+        if re.search(rb"^\s*$", line, re.ASCII):
+            if current:
+                segments.append(current)
+            current = []
+        else:
+            current.append(line)
+    if current:
+        segments.append(current)
+    printed = False
+    for spin, segment in enumerate(segments[:2]):
+        parsed = parse_segment(segment)
+        suffix = b"BETA" if spin else b""
+        if not point_only:
+            printed |= print_mo(b"MO" + suffix, b"ORBENG" + suffix, b"ORBOCC" + suffix, *parsed)
+        elif re.search(r"IRC|Geo", runtype, re.ASCII | re.I):
+            print_point_tables(b"PTMO" + suffix, b"PTORB" + suffix, *parsed)
+    # MoAoOrder::reorderToNative() must know the columns are canonical
+    # (atom, l, shell-of-that-l). Older/other-code data means native order.
+    if printed:
+        emit(b"key: MOAOORDER\nsize:\n1\nvalues:\nangular-momentum\nEND\n")
+
+
+if __name__ == "__main__":
+    main()

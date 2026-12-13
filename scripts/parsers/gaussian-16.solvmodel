@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -12,30 +12,40 @@
 # Same script for Gaussian 09 and 16.
 #
 ################################################################################
+# Generic (user-given Eps/EpsInf) prints the values on the next lines.
+from gaussian_16_parse import stdin, search, number, emit
 
-$| = 1;
-
-my ($model, $radii, $solvent, $eps, $epsinf);
-while (<STDIN>) {
-  if (/^\s*Model\s*:\s*(\S+?)\.?\s*$/) { $model = $1; }
-  elsif (/^\s*Atomic radii\s*:\s*(\S+?)\.?\s*$/) { $radii = $1; }
-  elsif (/^\s*Solvent\s*:\s*Generic,\s*$/) { $solvent = "Generic"; }
-  elsif (/^\s*Eps\s+=\s*(\d+\.\d+)/) { $eps = $1; }
-  elsif (/^\s*Eps\(infinity\)\s+=\s*(\d+\.\d+)/) { $epsinf = $1; }
-  elsif (/^\s*Solvent\s*:\s*([^,]+?)\s*,\s*Eps=\s*(\d+\.\d+)/) { $solvent = $1; $eps = $2; }
-}
-exit(0) if (!defined($model));
-$model = "SMD" if (defined($radii) && $radii =~ /^SMD/);
-my $text = $model;
-if (defined($solvent) && lc($solvent) eq "generic" && defined($eps)) {
-  # Generic (user-given Eps/EpsInf) prints the values on the next lines.
-  $text .= sprintf(", Custom (\xCE\xB5 = %.1f", $eps);
-  $text .= sprintf(", n = %.2f", sqrt($epsinf)) if (defined($epsinf));
-  $text .= ")";
-} elsif (defined($solvent) && lc($solvent) ne "other") {
-  $text .= ", $solvent";
-} elsif (defined($eps)) {
-  $text .= sprintf(", \xCE\xB5 = %.1f", $eps);
-}
-print "key: SOLVMODEL\nsize:\n1\nvalues:\n$text\nunits:\nNA\nEND\n";
-exit(0);
+model = radii = solvent = eps = epsinf = None
+for line in stdin:
+    m = search(rb"^\s*Model\s*:\s*(\S+?)\.?\s*$", line)
+    r = search(rb"^\s*Atomic radii\s*:\s*(\S+?)\.?\s*$", line)
+    g = search(rb"^\s*Solvent\s*:\s*Generic,\s*$", line)
+    e = search(rb"^\s*Eps\s+=\s*(\d+\.\d+)", line)
+    inf = search(rb"^\s*Eps\(infinity\)\s+=\s*(\d+\.\d+)", line)
+    s = search(rb"^\s*Solvent\s*:\s*([^,]+?)\s*,\s*Eps=\s*(\d+\.\d+)", line)
+    if m:
+        model = m[1]
+    elif r:
+        radii = r[1]
+    elif g:
+        solvent = b"Generic"
+    elif e:
+        eps = e[1]
+    elif inf:
+        epsinf = inf[1]
+    elif s:
+        solvent, eps = s.groups()
+if model is not None:
+    if radii is not None and search(rb"^SMD", radii):
+        model = b"SMD"
+    text = model
+    if solvent is not None and solvent.lower() == b"generic" and eps is not None:
+        text += b", Custom (\xce\xb5 = " + ("%.1f" % number(eps)).encode("ascii")
+        if epsinf is not None:
+            text += b", n = " + ("%.2f" % (number(epsinf) ** 0.5)).encode("ascii")
+        text += b")"
+    elif solvent is not None and solvent.lower() != b"other":
+        text += b", " + solvent
+    elif eps is not None:
+        text += b", \xce\xb5 = " + ("%.1f" % number(eps)).encode("ascii")
+    emit("SOLVMODEL", text, "NA")

@@ -75,7 +75,7 @@ def parse(script, key, text, begin, end, skip):
     start = next(i for i, l in enumerate(lines) if re.match(begin, l))
     stop = next(i for i in range(start, len(lines)) if re.match(end, lines[i]))
     block = "\n".join(lines[start + skip:stop]) + "\n"
-    res = subprocess.run(["perl", os.path.join(PARSERS, script), key, "Energy", "SE", "MACE"],
+    res = subprocess.run([sys.executable, os.path.join(PARSERS, script), key, "Energy", "SE", "MACE"],
                          input=block, stdout=subprocess.PIPE, universal_newlines=True)
     return res.stdout
 
@@ -240,7 +240,7 @@ def main():
                      " Na 0 0 0", " Cl 0 0 2.8"]
             open(os.path.join(d, "x.frag"), "w").write("\n".join(frag) + "\n")
             open(os.path.join(d, "mlp.mlpin"), "w").write("##MlpHeader##\n##chemsys##\n")
-            res = subprocess.run(["perl", os.path.join(PARSERS, "ai.mlp"), "-p", "-f", "-n", "x",
+            res = subprocess.run([sys.executable, os.path.join(PARSERS, "ai.mlp"), "-p", "-f", "-n", "x",
                                   "-t", "mlp.mlpin"], cwd=d, env=dict(os.environ, ECCE_HOME=REPO),
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             f = os.path.join(d, "mlp.mlpin")

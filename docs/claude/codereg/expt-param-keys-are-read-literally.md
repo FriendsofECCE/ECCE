@@ -38,3 +38,13 @@ stored values back through the Organizer (`ECCE_TEST_IMPORTREPORT=1`:
 CalcMgr waits for the Loaded state, then prints point group,
 multiplicity, basis, ECP, spherical flag, function and primitive counts
 over the data server) and checks them for orca/h2o_sym.out.
+
+The ORCA importer also records what the `!` line and `%geom`/`%irc` blocks
+say, under the editor's own GUI keys (dispersion, DefGrid, SCF and Opt
+thresholds, OptTS as `GeomOpt.SearchFor`, Calc_Hess, Recalc_Hess, IRC
+steps/direction/initial Hessian), so `ecce-series` from an imported calculation
+writes them again (#1374, `tests/importcode/import_setup_test.py`).
+`DavCalculation::processImportParameters` keeps a fixed list of such keys: add
+a new one there and in `ORCA.expt`. Stored example calculations
+(`data/client/examples/**/stored`) keep the setup of their import time until
+`tools/examples/preparse.py` is run again.

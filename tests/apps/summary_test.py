@@ -322,7 +322,8 @@ def orcaCalculations(display):
                 "CDFitting": aux}
 
         # Use File > Import's real importer and job store, with no editor setup.
-        result = apps.run(display, "organizer", windowTimeout=60, settle=110,
+        # settle is a bound: the Organizer exits once the job store ends.
+        result = apps.run(display, "organizer", windowTimeout=60, settle=660,
                           env={"ECCE_LOCAL_DATA": data,
                                "ECCE_TEST_CALCIMPORT": os.path.abspath(ORCA_RI_OUTPUT),
                                "ECCE_TEST_IMPORTREPORT": "1"})

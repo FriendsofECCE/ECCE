@@ -1,3 +1,4 @@
+#include <climits>
 #include "util/LiveCount.H"
 #include "wx/wrapsizer.h"
 #include <algorithm>
@@ -73,6 +74,7 @@ using std::vector;
 #include <wx/radiobut.h>
 #include "dsm/DavCalculation.H"
 #include "dsm/ICalculation.H"
+#include "EnsemblePropertyPanel.H"
 #include "dsm/JCode.H"
 #include "GeomConstraintsDialog.H"
 #include "tdat/ShapeData.H"
@@ -111,6 +113,7 @@ using std::vector;
 #include "wxgui/ToolLog.H"
 #include "wxgui/ewxMessageDialog.H"
 #include "tdat/CifIO.H"
+#include "tdat/MmcifIO.H"
 #include "tdat/LatticeDef.H"
 #include "wxgui/ewxPanel.H"
 #include "wxgui/ewxTextCtrl.H"
@@ -145,6 +148,7 @@ using std::vector;
 #include "viz/AtomRotDragger.H"
 #include "viz/NodesInit.H"
 #include "viz/SGContainer.H"
+#include "viz/CoordPolyhedra.H"
 #include "viz/SGFragment.H"
 #include "viz/PropSGFragment.H"
 #include "viz/MoveAction.H"
@@ -1092,6 +1096,36 @@ void Builder::createMenus()
                      _("Set the AutoDock Vina search box of this calculation "
                        "around the selected atoms, plus the margin"));
   Bind(wxEVT_MENU, &Builder::OnVinaBoxFromSelection, this, ID_VINA_BOX);
+  p_toolMenu->Append(ID_FIND_POCKETS, _("Find Binding Pockets"),
+                     _("List the binding pockets of the receptor; choose one to "
+                       "show it or to place the Vina search box"));
+  Bind(wxEVT_MENU, &Builder::OnFindPockets, this, ID_FIND_POCKETS);
+  p_surfMenu = new wxMenu;
+  p_surfMenu->AppendCheckItem(ID_RECEPTOR_SURFACE, _("Show"),
+                     _("Draw the receptor as a solvent-excluded molecular surface"));
+  p_surfMenu->AppendSeparator();
+  p_surfMenu->AppendRadioItem(ID_SURF_T0, _("Opaque"), _("Hides everything inside the surface"));
+  p_surfMenu->AppendRadioItem(ID_SURF_T25, _("Solid (25% see-through)"));
+  p_surfMenu->AppendRadioItem(ID_SURF_T60, _("See-through (60%)"),
+                     _("The default: atoms and a pocket show through"));
+  p_surfMenu->AppendRadioItem(ID_SURF_T80, _("Clear (80%)"));
+  p_surfMenu->AppendSeparator();
+  p_surfMenu->AppendRadioItem(ID_SURF_C_ELEMENT, _("Colour by Element"));
+  p_surfMenu->AppendRadioItem(ID_SURF_C_RESIDUE, _("Colour by Residue Type"));
+  p_surfMenu->AppendRadioItem(ID_SURF_C_POCKET, _("Colour by Pocket Lining"),
+                     _("Only the pocket: its lining orange, the rest pale grey"));
+  p_surfMenu->AppendSeparator();
+  p_surfMenu->AppendCheckItem(ID_SURF_HILITE, _("Tint the Selected Pocket"),
+                     _("Wash the selected pocket's lining in orange, over the "
+                       "colouring above, so both can be seen"));
+  p_surfMenuItem = p_toolMenu->AppendSubMenu(p_surfMenu, _("Receptor Surface"),
+                     _("Draw the receptor as a see-through solvent-excluded surface, "
+                       "so a binding pocket reads as a dent"));
+  Bind(wxEVT_MENU, &Builder::OnReceptorSurface, this, ID_RECEPTOR_SURFACE);
+  Bind(wxEVT_MENU, &Builder::OnReceptorSurfaceStyle, this, ID_SURF_C_POCKET);
+  Bind(wxEVT_MENU, &Builder::OnReceptorSurfaceStyle, this, ID_SURF_HILITE);
+  Bind(wxEVT_MENU, &Builder::OnReceptorSurfaceStyle, this, ID_SURF_T0, ID_SURF_C_POCKET);
+  syncSurfaceMenu();
 
   p_propertyMenu = GetMenuBar()->GetMenu(
                    GetMenuBar()->FindMenu(_("Properties")));
@@ -1117,7 +1151,13 @@ void Builder::createMenus()
 
 void Builder::createMainPanel()
 {
-  wxPanel * mainPanel = new wxPanel(this, wxID_ANY);
+  // At the frame's size, not wx's 20x20 default: the raise in setContext
+  // maps the frame before AUI lays the panes out, and a 20x20 layout let the
+  // rotation row's wrap sizer give the X spin control 20x1 px, which GTK3
+  // reports as "for_size smaller than min-size" (#995).
+  wxSize start = GetClientSize();
+  start.IncTo(wxSize(400, 300));
+  wxPanel * mainPanel = new wxPanel(this, wxID_ANY, wxDefaultPosition, start);
   p_mainSizer = new wxBoxSizer(wxVERTICAL);
   mainPanel->SetSizer(p_mainSizer);
 
@@ -1949,6 +1989,7 @@ void Builder::setContext(const string& url, const bool& force)
   // Refresh Tool panels
   EventDispatcher::getDispatcher().publish(Event("UpdateUI"));
   updateVinaBox();
+  vinaSelectStoredLigand();
 
   // auto-open single panels
   set<PropertyPanel*> panels =
@@ -2078,6 +2119,7 @@ bool Builder::mouseEvent(wxMouseEvent *event)
       } else {
          sinphi = mx[0][2];
          cosphi = mx[0][0];
+         phi = atan2(sinphi, cosphi);
          psi = 0.0;
       }
       p_rotx = static_cast<int>(theta*180.0/M_PI);
@@ -3058,6 +3100,9 @@ bool Builder::execute(Command *cmd, bool batch)
 
          if (cmd->execute() && cmd->isUndoable()) {
             didit = true;
+            // An edit marks the document modified whether or not the
+            // command publishes a change event (#1305).
+            if (cmd->changesStructure()) markModified();
             getCM()->append(cmd);
             p_spentCommands.erase(cmd);
             updateUndoMenus();
@@ -3117,10 +3162,20 @@ bool Builder::execute(Command *cmd, bool batch)
       SGFragment *frag = NULL;
       if (getSG() && (frag = getSG()->getFragment()))
          setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+      // Polyhedra on the selection follow the selection drawn here, also
+      // when a command changed it without saying so.
+      refreshSelectionPolyhedra();
       p_viewer->refreshRenderArea();
    }
    return didit;
 }
+
+void Builder::markModified()
+{
+  setDirty(true);
+  updateSave();
+}
+
 
 bool Builder::handleCommandsIfLattice(Command *cmd)
 {
@@ -3239,7 +3294,11 @@ void Builder::quitMenuItemClickCB( wxCommandEvent& event )
  */
 void Builder::OnUndoClick( wxCommandEvent& event )
 {
+   Command *undone = getCM()->undoCommand();
    getCM()->undo();
+   if (undone && undone->changesStructure()) markModified();
+   // Undoing a selection command restores the selection without an event.
+   refreshSelectionPolyhedra();
 
    // Make camera view all after execute.
    if (isAutoCenter()) {
@@ -3260,7 +3319,10 @@ void Builder::OnRedoClick( wxCommandEvent& event )
 {
 
    try {
+      Command *redone = getCM()->redoCommand();
       getCM()->redo();
+      if (redone && redone->changesStructure()) markModified();
+      refreshSelectionPolyhedra();
       // Make camera view all after execute.
       if (isAutoCenter()) {
          center();
@@ -3533,8 +3595,13 @@ void Builder::eventMCB(const Event& event)
    else if (name == "StepChange") {
      updateForAnyEdit();
    }
+   else if (name == "PolyhedraChanged") {
+     // Settings are process-wide: every tab redraws with them.
+     polyhedraSettingsChanged(event.getValue() == "valid");
+   }
    else if (name == "SelectionChanged") {
       setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+      refreshSelectionPolyhedra();
       if (p_constraintsDialog && p_constraintsDialog->IsShown())
         p_constraintsDialog->refresh();
    }
@@ -5914,6 +5981,8 @@ void Builder::doSaveThumb()
     //  The corner texts ("5 atoms") are part of the viewer's scene graph.
     const bool hadText = p_viewer->textLabelsShown();
     p_viewer->showTextLabels(false);
+    //  A thumbnail identifies the structure; polyhedra would hide it.
+    getSG()->setPolyhedraEnabled(false);
     //  64 px at 100 %.  On a scaled display twice the button's physical
     //  size: the button shrinks it with a smoothing filter, which gives
     //  clean edges on the atoms and sticks of the small picture.
@@ -5923,6 +5992,7 @@ void Builder::doSaveThumb()
                               tpx, tpx))
       showMessage(VizRender::msg(), true);
     p_viewer->showTextLabels(hadText);
+    getSG()->setPolyhedraEnabled(true);
     // turn labels back on
     cmd.undo();
   }
@@ -6270,6 +6340,7 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
 
   string units = "angstroms";
 
+  const int atomsBefore = getSG()->getFragment() ? getSG()->getFragment()->numAtoms() : 0;
   AddFragmentCmd *cmd = new AddFragmentCmd("Add Fragment", getSG());
   cmd->getParameter("streamType")->setString(ext.ToStdString());
   cmd->getParameter("fileName")->setString(file->path());
@@ -6293,7 +6364,9 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
   string selChain = " ";
 
   if (ret) {
-    if (ext.IsSameAs("PDB",false)) {
+    //  A .cif holding a PDBx/mmCIF asks the same questions a PDB does; a
+    //  small-molecule CIF has neither models nor alternate locations (#1415).
+    if (ext.IsSameAs("PDB",false) || ext.IsSameAs("CIF",false)) {
       ret = getPDBOptions(file->path(), altLoc, selModel, selChain);
       cmd->getParameter("selectAltLoc")->setString(altLoc);
       cmd->getParameter("selectModel")->setInteger(selModel);
@@ -6307,6 +6380,9 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
        cmd->getParameter("z")->setDouble(0.0);
 
        execute(cmd);
+
+       //  Only a Vina calculation: the added molecule is its ligand.
+       if (atomsBefore > 0 && vinaJob()) vinaPlaceAddedLigand(atomsBefore);
 
        if (ext.IsSameAs("CIF",false)) {
          vector<string> notes = CifIO::takeWarnings();
@@ -6340,51 +6416,18 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
  */
 bool Builder::getPDBOptions(const string& filename, string& altLoc, int& model, string& chain)
 {
-   bool ret = true;
    ifstream is(filename.c_str());
-   if (is.good()) {
-      SGFragment *sgfrag = getSG()->getFragment();
-      int numModels = 1;
-      vector<string> altLocVec;
-      vector<bool> groupFlgVec;
-      vector<string> chainVec;
-      int totalAtoms;
-
-      if (sgfrag->prescanPDB(is,numModels,
-               altLocVec,groupFlgVec,chainVec,totalAtoms)) {
-         // TODO note that I commented the last part (groupFlgVec?)
-         // out for now because its not supported.  No need
-         // to pop up the dialog.
-         //bool towire = false;
-         //if (setWireFrame(totalAtoms, towire))
-         if (true) {
-            if (numModels>1 || altLocVec[0]!="" /*|| groupFlgVec[0]*/) {
-               WxPDBPrompt prompt(this, -1, "ECCE PDB Reader",
-                  wxDefaultPosition, wxDefaultSize );
-               prompt.setModelRange(numModels);
-               prompt.setAltLocOptions(altLocVec);
-               prompt.setChainOptions(chainVec);
-               if (prompt.ShowModal() == wxID_OK) {
-                  // grab data from ui for return params
-                  model = prompt.getPDBModel();
-                  altLoc = prompt.getAltLocation();
-                  chain = prompt.getChainID();
-                  if (chain == "All") chain = " ";
-
-               } else {
-                  ret = false;
-               }
-               prompt.Destroy();
-
-            }
-         } else {
-            ret = false;
-         }
-
-      }
+   if (!is.good()) return true;
+   //  A PDBx/mmCIF is read as PDB records, so it has the same models and
+   //  alternate locations to choose from (#1415).
+   if (MmcifIO::isMmcif(is)) {
+      ostringstream pdb;
+      string why;
+      if (!MmcifIO::toPdb(is, pdb, why)) return true;   // the reader reports it
+      std::istringstream records(pdb.str());
+      return WxPDBPrompt::askIfNeeded(this, records, model, altLoc, chain);
    }
-   is.close();
-   return ret;
+   return WxPDBPrompt::askIfNeeded(this, is, model, altLoc, chain);
 }
 
 
@@ -6860,6 +6903,8 @@ void Builder::updateMenus()
    // structure default ones to name (OnToolMenuClick).
    GetMenuBar()->Enable(GetMenuBar()->FindMenuItem("Tools", "Residue Table"), true);
    p_toolMenu->Enable(ID_VINA_BOX, vinaJob() != 0);
+   p_toolMenu->Enable(ID_FIND_POCKETS, frag->numAtoms() > 0);
+   if (p_surfMenuItem) p_surfMenuItem->Enable(frag->numAtoms() > 0);
 }
 
 /**
@@ -6945,6 +6990,17 @@ void Builder::updatePropertyMenus()
                 p_calculation->getProperty("IKCPVEC") &&
                 p_calculation->getProperty("METATABLE"))) {
       createPropertyPanel(*name);
+      needUpate = true;
+    }
+  }
+
+  // A docking, conformer or similar run has its panel before any result
+  // exists, to say why it is empty (isRelevant decides).
+  if (EnsemblePropertyPanel::producesEnsemble(p_calculation)) {
+    const string kindName = EnsemblePropertyPanel::kindFor(
+        dynamic_cast<ICalculation*>(p_calculation)->runtype().name(), false);
+    if (!PropertyPanel::panelExists(urlstr, kindName, this)) {
+      createPropertyPanel(kindName);
       needUpate = true;
     }
   }
@@ -7131,7 +7187,7 @@ void Builder::updatePropertyMenus()
           wxMilliSleep(10);
         }
       }
-      fprintf(stderr, "ECCE_TEST_IMPORT: done, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_IMPORT: done, %zu atoms\n",
               getSG()->getFragment()->numAtoms());
       // Close() would ask to save the imported system.
       fflush(stderr);
@@ -7270,7 +7326,7 @@ void Builder::updatePropertyMenus()
       driver->Start(1000);
       doSaveAs(false);
       driver->Stop();
-      fprintf(stderr, "ECCE_TEST_SAVEAS: done, context %s, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_SAVEAS: done, context %s, %zu atoms\n",
               p_calculation->getURL().toString().c_str(),
               getSG()->getFragment()->numAtoms());
       fflush(stderr);
@@ -7323,7 +7379,7 @@ void Builder::updatePropertyMenus()
       wxCommandEvent none;
       OnOpenRemoteClick(none);
       driver->Stop();
-      fprintf(stderr, "ECCE_TEST_OPEN: done, context %s, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_OPEN: done, context %s, %zu atoms\n",
               p_calculation->getURL().toString().c_str(),
               getSG()->getFragment()->numAtoms());
       fflush(stderr);
@@ -7379,6 +7435,8 @@ void Builder::updatePropertyMenus()
       if (!hold && !photographed) {
         wxFrame *frame = new wxFrame(NULL, wxID_ANY, "scene capture");
         viewer = new SGViewer(frame, wxID_ANY);
+        p_sceneViewer = viewer;
+        applyPolyhedraTransparency();
         viewer->setText("", "", "", "");
         viewer->setSceneGraph(p_sgMgr);
         viewer->setViewing(false);
@@ -9328,6 +9386,9 @@ void Builder::propertyChanged(const string& urlstr, const string& propName,
   }
 
   if (needUpate) {
+    // So that a panel created as the job finishes reaches the Properties index.
+    refreshColumn();
+    updatePropertyIndex();
     updatePanes();
   }
 }
@@ -9515,8 +9576,10 @@ bool Builder::createSolventSoluteStyles(SGFragment& frag)
       //execute(cmd);
       cmd->execute();
       delete wire;
+      //  The highlight was only the style commands' argument.
       frag.m_atomHighLight.clear();
       frag.m_bondHighLight.clear();
+      publishSelection();
    } else {
 
       /*
@@ -9582,6 +9645,7 @@ void Builder::moveCB(void *userData, SoDragger *dragger)
     int cnt = dd->m_selected.size();
     for (int j=0 ; j < cnt  ; j++) {
       at = ((Fragment*)frag)->atomIndex(*( dd->m_selected[j]));
+      if (at == INT_MAX) continue;
       atom = frag->getAtomCoordinates(at);
       vec_t = dd->translation.getValue();
 

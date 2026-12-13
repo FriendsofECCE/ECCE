@@ -12,6 +12,7 @@ import importlib.util
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -125,7 +126,7 @@ def generate(case, defaults):
         shutil.copy(os.path.join(PARSERS, "nwch.tpl"), tpl)
         env = dict(os.environ, ECCE_HOME=REPO)
         proc = subprocess.run(
-            ["perl", os.path.join(PARSERS, "ai.nwchem"), "-n", name, "-p", "-f",
+            [sys.executable, os.path.join(PARSERS, "ai.nwchem"), "-n", name, "-p", "-f",
              "-b", "-t", tpl], cwd=work, capture_output=True, text=True, env=env)
         if proc.returncode != 0:
             raise RuntimeError("ai.nwchem exited %d\n%s%s" % (

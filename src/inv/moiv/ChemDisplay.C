@@ -294,6 +294,7 @@ ChemDisplay::ChemDisplay()
 
 	normalFont = NULL;
 	highlightFont = NULL;
+	residueFont = NULL;
 
 	bitmapsEqual = TRUE;
 
@@ -359,6 +360,9 @@ ChemDisplay::ChemDisplay()
 // <-- line ribbon
 // --> schematic
 	schematicUnitCylinder = NULL;
+	// A plain SoSFFloat member is not initialised; left as garbage it can equal
+	// the param's complexity, and setupSchematic would never build the cylinder.
+	schematicCylinderComplexity = -1.0f;
 	scvtx = NULL;
 	scnrm = NULL;
 	schematicTubeShapeSegments = 0;
@@ -420,6 +424,7 @@ ChemDisplay::~ChemDisplay()
 
 	if (normalFont != NULL) normalFont->unref();
 	if (highlightFont != NULL) highlightFont->unref();
+	if (residueFont != NULL) residueFont->unref();
 
 	if (unitSphere != NULL) delete unitSphere;
 	if (unitCylinder != NULL) delete unitCylinder;

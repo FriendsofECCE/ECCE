@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 # FILENAME:  QuantumESPRESSO.expt
 #
@@ -12,153 +12,157 @@
 #       prints (the final CELL_PARAMETERS/ATOMIC_POSITIONS of a relax,
 #       vc-relax or md run), else the initial ones from the setup summary.
 ###############################################################################
+import os
+import re
+import sys
 
-use Getopt::Std;
+from xtb_parse import configure_streams, options
+from nwchem_parse import match, numeric, at
 
-$| = 1;
-&getopts(':hv');
-&usage if ($opt_h || $opt_help);
-exit if ($opt_v);
-&usage if ($#ARGV != 0);
 
-my $BOHR = 0.529177210903;
+def usage():
+    print("Usage: QuantumESPRESSO.expt <pwout>\nOptions:    -h        this help\n"
+          "            -v        version")
+    sys.exit(0)
 
-open(INPUT, $ARGV[0]) || die "Can't locate output file $ARGV[0]";
-my ($alat, $calc, $ecut, $smear, $nel, $version, $mdrun, $vcrelax);
-my (@axes, @sites, @zval, @final_cell, @final_pos);
-my %zv;
-while (<INPUT>) {
-  $version = $1 if (/Program PWSCF v\.(\S+)/ && !defined($version));
-  # celldm(1) carries six decimals, the "lattice parameter" line only four.
-  $alat = $1 * $BOHR if (/celldm\(1\)=\s*(\S+)/ && !defined($alat));
-  $alat = $1 * $BOHR if (/lattice parameter \(alat\)\s*=\s*(\S+)\s+a\.u\./ && !defined($alat));
-  $ecut = $1 if (/kinetic-energy cutoff\s*=\s*(\S+)\s+Ry/);
-  $nel = $1 if (/number of electrons\s*=\s*(\S+)/);
-  $smear = $1 if (/\d+\s+(\S+) smearing, width/);
-  $mdrun = 1 if (/End of molecular dynamics calculation/);
-  $vcrelax = 1 if (/new unit-cell volume|CELL_PARAMETERS/);
-  if (/^\s+atomic species\s+valence\s+mass/) {
-    while (<INPUT>) {
-      last unless (/^\s+([A-Za-z]+\d*)\s+(\d+\.\d+)\s+\d+\.\d+\s/);
-      $zv{$1} = $2;
-    }
-  }
-  if (/crystal axes: \(cart\. coord\. in units of alat\)/ && !@axes) {
-    for my $i (0 .. 2) {
-      $_ = <INPUT>;
-      if (/a\(\d\) = \(\s*(\S+)\s+(\S+)\s+(\S+)\s*\)/) {
-        push(@axes, [$1 * $alat, $2 * $alat, $3 * $alat]);
-      }
-    }
-  }
-  if (/^\s+site n\.\s+atom\s+positions \(alat units\)/ && !@sites) {
-    while (<INPUT>) {
-      last unless (/^\s+\d+\s+([A-Za-z]+\d*)\s+tau\(\s*\d+\)\s*=\s*\(\s*(\S+)\s+(\S+)\s+(\S+)\s*\)/);
-      push(@sites, [$1, $2 * $alat, $3 * $alat, $4 * $alat]);
-    }
-  }
-  if (/^CELL_PARAMETERS\s*\((\w+)\s*=?\s*([\d.]*)\)?/) {
-    my ($unit, $a) = (lc($1), $2);
-    my $scale = $unit eq 'angstrom' ? 1 : $unit eq 'bohr' ? $BOHR
-              : $unit eq 'alat' ? ($a ne '' ? $a * $BOHR : $alat) : 0;
-    my @c;
-    for my $i (0 .. 2) {
-      $_ = <INPUT>;
-      my @f = split(' ', $_);
-      push(@c, [map { $_ * $scale } @f[0 .. 2]]);
-    }
-    @final_cell = @c if ($scale);
-  }
-  if (/^ATOMIC_POSITIONS\s*\((\w+)\)/) {
-    my $unit = lc($1);
-    my @p;
-    while (<INPUT>) {
-      last unless (/^\s*([A-Za-z]+\d*)\s+(-?\d\S*)\s+(-?\d\S*)\s+(-?\d\S*)/);
-      push(@p, [$1, $2, $3, $4]);
-    }
-    # Positions are kept raw until the cell they refer to is known.
-    @final_pos = ($unit, @p) if (@p);
-  }
-}
-close(INPUT);
 
-if (!@sites || !@axes) {
-  print "No crystal structure found in $ARGV[0]\n";
-  exit(1);
-}
-
-my @cell = @final_cell ? @final_cell : @axes;
-my @atoms = @sites;
-if (@final_pos) {
-  my ($unit, @p) = @final_pos;
-  @atoms = ();
-  foreach my $a (@p) {
-    my @x = @$a[1 .. 3];
-    if ($unit eq 'crystal') {
-      @x = map { my $j = $_; $x[0] * $cell[0][$j] + $x[1] * $cell[1][$j]
-                           + $x[2] * $cell[2][$j] } (0 .. 2);
-    } elsif ($unit eq 'bohr') {
-      @x = map { $_ * $BOHR } @x;
-    } elsif ($unit eq 'alat') {
-      @x = map { $_ * $alat } @x;
-    } elsif ($unit ne 'angstrom') {
-      @atoms = @sites;
-      last;
-    }
-    push(@atoms, [$a->[0], @x]);
-  }
-}
-
-my $zsum = 0;
-foreach my $a (@sites) {
-  (my $sp = $a->[0]) =~ s/\d+$//;
-  $zsum += defined($zv{$a->[0]}) ? $zv{$a->[0]} : $zv{$sp} || 0;
-}
-my $charge = (defined($nel) && $zsum) ? sprintf("%d", $zsum - $nel + ($zsum > $nel ? 0.5 : -0.5)) : 0;
-
-my $runType = $mdrun ? "Dynamics" : $vcrelax ? "Geometry"
-            : (@final_pos ? "Geometry" : "Energy");
-my %smearName = (gaussian => "Gaussian", "marzari-vanderbilt" => "Marzari-Vanderbilt (cold)",
-                 "methfessel-paxton" => "Methfessel-Paxton", "fermi-dirac" => "Fermi-Dirac");
-
-($title = $ARGV[0]) =~ s/\.[^.]*$//;
-(my $root = $ARGV[0]) =~ s/\.[^.]*$//;
-
-open(PARAMS, ">$root.param");
-print(PARAMS "title:\t$title\n");
-print(PARAMS "version:\t$version\n") if (defined($version));
-print(PARAMS "Category:\tPW\nTheory:\tPW\n");
-print(PARAMS "RunType:\t$runType\n");
-print(PARAMS "Charge:\t$charge\n");
-print(PARAMS "ES.ChemSys.Multiplicity:\t1\n");
-print(PARAMS "ES.Runtype.PW.OptimizeCell:\t1\n") if (@final_cell);
-print(PARAMS "ES.Theory.PW.EcutWfc:\t$ecut\n") if (defined($ecut));
-if (defined($smear)) {
-  my $key = lc($smear);
-  print(PARAMS "ES.Theory.PW.Occupations:\tSmearing (metal)\n");
-  print(PARAMS "ES.Theory.PW.Smearing:\t" . ($smearName{$key} || "Gaussian") . "\n");
-}
-close(PARAMS);
-
-open(MOL, ">$root.frag");
-print(MOL "title:\t$title\ntype:\tmolecule\n");
-print(MOL "charge:\t$charge\n");
-print(MOL "lattice_vectors:\n");
-foreach my $v (@cell) {
-  printf(MOL "%10.6f %10.6f %10.6f\n", @$v);
-}
-print(MOL "num_atoms:\t" . scalar(@atoms) . "\n");
-print(MOL "atom_info:\tsymbol cart\natom_list:\n");
-foreach my $a (@atoms) {
-  (my $sym = $a->[0]) =~ s/\d+$//;
-  printf(MOL " %s %.8f %.8f %.8f\n", $sym, @$a[1 .. 3]);
-}
-close(MOL);
-exit(0);
-
-sub usage {
-  print "Usage: QuantumESPRESSO.expt <pwout>\n";
-  print "Options:    -h        this help\n";
-  print "            -v        version\n";
-  exit;
-}
+configure_streams()
+opts, args = options(':hv', sys.argv[1:])
+if 'h' in opts:
+    usage()
+if 'v' in opts:
+    sys.exit(0)
+if len(args) != 1:
+    usage()
+path = args[0]
+BOHR = 0.529177210903
+try:
+    source = open(path, 'rb')
+except OSError as error:
+    sys.stderr.buffer.write(b"Can't locate output file " + os.fsencode(path) + b' at ' + os.fsencode(sys.argv[0]) + b' line 26.\n')
+    sys.exit(error.errno or 255)
+alat = version = ecut = nel = smear = None
+mdrun = vcrelax = False
+axes, sites, final_cell, final_pos, zv = [], [], [], [], {}
+with source:
+    for line in source:
+        found = match(rb'Program PWSCF v\.(\S+)', line)
+        if found and version is None:
+            version = found[1]
+        # celldm(1) carries six decimals, the "lattice parameter" line only four.
+        found = match(rb'celldm\(1\)=\s*(\S+)', line)
+        if found and alat is None:
+            alat = numeric(found[1]) * BOHR
+        found = match(rb'lattice parameter \(alat\)\s*=\s*(\S+)\s+a\.u\.', line)
+        if found and alat is None:
+            alat = numeric(found[1]) * BOHR
+        for key, pattern in (('ecut', rb'kinetic-energy cutoff\s*=\s*(\S+)\s+Ry'),
+                             ('nel', rb'number of electrons\s*=\s*(\S+)'),
+                             ('smear', rb'\d+\s+(\S+) smearing, width')):
+            found = match(pattern, line)
+            if found:
+                if key == 'ecut':
+                    ecut = found[1]
+                elif key == 'nel':
+                    nel = found[1]
+                else:
+                    smear = found[1]
+        if b'End of molecular dynamics calculation' in line:
+            mdrun = True
+        if match(rb'new unit-cell volume|CELL_PARAMETERS', line):
+            vcrelax = True
+        if match(rb'^\s+atomic species\s+valence\s+mass', line):
+            for row in source:
+                found = match(rb'^\s+([A-Za-z]+\d*)\s+(\d+\.\d+)\s+\d+\.\d+\s', row)
+                if not found:
+                    line = row
+                    break
+                zv[found[1]] = found[2]
+        if b'crystal axes: (cart. coord. in units of alat)' in line and not axes:
+            for i in range(3):
+                line = source.readline()
+                found = match(rb'a\(\d\) = \(\s*(\S+)\s+(\S+)\s+(\S+)\s*\)', line)
+                if found:
+                    axes.append([numeric(v) * (alat or 0) for v in found.groups()])
+        if match(rb'^\s+site n\.\s+atom\s+positions \(alat units\)', line) and not sites:
+            for row in source:
+                found = match(rb'^\s+\d+\s+([A-Za-z]+\d*)\s+tau\(\s*\d+\)\s*=\s*\(\s*(\S+)\s+(\S+)\s+(\S+)\s*\)', row)
+                if not found:
+                    line = row
+                    break
+                sites.append([found[1]] + [numeric(v) * (alat or 0) for v in found.groups()[1:]])
+        found = match(rb'^CELL_PARAMETERS\s*\((\w+)\s*=?\s*([\d.]*)\)?', line)
+        if found:
+            unit, a = found[1].lower(), found[2]
+            scale = (1 if unit == b'angstrom' else BOHR if unit == b'bohr' else
+                     (numeric(a) * BOHR if a else alat or 0) if unit == b'alat' else 0)
+            cell = []
+            for i in range(3):
+                line = source.readline()
+                f = line.split()
+                cell.append([numeric(at(f, j)) * scale for j in range(3)])
+            if scale:
+                final_cell = cell
+        found = match(rb'^ATOMIC_POSITIONS\s*\((\w+)\)', line)
+        if found:
+            unit = found[1].lower()
+            positions = []
+            for row in source:
+                found = match(rb'^\s*([A-Za-z]+\d*)\s+(-?\d\S*)\s+(-?\d\S*)\s+(-?\d\S*)', row)
+                if not found:
+                    break
+                positions.append(list(found.groups()))
+            # Positions are kept raw until the cell they refer to is known.
+            if positions:
+                final_pos = [unit, positions]
+if not sites or not axes:
+    sys.stdout.buffer.write(b'No crystal structure found in ' + os.fsencode(path) + b'\n')
+    sys.exit(1)
+cell = final_cell or axes
+atoms = sites
+if final_pos:
+    unit, positions = final_pos
+    atoms = []
+    for atom in positions:
+        x = [numeric(v) for v in atom[1:]]
+        if unit == b'crystal':
+            x = [x[0] * cell[0][j] + x[1] * cell[1][j] + x[2] * cell[2][j] for j in range(3)]
+        elif unit == b'bohr':
+            x = [v * BOHR for v in x]
+        elif unit == b'alat':
+            x = [v * (alat or 0) for v in x]
+        elif unit != b'angstrom':
+            atoms = sites
+            break
+        atoms.append([atom[0]] + x)
+zsum = 0
+for atom in sites:
+    species = re.sub(rb'\d+$', b'', atom[0], flags=re.ASCII)
+    zsum += numeric(zv.get(atom[0], zv.get(species, b'0')))
+charge = numeric(str(zsum - numeric(nel) + (0.5 if zsum > numeric(nel) else -0.5)).encode('ascii'), True) if nel is not None and zsum else 0
+runtype = b'Dynamics' if mdrun else b'Geometry' if vcrelax or final_pos else b'Energy'
+smear_name = {b'gaussian': b'Gaussian', b'marzari-vanderbilt': b'Marzari-Vanderbilt (cold)',
+              b'methfessel-paxton': b'Methfessel-Paxton', b'fermi-dirac': b'Fermi-Dirac'}
+root = re.sub(r'\.[^.]*$', '', path, flags=re.ASCII)
+title = os.fsencode(root)
+with open(root + '.param', 'wb') as out:
+    out.write(b'title:\t' + title + b'\n')
+    if version is not None:
+        out.write(b'version:\t' + version + b'\n')
+    out.write(b'Category:\tPW\nTheory:\tPW\nRunType:\t' + runtype + b'\n')
+    out.write(b'Charge:\t%d\nES.ChemSys.Multiplicity:\t1\n' % charge)
+    if final_cell:
+        out.write(b'ES.Runtype.PW.OptimizeCell:\t1\n')
+    if ecut is not None:
+        out.write(b'ES.Theory.PW.EcutWfc:\t' + ecut + b'\n')
+    if smear is not None:
+        out.write(b'ES.Theory.PW.Occupations:\tSmearing (metal)\nES.Theory.PW.Smearing:\t' +
+                  smear_name.get(smear.lower(), b'Gaussian') + b'\n')
+with open(root + '.frag', 'wb') as out:
+    out.write(b'title:\t' + title + b'\ntype:\tmolecule\ncharge:\t%d\nlattice_vectors:\n' % charge)
+    for v in cell:
+        out.write(b'%10.6f %10.6f %10.6f\n' % tuple(v))
+    out.write(b'num_atoms:\t%d\natom_info:\tsymbol cart\natom_list:\n' % len(atoms))
+    for atom in atoms:
+        sym = re.sub(rb'\d+$', b'', atom[0], flags=re.ASCII)
+        out.write(b' %s %.8f %.8f %.8f\n' % tuple([sym] + atom[1:]))

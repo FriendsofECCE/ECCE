@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -32,34 +32,26 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
+from xtb_parse import configure_streams
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
-
-my @values;
-while (<STDIN>) {
-  if (/^\s*\d+:\s*(-?\d+\.\d+)\s*cm\*\*-1/) {
-    push(@values, $1);
-  }
-}
-
-my $nfrequencies = $#values + 1;
-exit(0) if ($nfrequencies < 1);
-
-print "key: VIBFREQ\n";
-print "size:\n$nfrequencies\n";
-print "rowlabels:\n";
-foreach my $i (1 .. $nfrequencies) {
-  print " $i ";
-  print "\n" if (($i % 10) == 0);
-}
-print "\n" if (($nfrequencies % 10) != 0);
-print "values:\n";
-foreach my $i (1 .. $nfrequencies) {
-  print " $values[$i-1]";
-  print "\n" if (($i % 10) == 0);
-}
-print "\n" if (($nfrequencies % 10) != 0);
-print "units:\ncm-1\n";
-print "END\n";
-exit(0);
+configure_streams()
+values = []
+for line in sys.stdin:
+    match = re.search(r"^\s*\d+:\s*(-?\d+\.\d+)\s*cm\*\*-1", line, re.ASCII)
+    if match:
+        values.append(match[1])
+if values:
+    n = len(values)
+    print("key: VIBFREQ\nsize:\n{}\nrowlabels:".format(n))
+    for i in range(1, n + 1):
+        print(" {} ".format(i), end="\n" if i % 10 == 0 else "")
+    if n % 10:
+        print()
+    print("values:")
+    for i, value in enumerate(values, 1):
+        print(" " + value, end="\n" if i % 10 == 0 else "")
+    if n % 10:
+        print()
+    print("units:\ncm-1\nEND")

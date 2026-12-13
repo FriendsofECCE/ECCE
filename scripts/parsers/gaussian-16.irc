@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 # IRC (#417): energy and reaction coordinate of every path point, from
 # "Summary of reaction path following".  The block lists energies relative to
 # the TS; the TS energy itself is in the line before it, so the stored
@@ -8,44 +8,41 @@
 # IRCGEOM frame each, and frames cannot be replaced; so the summary's values
 # go out in that same order, each row matched to the live point of the same
 # coordinate.  If the two do not match one to one, the live series stays.
-$| = 1;
-($key, $runtype) = @ARGV;
-exit(0) unless ($runtype =~ /IRC/i);
+from gaussian_16_parse import stdin, search, number, fields, read_lines, emit, sys, os, re
 
-my ($ts, $inTable, @e, @x);
-while (<STDIN>) {
-  if (/relative to the TS energy of\s+(-?\d+\.\d+)/) { $ts = $1; next; }
-  if (/RxCoord/) { $inTable = 1; next; }
-  next unless $inTable;
-  if (/^\s+\d+\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$/) { push(@e, $1); push(@x, $2); }
-}
-exit(0) unless (defined $ts && @e > 1);
-
-my @live = map { (split)[0] } readLines("$key/g16IrcPoints");
-my @order;
-if (@live) {
-  exit(0) unless (@live == @x);
-  my %used;
-  foreach my $c (@live) {
-    my ($best) = sort { abs($x[$a] - $c) <=> abs($x[$b] - $c) }
-                 grep { !$used{$_} } 0 .. $#x;
-    exit(0) if (abs($x[$best] - $c) > 1e-4);
-    $used{$best} = 1;
-    push(@order, $best);
-  }
-} else {
-  @order = 0 .. $#x;
-}
-
-my $n = scalar(@order);
-print "key: IRCCOORD\nsize: \n$n\nvalues: \n", join("\n", map { $x[$_] } @order),
-      "\nunits:\nsqrt(amu)*bohr\nEND\n";
-print "key: IRCENERGY\nsize: \n$n\nvalues: \n",
-      join("\n", map { sprintf("%.6f", $ts + $e[$_]) } @order), "\nunits:\nHartree\nEND\n";
-exit(0);
-
-sub readLines {
-  my @l;
-  if (open(my $fh, "<", $_[0])) { @l = <$fh>; close($fh); chomp @l; }
-  return grep { length } @l;
-}
+if not search(rb"IRC", os.fsencode(sys.argv[2]), re.I):
+    sys.exit(0)
+ts, in_table, energy, coord = None, False, [], []
+for line in stdin:
+    m = search(rb"relative to the TS energy of\s+(-?\d+\.\d+)", line)
+    if m:
+        ts = m[1]
+        continue
+    if search(rb"RxCoord", line):
+        in_table = True
+        continue
+    if in_table:
+        m = search(rb"^\s+\d+\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$", line)
+        if m:
+            energy.append(m[1])
+            coord.append(m[2])
+if ts is None or len(energy) <= 1:
+    sys.exit(0)
+live = [(fields(line) or [b""])[0]
+        for line in read_lines(os.path.join(sys.argv[1], "g16IrcPoints"))]
+order = []
+if live:
+    if len(live) != len(coord):
+        sys.exit(0)
+    used = set()
+    for c in live:
+        best = min((i for i in range(len(coord)) if i not in used),
+                   key=lambda i: abs(number(coord[i]) - number(c)))
+        if abs(number(coord[best]) - number(c)) > 1e-4:
+            sys.exit(0)
+        used.add(best)
+        order.append(best)
+else:
+    order = list(range(len(coord)))
+emit("IRCCOORD", [coord[i] for i in order], "sqrt(amu)*bohr", spaced=True)
+emit("IRCENERGY", ["%.6f" % (number(ts) + number(energy[i])) for i in order], "Hartree", spaced=True)

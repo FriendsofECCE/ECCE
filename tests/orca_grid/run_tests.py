@@ -23,7 +23,7 @@ def route(work, extra, func="B3LYP", cat="DFT", theory="RDFT"):
         "Category: %s\nTheory: %s\nRunType: Energy\nCharge: 0\n"
         "ChemSys.Multiplicity: 1\nES.Theory.DFT.XCFunctionals: %s\n%s"
         % (cat, theory, func, extra))
-    p = subprocess.run(["perl", os.path.join(PARSERS, "ai.orca"), "-p", "-f",
+    p = subprocess.run(["python3", os.path.join(PARSERS, "ai.orca"), "-p", "-f",
                         "-b", "-c", "-n", "w", "-t", "t.tpl"], cwd=work,
                        env=dict(os.environ, ECCE_HOME=ROOT),
                        capture_output=True, text=True)

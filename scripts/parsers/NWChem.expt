@@ -1,1244 +1,512 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
-# FILENAME:  NWChem.expt
-#
-#
+# FILENAME: NWChem.expt
 # SYNTAX: NWChem.expt <outfile>
-#
-# PURPOSE:
-#       Reads a NWChem output file and generates an ECCE' .frag,
-#       .basis, and .
-#
-# DESCRIPTION:
-#
-# LIMITATIONS:
-#
-# TO DO:
-#   frozen orbs for CC, MP
-#   direct MP and RIMP
-#    RISCF
-#    saddle point search
-#
+# PURPOSE: Read a NWChem output into ECCE's fragment, parameters and basis.
+# TO DO: frozen orbs for CC/MP, direct MP/RIMP, RISCF, saddle search.
 ###############################################################################
-###############################################################################
-## Start Of Main Routine
-###############################################################################
-{
-# Uncomment the following for debug output
-# my $debug = "true";
-
-# package for command-line options like -v
-use Getopt::Std;
-
-# provides loadPT to setup periodic table hashes
-push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-require "pertab.pl";
-
-# Force output to be flushed
-  $| = 1;
-#
-#  Handle the options
-#
-  &getopts(':hv');  # any option before ":" would take an argument
-  &handle_options;
-  if ($#ARGV != 0) { &usage; }
-
-## Setup dates and such
-  ($sec,$min,$hour,$mday,$mon,$year,$wday,$yday,$isdst) = localtime(time);
-  $month = (January, February, March, April, May, June,
-            July, August, September, October, November, December)[$mon];
-
-
-  &loadPT;
-
-#&setupBasisTranslation;   # NameToBasis associative array
-
-  open(INPUT, $ARGV[0]) || die "Can't locate log file $ARGV[0]";
-
-# initialize
-  $basisData = "";
-  $numbasis = 0;
-  $byatombasis = 0;
-  $sphericalBasis = "false";
-  $guiDict   = "";
-
-  &parseInputFile;
-  # A closed-shell deck names no multiplicity; the SCF module's
-  # "open shells = N" says what was run.
-  if (!defined($multiplicity)) {
-    seek(INPUT, 0, 0);
-    while (<INPUT>) {
-      $multiplicity = 1 + $1 if (/^\s*open shells\s*=\s*(\d+)/);
-    }
-  }
-
-  &writeDictAndMVM($ARGV[0]);
-  exit(0);
-}
-###############################################################################
-## End Of Main Routine
-###############################################################################
-
-##
-## writeDictAndMVM
-##    Dump out a dictionary and mvm file to be read by the caller
-##    (hopefully the Experiment import routine).  The file names
-##    used are the passed file name with the ".???" extension
-##    replaced with ".mvm" and ".param".  This also dumps the GBS
-##    file if the general specification was located in the logfile.
-##
-sub writeDictAndMVM {
-  local($rootFile) = @_;
-  $rootFile =~ s/\.[^\.]*$//;
-
-  open(PARAMS, ">$rootFile.param");
-  $title =~ tr/\|/ /;
-  if (defined($title)) { print(PARAMS "title:\t\\|$title\n"); }
-  if (defined($version)) { print(PARAMS "version:\t$version\n"); }
-  if (defined($architecture)) {
-                              print(PARAMS "architecture:\t$architecture\n"); }
-  if (defined($memory)) { print(PARAMS "memory:\t$memory\n"); }
-  if (defined($numProc)) { print(PARAMS "nproc:\t$numProc\n"); }
-  if (defined($theoryCat)) { print(PARAMS "Category:\t$theoryCat\n"); }
-  if (defined($theory)) { print(PARAMS "Theory:\t$theory\n"); }
-  if (defined($runType)) { print(PARAMS "RunType:\t$runType\n"); }
-  if (defined($charge)) { print(PARAMS "charge:\t$charge\n"); }
-  if (defined($multiplicity)) {
-                   print(PARAMS "ES.ChemSys.Multiplicity:\t$multiplicity\n"); }
-  if (defined($startDate)) { $startDate =~ tr/\|/ /;
-                             print(PARAMS "StartDate:\t\\|$startDate\n"); }
-  if (defined($startTime)) { $startTime =~ tr/\|/ /;
-                             print(PARAMS "StartTime:\t\\|$startTime\n"); }
-  if (defined($endDate)) { $endDate =~ tr/\|/ /;
-                           print(PARAMS "EndDate:\t\\|$endDate\n"); }
-  if (defined($endTime)) { $endTime =~ tr/\|/ /;
-                           print(PARAMS "EndTime:\t\\|$endTime\n"); }
-  if (defined($basis) && ($basis ne "gen"))
-                         { print(PARAMS "basis:\t\\|$basis\n"); }
-  if (defined($guiDict)) { print(PARAMS "$guiDict\n"); }
-  if ($sphericalBasis eq "true") 
-                          { print(PARAMS "SphericalBasis:\tTRUE\n"); }
-
-  close(PARAMS);
-
-  open(MOL, ">$rootFile.frag");
-  print(MOL "$molecule");
-  close(MOL);
-
-  @aolist = values(%aobasis);
-  if ($basisData ne "" || @aolist > 0) {
-    
-    open(GBS, ">$rootFile.gbs");
-    if ($numbasis == 1 && $byatombasis == 0) {
-      print(GBS "NumericalBasis\n");
-      print(GBS "$basisData");
-      print(GBS "EndNumericalBasis\n");
-    } elsif (@aolist > 0) {
-      print(GBS "NameBasis\n");
-      if ($sphericalBasis eq "true") {
-        $type = "spherical";
-      } else {
-        $type = "cartesian";
-      }
-      print(GBS "  basis \"ao basis\" $type\n");
-      foreach $elem (keys(%aobasis)) {
-        if (!($elem =~ /\s*\*\s*/)) {
-          print(GBS "    $elem library $aobasis{$elem}\n");
-        } else {
-        foreach $sym (sort keys(%atomList)) {
-            if (!defined($aobasis{$sym})) {
-              print(GBS "    $sym library $aobasis{$elem}\n");
-            }
-          }
-        }
-      }
-      print(GBS "  END\n");
-      print(GBS "EndNameBasis\n");
-    }
-    close(GBS);
-
-  }
-}
-
-##############################################################################
-#
-#  Description:
-#      Parse the echoed input file for:
-#      o molecular geometry
-#      o calculation title
-#      o charge
-#      o multiplicity (# of open shells in SCF or DFT section)
-#       
-#    This could probably be broken up into subroutine rather nicely...
-#
-############################################################################## 
-##############################################################################
-#
-#  Description:
-#      Read NWChem's own final-geometry table.
-#
-#      An optimisation prints "Output coordinates in angstroms" once per
-#      step; the LAST one is the converged structure, and a user importing a
-#      finished job expects that rather than the starting guess.
-#
-#      The pre-existing "geometry from the output" path keys on
-#      "begin%cartesian coordinates" / "begin%atomic tags" -- ECCE's own
-#      trace markers, which never appear in an externally run job, the same
-#      reason the echoed input deck could not be found before.
-#
-#      Done as its own pass over the file rather than inside
-#      parseInputFile's loop: that loop stops as soon as it has what it came
-#      for, which on a real optimisation is long before the last geometry
-#      (measured: it reached block 2 of 6). Seeking back and scanning the
-#      whole file is both simpler and immune to wherever it happens to stop.
-#
-##############################################################################
-sub getFinalGeometry {
-  @outSymbols = ();
-  @outX = (); @outY = (); @outZ = ();
-
-  seek(INPUT, 0, 0);
-  while (<INPUT>) {
-    next if (!/Output coordinates in angstroms/);
-
-    $_ = <INPUT>;   # blank
-    $_ = <INPUT>;   # No.  Tag  Charge  X  Y  Z
-    $_ = <INPUT>;   # ------------------------------
-    my (@symbols, @xs, @ys, @zs);
-    while (<INPUT>) {
-      last if (/^\s*$/);
-      if (/^\s*\d+\s+(\S+)\s+[-\d.]+\s+(\S+)\s+(\S+)\s+(\S+)/) {
-        # Capture all four BEFORE any other match runs: the s/// below
-        # resets $1..$4, which silently produced atoms with no coordinates.
-        my ($tag, $cx, $cy, $cz) = ($1, $2, $3, $4);
-        my $sym = $tag;
-        $sym =~ s/^([A-Za-z]{1,2}).*$/$1/;
-        push(@symbols, ucfirst(lc($sym)));
-        push(@xs, $cx); push(@ys, $cy); push(@zs, $cz);
-      } else {
-        last;
-      }
-    }
-    # Later blocks replace earlier ones, so the last table wins.
-    if (@symbols > 0) {
-      @outSymbols = @symbols;
-      @outX = @xs; @outY = @ys; @outZ = @zs;
-    }
-  }
-}
-
-
-# The last "Group name  Cs" NWChem printed, leaving the read position
-# where it was.
-sub getPointGroup {
-  my $pos = tell(INPUT);
-  my $group;
-  seek(INPUT, 0, 0);
-  while (<INPUT>) {
-    $group = $1 if (/^\s*Group name\s+(\S+)/);
-  }
-  seek(INPUT, $pos, 0);
-  return $group;
-}
-
-sub parseInputFile {
-
-  # This used to be within the MP section which presumably means
-  # the values were going out of scope.
-
-  my($numCore,$numVirtual) = (0,0);
-
-  my $read_echo = 1;
-  my $find_geom = 0;
-  my $find_tags = 0;
-  my $icnt;
-  my (@atags,@coordx,@coordy,@coordz, @asuffix);
-
-  $read_is_okay = 0;
-  while (<INPUT>) {
-
-    # "%begin%input file" is ECCE's OWN marker, written into the trace file
-    # by the ecce_print directive that ai.nwchem puts in the deck. Keying
-    # solely on it meant this importer could only ever read back output from
-    # jobs ECCE had already set up -- for any externally run NWChem job the
-    # loop skipped to EOF and produced an empty .frag with no title, no
-    # charge and no atoms, silently. Importing externally run output is the
-    # entire point of an importer (issues #44 and #94), so also accept
-    # NWChem's own echo banner.
-    if (/%begin%input file/) {
-      $read_is_okay = 1;
-    }
-    if (/echo of input deck/i) {
-      $read_is_okay = 1;
-      $plain_echo = 1;
-      next;
-    }
-    # ...and stop at the banner that closes it. ECCE-generated files end the
-    # echo on "bas_input%end" below; a plain file has only the rule of "="
-    # characters NWChem prints after the last echoed line.
-    if (defined($plain_echo) && $plain_echo == 1 && /^={10,}\s*$/) {
-      $read_echo = 0;
-      $plain_echo = 2;
-    }
-    if ($read_is_okay==0) {
-      next;
-    }
-    # Now we may have to get the basis info from the output
-    # section for files not created in ecce so we can no longer break on:
-    #   last if (/%end%input file/i);
-    if (/bas_input%end/i && $find_geom == 1) {
-      last;
-    }
-    elsif (/bas_input%end/i && $find_geom == 0) {
-      $read_echo = 0;
-    }
-############################################################################## 
-#  No geometry was found in echoed input deck so we had to parse the rest
-#  of the file to find useable geometry. Now need to check and see if we can
-#  quit from parsing.
-##############################################################################
-    if ($find_geom == 1 && $find_tags == 1 && read_echo == 0) {
-      $atomSection = "atom_info:\tsymbol cart\n";
-      $atomSection .= "atom_list:\n";
-      if ($suffixCheck == 1) {
-        $suffixSection = "suffix_list:\n";
-      }
-      $icnt = 0;
-      while ($icnt <= $centerNum) {
-         $atomSection .= "$atags[$icnt] $coordx[$icnt] $coordy[$icnt] $coordz[$icnt]\n";
-         if ($suffixCheck == 1) {
-           $suffixSection .= "$asuffix[$icnt]\n";
-         }
-         $icnt++;
-      }
-      last;
-    }
-
-    if (/^\s*title\S*(.*)/i && $read_echo == 1) {
-      $title = $1;
-
-    } elsif ( /^\s*charge\S*(.*)/i && $read_echo == 1) {
-      $charge = $1;
-
-    } elsif ( /^\s*geometry\S*(.*)$/i && $read_echo == 1) {
-      $unitMult = 1.0;
-      if (/bohr/i == 1 || /units\s*au/i == 1) { $unitMult = 0.529177; }
-      if (/nanometers/i == 1 || /units\s*nm/i == 1) { $unitMult = 10.0; }
-      if (/picometers/i == 1 || /units\s*pm/i == 1) { $unitMult = 0.01; }
-      $otherStuff = $1; # units or zmatrix (not handled yet)
-      $finishAtomGeomHeader = 1;
-      $atomSection = "atom_info:\tsymbol";
-      $suffixSection = "suffix_list:\n";
-      $suffixCheck = 0;
-      $latticeSection = "";
-      $centerNum = 0;
-      $totalNuclearCharge = 0;
-      $defaultCoreOrbs = 0;
-      $abc_lattice = 0;
-
-      while (<INPUT>) {
-
-        if (/^\s*end/i) {
-          $find_geom = 1;
-          last;
-        }
-
-######################################################################
-# NWChem symmetry input only includes symmetry-unique atoms. Bail out
-# for now and try to find geometry in output beyond the echoed input
-# deck. Ignore comments in geometry section (lines beginning with #)
-# and blank lines.
-######################################################################
-        if (!/^\s*\#/ && !/^\s*$/ && !/^\s*symmetry\s*c1/i) {
-          if ( /^\s*symmetry/i ) {
-            last unless ( /c1/i );
-          }
-          if ( /^\s*zcoord/i || /^\s*zmatrix/i || /^\s*zmat/i || /^\s*zmt/i ) {
-            while(<INPUT>) {
-              if (/^\s*end/i) { last;}
-            }
-            if (/^\s*end\s*$/i) {last;}
-          }
-          $lat_a = 0.0;
-          $lat_b = 0.0;
-          $lat_c = 0.0;
-          $alpha = 0.0;
-          $beta = 0.0;
-          $gamma = 0.0;
-          if ( /^\s*system\s*crystal/i ) {
-            while(<INPUT>) {
-              if (/^\s*end/i) {
-                if ($abc_lattice == 1) {
-                  $latticeSection .= "lattice:\n";
-                  $lat_a *= $unitMult;
-                  $lat_b *= $unitMult;
-                  $lat_c *= $unitMult;
-                  $latticeSection .= "   $lat_a $lat_b $lat_c $alpha $beta $gamma\n";
-                }
-                last;
-              }
-              if (/^\s*lattice_vectors/i) {
-                $latticeSection .= "lattice_vectors:\n";
-              } elsif (/^\s*lat_a/i || /^\s*lat_b/i || /^\s*lat_c/i ||
-                       /^\s*alpha/i || /^\s*beta/i || /^\s*gamma/i) {
-                $abc_lattice = 1; 
-                if (/lat_a\s+(\S*)/i) {
-                   $lat_a = $1;
-                   $lat_a =~ s/[Dd]/e/;
-                }
-                if (/lat_b\s+(\S*)/i) {
-                   $lat_b = $1;
-                   $lat_b =~ s/[Dd]/e/;
-                }
-                if (/lat_c\s+(\S*)/i) {
-                   $lat_c = $1;
-                   $lat_c =~ s/[Dd]/e/;
-                }
-                if (/alpha\s+(\S*)/i) {
-                   $alpha = $1;
-                   $alpha =~ s/[Dd]/e/;
-                }
-                if (/beta\s+(\S*)/i) {
-                   $beta = $1;
-                   $beta =~ s/[Dd]/e/;
-                }
-                if (/gamma\s+(\S*)/i) {
-                   $gamma = $1;
-                   $gamma =~ s/[Dd]/e/;
-                }
-              } else {
-                ($x,$y,$z) = split;
-                $latticeSection .= "$x $y $z\n";
-              }
-            }
-            # read one more line 
-            while(<INPUT>) {
-              last;
-            }
-          }
-
-          s/^\s*//;
-          my($symbol,$x,$y,$z,$znuc);
-          ($symbol,$x,$y,$z) = split;
-          $x =~ s/[Dd]/e/;
-          $y =~ s/[Dd]/e/;
-          $z =~ s/[Dd]/e/;
-          $symbol =~ s/^\s*//;
-          $symbol =~ s/\s*$//;
-          $symbol =~ /([a-zA-Z][a-zA-Z]?)(.*)/;
-          $symbol  = $1;
-          $suffix  = $2;
-          if ($suffix ne "") {
-            $suffixCheck = 1;
-          }
-          if ($abc_lattice == 0) {
-            $x *= $unitMult;
-            $y *= $unitMult;
-            $z *= $unitMult;
-          }
-          $lcsymbol = ucfirst lc $symbol;
-          if (!defined($atomList{$lcsymbol})) {
-            $atomList{$lcsymbol} = $lcsymbol;
-          }
-          $centerNum++;
-          $znuc = $symbol_to_number{$lcsymbol};
-          $totalNuclearCharge += $znuc;
-          $defaultCoreOrbs += &numCoreElectrons($znuc)/2;
-
-          if (defined($debug)) {
-            print "running nuclear charge: $totalNuclearCharge\n";
-            print "running core electrons: $defaultCoreOrbs\n";
-          }
-          s/^\s*//; 
-          if ($finishAtomGeomHeader == 1) {
-            if ($abc_lattice == 0) {
-              $atomSection .= " cart\n";
-            } else {
-              $atomSection .= " fractional\n";
-            }
-            $atomSection .= "atom_list:\n";
-            $finishAtomGeomHeader = 0;
-          }
-          $atomSection .= "$symbol $x $y $z\n";
-          $suffixSection .= "$suffix\n";
-        }
-
-      }
-    } elsif ( /^\s*basis\s*"ao basis"(.*)$/i && $numbasis == 0) {
-      ########################################################################
-      # process basis set specification.  For now just explicit basis spec,
-      # not keywords for the NWChem library
-      ########################################################################
-      $otherStuff = $1; # cart/spherical and segmented/general; not yet used
-      if ($otherStuff =~ /spherical/i) {
-        $sphericalBasis = "true";
-      }
-
-      $basisData = $_;
- 
-      while (<INPUT>) {
-        # check to see if one of the libarary basis functions is being used
-        if (/^\s*#/) {
-           next; # Toss comments or it will cause a crash
-        } elsif (/^\s*(\S*)\s*library\s*(.*)\s*$/i) {
-          $elem = $1;
-          $elem = ucfirst lc $elem;
-          $basisname = $2;
-          if (!($basisname =~ /^\s*\"/)) {$basisname = "\"$basisname";}
-          if (!($basisname =~ /\"\s*$/)) {$basisname = "$basisname\"";}
-          $aobasis{$elem} = lc $basisname;
-          if (defined($name_to_symbol{$elem})) {
-            $elem = $name_to_symbol{$elem};
-          }
-          $basisData = "";
-        } else {
-          if (!(/basis/ || /end/i)) {$numbasis = 1};
-          if (/(\s*)([a-z|A-Z|0-9]+)(\s+)([a-z|A-Z])(.*)/) {
-            $a1 = $1;
-            $a2 = $2;
-            $a3 = $3;
-            $a4 = $4;
-            $a5 = $5;
-            $a2 = ucfirst lc $a2;
-            $a4 = uc $a4;
-            if (defined($name_to_symbol{$a2})) {
-              $a2 = $name_to_symbol{$a2};
-            } elsif ($a2 =~ m/\d/) {
-              $byatombasis = 1;
-            }
-            $basisData .= "$a1";
-            $basisData .= "$a2";
-            $basisData .= "$a3";
-            $basisData .= "$a4";
-            $basisData .= "$a5\n";
-          } else {
-            $basisData .= $_;
-          }
-        }
-        last if (/^\s*end/i);
-      }
-
-    } elsif ( /^\s*basis\s*(.*)$/i
-             && !/^\s*basis\*"ao basis"(.*)$/i
-             && !/^\s*basis\*"cd basis"(.*)$/i
-             && !/^\s*basis\*"xc basis"(.*)$/i
-             && $basisData eq "" && $read_echo == 1) {
-      print "Import will not read basis set names other than \"ao basis\"\n";
-    } elsif ( /^\s*scf/i && $read_echo == 1) {
-      ########################################################################
-      # parse the scf section
-      ########################################################################
-
-      while (<INPUT>) {
-        last if (/^\s*end/i);
-
-#       nopen is the number of open shells
-        if ( /^\s*nopen\S*(.*)/i ) {
-          $multiplicity = 1 + $1;
-        }
-
-#       alternatively, may find an explicit spin multiplicity by name
-        if ( /^\s*singlet/i ) {
-          $multiplicity = 1;
-        } elsif ( /^\s*doublet/i ) {
-          $multiplicity = 2;
-        } elsif ( /^\s*triplet/i ) {
-          $multiplicity = 3;
-        } elsif ( /^\s*quartet/i ) {
-          $multiplicity = 4;
-        } elsif ( /^\s*quintet/i ) {
-          $multiplicity = 5;
-        } elsif ( /^\s*sextet/i ) {
-          $multiplicity = 6;
-        } elsif ( /^\s*septet/i ) {
-          $multiplicity = 7;
-        } elsif ( /^\s*octet/i ) {
-          $multiplicity = 8;
-        }
-
-#       rhf, rohf, or uhf theory type give the spin restriction
-        if ( /rhf/i ) {
-          $spinRestriction = "R";
-        } elsif ( /rohf/i ) {
-          $spinRestriction = "RO";
-        } elsif ( /uhf/i ) {
-          $spinRestriction = "U";
-        }
-      } #
-
-    } elsif ( /^\s*dft/i && $read_echo == 1) {
-      ########################################################################
-      # parse the dft section
-      # get the coulomb and exchange-correlation functional names.  
-      # eventually these will be used to generate a $theory
-      ########################################################################
-
-      while (<INPUT>) {
-        last if (/^\s*end/i);
-
-#       nopen is the number of open shells
-        if ( /^\s*mult\S*(.*)/i ) {
-          $multiplicity = $1;
-          if ($1 != 1) {
-            $spinRestriction = "U";
-          }
-        }
-
-#       dft or odft for spin-restricted and spin-unrestricted
-        if ( /^\s*odft/i ) {
-          $spinRestriction = "U";
-        } elsif ( /^\s*dft/i ) {
-          $spinRestriction = "R";
-          if (defined($multiplicity) && $multiplicity != 1) {
-            $spinRestriction = "U";
-          }
-        }
-
-#       exchange, correlation, or hybrid functional
-        if ( /^\s*xc\s+(.*)$/ ) {
-
-          $combined = "";
-          $exchange = "";
-          $correlation = "";
-
-#           combined functionals
-	  if ( /svwn_5/ ) {
-	    $combined = "svwn_5";
-	  } elsif ( /svwn_1_rpa/ ) {
-	    $combined = "svwn_1_rpa";
-	  } elsif ( /blyp/ ) {
-	    $combined = "blyp";
-	  } elsif ( /adiabatic/ ) {
-	    $combined = "adiabatic";
-	  } elsif ( /b3lyp/ ) {
-	    $combined = "b3lyp";
-	  } elsif ( /beckehnh/ ) {
-	    $combined = "beckehnh";
-	  }
-
-#           exchange functionals
-	  if ( /slater/ ) {
-	    $exchange = "slater";
-	  } elsif ( /becke88/ ) {
-	    $exchange = "becke88";
-	  } elsif ( /HFexch/ ) {
-	    $exchange = "HFexch";
-	  } elsif ( /becke3/ ) {
-	    $exchange = "becke3";
-	  }
-
-#           correlation functionals
-	  if ( /vwn_1/ ) {
-	    $correlation = "vwn_1";
-	  } elsif ( /vwn_2/ ) {
-	    $correlation = "vwn_2";
-	  } elsif ( /vwn_3/ ) {
-	    $correlation = "vwn_3";
-	  } elsif ( /vwn_4/ ) {
-	    $correlation = "vwn_4";
-	  } elsif ( /vwn_5/ ) {
-	    $correlation = "vwn_5";
-	  } elsif ( /vwn_1_rpa/ ) {
-	    $correlation = "vwn_1_rpa";
-	  } elsif ( /perdew81/ ) {
-	    $correlation = "perdew81";
-	  } elsif ( /pw91lda/ ) {
-	    $correlation = "pw91lda";
-	  } elsif ( /lyp/ ) {
-	    $correlation = "lyp";
-	  } elsif ( /perdew86/ ) {
-	    $correlation = "perdew86";
-	  } elsif ( /perdew91/ ) {
-	    $correlation = "perdew91";
-	  }
-
-#           later, $theory will be set here
-	  if ( $combined ) {
-	    $guiDict .= "ES.Theory.DFT.XCFunctionals:\t $combined\n";
-	  } else {
-	    if ( $exchange ) {
-	      $guiDict .= "ES.Theory.DFT.ExchangeFunctionals:\t $exchange\n";
-	    }
-	    if ( $correlation ) {
-	      $guiDict .=
-		  "ES.Theory.DFT.CorrelationFunctionals:\t $correlation\n";
-	    }
-	  }
-	}
-	
-      } # end while loop over dft section
-
-    } elsif ( /^\s*mp2/i && $read_echo == 1) {
-      ########################################################################
-      # parse the mp2 section  (frozen orbitals)
-      ########################################################################
-
-
-      while (<INPUT>) {
-
-        last if (/^\s*end/i);
-
-#       frozen core and virtual orbitals.  both directives can be on one
-#       line, or on separate lines.
-	if ( /^\s*freeze/i ) {
-
-	  if ( /virtual\s+(\d+)/i ) {
-	    $numVirtual = $1;
-	  }
-
-	  if ( /core\s+(\d+)/i ) {
-	    $numCore = $1;
-	  }
-
-	  if ( /freeze\s+(\d+)/i ) {
-	    $numCore = $1;
-	  }
-
-#         if numbers of virtuals and cores not set, use default frozen core
-#         from the geometry parse code above
-          print "numCore = $numCore\n";
-          print "numVirtual = $numVirtual\n";
-          print "defaultCoreOrbs = $defaultCoreOrbs\n";
-	  if ( !$numCore && !$numVirtual ) {
-	    $numCore = $defaultCoreOrbs;
-	  }
-
-	}
-
-      } # end loop over mp2 lines
-
-#     add frozen core and virtuals to the dictionary.  Default is a
-#     problem here.  
-      if ( $numCore ) {
-	$guiDict .= "ES.Theory.CorrelOrb.FrozenCoreValue:\t $numCore\n";
-      }
-
-      if ( $numVirtual ) {
-	$guiDict .= "ES.Theory.CorrelOrb.FrozenVirtualValue:\t $numVirtual\n";
-      }
-
-    } elsif ( /^\s*ccsd/i && $read_echo == 1) {
-      ########################################################################
-      # parse the ccsd section  (frozen orbitals)
-      ########################################################################
-
-      while (<INPUT>) {
-
-        last if (/^\s*end/i);
-
-#       frozen core and virtual orbitals.  both directives can be on one
-#       line, or on separate lines.
-	if ( /^\s*freeze/i ) {
-
-	  if ( /virtual\s+(\d+)/i ) {
-	    $numVirtual = $1;
-	  }
-
-	  if ( /core\s+(\d+)/i ) {
-	    $numCore = $1;
-	  }
-
-	  if ( /freeze\s+(\d+)/i ) {
-	    $numCore = $1;
-	  }
-
-#         if numbers of virtuals and cores not set, use default frozen core
-#         from the geometry parse code above
-	  if ( !$numCore && !$numVirtual ) {
-	    $numCore = $defaultCoreOrbs;
-	  }
-
-	}
-
-      }
-
-    } elsif ( /^\s*task/i && !(/^\s*task_/i) && $read_echo == 1) {
-      ########################################################################
-      # accumulate the task line(s) (parse below)
-      ########################################################################
-      push(@taskLines,$_);
-
-  #############################################################################
-  #  No geometry has been found up to now. Keep searching remainder of
-  #  file for a useable geometry. Start by finding a set of atomic coordinates.
-  #  No way to deal with units if we get to here.
-  #############################################################################
-    } elsif (/begin%cartesian coordinates/i && $read_echo == 0 && find_geom == 0) {
-
-      $centerNum = 0;
-
-      while (<INPUT>) {
-         if (/end%cartesian coordinates/i) {
-            $find_geom = 1;
-            last;
-         }
-         s/^\s*//;
-         my ($x,$y,$z);
-         ($x,$y,$z) = split;
-         $coordx[$centerNum] = $x;
-         $coordy[$centerNum] = $y;
-         $coordz[$centerNum] = $z;
-         $centerNum++;
-      }
-  #############################################################################
-  #  Find a set of atomic tags to go with atomic coordinates.
-  #############################################################################
-    } elsif (/begin%atomic tags/i && $read_echo == 0 && find_tags == 0) {
-
-      $totalNuclearCharge = 0;
-      $defaultCoreOrbs = 0;
-      $icnt = 0;
-
-      while (<INPUT>) {
-         if (/end%atomic tags/i) {
-            $find_tags = 1;
-            last;
-         }
-         s/^\s*//;
-         chomp;
-         my ($symbol,$znuc);
-         $symbol = ucfirst lc $_;
-  #############################################################################
-  #  Check to see if atomic symbol is a recognized element type. If not, then
-  #  see if a recognizable element can be derived from it by dropping off some
-  #  of the trailing characters.
-  #############################################################################
-         $suffix = "";
-         if (!defined($symbol_to_name{$symbol})) {
-  #############################################################################
-  #  First two characters are a recognizable symbol
-  #############################################################################
-           if ( $symbol =~ /\s*([A-Z][a-z])(\S*)/ ) {
-             if (defined($symbol_to_name{$1})) {
-               $symbol = $1;
-               $suffix = $2;
-             }
-  #############################################################################
-  #  First character is a recognizable symbol
-  #############################################################################
-           } elsif ( $symbol =~ /\s*([A-Z])(\S*)/ ) {
-             if (defined($symbol_to_name{$1})) {
-               $symbol = $1;
-               $suffix = $2;
-             }
-           }
-           if ($suffix ne "") {
-             $suffixCheck = 1;
-           }
-         }
-         if (!defined($atomList{$symbol})) {
-           $atomList{$symbol} = $symbol;
-         }
-         $atags[$icnt] = $symbol;
-         $asuffix[$icnt] = $suffix;
-	 $znuc = $symbol_to_number{$symbol};
-         $totalNuclearCharge += $znuc;
-         $defaultCoreOrbs += &numCoreElectrons($znuc);
-         $icnt++;
-      }
-    }
-  } # end loop over echoed input file lines
-
-  ########################################################################
-  # process parsed information
-  ########################################################################
-  # An NWChem deck with no "charge" line means a neutral system; leaving
-  # $charge undefined wrote an empty "charge:" into the .frag and made the
-  # electron count come out wrong. ECCE-generated decks always carry the
-  # line, which is why this never showed up before importing an external
-  # one.
-  $charge = 0 if (!defined($charge) || $charge =~ /^\s*$/);
-  $numberOfElectrons = $totalNuclearCharge - $charge;
-
-  &getFinalGeometry;
-
-  ########################################################################
-  # Prefer NWChem's own final geometry when the file has one: for an
-  # optimisation that is the converged structure, whereas the echoed input
-  # deck only ever holds the starting guess.
-  ########################################################################
-  if (@outSymbols > 0) {
-    $atomSection = "atom_info:\tsymbol cart\n";
-    $atomSection .= "atom_list:\n";
-    for (my $i = 0; $i < @outSymbols; $i++) {
-      $atomSection .= " $outSymbols[$i] $outX[$i] $outY[$i] $outZ[$i]\n";
-    }
-    $centerNum = scalar(@outSymbols);
-    # The suffix list came from the echoed deck and no longer lines up.
-    $suffixCheck = 0;
-  }
-
-  $molecule = "title:\t$title\n";
-  $molecule .= "type:\tmolecule\n";
-  $molecule .= "charge:\t$charge\n";
-  $molecule .= "num_atoms:\t$centerNum\n";
-  my $pointGroup = &getPointGroup;
-  if (defined($pointGroup) && uc($pointGroup) ne "C1") {
-    $molecule .= "fragment_attributes:\n  point_group: $pointGroup\n";
-    $molecule .= "end_fragment_attributes:\n";
-  }
-  $molecule .= "$latticeSection";
-  $molecule .= "$atomSection";
-  if ($suffixCheck == 1) {
-    $molecule .= "$suffixSection";
-  }
-
-  if (defined($debug)) {
-    print "molecule: $molecule\n";
-  }
-
-  ########################################################################
-  #  map NWChem task and theory keywords to ECCE' RunType and TheoryCategories
-  #  not all are supported in ECCE'
-  #  nwchem theories:
-  #      scf - Hartree-Fock 
-  #      dft - Density functional theory for molecules 
-  #      gapss - Density functional theory for periodic systems 
-  #      mp2 - MP2 using a semi-direct algorithm 
-  #      direct_mp2 - MP2 using a full-direct algorithm
-  #      rimp2 - MP2 using the RI approximation 
-  #      ccsd - Coupled-cluster single and double excitations 
-  #      ccsd+t(ccsd) - fourth order triples from converged singles and doubles
-  #      ccsd(t) - not yet available.  Full perturbative (not iterated) triples.
-  #      mcscf - Multiconfiguration SCF 
-  #      selci - Selected CI with perturbation correction 
-  #  nwchem tasks:
-  #      md - Classical molecular dynamics simulation using nwARGOS 
-  #      energy - Evaluate the single point energy. 
-  #      gradient - Evaluate the geometry gradients
-  #      optimize - Minimize the energy by varying the molecular structure.
-  #      saddle - Conduct a search for a transition state
-  #      frequencies or freq - Second derivatives and vibrational analysis
-  #      dynamics - Compute molecular dynamics
-  #      thermodynamics - Multi-configuration thermodynamic integration
-  #
-  #      HAVE to handle multiple tasks tool like opt+vib
-  #
-  ########################################################################
-
-  %keyToCategory = (
-		    "scf" => "SCF",		    "dft" => "DFT",
-		    "mp2" => "MP",		    "direct_mp2" => "MP",
-		    "ccsd" => "CC",		    "ccsd+t(ccsd)" => "CC",
-		    "ccsd(t)" => "CC",		    "rimp2" => "RIMP",
-		    "mcscf" => "MCSCF",		    "selci" => "SELCI",
-		    "gapss" => "PERDFT",	    "pspw" => "NWPW",
-		    );
-
-  %keyToRuntype = (
-		   "energy" => "Energy",	   "gradient" => "Gradient",
-		   "optimize" => "Geometry",	   "saddle" => "Geometry",
-		   "frequencies" => "Vibration",   "dynamics" => "Dynamics",
-                   "freq" => "Vibration",          "optimizefreq" => "GeoVib",
-		   "md" => "Dynamics",		   "thermodynamics" => "Thermo",
-		   "property" => "Property",
-                   "energyproperty" => "Property",
-                   "energyesp" => "ESP",
-                   "energycar-parrinello" => "Car-Parrinello",
-		   );
-
-  ########################################################################
-  # Need to look at all task lines to get the runtype correct but only
-  # one of them to get the Theory - at least for the limited support
-  # we provide of tasks.
-  ########################################################################
-  $lastLine = $#taskLines;
-  $foundTheory = 0;
-  while ($lastLine >= 0 && $foundTheory == 0) {
-    $lastTaskLine = $taskLines[$lastLine];
-    chop($lastTaskLine);
-    $lastTaskLine =~ s/^\s*//;
-    $lastTaskLine =~ s/\s*$//;
-    $lastTaskLine =~ tr/A-Z/a-z/;
-    ($junk1,$NWTheory,$NWTask) = split(/\s+/,$lastTaskLine);
-    if (defined($keyToCategory{lc($NWTheory)})) {
-      $theoryCat = $keyToCategory{lc($NWTheory)};
-      $foundTheory = 1;
-    }
-    $lastLine--;
-  }
-  $NWTask = "";
-  foreach $task (@taskLines) {
-    chop($task);
-    $task =~ s/^\s*//;
-    $task =~ s/\s*$//;
-    $task =~ tr/A-Z/a-z/;
-    ($junk1,$thisTask1,$thisTask2) = split(/\s+/,$task);
-    if ($thisTask2 eq "") {
-      $NWTask = $NWTask . $thisTask1;
-    } else {
-      $NWTask = $NWTask . $thisTask2;
-    }
-  }
-  if ($NWTask eq "") {
-     $NWTask = "energy";
-  }
-  $runType = $keyToRuntype{lc($NWTask)};
-  if ($runType eq "") { 
-     # Tasks after the optimisation (freq, then property) still make an
-     # optimisation with frequencies.
-     if ( $NWTask =~ /(optimize|saddle)/i && $NWTask =~ /freq/i ) {
-        $runType = "GeoVib";
-     } elsif ( $NWTask =~ /optimize/i ) {
-        $runType = "Geometry";
-     } else {
-        $runType = "UNKNOWN";
-     }
-  }
-  if ($theoryCat eq "") { $theoryCat = "UNKNOWN"; }
-  if ($NWTheory eq "") { $NWTheory = "UNKNOWN"; }
-
-  ########################################################################.
-  # set the Theory and a few other GDM items, (considers frozen core)
-  ########################################################################
-  if ( !$spinRestriction ) {
-    $spinRestriction = &defaultSpinRestriction;
-  }
-
-  ########################################################################
-  # TODO: this block needs to handle: 
-  #     DFT functionals ==> new theory names
-  #     convergence criteria, other niceties
-  ########################################################################
-
-  my $freeze;
-
-  if ( $numCore || $numVirtual ) {
-    $freeze = "(FC)";
-  } else {
-    $freeze = "";
-  }
-
-  if ( $theoryCat eq "SCF" ) {
-    $theory = $spinRestriction . "HF";
-
-  } elsif ( $theoryCat eq "DFT" ) {
-    $theory = $spinRestriction . "DFT";
-
-  } elsif ( $theoryCat eq "MP" ) {
-    $theory = $spinRestriction . "MP2" . $freeze;
-
-  } elsif ( $theoryCat eq "CC" ) {
-    my $cctype = "CCSD";
-
-    if ( $NWTheory =~ /ccsd\(t\)/ ) {
-      $cctype .= "(T)";
-    } elsif ( $NWTheory =~ /ccsd\+t/ ) {
-      $cctype .= "PT";
-    }
-
-    $theory = $spinRestriction . $cctype . $freeze;
-
-  } elsif ( $theoryCat eq "NWPW" ) {
-    $theory = "PSPW";
-  } elsif ( $theoryCat eq "RIMP" . $freeze ) {
-    die "NWChem.expt: import for theory category $theoryCat not supported\n";
-  } elsif ( $theoryCat eq "MCSCF" ) {
-    die "NWChem.expt: import for theory category $theoryCat not supported\n";
-  } elsif ( $theoryCat eq "SELCI" ) {
-    die "NWChem.expt: import for theory category $theoryCat not supported\n";
-  } elsif ( $theoryCat eq "PERDFT" ) {
-    die "NWChem.expt: import for theory category $theoryCat not supported\n";
-  }
-
-  if ( $NWTask =~ /saddle/i ) {
-    $guiDict .= "ES.Runtype.GeomOpt.SearchFor:\t other\n";
-  }
-
-  return;
-}
-
-##############################################################################
-#
-#  Description:
-#      Return the number of core electrons for a given atomic number
-#       
-############################################################################## 
-sub numCoreElectrons {
-  
-  my ($atomicNumber) = @_;
-  my $numCore = 0;
-  
-  if ( $atomicNumber <= 2 ) {
-    $numCore = 0;
-  } elsif ( $atomicNumber <= 10 ) {
-    $numCore = 2;
-  } elsif ( $atomicNumber <= 18 ) {
-    $numCore = 10;
-  } elsif ( $atomicNumber <= 36 ) {
-    $numCore = 18;
-  } elsif ( $atomicNumber <= 54 ) {
-    $numCore = 36;
-  } elsif ( $atomicNumber <= 86 ) {
-    $numCore = 54;
-  } else {
-    $numCore = 86;
-  }
-  return $numCore;
-}
-
-sub defaultSpinRestriction {
-  my ($result);
-  
-  if ( $numberOfElectrons % 2 == 0 ) {
-    $result = "R";
-  } elsif ( $theoryCat eq "SCF") {
-    $result = "RO";
-  } else {
-    $result = "U";
-  }
-  return $result;
-}
-
-# sub convertBasis {
-#   if (($basis =~ /gen/) && ($basisData eq "")) {
-#     # Try One More Thing, Parsing the Basis Set Name From the File Name
-#     #  - This Really Only Applies to Dave Feller's Advisor Data Set
-#     $ARGV[0] =~ /_?([^_]+)?_?([^_]+)_([^_]+).log$/;
-#     print "Could Convert Basis To \"$1\" or \"$2\" or \"$3\"\n";
-#     if (defined $NameToBasis{$1}) {
-#       $basis = $NameToBasis{$1};
-#     } elsif (defined $NameToBasis{$2}) {
-#       $basis = $NameToBasis{$2};
-#     } elsif (defined $NameToBasis{$3}) {
-#       $basis = $NameToBasis{$3};
-#     } else {
-#       $basis = "sto-3g";
-#     }
-#     print "Basis: Converting GEN to \"$basis\"\n";
-#   } elsif (($basis =~ /^shc/) ||
-# 	   ($basis =~ /^cep/) ||
-# 	   ($basis =~ /^6-21/)) {
-#     print "Basis: Basis Set $basis Not in EMSL Data Set\n";
-#     print "       Converting to STO-3G\n";
-#     $basis = "sto-3g";
-#   } else {
-#     # Handle two known translations
-#     $basis =~ s/^[Dd]95[Vv]/sv (dunning-hay)/;
-#     $basis =~ s/^[Dd]95/dz (dunning)/;
-#     $basis =~ s/\(d\)/\*/;
-#     $basis =~ s/\(d,p\)/\*\*/;
-#   }
-# }
-
-
-###############################################################################
-## EVERYTHING BEYOND THIS POINT IS UTILITY SUBROUTINES
-###############################################################################
-## Check to make sure the specified input file is a valid dictionary file.
-sub verifyAbiFile {
-  # print "Opening $ARGV[0] as abichem dictionary file\n";
-  open(ABIDICT, $ARGV[0])
-      || die "Sorry, Couldn't open specified file: $ARGV[0]\n";
-  # check for correct version and program header !!!!!
-}
-
-## Check to make sure the specified input file is a valid dictionary file.
-sub verifyFragFile {
-  # print "Opening $ARGV[1] as fragment file\n";
-  open(CHEMSYS, $ARGV[1])
-      || die "Sorry, Couldn't open specified file: $ARGV[1]\n";
-  # check for correct version and program header !!!!!
-}
-
-## Check to make sure the specified input file is a valid dictionary file.
-sub verifyGBSFile {
-  # print "Opening $ARGV[2] as gaussian basis set file\n";
-  open(GBS, $ARGV[2])
-      || die "Sorry, Couldn't open specified file: $ARGV[2]\n";
-  # check for correct version and program header !!!!!
-}
-
-## Read in the dictionary of AbiChem values from the input file.
-##    Start by reading simple key, value pairs (: separated)
-sub readDict {
-  while(<ABIDICT>) {
-    $_ =~ s/\s*!.*$//;
-    if (/:/) {
-      ($key, $value) = split(/:/);
-      $key =~ s/^\s*//;
-      $key =~ s/\s*$//;
-      $value =~ s/^\s*//;
-      $value =~ s/\s*$//;
-      # Here we do successive refinements of the tag just found
-      # Starting with the full name we keep stripping off ^[^.]*.
-      #  until we find a match or we've emptied the string
-      $tagkey = $key;
-      while ($tagkey  ne "") {
-        # Handle special continuation lines here !!!!!
-        unless ($AbiDict{$tagkey} eq "") {
-          print "Warning! Found duplicate value for $tagkey\n";
-        }
-        $AbiDict{$tagkey} = $value;
-        $tagkey =~ s/^[^\.]*//;
-        $tagkey =~ s/^\.//;
-      }
-    }
-  }
-}
-
-## Load periodic table information from reference .tbl format
-# sub loadPT {
-#   $pt_tbl_file = $ENV{'ECCE_HOME'} . "/data/refload/PeriodicTable.tbl";
-#   open(PT, $pt_tbl_file) 
-#       || die "Sorry, Couldn't open specified file: $pt_tbl_file\n";
-#   while (<PT>) {
-#     last if /\s*X/;
-#   }
-#   $count = 1;
-#   while (<PT>) {
-#     s/^\s*//;
-#     ($atom_symbol, $atom_name) = split;
-#     $symbol_to_name{$atom_symbol} = $atom_name;
-#     $name_to_symbol{$atom_name} = $atom_symbol;
-#     $symbol_to_number{$atom_symbol} = $count;
-#     $number_to_symbol{$count} = $atom_symbol;
-#     $count++
-#   }
-#   $number_to_symbol{-1} = "X";
-# }
-
-##
-## setupBasisTranslation
-##  This creates an associative array for translating Dave Feller's
-##  log file name basis sets into EMSL Basis Set Library basis set
-##  names.
-##
-# sub setupBasisTranslation {
-#   $NameToBasis{"avtz"} =   "aug-cc-pVTZ";
-#   $NameToBasis{"avdz"} =   "aug-cc-pVDZ";
-#   $NameToBasis{"avdz2"} =  "aug-cc-pVDZ";
-#   $NameToBasis{"avqz"} =   "aug-cc-pVQZ";
-#   $NameToBasis{"augvqz"} = "aug-cc-pVQZ";
-#   $NameToBasis{"acvtz"} =  "aug-cc-pCVTZ";
-#   $NameToBasis{"vdz"} =  "cc-pVDZ";
-#   $NameToBasis{"vtz"} =  "cc-pVTZ";
-#   $NameToBasis{"vqz"} =  "cc-pVQZ";
-#   $NameToBasis{"cvdz"} = "cc-pCVDZ";
-#   $NameToBasis{"cvtz"} = "cc-pCVTZ";
-#   $NameToBasis{"svp"} = "SVP (Dunning-Hay)";
-#   $NameToBasis{"dz"} = "DZ (Dunning)";
-#   $NameToBasis{"dzp"} = "DZP (Dunning)";
-#   $NameToBasis{"631pgs"} = "6-31+G*";
-#   $NameToBasis{"321g"} = "3-21G";
-#   $NameToBasis{"321ppg"} = "3-21++G";
-#   $NameToBasis{"midi"} = "MIDI (Huzinaga)";
-# }
-
-
-sub usage {
-    print "Usage: NWChem.expt <logfile>\n";
-    print "Options:    -h        this help\n";
-    print "            -v        version\n";
-    exit(1);
-}
-#
-#
-#
-sub handle_options {
-  &usage && exit(1) if ( $opt_h || $opt_help );
-  $revision = '$Revision: 22972 $';
-  $revision =~ (s/\$//g);
-  print "$revision\n" if ( $opt_v );
-  exit(1) if ( $opt_v );
-}
+import os
+import re
+import sys
+
+from xtb_parse import configure_streams, options
+from nwchem_parse import match, numeric, at, chomp
+from gaussian_16_parse import formatted
+import pertab
+
+SYMBOL_NUMBER = {k.encode('ascii'): v for k, v in pertab.symbol_to_number.items()}
+SYMBOL_NAME = {k.encode('ascii'): v for k, v in pertab.symbol_to_name.items()}
+NAME_SYMBOL = {k.encode('ascii'): v.encode('ascii') for k, v in pertab.name_to_symbol.items()}
+
+
+def usage():
+    print('Usage: NWChem.expt <logfile>\nOptions:    -h        this help\n'
+          '            -v        version')
+    sys.exit(1)
+
+
+def truth(value):
+    return value not in (None, b'', b'0', 0)
+
+
+def core_electrons(z):
+    # Number of core electrons for the atomic number.
+    for limit, count in ((2, 0), (10, 2), (18, 10), (36, 18), (54, 36), (86, 54)):
+        if z <= limit:
+            return count
+    return 86
+
+
+class Importer:
+    def __init__(self, source):
+        self.source = source
+        self.state = {}
+        self.basis_data = b''
+        self.num_basis = self.by_atom_basis = 0
+        self.spherical = False
+        self.gui = b''
+        self.ao_basis = {}
+        self.atom_list = set()
+        self.nuclear = self.default_core = 0
+        self.center = None
+        self.atom_section = self.lattice_section = self.suffix_section = b''
+        self.suffix_check = False
+        self.num_core = self.num_virtual = 0
+        self.spin = None
+        self.tasks = []
+
+    def geometry(self, line):
+        # Parse echoed title, charge and geometry; z-matrices are not handled.
+        unit = 1.0
+        if match(rb'bohr|units\s*au', line, re.I):
+            unit = 0.529177
+        if match(rb'nanometers|units\s*nm', line, re.I):
+            unit = 10.0
+        if match(rb'picometers|units\s*pm', line, re.I):
+            unit = 0.01
+        first, abc = True, False
+        self.atom_section = b'atom_info:\tsymbol'
+        self.suffix_section = b'suffix_list:\n'
+        self.suffix_check = False
+        self.lattice_section = b''
+        self.center = self.nuclear = self.default_core = 0
+        found_geometry = False
+        for line in self.source:
+            if match(rb'^\s*end', line, re.I):
+                found_geometry = True
+                break
+            # Symmetry input has only unique atoms: bail out for output geometry.
+            # Ignore comments, blank lines and the explicit symmetry c1 directive.
+            if match(rb'^\s*#|^\s*$|^\s*symmetry\s*c1', line, re.I):
+                continue
+            if match(rb'^\s*symmetry', line, re.I) and not match(rb'c1', line, re.I):
+                break
+            if match(rb'^\s*(zcoord|zmatrix|zmat|zmt)', line, re.I):
+                for line in self.source:
+                    if match(rb'^\s*end', line, re.I):
+                        break
+                if match(rb'^\s*end\s*$', line, re.I):
+                    break
+            lat = {key: b'0' for key in (b'lat_a', b'lat_b', b'lat_c', b'alpha', b'beta', b'gamma')}
+            if match(rb'^\s*system\s*crystal', line, re.I):
+                for line in self.source:
+                    if match(rb'^\s*end', line, re.I):
+                        if abc:
+                            self.lattice_section += b'lattice:\n   ' + b' '.join(
+                                [formatted(numeric(lat[k]) * unit) for k in (b'lat_a', b'lat_b', b'lat_c')] +
+                                [lat[k] for k in (b'alpha', b'beta', b'gamma')]) + b'\n'
+                        break
+                    if match(rb'^\s*lattice_vectors', line, re.I):
+                        self.lattice_section += b'lattice_vectors:\n'
+                    elif match(rb'^\s*(lat_a|lat_b|lat_c|alpha|beta|gamma)', line, re.I):
+                        abc = True
+                        for key in lat:
+                            found = match(key + rb'\s+(\S*)', line, re.I)
+                            if found:
+                                lat[key] = re.sub(rb'[Dd]', b'e', found[1], count=1, flags=re.ASCII)
+                    else:
+                        f = line.split()
+                        self.lattice_section += b' '.join(at(f, j) for j in range(3)) + b'\n'
+                # The line after the crystal block is the first atom.
+                line = self.source.readline()
+            f = line.lstrip(b' \t\n\r\f\v').split()
+            symbol = at(f, 0).strip(b' \t\n\r\f\v')
+            coords = [re.sub(rb'[Dd]', b'e', at(f, j), count=1, flags=re.ASCII) for j in range(1, 4)]
+            found = match(rb'([a-zA-Z][a-zA-Z]?)(.*)', symbol)
+            symbol, suffix = (found[1], found[2]) if found else (b'', b'')
+            if suffix:
+                self.suffix_check = True
+            if not abc:
+                coords = [formatted(numeric(v) * unit) for v in coords]
+            normalized = symbol.lower().capitalize()
+            self.atom_list.add(normalized)
+            self.center += 1
+            z = SYMBOL_NUMBER.get(normalized, 0)
+            self.nuclear += z
+            self.default_core += core_electrons(z) / 2
+            if first:
+                self.atom_section += b' fractional\n' if abc else b' cart\n'
+                self.atom_section += b'atom_list:\n'
+                first = False
+            self.atom_section += symbol + b' ' + b' '.join(coords) + b'\n'
+            self.suffix_section += suffix + b'\n'
+        return found_geometry
+
+    def basis(self, line, other):
+        # Explicit basis specifications and the NWChem library-name path.
+        # Cartesian/spherical is used; segmented/general is not interpreted.
+        if match(rb'spherical', other, re.I):
+            self.spherical = True
+        self.basis_data = line
+        for line in self.source:
+            if match(rb'^\s*#', line):
+                continue  # Comments are not basis primitives.
+            found = match(rb'^\s*(\S*)\s*library\s*(.*)\s*$', line, re.I)
+            if found:
+                elem, name = found[1].lower().capitalize(), found[2]
+                if not match(rb'^\s*"', name):
+                    name = b'"' + name
+                if not match(rb'"\s*$', name):
+                    name += b'"'
+                self.ao_basis[elem] = name.lower()
+                self.basis_data = b''
+            else:
+                if not (b'basis' in line or match(rb'end', line, re.I)):
+                    self.num_basis = 1
+                found = match(rb'(\s*)([a-z|A-Z|0-9]+)(\s+)([a-z|A-Z])(.*)', line)
+                if found:
+                    a1, a2, a3, a4, a5 = found.groups()
+                    a2, a4 = a2.lower().capitalize(), a4.upper()
+                    if a2 in NAME_SYMBOL:
+                        a2 = NAME_SYMBOL[a2]
+                    elif match(rb'\d', a2):
+                        self.by_atom_basis = 1
+                    self.basis_data += a1 + a2 + a3 + a4 + a5 + b'\n'
+                else:
+                    self.basis_data += line
+            if match(rb'^\s*end', line, re.I):
+                break
+
+    def scf(self):
+        for line in self.source:
+            if match(rb'^\s*end', line, re.I):
+                break
+            # nopen is the number of open shells; named multiplicities also work.
+            found = match(rb'^\s*nopen\S*(.*)', line, re.I)
+            if found:
+                self.state['multiplicity'] = formatted(1 + numeric(found[1]))
+            for i, name in enumerate((b'singlet', b'doublet', b'triplet', b'quartet', b'quintet', b'sextet', b'septet', b'octet'), 1):
+                if match(rb'^\s*' + name, line, re.I):
+                    self.state['multiplicity'] = str(i).encode('ascii')
+                    break
+            # rhf/rohf/uhf give the spin restriction.
+            for name, restriction in ((b'rhf', b'R'), (b'rohf', b'RO'), (b'uhf', b'U')):
+                if match(name, line, re.I):
+                    self.spin = restriction
+                    break
+
+    def dft(self):
+        # Coulomb and exchange-correlation names feed the GUI dictionary.
+        for line in self.source:
+            if match(rb'^\s*end', line, re.I):
+                break
+            found = match(rb'^\s*mult\S*(.*)', line, re.I)
+            if found:
+                self.state['multiplicity'] = found[1]
+                if numeric(found[1]) != 1:
+                    self.spin = b'U'
+            # dft/odft distinguish restricted and unrestricted DFT.
+            if match(rb'^\s*odft', line, re.I):
+                self.spin = b'U'
+            elif match(rb'^\s*dft', line, re.I):
+                self.spin = b'U' if 'multiplicity' in self.state and numeric(self.state['multiplicity']) != 1 else b'R'
+            if match(rb'^\s*xc\s+(.*)$', line):
+                combined = next((name for name in (b'svwn_5', b'svwn_1_rpa', b'blyp', b'adiabatic', b'b3lyp', b'beckehnh') if name in line), b'')
+                exchange = next((name for name in (b'slater', b'becke88', b'HFexch', b'becke3') if name in line), b'')
+                correlation = next((name for name in (b'vwn_1', b'vwn_2', b'vwn_3', b'vwn_4', b'vwn_5', b'vwn_1_rpa', b'perdew81', b'pw91lda', b'lyp', b'perdew86', b'perdew91') if name in line), b'')
+                if combined:
+                    self.gui += b'ES.Theory.DFT.XCFunctionals:\t ' + combined + b'\n'
+                else:
+                    if exchange:
+                        self.gui += b'ES.Theory.DFT.ExchangeFunctionals:\t ' + exchange + b'\n'
+                    if correlation:
+                        self.gui += b'ES.Theory.DFT.CorrelationFunctionals:\t ' + correlation + b'\n'
+
+    def frozen(self, mp):
+        # Frozen core and virtual directives may share a line.
+        for line in self.source:
+            if match(rb'^\s*end', line, re.I):
+                break
+            if match(rb'^\s*freeze', line, re.I):
+                for pattern, key in ((rb'virtual\s+(\d+)', 'num_virtual'), (rb'core\s+(\d+)', 'num_core'),
+                                     (rb'freeze\s+(\d+)', 'num_core')):
+                    found = match(pattern, line, re.I)
+                    if found:
+                        setattr(self, key, found[1])
+                if mp:
+                    sys.stdout.buffer.write(b'numCore = ' + self.raw_count(self.num_core) + b'\nnumVirtual = ' +
+                                            self.raw_count(self.num_virtual) + b'\ndefaultCoreOrbs = ' +
+                                            (formatted(self.default_core) if self.center is not None else b'') + b'\n')
+                # Unspecified counts use the core count inferred from geometry.
+                if not truth(self.num_core) and not truth(self.num_virtual):
+                    self.num_core = self.default_core
+        # MP records frozen counts; CC only uses them to choose the theory.
+        if mp:
+            if truth(self.num_core):
+                self.gui += b'ES.Theory.CorrelOrb.FrozenCoreValue:\t ' + self.raw_count(self.num_core) + b'\n'
+            if truth(self.num_virtual):
+                self.gui += b'ES.Theory.CorrelOrb.FrozenVirtualValue:\t ' + self.raw_count(self.num_virtual) + b'\n'
+
+    @staticmethod
+    def raw_count(value):
+        return value if isinstance(value, bytes) else formatted(value)
+
+    def final_geometry(self):
+        # Separate full-file pass: the echo loop can stop before the last step.
+        # ECCE trace cartesian/tags markers never occur in an external stdout.
+        self.source.seek(0)
+        last = []
+        for line in self.source:
+            if b'Output coordinates in angstroms' not in line:
+                continue
+            for i in range(3):
+                self.source.readline()  # blank, column header, rule
+            atoms = []
+            for row in self.source:
+                if match(rb'^\s*$', row):
+                    break
+                found = match(rb'^\s*\d+\s+(\S+)\s+[-\d.]+\s+(\S+)\s+(\S+)\s+(\S+)', row)
+                if not found:
+                    break
+                # Capture before matching the tag: Perl captures are overwritten.
+                tag, x, y, z = found.groups()
+                sym = re.sub(rb'^([A-Za-z]{1,2}).*$', rb'\1', tag, flags=re.ASCII)
+                atoms.append([sym.lower().capitalize(), x, y, z])
+            if atoms:
+                last = atoms
+        if last:
+            self.atom_section = b'atom_info:\tsymbol cart\natom_list:\n' + b''.join(
+                b' ' + b' '.join(atom) + b'\n' for atom in last)
+            self.center = len(last)
+            # Echo suffixes no longer line up with the output geometry.
+            self.suffix_check = False
+
+    def parse(self):
+        read_echo, read_ok, plain_echo = True, False, 0
+        find_geom = find_tags = False
+        coords, tags, suffixes = [], [], []
+        for line in self.source:
+            # ecce_print's own marker or NWChem's external input-echo banner.
+            # A plain external file closes the echo with a rule of '='.
+            if b'%begin%input file' in line:
+                read_ok = True
+            if match(rb'echo of input deck', line, re.I):
+                read_ok, plain_echo = True, 1
+                continue
+            if plain_echo == 1 and match(rb'^={10,}\s*$', line):
+                read_echo, plain_echo = False, 2
+            if not read_ok:
+                continue
+            # Basis info may follow the input end; do not stop at %end%input.
+            if match(rb'bas_input%end', line, re.I):
+                if find_geom:
+                    break
+                read_echo = False
+            # Complete a geometry found outside the echoed deck.
+            # Legacy bareword read_echo here numerically compares equal to zero.
+            if find_geom and find_tags:
+                self.atom_section = b'atom_info:\tsymbol cart\natom_list:\n'
+                if self.suffix_check:
+                    self.suffix_section = b'suffix_list:\n'
+                for i in range((self.center or 0) + 1):
+                    self.atom_section += at(tags, i) + b' ' + b' '.join(at(coords[i], j) if i < len(coords) else b'' for j in range(3)) + b'\n'
+                    if self.suffix_check:
+                        self.suffix_section += at(suffixes, i) + b'\n'
+                break
+            found = match(rb'^\s*title\S*(.*)', line, re.I)
+            charge = match(rb'^\s*charge\S*(.*)', line, re.I)
+            geom = match(rb'^\s*geometry\S*(.*)$', line, re.I)
+            basis = match(rb'^\s*basis\s*"ao basis"(.*)$', line, re.I)
+            if found and read_echo:
+                self.state['title'] = found[1]
+            elif charge and read_echo:
+                self.state['charge'] = charge[1]
+            elif geom and read_echo:
+                find_geom = self.geometry(line)
+            elif basis and self.num_basis == 0:
+                self.basis(line, basis[1])
+            elif (match(rb'^\s*basis\s*(.*)$', line, re.I) and
+                  not match(rb'^\s*basis\*"(ao|cd|xc) basis"(.*)$', line, re.I) and
+                  not self.basis_data and read_echo):
+                print('Import will not read basis set names other than "ao basis"')
+            elif match(rb'^\s*scf', line, re.I) and read_echo:
+                self.scf()
+            elif match(rb'^\s*dft', line, re.I) and read_echo:
+                self.dft()
+            elif match(rb'^\s*mp2', line, re.I) and read_echo:
+                self.frozen(True)
+            elif match(rb'^\s*ccsd', line, re.I) and read_echo:
+                self.frozen(False)
+            elif match(rb'^\s*task', line, re.I) and not match(rb'^\s*task_', line, re.I) and read_echo:
+                self.tasks.append(line)
+            # Trace fallback has no units information. The original's bareword
+            # find_geom/find_tags guards compare numerically equal to zero.
+            elif match(rb'begin%cartesian coordinates', line, re.I) and not read_echo:
+                coords, self.center = [], 0
+                for row in self.source:
+                    if match(rb'end%cartesian coordinates', row, re.I):
+                        find_geom = True
+                        break
+                    coords.append(row.split())
+                    self.center += 1
+            elif match(rb'begin%atomic tags', line, re.I) and not read_echo:
+                self.nuclear = self.default_core = 0
+                tags, suffixes = [], []
+                for row in self.source:
+                    if match(rb'end%atomic tags', row, re.I):
+                        find_tags = True
+                        break
+                    symbol = chomp(row.lstrip(b' \t\n\r\f\v')).lower().capitalize()
+                    suffix = b''
+                    # If not a known element, derive one by dropping tag suffixes.
+                    if symbol not in SYMBOL_NAME:
+                        found = match(rb'\s*([A-Z][a-z])(\S*)', symbol)
+                        if not found:
+                            found = match(rb'\s*([A-Z])(\S*)', symbol)
+                        if found and found[1] in SYMBOL_NAME:
+                            symbol, suffix = found.groups()
+                        if suffix:
+                            self.suffix_check = True
+                    self.atom_list.add(symbol)
+                    tags.append(symbol)
+                    suffixes.append(suffix)
+                    z = SYMBOL_NUMBER.get(symbol, 0)
+                    self.nuclear += z
+                    self.default_core += core_electrons(z)
+        # A deck without a charge line is neutral. Keep raw nonblank fields.
+        if 'charge' not in self.state or match(rb'^\s*$', self.state['charge']):
+            self.state['charge'] = b'0'
+        electrons = self.nuclear - numeric(self.state['charge'])
+        self.final_geometry()
+        self.source.seek(0)
+        point_group = None
+        for line in self.source:
+            found = match(rb'^\s*Group name\s+(\S+)', line)
+            if found:
+                point_group = found[1]
+        state = self.state
+        self.molecule = (b'title:\t' + state.get('title', b'') + b'\ntype:\tmolecule\ncharge:\t' + state['charge'] +
+                         b'\nnum_atoms:\t' + (str(self.center).encode('ascii') if self.center is not None else b'') + b'\n')
+        if point_group is not None and point_group.upper() != b'C1':
+            self.molecule += b'fragment_attributes:\n  point_group: ' + point_group + b'\nend_fragment_attributes:\n'
+        self.molecule += self.lattice_section + self.atom_section
+        if self.suffix_check:
+            self.molecule += self.suffix_section
+        self.theory(electrons)
+        # Closed-shell decks may omit multiplicity: use SCF open shells = N.
+        if 'multiplicity' not in state:
+            self.source.seek(0)
+            for line in self.source:
+                found = match(rb'^\s*open shells\s*=\s*(\d+)', line)
+                if found:
+                    state['multiplicity'] = formatted(1 + numeric(found[1]))
+
+    def theory(self, electrons):
+        # Map NWChem tasks/categories; multiple tasks can mean opt + vib.
+        # scf HF; dft molecular DFT; gapss periodic DFT; mp2 semi-direct;
+        # direct_mp2 full-direct; rimp2 RI; ccsd singles/doubles; ccsd+t(ccsd)
+        # fourth-order triples from converged singles/doubles; ccsd(t) perturbative
+        # triples; mcscf multiconfiguration SCF; selci selected CI/perturbation.
+        categories = {b'scf': b'SCF', b'dft': b'DFT', b'mp2': b'MP', b'direct_mp2': b'MP',
+                      b'ccsd': b'CC', b'ccsd+t(ccsd)': b'CC', b'ccsd(t)': b'CC', b'rimp2': b'RIMP',
+                      b'mcscf': b'MCSCF', b'selci': b'SELCI', b'gapss': b'PERDFT', b'pspw': b'NWPW'}
+        # md/dynamics: dynamics; energy: single point; gradient: gradients;
+        # optimize/saddle: minimum/transition state; freq: vibrational analysis;
+        # thermodynamics: multiconfiguration thermodynamic integration.
+        runtypes = {b'energy': b'Energy', b'gradient': b'Gradient', b'optimize': b'Geometry', b'saddle': b'Geometry',
+                    b'frequencies': b'Vibration', b'freq': b'Vibration', b'optimizefreq': b'GeoVib',
+                    b'dynamics': b'Dynamics', b'md': b'Dynamics', b'thermodynamics': b'Thermo',
+                    b'property': b'Property', b'energyproperty': b'Property', b'energyesp': b'ESP',
+                    b'energycar-parrinello': b'Car-Parrinello'}
+        nwtheory, category = b'', b''
+        # All tasks choose the runtype; only the last recognized theory wins.
+        for line in reversed(self.tasks):
+            f = line[:-1].strip(b' \t\n\r\f\v').lower().split()
+            nwtheory = at(f, 1)
+            if nwtheory in categories:
+                category = categories[nwtheory]
+                break
+        task = b''
+        for line in self.tasks:
+            f = line[:-1].strip(b' \t\n\r\f\v').lower().split()
+            task += at(f, 2) or at(f, 1)
+        task = task or b'energy'
+        runtype = runtypes.get(task)
+        if not runtype:
+            # Frequencies and properties after optimization still mean GeoVib.
+            runtype = (b'GeoVib' if match(rb'optimize|saddle', task, re.I) and match(rb'freq', task, re.I)
+                       else b'Geometry' if b'optimize' in task else b'UNKNOWN')
+        category = category or b'UNKNOWN'
+        self.state.update(theoryCat=category, runType=runtype)
+        # Default spin: even electrons restricted, odd SCF RO, other odd U.
+        spin = self.spin or (b'R' if numeric(str(electrons).encode('ascii'), True) % 2 == 0 else b'RO' if category == b'SCF' else b'U')
+        freeze = b'(FC)' if truth(self.num_core) or truth(self.num_virtual) else b''
+        # TODO: further DFT names, convergence criteria and other GUI settings.
+        if category in (b'SCF', b'DFT', b'MP'):
+            self.state['theory'] = spin + {b'SCF': b'HF', b'DFT': b'DFT', b'MP': b'MP2' + freeze}[category]
+        elif category == b'CC':
+            cctype = b'CCSD' + (b'(T)' if b'ccsd(t)' in nwtheory else b'PT' if b'ccsd+t' in nwtheory else b'')
+            self.state['theory'] = spin + cctype + freeze
+        elif category == b'NWPW':
+            self.state['theory'] = b'PSPW'
+        elif category == b'RIMP' + freeze or category in (b'MCSCF', b'SELCI', b'PERDFT'):
+            sys.stderr.buffer.write(b'NWChem.expt: import for theory category ' + category + b' not supported\n')
+            sys.exit(255)
+        if b'saddle' in task:
+            self.gui += b'ES.Runtype.GeomOpt.SearchFor:\t other\n'
+
+    def write(self, path):
+        # Replace the output extension; write the parameter dictionary and MVM,
+        # plus a general or library GBS specification when one was located.
+        root = re.sub(r'\.[^.]*$', '', path, flags=re.ASCII)
+        if 'title' in self.state:
+            self.state['title'] = self.state['title'].replace(b'|', b' ')
+        with open(root + '.param', 'wb') as out:
+            for key, name, free in ((b'title', 'title', True), (b'version', 'version', False),
+                                    (b'architecture', 'architecture', False), (b'memory', 'memory', False),
+                                    (b'nproc', 'numProc', False), (b'Category', 'theoryCat', False),
+                                    (b'Theory', 'theory', False), (b'RunType', 'runType', False),
+                                    (b'charge', 'charge', False), (b'ES.ChemSys.Multiplicity', 'multiplicity', False),
+                                    (b'StartDate', 'startDate', True), (b'StartTime', 'startTime', True),
+                                    (b'EndDate', 'endDate', True), (b'EndTime', 'endTime', True), (b'basis', 'basis', True)):
+                if name in self.state:
+                    value = self.state[name]
+                    if name == 'basis' and value == b'gen':
+                        continue
+                    if free:
+                        value = b'\\|' + value.replace(b'|', b' ')
+                    out.write(key + b':\t' + value + b'\n')
+            out.write(self.gui + b'\n')
+            if self.spherical:
+                out.write(b'SphericalBasis:\tTRUE\n')
+        with open(root + '.frag', 'wb') as out:
+            out.write(self.molecule)
+        if self.basis_data or self.ao_basis:
+            with open(root + '.gbs', 'wb') as out:
+                if self.num_basis == 1 and self.by_atom_basis == 0:
+                    out.write(b'NumericalBasis\n' + self.basis_data + b'EndNumericalBasis\n')
+                elif self.ao_basis:
+                    out.write(b'NameBasis\n  basis "ao basis" ' + (b'spherical' if self.spherical else b'cartesian') + b'\n')
+                    # Perl randomized element blocks; deterministic keys preserve
+                    # the same declarations, including wildcard exclusions.
+                    declarations = []
+                    for elem in sorted(self.ao_basis):
+                        if not match(rb'\s*\*\s*', elem):
+                            declarations.append((elem, self.ao_basis[elem]))
+                        else:
+                            for sym in sorted(self.atom_list):
+                                if sym not in self.ao_basis:
+                                    declarations.append((sym, self.ao_basis[elem]))
+                    for elem, name in sorted(declarations, key=lambda item: item[0]):
+                        out.write(b'    ' + elem + b' library ' + name + b'\n')
+                    out.write(b'  END\nEndNameBasis\n')
+
+
+configure_streams()
+opts, args = options(':hv', sys.argv[1:])
+if 'h' in opts:
+    usage()
+if 'v' in opts:
+    print('Revision: 22972 ')
+    sys.exit(1)
+if len(args) != 1:
+    usage()
+try:
+    source = open(args[0], 'rb')
+except OSError as error:
+    sys.stderr.buffer.write(b"Can't locate log file " + os.fsencode(args[0]) + b' at ' + os.fsencode(sys.argv[0]) + b' line 55.\n')
+    sys.exit(error.errno or 255)
+with source:
+    importer = Importer(source)
+    importer.parse()
+    importer.write(args[0])

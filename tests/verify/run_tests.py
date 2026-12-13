@@ -3,8 +3,8 @@
 ECCE input-deck checker suite (GitHub #148).
 
 Runs the real ``scripts/parsers/verifyinput`` over checked-in decks and
-checks what it says about each one.  Needs nothing but Python 3 and perl:
-no GUI, no ECCE services, no chemistry codes.
+checks what it says about each one. The checker needs only Python 3;
+the generator-warning checks also need Perl. No ECCE services are needed.
 
     ./run_tests.py            run everything
     ./run_tests.py -v         show every finding, not just the failures
@@ -45,6 +45,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+
+import buildtree  # noqa: E402
+
 CHECKER = os.path.join(ROOT, os.pardir, "scripts", "parsers", "verifyinput")
 FIXTURES = os.path.join(HERE, "fixtures")
 
@@ -111,6 +115,11 @@ CASES = [
                                                        ("GOOD", "task")]),
     ("nwchem-ammonia-dummy-lowercase.nw", "NWChem", 5, [("GOOD", "geometry"),
                                                         ("GOOD", "electrons")]),
+    #  An upper-case directive inside the geometry block is valid NWChem.
+    #  The Perl checker called it BAD (its /i on a compiled qr// did
+    #  nothing); the Python one deliberately does not (#1331).
+    ("nwchem-ammonia-units-upper.nw", "NWChem",   4, [("GOOD", "geometry"),
+                                                     ("GOOD", "task")]),
     ("mopac-methane.mopin",   "MOPAC",            5, [("GOOD", "geometry")]),
     ("mopac-ammonia-freq.mopin", "MOPAC",          4, [("GOOD", "geometry"), ("GOOD", "sections")]),
     ("qe-silicon.qein",       "QuantumESPRESSO",  2, [("GOOD", "control"),
@@ -240,7 +249,7 @@ CASES = [
 
 
 def run(fixture, code, atoms):
-    cmd = [CHECKER, "-f", os.path.join(FIXTURES, fixture)]
+    cmd = [sys.executable, CHECKER, "-f", os.path.join(FIXTURES, fixture)]
     if code:
         cmd += ["-c", code]
     if atoms:
@@ -261,14 +270,14 @@ def run(fixture, code, atoms):
 #  crashes while being constructed (#78) or shortly after Show() returns
 #  (the layout-reentrancy class).  A compile does not reach either, and
 #  neither does anything above -- so the new dialog gets built, sized,
-#  laid out and destroyed on a headless X server.  It SKIPs cleanly
-#  without a build tree, a compiler or Xvfb rather than failing, because
-#  its absence is an environment fact and not a regression.
+#  laid out and destroyed on a headless X server.  It SKIPs without a
+#  compiler or Xvfb, an environment fact; a build tree that ctest gave
+#  (--build) but that is missing or does not link FAILS (buildtree.py).
 SMOKE = os.path.join(HERE, "dialog_smoke.C")
 
 LIBS = ["eccecomm", "eccercmd", "eccewxgui", "eccewxplotctrl",
         "eccewxthings", "eccedsi", "eccercmd", "eccedav", "eccecipc", "eccefaces",
-        "eccexml", "eccetdat", "ecceutil"]
+        "eccexml", "eccetdat", "eccedock", "ecceutil"]
 
 
 def which(name):
@@ -279,14 +288,17 @@ def which(name):
     return None
 
 
-def dialog_smoke(verbose):
+def dialog_smoke(verbose, tree, libssh):
     """Returns (ran, ok, reason)."""
-    tree = os.path.join(ROOT, os.pardir, "build-cmake")
     if not os.path.isdir(tree):
-        return (False, True, "no build-cmake tree")
-    for tool in ("g++", "wx-config", "Xvfb"):
+        return (buildtree.given(), not buildtree.given(),
+                "no build tree at %s" % tree)
+    #  pkg-config supplies the hdf5/GTK flags below; without it, skip.
+    for tool in ("g++", "wx-config", "Xvfb", "pkg-config"):
         if not which(tool):
             return (False, True, "no %s" % tool)
+    if libssh is None:
+        libssh = subprocess.run(["pkg-config", "--exists", "libssh"]).returncode == 0
 
     #  CLEANED UP, ALWAYS. On the reporting machine /tmp is a tmpfs, so
     #  every directory left here is RAM that never comes back: 252 of
@@ -312,20 +324,24 @@ def dialog_smoke(verbose):
             "-I" + calced]
            + wxflags("--cxxflags")
            + ["-L" + tree] + ["-l" + lib for lib in LIBS]
-           + ["--libs=core,base,adv,html"] + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"])
+           + ["--libs=core,base,adv,html,gl,aui"] + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"])
     #  wx-config --libs takes its component list as an argument, which
     #  the line above cannot express; build it properly.
     cmd = [c for c in cmd if not c.startswith("--libs=")]
-    p = subprocess.run(["wx-config", "--libs", "core,base,adv,html"],
+    p = subprocess.run(["wx-config", "--libs", "core,base,adv,html,gl,aui"],
                        capture_output=True, text=True)
-    #  libeccercmd's SSH transport needs libssh.
-    cmd = cmd[:-1] + p.stdout.split() + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lssh", "-lssl", "-lcrypto"]
+    #  libeccercmd's SSH transport needs libssh when the build has it (#1368);
+    #  eccewxgui calls GTK itself.
+    gtk = subprocess.run(["pkg-config", "--libs", "gtk+-3.0"],
+                         capture_output=True, text=True).stdout.split()
+    cmd = cmd[:-1] + p.stdout.split() + gtk + ["-lxerces-c", *__import__("subprocess").run(["pkg-config", "--libs", "hdf5"], capture_output=True, text=True).stdout.split(), "-lmosquitto"] + (["-lssh"] if libssh else []) + ["-lssl", "-lcrypto"]
 
     build = subprocess.run(cmd, capture_output=True, text=True)
     if build.returncode != 0:
         if verbose:
             print(build.stderr[-2000:])
-        return (False, True, "the harness did not link against this tree")
+        return (buildtree.given(), not buildtree.given(),
+                "the harness did not link against %s" % tree)
 
     #  A display of its own, and a home of its own: this must not touch
     #  the running user's ECCE state.
@@ -744,7 +760,7 @@ def generator_warnings():
             with open(os.path.join(work, "w.param"), "w") as f:
                 f.write("\n".join(params) + "\n")
             env = dict(os.environ, ECCE_HOME=os.path.join(ROOT, os.pardir))
-            p = subprocess.run(["perl", os.path.join(parsers, script),
+            p = subprocess.run(["python3" if script in ("ai.orca", "ai.gauss16") else "perl", os.path.join(parsers, script),
                                 "-p", "-f", "-b", "-n", "w", "-t", "t.tpl"],
                                cwd=work, env=env, capture_output=True,
                                text=True)
@@ -773,10 +789,106 @@ def generator_warnings():
     return failures
 
 
+def compatibility_checks():
+    """Keep the caller contract, Perl quirks and UPF readers in step."""
+    import runpy
+    import tempfile
+
+    failures = 0
+    usage = b"usage: verifyinput -f <input file> -c <code> [-a <atoms>]\n"
+    with tempfile.TemporaryDirectory(prefix="ecce-verify-contract-") as work:
+        empty = os.path.join(work, "empty deck.in")
+        with open(empty, "wb"):
+            pass
+        missing = os.path.join(work, "missing deck.in")
+        cases = [([], 2, b"", usage), (["-h"], 0, b"", usage),
+                 (["-f", empty], 1, b"BAD|0|file|The input file is empty.\n", b""),
+                 (["-f", missing], 1,
+                  ("BAD|0|file|There is no input file at %s.\n" % missing).encode(), b"")]
+        for args, status, stdout, stderr in cases:
+            p = subprocess.run([sys.executable, CHECKER] + args, capture_output=True)
+            if (p.returncode, p.stdout.replace(b"\r\n", b"\n"),
+                    p.stderr.replace(b"\r\n", b"\n")) != (status, stdout, stderr):
+                print("FAIL  checker CLI contract: %r" % args)
+                failures += 1
+
+        deck = os.path.join(work, "deck.in")
+        with open(deck, "wb") as handle:
+            handle.write(b"H 0 0 0\n")
+        p = subprocess.run([sys.executable, CHECKER, "-f", deck], capture_output=True)
+        error = ("Modification of non-creatable array value attempted, subscript -1 at "
+                 "%s line 142.\n" % CHECKER).encode()
+        if p.returncode != 255 or p.stdout or p.stderr.replace(b"\r\n", b"\n") != error:
+            print("FAIL  first-line atom compatibility")
+            failures += 1
+
+        for value, box, warning in [("Inf", False, False), ("NaN", False, False),
+                                     ("20x", False, True), ("x", True, True)]:
+            with open(deck, "w") as handle:
+                handle.write("size_x = %s\n" % value)
+            p = subprocess.run([sys.executable, CHECKER, "-f", deck, "-c", "Vina"],
+                               capture_output=True, text=True)
+            stderr = ('Argument "%s" isn\'t numeric in numeric le (<=) at '
+                      'keywords line 880.\n' % value) if warning else ""
+            if (p.returncode != 1 or ("|box|" in p.stdout) != box or p.stderr != stderr):
+                print("FAIL  Vina numeric-prefix compatibility: %s" % value)
+                failures += 1
+
+        with open(os.path.join(FIXTURES, "ecceqm-water.qmin")) as handle:
+            ecceqm = handle.read()
+        for row, bad in [("bond x 2 bad 1 4", False), ("bond 1 2 0 1 x", True)]:
+            with open(deck, "w") as handle:
+                handle.write(ecceqm + "\nscan\n" + row + "\nend\n")
+            p = subprocess.run([sys.executable, CHECKER, "-f", deck, "-c", "ECCE-QM"],
+                               capture_output=True, text=True)
+            if ("|scan|" in p.stdout) != bad:
+                print("FAIL  ECCE-QM scan precedence compatibility: %s" % row)
+                failures += 1
+
+        sys.path.insert(0, os.path.dirname(CHECKER))
+        checker = runpy.run_path(CHECKER)
+        names = ["", "lda", "SLA PZ", "SLA PW PBE PBE", "SLA PW PBX PBC",
+                 "SLA PW PSX PSC", "SLA PW RPB PBC", "SLA PZ NOGX NOGC",
+                 "SLA PW NOGX NOGC", "SLA LYP B88 BLYP", "SLA PW GGX GGC",
+                 "  custom   functional  ", "X Y Z W ignored"]
+        paths = []
+        for i, text in enumerate([
+                '<PP_HEADER functional="SLA PW PBE PBE"/>\n',
+                '  SLA LYP B88 BLYP Exchange-Correlation functional\n',
+                '\n' * 399 + 'functional="LDA"\n',
+                '\n' * 400 + 'functional="LDA"\n',
+                'no header\n']):
+            path = os.path.join(work, "header%d.UPF" % i)
+            with open(path, "w") as handle:
+                handle.write(text)
+            paths.append(path)
+        paths.append(missing)
+        # The generator's byte API and the checker's text API must agree.
+        from qe_functional import canonical, of_file
+        actual = [canonical(name.encode()).decode() for name in names]
+        actual += [of_file(path).decode() for path in paths]
+        expected = [checker["qeCanonical"](name) for name in names]
+        expected += [checker["qeFunctionalOfFile"](path) for path in paths]
+        if actual != expected:
+            print("FAIL  QE functional compatibility")
+            failures += 1
+    if not failures:
+        print("ok    checker CLI and QE functional compatibility")
+    return failures
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-v", "--verbose", action="store_true")
+    buildtree.add_argument(ap)
+    ap.add_argument("--libssh", type=int, choices=(0, 1),
+                    help="whether the build links libssh (ctest passes "
+                         "CMake's LIBSSH_FOUND; default: pkg-config)")
     args = ap.parse_args()
+    libssh = None if args.libssh is None else bool(args.libssh)
+    tree = buildtree.find(args.build)
+    #  The build tree's engine stands in when none is installed.
+    CODE_RUNNERS["ECCE-QM"]["binaries"][1] = os.path.join(tree, "src", "qm", "ecce-qm")
 
     failures = 0
     for fixture, code, atoms, expected in CASES:
@@ -808,7 +920,7 @@ def main():
         #  GOOD check at line 0 is counted in the summary but invisible
         #  there (CP2K and QE once showed one "+" for eleven checks).
         if code in ("CP2K", "QuantumESPRESSO"):
-            out = subprocess.run([CHECKER, "-f", os.path.join(FIXTURES, fixture),
+            out = subprocess.run([sys.executable, CHECKER, "-f", os.path.join(FIXTURES, fixture),
                                   "-c", code, "-a", str(atoms)],
                                  capture_output=True, text=True).stdout
             for row in out.splitlines():
@@ -871,6 +983,7 @@ def main():
         print("ok    every word in the ECCE-generated fixtures is known")
 
     failures += generator_warnings()
+    failures += compatibility_checks()
 
     ran, codeFailures, codesChecked = codes_agreement(args.verbose)
     if not ran:
@@ -892,7 +1005,7 @@ def main():
         print("ok    %d route cards agree with Gaussian's own parser"
               % checked)
 
-    ran, ok, reason = dialog_smoke(args.verbose)
+    ran, ok, reason = dialog_smoke(args.verbose, tree, libssh)
     if not ran:
         print("SKIP  report dialog construction (%s)" % reason)
     elif ok:

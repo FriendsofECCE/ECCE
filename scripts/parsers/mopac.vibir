@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -73,62 +73,47 @@
 #
 ################################################################################
 
-$| = 1;
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+import re
+import sys
+from xtb_parse import configure_streams, number
 
-my %dipole;          # stanza mode index -> transition dipole
-my $current = -1;
-my $maxmode = 0;
-
-while (<STDIN>) {
-  if (/^\s*VIBRATION\s+(\d+)/) {
-    $current = $1;
-    $maxmode = $current if ($current > $maxmode);
-  } elsif (/^\s*TRANSITION\s+DIPOLE\s+(-?\d+\.?\d*)/) {
-    $dipole{$current} = $1 if ($current > 0);
-  }
-}
-
-exit(0) if ($maxmode < 1);
-
+configure_streams()
+# stanza mode index -> transition dipole
+dipole = {}
+current, maxmode = -1, 0
+for line in sys.stdin:
+    m = re.search(r'^\s*VIBRATION\s+(\d+)', line, re.ASCII)
+    if m:
+        current = number(m[1], integer=True)
+        maxmode = max(current, maxmode)
+    else:
+        m = re.search(r'^\s*TRANSITION\s+DIPOLE\s+(-?\d+\.?\d*)', line, re.ASCII)
+        if m and current > 0:
+            dipole[current] = number(m[1])
+if maxmode < 1:
+    sys.exit(0)
 # Expand the collapsed stanzas across the full mode list.  Walking the
 # stanza indices in order and filling forward is what implements "the
 # stanza index is the last mode of its block".
-my @intensity;
-my $mode = 1;
-foreach my $stanza (sort { $a <=> $b } keys %dipole) {
-  my $d = $dipole{$stanza};
-  my $value = $d * $d;             # intensity goes as the square
-  while ($mode <= $stanza) {
-    $intensity[$mode] = $value;
-    $mode++;
-  }
-}
+intensity = {}
+mode = 1
+for stanza in sorted(dipole):
+    # intensity goes as the square
+    value = dipole[stanza]*dipole[stanza]
+    while mode <= stanza:
+        intensity[mode] = value
+        mode += 1
 # Any trailing modes MOPAC did not describe get zero, matching how
 # NWChem/Gaussian show the skipped translation/rotation rows.
-while ($mode <= $maxmode) {
-  $intensity[$mode] = 0.0;
-  $mode++;
-}
-
-my $nmodes = $maxmode;
-
-print "key: VIBIR\n";
-print "size:\n$nmodes\n";
-print "rowlabels:\n";
-for my $i (1 .. $nmodes) {
-  print " $i ";
-  print "\n" if (($i % 10) == 0);
-}
-print "\n" if (($nmodes % 10) != 0);
-print "values:\n";
-for my $i (1 .. $nmodes) {
-  my $v = defined($intensity[$i]) ? $intensity[$i] : 0.0;
-  printf " %.4f", $v;
-  print "\n" if (($i % 10) == 0);
-}
-print "\n" if (($nmodes % 10) != 0);
-print "units:\narb. units\n";
-print "END\n";
-exit(0);
+print('key: VIBIR\nsize:\n{}\nrowlabels:'.format(maxmode))
+for i in range(1,maxmode+1):
+    print(' {} '.format(i), end='\n' if i % 10 == 0 else '')
+if maxmode % 10:
+    print()
+print('values:')
+for i in range(1,maxmode+1):
+    print(' %.4f' % intensity.get(i, 0.0), end='\n' if i % 10 == 0 else '')
+if maxmode % 10:
+    print()
+print('units:\narb. units\nEND')

@@ -48,6 +48,9 @@ class DockMol
   public:
     std::vector<DockAtom> atoms;
     std::vector<DockBond> bonds;
+    /// True only when the file stated formal charges (SDF/MOL); formalCharge 0 alone
+    /// does not mean neutral.  PDB, PDBQT and XYZ never set it.
+    bool formalChargesKnown = false;
 
     int numAtoms() const { return (int)atoms.size(); }
 
@@ -66,6 +69,9 @@ class DockMol
 
     /** Bonds from interatomic distances; used for PDB input only. */
     void perceiveBonds();
+    void pruneAcuteBonds();
+    /// Demote double bonds beyond what an atom can carry (#1346).
+    void capDoubleBonds();
     /** Smallest set of smallest rings, by size, up to ring size 10. */
     void perceiveRings();
     /** Ring flags, hybridisation and aromaticity.  Call after rings. */

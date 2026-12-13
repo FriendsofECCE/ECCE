@@ -269,6 +269,9 @@ def runDialog(display, script, restore=None, timeout=90, **overrides):
         outPath = os.path.join(workdir, "inventory.json")
         env = dict(os.environ)
         env.update(display.env)
+        # Font preferences must not make inventories depend on the user's home.
+        env["HOME"] = workdir
+        env["ECCE_REALUSERHOME"] = workdir
         env["ECCE_HARNESS_SCRIPT"] = path
         env["ECCE_HARNESS_OUT"] = outPath
         env["PYTHONPATH"] = CODEREG + os.pathsep + env.get("PYTHONPATH", "")

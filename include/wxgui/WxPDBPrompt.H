@@ -6,6 +6,7 @@
 #ifndef _WXPDBPROMPT_H_
 #define _WXPDBPROMPT_H_
 
+#include <istream>
 #include <string>
 
 #include "wxgui/WxPDBPromptGUI.H"
@@ -37,6 +38,16 @@ public:
     void setModelRange(int models);
     void setAltLocOptions(vector<string> opt);
     void setChainOptions(vector<string> opt);
+
+    /**
+     * Prescans PDB records and asks only when there is something to choose:
+     * several models, or alternate locations.  Returns false when the user
+     * cancels; @p model, @p altLoc and @p chain are left alone otherwise.
+     * One copy of this, because a reader that skips it silently drops every
+     * alternate-conformation atom.
+     */
+    static bool askIfNeeded(wxWindow *parent, std::istream& pdb, int& model,
+                            std::string& altLoc, std::string& chain);
 
     /* Call backs */
 

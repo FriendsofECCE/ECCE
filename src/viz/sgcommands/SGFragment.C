@@ -249,9 +249,14 @@ int32_t SGFragment::getAtomIndex(int32_t index) const
 SbVec3f  SGFragment::getAtomCoordinates(int32_t index) const
 {
 
-   SbVec3f vector;
+   SbVec3f vector(0.0f, 0.0f, 0.0f);
 
-   EE_RT_ASSERT(index<=p_atoms.size(), EE_WARNING, "index exceeds atoms");
+   // Fragment::atomIndex() returns INT_MAX for an atom of another fragment;
+   // a bad index yields the zero vector instead of an out-of-range read.
+   if (index < 0 || (size_t)index >= p_atoms.size()) {
+      EE_RT_ASSERT(false, EE_WARNING, "index exceeds atoms");
+      return vector;
+   }
 
    const double *coords = p_atoms[index]->coordinates();
    vector.setValue((float)coords[0], (float)coords[1], (float) coords[2]);
@@ -821,7 +826,7 @@ void SGFragment::getAtomsFromNWChemString(string selection, vector<int> &atomsLi
       StringTokenizer intrvl_tokenizer(res_tokens[i], "-");
       vector<string> intrvl = intrvl_tokenizer.tokenize("-");
       int ibeg, iend;
-      bool lbeg, lend;
+      bool lbeg = false, lend = false;
       if (intrvl.size() == 2) {
         lbeg = StringConverter::toInt(intrvl[0], ibeg);
         lend = StringConverter::toInt(intrvl[1], iend);

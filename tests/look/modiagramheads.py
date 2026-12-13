@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 LIBS = ["eccewxgui", "eccewxplotctrl", "eccewxthings", "eccewxgui",
         "eccecomm", "eccercmd", "eccedsi", "eccedav", "eccecipc",
-        "eccefaces", "eccexml", "eccetdat", "ecceutil"]
+        "eccefaces", "eccexml", "eccetdat", "eccedock", "ecceutil"]
 WIDTHS = (300, 330, 400, 500, 600, 800, 1100)
 
 

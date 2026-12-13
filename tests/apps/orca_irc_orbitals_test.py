@@ -49,7 +49,7 @@ def endTables():
     out = []
     for part in open(FIXTURE).read().split("ECCE-IRC-END-ORBITALS")[1:]:
         block = "\n".join(part.split("MULLIKEN POPULATION")[0].splitlines()[2:])
-        run = subprocess.run(["perl", PTMO, ".", "IRC", "Hartree Fock", "RHF", "0"],
+        run = subprocess.run([sys.executable, PTMO, ".", "IRC", "Hartree Fock", "RHF", "0"],
                              input=block, capture_output=True, text=True)
         check(run.returncode == 0, "orca.ptmo parsed a block")
         out.append(parsed(run.stdout))
@@ -88,7 +88,7 @@ def main():
     for entry in os.listdir(wrappers):
         os.chmod(os.path.join(wrappers, entry), 0o755)
 
-    run = subprocess.run(["perl", PARSE, ".", "IRC", "Hartree Fock", "RHF", "0"],
+    run = subprocess.run([sys.executable, PARSE, ".", "IRC", "Hartree Fock", "RHF", "0"],
                          input=moBlock(), capture_output=True, text=True)
     check(run.returncode == 0, "orca.mo parsed the block")
     rec = parsed(run.stdout)

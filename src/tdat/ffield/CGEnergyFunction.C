@@ -43,11 +43,12 @@ void CGEnergyFunction::setForceField(ForceField *ffield)
  */
 double CGEnergyFunction::getValue(bool& canceled, FFCoordinates *coords) const
 {
-  double ret;
+  double ret = 0.0;
   try  {
     ret = p_ffield->energy(canceled, coords);
   }
   catch( InvalidException&  ie)  {
+    canceled = true;
     EE_ASSERT((p_ffield != (ForceField*)0), EE_FATAL,
                "CGEnergyFunction: Null pointer for ForceField");
   }
@@ -65,11 +66,12 @@ FFCoordinates* CGEnergyFunction::getGradient( bool& canceled,
                                              const FFCoordinates *coords,
                                              FFCoordinates *gradient) const
 {
-  FFCoordinates * ret;
+  FFCoordinates * ret = gradient;
   try  {
     ret = p_ffield->force(canceled, coords, gradient);
   }
   catch( InvalidException&  ie)  {
+    canceled = true;
     EE_ASSERT((p_ffield != (ForceField*)0), EE_FATAL,
                "CGEnergyFunction: Null pointer for ForceField");
   }

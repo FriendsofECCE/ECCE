@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -83,48 +83,49 @@
 #
 ################################################################################
 
-$| = 1;
 
+import re
+import sys
+from xtb_parse import configure_streams, number, scalar
+
+configure_streams()
 #  CODATA-consistent, matching the conversions used elsewhere in these
 #  parsers.
-use constant KCAL_PER_HARTREE => 627.5094740631;
+KCAL_PER_HARTREE = 627.5094740631
 #  Gas constant in cal/(K*mol), matching the units of this table.
-use constant R_CAL_PER_K_MOL => 1.987204259;
-
-my %stanza;           # temperature -> [hof, thermalH, cp, entropy]
-my @order;
-my $temp;
-
-while (<STDIN>) {
-  chomp;
-  #  A stanza opens with its temperature on the same line as the VIB.
-  #  component; the remaining components carry no temperature.
-  if (/^\s*(\d+\.\d+)\s+VIB\./) {
-    $temp = $1;
-    push(@order, $temp) if (!exists($stanza{$temp}));
-    next;
-  }
-  next if (!defined($temp));
-
-  #  The TOT. line is the only one carrying the heat of formation, so it
-  #  has four numbers where the component lines have three.
-  if (/^\s*TOT\.\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$/) {
-    $stanza{$temp} = [$1, $2, $3, $4];
-  }
-}
-
-exit(0) if (!@order);
-
+R_CAL_PER_K_MOL = 1.987204259
+# temperature -> [hof, thermalH, cp, entropy]
+stanza, order = {}, []
+temp = None
+for line in sys.stdin:
+    line = line.rstrip('\n')
+    #  A stanza opens with its temperature on the same line as the VIB.
+    #  component; the remaining components carry no temperature.
+    m = re.search(r'^\s*(\d+\.\d+)\s+VIB\.', line, re.ASCII)
+    if m:
+        temp = m[1]
+        if temp not in stanza:
+            order.append(temp)
+        continue
+    if temp is None:
+        continue
+    #  The TOT. line is the only one carrying the heat of formation, so it
+    #  has four numbers where the component lines have three.
+    m = re.search(r'^\s*TOT\.\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$', line, re.ASCII)
+    if m:
+        stanza[temp] = m.groups()
+if not order:
+    sys.exit(0)
 #  Prefer room temperature; fall back to whatever was printed first.
-my $pick;
-foreach my $t (@order) {
-  if (abs($t - 298.15) < 1.0) { $pick = $t; last; }
-}
-$pick = $order[0] if (!defined($pick));
-exit(0) if (!exists($stanza{$pick}));
-
-my ($hof, $thermalH, $cp, $entropy) = @{$stanza{$pick}};
-
+pick = next((t for t in order if abs(number(t)-298.15) < 1.0), order[0])
+if pick not in stanza:
+    sys.exit(0)
+hof, thermal_h, cp, entropy = stanza[pick]
+#  H.O.F. is kcal/mol; the entropy column is in CAL, a thousandth of
+#  that.  thermal_h -- the table's ENTHALPY column -- is deliberately
+#  NOT used for ETHERM; see the header.
+# kcal/mol
+rt = R_CAL_PER_K_MOL*number(pick)/1000.0
 #  size: IS NOT OPTIONAL, and omitting it does not degrade gracefully.
 #
 #  PropertyInterpreter::processSize() reads the size section by pulling
@@ -142,22 +143,16 @@ my ($hof, $thermalH, $cp, $entropy) = @{$stanza{$pick}};
 #  parser left the size out.  Every other scalar parser here emits
 #  "size:\n1\n" -- orca.s2, mopac.ezeropt and the rest -- and this now
 #  does too.
-sub emit {
-  my ($key, $value, $units) = @_;
-  print "key: $key\n";
-  print "size:\n1\n";
-  print "values:\n$value\n";
-  print "units:\n$units\n";
-  print "END\n";
-}
+def emit(key, value, units='Hartree'):
+    # Perl stringification suppresses negative zero, unlike printf. Keep the
+    # source spelling of values that have not participated in arithmetic.
+    if isinstance(value, (int, float)):
+        value = format(value or 0.0, '.15g')
+    scalar(key, value, units)
 
-#  H.O.F. is kcal/mol; the entropy column is in CAL, a thousandth of
-#  that.  $thermalH -- the table's ENTHALPY column -- is deliberately
-#  NOT used for ETHERM; see the header.
-my $rt = (R_CAL_PER_K_MOL * $pick) / 1000.0;   # kcal/mol
-&emit("ENTHALPY", $hof / KCAL_PER_HARTREE, "Hartree");
-&emit("ETHERM", ($hof - $rt) / KCAL_PER_HARTREE, "Hartree");
-&emit("ENTROPY", ($entropy * $pick / 1000.0) / KCAL_PER_HARTREE, "Hartree");
-&emit("HEATCAP", $cp, "cal/(K*mol)");
-&emit("THERMOTEMP", $pick, "Kelvin");
-exit(0);
+
+emit('ENTHALPY', number(hof)/KCAL_PER_HARTREE)
+emit('ETHERM', (number(hof)-rt)/KCAL_PER_HARTREE)
+emit('ENTROPY', (number(entropy)*number(pick)/1000.0)/KCAL_PER_HARTREE)
+emit('HEATCAP', cp, 'cal/(K*mol)')
+emit('THERMOTEMP', pick, 'Kelvin')

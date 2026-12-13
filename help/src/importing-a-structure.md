@@ -19,7 +19,29 @@ The Builder reads structure files in these formats:
 | PDB | `.pdb`, `.ent` |
 | Biosym/Accelrys CAR | `.car` |
 | Crystallographic Information File (CIF) | `.cif` |
+| PDBx/mmCIF | `.cif` |
 | ECCE MVM (ECCE's own format) | `.mvm` |
+| MDL molfile / SDF (V2000) | `.sdf`, `.mol`, `.sd` |
+| Tripos MOL2 | `.mol2` |
+| AutoDock PDBQT | `.pdbqt` |
+
+SDF, MOL2 and PDBQT are read by ECCE itself, on every platform. A file
+with several structures (a multi-record SDF, a MOL2 with several molecules,
+a PDBQT with several MODEL records such as Vina's poses) opens its first
+structure. A MOL2 or PDBQT atom's partial charge is kept. PDBQT carries no
+bonds, so ECCE finds them from the distances. A molfile in the V3000
+dialect needs Open Babel (below).
+
+### Other formats, with Open Babel
+
+If [Open Babel](https://openbabel.org) is installed (its `obabel` program is
+on the `PATH`, or the environment variable `ECCE_OBABEL` names it), ECCE can
+also open the other formats it reads, such as `.cml` and `.smi`, and molfiles in the
+V3000 dialect. The file window then has an extra entry,
+"Other formats (Open Babel)". ECCE runs `obabel` as a separate program and
+reads the first structure it returns; a SMILES string, which has no
+coordinates, is given a 3D geometry with hydrogens by Open Babel. Without
+Open Babel, those formats are not offered.
 
 ### Start the Builder without a calculation
 
@@ -60,6 +82,16 @@ What happens next depends on the format:
   file holds records ECCE does not write (HEADER, REMARK, CRYST1 and so on),
   **File > Save** asks for a new file name, so the original file is never
   overwritten; the message area says so when the file opens.
+- PDBx/mmCIF: loaded like a PDB file, and the window "ECCE PDB Reader" asks
+  which model, alternate location and chain to use when the file offers a
+  choice. This is the format the
+  RCSB's Download button gives you, and the only one for entries too large
+  for the legacy PDB format; ECCE tells the two CIFs apart by their contents,
+  not by the extension they share. The residues, chains and the
+  protein/ligand distinction come across, so a structure downloaded this way
+  can be used for docking exactly like the entry's PDB file. ECCE does not
+  write mmCIF, so **File > Save** asks for a new file name and the file you
+  downloaded is never overwritten.
 - CIF: loaded without a question. ECCE builds the whole unit cell (1 x 1 x 1)
   from the atoms and symmetry operations in the file, or from the space-group
   name when the file lists no operations. A site shared by several species

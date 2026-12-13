@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -29,63 +29,43 @@
 #
 ################################################################################
 
-$| = 1;
+import sys
+from qe_parse import configure_streams, search, number, write_file
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
-use constant BOHR_TO_ANGSTROM => 0.529177210903;
-
-my @coordlines;
-my $rowLabels = "";
-my $index = 0;
-my $scale;                 # unset until the header is seen
-
-while (<STDIN>) {
-  if (/^\s*ATOMIC_POSITIONS\s*[\(\{]?\s*(\w+)/i) {
-    my $unit = lc($1);
-    if ($unit eq "angstrom") {
-      $scale = 1.0;
-    } elsif ($unit eq "bohr") {
-      $scale = BOHR_TO_ANGSTROM;
-    } else {
-      # crystal (fractional) and alat both need the cell to convert, and
-      # the cell is not in this block. Emitting nothing is correct: the
-      # property is simply absent, rather than wrong.
-      exit(0);
-    }
-    next;
-  }
-
-  next if (!defined($scale));
-
-  #  "O             5.0944159773        5.0000000000        5.0378948341"
-  #  Optional trailing 0/1 flags per axis (if_pos) are tolerated.
-  if (/^\s*([A-Za-z][A-Za-z]?)\d*\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)/) {
-    my ($symbol, $x, $y, $z) = ($1, $2, $3, $4);
-    push(@coordlines, sprintf("%.10f %.10f %.10f",
-                              $x * $scale, $y * $scale, $z * $scale));
-    $rowLabels .= " " . ($index + 1) . "-$symbol";
-    $index++;
-  }
-}
-
-my $size = $#coordlines + 1;
-exit(0) if ($size < 1);
-
-my $rec = "key: GEOMTRACE\nsize:\n1 $size 3\nrowlabels:\n$rowLabels\n"
-        . "columnlabels:\nX Y Z\nvalues:\n";
-foreach my $line (@coordlines) {
-  $rec .= " $line\n";
-}
-$rec .= "units:\nAngstrom\nEND\n";
-
-# pw.x prints this block BEFORE the SCF that computes its energy, so qe.energy
-# publishes it together with that energy (one TEVEC per frame).  md has its
-# own step vectors (qe.mdstep) and publishes at once.
-if ($runtype =~ /dynamics/i) {
-  print $rec;
-} elsif (open(my $fh, ">", "$key/qeStash.GEOMTRACE")) {
-  print $fh $rec;
-  close($fh);
-}
-exit(0);
+scale = None  # unset until the header is seen
+coordlines, labels = [], []
+for line in sys.stdin.buffer:
+    m = search(rb'^\s*ATOMIC_POSITIONS\s*[\(\{]?\s*(\w+)', line, ignorecase=True)
+    if m:
+        unit = m[1].lower()
+        if unit == b"angstrom":
+            scale = 1.0
+        elif unit == b"bohr":
+            scale = 0.529177210903
+        else:
+            # crystal (fractional) and alat need the cell, absent from this
+            # block. The property must be absent rather than wrong.
+            sys.exit(0)
+        continue
+    if scale is None:
+        continue
+    # "O             5.0944159773        5.0000000000        5.0378948341"
+    # Optional trailing 0/1 flags per axis (if_pos) are tolerated.
+    m = search(rb'^\s*([A-Za-z][A-Za-z]?)\d*\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)', line)
+    if m:
+        coordlines.append("%.10f %.10f %.10f" % tuple(number(v) * scale for v in m.groups()[1:]))
+        labels.append("%d-%s" % (len(labels) + 1, m[1].decode("ascii")))
+if coordlines:
+    rec = ("key: GEOMTRACE\nsize:\n1 %d 3\nrowlabels:\n %s\ncolumnlabels:\nX Y Z\nvalues:\n" %
+           (len(coordlines), " ".join(labels)) +
+           "".join(" " + row + "\n" for row in coordlines) + "units:\nAngstrom\nEND\n").encode("ascii")
+    # pw.x prints this BEFORE the SCF that computes its energy. qe.energy
+    # publishes it with that energy (one TEVEC per frame); md has its own
+    # step vectors (qe.mdstep) and publishes at once.
+    if search(rb'dynamics', runtype.encode("utf-8"), ignorecase=True):
+        sys.stdout.buffer.write(rec)
+    else:
+        write_file(key + "/qeStash.GEOMTRACE", rec)

@@ -37,6 +37,7 @@
 #include "util/SFile.H"
 #include "util/STLUtil.H"
 #include "util/TempStorage.H"
+#include "util/StringConverter.H"
 #include "util/TypedFile.H"
 
 using std::string;
@@ -354,6 +355,40 @@ bool writeParams(ICalculation *calc, const string& file,
 }  // namespace
 
 
+// FNV-1a 64 over the text, with its length: stable across platforms.
+static string fingerprintOf(const string& text)
+{
+  uint64_t h = 1469598103934665603ULL;
+  for (size_t i = 0; i < text.size(); i++) {
+    h ^= (unsigned char)text[i];
+    h *= 1099511628211ULL;
+  }
+  char buf[48];
+  snprintf(buf, sizeof buf, "%zu:%016llx", text.size(), (unsigned long long)h);
+  return buf;
+}
+
+
+string DeckWriter::inputFingerprint(ICalculation *calc)
+{
+  if (!calc) return "";
+  istream* is = calc->getDataFile(JCode::PRIMARY_INPUT);
+  if (!is) return "";
+  string text;
+  StringConverter::streamToText(*is, text);
+  delete is;
+  return fingerprintOf(text);
+}
+
+
+void DeckWriter::storeInputFingerprint(ICalculation *calc)
+{
+  if (!calc) return;
+  const string fp = inputFingerprint(calc);
+  if (!fp.empty()) calc->addProp(TaskJob::inputFingerprintProp(), fp);
+}
+
+
 DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
 {
   // The basis translators (std2<code>) are run by name; only the ecce-<app>
@@ -553,7 +588,11 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
               std::ifstream ifs(inputFile.c_str());
               const bool putOk = calc->putInputFile(inputFile, &ifs);
               timer.lap("store " + inputFile);
-              if (putOk) r.ok = true;
+              if (putOk) {
+                r.ok = true;
+                // A copied template carries its own fingerprint.
+                storeInputFingerprint(calc);
+              }
               else message = "Input files could not be generated--input file "
                              "copy to DAV failed";
               ifs.close();

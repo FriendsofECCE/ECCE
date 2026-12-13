@@ -190,7 +190,7 @@ string Builder::ensembleCommand(const vector<string>& w)
       const bool ok = en->selectRanks(ranks);
       spin(50);
       const double *p = getSG()->getFragment()->atomRef(0)->coordinates();
-      fprintf(stderr, "GTSTRESS: enselect %s ok=%d atom1 %.6f %.6f %.6f plot=%d natoms=%d\n",
+      fprintf(stderr, "GTSTRESS: enselect %s ok=%d atom1 %.6f %.6f %.6f plot=%d natoms=%zu\n",
               w[1].c_str(), (int)ok, p[0], p[1], p[2],
               plotOf(en) ? plotOf(en)->selectedIndex() + 1 : -1,
               getSG()->getFragment()->numAtoms());
@@ -568,6 +568,7 @@ bool Builder::traceStressCommand(SceneScript& s, const vector<string>& w)
     const int n = atoi(w[1].c_str());
     for (int i = 0; i < n && i < (int)frag->numAtoms(); i++)
       frag->m_atomHighLight.push_back(i);
+    publishSelection();
     getSG()->touchChemDisplay();
     return true;
   }

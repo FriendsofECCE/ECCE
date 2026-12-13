@@ -1,10 +1,10 @@
 // CTLSSocket.H -- TLS client socket (OpenSSL) for the https data server.
 //
-// Trust: if $ECCE_HOME/siteconfig/RemoteServer/server.pem exists, that
-// certificate is the only trust anchor and the presented certificate must be
-// identical to it (host name is not checked, so IP addresses and aliases
-// work).  Otherwise the system store is used and the host name is verified.
-// There is no mode in which verification is skipped.
+// Trust: a per-user certificate pin for this server origin takes precedence.
+// The legacy $ECCE_HOME/siteconfig/RemoteServer/server.pem pin is the fallback.
+// A pin requires an exact certificate match; without a pin, the system store
+// and host name are verified. There is no mode in which verification is
+// skipped.
 
 #if !defined( __CTLSSOCKET_H )
 #define __CTLSSOCKET_H
@@ -53,6 +53,12 @@ public :
 
   // Path of the pinned certificate, or "" when the system store applies.
   static string_type pinnedCertPath(void);
+  // Origin-specific pin, falling back to the legacy shared pin.
+  static string_type pinnedCertPath(const string_type& host, port_type port);
+  // Save a PEM certificate pin for one TLS origin. An empty PEM removes it.
+  static bool storePinnedCertificate(const string_type& host, port_type port,
+                                     const string_type& pem,
+                                     string_type& error);
 
 private :
   SSL_CTX * ctx_;

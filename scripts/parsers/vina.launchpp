@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 # Launch-time check of a Vina deck (Launch::postProcessInput() runs this on
 # every Vina launch, in the directory where it staged the deck, named by
@@ -9,85 +9,149 @@
 # drawn in the Builder or added from another file.  Vina then searches empty
 # space and returns ordinary-looking poses.  Provenance is not stored, so the
 # test is geometric: how many receptor atoms the box holds.  It only warns
-# (ECCE-LAUNCH-WARNING, exit 0); a check that cannot run exits 0 silently.
+# (ECCE-LAUNCH-WARNING, exit 0).  A check that cannot run still exits 0 -- it
+# must never stop a launch -- but says on stderr why, so a box that was never
+# judged cannot look like a box that passed.
 ###############################################################################
-use strict;
-use Getopt::Std;
+import os
+import re
+import sys
 
-our ($opt_p, $opt_v);
-getopts('p:v');
+MINATOMS = 10
+NUMBER = re.compile(rb'^[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?$')
 
-if ($opt_v) {
-  print "Revision: 2.0\n";
-  exit 0;
-}
 
-my $MINATOMS = 10;
+def cannot(why):
+    """Exit without a verdict, saying so: the launch goes on either way."""
+    sys.stderr.buffer.write(b'vina.launchpp: the search-box check did not run: ' +
+                            why + b'\n')
+    sys.exit(0)
 
-my $deckName = "";
-if (defined($opt_p) && open(my $pf, "<", $opt_p)) {
-  while (<$pf>) { $deckName = $1 if (/^inputFile:\s*(\S+)/); }
-  close($pf);
-}
-exit 0 if ($deckName eq "" || !-r $deckName);
 
-my %c;
-my @rec;
-my $boxAuto = 1;   # decks written before #1296 carry no BOX_AUTO; automatic is the default
-open(my $dk, "<", $deckName) or exit 0;
-while (<$dk>) {
-  if (/^\s*(center|size)_([xyz])\s*=\s*(\S+)/) { $c{"$1$2"} = $3; }
-  elsif (/^#\|\s*BOX_AUTO=(\d)/) { $boxAuto = $1; }
-  elsif (/^#\|\s*RECEPTOR_ATOMS=(\S*)/) {
-    foreach my $r (split(/,/, $1)) {
-      if ($r =~ /^(\d+)-(\d+)$/) { push(@rec, $1 .. $2); }
-      elsif ($r =~ /^(\d+)$/) { push(@rec, $1); }
-      else { exit 0; }
-    }
-  }
-}
-close($dk);
-foreach my $k (qw(centerx centery centerz sizex sizey sizez)) {
-  exit 0 unless (defined($c{$k}) && $c{$k} =~ /^[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?$/);
-}
-exit 0 unless @rec;
+def options(argv):
+    values = {}
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == '-v':
+            values['v'] = True
+        elif arg == '-p':
+            i += 1
+            values['p'] = argv[i] if i < len(argv) else ''
+        elif arg.startswith('-p'):
+            values['p'] = arg[2:]
+        i += 1
+    return values
 
-open(my $fr, "<", "vina.vinafrag") or exit 0;
-my @xyz;
-my $inList = 0;
-while (<$fr>) {
-  if (!$inList) { $inList = 1 if (/^atom_list:/); next; }
-  my @w = split(' ', $_);
-  last unless (@w >= 4 && $w[1] =~ /^[-+.\d]/);
-  push(@xyz, [@w[1 .. 3]]);
-}
-close($fr);
 
-my $inside = 0;
-foreach my $i (@rec) {
-  my $a = $xyz[$i - 1];
-  exit 0 unless defined($a);
-  my $in = 1;
-  foreach my $k (0 .. 2) {
-    my $ax = ("x", "y", "z")[$k];
-    $in = 0 if (abs($a->[$k] - $c{"center$ax"}) > $c{"size$ax"} / 2);
-  }
-  $inside++ if $in;
-}
-exit 0 if ($inside >= $MINATOMS);
+def main():
+    values = options(sys.argv[1:])
+    if values.get('v'):
+        sys.stdout.write('Revision: 2.0\n')
+        return 0
 
-print "ECCE-LAUNCH-WARNING\n";
-print "The search box holds $inside receptor atoms, so it is not on a binding site.\n\n";
-if ($boxAuto) {
-  print "The automatic box is placed around the ligand. That is right when the ligand "
-      . "came from the receptor's own structure file, and wrong for one that was drawn "
-      . "or added from another file: the box then sits where that molecule's own "
-      . "coordinates put it. Vina will search this volume and report poses and scores "
-      . "for it.\n\n";
-} else {
-  print "The box centre and size were set by hand and do not reach the receptor. "
-      . "Vina will search this volume and report poses and scores for it.\n\n";
-}
-print "Select the binding-site residues in the Builder and use "
-    . "Tools > Docking Box Around Selection.\n";
-exit 0;
+    deck = b''
+    paramName = values.get('p')
+    if paramName:
+        try:
+            with open(paramName, 'rb') as handle:
+                for line in handle:
+                    found = re.match(rb'^inputFile:\s*(\S+)', line)
+                    if found:
+                        deck = found.group(1)
+        except OSError:
+            pass
+    if not deck or not os.access(os.fsdecode(deck), os.R_OK):
+        cannot(b'no readable input file named in ' +
+               (os.fsencode(paramName) if paramName else b'the parameter file'))
+
+    box = {}
+    receptor = []
+    #  Decks written before #1296 carry no BOX_AUTO; automatic is the default.
+    boxAuto = b'1'
+    try:
+        handle = open(os.fsdecode(deck), 'rb')
+    except OSError:
+        cannot(deck + b' could not be read')
+    with handle:
+        for line in handle:
+            found = re.match(rb'^\s*(center|size)_([xyz])\s*=\s*(\S+)', line)
+            if found:
+                box[found.group(1) + found.group(2)] = found.group(3)
+                continue
+            found = re.match(rb'^#\|\s*BOX_AUTO=(\d)', line)
+            if found:
+                boxAuto = found.group(1)
+                continue
+            found = re.match(rb'^#\|\s*RECEPTOR_ATOMS=(\S*)', line)
+            if found:
+                for part in found.group(1).split(b','):
+                    span = re.match(rb'^(\d+)-(\d+)$', part)
+                    one = re.match(rb'^(\d+)$', part)
+                    if span:
+                        receptor.extend(range(int(span.group(1)),
+                                              int(span.group(2)) + 1))
+                    elif one:
+                        receptor.append(int(one.group(1)))
+                    else:
+                        cannot(b"RECEPTOR_ATOMS holds '" + part +
+                               b"', which is not an atom number or a range")
+    for key in (b'centerx', b'centery', b'centerz', b'sizex', b'sizey', b'sizez'):
+        if key not in box or not NUMBER.match(box[key]):
+            cannot(b'the deck has no numeric ' + key)
+    if not receptor:
+        cannot(b'the deck names no receptor atoms (no "#| RECEPTOR_ATOMS=" line)')
+
+    try:
+        structure = open('vina.vinafrag', 'rb')
+    except OSError:
+        cannot(b'the structure vina.vinafrag was not staged with the deck')
+    xyz = []
+    with structure:
+        inList = False
+        for line in structure:
+            if not inList:
+                inList = line.startswith(b'atom_list:')
+                continue
+            words = line.split()
+            if len(words) < 4 or not re.match(rb'^[-+.\d]', words[1]):
+                break
+            xyz.append(words[1:4])
+
+    inside = 0
+    for i in receptor:
+        if i - 1 < 0 or i - 1 >= len(xyz):
+            cannot(b'atom %d is not in vina.vinafrag, which has %d atoms' %
+                   (i, len(xyz)))
+        atom = xyz[i - 1]
+        here = True
+        for k, axis in enumerate((b'x', b'y', b'z')):
+            if abs(float(atom[k]) - float(box[b'center' + axis])) > \
+                    float(box[b'size' + axis]) / 2:
+                here = False
+        if here:
+            inside += 1
+    if inside >= MINATOMS:
+        return 0
+
+    out = sys.stdout
+    out.write('ECCE-LAUNCH-WARNING\n')
+    out.write('The search box holds %d receptor atoms, so it is not on a '
+              'binding site.\n\n' % inside)
+    if boxAuto != b'0':
+        out.write('The automatic box is placed around the ligand. That is right when '
+                  "the ligand came from the receptor's own structure file, and wrong "
+                  'for one that was drawn or added from another file: the box then '
+                  "sits where that molecule's own coordinates put it. Vina will "
+                  'search this volume and report poses and scores for it.\n\n')
+    else:
+        out.write('The box centre and size were set by hand and do not reach the '
+                  'receptor. Vina will search this volume and report poses and '
+                  'scores for it.\n\n')
+    out.write('Select the binding-site residues in the Builder and use '
+              'Tools > Docking Box Around Selection.\n')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

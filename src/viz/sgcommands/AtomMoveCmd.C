@@ -2,6 +2,7 @@
  * Command to add a sphere manipulator
  */
 
+#include <climits>
 #include <iostream>
 using std::cout;
 using std::endl;
@@ -104,6 +105,7 @@ bool AtomMoveCmd::execute()
           parent = frag->nubParent(atm);
           if (parent != (TAtm*)0) {
             at = ((Fragment*)frag)->atomIndex(*parent);
+            if (at == INT_MAX) continue;
             ati = frag->atomRef(at);
             if(find(ball->m_selected.begin(), ball->m_selected.end(), ati) ==
                ball->m_selected.end()) {
@@ -124,6 +126,7 @@ bool AtomMoveCmd::execute()
       cnt = ball->m_selected.size();
       for ( j=0 ; j < cnt ; j++) {
         at1 =  ((Fragment*)frag)->atomIndex(*(ball->m_selected[j]));
+        if (at1 == INT_MAX) continue;
         vector<TAtm*> *connected = frag->connectedAtoms(at1);
         int ccnt = connected->size();
         for (int idx=0; idx<ccnt; idx++) {
@@ -144,16 +147,18 @@ bool AtomMoveCmd::execute()
       cnt = ball->m_selected.size();
       for (j=0 ; j < cnt  ; j++) {
         at = ((Fragment*)frag)->atomIndex(*(ball->m_selected[j]));
+        if (at == INT_MAX) continue;
         ball->m_center = ball->m_center + frag->getAtomCoordinates(at);
         counter ++;
       }
-      ball->m_center = ( 1./counter ) * ball->m_center;
+      if (counter) ball->m_center = ( 1./counter ) * ball->m_center;  // none valid: no NaN centre
 
       // get the radii
       SbVec3f  pt;
       float  radii = 1.0;
       for ( j=0 ; j < ball->m_selected.size()  ; j++) {
         at = ((Fragment*)frag)->atomIndex(*( ball->m_selected[j]));
+        if (at == INT_MAX) continue;
         pt =   frag->getAtomCoordinates(at) - ball->m_center;
         if (pt.length() > radii) radii = pt.length();
       }

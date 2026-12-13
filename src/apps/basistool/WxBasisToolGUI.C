@@ -478,11 +478,13 @@ void WxBasisToolGUI::CreateControls()
     wxBoxSizer* itemBoxSizer65 = new wxBoxSizer(wxHORIZONTAL);
     itemBoxSizer64->Add(itemBoxSizer65, 0, wxALIGN_CENTER_HORIZONTAL|wxLEFT, 15);
     ewxStaticText* itemStaticText66 = new ewxStaticText( itemPanel63, wxID_STATIC, _("Chemical Formula:"), wxDefaultPosition, wxDefaultSize, wxALIGN_CENTRE );
-    itemStaticText66->SetFont(wxFont(10, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText66->SetFont(wxFont(wxFontInfo(10).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemBoxSizer65->Add(itemStaticText66, 0, wxALIGN_BOTTOM|wxRIGHT|wxTOP, 3);
 
     ewxStaticText* itemStaticText67 = new ewxStaticText( itemPanel63, ID_STATIC_WXBASISTOOL_CONTEXT_FORMULA, _T(""), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT|wxSUNKEN_BORDER );
-    itemStaticText67->SetFont(wxFont(10, wxSWISS, wxNORMAL, wxBOLD, false, _T("Sans")));
+    itemStaticText67->SetFont(wxFont(wxFontInfo(10).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_BOLD).FaceName(_T("Sans"))));
     itemBoxSizer65->Add(itemStaticText67, 1, wxALIGN_BOTTOM|wxLEFT|wxRIGHT|wxTOP, 3);
 
     ewxPanel* itemPanel68 = new ewxPanel( itemPanel63, ID_PANEL_WXBASISTOOL_PERTABLE, wxDefaultPosition, wxDefaultSize, wxNO_BORDER|wxTAB_TRAVERSAL );
@@ -497,7 +499,8 @@ void WxBasisToolGUI::CreateControls()
     itemPanel68->SetSizer(itemBoxSizer69);
 
     ewxStaticText* itemStaticText70 = new ewxStaticText( itemPanel63, wxID_STATIC, _("To view only those basis sets that support specific elements,\nselect those elements from the periodic table above."), wxDefaultPosition, wxDefaultSize, wxALIGN_CENTRE );
-    itemStaticText70->SetFont(wxFont(8, wxSWISS, wxITALIC, wxNORMAL, false, _T("Sans")));
+    itemStaticText70->SetFont(wxFont(wxFontInfo(8).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_ITALIC).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemBoxSizer64->Add(itemStaticText70, 0, wxGROW|wxALL|wxFIXED_MINSIZE, 3);
 
     ewxPanel* itemPanel71 = new ewxPanel( itemSplitterWindow4, ID_PANEL_WXBASISTOOL_BOTTOM, wxDefaultPosition, wxDefaultSize, wxNO_BORDER|wxTAB_TRAVERSAL );

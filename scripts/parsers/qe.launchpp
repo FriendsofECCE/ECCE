@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Purpose:
@@ -31,108 +31,80 @@
 #     divide the process count exactly or pw.x aborts, so phase 1 does not
 #     emit one at all.
 #
-#   * No memory keyword.  pw.x has none: /opt/QE/qe-7.5/Doc/INPUT_PW.txt
+#   * No memory keyword.  pw.x has none: its INPUT_PW reference
 #     has no memory-allocation input variable, only max_seconds (a
 #     wall-clock limit) and disk_io.  Same as MOPAC; see ai.qe's header.
 #
 ###############################################################################
 
-use Getopt::Std;
+import os
+import re
+import sys
+from xtb_parse import options
+from md_parse import WS, file_error, match, write
 
-&getopts('p:v');
+values = {}
+flags, args = options('p:v', sys.argv[1:], values)
+if 'v' in flags:
+    write(b'Revision: 1.0\n')
+    sys.exit(0)
+try:
+    source = open(values.get('p'), 'rb')
+except (OSError, TypeError):
+    sys.stderr.buffer.write(b'parameter file does not exist!\n')
+    sys.exit(2)
+params = {}
+with source:
+    for line in source:
+        line = re.sub(rb'\s*!.*$', b'', line, flags=re.ASCII)
+        if b':' in line:
+            # A Windows path holds a colon; split only the key separator.
+            key, value = (p.strip(WS) for p in line.split(b':', 1))
+            if key:
+                params[key] = value
 
-if ($opt_v) {
-  $revision = '$Revision: 1.0';
-  $revision =~ (s/\$//g);
-  print "$revision\n";
-  exit 0;
-}
-
-open(PARAMDICT, "<$opt_p") || die "parameter file does not exist!\n";
-while (<PARAMDICT>) {
-  $_ =~ s/\s*!.*$//;
-  if (/:/) {
-    my ($key, $value) = split(/:/, $_, 2);   # a Windows path holds a colon
-    $key =~ s/^\s*//;
-    $key =~ s/\s*$//;
-    $value =~ s/^\s*//;
-    $value =~ s/\s*$//;
-    $ParamDict{$key} = $value if ($key ne "");
-  }
-}
-close(PARAMDICT);
-
-my $scratchDir = $ParamDict{'scratchDir'};
-my $pseudoDir = $ParamDict{'pseudoDir'};
-$scratchDir = "" if (!defined($scratchDir));
-$pseudoDir = "" if (!defined($pseudoDir));
-exit(0) if ($scratchDir eq "" && $pseudoDir eq "");
-
-unless (open(INFILE, $ParamDict{'inputFile'})) {
-  die "Cannot open Quantum ESPRESSO input file $ParamDict{'inputFile'}";
-}
-my @contents = <INFILE>;
-close(INFILE);
-
-if (!-w $ParamDict{'inputFile'}) {
-  die "Cannot write to Quantum ESPRESSO input file " .
-      "$ParamDict{'inputFile'}!";
-}
-
-if ($scratchDir ne "") {
-  # pw.x creates outdir itself if it does not exist, but it does NOT create
-  # missing parents, so the value written has to be a directory whose parent
-  # the submit script already made -- scratchDir itself, with the prefix
-  # appended, is exactly that (gensub's own preamble mkdir -p's scratchDir).
-  my $prefix = "ecce";
-  foreach my $line (@contents) {
-    if ($line =~ /^\s*prefix\s*=\s*['"]([^'"]*)['"]/i) {
-      $prefix = $1;
-      last;
-    }
-  }
-  $scratchDir =~ s{/+$}{};
-  my $outdir = "$scratchDir/$prefix.qe";
-
-  my $replaced = 0;
-  foreach my $line (@contents) {
-    if ($line =~ /^\s*outdir\s*=/i) {
-      $line = "  outdir = '$outdir'\n";
-      $replaced = 1;
-    }
-  }
-
-  # ai.qe always writes an outdir, so this branch is only reached for a
-  # hand-edited deck that removed it.  Insert immediately after &CONTROL so
-  # the variable lands inside the right namelist.
-  if (!$replaced) {
-    my @out = ();
-    my $inserted = 0;
-    foreach my $line (@contents) {
-      push(@out, $line);
-      if (!$inserted && $line =~ /^\s*&CONTROL\b/i) {
-        push(@out, "  outdir = '$outdir'\n");
-        $inserted = 1;
-      }
-    }
-    @contents = @out if ($inserted);
-  }
-
-}
-
+scratch = params.get(b'scratchDir', b'')
+pseudo = params.get(b'pseudoDir', b'')
+if not scratch and not pseudo:
+    sys.exit(0)
+path = params.get(b'inputFile', b'')
+try:
+    with open(path, 'rb') as source:
+        contents = source.readlines()
+except OSError as error:
+    file_error(b'Cannot open Quantum ESPRESSO input file ' + path, 72, error.errno or 255)
+if not os.access(path, os.W_OK):
+    file_error(b'Cannot write to Quantum ESPRESSO input file ' + path + b'!', 78)
+if scratch:
+    # pw.x creates outdir but not missing parents. The submit script already
+    # made scratchDir, so append the prefix there.
+    prefix = b'ecce'
+    for line in contents:
+        m = match(rb"^\s*prefix\s*=\s*['\"]([^'\"]*)['\"]", line, re.I)
+        if m:
+            prefix = m[1]
+            break
+    outdir = scratch.rstrip(b'/') + b'/' + prefix + b'.qe'
+    replacement = b"  outdir = '" + outdir + b"'\n"
+    replaced = False
+    for i, line in enumerate(contents):
+        if match(rb'^\s*outdir\s*=', line, re.I):
+            contents[i] = replacement
+            replaced = True
+    # ai.qe always writes outdir; a hand-edited deck may have removed it.
+    # Insert immediately after &CONTROL, inside the right namelist.
+    if not replaced:
+        for i, line in enumerate(contents):
+            if match(rb'^\s*&CONTROL\b', line, re.I):
+                contents.insert(i + 1, replacement)
+                break
 # Written as ai.qe writes it, with one trailing slash.
-if ($pseudoDir ne "") {
-  $pseudoDir =~ s{/+$}{};
-  foreach my $line (@contents) {
-    $line = "  pseudo_dir = '$pseudoDir/'\n" if ($line =~ /^\s*pseudo_dir\s*=/i);
-  }
-}
-
-unless (open(PPFILE, ">$ParamDict{'inputFile'}")) {
-  die "Cannot overwrite Quantum ESPRESSO input file " .
-      "$ParamDict{'inputFile'}";
-}
-print PPFILE @contents;
-close(PPFILE);
-
-exit(0);
+if pseudo:
+    for i, line in enumerate(contents):
+        if match(rb'^\s*pseudo_dir\s*=', line, re.I):
+            contents[i] = b"  pseudo_dir = '" + pseudo.rstrip(b'/') + b"/'\n"
+try:
+    with open(path, 'wb') as target:
+        target.writelines(contents)
+except OSError as error:
+    file_error(b'Cannot overwrite Quantum ESPRESSO input file ' + path, 132, error.errno or 255)

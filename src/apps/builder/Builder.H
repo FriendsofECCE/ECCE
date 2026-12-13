@@ -1,7 +1,9 @@
 #ifndef _BUILDER_H_
 #define _BUILDER_H_
 
+namespace PocketFinder { struct Result; }
 #include <map>
+#include <memory>
   using std::map;
 #include <set>
   using std::set;
@@ -46,6 +48,7 @@
 #include "BuilderGUI.H"
 
 class ICalculation;
+class GUIValues;
 class ewxLogTextCtrl;
 class ClipPlanePanel;
 class AtomMeasureAngle;
@@ -206,6 +209,10 @@ class Builder: public BuilderGUI,
       ID_CUT_CLUSTER,
       ID_SOLVATE,
       ID_VINA_BOX,
+      ID_FIND_POCKETS,
+      ID_RECEPTOR_SURFACE,
+      ID_SURF_T0, ID_SURF_T25, ID_SURF_T60, ID_SURF_T80,
+      ID_SURF_C_ELEMENT, ID_SURF_C_RESIDUE, ID_SURF_C_POCKET, ID_SURF_HILITE,
       ID_VIEW_TOGGLE_COLUMN,
       ID_VIEW_RESET_LAYOUT,
       ID_VIEW_PANELS_CLASSIC,
@@ -540,6 +547,10 @@ class Builder: public BuilderGUI,
       void OnCutCluster( wxCommandEvent& event );
       void OnSolvate( wxCommandEvent& event );
       void OnVinaBoxFromSelection(wxCommandEvent& event);
+      void OnFindPockets(wxCommandEvent& event);
+      void OnReceptorSurface(wxCommandEvent& event);
+      void OnReceptorSurfaceStyle(wxCommandEvent& event);
+      void syncSurfaceMenu();
 
       virtual void OnPaneClose(wxAuiManagerEvent& event);
       void OnPaneButton(wxAuiManagerEvent& event);
@@ -750,6 +761,10 @@ class Builder: public BuilderGUI,
       bool traceFrame(int index);
       void createDisplayPanel();
       void showDisplayPanel();
+      // Coordination polyhedra (#1432), BuilderDisplayHooks.C.
+      void refreshSelectionPolyhedra();
+      void polyhedraSettingsChanged(bool clearUnread);
+      void applyPolyhedraTransparency();
       bool displayCommand(SceneScript& s, const vector<string>& w,
                           const string& outdir);
       bool shotHookCommand(SceneScript& s, const vector<string>& w,
@@ -761,6 +776,9 @@ class Builder: public BuilderGUI,
                              const string& outdir);
       bool selectOverlayCommand(SceneScript& s, const vector<string>& w);
       bool selectOverlay(const vector<string>& w, string& err);
+      //  Script atom numbers (from 1) in w[first..], as 0-based indices.
+      bool scriptAtoms(const vector<string>& w, size_t first,
+                       vector<int>& atoms);
       string selectionDetailText();
       bool atomNumbersCommand(SceneScript& s, const vector<string>& w);
       bool clipCommand(SceneScript& s, const vector<string>& w,
@@ -780,8 +798,36 @@ class Builder: public BuilderGUI,
         double margin = 5, centre[3] = {0, 0, 0}, size[3] = {0, 0, 0};
       };
       /// The box from Builder selection; "" or why not.  margin < 0: the
-      /// calculation's ES.Runtype.Vina.BoxMargin.
-      string vinaBoxFromSelection(double margin);
+      /// calculation's ES.Runtype.Vina.BoxMargin.  receptorInBox, when given,
+      /// takes the non-ligand atom count of the box placed, -1 if unknown.
+      string vinaBoxFromSelection(double margin, int *receptorInBox = 0);
+      /// Non-ligand atoms of the structure shown inside the box, or -1 when the
+      /// receptor/ligand split fails (#1423).  ligandAtoms: the stored list.
+      int vinaReceptorAtomsInBox(const VinaBox& box, const string& ligandAtoms);
+      /// A structure was added at atoms [first, n) of a Vina calculation.
+      void vinaPlaceAddedLigand(int first);
+      /// Select the stored Ligand atoms of a docking calculation, as on opening it.
+      void vinaSelectStoredLigand();
+      /// The box around pocket n (1 = best) of the detector; "" or why not.
+      /// `what` names the pocket used.
+      string vinaBoxFromPocket(int n, double margin, string *what = 0,
+                               int *receptorInBox = 0);
+      string findPocketsReport(PocketFinder::Result& res, bool fresh = false);
+      /// The ONE entry to the pocket picker: searches (off the interface
+      /// thread, with a lazily shown progress bar), lists the top `top`
+      /// pockets, preselects #1 in the view.  Nothing is applied.  "" or why.
+      string showPocketPicker(int top = 5);
+      /// Highlight pocket n's lining residues and frame it; "" or why.
+      string selectPocket(int n);
+      /// Vina box around the selected pocket (button); "" or why.
+      string usePocketForBox();
+      string pocketScriptCommand(const vector<string>& w);
+      /// Receptor surface (#1351): on/off (off the interface thread), the
+      /// see-through percentage, colouring "element"|"residue"|"pocket".
+      string setReceptorSurface(bool on);
+      string receptorScriptCommand(const vector<string>& w);
+      string commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g,
+                           const VinaBox& box, int *receptorInBox = 0);
       /// Redraw for `url`: from the stored details, or from the editor's
       /// unsaved ones when `live` is given.
       void vinaDetailsChanged(const string& url,
@@ -790,7 +836,26 @@ class Builder: public BuilderGUI,
       string vinaScriptCommand(const vector<string>& w);
    protected:
       TaskJob *vinaJob() const;
-      VinaBox vinaBoxFromDetails(const std::map<string, string>& d);
+      std::shared_ptr<PocketFinder::Result> p_pockets;  // last search
+      int p_pocketAtoms = 0, p_pocketSel = 0, p_pocketShown = 5;
+      bool p_pocketBusy = false;
+      std::shared_ptr<struct MolSurfaceHolder> p_surf;
+      bool p_surfOn = false, p_surfBusy = false;
+      int p_surfTransp = 60, p_surfAtoms = 0;
+      string p_surfColor = "element";
+      /// The selected pocket tinted over that colouring, rather than instead.
+      bool p_surfHilite = false;
+      double p_surfSeconds = 0;
+      void drawReceptorSurface();
+      wxMenu *p_surfMenu = 0;
+      wxMenuItem *p_surfMenuItem = 0;
+      class PocketPicker *p_pocketPicker = 0;
+      void fillPocketPicker();
+      void fitPocketView(int n);
+      void drawPocketMarker(int n);   // n < 1 clears it
+      /// `error` gets why the ligand split failed, when it did.
+      VinaBox vinaBoxFromDetails(const std::map<string, string>& d,
+                                 string *error = 0);
       void drawVinaBox(const VinaBox& box);
       bool vinaBoxFromDeck(ICalculation *ic, VinaBox& box,
                            vector<int> *ligand = 0);
@@ -798,6 +863,8 @@ class Builder: public BuilderGUI,
       bool isReadOnly(IPropCalculation *calc) const;
       bool isDirty(IPropCalculation *calc=NULL);
       void setDirty(const bool& val, IPropCalculation *calc=NULL);
+      /** Mark the current calculation modified and refresh Save. */
+      void markModified();
       bool isImport(IPropCalculation *calc=NULL);
       void setImport(const bool& val, IPropCalculation *calc=NULL);
 
@@ -806,6 +873,7 @@ class Builder: public BuilderGUI,
 
    private:
       SGContainerManager *p_sgMgr;
+      SGViewer *p_sceneViewer = nullptr;   // ECCE_VIEWER_SCENE capture frame
       SGViewer           *p_viewer;
 
       int                 p_currentMode;

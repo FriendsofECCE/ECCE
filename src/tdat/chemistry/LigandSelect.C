@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cstdio>
+#include <sstream>
 #include <map>
 #include <set>
 #include <string>
@@ -131,6 +133,20 @@ string atomRangeString(vector<int> idx)
     i = j + 1;
   }
   return ranges;
+}
+
+vector<int> atomRangeIndices(const string& spec, int natoms)
+{
+  vector<int> out;
+  string t(spec);
+  for (char& c : t) if (c == ',') c = ' ';
+  std::istringstream ss(t);
+  for (string part; ss >> part; ) {
+    int x = 0, y = 0;
+    if (sscanf(part.c_str(), "%d-%d", &x, &y) != 2) { if (sscanf(part.c_str(), "%d", &x) != 1) continue; y = x; }
+    for (int i = std::max(x, 1); i <= y && i <= natoms; i++) out.push_back(i - 1);
+  }
+  return out;
 }
 
 }

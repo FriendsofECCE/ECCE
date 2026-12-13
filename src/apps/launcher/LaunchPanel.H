@@ -142,6 +142,7 @@ class LaunchPanel : public WxLauncherGUI,
         void hookEditAllowed(bool a) { setEditAllowed(a, false); }
         bool clickMachineSettings();
         bool clickLaunch();
+        bool launching() const { return p_launching; }
         void toggleAdvanced() { setAdvanced(!p_advOpen, true); }
         void setUsername(const string& u);
         void setRunDirectory(const string& path);
@@ -397,6 +398,7 @@ class LaunchPanel : public WxLauncherGUI,
         Launch              *p_launchData;
         bool runLaunchStep();
         int                  p_stepPumps = 0;   // event passes in the last step
+        bool                 p_launching = false; // launchCalc is running steps
         int                  p_launchGreyed = 0; // times the window was greyed in the last launch
         string               p_launchError;     // last step's failure, for the hook
  };

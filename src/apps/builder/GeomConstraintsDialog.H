@@ -35,6 +35,10 @@ public:
   /// @param confirm the answer to a "not bonded" question
   /// @return what the user would read in the status line
   std::string press(const std::string& what, bool confirm);
+  /// Test hook (ECCE_BUILDER_SCRIPT): what Remove does to the row for
+  /// exactly these atoms (1-based).
+  /// @return the status line; starts "Removed" on success
+  std::string removeAtoms(const std::vector<int>& atoms);
   /// Scan... on the selected atoms with these steps and step size (Å or
   /// degrees), as OK in its dialog would.
   /// @return the status line; starts "Added" on success

@@ -64,10 +64,10 @@ def itp_atoms(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--png")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
     gmx = shutil.which("gmx")
     if not gmx:
         harness.skip("gmx is not installed")
@@ -76,8 +76,8 @@ def main():
             harness.skip("%s is not installed" % tool)
     harness.prerequisites(build, ())
     for exe in gt.GUI:
-        if not os.access(os.path.join(build, exe), os.X_OK):
-            harness.skip("%s is not built in %s" % (exe, build))
+        if not os.access(harness.buildtree.exe(os.path.join(build, exe)), os.X_OK):
+            harness.buildtree.missing("%s is not built in %s" % (exe, build))
     import xdisplay
 
     base = os.path.expanduser("~/.cache")

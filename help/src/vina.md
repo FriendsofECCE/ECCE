@@ -30,7 +30,7 @@ receptor, and treat differences of less than about 1 kcal/mol as noise.
 ## Setting up a calculation
 
 Build the whole system in the Builder, receptor and ligand together, and start
-a **New Vina Docking Calculation**. There is one run type, **Docking (Vina)**.
+a **New Docking (Vina)**. There is one run type, **Docking (Vina)**.
 **Runtype Details** holds these options. In the Organizer's editor tab they
 open in the set-up area beside the editor, like the details of the other
 codes; the editor in its own window opens them in a separate window. The
@@ -70,6 +70,16 @@ numbers.
   pocket makes the search slower and less reliable; 20 to 25 Å is common for a
   protein pocket.
 
+**Finding the pocket.** **Tools > Find Binding Pockets** lists the pockets of
+the protein and places the box around the one you choose; see
+[Binding Pockets](binding-pockets.md).
+
+**A box that has not been placed.** A calculation made with New > Docking
+(Vina) sets the ligand beside the receptor, so the automatic box around the
+ligand is not on a binding site. Verify then reports "the search box has not
+been placed" until you use **Tools > Docking Box Around Selection**. It is
+information only; Launch stays available.
+
 **The box in the Builder.** With the calculation open in the Builder, select
 the atoms the box should cover -- the co-crystallised ligand, or the residues
 that line the pocket -- and choose **Tools > Docking Box Around Selection**.
@@ -103,6 +113,36 @@ The poses are stored with the calculation. They appear in the **Poses** panel
 of the Builder, one row per pose with a picture of it and its Vina score, best
 first, and in the Geometry Trace. There is no population column: a Boltzmann
 weight of an empirical score would not mean anything.
+
+### RMSD to the input and contacts
+
+Two columns follow the score.
+
+**RMSD to input (A)** is the heavy-atom RMSD of the pose's ligand against the
+structure the calculation started from. It is measured in place in the
+receptor's frame, with no fitting, because a best fit would make a pose that is
+flipped end for end, or sits in another subsite, look close to the crystal
+ligand. Atoms are compared in the order they were docked and there is no
+symmetry correction, so a symmetric ring flip reads higher than it is. (The
+column of the RMSD table below the poses is a different number: it is a best
+fit between selected poses and is headed **RMSD to selected (A)**.)
+
+The number means something only when the ligand started at the site. If the
+input ligand is not inside the search box, or the box holds fewer than 10
+receptor atoms, every row shows a dash instead, and the reason is shown as a
+tooltip on the cell and in the line under the table, for example "the ligand's
+input position is not in the search box". A ligand drawn in the Builder is the
+usual case. The exported .csv carries both `rmsd_to_input_angstrom` and
+`rmsd_to_input_status`.
+
+**Contacts** lists the receptor residues with a ligand heavy atom within
+4.5 A, the ones with most contacts first, at most 14, with the chain letter when
+the structure has more than one chain. Waters, ions and additives are left out.
+An asterisk marks a residue that makes a hydrogen bond to the ligand, with the
+same distance and angle as Tools > Hydrogen Bonds. If the structure has no
+hydrogens the angle cannot be tested, nothing is marked and the line under the
+table says "hydrogens not present - contacts only". When residues are left out
+it says how many, for example "labelled=14 of 19 contacting".
 
 ### Pose pictures and retained poses
 
@@ -147,3 +187,25 @@ the structure. The preparation follows what AutoDock expects.
   gone. Amide bonds are treated as rigid unless you tick the option above.
 - Bonds are taken from the structure; when it holds none they are perceived
   from the geometry.
+
+## Docking set-up: a protein and a molecule of your own
+
+Select a folder and choose **New > Docking (Vina)**. The *Docking set-up* dialog has two
+pickers, **Receptor** and **Ligand**, both listing the structures in the project with their
+thumbnails. The receptor is preset to the selected structure when it looks like a protein;
+the ligand has no preset. **Open File...** beside either picker reads a
+structure file and stores it in the project first; a path cannot be typed.
+
+A file downloaded from the RCSB works in either of the two formats its
+Download button offers, PDB and PDBx/mmCIF, and mmCIF is the only one for
+entries too large for the legacy PDB format. A file that holds the protein
+and its ligand together is offered as a receptor/ligand pair; see
+[Importing a structure](importing-a-structure.md) for the formats ECCE reads.
+
+The line below the pickers reads, for example, `Receptor 1IEP (4,538 atoms, 2 chains) -
+Ligand benzoate (14 atoms, net charge -1)`. The net charge is the one the preparation will
+use; when it cannot be decided from the ligand's bonding, the line says so and why.
+
+**Create** makes a docking calculation holding both structures, with the ligand moved clear
+of the receptor and recorded as the ligand, and opens the Builder. Place the search box
+before launching (Tools > Docking Box Around Selection).

@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -7,15 +7,12 @@
 #
 ################################################################################
 
-$| = 1;
+import sys
+from qe_parse import configure_streams, search, number, scalar
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
-$_ = <STDIN>;
-exit(0) if (!defined($_) || !/=\s*(-?\d+\.?\d*([EeDd][-+]?\d+)?)\s*Ry/);
-my $ry = $1;
-$ry =~ s/[Dd]/E/;
-
-my $hartree = $ry * 0.5;
-print "key: EHUBBARD\nsize:\n1\nvalues:\n$hartree\nunits:\nHartree\nEND\n";
-exit(0);
+m = search(b'=\\s*(-?\\d+\\.?\\d*([EeDd][-+]?\\d+)?)\\s*Ry', sys.stdin.buffer.readline())
+if m:
+    scalar("EHUBBARD", number(m[1]) * 0.5)

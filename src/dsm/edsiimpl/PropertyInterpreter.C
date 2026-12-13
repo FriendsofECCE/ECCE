@@ -165,8 +165,8 @@ string PropertyInterpreter::processLabels(istream &propStream, PropertyDoc* entr
     else if (llabelType.rfind("vector") != string::npos)
       entry->vectorLabels(labels.c_str());
 
-      if (token.rfind("label") != string::npos)
-        llabelType = token;
+    if (token.rfind("label") != string::npos)
+      llabelType = token;
 
     if (token.rfind("values:") != string::npos)
       break;

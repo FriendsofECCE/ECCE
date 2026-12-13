@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -16,23 +16,19 @@
 #
 ################################################################################
 
-$| = 1;
+import re
+import sys
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+from xtb_parse import configure_streams, number
 
-my $line = <STDIN>;
-my $etime = 0.0;
-if (defined($line) &&
-    $line =~ /(\S+)\s*days\s*(\S+)\s*hours\s*(\S+)\s*minutes\s*(\S+)\s*seconds/) {
-  my ($days, $hours, $minutes, $seconds) = ($1, $2, $3, $4);
-  my $fullhours = 24.0*$days + $hours;
-  my $fullminutes = 60.0*$fullhours + $minutes;
-  $etime = 60.0*$fullminutes + $seconds;
-}
+configure_streams()
 
-print "key: ETIME\n";
-print "size:\n1\n";
-print "values:\n$etime\n";
-print "END\n";
-
-exit(0);
+m = re.search(r"(\S+)\s*days\s*(\S+)\s*hours\s*(\S+)\s*minutes\s*(\S+)\s*seconds", sys.stdin.readline(), re.ASCII)
+etime = 0
+if m:
+    days, hours, minutes, seconds = (number(v) for v in m.groups())
+    fullhours = 24.0 * days + hours
+    fullminutes = 60.0 * fullhours + minutes
+    etime = 60.0 * fullminutes + seconds
+# Perl's implicit numeric stringification uses 15 significant digits.
+print("key: ETIME\nsize:\n1\nvalues:\n{:.15g}\nEND".format(etime))

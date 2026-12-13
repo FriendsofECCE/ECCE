@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ###############################################################################
 #
 # Purpose:
@@ -23,60 +23,65 @@
 #
 ##############################################################################
 
-use Getopt::Std;
+import os
+import re
+import sys
+from xtb_parse import WS, configure_streams, number, options
 
-&getopts('p:v');
+configure_streams()
+values = {}
+opts, args = options("p:v", sys.argv[1:], values)
+if "v" in opts:
+    print("Revision: 1.0")
+    sys.exit(0)
+try:
+    with open(values.get("p"), encoding="utf-8", errors="replace", newline="\n") as stream:
+        params_text = stream.readlines()
+    with open(values.get("p"), "rb") as stream:
+        params = stream.readlines()
+except (OSError, TypeError):
+    sys.stderr.write("parameter file does not exist!\n")
+    sys.exit(2)
+params_dict = {}
+for text, line in zip(params_text, params):
+    text = re.sub(r"\s*!.*$", "", text, flags=re.ASCII)
+    line = re.sub(rb"\s*!.*$", b"", line, flags=re.ASCII)
+    if ":" in text:
+        # Split once: a Windows path holds a colon.
+        key = text.split(":", 1)[0].strip(WS)
+        value = line.split(b":", 1)[1].strip(b" \t\n\r\f\v")
+        if key:
+            params_dict[key] = value
+raw_procs = params_dict.get("numProcs", b"1")
+num_procs = number(raw_procs.decode("utf-8", "replace"))
+if num_procs < 1:
+    raw_procs, num_procs = b"1", 1
+path = os.fsdecode(params_dict.get("inputFile", b""))
+try:
+    with open(path, encoding="utf-8", errors="replace", newline="\n") as stream:
+        input_text = stream.readlines()
+    with open(path, "rb") as stream:
+        contents = stream.readlines()
+except OSError:
+    sys.stderr.write("Cannot open ORCA input file " + path)
+    sys.exit(2)
+if not os.access(path, os.W_OK):
+    sys.stderr.write("Cannot write to ORCA input file " + path + "!")
+    sys.exit(2)
 
-if ($opt_v) {
-  $revision = '$Revision: 1.0';
-  $revision =~ (s/\$//g);
-  print "$revision\n";
-  exit 0;
-}
-
-open(PARAMDICT, "<$opt_p") || die "parameter file does not exist!\n";
-while (<PARAMDICT>) {
-  $_ =~ s/\s*!.*$//;
-  if (/:/) {
-    my ($key, $value) = split(/:/, $_, 2);   # a Windows path holds a colon
-    $key =~ s/^\s*//;
-    $key =~ s/\s*$//;
-    $value =~ s/^\s*//;
-    $value =~ s/\s*$//;
-    $ParamDict{$key} = $value if ($key ne "");
-  }
-}
-close(PARAMDICT);
-
-my $numProcs = $ParamDict{'numProcs'};
-$numProcs = 1 if (!defined($numProcs) || $numProcs < 1);
-
-unless (open(INFILE, $ParamDict{'inputFile'})) {
-  die "Cannot open ORCA input file $ParamDict{'inputFile'}";
-}
-my @contents = <INFILE>;
-close(INFILE);
-
-if (!-w $ParamDict{'inputFile'}) {
-  die "Cannot write to ORCA input file $ParamDict{'inputFile'}!";
-}
-
-#  A serial launch removes the block an earlier parallel launch wrote into
-#  this same stored input; ORCA would otherwise still start N processes.
-my $palLine = ($numProcs > 1) ? "%pal nprocs $numProcs end\n" : "";
-my $replaced = ($numProcs <= 1);
-foreach my $line (@contents) {
-  if ($line =~ /^\s*%pal\b/i) {
-    $line = $palLine;
-    $replaced = 1;
-  }
-}
-
-unless (open(PPFILE, ">$ParamDict{'inputFile'}")) {
-  die "Cannot overwrite ORCA input file $ParamDict{'inputFile'}";
-}
-print PPFILE $palLine if (!$replaced);
-print PPFILE @contents;
-close(PPFILE);
-
-exit(0);
+# A serial launch removes the block an earlier parallel launch wrote into
+# this stored input; ORCA would otherwise still start N processes.
+pal_line = b"%pal nprocs " + raw_procs + b" end\n" if num_procs > 1 else b""
+replaced = num_procs <= 1
+for i, line in enumerate(input_text):
+    if re.search(r"^\s*%pal\b", line, re.ASCII | re.I):
+        contents[i] = pal_line
+        replaced = True
+try:
+    with open(path, "wb") as stream:
+        if not replaced:
+            stream.write(pal_line)
+        stream.writelines(contents)
+except OSError:
+    sys.stderr.write("Cannot overwrite ORCA input file " + path)
+    sys.exit(2)

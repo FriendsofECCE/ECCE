@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -30,80 +30,16 @@
 # of that difference, so the sign is taken from the two totals.
 #
 ################################################################################
-
-$| = 1;
-
-use constant KCAL_PER_HARTREE => 627.5094740631;
-
-my ($e, $temp, $zpe, $dE, $dH, $S, $gas, $sol, $eps, $solvname);
-my $inHessian = 0;
 # Correlated energies of a tensor contraction engine (TCE) job.  TCE puts
 # only the final total energy (TE) in the ecce_print trace, so the rest is
 # read here from lines such as
 #   CCSD(T) total energy / hartree    =       -76.209712462941212
 # An optimisation or numerical gradient prints them once per geometry; the
 # last one wins.
-my %tce;
-while (<STDIN>) {
-  if (/^\s*(CCSD\(T\)|CCSD\[T\]|CCSD|MBPT\(2\))\s+(total|correlation) energy \/ hartree\s+=\s+(-?\d+\.\d+)/) {
-    $tce{"$1 $2"} = $3;
-  }
-  $inHessian = 1 if (/NWChem Nuclear Hessian and Frequency Analysis/);
-  if ($inHessian && !defined($e)
-      && /^\s+Total [\w()\-\. ]*? energy\s+=\s+(-?\d+\.\d+)\s*$/) {
-    $e = $1;
-  }
-  if (/^\s*Temperature\s+=\s+(\d+\.\d+)K/) { $temp = $1; }
-  elsif (/Zero-Point correction to Energy\s+=.*\(\s*(-?\d+\.\d+)\s+au\)/) { $zpe = $1; }
-  elsif (/Thermal correction to Energy\s+=.*\(\s*(-?\d+\.\d+)\s+au\)/) { $dE = $1; }
-  elsif (/Thermal correction to Enthalpy\s+=.*\(\s*(-?\d+\.\d+)\s+au\)/) { $dH = $1; }
-  elsif (/^\s*Total Entropy\s+=\s+(-?\d+\.\d+)\s+cal\/mol-K/) { $S = $1; }
-  elsif (/^\s*dielectric constant -eps-\s+=\s+(\d+\.\d+)/) { $eps = $1; }
-  elsif (/^\s*solvname_long:\s+(\S.*?)\s*$/) { $solvname = $1; }
-  elsif (/^\s*gas phase energy\s+=\s+(-?\d+\.\d+)/) { $gas = $1; }
-  elsif (/^\s*sol phase energy\s+=\s+(-?\d+\.\d+)/) { $sol = $1; }
-}
-
-sub emit {
-  my ($key, $value, $units) = @_;
-  print "key: $key\n";
-  print "size:\n1\n";
-  print "values:\n$value\n";
-  print "units:\n$units\n";
-  print "END\n";
-}
-
-if (defined($e) && defined($dE) && defined($dH) && defined($S) && defined($temp)) {
-  my $ts = $S * $temp / 1000.0 / KCAL_PER_HARTREE;
-  &emit("EZEROPT", $zpe, "Hartree") if (defined($zpe));
-  &emit("ETHERM", sprintf("%.8f", $e + $dE), "Hartree");
-  &emit("ENTHALPY", sprintf("%.8f", $e + $dH), "Hartree");
-  &emit("ENTROPY", sprintf("%.8f", $ts), "Hartree");
-  &emit("EGIBBS", sprintf("%.8f", $e + $dH - $ts), "Hartree");
-  &emit("THERMOTEMP", $temp, "Kelvin");
-}
-if (defined($gas) && defined($sol)) {
-  &emit("ESOLV", sprintf("%.10f", $sol - $gas), "Hartree");
-}
-if (defined($eps)) {
-  my $text = "COSMO";
-  if (defined($solvname) && lc($solvname) ne "unknown") {
-    $text .= ", " . ucfirst(lc($solvname));
-  } else {
-    $text .= sprintf(", \xCE\xB5 = %.1f", $eps);
-  }
-  &emit("SOLVMODEL", $text, "NA");
-}
 # The keys the closed-shell ccsd module publishes through nwchem.emp2, plus
 # ECCSD; TCE's CCSD[T] is the ccsd module's CCSD+T(CCSD).  CORRELTN is the
 # CCSD correlation energy, as the ccsd module's "ccsd correlation energy".
-&emit("EMP2", $tce{"MBPT(2) total"}, "Hartree") if (defined($tce{"MBPT(2) total"}));
-&emit("ECCSD", $tce{"CCSD total"}, "Hartree") if (defined($tce{"CCSD total"}));
-&emit("ECCSDTPERT", $tce{"CCSD(T) total"}, "Hartree") if (defined($tce{"CCSD(T) total"}));
-&emit("ECCSDTPERT2", $tce{"CCSD[T] total"}, "Hartree") if (defined($tce{"CCSD[T] total"}));
-if (defined($tce{"CCSD correlation"})) {
-  &emit("CORRELTN", $tce{"CCSD correlation"}, "Hartree");
-} elsif (defined($tce{"MBPT(2) correlation"})) {
-  &emit("CORRELTN", $tce{"MBPT(2) correlation"}, "Hartree");
-}
-exit(0);
+
+from nwchem_parse import main
+
+main('thermo')

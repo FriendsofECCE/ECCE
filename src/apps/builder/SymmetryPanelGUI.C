@@ -149,7 +149,8 @@ void SymmetryPanelGUI::CreateControls()
     itemBoxSizer8->Add(itemTextCtrl10, 0, wxALIGN_CENTER_VERTICAL|wxALL, 2);
 
     ewxStaticText* itemStaticText11 = new ewxStaticText( itemPanel1, ID_STATIC_SYMM_THRESHOLD_UNIT, wxString::FromUTF8("Å"), wxDefaultPosition, wxDefaultSize, 0 );
-    itemStaticText11->SetFont(wxFont(8, wxSWISS, wxNORMAL, wxNORMAL, false, _T("Sans")));
+    itemStaticText11->SetFont(wxFont(wxFontInfo(8).Family(wxFONTFAMILY_SWISS)
+        .Style(wxFONTSTYLE_NORMAL).Weight(wxFONTWEIGHT_NORMAL).FaceName(_T("Sans"))));
     itemBoxSizer8->Add(itemStaticText11, 0, wxALIGN_BOTTOM|wxALL, 2);
 
     itemBoxSizer8->Add(1, 1, 1, wxALIGN_CENTER_VERTICAL|wxALL, 1);

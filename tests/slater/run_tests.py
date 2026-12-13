@@ -34,7 +34,7 @@ OUT = os.path.join(HERE, "testSlaterExpansion")
 #  is that ECCE's own importConfig accepts the text -- a reimplementation
 #  of that parser here would agree with itself and prove nothing.
 BUILD = os.environ.get("ECCE_TEST_BUILD", os.path.join(ROOT, "build-cmake"))
-LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+LIBS = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
         "ecceutil", "eccecomm", "eccecipc", "eccercmd"]
 
 

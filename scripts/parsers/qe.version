@@ -1,4 +1,4 @@
-#!/usr/bin/env perl
+#!/usr/bin/env python3
 ################################################################################
 #
 # Purpose:
@@ -20,26 +20,21 @@
 #
 ################################################################################
 
-$| = 1;
+import sys
+from qe_parse import configure_streams, search, scalar, remove
 
-($key, $runtype, $ucCategory, $theory) = @ARGV;
+configure_streams()
+key, runtype = (sys.argv[1:] + ["", ""])[:2]
 
-$_ = <STDIN>;
-exit(0) if (!defined($_));
-
-my $value;
-if (/Program\s+(PWSCF)\s+v\.(\S+)/) {
-  $value = "$1 $2";
-} elsif (/Program\s+(PWSCF)\b/) {
-  $value = $1;
-}
-exit(0) if (!defined($value));
-
-# A new run: drop frames stashed by an earlier parse of this directory.
-unlink("$key/qeStash.GEOMTRACE", "$key/qeStash.LATTICEVEC");
-
-print "key: VERSION\n";
-print "size:\n1\n";
-print "values:\n$value\n";
-print "END\n";
-exit(0);
+line = sys.stdin.buffer.readline()
+m = search(rb'Program\s+(PWSCF)\s+v\.(\S+)', line)
+if m:
+    value = m[1] + b" " + m[2]
+else:
+    m = search(rb'Program\s+(PWSCF)\b', line)
+    value = m[1] if m else None
+if value is not None:
+    # A new run: drop frames stashed by an earlier parse of this directory.
+    for name in ("GEOMTRACE", "LATTICEVEC"):
+        remove(key + "/qeStash." + name)
+    scalar("VERSION", value, None)

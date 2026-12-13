@@ -712,6 +712,12 @@ int main()
       "controlmaster no\ncontrolpath none\n"));
     check("empty output: no sharing", !OpenSshTransport::sharesConnection(""));
     check("case does not matter", OpenSshTransport::sharesConnection("ControlMaster Auto\n"));
+    check("CRLF (Windows ssh.exe): no sharing", !OpenSshTransport::sharesConnection(
+      "host x\r\ncontrolmaster false\r\nproxyusefdpass no\r\ncontrolpersist no\r\n"));
+    check("CRLF: ControlMaster auto still sharing",
+          OpenSshTransport::sharesConnection("controlmaster auto\r\n"));
+    check("CRLF: no proxy", !OpenSshTransport::proxiesConnection(
+      "host x\r\nproxyusefdpass no\r\n"));
 
     // The real ssh -G on private config files.
     string c1 = tmp + "/cfg_cm", c2 = tmp + "/cfg_plain", c3 = tmp + "/cfg_path",

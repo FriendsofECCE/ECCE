@@ -46,11 +46,9 @@ bool ForegroundCmd::execute()
 
   ChemColor *colors = sg->getColorNode();
   if (colors) {
-    colors->atomLabelColor.set1Value(0, red, green, blue);
-    colors->bondLabelColor.set1Value(0, red, green, blue);
-    // Residue labels are drawn in residueLabelColor[0], white by default:
-    // without this they vanish on a white background.
-    colors->residueLabelColor.set1Value(0, red, green, blue);
+    // Residue labels draw in residueLabelColor[0], white by default, and a
+    // style coloured by residue, charge etc. has its own colour node.
+    sg->setLabelColor(red, green, blue);
   }
 
   // Measures use this
@@ -66,9 +64,7 @@ void ForegroundCmd::undo()
   SGContainer * sg = dynamic_cast<SGContainer*>(getReceiver());
   ChemColor *colors = sg->getColorNode();
   if (colors) {
-    colors->atomLabelColor.set1Value(0, p_red, p_green, p_blue);
-    colors->bondLabelColor.set1Value(0, p_red, p_green, p_blue);
-    colors->residueLabelColor.set1Value(0, p_red, p_green, p_blue);
+    sg->setLabelColor(p_red, p_green, p_blue);
   }
 }
 

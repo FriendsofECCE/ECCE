@@ -378,7 +378,7 @@ def checkLinearGeneratorGroups(verbose):
                 deck = os.path.join(work, "deck")
                 shutil.copy(os.path.join(parsers, tpl), deck)
                 env = dict(os.environ, ECCE_HOME=ROOT)
-                subprocess.run(["perl", os.path.join(parsers, gen), "-n", "co",
+                subprocess.run(["python3" if gen == "ai.gauss16" else "perl", os.path.join(parsers, gen), "-n", "co",
                                 "-p", "-f", "-b", "-t", deck], cwd=work,
                                env=env, capture_output=True, text=True,
                                timeout=60)
@@ -445,7 +445,7 @@ def checkUseSymmetryRule(verbose):
                 deck = os.path.join(work, "deck")
                 shutil.copy(os.path.join(parsers, tpl), deck)
                 env = dict(os.environ, ECCE_HOME=ROOT)
-                subprocess.run(["perl", os.path.join(parsers, gen), "-n", "w",
+                subprocess.run(["python3" if gen in ("ai.orca", "ai.gauss16", "ai.nwchem") else "perl", os.path.join(parsers, gen), "-n", "w",
                                 "-p", "-f", "-b", "-t", deck], cwd=work,
                                env=env, capture_output=True, text=True,
                                timeout=60)
@@ -988,7 +988,7 @@ def checkShellRotation(verbose):
         print("  skipped: no build tree at %s (set ECCE_TEST_BUILD)" % build)
         return 0
 
-    libs = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+    libs = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
             "ecceutil", "eccecomm", "eccecipc", "eccercmd"]
     out = os.path.join(HERE, "testShellRotation")
     cmd = (["g++", "-O0", "-w", "-I", os.path.join(ROOT, "include"),
@@ -1036,7 +1036,7 @@ def checkFullOrbitalIrrep(verbose):
         print("  symops not built -- skipping the full-orbital-irrep oracle")
         return 0
 
-    libs = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+    libs = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
             "ecceutil", "eccecomm", "eccecipc", "eccercmd"]
     out = os.path.join(HERE, "testFullOrbitalIrrep")
     cmd = (["g++", "-O0", "-w", "-I", os.path.join(ROOT, "include"),
@@ -1123,7 +1123,7 @@ def checkSubgroupCrossCheck(verbose):
         print("  symops not built -- skipping the subgroup cross-check")
         return 0
 
-    libs = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+    libs = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
             "ecceutil", "eccecomm", "eccecipc", "eccercmd"]
     out = os.path.join(HERE, "testSubgroupCrossCheck")
     cmd = (["g++", "-O0", "-w", "-I", os.path.join(ROOT, "include"),
@@ -1191,7 +1191,7 @@ def checkDiatomicComposition(verbose):
         print("  symops not built -- skipping the diatomic composition check")
         return 0
 
-    libs = ["eccedsi", "eccexml", "eccetdat", "eccedav", "eccefaces",
+    libs = ["eccedsi", "eccexml", "eccetdat", "eccedock", "eccedav", "eccefaces",
             "ecceutil", "eccecomm", "eccecipc", "eccercmd"]
     out = os.path.join(HERE, "testDiatomicComposition")
     cmd = (["g++", "-O0", "-w", "-I", os.path.join(ROOT, "include"),

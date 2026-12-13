@@ -22,6 +22,7 @@ class Offer(object):
         self.contexts = collections.defaultdict(list)
         self.labels = set()
         self.sites = set()
+        self.samples = {}
 
     def add(self, choices, context, label, site):
         for choice in choices:
@@ -50,7 +51,7 @@ def collect(display, code, verbose=False):
     for category in code.categories():
         theory = code.firstTheoryOf(category)
         runtypes = code.runtypesOf(category) or ["Energy"]
-        jobs = [(code.theoryDialogPath, "theory", {})]
+        jobs = [(code.theoryDialogPath, "theory", {"runType": runtypes[0]})]
         if code.runtypeDialogPath:
             # EVERY runtype the .edml declares for this category, not just the
             # first. The runtype dialogs build entirely different controls per
@@ -113,6 +114,14 @@ def collect(display, code, verbose=False):
                 if not key:
                     continue
                 offer = offers.setdefault(key, Offer(key))
+                values = {}
+                for record in inv["widgets"]:
+                    live = record.get("live") or {}
+                    name = live.get("name") or record["args"].get("name")
+                    value = live.get("value", live.get("stringSelection"))
+                    if name and value is not None:
+                        values[name] = str(int(value)) if isinstance(value, bool) else str(value)
+                offer.samples[context] = values
                 offer.add(widget["choices"], context, widget["label"],
                           "%s:%s" % (_base(path), widget["line"]))
     return offers, failures, allNames, blanks

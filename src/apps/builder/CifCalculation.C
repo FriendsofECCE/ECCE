@@ -1,14 +1,19 @@
 #include <fstream>
   using std::ifstream;
   using std::ofstream;
+#include <sstream>
 
 #include <wx/link.h>
+#include <wx/log.h>
 
 #include "util/SFile.H"
 #include "util/STLUtil.H"
 #include "util/TempStorage.H"
 
 #include "tdat/Fragment.H"
+#include "tdat/MmcifIO.H"
+
+#include "wxgui/WxPDBPrompt.H"
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/Resource.H"
@@ -87,8 +92,29 @@ bool CifCalculation::getFragment(Fragment &frag)
   }
   ifstream is(file->path().c_str());
 
-  ret = frag.restoreCIF(is, true);
-  
+  //  A PDBx/mmCIF is read as PDB records, so it has models, alternate
+  //  locations and chains to choose from, exactly as the PDB of the same
+  //  entry does; without the question every alternate-conformation atom is
+  //  dropped without a word (#1415).
+  p_mmcif = MmcifIO::isMmcif(is);
+  ret = true;
+  int model = 1;
+  string altLoc = " ", chain = " ";
+  if (p_mmcif) {
+    wxLogWarning("This is a PDBx/mmCIF file, which ECCE reads but cannot write "
+                 "back, so Save asks for a new file name; the original file is "
+                 "not changed.");
+    std::ostringstream pdb;
+    string why;
+    if (MmcifIO::toPdb(is, pdb, why)) {
+      std::istringstream records(pdb.str());
+      ret = WxPDBPrompt::askIfNeeded(NULL, records, model, altLoc, chain);
+    }
+    is.clear();
+    is.seekg(0, std::ios::beg);
+  }
+  if (ret) ret = frag.restoreCIF(is, true, model, altLoc, chain);
+
   // cleanup
   is.close();
   file->remove();
@@ -107,6 +133,13 @@ EcceURL CifCalculation::getURL() const
 bool CifCalculation::isReadOnly() const
 {
   return false;
+}
+
+
+//  Save over the file only when ECCE can write the format it was read from.
+bool CifCalculation::canSaveInPlace() const
+{
+  return !p_mmcif;
 }
 
 

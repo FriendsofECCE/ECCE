@@ -23,6 +23,7 @@ class TensorCmd : public AddVectorCmd
 
       /* Override to handle the case of displaying no vectors. */
       virtual bool execute();
+      bool changesStructure() const override { return false; }
 
       // CmdAddVector methods
       virtual bool getDisplacements(vector<double*>& displacements,
