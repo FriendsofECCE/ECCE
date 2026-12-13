@@ -8,7 +8,6 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import apps          # noqa: E402
 import fixture       # noqa: E402
 import builder_import_pdb_test as bip   # noqa: E402
 
@@ -53,9 +52,10 @@ def main():
     if not os.path.exists(PDB):
         print("SKIP: no 1iep.pdb fixture")
         return 77
-    with apps.display() as display:
-        log = bip.run(display, SCRIPT, "builder-addh-elements")
-    return 1 if problemsIn(log) else 0
+    #  Borrow the import test's launcher (services, isolation, -pipe login)
+    #  for this one script, rather than paying for all three of its cases.
+    bip.CASES = [(SCRIPT, "builder-addh-elements", problemsIn)]
+    return bip.main()
 
 
 if __name__ == "__main__":
