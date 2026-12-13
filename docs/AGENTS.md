@@ -313,6 +313,11 @@ retains both runs for byte comparison. `--record --stage C --golden FILE`
 regenerates one stage from the frozen Perl, and also checks the Python;
 recording fails if any case differs or the Perl blob changed.
 No calculation or job is launched. The frozen Perl is the test oracle only.
+The job scripts gensub writes need no Perl on the compute host: the ORCA IRC
+end-point step is Python 3 (`ecce_ircend.py`, standard library only) and the
+`%pal` strip is `grep`. Where that text differs from the Perl-era goldens,
+`DIVERGENCES` in the test declares it; `tests/parsers/ircend_parity_test.py`
+runs the step against its Perl original `tests/parsers/ircend.original.pl`.
 
 ## Reading final periodic stress
 

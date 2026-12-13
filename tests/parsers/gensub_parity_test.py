@@ -5,6 +5,7 @@
 JSON using the frozen original Perl; it never learns from the Python.
 """
 import argparse
+import ast
 from concurrent.futures import ProcessPoolExecutor
 import base64
 import json
@@ -32,7 +33,23 @@ CODES = ('Gaussian-98', 'Gaussian-16', 'Gaussian-09', 'Gaussian-03',
 # anything fails the run, so a reverted improvement cannot leave a stale rule.
 # Each entry names the stage whose generators carry it, so running one stage
 # does not report the other stages' entries as unmatched.
+def gensub_constant(name):
+    for node in ast.parse((REPO/'scripts/gensub').read_text(encoding='latin-1')).body:
+        if isinstance(node, ast.Assign) and node.targets[0].id == name:
+            return ast.literal_eval(node.value).encode('latin-1')
+    raise RuntimeError(name+' not found in gensub')
+
+
 DIVERGENCES = (
+    # #868: the job script no longer needs Perl on the compute host. The IRC
+    # end-point step is Python 3 (tests/parsers/ircend_parity_test.py compares
+    # it with the Perl original) and %pal is stripped with grep.
+    ('A', b"cat > ecce_ircend.pl <<'ECCE_PERL_END'\n"+(ORACLE.parent/'ircend.original.pl').read_bytes()+b'ECCE_PERL_END\n',
+          b"cat > ecce_ircend.py <<'ECCE_PY_END'\n"+gensub_constant('IRC_PY')+b'ECCE_PY_END\n'),
+    ('A', b'&& perl ecce_ircend.pl', b'&& python3 ecce_ircend.py'),
+    ('A', b'rm -f ecce_ircend.pl', b'rm -f ecce_ircend.py'),
+    ('A', b"perl -i -ne 'print unless /^\\s*%pal\\b/i' input.inp\n",
+          b"grep -viE '^[[:space:]]*%pal([^[:alnum:]_]|$)' input.inp > input.inp.nopal; mv input.inp.nopal input.inp\n"),
     # #1398: the marker has to start a line even when Vina's output was cut off
     # mid-line, or the importer loses the whole config block.
     ('B', b'echo ECCE-VINA-CONFIG >> ', b"printf '\\nECCE-VINA-CONFIG\\n' >> "),
