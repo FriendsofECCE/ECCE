@@ -2579,3 +2579,13 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 `ECCE_AUFBAU_ONLY=<atom>` in `tests/apps/modiagram_aufbau_test.py` now
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.
+
+## The Vina scripts are Python (#868)
+
+`scripts/parsers/ai.vina`, `dock.poses` and `vina.launchpp` are Python 3
+(stdlib only, element table from `pertab.py`); nothing in the docking path
+needs Perl at runtime.  `ai.vina` is built on `ai_common.Generator` like the
+other input generators.  Parity with the Perl they replace is held by
+`parsers_ai_inputs` (24 `vina/*` cases: every deck, side file, stdout, stderr
+and exit code) and `parsers_vina_port` (17 cases for the two helpers, run
+against the originals kept in `tests/parsers/perl/` whenever perl is there).

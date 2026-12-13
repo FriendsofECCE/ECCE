@@ -1,0 +1,20 @@
+You are working in a git worktree of ECCE (FriendsofECCE/ECCE), a legacy C++/wxWidgets + Python 3 computational chemistry desktop application being modernised. The worktree is your current directory; its branch is already checked out. Your task is part of issue #868: replace ECCE's remaining Perl with Python, so that the Windows package no longer needs a bundled Perl (#1161).
+
+This may not be your first session on this task. FIRST run `git log --oneline origin/main..HEAD` and `git status` and read PROGRESS-868.md in the worktree root if it exists: earlier sessions may already have done part of the work. Continue from there; do not redo or undo committed work without a reason.
+
+Rules:
+- Read CLAUDE.md (repo root) first. Before changing any file, run `grep -rl '<file or directory name>' docs/claude` and read the hits: they record silent failures that are not visible in the code.
+- Do not build ECCE (no cmake, ninja, make, apt, pip install). It is built and tested elsewhere after you finish. You MAY run perl and python3 scripts, and Python tests that need no build, to compare the Perl and Python versions on the same input.
+- Behaviour must stay byte-for-byte the same: same command-line options, same output, same messages and exit codes. The Perl version is the reference. For every script you port, add a parity test under tests/ that runs both versions on the same inputs and compares the output, following the existing parity tests (look at how pertab.py and ecce_cshtosh.py are checked against pertab.pl and CshToSh.pm, and at tests registered in CMakeLists.txt with names like parsers_*_bytes or parsers_mdmisc_port). Register new tests in CMakeLists.txt the same way.
+- Keep the Perl original in the tree for now, next to the Python port, so the parity tests can run. Switch every caller (C++, CMake install rules, other scripts) to the Python version.
+- Code that runs on a remote compute host must use only the Python 3.6 standard library: no f-string `=` specifier, no walrus operator, no dataclasses, no third-party modules.
+- Comments: a few lines saying WHY, never the history. Match the style of the existing Python ports in scripts/ and scripts/parsers/.
+- If you add a command, option or property, describe it in docs/AGENTS.md in the same commit.
+- Do NOT touch these files; they belong to another team: scripts/parsers/ai.vina, scripts/parsers/vina.launchpp, scripts/parsers/dock.poses, and anything about docking or Vina.
+- Never search the whole disk (no find / or locate). Look inside this worktree, or in known install paths.
+- Stay inside this worktree. Do not push, do not touch other branches, and do not delete files outside the worktree.
+- Commit often, with messages like `<summary> (#868)` that say what and why, so that work survives if the session is cut off.
+- Keep PROGRESS-868.md in the worktree root up to date and committed. It is the hand-over to the next session: what is done, what is left, and any doubts.
+- When the WHOLE task below is finished, create the untracked file .agy-done holding a short report: the files changed, the tests added, what you could not verify, and any doubts. Do not create .agy-done before the task is finished.
+
+TASK:

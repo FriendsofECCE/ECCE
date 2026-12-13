@@ -1,0 +1,85 @@
+You are reviewing a branch of ECCE (FriendsofECCE/ECCE), a legacy C++/wxWidgets + Python 3 computational chemistry desktop application being modernised. Your current directory is a git worktree with the branch checked out (detached). REVIEW ONLY: do not edit, create or delete any file, do not commit, do not push, do not build.
+
+Steps:
+1. Read CLAUDE.md (repo root).
+2. Run `git diff $(git merge-base HEAD origin/main) HEAD` and `git log --oneline $(git merge-base HEAD origin/main)..HEAD` to see the change.
+3. For every changed file, run `grep -rl '<file or directory name>' docs/claude` and read the hits: they record silent failures not visible in the code.
+4. Read the surrounding code of each change, and its callers, to check it.
+
+Report only your top 5 to 10 findings, ranked by severity (most severe first), not everything. For each: file:line, what is wrong, a concrete scenario (input/state -> wrong result), and severity (bug / risk / nit). Look for: correctness bugs, missed callers or sibling code that needs the same change, tests that would pass without the fix (vacuous assertions), stale docs (help pages, docs/AGENTS.md), comments that tell history instead of why, and breaks of the central-server deployment mode. Say explicitly if you found nothing serious. Do not pad the list; uncertain findings are fine if marked as uncertain.
+
+BRANCH UNDER REVIEW:
+wip/1432-polyhedra, THIRD ROUND after the fixes in ca90e442c (issue #1432: coordination polyhedra). The second round's findings are below. Check each is really fixed, and look for new problems the fixes introduced: the exact-arithmetic hull (__int128 orientation on snapped coordinates, portability to MSVC/clang/32-bit), splitting non-convex merged faces, the nearest-first image search with early stop, the remapping of DELAYED_ADD to SCREEN_DOOR while polyhedra are shown, and the rebuild of every scene graph on a settings change.
+
+SECOND-ROUND FINDINGS:
+Periodic-image enumeration can exhaust memory before enforcing its ligand limit, and resetting defaults leaves other tabs displaying stale polyhedra. GUI tests were not run because no build tree was available.
+
+Full review comments:
+
+- [P2] Stop image enumeration as soon as the shell is oversized — /home/andy/cx/rev-90/src/viz/nodes/CoordPolyhedra.C:294-300
+  For a small periodic cell, the ligand limit does not bound these inner loops: it is checked only after every image of one atom has been collected. A one-atom cubic 0.01 Å cell with the accepted `Ti=10` cutoff produces 8,012,006,001 iterations and over 24 GB of point storage, freezing or exhausting memory before reporting `oversized`. Exit all image loops upon finding the 25th ligand, consistent with the shell limit in [docs/AGENTS.md:79–81](docs/AGENTS.md#L79-L81).
+
+- [P2] Broadcast polyhedra changes when resetting display defaults — /home/andy/cx/rev-90/src/apps/builder/SurfaceStyle.C:208-210
+  With polyhedra visible in two tabs, Reset to defaults changes the global settings but never publishes `PolyhedraChanged`. The reset callbacks rebuild only the initiating Builder, leaving the other tab's existing polyhedra visible despite the global setting being off. Publish the same notification used by ordinary polyhedra edits so every tab rebuilds and updates its transparency state, as required by [docs/AGENTS.md:83–84](docs/AGENTS.md#L83-L84).
+=====AGY
+### Review of `wip/1432-polyhedra` — Second Round (`be7fd754f`)
+
+**First-round findings check:** The round-1 fixes landed for read-only `polyhedra info`, `MAX_LIGANDS` bounding, `buildtree` failure-on-missing, `TwoDMoveCmd` / `loadAtomColors` / `touchLattice` / selection undo-redo refreshes, startup transparency, `pbc center` null-lattice guard, `nan` cut-off rejection, thumbnail exclusion, and `docs/AGENTS.md`. However, the new incremental hull, transparency override, and cross-tab sync still have several real bugs below. Central-server deployment mode, Coin node ownership, and source comments are clean.
+
+---
+
+#### 1. `[bug]` Incremental `ConvexHull::triangulate` produces non-manifold, inverted-face hulls on rotated/6-decimal crystal shells with coplanar points
+- **Where:** [ConvexHull.C:99-112](file:///home/andy/agy/rev-1432/src/util/chemutil/ConvexHull.C#L99-L112), [ConvexHull.C:169-172](file:///home/andy/agy/rev-1432/src/util/chemutil/ConvexHull.C#L169-L172)
+- **What is wrong:** `triangulate()` marks triangles visible independently via `dot(t[f].n, p[q]) - t[f].d > eps` (`eps = 1e-9 * scale`) without checking that the visible patch is a topological disk or that new triangles are non-degenerate/outward-facing, and silently collapses colliding directed edges in `std::set edges`. When a coplanar face-centre or edge-midpoint lies `~1e-6` Å (standard CIF/XYZ precision) or `~1e-9` Å off an already triangulated flat face, one triangle of the face can be visible while its coplanar partner is not, creating an inverted triangle and duplicate directed edges (which then silently overwrite each other in `owner[{a,b}]`).
+- **Concrete scenario:** Take the 14-ligand shell of SrTiO₃ at `Ti=3.5` Å (6 O face-centres at `(±1.9525, 0, 0)` + 8 Sr cube corners at `(±1.9525, ±1.9525, ±1.9525)`, `14 <= MAX_LIGANDS`), rotate it to a non-axis-aligned orientation, and round to 6 decimals (standard CIF/QM precision). `ConvexHull::faces()` returns a corrupted non-manifold hull (`F=11` with `10` non-manifold edges; on shuffled 6-decimal 14/20-point cube shells it fails in up to 7/200 rotations, and at `1e-9` perturbation in 85/200 20-point shells and 2/200 cuboctahedra). [convexhull_test.C:126-157](file:///home/andy/agy/rev-1432/tests/util/convexhull_test.C#L126-L157) only tests exact axis-aligned shells and `0.01–0.04` Å jitter, so it misses this regime.
+
+---
+
+#### 2. `[bug]` Leaving the MO or Polarizability/Multipole panel switches the viewer to `DELAYED_ADD`, making polyhedra vanish on white backgrounds
+- **Where:** [MoPanel.C:2803-2808](file:///home/andy/agy/rev-1432/src/apps/builder/MoPanel.C#L2803-L2808), [QuadPolePanel.C:324-330](file:///home/andy/agy/rev-1432/src/apps/builder/QuadPolePanel.C#L324-L330), [SoWxRenderArea.C:660-681](file:///home/andy/agy/rev-1432/src/inv/wxinv/SoWxRenderArea.C#L660-L681)
+- **What is wrong:** `MoPanel::loseFocus()` and `QuadPolePanel::loseFocus()` call `setTransparencyType(SoGLRenderAction::DELAYED_ADD)`. `SoWxRenderArea::applyTransparency()` only intercepts `p_requestedTransp == SoGLRenderAction::SCREEN_DOOR`, so `DELAYED_ADD` (additive blending, `GL_SRC_ALPHA, GL_ONE`) passes straight through even while `p_blendNoStipple == true` (polyhedra enabled).
+- **Concrete scenario:** Enable Coordination polyhedra in a Viewer with a white background (the default after Display Settings > Reset). Open Molecular Orbitals (or Polarizability/Multipole), then switch to another property panel, close the MO panel, or switch calculations (`Builder::setContext()` calls `setFocus(false)` on all viz panels at [Builder.C:1854](file:///home/andy/agy/rev-1432/src/apps/builder/Builder.C#L1854)). Additive blending turns every semi-transparent polyhedron face invisible against white (leaving only thin dark edges), or washed-out/glowing on dark backgrounds, until the user edits polyhedra settings again.
+
+---
+
+#### 3. `[bug]` `DisplayPanel::applyReset()` does not publish `PolyhedraChanged`, leaving other tabs stale and `setBlendInsteadOfStipple(true)` stuck on
+- **Where:** [DisplayPanel.C:455-461](file:///home/andy/agy/rev-1432/src/apps/builder/DisplayPanel.C#L455-L461), [BuilderDisplayHooks.C:89-92](file:///home/andy/agy/rev-1432/src/apps/builder/BuilderDisplayHooks.C#L89-L92), [BuilderDisplayHooks.C:120-136](file:///home/andy/agy/rev-1432/src/apps/builder/BuilderDisplayHooks.C#L120-L136)
+- **What is wrong:** `applyReset()` calls `SurfaceStyle::reset()` (which turns `g_settings.show` off and clears `Display/Polyhedra*`), then updates only the calling Builder via `resetAll()` and `surfaces()` — it never calls `p_h.polyhedraChanged()`.
+- **Concrete scenario:** With two Builder/Viewer tabs A and B open and polyhedra ON (`centres = Si`), click **Reset to defaults** (or run `display reset`) in Tab A. Tab B never receives `PolyhedraChanged`, so it keeps drawing its old polyhedra and keeps its Display panel checked ON with `Si` (contradicting [viewer-panels.md:198-199](file:///home/andy/agy/rev-1432/help/src/viewer-panels.md#L198-L199)). Worse, neither Tab A nor Tab B calls `applyPolyhedraTransparency()`, so `p_blendNoStipple` stays `true`; subsequently viewing MO lobes on software GL or with Quick Transparency enabled uses `SORTED_OBJECT_BLEND` (50–55% wrong lobe order per [coin-sorted-layers-blend-is-the-default-lobe-transparency.md](file:///home/andy/agy/rev-1432/docs/claude/wx-viewer/coin-sorted-layers-blend-is-the-default-lobe-transparency.md)) instead of `SCREEN_DOOR`.
+
+---
+
+#### 4. `[bug]` Merged hull faces can be strongly concave while `CoordPolyhedra` marks them `SoShapeHints::CONVEX`
+- **Where:** [ConvexHull.C:186-220](file:///home/andy/agy/rev-1432/src/util/chemutil/ConvexHull.C#L186-L220), [CoordPolyhedra.C:256](file:///home/andy/agy/rev-1432/src/viz/nodes/CoordPolyhedra.C#L256)
+- **What is wrong:** `ConvexHull::faces()` merges any neighbouring triangle with `dot(g.n, s.n) > 0.9` (~25.8°) whose vertices lie within `tol` (0.02 Å) of the seed's plane, and emits the raw boundary `loop` without checking polygon convexity. Merging across a short/obtuse edge can produce a reflex-angle (concave) polygon, which `CoordPolyhedra` submits to Coin with `hints->faceType = SoShapeHints::CONVEX` (disabling concave tessellation so OpenGL/Coin triangle-fans from vertex 0, folding over the notch).
+- **Concrete scenario:** On 1000 random slightly non-spherical 8–24 vertex coordination shells (`r = 2.0 ± 0.05` Å), 37 merged faces are concave — for instance a 4-vertex boomerang quad (`pts = [(0.8604,1.7452,-0.6161), (-0.6771,1.2165,-1.3759), (-0.5604,1.1780,-1.5280), (-1.2396,1.3241,-0.7498)]`) with a reflex turn (`sin = -0.991`, >260° interior angle) at vertex 1, causing an overlapping/inverted triangle fan under `CONVEX`.
+
+---
+
+#### 5. `[bug]` Switching back to an already-loaded calculation in the same Builder (`Builder::setContext`) displays stale polyhedra
+- **Where:** [BuilderDisplayHooks.C:120-125](file:///home/andy/agy/rev-1432/src/apps/builder/BuilderDisplayHooks.C#L120-L125), [Builder.C:1889-1895](file:///home/andy/agy/rev-1432/src/apps/builder/Builder.C#L1889-L1895)
+- **What is wrong:** `Builder::polyhedraSettingsChanged()` only rebuilds the active scene graph (`getSG()->updatePolyhedra()`), unlike `SGContainerManager::loadAtomColors()` ([SGContainerManager.C:178-184](file:///home/andy/agy/rev-1432/src/wxviz/viewer/SGContainerManager.C#L178-L184)), which iterates over every `SGContainer` in `p_sgMgr`. Switching back to an already-opened context in `Builder::setContext()` (`newContext == false && !force`) calls `p_sgMgr->setSceneGraph(url)` without calling `updatePolyhedra()`.
+- **Concrete scenario:** Open Structure A and Structure B in the same Builder (via Context panel/history). While viewing B, toggle Coordination polyhedra ON (or change Centres, or turn them OFF), then switch back to A. Structure A still shows its pre-change polyhedra state (none if turned ON while viewing B, or old polyhedra if turned OFF).
+
+---
+
+#### 6. `[bug]` `DisplayPanel::syncPolyhedra()` clobbers red invalid cut-off text on focus-out and never clears red foreground colour
+- **Where:** [DisplayPanel.C:426-453](file:///home/andy/agy/rev-1432/src/apps/builder/DisplayPanel.C#L426-L453)
+- **What is wrong:** When `p_polyCutoffs` contains malformed input, `applyPolyhedra()` sets `*wxRED` foreground colour, retains `stored`, and publishes `PolyhedraChanged`, which synchronously invokes `syncPolyhedra()`. On `wxEVT_KILL_FOCUS`, `wxWindow::FindFocus()` is no longer `p_polyCutoffs`, so `syncPolyhedra()` immediately overwrites the malformed text with `stored` — defeating [viewer-panels.md:185](file:///home/andy/agy/rev-1432/help/src/viewer-panels.md#L185) ("An entry that cannot be read turns red and is not used") — and `syncPolyhedra()` never resets `SetForegroundColour(wxNullColour)`.
+- **Concrete scenario:** Type `Ti=abc` into **Cut-offs (Å)** and click elsewhere (or press Enter and then click **Reset to defaults** / move the mouse across the panel / change cut-offs from another tab). The text box is replaced with the valid stored cut-offs (or blank) while remaining stuck in red text until a valid edit is later committed in that field.
+
+---
+
+#### 7. `[bug]` `polyhedra_test.py --png` shoots `srtio3-tisr` with `Ti=10` still active, omitting all Ti octahedra
+- **Where:** [polyhedra_test.py:301-306](file:///home/andy/agy/rev-1432/tests/apps/polyhedra_test.py#L301-L306)
+- **What is wrong:** `be7fd754f` inserted `polyhedra cutoffs Ti=10` and `polyhedra cutoffs Ti=nan` (rejected, leaving `Ti=10`) immediately before the `--png` branch `polyhedra centres Ti Sr` + `shot srtio3-tisr`. That overwrote the earlier `Sr=3.0` and left `Ti=10` in force.
+- **Concrete scenario:** Running `tests/apps/polyhedra_test.py --build build-cmake --png /tmp/out --case srtio3` photographs `srtio3-tisr.png` with Ti skipped as oversized (`> 24` ligands) and Sr using its default cut-off rather than `Sr=3.0`, so zero Ti octahedra appear in the combined Ti+Sr picture.
+
+---
+
+#### 8. `[nit]` `range[k] = floor(cut / height[k] + 0.5)` can miss an exact-cutoff image by 1 ULP on rotated cells
+- **Where:** [CoordPolyhedra.C:284](file:///home/andy/agy/rev-1432/src/viz/nodes/CoordPolyhedra.C#L284)
+- **What is wrong:** If `height[k]` computed from `|rvol| / sqrt(...)` rounds up by 1 ULP on a rotated/non-orthogonal cell while the image distance `dd` rounds to `<= cut`, `cut / height[k] + 0.5` falls just below an integer (e.g. `1.9999999999999998`) and `std::floor` drops `range[k]` by 1.
+- **Concrete scenario:** A rotated cubic cell with `a = 2.0` Å, an atom at fractional `-0.5`, and `cut = 3.0` Å (`cut/height = 1.5`) yields `range[k] = 1` instead of `2` in 49/100 arbitrary orientations, skipping the `+2` image at distance `3.0` Å. Adding a small epsilon (e.g. `floor(cut / height[k] + 0.5 + 1e-9)` or `ceil(cut / height[k] + 0.5)`) avoids the boundary drop.
+
+Gemini Models	Weekly Limit Remaining	9%	2026-12-13T09:41:13Z
