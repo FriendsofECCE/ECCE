@@ -2230,7 +2230,7 @@ void EnsemblePropertyPanel::updateRefNote()
     lines.push_back(std::make_pair(
         pose + std::to_string(r.shown.size()) + " of " + std::to_string(r.total) +
         " labelled",
-        "Receptor residues with a ligand heavy atom within 4.5 A; the most "
+        "Receptor residues with a ligand heavy atom within 4.5 Å; the most "
         "contacting " + std::to_string(ResidueContacts::kMax) + " are labelled."));
     lines.push_back(std::make_pair(
         string("Marks: * hydrogen bond, + salt bridge, ? not judged"),
@@ -2279,8 +2279,8 @@ void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
     const int rank = (int)p_table->GetItemData(row);
     if (col == p_rmsdCol) tip = rmsdTip(rank);
     else if (col == p_contactCol)
-      tip = "Receptor residues with a ligand heavy atom within 4.5 A, most contacts first, at most " +
-            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 A of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " +
+      tip = "Receptor residues with a ligand heavy atom within 4.5 Å, most contacts first, at most " +
+            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 Å of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " +
             contactStatus(rank) + "\n" + contactCell(rank);
   }
   over->SetToolTip(wxString::FromUTF8(tip.c_str()));

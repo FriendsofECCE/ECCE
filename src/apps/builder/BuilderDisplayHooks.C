@@ -111,6 +111,34 @@ void Builder::createDisplayPanel()
                        wxITEM_NORMAL);
   Bind(wxEVT_MENU, [this](wxCommandEvent&) { showDisplayPanel(); },
        ID_DISPLAY_SETTINGS);
+
+  // Polyhedra are a way of drawing the structure, so Render > Style offers
+  // them too, not only the Display Settings section.
+  wxMenuItem *styleItem = p_renderMenu->FindItem(ViewerEvtHandler::ID_STYLE);
+  if (wxMenu *style = styleItem ? styleItem->GetSubMenu() : 0) {
+    const wxWindowID idShow = wxWindow::NewControlId();
+    const wxWindowID idSettings = wxWindow::NewControlId();
+    style->AppendSeparator();
+    style->AppendCheckItem(idShow, _("Coordination Polyhedra"),
+        _("Draw the convex hull of the atoms around each centre atom"));
+    style->Append(idSettings, _("Coordination Polyhedra Settings..."),
+        _("Centres and cut-offs, in Display Settings"));
+    Bind(wxEVT_MENU, [](wxCommandEvent& e) {
+      bool show;
+      std::string centres, cutoffs;
+      SurfaceStyle::polyhedra(show, centres, cutoffs);
+      SurfaceStyle::setPolyhedra(!show, centres, cutoffs);
+      ecce::EventDispatcher::getDispatcher().publish(
+          ecce::Event("PolyhedraChanged", "valid"));
+    }, idShow);
+    Bind(wxEVT_UPDATE_UI, [](wxUpdateUIEvent& e) {
+      e.Check(CoordPolyhedra::settings().show);
+    }, idShow);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) {
+      showDisplayPanel();
+      p_displayPanel->showPolyhedra();
+    }, idSettings);
+  }
 }
 
 void Builder::refreshSelectionPolyhedra()

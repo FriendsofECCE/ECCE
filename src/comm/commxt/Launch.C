@@ -43,6 +43,7 @@
 #include "util/EcceMap.H"
 #include "util/TDateTime.H"
 #include "util/STLUtil.H"
+#include "util/StringConverter.H"
 #include "util/ETimer.H"
 #include "util/ResourceUtils.H"
 
@@ -102,6 +103,11 @@ const LaunchData Launch::p_opData[] = {
   // Remote login first to catch problems there right away
   {  "Verifying remote login...",
      (launchOperation)&Launch::validateRemoteLogin},
+
+  // Before the deck is made: a missing program is then said plainly, ahead of
+  // whatever gensub reports about it (#1422).
+  {  "Looking for the program on the machine...",
+     (launchOperation)&Launch::validateCodeProgram},
 
   // Local operations
   {  "Validating local directory...",
@@ -1494,6 +1500,87 @@ string Launch::cp2kCopyBackPatterns(const string& deck)
 bool Launch::validateRemotePerl(void)
 {
   return (checkRemoteCmd("perl -v", "perl not found on remote machine."));
+}
+
+
+//  A job submitted to a machine where the code is not installed is accepted
+//  by the queue and fails there, with nothing said before the submit (#1422).
+//  The program registered for this machine is therefore looked for on it.
+//  Warn, never block: a site may provide the program another way (an ECCE_*
+//  override in the machine's environment), and the user decides.
+bool Launch::validateCodeProgram(void)
+{
+  if (p_cache == 0 || p_cache->reparse)
+    return true;
+  const string code = p_cache->codeName;
+  const string machine = p_cache->machineName;
+  if (code.empty() || machine.empty())
+    return true;
+  //  ECCE's own program travels with ECCE.
+  if (RefMachine::bundledCode(code, machine))
+    return true;
+
+  //  A module puts the program on the machine only when the job script loads
+  //  it, so there is nothing to look for now.
+  string lcode;
+  (void)StringConverter::toLower(code, lcode);
+  const map<string,string> cfg = RefMachine::config(machine);
+  if (cfg.find(lcode + "modules") != cfg.end())
+    return true;
+
+  RefMachine *rm = RefMachine::refLookup(machine);
+  const string path = rm == 0 ? string() :
+      RefMachine::exePath(code, machine, rm->vendor(), rm->model());
+  const string where = "Tools > Register Machines, Codes tab.";
+
+  if (path.empty()) {
+    //  The machine entry lists the code but names no program for it.
+    const string w = code + " has no program registered for " + machine +
+        ". The job will fail there unless the machine's own setup provides "
+        "the program. Set its path in " + where;
+    p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+    return true;
+  }
+
+  const string notChecked = "Could not look for " + code + " on " + machine + ".";
+  if (p_connection == (RCommand*)0 || !p_connection->isOpen()) {
+    p_infoMessage = notChecked;
+    return true;
+  }
+
+  //  A Windows path (C:\G16W\g16.exe) is not a path to the sh that runs the
+  //  job script; gensub translates it there, so it is left alone here.
+  if (path.find('\\') != string::npos ||
+      (path.size() > 1 && path[1] == ':'))
+    return true;
+
+  //  A path with no directory is a program name the machine's PATH resolves;
+  //  the file is never run, only looked for, so a program of the same name
+  //  elsewhere is not started.
+  const string quoted = RCommand::quotePath(path);
+  const string cmd =
+      "p=" + quoted + "; "
+      "case \"$p\" in */*) [ -x \"$p\" ] && echo ECCE-PROG-OK || "
+      "echo ECCE-PROG-MISSING ;; "
+      "*) command -v \"$p\" >/dev/null 2>&1 && echo ECCE-PROG-OK || "
+      "echo ECCE-PROG-MISSING ;; esac";
+
+  string output;
+  if (!p_connection->execout(cmd, output, "", 30)) {
+    p_infoMessage = notChecked;
+    return true;
+  }
+  if (output.find("ECCE-PROG-MISSING") == string::npos) {
+    if (output.find("ECCE-PROG-OK") == string::npos)
+      p_infoMessage = notChecked;
+    return true;
+  }
+
+  const string w = code + " was not found at " + path + " on " + machine +
+      ". The job will fail there unless the machine's own setup provides the "
+      "program. Check the path in " + where;
+  p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+  return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
