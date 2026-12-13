@@ -10,7 +10,9 @@ parses them). The parsed properties are then deleted from the data folder, and
 the Organizer hook `reparseoutputs URL...` -- what the menu item calls -- runs
 the job store over the stored outputs. The properties must come back, and the
 run-state, start/completion-date and status-reason metadata must be exactly
-what they were before.
+what they were before. The ORCA one also loses its theory and basis set first,
+as an import from before #898 left such outputs; the re-parse restores them
+(#1436).
 
 Same installed tree, isolation and services as run_tests.py (ECCE_TEST_HOME,
 ECCE_TEST_WRAPPERS). Exit 77 (skip) without an install or Xvfb.
@@ -103,6 +105,25 @@ def run(display, data, work):
             return fail("setup", "the import of %s stored no properties" % calc)
         shutil.rmtree(os.path.join(calc, "Props"))
         os.makedirs(os.path.join(calc, "Props"))
+    # The ORCA one as an import from before #898 left it: no theory, no
+    # basis set and no setup file (#1436). The re-parse must restore them.
+    orca = [c for c in calcs if os.path.basename(c).startswith("h2o_sym")]
+    if not orca:
+        return fail("setup", "no ORCA calculation among %s" % calcs)
+    orca = orca[0]
+    setup = {}
+    for name in ("BasisSet.ecce_basisset", "SetupParams"):
+        path = os.path.join(orca, "Parameters", name)
+        setup[name] = os.path.exists(path)
+        if setup[name]:
+            os.remove(path)
+    if not setup["BasisSet.ecce_basisset"]:
+        return fail("setup", "the ORCA import stored no basis set")
+    meta = os.path.join(orca, ".ecce-meta")
+    lines = open(meta, errors="replace").read().splitlines(True)
+    theory = [l for l in lines if "ecce:theory\t" in l]
+    with open(meta, "w") as handle:
+        handle.writelines(l for l in lines if l not in theory)
 
     second = os.path.join(work, "reparse.commands")
     with open(second, "w") as handle:
@@ -136,6 +157,14 @@ def run(display, data, work):
         else:
             print("ok    %s: %d properties, state and dates unchanged"
                   % (name, len(got)))
+    for name, had in setup.items():
+        if had and not os.path.exists(os.path.join(orca, "Parameters", name)):
+            fail("setup refresh", "%s not restored by the re-parse" % name)
+    text = open(meta, errors="replace").read()
+    if theory and "ecce:theory\t" not in text:
+        fail("setup refresh", "theory not restored by the re-parse")
+    elif setup["BasisSet.ecce_basisset"]:
+        print("ok    h2o_sym: basis set%s restored" % (" and theory" if theory else ""))
 
 
 def main():

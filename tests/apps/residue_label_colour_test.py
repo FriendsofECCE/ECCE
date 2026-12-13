@@ -4,7 +4,8 @@
 1IEP in the Builder, labels off then on: in the state the Builder opens in
 (white background), then after choosing another style on white; the labels
 must add dark pixels there, white-on-white adds none.  A control on black
-shows that the labels are drawn at all.  Cartoon must draw its labels on white,
+shows that the labels are drawn at all.  Water is never labelled and no two
+labels overlap on screen (#1437).  Cartoon must draw its labels on white,
 chosen before any background change, and on black (#1362): it has its own
 colour node and its own label pass.
 
@@ -31,7 +32,7 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 from vina_viewer_test import complexPdb  # noqa: E402
 
-CHECKS = checks.Checks(8, "residue label colour")
+CHECKS = checks.Checks(11, "residue label colour")
 check = CHECKS
 
 
@@ -67,6 +68,25 @@ def changed(off, on, background):
     if background == "white":
         return int(((pa > 200) & (pb < 110)).sum())
     return int(((pa < 50) & (pb > 140)).sum())
+
+
+def labelSets(text):
+    """The ECCE_RESIDUE_LABELS trace lines: (line, [(name, box)])."""
+    out = []
+    for line in text.splitlines():
+        if "ECCE_RESIDUE_LABELS:" not in line:
+            continue
+        body = line.split("ECCE_RESIDUE_LABELS:", 1)[1]
+        labels = [(m.group(1), tuple(float(v) for v in m.group(2, 3, 4, 5)))
+                  for m in re.finditer(r"(\S+) *@(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)", body)]
+        if labels:
+            out.append(("trace %d" % (len(out) + 1), labels))
+    return out
+
+
+def overlap(a, b):
+    """Boxes (x0, y0, x1, y1) share area (touching edges do not count)."""
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
 def main():
@@ -126,7 +146,8 @@ def main():
         if args.prefs:
             shutil.copy(args.prefs, os.path.join(s.state, ".ECCE", "wxbuilder.ini"))
         display = xdisplay.Display().__enter__()
-        env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita"})
+        env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita",
+                     "ECCE_RESIDUE_LABEL_TRACE": "1"})
         text, _shots = bo.runScript(
             s, display, env, wrappers, ["-context", url],
             # "display ..." is the Display panel's scene-script hook (the
@@ -153,12 +174,17 @@ def main():
              # background change repaints every colour node, so only this
              # shows a new style's own node taking the Foreground colour.
              # Cartoon is chosen once: choosing it again crashes the Builder.
-             "display residuelabels off",
+             # Labels are switched on before Cartoon exists: the new style
+             # must take the setting, as it does when a structure is loaded
+             # with the preference on (#1437).
+             "display residuelabels on",
              "display style Cartoon",
              "viewall",
+             "hold 3", "shot n1",
+             "display residuelabels off",
              "hold 2", "shot n0",
              "display residuelabels on",
-             "hold 3", "shot n1",
+             "hold 2",
              # Cartoon on black.
              "display residuelabels off",
              "display background 0 0 0",
@@ -199,6 +225,22 @@ def main():
                 n = changed(shots[off], shots[on], "white")
                 say("    %s: %d pixels turned dark" % (what, n))
                 check(n > MINDARK, "%s: residue labels are dark on white: %d pixels" % (what, n))
+        placed = labelSets(text)
+        traces = [l for l in text.splitlines() if "ECCE_RESIDUE_LABELS:" in l]
+        say("    %d trace lines, %d with labels; first: %s"
+            % (len(traces), len(placed), traces[0][:160] if traces else "-"))
+        check(placed, "the residue labels were traced")
+        water, clash = [], []
+        for what, labels in placed:
+            water += [n for n, _ in labels if n.upper() in ("HOH", "WAT", "SOL")]
+            boxes = [b for _, b in labels]
+            clash += [(what, i, j) for i in range(len(boxes)) for j in range(i)
+                      if overlap(boxes[i], boxes[j])]
+            say("    %s: %d labels" % (what, len(labels)))
+        # 1IEP has ~120 waters: a pass that labels every residue would show some.
+        check(not water and any(len(l) for _, l in placed),
+              "labels were placed, none on water (%d were)" % len(water))
+        check(not clash, "no two labels overlap (%d pairs do)" % len(clash))
     finally:
         if display:
             display.__exit__(None, None, None)

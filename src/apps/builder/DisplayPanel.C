@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <wx/settings.h>
 #include "DisplayPanel.H"
 
 #include <map>
@@ -439,9 +441,21 @@ void DisplayPanel::syncPolyhedra(bool clearUnread)
   if (focus != p_polyCentres) p_polyCentres->ChangeValue(centres);
   if (focus != p_polyCutoffs && !p_cutoffsBad) {
     p_polyCutoffs->ChangeValue(cutoffs);
-    p_polyCutoffs->SetForegroundColour(wxNullColour);
+    p_polyCutoffs->SetForegroundColour(
+        wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT));
     p_polyCutoffs->Refresh();
   }
+}
+
+void DisplayPanel::showPolyhedra()
+{
+  int ppu = 0, unused = 0;
+  GetScrollPixelsPerUnit(&unused, &ppu);
+  if (ppu <= 0) return;
+  int y = 0;
+  CalcUnscrolledPosition(0, p_poly->GetPosition().y, &unused, &y);
+  Scroll(-1, std::max(0, y - 30) / ppu);
+  p_poly->SetFocus();
 }
 
 void DisplayPanel::applyPolyhedra()
@@ -450,8 +464,10 @@ void DisplayPanel::applyPolyhedra()
   const std::string cut = p_polyCutoffs->GetValue().ToStdString();
   const bool ok = CoordPolyhedra::parseCutoffs(cut, m);
   p_cutoffsBad = !ok;
-  // A malformed cut-off is shown in red and the stored one kept.
-  p_polyCutoffs->SetForegroundColour(ok ? wxNullColour : *wxRED);
+  // A malformed cut-off is shown in red and the stored one kept.  On GTK 3
+  // wxNullColour does not undo the red, so every later entry stayed red.
+  p_polyCutoffs->SetForegroundColour(
+      ok ? wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT) : *wxRED);
   p_polyCutoffs->Refresh();
   bool show;
   std::string centres, stored;

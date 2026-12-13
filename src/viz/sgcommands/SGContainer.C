@@ -132,6 +132,8 @@ void SGContainer::constructor()
    whichChild.setValue(SO_SWITCH_ALL);
 
    p_showRings = true;
+   p_bondLabels = false;
+   p_residueLabels = false;
 
    // Show one thing at a time
    p_mainSep = new SoSeparator;
@@ -1375,6 +1377,8 @@ ChemDisplayParam * SGContainer::createDisplayParam(const DisplayDescriptor& dd)
 
    // Have to do this for each new display
    displayParam->setShowRings(p_showRings);
+   displayParam->showBondLabels.setValue(p_bondLabels);
+   displayParam->showResidueLabels.setValue(p_residueLabels);
 
    applyGlobalStyles(displayParam);
 
@@ -1803,6 +1807,7 @@ void SGContainer::setAtomLabels(int on_off)
  */
 void SGContainer::setBondLabels(int on_off)
 {
+   p_bondLabels = on_off != 0;
    for (size_t idx=0; idx<p_displays.size(); idx++) {
       ChemDisplayParam *param = p_displayParams[idx];
       param->showBondLabels.setValue(on_off);
@@ -1816,6 +1821,7 @@ void SGContainer::setBondLabels(int on_off)
  */
 void SGContainer::setResidueLabels(int on_off)
 {
+   p_residueLabels = on_off != 0;
    for (size_t idx=0; idx<p_displays.size(); idx++) {
       ChemDisplayParam *param = p_displayParams[idx];
       param->showResidueLabels.setValue(on_off);
