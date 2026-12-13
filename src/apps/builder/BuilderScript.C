@@ -240,6 +240,7 @@ class SilentEditCmd : public Command
   public:
     explicit SilentEditCmd(Receiver *r) : Command("Silent Edit", r) {}
     bool execute() override { return true; }
+    void init() override {}
     void undo() override {}
 };
 }
