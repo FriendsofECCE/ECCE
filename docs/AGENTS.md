@@ -2580,6 +2580,19 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.
 
+## Docking: the search box is measured (#1411)
+
+Verify reports the box at both ends, as `boxsize` findings (UNSURE, warn
+never block): above 27 000 A^3, the threshold Vina itself warns at, because
+the search covers the whole box; and below the ligand's own span, measured
+as the largest distance between two of its atoms, because the ligand is
+docked in every orientation and most will not fit.  The separate `box`
+finding (#1296) is the other question -- whether the box holds any receptor
+at all.  File > Add Structure now also sets `ES.Runtype.Vina.BoxUnplaced`,
+as docking set-up does: that path parks the ligand clear of the receptor in
+the same way, so the automatic box follows it off the protein, and until now
+the "box has not been placed" warning was skipped there entirely.
+
 ## Docking: what the structure still needs (#1442)
 
 `DockSetup::preparationNote` (wx-free, `tdat`) returns one sentence when the

@@ -178,6 +178,29 @@ def main():
         check("BAD|box|" in said, "Verify reports the box: %s" % said[:160])
         check("holds only 0 receptor atoms" in said,
               "and says the box holds no receptor")
+
+        #  How big the box is, both ends (#1411).  A box drawn with a wide
+        #  margin around part of the protein is the common mistake: Vina
+        #  searches the whole box, and above 27 000 A^3 it says so itself.
+        bo.runScript(
+            s, display, env, wrappers, ["-context", url],
+            ["wait 8000", "selectatoms 1-200", "vinabox 40", "vinaboxinfo",
+             "quit"], os.path.join(s.state, "png"), "vinabig")
+        said = verifyInEditor(s, display, work, url, ligand)
+        say("    verify (big box): " + said[:300])
+        check("UNSURE|boxsize|" in said and "27000" in said,
+              "Verify reports an oversized box: %s" % said[:200])
+
+        #  And the other end: a box narrower than the ligand's own span.  The
+        #  ligand is docked in every orientation, so most will not fit.
+        bo.runScript(
+            s, display, env, wrappers, ["-context", url],
+            ["wait 8000", "selectatoms 1-3", "vinabox 1", "vinaboxinfo",
+             "quit"], os.path.join(s.state, "png"), "vinasmall")
+        said = verifyInEditor(s, display, work, url, ligand)
+        say("    verify (small box): " + said[:300])
+        check("UNSURE|boxsize|" in said and "at its narrowest" in said,
+              "Verify reports a box narrower than the ligand: %s" % said[:200])
     finally:
         if display:
             display.__exit__(None, None, None)
