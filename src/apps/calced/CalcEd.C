@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <windows.h>
 #endif
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <sstream>
@@ -2881,6 +2882,76 @@ void CalcEd::addVinaBoxFinding(const string& deck, vector<VerifyFinding>& findin
 }
 
 
+//  How big the box is, as against what Vina can sample and what the ligand
+//  needs (#1411).  Both ends are warnings: the run is the student's to make.
+void CalcEd::addVinaBoxSizeFinding(const string& deck, vector<VerifyFinding>& findings)
+{
+  if (!p_frag) return;
+  const int n = p_frag->numAtoms();
+  ResidueContacts::Box box;
+  vector<int> ligand;
+  int line = 0;
+  if (n == 0 || !vinaDeckBox(deck, n, box, ligand, line)) return;
+
+  //  Vina's own threshold: above 27 000 A^3 it prints a warning of its own,
+  //  because the search is over the whole box and the default exhaustiveness
+  //  no longer covers it.
+  const double volume = box.size[0] * box.size[1] * box.size[2];
+  if (volume > 27000.0) {
+    char buf[400];
+    snprintf(buf, sizeof buf,
+             "The search box is %.0f x %.0f x %.0f A = %.0f A^3. Vina itself "
+             "warns above 27000 A^3: the search covers the whole box, so a "
+             "box this size is sampled thinly and the poses are unreliable. "
+             "Put the box on the site -- Tools > Docking Box Around Selection, "
+             "or a pocket from Tools > Find Binding Pockets.",
+             box.size[0], box.size[1], box.size[2], volume);
+    VerifyFinding f;
+    f.level = VerifyFinding::UNSURE;
+    f.line = f.lineEnd = line;
+    f.check = "boxsize";
+    f.message = buf;
+    findings.push_back(f);
+    return;
+  }
+
+  //  Too small: the ligand is docked in every orientation, so a box side
+  //  shorter than the ligand's own span rules most of them out.  The span is
+  //  the largest distance between two of its atoms.
+  double span = 0;
+  for (size_t i = 0; i < ligand.size(); i++) {
+    const int a = ligand[i];
+    if (a < 0 || a >= n) continue;
+    const double *p = p_frag->atomRef(a)->coordinates();
+    for (size_t j = i + 1; j < ligand.size(); j++) {
+      const int b = ligand[j];
+      if (b < 0 || b >= n) continue;
+      const double *q = p_frag->atomRef(b)->coordinates();
+      const double d = (p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) +
+                       (p[2]-q[2])*(p[2]-q[2]);
+      if (d > span) span = d;
+    }
+  }
+  span = sqrt(span);
+  const double shortest = std::min(box.size[0], std::min(box.size[1], box.size[2]));
+  if (span > 0 && shortest < span) {
+    char buf[400];
+    snprintf(buf, sizeof buf,
+             "The search box measures %.0f A across at its narrowest and the "
+             "ligand spans %.1f A. The ligand is docked in every orientation, "
+             "so most of them do not fit and the pose that scores best may be "
+             "the only one that could be tried.",
+             shortest, span);
+    VerifyFinding f;
+    f.level = VerifyFinding::UNSURE;
+    f.line = f.lineEnd = line;
+    f.check = "boxsize";
+    f.message = buf;
+    findings.push_back(f);
+  }
+}
+
+
 //  Crystal waters and absent hydrogens: facts about the structure, not the
 //  deck, and the student's to decide, so a warning and never a refusal
 //  (#1442).
@@ -3013,6 +3084,7 @@ bool CalcEd::verifyInput(vector<VerifyFinding>* out)
   //  in open space.
   if (p_codeName == "Vina") {
     addVinaBoxFinding(text, findings);
+    addVinaBoxSizeFinding(text, findings);
     addVinaPrepFinding(text, findings);
   }
 
