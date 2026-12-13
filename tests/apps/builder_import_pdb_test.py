@@ -183,7 +183,16 @@ def check(display, results):
         results.fail("builder-mixed-hydrogen", "; ".join(problems))
 
 
+#  script, work-directory name, what to make of the log.
+CASES = None
+
+
 def main():
+    global CASES
+    if CASES is None:
+        CASES = [(SCRIPT, "builder-import-pdb", problemsIn),
+                 (SCRIPT_HEAVY, "builder-heavy", heavyProblems),
+                 (SCRIPT_MIXED, "builder-mixed", mixedProblems)]
     import isolate
     import xdisplay
 
@@ -207,10 +216,12 @@ def main():
             fixture.ensureRealUserAccount()
             restore = fixture.settleUpgradeNotices()
             try:
-                out = run(display)
-                problems = problemsIn(out)
-                problems += heavyProblems(run(display, SCRIPT_HEAVY, "builder-heavy"))
-                problems += mixedProblems(run(display, SCRIPT_MIXED, "builder-mixed"))
+                problems = []
+                #  CASES lets another test borrow this launcher (services,
+                #  isolation, the -pipe login) for its own one script, rather
+                #  than paying for these three.
+                for script, name, check in CASES:
+                    problems += check(run(display, script, name))
             finally:
                 restore()
         finally:

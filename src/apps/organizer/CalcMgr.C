@@ -1005,11 +1005,29 @@ void CalcMgr::runTestCommand(const string& line)
       } else if (!p_dockDlg) {
         outcome = "no dialog";
       } else if (sub == "open" && (arg == "receptor" || arg == "ligand")) {
-        p_dockDlg->openFile(arg == "receptor");
-        outcome = p_dockDlg->info();
+        //  Through the button, not openFile() itself: which handler each
+        //  Open File... button runs is the part that can be wrong (#1441).
+        const string which = "dock-" + arg + "-open";
+        wxWindow *w = wxWindow::FindWindowByName(wxString::FromUTF8(which.c_str()),
+                                                 p_dockDlg);
+        if (w == NULL) outcome = "no " + which + " button";
+        else {
+          wxCommandEvent press(wxEVT_BUTTON, w->GetId());
+          press.SetEventObject(w);
+          //  The handler can run a modal file dialog, and the set-up dialog
+          //  can be gone by the time it returns, so nothing is dereferenced
+          //  afterwards without looking again.
+          const bool handled = w->GetEventHandler()->ProcessEvent(press);
+          if (!p_dockDlg) outcome = "the dialog closed during the click";
+          else if (!handled) outcome = "nothing handled the " + which + " button";
+          else outcome = p_dockDlg->info();
+        }
       } else if (sub == "split") {
         p_dockDlg->testSplitAnswer(arg);
         outcome = "split answer " + arg;
+      } else if (sub == "copies") {
+        p_dockDlg->testCopiesAnswer(arg);
+        outcome = "copies answer " + arg;
       } else if (sub == "info") {
         outcome = p_dockDlg->info();
       } else {

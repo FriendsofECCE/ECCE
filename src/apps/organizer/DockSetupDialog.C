@@ -356,16 +356,55 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
         ans = q.ShowModal();
       }
       if (ans == wxID_YES) {
-        // The same file, split the same way, is already in the project.
+        //  Every other copy of the same ligand residue stays in the receptor
+        //  unless it is taken out: it is reported as a contacting residue and
+        //  it fills a second copy of the site.  Removing them is the
+        //  recommendation, but a student may mean to keep one, so this asks
+        //  rather than decides (#1444).
+        std::string receptorPdb = c.receptorPdb;
+        bool dropped = false;
+        if (!c.copies.empty() && !c.receptorPdbNoCopies.empty()) {
+          //  Only "yes" and "no" are answers; anything else is the test
+          //  hook's mistake and must not quietly change the receptor.
+          int drop = p_copiesAnswer == "yes" ? wxID_YES : wxID_NO;
+          if (p_copiesAnswer.empty()) {
+            wxString msg = wxString::Format(
+                _("The receptor still holds %d other cop%s of the same ligand:"),
+                (int)c.copies.size(), c.copies.size() == 1 ? "y" : "ies");
+            //  A capsid can hold dozens; the dialog has no scrollbar, so the
+            //  list is cut and counted rather than pushing the buttons off
+            //  the screen.
+            const size_t show = std::min<size_t>(c.copies.size(), 8);
+            for (size_t i = 0; i < show; i++)
+              msg += "\n    " + wxString::FromUTF8(c.copies[i].c_str());
+            if (show < c.copies.size())
+              msg += wxString::Format("\n    ... and %d more",
+                                      (int)(c.copies.size() - show));
+            msg += "\n\n" + _("A copy left in the receptor is reported as a "
+                               "contacting residue and fills a second copy of "
+                               "the site.  Remove them (recommended)?");
+            wxMessageDialog q(this, msg, _("Docking set-up"),
+                              wxYES_NO | wxYES_DEFAULT);
+            drop = q.ShowModal();
+          }
+          if (drop == wxID_YES) receptorPdb = c.receptorPdbNoCopies;
+          dropped = drop == wxID_YES;
+        }
+        //  The answer about the other copies belongs in the key, and it has
+        //  to be the answer actually given: keying on "ask" made the second
+        //  opening of the same file reuse the first answer without asking
+        //  (#1444).
+        const std::string splitKey = key + "|split|" + (dropped ? "yes" : "no");
+        // The same file, split and answered the same way, is already here.
         std::map<std::string, std::vector<std::string> >::iterator had =
-            p_byFile.find(key + "|split");
+            p_byFile.find(splitKey);
         if (had != p_byFile.end() && had->second.size() == 2) {
           fill(had->second[0], had->second[1]);
           refresh();
           return true;
         }
         Fragment rec, lig;
-        std::istringstream rs(c.receptorPdb), ls(c.ligandPdb);
+        std::istringstream rs(receptorPdb), ls(c.ligandPdb);
         // Both halves bonded: a receptor stored without bonds is drawn as bare
         // crosses and never gets them back (#1419).
         if (!rec.restorePDB(rs, 1.0, true, 1, " ", true, false, " ", false) ||
@@ -385,8 +424,8 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
           return false;
         }
         p_storedUrls.push_back(lu);
-        p_byFile[key + "|split"].assign(1, ru);
-        p_byFile[key + "|split"].push_back(lu);
+        p_byFile[splitKey].assign(1, ru);
+        p_byFile[splitKey].push_back(lu);
         p_notes[ru] = altNote;
         fill(ru, lu);
         refresh();
@@ -417,10 +456,21 @@ std::string DockSetupDialog::info() const
 {
   const int r = p_receptor->GetSelection(), l = p_ligand->GetSelection();
   const int n = (int)p_items.size();
+  //  ratoms: how big the receptor actually is, which is what says whether the
+  //  other copies of the ligand were taken out of it (#1444).
+  std::string ratoms = "-";
+  if (!receptorUrl().empty()) {
+    std::string rn, why;
+    try {
+      std::unique_ptr<Fragment> f(Series::structure(receptorUrl(), "", rn, why));
+      if (f) ratoms = std::to_string(f->numAtoms());
+    } catch (...) { ratoms = "?"; }
+  }
   return "receptor=" + (r > 0 && r <= n ? p_items[r - 1].name : std::string("-")) +
          " ligand=" + (l > 0 && l <= n ? p_items[l - 1].name : std::string("-")) +
          " items=" + std::to_string(p_items.size()) +
-         " ok=" + (FindWindow(wxID_OK)->IsEnabled() ? "1" : "0");
+         " ok=" + (FindWindow(wxID_OK)->IsEnabled() ? "1" : "0") +
+         " ratoms=" + ratoms;
 }
 
 std::string DockSetupDialog::receptorUrl() const
@@ -447,6 +497,13 @@ void DockSetupDialog::refresh()
   if (!receptorUrl().empty()) r.reset(Series::structure(receptorUrl(), "", rn, why));
   if (!ligandUrl().empty()) l.reset(Series::structure(ligandUrl(), "", ln, why));
   std::string summary = DockSetup::summaryLine(rn, r.get(), ln, l.get());
+  //  Waters and missing hydrogens change what Vina scores, and only the
+  //  student can decide about them, so they are said here and not acted on
+  //  (#1442).
+  if (r) {
+    const std::string prep = DockSetup::preparationNote(*r, l.get());
+    if (!prep.empty()) summary += "\n" + prep;
+  }
   std::string last;
   for (const std::string& u : {receptorUrl(), ligandUrl()}) {
     auto n = p_notes.find(u);

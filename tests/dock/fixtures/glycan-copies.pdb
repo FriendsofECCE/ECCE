@@ -1,0 +1,16 @@
+REMARK  Two NAG residues of the same size: one free, one bonded to an ASN.
+REMARK  The free one is a ligand; the attached one is part of the receptor and
+REMARK  must never be offered as "another copy" to remove (#1444).
+ATOM      1  N   ASN A  10      20.000  20.000  20.000  1.00  0.00           N
+ATOM      2  CA  ASN A  10      21.450  20.000  20.000  1.00  0.00           C
+ATOM      3  CB  ASN A  10      22.000  21.400  20.000  1.00  0.00           C
+ATOM      4  ND2 ASN A  10      23.430  21.450  20.000  1.00  0.00           N
+HETATM    5  C1  NAG A 300      24.100  22.700  20.000  1.00  0.00           C
+HETATM    6  C2  NAG A 300      25.550  22.700  20.000  1.00  0.00           C
+HETATM    7  O5  NAG A 300      26.100  24.000  20.000  1.00  0.00           O
+HETATM    8  C3  NAG A 300      26.100  21.400  20.000  1.00  0.00           C
+HETATM    9  C1  NAG B 400       0.000   0.000   0.000  1.00  0.00           C
+HETATM   10  C2  NAG B 400       1.450   0.000   0.000  1.00  0.00           C
+HETATM   11  O5  NAG B 400       2.000   1.300   0.000  1.00  0.00           O
+HETATM   12  C3  NAG B 400       2.000  -1.300   0.000  1.00  0.00           C
+END

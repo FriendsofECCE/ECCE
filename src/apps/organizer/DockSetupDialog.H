@@ -37,6 +37,9 @@ public:
   std::string info() const;
   /// Test hook: answer the protein-and-ligand question without asking ("yes", "no").
   void testSplitAnswer(const std::string& a) { p_splitAnswer = a; }
+  //  "yes" (the recommendation) or "no": whether the other copies of the
+  //  ligand residue are taken out of the receptor (#1444).
+  void testCopiesAnswer(const std::string& a) { p_copiesAnswer = a; }
 
 private:
   void OnChange(wxCommandEvent&);
@@ -55,6 +58,7 @@ private:
   wxStaticText *p_summary;
   wxTextCtrl *p_name;
   std::string p_splitAnswer;
+  std::string p_copiesAnswer;
   // What this dialog has written into the project, oldest first, and which
   // file each came from: re-opening one file must not store it twice.
   std::vector<std::string> p_storedUrls;
