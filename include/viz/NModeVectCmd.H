@@ -14,6 +14,7 @@ class NModeVectCmd : public PropCmd
       ~NModeVectCmd();
       void init();
       bool execute();
+      bool changesStructure() const override { return false; }
 
    protected:
 

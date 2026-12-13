@@ -17,6 +17,7 @@ class SelectAllCmd : public Command
       virtual ~SelectAllCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
       virtual void undo();
 
    protected:

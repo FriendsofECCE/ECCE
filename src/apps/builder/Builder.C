@@ -3100,6 +3100,9 @@ bool Builder::execute(Command *cmd, bool batch)
 
          if (cmd->execute() && cmd->isUndoable()) {
             didit = true;
+            // An edit marks the document modified whether or not the
+            // command publishes a change event (#1305).
+            if (cmd->changesStructure()) markModified();
             getCM()->append(cmd);
             p_spentCommands.erase(cmd);
             updateUndoMenus();
@@ -3166,6 +3169,13 @@ bool Builder::execute(Command *cmd, bool batch)
    }
    return didit;
 }
+
+void Builder::markModified()
+{
+  setDirty(true);
+  updateSave();
+}
+
 
 bool Builder::handleCommandsIfLattice(Command *cmd)
 {
@@ -3284,7 +3294,9 @@ void Builder::quitMenuItemClickCB( wxCommandEvent& event )
  */
 void Builder::OnUndoClick( wxCommandEvent& event )
 {
+   Command *undone = getCM()->undoCommand();
    getCM()->undo();
+   if (undone && undone->changesStructure()) markModified();
    // Undoing a selection command restores the selection without an event.
    refreshSelectionPolyhedra();
 
@@ -3307,7 +3319,9 @@ void Builder::OnRedoClick( wxCommandEvent& event )
 {
 
    try {
+      Command *redone = getCM()->redoCommand();
       getCM()->redo();
+      if (redone && redone->changesStructure()) markModified();
       refreshSelectionPolyhedra();
       // Make camera view all after execute.
       if (isAutoCenter()) {

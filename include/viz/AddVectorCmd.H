@@ -31,6 +31,7 @@ class AddVectorCmd : public PropCmd
       // VCommand methods (probably won't need to override these)
       virtual void init();
       virtual bool execute();
+      bool changesStructure() const override { return false; }
 
       // Virtual methods with default behavior that can be overridden
       virtual void getCenters(vector<double*>& centers);

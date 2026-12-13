@@ -24,6 +24,7 @@ class AddDipoleMomentCmd : public AddVectorCmd
       ~AddDipoleMomentCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
       virtual bool getDisplacements(vector<double*>& displacements,
                                   vector<SIGN>& signs);
 
