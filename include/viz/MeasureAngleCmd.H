@@ -21,6 +21,7 @@ class MeasureAngleCmd : public MeasureBaseCmd
       virtual ~MeasureAngleCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
 
    protected:
       virtual void init();

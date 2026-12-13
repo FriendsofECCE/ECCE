@@ -18,6 +18,7 @@ class AddPolarizabilityCmd : public AddVectorCmd
       ~AddPolarizabilityCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
 
       // Unused: this command draws no arrows.
       virtual bool getDisplacements(vector<double*>& displacements,

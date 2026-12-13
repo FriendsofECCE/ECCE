@@ -60,6 +60,12 @@ bool Command::isUndoable() const
 }
 
 
+bool Command::changesStructure() const
+{
+   return true;
+}
+
+
 /**
  * Equality check based on command name only.
  */

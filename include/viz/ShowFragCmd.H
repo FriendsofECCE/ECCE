@@ -14,6 +14,7 @@ class ShowFragCmd : public PropCmd
       ~ShowFragCmd();
       void init();
       bool execute();
+      bool changesStructure() const override { return false; }
 
    protected:
 
