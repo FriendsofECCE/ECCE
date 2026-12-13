@@ -105,18 +105,31 @@ def main():
             #  before the file is opened, or the question waits for a click
             #  that never comes.  "no" keeps the receptor this test was
             #  written against, so it still measures bonds and nothing else.
-            #  Opening the file is the slow step: 1IEP is 4 710 atoms, and
-            #  the split, the copies scan and storing both halves all happen
-            #  before "open receptor" can report anything.  Four seconds was
-            #  enough until it was not, and the failure looked like a broken
-            #  split rather than a test that did not wait.
-            for step in ("docksetup split yes", "docksetup copies no",
-                         "docksetup file " + PDB,
-                         "docksetup open receptor", "docksetup info",
-                         "answer ok"):
-                open(cmds, "a").write(step + "\n")
-                time.sleep(20 if step.startswith("docksetup file") else 4)
-            time.sleep(10)
+            #  Every command echoes itself when the Organizer has carried it
+            #  out, so each step waits for its own answer instead of for a
+            #  guessed number of seconds.  Splitting 1IEP (4 710 atoms) takes
+            #  as long as the machine takes; with a fixed delay this test
+            #  failed as though the split were broken whenever the host was
+            #  busy with another test.
+            def step(text, timeout=240):
+                open(cmds, "a").write(text + "\n")
+                marker = "ECCE_TEST_ORGANIZER: " + text + ":"
+                for _ in range(timeout):
+                    if proc.poll() is not None:
+                        return False
+                    if marker in open(log, errors="replace").read():
+                        return True
+                    time.sleep(1)
+                say("    step timed out: " + text[:120])
+                return False
+
+            for one in ("docksetup split yes", "docksetup copies no",
+                        "docksetup file " + PDB,
+                        "docksetup open receptor", "docksetup info",
+                        "answer ok"):
+                if not step(one):
+                    break
+            time.sleep(5)
         finally:
             if proc.poll() is None:
                 try:
