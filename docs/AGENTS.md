@@ -2593,6 +2593,20 @@ as docking set-up does: that path parks the ligand clear of the receptor in
 the same way, so the automatic box follows it off the protein, and until now
 the "box has not been placed" warning was skipped there entirely.
 
+## Docking: a repeated deck comment (#1446)
+
+A deck may carry more than one `#| LIGAND_ATOMS=`, `#| RECEPTOR_ATOMS=` or
+`#| FLEXIBLE_AMIDES=` after a hand edit in Final Edit.  **The last line wins**,
+everywhere: that is what the editor's `vinaDeckBox` already did, what this
+parser does for Vina's own box keys, and what `gensub` now does -- its three
+`sed -n` extractions end in `tail -n 1`.  Before that the shell variable held
+every matching line at once, so the job prepared an atom list the editor never
+showed, and a repeated `FLEXIBLE_AMIDES=1` became `1\n1`, which fails the
+`= 1` test and silently turned flexible amides off.  Verify also names the
+repeat, as a `duplicate` finding: UNSURE when the lines agree, BAD when they
+do not, saying which value is used.  Do not add a second reader for these
+comments without matching that rule.
+
 ## Docking: what the structure still needs (#1442)
 
 `DockSetup::preparationNote` (wx-free, `tdat`) returns one sentence when the

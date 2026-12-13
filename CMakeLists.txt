@@ -6959,6 +6959,12 @@ add_test(NAME vina_autoligand COMMAND ${PYTHON3_EXECUTABLE}
   ${CMAKE_SOURCE_DIR}/tests/dock/vina_autoligand_test.py ${CMAKE_SOURCE_DIR}
   $<TARGET_FILE:ecce-docksplit>)
 
+# A repeated ECCE comment in a deck means the same to gensub as to the editor:
+# the last line wins (#1446).
+add_test(NAME dock_vina_deck_duplicate COMMAND ${PYTHON3_EXECUTABLE}
+  ${CMAKE_SOURCE_DIR}/tests/dock/vina_deck_duplicate_test.py)
+set_tests_properties(dock_vina_deck_duplicate PROPERTIES SKIP_RETURN_CODE 77)
+
 # The shipped Docking examples keep the residues of their PDB complex (#1414):
 # without them the Poses panel can name no contacting residue at all.
 add_test(NAME dock_examples_residues COMMAND ${PYTHON3_EXECUTABLE}

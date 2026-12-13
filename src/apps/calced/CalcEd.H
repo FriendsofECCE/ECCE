@@ -352,6 +352,7 @@ class CalcEd: public CalcEdGUI,
     void addVinaBoxFinding(const string& deck, vector<VerifyFinding>& findings);
     void addVinaBoxSizeFinding(const string& deck, vector<VerifyFinding>& findings);
     void addVinaPrepFinding(const string& deck, vector<VerifyFinding>& findings);
+    void addVinaDuplicateFinding(const string& deck, vector<VerifyFinding>& findings);
 
     /** Set the lamp, or clear it when `checked` is false. */
     void setVerifyLight(bool checked, VerifyFinding::Level level,
