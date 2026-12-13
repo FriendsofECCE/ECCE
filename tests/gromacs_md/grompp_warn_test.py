@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Harmless and stopping grompp warnings (scripts/parsers/GromppWarn.pm).
+"""Harmless and stopping grompp warnings (scripts/parsers/grompp_warn.py).
 
 Real gmx on two small systems made from the water fixture:
   * the structure's atom names differ from the topology's: a harmless
@@ -25,6 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import run_tests as rt  # noqa: E402
 from run_tests import check, PARSERS, FIXTURES, run  # noqa: E402
+sys.path.insert(0, PARSERS)
+import grompp_warn  # noqa: E402
 
 
 def canned():
@@ -48,16 +50,13 @@ WARNING 4 [file a.mdp]:
   Something nobody has classified.
 
 """
-    code = ("use lib '%s'; use GromppWarn; local $/; my $o = <STDIN>;"
-            "print join(',', map { $_->{harmless} } GromppWarn::parse($o)), qq{\\n};"
-            % PARSERS)
-    rc, perl_out = run(["perl", "-e", code], input=out.encode())
-    check(perl_out.strip() == "1,1,1,0",
+    py_out = ",".join(str(w["harmless"]) for w in grompp_warn.parse(out))
+    check(py_out == "1,1,1,0",
           "table: Berendsen, atom names and a net charge of 1e-6 are harmless, an unknown warning is not (%s)"
-          % perl_out.strip())
+          % py_out)
     big = out.replace("0.000001", "1.000000")
-    code1 = code.replace("GromppWarn::parse($o)", "GromppWarn::parse($o, 1)")
-    outs = [run(["perl", "-e", c], input=big.encode())[1].strip() for c in (code, code1)]
+    outs = [",".join(str(w["harmless"]) for w in grompp_warn.parse(big, intended))
+            for intended in (False, True)]
     check(outs == ["1,1,0,0", "1,1,1,0"],
           "table: a net charge of 1 stops, unless the Prepare marked it intended (%s)" % outs)
     # ECCE's wording of common stopping warnings
@@ -82,34 +81,27 @@ WARNING 5 [file topol.top, line 10]:
   You are using Ewald electrostatics in a system with net charge. This can
   lead to severe artifacts.
 """
-    code2 = ("use lib '%s'; use GromppWarn; local $/; my $o = <STDIN>;"
-             "print join('|', map { GromppWarn::explain($_) // 'NONE' } GromppWarn::parse($o)), qq{\\n};"
-             % PARSERS)
-    rc, ex = run(["perl", "-e", code2], input=more.encode())
-    parts = ex.strip().split("|")
+    parts = [grompp_warn.explain(w) or "NONE" for w in grompp_warn.parse(more)]
+    ex = "|".join(parts)
     check(len(parts) == 5 and "tau-t (0.01 ps)" in parts[0] and "0.8 ps or more" in parts[0]
           and "thermostat" in parts[0] and "h-bonds" in parts[1] and "PME" in parts[2]
           and parts[3] == "NONE" and parts[4].startswith("Net charge "),
-          "explain: tau, constraints, plain cut-off and net charge are worded, an unknown one is not (%s)" % ex.strip()[:300])
+          "explain: tau, constraints, plain cut-off and net charge are worded, an unknown one is not (%s)" % ex[:300])
     check("Net charge \u22121 e." in ex,
           "explain: a negative net charge uses a real minus sign")
     # .mdp keys in grompp's text are named as the editor names them
     msg = ("nstenergy should be a multiple of nstcalcenergy, "
            "changing nstenergy to 200")
-    code3 = ("use lib '%s'; use GromppWarn; print GromppWarn::translate($ARGV[0]);"
-             % PARSERS)
-    rc, tr = run(["perl", "-e", code3, msg])
+    tr = grompp_warn.translate(msg)
     check("Files tab, write energies interval (nstenergy) should be" in tr
           and "to 200" in tr and "ECCE writes nstcalcenergy itself" in tr
           and "report it" in tr,
           "translate: nstenergy gets the editor's name with the key kept; nstcalcenergy is flagged as ECCE's (%s)" % tr[:200])
-    rc, tr = run(["perl", "-e", code3, "tau-p is too small; nsttcouple*dt"])
+    tr = grompp_warn.translate("tau-p is too small; nsttcouple*dt")
     check("Dynamics tab, pressure relaxation time (tau-p)" in tr and "ECCE writes" not in tr
           and "nsttcouple*dt" in tr,
           "translate: a field key is translated once, plain words are left alone (%s)" % tr[:200])
-    prog = subprocess.run(["perl", "-I" + PARSERS, "-MGromppWarn", "-e",
-                           "print GromppWarn::awkProgram()"],
-                          stdout=subprocess.PIPE).stdout
+    prog = grompp_warn.awk_program().encode("utf-8")
     with tempfile.NamedTemporaryFile(suffix=".awk") as h:
         h.write(prog)
         h.flush()
