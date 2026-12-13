@@ -140,6 +140,18 @@ Command *CommandManager::peek() const
 }
 
 
+Command *CommandManager::undoCommand() const
+{
+   return isUndoable() ? p_stack[p_undoRedoIt-1] : 0;
+}
+
+
+Command *CommandManager::redoCommand() const
+{
+   return isRedoable() ? p_stack[p_undoRedoIt] : 0;
+}
+
+
 string CommandManager::getUndoLabel() const
 {
    string ret;

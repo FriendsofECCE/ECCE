@@ -16,6 +16,7 @@ class BackgroundCmd : public Command
       ~BackgroundCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
       virtual void undo();
       virtual bool isUndoable() const;
 

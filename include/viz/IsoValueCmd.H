@@ -17,6 +17,7 @@ class IsoValueCmd : public PropCmd
       ~IsoValueCmd();
       void init();
       bool execute();
+      bool changesStructure() const override { return false; }
 
    protected:
 

@@ -2593,6 +2593,51 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.
 
+## Docking: the search box is measured (#1411)
+
+Verify reports the box at both ends, as `boxsize` findings (UNSURE, warn
+never block): above 27 000 A^3, the threshold Vina itself warns at, because
+the search covers the whole box; and below the ligand's own span, measured
+as the largest distance between two of its atoms, because the ligand is
+docked in every orientation and most will not fit.  The separate `box`
+finding (#1296) is the other question -- whether the box holds any receptor
+at all.  File > Add Structure now also sets `ES.Runtype.Vina.BoxUnplaced`,
+as docking set-up does: that path parks the ligand clear of the receptor in
+the same way, so the automatic box follows it off the protein, and until now
+the "box has not been placed" warning was skipped there entirely.
+
+## Docking: what the structure still needs (#1442)
+
+`DockSetup::preparationNote` (wx-free, `tdat`) returns one sentence when the
+receptor still holds crystal waters or either structure has no hydrogens, and
+an empty string when there is nothing to say.  It is shown under the pickers
+in New > Docking (Vina) and as a `preparation` finding (UNSURE) in the
+Calculation Editor's Verify.  ECCE never changes the stored structure.  It does
+not say the donors go unscored, because launch does add the polar hydrogens
+to the PDBQT it writes (`ecce-pdbqt`, unless `--no-add-hydrogens`); what the
+note says is that those are placed from the geometry alone and not kept, so
+adding them in the Builder is what lets you see and keep them.  When there
+are waters it gives the order to do it by hand (delete the solvent first,
+then Tools > Add Hydrogens), because Add Hydrogens with the waters still
+there leaves open bonds (#1443).
+
+## Docking set-up: other copies of the ligand (#1444)
+
+A crystal structure usually holds the ligand in every chain.  After the
+protein-and-ligand question, set-up asks whether the other copies are taken
+out of the receptor; removing them is the recommended default, since a copy
+left behind is reported as a contacting residue and fills a second copy of
+the site.  The question is asked only when the ligand is a single residue of
+its own kind (LigandSelect::RES_OTHER) and the candidate is a whole molecule
+of its own -- every atom of it carries the ligand's residue name, it hangs
+together by itself (`DockSplit::components`), and it weighs the same as the
+chosen ligand.  Residue name and atom count alone are not enough: an N-linked
+glycan, a phosphoserine, a residue split by an insertion code or an alternate
+location all match that way while being bonded into the protein, and removing
+them would cut the receptor apart.  Script hook: `docksetup copies yes|no` (before the Open File...
+that triggers the split), and `docksetup info` now ends with `ratoms=<n>`,
+the receptor's atom count.
+
 ## The Vina scripts are Python (#868)
 
 `scripts/parsers/ai.vina`, `dock.poses` and `vina.launchpp` are Python 3

@@ -83,6 +83,12 @@ class CommandManager
 
       virtual Command *peek() const;
 
+      /** The command undo() would undo, or null. */
+      Command *undoCommand() const;
+
+      /** The command redo() would run, or null. */
+      Command *redoCommand() const;
+
       virtual string getUndoLabel() const;
 
       virtual string getRedoLabel() const;

@@ -18,6 +18,7 @@ class SelectRadiusCmd : public Command
       virtual ~SelectRadiusCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
       virtual void undo();
 
    protected:

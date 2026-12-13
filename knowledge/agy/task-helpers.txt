@@ -1,8 +1,0 @@
-Port the remaining small Perl helpers to Python, and remove the ones nothing uses any more:
-- scripts/parsers/pertab.pl (pertab.py already exists and must keep the same tables).
-- scripts/parsers/GmxIons.pm and scripts/parsers/GromppWarn.pm (check whether gmx_ions.py and scripts/gensub already replaced them).
-- scripts/CshToSh.pm (scripts/ecce_cshtosh.py exists; see the comments in CMakeLists.txt near line 1738 on why the .pm was still installed).
-- scripts/parsers/cpfrag.pl and the basis-set modules rdGaussianGBS.pm, rdStandardGBS.pm, wrNWChemGBS.pm, wrORCAGBS.pm (check which Python scripts already replaced them).
-- src/comm/commtools/RunMgmt.C around line 323 builds a `perl -e` one-liner to stat a file on the remote host: replace it with a POSIX shell or python3 equivalent that works on the same hosts.
-- packaging/windows/perl-core-only.pl only matters for the Windows Perl bundle; leave it alone.
-Use `git grep` to find every caller. A module is dead only when no script, C++ file or CMake rule still uses it. Delete dead ones, and keep a parity test for each ported one.

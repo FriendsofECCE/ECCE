@@ -123,6 +123,55 @@ std::string DockSplit::ranges(const std::vector<int>& zeroBased)
   return o.str();
 }
 
+//  Which atoms hang together, by distance alone: the split needs it, and so
+//  does anything that must know whether a residue stands free or is bonded
+//  into the receptor (#1444).  Cells as large as the longest possible bond
+//  keep the neighbour search linear in the number of atoms.
+int DockSplit::components(const std::vector<DockSplitAtom>& a,
+                          std::vector<int>& comp)
+{
+  const int natoms = (int)a.size();
+  comp.assign(natoms, -1);
+  if (natoms == 0) return 0;
+  std::vector<double> r(natoms);
+  double rmax = 0;
+  for (int i = 0; i < natoms; i++) { r[i] = radius(a[i].element); rmax = std::max(rmax, r[i]); }
+  const double cs = 1.25 * 2 * rmax;
+  typedef std::vector<long long> Key;
+  std::vector<Key> key(natoms);
+  std::map<Key, std::vector<int> > cell;
+  for (int i = 0; i < natoms; i++) {
+    Key k = { (long long)std::floor(a[i].x / cs), (long long)std::floor(a[i].y / cs),
+              (long long)std::floor(a[i].z / cs) };
+    key[i] = k;
+    cell[k].push_back(i);
+  }
+  int n = 0;
+  for (int s = 0; s < natoms; s++) {
+    if (comp[s] >= 0) continue;
+    std::vector<int> stack(1, s);
+    comp[s] = n;
+    while (!stack.empty()) {
+      int i = stack.back(); stack.pop_back();
+      for (int da = -1; da <= 1; da++) for (int db = -1; db <= 1; db++)
+      for (int dc = -1; dc <= 1; dc++) {
+        Key k = { key[i][0] + da, key[i][1] + db, key[i][2] + dc };
+        std::map<Key, std::vector<int> >::const_iterator it = cell.find(k);
+        if (it == cell.end()) continue;
+        for (size_t q = 0; q < it->second.size(); q++) {
+          int j = it->second[q];
+          if (comp[j] >= 0) continue;
+          double dx = a[i].x - a[j].x, dy = a[i].y - a[j].y, dz = a[i].z - a[j].z;
+          double lim = 1.25 * (r[i] + r[j]);
+          if (dx*dx + dy*dy + dz*dz < lim*lim) { comp[j] = n; stack.push_back(j); }
+        }
+      }
+    }
+    n++;
+  }
+  return n;
+}
+
 DockSplitResult DockSplit::split(const std::vector<DockSplitAtom>& a,
                                  const std::string& spec)
 {
@@ -165,45 +214,8 @@ DockSplitResult DockSplit::split(const std::vector<DockSplitAtom>& a,
     }
     receptorWarnings(a, lig, -1, res.warnings);
   } else {
-    // Cells as large as the longest possible bond keep the neighbour search
-    // linear in the number of atoms.
-    std::vector<double> r(natoms);
-    double rmax = 0;
-    for (int i = 0; i < natoms; i++) { r[i] = radius(a[i].element); rmax = std::max(rmax, r[i]); }
-    const double cs = 1.25 * 2 * rmax;
-    typedef std::vector<long long> Key;
-    std::vector<Key> key(natoms);
-    std::map<Key, std::vector<int> > cell;
-    for (int i = 0; i < natoms; i++) {
-      Key k = { (long long)std::floor(a[i].x / cs), (long long)std::floor(a[i].y / cs),
-                (long long)std::floor(a[i].z / cs) };
-      key[i] = k;
-      cell[k].push_back(i);
-    }
-    std::vector<int> comp(natoms, -1);
-    int n = 0;
-    for (int s = 0; s < natoms; s++) {
-      if (comp[s] >= 0) continue;
-      std::vector<int> stack(1, s);
-      comp[s] = n;
-      while (!stack.empty()) {
-        int i = stack.back(); stack.pop_back();
-        for (int da = -1; da <= 1; da++) for (int db = -1; db <= 1; db++)
-        for (int dc = -1; dc <= 1; dc++) {
-          Key k = { key[i][0] + da, key[i][1] + db, key[i][2] + dc };
-          std::map<Key, std::vector<int> >::const_iterator it = cell.find(k);
-          if (it == cell.end()) continue;
-          for (size_t q = 0; q < it->second.size(); q++) {
-            int j = it->second[q];
-            if (comp[j] >= 0) continue;
-            double dx = a[i].x - a[j].x, dy = a[i].y - a[j].y, dz = a[i].z - a[j].z;
-            double lim = 1.25 * (r[i] + r[j]);
-            if (dx*dx + dy*dy + dz*dz < lim*lim) { comp[j] = n; stack.push_back(j); }
-          }
-        }
-      }
-      n++;
-    }
+    std::vector<int> comp;
+    const int n = DockSplit::components(a, comp);
     if (n < 2) {
       res.error = "docking error: the system is one molecule; give the ligand "
                   "atoms in the Runtype Details";

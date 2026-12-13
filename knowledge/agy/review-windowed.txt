@@ -1,1 +1,0 @@
-wip/layout-windowed. Purpose: rename the panel layout preset shown in the GUI as "Wide" to "Windowed". The stored preference value stays `wide` (so existing settings keep working) and `windowed` is also accepted (WindowLayout::presetFromName). Help page, docs/AGENTS.md and the one_process test expectation were updated.

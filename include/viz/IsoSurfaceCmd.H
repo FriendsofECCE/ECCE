@@ -20,6 +20,7 @@ class IsoSurfaceCmd : public PropCmd
     ~IsoSurfaceCmd();
     void init();
     bool execute();
+    bool changesStructure() const override { return false; }
 
     /**
      * The ramp's colour at t in [-1, 1] (negative to positive extreme),

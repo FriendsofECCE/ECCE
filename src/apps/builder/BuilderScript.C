@@ -34,6 +34,8 @@
 //    save                        File > Save
 //    charge INTEGER | mult INTEGER   total charge / spin multiplicity
 //    savemenu                    the File > Save menu event, if enabled
+//    silentedit                  an undoable edit that publishes no change event (#1305)
+//    markclean                   clear the dirty flag, as a Save does
 //    savestate                   dirty flag and Save menu/toolbar enabled state
 //    context URL                 switch to (or back to) calculation URL
 //    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count and ms
@@ -191,6 +193,7 @@
 #include "wxgui/PerTabPanel.H"
 #include "wxgui/TearableContent.H"
 #include "Builder.H"
+#include "util/Command.H"
 #include "ContextPanel.H"
 #include "GeomConstraintsDialog.H"
 #include "inv/SoWx/SoWxRenderArea.H"
@@ -228,6 +231,19 @@
 #include "NmrPanel.H"
 #include "DistortBondsDialog.H"
 #include "wxgui/ewxModalGuard.H"
+
+namespace {
+// An edit as far as Builder::execute can tell (undoable, changes the
+// structure) that publishes nothing: the dirty flag must follow anyway.
+class SilentEditCmd : public Command
+{
+  public:
+    explicit SilentEditCmd(Receiver *r) : Command("Silent Edit", r) {}
+    bool execute() override { return true; }
+    void init() override {}
+    void undo() override {}
+};
+}
 
 namespace {
 
@@ -915,6 +931,11 @@ void Builder::runBuilderScript(const std::string& file)
         //  File > Save as the menu or Ctrl+S sends it; ignored when disabled
         wxCommandEvent saveEv(wxEVT_MENU, wxID_SAVE);
         if (p_fileMenu->IsEnabled(wxID_SAVE)) GetEventHandler()->ProcessEvent(saveEv);
+      } else if (w[0] == "silentedit") {
+        execute(new SilentEditCmd(getSG()));
+      } else if (w[0] == "markclean") {
+        setDirty(false);
+        updateSave();
       } else if (w[0] == "savestate") {
         fprintf(stderr, "BUILDER: dirty=%d save_enabled=%d toolbar_save_enabled=%d\n",
                 isDirty() ? 1 : 0, p_fileMenu->IsEnabled(wxID_SAVE) ? 1 : 0,
@@ -1420,6 +1441,44 @@ void Builder::runBuilderScript(const std::string& file)
           at = area->ClientToScreen(at);
           fprintf(stderr, "BUILDER: %s %s at %d %d\n", w[0].c_str(),
                   w[1].c_str(), at.x, at.y);
+        }
+      } else if (w[0] == "addhydrogens") {
+        //  Tools > Add Hydrogens itself (templates, then geometry), not the
+        //  nub-filling "cmd addh": what the menu does is what leaves open
+        //  bonds behind on a crystal structure (#1443).
+        int before = 0;
+        SGFragment *f0 = getSG()->getFragment();
+        //  ViewerEvtHandler::addHydrogens dereferences the fragment at once,
+        //  so with nothing open this must report, not crash.
+        if (f0 != 0)
+          for (int i = 0; i < (int)f0->numAtoms(); i++)
+            if (f0->atomRef(i)->atomicNumber() == 1) before++;
+        if (f0 != 0) ViewerEvtHandler::addHydrogens(getFW());
+        SGFragment *f = f0 == 0 ? 0 : getSG()->getFragment();
+        if (f == 0) {
+          fprintf(stderr, "BUILDER: addhydrogens h=0 added=0 nubs=0 in -\n");
+          if (f0 == 0) outcome = "no structure";
+        } else {
+          int nub = 0, h = 0;
+          string where;
+          for (int i = 0; i < (int)f->numAtoms(); i++) {
+            const string sym = f->atomRef(i)->atomicSymbol();
+            if (f->atomRef(i)->atomicNumber() == 1) { h++; continue; }
+            if (sym != "Nub") continue;
+            nub++;
+            //  Which residue each open bond is in: that is what says what
+            //  Add Hydrogens could not finish.
+            if (nub <= 12) {
+              const Residue *r = f->atomRef(i)->getResidue();
+              string nm = r ? r->name() : string("-");
+              while (!nm.empty() && nm.back() == ' ') nm.erase(nm.size() - 1);
+              while (!nm.empty() && nm.front() == ' ') nm.erase(nm.begin());
+              where += " " + nm + (r ? ":" +
+                  std::to_string(f->atomRef(i)->residueNumber()) : string());
+            }
+          }
+          fprintf(stderr, "BUILDER: addhydrogens h=%d added=%d nubs=%d in%s\n",
+                  h, h - before, nub, nub ? where.c_str() : " -");
         }
       } else if (w[0] == "element" && w.size() == 2) {
         //  The element chosen in the Build panel.

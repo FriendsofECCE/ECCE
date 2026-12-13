@@ -14,6 +14,7 @@ class SurfDisplayTypeCmd : public PropCmd
     ~SurfDisplayTypeCmd();
     void init();
     bool execute();
+    bool changesStructure() const override { return false; }
 
   protected:
 

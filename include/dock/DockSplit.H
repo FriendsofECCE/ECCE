@@ -47,6 +47,15 @@ class DockSplit
                               const std::vector<DockSplitAtom>& source,
                               std::string* why = 0);
 
+    /**
+     * Label each atom with the molecule it belongs to, by distance alone, and
+     * return how many there are.  Same rule as the automatic split, so a
+     * caller can ask whether a residue stands free or is bonded into the
+     * receptor (#1444).  @p comp is resized to one entry per atom.
+     */
+    static int components(const std::vector<DockSplitAtom>& atoms,
+                          std::vector<int>& comp);
+
     /** 0-based indices as "1-5,9". */
     static std::string ranges(const std::vector<int>& zeroBased);
 

@@ -8,6 +8,7 @@ class SelectWithinCmd : public Command
 public:
   SelectWithinCmd(const string& name, Receiver *receiver);
   bool execute() override;
+  bool changesStructure() const override { return false; }
   void undo() override;
 private:
   void init() override;
