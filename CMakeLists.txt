@@ -2354,7 +2354,7 @@ if(ECCE_SPLIT_PACKAGES)
   # only the formats ECCE reads itself, and a V3000 molfile fails outright
   # (#1343); the client works without it, so Suggests.
   set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "openssh-client")
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, autodock-vina, openbabel, www-browser")
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "ecce-server, nwchem, gromacs, mopac, xtb, autodock-vina, openbabel, www-browser")
   # Lets dpkg upgrade a monolithic 8.x "ecce" straight into ecce-client:
   # without this, installing ecce-client while the old ecce package still
   # owns e.g. /opt/ecce/bin/organizer is a file-already-owned conflict,
