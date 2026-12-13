@@ -1504,6 +1504,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_props_test.py)
 endif()
 
+# #1409: the shipped decks name their ligand, and the residue-blind rules the
+# Poses panel used to fall back on do not agree with them.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_poses_ligand_deck
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/poses_ligand_deck_test.py)
+  set_tests_properties(tools_poses_ligand_deck PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 # #1301: the offload ctest modes must fail a -R that matches no test.
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_offload_ctest_empty
@@ -4605,13 +4614,6 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/poses_empty_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_poses_empty PROPERTIES TIMEOUT 900
-                       SKIP_RETURN_CODE 77)
-  # The Poses panel takes the ligand from the run's own deck (#1409).
-  add_test(NAME apps_poses_ligand_deck
-           COMMAND ${PYTHON3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/poses_ligand_deck_test.py
-           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_poses_ligand_deck PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # The Poses panel keeps its share of the window (#1413): the shipped
   # acetylcholinesterase + huprine example at 1366x768.
