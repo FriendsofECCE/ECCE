@@ -125,6 +125,11 @@ def main():
                 except (OSError, subprocess.TimeoutExpired):
                     pass
         orglog = open(log, errors="replace").read()
+        #  When a step produces no line at all, what matters is whether the
+        #  Organizer was still alive to read it.
+        say("    organizer: exit=%s, %d lines" % (proc.poll(), len(orglog.splitlines())))
+        for line in orglog.splitlines()[-25:]:
+            say("      | " + line[:200])
         info = re.search(r"docksetup info: (.*)", orglog)
         check(info is not None and "1iep-receptor" in info.group(1) and
               "1iep-ligand" in info.group(1),

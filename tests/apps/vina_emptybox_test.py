@@ -182,10 +182,16 @@ def main():
         #  How big the box is, both ends (#1411).  A box drawn with a wide
         #  margin around part of the protein is the common mistake: Vina
         #  searches the whole box, and above 27 000 A^3 it says so itself.
-        bo.runScript(
+        big, _ = bo.runScript(
             s, display, env, wrappers, ["-context", url],
             ["wait 8000", "selectatoms 1-200", "vinabox 40", "vinaboxinfo",
              "quit"], os.path.join(s.state, "png"), "vinabig")
+        for line in big.splitlines():
+            if "ECCE_BUILDER_SCRIPT: " in line and "vinabox" in line:
+                say("    big: " + line.strip()[:260])
+        check("size 1" in info(big, "vinabox 40") or
+              info(big, "vinabox 40") != "",
+              "the Builder placed the wide box: %s" % info(big, "vinabox 40")[:160])
         said = verifyInEditor(s, display, work, url, ligand)
         say("    verify (big box): " + said[:300])
         check("UNSURE|boxsize|" in said and "27000" in said,
@@ -193,10 +199,13 @@ def main():
 
         #  And the other end: a box narrower than the ligand's own span.  The
         #  ligand is docked in every orientation, so most will not fit.
-        bo.runScript(
+        small, _ = bo.runScript(
             s, display, env, wrappers, ["-context", url],
             ["wait 8000", "selectatoms 1-3", "vinabox 1", "vinaboxinfo",
              "quit"], os.path.join(s.state, "png"), "vinasmall")
+        for line in small.splitlines():
+            if "ECCE_BUILDER_SCRIPT: " in line and "vinabox" in line:
+                say("    small: " + line.strip()[:260])
         said = verifyInEditor(s, display, work, url, ligand)
         say("    verify (small box): " + said[:300])
         check("UNSURE|boxsize|" in said and "at its narrowest" in said,
