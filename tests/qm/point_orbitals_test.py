@@ -43,7 +43,7 @@ def parse_ok(out, names):
     bad = 0
     for name in names:
         for blk in re.findall(r"^(begin %s\b.*?^end %s)\n" % (name, name), out, re.S | re.M):
-            p = subprocess.run(["perl", PARSE], input=blk, capture_output=True, text=True)
+            p = subprocess.run([sys.executable, PARSE], input=blk, capture_output=True, text=True)
             bad += p.returncode != 0 or bool(p.stderr.strip()) or "PTMO" in p.stdout or "PTORB" in p.stdout
     return bad == 0
 

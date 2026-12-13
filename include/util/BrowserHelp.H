@@ -46,7 +46,6 @@ protected:
 private:
 
         static string p_helpFile;
-        static string p_urlPrefix;
         static string p_filePrefix;
         static Preferences *p_urlTranslations;
 

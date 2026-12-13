@@ -276,14 +276,16 @@ The script `gensub` writes starts with `#!/bin/sh`, so a compute machine needs
 no `csh` or `tcsh` to run ECCE jobs. Scheduler shell-selection directives
 (`#PBS -S`, `#BSUB -L`, `#$ -S`) name `/bin/sh` too.
 
-A compute machine needs no Perl: the job monitor (`eccejobmonitor`) and the
-small helpers in the job script run on `python3` 3.6 or newer, standard library
-only. The Launcher checks for it ("Verifying remote python...") and says so if
-it is missing. If `python3` is not on the default PATH there, set `pythonPath`
-in `CONFIG.<host>` (the "Python 3 program" field in Register Machines) to its
-directory; an old `perlPath` is still added to the PATH but nothing needs it.
-Perl is only needed for the Vina docking scripts and the data server's help
-CGIs, so the packages Recommend it rather than depend on it.
+A compute machine needs `python3` 3.6 or newer (standard library only) **or**
+Perl 5. The job monitor runs as `python3 eccejobmonitor`; on a host without a
+suitable python3 the job store starts the Perl twin, `perl eccejobmonitor.pl`
+(both are copied there), and the job script's IRC helper picks the same way.
+The Launcher checks ("Verifying remote python or perl...") and names both if
+neither is found; which one ran is in the job store log ("runs the job monitor
+with ..."). If they are not on the default PATH there, set `pythonPath` and/or
+`perlPath` in `CONFIG.<host>` (Register Machines, "Python 3 program" and "Perl
+program") to their directories. The client, the data server and Windows need
+no Perl at all.
 
 Text you put in `CONFIG.<host>` or `submit.site` that becomes part of that
 script (`setup`, `wrapup`, `<Code>Command`, `<Code>_loophole`) must therefore

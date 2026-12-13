@@ -122,6 +122,21 @@ NWCHEM_RC = r"""  nwsolv=
     done
   fi
 """
+IRC_PERL = r"""my ($in, $gbw, $xyz, $dst) = @ARGV;
+open(my $fh, "<", $in) or exit 1;
+my (@o, $skip, $chg, $mult);
+while (<$fh>) {
+  if ($skip) { $skip = 0 if /^\s*end\b/i; next; }
+  if (/^\s*%irc\b/i) { $skip = 1 unless /\bend\s*$/i; next; }
+  if (/^\s*\*\s*(?:xyz|xyzfile|int|gzmt)\s+(-?\d+)\s+(\d+)/i) { ($chg, $mult) = ($1, $2); last; }
+  s/\bIRC\b/MOREAD NoIter/i if /^\s*!/;
+  push(@o, $_);
+}
+exit 1 unless defined $chg;
+open(my $oh, ">", $dst) or exit 1;
+print $oh @o, "%moinp \"$gbw\"\n* xyzfile $chg $mult $xyz\n";
+"""
+
 IRC_PY = r"""import os, re, sys
 # Runs on the compute host: python3 >= 3.6, standard library only, bytes in and out.
 in_, gbw, xyz, dst = sys.argv[1:5]
@@ -971,14 +986,20 @@ class Gensub:
             '\n@CC@ - Orbitals at the end points of an IRC (#751)\n'
             'orcaStatus=$?\n'
         )
+        # python3 3.6+ runs the Python step, else Perl (HPC hosts may have only
+        # one); the host decides, in the job script, so a reconnect cannot differ.
+        result += "cat > ecce_ircend.pl <<'ECCE_PERL_END'\n"+IRC_PERL+'ECCE_PERL_END\n'
         result += "cat > ecce_ircend.py <<'ECCE_PY_END'\n"+IRC_PY+'ECCE_PY_END\n'
+        result += (
+            "if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)' >/dev/null 2>&1; "
+            "then ircend='python3 ecce_ircend.py'; else ircend='perl ecce_ircend.pl'; fi\n")
         self.v['awk'] = 'awk \'f==0 && /^MOLECULAR ORBITALS/ {print "ECCE-IRC-END-ORBITALS"; f=1; next} f==1 {print; if (/MULLIKEN POPULATION ANALYSIS/) exit}\''
         result += self.t(
             'if [ -s @in@_IRC_Full_trj.xyz ]; then\n'
             '  @awk@ @out@ > ecce_irc_all.blk\n'
             '  for e in B F; do\n'
             '    g=@in@_IRC_$e.gbw; x=@in@_IRC_$e.xyz\n'
-            '    if [ -s "$g" ] && [ -s "$x" ] && python3 ecce_ircend.py @in@ "$g" "$x" ecce_irc_$e.inp; then\n'
+            '    if [ -s "$g" ] && [ -s "$x" ] && $ircend @in@ "$g" "$x" ecce_irc_$e.inp; then\n'
             '      "$orca" ecce_irc_$e.inp > ecce_irc_$e.out 2>&1\n'
             '      @awk@ ecce_irc_$e.out >> ecce_irc_all.blk\n'
             '    fi\n'
@@ -987,7 +1008,7 @@ class Gensub:
             '  cat ecce_irc_all.blk >> @out@\n'
             '  rm -f ecce_irc_all.blk\n'
             'fi\n'
-            'rm -f ecce_ircend.py\n'
+            'rm -f ecce_ircend.pl ecce_ircend.py\n'
             '(exit $orcaStatus)\n'
         )
         return result

@@ -8,7 +8,7 @@ job's monitor reads them, and the snapshot it sends.
   - dynamics (NPT): potential energy, temperature, pressure and density per
     log step; the run averages that end the log are not a point.
 
-    tests/progress/gromacs_test.py     SKIP (77) without gmx and mpirun/perl.
+    tests/progress/gromacs_test.py     SKIP (77) without gmx and mpirun.
 """
 import ast
 import os

@@ -4,7 +4,7 @@ ECCE input-deck checker suite (GitHub #148).
 
 Runs the real ``scripts/parsers/verifyinput`` over checked-in decks and
 checks what it says about each one. The checker needs only Python 3;
-the generator-warning checks also need Perl. No ECCE services are needed.
+so do the generator-warning checks. No ECCE services are needed.
 
     ./run_tests.py            run everything
     ./run_tests.py -v         show every finding, not just the failures
@@ -760,7 +760,7 @@ def generator_warnings():
             with open(os.path.join(work, "w.param"), "w") as f:
                 f.write("\n".join(params) + "\n")
             env = dict(os.environ, ECCE_HOME=os.path.join(ROOT, os.pardir))
-            p = subprocess.run(["python3" if script in ("ai.orca", "ai.gauss16") else "perl", os.path.join(parsers, script),
+            p = subprocess.run([sys.executable, os.path.join(parsers, script),
                                 "-p", "-f", "-b", "-n", "w", "-t", "t.tpl"],
                                cwd=work, env=env, capture_output=True,
                                text=True)

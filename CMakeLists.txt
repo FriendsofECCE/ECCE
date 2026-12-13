@@ -1022,31 +1022,14 @@ add_executable(cleansym_cpp
 # broker is the distribution's mosquitto package; nothing is built here.
 # ------------------------------------------------------------------------
 
-# Help content: BrowserHelp::initialize() (src/util/genutil/BrowserHelp.C)
-# throws NullPointerException -- uncaught, crashing the whole app -- if
-# ECCE_HELP isn't set in the environment when any Help button is clicked.
-# None of the app wrapper scripts set it (an old gap, not a regression --
-# the old scripts/runtime_setup this replaces apparently did). Extract the
-# vendored help content this package already ships
+# Help content: the pages the Help buttons open, read from this install
+# (data/client/WebHelp/EcceHelp) in every deployment mode, a central server
+# included (BrowserHelp.C). Extract the vendored help content
 # (data/admin/dataserver/help/eccehelp.tar) into the layout help.urls'
-# entries expect (an "EcceHelp/" subdirectory containing homepage.html,
-# etc. -- confirmed against the tarball's actual contents and against
-# BrowserHelp::initialize()'s own p_filePrefix construction, which is
-# hardcoded to ecceDataPath()/client/WebHelp/), then point ECCE_HELP at it
-# in the wrapper scripts below. ECCE_HELP is an http:// URL served by the
-# data server's Apache instance (see packaging/dataserver/httpd.conf.ecce's
-# "/EcceHelp" Alias), not a raw file:// path -- the help content's own HTML
-# uses absolute paths like "/EcceHelp/media/foo.gif" for every image and
-# many links, which only resolve correctly against an HTTP server where
-# "/EcceHelp" is a real URL root; opened as file://, a browser resolves
-# that same absolute path against the filesystem root instead, breaking
-# every embedded image. Entries in help.urls that need the CGI help
-# backend (cgi-bin/help/cshelp, toolhelp) now work too -- see the
-# ecce_help_cgi_patch step below, which patches the vendored Perl scripts'
-# shebang and hardcoded PNNL path for this install, and
-# ecce-dataserver-start, which seeds them into the per-user cgi-bin/
-# alongside the pre-existing (still-unimplemented) account-creation CGI
-# slot.
+# entries expect: an "EcceHelp/" subdirectory containing homepage.html, etc.
+# The tarball's PNNL cgi-bin (cshelp, toolhelp, the feedback forms) is
+# dropped: the pages need none of it, and it was the only Perl left on the
+# data server.
 set(_ecce_help_tarball ${CMAKE_SOURCE_DIR}/data/admin/dataserver/help/eccehelp.tar)
 if(EXISTS ${_ecce_help_tarball})
   add_custom_command(
@@ -1069,42 +1052,21 @@ if(EXISTS ${_ecce_help_tarball})
     # navigation path (their "content" is a stray HTML comment fragment,
     # not a page), so deleting them costs nothing.
     COMMAND bash -c "find '${CMAKE_BINARY_DIR}/ecce-help-extracted/EcceHelp' -name '*begineditable*' -delete"
+    COMMAND ${CMAKE_COMMAND} -E remove_directory ${CMAKE_BINARY_DIR}/ecce-help-extracted/EcceHelp/cgi-bin
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     COMMENT "Extracting vendored ECCE help content"
   )
   add_custom_target(ecce_help ALL
     DEPENDS ${CMAKE_BINARY_DIR}/ecce-help-extracted/EcceHelp/homepage.html)
 
-  # The vendored toolhelp/cshelp CGI scripts (context-sensitive help,
-  # invoked from within ECCE apps) hardcode PNNL's own 1990s server path
-  # and Perl location. Neither script depends on CGI.pm (unlike the data
-  # server's still-unported account-creation CGI) -- just the ancient but
-  # still-bundled getopts.pl -- so patching these two values is enough to
-  # make them work as-is against this install.
-  set(_help_cgi_dir ${CMAKE_BINARY_DIR}/ecce-help-extracted/EcceHelp/cgi-bin)
-  add_custom_command(
-    OUTPUT ${CMAKE_BINARY_DIR}/ecce-help-extracted/.help-cgi-patched
-    COMMAND bash ${CMAKE_SOURCE_DIR}/packaging/dataserver/patch-help-cgi.sh ${_help_cgi_dir}
-    COMMAND ${CMAKE_COMMAND} -E touch ${CMAKE_BINARY_DIR}/ecce-help-extracted/.help-cgi-patched
-    DEPENDS ${CMAKE_BINARY_DIR}/ecce-help-extracted/EcceHelp/homepage.html
-            ${CMAKE_SOURCE_DIR}/packaging/dataserver/patch-help-cgi.sh
-    COMMENT "Patching vendored help CGI scripts (shebang, help_dir) for this install"
-  )
-  add_custom_target(ecce_help_cgi_patch ALL
-    DEPENDS ${CMAKE_BINARY_DIR}/ecce-help-extracted/.help-cgi-patched)
-
-  # Client content: local mode (#216) opens these pages as files, with no
-  # data server.  A server serves the same files (httpd.conf.ecce's
-  # "/EcceHelp" Alias) and seeds its help CGIs from them, at this path,
-  # and ecce-server depends on ecce-client, so it always has them.
+  # Client content: every mode opens these pages as files.
   install(DIRECTORY ${CMAKE_BINARY_DIR}/ecce-help-extracted/EcceHelp
           DESTINATION data/client/WebHelp
           COMPONENT client)
   set(ECCE_HELP_AVAILABLE TRUE)
 else()
   message(WARNING "No vendored help tarball at ${_ecce_help_tarball} - "
-                   "Help will still work (won't crash) but ECCE_HELP will "
-                   "point at a location with no content.")
+                   "Help buttons will open the home-page fallback with no content.")
   set(ECCE_HELP_AVAILABLE FALSE)
 endif()
 
@@ -1696,7 +1658,8 @@ endif()
 # one other real gap: Launch.C's moveJobMonitoringFiles()/similar SCPs
 # $ECCE_HOME/scripts/eccejobmonitor to the remote machine as part of job
 # submission (a full-path reference, not $PATH-dependent, so no wrapper
-# change needed) then runs `python3 eccejobmonitor -configFile ...` there to
+# change needed) then runs `python3 eccejobmonitor -configFile ...` there (or,
+# on a host without python3 3.6+, `perl eccejobmonitor.pl`) to
 # report job progress/completion back to ECCE -- would have failed the
 # same way gensub did, just one step later in the launch sequence.
 # Uses only the Python 3.6 standard library so it runs on older clusters.
@@ -1713,8 +1676,12 @@ endif()
 # gap" -- corrected below, it's actually the same packaging-gap shape as
 # everything else here, just with one extra piece (a real apt
 # dependency).
+# eccejobmonitor.pl is the Perl twin, copied to a compute host that has no
+# python3 3.6+ but has Perl (never run on the client). The parity test
+# parsers_eccejobmonitor_parity keeps the two in step.
 if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/eccejobmonitor)
   install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/eccejobmonitor
+                   ${CMAKE_SOURCE_DIR}/scripts/eccejobmonitor.pl
           DESTINATION scripts
           COMPONENT client)
 endif()
@@ -1939,7 +1906,6 @@ export ECCE_REALUSER=\${ECCE_REALUSER:-$(id -un)}
 export ECCE_REALUSERHOME=\${ECCE_REALUSERHOME:-$HOME}
 export HOST=\${HOST:-$(hostname)}
 export DISPLAY=\${DISPLAY:-:0}
-export ECCE_HELP=\${ECCE_HELP:-http://localhost:8096/}
 # Where NWChem's force-field data lives is a per-distribution decision,
 # so it is resolved when the app starts rather than written into the
 # package at configure time -- siteconfig/DataServers refers to it as
@@ -2049,7 +2015,6 @@ export ECCE_REALUSER=\${ECCE_REALUSER:-$(id -un)}
 export ECCE_REALUSERHOME=\${ECCE_REALUSERHOME:-$HOME}
 export HOST=\${HOST:-$(hostname)}
 export DISPLAY=\${DISPLAY:-:0}
-export ECCE_HELP=\${ECCE_HELP:-http://localhost:8096/}
 # See the ecce-<app> wrappers above: resolved at runtime because the
 # location is a per-distribution decision.
 export ECCE_NWCHEM_DATA=\${ECCE_NWCHEM_DATA:-$(\"$ECCE_HOME/bin/ecce-nwchem-datadir\" 2>/dev/null)}
@@ -2123,8 +2088,7 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # Details dialogs (see the scripts/codereg install() block above) -- a
 # spawned `python3 .../codereg/*.py`, not a linked dependency of any
 # ECCE binary, so dpkg-shlibdeps can't see it either.
-# perl is only Recommended: nothing but the Vina scripts (ai.vina, dock.poses,
-# vina.launchpp) and the vendored help CGIs still runs Perl (#868).
+# ECCE needs no Perl (#868).
 # openssl: ecce-remote-setup --tls makes and checks certificates with the
 # command line tool (#236); the libraries come from shlibdeps. Apache's
 # mod_ssl is in the apache2 package on Debian but its own package on RPM.
@@ -2142,7 +2106,7 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "apache2, apache2-utils, python3-wxgtk4.0, pyth
 # openssh-client: RCommand drives ssh/scp/sftp for remote machines;
 # a purely local install never uses it.
 # www-browser: the Help menu (BrowserHelp.C).
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel, perl")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "nwchem, openssh-client, autodock-vina, openbabel")
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "www-browser")
 # RelWithDebInfo keeps -g everywhere (useful while porting - see the
 # CMAKE_BUILD_TYPE default above), which makes for a needlessly huge .deb;
@@ -2166,7 +2130,7 @@ set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 #
 #  xterm is a Requires here for the reason given beside the Debian
 #  CPACK_DEBIAN_PACKAGE_DEPENDS above (UserEditor.C's "vi" default running
-#  inside xterm); perl is only suggested, for the Vina scripts and help CGIs.
+#  inside xterm). ECCE needs no Perl.
 #  Both package names are identical on Fedora/RHEL/Rocky.
 #
 #  nwchem is in Fedora but not in RHEL/Rocky without EPEL, so it stays a
@@ -2186,7 +2150,7 @@ if(RPMBUILD_EXECUTABLE)
   set(CPACK_RPM_PACKAGE_GROUP "Applications/Engineering")
   set(CPACK_RPM_PACKAGE_URL "https://github.com/FriendsofECCE/ECCE")
   set(CPACK_RPM_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, python3-wxpython4, python3-numpy, python3-tqdm, python3-textual, xterm, mosquitto, apr-util${_coin_rpm}")
-  set(CPACK_RPM_PACKAGE_SUGGESTS "nwchem, openssh-clients, firefox, perl")
+  set(CPACK_RPM_PACKAGE_SUGGESTS "nwchem, openssh-clients, firefox")
   set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
   #  /opt/ecce is ours, but /opt itself is owned by filesystem(5).  Without
   #  this the package claims /opt and conflicts with it.
@@ -2197,25 +2161,9 @@ if(RPMBUILD_EXECUTABLE)
   set(CPACK_RPM_PACKAGE_AUTOREQ ON)
   set(CPACK_RPM_PACKAGE_AUTOPROV OFF)
   #  With AutoProv off, nothing provides what the package requires of
-  #  itself: the scripts' own Perl files (perl(rdStandardGBS) ...) and
-  #  config(ecce) for the %config files. dnf then refuses the install
-  #  (#199). rpm adds the config() requirement itself, past any filter,
-  #  so provide it; the Perl ones are dropped from the generated list.
-  #  Brackets, not backslashes: rpm's macro expansion eats one level.
+  #  itself: config(ecce) for the %config files. dnf then refuses the
+  #  install (#199). rpm adds the config() requirement itself, so provide it.
   set(CPACK_RPM_PACKAGE_PROVIDES "config(ecce) = %{version}-%{release}")
-  file(GLOB_RECURSE _ecce_own_perl RELATIVE ${CMAKE_SOURCE_DIR}
-       ${CMAKE_SOURCE_DIR}/scripts/*.pm ${CMAKE_SOURCE_DIR}/scripts/*.pl)
-  set(_ecce_own_perl_names "")
-  foreach(_p ${_ecce_own_perl})
-    get_filename_component(_n ${_p} NAME)
-    string(REGEX REPLACE "\\.pm$" "" _n "${_n}")
-    string(REPLACE "." "[.]" _n "${_n}")
-    list(APPEND _ecce_own_perl_names "${_n}")
-  endforeach()
-  list(REMOVE_DUPLICATES _ecce_own_perl_names)
-  string(REPLACE ";" "|" _ecce_own_perl_names "${_ecce_own_perl_names}")
-  set(CPACK_RPM_SPEC_MORE_DEFINE
-      "%global __requires_exclude ^perl[(](${_ecce_own_perl_names})[)]")
   message(STATUS "rpmbuild found: cpack will also produce an .rpm")
 else()
   message(STATUS "rpmbuild not found: cpack will produce a .deb only "
@@ -2341,7 +2289,7 @@ if(ECCE_SPLIT_PACKAGES)
   # openbabel: without /usr/bin/obabel the Builder and the docking set-up read
   # only the formats ECCE reads itself, and a V3000 molfile fails outright
   # (#1343); the client works without it, so Recommends.
-  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "ecce-server, nwchem, openssh-client, autodock-vina, openbabel, perl")
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_RECOMMENDS "ecce-server, nwchem, openssh-client, autodock-vina, openbabel")
   set(CPACK_DEBIAN_CLIENT_PACKAGE_SUGGESTS "www-browser")
   # Lets dpkg upgrade a monolithic 8.x "ecce" straight into ecce-client:
   # without this, installing ecce-client while the old ecce package still
@@ -2380,7 +2328,7 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_CLIENT_PACKAGE_REQUIRES
         "python3-wxpython4, python3-numpy, python3-tqdm, xterm, mosquitto, curl, openssl${_coin_rpm}")
     set(CPACK_RPM_CLIENT_PACKAGE_SUGGESTS
-        "ecce-server, nwchem, openssh-clients, firefox, perl")
+        "ecce-server, nwchem, openssh-clients, firefox")
     # RPM has no direct Breaks/Replaces pair; Obsoletes+Provides is the
     # idiomatic equivalent for "this package supersedes an older one
     # that owned the same paths", and Conflicts blocks the two from
@@ -3686,13 +3634,6 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_scan_orbitals_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
-  # pertab.py must hold the same tables as pertab.pl while both exist (#868).
-  add_test(NAME parsers_pertab_twin
-           COMMAND ${PYTHON3_EXECUTABLE}
-                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/g16_trace_port_test.py
-           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
-  set_tests_properties(parsers_pertab_twin PROPERTIES SKIP_RETURN_CODE 77)
-
   # QE relax / vc-relax: one TEVEC per GEOMTRACE frame, its own energy (#1003).
   add_test(NAME parsers_qe_trace_align
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -3722,7 +3663,8 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/monitor_follow_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
-  # Perl vs Python parity for scripts/eccejobmonitor (#868).
+  # Perl vs Python parity for scripts/eccejobmonitor{,.pl}: both ship, so this is
+  # release-critical. It SKIPs (77, reported as skipped) only where perl is missing.
   add_test(NAME parsers_eccejobmonitor_parity
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/eccejobmonitor_parity_test.py
@@ -5760,6 +5702,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/tmp_sweep_test.py
                    --build ${CMAKE_BINARY_DIR})
   set_tests_properties(launch_tmp_sweep PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+  # The compute host without python3 3.6+: the job store starts the Perl
+  # monitor eccejobmonitor.pl and the job still completes.
+  add_test(NAME launch_perl_monitor
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/run_tests.py
+                   --build ${CMAKE_BINARY_DIR} --monitor-interpreter perl
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_perl_monitor PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   add_test(NAME launch_socketcomms
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/run_tests.py

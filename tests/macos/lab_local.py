@@ -53,9 +53,7 @@ if WIN:
         "ECCE_TMPDIR": os.environ.get("TEMP", P).replace("\\", "/"),
         "ECCE_SESSION_ID": os.urandom(8).hex(), "ECCE_NO_FIRST_START": "1",
         "PATH": os.pathsep.join([BIN, tree + "/scripts", tree + "/scripts/parsers", tree + "/usr/bin",
-                                 tree + "/python", tree + "/strawberry/perl/site/bin",
-                                 tree + "/strawberry/perl/bin", tree + "/strawberry/c/bin",
-                                 sysdir + r"\System32", sysdir, os.environ.get("PATH", "")]),
+                                 tree + "/python", sysdir + r"\System32", sysdir, os.environ.get("PATH", "")]),
     })
 
     def exe(name):

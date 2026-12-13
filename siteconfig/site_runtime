@@ -9,9 +9,6 @@
 # the variable definition--setting the value to false will not disable the
 # feature.  Conversely, uncomment a variable to enable a feature.
 
-# base url for online help
-ECCE_HELP http://eccetera.emsl.pnl.gov:8096
-
 # site values for online help web browsers per platform
 # firefox and mozilla are valid choices
 # if the web browser fails to come up, try specifying an absolute path

@@ -527,7 +527,7 @@ def run_one(script_path, files, args, debug, directory, perl=False):
     local_script = directory / script_path.name
     shutil.copyfile(str(script_path), str(local_script))
     env['PYTHONPATH'] = str(SCRIPTS)
-    env['PERL5LIB'] = str(SCRIPTS)
+    env['PERL5LIB'] = str(PERL_DIR)
     # No :crlf layer on Strawberry Perl, or its output differs by line ending.
     env['PERLIO'] = 'perlio'
     cmd = (['perl'] if perl else [sys.executable]) + [script_path.name] + list(args)

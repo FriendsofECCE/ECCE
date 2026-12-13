@@ -22,7 +22,6 @@
 #include "util/PreferenceLabels.H"
 #include "util/StringTokenizer.H"
 #include "util/BrowserHelp.H"
-#include "util/LocalData.H"
 #include "util/NullPointerException.H"
 
 
@@ -31,7 +30,6 @@
 // Statics hold mapping data so its loaded only once.
 ///////////////////////////////////////////////////////////////////////////////
 string BrowserHelp::p_helpFile = "help.urls";
-string BrowserHelp::p_urlPrefix = "";
 string BrowserHelp::p_filePrefix = "";
 Preferences *BrowserHelp::p_urlTranslations = 0;
 
@@ -73,29 +71,23 @@ string BrowserHelp::URL(const string& key) const
     }
   }
   
-  if (!LocalData::dir().empty() && ret.find("http://") == string::npos) {
-    // A file:// entry naming a page the install lacks opens the home page.
-    if (ret.find("file://") == 0 &&
-        access((p_filePrefix + ret.substr(7)).c_str(), R_OK) == 0)
-      return "file://" + p_filePrefix + ret.substr(7);
-    return localURL(ret.find("file://") == 0 ? string("HomeFallback") : ret);
-  }
-
-  if (ret.size() > 0 && ret.find("http://") == string::npos &&
-                        ret.find("file://") == string::npos)
-    ret.insert(0, p_urlPrefix);
-  else if (ret.size() > 0 && (int)ret.find("file://") == 0)
-    ret.insert(7, p_filePrefix);
-
-  return ret;
+  // Help is always read from this install, in every deployment mode: the
+  // pages are client content, so a central server need not serve (or even
+  // have) them, and the same page opens whichever server is in use.
+  if (ret.find("http://") != string::npos || ret.find("https://") != string::npos)
+    return ret;
+  // A file:// entry naming a page the install lacks opens the home page.
+  if (ret.find("file://") == 0 &&
+      access((p_filePrefix + ret.substr(7)).c_str(), R_OK) == 0)
+    return "file://" + p_filePrefix + ret.substr(7);
+  return localURL(ret.find("file://") == 0 ? string("HomeFallback") : ret);
 }
 
 
 
 
 /**
- * Local mode has no data server to serve help, so a page is opened from
- * the install tree instead.  The help CGIs only wrap a page in frames, so
+ * A help page is opened from the install tree.  The old help CGIs only wrapped a page in frames, so
  * "cshelp?tool&page" and "toolhelp?tool&page" become that page itself.
  * Pages written for the server refer to images as "/EcceHelp/...", which
  * a browser cannot resolve under file://, so images may be missing.
@@ -171,26 +163,12 @@ void BrowserHelp::showPage(const string& url) const
 
 
 /**
- * Reads in the help map file.  If the help file isn't found,
- * Dynamically determines which browser to use falling back to netscape
- * @throw NullPointerException if ECCE_HELP is not defined.  ECCE_HELP 
+ * Reads in the help map file and finds the install's help pages.
  */
 void BrowserHelp::initialize()
 {
   if (p_urlTranslations == (Preferences*)0)
     p_urlTranslations = new Preferences(BrowserHelp::p_helpFile, true);
-
-  if (p_urlPrefix == "") {
-    // The Windows and macOS launchers set no ECCE_HELP: use the installed
-    // help pages rather than ending the program.
-    const char* ehelp = getenv("ECCE_HELP");
-    if (ehelp && *ehelp)
-      p_urlPrefix = ehelp;
-    else
-      p_urlPrefix = string("file://") + Ecce::ecceDataPath() + "/client/WebHelp/";
-    if (p_urlPrefix.find_last_of('/') != p_urlPrefix.length()-1)
-      p_urlPrefix.append("/");
-  }
 
   if (p_filePrefix == "") {
     p_filePrefix = Ecce::ecceDataPath();

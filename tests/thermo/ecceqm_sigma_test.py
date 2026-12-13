@@ -35,7 +35,7 @@ def main():
         found = [l.strip() for l in open(outs[0]) if l.startswith("symmetry_number")]
         check(found == ["symmetry_number 2"], "the N2 example's output prints sigma 2")
         line = found[-1] if found else line
-    out = subprocess.run(["perl", os.path.join(PARSERS, "ecceqm.parse")], input=line + "\n",
+    out = subprocess.run([sys.executable, os.path.join(PARSERS, "ecceqm.parse")], input=line + "\n",
                          capture_output=True, text=True).stdout
     check(re.search(r"key: THERMOSIGMA\nsize:\n1\nvalues:\n2\n", out) is not None,
           "ecceqm.parse emits THERMOSIGMA 2")

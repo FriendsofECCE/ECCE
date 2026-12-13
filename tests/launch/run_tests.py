@@ -476,6 +476,8 @@ class Suite(object):
         extra.update(env or {})
         if self.args.job_comms:
             extra["ECCE_JOB_COMMS"] = self.args.job_comms
+        if self.args.monitor_interpreter:
+            extra["ECCE_MONITOR_INTERPRETER"] = self.args.monitor_interpreter
         loginsBefore = self.sshdLogins()
         rc, out = self.driver("launch", url, extra=extra)
         launched = time.time()
@@ -649,6 +651,15 @@ class Suite(object):
             self.check("no longer supported" in self.monitorLog,
                        "ECCE_JOB_COMMS=%s was read as stdio and logged"
                        % self.args.job_comms)
+        if self.args.monitor_interpreter:
+            #  The store chose the interpreter on the host and said so; the
+            #  job still completed (checked below) through that monitor.
+            self.readMonitorLog(name)
+            self.check("runs the job monitor with %s" % self.args.monitor_interpreter
+                       in self.monitorLog and
+                       "perl eccejobmonitor.pl" in self.monitorLog,
+                       "the job monitor was started with %s (perl eccejobmonitor.pl)"
+                       % self.args.monitor_interpreter)
         if kills:
             self.check(len(killed) == kills, "the monitor was killed %d times "
                        "(%d)" % (kills, len(killed)))
@@ -1036,7 +1047,7 @@ def registerRemote(state, machine, user, single=False):
         handle.write("Queues: %s\n%s|queueMgrName:   Shell\n" % (machine, machine))
     with open(os.path.join(prefs, "CONFIG." + machine), "w") as handle:
         mopac = os.environ.get("ECCE_TEST_REMOTE_MOPAC", "/home/%s/mopac-slow" % user)
-        handle.write("MOPAC: %s\nperlPath: /usr/bin\n" % mopac)
+        handle.write("MOPAC: %s\npythonPath: /usr/bin\n" % mopac)
         if single:
             handle.write("singleConnect: true\n")
 
@@ -1046,8 +1057,8 @@ def prerequisites(build, local):
         if not os.access(os.path.join(build, exe), os.X_OK):
             skip("%s is not built in %s (ninja launchjob eccejobmaster "
                  "eccejobstore ecmd)" % (exe, build))
-    for tool in (("mopac", "mosquitto", "perl") if local else
-                 ("mopac", "apache2", "htpasswd", "mosquitto", "perl")):
+    for tool in (("mopac", "mosquitto") if local else
+                 ("mopac", "apache2", "htpasswd", "mosquitto")):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin") and not (
                 tool == "apache2" and os.access("/usr/sbin/apache2", os.X_OK)):
             skip("%s is not installed" % tool)
@@ -1099,6 +1110,11 @@ def main():
     parser.add_argument("--job-comms", metavar="VALUE",
                         help="run the jobs with ECCE_JOB_COMMS=VALUE (socket "
                         "and socketlocal are read as stdio)")
+    parser.add_argument("--monitor-interpreter", metavar="perl",
+                        choices=["perl"],
+                        help="run the jobs with ECCE_MONITOR_INTERPRETER=perl, "
+                        "as on a host without python3 3.6+: the Perl monitor "
+                        "eccejobmonitor.pl must be started and the job complete")
     parser.add_argument("--local", action="store_true",
                         help="#216: keep the data in a local folder "
                         "(ECCE_LOCAL_DATA) instead of a data server")
@@ -1124,6 +1140,8 @@ def main():
                         "and a-ring/a-umlaut/o-umlaut (#922)")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
+    if args.monitor_interpreter and not shutil.which(args.monitor_interpreter):
+        skip("SKIPPED: %s is not installed, so the Perl monitor path is not tested" % args.monitor_interpreter)
 
     build = os.path.abspath(args.build)
     prerequisites(build, args.local)

@@ -52,7 +52,7 @@ def run_ai(d, with_pdb, extra=""):
     # vina.vinain.orig copy; given the source template it overwrote that, and
     # the GUI tests, whose ECCE_HOME links this tree's scripts, then ran on it.
     shutil.copy(os.path.join(PARSERS, "vina.tpl"), os.path.join(d, "vina.vinain.orig"))
-    p = subprocess.run(["perl", os.path.join(PARSERS, "ai.vina"), "-p", "-f", "-n", "t",
+    p = subprocess.run([sys.executable, os.path.join(PARSERS, "ai.vina"), "-p", "-f", "-n", "t",
                         "-t", "vina.vinain.orig"],
                        cwd=d, env=env, capture_output=True, text=True)
     return p, open(os.path.join(d, "vina.vinain.orig")).read()

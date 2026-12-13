@@ -438,7 +438,7 @@ def run_one(script_path, data, args, directory, perl=False):
     local_script = directory / script_path.name
     shutil.copyfile(str(script_path), str(local_script))
     env['PYTHONPATH'] = str(SCRIPTS)
-    env['PERL5LIB'] = str(SCRIPTS)
+    env['PERL5LIB'] = str(PERL_DIR)
     # No :crlf layer on Strawberry Perl, or its output differs by line ending.
     env['PERLIO'] = 'perlio'
     if args and args[0] == '--seed-basis':

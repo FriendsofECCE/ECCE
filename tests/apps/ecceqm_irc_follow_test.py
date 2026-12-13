@@ -171,7 +171,7 @@ def main():
         os.chmod(os.path.join(wrappers, entry), 0o755)
 
     out = open(OUT).read()
-    feed = lambda t: parsed(subprocess.run(["perl", PARSE], input=t, capture_output=True,
+    feed = lambda t: parsed(subprocess.run([sys.executable, PARSE], input=t, capture_output=True,
                                            text=True).stdout)
     table = feed(blocks(out, "irc_table")[-1])
     coord = [float(v) for v in table["IRCCOORD"][0]["values"][0].split()]

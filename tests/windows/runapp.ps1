@@ -2,11 +2,7 @@ param([string]$name, [string]$exe, [string]$arg = "", [int]$wait = 25)
 $h = $env:USERPROFILE
 $out = "$h\shots"
 New-Item -ItemType Directory -Force $out | Out-Null
-# Strawberry Perl (portable) is what the Windows client bundles; MSYS2's perl is the fallback.
-$sp = "$h\strawberry"
-if (Test-Path "$sp\perl\bin\perl.exe") { $perlDirs = "$sp\perl\site\bin;$sp\perl\bin;$sp\c\bin;" } else { $perlDirs = "" }
-# ucrt64 first: Strawberry's c\bin carries its own libstdc++/libgcc that crash our exes.
-$env:Path = "C:\msys64\ucrt64\bin;" + $perlDirs + $env:Path + ";C:\msys64\usr\bin"
+$env:Path = "C:\msys64\ucrt64\bin;" + $env:Path + ";C:\msys64\usr\bin"
 # Forward slashes: ECCE_HOME ends up in sh scripts, where a backslash is an escape.
 $env:ECCE_HOME = ("$h\ECCE" -replace "\\", "/")
 $env:ECCE_DATA = ("$h\ECCE\data" -replace "\\", "/")

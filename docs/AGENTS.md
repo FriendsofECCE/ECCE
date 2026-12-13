@@ -313,16 +313,19 @@ retains both runs for byte comparison. `--record --stage C --golden FILE`
 regenerates one stage from the frozen Perl, and also checks the Python;
 recording fails if any case differs or the Perl blob changed.
 No calculation or job is launched. The frozen Perl is the test oracle only.
-A compute host needs `python3` 3.6 or newer (the Launcher's "Verifying remote
-python..." step) and no Perl: the job monitor runs as `python3 eccejobmonitor`.
-`pythonPath` in `CONFIG.<host>` (Register Machines, "Python 3 program") is a
-PATH directory for it; a `perlPath` in an old config is still read as a PATH
-entry. Perl remains only for the Vina scripts and the data server's help CGIs.
-The job scripts gensub writes need no Perl on the compute host: the ORCA IRC
-end-point step is Python 3 (`ecce_ircend.py`, standard library only) and the
+A compute host needs `python3` 3.6 or newer OR Perl 5 (the Launcher's
+"Verifying remote python or perl..." step). The job monitor runs as
+`python3 eccejobmonitor`, else `perl eccejobmonitor.pl` (both are copied; the
+choice is made in `eccejobstore`'s `initMon` and logged as "runs the job
+monitor with ..."; `ECCE_MONITOR_INTERPRETER=perl` forces Perl, for tests).
+`pythonPath` and `perlPath` in `CONFIG.<host>` are PATH directories for them.
+The client, data server and Windows need no Perl.
+The job scripts gensub writes need only python3 3.6+ or Perl on the compute
+host: the ORCA IRC end-point step is `ecce_ircend.py` (Python 3, standard
+library only) when the host has python3 3.6+, else `ecce_ircend.pl`; the
 `%pal` strip is `grep`. Where that text differs from the Perl-era goldens,
 `DIVERGENCES` in the test declares it; `tests/parsers/ircend_parity_test.py`
-runs the step against its Perl original `tests/parsers/ircend.original.pl`.
+runs the Python step against the shipped Perl one (`IRC_PERL` in gensub).
 
 ## Reading final periodic stress
 

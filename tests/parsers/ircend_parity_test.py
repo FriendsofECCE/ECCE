@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""The ORCA IRC end-point step (gensub's IRC_PY) against the Perl it replaced,
-and the grep that strips %pal against the Perl one-liner it replaced."""
+"""The ORCA IRC end-point step: gensub's IRC_PY (run when the compute host has
+python3 3.6+) against IRC_PERL (the shipped fallback), and the grep that strips
+%pal against the Perl one-liner it replaced."""
 import ast
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -11,7 +13,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-PERL = HERE/'ircend.original.pl'
 PAL_PERL = r"/^\s*%pal\b/i"
 
 CASES = {
@@ -32,11 +33,11 @@ ARGS = [('gbw', 'job_IRC_B.gbw', 'job_IRC_B.xyz'),
         ('odd', 'a b"c.gbw', "x'y\xe9.xyz")]
 
 
-def py_source():
+def gensub_text(name):
     for node in ast.parse((REPO/'scripts/gensub').read_text(encoding='latin-1')).body:
-        if isinstance(node, ast.Assign) and node.targets[0].id == 'IRC_PY':
+        if isinstance(node, ast.Assign) and node.targets[0].id == name:
             return ast.literal_eval(node.value)
-    raise RuntimeError('IRC_PY not found')
+    raise RuntimeError(name+' not found')
 
 
 def run(command, cwd, argv):
@@ -46,30 +47,40 @@ def run(command, cwd, argv):
     return proc.returncode, out.read_bytes() if out.exists() else None
 
 
+def tools(tmp, have_perl):
+    py = ('python', [sys.executable, str(tmp/'ircend.py')])
+    return ((('perl', ['perl', str(tmp/'ircend.pl')]), py) if have_perl else (py,))
+
+
 def main():
-    if os.name == 'nt' or not shutil.which('perl'):
-        print('SKIP needs perl and POSIX')
+    if os.name == 'nt':
+        print('SKIP needs POSIX')
         return 77
+    # Without perl only the Python side runs (it must not crash on any deck)
+    # and the %pal filter is checked against its Python regex.
+    have_perl = bool(shutil.which('perl'))
+    if not have_perl:
+        print('SKIPPED (partly): perl not found, so the shipped Perl fallback ecce_ircend.pl is NOT compared')
     failures = 0
     with tempfile.TemporaryDirectory(prefix='.ircend-', dir=str(REPO)) as tmp:
         tmp = Path(tmp)
-        (tmp/'ircend.py').write_text(py_source())
+        (tmp/'ircend.py').write_text(gensub_text('IRC_PY'))
+        (tmp/'ircend.pl').write_text(gensub_text('IRC_PERL'))
         for name, deck in CASES.items():
             for label, gbw, xyz in ARGS:
                 got = {}
-                for tool, command in (('perl', ['perl', str(PERL)]),
-                                      ('python', [sys.executable, str(tmp/'ircend.py')])):
+                for tool, command in tools(tmp, have_perl):
                     work = tmp/(tool+'-'+name+'-'+label)
                     work.mkdir()
                     (work/'in.inp').write_bytes(deck)
                     argv = [str(work/'in.inp'), os.fsdecode(gbw.encode('latin-1')),
                             os.fsdecode(xyz.encode('latin-1')), 'out.inp']
                     got[tool] = run(command, work, argv)
-                if got['perl'] != got['python']:
+                if have_perl and got['perl'] != got['python']:
                     failures += 1
                     print('FAIL ircend', name, label, got)
         # Missing input: both must fail with no output file.
-        for tool, command in (('perl', ['perl', str(PERL)]), ('python', [sys.executable, str(tmp/'ircend.py')])):
+        for tool, command in tools(tmp, have_perl):
             work = tmp/(tool+'-missing')
             work.mkdir()
             rc, out = run(command, work, ['absent', 'g', 'x', 'out.inp'])
@@ -79,8 +90,12 @@ def main():
         # %pal removal: the grep in gensub's ORCA step vs the Perl line filter.
         deck = (b'%pal nprocs 4 end\n  %PAL\n%palette x\n%pal_x\n! HF\n\t%pal\nx %pal\n'
                 b'%pal-1\n%pal\r\n')
-        want = subprocess.run(['perl', '-ne', 'print unless /^\\s*%pal\\b/i'], input=deck,
-                              stdout=subprocess.PIPE).stdout
+        if have_perl:
+            want = subprocess.run(['perl', '-ne', 'print unless /^\\s*%pal\\b/i'], input=deck,
+                                  stdout=subprocess.PIPE).stdout
+        else:
+            want = b''.join(l for l in deck.splitlines(True)
+                            if not re.match(rb'\s*%pal\b', l, re.I | re.A))
         have = subprocess.run(['grep', '-viE', '^[[:space:]]*%pal([^[:alnum:]_]|$)'], input=deck,
                               stdout=subprocess.PIPE, env=dict(os.environ, LC_ALL='C')).stdout
         if want != have:

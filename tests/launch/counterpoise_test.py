@@ -82,7 +82,7 @@ def generate(work, name, code):
     with open(os.path.join(work, name + ".basis"), "wb") as out:
         out.write(r.stdout)
     shutil.copy(os.path.join(PARSERS, code + ".tpl"), os.path.join(work, name + ".tpl"))
-    r = subprocess.run(["python3" if code in ("orca", "ecceqm") else "perl", os.path.join(PARSERS, "ai." + code), "-p", "-f", "-b",
+    r = subprocess.run([sys.executable, os.path.join(PARSERS, "ai." + code), "-p", "-f", "-b",
                         "-n", name, "-t", name + ".tpl"], cwd=work, env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if r.returncode != 0:
@@ -223,7 +223,7 @@ def launch(opts):
             buildtree.missing("%s is not built in %s" % (exe, build))
     if not os.access(buildtree.exe(qm), os.X_OK):
         buildtree.missing("ecce-qm is not built")
-    for tool in ("mosquitto", "perl"):
+    for tool in ("mosquitto",):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             lt.skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):

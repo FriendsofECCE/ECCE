@@ -7,7 +7,7 @@ Replays real, checked-in chemistry-code output through the real
 faithfully in eccejobmonitor_sim.py) and the real ``scripts/parsers/*``
 scripts, then compares what comes out against checked-in expectations.
 
-Needs nothing but Python 3 and perl: no GUI, no ECCE services, no chemistry
+Needs nothing but Python 3: no GUI, no ECCE services, no chemistry
 codes.
 
     ./run_tests.py                 run everything
@@ -781,7 +781,7 @@ def run_mofile_cases(res, args):
 
         argv = [path] + list(case['parse_args'])
         if os.name == 'nt' or not os.access(path, os.X_OK):
-            argv = ['perl'] + argv
+            argv = [sys.executable] + argv
         env = dict(os.environ)
         env['ECCE_HOME'] = REPO
         env['PATH'] = SCRIPTS + os.pathsep + env.get('PATH', '')

@@ -488,7 +488,7 @@ def run_parser(script_dir, entry, block, parse_args=DEFAULT_PARSE_ARGS,
         raise FileNotFoundError(path)
     argv = [path] + list(parse_args)
     if os.name == 'nt' or not os.access(path, os.X_OK):
-        argv = ['perl'] + argv
+        argv = [sys.executable] + argv
 
     # Several parser scripts do
     #     push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");

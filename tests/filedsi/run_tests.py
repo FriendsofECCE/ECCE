@@ -175,7 +175,7 @@ def check_urls(state, env):
     print(out.rstrip())
     ok = ok and rc == 0
 
-    # Help: from the data server, or, in local mode, from the install tree.
+    # Help: from the install tree in every mode.
     hdata = os.path.join(state, "helpdata")
     web = os.path.join(hdata, "client", "WebHelp", "EcceHelp")
     os.makedirs(os.path.join(web, "gateway"))
@@ -188,14 +188,12 @@ def check_urls(state, env):
                         ECCE_HELP="http://h:8096/", **on_server)
     _, localh = run_url(new, env, "help", *keys, ECCE_DATA=hdata,
                         ECCE_HELP="http://h:8096/", ECCE_LOCAL_DATA=root)
-    want_server = ["Gateway http://h:8096/EcceHelp/homepage.html",
-                   "Gateway.ecceBtn http://h:8096/cgi-bin/help/cshelp?gateway&overview_usingtools.html",
-                   "Gateway.calcMgrIcon http://h:8096/cgi-bin/help/toolhelp?calcmgr"]
     want_local = ["Gateway file://%s/homepage.html" % web,
                   "Gateway.ecceBtn file://%s/gateway/overview_usingtools.html" % web,
                   # no calcmgr/overview.shtml in this tree: the home page
                   "Gateway.calcMgrIcon file://%s/homepage.html" % web]
-    for label, got, want in (("server", server, want_server),
+    # Help comes from the install in every mode, a central server included.
+    for label, got, want in (("server", server, want_local),
                              ("local", localh, want_local)):
         lines = got.strip().splitlines()
         good = lines == want

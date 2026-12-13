@@ -656,6 +656,9 @@ wxWindow* WxMachineRegister::createConnectionPage(wxWindow* parent)
     addCfgRow(page, paths, "pythonPath", "Python 3 program", CfgText,
               "Directory of python3 (3.6 or newer) on the remote machine; "
               "the job monitor runs with it.");
+    addCfgRow(page, paths, "perlPath", "Perl program", CfgText,
+              "Directory of perl 5 on the remote machine; the job monitor "
+              "uses it only when the machine has no python3 3.6 or newer.");
     addCfgRow(page, paths, "qmgrPath", "Directory of sbatch, squeue, ...", CfgText, "");
     addCfgRow(page, paths, "libPath", "Library directory", CfgText,
               "Directory added to LD_LIBRARY_PATH on the remote machine.");
@@ -2816,6 +2819,7 @@ string WxMachineRegister::cfgHint(const CfgRow& r) const
     if (k == "frontendbypass") return "e.g. .example.org";
     if (k == "allocationcommand") return "e.g. projinfo";
     if (k == "pythonpath") return "e.g. /usr/bin";
+    if (k == "perlpath") return "e.g. /usr/bin";
     if (k == "libpath") return "e.g. /opt/lib";
     if (k == "xappspath") return "e.g. /usr/X11R6/bin";
     if (k == "qmgrpath")

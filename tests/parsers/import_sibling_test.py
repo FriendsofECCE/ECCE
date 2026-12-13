@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as work:
     sent = b"ammonia.mgf" in open(res, "rb").read()
     ok = not os.path.exists(os.path.join(work, "mopac.mgf"))
     out = subprocess.run(
-        ["perl", os.path.join(ROOT, "scripts", "parsers", "mopac.mgf")],
+        [sys.executable, os.path.join(ROOT, "scripts", "parsers", "mopac.mgf")],
         stdin=open(EX + "ammonia.mgf"), stdout=subprocess.PIPE, text=True,
         check=True).stdout
     slater = "key: SLATERBASIS" in out

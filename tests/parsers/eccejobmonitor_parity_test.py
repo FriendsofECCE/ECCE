@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Parity tests comparing scripts/eccejobmonitor (Python) against
-tests/parsers/eccejobmonitor.original.pl (Perl) (#868).
+scripts/eccejobmonitor.pl (Perl) (#868).
 
 Runs both implementations over recorded chemistry-code outputs across codes
 (stdio/post mode, with and without -progress 1), plus synthetic edge cases
@@ -29,7 +29,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 PARSERS = os.path.join(REPO, "scripts", "parsers")
 FIXTURES = os.path.join(HERE, "fixtures")
 PY_MON = os.path.join(REPO, "scripts", "eccejobmonitor")
-PL_MON = os.path.join(HERE, "eccejobmonitor.original.pl")
+PL_MON = os.path.join(REPO, "scripts", "eccejobmonitor.pl")
 
 SENT_RE = re.compile(rb"(# seq=\d+ sent=)\d+\.\d+( idle=\d+)")
 failures = []
@@ -1129,7 +1129,7 @@ def check_regexp0_freq_none_init():
 
 def main():
     if not shutil.which("perl"):
-        print("SKIP: perl not found")
+        print("SKIPPED: perl not found -- the shipped Perl monitor scripts/eccejobmonitor.pl is NOT checked against scripts/eccejobmonitor")
         return 77
 
     check_python36_compatibility()
