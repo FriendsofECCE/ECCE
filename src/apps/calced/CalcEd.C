@@ -4018,6 +4018,11 @@ bool CalcEd::hasDetailsValues(const string& prefix) const
   if (p_GUIValues == (GUIValues*)0) return false;
   for (GUIValues::const_iterator it = p_GUIValues->begin();
        it != p_GUIValues->end(); ++it) {
+    //  The docking box comes from the Builder, not from the run type dialog
+    //  (#1410), so it must not stand for the dialog's own defaults: counting
+    //  it leaves a calculation with a box and nothing else of its run type.
+    if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
+        it->first == "ES.Runtype.Docking.LigandAtoms") continue;
     if (it->first != "ES.Theory.UseSymmetry" &&
         it->first.compare(0, prefix.size(), prefix) == 0)
       return true;
