@@ -2580,3 +2580,13 @@ Calculation Editor's Verify.  ECCE neither removes the waters nor adds the
 hydrogens: the note gives the order to do it by hand (delete the solvent
 first, then Tools > Add Hydrogens), because Add Hydrogens with the waters
 still there leaves open bonds (#1443).
+
+## Docking set-up: other copies of the ligand (#1444)
+
+A crystal structure usually holds the ligand in every chain.  After the
+protein-and-ligand question, set-up asks whether the other copies are taken
+out of the receptor; removing them is the recommended default, since a copy
+left behind is reported as a contacting residue and fills a second copy of
+the site.  Script hook: `docksetup copies yes|no` (before the Open File...
+that triggers the split), and `docksetup info` now ends with `ratoms=<n>`,
+the receptor's atom count.

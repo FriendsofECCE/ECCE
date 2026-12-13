@@ -1020,6 +1020,9 @@ void CalcMgr::runTestCommand(const string& line)
       } else if (sub == "split") {
         p_dockDlg->testSplitAnswer(arg);
         outcome = "split answer " + arg;
+      } else if (sub == "copies") {
+        p_dockDlg->testCopiesAnswer(arg);
+        outcome = "copies answer " + arg;
       } else if (sub == "info") {
         outcome = p_dockDlg->info();
       } else {

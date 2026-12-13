@@ -13,6 +13,7 @@
 #include "dock/DockSplit.H"
 
 #include <fstream>
+#include <set>
 #include <sstream>
 
 #include <algorithm>
@@ -93,6 +94,26 @@ Complex splitComplex(const std::string& pdbPath)
     if (l.compare(0, 6, "ATOM  ") == 0 || l.compare(0, 6, "HETATM") == 0) lines.push_back(l);
   }
   if (lines.size() != atoms.size()) { c.why = "unreadable PDB records"; return c; }
+  //  The chosen ligand's residue, and every other copy of it left among the
+  //  receptor atoms (#1444).
+  const std::string ligRes = r.ligand.empty() ? std::string()
+                           : atoms[r.ligand.front()].resName;
+  std::set<std::string> copySeen;
+  std::set<size_t> copyAtoms;
+  if (!ligRes.empty()) {
+    for (size_t i = 0; i < r.receptor.size(); i++) {
+      const DockSplitAtom& a = atoms[r.receptor[i]];
+      if (a.resName != ligRes) continue;
+      copyAtoms.insert(r.receptor[i]);
+      copySeen.insert(a.resName + " " + a.resNum + " " + a.chain);
+    }
+  }
+  for (const std::string& s : copySeen) c.copies.push_back(s);
+  for (size_t i = 0; i < r.receptor.size(); i++) {
+    if (copyAtoms.count(r.receptor[i])) continue;
+    c.receptorPdbNoCopies += lines[r.receptor[i]] + "\n";
+  }
+  c.receptorPdbNoCopies += "END\n";
   for (size_t i = 0; i < r.receptor.size(); i++) c.receptorPdb += lines[r.receptor[i]] + "\n";
   for (size_t i = 0; i < r.ligand.size(); i++) c.ligandPdb += lines[r.ligand[i]] + "\n";
   c.receptorPdb += "END\n";

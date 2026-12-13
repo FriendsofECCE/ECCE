@@ -24,7 +24,15 @@ std::string storeStructure(const EcceURL& folder, const std::string& stem,
 /// A PDB holding a protein and a plausible ligand, split with the library rule that
 /// ai.vina and ecce-docksplit use.  found=false (and why) when it does not.
 struct Complex { bool found = false; std::string receptorPdb, ligandPdb, why;
-                 std::vector<std::string> warnings; };
+                 std::vector<std::string> warnings;
+                 /// A crystal structure often holds the same ligand in every chain.
+                 /// The copies that are not the chosen ligand stay in the receptor,
+                 /// where they are reported as contacting residues and can fill the
+                 /// site docked into, so the student is asked (#1444): copies names
+                 /// them ("STI 201 A"), and receptorPdbNoCopies is the receptor
+                 /// without them.  Empty when there is only one copy.
+                 std::vector<std::string> copies;
+                 std::string receptorPdbNoCopies; };
 Complex splitComplex(const std::string& pdbPath);
 
 struct Made { bool ok = false; std::string url, summary, why, ligandAtoms; };

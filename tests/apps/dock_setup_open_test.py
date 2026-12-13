@@ -14,6 +14,7 @@ Same installed tree, isolation and services as run_tests.py (ECCE_TEST_HOME,
 ECCE_TEST_WRAPPERS). Exit 77 (skip) without an install or Xvfb.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -76,7 +77,7 @@ def main():
 
     def drive(_display):
         time.sleep(15)
-        steps = ["docksetup split no",
+        steps = ["docksetup split no", "docksetup copies yes",
                  "docksetup file " + pdb, "docksetup open receptor",
                  "docksetup file " + sdf, "docksetup open ligand",
                  # the same file again: it must not be stored a second time
@@ -92,7 +93,7 @@ def main():
                  # complex opened there is split, not refused (#1441).
                  "docksetup file " + salt, "docksetup open receptor",
                  "docksetup info",
-                 "docksetup split yes",
+                 "docksetup split yes", "docksetup copies no",
                  "docksetup file " + pdb, "docksetup open receptor",
                  "docksetup info", "answer cancel"]
         for step in steps:
@@ -119,6 +120,16 @@ def main():
           "opening the same file twice does not store it twice (#1416)", log)
     check("docksetup info: receptor=1iep-receptor ligand=1iep-ligand items=4 ok=1" in log,
           "a protein-and-ligand PDB, answered Yes, fills both pickers", log)
+    # 1IEP holds imatinib in both chains: answered Yes the other copy is left
+    # out of the receptor, answered No at the end it stays, and the receptor is
+    # bigger by that copy's atoms (#1444).
+    dropped = re.search(r"docksetup info: receptor=1iep-receptor ligand=1iep-ligand "
+                        r"items=4 ok=1 ratoms=(\d+)", log)
+    kept = re.search(r"docksetup info: receptor=1iep-receptor-3 .*ratoms=(\d+)", log)
+    check(kept is not None and dropped is not None and
+          int(kept.group(1)) > int(dropped.group(1)),
+          "the other copy of the ligand goes when asked and stays when not (#1444)",
+          log)
     # The mmCIF of the same entry: the second pair is named -2 because the first
     # is already there, which is also the proof that it was read, not refused.
     check("docksetup info: receptor=1iep-receptor-2 ligand=1iep-ligand-2 items=6 ok=1" in log,

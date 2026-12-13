@@ -364,8 +364,32 @@ bool DockSetupDialog::storeFile(const std::string& origPath, bool receptor)
           refresh();
           return true;
         }
+        //  Every other copy of the same ligand residue stays in the receptor
+        //  unless it is taken out: it is reported as a contacting residue and
+        //  it fills a second copy of the site.  Removing them is the
+        //  recommendation, but a student may mean to keep one, so this asks
+        //  rather than decides (#1444).
+        std::string receptorPdb = c.receptorPdb;
+        if (!c.copies.empty() && !c.receptorPdbNoCopies.empty()) {
+          int drop = wxID_YES;
+          if (p_copiesAnswer == "no") drop = wxID_NO;
+          else if (p_copiesAnswer.empty()) {
+            wxString msg = wxString::Format(
+                _("The receptor still holds %d other cop%s of the same ligand:"),
+                (int)c.copies.size(), c.copies.size() == 1 ? "y" : "ies");
+            for (const std::string& w : c.copies)
+              msg += "\n    " + wxString::FromUTF8(w.c_str());
+            msg += "\n\n" + _("A copy left in the receptor is reported as a "
+                               "contacting residue and fills a second copy of "
+                               "the site.  Remove them (recommended)?");
+            wxMessageDialog q(this, msg, _("Docking set-up"),
+                              wxYES_NO | wxYES_DEFAULT);
+            drop = q.ShowModal();
+          }
+          if (drop == wxID_YES) receptorPdb = c.receptorPdbNoCopies;
+        }
         Fragment rec, lig;
-        std::istringstream rs(c.receptorPdb), ls(c.ligandPdb);
+        std::istringstream rs(receptorPdb), ls(c.ligandPdb);
         // Both halves bonded: a receptor stored without bonds is drawn as bare
         // crosses and never gets them back (#1419).
         if (!rec.restorePDB(rs, 1.0, true, 1, " ", true, false, " ", false) ||
@@ -417,10 +441,19 @@ std::string DockSetupDialog::info() const
 {
   const int r = p_receptor->GetSelection(), l = p_ligand->GetSelection();
   const int n = (int)p_items.size();
+  //  ratoms: how big the receptor actually is, which is what says whether the
+  //  other copies of the ligand were taken out of it (#1444).
+  std::string ratoms = "-";
+  if (!receptorUrl().empty()) {
+    std::string rn, why;
+    std::unique_ptr<Fragment> f(Series::structure(receptorUrl(), "", rn, why));
+    if (f) ratoms = std::to_string(f->numAtoms());
+  }
   return "receptor=" + (r > 0 && r <= n ? p_items[r - 1].name : std::string("-")) +
          " ligand=" + (l > 0 && l <= n ? p_items[l - 1].name : std::string("-")) +
          " items=" + std::to_string(p_items.size()) +
-         " ok=" + (FindWindow(wxID_OK)->IsEnabled() ? "1" : "0");
+         " ok=" + (FindWindow(wxID_OK)->IsEnabled() ? "1" : "0") +
+         " ratoms=" + ratoms;
 }
 
 std::string DockSetupDialog::receptorUrl() const
