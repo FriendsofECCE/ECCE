@@ -1741,18 +1741,13 @@ if(APPLE)
 endif()
 
 # scripts/ecce-csh2sh (Python) and its rules module ecce_cshtosh.py: converts the
-# csh snippets in submit.site / CONFIG.* to the sh gensub now writes.  The
-# launcher runs ecce-csh2sh once per user and version, and the package scripts
-# run it (--check only) over the site files.  gensub is Perl and `use`s
-# CshToSh.pm from its own directory, so that file stays; it is needed or gensub
-# itself fails to compile.
+# csh snippets in submit.site / CONFIG.* to the sh gensub writes.  The launcher
+# runs ecce-csh2sh once per user and version, the package scripts run it
+# (--check only) over the site files, and scripts/gensub imports ecce_cshtosh.py.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-csh2sh
         DESTINATION scripts
         COMPONENT client)
 install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_cshtosh.py
-        DESTINATION scripts
-        COMPONENT client)
-install(FILES ${CMAKE_SOURCE_DIR}/scripts/CshToSh.pm
         DESTINATION scripts
         COMPONENT client)
 set(_c2s_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-csh2sh)
@@ -2707,6 +2702,8 @@ add_test(NAME basislegacy COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basislegacy/
 add_test(NAME basis_molcas_port COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basis/molpro_molcas_port_test.py)
 # std2GAMESS-UK in Python against cases captured from its Perl (#868).
 add_test(NAME basis_gamessuk_port COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basis/gamess_python_port_test.py)
+# std2NWChem, std2ORCA, std2ECCEQM and rdStandardGBS in Python against Perl (#868).
+add_test(NAME basis_core_port COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/basis/python_port_test.py)
 set_tests_properties(basisflatten PROPERTIES ENVIRONMENT ECCE_TEST_BUILD=${CMAKE_BINARY_DIR})
 # ORCA Geometry/GeoVib on one atom: no Opt, Freq kept; runs ORCA when installed (#623).
 add_test(NAME orca_one_atom COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/orca_one_atom/run_tests.py)
@@ -6602,10 +6599,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gensub_parity_test.py)
   set_tests_properties(gensub_parity PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 
+  # RunMgmt::checkOnMachine output-stat snippet against original Perl stat (#868).
+  add_test(NAME runmgmt_stat
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/runmgmt_stat_test.py)
+
   # tests/csh2sh -- ecce-csh2sh and the csh rules gensub shares with it: fixtures
   # converted and reported, converted snippets run under dash against tcsh's own
   # environment, backups and idempotence, and the launcher's once-per-version
-  # run.  Needs perl (gensub is Perl); the tcsh comparisons skip without tcsh.
+  # run.  The tcsh comparisons skip without tcsh.
   add_test(NAME csh2sh
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/csh2sh/run_tests.py
