@@ -1,1596 +1,774 @@
-#!/usr/bin/env perl
-################################################################################
-# FILENAME:  ai.gamess-uk
-#
-#
-# SYNTAX: ai.gamess-uk -n <jobname> -p -f -q -b -c -t <template>
-#
-#         -n <jobname> specifies the jobname
-#         -p specifies there is a parameter file called <jobname>.param
-#         -f specifies there is a fragment file called <jobname>.frag
-#         -q specifies there is a ESP file called <jobname>.esp
-#         -b specifies there is a basisset file called <jobname>.basis
-#         -c specifies there is a constraint file called <jobname>.con
-#         -t <template> specifies the template file
-#         -h or -help print the usage information
-#         -v print the version information
-#
-# PURPOSE:
-#	Take an AbiChem generated dictionary and produce an input
-#       file for a GAMESS-UK run. Note that the template file is
-#       overwritten when generating the input file.
-#
-# DESCRIPTION:
-#
-# LIMITATIONS:
-#
-###########################################################################
+#!/usr/bin/env python3
+"""Generate GAMESS-UK input from an ECCE dictionary and fragment."""
+import errno
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
 
-{
-# package for command-line options like -v
-  use Getopt::Std;
-
-  push(@INC,"$ENV{ECCE_HOME}/scripts/parsers");
-
-# provides loadPT to setup periodic table hashes
-  require "pertab.pl";
-
-# Force output to be flushed
-  $| = 1;
-
-#
-#  Handle the options
-#
-  &getopts(':n:t:pfbqchvse');
-  &handle_options;
-
-## Setup dates and such
-  ($sec,$min,$hour,$mday,$mon,$year,$wday,$yday,$isdst) = localtime(time);
-  $month = (January, February, March, April, May, June,
-	    July, August, September, October, November, December)[$mon];
-
-## Dictionary to be parsed from specified input file
-  %AbiDict = ();
-
-  if ($TplFILE eq "") {
-    &usage;
-  }
-
-#  print "Executing: ai.gamess-uk $ARGV[0] $ARGV[1] $ARGV[2] $ARGV[3]\n";
-# set some flags to determine what kind of basis is used.
-  $usesXCBasis = 0;
-  $usesCDBasis = 0;
-  $usesECPBasis = 0;
-  $usesBQAtoms = 0;
-  %BQAtomsList = ();
-
-## Main Routine
-  &loadPT;
-  &verifyAbiFile;
-  &verifyFragFile;
-  &verifyESPFile;
-  &verifyCnstrntFile;
-  &verifyGBSFile;
-  &readDict;
-  &aiDebugDict;
-  &readChemSys;
-  &readESPFile;
-  &readCnstrntFile;
-  &modifyInputFile;
-  &removeUnusedSections;
-# uncomment for debugging help
-#  &dumpData;
-  &cleanup;
-}
-## Modify the existing template or create a new copy of the
-##   template and then begin modifying it.  We go line-by-line
-##   throught the template, replacing all /##(.*)##/ tags with
-##   translated dictionary values.  If no key is found in the
-##   dictionary, we remove the line entirely
-################################################################################
-# Verbose troubleshooting output for the ##tag## substitution engine.
-#
-# Every silent-failure bug this project has chased through the input
-# generators has one shape: a tag resolves to the empty string, its line is
-# dropped, and the setting the user picked is simply not in the deck.  Nothing
-# says so -- the script exits 0 and the job runs with different settings than
-# the dialog showed.  (The NWChem BP86 case: the dialog offered "BP86 (GGA)",
-# the resolver only matched "BP86 (hybrid)", and every such job silently ran
-# on the default LDA instead.)
-#
-# Set ECCE_AI_DEBUG=1 for one line per tag on STDERR saying what it resolved
-# to and, crucially, when it resolved to nothing.  An environment variable
-# rather than a switch because these scripts are invoked with a fixed argument
-# list from C++, so this needs no C++ change to turn on.
-################################################################################
-sub aiDebug {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($message) = @_;
-  print STDERR "[ecce-ai] $message\n";
-}
-
-# A resolver that returns "" is not automatically a bug.  The convention in
-# these scripts is that a resolver which produces several lines either sets $_
-# itself or prints straight to NEWFILE, and returns "" either way.  Four
-# outcomes have to be told apart, and only the first two are trouble:
-#
-#   $_ still holds ##tag##   nothing replaced it; the literal tag text is
-#                            about to be written into the input deck
-#   nothing written at all   the line is dropped.  Intentional for an optional
-#                            setting, and the silent-drop bug when it is not --
-#                            the message names the tag, so a user report names
-#                            the setting that vanished
-#   bytes went to NEWFILE    the resolver wrote its own output (chemsys and
-#                            friends do this); fine
-#   $_ became something else likewise fine
-#
-# The NEWFILE byte count is what separates "dropped" from "written another
-# way"; without it every multi-line resolver looks like a silent drop.
-# Called from the `else { &aiUnmatched(@_); $result = ""; }` fallback that ends almost every
-# translator in these scripts.  That fallback IS the silent-failure mechanism:
-# the dialog offered a string, this sub has no case for it, the empty result
-# propagates, and the job runs without the setting -- or, as with the Gaussian
-# "None" case, the whole method string collapses to a bare "r".  @_ is the
-# sub's own argument list, so the unmatched value reports itself without each
-# call site having to name its parameter.
-sub aiUnmatched {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my $sub = (caller(1))[3] || "main";
-  $sub =~ s/^main:://;
-  my $value = defined($_[0]) ? $_[0] : "(no argument)";
-  &aiDebug("  !! &$sub has no case for '$value' -- returning empty. If that "
-           . "value came from a dialog, the dialog and this script disagree "
-           . "and the setting will be missing from the input.");
-}
-
-# The full dictionary the dialogs and calced handed this script.  Logged once
-# at startup because every "the job ran with the wrong settings" report needs
-# both halves: what was asked for, and what reached the deck.
-sub aiDebugDict {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  # readDict() stores every dotted SUFFIX of each key, so a single setting
-  # appears four or five times.  Print only the longest form of each -- a key
-  # that no other key ends with -- or the dump is mostly noise.
-  my @keys = sort keys %AbiDict;
-  my %isSuffix;
-  foreach my $key (@keys) {
-    foreach my $other (@keys) {
-      $isSuffix{$key} = 1 if ($other ne $key && $other =~ /\.\Q$key\E$/);
-    }
-  }
-  &aiDebug("dictionary as read from the .param file:");
-  foreach my $key (@keys) {
-    next if $isSuffix{$key};
-    &aiDebug(sprintf("    %-46s = '%s'", $key, $AbiDict{$key}));
-  }
-}
-
-sub aiDebugEmpty {
-  return unless $ENV{"ECCE_AI_DEBUG"};
-  my ($tag, $sub, $tellBefore) = @_;
-  my $wrote = tell(NEWFILE) - $tellBefore;
-  if ($_ =~ /\#\#\Q$tag\E\#\#/) {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and nothing replaced the tag "
-             . "-- the literal ##$tag## text will appear in the input file");
-  } elsif ($wrote > 0) {
-    &aiDebug("  ##$tag##: &$sub wrote $wrote bytes to the input directly");
-  } elsif ($_ eq "") {
-    &aiDebug("  ##$tag##: &$sub returned EMPTY and wrote nothing -- the line "
-             . "was dropped; if that setting was chosen in the GUI, it is NOT "
-             . "in the generated input");
-  } else {
-    &aiDebug("  ##$tag##: &$sub replaced the line itself");
-  }
-}
-
-sub modifyInputFile {
-  local($keysave, $key, $subname, $prefix, $postfix, $finished);
-  $inputFile = $TplFILE;
-  open(TEMPLATE, $inputFile);
-  open(NEWFILE, ">tmpfile");
-  # Do Specialized Key Replacement Before Trying Generic Subroutines
-  while (<TEMPLATE>) {
-    if (/([^#]*)##([^#]*)##(.*)/) {  ## Locate Tag
-# cpp     if (/dummy/) {  ## Use this instead of above line for emacs indenting
-      $prefix = $1;
-      $postfix = $3;
-      $keysave = $key = $2;
-      &aiDebug("tag ##$key## (template line $.)");
-      $finished = 0;
-      while ($finished == 0) {
-	$subname = $key;
-	$subname =~ s/\./_/g;          ## Replace "." with "_" For Sub Name
-	if (defined($AbiDict{$key})) { ## Value is in Dictionary
-	  $finished = 1;                       ## Match Means We'll Be Done
-	  $value = $AbiDict{$key};
-	  $fct = "&$subname('$value')";
-	  $eccePrevLine = $_;
-	  $eccePrevTell = tell(NEWFILE);
-	  $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-	  if (!(defined $result)) {            ## Simple Replacement if No Sub
-	    s/##$keysave##/$value/;
-	  } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {            ## Replace With Subs Value
-	    &aiDebug("  ##$keysave## -> \'$result\'");
-	    $_ = $prefix . $result . $postfix . "\n";
-	  } ## Else The Subroutine Did What it Needed
-	} else {                      ## Value Wasn't in Dictionary
-	  $finished = 1;
-	  $fct = "&$subname";
-	  $eccePrevLine = $_;
-	  $eccePrevTell = tell(NEWFILE);
-	  $result = eval $fct;
-          # #92: eval catches a die() inside the resolver, and the engine
-          # reads undef as "no such sub / no substitution" -- so a
-          # deliberate error used to vanish along with the tag's line and
-          # the script exited 0 with a quietly incomplete deck. Re-raise
-          # anything that is a real error; an "Undefined subroutine"
-          # failure IS the no-substitution case the engine relies on, so
-          # it stays silent.
-          if ($@ && $@ !~ /Undefined subroutine/) { die $@; }
-	  if (!(defined $result)) {
-	    # Instead of Failing Outright, Try Reducing Keyword
-	    if (index($key, ".") >= $[) {
-	      $key =~ s/\.[^\.]*$//;
-              &aiDebug("  no &$subname; retrying as ##$key##");
-	      $finished = 0;
-	    } else {
-	      ## print "Removing token $key\n";
-	      &aiDebug("  ##$keysave##: no dictionary value and no resolver -- LINE REMOVED");
-	      $_ = "";
-	    }
-	  } elsif ($result eq "") {
-            &aiDebugEmpty($keysave, $subname, $eccePrevTell);
-          } elsif ($result ne "") {            ## Replace With Subs Value
-	    &aiDebug("  ##$keysave## -> \'$result\'");
-	    $_ = $prefix . $result . $postfix . "\n";
-	  } ## Else The Subroutine Did What it Needed
-	}
-      }
-    }
-    print(NEWFILE);
-  }
-  close TEMPLATE;
-}
-
-##############################################################################
-#
-#  Description:
-#      Generate one runtype line; goes with ##runType## key in template.
-#       
-############################################################################## 
-sub runType {
-  local($result);
-  local($runtype,$geomsearch,$local_runtype,$local_theory);
-  $runtype = $AbiDict{"RunType"};
-  $local_runtype = &RunType($runtype);
-  $local_theory = &NWTheoryKey;
-  $result = "runtype";
-  if ($runtype =~ /Energy/) {
-     $result .= " scf";
-  } elsif ($runtype =~ /Gradient/) {
-     $result .= " gradient";
-  } elsif ($runtype =~ /Geometry/) {
-     $geomsearch = $AbiDict{"ES.Runtype.GeomOpt.SearchAlgorithm"};
-     if ($geomsearch =~ /Optimise/) {
-        $result .= " optimise";
-     } elsif ($geomsearch =~ /Optxyz/) {
-        $result .= " optxyz";
-     } elsif ($geomsearch =~ /Saddle/) {
-        $result .= " saddle";
-     } else {
-        $result .= " optimise";
-     }
-  } elsif ($runtype =~ /Vibration/) {
-     #
-     # Make choices based on current parallel capabilities
-     #
-     if ($AbiDict{"Theory"} eq "RHF" || $AbiDict{"Theory"} eq "RDFT") {
-        $result .= " hessian";
-     } else {
-        $result .= " force";
-     }
-  } elsif ($runtype =~ /Property/) {
-        $result .= " property";
-  } elsif ($runtype =~ /ESP/) {
-        $result .= " esp";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Generate one scftype line; goes with ##scfType## key in template.
-#       
-############################################################################## 
-sub scfType {
-  local($result);
-  local($scftype,$direct,$local_theory);
-  #$runtype = $AbiDict{"RunType"};
-  #$local_runtype = &RunType($runtype);
-  #$local_theory = &NWTheoryKey;
-  $local_theory = $AbiDict{"Theory"};
-  $result = "scftype";
-  $direct = $AbiDict{"ES.Theory.SCF.Direct"};
-  if ($direct =~ /Direct/) {
-     $result .= " direct";
-  }
-  if ($local_theory =~ /ROHF/) {
-     $result .= " rhf";
-  } elsif ($local_theory =~ /RDFT/) {
-     $result .= " rhf";
-  } elsif ($local_theory =~ /UDFT/) {
-     $result .= " uhf";
-  } elsif ($local_theory =~ /RMP2/) {
-     $result .= " mp2";
-  } elsif ($local_theory =~ /UMP2/) {
-     $result .= " mp2";
-  } else {
-     $result .= " ";
-     $result .= $local_theory;
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Convert the Theory Details dialog's "Memory" value (entered in
-#      Gigabytes, per Andy's preference for GB everywhere in the UX) into
-#      the megawords GAMESS-UK's native "Memory" directive needs -- the
-#      template (gamess-uk.tpl: "Memory ##MemorySize##000000") appends a
-#      literal x10^6 to whatever this returns, converting megawords to
-#      raw words, so this only needs to do the GB->megawords step: 1 GB
-#      (10^9 bytes, decimal) / 8 bytes-per-word (double precision) =
-#      125,000,000 words = 125 megawords.
-#
-##############################################################################
-sub MemorySize {
-  local($gb, $megawords);
-  $gb = $AbiDict{"ES.Theory.MemorySize"};
-  $megawords = int($gb * 125);
-  $_ = $megawords;
-  return $megawords;
-}
-
-##############################################################################
-#
-#  Description:
-#      Add nosym directive to input if needed
-#
-##############################################################################
-sub Symmetry {
-  local($result, $usesymm);
-  $usesymm = $AbiDict{"ES.Theory.UseSymmetry"};
-  if ($usesymm == 0) {
-    $result = "nosym";
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Add charge or qcharge directive to input.
-#
-############################################################################## 
-sub Charge {
-  local($result, $charge);
-  $charge = $AbiDict{"Charge"};
-  if ($useAtomBehavior == 1 && !$usesBQAtoms) {
-    $result = "qcharge $charge";
-  } else {
-    $result = "charge $charge";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Generate an GAMESS-UK theory key from an ecce Category
-#
-############################################################################## 
-sub NWTheoryKey {
-  my($result);
-  if ($AbiDict{"Category"} eq "DFT" ) {
-    $result =  "dft";
-  } elsif ($AbiDict{"Category"} eq "SCF" ) {
-    $result =  "scf";
-  } elsif ($AbiDict{"Category"} eq "RISCF" ) {
-    $result =  "riscf";
-  } elsif ($AbiDict{"Category"} eq "MP" ) {
-    if ($AbiDict{"ES.Theory.MP.Direct"} eq "direct") {
-      $result =  "direct_mp2";
-    } else {
-      $result =  "mp2";
-    }
-  } elsif ($AbiDict{"Category"} eq "RIMP" ) {
-    $result =  "rimp2";
-  } elsif ($AbiDict{"Category"} eq "CC" ) {
-    if ( $AbiDict{"Theory"} =~ /CCSD\(T\)/ ) {
-      $result =  "ccsd(t)";
-    } elsif ( $AbiDict{"Theory"} =~ /CCSDPT/ ) {
-      $result =  "ccsd+t(ccsd)";
-    } else {
-      $result =  "ccsd";
-    }
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      For use inside SCF context
-#       
-############################################################################## 
-sub SCFTheory {
-  local($result);
-  if ($AbiDict{"Category"} eq "SCF") {
-    $result = $AbiDict{"Theory"};
-  } elsif ( $AbiDict{"Theory"} =~ /^R/ ) {
-    $result = "rhf";
-  } elsif ( $AbiDict{"Theory"} =~ /^RO/ ) {
-    $result = "rohf";
-  } elsif ( $AbiDict{"Theory"} =~ /^U/ ) {
-    $result = "uhf";
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  $_ = $result;
-  return $result;
-}
-##############################################################################
-#
-#  Description:
-#      Generate an GAMESS-UK runtype from an ecce runtype
-#       
-##############################################################################
-sub RunType {
-  local($runtype) = @_;
-  local($result);
-  if ($runtype eq "Energy") {
-    $result = "energy";
-  } elsif ($runtype eq "Gradient") {
-    $result = "gradient";
-  } elsif ($runtype eq "Geometry" || $runtype eq "GeoVib" ) {
-    if ( $AbiDict{"GeomOpt.SearchFor"} eq "Transition State" ) {
-      $result = "saddle"; 
-    } else {
-      $result = "optimize";
-    }
-  } elsif ($runtype eq "Vibration") {
-    $result = "freq";
-  } elsif ($runtype eq "Property") {
-    $result = "property"
-  } elsif ($runtype eq "ESP") {
-    $result = "esp"
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#     generate the maximum number of geometry optimisation steps
-#       
-############################################################################## 
-sub MaxOptSteps {
-  my $result, $numsteps;
-  if ( $AbiDict{"ES.Runtype.GeomOpt.MaxSteps"} ) {
-     $numsteps = $AbiDict{"ES.Runtype.GeomOpt.MaxSteps"};
-     $result = "minmax $numsteps $numsteps";
-  } else {
-     &aiUnmatched(@_);
-     $_ = "";
-     $result = "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#     generate the geometry optimisation convergence criteria
-#     this involves either a global specification using xtol or an
-#     explicit specification for all the separate criteria
-#       
-############################################################################## 
-sub OptConvCrit {
-  my $result, $convcrit, $convtol;
-  if ( $AbiDict{"ES.Runtype.GeomOpt.Convergence"} ) {
-     $convcrit = $AbiDict{"ES.Runtype.GeomOpt.Convergence"};
-     if ( $convcrit eq "Loose" ) {
-        $result = "xtol 0.03";
-     } elsif ( $convcrit eq "Default" ) {
-        $_ = "";
-        $result = "";
-     } elsif ( $convcrit eq "Tight" ) {
-        $result = "xtol 0.0003";
-     } elsif ( $convcrit eq "Explicit" ) {
-        $convtol = $AbiDict{"ES.Runtype.GeomOpt.StepSizeTol"};
-        $result = "xtol $convtol";
-     } else {
-        $result = "ErrorOC: inconsistency between ai.gamess-uk and gukruntype.py: $convcrit";
-     } 
-  } else {
-     &aiUnmatched(@_);
-     $_ = "";
-     $result = "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#     generates SCF input line for level shifting and convergence algorithm
-#       
-############################################################################## 
-sub SCFLevel {
-  local($shift1, $shift2, $crossover, $result, $theory);
-  $theory = $AbiDict{"Theory"};
-  $shift1 = $AbiDict{"ES.Theory.SCF.LevelShiftSize1"};
-  $shift2 = $AbiDict{"ES.Theory.SCF.LevelShiftSize2"};
-  $crossover = $AbiDict{"ES.Theory.SCF.LevelShiftIter"};
-
-  if ($shift1) {
-    if ($theory =~ /UHF/ || $theory =~ /UDFT/ || $theory =~ /UMP2/) {
-       if($crossover && (! $shift2 )) {$shift2 = 0.0 }
-       $result = "level $shift1 $shift1 $crossover $shift2 $shift2";
-    } else {
-       if($crossover && (! $shift2 )) {$shift2 = 0.0 }
-       $result = "level $shift1 $crossover $shift2";
-    }
-  } else {
-    $result = "conv 2";
-  }
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      For GAMESS-UK  turn off DIIS optimization if the user
-#      asks for it
-#       
-##############################################################################
-sub DIIS {
-  my  $result;
-
-  $result = "";
-  if ($AbiDict{"ES.Theory.SCF.UseDIIS"} eq 0) {
-     $result .= " off";
-  } 
-  $_ = $result;
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#    Output SCF convergence threshold
-#      
-############################################################################## 
-sub SCFThreshold {
-  local($thresh,$result);
-
-  if ($AbiDict{"ES.Theory.SCF.ConvGradient"}) {
-     $thresh = -log($AbiDict{"ES.Theory.SCF.ConvGradient"})/log(10.0);
-     $result = " $thresh";
-  } else {
-     &aiUnmatched(@_);
-     $result = "";
-  }
-  $_ = $result;
-  return $result;
-}
+from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
+from pertab import symbol_to_number
+from xtb_parse import options
 
 
-
-sub chemsys {
-  local($symbol, $task, $index, $runtype);
-  ($chemsys_atoms != 0) || die "Sorry, Fragment has no atoms!\n";
-  $runtype = $AbiDict{"RunType"};
-  $task = "geometry";
-  if ($runtype =~ /Geometry/) {
-    if ($AbiDict{"ES.Runtype.GeomOpt.SearchAlgorithm"} =~ /Optimise/) {
-      $task .= " all";
-    } elsif ($AbiDict{"ES.Runtype.GeomOpt.SearchAlgorithm"} =~ /Saddle/) {
-      $task .= " all";
-    }
-  }
-  print(NEWFILE "$task angstrom\n");
-  for ($index = 0; $index < $chemsys_atoms; $index++) {
-    $symbol = $tags{$index};
-    $charge = "";
-    if ($useAtomBehavior == 1) {
-      if ($atomBehavior{$index} =~ /point/i) {
-        $symbol = "bq";
-        if ($useAtomCharge == 1) {
-          $charge = " charge $atomCharge{$index}";
-        } else {
-          $charge = " charge 0.00";
-        }
-      } elsif ($atomBehavior{$index} =~ /bqx/i) {
-        $tmp = "bq";
-        $tag = $symbol;
-        $symbol = $tmp . $symbol;
-        if ($usesBQAtoms == 1) {
-          $tag = ucfirst lc $tag;
-          if (!defined($BQAtomsList{$tag})) {
-            $BQAtomsList{$tag} = 1;
-          }
-        }
-      }
-    }
-    print(NEWFILE " $coords{$index,0} $coords{$index,1}");
-    print(NEWFILE " $coords{$index,2} $symbol_to_number{$tags{$index}}");
-    print(NEWFILE " $symbol$suffixHack{$index}\n");
-  }
-  if (@geo_zcoords > 0) {
-    print(NEWFILE " zcoord\n");
-    for ($i=0; $i<@geo_zcoords; $i++) {
-      print(NEWFILE "$geo_zcoords[$i]");
-    }
-    print(NEWFILE " end\n");
-  }
-  print(NEWFILE "end\n");
-  $_ = "";
-}
+def truth(value):
+    return value not in (b'', b'0', None)
 
 
-#
-# XC and CD fitting bases will always be used if they appear in the 
-# gamess-uk input.
-#
-# if they are toggled off in the GUI, this used to insert the word IGNORE in
-# the label string.   Now it just skips the block.
-#
-# KLS 7/9/98
-# There used to be a set of toggles in the calced that allowed users
-# to remove them or keep them.  These toggles are gone and the bst
-# alone is in control.  So this sub is not really needed but I
-# didn't know how to get rid of it.  Therefore,  I just deleted 
-# the code that stripped out data sets.
-#
-sub basis {
-  local($tag, $oldtag, $gap, $gap2, $library, $remainder, $extraBasis);
-  local($writeBasis, $amomt, $line, $nelec, $ECPFlag);
-  $writeBasis = 1;
-  $oldtag = "";
-  $extraBasis = "";
-  $ECPFlag = 0;
-  while(<GBS>) {
-    if (/cd\s+basis/i) { $usesCDBasis = 1; }
-    if (/xc\s+basis/i) { $usesXCBasis = 1; }
-    if (/ecp/i) { $usesECPBasis = 1; }
-    $line = $_;
-#
-# Most of this code is designed to handle the situation that occurs when
-# BQX atoms are in the system (usually for a BSSE counterpoise correction
-# calculation)
-#
-    if ($usesBQAtoms == 1 && /^(\s*)(\S*)(\s*library)(.*)/i) {
-      $gap = $1;
-      $tag = ucfirst lc $2;
-      $library = $3;
-      $remainder = $4;
-      if ($writeBasis == 0 && $extraBasis ne "") {
-        if (defined($BQAtomsList{$oldtag}) && $ECPFlag == 0) {
-          print (NEWFILE $extraBasis);
-        }
-        $extraBasis = "";
-        $writeBasis = 1;
-      }
-      if (defined($BQAtomsList{$tag})) {
-        $extraBasis = $gap . "bq" . $tag . $library . " " . $tag . $remainder ."\n";
-      }
-    } elsif ($usesBQAtoms && /^(\s*)([a-z][a-z]?)(\s+)([a-z][a-z]?)\s*$/i) {
-      $writeBasis = 0;
-      $gap = $1;
-      $tag = ucfirst lc $2;
-      $gap2 = $3;
-      $amomt = $4;
-      if ($writeBasis == 0 && $extraBasis ne "" && $oldtag ne $tag) {
-        if (defined($BQAtomsList{$oldtag}) && $ECPFlag == 0) {
-          print (NEWFILE $extraBasis);
-        }
-        $ECPFlag = 0;
-        $extraBasis = "";
-      }
-      $extraBasis .= $gap . "bq" . $tag . $gap2 . $amomt . "\n";
-      $oldtag = $tag;
-    } elsif ($usesBQAtoms && /^(\s*)([a-z][a-z]?)(\s+nelec\s*\d*)/i) {
-      $ECPFlag = 1;
-      $writeBasis = 0;
-      $gap = $1;
-      $tag = ucfirst lc $2;
-      $nelec = $3;
-      if ($writeBasis == 0 && $extraBasis ne "") {
-        $extraBasis = "";
-      }
-      $extraBasis = $gap . "bq" . $tag . $nelec . "\n";
-      $oldtag = $tag;
-    } elsif ($writeBasis == 0 && !/end/i && !/basis/i && !/ecp/i) {
-      $extraBasis .= $line;
-    }
-    if (/end/i && $writeBasis == 0 && $extraBasis ne "") {
-      if (defined($BQAtomsList{$oldtag}) && $ECPFlag == 0) {
-        print (NEWFILE $extraBasis);
-      }
-      $ECPFlag = 0;
-      $extraBasis = "";
-    }
-    print (NEWFILE $line);
-    if ($writeBasis == 1 && $extraBasis ne "") {
-      print (NEWFILE $extraBasis);
-      $extraBasis = "";
-    }
-  }
-  $_ = "";
-}
-
-##############################################################################
-#
-#  Description:
-#      For MP or CC theory, insert frozen core line only if UseFrozenCores 
-#      is true
-#       
-############################################################################## 
-sub UseFrozenCoreValue {
-
-  my $result = "freeze core ";
-
-  if ($AbiDict{"ES.Theory.UseFrozenCores"} &&
-      $AbiDict{"ES.Theory.UseFrozenCores"} == 1) {
-    $result .= $AbiDict{"ES.Theory.CorrelOrb.FrozenCoreValue"};
-  } else {
-    &aiUnmatched(@_);
-    $result = "";
-  }
-  $_ = "";
-  return $result;
-}
-
-##
-##  Multiplicity is now just a number signifying the number of open shells
-##
-sub Multiplicity {
-  if ( $AbiDict{"ChemSys.Multiplicity"} =~ /(\d+)/) {
-    $multiplicity = $1;
-  } else {
-    $multiplicity = 1;
-  }
-  $_ = "";
-  return $multiplicity;
-}
-
-sub Nopen {
-  local($nopen);
-  $nopen = &Multiplicity - 1;
-  $_ = $nopen;
-  return $nopen;
-}
-
-##
-## SCF Gets Translated for DFT: RHF->dft, UHF->odft
-##
-sub SCF {
-  if ($AbiDict{"Category"} eq "DFT") {
-    if ($_[0] eq "RHF") {
-      return "dft";
-    } elsif ($_[0] eq "UHF") {
-      return "odft";
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } elsif ($AbiDict{"Category"} eq "SCF") {
-    if ($_[0] eq "RHF") {
-      return "rhf";
-    } elsif ($_[0] eq "ROHF") {
-      return "rohf";
-    } elsif ($_[0] eq "UHF") {
-      return "uhf";
-    } else {
-      &aiUnmatched(@_);
-      $_ = "";
-      return "";
-    }
-  } else {
-    die "Fatal ai.gamess-uk error:  Unrecognized Category in dictionary\n";
-  }
-}
-##
-## InitialGuess Gets Translated: Core Hamiltonian->hcore,
-## Atomic Guess->atoms, Vectors->isect1 isect2
-##
-sub InitialGuess {
-  local($result,$local_theory,$local_guess,$sectiona,$sectionb);
-  $local_guess = $AbiDict{"ES.Theory.SCF.InitGuess"};
-  $local_theory = $AbiDict{"Theory"};
-  $result = "vectors";
-  if ($local_guess =~ /Atomic Guess/) {
-    $result .= " atoms";
-  } elsif ($local_guess =~ /Core Hamiltonian/) {
-    $result .= " hcore";
-  } elsif ($local_guess =~ /Vectors/) {
-    $sectiona = $AbiDict{"ES.Theory.SCF.InitVector1"};
-    $sectionb = $AbiDict{"ES.Theory.SCF.InitVector2"};
-    $result .= " $sectiona";
-    if ($local_theory =~ /UHF/ || $local_theory =~ /UDFT/ || $local_theory =~ /UMP2/) {
-       $result .= " $sectionb";
-    }
-  }
-  $_ = $result;
-  return $result;
-}
-
-sub FrozenOrbitals {
-  local($result,$theory,$runtype,$frozenvirt,$frozencore,$numorb,$first,$last);
-  local($numocc,$numvirt);
-  
-  $theory = $AbiDict{"ES.Theory"};
-  $frozencore = 0;
-  $frozenvirt = 0;
-  $numocc     = $AbiDict{"NumOccupiedOrbs"};
-  $numvirt    = $AbiDict{"NumVirtualOrbs"};
-  $numorb     = $numocc+$numvirt;
-  if ($theory == "MP") {
-     if ($AbiDict{"ES.Theory.PostHF.UseFrozenCore"}) {
-        $frozencore = $AbiDict{"ES.Theory.PostHF.NumFrozenCore"};
-     }
-     if ($AbiDict{"ES.Theory.PostHF.UseFrozenVirt"}) {
-        $frozenvirt = $AbiDict{"ES.Theory.PostHF.NumFrozenVirt"};
-     }
-     if ($frozencore > 0 || $frozenvirt > 0) {
-        $first = 1+$frozencore;
-        $last = $numorb-$frozenvirt;
-        $result = "active\n   $first to $last\nend";
-        if ($numorb == 0) {
-           $result = "ErrorOrb: numocc=$numocc and numvirt=$numvirt ???";
-        }
-     }
-  } else {
-     &aiUnmatched(@_);
-     $result = "";
-     $_ = $result;
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Create directive for selecting the accuracy of the quadrature
-############################################################################## 
-sub GridDensity {
-  my $result, $grid;
-  $grid = $AbiDict{"ES.Theory.DFT.GridAccuracy"};
-  if ( $AbiDict{"ES.Theory.DFT.GridAccuracy"} ) {
-     if ($grid eq "Low") {
-        $result = "low";
-     } elsif ($grid eq "Medium") {
-        $result = "medium";
-     } elsif ($grid eq "High") {
-        $result = "high";
-     } elsif ($grid eq "Very High") {
-        $result = "veryhigh";
-     } else {
-        $result = "ErrorG: Inconsistency between ai.gamess-uk and guktheory.py: $grid";
-     }
-  } else {
-    &aiUnmatched(@_);
-    $_ = "";
-    $result = "";
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Create directive for adding exchange and/or correlation functionals
-############################################################################## 
-sub ExchangeAndCorrelation {
-  my ($result);
-  my ($exchange);
-  my ($correlation); 
-  my ($temp);
-##
-##
-  if ( $AbiDict{"ES.Theory.DFT.XFunctionals"} || $AbiDict{"ES.Theory.DFT.CFunctionals"}) {
-    $exchange = $AbiDict{"ES.Theory.DFT.XFunctionals"};
-    if ($exchange eq "None") {
-      $result =  "null_x";
-    } elsif ($exchange eq "Hartree-Fock") {
-      $result =  "hf_x";
-    } elsif ($exchange eq "Slater (LDA)") {
-      $result =  "lda_x";
-    } elsif ($exchange eq "Becke 1988 (GGA)") {
-      $result =  "b88_x";
-    } elsif ($exchange eq "EDF1 (GGA)") {
-      $result =  "edf1_x";
-    } elsif ($exchange eq "Filatov-Thiel 1997 (GGA)") {
-      $result =  "ft97_x";
-    } elsif ($exchange eq "Filatov-Thiel 1997 A (GGA)") {
-      $result =  "ft97a_x";
-    } elsif ($exchange eq "Perdew-Burke-Ernzerhof (GGA)") {
-      $result =  "pbe_x";
-    } elsif ($exchange eq "Perdew-Wang 1991 (GGA)") {
-      $result =  "pw91_x";
-    } elsif ($exchange eq "Becke 3 (hybrid)") {
-      $result =  "b3_x";
-    } elsif ($exchange eq "Becke 1997 (hybrid)") {
-      $result =  "b97_x";
-    } else {
-      $result =  "ErrorX: inconsistency between ai.gamess-uk and guktheory.py: $exchange\n";
-    }
-  
-    $result .= " ";
-    ##
-    # Add correlation functional if available
-    ##
-    $correlation = $AbiDict{"ES.Theory.DFT.CFunctionals"};
-    if ($correlation eq "None") {
-      $result .=  "null_c";
-    } elsif ($correlation eq "Perdew-Zunger 1981 (LDA)") {
-      $result .=  "pz81";
-    } elsif ($correlation eq "Perdew-Wang 1992 (LDA)") {
-      $result .=  "pw92";
-    } elsif ($correlation eq "Vosko-Wilk-Nusair (LDA)") {
-      $result .=  "vwn5";
-    } elsif ($correlation eq "Vosko-Wilk-Nusair 5-RPA (LDA)") {
-      $result .=  "vwn5rpa";
-    } elsif ($correlation eq "EDF1 (GGA)") {
-      $result .=  "edf1_c";
-    } elsif ($correlation eq "Filatov-Thiel 1997 (GGA)") {
-      $result .=  "ft97_c";
-    } elsif ($correlation eq "Lee-Yang-Parr (GGA)") {
-      $result .=  "lyp";
-    } elsif ($correlation eq "Perdew-Burke-Ernzerhof (GGA)") {
-      $result .=  "pbe_c";
-    } elsif ($correlation eq "Perdew 1986 (GGA)") {
-      $result .=  "p86";
-    } elsif ($correlation eq "Perdew 1991 (GGA)") {
-      $result .=  "p91_c";
-    } elsif ($correlation eq "Perdew-Wang 1991 (GGA)") {
-      $result .=  "pw91_c";
-    } elsif ($correlation eq "Becke 1995 (meta-GGA)") {
-      $result .=  "b95_c";
-    } else {
-      $result .=  "ErrorC: inconsistency between ai.gamess-uk and guktheory.py: $correlation";
-    }
-  } else {
-    &aiUnmatched(@_);
-    $_ = "";
-    $result =  "";
-  }
-##
-# combined functional rules out separate exchange and correlation
-##
-  if ( $AbiDict{"ES.Theory.DFT.XCFunctionals"} ) {
-    if ( $AbiDict{"ES.Theory.DFT.XCFunctionals"} ne "None" ) {
-      $_ = "";
-      $result =  "";
-    }
-  }
-  return $result;
-}
-
-##############################################################################
-#
-#  Description:
-#      Combined DFT exchange-correlation functional
-#       
-############################################################################## 
-sub XCFunctional {
-  my ($xcFun);
-  my ($result);
-
-  if ($AbiDict{"ES.Theory.DFT.XCFunctionals"}) {
-    $xcFun = $AbiDict{"ES.Theory.DFT.XCFunctionals"};
-    if ($xcFun eq "None") {
-      $_ = "";
-      $result = "";
-    } elsif ($xcFun eq "SVWN (LDA)") {
-      $result = "svwn";
-    } elsif ($xcFun eq "BLYP (GGA)") {
-      $result = "blyp";
-    } elsif ($xcFun eq "EDF1 (GGA)") {
-      $result = "edf1";
-    } elsif ($xcFun eq "Filatov-Thiel 1997 (GGA)") {
-      $result = "ft97";
-    } elsif ($xcFun eq "HCTH93 (GGA)") {
-      $result = "hcth93";
-    } elsif ($xcFun eq "HCTH120 (GGA)") {
-      $result = "hcth120";
-    } elsif ($xcFun eq "HCTH147 (GGA)") {
-      $result = "hcth147";
-    } elsif ($xcFun eq "HCTH407 (GGA)") {
-      $result = "hcth407";
-    } elsif ($xcFun eq "PB86 (GGA)") {
-      $result = "pb86";
-    } elsif ($xcFun eq "PBE (GGA)") {
-      $result = "pbe";
-    } elsif ($xcFun eq "PW91 (GGA)") {
-      $result = "pw91";
-    } elsif ($xcFun eq "B3LYP (hybrid)") {
-      $result = "b3lyp";
-    } elsif ($xcFun eq "Becke 1997 (hybrid)") {
-      $result = "b97";
-    } elsif ($xcFun eq "Becke 1997-1 (hybrid)") {
-      $result = "b97-1";
-    } elsif ($xcFun eq "Becke 1997-2 (hybrid)") {
-      $result = "b97-2";
-    } elsif ($xcFun eq "B1B95 (meta-GGA)") {
-      $result = "b1b95";
-    } elsif ($xcFun eq "BB1K (meta-GGA)") {
-      $result = "bb1k";
-    } elsif ($xcFun eq "BB95 (meta-GGA)") {
-      $result = "bb95";
-    } else {
-      $result = "ErrorXC: inconsistency between ai.gamess-uk and guktheory.py";
-    }
-  } else {
-    &aiUnmatched(@_);
-    $_ = "";
-    $result = "";
-  }
-  return $result;
-}
-
-sub GridWeights {
-   my ($result)="";
-   if ($AbiDict{"ES.Theory.DFT.GridPartition"}) {
-     $value = $AbiDict{"ES.Theory.DFT.GridPartition"};
-     if ($value eq "Becke") {
-       $result = "beckescr";
-     } elsif ($value eq "Stratmann-Scuseria-Frisch (SSF)") {
-       $result = "ssfscr";
-     } elsif ($value eq "Murray-Handy-Laming (MHL)") {
-       $result = "mhlscr";
-     } elsif ($value eq "MHL4SSF") {
-       $result = "mhl4ssf";
-     } elsif ($value eq "MHL8SSF") {
-       $result = "mhl8ssf";
-     } else {
-       $result = "ErrorW: inconsistency between ai.gamess-uk and guktheory.py";
-     }
-   } else {
-     &aiUnmatched(@_);
-     $result = "";
-     $_ = "";
-   }
-   return $result;
-}
+class Missing(bytes):
+    pass
 
 
-###############################################################################
-## EVERYTHING BEYOND THIS POINT IS UTILITY SUBROUTINES
-###############################################################################
-## Check to make sure the specified input file is a valid dictionary file.
-sub verifyAbiFile {
-  if ($AbiFILE ne "") {
-    # print "Opening $AbiFILE as abichem dictionary file\n";
-    open(ABIDICT, $AbiFILE) || die "Sorry, Couldn't open parameter file!\n";
-    # check for correct version and program header !!!!!
-  }
-}
+UNDEFINED = Missing(b'')
 
-## Check to make sure the specified input file is a valid geometry file.
-sub verifyFragFile {
-  local($hasBehavior);
-  $hasBehavior = 0;
-  if ($FragFILE ne "") {
-    # print "Opening $FragFILE as fragment file\n";
-    open(CHEMSYS, $FragFILE) || die "Sorry, Couldn't open geometry file!\n";
-    # check for correct version and program header !!!!!
-  }
-  while (<CHEMSYS>) {
-    if (/behavior/) {
-      $hasBehavior = 1;
-    }
-    if (/bq(\S+)/ && $hasBehavior == 1) {
-      $usesBQAtoms = 1;
-    }
-  }
-  seek(CHEMSYS,0,0); # rewind
-}
 
-## Check to make sure the specified input file is a valid constraint file.
-sub verifyESPFile {
-  if ($EspFILE ne "") {
-    # print "Opening $EspFILE as esp file\n";
-    open(ESPCNST, $EspFILE);
-    # check for correct version and program header !!!!!
-  }
-}
+class GamessUK(Generator):
+    def __init__(self):
+        super().__init__('gamess-uk')
+        self.uses_xc_basis = False
+        self.uses_cd_basis = False
+        self.uses_ecp_basis = False
+        self.uses_bq_atoms = False
+        self.bq_atoms_list = set()
+        self.chemsys_atoms = 0
+        self.chemsys_name = b''
+        self.tags = {}
+        self.coords = {}
+        self.suffix_hack = {}
+        self.use_atom_mass = False
+        self.atom_mass = {}
+        self.use_atom_behavior = False
+        self.atom_behavior = {}
+        self.use_atom_charge = False
+        self.atom_charge = {}
+        self.esp_constraints = []
+        self.geo_zcoords = []
+        self.geo_constraints = []
+        self.geo_restraints = []
+        self.basis_data = None
+        self.perl_status = errno.ENOTTY
 
-## Check to make sure the specified input file is a valid constraint file.
-sub verifyCnstrntFile {
-  if ($CnstrntFILE ne "") {
-    # print "Opening $CnstrntFILE as constraint file\n";
-    open(GEOCNST, $CnstrntFILE);
-    # check for correct version and program header !!!!!
-  }
-}
+    def value(self, key):
+        return self.d.get(key.encode('ascii') if isinstance(key, str) else key, UNDEFINED)
 
-## Check to make sure the specified input file is a valid basis set file.
-sub verifyGBSFile {
-  if ($BasisFILE ne "") {
-    # print "Opening $BasisFile as gaussian basis set file\n";
-    open(GBS, $BasisFILE) || die "Sorry, Couldn't open basis set file!\n";
-    # check for correct version and program header !!!!!
-  }
-}
+    def fail(self, message, status=None):
+        raise GeneratorError(message + b'\n', self.perl_status if status is None else status)
 
-## Close input file and exit nicely.
-sub cleanup {
-  close(NEWFILE);
-  # Close the source before replacing it; the copy overwrites existing targets
-  # reliably across platforms, and failures must not leave the template in place.
-  close(TEMPLATE);
-  require File::Copy;
-  File::Copy::copy("tmpfile", $inputFile)
-      or die "Input generator error: Could not write generated input $inputFile: $!\n";
-  unlink("tmpfile")
-      or die "Input generator error: Could not remove temporary input tmpfile: $!\n";
-  unlink("tmpfile2");
-  close(ABIDICT);
-  close(CHEMSYS);
-  close(GBS);
-  exit(0);
-}
+    def unmatched(self, name, args):
+        value = args[0] if args and args[0] is not None and not isinstance(args[0], Missing) else b'(no argument)'
+        self.debug(b"  !! &" + name.encode() + b" has no case for '" + value + b"' -- returning empty. If that value came from a dialog, the dialog and this script disagree and the setting will be missing from the input.")
 
-## Read in the dictionary of AbiChem values from the input file.
-##    Start by reading simple key, value pairs (: separated)
-sub readDict {
-  while(<ABIDICT>) {
-    $_ =~ s/\s*!.*$//;
-    if (/:/) {
-      ($key, $value) = split(/:/);
-      $key =~ s/^\s*//;
-      $key =~ s/\s*$//;
-      $value =~ s/^\s*//;
-      $value =~ s/\s*$//;
-      # Here we do successive refinements of the tag just found
-      # Starting with the full name we keep stripping off ^[^.]*.
-      #  until we find a match or we've emptied the string
-      $tagkey = $key;
-      while ($tagkey  ne "") {
-        # Handle special continuation lines here !!!!!
-        $AbiDict{$tagkey} = $value;
-        $tagkey =~ s/^[^\.]*//;
-        $tagkey =~ s/^\.//;
-      }
-    }
-  }
-}
+    def runType(self, *args):
+        runtype = self.value('RunType')
+        self.RunType(runtype)
+        self.NWTheoryKey()
+        result = b'runtype'
+        if b'Energy' in runtype:
+            result += b' scf'
+        elif b'Gradient' in runtype:
+            result += b' gradient'
+        elif b'Geometry' in runtype:
+            geomsearch = self.value('ES.Runtype.GeomOpt.SearchAlgorithm')
+            if b'Optimise' in geomsearch:
+                result += b' optimise'
+            elif b'Optxyz' in geomsearch:
+                result += b' optxyz'
+            elif b'Saddle' in geomsearch:
+                result += b' saddle'
+            else:
+                result += b' optimise'
+        elif b'Vibration' in runtype:
+            if self.value('Theory') in (b'RHF', b'RDFT'):
+                result += b' hessian'
+            else:
+                result += b' force'
+        elif b'Property' in runtype:
+            result += b' property'
+        elif b'ESP' in runtype:
+            result += b' esp'
+        self.line = result
+        return result
 
-## Read the MVM format fragment into internal perl structures
-sub readChemSys {
-  local($tag);
-  local($symbols) = 0;
-  local($index, $junk);
+    def scfType(self, *args):
+        local_theory = self.value('Theory')
+        result = b'scftype'
+        if b'Direct' in self.value('ES.Theory.SCF.Direct'):
+            result += b' direct'
+        if b'ROHF' in local_theory:
+            result += b' rhf'
+        elif b'RDFT' in local_theory:
+            result += b' rhf'
+        elif b'UDFT' in local_theory:
+            result += b' uhf'
+        elif b'RMP2' in local_theory:
+            result += b' mp2'
+        elif b'UMP2' in local_theory:
+            result += b' mp2'
+        else:
+            result += b' ' + local_theory
+        self.line = result
+        return result
 
-  $chemsys_atoms = 0;
-  $useAtomMass = 0;
-  $useAtomBehavior = 0;
-  $useAtomCharge = 0;
-  $_ = <CHEMSYS>;
-  while (<CHEMSYS>) {
-    if (/^num_atoms:/) {
-      ($junk, $chemsys_atoms) = split;
-    } elsif (/^title:/) {
-      ($chemsys_name = $_) =~ s/^title:\s*//;
-      chomp($chemsys_name);
-    } elsif (/^atom_info:/) {
-      $symbols = /symbol/;
-    } elsif (/^atom_list:/) {
-      if ($symbols) {
-        for ($index = 0; $index < $chemsys_atoms; $index++) {
-          $_ = <CHEMSYS>;
-          ($tags{$index},
-           $coords{$index,0},$coords{$index,1},$coords{$index,2}) = split;
-          $suffixHack{$index} = "";
-        }
-      } else {
-        for ($index = 0; $index < $atomCount; $index++) {
-          $_ = <CHEMSYS>;
-          ($tags{$index},
-           $coords{$index,0},$coords{$index,1},$coords{$index,2}) = split;
-           $tags{$index} = $number_to_symbol{$tag{$index}};
-          $suffixHack{$index} = "";
-        }
-      }
-    } elsif (/^suffix_list:/) {
-      for ($index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($suffixHack{$index}) = split;
-      }
-    } elsif (/^atom_mass_list:/) {
-      $useAtomMass = 1;
-      for ($index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($atomMass{$index}) = split;
-      }
-    } elsif (/^atom_behavior_list:/) {
-      $useAtomBehavior = 1;
-      for ($index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-        ($atomBehavior{$index}) = split;
-      }
-    } elsif (/^attr_list:/) {
-      @attributes = ();
-      $useAtomCharge = 1;
-      for ($index = 0; $index < $chemsys_atoms; $index++) {
-        $_ = <CHEMSYS>;
-         @attributes = split;
-        ($atomCharge{$index}) = $attributes[0];
-      }
-    }
-  }
-}
+    # Convert GB (UI convention) to megawords (1 GB / 8 bytes = 125 MW);
+    # gamess-uk.tpl appends six zeros to produce raw words.
+    def MemorySize(self, *args):
+        megawords = str(int(numeric(self.value('ES.Theory.MemorySize')) * 125)).encode('ascii')
+        self.line = megawords
+        return megawords
 
-## Read ESP constraint file
-sub readESPFile {
-  local($newline, $type, $charge, $tgroup, $i, $tval);
-  local(@group1, @group2);
-  local ($saveType);
-  @esp_constraints = ();
+    def Symmetry(self, *args):
+        if numeric(self.value('ES.Theory.UseSymmetry')) == 0:
+            result = b'nosym'
+        else:
+            self.unmatched('Symmetry', args)
+            result = b''
+        self.line = result
+        return result
 
-  while (<ESPCNST>) {
-    if (/<Constraint>/) {
-      $newline = "";
-      @group1 = ();
-      @group2 = ();
-      $annotation = "";
-      while (<ESPCNST>) {
-        if (/<\/Constraint>/) {
-          last;
-        }
-        if (/^\s*<Type>(.*)<\/Type>\s*$/) {
-          $saveType = $1;
-          if ($1 =~ /All charge equal/) {
-            $type = "  constrain equal";
-          } elsif ($1 =~ /Fix atom charge/) {
-            $type = "  constrain";
-          } elsif ($1 =~ /Total charge fixed/) {
-            $type = "  constrain";
-          } elsif ($1 =~ /Constrain group1 to group2/) {
-            $type = "  constrain group";
-            $charge = "";
-          } elsif ($1 =~ /Constrain Methyl group/) {
-            $type = "  constrain xhn";
-            $charge = "";
-          } elsif ($1 =~ /Constrain special \(Methyl type\)/) {
-            $type = "  constrain xhn";
-            $charge = "";
-          }
-        }
-        if (/^\s*<Charge>(.*)<\/Charge>\s*$/) {
-          $charge = $1;
-        }
-        if (/^\s*<Group1>(.*)<\/Group1>\s*$/) {
-          $tgroup = $1;
-          @group1 = split(/ +/,$tgroup);
-        }
-        if (/^\s*<Group2>(.*)<\/Group2>\s*$/) {
-          $tgroup = $1;
-          @group2 = split(/ +/,$tgroup);
-        }
-        if (/^\s*<Annotation>(.*)<\/Annotation>\s*$/) {
-          $annotation = $1;
-        }
-      }
-      if ($type ne "  constrain group") {
-        $newline = "$type";
-        if ($type eq "  constrain") {
-          $newline .= " $charge";
-        }
-        if ($saveType =~ /Total charge fixed/) {
-          if (@group1 > 0) {
-            $amin = $group1[0];
-            $amax = $group1[0];
-            for ($i=0; $i<@group1; $i++) {
-              if ($group1[$i] < $amin) {
-                $amin = $group1[$i];
-              }
-              if ($group1[$i] > $amax) {
-                $amax = $group1[$i];
-              }
+    def Charge(self, *args):
+        charge = self.value('Charge')
+        if self.use_atom_behavior and not self.uses_bq_atoms:
+            result = b'qcharge ' + charge
+        else:
+            result = b'charge ' + charge
+        self.line = result
+        return result
+
+    def NWTheoryKey(self, *args):
+        cat = self.value('Category')
+        if cat == b'DFT':
+            return b'dft'
+        if cat == b'SCF':
+            return b'scf'
+        if cat == b'RISCF':
+            return b'riscf'
+        if cat == b'MP':
+            return b'direct_mp2' if self.value('ES.Theory.MP.Direct') == b'direct' else b'mp2'
+        if cat == b'RIMP':
+            return b'rimp2'
+        if cat == b'CC':
+            theory = self.value('Theory')
+            if b'CCSD(T)' in theory:
+                return b'ccsd(t)'
+            if b'CCSDPT' in theory:
+                return b'ccsd+t(ccsd)'
+            return b'ccsd'
+        return None
+
+    def SCFTheory(self, *args):
+        theory = self.value('Theory')
+        if self.value('Category') == b'SCF':
+            result = theory
+        elif theory.startswith(b'R'):
+            result = b'rhf'
+        elif theory.startswith(b'RO'):
+            result = b'rohf'
+        elif theory.startswith(b'U'):
+            result = b'uhf'
+        else:
+            self.unmatched('SCFTheory', args)
+            result = b''
+        self.line = result
+        return result
+
+    def RunType(self, runtype=UNDEFINED):
+        if runtype == b'Energy':
+            return b'energy'
+        if runtype == b'Gradient':
+            return b'gradient'
+        if runtype in (b'Geometry', b'GeoVib'):
+            return b'saddle' if self.value('GeomOpt.SearchFor') == b'Transition State' else b'optimize'
+        if runtype == b'Vibration':
+            return b'freq'
+        if runtype == b'Property':
+            return b'property'
+        if runtype == b'ESP':
+            return b'esp'
+        self.unmatched('RunType', (runtype,))
+        return b''
+
+    def MaxOptSteps(self, *args):
+        steps = self.value('ES.Runtype.GeomOpt.MaxSteps')
+        if truth(steps):
+            return b'minmax ' + steps + b' ' + steps
+        self.unmatched('MaxOptSteps', args)
+        self.line = b''
+        return b''
+
+    def OptConvCrit(self, *args):
+        convcrit = self.value('ES.Runtype.GeomOpt.Convergence')
+        if truth(convcrit):
+            if convcrit == b'Loose':
+                return b'xtol 0.03'
+            if convcrit == b'Default':
+                self.line = b''
+                return b''
+            if convcrit == b'Tight':
+                return b'xtol 0.0003'
+            if convcrit == b'Explicit':
+                return b'xtol ' + self.value('ES.Runtype.GeomOpt.StepSizeTol')
+            return b'ErrorOC: inconsistency between ai.gamess-uk and gukruntype.py: ' + convcrit
+        self.unmatched('OptConvCrit', args)
+        self.line = b''
+        return b''
+
+    def SCFLevel(self, *args):
+        theory = self.value('Theory')
+        shift1 = self.value('ES.Theory.SCF.LevelShiftSize1')
+        shift2 = self.value('ES.Theory.SCF.LevelShiftSize2')
+        crossover = self.value('ES.Theory.SCF.LevelShiftIter')
+        if truth(shift1):
+            if truth(crossover) and not truth(shift2):
+                shift2 = b'0'
+            if re.search(rb'UHF|UDFT|UMP2', theory):
+                result = b'level ' + shift1 + b' ' + shift1 + b' ' + crossover + b' ' + shift2 + b' ' + shift2
+            else:
+                result = b'level ' + shift1 + b' ' + crossover + b' ' + shift2
+        else:
+            result = b'conv 2'
+        self.line = result
+        return result
+
+    def DIIS(self, *args):
+        result = b' off' if self.value('ES.Theory.SCF.UseDIIS') == b'0' else b''
+        self.line = result
+        return result
+
+    def SCFThreshold(self, *args):
+        val = self.value('ES.Theory.SCF.ConvGradient')
+        if truth(val):
+            n = numeric(val)
+            if n <= 0:
+                self.fail(b"Can't take log of " + scalar(n) + b' at ' + os.fsencode(sys.argv[0]) + b' line 602.')
+            result = b' ' + scalar(-math.log(n) / math.log(10.0))
+        else:
+            self.unmatched('SCFThreshold', args)
+            result = b''
+        self.line = result
+        return result
+
+    def chemsys(self, *args):
+        if self.chemsys_atoms == 0:
+            self.fail(b'Sorry, Fragment has no atoms!')
+        runtype = self.value('RunType')
+        task = b'geometry'
+        if b'Geometry' in runtype:
+            alg = self.value('ES.Runtype.GeomOpt.SearchAlgorithm')
+            if b'Optimise' in alg or b'Saddle' in alg:
+                task += b' all'
+        self.output.write(task + b' angstrom\n')
+        for index in range(self.chemsys_atoms):
+            orig_tag = self.tags.get(index, b'')
+            symbol = orig_tag
+            if self.use_atom_behavior:
+                beh = self.atom_behavior.get(index, b'')
+                if re.search(b'point', beh, re.I):
+                    symbol = b'bq'
+                elif re.search(b'bqx', beh, re.I):
+                    tag = orig_tag
+                    symbol = b'bq' + orig_tag
+                    if self.uses_bq_atoms:
+                        self.bq_atoms_list.add(tag.lower().capitalize())
+            z = symbol_to_number.get(orig_tag.decode('latin1'))
+            z_bytes = str(z).encode('ascii') if z is not None else b''
+            c0, c1, c2 = self.coords.get(index, (b'', b'', b''))
+            self.output.write(
+                b' ' + c0 + b' ' + c1 + b' ' + c2 + b' ' + z_bytes
+                + b' ' + symbol + self.suffix_hack.get(index, b'') + b'\n'
+            )
+        if self.geo_zcoords:
+            self.output.write(b' zcoord\n' + b''.join(self.geo_zcoords) + b' end\n')
+        self.output.write(b'end\n')
+        self.line = b''
+        return b''
+
+    def basis(self, *args):
+        write_basis = True
+        oldtag = b''
+        extra_basis = b''
+        ecp_flag = False
+        if self.basis_data is not None:
+            for line in re.findall(rb'[^\n]*\n|[^\n]+$', self.basis_data):
+                if re.search(rb'cd\s+basis', line, re.I):
+                    self.uses_cd_basis = True
+                if re.search(rb'xc\s+basis', line, re.I):
+                    self.uses_xc_basis = True
+                if re.search(rb'ecp', line, re.I):
+                    self.uses_ecp_basis = True
+                m_lib = re.match(rb'^(\s*)(\S*)(\s*library)(.*)', line, re.I) if self.uses_bq_atoms else None
+                m_shell = re.match(rb'^(\s*)([a-z][a-z]?)(\s+)([a-z][a-z]?)\s*$', line, re.I) if self.uses_bq_atoms else None
+                m_nelec = re.match(rb'^(\s*)([a-z][a-z]?)(\s+nelec\s*\d*)', line, re.I) if self.uses_bq_atoms else None
+                if m_lib:
+                    gap, raw_tag, lib, rem = m_lib.groups()
+                    tag = raw_tag.lower().capitalize()
+                    if not write_basis and extra_basis:
+                        if oldtag in self.bq_atoms_list and not ecp_flag:
+                            self.output.write(extra_basis)
+                        extra_basis = b''
+                        write_basis = True
+                    if tag in self.bq_atoms_list:
+                        extra_basis = gap + b'bq' + tag + lib + b' ' + tag + rem + b'\n'
+                elif m_shell:
+                    write_basis = False
+                    gap, raw_tag, gap2, amomt = m_shell.groups()
+                    tag = raw_tag.lower().capitalize()
+                    if extra_basis and oldtag != tag:
+                        if oldtag in self.bq_atoms_list and not ecp_flag:
+                            self.output.write(extra_basis)
+                        ecp_flag = False
+                        extra_basis = b''
+                    extra_basis += gap + b'bq' + tag + gap2 + amomt + b'\n'
+                    oldtag = tag
+                elif m_nelec:
+                    ecp_flag = True
+                    write_basis = False
+                    gap, raw_tag, nelec = m_nelec.groups()
+                    tag = raw_tag.lower().capitalize()
+                    extra_basis = gap + b'bq' + tag + nelec + b'\n'
+                    oldtag = tag
+                elif not write_basis and not re.search(rb'end|basis|ecp', line, re.I):
+                    extra_basis += line
+                if re.search(rb'end', line, re.I) and not write_basis and extra_basis:
+                    if oldtag in self.bq_atoms_list and not ecp_flag:
+                        self.output.write(extra_basis)
+                    ecp_flag = False
+                    extra_basis = b''
+                self.output.write(line)
+                if write_basis and extra_basis:
+                    self.output.write(extra_basis)
+                    extra_basis = b''
+            # Reading <GBS> to EOF clears Perl's $!, so later die() exits 255.
+            self.perl_status = 255
+        self.line = b''
+        return b''
+
+    def UseFrozenCoreValue(self, *args):
+        flag = self.value('ES.Theory.UseFrozenCores')
+        if truth(flag) and numeric(flag) == 1:
+            result = b'freeze core ' + self.value('ES.Theory.CorrelOrb.FrozenCoreValue')
+        else:
+            self.unmatched('UseFrozenCoreValue', args)
+            result = b''
+        self.line = b''
+        return result
+
+    def Multiplicity(self, *args):
+        m = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
+        mult = m.group(1) if m else b'1'
+        self.line = b''
+        return mult
+
+    def Nopen(self, *args):
+        nopen = scalar(numeric(self.Multiplicity()) - 1)
+        self.line = nopen
+        return nopen
+
+    def SCF(self, value=UNDEFINED):
+        cat = self.value('Category')
+        if cat == b'DFT':
+            if value == b'RHF':
+                return b'dft'
+            if value == b'UHF':
+                return b'odft'
+            self.unmatched('SCF', (value,))
+            self.line = b''
+            return b''
+        if cat == b'SCF':
+            if value == b'RHF':
+                return b'rhf'
+            if value == b'ROHF':
+                return b'rohf'
+            if value == b'UHF':
+                return b'uhf'
+            self.unmatched('SCF', (value,))
+            self.line = b''
+            return b''
+        self.fail(b'Fatal ai.gamess-uk error:  Unrecognized Category in dictionary')
+
+    def InitialGuess(self, *args):
+        guess = self.value('ES.Theory.SCF.InitGuess')
+        theory = self.value('Theory')
+        result = b'vectors'
+        if b'Atomic Guess' in guess:
+            result += b' atoms'
+        elif b'Core Hamiltonian' in guess:
+            result += b' hcore'
+        elif b'Vectors' in guess:
+            result += b' ' + self.value('ES.Theory.SCF.InitVector1')
+            if re.search(rb'UHF|UDFT|UMP2', theory):
+                result += b' ' + self.value('ES.Theory.SCF.InitVector2')
+        self.line = result
+        return result
+
+    def FrozenOrbitals(self, *args):
+        theory = self.value('ES.Theory')
+        frozencore = 0
+        frozenvirt = 0
+        numocc = self.value('NumOccupiedOrbs')
+        numvirt = self.value('NumVirtualOrbs')
+        numorb = numeric(numocc) + numeric(numvirt)
+        # Preserve Perl's numeric `$theory == "MP"` comparison (0 == 0 for non-numeric strings).
+        if numeric(theory) == 0:
+            if truth(self.value('ES.Theory.PostHF.UseFrozenCore')):
+                frozencore = numeric(self.value('ES.Theory.PostHF.NumFrozenCore'))
+            if truth(self.value('ES.Theory.PostHF.UseFrozenVirt')):
+                frozenvirt = numeric(self.value('ES.Theory.PostHF.NumFrozenVirt'))
+            if frozencore > 0 or frozenvirt > 0:
+                if numorb == 0:
+                    return b'ErrorOrb: numocc=' + numocc + b' and numvirt=' + numvirt + b' ???'
+                first = scalar(1 + frozencore)
+                last = scalar(numorb - frozenvirt)
+                return b'active\n   ' + first + b' to ' + last + b'\nend'
+            return None
+        self.unmatched('FrozenOrbitals', args)
+        self.line = b''
+        return b''
+
+    def GridDensity(self, *args):
+        grid = self.value('ES.Theory.DFT.GridAccuracy')
+        if truth(grid):
+            mapping = {b'Low': b'low', b'Medium': b'medium', b'High': b'high', b'Very High': b'veryhigh'}
+            return mapping.get(grid, b'ErrorG: Inconsistency between ai.gamess-uk and guktheory.py: ' + grid)
+        self.unmatched('GridDensity', args)
+        self.line = b''
+        return b''
+
+    def ExchangeAndCorrelation(self, *args):
+        exch = self.value('ES.Theory.DFT.XFunctionals')
+        corr = self.value('ES.Theory.DFT.CFunctionals')
+        if truth(exch) or truth(corr):
+            exch_map = {
+                b'None': b'null_x',
+                b'Hartree-Fock': b'hf_x',
+                b'Slater (LDA)': b'lda_x',
+                b'Becke 1988 (GGA)': b'b88_x',
+                b'EDF1 (GGA)': b'edf1_x',
+                b'Filatov-Thiel 1997 (GGA)': b'ft97_x',
+                b'Filatov-Thiel 1997 A (GGA)': b'ft97a_x',
+                b'Perdew-Burke-Ernzerhof (GGA)': b'pbe_x',
+                b'Perdew-Wang 1991 (GGA)': b'pw91_x',
+                b'Becke 3 (hybrid)': b'b3_x',
+                b'Becke 1997 (hybrid)': b'b97_x',
             }
-            $amin++;
-            $amax++;
-            $newline .= " $amin through $amax";
-          }
-        } else {
-          for ($i = 0; $i<@group1; $i++) {
-            $tval = $group1[$i] + 1;
-            $newline .= " $tval";
-          }
-        }
-        if ($type ne "  constrain") {
-          for ($i = 0; $i<@group2; $i++) {
-            $tval = $group2[$i] + 1;
-            $newline .= " $tval";
-          }
-        }
-      } else {
-        $newline = "$type";
-        if (@group1 > 0) {
-          $amin = $group1[0];
-          $amax = $group1[0];
-          for ($i=0; $i<@group1; $i++) {
-            if ($group1[$i] < $amin) {
-              $amin = $group1[$i];
+            corr_map = {
+                b'None': b'null_c',
+                b'Perdew-Zunger 1981 (LDA)': b'pz81',
+                b'Perdew-Wang 1992 (LDA)': b'pw92',
+                b'Vosko-Wilk-Nusair (LDA)': b'vwn5',
+                b'Vosko-Wilk-Nusair 5-RPA (LDA)': b'vwn5rpa',
+                b'EDF1 (GGA)': b'edf1_c',
+                b'Filatov-Thiel 1997 (GGA)': b'ft97_c',
+                b'Lee-Yang-Parr (GGA)': b'lyp',
+                b'Perdew-Burke-Ernzerhof (GGA)': b'pbe_c',
+                b'Perdew 1986 (GGA)': b'p86',
+                b'Perdew 1991 (GGA)': b'p91_c',
+                b'Perdew-Wang 1991 (GGA)': b'pw91_c',
+                b'Becke 1995 (meta-GGA)': b'b95_c',
             }
-            if ($group1[$i] > $amax) {
-              $amax = $group1[$i];
+            result = exch_map.get(exch, b'ErrorX: inconsistency between ai.gamess-uk and guktheory.py: ' + exch + b'\n')
+            result += b' ' + corr_map.get(corr, b'ErrorC: inconsistency between ai.gamess-uk and guktheory.py: ' + corr)
+        else:
+            self.unmatched('ExchangeAndCorrelation', args)
+            self.line = b''
+            result = b''
+        xc = self.value('ES.Theory.DFT.XCFunctionals')
+        if truth(xc) and xc != b'None':
+            self.line = b''
+            result = b''
+        return result
+
+    def XCFunctional(self, *args):
+        xc = self.value('ES.Theory.DFT.XCFunctionals')
+        if truth(xc):
+            if xc == b'None':
+                self.line = b''
+                return b''
+            mapping = {
+                b'SVWN (LDA)': b'svwn',
+                b'BLYP (GGA)': b'blyp',
+                b'EDF1 (GGA)': b'edf1',
+                b'Filatov-Thiel 1997 (GGA)': b'ft97',
+                b'HCTH93 (GGA)': b'hcth93',
+                b'HCTH120 (GGA)': b'hcth120',
+                b'HCTH147 (GGA)': b'hcth147',
+                b'HCTH407 (GGA)': b'hcth407',
+                b'PB86 (GGA)': b'pb86',
+                b'PBE (GGA)': b'pbe',
+                b'PW91 (GGA)': b'pw91',
+                b'B3LYP (hybrid)': b'b3lyp',
+                b'Becke 1997 (hybrid)': b'b97',
+                b'Becke 1997-1 (hybrid)': b'b97-1',
+                b'Becke 1997-2 (hybrid)': b'b97-2',
+                b'B1B95 (meta-GGA)': b'b1b95',
+                b'BB1K (meta-GGA)': b'bb1k',
+                b'BB95 (meta-GGA)': b'bb95',
             }
-          }
-          $amin++;
-          $amax++;
-        }
-        $newline .= " $amin $amax";
-        $newline .= " to";
-        if (@group2 > 0) {
-          $amin = $group2[0];
-          $amax = $group2[0];
-          for ($i=0; $i<@group2; $i++) {
-            if ($group2[$i] < $amin) {
-              $amin = $group2[$i];
+            return mapping.get(xc, b'ErrorXC: inconsistency between ai.gamess-uk and guktheory.py')
+        self.unmatched('XCFunctional', args)
+        self.line = b''
+        return b''
+
+    def GridWeights(self, *args):
+        val = self.value('ES.Theory.DFT.GridPartition')
+        if truth(val):
+            mapping = {
+                b'Becke': b'beckescr',
+                b'Stratmann-Scuseria-Frisch (SSF)': b'ssfscr',
+                b'Murray-Handy-Laming (MHL)': b'mhlscr',
+                b'MHL4SSF': b'mhl4ssf',
+                b'MHL8SSF': b'mhl8ssf',
             }
-            if ($group2[$i] > $amax) {
-              $amax = $group2[$i];
-            }
-          }
-          $amin++;
-          $amax++;
-        }
-        $newline .= " $amin $amax";
-      }
-      if ($annotation ne "") {
-        $newline .= "      # $annotation";
-      }
-      $newline .= "\n";
-      push(@esp_constraints, $newline);
-    }
-  }
-}
+            return mapping.get(val, b'ErrorW: inconsistency between ai.gamess-uk and guktheory.py')
+        self.unmatched('GridWeights', args)
+        self.line = b''
+        return b''
 
-## Read geometry constraint/restraint file
-sub readCnstrntFile {
-  local($newline, $type, $value, $tgroup, $i);
-  local($forceConstant);
-  local(@group);
-  @fixed_atoms = ();
-  @geo_constraints = ();
-  @geo_restraints = ();
+    def readChemSys(self, data):
+        if data is None:
+            return
+        rows = iter(data.split(b'\n'))
+        next(rows, b'')
+        symbols = False
+        for row in rows:
+            if row.startswith(b'num_atoms:'):
+                parts = row.split()
+                self.chemsys_atoms = int(numeric(parts[1])) if len(parts) > 1 else 0
+            elif row.startswith(b'title:'):
+                self.chemsys_name = re.sub(rb'^title:\s*', b'', row)
+            elif row.startswith(b'atom_info:'):
+                symbols = b'symbol' in row
+            elif row.startswith(b'atom_list:'):
+                if symbols:
+                    for index in range(self.chemsys_atoms):
+                        parts = next(rows, b'').split()
+                        parts += [b''] * (4 - len(parts))
+                        self.tags[index] = parts[0]
+                        self.coords[index] = (parts[1], parts[2], parts[3])
+                        self.suffix_hack[index] = b''
+                # Else branch in Perl iterates up to uninitialized $atomCount (0).
+            elif row.startswith(b'suffix_list:'):
+                for index in range(self.chemsys_atoms):
+                    parts = next(rows, b'').split()
+                    self.suffix_hack[index] = parts[0] if parts else b''
+            elif row.startswith(b'atom_mass_list:'):
+                self.use_atom_mass = True
+                for index in range(self.chemsys_atoms):
+                    parts = next(rows, b'').split()
+                    self.atom_mass[index] = parts[0] if parts else b''
+            elif row.startswith(b'atom_behavior_list:'):
+                self.use_atom_behavior = True
+                for index in range(self.chemsys_atoms):
+                    parts = next(rows, b'').split()
+                    self.atom_behavior[index] = parts[0] if parts else b''
+            elif row.startswith(b'attr_list:'):
+                self.use_atom_charge = True
+                for index in range(self.chemsys_atoms):
+                    parts = next(rows, b'').split()
+                    self.atom_charge[index] = parts[0] if parts else b''
 
-  while (<GEOCNST>) {
-    if (/<Constraint/i) {
-      if (/Type\s*\=\s*\"\s*(\S*)\s*\"\s*>/i) {
-        $type = lc $1;
-      } else {
-        &aiUnmatched(@_);
-        $type = "";
-      }
-      $newline = "";
-      @group = ();
-      while (<GEOCNST>) {
-        if (/<\/Constraint>/i) {
-          last;
-        }
-        if (/^\s*<Value>(.*)<\/Value>\s*$/i) {
-          $value = $1;
-        }
-        if (/^\s*<Group>(.*)<\/Group>\s*$/i) {
-          $tgroup = $1;
-          @group = split(/ +/,$tgroup);
-        }
-      }
-      if ($type eq "bond") {
-        $newline = "    bond";
-      } elsif ($type eq "angle") {
-        $newline = "    angle";
-      } elsif ($type eq "torsion") {
-        $newline = "    torsion";
-      } elsif ($type eq "fixed") {
-         push(@fixed_atoms,@group);
-      }
-      if ($type ne "fixed") {
-        for ($i=0; $i<@group; $i++) {
-          $itmp = $group[$i] + 1;
-          $newline .= " $itmp";
-        }
-        $newline .= " $value constant\n";
-        push(@geo_zcoords, $newline);
-      }
-    } elsif (/<Restraint/i) {
-      if (/Type\s*\=\s*\"\s*(\S*)\s*\"\s*>/i) {
-        $type = lc $1;
-      } else {
-        &aiUnmatched(@_);
-        $type = "";
-      }
-      $newline = "";
-      @group = ();
-      while (<GEOCNST>) {
-        if (/<\/Restraint>/i) {
-          last;
-        }
-        if (/^\s*<Value>(.*)<\/Value>\s*$/i) {
-          $value = $1 * 1.889725989;
-        }
-        if (/^\s*<ForceConstant>(.*)<\/ForceConstant>\s*$/i) {
-          $forceConstant = $1;
-        }
-        if (/^\s*<Group>(.*)<\/Group>\s*$/i) {
-          $tgroup = $1;
-          @group = split(/ +/,$tgroup);
-        }
-      }
-      if ($type eq "bond") {
-        $newline = "  spring bond";
-      }
-      for ($i=0; $i<@group; $i++) {
-        $itmp = $group[$i] + 1;
-        $newline .= " $itmp";
-      }
-      $newline .= " $forceConstant $value\n";
-      push(@geo_restraints, $newline);
-    }
-  }
-  if (@fixed_atoms > 0) {
-    $ifix = (@fixed_atoms - @fixed_atoms%10)/10;
-    if (@fixed_atoms%10 > 0) {
-      $ifix++;
-    }
-    $icnt = 0;
-    for ($i=0; $i<$ifix; $i++) {
-      $plus10 = $icnt + 10;
-      $newline = "  fix atom";
-      while ($icnt < @fixed_atoms && $icnt < $plus10) {
-         $itmp = $fixed_atoms[$icnt] + 1;
-         $newline .= " $itmp";
-         $icnt++;
-      }
-      $newline .= "\n";
-      push(@geo_constraints, $newline);
-    } 
-  }
-}
+    def readCnstrntFile(self, data):
+        if not data:
+            return
+        rows = iter(data.split(b'\n'))
+        value = b''
+        force_constant = b''
+        fixed_atoms = []
+        for row in rows:
+            if re.search(b'<Constraint', row, re.I):
+                m = re.search(rb'Type\s*\=\s*"\s*(\S*)\s*"\s*>', row, re.I)
+                if m:
+                    kind = m.group(1).lower()
+                else:
+                    self.unmatched('readCnstrntFile', ())
+                    kind = b''
+                group = []
+                for row in rows:
+                    if re.search(b'</Constraint>', row, re.I):
+                        break
+                    mv = re.match(rb'^\s*<Value>(.*)</Value>\s*$', row, re.I)
+                    if mv:
+                        value = mv.group(1)
+                    mg = re.match(rb'^\s*<Group>(.*)</Group>\s*$', row, re.I)
+                    if mg:
+                        group = re.split(b' +', mg.group(1))
+                        while group and not group[-1]:
+                            group.pop()
+                if kind == b'bond':
+                    newline = b'    bond'
+                elif kind == b'angle':
+                    newline = b'    angle'
+                elif kind == b'torsion':
+                    newline = b'    torsion'
+                elif kind == b'fixed':
+                    fixed_atoms.extend(group)
+                    continue
+                else:
+                    newline = b''
+                for g in group:
+                    newline += b' ' + scalar(numeric(g) + 1)
+                newline += b' ' + value + b' constant\n'
+                self.geo_zcoords.append(newline)
+            elif re.search(b'<Restraint', row, re.I):
+                m = re.search(rb'Type\s*\=\s*"\s*(\S*)\s*"\s*>', row, re.I)
+                if m:
+                    kind = m.group(1).lower()
+                else:
+                    self.unmatched('readCnstrntFile', ())
+                    kind = b''
+                group = []
+                for row in rows:
+                    if re.search(b'</Restraint>', row, re.I):
+                        break
+                    mv = re.match(rb'^\s*<Value>(.*)</Value>\s*$', row, re.I)
+                    if mv:
+                        value = scalar(numeric(mv.group(1)) * 1.889725989)
+                    mf = re.match(rb'^\s*<ForceConstant>(.*)</ForceConstant>\s*$', row, re.I)
+                    if mf:
+                        force_constant = mf.group(1)
+                    mg = re.match(rb'^\s*<Group>(.*)</Group>\s*$', row, re.I)
+                    if mg:
+                        group = re.split(b' +', mg.group(1))
+                        while group and not group[-1]:
+                            group.pop()
+                newline = b'  spring bond' if kind == b'bond' else b''
+                for g in group:
+                    newline += b' ' + scalar(numeric(g) + 1)
+                newline += b' ' + force_constant + b' ' + value + b'\n'
+                self.geo_restraints.append(newline)
+        if fixed_atoms:
+            for start in range(0, len(fixed_atoms), 10):
+                chunk = fixed_atoms[start:start + 10]
+                newline = b'  fix atom' + b''.join(b' ' + scalar(numeric(g) + 1) for g in chunk) + b'\n'
+                self.geo_constraints.append(newline)
 
-## the following has been replaced by including pertab.pl
-##
-## Load periodic table information from reference .tbl format
-# sub loadPT {
-#   $pt_tbl_file = $ENV{'ECCE_HOME'} . "/data/client/config/PeriodicTable";
-#   open(PT, $pt_tbl_file) || die "Sorry, Couldn't open specified file!\n";
-#   while (<PT>) {
-#     last if /\s*X/;
-#   }
-#   $count = 1;
-#   while (<PT>) {
-#     s/^\s*//;
-#     ($atom_symbol, $atom_name) = split;
-#     $symbol_to_name{$atom_symbol} = $atom_name;
-#     $name_to_symbol{$atom_name} = $atom_symbol;
-#     $symbol_to_number{$atom_symbol} = $count;
-#     $count++
-#       }
-# }
+    def removeUnusedSections(self):
+        cat = self.value('Category')
+        to_remove = set()
+        if cat == b'DFT':
+            to_remove.add(b'scf')
+        else:
+            to_remove.add(b'dft')
+        if cat != b'MP':
+            to_remove.add(b'mp2')
+        if cat != b'CC':
+            to_remove.add(b'ccsd')
+        os.rename('tmpfile', 'tmpfile2')
+        lines = re.findall(rb'[^\n]*\n|[^\n]+$', Path('tmpfile2').read_bytes())
+        it = iter(lines)
+        with open('tmpfile', 'wb') as out:
+            for line in it:
+                fields = line.split()
+                if fields and fields[0] in to_remove:
+                    for skipped in it:
+                        if b'end' in skipped:
+                            break
+                    line = next(it, b'')
+                out.write(line)
 
-## remove irrelevant sections from generated file
-## this is for NWChem only
-sub removeUnusedSections {
-  my $category = $AbiDict{"Category"};
-  my %toRemove;
+    def dumpData(self, *args):
+        for key in sorted(self.d):
+            sys.stdout.buffer.write(b'"' + key + b'" = "' + self.d[key] + b'"\n')
+        sys.stdout.buffer.write(self.chemsys_name + b'\n' + str(self.chemsys_atoms).encode('ascii') + b'\n')
+        for index in range(self.chemsys_atoms):
+            c0, c1, c2 = self.coords.get(index, (b'', b'', b''))
+            sys.stdout.buffer.write(self.tags.get(index, b'') + self.suffix_hack.get(index, b'') + b' ' + c0 + b' ' + c1 + b' ' + c2 + b'\n')
+        return b''
 
-  $toRemove{"scf"} = 1  if ( $category eq "DFT" );
-  $toRemove{"dft"} = 1  unless ( $category eq "DFT" );
-  $toRemove{"mp2"} = 1  unless ( $category eq "MP" );
-  $toRemove{"ccsd"} = 1 unless ( $category eq "CC" );
+    def usage(self):
+        sys.stdout.buffer.write(
+            b'Usage: ai.gamess-uk -n <jobname> -p -f -q -b -c -t <template>\n\n'
+            b'Options: -n <jobname> specifies the jobname\n'
+            b'         -p specifies there is a parameter file called <jobname>.param\n'
+            b'         -f specifies there is a fragment file called <jobname>.frag\n'
+            b'         -q specifies there is a ESP file called <jobname>.esp\n'
+            b'         -b specifies there is a basisset file called <jobname>.basis\n'
+            b'         -c specifies there is a constraint file called <jobname>.con\n'
+            b'         -t <template> specifies the template file\n'
+            b'         -h or -help print the usage information\n'
+            b'         -v print the version information\n\n'
+            b'Purpose:\n'
+            b'    Take an AbiChem generated dictionary and produce an input\n'
+            b'    file for a GAMESS-UK run. Note that the template file is\n'
+            b'    overwritten when generating the input file.\n'
+        )
 
-#  print "remove the headers: \@toRemove\n";
+    def run(self):
+        values = {}
+        self.flags, _ = options(':n:t:pfbqchvse', sys.argv[1:], values)
+        if 'h' in self.flags:
+            self.usage()
+            return
+        if 'v' in self.flags:
+            sys.stdout.buffer.write(b'Revision: 22972 \n')
+            return
+        tpl_name = values.get('t') or ''
+        if not tpl_name:
+            self.usage()
+            return
+        base = values.get('n') or ''
 
-  close(NEWFILE);
-  rename("tmpfile", "tmpfile2");
-  open(NEWFILE2,"tmpfile2");
-  open(NEWFILE,">tmpfile");
+        param_data = None
+        if 'p' in self.flags:
+            try:
+                param_data = Path(base + '.param').read_bytes()
+            except OSError as exc:
+                self.fail(b"Sorry, Couldn't open parameter file!", exc.errno)
 
-  my @field;
-  while (<NEWFILE2>) {
-    @field = split;
-    if ( $toRemove{$field[0]} == 1 ) {  # skip this line and until end
-      while (<NEWFILE2>) { last if /end/; }
-      $_ = <NEWFILE2>;
-    }
-    print NEWFILE "$_";
-  }
-  close NEWFILE2;
-}
+        frag_data = None
+        if 'f' in self.flags:
+            try:
+                frag_data = Path(base + '.frag').read_bytes()
+            except OSError as exc:
+                self.fail(b"Sorry, Couldn't open geometry file!", exc.errno)
+            has_behavior = False
+            for row in frag_data.split(b'\n'):
+                if b'behavior' in row:
+                    has_behavior = True
+                if has_behavior and re.search(rb'bq\S+', row):
+                    self.uses_bq_atoms = True
+
+        con_data = None
+        if 'c' in self.flags:
+            try:
+                con_data = Path(base + '.con').read_bytes()
+            except OSError:
+                con_data = None
+
+        if 'b' in self.flags:
+            try:
+                self.basis_data = Path(base + '.basis').read_bytes()
+            except OSError as exc:
+                self.fail(b"Sorry, Couldn't open basis set file!", exc.errno)
+
+        if param_data is not None:
+            self.read_dict(param_data)
+        self.debug_dict()
+        self.readChemSys(frag_data)
+        self.readCnstrntFile(con_data)
+
+        try:
+            template = Path(tpl_name).read_bytes()
+        except OSError:
+            template = b''
+        self.perl_status = errno.ENOTTY
+        self.modify(template)
+        self.removeUnusedSections()
+        try:
+            target = Path(tpl_name)
+            shutil.copyfile('tmpfile', str(target / 'tmpfile' if target.is_dir() else target))
+        except OSError as exc:
+            self.fail(b'Input generator error: Could not write generated input ' + os.fsencode(tpl_name) + b': ' + os.strerror(exc.errno).encode(), exc.errno)
+        try:
+            os.unlink('tmpfile')
+        except OSError as exc:
+            self.fail(b'Input generator error: Could not remove temporary input tmpfile: ' + os.strerror(exc.errno).encode(), exc.errno)
+        try:
+            os.unlink('tmpfile2')
+        except OSError:
+            pass
 
 
-## Debugging Aid for dumping out the dictionary we just read
-sub dumpData {
-  foreach $key (sort keys %AbiDict) {
-    print "\"$key\" = \"$AbiDict{$key}\"\n";
-  }
-  print "$chemsys_name\n";
-  print "$chemsys_atoms\n";
-  for ($index = 0; $index < $chemsys_atoms; $index++) {
-    print "$tags{$index}$suffixHack{$index} $coords{$index,0} $coords{$index,1} $coords{$index,2}";
-    print "\n";
-  }
-}
-
-sub usage {
-  print "Usage: ai.gamess-uk -n <jobname> -p -f -q -b -c -t <template>\n\n";
-  print "Options: -n <jobname> specifies the jobname\n";
-  print "         -p specifies there is a parameter file called <jobname>.param\n";
-  print "         -f specifies there is a fragment file called <jobname>.frag\n";
-  print "         -q specifies there is a ESP file called <jobname>.esp\n";
-  print "         -b specifies there is a basisset file called <jobname>.basis\n";
-  print "         -c specifies there is a constraint file called <jobname>.con\n";
-  print "         -t <template> specifies the template file\n";
-  print "         -h or -help print the usage information\n";
-  print "         -v print the version information\n\n";
-  print "Purpose:\n";
-  print "    Take an AbiChem generated dictionary and produce an input\n";
-  print "    file for a GAMESS-UK run. Note that the template file is\n";
-  print "    overwritten when generating the input file.\n";
- 
-  exit;
-}
-#
-#
-#
-sub handle_options {
-  &usage && exit if ( $opt_h || $opt_help );
-  $revision = '$Revision: 22972 $';
-  $revision =~ (s/\$//g);
-  print "$revision\n" if ( $opt_v );
-  exit if ( $opt_v );
-  $AbiFILE = "";
-  $FragFILE = "";
-  $BasisFILE = "";
-  $EspFILE = "";
-  $CnstrntFILE = "";
-  $TplFILE = "";
-  $AbiFILE = "$opt_n\.param" if ( $opt_p );
-  $FragFILE = "$opt_n\.frag" if ( $opt_f );
-  $BasisFILE = "$opt_n\.basis" if ( $opt_b );
-  $EspFILE = "$opt_n\.esp" if ( $opt_q );
-  $CnstrntFILE = "$opt_n\.con" if ( $opt_c );
-  $TplFILE = $opt_t;
-}
-#
-
+if __name__ == '__main__':
+    main(GamessUK())

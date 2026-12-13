@@ -3444,6 +3444,14 @@ if(PYTHON3_EXECUTABLE)
     set_tests_properties(parsers_expt_${_code}_bytes PROPERTIES TIMEOUT 300)
   endforeach()
 
+  foreach(_code g09 g03 g98 g94 gamess-uk)
+    add_test(NAME parsers_expt_${_code}_bytes
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/retired_expt_parity_test.py
+                     --code ${_code})
+    set_tests_properties(parsers_expt_${_code}_bytes PROPERTIES TIMEOUT 300)
+  endforeach()
+
   add_test(NAME parsers_ai_inputs
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_inputs_test.py
                    --docksplit $<TARGET_FILE:ecce-docksplit>)
@@ -3451,6 +3459,13 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME parsers_ai_gauss16
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_gauss16_test.py)
   set_tests_properties(parsers_ai_gauss16 PROPERTIES TIMEOUT 600)
+
+  foreach(_code gauss09 gauss03 gauss98 gamess-uk)
+    add_test(NAME parsers_ai_${_code}
+             COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/retired_ai_parity_test.py
+                     --code ${_code})
+    set_tests_properties(parsers_ai_${_code} PROPERTIES TIMEOUT 300)
+  endforeach()
 
   add_test(NAME parsers_ai_orca
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parsers/ai_orca_test.py)
