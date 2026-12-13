@@ -77,6 +77,7 @@ class  ComputeMoCmd :  public  PropCmd
       virtual ~ComputeMoCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
 
    protected:
       virtual void init();
