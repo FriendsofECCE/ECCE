@@ -12,6 +12,7 @@ from concurrent.futures import ProcessPoolExecutor
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -413,6 +414,18 @@ def canonical(files, code):
     return result
 
 
+# Getopt::Std's --help/--version banner names the interpreter and module
+# versions; those differ between machines, so compare them as placeholders.
+BANNER_VERSIONS = ((re.compile(rb'\(version [0-9.]+ \[paranoid\]\)'), b'(version X [paranoid])'),
+                   (re.compile(rb'running under Perl version [0-9.]+\.'), b'running under Perl version X.'))
+
+
+def banner_normalised(data):
+    for pattern, text in BANNER_VERSIONS:
+        data = pattern.sub(text, data)
+    return data
+
+
 def run_one(script_path, data, args, directory, perl=False):
     directory.mkdir(parents=True)
     filename = 'job.log'
@@ -426,6 +439,8 @@ def run_one(script_path, data, args, directory, perl=False):
     shutil.copyfile(str(script_path), str(local_script))
     env['PYTHONPATH'] = str(SCRIPTS)
     env['PERL5LIB'] = str(SCRIPTS)
+    # No :crlf layer on Strawberry Perl, or its output differs by line ending.
+    env['PERLIO'] = 'perlio'
     if args and args[0] == '--seed-basis':
         (directory / (Path(filename).stem + '.gbs')).write_bytes(b'old basis\n')
         args = args[1:]
@@ -444,8 +459,8 @@ def run_one(script_path, data, args, directory, perl=False):
         for p in sorted(directory.iterdir())
         if p.is_file() and p.name not in (filename, script_path.name)
     }
-    out['stdout'] = proc.stdout
-    out['stderr'] = proc.stderr
+    out['stdout'] = banner_normalised(proc.stdout)
+    out['stderr'] = banner_normalised(proc.stderr)
     out['rc'] = str(proc.returncode).encode('ascii')
     return out
 
