@@ -3548,10 +3548,12 @@ def ProgressTail(force):
         return
     gTailOff += end + 1
     n = 0
-    for line in re.split(r'[\r\n]+', buf[:end + 1]):
-        # Perl's split /[\r\n]+/ omits trailing empty fields after the final delimiter.
-        if line == '' and n == 0 and buf[:end + 1].strip('\r\n') == '':
-            continue
+    fields = re.split(r'[\r\n]+', buf[:end + 1])
+    # Perl's split drops trailing empty fields; one passed on would read as a
+    # blank line and end a GROMACS energy table early.
+    while fields and fields[-1] == '':
+        fields.pop()
+    for line in fields:
         ProgressLine(line + '\n')
         n += 1
         if n >= 20000:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Parity tests comparing scripts/eccejobmonitor (Python) against
-scripts/eccejobmonitor.pl (Perl) (#868).
+tests/parsers/eccejobmonitor.original.pl (Perl) (#868).
 
 Runs both implementations over recorded chemistry-code outputs across codes
 (stdio/post mode, with and without -progress 1), plus synthetic edge cases
@@ -29,7 +29,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 PARSERS = os.path.join(REPO, "scripts", "parsers")
 FIXTURES = os.path.join(HERE, "fixtures")
 PY_MON = os.path.join(REPO, "scripts", "eccejobmonitor")
-PL_MON = os.path.join(REPO, "scripts", "eccejobmonitor.pl")
+PL_MON = os.path.join(HERE, "eccejobmonitor.original.pl")
 
 SENT_RE = re.compile(rb"(# seq=\d+ sent=)\d+\.\d+( idle=\d+)")
 failures = []
@@ -892,8 +892,84 @@ def check_large_block_linear_accumulation():
         shutil.rmtree(work, ignore_errors=True)
 
 
+def check_progress_tail_mid_table():
+    """A live tail read that ends inside a GROMACS energies table must not
+    end the table: Perl's split drops the empty field after the last newline."""
+    if os.name == "nt":
+        print("SKIP progress tail mid-table (POSIX PIDs only)")
+        return
+    lines = open(os.path.join(FIXTURES, "gromacs", "water_npt.log"), "rb").read().splitlines(True)
+    # Cut after the first Energies header line: a read here ends inside a table.
+    cut = next(i for i, l in enumerate(lines) if b"Energies (kJ/mol)" in l) + 2
+    work = tempfile.mkdtemp(prefix="ecce-mon-tailtable-")
+    try:
+        raws = {}
+        for which in ("perl", "python"):
+            sub = os.path.join(work, which)
+            os.makedirs(sub)
+            main = os.path.join(sub, "job.out")
+            stream = os.path.join(sub, "ecce.submit.log")
+            st_file = os.path.join(sub, ".ecce.status")
+            res = os.path.join(sub, "res.out")
+            with open(main, "wb") as f:
+                f.write(b"-----ECCE Log Information-----\n")
+            with open(stream, "wb") as f:
+                f.writelines(lines[:cut])
+            sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+            try:
+                interp = "perl" if which == "perl" else sys.executable
+                script = PL_MON if which == "perl" else PY_MON
+                proc = subprocess.Popen(
+                    [interp, script, "-commType", "stdio", "-monitoringMode", "live",
+                     "-jobQ", "shell", "-jobId", str(sleeper.pid),
+                     "-jobOutputFile", main, "-jobStatusFile", ".ecce.status",
+                     "-parseDescriptorFile", os.path.join(PARSERS, "gromacs.desc"),
+                     "-parseTypes", "ALL", "-outputFile", res, "-calcName", "tail",
+                     "-logFile", os.path.join(sub, "m.log"), "-filesToTransfer", "",
+                     "-progress", "1",
+                     "-timeLimitJobExist", "10", "-timeLimitFileExist", "10",
+                     "-timeLimitFileExistStat", "10", "-timePauseJobExist", "1",
+                     "-timePauseFileExist", "1", "-timePauseFileExistStat", "1",
+                     "-timePauseReadLine", "1", "-timePauseReadLinePartial", "1",
+                     "-timePauseJobDone", "0", "-triesFileReopenJobDone", "0"],
+                    cwd=sub, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                time.sleep(3)   # the tail read that ends inside the table
+                with open(stream, "ab") as f:
+                    f.writelines(lines[cut:])
+                time.sleep(3)
+                with open(st_file, "wb") as f:
+                    f.write(b"0\n")
+                sleeper.terminate()
+                sleeper.wait(timeout=5)
+                _, err = proc.communicate(timeout=30)
+                check(proc.returncode == 0, "progress tail mid-table %s rc=0" % which,
+                      err.decode("latin-1", "replace"))
+            finally:
+                if sleeper.poll() is None:
+                    sleeper.kill()
+                    sleeper.wait()
+            raws[which] = open(res, "rb").read() if os.path.exists(res) else b""
+        # Snapshots come at wall-clock moments, so compare the last one: it
+        # holds every sample the table produced.
+        last = {}
+        for which in raws:
+            progs = [SENT_RE.sub(rb"\g<1>0.000\g<2>", p) for _, p in split_messages(raws[which])
+                     if p.startswith(b"jmPROG\x00")]
+            last[which] = progs[-1] if progs else b""
+        check(last["perl"] != b"" and last["perl"] == last["python"],
+              "progress tail read inside a GROMACS energies table",
+              "perl=%r py=%r" % (last["perl"][-300:], last["python"][-300:]))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def check_md_rollover_after_reopen():
     """Verify live MD batch rollover drains cleanly after FileReadLine reopens the file."""
+    if os.name == "nt":
+        # JobCheck asks MSYS `ps -p`, which does not know a native Windows PID.
+        print("SKIP MD live rollover (POSIX PIDs only)")
+        return
     work = tempfile.mkdtemp(prefix="ecce-mon-mdreopen-")
     try:
         desc_path = os.path.join(work, "md.desc")
@@ -1064,6 +1140,7 @@ def main():
     check_non_ascii_paths_and_metadata()
     check_large_block_linear_accumulation()
     check_md_rollover_after_reopen()
+    check_progress_tail_mid_table()
     check_deterministic_file_order()
 
     # Recorded real chemistry outputs across codes (stdio, post mode).
