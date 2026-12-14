@@ -523,7 +523,7 @@ class Gensub:
             now = time.localtime()
             date = time.strftime('%a %b ', now)+'%2d' % now.tm_mday+time.strftime(' %H:%M:%S %Z %Y', now)
             try:
-                with open(self.v['ecceHome']+'/data/client/config/Version', 'rb') as f:
+                with open((self.v['ecceHome']+'/data/client/config/Version').encode('latin-1'), 'rb') as f:
                     version = f.read().decode('latin-1')[:-1]
             except OSError:
                 version = ''
@@ -2491,7 +2491,7 @@ Fix these entries (line numbers count within the entry) in the config file that 
 """+''.join(self.errors)+'Config files read: '+', '.join(self.files)+'\n')
         write(self.v['submitFile'],self.addModulePrologue(read(self.v['submitFile'])))
         if os.name == 'nt':
-            os.chmod(self.v['submitFile'], 0o744)
+            os.chmod(self.v['submitFile'].encode('latin-1'), 0o744)
         else:
             subprocess.run(('chmod 744 '+self.v['submitFile']).encode('latin-1'), shell=True, stdout=subprocess.PIPE)
 
