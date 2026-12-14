@@ -4036,6 +4036,10 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME apps_examples_stored_paths
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_stored_paths_test.py)
+  # Every shipped ORCA example output carries its MOs (#1435).
+  add_test(NAME apps_examples_orca_mos
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_orca_mos_test.py)
   # Every stored geometry trace fits its structure's atoms (#920).
   add_test(NAME apps_examples_geomtrace
            COMMAND ${PYTHON3_EXECUTABLE}
