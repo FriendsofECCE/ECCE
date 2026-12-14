@@ -6024,6 +6024,11 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/notconverged_gensub_test.py)
 
+  # #1449: a node count of 0 is named, not a division by zero.
+  add_test(NAME gensub_zero_nodes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gensub_zero_nodes_test.py)
+
   # #614: an ORCA optimisation at its cycle limit ends Unsuccessful, not
   # Complete; skipped (77) without ORCA 6 under /opt/orca.
   add_test(NAME launch_orca_notconverged

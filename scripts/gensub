@@ -568,7 +568,7 @@ class Gensub:
         # Longest names first, so $mem_x_1024 is not matched as $memory.
         v = self.v
         if number(pstr(v['nodes'])) == 0:
-            self.fail('Illegal division by zero', 487)
+            self.fail('Node count is 0: set Nodes to 1 or more', 487)
         vals = dict(v)
         vals.update(ppn=pstr(number(pstr(v['totalprocs']))/number(pstr(v['nodes']))), tasksPerNode='', cpusPerTask='', submitFile=v['jobName'], wallSeconds='')
         if number(pstr(v['threads'])) > 1:

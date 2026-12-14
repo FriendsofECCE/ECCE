@@ -6500,8 +6500,12 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
     const EcceURL copyUrl = copy->getUrl();
     string result = copy->getName();
     TaskJob *copyTask = dynamic_cast<TaskJob*>(copy->getResource());
-    if (copyTask && (cores > 0 || !wallStored.empty())) {
+    // A stored node count of 0 is "unset"; do not copy it into the rerun.
+    const bool zeroNodes = copyTask && copyTask->launchdata().nodes == 0 &&
+                           !copyTask->launchdata().machine.empty();
+    if (copyTask && (cores > 0 || !wallStored.empty() || zeroNodes)) {
       Launchdata l = copyTask->launchdata();
+      if (l.nodes == 0 && zeroNodes) l.nodes = 1;
       if (cores > 0) {
         l.totalprocs = cores;
         if (l.nodes > cores) l.nodes = cores;
