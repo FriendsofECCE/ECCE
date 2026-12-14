@@ -1894,10 +1894,12 @@ the commands; a folder path is only turned into an address for local data.
 The URL is shown in the Organizer and has the form
 `http://<server>:<port>/<root>/users/<user>/<project>/<calculation>`.
 
-In `siteconfig/DataServers` or the active `RemoteServer/DataServers`, an
-`<EcceServer>` may set `<RemoteSubmit>true</RemoteSubmit>` to opt that server
-into client-requested server-side job submission. An omitted setting means
-false. Local-folder data does not support remote submission.
+On the data server, an `<EcceServer>` in its active `DataServers` file may set
+`<RemoteSubmit>true</RemoteSubmit>` to permit server-side job submission. An
+omitted setting means the server rejects remote submissions. Clients select
+the route per server in Preferences > Data; each new choice defaults Off and
+is stored in the user's `~/.ECCE/RemoteSubmit` file. Local-folder data does not
+support remote submission.
 The launch request uses an authenticated SSH control session to the data
 server; the worker owns a separate SSH connection to the compute host. Read
 `docs/claude/services/remote-job-launch-request.md` for the versioned request

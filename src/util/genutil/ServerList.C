@@ -33,6 +33,80 @@ string ServerList::file()
 }
 
 
+static string remoteSubmitFile()
+{
+  return string(Ecce::realUserPrefPath()) + "RemoteSubmit";
+}
+
+
+static string normalizedServerUrl(string url)
+{
+  while (url.size() > 1 && url[url.size() - 1] == '/')
+    url.erase(url.size() - 1);
+  return url;
+}
+
+
+bool ServerList::remoteSubmitSelected(const string& calculationUrl)
+{
+  const string target = calculationUrl;
+  std::ifstream in(remoteSubmitFile().c_str());
+  string line;
+  size_t best = 0;
+  bool selected = false;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line[line.size() - 1] == '\r')
+      line.erase(line.size() - 1);
+    const size_t tab = line.rfind('\t');
+    if (tab == string::npos ||
+        (line.substr(tab + 1) != "0" && line.substr(tab + 1) != "1"))
+      continue;
+    const string base = normalizedServerUrl(line.substr(0, tab));
+    if (base.empty() || target.compare(0, base.size(), base) != 0 ||
+        (target.size() > base.size() && target[base.size()] != '/'))
+      continue;
+    if (base.size() > best) {
+      best = base.size();
+      selected = line.substr(tab + 1) == "1";
+    }
+  }
+  return selected;
+}
+
+
+bool ServerList::setRemoteSubmitSelected(const string& serverUrl,
+                                         bool selected)
+{
+  string base = normalizedServerUrl(serverUrl);
+  if (base.empty() || !clean(base)) return false;
+
+  vector<string> entries;
+  std::ifstream in(remoteSubmitFile().c_str());
+  string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line[line.size() - 1] == '\r')
+      line.erase(line.size() - 1);
+    const size_t tab = line.rfind('\t');
+    if (tab == string::npos) continue;
+    if (normalizedServerUrl(line.substr(0, tab)) == base) continue;
+    if (line.substr(tab + 1) == "0" || line.substr(tab + 1) == "1")
+      entries.push_back(line);
+  }
+  entries.push_back(base + string(selected ? "\t1" : "\t0"));
+
+  const string path = remoteSubmitFile();
+  const string tmp = path + ".tmp";
+  {
+    std::ofstream out(tmp.c_str(), std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    for (size_t i = 0; i < entries.size(); ++i) out << entries[i] << '\n';
+    if (!out) return false;
+  }
+  remove(path.c_str());
+  return rename(tmp.c_str(), path.c_str()) == 0;
+}
+
+
 vector<ServerEntry> ServerList::load()
 {
   vector<ServerEntry> out;

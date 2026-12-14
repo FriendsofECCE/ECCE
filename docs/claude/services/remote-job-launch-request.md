@@ -8,11 +8,14 @@ issues: []
 ---
 ## Transport and identity
 
-When a data-server definition opts in with `RemoteSubmit`, the client opens an
-SSH control session to the host in the calculation URL and invokes the fixed
-`eccejobcontrol` command. sshd supplies the local Unix identity; the request
-does not contain an owner or UID. The command accepts framed protocol data,
-not a user-provided shell command.
+When the user selects Remote submission for a server in Preferences > Data,
+the client opens an SSH control session to the host in the calculation URL
+and invokes the fixed `eccejobcontrol` command. New per-user choices default
+to Off. The data server separately requires its active `DataServers` entry to
+set `RemoteSubmit` to `true`; this is the server-side capability check. sshd
+supplies the local Unix identity; the request does not contain an owner or
+UID. The command accepts framed protocol data, not a user-provided shell
+command.
 
 The server checks the same `RemoteSubmit` setting before launch. The SSH
 control session stays open for the full server-side launch, including manual
