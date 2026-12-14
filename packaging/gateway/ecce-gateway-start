@@ -73,8 +73,9 @@ port_open_remote() {
 import signal, socket, sys
 def late(*a):
     print("no answer within 10 s"); sys.exit(1)
-signal.signal(signal.SIGALRM, late)
-signal.alarm(10)   # the name lookup, which the connect timeout does not cover
+if hasattr(signal, "SIGALRM"):   # not on Windows
+    signal.signal(signal.SIGALRM, late)
+    signal.alarm(10)   # the name lookup, which the connect timeout does not cover
 try:
     socket.create_connection((sys.argv[1], int(sys.argv[2])), 5).close()
 except socket.timeout:

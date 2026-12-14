@@ -16,7 +16,9 @@
 #include "inv/nodes/SoNormal.H"
 #include "inv/nodes/SoShapeHints.H"
 #include "inv/nodes/SoPickStyle.H"
+#ifdef OIV_COIN
 #include <Inventor/nodes/SoTransparencyType.h>
+#endif
 #include "inv/nodes/SoCoordinate3.H"
 #include "inv/nodes/SoIndexedFaceSet.H"
 #include "viz/SGContainer.H"
@@ -131,9 +133,11 @@ void Builder::drawReceptorSurface()
   hints->vertexOrdering = SoShapeHints::COUNTERCLOCKWISE;
   hints->shapeType = SoShapeHints::SOLID;
   sep->addChild(hints);
+#ifdef OIV_COIN   // the vendored Inventor has no per-node transparency type
   SoTransparencyType *tt = new SoTransparencyType;
   tt->value = SoTransparencyType::BLEND;   // screen-door stipples and leaks into the overlay text
   sep->addChild(tt);
+#endif
   sep->addChild(mat);
   SoMaterialBinding *mb = new SoMaterialBinding;
   mb->value = SoMaterialBinding::PER_VERTEX_INDEXED;
