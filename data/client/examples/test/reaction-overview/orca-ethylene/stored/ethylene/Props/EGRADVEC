@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
-<table columnLabel="Coordinate" columnLabels="X Y Z" columns="3" name="EGRADVEC" rowLabel="Atom" rowLabels="1 2 3 4 5 6" rows="6" units="Hartree/Bohr">-0.000026189   0.000009633   -0.000044761   0.000028442
--0.000008100   0.000039115   0.000023809   -0.000005512
-0.000017135   0.000000765   -0.000007757   0.000033727
--0.000000997   0.000006281   -0.000027715   -0.000025831
-0.000005454   -0.000017502</table>
+<table columnLabel="Coordinate" columnLabels="X Y Z" columns="3" name="EGRADVEC" rowLabel="Atom" rowLabels="1 2 3 4 5 6" rows="6" units="Hartree/Bohr">-0.000026206   0.000009643   -0.000044797   0.000028441
+-0.000008103   0.000039132   0.000023806   -0.000005512
+0.000017137   0.000000769   -0.000007758   0.000033728
+-0.000000980   0.000006279   -0.000027705   -0.000025830
+0.000005451   -0.000017495</table>
