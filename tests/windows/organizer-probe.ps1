@@ -46,7 +46,7 @@ foreach ($a in "organizer", "builder", "calced", "basistool", "machregister", "l
 # The environment ecce.cmd gives, with HOST the real computer name as there.
 $sys = "$env:SystemRoot\System32;$env:SystemRoot"
 if ($Exe -eq "") { $Exe = "$Ecce\bin\organizer.exe" }
-$env:Path = "$PathPrefix$Ecce\bin;$Ecce\usr\bin;$Ecce\python;$Ecce\strawberry\perl\site\bin;$Ecce\strawberry\perl\bin;$Ecce\strawberry\c\bin;$sys"
+$env:Path = "$PathPrefix$Ecce\bin;$Ecce\usr\bin;$Ecce\python;$sys"
 $env:ECCE_HOME = $Ecce -replace "\\", "/"
 $env:ECCE_REALUSER = $env:USERNAME
 $env:HOST = $env:COMPUTERNAME

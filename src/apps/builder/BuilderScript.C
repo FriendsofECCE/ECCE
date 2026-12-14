@@ -34,6 +34,8 @@
 //    save                        File > Save
 //    charge INTEGER | mult INTEGER   total charge / spin multiplicity
 //    savemenu                    the File > Save menu event, if enabled
+//    silentedit                  an undoable edit that publishes no change event (#1305)
+//    markclean                   clear the dirty flag, as a Save does
 //    savestate                   dirty flag and Save menu/toolbar enabled state
 //    context URL                 switch to (or back to) calculation URL
 //    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count and ms
@@ -191,6 +193,7 @@
 #include "wxgui/PerTabPanel.H"
 #include "wxgui/TearableContent.H"
 #include "Builder.H"
+#include "util/Command.H"
 #include "ContextPanel.H"
 #include "GeomConstraintsDialog.H"
 #include "inv/SoWx/SoWxRenderArea.H"
@@ -228,6 +231,19 @@
 #include "NmrPanel.H"
 #include "DistortBondsDialog.H"
 #include "wxgui/ewxModalGuard.H"
+
+namespace {
+// An edit as far as Builder::execute can tell (undoable, changes the
+// structure) that publishes nothing: the dirty flag must follow anyway.
+class SilentEditCmd : public Command
+{
+  public:
+    explicit SilentEditCmd(Receiver *r) : Command("Silent Edit", r) {}
+    bool execute() override { return true; }
+    void init() override {}
+    void undo() override {}
+};
+}
 
 namespace {
 
@@ -915,6 +931,11 @@ void Builder::runBuilderScript(const std::string& file)
         //  File > Save as the menu or Ctrl+S sends it; ignored when disabled
         wxCommandEvent saveEv(wxEVT_MENU, wxID_SAVE);
         if (p_fileMenu->IsEnabled(wxID_SAVE)) GetEventHandler()->ProcessEvent(saveEv);
+      } else if (w[0] == "silentedit") {
+        execute(new SilentEditCmd(getSG()));
+      } else if (w[0] == "markclean") {
+        setDirty(false);
+        updateSave();
       } else if (w[0] == "savestate") {
         fprintf(stderr, "BUILDER: dirty=%d save_enabled=%d toolbar_save_enabled=%d\n",
                 isDirty() ? 1 : 0, p_fileMenu->IsEnabled(wxID_SAVE) ? 1 : 0,
@@ -1421,6 +1442,92 @@ void Builder::runBuilderScript(const std::string& file)
           fprintf(stderr, "BUILDER: %s %s at %d %d\n", w[0].c_str(),
                   w[1].c_str(), at.x, at.y);
         }
+      } else if (w[0] == "addhydrogens") {
+        //  Tools > Add Hydrogens itself (templates, then geometry), not the
+        //  nub-filling "cmd addh": what the menu does is what leaves open
+        //  bonds behind on a crystal structure (#1443).
+        int before = 0;
+        SGFragment *f0 = getSG()->getFragment();
+        //  ViewerEvtHandler::addHydrogens dereferences the fragment at once,
+        //  so with nothing open this must report, not crash.
+        if (f0 != 0)
+          for (int i = 0; i < (int)f0->numAtoms(); i++)
+            if (f0->atomRef(i)->atomicNumber() == 1) before++;
+        if (f0 != 0) ViewerEvtHandler::addHydrogens(getFW());
+        SGFragment *f = f0 == 0 ? 0 : getSG()->getFragment();
+        if (f == 0) {
+          fprintf(stderr, "BUILDER: addhydrogens h=0 added=0 nubs=0 in -\n");
+          if (f0 == 0) outcome = "no structure";
+        } else {
+          int nub = f->numNubs(), h = 0;
+          for (int i = 0; i < (int)f->numAtoms(); i++)
+            if (f->atomRef(i)->atomicNumber() == 1) h++;
+          //  The same text the Calculation Editor gives for open bonds.
+          const string where = " " + f->openBondSites();
+          fprintf(stderr, "BUILDER: addhydrogens h=%d added=%d nubs=%d in%s\n",
+                  h, h - before, nub, nub ? where.c_str() : " -");
+          //  Each hydrogen must hang on exactly one heavy atom: a hydrogen
+          //  with no bond is drawn as a cross (#1419, #1443); S-H is 1.34 A.
+          int bad = 0;
+          string badAt;
+          for (int i = 0; i < (int)f->numAtoms(); i++) {
+            TAtm *a = f->atomRef(i);
+            if (a->atomicNumber() != 1) continue;
+            int n = 0;
+            double d = 0;
+            for (TBond *b : a->bondList()) {
+              TAtm *o = b->atom1() == a ? b->atom2() : b->atom1();
+              n++;
+              const double *p = a->coordinates(), *q = o->coordinates();
+              d = sqrt((p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) +
+                       (p[2]-q[2])*(p[2]-q[2]));
+            }
+            if (n != 1 || d > 1.4) {
+              if (bad++ < 8) {
+                const Residue *r = a->getResidue();
+                string nm = r ? r->name() : string("-");
+                badAt += " " + std::to_string(i + 1) + "(" + nm +
+                         ",bonds=" + std::to_string(n) + ")";
+              }
+            }
+          }
+          fprintf(stderr, "BUILDER: addhydrogens hbonds bad=%d of %d%s\n",
+                  bad, h, bad ? badAt.c_str() : " -");
+          //  The viewer draws from the fragment's bond cache, not the atoms'
+          //  bond lists: a hydrogen absent from it is drawn as a cross.
+          vector<char> drawn(f->numAtoms(), 0);
+          for (int32_t b = 0; b < f->getNumberOfBonds(); b++) {
+            drawn[f->getBondFrom(b)] = 1;
+            drawn[f->getBondTo(b)] = 1;
+          }
+          int cross = 0;
+          for (int i = 0; i < (int)f->numAtoms(); i++)
+            if (f->atomRef(i)->atomicNumber() == 1 && !drawn[i]) cross++;
+          //  Style of each hydrogen, of its bond and of its parent: a
+          //  hydrogen styled differently from its parent may not be drawn.
+          std::map<string, int> triples;
+          for (int i = 0; i < (int)f->numAtoms(); i++) {
+            TAtm *a = f->atomRef(i);
+            if (a->atomicNumber() != 1 || a->bondList().empty()) continue;
+            TBond *b = a->bondList()[0];
+            TAtm *o = b->atom1() == a ? b->atom2() : b->atom1();
+            auto nm = [](const DisplayStyle &d) {
+              return d.getName() + ":" + DisplayStyle::fromStyle(d.getStyle()) +
+                     (d.isDisplayed() ? "" : ":hidden");
+            };
+            triples["H=" + nm(a->displayStyle()) + " bond=" +
+                    nm(b->displayStyle()) + " parent=" +
+                    nm(o->displayStyle())]++;
+          }
+          for (auto &t : triples)
+            fprintf(stderr, "BUILDER: addhydrogens styles %s n=%d\n",
+                    t.first.c_str(), t.second);
+          fprintf(stderr, "BUILDER: addhydrogens drawn bonds=%d hydrogens_without=%d\n",
+                  (int)f->getNumberOfBonds(), cross);
+        }
+      } else if (w[0] == "showh" && w.size() == 2) {
+        //  Show Hydrogen Atoms in the View menu.
+        getSG()->setShowHydrogens(w[1] == "on");
       } else if (w[0] == "element" && w.size() == 2) {
         //  The element chosen in the Build panel.
         EventDispatcher::getDispatcher().publish(Event("ElementChanged", w[1]));

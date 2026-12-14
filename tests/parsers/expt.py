@@ -63,7 +63,7 @@ def run(script, outputPath):
         env = dict(os.environ)
         env.setdefault("ECCE_HOME", REPO)
         with open(path, 'rb') as handle:
-            interpreter = sys.executable if b'python' in handle.readline() else 'perl'
+            interpreter = sys.executable
         result = subprocess.run([interpreter, path, os.path.basename(local)],
                                 cwd=workdir, env=env,
                                 stdout=subprocess.PIPE,

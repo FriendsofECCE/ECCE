@@ -281,8 +281,8 @@ ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
 `ai_orca_test.py --capture-perl DIR --golden FILE` captures original Perl
 without overwriting the checked-in answer when FILE is supplied; `--artifacts
 DIR` retains all bytes. `parsers_ai_cpfrag` checks `cpfrag.py` fragment plans
-and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names the original
-`cpfrag.pl`. Keep `cpfrag.pl` for the generators still using Perl.
+and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names an original
+`cpfrag.pl`.
 
 GROMACS and CP2K parity is registered as `parsers_ai_gromacs` and
 `parsers_ai_cp2k`. Run `ctest --test-dir build-cmake -R
@@ -313,6 +313,19 @@ retains both runs for byte comparison. `--record --stage C --golden FILE`
 regenerates one stage from the frozen Perl, and also checks the Python;
 recording fails if any case differs or the Perl blob changed.
 No calculation or job is launched. The frozen Perl is the test oracle only.
+A compute host needs `python3` 3.6 or newer OR Perl 5 (the Launcher's
+"Verifying remote python or perl..." step). The job monitor runs as
+`python3 eccejobmonitor`, else `perl eccejobmonitor.pl` (both are copied; the
+choice is made in `eccejobstore`'s `initMon` and logged as "runs the job
+monitor with ..."; `ECCE_MONITOR_INTERPRETER=perl` forces Perl, for tests).
+`pythonPath` and `perlPath` in `CONFIG.<host>` are PATH directories for them.
+The client, data server and Windows need no Perl.
+The job scripts gensub writes need only python3 3.6+ or Perl on the compute
+host: the ORCA IRC end-point step is `ecce_ircend.py` (Python 3, standard
+library only) when the host has python3 3.6+, else `ecce_ircend.pl`; the
+`%pal` strip is `grep`. Where that text differs from the Perl-era goldens,
+`DIVERGENCES` in the test declares it; `tests/parsers/ircend_parity_test.py`
+runs the Python step against the shipped Perl one (`IRC_PERL` in gensub).
 
 ## Reading final periodic stress
 
@@ -402,6 +415,12 @@ Properties column top to bottom, and `paneall.txt` (every pane: floating, shown,
 dock position `<pos>` as a mouse drop would; `dockfloating` is the Dock
 button. The Properties list stays first in the column whatever the drop.
 Test: `tests/apps/mo_explore_workflow_test.py` (e).
+
+`dropside <name> top|bottom|left|right ctrl|noctrl <panel name>` (Builder scene
+script, #1215): the drop of a floating panel on that side with or without Ctrl;
+writes `<name>.txt` as `docked=<0|1> floating=<0|1> dir=<n>`. A floating panel
+docks without Ctrl only on the right; on top, left and bottom only with Ctrl
+(and the drag preview shows only then). Test: `tests/apps/dock_ctrl_test.py`.
 
 `panelpaints <name> <ms> <property>` (scene script, `ECCE_VIEWER_SCENE`,
 #1263): clicks `<property>` in the Properties list and writes every paint of
@@ -1489,7 +1508,12 @@ decide as in `ai.vina` (waters and ions skipped, largest non-polymer); only
 without the input, or if its atoms differ from the poses', the element and
 size rules apply, and the Builder's stderr then carries `[panel] Poses
 ligand: no residues for the split ...` with the reason. `poses ligand` returns
-`atoms=<range> route=<stored field|residue-aware split|fallback (...)>`.
+`atoms=<range> route=<stored field|stored deck|residue-aware split|fallback (...)>`.
+With no Ligand atoms field the run's own deck decides: `#| LIGAND_ATOMS=` in
+PRIMARY_INPUT, route `stored deck` (#1409); only a calculation with neither
+falls back to the split, and the note under the table then says so
+("Ligand: guessed from the poses, not taken from the run"). Test
+`tests/apps/poses_ligand_deck_test.py` (`apps_poses_ligand_deck`).
 
 **Diffraction.** Properties > Diffraction and scattering > Diffraction opens a docked Builder
 pane (`fibre-diffraction`); Tools > Diffraction opens a standalone window.
@@ -1583,6 +1607,16 @@ the contents of a periodic cell, with the Powder sources and 2θ curve exports.
 
 **Other analysis from the command line** (thermochemistry, RMSD, bands,
 MD analysis, orbital composition, Morse fits): see "Other command-line tools".
+
+## Installing or upgrading ECCE with apt
+
+On Debian 13 or Ubuntu 24.04 the latest release is in a signed apt repository
+(FriendsofECCE/apt; `trixie` or `noble`; key fingerprint
+`B9B40271567E5725AF99E3A17A53973904214C3E`). Set it up as in README.md
+("Install with apt"), then `sudo apt update && sudo apt install ecce-client`
+(and/or `ecce-server`); `sudo apt install --only-upgrade ecce-client ecce-server`
+upgrades. Only the latest release is kept there, so a specific older version
+must come from the GitHub release page.
 
 ## Compute machines and HPC
 
@@ -1763,6 +1797,7 @@ collects no passwords, but names hosts and users, so the user reads it first.
   check `sacct -j <id> -o ReqMem` first.
 - **`ecce-launch on=<machine>`** on a calculation with no stored queue uses the
   machine's default queue; make sure that is not a short debug queue.
+- **A stored node count of 0** (unset; seen on a calculation created empty) is launched as 1 by `ecce-launch` and `ecce-rerun`, with a note; gensub itself refuses 0 with "Node count is 0: set Nodes to 1 or more" (#1449).
 - **Kebnekaise (HPC2N):** only the `batch` partition accepts jobs and the node
   type comes from `--constraint` (`zen4`: 2 x 128 cores; `skylake`: 28 cores).
   Use one ECCE machine entry per node type (queue **Request lines** can hold
@@ -2574,3 +2609,78 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 `ECCE_AUFBAU_ONLY=<atom>` in `tests/apps/modiagram_aufbau_test.py` now
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.
+
+## Docking: the search box is measured (#1411)
+
+Verify reports the box at both ends, as `boxsize` findings (UNSURE, warn
+never block): above 27 000 A^3, the threshold Vina itself warns at, because
+the search covers the whole box; and below the ligand's own span, measured
+as the largest distance between two of its atoms, because the ligand is
+docked in every orientation and most will not fit.  The separate `box`
+finding (#1296) is the other question -- whether the box holds any receptor
+at all.  File > Add Structure now also sets `ES.Runtype.Vina.BoxUnplaced`,
+as docking set-up does: that path parks the ligand clear of the receptor in
+the same way, so the automatic box follows it off the protein, and until now
+the "box has not been placed" warning was skipped there entirely.
+
+## Docking: a repeated deck comment (#1446)
+
+A deck may carry more than one `#| LIGAND_ATOMS=`, `#| RECEPTOR_ATOMS=` or
+`#| FLEXIBLE_AMIDES=` after a hand edit in Final Edit.  **The last line wins**,
+everywhere: that is what the editor's `vinaDeckBox` already did, what this
+parser does for Vina's own box keys, and what `gensub` now does -- its three
+`sed -n` extractions end in `tail -n 1`.  Before that the shell variable held
+every matching line at once, so the job prepared an atom list the editor never
+showed, and a repeated `FLEXIBLE_AMIDES=1` became `1\n1`, which fails the
+`= 1` test and silently turned flexible amides off.  Verify also names the
+repeat, as a `duplicate` finding: UNSURE when the lines agree, BAD when they
+do not, saying which value is used.  Do not add a second reader for these
+comments without matching that rule.
+
+## Docking: what the structure still needs (#1442)
+
+`DockSetup::preparationNote` (wx-free, `tdat`) returns one sentence when the
+receptor still holds crystal waters or either structure has no hydrogens, and
+an empty string when there is nothing to say.  It is shown under the pickers
+in New > Docking (Vina) and as a `preparation` finding (UNSURE) in the
+Calculation Editor's Verify.  ECCE never changes the stored structure.  It does
+not say the donors go unscored, because launch does add the polar hydrogens
+to the PDBQT it writes (`ecce-pdbqt`, unless `--no-add-hydrogens`); what the
+note says is that those are placed from the geometry alone and not kept, so
+adding them in the Builder is what lets you see and keep them.  When there
+are waters it advises deleting the solvent first, then Tools > Add Hydrogens.
+
+The Calculation Editor's "Not ready" line for a structure with open bonds
+(nubs) names them: `Not ready: 6 open bonds (on HOH 401, LYS 23 NZ, and 4
+more); add hydrogens or remove them in the Builder.` (residue name and number,
+plus the atom name except for water; element and index when there is no
+residue; five named at most). The same list ends the Builder script hook
+`addhydrogens` line (`BUILDER: addhydrogens h=H added=A nubs=N in <list>`);
+the Calculation Editor hooks print the line as `notready=`.
+
+## Docking set-up: other copies of the ligand (#1444)
+
+A crystal structure usually holds the ligand in every chain.  After the
+protein-and-ligand question, set-up asks whether the other copies are taken
+out of the receptor; removing them is the recommended default, since a copy
+left behind is reported as a contacting residue and fills a second copy of
+the site.  The question is asked only when the ligand is a single residue of
+its own kind (LigandSelect::RES_OTHER) and the candidate is a whole molecule
+of its own -- every atom of it carries the ligand's residue name, it hangs
+together by itself (`DockSplit::components`), and it weighs the same as the
+chosen ligand.  Residue name and atom count alone are not enough: an N-linked
+glycan, a phosphoserine, a residue split by an insertion code or an alternate
+location all match that way while being bonded into the protein, and removing
+them would cut the receptor apart.  Script hook: `docksetup copies yes|no` (before the Open File...
+that triggers the split), and `docksetup info` now ends with `ratoms=<n>`,
+the receptor's atom count.
+
+## The Vina scripts are Python (#868)
+
+`scripts/parsers/ai.vina`, `dock.poses` and `vina.launchpp` are Python 3
+(stdlib only, element table from `pertab.py`); nothing in the docking path
+needs Perl at runtime.  `ai.vina` is built on `ai_common.Generator` like the
+other input generators.  Parity with the Perl they replace is held by
+`parsers_ai_inputs` (24 `vina/*` cases: every deck, side file, stdout, stderr
+and exit code) and `parsers_vina_port` (17 cases for the two helpers, run
+against the originals kept in `tests/parsers/perl/` whenever perl is there).

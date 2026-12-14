@@ -6,7 +6,7 @@ Runs the real ``scripts/parsers/std2<Code>`` exporters over checked-in
 ``.gbs`` inputs -- the format ``TGBSConfig::dump()`` produces -- and checks
 what each code's writer emits.
 
-Needs nothing but Python 3 and perl: no GUI, no ECCE services, no chemistry
+Needs nothing but Python 3: no GUI, no ECCE services, no chemistry
 codes.
 
     ./run_tests.py            run everything
@@ -523,9 +523,7 @@ def name_tables():
 def run(case):
     path = os.path.join(PARSERS, case["exporter"])
     with open(os.path.join(FIXTURES, case["fixture"])) as handle:
-        interpreter = sys.executable if case["exporter"] in (
-            "std2NWChem", "std2ORCA", "std2ECCEQM", "std2Gaussian-16",
-            "std2Gaussian-09", "std2Gaussian-03") else "perl"
+        interpreter = sys.executable
         proc = subprocess.run([interpreter, path], stdin=handle,
                               capture_output=True, text=True, timeout=60,
                               env=dict(os.environ, ECCE_HOME=REPO))

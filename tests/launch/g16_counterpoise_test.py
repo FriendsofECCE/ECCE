@@ -86,7 +86,7 @@ def parser_check(work, path=FIXTURE):
     assert abs(float(records['EINTRAW']['values']) * 627.5094740631 - raw) < 0.0051
     assert abs(float(records['EINTCP']['values']) * 627.5094740631 - corrected) < 0.0051
     assert 'kJ/mol' in records['CPTABLE']['values'] and 'kcal/mol' in records['CPTABLE']['values']
-    incomplete = subprocess.run(['perl', str(PARSERS / 'gaussian-16.counterpoise')],
+    incomplete = subprocess.run([sys.executable, str(PARSERS / 'gaussian-16.counterpoise')],
                                 input=log[:log.index('complexation energy')],
                                 capture_output=True, text=True, check=True)
     assert not incomplete.stdout, 'an incomplete summary must not publish properties'

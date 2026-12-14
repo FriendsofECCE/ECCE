@@ -167,7 +167,7 @@ def prerequisites(build, tools):
         if not os.access(buildtree.exe(os.path.join(build, exe)), os.X_OK):
             buildtree.missing("%s is not built in %s (ninja launchjob "
                               "eccejobmaster eccejobstore ecmd)" % (exe, build))
-    for tool in ("apache2", "htpasswd", "mosquitto", "perl") + tuple(tools):
+    for tool in ("apache2", "htpasswd", "mosquitto") + tuple(tools):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin") and not (
                 tool == "apache2" and os.access("/usr/sbin/apache2", os.X_OK)):
             skip("%s is not installed" % tool)

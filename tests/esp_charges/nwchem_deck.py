@@ -64,7 +64,7 @@ def main(run):
                            stdout=open(os.path.join(work, "w.out"), "w"),
                            stderr=subprocess.STDOUT)
             import glob; q = open(glob.glob(os.path.join(work, "*.q"))[0]).read()
-            p = subprocess.run(["perl", os.path.join(PARSERS, "nwchem.esp")],
+            p = subprocess.run([sys.executable, os.path.join(PARSERS, "nwchem.esp")],
                                input=q, cwd=work, capture_output=True, text=True)
             print(p.stdout)
             ok = "key: ESPCHARGE" in p.stdout

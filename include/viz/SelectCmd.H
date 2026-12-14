@@ -18,6 +18,7 @@ class SelectCmd : public Command
       virtual ~SelectCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
       virtual void undo();
 
       /// What a protein/ligand selection chose, or empty.

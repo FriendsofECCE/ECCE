@@ -31,8 +31,9 @@ string residueKey(const Residue *res)
 
 bool isWaterName(const string& name)
 {
-  static const set<string> names = {"SOL", "HOH", "WAT", "TIP3", "TIP4",
-      "TIP5", "SPC", "SPCE", "H2O", "T3P", "T4P", "DOD"};
+  static const set<string> names = {"SOL", "HOH", "WAT", "TIP", "TIP3",
+      "TIP4", "TIP5", "TIP3P", "TIP4P", "SPC", "SPCE", "H2O", "T3P", "T4P",
+      "DOD"};
   return names.count(name) > 0;
 }
 

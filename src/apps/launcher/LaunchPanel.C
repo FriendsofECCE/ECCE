@@ -3596,7 +3596,7 @@ void LaunchPanel::saveJob()
         ldat.queue = p_slctPrefs->getProfile(p_profile).queue;
         if (ldat.queue.empty())
             ldat.queue = p_slctPrefs->getQueueName();
-        ldat.nodes = p_slctPrefs->getNodes();
+        ldat.nodes = p_slctPrefs->getNodes() > 0 ? p_slctPrefs->getNodes() : 1;
         ldat.priority = "";
 
         if (p_slctPrefs->isOptionSupported("TL"))

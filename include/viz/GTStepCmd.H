@@ -10,6 +10,7 @@ class GTStepCmd : public PropCmd
     virtual ~GTStepCmd();
 
     virtual bool execute();
+    bool changesStructure() const override { return false; }
 
   protected:
     virtual void init();

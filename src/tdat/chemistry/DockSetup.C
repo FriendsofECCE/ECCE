@@ -6,6 +6,7 @@
 #include "dock/ResidueContacts.H"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <memory>
 #include <set>
@@ -85,6 +86,96 @@ std::string summaryLine(const std::string& rn, const Fragment* rec,
   if (ligandNetCharge(*lig, net, why)) s += "net charge " + std::to_string(net) + ")";
   else s += "net charge cannot be decided: " + why + ")";
   return s;
+}
+
+//  One list of water names for the whole tree: a second copy here went out of
+//  step with LigandSelect's and let T3P waters pass unseen.
+static bool isWaterName(const std::string& name)
+{
+  std::string nm = trimmed(name);
+  for (char& c : nm) c = toupper((unsigned char)c);
+  return LigandSelect::isWaterName(nm);
+}
+
+static int waterResidues(const Fragment& f, const std::set<int>& skip)
+{
+  std::set<const Residue*> seen;
+  int n = 0;
+  for (int i = 0; i < f.numAtoms(); i++) {
+    if (skip.count(i)) continue;
+    const Residue *r = f.atomRef(i)->getResidue();
+    if (!r || !seen.insert(r).second) continue;
+    if (isWaterName(r->name())) n++;
+  }
+  return n;
+}
+
+//  Hydrogens that are not a water's own: a receptor of bare heavy atoms with
+//  crystal waters written as H2O still has no hydrogens where it matters.
+static int hydrogens(const Fragment& f, const std::set<int>& skip)
+{
+  int n = 0;
+  for (int i = 0; i < f.numAtoms(); i++) {
+    if (skip.count(i) || f.atomRef(i)->atomicNumber() != 1) continue;
+    const Residue *r = f.atomRef(i)->getResidue();
+    if (r && isWaterName(r->name())) continue;
+    n++;
+  }
+  return n;
+}
+
+static std::string note(int water, bool recH, bool ligH, bool haveLigand)
+{
+  if (water == 0 && recH && ligH) return "";
+  (void)haveLigand;
+  std::string s;
+  if (water > 0)
+    s = "The receptor keeps " + grouped(water) + " crystal water" +
+        (water == 1 ? "" : "s") + ".";
+  if (!recH || !ligH) {
+    if (!s.empty()) s += " ";
+    s += !recH && !ligH ? "Neither structure has hydrogens."
+       : !recH ? "The receptor has no hydrogens."
+       : "The ligand has no hydrogens.";
+    //  Launch does add the polar hydrogens to the PDBQT files it writes
+    //  (ecce-pdbqt, unless --no-add-hydrogens), so saying they go unscored
+    //  would be false.  What is true is that they are placed from geometry
+    //  alone, unseen, and are not kept.
+    s += "  Launch adds the polar ones to the file it gives Vina, placed from "
+         "the geometry alone and not saved; adding them yourself in the "
+         "Builder lets you see and keep what is used.";
+  }
+  if (water > 0) {
+    //  Solvent first: Vina scores no water, and Add Hydrogens would only
+    //  fill them in.
+    s += recH && ligH
+       ? "  Vina scores no water: delete the solvent in the Builder if it is "
+         "not meant to be part of the receptor."
+       : "  In the Builder, delete the solvent first, then Tools > Add "
+         "Hydrogens -- in that order.";
+  } else {
+    s += "  Run Tools > Add Hydrogens in the Builder to add them yourself.";
+  }
+  return s;
+}
+
+std::string preparationNote(const Fragment& receptor, const Fragment* ligand)
+{
+  const std::set<int> none;
+  return note(waterResidues(receptor, none), hydrogens(receptor, none) > 0,
+              !ligand || hydrogens(*ligand, none) > 0, ligand != 0);
+}
+
+std::string preparationNote(const Fragment& both, const std::vector<int>& ligandAtoms)
+{
+  std::set<int> lig(ligandAtoms.begin(), ligandAtoms.end());
+  std::set<int> rec;
+  int ligH = 0;
+  for (int i = 0; i < both.numAtoms(); i++)
+    if (lig.count(i) && both.atomRef(i)->atomicNumber() == 1) ligH++;
+  //  Waters belong to the receptor side whatever the ligand range says.
+  return note(waterResidues(both, lig), hydrogens(both, lig) > 0,
+              lig.empty() || ligH > 0, !lig.empty());
 }
 
 void ligandShift(const Fragment& f, int first, double d[3])

@@ -330,13 +330,16 @@ string RefMachine::shellPathFor(const map<string,string>& config)
   if (findConfig(config, "xappsPath", xdir))
     path.insert(0, xdir + ":");
 
-  if (findConfig(config, "perlPath", pdir)) {
-    // Configs name either the directory or the program itself, and a
-    // directory can be called perl too: add both. The shell skips a PATH
-    // entry that is not a directory.
+  // Configs name either the directory or the program itself, and a
+  // directory can be called python too: add both. The shell skips a PATH
+  // entry that is not a directory. perlPath from an old config is still
+  // added, as it is only a PATH entry.
+  for (const char* key : { "perlPath", "pythonPath" }) {
+    if (!findConfig(config, key, pdir)) continue;
     string::size_type slash = pdir.rfind('/');
     if (slash != string::npos && slash > 0 &&
-        pdir.compare(slash + 1, 4, "perl") == 0)
+        (pdir.compare(slash + 1, 4, "perl") == 0 ||
+         pdir.compare(slash + 1, 6, "python") == 0))
       path.insert(0, pdir.substr(0, slash) + ":");
     path.insert(0, pdir + ":");
   }

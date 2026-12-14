@@ -18,22 +18,11 @@
 #      you new an instance of the dialog, name it after the class or
 #      leave the name unspecified.
 #
-# URL specifications that do not start with http:// are assumed to be
-# preceeded by the value of the ECCE_HELP environment variable that is
-# set in the runtime_setup script derived from the siteconfig/site_runtime
-# file.
+# URL specifications that do not start with http:// are pages of the help
+# tree installed with the client (data/client/WebHelp), in every mode.
+# "cshelp?<tool>&<page>" and "toolhelp?<tool>" name a page of that tree.
 #
 ###############################################################################
-
-###############################################################################
-#                            Support Feedback Form
-###############################################################################
-#
-# This is an incomplete URL.  The missing parameter value appended to the URL
-# is the email address where feedback is sent to given by the ECCE_SUPPORT
-# environment variable.
-#
-Feedback:      cgi-bin/help/EcceQSubmissionForm.pl?
 
 ###############################################################################
 #                            Applications

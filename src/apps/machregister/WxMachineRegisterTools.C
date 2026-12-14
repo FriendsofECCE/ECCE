@@ -149,7 +149,7 @@ SchedulerQuery::Connection WxMachineRegister::connection()
 
     //  The unsaved form decides the paths, as RefMachine reads them once saved.
     std::map<string, string> cfg;
-    static const char* const keys[] = { "xappspath", "perlpath", "qmgrpath",
+    static const char* const keys[] = { "xappspath", "perlpath", "pythonpath", "qmgrpath",
         "libpath", "sourcefile", "frontendmachine", "frontendbypass", "shell" };
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
     {

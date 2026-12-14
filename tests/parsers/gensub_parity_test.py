@@ -5,6 +5,7 @@
 JSON using the frozen original Perl; it never learns from the Python.
 """
 import argparse
+import ast
 from concurrent.futures import ProcessPoolExecutor
 import base64
 import json
@@ -32,7 +33,27 @@ CODES = ('Gaussian-98', 'Gaussian-16', 'Gaussian-09', 'Gaussian-03',
 # anything fails the run, so a reverted improvement cannot leave a stale rule.
 # Each entry names the stage whose generators carry it, so running one stage
 # does not report the other stages' entries as unmatched.
+def gensub_constant(name):
+    for node in ast.parse((REPO/'scripts/gensub').read_text(encoding='latin-1')).body:
+        if isinstance(node, ast.Assign) and node.targets[0].id == name:
+            return ast.literal_eval(node.value).encode('latin-1')
+    raise RuntimeError(name+' not found in gensub')
+
+
 DIVERGENCES = (
+    # #868: the IRC end-point step runs on python3 3.6+ when the compute host
+    # has it, else on the Perl original (both are written into the job script;
+    # tests/parsers/ircend_parity_test.py compares them). %pal is stripped with
+    # grep.
+    ('A', b"cat > ecce_ircend.pl <<'ECCE_PERL_END'\n"+gensub_constant('IRC_PERL')+b'ECCE_PERL_END\n',
+          b"cat > ecce_ircend.pl <<'ECCE_PERL_END'\n"+gensub_constant('IRC_PERL')+b'ECCE_PERL_END\n'
+          b"cat > ecce_ircend.py <<'ECCE_PY_END'\n"+gensub_constant('IRC_PY')+b'ECCE_PY_END\n'
+          b"if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)' >/dev/null 2>&1; "
+          b"then ircend='python3 ecce_ircend.py'; else ircend='perl ecce_ircend.pl'; fi\n"),
+    ('A', b'&& perl ecce_ircend.pl', b'&& $ircend'),
+    ('A', b'rm -f ecce_ircend.pl', b'rm -f ecce_ircend.pl ecce_ircend.py'),
+    ('A', b"perl -i -ne 'print unless /^\\s*%pal\\b/i' input.inp\n",
+          b"grep -viE '^[[:space:]]*%pal([^[:alnum:]_]|$)' input.inp > input.inp.nopal; mv input.inp.nopal input.inp\n"),
     # #1398: the marker has to start a line even when Vina's output was cut off
     # mid-line, or the importer loses the whole config block.
     ('B', b'echo ECCE-VINA-CONFIG >> ', b"printf '\\nECCE-VINA-CONFIG\\n' >> "),
@@ -461,8 +482,8 @@ def main():
             oracle_dir.mkdir()
             oracle_script = oracle_dir/'gensub'
             oracle_script.write_bytes(ORACLE.read_bytes())
-            (oracle_dir/'parsers').symlink_to(REPO/'scripts/parsers', target_is_directory=True)
-            (oracle_dir/'CshToSh.pm').symlink_to(REPO/'scripts/CshToSh.pm')
+            (oracle_dir/'parsers').symlink_to(REPO/'tests/gromacs_md/perl', target_is_directory=True)
+            (oracle_dir/'CshToSh.pm').symlink_to(REPO/'tests/csh2sh/CshToSh.pm')
         jobs = [(case, oracle_script if args.record or args.capture else None,
                  str(base/('%04d'%i)), bool(args.record or args.capture))
                 for i,case in enumerate(allcases)]

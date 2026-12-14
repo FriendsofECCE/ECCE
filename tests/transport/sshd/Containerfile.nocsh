@@ -3,7 +3,7 @@
 # are POSIX sh).  Build and run under its own image and container name.
 FROM docker.io/library/debian:trixie
 RUN apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq -y install \
-      openssh-server bash coreutils perl mopac procps >/dev/null && rm -rf /var/lib/apt/lists/*
+      openssh-server bash coreutils python3 mopac procps >/dev/null && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -s /bin/bash bashuser \
  && echo 'bashuser:ecce-test' | chpasswd \
  && mkdir -p /run/sshd \

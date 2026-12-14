@@ -666,7 +666,11 @@ jobs:
         continue-on-error: true
         run: |
           cd build
-          ctest -R 'transport_process|transport_detached_env|transport_stream_read|session_host|command_env|ecceurl_drive|fragreaders|fragreaders_de|parsers' --output-on-failure --timeout 600 \
+          # Not parsers_*: they check the compute-side Python scripts byte for
+          # byte against the Perl originals, run those scripts by shebang
+          # and expect LF; Windows has neither Perl nor a compute role (#868).
+          # Linux runs them.
+          ctest -R 'transport_process|transport_detached_env|transport_stream_read|session_host|command_env|ecceurl_drive|fragreaders|fragreaders_de' --output-on-failure --timeout 600 \
             | tee ../ctest.log
           exit "${PIPESTATUS[0]}"
 
@@ -681,7 +685,7 @@ jobs:
         shell: msys2 {0}
         run: packaging/windows/bundle-shell.sh "$PWD/stage/ecce" "$(cygpath -m /)"
 
-      # MinGW runtime DLLs and the broker, then Perl and Python, so the tree
+      # MinGW runtime DLLs and the broker, then Python, so the tree
       # runs with no MSYS2 on the machine.
       - name: Bundle the runtime
         shell: msys2 {0}
@@ -689,24 +693,24 @@ jobs:
           packaging/windows/bundle-runtime.sh "$PWD/stage/ecce"
           cp packaging/windows/ecce.cmd packaging/windows/ecce.vbs packaging/windows/make-shortcuts.ps1 stage/ecce/
 
-      - name: Download cache (Strawberry Perl, Python, wxPython)
+      - name: Download cache (Python, wxPython)
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/ecce-dl
           key: windows-tools-${{ hashFiles('packaging/windows/bundle-tools.ps1') }}
 
-      - name: Bundle Perl and Python
+      - name: Bundle Python
         shell: pwsh
         run: packaging/windows/bundle-tools.ps1 -Install stage\ecce -Cache "$env:RUNNER_TEMP\ecce-dl"
 
-      # The MSYS2 mosquitto tools and Strawberry Perl get the UTF-8 code-page
-      # manifest every ECCE program has: they open files with the ANSI API, and
-      # the parameter files ECCE writes hold UTF-8 paths, so a user folder such
-      # as C:\Users\Åsa Öberg stopped the broker or the job scripts (gensub).
-      - name: UTF-8 manifest on the mosquitto tools and Perl
+      # The MSYS2 mosquitto tools get the UTF-8 code-page manifest every ECCE
+      # program has: they open files with the ANSI API, and the parameter files
+      # ECCE writes hold UTF-8 paths, so a user folder such as
+      # C:\Users\Åsa Öberg stopped the broker.
+      - name: UTF-8 manifest on the mosquitto tools
         shell: pwsh
         run: |
-          $exes = @(Get-ChildItem stage\ecce\bin\mosquitto*.exe) + @(Get-ChildItem stage\ecce\strawberry\perl\bin\*perl*.exe)
+          $exes = @(Get-ChildItem stage\ecce\bin\mosquitto*.exe)
           & stage\ecce\python\python3.exe packaging\windows\embed-manifest.py packaging\windows\ecce-utf8-cli.manifest $exes.FullName
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -746,9 +750,9 @@ jobs:
           $env:Path = $sys
           $env:WINTEST_HOME = $r
           $env:WINTEST_BROKER = "$PWD\build\eccebroker.exe"
-          $env:WINTEST_BASE_PATH = "$r\bin;$r\usr\bin;$r\python;$r\strawberry\perl\site\bin;$r\strawberry\perl\bin;$r\strawberry\c\bin;$sys"
+          $env:WINTEST_BASE_PATH = "$r\bin;$r\usr\bin;$r\python;$sys"
           $env:Path = $env:WINTEST_BASE_PATH
-          & "$r\usr\bin\bash.exe" -c 'echo "$PATH"; command -v mosquitto_sub perl python3' 2>&1 | Tee-Object localjobs\probe.log
+          & "$r\usr\bin\bash.exe" -c 'echo "$PATH"; command -v mosquitto_sub python3' 2>&1 | Tee-Object localjobs\probe.log
           $env:Path = $sys
           $rc = 0
           foreach ($c in "complete", "cancel") {
@@ -820,7 +824,7 @@ jobs:
         timeout-minutes: 15
         run: |
           $r = "$env:RUNNER_TEMP\unpacked\ecce"
-          $env:Path = "$r\bin;$r\usr\bin;$r\python;$r\strawberry\perl\site\bin;$r\strawberry\perl\bin;$env:SystemRoot\System32;$env:SystemRoot"
+          $env:Path = "$r\bin;$r\usr\bin;$r\python;$env:SystemRoot\System32;$env:SystemRoot"
           $py = "$r\python\python3.exe"
           $rc = 0
           & $py tests\apps\first_start_test.py "$r\bin\ecce-localdata.exe" "$env:RUNNER_TEMP\fs-matrix" 2>&1 | Tee-Object -Append firststart.log

@@ -191,7 +191,7 @@ def run_script(entry, args, block_text, workdir):
     script = os.path.join(SCRIPTS, entry.script)
     argv = [script] + list(args)
     if os.name == 'nt' or not os.access(script, os.X_OK):
-        argv = ['perl'] + argv
+        argv = [sys.executable] + argv
     env = dict(os.environ)
     env['ECCE_HOME'] = REPO
     env['PATH'] = SCRIPTS + os.pathsep + env.get('PATH', '')

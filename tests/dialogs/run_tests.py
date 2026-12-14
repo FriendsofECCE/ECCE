@@ -139,6 +139,11 @@ def checkStaleAllowlists(results, skipCodes=()):
     for (codeName, key), values in CASEDEFS.KNOWN_UNMAPPED.items():
         if codeName in skipCodes:
             continue
+        # The QE dialog offers only the pseudopotential types found in the
+        # host's library, so without one the types are never probed.
+        if (key == "ES.Theory.PW.PseudoType"
+                and not os.path.isdir("/usr/share/espresso/pseudo")):
+            continue
         for value in values:
             if (codeName, key, value) not in results.usedUnmapped:
                 results.fail("cases.py",
@@ -358,10 +363,19 @@ def main():
             checkResources(results, verbose=args.verbose)
             checkLint(results)
             checkRestore(display, results, verbose=args.verbose)
+        # ai.vina runs the built ecce-docksplit; a tree without a build (the
+        # no-build CI job) cannot probe it.
+        noSplit = not (os.environ.get("ECCE_DOCKSPLIT") or os.path.exists(
+            os.path.join(HERE, "../../build-cmake/ecce-docksplit")))
+        notRun = set()
         for code in selected:
+            if noSplit and code.generator == "ai.vina":
+                print("  %-20s skipped: ecce-docksplit is not built" % code.name)
+                notRun.add(code.name)
+                continue
             print("  %-20s %s" % (code.name, code.theoryDialog), flush=True)
             checkCode(display, code, results, verbose=args.verbose)
-        ran = set(c.name for c in selected)
+        ran = set(c.name for c in selected) - notRun
         checkStaleAllowlists(results, skipCodes=set(c.name for c in allCodes) - ran)
     finally:
         display.__exit__(None, None, None)

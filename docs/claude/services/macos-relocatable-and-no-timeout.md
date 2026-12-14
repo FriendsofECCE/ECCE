@@ -18,7 +18,7 @@ CI fails any package whose installed text files name the build directory
 macOS has no `timeout(1)`. A call to it fails with 127, which in a
 reachability test reads as "not answering": alpha.7's `ecce -remote`
 reported a reachable central server as down on both ports for exactly
-this reason. Reachability now goes through Perl's IO::Socket::IP and
+this reason. Reachability now goes through a python3 socket probe and
 reports the reason per port (refused, no route, lookup failure, timeout).
 On macOS, "No route to host" to a LAN address can also be Local Network
 privacy denying the program (System Settings > Privacy & Security >

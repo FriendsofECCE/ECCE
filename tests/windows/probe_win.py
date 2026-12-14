@@ -45,9 +45,7 @@ env.update({
     "ECCE_NO_DATASERVER": "1", "ECCE_SESSION_LIVENESS": "lease",
     "ECCE_SESSION_ID": os.urandom(8).hex(), "ECCE_NO_FIRST_START": "1",
     "PATH": os.pathsep.join([BIN, tree + "/scripts", tree + "/scripts/parsers", tree + "/usr/bin",
-                             tree + "/python", tree + "/strawberry/perl/site/bin",
-                             tree + "/strawberry/perl/bin", tree + "/strawberry/c/bin",
-                             sysdir + r"\System32", sysdir]),
+                             tree + "/python", sysdir + r"\System32", sysdir]),
 })
 
 

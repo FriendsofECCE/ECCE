@@ -14,6 +14,7 @@ class NModeStepCmd : public PropCmd
       ~NModeStepCmd();
       void init();
       bool execute();
+      bool changesStructure() const override { return false; }
 
    protected:
 

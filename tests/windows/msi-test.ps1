@@ -42,7 +42,7 @@ $r = "$stage\ecce"
 $sys = "$env:SystemRoot\System32;$env:SystemRoot"
 $env:Path = $sys
 $env:WINTEST_HOME = $r
-$env:WINTEST_BASE_PATH = "$r\bin;$r\usr\bin;$r\python;$r\strawberry\perl\site\bin;$r\strawberry\perl\bin;$r\strawberry\c\bin;$sys"
+$env:WINTEST_BASE_PATH = "$r\bin;$r\usr\bin;$r\python;$sys"
 foreach ($c in "complete", "cancel") {
   & "$r\python\python3.exe" tests/windows/launch_local.py $c --build "$r\bin" --state "$Out\state-$c" 2>&1 | Tee-Object "$Out\$c.log"
   Check ($LASTEXITCODE -eq 0) "local job $c from the installed copy"
@@ -61,7 +61,7 @@ New-Item -ItemType Directory -Force $fi | Out-Null
 Copy-Item -Recurse $inst "$fi\ecce"
 $rf = "$fi\ecce"
 $env:WINTEST_HOME = $rf
-$env:WINTEST_BASE_PATH = "$rf\bin;$rf\usr\bin;$rf\python;$rf\strawberry\perl\site\bin;$rf\strawberry\perl\bin;$rf\strawberry\c\bin;$sys"
+$env:WINTEST_BASE_PATH = "$rf\bin;$rf\usr\bin;$rf\python;$sys"
 & "$rf\python\python3.exe" tests/windows/launch_local.py complete --build "$rf\bin" --state "$fi\state" 2>&1 | Tee-Object "$Out\nonascii-root.log"
 Check ($LASTEXITCODE -eq 0) "local job complete with ECCE under $(Split-Path -Leaf $fi)"
 $saveProfile = $env:USERPROFILE
@@ -72,7 +72,7 @@ Check ($LASTEXITCODE -eq 0) "organizer probe with ECCE and the profile under $(S
 $env:USERPROFILE = $saveProfile
 Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$rf\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 $env:WINTEST_HOME = $r
-$env:WINTEST_BASE_PATH = "$r\bin;$r\usr\bin;$r\python;$r\strawberry\perl\site\bin;$r\strawberry\perl\bin;$r\strawberry\c\bin;$sys"
+$env:WINTEST_BASE_PATH = "$r\bin;$r\usr\bin;$r\python;$sys"
 $env:Path = $sys
 tests\windows\ci-run.ps1 -Stage $stage -Out "$Out\apps"
 Get-Content "$Out\apps\summary.txt" | ForEach-Object { Say "apps: $_" }

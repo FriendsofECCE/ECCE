@@ -100,10 +100,20 @@ class Display(object):
 
     def __enter__(self):
         if shutil.which("broadwayd"):
-            self._startBroadway()
+            try:
+                self._startBroadway()
+            except HarnessUnavailable:
+                # Ubuntu 24.04's wxPython cannot use GDK's broadway
+                # backend; an X server stand-in still works.
+                if not shutil.which("xvfb-run"):
+                    raise
+                if self._proc is not None:
+                    self._proc.kill()
+                    self._proc = None
+                self.env = {}
+                self._startXvfb()
         elif shutil.which("xvfb-run"):
-            self.kind = "xvfb-run"
-            self.wrapper = ["xvfb-run", "-a"]
+            self._startXvfb()
         elif (os.environ.get("DISPLAY")
               and os.environ.get("ECCE_DIALOG_TESTS_USE_DISPLAY")):
             self.kind = "DISPLAY=%s" % os.environ["DISPLAY"]
@@ -113,6 +123,25 @@ class Display(object):
                 "xvfb, or set ECCE_DIALOG_TESTS_USE_DISPLAY=1 to use $DISPLAY "
                 "(opens real windows on your desktop)")
         return self
+
+    def _startXvfb(self):
+        # One X server for the whole run: xvfb-run -a per dialog raced on
+        # display numbers and crashed about one dialog in 300 in CI.
+        if shutil.which("Xvfb"):
+            self._proc = subprocess.Popen(
+                ["Xvfb", "-displayfd", "1", "-nolisten", "tcp",
+                 "-screen", "0", "1280x1024x24"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            number = self._proc.stdout.readline().strip()
+            if number:
+                self.kind = "Xvfb :%s" % number.decode()
+                self.env = {"DISPLAY": ":%s" % number.decode(),
+                            "GDK_BACKEND": "x11"}
+                return
+            self._proc.kill()
+            self._proc = None
+        self.kind = "xvfb-run"
+        self.wrapper = ["xvfb-run", "-a"]
 
     def _startBroadway(self):
         # Pick a display number nobody is using; broadwayd listens on

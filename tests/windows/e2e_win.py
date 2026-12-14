@@ -54,8 +54,7 @@ env.update({
     "ECCE_SESSION_ID": os.urandom(8).hex(),
     # as ecce.cmd: the package first, then the user's own PATH
     "PATH": os.pathsep.join([BIN, tree + "/scripts", tree + "/scripts/parsers", tree + "/usr/bin", tree + "/python",
-                             tree + "/strawberry/perl/site/bin", tree + "/strawberry/perl/bin",
-                             tree + "/strawberry/c/bin", sysdir + r"\System32", sysdir, userpath]),
+                             sysdir + r"\System32", sysdir, userpath]),
 })
 
 

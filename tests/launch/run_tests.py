@@ -185,7 +185,8 @@ def monitorStdin():
             with open("/proc/%s/cmdline" % entry, "rb") as handle:
                 argv = handle.read().split(b"\0")
             if b"-configFile" not in argv or not any(
-                    a.endswith(b"eccejobmonitor") for a in argv):
+                    a.endswith((b"eccejobmonitor", b"eccejobmonitor.pl"))
+                    for a in argv):
                 continue
             #  Only this run's: another run's monitors are not ours.
             jobs = os.path.join(os.path.dirname(
@@ -199,9 +200,9 @@ def monitorStdin():
 
 
 #  pids of the remote monitors; the script is sh so the login shell may be csh.
-MONITOR_PIDS = "pgrep -f '^perl eccejobmonitor'; true"
+MONITOR_PIDS = "pgrep -f '^(python3|perl) eccejobmonitor'; true"
 
-REMOTE_MONITOR = ("for p in $(pgrep -f '^perl eccejobmonitor'); do "
+REMOTE_MONITOR = ("for p in $(pgrep -f '^(python3|perl) eccejobmonitor'); do "
                   "echo \"$p $(readlink /proc/$p/fd/0 2>/dev/null || "
                   "lsof -a -p $p -d 0 -Fn 2>/dev/null | sed -n 's/^n//p')\"; done")
 
@@ -209,7 +210,7 @@ REMOTE_MONITOR = ("for p in $(pgrep -f '^perl eccejobmonitor'); do "
 #  of the monitor whose command name is sshd*, which is the user's own
 #  process after privilege separation.
 DROP_SESSION = (
-    "p=$(pgrep -f '^perl eccejobmonitor' | head -1); "
+    "p=$(pgrep -f '^(python3|perl) eccejobmonitor' | head -1); "
     "while [ -n \"$p\" ] && [ \"$p\" != 1 ]; do "
     "c=$(cat /proc/$p/comm); "
     "case $c in sshd*) kill -9 $p; echo \"killed $p $c\"; exit 0;; esac; "
@@ -445,7 +446,7 @@ class Suite(object):
             left = self.monitorPids()
             self.check(not left, "no eccejobmonitor left over from the "
                        "previous run%s" % (" (pids %s)" % left if left else ""))
-            self.sshRun("pkill -9 -f '^perl eccejobmonitor'; "
+            self.sshRun("pkill -9 -f '^(python3|perl) eccejobmonitor'; "
                         "pkill -f mopac-slow; true")
             self.setMopacDelay(150 if kills else 45 if outage else 30 if drop or self.args.hold else 12)
             if os.path.exists(self.stubLog()):
@@ -476,6 +477,8 @@ class Suite(object):
         extra.update(env or {})
         if self.args.job_comms:
             extra["ECCE_JOB_COMMS"] = self.args.job_comms
+        if self.args.monitor_interpreter:
+            extra["ECCE_MONITOR_INTERPRETER"] = self.args.monitor_interpreter
         loginsBefore = self.sshdLogins()
         rc, out = self.driver("launch", url, extra=extra)
         launched = time.time()
@@ -649,6 +652,15 @@ class Suite(object):
             self.check("no longer supported" in self.monitorLog,
                        "ECCE_JOB_COMMS=%s was read as stdio and logged"
                        % self.args.job_comms)
+        if self.args.monitor_interpreter:
+            #  The store chose the interpreter on the host and said so; the
+            #  job still completed (checked below) through that monitor.
+            self.readMonitorLog(name)
+            self.check("runs the job monitor with %s" % self.args.monitor_interpreter
+                       in self.monitorLog and
+                       "perl eccejobmonitor.pl" in self.monitorLog,
+                       "the job monitor was started with %s (perl eccejobmonitor.pl)"
+                       % self.args.monitor_interpreter)
         if kills:
             self.check(len(killed) == kills, "the monitor was killed %d times "
                        "(%d)" % (kills, len(killed)))
@@ -1036,7 +1048,7 @@ def registerRemote(state, machine, user, single=False):
         handle.write("Queues: %s\n%s|queueMgrName:   Shell\n" % (machine, machine))
     with open(os.path.join(prefs, "CONFIG." + machine), "w") as handle:
         mopac = os.environ.get("ECCE_TEST_REMOTE_MOPAC", "/home/%s/mopac-slow" % user)
-        handle.write("MOPAC: %s\nperlPath: /usr/bin\n" % mopac)
+        handle.write("MOPAC: %s\npythonPath: /usr/bin\n" % mopac)
         if single:
             handle.write("singleConnect: true\n")
 
@@ -1046,8 +1058,8 @@ def prerequisites(build, local):
         if not os.access(os.path.join(build, exe), os.X_OK):
             skip("%s is not built in %s (ninja launchjob eccejobmaster "
                  "eccejobstore ecmd)" % (exe, build))
-    for tool in (("mopac", "mosquitto", "perl") if local else
-                 ("mopac", "apache2", "htpasswd", "mosquitto", "perl")):
+    for tool in (("mopac", "mosquitto") if local else
+                 ("mopac", "apache2", "htpasswd", "mosquitto")):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin") and not (
                 tool == "apache2" and os.access("/usr/sbin/apache2", os.X_OK)):
             skip("%s is not installed" % tool)
@@ -1099,6 +1111,11 @@ def main():
     parser.add_argument("--job-comms", metavar="VALUE",
                         help="run the jobs with ECCE_JOB_COMMS=VALUE (socket "
                         "and socketlocal are read as stdio)")
+    parser.add_argument("--monitor-interpreter", metavar="perl",
+                        choices=["perl"],
+                        help="run the jobs with ECCE_MONITOR_INTERPRETER=perl, "
+                        "as on a host without python3 3.6+: the Perl monitor "
+                        "eccejobmonitor.pl must be started and the job complete")
     parser.add_argument("--local", action="store_true",
                         help="#216: keep the data in a local folder "
                         "(ECCE_LOCAL_DATA) instead of a data server")
@@ -1124,6 +1141,8 @@ def main():
                         "and a-ring/a-umlaut/o-umlaut (#922)")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
+    if args.monitor_interpreter and not shutil.which(args.monitor_interpreter):
+        skip("SKIPPED: %s is not installed, so the Perl monitor path is not tested" % args.monitor_interpreter)
 
     build = os.path.abspath(args.build)
     prerequisites(build, args.local)
@@ -1222,7 +1241,7 @@ def main():
             suite.check(inBuild, "ran while the job was alive: %s" % path)
     finally:
         if suite.remote():
-            suite.sshRun("pkill -9 -f '^perl eccejobmonitor'; "
+            suite.sshRun("pkill -9 -f '^(python3|perl) eccejobmonitor'; "
                          "pkill -f mopac-slow; true")
         if not args.keep:
             suite.services(False)
