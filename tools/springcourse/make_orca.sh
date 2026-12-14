@@ -112,8 +112,9 @@ if [ $MODE = first ]; then
   ecce-series "$NBO" "$E2" "$WORK/phenol-water-complex.xyz" | tee -a "$WORK/made.log"
 
   # ---- Exercise 3 -------------------------------------------------------
+  # B3LYP has no analytic third derivative of B88 exchange in ORCA 6 (exit 55): Raman needs NumFreq.
   U=$(smiles "$E3" "$TPL" cocaine 'CN1[C@H]2CC[C@@H]1[C@H]([C@H](C2)OC(=O)c3ccccc3)C(=O)OC'); [ -n "$U" ] || die "no cocaine"
-  calced "$U" cocaine "details runtype" "wait 6000" "guiw ES.Runtype.Vibration.UseRaman 1" "wait 1500" "$(shot orca-runtype-details-raman)" "close-details"
+  calced "$U" cocaine "details runtype" "wait 6000" "guiw ES.Runtype.Vibration.UseRaman 1" "guiw ES.Runtype.Vibration.Method Numerical" "wait 1500" "$(shot orca-runtype-details-raman)" "close-details"
   smiles "$E3" "$U" benzocaine 'CCOC(=O)c1ccc(N)cc1' >/dev/null
   # What each calculation is, as its Annotation (shown in the Organizer).
   note() { ecce-annotate "$1" "$2" >>"$WORK/made.log" 2>&1 || { BAD=1; echo "  annotation failed: $1"; }; }
