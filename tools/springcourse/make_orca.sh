@@ -47,7 +47,8 @@ run_app() {
 calced() {
   local url=$1 name=$2; shift 2
   local f=$WORK/$name.calced
-  { echo "wait 7000"; echo ready; printf '%s\n' "$@"; echo "wait 1500"; echo "button save"; echo "wait 6000"
+  # NOREADY=1: a calculation without a structure never starts its details dialogs.
+  { echo "wait 7000"; [ -n "${NOREADY:-}" ] || echo ready; printf '%s\n' "$@"; echo "wait 1500"; echo "button save"; echo "wait 6000"
     echo enabled; echo quit; } >"$f"
   run_app calced ECCE_CALCED_SCRIPT "$f" "$url"
   echo "  $name: $(sed -n 's/.*state=\([A-Za-z ]*\).*/\1/p' "$f.log" | tail -1)"
@@ -96,7 +97,7 @@ if [ $MODE = first ]; then
   ecce-move "$E1/proj-qst/ts-neb" "$E1" || die "could not move the empty calculation"
   rm -rf "$E1/proj-qst"
   TS=file://$E1/ts-neb
-  calced "$TS" ts-neb "ts-source other" "wait 1500" "$(shot neb-ts-picker)" \
+  NOREADY=1 calced "$TS" ts-neb "ts-source other" "wait 1500" "$(shot neb-ts-picker)" \
     "ts-pick reactant reactant-complex" "wait 7000" \
     "runtype Transition State (NEB-TS) + Frequencies" "wait 3000" ready "${SETUP[@]}" \
     "ts-pick product cyclohexene-product" "wait 2000" "$(shot neb-ts-structures)" "ts-state"
