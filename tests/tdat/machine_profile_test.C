@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include "tdat/MachineProfile.H"
+#include "tdat/QueueMgr.H"
 
 using std::string;
 
@@ -17,6 +18,11 @@ static int fail(const string& message)
 
 int main()
 {
+  string queueManager, queueFile;
+  if (!QueueManager::machineSettings("test-machine", queueManager, queueFile) ||
+      queueManager != "Shell" || !queueFile.empty())
+    return fail("machine without a queue assignment did not default to Shell");
+
   MachineProfile source;
   source.machineName = "test-machine";
   source.machineLine = "test-machine\tTest Machine\tTST\tMODEL_X\tMPI\t8:1\tssh\tnwchem\t";

@@ -293,8 +293,13 @@ bool QueueManager::machineSettings(const string& machine,
   prefFile.clear();
   QLayers layers;
   layers.load(machine, QueueManager::queueMgrLoadFile);
-  if (!layers.get(machine, "queueMgrName", queueManager))
-    return false;
+  // Launch::launch() treats a machine without a QueueManager object as a
+  // shell machine. Match that behavior for client-supplied profiles: a
+  // missing assignment means direct shell launch, not missing registration.
+  if (!layers.get(machine, "queueMgrName", queueManager)) {
+    queueManager = "Shell";
+    return true;
+  }
   return queueManager == "Shell" ||
       layers.get(machine, "prefFile", prefFile);
 }
