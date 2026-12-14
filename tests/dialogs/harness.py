@@ -100,7 +100,19 @@ class Display(object):
 
     def __enter__(self):
         if shutil.which("broadwayd"):
-            self._startBroadway()
+            try:
+                self._startBroadway()
+            except HarnessUnavailable:
+                # Ubuntu 24.04's wxPython cannot use GDK's broadway
+                # backend; an X server stand-in still works.
+                if not shutil.which("xvfb-run"):
+                    raise
+                if self._proc is not None:
+                    self._proc.kill()
+                    self._proc = None
+                self.env = {}
+                self.kind = "xvfb-run"
+                self.wrapper = ["xvfb-run", "-a"]
         elif shutil.which("xvfb-run"):
             self.kind = "xvfb-run"
             self.wrapper = ["xvfb-run", "-a"]

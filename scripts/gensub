@@ -85,6 +85,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), 'parsers'))
 from xtb_parse import number as parsed_number, options
@@ -517,9 +518,19 @@ class Gensub:
         #   of each script.
         # echo all the command line args here
         # echo the config file name(s)
-        # Use the same host date command as the original generator.
-        date = subprocess.run('date', shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
-        version = subprocess.run(('cat '+self.v['ecceHome']+'/data/client/config/Version').encode('latin-1'), shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
+        if os.name == 'nt':
+            # No shell tools here, and a bytes command line is a TypeError.
+            now = time.localtime()
+            date = time.strftime('%a %b ', now)+'%2d' % now.tm_mday+time.strftime(' %H:%M:%S %Z %Y', now)
+            try:
+                with open(self.v['ecceHome']+'/data/client/config/Version', 'rb') as f:
+                    version = f.read().decode('latin-1')[:-1]
+            except OSError:
+                version = ''
+        else:
+            # Use the same host date command as the original generator.
+            date = subprocess.run('date', shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
+            version = subprocess.run(('cat '+self.v['ecceHome']+'/data/client/config/Version').encode('latin-1'), shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
         header = self.t('#!/bin/sh\n@CC@ ECCE Submit Script\n@CC@ Generated ')+date+' with ECCE Version '+version+'.\n'
         if 'verbose' in self.v:
             header += self.t('@CC@\n')+self.listOptions()+self.t('@CC@\n@CC@ Config Files Used:\n')
@@ -2479,7 +2490,10 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
 Fix these entries (line numbers count within the entry) in the config file that defines them, one of those listed below; see GETTING_STARTED.md, "Job scripts are POSIX sh".  ecce-csh2sh --check (--user or --siteconfig) lists them with the file and line, and ecce-csh2sh --convert rewrites what can be rewritten:
 """+''.join(self.errors)+'Config files read: '+', '.join(self.files)+'\n')
         write(self.v['submitFile'],self.addModulePrologue(read(self.v['submitFile'])))
-        subprocess.run(('chmod 744 '+self.v['submitFile']).encode('latin-1'), shell=True, stdout=subprocess.PIPE)
+        if os.name == 'nt':
+            os.chmod(self.v['submitFile'], 0o744)
+        else:
+            subprocess.run(('chmod 744 '+self.v['submitFile']).encode('latin-1'), shell=True, stdout=subprocess.PIPE)
 
     def emit(self, text):
         self.output.write(text.encode('latin-1'))
