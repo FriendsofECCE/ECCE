@@ -136,7 +136,7 @@ PIDFILE="$STATEDIR/logs/httpd.pid"
 #
 # Why ::1 as well as 127.0.0.1: "localhost" resolves to both on Debian and
 # ::1 comes first. The C++ client resolves IPv4 only (CIPCcsock.C,
-# gethostbyname/AF_INET), but the help pages ECCE_HELP opens in a browser,
+# gethostbyname/AF_INET), but browsers,
 # Python's urllib (tests) and anything else that uses getaddrinfo try ::1
 # first. They would fall back to 127.0.0.1, but binding both keeps what the
 # old all-interfaces bind gave them. It is only added when the host
@@ -342,15 +342,9 @@ if [ -x "$PASSWORD_CGI_SRC" ]; then
   fi
 fi
 
-# Seed the context-sensitive help CGI scripts (toolhelp/cshelp -- see
-# CMakeLists.txt's ecce_help_cgi_patch step for how these get patched for
-# this install) the first time only, same idempotency rule as the
-# DocumentRoot seed above.
-HELP_CGI_SRC="$ECCE_HOME/data/client/WebHelp/EcceHelp/cgi-bin"
-if [ ! -e "$STATEDIR/cgi-bin/EcceHelp" ] && [ -d "$HELP_CGI_SRC" ]; then
-  cp -r "$HELP_CGI_SRC" "$STATEDIR/cgi-bin/EcceHelp"
-  chmod +x "$STATEDIR/cgi-bin/EcceHelp/toolhelp" "$STATEDIR/cgi-bin/EcceHelp/cshelp"
-fi
+# Help is read from each client's own install; remove the Perl help CGIs that
+# older versions seeded here.
+rm -rf "$STATEDIR/cgi-bin/EcceHelp"
 
 # Resolve the packaged config template's per-user placeholders. See the
 # comment at the top of httpd.conf.ecce for why this can't be done at

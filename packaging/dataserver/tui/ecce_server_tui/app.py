@@ -36,7 +36,7 @@ _USER = re.compile(r"^[A-Za-z0-9]+$")
 _EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _SETTINGS = (
     "shell", "sourceFile", "allocationCommand", "frontendMachine",
-    "frontendBypass", "perlPath", "qmgrPath", "libPath", "xappsPath",
+    "frontendBypass", "perlPath", "pythonPath", "qmgrPath", "libPath", "xappsPath",
     "noRemoteAccess", "userSubmit", "singleConnect", "checkScratch",
     "isSameDomain",
 )

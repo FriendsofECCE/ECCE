@@ -150,7 +150,7 @@ def run_nwchem():
                   (mol, th, m.group(1) if m else "no energy", ref))
             fails += not ok
             if cat == "CC" and th[0] in "UR" and "T" not in th and mol == "oh":
-                p = subprocess.run(["perl", os.path.join(PARSERS, "nwchem.thermo")],
+                p = subprocess.run([sys.executable, os.path.join(PARSERS, "nwchem.thermo")],
                                    input=out, capture_output=True, text=True)
                 ok = "key: ECCSD\n" in p.stdout and "key: CORRELTN" in p.stdout
                 print(("ok   " if ok else "FAIL ") + "nwchem.thermo reads the run")

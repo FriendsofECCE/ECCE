@@ -124,8 +124,8 @@ const LaunchData Launch::p_opData[] = {
      (launchOperation)&Launch::validateRemoteDir},
   {  "Verifying scratch directory...",
      (launchOperation)&Launch::validateScratchDir},
-  {  "Verifying remote perl...",
-     (launchOperation)&Launch::validateRemotePerl},
+  {  "Verifying remote python or perl...",
+     (launchOperation)&Launch::validateRemoteInterpreter},
 
   // Local=>Remote copy before submit
   {  "Transferring files...",
@@ -1494,12 +1494,19 @@ string Launch::cp2kCopyBackPatterns(const string& deck)
 //  man
 //
 //  Description
-//    Returns true if perl (hopefully v5) is found on the remote server.
+//    Returns true if python3 (3.6 or newer) or perl is found on the remote
+//    server; the job monitor and the job script's helpers run on one of them
+//    (python3 preferred; JobStore's initMon chooses).
 //
 //////////////////////////////////////////////////////////////////////////////
-bool Launch::validateRemotePerl(void)
+bool Launch::validateRemoteInterpreter(void)
 {
-  return (checkRemoteCmd("perl -v", "perl not found on remote machine."));
+  if (p_connection->exec(
+      "python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)'"))
+    return true;
+  return (checkRemoteCmd("perl -e 'exit 0'",
+      "Neither python3 (version 3.6 or newer) nor perl was found on the "
+      "remote machine; ECCE's job monitor needs one of them."));
 }
 
 
@@ -2258,8 +2265,8 @@ bool Launch::moveFiles(void)
       }
     }
 
-    char** fromFiles = (char**)malloc((incount+5) * sizeof(char*));
-    fromFiles[incount+4] = NULL;
+    char** fromFiles = (char**)malloc((incount+6) * sizeof(char*));
+    fromFiles[incount+5] = NULL;
 
     // primary input file
     string inputFileName = tmpInput;
@@ -2320,6 +2327,11 @@ bool Launch::moveFiles(void)
     monitor += "/scripts/eccejobmonitor";
     fromFiles[incount+3] = (char*)monitor.c_str();
 
+    // The Perl twin goes too: a compute host without python3 3.6 runs it
+    // (JobStore's initMon chooses).
+    string monitorPl = monitor + ".pl";
+    fromFiles[incount+4] = (char*)monitorPl.c_str();
+
     string password = (*p_options)["##password1##"];
     string toFile = p_cache->remoteDir;
 
@@ -2349,7 +2361,7 @@ bool Launch::moveFiles(void)
 #endif
       } else {
         (void)p_connection->exec(
-              "chmod u+w eccejobmonitor eccejobmonitor.conf *.desc submit__*");
+              "chmod u+w eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf *.desc submit__*");
       } 
     } else {
       if (!p_cache->frontendFlag) 
@@ -2407,18 +2419,23 @@ bool Launch::moveJobMonitoringFiles(void)
       fs.push_back(config);
       fs.push_back(desc);
       fs.push_back(monitor);
+      const string monitorPl = monitor + ".pl";
+      fs.push_back(monitorPl);
       ret = putOnLogin(p_connection, fs, p_cache->remoteDir) ||
             RCommand::put(errMessage, p_cache->fullMachineName,
                           p_cache->remoteShell, p_cache->userName,
-                          password, 4, (char*)config.c_str(),
+                          password, 5, (char*)config.c_str(),
                           (char*)desc.c_str(), (char*)monitor.c_str(),
+                          (char*)monitorPl.c_str(),
                           (char*)p_cache->remoteDir.c_str());
     } else {
-      const char *fromFiles[4];
+      const string monitorPl = monitor + ".pl";
+      const char *fromFiles[5];
       fromFiles[0] = (char*)config.c_str();
       fromFiles[1] = (char*)desc.c_str();
       fromFiles[2] = (char*)monitor.c_str();
-      fromFiles[3] = NULL;
+      fromFiles[3] = (char*)monitorPl.c_str();
+      fromFiles[4] = NULL;
       ret = p_connection->shellput(fromFiles, p_cache->remoteDir);
     }
 
@@ -2435,7 +2452,7 @@ bool Launch::moveJobMonitoringFiles(void)
 #endif
       } else {
         (void)p_connection->exec(
-                    "chmod u+w eccejobmonitor eccejobmonitor.conf *.desc");
+                    "chmod u+w eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf *.desc");
       }
     } else
       p_lastMessage = errMessage;
@@ -2753,7 +2770,7 @@ void Launch::prepareJobStore(void)
   // launch, reconnect, etc.) so this is the common location for this code
   // rather then in doLaunch.
   (void)p_connection->exec(
-              "chmod u+w eccejobmonitor eccejobmonitor.conf *.desc submit__*");
+              "chmod u+w eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf *.desc submit__*");
   p_storePrepared = true;
 }
 

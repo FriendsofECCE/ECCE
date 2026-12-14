@@ -93,7 +93,7 @@ def deck(atoms=ATOMS, extra=""):
         open(os.path.join(tmp, "vina.vinain"), "w").write("##chemsys##\n")
         env = dict(os.environ, ECCE_HOME=REPO)
         res = subprocess.run(
-            ["perl", os.path.join(REPO, "scripts", "parsers", "ai.vina"),
+            [sys.executable, os.path.join(REPO, "scripts", "parsers", "ai.vina"),
              "-p", "-f", "-n", "x", "-t", "vina.vinain"],
             cwd=tmp, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         frag = os.path.join(tmp, "vina.vinafrag")
@@ -188,7 +188,7 @@ def launchCheck(atoms, extra=""):
         open(os.path.join(tmp, "vina.vinafrag"), "w").write(deck.structure)
         open(os.path.join(tmp, "postParams"), "w").write("inputFile: vina.vinain\n")
         res = subprocess.run(
-            ["perl", os.path.join(REPO, "scripts", "parsers", "vina.launchpp"),
+            [sys.executable, os.path.join(REPO, "scripts", "parsers", "vina.launchpp"),
              "-p", "postParams"], cwd=tmp, stdout=subprocess.PIPE,
             universal_newlines=True)
         return res.returncode, res.stdout
@@ -219,7 +219,7 @@ def boxCheck():
     tmp = tempfile.mkdtemp(prefix="vinalpp-")
     try:
         res = subprocess.run(
-            ["perl", os.path.join(REPO, "scripts", "parsers", "vina.launchpp"),
+            [sys.executable, os.path.join(REPO, "scripts", "parsers", "vina.launchpp"),
              "-p", "nothere"], cwd=tmp, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, universal_newlines=True)
         #  Exit 0 with nothing on stdout, so the launch goes on; the reason is

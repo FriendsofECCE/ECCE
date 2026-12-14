@@ -56,7 +56,7 @@ def records(output=FIXTURE, legacy=False):
                 continue
             script = PARSERS / entry.script
             # Each parser runs under its own interpreter: ported ones are Python.
-            language = sys.executable if 'python' in script.read_text().split('\n', 1)[0] else 'perl'
+            language = sys.executable
             proc = subprocess.run([language, str(script), '.', 'Geometry',
                                    'Hartree Fock', 'RHF', '0'], input=text,
                                   capture_output=True, text=True, cwd=work)

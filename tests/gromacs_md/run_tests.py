@@ -23,7 +23,7 @@ scripts on models saved by the real editor, which is what proves the shape.
 
     tests/gromacs_md/run_tests.py [-v] [--keep]
 
-Exit status 77 (CTest SKIP) without gmx.  Needs perl and python3 only
+Exit status 77 (CTest SKIP) without gmx.  Needs python3 only
 otherwise: no build, no services.
 """
 

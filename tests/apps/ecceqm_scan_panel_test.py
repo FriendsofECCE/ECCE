@@ -68,7 +68,7 @@ def main():
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
-    for tool in ("Xvfb", "import", "perl"):
+    for tool in ("Xvfb", "import"):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             harness.skip("%s is not installed" % tool)
     qm = engine(build)
@@ -98,7 +98,7 @@ def main():
     tables = re.findall(r"^begin scan_table\b.*?^end scan_table\n", out, re.S | re.M)
     frames_txt = re.findall(r"^begin scan_geometry\b.*?^end scan_geometry\n", out, re.S | re.M)
     check(len(tables) == 7 and len(frames_txt) == 7, "7 points in the engine output")
-    feed = lambda t: parsed(subprocess.run(["perl", PARSE], input=t, capture_output=True,
+    feed = lambda t: parsed(subprocess.run([sys.executable, PARSE], input=t, capture_output=True,
                                            text=True).stdout)
     table = feed(tables[-1])
     coord = [float(v) for v in table["SCANCOORD"][0]["values"][0].split()]

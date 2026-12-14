@@ -11,7 +11,7 @@ name: Test
 #
 #   parsers  real chemistry-code output -> the real eccejobmonitor
 #            Begin/Skip/End algorithm -> the real scripts/parsers scripts.
-#            python3 + perl.  ~1 min.
+#            python3.  ~1 min.
 #   dialogs  the real scripts/codereg dialogs, run headless under
 #            broadwayd (GTK3's displayless backend -- no X server at all),
 #            diffed against what each ai.<code> generator recognises.
@@ -57,12 +57,11 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          # perl: the parser scripts are Perl and are run for real.
           # python3-wxgtk4.0: the codereg dialogs are wxPython and are run
           #   for real.
           # libgtk-3-bin: provides broadwayd, which lets those dialogs run
           #   with no X server at all.
-          sudo apt-get install -y perl python3 python3-wxgtk4.0 libgtk-3-bin
+          sudo apt-get install -y python3 python3-wxgtk4.0 libgtk-3-bin
 
       - name: Parser / property pipeline suite
         run: tests/parsers/run_tests.py
@@ -115,8 +114,8 @@ jobs:
     # -- and neither the bug nor the difference is ECCE's.
     #
     # ECCE targets Debian, so this is also the platform whose answers
-    # matter.  Only this job moves: the others test our own Python,
-    # Perl and C++, where the distribution is not the variable.
+    # matter.  Only this job moves: the others test our own Python
+    # and C++, where the distribution is not the variable.
     container: debian:trixie
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.  Roomier than the
@@ -139,7 +138,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            ca-certificates git perl python3 \
+            ca-certificates git python3 \
             mopac nwchem nwchem-openmpi \
             quantum-espresso quantum-espresso-data-sssp gromacs
 

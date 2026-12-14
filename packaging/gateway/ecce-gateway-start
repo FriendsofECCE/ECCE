@@ -65,23 +65,24 @@ BROKER_TLS_PORT="${ECCE_BROKER_TLS_PORT:-8883}"
 
 # Whether host:port takes a TCP connection within 5 s; if not, PORT_WHY
 # says why ("Connection refused", "No route to host", a failed name
-# lookup). Perl, because macOS has no timeout(1) and a remote host that
+# lookup). Python, because macOS has no timeout(1) and a remote host that
 # drops packets would hang a plain connect for minutes.
 PORT_WHY=""
 port_open_remote() {
-  PORT_WHY=$(perl -MIO::Socket::IP -e '
-    my ($h, $p) = @ARGV;
-    $SIG{ALRM} = sub { print "no answer within 10 s"; exit 1 };
-    alarm 10;   # the name lookup, which Timeout does not cover
-    my $s = IO::Socket::IP->new(PeerHost => $h, PeerPort => $p,
-                                Proto => "tcp", Timeout => 5);
-    exit 0 if $s;
-    my $e = $@ || "$!";
-    $e =~ s/^IO::Socket::IP: (connect: )?//;
-    $e =~ s/\s+$//;
-    print $e; exit 1;' "$1" "$2" 2>/dev/null)
+  PORT_WHY=$(python3 -c '
+import signal, socket, sys
+def late(*a):
+    print("no answer within 10 s"); sys.exit(1)
+signal.signal(signal.SIGALRM, late)
+signal.alarm(10)   # the name lookup, which the connect timeout does not cover
+try:
+    socket.create_connection((sys.argv[1], int(sys.argv[2])), 5).close()
+except socket.timeout:
+    print("timeout"); sys.exit(1)
+except OSError as e:
+    print((e.strerror or str(e)).rstrip()); sys.exit(1)' "$1" "$2" 2>/dev/null)
   case $? in 0) return 0 ;; 1) return 1 ;; esac
-  # No perl or no IO::Socket::IP: bash's /dev/tcp.
+  # No python3: bash's /dev/tcp.
   PORT_WHY="no connection"
   if command -v timeout >/dev/null 2>&1; then
     timeout 5 bash -c '(exec 3<>"/dev/tcp/$1/$2")' _ "$1" "$2" >/dev/null 2>&1

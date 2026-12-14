@@ -51,9 +51,7 @@ env.update({
     "HOST": os.environ.get("COMPUTERNAME", "localhost"),
     "ECCE_TMPDIR": state + "/tmp", "ECCE_SESSION_LIVENESS": "lease",
     "PATH": os.pathsep.join([BIN, tree + "/scripts", tree + "/scripts/parsers", tree + "/usr/bin",
-                             tree + "/python", tree + "/strawberry/perl/site/bin",
-                             tree + "/strawberry/perl/bin", tree + "/strawberry/c/bin",
-                             sysdir + r"\System32", sysdir, os.environ.get("PATH", "")]),
+                             tree + "/python", sysdir + r"\System32", sysdir, os.environ.get("PATH", "")]),
 })
 
 # 1. The first-start question, answered as its "Connect to a server" button.

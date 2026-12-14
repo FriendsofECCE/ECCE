@@ -497,7 +497,7 @@ def run(script, data, args, directory, perl=False):
         args = args[1:]
     if args and args[0] == '--without-translator':
         env['ECCE_HOME'] = str(directory)
-        env['PERL5LIB'] = str(SCRIPTS)
+        env['PERL5LIB'] = str(HERE / 'perl')
         args = args[1:]
     input_arg = [filename]
     if args and args[0] in ('--no-input-arg', '--missing-input'):

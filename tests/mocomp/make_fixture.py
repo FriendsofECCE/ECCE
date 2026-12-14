@@ -86,7 +86,7 @@ def main(argv):
         import subprocess
         env = dict(os.environ, ECCE_HOME=REPO)
         text = subprocess.run(
-            ["perl", os.path.join(SCRIPTS, "gaussian-16.mo"), ".",
+            [sys.executable, os.path.join(SCRIPTS, "gaussian-16.mo"), ".",
              "Single Point Energy", "Hartree Fock", "RHF", "0"],
             stdin=open(fort7), capture_output=True, text=True, env=env).stdout
         for rec in records(text):

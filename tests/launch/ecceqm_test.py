@@ -161,7 +161,7 @@ def writeCalcFiles(work, name, mol, mult, runtype="Energy"):
 
 def perl(env, script, *args, stdin=None):
     with open(stdin) if stdin else open(os.devnull) as handle:
-        interpreter = sys.executable if script == "std2ECCEQM" else "perl"
+        interpreter = sys.executable
         result = subprocess.run([interpreter, os.path.join(PARSERS, script)] + list(args),
                                 stdin=handle, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT)
@@ -316,7 +316,7 @@ def main():
             buildtree.missing("%s is not built in %s" % (exe, build))
     if not os.access(buildtree.exe(qm), os.X_OK):
         buildtree.missing("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
-    for tool in ("mosquitto", "perl"):
+    for tool in ("mosquitto",):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             launch.skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):

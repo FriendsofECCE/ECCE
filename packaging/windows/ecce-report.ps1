@@ -2,7 +2,7 @@
   ecce-report.ps1 - what a Windows machine does to ECCE, for a bug report.
 
   Needs no admin rights. Measures how long ECCE's helper programs take to
-  start (bash, perl) against a Windows program, how long name lookups take,
+  start (bash, python) against a Windows program, how long name lookups take,
   reads the display scale and the installed security products, and packs
   that with ECCE's log files into one zip. Passwords and other files in
   .ECCE are not collected: only *.log files and a file listing.
@@ -66,15 +66,10 @@ try {
 Say ""
 Say "== Program start times (normal: well under 1 s for 5 starts)"
 $bash = "$EcceRoot\usr\bin\bash.exe"
-$perl = "$EcceRoot\strawberry\perl\bin\perl.exe"
+$python = "$EcceRoot\python\python3.exe"
 Time-Starts "Windows cmd.exe (baseline)" 5 { & "$env:SystemRoot\System32\cmd.exe" /c exit }
 Time-Starts "ECCE bash.exe" 5 { & $bash -c true }
-Time-Starts "ECCE perl.exe" 5 { & $perl -e 1 }
-# ECCE's own Perl first on PATH, as ecce.cmd sets it for the job scripts.
-$savedPath = $env:Path
-$env:Path = "$EcceRoot\strawberry\perl\bin;$EcceRoot\usr\bin;$env:Path"
-Time-Starts "ECCE bash.exe running perl" 5 { & $bash -c "perl -e 1" }
-$env:Path = $savedPath
+Time-Starts "ECCE python3.exe" 5 { & $python -c "pass" }
 
 Say ""
 Say "== Name lookups"

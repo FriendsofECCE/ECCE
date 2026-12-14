@@ -135,7 +135,7 @@ def importFiles(orca, work, name):
     with open(os.path.join(pre, "orca.orcaout"), "w") as handle:
         subprocess.run([orca, "orca.orcain"], cwd=pre, stdout=handle,
                        stderr=subprocess.STDOUT, check=True)
-    subprocess.run(["perl", os.path.join(PARSERS, "ORCA.expt"), "orca.orcaout"],
+    subprocess.run([sys.executable, os.path.join(PARSERS, "ORCA.expt"), "orca.orcaout"],
                    cwd=pre, env=dict(os.environ, ECCE_HOME=REPO), check=True,
                    capture_output=True)
     return pre

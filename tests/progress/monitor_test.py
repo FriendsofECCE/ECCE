@@ -71,7 +71,7 @@ def output_text():
 
 def run(work, out, progress):
     results = os.path.join(work, "results-%d.out" % progress)
-    cmd = ["perl", MONITOR, "-commType", "stdio", "-monitoringMode", "post",
+    cmd = [sys.executable, MONITOR, "-commType", "stdio", "-monitoringMode", "post",
            "-jobOutputFile", out, "-parseDescriptorFile", DESC,
            "-parseTypes", "ALL", "-outputFile", results, "-calcName", "p",
            "-logFile", os.path.join(work, "monitor.log"),
@@ -108,7 +108,7 @@ def check_remember_and_second_file():
             h.write("nothing here\n")
         with open(stdout, "w") as h:
             h.write("thr 1.0D-04\niter 1 5.0D-03\niter 2 2.5D-05\n")
-        cmd = ["perl", MONITOR, "-commType", "stdio", "-monitoringMode", "post",
+        cmd = [sys.executable, MONITOR, "-commType", "stdio", "-monitoringMode", "post",
                "-jobOutputFile", parse, "-jobOutputFile2", stdout,
                "-parseDescriptorFile", desc, "-parseTypes", "ALL",
                "-outputFile", os.path.join(work, "r.out"), "-calcName", "p",
@@ -131,7 +131,7 @@ def check_qe_md_snapshot():
     try:
         fixture = os.path.join(ROOT, "tests", "parsers", "fixtures", "qe", "si_md.pwout")
         results = os.path.join(work, "r.out")
-        cmd = ["perl", MONITOR, "-commType", "stdio", "-monitoringMode", "post",
+        cmd = [sys.executable, MONITOR, "-commType", "stdio", "-monitoringMode", "post",
                "-jobOutputFile", fixture,
                "-parseDescriptorFile", os.path.join(ROOT, "scripts", "parsers", "qe.desc"),
                "-parseTypes", "NONE", "-outputFile", results, "-calcName", "p",
@@ -153,8 +153,8 @@ def check_frequency_counts():
         header = open(os.path.join(ROOT, "include", "util", "VibFrequency.H")).read()
         monitor = open(MONITOR).read()
         cpp_threshold = float(re.search(r"IMAG_THRESHOLD\s*=\s*([\d.]+)", header)[1])
-        perl_threshold = float(re.search(r"\$IMAG_THRESHOLD\s*=\s*([\d.]+)", monitor)[1])
-        check(cpp_threshold == perl_threshold == 1.0,
+        mon_threshold = float(re.search(r"(?m)^IMAG_THRESHOLD\s*=\s*([\d.]+)", monitor)[1])
+        check(cpp_threshold == mon_threshold == 1.0,
               "progress and C++ share the 1 cm-1 frequency threshold")
         desc = os.path.join(work, "freq.desc")
         with open(desc, "w") as h:
@@ -165,7 +165,7 @@ def check_frequency_counts():
             h.write("".join("frequency %s\n" % f
                             for f in ("-0.0", "-0.01", "-0.9", "-50", "1200")))
         results = os.path.join(work, "r.out")
-        cmd = ["perl", MONITOR, "-commType", "stdio", "-monitoringMode", "post",
+        cmd = [sys.executable, MONITOR, "-commType", "stdio", "-monitoringMode", "post",
                "-jobOutputFile", out, "-parseDescriptorFile", desc,
                "-parseTypes", "NONE", "-outputFile", results, "-calcName", "p",
                "-logFile", os.path.join(work, "m.log"), "-filesToTransfer", "",
@@ -181,8 +181,6 @@ def check_frequency_counts():
 
 
 def main():
-    if not shutil.which("perl"):
-        return 77
     work = tempfile.mkdtemp(prefix="ecce-progress-")
     try:
         out = os.path.join(work, "ecceqm.qmout")
