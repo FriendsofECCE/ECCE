@@ -21,6 +21,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 import builder_import_pdb_test as bip   # noqa: E402
+import addh_styles                      # noqa: E402
 
 PDB = os.path.join(REPO, "tests", "dock", "fixtures", "1iep.pdb")
 
@@ -100,7 +101,31 @@ def main():
     os.makedirs(IMG, exist_ok=True)
     #  One Builder run, on the import test's launcher: its three cases are
     #  its own and are not paid for here.
+    opening = ["wait 2000", "import " + PDB, "wait 4000"]
+    styled = addh_styles.cases(opening, IMG, "plain")
+
+    def finalCheck(log):
+        problems, lines = addh_styles.judge(IMG, "plain")
+        for l in lines:
+            print("  " + l)
+        return problems
+
+    def logOnly(name):
+        def check(log):
+            with open(os.path.join(IMG, name + ".log"), "w") as out:
+                out.write(log)
+            return [l.strip() for l in log.splitlines()
+                    if "ECCE_BUILDER_SCRIPT" in l and "FAIL" in l]
+        return check
+
     bip.CASES = [(SCRIPT, "builder-addh", problemsIn)]
+    for i, (script, name) in enumerate(styled):
+        last = i == len(styled) - 1
+        chk = logOnly(name)
+        if last:
+            def chk(log, base=chk):
+                return base(log) + finalCheck(log)
+        bip.CASES.append((script, name, chk))
     return bip.main()
 
 

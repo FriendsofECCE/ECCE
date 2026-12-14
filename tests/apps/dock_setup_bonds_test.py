@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(REPO, "tests", "launch"))
 
 import builder_overlay_test as bo   # noqa: E402
 import harness                      # noqa: E402
+import addh_styles                  # noqa: E402
 from harness import say             # noqa: E402
 
 PDB = os.path.join(REPO, "tests", "dock", "fixtures", "1iep.pdb")
@@ -224,6 +225,21 @@ def main():
                   "Add Hydrogens leaves no open bond on the stored receptor "
                   "(#1443): got %s, in %s"
                   % (addh.group(3), addh.group(4).strip()), out[-800:])
+
+        #  The same, under each global style and both orders, on this route.
+        img = os.environ.get("ECCE_ADDH_IMAGES", "/tmp/addh-1443") + "/dock"
+        os.makedirs(img, exist_ok=True)
+        for script, name in addh_styles.cases(["wait 12000"], img, "dock"):
+            sout, _s = bo.runScript(
+                s, display, env, wrappers, ["-context", "file://" + calc],
+                script, png, name, allowUnknown=True)
+            with open(os.path.join(img, name + ".log"), "w") as fh:
+                fh.write(sout)
+        bad, rep = addh_styles.judge(img, "dock")
+        for line in rep:
+            say("    " + line)
+        for line in bad:
+            check(False, line)
 
     finally:
         if display is not None:
