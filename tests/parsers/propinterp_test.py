@@ -62,7 +62,7 @@ def qmBlocks(nbf):
 
 
 def parse(block):
-    proc = subprocess.run(["perl", os.path.join(REPO, "scripts", "parsers",
+    proc = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "parsers",
                                                 "ecceqm.parse")],
                           input=block, capture_output=True, text=True,
                           check=True)
@@ -92,7 +92,7 @@ def mdmsdCheck(driver, env, work):
         text = fh.read()
     records = re.findall(r"^ECCE-MDMSD\s+(\S+)", text, re.M)
     script = os.path.join(REPO, "scripts", "parsers", "gromacs.md")
-    stream = subprocess.run(["perl", script], input=text, capture_output=True,
+    stream = subprocess.run([sys.executable, script], input=text, capture_output=True,
                             text=True, check=True).stdout
     out = os.path.join(work, "msd-props")
     os.makedirs(out)

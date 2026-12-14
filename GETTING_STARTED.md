@@ -78,6 +78,12 @@ cpack -G DEB
 sudo apt install ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64.deb
 ```
 
+### Installing from the apt repository instead
+
+Released packages for Debian 13 and Ubuntu 24.04 can be installed without
+building: see "Install with apt" in README.md (repository
+`FriendsofECCE/apt`, key fingerprint `B9B40271567E5725AF99E3A17A53973904214C3E`).
+
 `cpack` leaves two packages in `build-cmake/` (see "Split packages"
 below); install both for a standalone machine. `apt install ./file.deb`
 pulls in the dependencies itself.
@@ -126,7 +132,7 @@ instead):
   dialogs, the job-side scripts the Launcher copies to compute hosts
   (`gensub`, `eccejobmonitor`, `*.desc`), the scripts that start the
   per-user broker, `siteconfig/`, and `ecce-remote-setup`/`ecce-diagnose`.
-  Depends on `python3-wxgtk4.0`, `perl`, `xterm`, `libmosquitto1`, `curl`
+  Depends on `python3-wxgtk4.0`, `xterm`, `libmosquitto1`, `curl`
   and Coin3D (every ECCE process links `libmosquitto`); Recommends
   `ecce-server`, `nwchem` and `openssh-client` (a local session runs
   ECCE's own broker, so the `mosquitto` program comes only with
@@ -230,7 +236,7 @@ GUI, run `gensub` with `GENSUB_EXPLAIN=1`: it prints each key's value, the
 layer it came from and the values it overrode.
 
 The same rule applies to everything in a machine's CONFIG file, for `gensub`
-and for ECCE itself (`shell`, `sourceFile`, `perlPath`, `frontendMachine`,
+and for ECCE itself (`shell`, `sourceFile`, `pythonPath`, `frontendMachine`,
 `noRemoteAccess`, ...): the site file `siteconfig/CONFIG.<host>` is read
 first, then `~/.ECCE/CONFIG.<host>`, and for each key the last non-empty value
 wins. Keys are case-insensitive and a repeated key keeps its last value. Set
@@ -275,6 +281,17 @@ which keeps their definitions verbatim if you ever need one back.
 The script `gensub` writes starts with `#!/bin/sh`, so a compute machine needs
 no `csh` or `tcsh` to run ECCE jobs. Scheduler shell-selection directives
 (`#PBS -S`, `#BSUB -L`, `#$ -S`) name `/bin/sh` too.
+
+A compute machine needs `python3` 3.6 or newer (standard library only) **or**
+Perl 5. The job monitor runs as `python3 eccejobmonitor`; on a host without a
+suitable python3 the job store starts the Perl twin, `perl eccejobmonitor.pl`
+(both are copied there), and the job script's IRC helper picks the same way.
+The Launcher checks ("Verifying remote python or perl...") and names both if
+neither is found; which one ran is in the job store log ("runs the job monitor
+with ..."). If they are not on the default PATH there, set `pythonPath` and/or
+`perlPath` in `CONFIG.<host>` (Register Machines, "Python 3 program" and "Perl
+program") to their directories. The client, the data server and Windows need
+no Perl at all.
 
 Text you put in `CONFIG.<host>` or `submit.site` that becomes part of that
 script (`setup`, `wrapup`, `<Code>Command`, `<Code>_loophole`) must therefore

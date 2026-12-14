@@ -84,7 +84,7 @@ def run(writes):
         threading.Thread(target=job.wait, daemon=True).start()
         t0 = time.time()
         mon = subprocess.run(
-            ["perl", MONITOR, "-configFile", "eccejobmonitor.conf",
+            [sys.executable, MONITOR, "-configFile", "eccejobmonitor.conf",
              "-jobId", str(job.pid), "-bookmark", "0"],
             cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, timeout=60)
@@ -103,8 +103,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--control", action="store_true")
     args = ap.parse_args()
-    if not shutil.which("perl") or not shutil.which("ps"):
-        print("SKIP: needs perl and ps")
+    if not shutil.which("ps"):
+        print("SKIP: needs ps")
         return 77
 
     failures = []

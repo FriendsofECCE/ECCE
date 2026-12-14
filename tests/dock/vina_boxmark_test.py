@@ -36,7 +36,7 @@ def ai(extra):
     frag += [" %s %s %s %s" % a for a in atoms]
     open(os.path.join(tmp, "x.frag"), "w").write("\n".join(frag) + "\n")
     open(os.path.join(tmp, "vina.vinain"), "w").write("##chemsys##\n")
-    r = subprocess.run(["perl", os.path.join(REPO, "scripts/parsers/ai.vina"),
+    r = subprocess.run([sys.executable, os.path.join(REPO, "scripts/parsers/ai.vina"),
                         "-p", "-f", "-n", "x", "-t", "vina.vinain"], cwd=tmp,
                        env=dict(os.environ, ECCE_HOME=REPO, ECCE_DOCKSPLIT=SPLIT),
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

@@ -313,6 +313,19 @@ retains both runs for byte comparison. `--record --stage C --golden FILE`
 regenerates one stage from the frozen Perl, and also checks the Python;
 recording fails if any case differs or the Perl blob changed.
 No calculation or job is launched. The frozen Perl is the test oracle only.
+A compute host needs `python3` 3.6 or newer OR Perl 5 (the Launcher's
+"Verifying remote python or perl..." step). The job monitor runs as
+`python3 eccejobmonitor`, else `perl eccejobmonitor.pl` (both are copied; the
+choice is made in `eccejobstore`'s `initMon` and logged as "runs the job
+monitor with ..."; `ECCE_MONITOR_INTERPRETER=perl` forces Perl, for tests).
+`pythonPath` and `perlPath` in `CONFIG.<host>` are PATH directories for them.
+The client, data server and Windows need no Perl.
+The job scripts gensub writes need only python3 3.6+ or Perl on the compute
+host: the ORCA IRC end-point step is `ecce_ircend.py` (Python 3, standard
+library only) when the host has python3 3.6+, else `ecce_ircend.pl`; the
+`%pal` strip is `grep`. Where that text differs from the Perl-era goldens,
+`DIVERGENCES` in the test declares it; `tests/parsers/ircend_parity_test.py`
+runs the Python step against the shipped Perl one (`IRC_PERL` in gensub).
 
 ## Reading final periodic stress
 
@@ -402,6 +415,12 @@ Properties column top to bottom, and `paneall.txt` (every pane: floating, shown,
 dock position `<pos>` as a mouse drop would; `dockfloating` is the Dock
 button. The Properties list stays first in the column whatever the drop.
 Test: `tests/apps/mo_explore_workflow_test.py` (e).
+
+`dropside <name> top|bottom|left|right ctrl|noctrl <panel name>` (Builder scene
+script, #1215): the drop of a floating panel on that side with or without Ctrl;
+writes `<name>.txt` as `docked=<0|1> floating=<0|1> dir=<n>`. A floating panel
+docks without Ctrl only on the right; on top, left and bottom only with Ctrl
+(and the drag preview shows only then). Test: `tests/apps/dock_ctrl_test.py`.
 
 `panelpaints <name> <ms> <property>` (scene script, `ECCE_VIEWER_SCENE`,
 #1263): clicks `<property>` in the Properties list and writes every paint of
@@ -1589,6 +1608,16 @@ the contents of a periodic cell, with the Powder sources and 2θ curve exports.
 **Other analysis from the command line** (thermochemistry, RMSD, bands,
 MD analysis, orbital composition, Morse fits): see "Other command-line tools".
 
+## Installing or upgrading ECCE with apt
+
+On Debian 13 or Ubuntu 24.04 the latest release is in a signed apt repository
+(FriendsofECCE/apt; `trixie` or `noble`; key fingerprint
+`B9B40271567E5725AF99E3A17A53973904214C3E`). Set it up as in README.md
+("Install with apt"), then `sudo apt update && sudo apt install ecce-client`
+(and/or `ecce-server`); `sudo apt install --only-upgrade ecce-client ecce-server`
+upgrades. Only the latest release is kept there, so a specific older version
+must come from the GitHub release page.
+
 ## Compute machines and HPC
 
 A calculation runs on a **machine** registered in ECCE. `localhost` is
@@ -2593,6 +2622,20 @@ as docking set-up does: that path parks the ligand clear of the receptor in
 the same way, so the automatic box follows it off the protein, and until now
 the "box has not been placed" warning was skipped there entirely.
 
+## Docking: a repeated deck comment (#1446)
+
+A deck may carry more than one `#| LIGAND_ATOMS=`, `#| RECEPTOR_ATOMS=` or
+`#| FLEXIBLE_AMIDES=` after a hand edit in Final Edit.  **The last line wins**,
+everywhere: that is what the editor's `vinaDeckBox` already did, what this
+parser does for Vina's own box keys, and what `gensub` now does -- its three
+`sed -n` extractions end in `tail -n 1`.  Before that the shell variable held
+every matching line at once, so the job prepared an atom list the editor never
+showed, and a repeated `FLEXIBLE_AMIDES=1` became `1\n1`, which fails the
+`= 1` test and silently turned flexible amides off.  Verify also names the
+repeat, as a `duplicate` finding: UNSURE when the lines agree, BAD when they
+do not, saying which value is used.  Do not add a second reader for these
+comments without matching that rule.
+
 ## Docking: what the structure still needs (#1442)
 
 `DockSetup::preparationNote` (wx-free, `tdat`) returns one sentence when the
@@ -2604,9 +2647,15 @@ not say the donors go unscored, because launch does add the polar hydrogens
 to the PDBQT it writes (`ecce-pdbqt`, unless `--no-add-hydrogens`); what the
 note says is that those are placed from the geometry alone and not kept, so
 adding them in the Builder is what lets you see and keep them.  When there
-are waters it gives the order to do it by hand (delete the solvent first,
-then Tools > Add Hydrogens), because Add Hydrogens with the waters still
-there leaves open bonds (#1443).
+are waters it advises deleting the solvent first, then Tools > Add Hydrogens.
+
+The Calculation Editor's "Not ready" line for a structure with open bonds
+(nubs) names them: `Not ready: 6 open bonds (on HOH 401, LYS 23 NZ, and 4
+more); add hydrogens or remove them in the Builder.` (residue name and number,
+plus the atom name except for water; element and index when there is no
+residue; five named at most). The same list ends the Builder script hook
+`addhydrogens` line (`BUILDER: addhydrogens h=H added=A nubs=N in <list>`);
+the Calculation Editor hooks print the line as `notready=`.
 
 ## Docking set-up: other copies of the ligand (#1444)
 

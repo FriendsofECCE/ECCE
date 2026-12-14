@@ -11,7 +11,7 @@ Exit 0 when the install matches, 1 on drift, 2 when there is no install.
 
 ## Why
 
-ECCE runs a mix of compiled binaries and interpreted files — Perl
+ECCE runs a mix of compiled binaries and interpreted files — Python
 parsers, wxPython dialogs, XML config, basis data. The interpreted ones
 are read from `$ECCE_HOME` at run time, so they can drift from the
 repository without any build failing and without the application saying

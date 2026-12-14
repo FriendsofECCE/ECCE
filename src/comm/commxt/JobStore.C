@@ -1058,7 +1058,7 @@ void cleanup(int exitStatus)
     } else if (remoteconn != (RCommand*)0 && remoteconn->isOpen()) {
       // The monitor stream may still hold the login (a kill message).
       remoteconn->stopStream();
-      (void)remoteconn->exec("/bin/rm -f eccejobmonitor eccejobmonitor.conf "
+      (void)remoteconn->exec("/bin/rm -f eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf "
                              "eccejobmonitor.propbuf *.desc");
       delete remoteconn;
     }
@@ -2251,7 +2251,29 @@ void initMon(void)
     // specify command to invoke eccejobmonitor
     // -progress: this job store relays jmPROG; an older one would treat it
     // as a protocol error, so the monitor sends it only when asked.
-    string cmd = "perl eccejobmonitor -configFile eccejobmonitor.conf"
+    // python3 3.6 or newer runs eccejobmonitor; a host without it runs the
+    // Perl twin eccejobmonitor.pl (Launch copies both). Chosen here, not at
+    // launch, so a reconnect picks it again.
+    string monitorCmd = "python3 eccejobmonitor";
+    string interpreter = "python3";
+    // ECCE_MONITOR_INTERPRETER=perl skips the python3 test (tests, and a
+    // host whose python3 is unsuitable in a way the version test cannot see).
+    const char* forced = getenv("ECCE_MONITOR_INTERPRETER");
+    const bool skipPython = forced != NULL && string(forced) == "perl";
+    if (skipPython || !remoteconn->exec("python3 -c 'import sys; "
+                          "sys.exit(0 if sys.version_info >= (3, 6) else 1)'")) {
+      if (remoteconn->exec("perl -e 'exit 0'")) {
+        monitorCmd = "perl eccejobmonitor.pl";
+        interpreter = "perl";
+      } else {
+        fail("eccejobstore", "The compute host " + cpServerName +
+             " has neither python3 (version 3.6 or newer) nor perl, so the "
+             "job monitor cannot run there");
+      }
+    }
+    logMessage("Job Monitor", "Compute host runs the job monitor with " +
+               interpreter);
+    string cmd = monitorCmd + " -configFile eccejobmonitor.conf"
                  " -progress 1";
 
     if (cpJobId != "")

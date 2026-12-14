@@ -27,4 +27,4 @@ xTB: xtb
 CREST: crest
 Vina: vina
 MLP: python3
-perlPath: /usr/bin/perl
+pythonPath: /usr/bin

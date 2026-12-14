@@ -2981,6 +2981,48 @@ void CalcEd::addVinaPrepFinding(const string& deck, vector<VerifyFinding>& findi
 }
 
 
+//  A hand edit can leave two of the same ECCE comment in the deck.  Both
+//  readers now take the last, but a deck that says two different things is
+//  still a mistake worth naming -- silently keeping one of them is how the
+//  editor and the job came to disagree in the first place (#1446).
+void CalcEd::addVinaDuplicateFinding(const string& deck,
+                                     vector<VerifyFinding>& findings)
+{
+  static const char *const KEYS[3] = {"LIGAND_ATOMS", "RECEPTOR_ATOMS",
+                                      "FLEXIBLE_AMIDES"};
+  for (int k = 0; k < 3; k++) {
+    const string want = string("#| ") + KEYS[k] + "=";
+    vector<string> values;
+    int last = 0, lineNo = 0;
+    string::size_type start = 0;
+    while (start <= deck.size()) {
+      string::size_type eol = deck.find('\n', start);
+      if (eol == string::npos) eol = deck.size();
+      const string one = deck.substr(start, eol - start);
+      lineNo++;
+      start = eol + 1;
+      if (one.compare(0, want.size(), want) != 0) continue;
+      values.push_back(one.substr(want.size()));
+      last = lineNo;
+    }
+    if (values.size() < 2) continue;
+    bool differ = false;
+    for (size_t i = 1; i < values.size(); i++)
+      if (values[i] != values[0]) differ = true;
+    VerifyFinding f;
+    f.level = differ ? VerifyFinding::BAD : VerifyFinding::UNSURE;
+    f.line = f.lineEnd = last;
+    f.check = "duplicate";
+    f.message = string("The deck has ") +
+      std::to_string((int)values.size()) + " " + KEYS[k] + " lines" +
+      (differ ? ", and they do not agree" : "") +
+      ".  The last one is used, here \"" + values.back() +
+      "\"; the others are ignored.  Delete the lines you do not want.";
+    findings.push_back(f);
+  }
+}
+
+
 bool CalcEd::verifyInput(vector<VerifyFinding>* out)
 {
   if (out) out->clear();
@@ -3086,6 +3128,7 @@ bool CalcEd::verifyInput(vector<VerifyFinding>* out)
     addVinaBoxFinding(text, findings);
     addVinaBoxSizeFinding(text, findings);
     addVinaPrepFinding(text, findings);
+    addVinaDuplicateFinding(text, findings);
   }
 
   vector<VerifyFinding> checked;
@@ -5339,7 +5382,7 @@ string CalcEd::notReadyReason(int *box) const
   }
   if (p_frag->containsNubs()) {
     *box = BOX_CHEMSYS;
-    return "Not ready: the molecule has open bonds; add hydrogens or "
+    return "Not ready: " + p_frag->openBondsText() + "; add hydrogens or "
            "remove them in the Builder.";
   }
   if (requiresMissingCell()) {

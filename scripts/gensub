@@ -85,6 +85,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), 'parsers'))
 from xtb_parse import number as parsed_number, options
@@ -135,6 +136,41 @@ while (<$fh>) {
 exit 1 unless defined $chg;
 open(my $oh, ">", $dst) or exit 1;
 print $oh @o, "%moinp \"$gbw\"\n* xyzfile $chg $mult $xyz\n";
+"""
+
+IRC_PY = r"""import os, re, sys
+# Runs on the compute host: python3 >= 3.6, standard library only, bytes in and out.
+in_, gbw, xyz, dst = sys.argv[1:5]
+flags = re.I | re.A
+try:
+    lines = open(in_, 'rb').read().splitlines(True)
+except OSError:
+    sys.exit(1)
+out, skip, geom = [], False, None
+for line in lines:
+    if skip:
+        if re.match(rb'\s*end\b', line, flags):
+            skip = False
+        continue
+    if re.match(rb'\s*%irc\b', line, flags):
+        skip = not re.search(rb'\bend\s*$', line, flags)
+        continue
+    m = re.match(rb'\s*\*\s*(?:xyz|xyzfile|int|gzmt)\s+(-?\d+)\s+(\d+)', line, flags)
+    if m:
+        geom = m.groups()
+        break
+    if re.match(rb'\s*!', line):
+        line = re.sub(rb'\bIRC\b', b'MOREAD NoIter', line, 1, flags)
+    out.append(line)
+if geom is None:
+    sys.exit(1)
+try:
+    fh = open(dst, 'wb')
+except OSError:
+    sys.exit(1)
+with fh:
+    fh.writelines(out)
+    fh.write(b'%moinp "' + os.fsencode(gbw) + b'"\n* xyzfile ' + geom[0] + b' ' + geom[1] + b' ' + os.fsencode(xyz) + b'\n')
 """
 
 QE_RESTART = r"""
@@ -482,9 +518,19 @@ class Gensub:
         #   of each script.
         # echo all the command line args here
         # echo the config file name(s)
-        # Use the same host date command as the original generator.
-        date = subprocess.run('date', shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
-        version = subprocess.run(('cat '+self.v['ecceHome']+'/data/client/config/Version').encode('latin-1'), shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
+        if os.name == 'nt':
+            # No shell tools here, and a bytes command line is a TypeError.
+            now = time.localtime()
+            date = time.strftime('%a %b ', now)+'%2d' % now.tm_mday+time.strftime(' %H:%M:%S %Z %Y', now)
+            try:
+                with open((self.v['ecceHome']+'/data/client/config/Version').encode('latin-1'), 'rb') as f:
+                    version = f.read().decode('latin-1')[:-1]
+            except OSError:
+                version = ''
+        else:
+            # Use the same host date command as the original generator.
+            date = subprocess.run('date', shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
+            version = subprocess.run(('cat '+self.v['ecceHome']+'/data/client/config/Version').encode('latin-1'), shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
         header = self.t('#!/bin/sh\n@CC@ ECCE Submit Script\n@CC@ Generated ')+date+' with ECCE Version '+version+'.\n'
         if 'verbose' in self.v:
             header += self.t('@CC@\n')+self.listOptions()+self.t('@CC@\n@CC@ Config Files Used:\n')
@@ -927,7 +973,7 @@ class Gensub:
             'case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) orcampi=mpiexec ;; *) orcampi=mpirun ;; esac\n'
             "if grep -qi '^[[:space:]]*%pal' @inFile@ && ! command -v $orcampi >/dev/null 2>&1; then\n"
             '  echo "ORCA: $orcampi not found, running on 1 core. Parallel ORCA needs Microsoft MPI (Windows) or Open MPI." >> @logfile@\n'
-            "  perl -i -ne 'print unless /^\\s*%pal\\b/i' @inFile@\n"
+            "  grep -viE '^[[:space:]]*%pal([^[:alnum:]_]|$)' @inFile@ > @inFile@.nopal; mv @inFile@.nopal @inFile@\n"
             'fi\n'
             'if [ -z "$orcabad" ]; then "$orca" @inFile@ > @outFile@ 2>&1; else echo "$orcabad" > @outFile@; false; fi\n'
         )
@@ -945,20 +991,26 @@ class Gensub:
         # no end-point orbitals (#751).
         # The TS block is appended again under the same heading, first, so that
         # orca.desc's PTMO entry sees the three blocks in one rule.
-        self.v.update(in_=infile, out=outfile, perl=IRC_PERL)
+        self.v.update(in_=infile, out=outfile)
         self.v['in'] = infile
         result = self.t(
             '\n@CC@ - Orbitals at the end points of an IRC (#751)\n'
             'orcaStatus=$?\n'
         )
+        # python3 3.6+ runs the Python step, else Perl (HPC hosts may have only
+        # one); the host decides, in the job script, so a reconnect cannot differ.
         result += "cat > ecce_ircend.pl <<'ECCE_PERL_END'\n"+IRC_PERL+'ECCE_PERL_END\n'
+        result += "cat > ecce_ircend.py <<'ECCE_PY_END'\n"+IRC_PY+'ECCE_PY_END\n'
+        result += (
+            "if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)' >/dev/null 2>&1; "
+            "then ircend='python3 ecce_ircend.py'; else ircend='perl ecce_ircend.pl'; fi\n")
         self.v['awk'] = 'awk \'f==0 && /^MOLECULAR ORBITALS/ {print "ECCE-IRC-END-ORBITALS"; f=1; next} f==1 {print; if (/MULLIKEN POPULATION ANALYSIS/) exit}\''
         result += self.t(
             'if [ -s @in@_IRC_Full_trj.xyz ]; then\n'
             '  @awk@ @out@ > ecce_irc_all.blk\n'
             '  for e in B F; do\n'
             '    g=@in@_IRC_$e.gbw; x=@in@_IRC_$e.xyz\n'
-            '    if [ -s "$g" ] && [ -s "$x" ] && perl ecce_ircend.pl @in@ "$g" "$x" ecce_irc_$e.inp; then\n'
+            '    if [ -s "$g" ] && [ -s "$x" ] && $ircend @in@ "$g" "$x" ecce_irc_$e.inp; then\n'
             '      "$orca" ecce_irc_$e.inp > ecce_irc_$e.out 2>&1\n'
             '      @awk@ ecce_irc_$e.out >> ecce_irc_all.blk\n'
             '    fi\n'
@@ -967,7 +1019,7 @@ class Gensub:
             '  cat ecce_irc_all.blk >> @out@\n'
             '  rm -f ecce_irc_all.blk\n'
             'fi\n'
-            'rm -f ecce_ircend.pl\n'
+            'rm -f ecce_ircend.pl ecce_ircend.py\n'
             '(exit $orcaStatus)\n'
         )
         return result
@@ -1939,9 +1991,12 @@ prepStatus=$?
         retval += self.t('awk \'/^#\\| END-FRAG/ {f=0} f {sub(/^#\\| ?/, ""); print} /^#\\| BEGIN-FRAG/ {f=1}\' @inFile@ > vina.frag\n')
         retval += 'fi\n'
         retval += self.t('awk \'/^#\\| (LIGAND_ATOMS|RECEPTOR_ATOMS|FLEXIBLE_AMIDES)=/ {sub(/^#\\| /, ""); print}\' @inFile@ > vina.ecceprep\n')
-        retval += "LIGAND_ATOMS=`sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep`\n"
-        retval += "RECEPTOR_ATOMS=`sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep`\n"
-        retval += "FLEXIBLE_AMIDES=`sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep`\n"
+        #  A hand-edited deck may repeat a key. The last one wins, as it does
+        #  in the editor's own reader and for Vina's box keys; without the
+        #  tail the variable would hold every line at once (#1446).
+        retval += "LIGAND_ATOMS=`sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep | tail -n 1`\n"
+        retval += "RECEPTOR_ATOMS=`sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep | tail -n 1`\n"
+        retval += "FLEXIBLE_AMIDES=`sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep | tail -n 1`\n"
         retval += 'flexopt=\n'
         retval += 'if [ "$FLEXIBLE_AMIDES" = 1 ]; then flexopt=--flexible-amides; fi\n'
 
@@ -2435,7 +2490,10 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
 Fix these entries (line numbers count within the entry) in the config file that defines them, one of those listed below; see GETTING_STARTED.md, "Job scripts are POSIX sh".  ecce-csh2sh --check (--user or --siteconfig) lists them with the file and line, and ecce-csh2sh --convert rewrites what can be rewritten:
 """+''.join(self.errors)+'Config files read: '+', '.join(self.files)+'\n')
         write(self.v['submitFile'],self.addModulePrologue(read(self.v['submitFile'])))
-        subprocess.run(('chmod 744 '+self.v['submitFile']).encode('latin-1'), shell=True, stdout=subprocess.PIPE)
+        if os.name == 'nt':
+            os.chmod(self.v['submitFile'].encode('latin-1'), 0o744)
+        else:
+            subprocess.run(('chmod 744 '+self.v['submitFile']).encode('latin-1'), shell=True, stdout=subprocess.PIPE)
 
     def emit(self, text):
         self.output.write(text.encode('latin-1'))

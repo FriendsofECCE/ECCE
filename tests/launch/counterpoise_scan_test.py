@@ -120,7 +120,7 @@ def main():
         frames = re.findall(r'^begin scan_geometry\b.*?^end scan_geometry\n', text, re.S | re.M)
         assert tables and len(frames) == 3, text[-3000:]
         def parsed(block):
-            return scan.parsed(subprocess.run(['perl', str(REPO / 'scripts/parsers/ecceqm.parse')],
+            return scan.parsed(subprocess.run([sys.executable, str(REPO / 'scripts/parsers/ecceqm.parse')],
                                input=block, capture_output=True, text=True, check=True).stdout)
         table = parsed(tables[-1])
         coord = [float(v) for v in table['SCANCOORD'][0]['values'][0].split()]

@@ -47,7 +47,7 @@ use JSON::PP;
 print encode_json([\@atomicSymbol, \@atomicName, \%symbol_to_name,
                    \%name_to_symbol, \%symbol_to_number, \%number_to_symbol]);
 '''
-    proc = subprocess.run(["perl", "-e", program, str(SCRIPTS / "pertab.pl")],
+    proc = subprocess.run(["perl", "-e", program, str(Path(__file__).resolve().parent / "perl" / "pertab.pl")],
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     expected = json.loads(proc.stdout.decode("utf-8"))
     actual = [pt.atomicSymbol, pt.atomicName, pt.symbol_to_name,

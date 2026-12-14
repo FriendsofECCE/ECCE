@@ -159,7 +159,7 @@ def run(scripts, interpreter, artifacts):
                     path = SCRIPTS / script
                 language = interpreter if script in NAMES else None
                 if language is None:
-                    language = sys.executable if path.read_bytes().startswith(b"#!/usr/bin/env python3") else "perl"
+                    language = sys.executable
                 proc = subprocess.run([language, str(path), ".", run_type, "SCF", "HF", "0"],
                                       input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                       cwd=work, timeout=30)

@@ -45,7 +45,7 @@ def launchpp(folder, deck, params):
     with open(os.path.join(folder, "postParams"), "w") as f:
         f.write("inputFile: %s\n" % os.path.basename(deck))
         f.write("".join("%s: %s\n" % kv for kv in params.items()))
-    subprocess.run(["perl", os.path.join(PARSERS, "qe.launchpp"), "-p", "postParams"],
+    subprocess.run([sys.executable, os.path.join(PARSERS, "qe.launchpp"), "-p", "postParams"],
                    cwd=folder, check=True)
     return open(deck).read()
 

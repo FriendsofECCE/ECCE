@@ -79,7 +79,7 @@ def run(sacctState, endTime="", grow=False):
                  "echo ZZZZ-last-part >> %s" % (out, out)])
         try:
             mon = subprocess.run(
-                ["perl", MONITOR, "-configFile", "eccejobmonitor.conf",
+                [sys.executable, MONITOR, "-configFile", "eccejobmonitor.conf",
                  "-jobId", "48236722", "-bookmark", "0", "-progress", "1"],
                 cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, timeout=120)
@@ -95,9 +95,6 @@ def run(sacctState, endTime="", grow=False):
 
 
 def main():
-    if not shutil.which("perl"):
-        print("SKIP: needs perl")
-        return 77
     failures = []
 
     def check(ok, what):

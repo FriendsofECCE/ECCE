@@ -44,6 +44,21 @@ Download from the [releases page](https://github.com/FriendsofECCE/ECCE/releases
 Then start `ecce` (on macOS and Windows: ECCE in Applications or the
 Start menu). Details for each system: [Installing ECCE](docs/INSTALLING.md).
 
+### Install with apt (Debian 13, Ubuntu 24.04)
+
+A signed apt repository holds the latest release, so `apt upgrade` updates ECCE.
+Set it up once (Debian 13 shown; for Ubuntu 24.04 use `noble` instead of `trixie`):
+
+```
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL -o /etc/apt/keyrings/ecce.asc https://github.com/FriendsofECCE/apt/releases/download/trixie/ecce.asc
+echo 'deb [signed-by=/etc/apt/keyrings/ecce.asc] https://github.com/FriendsofECCE/apt/releases/download/trixie ./' | sudo tee /etc/apt/sources.list.d/ecce.list
+sudo apt update && sudo apt install ecce-client   # and/or ecce-server
+```
+
+Key fingerprint `B9B40271567E5725AF99E3A17A53973904214C3E`. Only the latest
+release is kept there; see [FriendsofECCE/apt](https://github.com/FriendsofECCE/apt).
+
 ## Coming in 9.6.2
 
 On main, not in a package yet: nothing since 9.6.1.

@@ -355,7 +355,7 @@ def main():
             buildtree.missing("%s is not built in %s" % (exe, build))
     if not os.access(buildtree.exe(qmExe), os.X_OK):
         buildtree.missing("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
-    for tool in ("mosquitto", "perl"):
+    for tool in ("mosquitto",):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             launch.skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):

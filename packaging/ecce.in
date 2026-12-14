@@ -374,7 +374,7 @@ bug_finish() {
     if command -v timeout >/dev/null 2>&1; then
       timeout 300 "$diag" -o "$ECCE_BUG_DIR"
     else  # macOS has no timeout(1)
-      perl -e 'alarm 300; exec @ARGV' "$diag" -o "$ECCE_BUG_DIR"
+      python3 -c 'import os, signal, sys; signal.alarm(300); os.execvp(sys.argv[1], sys.argv[1:])' "$diag" -o "$ECCE_BUG_DIR"
     fi > "$ECCE_BUG_DIR/diagnose-stdout.txt" 2>&1
   else
     echo "ecce-diagnose not found" > "$ECCE_BUG_DIR/diagnose-stdout.txt"
@@ -402,7 +402,15 @@ start_child() {
   if command -v setsid >/dev/null 2>&1; then
     setsid ecce-gateway "${passthrough[@]}" >> "$session_log" 2>&1 < /dev/null &
   else
-    perl -e 'use POSIX qw(setsid); setsid(); exec @ARGV or exit 127' ecce-gateway "${passthrough[@]}" >> "$session_log" 2>&1 < /dev/null &
+    python3 -c 'import os, sys
+try:
+    os.setsid()
+except OSError:
+    pass
+try:
+    os.execvp(sys.argv[1], sys.argv[1:])
+except OSError:
+    os._exit(127)' ecce-gateway "${passthrough[@]}" >> "$session_log" 2>&1 < /dev/null &
   fi
   child=$!
   # Shown from byte $1 on, so a second start does not repeat the first's output.

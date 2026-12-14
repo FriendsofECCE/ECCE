@@ -30,7 +30,7 @@ def blocks(out, name):
 
 
 def parse_block(text):
-    return subprocess.run(["perl", PARSE], input=text, capture_output=True, text=True).stdout
+    return subprocess.run([sys.executable, PARSE], input=text, capture_output=True, text=True).stdout
 
 
 def interp(xs, ys, x):

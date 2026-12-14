@@ -171,8 +171,8 @@ def main():
     if not os.path.exists(os.path.join(apps.WRAPPERS, "ecce-organizer")):
         print("SKIP: no ecce-organizer under %s" % apps.WRAPPERS)
         return SKIP
-    if not shutil.which("Xvfb") or not shutil.which("perl"):
-        print("SKIP: no Xvfb or perl")
+    if not shutil.which("Xvfb"):
+        print("SKIP: no Xvfb")
         return SKIP
     try:
         settings = isolate.apply(apps.INSTALL)

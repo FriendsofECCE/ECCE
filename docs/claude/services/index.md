@@ -150,3 +150,5 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Waiting for an offload job: pgrep matches itself, and a lost ssh used to kill the run](offload-waiting-and-lost-connections.md) — wait by running the wrapper in the background; a dropped connection is now followed, not cancelled
 - [Never run cpack on an offload build tree](never-cpack-an-offload-build-tree.md) — the `bi/` tree bakes `$BLD/install-bin` into the deb; always check for `/home` paths
 - [A test given a build tree must fail, not skip, when a build product is missing (#1368)](test-given-a-build-tree-fails-not-skips.md) — use `tests/buildtree.py`; skips only on a hand run without `build-cmake`
+- [Help pages are always opened from the client's own install](help-is-served-from-the-clients-own-install.md) — every mode, central server included; no help CGIs, no `ECCE_HELP`
+- [The job monitor and IRC helper run on python3 3.6+ or Perl](the-job-monitor-runs-on-python3-or-perl.md) — both shipped; chosen on the compute host; the parity test is release-critical

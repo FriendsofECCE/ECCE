@@ -7,7 +7,7 @@ make sure it does not crash on construction.
     ./run_tests.py            everything
     ./run_tests.py -v         every finding, not just the failures
 
-Needs python3 and perl.  The dialog check additionally needs a
+Needs python3.  The dialog check additionally needs a
 `build-cmake` tree, g++, wx-config and Xvfb, and SKIPs cleanly without
 them.
 
