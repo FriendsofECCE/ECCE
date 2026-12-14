@@ -2928,6 +2928,8 @@ set_tests_properties(covalentradii PROPERTIES
 add_executable(openbonds_test tests/openbonds/openbonds_test.C)
 target_link_libraries(openbonds_test PRIVATE eccetdat ecceutil)
 add_test(NAME openbonds COMMAND openbonds_test)
+set_tests_properties(openbonds PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 
 # tests/vibanalysis -- mode symmetry and description (#367): real code output
 # through the real parsers, against textbook assignments.
