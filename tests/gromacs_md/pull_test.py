@@ -7,12 +7,16 @@ real md.gmxtask, then a two-chain system (the 1L2Y fixture twice, chain B
 gromacs.launchpp and the job script gensub writes.  gmx is the oracle:
 
   * the .mdp has the pull keys grompp 2025 reads, with the values set;
-  * pullx.xvg's coordinate rises by rate*time, measured on gmx's own output
-    and again on the joined ecce-parse-pull.txt that gromacs.pull parses;
+  * the spring's reference, pullx + pullf/k, moves at exactly the rate set
+    with the k set (the COM distance alone lags it by a drag that a short run
+    cannot average out);
   * the force is non-zero, and the properties carry as many values as
     pullx.xvg has frames.
 
-    tests/gromacs_md/pull_test.py [-v]
+    tests/gromacs_md/pull_test.py [-v] [--rate R]
+
+--rate gives ECCE another rate while the checks still expect 0.03 nm/ps:
+the run must then FAIL (a check of the check).
 
 Exit status 77 (CTest SKIP) without gmx.
 """
@@ -70,6 +74,26 @@ def xvg(path):
             if l.strip() and l[0] not in "#@"]
 
 
+def quanta(path):
+    """Per value, one unit in the last digit gmx printed (%g varies it)."""
+    def q(v):
+        m, _, e = v.lower().partition("e")
+        return 10.0 ** ((int(e) if e else 0) - len(m.partition(".")[2]))
+    return [[q(v) for v in l.split()] for l in open(path)
+            if l.strip() and l[0] not in "#@"]
+
+
+def fit(t, y):
+    """Least-squares line: slope, intercept, residuals, and the weights
+    (t - mean t) / Sxx with which each y enters the slope."""
+    mt, my = sum(t) / len(t), sum(y) / len(y)
+    sxx = sum((a - mt) ** 2 for a in t)
+    w = [(a - mt) / sxx for a in t]
+    b = sum(wi * c for wi, c in zip(w, y))
+    a0 = my - b * mt
+    return b, a0, [c - a0 - b * a for a, c in zip(t, y)], w
+
+
 def mdp_checks():
     rc, out = mdp_of(pull_tags(PullGroup1="Chain_A", PullGroup2="Chain_B",
                                PullRate=RATE, PullK=K))
@@ -103,6 +127,7 @@ def mdp_checks():
 
 def main():
     rt.verbose = "-v" in sys.argv
+    rate = float(sys.argv[sys.argv.index("--rate") + 1]) if "--rate" in sys.argv else RATE
     gmx = rt.find_gmx()
     if gmx is None:
         print("SKIP: gmx is not installed")
@@ -136,7 +161,7 @@ def main():
                       os.path.join(prep, "ion.gro"), nprocs=8, topology=top, extras=extras)
         if em is None:
             return 1
-        inter = (pull_tags(PullGroup1="Chain_A", PullGroup2="Chain_B", PullRate=RATE,
+        inter = (pull_tags(PullGroup1="Chain_A", PullGroup2="Chain_B", PullRate=rate,
                            PullK=K) + tag("GmxPosres", 1) + tag("GmxPosresName", "POSRES_A")
                  + tag("GmxExtraMdp", "gen-seed = 42"))
         res = rt.stage(gmx, home, tmp, "pull", "ecceMdDynamics",
@@ -151,15 +176,37 @@ def main():
         x = [r[1] for r in px]
         f = [r[1] for r in pf]
         x_all = x
-        # the second half: the first is the spring and the solvent settling
-        t, x = t[len(t) // 2:], x[len(x) // 2:]
-        mt, mx = sum(t) / len(t), sum(x) / len(x)
-        slope = (sum((a - mt) * (b - mx) for a, b in zip(t, x))
-                 / sum((a - mt) ** 2 for a in t))
-        print("  distance %.4f -> %.4f nm over the last %.2f ps: slope %.4f nm/ps; force %.1f .. %.1f"
-              % (x[0], x[-1], t[-1] - t[0], slope, min(f), max(f)))
-        check(abs(slope - RATE) < 0.35 * RATE,
-              "the COM distance rises at about the rate (%.4f vs %.3f nm/ps)" % (slope, RATE))
+        span = t[-1] - t[0]
+
+        # With pullf = -k (x - ref), ref = x + f/k is where gmx put the spring's
+        # end: start + rate*t exactly, up to the digits printed.  The COM
+        # distance x lags ref by the drag over k and wanders by sqrt(kT/k) =
+        # 0.02 nm, as much as the rate adds in a ps or two: the rate is checked
+        # on ref, which also catches a wrong k (ref is then not a line).
+        qx, qf = quanta(os.path.join(d, "pullx.xvg")), quanta(os.path.join(d, "pullf.xvg"))
+        ref = [a + b / K for a, b in zip(x, f)]
+        eps = [a[1] / 2 + b[1] / 2 / K + RATE * a[0] / 2 + 1e-7 * abs(r)
+               for a, b, r in zip(qx, qf, ref)]
+        rslope, rstart, rres, w = fit(t, ref)
+        # rounding of at most eps_i moves a fitted slope by at most sum |w_i| eps_i
+        rtol = sum(abs(wi) * e for wi, e in zip(w, eps))
+        print("  reference x + f/k: slope %.5f nm/ps (bound %.5f), start %.4f nm, "
+              "largest residual %.2g nm (rounding %.2g)"
+              % (rslope, rtol, rstart, max(abs(r) for r in rres), max(eps)))
+        check(abs(rslope - RATE) <= rtol,
+              "the spring's reference moves at the rate set (%.5f vs %.3f nm/ps, bound %.5f)"
+              % (rslope, RATE, rtol))
+        # with a k other than the one set, f/k' - f/k is tens of times eps
+        check(max(abs(r) for r in rres) <= 4 * max(eps),
+              "x + f/k is a straight line: the spring constant is %g" % K)
+        check(abs(rstart - x[0]) <= 4 * max(eps), "the reference starts at the first distance")
+
+        # Not checked: the COM distance's own slope, rate - (df/dt)/k.  Over a
+        # few ps the drag on a chain in water swings by hundreds of kJ/mol/nm,
+        # so that slope ranges from near 0 to above the rate between runs.
+        slope = fit(t, x)[0]
+        print("  distance %.4f -> %.4f nm over %.2f ps: slope %.4f nm/ps; force %.1f .. %.1f"
+              % (x[0], x[-1], span, slope, min(f), max(f)))
         check(max(abs(v) for v in f) > 1.0, "the pull force is not zero")
 
         # the joined file and the parser

@@ -185,6 +185,14 @@ void SGContainerManager::loadAtomColors()
 
 
 
+void SGContainerManager::updatePolyhedra()
+{
+  for (int i = 0; i < getNumChildren(); i++)
+    ((SGContainer*) getChild(i))->updatePolyhedra();
+}
+
+
+
 void SGContainerManager::loadAtomRadii()
 {
   int numChildren = getNumChildren();
@@ -251,6 +259,8 @@ void SGContainerManager::loadAtomColors(SGContainer* sg)
       cmd->getParameter("blue")->setDouble(b);
       cmd->execute();
    }
+   // Polyhedra take the element colour when they are built.
+   sg->updatePolyhedra();
 }
 
 

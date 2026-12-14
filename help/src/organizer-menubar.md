@@ -397,7 +397,7 @@ greyed out.
   Quantum ESPRESSO, CP2K, GROMACS and others) still open those
   details in a window, and the area says so. **Small**: one
   tool per tab, each the full width of the window, for small screens and X
-  forwarding. **Wide**: every tool in a window of its own, as
+  forwarding. **Windowed**: every tool in a window of its own, as
   in earlier versions, for large or several monitors. **Custom** is shown
   once the table below has been changed.
 - **Window menu**: with tools as tabs, every tab's menu bar has a **Window**
@@ -440,7 +440,7 @@ greyed out.
   tools keep their dots.
 
 A change applies to tools opened afterwards. The tab strip is made when the
-Organizer starts: after changing from Wide to a layout with tabs, start
+Organizer starts: after changing from Windowed to a layout with tabs, start
 ECCE again. Right-click on a tool's tab: **Open in Window** moves it into a
 window this time; **Always open in a window** does that and sets its row
 to Window (the layout becomes Custom). **Window > Move to Tabs** in the

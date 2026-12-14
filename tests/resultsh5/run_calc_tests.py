@@ -172,12 +172,12 @@ def main():
         for block, nb, xyz, nel in (
                 ("cro_mo_block.txt", "cro.nb", "cro.xyz", "32"),
                 ("hf_qz_mo_block.txt", "hf_qz.nb", "hf_qz.xyz", "10")):
-            perl = subprocess.run(
-                ["perl", os.path.join(ROOT, "scripts", "parsers", "orca.mo"),
+            parsed_run = subprocess.run(
+                [sys.executable, os.path.join(ROOT, "scripts", "parsers", "orca.mo"),
                  "MO", "Energy", "SCF", "RHF"],
                 stdin=open(os.path.join(FLATTEN, block)), capture_output=True, text=True)
             parsed = os.path.join(tmp, block + ".parsed")
-            open(parsed, "w").write(perl.stdout)
+            open(parsed, "w").write(parsed_run.stdout)
             rc |= run([exe, "orca", parsed, os.path.join(FLATTEN, nb),
                        os.path.join(FLATTEN, xyz), nel], env)
 

@@ -84,6 +84,9 @@ struct Result {
   std::string saltBridgeNote;    ///< why NotJudged
   double saltBridgeMin = -1;     ///< shortest charged ligand atom to opposite receptor atom, A; -1 none
   std::string unjudgedResidues;  ///< "HEM401, ..." when Judged but some rows were not
+  /// Why not one residue could be named: the structure carries no residue information
+  /// at all (#1414).  Empty when it does, and "no contact" then means what it says.
+  std::string residueNote;
 };
 
 constexpr double kSaltBridgeDistance = 4.0;  ///< charged receptor atom to opposite ligand atom, Angstrom
@@ -98,6 +101,12 @@ std::string saltBridgeLegend(const Result& r);
 const char* hydrogensWord(const Result& r);
 /// Legend text: says when a marked bond rests on hydrogens added here, not observed.
 std::string hydrogenLegend(const Result& r);
+
+/// The same two caveats in a few words, for a labelled line in a narrow panel; the
+/// sentence above belongs in that line's tooltip (#1417).  Empty when there is no
+/// caveat to make.
+std::string hydrogenShort(const Result& r);
+std::string saltBridgeShort(const Result& r);
 
 /// elements/xyz: every atom of a pose (3 doubles each); residueOf: per atom an index
 /// into residues or -1; ligand: atom indices.  Waters, ions and additives (LigandSelect::
@@ -121,6 +130,16 @@ Result ligandContactsAddingH(const std::vector<int>& elements, const std::vector
 
 struct Box { bool valid = false; double centre[3] = {0, 0, 0}, size[3] = {0, 0, 0}; };
 
+/// A box holding fewer non-ligand atoms than this is not on a binding site: Vina
+/// searches open space and still returns ordinary-looking poses (#1296, #1423).
+/// scripts/parsers/vina.launchpp keeps the same number for the launch-time check.
+const int kMinReceptorAtoms = 10;
+
+/// Non-ligand atoms of the structure inside the box.  xyz: 3 doubles per atom;
+/// ligand: atom indices.  0 when the box is not valid.
+int receptorAtomsInBox(const Box& box, const std::vector<double>& xyz,
+                       const std::vector<int>& ligand);
+
 struct Reference {
   bool ok = false;
   std::string why;               ///< the reason when !ok
@@ -133,7 +152,8 @@ struct Reference {
 Reference inputReference(const Box& box, const std::vector<int>& inputElements,
                          const std::vector<double>& inputXyz,
                          const std::vector<int>& poseElements,
-                         const std::vector<int>& ligand, int minReceptor = 10);
+                         const std::vector<int>& ligand,
+                         int minReceptor = kMinReceptorAtoms);
 
 /// Heavy-atom RMSD of the pose's ligand against the input, in place: NO fit.  Index order
 /// as docked, no symmetry correction.

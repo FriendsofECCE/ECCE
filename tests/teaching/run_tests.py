@@ -269,7 +269,7 @@ def main():
         chosen.insert(0, [c for c in C.CASES if c.name == "he"][0])
 
     build = os.path.abspath(args.build)
-    harness.prerequisites(build, ("nwchem", "perl"))
+    harness.prerequisites(build, ("nwchem",))
     modes = ["run"]
 
     say("generating %d input decks with ai.nwchem" % len(chosen))

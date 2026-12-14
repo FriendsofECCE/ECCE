@@ -190,7 +190,10 @@ private:
 
   // The Operations
         bool validateCalculation(void);
-        bool validateRemotePerl(void);
+        bool validateRemoteInterpreter(void);
+        // Warns (never blocks) when the code's registered program is not
+        // there on the machine, or none is registered at all (#1422).
+        bool validateCodeProgram(void);
         bool generateJobSubmissionFile(void);
         void recordSubmitAccount(void);
         bool validateRemoteDir(void);

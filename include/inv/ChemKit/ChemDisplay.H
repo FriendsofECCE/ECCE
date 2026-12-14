@@ -326,6 +326,9 @@ class CHEMKIT_DLL_API ChemDisplay : public SoNonIndexedShape {
     // Font data
     ChemBitmapFontCache *normalFont;
     ChemBitmapFontCache *highlightFont;
+    // Residue labels use their own smaller face; sharing normalFont with
+    // the atom labels would rebuild the glyph cache on every frame.
+    ChemBitmapFontCache *residueFont;
 
     // Current rotation and line of sight as calculated in
     // calculateHemisphereRotation.  currentRotation is used to keep
@@ -2072,6 +2075,8 @@ private:
 		void computeAtomLabelsCulling(SoGLRenderAction *action);
 		void computeBondLabelsCulling(SoGLRenderAction *action);
 		void computeResidueLabelsCulling(SoGLRenderAction *action);
+		SbBool getResidueFont(SoGLRenderAction *action, SoState *state,
+		                      ChemDisplayParam *cdp);
 
 		// residue individual culling
 		// ribbon culling

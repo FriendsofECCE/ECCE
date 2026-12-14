@@ -483,6 +483,10 @@ string SymmetryOps::find(Fragment& frag, double threshold)
 
 
 
+// The helpers read their input list-directed (no field width) and write
+// e24.14, and their output replaces the fragment's atoms: coordinates and
+// cell go out with %.17G so the round trip keeps every digit (#1412).
+
 /**
  * Method to dump atom coordinates to temporary input file.
  * Ghost atoms are not dumped.
@@ -515,7 +519,7 @@ SFile SymmetryOps::dumpGetFragCoordinates(const Fragment& frag, int nGhosts,
          aref = frag.atomRef(it);
          const double *coords = aref->coordinates();
          if ( aref->atomicSymbol() != "X" ) {
-            fprintf(fp, "%-16s\n%d %G %G %G\n",
+            fprintf(fp, "%-16s\n%d %.17G %.17G %.17G\n",
                  (char*)aref->atomicSymbol().c_str(),
                  aref->atomicNumber(),
                  coords[0], coords[1], coords[2]);
@@ -555,14 +559,14 @@ SFile SymmetryOps::dumpLatticeFrag(Fragment& frag, int nGhosts,
       fprintf(fp, "%d\n%G\n%-8s\n", ncenter - nGhosts, threshold, group.c_str());
       double A, B, C, alpha, beta, gamma;
       lattice->getLattice(A,B,C,alpha,beta,gamma);
-      fprintf(fp, "%G %G %G %G %G %G\n",A,B,C,alpha,beta,gamma);
+      fprintf(fp, "%.17G %.17G %.17G %.17G %.17G %.17G\n",A,B,C,alpha,beta,gamma);
 
       for (int it=0; it<ncenter; it++) {
          aref = frag.atomRef(it);
          const double *crd = aref->coordinates();
 
          if ( aref->atomicSymbol() != "X" ) {
-            fprintf(fp, "%-16s\n%d %G %G %G\n",
+            fprintf(fp, "%-16s\n%d %.17G %.17G %.17G\n",
                   (char*)aref->atomicSymbol().c_str(),
                   aref->atomicNumber(), crd[0], crd[1], crd[2]);
          }
@@ -610,7 +614,7 @@ SFile SymmetryOps::dumpCoordinates(const Fragment& frag, int nGhosts,
          aref = frag.atomRef(it);
          const double *coords = aref->coordinates();
          if ( aref->atomicSymbol() != "X" ) {
-            fprintf(fp, "%G %G %G\n",coords[0], coords[1], coords[2]);
+            fprintf(fp, "%.17G %.17G %.17G\n",coords[0], coords[1], coords[2]);
          }
       }
       fclose(fp);
@@ -657,7 +661,7 @@ SFile SymmetryOps::dumpCoordinates(const Fragment& frag, int nGhosts,
          aref = frag.atomRef(it);
          const double *coords = aref->coordinates();
          if ( aref->atomicSymbol() != "X" ) {
-            fprintf(fp, "%-16s\n%d %G %G %G\n",
+            fprintf(fp, "%-16s\n%d %.17G %.17G %.17G\n",
                  (char*)aref->atomicSymbol().c_str(),
                  aref->atomicNumber(),
                  coords[0], coords[1], coords[2]);

@@ -26,6 +26,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+
+import buildtree  # noqa: E402
 PK = os.path.join(REPO, "packaging")
 START = os.path.join(PK, "dataserver", "ecce-dataserver-start")
 PUBLISH = os.path.join(PK, "dataserver", "ecce-site-publish")
@@ -138,6 +141,11 @@ def free_port():
 def apache(tmp, build):
     """The real Apache of ecce-dataserver-start, with one account."""
     flock = os.path.join(build, "ecce-flock")
+    #  ecce-flock is built only where CMake has if(NOT WIN32); elsewhere the
+    #  login checks below cannot run, which is the platform, not the build.
+    if not os.path.exists(flock) and buildtree.given() and not buildtree.WINDOWS:
+        check(False, "%s is built" % flock)
+        return
     have = any(shutil.which(c) or os.path.exists("/usr/sbin/" + c)
                for c in ("apache2", "httpd"))
     if not (have and shutil.which("curl") and (shutil.which("htpasswd") or
@@ -225,8 +233,9 @@ def apache(tmp, build):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    buildtree.add_argument(ap)
     args = ap.parse_args()
+    args.build = buildtree.find(args.build)
     if not shutil.which("bash"):
         print("SKIP  needs bash")
         return 77

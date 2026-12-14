@@ -12,6 +12,15 @@ data/client/examples/<set>/[<topic>/]<example>/stored/<calc>/ with a `stamp` nam
 the output it came from (StoredCalcCopy::stampOf).  Run it when an example
 or a parser changes; tests/apps/examples_preparsed_test.py fails when a stored
 copy no longer agrees with a parse.
+
+It may regenerate only the sets whose stored copy IS a parse of the output:
+every set except Docking.  A Docking example's stored/ is a copy of a real
+launched run (Inputs/vina.vinain, Inputs/vina.vinafrag, Outputs/vina.vinaout
+and launch metadata in .ecce-meta); a parse would replace the run with an
+import and delete those files.  The tool exits 1 before touching anything
+when such a set is named, and skips it with a warning in a run over all
+sets.  Regenerate those by launching the calculation through ECCE and
+storing the result (#1393).
 """
 import gzip
 import os
@@ -140,12 +149,62 @@ def stamp(path):
     return "1 %x %d" % (h, len(data))
 
 
+def runArms(setId):
+    """Examples whose stored copy is a launched run, not a parse: it carries
+    Inputs/ or a non-zero launch_nodes (a parse has neither), and the generic
+    copy below would delete them."""
+    found = []
+    for example in examplesOf(setId):
+        stored = os.path.join(EXAMPLES, setId, example, "stored")
+        for dirpath, dirs, files in os.walk(stored):
+            meta = os.path.join(dirpath, ".ecce-meta")
+            launched = False
+            if os.path.exists(meta):
+                with open(meta, errors="replace") as fh:
+                    for line in fh:
+                        f = line.rstrip("\n").split("\t")
+                        #  Latch: one launched resource makes the copy a run,
+                        #  whatever a later line says.  The value is the third
+                        #  field, never the last -- a two-field line would
+                        #  otherwise read the key itself as the value.
+                        if len(f) >= 3 and f[1].endswith(":launch_nodes") \
+                                and f[2].strip() not in ("", "0"):
+                            launched = True
+            if os.path.basename(dirpath) == "Inputs" or launched:
+                found.append(example)
+                break
+    return found
+
+
 def main():
     SETS = setsOnDisk()
     # PREPARSE_SETS: for runners that cannot pass arguments (run-offload apptest)
-    sets = sys.argv[1:] or os.environ.get("PREPARSE_SETS", "").split() or sorted(SETS)
+    named = sys.argv[1:] or os.environ.get("PREPARSE_SETS", "").split()
+    #  A named set may arrive with the trailing slash shell completion adds;
+    #  without this it misses SETS and walks past the refusal below.
+    named = [n.rstrip("/") for n in named]
+    sets = named or sorted(SETS)
     arm = os.path.join(ROOT, "tests", "apps", "examples_arm.py")
     env = dict(os.environ, ECCE_NO_PREPARSED="1")
+    refused = False
+    #  Iterate a copy: the loop drops skipped sets from `sets` itself, and
+    #  removing from the list being walked would step over the next entry --
+    #  which here would mean failing to check a set and then destroying it.
+    for setId in list(sets):
+        runs = runArms(setId) if setId in SETS else []
+        if runs:
+            print("preparse.py: refusing set %r: the stored copy of %s is a "
+                  "launched run (Inputs/ or launch metadata), which a parse "
+                  "would overwrite.  Regenerate it by launching through ECCE "
+                  "(see #1393)." % (setId, ", ".join(runs)), file=sys.stderr)
+            if setId in named:
+                refused = True
+            else:
+                print("preparse.py: skipping %r (not named)" % setId,
+                      file=sys.stderr)
+                sets.remove(setId)
+    if refused:
+        return 1
     for setId in sets:
         outputs = examplesOf(setId)
         cache = os.path.expanduser("~/.cache")

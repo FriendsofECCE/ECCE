@@ -3,7 +3,7 @@ type: molecule
 num_atoms: 1
 atom_info: symbol cart
 atom_list: 
-Be 0.00000 0.00000 0.00000
+Be 0.0000000000 0.0000000000 0.0000000000
 attr_list:
  0.000000   1   0   0   0
 atom_type_list:

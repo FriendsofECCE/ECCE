@@ -3,7 +3,9 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
 
+#include "dock/DockSplit.H"
 #include "tdat/DockFragmentIO.H"
 #include "tdat/DockSetup.H"
 #include "tdat/Fragment.H"
@@ -39,6 +41,53 @@ int main(int argc, char **argv)
         "ligand part names the derived net charge -1: " + line);
   check(DockSetup::summaryLine("a", 0, "b", 0) == "Receptor none chosen - Ligand none chosen",
         "empty pickers");
+
+  //  The receptor is a crystal structure: waters still in it, no hydrogens
+  //  anywhere, and nothing in ECCE changes either (#1442).
+  const std::string prep = DockSetup::preparationNote(rec, &lig);
+  std::cout << prep << "\n";
+  check(prep.find("crystal water") != std::string::npos &&
+        prep.find("delete the solvent first") != std::string::npos,
+        "the preparation note counts the waters and gives the order: " + prep);
+  check(prep.find("The receptor has no hydrogens") != std::string::npos,
+        "the preparation note says the receptor has no hydrogens: " + prep);
+  //  Nothing to say about a ligand that has its hydrogens and no solvent:
+  //  a note that appears anyway would be noise on every calculation.
+  check(DockSetup::preparationNote(lig, 0).empty(),
+        "a prepared structure gets no note");
+
+  //  One structure holding both, judged per side: a ligand with its hydrogens
+  //  must not speak for a receptor that has none (#1442).
+  {
+    int f0 = 0, c0 = 0;
+    Fragment *mix = DockSetup::combine(rec, lig, f0, c0);
+    std::vector<int> ligAtoms;
+    for (int i = f0; i < f0 + c0; i++) ligAtoms.push_back(i);
+    const std::string both = DockSetup::preparationNote(*mix, ligAtoms);
+    check(both.find("The receptor has no hydrogens") != std::string::npos &&
+          both.find("crystal water") != std::string::npos,
+          "the combined structure is still judged per side: " + both);
+    delete mix;
+  }
+
+  //  A copy that may be removed has to be a molecule of its own.  Matching
+  //  by residue name and atom count alone offered an N-linked NAG -- bonded
+  //  into the protein -- as "another copy" of a free NAG, and removing it
+  //  would have cut the glycan off the receptor (#1444).
+  {
+    std::vector<DockSplitAtom> atoms;
+    std::string err;
+    check(DockSplit::readPdb(d + "glycan-copies.pdb", atoms, err),
+          "the glycan fixture reads: " + err);
+    std::vector<int> comp;
+    const int n = DockSplit::components(atoms, comp);
+    check(n == 2, "the fixture is two molecules, not " + std::to_string(n));
+    //  Atoms 5-8 are the attached NAG, 9-12 the free one (1-based above).
+    check(comp.size() == 12 && comp[0] == comp[4],
+          "the attached NAG belongs to the protein's molecule");
+    check(comp.size() == 12 && comp[8] != comp[0],
+          "the free NAG is a molecule of its own");
+  }
 
   int first = 0, count = 0;
   Fragment *both = DockSetup::combine(rec, lig, first, count);

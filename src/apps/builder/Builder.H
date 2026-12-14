@@ -123,6 +123,22 @@ public:
   bool ProcessDockResult(wxAuiPaneInfo& target,
                          const wxAuiPaneInfo& newPos) override;
 
+  //  A floating panel docks without Ctrl only on the right; on the top,
+  //  left and bottom it only moves, and docks there with Ctrl held (#1215).
+  //  wxAUI itself never docks while Ctrl is down, hence this override.
+  bool CanDockPanel(const wxAuiPaneInfo& p) override
+  {
+    return p.IsToolbar() ? wxAuiManager::CanDockPanel(p)
+                         : !wxGetKeyState(WXK_ALT);
+  }
+  //  The preview is hidden where the drop would not dock.
+  void ShowHint(const wxRect& rect) override;
+
+  //  Test hook: the drop of floating pane <name> on side <dir> (a
+  //  wxAUI_DOCK_*) with Ctrl <ctrl>, as a mouse drop would leave it.
+  //  Returns true when the pane docked.
+  bool simulateDrop(const wxString& name, int dir, bool ctrl);
+
   static void keepIndexOnTop(wxAuiManager& mgr);
 
   void setFloatParent(wxWindow *w) { p_floatParent = w; }
@@ -145,6 +161,10 @@ public:
 
 private:
   wxWindow *p_floatParent = 0;
+  int p_ctrlOverride = -1;   // simulated Ctrl state in the test hook
+  bool ctrlHeld() const
+  { return p_ctrlOverride >= 0 ? p_ctrlOverride != 0 : wxGetKeyState(WXK_CONTROL); }
+  int dragSideAtMouse();
 };
 
 class Builder: public BuilderGUI,
@@ -741,6 +761,10 @@ class Builder: public BuilderGUI,
       bool traceFrame(int index);
       void createDisplayPanel();
       void showDisplayPanel();
+      // Coordination polyhedra (#1432), BuilderDisplayHooks.C.
+      void refreshSelectionPolyhedra();
+      void polyhedraSettingsChanged(bool clearUnread);
+      void applyPolyhedraTransparency();
       bool displayCommand(SceneScript& s, const vector<string>& w,
                           const string& outdir);
       bool shotHookCommand(SceneScript& s, const vector<string>& w,
@@ -752,6 +776,9 @@ class Builder: public BuilderGUI,
                              const string& outdir);
       bool selectOverlayCommand(SceneScript& s, const vector<string>& w);
       bool selectOverlay(const vector<string>& w, string& err);
+      //  Script atom numbers (from 1) in w[first..], as 0-based indices.
+      bool scriptAtoms(const vector<string>& w, size_t first,
+                       vector<int>& atoms);
       string selectionDetailText();
       bool atomNumbersCommand(SceneScript& s, const vector<string>& w);
       bool clipCommand(SceneScript& s, const vector<string>& w,
@@ -771,15 +798,20 @@ class Builder: public BuilderGUI,
         double margin = 5, centre[3] = {0, 0, 0}, size[3] = {0, 0, 0};
       };
       /// The box from Builder selection; "" or why not.  margin < 0: the
-      /// calculation's ES.Runtype.Vina.BoxMargin.
-      string vinaBoxFromSelection(double margin);
+      /// calculation's ES.Runtype.Vina.BoxMargin.  receptorInBox, when given,
+      /// takes the non-ligand atom count of the box placed, -1 if unknown.
+      string vinaBoxFromSelection(double margin, int *receptorInBox = 0);
+      /// Non-ligand atoms of the structure shown inside the box, or -1 when the
+      /// receptor/ligand split fails (#1423).  ligandAtoms: the stored list.
+      int vinaReceptorAtomsInBox(const VinaBox& box, const string& ligandAtoms);
       /// A structure was added at atoms [first, n) of a Vina calculation.
       void vinaPlaceAddedLigand(int first);
       /// Select the stored Ligand atoms of a docking calculation, as on opening it.
       void vinaSelectStoredLigand();
       /// The box around pocket n (1 = best) of the detector; "" or why not.
       /// `what` names the pocket used.
-      string vinaBoxFromPocket(int n, double margin, string *what = 0);
+      string vinaBoxFromPocket(int n, double margin, string *what = 0,
+                               int *receptorInBox = 0);
       string findPocketsReport(PocketFinder::Result& res, bool fresh = false);
       /// The ONE entry to the pocket picker: searches (off the interface
       /// thread, with a lazily shown progress bar), lists the top `top`
@@ -794,7 +826,8 @@ class Builder: public BuilderGUI,
       /// see-through percentage, colouring "element"|"residue"|"pocket".
       string setReceptorSurface(bool on);
       string receptorScriptCommand(const vector<string>& w);
-      string commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g, const VinaBox& box);
+      string commitVinaBox(TaskJob *job, ICalculation *ic, GUIValues *g,
+                           const VinaBox& box, int *receptorInBox = 0);
       /// Redraw for `url`: from the stored details, or from the editor's
       /// unsaved ones when `live` is given.
       void vinaDetailsChanged(const string& url,
@@ -830,6 +863,8 @@ class Builder: public BuilderGUI,
       bool isReadOnly(IPropCalculation *calc) const;
       bool isDirty(IPropCalculation *calc=NULL);
       void setDirty(const bool& val, IPropCalculation *calc=NULL);
+      /** Mark the current calculation modified and refresh Save. */
+      void markModified();
       bool isImport(IPropCalculation *calc=NULL);
       void setImport(const bool& val, IPropCalculation *calc=NULL);
 
@@ -838,6 +873,7 @@ class Builder: public BuilderGUI,
 
    private:
       SGContainerManager *p_sgMgr;
+      SGViewer *p_sceneViewer = nullptr;   // ECCE_VIEWER_SCENE capture frame
       SGViewer           *p_viewer;
 
       int                 p_currentMode;

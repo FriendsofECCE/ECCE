@@ -1601,7 +1601,7 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
     map<string,string> config = RefMachine::config(machine->refname());
     const char* profileSettings[] = {
       "shell", "sourceFile", "allocationCommand", "frontendMachine",
-      "frontendBypass", "perlPath", "qmgrPath", "libPath", "xappsPath",
+      "frontendBypass", "perlPath", "pythonPath", "qmgrPath", "libPath", "xappsPath",
       "noRemoteAccess", "userSubmit", "singleConnect", "checkScratch",
       "isSameDomain"
     };
@@ -1934,7 +1934,7 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     if (replace && profile.version >= 2) {
       const char* replaceable[] = {
         "shell", "sourceFile", "allocationCommand", "frontendMachine",
-        "frontendBypass", "perlPath", "qmgrPath", "libPath", "xappsPath",
+        "frontendBypass", "perlPath", "pythonPath", "qmgrPath", "libPath", "xappsPath",
         "noRemoteAccess", "userSubmit", "singleConnect", "checkScratch",
         "isSameDomain"
       };

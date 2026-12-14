@@ -135,6 +135,10 @@ public:
   static wxString describe();
   static bool testCommand(const wxString& cmd, const wxString& arg,
                           wxString& outcome);
+  // Tests: "alloc=<GTK allocation> px=b<black>/d<top colour>", the last two
+  // per mille of w's client area as the X server shows it; a window that
+  // drew nothing is one colour (d near 1000).
+  static wxString screenState(wxWindow *w);
 };
 
 #endif

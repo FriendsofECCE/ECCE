@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <windows.h>
 #endif
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <sstream>
@@ -32,8 +33,10 @@
 #include "util/TypedFile.H"
 #include "util/EditEvent.H"
 
+#include "tdat/DockSetup.H"
 #include "tdat/Fragment.H"
 #include "tdat/LigandSelect.H"
+#include "dock/ResidueContacts.H"
 #include "tdat/TAtm.H"
 #include "tdat/GeomConstraintModel.H"
 #include "tdat/GeomConstraintRules.H"
@@ -398,6 +401,15 @@ void CalcEd::runTestCommand(const string& line)
     p_testKeepParams = false;
     outcome = p_keptGeneratorDir.empty() ? "no input generated"
                                          : "kept " + p_keptGeneratorDir;
+  } else if (line == "verify") {
+    //  What the Verify button reports: "LEVEL|CHECK|MESSAGE" per finding.
+    vector<VerifyFinding> found;
+    outcome = verifyInput(&found) ? "" : "not checked";
+    for (size_t i = 0; i < found.size(); i++)
+      outcome += (i ? " ; " : "") +
+          string(found[i].level == VerifyFinding::BAD ? "BAD" :
+                 found[i].level == VerifyFinding::UNSURE ? "UNSURE" : "GOOD") +
+          "|" + found[i].check + "|" + found[i].message;
   } else if (line == "builder") {
     startApp("Builder", 0, p_context);
     outcome = "requested";
@@ -1041,6 +1053,25 @@ void CalcEd::doSetContext(const string& codeName)
     p_GUIValues = p_iCalc->guiparams();
   }
 
+  //  Docking Box Around Selection stores the box with the calculation and
+  //  puts the job back to CREATED, so opening the editor to save it took one
+  //  of the branches above that start from empty or theory-only values: the
+  //  box the user had just placed was back at its defaults before it could be
+  //  written (#1410).  The box and the ligand describe the structure, not the
+  //  deck, so they are carried over whichever branch ran.
+  if (p_code != NULL && p_code->name() == "Vina" && p_GUIValues != NULL) {
+    GUIValues *stored = p_iCalc->guiparams();
+    if (stored != NULL) {
+      for (GUIValues::const_iterator it = stored->begin();
+           it != stored->end(); ++it)
+        if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
+            it->first == "ES.Runtype.Docking.LigandAtoms")
+          if (p_GUIValues->get(it->first) == NULL)
+            p_GUIValues->set(it->first, new GUIValue(*it->second));
+      delete stored;
+    }
+  }
+
   // The stored deck may have been generated from the unconverted number,
   // and Launch reuses a deck unless the calc is modified -- so mark it.
   if (p_GUIValues->convertedLegacyUnits() &&
@@ -1455,6 +1486,10 @@ wxString CalcEd::setupCommand(const wxString& arg)
     }
     delete msg;
     return "sent";
+  } else if (arg == "launch button") {
+    // The editor's own Launch button, as a click would run it.
+    wxCommandEvent click(wxEVT_BUTTON, 0);
+    OnButtonCalcedLaunchClick(click);
   } else if (arg == "launch" || arg == "launch info" || arg == "launch go") {
     if (arg != "launch info" && p_iCalc &&
         p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED)
@@ -2635,10 +2670,13 @@ void CalcEd::updateNotes()
     if (unplaced != NULL && unplaced->getValueAsString() == "1" &&
         (automatic == NULL || automatic->getValueAsString() != "0"))
       note += string(note.empty() ? "" : "\n") +
-          "The search box has not been placed. The automatic box follows the "
-          "ligand, which was put clear of the receptor, so it is not on a "
-          "binding site: select the binding-site residues in the Builder and "
-          "use Tools > Docking Box Around Selection.";
+          "The search box has not been placed. Docking set-up put the ligand "
+          "clear of the receptor on purpose, so the two structures do not "
+          "overlap: where it lies now means nothing, and Vina searches for "
+          "its position inside the box. The automatic box follows the ligand "
+          "there, so it is not on a binding site: select the binding-site "
+          "residues in the Builder and use Tools > Docking Box Around "
+          "Selection.";
   }
   if (p_codeName == "ECCE-QM" && p_GUIValues) {
     GUIValue *solv = p_GUIValues->get("ES.Theory.ECCEQM.Solvent");
@@ -2765,6 +2803,226 @@ void CalcEd::OnButtonCalcedFinalEditClick( wxCommandEvent& event )
 //  is a script so that what it knows can grow from decks that failed
 //  without waiting for a release; see scripts/parsers/verifyinput.
 
+//  A Vina deck's search box, ligand atoms and the line the box starts on.
+//  false when the deck does not carry them (an old deck, or a failed
+//  generation): nothing is then said about the box.
+static bool vinaDeckBox(const string& deck, int natoms,
+                        ResidueContacts::Box& box, vector<int>& ligand,
+                        int& line)
+{
+  static const char *const KEYS[6] = {"center_x", "center_y", "center_z",
+                                      "size_x", "size_y", "size_z"};
+  bool have[6] = {false, false, false, false, false, false};
+  double value[6] = {0, 0, 0, 0, 0, 0};
+  line = 0;
+  int lineNo = 0;
+  string::size_type start = 0;
+  while (start <= deck.size()) {
+    string::size_type eol = deck.find('\n', start);
+    if (eol == string::npos) eol = deck.size();
+    const string one = deck.substr(start, eol - start);
+    lineNo++;
+    start = eol + 1;
+    const string::size_type eq = one.find('=');
+    if (eq == string::npos) continue;
+    //  A hand-edited deck may have indented the line; Vina accepts that.
+    string key = one.substr(0, eq);
+    while (!key.empty() && isspace((unsigned char)key[key.size()-1]))
+      key.erase(key.size() - 1);
+    while (!key.empty() && isspace((unsigned char)key[0]))
+      key.erase(0, 1);
+    for (int k = 0; k < 6; k++) {
+      if (key != KEYS[k]) continue;
+      have[k] = true;
+      value[k] = atof(one.c_str() + eq + 1);
+      if (line == 0) line = lineNo;
+    }
+    if (key == "#| LIGAND_ATOMS")
+      ligand = LigandSelect::atomRangeIndices(one.substr(eq + 1), natoms);
+  }
+  for (int k = 0; k < 6; k++) if (!have[k]) return false;
+  if (ligand.empty()) return false;
+  box.valid = true;
+  for (int k = 0; k < 3; k++) { box.centre[k] = value[k]; box.size[k] = value[k+3]; }
+  return box.size[0] > 0 && box.size[1] > 0 && box.size[2] > 0;
+}
+
+
+//  The #1296 rule, at the last point before submission: a box that holds
+//  almost no receptor is in open space and Vina will dock into nothing.
+void CalcEd::addVinaBoxFinding(const string& deck, vector<VerifyFinding>& findings)
+{
+  if (!p_frag) return;
+  const int n = p_frag->numAtoms();
+  ResidueContacts::Box box;
+  vector<int> ligand;
+  int line = 0;
+  if (n == 0 || !vinaDeckBox(deck, n, box, ligand, line)) return;
+  vector<double> xyz;
+  xyz.reserve(3 * n);
+  for (int i = 0; i < n; i++) {
+    const double *p = p_frag->atomRef(i)->coordinates();
+    xyz.insert(xyz.end(), p, p + 3);
+  }
+  const int receptor = ResidueContacts::receptorAtomsInBox(box, xyz, ligand);
+  if (receptor >= ResidueContacts::kMinReceptorAtoms) return;
+  char buf[400];
+  snprintf(buf, sizeof buf,
+           "The search box holds only %d receptor atom%s: it is in open space, "
+           "and Vina will dock into nothing. Select the residues lining the "
+           "site in the Builder and use Tools > Docking Box Around Selection, "
+           "or take a pocket from Tools > Find Binding Pockets.",
+           receptor, receptor == 1 ? "" : "s");
+  VerifyFinding f;
+  f.level = VerifyFinding::BAD;
+  f.line = f.lineEnd = line;
+  f.check = "box";
+  f.message = buf;
+  findings.push_back(f);
+}
+
+
+//  How big the box is, as against what Vina can sample and what the ligand
+//  needs (#1411).  Both ends are warnings: the run is the student's to make.
+void CalcEd::addVinaBoxSizeFinding(const string& deck, vector<VerifyFinding>& findings)
+{
+  if (!p_frag) return;
+  const int n = p_frag->numAtoms();
+  ResidueContacts::Box box;
+  vector<int> ligand;
+  int line = 0;
+  if (n == 0 || !vinaDeckBox(deck, n, box, ligand, line)) return;
+
+  //  Vina's own threshold: above 27 000 A^3 it prints a warning of its own,
+  //  because the search is over the whole box and the default exhaustiveness
+  //  no longer covers it.
+  const double volume = box.size[0] * box.size[1] * box.size[2];
+  if (volume > 27000.0) {
+    char buf[400];
+    snprintf(buf, sizeof buf,
+             "The search box is %.0f x %.0f x %.0f A = %.0f A^3. Vina itself "
+             "warns above 27000 A^3: the search covers the whole box, so a "
+             "box this size is sampled thinly and the poses are unreliable. "
+             "Put the box on the site -- Tools > Docking Box Around Selection, "
+             "or a pocket from Tools > Find Binding Pockets.",
+             box.size[0], box.size[1], box.size[2], volume);
+    VerifyFinding f;
+    f.level = VerifyFinding::UNSURE;
+    f.line = f.lineEnd = line;
+    f.check = "boxsize";
+    f.message = buf;
+    findings.push_back(f);
+    return;
+  }
+
+  //  Too small: the ligand is docked in every orientation, so a box side
+  //  shorter than the ligand's own span rules most of them out.  The span is
+  //  the largest distance between two of its atoms.
+  double span = 0;
+  for (size_t i = 0; i < ligand.size(); i++) {
+    const int a = ligand[i];
+    if (a < 0 || a >= n) continue;
+    const double *p = p_frag->atomRef(a)->coordinates();
+    for (size_t j = i + 1; j < ligand.size(); j++) {
+      const int b = ligand[j];
+      if (b < 0 || b >= n) continue;
+      const double *q = p_frag->atomRef(b)->coordinates();
+      const double d = (p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) +
+                       (p[2]-q[2])*(p[2]-q[2]);
+      if (d > span) span = d;
+    }
+  }
+  span = sqrt(span);
+  const double shortest = std::min(box.size[0], std::min(box.size[1], box.size[2]));
+  if (span > 0 && shortest < span) {
+    char buf[400];
+    snprintf(buf, sizeof buf,
+             "The search box measures %.0f A across at its narrowest and the "
+             "ligand spans %.1f A. The ligand is docked in every orientation, "
+             "so most of them do not fit and the pose that scores best may be "
+             "the only one that could be tried.",
+             shortest, span);
+    VerifyFinding f;
+    f.level = VerifyFinding::UNSURE;
+    f.line = f.lineEnd = line;
+    f.check = "boxsize";
+    f.message = buf;
+    findings.push_back(f);
+  }
+}
+
+
+//  Crystal waters and absent hydrogens: facts about the structure, not the
+//  deck, and the student's to decide, so a warning and never a refusal
+//  (#1442).
+void CalcEd::addVinaPrepFinding(const string& deck, vector<VerifyFinding>& findings)
+{
+  //  Nothing to say about a structure that is not there, or is empty: a note
+  //  about an empty receptor would be a finding against nothing.
+  if (!p_frag || p_frag->numAtoms() == 0) return;
+  //  The editor's structure holds receptor and ligand together, so the deck's
+  //  own ligand atoms say which is which; a ligand that has its hydrogens
+  //  would otherwise speak for a receptor that has none.  Without a usable
+  //  LIGAND_ATOMS there is no way to tell the two sides apart, and a note
+  //  that counted the ligand's hydrogens as the receptor's would be wrong.
+  ResidueContacts::Box box;
+  vector<int> ligand;
+  int line = 0;
+  if (!vinaDeckBox(deck, p_frag->numAtoms(), box, ligand, line)) return;
+  if (ligand.empty() || (int)ligand.size() >= p_frag->numAtoms()) return;
+  const string note = DockSetup::preparationNote(*p_frag, ligand);
+  if (note.empty()) return;
+  VerifyFinding f;
+  f.level = VerifyFinding::UNSURE;
+  f.line = f.lineEnd = 0;
+  f.check = "preparation";
+  f.message = note;
+  findings.push_back(f);
+}
+
+
+//  A hand edit can leave two of the same ECCE comment in the deck.  Both
+//  readers now take the last, but a deck that says two different things is
+//  still a mistake worth naming -- silently keeping one of them is how the
+//  editor and the job came to disagree in the first place (#1446).
+void CalcEd::addVinaDuplicateFinding(const string& deck,
+                                     vector<VerifyFinding>& findings)
+{
+  static const char *const KEYS[3] = {"LIGAND_ATOMS", "RECEPTOR_ATOMS",
+                                      "FLEXIBLE_AMIDES"};
+  for (int k = 0; k < 3; k++) {
+    const string want = string("#| ") + KEYS[k] + "=";
+    vector<string> values;
+    int last = 0, lineNo = 0;
+    string::size_type start = 0;
+    while (start <= deck.size()) {
+      string::size_type eol = deck.find('\n', start);
+      if (eol == string::npos) eol = deck.size();
+      const string one = deck.substr(start, eol - start);
+      lineNo++;
+      start = eol + 1;
+      if (one.compare(0, want.size(), want) != 0) continue;
+      values.push_back(one.substr(want.size()));
+      last = lineNo;
+    }
+    if (values.size() < 2) continue;
+    bool differ = false;
+    for (size_t i = 1; i < values.size(); i++)
+      if (values[i] != values[0]) differ = true;
+    VerifyFinding f;
+    f.level = differ ? VerifyFinding::BAD : VerifyFinding::UNSURE;
+    f.line = f.lineEnd = last;
+    f.check = "duplicate";
+    f.message = string("The deck has ") +
+      std::to_string((int)values.size()) + " " + KEYS[k] + " lines" +
+      (differ ? ", and they do not agree" : "") +
+      ".  The last one is used, here \"" + values.back() +
+      "\"; the others are ignored.  Delete the lines you do not want.";
+    findings.push_back(f);
+  }
+}
+
+
 bool CalcEd::verifyInput(vector<VerifyFinding>* out)
 {
   if (out) out->clear();
@@ -2859,6 +3117,18 @@ bool CalcEd::verifyInput(vector<VerifyFinding>* out)
                    "and left out of this input; choose the Geometry run "
                    "type to apply them.";
     findings.push_back(note);
+  }
+
+  //  The Vina search box against the structure (#1423), folded in for the
+  //  same reason as the generator's own notes above: the checker script is
+  //  handed the deck alone, and the deck carries the box and the atom lists
+  //  but no coordinates, so it cannot tell a box on the binding site from one
+  //  in open space.
+  if (p_codeName == "Vina") {
+    addVinaBoxFinding(text, findings);
+    addVinaBoxSizeFinding(text, findings);
+    addVinaPrepFinding(text, findings);
+    addVinaDuplicateFinding(text, findings);
   }
 
   vector<VerifyFinding> checked;
@@ -2988,6 +3258,33 @@ void CalcEd::OnButtonCalcedLaunchClick( wxCommandEvent& event )
   if (!regenerateIfStructureChanged())
     return;
 
+  //  With the panel already open the button is its Launch button: showing
+  //  the panel again would do nothing, e.g. after a launch that failed.
+  //  A folded panel is shown, not launched from unseen.
+  if (p_setupArea && p_setupArea->launchShown() && !p_setupArea->folded()) {
+    if (p_setupArea->launchBusy()) {
+      p_feedback->setMessage("A launch is already running.",
+                             WxFeedback::INFO);
+      return;
+    }
+    doSave();
+    // Cancel in the hand-edit question leaves the edits unsaved: no launch.
+    if (p_feedback->getEditStatus() == WxFeedback::MODIFIED)
+      return;
+    // After the queued notices of this save (a new code or state) reach
+    // the panel, so it launches on what was just saved.
+    CallAfter([this]() {
+      if (!p_setupArea || !p_setupArea->launchShown() ||
+          p_setupArea->launchBusy())
+        return;
+      if (!p_setupArea->launchGo())
+        p_feedback->setMessage("Launch is not possible with the Launch "
+                               "panel's current settings; check its fields.",
+                               WxFeedback::WARNING);
+    });
+    return;
+  }
+
   ResourceTool *tool =
           ResourceDescriptor::getResourceDescriptor().getTool(LAUNCHER);
   event.SetId(tool->getId());
@@ -3092,10 +3389,14 @@ void CalcEd::detailsMCB(wxCommandEvent& event)
     if (kv.first.compare(0, 19, "ES.Runtype.Vina.Box") != 0 &&
         kv.first != "ES.Runtype.Docking.LigandAtoms") continue;
     GUIValue *mine = p_GUIValues->get(kv.first);
-    if (mine && mine->getValueAsString() == kv.second->getValueAsString())
-      continue;
+    const bool same = mine != NULL &&
+        mine->getValueAsString() == kv.second->getValueAsString();
+    //  Taken whole even when the value matches: an axis the run type dialog
+    //  disabled is held but not written, and the deck then falls back to a
+    //  20 A cube at the origin (#1367), so the stored entry's flags matter
+    //  as much as its value (#1410).
     p_GUIValues->set(kv.first, new GUIValue(*kv.second));
-    changed = true;
+    if (!same) changed = true;
   }
   delete stored;
   if (!changed) return;
@@ -3107,6 +3408,15 @@ void CalcEd::detailsMCB(wxCommandEvent& event)
     enableAllFields();
   }
   populateSummaryField("RuntypeSummary");
+  //  The box has been placed, so the note that says it has not must go, and
+  //  a Runtype Details panel on show is still drawing the old numbers (#1410).
+  updateNotes();
+  //  Only when a details dialog is already up and done: restarting one that
+  //  is still reporting its defaults throws that run away, and the editor
+  //  then has no run type values at all.
+  if (p_runtypeInitFlag && p_setupArea != NULL &&
+      p_setupArea->current() == SetupArea::RUNTYPE)
+    startRuntypeApp(false);
   p_feedback->setMessage("The docking box was set in the Builder.  Save to "
                          "write it into the input file.", WxFeedback::WARNING);
   enableSave();
@@ -3856,6 +4166,11 @@ bool CalcEd::hasDetailsValues(const string& prefix) const
   if (p_GUIValues == (GUIValues*)0) return false;
   for (GUIValues::const_iterator it = p_GUIValues->begin();
        it != p_GUIValues->end(); ++it) {
+    //  The docking box comes from the Builder, not from the run type dialog
+    //  (#1410), so it must not stand for the dialog's own defaults: counting
+    //  it leaves a calculation with a box and nothing else of its run type.
+    if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
+        it->first == "ES.Runtype.Docking.LigandAtoms") continue;
     if (it->first != "ES.Theory.UseSymmetry" &&
         it->first.compare(0, prefix.size(), prefix) == 0)
       return true;

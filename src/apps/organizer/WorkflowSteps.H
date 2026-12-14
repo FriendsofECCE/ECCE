@@ -52,6 +52,9 @@ namespace WorkflowSteps {
     /// pattern's lowest-energy conformer (ScanPoint::ensemblePatterns).
     bool perPattern;
     bool hessian;   ///< the source's Hessian as the initial Hessian (ORCA)
+    /// Keep only these atoms (0-based) of the carried geometry, bonded
+    /// afresh; empty takes all of it.  A pose carries its ligand alone.
+    std::vector<int> atoms;
     Carry() : geometry(true), chargeMult(true), best(0), perPattern(false),
               hessian(false) {}
   };

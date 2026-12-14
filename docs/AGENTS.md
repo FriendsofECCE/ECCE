@@ -59,6 +59,79 @@ Builder and Viewer runs the script when it opens, so a test can rewrite the
 file between `start` commands and give each tab its own steps (the
 Viewer-tab close test in `tests/apps/one_process_test.py --panels-only`).
 
+## Reading the selection (#1359)
+
+`ECCE_BUILDER_SCRIPT` command `selection` prints
+`BUILDER: selection atoms=N bonds=M drawn=D`: `atoms`/`bonds` are what the
+next command (Delete, Copy, a style, the docking box) acts on, `drawn` is
+the number of atoms the 3-D view shows selected (the Open Inventor
+selection). After any selecting step the two atom counts must agree; a
+`drawn` that differs means a selection the user cannot see.
+
+## Coordination polyhedra (#1432)
+
+Render > Style > Coordination Polyhedra (a check item: on/off) and
+Render > Style > Coordination Polyhedra Settings... (opens the section below);
+Render > Display Settings..., section "Coordination polyhedra": a check box,
+**Centres** (element symbols, `TM` for the d-block metals, `selection`; any
+mix, e.g. `Si Al` or `TM selection`) and **Cut-offs (Å)** (`Ti=2.6 Sr=3.0`).
+A centre's polyhedron is the convex hull of its bonded atoms (Nubs, the
+open valences, are not ligands and never centres); a centre with
+no bonds, and every centre in a periodic cell, takes the atoms within its
+element's cut-off (default 1.25 x (covalent radius of the centre + that of
+O); at most 10 A), from the neighbouring cells too. Fewer than four such
+atoms: none; all in one plane: one face; more than 24: none (counted as
+`oversized`). With the cell shown, a centre on a cell face is drawn at its
+boundary images as well, as the cell's boundary atoms are. The settings are
+kept in `wxbuilder.ini` (`Display/Polyhedra*`) and a change (Reset
+included) reaches every Builder and Viewer tab and every structure open in
+it. Display only: not pickable, not in the saved or
+exported structure, not in calculation thumbnails.
+
+`ECCE_BUILDER_SCRIPT`: `polyhedra on|off`, `polyhedra centres <tokens>`,
+`polyhedra cutoffs [El=A ...]` (empty clears; an unreadable entry is put in
+the field, red, and reported as FAIL), `polyhedra info`. Each prints
+`BUILDER: polyhedra=N faces=F edges=E oversized=K searched=S` (boundary
+copies counted only while the cell is shown; S = neighbour positions
+examined in the last rebuild), `BUILDER: polyscene sets=N vertices=V
+centre=X Y Z mean=D` (what a render traversal reaches: face sets, their
+vertices, the first one's world centre and mean vertex distance) and one
+`BUILDER: polyhedron <atom> <El> ligands L faces F edges E image 0|1 mean D`
+per polyhedron drawn; `info` prints the count line too. `polyhedra info`
+reads what is drawn and never rebuilds it.
+
+`display` in the two script languages:
+- Builder script: `display <form>` takes the Display panel's own forms
+  (`style`, `scheme`, `slider`, `auto`, `background`, `foreground`, `lobes`,
+  `preset`, `surface`, `opacity`, `cell`, `celllabels`, `atomlabels`,
+  `bondlabels`, `residuelabels`, `summary`, `axes`, `polyhedra ...`,
+  `reset`; an unknown style or scheme name is a FAIL, also before the
+  panel has been shown); `display info` prints the panel's report to the log as
+  `BUILDER: display <key> <value>` lines, including `polyfield` and
+  `polyfieldred` (the Cut-offs field's text and whether it is red).
+- Scene script (`ECCE_VIEWER_SCENE`): the same panel forms, plus
+  `display open` and `display info <name>` (the report written to
+  `<name>.txt` in `ECCE_VIEWER_SCENE_OUT`). There is no `display polyhedra
+  info`; the report has `polyhedra`, `polycentres`, `polycutoffs`,
+  `polyfield`, `polyfieldred`, `polydrawn`.
+
+Residue labels (`display residuelabels on`, #1437): a style made after the
+toggle (Cartoon chosen on load) takes it too; water (HOH, WAT, SOL ...) and
+one-atom ions get no label, and a label that would cover one already drawn
+is left out, so a dense view shows a readable subset that changes with
+rotation and zoom. With `ECCE_RESIDUE_LABEL_TRACE=1` the viewer prints
+`ECCE_RESIDUE_LABELS: NAME @x0,y0,x1,y1 ...` (screen boxes) to stderr each
+time the placed set changes. Test: `tests/apps/residue_label_colour_test.py`.
+
+`select N ...` (Builder script) selects atoms N, ... (from 1).
+`translate X Y Z [selected]` (Builder script) moves every atom or the
+selected ones, as the Translate panel does; `pbc center on|off` and
+`pbc showlattice on|off` tick the Periodic Builder's Center Lattice and Show
+Lattice boxes (an error without a lattice). A CIF imported by a script has
+its cell hidden, and a CIF that gets bonds has a centred box, so its atoms
+are on no cell face until both are set. Test: `tests/apps/polyhedra_test.py`
+(`--png DIR` photographs, with peeling forced on under Xvfb).
+
 ## Select heteroatoms (#1244)
 
 Builder `Edit > Select Heteroatoms (not protein)` selects every atom outside
@@ -118,7 +191,10 @@ view focused; `undolabel` logs `BUILDER: undolabel [<Edit > Undo label>]
 enabled=0|1`; `drawnstyles` logs `BUILDER: drawn N of M`, the atoms whose display
 style the 3-D view still has (an undone atom outside it is not drawn);
 `drawn` logs the atoms handed to the display nodes by element,
-`BUILDER: drawn <El>=n ... total=N of M`. `labelcolors` logs
+`BUILDER: drawn <El>=n ... total=N of M`; `drawnbonds` logs the bonds handed
+to them, `BUILDER: drawnbonds drawn=N of M`, where M is the fragment's own
+bond count — a stored bond the scene never draws shows up only here.
+`labelcolors` logs
 `BUILDER: labelcolors r,g,b ...`, the residue label colour of the main colour
 node and of each style's own one; all follow the Foreground colour (#1353).
 
@@ -195,14 +271,18 @@ stored examples, non-UTF-8 values, diagnostics and failure status.
 `--capture-perl DIR --golden FILE` captures answers from the original Perl;
 `--artifacts DIR` keeps every file and stream in fresh case directories.
 
+Each copied example calculation records the shipped `stored/stamp` as `ecce:exampleStamp`. When an example set is topped up (File > Open Example Calculations, or the first start after `kExampleSetVersion` changes), a shipped example whose recorded stamp differs, or is missing, is replaced by the current stored copy, unless its annotation is neither the shipped nor the Organizer's note (the user edited it). The Organizer log says `example refreshed: <calc>` or `example kept, annotation changed: <calc>` (#1434).
+
+The shipped Docking examples are regenerated with `tools/examples/redo_docking.py run --build BUILD --out STAGE` (real Launch through the test harness; needs vina and a built tree) and `install --out STAGE` (merges the result and rewrites `stored/stamp`). Never run `tools/examples/preparse.py` on docking: its `stored/` copy is a launched run.
+
 ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
 `tests/parsers/{fixtures,expected}/ai-orca.json`. Run
 `ctest --test-dir build-cmake -R '^parsers_ai_(orca|cpfrag)$' --output-on-failure`.
 `ai_orca_test.py --capture-perl DIR --golden FILE` captures original Perl
 without overwriting the checked-in answer when FILE is supplied; `--artifacts
 DIR` retains all bytes. `parsers_ai_cpfrag` checks `cpfrag.py` fragment plans
-and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names the original
-`cpfrag.pl`. Keep `cpfrag.pl` for the generators still using Perl.
+and ORCA/ECCE-QM deck expansion; its `--capture-perl FILE` names an original
+`cpfrag.pl`.
 
 GROMACS and CP2K parity is registered as `parsers_ai_gromacs` and
 `parsers_ai_cp2k`. Run `ctest --test-dir build-cmake -R
@@ -233,6 +313,19 @@ retains both runs for byte comparison. `--record --stage C --golden FILE`
 regenerates one stage from the frozen Perl, and also checks the Python;
 recording fails if any case differs or the Perl blob changed.
 No calculation or job is launched. The frozen Perl is the test oracle only.
+A compute host needs `python3` 3.6 or newer OR Perl 5 (the Launcher's
+"Verifying remote python or perl..." step). The job monitor runs as
+`python3 eccejobmonitor`, else `perl eccejobmonitor.pl` (both are copied; the
+choice is made in `eccejobstore`'s `initMon` and logged as "runs the job
+monitor with ..."; `ECCE_MONITOR_INTERPRETER=perl` forces Perl, for tests).
+`pythonPath` and `perlPath` in `CONFIG.<host>` are PATH directories for them.
+The client, data server and Windows need no Perl.
+The job scripts gensub writes need only python3 3.6+ or Perl on the compute
+host: the ORCA IRC end-point step is `ecce_ircend.py` (Python 3, standard
+library only) when the host has python3 3.6+, else `ecce_ircend.pl`; the
+`%pal` strip is `grep`. Where that text differs from the Perl-era goldens,
+`DIVERGENCES` in the test declares it; `tests/parsers/ircend_parity_test.py`
+runs the Python step against the shipped Perl one (`IRC_PERL` in gensub).
 
 ## Reading final periodic stress
 
@@ -323,6 +416,12 @@ dock position `<pos>` as a mouse drop would; `dockfloating` is the Dock
 button. The Properties list stays first in the column whatever the drop.
 Test: `tests/apps/mo_explore_workflow_test.py` (e).
 
+`dropside <name> top|bottom|left|right ctrl|noctrl <panel name>` (Builder scene
+script, #1215): the drop of a floating panel on that side with or without Ctrl;
+writes `<name>.txt` as `docked=<0|1> floating=<0|1> dir=<n>`. A floating panel
+docks without Ctrl only on the right; on top, left and bottom only with Ctrl
+(and the drag preview shows only then). Test: `tests/apps/dock_ctrl_test.py`.
+
 `panelpaints <name> <ms> <property>` (scene script, `ECCE_VIEWER_SCENE`,
 #1263): clicks `<property>` in the Properties list and writes every paint of
 a window inside the MOs/Surfaces panel for `<ms>` to `<name>.txt` (`paint
@@ -412,7 +511,7 @@ Calculation Editor at its basis panel (the start message carries
 item. `ECCE_FULL_BASIS_TOOL=1` (Preferences > Advanced, key
 `Advanced.FullBasisTool`) brings the window, the menu item and the panel's
 **Full Basis Set Tool...** button back; tests of the old window set it.
-Without tabs (`ECCE_ONE_PROCESS=0`, layout Wide) the old window still opens.
+Without tabs (`ECCE_ONE_PROCESS=0`, layout Windowed) the old window still opens.
 
 `tests/apps/basis_tool_size_test.py` (ctest `apps_basis_tool_size`) checks
 content sizing, selection-row growth and saved geometry on a private
@@ -455,8 +554,9 @@ real click that selects the wrong row gives the numbers to compare.
 
 ## Close diagnostics (#1291)
 
-Every quit decision prints one `ECCE close:` line on stderr (always on
-until the cause of #1291 is known): `route=host` (the window's close, with `can_veto=`, `shutdown=`,
+Every quit decision appends one timestamped line to `~/.ECCE/close.log`
+(`$ECCE_REALUSERHOME/.ECCE`; always on until the cause of #1291 is known;
+not printed on the terminal): `route=host` (the window's close, with `can_veto=`, `shutdown=`,
 `handler=`) and `route=finishQuit` (`deferred-tool-closing`, `quit-via-retry-timer`: a tool tab's close was under way) and
 `route=confirmAndQuit` (every quit route: File > Quit, Ctrl-Q,
 `menu exit`, the close handler; `quit_confirmed=`, `asking=`), each with
@@ -616,6 +716,18 @@ fresh log of every paint of a window in the main window; `paintlog` answers
 `paints=N seq=Class@WxH*count,...` in order (repeats merged), or `off`. Use it
 to see what reaches the screen while a tab opens or closes;
 `tests/apps/one_process_test.py --1210-only` runs it for a Viewer tab.
+The reply also carries `blank=N` (paints while the notebook had no shown
+page; each such paint is preceded by a `blank:sel=N/pages=N/shown=none|hidden`
+entry saying what the notebook showed), each entry a `+<ms>ms` stamp, and
+`mark:*` entries from `ToolTabs::release()` (#1349). `paintlog on pixels`
+also reads the main window's client area back from the X server at each
+mark and when the log is read: the reply ends with
+`px=<mark>:b<black>/d<flat>;...;end:b<black>/d<flat>`, per mille of black
+pixels and of the most common colour (a frame drawn while frozen is black, a
+blank one is one colour). `tests/apps/tab_close_blank_test.py` closes an
+inactive Viewer tab, the selected one and the last tool tab, and checks that
+none paints or shows a blank or black frame and that the tab bar is drawn
+before the closed tool is reparented.
 
 Greyed main window (#1268, `ECCE_TEST_ORGANIZER`): `greywatch on` starts
 counting the times the main window is found disabled (a wxSafeYield or a
@@ -628,10 +740,19 @@ ctests, `apps_organizer_one_process_tabs1`..`6`, each under 30 min;
 `ECCE_TABS_PART=N` runs group N alone and each step prints `time <step> N s`.
 
 Desk (#1237, `ECCE_TEST_ORGANIZER`): `desk` answers `desk WxH shown=0|1
-splitter=WxH sel=<tool-tab notebook selection or none> pages=N chain=<classes up
-to the top level, "(hidden)" after a hidden one>`. After a tool tab closes it
-must say shown=1, a selection and no hidden window;
-`tests/apps/refresh_after_viewer_test.py` checks that.
+splitter=WxH sel=<tool-tab notebook selection or none> pages=N alloc=WxH
+px=b<black>/d<top colour> node=<URL the desk shows> chain=<classes up to the top level, "(hidden)" after a
+hidden one>`; `alloc` is the desk's GTK allocation and `px` the per mille of
+black pixels and of the most common colour in the desk as the X server shows it
+(a desk that drew nothing is one colour, d near 1000). While a tool tab is on top
+the desk is rightly hidden (shown=0, sel = that tab). Once the last tool tab has
+closed it must say sel=0, shown=1, pages=1 and no hidden window;
+`tests/apps/refresh_after_viewer_test.py` (ctest `apps_refresh_after_viewer`,
+opens real Viewer and Editor tabs) checks that. After a minimize and restore
+(#1339) the desk must be drawn again: `tests/apps/desk_restore_test.py` (ctest
+`apps_desk_restore`) minimizes by unmapping the main window from a second X
+client, as a window manager does (Xvfb has none, so `Iconize` does nothing
+there), and `mainwindow` then says `iconized=1`.
 
 Release round (#1279): `tests/releaseround/run_round.py [--only W1,...]
 [--keep] [--allow-missing-codes]` runs the release workflow scripts W1-W6 headlessly through the
@@ -647,7 +768,7 @@ without the check a round could pass having docked nothing.
 `--allow-missing-codes` turns that into a SKIP for a deliberately partial
 round.
 ctest `releaseround` (label `long`, so `-LE long` leaves it out); for a release,
-run the script itself or check that ctest ran 1 test; offload `ctest`/`ctesti` fail (non-zero) when `-R` matches no test (`--no-tests=error`, #1301); stopping the `run-offload.sh` wrapper (TERM/INT/HUP, or a lost ssh) kills that job's process group on the host and frees its slot, never by tool name (#1302), and a slot held by a dead pid is reclaimed; offload: `run-offload.sh <sha> apptest
+run the script itself or check that ctest ran 1 test; offload `ctest`/`ctesti` fail (non-zero) when `-R` matches no test (`--no-tests=error`, #1301); stopping the `run-offload.sh` wrapper (TERM/INT/HUP) kills that job's process group on the host and frees its slot, never by tool name (#1302), and a slot held by a dead pid is reclaimed; a *lost* ssh no longer throws the run away: the wrapper reconnects and follows the job's log to its exit status, and the host cancels the job only after `RECONNECT_WINDOW` (900 s) with no client; wait for an offload job by running `run-offload.sh` itself in the background, never with `pgrep -f "run-offload.sh ..."`, which matches the polling shell itself and waits for ever; offload: `run-offload.sh <sha> apptest
 tests/releaseround/run_round.py`. Steps without a hook (a drag, the
 pointer over a menu, a Slurm submit) are listed as MANUAL;
 `tests/releaseround/README.md` maps each step to its hook.
@@ -674,7 +795,7 @@ Checked by `ECCE_1088_ONLY=1 tests/apps/one_process_test.py`.
 In one-program mode (the default): **Edit > Preferences > Windows
 and tabs** chooses which tools open as tabs of the Organizer's window (the
 Organizer is the first tab and cannot be closed). Presets **Normal**,
-**Small**, **Wide** (separate windows; default: Normal); **Customize...** sets
+**Small**, **Windowed** (separate windows; stored and scripted as `wide`, `windowed` also accepted; default: Normal); **Customize...** sets
 each tool's row (Builder / Viewer, Calculation Editor, Basis Set Tool, MD
 editors, MD Prepare) to Tab or Window, which makes the layout Custom. Under
 Normal the Calculation Editor's tab is the Set-up tab: a detail area right
@@ -690,7 +811,7 @@ separate Details windows, `ECCE_NATIVE_DIALOGS=1` selects available native
 dialogs and
 `ECCE_NATIVE_DIALOGS=0` selects the Python fallback. They use the same
 settings keys and units as the Python dialogs. The window
-is widened to 1100 px within the work area. Hook `setup info|theory|runtype|basis|launch|launch info|launch go|launch get WHAT|launch notify machreg|launch notify state STATE|results|results viewer|input|output|output editor|duplicate [geometry|orbitals]|rerun [yes|cancel]|terminate [yes|cancel]|fold|unfold|save|preview|text|width N|set KEY VALUE|find TEXT` on the
+is widened to 1100 px within the work area. Hook `setup info|theory|runtype|basis|launch|launch info|launch go|launch button|launch get WHAT|launch notify machreg|launch notify state STATE|results|results viewer|input|output|output editor|duplicate [geometry|orbitals]|rerun [yes|cancel]|terminate [yes|cancel]|fold|unfold|save|preview|text|width N|set KEY VALUE|find TEXT` on the
 active Set-up tab (`area=input|theory|runtype title=... folded=0|1
 controls=N ligandpick=N marked=<button> chargespin=shown|hidden symmetry=shown|hidden overlaps=N more="none|+N hidden"`, where `folded=1` means the Set-up area's content is folded away to its ◀/▶ button (`fold`/`unfold`; the editor column never folds and keeps its width; opening any set-up view unfolds it), `chargespin` says whether the editor shows Charge, Spin Mult. and Open Shells (hidden for a code whose .edml has `<ChargeAndSpin>false</ChargeAndSpin>`, Vina), `symmetry` the same for Symmetry and Use symmetry (`<Symmetry>false</Symmetry>`, Vina), `overlaps` counts shown controls of the editor's column whose rectangles intersect (0 is right) and `more` is the code bar's hidden-codes button; `width N` resizes the Organizer's window to N px; `preview` prints `shown=<len:fnv> file=<len:fnv>`; `text` prints the note above the preview, ` || `, and the preview itself with newlines as `|`
 (the standalone CalcEd's ECCE_TEST_CALCED and ECCE_CALCED_SCRIPT command files both take `setup WHAT` and `watch`; `watch start` samples the Theory/Runtype choices and Details buttons and the preview note every 10 ms, and `watch` reports `theory=offN/onM runtype=... theory-details=... runtype-details=... notes=K |note1 |note2 ...`, what a user saw change, e.g. while `details runtype` opens);
@@ -715,23 +836,23 @@ otherwise), `basis fit NAME [@ O]` adds a charge or exchange fitting set
 the element first); the stored assignment reads `O: def2-tzvp + ECP
 <name> + charge fit <name>` per element in `assigned=`),
 several `;`-separated sets are applied as one step (`basis assign def2-tzvp @ O ; def2-svp @ H`; an element left without a set takes the set last used with `basis all`, else the assigned one); a target may be an atom name such as `H1`, which makes the basis per-atom, the element's group kept for the other atoms (`assigned=` lists `H: ...|H1: ...`); `basis atoms H1,H2` fills the Atoms box the buttons use instead of the checked elements (empty clears it); `basis aug NAME [@ O]` adds an augmenting (polarization/diffuse/Rydberg) set; `basis contractions EL` prints `contractions EL: s=9/3 p=4/2 ...` (primitives/contracted per shell of EL's sets), `basis contractions EL ROW uncontract|delete|keep` first sets row ROW (0 = the first contracted function in the Edit contractions... dialog's list for EL) and saves, as the dialog does (`no contraction row N`, `row N has no contraction` if refused), `basis coefficients` prints `coefficients=<text>` (the Show exponents and coefficients text as the editor's code lists it, line ends shown as `|`; `no basis set` if none); `basis tight|diffuse EL SHELL N` appends N tight or diffuse functions to shell SHELL (0 = first) of EL's set (`not possible` if refused); picking an ECP (`basis pick def2-tzvp-ecp`) lists in `covered=` only the elements it has a core for, the rest (all-electron) in `uncovered=`, and `assign=off` when none has a core; `fit=shown|hidden` in the describe line says whether fitting sets are listed (only with an ORCA RI approximation or a DFT-fitting code such as NWChem; otherwise `basis fit` answers `no such basis set`); `basis ecp Def2-ECP` adds ORCA's ECP only to elements it has a core for,
-`launch` (the Launch... button) shows the Launcher's panel (`area=launch machine=<name> launch=enabled|disabled label=Launch|Launch_anyway`; pre-launch warnings appear in the panel and the button becomes Launch anyway: warn, never block), `launch info` reads it, `launch go` clicks Launch (`Launch is off`, `no Launcher panel` otherwise; `launch info` adds `clipped=N`, controls reaching past the area's right edge), `width N` sets the window's width,
+`launch` (the Launch... button) shows the Launcher's panel (`area=launch machine=<name> launch=enabled|disabled label=Launch|Launch_anyway`; pre-launch warnings appear in the panel and the button becomes Launch anyway: warn, never block), `launch info` reads it, `launch go` clicks Launch (`Launch is off`, `no Launcher panel` otherwise; `launch button` runs the editor's own Launch button, which with the panel open also clicks the panel's Launch; `launch info` adds `clipped=N`, controls reaching past the area's right edge), `width N` sets the window's width,
 `info` adds `window= virtual= dry=0|1
 theorysum= runtypesum=` (the editor's summary lines); `no set-up area` under Small, `not a set-up tab` when the active tab is
 not an editor). Stored in `~/.ECCE/EcceGlobal` as `WindowsAndTabs.Layout`
 (`normal|small|wide|custom`) and, for Custom, `WindowsAndTabs.<key>`
 (`tab|window`, keys `builder calced basistool mdeditors mdprepare launcher`). A tool
 opened after a change follows it; the tab strip itself is made when the
-Organizer starts, so going from Wide to tabs needs a restart (a fresh install is Normal). The window's
+Organizer starts, so going from Windowed to tabs needs a restart (a fresh install is Normal). The window's
 menu bar is the active tab's. Right-click on a tab: **Open in Window** (this
 time) and **Always open in a window** (also sets that tool's row to Window);
 the tool's **Window > Move to Tabs** puts it back. With
 `ECCE_ONE_PROCESS=0` every tool opens in a window whatever the setting. Test
 hooks: `tabs` (tabs, `*` = active, tools in windows, the menu bar's menus;
 `tabs dots` also appends each tab's painted dot colour as `dots=0:#3060B0 ...`),
-`launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 title=...`, the atoms its scene draws and whether the structure has a cell; `not a Builder tab` otherwise), `tab N` (selects tab N by code), `tabclick N` (presses tab N's caption with mouse events, as a click does; answers `selected=<i>`; during a launch the tab bar and the other tabs stay usable, only the launching tab is blocked, and its Close is refused until the launch ends), `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ...`, or `host=none`
+`launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 title=...`, the atoms its scene draws and whether the structure has a cell; `not a Builder tab` otherwise), `tab N` (selects tab N by code), `tabclick N` (presses tab N's caption with mouse events, as a click does; answers `selected=<i>`; during a launch the tab bar and the other tabs stay usable, only the launching tab is blocked, and its Close is refused until the launch ends), `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ... iconized=0|1 xid=0x...` (its X window), or `host=none`
 when the Organizer is its own window), `menu exit|about|preferences|minimize|<id>` and `hostclose` (a menu command, or the window
-manager's close, on the main window; queued, answer the questions with `answer`; Quit, Preferences and About always reach the Organizer, also from a tool tab; a logged error never opens a modal box: a tool tab's goes to its log panel, others to a non-modal box on the main window, and with `ECCE_TEST_ORGANIZER` every log message is also on stderr), `windowmenu [N]` (the **Window** menu every bar has while hosted, `0:Organizer* 1:Viewer`; N chooses that entry and switches the tab; the main window's title then reads "ECCE Organizer <ver> - <tab>"; on macOS this menu has its own Minimize (Cmd-M; hook `menu minimize`) but no Zoom item or window list, since wx's automatic Window menu is off in one-program mode; `ECCE_DEBUG_MENUS=1` logs every menu-bar swap on stderr), `tabtips` (each tab's tooltip, `0:|1:(HOME)/proj/calc – Viewer|`; the Organizer's is empty; tab labels are the tool's name only), `nexttab` / `prevtab` (Window > Next Tab / Previous Tab, wrapping; answers the selected index), `tabkey next|prev|pgdn|pgup` (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn, Ctrl+PgUp as the key hook gets them; answers the selected index; steps less than 400 ms after the previous one only move a pending target, selected 150 ms after the last, #1267), `tabsteps N` (N Next Tab steps in a row; answers `selected=<i> selects=<tabs drawn>`), `windowitems` (every Window menu item in order: `Next Tab[Ctrl+PgDn]|Previous Tab[Ctrl+PgUp]|-|` on Linux (Ctrl+Tab on Windows, Cmd+Shift+] on macOS) then `Organizer|Viewer – (HOME)/proj/calc*|`, `-` a separator, `*` the active tab; starting a Builder, Viewer, Calculation Editor or Launcher for a calculation that already has that tool's tab selects that tab instead of opening another), `orgwindow prefs|find|props URL` then `orgwindowinfo` (the Organizer's modeless windows sit on the main window: `transient=host inside=1 mapped=1`), `layout show|normal|small|wide|KEY=tab|window`
+manager's close, on the main window; queued, answer the questions with `answer`; Quit, Preferences and About always reach the Organizer, also from a tool tab; a logged error never opens a modal box: a tool tab's goes to its log panel, others to a non-modal box on the main window, and with `ECCE_TEST_ORGANIZER` every log message is also on stderr), `windowmenu [N]` (the **Window** menu every bar has while hosted, `0:Organizer* 1:Viewer`; N chooses that entry and switches the tab; the main window's title then reads "ECCE Organizer <ver> - <tab>"; on macOS this menu has its own Minimize (Cmd-M; hook `menu minimize`) but no Zoom item or window list, since wx's automatic Window menu is off in one-program mode; `ECCE_DEBUG_MENUS=1` logs every menu-bar swap on stderr), `tabtips` (each tab's tooltip, `0:|1:(HOME)/proj/calc – Viewer|`; the Organizer's is empty; tab labels are the tool's name only), `nexttab` / `prevtab` (Window > Next Tab / Previous Tab, wrapping; answers the selected index), `tabkey next|prev|pgdn|pgup` (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn, Ctrl+PgUp as the key hook gets them; answers the selected index; steps less than 400 ms after the previous one only move a pending target, selected 150 ms after the last, #1267), `tabsteps N` (N Next Tab steps in a row; answers `selected=<i> selects=<tabs drawn>`), `windowitems` (every Window menu item in order: `Next Tab[Ctrl+PgDn]|Previous Tab[Ctrl+PgUp]|-|` on Linux (Ctrl+Tab on Windows, Cmd+Shift+] on macOS) then `Organizer|Viewer – (HOME)/proj/calc*|`, `-` a separator, `*` the active tab; starting a Builder, Viewer, Calculation Editor or Launcher for a calculation that already has that tool's tab selects that tab instead of opening another), `orgwindow prefs|find|props URL` then `orgwindowinfo` (the Organizer's modeless windows sit on the main window: `transient=host inside=1 mapped=1`), `layout show|normal|small|wide|windowed|KEY=tab|window`
 (prints `preset=... rows=builder:tab,...`), `tabmenu N` (the tab's
 right-click items), `alwayswindow N`, and `prefs windows show|preset NAME|row KEY tab|window [PNG]|snap PNG`
 (the Preferences page and its Customize table, as clicks). A tab's
@@ -739,7 +860,15 @@ dialogs open centred over the Organizer's window: `dialog` opens a test
 message box over the active tool tab and closes it 1.5 s later;
 `dialoginfo` then reports whether it was transient for the Organizer,
 shown and inside its window, its and the window's rectangles, and whether
-the focus came back (`focus=set`).
+the focus came back (`focus=set`). While a modal wx dialog is open (the
+.xyz **Units Prompt Dialog**, a tool's save question), `dialoginfo` instead
+answers `modal title=<title> buttons=<label>|<label>` for the innermost one
+(its shown buttons only), also while another command waits on that dialog;
+`answer ok|cancel|no` closes it. Native dialogs (a `wxMessageDialog` /
+`wxMessageBox`, file and folder choosers) are not wx windows on GTK, macOS or
+Windows: `dialoginfo` does not see them and `answer` cannot close them. Only
+one command can be waiting inside a dialog at a time; a second blocking
+command stops the hook until the first returns.
 Popup menus and floating panes of a tab: `popup` pops a menu over the
 active tool tab and closes it after 1 s; `popupinfo` reports `parent=page
 shown mapped inside near`. `float` floats the first docked pane of
@@ -1152,11 +1281,60 @@ opens the Builder with the ligand selected (the Builder selects the stored Ligan
 <ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
 `DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
 
+**PDBx/mmCIF (#1415).** `.cif` carries two formats. `Fragment::restoreCIF` picks
+by content, not by extension: `MmcifIO::isMmcif` (an `_atom_site.` loop) sends a
+PDBx/mmCIF through `MmcifIO::toPdb` and `restorePDB`, anything else to `CifIO`.
+The converted records keep the entry's own numbering, chains, TER positions,
+altLocs and ATOM/HETATM groups -- for every entry the RCSB publishes in both
+formats they are the entry's PDB file, record for record (test `mmcif`,
+fixtures `tests/fixtures/mmcif/`). The model/altLoc/chain arguments of
+`restoreCIF` are the `restorePDB` ones and apply to mmCIF only; an mmCIF
+ensemble gets MODEL/ENDMDL, and the Builder asks for them with the same "ECCE
+PDB Reader" prompt it uses for a PDB (`WxPDBPrompt::askIfNeeded`, the one copy
+of that question) -- without it every alternate-conformation atom is dropped
+silently. ECCE has no mmCIF writer, so such a document reports
+`canSaveInPlace() == false` and File > Save asks for a new name, as it does for
+a PDB with records ECCE cannot write. The loop is read as a stream of values:
+blank lines, comments and rows wrapped over several lines are legal and cost no
+atoms, and a row short of values is an error rather than a short structure. Chains with ids longer than one character (large
+assemblies) are mapped onto free single characters rather than merged. No unit
+cell is written: an X-ray protein must not become a periodic crystal.
+
+**Open File... in Docking set-up (#1399).** Each picker has an Open File... button
+(config keys `DockSetupReceptor`/`DockSetupLigand`, the platform file chooser). The
+file is read by `FragUtil::load`, the same reader as Builder File > Open (so .pdb .ent
+.xyz .cif .mvm .car .gro .sdf .mol .mol2 .pdbqt and the Open Babel formats), stored in the
+folder as a structure named after the file (-2, -3 if taken) and selected; a failure
+is written on the summary line. A PDB opened from the Receptor button that holds a
+protein and a ligand asks "Use them as receptor and ligand?": Yes stores
+`<stem>-receptor` and `<stem>-ligand` (split by `DockSplit`, as ai.vina does), No
+stores the whole file as receptor. A `.cif` that is a PDBx/mmCIF is written to a
+temporary PDB file first (#1415), so the split, the alternate-conformation count
+and the residues work from it as they do for the entry's own PDB file. Script,
+while the dialog is up (the dialog is
+modal; these lines still run): `ECCE_TEST_ORGANIZER` commands `docksetup show <folder-url>`,
+`docksetup file <path>` (the next pick, via `ECCE_TEST_LOCAL_FILE`), `docksetup open
+receptor|ligand`, `docksetup split yes|no` (the question), `docksetup info` ->
+`receptor=<name> ligand=<name> items=<N> ok=<0|1>` (ok = Create enabled); end it with
+`answer cancel`. Cancel removes again every structure Open File... stored, so a
+run that ends in `answer cancel` leaves the project as it found it (#1416), and
+`items` does not grow when the same file is opened twice: a file already opened
+is reused, keyed on its path, size and modification time and on the answer given
+to the split question. Create keeps them all. Test `apps_dock_setup_open`.
+
 **Unplaced search box (#1386).** Docking set-up stores
 `ES.Runtype.Vina.BoxUnplaced=1` (undeclared in the run-type dialog); while it is 1
 and `BoxAuto` is on, `ai.vina` prints `ai.vina warning [BoxAuto]: the search box
 has not been placed...`, shown in Verify. The Builder's Docking Box Around
 Selection sets it to 0. Not a gate; `vina.launchpp` still checks at Launch.
+The box keys and the ligand are carried into the editor whatever state it
+opens in, so a box placed in the Builder on a saved calculation is still
+there when the editor opens to save it (#1410); an open Runtype Details
+panel is rebuilt on the new values and the Notes row is rewritten. The
+editor's `guivalue <key>` prints what it holds, which is the check.
+Both say why the ligand is parked beside the receptor: set aside on purpose
+so the structures do not overlap, its present position meaningless, and Vina
+searching for it inside the box once one is placed (#1420).
 The Set-up area's Notes panel says the same thing without being asked, so a
 user who never presses Verify still sees it; `ECCE_CALCED_SCRIPT notes`
 reports that panel as `CALCED: notes shown=N text=...`.
@@ -1221,7 +1399,27 @@ receptor. At launch (Launcher and `launchjob` alike) `vina.launchpp` counts the
 receptor atoms inside the box; below 10 it gives a launch warning ("The search
 box holds N receptor atoms, so it is not on a binding site", with the remedy
 Tools > Docking Box Around Selection; `LAUNCHJOB_WARNING=cancel` to stop).
-Never blocks; a hand-set box is checked the same way.
+Never blocks; a hand-set box is checked the same way. A check that cannot run
+(no deck, no `#| RECEPTOR_ATOMS=`, no staged `vina.vinafrag`) still exits 0 but
+says why on stderr, so an unjudged box is not taken for a good one.
+
+**Empty search box at placement and at Verify (#1423).** The same 10-atom rule
+(`ResidueContacts::receptorAtomsInBox`, `kMinReceptorAtoms`, the one C++
+implementation) is applied where the box is set and again before submission,
+since docking set-up parks the ligand clear of the receptor and the obvious
+move -- select it, Tools > Docking Box Around Selection -- puts the box in open
+space. Tools > Docking Box Around Selection appends to its message "But the
+search box holds only N receptor atoms: it is in open space, and Vina will dock
+into nothing. Select the residues lining the site, or a pocket from Tools >
+Find Binding Pockets."; the box is left placed (warn, never block). The
+Calculation Editor's Verify repeats it as a BAD `box` finding, judged in the
+editor because the checker script is given the deck alone and the deck carries
+no coordinates. Builder script: `vinaboxinfo` now ends with `receptor=<n>`
+(non-ligand atoms inside the drawn box, -1 when the receptor/ligand split
+fails), and `vinabox` adds `warning: <text>` when it placed an empty box.
+`ECCE_TEST_CALCED`/`ECCE_CALCED_SCRIPT` command `verify` runs the editor's
+Verify and answers `LEVEL|CHECK|MESSAGE ; ...` (or `not checked`). Test:
+`tests/apps/vina_emptybox_test.py` (ctest `apps_vina_emptybox`).
 
 **Importing a Vina run made at the command line (#1342).** `vina.expt
 <output> [<rundir>]` (File > Import) accepts an output with no ECCE frames by
@@ -1246,8 +1444,33 @@ CREST/xTB docking is a run type of xTB.
 The Builder Poses panel shows cached ligand-only thumbnails for docking.
 For Vina, the line above the table reports the retained count, energy range
 and maximum modes from the stored input deck (settings fallback).
+New Calculation from Selected on a pose makes the ligand alone (not the
+receptor), at charge 0 and the multiplicity its electron count allows, and
+says so before it does. `poses newcalc <rank>` prints
+`ligand atoms=<n> of <m> charge=0 multiplicity=<s>` (or `FAIL: <reason>`)
+without creating anything; other ensemble kinds keep the whole structure.
 Builder script `poses note` returns that text; `poses thumb 1 <file.png>`
 saves the cached thumbnail of pose 1 for image checks.
+`poses refnote` returns the note under the table, which states the RMSD
+reference and the contacts of the pose selected now (#1406): it names that
+pose's rank, so it is the check that the note followed `poses select <rank>`.
+The note is a short labelled line per fact - `RMSD to input:`, `Contacts of
+pose <rank>:`, `Marks:`, and `Hydrogens:`/`Salt bridges:` only when there is
+that caveat to make - and the hook joins the lines it shows with ` | ` (#1417).
+The explanation behind each line is its tooltip; `poses refnotetips` returns
+them as `<label>=<tooltip>` joined the same way.
+A docking (or other ensemble) run that has been submitted always has its
+Poses (Conformers, ...) panel; with no members it shows one line instead of
+the table: the run has not finished, it failed or was stopped, or it finished
+with none. `poses status` prints `members=<n> reason=<that line>` (reason empty
+when there are members). `tests/apps/poses_empty_test.py` opens a Vina calculation
+without results in each stored run state and checks `poses status`.
+The Contacts cell is cut to the width the column has now and ends with
+`+<n>` for the residues it left out, so the column never breaks a residue
+name and always says that the list goes on (#1418); the cell's tooltip has
+the whole list. Dragging the column wider re-fits every cell, and the width
+is kept for the rest of the session. `poses contactcells` prints
+`col=<px> ; <rank> <cell as drawn> ; ...`.
 The Vina Poses table has two more columns (#1294). `poses rmsdinfo` prints
 `reference=yes|no why=<reason> heavy=<n> pose1=<value> ; <rank> <value> ...`:
 the heavy-atom RMSD to the input structure, measured IN PLACE (no fit; atom
@@ -1259,6 +1482,10 @@ em dash and `why` says which. `poses contacts <rank>` prints
 (#1295): it has none, so polar receptor hydrogens were placed on a copy for this
 analysis only (the calculation and poses are never changed) and the status text
 says "hydrogens added for this analysis"; ligand N-H donors are not judged then.
+When the stored structure carries no residue information at all -- a molecule
+saved without its PDB records -- the Contacts column is an em dash and the
+status is `no residue could be named: the stored structure carries no residue
+information` rather than `labelled=0 of 0 contacting` (#1414).
 `no`: none present and none could be placed; the status text gives the reason.
 `sbmin=<d>|none` (#1295): the shortest distance in A from a charged ligand atom to an oppositely charged receptor atom, so `saltbridges=0` with `sbmin` above 4.0 is a pose that does not touch, not a miss. `saltbridges=<n>|unjudged` (#1295): a receptor Asp/Glu O or Lys NZ / Arg NE,NH1,NH2
 within 4.0 A of an oppositely charged ligand atom is marked `+` in `residues=`.
@@ -1278,14 +1505,22 @@ hydrogens needs bond-order perception, which the panel does not do. A contacting
 is not a standard amino acid (e.g. HEM) is unjudged on its own row only: it gets a `?`
 in `residues=` (e.g. `HEM401?`), the status names it, and the other rows stay judged.
 The CSV export adds `rmsd_to_input_angstrom`, `rmsd_to_input_status`,
-`contacts`, `contacts_total`. The key table's column is now "RMSD to selected".
+`contacts`, `contacts_total`. The key table's column is "RMSD to selected"; for a
+Poses ensemble it is "Ligand RMSD to selected" and the fit covers the ligand atoms
+only, so two binding modes are not averaged down by the receptor they share.
+A finished run opens on pose 1, the pose the note above the table describes.
 The panel's ligand (thumbnails, pocket view) is the one the job docked: a
 stored Ligand atoms field wins, otherwise the stored input's residues
 decide as in `ai.vina` (waters and ions skipped, largest non-polymer); only
 without the input, or if its atoms differ from the poses', the element and
 size rules apply, and the Builder's stderr then carries `[panel] Poses
 ligand: no residues for the split ...` with the reason. `poses ligand` returns
-`atoms=<range> route=<stored field|residue-aware split|fallback (...)>`.
+`atoms=<range> route=<stored field|stored deck|residue-aware split|fallback (...)>`.
+With no Ligand atoms field the run's own deck decides: `#| LIGAND_ATOMS=` in
+PRIMARY_INPUT, route `stored deck` (#1409); only a calculation with neither
+falls back to the split, and the note under the table then says so
+("Ligand: guessed from the poses, not taken from the run"). Test
+`tests/apps/poses_ligand_deck_test.py` (`apps_poses_ligand_deck`).
 
 **Diffraction.** Properties > Diffraction and scattering > Diffraction opens a docked Builder
 pane (`fibre-diffraction`); Tools > Diffraction opens a standalone window.
@@ -1379,6 +1614,16 @@ the contents of a periodic cell, with the Powder sources and 2θ curve exports.
 
 **Other analysis from the command line** (thermochemistry, RMSD, bands,
 MD analysis, orbital composition, Morse fits): see "Other command-line tools".
+
+## Installing or upgrading ECCE with apt
+
+On Debian 13 or Ubuntu 24.04 the latest release is in a signed apt repository
+(FriendsofECCE/apt; `trixie` or `noble`; key fingerprint
+`B9B40271567E5725AF99E3A17A53973904214C3E`). Set it up as in README.md
+("Install with apt"), then `sudo apt update && sudo apt install ecce-client`
+(and/or `ecce-server`); `sudo apt install --only-upgrade ecce-client ecce-server`
+upgrades. Only the latest release is kept there, so a specific older version
+must come from the GitHub release page.
 
 ## Compute machines and HPC
 
@@ -1496,6 +1741,15 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   on that machine as a launch warning (`LAUNCHJOB_WARNING=cancel` to stop);
   an unreachable machine gives "Could not check ..." and no warning. Unset:
   the deck is not changed.
+- **Program (#1422):** before the deck is made, Launch looks on the machine for
+  the program registered here (`[ -x ]`, or `command -v` for a bare name) and
+  warns, never blocks: "<Code> was not found at <path> on <machine>", or
+  "<Code> has no program registered for <machine>" when the entry names none.
+  Skipped for ECCE-QM on localhost, for a code with `<code>modules`, for a
+  Windows path (gensub translates it) and for a reparse; an unreachable
+  machine gives "Could not look for <Code> on <machine>" as information.
+  `LAUNCHJOB_WARNING=cancel` stops the launch at it; test
+  `tests/launch/code_missing_test.py` (`launch_code_missing`).
 - **Environment variables:** `NAME value` per line; names containing `PATH`
   are appended to, others replace. Stored as `<Code>Environment { }`.
 - Gaussian 16: `g16root` and a scratch directory (`GAUSS_SCRDIR`); ECCE sets
@@ -1923,7 +2177,7 @@ job id N` or `name: not reconnected: reason`.
 Runs the Organizer's Run Mgmt > Re-Parse Outputs: the current parsers read the
 outputs stored with each finished calculation again, with no login to the
 machine. This is how an existing calculation picks up a parser fix. The
-properties are replaced; state, dates and the run log stay. The command waits
+properties are replaced; state, dates and the run log stay. An imported calculation with no theory, or with no basis set although its theory needs one (an ORCA -3c composite imported before #898), also gets its setup again from the output's import script, so its orbitals can be computed (#1436). The command waits
 until the last calculation has been parsed. Output per calculation: `name:
 done`, `name: failed: reason`, or `name: refused: reason` (a Submitted,
 Running or Waiting job, GROMACS and NWChemMD, no stored output, or not a
@@ -2350,6 +2604,8 @@ dialog. Its `ECCE_LAUNCHER_SCRIPT` hook accepts `answer yes` after
 `launch` (or `sizecheck`) to choose **Launch anyway**; `answer cancel`
 keeps the calculation Ready. `answer ok` and `answer no` handle other
 wx modal dialogs. Commands run in order, including while a dialog is open.
+`layout` FAILs for every pair of visible sibling controls that overlap and
+every control outside its parent's client area, after idle layout (#1438).
 
 `ecce-launch --accept-large-qm CALCULATION` explicitly accepts the size
 warning. The Organizer's batch submission already proceeds without this
@@ -2384,3 +2640,72 @@ return CHECKS.report()               # 0 pass, 1 fail, 77 skip
 `ECCE_AUFBAU_ONLY=<atom>` in `tests/apps/modiagram_aufbau_test.py` now
 selects the cases before the count is declared, so a name that matches
 nothing fails the run instead of passing it.
+
+## Docking: the search box is measured (#1411)
+
+Verify reports the box at both ends, as `boxsize` findings (UNSURE, warn
+never block): above 27 000 A^3, the threshold Vina itself warns at, because
+the search covers the whole box; and below the ligand's own span, measured
+as the largest distance between two of its atoms, because the ligand is
+docked in every orientation and most will not fit.  The separate `box`
+finding (#1296) is the other question -- whether the box holds any receptor
+at all.  File > Add Structure now also sets `ES.Runtype.Vina.BoxUnplaced`,
+as docking set-up does: that path parks the ligand clear of the receptor in
+the same way, so the automatic box follows it off the protein, and until now
+the "box has not been placed" warning was skipped there entirely.
+
+## Docking: a repeated deck comment (#1446)
+
+A deck may carry more than one `#| LIGAND_ATOMS=`, `#| RECEPTOR_ATOMS=` or
+`#| FLEXIBLE_AMIDES=` after a hand edit in Final Edit.  **The last line wins**,
+everywhere: that is what the editor's `vinaDeckBox` already did, what this
+parser does for Vina's own box keys, and what `gensub` now does -- its three
+`sed -n` extractions end in `tail -n 1`.  Before that the shell variable held
+every matching line at once, so the job prepared an atom list the editor never
+showed, and a repeated `FLEXIBLE_AMIDES=1` became `1\n1`, which fails the
+`= 1` test and silently turned flexible amides off.  Verify also names the
+repeat, as a `duplicate` finding: UNSURE when the lines agree, BAD when they
+do not, saying which value is used.  Do not add a second reader for these
+comments without matching that rule.
+
+## Docking: what the structure still needs (#1442)
+
+`DockSetup::preparationNote` (wx-free, `tdat`) returns one sentence when the
+receptor still holds crystal waters or either structure has no hydrogens, and
+an empty string when there is nothing to say.  It is shown under the pickers
+in New > Docking (Vina) and as a `preparation` finding (UNSURE) in the
+Calculation Editor's Verify.  ECCE never changes the stored structure.  It does
+not say the donors go unscored, because launch does add the polar hydrogens
+to the PDBQT it writes (`ecce-pdbqt`, unless `--no-add-hydrogens`); what the
+note says is that those are placed from the geometry alone and not kept, so
+adding them in the Builder is what lets you see and keep them.  When there
+are waters it gives the order to do it by hand (delete the solvent first,
+then Tools > Add Hydrogens), because Add Hydrogens with the waters still
+there leaves open bonds (#1443).
+
+## Docking set-up: other copies of the ligand (#1444)
+
+A crystal structure usually holds the ligand in every chain.  After the
+protein-and-ligand question, set-up asks whether the other copies are taken
+out of the receptor; removing them is the recommended default, since a copy
+left behind is reported as a contacting residue and fills a second copy of
+the site.  The question is asked only when the ligand is a single residue of
+its own kind (LigandSelect::RES_OTHER) and the candidate is a whole molecule
+of its own -- every atom of it carries the ligand's residue name, it hangs
+together by itself (`DockSplit::components`), and it weighs the same as the
+chosen ligand.  Residue name and atom count alone are not enough: an N-linked
+glycan, a phosphoserine, a residue split by an insertion code or an alternate
+location all match that way while being bonded into the protein, and removing
+them would cut the receptor apart.  Script hook: `docksetup copies yes|no` (before the Open File...
+that triggers the split), and `docksetup info` now ends with `ratoms=<n>`,
+the receptor's atom count.
+
+## The Vina scripts are Python (#868)
+
+`scripts/parsers/ai.vina`, `dock.poses` and `vina.launchpp` are Python 3
+(stdlib only, element table from `pertab.py`); nothing in the docking path
+needs Perl at runtime.  `ai.vina` is built on `ai_common.Generator` like the
+other input generators.  Parity with the Perl they replace is held by
+`parsers_ai_inputs` (24 `vina/*` cases: every deck, side file, stdout, stderr
+and exit code) and `parsers_vina_port` (17 cases for the two helpers, run
+against the originals kept in `tests/parsers/perl/` whenever perl is there).

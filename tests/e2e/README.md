@@ -58,7 +58,7 @@ stage exists to keep fixed.
 It looks like it needs the whole stack and does not:
 
 ```
-perl scripts/eccejobmonitor \
+python3 scripts/eccejobmonitor \
   -commType stdio -monitoringMode post \
   -jobOutputFile job.out -parseDescriptorFile scripts/parsers/<code>.desc \
   -parseTypes ALL -outputFile results.out -calcName x -logFile monitor.log

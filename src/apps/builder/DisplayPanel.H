@@ -26,6 +26,11 @@ struct DisplayHost {
   /// Redraw every open MO/density/cube panel and the unit cell.
   std::function<void()> surfacesChanged;
   std::function<void()> resetAll;
+  /// Rebuild the coordination polyhedra in every tab; `valid` says the
+  /// cut-offs applied were readable (or reset), which replaces an unread
+  /// entry in other tabs. "count N faces F edges E" reports them.
+  std::function<void(bool valid)> polyhedraChanged;
+  std::function<std::string()> polyhedraReport;
 };
 
 class DisplayPanel : public wxScrolledWindow {
@@ -37,6 +42,11 @@ public:
   /// One scripted control: "style ...", "slider ...", etc. (BuilderDisplayHooks.C).
   bool script(const std::vector<std::string>& w, std::string& err);
   std::string info();
+  /// Re-read the polyhedra controls from the preferences (another tab
+  /// may have changed them).
+  void syncPolyhedra(bool clearUnread = false);
+  // Scroll to the Coordination polyhedra section.
+  void showPolyhedra();
 
 private:
   class Swatch;
@@ -53,6 +63,7 @@ private:
   void applyToggle(int id, bool on);
   void applyAtomLabel(int index);
   void applyReset();
+  void applyPolyhedra();
   void surfaces();
 
   DisplayHost p_h;
@@ -65,6 +76,9 @@ private:
   wxSlider *p_opacity;
   wxStaticText *p_opacityVal;
   wxCheckBox *p_bond, *p_res, *p_sum, *p_axes, *p_cellLabels;
+  wxCheckBox *p_poly;
+  wxTextCtrl *p_polyCentres, *p_polyCutoffs;
+  bool p_cutoffsBad = false;   // the cut-off field holds an unread entry
   bool p_building = true;
 };
 

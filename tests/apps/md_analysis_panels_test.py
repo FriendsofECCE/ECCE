@@ -39,7 +39,7 @@ PARSER = os.path.join(REPO, "scripts", "parsers", "gromacs.md")
 def records(name):
     """{key: [record, ...]} from the real parser over a shipped parse file."""
     path = os.path.join(EXAMPLES, "gromacs-" + name, "1-dynamics", "ecce-parse-md.txt")
-    out = subprocess.run(["perl", PARSER], stdin=open(path), capture_output=True,
+    out = subprocess.run([sys.executable, PARSER], stdin=open(path), capture_output=True,
                          text=True, check=True).stdout
     found = {}
     for blk in out.split("END\n"):
@@ -68,7 +68,7 @@ def main():
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
-    for tool in ("Xvfb", "import", "perl"):
+    for tool in ("Xvfb", "import"):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             harness.skip("%s is not installed" % tool)
     harness.prerequisites(build, ())

@@ -19,7 +19,37 @@
 #include "wxgui/ewxSpinCtrl.H"
 #include "wxgui/ewxStaticText.H"
 
+#include "tdat/Fragment.H"
 #include "wxgui/WxPDBPrompt.H"
+
+bool WxPDBPrompt::askIfNeeded(wxWindow *parent, std::istream& pdb, int& model,
+      std::string& altLoc, std::string& chain)
+{
+   Fragment frag;
+   int numModels = 1, totalAtoms = 0;
+   vector<string> altLocVec, chainVec;
+   vector<bool> groupFlgVec;
+   const bool scanned = frag.prescanPDB(pdb, numModels, altLocVec, groupFlgVec,
+         chainVec, totalAtoms);
+   // prescanPDB can leave the stream at its end
+   pdb.clear();
+   pdb.seekg(0, std::ios::beg);
+   if (!scanned || altLocVec.empty() || (numModels <= 1 && altLocVec[0] == ""))
+      return true;
+
+   WxPDBPrompt prompt(parent, wxID_ANY, "ECCE PDB Reader");
+   prompt.setModelRange(numModels);
+   prompt.setAltLocOptions(altLocVec);
+   prompt.setChainOptions(chainVec);
+   const bool ok = prompt.ShowModal() == wxID_OK;
+   if (ok) {
+      model = prompt.getPDBModel();
+      altLoc = prompt.getAltLocation();
+      chain = prompt.getChainID();
+      if (chain == "All") chain = " ";
+   }
+   return ok;
+}
 
 /**
  * constructors

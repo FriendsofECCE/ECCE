@@ -18,6 +18,7 @@ class wxButton;
 class wxListEvent;
 class wxImageList;
 class SoSeparator;
+class Fragment;
 
 // The members of a conformer, protonation-site, tautomer, cluster or pose
 // ensemble ranked by energy: table, population, energy-against-rank plot.
@@ -48,6 +49,12 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     // The Properties entry name the calculation's ensemble belongs under.
     static std::string kindOf(IPropCalculation *calc);
     static std::string kindFor(const std::string& runtype, bool scored);
+    // A run type that is meant to produce an ensemble (its panel is then
+    // kept, with the reason, while empty).
+    static bool producesEnsemble(IPropCalculation *calc);
+    // Why there are no members ("" when there are), and "members=<n> reason=<text>".
+    std::string emptyReason() const;
+    std::string statusInfo() const;
 
     // "rank | dE | population % | pattern" per row, in the order shown.
     std::vector<std::string> tableRows() const;
@@ -75,6 +82,21 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     // orca_es) with that structure and this calculation's charge and
     // multiplicity: a linked workflow step if this is a workflow step, else a
     // calculation beside it.  The URLs created.
+    // What a new calculation from a rank starts from: how many atoms it
+    // takes of the pose's `total`, and the multiplicity to set (0 = inherit
+    // the source's charge and multiplicity).  `why` says why there is none.
+    struct Plan {
+      int atoms;
+      int total;
+      int mult;
+      std::string why;
+      Plan() : atoms(0), total(0), mult(0) {}
+    };
+
+    // What "new calculation" from `rank` would be, without creating it:
+    // "ligand atoms=<n> of <m> charge=0 multiplicity=<s>" for poses (the
+    // ligand alone), "whole structure atoms=<n>" otherwise, or "FAIL: <why>".
+    std::string newCalcPlan(int rank);
     std::vector<std::string> newCalcsFromRanks(const std::vector<int>& ranks,
                                                const std::string& typeName,
                                                std::string& why);
@@ -106,8 +128,17 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::string rmsdInfo();
     // "rank=<n> labelled=<k> of <m> contacting hbonds=<h> hydrogens=yes|no residues=...".
     std::string contactInfo(int rank);
+    // "col=<px> ; <rank> <cell as drawn> ; ...": what the Contacts column shows
+    // at its present width, for the check that it fits and says what it hides.
+    std::string contactCellInfo();
     // "atoms=<ranges> route=<how>" for the ligand the panel uses, for tests.
     std::string ligandInfo();
+    // The note under the table, which names the pose it describes (#1406).
+    // One labelled line per fact; the hook joins them with " | " (#1417).
+    std::string refNoteText() const;
+    // The same lines' tooltips, "<label>=<tooltip>" joined with " | ": the long
+    // explanations live there, so a test can show they were moved, not dropped.
+    std::string refNoteTips() const;
 
   protected:
     virtual void initialize();
@@ -118,6 +149,9 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     struct Member { int rank; double de; double pop; std::string pattern; };
 
     std::vector<int> ligandAtoms();
+    Fragment *newCalcFragment(int rank, Plan& plan);
+    static Fragment *ligandOnly(const Fragment& frame,
+                                const std::vector<int>& lig);
 
     void showPocket();
 
@@ -127,11 +161,19 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     std::string rmsdTip(int rank);
     const ResidueContacts::Result& contactsFor(int rank);
     std::string contactCell(int rank);
+    std::vector<std::string> contactTokens(int rank);
+    // The same list cut to the column's width, with "+<n>" for what is left out.
+    std::string contactCellFitted(int rank);
+    void refitContacts();
+    void OnColumnDrag(wxListEvent& event);
     std::string contactStatus(int rank);
     void updateRefNote();
+    //  The notes are re-wrapped to the pane: a dock column is narrow.
+    void wrapNotes();
     void OnTableMotion(wxMouseEvent& event);
 
     void load();
+    void showBody();
     void fillTable();
     void fillPlot();
     void OnRowSelected(wxListEvent& event);
@@ -163,7 +205,9 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     bool p_multiChain = false;
     std::map<int, ResidueContacts::Result> p_contacts;
     int p_rmsdCol = -1, p_contactCol = -1;   // -1: not a docking table
-    wxStaticText *p_refNote = nullptr;
+    static int s_contactWidth;               // the user's Contacts width, this session
+    wxBoxSizer *p_refNoteBox = nullptr;
+    std::vector<wxStaticText*> p_refLines;   // one labelled line each (#1417)
 
     std::vector<Member> p_members;   // as shown (sorted by the user's column)
     std::string p_deName;            // energy column header
@@ -173,7 +217,9 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     int p_selRank;
     int p_sortCol;
     bool p_sortUp;
+    wxStaticText *p_intro = nullptr;
     wxStaticText *p_poseNote = nullptr;
+    wxStaticText *p_whyText = nullptr;
     wxListCtrl *p_table;
     wxButton *p_export;
     wxButton *p_newCalcs;
@@ -186,6 +232,9 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     // The input fragment's elements and residues, read once for ligandAtoms().
     std::vector<DockSplitAtom> p_inputAtoms;
     bool p_inputRead = false;
+    //  The run's own ligand atom list, from the stored deck (#1409).
+    std::string p_deckLigand;
+    bool p_deckRead = false;
     std::string p_ligandRoute;
     std::map<int, wxBitmap> p_thumbnails;
     bool p_population = true;

@@ -224,18 +224,18 @@ def log(calc):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--central", action="store_true")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
 
     g16 = findG16()
     if not g16:
         harness.skip("Gaussian 16 is not installed under /opt/gaussian/g16")
     harness.prerequisites(build, ())
-    if not os.access(os.path.join(build, "launchjob"), os.X_OK):
-        harness.skip("launchjob is not built")
+    if not os.access(harness.buildtree.exe(os.path.join(build, "launchjob")), os.X_OK):
+        harness.buildtree.missing("launchjob is not built")
 
     s = harness.Session(build, "g16guess", {"Gaussian-16": g16},
                         local=not args.central, keep=args.keep)

@@ -4,6 +4,7 @@
  *
  */
 #include <iostream>
+#include <cstdlib>
   using namespace std;
 
 #include "util/EventDispatcher.H"
@@ -68,7 +69,7 @@ bool ValidateStrCmd::execute()
     for (;segptr != NULL; segptr = strtok(NULL, ":\n")) {
       segfactory.addEDSI(segptr);
     }
-    delete sdirect;
+    std::free(sdirect);
 
     // Scan through all residues
 

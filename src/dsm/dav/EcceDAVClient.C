@@ -639,7 +639,7 @@ EcceDAVClient::execute
         switch (checkAuth(davresponse, header, newUser))  {
           case AUTHOK:
             // Some hack for partial puts?
-            if (CHTTPRequest::HEAD) {
+            if (method == CHTTPRequest::HEAD) {
               p_length = header.header(CHTTPHeader::CONTENT_LENGTH);
               if (p_length.empty())
                 p_length = "0";

@@ -74,7 +74,6 @@ those settings.
 | `ECCE_DATASERVER_PORT` | Port of the per-user data server, as used by `ecce-dataserver-start` and `-status`. The test suite uses it for private servers. | Port. Default 8096. |
 | `ECCE_BROKER_PORT` | Port of the central broker under `ecce -remote`, as used by `ecce-gateway-start`. The per-user broker has no port. | Port. Default 8088. A server account's broker listens on it too. |
 | `ECCE_DATASERVER_LISTEN` | Which addresses the data server and its broker listen on. Also read from `~/.ECCE/dataserver/listen`; the variable wins. | `loopback` (default; `localhost` is the same), `all` (also `*`, `0.0.0.0`, `::`), or a list of addresses added to loopback. |
-| `ECCE_HELP` | Base URL of the help pages. Required by the help code. | URL. The launchers default it to `http://localhost:8096/`. |
 | `ECCE_NWCHEM_DATA` | Directory holding NWChem's force-field data (`amber_s/amber.par`), referred to as `$ECCE_NWCHEM_DATA` in `siteconfig/DataServers`. A setting that does not hold that file is ignored with a note. | Path. The launchers fill it in with `ecce-nwchem-datadir`, which searches the usual locations. |
 | `ECCE_HOST` | Host name in the session key `<host>_<id>`, which names the per-session files (`~/.ECCE/broker_<key>`, `authcache_<key>`) and the session's broker topics. | Default `$HOST`, else `hostname`. |
 | `ECCE_SESSION_ID` | The session a process belongs to (#233). Every `ecce` makes a new one, so two `ecce` on one display are two sessions; every program it starts inherits it, whatever its `DISPLAY`. An `ecce-<app>` started without one joins the newest live session of this account on this host (`~/.ECCE/session_<host>`), else starts a session of its own. A program without one and with no live session has no messaging. | 16 lower-case hex characters. Set by `ecce`; not normally set by hand. |
@@ -94,7 +93,7 @@ those settings.
 | `ECCE_JOB_MAXQUICKTIME` | The time limit for those quick attempts. | Seconds. Default 60. |
 | `ECCE_JOB_RESTARTRESET` | A job-monitoring run that lasted at least this long before failing resets the `ECCE_JOB_MAXCONNECTS` count, so only rapid failures use up the budget. Matters on login nodes that kill long-running processes. | Seconds. Default 600. |
 | `ECCE_SUBMIT_TIMEOUT` | How long a job submission command may run. | Seconds. Default 120. |
-| `ECCE_JOB_PARSE_TIMEOUT` | How long one perl parse script may run on the client. | Minutes. Default 5. |
+| `ECCE_JOB_PARSE_TIMEOUT` | How long one parse script may run on the client. | Minutes. Default 5. |
 | `ECCE_JOB_PARSE_IGNORE` | Parse descriptor blocks whose `Script` name occurs in this text are dropped when the descriptor is staged for a job. | Text containing script names. Default unset. |
 | `ECCE_JOB_MESSAGE_BODY` | Size above which a property message body is treated as large. Exact effect not traced. | Bytes. Default 2048. |
 

@@ -1238,7 +1238,7 @@ void TGBSGroup::computeRatio(const string& element_, const int& shell,
   ratio = 0;
   double secondToLast;
   double tmp;
-  double startValue;
+  double startValue = 0.0;
 
   if (bound == "upper") {
     startValue = 0.0;

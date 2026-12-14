@@ -23,7 +23,9 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "tests"))
 
+import buildtree  # noqa: E402
 import extract  # noqa: E402
 
 FIX = os.path.join(REPO, "tests", "parsers", "fixtures")
@@ -212,15 +214,14 @@ def match_textbook(name, vib, want):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--cli", required=True)
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    buildtree.add_argument(ap)
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
     cli = os.path.abspath(args.cli)
-    build = os.path.abspath(args.build)
+    build = buildtree.find(args.build)
     for exe in (cli, os.path.join(build, "autosym"), os.path.join(build, "symops")):
-        if not os.access(exe, os.X_OK):
-            print("skipped: %s is not built" % exe)
-            return 77
+        if not os.access(buildtree.exe(exe), os.X_OK):
+            buildtree.missing("%s is not built" % exe)
 
     home = tempfile.mkdtemp(prefix="vibanalysis-home-")
     env = dict(os.environ, ECCE_HOME=REPO, HOME=home, ECCE_REALUSERHOME=home,

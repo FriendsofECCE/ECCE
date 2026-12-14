@@ -57,9 +57,6 @@ if [ $n -le 3 ]; then echo "Resources|2026-10-30T12:20:00"; else echo "Priority|
 
 
 def main():
-    if not shutil.which("perl"):
-        print("SKIP: needs perl")
-        return 77
     failures = []
 
     def check(ok, what):
@@ -94,7 +91,7 @@ def main():
                 f.write(text)
         env = dict(os.environ, PATH=bin_ + os.pathsep + os.environ["PATH"])
         mon = subprocess.Popen(
-            ["perl", MONITOR, "-configFile", "eccejobmonitor.conf",
+            [sys.executable, MONITOR, "-configFile", "eccejobmonitor.conf",
              "-jobId", "48236722", "-bookmark", "0"],
             cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT)

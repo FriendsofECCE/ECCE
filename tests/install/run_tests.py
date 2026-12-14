@@ -5,7 +5,7 @@
     tests/install/run_tests.py -v         list every file, not just drift
     ECCE_TEST_HOME=/some/where ...        check a different install
 
-ECCE runs a mix of compiled binaries and interpreted files -- Perl
+ECCE runs a mix of compiled binaries and interpreted files -- Python
 parsers, wxPython dialogs, XML config, basis data.  The interpreted ones
 are read from ``$ECCE_HOME`` at run time, so they can drift from the
 repository without any build failing and without the application saying

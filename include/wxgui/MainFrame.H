@@ -42,6 +42,12 @@ public:
 
   // #1291 diagnostics: the title of the tab in front, for the always-on close line.
   static std::string selectedTabName();
+  // Appends one timestamped line to ~/.ECCE/close.log (#1291).
+  static void closeLog(const char *fmt, ...)
+#ifdef __GNUC__
+      __attribute__((format(printf, 1, 2)))
+#endif
+      ;
 
   // For #1069: a second start raises the running window; files opened from
   // the system (macOS) go to the handler.

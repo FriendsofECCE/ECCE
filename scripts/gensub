@@ -137,6 +137,41 @@ open(my $oh, ">", $dst) or exit 1;
 print $oh @o, "%moinp \"$gbw\"\n* xyzfile $chg $mult $xyz\n";
 """
 
+IRC_PY = r"""import os, re, sys
+# Runs on the compute host: python3 >= 3.6, standard library only, bytes in and out.
+in_, gbw, xyz, dst = sys.argv[1:5]
+flags = re.I | re.A
+try:
+    lines = open(in_, 'rb').read().splitlines(True)
+except OSError:
+    sys.exit(1)
+out, skip, geom = [], False, None
+for line in lines:
+    if skip:
+        if re.match(rb'\s*end\b', line, flags):
+            skip = False
+        continue
+    if re.match(rb'\s*%irc\b', line, flags):
+        skip = not re.search(rb'\bend\s*$', line, flags)
+        continue
+    m = re.match(rb'\s*\*\s*(?:xyz|xyzfile|int|gzmt)\s+(-?\d+)\s+(\d+)', line, flags)
+    if m:
+        geom = m.groups()
+        break
+    if re.match(rb'\s*!', line):
+        line = re.sub(rb'\bIRC\b', b'MOREAD NoIter', line, 1, flags)
+    out.append(line)
+if geom is None:
+    sys.exit(1)
+try:
+    fh = open(dst, 'wb')
+except OSError:
+    sys.exit(1)
+with fh:
+    fh.writelines(out)
+    fh.write(b'%moinp "' + os.fsencode(gbw) + b'"\n* xyzfile ' + geom[0] + b' ' + geom[1] + b' ' + os.fsencode(xyz) + b'\n')
+"""
+
 QE_RESTART = r"""
 qePrefix=$(sed -n "s/^[[:space:]]*prefix[[:space:]]*=[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" "$qeInput" | head -n 1)
 qeOutdir=$(sed -n "s/^[[:space:]]*outdir[[:space:]]*=[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" "$qeInput" | head -n 1)
@@ -927,7 +962,7 @@ class Gensub:
             'case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) orcampi=mpiexec ;; *) orcampi=mpirun ;; esac\n'
             "if grep -qi '^[[:space:]]*%pal' @inFile@ && ! command -v $orcampi >/dev/null 2>&1; then\n"
             '  echo "ORCA: $orcampi not found, running on 1 core. Parallel ORCA needs Microsoft MPI (Windows) or Open MPI." >> @logfile@\n'
-            "  perl -i -ne 'print unless /^\\s*%pal\\b/i' @inFile@\n"
+            "  grep -viE '^[[:space:]]*%pal([^[:alnum:]_]|$)' @inFile@ > @inFile@.nopal; mv @inFile@.nopal @inFile@\n"
             'fi\n'
             'if [ -z "$orcabad" ]; then "$orca" @inFile@ > @outFile@ 2>&1; else echo "$orcabad" > @outFile@; false; fi\n'
         )
@@ -945,20 +980,26 @@ class Gensub:
         # no end-point orbitals (#751).
         # The TS block is appended again under the same heading, first, so that
         # orca.desc's PTMO entry sees the three blocks in one rule.
-        self.v.update(in_=infile, out=outfile, perl=IRC_PERL)
+        self.v.update(in_=infile, out=outfile)
         self.v['in'] = infile
         result = self.t(
             '\n@CC@ - Orbitals at the end points of an IRC (#751)\n'
             'orcaStatus=$?\n'
         )
+        # python3 3.6+ runs the Python step, else Perl (HPC hosts may have only
+        # one); the host decides, in the job script, so a reconnect cannot differ.
         result += "cat > ecce_ircend.pl <<'ECCE_PERL_END'\n"+IRC_PERL+'ECCE_PERL_END\n'
+        result += "cat > ecce_ircend.py <<'ECCE_PY_END'\n"+IRC_PY+'ECCE_PY_END\n'
+        result += (
+            "if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)' >/dev/null 2>&1; "
+            "then ircend='python3 ecce_ircend.py'; else ircend='perl ecce_ircend.pl'; fi\n")
         self.v['awk'] = 'awk \'f==0 && /^MOLECULAR ORBITALS/ {print "ECCE-IRC-END-ORBITALS"; f=1; next} f==1 {print; if (/MULLIKEN POPULATION ANALYSIS/) exit}\''
         result += self.t(
             'if [ -s @in@_IRC_Full_trj.xyz ]; then\n'
             '  @awk@ @out@ > ecce_irc_all.blk\n'
             '  for e in B F; do\n'
             '    g=@in@_IRC_$e.gbw; x=@in@_IRC_$e.xyz\n'
-            '    if [ -s "$g" ] && [ -s "$x" ] && perl ecce_ircend.pl @in@ "$g" "$x" ecce_irc_$e.inp; then\n'
+            '    if [ -s "$g" ] && [ -s "$x" ] && $ircend @in@ "$g" "$x" ecce_irc_$e.inp; then\n'
             '      "$orca" ecce_irc_$e.inp > ecce_irc_$e.out 2>&1\n'
             '      @awk@ ecce_irc_$e.out >> ecce_irc_all.blk\n'
             '    fi\n'
@@ -967,7 +1008,7 @@ class Gensub:
             '  cat ecce_irc_all.blk >> @out@\n'
             '  rm -f ecce_irc_all.blk\n'
             'fi\n'
-            'rm -f ecce_ircend.pl\n'
+            'rm -f ecce_ircend.pl ecce_ircend.py\n'
             '(exit $orcaStatus)\n'
         )
         return result
@@ -1487,7 +1528,7 @@ prepStatus=$?
             #  -r: position restraints are held to the starting structure; grompp
             #  refuses a restrained topology without it and ignores it otherwise.
             #  grompp runs once with a -maxwarn no real run reaches; the warnings are
-            #  sorted by the table in parsers/GromppWarn.pm and the harmless ones
+            #  sorted by the table in parsers/grompp_warn.py and the harmless ones
             #  counted.  With any other warning grompp is run again with that count,
             #  so that it stops with its own message.
             retval += "cat > ecce_gromppwarn.awk << 'ECCE_AWK_END'\n"+self.warnAwk()+"ECCE_AWK_END\n"
@@ -1939,9 +1980,12 @@ prepStatus=$?
         retval += self.t('awk \'/^#\\| END-FRAG/ {f=0} f {sub(/^#\\| ?/, ""); print} /^#\\| BEGIN-FRAG/ {f=1}\' @inFile@ > vina.frag\n')
         retval += 'fi\n'
         retval += self.t('awk \'/^#\\| (LIGAND_ATOMS|RECEPTOR_ATOMS|FLEXIBLE_AMIDES)=/ {sub(/^#\\| /, ""); print}\' @inFile@ > vina.ecceprep\n')
-        retval += "LIGAND_ATOMS=`sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep`\n"
-        retval += "RECEPTOR_ATOMS=`sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep`\n"
-        retval += "FLEXIBLE_AMIDES=`sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep`\n"
+        #  A hand-edited deck may repeat a key. The last one wins, as it does
+        #  in the editor's own reader and for Vina's box keys; without the
+        #  tail the variable would hold every line at once (#1446).
+        retval += "LIGAND_ATOMS=`sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep | tail -n 1`\n"
+        retval += "RECEPTOR_ATOMS=`sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep | tail -n 1`\n"
+        retval += "FLEXIBLE_AMIDES=`sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep | tail -n 1`\n"
         retval += 'flexopt=\n'
         retval += 'if [ "$FLEXIBLE_AMIDES" = 1 ]; then flexopt=--flexible-amides; fi\n'
 
@@ -1971,8 +2015,10 @@ prepStatus=$?
 
         # Vina prints neither num_modes nor energy_range; the plain "key = value"
         # lines (not the #| structure) let vina.expt recover the run's settings.
+        # The leading newline keeps the marker at a line start when Vina's output
+        # was cut off mid-line; otherwise the importer would lose the whole block.
         retval += self.t("\n@CC@ - Echo the run's settings for the importer.\n")
-        retval += self.t('echo ECCE-VINA-CONFIG >> @outFile@\n')
+        retval += self.t("printf '\\nECCE-VINA-CONFIG\\n' >> @outFile@\n")
         retval += self.t("grep -E '^[a-z_]+ *=' @inFile@ >> @outFile@\n")
         retval += self.t('echo ECCE-VINA-ENDCONFIG >> @outFile@\n')
 
@@ -2231,62 +2277,12 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         return retval
 
     def ionAwk(self):
-        from gmx_ions import FAMILIES
-        setup = ''
-        for family in FAMILIES:
-            setup += '  if (!done && ff ~ /'+family['re']+'/) { done = 1\n'
-            for element, name in sorted(family['ions'].items()):
-                setup += '    ion["'+element+'"] = "'+name+'"\n'
-            setup += '  }\n'
-        return r"""function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
-BEGIN {
-  sub(/\.ff$/, "", ff)
-@@SETUP@@}
-{ line[NR] = $0 }
-/^(ATOM  |HETATM)/ { count[substr($0, 18, 10)]++ }
-END {
-  for (i = 1; i <= NR; i++) {
-    l = line[i]
-    if (l ~ /^(ATOM  |HETATM)/ && count[substr(l, 18, 10)] == 1) {
-      res = trim(substr(l, 18, 3))
-      el = toupper(trim(length(l) > 76 ? substr(l, 77, 2) : ""))
-      if (el in ion && (res == "" || res == "UNK" || res == ion[el])) {
-        nm = ion[el]
-        an = (length(el) > 1) ? sprintf("%-4s", nm) : sprintf(" %-3s", nm)
-        l = substr(l, 1, 12) an substr(l, 17, 1) sprintf("%-3s", nm) substr(l, 21)
-        if (res != nm) print "ECCE-PREPARE ion " el ": residue " (res == "" ? "(none)" : res) " -> " nm > "/dev/stderr"
-      }
-    }
-    print l
-  }
-}
-""".replace('@@SETUP@@', setup)
+        from gmx_ions import awk_program
+        return awk_program()
 
     def warnAwk(self):
-        from grompp_warn import TABLE, CHARGE_LIMIT
-        setup = ''
-        for entry in TABLE:
-            test = 't ~ /'+entry['re']+'/'
-            if entry.get('charge'):
-                test += ' && (marked == 1 || (q != "" && q < '+pstr(CHARGE_LIMIT)+'))'
-            setup += '    if ('+test+') h = 1\n'
-        return r"""function push() { if (inw) { n++; txt[n] = cur }; inw = 0; cur = "" }
-/^WARNING [0-9]+( \[.*\])?:[ \t]*$/ { push(); inw = 1; next }
-inw && /^[ \t]+[^ \t]/ { l = $0; sub(/^[ \t]+/, "", l); cur = (cur == "" ? l : cur " " l); next }
-{ push() }
-/System has non-zero total charge:/ { q = $NF + 0; if (q < 0) q = -q }
-END {
-  push()
-  for (i = 1; i <= n; i++) {
-    t = txt[i]; h = 0
-@@CONDS@@    if (h) nh++; else ns++
-    line[i] = (h ? "harmless: " : "stopping: ") t
-  }
-  print "harmless " nh + 0
-  print "stopping " ns + 0
-  for (i = 1; i <= n; i++) print line[i]
-}
-""".replace('@@CONDS@@', setup)
+        from grompp_warn import awk_program
+        return awk_program()
 
     def addModulePrologue(self, text):
         cmd = re.compile(r'(?:^|[;&|(`{]|\b(?:then|do|else|elif|if|while|until)\b)\s*(?:module|ml)(?:\s|;|$)',re.ASCII)

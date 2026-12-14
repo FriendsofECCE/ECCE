@@ -58,7 +58,7 @@ def main():
     args = parser.parse_args()
     cases = json.loads(CORPUS.read_text())
     assert cases, 'empty corpus'
-    assert {case['code'] for case in cases} == {'xtb', 'crest', 'mlp', 'mopac'}, 'four generators required'
+    assert {case['code'] for case in cases} == {'xtb', 'crest', 'mlp', 'mopac', 'vina'}, 'five generators required'
     expected = {} if args.capture_perl else json.loads(GOLDEN.read_text())
     results = {}
     differences = []

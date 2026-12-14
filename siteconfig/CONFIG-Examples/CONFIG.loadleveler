@@ -18,12 +18,12 @@
 #******
 # The following can be set through the registration GUI.
 #
-# perl path information is required only if it located in non-standard
+# python path information is required only if it located in non-standard
 # location that is unlikely to be in the users path.
 #******
 NWChem: /u/nwchem/bin/nwchem
 Gaussian-98: /u/apps/g98/g98
-perlPath: /usr/lpp/ssp/perl5/bin
+pythonPath: /usr/bin
 qmgrPath: /loadl/bin
 
 

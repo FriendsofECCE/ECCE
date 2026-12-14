@@ -1,12 +1,12 @@
 .	http://purl.oclc.org/NET/cmcs/schema/:hasConfigurations		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Parameters/chemsys.mvm" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
 .	http://www.emsl.pnl.gov/ecce:application		Vina
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Fri, 27 Nov 2026 17:40:03 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Sun, 06 Dec 2026 13:20:34 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
-.	http://www.emsl.pnl.gov/ecce:createdWith		9.5.3-dev
-.	http://www.emsl.pnl.gov/ecce:creationdate		Fri, 27 Nov 2026 17:39:58 GMT
-.	http://www.emsl.pnl.gov/ecce:currentVersion		9.5.3-dev
+.	http://www.emsl.pnl.gov/ecce:createdWith		9.6.1
+.	http://www.emsl.pnl.gov/ecce:creationdate		Sun, 06 Dec 2026 13:20:28 GMT
+.	http://www.emsl.pnl.gov/ecce:currentVersion		9.6.1
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
 .	http://www.emsl.pnl.gov/ecce:hasProperties		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Props" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
@@ -14,7 +14,7 @@
 .	http://www.emsl.pnl.gov/ecce:inputCollection		Inputs
 .	http://www.emsl.pnl.gov/ecce:job_clienthost		localhost
 .	http://www.emsl.pnl.gov/ecce:job_clientid		
-.	http://www.emsl.pnl.gov/ecce:job_jobid		849105
+.	http://www.emsl.pnl.gov/ecce:job_jobid		56809
 .	http://www.emsl.pnl.gov/ecce:job_path		<rundir>
 .	http://www.emsl.pnl.gov/ecce:killreason		
 .	http://www.emsl.pnl.gov/ecce:killrequested		
@@ -38,7 +38,7 @@
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
 .	http://www.emsl.pnl.gov/ecce:owner		ecce
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=3 sent=1795801204.662 idle=0 at=1795801204\nvina stage=done best=-12.97\n
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=3 sent=1796563235.645 idle=0 at=1796563235\nvina stage=done best=-12.92\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -49,7 +49,7 @@
 .	http://www.emsl.pnl.gov/ecce:runStatusReason		
 .	http://www.emsl.pnl.gov/ecce:runtype		Docking (Vina)
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
-.	http://www.emsl.pnl.gov/ecce:startdate		Fri, 27 Nov 2026 17:39:59 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Sun, 06 Dec 2026 13:20:29 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Complete
-.	http://www.emsl.pnl.gov/ecce:submitdate		1795801199
+.	http://www.emsl.pnl.gov/ecce:submitdate		1796563229
 .	http://www.emsl.pnl.gov/ecce:theory		SE/Vina

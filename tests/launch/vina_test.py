@@ -93,7 +93,7 @@ def deck(atoms=ATOMS, extra=""):
         open(os.path.join(tmp, "vina.vinain"), "w").write("##chemsys##\n")
         env = dict(os.environ, ECCE_HOME=REPO)
         res = subprocess.run(
-            ["perl", os.path.join(REPO, "scripts", "parsers", "ai.vina"),
+            [sys.executable, os.path.join(REPO, "scripts", "parsers", "ai.vina"),
              "-p", "-f", "-n", "x", "-t", "vina.vinain"],
             cwd=tmp, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         frag = os.path.join(tmp, "vina.vinafrag")
@@ -188,7 +188,7 @@ def launchCheck(atoms, extra=""):
         open(os.path.join(tmp, "vina.vinafrag"), "w").write(deck.structure)
         open(os.path.join(tmp, "postParams"), "w").write("inputFile: vina.vinain\n")
         res = subprocess.run(
-            ["perl", os.path.join(REPO, "scripts", "parsers", "vina.launchpp"),
+            [sys.executable, os.path.join(REPO, "scripts", "parsers", "vina.launchpp"),
              "-p", "postParams"], cwd=tmp, stdout=subprocess.PIPE,
             universal_newlines=True)
         return res.returncode, res.stdout
@@ -219,20 +219,25 @@ def boxCheck():
     tmp = tempfile.mkdtemp(prefix="vinalpp-")
     try:
         res = subprocess.run(
-            ["perl", os.path.join(REPO, "scripts", "parsers", "vina.launchpp"),
+            [sys.executable, os.path.join(REPO, "scripts", "parsers", "vina.launchpp"),
              "-p", "nothere"], cwd=tmp, stdout=subprocess.PIPE,
-            universal_newlines=True)
-        check(res.returncode == 0 and res.stdout == "", "nothing staged: silent exit 0")
+            stderr=subprocess.PIPE, universal_newlines=True)
+        #  Exit 0 with nothing on stdout, so the launch goes on; the reason is
+        #  on stderr, so a box that was never judged is not taken for a good
+        #  one (#1423).
+        check(res.returncode == 0 and res.stdout == "" and
+              "did not run" in res.stderr,
+              "nothing staged: exit 0, and says why (%r)" % res.stderr.strip()[:80])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
+    ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
-    build = os.path.abspath(args.build)
+    build = harness.buildtree.find(args.build)
     os.environ.setdefault("ECCE_DOCKSPLIT", os.path.join(build, "ecce-docksplit"))
 
     deckChecks()
@@ -245,8 +250,8 @@ def main():
     pdbqt = os.environ.get("ECCE_PDBQT") or os.path.join(build, "ecce-pdbqt")
     if not vina:
         harness.skip("vina is not installed")
-    if not os.access(pdbqt, os.X_OK):
-        harness.skip("ecce-pdbqt is not built in %s" % build)
+    if not os.access(harness.buildtree.exe(pdbqt), os.X_OK):
+        harness.buildtree.missing("ecce-pdbqt is not built in %s" % build)
     harness.prerequisites(build, ())
     #  The job script takes ecce-pdbqt from here, else from its ECCE_HOME.
     os.environ["ECCE_PDBQT"] = pdbqt

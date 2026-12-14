@@ -13,6 +13,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "tests"))
+
+import buildtree  # noqa: E402
 
 # fixture -> ORCA's "MULLIKEN ATOMIC CHARGES AND SPIN POPULATIONS" column
 ORCA = {
@@ -21,11 +24,10 @@ ORCA = {
 
 
 def main():
-    build = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "build-cmake")
+    build = buildtree.find(sys.argv[1] if len(sys.argv) > 1 else None)
     exe = os.path.join(build, "mocomp")
-    if not os.path.exists(exe):
-        print("SKIP: no mocomp in", build)
-        return 77
+    if not os.path.exists(buildtree.exe(exe)):
+        buildtree.missing("no mocomp in %s" % build)
     bad = 0
     for name, ref in ORCA.items():
         with tempfile.TemporaryDirectory() as home:

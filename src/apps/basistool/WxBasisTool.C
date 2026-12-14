@@ -1586,7 +1586,7 @@ void WxBasisTool::editClearSelectionMenuItemClickCB(wxCommandEvent& evt)
 
             if (group != NULL)
             {
-                bool wrkd;
+                bool wrkd = false;
 
                 for (int col = c1; col <= cz; col++)
                 {
@@ -2503,7 +2503,7 @@ void WxBasisTool::resetCodeObjects(bool autoOptimize)
     // 1) SET POLARIZATION RADIO BUTTONS:
     bool hasSpherical = config->hasSpherical();
     bool sphericalsSupportedCode = false;
-    bool sphericalsSupportedTheory;
+    bool sphericalsSupportedTheory = false;
     cap->get_bool("SphericalCoordinates", sphericalsSupportedCode);
 
 //    cout << "\tsphericalsSupportedCode=" << StringConverter::toString(sphericalsSupportedCode) << endl;

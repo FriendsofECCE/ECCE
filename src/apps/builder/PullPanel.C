@@ -311,8 +311,12 @@ bool PullPanel::umbrellaCreate(int eqSteps, int prodSteps)
   }
   umbrellaSay(wxString::Format("Made %d calculations in the study (Created: open "
               "each in the editor and Save to prepare it, then launch):\n",
-              (int)names.size()) + U8([&]{ std::string s;
-              for (const std::string& n : names) s += n + "  "; return s; }()));
+              (int)names.size()) + U8([&]{
+                std::string s;
+                for (const std::string& n : names)
+                  s += n + "  ";
+                return s;
+              }()));
   return true;
 }
 

@@ -1167,6 +1167,8 @@ void PBC::OnButtonPbcRestoreClick( wxCommandEvent& event )
 
    Command *cmd = restoreUnitCell();
    delete cmd;
+   //  The restored cell brings its own highlight; draw it.
+   publishSelection();
 
    event.Skip();
 }
@@ -1249,6 +1251,21 @@ string PBC::scriptCommand(const vector<string>& w)
          ev.SetEventObject(FindWindow(ids[i]));
          GetEventHandler()->ProcessEvent(ev);
       }
+      return "";
+   }
+   if ((what == "center" || what == "showlattice") && w.size() == 2) {
+      // Center Lattice / Show Lattice, ticked or cleared as a click does.
+      SGFragment *frag = getFW().getSceneGraph().getFragment();
+      if (!frag || !frag->getLattice()) return what + ": no lattice";
+      const wxWindowID id = what == "center" ? ID_CHECKBOX_PBC_CENTER
+                                             : ID_CHECKBOX_PBC_SHOWLATTICE;
+      wxCheckBox *box = (wxCheckBox*)FindWindow(id);
+      if (!box) return what + ": no check box";
+      box->SetValue(w[1] == "on");
+      wxCommandEvent ev(wxEVT_CHECKBOX, id);
+      ev.SetEventObject(box);
+      ev.SetInt(w[1] == "on" ? 1 : 0);
+      GetEventHandler()->ProcessEvent(ev);
       return "";
    }
    if (what == "spacegroup" && w.size() == 2) {

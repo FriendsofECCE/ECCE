@@ -65,11 +65,9 @@ env.update({
     "ECCE_NO_DATASERVER": "1", "ECCE_SESSION_LIVENESS": "lease",
     "ECCE_SESSION_ID": os.urandom(8).hex(),
     "PATH": os.pathsep.join([BIN, tree + "/scripts", PARSERS, tree + "/usr/bin",
-                             tree + "/python", tree + "/strawberry/perl/site/bin",
-                             tree + "/strawberry/perl/bin", tree + "/strawberry/c/bin",
-                             sysdir + r"\System32", sysdir]),
+                             tree + "/python", sysdir + r"\System32", sysdir]),
 })
-PERL = tree + "/strawberry/perl/bin/perl.exe"
+PYTHON = tree + "/python/python3.exe"
 BASH = tree + "/usr/bin/bash.exe"
 
 
@@ -225,7 +223,7 @@ def main():
             with open(output, "w") as h:
                 r = subprocess.run([BIN + "/ecce-qm.exe", deck], env=env, stdout=h, stderr=subprocess.STDOUT)
             check(r.returncode == 0, "ecce-qm ran on the deck")
-            rc, out = run([PERL, PARSERS + "/ECCE-QM.expt", output], cwd=work)
+            rc, out = run([PYTHON, PARSERS + "/ECCE-QM.expt", output], cwd=work)
             check(rc == 0, "ECCE-QM.expt read the output %s" % out.strip()[-200:])
             rc, out = drv("create", "file://%s/localdata/users/local" % state, "ecceqm-" + name,
                           "ecceqm_es", deck, "ecceqm.qmin", "localhost", state + "/jobs", env["ECCE_REALUSER"])

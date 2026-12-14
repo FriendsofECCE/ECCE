@@ -47,6 +47,7 @@
 #include "util/EcceMap.H"
 #include "util/TDateTime.H"
 #include "util/STLUtil.H"
+#include "util/StringConverter.H"
 #include "util/ETimer.H"
 #include "util/ResourceUtils.H"
 
@@ -229,6 +230,11 @@ const LaunchData Launch::p_opData[] = {
   {  "Verifying remote login...",
      (launchOperation)&Launch::validateRemoteLogin},
 
+  // Before the deck is made: a missing program is then said plainly, ahead of
+  // whatever gensub reports about it (#1422).
+  {  "Looking for the program on the machine...",
+     (launchOperation)&Launch::validateCodeProgram},
+
   // Local operations
   {  "Validating local directory...",
      (launchOperation)&Launch::validateLocalDir},
@@ -244,8 +250,8 @@ const LaunchData Launch::p_opData[] = {
      (launchOperation)&Launch::validateRemoteDir},
   {  "Verifying scratch directory...",
      (launchOperation)&Launch::validateScratchDir},
-  {  "Verifying remote perl...",
-     (launchOperation)&Launch::validateRemotePerl},
+  {  "Verifying remote python or perl...",
+     (launchOperation)&Launch::validateRemoteInterpreter},
 
   // Local=>Remote copy before submit
   {  "Transferring files...",
@@ -1643,12 +1649,100 @@ string Launch::cp2kCopyBackPatterns(const string& deck)
 //  man
 //
 //  Description
-//    Returns true if perl (hopefully v5) is found on the remote server.
+//    Returns true if python3 (3.6 or newer) or perl is found on the remote
+//    server; the job monitor and the job script's helpers run on one of them
+//    (python3 preferred; JobStore's initMon chooses).
 //
 //////////////////////////////////////////////////////////////////////////////
-bool Launch::validateRemotePerl(void)
+bool Launch::validateRemoteInterpreter(void)
 {
-  return (checkRemoteCmd("perl -v", "perl not found on remote machine."));
+  if (p_connection->exec(
+      "python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)'"))
+    return true;
+  return (checkRemoteCmd("perl -e 'exit 0'",
+      "Neither python3 (version 3.6 or newer) nor perl was found on the "
+      "remote machine; ECCE's job monitor needs one of them."));
+}
+
+
+//  A job submitted to a machine where the code is not installed is accepted
+//  by the queue and fails there, with nothing said before the submit (#1422).
+//  The program registered for this machine is therefore looked for on it.
+//  Warn, never block: a site may provide the program another way (an ECCE_*
+//  override in the machine's environment), and the user decides.
+bool Launch::validateCodeProgram(void)
+{
+  if (p_cache == 0 || p_cache->reparse)
+    return true;
+  const string code = p_cache->codeName;
+  const string machine = p_cache->machineName;
+  if (code.empty() || machine.empty())
+    return true;
+  //  ECCE's own program travels with ECCE.
+  if (RefMachine::bundledCode(code, machine))
+    return true;
+
+  //  A module puts the program on the machine only when the job script loads
+  //  it, so there is nothing to look for now.
+  string lcode;
+  (void)StringConverter::toLower(code, lcode);
+  const map<string,string> cfg = RefMachine::config(machine);
+  if (cfg.find(lcode + "modules") != cfg.end())
+    return true;
+
+  RefMachine *rm = RefMachine::refLookup(machine);
+  const string path = rm == 0 ? string() :
+      RefMachine::exePath(code, machine, rm->vendor(), rm->model());
+  const string where = "Tools > Register Machines, Codes tab.";
+
+  if (path.empty()) {
+    //  The machine entry lists the code but names no program for it.
+    const string w = code + " has no program registered for " + machine +
+        ". The job will fail there unless the machine's own setup provides "
+        "the program. Set its path in " + where;
+    p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+    return true;
+  }
+
+  const string notChecked = "Could not look for " + code + " on " + machine + ".";
+  if (p_connection == (RCommand*)0 || !p_connection->isOpen()) {
+    p_infoMessage = notChecked;
+    return true;
+  }
+
+  //  A Windows path (C:\G16W\g16.exe) is not a path to the sh that runs the
+  //  job script; gensub translates it there, so it is left alone here.
+  if (path.find('\\') != string::npos ||
+      (path.size() > 1 && path[1] == ':'))
+    return true;
+
+  //  A path with no directory is a program name the machine's PATH resolves;
+  //  the file is never run, only looked for, so a program of the same name
+  //  elsewhere is not started.
+  const string quoted = RCommand::quotePath(path);
+  const string cmd =
+      "p=" + quoted + "; "
+      "case \"$p\" in */*) [ -x \"$p\" ] && echo ECCE-PROG-OK || "
+      "echo ECCE-PROG-MISSING ;; "
+      "*) command -v \"$p\" >/dev/null 2>&1 && echo ECCE-PROG-OK || "
+      "echo ECCE-PROG-MISSING ;; esac";
+
+  string output;
+  if (!p_connection->execout(cmd, output, "", 30)) {
+    p_infoMessage = notChecked;
+    return true;
+  }
+  if (output.find("ECCE-PROG-MISSING") == string::npos) {
+    if (output.find("ECCE-PROG-OK") == string::npos)
+      p_infoMessage = notChecked;
+    return true;
+  }
+
+  const string w = code + " was not found at " + path + " on " + machine +
+      ". The job will fail there unless the machine's own setup provides the "
+      "program. Check the path in " + where;
+  p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+  return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -2326,8 +2420,8 @@ bool Launch::moveFiles(void)
       }
     }
 
-    char** fromFiles = (char**)malloc((incount+5) * sizeof(char*));
-    fromFiles[incount+4] = NULL;
+    char** fromFiles = (char**)malloc((incount+6) * sizeof(char*));
+    fromFiles[incount+5] = NULL;
 
     // primary input file
     string inputFileName = tmpInput;
@@ -2388,6 +2482,11 @@ bool Launch::moveFiles(void)
     monitor += "/scripts/eccejobmonitor";
     fromFiles[incount+3] = (char*)monitor.c_str();
 
+    // The Perl twin goes too: a compute host without python3 3.6 runs it
+    // (JobStore's initMon chooses).
+    string monitorPl = monitor + ".pl";
+    fromFiles[incount+4] = (char*)monitorPl.c_str();
+
     string password = (*p_options)["##password1##"];
     string toFile = p_cache->remoteDir;
 
@@ -2417,7 +2516,7 @@ bool Launch::moveFiles(void)
 #endif
       } else {
         (void)p_connection->exec(
-              "chmod u+w eccejobmonitor eccejobmonitor.conf *.desc submit__*");
+              "chmod u+w eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf *.desc submit__*");
       } 
     } else {
       if (!p_cache->frontendFlag) 
@@ -2426,7 +2525,7 @@ bool Launch::moveFiles(void)
         p_lastMessage = p_connection->commError();
     }
 
-    delete fromFiles;
+    free(fromFiles);
   }
   else {
     ret = false;
@@ -2475,18 +2574,23 @@ bool Launch::moveJobMonitoringFiles(void)
       fs.push_back(config);
       fs.push_back(desc);
       fs.push_back(monitor);
+      const string monitorPl = monitor + ".pl";
+      fs.push_back(monitorPl);
       ret = putOnLogin(p_connection, fs, p_cache->remoteDir) ||
             RCommand::put(errMessage, p_cache->fullMachineName,
                           p_cache->remoteShell, p_cache->userName,
-                          password, 4, (char*)config.c_str(),
+                          password, 5, (char*)config.c_str(),
                           (char*)desc.c_str(), (char*)monitor.c_str(),
+                          (char*)monitorPl.c_str(),
                           (char*)p_cache->remoteDir.c_str());
     } else {
-      const char *fromFiles[4];
+      const string monitorPl = monitor + ".pl";
+      const char *fromFiles[5];
       fromFiles[0] = (char*)config.c_str();
       fromFiles[1] = (char*)desc.c_str();
       fromFiles[2] = (char*)monitor.c_str();
-      fromFiles[3] = NULL;
+      fromFiles[3] = (char*)monitorPl.c_str();
+      fromFiles[4] = NULL;
       ret = p_connection->shellput(fromFiles, p_cache->remoteDir);
     }
 
@@ -2503,7 +2607,7 @@ bool Launch::moveJobMonitoringFiles(void)
 #endif
       } else {
         (void)p_connection->exec(
-                    "chmod u+w eccejobmonitor eccejobmonitor.conf *.desc");
+                    "chmod u+w eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf *.desc");
       }
     } else
       p_lastMessage = errMessage;
@@ -3050,7 +3154,7 @@ void Launch::prepareJobStore(void)
   // launch, reconnect, etc.) so this is the common location for this code
   // rather then in doLaunch.
   (void)p_connection->exec(
-              "chmod u+w eccejobmonitor eccejobmonitor.conf *.desc submit__*");
+              "chmod u+w eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf *.desc submit__*");
   p_storePrepared = true;
 }
 

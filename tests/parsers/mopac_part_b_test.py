@@ -177,7 +177,7 @@ def records(oracle=None):
                         yield fixture.stem+'-'+entry.script+'-'+str(i), record
                     else:
                         script = SCRIPTS/entry.script
-                        interpreter = sys.executable if b'python' in script.read_bytes().split(b'\n',1)[0] else 'perl'
+                        interpreter = sys.executable
                         p = subprocess.run([interpreter,str(script),'.','GeoVib','SE','PM7','0'],
                                            input=data, cwd=str(work), stdout=subprocess.PIPE,
                                            stderr=subprocess.PIPE, timeout=60)

@@ -4,6 +4,7 @@
 Run with ECCE_TEST_HOME and ECCE_TEST_WRAPPERS; --unit-only needs only C++.
 --png DIR retains screenshots and Builder logs for visual review.
 """
+import sys
 import argparse
 import math
 import os
@@ -32,7 +33,7 @@ def unit(work):
     qe=qe[qe.rindex("total   stress"):]
     mlp="energy: -1.0\nstress (kbar):\n-20.0 -10.0 0.0\n-10.0 -20.0 0.0\n0.0 0.0 20.0\n"
     for script, block, pressure in (("qe.stress",qe,-4.84),("mlp.final",mlp,-20/3)):
-        parsed=subprocess.run(["perl",str(REPO / "scripts/parsers" / script),"STRESS"],
+        parsed=subprocess.run([sys.executable,str(REPO / "scripts/parsers" / script),"STRESS"],
                               input=block,text=True,capture_output=True,check=True).stdout
         p=re.search(r"key: PRESSURE\nsize:\n1\nvalues:\n([^\n]+)",parsed)
         s=re.search(r"key: STRESS.*?values:\n(.*?)\nunits:\nkbar",parsed,re.S)

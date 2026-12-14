@@ -91,7 +91,7 @@ def run(tail_cut):
         threading.Thread(target=job.wait, daemon=True).start()
         threading.Thread(target=writer, daemon=True).start()
         mon = subprocess.run(
-            ["perl", MONITOR, "-configFile", "eccejobmonitor.conf",
+            [sys.executable, MONITOR, "-configFile", "eccejobmonitor.conf",
              "-jobId", str(job.pid), "-bookmark", "0", "-progress", "1"],
             cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, timeout=90)
@@ -102,8 +102,8 @@ def run(tail_cut):
 
 
 def main():
-    if not shutil.which("perl") or not shutil.which("ps"):
-        print("SKIP: needs perl and ps")
+    if not shutil.which("ps"):
+        print("SKIP: needs ps")
         return 77
     failures = []
     for tail_cut in (False, True):

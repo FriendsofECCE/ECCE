@@ -60,6 +60,10 @@ using namespace std;
 
 #include <assert.h>
 #include <ctype.h>
+#include <vector>
+#include <string>
+#include <stdio.h>
+#include <stdlib.h>
 
 /*
 	Porting to Windows:
@@ -448,131 +452,153 @@ void ChemDisplay::computeBondLabelsCulling(SoGLRenderAction *action)
 		vhighlightBondLabelIndex.setValues(0,tIndex.getNum(),tIndex.getValues(0));
 }
 
+static SbVec3f fromObjectSpace(const SbVec3f &vector, const SbMatrix &matrix,
+	const SbViewportRegion &vpr);
+static SbVec3f getPixelStringOffset(ChemBitmapFontCache *theFont,
+	short lrJust, short tbJust, SbString label);
+static void parseResidueLabel(const char *labelFormat, const int32_t theResidue,
+	const ChemData *chemData, SbString &label);
+
+// Water and lone ions get no label: in a crystal structure they outnumber
+// the residues and bury the labels that matter (#1437).  A one-atom residue
+// with a three-letter name is kept, so a CA-only trace stays labelled.
+static SbString residueNameOf(const ChemData *chemData, int32_t r)
+{
+	return chemData->getResidueIndex(r) == -1 ? chemData->getCustomResidueName(r)
+	                                          : chemData->getResidueName(r);
+}
+
+static bool residueWantsLabel(const ChemData *chemData, int32_t r)
+{
+	const SbResidue &res = chemData->residues[r];
+	SbString full = residueNameOf(chemData, r);
+	const char *s = full.getString();
+	while (*s == ' ') s++;
+	char name[8];
+	int n = 0;
+	while (s[n] && s[n] != ' ' && n < 7) {
+		name[n] = (char)toupper((unsigned char)s[n]);
+		n++;
+	}
+	name[n] = '\0';
+	static const char *water[] = {"HOH", "WAT", "SOL", "DOD", "H2O", "TIP",
+		"TIP3", "TIP4", "SPC", NULL};
+	for (int i = 0; water[i]; i++)
+		if (strcmp(name, water[i]) == 0) return false;
+	if (res.getAtomIndices().getNum() < 2 && (n < 3 || strcmp(name, "IOD") == 0))
+		return false;
+	return true;
+}
+
 void ChemDisplay::computeResidueLabelsCulling(SoGLRenderAction *action)
 {
-	int32_t numberOfResidueLabels = getNumberOfResidueLabels(action);
-	if (numberOfResidueLabels == 0)
-	{
-		return;
-	}
+	// Not getNumberOfResidueLabels(): it counts residueIndex, which the
+	// Builder leaves empty, and this pass then never ran (#1437).
+	if (globalNumberOfResidues == 0) return;
 
 	SoState *state = action->getState();
-	//ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);
-	//ChemRadii *chemRadii = ChemRadiiElement::get(state);
+	ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);
 	ChemData *chemData = (ChemData*)ChemBaseDataElement::get(state);
+	if (!getResidueFont(action, state, cdp)) return;
 
-	SbVec3f		coord;
+	const char *labelFormat = cdp->residueLabelString.getValue().getString();
+	const short lrJust = cdp->residueLabelLeftRightJustification.getValue();
+	const short tbJust = cdp->residueLabelTopBottomJustification.getValue();
+	const float height = residueFont->getHeight();
 
-	SbVec2i vec;
-	MFVec2i tIndex;
-	bool open=false;
+	SbMatrix objToScreen = SoProjectionMatrixElement::get(state);
+	objToScreen = objToScreen.multLeft(SoViewingMatrixElement::get(state));
+	objToScreen = objToScreen.multLeft(SoModelMatrixElement::get(state));
+	const SbViewportRegion &vpr = SoViewportRegionElement::get(state);
 
-	numResidueLoops = vnormalResidueLabelIndex.getNum();
-	for (residueLoop = 0; residueLoop < numResidueLoops; residueLoop++)
-	{
-		vnormalResidueLabelIndex[residueLoop].getValue(residueStart, residueEnd);
-		if (residueEnd == CHEM_DISPLAY_USE_REST_OF_RESIDUES) {residueEnd = globalNumberOfResidues;}
-		else {residueEnd += residueStart;}
-		for (theResidue = residueStart; theResidue  < residueEnd; theResidue ++)
+	// A label that would cover one already placed is dropped, so a dense
+	// region shows a readable subset that changes with the view.  Selected
+	// residues are placed first and always win.
+	std::vector<SbBox2f> placed;
+	std::vector<SbString> placedNames;
+	SbString label;
+
+	auto cull = [&](MFVec2i &runs) {
+		MFVec2i kept;
+		SbVec2i vec;
+		bool open = false;
+		const int32_t loops = runs.getNum();
+		for (int32_t loop = 0; loop < loops; loop++)
 		{
-			if (chemData->residues[theResidue].checkControlPoints())
-				coord = chemData->getAtomCoordinates(chemData->residues[theResidue][SbResidue::RESIDUE_CONTROL_POINT_CA]);
-			else
+			int32_t start, end;
+			runs[loop].getValue(start, end);
+			if (end == CHEM_DISPLAY_USE_REST_OF_RESIDUES) end = globalNumberOfResidues;
+			else end += start;
+			for (int32_t r = start; r < end; r++)
 			{
-				if (!chemData->residues[theResidue].computeCenterOfMass(chemData,coord))
-					continue;
+				bool keep = false;
+				SbVec3f coord;
+				const SbResidue &res = chemData->residues[r];
+				if (residueWantsLabel(chemData, r))
+				{
+					bool have = true;
+					if (res.checkControlPoints())
+						coord = chemData->getAtomCoordinates(res[SbResidue::RESIDUE_CONTROL_POINT_CA]);
+					else
+						have = res.computeCenterOfMass(chemData, coord);
+					if (have && pointInScreen(coord))
+					{
+						parseResidueLabel(labelFormat, r, chemData, label);
+						SbVec3f origin = fromObjectSpace(coord, objToScreen, vpr)
+							+ getPixelStringOffset(residueFont, lrJust, tbJust, label);
+						SbBox2f box(origin[0], origin[1],
+							origin[0] + residueFont->getWidth(label), origin[1] + height);
+						keep = true;
+						for (const SbBox2f &other : placed)
+							if (box.intersect(other)) { keep = false; break; }
+						if (keep) {
+							placed.push_back(box);
+							placedNames.push_back(residueNameOf(chemData, r));
+						}
+					}
+				}
+				if (keep)
+				{
+					if (open) vec[1]++;
+					else { vec[0] = r; vec[1] = 1; open = true; }
+				}
+				else if (open)
+				{
+					kept.set1Value(kept.getNum(), vec);
+					open = false;
+				}
 			}
-
-			if (pointInScreen(coord))
+			if (open)
 			{
-				if (open)
-				{
-					vec[1]++;
-				}
-				else
-				{
-					vec[0]=theResidue;
-					vec[1]=1;
-					open=true;
-				}
-			}
-			else
-			{
-				if (open)
-				{
-					tIndex.set1Value(tIndex.getNum(),vec);
-					open=false;
-				}
+				kept.set1Value(kept.getNum(), vec);
+				open = false;
 			}
 		}
+		runs.setNum(0);
+		if (kept.getNum() > 0)
+			runs.setValues(0, kept.getNum(), kept.getValues(0));
+	};
 
-		if (open)
-		{
-			tIndex.set1Value(tIndex.getNum(),vec);
-			open=false;
+	cull(vhighlightResidueLabelIndex);
+	cull(vnormalResidueLabelIndex);
+
+	// For tests: the labels placed and their screen boxes, when they change.
+	if (getenv("ECCE_RESIDUE_LABEL_TRACE")) {
+		static std::string last;
+		std::string line = "ECCE_RESIDUE_LABELS:";
+		char buf[96];
+		for (size_t i = 0; i < placed.size(); i++) {
+			float x0, y0, x1, y1;
+			placed[i].getBounds(x0, y0, x1, y1);
+			snprintf(buf, sizeof buf, " %s@%.0f,%.0f,%.0f,%.0f",
+				placedNames[i].getLength() ? placedNames[i].getString() : "?", x0, y0, x1, y1);
+			line += buf;
 		}
-	}
-
-	//printf("n %d %d\n",vnormalResidueLabelIndex.count(globalNumberOfResidues),tIndex.count(globalNumberOfResidues));
-
-	vnormalResidueLabelIndex.setNum(0);
-	if (tIndex.getNum()>0)
-		vnormalResidueLabelIndex.setValues(0,tIndex.getNum(),tIndex.getValues(0));
-
-	open=false;
-	tIndex.setNum(0);
-
-	numResidueLoops = vhighlightResidueLabelIndex.getNum();
-	for (residueLoop = 0; residueLoop < numResidueLoops; residueLoop++)
-	{
-		vhighlightResidueLabelIndex[residueLoop].getValue(residueStart, residueEnd);
-		if (residueEnd == CHEM_DISPLAY_USE_REST_OF_RESIDUES) {residueEnd = globalNumberOfResidues;}
-		else {residueEnd += residueStart;}
-		for (theResidue = residueStart; theResidue  < residueEnd; theResidue ++)
-		{
-			if (chemData->residues[theResidue].checkControlPoints())
-				coord = chemData->getAtomCoordinates(chemData->residues[theResidue][SbResidue::RESIDUE_CONTROL_POINT_CA]);
-			else
-			{
-				if (!chemData->residues[theResidue].computeCenterOfMass(chemData,coord))
-					continue;
-			}
-
-			if (pointInScreen(coord))
-			{
-				if (open)
-				{
-					vec[1]++;
-				}
-				else
-				{
-					vec[0]=theResidue;
-					vec[1]=1;
-					open=true;
-				}
-			}
-			else
-			{
-				if (open)
-				{
-					tIndex.set1Value(tIndex.getNum(),vec);
-					open=false;
-				}
-			}
-		}
-
-		if (open)
-		{
-			tIndex.set1Value(tIndex.getNum(),vec);
-			open=false;
+		if (line != last) {
+			fprintf(stderr, "%s\n", line.c_str());
+			last = line;
 		}
 	}
-
-	//printf("h %d %d\n",vhighlightResidueLabelIndex.count(globalNumberOfResidues),tIndex.count(globalNumberOfResidues));
-
-	vhighlightResidueLabelIndex.setNum(0);
-	if (tIndex.getNum()>0)
-		vhighlightResidueLabelIndex.setValues(0,tIndex.getNum(),tIndex.getValues(0));
 }
 // <-- labels clipping
 
@@ -792,6 +818,18 @@ getFontCache(SoGLRenderAction *action, SoState *state,
 		}
 	}
 	return TRUE;
+}
+
+// Residue labels are drawn smaller than atom labels and in a sans face, so
+// a sequence of them stays legible over a cartoon (#1437).  A missing font
+// falls back to the default one inside ChemBitmapFontCache.
+#define RESIDUE_LABEL_FONT "DejaVuSans.ttf"
+
+SbBool ChemDisplay::getResidueFont(SoGLRenderAction *action, SoState *state,
+                                   ChemDisplayParam *cdp)
+{
+	return getFontCache(action, state, RESIDUE_LABEL_FONT,
+		cdp->fontSize.getValue() * 0.7f, residueFont, TRUE);
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -12794,8 +12832,7 @@ printf ("In ChemDisplay::normalResidueLabelsOV\n");
 	ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);
 
 	// Get a font cache we can pull stuff out of
-	if (!getFontCache(action, state, cdp->fontName.getValue(),
-	 cdp->fontSize.getValue(), normalFont, TRUE)) {
+	if (!getResidueFont(action, state, cdp)) {
 	 return;
 	}
 
@@ -12803,7 +12840,7 @@ printf ("In ChemDisplay::normalResidueLabelsOV\n");
 	GLint curPixelAlignment;
 	beginRenderState(state, &curPixelAlignment);
 
-	normalFont->setupToRender(state);
+	residueFont->setupToRender(state);
 
 	ChemData *chemData = (ChemData*)ChemBaseDataElement::get(state);
 	ChemColor *chemColor = ChemColorElement::get(state);
@@ -12849,12 +12886,12 @@ printf ("In ChemDisplay::normalResidueLabelsOV\n");
 
 		screenOrigin = fromObjectSpace(coord, objToScreen, vpr);		
 		charPosition = 
-		 getPixelStringOffset(normalFont, lrJust, tbJust, label)
+		 getPixelStringOffset(residueFont, lrJust, tbJust, label)
 				 + screenOrigin;
 		coord = toObjectSpace(charPosition, screenToObj, vpr);
 
 		glRasterPos3fv(coord.getValue());
-		normalFont->drawString(label);
+		residueFont->drawString(label);
 
 	RESIDUELOOP_END
 
@@ -12878,8 +12915,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 	ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);
 
 	// Get a font cache we can pull stuff out of
-	if (!getFontCache(action, state, cdp->fontName.getValue(),
-	 cdp->fontSize.getValue(), normalFont, TRUE))
+	if (!getResidueFont(action, state, cdp))
 	{
 	 return;
 	}
@@ -12888,7 +12924,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 	GLint curPixelAlignment;
 	beginRenderState(state, &curPixelAlignment);
 
-	normalFont->setupToRender(state);
+	residueFont->setupToRender(state);
 
 	ChemData *chemData = (ChemData*)ChemBaseDataElement::get(state);
 	ChemColor *chemColor = ChemColorElement::get(state);
@@ -12918,7 +12954,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 	
 	SbColor highlightColor = cdp->highlightColor.getValue();
   int32_t highlightStyle = cdp->highlightStyle.getValue();
-	ChemBitmapFontCache *theFont = normalFont;
+	ChemBitmapFontCache *theFont = residueFont;
 
 	glColor3fv(labelColors[0].getValue());
   if (highlightStyle == ChemDisplayParam::HIGHLIGHT_DIFFUSE)
@@ -12963,7 +12999,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 
 		screenOrigin = fromObjectSpace(coord, objToScreen, vpr);
 		charPosition = 
-		getPixelStringOffset(normalFont, lrJust, tbJust, label)
+		getPixelStringOffset(residueFont, lrJust, tbJust, label)
 			 + screenOrigin;
 		coord = toObjectSpace(charPosition, screenToObj, vpr);
 
@@ -12992,8 +13028,7 @@ printf ("In ChemDisplay::normalResidueLabelsRPN\n");
 	ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);
 
 	// Get a font cache we can pull stuff out of
-	if (!getFontCache(action, state, cdp->fontName.getValue(),
-	 cdp->fontSize.getValue(), normalFont, TRUE)) {
+	if (!getResidueFont(action, state, cdp)) {
 	 return;
 	}
 
@@ -13001,7 +13036,7 @@ printf ("In ChemDisplay::normalResidueLabelsRPN\n");
 	GLint curPixelAlignment;
 	beginRenderState(state, &curPixelAlignment);
 
-	normalFont->setupToRender(state);
+	residueFont->setupToRender(state);
 
 	ChemData *chemData = (ChemData*)ChemBaseDataElement::get(state);
 	ChemColor *chemColor = ChemColorElement::get(state);
@@ -13052,12 +13087,12 @@ printf ("In ChemDisplay::normalResidueLabelsRPN\n");
 
 		screenOrigin = fromObjectSpace(coord, objToScreen, vpr);
 		charPosition = 
-		 getPixelStringOffset(normalFont, lrJust, tbJust, label)
+		 getPixelStringOffset(residueFont, lrJust, tbJust, label)
 			 + screenOrigin;
 		coord = toObjectSpace(charPosition, screenToObj, vpr);
 
 		glRasterPos3fv(coord.getValue());
-		normalFont->drawString(label);
+		residueFont->drawString(label);
 
 	RESIDUELOOP_END
 
@@ -13081,8 +13116,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 	ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);
 
 	// Get a font cache we can pull stuff out of
-	if (!getFontCache(action, state, cdp->fontName.getValue(),
-	 cdp->fontSize.getValue(), normalFont, TRUE))
+	if (!getResidueFont(action, state, cdp))
 	{
 	 return;
 	}
@@ -13091,7 +13125,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 	GLint curPixelAlignment;
 	beginRenderState(state, &curPixelAlignment);
 
-	normalFont->setupToRender(state);
+	residueFont->setupToRender(state);
 
 	ChemData *chemData = (ChemData*)ChemBaseDataElement::get(state);
 	ChemColor *chemColor = ChemColorElement::get(state);
@@ -13121,7 +13155,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 	
 	SbColor highlightColor = cdp->highlightColor.getValue();
   int32_t highlightStyle = cdp->highlightStyle.getValue();
-	ChemBitmapFontCache *theFont = normalFont;
+	ChemBitmapFontCache *theFont = residueFont;
 
 	glColor3fv(labelColors[0].getValue());
   if (highlightStyle == ChemDisplayParam::HIGHLIGHT_DIFFUSE)
@@ -13144,7 +13178,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 
 		screenOrigin = fromObjectSpace(coord, objToScreen, vpr);
 		charPosition = 
-		getPixelStringOffset(normalFont, lrJust, tbJust, label)
+		getPixelStringOffset(residueFont, lrJust, tbJust, label)
 		 + screenOrigin;
 		coord = toObjectSpace(charPosition, screenToObj, vpr);
 
@@ -13201,7 +13235,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 
 			screenOrigin = fromObjectSpace(coord, objToScreen, vpr);
 			charPosition = 
-			getPixelStringOffset(normalFont, lrJust, tbJust, label)
+			getPixelStringOffset(residueFont, lrJust, tbJust, label)
 				+ screenOrigin;
 			coord = toObjectSpace(charPosition, screenToObj, vpr);
 
@@ -13230,8 +13264,7 @@ printf ("In ChemDisplay::normalResidueLabelsRPN\n");
 	ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);
 
 	// Get a font cache we can pull stuff out of
-	if (!getFontCache(action, state, cdp->fontName.getValue(),
-	 cdp->fontSize.getValue(), normalFont, TRUE)) {
+	if (!getResidueFont(action, state, cdp)) {
 	 return;
 	}
 
@@ -13239,7 +13272,7 @@ printf ("In ChemDisplay::normalResidueLabelsRPN\n");
 	GLint curPixelAlignment;
 	beginRenderState(state, &curPixelAlignment);
 
-	normalFont->setupToRender(state);
+	residueFont->setupToRender(state);
 
 	ChemData *chemData = (ChemData*)ChemBaseDataElement::get(state);
 	ChemColor *chemColor = ChemColorElement::get(state);
@@ -13283,13 +13316,13 @@ printf ("In ChemDisplay::normalResidueLabelsRPN\n");
 
 	screenOrigin = fromObjectSpace(coord, objToScreen, vpr);
 	charPosition = 
-	 getPixelStringOffset(normalFont, lrJust, tbJust, label)
+	 getPixelStringOffset(residueFont, lrJust, tbJust, label)
 		 + screenOrigin;
 	coord = toObjectSpace(charPosition, screenToObj, vpr);
 
 	glColor3fv(labelColors[chemData->residueChainIndex[chemData->residues[theResidue].getChain()]].getValue());
 	glRasterPos3fv(coord.getValue());
-	normalFont->drawString(label);
+	residueFont->drawString(label);
 
 	RESIDUELOOP_END
 
@@ -13313,8 +13346,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 	ChemDisplayParam *cdp = ChemDisplayParamElement::get(state);
 
 	// Get a font cache we can pull stuff out of
-	if (!getFontCache(action, state, cdp->fontName.getValue(),
-	 cdp->fontSize.getValue(), normalFont, TRUE))
+	if (!getResidueFont(action, state, cdp))
 	{
 	 return;
 	}
@@ -13323,7 +13355,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 	GLint curPixelAlignment;
 	beginRenderState(state, &curPixelAlignment);
 
-	normalFont->setupToRender(state);
+	residueFont->setupToRender(state);
 
 	ChemData *chemData = (ChemData*)ChemBaseDataElement::get(state);
 	ChemColor *chemColor = ChemColorElement::get(state);
@@ -13353,7 +13385,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 	
 	SbColor highlightColor = cdp->highlightColor.getValue();
   int32_t highlightStyle = cdp->highlightStyle.getValue();
-	ChemBitmapFontCache *theFont = normalFont;
+	ChemBitmapFontCache *theFont = residueFont;
 
 	glColor3fv(labelColors[0].getValue());
   if (highlightStyle == ChemDisplayParam::HIGHLIGHT_DIFFUSE)
@@ -13376,7 +13408,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 		
 		screenOrigin = fromObjectSpace(coord, objToScreen, vpr);
 		charPosition = 
-		getPixelStringOffset(normalFont, lrJust, tbJust, label)
+		getPixelStringOffset(residueFont, lrJust, tbJust, label)
 		 + screenOrigin;
 		coord = toObjectSpace(charPosition, screenToObj, vpr);
 		
@@ -13427,7 +13459,7 @@ printf ("In ChemDisplay::highlightResidueLabelsOV\n");
 
 		screenOrigin = fromObjectSpace(coord, objToScreen, vpr);
 		charPosition = 
-		 getPixelStringOffset(normalFont, lrJust, tbJust, label)
+		 getPixelStringOffset(residueFont, lrJust, tbJust, label)
 		 + screenOrigin;
 		coord = toObjectSpace(charPosition, screenToObj, vpr);
 

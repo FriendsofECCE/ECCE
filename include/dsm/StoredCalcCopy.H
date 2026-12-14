@@ -22,6 +22,12 @@ namespace StoredCalcCopy {
   // True if dir/stamp says the copy was made from this output by this format.
   bool isCurrent(const std::string& dir, const std::string& outputFile);
 
+  // The first line of dir/stamp, "" if there is none.
+  std::string storedStamp(const std::string& dir);
+
+  // The annotation recorded in a stored calculation folder's sidecar.
+  std::string annotation(const std::string& calcDir);
+
   // The name of the one calculation folder inside a pre-parsed copy, or "".
   std::string calcName(const std::string& dir);
 

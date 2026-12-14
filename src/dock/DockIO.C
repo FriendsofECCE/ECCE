@@ -50,6 +50,11 @@ bool DockReader::readSdf(const std::string& path, DockMol& mol, std::string& err
   for (int i = 0; i < na; i++) {
     std::string line;
     if (!std::getline(is, line)) { err = "truncated atom block"; return false; }
+    if (line.size() < 30) {
+      err = "truncated molfile: atom line " + std::to_string(5 + i) + " of " + path +
+            " is shorter than 30 characters";
+      return false;
+    }
     DockAtom a;
     a.x  = atof(line.substr(0,10).c_str());
     a.y  = atof(line.substr(10,10).c_str());
@@ -64,6 +69,11 @@ bool DockReader::readSdf(const std::string& path, DockMol& mol, std::string& err
   for (int i = 0; i < nb; i++) {
     std::string line;
     if (!std::getline(is, line)) { err = "truncated bond block"; return false; }
+    if (line.size() < 9) {
+      err = "truncated molfile: bond line " + std::to_string(5 + na + i) + " of " + path +
+            " is shorter than 9 characters";
+      return false;
+    }
     int ai = atoi(line.substr(0,3).c_str()) - 1;
     int aj = atoi(line.substr(3,3).c_str()) - 1;
     int o  = atoi(line.substr(6,3).c_str());

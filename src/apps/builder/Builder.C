@@ -74,6 +74,7 @@ using std::vector;
 #include <wx/radiobut.h>
 #include "dsm/DavCalculation.H"
 #include "dsm/ICalculation.H"
+#include "EnsemblePropertyPanel.H"
 #include "dsm/JCode.H"
 #include "GeomConstraintsDialog.H"
 #include "tdat/ShapeData.H"
@@ -112,6 +113,7 @@ using std::vector;
 #include "wxgui/ToolLog.H"
 #include "wxgui/ewxMessageDialog.H"
 #include "tdat/CifIO.H"
+#include "tdat/MmcifIO.H"
 #include "tdat/LatticeDef.H"
 #include "wxgui/ewxPanel.H"
 #include "wxgui/ewxTextCtrl.H"
@@ -146,6 +148,7 @@ using std::vector;
 #include "viz/AtomRotDragger.H"
 #include "viz/NodesInit.H"
 #include "viz/SGContainer.H"
+#include "viz/CoordPolyhedra.H"
 #include "viz/SGFragment.H"
 #include "viz/PropSGFragment.H"
 #include "viz/MoveAction.H"
@@ -1148,7 +1151,13 @@ void Builder::createMenus()
 
 void Builder::createMainPanel()
 {
-  wxPanel * mainPanel = new wxPanel(this, wxID_ANY);
+  // At the frame's size, not wx's 20x20 default: the raise in setContext
+  // maps the frame before AUI lays the panes out, and a 20x20 layout let the
+  // rotation row's wrap sizer give the X spin control 20x1 px, which GTK3
+  // reports as "for_size smaller than min-size" (#995).
+  wxSize start = GetClientSize();
+  start.IncTo(wxSize(400, 300));
+  wxPanel * mainPanel = new wxPanel(this, wxID_ANY, wxDefaultPosition, start);
   p_mainSizer = new wxBoxSizer(wxVERTICAL);
   mainPanel->SetSizer(p_mainSizer);
 
@@ -2110,6 +2119,7 @@ bool Builder::mouseEvent(wxMouseEvent *event)
       } else {
          sinphi = mx[0][2];
          cosphi = mx[0][0];
+         phi = atan2(sinphi, cosphi);
          psi = 0.0;
       }
       p_rotx = static_cast<int>(theta*180.0/M_PI);
@@ -3090,6 +3100,9 @@ bool Builder::execute(Command *cmd, bool batch)
 
          if (cmd->execute() && cmd->isUndoable()) {
             didit = true;
+            // An edit marks the document modified whether or not the
+            // command publishes a change event (#1305).
+            if (cmd->changesStructure()) markModified();
             getCM()->append(cmd);
             p_spentCommands.erase(cmd);
             updateUndoMenus();
@@ -3149,10 +3162,20 @@ bool Builder::execute(Command *cmd, bool batch)
       SGFragment *frag = NULL;
       if (getSG() && (frag = getSG()->getFragment()))
          setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+      // Polyhedra on the selection follow the selection drawn here, also
+      // when a command changed it without saying so.
+      refreshSelectionPolyhedra();
       p_viewer->refreshRenderArea();
    }
    return didit;
 }
+
+void Builder::markModified()
+{
+  setDirty(true);
+  updateSave();
+}
+
 
 bool Builder::handleCommandsIfLattice(Command *cmd)
 {
@@ -3271,7 +3294,11 @@ void Builder::quitMenuItemClickCB( wxCommandEvent& event )
  */
 void Builder::OnUndoClick( wxCommandEvent& event )
 {
+   Command *undone = getCM()->undoCommand();
    getCM()->undo();
+   if (undone && undone->changesStructure()) markModified();
+   // Undoing a selection command restores the selection without an event.
+   refreshSelectionPolyhedra();
 
    // Make camera view all after execute.
    if (isAutoCenter()) {
@@ -3292,7 +3319,10 @@ void Builder::OnRedoClick( wxCommandEvent& event )
 {
 
    try {
+      Command *redone = getCM()->redoCommand();
       getCM()->redo();
+      if (redone && redone->changesStructure()) markModified();
+      refreshSelectionPolyhedra();
       // Make camera view all after execute.
       if (isAutoCenter()) {
          center();
@@ -3565,8 +3595,13 @@ void Builder::eventMCB(const Event& event)
    else if (name == "StepChange") {
      updateForAnyEdit();
    }
+   else if (name == "PolyhedraChanged") {
+     // Settings are process-wide: every tab redraws with them.
+     polyhedraSettingsChanged(event.getValue() == "valid");
+   }
    else if (name == "SelectionChanged") {
       setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+      refreshSelectionPolyhedra();
       if (p_constraintsDialog && p_constraintsDialog->IsShown())
         p_constraintsDialog->refresh();
    }
@@ -4811,9 +4846,70 @@ void BuilderAuiManager::keepIndexOnTop(wxAuiManager& mgr)
 }
 
 
+//  The dock side a drop at the mouse would use, following wxAuiManager::
+//  DoDrop: the dock or pane under the pointer, else the nearest window edge.
+//  wxAUI_DOCK_NONE when no floating panel is being dragged or nothing docks.
+int BuilderAuiManager::dragSideAtMouse()
+{
+  wxPoint mouse = wxGetMousePosition();
+  bool dragging = false;
+  for (size_t i = 0; i < m_panes.GetCount(); ++i) {
+    wxAuiPaneInfo &pi = m_panes.Item(i);
+    if (pi.IsFloating() && !pi.IsToolbar() && pi.frame &&
+        pi.frame->GetScreenRect().Contains(mouse)) dragging = true;
+  }
+  if (!dragging || !m_frame) return wxAUI_DOCK_NONE;
+  wxPoint pt = m_frame->ScreenToClient(mouse);
+  wxAuiDockUIPart *part = HitTest(pt.x, pt.y);
+  if (part && part->dock && part->dock->dock_direction != wxAUI_DOCK_CENTER)
+    return part->dock->dock_direction;
+  if (part && part->pane && part->pane->dock_direction != wxAUI_DOCK_CENTER)
+    return part->pane->dock_direction;
+  const int edge = 30;
+  wxSize sz = m_frame->GetClientSize();
+  if (pt.y < edge) return wxAUI_DOCK_TOP;
+  if (pt.y > sz.y - edge) return wxAUI_DOCK_BOTTOM;
+  if (pt.x < edge) return wxAUI_DOCK_LEFT;
+  if (pt.x > sz.x - edge) return wxAUI_DOCK_RIGHT;
+  return wxAUI_DOCK_NONE;
+}
+
+
+void BuilderAuiManager::ShowHint(const wxRect& rect)
+{
+  if (!rect.IsEmpty() && !ctrlHeld()) {
+    int side = dragSideAtMouse();
+    if (side != wxAUI_DOCK_RIGHT) {
+      HideHint();
+      return;
+    }
+  }
+  wxAuiManager::ShowHint(rect);
+}
+
+
+bool BuilderAuiManager::simulateDrop(const wxString& name, int dir, bool ctrl)
+{
+  wxAuiPaneInfo &pi = GetPane(name);
+  if (!pi.IsOk() || !pi.IsFloating()) return false;
+  wxAuiPaneInfo drop = pi;
+  drop.Dock().Direction(dir);
+  wxAuiPaneInfo target = pi;
+  p_ctrlOverride = ctrl ? 1 : 0;
+  bool ok = CanDockPanel(pi) && ProcessDockResult(target, drop);
+  p_ctrlOverride = -1;
+  if (!ok) return false;
+  pi = target;
+  return !pi.IsFloating();
+}
+
+
 bool BuilderAuiManager::ProcessDockResult(wxAuiPaneInfo& target,
                                           const wxAuiPaneInfo& newPos)
 {
+  if (target.IsFloating() && !target.IsToolbar() && newPos.IsDocked() &&
+      newPos.dock_direction != wxAUI_DOCK_RIGHT && !ctrlHeld())
+    return false;
   if (!wxAuiManager::ProcessDockResult(target, newPos)) return false;
   wxAuiPaneInfo &idx = GetPane(Builder::NAME_PROPERTY_INDEX);
   if (idx.IsOk() && !target.IsFloating() && target.name != idx.name &&
@@ -5885,6 +5981,8 @@ void Builder::doSaveThumb()
     //  The corner texts ("5 atoms") are part of the viewer's scene graph.
     const bool hadText = p_viewer->textLabelsShown();
     p_viewer->showTextLabels(false);
+    //  A thumbnail identifies the structure; polyhedra would hide it.
+    getSG()->setPolyhedraEnabled(false);
     //  64 px at 100 %.  On a scaled display twice the button's physical
     //  size: the button shrinks it with a smoothing filter, which gives
     //  clean edges on the atoms and sticks of the small picture.
@@ -5894,6 +5992,7 @@ void Builder::doSaveThumb()
                               tpx, tpx))
       showMessage(VizRender::msg(), true);
     p_viewer->showTextLabels(hadText);
+    getSG()->setPolyhedraEnabled(true);
     // turn labels back on
     cmd.undo();
   }
@@ -6265,7 +6364,9 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
   string selChain = " ";
 
   if (ret) {
-    if (ext.IsSameAs("PDB",false)) {
+    //  A .cif holding a PDBx/mmCIF asks the same questions a PDB does; a
+    //  small-molecule CIF has neither models nor alternate locations (#1415).
+    if (ext.IsSameAs("PDB",false) || ext.IsSameAs("CIF",false)) {
       ret = getPDBOptions(file->path(), altLoc, selModel, selChain);
       cmd->getParameter("selectAltLoc")->setString(altLoc);
       cmd->getParameter("selectModel")->setInteger(selModel);
@@ -6315,51 +6416,18 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
  */
 bool Builder::getPDBOptions(const string& filename, string& altLoc, int& model, string& chain)
 {
-   bool ret = true;
    ifstream is(filename.c_str());
-   if (is.good()) {
-      SGFragment *sgfrag = getSG()->getFragment();
-      int numModels = 1;
-      vector<string> altLocVec;
-      vector<bool> groupFlgVec;
-      vector<string> chainVec;
-      int totalAtoms;
-
-      if (sgfrag->prescanPDB(is,numModels,
-               altLocVec,groupFlgVec,chainVec,totalAtoms)) {
-         // TODO note that I commented the last part (groupFlgVec?)
-         // out for now because its not supported.  No need
-         // to pop up the dialog.
-         //bool towire = false;
-         //if (setWireFrame(totalAtoms, towire))
-         if (true) {
-            if (numModels>1 || altLocVec[0]!="" /*|| groupFlgVec[0]*/) {
-               WxPDBPrompt prompt(this, -1, "ECCE PDB Reader",
-                  wxDefaultPosition, wxDefaultSize );
-               prompt.setModelRange(numModels);
-               prompt.setAltLocOptions(altLocVec);
-               prompt.setChainOptions(chainVec);
-               if (prompt.ShowModal() == wxID_OK) {
-                  // grab data from ui for return params
-                  model = prompt.getPDBModel();
-                  altLoc = prompt.getAltLocation();
-                  chain = prompt.getChainID();
-                  if (chain == "All") chain = " ";
-
-               } else {
-                  ret = false;
-               }
-               prompt.Destroy();
-
-            }
-         } else {
-            ret = false;
-         }
-
-      }
+   if (!is.good()) return true;
+   //  A PDBx/mmCIF is read as PDB records, so it has the same models and
+   //  alternate locations to choose from (#1415).
+   if (MmcifIO::isMmcif(is)) {
+      ostringstream pdb;
+      string why;
+      if (!MmcifIO::toPdb(is, pdb, why)) return true;   // the reader reports it
+      std::istringstream records(pdb.str());
+      return WxPDBPrompt::askIfNeeded(this, records, model, altLoc, chain);
    }
-   is.close();
-   return ret;
+   return WxPDBPrompt::askIfNeeded(this, is, model, altLoc, chain);
 }
 
 
@@ -6926,6 +6994,17 @@ void Builder::updatePropertyMenus()
     }
   }
 
+  // A docking, conformer or similar run has its panel before any result
+  // exists, to say why it is empty (isRelevant decides).
+  if (EnsemblePropertyPanel::producesEnsemble(p_calculation)) {
+    const string kindName = EnsemblePropertyPanel::kindFor(
+        dynamic_cast<ICalculation*>(p_calculation)->runtype().name(), false);
+    if (!PropertyPanel::panelExists(urlstr, kindName, this)) {
+      createPropertyPanel(kindName);
+      needUpate = true;
+    }
+  }
+
   // Diffraction is a property of the structure rather than a parsed key.
   if (calcHasStructure() && !PropertyPanel::panelExists(urlstr, "Diffraction", this)) {
     createPropertyPanel("Diffraction");
@@ -7108,7 +7187,7 @@ void Builder::updatePropertyMenus()
           wxMilliSleep(10);
         }
       }
-      fprintf(stderr, "ECCE_TEST_IMPORT: done, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_IMPORT: done, %zu atoms\n",
               getSG()->getFragment()->numAtoms());
       // Close() would ask to save the imported system.
       fflush(stderr);
@@ -7247,7 +7326,7 @@ void Builder::updatePropertyMenus()
       driver->Start(1000);
       doSaveAs(false);
       driver->Stop();
-      fprintf(stderr, "ECCE_TEST_SAVEAS: done, context %s, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_SAVEAS: done, context %s, %zu atoms\n",
               p_calculation->getURL().toString().c_str(),
               getSG()->getFragment()->numAtoms());
       fflush(stderr);
@@ -7300,7 +7379,7 @@ void Builder::updatePropertyMenus()
       wxCommandEvent none;
       OnOpenRemoteClick(none);
       driver->Stop();
-      fprintf(stderr, "ECCE_TEST_OPEN: done, context %s, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_OPEN: done, context %s, %zu atoms\n",
               p_calculation->getURL().toString().c_str(),
               getSG()->getFragment()->numAtoms());
       fflush(stderr);
@@ -7356,6 +7435,8 @@ void Builder::updatePropertyMenus()
       if (!hold && !photographed) {
         wxFrame *frame = new wxFrame(NULL, wxID_ANY, "scene capture");
         viewer = new SGViewer(frame, wxID_ANY);
+        p_sceneViewer = viewer;
+        applyPolyhedraTransparency();
         viewer->setText("", "", "", "");
         viewer->setSceneGraph(p_sgMgr);
         viewer->setViewing(false);
@@ -7537,6 +7618,27 @@ void Builder::updatePropertyMenus()
           else return s.fail("dockpane: where? " + where);
           pi.Show(true);
           updatePanes(true);
+          return true;
+        }
+        //  "dropside <name> top|bottom|left|right ctrl|noctrl <panel name>":
+        //  the drop of a floating panel on that side with or without Ctrl
+        //  (#1215); writes "docked=<0|1> floating=<0|1> dir=<n>" to <name>.txt.
+        if (w[0] == "dropside" && w.size() >= 5) {
+          string name = w[4];
+          for (size_t k = 5; k < w.size(); k++) name += " " + w[k];
+          int dir = w[2] == "top" ? wxAUI_DOCK_TOP : w[2] == "bottom" ?
+              wxAUI_DOCK_BOTTOM : w[2] == "left" ? wxAUI_DOCK_LEFT :
+              wxAUI_DOCK_RIGHT;
+          wxAuiPaneInfo &pi = p_mgr.GetPane(wxString(name));
+          if (!pi.IsOk() || !pi.IsFloating())
+            return s.fail("dropside: no floating pane " + name);
+          bool docked = p_mgr.simulateDrop(wxString(name), dir, w[3] == "ctrl");
+          if (docked) updatePanes(true);
+          wxAuiPaneInfo &after = p_mgr.GetPane(wxString(name));
+          std::ofstream out(outdir + "/" + w[1] + ".txt");
+          out << "docked=" << (docked ? 1 : 0) << " floating="
+              << (after.IsFloating() ? 1 : 0) << " dir="
+              << after.dock_direction << "\n";
           return true;
         }
         //  "paneorder": the docked panes of the Properties column, top to
@@ -9284,6 +9386,9 @@ void Builder::propertyChanged(const string& urlstr, const string& propName,
   }
 
   if (needUpate) {
+    // So that a panel created as the job finishes reaches the Properties index.
+    refreshColumn();
+    updatePropertyIndex();
     updatePanes();
   }
 }
@@ -9471,8 +9576,10 @@ bool Builder::createSolventSoluteStyles(SGFragment& frag)
       //execute(cmd);
       cmd->execute();
       delete wire;
+      //  The highlight was only the style commands' argument.
       frag.m_atomHighLight.clear();
       frag.m_bondHighLight.clear();
+      publishSelection();
    } else {
 
       /*

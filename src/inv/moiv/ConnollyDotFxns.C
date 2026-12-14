@@ -249,9 +249,9 @@ ChemConnollyDot::surface(int32_t natoms, float probe_radius,
    int32_t total_yon_probes;
    int32_t total_probe_pos;
    int32_t total_surf_points;
-   int32_t *neighbor_list;
-   RWBitVec *ayon;
-   RWBitVec *mutual_neighbor_list;
+   int32_t *neighbor_list = NULL;
+   RWBitVec *ayon = NULL;
+   RWBitVec *mutual_neighbor_list = NULL;
    float d1;
    float fi;
    float min_radius;
@@ -260,15 +260,15 @@ ChemConnollyDot::surface(int32_t natoms, float probe_radius,
    float min_volume;
    float max_volume;
 
-   int32_t *yon_probes;
-   float *arcs;
-   float *circle;
-   float *contact_points;
-   float *d_matrix;
-   float *probe_points;
+   int32_t *yon_probes = NULL;
+   float *arcs = NULL;
+   float *circle = NULL;
+   float *contact_points = NULL;
+   float *d_matrix = NULL;
+   float *probe_points = NULL;
 
-   probe_descriptor *probe_pos;
-   sp_descriptor *surf_points;
+   probe_descriptor *probe_pos = NULL;
+   sp_descriptor *surf_points = NULL;
 
    /*
     * If the probe_radius is 0 then we are just doing the Van der Waals
@@ -1670,7 +1670,7 @@ CONNOLLYremove_overlaps(float probe_radius, int32_t total_probe_pos,
                victim_alt[1] = probe_pos[victim_probes[j]].alt[1];
                victim_alt[2] = probe_pos[victim_probes[j]].alt[2];
    
-               if (CONNOLLYdist2 ( pos, yon ) < dw2) {
+               if (CONNOLLYdist2 ( pos, victim ) < dw2) {
                   if (CONNOLLYdot ( alt, victim_alt ) < 0.0) {
                      eater_probes[num_eaters++] = victim_probes[j];
                   } /* if (CONNOLLYdot ( alt, yon_alt ) < 0.0) */

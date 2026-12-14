@@ -8,8 +8,10 @@ issues: []
 ---
 **`packaging/dataserver/`** — per-user Apache 2.4 + `mod_dav` (config:
 `httpd.conf.ecce`), the WebDAV "ECCE Server" — structure library,
-basis-set library, saved calculation data, and (as of this fork) help
-content and the help CGI backend all served from here, port 8096.
+basis-set library and saved calculation data, served from here, port 8096.
+Help is not: each client opens its own install's pages (see
+`help-is-served-from-the-clients-own-install.md`); the vendored Perl help CGIs
+are gone.
 
 The package also installs `ecce-change-password` under `$ECCE_HOME/server/cgi-bin`
 and copies it into each server owner's `~/.ECCE/dataserver/cgi-bin`. Apache
