@@ -194,6 +194,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "ContextPanelFactory.H"
 #include "NoAccessContextPanel.H"
 #include "CalculationContextPanel.H"
+#include "PropertyContextPanel.H"
 #include "ProjectContextPanel.H"
 #include "util/JobProgress.H"
 #include "ProgressBox.H"
@@ -2449,6 +2450,22 @@ void CalcMgr::runTestCommand(const string& line)
           for (size_t i = 0; i < t.size(); i++) if (t[i] == '\n') t[i] = '|';
           outcome = "ok " + t;
         } else outcome = "ok other panel";
+      }
+    } else if (command == "panelkind") {
+      // "panelkind URL": select the node and tell which panel class shows.
+      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, false);
+      if (!node) node = findNode(EcceURL(calcName), true, true);
+      if (!node) {
+        outcome = "not in the tree";
+      } else {
+        p_treeCtrl->SelectItem(node->GetId());
+        for (int i = 0; i < 5; i++) wxYield();
+        outcome = "ok ";
+        if (dynamic_cast<CalculationContextPanel*>(p_contextPanel))
+          outcome += "CalculationContextPanel";
+        else if (dynamic_cast<PropertyContextPanel*>(p_contextPanel))
+          outcome += "PropertyContextPanel";
+        else outcome += "other";
       }
     } else if (command == "foldertable") {
       // "foldertable URL": select that folder, wait until its table is

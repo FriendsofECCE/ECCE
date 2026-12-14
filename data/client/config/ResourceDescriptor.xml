@@ -221,15 +221,29 @@
       <SelectedExpanded>calcany.xpm</SelectedExpanded>
     </Icons>
     <Label>calculation</Label>
-    <StateBased>false</StateBased>
+    <StateBased>true</StateBased>
     <MenuItem/>
     <DescriptorFile/>
     <FactoryCategory>EsCalculation</FactoryCategory>
     <IsExpandable>true</IsExpandable>
-    <ContextPanel>PropertyContextPanel</ContextPanel>
+    <ContextPanel>CalculationContextPanel</ContextPanel>
     <IsSessionBased>false</IsSessionBased>
     <Relationships/>
-    <EnabledTools/>
+    <EnabledTools>
+      <Tool name="Builder">
+        <State name="Created"/>
+        <State name="Ready"/>
+        <State name="Submitted"/>
+        <State name="Running"/>
+        <State name="Waiting"/>
+        <State name="Complete"/>
+        <State name="Loaded"/>
+        <State name="Killed"/>
+        <State name="Unsuccessful"/>
+        <State name="Failed"/>
+        <State name="System"/>
+      </Tool>
+    </EnabledTools>
     <DefaultTools/>
     <EnabledRunManagementTasks/>
   </ResourceType>

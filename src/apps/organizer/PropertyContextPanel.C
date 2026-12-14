@@ -106,20 +106,20 @@ void PropertyContextPanel::initialize()
 
 
     // Create/Load Rows
-    for (int i = 0; i < results.size(); i++) {
+    int row = 0;
+    for (size_t r = 0; r < results.size(); r++) {
+      // Server-side properties with no namespace (resourcetype and the
+      // like) would show as empty Namespace/Name rows.
+      int strIndex = results[r].name.rfind(':');
+      if (strIndex == (int)string::npos) continue;
+      const int i = row++;
 
       gridModel->InsertRows(i);
 
-      // Determine property namespace and name values
-      string nameSpace = "";
-      string name = "";
-      int strIndex = results[i].name.rfind(':');
-      if (strIndex != string::npos) {
-        name = results[i].name.substr(strIndex);
-        name.erase(name.rfind(':'), 1);
-        nameSpace = results[i].name.substr(0, strIndex + 1);
-        nameSpace.erase(nameSpace.rfind(':'), 1);
-      }
+      string name = results[r].name.substr(strIndex);
+      name.erase(name.rfind(':'), 1);
+      string nameSpace = results[r].name.substr(0, strIndex + 1);
+      nameSpace.erase(nameSpace.rfind(':'), 1);
 
       // Load row
 
@@ -135,7 +135,7 @@ void PropertyContextPanel::initialize()
 
       // Value
       GridElement *valueCell = new GridElement();
-      valueCell->setValue(results[i].value);
+      valueCell->setValue(results[r].value);
       gridModel->SetValueAsGridElement(i, VALUE_COL, valueCell);
 
     }
