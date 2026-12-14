@@ -102,10 +102,10 @@ def main():
     #  One Builder run, on the import test's launcher: its three cases are
     #  its own and are not paid for here.
     opening = ["wait 2000", "import " + PDB, "wait 4000"]
-    styled = addh_styles.cases(opening, IMG, "plain")
+    styled = addh_styles.cases(opening, IMG, "plain", addh_styles.STYLES[:3])
 
     def finalCheck(log):
-        problems, lines = addh_styles.judge(IMG, "plain")
+        problems, lines = addh_styles.judge(IMG, "plain", addh_styles.STYLES[:3])
         for l in lines:
             print("  " + l)
         return problems

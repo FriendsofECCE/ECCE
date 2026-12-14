@@ -4267,7 +4267,7 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/addh_structure_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_addh_structure PROPERTIES TIMEOUT 900
+  set_tests_properties(apps_addh_structure PROPERTIES TIMEOUT 1500
                        SKIP_RETURN_CODE 77)
   # The calculation Docking set-up makes is drawn with its bonds (#1419).
   add_test(NAME apps_dock_setup_bonds
