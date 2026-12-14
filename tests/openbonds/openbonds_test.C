@@ -18,14 +18,14 @@ static void site(Fragment& f, const char* sym, const char* name, Residue* res,
                  int nubs, double x)
 {
   double xyz[3] = {x, 0, 0};
-  TAtm* a = new TAtm(sym, xyz);
-  f.addAtom(a);
+  f.addAtom(sym, xyz);
+  TAtm* a = f.atomRef(f.numAtoms() - 1);
   a->atomName(name);
   if (res) a->atomResidue(res);
   for (int i = 0; i < nubs; i++) {
     double n[3] = {x, 0.5 * (i + 1), 0};
-    TAtm* nub = new TAtm("Nub", n);
-    f.addAtom(nub);
+    f.addAtom("Nub", n);
+    TAtm* nub = f.atomRef(f.numAtoms() - 1);
     if (res) nub->atomResidue(res);
     new TBond(a, nub, 1.0);
   }
@@ -35,7 +35,7 @@ int main()
 {
   Fragment none;
   double o[3] = {0, 0, 0};
-  none.addAtom(new TAtm("O", o));
+  none.addAtom("O", o);
   check(none.openBondsText() == "", "no nubs, no text", none.openBondsText());
 
   Fragment f;
