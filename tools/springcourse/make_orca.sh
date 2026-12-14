@@ -82,15 +82,23 @@ if [ $MODE = first ]; then
   calced "$U" ethene "details runtype" "wait 6000" "guiw ES.Runtype.ORCA.UseNBO 1" "wait 1500" "$(shot orca-runtype-details-nbo)" "close-details"
   NBO=$U
   # reactant complex, product (same atom numbering) from the ends of the shipped IRC
-  ecce-series "$TPL" "$E1" "$WORK/reactant-complex.xyz" "$WORK/cyclohexene-product.xyz" "$WORK/ts-neb.xyz" | tee -a "$WORK/made.log"
+  ecce-series "$TPL" "$E1" "$WORK/reactant-complex.xyz" "$WORK/cyclohexene-product.xyz" | tee -a "$WORK/made.log"
   RC=$(grep '^reactant-complex: made' "$WORK/made.log" | url_of)
   PR=$(grep '^cyclohexene-product: made' "$WORK/made.log" | url_of)
-  TS=$(grep '^ts-neb: made' "$WORK/made.log" | url_of)
-  [ -n "$RC" ] && [ -n "$PR" ] && [ -n "$TS" ] || die "ecce-series did not make the complex, product and ts-neb"
-  # NEB-TS + Frequencies: reactant complex -> product, no guess
+  [ -n "$RC" ] && [ -n "$PR" ] || die "ecce-series did not make the complex and the product"
+  # NEB-TS + Frequencies: reactant complex -> product, no guess.  The editor offers TS Search
+  # (and the NEB-TS run types) only for a calculation with no structure, so it starts empty:
+  # tests' resourceTest helper makes one (there is no shipped command for it), moved into place.
+  HELPER=${ECCE_TEST_HOME:+$ECCE_TEST_HOME/libexec/tests/resourceTest}
+  [ -x "${HELPER:-}" ] || die "no resourceTest helper (set ECCE_TEST_HOME to an install that has libexec/tests)"
+  ECCE_HOME=$ECCE_TEST_HOME ECCE_QST_CODE=ORCA ECCE_NO_MESSAGING=1 ECCE_REALUSER=${ECCE_REALUSER:-$USER} \
+    "$HELPER" qst "$E1" ts-neb= >"$WORK/ts-neb.make" 2>&1 || die "empty ORCA calculation not made: $(tail -3 "$WORK/ts-neb.make")"
+  ecce-move "$E1/proj-qst/ts-neb" "$E1" || die "could not move the empty calculation"
+  rm -rf "$E1/proj-qst"
+  TS=file://$E1/ts-neb
   calced "$TS" ts-neb "ts-source other" "wait 1500" "$(shot neb-ts-picker)" \
     "ts-pick reactant reactant-complex" "wait 7000" \
-    "runtype Transition State (NEB-TS) + Frequencies" "wait 3000" ready \
+    "runtype Transition State (NEB-TS) + Frequencies" "wait 3000" ready "${SETUP[@]}" \
     "ts-pick product cyclohexene-product" "wait 2000" "$(shot neb-ts-structures)" "ts-state"
   # relaxed dihedral scan: its own copy of s-trans butadiene, C1=C2-C3=C4, 36 x 10 degrees
   U=$(smiles "$E1" "$TPL" butadiene-scan 'C=CC=C'); [ -n "$U" ] || die "no scan calc"
