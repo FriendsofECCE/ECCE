@@ -3,7 +3,7 @@ type: map
 title: "Remote launch requests use an SSH control session; the worker owns compute SSH"
 area: services
 section: "The two background services (\"the server\")"
-paths: ["siteconfig/DataServers", "src/dsm/edsiimpl/EDSIServerCentral.C", "src/comm/commxt/Launch.C", "src/comm/commxt/JobCatchUp.C", "src/apps/organizer/CalcMgr.C", "src/comm/rcommand/RCommand.C", "src/tdat/resources/AuthCache.C", "src/apps/jobstore/eccejobcontrol.C"]
+paths: ["siteconfig/DataServers", "src/dsm/edsiimpl/EDSIServerCentral.C", "src/comm/commxt/Launch.C", "src/comm/commxt/JobCatchUp.C", "src/apps/organizer/CalcMgr.C", "src/comm/rcommand/RCommand.C", "src/tdat/resources/AuthCache.C", "src/tdat/resources/MachineProfile.C", "src/apps/jobstore/eccejobcontrol.C"]
 issues: []
 ---
 ## Transport and identity
@@ -23,11 +23,12 @@ scheduler-ID prompts and compute-host password or TOTP challenges. The server
 confirms the scheduler ID only after it has persisted the request record and
 detached the per-user monitor supervisor. The client can then disconnect.
 
-## Version 1 frames
+## Version 1 and 2 frames
 
 Frames are a four-byte big-endian length followed by UTF-8 JSON. Each frame is
-limited to 2 MiB. The server first sends a `hello` frame with protocol version
-1. The client then sends this request descriptor:
+limited to 2 MiB. The server sends a `hello` frame with its highest supported
+protocol version. Version 1 clients send this request descriptor and use the
+server's registered machine settings:
 
 ```json
 {"version":1,"request_id":"<uuid>","calculation_url":"<ECCE URL>"}
@@ -37,6 +38,23 @@ The client follows with a separate credential frame containing only the
 calculation URL's ECCE `AuthCache` entries. The server imports them as
 transient in-memory credentials. SSH passwords, private keys, TOTP seeds, and
 TOTP answers are not included in either frame.
+
+Version 2 adds the selected Register Machines profile to a new submission.
+The descriptor sets `machine_profile` to true, followed by a separate JSON
+profile frame and then the credential frame:
+
+```json
+{"version":2,"request_id":"<uuid>","calculation_url":"<ECCE URL>","machine_profile":true}
+```
+
+The profile contains the selected machine row, queue-manager assignment and
+queue definition, plus effective machine, vendor, model, and processor
+configuration maps. The server verifies that the profile machine matches the
+calculation's selected machine and writes the settings into a private
+per-request directory. That directory supplies the highest-priority user
+configuration layer while ECCE's normal launch flow runs. A version 1 client
+continues to use the server's existing machine configuration; a version 2
+client falls back to version 1 when it connects to an older server.
 
 Reconnect uses the same frames with an `action` field:
 
@@ -52,10 +70,10 @@ recoverable server record, the client uses ECCE's existing compute-host
 reconnect path.
 
 The calculation and its input files already reside on the data server. The
-server loads the accessible `TaskJob` and runs ECCE's existing `Launch` flow
-using that user's and site's registered machine, code, queue, and launch
-settings. Version 1 therefore does not send a generated-artifact bundle or
-accept launch paths and commands from the client.
+server loads the accessible `TaskJob` and runs ECCE's existing `Launch` flow.
+Version 1 uses the server's registered machine settings; version 2 uses the
+profile supplied for that submission. Neither version sends a generated-
+artifact bundle or accepts launch paths and commands from the client.
 
 Server events are `progress`, `prompt`, and `result`. A prompt carries a
 one-use sequence number, kind, echo flag, and text; its answer must return on
@@ -72,7 +90,8 @@ The command verifies that the URL uses HTTP(S), that `RemoteSubmit` is enabled,
 and that ECCE can load the calculation as a `TaskJob` with the supplied
 transient authorization. It validates the request UUID and rejects oversized
 or malformed frames, including unknown or missing descriptor fields. ECCE's
-normal launch validation runs against the server-side registrations. A per-user
+normal launch validation runs against the server-side registrations for
+version 1 or the validated per-request profile for version 2. A per-user
 lock serializes submission transactions
 so concurrent control sessions cannot both pass the duplicate check; a
 session that disconnects while waiting for the lock is dropped.

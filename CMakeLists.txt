@@ -64,8 +64,10 @@ endif()
 # plain `cpack`/`cpack -G DEB` ignores COMPONENT entirely and produces
 # one monolithic package exactly as before (CPACK_DEB_COMPONENT_INSTALL
 # defaults OFF). Turning this ON is what makes CPack actually split them.
-# ON from 9.0 (ecce-client, ecce-server, and ecce-server-tui); 8.x release branches are monolithic.
-option(ECCE_SPLIT_PACKAGES "Package ecce-client, ecce-server, and ecce-server-tui separately instead of one monolithic package" ON)
+# ON from 9.0 (ecce-client, ecce-server, and ecce-server-tui); ecce-common
+# joins the split when server-side submission is installed without the GUI.
+# 8.x release branches are monolithic.
+option(ECCE_SPLIT_PACKAGES "Package ecce-client, ecce-server, ecce-server-tui, and ecce-common separately instead of one monolithic package" ON)
 
 add_compile_options(
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall>"
@@ -1064,10 +1066,11 @@ if(EXISTS ${_ecce_help_tarball})
   add_custom_target(ecce_help ALL
     DEPENDS ${CMAKE_BINARY_DIR}/ecce-help-extracted/EcceHelp/homepage.html)
 
-  # Client content: every mode opens these pages as files.
+  # The client opens these pages locally and the data server serves them
+  # from its Apache alias, so the shared content belongs in ecce-common.
   install(DIRECTORY ${CMAKE_BINARY_DIR}/ecce-help-extracted/EcceHelp
           DESTINATION data/client/WebHelp
-          COMPONENT client)
+          COMPONENT common)
   set(ECCE_HELP_AVAILABLE TRUE)
 else()
   message(WARNING "No vendored help tarball at ${_ecce_help_tarball} - "
@@ -1111,13 +1114,10 @@ endif()
 # separate install(DIRECTORY siteconfig/ ...) calls with different
 # exclude sets would both run at install time and race on which version
 # of the non-excluded files wins.)
-# siteconfig/ is entirely client-side config: it tells a CLIENT install
-# where to find servers (DataServers, RemoteServer/),
-# what compute resources/queues exist (Machines, Queues, CONFIG-Examples),
-# and how it should behave (site_runtime). Nothing under server/ reads
-# any of it -- the data server and broker are configured from
-# packaging/dataserver and packaging/gateway instead. So it goes whole
-# into the client component with no split needed.
+# Shared runtime configuration. The client reads machine registrations and
+# submit.site; server-side job submission reads machine/queue and runtime
+# settings too. Keep the shared files in ecce-common. RemoteServer remains
+# client-only because it points a client at a central server.
 # The Windows and macOS clients do not ship the example "dummy" machine
 # (manual submission to an unreachable cluster): a desktop install starts
 # with localhost alone.
@@ -1138,7 +1138,7 @@ if(WIN32 OR APPLE)
       PATTERN "CONFIG.dummy" EXCLUDE PATTERN "dummy.Q" EXCLUDE)
 endif()
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/siteconfig/ DESTINATION siteconfig
-        COMPONENT client
+        COMPONENT common
         PATTERN "RemoteServer" EXCLUDE
         PATTERN "DataServers" EXCLUDE
         PATTERN "site_runtime" EXCLUDE
@@ -1146,7 +1146,11 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/siteconfig/ DESTINATION siteconfig
 install(FILES ${CMAKE_BINARY_DIR}/siteconfig-local/DataServers
               ${CMAKE_BINARY_DIR}/siteconfig-local/site_runtime
         DESTINATION siteconfig
-        COMPONENT client)
+        COMPONENT common)
+if(EXISTS ${CMAKE_SOURCE_DIR}/siteconfig/RemoteServer)
+  install(DIRECTORY ${CMAKE_SOURCE_DIR}/siteconfig/RemoteServer
+          DESTINATION siteconfig COMPONENT client)
+endif()
 
 # ecce-gateway-{start,stop,status,reap}: start and stop the session's
 # broker and keep the broker files: ECCE's own for a local session (#990,
@@ -1190,7 +1194,7 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/gateway/ecce-broker-setup
 # maintainer scripts.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/gateway/ecce-apparmor-mosquitto
         DESTINATION bin
-        COMPONENT client)
+        COMPONENT common)
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/gateway/ecce-broker-run
         DESTINATION bin
         COMPONENT server)
@@ -1375,7 +1379,7 @@ export PATH=\"\$ECCE_HOME/scripts:\$ECCE_HOME/scripts/parsers:\$PATH\"
 exec \"$ECCE_HOME/bin/eccejobcontrol\" \"$@\"
 ")
 install(PROGRAMS ${_jobcontrol_wrapper}
-        DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT server)
+        DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT common)
 
 # ------------------------------------------------------------------------
 # Install rules. Everything installs under /opt/ecce (see
@@ -1390,7 +1394,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd eccejobmaster eccejobstore eccejobcontrol ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
+  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis)
 if(LIBSSH_FOUND)
@@ -1421,27 +1425,35 @@ endif()
 
 install(TARGETS ${ECCE_GUI_APPS} ${ECCE_CLI_APPS} RUNTIME DESTINATION bin
         COMPONENT client)
+install(TARGETS eccejobcontrol eccejobmaster eccejobstore
+        RUNTIME DESTINATION bin COMPONENT common)
 # data/ splits cleanly along its own top-level directories: data/client
 # is exactly what the GUI apps/scripts above read locally via
 # ecceDataPath() (edml manifests, templates, pixmaps, the local
 # StructureLibrary browsed by New Structure -- see StructLib.C), so it
-# is client content; data/admin is exclusively read by
-# ecce-dataserver-start (basis-set seed, the data-server seed tar, the
-# vendored help tarball/CGI source) to build the server's own document
-# root, and nothing else ever opens it, so it is server content.
+# is primarily client content; data/admin is read by ecce-dataserver-start
+# to build the server's document root. The basis-set library is also read
+# during server-side job submission, so it is installed in common below.
 if(EXISTS ${CMAKE_SOURCE_DIR}/data/client)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/data/client DESTINATION data
-          COMPONENT client)
+          COMPONENT client
+          PATTERN "cap" EXCLUDE
+          PATTERN "config" EXCLUDE
+          PATTERN "StructureLibrary" EXCLUDE)
+  foreach(_shared_client_data cap config StructureLibrary)
+    if(EXISTS ${CMAKE_SOURCE_DIR}/data/client/${_shared_client_data})
+      install(DIRECTORY ${CMAKE_SOURCE_DIR}/data/client/${_shared_client_data}
+              DESTINATION data/client COMPONENT common)
+    endif()
+  endforeach()
 endif()
 if(EXISTS ${CMAKE_SOURCE_DIR}/data/admin)
-  # The basis-set library is the exception: local mode (#216) reads it
-  # from the install tree, so it ships with the client, at the same path
-  # ecce-dataserver-start reads (ecce-server depends on ecce-client).
+  # The basis-set library is shared by local mode and the server job worker.
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/data/admin DESTINATION data
           COMPONENT server
           PATTERN "basissets" EXCLUDE)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/data/admin/basissets
-          DESTINATION data/admin COMPONENT client)
+          DESTINATION data/admin COMPONENT common)
 endif()
 
 # scripts/parsers: per-code basis-set translation and I/O-format scripts
@@ -1459,7 +1471,7 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/parsers)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/scripts/parsers
           DESTINATION scripts
           USE_SOURCE_PERMISSIONS
-          COMPONENT client)
+          COMPONENT common)
 endif()
 
 # scripts/processmachine: Machine Registration's save handler
@@ -1671,7 +1683,7 @@ endif()
 if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/gensub)
   install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/gensub
           DESTINATION scripts
-          COMPONENT client)
+          COMPONENT common)
 endif()
 
 
@@ -1708,7 +1720,7 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/eccejobmonitor)
   install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/eccejobmonitor
                    ${CMAKE_SOURCE_DIR}/scripts/eccejobmonitor.pl
           DESTINATION scripts
-          COMPONENT client)
+          COMPONENT common)
 endif()
 # scripts/ecce-rundir-sweep: RunMgmt::terminate sends it to the job's machine
 # to end what a cancel left running in the run directory (#855).
@@ -1736,10 +1748,15 @@ endif()
 # (--check only) over the site files, and scripts/gensub imports ecce_cshtosh.py.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-csh2sh
         DESTINATION scripts
-        COMPONENT client)
+        COMPONENT common)
 install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_cshtosh.py
         DESTINATION scripts
-        COMPONENT client)
+        COMPONENT common)
+if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/CshToSh.pm)
+  install(FILES ${CMAKE_SOURCE_DIR}/scripts/CshToSh.pm
+          DESTINATION scripts
+          COMPONENT common)
+endif()
 set(_c2s_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-csh2sh)
 file(WRITE ${_c2s_wrapper}
 "#!/bin/bash
@@ -1986,7 +2003,12 @@ ${_gateway_start}
 ${_dataserver_start}
 ${_app_exec}
 ")
-  install(PROGRAMS ${_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT client)
+  set(_wrapper_component client)
+  if(_app MATCHES "^eccejob(master|store)$")
+    set(_wrapper_component common)
+  endif()
+  install(PROGRAMS ${_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION}
+          COMPONENT ${_wrapper_component})
 endforeach()
 
 # Plain "ecce" is what people actually expect to type -- gateway is the
@@ -2228,21 +2250,11 @@ set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA
     "${_ecce_conffiles_debian};${CMAKE_BINARY_DIR}/conffiles/postinst;${CMAKE_BINARY_DIR}/conffiles/prerm")
 set(CPACK_RPM_POST_INSTALL_SCRIPT_FILE ${CMAKE_BINARY_DIR}/conffiles/rpm-post.sh)
 set(CPACK_RPM_USER_FILELIST "${_ecce_rpm_filelist}")
-# siteconfig/ is all client-side, so under the split it goes with ecce-client.
-set(CPACK_DEBIAN_CLIENT_PACKAGE_CONTROL_EXTRA
-    "${_ecce_conffiles_debian};${CMAKE_BINARY_DIR}/conffiles/postinst;${CMAKE_BINARY_DIR}/conffiles/prerm")
-set(CPACK_RPM_CLIENT_POST_INSTALL_SCRIPT_FILE ${CMAKE_BINARY_DIR}/conffiles/rpm-post.sh)
-set(CPACK_RPM_CLIENT_USER_FILELIST "${_ecce_rpm_filelist}")
-
 # ---------------------------------------------------------------------------
 # Split packaging (ECCE_SPLIT_PACKAGES). Every install() rule above already
-# carries COMPONENT client/server/tui; this block only decides whether CPack
-# acts on those tags at all, and what each resulting package's own
-# metadata is. No ecce-common component: auditing every install() rule
-# above by which side reads it, nothing was needed by both -- siteconfig/
-# and scripts/ are entirely client-read, data/admin and the Apache/broker
-# config are entirely server-read. A common package would have shipped
-# empty, so there isn't one.
+# carries COMPONENT client/server/tui/common; this block decides whether
+# CPack acts on those tags and sets each resulting package's metadata.
+# ecce-common owns runtime files and site settings used by both sides.
 # ---------------------------------------------------------------------------
 if(ECCE_SPLIT_PACKAGES)
   # The version boundary below which a plain "ecce" install is the OLD
@@ -2277,9 +2289,12 @@ if(ECCE_SPLIT_PACKAGES)
   unset(CPACK_DEBIAN_PACKAGE_DEPENDS)
   unset(CPACK_DEBIAN_PACKAGE_RECOMMENDS)
   unset(CPACK_DEBIAN_PACKAGE_SUGGESTS)
+  unset(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA)
+  unset(CPACK_RPM_PACKAGE_USER_FILELIST)
+  unset(CPACK_RPM_POST_INSTALL_SCRIPT_FILE)
 
   set(CPACK_DEB_COMPONENT_INSTALL ON)
-  set(CPACK_COMPONENTS_ALL client server tui)
+  set(CPACK_COMPONENTS_ALL client server tui common)
   # Each component becomes its own independently installable package
   # rather than CPack's default of one combined "unspecified"-grouped
   # archive; auto-shlibdeps and auto-provides/requires run separately per
@@ -2303,7 +2318,9 @@ if(ECCE_SPLIT_PACKAGES)
   # program; ecce-server, which a central server's account needs, depends
   # on it.
   set(CPACK_DEBIAN_CLIENT_PACKAGE_DEPENDS
-      "python3-wxgtk4.0, python3-numpy, python3-tqdm, python3-gemmi, xterm, libmosquitto1, curl, openssl")
+      "ecce-common (= ${_ecce_deb_version}), python3-wxgtk4.0, python3-numpy, python3-tqdm, python3-gemmi, xterm, libmosquitto1, curl, openssl")
+  set(CPACK_DEBIAN_CLIENT_PACKAGE_CONTROL_EXTRA
+      "${CMAKE_BINARY_DIR}/conffiles/postinst;${CMAKE_BINARY_DIR}/conffiles/prerm")
   # A client on the SAME machine as a server benefits from it (the
   # default "everything on one box" case this project still ships), but
   # a client of an already-central server (#167/#138 -- the teaching
@@ -2325,15 +2342,28 @@ if(ECCE_SPLIT_PACKAGES)
   set(CPACK_DEBIAN_CLIENT_PACKAGE_BREAKS "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION})")
   set(CPACK_DEBIAN_CLIENT_PACKAGE_REPLACES "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION})")
 
+  set(CPACK_DEBIAN_COMMON_PACKAGE_NAME "ecce-common")
+  set(CPACK_DEBIAN_COMMON_FILE_NAME DEB-DEFAULT)
+  set(CPACK_DEBIAN_COMMON_PACKAGE_DESCRIPTION
+    "Extensible Computational Chemistry Environment - shared headless runtime and configuration")
+  set(CPACK_DEBIAN_COMMON_PACKAGE_DEPENDS "perl, python3")
+  set(CPACK_DEBIAN_COMMON_PACKAGE_CONTROL_EXTRA "${_ecce_conffiles_debian}")
+  set(CPACK_DEBIAN_COMMON_PACKAGE_BREAKS "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION})")
+  set(CPACK_DEBIAN_COMMON_PACKAGE_REPLACES "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION})")
+  set(CPACK_RPM_COMMON_PACKAGE_NAME "ecce-common")
+  set(CPACK_RPM_COMMON_FILE_NAME RPM-DEFAULT)
+  set(CPACK_RPM_COMMON_PACKAGE_REQUIRES "perl, python3")
+  set(CPACK_RPM_COMMON_PACKAGE_PROVIDES "config(ecce-common) = %{version}-%{release}")
+  set(CPACK_RPM_COMMON_PACKAGE_OBSOLETES "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
+  set(CPACK_RPM_COMMON_PACKAGE_CONFLICTS "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
+  set(CPACK_RPM_COMMON_USER_FILELIST "${_ecce_rpm_filelist}")
+
   set(CPACK_DEBIAN_SERVER_PACKAGE_NAME "ecce-server")
   set(CPACK_DEBIAN_SERVER_FILE_NAME DEB-DEFAULT)
   set(CPACK_DEBIAN_SERVER_PACKAGE_DESCRIPTION
     "Extensible Computational Chemistry Environment - server (WebDAV data server, message broker)")
-  # The gateway scripts, ecce-remote-setup and the GUI-free job agent
-  # (launchjob, eccejobmaster, eccejobstore, eccejobcontrol) ship in ecce-client,
-  # and a server needs them, so the server brings the client -- GUI libraries included,
-  # unused on a headless box. A separate worker package is not warranted.
-  set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "apache2, apache2-utils, mosquitto, libaprutil1, openssl, ecce-client (= ${_ecce_deb_version})")
+  set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "ecce-common (= ${_ecce_deb_version}), apache2, apache2-utils, mosquitto, libaprutil1, openssl, openssh-client")
+  set(CPACK_DEBIAN_SERVER_PACKAGE_CONTROL_EXTRA "${CMAKE_BINARY_DIR}/conffiles/postinst")
   set(CPACK_DEBIAN_TUI_PACKAGE_NAME "ecce-server-tui")
   set(CPACK_DEBIAN_TUI_FILE_NAME DEB-DEFAULT)
   set(CPACK_DEBIAN_TUI_PACKAGE_DESCRIPTION
@@ -2353,7 +2383,8 @@ if(ECCE_SPLIT_PACKAGES)
     # the client needs only the library (a local session runs ECCE's own
     # broker, #1007), but there is no package with the library alone.
     set(CPACK_RPM_CLIENT_PACKAGE_REQUIRES
-        "python3-wxpython4, python3-numpy, python3-tqdm, xterm, mosquitto, curl, openssl${_coin_rpm}")
+        "ecce-common = %{version}-%{release}, python3-wxpython4, python3-numpy, python3-tqdm, xterm, mosquitto, curl, openssl${_coin_rpm}")
+    set(CPACK_RPM_CLIENT_POST_INSTALL_SCRIPT_FILE ${CMAKE_BINARY_DIR}/conffiles/rpm-post.sh)
     set(CPACK_RPM_CLIENT_PACKAGE_SUGGESTS
         "ecce-server, nwchem, gromacs, mopac, openssh-clients, firefox")
     # RPM has no direct Breaks/Replaces pair; Obsoletes+Provides is the
@@ -2366,7 +2397,7 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_CLIENT_PACKAGE_CONFLICTS "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
     set(CPACK_RPM_SERVER_PACKAGE_NAME "ecce-server")
     set(CPACK_RPM_SERVER_FILE_NAME RPM-DEFAULT)
-    set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, mosquitto, apr-util, ecce-client = ${_ecce_deb_version}")
+    set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "ecce-common = %{version}-%{release}, httpd, httpd-tools, mod_ssl, openssl, mosquitto, apr-util, openssh-clients")
     set(CPACK_RPM_TUI_PACKAGE_NAME "ecce-server-tui")
     set(CPACK_RPM_TUI_FILE_NAME RPM-DEFAULT)
     set(CPACK_RPM_TUI_PACKAGE_REQUIRES "python3-textual, ecce-server = ${_ecce_deb_version}")
@@ -2376,6 +2407,7 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_CLIENT_PACKAGE_AUTOREQ ON)
     set(CPACK_RPM_CLIENT_PACKAGE_PROVIDES "config(ecce-client) = %{version}-%{release}")
     set(CPACK_RPM_SERVER_PACKAGE_AUTOREQ ON)
+    set(CPACK_RPM_SERVER_POST_INSTALL_SCRIPT_FILE ${CMAKE_BINARY_DIR}/conffiles/rpm-post.sh)
     set(CPACK_RPM_PACKAGE_AUTOPROV OFF)
   endif()
 endif()
@@ -2433,6 +2465,13 @@ add_executable(throwlog_test tests/exceptions/throwlog_test.C)
 target_link_libraries(throwlog_test PRIVATE ecceutil)
 add_test(NAME throwlog COMMAND throwlog_test)
 add_test(NAME throwlog-all COMMAND throwlog_test all)
+
+# Validate the bounded machine-profile request representation.
+add_executable(machine_profile_test tests/tdat/machine_profile_test.C)
+target_link_libraries(machine_profile_test PRIVATE eccetdat ecceutil)
+add_test(NAME machine_profile COMMAND machine_profile_test)
+set_tests_properties(machine_profile PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 
 # tests/releasecheck -- version order and release-line choice of the update
 # check (#273), on canned GitHub JSON.

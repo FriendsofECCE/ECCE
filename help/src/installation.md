@@ -4,23 +4,27 @@ ECCE is installed from packages. This page tells you which packages you
 need, how to install them, and what you see when you start ECCE for the
 first time.
 
-## The two packages
+## The packages
 
-ECCE is split into a client and a server package.
+ECCE is split into a client package, a server package, and `ecce-common`,
+which supplies runtime files and configuration used by both. The client and
+server depend on `ecce-common`.
 
 | Package | Contains | Needed when |
 |---|---|---|
-| `ecce-client` | The windows you use (Organizer, Builder, Launcher, ...), the input generators and output parsers, and the scripts that start your message broker. | Always. |
-| `ecce-server` | The data server that stores your projects, the structure and basis-set libraries, and the login check for a shared message broker. | You keep your calculations on a data server on this computer, or you are setting up a server for others. |
+| `ecce-common` | Shared job-submission runtime, basis sets, and site configuration. | Installed automatically with either client or server. |
+| `ecce-client` | The windows you use (Organizer, Builder, Launcher, ...), the input generators and output parsers, and the scripts that start your message broker. | You use ECCE's graphical applications on this computer. |
+| `ecce-server` | The data server that stores your projects, the structure library, server-side job-control tools, and the login check for a shared message broker. | You keep calculations on a data server here, or set up a server for others. |
 
 Choose one of these:
 
-- **One computer, everything on it.** Install both packages.
+- **One computer, everything on it.** Install all three packages.
 - **Your own computer, connecting to a server run by someone else** (for
   example a teaching server). Install only `ecce-client`. Your instructor
   gives you the server address and your login.
-- **The server for a group.** Install `ecce-server` on the server computer
-  and `ecce-client` on every computer that connects. This is set up by an
+- **The server for a group.** Install `ecce-server` and `ecce-common` on
+  the server computer, and `ecce-client` plus `ecce-common` on every
+  computer that connects. This is set up by an
   administrator: see *Deployment modes* in `GETTING_STARTED.md` in the ECCE
   source tree.
 
@@ -36,10 +40,20 @@ Rocky and Fedora.
 3. Install the packages. For one computer with everything on it:
 
    ```
-   sudo apt install ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64.deb
+   sudo apt install ./ecce-common_<version>_amd64.deb ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64.deb
    ```
 
-   For a client only, name only the `ecce-client` file.
+   For a headless server, install only common and server:
+
+   ```
+   sudo apt install ./ecce-common_<version>_amd64.deb ./ecce-server_<version>_amd64.deb
+   ```
+
+   For a client only, install `ecce-common` with `ecce-client`:
+
+   ```
+   sudo apt install ./ecce-common_<version>_amd64.deb ./ecce-client_<version>_amd64.deb
+   ```
 4. Install NWChem:
 
    ```
@@ -62,10 +76,11 @@ starts its own broker; you can ignore it.
 3. Install them:
 
    ```
-   sudo dnf install ./ecce-client-<version>.el9.x86_64.rpm ./ecce-server-<version>.el9.x86_64.rpm
+   sudo dnf install ./ecce-common-<version>.el9.x86_64.rpm ./ecce-client-<version>.el9.x86_64.rpm ./ecce-server-<version>.el9.x86_64.rpm
    ```
 
-   For a client only, name only the `ecce-client` file.
+   For a headless server, install only the common and server RPMs.
+   For a client only, install the common and client RPMs.
 
 ## Install on Fedora
 
@@ -73,10 +88,11 @@ starts its own broker; you can ignore it.
 2. Install them:
 
    ```
-   sudo dnf install ./ecce-client-<version>.fedora.x86_64.rpm ./ecce-server-<version>.fedora.x86_64.rpm
+   sudo dnf install ./ecce-common-<version>.fedora.x86_64.rpm ./ecce-client-<version>.fedora.x86_64.rpm ./ecce-server-<version>.fedora.x86_64.rpm
    ```
 
-   For a client only, name only the `ecce-client` file.
+   For a headless server, install only the common and server RPMs.
+   For a client only, install the common and client RPMs.
 
 The Debian packages are the ones that are tested. The Ubuntu, Rocky and
 Fedora packages are built on those systems but have had less testing.
@@ -327,7 +343,7 @@ they are, and the new mode starts empty. The variable `ECCE_LOCAL_DATA`
 overrides the setting in Preferences.
 
 Local mode reads the structure and basis-set libraries from the
-`ecce-client` package. It does not need `ecce-server`.
+`ecce-common` package. It does not need `ecce-server`.
 
 ![The Organizer after the first start](img/organizer-first-start.png)
 

@@ -57,6 +57,7 @@
 #include "tdat/SubmitHeaderCheck.H"
 #include "tdat/RefQueueMgr.H"
 #include "tdat/AuthCache.H"
+#include "tdat/MachineProfile.H"
 
 #include "dsm/DavCalculation.H"
 #include "dsm/VDoc.H"
@@ -2745,16 +2746,39 @@ bool Launch::remoteSubmit(void)
   MiniJson hello;
   if (!MiniJson::parse(frame, hello, parseError) ||
       hello.get("type").str() != "hello" ||
-      hello.get("version").str() != "1") {
+      (hello.get("version").str() != "1" &&
+       hello.get("version").str() != "2")) {
     p_lastMessage = "The data server does not support remote job submission";
     return false;
   }
 
+  const bool sendMachineProfile = hello.get("version").str() == "2";
+  string machineProfile;
+  if (sendMachineProfile) {
+    MachineProfile profile;
+    string error;
+    if (!profile.capture(p_cache->machineName, error)) {
+      p_lastMessage = error.empty() ?
+        "Unable to capture the selected machine profile" : error;
+      return false;
+    }
+    machineProfile = profile.encode();
+    if (machineProfile.empty() ||
+        machineProfile.size() > REMOTE_JOB_FRAME_MAX) {
+      p_lastMessage = "The selected machine profile is too large to send";
+      return false;
+    }
+  }
+
   const string requestId = remoteRequestId();
-  const string request = "{\"version\":1,\"request_id\":" +
+  const string request = string("{\"version\":") +
+    (sendMachineProfile ? "2" : "1") + ",\"request_id\":" +
     jsonQuote(requestId) + ",\"calculation_url\":" +
-    jsonQuote(p_cache->calcURL) + "}";
-  if (!sendRemoteFrame(p_controlConnection, request)) {
+    jsonQuote(p_cache->calcURL) +
+    (sendMachineProfile ? ",\"machine_profile\":true}" : "}");
+  if (!sendRemoteFrame(p_controlConnection, request) ||
+      (sendMachineProfile &&
+       !sendRemoteFrame(p_controlConnection, machineProfile))) {
     p_lastMessage = "Unable to send the remote launch request";
     return false;
   }
@@ -2863,7 +2887,8 @@ bool Launch::resumeRemote(TaskJob* task, string& message,
   MiniJson hello;
   if (!MiniJson::parse(frame, hello, parseError) ||
       hello.get("type").str() != "hello" ||
-      hello.get("version").str() != "1") {
+      (hello.get("version").str() != "1" &&
+       hello.get("version").str() != "2")) {
     message = "The data server does not support remote job recovery";
     handled = true;
     return false;
