@@ -121,12 +121,13 @@ jobs:
       - name: No build paths in the packages
         run: tests/packaging/no-build-paths.sh "$GITHUB_WORKSPACE" build-cmake/*.deb
 
-      # ecce-qm is in the client package, stripped, and gives ORCA's energies.
+      # ecce-qm is in the client package; its basis sets are shared in common.
       - name: ecce-qm in the package
         run: |
           d=$(mktemp -d)
           ls -l build-cmake/*.deb
           dpkg-deb -x build-cmake/ecce-client_*.deb "$d"
+          dpkg-deb -x build-cmake/ecce-common_*.deb "$d"
           q=$(find "$d" -path '*/bin/ecce-qm' ! -path '*/usr/bin/*')  # not the PATH wrapper (#794)
           test -n "$q"
           file "$q" || true
@@ -198,12 +199,13 @@ jobs:
       - name: No build paths in the packages
         run: tests/packaging/no-build-paths.sh "$GITHUB_WORKSPACE" build-cmake/*.deb
 
-      # ecce-qm is in the client package, stripped, and gives ORCA's energies.
+      # ecce-qm is in the client package; its basis sets are shared in common.
       - name: ecce-qm in the package
         run: |
           d=$(mktemp -d)
           ls -l build-cmake/*.deb
           dpkg-deb -x build-cmake/ecce-client_*.deb "$d"
+          dpkg-deb -x build-cmake/ecce-common_*.deb "$d"
           q=$(find "$d" -path '*/bin/ecce-qm' ! -path '*/usr/bin/*')  # not the PATH wrapper (#794)
           test -n "$q"
           file "$q" || true
