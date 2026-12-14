@@ -115,6 +115,20 @@ if [ $MODE = first ]; then
   U=$(smiles "$E3" "$TPL" cocaine 'CN1[C@H]2CC[C@@H]1[C@H]([C@H](C2)OC(=O)c3ccccc3)C(=O)OC'); [ -n "$U" ] || die "no cocaine"
   calced "$U" cocaine "details runtype" "wait 6000" "guiw ES.Runtype.Vibration.UseRaman 1" "wait 1500" "$(shot orca-runtype-details-raman)" "close-details"
   smiles "$E3" "$U" benzocaine 'CCOC(=O)c1ccc(N)cc1' >/dev/null
+  # What each calculation is, as its Annotation (shown in the Organizer).
+  note() { ecce-annotate "$1" "$2" >>"$WORK/made.log" 2>&1 || { BAD=1; echo "  annotation failed: $1"; }; }
+  L="B3LYP-D3BJ/6-31G*"
+  note "$E1/butadiene-s-trans" "Exercise 1: s-trans butadiene, geometry optimisation + frequencies, $L"
+  note "$E1/ethene" "Exercise 1: ethene, optimisation + frequencies, $L, NBO charges"
+  note "$E1/reactant-complex" "Exercise 1: Diels-Alder reactant complex (butadiene + ethene), optimisation + frequencies, $L"
+  note "$E1/cyclohexene-product" "Exercise 1: Diels-Alder product cyclohexene (same atom numbering as the complex), optimisation + frequencies, $L"
+  note "$E1/ts-neb" "Exercise 1: Diels-Alder transition state, NEB-TS + frequencies from the reactant complex to cyclohexene, $L"
+  note "$E1/butadiene-scan" "Exercise 1: relaxed scan of the C=C-C=C dihedral, 36 steps of 10 degrees (37 points), $L"
+  note "$E2/phenol" "Exercise 2: phenol, optimisation + frequencies, $L, NBO"
+  note "$E2/water" "Exercise 2: water, optimisation + frequencies, $L, NBO"
+  note "$E2/phenol-water-complex" "Exercise 2: phenol-water hydrogen-bonded complex, optimisation + frequencies, $L, NBO"
+  note "$E3/cocaine" "Exercise 3: cocaine, optimisation + frequencies with Raman intensities, $L"
+  note "$E3/benzocaine" "Exercise 3: benzocaine, optimisation + frequencies with Raman intensities, $L"
   echo "first pass done; $BAD = 1 means a step failed (logs in $WORK)"
   echo "next, once finished: $0 second-pass scan-max|s-cis|irc $P"
   exit $BAD
