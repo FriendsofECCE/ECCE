@@ -146,8 +146,8 @@ static std::string note(int water, bool recH, bool ligH, bool haveLigand)
          "Builder lets you see and keep what is used.";
   }
   if (water > 0) {
-    //  The order matters: Add Hydrogens on a structure that still has its
-    //  waters leaves open bonds behind (#1443).
+    //  Solvent first: Vina scores no water, and Add Hydrogens would only
+    //  fill them in.
     s += recH && ligH
        ? "  Vina scores no water: delete the solvent in the Builder if it is "
          "not meant to be part of the receptor."
