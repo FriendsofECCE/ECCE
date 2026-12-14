@@ -615,6 +615,8 @@ through the command-line tools in "Commands". You cannot click in the windows.
 | Machine Browser | Runs a few status queries on a registered machine over ECCE's login. | From the Organizer or Launcher |
 | Basis Set Tool (retired) | The old basis window; the editor's basis panel replaces it. | Only with `ECCE_FULL_BASIS_TOOL=1` (Preferences > Advanced, **Separate Basis Set Tool window**) |
 
+A calculation with no code (a structure holder for docking, an import: empty `ecce:application`) shows the same overview as any calculation, with the Builder button, and no longer the raw Namespace/Name/Value property table. That table (still shown for other resources) hides server properties that have no namespace.
+
 One program is the default (#1067): unless `ECCE_ONE_PROCESS=0` is in the
 environment of `ecce` (the old route, every window its own program), the Builder, the Calculation Editor, the
 Basis Set Tool, the MD editors, the Periodic Table, the Machine Browser and
