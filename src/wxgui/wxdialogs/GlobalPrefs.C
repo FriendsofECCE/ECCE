@@ -1366,7 +1366,11 @@ void GlobalPrefs::OnRemoteSubmitToggle(wxDataViewEvent& event)
   if (row < 0 || row >= (int)p_serverRows.size()) return;
 
   ServerRow& server = p_serverRows[row];
-  const bool selected = event.GetValue().GetBool();
+  // ITEM_VALUE_CHANGED does not reliably carry the new toggle value on all
+  // wxDataView backends. Read the updated value from the list model instead.
+  wxVariant value;
+  p_serverList->GetValue(value, row, 3);
+  const bool selected = value.GetBool();
   if (server.type != "ecce" ||
       (server.address.compare(0, 7, "http://") != 0 &&
        server.address.compare(0, 8, "https://") != 0)) {
