@@ -1479,6 +1479,33 @@ void Builder::runBuilderScript(const std::string& file)
           }
           fprintf(stderr, "BUILDER: addhydrogens h=%d added=%d nubs=%d in%s\n",
                   h, h - before, nub, nub ? where.c_str() : " -");
+          //  Each hydrogen must hang on exactly one heavy atom: a hydrogen
+          //  with no bond is drawn as a cross (#1419, #1443).
+          int bad = 0;
+          string badAt;
+          for (int i = 0; i < (int)f->numAtoms(); i++) {
+            TAtm *a = f->atomRef(i);
+            if (a->atomicNumber() != 1) continue;
+            int n = 0;
+            double d = 0;
+            for (TBond *b : a->bondList()) {
+              TAtm *o = b->atom1() == a ? b->atom2() : b->atom1();
+              n++;
+              const double *p = a->coordinates(), *q = o->coordinates();
+              d = sqrt((p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) +
+                       (p[2]-q[2])*(p[2]-q[2]));
+            }
+            if (n != 1 || d > 1.2) {
+              if (bad++ < 8) {
+                const Residue *r = a->getResidue();
+                string nm = r ? r->name() : string("-");
+                badAt += " " + std::to_string(i + 1) + "(" + nm +
+                         ",bonds=" + std::to_string(n) + ")";
+              }
+            }
+          }
+          fprintf(stderr, "BUILDER: addhydrogens hbonds bad=%d of %d%s\n",
+                  bad, h, bad ? badAt.c_str() : " -");
         }
       } else if (w[0] == "element" && w.size() == 2) {
         //  The element chosen in the Build panel.

@@ -47,6 +47,13 @@ def problemsIn(log):
         problems.append("Add Hydrogens added %d of %d hydrogens" % (added, h))
     if nubs:
         problems.append("Add Hydrogens left %d open bond(s), in %s" % (nubs, where))
+    b = re.search(r"addhydrogens hbonds bad=(\d+) of (\d+)(.*)", log)
+    if not b:
+        problems.append("no hbonds line after addhydrogens")
+    elif int(b.group(1)):
+        problems.append("%s of %s hydrogens lack exactly one bond to a heavy "
+                        "atom within 1.2 A: %s" % (b.group(1), b.group(2),
+                                                   b.group(3).strip()))
     print("%s  1iep Add Hydrogens: h=%d added=%d nubs=%d %s"
           % ("FAIL" if problems else "PASS", h, added, nubs, where))
     return problems
