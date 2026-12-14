@@ -37,6 +37,8 @@ public:
   std::string info() const;
   /// Test hook: answer the protein-and-ligand question without asking ("yes", "no").
   void testSplitAnswer(const std::string& a) { p_splitAnswer = a; }
+  /// Test hook: type a calculation name (the Name box).
+  void testSetName(const std::string& n);
   //  "yes" (the recommendation) or "no": whether the other copies of the
   //  ligand residue are taken out of the receptor (#1444).
   void testCopiesAnswer(const std::string& a) { p_copiesAnswer = a; }

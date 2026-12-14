@@ -87,6 +87,7 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
   grid->Add(lrow);
   grid->Add(new wxStaticText(this, wxID_ANY, _("Name")), 0, wxALIGN_CENTER_VERTICAL);
   p_name = new wxTextCtrl(this, wxID_ANY, "docking");
+  p_name->SetName("dock-name");
   grid->Add(p_name, 1, wxEXPAND);
   top->Add(grid, 0, wxALL, 10);
   p_summary = new wxStaticText(this, wxID_ANY, "");
@@ -100,6 +101,7 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
   SetSizerAndFit(top);
   p_receptor->Bind(wxEVT_COMBOBOX, &DockSetupDialog::OnChange, this);
   p_ligand->Bind(wxEVT_COMBOBOX, &DockSetupDialog::OnChange, this);
+  p_name->Bind(wxEVT_TEXT, &DockSetupDialog::OnChange, this);
   ropen->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openFile(true); });
   lopen->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openFile(false); });
   refresh();
@@ -470,7 +472,8 @@ std::string DockSetupDialog::info() const
          " ligand=" + (l > 0 && l <= n ? p_items[l - 1].name : std::string("-")) +
          " items=" + std::to_string(p_items.size()) +
          " ok=" + (FindWindow(wxID_OK)->IsEnabled() ? "1" : "0") +
-         " ratoms=" + ratoms;
+         " ratoms=" + ratoms +
+         " name=" + calcName();
 }
 
 std::string DockSetupDialog::receptorUrl() const
@@ -487,6 +490,12 @@ std::string DockSetupDialog::ligandUrl() const
 }
 
 std::string DockSetupDialog::calcName() const { return p_name->GetValue().ToStdString(); }
+
+void DockSetupDialog::testSetName(const std::string& n)
+{
+  p_name->SetValue(wxString::FromUTF8(n.c_str()));
+  refresh();
+}
 
 void DockSetupDialog::OnChange(wxCommandEvent&) { refresh(); }
 
