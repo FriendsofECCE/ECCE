@@ -8391,7 +8391,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "51";
+const char *const kExampleSetVersion = "52";
 
 string treeName(string s)
 {
