@@ -34,6 +34,12 @@ class ServerList
     static vector<ServerEntry> load();
     static bool save(const vector<ServerEntry>& list);
 
+    // Per-user choice for submitting calculations through their owning data
+    // server. Missing entries are Off. The data server still enforces its
+    // own RemoteSubmit capability setting.
+    static bool remoteSubmitSelected(const string& calculationUrl);
+    static bool setRemoteSubmitSelected(const string& serverUrl, bool selected);
+
     // "" when added; else a sentence for the user (nothing is changed).
     static string add(const ServerEntry& e);
     // Replaces the entry called oldName; the same checks as add().

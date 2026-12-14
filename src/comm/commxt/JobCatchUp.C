@@ -14,6 +14,7 @@
 #include "util/EcceURL.H"
 #include "util/TypedFile.H"
 #include "util/WaitingJobs.H"
+#include "util/ServerList.H"
 
 #include "dsm/EDSI.H"
 #include "dsm/EDSIFactory.H"
@@ -92,7 +93,9 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
     return false;
   }
   EDSIServerCentral servers;
-  if (servers.remoteSubmitEnabled(calc->getURL()) && authData) {
+  if ((servers.remoteSubmitEnabled(calc->getURL()) ||
+       ServerList::remoteSubmitSelected(calc->getURL().toString())) &&
+      authData) {
     bool handled = false;
     const bool resumed = Launch::resumeRemote(calc, message, authData, handled);
     if (handled) return resumed;

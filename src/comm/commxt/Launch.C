@@ -68,7 +68,7 @@
 #include "dsm/CodeFactory.H"
 #include "dsm/MdTask.H"
 #include "dsm/EDSIFactory.H"
-#include "dsm/EDSIServerCentral.H"
+#include "util/ServerList.H"
 #include "dsm/ResourceType.H"
 #include "dsm/ResourceDescriptor.H"
 
@@ -618,8 +618,7 @@ Launch::Launch(TaskJob* task,
                  launchMachine->noRemoteAccess());
 
   if (!p_localOnly && fullLaunchFlag && !serverOwnedMonitoring) {
-    EDSIServerCentral servers;
-    p_remoteSubmit = servers.remoteSubmitEnabled(EcceURL(p_cache->calcURL));
+    p_remoteSubmit = ServerList::remoteSubmitSelected(p_cache->calcURL);
   }
 
   if (p_localOnly) {
