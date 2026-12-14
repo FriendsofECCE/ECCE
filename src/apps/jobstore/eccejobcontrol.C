@@ -31,6 +31,9 @@
 #include "dsm/TaskJob.H"
 #include "tdat/AuthCache.H"
 #include "tdat/DefaultDavAuth.H"
+#include "tdat/MachineProfile.H"
+#include "tdat/QueueMgr.H"
+#include "tdat/RefMachine.H"
 #include "util/Ecce.H"
 #include "util/EcceMap.H"
 #include "util/EcceURL.H"
@@ -532,26 +535,47 @@ int run()
   // normal stream failure so Launch can stop before the next operation.
   signal(SIGPIPE, SIG_IGN);
 #endif
-  event("{\"type\":\"hello\",\"version\":1}");
-  string descriptor, credentials, parseError;
+  event("{\"type\":\"hello\",\"version\":2}");
+  string descriptor, profileFrame, credentials, parseError;
   MiniJson request;
-  if (!readFrame(descriptor) || !MiniJson::parse(descriptor, request, parseError) ||
-      request.type() != MiniJson::Object ||
-      (request.members().size() != 3 && request.members().size() != 4) ||
-      request.get("version").type() != MiniJson::Number ||
-      request.get("version").str() != "1" ||
-      !request.get("request_id").isString() ||
-      !request.get("calculation_url").isString() ||
-      (request.members().size() == 4 &&
-       (!request.get("action").isString() ||
-        request.get("action").str() != "resume"))) {
+  if (!readFrame(descriptor) ||
+      !MiniJson::parse(descriptor, request, parseError) ||
+      request.type() != MiniJson::Object) {
     result("rejected", "", "invalid request frame");
     return 2;
   }
 
+  const string version = request.get("version").str();
+  const bool version1 = version == "1" &&
+      request.get("version").type() == MiniJson::Number;
+  const bool version2 = version == "2" &&
+      request.get("version").type() == MiniJson::Number;
+  const bool resumeRequest = request.get("action").str() == "resume";
+  const bool hasProfile = version2 &&
+      request.get("machine_profile").type() == MiniJson::Bool &&
+      request.get("machine_profile").boolean();
+  if ((!version1 && !version2) || !request.get("request_id").isString() ||
+      !request.get("calculation_url").isString() ||
+      (version1 && ((resumeRequest && request.members().size() != 4) ||
+                    (!resumeRequest && request.members().size() != 3))) ||
+      (version2 && (!hasProfile || request.members().size() != 4 ||
+                    resumeRequest))) {
+    result("rejected", "", "invalid request frame");
+    return 2;
+  }
+
+  MachineProfile machineProfile;
+  if (hasProfile) {
+    string profileError;
+    if (!readFrame(profileFrame) ||
+        !machineProfile.decode(profileFrame, profileError)) {
+      result("rejected", "", "invalid machine profile");
+      return 2;
+    }
+  }
+
   const string requestId = request.get("request_id").str();
   const string calcUrl = request.get("calculation_url").str();
-  const bool resumeRequest = request.get("action").str() == "resume";
   if (!validRequestId(requestId)) {
     result("rejected", "", "invalid request id");
     return 2;
@@ -628,6 +652,17 @@ int run()
       previousConfig);
 #ifndef _WIN32
   if (resumeRequest) {
+    if (havePrevious && !previousRequestId.empty()) {
+      const string savedProfile = spool + "/" + previousRequestId +
+                                  "/machine-profile";
+      struct stat profileStat;
+      if (lstat(savedProfile.c_str(), &profileStat) == 0 &&
+          S_ISDIR(profileStat.st_mode) && profileStat.st_uid == geteuid()) {
+        Ecce::setMachineProfileDirectory(savedProfile);
+        RefMachine::finalize();
+        QueueManager::finalize();
+      }
+    }
     const int status = havePrevious ?
       resumeMonitor(task, spool, calcUrl, requestId, previousPhase, previousId,
           previousWorkerPid, previousRequestId, previousConfig, currentState) :
@@ -694,6 +729,28 @@ int run()
     result("failed", requestId, "cannot create private worker state");
     delete resource;
     return 2;
+  }
+  if (hasProfile) {
+    if (machineProfile.machineName != task->launchdata().machine) {
+      atomicState(statePath, stateRecord(requestId, calcUrl, "failed"), false);
+      result("rejected", requestId,
+             "machine profile does not match the calculation's selected machine");
+      delete resource;
+      return 2;
+    }
+    string profileError;
+    const string profileDirectory = workerDirectory + "/machine-profile";
+    if (!machineProfile.writeTo(profileDirectory, profileError)) {
+      atomicState(statePath, stateRecord(requestId, calcUrl, "failed"), false);
+      result("failed", requestId,
+             profileError.empty() ? "cannot save the selected machine profile" :
+                                    profileError);
+      delete resource;
+      return 2;
+    }
+    Ecce::setMachineProfileDirectory(profileDirectory);
+    RefMachine::finalize();
+    QueueManager::finalize();
   }
   Launch::serverWorkerDirectory = workerDirectory;
 

@@ -431,6 +431,26 @@ static bool isDir(const string& path)
   return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
+static string s_machineProfileDirectory;
+
+void Ecce::setMachineProfileDirectory(const string& directory)
+{
+  s_machineProfileDirectory = directory;
+  while (s_machineProfileDirectory.size() > 1 &&
+         s_machineProfileDirectory[s_machineProfileDirectory.size() - 1] == '/')
+    s_machineProfileDirectory.erase(s_machineProfileDirectory.size() - 1);
+  if (!s_machineProfileDirectory.empty()) s_machineProfileDirectory += "/";
+#ifndef _WIN32
+  if (s_machineProfileDirectory.empty()) unsetenv("ECCE_MACHINE_PROFILE_DIR");
+  else setenv("ECCE_MACHINE_PROFILE_DIR", s_machineProfileDirectory.c_str(), 1);
+#endif
+}
+
+string Ecce::machineProfileDirectory()
+{
+  return s_machineProfileDirectory;
+}
+
 string Ecce::siteCacheKey()
 {
   if (!getenv("ECCE_REMOTE_SERVER"))
@@ -469,6 +489,10 @@ static string serverCacheDir(const string& what)
 std::vector<Ecce::SiteLayer> Ecce::siteConfigLayers(const string& machine)
 {
   std::vector<SiteLayer> layers;
+  if (s_machineProfileDirectory.empty()) {
+    const char *profile = getenv("ECCE_MACHINE_PROFILE_DIR");
+    if (profile && *profile) s_machineProfileDirectory = profile;
+  }
   string userDir, siteDir;
   if (machine != "localhost" && !Ecce::siteCacheKey().empty()) {
     // serverUser() insists on ECCE_REALUSER, which a bare tool may lack
@@ -480,6 +504,13 @@ std::vector<Ecce::SiteLayer> Ecce::siteConfigLayers(const string& machine)
   l.user = true;
   l.fromServer = !userDir.empty();
   l.dir = l.fromServer ? userDir : string(Ecce::realUserPrefPath());
+  if (!s_machineProfileDirectory.empty()) {
+    SiteLayer profile;
+    profile.user = true;
+    profile.fromServer = false;
+    profile.dir = s_machineProfileDirectory;
+    layers.push_back(profile);
+  }
   layers.push_back(l);
   if (!siteDir.empty()) {
     l.dir = siteDir; l.user = false; l.fromServer = true;
