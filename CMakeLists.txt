@@ -4515,6 +4515,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_missing_node PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # A calculation with no code shows the overview, not the property table.
+  add_test(NAME apps_organizer_codeless_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_codeless_panel_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_codeless_panel PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # Stored DirDyVTST/Polyrate/Amica calculations still list (#873).
   add_test(NAME apps_organizer_retired_codes
            COMMAND ${PYTHON3_EXECUTABLE}
