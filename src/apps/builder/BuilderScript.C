@@ -1516,9 +1516,31 @@ void Builder::runBuilderScript(const std::string& file)
           int cross = 0;
           for (int i = 0; i < (int)f->numAtoms(); i++)
             if (f->atomRef(i)->atomicNumber() == 1 && !drawn[i]) cross++;
+          //  Style of each hydrogen, of its bond and of its parent: a
+          //  hydrogen styled differently from its parent may not be drawn.
+          std::map<string, int> triples;
+          for (int i = 0; i < (int)f->numAtoms(); i++) {
+            TAtm *a = f->atomRef(i);
+            if (a->atomicNumber() != 1 || a->bondList().empty()) continue;
+            TBond *b = a->bondList()[0];
+            TAtm *o = b->atom1() == a ? b->atom2() : b->atom1();
+            auto nm = [](const DisplayStyle &d) {
+              return d.getName() + ":" + DisplayStyle::fromStyle(d.getStyle()) +
+                     (d.isDisplayed() ? "" : ":hidden");
+            };
+            triples["H=" + nm(a->displayStyle()) + " bond=" +
+                    nm(b->displayStyle()) + " parent=" +
+                    nm(o->displayStyle())]++;
+          }
+          for (auto &t : triples)
+            fprintf(stderr, "BUILDER: addhydrogens styles %s n=%d\n",
+                    t.first.c_str(), t.second);
           fprintf(stderr, "BUILDER: addhydrogens drawn bonds=%d hydrogens_without=%d\n",
                   (int)f->getNumberOfBonds(), cross);
         }
+      } else if (w[0] == "showh" && w.size() == 2) {
+        //  Show Hydrogen Atoms in the View menu.
+        getSG()->setShowHydrogens(w[1] == "on");
       } else if (w[0] == "element" && w.size() == 2) {
         //  The element chosen in the Build panel.
         EventDispatcher::getDispatcher().publish(Event("ElementChanged", w[1]));

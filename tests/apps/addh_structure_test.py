@@ -24,8 +24,21 @@ import builder_import_pdb_test as bip   # noqa: E402
 
 PDB = os.path.join(REPO, "tests", "dock", "fixtures", "1iep.pdb")
 
-SCRIPT = ["wait 2000", "import " + PDB, "wait 4000",
-          "addhydrogens", "wait 8000", "quit"]
+IMG = os.environ.get("ECCE_ADDH_IMAGES", "/tmp/addh-1443")
+SMALL = os.path.join(IMG, "small.pdb")
+
+
+def png(name):
+    return "saveimage %s 1 white" % os.path.join(IMG, name + ".png")
+
+
+SCRIPT = ["wait 2000", "import " + PDB, "wait 4000", png("a-before"), "wait 3000",
+          "addhydrogens", "wait 8000", png("b-after"), "wait 3000",
+          "showh off", "wait 3000", png("b-hidden"), "wait 3000",
+          "showh on", "wait 3000", png("b-shown-again"), "wait 3000",
+          "import " + SMALL, "wait 3000", png("c-small-before"), "wait 2000",
+          "addhydrogens", "wait 3000", png("c-small-after"), "wait 2000",
+          "quit"]
 
 
 def problemsIn(log):
@@ -33,6 +46,13 @@ def problemsIn(log):
     for line in log.splitlines():
         if "ECCE_BUILDER_SCRIPT" in line and "FAIL" in line:
             problems.append(line.strip())
+    with open(os.path.join(IMG, "builder.log"), "w") as out:
+        out.write(log)
+    for l in log.splitlines():
+        m = re.search(r"addhydrogens styles H=(\S+) bond=(\S+) parent=(\S+) n=(\d+)", l)
+        if m and (m.group(1) != m.group(3) or ":hidden" in l):
+            problems.append("hydrogens styled differently from their parent: "
+                            + l.split("styles ", 1)[1])
     m = re.search(r"addhydrogens h=(\d+) added=(\d+) nubs=(\d+) in(.*)", log)
     if not m:
         problems.append("no addhydrogens line; last of the log: %s"
@@ -71,6 +91,15 @@ def main():
     if not os.path.exists(PDB):
         print("SKIP: the fixture %s is not here" % PDB)
         return 77
+    os.makedirs(IMG, exist_ok=True)
+    #  The first residues of 1iep: small enough to draw at once.
+    with open(PDB) as src, open(SMALL, "w") as dst:
+        atoms = 0
+        for line in src:
+            if line.startswith("ATOM") and atoms < 60:
+                dst.write(line)
+                atoms += 1
+        dst.write("END\n")
     #  One Builder run, on the import test's launcher: its three cases are
     #  its own and are not paid for here.
     bip.CASES = [(SCRIPT, "builder-addh", problemsIn)]
