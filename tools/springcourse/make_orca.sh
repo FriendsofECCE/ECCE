@@ -36,7 +36,10 @@ url_of() { sed -n 's/^.*: made \(file:[^ ]*\).*$/\1/p' | tail -1; }
 # run_app APP SCRIPTVAR SCRIPTFILE URL [ENV=VAL...]: one standalone editor driven by a script
 run_app() {
   local app=$1 var=$2 file=$3 url=$4; shift 4
-  env "$var=$file" ECCE_FEEDBACK_STDERR=1 "$@" "ecce-$app" -context "$url" >"$file.log" 2>&1
+  # The editors ask "change the code?" in a modal dialog; ECCE_TEST_DIALOG_* answers it.
+  # timeout: a stuck dialog must not hang the whole run.
+  env "$var=$file" ECCE_FEEDBACK_STDERR=1 ECCE_TEST_DIALOG_CLOSE=1 ECCE_TEST_DIALOG_ANSWER=yes "$@" \
+    timeout 600 "ecce-$app" -context "$url" >"$file.log" 2>&1
   if grep -q 'FAIL' "$file.log"; then BAD=1; echo "  FAILED steps in $file.log:"; grep -n 'FAIL' "$file.log" | head -5; fi
 }
 
