@@ -35,6 +35,8 @@ Docking set-up now says what the structure needs before the job runs, rather tha
 
 **Experimental:** binding-pocket detection on a receptor (#1320).
 
+**Still open:** in one hand test, hydrogens added with Tools > Add Hydrogens to a protein were not drawn (#1443). It does not reproduce: the added hydrogens are bonded and drawn in every style tried. The Calculation Editor's "Not ready: open bonds" message now names the residues and atoms concerned.
+
 ## Structure files and the viewer
 
 - **The Builder opens SDF/MOL, MOL2 and PDBQT natively, and any format Open Babel reads** (#1343), and PDBx/mmCIF, the format the RCSB hands out by default (#1415).
