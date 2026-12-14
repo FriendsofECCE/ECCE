@@ -48,6 +48,7 @@ def photographer(display, work, out, stop):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shots")
+    ap.add_argument("--out", help="copy the finished project and the step logs here")
     ap.add_argument("--display", type=int, default=177)
     args = ap.parse_args()
     try:
@@ -93,6 +94,14 @@ def main():
             stop.set()
             org.terminate()
     restore()
+    if args.out:
+        import shutil
+        os.makedirs(args.out, exist_ok=True)
+        shutil.rmtree(os.path.join(args.out, "springcourse"), ignore_errors=True)
+        shutil.rmtree(os.path.join(args.out, "logs"), ignore_errors=True)
+        shutil.copytree(os.path.join(folder, "users", "local", "springcourse"),
+                        os.path.join(args.out, "springcourse"), symlinks=True)
+        shutil.copytree(work, os.path.join(args.out, "logs"))
     for root, dirs, files in os.walk(os.path.join(folder, "users", "local")):
         if ".ecce-meta" in files and "Inputs" in dirs or "Parameters" in dirs:
             m = open(os.path.join(root, ".ecce-meta"), errors="replace").read()

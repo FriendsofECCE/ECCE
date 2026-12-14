@@ -88,8 +88,10 @@ if [ $MODE = first ]; then
   TS=$(grep '^ts-neb: made' "$WORK/made.log" | url_of)
   [ -n "$RC" ] && [ -n "$PR" ] && [ -n "$TS" ] || die "ecce-series did not make the complex, product and ts-neb"
   # NEB-TS + Frequencies: reactant complex -> product, no guess
-  calced "$TS" ts-neb "runtype Transition State (NEB-TS) + Frequencies" "wait 3000" ready "ts-source other" "wait 1500" "$(shot neb-ts-picker)" \
-    "ts-pick reactant reactant-complex" "wait 7000" "ts-pick product cyclohexene-product" "wait 2000" "$(shot neb-ts-structures)" "ts-state"
+  calced "$TS" ts-neb "ts-source other" "wait 1500" "$(shot neb-ts-picker)" \
+    "ts-pick reactant reactant-complex" "wait 7000" \
+    "runtype Transition State (NEB-TS) + Frequencies" "wait 3000" ready \
+    "ts-pick product cyclohexene-product" "wait 2000" "$(shot neb-ts-structures)" "ts-state"
   # relaxed dihedral scan: its own copy of s-trans butadiene, C1=C2-C3=C4, 36 x 10 degrees
   U=$(smiles "$E1" "$TPL" butadiene-scan 'C=CC=C'); [ -n "$U" ] || die "no scan calc"
   builder "$U" butadiene-scan "constraints select 1 2 3 4" "$(shot builder-scan-select)" "constraints scan 36 10" "constraints list" "$(shot builder-scan-dialog)"
