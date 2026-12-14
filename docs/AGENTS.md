@@ -2647,9 +2647,15 @@ not say the donors go unscored, because launch does add the polar hydrogens
 to the PDBQT it writes (`ecce-pdbqt`, unless `--no-add-hydrogens`); what the
 note says is that those are placed from the geometry alone and not kept, so
 adding them in the Builder is what lets you see and keep them.  When there
-are waters it gives the order to do it by hand (delete the solvent first,
-then Tools > Add Hydrogens), because Add Hydrogens with the waters still
-there leaves open bonds (#1443).
+are waters it advises deleting the solvent first, then Tools > Add Hydrogens.
+
+The Calculation Editor's "Not ready" line for a structure with open bonds
+(nubs) names them: `Not ready: 6 open bonds (on HOH 401, LYS 23 NZ, and 4
+more); add hydrogens or remove them in the Builder.` (residue name and number,
+plus the atom name except for water; element and index when there is no
+residue; five named at most). The same list ends the Builder script hook
+`addhydrogens` line (`BUILDER: addhydrogens h=H added=A nubs=N in <list>`);
+the Calculation Editor hooks print the line as `notready=`.
 
 ## Docking set-up: other copies of the ligand (#1444)
 

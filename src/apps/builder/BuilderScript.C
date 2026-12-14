@@ -1459,24 +1459,11 @@ void Builder::runBuilderScript(const std::string& file)
           fprintf(stderr, "BUILDER: addhydrogens h=0 added=0 nubs=0 in -\n");
           if (f0 == 0) outcome = "no structure";
         } else {
-          int nub = 0, h = 0;
-          string where;
-          for (int i = 0; i < (int)f->numAtoms(); i++) {
-            const string sym = f->atomRef(i)->atomicSymbol();
-            if (f->atomRef(i)->atomicNumber() == 1) { h++; continue; }
-            if (sym != "Nub") continue;
-            nub++;
-            //  Which residue each open bond is in: that is what says what
-            //  Add Hydrogens could not finish.
-            if (nub <= 12) {
-              const Residue *r = f->atomRef(i)->getResidue();
-              string nm = r ? r->name() : string("-");
-              while (!nm.empty() && nm.back() == ' ') nm.erase(nm.size() - 1);
-              while (!nm.empty() && nm.front() == ' ') nm.erase(nm.begin());
-              where += " " + nm + (r ? ":" +
-                  std::to_string(f->atomRef(i)->residueNumber()) : string());
-            }
-          }
+          int nub = f->numNubs(), h = 0;
+          for (int i = 0; i < (int)f->numAtoms(); i++)
+            if (f->atomRef(i)->atomicNumber() == 1) h++;
+          //  The same text the Calculation Editor gives for open bonds.
+          const string where = " " + f->openBondSites();
           fprintf(stderr, "BUILDER: addhydrogens h=%d added=%d nubs=%d in%s\n",
                   h, h - before, nub, nub ? where.c_str() : " -");
           //  Each hydrogen must hang on exactly one heavy atom: a hydrogen

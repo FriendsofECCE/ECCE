@@ -5382,7 +5382,7 @@ string CalcEd::notReadyReason(int *box) const
   }
   if (p_frag->containsNubs()) {
     *box = BOX_CHEMSYS;
-    return "Not ready: the molecule has open bonds; add hydrogens or "
+    return "Not ready: " + p_frag->openBondsText() + "; add hydrogens or "
            "remove them in the Builder.";
   }
   if (requiresMissingCell()) {
