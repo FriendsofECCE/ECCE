@@ -1797,6 +1797,7 @@ collects no passwords, but names hosts and users, so the user reads it first.
   check `sacct -j <id> -o ReqMem` first.
 - **`ecce-launch on=<machine>`** on a calculation with no stored queue uses the
   machine's default queue; make sure that is not a short debug queue.
+- **A stored node count of 0** (unset; seen on a calculation created empty) is launched as 1 by `ecce-launch` and `ecce-rerun`, with a note; gensub itself refuses 0 with "Node count is 0: set Nodes to 1 or more" (#1449).
 - **Kebnekaise (HPC2N):** only the `batch` partition accepts jobs and the node
   type comes from `--constraint` (`zen4`: 2 x 128 cores; `skylake`: 28 cores).
   Use one ECCE machine entry per node type (queue **Request lines** can hold
