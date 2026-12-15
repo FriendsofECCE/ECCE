@@ -7,7 +7,7 @@
 #
 #   tests/hosts/run_tests.sh <debs-dir> [mode2] [mode3]
 #
-# <debs-dir> holds ecce-common_*.deb, ecce-client_*.deb and ecce-server_*.deb. Needs
+# <debs-dir> holds ecce-client_*.deb and ecce-server_*.deb. Needs
 # build-cmake/mqtt_test (or $MQTT_TEST): the real messaging library, used as
 # the publisher so the topics and the refusal path are ECCE's own. No
 # synthetic keyboard or pointer input anywhere: a session is started with
@@ -337,8 +337,8 @@ mode3() {
 
 command -v podman >/dev/null || { echo "podman is not installed (apt install podman)"; exit 2; }
 [ -x "$MQTT_TEST" ] || { echo "no $MQTT_TEST: build it (ninja mqtt_test in build-cmake) or set MQTT_TEST"; exit 2; }
-cp "$DEBS"/ecce-common_*.deb "$CTX/ecce-common.deb" && cp "$DEBS"/ecce-client_*.deb "$CTX/ecce-client.deb" && cp "$DEBS"/ecce-server_*.deb "$CTX/ecce-server.deb" ||
-  { echo "no ecce-common_*.deb / ecce-client_*.deb / ecce-server_*.deb in $DEBS"; exit 2; }
+cp "$DEBS"/ecce-client_*.deb "$CTX/ecce-client.deb" && cp "$DEBS"/ecce-server_*.deb "$CTX/ecce-server.deb" ||
+  { echo "no ecce-client_*.deb / ecce-server_*.deb in $DEBS"; exit 2; }
 note "building images (the shipped packages: $(dpkg-deb -f "$CTX/ecce-server.deb" Version))"
 podman build -q -t "$IMG_C" -f "$HERE/Containerfile.client" "$CTX" >/dev/null || exit 2
 podman build -q -t "$IMG_S" -f "$HERE/Containerfile.server" "$CTX" >/dev/null || exit 2

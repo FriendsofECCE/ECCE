@@ -14,7 +14,7 @@ RUN apt-get -qq update && apt-get -qq -y install --no-install-recommends \
 
 COPY debs/ /debs/
 RUN apt-get -qq update && apt-get -qq -y install --no-install-recommends \
-      /debs/ecce-common_*.deb /debs/ecce-client_*.deb /debs/ecce-server_*.deb >/dev/null \
+      /debs/ecce-client_*.deb /debs/ecce-server_*.deb >/dev/null \
     && rm -rf /var/lib/apt/lists/* /debs
 # Debian's own broker and web server are not the ones under test.
 RUN systemctl disable mosquitto apache2 2>/dev/null || true

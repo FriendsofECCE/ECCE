@@ -42,8 +42,8 @@ ninja
 cpack -G DEB
 ```
 
-That leaves `ecce-common_<version>_amd64.deb`, `ecce-client_<version>_amd64.deb`
-and `ecce-server_<version>_amd64.deb` in `build-cmake/`; install all three for a
+That leaves `ecce-client_<version>_amd64.deb` and
+`ecce-server_<version>_amd64.deb` in `build-cmake/`; install both for a
 standalone machine (`-DECCE_SPLIT_PACKAGES=OFF` builds the single
 `ecce` package instead). The build needs CMake 3.16, wxWidgets 3.2,
 libssh, OpenSSL and Coin3D at least (this is a wx3.2-only port;

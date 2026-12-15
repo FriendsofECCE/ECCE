@@ -5,9 +5,9 @@ RUN apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq -y \
       --no-install-recommends install systemd systemd-sysv dbus \
       mosquitto-clients procps iproute2 netcat-openbsd sudo >/dev/null \
  && rm -rf /var/lib/apt/lists/*
-COPY ecce-common.deb ecce-client.deb ecce-server.deb /tmp/
+COPY ecce-client.deb ecce-server.deb /tmp/
 RUN apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq -y \
-      --no-install-recommends install /tmp/ecce-common.deb /tmp/ecce-client.deb /tmp/ecce-server.deb >/dev/null \
+      --no-install-recommends install /tmp/ecce-client.deb /tmp/ecce-server.deb >/dev/null \
  && rm -rf /var/lib/apt/lists/* /tmp/*.deb \
  && useradd -m -s /bin/bash ecce
 STOPSIGNAL SIGRTMIN+3

@@ -36,8 +36,8 @@ Download from the [releases page](https://github.com/FriendsofECCE/ECCE/releases
 
 | System | File | Install |
 |---|---|---|
-| Debian 13, Ubuntu 24.04 | `ecce-common_…deb`, `ecce-client_…deb`, `ecce-server_…deb` | `sudo apt install ./ecce-common_*.deb ./ecce-client_*.deb ./ecce-server_*.deb` |
-| RHEL/Rocky 9, Fedora | `ecce-common-…rpm`, `ecce-client-…rpm`, `ecce-server-…rpm` | `sudo dnf install ./ecce-*.rpm` (on RHEL/Rocky first `sudo dnf install epel-release`) |
+| Debian 13, Ubuntu 24.04 | `ecce-client_…deb`, `ecce-server_…deb` | `sudo apt install ./ecce-client_*.deb ./ecce-server_*.deb` |
+| RHEL/Rocky 9, Fedora | `ecce-client-…rpm`, `ecce-server-…rpm` | `sudo dnf install ./ecce-*.rpm` (on RHEL/Rocky first `sudo dnf install epel-release`) |
 | macOS | `ECCE-…-arm64.dmg` (Apple silicon) or `…-x86_64.dmg` (Intel, macOS 10.15 or later) or `…-x86_64-macos10.13.dmg` (Intel, macOS 10.13 and 10.14; experimental) | open it and drag ECCE to Applications; macOS refuses it at first: on macOS 15 and later open it once, then System Settings → Privacy & Security → Open Anyway (macOS 14 and earlier: right-click → Open), or run `xattr -dr com.apple.quarantine /Applications/ECCE.app` |
 | Windows 10/11 | `ECCE-windows-….msi` | double-click; at the SmartScreen warning choose More info → Run anyway |
 
@@ -53,7 +53,7 @@ Set it up once (Debian 13 shown; for Ubuntu 24.04 use `noble` instead of `trixie
 sudo install -d -m 0755 /etc/apt/keyrings
 sudo curl -fsSL -o /etc/apt/keyrings/ecce.asc https://github.com/FriendsofECCE/apt/releases/download/trixie/ecce.asc
 echo 'deb [signed-by=/etc/apt/keyrings/ecce.asc] https://github.com/FriendsofECCE/apt/releases/download/trixie ./' | sudo tee /etc/apt/sources.list.d/ecce.list
-sudo apt update && sudo apt install ecce-client   # and/or ecce-server (ecce-common comes with either)
+sudo apt update && sudo apt install ecce-client   # and/or ecce-server
 ```
 
 Key fingerprint `B9B40271567E5725AF99E3A17A53973904214C3E`. Only the latest

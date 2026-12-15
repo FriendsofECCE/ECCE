@@ -11,39 +11,26 @@ tested. To build your own instead, see
 
 ## 1. Install the packages
 
-9.x comes as `ecce-client` (the applications), `ecce-server` (the data
-server and broker), `ecce-common` (shared runtime files and configuration),
-and the optional `ecce-server-tui` administration interface. Both client and
-server depend on `ecce-common`. To install all of ECCE on one machine, include
-all three packages. On Debian 13, from the directory you downloaded them to:
+9.x comes as two packages: `ecce-client` (the applications) and
+`ecce-server` (the data server and broker, with the `ecce-server-tui`
+administration interface; it needs the client of the same version). Install
+both for a standalone machine. On Debian 13, from the directory you downloaded
+them to:
 
 ```
-sudo apt install ./ecce-common_<version>_amd64.deb ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64.deb
+sudo apt install ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64.deb
 ```
 
-For a server machine without the GUI client, install only common and server:
-
-```
-sudo apt install ./ecce-common_<version>_amd64.deb ./ecce-server_<version>_amd64.deb
-```
-
-To install the administration interface too, add its package:
-
-```
-sudo apt install ./ecce-common_<version>_amd64.deb ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64.deb ./ecce-server-tui_<version>_amd64.deb
-```
+Before 9.7 the administration interface was a separate `ecce-server-tui`
+package; installing the new `ecce-server` removes it.
 
 The `./` matters: it tells apt these are local files, and apt then pulls
-in the dependencies itself. `ecce-common` supplies shared job-submission
-runtime files, basis sets, and site configuration. `ecce-client` depends on
-`ecce-common`, `perl`, `xterm`, `curl`, `libmosquitto1`, wxPython
-(`python3-wxgtk4.0`) and Coin3D. `ecce-server` depends on `ecce-common`,
-Apache (`apache2`, `apache2-utils`), `mosquitto`, `libaprutil1`, and
-`openssh-client` for server-side job submission. `ecce-server-tui` depends on `ecce-server` and
-`python3-textual`. A machine that only connects to someone else's central
-server needs `ecce-client` and its required `ecce-common` runtime package,
-and so does a computer that keeps its data in a local folder (a local
-session runs ECCE's own message broker);
+in the dependencies itself. `ecce-client` depends on `xterm`,
+`curl`, `libmosquitto1`, wxPython (`python3-wxgtk4.0`) and Coin3D;
+`ecce-server` on Apache (`apache2`, `apache2-utils`), `mosquitto`,
+`libaprutil1` and `python3-textual`. A machine that only connects to someone else's central
+server needs only `ecce-client`, and so does a computer that keeps its
+data in a local folder (a local session runs ECCE's own message broker);
 apt recommends `ecce-server` with it, and `--no-install-recommends` leaves
 it out.
 
@@ -54,12 +41,11 @@ lines; your own lines there are kept) and reloads the profile; removing the
 package takes the block out again. If you install `mosquitto` after ECCE,
 run `sudo /opt/ecce/bin/ecce-apparmor-mosquitto install`.
 
-On RHEL, Rocky or Fedora, include the common RPM with the client and server;
-for a headless server install only common and server. Add the TUI RPM if you
-want the administration interface:
+On RHEL, Rocky or Fedora, install the client and server RPMs (the
+server RPM replaces an older `ecce-server-tui` RPM):
 
 ```
-sudo dnf install ./ecce-common-<version>.<arch>.rpm ./ecce-client-<version>.x86_64.rpm ./ecce-server-<version>.x86_64.rpm ./ecce-server-tui-<version>.x86_64.rpm
+sudo dnf install ./ecce-client-<version>.x86_64.rpm ./ecce-server-<version>.x86_64.rpm
 ```
 
 On RHEL and Rocky run `sudo dnf install
@@ -133,8 +119,7 @@ include data-server URLs and public TLS pins, compute resource registrations,
 queues, code paths and modules. They contain no passwords, SSH credentials or
 private keys. Users enter their own data-server and compute-resource
 credentials after loading the file in Preferences → Load Configuration. The
-`ecce-server-tui` package installs Textual as a runtime dependency and
-depends on the matching `ecce-server` version. When running from a source
+`ecce-server` package depends on Textual. When running from a source
 checkout, install Textual for the Python interpreter used to launch the TUI.
 
 TLS certificate actions are in the shared data-server definition form: load a

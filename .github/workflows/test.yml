@@ -210,12 +210,12 @@ jobs:
         working-directory: build-cmake
         run: |
           cpack -G DEB
-          # Three packages since the client/server split (client and server
-          # both depend on ecce-common, so one apt transaction takes all).
+          # Two packages since the client/server split (ecce-server depends
+          # on ecce-client, so one apt transaction takes both, in order).
           # apt rather than dpkg -i so their dependencies are resolved;
           # no recommends, to keep nwchem and friends out of the runner.
           sudo apt-get install -y --no-install-recommends \
-            ./ecce-common_*_amd64.deb ./ecce-client_*_amd64.deb ./ecce-server_*_amd64.deb
+            ./ecce-client_*_amd64.deb ./ecce-server_*_amd64.deb
 
       # ECCE_APPS_TRACE names each app before it starts.  Without it a
       # wedged suite leaves the last SUCCESSFUL app as the final log

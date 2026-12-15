@@ -8,7 +8,7 @@ smoke-test every deployment mode (#193).
 
 DIR holds one directory per CI artifact, as `gh run download <id>` lays them
 out: ecce-debian-trixie-deb, ecce-ubuntu-latest-deb, ecce-rockylinux9-rpm,
-ecce-fedora-latest-rpm, each with the ecce-common, ecce-client and ecce-server package.
+ecce-fedora-latest-rpm, each with the ecce-client and ecce-server package.
 --run ID downloads them into DIR first.
 
 Per distro, in a fresh container: (1) client and server installed from the
@@ -110,11 +110,10 @@ class Distro:
     def install_cmds(self):
         if self.d["fam"] == "deb":
             inst = ("DEBIAN_FRONTEND=noninteractive apt-get install -y "
-                    "/pkg/ecce-common_*.deb /pkg/ecce-client_*.deb "
-                    "/pkg/ecce-server_*.deb")
-            return [("apt-get install ./ecce-common ./ecce-client ./ecce-server",
+                    "/pkg/ecce-client_*.deb /pkg/ecce-server_*.deb")
+            return [("apt-get install ./ecce-client ./ecce-server",
                      "apt-get update -q && " + inst)]
-        inst = "dnf -y install /pkg/ecce-common-*.rpm /pkg/ecce-client-*.rpm /pkg/ecce-server-*.rpm"
+        inst = "dnf -y install /pkg/ecce-client-*.rpm /pkg/ecce-server-*.rpm"
         out = [("dnf install (no extra repositories)", inst)]
         if self.key == "rocky9":
             out.append(("dnf install epel-release, then the packages (as "
@@ -235,11 +234,11 @@ fi
         o, _ = self.pm.out_img(self.image, script)
         self.facts["raw"] = o
         if deb:
-            q = ("for p in ecce-common ecce-client ecce-server; do echo \"== $p\"; "
+            q = ("for p in ecce-client ecce-server; do echo \"== $p\"; "
                  "dpkg-query -W -f='Depends: ${Depends}\\nRecommends: "
                  "${Recommends}\\nSuggests: ${Suggests}\\n' $p; done")
         else:
-            q = ("for p in ecce-common ecce-client ecce-server; do echo \"== $p\"; "
+            q = ("for p in ecce-client ecce-server; do echo \"== $p\"; "
                  "rpm -qR $p | grep -v -E '^(lib|rpmlib)' | sort -u | "
                  "tr '\\n' ','; echo; rpm -q --suggests $p | tr '\\n' ','; "
                  "echo; done")

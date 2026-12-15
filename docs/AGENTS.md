@@ -919,7 +919,7 @@ and `environment` (`NAME value` per line). Passwords, private keys and compute
 account credentials must stay out of profiles. Imports preview changes and
 ask whether to replace existing definitions; servers start disconnected.
 
-`ecce-server-tui` (the separate `ecce-server-tui` package) runs as the account
+`ecce-server-tui` (part of the `ecce-server` package since 9.7.0; upgrading removes the old separate package) runs as the account
 owning the data server. It opens the Textual interface, or a numbered menu
 when Textual is unavailable. It controls server status/start/stop and TLS,
 manages users/password resets, groups/user types, shared resource catalogs,

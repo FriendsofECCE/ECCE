@@ -75,7 +75,7 @@ opens every tool as a program of its own, as before.
 ```
 cd build-cmake
 cpack -G DEB
-sudo apt install ./ecce-common_<version>_amd64.deb ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64.deb
+sudo apt install ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64.deb
 ```
 
 ### Installing from the apt repository instead
@@ -84,10 +84,9 @@ Released packages for Debian 13 and Ubuntu 24.04 can be installed without
 building: see "Install with apt" in README.md (repository
 `FriendsofECCE/apt`, key fingerprint `B9B40271567E5725AF99E3A17A53973904214C3E`).
 
-`cpack` leaves four packages in `build-cmake/` (see "Split packages"
-below); install common, client, and server for a standalone machine. For a
-headless server, install common and server. `apt install ./file.deb` pulls in
-the dependencies itself.
+`cpack` leaves two packages in `build-cmake/` (see "Split packages"
+below); install both for a standalone machine. `apt install ./file.deb`
+pulls in the dependencies itself.
 
 The packages install to `/opt/ecce` and drop thin wrapper scripts named
 `ecce-<app>` (e.g. `ecce-organizer`, `ecce-builder`,
@@ -123,19 +122,17 @@ queues, `DataServers`, …) is marked as configuration, so an
 upgrade keeps what `sudo ecce -admin` or `ecce-remote-setup` wrote there;
 dpkg asks before replacing a file you changed.
 
-### Split packages (client/server/common)
+### Split packages (client/server)
 
-`cpack` builds four packages from the same build
+`cpack` builds two packages from the same build
 (`-DECCE_SPLIT_PACKAGES=OFF` builds the single `ecce` package of 8.x
 instead):
 
-- **`ecce-common`** — the shared job-submission runtime, basis sets, and
-  site configuration used by the client and server. It has Perl and Python 3
-  as runtime dependencies.
 - **`ecce-client`** — the GUI apps, input generators/parsers, codereg
-  dialogs, the scripts that start the per-user broker, client-only
-  configuration, and `ecce-remote-setup`/`ecce-diagnose`. Depends on
-  `ecce-common`, `python3-wxgtk4.0`, `xterm`, `libmosquitto1`, `curl`
+  dialogs, the job-side scripts the Launcher copies to compute hosts
+  (`gensub`, `eccejobmonitor`, `*.desc`), the scripts that start the
+  per-user broker, `siteconfig/`, and `ecce-remote-setup`/`ecce-diagnose`.
+  Depends on `python3-wxgtk4.0`, `xterm`, `libmosquitto1`, `curl`
   and Coin3D (every ECCE process links `libmosquitto`); Recommends
   `ecce-server`, `nwchem` and `openssh-client` (a local session runs
   ECCE's own broker, so the `mosquitto` program comes only with
@@ -144,20 +141,20 @@ instead):
   else's central server needs neither `ecce-server` nor `nwchem`
   locally).
 - **`ecce-server`** — the per-user or central WebDAV data server (Apache
-  config, structure library, help content), the central
+  config, structure/basis-set libraries, help content), the central
   broker's login-check plugin (`server/ecce_users_auth.so`) and access
   rules (`server/mosquitto.acl`), and the shared-broker service unit.
-  and the server-side job-control tools. Depends on `ecce-common` (same
-  version), `apache2`, `apache2-utils`, `mosquitto`, `libaprutil1`, and
-  `openssh-client`. The RPMs correspondingly require `ecce-common`,
-  `mosquitto`, `apr-util`, `httpd`, `httpd-tools`, and OpenSSH clients.
+  Depends on `apache2`, `apache2-utils`, `mosquitto`, `libaprutil1` and
+  `ecce-client` (same version). The RPMs correspondingly require
+  `mosquitto`, `apr-util`, `httpd` and `httpd-tools`.
 
-Install common, client, and server on one machine for the all-in-one
-behaviour of the single package. For the teaching/central-server deployment
-(one data server + broker for a group, students as clients), install only
-`ecce-common` and `ecce-server` on the server box, and only `ecce-client`
-plus `ecce-common` on each client. Then run `ecce-remote-setup
-<server-host>` on each client and start sessions with `ecce -remote`.
+Install both on one machine for the all-in-one behaviour of the single
+package. For the teaching/central-server deployment (one data
+server + broker for a group, students as clients), install
+only `ecce-server` (which pulls in `ecce-client`) on the server box and
+only `ecce-client` everywhere
+else, then run `ecce-remote-setup <server-host>` on each client and start
+sessions with `ecce -remote`.
 
 A client-only install (no `ecce-server` package, `ECCE_REMOTE_SERVER` not
 set) does not try to start a local data server or broker — `ecce-gateway-start`
