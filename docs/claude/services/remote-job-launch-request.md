@@ -10,12 +10,18 @@ issues: []
 
 When the user selects Remote submission for a server in Preferences > Data,
 the client opens an SSH control session to the host in the calculation URL
-and invokes the fixed `eccejobcontrol` command. New per-user choices default
-to Off. The data server separately requires its active `DataServers` entry to
-set `RemoteSubmit` to `true`; this is the server-side capability check. sshd
+and invokes the fixed `eccejobcontrol` command. This choice is per server and
+independent of the client's data mode: a macOS or Windows client can keep its
+local data folder and add a remote ECCE server, then submit calculations whose
+URLs belong to that server. Calculations in the local folder continue through
+the client-side launch path. Adding a server does not make the client a central
+server session or set `ECCE_REMOTE_SERVER`. New per-user choices default to
+Off. The data server separately requires its active `DataServers` entry to set
+`RemoteSubmit` to `true`; this is the server-side capability check. sshd
 supplies the local Unix identity; the request does not contain an owner or
-UID. The command accepts framed protocol data, not a user-provided shell
-command.
+UID. For the current macOS and Windows client path, the SSH username defaults
+to ECCE's local username, assumed to match the DAV username and Linux account.
+The command accepts framed protocol data, not a user-provided shell command.
 
 The server checks the same `RemoteSubmit` setting before launch. The SSH
 control session stays open for the full server-side launch, including manual

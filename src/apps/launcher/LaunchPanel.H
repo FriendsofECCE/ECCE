@@ -224,6 +224,8 @@ class LaunchPanel : public WxLauncherGUI,
         void refreshControls();
         void clearControls();
         void updateControls(Launchdata ldat);
+        void refreshSubmissionMode();
+        void buildSubmissionModeRow();
 
         void refreshAllocationAccount();
         void refreshProcessors(RefMachine *machRgstn, const Queue *queue);
@@ -342,6 +344,8 @@ class LaunchPanel : public WxLauncherGUI,
 
         ewxButton           *p_launchButton;
         ewxButton           *p_machSettingsButton;
+        wxPanel             *p_machineSettingsRow = nullptr;
+        ewxStaticText       *p_submissionModeText = nullptr;
 
         //  Allocation profiles (#541): the row is shown only once the machine has
         //  more than one; they are made in Register Machines.
