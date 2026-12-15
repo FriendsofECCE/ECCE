@@ -610,7 +610,7 @@ through the command-line tools in "Commands". You cannot click in the windows.
 | Organizer | The main window: the tree of projects and calculations, the project table, the Run Mgmt menu (launch, terminate, reconnect, re-parse) and the Tools menu. | `ecce` (it opens the Organizer directly) |
 | Builder | Builds and edits a structure; the Viewer panels show results (orbitals, spectra, trajectories, properties). | From a calculation in the Organizer |
 | Calculation Editor | Sets up the calculation: theory, basis set, run type, details; writes and checks the input. | From a calculation in the Organizer |
-| Launcher | Chooses machine, queue, cores, wall time and allocation profile, and submits. | Opened from the Organizer for several calculations; for one calculation the Organizer's Launch button (hook `launchbutton URL`) opens its editor tab with the Launch panel (same as the editor's Launch... button), the Launcher tab only without tabs or without a set-up area |
+| Launcher | Chooses machine, queue, cores, wall time and allocation profile, and submits. Its Machine settings row shows Local Submission or Remote Submission for the current calculation and machine. | Opened from the Organizer for several calculations; for one calculation the Organizer's Launch button (hook `launchbutton URL`) opens its editor tab with the Launch panel (same as the editor's Launch... button), the Launcher tab only without tabs or without a set-up area |
 | Register Machines | Registers compute machines: codes, job script, queues. | **Tools > Register Machines...**, or `ecce -machine` |
 | Machine Browser | Runs a few status queries on a registered machine over ECCE's login. | From the Organizer or Launcher |
 | Basis Set Tool (retired) | The old basis window; the editor's basis panel replaces it. | Only with `ECCE_FULL_BASIS_TOOL=1` (Preferences > Advanced, **Separate Basis Set Tool window**) |
@@ -1898,7 +1898,11 @@ On the data server, an `<EcceServer>` in its active `DataServers` file may set
 `<RemoteSubmit>true</RemoteSubmit>` to permit server-side job submission. An
 omitted setting means the server rejects remote submissions. Clients select
 the route per server in Preferences > Data; each new choice defaults Off and
-is stored in the user's `~/.ECCE/RemoteSubmit` file. Local-folder data does not
+is stored in the user's `~/.ECCE/RemoteSubmit` file. A macOS or Windows client
+can stay in local data mode and add a remote ECCE server: calculations on that
+server can use remote submission while calculations in the local folder keep
+the client-side route. The current client assumes its local username, DAV
+username, and Linux SSH account name match. Local-folder calculations do not
 support remote submission.
 The launch request uses an authenticated SSH control session to the data
 server; the worker owns a separate SSH connection to the compute host. Read
