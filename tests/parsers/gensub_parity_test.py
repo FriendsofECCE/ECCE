@@ -57,6 +57,10 @@ DIVERGENCES = (
     # #1398: the marker has to start a line even when Vina's output was cut off
     # mid-line, or the importer loses the whole config block.
     ('B', b'echo ECCE-VINA-CONFIG >> ', b"printf '\\nECCE-VINA-CONFIG\\n' >> "),
+    # #1446: a key repeated in vina.ecceprep means its last value, as in Verify.
+    ('B', b"sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep`", b"sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep | tail -n 1`"),
+    ('B', b"sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep`", b"sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep | tail -n 1`"),
+    ('B', b"sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep`", b"sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep | tail -n 1`"),
     # #1449: a stored node count of 0 gets a message saying what to change, not
     # Perl's division error (matched in stderr too); stored launches of every
     # stage carry such counts.
