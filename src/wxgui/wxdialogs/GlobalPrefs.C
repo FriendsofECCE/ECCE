@@ -1257,6 +1257,8 @@ void GlobalPrefs::updateDataPage()
     EDSIServerCentral servers;
     vector<Bookmark>* providers = servers.getEDSIProviders();
     for (size_t i = 0; providers != NULL && i < providers->size(); ++i) {
+      // Local data is a folder, not a server: it has no remote submission.
+      if ((*providers)[i].getUrl().compare(0, 7, "file://") == 0) continue;
       r.kind = ServerRow::ADMIN;
       r.name = (*providers)[i].getName();
       r.type = "ecce";
