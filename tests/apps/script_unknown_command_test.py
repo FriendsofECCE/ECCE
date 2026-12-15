@@ -3,8 +3,9 @@
 
     tests/apps/script_unknown_command_test.py [--build build-cmake]
 
-`display` is a scene-script command; sent as a Builder-script line it is
-skipped with "unknown command", which used to leave the test green.  The log
+A line the Builder does not know is skipped with "unknown command", which
+used to leave a test green.  The bad line is made up ("frobnicate"): real
+scene-script words such as `display` have since become Builder commands.  The log
 parser is checked on canned text; then the Builder runs a bad script (must
 raise, naming the line) and a good one (must not).  Exit 77 without Xvfb.
 """
@@ -34,10 +35,10 @@ def main():
     args = ap.parse_args()
     build = os.path.abspath(args.build)
     canned = ("ECCE_BUILDER_SCRIPT: wait 10: ok\n"
-              "ECCE_BUILDER_SCRIPT: display residuelabels on: unknown command\n"
+              "ECCE_BUILDER_SCRIPT: frobnicate residues 3: unknown command\n"
               "ECCE_VIEWER_SCENE: unknown command: zoomm\n")
     found = bo.unknownCommands(canned)
-    check([l for _, l in found] == ["display residuelabels on", "unknown command: zoomm"],
+    check([l for _, l in found] == ["frobnicate residues 3", "unknown command: zoomm"],
           "the log parser finds both languages' unknown lines")
     if not shutil.which("Xvfb") or not shutil.which("import"):
         say("FAILED: " + "; ".join(bo.failures) if bo.failures else "parser only: PASSED")
@@ -79,12 +80,12 @@ def main():
             return bo.runScript(s, display, env, wrappers, argv, lines, png, prefix, **kw)
 
         try:
-            run(["wait 4000", "display residuelabels on", "quit"], "bad")
+            run(["wait 4000", "frobnicate residues 3", "quit"], "bad")
             check(False, "a bogus line fails runScript")
         except AssertionError as err:
-            check("display residuelabels on" in str(err) and "ECCE_BUILDER_SCRIPT" in str(err),
+            check("frobnicate residues 3" in str(err) and "ECCE_BUILDER_SCRIPT" in str(err),
                   "a bogus line fails runScript, naming it and the language: %s" % err)
-        text, _ = run(["wait 4000", "display residuelabels on", "quit"], "allowed",
+        text, _ = run(["wait 4000", "frobnicate residues 3", "quit"], "allowed",
                       allowUnknown=True)
         check("unknown command" in text, "allowUnknown lets the bogus line through")
         run(["wait 4000", "info", "quit"], "good")
