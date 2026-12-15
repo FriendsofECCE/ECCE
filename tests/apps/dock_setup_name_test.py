@@ -69,28 +69,65 @@ def main():
     pdb = os.path.abspath(os.path.join(FIXT, "1iep.pdb"))
     open(cmds, "w").write("docksetup show file://%s\n" % project)
 
+    def bytesUnder(path):
+        total = 0
+        for dirpath, _dirs, names in os.walk(path):
+            for name in names:
+                try:
+                    total += os.path.getsize(os.path.join(dirpath, name))
+                except OSError:
+                    pass
+        return total
+
     def drive(_display):
         time.sleep(15)
-        steps = [
-            # First docking: a complex split into receptor and ligand, created
-            # under whatever name the dialog offers in an empty project.
-            "docksetup split yes", "docksetup copies no",
-            "docksetup file " + pdb, "docksetup open receptor",
-            "docksetup info",
-            "answer ok",
-            # Second docking in the same project.
-            "docksetup show file://%s" % project,
-            "docksetup file " + pdb, "docksetup open receptor",
-            "docksetup info",
-            # The name of the first one must be refused in the dialog, not
-            # after it has closed.
-            "docksetup name docking",
-            "docksetup name docking-2",
-            "answer cancel",
-        ]
-        for step in steps:
-            open(cmds, "a").write(step + "\n")
-            time.sleep(4)
+
+        #  Splitting and storing 1IEP (4,710 atoms) takes as long as the host
+        #  takes, and Create answers before the structure is written.  Each
+        #  step waits for what it produces in the project instead of for a
+        #  guessed number of seconds: with fixed delays this test fails as
+        #  though the names were wrong whenever the machine is busy (the same
+        #  trap as dock_setup_bonds_test).
+        def step(text, done=None, timeout=300):
+            open(cmds, "a").write(text + "\n")
+            if done is None:
+                time.sleep(3)
+                return True
+            for _ in range(timeout):
+                time.sleep(1)
+                if done():
+                    return True
+            print("    step timed out: " + text[:120])
+            return False
+
+        def stored(name, least):
+            path = os.path.join(project, name)
+            return os.path.isdir(path) and bytesUnder(path) > least
+
+        def split(suffix=""):
+            return (stored("1iep-receptor" + suffix, 200000) and
+                    stored("1iep-ligand" + suffix, 1000))
+
+        # First docking: the complex split into receptor and ligand, created
+        # under the name the dialog offers in an empty project.
+        step("docksetup split yes")
+        step("docksetup copies no")
+        step("docksetup file " + pdb)
+        step("docksetup open receptor", split)
+        step("docksetup info")
+        step("answer ok", lambda: stored("docking", 500000))
+        # Second docking in the same project.
+        step("docksetup show file://%s" % project)
+        time.sleep(5)   # the dialog lists the project first
+        step("docksetup file " + pdb)
+        step("docksetup open receptor", lambda: split("-2"))
+        step("docksetup info")
+        # The first one's name must be refused in the dialog, not after it
+        # has closed.
+        step("docksetup name docking")
+        step("docksetup name docking-2")
+        step("answer cancel", lambda: not os.path.isdir(
+            os.path.join(project, "1iep-receptor-2")))
         time.sleep(5)
 
     with xdisplay.Display() as display:
