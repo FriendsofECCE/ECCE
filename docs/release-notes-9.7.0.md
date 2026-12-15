@@ -24,6 +24,7 @@ Docking set-up now says what the structure needs before the job runs, rather tha
 - **Docking a molecule of your own has a starting point** (#1298). Docking set-up opens from the Organizer, with the receptor and the ligand chosen before the calculation exists, and can open a structure file that is not yet in the project (#1399). Cancel leaves the project as it was (#1416).
 - **Set-up says what the receptor still carries** (#1442). A receptor read from a crystal structure usually keeps its waters and has no hydrogens at all, and nothing said so: the job ran, scored and returned poses that looked ordinary. A note under the pickers now names both, for each side separately. It is a statement about the structure, not an instruction: crystal waters are sometimes the point of the experiment. Launch adds the polar hydrogens to the file it hands Vina, placed from the geometry alone and not saved, so adding them in the Builder is how to see and keep the ones that are used.
 - **The other copy of the ligand is offered for removal** (#1444). A PDB of a dimer holds the ligand twice, and the second copy stayed in the receptor, where it blocks its own site. Set-up now asks. A candidate must be a molecule of its own, with the ligand's residue name and its exact atom count, so a sugar bonded to the protein is not offered.
+- **A second docking in a project gets a free name** (docking-2, ...) (#1450). The set-up offered the fixed name "docking" and, when that was taken, made nothing and said so only after the dialog had closed; a name already in use now disables Create while the dialog is open.
 - **Open File... beside Receptor opens the receptor** (#1441); it ran the Ligand button's handler.
 - **Structures from set-up are drawn with their bonds** (#1419), and the note says why the ligand is parked beside the receptor (#1420).
 
@@ -60,7 +61,7 @@ Docking set-up now says what the structure needs before the job runs, rather tha
 ## Data server and configuration
 
 - **Configuration profiles and per-server TLS certificates** (#1387), a **server administration TUI** (#1394; `ecce-server-tui` is part of `ecce-server`, and upgrading removes the old separate package), and **changing a data-server password over HTTPS** (#1396).
-- **Remote job submission**: a data server can launch and track jobs after the client disconnects. It uses the machine profile sent with each request, so the server needs no copy of the client's Register Machines entries. This is enabled per data server and remains opt-in.
+- **Remote job submission**: a data server can launch and track jobs after the client disconnects. It uses the machine profile sent with each request, so the server needs no copy of the client's Register Machines entries. This is enabled per data server and remains opt-in. Preferences > Data shows a Remote submission column per server, off for new servers, and the Launcher says Local or Remote Submission beside Machine settings.
 
 ## Fixes
 

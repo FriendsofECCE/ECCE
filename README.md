@@ -27,7 +27,7 @@ More pictures and the full feature list: [ECCE overview](docs/OVERVIEW.md).
 Download from the [releases page](https://github.com/FriendsofECCE/ECCE/releases).
 
 * **ECCE 9** (latest
-  [9.6.1](https://github.com/FriendsofECCE/ECCE/releases/tag/v9.6.1)),
+  [9.7.0](https://github.com/FriendsofECCE/ECCE/releases/tag/v9.7.0)),
   for Linux, macOS and Windows: the recommended version. The macOS and
   Windows clients are experimental.
 * **ECCE 8.18.x** (latest
@@ -59,11 +59,11 @@ sudo apt update && sudo apt install ecce-client   # and/or ecce-server
 Key fingerprint `B9B40271567E5725AF99E3A17A53973904214C3E`. Only the latest
 release is kept there; see [FriendsofECCE/apt](https://github.com/FriendsofECCE/apt).
 
-## Coming in 9.6.2
+## Coming in 9.7.1
 
-On main, not in a package yet: nothing since 9.6.1.
+On main, not in a package yet: nothing since 9.7.0.
 
-What 9.6.1 brought: [release notes](docs/release-notes-9.6.1.md).
+What 9.7.0 brought: [release notes](docs/release-notes-9.7.0.md).
 
 ## First steps
 
