@@ -8,8 +8,8 @@ RUN apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq -y \
       --no-install-recommends install xvfb x11-utils python3-xlib \
       mosquitto-clients procps iproute2 netcat-openbsd util-linux >/dev/null \
  && rm -rf /var/lib/apt/lists/*
-COPY ecce-client.deb /tmp/
+COPY ecce-common.deb ecce-client.deb /tmp/
 RUN apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq -y \
-      --no-install-recommends install /tmp/ecce-client.deb >/dev/null \
- && rm -rf /var/lib/apt/lists/* /tmp/ecce-client.deb
+      --no-install-recommends install /tmp/ecce-common.deb /tmp/ecce-client.deb >/dev/null \
+ && rm -rf /var/lib/apt/lists/* /tmp/ecce-common.deb /tmp/ecce-client.deb
 CMD ["sleep", "infinity"]

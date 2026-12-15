@@ -121,7 +121,7 @@ def deb_prefix_problem(pk):
 
 def find_debs(d):
     pk = {}
-    for kind in ("client", "server"):
+    for kind in ("common", "client", "server"):
         found = sorted(glob.glob(os.path.join(d, "ecce-%s_*.deb" % kind)),
                        key=os.path.getmtime)
         if not found:
@@ -698,7 +698,7 @@ def main():
         return 77
     pk = find_debs(a.debs)
     if not pk:
-        print("SKIP: no ecce-client/ecce-server .deb in %s (cpack -G DEB)"
+        print("SKIP: no ecce-common/ecce-client/ecce-server .deb in %s (cpack -G DEB)"
               % a.debs)
         return 77
     bad = deb_prefix_problem(pk)
