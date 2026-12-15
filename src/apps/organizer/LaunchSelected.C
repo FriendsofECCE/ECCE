@@ -253,6 +253,18 @@ void LaunchSelected::Batch::start()
     });
     return data.get_future().get();
   };
+  Launch::authDataForUrl = [](const string& url) {
+    if (wxThread::IsMain()) {
+      RCommand::applyDeferredPassCache();
+      return AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+    }
+    std::promise<string> data;
+    wxTheApp->CallAfter([url, &data]() {
+      RCommand::applyDeferredPassCache();
+      data.set_value(AuthCache::getCache().pipeDataFor(vector<string>(1, url)));
+    });
+    return data.get_future().get();
+  };
   if (p_parent) {
     //  Not modal: the Organizer stays usable. No close box; Stop is the way out.
     p_frame = new wxFrame(p_parent, wxID_ANY, "Launch Selected", wxDefaultPosition,

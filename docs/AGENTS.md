@@ -610,7 +610,7 @@ through the command-line tools in "Commands". You cannot click in the windows.
 | Organizer | The main window: the tree of projects and calculations, the project table, the Run Mgmt menu (launch, terminate, reconnect, re-parse) and the Tools menu. | `ecce` (it opens the Organizer directly) |
 | Builder | Builds and edits a structure; the Viewer panels show results (orbitals, spectra, trajectories, properties). | From a calculation in the Organizer |
 | Calculation Editor | Sets up the calculation: theory, basis set, run type, details; writes and checks the input. | From a calculation in the Organizer |
-| Launcher | Chooses machine, queue, cores, wall time and allocation profile, and submits. | Opened from the Organizer for several calculations; for one calculation the Organizer's Launch button (hook `launchbutton URL`) opens its editor tab with the Launch panel (same as the editor's Launch... button), the Launcher tab only without tabs or without a set-up area |
+| Launcher | Chooses machine, queue, cores, wall time and allocation profile, and submits. Its Machine settings row shows Local Submission or Remote Submission for the current calculation and machine. | Opened from the Organizer for several calculations; for one calculation the Organizer's Launch button (hook `launchbutton URL`) opens its editor tab with the Launch panel (same as the editor's Launch... button), the Launcher tab only without tabs or without a set-up area |
 | Register Machines | Registers compute machines: codes, job script, queues. | **Tools > Register Machines...**, or `ecce -machine` |
 | Machine Browser | Runs a few status queries on a registered machine over ECCE's login. | From the Organizer or Launcher |
 | Basis Set Tool (retired) | The old basis window; the editor's basis panel replaces it. | Only with `ECCE_FULL_BASIS_TOOL=1` (Preferences > Advanced, **Separate Basis Set Tool window**) |
@@ -919,7 +919,7 @@ and `environment` (`NAME value` per line). Passwords, private keys and compute
 account credentials must stay out of profiles. Imports preview changes and
 ask whether to replace existing definitions; servers start disconnected.
 
-`ecce-server-tui` (the separate `ecce-server-tui` package) runs as the account
+`ecce-server-tui` (part of the `ecce-server` package since 9.7.0; upgrading removes the old separate package) runs as the account
 owning the data server. It opens the Textual interface, or a numbered menu
 when Textual is unavailable. It controls server status/start/stop and TLS,
 manages users/password resets, groups/user types, shared resource catalogs,
@@ -978,6 +978,13 @@ A calculation has a run state (help page `run-states`):
 
 In `.ecce-meta` the state is `state`; the reason for an ended job is
 `runStatusReason`.
+
+For remote data-server calculations, the Organizer refreshes the selected
+calculation's state, progress, and contact properties every 10 seconds, and
+also checks active calculations in the displayed folder. Status changes appear
+without restarting ECCE. The poll uses cached DAV credentials and does not
+open a login dialog; reconnecting the client resumes polling from the saved
+server state.
 
 ### Projects, studies and workflows
 
@@ -1904,6 +1911,35 @@ keeps the same layout under its own root and ECCE reaches it over HTTP
 the commands; a folder path is only turned into an address for local data.
 The URL is shown in the Organizer and has the form
 `http://<server>:<port>/<root>/users/<user>/<project>/<calculation>`.
+
+On the data server, an `<EcceServer>` in its active `DataServers` file may set
+`<RemoteSubmit>true</RemoteSubmit>` to permit server-side job submission. An
+omitted setting means the server rejects remote submissions. Clients select
+the route per server in Preferences > Data; each new choice defaults Off and
+is stored in the user's `~/.ECCE/RemoteSubmit` file. A macOS or Windows client
+can stay in local data mode and add a remote ECCE server: calculations on that
+server can use remote submission while calculations in the local folder keep
+the client-side route. The current client assumes its local username, DAV
+username, and Linux SSH account name match. Local-folder calculations do not
+support remote submission.
+The launch request uses an authenticated SSH control session to the data
+server; the worker owns a separate SSH connection to the compute host. Read
+`docs/claude/services/remote-job-launch-request.md` for the versioned request
+fields, identity mapping, and access checks. Read
+`docs/claude/services/server-job-worker.md` for the per-user worker model,
+connected submission boundary, and transient `AuthCache` handoff. Import the
+separate credential frame with `AuthCache::pipeDataFor` filtered to the
+calculation's data-server root, then import it with `AuthCache::pipeInData`,
+which uses transient cache insertion and does not save credentials to the
+session file. A headless
+worker forwards libssh prompts through `RCommand::authPromptHook`; callbacks
+may run on the SSH thread and must not call wx directly. Installing the hook
+selects libssh so an OpenSSH askpass helper cannot bypass prompt forwarding.
+`Launch::inputPrompt` lets a headless launch request manual scheduler IDs over
+the same attached control session. Construct the client-to-data-server control
+connection with `RCommand`'s final
+`cachePassword=false` argument so that its password is neither read from nor
+written to the shared `AuthCache`.
 
 ### A calculation
 

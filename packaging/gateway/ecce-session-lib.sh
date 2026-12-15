@@ -313,7 +313,7 @@ ecce_others_using_services() {
   local own="${1-${ECCE_SESSION_ID:-}}" pid name sid home
   while read -r pid name sid; do
     case "$name" in
-      eccejobstore | eccejobmaster) ;;
+      eccejobstore | eccejobmaster | eccejobcontrol) ;;
       *) [ -n "$own" ] && [ "$sid" = "$own" ] && continue ;;
     esac
     # A /proc entry may be another state directory's (lease entries are

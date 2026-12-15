@@ -709,6 +709,7 @@ protected:
   // ECCE.  Local folders are watched; server and SSH folders are polled.
   void autoRefreshArm();
   void autoRefreshCheck();
+  void autoRefreshJobsCheck();
   void autoRefreshMark();
   void autoRefreshTick();
   bool autoRefreshIdle() const;
@@ -717,6 +718,7 @@ protected:
   wxFileSystemWatcher *p_autoWatcher = 0;
   wxTimer *p_autoDebounce = 0;   // settles a burst of events, then retries while busy
   wxTimer *p_autoPoll = 0;       // 30 s, remote folders only
+  wxTimer *p_autoJobPoll = 0;    // refreshes visible remote job status
   std::vector<wxTimer*> p_hookTimers;   // test hooks' timers (call into this)
   string p_autoUrl;              // the folder armed
   string p_autoStamp;            // its last known modification time (remote)

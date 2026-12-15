@@ -58,14 +58,14 @@ endif()
 # job-side scripts the Launcher copies to compute hosts, the per-session
 # gateway scripts, ecce-remote-setup) and ecce-server (the per-user
 # or central WebDAV data server and its content, its mosquitto
-# dependency), with the optional ecce-server-tui administration package.
+# dependency, and the ecce-server-tui administration interface).
 # Every install() rule below carries a
 # COMPONENT tag either way -- that costs nothing when this is OFF, since
 # plain `cpack`/`cpack -G DEB` ignores COMPONENT entirely and produces
 # one monolithic package exactly as before (CPACK_DEB_COMPONENT_INSTALL
 # defaults OFF). Turning this ON is what makes CPack actually split them.
-# ON from 9.0 (ecce-client, ecce-server, and ecce-server-tui); 8.x release branches are monolithic.
-option(ECCE_SPLIT_PACKAGES "Package ecce-client, ecce-server, and ecce-server-tui separately instead of one monolithic package" ON)
+# ON from 9.0 (ecce-client and ecce-server); 8.x release branches are monolithic.
+option(ECCE_SPLIT_PACKAGES "Package ecce-client and ecce-server separately instead of one monolithic package" ON)
 
 add_compile_options(
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall>"
@@ -609,6 +609,11 @@ ecce_app(ecmd src/apps/ecmd
 add_executable(eccejobmaster src/apps/jobstore/eccejobmaster.C)
 target_include_directories(eccejobmaster PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(eccejobmaster PRIVATE
+  eccecommxt eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+  ${XercesC_LIBRARIES})
+add_executable(eccejobcontrol src/apps/jobstore/eccejobcontrol.C)
+target_include_directories(eccejobcontrol PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(eccejobcontrol PRIVATE
   eccecommxt eccercmd eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
   ${XercesC_LIBRARIES})
 # The wrappers ask it which data mode a session is in (#216).
@@ -1245,10 +1250,8 @@ endforeach()
 # below); nothing to vendor/extract here since both are ordinary Debian
 # packages.
 # ------------------------------------------------------------------------
-# The data-server service tools ship with ecce-server. The optional TUI is
-# separate so headless/server-only installations do not need its Textual
-# runtime dependency. It still runs as the account that owns the Apache
-# instance and depends on ecce-server at package-install time.
+# The data-server service tools, and the TUI that administers them, ship with
+# ecce-server. The TUI runs as the account that owns the Apache instance.
 install(PROGRAMS
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-start
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-stop
@@ -1261,10 +1264,10 @@ install(PROGRAMS
         COMPONENT server)
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-server-tui
         DESTINATION bin
-        COMPONENT tui)
+        COMPONENT server)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/packaging/dataserver/tui/ecce_server_tui
         DESTINATION lib
-        COMPONENT tui)
+        COMPONENT server)
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-change-password
         DESTINATION server/cgi-bin
         COMPONENT server)
@@ -1335,7 +1338,7 @@ ${ECCE_HOME_SH}
 export ECCE_REALUSERHOME=\${ECCE_REALUSERHOME:-$HOME}
 exec \"$ECCE_HOME/bin/ecce-server-tui\" \"$@\"
 ")
-install(PROGRAMS ${_server_tui_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT tui)
+install(PROGRAMS ${_server_tui_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT server)
 
 # The same wrapper for the central-server setup helper, so an
 # administrator can type "ecce-remote-setup <host>" without knowing
@@ -1359,6 +1362,19 @@ exec \"$ECCE_HOME/bin/ecce-remote-setup\" \"$@\"
 ")
 install(PROGRAMS ${_remote_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT client)
 
+# SSH remote submissions invoke this fixed server-side entry point.  Keep
+# the implementation under ECCE_HOME/bin with the other ECCE programs, while
+# making a stable absolute command available to non-interactive SSH shells.
+set(_jobcontrol_wrapper ${CMAKE_BINARY_DIR}/wrappers/eccejobcontrol)
+file(WRITE ${_jobcontrol_wrapper}
+"#!/bin/bash
+${ECCE_HOME_SH}
+export PATH=\"\$ECCE_HOME/scripts:\$ECCE_HOME/scripts/parsers:\$PATH\"
+exec \"$ECCE_HOME/bin/eccejobcontrol\" \"$@\"
+")
+install(PROGRAMS ${_jobcontrol_wrapper}
+        DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT client)
+
 # ------------------------------------------------------------------------
 # Install rules. Everything installs under /opt/ecce (see
 # CPACK_PACKAGING_INSTALL_PREFIX below) - the compiled apps still expect
@@ -1372,7 +1388,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd eccejobmaster eccejobstore ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
+  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis)
 if(LIBSSH_FOUND)
@@ -1403,6 +1419,8 @@ endif()
 
 install(TARGETS ${ECCE_GUI_APPS} ${ECCE_CLI_APPS} RUNTIME DESTINATION bin
         COMPONENT client)
+install(TARGETS eccejobcontrol eccejobmaster eccejobstore
+        RUNTIME DESTINATION bin COMPONENT client)
 # data/ splits cleanly along its own top-level directories: data/client
 # is exactly what the GUI apps/scripts above read locally via
 # ecceDataPath() (edml manifests, templates, pixmaps, the local
@@ -1722,6 +1740,11 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-csh2sh
 install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_cshtosh.py
         DESTINATION scripts
         COMPONENT client)
+if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/CshToSh.pm)
+  install(FILES ${CMAKE_SOURCE_DIR}/scripts/CshToSh.pm
+          DESTINATION scripts
+          COMPONENT client)
+endif()
 set(_c2s_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-csh2sh)
 file(WRITE ${_c2s_wrapper}
 "#!/bin/bash
@@ -1824,7 +1847,7 @@ endif()
 # #233), and every program of the session must derive the same host.
 # DISPLAY is defaulted only so that X programs start under cron or ssh; it
 # is not part of the session (drop the default with #166).
-set(ECCE_MESSAGING_APPS ${ECCE_GUI_APPS} eccejobmaster eccejobstore)
+set(ECCE_MESSAGING_APPS ${ECCE_GUI_APPS} eccejobmaster eccejobstore eccejobcontrol)
 
 foreach(_app ${ECCE_GUI_APPS} ${ECCE_CLI_APPS})
   # Tools already named ecce-* keep their name (#960: ecce-ecce-launch etc.).
@@ -2215,10 +2238,9 @@ set(CPACK_DEBIAN_CLIENT_PACKAGE_CONTROL_EXTRA
     "${_ecce_conffiles_debian};${CMAKE_BINARY_DIR}/conffiles/postinst;${CMAKE_BINARY_DIR}/conffiles/prerm")
 set(CPACK_RPM_CLIENT_POST_INSTALL_SCRIPT_FILE ${CMAKE_BINARY_DIR}/conffiles/rpm-post.sh)
 set(CPACK_RPM_CLIENT_USER_FILELIST "${_ecce_rpm_filelist}")
-
 # ---------------------------------------------------------------------------
 # Split packaging (ECCE_SPLIT_PACKAGES). Every install() rule above already
-# carries COMPONENT client/server/tui; this block only decides whether CPack
+# carries COMPONENT client/server; this block only decides whether CPack
 # acts on those tags at all, and what each resulting package's own
 # metadata is. No ecce-common component: auditing every install() rule
 # above by which side reads it, nothing was needed by both -- siteconfig/
@@ -2261,7 +2283,7 @@ if(ECCE_SPLIT_PACKAGES)
   unset(CPACK_DEBIAN_PACKAGE_SUGGESTS)
 
   set(CPACK_DEB_COMPONENT_INSTALL ON)
-  set(CPACK_COMPONENTS_ALL client server tui)
+  set(CPACK_COMPONENTS_ALL client server)
   # Each component becomes its own independently installable package
   # rather than CPack's default of one combined "unspecified"-grouped
   # archive; auto-shlibdeps and auto-provides/requires run separately per
@@ -2315,14 +2337,12 @@ if(ECCE_SPLIT_PACKAGES)
   # (launchjob, eccejobmaster, eccejobstore) ship in ecce-client, and a server
   # needs them, so the server brings the client -- GUI libraries included,
   # unused on a headless box. A separate worker package is not warranted.
-  set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "apache2, apache2-utils, mosquitto, libaprutil1, openssl, ecce-client (= ${_ecce_deb_version})")
-  set(CPACK_DEBIAN_TUI_PACKAGE_NAME "ecce-server-tui")
-  set(CPACK_DEBIAN_TUI_FILE_NAME DEB-DEFAULT)
-  set(CPACK_DEBIAN_TUI_PACKAGE_DESCRIPTION
-    "Extensible Computational Chemistry Environment - server administration terminal interface")
-  set(CPACK_DEBIAN_TUI_PACKAGE_DEPENDS "python3-textual, ecce-server (= ${_ecce_deb_version})")
-  set(CPACK_DEBIAN_SERVER_PACKAGE_BREAKS "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION})")
-  set(CPACK_DEBIAN_SERVER_PACKAGE_REPLACES "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION})")
+  set(CPACK_DEBIAN_SERVER_PACKAGE_DEPENDS "apache2, apache2-utils, mosquitto, libaprutil1, openssl, python3-textual, ecce-client (= ${_ecce_deb_version})")
+  # ecce-server-tui (9.6.x and older) is part of ecce-server now; Replaces +
+  # Breaks make apt remove the old package when ecce-server is upgraded.
+  set(CPACK_DEBIAN_SERVER_PACKAGE_BREAKS "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION}), ecce-server-tui (<< ${_ecce_deb_version})")
+  set(CPACK_DEBIAN_SERVER_PACKAGE_REPLACES "ecce (<< ${ECCE_MONOLITHIC_BREAK_VERSION}), ecce-server-tui (<< ${_ecce_deb_version})")
+  set(CPACK_DEBIAN_SERVER_PACKAGE_PROVIDES "ecce-server-tui (= ${_ecce_deb_version})")
 
   # No "ecce" metapackage (Andy, 2026-09-30): ECCE ships as loose files, not
   # from an apt/dnf repository, so it would never pull the halves in on an
@@ -2348,11 +2368,9 @@ if(ECCE_SPLIT_PACKAGES)
     set(CPACK_RPM_CLIENT_PACKAGE_CONFLICTS "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
     set(CPACK_RPM_SERVER_PACKAGE_NAME "ecce-server")
     set(CPACK_RPM_SERVER_FILE_NAME RPM-DEFAULT)
-    set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, mosquitto, apr-util, ecce-client = ${_ecce_deb_version}")
-    set(CPACK_RPM_TUI_PACKAGE_NAME "ecce-server-tui")
-    set(CPACK_RPM_TUI_FILE_NAME RPM-DEFAULT)
-    set(CPACK_RPM_TUI_PACKAGE_REQUIRES "python3-textual, ecce-server = ${_ecce_deb_version}")
-    set(CPACK_RPM_SERVER_PACKAGE_OBSOLETES "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
+    set(CPACK_RPM_SERVER_PACKAGE_REQUIRES "httpd, httpd-tools, mod_ssl, openssl, mosquitto, apr-util, python3-textual, ecce-client = ${_ecce_deb_version}")
+    set(CPACK_RPM_SERVER_PACKAGE_OBSOLETES "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}, ecce-server-tui < ${_ecce_deb_version}")
+    set(CPACK_RPM_SERVER_PACKAGE_PROVIDES "ecce-server-tui = ${_ecce_deb_version}")
     set(CPACK_RPM_SERVER_PACKAGE_CONFLICTS "ecce < ${ECCE_MONOLITHIC_BREAK_VERSION}")
     set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "/opt")
     set(CPACK_RPM_CLIENT_PACKAGE_AUTOREQ ON)
@@ -2415,6 +2433,13 @@ add_executable(throwlog_test tests/exceptions/throwlog_test.C)
 target_link_libraries(throwlog_test PRIVATE ecceutil)
 add_test(NAME throwlog COMMAND throwlog_test)
 add_test(NAME throwlog-all COMMAND throwlog_test all)
+
+# Validate the bounded machine-profile request representation.
+add_executable(machine_profile_test tests/tdat/machine_profile_test.C)
+target_link_libraries(machine_profile_test PRIVATE eccetdat ecceutil)
+add_test(NAME machine_profile COMMAND machine_profile_test)
+set_tests_properties(machine_profile PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 
 # tests/releasecheck -- version order and release-line choice of the update
 # check (#273), on canned GitHub JSON.

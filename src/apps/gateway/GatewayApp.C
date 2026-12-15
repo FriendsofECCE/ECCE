@@ -52,6 +52,7 @@ using std::ofstream;
 #include "util/MqttLink.H"
 #include "util/SessionLease.H"
 #include "util/PreferenceLabels.H"
+#include "tdat/AuthCache.H"
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/EDSIServerCentral.H"
@@ -193,11 +194,12 @@ bool GatewayApp::OnInit()
                "installation was set up with, so ECCE did not send your "
                "login to it.\n\nAsk your ECCE administrator.";
       else
-      msg += " refused the login of '" + account + "'.\n\n"
-             "Your data server login was accepted, but the message broker "
-             "did not know this account or its password, so jobs cannot "
-             "report back and ECCE's windows will not update each other.\n\n"
-             "Ask your ECCE administrator to check the account on the message broker.";
+      msg += " refused the data server login of '" + account + "'.\n\n"
+             "The username or password was not accepted by the message "
+             "broker, so jobs cannot report back and ECCE's windows will "
+             "not update each other.\n\n"
+             "Check the username and password, or ask your ECCE "
+             "administrator to verify the broker account.";
       wxTheApp->CallAfter([msg]() {
         ewxMessageDialog dlg(0, msg.c_str(), "Message broker refused the login",
                              wxOK | wxICON_EXCLAMATION);
@@ -312,6 +314,30 @@ bool GatewayApp::OnInit()
   if (!checkUser()) {
     p_gateway->quit(false);
     return false;
+  }
+
+  // A central server's TCP broker uses the data server login.  The startup
+  // DAV checks above can be readable without authentication (HEAD/OPTIONS),
+  // so do not assume they populated the session credential store.
+  if (getenv("ECCE_REMOTE_SERVER")) {
+    string brokerUser, brokerPassword;
+    if (!AuthCache::brokerCredential(Ecce::sessionKey(), brokerUser,
+                                     brokerPassword)) {
+      EDSIServerCentral servers;
+      string ref = servers.getDefaultProvider().getEcceUrl().getRef();
+      string user = Ecce::serverUser(), password;
+      if (!WxDavAuth::askAddedLogin(ref, user, password)) {
+        p_gateway->quit(false);
+        return false;
+      }
+
+      // Seed the session store before the first broker subscription.  The
+      // broker validates this login against the server's data server account
+      // list; the password stays in the mode-0600, session-scoped cache.
+      Ecce::setSessionServerUser(user);
+      AuthCache::getCache().addAuthentication(ref + "Ecce/", user, password,
+                                               "", false);
+    }
   }
 
   // Subscribing opens the broker connection, and a central or shared broker

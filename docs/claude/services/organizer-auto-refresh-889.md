@@ -12,6 +12,11 @@ issues: [889]
   debounce, then `refresh(folder)` + `onSelectionChange(true)`. Server/SSH: a
   30 s timer and window activation compare one stamp (`SftpEDSI::folderStamp`
   = one `stat`; DAV `getlastmodified`).
+- Remote job status is separately fetched every 10 s for the selected
+  calculation and active jobs directly in the shown folder. It reads only the
+  state, progress, and contact properties with dialogs disabled; a change
+  enters the normal `UPDATE_CHANGED` path. This is needed because a DAV
+  property update does not reliably change the containing folder's timestamp.
 - `autoRefreshIdle()` defers (retry each second) while a modal dialog, popup
   menu, drag, text control focus, mouse capture, startDisabler or a launch
   batch is active. `p_uiBusy` brackets `ewxPopupMenu` and `DoDragDrop`.

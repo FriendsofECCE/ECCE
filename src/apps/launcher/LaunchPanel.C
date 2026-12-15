@@ -41,12 +41,14 @@
 #include "util/StringTokenizer.H"
 #include "util/TempStorage.H"
 #include "util/TypedFile.H"
+#include "util/ServerList.H"
 
 #include "tdat/Fragment.H"
 #include "tdat/GUIValues.H"
 #include "tdat/QmSolventWarning.H"
 #include "tdat/QueueMgr.H"
 #include "tdat/TTheory.H"
+#include "tdat/AuthCache.H"
 
 #include "MemoryUnits.H"
 
@@ -151,6 +153,7 @@ LaunchPanel::~LaunchPanel()
 
 void LaunchPanel::focusGainedCB(wxFocusEvent& event)
 {
+    this->refreshSubmissionMode();
     event.Skip();
 }
 
@@ -244,6 +247,7 @@ void LaunchPanel::createControls()
     p_launchButton->Enable(false);
 
     p_machSettingsButton    =       (ewxButton *)(FindWindow(ID_BUTTON_WXLAUNCHER_MACHSETTINGS));
+    this->buildSubmissionModeRow();
     this->buildAdvanced();
     this->buildProfileRow();
     this->fitLabelColumn();
@@ -420,6 +424,7 @@ void LaunchPanel::refreshControls()
     this->refreshAuthentication(machRgstn, shellName);
     this->refreshLocality();
     this->refreshRemoteSection();
+    this->refreshSubmissionMode();
 
     this->refreshCalcDirectory();
     this->refreshScratchDirectory();
@@ -440,6 +445,7 @@ void LaunchPanel::refreshControls()
 void LaunchPanel::clearControls()
 {
     p_machineNameStaticText->SetLabel("");
+    this->refreshSubmissionMode();
 
     bool prevState = p_inCtrlUpdate;
     p_inCtrlUpdate = true;
@@ -1121,6 +1127,57 @@ bool LaunchPanel::hookProfile(const string& name)
 
 
 /**
+ *  Put the read-only submission mode beside Machine settings. Keeping both
+ *  controls in one row lets the Advanced fold move them together.
+ */
+void LaunchPanel::buildSubmissionModeRow()
+{
+    wxWindow *parent = p_machSettingsButton->GetParent();
+    wxSizer *sizer = p_machSettingsButton->GetContainingSizer();
+    wxSizerItem *item = sizer->GetItem(p_machSettingsButton);
+    size_t index = 0;
+    for (; index < sizer->GetItemCount(); index++)
+        if (sizer->GetItem(index) == item)
+            break;
+    const int proportion = item->GetProportion();
+    const int flags = item->GetFlag();
+    const int border = item->GetBorder();
+    sizer->Detach(p_machSettingsButton);
+
+    p_machineSettingsRow = new wxPanel(parent, wxID_ANY, wxDefaultPosition,
+                                       wxDefaultSize, wxBORDER_NONE);
+    wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
+    p_machineSettingsRow->SetSizer(row);
+    p_machSettingsButton->Reparent(p_machineSettingsRow);
+    row->Add(p_machSettingsButton, 0, wxALIGN_CENTER_VERTICAL);
+    p_submissionModeText = new ewxStaticText(p_machineSettingsRow, wxID_ANY,
+        _("Local Submission"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT);
+    p_submissionModeText->SetMinSize(FromDIP(wxSize(145, -1)));
+    row->Add(p_submissionModeText, 0, wxALIGN_CENTER_VERTICAL|wxLEFT, 8);
+    sizer->Insert(index, p_machineSettingsRow, proportion, flags, border);
+}
+
+
+void LaunchPanel::refreshSubmissionMode()
+{
+    if (p_submissionModeText == NULL)
+        return;
+
+    bool remote = false;
+    if (p_taskJob != NULL && p_slctPrefs != NULL)
+    {
+        RefMachine *machine = p_slctPrefs->getRegisteredMachine();
+        remote = machine != NULL && !machine->noRemoteAccess() &&
+                 !machine->userSubmit() &&
+                 ServerList::remoteSubmitSelected(
+                     p_taskJob->getURL().toString());
+    }
+    p_submissionModeText->SetLabel(
+        remote ? _("Remote Submission") : _("Local Submission"));
+}
+
+
+/**
  *  The fold's button and panel go in after the directories.  A button, not
  *  a wxCollapsiblePane, as in Register Machines.
  */
@@ -1148,7 +1205,7 @@ void LaunchPanel::buildAdvanced()
     p_advPanel->Hide();
 
     wxWindow *wins[3] = { FindWindow(ID_PANEL_WXLAUNCHER_USERNAME),
-                          p_scratchDrctyPanel, p_machSettingsButton };
+                          p_scratchDrctyPanel, p_machineSettingsRow };
     for (int i = 0; i < 3; i++)
     {
         wxSizer *s = wins[i]->GetContainingSizer();
@@ -1208,7 +1265,7 @@ void LaunchPanel::placeAdvancedWidgets(bool inFold)
                 s.win->Reparent(p_advPanel);
                 //  The fields span the column; the button keeps its size.
                 p_advPanel->GetSizer()->Add(s.win, 0,
-                    (s.win == p_machSettingsButton ? wxALIGN_LEFT : wxGROW)|wxALL, 3);
+                    (s.win == p_machineSettingsRow ? wxALIGN_LEFT : wxGROW)|wxALL, 3);
             }
             else
             {
@@ -3046,6 +3103,22 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
 
     EcceMap kvargs;
     buildArgs(kvargs);
+
+    // Remote-submit credentials are read only on AuthCache's owning GUI
+    // thread, and only for the data-server root that contains this task.
+    Launch::authDataForUrl = [](const string& url) {
+        if (wxThread::IsMain()) {
+            RCommand::applyDeferredPassCache();
+            return AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+        }
+        std::promise<string> data;
+        wxTheApp->CallAfter([url, &data]() {
+            RCommand::applyDeferredPassCache();
+            data.set_value(AuthCache::getCache().pipeDataFor(
+                                      vector<string>(1, url)));
+        });
+        return data.get_future().get();
+    };
 
     // userSubmit configuration setting forces a staged launch
     RefMachine *rgstn = p_slctPrefs->getRegisteredMachine();

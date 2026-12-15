@@ -59,7 +59,8 @@ Docking set-up now says what the structure needs before the job runs, rather tha
 
 ## Data server and configuration
 
-- **Configuration profiles and per-server TLS certificates** (#1387), a **server administration TUI** (#1394, package `ecce-server-tui`), and **changing a data-server password over HTTPS** (#1396).
+- **Configuration profiles and per-server TLS certificates** (#1387), a **server administration TUI** (#1394; `ecce-server-tui` is part of `ecce-server`, and upgrading removes the old separate package), and **changing a data-server password over HTTPS** (#1396).
+- **Remote job submission**: a data server can launch and track jobs after the client disconnects. It uses the machine profile sent with each request, so the server needs no copy of the client's Register Machines entries. This is enabled per data server and remains opt-in.
 
 ## Fixes
 

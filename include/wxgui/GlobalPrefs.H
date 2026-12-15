@@ -30,6 +30,8 @@ class ewxNotebook;
 class ewxTextCtrl;
 class ewxStaticText;
 class JMSPublisher;
+class wxDataViewEvent;
+class wxDataViewListCtrl;
 
 class GlobalPrefs: public ewxFrame
 {
@@ -93,7 +95,8 @@ private:
   void OnEditServer(wxCommandEvent& event);
   void OnRemoveServer(wxCommandEvent& event);
   void OnChangeServerPassword(wxCommandEvent& event);
-  void OnServerSelect(wxListEvent& event);
+  void OnServerSelect(wxDataViewEvent& event);
+  void OnRemoteSubmitToggle(wxDataViewEvent& event);
   bool loadServerCertificate(const string& address, const string& path,
                              string& error);
   void OnSaveConfiguration(wxCommandEvent& event);
@@ -172,9 +175,10 @@ private:
     enum { LISTED, ADMIN, EARLIER };
     int kind;
     string name, type, address, username;
+    bool remoteSubmit;
   };
   vector<ServerRow> p_serverRows;
-  wxListCtrl* p_serverList;
+  wxDataViewListCtrl* p_serverList;
   ewxButton* p_addServer;
   ewxButton* p_editServer;
   ewxButton* p_removeServer;

@@ -1,6 +1,6 @@
 # Server administration
 
-Install `ecce-server-tui` alongside the ECCE server package. Run
+`ecce-server-tui` is part of the ECCE server package. Run
 `ecce-server-tui` in a terminal as the account that owns the data server.
 The Textual interface offers server control, users, groups and client
 configuration profiles. A numbered menu is available when Textual is absent.

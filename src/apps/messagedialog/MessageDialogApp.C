@@ -42,6 +42,11 @@ bool MessageDialogApp::OnInit()
     SetTopWindow(pass);
     pass->ShowModal();
     cout << pass->GetValue() << endl;
+  } else if (strncmp(type.c_str(), "confirm", 7) == 0) {
+    ewxMessageDialog * msg = new ewxMessageDialog(NULL, message,
+        caption.c_str(), wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION);
+    SetTopWindow(msg);
+    cout << (msg->ShowModal() == wxID_YES ? "yes" : "no") << endl;
   } else if (strncmp(type.c_str(), "prompt", 6) == 0) {
     ewxTextEntryDialog * prompt = new ewxTextEntryDialog(NULL,
         message, caption.c_str(), "", wxOK|wxCANCEL);

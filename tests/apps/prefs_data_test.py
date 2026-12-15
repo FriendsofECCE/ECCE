@@ -36,7 +36,7 @@ ECC = "ecce|Course server|https://ecce.example.edu|courseuser"
 SSH = "ssh|Cluster storage|sftp://me@hpc.example.edu/home/me/ecce"
 
 PLAIN = [
-    ("prefs data show", lambda a: a.startswith("rows=1;This installation|ecce|Set by your administrator;")),
+    ("prefs data show", lambda a: a.startswith("rows=1;This installation|ecce|Set by your administrator|off;")),
     ("prefs data password-button", lambda a: a == "disabled"),
     ("prefs data snap " + shot("data-empty"), lambda a: a == "saved"),
     ("prefs data snap " + shot("data_empty"), lambda a: a == "saved"),
@@ -54,7 +54,7 @@ PLAIN = [
      lambda a: a == "saved"),
     ("prefs data select Cluster_storage", lambda a: a == "disabled"),
     ("prefs data file", lambda a: a == ECC + ";" + SSH + ";"),
-    ("prefs data show", lambda a: a.startswith("rows=3;This installation|ecce|Set by your administrator;Course server|ecce|https://ecce.example.edu;Cluster storage|ssh|sftp://me@hpc.example.edu/home/me/ecce;")),
+    ("prefs data show", lambda a: a.startswith("rows=3;This installation|ecce|Set by your administrator|off;Course server|ecce|https://ecce.example.edu|off;Cluster storage|ssh|sftp://me@hpc.example.edu/home/me/ecce|off;")),
     ("prefs data snap " + shot("data-two"), lambda a: a == "saved"),
     # a duplicate name is refused and stores nothing
     ("prefs data add ecce Course_server https://other.example.edu " + shot("add-duplicate"),
@@ -65,7 +65,7 @@ PLAIN = [
     ("prefs data snap " + shot("data-after-remove"), lambda a: a == "saved"),
     # the installation's row cannot be removed
     ("prefs data remove This_installation", lambda a: a == "ok"),
-    ("prefs data show", lambda a: a.startswith("rows=2;This installation|ecce|Set by your administrator;Cluster storage|")),
+    ("prefs data show", lambda a: a.startswith("rows=2;This installation|ecce|Set by your administrator|off;Cluster storage|")),
 ]
 def run(display, steps, extra, label):
     work = tempfile.mkdtemp(prefix="ecce-prefsdata-")
