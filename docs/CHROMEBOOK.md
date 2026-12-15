@@ -75,15 +75,15 @@ should now start with `13`.
 
 ## 4. Install ECCE
 
-Download the two Debian packages of the newest release, `ecce-client_…_amd64.deb`
-and `ecce-server_…_amd64.deb`, from the
+Download the three Debian packages of the newest release, `ecce-common_…_amd64.deb`,
+`ecce-client_…_amd64.deb` and `ecce-server_…_amd64.deb`, from the
 [releases page](https://github.com/FriendsofECCE/ECCE/releases). Files
 downloaded in ChromeOS are in the Downloads folder; move them to
 **Linux files** in the Files app, so that the Terminal can see them. Then,
 in the Terminal:
 
 ```
-sudo apt install ./ecce-client_*_amd64.deb ./ecce-server_*_amd64.deb
+sudo apt install ./ecce-common_*_amd64.deb ./ecce-client_*_amd64.deb ./ecce-server_*_amd64.deb
 ```
 
 The `./` matters: it tells apt these are local files, and apt then installs
