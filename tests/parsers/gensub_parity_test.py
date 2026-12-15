@@ -57,6 +57,15 @@ DIVERGENCES = (
     # #1398: the marker has to start a line even when Vina's output was cut off
     # mid-line, or the importer loses the whole config block.
     ('B', b'echo ECCE-VINA-CONFIG >> ', b"printf '\\nECCE-VINA-CONFIG\\n' >> "),
+    # #1449: a stored node count of 0 gets a message saying what to change, not
+    # Perl's division error (matched in stderr too); stored launches of every
+    # stage carry such counts.
+    ('A', b'Illegal division by zero at gensub line 487.',
+          b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
+    ('B', b'Illegal division by zero at gensub line 487.',
+          b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
+    ('C', b'Illegal division by zero at gensub line 487.',
+          b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
 )
 
 
@@ -76,7 +85,12 @@ def diverged(case, want, applied):
                 raw = raw.replace(before, after)
                 applied.add(index)
         files[name] = [encoded(raw), mode]
-    return dict(want, files=files)
+    stderr = base64.b64decode(want['stderr'])
+    for index, (stage, before, after) in enumerate(DIVERGENCES):
+        if stage == case['stage'] and before in stderr:
+            stderr = stderr.replace(before, after)
+            applied.add(index)
+    return dict(want, files=files, stderr=encoded(stderr))
 
 
 def fixtures(directory, named=None):

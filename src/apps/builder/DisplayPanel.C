@@ -216,10 +216,11 @@ void DisplayPanel::build()
                             "and/or selection, e.g. \"Si Al\" or \"TM selection\".");
   p_polyCutoffs = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
                                  wxDefaultSize, wxTE_PROCESS_ENTER);
-  p_polyCutoffs->SetToolTip("Distance cut-off per centre element in Angstrom, "
-                            "e.g. \"Ti=2.6 Sr=3.0\". Used when a centre has no "
-                            "bonds, and always in a periodic cell. Empty: 1.25 x "
-                            "(covalent radius of the centre + that of O).");
+  p_polyCutoffs->SetToolTip(wxString::FromUTF8(
+      "Distance cut-off per centre element in Å, "
+      "e.g. \"Ti=2.6 Sr=3.0\". Used when a centre has no "
+      "bonds, and always in a periodic cell. Empty: 1.25 x "
+      "(covalent radius of the centre + that of O)."));
   for (wxTextCtrl *t : {p_polyCentres, p_polyCutoffs}) {
     t->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent&) { applyPolyhedra(); });
     // Only an edit applies on leaving the field: focus also leaves while
