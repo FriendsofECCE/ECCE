@@ -358,6 +358,13 @@ LaunchBatch::Plan LaunchBatch::plan(TaskJob *task, const Target& target)
     notes.push_back("no core count stored: using " + std::to_string(n) + ", the machine's default");
   }
   if (l.totalprocs == 0) { p.problem = "no core count stored"; return p; }
+  // A stored 0 is "unset" (an empty-created calculation); gensub divides by it.
+  if (l.nodes == 0) {
+    l.nodes = 1;
+    p.data.nodes = 1;
+    p.filled = true;
+    notes.push_back("no node count stored: using 1");
+  }
   if (prefs->isOptionSupported("Q") && l.queue.empty()) {
     p.problem = "no queue stored";
     return p;

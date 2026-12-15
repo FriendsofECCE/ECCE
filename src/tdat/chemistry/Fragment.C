@@ -2755,6 +2755,55 @@ bool Fragment::containsNubs()
 }
 
 
+int Fragment::numNubs()
+{
+  int n = 0;
+  for (size_t i = 0; i < p_atoms.size(); i++)
+    if (p_atoms[i]->atomicSymbol() == "Nub") n++;
+  return n;
+}
+
+
+string Fragment::openBondSites(int maxShown)
+{
+  vector<TAtm*> owners;
+  for (size_t i = 0; i < p_atoms.size(); i++) {
+    if (p_atoms[i]->atomicSymbol() != "Nub") continue;
+    TAtm *o = nubParent(p_atoms[i]);
+    if (o == 0) o = p_atoms[i];
+    if (std::find(owners.begin(), owners.end(), o) == owners.end())
+      owners.push_back(o);
+  }
+  string out;
+  for (size_t i = 0; i < owners.size() && (int)i < maxShown; i++) {
+    TAtm *a = owners[i];
+    string name;
+    if (a->getResidue() != 0) {
+      string r = STLUtil::trim(a->residueName());
+      name = r + " " + std::to_string(a->residueNumber());
+      // A water is named by its residue alone.
+      if (r != "HOH" && r != "WAT" && r != "H2O")
+        name += " " + STLUtil::trim(a->atomName());
+    } else {
+      name = a->atomicSymbol() + std::to_string(a->index() + 1);
+    }
+    out += (out.empty() ? "" : ", ") + name;
+  }
+  if ((int)owners.size() > maxShown)
+    out += ", and " + std::to_string(owners.size() - maxShown) + " more";
+  return out;
+}
+
+
+string Fragment::openBondsText(int maxShown)
+{
+  int n = numNubs();
+  if (n == 0) return "";
+  return std::to_string(n) + (n == 1 ? " open bond (on " : " open bonds (on ") +
+         openBondSites(maxShown) + ")";
+}
+
+
 // caller responsible for deleting the returned vector.
 vector<int> * Fragment::getNubsIndex()
 {

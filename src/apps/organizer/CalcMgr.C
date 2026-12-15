@@ -194,6 +194,7 @@ static std::vector<std::pair<std::string, std::string> > anotherCodeList();
 #include "ContextPanelFactory.H"
 #include "NoAccessContextPanel.H"
 #include "CalculationContextPanel.H"
+#include "PropertyContextPanel.H"
 #include "ProjectContextPanel.H"
 #include "util/JobProgress.H"
 #include "ProgressBox.H"
@@ -2449,6 +2450,22 @@ void CalcMgr::runTestCommand(const string& line)
           for (size_t i = 0; i < t.size(); i++) if (t[i] == '\n') t[i] = '|';
           outcome = "ok " + t;
         } else outcome = "ok other panel";
+      }
+    } else if (command == "panelkind") {
+      // "panelkind URL": select the node and tell which panel class shows.
+      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, false);
+      if (!node) node = findNode(EcceURL(calcName), true, true);
+      if (!node) {
+        outcome = "not in the tree";
+      } else {
+        p_treeCtrl->SelectItem(node->GetId());
+        for (int i = 0; i < 5; i++) wxYield();
+        outcome = "ok ";
+        if (dynamic_cast<CalculationContextPanel*>(p_contextPanel))
+          outcome += "CalculationContextPanel";
+        else if (dynamic_cast<PropertyContextPanel*>(p_contextPanel))
+          outcome += "PropertyContextPanel";
+        else outcome += "other";
       }
     } else if (command == "foldertable") {
       // "foldertable URL": select that folder, wait until its table is
@@ -6502,8 +6519,12 @@ bool CalcMgr::rerunForCommand(const vector<EcceURL>& urls, bool launch,
     const EcceURL copyUrl = copy->getUrl();
     string result = copy->getName();
     TaskJob *copyTask = dynamic_cast<TaskJob*>(copy->getResource());
-    if (copyTask && (cores > 0 || !wallStored.empty())) {
+    // A stored node count of 0 is "unset"; do not copy it into the rerun.
+    const bool zeroNodes = copyTask && copyTask->launchdata().nodes == 0 &&
+                           !copyTask->launchdata().machine.empty();
+    if (copyTask && (cores > 0 || !wallStored.empty() || zeroNodes)) {
       Launchdata l = copyTask->launchdata();
+      if (l.nodes == 0 && zeroNodes) l.nodes = 1;
       if (cores > 0) {
         l.totalprocs = cores;
         if (l.nodes > cores) l.nodes = cores;
@@ -8407,7 +8428,7 @@ struct ExampleSet {
   }
 };
 const char *const kExamplesTop = "Examples";
-const char *const kExampleSetVersion = "51";
+const char *const kExampleSetVersion = "52";
 
 string treeName(string s)
 {

@@ -61,7 +61,7 @@ jobs:
           #   for real.
           # libgtk-3-bin: provides broadwayd, which lets those dialogs run
           #   with no X server at all.
-          sudo apt-get install -y python3 python3-wxgtk4.0 libgtk-3-bin
+          sudo apt-get install -y python3 python3-wxgtk4.0 libgtk-3-bin xvfb
 
       - name: Parser / property pipeline suite
         run: tests/parsers/run_tests.py

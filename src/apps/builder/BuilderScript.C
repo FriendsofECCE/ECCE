@@ -1459,27 +1459,75 @@ void Builder::runBuilderScript(const std::string& file)
           fprintf(stderr, "BUILDER: addhydrogens h=0 added=0 nubs=0 in -\n");
           if (f0 == 0) outcome = "no structure";
         } else {
-          int nub = 0, h = 0;
-          string where;
-          for (int i = 0; i < (int)f->numAtoms(); i++) {
-            const string sym = f->atomRef(i)->atomicSymbol();
-            if (f->atomRef(i)->atomicNumber() == 1) { h++; continue; }
-            if (sym != "Nub") continue;
-            nub++;
-            //  Which residue each open bond is in: that is what says what
-            //  Add Hydrogens could not finish.
-            if (nub <= 12) {
-              const Residue *r = f->atomRef(i)->getResidue();
-              string nm = r ? r->name() : string("-");
-              while (!nm.empty() && nm.back() == ' ') nm.erase(nm.size() - 1);
-              while (!nm.empty() && nm.front() == ' ') nm.erase(nm.begin());
-              where += " " + nm + (r ? ":" +
-                  std::to_string(f->atomRef(i)->residueNumber()) : string());
-            }
-          }
+          int nub = f->numNubs(), h = 0;
+          for (int i = 0; i < (int)f->numAtoms(); i++)
+            if (f->atomRef(i)->atomicNumber() == 1) h++;
+          //  The same text the Calculation Editor gives for open bonds.
+          const string where = " " + f->openBondSites();
           fprintf(stderr, "BUILDER: addhydrogens h=%d added=%d nubs=%d in%s\n",
                   h, h - before, nub, nub ? where.c_str() : " -");
+          //  Each hydrogen must hang on exactly one heavy atom: a hydrogen
+          //  with no bond is drawn as a cross (#1419, #1443); S-H is 1.34 A.
+          int bad = 0;
+          string badAt;
+          for (int i = 0; i < (int)f->numAtoms(); i++) {
+            TAtm *a = f->atomRef(i);
+            if (a->atomicNumber() != 1) continue;
+            int n = 0;
+            double d = 0;
+            for (TBond *b : a->bondList()) {
+              TAtm *o = b->atom1() == a ? b->atom2() : b->atom1();
+              n++;
+              const double *p = a->coordinates(), *q = o->coordinates();
+              d = sqrt((p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) +
+                       (p[2]-q[2])*(p[2]-q[2]));
+            }
+            if (n != 1 || d > 1.4) {
+              if (bad++ < 8) {
+                const Residue *r = a->getResidue();
+                string nm = r ? r->name() : string("-");
+                badAt += " " + std::to_string(i + 1) + "(" + nm +
+                         ",bonds=" + std::to_string(n) + ")";
+              }
+            }
+          }
+          fprintf(stderr, "BUILDER: addhydrogens hbonds bad=%d of %d%s\n",
+                  bad, h, bad ? badAt.c_str() : " -");
+          //  The viewer draws from the fragment's bond cache, not the atoms'
+          //  bond lists: a hydrogen absent from it is drawn as a cross.
+          vector<char> drawn(f->numAtoms(), 0);
+          for (int32_t b = 0; b < f->getNumberOfBonds(); b++) {
+            drawn[f->getBondFrom(b)] = 1;
+            drawn[f->getBondTo(b)] = 1;
+          }
+          int cross = 0;
+          for (int i = 0; i < (int)f->numAtoms(); i++)
+            if (f->atomRef(i)->atomicNumber() == 1 && !drawn[i]) cross++;
+          //  Style of each hydrogen, of its bond and of its parent: a
+          //  hydrogen styled differently from its parent may not be drawn.
+          std::map<string, int> triples;
+          for (int i = 0; i < (int)f->numAtoms(); i++) {
+            TAtm *a = f->atomRef(i);
+            if (a->atomicNumber() != 1 || a->bondList().empty()) continue;
+            TBond *b = a->bondList()[0];
+            TAtm *o = b->atom1() == a ? b->atom2() : b->atom1();
+            auto nm = [](const DisplayStyle &d) {
+              return d.getName() + ":" + DisplayStyle::fromStyle(d.getStyle()) +
+                     (d.isDisplayed() ? "" : ":hidden");
+            };
+            triples["H=" + nm(a->displayStyle()) + " bond=" +
+                    nm(b->displayStyle()) + " parent=" +
+                    nm(o->displayStyle())]++;
+          }
+          for (auto &t : triples)
+            fprintf(stderr, "BUILDER: addhydrogens styles %s n=%d\n",
+                    t.first.c_str(), t.second);
+          fprintf(stderr, "BUILDER: addhydrogens drawn bonds=%d hydrogens_without=%d\n",
+                  (int)f->getNumberOfBonds(), cross);
         }
+      } else if (w[0] == "showh" && w.size() == 2) {
+        //  Show Hydrogen Atoms in the View menu.
+        getSG()->setShowHydrogens(w[1] == "on");
       } else if (w[0] == "element" && w.size() == 2) {
         //  The element chosen in the Build panel.
         EventDispatcher::getDispatcher().publish(Event("ElementChanged", w[1]));

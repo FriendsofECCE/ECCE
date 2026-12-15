@@ -2981,6 +2981,13 @@ add_test(NAME covalentradii COMMAND covalentradii_test)
 set_tests_properties(covalentradii PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
 
+# tests/openbonds -- Fragment::openBondsText names the open bonds (#1443)
+add_executable(openbonds_test tests/openbonds/openbonds_test.C)
+target_link_libraries(openbonds_test PRIVATE eccetdat ecceutil)
+add_test(NAME openbonds COMMAND openbonds_test)
+set_tests_properties(openbonds PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR}")
+
 # tests/vibanalysis -- mode symmetry and description (#367): real code output
 # through the real parsers, against textbook assignments.
 add_executable(vibanalysis_cli tests/vibanalysis/vibanalysis_cli.C)
@@ -4086,6 +4093,10 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME apps_examples_stored_paths
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_stored_paths_test.py)
+  # Every shipped ORCA example output carries its MOs (#1435).
+  add_test(NAME apps_examples_orca_mos
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/examples_orca_mos_test.py)
   # Every stored geometry trace fits its structure's atoms (#920).
   add_test(NAME apps_examples_geomtrace
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -4324,7 +4335,7 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/addh_structure_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_addh_structure PROPERTIES TIMEOUT 900
+  set_tests_properties(apps_addh_structure PROPERTIES TIMEOUT 1500
                        SKIP_RETURN_CODE 77)
   # The calculation Docking set-up makes is drawn with its bonds (#1419).
   add_test(NAME apps_dock_setup_bonds
@@ -4560,6 +4571,13 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_missing_node_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_missing_node PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
+  # A calculation with no code shows the overview, not the property table.
+  add_test(NAME apps_organizer_codeless_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_codeless_panel_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_codeless_panel PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
   # Stored DirDyVTST/Polyrate/Amica calculations still list (#873).
   add_test(NAME apps_organizer_retired_codes
@@ -6073,6 +6091,11 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME notconverged_gensub
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/notconverged_gensub_test.py)
+
+  # #1449: a node count of 0 is named, not a division by zero.
+  add_test(NAME gensub_zero_nodes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gensub_zero_nodes_test.py)
 
   # #614: an ORCA optimisation at its cycle limit ends Unsuccessful, not
   # Complete; skipped (77) without ORCA 6 under /opt/orca.

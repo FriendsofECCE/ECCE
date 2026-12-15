@@ -615,6 +615,8 @@ through the command-line tools in "Commands". You cannot click in the windows.
 | Machine Browser | Runs a few status queries on a registered machine over ECCE's login. | From the Organizer or Launcher |
 | Basis Set Tool (retired) | The old basis window; the editor's basis panel replaces it. | Only with `ECCE_FULL_BASIS_TOOL=1` (Preferences > Advanced, **Separate Basis Set Tool window**) |
 
+A calculation with no code (a structure holder for docking, an import: empty `ecce:application`) shows the same overview as any calculation, with the Builder button, and no longer the raw Namespace/Name/Value property table. That table (still shown for other resources) hides server properties that have no namespace.
+
 One program is the default (#1067): unless `ECCE_ONE_PROCESS=0` is in the
 environment of `ecce` (the old route, every window its own program), the Builder, the Calculation Editor, the
 Basis Set Tool, the MD editors, the Periodic Table, the Machine Browser and
@@ -1804,6 +1806,7 @@ collects no passwords, but names hosts and users, so the user reads it first.
   check `sacct -j <id> -o ReqMem` first.
 - **`ecce-launch on=<machine>`** on a calculation with no stored queue uses the
   machine's default queue; make sure that is not a short debug queue.
+- **A stored node count of 0** (unset; seen on a calculation created empty) is launched as 1 by `ecce-launch` and `ecce-rerun`, with a note; gensub itself refuses 0 with "Node count is 0: set Nodes to 1 or more" (#1449).
 - **Kebnekaise (HPC2N):** only the `batch` partition accepts jobs and the node
   type comes from `--constraint` (`zen4`: 2 x 128 cores; `skylake`: 28 cores).
   Use one ECCE machine entry per node type (queue **Request lines** can hold
@@ -2679,9 +2682,15 @@ not say the donors go unscored, because launch does add the polar hydrogens
 to the PDBQT it writes (`ecce-pdbqt`, unless `--no-add-hydrogens`); what the
 note says is that those are placed from the geometry alone and not kept, so
 adding them in the Builder is what lets you see and keep them.  When there
-are waters it gives the order to do it by hand (delete the solvent first,
-then Tools > Add Hydrogens), because Add Hydrogens with the waters still
-there leaves open bonds (#1443).
+are waters it advises deleting the solvent first, then Tools > Add Hydrogens.
+
+The Calculation Editor's "Not ready" line for a structure with open bonds
+(nubs) names them: `Not ready: 6 open bonds (on HOH 401, LYS 23 NZ, and 4
+more); add hydrogens or remove them in the Builder.` (residue name and number,
+plus the atom name except for water; element and index when there is no
+residue; five named at most). The same list ends the Builder script hook
+`addhydrogens` line (`BUILDER: addhydrogens h=H added=A nubs=N in <list>`);
+the Calculation Editor hooks print the line as `notready=`.
 
 ## Docking set-up: other copies of the ligand (#1444)
 

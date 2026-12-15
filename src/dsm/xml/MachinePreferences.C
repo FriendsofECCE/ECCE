@@ -745,6 +745,18 @@ MachinePreferences *MachinePreferences::ensureItemExists(string key)
         p_prefsElmts->push_back(prefs);
         p_prefsChgd = true;
     }
+    else if (prefs->p_machRgstn == NULL)
+    {
+        //  A preference entry may have been created while registration was
+        //  still absent from RefMachine's cache. After that cache is refreshed,
+        //  attach the now-registered machine to the existing preferences.
+        RefMachine *rgstn = RefMachine::refLookup(key);
+        if (rgstn != NULL)
+        {
+            prefs->p_machRgstn = rgstn;
+            prefs->p_machOptns = new MachineOptions(rgstn);
+        }
+    }
 
     return prefs;
 }

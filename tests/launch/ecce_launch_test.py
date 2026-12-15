@@ -343,6 +343,18 @@ def main():
         say(out)
         check("swap: note: cores 1" in out and stored_of(urls["swap"]).get("procs") == "3",
               "procs= replacing a stored value says so")
+        #  #1449: a stored node count of 0 is unset: launched with 1, and said so.
+        url, out = s.create("nonodes", "cp2k_es", deck, "cp2k.cp2kin", rundir,
+                            extra=("procs=2", "queue=normal", "nodes=0", "wall=0 1:0"))
+        if not check(url is not None, "calculation nonodes created"):
+            say(out)
+            return 1
+        rc, out, err = run("on=localhost", url)
+        say(out)
+        check("nonodes: note: no node count stored: using 1" in out,
+              "a stored node count of 0 is filled with 1 and says so")
+        check(stored_of(url).get("nodes") == "1",
+              "the node count is stored as 1 (%s)" % stored_of(url).get("nodes"))
         rc, out, err = run("procs=0", urls["swap"])
         check(rc == 64 and "procs= needs" in err, "procs=0 is a usage error (rc=%s)" % rc)
     finally:

@@ -285,6 +285,13 @@ class Fragment
       virtual void centerOfMass(double& x, double& y, double& z);
       void residueCenterOfMass(int idx, double& x, double& y, double& z);
       bool containsNubs(void);
+      int numNubs(void);
+      // Where the open bonds are, for the message that says why a structure
+      // cannot be used: "HOH 401, LYS 23 NZ, and 2 more" (one entry per atom
+      // that carries nubs, at most maxShown named), or "" with none.
+      string openBondSites(int maxShown = 5);
+      // "6 open bonds (on HOH 401, LYS 23 NZ, and 2 more)", or "".
+      string openBondsText(int maxShown = 5);
       vector<int> * getNubsIndex();
       void recenterFrag(int iop=0);
       void orientFrag();

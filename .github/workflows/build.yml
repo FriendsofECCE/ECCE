@@ -683,7 +683,11 @@ jobs:
         continue-on-error: true
         run: |
           cd build
-          ctest -R 'transport_process|transport_detached_env|transport_stream_read|session_host|command_env|ecceurl_drive|fragreaders|fragreaders_de|parsers' --output-on-failure --timeout 600 \
+          # Not parsers_*: they check the compute-side Python scripts byte for
+          # byte against the Perl originals, run those scripts by shebang
+          # and expect LF; Windows has neither Perl nor a compute role (#868).
+          # Linux runs them.
+          ctest -R 'transport_process|transport_detached_env|transport_stream_read|session_host|command_env|ecceurl_drive|fragreaders|fragreaders_de' --output-on-failure --timeout 600 \
             | tee ../ctest.log
           exit "${PIPESTATUS[0]}"
 

@@ -1,4 +1,5 @@
 ! B3LYP D3BJ ma-def2-SVP TightSCF 
+%output Print[P_MOs] 1 end
 %pal nprocs 1 end
 %maxcore 1500
 * xyz -1 1
