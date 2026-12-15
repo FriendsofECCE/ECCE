@@ -4273,6 +4273,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_dock_setup_open PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # Docking set-up: a second docking in the same project (hook docksetup, #1450).
+  add_test(NAME apps_dock_setup_name
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/dock_setup_name_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_dock_setup_name PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Add Hydrogens finishes a crystal structure, leaving no open bonds (#1443).
   add_test(NAME apps_addh_structure
            COMMAND ${PYTHON3_EXECUTABLE}

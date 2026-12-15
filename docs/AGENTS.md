@@ -1276,6 +1276,18 @@ opens the Builder with the ligand selected (the Builder selects the stored Ligan
 <ligand-url> [name]` answers `ok url=... ligandatoms=... summary=...`. Code:
 `DockSetup` (tdat), `DockSetupCalc` (dsm); test `dock_setup`.
 
+**A second docking in one project (#1450).** The Name box offers the first free
+name in the folder (`docking`, then `docking-2`, `docking-3`, ... as the stored
+structures are numbered), and a name already used by anything in the folder
+disables Create and is named on the summary line: `DockSetupCalc::create`
+refuses such a name, and before 9.7 it did so after the dialog had closed,
+leaving the structures Open File... had stored and no calculation. If a Create
+still fails, the reason now comes in a message box, the Organizer tree is
+refreshed, and the structures are kept (they are the split receptor and ligand,
+and the next try needs them). Script: `docksetup name <text>` types a name and
+answers like `docksetup info` (`... ok=<0|1> ratoms=<N> name=<text>`; `info`
+reports `name=` too). Test `apps_dock_setup_name`.
+
 **PDBx/mmCIF (#1415).** `.cif` carries two formats. `Fragment::restoreCIF` picks
 by content, not by extension: `MmcifIO::isMmcif` (an `_atom_site.` loop) sends a
 PDBx/mmCIF through `MmcifIO::toPdb` and `restorePDB`, anything else to `CifIO`.
@@ -1310,7 +1322,8 @@ while the dialog is up (the dialog is
 modal; these lines still run): `ECCE_TEST_ORGANIZER` commands `docksetup show <folder-url>`,
 `docksetup file <path>` (the next pick, via `ECCE_TEST_LOCAL_FILE`), `docksetup open
 receptor|ligand`, `docksetup split yes|no` (the question), `docksetup info` ->
-`receptor=<name> ligand=<name> items=<N> ok=<0|1>` (ok = Create enabled); end it with
+`receptor=<name> ligand=<name> items=<N> ok=<0|1> ratoms=<N> name=<text>` (ok =
+Create enabled); end it with
 `answer cancel`. Cancel removes again every structure Open File... stored, so a
 run that ends in `answer cancel` leaves the project as it found it (#1416), and
 `items` does not grow when the same file is opened twice: a file already opened

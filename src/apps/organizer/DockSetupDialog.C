@@ -49,6 +49,17 @@ static wxBitmap thumbnailOf(const std::string& url)
   return bmp;
 }
 
+//  create() takes no name that is already in the folder, so the second docking
+//  in a project must not be offered the one the dialog proposes (#1450).  Same
+//  -2, -3 ... scheme as the structures this dialog stores.
+static std::string freeName(const EcceURL& folder, const std::string& base)
+{
+  std::string name = base;
+  for (int n = 2; EDSIFactory::getResource(folder.getChild(name)); n++)
+    name = base + "-" + std::to_string(n);
+  return name;
+}
+
 DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
                                  const std::string& preselect)
   : wxDialog(parent, wxID_ANY, _("Docking set-up")), p_folder(folder)
@@ -86,7 +97,9 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
   lrow->Add(lopen, 0, wxLEFT, 5);
   grid->Add(lrow);
   grid->Add(new wxStaticText(this, wxID_ANY, _("Name")), 0, wxALIGN_CENTER_VERTICAL);
-  p_name = new wxTextCtrl(this, wxID_ANY, "docking");
+  p_name = new wxTextCtrl(this, wxID_ANY,
+                          wxString::FromUTF8(freeName(folder, "docking").c_str()));
+  p_name->SetName("dock-name");
   grid->Add(p_name, 1, wxEXPAND);
   top->Add(grid, 0, wxALL, 10);
   p_summary = new wxStaticText(this, wxID_ANY, "");
@@ -100,6 +113,7 @@ DockSetupDialog::DockSetupDialog(wxWindow *parent, const EcceURL& folder,
   SetSizerAndFit(top);
   p_receptor->Bind(wxEVT_COMBOBOX, &DockSetupDialog::OnChange, this);
   p_ligand->Bind(wxEVT_COMBOBOX, &DockSetupDialog::OnChange, this);
+  p_name->Bind(wxEVT_TEXT, &DockSetupDialog::OnName, this);
   ropen->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openFile(true); });
   lopen->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { openFile(false); });
   refresh();
@@ -470,7 +484,8 @@ std::string DockSetupDialog::info() const
          " ligand=" + (l > 0 && l <= n ? p_items[l - 1].name : std::string("-")) +
          " items=" + std::to_string(p_items.size()) +
          " ok=" + (FindWindow(wxID_OK)->IsEnabled() ? "1" : "0") +
-         " ratoms=" + ratoms;
+         " ratoms=" + ratoms +
+         " name=" + calcName();
 }
 
 std::string DockSetupDialog::receptorUrl() const
@@ -488,7 +503,14 @@ std::string DockSetupDialog::ligandUrl() const
 
 std::string DockSetupDialog::calcName() const { return p_name->GetValue().ToStdString(); }
 
+void DockSetupDialog::testSetName(const std::string& n)
+{
+  p_name->SetValue(wxString::FromUTF8(n.c_str()));
+  showName();
+}
+
 void DockSetupDialog::OnChange(wxCommandEvent&) { refresh(); }
+void DockSetupDialog::OnName(wxCommandEvent&) { showName(); }
 
 void DockSetupDialog::refresh()
 {
@@ -511,12 +533,33 @@ void DockSetupDialog::refresh()
     summary += "\n" + n->second;
     last = n->second;
   }
+  //  Kept, because refresh() reads both structures and typing in the Name box
+  //  must not do that once per keystroke.
+  p_baseSummary = summary;
+  p_pickersOk = r && l && receptorUrl() != ligandUrl();
+  showName();
+}
+
+//  A name already in the folder would be refused by create() after the dialog
+//  had closed, leaving the structures it stored and no calculation (#1450):
+//  it is said here instead, while it can still be changed.
+void DockSetupDialog::showName()
+{
+  std::string summary = p_baseSummary;
+  const std::string name = calcName();
+  const bool taken = !name.empty() &&
+                     EDSIFactory::getResource(p_folder.getChild(name)) != 0;
+  if (name.empty())
+    summary += "\nGive the calculation a name.";
+  else if (taken)
+    summary += "\nThis project already has " + name +
+               ": give the calculation another name.";
   p_summary->SetLabel(wxString::FromUTF8(summary.c_str()));
   // Wrap, or a long pair of names pushes the ligand's atom count and net
   // charge past the edge -- and that is what says the split took the right
   // molecule.  Grow only: the dialog must not resize under the pointer.
   p_summary->Wrap(p_summary->GetParent()->GetClientSize().x - 20);
-  FindWindow(wxID_OK)->Enable(r && l && receptorUrl() != ligandUrl());
+  FindWindow(wxID_OK)->Enable(p_pickersOk && !name.empty() && !taken);
   Layout();
   const wxSize best = GetBestSize(), now = GetSize();
   if (best.y > now.y) SetSize(wxSize(now.x, best.y));

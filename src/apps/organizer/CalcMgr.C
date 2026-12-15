@@ -1026,6 +1026,9 @@ void CalcMgr::runTestCommand(const string& line)
       } else if (sub == "split") {
         p_dockDlg->testSplitAnswer(arg);
         outcome = "split answer " + arg;
+      } else if (sub == "name") {
+        p_dockDlg->testSetName(arg);
+        outcome = p_dockDlg->info();
       } else if (sub == "copies") {
         p_dockDlg->testCopiesAnswer(arg);
         outcome = "copies answer " + arg;
@@ -5933,7 +5936,21 @@ void CalcMgr::runDockSetup(WxResourceTreeItemData *parent, const string& presele
   DockSetupCalc::Made m = DockSetupCalc::create(dlg.folder(), dlg.calcName(),
                                                 dlg.receptorUrl(), dlg.ligandUrl());
   if (!m.ok) {
-    setMessage("Docking set-up: " + m.why, WxFeedback::INFO);
+    //  The dialog has closed, so a status-bar line goes unseen while the
+    //  structures Open File... stored sit in the project with no calculation
+    //  beside them (#1450).  They are kept -- they are the split receptor and
+    //  ligand, and the next try needs them -- so the tree is refreshed too.
+    setMessage("Docking set-up: " + m.why, WxFeedback::ERROR);
+    //  A modal box would block the test hook, as elsewhere in this file.
+    if (!getenv("ECCE_TEST_ORGANIZER")) {
+      ewxMessageDialog box(this,
+                           ("No docking calculation was created: " + m.why +
+                            ".\n\nAny structures opened in the set-up dialog "
+                            "were kept in the project.").c_str(),
+                           "Docking set-up", wxOK | wxICON_EXCLAMATION);
+      box.ShowModal();
+    }
+    if (dlg.storedAnything()) p_treeCtrl->refresh(parent);
     return;
   }
   p_treeCtrl->refresh(parent);
