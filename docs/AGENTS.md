@@ -1819,6 +1819,11 @@ collects no passwords, but names hosts and users, so the user reads it first.
   `#SBATCH --constraint=zen4`). `--mem-per-cpu=2500M` works on Zen4. Software is
   listed at https://docs.hpc2n.umu.se/software/apps/ and by `module spider`.
   Allocations are a rolling 30-day window.
+- **This project's own calculations** (examples, course labs, manual figures;
+  ORCA, Gaussian and other QM or MD runs) go to Kebnekaise under the course
+  allocation `hpc2ncourses2026-002`, launched through ECCE
+  (`ecce-launch on=Kebnekaise ...`), not to local workstations. Local machines
+  are for builds and the test suites.
 - **Local Slurm on a Linux workstation** (single node, `select/cons_tres` with
   `CR_Core_Memory`, a `DefMemPerCPU`, cgroup enforcement) makes ECCE queue and
   limit jobs properly. Slurm does not support macOS: use `localhost` with no
