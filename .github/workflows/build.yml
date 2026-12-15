@@ -277,12 +277,13 @@ jobs:
           command -v cpio >/dev/null || dnf install -y cpio
           tests/packaging/no-build-paths.sh "$GITHUB_WORKSPACE" build-cmake/*.rpm
 
-      - name: ecce-qm in the client rpm
+      - name: ecce-qm in the client and common rpms
         run: |
           w=$PWD
           d=$(mktemp -d)
           ls -l "$w"/build-cmake/*.rpm
           (cd "$d" && rpm2cpio "$w"/build-cmake/ecce-client-*.x86_64.rpm | cpio -idm 2>/dev/null)
+          (cd "$d" && rpm2cpio "$w"/build-cmake/ecce-common-*.x86_64.rpm | cpio -idm 2>/dev/null)
           q=$(find "$d" -path '*/bin/ecce-qm' ! -path '*/usr/bin/*')  # not the PATH wrapper (#794)
           test -n "$q"
           ls -l "$q"
@@ -343,12 +344,13 @@ jobs:
           command -v cpio >/dev/null || dnf install -y cpio
           tests/packaging/no-build-paths.sh "$GITHUB_WORKSPACE" build-cmake/*.rpm
 
-      - name: ecce-qm in the client rpm
+      - name: ecce-qm in the client and common rpms
         run: |
           w=$PWD
           d=$(mktemp -d)
           ls -l "$w"/build-cmake/*.rpm
           (cd "$d" && rpm2cpio "$w"/build-cmake/ecce-client-*.x86_64.rpm | cpio -idm 2>/dev/null)
+          (cd "$d" && rpm2cpio "$w"/build-cmake/ecce-common-*.x86_64.rpm | cpio -idm 2>/dev/null)
           q=$(find "$d" -path '*/bin/ecce-qm' ! -path '*/usr/bin/*')  # not the PATH wrapper (#794)
           test -n "$q"
           ls -l "$q"
