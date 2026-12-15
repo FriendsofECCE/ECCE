@@ -119,6 +119,11 @@ def main():
         # Second docking in the same project.
         step("docksetup show file://%s" % project)
         time.sleep(5)   # the dialog lists the project first
+        #  A new dialog object holds no answers: without these the Open
+        #  File... handler puts up the protein-and-ligand question and waits
+        #  there for an answer no one sends.
+        step("docksetup split yes")
+        step("docksetup copies no")
         step("docksetup file " + pdb)
         step("docksetup open receptor", lambda: split("-2"))
         step("docksetup info")
