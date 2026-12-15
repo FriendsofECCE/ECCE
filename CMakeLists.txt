@@ -1147,10 +1147,6 @@ install(FILES ${CMAKE_BINARY_DIR}/siteconfig-local/DataServers
               ${CMAKE_BINARY_DIR}/siteconfig-local/site_runtime
         DESTINATION siteconfig
         COMPONENT client)
-if(EXISTS ${CMAKE_SOURCE_DIR}/siteconfig/RemoteServer)
-  install(DIRECTORY ${CMAKE_SOURCE_DIR}/siteconfig/RemoteServer
-          DESTINATION siteconfig COMPONENT client)
-endif()
 
 # ecce-gateway-{start,stop,status,reap}: start and stop the session's
 # broker and keep the broker files: ECCE's own for a local session (#990,
