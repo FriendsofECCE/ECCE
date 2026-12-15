@@ -160,7 +160,8 @@ def main():
           "the second docking is offered a free name, with Create enabled (#1450)",
           second or log)
     # Typing the used name must disable Create; a free one re-enables it.
-    taken = [l for l in re.findall(r"docksetup name: (.*)", log)]
+    #  The hook echoes the argument too: "docksetup name docking: ...".
+    taken = re.findall(r"docksetup name \S+: (.*)", log)
     check(len(taken) > 1 and "name=docking " in taken[0] + " " and "ok=0" in taken[0],
           "typing the name of an existing calculation disables Create (#1450)",
           "\n".join(taken) or log)
