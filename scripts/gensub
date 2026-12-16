@@ -88,8 +88,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), 'parsers'))
-from xtb_parse import number as parsed_number, options
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+try:    # code packs (#475): a pack's parsers/ come before the install's; absent when packs are off
+    from ecce_codefiles import extend_sys_path
+    extend_sys_path('parsers')
+except ImportError:
+    pass
+from xtb_parse import number as parsed_number, options
 from ecce_cshtosh import snippet
 
 WS = ' \t\r\n\f\v'

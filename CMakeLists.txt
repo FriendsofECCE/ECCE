@@ -221,6 +221,10 @@ function(ecce_library name)
   endif()
 endfunction()
 
+# Codes as packs (#475): the search path for code files and the ecce-pack tests.
+# OFF builds and behaves exactly as before; the packs tests exist only when ON.
+option(ECCE_CODE_PACKS "Code packs: look for a code's files in user and system pack folders before the install (#475)" OFF)
+
 # --- src/util -> libecceutil.a ---
 ecce_library(ecceutil
   src/util/chemutil
@@ -233,6 +237,9 @@ ecce_library(ecceutil
   src/util/units
 )
 target_compile_definitions(ecceutil PRIVATE ECCE_VERSION=\"${ECCE_VERSION_RAW}\")
+if(ECCE_CODE_PACKS)
+  target_compile_definitions(ecceutil PRIVATE ECCE_CODE_PACKS=1)
+endif()
 # A build that is not exactly the release tag names its commit in About, so
 # a tester can tell which build they have.
 set(ECCE_BUILD_COMMIT "")
@@ -1469,6 +1476,17 @@ endif()
 # form field.
 if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/processmachine)
   install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/processmachine
+          DESTINATION scripts
+          COMPONENT client)
+endif()
+
+# Code packs (#475): the CLI and the Python lookup it shares with gensub; shipped
+# only with the option, so a flag-OFF package is unchanged.
+if(ECCE_CODE_PACKS)
+  install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-pack
+          DESTINATION bin
+          COMPONENT client)
+  install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_codefiles.py
           DESTINATION scripts
           COMPONENT client)
 endif()
@@ -6655,6 +6673,29 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gensub_parity_test.py)
   set_tests_properties(gensub_parity PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+
+  # Code packs (#475), only in the flag-ON build. Label packs-pending: waits
+  # for a later stage of #475 and is expected to fail until then.
+  if(ECCE_CODE_PACKS)
+    add_test(NAME packs_cli
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/ecce_pack_cli_test.py)
+    add_test(NAME packs_g09
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/g09_pack_test.py)
+    add_test(NAME packs_gensub_staging
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gensub_staging_test.py)
+    set_tests_properties(packs_cli packs_g09 packs_gensub_staging PROPERTIES TIMEOUT 600 LABELS packs)
+    if(NOT WIN32)
+      add_test(NAME apps_packs_offered
+               COMMAND ${PYTHON3_EXECUTABLE}
+                       ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/packs_offered_test.py
+               WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+      set_tests_properties(apps_packs_offered PROPERTIES TIMEOUT 600
+                           SKIP_RETURN_CODE 77 LABELS "packs;packs-pending")
+    endif()
+  endif()
 
   # RunMgmt::checkOnMachine output-stat snippet against original Perl stat (#868).
   add_test(NAME runmgmt_stat

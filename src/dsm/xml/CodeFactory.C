@@ -3,6 +3,7 @@
 using namespace xercesc;
 
 #include <fstream>
+#include <set>
 #include <iostream>
 #include <sstream>
   using std::cout;
@@ -61,18 +62,19 @@ vector<const JCode*> *CodeFactory::getCodes()
 {
   vector<const JCode*> *ret = new vector<const JCode*>();
 
-  string tmp = Ecce::ecceDataPath();
-  SDirectory capdir((tmp+"/client/cap").c_str());
-
-  vector<SFile> capFiles;
-  capdir.get_files(capFiles,false);
-
-  string name;
-  for (int idx=0; idx<capFiles.size(); idx++) {
-    if (capFiles[idx].extension() == "edml") {
-      name = capFiles[idx].pathtail();
-      const JCode* jcode = CodeFactory::lookup( name.c_str() );
-      ret->push_back( jcode );
+  // One entry per code name: a pack's cap file shadows the built-in one.
+  std::set<string> seen;
+  for (const string& dir : Ecce::codePartDirs(Ecce::CodeCap)) {
+    SDirectory capdir(dir.c_str());
+    vector<SFile> capFiles;
+    capdir.get_files(capFiles,false);
+    for (size_t idx=0; idx<capFiles.size(); idx++) {
+      if (capFiles[idx].extension() == "edml") {
+        string name = capFiles[idx].pathtail();
+        if (!seen.insert(name).second) continue;
+        const JCode* jcode = CodeFactory::lookup( name.c_str() );
+        ret->push_back( jcode );
+      }
     }
   }
 
@@ -211,9 +213,11 @@ bool CodeFactory::isRegistered(const string& codeName)
   if (!loaded) {
     loaded = true;
     string dir = string(Ecce::ecceDataPath()) + "/client/config/";
-    for (const char* f : { "ResourceDescriptor.xml",
-                           "ResourceDescriptorRxn.xml" }) {
-      std::ifstream in((dir + f).c_str());
+    std::vector<string> files = { dir + "ResourceDescriptor.xml",
+                                  dir + "ResourceDescriptorRxn.xml" };
+    for (const string& f : Ecce::codeFragments()) files.push_back(f);
+    for (const string& f : files) {
+      std::ifstream in(f.c_str());
       std::ostringstream buf;
       buf << in.rdbuf();
       text += buf.str();

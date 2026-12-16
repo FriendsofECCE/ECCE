@@ -780,6 +780,77 @@ vector<string> ResourceDescriptor::getMdUnits()
 }
 
 
+// Value of an attribute as a std::string ("" when absent).
+static string attributeOf(DOMElement* element, const char* name)
+{
+  XMLCh* key = XMLString::transcode(name);
+  char* value = XMLString::transcode(element->getAttribute(key));
+  string ret(value);
+  delete [] key;
+  XMLString::release(&value);
+  return ret;
+}
+
+// Adds the <ResourceType> blocks of installed code packs (#475) to the
+// descriptor, and lists each in the <Contains> of every resource its
+// <ContainedByResource> names, so a block alone is enough. A block whose
+// name is already there is ignored, and a fragment that cannot be parsed
+// is skipped: a bad pack must not stop ECCE from starting.
+static void mergeCodeFragments(DOMDocument* doc)
+{
+  DOMElement* root = doc->getDocumentElement();
+  for (const string& file : Ecce::codeFragments()) {
+    DOMDocument* fragment = 0;
+    try {
+      BasicDOMParser parser;
+      fragment = parser.parse(SFile(file));
+    } catch (...) {
+      cerr << "ResourceDescriptor: cannot read the pack fragment " << file << endl;
+      continue;
+    }
+    if (fragment == 0) continue;
+    XMLCh* typeTag = XMLString::transcode("ResourceType");
+    DOMNodeList* blocks = fragment->getElementsByTagName(typeTag);
+    for (XMLSize_t i = 0; i < blocks->getLength(); i++) {
+      DOMElement* block = (DOMElement*) blocks->item(i);
+      string name = attributeOf(block, "name");
+      DOMNodeList* have = doc->getElementsByTagName(typeTag);
+      bool known = false;
+      for (XMLSize_t k = 0; k < have->getLength() && !known; k++)
+        known = attributeOf((DOMElement*) have->item(k), "name") == name;
+      if (known) continue;
+      root->appendChild(doc->importNode(block, true));
+
+      XMLCh* byTag = XMLString::transcode("ContainedByResource");
+      DOMNodeList* parents = block->getElementsByTagName(byTag);
+      delete [] byTag;
+      for (XMLSize_t k = 0; k < parents->getLength(); k++) {
+        string parent = attributeOf((DOMElement*) parents->item(k), "name");
+        DOMNodeList* all = doc->getElementsByTagName(typeTag);
+        for (XMLSize_t m = 0; m < all->getLength(); m++) {
+          DOMElement* holder = (DOMElement*) all->item(m);
+          if (attributeOf(holder, "name") != parent) continue;
+          XMLCh* containsTag = XMLString::transcode("Contains");
+          DOMNodeList* lists = holder->getElementsByTagName(containsTag);
+          delete [] containsTag;
+          if (lists->getLength() == 0) break;
+          XMLCh* entryTag = XMLString::transcode("ContainsResource");
+          XMLCh* nameKey = XMLString::transcode("name");
+          XMLCh* nameValue = XMLString::transcode(name.c_str());
+          DOMElement* entry = doc->createElement(entryTag);
+          entry->setAttribute(nameKey, nameValue);
+          lists->item(0)->appendChild(entry);
+          delete [] entryTag;
+          delete [] nameKey;
+          delete [] nameValue;
+          break;
+        }
+      }
+    }
+    delete [] typeTag;
+  }
+}
+
 /**
  * Parse resource descriptor file.
  * 
@@ -798,6 +869,7 @@ void ResourceDescriptor::parseResourceDescriptorFile()
 
   BasicDOMParser parser;
   p_doc = parser.parse(SFile(file));
+  mergeCodeFragments(p_doc);
 }
 
 

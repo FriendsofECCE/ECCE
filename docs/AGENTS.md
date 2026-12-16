@@ -2041,6 +2041,35 @@ before starting ECCE and the commands:
 All commands below must run with the same two variables as the ECCE they talk
 to. Other variables: the `ENVIRONMENT.md` file next to this one.
 
+## Code packs: `ecce-pack` (preview, build option `ECCE_CODE_PACKS`)
+
+Only in a build configured with `-DECCE_CODE_PACKS=ON` (default OFF; with OFF
+every code is built in and nothing below applies). A pack is a zip with
+`manifest.json` holding the files of one code (format and layout:
+`docs/claude/codereg/code-pack-manifest-format-475.md`). Search order for a
+code's files: user, then system, then built in.
+
+    ecce-pack [--json] [--verbose] [--system] install ZIP|NAME
+    ecce-pack update NAME | remove NAME | list | verify [NAME] | paths [--code NAME]
+
+`--json` prints one object (`result`, `code`, `pack`, `version`, `location`,
+`message`; `list` adds `packs`, `paths` adds `files` with the layer of each
+file). Exit codes: 0 ok, 1 usage, 2 network or not in the index, 3 SHA-256
+mismatch, 4 bad zip, manifest or layout, 5 needs a newer ECCE, 6 permission,
+7 conflict, 8 not installed. `install --system` writes for all users (needs
+rights). Nothing is written when a check fails; `remove` deletes only that
+pack's folder and never a calculation.
+
+A pack may hold only ECCE scripts (python3/sh/bash/perl shebang, under `parsers/` or
+`codereg/`) as executables; a native binary is refused (4). Scripts of your own that
+need a code's files use `scripts/ecce_codefiles.py` (`code_file('parsers', 'ai.gauss09')`).
+
+Environment: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
+`ECCE_PACK_DIRS` (user and system folders, `:`-separated; tests use a
+temporary one), `ECCE_PACK_NO_NETWORK=1` (any download is exit 2). Log:
+`~/.ECCE/logs/packs.log`. Tests: `ctest -L packs`; failing ones labelled
+`packs-pending` wait for later stages of #475.
+
 ## Commands
 
 The `ecce-launch`, `ecce-terminate`, `ecce-reconnect`, `ecce-fetch`,

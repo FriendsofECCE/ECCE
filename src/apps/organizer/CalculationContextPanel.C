@@ -525,8 +525,8 @@ void CalculationContextPanel::updateProgress()
     p_progressBox->setSearch(JobProgress::searchOf(calc->runtype().name()));
   if (TaskJob *task = dynamic_cast<TaskJob*>(p_itemData->getResource()))
     if (task->application())
-      p_progressBox->setDescriptor(string(Ecce::ecceDataControllersPath()) + "/" +
-                                   task->application()->parseDescriptor());
+      p_progressBox->setDescriptor(Ecce::codeFile(Ecce::CodeParsers,
+                                   task->application()->parseDescriptor()));
   const bool resized = p_progressBox->set(text, received, finished,
                                           state == ResourceDescriptor::STATE_COMPLETED,
                                           lost ? lastHeard : 0,

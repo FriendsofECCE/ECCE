@@ -2067,8 +2067,8 @@ bool Launch::generateJobMonitoringFiles(void)
   }
 
   // .desc file
-  string sourceDescName = Ecce::ecceDataControllersPath();
-  sourceDescName += "/" + jcode->parseDescriptor();
+  // Staged from wherever the code's parser files are: a pack's, if installed.
+  string sourceDescName = Ecce::codeFile(Ecce::CodeParsers, jcode->parseDescriptor());
 
   string targetDescName = p_cache->directory;
   targetDescName += "/" + jcode->parseDescriptor();
