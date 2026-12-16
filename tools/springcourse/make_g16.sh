@@ -142,9 +142,13 @@ case $STEP in
       calced "$NEW" butadiene-s-cis "runtype GeoVib" "guiw ES.Theory.DFT.Dispersion Grimme D3(BJ)" "${NBOSET[@]}"; ecce-rename "$NEW" butadiene-s-cis
     fi ;;
   ts-freq|irc)
-    TSU=$(calc_url "$E1/ts-qst3"); TPL=$(calc_url "$E1/butadiene-s-trans")
+    # The latest rerun of a calculation, if any (ecce-rerun names copies _r2, _r3, ...).
+    TSU=$(calc_url "$(ls -d "$E1"/ts-qst3 "$E1"/ts-qst3_r* 2>/dev/null | sort -V | tail -1)")
+    TPL=$(calc_url "$(ls -d "$E1"/butadiene-s-trans "$E1"/butadiene-s-trans_r* 2>/dev/null | sort -V | tail -1)")
     [ -n "$TSU" ] && [ -n "$TPL" ] || die "no ts-qst3 or butadiene-s-trans"
-    NEW=$(ecce-series "$TPL" "$E1" "$TSU" | tee -a "$WORK/made.log" | url_of); [ -n "$NEW" ] || die "no $STEP calculation"
+    # From an .xyz named as the new calculation: a calculation URL would name it after the TS calculation.
+    python3 "$HERE/structures.py" --last-geometry "${TSU#file://}" "$WORK/ts-$STEP.xyz" || die "no TS geometry"
+    NEW=$(ecce-series "$TPL" "$E1" "$WORK/ts-$STEP.xyz" | tee -a "$WORK/made.log" | url_of); [ -n "$NEW" ] || die "no $STEP calculation"
     if [ $STEP = ts-freq ]; then
       calced "$NEW" ts-freq "runtype Vibration"; ecce-rename "$NEW" ts-freq
     else

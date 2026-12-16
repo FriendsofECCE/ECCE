@@ -60,25 +60,80 @@ def phenol_water():
     return atoms
 
 
-def scan_rows(calc):
-    """[(dihedral, energy)] from the ORCA relaxed-scan table of the output."""
+def output_text(calc):
     out = os.path.join(calc, "Outputs")
-    files = [f for f in os.listdir(out) if f.endswith((".orcaout", ".out"))]
-    text = open(os.path.join(out, files[0]), errors="replace").read()
+    files = [f for f in os.listdir(out) if f.endswith((".orcaout", ".g16out", ".out"))]
+    if not files:
+        raise SystemExit("no ORCA or Gaussian output in %s" % out)
+    return open(os.path.join(out, files[0]), errors="replace").read()
+
+
+def nums(text):
+    """Fixed-width Fortran fields may touch: 180.00000-179.32876."""
+    return [float(x) for x in re.findall(r"-?\d+\.\d+", text)]
+
+
+def scan_rows(calc):
+    """[(dihedral, energy)] from the relaxed-scan table of an ORCA or Gaussian output."""
+    text = output_text(calc)
     k = text.rfind("The Calculated Surface using the 'Actual Energy'")
+    if k >= 0:
+        rows = []
+        for l in text[k:].splitlines()[1:]:
+            f = l.split()
+            if len(f) == 2:
+                rows.append((float(f[0]), float(f[1])))
+            elif rows:
+                break
+        return rows
+    k = text.rfind("Summary of Optimized Potential Surface Scan")
     if k < 0:
         raise SystemExit("no scan table")
-    rows = []
+    table = {}
     for l in text[k:].splitlines()[1:]:
         f = l.split()
-        if len(f) == 2:
-            rows.append((float(f[0]), float(f[1])))
-        elif rows:
+        if not f or l.startswith(" -") or "GradGrad" in l:
             break
-    return rows
+        if f[0] == "Eigenvalues":
+            table.setdefault("E", []).extend(nums(l.split("--", 1)[1]))
+        elif f[0][0] in "RAD" and f[0][1:].isdigit():
+            table.setdefault(f[0], []).extend(nums(l.split(None, 1)[1]))
+    # The scanned dihedral is the D row that moves most from point to point.
+    ds = [v for n, v in table.items() if n.startswith("D") and len(v) > 2]
+    if "E" not in table or not ds:
+        raise SystemExit("unreadable scan summary")
+    d = max(ds, key=lambda v: min(abs(v[i + 1] - v[i]) for i in range(len(v) - 1)))
+    return list(zip(d, table["E"]))
+
+
+def last_geometry(calc, xyz):
+    """The last geometry of an ORCA or Gaussian output, written as .xyz."""
+    text = output_text(calc)
+    k = text.rfind("CARTESIAN COORDINATES (ANGSTROEM)")
+    atoms = []
+    if k >= 0:
+        for l in text[k:].splitlines()[2:]:
+            f = l.split()
+            if len(f) != 4:
+                break
+            atoms.append((f[0], float(f[1]), float(f[2]), float(f[3])))
+    else:
+        k = max(text.rfind("Input orientation:"), text.rfind("Standard orientation:"))
+        if k < 0:
+            raise SystemExit("no geometry in the output")
+        el = "X H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar".split()
+        for l in text[k:].splitlines()[5:]:
+            f = l.split()
+            if len(f) != 6:
+                break
+            atoms.append((el[int(f[1])], float(f[3]), float(f[4]), float(f[5])))
+    write(xyz, atoms)
 
 
 def main(a):
+    if a[0] == "--last-geometry":
+        last_geometry(a[1], a[2])
+        return
     if a[0] == "--scan-row":
         rows = scan_rows(a[1])
         if a[2] == "scan-max":

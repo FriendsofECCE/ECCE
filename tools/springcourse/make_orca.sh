@@ -157,7 +157,9 @@ case $STEP in
   irc)
     TSU=$(calc_url "$E1/ts-neb")
     TPL=$(calc_url "$E1/butadiene-s-trans")
-    NEW=$(ecce-series "$TPL" "$E1" "$TSU" | tee -a "$WORK/made.log" | url_of); [ -n "$NEW" ] || die "no IRC calculation"
+    # From an .xyz named as the new calculation: a calculation URL would name it ts-neb, which exists.
+    python3 "$HERE/structures.py" --last-geometry "${TSU#file://}" "$WORK/ts-irc.xyz" || die "no TS geometry"
+    NEW=$(ecce-series "$TPL" "$E1" "$WORK/ts-irc.xyz" | tee -a "$WORK/made.log" | url_of); [ -n "$NEW" ] || die "no IRC calculation"
     calced "$NEW" ts-irc "runtype IRC" "wait 3000" ready "details runtype" "wait 6000" "guiw ES.Runtype.IRC.MaximumStepsValue 20" "guiw ES.Runtype.IRC.Direction Both" "wait 1500" "$(shot irc-runtype-details)" "close-details"
     ecce-rename "$NEW" ts-irc ;;
   *) die "unknown step $STEP" ;;
