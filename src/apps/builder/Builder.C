@@ -3088,7 +3088,8 @@ bool Builder::execute(Command *cmd, bool batch)
 
    //////////////////cout << "EXECUTE: " << *cmd << endl;
    try {
-      int startNumAtoms = -1;
+      int startNumAtoms = getSG() && getSG()->getFragment()
+                        ? getSG()->getFragment()->numAtoms() : -1;
       //  Atoms already outside a zoomed-in view are the user's choice; only
       //  atoms a command puts outside call for a re-fit (#409, #977).
       const bool wasOutside = !batch && atomsOutsideView();
@@ -3138,6 +3139,11 @@ bool Builder::execute(Command *cmd, bool batch)
             if ((isAutoCenter() && rebuilt) ||
                   (startNumAtoms == 0 && getSG()->getFragment()->numAtoms() > 0)) {
                center();
+               if (startNumAtoms == 0 && getSG()->getFragment()->numAtoms() == 1) {
+                  // A single atom defines the whole scene bound, so leave room
+                  // around it until the molecule has more than one atom.
+                  p_viewer->zoomCamera(-8.0f);
+               }
             } else if (didit && !wasOutside && atomsOutsideView()) {
                center();
             }
