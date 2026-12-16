@@ -137,7 +137,9 @@ fi
 
 # ---- second pass ---------------------------------------------------------
 # The scan calculation's URL and the rows to use come from its finished output.
-scan_url() { ecce-mkdir --json -p "$E1/butadiene-scan" 2>/dev/null | sed -n 's/.*"url": *"\([^"]*\)".*/\1/p' | head -1; }
+# A local-data calculation's URL is its path (ecce-mkdir -p refuses an existing calculation).
+calc_url() { [ -f "$1/.ecce-meta" ] && echo "file://$1"; }
+scan_url() { calc_url "$E1/butadiene-scan"; }
 case $STEP in
   scan-max|s-cis)
     SU=$(scan_url); [ -n "$SU" ] || die "no $E1/butadiene-scan"
@@ -153,8 +155,8 @@ case $STEP in
       calced "$NEW" butadiene-s-cis "runtype GeoVib" "details runtype" "wait 6000" "guiw ES.Runtype.ORCA.UseNBO 1" "wait 1500" "close-details"; ecce-rename "$NEW" butadiene-s-cis
     fi ;;
   irc)
-    TSU=$(ecce-mkdir --json -p "$E1/ts-neb" 2>/dev/null | sed -n 's/.*"url": *"\([^"]*\)".*/\1/p' | head -1)
-    TPL=$(ecce-mkdir --json -p "$E1/butadiene-s-trans" 2>/dev/null | sed -n 's/.*"url": *"\([^"]*\)".*/\1/p' | head -1)
+    TSU=$(calc_url "$E1/ts-neb")
+    TPL=$(calc_url "$E1/butadiene-s-trans")
     NEW=$(ecce-series "$TPL" "$E1" "$TSU" | tee -a "$WORK/made.log" | url_of); [ -n "$NEW" ] || die "no IRC calculation"
     calced "$NEW" ts-irc "runtype IRC" "wait 3000" ready "details runtype" "wait 6000" "guiw ES.Runtype.IRC.MaximumStepsValue 20" "guiw ES.Runtype.IRC.Direction Both" "wait 1500" "$(shot irc-runtype-details)" "close-details"
     ecce-rename "$NEW" ts-irc ;;
