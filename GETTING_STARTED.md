@@ -80,7 +80,7 @@ sudo apt install ./ecce-client_<version>_amd64.deb ./ecce-server_<version>_amd64
 
 ### Installing from the apt repository instead
 
-Released packages for Debian 13 and Ubuntu 24.04 can be installed without
+Released packages for Debian 13 and Ubuntu 26.04 can be installed without
 building: see "Install with apt" in README.md (repository
 `FriendsofECCE/apt`, key fingerprint `B9B40271567E5725AF99E3A17A53973904214C3E`).
 

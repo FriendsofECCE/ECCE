@@ -2,7 +2,7 @@
 
 **Platforms.** Linux (Debian 13; Ubuntu 26.04, RHEL/Rocky 9 and Fedora 45 packages are built on those systems but not tested). Windows 10 and 11. macOS, Apple silicon and Intel: experimental.
 
-**Install with apt.** Debian 13 can now install and update ECCE from the project's signed apt repository instead of downloading each `.deb`; see GETTING_STARTED.md, "Install with apt". The Ubuntu packages are now built on Ubuntu 26.04; the repository's Ubuntu 24.04 suite stays at 9.6.1.
+**Install with apt.** Debian 13 and Ubuntu 26.04 can now install and update ECCE from the project's signed apt repository instead of downloading each `.deb`; see GETTING_STARTED.md, "Install with apt". The Ubuntu packages are now built on Ubuntu 26.04 (apt suite `resolute`); the Ubuntu 24.04 suite (`noble`) stays at 9.6.1.
 
 Three things make up most of this release: docking a molecule of your own into a protein now has a starting point and says what the structure needs before the job runs; ECCE no longer needs Perl anywhere on the client or the data server; and the Builder reads the structure formats people actually have (SDF/MOL, MOL2, PDBQT, PDBx/mmCIF, and whatever Open Babel reads).
 
