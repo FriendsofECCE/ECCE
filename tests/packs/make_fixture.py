@@ -43,8 +43,11 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+MODES = {}      # pack-relative path -> unix mode of the tree file, filled by collect()
+
+
 def collect(code):
-    """{pack-relative path: bytes} for a code's real files."""
+    """{pack-relative path: bytes} for a code's real files (modes go to MODES)."""
     spec = CODES[code]
     files = {}
     for part, patterns in spec['globs'].items():
@@ -55,6 +58,7 @@ def collect(code):
             for hit in hits:
                 if hit.is_file():
                     files['%s/%s' % (part, hit.name)] = hit.read_bytes()
+                    MODES['%s/%s' % (part, hit.name)] = hit.stat().st_mode & 0o777
     app = spec['fragment']
     text = (REPO / 'data/client/config/disabled-codes-archive.txt').read_text(encoding='latin-1')
     match = re.search(r'^  <!-- %s electronic structure.*?</ResourceType>\n' % re.escape(app),
@@ -81,7 +85,10 @@ def write_zip(path, members, manifest_obj=None, raw_manifest=None):
         elif manifest_obj is not None:
             z.writestr('manifest.json', json.dumps(manifest_obj, indent=1, sort_keys=True))
         for name, data in members.items():
-            z.writestr(name, data)
+            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = (MODES.get(name, 0o644) & 0o777) << 16
+            z.writestr(info, data)
     return Path(path)
 
 
@@ -126,6 +133,23 @@ def build_all(out, code='G09'):
     absolute = dict(files)
     absolute['/tmp/ecce-pack-absolute.txt'] = b'outside\n'
     put('absolute_path', members=absolute, manifest_obj=manifest(code, files=absolute))
+
+    # Executables that are not ECCE scripts.
+    elf = dict(files)
+    elf['parsers/helper-binary'] = b'\x7fELF\x02\x01\x01' + b'\0' * 64
+    MODES['parsers/helper-binary'] = 0o755
+    put('elf_binary', members=elf, manifest_obj=manifest(code, files=elf))
+    badshebang = dict(files)
+    badshebang['parsers/run-me'] = b'#!/usr/bin/ruby\nputs 1\n'
+    MODES['parsers/run-me'] = 0o755
+    put('bad_shebang', members=badshebang, manifest_obj=manifest(code, files=badshebang))
+    outside = dict(files)
+    outside['pixmaps/tool.sh'] = b'#!/bin/sh\necho hi\n'
+    MODES['pixmaps/tool.sh'] = 0o755
+    put('script_outside_scripts', members=outside, manifest_obj=manifest(code, files=outside))
+    nulscript = dict(files)
+    nulscript['codereg/blob.dat'] = b'data\0data'
+    put('binary_in_codereg', members=nulscript, manifest_obj=manifest(code, files=nulscript))
 
     # A different pack that claims the same code.
     put('duplicate_code', members=files,

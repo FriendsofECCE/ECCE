@@ -1480,6 +1480,17 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/processmachine)
           COMPONENT client)
 endif()
 
+# Code packs (#475): the CLI and the Python lookup it shares with gensub; shipped
+# only with the option, so a flag-OFF package is unchanged.
+if(ECCE_CODE_PACKS)
+  install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-pack
+          DESTINATION bin
+          COMPONENT client)
+  install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_codefiles.py
+          DESTINATION scripts
+          COMPONENT client)
+endif()
+
 # ecce-check-props (#719): lists stored properties whose value count differs
 # from their rows x columns.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-check-props
@@ -6672,7 +6683,10 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_g09
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/g09_pack_test.py)
-    set_tests_properties(packs_cli packs_g09 PROPERTIES TIMEOUT 600 LABELS packs)
+    add_test(NAME packs_gensub_staging
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gensub_staging_test.py)
+    set_tests_properties(packs_cli packs_g09 packs_gensub_staging PROPERTIES TIMEOUT 600 LABELS packs)
     if(NOT WIN32)
       add_test(NAME apps_packs_offered
                COMMAND ${PYTHON3_EXECUTABLE}

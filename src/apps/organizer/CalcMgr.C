@@ -15712,7 +15712,7 @@ void CalcMgr::backfillProgress(const EcceURL & url)
 
   string desc = calc->application()->parseDescriptor();
   if (desc.empty()) return;
-  if (desc[0] != '/') desc = string(Ecce::ecceDataControllersPath()) + "/" + desc;
+  if (desc[0] != '/') desc = Ecce::codeFile(Ecce::CodeParsers, desc);
   const string monitor = string(Ecce::ecceHome()) + "/scripts/eccejobmonitor";
 
   //  What the job monitor of a live job reads: the parse file, and the

@@ -20,6 +20,10 @@ import urllib.parse
 import urllib.request
 import zipfile
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'scripts'))
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from ecce_codefiles import ecce_home, layer_dirs      # noqa: E402
+
 OK, USAGE, NETWORK, CHECKSUM, LAYOUT, INCOMPATIBLE, PERMISSION, CONFLICT, NOT_INSTALLED = range(9)
 
 # Pack part -> folder in the built-in tree under ECCE_HOME.
@@ -59,12 +63,6 @@ class Context:
             pass    # a log that cannot be written must not fail an install
 
 
-def ecce_home():
-    if os.environ.get('ECCE_HOME'):
-        return os.environ['ECCE_HOME']
-    return os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-
-
 def ecce_version():
     path = os.path.join(ecce_home(), 'data', 'client', 'config', 'Version')
     try:
@@ -83,22 +81,6 @@ def version_key(text):
     while len(nums) > 1 and nums[-1] == 0:
         nums.pop()
     return tuple(nums)
-
-
-def layer_dirs():
-    """(user, system) pack folders; ECCE_PACK_DIRS replaces both."""
-    override = os.environ.get('ECCE_PACK_DIRS')
-    if override:
-        parts = [p for p in override.split(os.pathsep) if p]
-        return parts[0], (parts[1] if len(parts) > 1 else None)
-    if sys.platform == 'win32':
-        return (os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'ECCE', 'packs'),
-                os.path.join(os.environ.get('ProgramData', 'C:\\ProgramData'), 'ECCE', 'packs'))
-    if sys.platform == 'darwin':
-        return (os.path.expanduser('~/Library/Application Support/ECCE/packs'),
-                '/Library/Application Support/ECCE/packs')
-    data = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
-    return os.path.join(data, 'ecce', 'packs'), '/opt/ecce/packs'
 
 
 def layers():
@@ -131,6 +113,33 @@ def read_manifest(handle_or_path):
             raise PackError(LAYOUT, 'manifest.json: every file needs a path and a SHA-256')
         check_member_name(entry['path'])
     return obj
+
+
+SCRIPT_RE = re.compile(rb'^#!\s*(?:/usr/bin/env\s+(?:-S\s+)?)?(?:\S*/)?(python3|sh|bash|perl)(?:\s|$)')
+NATIVE_MAGIC = (b'\x7fELF', b'MZ', b'\xfe\xed\xfa\xce', b'\xfe\xed\xfa\xcf', b'\xce\xfa\xed\xfe',
+                b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe')
+
+
+def member_mode(path, data, unix_mode):
+    """0o755 for an ECCE script, else 0o644; raises 4 for anything executable that is not.
+
+    An ECCE script is a text file under parsers/ or codereg/ whose first line
+    is a python3, sh, bash or perl shebang. Native binaries (ELF, Mach-O, PE)
+    are refused wherever they are, and so is any binary in those two folders.
+    A data file that merely carries the exec bit loses it.
+    """
+    if data.startswith(NATIVE_MAGIC):
+        raise PackError(LAYOUT, '%s is a native executable; packs hold only ECCE scripts' % path)
+    scripts_here = path.split('/')[0] in ('parsers', 'codereg')
+    if b'\0' in data and scripts_here:
+        raise PackError(LAYOUT, '%s is a binary file in a scripts folder' % path)
+    if not unix_mode & 0o111:
+        return 0o644
+    if data.startswith(b'#!'):
+        if scripts_here and SCRIPT_RE.match(data.split(b'\n', 1)[0]):
+            return 0o755
+        raise PackError(LAYOUT, '%s is executable but not an ECCE script (python3/sh/perl, under parsers/ or codereg/)' % path)
+    return 0o644
 
 
 def check_member_name(name):
@@ -237,7 +246,7 @@ def open_zip(data_or_path):
 
 
 def check_pack(ctx, archive):
-    """Validate a zip completely before anything is written; returns (manifest, {path: bytes})."""
+    """Validate a zip completely before anything is written; returns (manifest, {path: bytes}, {path: mode})."""
     names = archive.namelist()
     if 'manifest.json' not in names:
         raise PackError(LAYOUT, 'the zip has no manifest.json')
@@ -259,7 +268,7 @@ def check_pack(ctx, archive):
         raise PackError(LAYOUT, 'listed in the manifest but not in the zip: %s' % name, pack)
     for name in sorted(members - set(listed)):
         raise PackError(LAYOUT, 'in the zip but not in the manifest: %s' % name, pack)
-    contents = {}
+    contents, modes = {}, {}
     for name in sorted(listed):
         try:
             data = archive.read(name)
@@ -268,8 +277,9 @@ def check_pack(ctx, archive):
         if sha256_bytes(data) != listed[name].lower():
             raise PackError(CHECKSUM, 'SHA-256 of %s differs from the manifest' % name, pack)
         contents[name] = data
+        modes[name] = member_mode(name, data, (archive.getinfo(name).external_attr >> 16) & 0o777)
     ctx.log('verify', '%s %s: %d files, manifest and checksums ok' % (pack, manifest['version'], len(contents)))
-    return manifest, contents
+    return manifest, contents, modes
 
 
 def writable_error(err, path):
@@ -283,7 +293,7 @@ def do_install(ctx, source, system=False, allow_downgrade=False, require_newer=F
             raise PackError(NETWORK, 'no such file: %s' % source)
         zip_source, _ = from_index(ctx, source)
     with open_zip(zip_source) as archive:
-        manifest, contents = check_pack(ctx, archive)
+        manifest, contents, modes = check_pack(ctx, archive)
     name, version = manifest['name'], manifest['version']
 
     target = layer_dirs()[1 if system else 0]
@@ -319,6 +329,7 @@ def do_install(ctx, source, system=False, allow_downgrade=False, require_newer=F
                 os.makedirs(os.path.dirname(full), exist_ok=True)
                 with open(full, 'wb') as handle:
                     handle.write(data)
+                os.chmod(full, modes[path])
             with open(os.path.join(tmp, 'manifest.json'), 'wb') as handle:
                 handle.write(json.dumps(manifest, indent=1, sort_keys=True).encode('utf-8') + b'\n')
         except PermissionError as err:

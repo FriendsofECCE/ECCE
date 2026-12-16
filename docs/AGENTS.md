@@ -2060,6 +2060,10 @@ mismatch, 4 bad zip, manifest or layout, 5 needs a newer ECCE, 6 permission,
 rights). Nothing is written when a check fails; `remove` deletes only that
 pack's folder and never a calculation.
 
+A pack may hold only ECCE scripts (python3/sh/bash/perl shebang, under `parsers/` or
+`codereg/`) as executables; a native binary is refused (4). Scripts of your own that
+need a code's files use `scripts/ecce_codefiles.py` (`code_file('parsers', 'ai.gauss09')`).
+
 Environment: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
 `ECCE_PACK_DIRS` (user and system folders, `:`-separated; tests use a
 temporary one), `ECCE_PACK_NO_NETWORK=1` (any download is exit 2). Log:

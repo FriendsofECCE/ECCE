@@ -19,7 +19,8 @@ check = Checker()
 
 BAD = [  # fixture -> expected exit code
     ('truncated', 4), ('no_manifest', 4), ('bad_manifest', 4), ('missing_file', 4),
-    ('traversal', 4), ('absolute_path', 4), ('wrong_sha', 3), ('newer_ecce', 5),
+    ('traversal', 4), ('absolute_path', 4), ('elf_binary', 4), ('bad_shebang', 4),
+    ('script_outside_scripts', 4), ('binary_in_codereg', 4), ('wrong_sha', 3), ('newer_ecce', 5),
 ]
 
 
@@ -49,6 +50,13 @@ def main():
            for p in folder.rglob('*') if p.is_file() and p.name != 'manifest.json'}
     check(got == want, 'installed files are byte-identical to the tree files')
     check(not [p for p in sb.user.iterdir() if p.name != 'G09'], 'no temp folder left behind')
+    modes = {rel: (folder / rel).stat().st_mode & 0o777 for rel in want}
+    def expect_exec(r):     # an executable tree script stays one; an exec bit on data is dropped
+        return bool(make_fixture.MODES.get(r, 0) & 0o111) and want[r].startswith(b'#!') \
+            and r.startswith(('parsers/', 'codereg/'))
+    check(all(bool(modes[r] & 0o111) == expect_exec(r) for r in want),
+          'file modes: tree scripts stay executable, exec bits on data files are dropped')
+    check(any(expect_exec(r) for r in want), 'the G09 pack has executable scripts to test that with')
 
     rc, obj, out = sb.run('verify', 'G09')
     check(rc == 0, 'verify of an intact pack (0)', out)

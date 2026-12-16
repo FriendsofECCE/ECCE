@@ -633,11 +633,39 @@ static string builtinCodeDir(Ecce::CodePart part)
   }
 }
 
+#ifdef ECCE_CODE_PACKS
+// Scripts of a pack import sibling modules of the install (templates.py,
+// ai_common.py, ...), and ai.* / std2* run by name: children of this process
+// get the pack folders on PYTHONPATH and, for generators, on PATH.
+static std::vector<string> packRootsWithEnvironment()
+{
+  std::vector<string> roots = packRoots();
+  const char* sep =
+#ifdef _WIN32
+      ";";
+#else
+      ":";
+#endif
+  string python;
+  for (const string& root : roots)
+    for (const char* part : { "parsers", "codereg" })
+      python += root + "/" + part + sep;
+  if (!python.empty()) {
+    for (const char* part : { "scripts/parsers", "scripts/codereg" })
+      python += string(Ecce::ecceHome()) + "/" + part + sep;
+    const char* old = getenv("PYTHONPATH");
+    if (old && *old) python += old; else python.erase(python.size() - 1);
+    setenv("PYTHONPATH", python.c_str(), 1);
+  }
+  return roots;
+}
+#endif
+
 std::vector<string> Ecce::codePartDirs(CodePart part)
 {
   std::vector<string> dirs;
 #ifdef ECCE_CODE_PACKS
-  static const std::vector<string> roots = packRoots();
+  static const std::vector<string> roots = packRootsWithEnvironment();
   for (const string& root : roots) {
     std::error_code ec;
     string dir = root + "/" + codePartName(part);
@@ -653,7 +681,8 @@ string Ecce::codeFile(CodePart part, const string& name)
   std::vector<string> dirs = codePartDirs(part);
   for (size_t i = 0; i + 1 < dirs.size(); i++) {   // the last is the built-in one
     string path = dirs[i] + "/" + name;
-    if (access(path.c_str(), F_OK) == 0) return path;
+    std::error_code ec;
+    if (std::filesystem::exists(path, ec)) return path;
   }
   return dirs.back() + "/" + name;
 }

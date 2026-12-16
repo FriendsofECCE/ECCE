@@ -394,17 +394,21 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
   // The basis translators (std2<code>) are run by name; only the ecce-<app>
   // wrappers of the GUI put them on PATH.
   {
-    const string dir = Ecce::ecceDataControllersPath();
-    const char *old = getenv("PATH");
-    const string path = old ? old : "";
+    // The install's folder, and the folders of installed packs before it.
+    std::vector<string> dirs = Ecce::codePartDirs(Ecce::CodeParsers);
+    for (size_t i = dirs.size(); i-- > 0; ) {
+      const string dir = dirs[i];
+      const char *old = getenv("PATH");
+      const string path = old ? old : "";
 #ifdef _WIN32
-    const string sep = ";";   // a ':' would glue dir onto the first entry
+      const string sep = ";";   // a ':' would glue dir onto the first entry
 #else
-    const string sep = ":";
+      const string sep = ":";
 #endif
-    if (!dir.empty() &&
-        (sep + path + sep).find(sep + dir + sep) == string::npos)
-      setenv("PATH", (dir + (path.empty() ? "" : sep) + path).c_str(), 1);
+      if (!dir.empty() &&
+          (sep + path + sep).find(sep + dir + sep) == string::npos)
+        setenv("PATH", (dir + (path.empty() ? "" : sep) + path).c_str(), 1);
+    }
   }
   Result r;
   string &message = r.message;
@@ -500,7 +504,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
       timer.lap("write .param");
       bool haveTemplate = false;
       if (!templateFile.empty()) {
-        string tp = string(Ecce::ecceDataControllersPath()) + "/" + templateFile;
+        string tp = Ecce::codeFile(Ecce::CodeParsers, templateFile);
         haveTemplate = SFile(tp).exists() && copyTemplate(tp, origInput);
       }
       if (!haveTemplate) {
@@ -511,7 +515,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
       } else if (parser == "")
         message = "Input files could not be generated--input parser not found";
       else {
-        string parserPath = string(Ecce::ecceDataControllersPath()) + "/" + parser;
+        string parserPath = Ecce::codeFile(Ecce::CodeParsers, parser);
         if (!SFile(parserPath).exists())
           message = "Input files could not be generated--parser file " +
                     parserPath + " not found";

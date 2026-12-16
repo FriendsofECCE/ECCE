@@ -362,7 +362,6 @@ string JCode::parseScript(const string& pKey) const
 
   string ret = "";      //empty if not known
 
-  string path = Ecce::ecceDataControllersPath();
   string tmp;
   get_string("ParseSpecification", tmp);
   EE_RT_ASSERT(!tmp.empty(), EE_WARNING, "No parse descriptor file specified");
@@ -370,7 +369,7 @@ string JCode::parseScript(const string& pKey) const
   // If we haven't loaded the file for this code, do it now
   string code = this->name();
   if (loaded.find(code) == string::npos) {
-    path += "/" + tmp;
+    string path = Ecce::codeFile(Ecce::CodeParsers, tmp);
     ifstream is(path.c_str());
     if (is) {
       string line, key, value;

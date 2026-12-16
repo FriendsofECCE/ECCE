@@ -29,6 +29,19 @@ types the pack provides; every file in the zip except `manifest.json` must be
 listed and every listed file must be present. No executables beyond ECCE's own
 scripts, and never a vendor binary.
 
+**Executables.** File modes in the zip are kept: an executable file under
+`parsers/` or `codereg/` whose first line is a `python3`, `sh`, `bash` or `perl`
+shebang (an "ECCE script") stays 0755; an exec bit on any other text file is
+dropped. Refused with 4: a native binary (ELF, Mach-O, PE) anywhere, a NUL-holding
+binary in `parsers/` or `codereg/`, and an executable with any other shebang or
+outside those two folders.
+
+**Job side.** gensub puts a pack's `parsers/` on `sys.path` ahead of the install's;
+`Launch` stages the parse descriptor from the layered lookup; the C++ process
+puts pack `parsers/` and `codereg/` on `PYTHONPATH` (so a pack's scripts still
+import the install's `templates.py`, `ai_common.py`) and pack `parsers/` on `PATH`.
+`scripts/ecce_codefiles.py` is the Python twin of `Ecce::codeFile`.
+
 **Search path** (first hit wins): user > system > built in. `ECCE_PACK_DIRS`
 replaces the first two layers, `os.pathsep`-separated: first entry is the
 user layer, second the system layer. Defaults: Linux `~/.local/share/ecce/packs`
