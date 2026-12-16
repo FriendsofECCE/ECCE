@@ -1,0 +1,55 @@
+---
+type: map
+title: "Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)"
+area: codereg
+section: "Code packs"
+paths: ["scripts/ecce-pack", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md"]
+issues: [475]
+---
+Preview format: free to change until it is announced (#475, 2026-10-23).
+Everything is behind CMake `ECCE_CODE_PACKS` (default OFF).
+
+**Zip layout** (also the installed folder `<packdir>/<name>/`). The parts
+mirror the built-in tree, so one lookup can try a pack and then the install:
+
+| pack part | built-in location under `$ECCE_HOME` |
+|-----------|--------------------------------------|
+| `cap/` | `data/client/cap/` |
+| `codereg/` | `scripts/codereg/` |
+| `parsers/` | `scripts/parsers/` (what gensub stages to the compute host) |
+| `pixmaps/` | `data/client/pixmaps/` |
+| `verify/` | `data/client/config/verify/` |
+| `config/<name>.xml` | none: a `<ResourceDescriptor>` fragment holding the code's `<ResourceType>` blocks |
+
+**`manifest.json`** at the zip root:
+`{"format":1, "name":"G09", "version":"1.0.0", "min_ecce":"9.7.0",
+"codes":["Gaussian-09"], "files":[{"path":"cap/Gaussian-09.edml","sha256":"..."}]}`.
+`name` is the folder name (`[A-Za-z0-9._-]+`); `codes` are the application
+types the pack provides; every file in the zip except `manifest.json` must be
+listed and every listed file must be present. No executables beyond ECCE's own
+scripts, and never a vendor binary.
+
+**Search path** (first hit wins): user > system > built in. `ECCE_PACK_DIRS`
+replaces the first two layers, `os.pathsep`-separated: first entry is the
+user layer, second the system layer. Defaults: Linux `~/.local/share/ecce/packs`
+and `/opt/ecce/packs`. A pack file shadows the built-in file of the same part
+and name; files the pack lacks still come from the built-in layer.
+
+**Install rules.** Unpack to `<packdir>/.tmp-*`, verify, then rename to
+`<packdir>/<name>`; a failure removes the temp dir and writes nothing else.
+Same name and a newer or equal version replaces; an older version is refused
+(7) unless `--allow-downgrade`. A different pack naming a code that an
+installed pack already provides is refused (7). A pack naming a built-in code
+is allowed: it takes precedence.
+
+**Exit codes** (`--json` prints one object: `result`, `code`, `pack`,
+`version`, `location`, `message`; `list` adds `packs`, `paths` adds `files`):
+0 ok, 1 usage, 2 network or no such pack in the index, 3 SHA-256 mismatch
+(zip against the index, or a file against the manifest), 4 unreadable or
+truncated zip, no or bad manifest, bad layout (traversal, absolute path,
+missing or unlisted file), 5 needs a newer ECCE, 6 permission, 7 conflict,
+8 not installed.
+
+Hooks: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
+`ECCE_PACK_DIRS`, `ECCE_PACK_NO_NETWORK=1`; log `~/.ECCE/logs/packs.log`.
+Test fixtures: `tests/packs/make_fixture.py`.

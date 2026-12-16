@@ -415,7 +415,7 @@ def run(case, script, work, perl=False):
     before = snapshot(work)
     env = dict(os.environ)
     for name in list(env):
-        if name.startswith(('ECCE_', 'GENSUB_')):
+        if name.startswith(('ECCE_', 'GENSUB_')) and not name.startswith('ECCE_PACK'):
             del env[name]
     env.update(HOME=str(work/'user'),ECCE_HOME='home',ECCE_REALUSERHOME='user',LC_ALL='C',
                PATH=str(work/'bin')+os.pathsep+os.environ['PATH'])

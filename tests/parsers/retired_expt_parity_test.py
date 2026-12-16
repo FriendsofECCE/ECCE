@@ -21,7 +21,8 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / 'scripts/parsers'
+# The pack tests (tests/packs) point this at a folder where a pack supplies a code's files.
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 PERL_DIR = HERE / 'perl'
 GOLDEN = HERE / 'expected/retired-expt-bytes.json'
 
