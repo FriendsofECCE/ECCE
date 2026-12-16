@@ -38,6 +38,9 @@ using std::ostrstream;
 #include <unistd.h>
 #endif
 #include <stdlib.h>              // getenv
+#include <algorithm>
+#include <filesystem>
+#include <system_error>
 #include <fstream>
 #ifdef _WIN32
 #include <windows.h>
@@ -552,6 +555,125 @@ string Ecce::siteConfigDirs(const string& machine)
 string Ecce::userRegistrationDir()
 {
   return siteConfigLayers()[0].dir;
+}
+
+#ifdef ECCE_CODE_PACKS
+// Installed pack folders, user layer before system layer (ecce-pack's layout:
+// <layer>/<name>/manifest.json).
+static std::vector<string> packRoots()
+{
+  namespace fs = std::filesystem;
+  std::vector<string> layers;
+#ifdef _WIN32
+  const char sep = ';';
+#else
+  const char sep = ':';
+#endif
+  if (const char* env = getenv("ECCE_PACK_DIRS")) {
+    string rest(env);
+    size_t at;
+    while (!rest.empty() && layers.size() < 2) {
+      at = rest.find(sep);
+      string one = rest.substr(0, at);
+      if (!one.empty()) layers.push_back(one);
+      rest = at == string::npos ? string() : rest.substr(at + 1);
+    }
+  } else {
+    const char* home = getenv("HOME");
+#if defined(_WIN32)
+    const char* local = getenv("LOCALAPPDATA");
+    const char* common = getenv("ProgramData");
+    if (local) layers.push_back(string(local) + "/ECCE/packs");
+    layers.push_back(string(common ? common : "C:/ProgramData") + "/ECCE/packs");
+#elif defined(__APPLE__)
+    if (home) layers.push_back(string(home) + "/Library/Application Support/ECCE/packs");
+    layers.push_back("/Library/Application Support/ECCE/packs");
+#else
+    const char* xdg = getenv("XDG_DATA_HOME");
+    if (xdg && *xdg) layers.push_back(string(xdg) + "/ecce/packs");
+    else if (home) layers.push_back(string(home) + "/.local/share/ecce/packs");
+    layers.push_back("/opt/ecce/packs");
+#endif
+  }
+  std::vector<string> roots;
+  for (const string& layer : layers) {
+    std::error_code ec;
+    std::vector<string> found;
+    for (fs::directory_iterator it(layer, ec), end; !ec && it != end; it.increment(ec)) {
+      string name = it->path().filename().string();
+      if (name[0] != '.' && fs::is_regular_file(it->path() / "manifest.json", ec))
+        found.push_back(it->path().string());
+    }
+    std::sort(found.begin(), found.end());
+    roots.insert(roots.end(), found.begin(), found.end());
+  }
+  return roots;
+}
+#endif
+
+static const char* codePartName(Ecce::CodePart part)
+{
+  switch (part) {
+    case Ecce::CodeCap:     return "cap";
+    case Ecce::CodeCodereg: return "codereg";
+    case Ecce::CodeParsers: return "parsers";
+    case Ecce::CodePixmaps: return "pixmaps";
+    default:                return "verify";
+  }
+}
+
+static string builtinCodeDir(Ecce::CodePart part)
+{
+  switch (part) {
+    case Ecce::CodeCap:     return string(Ecce::ecceDataPath()) + "/client/cap";
+    case Ecce::CodeCodereg: return string(Ecce::ecceHome()) + "/scripts/codereg";
+    case Ecce::CodeParsers: return string(Ecce::ecceHome()) + "/scripts/parsers";
+    case Ecce::CodePixmaps: return string(Ecce::ecceDataPath()) + "/client/pixmaps";
+    default:                return string(Ecce::ecceDataPath()) + "/client/config/verify";
+  }
+}
+
+std::vector<string> Ecce::codePartDirs(CodePart part)
+{
+  std::vector<string> dirs;
+#ifdef ECCE_CODE_PACKS
+  static const std::vector<string> roots = packRoots();
+  for (const string& root : roots) {
+    std::error_code ec;
+    string dir = root + "/" + codePartName(part);
+    if (std::filesystem::is_directory(dir, ec)) dirs.push_back(dir);
+  }
+#endif
+  dirs.push_back(builtinCodeDir(part));
+  return dirs;
+}
+
+string Ecce::codeFile(CodePart part, const string& name)
+{
+  std::vector<string> dirs = codePartDirs(part);
+  for (size_t i = 0; i + 1 < dirs.size(); i++) {   // the last is the built-in one
+    string path = dirs[i] + "/" + name;
+    if (access(path.c_str(), F_OK) == 0) return path;
+  }
+  return dirs.back() + "/" + name;
+}
+
+std::vector<string> Ecce::codeFragments()
+{
+  std::vector<string> files;
+#ifdef ECCE_CODE_PACKS
+  namespace fs = std::filesystem;
+  static const std::vector<string> roots = packRoots();
+  for (const string& root : roots) {
+    std::error_code ec;
+    std::vector<string> found;
+    for (fs::directory_iterator it(root + "/config", ec), end; !ec && it != end; it.increment(ec))
+      if (it->path().extension() == ".xml") found.push_back(it->path().string());
+    std::sort(found.begin(), found.end());
+    files.insert(files.end(), found.begin(), found.end());
+  }
+#endif
+  return files;
 }
 
 const char* Ecce::ecceDataPath(void)

@@ -57,8 +57,7 @@ JCode::JCode(const string& code_name)
 
   p_name = code_name;
 
-  string file = Ecce::ecceDataPath();
-  file += "/client/cap/";
+  string file;
 
   // Lookup EDML file name from resource descriptor
   // GDB 6/4/12 (previously assumed it was <code_name>.edml)
@@ -71,11 +70,10 @@ JCode::JCode(const string& code_name)
   }
 
   if (descFile != "") {
-    file += descFile;
+    file = Ecce::codeFile(Ecce::CodeCap, descFile);
   } else {
     // fall back to <code_name>.edml
-    file += code_name;
-    file += ".edml";
+    file = Ecce::codeFile(Ecce::CodeCap, code_name + ".edml");
   }
 
   BasicDOMParser parser;
@@ -633,10 +631,7 @@ bool JCode::getTheoryRunTypeEditorNames(string& theory, string& runtype) const
   if (attribute != 0) {
     cptr = XMLString::transcode(attribute->getNodeValue());
     theory = cptr;
-    string pyfile = Ecce::ecceHome();
-
-    pyfile += "/scripts/codereg/";
-    pyfile += theory;
+    string pyfile = Ecce::codeFile(Ecce::CodeCodereg, theory);
     SFile sfile(pyfile);
 
     // The old vendored-3rdparty multi-platform layout needed an explicit
@@ -665,10 +660,7 @@ bool JCode::getTheoryRunTypeEditorNames(string& theory, string& runtype) const
   if (attribute != 0) {
     cptr = XMLString::transcode(attribute->getNodeValue());
     runtype = cptr;
-    string pyfile = Ecce::ecceHome();
-
-    pyfile += "/scripts/codereg/";
-    pyfile += runtype;
+    string pyfile = Ecce::codeFile(Ecce::CodeCodereg, runtype);
     SFile sfile(pyfile);
 
     runtype = "python3 \"" + pyfile + "\"";

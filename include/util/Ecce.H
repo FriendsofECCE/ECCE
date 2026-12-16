@@ -110,6 +110,18 @@ class Ecce
       static void         commandEnvironment();
       static const char*  ecceHomeVar;        // ECCE_HOME
       static const char*  ecceHome();         // Accessor with Default
+      // Where a code's files are looked up (#475). With ECCE_CODE_PACKS off the
+      // only layer is the install; with it on, installed packs (user, then
+      // system folder) come first, so a pack shadows a built-in file of the
+      // same name. Packs are read once per process.
+      enum CodePart { CodeCap, CodeCodereg, CodeParsers, CodePixmaps, CodeVerify };
+      // Search folders for a part, highest precedence first, built in last.
+      static std::vector<string> codePartDirs(CodePart part);
+      // Full path of `name` in the first folder that has it; the built-in
+      // path when none does (so a missing file reads as it did before).
+      static string       codeFile(CodePart part, const string& name);
+      // ResourceDescriptor fragments (config/*.xml) of installed packs.
+      static std::vector<string> codeFragments();
       static const char*  ecceDataPathVar;    // ECCE_DATA - Data Directory
       static const char*  ecceDataPath();     // Accessor with Default
       static const char*  ecceDataLoadPath(); // ECCE_DATA/refload

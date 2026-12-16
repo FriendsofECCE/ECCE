@@ -221,6 +221,10 @@ function(ecce_library name)
   endif()
 endfunction()
 
+# Codes as packs (#475): the search path for code files and the ecce-pack tests.
+# OFF builds and behaves exactly as before; the packs tests exist only when ON.
+option(ECCE_CODE_PACKS "Code packs: look for a code's files in user and system pack folders before the install (#475)" OFF)
+
 # --- src/util -> libecceutil.a ---
 ecce_library(ecceutil
   src/util/chemutil
@@ -233,6 +237,9 @@ ecce_library(ecceutil
   src/util/units
 )
 target_compile_definitions(ecceutil PRIVATE ECCE_VERSION=\"${ECCE_VERSION_RAW}\")
+if(ECCE_CODE_PACKS)
+  target_compile_definitions(ecceutil PRIVATE ECCE_CODE_PACKS=1)
+endif()
 # A build that is not exactly the release tag names its commit in About, so
 # a tester can tell which build they have.
 set(ECCE_BUILD_COMMIT "")
@@ -301,9 +308,6 @@ endif()
 # views read it, and both sit on top of tdat.
 # Declared here, before the test blocks that ask for it; a fresh configure
 # would otherwise see it undefined there and skip those tests.
-# Codes as packs (#475): the search path for code files and the ecce-pack tests.
-# OFF builds and behaves exactly as before; the packs tests exist only when ON.
-option(ECCE_CODE_PACKS "Code packs: look for a code's files in user and system pack folders before the install (#475)" OFF)
 option(ECCE_BUILD_QM "Build ecce-qm, the built-in HF/DFT engine" ON)
 option(ECCE_WITH_HDF5 "Build ecce-results and the results.h5 library (needs libhdf5-dev, C API)" ON)
 set(ECCE_HAVE_RESULTSH5 OFF)
@@ -6669,7 +6673,6 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/g09_pack_test.py)
     set_tests_properties(packs_cli packs_g09 PROPERTIES TIMEOUT 600 LABELS packs)
-    set_tests_properties(packs_g09 PROPERTIES LABELS "packs;packs-pending")
     if(NOT WIN32)
       add_test(NAME apps_packs_offered
                COMMAND ${PYTHON3_EXECUTABLE}

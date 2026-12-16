@@ -111,10 +111,7 @@ static const struct { const char* icon; const char* lucide; } LUCIDE_ICONS[] = {
  */
 wxString ewxBitmap::pixmapFile(const wxString& name)
 {
-  wxString ret = Ecce::ecceDataPath();
-  ret.append("/client/pixmaps/");
-  ret.append(name);
-  return ret;
+  return wxString(Ecce::codeFile(Ecce::CodePixmaps, string(name.mb_str())));
 }
 
 
