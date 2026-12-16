@@ -4265,6 +4265,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_calced_series_not_edited PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # New calculation from a scan point has the settings, not the files (#1457).
+  add_test(NAME apps_scan_point_calc_settings
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/scan_point_calc_settings_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_scan_point_calc_settings PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Saving regenerates each code's deck byte for byte as stored (DeckWriter,
   # #621) and starts at most two commands per Save (#940).
   add_test(NAME apps_deck_regen
