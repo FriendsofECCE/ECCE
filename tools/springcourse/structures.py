@@ -2,7 +2,7 @@
 """Structure files and scan reading for make_orca.sh (#564).
 
   structures.py WORKDIR            writes reactant-complex.xyz, cyclohexene-product.xyz,
-                                   ts-neb.xyz (Diels-Alder, one atom numbering, from the ends of
+                                   ts-neb.xyz, ts-guess.xyz (Diels-Alder, one atom numbering, from the ends of
                                    the shipped IRC) and phenol-water-complex.xyz into WORKDIR
   structures.py --scan-row CALC scan-max|s-cis
                                    the 0-based row of the finished relaxed scan with the highest
@@ -18,12 +18,14 @@ TRJ = os.path.join(ROOT, "data/client/examples/organic/reactions/orca-diels_alde
                    "diels_alder_irc_IRC_Full_trj.xyz")
 
 
-def frames(path):
+def frames(path, energies=None):
     ls = open(path).read().splitlines()
     out, i = [], 0
     while i < len(ls) and ls[i].strip():
         n = int(ls[i].split()[0])
         out.append(ls[i + 2:i + 2 + n])
+        if energies is not None:
+            energies.append(float(ls[i + 1].split()[-1]))
         i += n + 2
     return out
 
@@ -85,10 +87,13 @@ def main(a):
             print(min(range(len(rows)), key=lambda i: abs((rows[i][0] + 180) % 360 - 180)))
         return
     work = a[0]
-    fr = frames(TRJ)
+    en = []
+    fr = frames(TRJ, en)
     write(os.path.join(work, "reactant-complex.xyz"), fr[-1])
     write(os.path.join(work, "cyclohexene-product.xyz"), fr[0])
     write(os.path.join(work, "ts-neb.xyz"), fr[-1])
+    # QST3's third structure (Gaussian 16): the highest point of the shipped IRC.
+    write(os.path.join(work, "ts-guess.xyz"), fr[max(range(len(fr)), key=lambda i: en[i])])
     write(os.path.join(work, "phenol-water-complex.xyz"), phenol_water())
 
 
