@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""An old Gaussian-09 calculation without the G09 code pack (#475), headless.
+
+Needs an install built with ECCE_CODE_PACKS=ON: that install leaves G09's
+files out (packs/G09/pack.txt) and carries the read-side stand-in
+data/client/config/missing-packs/Gaussian-09.edml.  A stored calculation
+(a Gaussian-16 example relabelled Gaussian-09) must then, with no pack:
+list and show its summary, report the pack it needs, open the editor
+read-only with that message, and open the Viewer; all without a crash.
+With the pack installed from the zip the tree builds, the same calculation
+needs nothing and Gaussian-09 is offered for new calculations.
+
+Same isolation as run_tests.py.  Exit 77 (skip) without an install or Xvfb.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools", "packs"))
+
+import apps        # noqa: E402
+import run_tests   # noqa: E402
+import build_pack  # noqa: E402
+
+NS = "http://www.emsl.pnl.gov/ecce:"
+STORED = os.path.join(ROOT, "data/client/examples/workflows/sn2-cl-ch3br/"
+                            "g16-reactant/stored/sn2_reactant")
+PROJECT_META = os.path.join(ROOT, "tools", "screenshots", "data", "project.ecce-meta")
+SPEC = build_pack.read_spec(os.path.join(ROOT, "packs", "G09", "pack.txt"))
+failures = []
+
+
+def check(ok, what, detail=""):
+    print("%s  %s" % ("ok  " if ok else "FAIL", what))
+    if not ok:
+        failures.append(what)
+        if detail:
+            print("      " + str(detail)[-1500:].replace("\n", "\n      "))
+    return ok
+
+
+def answer(log, command):
+    tag = "ECCE_TEST_ORGANIZER: %s: " % command
+    hits = [l.split(tag, 1)[1] for l in log.splitlines() if tag in l]
+    return hits[-1] if hits else None
+
+
+def makeCalc(project):
+    calc = os.path.join(project, "g09_reactant")
+    shutil.copytree(STORED, calc, symlinks=True)
+    meta = os.path.join(calc, ".ecce-meta")
+    lines = [".\t%sapplication\t\tGaussian-09" % NS
+             if l.startswith(".\t%sapplication\t" % NS) else l
+             for l in open(meta).read().splitlines()]
+    with open(meta, "w") as handle:
+        handle.write("\n".join(lines) + "\n")
+    return calc
+
+
+def organizer(display, work, data, packdirs, commands):
+    cmds = os.path.join(work, "commands")
+    with open(cmds, "w") as handle:
+        handle.write("\n".join(commands) + "\n")
+    result = apps.run(display, "organizer", windowTimeout=60, settle=40,
+                      env={"ECCE_TEST_ORGANIZER": cmds, "ECCE_LOCAL_DATA": data,
+                           "ECCE_PACK_DIRS": packdirs, "ECCE_PACK_NO_NETWORK": "1"})
+    return result, result.log or ""
+
+
+def run(display):
+    inst = apps.INSTALL
+    check(not os.path.exists(os.path.join(inst, "data/client/cap/Gaussian-09.edml")) and
+          not os.path.exists(os.path.join(inst, "scripts/parsers/ai.gauss09")),
+          "the flag-ON install leaves G09's files out")
+    check(os.path.isfile(os.path.join(inst, "data/client/config/missing-packs/Gaussian-09.edml")),
+          "the install carries the Gaussian-09 stand-in")
+
+    work = tempfile.mkdtemp(prefix="ecce-packsmissing-")
+    data = tempfile.mkdtemp(prefix="ecce-packsmissing-data-")
+    try:
+        user, system = os.path.join(work, "user"), os.path.join(work, "system")
+        os.makedirs(user)
+        os.makedirs(system)
+        dirs = user + os.pathsep + system
+        project = os.path.join(data, "users", "local", "packs-test")
+        os.makedirs(project)
+        shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
+        url = "file://" + makeCalc(project)
+
+        result, log = organizer(display, work, data, dirs, [
+            "packs codes", "packs missing " + url, "summary " + url,
+            "start CalculationEditor " + url, "start CalculationViewer " + url,
+            "probe"])
+        check(not result.crashed, "no pack: the Organizer, editor and Viewer ran",
+              "CRASHED (%s)\n%s" % (result.signalName, log[-3000:]) if result.crashed else "")
+        codes = (answer(log, "packs codes") or "").split(",")
+        check("Gaussian-09" not in codes and "ECCE-QM" in codes,
+              "no pack: Gaussian-09 is not offered", log[-2000:])
+        missing = answer(log, "packs missing " + url) or ""
+        check(missing.startswith("G09 | ") and "ecce-pack install G09" in missing,
+              "no pack: the calculation names the pack to install", missing or log[-2000:])
+        summary = answer(log, "summary " + url) or ""
+        check(summary.startswith("ok") and "Formula=<none>" not in summary,
+              "no pack: the summary shows the stored calculation", summary or log[-2000:])
+        check("CALCED: read-only, missing pack G09" in log,
+              "no pack: the editor opens read-only with the message", log[-2000:])
+        check(answer(log, "probe") is not None, "no pack: the Organizer still answers", log[-2000:])
+
+        zpath = build_pack.build(SPEC, os.path.join(work, "zip"))
+        proc = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "ecce-pack"),
+                               "install", str(zpath)],
+                              env=dict(os.environ, ECCE_PACK_DIRS=dirs, ECCE_HOME=inst,
+                                       ECCE_PACK_NO_NETWORK="1"),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              universal_newlines=True)
+        check(proc.returncode == 0, "the G09 pack installs", proc.stdout)
+        result, log = organizer(display, work, data, dirs, [
+            "packs codes", "packs missing " + url, "start CalculationEditor " + url, "probe"])
+        check(not result.crashed, "pack installed: the Organizer and editor ran",
+              "CRASHED (%s)\n%s" % (result.signalName, log[-3000:]) if result.crashed else "")
+        check("Gaussian-09" in (answer(log, "packs codes") or "").split(","),
+              "pack installed: Gaussian-09 is offered", log[-2000:])
+        check(answer(log, "packs missing " + url) == "none",
+              "pack installed: the calculation needs no pack", log[-2000:])
+        check("CALCED: read-only, missing pack" not in log,
+              "pack installed: the editor is not held read-only for a pack", log[-2000:])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(data, ignore_errors=True)
+
+
+def main():
+    def checkApp(display, name, results, verbose=False):
+        run(display)
+        if failures:
+            results.fail("packs-missing", "; ".join(failures))
+    run_tests.checkApp = checkApp
+    sys.argv = [sys.argv[0], "--app", "organizer"] + sys.argv[1:]
+    return run_tests.main()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

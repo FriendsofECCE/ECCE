@@ -3,7 +3,7 @@ type: map
 title: "Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)"
 area: codereg
 section: "Code packs"
-paths: ["scripts/ecce-pack", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md"]
+paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md"]
 issues: [475]
 ---
 Preview format: free to change until it is announced (#475, 2026-10-23).
@@ -62,6 +62,23 @@ is allowed: it takes precedence.
 truncated zip, no or bad manifest, bad layout (traversal, absolute path,
 missing or unlisted file), 5 needs a newer ECCE, 6 permission, 7 conflict,
 8 not installed.
+
+**Which files a pack takes** is one file per pack, `packs/<name>/pack.txt`
+(`pack`, `version`, `min_ecce`, `codes`, `fragment`, then `<part> <glob>...`
+over the built-in tree). CMake reads it for the flag-ON install's PATTERN
+excludes; `tools/packs/build_pack.py` reads it for the zip (fixed times,
+sorted members: byte-reproducible) and `tests/packs/make_fixture.py` for the
+fixtures. A glob that matches nothing stops the configure, so a renamed file
+cannot silently stay in the main package.
+
+**Missing pack.** The flag-ON install carries, per packaged code,
+`data/client/config/missing-packs/<code>.edml`: the code's `.edml` cut to
+`DataFiles`, `MOOrdering` and `GaussianBasisSetRules`, with
+`missingPack="<pack>"` on `<appdescriptor>`. JCode falls back to it only when
+the real `.edml` is found in no layer; `JCode::missingPack()` is then the pack
+name. It is not in `cap/`, so `CodeFactory::getCodes()` never offers it. The
+editor opens such a calculation read-only and Launch stops at its first step,
+both with `JCode::missingPackMessage()`.
 
 Hooks: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
 `ECCE_PACK_DIRS`, `ECCE_PACK_NO_NETWORK=1`; log `~/.ECCE/logs/packs.log`.

@@ -721,6 +721,9 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
  * tail-close      close it, as its Close button does
  * summary <url>   select <url> in the tree and print the summary panel's
  *                 molecule, basis and setup fields, as label=value
+ * packs codes | packs missing <url>
+ *                 the codes New offers in a project; the code pack a
+ *                 calculation's code needs ("none" when it is there) (#475)
  * snap <png>      save the Organizer window as a PNG
  * new <parent url> <type>
  *                 File > New with resource type <type> (gromacs_md_study,
@@ -2484,6 +2487,31 @@ void CalcMgr::runTestCommand(const string& line)
         outcome = pcp ? "ok rows=" + std::to_string(pcp->rowCount()) +
                         " seconds=" + std::to_string(watch.Time() / 1000.0)
                       : "no project panel";
+      }
+    } else if (command == "packs") {
+      // "packs codes": the codes New offers in a project (#475), comma list.
+      // "packs missing URL": the pack a calculation's code needs, or "none".
+      std::istringstream args(calcName);
+      string sub, url;
+      args >> sub >> url;
+      if (sub == "codes") {
+        ResourceType *proj = ResourceDescriptor::getResourceDescriptor().
+            getResourceType("collection", "ecceProject", "");
+        vector<ResourceType*> types;
+        if (proj) types = proj->getOfferedContains(false);
+        outcome = "";
+        for (ResourceType *t : types) {
+          if (t->getApplicationType().empty()) continue;
+          outcome += (outcome.empty() ? "" : ",") + t->getApplicationType();
+        }
+      } else if (sub == "missing") {
+        TaskJob *task = dynamic_cast<TaskJob*>(EDSIFactory::getResource(EcceURL(url)));
+        const JCode *code = task ? task->application() : 0;
+        outcome = !task ? "no calculation" : !code ? "no code"
+                : code->missingPack().empty() ? "none"
+                : code->missingPack() + " | " + code->missingPackMessage();
+      } else {
+        outcome = "usage: packs codes | packs missing URL";
       }
     } else if (command == "summary") {
       WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
