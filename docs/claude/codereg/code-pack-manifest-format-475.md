@@ -76,7 +76,12 @@ cannot silently stay in the main package.
 `DataFiles`, `MOOrdering` and `GaussianBasisSetRules`, with
 `missingPack="<pack>"` on `<appdescriptor>`. JCode falls back to it only when
 the real `.edml` is found in no layer; `JCode::missingPack()` is then the pack
-name. It is not in `cap/`, so `CodeFactory::getCodes()` never offers it. The
+name. It is not in `cap/`, so `CodeFactory::getCodes()` never offers it. Beside it, `<pack>.xml`: the
+code's `<ResourceType>` without `MenuItem` and with `calcany.xpm`, merged after
+the installed packs' fragments (`Ecce::codeFragments`). Without it
+EDSIFactory finds no type for `ecce:application` and makes the stored
+calculation a plain document (no summary, no editor): that is what a retired
+code with no block in ResourceDescriptor.xml gets. The
 editor opens such a calculation read-only and Launch stops at its first step,
 both with `JCode::missingPackMessage()`.
 

@@ -143,6 +143,16 @@ def stub(spec, outdir):
                         + ET.tostring(root, encoding='utf-8', short_empty_elements=False)
                         .split(b'?>', 1)[-1].lstrip() + b'\n')
         made.append(out)
+    # The code's <ResourceType> too: without one a stored calculation is not
+    # made a calculation at all. No MenuItem, so New never offers it; the
+    # generic icon, as the code's own is in the pack.
+    if spec.get('fragment'):
+        text = fragment(spec).decode('latin-1')
+        text = re.sub(r'[ \t]*<MenuItem>.*?</MenuItem>\n', '', text)
+        text = re.sub(r'>[^<>]*\.xpm<', '>calcany.xpm<', text)
+        out = outdir / (spec['pack'] + '.xml')
+        out.write_bytes(text.encode('latin-1'))
+        made.append(out)
     return made
 
 

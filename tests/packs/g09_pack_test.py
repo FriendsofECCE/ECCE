@@ -53,6 +53,12 @@ def main():
 
     for stub in build_pack.stub(spec, sb.root / 'stub'):
         root = ET.parse(str(stub)).getroot()
+        if stub.suffix == '.xml':
+            block = root.find('ResourceType')
+            check(block is not None and block.get('applicationType') == 'Gaussian-09' and
+                  block.find('MenuItem') is None,
+                  'the stand-in ResourceType makes old calculations calculations, never offered')
+            continue
         check(root.get('missingPack') == 'G09' and
               sorted({c.tag for c in root}) == ['DataFiles', 'GaussianBasisSetRules', 'MOOrdering'],
               'the stand-in names the pack and keeps only the read side', [c.tag for c in root])
