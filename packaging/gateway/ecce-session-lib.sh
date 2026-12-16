@@ -338,9 +338,8 @@ ecce_session_alive() {
 
 # A user's own choice of a server (ecce-first-start, #240) is the folder
 # ~/.ECCE/RemoteServer, laid out like siteconfig/RemoteServer. It makes a
-# plain `ecce` a -remote session, unless the session was told otherwise
-# (ECCE_LOCAL_DATA set, --local) or the installation has a server
-# configured of its own, which then wins.
+# plain `ecce` a -remote session. The launcher handles an installation's
+# siteconfig/RemoteServer before this helper; ECCE_LOCAL_DATA and --local win.
 ecce_user_server_mode() {
   local site="${ECCE_HOME:-/opt/ecce}/siteconfig/RemoteServer"
   local mine="${ECCE_REALUSERHOME:-$HOME}/.ECCE/RemoteServer"

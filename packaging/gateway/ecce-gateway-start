@@ -270,7 +270,7 @@ elif [ "${ECCE_BROKER:-}" != mosquitto ] && [ ! -e "$STATEDIR/mosquitto.server" 
   [ -n "${ECCE_DEBUG_STARTUP:-}" ] && echo "ecce-gateway-start: $EB_MSG"
 elif ! MOSQUITTO="$("$ECCE_HOME/bin/ecce-find-mosquitto")"; then
   echo "ecce-gateway-start: no mosquitto broker installed (needed by a server account or ECCE_BROKER=mosquitto) and neither ECCE_REMOTE_SERVER nor siteconfig/SharedBroker is set." >&2
-  echo "ecce-gateway-start: install mosquitto for a local broker, or point this client at a central one (ecce-remote-setup, then 'ecce -remote')." >&2
+  echo "ecce-gateway-start: install mosquitto for a local broker, or configure a central one with ecce-remote-setup and start ecce." >&2
   exit 1
 else
   SOCK="$(broker_socket)"

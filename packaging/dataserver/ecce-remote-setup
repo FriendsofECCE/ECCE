@@ -20,7 +20,7 @@
 #
 # Afterwards, users run:
 #
-#   ecce -remote
+#   ecce
 #
 # which skips starting a per-user data server and broker and talks to
 # the central ones instead.
@@ -83,7 +83,7 @@ Writes $ECCE_HOME/siteconfig/RemoteServer/ and copies the server's registered
 site machine list (Machines, Queues, CONFIG.*, *.Q, submit.site, QueueManagers)
 into siteconfig/. Re-run after the admin
 changes that list on the server.
-Run "ecce -remote" afterwards.
+The installed ecce launcher uses this central server by default; run "ecce --local" for a local session.
 USAGE
 }
 
@@ -538,10 +538,10 @@ fi
 echo
 echo "Users on this machine now run:"
 echo
-echo "    ecce -remote"
+echo "    ecce"
 echo
 echo "which uses the central data server and broker and starts neither"
-echo "locally.  Plain \"ecce\" still runs the per-user local servers."
+echo "locally.  Use \"ecce --local\" to start a local session."
 echo
 echo "Each user needs an account on the central server; create them"
 echo "there with ecce-dataserver-adduser."

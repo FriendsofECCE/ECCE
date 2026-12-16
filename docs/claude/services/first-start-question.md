@@ -41,6 +41,9 @@ the window's answer hook.
   both. Everything that read `siteconfig/RemoteServer/*` now goes through
   `remoteServerDir()` (RemoteServerDir.H) or `${ECCE_REMOTE_DIR:-...}`: a
   new reader of those files must too, or it ignores a user's own server.
+  On Linux, `ecce` selects remote mode by default when the installation has
+  `siteconfig/RemoteServer`; an installed server package alone does not select
+  remote mode.
 - It tries https with a certificate the system trusts, then https pinned to
   the certificate presented now (whole-certificate pin, `server.pem`), then
   plain http, and takes the first that answers; nothing answering writes
