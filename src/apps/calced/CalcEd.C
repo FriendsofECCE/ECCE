@@ -107,6 +107,26 @@ static const wxWindowID ID_BUTTON_CALCED_RERUN = wxNewId();
 
 namespace {
 
+//  The stored theory settings (dispersion, grid, convergence, RI, functional)
+//  do not depend on the atoms or the deck; only run type values and the
+//  orbital guess file refer to the old structure.
+GUIValues *storedTheoryValues(ICalculation *calc)
+{
+  GUIValues *kept = new GUIValues();
+  GUIValues *stored = calc->guiparams();
+  if (stored) {
+    for (GUIValues::const_iterator it = stored->begin();
+         it != stored->end(); ++it) {
+      if (it->first.compare(0, 10, "ES.Theory.") != 0 ||
+          it->first == "ES.Theory.UseSymmetry" ||
+          it->first.find("OrbitalGuess") != string::npos) continue;
+      kept->set(it->first, new GUIValue(*it->second));
+    }
+    delete stored;
+  }
+  return kept;
+}
+
 //  The GUIValues key a code's runtype dialog keeps its Raman tick under, ""
 //  for a code without one.  The dialogs were written separately and do not
 //  agree on the name.
@@ -1008,21 +1028,7 @@ void CalcEd::doSetContext(const string& codeName)
     p_feedback->setMessage("Chemical system has changed since the "
             "Electronic Structure Editor was last up.  Resetting runtype "
             "details dialog values to defaults; theory details are kept.", WxFeedback::WARNING);
-    //  Theory settings (dispersion, grid, convergence, RI, functional) do
-    //  not depend on the atoms; only run type values and the orbital guess
-    //  file refer to the old structure.
-    GUIValues *stored = p_iCalc->guiparams();
-    p_GUIValues = new GUIValues();
-    if (stored) {
-      for (GUIValues::const_iterator it = stored->begin();
-           it != stored->end(); ++it) {
-        if (it->first.compare(0, 10, "ES.Theory.") != 0 ||
-            it->first == "ES.Theory.UseSymmetry" ||
-            it->first.find("OrbitalGuess") != string::npos) continue;
-        p_GUIValues->set(it->first, new GUIValue(*it->second));
-      }
-      delete stored;
-    }
+    p_GUIValues = storedTheoryValues(p_iCalc);
     enableSave();
   } else if (isReady() && !p_iCalc->isInputFileNew()) {
     // this can be either a new basis set or the input file was deleted
@@ -1044,10 +1050,11 @@ void CalcEd::doSetContext(const string& codeName)
     //doSave();
   } else if (isReady() &&
              p_iCalc->getState()==ResourceDescriptor::STATE_CREATED) {
-    // this covers the case of "duplicate setup with last geometry"
+    // this covers the case of "duplicate setup with last geometry" and a
+    // copy made from a scan point (#1457): the theory is the user's choice.
     p_feedback->setMessage("Existing input file is inconsistent.  Hit save to "
             "generate new input file.", WxFeedback::WARNING);
-    p_GUIValues = new GUIValues();
+    p_GUIValues = storedTheoryValues(p_iCalc);
     enableSave();
   } else {
     p_GUIValues = p_iCalc->guiparams();
