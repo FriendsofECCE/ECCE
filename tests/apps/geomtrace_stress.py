@@ -275,6 +275,8 @@ def check(display, results, verbose=False, timeout=240, periodic=False):
             results.notes.append("%-14s %d checks over %s steps"
                                  % ("geomtrace", done,
                                     "/".join(str(n) for _u, n in calcs)))
+        if periodic and "ERROR SUMMARY" in log:
+            os.environ.setdefault("GTSTRESS_LOG", "/tmp/gt-periodic.log")
         if os.environ.get("GTSTRESS_LOG"):
             with open(os.environ["GTSTRESS_LOG"], "w") as h:
                 h.write(log)
