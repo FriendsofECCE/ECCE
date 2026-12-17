@@ -1,0 +1,35 @@
+ Excerpt of a CP2K 2025.1 run (ECHO_INPUT, SHAPE_FUNCTION DENSITY, NaCl cell); not the whole output.
+       NSTEPS 3
+       &XC_FUNCTIONAL PBE
+       &END XC_FUNCTIONAL
+     &END XC
+     &PRINT
+       &HIRSHFELD SILENT
+         ADD_LAST NO
+         COMMON_ITERATION_LEVELS 1
+         FILENAME __STD_OUT__
+         LOG_PRINT_KEY F
+         SELF_CONSISTENT F
+         SHAPE_FUNCTION DENSITY
+         REFERENCE_CHARGE ATOMIC
+         USER_RADIUS F
+       &END HIRSHFELD
+     &END PRINT
+   &END DFT
+ ...
+ !-----------------------------------------------------------------------------!
+
+ !-----------------------------------------------------------------------------!
+                           Hirshfeld Charges
+
+  #Atom  Element  Kind  Ref Charge     Population                    Net charge
+      1       Na     1       9.000          8.761                         0.239
+      2       Cl     2       7.000          7.234                        -0.234
+      3       Na     1       9.000          8.761                         0.239
+      4       Cl     2       7.000          7.234                        -0.234
+      5       Na     1       9.000          8.761                         0.239
+      6       Cl     2       7.000          7.234                        -0.234
+      7       Na     1       9.000          8.761                         0.239
+      8       Cl     2       7.000          7.234                        -0.234
+
+  Total Charge                                                            0.020

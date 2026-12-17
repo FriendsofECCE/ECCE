@@ -1791,6 +1791,13 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   potentials the input names; an older CP2K can lack ones a newer local CP2K
   has. Check the data files of the version that will run. Locally, the
   data directory is `CP2K_DATA_DIR`.
+  The generated input asks for Hirshfeld charges with `SHAPE_FUNCTION DENSITY`
+  (atomic reference densities) and sets `ECHO_INPUT`, so the output names the
+  shape. They are the property `HIRSHFELD`. CP2K's default shape (Gaussian
+  promolecule) is unreliable for ions; charges from an output that does not
+  echo `SHAPE_FUNCTION DENSITY` (older or imported runs) are the property
+  `HIRSHFELDGAUSS`, listed as **Hirshfeld (Gaussian promolecule,
+  approximate)**.
 - **MLP:** the Program is a Python from an environment with PyTorch, ASE and
   MACE; **Set up...** next to Program builds one (`ecce-mlp-setup`).
 - **xTB, CREST, MOPAC, NWChem:** program path; CREST runs `xtb` itself, so

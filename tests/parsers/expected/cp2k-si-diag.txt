@@ -107,16 +107,6 @@ args:    '.' 'Energy' 'QS' 'GPW' '0'
       values: 0.000013 -0.000013
       units: e
 
-[HIRSHFELD]  Script=cp2k.hirshfeld  Freq=last  Skip=1  Lines=-
-  Begin=Hirshfeld Charges
-  End=^\s+Total Charge
-  begins=1 delivered=1 buffered_away=0
-  block 1: begin-line=563 fed=6 rc=0 first-fed=''
-    key: HIRSHFELD
-      size: 2
-      values: 0.000 -0.000
-      units: e
-
 [ETIME]  Script=cp2k.time  Freq=last  Skip=0  Lines=1
   Begin=^\s*CP2K\s+1\s+\d+\.\d+\s+\d+\.\d+\s+\d+\.\d+\s+\d+\.\d+\s+\d+\.\d+\s*$
   begins=1 delivered=1 buffered_away=0

@@ -71,12 +71,13 @@ Skip=1
 End=^\s*#\s+Total charge
 [END]
 
-[HIRSHFELD]
-Script=cp2k.hirshfeld
-Begin=Hirshfeld Charges
-Frequency=last
-Skip=1
-End=^\s+Total Charge
+# A File= entry: the shape function that made the charges is in the echoed
+# input, far from the table.  Charges from a Gaussian-shape run are a
+# separate key so the menu can call them approximate.
+[HIRSHFELD][HIRSHFELDGAUSS]
+Script=cp2k.hirshfeldfile
+File=cp2k.cp2kout
+Begin=cp2k.cp2kout
 [END]
 
 # The whole-program row of the timing table: " CP2K  1  1.0  1.403 ..."

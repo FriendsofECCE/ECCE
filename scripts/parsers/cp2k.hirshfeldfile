@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+# Reads the whole CP2K output (a File= entry).  The Hirshfeld table never
+# names its shape function; the echoed input (ECHO_INPUT) does, and a run
+# without the echo used CP2K's default, GAUSSIAN.  Charges from a DENSITY run
+# are HIRSHFELD, the others HIRSHFELDGAUSS (a labelled, approximate set).
+import io
+import re
+import sys
+
+# Python 3.6 lacks reconfigure(); job output may contain stray bytes.
+for name in ("stdin", "stdout"):
+    stream = getattr(sys, name)
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+    else:
+        setattr(sys, name, io.TextIOWrapper(stream.buffer, encoding="utf-8",
+                                           errors="replace", newline="\n"))
+
+charge, shape, inside, in_section = [], "GAUSSIAN", False, False
+for line in sys.stdin:
+    if re.search(r"^\s*&HIRSHFELD\b", line, re.ASCII):
+        in_section = True
+    elif re.search(r"^\s*&END HIRSHFELD\b", line, re.ASCII):
+        in_section = False
+    elif in_section:
+        match = re.search(r"^\s*SHAPE_FUNCTION\s+(\w+)", line, re.ASCII)
+        if match:
+            shape = match[1].upper()
+    if re.search(r"^\s*Hirshfeld Charges\s*$", line, re.ASCII):
+        charge, inside = [], True
+        continue
+    if not inside:
+        continue
+    if re.search(r"^\s*Total Charge", line, re.ASCII):
+        inside = False
+        continue
+    match = re.search(r"^\s*\d+\s+[A-Za-z]{1,2}\s+\d+\s+(.*\S)\s*$", line, re.ASCII)
+    if not match:
+        continue
+    fields = re.split(r"\s+", match[1], flags=re.ASCII)
+    if any(not re.search(r"^-?\d+\.\d+$", value, re.ASCII) for value in fields):
+        continue
+    if len(fields) >= 3:
+        charge.append(fields[-1])
+
+if charge:
+    print("key: {}\nsize:\n{}\nvalues:\n{}\nunits:\ne\nEND".format(
+        "HIRSHFELD" if shape == "DENSITY" else "HIRSHFELDGAUSS",
+        len(charge), " ".join(charge)), flush=True)

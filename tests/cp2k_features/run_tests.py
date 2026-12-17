@@ -199,6 +199,16 @@ def deck_tests():
     check(has(f, "GOOD", "kinds") and has(f, "GOOD", "sections") and has(f, "GOOD", "geometry")
           and not any(x[0] == "BAD" for x in f), "Verify finds nothing wrong")
 
+    print("Hirshfeld charges use the atomic-density shape function (#669)")
+    hirsh = section(section(text, "DFT") or "", "HIRSHFELD") or ""
+    check("SHAPE_FUNCTION DENSITY" in hirsh and "SELF_CONSISTENT" not in hirsh,
+          "&DFT/&PRINT/&HIRSHFELD has SHAPE_FUNCTION DENSITY, not SELF_CONSISTENT")
+    check(re.search(r"^\s*ECHO_INPUT\s*$", text, re.M) is not None,
+          "ECHO_INPUT, so the output names the shape function")
+    text2, _, _ = deck(SI, "Energy", CHEAP + ["ES.Theory.GPW.PrintHomoLumoGap: 1", "ES.Theory.GPW.UseOT: 0"])
+    check(re.search(r"&PRINT\s+&HIRSHFELD.*?&END HIRSHFELD\s+&MO.*?&END MO\s+&END PRINT", text2, re.S)
+          and cp2k_check(text2) in (True, None), "with the gap printed, one &PRINT holds &HIRSHFELD and &MO")
+
     print("energy without forces")
     text, _, _ = deck(SI, "Energy", CHEAP + ["ES.Runtype.GPW.PrintForces: 0"])
     check("RUN_TYPE ENERGY\n" in text and "&FORCES" not in text, "RUN_TYPE ENERGY, no &PRINT &FORCES")
