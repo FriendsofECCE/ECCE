@@ -180,7 +180,10 @@ num_bonds: 0
 
 
 def periodicScript(url, n):
+    #  The cell is shown and replicated, as a user looking at the lattice
+    #  of a periodic calculation has it.
     return "\n".join([
+        "pbcopen", "pbcpress replicate 2",
         "gtfocus", "gttitle Total Energy", "gtsweep", "gtexpect %d" % n,
         "gtpick 0", "gtpick mid", "gtpick last",
         "gtplay 300 1", "gtsweep", "gtstop", "gtunfocusall", ""])
@@ -229,6 +232,13 @@ def check(display, results, verbose=False, timeout=240, periodic=False):
                                "ECCE_REALUSER": fixture.USER})
         log = result.log or ""
         tail = "\n".join("      | " + l for l in log.splitlines()[-15:])
+        #  Under valgrind the first bad access is what matters, not the
+        #  last lines.
+        bad = re.search(r"^==\d+== Invalid (?:read|write).*?(?:\n==\d+==\s*\n)",
+                        log, re.M | re.S)
+        if bad:
+            tail = "\n".join("      | " + l for l in
+                              bad.group(0).splitlines()[:40]) + "\n" + tail
         found = [m for m in MARKERS if m in log]
         failed = os.path.join(work, "FAILED")
         done = log.count("GTSTRESS:")
