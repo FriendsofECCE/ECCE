@@ -10,33 +10,28 @@ so a test can name the exit code it expects.  Nothing here needs ECCE built.
 import argparse
 import hashlib
 import json
-import re
+import sys
 import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-ECCE_VERSION = (REPO / 'data/client/config/Version').read_text().split()[0]
+sys.path.insert(0, str(REPO / 'tools' / 'packs'))
+import build_pack                                    # noqa: E402
 
-# Pack part -> where the same files live in the built-in tree.
-PARTS = {
-    'cap': 'data/client/cap',
-    'codereg': 'scripts/codereg',
-    'parsers': 'scripts/parsers',
-    'pixmaps': 'data/client/pixmaps',
-    'verify': 'data/client/config/verify',
-}
-# Per code: pack name, application types, glob patterns per part.
-CODES = {
-    'G09': dict(
-        name='G09', codes=['Gaussian-09'],
-        globs={'cap': ['Gaussian-09.edml'], 'codereg': ['ged09*.py'],
-               'parsers': ['Gaussian-09.expt', 'ai.gauss09', 'g09.tpl', 'gaussian-09.*',
-                           'gaussian_09_trace.py', 'std2Gaussian-09', 'wrGaussian09GBS.py'],
-               'pixmaps': ['calcgaussian09.xpm'], 'verify': ['Gaussian-09.words']},
-        # No block in ResourceDescriptor.xml since 2026-10-20; the retired
-        # one is in the archive and becomes the pack's fragment.
-        fragment='Gaussian-09'),
-}
+ECCE_VERSION = (REPO / 'data/client/config/Version').read_text().split()[0]
+PARTS = build_pack.PARTS
+
+
+def _codes():
+    """Per pack: name, application types; read from packs/<name>/pack.txt, the build's own source."""
+    out = {}
+    for spec_file in sorted((REPO / 'packs').glob('*/pack.txt')):
+        spec = build_pack.read_spec(spec_file)
+        out[spec['pack']] = dict(name=spec['pack'], codes=spec['codes'], spec=spec)
+    return out
+
+
+CODES = _codes()
 
 
 def sha256(data):
@@ -48,25 +43,8 @@ MODES = {}      # pack-relative path -> unix mode of the tree file, filled by co
 
 def collect(code):
     """{pack-relative path: bytes} for a code's real files (modes go to MODES)."""
-    spec = CODES[code]
-    files = {}
-    for part, patterns in spec['globs'].items():
-        for pattern in patterns:
-            hits = sorted((REPO / PARTS[part]).glob(pattern))
-            if not hits:
-                raise RuntimeError('%s: no file matches %s/%s' % (code, PARTS[part], pattern))
-            for hit in hits:
-                if hit.is_file():
-                    files['%s/%s' % (part, hit.name)] = hit.read_bytes()
-                    MODES['%s/%s' % (part, hit.name)] = hit.stat().st_mode & 0o777
-    app = spec['fragment']
-    text = (REPO / 'data/client/config/disabled-codes-archive.txt').read_text(encoding='latin-1')
-    match = re.search(r'^  <!-- %s electronic structure.*?</ResourceType>\n' % re.escape(app),
-                      text, re.S | re.M)
-    if not match:
-        raise RuntimeError('no ResourceDescriptor block for ' + app)
-    files['config/%s.xml' % spec['name']] = ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n'
-                                              % match.group(0)).encode('latin-1')
+    files, modes = build_pack.collect(CODES[code]['spec'])
+    MODES.update(modes)
     return files
 
 

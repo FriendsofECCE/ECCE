@@ -701,6 +701,15 @@ std::vector<string> Ecce::codeFragments()
     std::sort(found.begin(), found.end());
     files.insert(files.end(), found.begin(), found.end());
   }
+  // Last: the stand-in blocks of packaged codes, so old calculations stay
+  // calculations without the pack; a block an installed pack gave wins.
+  std::error_code ec;
+  std::vector<string> standIns;
+  for (fs::directory_iterator it(string(ecceDataPath()) + "/client/config/missing-packs", ec), end;
+       !ec && it != end; it.increment(ec))
+    if (it->path().extension() == ".xml") standIns.push_back(it->path().string());
+  std::sort(standIns.begin(), standIns.end());
+  files.insert(files.end(), standIns.begin(), standIns.end());
 #endif
   return files;
 }

@@ -879,6 +879,17 @@ void CalcEd::doSetContext(const string& codeName)
     return;
   }
   p_feedback->setContextLabel(EDSIServerCentral().mapURLtoName(p_context));
+  // Its code's pack is not installed (#475): the stand-in .edml has no
+  // theories or input generator, so there is nothing to edit.
+  if (const JCode *app = p_iCalc->application()) {
+    if (!app->missingPack().empty()) {
+      p_feedback->setRunState(p_iCalc->getState());
+      p_feedback->setMessage(app->missingPackMessage(), WxFeedback::WARNING);
+      setEditStatus(WxFeedback::READONLY);
+      cerr << "CALCED: read-only, missing pack " << app->missingPack() << endl;
+      return;
+    }
+  }
   p_feedback->setRunState(p_iCalc->getState());
   if (p_feedback->getRunState() > ResourceDescriptor::STATE_READY) {
     setEditStatus(WxFeedback::READONLY);

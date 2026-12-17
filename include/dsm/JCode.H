@@ -71,6 +71,12 @@ class JCode
   // Get name of code
   string                     name(void) const;
 
+  /// The code pack to install when this code's .edml is missing and only the
+  /// read-side stand-in was found (#475); "" for a code that is there.
+  string missingPack(void) const;
+  /// The sentence the editor, Launch and the Organizer show for that case.
+  string missingPackMessage(void) const;
+
   // Use these for getting basisset rules.  They are here for
   // compatability and return the first match (XML document order) for
   // the specified key
@@ -178,6 +184,7 @@ class JCode
   vector<TTheory>                             *p_theories; // preserve order
   map<TTheory,vector<TRunType>,lttheory>      *p_theoryRuntypes;
   string                                       p_name;
+  string                                       p_missingPack;
   DOMDocument                                 *p_doc;
 
   friend class CodeFactory;

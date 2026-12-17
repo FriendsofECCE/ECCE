@@ -524,7 +524,7 @@ void CalculationContextPanel::updateProgress()
   if (ICalculation *calc = dynamic_cast<ICalculation*>(p_itemData->getResource()))
     p_progressBox->setSearch(JobProgress::searchOf(calc->runtype().name()));
   if (TaskJob *task = dynamic_cast<TaskJob*>(p_itemData->getResource()))
-    if (task->application())
+    if (task->application() && task->application()->missingPack().empty())
       p_progressBox->setDescriptor(Ecce::codeFile(Ecce::CodeParsers,
                                    task->application()->parseDescriptor()));
   const bool resized = p_progressBox->set(text, received, finished,

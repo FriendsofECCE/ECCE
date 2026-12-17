@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
-"""G09 as a pack (#475): install from a zip, the code's input generator and
-importer give the same bytes as the built-in files (the existing goldens),
+"""G09 as a pack (#475): the zip the build makes (ECCE_G09_PACK_ZIP, else built
+here) is the tree's files byte for byte, installs, the code's input generator
+and importer give the same bytes as the built-in files (the existing goldens),
 gensub's goldens still hold with the pack in the search path, remove, and
-the code is no longer provided.
+the code is no longer provided.  The read-side stand-in an install without the
+pack carries keeps only what an old calculation needs.
 
 The parser tests run on a folder made of the built-in parsers WITHOUT the
 G09 files plus the files `ecce-pack paths` resolves to, so they prove the pack
-supplies everything.  gensub staging of the pack's parsers is stage 1b; until
-then the gensub step only shows gensub still matches its goldens.
+supplies everything.
 """
 import os
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_fixture                                  # noqa: E402
 from packs_lib import Sandbox, Checker, CLI, REPO    # noqa: E402
+sys.path.insert(0, str(REPO / 'tools' / 'packs'))
+import build_pack                                    # noqa: E402
 
 check = Checker()
 
@@ -34,7 +39,31 @@ def main():
     fixtures = make_fixture.build_all(sb.root / 'fx')
     pack_files = make_fixture.collect('G09')
 
-    rc, obj, out = sb.run('install', str(fixtures['good']))
+    spec = build_pack.read_spec(REPO / 'packs/G09/pack.txt')
+    fresh = build_pack.build(spec, sb.root / 'zip')
+    built = Path(os.environ.get('ECCE_G09_PACK_ZIP') or fresh)
+    check(built.read_bytes() == fresh.read_bytes(),
+          'the build\'s zip is the tree\'s files, reproducibly (%s)' % built)
+    with zipfile.ZipFile(str(built)) as z:
+        names = set(z.namelist())
+    check(names == set(pack_files) | {'manifest.json'},
+          'the zip holds the manifest and exactly the pack files', sorted(names ^ set(pack_files)))
+    check((built.parent / (built.name + '.sha256')).is_file() or built == fresh,
+          'the build writes the zip\'s .sha256 beside it')
+
+    for stub in build_pack.stub(spec, sb.root / 'stub'):
+        root = ET.parse(str(stub)).getroot()
+        if stub.suffix == '.xml':
+            block = root.find('ResourceType')
+            check(block is not None and block.get('applicationType') == 'Gaussian-09' and
+                  block.find('MenuItem') is None,
+                  'the stand-in ResourceType makes old calculations calculations, never offered')
+            continue
+        check(root.get('missingPack') == 'G09' and
+              sorted({c.tag for c in root}) == ['DataFiles', 'GaussianBasisSetRules', 'MOOrdering'],
+              'the stand-in names the pack and keeps only the read side', [c.tag for c in root])
+
+    rc, obj, out = sb.run('install', str(built))
     check(rc == 0, 'G09 pack installs from the zip', out)
     rc, obj, out = sb.run('paths', '--code', 'Gaussian-09')
     resolved = {(f['part'], f['name']): f['path'] for f in (obj or {}).get('files', [])}
@@ -67,7 +96,7 @@ def main():
     check(sb.tree() == [], 'after remove nothing is left in the pack folders', sb.tree())
 
     shutil.rmtree(str(sb.root))
-    return check.finish('needs scripts/ecce-pack (stage 1a); gensub staging is stage 1b')
+    return check.finish()
 
 
 if __name__ == '__main__':

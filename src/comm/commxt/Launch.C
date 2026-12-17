@@ -733,6 +733,13 @@ cout << "operation: " << p_ops[p_curOp].description << endl;
     p_lastMessage = p_localconn->commError();
     p_valid = false;
   }
+  else if (p_valid && p_curOp == 0 && p_taskjob && p_taskjob->application() &&
+           !p_taskjob->application()->missingPack().empty()) {
+    // Before any login: without the code's pack there is no parse
+    // descriptor or job script to stage (#475).
+    p_lastMessage = p_taskjob->application()->missingPackMessage();
+    p_valid = false;
+  }
   else if (p_valid && p_curOp<p_numOps) {
     p_lastMessage = "";
     p_infoMessage = "";

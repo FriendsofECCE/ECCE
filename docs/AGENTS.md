@@ -2064,6 +2064,19 @@ A pack may hold only ECCE scripts (python3/sh/bash/perl shebang, under `parsers/
 `codereg/`) as executables; a native binary is refused (4). Scripts of your own that
 need a code's files use `scripts/ecce_codefiles.py` (`code_file('parsers', 'ai.gauss09')`).
 
+**Gaussian-09 is a pack** in a flag-ON build: the install has none of its
+files (the list is `packs/G09/pack.txt`), and the build writes
+`<build>/packs/G09-1.0.0.zip` with its `.sha256` (target `code_packs`; or
+`tools/packs/build_pack.py packs/G09/pack.txt OUTDIR`). Install it with
+`ecce-pack install <build>/packs/G09-1.0.0.zip`; Gaussian-09 is then offered
+for new calculations. Without it, a stored Gaussian-09 calculation still lists,
+shows its summary and opens in the Viewer; the Calculation Editor opens it
+read-only with "Gaussian-09 is not installed: ... Install the G09 code pack
+(ecce-pack install G09)", and Launch stops with the same sentence before any
+login. Organizer hooks (`ECCE_TEST_ORGANIZER`): `packs codes` (the codes New
+offers, comma list) and `packs missing URL` (`none`, or `G09 | <sentence>`).
+Tests: `apps_packs_missing`, `apps_packs_offered`, `packs_g09`.
+
 Environment: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
 `ECCE_PACK_DIRS` (user and system folders, `:`-separated; tests use a
 temporary one), `ECCE_PACK_NO_NETWORK=1` (any download is exit 2). Log:

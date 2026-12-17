@@ -76,6 +76,14 @@ JCode::JCode(const string& code_name)
     file = Ecce::codeFile(Ecce::CodeCap, code_name + ".edml");
   }
 
+  // A code moved into a pack that is not installed: its calculations still
+  // open, read-only, from the stand-in the flag-ON install carries (#475).
+  if (!SFile(file).exists()) {
+    string standIn = string(Ecce::ecceDataPath()) + "/client/config/missing-packs/" +
+                     code_name + ".edml";
+    if (SFile(standIn).exists()) file = standIn;
+  }
+
   BasicDOMParser parser;
   try {
     p_doc = parser.parse(SFile(file));
@@ -87,9 +95,30 @@ JCode::JCode(const string& code_name)
   EE_RT_ASSERT( (p_doc != 0 && p_doc->hasChildNodes()), 
       EE_FATAL, (code_name + ": unparsable"));
 
+  XMLCh *packKey = XMLString::transcode("missingPack");
+  char *pack = XMLString::transcode(p_doc->getDocumentElement()->getAttribute(packKey));
+  p_missingPack = pack;
+  XMLString::release(&pack);
+  delete [] packKey;
+
   cacheTheories();
 
 }
+
+string JCode::missingPack(void) const
+{
+  return p_missingPack;
+}
+
+
+string JCode::missingPackMessage(void) const
+{
+  if (p_missingPack.empty()) return "";
+  return p_name + " is not installed: this calculation is read-only. "
+         "Install the " + p_missingPack + " code pack to edit or run it "
+         "(ecce-pack install " + p_missingPack + ").";
+}
+
 
 /**
  * Destructor.

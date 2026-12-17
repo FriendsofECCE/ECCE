@@ -225,6 +225,60 @@ endfunction()
 # OFF builds and behaves exactly as before; the packs tests exist only when ON.
 option(ECCE_CODE_PACKS "Code packs: look for a code's files in user and system pack folders before the install (#475)" OFF)
 
+# With the option, each packs/<name>/pack.txt names built-in files that leave
+# the main install for that pack's zip. ECCE_PACK_EXCLUDE_<dir> are PATTERN
+# arguments for the install(DIRECTORY) of data/client, scripts/parsers and
+# scripts/codereg; empty with the option off, so those installs are unchanged.
+set(ECCE_PACK_EXCLUDE_client)
+set(ECCE_PACK_EXCLUDE_parsers)
+set(ECCE_PACK_EXCLUDE_codereg)
+set(ECCE_PACK_SPECS)
+if(ECCE_CODE_PACKS)
+  file(GLOB ECCE_PACK_SPECS ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
+  foreach(_spec ${ECCE_PACK_SPECS})
+    file(STRINGS ${_spec} _lines)
+    foreach(_line ${_lines})
+      string(REGEX REPLACE "#.*" "" _line "${_line}")
+      string(REGEX MATCHALL "[^ \t]+" _words "${_line}")
+      list(LENGTH _words _n)
+      if(_n LESS 2)
+        continue()
+      endif()
+      list(GET _words 0 _part)
+      list(REMOVE_AT _words 0)
+      set(_dir "")
+      if(_part STREQUAL "cap")
+        set(_dir data/client/cap)
+        set(_var client)
+      elseif(_part STREQUAL "pixmaps")
+        set(_dir data/client/pixmaps)
+        set(_var client)
+      elseif(_part STREQUAL "verify")
+        set(_dir data/client/config/verify)
+        set(_var client)
+      elseif(_part STREQUAL "parsers")
+        set(_dir scripts/parsers)
+        set(_var parsers)
+      elseif(_part STREQUAL "codereg")
+        set(_dir scripts/codereg)
+        set(_var codereg)
+      endif()
+      if(_dir STREQUAL "")
+        continue()
+      endif()
+      foreach(_glob ${_words})
+        file(GLOB _hits RELATIVE ${CMAKE_SOURCE_DIR}/${_dir} ${CMAKE_SOURCE_DIR}/${_dir}/${_glob})
+        if(NOT _hits)
+          message(FATAL_ERROR "${_spec}: no file matches ${_dir}/${_glob}")
+        endif()
+        foreach(_hit ${_hits})
+          list(APPEND ECCE_PACK_EXCLUDE_${_var} PATTERN "${_hit}" EXCLUDE)
+        endforeach()
+      endforeach()
+    endforeach()
+  endforeach()
+endif()
+
 # --- src/util -> libecceutil.a ---
 ecce_library(ecceutil
   src/util/chemutil
@@ -1438,7 +1492,7 @@ install(TARGETS eccejobcontrol eccejobmaster eccejobstore
 # root, and nothing else ever opens it, so it is server content.
 if(EXISTS ${CMAKE_SOURCE_DIR}/data/client)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/data/client DESTINATION data
-          COMPONENT client)
+          COMPONENT client ${ECCE_PACK_EXCLUDE_client})
 endif()
 if(EXISTS ${CMAKE_SOURCE_DIR}/data/admin)
   # The basis-set library is the exception: local mode (#216) reads it
@@ -1466,7 +1520,7 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/parsers)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/scripts/parsers
           DESTINATION scripts
           USE_SOURCE_PERMISSIONS
-          COMPONENT client)
+          COMPONENT client ${ECCE_PACK_EXCLUDE_parsers})
 endif()
 
 # scripts/processmachine: Machine Registration's save handler
@@ -1489,6 +1543,25 @@ if(ECCE_CODE_PACKS)
   install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_codefiles.py
           DESTINATION scripts
           COMPONENT client)
+  # Every pack's zip (+ .sha256) in build/packs, a build artifact and never in
+  # the package; and the read-side .edml stand-ins that let an old calculation
+  # open read-only while its pack is absent (JCode looks there).
+  if(PYTHON3_EXECUTABLE)
+    set(_packcmds)
+    foreach(_spec ${ECCE_PACK_SPECS})
+      list(APPEND _packcmds
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
+                   ${_spec} ${CMAKE_BINARY_DIR}/packs
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
+                   ${_spec} --stub ${CMAKE_BINARY_DIR}/packs/missing-packs)
+    endforeach()
+    add_custom_target(code_packs ALL ${_packcmds}
+                      COMMENT "Code packs (#475): zips and read-side stand-ins in packs/"
+                      VERBATIM)
+    install(DIRECTORY ${CMAKE_BINARY_DIR}/packs/missing-packs/
+            DESTINATION data/client/config/missing-packs
+            COMPONENT client)
+  endif()
 endif()
 
 # ecce-check-props (#719): lists stored properties whose value count differs
@@ -1839,7 +1912,7 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/scripts/codereg)
           DESTINATION scripts
           USE_SOURCE_PERMISSIONS
           COMPONENT client
-          PATTERN "__pycache__" EXCLUDE)
+          PATTERN "__pycache__" EXCLUDE ${ECCE_PACK_EXCLUDE_codereg})
 endif()
 
 # Thin /usr/bin wrapper scripts for the 19 GUI apps, so they land on PATH
@@ -6675,7 +6748,7 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(gensub_parity PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 
   # Code packs (#475), only in the flag-ON build. Label packs-pending: waits
-  # for a later stage of #475 and is expected to fail until then.
+  # for a later stage of #475 and is expected to fail until then (none now).
   if(ECCE_CODE_PACKS)
     add_test(NAME packs_cli
              COMMAND ${PYTHON3_EXECUTABLE}
@@ -6687,13 +6760,21 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gensub_staging_test.py)
     set_tests_properties(packs_cli packs_g09 packs_gensub_staging PROPERTIES TIMEOUT 600 LABELS packs)
+    # The zip the code_packs target built, so the test checks the artifact itself.
+    set_tests_properties(packs_g09 PROPERTIES
+                         ENVIRONMENT "ECCE_G09_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/G09-1.0.0.zip")
     if(NOT WIN32)
       add_test(NAME apps_packs_offered
                COMMAND ${PYTHON3_EXECUTABLE}
                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/packs_offered_test.py
                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-      set_tests_properties(apps_packs_offered PROPERTIES TIMEOUT 600
-                           SKIP_RETURN_CODE 77 LABELS "packs;packs-pending")
+      # An old Gaussian-09 calculation with and without the pack.
+      add_test(NAME apps_packs_missing
+               COMMAND ${PYTHON3_EXECUTABLE}
+                       ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/packs_missing_test.py
+               WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+      set_tests_properties(apps_packs_offered apps_packs_missing PROPERTIES TIMEOUT 600
+                           SKIP_RETURN_CODE 77 LABELS packs)
     endif()
   endif()
 
