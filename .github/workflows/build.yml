@@ -407,6 +407,13 @@ jobs:
           ls "$(brew --prefix)"/bin/gfortran-* >/dev/null 2>&1 || need="$need gcc"
           if [ "$(uname -m)" = arm64 ]; then need="$need bash"; fi
           [ -z "$need" ] || brew install $need
+          # The Intel image links cmake without ctest; relinking is quick, an
+          # upgrade is not.
+          command -v ctest >/dev/null || brew link --overwrite cmake || true
+          if ! command -v ctest >/dev/null; then
+            python3 -m pip install --user --break-system-packages cmake
+            echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+          fi
           ls "$(brew --prefix)"/bin/gfortran-*
 
       - name: Cache libraries built for macOS ${{ env.MACOSX_DEPLOYMENT_TARGET }}
@@ -467,10 +474,9 @@ jobs:
       # when the first-start question is asked and what each answer writes
       # (#240; its window needs wxPython, which the app does not bundle yet).
       - name: Editor and terminal commands, first-start answers
-        # The Intel image's cmake has no ctest on PATH (#1456): use the one CMake recorded.
         run: |
           cd build-cmake
-          "$(sed -n 's/^CMAKE_CTEST_COMMAND:INTERNAL=//p' CMakeCache.txt)" -R '^(editor_command|macos_terminal|first_start_question)$' --output-on-failure
+          ctest -R '^(editor_command|macos_terminal|first_start_question)$' --output-on-failure
 
       # Does it run? (#133) Starts the installed apps on the runner's
       # logged-in desktop and screenshots them.  Allowed to fail; the
