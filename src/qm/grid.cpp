@@ -56,8 +56,11 @@ Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
 
   // Angular size by radial region, in units of the atom's Bragg radius, as a
   // fraction of nang rounded up to a tabulated Lebedev size (SG-1 style).
+  // Full nang from half a Bragg radius out: the Bragg radii of Li, Na and Mg
+  // reach the partner's core in a short ionic bond (LiF, NaF, MgO), and a
+  // thinned grid there gave gradients off by 1e-4 to 5e-4 Eh/bohr (#568).
   struct Region { double rmax, frac; };
-  static const Region regions[] = {{0.25, 0.05}, {0.5, 0.2}, {1.0, 0.5}, {1e30, 1.0}};
+  static const Region regions[] = {{0.25, 0.05}, {0.5, 0.2}, {1e30, 1.0}};
   auto leb_for = [&](double r, double rbragg) {
     if (!prune) return leb;
     double frac = 1.0;
