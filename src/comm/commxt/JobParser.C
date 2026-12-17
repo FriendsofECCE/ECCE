@@ -200,6 +200,18 @@ bool JobParser::importCalculation(const char* parseFile,
         }
       }
     }
+    // An ECCE-QM output does not echo an inline custom basis; the importer
+    // reads it from the input deck beside the output (#1311).
+    if (code == "ECCE-QM") {
+      string base = parseFileName;
+      string::size_type dot = base.rfind('.');
+      if (dot != string::npos) base = base.substr(0, dot);
+      const string deck = base + ".qmin";
+      if (deck != parseFileName)
+        (void)localconn.exec("test -f " + RCommand::quotePath(importDir + deck) +
+                             " && ln -s " + RCommand::quotePath(importDir + deck) +
+                             " " + RCommand::quotePath(deck));
+    }
   }
 
   if (!localconn.writable(dir->path())) {
