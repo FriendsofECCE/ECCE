@@ -306,7 +306,8 @@ class Importer:
             found = match(rb'^\s*title\S*(.*)', line, re.I)
             charge = match(rb'^\s*charge\S*(.*)', line, re.I)
             geom = match(rb'^\s*geometry\S*(.*)$', line, re.I)
-            basis = match(rb'^\s*basis\s*"ao basis"(.*)$', line, re.I)
+            # A bare "basis" block is NWChem's default "ao basis".
+            basis = match(rb'^\s*basis(?:\s*"ao basis"|(?=(?:\s+(?:spherical|cartesian|print|noprint|segment|nosegment|rel|norel)\b)*\s*$))(.*)$', line, re.I)
             if found and read_echo:
                 self.state['title'] = found[1]
             elif charge and read_echo:
