@@ -260,9 +260,17 @@ def check(display, results, verbose=False, timeout=240, periodic=False):
                          % (done, expectCount(text), tail))
         elif "ERROR SUMMARY" in log and not re.search(
                 r"ERROR SUMMARY: 0 errors", log):
-            results.fail(what, "memcheck reported errors:\n%s"
-                         % "\n".join("      | " + l for l in log.splitlines()
-                                     if "Invalid" in l or "SUMMARY" in l))
+            #  The invalid accesses that pass through our own code, with
+            #  their stacks; the rest of the report is Mesa and GTK noise.
+            ours = [b for b in re.split(r"\n==\d+==\s*\n", log)
+                    if re.search(r"Invalid (?:read|write)", b)
+                    and re.search(r"SGContainer|SGFragment|Fragment::|GTStep"
+                                  r"|PBC|LatticeDef|GeomTrace", b)]
+            results.fail(what, "memcheck reported errors:\n%s\n%s"
+                         % ("\n".join("      | " + l for l in log.splitlines()
+                                      if "SUMMARY" in l),
+                            "\n".join("      | " + l for b in ours[:3]
+                                      for l in b.splitlines()[:30])))
         elif verbose:
             results.notes.append("%-14s %d checks over %s steps"
                                  % ("geomtrace", done,
