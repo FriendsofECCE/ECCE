@@ -80,7 +80,9 @@ CASES = [(m, meth) for m in ("h2o", "nh3", "co") for meth in ("hf", "svwn", "pbe
         [("o2", meth) for meth in ("rohf", "uhf", "rosvwn", "usvwn", "ropbe", "upbe", "rob3lyp", "ub3lyp", "upbe0")]
 SOLV = [("h2o", "hf"), ("nh4", "hf"), ("ch3oh", "hf"), ("h2o", "b3lyp"), ("nh3+", "uhf")]
 CASES += [(m, meth, True) for m, meth in SOLV]
-QUICK = [("h2o", "hf"), ("h2o", "b3lyp"), ("o2", "rohf"), ("o2", "ub3lyp"), ("h2o", "hf", True), ("nh3+", "uhf", True)]
+# LiF: a short ionic bond to an atom with a large Bragg radius (#568).
+CASES += [("lif", "b3lyp")]
+QUICK = [("h2o", "hf"), ("h2o", "b3lyp"), ("lif", "b3lyp"), ("o2", "rohf"), ("o2", "ub3lyp"), ("h2o", "hf", True), ("nh3+", "uhf", True)]
 
 def main():
     args = sys.argv[1:]
@@ -102,7 +104,10 @@ def main():
                 continue
             err, net = check(exe, work, name, method, grid, solv=solv)
             tol = TOL_HF if method.lstrip("ru").lstrip("o") == "hf" else TOL_DFT
-            ok = err <= tol and net <= (1e-8 if tol == TOL_HF else 1e-6)  # grid breaks translation in DFT
+            # The grid breaks translation in DFT; without grid-weight
+            # derivatives LiF's net force is ~4e-5, like its FD error.
+            net_tol = 1e-8 if tol == TOL_HF else (TOL_DFT if name == "lif" else 1e-6)
+            ok = err <= tol and net <= net_tol
             bad += not ok
             print("%-6s %-8s %-5s max|analytic - FD| = %.2e  net force %.1e  %s" % (name, method, "solv" if solv else "", err, net, "ok" if ok else "FAIL (tol %.0e)" % tol), flush=True)
     return 1 if bad else 0

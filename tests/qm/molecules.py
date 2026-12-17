@@ -57,4 +57,5 @@ MOLECULES = {
     "nh3+": (1, 2, _nh3()),
     "hf": (0, 1, _diatomic("H", "F", 0.917)),
     "hcl": (0, 1, _diatomic("H", "Cl", 1.275)),
+    "lif": (0, 1, _diatomic("Li", "F", 1.5536)),
 }
