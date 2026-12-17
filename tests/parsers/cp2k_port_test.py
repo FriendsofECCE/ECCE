@@ -22,7 +22,7 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPTS = REPO / "scripts/parsers"
 FIXTURES = REPO / "tests/parsers/fixtures/cp2k"
 GOLDEN = REPO / "tests/parsers/expected/cp2k-port.json"
-NAMES = ("egradvec", "energy", "ewvec", "geomtrace", "hirshfeld", "hlgap",
+NAMES = ("egradvec", "energy", "ewvec", "geomtrace", "hlgap",
          "mulliken", "time", "version", "launchpp")
 ARGS = (".", "Geometry", "QS", "GPW", "0")
 MUTATIONS = (("nbsp", b"\xc2\xa0"), ("digit", b"\xd9\xa3"),
@@ -53,9 +53,6 @@ def inputs(work):
         ("diag", "ewvec", b" 1 Broy./Diag. 0.40E+00 0.3 0.01235000 -7.1234567890 -7.12E+00\n", b"", b""),
         ("frame", "geomtrace", b" i = 1, E = -1.1147417434\n", b"", b" H 0.0000 0.0000 0.1659\n"),
         ("coords", "geomtrace", b" H2 0.0000 -0.0000 0.1659\n", b" i = 1, E = -1.1147417434\n", b""),
-        ("hirsh-r", "hirshfeld", b" 1 Si 1 4.000 4.000 0.000\n", b"", b""),
-        ("hirsh-u", "hirshfeld", b" 1 Ni 1 18.000 9.889 8.728 1.161 -0.617\n", b"", b""),
-        ("hirsh-stop", "hirshfeld", b" Total Charge\n", b"", b" 1 Si 1 4.000 4.000 0.000\n"),
         ("mull-r", "mulliken", b" 1 Si 1 3.999998 0.000002\n", b"", b""),
         ("mull-u", "mulliken", b" 1 Ni 1 9.228817 8.272317 0.498865 0.956500\n", b"", b""),
         ("mull-stop", "mulliken", b" # Total charge\n", b"", b" 1 Si 1 3.999998 0.000002\n"),

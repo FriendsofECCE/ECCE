@@ -349,6 +349,7 @@ Charge		Mulliken Charges			MULLIKEN	Charge		PropVector<Atom>
 Charge		Mulliken Shell Charges			MLKNSHELL	Charge		PropVector<Unknown>
 Charge		Löwdin Charges			LOEWDIN	Charge		PropVector<Atom>
 Charge		Hirshfeld Charges			HIRSHFELD	Charge		PropVector<Atom>
+Charge		Hirshfeld (Gaussian promolecule, approximate)			HIRSHFELDGAUSS	Charge		PropVector<Atom>
 Charge		Mulliken Spin Moments			SPINMOM	Charge		PropVector<Atom>
 Charge		CM5 Charges			CM5	Charge		PropVector<Atom>
 Charge		MBIS Charges			MBIS	Charge		PropVector<Atom>

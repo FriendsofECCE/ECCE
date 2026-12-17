@@ -2956,8 +2956,6 @@ CASES = [
                 'units': 'Hartree/Bohr'}}),
             'MULLIKEN][SPINMOM': dict(blocks=1, keys={
                 'MULLIKEN': {'size': '2', 'units': 'e'}}),
-            'HIRSHFELD': dict(blocks=1, keys={
-                'HIRSHFELD': {'size': '2', 'units': 'e'}}),
             'ETIME': dict(blocks=1, keys={'ETIME': {}}),
         },
     ),
@@ -2995,7 +2993,6 @@ CASES = [
             'MULLIKEN][SPINMOM': dict(blocks=1, keys={
                 'MULLIKEN': {'size': '2', 'units': 'e'},
                 'SPINMOM': {'size': '2', 'units': 'e'}}),
-            'HIRSHFELD': dict(blocks=1, keys={'HIRSHFELD': {'size': '2'}}),
         },
     ),
     dict(
@@ -3187,6 +3184,25 @@ CASES = [
 # and silently drops -- reported live from a real NH3 optimisation import.
 # The fixture is that real fort.7, copied in verbatim.
 MOFILE_CASES = [
+    # CP2K Hirshfeld (#669): the table does not name its shape function, the
+    # echoed input does.  No echo (an older or imported run) means CP2K's
+    # default, GAUSSIAN, whose charges are kept under their own key.
+    dict(
+        name='cp2k-hirshfeld-density',
+        script='cp2k.hirshfeldfile',
+        fixture='cp2k/nacl_hirshfeld_density.cp2kout',
+        parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
+        expect={'HIRSHFELD': {'size': '8', 'units': 'e'}},
+        expect_no_keys={'HIRSHFELDGAUSS'},
+    ),
+    dict(
+        name='cp2k-hirshfeld-gaussian-default',
+        script='cp2k.hirshfeldfile',
+        fixture='cp2k/si_scf.cp2kout',
+        parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
+        expect={'HIRSHFELDGAUSS': {'size': '2', 'units': 'e'}},
+        expect_no_keys={'HIRSHFELD'},
+    ),
     # G16 relaxed scan structures (#410): the whole log, one frame per
     # "Optimization completed" (7 scan points).
     dict(
