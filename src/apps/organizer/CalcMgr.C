@@ -2383,6 +2383,19 @@ void CalcMgr::runTestCommand(const string& line)
         outcome = "ok, " + std::to_string(
             p_treeCtrl->GetChildrenCount(node->GetId(), false)) + " children";
       } else outcome = "not in the tree";
+    } else if (command == "dropitem") {
+      // "dropitem <calc URL>": delete that calculation's tree item (as a
+      // tree reload or a move does) and leave the panel shown as it is,
+      // the state until the selection moves on (#1431).  Answers the URL
+      // the panel names.
+      WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
+      if (!node) outcome = "not in the tree";
+      else {
+        p_treeCtrl->Delete(node->GetId());
+        CalculationContextPanel *cp =
+            dynamic_cast<CalculationContextPanel*>(p_contextPanel);
+        outcome = "ok, panel " + (cp ? cp->getUrl().toString() : string("none"));
+      }
     } else if (command == "browse" || command == "open") {
       Resource *homeRes = EDSIFactory::getResource(home);
       if (!homeRes) {
@@ -2927,10 +2940,11 @@ void CalcMgr::runTestCommand(const string& line)
         outcome = "no calculation panel";
       }
     } else if (command == "progressbox") {
+      // Yield first: idle events can replace the panel (#1431).
+      for (int i = 0; i < 5; i++) wxYield();
       CalculationContextPanel *panel =
           dynamic_cast<CalculationContextPanel*>(p_contextPanel);
       ProgressBox *box = panel ? panel->getProgressBox() : 0;
-      for (int i = 0; i < 5; i++) wxYield();
       if (!box) {
         outcome = "no box";
       } else {
