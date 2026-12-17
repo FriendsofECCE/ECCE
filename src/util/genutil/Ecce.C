@@ -681,8 +681,9 @@ string Ecce::codeFile(CodePart part, const string& name)
   std::vector<string> dirs = codePartDirs(part);
   for (size_t i = 0; i + 1 < dirs.size(); i++) {   // the last is the built-in one
     string path = dirs[i] + "/" + name;
-    std::error_code ec;
-    if (std::filesystem::exists(path, ec)) return path;
+    // stat, not std::filesystem: the macOS 10.13 build compiles this line.
+    struct stat st;
+    if (stat(path.c_str(), &st) == 0) return path;
   }
   return dirs.back() + "/" + name;
 }

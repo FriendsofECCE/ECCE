@@ -391,7 +391,30 @@ jobs:
       - name: Install build tools
         # Only tools: the libraries come from build-deps.sh, because
         # Homebrew bottles are built for the runner's own macOS.
-        run: brew install cmake ninja pkgconf gcc bash
+        # Homebrew has no Intel bottles since 2026-12: an upgrade or a new
+        # formula (gcc, readline, ...) builds from source and ran past the
+        # job timeout (#1456).  Install only what the image lacks, never
+        # upgrade; the image's own gfortran is used if it has one.
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: |
+          need=""
+          for t in cmake ninja pkgconf; do
+            brew list --versions "$t" >/dev/null 2>&1 || need="$need $t"
+          done
+          ls "$(brew --prefix)"/bin/gfortran-* >/dev/null 2>&1 || need="$need gcc"
+          if [ "$(uname -m)" = arm64 ]; then need="$need bash"; fi
+          [ -z "$need" ] || brew install $need
+          # The Intel image links cmake without ctest; relinking is quick, an
+          # upgrade is not.
+          command -v ctest >/dev/null || brew link --overwrite cmake || true
+          if ! command -v ctest >/dev/null; then
+            python3 -m pip install --user --break-system-packages cmake
+            echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+          fi
+          ls "$(brew --prefix)"/bin/gfortran-*
 
       - name: Cache libraries built for macOS ${{ env.MACOSX_DEPLOYMENT_TARGET }}
         id: deps
@@ -437,8 +460,10 @@ jobs:
       # The GROMACS study's scripts on Homebrew's gmx (docs/GROMACS.md).
       # They need no build, so this runs whatever the build did; it is
       # allowed to fail until it has been seen to pass on a runner.
+      # Not on Intel: with no Intel bottles, brew builds gromacs and upgrades
+      # cmake from source, past the step timeout, and leaves ctest unlinked (#1456).
       - name: GROMACS MD study suite
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_gromacs != true }}
+        if: ${{ matrix.arch == 'arm64' && (github.event_name != 'workflow_dispatch' || inputs.skip_gromacs != true) }}
         continue-on-error: true
         timeout-minutes: 15
         env:
@@ -451,7 +476,9 @@ jobs:
       # when the first-start question is asked and what each answer writes
       # (#240; its window needs wxPython, which the app does not bundle yet).
       - name: Editor and terminal commands, first-start answers
-        run: cd build-cmake && ctest -R '^(editor_command|macos_terminal|first_start_question)$' --output-on-failure
+        run: |
+          cd build-cmake
+          ctest -R '^(editor_command|macos_terminal|first_start_question)$' --output-on-failure
 
       # Does it run? (#133) Starts the installed apps on the runner's
       # logged-in desktop and screenshots them.  Allowed to fail; the
