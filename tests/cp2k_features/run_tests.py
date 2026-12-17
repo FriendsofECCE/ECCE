@@ -433,7 +433,7 @@ def parsed(out, runtype):
             if "file" not in entry.rules or not entry.script:
                 continue
             script = os.path.join(PARSERS, entry.script)
-            proc = subprocess.run([sys.executable, script], input=out.encode("utf-8"),
+            proc = subprocess.run([sys.executable, script], input=open(out, "rb").read(),
                                   capture_output=True, cwd=work, timeout=60)
             for rec in sim.parse_parser_output(proc.stdout.decode("utf-8", "replace")):
                 got.setdefault(rec["key"], []).append(rec["flat"])
