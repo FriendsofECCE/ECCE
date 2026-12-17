@@ -1,6 +1,8 @@
 #include "grid.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <string>
 #include "common.hpp"
 #include "lebedev_data.inc"
 
@@ -58,8 +60,40 @@ Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
   // fraction of nang rounded up to a tabulated Lebedev size (SG-1 style).
   struct Region { double rmax, frac; };
   static const Region regions[] = {{0.25, 0.05}, {0.5, 0.2}, {1.0, 0.5}, {1e30, 1.0}};
+  // EXPERIMENT (#568, not for merge): ECCE_QM_PRUNE_EXP="a1,a2,..;b1,..;c1,../s1,s2,.."
+  // alphas per row (H-He; Li-Ne; beyond), sizes: <=1 fraction, <0 sizes below nang, >1 absolute.
+  std::vector<std::vector<double>> xal;
+  std::vector<double> xsz;
+  if (const char* ev = std::getenv("ECCE_QM_PRUNE_EXP")) {
+    std::string s(ev);
+    auto sl = s.find('/');
+    std::string al = s.substr(0, sl), sz = s.substr(sl + 1);
+    auto nums = [](const std::string& t) {
+      std::vector<double> v; size_t p = 0;
+      while (p < t.size()) { size_t q = t.find(',', p); if (q == std::string::npos) q = t.size(); v.push_back(std::stod(t.substr(p, q - p))); p = q + 1; }
+      return v;
+    };
+    size_t p = 0;
+    while (p < al.size()) { size_t q = al.find(';', p); if (q == std::string::npos) q = al.size(); xal.push_back(nums(al.substr(p, q - p))); p = q + 1; }
+    xsz = nums(sz);
+  }
+  int nreg = static_cast<int>(sizeof(leb_registry) / sizeof(leb_registry[0]));
+  int inang = 0;
+  for (int k = 0; k < nreg; ++k) if (leb_registry[k].npts == nang) inang = k;
+  auto leb_x = [&](double r, double rbragg, int Z) -> const LebEntry* {
+    const auto& a = xal[std::min<size_t>(xal.size() - 1, Z <= 2 ? 0 : (Z <= 10 ? 1 : 2))];
+    size_t reg = 0;
+    while (reg < a.size() && r >= a[reg] * rbragg) ++reg;
+    double s = xsz[std::min(reg, xsz.size() - 1)];
+    if (s < 0) return &leb_registry[std::max(0, inang + static_cast<int>(s))];
+    double want = s <= 1 ? s * nang : s;
+    for (const auto& e : leb_registry) if (e.npts >= want) return &e;
+    return leb;
+  };
+  int curZ = 0;
   auto leb_for = [&](double r, double rbragg) {
     if (!prune) return leb;
+    if (!xal.empty()) return leb_x(r, rbragg, curZ);
     double frac = 1.0;
     for (const Region& g : regions)
       if (r < g.rmax * rbragg) { frac = g.frac; break; }
@@ -86,6 +120,7 @@ Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
   std::vector<double> P(na);
   for (int A = 0; A < na; ++A) {
     const double xi = ta_xi(mol.atoms[A].basis_Z());
+    curZ = mol.atoms[A].basis_Z();
     const double rbragg = bragg(mol.atoms[A].basis_Z()) / 0.529177210903;
     for (int ir = 1; ir <= nrad; ++ir) {
       const double th = ir * kPi / (nrad + 1), xr = std::cos(th);
