@@ -100,7 +100,7 @@ def tevec(steps):
     return "".join(out)
 
 
-def makeCalc(caseName, out):
+def makeCalc(caseName, out, mvm=None):
     """A copy of the base calculation carrying caseName's whole trace.
     Returns the number of steps."""
     found = traces(caseName)
@@ -109,6 +109,9 @@ def makeCalc(caseName, out):
     if os.path.exists(out):
         shutil.rmtree(out)
     shutil.copytree(BASE, out)
+    if mvm:
+        with open(os.path.join(out, "Parameters", "chemsys.mvm"), "w") as handle:
+            handle.write(mvm)
     props = os.path.join(out, "Props")
     with open(os.path.join(props, "GEOMTRACE"), "w") as handle:
         handle.write(geomtrace(found["GEOMTRACE"]))
@@ -152,10 +155,43 @@ def expectCount(text):
     return len(re.findall(r"^(?:gtexpect|gtpick) ", text, re.M))
 
 
-def check(display, results, verbose=False, timeout=240):
+#  A CP2K geometry optimisation of a periodic NiO cell (#1430): the trace is
+#  the real parser's (tests/parsers/fixtures/cp2k/nio_u_opt.cp2kout), the
+#  structure the deck's cell and coordinates.
+NIO = """title: nio
+type: molecule
+lattice_vectors:
+0.0000000000 2.0850000000 2.0850000000
+2.0850000000 0.0000000000 2.0850000000
+2.0850000000 2.0850000000 0.0000000000
+num_atoms: 2
+atom_info: symbol cart
+atom_list:
+Ni 0.0000000000 0.0000000000 0.0000000000
+O 2.1350000000 2.1150000000 2.0850000000
+attr_list:
+ 0.000000   1   0   0   0
+ 0.000000   1   0   0   0
+atom_type_list:
+        0   1
+        0   1
+num_bonds: 0
+"""
+
+
+def periodicScript(url, n):
+    return "\n".join([
+        "gtfocus", "gttitle Total Energy", "gtsweep", "gtexpect %d" % n,
+        "gtpick 0", "gtpick mid", "gtpick last",
+        "gtplay 300 1", "gtsweep", "gtstop", "gtunfocusall", ""])
+
+
+def check(display, results, verbose=False, timeout=240, periodic=False):
     """Run the stress script once; record a failure in results."""
     results.checks += 1
     what = "geometry trace stress"
+    if periodic:
+        what = "geometry trace of a periodic CP2K cell"
     state = fixture.stateHome()
     work = os.path.join(state, "geomtrace-stress")
     if os.path.exists(work):
@@ -163,15 +199,17 @@ def check(display, results, verbose=False, timeout=240):
     os.makedirs(work)
     try:
         calcs = []
-        for name, case in CASES:
-            steps = makeCalc(case, os.path.join(work, name))
+        cases = ((("gt-cp2k", "cp2k-nio-u-opt"),) if periodic else CASES)
+        for name, case in cases:
+            steps = makeCalc(case, os.path.join(work, name),
+                             NIO if periodic else None)
             url, error = fixture.install(name, source_dir=os.path.join(work,
                                                                        name))
             if error:
                 results.fail(what, "could not install %s: %s" % (name, error))
                 return
             calcs.append((url, steps))
-        text = script(calcs)
+        text = periodicScript(*calcs[0]) if periodic else script(calcs)
         path = os.path.join(work, "scene")
         with open(path, "w") as handle:
             handle.write(text)
@@ -223,7 +261,7 @@ def check(display, results, verbose=False, timeout=240):
             with open(os.environ["GTSTRESS_LOG"], "w") as h:
                 h.write(log)
     finally:
-        for name, _case in CASES:
+        for name, _case in (("gt-cp2k", ""),) if periodic else CASES:
             fixture.remove(name)
 
 
@@ -256,6 +294,8 @@ def main():
     parser.add_argument("--valgrind", action="store_true")
     parser.add_argument("--gdb", action="store_true",
                         help="print a backtrace if the builder crashes")
+    parser.add_argument("--periodic", action="store_true",
+                        help="the periodic CP2K trace case (#1430)")
     parser.add_argument("--timeout", type=int, default=None)
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
@@ -289,7 +329,8 @@ def main():
             fixture.ensureRealUserAccount()
             restore = fixture.settleUpgradeNotices()
             try:
-                check(display, results, verbose=args.verbose, timeout=timeout)
+                check(display, results, verbose=args.verbose, timeout=timeout,
+                      periodic=args.periodic)
             finally:
                 restore()
         finally:
