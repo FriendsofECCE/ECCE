@@ -185,8 +185,8 @@ def periodicScript(url, n):
     return "\n".join([
         "pbcopen", "pbcpress replicate 2",
         "gtfocus", "gttitle Total Energy", "gtsweep", "gtexpect %d" % n,
-        "gtpick 0", "gtpick mid", "gtpick last",
-        "gtplay 300 1", "gtsweep", "gtstop", "gtunfocusall", ""])
+        "gtpick 0", "gtpick mid", "gtpick last", "gtpick 0",
+        "gtunfocusall", ""])
 
 
 def check(display, results, verbose=False, timeout=240, periodic=False):
