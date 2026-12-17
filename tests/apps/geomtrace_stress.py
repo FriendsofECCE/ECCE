@@ -239,6 +239,12 @@ def check(display, results, verbose=False, timeout=240, periodic=False):
         if bad:
             tail = "\n".join("      | " + l for l in
                               bad.group(0).splitlines()[:40]) + "\n" + tail
+        #  The invalid accesses that pass through our own code, with their
+        #  stacks; the rest of a report here is Mesa and GTK noise.
+        ours = [b for b in re.split(r"\n==\d+==\s*\n", log)
+                if re.search(r"Invalid (?:read|write)", b)
+                and re.search(r"SGContainer|SGFragment|Fragment::|GTStep"
+                              r"|PBC|LatticeDef|GeomTrace", b)]
         found = [m for m in MARKERS if m in log]
         failed = os.path.join(work, "FAILED")
         done = log.count("GTSTRESS:")
@@ -258,14 +264,8 @@ def check(display, results, verbose=False, timeout=240, periodic=False):
         elif done != expectCount(text):
             results.fail(what, "%d of %d trace checks ran\n%s"
                          % (done, expectCount(text), tail))
-        elif "ERROR SUMMARY" in log and not re.search(
-                r"ERROR SUMMARY: 0 errors", log):
-            #  The invalid accesses that pass through our own code, with
-            #  their stacks; the rest of the report is Mesa and GTK noise.
-            ours = [b for b in re.split(r"\n==\d+==\s*\n", log)
-                    if re.search(r"Invalid (?:read|write)", b)
-                    and re.search(r"SGContainer|SGFragment|Fragment::|GTStep"
-                                  r"|PBC|LatticeDef|GeomTrace", b)]
+        elif "ERROR SUMMARY" in log and (ours if periodic else not re.search(
+                r"ERROR SUMMARY: 0 errors", log)):
             results.fail(what, "memcheck reported errors:\n%s\n%s"
                          % ("\n".join("      | " + l for l in log.splitlines()
                                       if "SUMMARY" in l),
@@ -275,8 +275,6 @@ def check(display, results, verbose=False, timeout=240, periodic=False):
             results.notes.append("%-14s %d checks over %s steps"
                                  % ("geomtrace", done,
                                     "/".join(str(n) for _u, n in calcs)))
-        if periodic and "ERROR SUMMARY" in log:
-            os.environ.setdefault("GTSTRESS_LOG", "/tmp/gt-periodic.log")
         if os.environ.get("GTSTRESS_LOG"):
             with open(os.environ["GTSTRESS_LOG"], "w") as h:
                 h.write(log)

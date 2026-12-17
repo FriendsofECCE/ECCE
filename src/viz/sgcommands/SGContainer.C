@@ -2417,6 +2417,10 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
    DisplayStyle style;
    string name;
    int numDisplays = p_displays.size();
+   // The per-style arrays are indexed by the descriptor and parameter lists
+   // too; size them for the longest so a length mismatch cannot overrun.
+   const int numStyles = std::max(numDisplays,
+       (int)std::max(p_displayDescs.size(), p_displayParams.size()));
    vector<bool> drawnAtoms(numbatoms, false);
 
    // Note that we tried to have code that just did:
@@ -2436,8 +2440,8 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
   T.start();
 #endif
    if (numbatoms > 0) {
-      MFVec2i *cdAtomIndices = new MFVec2i[numDisplays]; 
-      for (int idx=0; idx<numDisplays; idx++) {
+      MFVec2i *cdAtomIndices = new MFVec2i[numStyles]; 
+      for (int idx=0; idx<numStyles; idx++) {
          cdAtomIndices[idx].setNum(0);
       }
       for (k = 0; k < numbatoms; k++ ) {
@@ -2479,8 +2483,8 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
   T.start();
 #endif
    if (numbbonds > 0) {
-      MFVec2i *cdBondIndices = new MFVec2i[numDisplays]; 
-      for (int idx=0; idx<numDisplays; idx++) {
+      MFVec2i *cdBondIndices = new MFVec2i[numStyles]; 
+      for (int idx=0; idx<numStyles; idx++) {
          cdBondIndices[idx].setNum(0);
       }
       for (k = 0; k < numbbonds; k++ )
@@ -2493,8 +2497,11 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
                //cout << "found a matched style name " << cdBondIndices[idx].getNum();
                cdBondIndices[idx].set1Value(cdBondIndices[idx].getNum(),k,1);
                if (p_displayParams[idx]->displayStyle.getValue() != ChemDisplayParam::DISPLAY_NONE) {
-                  drawnAtoms[frag->getBondFrom(k)] = true;
-                  drawnAtoms[frag->getBondTo(k)] = true;
+                  // A bond naming an atom the fragment no longer has
+                  // (a stale list) must not write past drawnAtoms.
+                  const int from = frag->getBondFrom(k), to = frag->getBondTo(k);
+                  if (from >= 0 && from < numbatoms) drawnAtoms[from] = true;
+                  if (to >= 0 && to < numbatoms) drawnAtoms[to] = true;
                }
                //cout << " " << cdBondIndices[idx].getNum() << endl;
                break;
@@ -2529,8 +2536,8 @@ void  SGContainer::touchChemDisplay(SGFragment* frag)
 #endif
    if (!(numDisplays == 1 && p_displayDescs[0].getStyle() == "Cartoon") &&
        nResidues > 0) {
-      MFVec2i *cdResidueIndices = new MFVec2i[numDisplays]; 
-      for (int idx=0; idx<numDisplays; idx++) {
+      MFVec2i *cdResidueIndices = new MFVec2i[numStyles]; 
+      for (int idx=0; idx<numStyles; idx++) {
          cdResidueIndices[idx].setNum(0);
          p_displays[idx]->residueIndex.setNum(0);
 //         p_displays[idx]->residueLabelIndex.setNum(0);
