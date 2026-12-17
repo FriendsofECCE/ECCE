@@ -10673,6 +10673,8 @@ void CalcMgr::OnTreectrlDeleteItem( wxTreeEvent& event )
       p_treeCtrl->GetItemData(event.GetItem()) ==
         static_cast<wxTreeItemData*>(p_panelNode)) {
     p_panelNode = 0;
+    // The panel outlives its item until the selection moves on.
+    if (p_contextPanel) p_contextPanel->nodeDeleted();
   }
   event.Skip();
 }

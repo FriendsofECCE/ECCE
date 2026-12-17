@@ -34,6 +34,7 @@ public:
   ~ImageContextPanel();
 
   void refresh();
+  void nodeDeleted() { p_itemData = 0; }
 
 protected:
 

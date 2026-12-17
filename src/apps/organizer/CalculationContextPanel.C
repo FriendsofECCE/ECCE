@@ -123,6 +123,7 @@ CalculationContextPanel::CalculationContextPanel( CalcMgr * calcMgr,
   ewxScrolledWindow(parent, id, pos, size, style),
   ContextPanelInterface(calcMgr),
   p_itemData(itemData),
+  p_url(itemData ? itemData->getUrl() : EcceURL()),
   p_state(NULL),
   p_properties(NULL),
   p_inpProvProps(NULL),
@@ -181,6 +182,7 @@ std::string CalculationContextPanel::fieldText(const std::string &name)
  */
 void CalculationContextPanel::refresh()
 {
+  if (!p_itemData) return;
   wxStopWatch total, phase;
   long tProps = 0, tLaunch = 0;
 
@@ -292,6 +294,7 @@ void CalculationContextPanel::refresh()
  */
 void CalculationContextPanel::refreshThumbnail(const std::string &url)
 {
+  if (!p_itemData) return;
   ChemistryTask *chemTask = dynamic_cast<ChemistryTask *>(p_itemData->getResource());
   if (!chemTask) return;
   SFile *thumbnail = TempStorage::getTempFile();
@@ -378,7 +381,7 @@ static std::string launchWallTime(TaskJob *job, const std::string& maxwall)
  */
 void CalculationContextPanel::refreshLaunchInfo()
 {
-  if (!p_launchHolder) return;
+  if (!p_launchHolder || !p_itemData) return;
   p_launchHolder->Clear(true);
 
   LaunchInfoRows::Input in;
@@ -417,15 +420,9 @@ void CalculationContextPanel::refreshLaunchInfo()
 
 
 
-EcceURL CalculationContextPanel::getUrl() const
-{
-  return p_itemData ? p_itemData->getUrl() : EcceURL();
-}
-
-
 void CalculationContextPanel::updateProgress()
 {
-  if (!p_progressBox) return;
+  if (!p_progressBox || !p_itemData) return;
   const ResourceDescriptor::RUNSTATE state = ResourceUtils::stringToState(
       p_itemData->getResource()->getProp(VDoc::getEcceNamespace() + ":state"));
   const bool finished = state >= ResourceDescriptor::STATE_COMPLETED;

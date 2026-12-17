@@ -30,6 +30,11 @@ ContextPanelInterface::ContextPanelInterface(CalcMgr * calcMgr)
 }
 
 
+void ContextPanelInterface::nodeDeleted()
+{
+}
+
+
 ContextPanelInterface::~ContextPanelInterface()
 {}
 

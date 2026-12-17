@@ -33,6 +33,7 @@ class DocumentContextPanel : public DocumentContextPanelGUI,
     ~DocumentContextPanel();
 
     void refresh();
+    void nodeDeleted() { p_itemData = 0; }
 
   protected:
 

@@ -49,7 +49,9 @@ class CalculationContextPanel : public ewxScrolledWindow,
     std::string fieldText(const std::string &name);
 
     /** The calculation shown, for routing progress messages to it. */
-    EcceURL getUrl() const;
+    EcceURL getUrl() const { return p_url; }
+
+    void nodeDeleted() { p_itemData = 0; }
 
     /**
      * Shows the newest progress (#284): CalcMgr's live snapshot if one has
@@ -90,6 +92,9 @@ class CalculationContextPanel : public ewxScrolledWindow,
 
     /** Pointer to a tree item containing the property data. */
     WxResourceTreeItemData *p_itemData;
+
+    /** The calculation's URL, kept by value: p_itemData can go first. */
+    EcceURL p_url;
 
     /** Pointer to the state icon. */
     WxState *p_state;
