@@ -8,8 +8,9 @@
 #       Reads an ecce-qm output file and generates the ECCE .frag/.param/.gbs
 #       triple, so it can be imported as a completed calculation.  The output
 #       carries everything but the shells of the basis, so the basis is
-#       recorded by its library name (the "basis" line), and a run with a
-#       basis of its own ("custom") imports without one.  Format of the
+#       recorded by its library name (the "basis" line).  A run with a
+#       basis of its own ("custom") takes the shells from the input deck
+#       beside the output (<root>.qmin), if there is one.  Format of the
 #       output: docs/qm/README.md.
 ###############################################################################
 import os
@@ -93,3 +94,32 @@ if basis is not None and basis != b'custom':
         for sym in sorted(set(a[0] for a in atoms)):
             out.write(sym + b' library "' + basis + b'"\n')
         out.write(b'END\nEndNameBasis\n')
+elif basis == b'custom' and os.path.isfile(root + '.qmin'):
+    # The output does not echo inline shells; without them the orbitals
+    # have no basis to be matched against (#1311).
+    shells, current, inside = [], None, False
+    with open(root + '.qmin', 'rb') as deck:
+        for line in deck:
+            f = chomp(line).split()
+            if not f:
+                continue
+            if f[0] == b'basis_data':
+                inside = True
+            elif not inside:
+                continue
+            elif f[0] == b'end':
+                break
+            elif f[0] == b'shell' and len(f) >= 3:
+                current = []
+                shells.append((f[1], f[2].upper(), current))
+            elif current is not None and len(f) >= 2:
+                current.append((f[0], f[1]))
+    if shells:
+        sphere = b'cartesian' if kv.get(b'spherical') == b'false' else b'spherical'
+        with open(root + '.gbs', 'wb') as out:
+            out.write(b'NumericalBasis\nbasis "ao basis" ' + sphere + b' print\n')
+            for el, letter, rows in shells:
+                out.write(el + b'    ' + letter + b'\n')
+                for exponent, coef in rows:
+                    out.write(b'   ' + exponent + b'   ' + coef + b'\n')
+            out.write(b'END\nEndNumericalBasis\n')

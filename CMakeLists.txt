@@ -3529,6 +3529,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/ecceqm_bytes_test.py)
   set_tests_properties(parsers_ecceqm_bytes PROPERTIES TIMEOUT 600)
 
+  add_test(NAME parsers_ecceqm_custom_basis
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/ecceqm_custom_basis_test.py)
+  set_tests_properties(parsers_ecceqm_custom_basis PROPERTIES TIMEOUT 60)
+
   add_test(NAME parsers_qe_port
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/qe_port_test.py)
