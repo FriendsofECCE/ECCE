@@ -185,6 +185,13 @@ void SessionProjectContextPanel::loseFocus()
 }
 
 
+void SessionProjectContextPanel::nodeDeleted()
+{
+  p_itemData = 0;
+  p_project->nodeDeleted();
+}
+
+
 void SessionProjectContextPanel::OnSashPosChanged( wxSplitterEvent & event )
 {
   Preferences prefs("Organizer");

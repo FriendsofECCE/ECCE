@@ -4787,6 +4787,15 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_progress_contact PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # A job notice reaching the calculation panel after its tree item was
+  # deleted (#1431).
+  add_test(NAME apps_context_panel_item
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/context_panel_item_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_context_panel_item PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # The Quantum ESPRESSO tutorial (help/src/qe-first-calculation.md) replayed
   # in the real apps: silicon scf and a water relax, run by pw.x through the
   # Launcher and the job monitor, checked against pw.x on a hand-written deck.

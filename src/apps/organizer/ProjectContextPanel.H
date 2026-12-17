@@ -79,6 +79,7 @@ class ProjectContextPanel : public ProjectContextPanelGUI
     string rowAt(int row);
 
     void loseFocus();
+    void nodeDeleted() { p_project = 0; }
 
   protected:
     vector<string> columnCells(int type);

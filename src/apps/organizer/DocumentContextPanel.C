@@ -56,6 +56,7 @@ DocumentContextPanel::~DocumentContextPanel()
  */
 void DocumentContextPanel::refresh()
 {
+  if (!p_itemData) return;
   std::unique_ptr<EDSI> source(EDSIFactory::getEDSI(p_itemData->getUrl()));
   TextFileReader reader;
   wxString preview;
