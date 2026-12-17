@@ -476,6 +476,19 @@ jobs:
       # The editor and terminal commands macOS gets by default (#133), and
       # when the first-start question is asked and what each answer writes
       # (#240; its window needs wxPython, which the app does not bundle yet).
+      # A CA-signed data server with no pinned certificate (#1385): the
+      # bundled OpenSSL's own CA path is the build machine's, so the
+      # client must find the macOS CA list itself.
+      - name: TLS client trusts the macOS CA list
+        run: |
+          unset SSL_CERT_FILE SSL_CERT_DIR
+          home="$RUNNER_TEMP/tls-home"; mkdir -p "$home/siteconfig/RemoteServer"
+          mv "$ECCE_DEPS/ssl" "$ECCE_DEPS/ssl.off" 2>/dev/null || true
+          rc=0
+          ECCE_HOME="$home" build-cmake/tls_client_test https://github.com/ ok || rc=$?
+          mv "$ECCE_DEPS/ssl.off" "$ECCE_DEPS/ssl" 2>/dev/null || true
+          exit $rc
+
       - name: Editor and terminal commands, first-start answers
         run: |
           cd build-cmake
