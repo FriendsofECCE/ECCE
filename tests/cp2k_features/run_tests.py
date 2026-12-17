@@ -428,6 +428,15 @@ def parsed(out, runtype):
                                          workdir=work)
                 for rec in sim.parse_parser_output(o):
                     got.setdefault(rec["key"], []).append(rec["flat"])
+        # File= entries read the whole output once the job has ended.
+        for entry in desc.entries:
+            if "file" not in entry.rules or not entry.script:
+                continue
+            script = os.path.join(PARSERS, entry.script)
+            proc = subprocess.run([sys.executable, script], input=out.encode("utf-8"),
+                                  capture_output=True, cwd=work, timeout=60)
+            for rec in sim.parse_parser_output(proc.stdout.decode("utf-8", "replace")):
+                got.setdefault(rec["key"], []).append(rec["flat"])
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return got
