@@ -9,6 +9,7 @@
 #     s-cis      s-cis butadiene from the scan, Opt+Freq, NBO
 #     ts-freq    Freq at the QST3 transition state
 #     irc        IRC (both directions, 40 points of step 5) from the QST3 transition state
+#     irc-reverse  IRC, reverse direction only, same points and step, as ts-irc-reverse
 #   A repeated ts-freq or irc step makes ts-freq_r2, ts-irc_r2, ...; the earlier one is kept.
 #
 # Level of theory everywhere: B3LYP, D3(BJ), 6-31G*.  NBO is Gaussian's built-in
@@ -121,7 +122,7 @@ if [ $MODE = first ]; then
   note "$E3/cocaine" "Exercise 3: cocaine, optimisation + frequencies with Raman intensities, $L"
   note "$E3/benzocaine" "Exercise 3: benzocaine, optimisation + frequencies with Raman intensities, $L"
   echo "first pass done; $BAD = 1 means a step failed (logs in $WORK)"
-  echo "next, once finished: $0 second-pass scan-max|s-cis|ts-freq|irc $P"
+  echo "next, once finished: $0 second-pass scan-max|s-cis|ts-freq|irc|irc-reverse $P"
   exit $BAD
 fi
 
@@ -142,7 +143,7 @@ case $STEP in
     else
       calced "$NEW" butadiene-s-cis "runtype GeoVib" "guiw ES.Theory.DFT.Dispersion Grimme D3(BJ)" "${NBOSET[@]}"; ecce-rename "$NEW" butadiene-s-cis
     fi ;;
-  ts-freq|irc)
+  ts-freq|irc|irc-reverse)
     # The latest rerun of a calculation, if any (ecce-rerun names copies _r2, _r3, ...).
     TSU=$(calc_url "$(ls -d "$E1"/ts-qst3 "$E1"/ts-qst3_r* 2>/dev/null | sort -V | tail -1)")
     TPL=$(calc_url "$(ls -d "$E1"/butadiene-s-trans "$E1"/butadiene-s-trans_r* 2>/dev/null | sort -V | tail -1)")
@@ -158,7 +159,10 @@ case $STEP in
     else
       # 20 points of step 10 as 40 of step 5, the same path: at StepSize 10 the
       # corrector fails near the end of the forward branch (l123).
-      calced "$NEW" $NAME "runtype IRC" "wait 3000" ready "details runtype" "wait 6000" "guiw ES.Runtype.IRC.MaximumStepsValue 40" "guiw ES.Runtype.IRC.StepSizeValue 5" "guiw ES.Runtype.IRC.Direction Both" "wait 1500" "close-details"
+      # A "Both" IRC that fails on the forward branch ends the job before the
+      # reverse branch starts, so the reverse branch can be run on its own.
+      DIR=Both; [ $STEP = irc-reverse ] && DIR=Reverse
+      calced "$NEW" $NAME "runtype IRC" "wait 3000" ready "details runtype" "wait 6000" "guiw ES.Runtype.IRC.MaximumStepsValue 40" "guiw ES.Runtype.IRC.StepSizeValue 5" "guiw ES.Runtype.IRC.Direction $DIR" "wait 1500" "close-details"
     fi
     [ "${NEW%/}" = "file://$E1/$NAME" ] || ecce-rename "$NEW" $NAME ;;
   *) die "unknown step $STEP" ;;

@@ -7,7 +7,9 @@ Stages, each run once its predecessor has finished on the cluster:
     make_gromacs.py optimize   Optimize set and launched          (after Prepare)
     make_gromacs.py npt        NPT, every chain restrained         (after Optimize)
     make_gromacs.py pull       chain A pulled off chain B along z  (after NPT)
-    make_gromacs.py windows    umbrella windows made and launched  (after Pull)
+    make_gromacs.py windows [--max-distance D]
+                               umbrella windows made, their equilibrations launched  (after Pull)
+    make_gromacs.py windows-prod  window productions launched     (after their equilibrations)
 
 Settings follow the lab (gromos53a6 + SPC, 0.1 M NaCl, box 6.560 x 4.362 x 12 nm
 with the fibril at a fifth of z, 310 K, pull 0.01 nm/ps with k 1000 for 500 ps).
@@ -19,6 +21,7 @@ their test hooks; launches go through the running ECCE session with
 ecce-launch (LAUNCH_DISPLAY, default :3), as the QM set does.
 """
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -34,6 +37,11 @@ PROCS = os.environ.get("SPRING_PROCS", "28")
 KINDS = ("prepare", "optimize", "equilibrate", "dynamics")
 CHAINS = "ABCDE"
 RATE, K, PULL_STEPS = "0.01", "1000", "250000"
+BOX_Z = 12.0
+# Windows stop well short of GROMACS's limit of 0.49 x box z for a pull
+# distance (5.9 nm here): an umbrella's spring lets the distance wander past
+# its target, and NPT shrinks the box a little.
+MAX_DISTANCE = 5.0
 
 
 def say(*a):
@@ -86,7 +94,9 @@ class Hooked:
         try:
             self.proc.wait(30)
         except subprocess.TimeoutExpired:
-            self.proc.terminate()
+            # ecce-<app> is a wrapper: the app itself is its child, and left
+            # running it can put up its own cluster login dialog.
+            os.killpg(self.proc.pid, signal.SIGTERM)
 
 
 def organizer():
@@ -191,19 +201,59 @@ def md(kind, steps, wall):
     launch([t[kind]], wall)
 
 
-def windows():
+def pull_reach(task):
+    """The largest pull distance in pullx.xvg (a stopped run may end mid-line)."""
+    top = 0.0
+    for l in open(os.path.join(task, "Outputs", "pullx.xvg"), errors="replace"):
+        f = l.split()
+        if len(f) >= 2 and l[0] not in "#@":
+            try:
+                top = max(top, float(f[1]))
+            except ValueError:
+                pass
+    return top
+
+
+def windows(max_distance):
+    if max_distance >= 0.45 * BOX_Z:
+        sys.exit("make_gromacs: --max-distance %.2f is too close to 0.49 x box z (%.2f nm)"
+                 % (max_distance, 0.49 * BOX_Z))
     t = tasks()
+    pull_state = state(t["dynamics"])
+    if pull_state != "Complete":
+        # GROMACS stops a pull that outruns half the box; its trajectory is
+        # still good up to the stop, so use it if it covers every window.
+        reach = pull_reach(t["dynamics"])
+        if reach < max_distance:
+            sys.exit("make_gromacs: the Pull is %s and reached only %.2f nm (< %.2f)"
+                     % (pull_state, reach, max_distance))
+        say("Pull is %s but reached %.2f nm: windows up to %.2f nm" % (pull_state, reach, max_distance))
     s = study_dir()
     before = set(subdirs(s))
     org = organizer()
     try:
-        org.cmd("umbrellawindows %s 0.2 - - 50000 1000000" % url(t["dynamics"]), 3600)
+        org.cmd("umbrellawindows %s 0.2 - %g 50000 1000000" % (url(t["dynamics"]), max_distance), 3600)
     finally:
         org.close()
     new = [os.path.join(s, d) for d in subdirs(s) if d not in before]
     say("%d window tasks" % len(new))
-    if new:
-        launch(new, "4:00")
+    # A production starts from its equilibration's output: windows-prod.
+    eq = [d for d in new if d.endswith("-eq")]
+    if eq:
+        launch(eq, "0:30")
+
+
+def windows_prod():
+    s = study_dir()
+    ready = []
+    for d in subdirs(s):
+        eq = os.path.join(s, d + "-eq")
+        if d.startswith("Dynamics-w") and os.path.isdir(eq) and state(eq) == "Complete" \
+                and state(os.path.join(s, d)) == "Ready":
+            ready.append(os.path.join(s, d))
+    say("%d window productions to launch" % len(ready))
+    if ready:
+        launch(ready, "4:00")
 
 
 def main():
@@ -219,7 +269,12 @@ def main():
     elif stage == "pull":
         md("dynamics", PULL_STEPS, "4:00")
     elif stage == "windows":
-        windows()
+        cap = MAX_DISTANCE
+        if "--max-distance" in sys.argv:
+            cap = float(sys.argv[sys.argv.index("--max-distance") + 1])
+        windows(cap)
+    elif stage == "windows-prod":
+        windows_prod()
     else:
         sys.exit(__doc__)
     for k, v in sorted(tasks().items()):
