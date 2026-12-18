@@ -14,7 +14,7 @@ using std::cerr;
 using std::endl;
 
 #include <chrono>
-#include <filesystem>
+#include "util/Filesystem.H"
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -166,10 +166,10 @@ string Session::linkbaseStamp() const
   EcceURL lb = getLinkbaseId();
   if (lb.isLocal()) {
     std::error_code ec;
-    std::filesystem::path path(lb.getPath());
-    const auto size = std::filesystem::file_size(path, ec);
+    ecce::fs::path path(lb.getPath());
+    const auto size = ecce::fs::file_size(path, ec);
     if (ec) return "";
-    const auto when = std::filesystem::last_write_time(path, ec);
+    const auto when = ecce::fs::last_write_time(path, ec);
     if (ec) return "";
     ostringstream os;
     os << size << ':' << when.time_since_epoch().count();
