@@ -571,6 +571,15 @@ server through ssh tunnels. On each client machine, as root:
 sudo ecce-remote-setup <server-host>
 ```
 
+On a Mac, run it as the user instead, with `--user`: the system-wide
+setting would go inside ECCE.app, and replacing the app for an update
+deletes it. `--user` writes `~/.ECCE/RemoteServer`, which an update keeps
+(#1385):
+
+```
+/Applications/ECCE.app/Contents/Resources/bin/ecce-remote-setup <server-host> --user --auto
+```
+
 `ecce-remote-setup` also copies the server's registered site machine list
 onto the client, so students don't register machines by hand. The published
 files are readable without a login; `--login NAME` (password asked for, or in
