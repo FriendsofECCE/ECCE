@@ -212,7 +212,16 @@ class Ecce
         string quoted = "\"" + path + "\"";
         if (first.compare(0, 2, "#!") == 0) {
           if (first.find("perl") != string::npos) return "perl " + quoted;
-          if (first.find("python") != string::npos) return "python3 " + quoted;
+          if (first.find("python") != string::npos) {
+            // The bundled interpreter by path, as SiExport does: PATH may
+            // hold another python3 when ECCE is not started by ecce.cmd.
+            string py = string(ecceHome()) + "/python/python.exe";
+            if (FILE* f = fopen(py.c_str(), "rb")) {
+              fclose(f);
+              return "\"" + py + "\" " + quoted;
+            }
+            return "python3 " + quoted;
+          }
         }
         return quoted;
 #else
