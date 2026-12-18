@@ -8,7 +8,8 @@
 #     scan-max   Freq at the scan maximum
 #     s-cis      s-cis butadiene from the scan, Opt+Freq, NBO
 #     ts-freq    Freq at the QST3 transition state
-#     irc        IRC (both directions, 20 points) from the QST3 transition state
+#     irc        IRC (both directions, 40 points of step 5) from the QST3 transition state
+#   A repeated ts-freq or irc step makes ts-freq_r2, ts-irc_r2, ...; the earlier one is kept.
 #
 # Level of theory everywhere: B3LYP, D3(BJ), 6-31G*.  NBO is Gaussian's built-in
 # NBO 3.1, so the run needs no separate NBO program on the cluster.
@@ -146,15 +147,20 @@ case $STEP in
     TSU=$(calc_url "$(ls -d "$E1"/ts-qst3 "$E1"/ts-qst3_r* 2>/dev/null | sort -V | tail -1)")
     TPL=$(calc_url "$(ls -d "$E1"/butadiene-s-trans "$E1"/butadiene-s-trans_r* 2>/dev/null | sort -V | tail -1)")
     [ -n "$TSU" ] && [ -n "$TPL" ] || die "no ts-qst3 or butadiene-s-trans"
+    # A repeat keeps the earlier calculation and takes the first free _rN, as ecce-rerun does.
+    NAME=ts-${STEP#ts-}; N=1
+    while [ -e "$E1/$NAME" ]; do N=$((N + 1)); NAME=ts-${STEP#ts-}_r$N; done
     # From an .xyz named as the new calculation: a calculation URL would name it after the TS calculation.
-    python3 "$HERE/structures.py" --last-geometry "${TSU#file://}" "$WORK/ts-$STEP.xyz" || die "no TS geometry"
-    NEW=$(ecce-series "$TPL" "$E1" "$WORK/ts-$STEP.xyz" | tee -a "$WORK/made.log" | url_of); [ -n "$NEW" ] || die "no $STEP calculation"
+    python3 "$HERE/structures.py" --last-geometry "${TSU#file://}" "$WORK/$NAME.xyz" || die "no TS geometry"
+    NEW=$(ecce-series "$TPL" "$E1" "$WORK/$NAME.xyz" | tee -a "$WORK/made.log" | url_of); [ -n "$NEW" ] || die "no $STEP calculation"
     if [ $STEP = ts-freq ]; then
-      calced "$NEW" ts-freq "runtype Vibration"; ecce-rename "$NEW" ts-freq
+      calced "$NEW" $NAME "runtype Vibration"
     else
-      calced "$NEW" ts-irc "runtype IRC" "wait 3000" ready "details runtype" "wait 6000" "guiw ES.Runtype.IRC.MaximumStepsValue 20" "guiw ES.Runtype.IRC.Direction Both" "wait 1500" "close-details"
-      ecce-rename "$NEW" ts-irc
-    fi ;;
+      # 20 points of step 10 as 40 of step 5, the same path: at StepSize 10 the
+      # corrector fails near the end of the forward branch (l123).
+      calced "$NEW" $NAME "runtype IRC" "wait 3000" ready "details runtype" "wait 6000" "guiw ES.Runtype.IRC.MaximumStepsValue 40" "guiw ES.Runtype.IRC.StepSizeValue 5" "guiw ES.Runtype.IRC.Direction Both" "wait 1500" "close-details"
+    fi
+    [ "${NEW%/}" = "file://$E1/$NAME" ] || ecce-rename "$NEW" $NAME ;;
   *) die "unknown step $STEP" ;;
 esac
 exit $BAD
