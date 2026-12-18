@@ -30,10 +30,13 @@ def main():
         env = dict(os.environ, ECCE_HOME=os.environ.get("ECCE_HOME", REPO),
                    HOME=home, ECCE_REALUSERHOME=home, ECCE_REALUSER="tester",
                    ECCE_LOCAL_DATA=data)
+        # The user's folder: the data root itself takes no projects.
+        user = os.path.join(data, "users", "local")
+        os.makedirs(user)
         ok = True
 
         def run(mode):
-            p = subprocess.run([driver, mode, data], env=env, text=True,
+            p = subprocess.run([driver, mode, user], env=env, text=True,
                                capture_output=True, timeout=120)
             print(p.stdout.rstrip())
             if p.returncode != 0:
@@ -41,7 +44,7 @@ def main():
             return p.returncode == 0
 
         ok = run("setup") and ok
-        hold = subprocess.Popen([driver, "hold", data], env=env, text=True,
+        hold = subprocess.Popen([driver, "hold", user], env=env, text=True,
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT)
         first = []
