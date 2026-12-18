@@ -16046,8 +16046,10 @@ void CalcMgr::updateBookmarkMenu()
   }
   
   wxMenuBar * menuBar = ownMenuBar();
-  delete menuBar->Replace(menuBar->FindMenu(_("Bookmarks")),
-                          bookmarkMenu, _("&Bookmarks"));
+  int pos = menuBar->FindMenu(_("Bookmarks"));
+  delete menuBar->Replace(pos, bookmarkMenu, _("&Bookmarks"));
+  // wxOSX's Replace leaves the new menu untitled (empty title in the bar, #1127).
+  menuBar->SetMenuLabel(pos, _("&Bookmarks"));
 
   stopDisabler();
 }
