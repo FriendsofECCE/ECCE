@@ -5396,6 +5396,17 @@ if(PYTHON3_EXECUTABLE)
     ${XercesC_LIBRARIES})
   install(TARGETS resourceTest RUNTIME DESTINATION libexec/tests COMPONENT client)
 
+  # A study's linkbase written by another process is re-read (#1463).
+  add_executable(sessionReloadTest tests/filedsi/sessionReloadTest.C)
+  target_link_libraries(sessionReloadTest PRIVATE
+    eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil
+    ${XercesC_LIBRARIES})
+  add_test(NAME session_linkbase_reload
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/session_reload_test.py
+                   $<TARGET_FILE:sessionReloadTest>)
+  set_tests_properties(session_linkbase_reload PROPERTIES TIMEOUT 300)
+
   # tests/filedsi -- FileEDSI (file:// storage, no Apache, #216) against a
   # temp directory, linked from the static libraries of build-cmake.
   #
