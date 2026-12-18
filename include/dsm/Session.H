@@ -190,6 +190,17 @@ protected:
   vector<Link *> p_links;
 
   bool p_linkbaseLoaded;
+
+private:
+  // Another process (a second Organizer, a script) may rewrite linkbase.xml;
+  // a Session lives for the whole process, so it re-reads a changed file.
+  void refreshLinkbase() const;
+  string linkbaseStamp() const;
+
+  string p_linkbaseStamp;
+  // Members or links changed here and not saved yet: a re-read would drop them.
+  bool p_linkbaseDirty;
+  double p_linkbaseCheckedAt;
 };
 
 

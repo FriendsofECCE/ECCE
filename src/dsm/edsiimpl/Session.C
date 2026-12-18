@@ -13,6 +13,8 @@ using std::cout;
 using std::cerr;
 using std::endl;
 
+#include <chrono>
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -69,6 +71,8 @@ Session::Session(const EcceURL & url)
   p_url = url;
   p_edsi = 0;
   p_linkbaseLoaded = false;
+  p_linkbaseDirty = false;
+  p_linkbaseCheckedAt = 0;
 }
 
 
@@ -91,7 +95,11 @@ Session::~Session()
 void Session::loadLinkbase()
 {
   p_linkbaseLoaded = true;
-  
+  // Taken before the read: a write during it shows as a change next time.
+  p_linkbaseStamp = linkbaseStamp();
+  // Deserializing goes through addMember/addLink, which must not re-read.
+  p_linkbaseDirty = true;
+
   p_members.clear();
   p_links.clear();
   
@@ -111,14 +119,74 @@ void Session::loadLinkbase()
       }
       catch (ParseException&) {
         delete ser;
+        p_linkbaseDirty = false;
         throw;
       }
       delete ser;
     } 
     else {
+      p_linkbaseDirty = false;
       throw DavException(getEDSI()->m_msgStack.getMessage(), WHERE);
     }
   }
+  p_linkbaseDirty = false;
+}
+
+
+/*
+ * Load the linkbase if it was never read, or if the file changed since it
+ * was read (or written) here and nothing is waiting to be saved.
+ */
+void Session::refreshLinkbase() const
+{
+  Session *self = const_cast<Session *>(this);
+  if (!p_linkbaseLoaded) {
+    self->loadLinkbase();
+    return;
+  }
+  if (p_linkbaseDirty) return;
+  // A remote check is one PROPFIND; accessors run in loops, so at most
+  // one every two seconds. A local stat is cheap enough for every call.
+  if (!getLinkbaseId().isLocal()) {
+    const double now = std::chrono::duration<double>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (now - p_linkbaseCheckedAt < 2.0) return;
+    self->p_linkbaseCheckedAt = now;
+  }
+  if (linkbaseStamp() != p_linkbaseStamp) self->loadLinkbase();
+}
+
+
+/*
+ * What identifies this version of linkbase.xml: size and modification time,
+ * empty when there is none.
+ */
+string Session::linkbaseStamp() const
+{
+  EcceURL lb = getLinkbaseId();
+  if (lb.isLocal()) {
+    std::error_code ec;
+    std::filesystem::path path(lb.getPath());
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec) return "";
+    const auto when = std::filesystem::last_write_time(path, ec);
+    if (ec) return "";
+    ostringstream os;
+    os << size << ':' << when.time_since_epoch().count();
+    return os.str();
+  }
+  EDSI *edsi = const_cast<Session *>(this)->getEDSI();
+  const EcceURL was = edsi->getURL();
+  edsi->setURL(lb);
+  vector<MetaDataRequest> reqs(2);
+  reqs[0].name = "DAV:getlastmodified";
+  reqs[1].name = "DAV:getcontentlength";
+  vector<MetaDataResult> res;
+  string stamp;
+  if (edsi->getMetaData(reqs, res, false))
+    for (size_t i = 0; i < res.size(); i++) stamp += res[i].value + ':';
+  edsi->setURL(was);
+  return stamp;
 }
 
 
@@ -150,6 +218,8 @@ void Session::saveLinkbase()
       }
     }
   }
+  p_linkbaseStamp = linkbaseStamp();
+  p_linkbaseDirty = false;
 }
 
 
@@ -157,7 +227,6 @@ void Session::saveLinkbase()
  * Get child vector.
  *
  * The only thing specialy here is to hide linkbase.xml file if not developer.
- * @todo Consider reload linkbase based on the flag.
  */
 vector<Resource*> * Session::getChildren(bool refresh)
 {
@@ -206,8 +275,8 @@ void Session::addLink(Resource * source,
                       LinkType linkType,
                       string linkName)
 {
-  if (!p_linkbaseLoaded)
-    loadLinkbase();
+  refreshLinkbase();
+  p_linkbaseDirty = true;
 
   Link * newLink = new Link(source, target, linkType, linkName);
   
@@ -287,8 +356,8 @@ void Session::removeLink(Resource * source,
                          LinkType linkType,
                          string linkName)
 {
-  if (!p_linkbaseLoaded)
-    loadLinkbase();
+  refreshLinkbase();
+  p_linkbaseDirty = true;
 
   vector<Link *>::iterator linkIt  = p_links.begin();
 
@@ -355,8 +424,7 @@ void Session::branch(Resource *source,
                      string linkName,
                      bool isPrimaryPath)
 {
-  if (!p_linkbaseLoaded)
-    loadLinkbase();
+  refreshLinkbase();
 
   // Used to restore original links if an exception is caught
   // Is this deep copy??
@@ -430,8 +498,8 @@ void Session::swap(Resource * source,
                    LinkType linkType,
                    string linkName)
 {
-  if (!p_linkbaseLoaded)
-    loadLinkbase();
+  refreshLinkbase();
+  p_linkbaseDirty = true;
 
   Resource *tempResource = 0;
   
@@ -513,8 +581,7 @@ vector<Resource *> Session::getSources(const Resource * res,
                                        LinkType linkType,
                                        const string & linkName) const
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   vector<Resource*> ret;
 
@@ -569,8 +636,7 @@ vector<Resource *> Session::getTargets(const Resource * res,
                                        LinkType linkType,
                                        const string & linkName) const
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   vector<Resource *> ret;
 
@@ -613,8 +679,7 @@ vector<Resource *> Session::getTargets(const Resource * res,
 vector<Resource *> Session::getReactionTargets(const Resource * res,
                                                LinkType linkType) const
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   vector<Resource *> ret;
 
@@ -653,8 +718,7 @@ vector<Resource *> Session::getReactionTargets(const Resource * res,
  */
 vector<Resource *> Session::getMembers() const
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   return p_members;
 }
@@ -676,8 +740,7 @@ vector<Resource *> Session::getMembers() const
 vector<Resource *> Session::getRootMembers(LinkType linkType,
                                            const string & linkName) const
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   vector<Resource *> ret(p_members);
   
@@ -768,8 +831,7 @@ vector<Resource *> Session::getRootMembers(LinkType linkType,
 vector<Resource *> Session::getLeafMembers(LinkType linkType,
                                            const string & linkName) const
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
   
   /*
   // for each task, determing if it is a leaf task
@@ -847,8 +909,7 @@ vector<Resource *> Session::getLeafMembers(LinkType linkType,
  */
 vector<Session::Link *> Session::getLinks() const
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   return p_links;
 }
@@ -874,8 +935,7 @@ void Session::getDeleteMessage(bool & canDelete, string & message)
  */
 int Session::numMembers() const
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   return p_members.size();
 }
@@ -886,6 +946,7 @@ int Session::numMembers() const
  */
 void Session::clearMembers()
 {
+  p_linkbaseDirty = true;
   p_members.clear();
   p_links.clear();
 }
@@ -897,9 +958,11 @@ void Session::clearMembers()
  */
 bool Session::addMember(Resource * res, bool assignIndex)
 {
+  refreshLinkbase();
   bool ret = false;
 
   if (res != 0) {
+    p_linkbaseDirty = true;
     if (!assignIndex || res->addProp(VDoc::getDcQualifierNamespace() + ":taskIndex",
                      StringConverter::toString(numMembers()))) {
       p_members.push_back(res);
@@ -919,8 +982,8 @@ bool Session::addMember(Resource * res, bool assignIndex)
  */
 bool Session::removeMember(Resource * res)
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
+  p_linkbaseDirty = true;
 
   bool ret = false;
 
@@ -1006,8 +1069,7 @@ string Session::linkTypeToString(LinkType linkType)
  */
 int Session::numLinks(LinkType linkType, string linkName)
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   int ret = 0;
   for (size_t i = 0; i < p_links.size(); i++) {
@@ -1028,8 +1090,8 @@ int Session::numLinks(LinkType linkType, string linkName)
  */
 void Session::removeLinks(Resource *source, Resource *target)
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
+  p_linkbaseDirty = true;
 
   vector<Link *>::iterator linkIt = p_links.begin();
   while (linkIt != p_links.end()) {
@@ -1058,8 +1120,8 @@ void Session::removeLinks(Resource * res,
                           LinkType linkType,
                           string linkName)
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
+  p_linkbaseDirty = true;
 
   vector<Link *>::iterator linkIt = p_links.begin();
 
@@ -1095,8 +1157,8 @@ void Session::removeLinks(Resource * res,
  */ 
 void Session::removeLinks(LinkType linkType)
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
+  p_linkbaseDirty = true;
 
   vector<Link *>::iterator linkIt = p_links.begin();
   while (linkIt != p_links.end()) {
@@ -1120,8 +1182,7 @@ void Session::removeLinks(LinkType linkType)
  */
 bool Session::containsCycle(Link * newLink)
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   bool containsCycle = false;
   vector<Link *> origLinks = p_links;
@@ -1212,8 +1273,7 @@ bool Session::hasLink(Resource * source,
                       LinkType linkType,
                       string linkName)
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   vector<Link *>::iterator linkIt  = p_links.begin();
 
@@ -1260,8 +1320,7 @@ EcceURL Session::getLinkbaseId() const
 
 void Session::addMemberAsTarget(Resource * target, Resource * source)
 {
-  if (!p_linkbaseLoaded)
-    (const_cast<Session *>(this))->loadLinkbase();
+  refreshLinkbase();
 
   // If the source "task" is this session, then it won't be found in the model
   // since it is the model.  In any case, if the source task isn't found,
