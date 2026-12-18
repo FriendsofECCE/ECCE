@@ -257,6 +257,13 @@ target_compile_definitions(ecceutil PRIVATE ECCE_BUILD_COMMIT=\"${ECCE_BUILD_COM
 # Messaging (src/util/jms) is MQTT 5 on libmosquitto.
 pkg_check_modules(MOSQUITTO REQUIRED IMPORTED_TARGET libmosquitto)
 target_link_libraries(ecceutil PUBLIC PkgConfig::MOSQUITTO)
+# mosquitto 2.1 moved strerror, reason_string and the property calls into
+# libmosquitto_common, which libmosquitto.pc does not name (MSYS2 2.1.4).
+find_library(MOSQUITTO_COMMON_LIBRARY NAMES mosquitto_common
+             HINTS ${MOSQUITTO_LIBRARY_DIRS})
+if(MOSQUITTO_COMMON_LIBRARY)
+  target_link_libraries(ecceutil PUBLIC ${MOSQUITTO_COMMON_LIBRARY})
+endif()
 if(WIN32)
   # POSIX regex (libtre) and Winsock, which libssh's callers use directly.
   target_link_libraries(ecceutil PUBLIC regex ws2_32)
