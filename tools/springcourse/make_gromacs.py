@@ -362,8 +362,10 @@ def windows_at(distances, do_launch):
     org = organizer()
     try:
         for d in distances:
-            # from = to: the one window at d, from the pull frame nearest it
-            ans = org.cmd("umbrellawindows %s 0.1 %g %g %d %d" % (url(t["dynamics"]), d, d,
+            # from = to: the one window at d, from the pull frame nearest it;
+            # spacing 0.2 accepts a frame up to 0.1 nm off (the pull can jump
+            # 0.2 nm between frames), and the -eq restraint brings it to d.
+            ans = org.cmd("umbrellawindows %s 0.2 %g %g %d %d" % (url(t["dynamics"]), d, d,
                                                                   EQ_STEPS, prod_steps()), 1800)
             if not ans.startswith("ok 1"):
                 sys.exit("make_gromacs: no window at %g nm: %s" % (d, ans))
