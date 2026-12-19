@@ -370,6 +370,9 @@ class WxMachineRegister: public ewxFrame
                             *p_qMaxMem, *p_qMinScratch, *p_qDefProcs,
                             *p_qDefMem, *p_qDefScratch;
     ewxTextCtrl* p_qRequest;
+    ewxSpinCtrl* p_qMaxGpus;
+    ewxTextCtrl* p_qGpuTypes;
+    ewxTextCtrl* p_qGpuRequest;
         wxSpinCtrlDouble    *p_qMaxWall, *p_qDefWall;   // hours; stored as minutes
         ewxChoice           *p_qmgrChoice, *p_queueChoice;
         ewxCheckBox         *p_allocAccts;

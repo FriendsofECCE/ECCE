@@ -127,3 +127,21 @@ new `.mdp`'s `tinit` and `init-step` start where the previous run ended,
 unless you set an **initial time** on the Dynamics page. An initial time of 0
 means the same as leaving it blank — continue from the previous task — so set
 a non-zero time when a run should restart its own clock.
+
+## Running on GPUs
+
+A GROMACS task runs on GPUs when the Launcher's **GPUs:** field is above 0.
+The field appears for queues that have GPUs in Register Machines (Queues
+tab, **GPUs**). The job script requests the GPUs from the queue manager and
+runs mdrun as one rank, with every processor as an OpenMP thread and the
+non-bonded, PME and bonded work on the GPU (`-nb gpu -pme gpu -bonded gpu`).
+It does not add `-update gpu`: GROMACS refuses or misbehaves with GPU update
+together with the pull code or `constraints = all-bonds`, which pulling and
+umbrella runs use. Use the GROMACS **GPU program** or **GPU modules** of the
+machine (Register Machines, Codes tab) for the GPU build; without them the
+CPU program is used, and ECCE warns at launch when that does not look like a
+GPU (CUDA) build. On Kebnekaise, for example, set the queue's GPU types to
+`v100 a40 a6000 a100 l40s h100 mi100` with a max of 8, and the GPU modules to
+`GCC/13.2.0 OpenMPI/4.1.6 GROMACS/2024.3-CUDA-12.4.0`; one H100 with 24
+processors is then `#SBATCH --gpus=h100:1` and `gmx mdrun -ntmpi 1 -ntomp 24
+-nb gpu -pme gpu -bonded gpu`.

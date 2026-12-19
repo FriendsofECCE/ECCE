@@ -43,7 +43,8 @@ bool MCD::QueueRow::operator==(const QueueRow& o) const
          defProcs == o.defProcs && maxWall == o.maxWall &&
          defWall == o.defWall && maxMem == o.maxMem && defMem == o.defMem &&
          minScratch == o.minScratch && defScratch == o.defScratch &&
-         requestLines == o.requestLines;
+         requestLines == o.requestLines && maxGpus == o.maxGpus &&
+         gpuTypes == o.gpuTypes && gpuRequest == o.gpuRequest;
 }
 
 // Untouched keys (no edit, same layers) count as equal whether or not they

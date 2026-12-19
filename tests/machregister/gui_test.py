@@ -338,6 +338,9 @@ set q-defwall 0.5
 set q-defmem 8
 set q-defscratch 2
 set q-request '#SBATCH --constraint=zen4, a|b'
+set q-maxgpus 4
+set q-gputypes 'v100, h100'
+set q-gpurequest '--gres=gpu:{type}:{n}'
 expect label queue-apply 'Update Queue'
 queue-apply
 set queue long
@@ -362,6 +365,11 @@ quit
           and "long|requestlines" not in qk,
           "per-queue request lines are stored in the .Q file, commas and bars intact: %r"
           % qk.get("short|requestlines"))
+    check(qk.get("short|maxgpus") == "4" and qk.get("short|gputypes") == "v100 h100"
+          and qk.get("short|gpurequest") == "--gres=gpu:{type}:{n}"
+          and "long|maxgpus" not in qk,
+          "per-queue GPUs (#526) are stored in the .Q file: %r"
+          % {k: qk.get(k) for k in ("short|maxgpus", "short|gputypes", "short|gpurequest")})
     check("long|defrun" not in qk and "long|defscratch" not in qk,
           "an unset default (0) writes no line")
     check(qk.get("short|runlimit") == "60" and qk.get("short|memlimit") == "128000",

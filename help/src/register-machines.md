@@ -244,6 +244,19 @@ sent.
    entry can serve queues that need different node types. A machine
    registered without the memory option still gets the **Memory** field in
    the Launcher when its queue manager is Slurm.
+
+   **GPUs** describes the queue's GPUs. **max** is the most GPUs one job
+   may request; 0 means the queue has none, and the Launcher then shows no
+   **GPUs** field. **types** lists the GPU types a job may name, separated
+   by spaces, as the scheduler spells them (on Kebnekaise: `v100 a40 a6000
+   a100 l40s h100 mi100`). **GPU request** is the line the job script gets,
+   with `{n}` for the count and `{type}` for the type; `{type}:` is left
+   out when the Launcher asks for no particular type. Without a leading `#`
+   the queue manager's directive is put in front (`#SBATCH` for Slurm).
+   Empty means Slurm's `--gpus={type}:{n}`, so a Kebnekaise job asking for
+   one H100 gets `#SBATCH --gpus=h100:1`. Another site may need, for example,
+   `--gres=gpu:{type}:{n}`. A queue manager entry of your own that already
+   uses `$gpus` gets no second line.
 5. Click **Add Queue**. Repeat from step 3 for each further queue.
    **Remove Queue** deletes the chosen queue and **Remove All** deletes
    all of them.
@@ -381,6 +394,12 @@ code does, for example the environment of Gaussian 16.
 To load environment modules for one code only, enter their names, separated
 by spaces, in **Modules** on the **Codes** tab. The job script runs `module
 load` with them before that code's commands.
+
+For GROMACS, **GPU program** and **GPU modules** on the **Codes** tab are
+used in place of **Program** and **Modules** when a job asks for GPUs, since
+a cluster's GPU (CUDA) build of GROMACS is usually a module of its own (on
+Kebnekaise, `GCC/13.2.0 OpenMPI/4.1.6 GROMACS/2024.3-CUDA-12.4.0`). Empty
+means the CPU program and modules are used for GPU jobs too.
 
 For Quantum ESPRESSO, **Pseudopotential directory** on the **Codes** tab names
 the folder on this machine that holds the pseudopotential (UPF) files. At

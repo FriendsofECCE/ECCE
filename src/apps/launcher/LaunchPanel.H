@@ -156,6 +156,7 @@ class LaunchPanel : public WxLauncherGUI,
         bool getAuthorization(AuthEvent& event);
         void setProcessors(int n);
         void setThreads(int n);
+        void setGpus(int n, const string& type);
         void setWallTime(long minutes);
         void stageLaunchMenuItemClickCB(wxCommandEvent& event);
         void finishLaunchMenuItemClickCB(wxCommandEvent& event);
@@ -234,6 +235,10 @@ class LaunchPanel : public WxLauncherGUI,
         void refreshProcessors(RefMachine *machRgstn);
         void refreshCoresWarning();
         void buildThreadsRow();
+        void buildGpuRow();
+        void refreshGpuRow();
+        string chosenGpuType() const;
+        const Queue *selectedQueue() const;
         void refreshRanksInfo();
         string ranksWarning() const;
 
@@ -297,6 +302,9 @@ class LaunchPanel : public WxLauncherGUI,
         ewxStaticText       *p_coresWarnStaticText;
         ewxPanel            *p_threadsPanel;
         wxSpinCtrl          *p_threadsSpin;
+        ewxPanel            *p_gpuPanel;
+        wxSpinCtrl          *p_gpuSpin;
+        wxChoice            *p_gpuTypeChoice;
         ewxStaticText       *p_ranksInfoText;
         ewxStaticText       *p_memNodeText;
         ewxStaticText       *p_bookText;
