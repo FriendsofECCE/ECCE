@@ -574,6 +574,13 @@ uses its first text field. `key viewer selectall` focuses the 3-D view instead.
 See [Scripting help](../help/src/scripting-and-ai.md#builder-shortcut-checks).
 
 Run GUI checks through `tests/` with an isolated HOME and test data.
+The `apps_*` tests drive the install in `ECCE_TEST_HOME` (default
+`/opt/ecce`), not the build tree. Each prints `install under test: <path>,
+built from <commit>`, and SKIPs (77) with both commits named when the
+install's `data/client/config/BuildId` (written at every build, installed
+beside `Version`) is not this tree's `git rev-parse HEAD`; install this tree
+first (`ctesti` on an offload host does) or set `ECCE_TEST_ANY_BUILD=1`
+(#1317).
 The shared Xvfb harness chooses a free display from `:90` through `:999`,
 checking both sockets and lock files; `ECCE_TEST_XDISPLAYS=a-b` restricts
 that range. Explicit `--display` numbers and ranges must start at `:10`
