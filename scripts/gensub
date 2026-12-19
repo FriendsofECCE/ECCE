@@ -283,13 +283,14 @@ class Gensub:
         # Make the job name the tail of the submit file path
         ##&listOptions();
         opts = {}
-        flags, _ = options(':p:f:H:Q:q:c:a:n:N:K:t:T:w:r:s:i:o:S:C:m:x:R:hv', argv, opts)
+        flags, _ = options(':p:f:H:Q:q:c:a:n:N:K:t:T:w:r:s:i:o:S:C:m:x:R:G:g:U:hv', argv, opts)
         self.v.update(submitFile='submit__', nodes=1, totalprocs=1, threads=1)
         mapping = dict(H='host', Q='qMgr', q='queue', c='code', a='account',
                        N='nodes', n='totalprocs', K='threads', t='cpuTime',
                        T='wallTime', w='wallHrMin', r='runDir', s='scratchDir',
                        i='inFile', o='outFile', m='memory', x='scratchSpace',
-                       f='submitFile', S='mdSystemName', C='mdCalcName', R='requestLines')
+                       f='submitFile', S='mdSystemName', C='mdCalcName', R='requestLines',
+                       G='gpus', g='gpuType', U='gpuRequest')
         for opt, name in mapping.items():
             if opts.get(opt) is not None:
                 self.v[name] = os.fsencode(opts[opt]).decode('latin-1')
@@ -321,6 +322,7 @@ class Gensub:
         v = self.v
         if not re.match(r'^\d+$', pstr(v['threads']), re.ASCII) or number(pstr(v['threads'])) < 1:
             v['threads'] = 1
+        v['gpus'] = int(v['gpus']) if re.match(r'^\d+$', pstr(v['gpus']), re.ASCII) else 0
         v['mpiRanks'] = pint(number(pstr(v['totalprocs']))/number(pstr(v['threads'])))
         if v['mpiRanks'] < 1:
             v['mpiRanks'] = 1
@@ -512,6 +514,8 @@ class Gensub:
         rows.append(self.t('@CC@ # Nodes: @nodes@\n@CC@ # TotalProcessors: @totalprocs@\n') if 'queue' in v else self.t('@CC@ # Processors: @nodes@\n'))
         if 'queue' in v and number(pstr(v['threads'])) > 1:
             rows.append(self.t('@CC@ # Threads per rank: @threads@\n'))
+        if v['gpus']:
+            rows.append(self.t('@CC@ # GPUs: @gpus@ @gpuType@\n'))
         for key, label in [('runDir','Run Directory'), ('scratchDir','Scratch Directory'), ('inFile','Input File'),
                            ('outFile','Output File'), ('memory','Memory'), ('scratchSpace','Scratch Space')]:
             if key in v:
@@ -575,14 +579,15 @@ class Gensub:
         if number(pstr(v['nodes'])) == 0:
             self.fail('Node count is 0: set Nodes to 1 or more', 487)
         vals = dict(v)
-        vals.update(ppn=pstr(number(pstr(v['totalprocs']))/number(pstr(v['nodes']))), tasksPerNode='', cpusPerTask='', submitFile=v['jobName'], wallSeconds='')
+        vals.update(ppn=pstr(number(pstr(v['totalprocs']))/number(pstr(v['nodes']))), tasksPerNode='', cpusPerTask='', submitFile=v['jobName'], wallSeconds='',
+                    gpus=v['gpus'] or '')
         if number(pstr(v['threads'])) > 1:
             vals.update(tasksPerNode=pint((v['mpiRanks']+number(pstr(v['nodes']))-1)/number(pstr(v['nodes']))), cpusPerTask=v['threads'])
         match = re.match(r'^(\d+):(\d+):(\d+)$', v['wallTime'], re.ASCII)
         if match:
             h, m, s = map(int, match.groups())
             vals['wallSeconds'] = h*3600+m*60+s
-        names = ('account host qMgr queue code nodes mpiRanks tasksPerNode cpusPerTask totalprocs ppn cpuTime wallTime wallHrMin wallSeconds runDir scratchDir inFile outFile memory mem_x_1024 scratchSpace submitFile mdSystemName mdCalcName').split()
+        names = ('account host qMgr queue code nodes mpiRanks tasksPerNode cpusPerTask totalprocs ppn cpuTime wallTime wallHrMin wallSeconds runDir scratchDir inFile outFile memory mem_x_1024 scratchSpace submitFile mdSystemName mdCalcName gpuType gpus').split()
         original = text.split('\n')
         for key in names:
             text = re.sub(r'\$'+key, lambda m: pstr(vals.get(key, '')), text, flags=0 if key == 'host' else re.I | re.ASCII)
@@ -611,7 +616,26 @@ class Gensub:
         header = self.config[self.v['qMgr'].translate(LOWER)]+'\n'
         if self.v['requestLines']:
             header += self.v['requestLines'].replace('\\n', '\n')+'\n'
-        return header
+        return header+self.gpuRequestLine(header)
+
+    # The queue's GPU request form (Register Machines), with {type} and {n}
+    # filled in; Slurm's --gpus is the default.  A header that already uses
+    # $gpus asks for them itself.
+    def gpuRequestLine(self, header):
+        v = self.v
+        if not v['gpus'] or re.search(r'\$gpus\b', header, re.I | re.ASCII):
+            return ''
+        qmgr = v['qMgr'].translate(LOWER)
+        form = v['gpuRequest'].strip(WS) or ('--gpus={type}:{n}' if qmgr == 'slurm' else '')
+        if not form:
+            return self.t('@CC@ @gpus@ GPU(s) requested, but this queue has no GPU request form\n')
+        form = form.replace('{type}:', v['gpuType']+':' if v['gpuType'] else '')
+        form = form.replace('{type}', v['gpuType']).replace('{n}', str(v['gpus']))
+        if not form.startswith('#'):
+            prefix = {'slurm': '#SBATCH', 'pbs': '#PBS', 'lsf': '#BSUB', 'moab': '#MSUB',
+                      'sge': '#$', 'htcondor': '#CONDOR'}.get(qmgr, '#')
+            form = prefix+' '+form
+        return form+'\n'
 
     def shSnippet(self, key, text):
         # Returns the snippet as sh.  Plain `setenv N V`, `set N = V`, csh redirections
@@ -1508,9 +1532,18 @@ prepStatus=$?
     # -ntmpi 1 -ntomp N for gmx, whose thread-MPI would otherwise try a domain
     # decomposition a small box cannot have.  A program called gmx_mpi is an
     # MPI build and is started with mpirun instead.
+    # With GPUs, GROMACS's GPU program and modules (GROMACSGpu, GROMACSGpuModules
+    # in CONFIG.<machine>) replace the CPU ones when the machine has them: a
+    # cluster's CUDA build is usually a different module.
+    def gpuBuild(self, suffix=''):
+        if not self.v['gpus'] or self.v['lccode'] != 'gromacs':
+            return ''
+        value = self.config['gromacsgpu'+suffix]
+        return value if re.search(r'\S', value, re.ASCII) and value != '-' else ''
+
     def gromacs(self):
         retval = ''
-        gmx = self.config[self.v['lccode']]
+        gmx = self.gpuBuild() or self.config[self.v['lccode']]
         if not gmx:
             self.fail('Path for GROMACS not found', 2087)
         cmd = self.userCmd('gromacscommand')
@@ -1646,7 +1679,19 @@ prepStatus=$?
             run = self.t('mdrun $verbose -s topol.tpr -g @log@ -c @restart@ -e ener.edr -x traj.xtc', log=log, restart=restart)
             #  mdrun refuses to start when OMP_NUM_THREADS differs from -ntomp, and
             #  cluster environments often preset it (Kebnekaise sets 1).
-            if mpi:
+            #  With GPUs: one rank with every core as threads, and the short-range,
+            #  PME and bonded work on the GPU.  Not -update gpu: it is unsafe with
+            #  pull code and constraints = all-bonds, which ECCE's runs use.
+            if self.v['gpus']:
+                retval += self.t('  nvidia-smi -L >> @logfile@ 2>&1\n')
+                retval += self.t('  echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES" >> @logfile@\n')
+                retval += self.t('  OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n')
+                gpu = '-nb gpu -pme gpu -bonded gpu'
+                if mpi:
+                    retval += self.t('  mpirun -np 1 "$gmx" @run@ -ntomp @totalprocs@ @gpu@ >> @logfile@ 2>&1\n', run=run, gpu=gpu)
+                else:
+                    retval += self.t('  "$gmx" @run@ -ntmpi 1 -ntomp @totalprocs@ @gpu@ >> @logfile@ 2>&1\n', run=run, gpu=gpu)
+            elif mpi:
                 retval += '  OMP_NUM_THREADS=1; export OMP_NUM_THREADS\n'
                 retval += self.t('  mpirun -np @totalprocs@ "$gmx" @run@ -ntomp 1 >> @logfile@ 2>&1\n', run=run)
             else:
@@ -2406,6 +2451,8 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             '\n@CC@ Exit status and ECCE states...\n'
         )+self.defineStatusSymbols())
         modules = self.config[self.v['lccode']+'modules']
+        if self.gpuBuild('modules'):
+            modules = self.gpuBuild('modules')
         if re.search(r'\S',modules,re.ASCII) and modules != '-':
             modules = re.sub(r'\s*\n\s*',' ',modules.strip(WS),flags=re.ASCII)
             self.emit(self.t('\n@CC@ Load the modules registered for this code\nmodule load @modules@\n',modules=modules))

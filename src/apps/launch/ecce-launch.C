@@ -1,5 +1,5 @@
 /*
- * ecce-launch [on=MACHINE] [profile=NAME] [queue=Q] [wall=TIME] [procs=N] <calculation path or URL>...  (#687)
+ * ecce-launch [on=MACHINE] [profile=NAME] [queue=Q] [wall=TIME] [procs=N] [gpus=N[:TYPE]] <calculation path or URL>...  (#687)
  *
  * Launches Ready calculations with their stored settings inside the running
  * session: the request goes to the Organizer over the session's broker and
@@ -124,7 +124,7 @@ int main(int argc, char **argv)
   // Run from a terminal there is no wrapper (#1287).
   Ecce::commandEnvironment();
 
-  string on, profile, queue, wall, procs;
+  string on, profile, queue, wall, procs, gpus, gpuType;
   bool move = false;
   vector<string> args;
   for (int i = 1; i < argc; i++) {
@@ -142,16 +142,30 @@ int main(int argc, char **argv)
         return 64;
       }
     }
+    else if (a.compare(0, 5, "gpus=") == 0) {
+      //  gpus=N or gpus=N:TYPE; gpus=0 drops a stored request.
+      gpus = a.substr(5);
+      size_t colon = gpus.find(':');
+      if (colon != string::npos) { gpuType = gpus.substr(colon + 1); gpus.erase(colon); }
+      char *e = 0;
+      long n = strtol(gpus.c_str(), &e, 10);
+      if (gpus.empty() || *e || n < 0 || (colon != string::npos && gpuType.empty())) {
+        std::cerr << "ecce-launch: gpus= needs a whole number, 0 or more, optionally :TYPE (gpus=1:h100)" << std::endl;
+        return 64;
+      }
+    }
     else if (a == "--move") move = true;
     // Batch submission already accepts size warnings without a dialog.
     else if (a == "--accept-large-qm") continue;
     else if (a == "--help" || a == "-h") {
       std::cout << "usage: ecce-launch [--move] [--accept-large-qm] [on=MACHINE] "
-                   "[profile=NAME] [queue=QUEUE] [wall=H:MM] [procs=N] <calculation path or URL>...\n"
+                   "[profile=NAME] [queue=QUEUE] [wall=H:MM] [procs=N] [gpus=N[:TYPE]] <calculation path or URL>...\n"
                    "  --accept-large-qm  Accept the Large ECCE-QM calculation warning.\n"
                    "                     Batch launches already accept it; this makes consent explicit.\n"
                    "  procs=N            Cores to use; checked against the queue's limits.\n"
                    "                     With none stored, on= fills the machine's default.\n"
+                   "  gpus=N[:TYPE]      GPUs to request (gpus=1:h100); 0 drops a stored request.\n"
+                   "                     Checked against the queue's GPU limit.\n"
                    "  --move             Move a pending Slurm job; needs on=MACHINE.\n";
       return 0;
     }
@@ -159,7 +173,7 @@ int main(int argc, char **argv)
   }
   if (args.empty() || (move && on.empty())) {
     std::cerr << "usage: ecce-launch [--move] [--accept-large-qm] [on=MACHINE] [profile=NAME] [queue=QUEUE] "
-                 "[wall=H:MM] [procs=N] <calculation path or URL>...\n"
+                 "[wall=H:MM] [procs=N] [gpus=N[:TYPE]] <calculation path or URL>...\n"
                  "       --move needs on=MACHINE" << std::endl;
     return 64;
   }
@@ -205,6 +219,8 @@ int main(int argc, char **argv)
   msg->addProperty("queue", queue);
   msg->addProperty("wall", wall);
   msg->addProperty("procs", procs);
+  msg->addProperty("gpus", gpus);
+  msg->addProperty("gputype", gpuType);
   msg->addProperty("move", move ? "yes" : "no");
   msg->addIntProperty("n", (int)urls.size());
   for (size_t i = 0; i < urls.size(); i++)

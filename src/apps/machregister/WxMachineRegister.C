@@ -843,6 +843,15 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
                 "(UPF) files. At launch it replaces pseudo_dir in the input, "
                 "and ECCE warns about files the input names that are not in "
                 "it. Empty: the input keeps the folder it was written with.");
+    //  Shown for GROMACS only: a cluster's CUDA build is usually its own
+    //  module, used when the Launcher asks for GPUs (#526).
+    addCodeLine(page, grid, "gpuprog", "GPU program", "Gpu",
+                "The GPU (CUDA) build of gmx, used instead of the program "
+                "above when GPUs are requested. Empty: the program above.");
+    addCodeLine(page, grid, "gpumodules", "GPU modules", "GpuModules",
+                "Modules to load instead of those above when GPUs are "
+                "requested, e.g. the CUDA build of GROMACS. Empty: the "
+                "modules above.");
 
     addBlock(page, sizer, "csetup", "Commands run before the program", page);
 
@@ -991,6 +1000,8 @@ void WxMachineRegister::addCodeLine(wxWindow* page, wxFlexGridSizer* grid,
         l.ctrl->SetHint(id == "modules"
             ? "e.g. GCC/13.2.0 OpenMPI/4.1.6 ORCA/6.0.1 (loaded with module load)"
             : id == "pseudodir" ? "e.g. /cluster/pseudo"
+            : id == "gpuprog" ? "e.g. /sw/GROMACS/2024.3-CUDA-12.4.0/bin/gmx"
+            : id == "gpumodules" ? "e.g. GCC/13.2.0 OpenMPI/4.1.6 GROMACS/2024.3-CUDA-12.4.0"
             : "e.g. *.tmp core");
         grid->Add(l.ctrl, wxSizerFlags(1).Expand().Border().CentreVertical());
         reg("code:" + id, l.ctrl);
@@ -1066,10 +1077,11 @@ static bool keySet(const MCD::KeyState& ks)
 bool WxMachineRegister::codeInUse(const string& name) const
 {
     static const char* const suffix[] = { "", "Command", "Environment",
-        "FilesToRemove", "PrelimFilesToRemove", "Modules", "PseudoDir" };
+        "FilesToRemove", "PrelimFilesToRemove", "Modules", "PseudoDir",
+        "Gpu", "GpuModules" };
     if (p_draft == NULL)
         return false;
-    for (size_t k = 0; k < 7; k++)
+    for (size_t k = 0; k < sizeof(suffix) / sizeof(suffix[0]); k++)
     {
         const MCD::KeyState* ks = p_draft->state(name + suffix[k]);
         if (ks != NULL && keySet(*ks))
@@ -1155,6 +1167,15 @@ void WxMachineRegister::showCode()
         pd->tag->Show(qe);
         pd->undoBox->Show(qe);
     }
+    for (const char* id : { "gpuprog", "gpumodules" })
+        if (CodeLine* g = codeLine(id))
+        {
+            bool gmx = name == "GROMACS";
+            g->name->Show(gmx);
+            g->ctrl->Show(gmx);
+            g->tag->Show(gmx);
+            g->undoBox->Show(gmx);
+        }
 
     //  Open More when it holds something for this code.
     bool used = false;
@@ -1170,7 +1191,9 @@ void WxMachineRegister::showCode()
         {
             if (p_codeLines[k].suffix.empty() ||
                 p_codeLines[k].id == "modules" ||
-                p_codeLines[k].id == "pseudodir")
+                p_codeLines[k].id == "pseudodir" ||
+                p_codeLines[k].id == "gpuprog" ||
+                p_codeLines[k].id == "gpumodules")
                 continue;
             const MCD::KeyState* ks = p_draft->state(
                 codeLineKey(p_codeLines[k]));
@@ -1670,6 +1693,42 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
     grid->Add(new ewxStaticText(page, wxID_ANY, "Request lines"),
               wxSizerFlags().Right().Border().CentreVertical());
     grid->Add(p_qRequest, wxSizerFlags(1).Expand().Border());
+    //  GPUs (#526): the Launcher offers a GPU count up to the max, and gensub
+    //  writes the request form with {type} and {n} filled in.
+    wxBoxSizer* gpuCell = new wxBoxSizer(wxHORIZONTAL);
+    p_qMaxGpus = new ewxSpinCtrl(page, wxID_ANY, "0", wxDefaultPosition,
+                                 wxDefaultSize, wxSP_ARROW_KEYS, 0, 64, 0);
+    p_qMaxGpus->SetToolTip("maxGpus: the most GPUs one job may request "
+                           "(0 = the queue has none; the Launcher then shows "
+                           "no GPU field)");
+    reg("q-maxgpus", p_qMaxGpus);
+    gpuCell->Add(new ewxStaticText(page, wxID_ANY, "max"),
+                 wxSizerFlags().Border(wxLEFT).CentreVertical());
+    gpuCell->Add(p_qMaxGpus, wxSizerFlags().Border().CentreVertical());
+    p_qGpuTypes = new ewxTextCtrl(page, wxID_ANY);
+    p_qGpuTypes->SetHint("types, e.g. v100 a100 l40s h100");
+    p_qGpuTypes->SetToolTip("gpuTypes: the GPU types a job may name, "
+                            "separated by spaces, as the scheduler spells "
+                            "them. Empty: no type is offered.");
+    reg("q-gputypes", p_qGpuTypes);
+    gpuCell->Add(new ewxStaticText(page, wxID_ANY, "types"),
+                 wxSizerFlags().Border(wxLEFT).CentreVertical());
+    gpuCell->Add(p_qGpuTypes, wxSizerFlags(1).Border().CentreVertical());
+    grid->Add(new ewxStaticText(page, wxID_ANY, "GPUs"),
+              wxSizerFlags().Right().Border().CentreVertical());
+    grid->Add(gpuCell, wxSizerFlags(1).Expand());
+    p_qGpuRequest = new ewxTextCtrl(page, wxID_ANY);
+    p_qGpuRequest->SetHint("--gpus={type}:{n}  (Slurm's default)");
+    p_qGpuRequest->SetToolTip("gpuRequest: the job script's GPU request, "
+                              "{n} the count and {type} the type ({type}: is "
+                              "left out when no type is chosen). Without a "
+                              "leading # the queue manager's directive is "
+                              "put in front, e.g. #SBATCH. Empty: Slurm's "
+                              "--gpus={type}:{n}.");
+    reg("q-gpurequest", p_qGpuRequest);
+    grid->Add(new ewxStaticText(page, wxID_ANY, "GPU request"),
+              wxSizerFlags().Right().Border().CentreVertical());
+    grid->Add(p_qGpuRequest, wxSizerFlags(1).Expand().Border());
     sizer->Add(grid, wxSizerFlags().Expand());
 
     p_queueApply = new ewxButton(page, wxID_ANY, "Add Queue");
@@ -2124,6 +2183,8 @@ static vector<string> codeKeys(const string& code)
     k.push_back(code + "PrelimFilesToRemove");
     k.push_back(code + "Modules");
     k.push_back(code + "PseudoDir");
+    k.push_back(code + "Gpu");
+    k.push_back(code + "GpuModules");
     k.push_back(lowerOf(code) + "_setup");
     k.push_back(lowerOf(code) + "_wrapup");
     return k;
@@ -2418,6 +2479,9 @@ void WxMachineRegister::clearQueues()
     p_qDefMem->SetValue(0);
     p_qDefScratch->SetValue(0);
     p_qRequest->Clear();
+    p_qMaxGpus->SetValue(0);
+    p_qGpuTypes->Clear();
+    p_qGpuRequest->Clear();
     p_queueName->Clear();
     p_queueFormBase = queueFormRow();
 }
@@ -2453,6 +2517,9 @@ void WxMachineRegister::loadQueues(const string& refName)
         r.defMem = queue->defMemory();
         r.defScratch = queue->defScratch();
         r.requestLines = queue->requestLines();
+        r.maxGpus = queue->maxGpus();
+        r.gpuTypes = queue->gpuTypes();
+        r.gpuRequest = queue->gpuRequest();
         p_queues.push_back(r);
     }
 }
@@ -2504,6 +2571,9 @@ void WxMachineRegister::showQueue(const string& name)
         p_qDefScratch->SetValue(r.defScratch != (unsigned)INT_MAX
                                 ? MemoryUnits::mbToGB(r.defScratch) : 0);
         p_qRequest->ChangeValue(r.requestLines);
+        p_qMaxGpus->SetValue((int)r.maxGpus);
+        p_qGpuTypes->ChangeValue(r.gpuTypes);
+        p_qGpuRequest->ChangeValue(r.gpuRequest);
         p_queueChoice->SetSelection((int)pos);
     }
     else
@@ -2519,6 +2589,9 @@ void WxMachineRegister::showQueue(const string& name)
         p_qDefMem->SetValue(0);
         p_qDefScratch->SetValue(0);
         p_qRequest->ChangeValue("");
+        p_qMaxGpus->SetValue(0);
+        p_qGpuTypes->ChangeValue("");
+        p_qGpuRequest->ChangeValue("");
     }
     p_queueFormBase = queueFormRow();
     p_inCtrlUpdate = was;
@@ -2539,6 +2612,18 @@ MCD::QueueRow WxMachineRegister::queueFormRow() const
     r.defMem = MemoryUnits::gbToMB(p_qDefMem->GetValue());
     r.defScratch = MemoryUnits::gbToMB(p_qDefScratch->GetValue());
     //  One line per request, no blanks or CRs.
+    r.maxGpus = p_qMaxGpus->GetValue();
+    {
+        //  Commas count as separators: the save form is split at ',' and '|'.
+        string v = (string)p_qGpuTypes->GetValue();
+        std::replace(v.begin(), v.end(), ',', ' ');
+        std::replace(v.begin(), v.end(), '|', ' ');
+        std::istringstream words(v);
+        string w;
+        while (words >> w)
+            r.gpuTypes += (r.gpuTypes.empty() ? "" : " ") + w;
+    }
+    r.gpuRequest = strip((string)p_qGpuRequest->GetValue());
     std::istringstream in((string)p_qRequest->GetValue());
     string ln;
     while (std::getline(in, ln))
@@ -3897,6 +3982,22 @@ string WxMachineRegister::collectSettings() const
                 enc += ch;
         }
         tmp += "requestLines|" + enc + ",";
+        tmp += "maxGpus|" + (q.maxGpus ? StringConverter::toString((int)q.maxGpus) : string()) + ",";
+        tmp += "gpuTypes|" + q.gpuTypes + ",";
+        enc.clear();
+        for (size_t k = 0; k < q.gpuRequest.size(); k++)
+        {
+            char ch = q.gpuRequest[k];
+            if (ch == '%' || ch == ',' || ch == '|')
+            {
+                char b[4];
+                snprintf(b, sizeof b, "%%%02X", (unsigned char)ch);
+                enc += b;
+            }
+            else
+                enc += ch;
+        }
+        tmp += "gpuRequest|" + enc + ",";
         ret += PM::field("q" + StringConverter::toString((int)i), tmp);
     }
 

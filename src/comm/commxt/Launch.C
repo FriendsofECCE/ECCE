@@ -55,6 +55,7 @@
 #include "tdat/QueueMgr.H"
 #include "tdat/RefMachine.H"
 #include "tdat/SubmitHeaderCheck.H"
+#include "tdat/GpuLaunchCheck.H"
 #include "tdat/RefQueueMgr.H"
 #include "tdat/AuthCache.H"
 #include "tdat/MachineProfile.H"
@@ -940,6 +941,11 @@ void Launch::cacheCalcInfo(const string& importDir, const string& importName,
         !launchdata.account.empty());
     if (!w.empty())
       p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+    const string g = GpuLaunchCheck::warning(
+        RefMachine::config(p_cache->machineName), p_cache->codeName,
+        launchdata.gpus);
+    if (!g.empty())
+      p_launchWarning = p_launchWarning.empty() ? g : p_launchWarning + "\n" + g;
   }
 
   p_cache->scratchDir = launchdata.scratchdir;
@@ -3704,6 +3710,11 @@ bool Launch::instanceScript(EcceMap& kv)
     }
     if (kv.count("##requestlines##") == 1 && !kv["##requestlines##"].empty()) {
       os << " -R " + kv["##requestlines##"] << "\n";
+    }
+    if (kv.count("##gpus##") == 1 && !kv["##gpus##"].empty() && kv["##gpus##"] != "0") {
+      os << " -G " + kv["##gpus##"] << "\n";
+      if (!kv["##gputype##"].empty()) os << " -g " + kv["##gputype##"] << "\n";
+      if (!kv["##gpurequest##"].empty()) os << " -U " + kv["##gpurequest##"] << "\n";
     }
     if (kv.count("##minscratch##") == 1) {
       tmpVal = kv["##minscratch##"];

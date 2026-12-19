@@ -18,6 +18,7 @@
 #include <atomic>
 #include <future>
 #include <thread>
+#include <sstream>
     using std::find;
     using std::min;
     using std::max;
@@ -180,6 +181,9 @@ void LaunchPanel::createControls()
     p_localCores            = false;
     p_threadsPanel          = NULL;
     p_threadsSpin           = NULL;
+    p_gpuPanel              = NULL;
+    p_gpuSpin               = NULL;
+    p_gpuTypeChoice         = NULL;
     p_ranksInfoText         = NULL;
     p_memNodeText           = NULL;
     p_bookText              = NULL;
@@ -205,6 +209,7 @@ void LaunchPanel::createControls()
     p_maxMemoryPanel        =        (ewxPanel *)(FindWindow(ID_PANEL_WXLAUNCHER_MAXMEMORY));
     p_maxMemoryParamEdit    = (WxParameterEdit *)(FindWindow(ID_PARAMEDIT_WXLAUNCHER_MAXMEMORY));
     this->buildThreadsRow();
+    this->buildGpuRow();
     p_minScratchPanel       =        (ewxPanel *)(FindWindow(ID_PANEL_WXLAUNCHER_MINSCRATCH));
     p_minScratchParamEdit   = (WxParameterEdit *)(FindWindow(ID_PARAMEDIT_WXLAUNCHER_MINSCRATCH));
     p_wallTimePanel         =        (ewxPanel *)(FindWindow(ID_PANEL_WXLAUNCHER_WALLTIME));
@@ -405,6 +410,15 @@ void LaunchPanel::refreshControls()
     {
         this->refreshAllocationAccount();
         const Queue *slctQueue = this->refreshQueues(machRgstn);
+        //  The GPUs belong to the machine, like its other launch values.
+        if (p_gpuSpin != NULL)
+        {
+            p_gpuSpin->SetValue(p_slctPrefs->getGpus());
+            p_gpuTypeChoice->Clear();
+            p_gpuTypeChoice->Append(p_slctPrefs->getGpuType().empty()
+                                    ? string("Any") : p_slctPrefs->getGpuType());
+            p_gpuTypeChoice->SetSelection(0);
+        }
         this->refreshProcessors(machRgstn, slctQueue);
         this->refreshMemoryLimit(slctQueue);
         this->refreshScratchSpace(slctQueue);
@@ -1425,6 +1439,11 @@ void LaunchPanel::updatePreferences()
         p_slctPrefs->setNodes(p_batchNodesParamEdit->getValue());
         if (p_threadsSpin != NULL)
             p_slctPrefs->setThreads(p_threadsSpin->GetValue());
+        if (p_gpuSpin != NULL)
+        {
+            p_slctPrefs->setGpus(p_gpuSpin->GetValue());
+            p_slctPrefs->setGpuType(this->chosenGpuType());
+        }
 
         if (p_slctPrefs->isOptionSupported("TL"))
             p_slctPrefs->setMaxWallTime(p_wallTimeEdit->getValue());
@@ -2844,6 +2863,18 @@ void LaunchPanel::updateControls(Launchdata ldat)
         if (ldat.threads > 0 && p_threadsSpin != NULL)
             p_threadsSpin->SetValue((int)ldat.threads);
 
+        if (p_gpuSpin != NULL)
+        {
+            p_gpuSpin->SetValue((int)ldat.gpus);
+            this->refreshGpuRow();
+            if (!ldat.gpuType.empty() &&
+                !p_gpuTypeChoice->SetStringSelection(ldat.gpuType))
+            {
+                p_gpuTypeChoice->Append(ldat.gpuType);
+                p_gpuTypeChoice->SetStringSelection(ldat.gpuType);
+            }
+        }
+
         if (p_slctPrefs->isOptionSupported("MM") && (ldat.maxmemory > 0))
         {
             //  ldat.maxmemory is MB (TaskJob.H); field is GB.
@@ -3380,6 +3411,7 @@ void LaunchPanel::buildArgs(EcceMap& kvargs)
     if (p_slctPrefs->isOptionSupported("Q"))
     {
         kvargs["##queue##"] = ldat.queue;
+        LaunchBatch::queueArgs(ldat, kvargs);
 
         if (p_slctPrefs->isOptionSupported("AA"))
             kvargs["##account_no##"] = p_slctPrefs->getProfile(p_profile).account;
@@ -3699,6 +3731,8 @@ void LaunchPanel::saveJob()
 
     ldat.totalprocs = p_slctPrefs->getProcessors();
     ldat.threads = p_slctPrefs->isOptionSupported("Q") ? p_slctPrefs->getThreads() : 1;
+    ldat.gpus = p_slctPrefs->isOptionSupported("Q") ? p_slctPrefs->getGpus() : 0;
+    ldat.gpuType = ldat.gpus > 0 ? p_slctPrefs->getGpuType() : string();
     ldat.remoteShell = p_slctPrefs->getRemoteShell();
     AllocationProfiles::Profile prof = p_slctPrefs->getProfile(p_profile);
     ldat.rundir = prof.rundir;
@@ -3970,7 +4004,116 @@ void LaunchPanel::refreshRanksInfo()
         "Books " + booked + " (cores \xC3\x97 wall time)");
     p_bookText->Show(!booked.empty());
     p_threadsPanel->Layout();
+    this->refreshGpuRow();
     this->refreshCoresWarning();
+}
+
+
+const Queue *LaunchPanel::selectedQueue() const
+{
+    int sel = p_queueChoice->GetSelection();
+    return sel == wxNOT_FOUND ? NULL
+                              : (const Queue *)(p_queueChoice->GetClientData(sel));
+}
+
+
+/**
+ *  GPUs for the job (#526), under the threads row.  Shown for a queue that
+ *  Register Machines gives GPUs, or while a count is set, so a stored request
+ *  is never hidden.
+ */
+void LaunchPanel::buildGpuRow()
+{
+    wxSizer *sizer = p_maxMemoryPanel->GetContainingSizer();
+    wxWindow *parent = p_maxMemoryPanel->GetParent();
+
+    p_gpuPanel = new ewxPanel(parent, wxID_ANY, wxDefaultPosition,
+                              wxDefaultSize, wxNO_BORDER|wxTAB_TRAVERSAL);
+    wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
+    ewxStaticText *label = new ewxStaticText(p_gpuPanel, wxID_STATIC,
+        _("GPUs:"), wxDefaultPosition, FromDIP(wxSize(120, -1)), wxALIGN_LEFT);
+    row->Add(label, 0, wxALIGN_CENTER_VERTICAL, 3);
+    row->AddSpacer(10);
+    p_gpuSpin = new wxSpinCtrl(p_gpuPanel, wxID_ANY, "0", wxDefaultPosition,
+        FromDIP(wxSize(80, -1)), wxSP_ARROW_KEYS, 0, 64, 0);
+    p_gpuSpin->SetToolTip(_("GPUs to request from the queue. GROMACS then runs "
+        "mdrun as one rank with every processor as a thread and the "
+        "non-bonded, PME and bonded work on the GPU. Other codes do not use "
+        "GPUs."));
+    row->Add(p_gpuSpin, 0, wxALIGN_CENTER_VERTICAL, 3);
+    row->AddSpacer(10);
+    p_gpuTypeChoice = new wxChoice(p_gpuPanel, wxID_ANY);
+    p_gpuTypeChoice->SetToolTip(_("GPU type, as the queue names it; Any asks "
+        "for no particular type."));
+    row->Add(p_gpuTypeChoice, 0, wxALIGN_CENTER_VERTICAL, 3);
+    p_gpuPanel->SetSizer(row);
+    sizer->Add(p_gpuPanel, 0, wxGROW|wxALIGN_CENTER_VERTICAL|wxALL, 3);
+    p_gpuPanel->Show(false);
+
+    auto edited = [this](wxCommandEvent&) {
+        if (!p_inCtrlUpdate) { p_prefsEdited = true; this->refreshLaunchControls(); }
+    };
+    p_gpuSpin->Bind(wxEVT_SPINCTRL, edited);
+    p_gpuSpin->Bind(wxEVT_TEXT, edited);
+    p_gpuTypeChoice->Bind(wxEVT_CHOICE, edited);
+}
+
+
+void LaunchPanel::refreshGpuRow()
+{
+    if (p_gpuPanel == NULL)
+        return;
+    bool batch = p_slctPrefs != NULL && p_slctPrefs->isOptionSupported("Q");
+    const Queue *q = batch ? selectedQueue() : NULL;
+    bool has = q != NULL && q->hasGpus();
+    p_gpuPanel->Show(batch && (has || p_gpuSpin->GetValue() > 0));
+    if (!p_gpuPanel->IsShown())
+        return;
+
+    p_gpuSpin->SetRange(0, has ? (int)q->maxGpus() : 64);
+    string keep = this->chosenGpuType();
+    p_gpuTypeChoice->Clear();
+    p_gpuTypeChoice->Append("Any");
+    std::istringstream types(q ? q->gpuTypes() : string());
+    string t;
+    while (types >> t)
+        p_gpuTypeChoice->Append(t);
+    if (!keep.empty() && !p_gpuTypeChoice->SetStringSelection(keep))
+    {
+        p_gpuTypeChoice->Append(keep);
+        p_gpuTypeChoice->SetStringSelection(keep);
+    }
+    if (keep.empty())
+        p_gpuTypeChoice->SetSelection(0);
+    p_gpuTypeChoice->Show(p_gpuTypeChoice->GetCount() > 1);
+    p_gpuPanel->Layout();
+}
+
+
+//  The GPU type chosen, "" for Any.
+string LaunchPanel::chosenGpuType() const
+{
+    int sel = p_gpuTypeChoice->GetSelection();
+    string t = sel == wxNOT_FOUND ? string() : (string)p_gpuTypeChoice->GetString(sel);
+    return t == "Any" ? string() : t;
+}
+
+
+void LaunchPanel::setGpus(int n, const string& type)
+{
+    if (p_gpuSpin == NULL)
+        return;
+    p_gpuSpin->SetValue(n < 0 ? 0 : n);
+    this->refreshGpuRow();
+    if (type.empty())
+        p_gpuTypeChoice->SetSelection(0);
+    else if (!p_gpuTypeChoice->SetStringSelection(type))
+    {
+        p_gpuTypeChoice->Append(type);
+        p_gpuTypeChoice->SetStringSelection(type);
+    }
+    p_prefsEdited = true;
+    this->refreshLaunchControls();
 }
 
 
@@ -4049,6 +4192,15 @@ string LaunchPanel::hookGet(const string& what)
                    ? (string)p_coresWarnStaticText->GetLabel() : "";
     if (what == "threads")
         return StringConverter::toString(p_threadsSpin->GetValue());
+    if (what == "gpus")
+        return p_gpuPanel->IsShown() ? StringConverter::toString(p_gpuSpin->GetValue()) : "";
+    if (what == "gputypes")
+    {
+        string all;
+        for (unsigned i = 1; i < p_gpuTypeChoice->GetCount(); i++)
+            all += (i > 1 ? "," : "") + (string)p_gpuTypeChoice->GetString(i);
+        return all;
+    }
     if (what == "ranksinfo")
         return p_threadsPanel->IsShown() ? (string)p_ranksInfoText->GetLabel() : "";
     if (what == "booked")

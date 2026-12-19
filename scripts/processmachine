@@ -307,7 +307,14 @@ class Handler(object):
                         value = ""
                     # A key the GUI sent, even empty, replaces the file's line.
                     sent.setdefault(name, set()).add(key.lower())
-                    if key.lower() == "requestlines":
+                    if key.lower() == "gpurequest":
+                        value = re.sub(r"%([0-9A-Fa-f]{2})",
+                                       lambda m: chr(int(m.group(1), 16)),
+                                       value)
+                        if value != "":
+                            qdetail[name] = qdetail.get(name, "") + \
+                                name + "|gpuRequest:       " + value + "\n"
+                    elif key.lower() == "requestlines":
                         # %-escaped on the wire; a .Q value is one line, so
                         # the lines are joined by a literal \n.
                         value = re.sub(r"%([0-9A-Fa-f]{2})",
@@ -390,7 +397,8 @@ class Handler(object):
         qpath = self.path + "/" + self.qfile
         guikeys = ["minprocessors", "maxprocessors", "runlimit", "memlimit",
                    "scratchlimit", "defprocessors", "defrun", "defmemory",
-                   "defscratch", "requestlines"]
+                   "defscratch", "requestlines", "maxgpus", "gputypes",
+                   "gpurequest"]
         # Perl's split(' '): ASCII whitespace only; a latin-1 NBSP is a name byte (#1331).
         names = [n for n in re.split(r"[ \t\n\r\f\v]+", qnames) if n]
         wanted = set(names)

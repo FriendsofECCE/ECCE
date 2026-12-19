@@ -266,7 +266,8 @@ def pick_check(disp, build, tmp, pngs):
             "keb|queueMgrName: Slurm\nkeb|prefFile: keb.Q\n"
             "nio|queueMgrName: Slurm\nnio|prefFile: nio.Q\n")
     g.write(os.path.join(e.ue, "keb.Q"), "Queues: batch\n\n"
-            "batch|minProcessors: 1\nbatch|maxProcessors: 28\nbatch|runLimit: 10080\n")
+            "batch|minProcessors: 1\nbatch|maxProcessors: 28\nbatch|runLimit: 10080\n"
+            "batch|maxGpus: 4\nbatch|gpuTypes: v100 h100\n")
     g.write(os.path.join(e.ue, "nio.Q"), "Queues: debug\n\n"
             "debug|minProcessors: 1\ndebug|maxProcessors: 4\n")
     g.write(os.path.join(e.ue, "MachPrefs"),
@@ -289,6 +290,11 @@ expect block 1
 expect memrange ''
 expect threads 1
 expect ranksinfo 'MPI ranks: 1 (1 per node)'
+expect gpus 0
+expect gputypes v100,h100
+gpus 1 h100
+expect gpus 1
+gpus 0
 procs 8
 walltime 120
 expect booked 'Books 16.0 core-h (cores \u00d7 wall time)'
@@ -310,6 +316,7 @@ pick nio
 expect machine nio
 expect queue debug
 expect rundir /home/andy/jobs
+expect gpus ''
 layout
 quit
 """ % shot)

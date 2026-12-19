@@ -1758,6 +1758,10 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   on that machine as a launch warning (`LAUNCHJOB_WARNING=cancel` to stop);
   an unreachable machine gives "Could not check ..." and no warning. Unset:
   the deck is not changed.
+- **GPU program**, **GPU modules** (GROMACS only, #526; keys `GROMACSGpu:
+  /path/gmx` and `GROMACSGpuModules: mod1 mod2` in `CONFIG.<name>`): used
+  instead of **Program** and **Modules** for a job that asks for GPUs. Unset:
+  the CPU ones.
 - **Program (#1422):** before the deck is made, Launch looks on the machine for
   the program registered here (`[ -x ]`, or `command -v` for a bare name) and
   warns, never blocks: "<Code> was not found at <path> on <machine>", or
@@ -1852,9 +1856,9 @@ A user setting **replaces** the site setting for that key; it is not added.
 | File | Holds |
 |---|---|
 | `MyMachines` | one tab-separated line per machine: name, host, three `Unspecified` fields, `procs:nodes`, `ssh`, `:Code1:Code2:...`, and capabilities (`MN:RD:SD:UN:PW` plus `AA` allocation account, `Q` queues, `TL` time limit, `MM` memory limit) |
-| `CONFIG.<name>` | `<Code>: /full/path`, `<Code>Modules: mod1 mod2`, `QuantumESPRESSOPseudoDir: /dir`, `<Code>Environment { NAME value }`, `<Code>Command { ... }`, and the scheduler header block (`Slurm { #SBATCH ... }`) |
+| `CONFIG.<name>` | `<Code>: /full/path`, `<Code>Modules: mod1 mod2`, `QuantumESPRESSOPseudoDir: /dir`, `GROMACSGpu: /path/gmx`, `GROMACSGpuModules: mod1 mod2`, `<Code>Environment { NAME value }`, `<Code>Command { ... }`, and the scheduler header block (`Slurm { #SBATCH ... }`) |
 | `Queues` | `Queues:` list of machines with queues, and per machine `<name>\|queueMgrName: Slurm`, `<name>\|queueMgrVersion: 2.0~`, `<name>\|prefFile: <name>.Q` |
-| `<name>.Q` | `Queues: q1 q2`, and per queue `minProcessors`, `maxProcessors`, `runLimit` (minutes), `memLimit` (MB), `scratchLimit`; 0 means no limit |
+| `<name>.Q` | `Queues: q1 q2`, and per queue `minProcessors`, `maxProcessors`, `runLimit` (minutes), `memLimit` (MB), `scratchLimit`; 0 means no limit. GPUs (#526): `maxGpus` (per job; absent or 0 = no GPUs, the Launcher shows no GPU field), `gpuTypes` (space separated, e.g. `v100 a40 a6000 a100 l40s h100 mi100`), `gpuRequest` (form with `{type}` and `{n}`; absent = Slurm's `--gpus={type}:{n}`; no leading `#` = the manager's directive is put in front) |
 | `MachPrefs`, `MachProfiles` | the user's launch defaults and allocation profiles; written by the window, do not hand-edit |
 
 The safest order: the user creates the machine in the window (New Machine, host,
@@ -2116,7 +2120,7 @@ carried out: check before repeating); 64 usage error.
 
 ### ecce-launch
 
-    ecce-launch [--accept-large-qm] [on=MACHINE] [profile=NAME] [queue=QUEUE] [wall=H:MM] [procs=N] <calculation>...
+    ecce-launch [--accept-large-qm] [on=MACHINE] [profile=NAME] [queue=QUEUE] [wall=H:MM] [procs=N] [gpus=N[:TYPE]] <calculation>...
 
 Submits Ready calculations with the rules of **Run Mgmt > Launch Selected**,
 using the settings stored in each calculation unless overridden. `on=` and
@@ -2125,12 +2129,22 @@ using the settings stored in each calculation unless overridden. `on=` and
 outside the queue's processor limits). A calculation with no stored core count,
 such as one `ecce-series` made from a never-launched template, needs `procs=`
 or `on=`; `on=` fills the machine's default from Machine Preferences and prints
-a note. Without either it is refused. Output per calculation: `name: job id N` or
+a note. Without either it is refused. `gpus=N` or `gpus=N:TYPE` (#526) sets the
+GPUs the job requests and stores them with the calculation (`launch_gpus`,
+`launch_gputype`), so reruns keep them; `gpus=0` drops a stored request. More
+than the queue's `maxGpus` is refused; a queue with no GPUs registered, or a
+type not in its `gpuTypes`, gives a note and launches anyway. GROMACS then runs
+`mdrun -ntmpi 1 -ntomp <procs> -nb gpu -pme gpu -bonded gpu` (never `-update
+gpu`) with `GROMACSGpu`/`GROMACSGpuModules` when set; the launch warns (never
+blocks) when GPUs are asked for another code or the GROMACS program/modules do
+not look like a GPU build (no `cuda`, `gpu`, `sycl`, `hip`, `rocm`, `opencl`).
+The Launcher's **GPUs:** field does the same (script hook: `gpus N [TYPE]`). Output per calculation: `name: job id N` or
 `name: not launched: reason`; `name: note: ...` lines say which setting was
 filled in or dropped (for example no stored queue).
 
     ecce-launch ~/.ECCE-local/users/local/Examples/water-opt
     ecce-launch on=cluster queue=short wall=2:00 proj/calc-1 proj/calc-2
+    ecce-launch on=Kebnekaise queue=batch procs=24 gpus=1:h100 proj/md-run
 
 ### ecce-rerun
 

@@ -52,9 +52,12 @@ public:
     unsigned minProcs, maxProcs, defProcs, maxWall, defWall, maxMem, defMem,
              minScratch, defScratch;
     std::string requestLines;  // extra job-script lines, newline separated
+    unsigned maxGpus;          // GPUs one job may request, 0 = none
+    std::string gpuTypes;      // space separated
+    std::string gpuRequest;    // e.g. --gpus={type}:{n}; "" = default
     QueueRow() : minProcs(0), maxProcs(0), defProcs(0), maxWall(0),
                  defWall(0), maxMem(0), defMem(0), minScratch(0),
-                 defScratch(0) {}
+                 defScratch(0), maxGpus(0) {}
     bool operator==(const QueueRow& o) const;
   };
 

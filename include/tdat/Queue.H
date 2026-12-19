@@ -107,6 +107,13 @@ public:
     // Extra job-script request lines for this queue, one per line; empty
     // when the .Q file has none.
     string       requestLines(void) const;
+    // GPUs (#526): the types a job may name ("" = untyped only), the most one
+    // job may ask for (0 = the queue has none), and the request form with
+    // {type} and {n} ("" = the queue manager's default).
+    string       gpuTypes(void) const;
+    unsigned int maxGpus(void) const;
+    string       gpuRequest(void) const;
+    bool         hasGpus(void) const;
 
 protected:
 
@@ -133,6 +140,9 @@ protected:
     void dataLimit(unsigned int dataLimit);
     void stackLimit(unsigned int stackLimit);
     void requestLines(const string& lines);
+    void gpuTypes(const string& types);
+    void maxGpus(unsigned int n);
+    void gpuRequest(const string& form);
 
   // Derived Class Accessors
     Queue(const string& name);
@@ -163,6 +173,9 @@ private:
     unsigned int   p_dataLimit;            // in Megabytes
     unsigned int   p_stackLimit;           // in Megabytes
     string         p_requestLines;         // newline separated
+    string         p_gpuTypes;             // space separated
+    unsigned int   p_maxGpus;
+    string         p_gpuRequest;
 
   // Encapsulated Behavior
     void    fillAttributesFrom(Preferences& prefs);

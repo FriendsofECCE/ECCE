@@ -38,6 +38,8 @@ public:
   struct Target {
     std::string machine, profile, queue, wall;
     unsigned long procs;   // 0: not given
+    long gpus;             // -1: not given (keep the stored ones)
+    std::string gpuType;   // with gpus: "" = any type
     Target();
     bool any() const { return !machine.empty() || !queue.empty() || !wall.empty(); }
   };
@@ -65,6 +67,10 @@ public:
 
   /** The substitutions Launch needs, as WxLauncher::buildArgs sets them. */
   static void buildArgs(TaskJob *task, EcceMap& kvargs);
+
+  /** The queue's request lines and the GPU request (##requestlines##,
+      ##gpus##, ##gputype##, ##gpurequest##), for the Launcher too. */
+  static void queueArgs(const Launchdata& l, EcceMap& kvargs);
 
   /** Store the run directory the Launcher would store (rundir + job path). */
   static bool storeRunDirectory(TaskJob *task);
