@@ -28,7 +28,8 @@ it before they do.
   check the frequencies of every optimised minimum and what to do if one is
   imaginary.
 - **Cyclohexene can end up as a boat.** From a poor start the optimisation found
-  a boat-like ring with a lowest frequency of 10 cm^-1. Start from a half-chair;
+  a boat-like ring with a lowest frequency of 10 cm^-1, 5.7 kcal/mol above the
+  half-chair. Start from a half-chair;
   check that the C=C bond is about 1.34 A and the ring is a half-chair.
 - **Transition state.** QST3 from reactant complex, product and a TS guess gives
   a TS with exactly one imaginary frequency (about -510 cm^-1). Students should
@@ -40,9 +41,12 @@ it before they do.
   direction, and the reverse direction as a separate calculation (Direction:
   Reverse). Simplest for students: two IRC calculations, Forward and Reverse,
   each with step size 5 and 40 points.
-- **Numbers to expect** (B3LYP-D3(BJ)/6-31G*, electronic energies, from the
-  first set; to be updated after the re-optimised complex and product): reaction
-  energy about -43 kcal/mol, barrier from the complex about 15 kcal/mol.
+- **Numbers to expect** (B3LYP-D3(BJ)/6-31G*, electronic energies, true minima
+  for complex and product): reaction energy (complex to cyclohexene) about
+  -49 kcal/mol, barrier from the complex about 16 kcal/mol. The boat product
+  lies 5.7 kcal/mol above the half-chair, so a wrong product conformer shifts the
+  reaction energy by that much; the complex's imaginary modes cost only
+  0.5 kcal/mol.
 
 ### Exercise 2 (hydrogen bond)
 
