@@ -3495,6 +3495,10 @@ add_test(NAME server_list
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/apps/serverlist_test.py
                  $<TARGET_FILE:ecce-localdata> ${CMAKE_BINARY_DIR}/server-list-test)
 set_tests_properties(server_list PROPERTIES TIMEOUT 60)
+# The per-user data server's deprecation notice (#1455).
+add_test(NAME dataserver_deprecation_notice
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/deprecation_notice_test.py)
+set_tests_properties(dataserver_deprecation_notice PROPERTIES TIMEOUT 60)
 add_executable(json_configuration_profile_test
                tests/util/json_configuration_profile_test.C)
 target_link_libraries(json_configuration_profile_test PRIVATE ecceutil)

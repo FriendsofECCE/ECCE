@@ -24,6 +24,23 @@ bool blank(const string& s)
   return s.find_first_not_of(" ") == string::npos;
 }
 
+// Plain http stays on this computer, so it may be used for a server here:
+// that is how the per-user data server is added as a tree to copy its
+// projects out of (#1455).
+bool loopbackHttp(const string& address)
+{
+  if (address.compare(0, 7, "http://") != 0) return false;
+  string host = address.substr(7);
+  host = host.substr(0, host.find('/'));
+  if (!host.empty() && host[0] == '[') {
+    size_t close = host.find(']');
+    host = close == string::npos ? "" : host.substr(1, close - 1);
+  } else {
+    host = host.substr(0, host.find(':'));
+  }
+  return host == "localhost" || host == "127.0.0.1" || host == "::1";
+}
+
 }
 
 
@@ -169,8 +186,9 @@ string ServerList::check(const ServerEntry& e)
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") != string::npos)
     return "A data server username may contain only letters and numbers.";
   if (e.type == "ecce" && e.address.compare(0, 8, "https://") != 0 &&
-      !getenv("ECCE_TEST_ALLOW_HTTP_SERVER"))
-    return "The address of an ECCE server starts with https://";
+      !loopbackHttp(e.address) && !getenv("ECCE_TEST_ALLOW_HTTP_SERVER"))
+    return "The address of an ECCE server starts with https:// "
+           "(http:// only for this computer, e.g. http://localhost:8096)";
   if (e.type == "ssh") {
     string u, h, f;
     if (!parseSsh(e.address, u, h, f))
