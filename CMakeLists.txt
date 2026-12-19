@@ -1552,6 +1552,14 @@ if(ECCE_CODE_PACKS)
   install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-pack
           DESTINATION bin
           COMPONENT client)
+  # On PATH like every other installed command (packaging_command_wrappers).
+  set(_pack_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-pack)
+  file(WRITE ${_pack_wrapper}
+"#!/bin/bash
+${ECCE_HOME_SH}
+exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
+")
+  install(PROGRAMS ${_pack_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT client)
   install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_codefiles.py
           DESTINATION scripts
           COMPONENT client)

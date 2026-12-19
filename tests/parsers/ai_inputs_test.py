@@ -56,11 +56,16 @@ def main():
     parser.add_argument('--capture-perl', type=Path)
     parser.add_argument('--artifacts', type=Path)
     parser.add_argument('--docksplit', type=Path)
+    parser.add_argument('--only', metavar='CODE', help='replay only this generator\'s cases')
     args = parser.parse_args()
     cases = json.loads(CORPUS.read_text())
     assert cases, 'empty corpus'
     assert {case['code'] for case in cases} == {'xtb', 'crest', 'mlp', 'mopac', 'vina'}, 'five generators required'
     expected = {} if args.capture_perl else json.loads(GOLDEN.read_text())
+    assert not (args.only and args.capture_perl), 'a capture writes the whole golden'
+    if args.only:
+        cases = [case for case in cases if case['code'] == args.only]
+        expected = {case['name']: expected.get(case['name'], {}) for case in cases}
     results = {}
     differences = []
     with tempfile.TemporaryDirectory(prefix='ai-inputs-') as tmp:

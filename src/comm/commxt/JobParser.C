@@ -14,10 +14,12 @@
 #include <iomanip>
   using std::ios;
 #include <fstream>
+#include <cstring>
   using std::ofstream;
 
 
 #include "util/ErrMsg.H"
+#include "util/Ecce.H"
 #include "util/Preferences.H"
 #include "util/SFile.H"
 #include "util/EcceURL.H"
@@ -225,6 +227,12 @@ bool JobParser::importCalculation(const char* parseFile,
   task->application(jcode);
 
   string parseSetupScript = jcode->getScript("CalcImport");
+  // A code pack's importer (#475) is in no folder on the shell's PATH: take
+  // it by full path when the layered lookup finds it outside the install.
+  string runScript = parseSetupScript;
+  string packed = Ecce::codeFile(Ecce::CodeParsers, parseSetupScript);
+  if (packed.compare(0, strlen(Ecce::ecceHome()), Ecce::ecceHome()) != 0)
+    parseSetupScript = packed, runScript = RCommand::quotePath(packed);
 
   string oput;
   if (!localconn.which(parseSetupScript, oput)) {
@@ -233,7 +241,7 @@ bool JobParser::importCalculation(const char* parseFile,
     return ret;
   }
 
-  cmd = parseSetupScript + " " + parseFileName;
+  cmd = runScript + " " + parseFileName;
   // xtb's side files sit next to the original output; on Windows the import
   // is a plain copy with no link to resolve, so pass the source directory.
   if (code == "xTB")

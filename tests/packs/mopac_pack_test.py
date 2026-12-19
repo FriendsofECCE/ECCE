@@ -104,7 +104,7 @@ def main():
         if part == 'parsers':
             shutil.copy2(path, str(folder / name))
     env = sb.env(ECCE_TEST_PARSERS_DIR=str(folder))
-    for argv, what in ((['ai_inputs_test.py'], 'input generation (ai.mopac)'),
+    for argv, what in ((['ai_inputs_test.py', '--only', 'mopac'], 'input generation (ai.mopac)'),
                        (['mopac_a_bytes_test.py'], 'parse scripts, part A'),
                        (['mopac_part_b_test.py'], 'parse scripts, part B'),
                        (['expt_port_test.py', '--code', 'mopac'], 'the importer MOPAC.expt')):
