@@ -2063,11 +2063,13 @@ every code is built in and nothing below applies). A pack is a zip with
 code's files: user, then system, then built in.
 
     ecce-pack [--json] [--verbose] [--system] install ZIP|NAME
-    ecce-pack update NAME | remove NAME | list | verify [NAME] | paths [--code NAME]
+    ecce-pack update NAME | remove NAME | list | available | verify [NAME] | paths [--code NAME]
 
 `--json` prints one object (`result`, `code`, `pack`, `version`, `location`,
 `message`; `list` adds `packs`, `paths` adds `files` with the layer of each
-file). Exit codes: 0 ok, 1 usage, 2 network or not in the index, 3 SHA-256
+file; `available` adds `index` and `packs`, each with `name`, `version`,
+`min_ecce`, `codes`, `size`, `installed` (version or null), `layer` and
+`status`: `not-installed`, `installed`, `update` or `needs-newer-ecce`). Exit codes: 0 ok, 1 usage, 2 network or not in the index, 3 SHA-256
 mismatch, 4 bad zip, manifest or layout, 5 needs a newer ECCE, 6 permission,
 7 conflict, 8 not installed. `install --system` writes for all users (needs
 rights). Nothing is written when a check fails; `remove` deletes only that
@@ -2102,6 +2104,14 @@ installs every pack the build made, so the launch tests find MOPAC as a user
 would after `ecce-pack install`. Tests: `packs_mopac` (zip = the file list
 `tests/packs/expected/MOPAC.files`; input, parse, importer and gensub goldens
 from the pack), `apps_packs_missing`.
+
+**The index.** A flag-ON build writes `<build>/packs/packs-index.json` beside
+the zips (`{"format":1,"packs":[{name, version, min_ecce, codes, size,
+sha256, url}]}`, `url` relative to the index; `tools/packs/build_pack.py
+OUTDIR --index` for any folder of zips). With
+`ECCE_PACK_INDEX=<build>/packs/packs-index.json`, `ecce-pack available` lists
+what can be installed and `ecce-pack install MOPAC` takes the zip the index
+names, checked against its SHA-256. Test: `packs_index`.
 
 Environment: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
 `ECCE_PACK_DIRS` (user and system folders, `:`-separated; tests use a

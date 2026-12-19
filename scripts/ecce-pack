@@ -2,7 +2,7 @@
 """ecce-pack: install, update, remove and inspect code packs (#475).
 
     ecce-pack [--json] [--verbose] [--system] install ZIP|NAME
-    ecce-pack update NAME | remove NAME | list | verify [NAME] | paths [--code NAME]
+    ecce-pack update NAME | remove NAME | list | available | verify [NAME] | paths [--code NAME]
 
 Format, search path and exit codes: docs/claude/codereg/code-pack-manifest-format-475.md.
 No wx, no ECCE libraries: it must run on a compute host and in CI.
@@ -231,6 +231,34 @@ def from_index(ctx, name):
         raise PackError(CHECKSUM, 'the download of %s does not match the SHA-256 in the index' % name, name)
     ctx.log('verify', '%s matches the index SHA-256' % name)
     return data, entry
+
+
+def do_available(ctx):
+    """The index's packs, each with what installing it would do here."""
+    where, entries = load_index(ctx)
+    have = {}
+    for layer, folder, manifest in installed():
+        if manifest and manifest['name'] not in have:      # user before system
+            have[manifest['name']] = (manifest['version'], layer)
+    packs = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get('name'), str):
+            continue
+        name, version = entry['name'], str(entry.get('version', '0'))
+        mine = have.get(name)
+        if version_key(str(entry.get('min_ecce', '0'))) > version_key(ecce_version()):
+            status = 'needs-newer-ecce'
+        elif mine is None:
+            status = 'not-installed'
+        elif version_key(version) > version_key(mine[0]):
+            status = 'update'
+        else:
+            status = 'installed'
+        packs.append({'name': name, 'version': version, 'min_ecce': entry.get('min_ecce'),
+                      'codes': entry.get('codes', []), 'size': entry.get('size'),
+                      'installed': mine[0] if mine else None,
+                      'layer': mine[1] if mine else None, 'status': status})
+    return {'packs': packs, 'index': where, 'message': '%d pack(s) in %s' % (len(packs), where)}
 
 
 # ---- install
@@ -463,6 +491,7 @@ def build_parser():
         if name == 'install':
             p.add_argument('--allow-downgrade', action='store_true')
     sub.add_parser('list')
+    sub.add_parser('available')
     sub.add_parser('verify').add_argument('target', nargs='?', metavar='NAME')
     sub.add_parser('paths').add_argument('--code')
     return parser
@@ -480,11 +509,13 @@ def run(args, ctx):
     if cmd == 'list':
         packs = [describe(*p) for p in installed()]
         return {'packs': packs, 'message': '%d pack(s)' % len(packs)}
+    if cmd == 'available':
+        return do_available(ctx)
     if cmd == 'verify':
         return do_verify(ctx, args.target)
     if cmd == 'paths':
         return do_paths(ctx, args.code)
-    raise PackError(USAGE, 'a command is required: install, update, remove, list, verify or paths')
+    raise PackError(USAGE, 'a command is required: install, update, remove, list, available, verify or paths')
 
 
 def main(argv=None):
@@ -512,7 +543,11 @@ def main(argv=None):
         for key in ('message',):
             print(result.get(key, ''))
         for pack in result.get('packs', []):
-            print('%-12s %-10s %-7s %s' % (pack['name'], pack.get('version', '?'), pack['layer'], pack['location']))
+            if 'status' in pack:
+                print('%-12s %-10s %-16s %s' % (pack['name'], pack['version'], pack['status'],
+                                                pack['installed'] or ''))
+            else:
+                print('%-12s %-10s %-7s %s' % (pack['name'], pack.get('version', '?'), pack['layer'], pack['location']))
         for f in result.get('files', []):
             print('%-8s %s' % (f['layer'], f['path']))
     else:

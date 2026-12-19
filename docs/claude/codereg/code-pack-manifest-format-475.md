@@ -100,6 +100,13 @@ merge adds a block only to the `<Contains>` of the types it names. A
 every test gets `ECCE_PACK_DIRS` set to it (`ENVIRONMENT_MODIFICATION`); a
 test that needs its own pack folders sets `ECCE_PACK_DIRS` itself.
 
+**Index** (`packs-index.json`): `{"format":1,"packs":[{"name", "version",
+"min_ecce", "codes", "size", "sha256", "url"}]}`; a relative `url` is taken
+from the index's own folder or URL. The build writes one for its zips
+(`build_pack.py OUTDIR --index`). `ecce-pack available` gives each entry a
+`status` (`not-installed`, `installed`, `update`, `needs-newer-ecce`), the
+installed version first found (user before system).
+
 Hooks: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
 `ECCE_PACK_DIRS`, `ECCE_PACK_NO_NETWORK=1`; log `~/.ECCE/logs/packs.log`.
 Test fixtures: `tests/packs/make_fixture.py`.
