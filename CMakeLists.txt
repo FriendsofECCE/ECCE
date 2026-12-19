@@ -1501,6 +1501,17 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/data/client)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/data/client DESTINATION data
           COMPONENT client ${ECCE_PACK_EXCLUDE_client})
 endif()
+# The commit an install was built from, beside Version: tests/apps refuses an
+# install of another commit instead of reporting its faults as this tree's
+# (#1317).  Rewritten at every build, since a commit needs no reconfigure.
+add_custom_target(ecce_build_id ALL
+                  COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}
+                          -DOUT=${CMAKE_BINARY_DIR}/BuildId
+                          -P ${CMAKE_SOURCE_DIR}/packaging/write-build-id.cmake
+                  BYPRODUCTS ${CMAKE_BINARY_DIR}/BuildId
+                  VERBATIM)
+install(FILES ${CMAKE_BINARY_DIR}/BuildId DESTINATION data/client/config
+        COMPONENT client)
 if(EXISTS ${CMAKE_SOURCE_DIR}/data/admin)
   # The basis-set library is the exception: local mode (#216) reads it
   # from the install tree, so it ships with the client, at the same path
@@ -3505,6 +3516,10 @@ set_tests_properties(server_list PROPERTIES TIMEOUT 60)
 add_test(NAME dataserver_deprecation_notice
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/deprecation_notice_test.py)
 set_tests_properties(dataserver_deprecation_notice PROPERTIES TIMEOUT 60)
+# tests/apps refuses an install built from another commit (#1317).
+add_test(NAME apps_install_guard
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/apps/install_guard_test.py)
+set_tests_properties(apps_install_guard PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
 add_executable(json_configuration_profile_test
                tests/util/json_configuration_profile_test.C)
 target_link_libraries(json_configuration_profile_test PRIVATE ecceutil)

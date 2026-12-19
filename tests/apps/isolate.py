@@ -375,6 +375,10 @@ def apply(install, state=None):
     into `os.environ`, so every subprocess inherits it.
     """
     state = resolveStateDir(state)
+    #  The suite's own install (not a harness's build tree): refuse a stale one.
+    import apps
+    if os.path.realpath(install) == os.path.realpath(apps.INSTALL):
+        apps.checkInstall()
 
     real = os.path.realpath(os.path.expanduser("~"))
     if os.path.realpath(state) == real:
