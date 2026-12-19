@@ -4,7 +4,7 @@ title: "Test suites get a per-run state directory, ports and X display"
 area: services
 section: "Pitfalls"
 paths: ["tests/apps/isolate.py", "tests/apps/xdisplay.py", "tests/launch/harness.py", "tests/teaching", "tests/queues", "tests/apps"]
-issues: [220]
+issues: [220, 1316]
 ---
 **Nothing a suite starts may have a fixed path, port or display number.**
 Two runs at once (two worktrees, or `ctest` beside a manual run) that
@@ -21,7 +21,11 @@ already in use".
   reaps those whose marker's owner is dead, and nothing else.
 - **Ports**: `isolate.freePort()` binds port 0 and reads the number;
   `ECCE_DATASERVER_PORT`/`ECCE_BROKER_PORT` pin one explicitly. Do not
-  derive one port from another (`+10`); ask for each.
+  derive one port from another (`+10`); ask for each. Since #1316 a port is
+  also reserved across processes: an flock on
+  `~/.cache/ecce-test-ports/<port>.lock`, held until the test process ends,
+  so two tests of one `ctest -j` run cannot both take a number the OS
+  offered twice (a set in one process could not see the other test).
 - **Display**: `xdisplay.Display()` scans `:90` through `:999`, checking
   both X sockets and lock files. `ECCE_TEST_XDISPLAYS=a-b` restricts that
   range. Ranges and explicit numbers below `:10` are rejected so an idle

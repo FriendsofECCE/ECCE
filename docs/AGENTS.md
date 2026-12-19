@@ -574,6 +574,9 @@ uses its first text field. `key viewer selectall` focuses the 3-D view instead.
 See [Scripting help](../help/src/scripting-and-ai.md#builder-shortcut-checks).
 
 Run GUI checks through `tests/` with an isolated HOME and test data.
+Ports come from `isolate.freePort()`, which reserves each one for the
+test process with a lock file in `~/.cache/ecce-test-ports` (#1316), so
+parallel `ctest -j` tests never share one.
 The shared Xvfb harness chooses a free display from `:90` through `:999`,
 checking both sockets and lock files; `ECCE_TEST_XDISPLAYS=a-b` restricts
 that range. Explicit `--display` numbers and ranges must start at `:10`
