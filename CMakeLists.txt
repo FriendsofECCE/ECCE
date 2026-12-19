@@ -6207,6 +6207,12 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gensub_zero_nodes_test.py)
 
+  # #526: GPUs in the job script (request line, mdrun flags, GPU build); none
+  # without GPUs.
+  add_test(NAME gensub_gpu
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gensub_gpu_test.py)
+
   # #614: an ORCA optimisation at its cycle limit ends Unsuccessful, not
   # Complete; skipped (77) without ORCA 6 under /opt/orca.
   add_test(NAME launch_orca_notconverged
