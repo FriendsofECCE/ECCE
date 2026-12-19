@@ -13,7 +13,7 @@ from eccejobmonitor_sim import read_desc, replay
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / 'scripts/parsers'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 NAMES = ('mo', 'mgf', 'vib', 'vibir', 'thermo', 'launchpp')
 TOKENS = [('nbsp', b'\xc2\xa0'), ('digit', b'\xd9\xa3'),
           ('word', b'\xc3\x85'), ('overflow', b'*****'),

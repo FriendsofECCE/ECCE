@@ -48,6 +48,8 @@ def main():
         names = set(z.namelist())
     check(names == set(pack_files) | {'manifest.json'},
           'the zip holds the manifest and exactly the pack files', sorted(names ^ set(pack_files)))
+    want = set((REPO / 'tests/packs/expected/G09.files').read_text().split())
+    check(names == want, 'the zip holds exactly the files of expected/G09.files', sorted(names ^ want))
     check((built.parent / (built.name + '.sha256')).is_file() or built == fresh,
           'the build writes the zip\'s .sha256 beside it')
 

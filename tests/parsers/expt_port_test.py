@@ -14,7 +14,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / 'scripts/parsers'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 CODES = {'g16': 'Gaussian-16', 'ecceqm': 'ECCE-QM', 'mopac': 'MOPAC', 'qe': 'QuantumESPRESSO', 'orca': 'ORCA', 'nwchem': 'NWChem'}
 TOKENS = [('nbsp', b'\xc2\xa0'), ('digit', b'\xd9\xa3'), ('word', b'\xc3\x85'),
           ('overflow', b'*****'), ('prefix', b'3x'), ('empty', b''), ('stray', b'\xff')]

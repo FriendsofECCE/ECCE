@@ -4,6 +4,8 @@
     build_pack.py SPEC OUTDIR            OUTDIR/<pack>-<version>.zip and .zip.sha256
     build_pack.py SPEC --stub OUTDIR     OUTDIR/<code>.edml, the read-side stand-in
     build_pack.py SPEC --list            tree-relative paths of the pack's files
+    build_pack.py OUTDIR --descriptors SPEC...
+                                         OUTDIR/ResourceDescriptor*.xml without those packs' codes
 
 SPEC is packs/<name>/pack.txt.  The zip is byte-reproducible (fixed times,
 sorted members), so CI and a developer build the same file.  Layout and
@@ -63,15 +65,80 @@ def tree_files(spec):
     return out
 
 
+CONFIG = REPO / 'data/client/config'
+# Both are installed and both list the registered codes (ResourceDescriptor
+# reads the Rxn one, CodeFactory::isRegistered both).
+DESCRIPTORS = ('ResourceDescriptor.xml', 'ResourceDescriptorRxn.xml')
+
+
+def _block(app, text):
+    return re.search(r'^  <!-- %s electronic structure.*?</ResourceType>\n' % re.escape(app),
+                     text, re.S | re.M)
+
+
+def _holders(name, text):
+    """Names of the <ResourceType>s whose <Contains> lists NAME (comments, which
+    quote such entries, blanked first)."""
+    text = re.sub(r'<!--.*?-->', lambda m: ' ' * len(m.group(0)), text, flags=re.S)
+    starts = [(m.start(), m.group(1)) for m in re.finditer(r'<ResourceType name="([^"]+)"', text)]
+    out = []
+    for m in re.finditer(r'<ContainsResource name="%s"/>' % re.escape(name), text):
+        owner = [n for pos, n in starts if pos < m.start()]
+        if owner and owner[-1] not in out:
+            out.append(owner[-1])
+    return out
+
+
+def live(spec):
+    """True when the code is still registered in ResourceDescriptor.xml (not archived)."""
+    text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
+    return bool(spec.get('fragment')) and _block(spec['fragment'], text) is not None
+
+
 def fragment(spec):
-    """The code's <ResourceType> block, kept in the archive since it left ResourceDescriptor.xml."""
+    """The code's <ResourceType> block: from the archive for a retired code,
+    else from ResourceDescriptor.xml, then listing as its parents every type
+    that contains it there (the merge adds a block only to those)."""
     app = spec['fragment']
-    text = (REPO / 'data/client/config/disabled-codes-archive.txt').read_text(encoding='latin-1')
-    match = re.search(r'^  <!-- %s electronic structure.*?</ResourceType>\n' % re.escape(app),
-                      text, re.S | re.M)
-    if not match:
-        raise RuntimeError('no ResourceDescriptor block for ' + app)
-    return ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n' % match.group(0)).encode('latin-1')
+    if live(spec):
+        text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
+        block = _block(app, text).group(0)
+        name = re.search(r'<ResourceType name="([^"]+)"', block).group(1)
+        have = re.findall(r'<ContainedByResource name="([^"]+)"/>', block)
+        extra = ''.join('          <ContainedByResource name="%s"/>\n' % h
+                        for h in _holders(name, text) if h not in have)
+        block = block.replace('        </ContainedBy>', extra + '        </ContainedBy>', 1)
+    else:
+        text = (CONFIG / 'disabled-codes-archive.txt').read_text(encoding='latin-1')
+        match = _block(app, text)
+        if not match:
+            raise RuntimeError('no ResourceDescriptor block for ' + app)
+        block = match.group(0)
+    return ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n' % block).encode('latin-1')
+
+
+def descriptors(specs, outdir):
+    """The installed ResourceDescriptor*.xml without the blocks of packaged
+    live codes, nor their entries in other types' <Contains>."""
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    made = []
+    for fname in DESCRIPTORS:
+        text = (CONFIG / fname).read_text(encoding='latin-1')
+        for spec in specs:
+            if not live(spec):
+                continue
+            match = _block(spec['fragment'], text)
+            if not match:
+                raise RuntimeError('%s: no block for %s' % (fname, spec['fragment']))
+            name = re.search(r'<ResourceType name="([^"]+)"', match.group(0)).group(1)
+            text = text[:match.start()] + text[match.end():]
+            text = re.sub(r'^[ \t]*<ContainsResource name="%s"/>\n' % re.escape(name), '', text,
+                          flags=re.M)
+        out = outdir / fname
+        out.write_bytes(text.encode('latin-1'))
+        made.append(out)
+    return made
 
 
 def collect(spec):
@@ -162,7 +229,13 @@ def main():
     ap.add_argument('outdir', nargs='?')
     ap.add_argument('--stub', action='store_true')
     ap.add_argument('--list', action='store_true')
+    ap.add_argument('--descriptors', nargs='+', metavar='SPEC',
+                    help='write to OUTDIR (here the first argument) the descriptors without these specs\' codes')
     args = ap.parse_args()
+    if args.descriptors:
+        for path in descriptors([read_spec(s) for s in args.descriptors], args.spec):
+            print(path)
+        return 0
     spec = read_spec(args.spec)
     if args.list:
         for _, path in tree_files(spec):

@@ -17,6 +17,7 @@ import tempfile
 REPO = Path(__file__).resolve().parents[2]
 CORPUS = Path(__file__).with_name('fixtures') / 'ai-inputs.json'
 GOLDEN = Path(__file__).with_name('expected') / 'ai-inputs.json'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 
 
 def encoded(data):
@@ -66,7 +67,7 @@ def main():
         root = args.artifacts or Path(tmp)
         for case in cases:
             name = case['name']
-            script = (args.capture_perl or REPO / 'scripts/parsers') / ('ai.' + case['code'])
+            script = (args.capture_perl or SCRIPTS) / ('ai.' + case['code'])
             if args.capture_perl:
                 assert script.read_bytes().startswith(b'#!/usr/bin/env perl'), 'capture requires original Perl'
             results[name] = replay(case, script, root / name, bool(args.capture_perl), args.docksplit)
