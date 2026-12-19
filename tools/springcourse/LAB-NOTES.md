@@ -74,5 +74,19 @@ it before they do.
   time; the lab has 10 ns).
 - **Equilibration check.** NPT gave 310 K and about 966 kg/m^3; worth asking
   students to check both before pulling.
-- **GPUs.** ECCE cannot yet ask Slurm for GPUs, so these runs use CPUs (28 cores
-  each).
+- **GPUs.** ECCE asks Slurm for GPUs (Launcher GPUs field). On an A100 a 2 ns
+  window takes about 4 minutes (790 ns/day) with 8 cores, as fast as with 24;
+  on 28 CPU cores it takes about 35 minutes (90 ns/day). On the H100 nodes
+  GROMACS 2024.3 (CUDA 12.4) did not detect the GPU (driver CUDA 13.0): use
+  A100 nodes until that is sorted out.
+- **Result (2 ns windows, 39 windows, WHAM at 310 K).** The PMF falls from a
+  plateau at large distance to its minimum at 0.48 nm; binding free energy
+  about 117 kJ/mol (28 kcal/mol). With only the first 23 windows WHAM showed
+  14 gaps and a spurious 70-80 kJ/mol barrier near 1 nm: students will see the
+  same and should be told that a barrier next to a gap is not real.
+- **WHAM temperature.** Run `gmx wham` with `-temp 310`: the course's
+  data_analysis.sh leaves it at the default 298 K.
+- **Gaps that cannot be filled from the pull.** Near 0.82 and 1.12 nm the pull
+  jumped between saved frames, so no frame lies in the gap and a new window
+  lands next to an old one. Saving pull frames more often (the course writes a
+  frame every 10 ps = 0.1 nm of pull) avoids this.
