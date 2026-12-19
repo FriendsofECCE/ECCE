@@ -441,15 +441,18 @@ class XYPlotCanvas : public wxPanel
             at.push_back(std::make_pair(t, dc.GetTextExtent(p_vlines[i].second).x));
         }
         std::sort(at.begin(), at.end());
-        const double estW = std::max(40, size.x - left - right);
+        //  The plot ends up narrower than this (axis labels, nice-tick range),
+        //  so labels are taken as closer than here; a spare row costs less than
+        //  a dropped label.
+        const double estW = 0.8 * std::max(40, size.x - left - right);
         std::vector<double> edge;
         for (const auto& a : at) {
           const double x = (a.first - xlo) / (xhi - xlo) * estW;
           size_t r = 0;
-          while (r < edge.size() && x - a.second / 2.0 < edge[r] + 4) r++;
+          while (r < edge.size() && x - a.second / 2.0 < edge[r] + 8) r++;
           if (r == edge.size()) {
             if ((int)edge.size() == kMaxVRows) continue;
-            edge.push_back(0);
+            edge.push_back(-1e9);
           }
           edge[r] = x + a.second / 2.0;
         }
