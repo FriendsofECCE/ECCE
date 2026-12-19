@@ -31,25 +31,18 @@ projects stay where they are and ECCE works as before.
 ## Moving the projects to a folder on this computer
 
 1. Close all ECCE windows.
-2. Start the data server on its own, so that ECCE can read from it:
-
-   ```
-   ecce-dataserver-start
-   ```
+2. Start the data server on its own, so that ECCE can read from it: `ecce-dataserver-start`
 3. Make ECCE keep your calculations in the folder on this computer from now
-   on (by default `~/.ECCE-local`):
-
-   ```
-   /opt/ecce/bin/ecce-first-start --apply local
-   ```
-
-   (`/opt/ecce` is where the package installs ECCE.) To try it for one
+   on (by default `~/.ECCE-local`): `/opt/ecce/bin/ecce-first-start --apply local`
+   (`/opt/ecce` is where the package installs ECCE). To try it for one
    session first, start with `ecce --local` instead.
 4. Start ECCE with `ecce`. The Organizer shows **Local data**, empty.
 5. Choose **Edit > Preferences**, tab **Data**, and click **Add Server...**
-   in the box **Servers**. Choose the type **ECCE server**, give a name, for
-   example `Old data server`, and the address `http://localhost:8096`. Enter
-   your data server user name under **Username**. Click **OK**. Plain
+   in the box **Servers**. Choose the type **ECCE server (https)**, give a
+   name, for example `Old data server`, and the address
+   `http://localhost:8096`. Enter your data server user name under
+   **Username**. **Test connection** checks that the server answers. Click
+   **Add**. Plain
    `http://` is accepted only for an address on this computer.
 6. In the Organizer, right-click **Old data server (ECCE server)** and choose
    **Connect**. Log in with your data server user name and password.
@@ -60,11 +53,7 @@ projects stay where they are and ECCE works as before.
 8. Open a few of the copied calculations and check that they show their
    results.
 9. In **Edit > Preferences > Data**, select **Old data server** and click
-   **Remove**. Then stop the data server:
-
-   ```
-   ecce-dataserver-stop
-   ```
+   **Remove**. Then stop the data server: `ecce-dataserver-stop`
 
 Keep `~/.ECCE/dataserver` until you are sure that everything was copied; it
 can then be deleted. ECCE no longer starts the data server, because the
@@ -75,11 +64,7 @@ local data setting comes first.
 1. Ask the administrator of the central server for an account, and set up
    this computer as one of its clients, as the administrator tells you
    (`ecce-remote-setup <server-host>`; see [Installation](installation.md)).
-2. Close all ECCE windows and start the data server on its own:
-
-   ```
-   ecce-dataserver-start
-   ```
+2. Close all ECCE windows and start the data server on its own: `ecce-dataserver-start`
 3. Start ECCE on the central server with `ecce -remote` and log in there.
 4. Add the per-user data server as in step 5 above (address
    `http://localhost:8096`), connect to it, and copy your projects into your
