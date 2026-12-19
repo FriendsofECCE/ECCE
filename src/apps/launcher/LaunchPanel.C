@@ -433,6 +433,8 @@ void LaunchPanel::refreshControls()
     //  Show and/or hide controls depending on whether or not machine is queued
     p_wkstnSpcfcPanel->Show(!isBatch);
     p_batchSpcfcPanel->Show(isBatch);
+    //  Not only through refreshLaunchControls, which needs a calculation.
+    this->refreshGpuRow();
 
     string shellName = this->refreshShells(machRgstn);
     this->refreshAuthentication(machRgstn, shellName);
