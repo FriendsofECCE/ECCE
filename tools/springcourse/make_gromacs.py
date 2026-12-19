@@ -10,11 +10,20 @@ Stages, each run once its predecessor has finished on the cluster:
     make_gromacs.py windows [--max-distance D]
                                umbrella windows made, their equilibrations launched  (after Pull)
     make_gromacs.py windows-prod  window productions launched     (after their equilibrations)
+    make_gromacs.py windows-long [--launch]
+                               a longer production for every existing window,
+                               continuing from its equilibration (Dynamics-wNN-<ns>ns)
+    make_gromacs.py windows-at D [D ...] [--launch]
+                               extra windows at these distances (a gap filled),
+                               numbered after the existing ones; --launch their -eq
+
+--prod-ns N sets the production length (default 10 ns, as the lab; the first
+windows were made with 2), --wall H:M its wall time (default 6:00).
 
 Settings follow the lab (gromos53a6 + SPC, 0.1 M NaCl, box 6.560 x 4.362 x 12 nm
-with the fibril at a fifth of z, 310 K, pull 0.01 nm/ps with k 1000 for 500 ps).
-Windows are 2 ns instead of the lab's 10 ns to keep the course allocation's use
-low; spacing 0.2 nm.  Runs on CPUs: ECCE cannot yet ask Slurm for GPUs (#526).
+with the fibril at a fifth of z, 310 K, pull 0.01 nm/ps with k 1000 for 500 ps,
+100 ps NPT per window); spacing 0.2 nm.  Runs on CPUs: ECCE cannot yet ask
+Slurm for GPUs (#526).
 
 Tasks are made and edited by headless ECCE apps on DISPLAY (an Xvfb) through
 their test hooks; launches go through the running ECCE session with
@@ -42,6 +51,12 @@ BOX_Z = 12.0
 # distance (5.9 nm here): an umbrella's spring lets the distance wander past
 # its target, and NPT shrinks the box a little.
 MAX_DISTANCE = 5.0
+EQ_STEPS = 50000          # 100 ps at dt 0.002
+PROD_NS, PROD_WALL = 10.0, "6:00"
+
+
+def prod_steps():
+    return int(round(PROD_NS * 500000))
 
 
 def say(*a):
@@ -232,7 +247,8 @@ def windows(max_distance):
     before = set(subdirs(s))
     org = organizer()
     try:
-        org.cmd("umbrellawindows %s 0.2 - %g 50000 1000000" % (url(t["dynamics"]), max_distance), 3600)
+        org.cmd("umbrellawindows %s 0.2 - %g %d %d" % (url(t["dynamics"]), max_distance, EQ_STEPS,
+                                                        prod_steps()), 3600)
     finally:
         org.close()
     new = [os.path.join(s, d) for d in subdirs(s) if d not in before]
@@ -253,12 +269,137 @@ def windows_prod():
             ready.append(os.path.join(s, d))
     say("%d window productions to launch" % len(ready))
     if ready:
-        launch(ready, "4:00")
+        launch(ready, PROD_WALL)
+
+
+def session_cmd(argv):
+    """An ecce-* command that asks the running session; its output line."""
+    env = dict(os.environ, DISPLAY=os.environ.get("LAUNCH_DISPLAY", ":3"))
+    r = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=600)
+    say("  " + (r.stdout + r.stderr).strip())
+    return r.stdout
+
+
+def reload_study():
+    """Make the running session re-read the study's linkbase after another
+    process (the headless Organizer) added tasks to it: a session built
+    before #1463 keeps its stale copy otherwise, and launches miss them."""
+    s = study_dir()
+    session_cmd(["ecce-rename", s, os.path.basename(s) + "-reload"])
+    session_cmd(["ecce-rename", s + "-reload", os.path.basename(s)])
+
+
+def window_distance(gro):
+    """Chain A-B COM distance along z in a window structure (the pull's own
+    coordinate: dim N N Y), from gmx distance on the pull run's tpr."""
+    tpr = os.path.join(tasks()["dynamics"], "Outputs", "topol.tpr")
+    out = os.path.join(WORK, "dist.xvg")
+    subprocess.run(["gmx", "-quiet", "distance", "-s", tpr, "-f", gro, "-oxyz", out,
+                    "-select", "com of molecule 1 plus com of molecule 2"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    rows = [l.split() for l in open(out) if l[0] not in "#@"]
+    return abs(float(rows[-1][3]))
+
+
+def prop(path, name):
+    for l in open(os.path.join(path, ".ecce-meta"), errors="replace"):
+        f = l.rstrip("\n").split("\t")
+        if len(f) > 1 and f[1].endswith(":" + name):
+            return f[-1]
+    return ""
+
+
+def set_prod_steps(task, original):
+    """The copy's steps.  The original's .mdp is patched rather than the
+    editor's Save used: Save regenerates it with the equilibration's clock
+    as tinit and without the window's pull-group pbcatom lines."""
+    steps = prod_steps()
+    par = os.path.join(task, "Parameters", "mdDynamics.xml")
+    text = open(par).read()
+    a = text.index("<DataSteps>") + len("<DataSteps>")
+    b = text.index("</DataSteps>", a)
+    open(par, "w").write(text[:a] + " %d" % steps + text[b:])
+    mdp = []
+    for l in open(os.path.join(original, "Inputs", "gromacs.mdp")):
+        key = l.split("=")[0].strip()
+        if key == "nsteps":
+            l = "%-24s = %d\n" % (key, steps)
+        elif key == "nstlog":
+            l = "%-24s = %d\n" % (key, steps // 100)
+        mdp.append(l)
+    open(os.path.join(task, "Inputs", "gromacs.mdp"), "w").write("".join(mdp))
+
+
+def windows_long(do_launch):
+    """A PROD_NS production after each window's existing equilibration, as a
+    new task: Duplicate of the window's production (MdTask::copy links the
+    copy after the same input provider), renamed, its steps set."""
+    s = study_dir()
+    suffix = "-%gns" % PROD_NS
+    made = []
+    for d in subdirs(s):
+        if not (d.startswith("Dynamics-w") and len(d) == len("Dynamics-w01")):
+            continue
+        orig, eq, name = os.path.join(s, d), os.path.join(s, d + "-eq"), d + suffix
+        if os.path.isdir(os.path.join(s, name)) or not os.path.isdir(eq) or state(eq) != "Complete":
+            continue
+        out = session_cmd(["ecce-rerun", "cores=" + PROCS, "wall=" + PROD_WALL, orig])
+        if "rerun as " not in out:
+            sys.exit("make_gromacs: %s was not duplicated" % d)
+        copy = out.split("rerun as ")[1].split(",")[0].strip()
+        session_cmd(["ecce-rename", os.path.join(s, copy), name])
+        set_prod_steps(os.path.join(s, name), orig)
+        made.append(os.path.join(s, name))
+    say("%d %s productions made" % (len(made), suffix[1:]))
+    if do_launch and made:
+        launch(made, PROD_WALL)
+
+
+def windows_at(distances, do_launch):
+    t = tasks()
+    s = study_dir()
+    before = set(subdirs(s))
+    org = organizer()
+    try:
+        for d in distances:
+            # from = to: the one window at d, from the pull frame nearest it
+            ans = org.cmd("umbrellawindows %s 0.1 %g %g %d %d" % (url(t["dynamics"]), d, d,
+                                                                  EQ_STEPS, prod_steps()), 1800)
+            if not ans.startswith("ok 1"):
+                sys.exit("make_gromacs: no window at %g nm: %s" % (d, ans))
+    finally:
+        org.close()
+    eq = [os.path.join(s, x) for x in subdirs(s) if x not in before and x.endswith("-eq")]
+    bad = 0
+    for e in eq:
+        gro = [f for f in os.listdir(os.path.join(e, "Inputs")) if f.endswith(".gro")][0]
+        target = float(prop(e, "umbrella.distance"))
+        got = window_distance(os.path.join(e, "Inputs", gro))
+        ok = abs(got - target) <= 0.1
+        bad += not ok
+        say("  %-20s target %.3f  frame %.3f  %s" % (os.path.basename(e), target, got, "ok" if ok else "OFF"))
+    if bad:
+        sys.exit("make_gromacs: %d window frames more than 0.1 nm off their target" % bad)
+    reload_study()
+    if do_launch and eq:
+        launch(eq, "0:30")
+
+
+def option(name, default):
+    if name in sys.argv:
+        i = sys.argv.index(name)
+        v = sys.argv[i + 1]
+        del sys.argv[i:i + 2]
+        return v
+    return default
 
 
 def main():
+    global PROD_NS, PROD_WALL
     if not os.environ.get("DISPLAY"):
         sys.exit("make_gromacs: set DISPLAY to an Xvfb for the headless apps")
+    PROD_NS = float(option("--prod-ns", PROD_NS))
+    PROD_WALL = option("--wall", PROD_WALL)
     stage = sys.argv[1] if len(sys.argv) > 1 else ""
     if stage == "setup":
         setup()
@@ -275,6 +416,10 @@ def main():
         windows(cap)
     elif stage == "windows-prod":
         windows_prod()
+    elif stage == "windows-long":
+        windows_long("--launch" in sys.argv)
+    elif stage == "windows-at":
+        windows_at([float(x) for x in sys.argv[2:] if x != "--launch"], "--launch" in sys.argv)
     else:
         sys.exit(__doc__)
     for k, v in sorted(tasks().items()):
