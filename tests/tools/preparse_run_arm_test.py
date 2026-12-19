@@ -53,5 +53,25 @@ run = subprocess.run([sys.executable, TOOL, "docking/"], cwd=ROOT,
                      capture_output=True, text=True)
 check(run.returncode == 1, "a trailing slash is refused too")
 
+#  #1462: a parse leaves an empty Inputs/ in the working tree (git keeps no
+#  empty directory, so the shipped sets never show it); only one with launch
+#  inputs in it marks a run.
+import tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    for name, files in (("parsed", []), ("run", ["vina.vinain"])):
+        inputs = os.path.join(tmp, "s", name, "stored", "calc", "Inputs")
+        os.makedirs(inputs)
+        for f in files:
+            open(os.path.join(inputs, f), "w").close()
+    saved = preparse.EXAMPLES, preparse.examplesOf
+    preparse.EXAMPLES = tmp
+    preparse.examplesOf = lambda setId: ["parsed", "run"]
+    try:
+        got = preparse.runArms("s")
+        check(got == ["run"],
+              "an empty Inputs/ is a parse, a filled one a run (got %s)" % got)
+    finally:
+        preparse.EXAMPLES, preparse.examplesOf = saved
+
 print("PASS" if not failures else "FAILED: " + ", ".join(failures))
 sys.exit(1 if failures else 0)

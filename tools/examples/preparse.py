@@ -151,7 +151,7 @@ def stamp(path):
 
 def runArms(setId):
     """Examples whose stored copy is a launched run, not a parse: it carries
-    Inputs/ or a non-zero launch_nodes (a parse has neither), and the generic
+    files in Inputs/ or a non-zero launch_nodes (a parse has neither), and the generic
     copy below would delete them."""
     found = []
     for example in examplesOf(setId):
@@ -170,7 +170,9 @@ def runArms(setId):
                         if len(f) >= 3 and f[1].endswith(":launch_nodes") \
                                 and f[2].strip() not in ("", "0"):
                             launched = True
-            if os.path.basename(dirpath) == "Inputs" or launched:
+            #  An empty Inputs/ is what a parse leaves (ECCE-QM); only launch
+            #  inputs in it make the copy a run.
+            if (os.path.basename(dirpath) == "Inputs" and files) or launched:
                 found.append(example)
                 break
     return found
