@@ -1,0 +1,9 @@
+PMF from 39 windows at 310 K
+supported 0.452 to 4.999 nm; extrema that differ from their neighbour by more than 2.58 kJ/mol
+minimum  0.475 nm   -114.66 kJ/mol  (deepest)
+maximum  3.461 nm      1.97 kJ/mol  barrier 116.63 kJ/mol above the deepest minimum
+highest - lowest: 116.63 kJ/mol
+warning: windows 38 and 4 barely overlap near 0.822 nm (2 %): add a window there
+warning: windows 39 and 5 barely overlap near 1.117 nm (3 %): add a window there
+
+[exited with code 0]
