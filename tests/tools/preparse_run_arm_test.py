@@ -73,5 +73,23 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         preparse.EXAMPLES, preparse.examplesOf = saved
 
+#  A run is also marked by a non-zero launch_nodes, in the fourth field of an
+#  .ecce-meta line (resource, property, an empty field, value).
+with tempfile.TemporaryDirectory() as tmp:
+    for name, nodes in (("parsed", "0"), ("run", "1")):
+        calc = os.path.join(tmp, "s", name, "stored", "calc")
+        os.makedirs(calc)
+        with open(os.path.join(calc, ".ecce-meta"), "w") as f:
+            f.write(".\thttp://www.emsl.pnl.gov/ecce:launch_nodes\t\t%s\n" % nodes)
+    saved = preparse.EXAMPLES, preparse.examplesOf
+    preparse.EXAMPLES = tmp
+    preparse.examplesOf = lambda setId: ["parsed", "run"]
+    try:
+        got = preparse.runArms("s")
+        check(got == ["run"],
+              "launch_nodes 0 is a parse, 1 a run (got %s)" % got)
+    finally:
+        preparse.EXAMPLES, preparse.examplesOf = saved
+
 print("PASS" if not failures else "FAILED: " + ", ".join(failures))
 sys.exit(1 if failures else 0)
