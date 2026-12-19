@@ -442,13 +442,17 @@ bool GatewayApp::OnInit()
     }
   }
 
-  // ecce-csh2sh (run by the `ecce` launcher, once per version) leaves a note
-  // when it converted the user's csh job-script snippets or found some it
-  // cannot convert.  Shown once.
-  string noticeName = Ecce::realUserHome();
-  noticeName += "/.ECCE/csh2sh-notice";
-  ifstream noticeFile(noticeName.c_str());
-  if (noticeFile) {
+  // Notes left for the user by the start scripts, each shown once:
+  // ecce-csh2sh (converted csh job-script snippets) and ecce-dataserver-start
+  // (the per-user data server is deprecated, #1455).
+  static const char * const notices[][2] = {
+    {"/.ECCE/csh2sh-notice", "Job scripts are now sh"},
+    {"/.ECCE/dataserver-notice", "The per-user data server is deprecated"},
+  };
+  for (const auto& notice : notices) {
+    string noticeName = string(Ecce::realUserHome()) + notice[0];
+    ifstream noticeFile(noticeName.c_str());
+    if (!noticeFile) continue;
     string noticeMsg, noticeLine;
     while (getline(noticeFile, noticeLine)) {
       noticeMsg += noticeLine;
@@ -459,7 +463,7 @@ bool GatewayApp::OnInit()
 
     if (noticeMsg != "") {
       ewxMessageDialog* noticeDlg = new ewxMessageDialog(dialogParent(),
-                  noticeMsg.c_str(), "Job scripts are now sh",
+                  noticeMsg.c_str(), notice[1],
                   wxOK|wxICON_INFORMATION|wxSTAY_ON_TOP, wxDefaultPosition);
       noticeDlg->ShowModal();
       noticeDlg->Destroy();

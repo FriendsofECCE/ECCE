@@ -401,6 +401,9 @@ def apply(install, state=None):
         # A user's first Organizer imports the example calculations (#302);
         # only examples_test.py clears this.
         "ECCE_NO_EXAMPLE_IMPORT": "1",
+        # The per-user data server's one-time deprecation notice (#1455) is
+        # a modal dialog in the Gateway; only its own test clears this.
+        "ECCE_NO_DATASERVER_NOTICE": "1",
     }
     os.environ.update(settings)
     return settings
