@@ -39,7 +39,9 @@ CLI = os.path.join(ROOT, "scripts", "ecce_displace.py")
 #  (scene arguments, CLI arguments, number of new calculations)
 CASES = [("1 0.15 both", ["--mode", "2", "--amplitude", "0.15", "--sign", "both"], 2),
          ("2 0.2 +", ["--mode", "3", "--amplitude", "0.2", "--sign", "+"], 1),
-         ("all 0.1 -", ["--imaginary", "--amplitude", "0.1", "--sign", "-"], 1)]
+         ("all 0.1 -", ["--imaginary", "--amplitude", "0.1", "--sign", "-"], 1),
+         #  The dialog's empty field: ecce-displace's own default (#1072).
+         ("1 auto +", ["--mode", "2", "--sign", "+"], 1)]
 MARKERS = ("ended by SIG", "Segmentation fault", "double free or corruption",
            "terminate called", "Unhandled standard exception")
 fails = []
@@ -95,7 +97,7 @@ def verify(log, work, src):
     modesFile(modes, els, xyz, os.path.join(src, "Props"))
     name = url.rstrip("/").split("/")[-1]
     blocks = re.split(r"^VIBDISPLACE: ", log, flags=re.M)[1:]
-    check("three displace commands ran", len(blocks) == 3, len(blocks))
+    check("every displace command ran", len(blocks) == len(CASES), len(blocks))
     for (scene, cliArgs, count), block in zip(CASES, blocks):
         tag = "vibdisplace " + scene
         got = re.findall(r"VIBDISPLACED: url=(\S*) vibkeys=(\d) runtype=(\S*) note=(.*?) xyz=(.*)$",

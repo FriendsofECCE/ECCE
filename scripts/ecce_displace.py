@@ -10,8 +10,9 @@ Usage: ecce_displace.py <modes-file> (--mode N | --imaginary)
            [--amplitude A] [--sign +|-|both] [--source NAME]
 
 The stored vectors are Cartesian displacements of any normalisation, so the
-mode is scaled until its largest atom displacement is A Angstrom (default
-0.1).  --imaginary sums every mode with a negative frequency, each scaled to
+mode is scaled until its largest atom displacement is A Angstrom.  Without
+--amplitude it is 0.1, or 0.6 for a soft mode (below 200 cm-1; with
+--imaginary, when the softest imaginary mode is).  --imaginary sums every mode with a negative frequency, each scaled to
 A first, and rescales the sum the same way.  --sign both gives two
 structures.  Modes are numbered from 1; a mode with all-zero vectors is
 refused.
@@ -82,7 +83,31 @@ def direction(modes, freqs, which, amplitude):
     return scaled(modes[which - 1], amplitude), "mode %d (%s cm-1)" % (which, fs)
 
 
-def displace(xyz, modes, freqs, which, amplitude=0.1, signs=("+",), source=""):
+AMPLITUDE = 0.1
+SOFT_AMPLITUDE = 0.6
+SOFT_BELOW = 200.0   # cm-1
+
+
+def default_amplitude(freqs, which):
+    """0.1 A, or 0.6 A when the mode (or the softest imaginary one) is soft.
+
+    A push of 0.1 A along a nearly free rotor (a methyl group at 65i cm-1)
+    stays in the flat region and the reoptimisation finds the same saddle
+    point again; 0.6 A reached the minimum in both directions (#1072).
+    """
+    if which is None:
+        soft = [-f for f in freqs if f < 0]
+        f = min(soft) if soft else SOFT_BELOW
+    elif 1 <= which <= len(freqs):
+        f = abs(freqs[which - 1])
+    else:
+        f = SOFT_BELOW
+    return SOFT_AMPLITUDE if f < SOFT_BELOW else AMPLITUDE
+
+
+def displace(xyz, modes, freqs, which, amplitude=None, signs=("+",), source=""):
+    if amplitude is None:
+        amplitude = default_amplitude(freqs, which)
     vec, what = direction(modes, freqs, which, amplitude)
     out = []
     for s in signs:
@@ -101,14 +126,16 @@ def main(argv=None):
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--mode", type=int)
     g.add_argument("--imaginary", action="store_true")
-    ap.add_argument("--amplitude", type=float, default=0.1)
+    ap.add_argument("--amplitude", type=float, default=None,
+                    help="largest atom displacement in Angstrom (default "
+                         "0.1, 0.6 for a mode below 200 cm-1)")
     ap.add_argument("--sign", choices=["+", "-", "both"], default="+")
     ap.add_argument("--source", default="")
     ap.add_argument("--lines", action="store_true",
                     help="plain text for the GUI: per structure a line "
                          "'note <text>' and N lines 'x y z'")
     a = ap.parse_args(argv)
-    if a.amplitude <= 0:
+    if a.amplitude is not None and a.amplitude <= 0:
         ap.error("amplitude must be positive")
     els, xyz, freqs, modes = read_modes(a.modes)
     signs = ("+", "-") if a.sign == "both" else (a.sign,)
