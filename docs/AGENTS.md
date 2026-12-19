@@ -581,6 +581,9 @@ install's `data/client/config/BuildId` (written at every build, installed
 beside `Version`) is not this tree's `git rev-parse HEAD`; install this tree
 first (`ctesti` on an offload host does) or set `ECCE_TEST_ANY_BUILD=1`
 (#1317).
+Ports come from `isolate.freePort()`, which reserves each one for the
+test process with a lock file in `~/.cache/ecce-test-ports` (#1316), so
+parallel `ctest -j` tests never share one.
 The shared Xvfb harness chooses a free display from `:90` through `:999`,
 checking both sockets and lock files; `ECCE_TEST_XDISPLAYS=a-b` restricts
 that range. Explicit `--display` numbers and ranges must start at `:10`
