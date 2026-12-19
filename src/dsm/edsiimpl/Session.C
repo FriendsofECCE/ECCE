@@ -172,7 +172,8 @@ string Session::linkbaseStamp() const
     const auto when = ecce::fs::last_write_time(path, ec);
     if (ec) return "";
     ostringstream os;
-    os << size << ':' << when.time_since_epoch().count();
+    // libc++ counts file times in __int128, which ostream cannot print.
+    os << size << ':' << static_cast<long long>(when.time_since_epoch().count());
     return os.str();
   }
   EDSI *edsi = const_cast<Session *>(this)->getEDSI();
