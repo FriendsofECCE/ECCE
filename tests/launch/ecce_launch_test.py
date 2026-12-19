@@ -79,6 +79,9 @@ def main():
     #  it stops after the settings are stored.
     s.registerMachine("dflt", "Slurm", {"CP2K": "/bin/true"}, size="16:1",
                       config={"userSubmit": "true"})
+    #  #1464: GPU queues; read when the Organizer starts, so written now.
+    with open(os.path.join(s.state, ".ECCE", "dflt.Q"), "a") as h:
+        h.write("normal|maxGpus: 4\ndebug|maxGpus: 1\n")
     mym = os.path.join(s.state, ".ECCE", "MyMachines")
     lines = open(mym).read().splitlines()
     with open(mym, "w") as h:
@@ -357,8 +360,6 @@ def main():
               "the node count is stored as 1 (%s)" % stored_of(url).get("nodes"))
         #  #1464: a stored GPU request is checked against the queue it is sent
         #  to, not only a gpus= given now.
-        with open(os.path.join(s.state, ".ECCE", "dflt.Q"), "a") as h:
-            h.write("normal|maxGpus: 4\ndebug|maxGpus: 1\n")
         url, out = s.create("gpu4", "cp2k_es", deck, "cp2k.cp2kin", rundir,
                             extra=("procs=2", "queue=normal", "nodes=1", "wall=0 1:0"))
         if not check(url is not None, "calculation gpu4 created"):
