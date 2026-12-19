@@ -355,6 +355,23 @@ def main():
               "a stored node count of 0 is filled with 1 and says so")
         check(stored_of(url).get("nodes") == "1",
               "the node count is stored as 1 (%s)" % stored_of(url).get("nodes"))
+        #  #1464: a stored GPU request is checked against the queue it is sent
+        #  to, not only a gpus= given now.
+        with open(os.path.join(s.state, ".ECCE", "dflt.Q"), "a") as h:
+            h.write("normal|maxGpus: 4\ndebug|maxGpus: 1\n")
+        url, out = s.create("gpu4", "cp2k_es", deck, "cp2k.cp2kin", rundir,
+                            extra=("procs=2", "queue=normal", "nodes=1", "wall=0 1:0"))
+        if not check(url is not None, "calculation gpu4 created"):
+            say(out)
+            return 1
+        rc, out, err = run("on=dflt", "queue=normal", "gpus=4", url)
+        say(out)
+        check(stored_of(url).get("gpus") == "4", "gpus=4 is stored on queue normal (%s)"
+              % stored_of(url).get("gpus"))
+        rc, out, err = run("on=dflt", "queue=debug", url)
+        say(out)
+        check("gpu4: not launched: stored GPUs 4 is more than queue debug allows (1)" in out,
+              "a stored 4 GPUs moved to a 1-GPU queue is refused")
         rc, out, err = run("procs=0", urls["swap"])
         check(rc == 64 and "procs= needs" in err, "procs=0 is a usage error (rc=%s)" % rc)
     finally:

@@ -199,8 +199,9 @@ place of `cp2k.popt`. The value is saved with the calculation.
 tab, **GPUs**). Set the number of GPUs and, where the queue lists types,
 the type, or **Any**. The job script then requests them from the queue
 manager (on Slurm, `#SBATCH --gpus=h100:1` for one H100). Only GROMACS uses
-them: mdrun runs as one rank with every processor as an OpenMP thread and
-`-nb gpu -pme gpu -bonded gpu`, with the machine's **GPU program** and **GPU
+them, one GPU per job: mdrun runs as one rank with every processor as an
+OpenMP thread and `-nb gpu -pme gpu -bonded gpu` (`-pme auto -bonded auto`
+for a minimisation), with the machine's **GPU program** and **GPU
 modules** for GROMACS when they are set. At launch ECCE warns, without
 stopping the launch, when GPUs are asked for another code or when the GROMACS
 program and modules do not look like a GPU (CUDA) build. The value is saved
