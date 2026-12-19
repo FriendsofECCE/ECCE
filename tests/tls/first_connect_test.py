@@ -132,6 +132,21 @@ check("https://localhost:%d/Ecce" % p in open(d + "/DataServers").read(),
 check(not os.path.exists(d + "/server.pem"), "CA-signed: no pin is written")
 good.shutdown()
 
+# The per-user data server is plain http on this computer (#1465).
+p = free_port()
+plain = serve(p)
+r = sh(sys.executable, SETUP, "--test-server", f"http://localhost:{p}")
+check(r.returncode == 0 and "answers" in r.stdout,
+      "dialog test reaches a plain http server on this computer: " + r.stdout + r.stderr)
+plain.shutdown()
+plain.server_close()
+r = sh(sys.executable, SETUP, "--test-server", f"http://localhost:{p}")
+check(r.returncode != 0 and "ecce-dataserver-start" in r.stdout,
+      "nothing answering on this computer says how to start it: " + r.stdout)
+r = sh(sys.executable, SETUP, "--test-server", "http://ecce.example.edu:8096")
+check(r.returncode != 0 and "only for this computer" in r.stdout,
+      "plain http to another host is refused: " + r.stdout)
+
 p = free_port()
 first = serve(p, *cert("self1"))
 r = sh(sys.executable, SETUP, "--test-server", f"https://localhost:{p}")

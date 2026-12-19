@@ -1322,6 +1322,7 @@ endforeach()
 # ecce-server. The TUI runs as the account that owns the Apache instance.
 install(PROGRAMS
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-start
+          ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-notice
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-stop
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-status
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-adduser
@@ -3513,9 +3514,11 @@ add_test(NAME server_list
                  $<TARGET_FILE:ecce-localdata> ${CMAKE_BINARY_DIR}/server-list-test)
 set_tests_properties(server_list PROPERTIES TIMEOUT 60)
 # The per-user data server's deprecation notice (#1455).
-add_test(NAME dataserver_deprecation_notice
-         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/deprecation_notice_test.py)
-set_tests_properties(dataserver_deprecation_notice PROPERTIES TIMEOUT 60)
+if(UNIX)
+  add_test(NAME dataserver_deprecation_notice
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/deprecation_notice_test.py)
+  set_tests_properties(dataserver_deprecation_notice PROPERTIES TIMEOUT 60)
+endif()
 # tests/apps refuses an install built from another commit (#1317).
 add_test(NAME apps_install_guard
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/apps/install_guard_test.py)

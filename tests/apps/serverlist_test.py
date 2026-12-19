@@ -49,13 +49,17 @@ check(rc == 0 and out.splitlines() == [
 check(run("add", "ecce", "Course server", "https://other.example.edu")[0] == 1, "a duplicate name is refused")
 check(run("add", "ecce", "x", "http://plain.example.edu")[0] == 1, "an ECCE server must be https")
 # The per-user data server is added as a tree to copy its projects out (#1455).
-for i, local in enumerate(("http://localhost:8096", "http://127.0.0.1:8096/Ecce",
-                           "http://[::1]:8096")):
+for i, local in enumerate(("http://localhost:8096", "http://127.0.0.1:8096/Ecce")):
     check(run("add", "ecce", "Mine%d" % i, local)[0] == 0,
           "plain http to this computer is allowed: " + local)
     check(run("remove", "Mine%d" % i)[0] == 0, "and removed again")
 check(run("add", "ecce", "x", "http://localhost.example.edu:8096")[0] == 1,
       "a host that only starts with localhost is not this computer")
+for other in ("http://localhost:pass@evil.example.com:8096",
+              "http://127.0.0.1:80@evil.example.com",
+              "http://[::1]:8096", "http://[::1]@evil.example.com:8096",
+              "http://localhost:99999", "http://localhost:80x"):
+    check(run("add", "ecce", "x", other)[0] == 1, "refused as not this computer: " + other)
 check(run("add", "ssh", "y", "sftp://hpc/home")[0] == 1, "an SSH folder needs a user")
 check(run("add", "ftp", "z", "ftp://a")[0] == 1, "an unknown type is refused")
 check(run("add", "ecce", "", "https://a.example.edu")[0] == 1, "an empty name is refused")

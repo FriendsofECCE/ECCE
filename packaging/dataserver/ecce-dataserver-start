@@ -21,25 +21,6 @@ export ECCE_REALUSER="${ECCE_REALUSER:-$(id -un)}"
 STATEDIR="$ECCE_REALUSERHOME/.ECCE/dataserver"
 DATAROOT="$STATEDIR/htdocs"
 
-# The per-user data server is deprecated and goes in 9.8 (#1455). A central
-# server's account (marked by `ecce-remote-setup --server`) is not affected.
-# Warn only: the start goes on. The Gateway shows the notice file once.
-if [ ! -e "$ECCE_REALUSERHOME/.ECCE/mosquitto.server" ]; then
-  echo "ecce-dataserver-start: the per-user data server is deprecated and will be removed in ECCE 9.8; see \"Moving off the per-user data server\" in the help" >&2
-  _shown="$ECCE_REALUSERHOME/.ECCE/dataserver-notice-shown"
-  if [ ! -e "$_shown" ] && [ -z "${ECCE_NO_DATASERVER_NOTICE:-}" ] \
-     && mkdir -p "$ECCE_REALUSERHOME/.ECCE" 2>/dev/null; then
-    cat > "$ECCE_REALUSERHOME/.ECCE/dataserver-notice" 2>/dev/null <<'EOF' && : > "$_shown"
-ECCE keeps your projects on a data server of your own on this computer.
-This per-user data server is deprecated and will be removed in ECCE 9.8.
-
-Your projects stay where they are, and ECCE works as before until then.
-To move them to a folder on this computer or to a central server, see
-"Moving off the per-user data server" in Help > ECCE Help.
-EOF
-  fi
-fi
-
 # NOTE: this runs BEFORE the "already listening" check below, which
 # exits 0. Putting it after meant it never ran on a machine whose data
 # server was already up -- which is every machine that has used ECCE
@@ -290,6 +271,10 @@ if [ -z "$MODULES_DIR" ]; then
   echo "ecce-dataserver-start: found $APACHE2_BIN but no Apache module directory with mod_dav.so (looked in /usr/lib/apache2/modules, /usr/lib64/httpd/modules, /usr/lib/httpd/modules)" >&2
   exit 1
 fi
+
+# Deprecation warning (#1455), after the prerequisites, so a start that
+# cannot work leaves no notice, and before the "already running" exit.
+"$(dirname "$0")/ecce-dataserver-notice" "$LISTEN_SETTING" "$TLS" || true
 
 port_open() {
   # The connect runs in a subshell, so fd 3 is closed when that subshell
