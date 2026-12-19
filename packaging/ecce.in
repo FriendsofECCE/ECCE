@@ -95,6 +95,14 @@ if $remote && $local; then
   echo "ecce: -remote and --local exclude each other (try --help)" >&2
   exit 2
 fi
+# An installation configured by ecce-remote-setup uses its central server
+# by default. An explicit local selection or data-folder override wins.
+if ! $remote && ! $local \
+   && [ -d "$ECCE_HOME/siteconfig/RemoteServer" ] \
+   && [ -z "${ECCE_LOCAL_DATA+x}" ] \
+   && [ -z "${ECCE_LOCAL:-}" ]; then
+  remote=true
+fi
 if $remote; then export ECCE_REMOTE_SERVER=1; fi
 # Read by every ECCE process (LocalData::dir), so the whole session uses
 # the folder from the start and never needs the data server.
