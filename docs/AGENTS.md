@@ -1126,6 +1126,14 @@ density of states and OPDOS, dipole moment, Compare Energies, Energy Calculator,
 thermochemistry, spectra and band matching, MD speeds and diffusion, MD
 Analysis. Each has a help page named in `help/src/index.md`.
 
+The Speed Distribution and Displacement panels name each run by its study
+(a GROMACS run) or calculation, as "Ar (ar-gas-300K) simulation"; with runs
+compared, line labels carry the temperature ("rms Ar 300 K"). Builder scene
+hooks: `mdcsv`, `mdcompare`/`comparewith`, `mdfit`, `mdloglog`, and `mdplot
+speed|msd`, which prints the legend (`~` before a dashed curve), the line
+labels the last paint drew and the text above the plot, `|`-separated
+(`tests/apps/md_analysis_panels_test.py`).
+
 The Density Profile panel shows only its mode and atoms, the **Options**
 button, the orbital list and the plot; quantity, orbital set, spin, axes and
 **Show all** are under **Options**. Builder scene hooks (`dp*`, as in

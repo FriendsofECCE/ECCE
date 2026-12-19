@@ -52,11 +52,15 @@ class MdAnalysisPanel : public PropertyPanel
 
       std::vector<std::string> recordsOf(IPropCalculation *calc) const;
       std::string calcName() const;
+      /** How a run is named in the legend and the text: its study's name
+          for a task of a study (a GROMACS run), else its own. */
+      static std::string runName(IPropCalculation *calc);
       void refill();
 
       XYPlotCanvas *p_plot;
       wxStaticText *p_text;
       std::vector<std::string> p_compareNames;
+      std::vector<std::string> p_compareRuns;   // runName() of each
       int p_curveTotal;
 
    public:
