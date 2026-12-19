@@ -7,6 +7,10 @@
   structures.py --scan-row CALC scan-max|s-cis
                                    the 0-based row of the finished relaxed scan with the highest
                                    energy, or the dihedral nearest 0 degrees
+  structures.py --displace CALC XYZ A1 [A2 ...]
+                                   the final geometry of a Gaussian Freq run moved by A1 along
+                                   its first normal mode, A2 along the second, ...
+  structures.py --half-chair XYZ   a half-chair cyclohexene in the reactant complex's numbering
 """
 import math
 import os
@@ -130,7 +134,60 @@ def last_geometry(calc, xyz):
     write(xyz, atoms)
 
 
+def displace(calc, xyz, amps):
+    """Moves off a saddle point along its imaginary modes.  The modes are printed in
+    the standard orientation of the Freq step, so the geometry is taken from there."""
+    text = output_text(calc)
+    k = text.rfind("Standard orientation:")
+    if k < 0:
+        k = text.rfind("Input orientation:")
+    el = "X H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar".split()
+    atoms = []
+    for l in text[k:].splitlines()[5:]:
+        f = l.split()
+        if len(f) != 6:
+            break
+        atoms.append([el[int(f[1])], float(f[3]), float(f[4]), float(f[5])])
+    j = text.find(" Frequencies --", k)
+    modes = []
+    while j >= 0 and len(modes) < len(amps):
+        lines = text[j:].splitlines()
+        n = len(lines[0].split()) - 2
+        a = next(i for i, l in enumerate(lines) if l.strip().startswith("Atom  AN"))
+        rows = [l.split() for l in lines[a + 1:a + 1 + len(atoms)]]
+        for m in range(n):
+            modes.append([[float(r[2 + 3 * m + c]) for c in range(3)] for r in rows])
+        j = text.find(" Frequencies --", j + 1)
+    for amp, mode in zip(amps, modes):
+        for at, d in zip(atoms, mode):
+            for c in range(3):
+                at[1 + c] += amp * d[c]
+    write(xyz, [tuple(at) for at in atoms])
+
+
+def half_chair():
+    """Cyclohexene in its C2 half-chair (GFN2-xTB minimum), atoms numbered as the
+    reactant complex: butadiene C 1-4 with its H 5-10, ethene C 11-12, H 13-16.
+    Ring torsions 0, 16, -47, 64, -47, 16 degrees."""
+    return [
+        ("C", 1.4784, 0.0227, 0.2198), ("C", 0.7362, -1.2368, -0.1071),
+        ("C", -0.5706, -1.2847, -0.3030), ("C", -1.4634, -0.0843, -0.2257),
+        ("H", 2.2179, -0.1804, 0.9990), ("H", 2.0312, 0.3479, -0.6686),
+        ("H", -2.1904, -0.1161, -1.0416), ("H", -2.0311, -0.1254, 0.7105),
+        ("H", 1.3362, -2.1333, -0.1872), ("H", -1.0581, -2.2248, -0.5236),
+        ("C", 0.5260, 1.1269, 0.6711), ("C", -0.6573, 1.2105, -0.2867),
+        ("H", 0.1585, 0.9012, 1.6746), ("H", 1.0530, 2.0823, 0.7117),
+        ("H", -1.2943, 2.0602, -0.0333), ("H", -0.2852, 1.3586, -1.3028),
+    ]
+
+
 def main(a):
+    if a[0] == "--displace":
+        displace(a[1], a[2], [float(v) for v in a[3:]])
+        return
+    if a[0] == "--half-chair":
+        write(a[1], half_chair())
+        return
     if a[0] == "--last-geometry":
         last_geometry(a[1], a[2])
         return

@@ -10,6 +10,9 @@
 #     ts-freq    Freq at the QST3 transition state
 #     irc        IRC (both directions, 40 points of step 5) from the QST3 transition state
 #     irc-reverse  IRC, reverse direction only, same points and step, as ts-irc-reverse
+#     reopt      Opt+Freq of the reactant complex from its last geometry moved along its two
+#                imaginary modes, and of the product from a half-chair (the first run ended
+#                in a boat); each as the first free _rN
 #   A repeated ts-freq or irc step makes ts-freq_r2, ts-irc_r2, ...; the earlier one is kept.
 #
 # Level of theory everywhere: B3LYP, D3(BJ), 6-31G*.  NBO is Gaussian's built-in
@@ -122,7 +125,7 @@ if [ $MODE = first ]; then
   note "$E3/cocaine" "Exercise 3: cocaine, optimisation + frequencies with Raman intensities, $L"
   note "$E3/benzocaine" "Exercise 3: benzocaine, optimisation + frequencies with Raman intensities, $L"
   echo "first pass done; $BAD = 1 means a step failed (logs in $WORK)"
-  echo "next, once finished: $0 second-pass scan-max|s-cis|ts-freq|irc|irc-reverse $P"
+  echo "next, once finished: $0 second-pass scan-max|s-cis|ts-freq|irc|irc-reverse|reopt $P"
   exit $BAD
 fi
 
@@ -165,6 +168,23 @@ case $STEP in
       calced "$NEW" $NAME "runtype IRC" "wait 3000" ready "details runtype" "wait 6000" "guiw ES.Runtype.IRC.MaximumStepsValue 40" "guiw ES.Runtype.IRC.StepSizeValue 5" "guiw ES.Runtype.IRC.Direction $DIR" "wait 1500" "close-details"
     fi
     [ "${NEW%/}" = "file://$E1/$NAME" ] || ecce-rename "$NEW" $NAME ;;
+  reopt)
+    for SRC in reactant-complex cyclohexene-product; do
+      OLD=$(ls -d "$E1/$SRC" "$E1/$SRC"_r* 2>/dev/null | sort -V | tail -1)
+      TPL=$(calc_url "$OLD"); [ -n "$TPL" ] || die "no $SRC"
+      NAME=$SRC; N=1
+      while [ -e "$E1/$NAME" ]; do N=$((N + 1)); NAME=${SRC}_r$N; done
+      # Off the saddle by 0.2 along each imaginary mode: either sign lowers the energy
+      # to second order, and the optimiser takes it from there.
+      if [ $SRC = reactant-complex ]; then
+        python3 "$HERE/structures.py" --displace "$OLD" "$WORK/$NAME.xyz" 0.2 0.2 || die "no displaced geometry"
+      else
+        python3 "$HERE/structures.py" --half-chair "$WORK/$NAME.xyz" || die "no half-chair"
+      fi
+      NEW=$(ecce-series "$TPL" "$E1" "$WORK/$NAME.xyz" | tee -a "$WORK/made.log" | url_of); [ -n "$NEW" ] || die "no $NAME calculation"
+      calced "$NEW" $NAME "runtype GeoVib" "wait 2000"
+      [ "${NEW%/}" = "file://$E1/$NAME" ] || ecce-rename "$NEW" $NAME
+    done ;;
   *) die "unknown step $STEP" ;;
 esac
 exit $BAD
