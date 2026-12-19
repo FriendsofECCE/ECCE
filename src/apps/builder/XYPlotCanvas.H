@@ -599,7 +599,7 @@ class XYPlotCanvas : public wxPanel
 
     std::vector< std::pair<double, wxString> > p_vlines;
     std::vector<wxString> p_vlinesShown;   // labels the last paint drew
-    static const int kMaxVRows = 4;
+    static const int kMaxVRows = 6;
     bool p_zeroLine = false;
     bool p_shadeOn = false;
     double p_shadeLo = 0, p_shadeHi = 0;
