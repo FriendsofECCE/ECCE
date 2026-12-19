@@ -26,6 +26,10 @@ always parses.
   together when the copy or the stored layout changes.
 - Packaging needs nothing: `data/client` is installed as a whole, dot-files
   included (deb, rpm, MSI and dmg alike).
+- `preparse.py` runs the install in `ECCE_TEST_HOME` (else /opt/ecce) and
+  exits 1 when its Version or an imported calculation's `createdWith` is not
+  the tree's: another version parses with its own parsers and stamps the
+  copies with its version (#1323).
 - `preparse.py` refuses a set whose stored copy is a launched run (Inputs/ or
   non-zero `launch_nodes`; today only Docking): its generic path replaces the
   run with a parse. Changing a Docking `.out` alone also turns its stamp stale,

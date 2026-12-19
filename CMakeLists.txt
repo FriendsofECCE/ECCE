@@ -1588,6 +1588,12 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/preparse_run_arm_test.py)
 endif()
+# #1323: preparse.py stores only calculations made by this tree's build.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_preparse_version
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/preparse_version_test.py)
+endif()
 
 # #1409: the shipped decks name their ligand, and the residue-blind rules the
 # Poses panel used to fall back on do not agree with them.
