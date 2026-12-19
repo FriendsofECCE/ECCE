@@ -6409,6 +6409,15 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_overlay PROPERTIES TIMEOUT 1200
                        SKIP_RETURN_CODE 77)
+  # Speed Distribution and Displacement panels: Export, Compare, fit, and
+  # the legend, line labels and text of a comparison (#1080).
+  add_test(NAME apps_md_analysis_panels
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/md_analysis_panels_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_md_analysis_panels PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # Umbrella sampling (#762): window tasks from a stored pull run, WHAM and
   # the PMF in the Pull Force panel; skipped (77) without gmx or Xvfb.
   add_test(NAME apps_umbrella_panel
