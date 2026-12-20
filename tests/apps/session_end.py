@@ -643,14 +643,20 @@ class Session(object):
         # ensureRealUserAccount()'s password; the gateway asks for it first.
         deadline = time.time() + 90
         frame = None
+        # Each login window once: xwininfo still lists one that is closing,
+        # and a second "ecce"+Return lands on the next window to take the
+        # focus, such as the broker's refusal dialog (#1467).
+        answered = set()
         while time.time() < deadline and not frame:
             titles = self.display.windows()
             frame = next((w for w in self.mine(titles)
                           if (title(w[1]) if callable(title)
                               else title in w[1])), None)
             auth = next((w for w in titles
-                         if w[1] == "ECCE Authentication"), None)
+                         if w[1] == "ECCE Authentication"
+                         and w[0] not in answered), None)
             if auth and not frame:
+                answered.add(auth[0])
                 env = self.display.env()
                 subprocess.run(["xdotool", "windowfocus",
                                 str(int(auth[0], 16))], env=env, timeout=10,
