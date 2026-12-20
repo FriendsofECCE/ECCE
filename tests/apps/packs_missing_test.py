@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An old Gaussian-09 calculation without the G09 code pack (#475), headless.
+"""An old Gaussian-09 (and MOPAC) calculation without its code pack (#475), headless.
 
 Needs an install built with ECCE_CODE_PACKS=ON: that install leaves G09's
 files out (packs/G09/pack.txt) and carries the read-side stand-in
@@ -32,6 +32,9 @@ STORED = os.path.join(ROOT, "data/client/examples/workflows/sn2-cl-ch3br/"
                             "g16-reactant/stored/sn2_reactant")
 PROJECT_META = os.path.join(ROOT, "tools", "screenshots", "data", "project.ecce-meta")
 SPEC = build_pack.read_spec(os.path.join(ROOT, "packs", "G09", "pack.txt"))
+MOPAC_SPEC = build_pack.read_spec(os.path.join(ROOT, "packs", "MOPAC", "pack.txt"))
+MOPAC_STORED = os.path.join(ROOT, "data/client/examples/getting-started/mopac-ammonia/"
+                                  "stored/ammonia")
 failures = []
 
 
@@ -62,6 +65,12 @@ def makeCalc(project):
     return calc
 
 
+def makeMopacCalc(project):
+    calc = os.path.join(project, "mopac_ammonia")
+    shutil.copytree(MOPAC_STORED, calc, symlinks=True)
+    return calc
+
+
 def organizer(display, work, data, packdirs, commands):
     cmds = os.path.join(work, "commands")
     with open(cmds, "w") as handle:
@@ -79,6 +88,14 @@ def run(display):
           "the flag-ON install leaves G09's files out")
     check(os.path.isfile(os.path.join(inst, "data/client/config/missing-packs/Gaussian-09.edml")),
           "the install carries the Gaussian-09 stand-in")
+    check(not os.path.exists(os.path.join(inst, "data/client/cap/MOPAC.edml")) and
+          not os.path.exists(os.path.join(inst, "scripts/parsers/ai.mopac")) and
+          'applicationType="MOPAC"' not in
+          open(os.path.join(inst, "data/client/config/ResourceDescriptorRxn.xml"),
+               encoding="latin-1").read(),
+          "the flag-ON install leaves MOPAC's files and registration out")
+    check(os.path.isfile(os.path.join(inst, "data/client/config/missing-packs/MOPAC.edml")),
+          "the install carries the MOPAC stand-in")
 
     work = tempfile.mkdtemp(prefix="ecce-packsmissing-")
     data = tempfile.mkdtemp(prefix="ecce-packsmissing-data-")
@@ -91,16 +108,23 @@ def run(display):
         os.makedirs(project)
         shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
         url = "file://" + makeCalc(project)
+        murl = "file://" + makeMopacCalc(project)
 
         result, log = organizer(display, work, data, dirs, [
             "packs codes", "packs missing " + url, "summary " + url,
             "start CalculationEditor " + url, "start CalculationViewer " + url,
-            "probe"])
+            "packs missing " + murl, "summary " + murl, "probe"])
         check(not result.crashed, "no pack: the Organizer, editor and Viewer ran",
               "CRASHED (%s)\n%s" % (result.signalName, log[-3000:]) if result.crashed else "")
         codes = (answer(log, "packs codes") or "").split(",")
-        check("Gaussian-09" not in codes and "ECCE-QM" in codes,
-              "no pack: Gaussian-09 is not offered", log[-2000:])
+        check("Gaussian-09" not in codes and "MOPAC" not in codes and "ECCE-QM" in codes,
+              "no pack: Gaussian-09 and MOPAC are not offered", log[-2000:])
+        missing = answer(log, "packs missing " + murl) or ""
+        check(missing.startswith("MOPAC | ") and "ecce-pack install MOPAC" in missing,
+              "no pack: the MOPAC calculation names its pack", missing or log[-2000:])
+        summary = answer(log, "summary " + murl) or ""
+        check(summary.startswith("ok") and "Formula=<none>" not in summary,
+              "no pack: the MOPAC summary shows the stored calculation", summary or log[-2000:])
         missing = answer(log, "packs missing " + url) or ""
         check(missing.startswith("G09 | ") and "ecce-pack install G09" in missing,
               "no pack: the calculation names the pack to install", missing or log[-2000:])
@@ -111,22 +135,27 @@ def run(display):
               "no pack: the editor opens read-only with the message", log[-2000:])
         check(answer(log, "probe") is not None, "no pack: the Organizer still answers", log[-2000:])
 
-        zpath = build_pack.build(SPEC, os.path.join(work, "zip"))
-        proc = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "ecce-pack"),
-                               "install", str(zpath)],
-                              env=dict(os.environ, ECCE_PACK_DIRS=dirs, ECCE_HOME=inst,
-                                       ECCE_PACK_NO_NETWORK="1"),
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              universal_newlines=True)
-        check(proc.returncode == 0, "the G09 pack installs", proc.stdout)
+        for spec in (SPEC, MOPAC_SPEC):
+            zpath = build_pack.build(spec, os.path.join(work, "zip"))
+            proc = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "ecce-pack"),
+                                   "install", str(zpath)],
+                                  env=dict(os.environ, ECCE_PACK_DIRS=dirs, ECCE_HOME=inst,
+                                           ECCE_PACK_NO_NETWORK="1"),
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  universal_newlines=True)
+            check(proc.returncode == 0, "the %s pack installs" % spec["pack"], proc.stdout)
         result, log = organizer(display, work, data, dirs, [
-            "packs codes", "packs missing " + url, "start CalculationEditor " + url, "probe"])
+            "packs codes", "packs missing " + url, "start CalculationEditor " + url,
+            "packs missing " + murl, "probe"])
         check(not result.crashed, "pack installed: the Organizer and editor ran",
               "CRASHED (%s)\n%s" % (result.signalName, log[-3000:]) if result.crashed else "")
         check("Gaussian-09" in (answer(log, "packs codes") or "").split(","),
               "pack installed: Gaussian-09 is offered", log[-2000:])
         check(answer(log, "packs missing " + url) == "none",
               "pack installed: the calculation needs no pack", log[-2000:])
+        check("MOPAC" in (answer(log, "packs codes") or "").split(",") and
+              answer(log, "packs missing " + murl) == "none",
+              "pack installed: MOPAC is offered and its calculation needs no pack", log[-2000:])
         check("CALCED: read-only, missing pack" not in log,
               "pack installed: the editor is not held read-only for a pack", log[-2000:])
     finally:

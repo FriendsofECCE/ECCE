@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare MOPAC part A with byte records captured from the original Perl."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -10,7 +11,7 @@ from eccejobmonitor_sim import read_desc, replay
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / "scripts/parsers"
+SCRIPTS = Path(os.environ.get("ECCE_TEST_PARSERS_DIR") or REPO / "scripts/parsers")
 NAMES = ("charges", "egradvec", "energy", "espcharge", "etime", "ezeropt",
          "forceframe", "geomtrace", "ip", "orbocc", "pntgrp", "solvmodel")
 ARGS = [".", "GeoVib", "SE", "PM7", "0"]

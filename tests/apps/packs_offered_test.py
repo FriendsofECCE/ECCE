@@ -64,7 +64,8 @@ def run(display):
         expect(codes is not None, "the hook `packs codes` answers", log)
         codes = codes or set()
         expect({"ECCE-QM", "NWChem"} <= codes, "no packs: ECCE-QM and NWChem are offered", log)
-        expect("Gaussian-09" not in codes, "no packs: Gaussian-09 is not offered", log)
+        expect("Gaussian-09" not in codes and "MOPAC" not in codes,
+               "no packs: Gaussian-09 and MOPAC are not offered", log)
 
         subprocess.run([sys.executable, cli, "install", str(fixtures["good"])], env=env, check=False)
         codes, log = offered(display, dirs, data, work)

@@ -235,6 +235,11 @@ set(ECCE_PACK_EXCLUDE_codereg)
 set(ECCE_PACK_SPECS)
 if(ECCE_CODE_PACKS)
   file(GLOB ECCE_PACK_SPECS ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
+  # A packaged code still registered there (MOPAC) must leave the installed
+  # descriptors too: code_packs writes copies without it, installed instead.
+  if(PYTHON3_EXECUTABLE)
+    list(APPEND ECCE_PACK_EXCLUDE_client REGEX "/config/ResourceDescriptor(Rxn)?\\.xml$" EXCLUDE)
+  endif()
   foreach(_spec ${ECCE_PACK_SPECS})
     file(STRINGS ${_spec} _lines)
     foreach(_line ${_lines})
@@ -1559,6 +1564,14 @@ if(ECCE_CODE_PACKS)
   install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce-pack
           DESTINATION bin
           COMPONENT client)
+  # On PATH like every other installed command (packaging_command_wrappers).
+  set(_pack_wrapper ${CMAKE_BINARY_DIR}/wrappers/ecce-pack)
+  file(WRITE ${_pack_wrapper}
+"#!/bin/bash
+${ECCE_HOME_SH}
+exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
+")
+  install(PROGRAMS ${_pack_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONENT client)
   install(FILES ${CMAKE_SOURCE_DIR}/scripts/ecce_codefiles.py
           DESTINATION scripts
           COMPONENT client)
@@ -1574,11 +1587,18 @@ if(ECCE_CODE_PACKS)
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                    ${_spec} --stub ${CMAKE_BINARY_DIR}/packs/missing-packs)
     endforeach()
+    list(APPEND _packcmds
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
+                 ${CMAKE_BINARY_DIR}/packs/descriptors --descriptors ${ECCE_PACK_SPECS})
     add_custom_target(code_packs ALL ${_packcmds}
                       COMMENT "Code packs (#475): zips and read-side stand-ins in packs/"
                       VERBATIM)
     install(DIRECTORY ${CMAKE_BINARY_DIR}/packs/missing-packs/
             DESTINATION data/client/config/missing-packs
+            COMPONENT client)
+    install(FILES ${CMAKE_BINARY_DIR}/packs/descriptors/ResourceDescriptor.xml
+                  ${CMAKE_BINARY_DIR}/packs/descriptors/ResourceDescriptorRxn.xml
+            DESTINATION data/client/config
             COMPONENT client)
   endif()
 endif()
@@ -6850,10 +6870,16 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_gensub_staging
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gensub_staging_test.py)
-    set_tests_properties(packs_cli packs_g09 packs_gensub_staging PROPERTIES TIMEOUT 600 LABELS packs)
+    add_test(NAME packs_mopac
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/mopac_pack_test.py)
+    set_tests_properties(packs_cli packs_g09 packs_mopac packs_gensub_staging PROPERTIES
+                         TIMEOUT 900 LABELS packs)
     # The zip the code_packs target built, so the test checks the artifact itself.
     set_tests_properties(packs_g09 PROPERTIES
                          ENVIRONMENT "ECCE_G09_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/G09-1.0.0.zip")
+    set_tests_properties(packs_mopac PROPERTIES
+                         ENVIRONMENT "ECCE_MOPAC_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/MOPAC-1.0.0.zip;ECCE_PACK_DESCRIPTORS=${CMAKE_BINARY_DIR}/packs/descriptors")
     if(NOT WIN32)
       add_test(NAME apps_packs_offered
                COMMAND ${PYTHON3_EXECUTABLE}
@@ -7370,3 +7396,23 @@ foreach(_t transport_openssh qm_ts_scanpoint)
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
   endif()
 endforeach()
+
+# Code packs (#475): the flag-ON install lacks every packaged code, and many
+# tests use one (MOPAC is the launch tests' fast code). A fixture installs
+# every pack the build made into a folder of the build tree, and every test
+# runs with that folder as its pack search path; a test of its own packs
+# sets ECCE_PACK_DIRS itself.
+if(ECCE_CODE_PACKS AND PYTHON3_EXECUTABLE)
+  set(_testpacks ${CMAKE_BINARY_DIR}/test-packs)
+  add_test(NAME packs_install_built
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/install_built_packs.py
+                   ${_testpacks} ${CMAKE_BINARY_DIR}/packs)
+  set_tests_properties(packs_install_built PROPERTIES TIMEOUT 300 LABELS packs
+                       FIXTURES_SETUP built_packs)
+  get_property(_alltests DIRECTORY PROPERTY TESTS)
+  list(REMOVE_ITEM _alltests packs_install_built)
+  set_property(TEST ${_alltests} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+               "ECCE_PACK_DIRS=set:${_testpacks}")
+  set_property(TEST ${_alltests} APPEND PROPERTY FIXTURES_REQUIRED built_packs)
+endif()

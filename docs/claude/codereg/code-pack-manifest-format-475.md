@@ -3,7 +3,7 @@ type: map
 title: "Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)"
 area: codereg
 section: "Code packs"
-paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md"]
+paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/MOPAC/pack.txt", "tests/packs/install_built_packs.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md"]
 issues: [475]
 ---
 Preview format: free to change until it is announced (#475, 2026-10-23).
@@ -84,6 +84,21 @@ calculation a plain document (no summary, no editor): that is what a retired
 code with no block in ResourceDescriptor.xml gets. The
 editor opens such a calculation read-only and Launch stops at its first step,
 both with `JCode::missingPackMessage()`.
+
+**A packaged code still registered** (MOPAC, unlike the archived G09) has
+its block in both `ResourceDescriptor.xml` and `ResourceDescriptorRxn.xml`
+(ResourceDescriptor reads the Rxn one, `CodeFactory::isRegistered` both).
+`build_pack.py OUTDIR --descriptors SPEC...` writes copies without the block
+and without `<ContainsResource name="<block>"/>` in other types; the flag-ON
+install takes those instead of the tree's. The pack's fragment then lists
+every former holder (project, workflow) as `<ContainedByResource>`, since the
+merge adds a block only to the `<Contains>` of the types it names. A
+`<ContainsResource>` quoted inside a comment is not a holder.
+
+**Tests in a flag-ON build** need the packaged codes back: the fixture test
+`packs_install_built` installs every built zip into `<build>/test-packs`, and
+every test gets `ECCE_PACK_DIRS` set to it (`ENVIRONMENT_MODIFICATION`); a
+test that needs its own pack folders sets `ECCE_PACK_DIRS` itself.
 
 Hooks: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
 `ECCE_PACK_DIRS`, `ECCE_PACK_NO_NETWORK=1`; log `~/.ECCE/logs/packs.log`.

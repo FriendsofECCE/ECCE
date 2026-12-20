@@ -1,0 +1,15 @@
+# MOPAC as a code pack (#475); format as in packs/G09/pack.txt.  Unlike G09,
+# MOPAC is registered in the live ResourceDescriptor*.xml: with the pack
+# option on, build_pack.py --descriptors writes copies without its block for
+# the install, and its block becomes the pack's config/MOPAC.xml.  The svg
+# icons stay in the install (their names include folders a pack part lacks).
+pack MOPAC
+version 1.0.0
+min_ecce 9.7.0
+codes MOPAC
+fragment MOPAC
+cap MOPAC.edml
+codereg mopac*
+parsers MOPAC.expt ai.mopac mopac.*
+pixmaps calcmopac.xpm
+verify MOPAC.words

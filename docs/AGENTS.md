@@ -2112,6 +2112,19 @@ login. Organizer hooks (`ECCE_TEST_ORGANIZER`): `packs codes` (the codes New
 offers, comma list) and `packs missing URL` (`none`, or `G09 | <sentence>`).
 Tests: `apps_packs_missing`, `apps_packs_offered`, `packs_g09`.
 
+**MOPAC is a pack** in a flag-ON build too (`packs/MOPAC/pack.txt`,
+`<build>/packs/MOPAC-1.0.0.zip`): the install has none of its files and its
+`<ResourceType>` is gone from the installed `ResourceDescriptor*.xml` (the
+build writes those copies to `<build>/packs/descriptors/`; the block is the
+pack's `config/MOPAC.xml`). Without the pack MOPAC is not offered and a stored
+MOPAC calculation is read-only with "Install the MOPAC code pack (ecce-pack
+install MOPAC)". In a flag-ON build's ctest every test runs with
+`ECCE_PACK_DIRS=<build>/test-packs`, where the fixture `packs_install_built`
+installs every pack the build made, so the launch tests find MOPAC as a user
+would after `ecce-pack install`. Tests: `packs_mopac` (zip = the file list
+`tests/packs/expected/MOPAC.files`; input, parse, importer and gensub goldens
+from the pack), `apps_packs_missing`.
+
 Environment: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
 `ECCE_PACK_DIRS` (user and system folders, `:`-separated; tests use a
 temporary one), `ECCE_PACK_NO_NETWORK=1` (any download is exit 2). Log:
