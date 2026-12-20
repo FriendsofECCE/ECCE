@@ -272,6 +272,10 @@ if [ -z "$MODULES_DIR" ]; then
   exit 1
 fi
 
+# Deprecation warning (#1455), after the prerequisites, so a start that
+# cannot work leaves no notice, and before the "already running" exit.
+"$(dirname "$0")/ecce-dataserver-notice" "$LISTEN_SETTING" "$TLS" || true
+
 port_open() {
   # The connect runs in a subshell, so fd 3 is closed when that subshell
   # exits and there is nothing to clean up here.

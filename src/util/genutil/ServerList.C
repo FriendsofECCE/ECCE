@@ -24,6 +24,28 @@ bool blank(const string& s)
   return s.find_first_not_of(" ") == string::npos;
 }
 
+// Plain http stays on this computer, so it may be used for a server here:
+// that is how the per-user data server is added as a tree to copy its
+// projects out of (#1455).  IPv4 loopback only: EcceURL and the socket
+// layer cannot reach a bracketed IPv6 address.
+bool loopbackHttp(const string& address)
+{
+  if (address.compare(0, 7, "http://") != 0) return false;
+  const string rest = address.substr(7);
+  const string authority = rest.substr(0, rest.find_first_of("/?#"));
+  if (authority.find_first_of("@[] \t") != string::npos) return false;
+  const size_t colon = authority.find(':');
+  const string host = authority.substr(0, colon);
+  if (colon != string::npos) {
+    const string port = authority.substr(colon + 1);
+    if (port.empty() || port.size() > 5 ||
+        port.find_first_not_of("0123456789") != string::npos) return false;
+    const int p = atoi(port.c_str());
+    if (p < 1 || p > 65535) return false;
+  }
+  return host == "localhost" || host == "127.0.0.1";
+}
+
 }
 
 
@@ -169,8 +191,9 @@ string ServerList::check(const ServerEntry& e)
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") != string::npos)
     return "A data server username may contain only letters and numbers.";
   if (e.type == "ecce" && e.address.compare(0, 8, "https://") != 0 &&
-      !getenv("ECCE_TEST_ALLOW_HTTP_SERVER"))
-    return "The address of an ECCE server starts with https://";
+      !loopbackHttp(e.address) && !getenv("ECCE_TEST_ALLOW_HTTP_SERVER"))
+    return "The address of an ECCE server starts with https:// "
+           "(http:// only for this computer, e.g. http://localhost:8096)";
   if (e.type == "ssh") {
     string u, h, f;
     if (!parseSsh(e.address, u, h, f))

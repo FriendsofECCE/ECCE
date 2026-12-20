@@ -123,6 +123,15 @@ Also wired into CTest:
 
     cd build-cmake && ctest -R apps --output-on-failure
 
+## Which install a test drives
+
+Every test that starts programs from `ECCE_TEST_HOME` first prints
+`install under test: <path>, built from <commit>`. An install built from
+another commit than this checkout (its `data/client/config/BuildId`), or
+one without that file, makes the test SKIP (77) with both commits named,
+since its failures would not be this tree's (#1317). Install this tree, or
+set `ECCE_TEST_ANY_BUILD=1` to run against it anyway.
+
 ## Testing an install that needed no root
 
 `/opt/ecce` is root-owned, so testing a C++ change used to mean asking

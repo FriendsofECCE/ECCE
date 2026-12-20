@@ -196,6 +196,9 @@ class XYPlotCanvas : public wxPanel
     /** A tinted band over x in [from, to] behind the curves (occupied levels). */
     void setShadeX(double from, double to, bool on = true) { p_shadeOn = on; p_shadeLo = from; p_shadeHi = to; Refresh(); }
     int vLineCount() const { return (int)p_vlines.size(); }
+    /** The line labels the last paint had room for (tests). */
+    const std::vector<wxString>& vLinesShown() const { return p_vlinesShown; }
+    bool curveDashed(int curve) const { return curveOk(curve) && p_curves[curve].dash; }
     /** Cut the y axis at `top` (0: show everything), for tall peaks that
      *  would flatten the rest of the curve. */
     void setYLimit(double top) { p_yLimit = top; p_zoomed = false; p_whole = false; Refresh(); }
@@ -426,20 +429,34 @@ class XYPlotCanvas : public wxPanel
       //  leaves room above it, so a font taller than GetCharHeight() says
       //  (GTK scaling, descenders) cannot push it out of view.
       const bool haveV = p_showXAxis && !p_vlines.empty();
-      //  A second row of line labels when neighbours would touch.
+      //  As many rows of line labels as placing them left to right needs,
+      //  the way they are drawn below: closely spaced lines (v_p, mean and
+      //  rms of two gases) otherwise lose labels.
       int vRows = 1;
       if (haveV) {
-        std::vector<double> at;
-        int widest = 0;
+        std::vector<std::pair<double, int>> at;
         for (size_t i = 0; i < p_vlines.size(); i++) {
           const double t = tx(p_vlines[i].first);
-          if (std::isfinite(t)) at.push_back(t);
-          widest = std::max(widest, dc.GetTextExtent(p_vlines[i].second).x);
+          if (std::isfinite(t))
+            at.push_back(std::make_pair(t, dc.GetTextExtent(p_vlines[i].second).x));
         }
         std::sort(at.begin(), at.end());
-        const double estW = std::max(40, size.x - left - right);
-        for (size_t i = 1; i < at.size(); i++)
-          if ((at[i] - at[i-1]) / (xhi - xlo) * estW < widest + 8) vRows = 2;
+        //  The plot ends up narrower than this (axis labels, nice-tick range),
+        //  so labels are taken as closer than here; a spare row costs less than
+        //  a dropped label.
+        const double estW = 0.8 * std::max(40, size.x - left - right);
+        std::vector<double> edge;
+        for (const auto& a : at) {
+          const double x = (a.first - xlo) / (xhi - xlo) * estW;
+          size_t r = 0;
+          while (r < edge.size() && x - a.second / 2.0 < edge[r] + 8) r++;
+          if (r == edge.size()) {
+            if ((int)edge.size() == kMaxVRows) continue;
+            edge.push_back(-1e9);
+          }
+          edge[r] = x + a.second / 2.0;
+        }
+        vRows = std::max(1, (int)edge.size());
       }
       const int vRow = haveV ? (ch + 4) * vRows : 0;
       const int bottom = p_showXAxis
@@ -540,7 +557,9 @@ class XYPlotCanvas : public wxPanel
         for (size_t i = 0; i < p_vlines.size(); i++) order.push_back(i);
         std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
           return p_vlines[a].first < p_vlines[b].first; });
-        int edge[2] = { -1000000, -1000000 };
+        int edge[kMaxVRows];
+        std::fill(edge, edge + kMaxVRows, -1000000);
+        p_vlinesShown.clear();
         for (size_t k = 0; k < order.size(); k++) {
           const wxString& name = p_vlines[order[k]].second;
           const int x = xOf(p_vlines[order[k]].first);
@@ -552,6 +571,7 @@ class XYPlotCanvas : public wxPanel
           if (row < 0) continue;
           dc.DrawText(name, x - e.x / 2, p_plot.GetBottom() + ch + 8 + row * (ch + 4));
           edge[row] = x + e.x / 2;
+          p_vlinesShown.push_back(name);
         }
       }
 
@@ -578,6 +598,8 @@ class XYPlotCanvas : public wxPanel
   private:
 
     std::vector< std::pair<double, wxString> > p_vlines;
+    std::vector<wxString> p_vlinesShown;   // labels the last paint drew
+    static const int kMaxVRows = 6;
     bool p_zeroLine = false;
     bool p_shadeOn = false;
     double p_shadeLo = 0, p_shadeHi = 0;
