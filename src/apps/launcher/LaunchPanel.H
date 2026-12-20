@@ -238,6 +238,7 @@ class LaunchPanel : public WxLauncherGUI,
         void buildGpuRow();
         void refreshGpuRow();
         string chosenGpuType() const;
+        void showGpus(int n, const string& type);
         const Queue *selectedQueue() const;
         void refreshRanksInfo();
         string ranksWarning() const;

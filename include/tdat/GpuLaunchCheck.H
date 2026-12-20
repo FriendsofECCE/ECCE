@@ -57,11 +57,15 @@ namespace GpuLaunchCheck
                    "the job holds the GPUs without using them. Set GPUs to 0 "
                    "unless the machine's own command for " + code +
                    " uses them.";
+        //  One mdrun rank drives one GPU; the job script asks for one.
+        const std::string more = gpus > 1
+            ? n + " requested, but a GROMACS run uses one GPU: the job asks "
+                  "for 1. " : "";
         const std::string prog = pick(cfg, "gromacsgpu", "gromacs");
         const std::string mods = pick(cfg, "gromacsgpumodules", "gromacsmodules");
         if (looksGpu(prog) || looksGpu(mods))
-            return "";
-        return n + " requested, but neither the GROMACS program (" +
+            return more.empty() ? "" : more.substr(0, more.size() - 1);
+        return more + n + " requested, but neither the GROMACS program (" +
                (prog.empty() ? std::string("none set") : prog) +
                ") nor its modules (" +
                (mods.empty() ? std::string("none") : mods) +

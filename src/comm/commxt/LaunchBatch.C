@@ -358,14 +358,22 @@ LaunchBatch::Plan LaunchBatch::plan(TaskJob *task, const Target& target)
     notes.push_back("no core count stored: using " + std::to_string(n) + ", the machine's default");
   }
   if (l.totalprocs == 0) { p.problem = "no core count stored"; return p; }
-  if (target.gpus >= 0) {
+  //  Checked for every launch, not only with gpus=: a stored request moved
+  //  to a queue with fewer GPUs would otherwise be submitted as stored.
+  if (target.gpus >= 0 || l.gpus > 0) {
     const QueueManager *qm = QueueManager::lookup(l.machine);
     const Queue *q = (qm && !l.queue.empty()) ? qm->queue(l.queue) : 0;
-    if (q && q->hasGpus() && (unsigned long)target.gpus > q->maxGpus()) {
-      p.problem = "gpus=" + std::to_string(target.gpus) + " is more than queue " +
+    const unsigned long want = target.gpus >= 0 ? (unsigned long)target.gpus : l.gpus;
+    if (q && q->hasGpus() && want > q->maxGpus()) {
+      p.problem = (target.gpus >= 0 ? "gpus=" : "stored GPUs ") +
+                  std::to_string(want) + " is more than queue " +
                   l.queue + " allows (" + std::to_string(q->maxGpus()) + ")";
       return p;
     }
+  }
+  if (target.gpus >= 0) {
+    const QueueManager *qm = QueueManager::lookup(l.machine);
+    const Queue *q = (qm && !l.queue.empty()) ? qm->queue(l.queue) : 0;
     if (target.gpus > 0 && !(q && q->hasGpus()))
       notes.push_back((l.queue.empty() ? "machine " + l.machine : "queue " + l.queue) +
                       " has no GPUs registered; requesting them anyway");
