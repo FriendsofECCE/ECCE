@@ -45,9 +45,9 @@ def read_spec(path):
         key, values = words[0], words[1:]
         if key in PARTS:
             spec['parts'].setdefault(key, []).extend(values)
-        elif key == 'codes':
-            spec['codes'] = values
-        elif key in ('pack', 'version', 'min_ecce', 'fragment'):
+        elif key in ('codes', 'fragment'):
+            spec[key] = values
+        elif key in ('pack', 'version', 'min_ecce'):
             spec[key] = values[0]
         else:
             raise ValueError('%s: unknown key %s' % (path, key))
@@ -93,29 +93,34 @@ def _holders(name, text):
 def live(spec):
     """True when the code is still registered in ResourceDescriptor.xml (not archived)."""
     text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
-    return bool(spec.get('fragment')) and _block(spec['fragment'], text) is not None
+    return any(_block(app, text) is not None for app in spec.get('fragment', []))
 
 
-def fragment(spec):
-    """The code's <ResourceType> block: from the archive for a retired code,
-    else from ResourceDescriptor.xml, then listing as its parents every type
-    that contains it there (the merge adds a block only to those)."""
-    app = spec['fragment']
-    if live(spec):
-        text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
-        block = _block(app, text).group(0)
+def _fragment_block(app):
+    """One code's <ResourceType> block: from ResourceDescriptor.xml, listing
+    as its parents every type that contains it there (the merge adds a block
+    only to those), else from the archive for a retired code."""
+    text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
+    match = _block(app, text)
+    if match:
+        block = match.group(0)
         name = re.search(r'<ResourceType name="([^"]+)"', block).group(1)
         have = re.findall(r'<ContainedByResource name="([^"]+)"/>', block)
         extra = ''.join('          <ContainedByResource name="%s"/>\n' % h
                         for h in _holders(name, text) if h not in have)
-        block = block.replace('        </ContainedBy>', extra + '        </ContainedBy>', 1)
-    else:
-        text = (CONFIG / 'disabled-codes-archive.txt').read_text(encoding='latin-1')
-        match = _block(app, text)
-        if not match:
-            raise RuntimeError('no ResourceDescriptor block for ' + app)
-        block = match.group(0)
-    return ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n' % block).encode('latin-1')
+        return block.replace('        </ContainedBy>', extra + '        </ContainedBy>', 1)
+    text = (CONFIG / 'disabled-codes-archive.txt').read_text(encoding='latin-1')
+    match = _block(app, text)
+    if not match:
+        raise RuntimeError('no ResourceDescriptor block for ' + app)
+    return match.group(0)
+
+
+def fragment(spec):
+    """The <ResourceType> blocks of the pack's codes, in one <ResourceDescriptor>
+    (G03 carries Gaussian-98 too: its parsers call Gaussian-03 scripts)."""
+    blocks = ''.join(_fragment_block(app) for app in spec['fragment'])
+    return ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n' % blocks).encode('latin-1')
 
 
 def descriptors(specs, outdir):
@@ -126,12 +131,13 @@ def descriptors(specs, outdir):
     made = []
     for fname in DESCRIPTORS:
         text = (CONFIG / fname).read_text(encoding='latin-1')
-        for spec in specs:
-            if not live(spec):
-                continue
-            match = _block(spec['fragment'], text)
+        for app in (a for spec in specs for a in spec.get('fragment', [])):
+            match = _block(app, (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1'))
             if not match:
-                raise RuntimeError('%s: no block for %s' % (fname, spec['fragment']))
+                continue                  # archived: not in the installed descriptors
+            match = _block(app, text)
+            if not match:
+                raise RuntimeError('%s: no block for %s' % (fname, app))
             name = re.search(r'<ResourceType name="([^"]+)"', match.group(0)).group(1)
             text = text[:match.start()] + text[match.end():]
             text = re.sub(r'^[ \t]*<ContainsResource name="%s"/>\n' % re.escape(name), '', text,

@@ -6866,9 +6866,15 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_cli
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/ecce_pack_cli_test.py)
-    add_test(NAME packs_g09
-             COMMAND ${PYTHON3_EXECUTABLE}
-                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/g09_pack_test.py)
+    foreach(_pack G09 G03)
+      string(TOLOWER ${_pack} _lc)
+      add_test(NAME packs_${_lc}
+               COMMAND ${PYTHON3_EXECUTABLE}
+                       ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gaussian_pack_test.py --pack ${_pack})
+      # The zip the code_packs target built, so the test checks the artifact itself.
+      set_tests_properties(packs_${_lc} PROPERTIES TIMEOUT 900 LABELS packs
+                           ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/${_pack}-1.0.0.zip")
+    endforeach()
     add_test(NAME packs_gensub_staging
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gensub_staging_test.py)
@@ -6878,12 +6884,9 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_index
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/index_test.py)
-    set_tests_properties(packs_cli packs_g09 packs_mopac packs_index packs_gensub_staging PROPERTIES
+    set_tests_properties(packs_cli packs_mopac packs_index packs_gensub_staging PROPERTIES
                          TIMEOUT 900 LABELS packs)
     set_tests_properties(packs_index PROPERTIES ENVIRONMENT "ECCE_PACK_BUILT=${CMAKE_BINARY_DIR}/packs")
-    # The zip the code_packs target built, so the test checks the artifact itself.
-    set_tests_properties(packs_g09 PROPERTIES
-                         ENVIRONMENT "ECCE_G09_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/G09-1.0.0.zip")
     set_tests_properties(packs_mopac PROPERTIES
                          ENVIRONMENT "ECCE_MOPAC_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/MOPAC-1.0.0.zip;ECCE_PACK_DESCRIPTORS=${CMAKE_BINARY_DIR}/packs/descriptors")
     if(NOT WIN32)
