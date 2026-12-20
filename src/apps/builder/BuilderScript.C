@@ -2224,12 +2224,13 @@ void Builder::runBuilderScript(const std::string& file)
           outcome = "unknown gmxa command";
         }
       } else if ((w[0] == "mdcsv" || w[0] == "mdcompare" || w[0] == "comparewith" || w[0] == "mdfit" ||
-                  w[0] == "mdloglog") && w.size() >= 2) {
+                  w[0] == "mdloglog" || w[0] == "mdplot") && w.size() >= 2) {
         //  mdcsv speed|msd <path>; mdcompare speed|msd <calculation...|none|?>;
         //  comparewith [speed|msd] <calculation...> defaults to speed;
         //  mdfit <from ps> <to ps>; mdloglog on|off: the Speed Distribution
         //  and Displacement panels' Export, Compare, Fit and Log-log without
-        //  dialogs or clicks.
+        //  dialogs or clicks.  mdplot speed|msd: the legend (a dashed curve
+        //  marked "~"), the line labels the last paint drew, the text lines.
         const bool bareCompare = w[0] == "comparewith" && w[1] != "speed" && w[1] != "msd";
         const bool speed = bareCompare || w[1] == "speed";
         MdAnalysisPanel *mp = 0;
@@ -2244,6 +2245,19 @@ void Builder::runBuilderScript(const std::string& file)
         MsdPanel *msd = dynamic_cast<MsdPanel*>(mp);
         if (!mp) {
           outcome = "no Speed Distribution or Displacement panel";
+        } else if (w[0] == "mdplot") {
+          XYPlotCanvas *pc = mp->plot();
+          std::string curves, lines;
+          for (int i = 0; pc && i < pc->curveCount(); i++)
+            curves += (i ? "|" : "") + std::string(pc->curveDashed(i) ? "~" : "") +
+                      std::string(pc->curveName(i).utf8_str());
+          for (size_t i = 0; pc && i < pc->vLinesShown().size(); i++)
+            lines += (i ? "|" : "") + std::string(pc->vLinesShown()[i].utf8_str());
+          wxString text = mp->summary();
+          text.Replace("\n", "|");
+          fprintf(stderr, "BUILDER: mdplot curves=%s\nBUILDER: mdplot vlines=%s\n"
+                  "BUILDER: mdplot text=%s\n", curves.c_str(), lines.c_str(),
+                  (const char *)text.utf8_str());
         } else if (w[0] == "mdcsv" && w.size() >= 3) {
           fprintf(stderr, "BUILDER: mdcsv curves=%d %s\n", mp->curves(),
                   mp->exportCsv(wxString::FromUTF8(w[2].c_str())) ? "ok" : "failed");

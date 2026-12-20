@@ -286,7 +286,11 @@ fi
         t0 = time.time()
         self.start_container("loc")
         self.pm.sh("loc", "useradd -m -s /bin/bash tester")
-        o, rc = self.pm.out("loc", "ecce-dataserver-start && "
+        # The deprecation notice (#1455) is a modal dialog in the Gateway;
+        # marked as already shown so the login and quit run unattended.
+        o, rc = self.pm.out("loc", "mkdir -p ~/.ECCE && "
+                            "touch ~/.ECCE/dataserver-notice-shown && "
+                            "ecce-dataserver-start && "
                             "ecce-dataserver-adduser -b tester %s Test User" %
                             PW["alice"], "tester")
         self.check(rc == 0, "ecce-dataserver-start and "

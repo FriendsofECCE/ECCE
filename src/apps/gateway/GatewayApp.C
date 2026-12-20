@@ -360,6 +360,48 @@ bool GatewayApp::OnInit()
 
   notifyReady();
 
+  //  Notes left for the user by the start scripts, each shown once:
+  //  ecce-csh2sh (converted csh job-script snippets) and the data server
+  //  start (the per-user data server is deprecated, #1455).  Before the
+  //  splash and the Organizer: shown later, the splash covered them and an
+  //  Organizer closed meanwhile left this process hanging in the dialog,
+  //  since the session only ends with no window up (#1465).
+  {
+    const string home = string(Ecce::realUserHome()) + "/.ECCE";
+    struct stat st;
+    //  Only a session that uses the per-user data server: not -remote, not
+    //  local data, not a central server's own account.
+    const bool perUser = !getenv("ECCE_REMOTE_SERVER") && LocalData::dir().empty() &&
+        stat((home + "/mosquitto.server").c_str(), &st) != 0 &&
+        stat((home + "/activemq/server").c_str(), &st) != 0;
+    static const char * const notices[][2] = {
+      {"/csh2sh-notice", "Job scripts are now sh"},
+      {"/dataserver-notice", "The per-user data server is deprecated"},
+    };
+    for (const auto& notice : notices) {
+      if (!perUser && string(notice[0]) == "/dataserver-notice") continue;
+      //  Claimed by rename, so two Gateways never both show it.
+      const string name = home + notice[0];
+      const string claimed = name + "." + std::to_string((long)getpid());
+      if (rename(name.c_str(), claimed.c_str()) != 0) continue;
+      ifstream noticeFile(claimed.c_str());
+      string noticeMsg, noticeLine;
+      while (getline(noticeFile, noticeLine)) {
+        noticeMsg += noticeLine;
+        noticeMsg += "\n";
+      }
+      noticeFile.close();
+      unlink(claimed.c_str());
+      if (noticeMsg != "") {
+        ewxMessageDialog* noticeDlg = new ewxMessageDialog(dialogParent(),
+                    noticeMsg.c_str(), notice[1],
+                    wxOK|wxICON_INFORMATION|wxSTAY_ON_TOP, wxDefaultPosition);
+        noticeDlg->ShowModal();
+        noticeDlg->Destroy();
+      }
+    }
+  }
+
   //  Issue #93: hidden by default; ECCE_GATEWAY_WINDOW=1 restores it.
   //  See Gateway.H. Everything else about the frame is unchanged -- it is
   //  still the top window, still owns JMS and the session lifecycle, and
@@ -439,30 +481,6 @@ bool GatewayApp::OnInit()
                   wxOK|wxICON_INFORMATION|wxSTAY_ON_TOP, wxDefaultPosition);
       startDlg->ShowModal();
       startDlg->Destroy();
-    }
-  }
-
-  // ecce-csh2sh (run by the `ecce` launcher, once per version) leaves a note
-  // when it converted the user's csh job-script snippets or found some it
-  // cannot convert.  Shown once.
-  string noticeName = Ecce::realUserHome();
-  noticeName += "/.ECCE/csh2sh-notice";
-  ifstream noticeFile(noticeName.c_str());
-  if (noticeFile) {
-    string noticeMsg, noticeLine;
-    while (getline(noticeFile, noticeLine)) {
-      noticeMsg += noticeLine;
-      noticeMsg += "\n";
-    }
-    noticeFile.close();
-    unlink(noticeName.c_str());
-
-    if (noticeMsg != "") {
-      ewxMessageDialog* noticeDlg = new ewxMessageDialog(dialogParent(),
-                  noticeMsg.c_str(), "Job scripts are now sh",
-                  wxOK|wxICON_INFORMATION|wxSTAY_ON_TOP, wxDefaultPosition);
-      noticeDlg->ShowModal();
-      noticeDlg->Destroy();
     }
   }
 

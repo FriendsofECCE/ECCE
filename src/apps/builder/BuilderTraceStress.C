@@ -710,7 +710,7 @@ bool Builder::nmodeTestCommand(SceneScript& s, const vector<string>& w)
     fprintf(stderr, "VIBBANDCLICK: selected=%d\n", nm->scriptBandClick(atoi(w[1].c_str())));
     return true;
   }
-  //  "vibdisplace <row|all> <amplitude> <+|-|both>" (#618): the Displace
+  //  "vibdisplace <row|all> <amplitude|auto> <+|-|both>" (#618): the Displace
   //  dialog's action; prints each new calculation's run type, annotation and
   //  structure for the test to compare with the source.
   if (c == "vibdisplace" && w.size() == 4) {

@@ -273,7 +273,7 @@ stored examples, non-UTF-8 values, diagnostics and failure status.
 
 Each copied example calculation records the shipped `stored/stamp` as `ecce:exampleStamp`. When an example set is topped up (File > Open Example Calculations, or the first start after `kExampleSetVersion` changes), a shipped example whose recorded stamp differs, or is missing, is replaced by the current stored copy, unless its annotation is neither the shipped nor the Organizer's note (the user edited it). The Organizer log says `example refreshed: <calc>` or `example kept, annotation changed: <calc>` (#1434).
 
-The shipped Docking examples are regenerated with `tools/examples/redo_docking.py run --build BUILD --out STAGE` (real Launch through the test harness; needs vina and a built tree) and `install --out STAGE` (merges the result and rewrites `stored/stamp`). Never run `tools/examples/preparse.py` on docking: its `stored/` copy is a launched run.
+The shipped Docking examples are regenerated with `tools/examples/redo_docking.py run --build BUILD --out STAGE` (real Launch through the test harness; needs vina and a built tree) and `install --out STAGE` (merges the result and rewrites `stored/stamp`). Never run `tools/examples/preparse.py` on docking: its `stored/` copy is a launched run. `preparse.py` exits 1 without storing anything when the install it runs (`ECCE_TEST_HOME`, else /opt/ecce) is another version than the tree, or when an imported calculation's `createdWith` is not the tree's version.
 
 ORCA parity is registered as `parsers_ai_orca`; its corpus and Perl answers are
 `tests/parsers/{fixtures,expected}/ai-orca.json`. Run
@@ -574,6 +574,16 @@ uses its first text field. `key viewer selectall` focuses the 3-D view instead.
 See [Scripting help](../help/src/scripting-and-ai.md#builder-shortcut-checks).
 
 Run GUI checks through `tests/` with an isolated HOME and test data.
+The `apps_*` tests drive the install in `ECCE_TEST_HOME` (default
+`/opt/ecce`), not the build tree. Each prints `install under test: <path>,
+built from <commit>`, and SKIPs (77) with both commits named when the
+install's `data/client/config/BuildId` (written at every build, installed
+beside `Version`) is not this tree's `git rev-parse HEAD`; install this tree
+first (`ctesti` on an offload host does) or set `ECCE_TEST_ANY_BUILD=1`
+(#1317).
+Ports come from `isolate.freePort()`, which reserves each one for the
+test process with a lock file in `~/.cache/ecce-test-ports` (#1316), so
+parallel `ctest -j` tests never share one.
 The shared Xvfb harness chooses a free display from `:90` through `:999`,
 checking both sockets and lock files; `ECCE_TEST_XDISPLAYS=a-b` restricts
 that range. Explicit `--display` numbers and ranges must start at `:10`
@@ -904,6 +914,10 @@ ECCE server and choose **Change Password** to set a new password; the dialog
 checks the current password through the server's TLS-authenticated endpoint
 and updates this session's cached credential after success. The button is
 disabled without a selected HTTPS ECCE server.
+An ECCE server address must be `https://`, except plain `http://` to this
+computer (`localhost` or `127.0.0.1`, with an optional port; no user part, no IPv6): that is how the deprecated
+per-user data server (`http://localhost:8096`) is added as a tree to copy its
+projects out (`help/src/per-user-data-server.md`, #1455).
 `tests/apps/prefs_data_test.py` (ctest `apps_prefs_data`) covers the data server
 dialog, username persistence, button enablement, and valid or invalid
 certificate files.
@@ -1125,6 +1139,14 @@ against a textbook diagram), Density Map, ELF/LOL/NCI, localised orbitals,
 density of states and OPDOS, dipole moment, Compare Energies, Energy Calculator,
 thermochemistry, spectra and band matching, MD speeds and diffusion, MD
 Analysis. Each has a help page named in `help/src/index.md`.
+
+The Speed Distribution and Displacement panels name each run by its study
+(a GROMACS run) or calculation, as "Ar (ar-gas-300K) simulation"; with runs
+compared, line labels carry the temperature ("rms Ar 300 K"). Builder scene
+hooks: `mdcsv`, `mdcompare`/`comparewith`, `mdfit`, `mdloglog`, and `mdplot
+speed|msd`, which prints the legend (`~` before a dashed curve), the line
+labels the last paint drew and the text above the plot, `|`-separated
+(`tests/apps/md_analysis_panels_test.py`).
 
 The Density Profile panel shows only its mode and atoms, the **Options**
 button, the orbital list and the plot; quantity, orbital set, spin, axes and
@@ -2538,7 +2560,7 @@ launcher, without command wrappers for these tools.
 | `ecce-displacement` | Compare geometries and aligned RMSD |
 | `ecce-bandshift` | Match vibrational bands and report shifts |
 | `ecce-spectrum` | Process spectral curves. `--exp FILE` and `--parse-exp FILE` read the experimental spectrum as text columns or JCAMP-DX (`.jdx`, `.dx`, `.jcamp`; units from the file, so `--exp-kind` is ignored for JCAMP; NMR/MS files give a one-line error); `--parse-exp` prints `kind`, a `label` line (title, state, origin) and the points. The reader alone: `python3 scripts/jcampdx.py FILE` (#986) |
-| `ecce-displace` | Displace a structure along a normal mode. The Vibrational Frequencies panel of a GeoVib run with imaginary modes below 100 cm-1 shows a note that the optimisation stopped at a saddle (Builder script hook `vibnote` prints it; #1042). The Builder's Properties list groups its rows as Vibrational spectra, Electronic spectra, Magnetic resonance and Diffraction and scattering (#1079); the Builder script command `plist` prints the list as `GROUP/NAME` lines |
+| `ecce-displace` | Displace a structure along a normal mode. Without `--amplitude` the largest atom moves 0.1 Å, or 0.6 Å for a mode below 200 cm-1 (with `--imaginary`, when the softest imaginary mode is; #1072); the Displace... dialog leaves the field empty for that, and the Builder hook `vibdisplace <mode|all> <amplitude|auto> <sign>` takes `auto`. The Vibrational Frequencies panel of a GeoVib run with imaginary modes below 100 cm-1 shows a note that the optimisation stopped at a saddle (Builder script hook `vibnote` prints it; #1042). The Builder's Properties list groups its rows as Vibrational spectra, Electronic spectra, Magnetic resonance and Diffraction and scattering (#1079); the Builder script command `plist` prints the list as `GROUP/NAME` lines |
 | `ecce-thermo` | Recompute thermochemistry from stored results; `--json` gives per treatment H, S, G and the contributions `U_trans/U_rot/U_vib/U_elec`, `ZPE` (kJ/mol), `S_*`, `Cv_*`, `Cv`, `Cp` (J/mol/K); `--contributions` prints them as text |
 | `ecce-rate` | TST rate constants with Wigner/Eckart tunnelling from reactant, TS and product calculations |
 | `ecce-force-compare` | Compare stored forces (command line only) |
@@ -2568,7 +2590,7 @@ calculation.
 |---|---|
 | `ecce-diagnose [-o directory] [run-directory]` | Collects what is needed to diagnose a problem into one text file, `ecce-diagnostics-<host>-<time>.txt`; on macOS it also copies the newest five crash reports of ECCE's programs from the last 7 days (`~/Library/Logs/DiagnosticReports`, `/Library/Logs/DiagnosticReports`) into `crash-reports/` beside it. Help > Report a Problem... logs each step on stderr as `Report a Problem: ...` (Organizer hook `reportproblem`). Changes nothing and collects no passwords, but the file holds host names, user names and paths: read it before attaching it to an issue. `ecce --bug` runs it too |
 | `ecce-remote-setup <server-host> [data-port]` | Points this client installation at a central server; run once per client installation, as the owner of the installation. Users then start `ecce -remote` |
-| `ecce-dataserver-start`, `ecce-dataserver-status`, `ecce-dataserver-stop` | Start, check and stop this user's data server (`ecce-dataserver-stop --if-unused` refuses while another session or a job still uses it) |
+| `ecce-dataserver-start`, `ecce-dataserver-status`, `ecce-dataserver-stop` | Start, check and stop this user's data server (`ecce-dataserver-stop --if-unused` refuses while another session or a job still uses it). A per-user data server is deprecated (removed in 9.8): the start prints a warning to stderr each time and leaves `~/.ECCE/dataserver-notice` for the Gateway to show once (marker `~/.ECCE/dataserver-notice-shown`; `ECCE_NO_DATASERVER_NOTICE=1` leaves no notice, as the isolated tests do). A central server (`~/.ECCE/mosquitto.server`, an 8.x `activemq/server`, a non-loopback listen setting or TLS) and a shared-broker install get neither, and the Gateway shows it only in a session on the per-user data server (#1465) |
 | `ecce-dataserver-adduser` | Add an account to this user's data server (`-b USER PASS [FIRST] [LAST]` or `--stdin USER [FIRST] [LAST]` without prompts); `--passwd USER` changes an existing account's password from stdin or interactively |
 | `ecce-site-publish [DIR]` | Copy this install's site machine list to where the data server serves it to `-remote` clients |
 

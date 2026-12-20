@@ -94,9 +94,14 @@ motion, such as a methyl torsion. It is a warning only; **Displace...** along
 that mode starts a new optimisation off it. A frequency run on its own gets no
 such line, since a transition state is expected to have one imaginary mode.
 
-Choose the amplitude (the distance the atom that moves most is displaced,
-0.10 Å by default) and the direction: **+**, **-**, or **Both**, which makes
-two calculations. The stored mode vectors are scaled to that amplitude; for
+Choose the amplitude (the distance the atom that moves most is displaced)
+and the direction: **+**, **-**, or **Both**, which makes two calculations.
+Left empty, the amplitude is 0.10 Å, or 0.60 Å for a soft mode (below
+200 cm⁻¹; for all imaginary modes, when the softest is). A soft mode, such as
+a nearly free methyl rotation, needs the larger push: from 0.10 Å the new
+optimisation stays in the flat region and returns to the same saddle point.
+If it still does, displace again with a larger amplitude or the other
+direction. The stored mode vectors are scaled to that amplitude; for
 all imaginary modes each is scaled first, then the sum is rescaled. The copy
 has the same code, theory and basis, the run type Geometry optimisation, and
 an annotation such as "displaced +0.10 Å along mode 1 (412i cm⁻¹) of
