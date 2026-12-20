@@ -413,6 +413,9 @@ void LaunchPanel::refreshControls()
         //  The GPUs belong to the machine, like its other launch values.
         if (p_gpuSpin != NULL)
         {
+            //  The range first: the previous machine's would clamp the count.
+            p_gpuSpin->SetRange(0, slctQueue && slctQueue->hasGpus()
+                                       ? (int)slctQueue->maxGpus() : 64);
             p_gpuSpin->SetValue(p_slctPrefs->getGpus());
             p_gpuTypeChoice->Clear();
             p_gpuTypeChoice->Append(p_slctPrefs->getGpuType().empty()
@@ -2865,17 +2868,7 @@ void LaunchPanel::updateControls(Launchdata ldat)
         if (ldat.threads > 0 && p_threadsSpin != NULL)
             p_threadsSpin->SetValue((int)ldat.threads);
 
-        if (p_gpuSpin != NULL)
-        {
-            p_gpuSpin->SetValue((int)ldat.gpus);
-            this->refreshGpuRow();
-            if (!ldat.gpuType.empty() &&
-                !p_gpuTypeChoice->SetStringSelection(ldat.gpuType))
-            {
-                p_gpuTypeChoice->Append(ldat.gpuType);
-                p_gpuTypeChoice->SetStringSelection(ldat.gpuType);
-            }
-        }
+        this->showGpus((int)ldat.gpus, ldat.gpuType);
 
         if (p_slctPrefs->isOptionSupported("MM") && (ldat.maxmemory > 0))
         {
@@ -4101,7 +4094,9 @@ string LaunchPanel::chosenGpuType() const
 }
 
 
-void LaunchPanel::setGpus(int n, const string& type)
+//  A count and type as stored; an empty type is Any, not whatever the
+//  machine's last choice was.
+void LaunchPanel::showGpus(int n, const string& type)
 {
     if (p_gpuSpin == NULL)
         return;
@@ -4114,6 +4109,14 @@ void LaunchPanel::setGpus(int n, const string& type)
         p_gpuTypeChoice->Append(type);
         p_gpuTypeChoice->SetStringSelection(type);
     }
+}
+
+
+void LaunchPanel::setGpus(int n, const string& type)
+{
+    if (p_gpuSpin == NULL)
+        return;
+    this->showGpus(n, type);
     p_prefsEdited = true;
     this->refreshLaunchControls();
 }
@@ -4196,6 +4199,8 @@ string LaunchPanel::hookGet(const string& what)
         return StringConverter::toString(p_threadsSpin->GetValue());
     if (what == "gpus")
         return p_gpuPanel->IsShown() ? StringConverter::toString(p_gpuSpin->GetValue()) : "";
+    if (what == "gputype")
+        return this->chosenGpuType();
     if (what == "gputypes")
     {
         string all;

@@ -312,6 +312,15 @@ def test_server(address):
     same order as remote_setup(), a certificate the system trusts, else the
     one the server presents (pinned when the server is connected)."""
     a = address.strip()
+    # Plain http only to this computer: the per-user data server (#1455).
+    if a.startswith("http://"):
+        a = a[7:].split("/", 1)[0]
+        host, _, port = a.partition(":")
+        if host not in ("localhost", "127.0.0.1") or (port and not port.isdigit()):
+            return False, "Plain http:// is only for this computer (http://localhost:port)"
+        if _reachable(host, int(port) if port else 80, False, None) is not None:
+            return True, "The server on this computer answers."
+        return False, ("Nothing answers at %s. Start it with ecce-dataserver-start." % a)
     if a.startswith("https://"):
         a = a[8:]
     a = a.split("/", 1)[0]

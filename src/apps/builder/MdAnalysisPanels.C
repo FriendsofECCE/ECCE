@@ -79,6 +79,15 @@ std::string MdAnalysisPanel::calcName() const
   return calc ? calc->getURL().getFilePathTail() : std::string();
 }
 
+std::string MdAnalysisPanel::runName(IPropCalculation *calc)
+{
+  if (!calc) return std::string();
+  Resource *up = EDSIFactory::getResource(calc->getURL().getParent());
+  if (up && up->getContentType() == ResourceDescriptor::CT_SESSION)
+    return up->getName();
+  return calc->getURL().getFilePathTail();
+}
+
 std::vector<std::string> MdAnalysisPanel::recordsOf(IPropCalculation *calc) const
 {
   PropVecString *v = calc ? dynamic_cast<PropVecString*>(calc->getProperty(propertyKey())) : 0;
@@ -236,11 +245,13 @@ bool MdAnalysisPanel::compareWith(const std::vector<std::string>& names)
     selected[i] = true;
   }
   p_compareNames.clear();
+  p_compareRuns.clear();
   p_otherRecords.clear();
   // Folder order keeps colours stable when the selection order changes.
   for (size_t i = 0; i < found.size() && p_compareNames.size() < 8; i++) {
     if (!selected[i]) continue;
     p_compareNames.push_back(labels[i]);
+    p_compareRuns.push_back(runName(found[i]));
     p_otherRecords.push_back(recordsOf(found[i]));
   }
   if (p_remove) p_remove->Enable(!p_compareNames.empty());
@@ -344,7 +355,8 @@ void SpeedPanel::redraw()
   int series = 0;
   for (size_t pass = 0; pass <= p_other.size(); pass++) {
     const std::vector<SpeedCurve>& set = pass ? p_other[pass - 1] : p_own;
-    const std::string run = pass ? p_compareNames[pass - 1] : calcName();
+    const std::string run = pass ? p_compareRuns[pass - 1] :
+        runName(const_cast<SpeedPanel*>(this)->getCalculation());
     for (const SpeedCurve& c : set) {
       const size_t n = c.density.size();
       std::vector<double> v(n), meas(n), mb(n);
@@ -353,25 +365,32 @@ void SpeedPanel::redraw()
         meas[b] = 1000 * c.density[b];
         mb[b] = 1000 * mbDensity(v[b], c.mass, c.refT);
       }
-      const wxString label = utf8(c.label + (pass ? "_" + run : ""));
-      const wxString who = pass ? label : label + " (" + utf8(run) + ")";
+      const wxString who = utf8(c.label + " (" + run + ")");
       const int a = p_plot->addCurve(v, meas, who + " simulation", series, XYPlotCanvas::MARKERS);
       p_plot->setCurveColour(a, p_plot->seriesColour(series));
-      const int b = p_plot->addCurve(v, mb, label +
-          wxString::Format(" Maxwell-Boltzmann, %.0f K", c.refT), series, XYPlotCanvas::LINE);
+      const int b = p_plot->addCurve(v, mb, who + wxString::Format(wxString::FromUTF8(
+          " Maxwell\u2013Boltzmann, %.0f K"), c.refT), series, XYPlotCanvas::LINE);
       p_plot->setCurveColour(b, p_plot->seriesColour(series));
-      p_plot->setCurveStyle(b, false, 2);
+      //  Dashed, or it hides under the points it agrees with.
+      p_plot->setCurveStyle(b, true, 2);
+      //  With runs compared, two lines of one gas differ by temperature.
+      const wxString what = p_other.empty() ? utf8(c.label) :
+          utf8(c.label) + wxString::Format(" %.0f K", c.refT);
       p_plot->addVLine(mbMostProbable(c.mass, c.refT),
-                       wxString::FromUTF8("v\u209a ") + utf8(c.label));
-      p_plot->addVLine(mbMean(c.mass, c.refT), "mean " + utf8(c.label));
-      p_plot->addVLine(mbRms(c.mass, c.refT), "rms " + utf8(c.label));
+                       wxString::FromUTF8("v\u209a ") + what);
+      p_plot->addVLine(mbMean(c.mass, c.refT), "mean " + what);
+      p_plot->addVLine(mbRms(c.mass, c.refT), "rms " + what);
       series++;
       p_curveTotal += 2;
-      text += wxString::Format(wxString::FromUTF8(
-          "%s (%s): mean speed %.0f m/s (Maxwell\u2013Boltzmann %.0f), "
-          "rms %.0f m/s (%.0f), most probable v\u209a %.0f m/s\n"),
+      //  No-break spaces inside each item, so a wrap falls between items.
+      wxString line = wxString::Format(wxString::FromUTF8(
+          "%s (%s): mean speed %.0f m/s (Maxwell\u2013Boltzmann %.0f),\t"
+          "rms %.0f m/s (%.0f),\tmost probable v\u209a %.0f m/s"),
                                utf8(c.label), utf8(run), c.mean, mbMean(c.mass, c.refT),
                                c.rms, mbRms(c.mass, c.refT), mbMostProbable(c.mass, c.refT));
+      line.Replace(" ", wxString::FromUTF8("\u00a0"));
+      line.Replace("\t", " ");
+      text += line + "\n";
     }
   }
   if (text.IsEmpty()) text = "No velocities were saved in this run (nstvout), so there is no speed distribution.";
@@ -475,10 +494,10 @@ void MsdPanel::redraw()
   bool first = true;
   for (size_t pass = 0; pass <= p_other.size(); pass++) {
     const std::vector<MsdCurve>& set = pass ? p_other[pass - 1] : p_own;
-    const std::string run = pass ? p_compareNames[pass - 1] : calcName();
+    const std::string run = pass ? p_compareRuns[pass - 1] :
+        runName(const_cast<MsdPanel*>(this)->getCalculation());
     for (const MsdCurve& c : set) {
-      const wxString label = utf8(c.label + (pass ? "_" + run : ""));
-      const wxString who = pass ? label : label + " (" + utf8(run) + ")";
+      const wxString who = utf8(c.label + " (" + run + ")");
       const int a = p_plot->addCurve(c.time, c.msd, who, series, XYPlotCanvas::LINE);
       p_plot->setCurveColour(a, p_plot->seriesColour(series));
       p_curveTotal++;

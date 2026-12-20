@@ -133,8 +133,14 @@ a non-zero time when a run should restart its own clock.
 A GROMACS task runs on GPUs when the Launcher's **GPUs:** field is above 0.
 The field appears for queues that have GPUs in Register Machines (Queues
 tab, **GPUs**). The job script requests the GPUs from the queue manager and
-runs mdrun as one rank, with every processor as an OpenMP thread and the
-non-bonded, PME and bonded work on the GPU (`-nb gpu -pme gpu -bonded gpu`).
+runs mdrun as one rank on one node and one GPU, with every processor as an
+OpenMP thread of that rank (`--ntasks=1 --cpus-per-task=<processors>` on
+Slurm). The non-bonded work goes to the GPU; PME and bonded work too for
+`integrator = md` (`-nb gpu -pme gpu -bonded gpu`), while energy
+minimisation (`steep`) and the other integrators leave PME and bonded to
+mdrun (`-pme auto -bonded auto`), since GPU PME supports only dynamics. More
+than one GPU, or more than one node, is reduced to one, with a note in the
+job script and a warning at launch.
 It does not add `-update gpu`: GROMACS refuses or misbehaves with GPU update
 together with the pull code or `constraints = all-bonds`, which pulling and
 umbrella runs use. Use the GROMACS **GPU program** or **GPU modules** of the
@@ -143,5 +149,5 @@ CPU program is used, and ECCE warns at launch when that does not look like a
 GPU (CUDA) build. On Kebnekaise, for example, set the queue's GPU types to
 `v100 a40 a6000 a100 l40s h100 mi100` with a max of 8, and the GPU modules to
 `GCC/13.2.0 OpenMPI/4.1.6 GROMACS/2024.3-CUDA-12.4.0`; one H100 with 24
-processors is then `#SBATCH --gpus=h100:1` and `gmx mdrun -ntmpi 1 -ntomp 24
--nb gpu -pme gpu -bonded gpu`.
+processors is then `#SBATCH --gpus=h100:1` and, for an MD run, `gmx mdrun
+-ntmpi 1 -ntomp 24 -nb gpu -pme gpu -bonded gpu`.

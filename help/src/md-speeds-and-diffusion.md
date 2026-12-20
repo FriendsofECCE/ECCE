@@ -34,7 +34,10 @@ The text above the plot gives the measured mean and rms speeds beside them.
 The speeds need the velocities of the run, saved with `nstvout`; a run without
 them has no speed distribution. **Compare...** draws selected calculations of the
 same folder over this one: helium over argon shows that the lighter atoms are
-faster by √(m<sub>Ar</sub>/m<sub>He</sub>), and the curve is lower and wider. **Remove**
+faster by √(m<sub>Ar</sub>/m<sub>He</sub>), and the curve is lower and wider. Each
+run is named by its study (for a GROMACS run) or calculation, as in
+"Ar (ar-gas-300K) simulation"; with runs compared, the labels of the vertical lines
+also give the temperature ("rms Ar 300 K"). **Remove**
 takes all compared runs off again; **Export .csv...** writes the histograms and the curves.
 
 ## Displacement

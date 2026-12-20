@@ -1327,6 +1327,7 @@ endforeach()
 # ecce-server. The TUI runs as the account that owns the Apache instance.
 install(PROGRAMS
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-start
+          ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-notice
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-stop
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-status
           ${CMAKE_SOURCE_DIR}/packaging/dataserver/ecce-dataserver-adduser
@@ -1506,6 +1507,17 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/data/client)
   install(DIRECTORY ${CMAKE_SOURCE_DIR}/data/client DESTINATION data
           COMPONENT client ${ECCE_PACK_EXCLUDE_client})
 endif()
+# The commit an install was built from, beside Version: tests/apps refuses an
+# install of another commit instead of reporting its faults as this tree's
+# (#1317).  Rewritten at every build, since a commit needs no reconfigure.
+add_custom_target(ecce_build_id ALL
+                  COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}
+                          -DOUT=${CMAKE_BINARY_DIR}/BuildId
+                          -P ${CMAKE_SOURCE_DIR}/packaging/write-build-id.cmake
+                  BYPRODUCTS ${CMAKE_BINARY_DIR}/BuildId
+                  VERBATIM)
+install(FILES ${CMAKE_BINARY_DIR}/BuildId DESTINATION data/client/config
+        COMPONENT client)
 if(EXISTS ${CMAKE_SOURCE_DIR}/data/admin)
   # The basis-set library is the exception: local mode (#216) reads it
   # from the install tree, so it ships with the client, at the same path
@@ -1609,6 +1621,12 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_preparse_run_arm
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/preparse_run_arm_test.py)
+endif()
+# #1323: preparse.py stores only calculations made by this tree's build.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_preparse_version
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/preparse_version_test.py)
 endif()
 
 # #1409: the shipped decks name their ligand, and the residue-blind rules the
@@ -3517,6 +3535,20 @@ add_test(NAME server_list
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/apps/serverlist_test.py
                  $<TARGET_FILE:ecce-localdata> ${CMAKE_BINARY_DIR}/server-list-test)
 set_tests_properties(server_list PROPERTIES TIMEOUT 60)
+# The per-user data server's deprecation notice (#1455).
+if(UNIX)
+  add_test(NAME dataserver_deprecation_notice
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/dataserver/deprecation_notice_test.py)
+  set_tests_properties(dataserver_deprecation_notice PROPERTIES TIMEOUT 60)
+endif()
+# tests/apps refuses an install built from another commit (#1317).
+add_test(NAME apps_install_guard
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/apps/install_guard_test.py)
+set_tests_properties(apps_install_guard PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+# Two test processes are never handed the same port (#1316).
+add_test(NAME apps_port_reservation
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/apps/port_reservation_test.py)
+set_tests_properties(apps_port_reservation PROPERTIES TIMEOUT 60)
 add_executable(json_configuration_profile_test
                tests/util/json_configuration_profile_test.C)
 target_link_libraries(json_configuration_profile_test PRIVATE ecceutil)
@@ -6430,6 +6462,15 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_overlay PROPERTIES TIMEOUT 1200
+                       SKIP_RETURN_CODE 77)
+  # Speed Distribution and Displacement panels: Export, Compare, fit, and
+  # the legend, line labels and text of a comparison (#1080).
+  add_test(NAME apps_md_analysis_panels
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/md_analysis_panels_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_md_analysis_panels PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
   # Umbrella sampling (#762): window tasks from a stored pull run, WHAM and
   # the PMF in the Pull Force panel; skipped (77) without gmx or Xvfb.

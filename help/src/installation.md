@@ -269,6 +269,11 @@ one of two places on this computer.
 
 ### On a data server
 
+The data server that ECCE starts for you on this computer is deprecated in
+9.7.1 and will be removed in ECCE 9.8. To move your projects to a folder on
+this computer or to a central server, see
+[Moving off the per-user data server](per-user-data-server.md).
+
 ECCE starts a data server for you. Before your first start, create your
 account on it:
 

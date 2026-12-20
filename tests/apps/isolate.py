@@ -42,6 +42,7 @@ them needing to know about the suite.
 
 import os
 import atexit
+import fcntl
 import re
 import shutil
 import signal
@@ -151,16 +152,54 @@ def defaultStateDir(tag="apps"):
     return runState(tag)
 
 
+#  Each apps_* test is a process of its own, so a set in this process cannot
+#  keep two tests of one `ctest -j` run off the same port: the OS may offer
+#  a number again once its probe socket is closed (#1316).  A lock file per
+#  port, held until this process ends, is the reservation between them.
+_portLocks = {}
+
+
+def _portLockDir():
+    d = os.path.join(_cacheDir(), "ecce-test-ports")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _reserve(port):
+    """Hold `port` for this process; False if another live process holds it."""
+    if port in _portLocks:
+        return True
+    fd = os.open(os.path.join(_portLockDir(), "%d.lock" % port),
+                 os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return False
+    os.ftruncate(fd, 0)
+    os.write(fd, b"%d\n" % os.getpid())
+    _portLocks[port] = fd
+    return True
+
+
+def _offer():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
 def freePort():
-    """A port the OS has just offered, not yet handed out in this process."""
+    """A port the OS has just offered that no other test holds, and nothing
+    listens on."""
     for _ in range(50):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        if port not in _handedOut:
-            _handedOut.add(port)
-            return port
-    raise IsolationError("the OS offered no unused port")
+        port = _offer()
+        if port in _handedOut or not _reserve(port):
+            continue
+        if not _portFree(port):
+            continue
+        _handedOut.add(port)
+        return port
+    raise IsolationError("the OS offered no port that another test does not hold")
 
 
 def _portFree(port):
@@ -185,6 +224,11 @@ def _pickPort(name, preferred=None):
                 "%s=%d, but something is already listening there.  Stop it, "
                 "or leave %s unset and a free port will be chosen."
                 % (name, port, name))
+        if not _reserve(port):
+            raise IsolationError(
+                "%s=%d, but another running test holds that port (%s).  Leave "
+                "%s unset and a free port will be chosen."
+                % (name, port, _portLockDir(), name))
         _handedOut.add(port)
         return port
     return freePort()
@@ -375,6 +419,10 @@ def apply(install, state=None):
     into `os.environ`, so every subprocess inherits it.
     """
     state = resolveStateDir(state)
+    #  The suite's own install (not a harness's build tree): refuse a stale one.
+    import apps
+    if os.path.realpath(install) == os.path.realpath(apps.INSTALL):
+        apps.checkInstall()
 
     real = os.path.realpath(os.path.expanduser("~"))
     if os.path.realpath(state) == real:
@@ -401,6 +449,9 @@ def apply(install, state=None):
         # A user's first Organizer imports the example calculations (#302);
         # only examples_test.py clears this.
         "ECCE_NO_EXAMPLE_IMPORT": "1",
+        # The per-user data server's one-time deprecation notice (#1455) is
+        # a modal dialog in the Gateway; only its own test clears this.
+        "ECCE_NO_DATASERVER_NOTICE": "1",
     }
     os.environ.update(settings)
     return settings

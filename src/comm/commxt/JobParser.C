@@ -45,6 +45,8 @@
 #include "comm/Launch.H"
 #include "comm/JobParser.H"
 
+static string packedParser(const string& name);
+
 #ifdef JSPERLTIMER
 extern RWTimer perlTimer;
 #endif
@@ -227,11 +229,9 @@ bool JobParser::importCalculation(const char* parseFile,
   task->application(jcode);
 
   string parseSetupScript = jcode->getScript("CalcImport");
-  // A code pack's importer (#475) is in no folder on the shell's PATH: take
-  // it by full path when the layered lookup finds it outside the install.
   string runScript = parseSetupScript;
-  string packed = Ecce::codeFile(Ecce::CodeParsers, parseSetupScript);
-  if (packed.compare(0, strlen(Ecce::ecceHome()), Ecce::ecceHome()) != 0)
+  string packed = packedParser(parseSetupScript);
+  if (!packed.empty())
     parseSetupScript = packed, runScript = RCommand::quotePath(packed);
 
   string oput;
@@ -402,6 +402,16 @@ void JobParser::cacheParseArgs(const string& tmpDir)
 
 
 
+// A code pack's parse scripts (#475) are in no folder on the shell's PATH:
+// the full path when the layered lookup finds one outside the install, else "".
+static string packedParser(const string& name)
+{
+  string path = Ecce::codeFile(Ecce::CodeParsers, name);
+  if (path.compare(0, strlen(Ecce::ecceHome()), Ecce::ecceHome()) == 0) return "";
+  return path;
+}
+
+
 void JobParser::storeProperty(RCommand* localconn, const string& codeName,
                               const string& propKey,
                               propertyMapPairToValue& properties,
@@ -418,6 +428,8 @@ void JobParser::storeProperty(RCommand* localconn, const string& codeName,
 
   const JCode* jcode = CodeFactory::lookup(codeName.c_str());
   string command = jcode->parseScript(realPropKey);
+  string packed = command.empty() ? "" : packedParser(command);
+  if (!packed.empty()) command = RCommand::quotePath(packed);
   if (command != "") {
     // parseArgs has leading space character
     command += p_parseArgs;
