@@ -2112,7 +2112,7 @@ read-only with "Gaussian-09 is not installed: ... Install the G09 code pack
 (ecce-pack install G09)", and Launch stops with the same sentence before any
 login. Organizer hooks (`ECCE_TEST_ORGANIZER`): `packs codes` (the codes New
 offers, comma list) and `packs missing URL` (`none`, or `G09 | <sentence>`).
-Tests: `apps_packs_missing`, `apps_packs_offered`, `packs_g09`.
+Tests: `apps_packs_missing`, `apps_packs_offered`, `packs_g09`, `packs_g03`.
 
 **MOPAC is a pack** in a flag-ON build too (`packs/MOPAC/pack.txt`,
 `<build>/packs/MOPAC-1.0.0.zip`): the install has none of its files and its
