@@ -17,10 +17,16 @@ issues: [526]
   buildArgs never passed the queue's request lines; it now does.
 - `Launch::instanceScript` passes `-G n`, `-g type`, `-U form`. gensub adds
   the request line after the request lines unless the header already uses
-  `$gpus` (also a placeholder, with `$gpuType`), and for GROMACS runs mdrun as
-  one rank with `-nb gpu -pme gpu -bonded gpu`; never `-update gpu` (pull code,
-  all-bonds constraints). `GROMACSGpu`/`GROMACSGpuModules` in CONFIG replace
+  `$gpus` (also a placeholder, with `$gpuType`; with type Any `$gpuType:` is
+  removed first, else the empty-value filter drops the whole line, #1464),
+  and for GROMACS runs mdrun as one rank, one node, one GPU (`mpiRanks` 1,
+  `threads` = procs, so `--ntasks=1 --cpus-per-task=N`; `mpirun --bind-to
+  none`, or Open MPI pins the lone rank's threads to one core) with `-nb gpu`
+  and `-pme`/`-bonded` `gpu` for integrator md, `auto` otherwise (GPU PME
+  rejects steep); never `-update gpu` (pull code, all-bonds constraints). `GROMACSGpu`/`GROMACSGpuModules` in CONFIG replace
   the CPU program/modules only when GPUs are requested.
+- `LaunchBatch::prepare` checks the effective GPU count (gpus= or stored)
+  against the queue's `maxGpus` on every launch, not only with gpus=.
 - Launch check (`GpuLaunchCheck::warning`, header-only): warns, never blocks,
   for GPUs on another code or a GROMACS program/modules with no
   cuda/gpu/sycl/hip/rocm/opencl in the name.

@@ -42,6 +42,11 @@ int main()
     w = GpuLaunchCheck::warning(cfg, "GROMACS", 1);
     check(w.empty(), "GPU program with CUDA: nothing", w);
 
+    //  #1464: one GPU per GROMACS job; more is said, not silently held.
+    w = GpuLaunchCheck::warning(cfg, "GROMACS", 4);
+    check(has(w, "4 GPUs requested") && has(w, "uses one GPU"),
+          "4 GPUs for GROMACS warn that one is asked for", w);
+
     cfg["gromacsgpu"] = "-";
     w = GpuLaunchCheck::warning(cfg, "GROMACS", 1);
     check(!w.empty(), "a cleared GPU program falls back to the CPU one", w);

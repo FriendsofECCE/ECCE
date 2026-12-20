@@ -339,6 +339,19 @@ class Gensub:
         if any(name not in v for name in ('qMgr', 'code', 'host', 'runDir', 'inFile', 'outFile')):
             self.fail('QueueManager, Code, Machine, Run Dir, Input File, Output File must be specified\n')
         v['lccode'] = v['code'].translate(LOWER)
+        #  A GROMACS GPU run is one mdrun rank with every core as its threads,
+        #  so it uses one node and one GPU; more would be allocated and held
+        #  idle.  One task with all the cores keeps the threads off one core.
+        v['gpuNotes'] = []
+        if v['gpus'] and v['lccode'] == 'gromacs':
+            if v['gpus'] > 1:
+                v['gpuNotes'].append('%d GPUs asked for; a GROMACS run uses one, so 1 is requested' % v['gpus'])
+                v['gpus'] = 1
+            if number(pstr(v.get('nodes', 1))) > 1:
+                v['gpuNotes'].append('%s nodes asked for; a GPU run uses one node' % pstr(v['nodes']))
+                v['nodes'] = 1
+            v['threads'] = max(1, pint(number(pstr(v['totalprocs']))))
+            v['mpiRanks'] = 1
         v['qRunDir'] = self.shWord(v['runDir'])
         v['logfile'] = v['qRunDir']+'/ecce.submit.log'
         v['statusFile'] = v['qRunDir']+'/.ecce.status'
@@ -516,6 +529,8 @@ class Gensub:
             rows.append(self.t('@CC@ # Threads per rank: @threads@\n'))
         if v['gpus']:
             rows.append(self.t('@CC@ # GPUs: @gpus@ @gpuType@\n'))
+        for note in v['gpuNotes']:
+            rows.append('%s # %s\n' % (v['CC'], note))
         for key, label in [('runDir','Run Directory'), ('scratchDir','Scratch Directory'), ('inFile','Input File'),
                            ('outFile','Output File'), ('memory','Memory'), ('scratchSpace','Scratch Space')]:
             if key in v:
@@ -616,6 +631,10 @@ class Gensub:
         header = self.config[self.v['qMgr'].translate(LOWER)]+'\n'
         if self.v['requestLines']:
             header += self.v['requestLines'].replace('\\n', '\n')+'\n'
+        #  "Any" type: gpu:$gpuType:$gpus would be dropped as a whole for its
+        #  empty $gpuType, leaving the job without GPUs; gpu:$gpus is valid.
+        if self.v['gpus'] and not self.v['gpuType']:
+            header = re.sub(r'\$gpuType:', '', header, flags=re.I | re.ASCII)
         return header+self.gpuRequestLine(header)
 
     # The queue's GPU request form (Register Machines), with {type} and {n}
@@ -623,7 +642,12 @@ class Gensub:
     # $gpus asks for them itself.
     def gpuRequestLine(self, header):
         v = self.v
-        if not v['gpus'] or re.search(r'\$gpus\b', header, re.I | re.ASCII):
+        if not v['gpus']:
+            return ''
+        #  Only a $gpus line that survives the empty-value filter asks for them.
+        if any(re.search(r'\$gpus\b', l, re.I | re.ASCII) and
+               (v['gpuType'] or not re.search(r'\$gpuType', l, re.I | re.ASCII))
+               for l in header.split('\n')):
             return ''
         qmgr = v['qMgr'].translate(LOWER)
         form = v['gpuRequest'].strip(WS) or ('--gpus={type}:{n}' if qmgr == 'slurm' else '')
@@ -1686,9 +1710,14 @@ prepStatus=$?
                 retval += self.t('  nvidia-smi -L >> @logfile@ 2>&1\n')
                 retval += self.t('  echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES" >> @logfile@\n')
                 retval += self.t('  OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n')
-                gpu = '-nb gpu -pme gpu -bonded gpu'
+                #  GPU PME/bonded only work with integrator=md (the default);
+                #  steep and the other minimisers leave the choice to mdrun.
+                retval += self.t("  gpuPme=`tr 'A-Z' 'a-z' < @inFile@ | sed -n 's/^[[:space:]]*integrator[[:space:]]*=[[:space:]]*\\([a-z-]*\\).*/\\1/p' | tail -1`\n")
+                retval += '  case "${gpuPme:-md}" in md) gpuPme=gpu ;; *) gpuPme=auto ;; esac\n'
+                gpu = '-nb gpu -pme $gpuPme -bonded $gpuPme'
                 if mpi:
-                    retval += self.t('  mpirun -np 1 "$gmx" @run@ -ntomp @totalprocs@ @gpu@ >> @logfile@ 2>&1\n', run=run, gpu=gpu)
+                    #  Open MPI binds a lone rank to one core, and its threads with it.
+                    retval += self.t('  mpirun -np 1 --bind-to none "$gmx" @run@ -ntomp @totalprocs@ @gpu@ >> @logfile@ 2>&1\n', run=run, gpu=gpu)
                 else:
                     retval += self.t('  "$gmx" @run@ -ntmpi 1 -ntomp @totalprocs@ @gpu@ >> @logfile@ 2>&1\n', run=run, gpu=gpu)
             elif mpi:

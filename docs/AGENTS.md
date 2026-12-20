@@ -2154,10 +2154,15 @@ or `on=`; `on=` fills the machine's default from Machine Preferences and prints
 a note. Without either it is refused. `gpus=N` or `gpus=N:TYPE` (#526) sets the
 GPUs the job requests and stores them with the calculation (`launch_gpus`,
 `launch_gputype`), so reruns keep them; `gpus=0` drops a stored request. More
-than the queue's `maxGpus` is refused; a queue with no GPUs registered, or a
+than the queue's `maxGpus` is refused, for a stored request as well as a
+`gpus=` given now (#1464); a queue with no GPUs registered, or a
 type not in its `gpuTypes`, gives a note and launches anyway. GROMACS then runs
-`mdrun -ntmpi 1 -ntomp <procs> -nb gpu -pme gpu -bonded gpu` (never `-update
-gpu`) with `GROMACSGpu`/`GROMACSGpuModules` when set; the launch warns (never
+`mdrun -ntmpi 1 -ntomp <procs> -nb gpu -pme gpu -bonded gpu` (`-pme auto
+-bonded auto` when the .mdp's integrator is not `md`; never `-update gpu`) as
+one task with every core (`--ntasks=1 --cpus-per-task=<procs>`) on one node
+and one GPU: more GPUs or nodes are reduced to one with a note in the script
+and a launch warning; a `$gpuType:$gpus` header line with type Any becomes
+`$gpus` (#1464), with `GROMACSGpu`/`GROMACSGpuModules` when set; the launch warns (never
 blocks) when GPUs are asked for another code or the GROMACS program/modules do
 not look like a GPU build (no `cuda`, `gpu`, `sycl`, `hip`, `rocm`, `opencl`).
 The Launcher's **GPUs:** field does the same (script hook: `gpus N [TYPE]`). Output per calculation: `name: job id N` or

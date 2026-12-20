@@ -269,7 +269,7 @@ def pick_check(disp, build, tmp, pngs):
             "batch|minProcessors: 1\nbatch|maxProcessors: 28\nbatch|runLimit: 10080\n"
             "batch|maxGpus: 4\nbatch|gpuTypes: v100 h100\n")
     g.write(os.path.join(e.ue, "nio.Q"), "Queues: debug\n\n"
-            "debug|minProcessors: 1\ndebug|maxProcessors: 4\n")
+            "debug|minProcessors: 1\ndebug|maxProcessors: 4\ndebug|maxGpus: 1\n")
     g.write(os.path.join(e.ue, "MachPrefs"),
             "keb:\tandy|ssh|batch|/proj/andy/ecce||acct-1|1|1|120|0|0|1\n"
             "nio:\tandy|ssh|debug|/home/andy/jobs|/home/andy/scratch||4|1|0|0|0|0\n")
@@ -294,6 +294,15 @@ expect gpus 0
 expect gputypes v100,h100
 gpus 1 h100
 expect gpus 1
+expect gputype h100
+gpus 1
+expect gputype ''
+gpus 4 h100
+pick nio
+expect gpus 0
+pick keb
+expect gpus 4
+expect gputype h100
 gpus 0
 procs 8
 walltime 120
@@ -316,12 +325,13 @@ pick nio
 expect machine nio
 expect queue debug
 expect rundir /home/andy/jobs
-expect gpus ''
+expect gpus 0
 layout
 quit
 """ % shot)
     clean(p, "a picked machine: refused while read-only, every field follows when editable; "
-             "a queue without a memory limit shows no [0..0] range")
+             "a queue without a memory limit shows no [0..0] range; a machine's GPU count "
+             "survives a visit to a machine allowing fewer (#1464)")
     shutil.rmtree(tmp + "-pick", ignore_errors=True)
 
 
