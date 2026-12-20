@@ -73,5 +73,24 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         preparse.EXAMPLES, preparse.examplesOf = saved
 
+#  #1466: launch_nodes alone marks a run.  A real .ecce-meta line has four
+#  fields with the third empty; the value is the fourth.
+with tempfile.TemporaryDirectory() as tmp:
+    for name, nodes in (("parsed", "0"), ("run", "1")):
+        calc = os.path.join(tmp, "s", name, "stored", "calc")
+        os.makedirs(calc)
+        with open(os.path.join(calc, ".ecce-meta"), "w") as fh:
+            fh.write(".\thttp://www.emsl.pnl.gov/ecce:launch_nodes\t\t%s\n"
+                     % nodes)
+    saved = preparse.EXAMPLES, preparse.examplesOf
+    preparse.EXAMPLES = tmp
+    preparse.examplesOf = lambda setId: ["parsed", "run"]
+    try:
+        got = preparse.runArms("s")
+        check(got == ["run"],
+              "launch_nodes 1 without Inputs/ is a run (got %s)" % got)
+    finally:
+        preparse.EXAMPLES, preparse.examplesOf = saved
+
 print("PASS" if not failures else "FAILED: " + ", ".join(failures))
 sys.exit(1 if failures else 0)
