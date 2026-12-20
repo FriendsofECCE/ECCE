@@ -176,11 +176,10 @@ def runArms(setId):
                     for line in fh:
                         f = line.rstrip("\n").split("\t")
                         #  Latch: one launched resource makes the copy a run,
-                        #  whatever a later line says.  The value is the third
-                        #  field, never the last -- a two-field line would
-                        #  otherwise read the key itself as the value.
-                        if len(f) >= 3 and f[1].endswith(":launch_nodes") \
-                                and f[2].strip() not in ("", "0"):
+                        #  whatever a later line says.  A line is path, key,
+                        #  an empty field, value: the value is f[3].
+                        if len(f) >= 4 and f[1].endswith(":launch_nodes") \
+                                and f[3].strip() not in ("", "0"):
                             launched = True
             #  An empty Inputs/ is what a parse leaves (ECCE-QM); only launch
             #  inputs in it make the copy a run.
