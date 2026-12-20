@@ -750,10 +750,18 @@ def caseOrganizer(checks, display, logdir):
                      "its socket exists (%s)" % sock)
         t0 = time.time()
         quitVia(display, frame)
+        #  The grace runs from the gateway's exit, not from `ecce`'s
+        #  return: the wrappers' exit sweep scans /proc and takes many
+        #  seconds on a host with a thousand processes (#1467).
+        while alive(gw) and time.time() - t0 < 60:
+            time.sleep(0.2)
+        tg = time.time()
+        time.sleep(5)
+        kept = alive(amq) and time.time() - tg < 9
         endsCleanly(checks, session, d, gw, t0)
         if builtin():
-            checks.check(alive(amq), "the broker outlives the gateway by "
-                         "its grace")
+            checks.check(kept, "the broker outlives the gateway by "
+                         "its grace (alive 5 s after the gateway ended)")
         brokerStopped(checks, amq, "the user's last session ended "
                       "(mode 1, #191)", sock)
         checks.check(portOpen(fixture.dataserverPort()),
