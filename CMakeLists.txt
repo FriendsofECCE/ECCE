@@ -1589,6 +1589,8 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
     endforeach()
     list(APPEND _packcmds
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
+                 ${CMAKE_BINARY_DIR}/packs --index
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs/descriptors --descriptors ${ECCE_PACK_SPECS})
     add_custom_target(code_packs ALL ${_packcmds}
                       COMMENT "Code packs (#475): zips and read-side stand-ins in packs/"
@@ -6873,8 +6875,12 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_mopac
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/mopac_pack_test.py)
-    set_tests_properties(packs_cli packs_g09 packs_mopac packs_gensub_staging PROPERTIES
+    add_test(NAME packs_index
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/index_test.py)
+    set_tests_properties(packs_cli packs_g09 packs_mopac packs_index packs_gensub_staging PROPERTIES
                          TIMEOUT 900 LABELS packs)
+    set_tests_properties(packs_index PROPERTIES ENVIRONMENT "ECCE_PACK_BUILT=${CMAKE_BINARY_DIR}/packs")
     # The zip the code_packs target built, so the test checks the artifact itself.
     set_tests_properties(packs_g09 PROPERTIES
                          ENVIRONMENT "ECCE_G09_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/G09-1.0.0.zip")

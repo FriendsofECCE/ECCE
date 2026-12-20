@@ -4,6 +4,7 @@
     build_pack.py SPEC OUTDIR            OUTDIR/<pack>-<version>.zip and .zip.sha256
     build_pack.py SPEC --stub OUTDIR     OUTDIR/<code>.edml, the read-side stand-in
     build_pack.py SPEC --list            tree-relative paths of the pack's files
+    build_pack.py OUTDIR --index         OUTDIR/packs-index.json for the zips in OUTDIR
     build_pack.py OUTDIR --descriptors SPEC...
                                          OUTDIR/ResourceDescriptor*.xml without those packs' codes
 
@@ -192,6 +193,24 @@ def build(spec, outdir):
     return zpath
 
 
+def index(outdir):
+    """OUTDIR/packs-index.json listing every zip in OUTDIR, which `ecce-pack`
+    reads through ECCE_PACK_INDEX; urls are relative, so the folder (or the
+    release assets it is uploaded as) is the index with its packs."""
+    outdir = Path(outdir)
+    packs = []
+    for zpath in sorted(outdir.glob('*.zip')):
+        data = zpath.read_bytes()
+        with zipfile.ZipFile(str(zpath)) as z:
+            man = json.loads(z.read('manifest.json').decode('utf-8'))
+        packs.append({'name': man['name'], 'version': man['version'], 'min_ecce': man['min_ecce'],
+                      'codes': man['codes'], 'size': len(data), 'sha256': sha256(data),
+                      'url': zpath.name})
+    out = outdir / 'packs-index.json'
+    out.write_text(json.dumps({'format': 1, 'packs': packs}, indent=1, sort_keys=True) + '\n')
+    return out
+
+
 def stub(spec, outdir):
     """One <code>.edml per code: the read side of its .edml, marked with the pack to install."""
     outdir = Path(outdir)
@@ -229,9 +248,14 @@ def main():
     ap.add_argument('outdir', nargs='?')
     ap.add_argument('--stub', action='store_true')
     ap.add_argument('--list', action='store_true')
+    ap.add_argument('--index', action='store_true',
+                    help='write OUTDIR (here the first argument)/packs-index.json for its zips')
     ap.add_argument('--descriptors', nargs='+', metavar='SPEC',
                     help='write to OUTDIR (here the first argument) the descriptors without these specs\' codes')
     args = ap.parse_args()
+    if args.index:
+        print(index(args.spec))
+        return 0
     if args.descriptors:
         for path in descriptors([read_spec(s) for s in args.descriptors], args.spec):
             print(path)
