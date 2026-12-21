@@ -3,16 +3,23 @@
 # the output: a comment line "energy: <Eh> relative: <kcal/mol>", then the
 # atoms.  GEOMTRACE and CONFREL come from the same frame so they stay the
 # same length.  The relative energy is within the one method only.
+# A host-and-guest search adds "hostguest: host <atoms> <Eh> guest <atoms>
+# <Eh>", the two parts relaxed apart: HGEINT and HGDEPTH come from it.
+import math
 import re
 import sys
 from xtb_parse import configure_streams
 
 configure_streams()
-coords, labels, relative = [], "", None
+coords, labels, relative, energy, hostguest = [], "", None, None, None
 for line in sys.stdin:
-    m = re.search(r"^\s*energy:\s*\S+\s+relative:\s*(-?\d+\.\d+)", line, re.ASCII)
+    m = re.search(r"^\s*energy:\s*(\S+)\s+relative:\s*(-?\d+\.\d+)", line, re.ASCII)
     if m:
-        relative = m.group(1)
+        energy, relative = m.group(1), m.group(2)
+        continue
+    m = re.search(r"^\s*hostguest:\s*host\s+(\S+)\s+(\S+)\s+guest\s+(\S+)\s+(\S+)", line, re.ASCII)
+    if m:
+        hostguest = m.groups()
         continue
     m = re.search(r"^\s*([A-Za-z]{1,2})\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$", line, re.ASCII)
     if m:
@@ -27,3 +34,43 @@ for coord in coords:
 print("units:\nAngstrom\nEND")
 if relative is not None:
     print("key: CONFREL\nsize:\n1\nvalues:\n{}\nunits:\nkcal/mol\nEND".format(relative))
+
+
+def atomList(spec):
+    out = []
+    for part in spec.split(","):
+        lo, _, hi = part.partition("-")
+        out.extend(range(int(lo) - 1, int(hi or lo)))
+    return out
+
+
+# How far the guest's centre is inside the convex hull of the host's atoms
+# (Angstrom; negative: outside).  The hull is taken through 400 directions
+# spread over the sphere: the sign is what says inside or outside, the
+# number is good to about 0.3 Angstrom.
+def depth(host, guest):
+    c = [sum(p[k] for p in guest) / len(guest) for k in range(3)]
+    best = None
+    n = 400
+    for i in range(n):
+        z = 1 - 2 * (i + 0.5) / n
+        r = math.sqrt(1 - z * z)
+        t = math.pi * (3 - math.sqrt(5)) * i
+        d = (r * math.cos(t), r * math.sin(t), z)
+        reach = max(sum(p[k] * d[k] for k in range(3)) for p in host)
+        gap = reach - sum(c[k] * d[k] for k in range(3))
+        best = gap if best is None or gap < best else best
+    return best
+
+
+if hostguest and energy is not None:
+    try:
+        xyz = [tuple(float(v) for v in c.split()) for c in coords]
+        host = [xyz[i] for i in atomList(hostguest[0])]
+        guest = [xyz[i] for i in atomList(hostguest[2])]
+        eint = (float(energy) - float(hostguest[1]) - float(hostguest[3])) * 627.5094740631
+    except (ValueError, IndexError):
+        host = guest = None
+    if host and guest:
+        print("key: HGEINT\nsize:\n1\nvalues:\n{:.4f}\nunits:\nkcal/mol\nEND".format(eint))
+        print("key: HGDEPTH\nsize:\n1\nvalues:\n{:.3f}\nunits:\nAngstrom\nEND".format(depth(host, guest)))

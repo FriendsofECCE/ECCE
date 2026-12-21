@@ -1480,6 +1480,17 @@ tell receptor from ligand"). `ECCE_DOCKSPLIT` names the binary. Test:
 
 **Docking.** Vina calculations (`vina`); `ecce-pdbqt` prepares PDBQT files;
 CREST/xTB docking is a run type of xTB.
+**CREST host and guest.** A Conformer Search with
+`ES.Runtype.HostGuest.Analyse` 1 splits the structure with `ecce-docksplit`
+(`ES.Runtype.Docking.LigandAtoms`, empty = the smallest molecule;
+`ES.Runtype.Docking.LigandCharge` is the guest's charge, the host gets the
+rest). `ai.crest` writes a `$hostguest` block below line 1; after the search
+the job relaxes the host and the guest of the best conformer apart with xtb and
+appends `ECCE-CREST-HOSTGUEST` (`host <atoms> <Eh>`, `guest <atoms> <Eh>`) to
+the output. Per conformer: `HGEINT` (kcal/mol, the conformer minus the relaxed
+parts) and `HGDEPTH` (Å, the guest's centre inside the convex hull of the host,
+negative outside, good to ~0.3 Å), shown as "E int" and "Guest" columns in the
+Builder's Conformers panel. Tests: `parsers_crest_hostguest`, `launch_crest`.
 The Builder Poses panel shows cached ligand-only thumbnails for docking.
 For Vina, the line above the table reports the retained count, energy range
 and maximum modes from the stored input deck (settings fallback).

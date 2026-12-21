@@ -1980,22 +1980,47 @@ prepStatus=$?
 
         retval += self.t('\n@CC@ - Split the deck: options on line 1, xyz geometry below.\n')
         retval += self.t("crestopts=`sed -n '1s/^[[:space:]]*crest[[:space:]]*//p' @inFile@`\n")
-        # A solvation-shell deck has the solvent molecule ($solvent ... $end) below line 1.
-        retval += 'rm -f crest.xyz solvent.xyz\n'
-        retval += "awk 'NR==1 {next} insolv {if (/^[$]end/) {insolv=0} else {sx[++ns]=$0}; next}\n"
-        retval += '  NR==2 && /^[$]solvent/ {insolv=1; next} {print > "crest.xyz"}\n'
+        # Blocks between line 1 and the xyz: the solvent molecule of a
+        # solvation shell ($solvent ... $end) and the host and guest of a
+        # conformer search ($hostguest ... $end, to hostguest.txt).
+        retval += 'rm -f crest.xyz solvent.xyz hostguest.txt\n'
+        retval += "awk 'NR==1 {next} blk != \"\" {if (/^[$]end/) {blk=\"\"} else if (blk==\"solvent\") {sx[++ns]=$0} else {print > (blk \".txt\")}; next}\n"
+        retval += '  !xyz && /^[$][a-z]+[[:space:]]*$/ {blk=substr($1,2); next} {xyz=1; print > "crest.xyz"}\n'
         retval += self.t('  END {if (ns) {print ns > "solvent.xyz"; print "solvent" > "solvent.xyz"; for (i=1;i<=ns;i++) print sx[i] > "solvent.xyz"}}\' @inFile@\n')
         retval += self.t('OMP_NUM_THREADS=@totalprocs@,1; export OMP_NUM_THREADS\n')
         retval += self.t('MKL_NUM_THREADS=@totalprocs@; export MKL_NUM_THREADS\n')
         retval += 'OMP_STACKSIZE=${OMP_STACKSIZE:-1G}; export OMP_STACKSIZE\n'
         retval += 'ulimit -s unlimited 2>/dev/null || :\n'
-        retval += 'rm -rf crest_conformers.xyz crest_best.xyz protonated.xyz tautomers.xyz cluster.xyz ecce_cluster.xyz final_ensemble.xyz ensemble grow\n'
+        retval += 'rm -rf crest_conformers.xyz crest_best.xyz protonated.xyz tautomers.xyz cluster.xyz ecce_cluster.xyz final_ensemble.xyz ensemble grow hg_host hg_guest hostguest.res\n'
 
         if cmd:
             retval += self.t('@cmd@\n', cmd=cmd)
         else:
             retval += self.t('"$crest" crest.xyz $crestopts --xnam "$xtb" -T @totalprocs@ > @outFile@ 2>&1\n')
         retval += 'crestStatus=$?\n'
+        # Host and guest: each part of the best conformer relaxed on its own
+        # with xtb, at the search's method and solvent, so the parser can
+        # give every conformer an interaction energy against the free parts;
+        # each frame below carries the parts and their energies.
+        retval += 'if [ -s hostguest.txt ] && [ -s crest_best.xyz ]; then\n'
+        retval += "  hgv() { awk -v k=\"$1\" '$1==k {sub(/^[^ ]+ */, \"\"); print}' hostguest.txt; }\n"
+        retval += '  rm -f hostguest.res\n'
+        retval += '  for part in host guest; do\n'
+        retval += '    rm -rf hg_$part; mkdir hg_$part\n'
+        retval += '    awk -v r="`hgv $part`" -v name=$part \'BEGIN {n=split(r, a, ","); for (i=1;i<=n;i++) {m=split(a[i], b, "-"); hi=(m>1)?b[2]:b[1]; for (j=b[1];j<=hi;j++) {keep[j]=1; c++}}}\n'
+        retval += '      NR==1 {print c; next} NR==2 {print name; next} (NR-2) in keep {print}\' crest_best.xyz > hg_$part/start.xyz\n'
+        # Read before the cd: hostguest.txt is in the run directory.
+        retval += '    if [ $part = host ]; then q=`hgv hostcharge`; u=`hgv hostuhf`; else q=`hgv guestcharge`; u=0; fi\n'
+        retval += '    hgopt=`hgv opt`; hgsp=`hgv sp`; hgsolv=`hgv solvent`\n'
+        retval += '    (cd hg_$part && "$xtb" start.xyz $hgopt --opt --chrg $q --uhf $u $hgsolv > opt.out 2>&1)\n'
+        retval += '    efile=hg_$part/opt.out\n'
+        retval += '    if [ -n "$hgsp" ] && [ -s hg_$part/xtbopt.xyz ]; then\n'
+        retval += '      (cd hg_$part && "$xtb" xtbopt.xyz $hgsp --sp --chrg $q --uhf $u $hgsolv > sp.out 2>&1); efile=hg_$part/sp.out\n'
+        retval += '    fi\n'
+        retval += "    e=`awk '/TOTAL ENERGY/ {e=$4} END {print e}' $efile 2>/dev/null`\n"
+        retval += '    echo "$part `hgv $part` ${e:-none}" >> hostguest.res\n'
+        retval += '  done\n'
+        retval += 'fi\n'
         retval += self.t('\n@CC@ - Append the ensemble for the parser.\n')
         # Which file holds the result depends on the run type.  The QCG names are
         # CREST's own (checked on a real run).
@@ -2015,13 +2040,16 @@ prepStatus=$?
         retval += '  *) crestEns=crest_conformers.xyz ;;\n'
         retval += 'esac\n'
         retval += 'if [ -n "$crestEns" ] && [ -s "$crestEns" ]; then\n'
-        retval += "  awk 'NF==0 {next}\n"
+        retval += '  hgres=; if [ -s hostguest.res ]; then hgres=`tr "\\n" " " < hostguest.res`; fi\n'
+        retval += "  awk -v hg=\"$hgres\" 'BEGIN {if (hg != \"\") {print \"ECCE-CREST-HOSTGUEST\"; n=split(hg, w, \" \"); for (i=1; i+2<=n; i+=3) print w[i], w[i+1], w[i+2]; print \"ECCE-CREST-ENDHOSTGUEST\"}}\n"
+        retval += '    NF==0 {next}\n'
         retval += '    left==0 {n=$1; left=n+1; f++; nat[f]=n; e[f]=$0; next}\n'
         retval += '    left==n+1 {en[f]=$1; left--; next}\n'
         retval += '    {a[f]=a[f] $0 "\\n"; left--}\n'
         retval += '    END {m=en[1]; for (i=2;i<=f;i++) if (en[i]<m) m=en[i];\n'
         retval += '      for (i=1;i<=f;i++) {print "ECCE-CREST-FRAME " i " " nat[i];\n'
         retval += '        printf "energy: %s relative: %.4f\\n", en[i], (en[i]-m)*627.5094740631;\n'
+        retval += '        if (hg != "") print "hostguest: " hg;\n'
         retval += self.t('        printf "%s", a[i]; print "ECCE-CREST-ENDFRAME"}}\' "$crestEns" >> @outFile@\n')
         retval += 'fi\n'
         # The input molecule, for the parser's comparison of its bonding with the result's (#831).

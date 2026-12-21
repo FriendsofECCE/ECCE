@@ -12,6 +12,13 @@ check name=ES.Runtype.Conformers.NCI label=" Non-covalent complex (NCI mode)" de
 check name=ES.Runtype.Conformers.NoRefTopo label=" Skip the reference-topology check" default=0 export=1
 check name=ES.Runtype.Conformers.NoTopo label=" No topology check" default=0 export=1
 
+# A host with a small molecule bound to it: ai.crest splits the structure as
+# the docking run types do (ecce-docksplit; empty = the smallest molecule).
+box label="Host and Guest" when="runtype in @CONF"
+check name=ES.Runtype.HostGuest.Analyse label=" Guest position and interaction energy" default=0 export=1
+text name=ES.Runtype.Docking.LigandAtoms label="Guest atoms (empty: the smallest molecule):" default="" export=1 enable_if="ES.Runtype.HostGuest.Analyse==1"
+int name=ES.Runtype.Docking.LigandCharge label="Guest charge:" default=0 hard="[-10..10]" export=1 enable_if="ES.Runtype.HostGuest.Analyse==1"
+
 box label="Solvation Shell (QCG)" when="runtype in @QCG"
 combo name=ES.Runtype.QCG.Solvent label="Solvent molecule:" choices="water|methanol|acetonitrile" default=water export=1
 int name=ES.Runtype.QCG.Number label="Number of solvent molecules:" default=10 hard="[1..]" export=1

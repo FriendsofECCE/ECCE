@@ -40,6 +40,11 @@ FORMAMIDE = [("C", 0.0, 0.15, 0.0), ("O", 1.15, 0.45, 0.0),
              ("N", -1.0, 1.0, 0.0), ("H", -0.8, 2.0, 0.0),
              ("H", -2.0, 0.7, 0.0), ("H", -0.4, -0.9, 0.0)]
 
+# Methanol (atoms 1-6, the host) with a water (7-9) H-bonded to its OH.
+WATER_METHANOL = [("C", -1.2, 0.0, 0.0), ("O", 0.2, 0.0, 0.0), ("H", 0.5, 0.9, 0.0),
+                  ("H", -1.6, 1.0, 0.0), ("H", -1.6, -0.5, 0.9), ("H", -1.6, -0.5, -0.9),
+                  ("O", 0.9, -2.6, 0.0), ("H", 0.6, -1.7, 0.0), ("H", 1.8, -2.6, 0.0)]
+
 BUTANE = [("C", 1.9, 0.2, 0.0), ("C", 0.6, -0.5, 0.2), ("C", -0.6, 0.4, 0.0),
           ("C", -1.9, -0.3, 0.2), ("H", 2.0, 1.1, 0.6), ("H", 2.8, -0.4, 0.2),
           ("H", 1.9, 0.5, -1.0), ("H", 0.6, -1.4, -0.4), ("H", 0.5, -0.8, 1.2),
@@ -134,6 +139,8 @@ def main():
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     build = harness.buildtree.find(args.build)
+    #  ai.crest splits a host-and-guest structure with ecce-docksplit.
+    os.environ.setdefault("ECCE_DOCKSPLIT", os.path.join(build, "ecce-docksplit"))
 
     crest, xtb = shutil.which("crest"), shutil.which("xtb")
     if not crest or not xtb:
@@ -227,6 +234,29 @@ def main():
             check(rel and rel[0] == 0.0 and rel == sorted(rel),
                   "relative energies start at 0 and ascend: %r" % rel)
             check("ECCE-CREST-BEST" in out, "crest_best.xyz brought back")
+
+        #  Host and guest: a water with a methanol bound to it.  The parts
+        #  are relaxed apart after the search, so every conformer gets an
+        #  interaction energy (a bound pair: negative) and a guest depth.
+        say("--- Conformer Search, host and guest, GFN-FF")
+        text, rc = deck(WATER_METHANOL, "GFN-FF",
+                        "ES.Runtype.Conformers.NCI:\t1\nES.Runtype.HostGuest.Analyse:\t1\n")
+        check(rc == 0 and "\n$hostguest\nhost 1-6\nguest 7-9\n" in text,
+              "the deck has the $hostguest block (water, the smaller, is the guest)")
+        calc = runJob(s, "hg-%d" % int(time.time()), text, work, rundir, WATER_METHANOL) if rc == 0 else None
+        if calc:
+            out = storedOutput(calc)
+            m = re.search(r"ECCE-CREST-HOSTGUEST\nhost 1-6 (-\d+\.\d+)\nguest 7-9 (-\d+\.\d+)\n", out)
+            check(m is not None, "both parts relaxed apart, with their energies")
+            rel = numbers(calc, "CONFREL")
+            eint = numbers(calc, "HGEINT") if os.path.exists(os.path.join(calc, "Props", "HGEINT")) else []
+            dep = numbers(calc, "HGDEPTH") if os.path.exists(os.path.join(calc, "Props", "HGDEPTH")) else []
+            check(rel and len(eint) == len(rel) and len(dep) == len(rel),
+                  "one HGEINT and HGDEPTH per conformer (%d, %d, %d)" % (len(rel), len(eint), len(dep)))
+            check(eint and all(-30 < e < 0 for e in eint),
+                  "interaction energies negative, a few kcal/mol: %r" % eint[:5])
+            check(dep and all(d < 0 for d in dep),
+                  "a water beside a methanol is outside it: %r" % dep[:5])
 
         #  CREST's other run types write their ensemble to another file.
         for name, atoms, runtype, key in (

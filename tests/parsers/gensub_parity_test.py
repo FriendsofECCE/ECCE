@@ -70,6 +70,18 @@ DIVERGENCES = (
           b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
     ('C', b'Illegal division by zero at gensub line 487.',
           b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
+    # #1469: a conformer search's $hostguest block; both parts of the best
+    # conformer are relaxed apart and every frame carries their energies.
+    ('B', b'rm -f crest.xyz solvent.xyz\nawk \'NR==1 {next} insolv {if (/^[$]end/) {insolv=0} else {sx[++ns]=$0}; next}\n  NR==2 && /^[$]solvent/ {insolv=1; next} {print > "crest.xyz"}\n',
+          b'rm -f crest.xyz solvent.xyz hostguest.txt\nawk \'NR==1 {next} blk != "" {if (/^[$]end/) {blk=""} else if (blk=="solvent") {sx[++ns]=$0} else {print > (blk ".txt")}; next}\n  !xyz && /^[$][a-z]+[[:space:]]*$/ {blk=substr($1,2); next} {xyz=1; print > "crest.xyz"}\n'),
+    ('B', b'rm -rf crest_conformers.xyz crest_best.xyz protonated.xyz tautomers.xyz cluster.xyz ecce_cluster.xyz final_ensemble.xyz ensemble grow\n',
+          b'rm -rf crest_conformers.xyz crest_best.xyz protonated.xyz tautomers.xyz cluster.xyz ecce_cluster.xyz final_ensemble.xyz ensemble grow hg_host hg_guest hostguest.res\n'),
+    ('B', b'crestStatus=$?\n',
+          b'crestStatus=$?\nif [ -s hostguest.txt ] && [ -s crest_best.xyz ]; then\n  hgv() { awk -v k="$1" \'$1==k {sub(/^[^ ]+ */, ""); print}\' hostguest.txt; }\n  rm -f hostguest.res\n  for part in host guest; do\n    rm -rf hg_$part; mkdir hg_$part\n    awk -v r="`hgv $part`" -v name=$part \'BEGIN {n=split(r, a, ","); for (i=1;i<=n;i++) {m=split(a[i], b, "-"); hi=(m>1)?b[2]:b[1]; for (j=b[1];j<=hi;j++) {keep[j]=1; c++}}}\n      NR==1 {print c; next} NR==2 {print name; next} (NR-2) in keep {print}\' crest_best.xyz > hg_$part/start.xyz\n    if [ $part = host ]; then q=`hgv hostcharge`; u=`hgv hostuhf`; else q=`hgv guestcharge`; u=0; fi\n    hgopt=`hgv opt`; hgsp=`hgv sp`; hgsolv=`hgv solvent`\n    (cd hg_$part && "$xtb" start.xyz $hgopt --opt --chrg $q --uhf $u $hgsolv > opt.out 2>&1)\n    efile=hg_$part/opt.out\n    if [ -n "$hgsp" ] && [ -s hg_$part/xtbopt.xyz ]; then\n      (cd hg_$part && "$xtb" xtbopt.xyz $hgsp --sp --chrg $q --uhf $u $hgsolv > sp.out 2>&1); efile=hg_$part/sp.out\n    fi\n    e=`awk \'/TOTAL ENERGY/ {e=$4} END {print e}\' $efile 2>/dev/null`\n    echo "$part `hgv $part` ${e:-none}" >> hostguest.res\n  done\nfi\n'),
+    ('B', b'if [ -n "$crestEns" ] && [ -s "$crestEns" ]; then\n  awk \'NF==0 {next}\n',
+          b'if [ -n "$crestEns" ] && [ -s "$crestEns" ]; then\n  hgres=; if [ -s hostguest.res ]; then hgres=`tr "\\n" " " < hostguest.res`; fi\n  awk -v hg="$hgres" \'BEGIN {if (hg != "") {print "ECCE-CREST-HOSTGUEST"; n=split(hg, w, " "); for (i=1; i+2<=n; i+=3) print w[i], w[i+1], w[i+2]; print "ECCE-CREST-ENDHOSTGUEST"}}\n    NF==0 {next}\n'),
+    ('B', b'        printf "energy: %s relative: %.4f\\n", en[i], (en[i]-m)*627.5094740631;\n',
+          b'        printf "energy: %s relative: %.4f\\n", en[i], (en[i]-m)*627.5094740631;\n        if (hg != "") print "hostguest: " hg;\n'),
 )
 
 

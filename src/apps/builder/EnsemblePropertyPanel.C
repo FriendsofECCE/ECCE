@@ -332,6 +332,8 @@ void EnsemblePropertyPanel::load()
       if (std::find(pats[g].members.begin(), pats[g].members.end(), k) !=
           pats[g].members.end())
         m.pattern = pats[g].label;
+    ScanPoint::ensembleValue(task, "HGEINT", k, m.eint);
+    ScanPoint::ensembleValue(task, "HGDEPTH", k, m.depth);
     if (p_isSites && p_hasPatterns) {
       m.pattern = siteEnv[k - 1];
       std::replace(m.pattern.begin(), m.pattern.end(), '_', ' ');
@@ -422,6 +424,14 @@ void EnsemblePropertyPanel::initialize()
     p_table->AppendColumn("Population (%)", wxLIST_FORMAT_RIGHT, 110);
   if (p_hasPatterns)
     p_table->AppendColumn(p_isSites ? "Environment" : "Coordination pattern", wxLIST_FORMAT_LEFT, 240);
+  // CREST host and guest: the interaction energy against the parts relaxed
+  // apart, and whether the guest's centre is inside the host's hull.
+  p_hostGuestCol = -1;
+  if (!p_members.empty() && !std::isnan(p_members[0].eint)) {
+    p_hostGuestCol = p_table->GetColumnCount();
+    p_table->AppendColumn(wxString::FromUTF8("E int (kcal mol⁻¹)"), wxLIST_FORMAT_RIGHT, 130);
+    p_table->AppendColumn("Guest", wxLIST_FORMAT_LEFT, 150);
+  }
   if (isVina(getCalculation())) {
     p_rmsdCol = p_table->GetColumnCount();
     p_table->AppendColumn(wxString::FromUTF8("RMSD to input (Å)"), wxLIST_FORMAT_RIGHT, 130);
@@ -558,6 +568,13 @@ void EnsemblePropertyPanel::fillTable()
       p_table->SetItem(row, 3, wxString::Format("%.1f", m.pop));
     if (p_hasPatterns)
       p_table->SetItem(row, p_population ? 4 : 3, wxString::FromUTF8(m.pattern.c_str()));
+    if (p_hostGuestCol >= 0) {
+      p_table->SetItem(row, p_hostGuestCol, std::isnan(m.eint) ? wxString()
+                       : wxString::Format("%.2f", m.eint));
+      p_table->SetItem(row, p_hostGuestCol + 1, std::isnan(m.depth) ? wxString()
+                       : wxString::Format(wxString::FromUTF8("%s (%.1f Å)"),
+                                          m.depth > 0 ? "inside" : "outside", m.depth));
+    }
     if (p_rmsdCol >= 0) {
       p_table->SetItem(row, p_rmsdCol, wxString::FromUTF8(rmsdCell(m.rank).c_str()));
       p_table->SetItem(row, p_contactCol,
@@ -668,7 +685,10 @@ void EnsemblePropertyPanel::OnColumn(wxListEvent& event)
   int col = event.GetColumn() - 1;
   if (col < 0) return;
   if (p_rmsdCol >= 0 && event.GetColumn() >= p_rmsdCol) return;   // not sortable
-  if (!p_population && col >= 2) col++;   // no population column
+  // Host and guest: sort keys of their own, after the pattern's.
+  if (p_hostGuestCol >= 0 && event.GetColumn() >= p_hostGuestCol)
+    col = 10 + event.GetColumn() - p_hostGuestCol;
+  else if (!p_population && col >= 2) col++;   // no population column
   p_sortUp = col == p_sortCol ? !p_sortUp : true;
   p_sortCol = col;
   sortTable(col, p_sortUp);
@@ -684,6 +704,8 @@ void EnsemblePropertyPanel::sortTable(int col, bool ascending)
         if (col == 0) c = a.rank - b.rank;
         else if (col == 1) c = a.de < b.de ? -1 : a.de > b.de;
         else if (col == 2) c = a.pop < b.pop ? -1 : a.pop > b.pop;
+        else if (col == 10) c = a.eint < b.eint ? -1 : a.eint > b.eint;
+        else if (col == 11) c = a.depth < b.depth ? -1 : a.depth > b.depth;
         else c = a.pattern.compare(b.pattern);
         return p_sortUp ? c < 0 : c > 0;
       });

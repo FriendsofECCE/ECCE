@@ -42,6 +42,29 @@ class CrestRunTypePanel(EccePanel):
                                        export=1)
             confSizer.AddWidget(self.notopo)
             self.panelSizer.Add(confSizer)
+            # A host with a small molecule bound to it: ai.crest splits the
+            # structure as the docking run types do (ecce-docksplit).
+            hgSizer = EcceBoxSizer(self, label="Host and Guest", cols=1)
+            self.hostguest = EcceCheckBox(self,
+                                          label=" Guest position and interaction energy",
+                                          name="ES.Runtype.HostGuest.Analyse",
+                                          default=False,
+                                          export=1)
+            hgSizer.AddWidget(self.hostguest)
+            self.guest = EcceTextInput(self,
+                                       name="ES.Runtype.Docking.LigandAtoms",
+                                       default="",
+                                       label="Guest atoms (empty: the smallest molecule):",
+                                       export=1)
+            hgSizer.AddWidget(self.guest)
+            self.guestCharge = EcceSpinCtrl(self,
+                                            name="ES.Runtype.Docking.LigandCharge",
+                                            default=0,
+                                            hardRange="[-10..10]",
+                                            label="Guest charge:",
+                                            export=1)
+            hgSizer.AddWidget(self.guestCharge)
+            self.panelSizer.Add(hgSizer)
 
         elif runtype == "Solvation Shell":
             qcgSizer = EcceBoxSizer(self, label="Solvation Shell (QCG)", cols=1)
@@ -85,7 +108,10 @@ class CrestRunTypePanel(EccePanel):
         self.AddButtons()
 
     def CheckDependency(self):
-        pass
+        if hasattr(self, "hostguest"):
+            on = self.hostguest.GetValue()
+            self.guest.Enable(on)
+            self.guestCharge.Enable(on)
 
 
 frame = CrestRunTypeFrame(None,

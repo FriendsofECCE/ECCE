@@ -105,6 +105,34 @@ message when the input is generated.
   thiolates beside a metal ion; when the best conformer has other bonds than
   the input structure, the Progress box says which bonds were made or broken.
 
+**Host and Guest** is for a small molecule bound to a larger one, such as
+methanol in or on a macrocycle. Build both as one structure and tick
+**Guest position and interaction energy**; usually also tick **Non-covalent
+complex (NCI mode)**, which keeps the guest on the host during the search.
+
+- **Guest atoms**: the atom numbers of the guest, such as `1-5,9`. Left empty,
+  the smallest separate molecule is the guest.
+- **Guest charge** (0 by default): the host gets the rest of the
+  calculation's charge and all of its unpaired electrons.
+
+After the search, the host and the guest of the best conformer are each
+relaxed on their own with xtb, with the same method and solvent. The
+Conformers panel in the Builder then has two more columns for every
+conformer:
+
+- **E int**: the conformer's energy minus those of the relaxed host and
+  guest, in kcal/mol. Negative means bound. Each part is relaxed from its
+  shape in the best conformer, which is not necessarily the lowest conformer
+  of the free host.
+- **Guest**: *inside* or *outside* the host, with the depth in Å: how far
+  the centre of the guest lies inside the convex hull of the host's atoms
+  (negative: outside). A guest in a cavity is inside; one on the outer wall
+  or on the rim is outside. The depth is good to about 0.3 Å.
+
+The search does not move the guest from one site to another very often, so
+start one calculation with the guest inside and one with it outside, and
+compare them.
+
 The number of cores is the processor count chosen in the Launcher. A search
 takes from seconds for a small molecule with GFN-FF to hours for a large one.
 

@@ -102,6 +102,11 @@ Energy		HOMO-LUMO Gap			HLGAP		NA		PropValue	Derived
 # CREST conformer energies relative to the lowest, kcal/mol (class NA: stored
 # as kcal/mol, not rescaled); meaningful within one method only.
 Energy		Relative Conformer Energy		CONFREL		NA		PropTSVector<Geometry Step>
+# CREST host and guest: each conformer against the host and the guest relaxed
+# apart (kcal/mol, not rescaled), and how deep the guest's centre lies inside
+# the convex hull of the host's atoms (Angstrom, negative: outside).
+Energy		Host-guest interaction energy (kcal/mol, parts relaxed)	HGEINT		NA		PropTSVector<Geometry Step>
+Geometry	Guest depth inside the host (A, negative: outside)	HGDEPTH		NA		PropTSVector<Geometry Step>
 # Docking poses: one GEOMTRACE frame and one score per pose (kcal/mol), ranked by
 # the score within one run; another docking code gives its score its own key.
 Energy		Interaction energy (kcal/mol, monomers not relaxed)			POSESCORE	NA		PropTSVector<Geometry Step>

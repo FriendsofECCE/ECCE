@@ -1550,7 +1550,7 @@ def main(argv):
     if code == 'CREST':
         inside = False
         for i, line in enumerate(lines):
-            if re.search(r'^\s*\$solvent\b', line, re.I | re.ASCII):
+            if re.search(r'^\s*\$(solvent|hostguest)\b', line, re.I | re.ASCII):
                 inside = True
             if inside:
                 solventLine[i] = 1
