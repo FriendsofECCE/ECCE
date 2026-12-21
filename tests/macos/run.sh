@@ -180,6 +180,31 @@ quit
 SCRIPT
 ECCE_MACHREG_SCRIPT="$OUT/machreg.script" run_app machregister-hook 30 "$STAGE/bin/ecce-machregister"
 
+# Help > Report a Problem... through the Organizer's hook (#1100: on an
+# Apple-silicon Mac it left an empty ecce-bug-<date> folder and no zip).
+# Reported, not failed on, until it has been seen to pass on arm64.
+printf 'reportproblem\n' > "$OUT/reportproblem.cmds"
+say "== report-problem: ecce-organizer with the reportproblem hook"
+ECCE_TEST_ORGANIZER="$OUT/reportproblem.cmds" "$STAGE/bin/ecce-organizer" \
+  > "$OUT/logs/report-problem.log" 2>&1 < /dev/null &
+rp=$!
+for i in $(seq 1 180); do
+  grep -q "ECCE_TEST_ORGANIZER: reportproblem:" "$OUT/logs/report-problem.log" && break
+  kill -0 $rp 2>/dev/null || break
+  sleep 1
+done
+if kill -0 $rp 2>/dev/null; then rpstate="alive after ${i} s"; else wait $rp; rpstate="exited rc=$?"; fi
+say "   organizer $rpstate: $(grep "ECCE_TEST_ORGANIZER: reportproblem:" "$OUT/logs/report-problem.log" || echo 'no reportproblem answer')"
+for d in "$HOME" "$ECCE_REALUSERHOME"; do
+  for f in "$d"/ecce-bug-*; do
+    [ -e "$f" ] || continue
+    if [ -d "$f" ]; then say "   folder $f: $(ls "$f" | tr '\n' ' ')"
+    else say "   zip $f: $(unzip -l "$f" 2>/dev/null | awk 'NR>3 && $4 {print $4}' | tr '\n' ' ')"; cp "$f" "$OUT/logs/"; fi
+  done
+done
+kill $rp 2>/dev/null; sleep 2; kill -9 $rp 2>/dev/null
+kill_ecce
+
 # Crash reports written during the run.
 sleep 5
 ls "$DIAG" 2>/dev/null | sort | comm -13 "$BEFORE" - | grep -i -e ecce -e nwchem > "$OUT/.new"
