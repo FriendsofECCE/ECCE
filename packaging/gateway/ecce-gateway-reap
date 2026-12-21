@@ -99,15 +99,14 @@ apps_for_state() {
     ecce_session_leases | head -n1
   fi
   ecce_use_proc || return 0
-  for pid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
-    [ -O "/proc/$pid" ] || continue
-    exe="$(readlink "/proc/$pid/exe" 2>/dev/null)" || continue
+  while read -r pid exe; do
+    [ -n "$exe" ] || continue
     ecce_is_ecce_exe "$exe" || continue
     [ -r "/proc/$pid/environ" ] || continue
     home="$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null |
             sed -n 's/^ECCE_REALUSERHOME=//p' | head -n1)"
     if [ "${home:-$HOME}" = "$ECCE_REALUSERHOME" ]; then echo "$pid"; fi
-  done
+  done < <(ecce_own_exes)
 }
 
 # Wait for a pid to actually go away, escalating if it will not.
