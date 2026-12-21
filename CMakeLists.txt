@@ -3708,6 +3708,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/crest_mlp_bytes_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
 
+  # CREST host and guest: HGEINT/HGDEPTH from a frame, ai.crest's $hostguest block.
+  add_test(NAME parsers_crest_hostguest
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/crest_hostguest_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers)
+  set_tests_properties(parsers_crest_hostguest PROPERTIES
+                       ENVIRONMENT "ECCE_DOCKSPLIT=$<TARGET_FILE:ecce-docksplit>")
+
   add_test(NAME parsers_mopac_a_bytes
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/mopac_a_bytes_test.py

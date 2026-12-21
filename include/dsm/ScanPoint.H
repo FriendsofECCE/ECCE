@@ -35,6 +35,11 @@ namespace ScanPoint {
   /// Relative energy or score (kcal/mol) of the member of rank `rank`, 0 if none.
   double conformerEnergy(PropertyTask *calc, int rank);
 
+  /// Another per-member value (one per GEOMTRACE frame, such as CREST's
+  /// HGEINT) of the member of rank `rank`; false if the calculation has none.
+  bool ensembleValue(PropertyTask *calc, const char *key, int rank,
+                     double& value);
+
   /// One coordination pattern of a CREST ensemble: its label (the key of
   /// ecce-contacts, e.g. "Na: 6×O(H2O)"), the number of conformers that have
   /// it and its lowest-energy member as a rank (1 = lowest) with that

@@ -1,6 +1,7 @@
 #ifndef ENSEMBLEPROPERTYPANEL_H_
 #define ENSEMBLEPROPERTYPANEL_H_
 
+#include <cmath>
 #include <string>
 #include <vector>
 #include <map>
@@ -146,7 +147,9 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     virtual void receiveFocus();
     virtual void loseFocus();
 
-    struct Member { int rank; double de; double pop; std::string pattern; };
+    // eint/depth: CREST host and guest (HGEINT, HGDEPTH); NaN without.
+    struct Member { int rank; double de; double pop; std::string pattern;
+                    double eint = NAN, depth = NAN; };
 
     std::vector<int> ligandAtoms();
     Fragment *newCalcFragment(int rank, Plan& plan);
@@ -205,6 +208,7 @@ class EnsemblePropertyPanel : public GeomTracePropertyPanel
     bool p_multiChain = false;
     std::map<int, ResidueContacts::Result> p_contacts;
     int p_rmsdCol = -1, p_contactCol = -1;   // -1: not a docking table
+    int p_hostGuestCol = -1;                 // -1: no host and guest
     static int s_contactWidth;               // the user's Contacts width, this session
     wxBoxSizer *p_refNoteBox = nullptr;
     std::vector<wxStaticText*> p_refLines;   // one labelled line each (#1417)
