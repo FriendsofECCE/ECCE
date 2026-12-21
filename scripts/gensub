@@ -2009,16 +2009,17 @@ prepStatus=$?
         retval += '    rm -rf hg_$part; mkdir hg_$part\n'
         retval += '    awk -v r="`hgv $part`" -v name=$part \'BEGIN {n=split(r, a, ","); for (i=1;i<=n;i++) {m=split(a[i], b, "-"); hi=(m>1)?b[2]:b[1]; for (j=b[1];j<=hi;j++) {keep[j]=1; c++}}}\n'
         retval += '      NR==1 {print c; next} NR==2 {print name; next} (NR-2) in keep {print}\' crest_best.xyz > hg_$part/start.xyz\n'
+        # Read before the cd: hostguest.txt is in the run directory.
         retval += '    if [ $part = host ]; then q=`hgv hostcharge`; u=`hgv hostuhf`; else q=`hgv guestcharge`; u=0; fi\n'
-        retval += '    (cd hg_$part && "$xtb" start.xyz `hgv opt` --opt --chrg $q --uhf $u `hgv solvent` > opt.out 2>&1)\n'
+        retval += '    hgopt=`hgv opt`; hgsp=`hgv sp`; hgsolv=`hgv solvent`\n'
+        retval += '    (cd hg_$part && "$xtb" start.xyz $hgopt --opt --chrg $q --uhf $u $hgsolv > opt.out 2>&1)\n'
         retval += '    efile=hg_$part/opt.out\n'
-        retval += '    if [ -n "`hgv sp`" ] && [ -s hg_$part/xtbopt.xyz ]; then\n'
-        retval += '      (cd hg_$part && "$xtb" xtbopt.xyz `hgv sp` --sp --chrg $q --uhf $u `hgv solvent` > sp.out 2>&1); efile=hg_$part/sp.out\n'
+        retval += '    if [ -n "$hgsp" ] && [ -s hg_$part/xtbopt.xyz ]; then\n'
+        retval += '      (cd hg_$part && "$xtb" xtbopt.xyz $hgsp --sp --chrg $q --uhf $u $hgsolv > sp.out 2>&1); efile=hg_$part/sp.out\n'
         retval += '    fi\n'
         retval += "    e=`awk '/TOTAL ENERGY/ {e=$4} END {print e}' $efile 2>/dev/null`\n"
         retval += '    echo "$part `hgv $part` ${e:-none}" >> hostguest.res\n'
         retval += '  done\n'
-        retval += self.t('  { echo ECCE-CREST-HOSTGUEST; cat hostguest.res; echo ECCE-CREST-ENDHOSTGUEST; } >> @outFile@\n')
         retval += 'fi\n'
         retval += self.t('\n@CC@ - Append the ensemble for the parser.\n')
         # Which file holds the result depends on the run type.  The QCG names are
@@ -2040,7 +2041,8 @@ prepStatus=$?
         retval += 'esac\n'
         retval += 'if [ -n "$crestEns" ] && [ -s "$crestEns" ]; then\n'
         retval += '  hgres=; if [ -s hostguest.res ]; then hgres=`tr "\\n" " " < hostguest.res`; fi\n'
-        retval += "  awk -v hg=\"$hgres\" 'NF==0 {next}\n"
+        retval += "  awk -v hg=\"$hgres\" 'BEGIN {if (hg != \"\") {print \"ECCE-CREST-HOSTGUEST\"; n=split(hg, w, \" \"); for (i=1; i+2<=n; i+=3) print w[i], w[i+1], w[i+2]; print \"ECCE-CREST-ENDHOSTGUEST\"}}\n"
+        retval += '    NF==0 {next}\n'
         retval += '    left==0 {n=$1; left=n+1; f++; nat[f]=n; e[f]=$0; next}\n'
         retval += '    left==n+1 {en[f]=$1; left--; next}\n'
         retval += '    {a[f]=a[f] $0 "\\n"; left--}\n'
