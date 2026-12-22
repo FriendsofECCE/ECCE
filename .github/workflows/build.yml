@@ -74,6 +74,11 @@ on:
         type: boolean
         required: false
         default: false
+      own_runtime:
+        description: "Windows: wxWidgets inside our own eccewx.dll (#933)"
+        type: boolean
+        required: false
+        default: false
 
 # One run per branch.  Without this every push starts a full run and none
 # of them cancel the older ones, so a run of quick pushes leaves a dozen
@@ -698,6 +703,7 @@ jobs:
           CCACHE_MAXSIZE: 600M
         run: |
           cmake -G Ninja -B build -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_BUILD_TYPE=Release -DECCE_REQUIRE_LIBSSH=ON \
+            -DECCE_WIN_OWN_RUNTIME=${{ inputs.own_runtime && 'ON' || 'OFF' }} \
             -DECCE_HOME_DIR="$PWD/stage/ecce" -DCMAKE_INSTALL_PREFIX="$PWD/stage/ecce"
 
       - name: Build
@@ -784,6 +790,25 @@ jobs:
           Get-ChildItem "$d\ecce" | Format-Table Name
           # launchjob is a test driver, not part of the package.
           Copy-Item build\launchjob.exe "$d\ecce\bin\"
+
+      # What Smart App Control would still meet (#933): each DLL beside the
+      # programs with its signature, and no wxWidgets DLL among them.
+      - name: DLLs left beside the programs
+        if: ${{ !cancelled() && inputs.own_runtime }}
+        shell: pwsh
+        run: |
+          $bin = "$env:RUNNER_TEMP\unpacked\ecce\bin"
+          $dlls = @(Get-ChildItem "$bin\*.dll" | Sort-Object Length -Descending)
+          if (-not $dlls) { "no DLLs in $bin"; exit 1 }
+          $rows = $dlls | ForEach-Object {
+            $origin = if ($_.Name -eq 'eccewx.dll') { 'ours' } else { 'MSYS2' }
+            "| $($_.Name) | $([math]::Round($_.Length / 1MB, 2)) | $origin | $((Get-AuthenticodeSignature $_.FullName).Status) |"
+          }
+          $mb = [math]::Round(($dlls | Measure-Object Length -Sum).Sum / 1MB, 1)
+          @("### DLLs beside the programs: $($dlls.Count), $mb MB", '', '| DLL | MB | from | signature |', '|---|---|---|---|') + $rows |
+            Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          $wx = @($dlls | Where-Object Name -match '^wx(base|msw)')
+          if ($wx -or 'eccewx.dll' -notin $dlls.Name) { "wxWidgets' own DLLs are still there, or eccewx.dll is not"; exit 1 }
 
       - name: ecce-qm in the zip
         shell: pwsh

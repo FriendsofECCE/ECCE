@@ -1,0 +1,25 @@
+// Version data of eccewx.dll: SignPath asks for the same product name and
+// version in every signed file. No manifest here: the programs' own selects
+// common controls 6 and UTF-8 for the whole process.
+#include <winver.h>
+1 VERSIONINFO
+FILEVERSION @ECCE_VERSION_COMMAS@
+PRODUCTVERSION @ECCE_VERSION_COMMAS@
+FILETYPE VFT_DLL
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "wxWidgets @wxWidgets_VERSION_STRING@, built into ECCE"
+      VALUE "FileVersion", "@ECCE_VERSION_RAW@"
+      VALUE "OriginalFilename", "eccewx.dll"
+      VALUE "ProductName", "ECCE"
+      VALUE "ProductVersion", "@ECCE_VERSION_RAW@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

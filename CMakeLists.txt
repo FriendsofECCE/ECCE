@@ -76,6 +76,15 @@ add_compile_options(
 
 find_package(XercesC REQUIRED)
 find_package(OpenGL REQUIRED)
+# Smart App Control blocks wxWidgets' unsigned DLLs, and they are not ours to
+# sign. ON links wx's static archives into one library of this build, eccewx.dll
+# (#933). Exports of one DLL are limited to 65535: wx alone takes about 32000.
+option(ECCE_WIN_OWN_RUNTIME "Windows: wxWidgets inside our own eccewx.dll instead of its DLLs (#933)" OFF)
+if(WIN32 AND ECCE_WIN_OWN_RUNTIME)
+  # MSYS2 ships the static build beside the shared one, with its own wx-config.
+  find_program(wxWidgets_CONFIG_EXECUTABLE NAMES wx-config-static REQUIRED)
+  set(wxWidgets_CONFIG_OPTIONS --static=yes)
+endif()
 find_package(wxWidgets 3.2 REQUIRED COMPONENTS core base gl aui net html)
 include(${wxWidgets_USE_FILE})
 find_package(PkgConfig)
@@ -526,6 +535,48 @@ target_link_libraries(eccemoiv PRIVATE OpenGL::GL OpenGL::GLU)
 # wxWidgets 2.8 -> 3.2 port (in progress). See
 # claude/ecce-modernization-status.md in the project docs for what's done.
 # ------------------------------------------------------------------------
+
+if(WIN32 AND ECCE_WIN_OWN_RUNTIME)
+  set(_wx_whole)
+  set(_wx_rest)
+  set(_wx_hidden liblzma.a)
+  foreach(_item ${wxWidgets_LIBRARIES})
+    if(_item MATCHES "/libwx_[^/]*\\.a$" AND NOT _item MATCHES "\\.dll\\.a$")
+      list(APPEND _wx_whole "${_item}")
+    elseif(_item MATCHES "^-lwx_" OR _item MATCHES "lzma")
+      # Repeats of the above, which ld would resolve to wx's DLLs.
+    else()
+      list(APPEND _wx_rest "${_item}")
+      if(_item MATCHES "^-l(wx.*)$")   # wx's own png, jpeg, tiff, zlib, regex
+        list(APPEND _wx_hidden "lib${CMAKE_MATCH_1}.a")
+      endif()
+    endif()
+  endforeach()
+  list(REMOVE_DUPLICATES _wx_whole)
+  list(LENGTH _wx_whole _n)
+  if(NOT _n EQUAL 6)
+    message(FATAL_ERROR "ECCE_WIN_OWN_RUNTIME: expected 6 static wxWidgets archives, got: ${wxWidgets_LIBRARIES}")
+  endif()
+  find_library(LZMA_STATIC_LIBRARY NAMES liblzma.a REQUIRED)
+
+  enable_language(RC)
+  string(REGEX MATCH "^([0-9]+)\\.([0-9]+)\\.([0-9]+)" _v "${ECCE_VERSION_RAW}")
+  set(ECCE_VERSION_COMMAS "${CMAKE_MATCH_1},${CMAKE_MATCH_2},${CMAKE_MATCH_3},0")
+  configure_file(packaging/windows/eccewx.rc.in eccewx.rc @ONLY)
+  add_library(eccewx SHARED ${CMAKE_BINARY_DIR}/eccewx.rc)
+  set_target_properties(eccewx PROPERTIES PREFIX "" LINKER_LANGUAGE CXX)
+  target_link_libraries(eccewx PRIVATE
+    "$<LINK_LIBRARY:WHOLE_ARCHIVE,${_wx_whole}>" ${_wx_rest} ${LZMA_STATIC_LIBRARY})
+  # The image libraries stay private: ECCE links another libjpeg, whose
+  # functions have the same names and other structures.
+  list(REMOVE_DUPLICATES _wx_hidden)
+  list(JOIN _wx_hidden ":" _wx_hidden)
+  target_link_options(eccewx PRIVATE -s -Wl,--export-all-symbols
+                      "-Wl,--exclude-libs,${_wx_hidden}")
+  install(TARGETS eccewx RUNTIME DESTINATION bin COMPONENT client)
+  # Every program below links the library in place of wx itself.
+  set(wxWidgets_LIBRARIES eccewx)
+endif()
 
 # --- src/inv/wxinv -> libeccewxinv.a (Open Inventor / wxWidgets bridge) ---
 ecce_library(eccewxinv src/inv/wxinv)

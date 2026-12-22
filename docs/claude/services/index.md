@@ -157,3 +157,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A test given a build tree must fail, not skip, when a build product is missing (#1368)](test-given-a-build-tree-fails-not-skips.md) — use `tests/buildtree.py`; skips only on a hand run without `build-cmake`
 - [Help pages are always opened from the client's own install](help-is-served-from-the-clients-own-install.md) — every mode, central server included; no help CGIs, no `ECCE_HELP`
 - [The job monitor and IRC helper run on python3 3.6+ or Perl](the-job-monitor-runs-on-python3-or-perl.md) — both shipped; chosen on the compute host; the parity test is release-critical
+- [Windows: wxWidgets inside our own eccewx.dll (ECCE_WIN_OWN_RUNTIME, trial); what the other DLLs need (#933)](windows-own-runtime-933.md)
