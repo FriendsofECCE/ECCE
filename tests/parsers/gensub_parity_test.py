@@ -85,6 +85,12 @@ DIVERGENCES = (
 )
 
 
+# A stored example names the computer that made it, which is another one after
+# each regeneration.  The generator only looks up CONFIG.<name> and prints the
+# name, so every stored launch is replayed on this machine, which has no CONFIG.
+STORED_HOST = 'examplehost'
+
+
 def encoded(data):
     return base64.b64encode(data).decode('ascii')
 
@@ -235,7 +241,7 @@ def cases(stage='ABC'):
         extra = []
         for key, opt in [('launch_machine','H'),('launch_queue','q'),('launch_nodes','N'),('launch_totalprocs','n'),('launch_threads','K'),('launch_maxmemory','m'),('launch_rundir','r'),('launch_scratchdir','s'),('launch_account','a')]:
             if key in props:
-                extra.append('-'+opt+' '+props[key])
+                extra.append('-'+opt+' '+(STORED_HOST if opt == 'H' else props[key]))
         add('stored-'+str(meta.relative_to(REPO)),code,extra)
         # Also exercise a launch after the Launcher applies its defaults.
         defaults = [line for line in extra if not line.startswith(('-n ', '-N ', '-K ', '-r '))]
@@ -301,7 +307,7 @@ def cases(stage='ABC'):
             continue
         extra=[]
         for key,opt in [('launch_machine','H'),('launch_queue','q'),('launch_nodes','N'),('launch_totalprocs','n'),('launch_threads','K'),('launch_maxmemory','m'),('launch_rundir','r'),('launch_scratchdir','s'),('launch_account','a')]:
-            if key in props: extra.append('-'+opt+' '+props[key])
+            if key in props: extra.append('-'+opt+' '+(STORED_HOST if opt == 'H' else props[key]))
         badd('stored-'+str(meta.relative_to(REPO)),code,extra=extra)
         badd('stored-defaults-'+str(meta.relative_to(REPO)),code,extra=[line for line in extra if not line.startswith(('-n ', '-N ', '-K ', '-r '))])
     print('INPUTS stage B stored launches: %d' % sum(c['name'].startswith('B-stored-data/') for c in result))
@@ -384,7 +390,7 @@ def cases(stage='ABC'):
             continue
         extra=[]
         for key,opt in [('launch_machine','H'),('launch_queue','q'),('launch_nodes','N'),('launch_totalprocs','n'),('launch_threads','K'),('launch_maxmemory','m'),('launch_rundir','r'),('launch_scratchdir','s'),('launch_account','a')]:
-            if key in props: extra.append('-'+opt+' '+props[key])
+            if key in props: extra.append('-'+opt+' '+(STORED_HOST if opt == 'H' else props[key]))
         cadd('stored-'+str(meta.relative_to(REPO)),code,extra=extra)
         cadd('stored-defaults-'+str(meta.relative_to(REPO)),code,extra=[line for line in extra if not line.startswith(('-n ', '-N ', '-K ', '-r '))])
     print('INPUTS stage C stored launches: %d' % sum(c['name'].startswith('C-stored-data/') for c in result))
