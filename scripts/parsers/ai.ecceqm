@@ -17,7 +17,7 @@
 #       (Opt-TS: saddle-point search from the editor's structure, then
 #       frequencies) runtypes; RunType() maps them to the engine's
 #       "runtype" keyword and refuses the others. The basis set is always
-#       written out in full by std2ECCEQM (wrECCEQMGBS.pm), so the engine
+#       written out in full by std2ECCEQM (wrECCEQMGBS.py), so the engine
 #       never needs a library.
 #
 #       ECCEQM_EXTRA in the environment appends its text to the input; it is

@@ -64,7 +64,7 @@
 
 
 <!-- UNREACHABLE: ORCA is spherical only and has no cartesian basis
-     keyword at all (wrORCAGBS.pm ignores $coordinants for the same
+     keyword at all (wrORCAGBS.py ignores $coordinants for the same
      reason).  Left as found rather than guessed at.  If ORCA ever
      gains one, verify it against a real printout the way the spherical
      block below was, rather than copying another code's. -->

@@ -22,7 +22,7 @@ next bundled code:
   `gensub`'s `ecceqm()` runs `$ECCE_HOME/bin/ecce-qm` unless `ECCE_ECCEQM` or
   an `ecce-qm:` line in CONFIG names another. It runs on the machine ECCE
   runs on, in local-data mode and server mode alike.
-* **The basis is always written out** (`wrECCEQMGBS.pm`, a `basis_data` block),
+* **The basis is always written out** (`wrECCEQMGBS.py`, a `basis_data` block),
   so the engine needs no library at run time and a basis edited in ECCE is
   honoured. Elements that need a core potential are refused by the writer and
   by the engine (`.POT` file next to the `.BAS`).

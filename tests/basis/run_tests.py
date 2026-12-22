@@ -257,7 +257,7 @@ def fortran_d_notation():
     EDSIGaussianBasisSetLibrary.C reads these values with strtod(), which
     stops at the "D" and returns the mantissa alone: 0.30612488044D-01 is
     read as 0.30612488044, ten times too large. Perl's numeric conversion,
-    used by rdStandardGBS.pm and the wr*GBS.pm writers, does the same.
+    used by rdStandardGBS.py and the wr*GBS.py writers, does the same.
 
     11 files and 24045 values were affected when this was found -- among
     them STO-6G, WTBS and the cc-pV*Z files behind cc-pCVDZ and the

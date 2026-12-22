@@ -134,7 +134,11 @@ def writeCalcFiles(work, name, mol, mult):
 
 def generateDeck(work, name):
     with open(os.path.join(work, name + ".gbs")) as gbs:
-        r = subprocess.run([tree + "/python/python.exe", PARSERS + "/std2ECCEQM"], stdin=gbs, env=env,
+        # The tree's interpreter, else the one on PATH, as TGBSConfig.C picks it.
+        python = tree + "/python/python.exe"
+        if not os.path.exists(python):
+            python = "python.exe"
+        r = subprocess.run([python, PARSERS + "/std2ECCEQM"], stdin=gbs, env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     text = r.stdout.decode("utf-8", "replace")
     with open(os.path.join(work, name + ".basis"), "w", newline="\n") as h:

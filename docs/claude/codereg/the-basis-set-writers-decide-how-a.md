@@ -3,14 +3,14 @@ type: pitfall
 title: "The basis-set writers decide *how* a basis reaches the deck, and every bug in them is silent"
 area: codereg
 section: "Pitfalls found more than once (check for siblings)"
-paths: ["tests/basis", "tests/basisload/nwchem_library_check.py", "wr<Code>GBS.pm", "wrORCAGBS.pm"]
+paths: ["tests/basis", "tests/basisload/nwchem_library_check.py", "wr<Code>GBS.py", "wrORCAGBS.py"]
 issues: []
 ---
 **The basis-set writers decide *how* a basis reaches the deck, and every
 bug in them is silent.** `TGBSConfig::dump()` always writes a
 `NumericalBasis` section (explicit exponents and coefficients) and
 *additionally* a `NameBasis` section when the basis can be named; each
-code's `wr<Code>GBS.pm` then chooses. Things that are easy to get wrong:
+code's `wr<Code>GBS.py` then chooses. Things that are easy to get wrong:
 - **Gaussian's writer printed ECCE's own name, not the translated
   one**, so `%NameToBasis` was consulted only as a yes/no test and its
   value discarded. That works wherever the spellings coincide and
@@ -39,7 +39,7 @@ code's `wr<Code>GBS.pm` then chooses. Things that are easy to get wrong:
   NWChem drops near-dependent vectors and its energy can differ from the
   named form by up to 7e-4 Eh (QZ) until `lindep:tol` is tightened.
 - **ORCA is spherical-only.** It has no cartesian basis keyword at
-  all, so `wrORCAGBS.pm` ignoring `$coordinants` is correct, not a bug.
+  all, so `wrORCAGBS.py` ignoring `$coordinants` is correct, not a bug.
   Gaussian's writer passes it and `ai.gauss16` emits `5D 7F`/`6D 10F`.
 - Perl randomises hash iteration per process, so these writers emitted
   **elements in a different order every run** until the keys were

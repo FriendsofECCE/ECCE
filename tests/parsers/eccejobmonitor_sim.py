@@ -314,7 +314,7 @@ class ReplayResult(object):
         return [b for b in self.blocks if b.entry is entry and b.delivered]
 
 
-def replay(desc, output_path, record_ambiguity=True):
+def replay(desc, output_path, record_ambiguity=True, errors='replace'):
     """Mirror the ``JobOutputGet`` line loop (eccejobmonitor 2786-2905) and
     the ``MsgSendBlock*`` Frequency buffering (3428-3512).
 
@@ -348,7 +348,8 @@ def replay(desc, output_path, record_ambiguity=True):
     counts = {}       # %gPdCount: parse type -> instances begun
     buffered = {}     # %gMsgBlockBuf: parse type -> the one buffered block
 
-    with open(output_path, encoding='utf-8', errors='replace') as fh:
+    #  errors='surrogateescape' keeps a stray byte for run_parser to hand on.
+    with open(output_path, encoding='utf-8', errors=errors) as fh:
         lines = fh.readlines()
     result.nlines = len(lines)
 
@@ -511,9 +512,10 @@ def run_parser(script_dir, entry, block, parse_args=DEFAULT_PARSE_ARGS,
         cwd = tempfile.mkdtemp(prefix='ecce-parsertest-')
         atexit.register(shutil.rmtree, cwd, True)
     # Bytes in and out: text=True would write CRLF to the script on Windows.
-    proc = subprocess.run(argv, input=block.text.encode('utf-8'), capture_output=True,
-                          timeout=timeout, cwd=cwd, env=env)
-    return (proc.stdout.decode('utf-8', 'replace').replace('\r\n', '\n'),
+    proc = subprocess.run(argv, input=block.text.encode('utf-8', 'surrogateescape'),
+                          capture_output=True, timeout=timeout, cwd=cwd, env=env)
+    # A stray byte shows as \\xff, so a golden tells it from U+FFFD (#1331).
+    return (proc.stdout.decode('utf-8', 'backslashreplace').replace('\r\n', '\n'),
             proc.stderr.decode('utf-8', 'replace').replace('\r\n', '\n'),
             proc.returncode)
 
