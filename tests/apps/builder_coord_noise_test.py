@@ -68,7 +68,7 @@ def main():
     import xdisplay
 
     s = harness.Session(build, "coordnoise", {}, local=True, keep=args.keep)
-    for exe in bo.GUI + ("autosym", "cleansym"):
+    for exe in bo.GUI + ("autosym", "cleansym", "cleansym_cpp"):
         harness.link(os.path.join(build, exe), os.path.join(s.home, "bin", exe))
     wrappers = os.path.join(s.state, "wrappers")
     shutil.rmtree(wrappers, ignore_errors=True)

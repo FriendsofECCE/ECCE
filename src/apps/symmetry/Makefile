@@ -42,7 +42,7 @@ cleansym : $(OBJ_PATH)/cleansym.o $(OBJ_PATH)/sym_avg.o $(OBJ_PATH)/spnames.o $(
     $(OBJ_PATH)/deter3.o $(OBJ_PATH)/dctr.o $(OBJ_PATH)/gensym.o\
     $(OBJ_PATH)/errquit.o -o $(BIN_PATH)/$@
 
-# Parallel C++ implementation used when ECCE_CXX_SYMMETRY=1.
+# C++ ports; SymmetryOps.C chooses between them and the Fortran.
 cleansym_cpp : $(OBJ_PATH)/cleansym_cpp.o $(OBJ_PATH)/sym_avg_cpp.o $(OBJ_PATH)/spnames_cpp.o $(OBJ_PATH)/spgen_cpp.o $(OBJ_PATH)/gensym_cpp.o $(OBJ_PATH)/deter3_cpp.o $(OBJ_PATH)/errquit_cpp.o
 	$(CXX) $(LDFLAGS) $^ -o $(BIN_PATH)/$@
 

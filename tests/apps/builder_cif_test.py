@@ -40,7 +40,7 @@ def main():
     import xdisplay
 
     s = harness.Session(build, "cif", {}, local=True, keep=args.keep)
-    for exe in bo.GUI + ("autosym", "cleansym", "genmollat"):
+    for exe in bo.GUI + ("autosym", "cleansym", "cleansym_cpp", "genmollat", "genmollat_cpp"):
         if os.path.exists(os.path.join(build, exe)):
             harness.link(os.path.join(build, exe), os.path.join(s.home, "bin", exe))
     wrappers = os.path.join(s.state, "wrappers")

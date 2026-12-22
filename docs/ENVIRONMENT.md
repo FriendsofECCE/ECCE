@@ -144,6 +144,7 @@ started `ecce`; use the variables that take a file where there is one.
 | `ECCE_AI_DEBUG` | Input generators (`ai.<code>` in `scripts/parsers`) print one line per template tag on stderr saying what it resolved. | `1`. |
 | `ECCE_DEBUG_GEOMTRACE` | Print every geometry-trace step and each Open Inventor render callback (issue #99). | Set to enable. |
 | `ECCE_DEBUG_ATOM_COLOR` | Print every colour handed to the scene. | Set to enable. |
+| `ECCE_CXX_SYMMETRY` | Which symmetry helper programs run. By default Clean and the lattice generation use the C++ versions, the rest the Fortran ones. `1` with Find then Clean distorts molecules: for testing only. | `0` (all Fortran), `1` (all C++). |
 | `ECCE_DEBUG_MOSYM` | Print where the MO diagram's symmetry labelling gave up. | Set to enable. |
 | `ECCE_DEBUG_MOSYM_LOG` | Write the same, plus the `[MOLOC]` lines, to this file; setting it alone turns the output on. | File path. |
 | `ECCE_DEBUG_HALVES` | Trace the half-molecule analysis used for the MO diagram. | Set to enable. |

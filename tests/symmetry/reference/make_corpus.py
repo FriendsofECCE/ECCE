@@ -224,6 +224,8 @@ def main():
         S.write_case(P("genmollat", "Pmmm.nearplane%g" % off), "genmollat",
                      [("O", off, 0.2, 0.3)], threshold=0.1, group="Pmmm", lattice=cells["orth"],
                      note="atom %g from a mirror plane" % off)
+    S.write_case(P("genmollat", "unknown-group"), "genmollat",
+                 [("C", 0.12, 0.21, 0.33)], 0.1, "ZZ", (5, 6, 7, 90, 90, 90))
     S.write_case(P("genmollat", "P1.two-atoms"), "genmollat",
                  [("Na", 0.0, 0.0, 0.0), ("Cl", 0.5, 0.5, 0.5)], threshold=0.1, group="Fm-3m",
                  lattice=cells["cub"], note="NaCl motif")

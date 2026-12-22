@@ -137,9 +137,7 @@ which stays pointed at the established executable.
 
 The same reference corpus checks the C++ `cleansym` migration. Build both
 implementations, then run the baseline and opt-in C++ cleaner against the same
-reference cases. The runtime switch also opts into `autosym_cpp` in Builder;
-the focused cleaner comparison leaves autosym on its established reference
-binary so the test isolates this migration:
+reference cases:
 
 ```sh
 cmake --build build-cmake --target autosym autosym_cpp cleansym cleansym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp symops symops_cpp
@@ -160,10 +158,12 @@ the full `spgen` molecular coverage without linking the Fortran module/runtime
 into the C++ executable.
 
 At runtime, `SymmetryOps` reads `ECCE_CXX_SYMMETRY` when the application
-starts. Set it to `1` before launching ECCE to select `autosym_cpp`,
-`cleansym_cpp`, `getfrag_cpp`, `genmol_cpp`, and `genmollat_cpp`; otherwise it
-uses the established Fortran executables. `symops_cpp` is also selected by
-the reference-test runner under this variable.
+starts. Unset, Clean and the lattice generation run `cleansym_cpp` and
+`genmollat_cpp`, and the rest the Fortran; `0` selects the Fortran for all and
+`1` the C++ for all, `autosym_cpp` included, which is for testing only because
+its coordinates are not in the frame `cleansym` works in. The reference-test
+runner takes all the ports under `1`; the ctest `symmetry_reference_cxx` runs
+every one but autosym.
 
 The C++ fragment tools share ports of `findfrag.f` and `dosymops.f`, including
 the greedy irreducible-fragment selection, orbit expansion, duplicate removal,

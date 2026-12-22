@@ -3,7 +3,7 @@ type: map
 title: "The Fortran symmetry helpers: how ECCE calls them, and which parts of their output are contract (#422)"
 area: codereg
 paths: ["src/apps/symmetry/", "src/tdat/chemistry/SymmetryOps.C", "src/tdat/chemistry/Fragment.C", "src/tdat/chemistry/MoFragments.C", "tests/symmetry/reference/"]
-issues: [422]
+issues: [422, 1458]
 ---
 **Any port of `autosym`, `cleansym`, `symops`, `genmol`, `getfrag`,
 `genmollat` must keep this interface; `tests/symmetry/reference/run_tests.py
@@ -12,6 +12,21 @@ issues: [422]
 `generate_goldens.py --check-determinism` shows the Fortran is deterministic).
 It lives in `reference/` because `tests/symmetry/run_tests.py` is the MO-diagram
 suite. All programs are separate processes resolved by `Ecce::ecceBinCommand`.
+
+## Which implementation runs (#1458)
+Unset, `ECCE_CXX_SYMMETRY` gives `cleansym_cpp` and `genmollat_cpp`, and the
+Fortran for the rest; `0` is all Fortran, `1` all C++. The switch is only in
+`SymmetryOps.C`: `Fragment.C` (genmol, getfrag) and `MoFragments.C` (symops)
+always run the Fortran. What keeps the other ports from being the default:
+- **autosym_cpp returns the input coordinates**, not the standard frame (223
+  of 234 cases fail; the group names agree). A clean after it averages in the
+  wrong frame: benzene's distances change by 0.9 A.
+- **genmol_cpp orders the generated atoms differently** in 23 groups (C3v,
+  D3h, D2h, ...) for atoms in general positions, which the corpus does not
+  have: `generateOperations` closes the group breadth-first from a reduced
+  generator set, `gensym.f` generator by generator. The symops comparison is
+  order-free, so it does not show.
+- **getfrag_cpp** can keep other atoms near the tolerance (seen in D8h).
 
 ## Calls (stdin and stdout; no file arguments)
 All but `symops` read `N`, the threshold (C `%G`), then atoms, from stdin and
