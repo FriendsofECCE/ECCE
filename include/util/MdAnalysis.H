@@ -5,9 +5,10 @@
 #include <vector>
 
 #include "util/MdTopology.H"
+#include "util/MdTrajectory.H"
 
 /**
- * Analyses of a GROMACS or ECCE-MD trajectory for teaching: the distribution of atomic
+ * Analyses of a GROMACS, ECCE-MD or LAMMPS trajectory for teaching: the distribution of atomic
  * speeds and the mean-square displacement with its diffusion coefficient.
  * No wx; the Builder's panels only draw what these return.
  */
@@ -55,9 +56,11 @@ DiffusionFit fitDiffusion(const std::vector<double>& time,
                           const std::vector<double>& msd, double from, double to);
 
 /** Why D from this fit is not to be trusted, or "": the molecules have moved
-    less than their own size, or the MSD does not grow linearly. */
+    less than the distance to a neighbour (0.3 nm; 1 sigma in reduced units),
+    or the MSD does not grow linearly. */
 std::string diffusionWarning(const std::vector<double>& time,
-                             const std::vector<double>& msd, const DiffusionFit& fit);
+                             const std::vector<double>& msd, const DiffusionFit& fit,
+                             bool reduced = false);
 
 /** Nearest periodic image of d along the box vector rows (rectangular or
     triclinic, lower-triangular as GROMACS stores it). */
@@ -71,19 +74,19 @@ inline double toE5cm2s(double nm2ps) { return nm2ps * 1000.0; }
     probable speed of the lightest atom.  With molecules, the speeds of the
     centres of mass, one curve per molecule type: atoms joined by rigid bonds
     do not follow Maxwell-Boltzmann with their own mass, their molecule does. */
-bool speedDistribution(const std::string& trr, const MdTopology& top,
+bool speedDistribution(const MdSource& trr, const MdTopology& top,
                        double refT, int nbins, std::vector<SpeedCurve>& out,
                        std::string& error, bool molecules = false);
 
 /** Temperature (K) of the motion of the molecules' centres of mass, averaged
     over the frames: the reference of a run at constant energy.  0 on error. */
-double translationTemperature(const std::string& traj, const MdTopology& top,
+double translationTemperature(const MdSource& traj, const MdTopology& top,
                               std::string& error);
 
 /** MSD of molecule centres of mass, unwrapped through the periodic box,
     averaged over time origins; at most maxLags lag times, spaced evenly in
     log time.  Molecules are made whole around their first atom. */
-bool displacement(const std::string& traj, const MdTopology& top,
+bool displacement(const MdSource& traj, const MdTopology& top,
                   int maxLags, std::vector<MsdCurve>& out, std::string& error);
 
 /// The records of the parse file (one string without blanks per record),

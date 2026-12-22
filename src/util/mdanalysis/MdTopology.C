@@ -251,7 +251,9 @@ std::string elementForMass(double m)
   static const struct { const char *sym; double mass; } kElements[] = {
     {"H", 1.008}, {"He", 4.0026}, {"Li", 6.94}, {"C", 12.011}, {"N", 14.007},
     {"O", 15.9994}, {"F", 18.998}, {"Ne", 20.18}, {"Na", 22.99}, {"Mg", 24.305},
+    {"Al", 26.9815}, {"Si", 28.0855}, {"P", 30.974},
     {"S", 32.06}, {"Cl", 35.45}, {"Ar", 39.948}, {"K", 39.098}, {"Ca", 40.078},
+    {"Ti", 47.867}, {"Fe", 55.845}, {"Zn", 65.38},
     {"Kr", 83.798}, {"Xe", 131.293}};
   for (const auto& e : kElements)
     if (std::fabs(e.mass - m) < 0.02 * (m > 5 ? 1 : 0.1)) return e.sym;

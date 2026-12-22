@@ -42,12 +42,12 @@ bool readMdGroups(const std::string& path, MdGroups& groups, std::string& error)
 /** g(r) and cn(r) as gmx rdf gives them (atoms of one molecule count too).
     rmax 0 is half the shortest edge.  Over about 2e10 pairs only every n-th
     frame is used (stride). */
-bool radialDistribution(const std::string& traj, const MdGroups& groups, double bin,
+bool radialDistribution(const MdSource& traj, const MdGroups& groups, double bin,
                         double rmax, double from, double to, RdfResult& out,
                         std::string& error);
 
 /** Density along axis 0, 1 or 2 of a rectangular box, atoms folded into it. */
-bool densityProfile(const std::string& traj, const MdGroups& groups, int axis,
+bool densityProfile(const MdSource& traj, const MdGroups& groups, int axis,
                     int slices, double from, double to, ProfileResult& out,
                     std::string& error);
 

@@ -11,13 +11,13 @@ namespace {
 const double kPi = 3.14159265358979323846;
 const double kPairs = 2e10;
 
-bool usable(const MdFrame& fr, const std::string& traj, int natoms, std::string& error)
+bool usable(const MdFrame& fr, const MdSource& traj, int natoms, std::string& error)
 {
-  if (fr.x.empty()) error = traj + " has no positions";
+  if (fr.x.empty()) error = traj.path + " has no positions";
   else if (fr.natoms != natoms)
     error = "the topology has a different number of atoms than the trajectory";
   else if (fr.box[0][0] <= 0 || fr.box[1][1] <= 0 || fr.box[2][2] <= 0)
-    error = "a density needs a periodic box, which " + traj + " does not have";
+    error = "a density needs a periodic box, which " + traj.path + " does not have";
   return error.empty();
 }
 
@@ -29,6 +29,15 @@ double volume(const MdFrame& fr)  // the box is lower triangular
 double halfEdge(const MdFrame& fr)
 {
   return 0.5 * std::min(fr.box[0][0], std::min(fr.box[1][1], fr.box[2][2]));
+}
+
+//  Distance between the two faces that the axis' box vector joins.
+double height(const MdFrame& fr, int axis)
+{
+  const float *a = fr.box[(axis + 1) % 3], *b = fr.box[(axis + 2) % 3];
+  const double n[3] = {(double)a[1] * b[2] - a[2] * b[1], (double)a[2] * b[0] - a[0] * b[2],
+                       (double)a[0] * b[1] - a[1] * b[0]};
+  return volume(fr) / std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
 }
 
 bool inWindow(double t, double from, double to) { return t >= from - 1e-6 && t <= to + 1e-6; }
@@ -58,7 +67,7 @@ bool readMdGroups(const std::string& path, MdGroups& g, std::string& error)
   return true;
 }
 
-bool radialDistribution(const std::string& traj, const MdGroups& groups, double bin,
+bool radialDistribution(const MdSource& traj, const MdGroups& groups, double bin,
                         double rmax, double from, double to, RdfResult& out,
                         std::string& error)
 {
@@ -77,7 +86,7 @@ bool radialDistribution(const std::string& traj, const MdGroups& groups, double 
     total++;
   }
   if (!error.empty()) return false;
-  if (!total) { error = traj + " has no frames in this time"; return false; }
+  if (!total) { error = traj.path + " has no frames in this time"; return false; }
   out.stride = (int)std::max(1.0, std::ceil(pairs * total / kPairs));
   out.rmax = rmax > 0 ? std::min(rmax, half) : half;
 
@@ -125,7 +134,7 @@ bool radialDistribution(const std::string& traj, const MdGroups& groups, double 
   return true;
 }
 
-bool densityProfile(const std::string& traj, const MdGroups& groups, int axis,
+bool densityProfile(const MdSource& traj, const MdGroups& groups, int axis,
                     int slices, double from, double to, ProfileResult& out,
                     std::string& error)
 {
@@ -138,9 +147,16 @@ bool densityProfile(const std::string& traj, const MdGroups& groups, int axis,
   while (rd.next(fr, error)) {
     if (!inWindow(fr.time, from, to)) continue;
     if (!usable(fr, traj, groups.natoms, error)) return false;
-    const double L = fr.box[axis][axis], V = volume(fr);
+    const double L = height(fr, axis), V = volume(fr);
     for (size_t n = 0; n < groups.sel.size(); n++) {
-      double s = fr.x[3 * groups.sel[n] + axis] / L;
+      //  The fraction along the box vector: a Cartesian coordinate of a tilted
+      //  box depends on which periodic image of the atom is stored.
+      double r[3], s = 0;
+      for (int k = 0; k < 3; k++) r[k] = fr.x[3 * groups.sel[n] + k] - fr.origin[k];
+      for (int m = 2; m >= axis; m--) {
+        s = r[m] / fr.box[m][m];
+        for (int k = 0; k < m; k++) r[k] -= s * fr.box[m][k];
+      }
       s -= std::floor(s);
       const int k = std::min(slices - 1, (int)(s * slices));
       out.density[k] += (n < groups.weight.size() ? groups.weight[n] : 1) * slices / V;
@@ -151,7 +167,7 @@ bool densityProfile(const std::string& traj, const MdGroups& groups, int axis,
     out.to = fr.time;
   }
   if (!error.empty()) return false;
-  if (!out.frames) { error = traj + " has no frames in this time"; return false; }
+  if (!out.frames) { error = traj.path + " has no frames in this time"; return false; }
   for (double& d : out.density) d /= out.frames;
   out.length /= out.frames;
   out.boxVolume /= out.frames;

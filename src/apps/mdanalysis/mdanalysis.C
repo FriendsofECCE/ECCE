@@ -1,5 +1,6 @@
 // Speed distributions and mean-square displacements of a GROMACS run, from
-// its topology and .trr/.xtc, or of an ecce-md run, from its input and .gro.  Writes the ecce-parse-md.txt the job parser
+// its topology and .trr/.xtc, of an ecce-md run, from its input and .gro, or of a
+// run its code describes (MdSystem.H), such as LAMMPS'.  Writes the ecce-parse-md.txt the job parser
 // turns into the Builder's Speed Distribution and Displacement panels.
 #include <cstdio>
 #include <cstdlib>
@@ -11,9 +12,15 @@
 #include "util/MdHbond.H"
 #include "util/MdRdf.H"
 #include "util/MdRmsf.H"
+#include "util/MdSystem.H"
 #include "util/MdTrajectory.H"
 
 namespace {
+//  The shared functions count speeds in m/s and temperatures in K. This is the
+//  temperature at which k_B T / (1 u) is 1 (nm/ps)^2, so with it reduced numbers
+//  (k_B = 1) go through them, and speeds come out as 1000 times sigma/tau.
+const double kReducedT = 1e6 * 1.66053906660e-27 / 1.380649e-23;
+
 void usage()
 {
   fprintf(stderr,
@@ -24,6 +31,11 @@ void usage()
     "a summary goes to standard output.\n"
     "       mdanalysis --eccemd run.mdin --traj eccemd.gro [--out ecce-parse-md.txt]\n"
     "both, for a run of ecce-md; the speeds are those of whole molecules.\n"
+    "       mdanalysis --system run.mdsystem --traj file [--fit-from ps --fit-to ps]\n"
+    "         [--out ecce-parse-md.txt]\n"
+    "both, for a run described in a file (ecce-mdsystem 1); in reduced units the\n"
+    "results are too, and go to standard output only.  With --rdf and --profile\n"
+    "--system gives the units of the trajectory.\n"
     "       mdanalysis --rdf groups.txt --traj file [--bin nm] [--rmax nm]\n"
     "       mdanalysis --profile groups.txt --traj file [--axis x|y|z] [--slices N]\n"
     "         [--from ps] [--to ps]\n"
@@ -68,7 +80,7 @@ int fail(const std::string& why)
   return 1;
 }
 
-int runRdf(const std::string& list, const std::string& traj, double bin, double rmax,
+int runRdf(const std::string& list, const MdSource& traj, double bin, double rmax,
            double from, double to)
 {
   MdGroups g;
@@ -81,7 +93,7 @@ int runRdf(const std::string& list, const std::string& traj, double bin, double 
   return 0;
 }
 
-int runProfile(const std::string& list, const std::string& traj, int axis, int slices,
+int runProfile(const std::string& list, const MdSource& traj, int axis, int slices,
                double from, double to)
 {
   MdGroups g;
@@ -114,7 +126,7 @@ int runRmsf(const std::string& list, const std::string& ref, const std::string& 
 int main(int argc, char **argv)
 {
   std::string topPath, mdp, vel, traj, outPath, err;
-  std::string rmsfList, ref, hbondList, eccemd, rdfList, profileList, axis = "z";
+  std::string rmsfList, ref, hbondList, eccemd, system, rdfList, profileList, axis = "z";
   double bin = 0.002, rmax = 0;
   int slices = 50;
   HbondOptions hb;
@@ -135,6 +147,7 @@ int main(int argc, char **argv)
     else if (a == "--rmsf" && more) rmsfList = argv[++i];
     else if (a == "--hbonds" && more) hbondList = argv[++i];
     else if (a == "--eccemd" && more) eccemd = argv[++i];
+    else if (a == "--system" && more) system = argv[++i];
     else if (a == "--rdf" && more) rdfList = argv[++i];
     else if (a == "--profile" && more) profileList = argv[++i];
     else if (a == "--bin" && more) bin = atof(argv[++i]);
@@ -160,28 +173,39 @@ int main(int argc, char **argv)
     hb.to = to;
     return runHbonds(hbondList, traj, hb);
   }
+  MdSystem sys;
+  const bool described = !system.empty();
+  if (described && (traj.empty() || !readMdSystem(system, traj, sys, err)))
+    return traj.empty() ? (usage(), 2) : fail(err);
   if (!rdfList.empty() || !profileList.empty()) {
     if (traj.empty()) { usage(); return 2; }
-    if (!rdfList.empty()) return runRdf(rdfList, traj, bin, rmax, from, to);
-    return runProfile(profileList, traj, axis.empty() ? -1 : axis[0] - 'x', slices, from, to);
+    MdSource source = described ? sys.source : MdSource(traj);
+    source.order.clear();  // the groups number the atoms by id
+    if (!rdfList.empty()) return runRdf(rdfList, source, bin, rmax, from, to);
+    return runProfile(profileList, source, axis.empty() ? -1 : axis[0] - 'x', slices, from, to);
   }
   const bool ecce = !eccemd.empty();
   if (ecce && traj.empty()) { usage(); return 2; }
-  if (!ecce && (topPath.empty() || (vel.empty() && traj.empty()))) { usage(); return 2; }
+  if (!ecce && !described && (topPath.empty() || (vel.empty() && traj.empty()))) { usage(); return 2; }
   MdTopology top;
   bool noSpeeds = false;
-  if (ecce) {
-    double t = 0;
+  const MdSource source = described ? sys.source : MdSource(traj);
+  if (ecce || described) {
+    double t = sys.refT;
     MdTrajectoryReader rd;
     MdFrame one;
-    if (!readEcceMd(eccemd, traj, top, t, err) || !rd.open(traj, err)) return fail(err);
+    if (described) top = sys.top;
+    else if (!readEcceMd(eccemd, traj, top, t, err)) return fail(err);
+    if (!rd.open(source, err)) return fail(err);
     if (rd.next(one, err) && !one.v.empty()) vel = traj;
     else noSpeeds = true;
+    if (sys.reduced) { tref *= kReducedT; t *= kReducedT; }
     if (tref <= 0) tref = t;
     if (tref <= 0 && !noSpeeds) {
-      tref = translationTemperature(traj, top, err);
+      tref = translationTemperature(source, top, err);
       if (!err.empty()) return fail(err);
-      printf("constant energy: Maxwell-Boltzmann at the mean temperature of the run, %.1f K\n", tref);
+      if (sys.reduced) printf("constant energy: Maxwell-Boltzmann at the mean temperature of the run, %.4g (reduced)\n", tref / kReducedT);
+      else printf("constant energy: Maxwell-Boltzmann at the mean temperature of the run, %.1f K\n", tref);
     }
   } else if (!readTopology(topPath, top, err)) { fprintf(stderr, "mdanalysis: %s\n", err.c_str()); return 1; }
   if (tref <= 0 && !mdp.empty()) tref = mdpReferenceTemperature(mdp);
@@ -190,8 +214,14 @@ int main(int argc, char **argv)
   if (!vel.empty()) {
     std::vector<SpeedCurve> sp;
     if (tref <= 0) { fprintf(stderr, "mdanalysis: no reference temperature (--mdp or --tref)\n"); return 1; }
-    if (!speedDistribution(vel, top, tref, 100, sp, err, ecce)) { fprintf(stderr, "mdanalysis: %s\n", err.c_str()); return 1; }
+    if (!speedDistribution(described ? source : MdSource(vel), top, tref, 100, sp, err, ecce)) { fprintf(stderr, "mdanalysis: %s\n", err.c_str()); return 1; }
     for (const SpeedCurve& c : sp) {
+      if (sys.reduced) {
+        printf("speeds %-4s mass %.4g, T_ref %.4g: most probable %.4f, mean %.4f (MB %.4f), rms %.4f (MB %.4f) sigma/tau (reduced)\n",
+               c.label.c_str(), c.mass, c.refT / kReducedT, mbMostProbable(c.mass, c.refT) / 1000, c.mean / 1000,
+               mbMean(c.mass, c.refT) / 1000, c.rms / 1000, mbRms(c.mass, c.refT) / 1000);
+        continue;
+      }
       printf("speeds %-4s mass %.4f u, T_ref %.1f K: most probable %.1f, mean %.1f (MB %.1f), rms %.1f (MB %.1f) m/s\n",
              c.label.c_str(), c.mass, c.refT, mbMostProbable(c.mass, c.refT), c.mean,
              mbMean(c.mass, c.refT), c.rms, mbRms(c.mass, c.refT));
@@ -203,20 +233,27 @@ int main(int argc, char **argv)
     out += "ECCE-MDSPEED none\n";
   }
   std::vector<MsdCurve> ms;
-  if (!traj.empty() && !displacement(traj, top, lags, ms, err)) {
+  if (!traj.empty() && !displacement(source, top, lags, ms, err)) {
     //  The speeds of a short ecce-md run are worth having without the rest.
-    if (!ecce || out.empty()) return fail(err);
+    if ((!ecce && !described) || out.empty()) return fail(err);
     printf("no displacements: %s\n", err.c_str());
   } else if (!traj.empty()) {
     for (const MsdCurve& c : ms) {
       DiffusionFit f = fitDiffusion(c.time, c.msd, fitFrom, fitTo);
       if (!f.ok) continue;
-      printf("msd %-6s %d molecules: D = %.4g x 1e-5 cm2/s (%.4g nm2/ps), fit %.4g-%.4g ps, %d points\n",
+      if (sys.reduced) printf("msd %-6s %d molecules: D = %.4g sigma2/tau (reduced), fit %.4g-%.4g tau, %d points\n",
+             c.label.c_str(), c.molecules, f.D, f.from, f.to, f.points);
+      else printf("msd %-6s %d molecules: D = %.4g x 1e-5 cm2/s (%.4g nm2/ps), fit %.4g-%.4g ps, %d points\n",
              c.label.c_str(), c.molecules, toE5cm2s(f.D), f.D, f.from, f.to, f.points);
-      const std::string warning = diffusionWarning(c.time, c.msd, f);
+      const std::string warning = diffusionWarning(c.time, c.msd, f, sys.reduced);
       if (!warning.empty()) printf("warning, %s: %s\n", c.label.c_str(), warning.c_str());
     }
     for (const std::string& r : encodeMsd(ms)) out += "ECCE-MDMSD " + r + "\n";
+  }
+  if (sys.reduced && !outPath.empty()) {
+    //  The panels label their axes in m/s and nm2: reduced numbers have no place there.
+    printf("%s not written: the run is in reduced units\n", outPath.c_str());
+    return 0;
   }
   if (!outPath.empty()) {
     FILE *f = fopen(outPath.c_str(), "wb");
