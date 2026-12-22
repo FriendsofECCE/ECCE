@@ -26,5 +26,3 @@ gradient as on one thread) on the packaged app.
   `libomp.a` was built for the deployment target.
 * `find_package(OpenMP)` on a Mac with Homebrew finds Homebrew's dylib, whose
   minimum macOS is the build machine's; the static library is looked for first.
-* A workflow step that pipes a check into `tee` needs `set -o pipefail`: the
-  "ecce-qm in the app" step could not fail before.
