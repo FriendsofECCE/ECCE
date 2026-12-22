@@ -100,7 +100,9 @@ def main():
         if scene(binary, display, work, small,
                  "style Ball And Stick\nviewall\natomlook one\nsnap one\nstyle CPK\natomlook onecpk\n"
                  "snap onecpk\nstyle Ball And Stick\nlabels element\natomlook onelab\nsnap onelab\n"
-                 "labels none\nmeasure 1 2\nsnap onemeas\npovray one\npick onepick 1 20 48\n"):
+                 "labels none\nmeasure 1 2\nsnap onemeas\npovray one\n"
+                 #  Filled: in Ball And Stick a bond of another chain covers bead 48.
+                 "style CPK\npick onepick 1 20 48\n"):
             one, cpk = rows(work, "one"), rows(work, "onecpk")
             colours = [r[4] for r in one]
             check(len(one) == 48 and all(len(set(colours[8 * c:8 * c + 8])) == 1 for c in range(6)) and
