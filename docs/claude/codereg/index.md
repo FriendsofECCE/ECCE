@@ -140,6 +140,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 
 - [It checks the SHAPE of a deck and must never check a keyword](it-checks-the-shape-of-a-deck.md)
 - [Gaussian ships `testrt`, its own route-card parser — use it in `tests/verify`, never in the shipped script](gaussian-ships-testrt-its-own-route-card.md)
+- [g16 started without GAUSS_EXEDIR crashes before it reads the deck: tests set it, the job script already does](g16-needs-gauss-exedir-in-tests.md)
 - [Check what is INSIDE a section, not only that it exists](check-what-is-inside-a-section-not.md)
 - [Charge/multiplicity/electron parity is the one "forbidden combination" that needs no knowledge of any code](charge-multiplicity-electron-parity-is-the-one.md)
 - [A hand edit is the case the checker most needs to see and the one it missed](a-hand-edit-is-the-case-the.md)
