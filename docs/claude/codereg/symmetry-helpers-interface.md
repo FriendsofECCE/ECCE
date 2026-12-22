@@ -3,7 +3,7 @@ type: map
 title: "The Fortran symmetry helpers: how ECCE calls them, and which parts of their output are contract (#422)"
 area: codereg
 paths: ["src/apps/symmetry/", "src/tdat/chemistry/SymmetryOps.C", "src/tdat/chemistry/Fragment.C", "src/tdat/chemistry/MoFragments.C", "tests/symmetry/reference/"]
-issues: [422, 1458]
+issues: [422, 1458, 1475]
 ---
 **Any port of `autosym`, `cleansym`, `symops`, `genmol`, `getfrag`,
 `genmollat` must keep this interface; `tests/symmetry/reference/run_tests.py
@@ -27,13 +27,18 @@ so a library routine gives another, equivalent frame, and for a molecule lying
 exactly on the axes the choice can hang on the last bit: with fused
 multiply-add 12 of the 234 reference cases came back in another frame. Both
 versions are therefore built with `-ffp-contract=off`; keep it.
-Two faults of the Fortran:
+Two faults of the Fortran, the only deliberate differences:
 - three equal moments and no axes found: it answers C1 and returns two atoms
-  moved outwards by 1 %. The C++ returns the molecule unchanged, the one
-  deliberate difference.
-- a cubic molecule can get wrong twofold axes (often as T or TH), because the
-  first two that pass are taken and elements are ignored; Clean then moves
-  atoms by up to 1 A. The C++ does the same.
+  moved outwards by 1 %. The C++ returns the molecule unchanged.
+- a group whose operations do not map the molecule onto itself, most often a
+  cubic molecule with wrong twofold axes (as T, TH or even its true group),
+  because the first two axes that pass are taken and elements are ignored;
+  Clean then moved atoms by up to 1 A. The C++ checks its answer with the
+  operations of `gensym` (`checkedGroup`, 3 x threshold) and only then searches
+  again (#1475). Right answers must stay the Fortran's, frame included.
+
+`cleansym_cpp` exits 4, writing nothing, when an atom would move by more than
+10 thresholds or 0.1 A, whichever is larger; after a right Find it is below 2.
 
 **The order of the operations is the order of the generated atoms**, so
 `gensym.cpp` walks generator by generator as `gensym.f`, from the full
@@ -60,7 +65,7 @@ non-zero exit status in the exception text.
 
 Exit status: 0 ok; 1 reported as "failed to execute"; 2 more than 2000
 atoms (symops: unknown group); 3 group not one of the 46 names (cleansym,
-genmol, getfrag: `C*V`/`D*H` land here); 255 genmollat cannot match the
+genmol, getfrag: `C*V`/`D*H` land here); 4 Clean refused (cleansym_cpp); 255 genmollat cannot match the
 group name (message on stdout, not stderr); 127/signal values are reported
 as a crash. A non-zero status must stay non-zero.
 

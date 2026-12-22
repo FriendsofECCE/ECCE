@@ -115,7 +115,8 @@ runs in the no-build CI job. `ECCE_TEST_SYMOPS` points at it elsewhere.
 ## The C++ autosym
 
 `src/apps/symmetry/autosym.cpp` is the C++ port of `autosym.f`, and what ECCE
-runs by default: the same group and the same standard frame, atom by atom.
+runs by default: the same group and the same standard frame, atom by atom,
+unless the group's operations do not hold there.
 The comment at its top gives the rules of the frame. Run the threshold checks
 against it with:
 
@@ -152,7 +153,12 @@ recipe tables as the periodic groups and expand them in the order of
 `gensym.f`, which decides the order of the atoms genmol writes.
 `reference/compare_random.py --fortran DIR --cpp DIR` compares genmol, symops and
 autosym, and Find, Clean and Generate in sequence, on random atoms in every
-group. The cleaner performs the same nearest-atom orbit averaging as `sym_avg.f`. This keeps
+group. Where the operations of the Fortran's group do not map the molecule onto
+itself within three thresholds, the C++ must give a group for which they do;
+everywhere else it must give the Fortran's answer.
+`reference/wrong_axes_test.py --impl DIR` runs Find and Clean on five such
+molecules (`wrong_axes.txt`), and checks that Clean refuses to move an atom by
+more than ten thresholds (at least 0.1 Å). The cleaner performs the same nearest-atom orbit averaging as `sym_avg.f`. This keeps
 the full `spgen` molecular coverage without linking the Fortran module/runtime
 into the C++ executable.
 

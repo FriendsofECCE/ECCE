@@ -1,6 +1,7 @@
 #include "symmetry_cpp.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
@@ -28,12 +29,26 @@ int main() {
     return ecce_symmetry::errorExit("cleansym: unsupported point group " + group, 3);
   const auto cleaned = ecce_symmetry::projectToSymmetry(atoms, operations);
 
+  // In the frame that Find gives, Clean moves no atom by twice the threshold.
+  // Far more means the wrong group or frame, and the result is no molecule.
+  // The floor keeps a tight threshold from refusing an ordinary clean-up.
+  const double limit = std::max(10.0 * threshold, 0.1);
+  double farthest = 0.0;
+  for (std::size_t n = 0; n < atoms.size(); ++n)
+    farthest = std::max(farthest, std::hypot(cleaned[n][0] - atoms[n][0],
+                                             cleaned[n][1] - atoms[n][1],
+                                             cleaned[n][2] - atoms[n][2]));
+  if (farthest > limit)
+    return ecce_symmetry::errorExit(
+        "cleansym: " + group + " would move an atom by " +
+            std::to_string(farthest) + " A, more than " + std::to_string(limit),
+        4);
+
   std::cout << std::setw(8) << atomCount << '\n' << std::scientific
             << std::setprecision(14);
   for (const auto& atom : cleaned) {
     for (double coordinate : atom) std::cout << std::setw(24) << coordinate;
     std::cout << '\n';
   }
-  (void)threshold; // The Fortran implementation reads but does not use it.
   return 0;
 }

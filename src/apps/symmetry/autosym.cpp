@@ -16,6 +16,11 @@
 //
 // The atoms are moved as a rigid body and keep their order; nothing is
 // symmetrised, that is cleansym's work.
+//
+// The Fortran does not check its answer. Here a group whose operations do not
+// map the molecule onto itself is replaced, see checkedGroup().
+
+#include "symmetry_cpp.h"
 
 #include <algorithm>
 #include <array>
@@ -591,6 +596,146 @@ std::string findGroup(const std::vector<int>& z, Points& atoms,
   return group;
 }
 
+// The atoms compare within the threshold on each axis, and products of such
+// operations add up. In 46000 random molecules 17 answers fell between twice
+// and five times the threshold; wrong axes give ten to a hundred times.
+constexpr double allowedMismatch = 3.0;
+
+// Whether the operation takes every atom to a like atom.
+bool maps(const Matrix& operation, const std::vector<int>& z,
+          const Points& atoms, double limit) {
+  Points images(atoms.size(), Vec{});
+  for (std::size_t n = 0; n < atoms.size(); ++n)
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j) images[n][i] += operation[i][j] * atoms[n][j];
+  for (std::size_t n = 0; n < atoms.size(); ++n) {
+    bool found = false;
+    for (std::size_t m = 0; m < atoms.size() && !found; ++m) {
+      const double x = images[n][0] - atoms[m][0],
+                   y = images[n][1] - atoms[m][1],
+                   w = images[n][2] - atoms[m][2];
+      // Written so that the NaN of a molecule without extent passes.
+      found = z[n] == z[m] && !(x * x + y * y + w * w > limit * limit);
+    }
+    if (!found) return false;
+  }
+  return true;
+}
+
+// Names outside the 46 tabulated groups (C8V, D1D) cannot be checked and pass;
+// cleansym and genmol refuse them.
+bool groupHolds(const std::string& group, const std::vector<int>& z,
+                const Points& atoms, double limit) {
+  std::vector<Matrix> operations;
+  if (!ecce_symmetry::molecularGroupOperations(group, operations)) return true;
+  return std::all_of(
+      operations.begin(), operations.end(),
+      [&](const Matrix& m) { return maps(m, z, atoms, limit); });
+}
+
+// Every twofold axis. It holds an atom of the shell or bisects two of them;
+// one that does neither is across the shell and follows from two others.
+std::vector<Vec> twofoldAxes(const std::vector<int>& z, const Points& centred,
+                             double limit) {
+  const auto length = [](const Vec& a) {
+    return std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+  };
+  std::vector<std::size_t> shell;
+  for (std::size_t i = 0; i < centred.size(); ++i) {
+    if (!(length(centred[i]) > limit)) continue;
+    std::vector<std::size_t> like;
+    for (std::size_t j = 0; j < centred.size(); ++j)
+      if (z[i] == z[j] &&
+          std::fabs(length(centred[i]) - length(centred[j])) < limit)
+        like.push_back(j);
+    if (shell.empty() || like.size() < shell.size()) shell = like;
+  }
+
+  std::vector<Vec> axes;
+  const auto tryAxis = [&](Vec a) {
+    const double r = length(a);
+    if (!(r > limit)) return;
+    for (double& value : a) value /= r;
+    for (const Vec& b : axes)
+      if (std::fabs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) > 0.9999) return;
+    Matrix turn;
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j) turn[i][j] = 2.0 * a[i] * a[j] - (i == j);
+    if (maps(turn, z, centred, limit)) axes.push_back(a);
+  };
+  for (std::size_t i = 0; i < shell.size(); ++i)
+    for (std::size_t j = i; j < shell.size(); ++j) {
+      const Vec &a = centred[shell[i]], &b = centred[shell[j]];
+      tryAxis({{a[0] + b[0], a[1] + b[1], a[2] + b[2]}});
+    }
+  return axes;
+}
+
+// The answer of findGroup if its operations hold. If not, the highest cubic
+// group that holds on two perpendicular twofold axes; or else the largest
+// other group that holds about one of the axes already found, at worst C1.
+std::string checkedGroup(const std::vector<int>& z, Points& atoms,
+                         double threshold) {
+  const Points given = atoms;
+  const std::string group = findGroup(z, atoms, threshold);
+  const double limit = allowedMismatch * threshold;
+  if (groupHolds(group, z, atoms, limit)) return group;
+
+  const std::vector<std::string> cubic{"OH", "O", "TD", "TH", "T"};
+  if (std::find(cubic.begin(), cubic.end(), group) != cubic.end()) {
+    // Not the atoms in the wrong axes: those are only nearly perpendicular.
+    inertia(z, given, atoms);
+    const std::vector<Vec> twofold = twofoldAxes(z, atoms, limit);
+    std::vector<Points> frames;
+    for (std::size_t i = 0; i < twofold.size(); ++i)
+      for (std::size_t j = i + 1; j < twofold.size(); ++j) {
+        const Vec& a = twofold[i];
+        Vec b = twofold[j];
+        const double along = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        if (std::fabs(along) > 0.05) continue;
+        for (int k = 0; k < 3; ++k)
+          b[k] = (b[k] - along * a[k]) / std::sqrt(1.0 - along * along);
+        Matrix axes;
+        for (int k = 0; k < 3; ++k) {
+          const int l = (k + 1) % 3, m = (k + 2) % 3;
+          axes[k] = {{a[k], b[k], a[l] * b[m] - a[m] * b[l]}};
+        }
+        frames.push_back(inAxes(atoms, axes));
+      }
+    for (const std::string& name : cubic)
+      for (const Points& frame : frames)
+        if (groupHolds(name, z, frame, limit)) {
+          atoms = frame;
+          return name;
+        }
+    if (!frames.empty()) atoms = frames.front();
+  }
+
+  std::array<Points, 3> frames;
+  for (int shift = 0; shift < 3; ++shift) {
+    frames[shift] = atoms;
+    for (std::size_t n = 0; n < atoms.size(); ++n)
+      for (int i = 0; i < 3; ++i)
+        frames[shift][n][i] = atoms[n][(i + shift) % 3];
+  }
+  std::string best = "C1";
+  std::size_t most = 0;
+  for (const std::string& name : ecce_symmetry::molecularGroups()) {
+    std::vector<Matrix> operations;
+    if (!ecce_symmetry::molecularGroupOperations(name, operations) ||
+        operations.size() <= most)
+      continue;
+    for (const Points& frame : frames)
+      if (groupHolds(name, z, frame, limit)) {
+        best = name;
+        most = operations.size();
+        atoms = frame;
+        break;
+      }
+  }
+  return best;
+}
+
 }  // namespace
 
 int main() {
@@ -613,7 +758,7 @@ int main() {
 
   std::string group;
   try {
-    group = findGroup(z, atoms, threshold);
+    group = checkedGroup(z, atoms, threshold);
   } catch (const std::exception&) {
     return 1;
   }

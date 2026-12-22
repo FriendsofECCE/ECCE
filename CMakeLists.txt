@@ -1069,17 +1069,6 @@ endfunction()
 set(_sym_dir ${CMAKE_SOURCE_DIR}/src/apps/symmetry)
 ecce_fortran_app(autosym
   SOURCES ${_sym_dir}/autosym.f ${_sym_dir}/geom_hnd.f ${_sym_dir}/deter3.f ${_sym_dir}/errquit.f)
-# The C++ port, the default since #1458; the Fortran is the reference. Which of
-# several equivalent frames they choose can hang on the last bit, so neither
-# may fuse multiply and add (arm64 compilers do by default).
-add_executable(autosym_cpp ${_sym_dir}/autosym.cpp)
-target_compile_options(autosym PRIVATE -ffp-contract=off)
-if(NOT MSVC)
-  target_compile_options(autosym_cpp PRIVATE -ffp-contract=off)
-endif()
-ecce_fortran_app(getfrag
-  SOURCES ${_sym_dir}/getfrag.f ${_sym_dir}/findfrag.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
-          ${_sym_dir}/deter3.f ${_sym_dir}/dctr.f ${_sym_dir}/gensym.f ${_sym_dir}/errquit.f)
 # The migrated point-group helpers share the molecular tables and group
 # closure code with cleansym_cpp. The Fortran binaries stay installed:
 # SymmetryOps.C says which of the two runs by default (#1458).
@@ -1087,6 +1076,17 @@ set(_sym_cpp_common ${_sym_dir}/spnames.cpp
   ${_sym_dir}/spgen_periodic.cpp ${_sym_dir}/gensym.cpp
   ${_sym_dir}/deter3.cpp ${_sym_dir}/errquit.cpp
   ${_sym_dir}/symmetry_fragments.cpp)
+# The C++ port, the default since #1458; the Fortran is the reference. Which of
+# several equivalent frames they choose can hang on the last bit, so neither
+# may fuse multiply and add (arm64 compilers do by default).
+add_executable(autosym_cpp ${_sym_dir}/autosym.cpp ${_sym_cpp_common})
+target_compile_options(autosym PRIVATE -ffp-contract=off)
+if(NOT MSVC)
+  target_compile_options(autosym_cpp PRIVATE -ffp-contract=off)
+endif()
+ecce_fortran_app(getfrag
+  SOURCES ${_sym_dir}/getfrag.f ${_sym_dir}/findfrag.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
+          ${_sym_dir}/deter3.f ${_sym_dir}/dctr.f ${_sym_dir}/gensym.f ${_sym_dir}/errquit.f)
 add_executable(getfrag_cpp ${_sym_dir}/getfrag.cpp ${_sym_cpp_common})
 ecce_fortran_app(genmol
   SOURCES ${_sym_dir}/genmol.f ${_sym_dir}/dosymops.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
@@ -2847,6 +2847,10 @@ set_tests_properties(symmetry_reference_cxx PROPERTIES
 add_test(NAME symmetry_random_cxx
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/compare_random.py
           --fortran ${CMAKE_BINARY_DIR} --cpp ${CMAKE_BINARY_DIR} --cases 20)
+# Molecules for which the Fortran takes wrong axes, and Clean's limit (#1475).
+add_test(NAME symmetry_wrong_axes
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/wrong_axes_test.py
+          --impl ${CMAKE_BINARY_DIR})
 add_test(NAME symmetry_reference_determinism
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/generate_goldens.py
           --impl ${CMAKE_BINARY_DIR} --check-determinism)
