@@ -29,9 +29,16 @@ for an SSH folder, DavEDSI for a data server.
   re-parse reports "failed" and changes no state.
 - `flush()` stops at the first property that fails, so one bad property used
   to hold back all later ones for good.
-- `FileEDSI::putDataSet` returned true on a full disk. It now reports it and
-  removes the half file; a failed append puts the cut-off end back, since
-  each retry of a time-step property would cut another piece off.
+- `FileEDSI::putDataSet` writes `.ecce-meta.put.<pid>.<n>` beside the file
+  and renames it, so a full disk leaves the earlier version, or no file. It
+  follows a link, and writes in place (putting the old contents back after a
+  failure) only for a device or a folder that takes no new files. A failed
+  append puts the cut-off end back, since each retry of a time-step property
+  would cut another piece off.
+- **An output is stored twice** when its primary and parse file are the same
+  (ECCE-QM, for one): the last try decides whether it is reported. The
+  full-disk test links the output to `/dev/full`; the link must survive the
+  first try, or the second writes a whole file to the real disk.
 - `JobCatchUp::run` drops a record only when the calculation is gone, not
   when its data server does not answer.
 - Not covered: a DAV append whose answer is lost may be stored twice.
