@@ -154,7 +154,8 @@ def run(code, text, workdir, timeout):
         path = os.path.join(workdir, "job.gjf")
         open(path, "w").write(text)
         cmd, stdin = ["/opt/gaussian/g16/g16"], open(path, "rb")
-        env = dict(os.environ, g16root="/opt/gaussian", GAUSS_SCRDIR=workdir)
+        env = dict(os.environ, g16root="/opt/gaussian",
+                   GAUSS_EXEDIR="/opt/gaussian/g16", GAUSS_SCRDIR=workdir)
     try:
         p = subprocess.run(cmd, cwd=workdir, env=env, stdin=stdin,
                            capture_output=True, text=True, errors="replace",

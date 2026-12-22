@@ -134,7 +134,7 @@ def g16_run(work):
     os.mkdir(sub)
     t = deck("g16", "g16.tpl", td(3, "Singlets", 0), sub)
     open(os.path.join(sub, "a.com"), "w").write(t)
-    env = dict(os.environ, GAUSS_SCRDIR=sub)
+    env = dict(os.environ, GAUSS_EXEDIR=os.path.dirname(g16), GAUSS_SCRDIR=sub)
     subprocess.run([g16, "a.com"], cwd=sub, env=env, capture_output=True, timeout=600)
     log = open(os.path.join(sub, "a.log"), errors="replace").read() if os.path.exists(os.path.join(sub, "a.log")) else ""
     if "Normal termination" not in log:
