@@ -253,6 +253,15 @@ for more. The box edge must be at least twice the cutoff.
 | `md_conserved` | rms of the conserved quantity over 40 ps at 8, 4 and 2 fs | NVT 0.038, 0.012, 0.004; NPT 0.042, 0.012, 0.006 kJ/mol (total energy: 30 to 40) |
 | `md_threads`, `md_restart` | 1 against 4 threads; a run in two halves | rounding |
 | | the same number of threads ten times; NPT continued from a checkpoint | the same bits |
+| `md_unit`, molecules | rigid water, a chain with bonds, angles and a rigid bond, and ions in one box: forces and virial against finite differences | 1e-9 and 2e-9 |
+| | molecular pressure against the energy when only the centres move with the box | 5e-9 |
+| | molecules cut by the box edge; exclusions without a box; pressure over atoms of rigid molecules = over centres; reversibility | 1e-10 or better |
+| | rigid molecules without interactions under the barostat: volume and its variance follow the number of molecules | within 2 standard errors |
+| `md_reference`, `md_lammps` | 125 SPC/E (the pressure over atoms with `fix shake`) and 27 chains of four atoms against LAMMPS | energy 2e-8 or better, forces 2e-7, pressure 7e-8 |
+| `md_water` | 216 SPC/E, NVE 8 ps at 2 and 1 fs | rms of the total energy 0.54 and 0.14 kJ/mol (kinetic energy 1660); drift 1e-4 and 3e-3 kT per atom and ns |
+| | rigid lengths after 4000 steps; NPT continued from a checkpoint | 1e-14 nm; the same bits |
+| `md_equipartition` | 216 SPC/E, 1 fs, only the sum thermostatted: temperatures of translation and rotation | 301.1(7) and 295(2) K, expected 300 |
+| `md_models` | every parameter set, ions in water and mixtures: conserved quantity over 1000 steps | |
 | `md_minimize`, `md_input` | Ar3 to -3 epsilon, both minimisers to the same NaCl lattice; mistakes in the input are named | |
 
 The averages are judged by their standard errors, from 25 blocks each: a
@@ -289,4 +298,29 @@ The largest deviation is the mean pressure at 416 bar, 2.7 standard errors, in a
 run whose mean kinetic energy also came out 2.7 low (one seed); eight further
 runs of 3 ns at 938 bar average to +0.9(4) bar.
 
-Speed: `python3 tests/md/run_tests.py build-md/ecce-md speed`.
+### Long validation of rigid water
+
+`tests/md/validate_water.py`: 500 SPC/E at 300 K and 1 bar, 0.9 nm with the tail
+correction. `gromacs` makes a reference, `water_reference.json`; `ecce` compares
+density and energy with it and with the literature, 0.9968(2) g/cm^3 (Sega and
+Dellago, arXiv:1612.03296, Table 1: 300 K, dispersion without a cutoff); `steps`
+measures the temperatures of translation and rotation at 0.5, 1 and 2 fs.
+
+**Not finished.** The long runs have not been made and no reference is stored. A
+short trial, 0.1 ns at 2 fs, gave 0.9976(16) g/cm^3 and a mean pressure of 7(30) bar.
+A GROMACS run of 0.5 ns gave 0.9989(8) g/cm^3, but a potential energy of
+-45.21(1) kJ/mol per molecule where ecce-md has -46.61(3). That difference is not
+explained yet. The LAMMPS comparison above, of single configurations, does not show it.
+
+### Speed
+
+`python3 tests/md/run_tests.py build-md/ecce-md speed`. SPC/E with a cutoff of
+0.9 nm on a machine that was also doing other work, in steps/s:
+
+| waters | 1 thread | 4 threads |
+|---|---|---|
+| 500 | 156 | 438 |
+| 2000 | 13 | 45 |
+
+With 2 fs, 500 waters make 100 ps in two minutes. The Ewald sum takes nearly all of
+it.

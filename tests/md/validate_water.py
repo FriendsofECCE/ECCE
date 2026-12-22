@@ -16,7 +16,7 @@ import tempfile
 import run_tests as t
 
 REFERENCE = os.path.join(t.HERE, "water_reference.json")
-# Sega and Dellago, J. Phys. Chem. B 121, 3798 (2017), arXiv:1612.03296, Table 1:
+# Sega and Dellago, arXiv:1612.03296, Table 1:
 # SPC/E at 300 K with the whole dispersion, coexisting with its vapour.  From
 # there to 1 bar adds 0.05 kg/m^3.
 LITERATURE = (0.9968, 0.0002)
