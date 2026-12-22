@@ -1926,6 +1926,9 @@ install(PROGRAMS ${_c2s_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONE
 install(FILES ${CMAKE_SOURCE_DIR}/LICENSE
         DESTINATION .
         COMPONENT client)
+install(FILES ${CMAKE_SOURCE_DIR}/third_party/basis-set-exchange/LICENSE
+        DESTINATION doc/licenses RENAME basis-set-exchange-LICENSE.TXT
+        COMPONENT client)
 
 # The help (#219): help/src/*.md rendered to HTML at build time by
 # help/render.py (Python 3 standard library only), opened by the Help

@@ -1,0 +1,31 @@
+name
+cc-pVTZ-JKFIT
+name
+type
+
+type
+category
+CHARGE
+category
+spherical
+
+spherical
+contraction_type
+
+contraction_type
+references
+F. Weigend, Phys. Chem. Chem. Phys. 4, 4285 (2002), doi:10.1039/b204199p
+
+references
+info
+Coulomb and exchange fitting (RI-JK) for cc-pVTZ; auxiliary functions, not an
+orbital basis. Used by ECCE-QM's density fitting (#1472). H-Kr only.
+Data from the Basis Set Exchange, set cc-pVTZ-JKFIT, version 1
+("Data from Turbomole 7.3", 2019-01-08), https://www.basissetexchange.org, fetched 2026-12-22.
+The Basis Set Exchange and its data are distributed under the BSD 3-Clause
+licence, Copyright (c) 2020 The Molecular Sciences Software Institute,
+Virginia Tech (third_party/basis-set-exchange/LICENSE).
+info
+comments
+
+comments

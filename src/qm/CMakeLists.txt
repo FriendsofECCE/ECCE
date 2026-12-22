@@ -124,7 +124,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc
 
 # --- the library and the command line tool ---------------------------------
 add_library(eccems STATIC
-  molecule.cpp basislib.cpp basis.cpp integrals.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
+  molecule.cpp basislib.cpp basis.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
   scf.cpp charges.cpp gradient.cpp hessian.cpp optimizer.cpp tscheck.cpp irc.cpp vibration.cpp polar.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
@@ -195,6 +195,10 @@ add_test(NAME qm_d3 COMMAND qm_d3_test ${_qm_tests}/d3bj_orca.txt)
 add_executable(qm_opt_translation_test ${_qm_tests}/opt_translation_test.cpp)
 target_link_libraries(qm_opt_translation_test PRIVATE eccems)
 add_test(NAME qm_opt_translation COMMAND qm_opt_translation_test)
+add_executable(qm_df_hessian_test ${_qm_tests}/df_hessian_test.cpp)
+target_link_libraries(qm_df_hessian_test PRIVATE eccems)
+add_test(NAME qm_fitted_hessian COMMAND qm_df_hessian_test ${_ecce_root}/data/admin/basissets)
+set_tests_properties(qm_fitted_hessian PROPERTIES TIMEOUT 1800)
 find_program(QM_PYTHON3 NAMES python3)
 if(QM_PYTHON3)
   add_test(NAME qm_scf_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/run_tests.py $<TARGET_FILE:ecce-qm> --quick)
@@ -222,6 +226,16 @@ if(QM_PYTHON3)
   add_test(NAME qm_opt_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/opt_test.py $<TARGET_FILE:ecce-qm> --quick)
   add_test(NAME qm_gradient COMMAND ${QM_PYTHON3} ${_qm_tests}/gradient_test.py $<TARGET_FILE:ecce-qm>)
   add_test(NAME qm_opt COMMAND ${QM_PYTHON3} ${_qm_tests}/opt_test.py $<TARGET_FILE:ecce-qm>)
+  # Density fitting (#1472): energies against ORCA's RI-JK and the exact ones,
+  # the fitted gradient against finite differences of the fitted energy.
+  add_test(NAME qm_density_fitting COMMAND ${QM_PYTHON3} ${_qm_tests}/df_test.py $<TARGET_FILE:ecce-qm>)
+  # The SCF's short cuts (small first grid, fitting) find the state of the plain
+  # SCF: a sweep over difficult closed shells.
+  add_test(NAME qm_state_sweep COMMAND ${QM_PYTHON3} ${_qm_tests}/state_sweep.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_state_sweep PROPERTIES TIMEOUT 3600 PROCESSORS 4)
+  add_test(NAME qm_df_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/df_deck_test.py $<TARGET_FILE:ecce-qm>)
+  add_test(NAME qm_gradient_fitted COMMAND ${QM_PYTHON3} ${_qm_tests}/gradient_test.py $<TARGET_FILE:ecce-qm> --quick --fit)
+  set_tests_properties(qm_density_fitting qm_df_deck qm_gradient_fitted PROPERTIES TIMEOUT 3600)
   # The fast paths of the DFT grid (AVX2 loops, small grid for the first SCF
   # cycles, threads) against the plain one (#1473).
   add_test(NAME qm_grid_speed COMMAND ${QM_PYTHON3} ${_qm_tests}/grid_speed_test.py $<TARGET_FILE:ecce-qm>)

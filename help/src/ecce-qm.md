@@ -165,6 +165,53 @@ the frequencies alone. **Open in window** in the vibration panel shows the
 spectrum in a window of its own, so the IR and Raman spectra can be seen side
 by side.
 
+## Density fitting
+
+**Theory Details** has a **Density fitting** tick box under **Speed**, off by
+default. It replaces the two-electron integrals of the Coulomb and the exact
+exchange energy by an expansion in an auxiliary basis (also called RI-JK). It
+works for every method, open shells included, and for energies, forces,
+geometry optimisations, scans, frequencies, transition states and reaction
+paths. Forces and optimisations, frequencies and transition-state steps gain
+most, and larger molecules need much less memory; a single energy of a small
+molecule gains little.
+
+**Never mix total energies with and without density fitting** in one reaction
+energy, barrier, scan or counterpoise correction. The fitted total energy is a
+different number: the difference is up to about 0.1 millihartree per atom, and
+up to 0.4 with STO-3G. When every energy of a comparison is fitted, these
+differences cancel: the reaction and barrier energies tried so far change by at
+most 0.3 kJ/mol. Compare Energies, the Reaction panel and the key data of a
+workflow treat "density fitting" as part of the method, so they warn or show no
+number when the two are mixed. Numbers you copy out yourself are not checked.
+A calculation without this setting, such as an older one, used the exact
+integrals.
+
+The auxiliary basis follows from the basis set:
+
+| Basis set | Auxiliary set | Made for it? |
+|---|---|---|
+| def2-SVP, def2-TZVP | def2-universal-JKFIT | yes |
+| cc-pVTZ | cc-pVTZ-JKFIT (H, B-F, Al-Cl, Ga-Br) | yes |
+| STO-3G, 3-21G, 6-31G, 6-31G\*, 6-31+G\*, 6-311G\*, cc-pVDZ, aug-cc-pVDZ | def2-universal-JKFIT | no, tried with ECCE-QM |
+
+For the last row no set made for the basis is in ECCE. The set was accepted
+because of these errors (fitted minus exact, four small reactions and a
+Diels-Alder barrier and reaction energy, Hartree-Fock, B3LYP and PBE0):
+
+| Basis set | Largest error of a reaction or barrier, kJ/mol | Largest error of a total energy, millihartree per atom |
+|---|---|---|
+@@TABLE@@
+
+Any other basis set, and an element the auxiliary set does not have, stops the
+calculation with a message that names it; tick the box off or choose another
+basis set. The output names the auxiliary set (`density_fitting`).
+
+The auxiliary sets come from the Basis Set Exchange, which gives Turbomole 7.3
+as their origin. Cite F. Weigend, J. Comput. Chem. 2008, 29, 167
+(def2-universal-JKFIT) or F. Weigend, Phys. Chem. Chem. Phys. 2002, 4, 4285
+(cc-pVTZ-JKFIT).
+
 ## What you get
 
 - the total energy, and its parts (nuclear repulsion, one-electron, Coulomb,
@@ -197,8 +244,9 @@ ECCE-QM keeps all two-electron integrals in memory. This makes each SCF cycle
 fast, and it sets the size limit: the memory needed grows as the fourth power
 of the number of basis functions, about 170 MB for 114 functions and about 4 GB
 for 250. The program refuses a calculation whose integrals would need more
-than 12 GB, and ECCE warns before launching one with more than 25 atoms or 150
-basis functions. The warning is only a warning; you can launch anyway.
+than 12 GB (about 330 functions), and ECCE warns before launching one with more
+than 25 atoms or 150 basis functions. With density fitting the memory grows as
+the third power only: about 0.3 GB for 250 functions. The warning is only a warning; you can launch anyway.
 The larger basis sets matter here: water has 13 basis functions in 6-31G but
 41 in aug-cc-pVDZ and 58 in cc-pVTZ, so a molecule that is quick with 6-31G*
 can need much more memory and time with aug-cc-pVDZ or cc-pVTZ.

@@ -96,6 +96,9 @@ class EcceQM(Generator):
         # D3(BJ) has no parameters for SVWN, where the dialog greys the box out.
         if v('ES.Theory.ECCEQM.Dispersion') == b'1' and not (v('Category') == b'DFT' and v('ES.Theory.DFT.XCFunctionals') == b'SVWN'):
             lines.append(b'dispersion d3bj')
+        # Off is the engine default: old calculations keep their input.
+        if v('ES.Theory.ECCEQM.DensityFitting') == b'1':
+            lines.append(b'density_fitting true')
         # Implicit solvent (CPCM); none is the engine default and is not written.
         solvent = v('ES.Theory.ECCEQM.Solvent')
         if solvent == b'Custom':

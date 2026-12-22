@@ -49,6 +49,9 @@ struct ScfOptions {
   // cavity spheres are cavity_scale times the Bondi radii.
   double solvent_eps = 0;
   double cavity_scale = 1.2;
+  // Coulomb and exact exchange by density fitting (df.hpp) instead of the
+  // stored four-centre integrals.
+  bool fit = false;
   // Dispersion correction: "" none, "d3bj" Grimme D3 with BJ damping.
   std::string dispersion;
   std::function<void(const ScfCycle&)> on_cycle;  // called after every cycle
@@ -80,6 +83,8 @@ struct ScfResult {
   double e_solvent = 0;           // CPCM: polarisation energy q.V/2, part of energy
   double e_disp = 0;              // D3(BJ) dispersion energy, part of energy
   bool ivo_applied = false;       // virtuals are IVOs, not canonical
+  std::string fitting_set;        // name of the fitting set, empty: exact integrals
+  int fitting_functions = 0;
   std::string ivo_note;           // why IVOs were asked for but not made
 };
 
@@ -87,7 +92,7 @@ struct ScfResult {
 // the space orthogonal to the nocc occupied columns of C.  C and eps are
 // updated in place for columns nocc..n-1; the occupied ones are untouched.
 // Fprime, if given, receives F' (AO basis).
-void ivo_virtuals(const Mat& F, const Mat& S, const EriStore& eri, int nocc, Mat& C, Vec& eps,
+void ivo_virtuals(const Mat& F, const Mat& S, const TwoElectron& eri, int nocc, Mat& C, Vec& eps,
                   Mat* Fprime = nullptr);
 
 // guess: the converged result of a nearby geometry of the same molecule and

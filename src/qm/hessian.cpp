@@ -8,6 +8,7 @@
 #endif
 #include "cint_wrap.hpp"
 #include "d3.hpp"
+#include "df.hpp"
 #include "grid.hpp"
 #include "integrals.hpp"
 #include "timing.hpp"
@@ -147,7 +148,10 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   const Mat Dt = r.D_a + r.D_b;
   Mat W = Mat::Zero(n, n);  // energy-weighted density, sum over spins of sum_i eps_i c_i c_i^T
   for (int c = 0; c < nch; ++c) W += wch * (*Dc[c]) * (*Fc[c]) * (*Dc[c]);
-  const EriStore eri(basis);
+  std::unique_ptr<EriStore> eri;
+  std::unique_ptr<DfStore> df;
+  if (opt.fit) df.reset(new DfStore(basis));
+  else eri.reset(new EriStore(basis));
 
   Mat H = Mat::Zero(P, P);
 
@@ -194,7 +198,11 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   // (ij|kl) = (ij|lk) halves the first two and the Fock derivatives (L <= K);
   // ip1ip2 has a derivative on k, but swapping bra and ket only transposes it
   // (KL <= IJ).
-  {
+  if (df) {
+    std::vector<Mat> C;
+    for (int c = 0; c < nch; ++c) C.push_back(Cc[c]->leftCols(noc[c]));
+    df->hessian(basis, C, Dt, exx, H, Fx);
+  } else {
     Timed tm2("4c hessian+Fock derivs");
     CINTOpt *o1 = nullptr, *o2 = nullptr, *o3 = nullptr, *o4 = nullptr;
     auto* at = basis.atm().data();
@@ -439,11 +447,19 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   // Ws[c][k], in chunks to bound the per-thread J and K copies.
   const size_t chunk = std::max<size_t>(1, static_cast<size_t>(4e8 / (16.0 * n * n * thread_count() * nch)));
   const std::vector<Mat> Cxc(Co, Co + nch);
+  std::unique_ptr<DfResponse> response;
+  if (df) response.reset(new DfResponse(*df, Cxc, exx));
   auto gmat = [&](const std::vector<MatV>& Ws) {
     const size_t nd = Ws[0].size();
     std::vector<MatV> out(nch);
     for (size_t s = 0; s < nd; s += chunk) {
       const size_t e = std::min(nd, s + chunk), m = e - s;
+      std::vector<MatV> fitted(df ? m : 0);  // (J - exx K) C of each density
+      for (size_t k = 0; k < fitted.size(); ++k) {
+        std::vector<const Mat*> w;
+        for (int c = 0; c < nch; ++c) w.push_back(&Ws[c][s + k]);
+        response->apply(w, wch, fitted[k]);
+      }
       MatV part(nch * m);
       // One small product per thread: Eigen would share out each of them.
 #pragma omp parallel for collapse(2) schedule(static)
@@ -453,7 +469,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
           part[c * m + k] = t + t.transpose();
         }
       MatV J, K;
-      eri.jk(part, J, K, exx != 0.0);
+      if (!df) eri->jk(part, J, K, exx != 0.0);
       MatV Rs;  // reaction field of the total first-order density, alike for both spins
       if (pcm) {
         MatV Dt1(m, Mat::Zero(n, n));
@@ -471,12 +487,13 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
 #pragma omp parallel for schedule(static)
       for (size_t k = 0; k < m; ++k) {
         Mat jt = Mat::Zero(n, n);
-        for (int c = 0; c < nch; ++c) jt += wch * J[c * m + k];
+        for (int c = 0; c < nch && !df; ++c) jt += wch * J[c * m + k];
         for (int c = 0; c < nch; ++c) {
           Mat g = jt;
-          if (exx != 0.0) g -= exx * K[c * m + k];
+          if (exx != 0.0 && !df) g -= exx * K[c * m + k];
           if (pcm) g += Rs[k];
           Mat gc = g * Co[c];
+          if (df) gc += fitted[k][c];
           if (xc) gc += X[c][k];
           out[c][s + k] = gc;
         }

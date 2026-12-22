@@ -355,6 +355,8 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   os << "method " << in.scf.method << "\n";
   os << "reference " << ref_name(r.reference, dft) << "\n";
   os << "basis " << in.basis << "\n";
+  if (!r.fitting_set.empty())  // Coulomb and exact exchange (RI-JK); energy_total is the fitted one
+    os << "density_fitting " << r.fitting_set << "  # " << r.fitting_functions << " functions\n";
   os << "spherical " << (b.spherical() ? "true" : "false") << "\n";
   if (dft) os << "grid " << in.scf.grid_radial << " " << in.scf.grid_angular << "\n";
   os << "charge " << mol.charge << "\n";

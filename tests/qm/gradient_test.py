@@ -3,12 +3,13 @@
 of its own energy (step 1e-4 bohr), on geometries pushed off equilibrium so
 that no component is zero.
 
-    gradient_test.py ECCE_QM_EXE [--quick] [--grid NRAD NANG] [--filter REGEX]
+    gradient_test.py ECCE_QM_EXE [--quick] [--grid NRAD NANG] [--filter REGEX] [--fit]
 
 HF must agree to 1e-6 hartree/bohr.  The DFT gradient leaves out the
 derivative of the grid weights, so it agrees to about 1e-5 on the default
 grid and better on a finer one; the tolerance here is 5e-5 (--grid changes the
-grid of both the gradient and the energies).
+grid of both the gradient and the energies).  --fit: with density fitting
+(#1472), the gradient of the fitted energy against that energy.
 
 Cases named "<mol>_<method>_solv" run with the CPCM solvent water (epsilon
 80.151); the gradient must also sum to zero over the atoms.
@@ -21,6 +22,7 @@ from molecules import MOLECULES
 
 STEP = 1e-4
 TOL_HF, TOL_DFT = 1e-6, 5e-5
+FIT = False
 
 def pushed(name):
     """Geometry in bohr, every atom moved by a fixed pseudo-random amount."""
@@ -37,6 +39,8 @@ def write_input(path, charge, mult, atoms, method, basis, runtype, grid, solv=Fa
         f.write("runtype %s\nconv_energy 1e-12\nconv_grad 1e-9\nmaxiter 300\n" % runtype)
         if solv:
             f.write("epsilon 80.151\n")
+        if FIT:
+            f.write("density_fitting yes\n")
         if grid:
             f.write("grid %d %d\n" % grid)
         f.write("geometry\n")
@@ -50,6 +54,8 @@ def run(exe, work, tag, *args):
     p = subprocess.run([exe, inp], capture_output=True, text=True)
     if p.returncode != 0:
         raise RuntimeError("%s failed: %s" % (tag, p.stderr[-300:]))
+    if FIT and not re.search(r"^density_fitting \S*JKFIT", p.stdout, re.M):
+        raise RuntimeError("%s ran without the fitting set" % tag)
     return p.stdout
 
 def energy(text):
@@ -85,6 +91,7 @@ CASES += [("lif", "b3lyp")]
 QUICK = [("h2o", "hf"), ("h2o", "b3lyp"), ("lif", "b3lyp"), ("o2", "rohf"), ("o2", "ub3lyp"), ("h2o", "hf", True), ("nh3+", "uhf", True)]
 
 def main():
+    global FIT
     args = sys.argv[1:]
     exe = args.pop(0)
     grid = None
@@ -94,6 +101,7 @@ def main():
         a = args.pop(0)
         if a == "--quick": cases = QUICK
         elif a == "--grid": grid = (int(args.pop(0)), int(args.pop(0)))
+        elif a == "--fit": FIT = True
         elif a == "--filter": pat = re.compile(args.pop(0))
     bad = 0
     with tempfile.TemporaryDirectory() as work:

@@ -8,6 +8,7 @@
 #include "integrals.hpp"
 #include "timing.hpp"
 #include "d3.hpp"
+#include "df.hpp"
 #include "solvent.hpp"
 #include "vibration.hpp"
 
@@ -163,7 +164,7 @@ Mat atomic_density(int Z, BasisLibrary& lib, const std::string& name, bool sph) 
 
 }  // namespace
 
-void ivo_virtuals(const Mat& F, const Mat& S, const EriStore& eri, int nocc, Mat& C, Vec& eps, Mat* Fprime) {
+void ivo_virtuals(const Mat& F, const Mat& S, const TwoElectron& eri, int nocc, Mat& C, Vec& eps, Mat* Fprime) {
   const int n = static_cast<int>(C.rows());
   if (nocc < 1 || nocc >= n) return;
   // Hunt & Goddard, Chem. Phys. Lett. 3, 414 (1969): a virtual sees the
@@ -213,7 +214,14 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
   for (int c = 0; c < 3; ++c)
     if (opt.field[c] != 0.0) H += opt.field[c] * oe.dip[c];  // electron: energy +F.r
   R.S = S;
-  EriStore eri(basis);
+  std::unique_ptr<TwoElectron> store;
+  if (opt.fit) {
+    std::unique_ptr<DfStore> df(new DfStore(basis));
+    R.fitting_set = df->set_name();
+    R.fitting_functions = df->naux();
+    store = std::move(df);
+  } else store.reset(new EriStore(basis));
+  const TwoElectron& eri = *store;
   const Mat X = inv_sqrt(S);
 
   std::unique_ptr<XcIntegrator> xc;

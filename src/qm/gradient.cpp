@@ -6,6 +6,7 @@
 #include "integrals.hpp"
 #include "timing.hpp"
 #include "d3.hpp"
+#include "df.hpp"
 #include "solvent.hpp"
 #include "xc.hpp"
 
@@ -107,7 +108,11 @@ std::vector<double> scf_gradient(Basis& basis, const Molecule& mol, const ScfOpt
   // Two-electron terms.  The derivative acts on the first function of
   // (ij|kl); the four centres of a symmetric contraction are equivalent, so
   // dE/dA = -2 sum_{i on A} [ Dt_ij Dt_kl - exx sum_s D_ik D_jl ] (grad i j|kl).
-  {
+  if (opt.fit) {
+    std::vector<Mat> C{r.C_a.leftCols(r.nalpha)};
+    if (!closed) C.push_back(r.C_b.leftCols(r.nbeta));
+    DfStore(basis).gradient(basis, C, Dt, fs.exx, g);
+  } else {
     Timed tm2("4c gradient");
     const int ns = basis.nshl();
     const double exx = fs.exx;

@@ -86,6 +86,35 @@ restricted-open otherwise.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
 
+### Density fitting (`density_fitting true`, #1472)
+
+Coulomb and exact exchange with an auxiliary basis in the Coulomb metric
+(RI-JK), `src/qm/df.cpp`: B = L^-1 (P|mn), (P|Q) = L L^T, kept in memory (naux x
+n(n+1)/2 doubles). J = B^T (B D), K from the half-transformed B with the occupied
+orbitals. The energy, its gradient, the second derivatives and the CPHF
+response all belong to the same fitted energy, so every run type is
+consistent; the XC part, the one-electron terms and the atomic guess are as
+without fitting. RHF, UHF, ROHF and the Kohn-Sham equivalents; spherical
+functions only. Off by default.
+
+* The fitting set follows from the orbital basis (`kPairings` in `df.cpp`); a
+  basis not listed, or an element the set lacks, is an error. It is read from
+  the library even when the orbital basis is written in the input.
+* def2-SVP, def2-TZVP: def2-universal-JKFIT; cc-pVTZ: cc-pVTZ-JKFIT, both made
+  for these sets. STO-3G, 3-21G, 6-31G, 6-31G*, 6-31+G*, 6-311G*, cc-pVDZ and
+  aug-cc-pVDZ use def2-universal-JKFIT, which was not made for them; they are
+  allowed on the measured errors (help page; `tests/qm/df_test.py`).
+* The sets (H-Kr; `data/admin/basissets/*-jkfit.BAS`, source and version in the
+  `.meta` files) come from the Basis Set Exchange, version 1 of each, BSD
+  3-Clause (`third_party/basis-set-exchange/LICENSE`), which names Turbomole
+  7.3 as their origin.
+* Output: `density_fitting <set>  # <n> functions`; nothing for an exact run.
+* Never subtract a fitted total energy from an exact one.
+* Tests: `qm_density_fitting` (ORCA 6.1.1 RI-JK with the same sets,
+  `df_oracle.json`; reactions; refusals), `qm_gradient_fitted`, `qm_fitted_hessian`
+  (finite differences), `qm_df_deck` (setting, counterpoise decks, import),
+  `qm_state_sweep`.
+
 ### Extra charge sets (`charges` keyword)
 
 `charges loewdin chelpg mk` (any subset) adds charge sets to the output

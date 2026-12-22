@@ -1104,6 +1104,15 @@ the last two: the results must agree. `ecce-qm -v` names the loops and the grid
 of each cycle; the output has `threads N`, and `hessian_note` when a frequency
 run had to use finite differences.
 
+ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
+default 0; "Density fitting" in Theory Details), deck keyword `density_fitting
+true`, output line `density_fitting <set>`. For the basis sets STO-3G, 3-21G, 6-31G,
+6-31G*, 6-31+G*, 6-311G*, cc-pVDZ, aug-cc-pVDZ, cc-pVTZ, def2-SVP and def2-TZVP;
+others stop with a message. Fitted total energies are other numbers than
+exact ones: use one choice for all calculations of a reaction, scan or
+counterpoise series, and compare the setting before subtracting energies. No
+setting means exact.
+
 ECCE-QM ghost centres (counterpoise): in a `.qmin` geometry block a fifth
 column `ghost` after the coordinates (` O 2.91 0.0 0.0 ghost`) makes that atom
 a ghost: the element's basis functions, no nucleus, no electrons. Single-point
@@ -2745,7 +2754,7 @@ In this order:
 5. **The chemistry.** An optimisation converged by the code's criteria rather
    than stopped; 0 imaginary frequencies for a minimum and exactly 1 for a
    transition state, along the intended coordinate; the same method, basis,
-   dispersion and solvent model before energies are compared; electronic,
+   dispersion, density fitting and solvent model before energies are compared; electronic,
    ZPE-corrected and Gibbs energies not mixed; open shells with spin
    multiplicity as intended and S2 near its ideal value; the basis set listed
    once; the geometry sensible (bond lengths, nothing dissociated); for MD,
