@@ -6868,6 +6868,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gensub_parity_test.py)
   set_tests_properties(gensub_parity PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 
+  # A code gensub has no method for brings its job step as a file (#1171).
+  if(NOT WIN32)
+    add_test(NAME gensub_code_step
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gensub_code_step_test.py)
+    set_tests_properties(gensub_code_step PROPERTIES TIMEOUT 120)
+  endif()
+
   # Code packs (#475), only in the flag-ON build. Label packs-pending: waits
   # for a later stage of #475 and is expected to fail until then (none now).
   if(ECCE_CODE_PACKS)

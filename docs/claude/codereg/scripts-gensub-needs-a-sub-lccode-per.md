@@ -3,10 +3,27 @@ type: checklist
 title: "`scripts/gensub` needs a `sub <lccode>()` per code"
 area: codereg
 section: "Added from integrating MOPAC (issue #86) — the second code through"
-paths: ["scripts/gensub"]
-issues: [86]
+paths: ["scripts/gensub", "src/comm/commtools/CodePrograms.C", "tests/parsers/gensub_code_step_test.py"]
+issues: [86, 1171]
 ---
 **`scripts/gensub` needs a `sub <lccode>()` per code**, or the job
 simply cannot be launched — `$fct = $lccode` is a bare dispatch on
 the lowercased application type. Easy to miss, since it isn't in the
 per-code file set.
+
+A code gensub has no method for (a code pack's, #1171) brings the step as a
+file instead: `parsers/<lccode without ->_job.py`, imported from the layered
+parsers path. It defines `job(gensub)`, returning the sh text built with
+gensub's own `pathVar` (which quotes the registered path), `userCmd` and `t`,
+and optionally `NORMAL_END` (a line printed only on success) and
+`NOT_CONVERGED` (a tuple of lines); a marker holding `"`, `$`, a backquote, a
+backslash or a newline is refused, because it goes into the job script. Write
+the program variable quoted (`"$lmp"`). A built-in code cannot be replaced
+this way. Test: `gensub_code_step`.
+
+Register Machines and the first-start registration take the program names of
+such a code from its `.edml`: `<ProgramNames>` (space-separated, best first;
+only letters, digits and `._+-`), `<ProgramSignature>` (text found in the
+program file), `<ProgramExample>` and `<ProgramCommand>` (the command shown,
+never run). Without them the lower-case code name is looked for. The codes in
+`CodePrograms::names` keep their table.

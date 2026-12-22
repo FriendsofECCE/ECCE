@@ -7,12 +7,35 @@
 #include <unistd.h>
 #include <sys/stat.h>
 
+#include "dsm/CodeFactory.H"
+#include "dsm/JCode.H"
+
 using std::string;
 using std::vector;
+
+bool CodePrograms::described(const string& code, Description& d)
+{
+    d = Description();
+    if (!CodeFactory::isRegistered(code))
+        return false;
+    const JCode* jcode = CodeFactory::lookup(code.c_str());
+    vector<string> all;
+    if (jcode == 0 || !jcode->get_string_list("ProgramNames", all))
+        return false;
+    for (const string& n : all)
+        if (n.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                "0123456789._+-") == string::npos && n[0] != '-')
+            d.names.push_back(n);
+    jcode->get_string("ProgramSignature", d.signature);
+    jcode->get_string("ProgramExample", d.example);
+    jcode->get_string("ProgramCommand", d.command);
+    return !d.names.empty();
+}
 
 vector<string> CodePrograms::names(const string& code)
 {
     vector<string> n;
+    Description d;
     if (code == "NWChem" || code == "NWChemMD")
         n.push_back("nwchem");
     else if (code == "ORCA")
@@ -49,6 +72,8 @@ vector<string> CodePrograms::names(const string& code)
     }
     else if (code == "GAMESS-US")
         n.push_back("gamess.00.x");
+    else if (described(code, d))
+        n = d.names;
     else
     {
         string l = code;
