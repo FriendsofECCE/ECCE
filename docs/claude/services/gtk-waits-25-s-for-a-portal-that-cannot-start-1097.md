@@ -19,4 +19,7 @@ nothing in it runs.
   `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`. This also keeps tests away
   from the user's keyring. A test that needs a bus starts its own
   (`xwayland_paint_test.py`).
+- With shorter starts another weakness showed: `apps.run()` missed a window whose X
+  id had belonged to the program before it ("no window" after 60 s). It now waits
+  for the old program to be gone.
 - A user who starts ECCE with X forwarding over ssh can meet the same wait.
