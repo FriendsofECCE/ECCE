@@ -1174,6 +1174,11 @@ scale from the outermost level, two signs blue/orange for an orbital, viridis
 for a density, with a colour bar in the key. Scene hook `dmfill on|off` sets it
 (`dmstate` prints `fill 0|1`); `dmpng` and **Export .png...** draw the picture
 as the panel shows it (test: `tests/apps/densitymap_fill_test.py`).
+A molecule more than twice as long as wide fills the panel: its long axis runs
+along the panel's longer side, the key goes under the map in an upright panel,
+and atom names that would collide are left out (#1433). `densitymap_shot CALC
+OUT.png --size W H [--fill] [--layout]` draws the same picture without the Builder;
+`--layout` prints the frame, tick, key and label rectangles (test `densitymap_long`).
 The panel has one **Reset** button (next to **Options**): whole plane, offset 0,
 greyed out at the defaults; scene hook `dmreset` presses it (`dmzoomreset` resets
 the zoom only, as the double-click does; `dmstate` prints `resetbutton 0|1`).

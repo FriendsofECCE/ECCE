@@ -2688,6 +2688,13 @@ target_link_libraries(densitymap_shot PRIVATE eccedsi eccedav eccecipc eccefaces
 set_tests_properties(elementlayout PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=elementlayout;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/elementlayout-home")
 
+# A long molecule's map fills its panel and its labels do not touch (#1433).
+add_test(NAME densitymap_long
+  COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/builder/densitymap_long_test.py
+          $<TARGET_FILE:densitymap_shot>)
+set_tests_properties(densitymap_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=densitymaplong;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/densitymaplong-home")
+
 # tests/tdat/densityplane_test (#215): plane model, offset, degenerate sum.
 add_executable(densityplane_test tests/tdat/densityplane_test.C)
 target_include_directories(densityplane_test PRIVATE ${XercesC_INCLUDE_DIRS})

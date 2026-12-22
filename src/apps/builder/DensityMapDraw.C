@@ -8,6 +8,7 @@
 #include <wx/font.h>
 #include <wx/image.h>
 #include <wx/pen.h>
+#include <wx/gdicmn.h>
 
 #include "DensityMapDraw.H"
 
@@ -66,35 +67,93 @@ bool isLabelled(const Mark& k) { return fabs(k.off) <= LABEL_DIST; }
 }  // namespace
 
 
-//  The plot rectangle: the legend gives way before the plot does in a narrow pane.
-static void mapGeometry(const wxSize& size, const Map& m, double& scale, double& ox,
-                 double& oy, double& pw, double& ph, int *leftOut, int *topOut)
+namespace {
+
+//  Where the map lies in the panel.  A long molecule (Map::slim) is turned so
+//  that its long side runs along the panel's, its short side is cropped to
+//  what the panel shows, and in an upright panel the legend goes below it.
+//  Every other map keeps u across, the whole window and the legend at the right.
+struct Geometry
 {
-  const int left = 62, right = std::max(92, std::min(150, size.x * 3 / 10)),
-            top = size.y < 300 ? 26 : 34;
+  double scale;               // px per A, the same in both directions
+  double ox, oy, pw, ph;      // the frame, px
+  double u0, u1, v0, v1;      // the part of the window shown, A
+  bool turned, below;
+  int left, top;
+
+  Geometry(const wxSize& size, const Map& m);
+  double x(double u, double v) const
+  { return turned ? ox + (v1 - v)*scale : ox + (u - u0)*scale; }
+  double y(double u, double v) const
+  { return turned ? oy + ph - (u - u0)*scale : oy + ph - (v - v0)*scale; }
+  //  A rotation, never a mirror image: v then falls from left to right.
+  void at(double px, double py, double& u, double& v) const
+  {
+    const double a = (px - ox)/scale, b = (oy + ph - py)/scale;
+    u = u0 + (turned ? b : a);
+    v = turned ? v1 - a : v0 + b;
+  }
+};
+
+Geometry::Geometry(const wxSize& size, const Map& m)
+{
+  const bool small = size.y < 300;
+  below = m.slim > 0 && size.y > size.x;
+  //  The legend gives way before the plot does in a narrow pane.
+  left = below ? 50 : 62;
+  top = small ? 26 : below ? 28 : 34;
+  const int right = below ? 14 : std::max(92, std::min(150, size.x * 3 / 10));
   //  A map with nothing in it gets a strip of its own under the axes for
   //  the explanation, so the text never lies over the plot.
   const bool zero = !(fabs(m.zmax) + fabs(m.zmin) > 0);
-  const int bottom = size.y < 300 ? 26 : zero ? 112 : 62;
-  const double w = m.nu - 1, h = m.nv - 1;       // in steps
+  const int bottom = below ? (small ? 66 : 104) : small ? 26 : zero ? 112 : 62;
   const double avail = std::max(50, size.x - left - right);
   const double availH = std::max(50, size.y - top - bottom);
-  scale = std::min(avail / (w*m.step), availH / (h*m.step));  // px per A
-  pw = w*m.step*scale;  ph = h*m.step*scale;
+  const double w = (m.nu - 1)*m.step, h = (m.nv - 1)*m.step;
+  u0 = m.u0;  u1 = m.u0 + w;  v0 = m.v0;  v1 = m.v0 + h;
+  auto fit = [&](double roomU, double roomV) {
+    if (!(m.slim > 0)) return std::min(roomU / w, roomV / h);
+    return w >= h ? std::min(roomU / w, roomV / (m.slim*w))
+                  : std::min(roomV / h, roomU / (m.slim*h));
+  };
+  const double across = fit(avail, availH), up = fit(availH, avail);
+  turned = m.slim > 0 && !m.plane.upright && up > across;
+  scale = turned ? up : across;
+  if (m.slim > 0) {
+    const double roomU = (turned ? availH : avail) / scale;
+    const double roomV = (turned ? avail : availH) / scale;
+    const double cutU = std::max(0.0, 0.5*(w - roomU)), cutV = std::max(0.0, 0.5*(h - roomV));
+    u0 += cutU;  u1 -= cutU;  v0 += cutV;  v1 -= cutV;
+  }
+  pw = (turned ? v1 - v0 : u1 - u0)*scale;
+  ph = (turned ? u1 - u0 : v1 - v0)*scale;
   ox = left + 0.5*(avail - pw);  oy = top + 0.5*(availH - ph);
-  if (leftOut) *leftOut = left;
-  if (topOut) *topOut = top;
 }
+
+//  1, 2, 5, 10, ... A: the smallest step whose labels, `room` px each, do
+//  not touch.
+int tickStep(double scale, int room)
+{
+  for (int decade = 1; decade < 100000; decade *= 10)
+    for (int k : { 1, 2, 5 })
+      if (k*decade*scale >= room) return k*decade;
+  return 1000000;
+}
+
+bool isHydrogen(const std::string& label)
+{
+  return label.size() > 1 && label[0] == 'H' && label[1] >= '0' && label[1] <= '9';
+}
+
+}  // namespace
 
 bool densityMapPointAt(const wxSize& size, const Map& m, int px, int py,
                        double& u, double& v)
 {
   if (m.nu < 2 || m.nv < 2) return false;
-  double scale, ox, oy, pw, ph;
-  mapGeometry(size, m, scale, ox, oy, pw, ph, 0, 0);
-  if (px < ox || px > ox + pw || py < oy || py > oy + ph) return false;
-  u = m.u0 + (px - ox)/scale;
-  v = m.v0 + (oy + ph - py)/scale;
+  const Geometry g(size, m);
+  if (px < g.ox || px > g.ox + g.pw || py < g.oy || py > g.oy + g.ph) return false;
+  g.at(px, py, u, v);
   return true;
 }
 
@@ -124,8 +183,69 @@ wxColour densityMapFillColour(const Map& m, const vector<double>& lv, double z)
   return wxColour(mix(c.Red()), mix(c.Green()), mix(c.Blue()));
 }
 
+//  Where the atoms' names go.  Atoms behind one another project to one point:
+//  their names are stacked.  When names still overlap, or in a long molecule's
+//  map, each takes a free place around its atom, heavy atoms first, or is
+//  left out.
+static void placeAtomLabels(wxDC& dc, const Map& m, const vector<wxPoint>& mark,
+                            DensityMapLayout& where)
+{
+  vector<size_t> named;
+  for (size_t a = 0; a < m.atoms.size(); a++)
+    if (isLabelled(m.atoms[a])) named.push_back(a);
+  auto extent = [&](size_t a) {
+    return dc.GetTextExtent(wxString::FromUTF8(m.atoms[a].label.c_str()));
+  };
+  auto hits = [](const wxRect& r, const vector<wxRect>& all) {
+    for (const wxRect& o : all) if (r.Intersects(o)) return true;
+    return false;
+  };
+  vector<wxRect> placed;
+  bool clash = m.slim > 0;
+  for (size_t q = 0; q < named.size() && !clash; q++) {
+    const wxPoint& p = mark[named[q]];
+    int lx = p.x + 6, ly = p.y - 16;
+    for (const wxRect& o : placed)
+      if (abs(o.x - lx) < 30 && abs(o.y - ly) < 14) ly = o.y + 14;
+    const wxRect r(wxPoint(lx, ly), extent(named[q]));
+    //  A line of text is a little higher than its letters.
+    clash = hits(wxRect(r).Deflate(0, 2), placed);
+    placed.push_back(r);
+    where.labelled.push_back(m.atoms[named[q]].label);
+  }
+  if (!clash) { where.labels = placed; return; }
+
+  where.labelled.clear();
+  std::stable_sort(named.begin(), named.end(), [&](size_t a, size_t b) {
+    return !isHydrogen(m.atoms[a].label) && isHydrogen(m.atoms[b].label);
+  });
+  for (size_t a : named) {
+    const wxSize e = extent(a);
+    const wxPoint p = mark[a];
+    const wxPoint tries[] = {
+      { p.x + 6, p.y - 16 }, { p.x + 6, p.y - e.y/2 }, { p.x + 6, p.y + 3 },
+      { p.x - 6 - e.x, p.y - 16 }, { p.x - 6 - e.x, p.y - e.y/2 }, { p.x - 6 - e.x, p.y + 3 } };
+    bool done = false;
+    //  First a place that hides no other atom's mark, then any free one.
+    for (int pass = 0; pass < 2 && !done; pass++)
+      for (const wxPoint& at : tries) {
+        const wxRect r(at, e);
+        if (!where.frame.Contains(r) || hits(r, where.labels)) continue;
+        bool covers = false;
+        for (size_t o = 0; o < mark.size() && pass == 0 && !covers; o++)
+          covers = o != a && wxRect(r).Inflate(3).Contains(mark[o]);
+        if (covers) continue;
+        where.labels.push_back(r);
+        where.labelled.push_back(m.atoms[a].label);
+        done = true;
+        break;
+      }
+  }
+}
+
 void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
-                     const Map& map, const wxString& message, bool fill)
+                     const Map& map, const wxString& message, bool fill,
+                     DensityMapLayout *layout)
 {
   dc.SetBackground(*wxWHITE_BRUSH);
   dc.Clear();
@@ -135,19 +255,21 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
     return;
   }
   const Map& m = map;
-  double scale, ox, oy, pw, ph;
   const bool roomy = size.y >= 300;   // axis title and plane text need it
-  int left, top;
-  mapGeometry(size, m, scale, ox, oy, pw, ph, &left, &top);
-  auto X = [&](double u) { return ox + (u - m.u0)*scale; };
-  auto Y = [&](double v) { return oy + ph - (v - m.v0)*scale; };
+  const Geometry g(size, m);
+  const double scale = g.scale, ox = g.ox, oy = g.oy, pw = g.pw, ph = g.ph;
+  const int left = g.left;
+  DensityMapLayout where;
+  where.turned = g.turned;
+  where.frame = wxRect(wxRound(ox), wxRound(oy), wxRound(pw), wxRound(ph));
 
   wxFont base = dc.GetFont();
   wxFont bold = base; bold.SetWeight(wxFONTWEIGHT_BOLD);
   dc.SetFont(bold);
   //  Never into the legend column: the status line carries the full title.
   dc.DrawText(wxControl::Ellipsize(wxString::FromUTF8(m.title.c_str()), dc,
-                  wxELLIPSIZE_END, std::max(40, wxRound(ox + pw) + 8 - left)),
+                  wxELLIPSIZE_END, std::max(40, g.below ? size.x - left - 6
+                                                    : wxRound(ox + pw) + 8 - left)),
               left, 8);
   dc.SetFont(base);
 
@@ -155,16 +277,29 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
   dc.SetPen(wxPen(wxColour(120, 120, 120), 1));
   dc.SetBrush(*wxTRANSPARENT_BRUSH);
   dc.DrawRectangle(wxRound(ox), wxRound(oy), wxRound(pw), wxRound(ph));
-  const double uEnd = m.u(m.nu - 1), vEnd = m.v(m.nv - 1);
-  for (int t = (int)ceil(m.u0); t <= (int)floor(uEnd); t++) {
-    const int x = wxRound(X(t));
+  const double left0 = g.turned ? g.v0 : g.u0, left1 = g.turned ? g.v1 : g.u1;
+  const double low0 = g.turned ? g.u0 : g.v0, low1 = g.turned ? g.u1 : g.v1;
+  int widest = 0;
+  for (int t : { (int)ceil(left0), (int)floor(left1) })
+    widest = std::max(widest, dc.GetTextExtent(wxString::Format("%d", t)).x);
+  const int xStep = tickStep(scale, widest + 4);
+  const int yStep = tickStep(scale, dc.GetTextExtent("0").y);
+  for (int t = (int)ceil(left0/xStep)*xStep; t <= (int)floor(left1); t += xStep) {
+    const int x = wxRound(g.turned ? g.x(0, t) : g.x(t, 0));
+    const wxString text = wxString::Format("%d", t);
+    const wxRect box(x - 15, wxRound(oy + ph) + 5, 30, 14);
     dc.DrawLine(x, wxRound(oy + ph), x, wxRound(oy + ph) + 4);
-    dc.DrawLabel(wxString::Format("%d", t), wxRect(x - 15, wxRound(oy + ph) + 5, 30, 14), wxALIGN_CENTER);
+    dc.DrawLabel(text, box, wxALIGN_CENTER);
+    where.uTicks.push_back(wxRect(dc.GetTextExtent(text)).CentreIn(box));
   }
-  for (int t = (int)ceil(m.v0); t <= (int)floor(vEnd); t++) {
-    const int y = wxRound(Y(t));
+  for (int t = (int)ceil(low0/yStep)*yStep; t <= (int)floor(low1); t += yStep) {
+    const int y = wxRound(g.turned ? g.y(t, 0) : g.y(0, t));
+    const wxString text = wxString::Format("%d", t);
+    const wxRect box(wxRound(ox) - 30, y - 7, 24, 14);
     dc.DrawLine(wxRound(ox) - 4, y, wxRound(ox), y);
-    dc.DrawLabel(wxString::Format("%d", t), wxRect(wxRound(ox) - 30, y - 7, 24, 14), wxALIGN_RIGHT);
+    dc.DrawLabel(text, box, wxALIGN_RIGHT);
+    const wxSize e = dc.GetTextExtent(text);
+    where.vTicks.push_back(wxRect(box.GetRight() + 1 - e.x, box.y, e.x, e.y));
   }
   //  The unit is on the axes at any size; the long title only when there is room.
   dc.DrawLabel(wxString::FromUTF8("\xC3\x85"), wxRect(wxRound(ox) - 46, wxRound(oy + ph) + 5, 24, 14),
@@ -186,8 +321,10 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
     unsigned char *d = img.GetData();
     for (int py = 0; py < h; py++)
       for (int px = 0; px < w; px++) {
-        const double gi = std::max(0.0, std::min(m.nu - 1.0, (px + 0.5)/scale/m.step));
-        const double gj = std::max(0.0, std::min(m.nv - 1.0, (h - py - 0.5)/scale/m.step));
+        double u, v;
+        g.at(ox + px + 0.5, oy + ph - (h - py - 0.5), u, v);
+        const double gi = std::max(0.0, std::min(m.nu - 1.0, (u - m.u0)/m.step));
+        const double gj = std::max(0.0, std::min(m.nv - 1.0, (v - m.v0)/m.step));
         const int i = std::min(m.nu - 2, (int)gi), j = std::min(m.nv - 2, (int)gj);
         const double fi = gi - i, fj = gj - j;
         auto Z = [&](int a, int b) { return m.z[(size_t)b*m.nu + a]; };
@@ -246,31 +383,29 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
             top = std::max(top, fabs(m.z[(size_t)(cj + dj)*m.nu + ci + di]));
         if (top < floorZ) continue;
       }
-      dc.DrawLine(wxRound(X(seg[s].u0)), wxRound(Y(seg[s].v0)),
-                  wxRound(X(seg[s].u1)), wxRound(Y(seg[s].v1)));
+      dc.DrawLine(wxRound(g.x(seg[s].u0, seg[s].v0)), wxRound(g.y(seg[s].u0, seg[s].v0)),
+                  wxRound(g.x(seg[s].u1, seg[s].v1)), wxRound(g.y(seg[s].u1, seg[s].v1)));
     }
   }
 
   //  Atoms: filled when in the plane, open and grey when off it.  Every atom
   //  within LABEL_DIST of the plane is named, so the nuclei can be told
   //  apart in any plane, a screen-parallel one and after an offset included.
-  vector<wxPoint> placed;
+  vector<wxPoint> mark(m.atoms.size());
   for (size_t a = 0; a < m.atoms.size(); a++) {
     const Mark& k = m.atoms[a];
     const bool inPlane = fabs(k.off) < 0.3;
+    mark[a] = wxPoint(wxRound(g.x(k.u, k.v)), wxRound(g.y(k.u, k.v)));
     dc.SetPen(wxPen(inPlane ? *wxBLACK : wxColour(190, 190, 190), 1));
     dc.SetBrush(inPlane ? wxBrush(*wxBLACK) : wxBrush(wxColour(235, 235, 235)));
-    dc.DrawCircle(wxRound(X(k.u)), wxRound(Y(k.v)), inPlane ? 4 : 3);
-    if (isLabelled(k)) {
-      dc.SetTextForeground(inPlane ? *wxBLACK : wxColour(110, 110, 110));
-      //  Atoms behind one another project to one point: stack their names.
-      const int lx = wxRound(X(k.u)) + 6;
-      int ly = wxRound(Y(k.v)) - 16;
-      for (size_t q = 0; q < placed.size(); q++)
-        if (abs(placed[q].x - lx) < 30 && abs(placed[q].y - ly) < 14) ly = placed[q].y + 14;
-      placed.push_back(wxPoint(lx, ly));
-      dc.DrawText(wxString::FromUTF8(k.label.c_str()), lx, ly);
-    }
+    dc.DrawCircle(mark[a], inPlane ? 4 : 3);
+  }
+  placeAtomLabels(dc, m, mark, where);
+  for (size_t q = 0; q < where.labels.size(); q++) {
+    const size_t a = std::find_if(m.atoms.begin(), m.atoms.end(), [&](const Mark& k) {
+      return k.label == where.labelled[q]; }) - m.atoms.begin();
+    dc.SetTextForeground(fabs(m.atoms[a].off) < 0.3 ? *wxBLACK : wxColour(110, 110, 110));
+    dc.DrawText(wxString::FromUTF8(where.labelled[q].c_str()), where.labels[q].GetPosition());
   }
   dc.DestroyClippingRegion();
   const bool zero = !(fabs(m.zmax) + fabs(m.zmin) > 0);
@@ -283,15 +418,93 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
     dc.SetTextForeground(*wxBLACK);
   }
 
+  const wxString unit = m.quantity == DENSITY ? wxString::FromUTF8(m.difference ? "\xCE\x94\xCF\x81 / e bohr\xE2\x81\xBB\xC2\xB3" : "e / bohr\xC2\xB3")
+                  : m.quantity == ORBITAL_SET ? wxString::FromUTF8("\xCF\x88\xC2\xB2 / bohr\xC2\xB3")
+                                     : wxString::FromUTF8("\xCF\x88 / bohr\xE2\x81\xBB\xC2\xB3\xE2\x81\x84\xC2\xB2");
+  if (g.below) {
+    if (!zero) {
+      //  One row of levels under the map, lowest at the left: a sample of each
+      //  contour line, or the fill's colour bar, with as many values as fit.
+      std::sort(legend.begin(), legend.end(),
+                [](const Line& a, const Line& b) { return a.value < b.value; });
+      const int y0 = wxRound(oy + ph) + (roomy ? 42 : 22);
+      const int x0 = wxRound(ox), w = std::max(1, wxRound(pw));
+      struct Text { int x; wxString text; };
+      vector<Text> texts;
+      wxString note = unit + wxString::Format(", max %.3g", m.zmax);
+      if (m.quantity == ORBITAL || m.difference) note += wxString::Format(", min %.3g", m.zmin);
+      const bool signedMap = m.quantity == ORBITAL;
+      if (m.difference || filled) {
+        for (int x = 0; x < w; x++) {
+          const double s = w > 1 ? 2.0*x/(w - 1) - 1.0 : 0;       // -1 left .. +1 right
+          double z = 0;
+          if (filled) {
+            z = lv.front()*pow(lv.back()/lv.front(), signedMap ? fabs(s) : (1.0 + s)/2);
+            if (signedMap && fabs(s) < 0.02) z = 0;
+            else if (signedMap && s < 0) z = -z;
+          }
+          dc.SetPen(wxPen(m.difference ? diverging(s) : densityMapFillColour(m, lv, z), 1));
+          dc.DrawLine(x0 + x, y0, x0 + x, y0 + 10);
+        }
+        dc.SetPen(wxPen(wxColour(120, 120, 120), 1));
+        dc.SetBrush(*wxTRANSPARENT_BRUSH);
+        dc.DrawRectangle(x0, y0, w, 11);
+        if (m.difference || signedMap) {
+          const double end = m.difference ? m.colourLimit : lv.back();
+          texts.push_back({ x0, wxString::Format("-%.3g", end) });
+          texts.push_back({ x0 + w/2, "0" });
+          texts.push_back({ x0 + w, wxString::Format("+%.3g", end) });
+          note += m.difference ? "; blue: gain, red: loss" : nodes ? "; grey: node" : "";
+        } else {
+          for (size_t k = 0; k < lv.size(); k++)
+            texts.push_back({ x0 + (int)(lv.size() > 1 ? k*w/(lv.size() - 1) : 0), levelText(lv[k]) });
+        }
+      } else {
+        for (size_t k = 0; k < legend.size(); k++) {
+          const double cell = double(w)/legend.size();
+          const int xa = x0 + wxRound(k*cell) + 2, xb = x0 + wxRound((k + 1)*cell) - 2;
+          dc.SetPen(wxPen(legend[k].colour, 3, legend[k].style));
+          dc.DrawLine(xa, y0 + 5, xb, y0 + 5);
+          texts.push_back({ (xa + xb)/2, (signedMap && legend[k].value > 0 ? "+" : "") +
+                                         levelText(legend[k].value) });
+        }
+        if (legend.empty()) note = "no level reached; " + note;
+      }
+      //  Every value, every other one, ...: the first stride that fits.
+      vector<wxRect> boxes;
+      for (size_t stride = 1; stride <= texts.size(); stride++) {
+        boxes.clear();
+        bool fits = true;
+        for (size_t k = 0; k < texts.size() && fits; k += stride) {
+          const wxSize e = dc.GetTextExtent(texts[k].text);
+          const int x = std::max(2, std::min(size.x - 2 - e.x, texts[k].x - e.x/2));
+          fits = boxes.empty() || x >= boxes.back().GetRight() + 5;
+          boxes.push_back(wxRect(wxPoint(x, y0 + 12), e));
+        }
+        if (!fits) continue;
+        dc.SetTextForeground(*wxBLACK);
+        for (size_t k = 0; k < boxes.size(); k++)
+          dc.DrawText(texts[k*stride].text, boxes[k].GetPosition());
+        where.legend = boxes;
+        break;
+      }
+      dc.SetTextForeground(wxColour(80, 80, 80));
+      dc.DrawText(wxControl::Ellipsize(note, dc, wxELLIPSIZE_END, size.x - left - 6),
+                  left, y0 + 27);
+    }
+    if (roomy)
+      dc.DrawText(wxControl::Ellipsize(wxString::FromUTF8(m.plane.description.c_str()), dc,
+                                       wxELLIPSIZE_END, size.x - left - 6), left, size.y - 18);
+    if (layout) *layout = where;
+    return;
+  }
+
   //  Legend: every drawn level.
   int ly = wxRound(oy);
   const int lx = wxRound(ox + pw) + 16;
   dc.SetBrush(*wxTRANSPARENT_BRUSH);
   dc.SetPen(*wxBLACK_PEN);
-  dc.DrawText(m.quantity == DENSITY ? wxString::FromUTF8(m.difference ? "\xCE\x94\xCF\x81 / e bohr\xE2\x81\xBB\xC2\xB3" : "e / bohr\xC2\xB3")
-                  : m.quantity == ORBITAL_SET ? wxString::FromUTF8("\xCF\x88\xC2\xB2 / bohr\xC2\xB3")
-                                     : wxString::FromUTF8("\xCF\x88 / bohr\xE2\x81\xBB\xC2\xB3\xE2\x81\x84\xC2\xB2"),
-              lx, ly - 18);
+  dc.DrawText(unit, lx, ly - 18);
   if (m.difference) {
     //  Colour bar, +limit at the top; the ends saturate.
     const int bh = std::max(60, std::min(wxRound(ph) - 40, 160));
@@ -357,4 +570,5 @@ void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
   }
   if (roomy)
     dc.DrawText(wxString::FromUTF8(m.plane.description.c_str()), left, size.y - 18);
+  if (layout) *layout = where;
 }

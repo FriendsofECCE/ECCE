@@ -112,10 +112,18 @@ the density of the π electrons above the ring.
 
 - The axes show distance in the plane in ångström. The window is the extent of
   the atoms plus 1.5 Å.
+- A molecule more than about twice as long as it is wide is drawn with its long
+  axis along the longer side of the panel. In an upright panel the map is then
+  turned by 90° (one axis counts downwards from left to right) and the key is a
+  row under the map. **This view** is never turned: it keeps the directions of
+  the screen.
+- The tick marks are 1, 2, 5 or 10 Å apart, depending on the scale.
 - Atoms lying in the plane are black and labelled. Atoms off the plane are
   faint; every atom within 1.5 Å of the plane is labelled, in every plane
   including the one parallel to the screen and after an offset. Atoms that fall
   on the same point of the map, one behind the other, have their labels stacked.
+  Where the names would run into each other, some are left out, those of
+  hydrogen atoms first; zoom in to see them.
 - **Total density** and the degenerate sum use one colour scale, from dark
   purple to green. The first contour is 0.001 and each next contour is double
   the last. The legend lists every level drawn, with the highest value in the
