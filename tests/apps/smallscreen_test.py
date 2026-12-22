@@ -24,6 +24,8 @@ Same installed tree, isolation and services as run_tests.py (ECCE_TEST_HOME,
 ECCE_TEST_WRAPPERS).  Exit 77 (skip) without an install or Xvfb.
 """
 
+import fnmatch
+import glob
 import os
 import re
 import shutil
@@ -181,6 +183,17 @@ def appCheck(display, name):
               % (name, result.signalName))
 
 
+def packFiles():
+    """The dialog file patterns of the code packs, which a build may leave out."""
+    patterns = []
+    for spec in glob.glob(os.path.join(HERE, "..", "..", "packs", "*", "pack.txt")):
+        for line in open(spec):
+            words = line.split()
+            if words and words[0] == "codereg":
+                patterns += words[1:]
+    return patterns
+
+
 def dialogList():
     import codes
     root = os.path.join(apps.INSTALL, "scripts", "codereg")
@@ -200,11 +213,16 @@ def dialogList():
                              runtypes[0]))
     seen = set()
     unique = []
+    packs = packFiles()
     for item in todo:
         key = item[1:] if "runtype" in item[1] or "rtyp" in item[1] else item[1:4]
         if key in seen:
             continue
         seen.add(key)
+        if (not os.path.exists(os.path.join(root, item[1])) and
+                any(fnmatch.fnmatch(item[1], p) for p in packs)):
+            print("      %s: its code pack is not installed" % item[1])
+            continue
         unique.append(item)
     return root, unique
 
