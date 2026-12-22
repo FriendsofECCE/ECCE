@@ -1,16 +1,25 @@
-// ecce-pw, stage 1 (#1184): reads and checks pseudopotential files.
+// ecce-pw: runs an input file; "check" and "form" look at pseudopotential files.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #include "formfactor.hpp"
+#include "output.hpp"
 #include "radial.hpp"
 
 using namespace pw;
 
 static const char* usage =
-    "usage: ecce-pw check FILE.upf ...        what the file holds, and whether ecce-pw can use it\n"
+    "usage: ecce-pw [-o OUT] [--threads N] INPUT   self-consistent calculation (docs/pw/README.md)\n"
+    "       ecce-pw check FILE.upf ...        what the file holds, and whether ecce-pw can use it\n"
     "       ecce-pw form FILE.upf Q [Q ...]   its form factors at |G| = Q (1/bohr), Hartree atomic units\n";
 
 static int check(const char* path) {
@@ -67,6 +76,54 @@ static int form(int argc, char** argv) {
   return 0;
 }
 
+// The exit status of the other built-in codes for a run that did not converge.
+static const int kNotConverged = 241;
+
+static int calculate(int argc, char** argv) {
+  std::string input, output;
+  for (int a = 1; a < argc; ++a) {
+    const std::string w = argv[a];
+    if (w == "-o" && a + 1 < argc) output = argv[++a];
+    else if (w == "--threads" && a + 1 < argc) {
+      const int n = std::atoi(argv[++a]);
+      if (n < 1) throw Error("--threads needs a number from 1");
+#ifdef _OPENMP
+      omp_set_num_threads(n);
+#endif
+    } else if (!w.empty() && w[0] == '-') throw Error("unknown option " + w);
+    else if (input.empty()) input = w;
+    else throw Error("two input files: " + input + " and " + w);
+  }
+  std::ifstream is(input);
+  if (!is) throw Error("cannot read " + input);
+  std::ofstream file;
+  if (!output.empty()) {
+    file.open(output);
+    if (!file) throw Error("cannot write " + output);
+  }
+  std::ostream& os = output.empty() ? std::cout : file;
+  const auto t0 = std::chrono::steady_clock::now();
+  int threads = 1;
+#ifdef _OPENMP
+  threads = omp_get_max_threads();
+#endif
+  try {
+    const Input in = parseInput(is, std::filesystem::path(input).parent_path().string());
+    const PlaneWaveSystem system(in.crystal, in.scf);
+    writeHead(os, in, system, threads);
+    writeIterationHead(os);
+    const ScfResult r = system.run([&](const Iteration& i) { writeIteration(os, i); });
+    writeResult(os, system, r);
+    char b[80];
+    std::snprintf(b, sizeof b, "Wall time %.2f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+    os << b << (r.converged ? "ecce-pw finished normally\n" : "ecce-pw stopped without converging\n");
+    return r.converged ? 0 : kNotConverged;
+  } catch (const std::exception& e) {
+    if (file.is_open()) file << "\necce-pw: error: " << e.what() << "\n";
+    throw;
+  }
+}
+
 int main(int argc, char** argv) {
   if (argc >= 4 && !std::strcmp(argv[1], "form")) {
     try { return form(argc - 2, argv + 2); }
@@ -80,6 +137,14 @@ int main(int argc, char** argv) {
     }
     return status;
   }
-  std::fputs(usage, stderr);
-  return 2;
+  if (argc < 2 || !std::strcmp(argv[1], "check") || !std::strcmp(argv[1], "form")) {
+    std::fputs(usage, stderr);
+    return 2;
+  }
+  if (!std::strcmp(argv[1], "--help") || !std::strcmp(argv[1], "-h")) {
+    std::fputs(usage, stdout);
+    return 0;
+  }
+  try { return calculate(argc, argv); }
+  catch (const std::exception& e) { std::fprintf(stderr, "ecce-pw: error: %s\n", e.what()); return 1; }
 }

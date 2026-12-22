@@ -1,19 +1,31 @@
-# ecce-pw: small built-in plane-wave DFT code for teaching (#1032).  So far the
-# pseudopotential part (#1184): UPF reader and form factors.
+# ecce-pw: small built-in plane-wave DFT code for teaching (#1032): UPF reader
+# and form factors (#1184), SCF for insulators (#1185).
 # Builds inside the ECCE tree (add_subdirectory) or on its own:
 #     cmake -S src/pw -B build-pw -G Ninja && cmake --build build-pw -j2
 #     ctest --test-dir build-pw
 cmake_minimum_required(VERSION 3.16)
 if(NOT CMAKE_PROJECT_NAME OR CMAKE_PROJECT_NAME STREQUAL "ecce_pw")
-  project(ecce_pw CXX)
+  project(ecce_pw CXX C)
   if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
   endif()
   enable_testing()
 endif()
 
-add_library(eccepw STATIC xml.cpp upf.cpp radial.cpp formfactor.cpp)
+include(FetchContent)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../qm/deps.cmake)
+
+add_library(eccepw STATIC xml.cpp upf.cpp radial.cpp formfactor.cpp
+  cell.cpp fft.cpp basis.cpp ewald.cpp xc.cpp hamiltonian.cpp davidson.cpp mixer.cpp scf.cpp
+  input.cpp output.cpp)
 target_include_directories(eccepw PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# System headers: no warnings of ours from them.
+target_include_directories(eccepw SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/pocketfft)
+target_link_libraries(eccepw PUBLIC Eigen3::Eigen PRIVATE qm_xc)
+if(TARGET OpenMP::OpenMP_CXX)
+  target_link_libraries(eccepw PUBLIC OpenMP::OpenMP_CXX)
+endif()
+target_compile_options(eccepw PRIVATE -O3)
 target_compile_features(eccepw PUBLIC cxx_std_17)
 set_target_properties(eccepw PROPERTIES OUTPUT_NAME ecce-pw-lib)
 
@@ -26,12 +38,18 @@ set(_pw_pseudo ${_pw_root}/third_party/pseudodojo)
 add_executable(pw_unit_test ${_pw_root}/tests/pw/unit_test.cpp)
 target_link_libraries(pw_unit_test PRIVATE eccepw)
 add_test(NAME pw_unit COMMAND pw_unit_test ${_pw_pseudo})
+add_executable(pw_scf_unit_test ${_pw_root}/tests/pw/scf_unit_test.cpp)
+target_link_libraries(pw_scf_unit_test PRIVATE eccepw)
+add_test(NAME pw_scf_unit COMMAND pw_scf_unit_test ${_pw_pseudo})
 find_program(PW_PYTHON3 NAMES python3)
 if(PW_PYTHON3)
   # files: every bundled file; reference: the local potential of Si and Cu
-  # crystals against stored Quantum ESPRESSO values.
-  foreach(_t files reference)
+  # crystals against stored Quantum ESPRESSO values; scf_reference: energies and
+  # bands against stored pw.x runs; the other scf tests: see run_tests.py.
+  foreach(_t files reference scf_reference scf_invariance scf_cutoff scf_input)
     add_test(NAME pw_${_t} COMMAND ${PW_PYTHON3} ${_pw_root}/tests/pw/run_tests.py
              $<TARGET_FILE:ecce-pw> ${_pw_pseudo} ${_t})
   endforeach()
+  set_tests_properties(pw_scf_reference pw_scf_invariance pw_scf_cutoff pw_scf_input PROPERTIES
+    TIMEOUT 600 ENVIRONMENT "OMP_NUM_THREADS=2" PROCESSORS 2)
 endif()

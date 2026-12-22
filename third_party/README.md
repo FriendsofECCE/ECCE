@@ -63,3 +63,11 @@ fitting sets `data/admin/basissets/def2-universal-jkfit.BAS` and
 1 of each ("Data from Turbomole 7.3"), elements up to Kr, converted with
 `tools/basissets/bse2bas.py`, values unchanged. Installed to
 `doc/licenses/basis-set-exchange-LICENSE.TXT` of the client.
+
+## pocketfft
+
+PocketFFT for C++ (header only), the FFT of ecce-pw (`src/pw`): BSD 3-Clause,
+`pocketfft/LICENSE.md`. Unchanged `pocketfft_hdronly.h` and licence from
+<https://gitlab.mpcdf.mpg.de/mtr/pocketfft>, branch `cpp`, commit
+2b80f5e8f323e5c5f5aa8f4f579265d9c364728d. Not installed yet: when ecce-pw is, the
+licence goes into the package.
