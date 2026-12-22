@@ -1,0 +1,22 @@
+---
+type: pitfall
+title: "macOS: Apple's compiler has no OpenMP runtime, and the build does not say so (#1200)"
+area: services
+paths: [src/qm/CMakeLists.txt, packaging/macos/build-deps.sh, tests/qm/package_check.py, .github/workflows/build.yml]
+issues: [1200]
+---
+Without a runtime every `#pragma omp` is ignored without an error: `ecce-qm`
+gave the right numbers on one core for months. `packaging/macos/build-deps.sh`
+builds LLVM's `libomp.a` for the deployment target, `src/qm/CMakeLists.txt`
+links it into `ecce-qm`, and three things stop it from getting lost again:
+`-DECCE_QM_REQUIRE_OPENMP=ON` in the macOS CI configure, the `threads N` line in
+the output, and `package_check.py --all-cores` (CPU time above wall time, same
+gradient as on one thread) on the packaged app.
+
+* Static, not a dylib: nothing to rewrite (`bundle_libs.py`) or sign, no second
+  OpenMP runtime in a process (`ecce-qm` is its own program). Do not link the
+  same archive into another library of the app that `ecce-qm` would load.
+* `find_package(OpenMP)` on a Mac with Homebrew finds Homebrew's dylib, whose
+  minimum macOS is the build machine's; the static library is looked for first.
+* A workflow step that pipes a check into `tee` needs `set -o pipefail`: the
+  "ecce-qm in the app" step could not fail before.

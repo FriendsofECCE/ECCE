@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Run a packaged ecce-qm on the lab set and compare with tests/qm/oracle.json.
 
-    package_check.py ECCE_QM_EXE BASIS_DIR [--lab-table]
+    package_check.py ECCE_QM_EXE BASIS_DIR [--max-mb N] [--all-cores]
 
 Water and the lab molecules (C2, O2 triplet ROKS, He2 at 3.0 A, HF, CO), all
 B3LYP/6-31G*, against the ORCA energies; exit 1 on a difference above 1e-5 Eh or
 an unconverged run.  Prints the platform, the executable's size and whether
 it is stripped (Linux/macOS: no symbol table beyond the dynamic one).
+--all-cores: benzene must use more than one core and give the same energy and
+gradient as on one (#1200).
 """
-import json, os, platform, subprocess, sys, tempfile
+import json, os, platform, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -23,11 +25,19 @@ def write_input(ent, path):
 
 
 def parse_output(path):
-    res = {}
+    res, grad = {}, None
     for line in open(path):
         t = line.split()
-        if t and t[0] == "energy_total":
+        if t[:2] == ["begin", "gradient"]:
+            res["grad"] = grad = []
+        elif t[:2] == ["end", "gradient"]:
+            grad = None
+        elif grad is not None and t:
+            grad += [float(x) for x in t[2:5]]
+        elif t and t[0] == "energy_total":
             res["energy"] = float(t[1])
+        elif t and t[0] == "threads":
+            res["threads"] = int(t[1])
         elif t and t[0] == "converged":
             res["converged"] = t[1] == "yes"
     return res
@@ -35,6 +45,45 @@ def parse_output(path):
 CASES = ["h2o_6-31gs_b3lyp_r", "c2_6-31gs_b3lyp_r", "o2_6-31gs_b3lyp_ro",
          "he2_6-31gs_b3lyp_r", "hf_6-31gs_b3lyp_r", "co_6-31gs_b3lyp_r"]
 TOL = 1e-5
+
+
+def run_threads(exe, basis, tmp, n):
+    """Benzene gradient on n threads (None: the program's default): the parsed
+    output, wall seconds and CPU seconds."""
+    sys.path.insert(0, HERE)
+    from molecules import MOLECULES
+    env = {k: v for k, v in os.environ.items() if k != "OMP_NUM_THREADS"}
+    if n:
+        env["OMP_NUM_THREADS"] = str(n)
+    deck, out = os.path.join(tmp, "bz.in"), os.path.join(tmp, "bz%s.out" % n)
+    with open(deck, "w") as f:
+        f.write("title benzene\nmethod b3lyp\nbasis 6-31G*\nruntype gradient\ngeometry\n")
+        for a in MOLECULES["benzene"][2]:
+            f.write("%s %.10f %.10f %.10f\n" % tuple(a))
+        f.write("end\n")
+    t0, c0 = time.time(), os.times()
+    subprocess.run([exe, "--basis-dir", basis, "-o", out, deck], env=env, check=True)
+    c1 = os.times()
+    return parse_output(out), time.time() - t0, c1[2] + c1[3] - c0[2] - c0[3]
+
+
+def check_cores(exe, basis):
+    if (os.cpu_count() or 1) < 2:
+        print("all cores: this machine has one, not checked")
+        return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        one, w1, c1 = run_threads(exe, basis, tmp, 1)
+        full, wn, cn = run_threads(exe, basis, tmp, None)
+    if len(one.get("grad", [])) != 36 or len(full.get("grad", [])) != 36:
+        print("FAIL all cores: no gradient in the output")
+        return 1
+    de = abs(one["energy"] - full["energy"])
+    dg = max(abs(a - b) for a, b in zip(one["grad"], full["grad"]))
+    # CPU above wall time is what more than one busy core looks like
+    ok = one["threads"] == 1 and full["threads"] > 1 and cn > 1.3 * wn and de < 1e-8 and dg < 1e-7
+    print("benzene gradient: 1 thread %.1f s; %d threads %.1f s (CPU/wall %.2f); dE %.1e, dgrad %.1e  %s" % (
+        w1, full["threads"], wn, cn / wn, de, dg, "ok" if ok else "FAIL"))
+    return 0 if ok else 1
 
 
 def main():
@@ -63,6 +112,8 @@ def main():
                 key, "%.8f" % got if got is not None else "-", want,
                 "%.2e" % (got - want) if got is not None else "-", "ok" if ok else "FAIL " + r.stdout[-200:]))
             bad += not ok
+    if "--all-cores" in sys.argv:
+        bad += check_cores(exe, basis)
     sys.exit(1 if bad else 0)
 
 

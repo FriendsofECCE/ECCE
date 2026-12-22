@@ -9,6 +9,9 @@
 #include <iomanip>
 #include <map>
 #include <ostream>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 namespace qm {
 
@@ -398,6 +401,11 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
      << r.dipole_origin[0] * kBohrToAngstrom << " " << r.dipole_origin[1] * kBohrToAngstrom << " "
      << r.dipole_origin[2] * kBohrToAngstrom << "  # angstrom\n";
   os << "wall_seconds " << std::setprecision(2) << seconds << std::setprecision(12) << "\n";
+#ifdef _OPENMP
+  os << "threads " << omp_get_max_threads() << "\n";
+#else
+  os << "threads 1\n";
+#endif
   os << "begin atoms  # index symbol Z x y z (angstrom) mulliken_net_charge [ghost]\n";
   const std::vector<double> mull = spread(r.mulliken);
   for (size_t a = 0; a < allat.atoms.size(); ++a)
