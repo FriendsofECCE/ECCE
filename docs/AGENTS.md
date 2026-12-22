@@ -1130,6 +1130,15 @@ and ΔE (CP), the two active plot curves and CSV/PNG exports use interaction
 energies referenced to the fragments at each geometry, without a further
 lowest/first/largest shift; ordinary comparison scans keep their own zeros.
 Test: `tests/launch/counterpoise_scan_test.py` (real ECCE-QM launch).
+With stored point orbitals (PTORB/PTMO, ECCE-QM scans by default) every complex
+starts from its scan point's orbitals (#1109): `guess.qmorbin` holds one set per
+point after a `# ecce-point N` line, `ES.Runtype.CPScanOrbitals` is 1, and the job
+script splits the file into `guess-point-00000N.qmorbin`. Without them (older
+scans, `point_orbitals no`, ORCA) each point uses the code's own guess, which at a
+stretched geometry can end in another electronic state. `SCANCPTOTAL` holds the
+complex energies; where one differs from SCANENERGY by more than 0.1 kJ/mol, or
+the job failed, the panel shows a warning and `scan cpcolumn` prints it as
+`note ...`. Test: `tests/launch/counterpoise_nacl_scan_test.py`.
 
 ECCE-QM scans and IRCs store the orbitals of every point (PTORB/PTMO, about
 17 MB for an IRC of 20 atoms). For a lean output set `ES.Runtype.PointOrbitals`

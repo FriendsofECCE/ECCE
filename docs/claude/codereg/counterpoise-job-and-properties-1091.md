@@ -3,7 +3,7 @@ type: map
 title: "Counterpoise job: one input file, monomer decks split by gensub, energies parsed from an appended block"
 area: codereg
 paths: ["scripts/parsers/cpfrag.pl", "scripts/parsers/ai.ecceqm", "scripts/parsers/ai.orca", "scripts/gensub", "scripts/parsers/counterpoise.parse", "scripts/parsers/ecceqm.desc", "scripts/parsers/orca.desc", "data/client/config/properties", "src/apps/builder/KeyValuePropertyPanel.C", "tests/launch/counterpoise_test.py", "src/apps/builder/ScanPanel.C", "tests/launch/counterpoise_scan_test.py"]
-issues: [1091]
+issues: [1091, 1109]
 ---
 Only the primary input file is staged to the run folder, so the N+1(+N) decks
 travel in it: the complex deck first, each monomer deck after a `# ecce-run
@@ -40,3 +40,18 @@ The raw/CP plot zero is the separated fragments at each geometry, not the
 lowest scan point; ordinary comparison curves retain their own references.
 The source total-energy table columns remain unchanged. Hooks: `scan cpsingle
 [launch]`, `scan cpcolumn`. Test: `tests/launch/counterpoise_scan_test.py`.
+
+**Starting orbitals (#1109).** At a stretched geometry the engine's atomic guess
+does not reach the scan's state: NaCl beyond 7 A stopped unconverged after 150
+cycles up to 8 Eh too high, and the job script still put that last energy into the
+block. `ScanPanel::writePointOrbitals` writes PTORB/PTMO as the engine's own orbital
+format (occupied first; PTMO has the engine's AO order, so nothing is permuted)
+into the staged `guess.qmorbin`; from it the same points converge in 4 cycles to
+the scan energy within 2e-9 Eh.
+- The engine compares the file's basis name with its deck's, so the name is read
+  from the generated deck.
+- `clearOrbitalGuess()` first: the copy inherits the guess the scan started from.
+- `gensub` splits the file for every ECCE-QM job, guarded by a grep; the line is a
+  declared divergence in `gensub_parity_test.py`.
+- The fragments keep their own guess; their energies were smooth.
+- ORCA complexes still start from ORCA's guess; only the panel's check covers them.
