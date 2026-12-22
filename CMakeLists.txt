@@ -7323,10 +7323,18 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_mopac
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/mopac_pack_test.py)
+    # The packs that come with ECCE; the program gives the C++ search path.
+    add_executable(packDirsTest tests/packs/pack_dirs.C)
+    target_include_directories(packDirsTest PRIVATE ${XercesC_INCLUDE_DIRS})
+    target_link_libraries(packDirsTest PRIVATE ecceutil ${XercesC_LIBRARIES})
+    add_test(NAME packs_preinstalled
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/preinstalled_test.py
+                     --program $<TARGET_FILE:packDirsTest>)
     add_test(NAME packs_index
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/index_test.py)
-    set_tests_properties(packs_cli packs_mopac packs_index packs_gensub_staging PROPERTIES
+    set_tests_properties(packs_cli packs_mopac packs_index packs_gensub_staging packs_preinstalled PROPERTIES
                          TIMEOUT 900 LABELS packs)
     set_tests_properties(packs_index PROPERTIES ENVIRONMENT "ECCE_PACK_BUILT=${CMAKE_BINARY_DIR}/packs")
     set_tests_properties(packs_mopac PROPERTIES
@@ -7855,7 +7863,8 @@ foreach(_t transport_openssh)
   endif()
 endforeach()
 
-# Code packs (#475): the flag-ON install lacks every packaged code, and many
+# Code packs (#475): the source tree and the flag-ON install's built-in folders
+# lack every packaged code, and many
 # tests use one (MOPAC is the launch tests' fast code). A fixture installs
 # every pack the build made into a folder of the build tree, and every test
 # runs with that folder as its pack search path; a test of its own packs

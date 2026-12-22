@@ -7,7 +7,8 @@ paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/MOPAC/pack.txt", "pack
 issues: [475, 1171, 1177]
 ---
 Preview format: free to change until it is announced (#475, 2026-10-23).
-Everything is behind CMake `ECCE_CODE_PACKS` (default OFF).
+Everything is behind CMake `ECCE_CODE_PACKS` (default ON; OFF has every code
+but the `pack_only` ones built in).
 
 **Zip layout** (also the installed folder `<packdir>/<name>/`). The parts
 mirror the built-in tree, so one lookup can try a pack and then the install:
@@ -61,7 +62,8 @@ puts pack `parsers/` and `codereg/` on `PYTHONPATH` (so a pack's scripts still
 import the install's `templates.py`, `ai_common.py`) and pack `parsers/` on `PATH`.
 `scripts/ecce_codefiles.py` is the Python twin of `Ecce::codeFile`.
 
-**Search path** (first hit wins): user > system > built in. `ECCE_PACK_DIRS`
+**Search path** (first hit wins): user > system > packs that come with ECCE
+(`packs-that-come-with-ecce-475.md`) > built in. `ECCE_PACK_DIRS`
 replaces the first two layers, `os.pathsep`-separated: first entry is the
 user layer, second the system layer. Defaults: Linux `~/.local/share/ecce/packs`
 and `/opt/ecce/packs`. A pack file shadows the built-in file of the same part

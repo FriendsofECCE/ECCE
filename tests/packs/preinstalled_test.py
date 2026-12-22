@@ -112,7 +112,8 @@ def main():
     check([p['layer'] for p in obj['packs'] if p['name'] == 'MOPAC' and p['in_use']] == ['ecce'],
           'list marks the one in use', out)
     (sb.system / 'MOPAC/manifest.json').write_text(json.dumps(dict(text, version='99.9')))
-    check(str(sb.system / 'MOPAC/parsers') in same_path('a newer copy of the system'), 'a newer system copy is used')
+    check(str(sb.system / 'MOPAC/parsers') in same_path('a newer copy of the system'),
+          'a newer system copy is used')
 
     shutil.rmtree(str(layer / 'MOPAC/parsers'))
     check(package_check.problems(home), 'the package check sees a missing file')
