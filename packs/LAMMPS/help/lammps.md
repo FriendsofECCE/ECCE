@@ -87,9 +87,49 @@ input. ECCE refuses a force field without parameters for one of your elements.
 The time step is 0.25 fs; use 0.1 fs above about 2000 K, and never more than
 0.5 fs. The bonds drawn in the structure are not used.
 
+### A LAMMPS program with ReaxFF
+
 The LAMMPS program must have the REAXFF package. The one of Debian 13 does not
-have it; the job then ends with a message that says so. `lmp -h` lists the
-packages of a program.
+have it; the job then ends with a message that says so. To see whether a program
+has it (no output means that it has not):
+
+```
+lmp -h | grep REAXFF
+```
+
+The LAMMPS from conda-forge has the package, but not the force field files. On
+the machine that runs the calculations, with conda installed
+(Miniforge, `https://conda-forge.org/download/`):
+
+```
+conda create -n lammps -c conda-forge lammps
+conda run -n lammps which lmp
+conda run -n lammps lmp -h | grep REAXFF
+```
+
+The second command prints the full path of the program, for example
+`/home/you/miniforge3/envs/lammps/bin/lmp`. Give ECCE this path as the LAMMPS
+program of the machine, in the machine registration.
+
+The force field files are in Debian's package `lammps-data`. On Debian, this is
+all that is needed; ECCE looks in the folder where the package puts them:
+
+```
+sudo apt install lammps-data
+```
+
+On another system, or without `sudo`, unpack the package on a Debian machine and
+copy the files to the folder where ECCE looks beside the program:
+
+```
+apt download lammps-data
+dpkg-deb -x lammps-data_*.deb lammps-data
+mkdir -p ~/miniforge3/envs/lammps/share/lammps/potentials
+cp lammps-data/usr/share/lammps/potentials/ffield.reax* ~/miniforge3/envs/lammps/share/lammps/potentials/
+```
+
+If the files are somewhere else, set `LAMMPS_POTENTIALS` to that folder on the
+machine that runs the calculations.
 
 Dynamics also writes the molecules present, every so many steps as the
 trajectory frames, to `lammps.species` in the run directory. The property panel
