@@ -718,6 +718,9 @@ change it here too.
 
 Sessions then start no broker of their own and connect to this one. No
 quit, not even Quit and Stop Server, stops it; only `systemctl` does.
+Each `ecce` asks for the user's name and password once at the start, since
+the broker accepts no anonymous client; a user who keeps calculations in a
+local data folder is asked too, with the broker's address in the window.
 `ecce-broker-setup host:port` names a broker on another port or machine
 (any non-loopback name makes the service listen on every interface).
 `sudo ecce-broker-setup --remove` goes back to mode 1.

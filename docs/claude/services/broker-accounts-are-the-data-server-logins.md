@@ -4,7 +4,7 @@ title: "TCP broker accounts are the data server logins"
 area: services
 section: "Pitfalls"
 paths: ["src/util/jms/MqttLink.C", "src/tdat/resources/AuthCache.C", "src/apps/gateway/GatewayApp.C", "packaging/gateway/ecce-mosquitto.acl", "packaging/dataserver/ecce-dataserver-adduser", "packaging/gateway/ecce-broker-setup", "src/mqttauth/ecce_users_auth.c"]
-issues: [194, 213]
+issues: [194, 213, 1467]
 ---
 **A TCP broker (central or shared) takes the data server account name and
 password; the account name is the topic user `ecce/<name>/`.** The ACL is
@@ -27,6 +27,13 @@ to anonymous clients only. Things that fail silently:
   broker subscription; the TCP broker validates the password against the
   data server account list. The password is not written to configuration or
   remembered between sessions.
+- **Shared broker (mode 3), the same (#1467).** The gateway also asks when the
+  broker file names a TCP host and holds no password. Since 9.6 a new user has
+  a local data folder, so the default provider is a `file://` URL:
+  `WxDavAuth::prompt` answers false for it without a window, and AuthCache
+  stores only http(s) keys. The login is then asked for and stored under
+  `http://<broker host>:<port>/`. Dropping only the `ECCE_REMOTE_SERVER`
+  test would have ended `ecce` silently.
 - **Accounts, central server (mode 2).** The broker loads
   `server/ecce_users_auth.so` (`src/mqttauth`, mosquitto plugin API v5,
   `MOSQ_EVT_BASIC_AUTH`) with `plugin_opt_users_file` set to the data

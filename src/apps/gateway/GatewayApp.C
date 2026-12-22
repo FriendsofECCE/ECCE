@@ -138,6 +138,18 @@ wxWindow* GatewayApp::dialogParent()
 }
 
 
+// Whether this session's broker is one that several users share: TCP, and
+// no login of its own in the broker file (MqttLink::ensureConnected).
+static bool brokerTakesUserLogin(MqttConfig& broker)
+{
+  const string file = string(Ecce::realUserPrefPath()) + "broker_" +
+                      Ecce::sessionKey();
+  return MqttConfig::parseFile(file, broker) && broker.socket.empty() &&
+         !broker.host.empty() &&
+         (broker.user.empty() || broker.password.empty());
+}
+
+
 bool GatewayApp::OnInit()
 {
   // The gateway only passes ECCE_ONE_PROCESS on to the Organizer (#983).
@@ -316,15 +328,21 @@ bool GatewayApp::OnInit()
     return false;
   }
 
-  // A central server's TCP broker uses the data server login.  The startup
+  // A central or shared TCP broker uses the data server login.  The startup
   // DAV checks above can be readable without authentication (HEAD/OPTIONS),
-  // so do not assume they populated the session credential store.
-  if (getenv("ECCE_REMOTE_SERVER")) {
+  // and a local data folder has none, so do not assume they populated the
+  // session credential store.
+  MqttConfig broker;
+  if (getenv("ECCE_REMOTE_SERVER") || brokerTakesUserLogin(broker)) {
     string brokerUser, brokerPassword;
     if (!AuthCache::brokerCredential(Ecce::sessionKey(), brokerUser,
                                      brokerPassword)) {
       EDSIServerCentral servers;
       string ref = servers.getDefaultProvider().getEcceUrl().getRef();
+      // Local data on a shared broker has no data server to name; the login
+      // is the broker's, and only an http key is asked for and stored.
+      if (!LocalData::dir().empty() && !broker.host.empty())
+        ref = "http://" + broker.host + ":" + std::to_string(broker.port) + "/";
       string user = Ecce::serverUser(), password;
       if (!WxDavAuth::askAddedLogin(ref, user, password)) {
         p_gateway->quit(false);
