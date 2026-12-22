@@ -127,6 +127,40 @@ def gromacs(gmx, folder, atoms, cell, forcefield, extra, water=()):
     return terms, placed
 
 
+def waterOnce(folder):
+    """min.itp may or may not list the terms of the structure's water (#1470):
+    the same bonds, angles and exclusions follow, each of them once."""
+    sys.path.insert(0, str(PARSERS))
+    from lammps_data import Box
+    import lammps_topology as lt
+    folder.mkdir()
+    atoms, cell = waters()
+    (folder / 's.pdb').write_text(lt.pdb(atoms, Box(cell)))
+    subprocess.run([sys.executable, str(REPO / 'scripts/minff_topology.py'), 'build', str(folder / 's.pdb'), '-o',
+                    str(folder / 'top'), '--forcefield', 'clayff'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    itp = folder / 'top/min.itp'
+    bare = re.sub(r'(?ms)^; Water of the structure:.*?^#endif\n+(?=\[ exclusions)', '', itp.read_text())
+    bare = re.sub(r'(?ms)^\[ exclusions \].*?(?=^#|^\[|\Z)', '', bare)
+    n = len(atoms)
+    wet = [(i + 1, i + 2, i + 3) for i in range(n - 9, n, 3)]
+    bonds = ''.join('%d %d 1 0.1 463700\n%d %d 1 0.1 463700\n' % (o, h, o, k) for o, h, k in wet)
+    listed = [re.search(r'(?m)^\s*%d\s+%d\s' % w[:2], bare) for w in wet]
+    if not all(listed):
+        bare += '\n[ bonds ]\n' + bonds
+    full = bare + '\n#ifdef RIGID_WATER\n[ settles ]\n' + ''.join('%d 1 0.1 0.1633\n' % o for o, _, _ in wet) + \
+        '#else\n[ angles ]\n' + ''.join('%d %d %d 1 109.47 383\n' % (h, o, k) for o, h, k in wet) + \
+        '#endif\n[ exclusions ]\n' + ''.join('%d %d %d\n%d %d\n' % (o, h, k, h, k) for o, h, k in wet)
+    got = []
+    for text in (bare, full):
+        itp.write_text(text)
+        m = lt.Mineral(lt.Topology(str(folder / 'top/topol.top')), 'clayff')
+        got.append((sorted(map(str, m.bonds)),
+                    sorted((min(i, k), j, max(i, k), p) for i, j, k, p in m.angles), m.special, m.atoms))
+    centres = [j for _, j, _, _ in got[1][1]]
+    check(got[0] == got[1] and centres == [o - 1 for o, _, _ in wet],
+          'water listed in min.itp or not: each bond and angle once', (got[0][1], got[1][1]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--update', action='store_true')
@@ -152,6 +186,7 @@ def main():
         rows = re.findall(r'(?m)^\d+ (\d+) (\d+) (-?[\d.]+) -?[\d.]+ -?[\d.]+ -?[\d.]+$', wet)
         check(abs(sum(float(q) for _, _, q in rows)) < 1e-6 and len({m for m, _, _ in rows[-9:]}) == 3,
               'water has its own charges (net 0) and one molecule number each', rows[-9:])
+        waterOnce(top / 'once')
         # The Layer Builder's rigid water in any orientation, one and several.
         atoms, cell = repeat(*KAOLINITE, n=(2, 1, 1))
         cell = cell[:2] + [[cell[2][0], cell[2][1], cell[2][2] + 9.0]]

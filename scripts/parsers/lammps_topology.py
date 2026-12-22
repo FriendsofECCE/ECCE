@@ -191,11 +191,13 @@ class Mineral:
                                 'wrong type' % total)
         self.lj = {t: top.types[t] for t in used}
         if hydrogens:
-            # The water's own terms are in its molecule, spc.itp.
+            # Its own terms are in the molecule SOL, spc.itp; min.itp may list
+            # the angle as well, which must then not count twice.
             water = top.molecules['SOL']
             bonds = [(i, j, water['bonds'][0][2], water['bonds'][0][3]) if i in hydrogens or j in hydrogens else (i, j, f, p)
                      for i, j, f, p in bonds]
-            angles += [(h[0], o, h[1]) + water['angles'][0][3:] for o, h in sorted(hydrogens.items())]
+            listed = {j for i, j, k, _, _ in angles if j in hydrogens and {i, k} == set(hydrogens[j])}
+            angles += [(h[0], o, h[1]) + water['angles'][0][3:] for o, h in sorted(hydrogens.items()) if o not in listed]
         self.bonds = [(i, j) + top.bond(names[i], names[j], f, p) for i, j, f, p in bonds]
         self.angles = [(i, j, k, top.angle(names[i], names[j], names[k], f, p)) for i, j, k, f, p in angles]
         # Pairs left out of the nonbonded sum: MINFF 1-2; ClayFF 1-2 and, in
