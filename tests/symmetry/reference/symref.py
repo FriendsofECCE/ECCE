@@ -20,6 +20,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORPUS = os.path.join(HERE, "corpus")
 EXPECTED = os.path.join(HERE, "expected")
+# Where the C++ gives a larger group than the Fortran, and that one holds (#1478).
+EXPECTED_CXX = os.path.join(HERE, "expected_cxx")
 PROGRAMS = ["autosym", "cleansym", "symops", "genmol", "getfrag", "genmollat"]
 
 ELEM = {"H": 1, "He": 2, "Li": 3, "Be": 4, "B": 5, "C": 6, "N": 7, "O": 8,

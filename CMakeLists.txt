@@ -2855,6 +2855,10 @@ add_test(NAME symmetry_wrong_axes
 add_test(NAME symmetry_cubic_molecules
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/cubic_molecules_test.py
           --impl ${CMAKE_BINARY_DIR})
+# The full group in every orientation and atom order (#1478).
+add_test(NAME symmetry_point_groups
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/point_groups_test.py
+          --impl ${CMAKE_BINARY_DIR})
 add_test(NAME symmetry_reference_determinism
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/generate_goldens.py
           --impl ${CMAKE_BINARY_DIR} --check-determinism)

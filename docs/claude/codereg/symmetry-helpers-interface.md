@@ -3,7 +3,7 @@ type: map
 title: "The Fortran symmetry helpers: how ECCE calls them, and which parts of their output are contract (#422)"
 area: codereg
 paths: ["src/apps/symmetry/", "src/tdat/chemistry/SymmetryOps.C", "src/tdat/chemistry/Fragment.C", "src/tdat/chemistry/MoFragments.C", "tests/symmetry/reference/"]
-issues: [422, 1458, 1475]
+issues: [422, 1458, 1475, 1478]
 ---
 **Any port of `autosym`, `cleansym`, `symops`, `genmol`, `getfrag`,
 `genmollat` must keep this interface; `tests/symmetry/reference/run_tests.py
@@ -27,7 +27,7 @@ so a library routine gives another, equivalent frame, and for a molecule lying
 exactly on the axes the choice can hang on the last bit: with fused
 multiply-add 12 of the 234 reference cases came back in another frame. Both
 versions are therefore built with `-ffp-contract=off`; keep it.
-Two faults of the Fortran, the only deliberate differences:
+Three faults of the Fortran, the only deliberate differences:
 - three equal moments and no axes found: it answers C1 and returns two atoms
   moved outwards by 1 %. Real cubic molecules get this in some orientations
   (adamantane, P4O6, cubane; most often shells of 12 or more atoms), because the
@@ -40,13 +40,24 @@ Two faults of the Fortran, the only deliberate differences:
   Clean then moved atoms by up to 1 A. The C++ checks its answer with the
   operations of `gensym` (`checkedGroup`, 3 x threshold) and only then searches
   again (#1475). Right answers must stay the Fortran's, frame included.
+- a group that holds but is **too low** in some orientations and atom orders
+  (#1478), about one in five random molecules. y goes through the first atom off
+  the axis and vertical planes are only looked for on x and y ((CH3)3CCl as C3);
+  twofold axes are searched in steps of 0.5 degrees (D3 as C3); the order of an
+  axis comes from a sum that must exceed 100 thresholds, so a small molecule
+  loses its axis (D5h as Cs); inversion counts as an axis S2 in every direction,
+  which gives C2h the name `D1D`. `searchLarger` takes planes and axes from
+  equivalent atoms, tests the orders on the atoms, and then names and places the
+  molecule with the same code, so the frame conventions are the old ones. It
+  replaces the answer only by a group with more operations, all within
+  3 x threshold and each permuting the atoms with its own period: without the
+  last, a small ring of seven passed for D8h at a threshold of 0.1 A.
+  30 of the 234 corpus cases have a larger group; `reference/expected_cxx/` has
+  their results, `expected/` stays the Fortran's.
 
-One fault is still in both: a group that holds but is **too low** because of the
-atom order. `symmetricTopAxes` puts y through the first atom off the axis, and
-vertical planes are only looked for on x and y. With a general atom first,
-(CH3)3CCl comes out C3 instead of C3v, a planar D4h or D3h molecule C4h or C3h.
-Twofold axes across the main axis are searched in steps of 0.5 degrees, which
-can miss one (D3 as C3).
+Still too low: molecules with three equal moments but no cubic group (C1),
+icosahedral ones (TH or T, although the tables of gensym have I and IH), and
+groups without a table (D7h, C8v: as before, the name depends on the atoms).
 
 `cleansym_cpp` exits 4, writing nothing, when an atom would move by more than
 10 thresholds or 0.1 A, whichever is larger; after a right Find it is below 2.
@@ -100,8 +111,8 @@ as a crash. A non-zero status must stay non-zero.
 
 ## Behaviours the goldens pin (all current, several are bugs; a port must
 decide deliberately, not by accident)
-- **Threshold works backwards**: a looser threshold finds LOWER symmetry
-  (0.001 H2O C2v, 0.05 Cs). See the corpus `*.t0.001/0.05/0.1` cases.
+- **Threshold works backwards** (Fortran only since #1478): a looser threshold
+  finds LOWER symmetry (0.001 H2O C2v, 0.05 Cs). See the corpus `*.t0.001/0.05/0.1` cases.
 - **Distortion around 0.003-0.02 A per axis finds odd groups**: C4, C5, C4H,
   C6H, even `D1D`, not only a lower real subgroup. Several are absent from
   the 46 names, so a following `cleansym`/`genmol` exits 3.

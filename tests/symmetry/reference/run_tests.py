@@ -5,7 +5,8 @@
                  [--quiet]
 
 Runs every case in corpus/ through the implementation and compares with
-expected/ (made from the Fortran by generate_goldens.py).  --impl is a
+expected/ (made from the Fortran by generate_goldens.py), or for the C++ with
+expected_cxx/, which has the cases in which it finds a larger group.  --impl is a
 directory holding autosym, cleansym, symops, genmol, getfrag, genmollat, or a
 prefix such as /path/to/port-.  Default: the build directory's Fortran
 binaries, which must pass everything.  Every difference is printed.
@@ -38,7 +39,10 @@ TOL_FRAC = 1e-8    # fractional coordinates
 
 
 def load_expected(prog, name):
-    text = open(os.path.join(S.EXPECTED, prog, name + ".out")).read()
+    path = os.path.join(S.EXPECTED_CXX, prog, name + ".out")
+    if os.environ.get("ECCE_CXX_SYMMETRY") != "1" or not os.path.isfile(path):
+        path = os.path.join(S.EXPECTED, prog, name + ".out")
+    text = open(path).read()
     head, _, body = text.partition("\n")
     return int(head.split()[1]), body
 

@@ -25,7 +25,12 @@ The other wanted one: for some molecules, most of them cubic, the Fortran names 
 group whose operations do not map the molecule onto itself, and its Clean moves
 atoms by up to an Angstrom (#1475). holds() finds these. The C++ must then give a
 group that does hold, for the same rigid molecule, and Clean and Generate must
-keep the atoms. Every other answer must be the Fortran's.
+keep the atoms.
+
+The third: the Fortran's group may be too small, or have the name D1D that no
+table knows (#1478). The C++ may give a larger one that holds, checked in the same
+way, and must give an undistorted molecule at least the group it was made with.
+Every other answer must be the Fortran's.
 """
 import argparse
 import math
@@ -41,6 +46,7 @@ GROUPS = ("C1 CS CI C2 C3 C4 C5 C6 C7 C8 D2 D3 D4 D5 D6 C2V C3V C4V C5V C6V "
           "S4 S6 S8 T TH TD O OH I IH").split()
 CUBIC = {"T": 12, "TH": 24, "TD": 24, "O": 24, "OH": 48}
 LEAST = dict(CUBIC, I=12, IH=24)   # order of the group to find, at least
+MASS = {1: 1.007825, 6: 12.0, 8: 15.99491, 26: 55.9349}
 TOL = 1e-6
 ALLOWED = 3.0   # mismatch in thresholds, allowedMismatch of autosym.cpp
 
@@ -121,6 +127,32 @@ def holds(ops, atoms, xyz, threshold):
                        for (_, y, _), q in zip(atoms, xyz)):
                 return False
     return True
+
+
+def group_size(group, table):
+    """The number of operations; for names without a table from the name."""
+    if group in table:
+        return len(table[group])
+    if group == "D1D":
+        return 0
+    n = int(group[1]) if group[1:2].isdigit() else 12
+    return n * (2 if group[0] == "D" else 1) * (2 if group[2:] else 1)
+
+
+def has_axes(atoms):
+    """Whether there is a main axis to find: not linear, moments not all equal."""
+    total = sum(MASS[z] for _, z, _ in atoms)
+    centre = [sum(MASS[z] * p[i] for _, z, p in atoms) / total for i in range(3)]
+    xyz = [[p[i] - centre[i] for i in range(3)] for _, _, p in atoms]
+    far = max(xyz, key=lambda p: math.hypot(*p))
+    if all(math.hypot(p[1] * far[2] - p[2] * far[1], p[2] * far[0] - p[0] * far[2],
+                      p[0] * far[1] - p[1] * far[0]) < 0.1 for p in xyz):
+        return False
+    m = [[sum(MASS[a[1]] * p[i] * p[j] for a, p in zip(atoms, xyz)) for j in range(3)]
+         for i in range(3)]
+    mean = sum(m[i][i] for i in range(3)) / 3
+    return any(abs(m[i][j] - (mean if i == j else 0)) > 1e-3 * mean
+               for i in range(3) for j in range(3))
 
 
 def turned(rng, atoms):
@@ -213,7 +245,7 @@ def chain(a, atoms, group, xyz, suffix, directory):
 
 def compare_autosym(a, rng):
     total, bad, bad_chain, chains, moved, found = 0, {}, {}, 0, 0, set()
-    repaired, table = {}, {g: operations(a.fortran, "symops", g) for g in GROUPS}
+    larger, repaired, table = {}, {}, {g: operations(a.fortran, "symops", g) for g in GROUPS}
     for name in GROUPS + ["linear", "atom"]:
         ops = table.get(name)
         for case in range(a.cases):
@@ -232,7 +264,7 @@ def compare_autosym(a, rng):
             want = run(program(a.fortran, "autosym"), text)
             got = run(program(a.cpp, "autosym_cpp"), text)
             total += 1
-            why, wrong = "", False
+            why, wrong, grown = "", False, False
             before = [xyz for _, _, xyz in atoms]
             if want[0] != got[0]:
                 why = "status %d and %d" % (want[0], got[0])
@@ -245,11 +277,17 @@ def compare_autosym(a, rng):
                 moved += shifted
                 # Fortran's C1 replaced by a cubic group: checked as a wrong group
                 wrong = wrong or (shifted and g["group"] in CUBIC)
-                if exact and len(atoms) > 1 and CUBIC.get(g["group"], 0) < LEAST.get(name, 0):
+                grown = not wrong and group_size(g["group"], table) > group_size(w["group"], table)
+                # A small planar C7 is D7h, which has no table.
+                if exact and len(atoms) > 1 and (
+                        CUBIC.get(g["group"], 0) < LEAST.get(name, 0) or
+                        ops and name not in LEAST and name != "C7" and has_axes(atoms)
+                        and group_size(g["group"], table) < group_size(name, table)):
                     why = "exact %s found as %s" % (name, g["group"])
-                elif wrong:
+                elif wrong or grown:
                     key = "%s->%s" % (w["group"], g["group"])
-                    repaired[key] = repaired.get(key, 0) + 1
+                    count = larger if grown else repaired
+                    count[key] = count.get(key, 0) + 1
                     if not holds(table.get(g["group"], []), atoms, g["xyz"], threshold):
                         why = "%s: operations do not hold" % key
                     elif stretch(before, g["xyz"]) > TOL:
@@ -267,9 +305,9 @@ def compare_autosym(a, rng):
                 if len(bad) <= a.show:
                     print("%s: %s\n%s" % (name, why, text))
                 continue
-            if not exact or want[0]:
+            if want[0] or not (exact or grown):
                 continue
-            if wrong:
+            if wrong or grown:
                 c = chain(a, atoms, g["group"], g["xyz"], "_cpp", a.cpp)
                 chains += 1
                 if c is None:
@@ -302,6 +340,7 @@ def compare_autosym(a, rng):
     print("Find, Clean, Generate: %d molecules, %d wrong %s" % (chains, broken, bad_chain or ""))
     print("  the Fortran's group does not hold, replaced: %d %s" % (
         sum(repaired.values()), repaired or ""))
+    print("  a larger group than the Fortran's: %d %s" % (sum(larger.values()), larger or ""))
     return differ + broken
 
 

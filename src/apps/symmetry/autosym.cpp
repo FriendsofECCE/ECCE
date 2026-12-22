@@ -19,7 +19,8 @@
 //
 // The Fortran does not check its answer. Here a group whose operations do not
 // map the molecule onto itself is replaced, and C1 for three equal moments is
-// taken only if no cubic group holds, see checkedGroup().
+// taken only if no cubic group holds, see heldGroup(). A larger group that holds
+// replaces a smaller one, see searchLarger().
 
 #include "symmetry_cpp.h"
 
@@ -407,8 +408,9 @@ bool cubicAxes(const std::vector<int>& z, const Points& centred,
   return !(std::fabs(determinant(axes) - 1.0) > 1.0e-2);
 }
 
-// Two equal moments: y goes through the first atom off the unique axis.
-void symmetricTopAxes(const Points& centred, const Vec& moments,
+// Two equal moments: y goes through the first atom off the unique axis, whose
+// index is returned.
+int symmetricTopAxes(const Points& centred, const Vec& moments,
                       double threshold, Matrix& axes) {
   // The Fortran has no axis if the moments differ by more than a threshold
   // below 1e-4; the closer pair decides then.
@@ -436,8 +438,9 @@ void symmetricTopAxes(const Points& centred, const Vec& moments,
           axes[j][1] * axes[k][unique] - axes[j][unique] * axes[k][1];
       axes[i][other] = unique == 2 ? value : -value;
     }
-    return;
+    break;
   }
+  return unique;
 }
 
 // The order of each axis: the first power n for which the sum of (u + iv)^n
@@ -479,10 +482,12 @@ struct Elements {
   bool mirrorYZ = false, mirrorZX = false, mirrorXY = false;
   bool c2x = false, c2y = false, inversion = false;
   bool anyProper = false, properZ = false;
+  int order = 1;  // of the axis on z
 };
 
 // HND_MOLSMB. Orders above 9 have no digit, as in the Fortran.
-std::string groupName(const Elements& e, int order) {
+std::string groupName(const Elements& e) {
+  const int order = e.order;
   const auto named = [](char letter, int n, const char* suffix) {
     return std::string(1, letter) +
            (n >= 1 && n <= 9 ? std::to_string(n) : std::string(" ")) + suffix;
@@ -500,6 +505,74 @@ std::string groupName(const Elements& e, int order) {
   if (vertical || e.mirrorXY || e.anyProper || order % 2 != 0)
     return named('C', order, e.mirrorXY ? "H" : vertical ? "V" : "");
   return order == 2 ? "CI" : named('S', order, "");
+}
+
+// The symmetry elements, with the atoms moved so that the axis of highest order
+// is on z and a twofold axis across it, if one is found, on x or y.
+Elements placeOnElements(const std::vector<int>& z, const Points& turned,
+                         const std::array<int, 3>& order,
+                         const std::array<bool, 3>& proper, double threshold,
+                         Points& atoms) {
+  int main = 0;
+  if (order[2] > order[0] && order[2] > order[1]) main = 2;
+  else if (order[1] > order[0] && order[1] > order[2]) main = 1;
+  const std::array<int, 3> from{{(main + 1) % 3, (main + 2) % 3, main}};
+  atoms.resize(turned.size());
+  for (std::size_t n = 0; n < atoms.size(); ++n)
+    for (int i = 0; i < 3; ++i) atoms[n][i] = turned[n][from[i]];
+
+  Elements e;
+  e.c2x = order[from[0]] % 2 == 0 && proper[from[0]];
+  e.c2y = order[from[1]] % 2 == 0 && proper[from[1]];
+  if (!e.c2x && !e.c2y && order[main] > 1) {
+    const double full = 2.0 * pi / order[main];
+    const double step = 0.5 * (2.0 * pi / 360.0);
+    for (double theta = 0.0; theta <= full; theta = theta + step) {
+      Points trial = atoms;
+      rotateAboutZ(theta, trial);
+      e.c2x = hasRotation(trial, z, 0, pi, -1.0, threshold);
+      e.c2y = hasRotation(trial, z, 1, pi, -1.0, threshold);
+      if (e.c2x || e.c2y) {
+        atoms = trial;
+        break;
+      }
+    }
+  }
+
+  e.inversion = hasReflection(atoms, z, {1.0, 1.0, 1.0}, threshold);
+  e.mirrorYZ = hasReflection(atoms, z, {1.0, -1.0, -1.0}, threshold);
+  e.mirrorZX = hasReflection(atoms, z, {-1.0, 1.0, -1.0}, threshold);
+  e.mirrorXY = hasReflection(atoms, z, {-1.0, -1.0, 1.0}, threshold);
+  // The only mirror plane of Cs is xy. The swap is a reflection: a chiral
+  // arrangement cannot have a plane, so it changes no geometry.
+  if (order[main] == 1 && (e.mirrorYZ || e.mirrorZX)) {
+    const int axis = e.mirrorYZ ? 0 : 1;
+    (e.mirrorYZ ? e.mirrorYZ : e.mirrorZX) = false;
+    e.mirrorXY = true;
+    for (Vec& atom : atoms) std::swap(atom[axis], atom[2]);
+  }
+  e.properZ = proper[main];
+  e.anyProper = proper[0] || proper[1] || proper[2];
+  e.order = order[main];
+  return e;
+}
+
+// The group's name, with the atoms turned to where its tables have the twofold
+// axes and planes.
+std::string placeInTableFrame(const Elements& e, Points& atoms) {
+  const std::string group = groupName(e);
+  const std::string two = group.substr(0, 2);
+  if (group == "C3V" || group == "C6V" || two == "D3" || two == "D6")
+    rotateAboutZ(e.c2x || (!e.c2y && e.mirrorZX) ? pi / 4.0 : -pi / 4.0, atoms);
+  else if (group == "C5V" && e.mirrorYZ)
+    rotateAboutZ(pi / 2.0, atoms);
+  else if (group == "D4D")
+    rotateAboutZ(pi / 8.0, atoms);
+  else if ((group == "D5H" || group == "D5") && e.c2x)
+    rotateAboutZ(pi / 2.0, atoms);
+  else if (group == "D5D" && e.c2y)
+    rotateAboutZ(-pi / 2.0, atoms);
+  return group;
 }
 
 // HND_AUTSYM and HND_MOLOPS: the group, with the atoms moved to its frame.
@@ -539,65 +612,13 @@ std::string findGroup(const std::vector<int>& z, Points& atoms,
   const std::array<int, 3> order =
       axisOrders(turned, z, linear, threshold, proper);
 
-  int main = 0;
-  if (order[2] > order[0] && order[2] > order[1]) main = 2;
-  else if (order[1] > order[0] && order[1] > order[2]) main = 1;
-  const std::array<int, 3> from{{(main + 1) % 3, (main + 2) % 3, main}};
-  for (std::size_t n = 0; n < atoms.size(); ++n)
-    for (int i = 0; i < 3; ++i) atoms[n][i] = turned[n][from[i]];
-
-  Elements e;
-  e.c2x = order[from[0]] % 2 == 0 && proper[from[0]];
-  e.c2y = order[from[1]] % 2 == 0 && proper[from[1]];
-  if (!e.c2x && !e.c2y && order[main] > 1) {
-    const double full = 2.0 * pi / order[main];
-    const double step = 0.5 * (2.0 * pi / 360.0);
-    for (double theta = 0.0; theta <= full; theta = theta + step) {
-      Points trial = atoms;
-      rotateAboutZ(theta, trial);
-      e.c2x = hasRotation(trial, z, 0, pi, -1.0, threshold);
-      e.c2y = hasRotation(trial, z, 1, pi, -1.0, threshold);
-      if (e.c2x || e.c2y) {
-        atoms = trial;
-        break;
-      }
-    }
-  }
-
-  e.inversion = hasReflection(atoms, z, {1.0, 1.0, 1.0}, threshold);
-  e.mirrorYZ = hasReflection(atoms, z, {1.0, -1.0, -1.0}, threshold);
-  e.mirrorZX = hasReflection(atoms, z, {-1.0, 1.0, -1.0}, threshold);
-  e.mirrorXY = hasReflection(atoms, z, {-1.0, -1.0, 1.0}, threshold);
-  // The only mirror plane of Cs is xy. The swap is a reflection: a chiral
-  // arrangement cannot have a plane, so it changes no geometry.
-  if (order[main] == 1 && (e.mirrorYZ || e.mirrorZX)) {
-    const int axis = e.mirrorYZ ? 0 : 1;
-    (e.mirrorYZ ? e.mirrorYZ : e.mirrorZX) = false;
-    e.mirrorXY = true;
-    for (Vec& atom : atoms) std::swap(atom[axis], atom[2]);
-  }
-  e.properZ = proper[main];
-  e.anyProper = proper[0] || proper[1] || proper[2];
-
+  const Elements e =
+      placeOnElements(z, turned, order, proper, threshold, atoms);
   if (cubic) {
     return cubicGroup.oh ? "OH" : cubicGroup.th ? "TH" : cubicGroup.td ? "TD"
            : cubicGroup.t ? "T" : cubicGroup.o ? "O" : "";
   }
-
-  // Where the group's tables have their twofold axes and planes.
-  const std::string group = groupName(e, order[main]);
-  const std::string two = group.substr(0, 2);
-  if (group == "C3V" || group == "C6V" || two == "D3" || two == "D6")
-    rotateAboutZ(e.c2x || (!e.c2y && e.mirrorZX) ? pi / 4.0 : -pi / 4.0, atoms);
-  else if (group == "C5V" && e.mirrorYZ)
-    rotateAboutZ(pi / 2.0, atoms);
-  else if (group == "D4D")
-    rotateAboutZ(pi / 8.0, atoms);
-  else if ((group == "D5H" || group == "D5") && e.c2x)
-    rotateAboutZ(pi / 2.0, atoms);
-  else if (group == "D5D" && e.c2y)
-    rotateAboutZ(-pi / 2.0, atoms);
-  return group;
+  return placeInTableFrame(e, atoms);
 }
 
 // The atoms compare within the threshold on each axis, and products of such
@@ -608,9 +629,10 @@ constexpr double allowedMismatch = 3.0;
 // The highest first. An icosahedral molecule gets TH or T, as findGroup says.
 const std::vector<std::string> cubicGroups{"OH", "O", "TD", "TH", "T"};
 
-// Whether the operation takes every atom to a like atom.
+// Whether the operation takes every atom to a like atom, its partner.
 bool maps(const Matrix& operation, const std::vector<int>& z,
-          const Points& atoms, double limit) {
+          const Points& atoms, double limit,
+          std::vector<std::size_t>* partners = nullptr) {
   Points images(atoms.size(), Vec{});
   for (std::size_t n = 0; n < atoms.size(); ++n)
     for (int i = 0; i < 3; ++i)
@@ -623,6 +645,7 @@ bool maps(const Matrix& operation, const std::vector<int>& z,
                    w = images[n][2] - atoms[m][2];
       // Written so that the NaN of a molecule without extent passes.
       found = z[n] == z[m] && !(x * x + y * y + w * w > limit * limit);
+      if (found && partners) partners->push_back(m);
     }
     if (!found) return false;
   }
@@ -712,10 +735,195 @@ std::string searchCubic(const std::vector<int>& z, const Points& given,
   return "";
 }
 
+// The number of operations in a named group. D1D is C2h with the twofold axis
+// off z, a name that no table has, so it counts as less than C2H.
+std::size_t groupSize(const std::string& group) {
+  std::vector<Matrix> operations;
+  if (group == "D1D") return 1;
+  if (ecce_symmetry::molecularGroupOperations(group, operations))
+    return operations.size() + 1;
+  int order = group.size() > 1 ? group[1] - '0' : 0;
+  // No digit is an order above 9; the largest that matters is S12, in D6D.
+  if (order < 1 || order > 9) order = 12;
+  return order * (group[0] == 'D' ? 2 : 1) * (group.size() > 2 ? 2 : 1);
+}
+
+// The order of each axis, at most highest, tested on the atoms. The sums of
+// axisOrders vanish or not by the size of the molecule, not by its symmetry.
+std::array<int, 3> testedOrders(const Points& atoms, const std::vector<int>& z,
+                                int highest, double threshold,
+                                std::array<bool, 3>& proper) {
+  std::array<int, 3> order{{1, 1, 1}};
+  proper = {};
+  for (int axis = 0; axis < 3; ++axis)
+    for (int n = highest; n > 1; --n) {
+      const double theta = 2.0 * pi / n;
+      proper[axis] = hasRotation(atoms, z, axis, theta, -1.0, threshold);
+      if (proper[axis] || hasRotation(atoms, z, axis, theta, 1.0, threshold)) {
+        order[axis] = n;
+        break;
+      }
+    }
+  // Inversion alone looks like an axis S2 in every direction.
+  bool rotation = false;
+  for (int axis = 0; axis < 3; ++axis)
+    rotation = rotation || proper[axis];
+  for (int axis = 0; axis < 3; ++axis)
+    if (rotation && order[axis] == 2 && !proper[axis]) order[axis] = 1;
+  return order;
+}
+
+// Whether each operation also permutes the atoms with its own period. With a
+// threshold that is large for the molecule every rotation by 45 degrees comes
+// near an atom of a ring of seven, but after eight the atoms are not back.
+bool permutes(const std::string& group, const std::vector<int>& z,
+              const Points& atoms, double limit) {
+  std::vector<Matrix> operations;
+  ecce_symmetry::molecularGroupOperations(group, operations);
+  for (const Matrix& operation : operations) {
+    std::vector<std::size_t> partners;
+    if (!maps(operation, z, atoms, limit, &partners)) return false;
+    std::vector<std::size_t> reached = partners;
+    Matrix power = operation;
+    // The trace is 3 for the identity only.
+    while (power[0][0] + power[1][1] + power[2][2] < 3.0 - 1.0e-6) {
+      Matrix next{};
+      for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+          for (int k = 0; k < 3; ++k) next[i][j] += power[i][k] * operation[k][j];
+      power = next;
+      for (std::size_t& n : reached) n = partners[n];
+    }
+    for (std::size_t n = 0; n < reached.size(); ++n)
+      if (reached[n] != n) return false;
+  }
+  return true;
+}
+
+// The turns about z that bring a twofold axis across it, and a mirror plane
+// through it, to x or y; the smallest of each. Either takes an atom to one of
+// its ring of equivalent atoms, so each bisects that atom and one of the ring.
+std::vector<double> turnsToElements(const std::vector<int>& z,
+                                    const Points& atoms, double limit) {
+  const auto radius = [](const Vec& a) { return std::hypot(a[0], a[1]); };
+  std::vector<std::size_t> ring;
+  for (std::size_t i = 0; i < atoms.size(); ++i) {
+    if (!(radius(atoms[i]) > limit)) continue;
+    std::vector<std::size_t> like{i};
+    for (std::size_t j = 0; j < atoms.size(); ++j)
+      if (j != i && z[i] == z[j] &&
+          std::fabs(radius(atoms[i]) - radius(atoms[j])) < limit &&
+          std::fabs(std::fabs(atoms[i][2]) - std::fabs(atoms[j][2])) < limit)
+        like.push_back(j);
+    // The outer of two small rings gives the direction more exactly.
+    if (ring.empty() || like.size() < ring.size() ||
+        (like.size() == ring.size() &&
+         radius(atoms[i]) > radius(atoms[ring[0]]) + limit))
+      ring = like;
+  }
+
+  std::vector<double> turns;
+  for (const double sign : {-1.0, 1.0}) {  // twofold axis, mirror plane
+    double smallest = pi;
+    for (const std::size_t j : ring) {
+      const Vec &a = atoms[ring[0]], &b = atoms[j];
+      if (!(std::fabs(a[2] - sign * b[2]) < limit)) continue;
+      const double twice = std::atan2(a[1], a[0]) + std::atan2(b[1], b[0]);
+      const double c = std::cos(twice), s = std::sin(twice);
+      const Matrix element{{{c, s, 0.0}, {s, -c, 0.0}, {0.0, 0.0, sign}}};
+      std::vector<std::size_t> partners;
+      if (!maps(element, z, atoms, limit, &partners)) continue;
+      // The direction from all pairs: one pair may be of two rings that differ
+      // by less than the limit, and is then off by as much.
+      double real = 0.0, imaginary = 0.0;
+      for (std::size_t n = 0; n < atoms.size(); ++n) {
+        const Vec &p = atoms[n], &q = atoms[partners[n]];
+        real += p[0] * q[0] - p[1] * q[1];
+        imaginary += p[0] * q[1] + p[1] * q[0];
+      }
+      double turn = std::fmod(-0.5 * std::atan2(imaginary, real), pi / 2.0);
+      if (turn < -1.0e-9) turn += pi / 2.0;
+      smallest = std::min(smallest, turn);
+    }
+    if (smallest < pi) turns.push_back(smallest);
+  }
+  return turns;
+}
+
+// The largest group of more than size operations that holds on the principal
+// axes, with the atoms in its frame, or "". findGroup sees a vertical plane only
+// if the first atom off the axis lies on or across it, and a twofold axis only
+// near a step of half a degree; here both come from equivalent atoms.
+std::string searchLarger(const std::vector<int>& z, const Points& given,
+                         std::size_t size, Points& atoms, double threshold) {
+  const double limit = allowedMismatch * threshold;
+  Points centred;
+  Matrix axes{};
+  Vec moments{};
+  principalAxes(inertia(z, given, centred), axes, moments);
+  const double mean = (moments[0] + moments[1] + moments[2]) / 3.0;
+  if (!(mean > 0.0)) return "";
+  for (double& value : moments) value = value / mean;
+  // A linear molecule has a group by convention, and three equal moments have
+  // no unique axis.
+  if (std::any_of(moments.begin(), moments.end(),
+                  [](double value) { return std::fabs(value) < 1.0e-4; }))
+    return "";
+  if (std::fabs(moments[1] - moments[0]) < 1.0e-4 &&
+      std::fabs(moments[1] - moments[2]) < 1.0e-4)
+    return "";
+
+  const Points principal = inAxes(centred, axes);
+  std::vector<Points> frames;
+  // No threshold: the closer pair of moments decides, also if all are close.
+  const int unique = symmetricTopAxes(centred, moments, 0.0, axes);
+  const std::array<int, 3> from{{(unique + 1) % 3, (unique + 2) % 3, unique}};
+  const Points top = inAxes(centred, axes);
+  Points upright(top.size());
+  for (std::size_t n = 0; n < top.size(); ++n)
+    for (int i = 0; i < 3; ++i) upright[n][i] = top[n][from[i]];
+  for (const double turn : turnsToElements(z, upright, limit)) {
+    Points turned = upright, frame(top.size());
+    rotateAboutZ(turn, turned);
+    for (std::size_t n = 0; n < top.size(); ++n)
+      for (int i = 0; i < 3; ++i) frame[n][from[i]] = turned[n][i];
+    frames.push_back(frame);
+  }
+  frames.push_back(principal);
+
+  std::string best;
+  for (const Points& frame : frames)
+    // D6D has an axis S12, the highest in the tables. A lower group may be the
+    // largest that has a table.
+    for (int highest = 12; highest > 1; --highest) {
+      std::array<bool, 3> proper{};
+      const std::array<int, 3> order =
+          testedOrders(frame, z, highest, threshold, proper);
+      highest = std::min(highest, *std::max_element(order.begin(), order.end()));
+      Points placed;
+      const Elements e =
+          placeOnElements(z, frame, order, proper, threshold, placed);
+      const std::string group = placeInTableFrame(e, placed);
+      const auto& known = ecce_symmetry::molecularGroups();
+      // Without an axis above C2, findGroup has the principal axes, in order of
+      // the moments; the last frame then goes before an equal group.
+      const bool preferred = !best.empty() && &frame == &frames.back() &&
+                             e.order <= 2 && groupSize(group) == size;
+      if (std::find(known.begin(), known.end(), group) == known.end() ||
+          (groupSize(group) <= size && !preferred) ||
+          !permutes(group, z, placed, limit))
+        continue;
+      best = group;
+      size = groupSize(group);
+      atoms = placed;
+    }
+  return best;
+}
+
 // The answer of findGroup if its operations hold. If not, the highest cubic
 // group that does; or else the largest other group that holds about one of the
 // axes already found, at worst C1.
-std::string checkedGroup(const std::vector<int>& z, Points& atoms,
+std::string heldGroup(const std::vector<int>& z, Points& atoms,
                          double threshold) {
   const Points given = atoms;
   bool noCubicAxes = false;
@@ -761,6 +969,16 @@ std::string checkedGroup(const std::vector<int>& z, Points& atoms,
       }
   }
   return best;
+}
+
+// heldGroup's answer, frame included, unless a larger group holds.
+std::string checkedGroup(const std::vector<int>& z, Points& atoms,
+                         double threshold) {
+  const Points given = atoms;
+  const std::string group = heldGroup(z, atoms, threshold);
+  const std::string larger =
+      searchLarger(z, given, groupSize(group), atoms, threshold);
+  return larger.empty() ? group : larger;
 }
 
 }  // namespace
