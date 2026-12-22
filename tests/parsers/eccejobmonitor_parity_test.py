@@ -357,6 +357,10 @@ def check_synthetic_features():
         os.makedirs(lim_dir)
         open(os.path.join(lim_dir, "traj.xtc"), "wb").write(b"0" * (2 * 1024 * 1024))
         open(os.path.join(lim_dir, "small.dat"), "wb").write(b"hi\n")
+        # A code names its trajectory in sizeLimitedFiles (#1484); an orbital
+        # file of that size is sent.
+        for big in ("run.lammpstrj", "guess.gbw"):
+            open(os.path.join(lim_dir, big), "wb").write(b"0" * (2 * 1024 * 1024))
         lim_raws = {}
         lim_notes = {}
         j2 = os.path.join(work, "lim_out2_sock.log")
@@ -376,7 +380,8 @@ def check_synthetic_features():
                  "-calcName", "lim",
                  "-logFile", os.path.join(sub, "m.log"),
                  "-fileSizeLimit", "1",
-                 "-filesToTransfer", "traj.xtc small.dat",
+                 "-sizeLimitedFiles", "traj.xtc run.lammpstrj",
+                 "-filesToTransfer", "traj.xtc small.dat run.lammpstrj guess.gbw",
                  "-importDir", lim_dir + os.sep],
                 cwd=sub, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -403,6 +408,10 @@ def check_synthetic_features():
               "fileSizeLimit note appended to jobOutputFile2 matches")
         check(b"traj.xtc" not in lim_raws["python"] and b"small.dat" in lim_raws["python"],
               "fileSizeLimit skips oversized traj.xtc and keeps small.dat")
+        check(b"run.lammpstrj was left" in lim_notes["python"]
+              and b"run.lammpstrj" not in lim_raws["python"]
+              and b"guess.gbw" in lim_raws["python"],
+              "sizeLimitedFiles: the named trajectory stays, an orbital file is sent")
 
         j2_stdio = os.path.join(work, "lim_out2.log")
         open(j2_stdio, "wb").write(b"stdout\n")

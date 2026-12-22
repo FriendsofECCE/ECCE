@@ -215,7 +215,7 @@ my %gConfig = (
     'ecceVersion'		=> 'VersionUnspecified',
     'endOfParams'		=> 'EndOfText',
     'endOfPDF'			=> 'EndOfText',
-    'fileSizeLimit'		=> undef,	# MB; larger traj.xtc/.trr/ener.edr/topol.tpr are left
+    'fileSizeLimit'		=> undef,	# MB; larger sizeLimitedFiles are left
     'filesToTransfer'		=> undef,
     'freqFileReopen'		=> 18,
     'host'			=> '-',
@@ -249,6 +249,7 @@ my %gConfig = (
     'portStart'			=> 3852,
     'progress'			=> 0,		# {0, 1}
     'regExp'			=> 1,		# {0, 1}
+    'sizeLimitedFiles'		=> 'traj.xtc ener.edr topol.tpr traj.trr',
     'systemName'		=> '-',
     'timeLimitFileExist'	=> undef,
     'timeLimitFileExistStat'	=> undef,
@@ -492,6 +493,8 @@ EOT
 					0		no
 					1		yes
 					default: %regExp
+    sizeLimitedFiles		the filesToTransfer that fileSizeLimit is for
+					default: %sizeLimitedFiles
     systemName			name of study (md)
 					default: %systemName
     timeLimitFileExist		seconds to wait for a file to exist
@@ -2647,7 +2650,7 @@ sub JobFilesGet
 
     # filesToTransfer entries larger than fileSizeLimit stay on the machine:
     # a note is appended to the job output (sent below) and the file is
-    # skipped here.  Only GROMACS's trajectory files are size-checked: an
+    # skipped here.  Only trajectory files (sizeLimitedFiles) are checked: an
     # orbital guess (.chk/.gbw/.movecs) must come back however big it is, or
     # the next job's guess breaks.  The job's own outputs are sent however
     # big they are.
@@ -2659,9 +2662,8 @@ sub JobFilesGet
         foreach my $f (split /\s+/, $gConfig{'filesToTransfer'})
         {
             (my $base = $f) =~ s/^.*\///;
-            next unless ($base eq 'traj.xtc' || $base eq 'ener.edr'
-                         || $base eq 'topol.tpr' || $base eq 'traj.trr'
-                         || $base eq 'eccemd.gro');
+            next unless (grep { $_ eq $base }
+                         split /\s+/, $gConfig{'sizeLimitedFiles'});
             my $path = ($gConfig{'monitoringMode'} eq 'live')
                        ? $f : $gConfig{'importDir'} . $f;
             next unless (-e $path);

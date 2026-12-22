@@ -3166,31 +3166,33 @@ void interactError(char* errorData)
 // the list of those to be copied, and storing the data in the database.
 // ------------------------------------------------------------------------- //
 // ------------------------------------------------------------------------- //
-// The GROMACS and ECCE-MD files Launch asks the monitor to send back
-// (filesToTransfer).
+// The GROMACS files Launch asks the monitor to send back (filesToTransfer),
+// or the trajectory a code names in its <code>.mdsystem.
 // ------------------------------------------------------------------------- //
 static bool isMdResult(const string& name)
 {
+  MdAnalysisRun::Offer offer;
   return name == "traj.xtc" || name == "traj.trr" || name == "ener.edr" ||
          name == "topol.tpr" || name == "ecce_pp.top" ||
          name == "pullx.xvg" || name == "pullf.xvg" ||
-         name == "eccemd.gro";
+         (MdAnalysisRun::offer(cpCodeName, offer) && name == offer.trajectory);
 }
 
 // ------------------------------------------------------------------------- //
-// A GROMACS or ECCE-MD run whose host has no ECCE mdanalysis sends no
-// ecce-parse-md.txt; with the trajectory and (GROMACS) resolved topology here, it is made on this side
-// as an import does, so Speed Distribution and Displacement still appear.
+// An MD run whose host has no ECCE mdanalysis sends no ecce-parse-md.txt;
+// with the trajectory and (GROMACS) resolved topology here, it is made on
+// this side as an import does, so Speed Distribution and Displacement still appear.
 // ------------------------------------------------------------------------- //
 static void mdAnalysisFallback(bool parsedMd)
 {
   string code = cpCodeName;
   for (char& c : code) c = toupper(c);
-  const bool ecceMd = code == "ECCE-MD";
-  if (parsedMd || !(ecceMd || code == "GROMACS") || !calculation) return;
-  const string xtc = tmpStorage + (ecceMd ? "/eccemd.gro" : "/traj.xtc");
+  MdAnalysisRun::Offer offer;
+  const bool offered = MdAnalysisRun::offer(code, offer);
+  if (parsedMd || !(offered || code == "GROMACS") || !calculation) return;
+  const string xtc = tmpStorage + "/" + (offered ? offer.trajectory : string("traj.xtc"));
   const string top = tmpStorage + "/ecce_pp.top";
-  if (!localconn->exists(xtc) || (!ecceMd && !localconn->exists(top))) return;
+  if (!localconn->exists(xtc) || (!offered && !localconn->exists(top))) return;
   const string mda = MdAnalysisRun::program();
   if (access(mda.c_str(), X_OK) != 0) return;
   istream *is = calculation->getDataFile(JCode::PRIMARY_INPUT);
@@ -3201,28 +3203,28 @@ static void mdAnalysisFallback(bool parsedMd)
     out << is->rdbuf();
   }
   delete is;
-  //  The job script skips minimisations, which have no dynamics to analyse.
-  {
+  //  The job script skips minimisations, which have no dynamics to analyse;
+  //  for the other codes mdanalysis or the describing script refuses them.
+  if (!offered) {
     std::ifstream in(mdp.c_str());
     string line, integrator;
     while (std::getline(in, line)) {
       line = line.substr(0, line.find(';'));
-      //  "runtype minimize" in ecce-md's input, "integrator = steep" in an .mdp.
-      const size_t eq = line.find(ecceMd ? ' ' : '=');
+      const size_t eq = line.find('=');
       if (eq == string::npos) continue;
       std::istringstream k(line.substr(0, eq)), v(line.substr(eq + 1));
       string key;
       k >> key;
-      if (key == (ecceMd ? "runtype" : "integrator")) v >> integrator;
+      if (key == "integrator") v >> integrator;
     }
     for (char& c : integrator) c = tolower(c);
-    for (const char* m : {"steep", "cg", "l-bfgs", "nm", "tpi", "tpic", "minimize"})
+    for (const char* m : {"steep", "cg", "l-bfgs", "nm", "tpi", "tpic"})
       if (integrator == m) { unlink(mdp.c_str()); return; }
   }
   const string trr = localconn->exists(tmpStorage + "/traj.trr")
                      ? tmpStorage + "/traj.trr" : string();
-  const string md = ecceMd ? MdAnalysisRun::runEcceMd(mda, mdp, xtc, tmpStorage)
-                           : MdAnalysisRun::run(mda, top, mdp, xtc, trr, tmpStorage);
+  const string md = offered ? MdAnalysisRun::run(mda, offer, mdp, xtc, tmpStorage)
+                            : MdAnalysisRun::run(mda, top, mdp, xtc, trr, tmpStorage);
   unlink(mdp.c_str());
   if (md.empty()) {
     logMessage("MD analysis", "mdanalysis on the client gave no data");
@@ -3306,8 +3308,8 @@ void interactFile(char* fileData)
   }
   else {
     dbStoreContents = false;
-    //  GROMACS's binary results and ecce-md's trajectory stay with the calculation, for the MD
-    //  Analysis panel and ecce-gmxanalysis.
+    //  GROMACS's binary results and the trajectories of other codes stay
+    //  with the calculation, for the MD Analysis panel and ecce-gmxanalysis.
     dbStoreName = isMdResult(fileName);
     if (cpImportDir != "") {
       string name = importLink(fileName);

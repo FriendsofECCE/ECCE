@@ -81,6 +81,7 @@
 #include "comm/RCommand.H"
 #include "comm/Launch.H"
 #include "util/MiniJson.H"
+#include "util/MdAnalysisRun.H"
 
 #define MAXLINE 256
 
@@ -1971,6 +1972,8 @@ bool Launch::generateJobMonitoringFiles(void)
 
     //  A code that keeps its auxiliary output (ORCA's .gbw) has the
     //  monitor send it with the run's other files at the end.
+    //  One filesToTransfer line in all: the monitor keeps the last.
+    string transfer;
     {
       string retain;
       const JCode* jc = p_taskjob->application();
@@ -1978,10 +1981,10 @@ bool Launch::generateJobMonitoringFiles(void)
       substituteRealFileName(aux);
       string only;
       if (jc != 0 && jc->get_string("RetainOutputFile", only) && !only.empty())
-        monitorConfigFile << "filesToTransfer " << only << endl;
+        transfer = only;
       else if (jc != 0 && !aux.empty() &&
           jc->get_string("RetainAuxiliaryOutput", retain) && retain == "yes")
-        monitorConfigFile << "filesToTransfer " << aux << endl;
+        transfer = aux;
     }
 
     //  GROMACS mdrun leaves its binary results in the run directory; the
@@ -1990,12 +1993,13 @@ bool Launch::generateJobMonitoringFiles(void)
     //  ecce_pp.top is the topology grompp resolved: what mdanalysis and
     //  ecce-gmxanalysis read on the client.  The .mdp decides as well as the
     //  model, since a task's .mdp may be the user's own (Inputs tab).
-    //  ecce-md writes one trajectory, which the same panels read.
+    //  Other codes name the one trajectory the same panels read (#1484).
     const JCode* mdCode = p_taskjob->application();
-    const bool isEcceMd = mdCode != 0 && mdCode->name() == "ECCE-MD";
-    if (isEcceMd || (p_cache->isGromacs && !p_isPrepareTask)) {
+    MdAnalysisRun::Offer offer;
+    const bool offered = mdCode != 0 && MdAnalysisRun::offer(mdCode->name(), offer);
+    if (offered || (p_cache->isGromacs && !p_isPrepareTask)) {
       string gmx;
-      if (isEcceMd) gmx = "eccemd.gro";
+      if (offered) gmx = offer.trajectory;
       else if (!p_cache->mdLeaveTraj) {
         int xtc = 0, vel = 0;
         mdpOutputSteps(p_taskjob, xtc, vel);
@@ -2006,7 +2010,7 @@ bool Launch::generateJobMonitoringFiles(void)
         if (p_cache->mdPull) gmx += " pullx.xvg pullf.xvg";
       }
       if (!gmx.empty()) {
-        monitorConfigFile << "filesToTransfer " << gmx << endl;
+        transfer += (transfer.empty() ? "" : " ") + gmx;
 
         //  How large a single fetched file may be before the monitor leaves
         //  it on the machine (in MB); ECCE_GROMACS_FETCH_LIMIT overrides it.
@@ -2020,8 +2024,12 @@ bool Launch::generateJobMonitoringFiles(void)
             fetchLimit = parsed;
         }
         monitorConfigFile << "fileSizeLimit " << fetchLimit << endl;
+        if (offered)
+          monitorConfigFile << "sizeLimitedFiles " << offer.trajectory << endl;
       }
     }
+    if (!transfer.empty())
+      monitorConfigFile << "filesToTransfer " << transfer << endl;
 
     monitorConfigFile << "parseTypes ALL" << endl;
 

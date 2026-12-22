@@ -12,10 +12,11 @@ The monitor sends it as type `other`; `JobStore::interactFile` stores an
 until #877 step 2 it never did: `traj.xtc ener.edr topol.tpr` were fetched
 into the job store's temp directory and deleted with it, silently. ORCA's
 `.gbw` only survives through the separate `RetainOutputFile` /
-`RetainAuxiliaryOutput` branch. `isGromacsResult()` now names the GROMACS
+`RetainAuxiliaryOutput` branch. `isMdResult()` now names the GROMACS
 files (`traj.xtc traj.trr ener.edr topol.tpr ecce_pp.top`); a new name added
-to Launch's list must be added there too, and to the monitor's size-capped
-list if it can be large. They land in `<calc>/Outputs/`, which is where
+to Launch's list must be added there too, and to the monitor's
+`sizeLimitedFiles` if it can be large. A code with a `<code>.mdsystem` needs
+neither: its `trajectory` line is read in all three places (#1484). They land in `<calc>/Outputs/`, which is where
 `ecce-gmxanalysis` and the MD Analysis panel look.
 
 Two more traps on the same path:

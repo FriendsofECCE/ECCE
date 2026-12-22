@@ -1116,12 +1116,19 @@ def described(calc):
     dirs = [os.path.join(here, "parsers"), os.path.join(here, "..", "scripts", "parsers")]
     if os.environ.get("ECCE_HOME"):
         dirs.insert(0, os.path.join(os.environ["ECCE_HOME"], "scripts", "parsers"))
+    try:                                    # a code from a pack has its own folder
+        import ecce_codefiles
+        dirs = ecce_codefiles.part_dirs("parsers") + dirs
+    except ImportError:
+        pass
     for d in dirs:
         for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
             if n.endswith(".mdsystem"):
                 with open(os.path.join(d, n)) as h:
                     offer = dict(l.split(None, 1) for l in h.read().splitlines()
                                  if l.strip() and l[0] != "#")
+                if "describe" not in offer:     # EcceMd reads its own files
+                    continue
                 run = Described(calc, offer, d)
                 if run.files:
                     return run

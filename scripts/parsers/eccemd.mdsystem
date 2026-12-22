@@ -1,0 +1,10 @@
+# How an ECCE-MD run reaches ECCE's own MD analyses (#1484); lammps.mdsystem
+# says what the lines mean. mdanalysis reads this input itself: "reader" is its
+# option for it, in place of a script that describes the run.
+code ECCE-MD
+trajectory eccemd.gro
+input eccemd.mdin
+output eccemd.mdout
+analyses rdf energy density
+reader --eccemd
+novelocities This run saved no velocities, so there is no speed distribution.

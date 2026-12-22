@@ -246,7 +246,7 @@ gConfig = {
     'ecceVersion': 'VersionUnspecified',
     'endOfParams': 'EndOfText',
     'endOfPDF': 'EndOfText',
-    'fileSizeLimit': None,              # MB; larger traj.xtc/.trr/ener.edr/topol.tpr are left
+    'fileSizeLimit': None,              # MB; larger sizeLimitedFiles are left
     'filesToTransfer': None,
     'freqFileReopen': 18,
     'host': '-',
@@ -280,6 +280,7 @@ gConfig = {
     'portStart': 3852,
     'progress': 0,                      # {0, 1}
     'regExp': 1,                        # {0, 1}
+    'sizeLimitedFiles': 'traj.xtc ener.edr topol.tpr traj.trr',
     'systemName': '-',
     'timeLimitFileExist': None,
     'timeLimitFileExistStat': None,
@@ -933,6 +934,8 @@ def ArgvRead():
         '\t\t\t\t\t0\t\tno\n'
         '\t\t\t\t\t1\t\tyes\n'
         '\t\t\t\t\tdefault: %%regExp\n'
+        '    sizeLimitedFiles\t\tthe filesToTransfer that fileSizeLimit is for\n'
+        '\t\t\t\t\tdefault: %%sizeLimitedFiles\n'
         '    systemName\t\t\tname of study (md)\n'
         '\t\t\t\t\tdefault: %%systemName\n'
         '    timeLimitFileExist\t\tseconds to wait for a file to exist\n'
@@ -2342,7 +2345,7 @@ def JobFilesGet():
         maxbytes = limit_num * 1024 * 1024
         for f in str(gConfig['filesToTransfer']).split():
             base = f.rsplit('/', 1)[-1]
-            if base not in ('traj.xtc', 'ener.edr', 'topol.tpr', 'traj.trr', 'eccemd.gro'):
+            if base not in str(gConfig['sizeLimitedFiles']).split():
                 continue
             path = f if gConfig['monitoringMode'] == 'live' else (gConfig['importDir'] + f)
             if not os.path.exists(path):
