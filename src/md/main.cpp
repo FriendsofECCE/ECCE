@@ -1,8 +1,8 @@
 // ecce-md: command line driver.
 //   ecce-md [-o OUT] [--threads N] input.md
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -10,6 +10,10 @@
 #include <omp.h>
 #endif
 #include "constraints.hpp"
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#endif
 #include "output.hpp"
 
 // As ecce-qm: gensub's X_NOT_CONVERGED.
@@ -19,6 +23,15 @@ static std::ofstream create(const std::string& path) {
   std::ofstream f(path);
   if (!f) throw md::Error("cannot write " + path);
   return f;
+}
+
+// std::filesystem needs macOS 10.15, and rename() replaces a file only on POSIX.
+static bool replace_file(const std::string& from, const std::string& to) {
+#ifdef _WIN32
+  return MoveFileExA(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+#else
+  return std::rename(from.c_str(), to.c_str()) == 0;
+#endif
 }
 
 int main(int argc, char** argv) {
@@ -66,9 +79,7 @@ int main(int argc, char** argv) {
       std::ofstream f = create(part);
       md::write_restart(f, s, at, t, in.seed, exchanged);
       f.close();
-      std::error_code ec;
-      if (f) std::filesystem::rename(part, in.write_restart, ec);
-      if (!f || ec) throw md::Error("cannot write " + in.write_restart);
+      if (!f || !replace_file(part, in.write_restart)) throw md::Error("cannot write " + in.write_restart);
     };
     long step = in.first_step;
     double time = in.start_time;
