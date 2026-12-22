@@ -3254,6 +3254,10 @@ target_include_directories(window_place_test PRIVATE
 target_link_libraries(window_place_test PRIVATE eccewxgui
   ${wxWidgets_LIBRARIES} eccedsi eccedav eccecipc eccefaces eccexml eccetdat
   ecceutil ${XercesC_LIBRARIES})
+if(GTK3_FOUND)
+  target_include_directories(window_place_test PRIVATE ${GTK3_INCLUDE_DIRS})
+  target_link_libraries(window_place_test PRIVATE ${GTK3_LIBRARIES})
+endif()
 if(XVFB_RUN_FOR_GRIDVIEW)
   add_test(NAME window-place
            COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1024x768x24"

@@ -6,6 +6,10 @@
 #include "wx/wx.h"
 #include "wx/display.h"
 
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+#endif
+
 #include "wxgui/ewxFrame.H"
 
 static int failures = 0;
@@ -24,6 +28,15 @@ static void pump(int ms = 500)
     wxYield();
     wxMilliSleep(10);
   }
+}
+
+static bool onScreen(wxWindow* win)
+{
+#ifdef __WXGTK__
+  return gtk_widget_get_visible(win->GetHandle());
+#else
+  return win->IsShown();
+#endif
 }
 
 // There is no window manager to maximize a window, so the state is claimed.
@@ -68,6 +81,7 @@ class App : public wxApp
     f->Show();
     pump();
     // Without the growth the next check would pass for nothing.
+    check(onScreen(f), "shown", f->GetRect());
     check(before == 300 && f->GetClientSize().y >= 650, "grew at the map",
           f->GetRect());
     check(area.Contains(f->GetRect()), "grown frame is on the display",
@@ -115,7 +129,9 @@ class App : public wxApp
     f->Show();
     f->Show(false);
     pump();
-    check(!f->IsShown(), "shown and closed at once", f->GetRect());
+    // Not IsShown(): after this wxGTK's own late showing makes that true for a
+    // plain wxFrame too, with the window still hidden.
+    check(!onScreen(f), "shown and closed at once", f->GetRect());
     f->Destroy();
     pump(50);
 
