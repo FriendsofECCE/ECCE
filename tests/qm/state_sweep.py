@@ -44,8 +44,12 @@ FULL = {"ECCE_QM_FULL_GRID": "1"}
 # Two SCF solutions within reach of the usual start, and rounding or the small
 # fitting error decides.  With exact integrals the choice also changes when the
 # atoms move by 1e-5 A (C2H4, ZnO), passes through the other solution (H2) or
-# misses the lower one (H2O).  Only these may differ with --fit.
-TWO_STATES = {("H2O_2.2", "hf", "STO-3G"), ("C2H4_90", "hf", "STO-3G"), ("H2_25", "hf", "6-31G*"), ("ZnO", "pbe0", "STO-3G")}
+# misses the lower one (H2O).  In C2H4_90/6-31G* and CBD, with a degenerate
+# pair at the frontier, it is the exact run that ends 30 mEh too high: moved by
+# 1e-7 A it finds the fitted run's state in 38 and 39 of 40 tries.  Only these
+# may differ with --fit.
+TWO_STATES = {("H2O_2.2", "hf", "STO-3G"), ("C2H4_90", "hf", "STO-3G"), ("C2H4_90", "hf", "6-31G*"), ("CBD", "hf", "STO-3G"),
+              ("H2_25", "hf", "6-31G*"), ("ZnO", "pbe0", "STO-3G")}
 bad = 0
 
 

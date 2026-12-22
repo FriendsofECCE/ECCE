@@ -29,6 +29,19 @@ issues: [1472]
   kJ/mol, Br included. So the size of the error does not show whether the SCF
   found the same state; `state_sweep.py` starts the fitted SCF twice instead,
   from atoms and from the exact orbitals.
+* **A sweep failure does not say which run is wrong**: the reference is the
+  fitted SCF started from the exact orbitals, so it inherits their state, and
+  dE has no sign. Twisted ethylene (HF/6-31G*) and square cyclobutadiene
+  (HF/STO-3G) looked like a fitted SCF 30 mEh too high; the exact one was. An
+  occupied/empty degenerate pair gives two solutions, one orbital or its 45
+  degree mixture, and rounding or the orientation chooses. Of 40 starts with
+  the atoms moved by 1e-7 to 1e-4 A, exact and fitted both end high in the same
+  2 (ethylene) and 1 (cyclobutadiene); of 40 orientations in the same 5 and 2.
+* **The SCF has no stability check**, exact or fitted, and the high solution
+  holds when the atoms move by 0.01 A or the pair is turned by 5 degrees.
+  Starting again with HOMO and LUMO turned by 45 degrees and keeping the lower
+  energy finds the lower one in 10 to 20 cycles. Not built in: it would change
+  exact results too. `density_fitting_note` is written for both solutions.
 * The dipole derivatives of a finite-difference check show the SCF's
   convergence, not the code: use `conv_grad 1e-10` (the plateau rule accepts ten
   times it).
