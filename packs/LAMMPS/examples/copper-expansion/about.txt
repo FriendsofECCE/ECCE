@@ -5,15 +5,17 @@ periodic crystal are kept at 300, 600, 900 and 1200 K and at 1 bar for 40 ps.
 The potential between atoms is steeper on the short side than on the long side,
 so atoms that swing further are on average further apart.
 
-The potential is Cu_mishin1.eam.alloy (Mishin 2001), made for solid copper.
+The potential is Cu_mishin1.eam.alloy (Mishin and co-workers, Phys. Rev. B 63,
+224106, 2001), made for solid copper.
 
-What the runs gave (the last 30 ps of each):
+What the runs gave (computed here, the last 30 ps of each):
   300 K   3.632 A
   600 K   3.650 A
   900 K   3.672 A
   1200 K  3.696 A
 From 300 to 600 K the crystal grows by 17 millionths of its length per kelvin.
-The measured value for copper at room temperature is 16.5.
+The measured value at room temperature is 16.6, within 5 % (NIST cryogenic
+material properties, OFHC copper, the fit to measurements at 293 K).
 
 What to look at.
 - The volume against time: it settles in a few ps and then fluctuates.
