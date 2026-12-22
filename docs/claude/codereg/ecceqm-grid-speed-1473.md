@@ -25,6 +25,13 @@ look at it before making anything faster.
   getting close starts the SCF again from the beginning on the full grid
   (`ECCE_QM_FULL_GRID` switches the small grid off). Compare states over many
   molecules when touching this, not one.
+* **No run with the small grid ends unconverged where the full grid would
+  converge**: when the gap closes, progress stops for 15 cycles or the cycles
+  run out, `restart_full` begins again from the starting orbitals with all the
+  cycles asked for. Before that rule, B2 and singlet O2 started from their own
+  converged orbitals never ended: the way back was only open until the grid
+  difference had been taken, and a good start takes it in the first cycle.
+  `state_sweep.py` covers starts from atoms, from stored orbitals and moved ones.
 * **Some Lebedev rules have negative weights** (74, 230, 266 points): a cut on
   small weights must look at the absolute value.
 * **CPHF** solves all perturbations in one common subspace: 308 response

@@ -229,13 +229,16 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
   constexpr int small_radial = 40, small_angular = 110;
   constexpr double small_until = 3e-3;  // orbital gradient below which the difference is first taken
   constexpr double small_min_gap = 0.05;  // hartree
-  constexpr int small_max_cycles = 15, max_full = 5;  // without a difference; full-grid cycles
+  constexpr int small_max_cycles = 15;  // since the start or the last full-grid cycle
+  constexpr int max_full = 5;           // full-grid cycles
+  const bool guess_gap_small = guess && guess->eps_a.size() == n && na < n &&
+                               guess->eps_a(na) - guess->eps_a(na - 1) < small_min_gap;
   bool light = true;  // beyond Ar the small grid is too coarse for the core and saves nothing
   for (const Atom& a : mol.atoms) light = light && a.basis_Z() <= 18;
-  if (dft && closed && light && opt.small_grid_cycles && opt.grid_radial * opt.grid_angular >= 4 * small_radial * small_angular)
+  if (dft && closed && light && !guess_gap_small && opt.small_grid_cycles && opt.grid_radial * opt.grid_angular >= 4 * small_radial * small_angular)
     xc_small.reset(new XcIntegrator(basis, fs, make_grid(mol, small_radial, small_angular, true)));
   bool have_dV = false;
-  int n_full = 0;
+  int n_full = 0, last_full = 0;
   Mat dV;
   double dE0 = 0;  // energy difference with the part linear in D taken out
 
@@ -326,6 +329,17 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
   Mat Dstart;
   if (xc_small) Dstart = Da;
   int max_iter = opt.max_iter;
+  // From the starting orbitals on the full grid, with all the cycles asked for:
+  // what the run would have done without the small grid.
+  auto restart_full = [&](int it, const char* why) {
+    if (opt.verbose) std::cerr << "small grid given up after cycle " << it << " (" << why << "); starting again on the full grid\n";
+    xc_small.reset();
+    diis.reset();
+    Da = Db = Dstart;
+    first = !have_guess;
+    stable = 0;
+    max_iter = it + opt.max_iter;
+  };
   for (int it = 1; it <= max_iter; ++it) {
     // ---- Fock matrices and energy ----
     std::vector<Mat> J, K;
@@ -385,15 +399,10 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
       F = Fa;
       err = X.transpose() * (F * Da * S - S * Da * F) * X;
       const double small_grad = full_grid ? 0.0 : err.cwiseAbs().maxCoeff();
-      if (!full_grid && ((!have_dV && it > 1 && small_grad < small_until && na < n && eps_a(na) - eps_a(na - 1) < small_min_gap) ||
-                         (!have_dV && it >= small_max_cycles) || n_full >= max_full)) {
-        if (opt.verbose) std::cerr << "small grid given up after cycle " << it << "; starting again on the full grid\n";
-        xc_small.reset();
-        diis.reset();
-        Da = Db = Dstart;
-        first = !have_guess;
-        stable = 0;
-        max_iter = it + opt.max_iter;
+      // Also once the difference has been taken: with a small gap the orbitals
+      // go on turning, and the SCF would never end.
+      if (!full_grid && it > 1 && small_grad < small_until && na < n && eps_a(na) - eps_a(na - 1) < small_min_gap) {
+        restart_full(it, "small gap");
         continue;
       }
       if (!full_grid && small_grad < (have_dV ? opt.conv_grad : small_until)) {
@@ -410,6 +419,7 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
         have_dV = full_grid = true;
         err = X.transpose() * (F * Da * S - S * Da * F) * X;
         ++n_full;
+        last_full = it;
       }
     } else if (ref == Reference::Unrestricted) {
       Mat ea = X.transpose() * (Fa * Da * S - S * Da * Fa) * X, eb = X.transpose() * (Fb * Db * S - S * Db * Fb) * X;
@@ -492,6 +502,12 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
         }
       }
       if (R.converged) break;
+    }
+    // No run with the small grid ends unconverged: when it makes no progress or
+    // the cycles are used up, the full grid gets its chance.
+    if (xc_small && (it - last_full >= small_max_cycles || n_full >= max_full || it >= max_iter)) {
+      restart_full(it, it >= max_iter ? "no cycles left" : "slow");
+      continue;
     }
     Eold = E;
     if (!first || ref != Reference::RestrictedOpen) diis.push(F, err);

@@ -226,6 +226,10 @@ if(QM_PYTHON3)
   # cycles, threads) against the plain one (#1473).
   add_test(NAME qm_grid_speed COMMAND ${QM_PYTHON3} ${_qm_tests}/grid_speed_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_grid_speed PROPERTIES TIMEOUT 1800)
+  # The small first grid finds the state of the plain SCF and ends whenever it
+  # does: difficult closed shells, from atoms and from stored orbitals.
+  add_test(NAME qm_state_sweep COMMAND ${QM_PYTHON3} ${_qm_tests}/state_sweep.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_state_sweep PROPERTIES TIMEOUT 3600 PROCESSORS 4)
   # Frequencies, IR intensities and thermochemistry against ORCA
   # (tests/qm/freq_oracle.json), ROHF O2 against its energy curvature.
   add_test(NAME qm_freq_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/freq_test.py $<TARGET_FILE:ecce-qm> --quick)
