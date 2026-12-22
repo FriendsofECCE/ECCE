@@ -1,0 +1,35 @@
+---
+type: map
+title: "ECCE-QM second SCF start (#1476): when it runs, how its limits were chosen, why paths do not jump"
+area: codereg
+section: "ECCE-QM engine"
+paths: ["src/qm/scf.cpp", "src/qm/scf.hpp", "src/qm/main.cpp", "src/qm/output.cpp", "tests/qm/second_start_test.py", "tests/qm/state_sweep.py"]
+issues: [1476, 1472]
+---
+* **What it does**: docs/qm/README.md, "Second start at a small gap". `run_scf`
+  is the loop over starts, `solve_scf` one SCF; `Shared` holds integrals and grid.
+* **The limits** (`small_gap_limit`) come from forcing the second start on 562
+  closed-shell and 315 open-shell cases (molecule, method, basis;
+  `ECCE_QM_SECOND_START=all`, `-v` prints gap and energy of every start). Lower
+  solutions of closed shells were at gaps of 0.20 to 0.52 Eh with Hartree-Fock
+  and 0.05 to 0.08 with DFT. Not caught, on purpose: C2/STO-3G (0.402, 0.3 mEh)
+  and N2 at 1.5 A (0.50 to 0.52, 1 to 10 mEh) with Hartree-Fock, triplet B2 with
+  UB3LYP (0.12 to 0.13, 7 to 12 mEh); a wider limit would take in LiF and the
+  acenes. Of ordinary closed shells only anthracene with Hartree-Fock triggers.
+* **Only without a usable guess.** Everything after the first geometry passes the
+  last result to `run_scf`, so it cannot change state there. New code that
+  calls `run_scf` for a point of a path must pass a guess, or it may jump.
+* **A result carries the first geometry's note** (`second_start`, `first_gap`,
+  `lower_by`, copied on in `main.cpp`'s `evaluate`).
+* **Turning alpha and beta of an unpolarised UHF singlet separately polarises
+  it**, also by accident: the two orbital sets may differ in sign. `turned`
+  copies alpha to beta.
+* **5e-5 Eh is the margin** because a p or d shell turned against the grid changes
+  the energy a little, and Fe and TiO with PBE gave differences up to 2e-5 that
+  mean nothing; the smallest real one was 1.4e-4 (benzene radical ions).
+* ROHF gaps are taken from the alpha and beta Fock matrices, not from the
+  eigenvalues of the effective one, whose blocks are a convention.
+* **It is not a stability analysis**: water at 2.2 A (HF/STO-3G) has two solutions
+  0.9 mEh apart that both hold when HOMO and LUMO are turned; the fitted run
+  from atoms ends in the upper one. It stays in `TWO_STATES`.
+* An SCF that does not converge gets no second start.

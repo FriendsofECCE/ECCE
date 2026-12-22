@@ -276,6 +276,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [A machine's QE pseudopotential directory goes into pseudo_dir at launch (#989)](qe-machine-pseudo-dir-989.md) - CONFIG key, postParams, launch-time missing-file check over the existing login.
 - [ECCE-QM ghost centres (#1091)](ecceqm-ghost-centres-1091.md) - `ghost` geometry column, Z = 0 + basis_Z(), grid includes ghosts, energy only.
 - [ECCE-QM: fast DFT grid (#1473)](ecceqm-grid-speed-1473.md) - AVX2 loops in one file without inline headers, small first grid only where it cannot change the state, CPHF in one subspace.
+- [ECCE-QM second SCF start (#1476)](ecceqm-second-start-1476.md) - at a small gap, from atoms only: the pair turned by 45 degrees, the lower energy kept; limits, their evidence, paths.
 - [ECCE-QM density fitting (#1472)](ecceqm-density-fitting-1472.md) - one fitted energy from SCF to CPHF, which fitting sets, where the option travels, no mixing with exact energies.
 - [Counterpoise job and properties](counterpoise-job-and-properties-1091.md): one input, split by gensub, block parsed by counterpoise.parse (#1091)
 - [GROMACS Prepare, Mineral from the Builder (#1140)](gromacs-prepare-mineral-from-builder-1140.md) - `minff_topology.py system`, MIN/ions/SOL order, no water layer, genion only for a charge.

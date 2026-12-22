@@ -112,6 +112,12 @@ double aufbau_violation(const Vec& eps, int na, int nb) {
   return v;
 }
 
+// A second start has found another solution when it ends lower by this much
+// (hartree); an equivalent orientation of a degenerate shell differs by less on
+// the integration grid.
+constexpr double kLowerState = 5e-5;
+constexpr int kSecondStartCycles = 100;  // those that find something mostly need 10 to 60
+
 // Spin-averaged fractional-occupation atomic HF density for the initial guess.
 Mat atomic_density(int Z, BasisLibrary& lib, const std::string& name, bool sph) {
   Timed tm("atomic guess");
@@ -162,7 +168,152 @@ Mat atomic_density(int Z, BasisLibrary& lib, const std::string& name, bool sph) 
   return D;
 }
 
+// What every SCF of one geometry shares: a second start needs none of it again.
+struct Shared {
+  std::unique_ptr<OneElectron> oe;
+  std::shared_ptr<const TwoElectron> store;
+  Mat X;
+  std::unique_ptr<XcIntegrator> xc;
+  std::unique_ptr<CpcmField> pcm;
+};
+
+bool usable_guess(const ScfResult* g, int n, int na, int nb) {
+  return g && g->converged && g->C_a.rows() == n && g->C_a.cols() == n && g->nalpha == na && g->nbeta == nb;
+}
+
+// An occupied and an empty orbital that a second start turns into each other.
+struct Pair { int occ = -1, empty = -1; bool alpha = true, beta = true; double gap = INFINITY; };
+
+// The pairs with the smallest gap.  Restricted open shells keep the beta space
+// inside the alpha one: the open shell turns with the empty orbitals (alpha)
+// or with the doubly occupied ones (beta), or the latter two with each other.
+std::vector<Pair> frontier_pairs(const ScfResult& R) {
+  const int n = static_cast<int>(R.C_a.cols()), na = R.nalpha, nb = R.nbeta;
+  auto pair = [](const Vec& e, int o0, int o1, int v0, int v1, bool alpha, bool beta) {
+    Pair p;
+    p.alpha = alpha;
+    p.beta = beta;
+    if (o0 >= o1 || v0 >= v1) return p;
+    int o = 0, v = 0;
+    const double eo = e.segment(o0, o1 - o0).maxCoeff(&o), ev = e.segment(v0, v1 - v0).minCoeff(&v);
+    p.occ = o0 + o;
+    p.empty = v0 + v;
+    // Negative only in a restricted open shell, where an unevenly filled shell
+    // (O 2p4) is out of order in its best solution too.
+    if (ev - eo > -1e-3) p.gap = ev - eo;
+    return p;
+  };
+  if (R.reference == Reference::RestrictedOpen) {
+    const Vec ea = (R.C_a.transpose() * R.F_a * R.C_a).diagonal(), eb = (R.C_a.transpose() * R.F_b * R.C_a).diagonal();
+    return {pair(ea, nb, na, na, n, true, false), pair(eb, 0, nb, nb, na, false, true),
+            pair(0.5 * (ea + eb), 0, nb, na, n, true, true)};
+  }
+  // An unrestricted singlet without spin polarisation stays that way; guess_mix
+  // is how a polarised one is asked for.
+  if (R.reference == Reference::Restricted || (na == nb && (R.D_a - R.D_b).cwiseAbs().maxCoeff() < 1e-4))
+    return {pair(R.eps_a, 0, na, na, n, true, true)};
+  return {pair(R.eps_a, 0, na, na, n, true, false), pair(R.eps_b, 0, nb, nb, n, false, true)};
+}
+
+// R with the pair turned by 45 degrees, as the start of another SCF.
+ScfResult turned(const ScfResult& R, const Pair& p) {
+  ScfResult g = R;
+  auto turn = [&](Mat& C) {
+    const Vec o = C.col(p.occ), v = C.col(p.empty);
+    C.col(p.occ) = std::sqrt(0.5) * (o + v);
+    C.col(p.empty) = std::sqrt(0.5) * (v - o);
+  };
+  if (R.reference == Reference::Unrestricted) {
+    if (p.alpha) turn(g.C_a);
+    if (p.alpha && p.beta) g.C_b = g.C_a;  // the two sets may differ in sign
+    else if (p.beta) turn(g.C_b);
+  } else turn(g.C_a);
+  return g;
+}
+
+// settled: the energy of the solution a second start began from.  Such a run
+// ends unconverged as soon as it is seen to come back to it or to a higher one.
+ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh,
+                    const double* settled = nullptr);
+
 }  // namespace
+
+double small_gap_limit(const std::string& method) {
+  const FunctionalSpec f = functional_by_name(method);
+  return f.is_hf() ? 0.40 : 0.05 + 0.3 * f.exx;
+}
+
+ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess) {
+  Timed tm("SCF (whole)");
+  Shared sh;
+  ScfCycle last;
+  int before = 0;  // cycles of the earlier starts
+  ScfOptions o = opt;
+  if (opt.on_cycle) o.on_cycle = [&](const ScfCycle& c) { last = c; last.cycle += before; opt.on_cycle(last); };
+  ScfResult R = solve_scf(basis, mol, o, guess, sh);
+  if (R.converged) {
+    for (const Pair& p : frontier_pairs(R)) R.frontier_gap = std::min(R.frontier_gap, p.gap);
+    const char* env = std::getenv("ECCE_QM_SECOND_START");
+    const std::string mode = env ? env : "";
+    const double limit = mode == "off" ? -INFINITY : mode == "all" ? 1e9 : small_gap_limit(opt.method);
+    // Never from given orbitals: a path, a displaced geometry or read_orbitals
+    // stays on the state it comes from.
+    if (R.frontier_gap < limit && !usable_guess(guess, basis.nbf(), R.nalpha, R.nbeta)) {
+      const double first_energy = R.energy, first_gap = R.frontier_gap;
+      o.max_iter = std::min(o.max_iter, kSecondStartCycles);
+      ScfCycle kept = last;
+      before = R.iterations;
+      // The lower solution is tried in turn: it may not be the lowest.
+      bool lower = true;
+      for (int round = 0; round < 3 && lower; ++round) {
+        lower = false;
+        const ScfResult from = R;
+        for (const Pair& p : frontier_pairs(from)) {
+          if (!(p.gap < limit)) continue;
+          const ScfResult start = turned(from, p);
+          ScfResult r = solve_scf(basis, mol, o, &start, sh, &from.energy);
+          before += r.iterations;
+          if (opt.verbose)
+            std::cerr << "second start, gap " << p.gap << (p.alpha ? p.beta ? "" : " alpha" : " beta") << ": E = " << r.energy << ", "
+                      << r.energy - from.energy << " after " << r.iterations << " cycles" << (r.converged ? "\n" : ", given up\n");
+          if (r.converged && r.energy < R.energy - kLowerState) {
+            R = std::move(r);
+            kept = last;
+            lower = true;
+          }
+        }
+      }
+      R.iterations = before;
+      R.second_start = true;
+      R.lower_by = first_energy - R.energy;  // exactly 0 when the first one was kept
+      R.first_gap = first_gap;
+      R.frontier_gap = INFINITY;
+      for (const Pair& p : frontier_pairs(R)) R.frontier_gap = std::min(R.frontier_gap, p.gap);
+      // The monitor reads the last progress line: it must be the kept solution's.
+      if (opt.on_cycle) {
+        kept.cycle = before;
+        opt.on_cycle(kept);
+      }
+    }
+  }
+  if (opt.ivo) {
+    const int n = basis.nbf(), na = R.nalpha;
+    // Hunt-Goddard IVO is defined for Hartree-Fock; added to a Kohn-Sham
+    // matrix it pushes pi* below the HOMO (N2, CO at B3LYP), and KS virtuals
+    // already see a near N-1 potential.
+    if (!functional_by_name(opt.method).is_hf()) R.ivo_note = "improved virtual orbitals are only available for Hartree-Fock; Kohn-Sham virtuals kept";
+    else if (R.reference != Reference::Restricted) R.ivo_note = "improved virtual orbitals are only available for closed-shell (restricted) runs; canonical virtuals kept";
+    else if (!R.converged) R.ivo_note = "the SCF did not converge; canonical virtuals kept";
+    else if (na < 1 || na >= n) R.ivo_note = "no virtual or occupied orbitals; canonical virtuals kept";
+    else {
+      ivo_virtuals(R.F_a, R.S, *sh.store, na, R.C_a, R.eps_a);
+      R.eps_b = R.eps_a;
+      R.C_b = R.C_a;
+      R.ivo_applied = true;
+    }
+  }
+  return R;
+}
 
 void ivo_virtuals(const Mat& F, const Mat& S, const TwoElectron& eri, int nocc, Mat& C, Vec& eps, Mat* Fprime) {
   const int n = static_cast<int>(C.rows());
@@ -182,8 +333,10 @@ void ivo_virtuals(const Mat& F, const Mat& S, const TwoElectron& eri, int nocc, 
   (void)S;
 }
 
-ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess) {
-  Timed tm("SCF (whole)");
+namespace {
+
+ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh,
+                    const double* settled) {
   mol.check();
   FunctionalSpec fs = functional_by_name(opt.method);
   const bool dft = !fs.is_hf();
@@ -208,25 +361,26 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
     R.e_disp = d3bj_energy(mol, dp);
   }
 
-  OneElectron oe = one_electron(basis);
+  if (!sh.oe) sh.oe.reset(new OneElectron(one_electron(basis)));
+  const OneElectron& oe = *sh.oe;
   Mat H = oe.T + oe.V;
   const Mat& S = oe.S;
   for (int c = 0; c < 3; ++c)
     if (opt.field[c] != 0.0) H += opt.field[c] * oe.dip[c];  // electron: energy +F.r
   R.S = S;
-  std::shared_ptr<const TwoElectron> store;
   if (opt.fit) {
     // Making it is a tenth of a geometry step at 250 functions.
     R.fit = guess && guess->fit && guess->fit->same_geometry(basis) ? guess->fit : std::make_shared<const DfStore>(basis);
     R.fitting_set = R.fit->set_name();
     R.fitting_functions = R.fit->naux();
-    store = R.fit;
-  } else store = std::make_shared<const EriStore>(basis);
-  const TwoElectron& eri = *store;
-  const Mat X = inv_sqrt(S);
+    sh.store = R.fit;
+  } else if (!sh.store) sh.store = std::make_shared<const EriStore>(basis);
+  const TwoElectron& eri = *sh.store;
+  if (!sh.X.size()) sh.X = inv_sqrt(S);
+  const Mat& X = sh.X;
 
-  std::unique_ptr<XcIntegrator> xc;
-  if (dft) xc.reset(new XcIntegrator(basis, fs, make_grid(mol, opt.grid_radial, opt.grid_angular, opt.grid_prune)));
+  std::unique_ptr<XcIntegrator>& xc = sh.xc;
+  if (dft && !xc) xc.reset(new XcIntegrator(basis, fs, make_grid(mol, opt.grid_radial, opt.grid_angular, opt.grid_prune)));
   // Closed shells: most cycles use a small grid plus the difference to the
   // full one taken at an earlier density (dV, and in the energy tr dV D).
   // Only a cycle evaluated on the full grid may end the SCF, so the converged
@@ -254,8 +408,8 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
   // Initial guess: the orbitals of a neighbouring geometry, made orthonormal
   // against this S (Cholesky keeps the beta set inside the alpha set for
   // ROHF), or else a superposition of spin-averaged atomic densities.
-  std::unique_ptr<CpcmField> pcm;
-  if (opt.solvent_eps > 0) pcm.reset(new CpcmField(basis, mol, opt.solvent_eps, opt.cavity_scale));
+  std::unique_ptr<CpcmField>& pcm = sh.pcm;
+  if (opt.solvent_eps > 0 && !pcm) pcm.reset(new CpcmField(basis, mol, opt.solvent_eps, opt.cavity_scale));
 
   Mat Da, Db;
   auto mix_frontier = [&](Mat C) {
@@ -266,8 +420,7 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
     C.col(na) = t * (l - h);
     return C;
   };
-  const bool have_guess = guess && guess->converged && guess->C_a.rows() == n && guess->C_a.cols() == n &&
-                          guess->nalpha == na && guess->nbeta == nb;
+  const bool have_guess = usable_guess(guess, n, na, nb);
   if (have_guess) {
     auto orth = [&](const Mat& C, int nocc) {
       Mat Co = C.leftCols(nocc);
@@ -275,7 +428,7 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
       Mat L = llt.matrixL();
       return Mat(Co * L.transpose().inverse());
     };
-    const Mat Oa = orth(mix_frontier(guess->C_a), na);
+    const Mat Oa = orth(settled ? guess->C_a : mix_frontier(guess->C_a), na);
     if (ref == Reference::Unrestricted) {
       Da = density(Oa, na);
       Db = density(orth(guess->C_b, nb), nb);
@@ -512,6 +665,11 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
       }
       if (R.converged) break;
     }
+    if (settled && full_grid && it > 1 && gmax < 1e-5 && E > *settled - kLowerState) {
+      R.iterations = it;
+      R.energy = E;
+      break;
+    }
     // No run with the small grid ends unconverged: when it makes no progress or
     // the cycles are used up, the full grid gets its chance.
     if (xc_small && (it - last_full >= small_max_cycles || n_full >= max_full || it >= max_iter)) {
@@ -577,20 +735,6 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
   }
 
   R.F_a = Fa; R.F_b = Fb;
-  if (opt.ivo) {
-    // Hunt-Goddard IVO is defined for Hartree-Fock; added to a Kohn-Sham
-    // matrix it pushes pi* below the HOMO (N2, CO at B3LYP), and KS virtuals
-    // already see a near N-1 potential.
-    if (dft) R.ivo_note = "improved virtual orbitals are only available for Hartree-Fock; Kohn-Sham virtuals kept";
-    else if (!closed) R.ivo_note = "improved virtual orbitals are only available for closed-shell (restricted) runs; canonical virtuals kept";
-    else if (!R.converged) R.ivo_note = "the SCF did not converge; canonical virtuals kept";
-    else if (na < 1 || na >= n) R.ivo_note = "no virtual or occupied orbitals; canonical virtuals kept";
-    else {
-      ivo_virtuals(Fa, S, eri, na, Ca, eps_a);
-      eps_b = eps_a; Cb = Ca;
-      R.ivo_applied = true;
-    }
-  }
   R.eps_a = eps_a; R.eps_b = eps_b; R.C_a = Ca; R.C_b = Cb;
   R.D_a = density(Ca, na);
   R.D_b = density(Cb, nb);
@@ -636,4 +780,5 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
   return R;
 }
 
+}  // namespace
 }  // namespace qm

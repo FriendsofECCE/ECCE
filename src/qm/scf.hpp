@@ -1,5 +1,6 @@
 // Self-consistent field: RHF/UHF/ROHF and the Kohn-Sham equivalents.
 #pragma once
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <memory>
@@ -90,6 +91,13 @@ struct ScfResult {
   int fitting_functions = 0;
   // The fitted integrals of this geometry, for its gradient and Hessian.
   std::shared_ptr<const DfStore> fit;
+  // The smallest gap between an occupied and an empty orbital of one spin,
+  // before IVOs; infinite if there is none or the SCF did not converge.
+  double frontier_gap = INFINITY;
+  // The SCF was started again (see run_scf) from a solution with first_gap, and
+  // found one lower by lower_by; 0: none.
+  bool second_start = false;
+  double first_gap = 0, lower_by = 0;
   std::string ivo_note;           // why IVOs were asked for but not made
 };
 
@@ -100,6 +108,13 @@ struct ScfResult {
 void ivo_virtuals(const Mat& F, const Mat& S, const TwoElectron& eri, int nocc, Mat& C, Vec& eps,
                   Mat* Fprime = nullptr);
 
+// Below this gap (hartree) a second SCF solution is within reach.  Exact
+// exchange widens the gap, so the limit grows with it.
+double small_gap_limit(const std::string& method);
+
+// Started from the atomic densities, an SCF that ends with a small gap is
+// started again with the occupied and the empty orbital turned by 45 degrees,
+// and the lower solution is kept.
 // guess: the converged result of a nearby geometry of the same molecule and
 // basis, used instead of the atomic-density guess (ignored if it does not fit).
 ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess = nullptr);
