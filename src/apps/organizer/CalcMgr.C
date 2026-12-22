@@ -1068,7 +1068,7 @@ void CalcMgr::runTestCommand(const string& line)
                                    EcceURL(proj));
       if (outcome.empty()) outcome = "done";
     } else if (command == "server") {
-      // "server roots|sync|connect NAME|activate NAME|copycheck SRC DST|launchcheck URL"
+      // "server roots|sync|connect NAME|connectlater NAME|activate NAME|copycheck SRC DST|launchcheck URL"
       std::istringstream args(calcName);
       string sub, a, b, c;
       args >> sub >> a >> b >> c;
@@ -1113,6 +1113,14 @@ void CalcMgr::runTestCommand(const string& line)
             ref = list[i].address;
         outcome = ref.empty() ? "no such server"
                               : (connectServer(ref) ? "connected" : "not connected");
+      } else if (sub == "connectlater") {
+        // As the root's menu does it: after this command, from the event loop.
+        string ref;
+        for (const ServerEntry& entry : ServerList::load())
+          if (entry.name == a)
+            ref = entry.type == "ssh" ? entry.address : ServerList::refOf(entry.address);
+        if (!ref.empty()) CallAfter([this, ref]() { connectServer(ref); });
+        outcome = ref.empty() ? "no such server" : "queued";
       } else if (sub == "activate") {
         std::replace(a.begin(), a.end(), '_', ' ');
         outcome = "no such server";
@@ -4283,13 +4291,34 @@ bool CalcMgr::rememberedServer(const string& ref) const
   return false;
 }
 
+// Ends an SSH folder's login; on a thread of its own when a worker may hold
+// the lock.
+static void disconnectSsh(const string& ref, bool busy)
+{
+  if (busy) std::thread([ref]() { SftpEDSI::disconnect(ref); }).detach();
+  else SftpEDSI::disconnect(ref);
+}
+
+void CalcMgr::removeServer(const string& ref)
+{
+  if (!rememberedServer(ref)) return;
+  disconnectServer(ref);
+  for (const ServerEntry& entry : ServerList::load())
+    if ((entry.type == "ssh" ? entry.address : ServerList::refOf(entry.address)) == ref)
+      ServerList::remove(entry.name);
+  syncServerRoots();
+}
+
 void CalcMgr::disconnectServer(const string& ref)
 {
   if (!rememberedServer(ref)) return;
   // Move selection out before deleting roots that may back the context panel.
   p_treeCtrl->openHome(true);
-  if (ref.compare(0, 7, "sftp://") == 0) SftpEDSI::disconnect(ref);
-  else {
+  if (ref.compare(0, 7, "sftp://") == 0) {
+    // A connect still on its worker holds the login's lock: waiting for it
+    // here would freeze the window.  Its result ends the login itself.
+    if (!p_sshConnecting.count(ref)) disconnectSsh(ref, !p_sshConnecting.empty());
+  } else {
     const string user = ServerList::loginFor(ref);
     if (!user.empty()) AuthCache::getCache().remove(ref, user, "");
   }
@@ -4312,14 +4341,7 @@ void CalcMgr::serverRootMenu(wxMenu& menu, const string& ref)
     });
   }, toggle);
   menu.Bind(wxEVT_MENU, [this, ref](wxCommandEvent&) {
-    CallAfter([this, ref]() {
-      if (!rememberedServer(ref)) return;
-      disconnectServer(ref);
-      for (const ServerEntry& entry : ServerList::load())
-        if ((entry.type == "ssh" ? entry.address : ServerList::refOf(entry.address)) == ref)
-          ServerList::remove(entry.name);
-      syncServerRoots();
-    });
+    CallAfter([this, ref]() { removeServer(ref); });
   }, remove);
 }
 
@@ -4469,7 +4491,7 @@ bool CalcMgr::connectServer(const string& ref)
 // leaves the root "(not connected)" and the session untouched.
 bool CalcMgr::connectSsh(const string& address)
 {
-  string name = address, user, host, folder, message;
+  string name = address, user, host, folder;
   vector<ServerEntry> list = ServerList::load();
   for (size_t i = 0; i < list.size(); i++)
     if (list[i].type == "ssh" && list[i].address == address) name = list[i].name;
@@ -4479,63 +4501,104 @@ bool CalcMgr::connectSsh(const string& address)
     return false;
   }
   ecceSshTiming("connectSsh " + address + ": probe");
-  int p = probeSsh(user, host, folder, false, message);
-  ecceSshTiming("connectSsh: probe done (" + std::to_string(p) + ")");
-  if (p == SftpEDSI::PROBE_MISSING && !getenv("ECCE_TEST_ORGANIZER")) {
+  // The window can be closed, or the folder removed from the list, while the
+  // worker runs and events are handled.
+  wxWeakRef<CalcMgr> alive(this);
+  p_sshConnecting.insert(address);
+  syncServerRoots();
+  SshProbe got;
+  got.address = address;
+  probeSsh(user, host, folder, false, got);
+  if (!alive) return false;
+  ecceSshTiming("connectSsh: probe done (" + std::to_string(got.probe) + ")");
+  if (got.probe == SftpEDSI::PROBE_MISSING && !getenv("ECCE_TEST_ORGANIZER")) {
     ewxMessageDialog ask(this, ("The folder " + folder + " does not exist on " + host +
                                 ".  Create it?").c_str(), "Create folder",
                          wxYES_NO | wxICON_QUESTION, wxDefaultPosition);
-    if (ask.ShowModal() == wxID_YES)
-      p = probeSsh(user, host, folder, true, message);
+    if (ask.ShowModal() == wxID_YES) probeSsh(user, host, folder, true, got);
+    if (!alive) return false;
   }
-  return applySshProbe(address, name, user, p, message);
+  p_sshConnecting.erase(address);
+  if (!rememberedServer(address)) {
+    disconnectSsh(address, true);
+    syncServerRoots();
+    return false;
+  }
+  if (got.probe == SftpEDSI::PROBE_OK && got.gen != SftpEDSI::generation()) {
+    // Something changed the server meanwhile: list the root once more, on
+    // the background worker; the root says "connecting" until then.
+    p_sshListedAgain.insert(address);
+    connectSshInBackground({ address });
+    return true;
+  }
+  return applySshProbe(got, name, user);
+}
+
+// On a worker: the login and the folder check, then the folder's listing.
+// Making the root in the tree reads its metadata, one more round trip, which
+// must not run on the GUI thread (#1303).
+void CalcMgr::probeAndList(const string& user, const string& host,
+                           const string& folder, bool create, SshProbe& out)
+{
+  out.probe = SftpEDSI::probe(user, host, folder, create, out.message);
+  out.loggedIn = out.probe != SftpEDSI::PROBE_NO_LOGIN;
+  if (out.probe != SftpEDSI::PROBE_OK) return;
+  string why;
+  if (!SftpEDSI::fillListing(EcceURL(out.address), out.raw, why, out.gen, false)) {
+    out.probe = SftpEDSI::PROBE_NO_LOGIN;
+    out.message = why.empty() ? string("the folder could not be listed.") : why;
+  }
 }
 
 // The probe's login may wait on the user's password prompt (#1272): it runs
 // on a worker, and the window keeps answering behind a cancellable dialog.
-int CalcMgr::probeSsh(const string& user, const string& host,
-                      const string& folder, bool create, string& message)
+// got.address is the folder's address.
+void CalcMgr::probeSsh(const string& user, const string& host,
+                       const string& folder, bool create, SshProbe& got)
 {
   RCommand::applyDeferredPassCache();
   auto known = std::make_shared<RCommand::PassCacheDeferral>();
   RCommand::prefetchPassCache(*known, "ssh", host, user.empty() ? string(Ecce::realUser()) : user);
-  auto out = std::make_shared<std::pair<int, string>>(SftpEDSI::PROBE_NO_LOGIN, "");
+  auto out = std::make_shared<SshProbe>();
+  out->address = got.address;
   bool ran = false;
   if (!ReconnectSelected::runRemote(this, 0, "Connecting to " + host + "...",
         [known, out, user, host, folder, create]() {
           RCommand::deferPassCache(known.get());
-          out->first = SftpEDSI::probe(user, host, folder, create, out->second);
+          probeAndList(user, host, folder, create, *out);
           return true;
         }, ran)) {
-    message = "the connect was cancelled.";
-    return SftpEDSI::PROBE_NO_LOGIN;
+    got.raw.clear();
+    got.message = "the connect was cancelled.";
+    got.probe = SftpEDSI::PROBE_NO_LOGIN;
+    return;
   }
-  message = out->second;
-  return out->first;
+  got = *out;
 }
 
-bool CalcMgr::applySshProbe(const string& address, const string& name,
-                            const string& user, int p, const string& message)
+bool CalcMgr::applySshProbe(const SshProbe& got, const string& name,
+                            const string& user)
 {
-  if (p != SftpEDSI::PROBE_OK) {
-    ServerList::setLogin(address, "");
-    setMessage("Not connected to " + name + ": " + message, WxFeedback::ERROR);
+  if (got.probe != SftpEDSI::PROBE_OK) {
+    ServerList::setLogin(got.address, "");
+    setMessage("Not connected to " + name + ": " + got.message, WxFeedback::ERROR);
     syncServerRoots();
     return false;
   }
-  ServerList::setLogin(address, user);
+  ServerList::setLogin(got.address, user);
+  // The root's metadata comes from the worker's listing, not the host.
+  SftpEDSI::Batch batch;
+  SftpEDSI::seedListing(EcceURL(got.address), got.raw, got.gen);
   syncServerRoots();
   ecceSshTiming("connectSsh: tree root made");
   return true;
 }
 
-namespace {
-struct SshStartConnect {
+struct CalcMgr::SshStartConnect {
   std::mutex mu;
   bool done = false;
-  vector<std::tuple<string, int, string>> results;   // address, probe, message
+  vector<SshProbe> results;
 };
-}
 
 // Start-up connects of remembered SSH folders (#1272): one worker probes
 // them in turn, a host's folders together so they share one login, and a
@@ -4568,16 +4631,18 @@ void CalcMgr::connectSshInBackground(const vector<string>& addresses)
     for (const vector<string>& group : groups) {
       string failed;   // a refused or cancelled login is not asked again
       for (const string& a : group) {
-        string user, host, folder, message;
+        string user, host, folder;
         ServerList::parseSsh(a, user, host, folder);
-        int p = SftpEDSI::PROBE_NO_LOGIN;
-        if (!failed.empty()) message = failed;
+        SshProbe got;
+        got.address = a;
+        got.probe = SftpEDSI::PROBE_NO_LOGIN;
+        if (!failed.empty()) got.message = failed;
         else {
-          p = SftpEDSI::probe(user, host, folder, false, message);
-          if (p == SftpEDSI::PROBE_NO_LOGIN) failed = message;
+          probeAndList(user, host, folder, false, got);
+          if (!got.loggedIn) failed = got.message;
         }
         std::lock_guard<std::mutex> lock(st->mu);
-        st->results.emplace_back(a, p, message);
+        st->results.push_back(got);
       }
     }
     RCommand::deferPassCache(0);
@@ -4587,28 +4652,38 @@ void CalcMgr::connectSshInBackground(const vector<string>& addresses)
   wxTimer *timer = new wxTimer();   // deleted with this window
   p_hookTimers.push_back(timer);
   timer->Bind(wxEVT_TIMER, [this, st, timer](wxTimerEvent&) {
-    vector<std::tuple<string, int, string>> ready;
+    vector<SshProbe> ready;
     bool done;
     {
       std::lock_guard<std::mutex> lock(st->mu);
       ready.swap(st->results);
       done = st->done;
     }
-    for (const auto& r : ready) {
-      const string& a = std::get<0>(r);
+    vector<string> again;
+    for (const SshProbe& r : ready) {
+      const string& a = r.address;
       p_sshConnecting.erase(a);
-      if (!rememberedServer(a)) continue;
+      if (!rememberedServer(a)) {        // removed meanwhile: end its login
+        disconnectSsh(a, true);
+        continue;
+      }
       string name = a, user, host, folder;
       for (const ServerEntry& e : ServerList::load())
         if (e.type == "ssh" && e.address == a) name = e.name;
       ServerList::parseSsh(a, user, host, folder);
       // Creating a missing folder asks first, with the user's own connect.
-      if (std::get<1>(r) == SftpEDSI::PROBE_MISSING && !getenv("ECCE_TEST_ORGANIZER"))
+      if (r.probe == SftpEDSI::PROBE_MISSING && !getenv("ECCE_TEST_ORGANIZER"))
         CallAfter([this, a]() { connectSsh(a); });
-      else
-        applySshProbe(a, name, user, std::get<1>(r), std::get<2>(r));
+      else if (r.probe == SftpEDSI::PROBE_OK && r.gen != SftpEDSI::generation() &&
+               p_sshListedAgain.insert(a).second)
+        again.push_back(a);              // the listing is out of date
+      else {
+        p_sshListedAgain.erase(a);
+        applySshProbe(r, name, user);
+      }
     }
-    if (!ready.empty()) syncServerRoots();
+    if (!again.empty()) connectSshInBackground(again);
+    else if (!ready.empty()) syncServerRoots();
     if (!done) return;
     timer->Stop();
     RCommand::applyDeferredPassCache();
