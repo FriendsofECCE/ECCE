@@ -5457,6 +5457,11 @@ string CalcEd::notReadyReason(int *box) const
     *box = BOX_CHEMSYS;
     return "Not ready: this code needs a periodic unit cell.";
   }
+  const string beads = DeckWriter::refusesBeads(p_code, p_frag);
+  if (!beads.empty()) {
+    *box = BOX_CHEMSYS;
+    return "Not ready: " + beads;
+  }
   if (p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED)
     return "";
   if (theoryNeedsBasis()) {

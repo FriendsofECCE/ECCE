@@ -84,7 +84,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [LAMMPS: a one-file deck with the atoms after quit, settings in fixed units, a pack only (#1171, #1173)](lammps-code-registration-1171.md)
 - [LAMMPS with ClayFF and MINFF: converted from the GROMACS topology; atomipy types water hydrogens as hydroxyl (#1172)](lammps-clayff-minff-from-the-gromacs-topology-1172.md)
 - [LAMMPS results: the GROMACS keys and units, the unit style in a side file, a thinned dump (#1174, #1175)](lammps-results-in-the-gromacs-units-1174.md)
-- [LAMMPS bead-spring melt: reduced values under their own keys, beads not shown (#1207)](lammps-bead-spring-melt-1207.md)
+- [LAMMPS bead-spring melt: reduced values under their own keys, the launch stores the chains as the structure (#1207, #1202)](lammps-bead-spring-melt-1207.md)
 - [CP2K is registered like Quantum ESPRESSO: its own dialogs, the library scanned in ai.cp2k, the cell from the Builder, results through cp2k.desc (#329)](cp2k-code-registration-follows-qe.md)
 
 ### How a property gets from disk into the Properties menu

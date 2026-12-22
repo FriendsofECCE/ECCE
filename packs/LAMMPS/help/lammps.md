@@ -66,7 +66,8 @@ chemistry: each bead stands for a piece of the chain, beads repel each other, an
 springs that cannot break or cross hold neighbours together. Choose theory
 **KremerGrest** and give the number of chains, the beads per chain and the
 density (0.85 is the usual melt). ECCE makes the chains itself; the structure in
-the Builder is not used, but a calculation needs one, so draw a single atom.
+the Builder is not used, but a calculation needs one, so draw a single atom. At
+launch the chains take its place, and the calculation then holds what is run.
 
 The model has **reduced units**: energies in ε, lengths in σ, the bead mass as 1
 and time in τ. They are not kcal/mol, Å or fs, and the results are marked
@@ -75,9 +76,13 @@ Langevin thermostat, after a short push that removes the overlaps of the
 starting chains.
 
 **Geometry Step Plots** shows the temperature, pressure, energies and density.
-**The beads are not drawn yet.** ECCE draws elements, and showing beads as atoms
-with distances in Å would be wrong. The trajectory is `lammps.lammpstrj` in the
-run directory; other programs can show it.
+**Geometry Trace** plays the run. Each chain has a colour of its own; with more
+than eight chains the colours repeat. Distances measured in the Viewer are in σ,
+and a bead has a radius of 0.5 σ. To see single chains, choose the style
+**Stick**; to see how full the box is, **CPK**.
+
+A copy of the calculation keeps the chains. Other codes and force fields cannot
+take beads: the Calculation Editor says so and writes no input for them.
 
 ## Results
 

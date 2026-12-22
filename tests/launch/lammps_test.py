@@ -190,6 +190,14 @@ def main():
         log = url and runJob(s, url, "melt")
         if log:
             props = s.props("file://" + calcDir(url))
+            with open(os.path.join(calcDir(url), "Parameters", "chemsys.mvm")) as h:
+                stored = h.read()
+            check("length_unit: sigma" in stored and "num_atoms: 400\n" in stored and
+                  "num_bonds: 380\n" in stored and "bead_list:" in stored,
+                  "melt: the calculation holds the chains it ran")
+            trace = open(os.path.join(calcDir(url), "Props", "BEADTRACE")).read() if "BEADTRACE" in props else ""
+            check(len(re.findall(r"<step ", trace)) == 11 and 'units="sigma"' in trace, "melt: 11 frames in sigma: "
+                  + trace[:300])
             check({"LJTEVEC", "LJTEMPVEC", "LJPRESSVEC"} <= set(props) and
                   not {"TE", "TEVEC", "TEMPVEC", "PRESSVEC", "GEOMTRACE"} & set(props),
                   "melt: reduced values only: " + " ".join(props))

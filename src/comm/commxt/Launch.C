@@ -19,6 +19,7 @@
 #include <iomanip>
   using std::ios;
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <iterator>
 #ifdef _WIN32
@@ -65,6 +66,7 @@
 #include "dsm/VDoc.H"
 #include "dsm/MachineConfig.H"
 #include "dsm/NWChemMDModel.H"
+#include "dsm/ChemistryTask.H"
 #include "dsm/TaskJob.H"
 #include "dsm/ICalculation.H"
 #include "dsm/Session.H"
@@ -3470,6 +3472,35 @@ void Launch::updateState(void)
 // Private Member Functions
 // ------------------------
 
+// A code whose input makes the structure itself (a melt of beads, #1202) has
+// its preprocessor write it to this file.  The calculation then holds what is
+// run, so the Viewer can show it and the trajectory fits it.
+void Launch::adoptMadeStructure(const string& path)
+{
+  ifstream is(path.c_str());
+  if (!is) return;
+  Fragment made;
+  ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_taskjob);
+  bool stored = false;
+  if (task && made.restoreMVM(is, 1.0, false)) {
+    std::unique_ptr<Fragment> old(task->fragment());
+    if (old) {
+      made.name(old->name());
+      made.charge(old->charge());
+    }
+    // Storing a structure resets the state to "created".
+    const ResourceDescriptor::RUNSTATE state = p_taskjob->getState();
+    stored = task->fragment(&made);
+    if (p_taskjob->getState() != state) p_taskjob->setState(state);
+  }
+  if (!stored) {
+    const string w = "The structure this input makes could not be stored, so "
+                     "the Viewer cannot show it. The job itself is not affected.";
+    p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+  }
+}
+
+
 /////////////////////////////////////////////////////////////////////////////
 // Description
 //   Some options that can be set in the interface need to be added
@@ -3524,6 +3555,9 @@ bool Launch::postProcessInput(void)
     // cd to the local calculation directory where the input file is
     changeWD(p_cache->directory);
 
+    const string made = p_cache->directory + "/ecce-structure.mvm";
+    (void)std::remove(made.c_str());
+
     string output;
     string err = "Unable to execute launch post-processing command: " + cmd;
     ret = p_localconn->execout(cmd, output, err);
@@ -3548,6 +3582,7 @@ bool Launch::postProcessInput(void)
        }
        if (!pseudoDir.empty() && !p_cache->reparse)
          checkPseudoFiles(pseudoDir);
+       if (!p_cache->reparse) adoptMadeStructure(made);
        // Write it back out to dav.
        // I had to use the full path or I got corrupted data.  I don't know why.
        ifstream ifs((p_cache->directory + "/" + p_inputFile).c_str());

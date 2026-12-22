@@ -429,8 +429,11 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
   // saved (a code with one fixed theory, Vina) stores none.
   if (!theory && !opt.theory.empty())
     theory.reset(new TTheory(opt.category, opt.theory));
+  std::unique_ptr<Fragment> structure(calc->fragment());
   if (codecap == (JCode*)0)
     message = "Input files could not be generated--code does not exist";
+  else if (!refusesBeads(codecap, structure.get()).empty())
+    message = refusesBeads(codecap, structure.get());
   else if (!theory)
     message = "Input files could not be generated--no theory yet";
   else if (!localconn.isOpen())
@@ -673,10 +676,20 @@ bool DeckWriter::missingCell(const JCode *code, const Fragment *frag)
 }
 
 
+string DeckWriter::refusesBeads(const JCode *code, const Fragment *frag)
+{
+  if (!frag || frag->numBeads() == 0 || (code && code->supportsBeads()))
+    return "";
+  return "The structure is made of beads, which " +
+         (code ? code->name() : string("this code")) + " cannot take.";
+}
+
+
 bool DeckWriter::setupComplete(Fragment *frag, TGBSConfig *basis,
                                const JCode *code, const TTheory *theory)
 {
-  if (!frag || frag->containsNubs() || missingCell(code, frag)) return false;
+  if (!frag || frag->containsNubs() || missingCell(code, frag) ||
+      !refusesBeads(code, frag).empty()) return false;
   // Without a code the editor assumes the theory needs a basis.
   if (code && theory && !code->theoryNeedsBasis(*theory)) return true;
   return basis && GBSRules::isConsistent(frag, basis, code, theory) &&

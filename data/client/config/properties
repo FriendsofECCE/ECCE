@@ -432,6 +432,8 @@ Energy		Potential Energy Vector			PECPVEC		Energy		PropTSVector<Geometry Step>
 Energy		Electron Kinetic Vector			EKCPVEC		Energy		PropTSVector<Geometry Step>
 Energy		Ion Kinetic Vector			IKCPVEC		Energy		PropTSVector<Geometry Step>
 Energy		TimeStep Vector				TIMECPVEC	Time		PropTSVector<Geometry Step>
+# A structure in reduced units: NA, never Angstrom (#1202).
+Geometry	GeometryTrace (reduced units)		BEADTRACE	NA		PropTSVecTable<Geometry Step,Atom,Coordinate>
 Geometry	GeometryTrace				TGRADCPVEC	Length		PropTSVecTable<Geometry Step,Atom,Coordinate>
 Energy		Gradient Norm Vector			GRADNORMCPVEC	Gradient	PropTSVector<Geometry Step>
 Energy		Orbital Gradient Norm Vector		OGRADNORMCPVEC	Gradient	PropTSVector<Geometry Step>

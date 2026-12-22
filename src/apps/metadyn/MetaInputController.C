@@ -47,7 +47,7 @@ bool MetaEd::write_cs(const string& output_file)
   bool status = false;
 
   Fragment* frag = p_iCalc->fragment();
-  if (frag != (Fragment*)0) {
+  if (frag != (Fragment*)0 && frag->numBeads() == 0) {
     ofstream os(output_file.c_str());
     if (os) {
       status = frag->dumpMVM(os);

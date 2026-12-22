@@ -1170,6 +1170,9 @@ void GeomTracePropertyPanel::buildDisplacementPane()
   p_dispSelect->Bind(wxEVT_TEXT_ENTER, &GeomTracePropertyPanel::OnDispSelect, this);
   exp->Bind(wxEVT_BUTTON, &GeomTracePropertyPanel::OnDispExport, this);
   GetSizer()->Add(p_dispPane, 0, wxEXPAND | wxALL, 2);
+  // It works on elements and Angstrom, which beads (BEADTRACE) have not.
+  if (getCalculation() && !getCalculation()->getProperty("GEOMTRACE"))
+    p_dispPane->Hide();
 }
 
 

@@ -2224,8 +2224,13 @@ stay in `lammps.lammpstrj` in the run directory) and `results.h5`.
 `ES.Runtype.LAMMPS.ReducedTemperature`, `ReducedTimeStep`, `ReducedDamp`. The
 calculation's structure is not used. Results are `LJTEVEC`, `LJPEVEC`,
 `LJTEMPVEC`, `LJPRESSVEC` and `LJDENSVEC`, without a unit; never quote them in
-kJ/mol, K or bar. The beads are not drawn yet (#1202): the calculation has no
-`GEOMTRACE`, only the dump in the run directory.
+kJ/mol, K or bar. At launch
+`lammps.launchpp` writes the chains to `ecce-structure.mvm` and Launch stores
+them as the calculation's structure (#1202): atoms `X` with a bead type, lengths
+in sigma (`length_unit: sigma`, `bead_types:`, `bead_list:` in
+`Parameters/chemsys.mvm`). The frames are `BEADTRACE` (sigma), not `GEOMTRACE`.
+Only a code whose `.edml` has `<SupportsBeads>true` takes such a structure; the
+Calculation Editor, `ecce-launch` and every `ai.<code>` refuse the others.
 
 The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
 end of the contents, while the pack is installed).

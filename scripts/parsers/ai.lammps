@@ -33,6 +33,8 @@ def num(value):
 
 
 class Lammps(Generator):
+    takes_beads = True          # by the KremerGrest theory only
+
     def __init__(self):
         super().__init__('lammps')
         self.cell, self.box, self.types = None, None, []
@@ -71,6 +73,8 @@ class Lammps(Generator):
             return
         if not self.atoms:
             self.error(b'Fragment has no atoms!')
+        if self.has_beads:
+            self.error(b'the structure is made of beads, not atoms; only the theory KremerGrest takes them')
         for symbol, _ in self.atoms:
             if symbol not in MASSES:
                 self.error(b"'" + symbol + b"' is not an element LAMMPS can be given a mass for; remove dummy atoms and nubs")
