@@ -5994,26 +5994,13 @@ void CalcMgr::OnConfigureNwfsArchiveClick( wxCommandEvent& event )
 
 
 /**
- * The group a type has in the New menus: containers, molecular QM,
- * semi-empirical/tight-binding, periodic, MD, other. The lists in
- * ResourceDescriptor.xml are in this order, alphabetical inside a group;
- * a separator goes between groups so the codes read by kind.
- * -1 for types outside these groups (MD study steps), which get none.
+ * True where a New menu takes a separator before type i: the group of its
+ * <ListPlace> is not that of the type before it.
  */
-static int newMenuGroup(const string & name)
+static bool newMenuBreak(const vector<ResourceType *> & types, size_t i)
 {
-  static const char * groups[][5] = {
-    {"project", "workflow", 0},
-    {"ecceqm_es", "gaussian16_es", "nwchem_es", "orca_es", 0},
-    {"crest_es", "mopac_es", "xtb_es", 0},
-    {"cp2k_es", "qe_es", 0},
-    {"gromacs_md_study", "gromacs_md_run", "nwchem_md_study", 0},
-    {"mlp_es", "vina_es", 0},
-  };
-  for (size_t g = 0; g < sizeof(groups) / sizeof(groups[0]); g++)
-    for (size_t i = 0; groups[g][i]; i++)
-      if (name == groups[g][i]) return (int)g;
-  return -1;
+  return i > 0 && types[i]->getListPlace("new").rank() !=
+                      types[i - 1]->getListPlace("new").rank();
 }
 
 
@@ -12023,10 +12010,7 @@ void CalcMgr::getContextMenu(wxMenu & menu)
 
   // for each "contained", add to menu
   for (size_t i = 0; i < resVec.size(); i++) {
-    if (i > 0 && newMenuGroup(resVec[i]->getName()) >= 0 &&
-        newMenuGroup(resVec[i - 1]->getName()) >= 0 &&
-        newMenuGroup(resVec[i]->getName()) !=
-            newMenuGroup(resVec[i - 1]->getName()))
+    if (newMenuBreak(resVec, i))
       newMenu->AppendSeparator();
     // need to remove redundant "New " from each sub menu item
     string name = resVec[i]->getMenuItem();
@@ -12381,10 +12365,7 @@ void CalcMgr::getFileMenu(wxMenu & menu, WxResourceTreeItemData * itemData)
         session && session->numMembers() == 0);
     wxMenu * newMenu = new wxMenu();
     for (size_t i = 0; i < types.size(); i++) {
-      if (i > 0 && newMenuGroup(types[i]->getName()) >= 0 &&
-          newMenuGroup(types[i - 1]->getName()) >= 0 &&
-          newMenuGroup(types[i]->getName()) !=
-              newMenuGroup(types[i - 1]->getName()))
+      if (newMenuBreak(types, i))
         newMenu->AppendSeparator();
       string label = types[i]->getMenuItem();
       if (label.size() > 4) label = label.substr(4);

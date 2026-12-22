@@ -653,14 +653,10 @@ void CalcEd::createCodeButtons()
   wxCustomButton *codeButton;
   wxSize margins(5,5);
 
-  // Code bar groups, each named, separated by a rule.  A code not named
-  // here goes with the molecular codes.
-  static const char *const groupName[4] = { "DFT:", "Semi-empirical:",
-                                            "Periodic:", "MD:" };
-  static const char *const order[] = { "ECCE-QM", "Gaussian-16", "ORCA",
-                                       "NWChem", "MOPAC", "xTB", "CREST", "Vina", "QuantumESPRESSO",
-                                       "CP2K", "MLP", "ECCE-MD", "GROMACS" };
-  std::vector<std::pair<int, wxCustomButton*> > groups[4];
+  // Code bar groups, each named, separated by a rule; group and order are
+  // those of the code's <ListPlace>.
+  typedef std::pair<ListPlace, wxCustomButton*> Placed;
+  std::vector<Placed> placed;
 
   for (size_t it = 0; it < codes.size(); it++) {
     // A hidden code gets no button, except the one this calculation is in.
@@ -676,34 +672,25 @@ void CalcEd::createCodeButtons()
       codeButton->SetClientData((void*)it);
       codeButton->SetMargins(margins);
       codeButton->SetToolTip(CodeFactory::displayName(codes[it]));
-      const string& c = codes[it];
-      const int g = (c=="GROMACS" || c=="ECCE-MD") ? 3
-                  : (c=="QuantumESPRESSO" || c=="CP2K" || c=="MLP") ? 2
-                  : (c=="MOPAC" || c=="xTB" || c=="CREST" || c=="Vina") ? 1 : 0;
-      int rank = 100;
-      for (int r = 0; r < (int)(sizeof order / sizeof order[0]); r++)
-        if (c == order[r]) rank = r;
-      groups[g].push_back(std::make_pair(rank, codeButton));
+      placed.push_back(Placed(rt->getListPlace("editor"), codeButton));
     }
   }
 
-  bool first = true;
-  for (int g = 0; g < 4; g++) {
-    if (groups[g].empty()) continue;
-    std::stable_sort(groups[g].begin(), groups[g].end(),
-        [](const std::pair<int, wxCustomButton*>& x,
-           const std::pair<int, wxCustomButton*>& y) { return x.first < y.first; });
-    if (!first)
-      p_codeSizer->Add(new wxStaticLine(clientParent(), wxID_ANY, wxDefaultPosition,
-                       wxSize(-1, 24), wxLI_VERTICAL), 0,
-                       wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 6);
-    first = false;
-    wxStaticText *name = new wxStaticText(clientParent(), wxID_ANY, groupName[g]);
-    name->SetFont(name->GetFont().Smaller());
-    name->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
-    p_codeSizer->Add(name, 0, wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 3);
-    for (size_t k = 0; k < groups[g].size(); k++)
-      p_codeSizer->Add(groups[g][k].second, 0, wxALIGN_CENTER_VERTICAL|wxALL, 3);
+  ListPlace::sort(placed, [](const Placed& p) { return p.first; });
+  for (size_t k = 0; k < placed.size(); k++) {
+    const int group = placed[k].first.rank();
+    if (k == 0 || group != placed[k - 1].first.rank()) {
+      if (k > 0)
+        p_codeSizer->Add(new wxStaticLine(clientParent(), wxID_ANY, wxDefaultPosition,
+                         wxSize(-1, 24), wxLI_VERTICAL), 0,
+                         wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 6);
+      const string heading = group < 0 ? "" : ListPlace::groups()[group].second;
+      wxStaticText *name = new wxStaticText(clientParent(), wxID_ANY, heading);
+      name->SetFont(name->GetFont().Smaller());
+      name->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
+      p_codeSizer->Add(name, 0, wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 3);
+    }
+    p_codeSizer->Add(placed[k].second, 0, wxALIGN_CENTER_VERTICAL|wxALL, 3);
   }
 
   // Hidden codes stay visible as a count that opens Preferences > Codes.

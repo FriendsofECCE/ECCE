@@ -1027,6 +1027,7 @@ void ResourceDescriptor::loadResourceType(ResourceType *resource)
     getResourceElement(resource->getName());
 
   resource->setSortPriority(getResourcePriority(resourceElement));
+  resource->setListPlaces(getResourceListPlaces(resourceElement));
   resource->setIcons(getResourceIcons(resourceElement));
   resource->setLabel(getResourceLabel(resourceElement));
   resource->setNameRule(getResourceNameRule(resourceElement));
@@ -1187,6 +1188,53 @@ int ResourceDescriptor::getResourcePriority(DOMElement *resourceElement)
     StringConverter::toInt(ret, retInt);
 
   return retInt;
+}
+
+
+/**
+ * Get the places of a resource in the lists of codes (ListPlace.H).
+ */
+vector<ListPlace> ResourceDescriptor::getResourceListPlaces(
+    DOMElement *resourceElement)
+{
+  vector<ListPlace> ret;
+  XMLCh *tag = XMLString::transcode("ListPlace");
+  DOMNodeList *nodes = resourceElement->getElementsByTagName(tag);
+  delete [] tag;
+  for (XMLSize_t i = 0; nodes != 0 && i < nodes->getLength(); i++) {
+    DOMElement *ele = (DOMElement*)nodes->item(i);
+    ListPlace p;
+    p.list = attributeOf(ele, "list");
+    p.group = attributeOf(ele, "group");
+    const string order = attributeOf(ele, "order");
+    int number;
+    if (StringConverter::toInt(order, number)) p.order = number;
+    ret.push_back(p);
+  }
+  return ret;
+}
+
+
+/**
+ * The place of a code in a list: that of the first of its types with an
+ * entry for this list, else of the first with an entry for every list (an
+ * MD code has several types).
+ */
+ListPlace ResourceDescriptor::getListPlace(const string& applicationType,
+                                           const string& list)
+{
+  ListPlace ret;
+  bool found = false;
+  for (size_t i = 0; i < p_resources.size(); i++) {
+    if (p_resources[i]->getApplicationType() != applicationType) continue;
+    const ListPlace p = p_resources[i]->getListPlace(list);
+    if (p.list == list) return p;
+    if (!found && (!p.group.empty() || p.order != INT_MAX)) {
+      ret = p;
+      found = true;
+    }
+  }
+  return ret;
 }
 
 

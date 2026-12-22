@@ -25,7 +25,8 @@ void CodeChoice::setListener(std::function<void()> listener)
 
 const vector<CodeChoice::Info>& CodeChoice::known()
 {
-  static const vector<Info> list = {
+  static const vector<Info> list = []() {
+  vector<Info> all = {
     {"ECCE-QM", "ECCE-QM",
      "Built-in quantum chemistry engine; nothing to install.", true},
     {"ORCA", "ORCA",
@@ -51,6 +52,12 @@ const vector<CodeChoice::Info>& CodeChoice::known()
     {"Vina", "AutoDock Vina",
      "Protein-ligand docking.", false},
   };
+  // The order is that of the codes' description files, not of this table.
+  ResourceDescriptor& rd = ResourceDescriptor::getResourceDescriptor();
+  ListPlace::sort(all, [&rd](const Info& i) {
+    return rd.getListPlace(i.name, "preferences"); });
+  return all;
+  }();
   return list;
 }
 

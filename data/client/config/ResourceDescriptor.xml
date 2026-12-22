@@ -165,6 +165,7 @@
   <ResourceType name="project" resourceType="collection" contentType="ecceProject,httpd/unix-directory"
     applicationType="">
     <SortPriority>10</SortPriority>
+    <ListPlace group="folders" order="10"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>folder_close.xpm</Normal>
@@ -251,6 +252,9 @@
   <ResourceType name="nwchem_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="NWChem">
     <SortPriority>40</SortPriority>
+    <ListPlace group="quantum" order="30"/>
+    <ListPlace list="workflow" order="100"/>
+    <ListPlace list="preferences" order="80"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>calcnwchem.xpm</Normal>
@@ -544,6 +548,9 @@
   <ResourceType name="gaussian16_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="Gaussian-16">
     <SortPriority>60</SortPriority>
+    <ListPlace group="quantum" order="20"/>
+    <ListPlace list="workflow" order="60"/>
+    <ListPlace list="preferences" order="30"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/g16-badge.svg</Normal>
@@ -826,6 +833,10 @@
   <ResourceType name="orca_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="ORCA">
     <SortPriority>65</SortPriority>
+    <ListPlace group="quantum" order="40"/>
+    <ListPlace list="editor" group="quantum" order="25"/>
+    <ListPlace list="workflow" order="40"/>
+    <ListPlace list="preferences" order="20"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/orca.svg</Normal>
@@ -1104,6 +1115,9 @@
   <ResourceType name="ecceqm_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="ECCE-QM">
     <SortPriority>68</SortPriority>
+    <ListPlace group="quantum" order="10"/>
+    <ListPlace list="workflow" order="50"/>
+    <ListPlace list="preferences" order="10"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/ecceqm.svg</Normal>
@@ -1393,6 +1407,9 @@
   <ResourceType name="mopac_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="MOPAC">
     <SortPriority>66</SortPriority>
+    <ListPlace group="semiempirical" order="20"/>
+    <ListPlace list="workflow" order="110"/>
+    <ListPlace list="preferences" order="90"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/mopac-b.svg</Normal>
@@ -1672,6 +1689,9 @@
   <ResourceType name="xtb_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="xTB">
     <SortPriority>69</SortPriority>
+    <ListPlace group="semiempirical" order="30"/>
+    <ListPlace list="workflow" order="10"/>
+    <ListPlace list="preferences" order="40"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/xtb.svg</Normal>
@@ -1951,6 +1971,10 @@
   <ResourceType name="crest_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="CREST">
     <SortPriority>70</SortPriority>
+    <ListPlace group="semiempirical" order="10"/>
+    <ListPlace list="editor" group="semiempirical" order="40"/>
+    <ListPlace list="workflow" order="20"/>
+    <ListPlace list="preferences" order="50"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/crest.svg</Normal>
@@ -2230,6 +2254,10 @@
   <ResourceType name="vina_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="Vina">
     <SortPriority>70</SortPriority>
+    <ListPlace group="tools" order="20"/>
+    <ListPlace list="editor" group="semiempirical" order="50"/>
+    <ListPlace list="workflow" order="30"/>
+    <ListPlace list="preferences" order="120"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/vina.svg</Normal>
@@ -2510,6 +2538,10 @@
   <ResourceType name="mlp_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="MLP">
     <SortPriority>70</SortPriority>
+    <ListPlace group="tools" order="10"/>
+    <ListPlace list="editor" group="solids" order="40"/>
+    <ListPlace list="workflow" order="90"/>
+    <ListPlace list="preferences" order="110"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/mlp.svg</Normal>
@@ -2810,6 +2842,9 @@
   <ResourceType name="qe_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="QuantumESPRESSO">
     <SortPriority>67</SortPriority>
+    <ListPlace group="solids" order="20"/>
+    <ListPlace list="workflow" order="80"/>
+    <ListPlace list="preferences" order="100"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/qe.svg</Normal>
@@ -3092,6 +3127,10 @@
   <ResourceType name="cp2k_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="CP2K">
     <SortPriority>68</SortPriority>
+    <ListPlace group="solids" order="10"/>
+    <ListPlace list="editor" group="solids" order="30"/>
+    <ListPlace list="workflow" order="70"/>
+    <ListPlace list="preferences" order="70"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/cp2k.svg</Normal>
@@ -3370,6 +3409,7 @@
   <ResourceType name="nwchem_md_study" resourceType="virtual_document" contentType="ecceSession"
     applicationType="MDStudy">
     <SortPriority>20</SortPriority>
+    <ListPlace group="md" order="30"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>mdstudy.xpm</Normal>
@@ -4512,6 +4552,7 @@
   <ResourceType name="workflow" resourceType="virtual_document" contentType="ecceSession"
     applicationType="Workflow">
     <SortPriority>20</SortPriority>
+    <ListPlace group="folders" order="20"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/study-workflow.svg</Normal>
@@ -4557,6 +4598,8 @@
   <ResourceType name="gromacs_md_study" resourceType="virtual_document" contentType="ecceSession"
     applicationType="GROMACS">
     <SortPriority>20</SortPriority>
+    <ListPlace group="md" order="10"/>
+    <ListPlace list="preferences" order="60"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/study-gromacs.svg</Normal>
@@ -5977,6 +6020,7 @@
   <ResourceType name="gromacs_md_run" resourceType="virtual_document"
     contentType="ecceMdRun" applicationType="GROMACS">
     <SortPriority>30</SortPriority>
+    <ListPlace group="md" order="20"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/task-gmx-dynamics.svg</Normal>
