@@ -47,3 +47,10 @@ The licence of LLVM's OpenMP runtime 21.1.8 (Apache-2.0 with LLVM exception),
 which the macOS packages carry inside `ecce-qm`: `packaging/macos/build-deps.sh`
 builds it, nothing of it is copied here. Installed to
 `doc/licenses/libomp-LICENSE.TXT` of the macOS client.
+
+## pseudodojo
+
+Eleven pseudopotential files (ten elements) of the PseudoDojo table for ecce-pw
+(`src/pw`), CC BY 4.0. Attribution, source and checksums:
+`pseudodojo/README.md`. Not installed yet: when ecce-pw is, the README and the
+licence text go into the package with the files.
