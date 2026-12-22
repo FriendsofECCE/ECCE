@@ -1125,7 +1125,8 @@ decided by the site's configuration in this order: a shared system broker
    as clients with `ecce -remote` (the teaching set-up, also the original
    PNNL set-up).
 3. **Shared broker**: one system service (`ecce-broker.service`) on an
-   application server.
+   application server. `ecce` asks for the user's login once at each start,
+   also with a local data folder; the commands then use that session's login.
 
 The mode changes who may connect, not how you use the commands.
 
