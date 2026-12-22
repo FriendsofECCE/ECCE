@@ -28,6 +28,7 @@ using std::pair;
 using namespace xercesc;
 
 #include "util/ParseException.H"
+#include "dsm/CodeEntry.H"
 #include "dsm/ListPlace.H"
 
 
@@ -215,6 +216,8 @@ class ResourceDescriptor
     vector<ResourceType*> getResourceTypes();
     // The place of a code in a list a user sees ("editor", "preferences").
     ListPlace getListPlace(const string& applicationType, const string& list);
+    // The codes of the list "workflow" or "preferences", in its order.
+    vector<CodeEntry> getCodes(const string& list);
     ResourceType *getResourceType(TNode *tnode);
     ResourceType *getResourceType(ResourceDescriptor::RESOURCETYPE resourceRt,
                                   ResourceDescriptor::CONTENTTYPE resourceCt,
@@ -276,6 +279,7 @@ class ResourceDescriptor
     DOMElement *getResourceElement(const string& resourceName);
     int getResourcePriority(DOMElement *resourceElement);
     vector<ListPlace> getResourceListPlaces(DOMElement *resourceElement);
+    CodeEntry getResourceCodeEntry(const ResourceType *resource, DOMElement *resourceElement);
     map<ResourceDescriptor::IconType, string> getResourceIcons(DOMElement *resourceElement);
     string getResourceLabel(DOMElement *resourceElement);
     string getResourceNameRule(DOMElement *resourceElement);

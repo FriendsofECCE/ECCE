@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <sstream>
 #include <set>
@@ -16,6 +17,7 @@ using std::string;
 using std::vector;
 
 static const char *const kKey = "Codes.Shown";
+static const char *const kOffered = "Codes.Offered";  // rows of that choice
 static std::function<void()> g_listener;
 
 void CodeChoice::setListener(std::function<void()> listener)
@@ -23,55 +25,45 @@ void CodeChoice::setListener(std::function<void()> listener)
   g_listener = listener;
 }
 
-const vector<CodeChoice::Info>& CodeChoice::known()
+const vector<CodeEntry>& CodeChoice::known()
 {
-  static const vector<Info> list = []() {
-  vector<Info> all = {
-    {"ECCE-QM", "ECCE-QM",
-     "Built-in quantum chemistry engine; nothing to install.", true},
-    {"ORCA", "ORCA",
-     "DFT, wavefunction methods and spectroscopy.", true},
-    {"Gaussian-16", "Gaussian 16",
-     "Molecular quantum chemistry: optimisations, scans, transition states, IRC.", true},
-    {"xTB", "xTB",
-     "Fast semi-empirical tight-binding energies, geometries and frequencies.", true},
-    {"CREST", "CREST",
-     "Conformer and rotamer search with xTB.", true},
-    {"GROMACS", "GROMACS",
-     "Classical molecular dynamics of liquids, solids and biomolecules.", true},
-    {"CP2K", "CP2K",
-     "Periodic DFT and ab initio MD for solids and surfaces.", true},
-    {"NWChem", "NWChem",
-     "Molecular and periodic quantum chemistry.", false},
-    {"MOPAC", "MOPAC",
-     "Semi-empirical molecular orbital methods.", false},
-    {"QuantumESPRESSO", "Quantum ESPRESSO",
-     "Plane-wave periodic DFT.", false},
-    {"MLP", "MLP (MACE)",
-     "Machine-learned potential energies and forces.", false},
-    {"Vina", "AutoDock Vina",
-     "Protein-ligand docking.", false},
-  };
-  // The order is that of the codes' description files, not of this table.
-  ResourceDescriptor& rd = ResourceDescriptor::getResourceDescriptor();
-  ListPlace::sort(all, [&rd](const Info& i) {
-    return rd.getListPlace(i.name, "preferences"); });
-  return all;
-  }();
+  static const vector<CodeEntry> list =
+      ResourceDescriptor::getResourceDescriptor().getCodes("preferences");
   return list;
 }
 
 string CodeChoice::displayName(const string& code)
 {
-  for (const Info& i : known())
-    if (i.name == code) return i.display;
+  for (const CodeEntry& i : known())
+    if (i.code == code) return i.label;
   return CodeFactory::displayName(code);
+}
+
+string CodeChoice::labelOfPrefix(const string& prefix)
+{
+  auto plain = [](const string& s) {
+    string out;
+    for (unsigned char c : s)
+      if (isalnum(c)) out += (char)tolower(c);
+    return out;
+  };
+  for (const CodeEntry& i : known())
+    if (plain(i.label) == prefix || plain(i.shortLabel) == prefix)
+      return i.label;
+  return prefix;
 }
 
 bool CodeChoice::registeredCode(const string& code)
 {
   if (code == "ECCE-QM") return true;
   return !MachinePreferences::itemsForCode(code).empty();
+}
+
+// A code whose description says nothing for the lists came with a pack the
+// user installed by hand, which is choice enough.
+static bool shownUnasked(const CodeEntry& e)
+{
+  return !e.given || CodeChoice::registeredCode(e.code);
 }
 
 // siteconfig/Codes: one line "Shown: ECCE-QM ORCA ...", or "Shown: all".
@@ -86,7 +78,7 @@ static bool siteList(vector<string>& out)
     while (words >> w) out.push_back(w);
     if (out.size() == 1 && out[0] == "all") {
       out.clear();
-      for (const CodeChoice::Info& i : CodeChoice::known()) out.push_back(i.name);
+      for (const CodeEntry& i : CodeChoice::known()) out.push_back(i.code);
     }
     return true;
   }
@@ -97,8 +89,8 @@ vector<string> CodeChoice::defaultShown()
 {
   vector<string> out;
   if (siteList(out)) return out;
-  for (const Info& i : known())
-    if (registeredCode(i.name)) out.push_back(i.name);
+  for (const CodeEntry& i : known())
+    if (shownUnasked(i)) out.push_back(i.code);
   return out;
 }
 
@@ -117,6 +109,20 @@ vector<string> CodeChoice::shownCodes()
   if (Preferences(PrefLabels::GLOBALPREFFILE).getStringList(kKey, v) &&
       !v.empty() && v[0] == "chosen") {
     v.erase(v.begin());
+    // A code that had no row when the choice was made was not unticked. A
+    // choice older than the record had the codes with a place of their own.
+    vector<string> offered;
+    const bool recorded =
+        Preferences(PrefLabels::GLOBALPREFFILE).getStringList(kOffered, offered);
+    ResourceDescriptor& rd = ResourceDescriptor::getResourceDescriptor();
+    for (const CodeEntry& i : known()) {
+      const bool asked = recorded ?
+          std::find(offered.begin(), offered.end(), i.code) != offered.end() :
+          rd.getListPlace(i.code, "preferences").list == "preferences";
+      if (!asked && shownUnasked(i) &&
+          std::find(v.begin(), v.end(), i.code) == v.end())
+        v.push_back(i.code);
+    }
     return v;
   }
   return defaultShown();
@@ -125,7 +131,7 @@ vector<string> CodeChoice::shownCodes()
 bool CodeChoice::shown(const string& code)
 {
   bool listed = false;
-  for (const Info& i : known()) listed = listed || i.name == code;
+  for (const CodeEntry& i : known()) listed = listed || i.code == code;
   if (!listed) return true;   // not a code this choice covers
   vector<string> v = shownCodes();
   return std::find(v.begin(), v.end(), code) != v.end();
@@ -134,9 +140,9 @@ bool CodeChoice::shown(const string& code)
 vector<string> CodeChoice::hiddenCodes()
 {
   vector<string> v = shownCodes(), out;
-  for (const Info& i : known())
-    if (std::find(v.begin(), v.end(), i.name) == v.end())
-      out.push_back(i.name);
+  for (const CodeEntry& i : known())
+    if (std::find(v.begin(), v.end(), i.code) == v.end())
+      out.push_back(i.code);
   return out;
 }
 
@@ -151,6 +157,9 @@ void CodeChoice::setShown(const vector<string>& codes)
   vector<string> v(1, "chosen");
   v.insert(v.end(), codes.begin(), codes.end());
   pref.setStringList(kKey, v);
+  vector<string> offered;
+  for (const CodeEntry& i : known()) offered.push_back(i.code);
+  pref.setStringList(kOffered, offered);
   pref.saveFile();
   if (g_listener) g_listener();
 }
@@ -168,8 +177,8 @@ string CodeChoice::codeOfType(ResourceType* type)
 {
   if (!type) return string();
   const string at = type->getApplicationType();
-  for (const Info& i : known())
-    if (i.name == at) return at;
+  for (const CodeEntry& i : known())
+    if (i.code == at) return at;
   return string();
 }
 

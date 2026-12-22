@@ -853,18 +853,19 @@ void GlobalPrefs::createCodesPage(wxWindow* page)
       wxDefaultPosition, wxSize(-1, 300), wxVSCROLL);
   scroll->SetScrollRate(0, 10);
   p_codesList = new wxBoxSizer(wxVERTICAL);
-  for (const CodeChoice::Info& info : CodeChoice::known()) {
+  for (const CodeEntry& info : CodeChoice::known()) {
     CodeRow r;
-    r.name = info.name;
+    r.name = info.code;
     wxBoxSizer* row = new wxBoxSizer(wxVERTICAL);
-    wxString label = wxString::FromUTF8(info.display.c_str());
-    if (!info.core) label += _(" (experimental)");
+    wxString label = wxString::FromUTF8(info.label.c_str());
+    if (info.experimental) label += _(" (experimental)");
     r.box = new ewxCheckBox(scroll, wxID_ANY, label, wxDefaultPosition,
                             wxDefaultSize, wxCHK_2STATE);
     r.box->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { saveCodes(); });
     row->Add(r.box, 0, wxTOP, PAD);
-    row->Add(new ewxStaticText(scroll, wxID_ANY,
-        wxString::FromUTF8(info.text.c_str())), 0, wxLEFT, PAD*3);
+    if (!info.text.empty())
+      row->Add(new ewxStaticText(scroll, wxID_ANY,
+          wxString::FromUTF8(info.text.c_str())), 0, wxLEFT, PAD*3);
     r.row = row;
     p_codesList->Add(row, 0, wxGROW|wxLEFT|wxRIGHT, PAD);
     p_codeRows.push_back(r);
@@ -926,9 +927,9 @@ void GlobalPrefs::showCodesPage(bool hiddenFirst)
   vector<CodeRow> order;
   if (hiddenFirst)
     for (CodeRow& r : p_codeRows) if (!r.box->GetValue()) order.push_back(r);
-  for (const CodeChoice::Info& info : CodeChoice::known())
+  for (const CodeEntry& info : CodeChoice::known())
     for (CodeRow& r : p_codeRows)
-      if (r.name == info.name &&
+      if (r.name == info.code &&
           !(hiddenFirst && !r.box->GetValue())) order.push_back(r);
   for (CodeRow& r : p_codeRows) p_codesList->Detach(r.row);
   for (CodeRow& r : order)
@@ -973,9 +974,9 @@ string GlobalPrefs::codesTest(const string& line)
   if (op == "list") {
     string out = "hidden=" + std::to_string(CodeChoice::hiddenCount());
     vector<string> shown = CodeChoice::shownCodes();
-    for (const CodeChoice::Info& i : CodeChoice::known())
-      out += " " + i.name + "=" +
-             (std::find(shown.begin(), shown.end(), i.name) != shown.end()
+    for (const CodeEntry& i : CodeChoice::known())
+      out += " " + i.code + "=" +
+             (std::find(shown.begin(), shown.end(), i.code) != shown.end()
               ? "on" : "off");
     return out;
   }

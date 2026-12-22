@@ -5,6 +5,8 @@
   <ResourceType name="eccemd_es" resourceType="virtual_document" contentType="ecceCalculation"
     applicationType="ECCE-MD">
     <SortPriority>73</SortPriority>
+    <CodeEntry noWorkflow="not offered for general use yet (#1181)"
+               noPreferences="not offered for general use yet (#1181)"/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>calceccemd.xpm</Normal>

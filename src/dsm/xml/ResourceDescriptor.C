@@ -18,6 +18,7 @@
   using std::vector;
 
 #include <map>
+#include <set>
   using std::map;
   using std::multimap;
 
@@ -1028,6 +1029,7 @@ void ResourceDescriptor::loadResourceType(ResourceType *resource)
 
   resource->setSortPriority(getResourcePriority(resourceElement));
   resource->setListPlaces(getResourceListPlaces(resourceElement));
+  resource->setCodeEntry(getResourceCodeEntry(resource, resourceElement));
   resource->setIcons(getResourceIcons(resourceElement));
   resource->setLabel(getResourceLabel(resourceElement));
   resource->setNameRule(getResourceNameRule(resourceElement));
@@ -1211,6 +1213,50 @@ vector<ListPlace> ResourceDescriptor::getResourceListPlaces(
     if (StringConverter::toInt(order, number)) p.order = number;
     ret.push_back(p);
   }
+  return ret;
+}
+
+
+/**
+ * Get what the lists say about the code of a resource (CodeEntry.H).
+ */
+CodeEntry ResourceDescriptor::getResourceCodeEntry(const ResourceType *resource,
+                                                   DOMElement *resourceElement)
+{
+  XMLCh *tag = XMLString::transcode("CodeEntry");
+  DOMNodeList *nodes = resourceElement->getElementsByTagName(tag);
+  delete [] tag;
+  DOMElement *ele = nodes != 0 && nodes->getLength() > 0 ?
+                    (DOMElement*)nodes->item(0) : 0;
+  return CodeEntry::read(resource->getApplicationType(), resource->getName(),
+      ele != 0, [ele](const char *name) { return attributeOf(ele, name); });
+}
+
+
+/**
+ * The codes of a list, one entry each. A type that no container holds is
+ * left out: it is the stand-in of a pack that is not installed.
+ */
+vector<CodeEntry> ResourceDescriptor::getCodes(const string& list)
+{
+  const bool steps = list == "workflow";
+  std::set<string> offered;
+  for (size_t i = 0; i < p_resources.size(); i++) {
+    if (p_resources[i]->getName() != (steps ? "workflow" : "project")) continue;
+    vector<ResourceType*> in = p_resources[i]->getContains();
+    for (size_t k = 0; k < in.size(); k++) offered.insert(in[k]->getName());
+  }
+  vector<CodeEntry> ret;
+  std::set<string> seen;
+  for (size_t i = 0; i < p_resources.size(); i++) {
+    const CodeEntry& e = p_resources[i]->getCodeEntry();
+    const string content = p_resources[i]->getContentType();
+    if (e.code.empty() || !offered.count(e.typeName)) continue;
+    if (!(steps ? e.workflowStep(content) : e.preferencesRow(content))) continue;
+    if (seen.insert(e.code).second) ret.push_back(e);
+  }
+  ListPlace::sort(ret, [&](const CodeEntry& e) {
+    return getListPlace(e.code, list); });
   return ret;
 }
 

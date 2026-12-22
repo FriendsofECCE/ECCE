@@ -52,41 +52,19 @@ const char *const WorkflowSteps::kGeometryLink = "geometry";
 
 const vector<WorkflowSteps::Code>& WorkflowSteps::codes()
 {
-  static const vector<Code> list = []() {
-  vector<Code> all = {
-    {"xtb",     "xtb_es",        0x7a, 0x4f, 0xa3},
-    {"CREST",   "crest_es",      0x5a, 0x3f, 0x8f},
-    {"Vina",    "vina_es",       0x0f, 0x7c, 0x7c},
-    {"ORCA",    "orca_es",       0x1f, 0x6f, 0xb2},
-    {"ECCE-QM", "ecceqm_es",     0x2b, 0x8a, 0x3e},
-    {"G16",     "gaussian16_es", 0xb3, 0x5c, 0x00},
-    {"CP2K",    "cp2k_es",       0x8a, 0x1c, 0x1c},
-    {"QE",      "qe_es",         0x5c, 0x6b, 0x73},
-    {"MLP",     "mlp_es",        0x3a, 0x7d, 0x5e},
-    {"NWChem",  "nwchem_es",     0x9c, 0x36, 0xb5},
-    {"MOPAC",   "mopac_es",      0xa6, 0x6a, 0x00}
-  };
-  // The order is that of the types' <ListPlace>, not of this table.
-  vector<ResourceType*> types =
-      ResourceDescriptor::getResourceDescriptor().getResourceTypes();
-  ListPlace::sort(all, [&types](const Code& c) {
-    for (ResourceType *t : types)
-      if (t->getName() == c.typeName) return t->getListPlace("workflow");
-    return ListPlace();
-  });
-  return all;
-  }();
+  static const vector<Code> list =
+      ResourceDescriptor::getResourceDescriptor().getCodes("workflow");
   return list;
 }
 
 
+// Not from codes(): a step of a pack that is not installed keeps its label.
 const WorkflowSteps::Code *WorkflowSteps::codeOf(const Resource *step)
 {
   ResourceType *rt = step ? const_cast<Resource*>(step)->getDescriptor() : 0;
-  if (!rt) return 0;
-  for (size_t i = 0; i < codes().size(); i++)
-    if (rt->getName() == codes()[i].typeName) return &codes()[i];
-  return 0;
+  if (!rt || rt->getCodeEntry().code.empty()) return 0;
+  return rt->getCodeEntry().workflowStep(rt->getContentType()) ?
+         &rt->getCodeEntry() : 0;
 }
 
 
@@ -203,7 +181,7 @@ string WorkflowSteps::defaultName(Session *wf, const Code& code)
   std::set<string> used;
   vector<Resource*> members = wf->getMembers();
   for (size_t i = 0; i < members.size(); i++) used.insert(members[i]->getName());
-  string base = code.label;
+  string base = code.shortLabel;
   for (int n = 1;; n++) {
     string name = base + "-" + std::to_string(n);
     if (!used.count(name)) return name;
@@ -472,7 +450,7 @@ string WorkflowSteps::joinCodesText()
 {
   string names;
   for (const Code& c : codes())
-    if (canJoin(c)) names += (names.empty() ? "" : ", ") + string(c.label);
+    if (canJoin(c)) names += (names.empty() ? "" : ", ") + c.shortLabel;
   return "Only these codes make a step from a reactant and a product: " +
          (names.empty() ? string("none") : names) + ".";
 }
@@ -798,7 +776,7 @@ string WorkflowSteps::info(Session *wf)
     Fragment *frag = task ? task->fragment() : 0;
     const Code *code = codeOf(step);
     if (i) out << "|";
-    out << step->getName() << " " << (code ? code->label : "?") << " "
+    out << step->getName() << " " << (code ? code->shortLabel : "?") << " "
         << ResourceUtils::stateToString(stateOf(step)) << " "
         << sourcesText(nodes[i]) << " "
         << "charge=" << (frag ? frag->charge() : -99) << " "
@@ -828,22 +806,22 @@ string WorkflowSteps::info(Session *wf)
         GUIValue *v = gv->get(key);
         return v ? v->getValueAsString() : string();
       };
-      if (code->label == string("CREST") || code->label == string("xtb")) {
+      if (code->code == "CREST" || code->code == "xTB") {
         model = value("ES.Theory.Solvent.Model");
         solvent = value("ES.Theory.Solvent.Name");
-      } else if (code->label == string("ORCA")) {
+      } else if (code->code == "ORCA") {
         model = value("ES.Theory.SCF.UseSolvation") == "1" ? value("ES.Theory.SCF.SolvationModel") : "None";
         solvent = value("ES.Theory.SCF.Solvent");
-      } else if (code->label == string("G16")) {
+      } else if (code->code == "Gaussian-16") {
         model = value("ES.Theory.SCF.UseSCRF") == "1" ? value("ES.Theory.SCF.SCRF") : "None";
         solvent = value("ES.Theory.SCF.Solvent");
-      } else if (code->label == string("ECCE-QM")) {
+      } else if (code->code == "ECCE-QM") {
         solvent = value("ES.Theory.ECCEQM.Solvent");
         model = solvent == "None" || solvent.empty() ? "None" : "CPCM";
       }
       if (!model.empty()) out << " solvent-model=" << model << " solvent=" << solvent;
-      const char *toggleKey = code->label == string("G16") ? "ES.Theory.SCF.UseSCRF"
-                              : code->label == string("ORCA") ? "ES.Theory.SCF.UseSolvation" : "";
+      const char *toggleKey = code->code == "Gaussian-16" ? "ES.Theory.SCF.UseSCRF"
+                              : code->code == "ORCA" ? "ES.Theory.SCF.UseSolvation" : "";
       GUIValue *toggle = gv->get(toggleKey);
       if (toggle) out << " solvent-toggle-type=" << toggle->m_type;
     }
@@ -916,7 +894,7 @@ string uniqueName(Session *wf, const string& want)
 const WorkflowSteps::Code *codeByLabel(const string& label)
 {
   for (size_t i = 0; i < WorkflowSteps::codes().size(); i++)
-    if (label == WorkflowSteps::codes()[i].label) return &WorkflowSteps::codes()[i];
+    if (label == WorkflowSteps::codes()[i].shortLabel) return &WorkflowSteps::codes()[i];
   return 0;
 }
 
@@ -1778,7 +1756,7 @@ bool WorkflowSteps::toRecipe(Session *wf, const string& id, const string& title,
       if (name[c] == '|' || name[c] == ' ') name[c] = '_';
     s.id = name;
     ids[step] = s.id;
-    s.code = code->label;
+    s.code = code->shortLabel;
     s.runType = calc->runtype().name();
     s.caption = step->getProp(nsKey(":recipe.caption"));
     s.keyRole = step->getProp(nsKey(":recipe.key"));

@@ -1043,7 +1043,8 @@ workflow new-step buttons, the Calculation Editor code bar); existing
 calculations of them are unaffected. The setting is `Codes.Shown` in
 `~/.ECCE/EcceGlobal` (a string list starting with the marker `chosen`; absent =
 default: ECCE-QM plus codes registered on a machine, or `Shown:` in
-`$ECCE_HOME/siteconfig/Codes`). Every hiding list ends with
+`$ECCE_HOME/siteconfig/Codes`); `Codes.Offered` holds the codes that had a row
+then, so a code added later follows the default. Every hiding list ends with
 `N more codes (hidden)...` (editor bar `+N hidden`). Test hooks (Organizer
 `ECCE_TEST_ORGANIZER`): `prefs codes list|all|registered|page [hiddenfirst]|
 tick NAME on|off`; `tests/apps/code_choice_test.py`. One filter:
@@ -2332,6 +2333,13 @@ bar, Workflows and Preferences > Codes show it. Groups: `quantum`,
 `semiempirical`, `solids`, `md`, `tools`; without a number the end of the group,
 without the entry the end of `quantum`. `list="new|editor|workflow|preferences"`
 limits an entry to one list. Test: `packs_list_order`.
+
+**What the lists say about a code**: `<CodeEntry label= short= title= colour="#rrggbb"
+state="core|experimental" text=/>` beside it; without it the code's name and grey.
+`short` is the workflow button, the step name and the code in recipe files.
+`noWorkflow="why"` / `noPreferences="why"` leave a code out of that list. LAMMPS
+has a workflow button and a row in Preferences > Codes; like other codes it is
+then hidden until ticked or registered on a machine. Test: `packs_code_entry`.
 
 **MOPAC is a pack** in a flag-ON build too, one that comes with ECCE (`packs/MOPAC/pack.txt`,
 `<build>/packs/MOPAC-1.0.1.zip`): the install has none of its files and its

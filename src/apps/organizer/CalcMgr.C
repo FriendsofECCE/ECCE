@@ -7542,7 +7542,7 @@ static vector<std::pair<string, string> > anotherCodeList()
   for (const WorkflowSteps::Code& c : WorkflowSteps::codes())
     for (size_t i = 0; i < types.size(); i++)
       if (types[i]->getName() == c.typeName && CodeChoice::typeShown(types[i])) {
-        codes.push_back(std::make_pair(string(c.label), string(c.typeName)));
+        codes.push_back(std::make_pair(c.shortLabel, c.typeName));
         break;
       }
   //  Not a workflow step (yet): its setup is the user's files, asked for
@@ -10265,16 +10265,10 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
       // "mopac-ammonia" is shown as "MOPAC ammonia"
       string label;
       {
-        static const struct { const char *key, *shown; } kCodes[] = {
-          {"ecceqm", "ECCE-QM"}, {"mopac", "MOPAC"}, {"nwchem", "NWChem"},
-          {"orca", "ORCA"}, {"gromacs", "GROMACS"}, {"xtb", "xTB"},
-          {"qe", "Quantum ESPRESSO"}};
         size_t dash = ex.name.find('-');
         size_t from = dash == string::npos ? 0 : dash + 1;
-        string code = ex.name.substr(0, dash);
+        string code = CodeChoice::labelOfPrefix(ex.name.substr(0, dash));
         string what = ex.name.substr(from);
-        for (const auto &c : kCodes)
-          if (code == c.key) code = c.shown;
         label = code + " " + what;
       }
       step++;
@@ -15163,12 +15157,12 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
   // CREST fails from an unoptimised structure: put an xTB optimisation between.
   string preoptNote;
   std::unique_ptr<EcceURL> preopt;
-  if (source && carry.geometry && code->label == string("CREST") &&
+  if (source && carry.geometry && code->code == "CREST" &&
       !WorkflowSteps::isXtbOptimisation(source)) {
     ResourceType *xrt = 0;
     const WorkflowSteps::Code *xcode = 0;
     for (const WorkflowSteps::Code& c : WorkflowSteps::codes())
-      if (c.label == string("xtb")) xcode = &c;
+      if (c.code == "xTB") xcode = &c;
     vector<ResourceType*> types =
         ResourceDescriptor::getResourceDescriptor().getResourceTypes();
     for (size_t i = 0; xcode && i < types.size(); i++)
@@ -15201,7 +15195,7 @@ Resource *CalcMgr::newWorkflowStep(Session *wf, ResourceType *rt,
   }
   // CREST after an xTB optimisation has nothing to edit before it runs, so
   // it is written and made Ready once that step completes, as auto-run needs.
-  if (code->label == string("CREST") && source && carry.geometry &&
+  if (code->code == "CREST" && source && carry.geometry &&
       (preopt || WorkflowSteps::isXtbOptimisation(source)))
     for (Resource *s : all)
       s->addProp(VDoc::getEcceNamespace() + ":workflow.auto", "1");

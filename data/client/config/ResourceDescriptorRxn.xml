@@ -257,6 +257,8 @@
     <ListPlace group="quantum" order="30"/>
     <ListPlace list="workflow" order="100"/>
     <ListPlace list="preferences" order="80"/>
+    <CodeEntry colour="#9c36b5" state="experimental"
+               text="Molecular and periodic quantum chemistry."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>calcnwchem.xpm</Normal>
@@ -540,6 +542,8 @@
     <ListPlace group="quantum" order="20"/>
     <ListPlace list="workflow" order="60"/>
     <ListPlace list="preferences" order="30"/>
+    <CodeEntry label="Gaussian 16" short="G16" colour="#b35c00" state="core"
+               text="Molecular quantum chemistry: optimisations, scans, transition states, IRC."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/g16-badge.svg</Normal>
@@ -827,6 +831,8 @@
     <ListPlace list="editor" group="quantum" order="25"/>
     <ListPlace list="workflow" order="40"/>
     <ListPlace list="preferences" order="20"/>
+    <CodeEntry colour="#1f6fb2" state="core"
+               text="DFT, wavefunction methods and spectroscopy."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/orca.svg</Normal>
@@ -1108,6 +1114,8 @@
     <ListPlace group="quantum" order="10"/>
     <ListPlace list="workflow" order="50"/>
     <ListPlace list="preferences" order="10"/>
+    <CodeEntry colour="#2b8a3e" state="core"
+               text="Built-in quantum chemistry engine; nothing to install."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/ecceqm.svg</Normal>
@@ -1400,6 +1408,8 @@
     <ListPlace group="semiempirical" order="20"/>
     <ListPlace list="workflow" order="110"/>
     <ListPlace list="preferences" order="90"/>
+    <CodeEntry colour="#a66a00" state="experimental"
+               text="Semi-empirical molecular orbital methods."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/mopac-b.svg</Normal>
@@ -1682,6 +1692,8 @@
     <ListPlace group="semiempirical" order="30"/>
     <ListPlace list="workflow" order="10"/>
     <ListPlace list="preferences" order="40"/>
+    <CodeEntry short="xtb" colour="#7a4fa3" state="core"
+               text="Fast semi-empirical tight-binding energies, geometries and frequencies."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/xtb.svg</Normal>
@@ -1965,6 +1977,8 @@
     <ListPlace list="editor" group="semiempirical" order="40"/>
     <ListPlace list="workflow" order="20"/>
     <ListPlace list="preferences" order="50"/>
+    <CodeEntry colour="#5a3f8f" state="core"
+               text="Conformer and rotamer search with xTB."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/crest.svg</Normal>
@@ -2248,6 +2262,8 @@
     <ListPlace list="editor" group="semiempirical" order="50"/>
     <ListPlace list="workflow" order="30"/>
     <ListPlace list="preferences" order="120"/>
+    <CodeEntry label="AutoDock Vina" colour="#0f7c7c" state="experimental"
+               text="Protein-ligand docking."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/vina.svg</Normal>
@@ -2532,6 +2548,8 @@
     <ListPlace list="editor" group="solids" order="40"/>
     <ListPlace list="workflow" order="90"/>
     <ListPlace list="preferences" order="110"/>
+    <CodeEntry label="MLP (MACE)" title="MLP (MACE)" colour="#3a7d5e" state="experimental"
+               text="Machine-learned potential energies and forces."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/mlp.svg</Normal>
@@ -4128,6 +4146,8 @@
     <SortPriority>20</SortPriority>
     <ListPlace group="md" order="10"/>
     <ListPlace list="preferences" order="60"/>
+    <CodeEntry state="core"
+               text="Classical molecular dynamics of liquids, solids and biomolecules."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/study-gromacs.svg</Normal>
