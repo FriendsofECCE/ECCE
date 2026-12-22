@@ -1045,3 +1045,5 @@ end
 # ecce-atom Cl Cl 254 0
 # ecce-atom Na Na 255 0
 # ecce-atom Cl Cl 255 0
+# ecce-type Na 22.98977 Na
+# ecce-type Cl 35.453 Cl

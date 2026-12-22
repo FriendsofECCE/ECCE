@@ -83,3 +83,7 @@ fill water 240
 # ecce-atom O water 19 0
 # ecce-atom H water 19 1
 # ecce-atom H water 19 2
+# ecce-type Na 22.98977 Na
+# ecce-type Cl 35.453 Cl
+# ecce-type OW 15.9994 O
+# ecce-type HW 1.008 H

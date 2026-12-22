@@ -595,3 +595,6 @@ end
 # ecce-atom H methanol 63 +0 -0.3700 -0.5100 -0.8900
 # ecce-atom O methanol 63 1 1.4200 0.0000 0.0000
 # ecce-atom C methanol 63 0 0.0000 0.0000 0.0000
+# ecce-type CM 15.035 C
+# ecce-type OM 15.9994 O
+# ecce-type HM 1.008 H

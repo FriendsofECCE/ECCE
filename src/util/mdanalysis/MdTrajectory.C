@@ -16,6 +16,15 @@ bool readInt(FILE *f, int32_t& v)
   return true;
 }
 
+bool readLine(FILE *f, std::string& line)
+{
+  line.clear();
+  int c;
+  while ((c = getc(f)) != EOF && c != '\n') line += (char)c;
+  if (!line.empty() && line.back() == '\r') line.pop_back();
+  return c != EOF || !line.empty();
+}
+
 bool readReal(FILE *f, bool dbl, double& v)
 {
   unsigned char b[8];
@@ -249,7 +258,8 @@ bool decompress(const std::vector<unsigned char>& data, int natoms,
 
 }  // namespace
 
-MdTrajectoryReader::MdTrajectoryReader() : p_file(0), p_xtc(false) {}
+MdTrajectoryReader::MdTrajectoryReader() : p_file(0), p_xtc(false), p_gro(false), p_frames(0)
+{}
 
 MdTrajectoryReader::~MdTrajectoryReader()
 {
@@ -265,9 +275,23 @@ bool MdTrajectoryReader::open(const std::string& path, std::string& error)
     return false;
   }
   int32_t magic = 0;
+  p_frames = 0;
+  p_gro = false;
   if (!readInt(p_file, magic) ||
       (magic != kMagicTrr && magic != kMagicXtc)) {
-    error = path + " is neither a .trr nor an .xtc file";
+    //  .gro: a title and then a line with only the number of atoms.
+    std::string line;
+    int n = 0;
+    char more = 0;
+    rewind(p_file);
+    if (readLine(p_file, line) && readLine(p_file, line) &&
+        sscanf(line.c_str(), "%d %c", &n, &more) == 1 && n > 0) {
+      p_xtc = false;
+      p_gro = true;
+      rewind(p_file);
+      return true;
+    }
+    error = path + " is neither a .trr, an .xtc nor a .gro file";
     fclose(p_file);
     p_file = 0;
     return false;
@@ -281,7 +305,59 @@ bool MdTrajectoryReader::next(MdFrame& frame, std::string& error)
 {
   error.clear();
   if (!p_file) return false;
+  if (p_gro) return nextGro(frame, error);
   return p_xtc ? nextXtc(frame, error) : nextTrr(frame, error);
+}
+
+//  A run that was stopped can end inside a frame: that is the end of the file.
+bool MdTrajectoryReader::nextGro(MdFrame& fr, std::string& error)
+{
+  std::string line;
+  if (!readLine(p_file, line)) return false;
+  const size_t t = line.rfind("t=");
+  fr.time = t == std::string::npos ? (double)p_frames : atof(line.c_str() + t + 2);
+  if (!readLine(p_file, line)) return false;
+  const int n = atoi(line.c_str());
+  if (n < 1) {
+    if (!feof(p_file)) error = "damaged .gro frame header";
+    return false;
+  }
+  fr.natoms = n;
+  fr.step = p_frames;
+  fr.x.assign(3 * (size_t)n, 0.f);
+  fr.v.assign(3 * (size_t)n, 0.f);
+  bool velocities = true;
+  for (int i = 0; i < n; i++) {
+    if (!readLine(p_file, line)) return false;
+    //  The columns are as wide as the number of decimals makes them.
+    const size_t dot = line.find('.', 20);
+    const size_t dot2 = dot == std::string::npos ? dot : line.find('.', dot + 1);
+    if (dot2 == std::string::npos || line.size() < 20 + 3 * (dot2 - dot)) {
+      if (!feof(p_file)) error = "damaged .gro frame";
+      return false;
+    }
+    const size_t w = dot2 - dot;
+    velocities = velocities && line.size() >= 20 + 6 * w;
+    for (int k = 0; k < (velocities ? 6 : 3); k++)
+      (k < 3 ? fr.x[3 * i + k] : fr.v[3 * i + k - 3]) =
+          (float)atof(line.substr(20 + k * w, w).c_str());
+  }
+  if (!velocities) fr.v.clear();
+  double b[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+  if (!readLine(p_file, line)) return false;
+  if (feof(p_file)) return false;  // no line end: the box may be cut
+  if (sscanf(line.c_str(), "%lf %lf %lf %lf %lf %lf %lf %lf %lf", b, b + 1, b + 2, b + 3,
+             b + 4, b + 5, b + 6, b + 7, b + 8) < 3) {
+    error = "damaged .gro box";
+    return false;
+  }
+  //  v1x v2y v3z v1y v1z v2x v2z v3x v3y
+  const float box[3][3] = {{(float)b[0], (float)b[3], (float)b[4]},
+                           {(float)b[5], (float)b[1], (float)b[6]},
+                           {(float)b[7], (float)b[8], (float)b[2]}};
+  memcpy(fr.box, box, sizeof box);
+  p_frames++;
+  return true;
 }
 
 bool MdTrajectoryReader::nextTrr(MdFrame& fr, std::string& error)

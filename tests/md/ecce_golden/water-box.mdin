@@ -1315,3 +1315,5 @@ end
 # ecce-atom O water 215 0
 # ecce-atom H water 215 1
 # ecce-atom H water 215 2
+# ecce-type OW 15.9994 O
+# ecce-type HW 1.008 H

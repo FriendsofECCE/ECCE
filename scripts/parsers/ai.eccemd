@@ -216,7 +216,16 @@ class EcceMd(Generator):
                     line += ' %.4f %.4f %.4f' % tuple(nearest(self.atoms[i][1], origin, self.edges))
                 out[i] = line
         return ['# the atoms of the structure and their sites, by which ECCE reads the trajectory',
-                '# ecce-copies %d' % self.copies] + out
+                '# ecce-copies %d' % self.copies] + out + self.masses()
+
+    def masses(self):
+        """Comments with the mass (u) and element of each kind of site, which are
+        otherwise in ecce-md only: MD Analysis needs them."""
+        found = {}
+        for _, types, where in self.molecules:
+            for t, i in zip(types, where):
+                found.setdefault(t, self.atoms[i][0])
+        return ['# ecce-type %s %s %s' % (t, num(self.types[t][0]), e) for t, e in found.items()]
 
 
 if __name__ == '__main__':

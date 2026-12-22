@@ -21,3 +21,5 @@ fill water 216
 # ecce-atom O water 0 0
 # ecce-atom H water 0 1
 # ecce-atom H water 0 2
+# ecce-type OW 15.9994 O
+# ecce-type HW 1.008 H

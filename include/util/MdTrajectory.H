@@ -6,7 +6,7 @@
 #include <vector>
 
 /**
- * One frame of a GROMACS trajectory: positions in nm, velocities in nm/ps,
+ * One frame of a trajectory: positions in nm, velocities in nm/ps,
  * time in ps, box vectors (rows) in nm.  No wx.
  */
 struct MdFrame
@@ -21,8 +21,9 @@ struct MdFrame
 
 /**
  * Sequential reader for the .trr (positions and velocities, single or double
- * precision) and .xtc (compressed positions) files of mdrun.  The format is
- * told from the file's magic number, not its name.
+ * precision) and .xtc (compressed positions) files of mdrun, and for .gro text
+ * with any number of frames (ecce-md).  The format is told from the start of
+ * the file, not its name.
  */
 class MdTrajectoryReader
 {
@@ -39,8 +40,10 @@ class MdTrajectoryReader
    private:
       bool nextTrr(MdFrame& frame, std::string& error);
       bool nextXtc(MdFrame& frame, std::string& error);
+      bool nextGro(MdFrame& frame, std::string& error);
       FILE *p_file;
-      bool p_xtc;
+      bool p_xtc, p_gro;
+      long p_frames;
 };
 
 #endif

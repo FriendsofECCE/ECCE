@@ -29,3 +29,5 @@ fill propane 200
 # ecce-atom H propane 0 +2 -3.4400 0.0000 0.6200
 # ecce-atom H propane 0 +2 -2.5800 0.8800 -0.6400
 # ecce-atom H propane 0 +2 -2.5800 -0.8800 -0.6400
+# ecce-type CH3 15.035 C
+# ecce-type CH2 14.027 C

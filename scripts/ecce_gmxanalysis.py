@@ -24,6 +24,10 @@ The index groups are written from the run's topology (gmx dump of topol.tpr):
 gmx's own selection language has no element or molecule-type keyword.
 
 gmx is --gmx, else $ECCE_GROMACS, else gmx or gmx_mpi on PATH.
+
+An ECCE-MD calculation has groups, rdf, energy and density, computed by ECCE
+itself without gmx, from all frames of its eccemd.gro. The groups are those of the
+atoms it moved: a hydrogen that belongs to a CH3 or CH4 site is not among them.
 """
 import argparse
 import csv
@@ -862,6 +866,192 @@ def do_groups(a, calc, gmx, res):
             res["notes"].append(why_missing(calc, n))
 
 
+# --- ECCE-MD ------------------------------------------------------------------
+
+class EcceMd(object):
+    """The files of a run of ecce-md, in its calculation or run directory. Stands
+    in for Gmx where run_mdanalysis needs a scratch directory."""
+
+    def __init__(self, calc):
+        self.work, self.commands = None, []
+        self.files = {}
+        for d in (os.path.join(calc, "Outputs"), os.path.join(calc, "Inputs"), calc):
+            for n in ("eccemd.gro", "eccemd.mdin", "eccemd.mdout"):
+                p = os.path.join(d, n)
+                if n not in self.files and os.path.isfile(p) and os.path.getsize(p) > 0:
+                    self.files[n] = p
+        self.calc = calc
+
+    def need(self, name):
+        if name in self.files:
+            return self.files[name]
+        if name == "eccemd.gro":
+            why = why_missing(self.calc, name)
+            if "larger than" in why:
+                raise Failure(why)
+            raise Failure("eccemd.gro, the trajectory, is not stored with this calculation: "
+                          "the run wrote none, was stopped before its end, or has not ended. "
+                          "It may still be in the run directory (ecce-fetch).")
+        raise Failure("%s is not stored with this calculation" % name)
+
+    def atoms(self):
+        """As read_topology: from the first frame, and the "# ecce-" comments of
+        the input for masses and elements."""
+        types, kinds = {}, {}
+        with open(self.need("eccemd.mdin"), errors="replace") as h:
+            for w in (line.split() for line in h):
+                if w[:2] == ["#", "ecce-type"] and len(w) == 5:
+                    types[w[2][:5]] = (float(w[3]), w[4])
+                elif w[:2] == ["#", "ecce-atom"] and len(w) > 3:
+                    kinds[w[3][:5]] = w[3]
+        if not types:
+            raise Failure("the input of this run does not say the masses of its atoms "
+                          "(# ecce-type lines): run it again with this version of ECCE")
+        out, last, mol, index = [], None, 0, 0
+        with open(self.need("eccemd.gro"), errors="replace") as h:
+            h.readline()
+            try:
+                for _ in range(int(h.readline())):
+                    line = h.readline()
+                    if line[:10] != last:
+                        last, mol, index = line[:10], mol + 1, 0
+                    kind, name = line[5:10].strip(), line[10:15].strip()
+                    kind = kinds.get(kind, kind)
+                    mass, element = types[name]
+                    out.append((kind, kind, name, element, mass, index, 0, mol, 1))
+                    index += 1
+            except (ValueError, KeyError):
+                raise Failure("cannot read the first frame of eccemd.gro")
+        return out
+
+    def do_groups(self, a, res):
+        res["groups"] = group_names(self.atoms())
+
+    def do_rdf(self, a, res):
+        if not a.ref or not a.sel:
+            raise Failure("rdf needs --ref and --sel")
+        if a.surf:
+            raise Failure("--surf needs GROMACS")
+        atoms = self.atoms()
+        ref, sel = select(atoms, a.ref), select(atoms, a.sel)
+        res["groups"] = [{"name": n, "selection": s, "atoms": len(i)}
+                         for n, s, i in (("ref", a.ref, ref), ("sel", a.sel, sel))]
+        with open(os.path.join(self.work, "groups.txt"), "w") as h:
+            h.write("atoms %d\n" % len(atoms))
+            for key, idx in (("ref", ref), ("sel", sel)):
+                h.write("%s %s\n" % (key, " ".join(str(i - 1) for i in idx)))
+        rows = run_mdanalysis(self, ["--rdf", "groups.txt", "--traj", self.need("eccemd.gro"),
+                                     "--bin", "%g" % a.bin, "--rmax", "%g" % a.rmax] + window(a))
+        r, g, c = ([float(w[k]) for w in rows if w[0] == "rdf"] for k in (1, 2, 3))
+        res["x"] = {"name": "r", "unit": "nm", "values": r}
+        res["series"] = [{"name": "g(r)", "unit": "", "values": g},
+                         {"name": "cn(r)", "unit": "", "values": c}]
+        res["summary"] = first_peak_and_minimum(r, g, c)
+        res["notes"].append("g(r) of %s (%d atoms) around %s (%d atoms); cn(r) is the number of "
+                            "%s atoms within r of one %s atom, those of its own molecule included."
+                            % (a.sel, len(sel), a.ref, len(ref), a.sel, a.ref))
+        said = dict((w[0], w[1:]) for w in rows if w[0] != "rdf")
+        self.frames_note(said, res)
+        if int(said["stride"][0]) > 1:
+            res["notes"].append("Only every %s-th frame was used, for speed." % said["stride"][0])
+        if a.rmax > float(said["rmax"][0]) + 1e-6:
+            res["notes"].append("r ends at %.3g nm, half the shortest edge of the box."
+                                % float(said["rmax"][0]))
+
+    def frames_note(self, said, res):
+        n, start, end = said["frames"]
+        res["notes"].append("%s frames from %s to %s ps." % (n, start, end))
+
+    def do_density(self, a, res):
+        if not a.group:
+            raise Failure("density needs --group")
+        if a.dens == "charge":
+            raise Failure("the charge density needs a GROMACS run; choose number or mass")
+        atoms = self.atoms()
+        idx = select(atoms, a.group)
+        res["groups"] = [{"name": "group", "selection": a.group, "atoms": len(idx)}]
+        # u/nm^3 to kg/m^3.
+        weight = [atoms[i - 1][4] * 1.66053906660 if a.dens == "mass" else 1 for i in idx]
+        with open(os.path.join(self.work, "groups.txt"), "w") as h:
+            h.write("atoms %d\n" % len(atoms))
+            for i, w in zip(idx, weight):
+                h.write("weight %d %.10g\n" % (i - 1, w))
+        rows = run_mdanalysis(self, ["--profile", "groups.txt", "--traj", self.need("eccemd.gro"),
+                                     "--axis", a.axis, "--slices", str(a.slices)] + window(a))
+        said = dict((w[0], w[1:]) for w in rows if w[0] != "slice")
+        v = [float(w[1]) for w in rows if w[0] == "slice"]
+        length = float(said["length"][0])
+        x = [(k + 0.5) * length / len(v) for k in range(len(v))]
+        unit = "kg m⁻³" if a.dens == "mass" else "nm⁻³"
+        res["x"] = {"name": a.axis, "unit": "nm", "values": x}
+        res["series"] = [{"name": "%s density" % a.dens, "unit": unit, "values": v}]
+        res["summary"] = [{"name": "mean density", "value": sum(v) / len(v), "unit": unit},
+                          {"name": "maximum density", "value": max(v), "unit": unit},
+                          {"name": "position of the maximum", "value": x[v.index(max(v))],
+                           "unit": "nm"}]
+        res["notes"].append("%s density of %s in %d slices along %s; a slice is a fixed part of "
+                            "the box, whose mean edge is drawn."
+                            % (a.dens.capitalize(), a.group, a.slices, a.axis))
+        self.frames_note(said, res)
+
+    UNITS = {"temperature": "K", "pressure": "bar", "volume": "nm³", "density": "kg m⁻³"}
+
+    def do_energy(self, a, res):
+        """The columns of the table in the output, by its own heading."""
+        heads, rows = [], []
+        with open(self.need("eccemd.mdout"), errors="replace") as h:
+            for w in (line.split() for line in h):
+                if w[:2] == ["step", "time"]:
+                    heads, rows = w, []
+                elif heads and len(w) == len(heads):
+                    try:
+                        rows.append([float(x) for x in w])
+                    except ValueError:
+                        pass
+                elif heads and rows and not w:
+                    break
+        if not rows:
+            raise Failure("the output of this run has no table of energies against time")
+        names = [n.upper() if n == "lj" else n.capitalize() for n in heads[2:]]
+        res["terms"] = names
+        if not a.terms:
+            res["notes"].append("%d terms; choose some with --terms" % len(names))
+            return
+        rows = [r for r in rows if (a.begin is None or r[1] >= a.begin - 1e-6) and
+                (a.end is None or r[1] <= a.end + 1e-6)]
+        if not rows:
+            raise Failure("the run has no energies in this time")
+        time = [r[1] for r in rows]
+        res["x"] = {"name": "time", "unit": "ps", "values": time}
+        res["series"], res["summary"] = [], []
+        for want in (t.strip() for t in a.terms.split(",") if t.strip()):
+            k = next((i for i, n in enumerate(names) if n.lower() == want.lower()), None)
+            if k is None:
+                raise Failure("the run has no term '%s' (it has: %s)" % (want, ", ".join(names)))
+            scale = 1000 if heads[k + 2] == "density" else 1   # g/cm^3 to kg/m^3
+            v = [scale * r[k + 2] for r in rows]
+            unit = self.UNITS.get(heads[k + 2], pretty_unit("kJ/mol"))
+            res["series"].append({"name": names[k], "unit": unit, "values": v})
+            res["summary"].append(dict(statistics(time, v), name=names[k], unit=unit))
+        res["notes"].append("Averages over the rows of the output's table; the error estimate is "
+                            "that of the means of five blocks, the drift a least-squares line's "
+                            "change from start to end.")
+
+
+def statistics(time, v):
+    n = len(v)
+    mean, t0 = sum(v) / n, sum(time) / n
+    var = sum((t - t0) ** 2 for t in time)
+    slope = sum((t - t0) * (x - mean) for t, x in zip(time, v)) / var if var > 0 else 0
+    error = None
+    if n >= 10:
+        means = [sum(b) / len(b) for b in (v[k * n // 5:(k + 1) * n // 5] for k in range(5))]
+        error = math.sqrt(sum((m - sum(means) / 5) ** 2 for m in means) / 4 / 5)
+    return {"average": mean, "error estimate": error,
+            "rmsd": math.sqrt(sum((x - mean) ** 2 for x in v) / n),
+            "drift": slope * (time[-1] - time[0])}
+
+
 # --- output -------------------------------------------------------------------
 
 def fmt(v):
@@ -995,11 +1185,20 @@ def main(argv=None):
     try:
         calc = calc_dir(a.calc)
         res["calc"] = calc
-        exe = find_gmx(a.gmx)
-        res["gmx"] = exe
-        work = tempfile.mkdtemp(prefix="ecce-gmxanalysis-")
-        gmx = Gmx(exe, work, a.threads)
-        globals()["do_" + a.analysis](a, calc, gmx, res)
+        gmx = EcceMd(calc)
+        if gmx.files:
+            run = getattr(gmx, "do_" + a.analysis, None)
+            if run is None:
+                raise Failure("%s is not available for an ECCE-MD run (rdf, energy and "
+                              "density are)" % a.analysis)
+            gmx.work = work = tempfile.mkdtemp(prefix="ecce-gmxanalysis-")
+            run(a, res)
+        else:
+            exe = find_gmx(a.gmx)
+            res["gmx"] = exe
+            work = tempfile.mkdtemp(prefix="ecce-gmxanalysis-")
+            gmx = Gmx(exe, work, a.threads)
+            globals()["do_" + a.analysis](a, calc, gmx, res)
         res["commands"] = [" ".join(c) for c in gmx.commands]
     except Failure as e:
         res["error"] = str(e)

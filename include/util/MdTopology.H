@@ -30,6 +30,12 @@ struct MdTopology
 
 bool readTopology(const std::string& path, MdTopology& top, std::string& error);
 
+/** The same from an ecce-md input made by ECCE, whose "# ecce-type" comments have
+    the masses, and the first frame of its .gro trajectory, which has the
+    molecules.  refT is the temperature of the thermostat, 0 without one. */
+bool readEcceMd(const std::string& input, const std::string& gro, MdTopology& top,
+                double& refT, std::string& error);
+
 /** ref-t (K) of the first temperature-coupling group of a .mdp; 0 if none. */
 double mdpReferenceTemperature(const std::string& path);
 

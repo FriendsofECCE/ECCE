@@ -19,3 +19,4 @@ fill Ar 108
 # the atoms of the structure and their sites, by which ECCE reads the trajectory
 # ecce-copies 108
 # ecce-atom Ar Ar 0 0
+# ecce-type Ar 39.948 Ar

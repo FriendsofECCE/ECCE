@@ -60,15 +60,74 @@ DiffusionFit fitDiffusion(const std::vector<double>& time,
   return r;
 }
 
+//  v of the atoms becomes that of the molecules' centres of mass.
+static void centreVelocities(std::vector<float>& v, const std::vector<double>& mass,
+                             const std::vector<int>& first)
+{
+  for (size_t m = 0; m + 1 < first.size(); m++)
+    for (int k = 0; k < 3; k++) {
+      double p = 0, w = 0;
+      for (int a = first[m]; a < first[m + 1]; a++) {
+        p += mass[a] * v[3 * a + k];
+        w += mass[a];
+      }
+      v[3 * m + k] = (float)(p / w);   // 3m+k <= 3 first[m]+k: not read again
+    }
+}
+
+double translationTemperature(const std::string& traj, const MdTopology& top,
+                              std::string& error)
+{
+  std::vector<double> mass;
+  std::vector<int> mol, ti, first;
+  top.expand(mass, mol, ti);
+  std::vector<double> total;
+  for (size_t i = 0; i < mass.size(); i++) {
+    if (i == 0 || mol[i] != mol[i - 1]) { first.push_back((int)i); total.push_back(0); }
+    total.back() += mass[i];
+  }
+  first.push_back((int)mass.size());
+  MdTrajectoryReader rd;
+  MdFrame fr;
+  if (!rd.open(traj, error)) return 0;
+  double sum = 0;
+  int frames = 0;
+  while (rd.next(fr, error)) {
+    if (fr.v.empty()) { error = traj + " has no velocities"; return 0; }
+    if (fr.natoms != (int)mass.size()) {
+      error = "the topology has a different number of atoms than the trajectory";
+      return 0;
+    }
+    centreVelocities(fr.v, mass, first);
+    for (size_t m = 0; m < total.size(); m++)
+      for (int k = 0; k < 3; k++) sum += total[m] * fr.v[3 * m + k] * fr.v[3 * m + k];
+    frames++;
+  }
+  if (!error.empty()) return 0;
+  if (!frames || total.size() < 2) { error = traj + " has too few frames or molecules"; return 0; }
+  //  u nm^2/ps^2 is 1e6 u m^2/s^2; the centre of mass of the box does not move.
+  return sum / frames * 1e6 * kAmu / kBoltzmann / (3.0 * (total.size() - 1));
+}
+
 bool speedDistribution(const std::string& trr, const MdTopology& top,
                        double refT, int nbins, std::vector<SpeedCurve>& out,
-                       std::string& error)
+                       std::string& error, bool molecules)
 {
   out.clear();
   if (refT <= 0 || nbins < 4) { error = "needs a reference temperature and bins"; return false; }
   std::vector<double> mass;
   std::vector<int> mol, ti;
   top.expand(mass, mol, ti);
+  const std::vector<double> atomMass = mass;
+  std::vector<int> firstAtom;   // of each molecule, and the end
+  if (molecules) {
+    mass.clear();
+    for (size_t i = 0; i < atomMass.size(); i++) {
+      if (i == 0 || mol[i] != mol[i - 1]) { firstAtom.push_back((int)i); mass.push_back(0); }
+      mass.back() += atomMass[i];
+    }
+    firstAtom.push_back((int)atomMass.size());
+  }
   // One curve per distinct mass: atoms of one mass have one distribution.
   std::map<long, int> curveOf;
   std::vector<int> curve(mass.size());
@@ -77,10 +136,15 @@ bool speedDistribution(const std::string& trr, const MdTopology& top,
   for (size_t i = 0; i < mass.size(); i++) {
     // Virtual sites (the TIP4P charge site) carry no mass and no speed.
     if (mass[i] <= 0) { curve[i] = -1; continue; }
-    const long key = (long)std::floor(mass[i] * 1000 + 0.5);
+    const long key = molecules ? ti[firstAtom[i]] : (long)std::floor(mass[i] * 1000 + 0.5);
     if (!curveOf.count(key)) {
       curveOf[key] = (int)curveMass.size();
       curveMass.push_back(mass[i]);
+      if (molecules) {
+        typeName.push_back(top.types[ti[firstAtom[i]]].name);
+        curve[i] = curveOf[key];
+        continue;
+      }
       // the atom's own type name, for a mass no element has
       size_t start = i;
       while (start > 0 && mol[start - 1] == mol[i]) start--;
@@ -100,11 +164,12 @@ bool speedDistribution(const std::string& trr, const MdTopology& top,
   int frames = 0;
   while (rd.next(fr, error)) {
     if (fr.v.empty()) { error = trr + " has no velocities"; return false; }
-    if (fr.natoms != (int)mass.size()) {
+    if (fr.natoms != (int)atomMass.size()) {
       error = "the topology has a different number of atoms than the trajectory";
       return false;
     }
-    for (int i = 0; i < fr.natoms; i++) {
+    if (molecules) centreVelocities(fr.v, atomMass, firstAtom);
+    for (int i = 0; i < (int)mass.size(); i++) {
       const double vx = fr.v[3 * i], vy = fr.v[3 * i + 1], vz = fr.v[3 * i + 2];
       const double s = 1000.0 * std::sqrt(vx * vx + vy * vy + vz * vz);  // nm/ps -> m/s
       const int c = curve[i];
@@ -120,7 +185,7 @@ bool speedDistribution(const std::string& trr, const MdTopology& top,
   const double width = vmax / nbins;
   for (size_t c = 0; c < curveMass.size(); c++) {
     SpeedCurve s;
-    s.label = elementForMass(curveMass[c]);
+    s.label = molecules ? "" : elementForMass(curveMass[c]);
     if (s.label.empty()) s.label = typeName[c];
     s.mass = curveMass[c];
     s.refT = refT;
@@ -133,6 +198,34 @@ bool speedDistribution(const std::string& trr, const MdTopology& top,
     out.push_back(s);
   }
   return true;
+}
+
+std::string diffusionWarning(const std::vector<double>& time, const std::vector<double>& msd,
+                             const DiffusionFit& fit)
+{
+  if (!fit.ok) return "";
+  char b[200];
+  double x = 0, y = 0, xx = 0, xy = 0, end = 0;
+  int n = 0;
+  for (size_t i = 0; i < time.size() && i < msd.size(); i++) {
+    if (time[i] < fit.from * (1 - 1e-9) || time[i] > fit.to * (1 + 1e-9) || time[i] <= 0 || msd[i] <= 0) continue;
+    const double lx = std::log(time[i]), ly = std::log(msd[i]);
+    x += lx; y += ly; xx += lx * lx; xy += lx * ly; n++;
+    end = msd[i];
+  }
+  //  0.3 nm is about the distance to a neighbour in a simple liquid.
+  if (n && end < 0.09) {
+    snprintf(b, sizeof b, "too short for a diffusion coefficient: the molecules have moved only %.2f nm, "
+             "less than the distance to a neighbour (0.3 nm)", std::sqrt(end));
+    return b;
+  }
+  const double det = n * xx - x * x;
+  if (n < 3 || det <= 0) return "";
+  const double power = (n * xy - x * y) / det;
+  if (power > 0.8 && power < 1.2) return "";
+  snprintf(b, sizeof b, "not a diffusion coefficient yet: the displacement grows as t^%.1f in this range, "
+           "not as t; run longer or fit later times", power);
+  return b;
 }
 
 void mdMinimumImage(double d[3], const float box[3][3])
@@ -206,6 +299,12 @@ bool displacement(const std::string& traj, const MdTopology& top, int maxLags,
     times.push_back(fr.time);
   }
   if (!error.empty()) return false;
+  //  ecce-md writes its last step whatever the interval: lags need even frames.
+  if (times.size() > 2) {
+    const size_t n = times.size();
+    const double even = times[1] - times[0], last = times[n - 1] - times[n - 2];
+    if (std::fabs(last - even) > 0.01 * even) { pos.pop_back(); times.pop_back(); }
+  }
   const int F = (int)pos.size();
   if (F < 4) { error = traj + " has too few frames"; return false; }
   const double dt = (times.back() - times.front()) / (F - 1);
