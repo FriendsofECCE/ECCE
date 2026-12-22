@@ -112,15 +112,12 @@ closure fail.
 Skipped with a message when `symops` is not built, so the suite still
 runs in the no-build CI job. `ECCE_TEST_SYMOPS` points at it elsewhere.
 
-## The C++ autosym migration target
+## The C++ autosym
 
-`src/apps/symmetry/autosym.cpp` is an independently buildable C++ port of the
-`HND_AUTSYM`, `HND_MOLINR`, `HND_MOLAXS`, and `HND_MOLOPS` workflow, including
-the mass table, inertia classification, axis tests, and point-group
-conditions. It currently preserves input coordinates; standard-orientation
-output remains with the established Fortran `autosym`, which is still the
-normal executable. Build the migration target and run the same threshold
-checks against it with:
+`src/apps/symmetry/autosym.cpp` is the C++ port of `autosym.f`, and what ECCE
+runs by default: the same group and the same standard frame, atom by atom.
+The comment at its top gives the rules of the frame. Run the threshold checks
+against it with:
 
 ```sh
 cmake --build build-cmake --target autosym_cpp
@@ -131,9 +128,8 @@ Those checks pin water (`C2V` at 0.01 Å and `CS` at 0.05 Å), ammonia
 (`C3V` at 0.01 Å), methane (`TD` at 0.01 Å), and Builder geometries for
 benzene (`D6H`) and cyclohexane (`D3D`). The latter catch nearly collinear
 anchor vectors and distinguish `Dnd` from `Dnh`. B(OH)3 (`C3H`) is pinned
-at 0.05 Å, the tolerance needed by its rounded Builder geometry. The tests
-also compare through `ECCE_TEST_AUTOSYM` without changing the default path,
-which stays pointed at the established executable.
+at 0.05 Å, the tolerance needed by its rounded Builder geometry. Without
+`ECCE_TEST_AUTOSYM` they run the Fortran executable.
 
 The same reference corpus checks the C++ `cleansym` migration. Build both
 implementations, then run the baseline and opt-in C++ cleaner against the same
@@ -154,18 +150,16 @@ python3 tests/symmetry/reference/compare_periodic_tables.py \
 The C++ programs take the 46 molecular point groups' generators from the same
 recipe tables as the periodic groups and expand them in the order of
 `gensym.f`, which decides the order of the atoms genmol writes.
-`reference/compare_random.py --fortran DIR --cpp DIR` compares genmol and symops
-on random fragments in every group. The cleaner performs the same nearest-atom orbit averaging as `sym_avg.f`. This keeps
+`reference/compare_random.py --fortran DIR --cpp DIR` compares genmol, symops and
+autosym, and Find, Clean and Generate in sequence, on random atoms in every
+group. The cleaner performs the same nearest-atom orbit averaging as `sym_avg.f`. This keeps
 the full `spgen` molecular coverage without linking the Fortran module/runtime
 into the C++ executable.
 
 At runtime, `SymmetryOps` reads `ECCE_CXX_SYMMETRY` when the application
-starts. Unset, Clean and the molecule and lattice generation run `cleansym_cpp`,
-`genmol_cpp` and `genmollat_cpp`, and the rest the Fortran; `0` selects the Fortran for all and
-`1` the C++ for all, `autosym_cpp` included, which is for testing only because
-its coordinates are not in the frame `cleansym` works in. The reference-test
-runner takes all the ports under `1`; the ctest `symmetry_reference_cxx` runs
-every one but autosym.
+starts. Unset, all run the C++ but `getfrag`; `0` selects the Fortran for all
+and `1` the C++ for all. The reference-test runner takes all the ports under
+`1`, as in the ctest `symmetry_reference_cxx`.
 
 The C++ fragment tools share ports of `findfrag.f` and `dosymops.f`, including
 the greedy irreducible-fragment selection, orbit expansion, duplicate removal,

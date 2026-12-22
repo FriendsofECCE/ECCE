@@ -44,10 +44,8 @@
 //  Resolved against $ECCE_HOME/bin instead, by the same shared
 //  Ecce::ecceBinCommand() every other caller of these helpers uses.
 // ECCE_CXX_SYMMETRY=1 takes every C++ port, =0 every Fortran program. Unset,
-// only the ports whose output is the same as the Fortran's are used:
-// autosym_cpp leaves the atoms in the input frame, where cleansym's operations
-// do not apply, and getfrag_cpp can choose other atoms near the threshold
-// (#1458).
+// all but getfrag_cpp, which can choose other atoms than the Fortran near the
+// threshold (#1458).
 string SymmetryOps::helperCommand(const string& name, bool cppByDefault)
 {
    const char* value = getenv("ECCE_CXX_SYMMETRY");
@@ -55,7 +53,7 @@ string SymmetryOps::helperCommand(const string& name, bool cppByDefault)
    return Ecce::ecceBinCommand(cpp ? name + "_cpp" : name);
 }
 static string cleanCmd        = SymmetryOps::helperCommand("cleansym", true);
-static string autosymCmd      = SymmetryOps::helperCommand("autosym", false);
+static string autosymCmd      = SymmetryOps::helperCommand("autosym", true);
 static string getIFrag        = SymmetryOps::helperCommand("getfrag", false);
 static string genFrag         = SymmetryOps::helperCommand("genmol", true);
 static string genLatticeFrag  = SymmetryOps::helperCommand("genmollat", true);

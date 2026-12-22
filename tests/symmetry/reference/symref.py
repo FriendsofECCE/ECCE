@@ -83,8 +83,6 @@ def args_for(c):
 
 def resolve(impl, prog):
     """impl is a directory holding the programs, or a path prefix."""
-    # Every port, autosym included: its cases fail until it writes the
-    # standard frame, and leaving it out made the port look finished.
     if os.environ.get("ECCE_CXX_SYMMETRY") == "1":
         prog += "_cpp"
     cands = []

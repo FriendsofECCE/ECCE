@@ -1,67 +1,42 @@
-// C++ implementation of the autosym command-line geometry workflow.
+// Point group and standard frame of a molecule: the C++ port of autosym.f.
 //
-// The executable preserves the autosym.f input/output format.  Its workflow
-// ports the HND_AUTSYM call order: isotope-mass center and inertia tensor,
-// principal axes with a right-handed correction, then HND_MOLOPS axis-order,
-// rotation, inversion, mirror, and point-group decisions.  Cubic groups use
-// the legacy pair-distortion axis search.  The independently generated
-// operation set remains as a cross-check and fallback for degenerate frames.
-// The current C++ target returns input coordinates unchanged; the Fortran
-// executable remains the default until the frame-output behavior is ported.
+// Input and output are those of the Fortran. The frame written back is the one
+// the operations of symops, cleansym and genmol are in, so the steps below keep
+// the Fortran's order, and even its order of summation: with equal moments of
+// inertia the axes come from the iteration in diagonalize(), and the axis
+// orders from sums compared with 100 thresholds.
+//
+//   origin   centre of mass, most common isotopes
+//   axes     principal axes, right-handed; for equal moments:
+//              two    y through the first atom off the unique axis
+//              three  two- or fourfold axes from scaled pairs of like atoms
+//   z        the axis of highest order, by a cyclic permutation
+//   x, y     turned about z in steps of half a degree to a perpendicular
+//            twofold axis, then by a fixed angle that depends on the group
+//
+// The atoms are moved as a rigid body and keep their order; nothing is
+// symmetrised, that is cleansym's work.
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <complex>
-#include <functional>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
-#include <limits>
-#include <numeric>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 
 using Vec = std::array<double, 3>;
-using Matrix = std::array<Vec, 3>; // Row-major matrix.
+using Matrix = std::array<Vec, 3>;  // [row][column]; axes are the columns
+using Points = std::vector<Vec>;
 
-struct Atom {
-  std::string label;
-  int atomicNumber = 0;
-  Vec position{};
-};
-
-double dot(const Vec& a, const Vec& b) {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-Vec cross(const Vec& a, const Vec& b) {
-  return {a[1] * b[2] - a[2] * b[1],
-          a[2] * b[0] - a[0] * b[2],
-          a[0] * b[1] - a[1] * b[0]};
-}
-
-Vec subtract(const Vec& a, const Vec& b) {
-  return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
-}
-
-Vec scale(const Vec& a, double value) {
-  return {a[0] * value, a[1] * value, a[2] * value};
-}
-
-double norm(const Vec& a) { return std::sqrt(dot(a, a)); }
-
-Vec multiply(const Matrix& m, const Vec& v) {
-  return {dot(m[0], v), dot(m[1], v), dot(m[2], v)};
-}
-
-Matrix identity() {
-  return {{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}};
-}
-
-double determinant(const Matrix& m) { return dot(m[0], cross(m[1], m[2])); }
+constexpr std::size_t maxAtoms = 2000;
+constexpr int maxOrder = 24;
+const double pi = 4.0 * std::atan(1.0);
 
 double atomicMass(int z) {
   // HND_MOLAMS uses these particular isotope masses.  They are copied in
@@ -92,942 +67,559 @@ double atomicMass(int z) {
   return mass[z];
 }
 
-struct InertiaData {
-  Vec center{};
-  Matrix tensor{};
-  Matrix axes{}; // Eigenvectors are columns, as in HND_MOLAXS.
-  Vec moments{};
-};
-
-// HND_MOLINR: mass-center coordinates and construct the symmetric inertia
-// tensor with the same component signs and summation order as the Fortran.
-InertiaData hndMolInr(const std::vector<Atom>& atoms) {
-  InertiaData result;
-  double totalMass = 0.0;
-  for (const Atom& atom : atoms) {
-    const double weight = atomicMass(atom.atomicNumber);
-    totalMass += weight;
-    for (int axis = 0; axis < 3; ++axis)
-      result.center[axis] += weight * atom.position[axis];
-  }
-  if (totalMass == 0.0) throw std::runtime_error("zero total atomic mass");
-  for (double& component : result.center) component /= totalMass;
-
-  for (const Atom& atom : atoms) {
-    const Vec r = subtract(atom.position, result.center);
-    const double x = r[0], y = r[1], z = r[2];
-    const double weight = atomicMass(atom.atomicNumber);
-    result.tensor[0][0] += weight * (y * y + z * z);
-    result.tensor[1][0] -= weight * x * y;
-    result.tensor[0][1] = result.tensor[1][0];
-    result.tensor[2][0] -= weight * x * z;
-    result.tensor[0][2] = result.tensor[2][0];
-    result.tensor[1][1] += weight * (x * x + z * z);
-    result.tensor[2][1] -= weight * y * z;
-    result.tensor[1][2] = result.tensor[2][1];
-    result.tensor[2][2] += weight * (x * x + y * y);
-  }
-  return result;
+double determinant(const Matrix& m) {
+  return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+         m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+         m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
 }
 
-// HND_MOLAXS/HND_DIAGIV for a symmetric 3x3 matrix.  Jacobi rotations keep
-// the eigensystem orthonormal; the subsequent determinant correction follows
-// HND_MOLAXS's eigenvalue-degeneracy branches and 1e-10 comparison.
-void hndMolAxs(InertiaData& data) {
-  Matrix a = data.tensor;
-  data.axes = identity();
-  constexpr double convergence = 1.0e-12;
-  for (int iteration = 0; iteration < 100; ++iteration) {
-    int p = 0, q = 1;
-    double largest = std::abs(a[p][q]);
-    for (const auto pair : {std::array<int, 2>{0, 2},
-                            std::array<int, 2>{1, 2}}) {
-      if (std::abs(a[pair[0]][pair[1]]) > largest) {
-        p = pair[0]; q = pair[1]; largest = std::abs(a[p][q]);
-      }
-    }
-    if (largest <= convergence) break;
-    const double tau = (a[q][q] - a[p][p]) / (2.0 * a[p][q]);
-    const double t = std::copysign(1.0, tau) /
-                     (std::abs(tau) + std::sqrt(1.0 + tau * tau));
-    const double c = 1.0 / std::sqrt(1.0 + t * t);
-    const double s = t * c;
-    const double app = a[p][p], aqq = a[q][q], apq = a[p][q];
-    a[p][p] = app - t * apq;
-    a[q][q] = aqq + t * apq;
-    a[p][q] = a[q][p] = 0.0;
-    for (int k = 0; k < 3; ++k) {
-      if (k == p || k == q) continue;
-      const double akp = a[k][p], akq = a[k][q];
-      a[k][p] = a[p][k] = c * akp - s * akq;
-      a[k][q] = a[q][k] = s * akp + c * akq;
-    }
-    for (int k = 0; k < 3; ++k) {
-      const double vkp = data.axes[k][p], vkq = data.axes[k][q];
-      data.axes[k][p] = c * vkp - s * vkq;
-      data.axes[k][q] = s * vkp + c * vkq;
-    }
+// HND_GIVDIA for a 3x3 matrix: one Householder step, then QL iterations, the
+// values ascending. A library routine would return other vectors for equal
+// values, and so another frame.
+void diagonalize(Matrix a, Matrix& vec, Vec& eig) {
+  const double converged = 1.0e-22;
+  Vec gamma{}, beta{}, betasq{};
+
+  gamma[0] = a[0][0];
+  double b = a[1][0];
+  double s = 0.0 + a[2][0] * a[2][0];
+  a[1][0] = 0.0;
+  if (s > 0.0) {
+    s = s + b * b;
+    const double sign = b >= 0.0 ? 1.0 : -1.0;
+    const double root = std::sqrt(s);
+    double d = sign / (root + root);
+    std::array<double, 2> w{}, p{}, q{};
+    w[0] = std::sqrt(0.5 + b * d);
+    a[1][0] = w[0];
+    d = d / w[0];
+    b = -sign * root;
+    w[1] = d * a[2][0];
+    a[2][0] = w[1];
+    double wtaw = 0.0;
+    p[0] = a[1][1] * w[0] + a[2][1] * w[1];
+    wtaw = wtaw + p[0] * w[0];
+    p[1] = a[2][1] * w[0] + a[2][2] * w[1];
+    wtaw = wtaw + p[1] * w[1];
+    for (int i = 0; i < 2; ++i) q[i] = p[i] - wtaw * w[i];
+    for (int j = 0; j < 2; ++j)
+      for (int i = j; i < 2; ++i)
+        a[i + 1][j + 1] = a[i + 1][j + 1] - 2.0 * (w[i] * q[j] + w[j] * q[i]);
   }
-  for (int axis = 0; axis < 3; ++axis) data.moments[axis] = a[axis][axis];
-  // HND_GIVDIA sorts the eigenvalues of -A in ascending order; HND_MOLAXS
-  // negates them afterward, so the inertia moments and corresponding columns
-  // arrive here in descending order.
-  for (int first = 0; first < 2; ++first) {
-    for (int next = first + 1; next < 3; ++next) {
-      if (data.moments[first] < data.moments[next]) {
-        std::swap(data.moments[first], data.moments[next]);
-        for (int row = 0; row < 3; ++row)
-          std::swap(data.axes[row][first], data.axes[row][next]);
-      }
-    }
-  }
-  const double handedness = determinant(data.axes);
-  if (handedness > 0.0) return;
-  if (std::abs(data.moments[0] - data.moments[1]) <= convergence) {
-    std::swap(data.moments[0], data.moments[1]);
-    for (int row = 0; row < 3; ++row)
-      std::swap(data.axes[row][0], data.axes[row][1]);
-  } else if (std::abs(data.moments[1] - data.moments[2]) <= convergence) {
-    std::swap(data.moments[1], data.moments[2]);
-    for (int row = 0; row < 3; ++row)
-      std::swap(data.axes[row][1], data.axes[row][2]);
-  } else {
-    for (int row = 0; row < 3; ++row) data.axes[row][2] = -data.axes[row][2];
-  }
-}
+  beta[0] = b;
+  betasq[0] = b * b;
+  gamma[1] = a[1][1];
+  beta[1] = a[2][1];
+  betasq[1] = a[2][1] * a[2][1];
+  gamma[2] = a[2][2];
 
-bool close(double a, double b, double tolerance) {
-  return std::abs(a - b) <= tolerance;
-}
+  vec = {{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}};
+  double sum = 0.0;
+  int pass = 1;
+  int m = 2;  // index of the value being separated
+  while (true) {
+    beta[m] = 0.0;
+    betasq[m] = 0.0;
+    if (--m < 0) break;
+    while (betasq[m] > converged) {
+      const double a2 = gamma[m + 1];
+      double r2 = 0.5 * a2;
+      double r1 = 0.5 * gamma[m];
+      const double r12 = r1 + r2;
+      double dif = r1 - r2;
+      const double temp = std::sqrt(dif * dif + betasq[m]);
+      r1 = r12 + temp;
+      r2 = r12 - temp;
+      dif = std::fabs(a2 - r1) - std::fabs(a2 - r2);
+      const double shift = dif < 0.0 ? r1 : r2;
 
-// Build the orthonormal frames for a pair of vectors.  The final sign picks
-// the two possible mappings of the plane normal, so planar reflections and
-// proper rotations are both considered.
-Matrix frameMap(const Vec& fromA, const Vec& fromB,
-                const Vec& toA, const Vec& toB, double normalSign) {
-  const Vec sx = scale(fromA, 1.0 / norm(fromA));
-  const Vec sy0 = subtract(fromB, scale(sx, dot(fromB, sx)));
-  const Vec sy = scale(sy0, 1.0 / norm(sy0));
-  const Vec sz = cross(sx, sy);
-
-  const Vec tx = scale(toA, 1.0 / norm(toA));
-  const Vec ty0 = subtract(toB, scale(tx, dot(toB, tx)));
-  const Vec ty = scale(ty0, 1.0 / norm(ty0));
-  const Vec tz = scale(cross(tx, ty), normalSign);
-
-  // M = [tx ty tz] [sx sy sz]^T.
-  Matrix result{};
-  for (int row = 0; row < 3; ++row) {
-    for (int col = 0; col < 3; ++col) {
-      result[row][col] = tx[row] * sx[col] + ty[row] * sy[col] +
-                         tz[row] * sz[col];
-    }
-  }
-  return result;
-}
-
-bool sameMatrix(const Matrix& a, const Matrix& b,
-                double tolerance = 1.0e-6) {
-  for (int i = 0; i < 3; ++i)
-    for (int j = 0; j < 3; ++j)
-      if (std::abs(a[i][j] - b[i][j]) > tolerance) return false;
-  return true;
-}
-
-Matrix multiply(const Matrix& a, const Matrix& b) {
-  Matrix result{};
-  for (int row = 0; row < 3; ++row)
-    for (int col = 0; col < 3; ++col)
-      for (int k = 0; k < 3; ++k)
-        result[row][col] += a[row][k] * b[k][col];
-  return result;
-}
-
-int rotationOrder(const Matrix& operation) {
-  Matrix power = identity();
-  for (int order = 1; order <= 24; ++order) {
-    power = multiply(power, operation);
-    // The atom matcher accepts geometries within an Angstrom tolerance, so
-    // rounded/noisy input can yield a valid C3/C6 matrix whose finite power
-    // differs slightly from identity.  Do not mistake that roundoff for an
-    // infinite-order rotation and lose the principal order used by the group
-    // classifier.
-    if (sameMatrix(power, identity(), 1.0e-2)) return order;
-  }
-  return 0;
-}
-
-// Verify a candidate operation by finding a one-to-one match among nuclei
-// with the same atomic number.  Use an augmenting-path matcher rather than a
-// greedy nearest-atom choice: with a nonzero tolerance, one atom can have
-// multiple plausible mates, and an early greedy choice can block a valid
-// complete mapping later in the molecule.
-bool preservesMolecule(const Matrix& operation, const std::vector<Atom>& atoms,
-                       double tolerance) {
-  std::vector<std::vector<std::size_t>> candidates(atoms.size());
-  for (std::size_t i = 0; i < atoms.size(); ++i) {
-    const Vec transformed = multiply(operation, atoms[i].position);
-    for (std::size_t j = 0; j < atoms.size(); ++j) {
-      if (atoms[j].atomicNumber != atoms[i].atomicNumber) continue;
-      const double distance = norm(subtract(transformed, atoms[j].position));
-      if (distance <= tolerance) candidates[i].push_back(j);
-    }
-    if (candidates[i].empty()) return false;
-  }
-
-  std::vector<int> atomForTarget(atoms.size(), -1);
-  std::function<bool(std::size_t, std::vector<bool>&)> assign =
-      [&](std::size_t atom, std::vector<bool>& visited) {
-        for (std::size_t target : candidates[atom]) {
-          if (visited[target]) continue;
-          visited[target] = true;
-          if (atomForTarget[target] < 0 ||
-              assign(static_cast<std::size_t>(atomForTarget[target]), visited)) {
-            atomForTarget[target] = static_cast<int>(atom);
-            return true;
+      sum = sum + shift;
+      double cosa = 1.0;
+      double g = gamma[0] - shift;
+      double pp = g;
+      double ppbs = pp * pp + betasq[0];
+      double ppbr = std::sqrt(ppbs);
+      for (int j = 0; j <= m; ++j) {
+        const double cosap = cosa;
+        double sina = 0.0, sina2 = 0.0;
+        cosa = 1.0;
+        if (ppbs != 0.0) {
+          sina = beta[j] / ppbr;
+          sina2 = betasq[j] / ppbs;
+          cosa = pp / ppbr;
+          const int rows = std::min(j + 1 + pass, 3);
+          for (int i = 0; i < rows; ++i) {
+            const double t = cosa * vec[i][j] + sina * vec[i][j + 1];
+            vec[i][j + 1] = -sina * vec[i][j] + cosa * vec[i][j + 1];
+            vec[i][j] = t;
           }
         }
-        return false;
-      };
-
-  for (std::size_t atom = 0; atom < atoms.size(); ++atom) {
-    std::vector<bool> visited(atoms.size(), false);
-    if (!assign(atom, visited)) return false;
+        const double dia = gamma[j + 1] - shift;
+        const double u = sina2 * (g + dia);
+        gamma[j] = g + u;
+        g = dia - u;
+        pp = dia * cosa - sina * cosap * beta[j];
+        if (j == m) {
+          beta[j] = sina * pp;
+          betasq[j] = sina2 * pp * pp;
+        } else {
+          ppbs = pp * pp + betasq[j + 1];
+          ppbr = std::sqrt(ppbs);
+          beta[j] = sina * ppbr;
+          betasq[j] = sina2 * ppbs;
+        }
+      }
+      gamma[m + 1] = g;
+      ++pass;
+    }
+    eig[m + 1] = gamma[m + 1] + sum;
   }
-  return true;
+  eig[0] = gamma[0] + sum;
+
+  for (int last = 2; last > 0; --last)
+    for (int j = 0; j < last; ++j)
+      if (eig[j] > eig[j + 1]) {
+        std::swap(eig[j], eig[j + 1]);
+        for (Vec& row : vec) std::swap(row[j], row[j + 1]);
+      }
+
+  for (int n = 0; n < 3; ++n) {
+    double t = 0.0;
+    for (int i = 1; i < 3; ++i) t = t + vec[i][n] * a[i][0];
+    t = t + t;
+    for (int i = 1; i < 3; ++i) vec[i][n] = vec[i][n] - t * a[i][0];
+  }
 }
 
-std::vector<Matrix> findOperations(const std::vector<Atom>& atoms,
-                                   double tolerance) {
-  std::vector<Matrix> operations{identity()};
-  if (atoms.size() < 2) return operations;
+// HND_MOLINR: centres the atoms and returns the inertia tensor.
+Matrix inertia(const std::vector<int>& z, const Points& atoms, Points& centred) {
+  Vec centre{};
+  Matrix a{};
+  double total = 0.0;
+  for (std::size_t n = 0; n < atoms.size(); ++n) {
+    const double mass = atomicMass(z[n]);
+    total = total + mass;
+    for (int i = 0; i < 3; ++i) centre[i] = centre[i] + mass * atoms[n][i];
+  }
+  for (double& value : centre) value = value / total;
+  centred.resize(atoms.size());
+  for (std::size_t n = 0; n < atoms.size(); ++n) {
+    for (int i = 0; i < 3; ++i) centred[n][i] = atoms[n][i] - centre[i];
+    const double mass = atomicMass(z[n]);
+    const double x = centred[n][0], y = centred[n][1], w = centred[n][2];
+    a[0][0] = a[0][0] + mass * (y * y + w * w);
+    a[1][0] = a[1][0] - mass * x * y;
+    a[2][0] = a[2][0] - mass * x * w;
+    a[1][1] = a[1][1] + mass * (x * x + w * w);
+    a[2][1] = a[2][1] - mass * y * w;
+    a[2][2] = a[2][2] + mass * (x * x + y * y);
+  }
+  a[0][1] = a[1][0];
+  a[0][2] = a[2][0];
+  a[1][2] = a[2][1];
+  return a;
+}
 
-  // Anchor on the non-collinear pair whose element types offer the most
-  // possible mates.  This gives a small candidate search for ordinary
-  // molecules while avoiding a dependence on their input orientation.
-  int anchorA = -1, anchorB = -1;
-  double bestMateCount = -1.0;
-  std::vector<double> radii(atoms.size());
-  std::vector<std::size_t> mateCounts(atoms.size(), 0);
-  for (std::size_t i = 0; i < atoms.size(); ++i)
-    radii[i] = norm(atoms[i].position);
-  for (std::size_t i = 0; i < atoms.size(); ++i)
-    for (std::size_t j = 0; j < atoms.size(); ++j)
-      if (atoms[i].atomicNumber == atoms[j].atomicNumber &&
-          close(radii[i], radii[j], tolerance))
-        ++mateCounts[i];
+// HND_MOLAXS: right-handed principal axes, the largest moment first.
+void principalAxes(const Matrix& tensor, Matrix& axes, Vec& moments) {
+  Matrix negative = tensor;
+  for (Vec& row : negative)
+    for (double& value : row) value = -value;
+  diagonalize(negative, axes, moments);
+  for (double& value : moments) value = -value;
+  if (determinant(axes) > 0.0) return;
 
+  const double equal = 1.0e-10;
+  for (int j = 0; j < 2; ++j)
+    if (!(std::fabs(moments[j] - moments[j + 1]) > equal)) {
+      std::swap(moments[j], moments[j + 1]);
+      for (Vec& row : axes) std::swap(row[j], row[j + 1]);
+      return;
+    }
+  for (Vec& row : axes) row[2] = -row[2];
+}
+
+Points inAxes(const Points& atoms, const Matrix& axes) {
+  Points out(atoms.size());
+  for (std::size_t n = 0; n < atoms.size(); ++n)
+    for (int j = 0; j < 3; ++j) {
+      double sum = 0.0;
+      for (int i = 0; i < 3; ++i) sum = sum + atoms[n][i] * axes[i][j];
+      out[n][j] = sum;
+    }
+  return out;
+}
+
+bool within(double a, double b, double c, double threshold) {
+  return std::fabs(a) < threshold && std::fabs(b) < threshold &&
+         std::fabs(c) < threshold;
+}
+
+// Whether every atom has a partner (of the same element, if z is given) for
+// which match(atom, partner) holds.
+template <class Match>
+bool everyAtom(const Points& atoms, const std::vector<int>* z, Match match) {
   for (std::size_t i = 0; i < atoms.size(); ++i) {
-    for (std::size_t j = i + 1; j < atoms.size(); ++j) {
-      const Vec& a = atoms[i].position;
-      const Vec& b = atoms[j].position;
-      const double product = norm(cross(a, b));
-      const double lengths = norm(a) * norm(b);
-      // A fixed absolute cutoff lets tiny out-of-plane coordinate noise make
-      // a radial C-H pair look non-collinear.  frameMap then normalizes that
-      // noise into an arbitrary basis direction, preventing it from finding
-      // the molecule's full operation set (notably for planar D6h benzene).
-      if (lengths == 0.0 || product < 1.0e-3 * lengths) continue;
-      const double mates = static_cast<double>(mateCounts[i]) *
-                           static_cast<double>(mateCounts[j]);
-      if (mates > bestMateCount) {
-        bestMateCount = mates;
-        anchorA = static_cast<int>(i);
-        anchorB = static_cast<int>(j);
-      }
-    }
-  }
-  if (anchorA < 0) return operations;
-
-  const Atom& a = atoms[static_cast<std::size_t>(anchorA)];
-  const Atom& b = atoms[static_cast<std::size_t>(anchorB)];
-  const double ra = radii[static_cast<std::size_t>(anchorA)];
-  const double rb = radii[static_cast<std::size_t>(anchorB)];
-  const double targetDot = dot(a.position, b.position);
-  for (std::size_t i = 0; i < atoms.size(); ++i) {
-    const Atom& targetA = atoms[i];
-    if (targetA.atomicNumber != a.atomicNumber ||
-        !close(radii[i], ra, tolerance)) continue;
-    for (std::size_t j = 0; j < atoms.size(); ++j) {
-      const Atom& targetB = atoms[j];
-      if (i == j || targetB.atomicNumber != b.atomicNumber ||
-          !close(radii[j], rb, tolerance) ||
-          !close(dot(targetA.position, targetB.position), targetDot,
-                 tolerance * std::max({1.0, ra, rb}))) continue;
-
-      for (double parity : {-1.0, 1.0}) {
-        const Matrix candidate = frameMap(a.position, b.position,
-                                          targetA.position, targetB.position,
-                                          parity);
-        if (!preservesMolecule(candidate, atoms, tolerance)) continue;
-        if (std::none_of(operations.begin(), operations.end(),
-                         [&](const Matrix& existing) {
-                           return sameMatrix(candidate, existing);
-                         }))
-          operations.push_back(candidate);
-      }
-    }
-  }
-  return operations;
-}
-
-std::vector<Matrix> completeOperations(std::vector<Matrix> operations,
-                                       const std::vector<Atom>& atoms,
-                                       double tolerance) {
-  // A rounded geometry can make one direction of a near-symmetry pass the
-  // atom tolerance while the independently reconstructed inverse candidate
-  // misses it.  The inverse of an orthogonal operation is its transpose; add
-  // it when it also preserves the atom set.  For small molecules, close the
-  // resulting set under multiplication so a valid approximate generator
-  // (for example C3 plus sigma_h) is classified as the group it generates.
-  auto addIfNew = [&](const Matrix& candidate) {
-    if (std::none_of(operations.begin(), operations.end(),
-                     [&](const Matrix& existing) {
-                       return sameMatrix(candidate, existing, 1.0e-2);
-                     })) {
-      operations.push_back(candidate);
-      return true;
-    }
-    return false;
-  };
-
-  const std::size_t originalCount = operations.size();
-  for (std::size_t i = 0; i < originalCount; ++i) {
-    Matrix inverse{};
-    for (int row = 0; row < 3; ++row)
-      for (int col = 0; col < 3; ++col)
-        inverse[row][col] = operations[i][col][row];
-    if (preservesMolecule(inverse, atoms, tolerance)) addIfNew(inverse);
-  }
-
-  // The matrix products are inexpensive for the small molecular fixtures
-  // this migration target currently supports.  Keep larger inputs on the
-  // direct candidate path rather than making closure quadratic in a large
-  // atom list.
-  if (atoms.size() <= 64) {
-    for (std::size_t i = 0; i < operations.size() && operations.size() < 120;
-         ++i) {
-      const std::size_t count = operations.size();
-      for (std::size_t j = 0; j < count && operations.size() < 120; ++j) {
-        const Matrix product = multiply(operations[i], operations[j]);
-        if (preservesMolecule(product, atoms, tolerance)) addIfNew(product);
-      }
-    }
-  }
-  return operations;
-}
-
-// Direct C++ translation of HND_MOLSMB's group-name decision tree.  The
-// caller supplies the operation tests and axis order computed by MOLOPS.
-std::string hndMolSmb(bool mirrorYZ, bool mirrorZX, bool mirrorXY,
-                      bool c2X, bool c2Y, bool inversion,
-                      bool properX, bool properY, bool properZ,
-                      bool cubic, bool groupOH, bool groupTH, bool groupTD,
-                      bool groupT, bool groupO, int axisOrder) {
-  if (cubic) {
-    if (groupOH) return "OH";
-    if (groupTH) return "TH";
-    if (groupTD) return "TD";
-    if (groupT) return "T";
-    if (groupO) return "O";
-    return "C1";
-  }
-  if (axisOrder == 1) {
-    if (mirrorYZ || mirrorZX || mirrorXY) return "CS";
-    if (inversion) return "CI";
-    return "C1";
-  }
-
-  if (mirrorYZ || mirrorZX || mirrorXY || c2X || c2Y || properX ||
-      properY || properZ || (axisOrder % 2 != 0)) {
-    if (c2X || c2Y) {
-      if (mirrorXY) return "D" + std::to_string(axisOrder) + "H";
-      if (mirrorYZ || mirrorZX || !properZ)
-        return "D" + std::to_string(axisOrder / 2) + "D";
-      return "D" + std::to_string(axisOrder) + " ";
-    }
-    if (mirrorXY) return "C" + std::to_string(axisOrder) + "H";
-    if (mirrorYZ || mirrorZX) return "C" + std::to_string(axisOrder) + "V";
-    return "C" + std::to_string(axisOrder);
-  }
-
-  // The legacy routine spells S2 as CI after constructing the symbol.
-  if (axisOrder == 2) return "CI";
-  if (axisOrder >= 1 && axisOrder <= 9)
-    return "S" + std::to_string(axisOrder);
-  return "S";
-}
-
-std::string identifyGroup(const std::vector<Matrix>& operations) {
-  const std::size_t order = operations.size();
-  int proper = 0, mirrors = 0, inversions = 0, halfTurns = 0;
-  int principalOrder = 1;
-  std::array<int, 25> properOrders{};
-  for (const Matrix& operation : operations) {
-    const double det = determinant(operation);
-    const double trace = operation[0][0] + operation[1][1] + operation[2][2];
-    if (det > 0.0) {
-      ++proper;
-      const int opOrder = rotationOrder(operation);
-      if (opOrder > 0 && opOrder < static_cast<int>(properOrders.size())) {
-        ++properOrders[opOrder];
-        principalOrder = std::max(principalOrder, opOrder);
-      }
-      if (opOrder == 2) ++halfTurns;
-    } else if (close(trace, 1.0, 1.0e-5)) {
-      ++mirrors;
-    } else if (close(trace, -3.0, 1.0e-5)) {
-      ++inversions;
-    }
-  }
-  if (order == 1) return hndMolSmb(false, false, false, false, false,
-                                   false, false, false, false, false,
-                                   false, false, false, false, false, 1);
-  if (order == 2) {
-    return hndMolSmb(false, false, mirrors != 0, false, false,
-                     inversions != 0, halfTurns != 0, false, false,
-                     false, false, false, false, false, false, 1);
-  }
-  if (order == 4 && proper == 2 && inversions == 1 && mirrors == 1)
-    return hndMolSmb(false, false, true, false, false, true, true, false,
-                     false, false, false, false, false, false, false, 2);
-  if (order == 2 * static_cast<std::size_t>(principalOrder) &&
-      proper == principalOrder && mirrors == 1)
-    return hndMolSmb(false, false, true, false, false, inversions != 0,
-                     true, false, false, false, false, false, false,
-                     false, false, principalOrder);
-  if (order == 2 * static_cast<std::size_t>(principalOrder) &&
-      proper == principalOrder && mirrors == principalOrder)
-    return hndMolSmb(true, true, false, false, false, inversions != 0,
-                     true, false, false, false, false, false, false,
-                     false, false, principalOrder);
-  if (order == static_cast<std::size_t>(principalOrder) &&
-      proper == principalOrder)
-    return hndMolSmb(false, false, false, false, false, false, true, false,
-                     false, false, false, false, false, false, false,
-                     principalOrder);
-  if (order == 2 * static_cast<std::size_t>(principalOrder) &&
-      proper == 2 * principalOrder && halfTurns == principalOrder)
-    return hndMolSmb(false, false, false, true, false, inversions != 0,
-                     true, true, true, false, false, false, false,
-                     false, false, principalOrder);
-  if (order == 4 * static_cast<std::size_t>(principalOrder) &&
-      proper == 2 * principalOrder) {
-    // Dnh has n+1 mirror planes (one horizontal plus n vertical); Dnd has
-    // n diagonal planes.  Both may contain inversion, depending on n, so
-    // inversion alone cannot distinguish them (e.g. D3d vs D3h).
-    if (mirrors == principalOrder + 1)
-      return hndMolSmb(false, false, true, true, false, inversions != 0,
-                       true, true, true, false, false, false, false,
-                       false, false, principalOrder);
-    if (mirrors == principalOrder)
-      return hndMolSmb(true, true, false, true, false, inversions != 0,
-                       true, true, true, false, false, false, false,
-                       false, false, 2 * principalOrder);
-  }
-  if (order == 12 && proper == 12)
-    return hndMolSmb(false, false, false, false, false, false, false, false,
-                     false, true, false, false, false, true, false, 3);
-  if (order == 24 && proper == 12)
-    return hndMolSmb(false, false, false, false, false, inversions != 0,
-                     false, false, false, true, false, inversions != 0,
-                     inversions == 0, false, false, 3);
-  if (order == 24 && proper == 24)
-    return hndMolSmb(false, false, false, false, false, false, false, false,
-                     false, true, false, false, false, false, true, 4);
-  if (order == 48 && proper == 24)
-    return hndMolSmb(false, false, false, false, false, true, false, false,
-                     false, true, true, false, false, false, true, 4);
-  return hndMolSmb(false, false, false, false, false, false, false, false,
-                   false, false, false, false, false, false, false, 1);
-}
-
-struct MolOpsShape {
-  Vec relativeMoments{};
-  bool atomic = false;
-  bool linear = false;
-  bool degenerate2 = false;
-  bool cubic = false;
-};
-
-// Port the opening HND_MOLOPS decisions verbatim: inertia is made relative to
-// its mean, values below 1e-4 determine atom/linear cases, and degeneracy is
-// tested against 1e-4 (not the user coordinate-match tolerance).
-MolOpsShape hndMolOpsShape(const InertiaData& inertia) {
-  MolOpsShape result;
-  const double mean = (inertia.moments[0] + inertia.moments[1] +
-                       inertia.moments[2]) / 3.0;
-  if (mean == 0.0) {
-    result.atomic = true;
-    return result;
-  }
-  int zeroCount = 0;
-  for (int i = 0; i < 3; ++i) {
-    result.relativeMoments[i] = inertia.moments[i] / mean;
-    if (std::abs(result.relativeMoments[i]) < 1.0e-4) ++zeroCount;
-  }
-  result.atomic = zeroCount > 1;
-  result.linear = zeroCount == 1;
-  const bool adjacent01 =
-      std::abs(result.relativeMoments[1] - result.relativeMoments[0]) < 1.0e-4;
-  const bool adjacent12 =
-      std::abs(result.relativeMoments[1] - result.relativeMoments[2]) < 1.0e-4;
-  result.degenerate2 = adjacent01 || adjacent12;
-  result.cubic = adjacent01 && adjacent12;
-  return result;
-}
-
-std::string hndCubicMolOps(const std::vector<Atom>& atoms, double tolerance) {
-  // C++ translation of the cubic branch in HND_MOLOPS.  It nudges pairs of
-  // equivalent atoms by EPS=1.01, recomputes the inertia axes, and tests each
-  // resulting axis for C2, C4, or S4 using the original coordinate conditions.
-  constexpr double epsilon = 1.01;
-  const std::size_t count = atoms.size();
-  bool inversion = true;
-  for (std::size_t i = 0; i < count; ++i) {
     bool found = false;
-    for (std::size_t j = 0; j < count && !found; ++j) {
-      if (atoms[i].atomicNumber != atoms[j].atomicNumber) continue;
-      found = true;
-      for (int axis = 0; axis < 3; ++axis)
-        if (!(std::abs(atoms[i].position[axis] + atoms[j].position[axis]) <
-              tolerance)) found = false;
-    }
-    inversion = inversion && found;
+    for (std::size_t j = 0; j < atoms.size() && !found; ++j)
+      found = (!z || (*z)[i] == (*z)[j]) && match(atoms[i], atoms[j]);
+    if (!found) return false;
   }
+  return true;
+}
 
-  std::vector<int> equivalent(count);
-  for (std::size_t i = 0; i < count; ++i) equivalent[i] = static_cast<int>(i);
+// Inversion and mirror planes: atom + sign * partner is zero on each axis.
+bool hasReflection(const Points& atoms, const std::vector<int>& z,
+                   const Vec& sign, double threshold) {
+  return everyAtom(atoms, &z, [&](const Vec& a, const Vec& b) {
+    return within(a[0] + sign[0] * b[0], a[1] + sign[1] * b[1],
+                  a[2] + sign[2] * b[2], threshold);
+  });
+}
+
+// Rotation by theta about a coordinate axis, for sign +1 followed by the
+// reflection in the plane across it.
+bool hasRotation(const Points& atoms, const std::vector<int>& z, int axis,
+                 double theta, double sign, double threshold) {
+  const int i = (axis + 1) % 3, j = (axis + 2) % 3;
+  const double cosine = std::cos(theta), sine = std::sin(theta);
+  return everyAtom(atoms, &z, [&](const Vec& a, const Vec& b) {
+    const double u = a[i] * cosine - a[j] * sine - b[i];
+    const double v = a[j] * cosine + a[i] * sine - b[j];
+    return std::sqrt(u * u + v * v) < threshold &&
+           std::fabs(a[axis] + sign * b[axis]) < threshold;
+  });
+}
+
+void rotateAboutZ(double theta, Points& atoms) {
+  const double cosine = std::cos(theta), sine = std::sin(theta);
+  for (Vec& atom : atoms) {
+    const double x = atom[0];
+    atom[0] = cosine * atom[0] - sine * atom[1];
+    atom[1] = sine * x + cosine * atom[1];
+  }
+}
+
+struct Cubic {
+  bool oh = false, th = false, td = false, t = false, o = false;
+};
+
+// Axes of a molecule with three equal moments. Moving a pair of like atoms
+// outwards by 1 % splits the moments, and the axes of the split tensor are
+// tried as symmetry axes; the first two that pass are x and y.
+bool cubicAxes(const std::vector<int>& z, const Points& centred,
+               double threshold, Matrix& axes, Cubic& group) {
+  const std::size_t count = centred.size();
+  const bool inversion =
+      hasReflection(centred, z, {1.0, 1.0, 1.0}, threshold);
+
+  const auto distance = [&](std::size_t n) {
+    const Vec& a = centred[n];
+    return std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+  };
+  // shell[n]: the first atom of the shell of like atoms; none for the centre.
+  const std::size_t none = count;
+  std::vector<std::size_t> shell(count);
+  for (std::size_t i = 0; i < count; ++i) shell[i] = i;
   for (std::size_t i = 0; i < count; ++i) {
-    if (equivalent[i] != static_cast<int>(i)) continue;
-    const double radiusI = norm(atoms[i].position);
-    if (radiusI > tolerance) {
-      for (std::size_t j = 0; j < count; ++j) {
-        if (atoms[j].atomicNumber == atoms[i].atomicNumber && j != i &&
-            std::abs(norm(atoms[j].position) - radiusI) < tolerance)
-          equivalent[j] = static_cast<int>(i);
-      }
-    } else {
-      equivalent[i] = -1;
+    if (shell[i] != i) continue;
+    if (!(distance(i) > threshold)) {
+      shell[i] = none;
+      continue;
     }
+    for (std::size_t j = 0; j < count; ++j)
+      if (j != i && z[j] == z[i] &&
+          std::fabs(distance(j) - distance(i)) < threshold)
+        shell[j] = i;
   }
 
-  std::vector<Vec> axesFound;
-  bool groupOH = false, groupTH = false, groupTD = false;
-  bool groupT = false, groupO = false;
-  for (std::size_t i = 0; i < count && axesFound.size() < 2; ++i) {
-    if (equivalent[i] != static_cast<int>(i)) continue;
-    for (std::size_t j = 0; j < count && axesFound.size() < 2; ++j) {
-      if (j == i || equivalent[j] != static_cast<int>(i)) continue;
-
-      std::vector<Atom> distorted = atoms;
-      for (int axis = 0; axis < 3; ++axis) {
-        distorted[i].position[axis] *= epsilon;
-        distorted[j].position[axis] *= epsilon;
+  Matrix found{};
+  int number = 0;
+  for (std::size_t i = 0; i < count && number < 2; ++i) {
+    if (shell[i] != i) continue;
+    for (std::size_t j = 0; j < count && number < 2; ++j) {
+      if (j == i || shell[j] != i) continue;
+      Points moved = centred, scratch;
+      for (int k = 0; k < 3; ++k) {
+        moved[i][k] = centred[i][k] * 1.01;
+        moved[j][k] = centred[j][k] * 1.01;
       }
-      InertiaData inertia = hndMolInr(distorted);
-      hndMolAxs(inertia);
-      std::vector<Vec> transformed(count);
-      for (std::size_t atom = 0; atom < count; ++atom) {
-        for (int axis = 0; axis < 3; ++axis) {
-          const Vec basis{inertia.axes[0][axis], inertia.axes[1][axis],
-                          inertia.axes[2][axis]};
-          transformed[atom][axis] = dot(atoms[atom].position, basis);
-        }
+      Vec moments{};
+      principalAxes(inertia(z, moved, scratch), axes, moments);
+      const Points turned = inAxes(centred, axes);
+
+      std::array<bool, 3> c2{}, c4{}, s4{};
+      for (int a = 0; a < 3; ++a) {
+        const int b = (a + 1) % 3, c = (a + 2) % 3;
+        c2[a] = everyAtom(turned, nullptr, [&](const Vec& p, const Vec& q) {
+          return within(p[a] - q[a], p[b] + q[b], p[c] + q[c], threshold);
+        });
+        c4[a] = everyAtom(turned, nullptr, [&](const Vec& p, const Vec& q) {
+          return within(p[a] - q[a], p[b] - q[c], p[c] + q[b], threshold);
+        });
+        s4[a] = everyAtom(turned, nullptr, [&](const Vec& p, const Vec& q) {
+          return within(p[a] + q[a], p[b] - q[c], p[c] + q[b], threshold);
+        });
       }
-
-      std::array<bool, 3> c2Axis{true, true, true};
-      std::array<bool, 3> c4Axis{true, true, true};
-      std::array<bool, 3> s4Axis{true, true, true};
-      for (int axis = 0; axis < 3; ++axis) {
-        const int jAxis = (axis + 1) % 3;
-        const int kAxis = (axis + 2) % 3;
-        for (std::size_t source = 0; source < count; ++source) {
-          bool c2 = false, c4 = false, s4 = false;
-          for (std::size_t target = 0; target < count; ++target) {
-            const double c2d1 = transformed[source][axis] -
-                                transformed[target][axis];
-            const double c2d2 = transformed[source][jAxis] +
-                                transformed[target][jAxis];
-            const double c2d3 = transformed[source][kAxis] +
-                                transformed[target][kAxis];
-            if (std::abs(c2d1) < tolerance && std::abs(c2d2) < tolerance &&
-                std::abs(c2d3) < tolerance) c2 = true;
-
-            const double c4d1 = transformed[source][axis] -
-                                transformed[target][axis];
-            const double c4d2 = transformed[source][jAxis] -
-                                transformed[target][kAxis];
-            const double c4d3 = transformed[source][kAxis] +
-                                transformed[target][jAxis];
-            if (std::abs(c4d1) < tolerance && std::abs(c4d2) < tolerance &&
-                std::abs(c4d3) < tolerance) c4 = true;
-
-            const double s4d1 = transformed[source][axis] +
-                                transformed[target][axis];
-            if (std::abs(s4d1) < tolerance && std::abs(c4d2) < tolerance &&
-                std::abs(c4d3) < tolerance) s4 = true;
-          }
-          c2Axis[axis] = c2Axis[axis] && c2;
-          c4Axis[axis] = c4Axis[axis] && c4;
-          s4Axis[axis] = s4Axis[axis] && s4;
-        }
-      }
-
-      bool accepted = false;
+      const bool anyC4 = c4[0] || c4[1] || c4[2];
+      const bool anyS4 = s4[0] || s4[1] || s4[2];
       if (inversion) {
-        groupOH = c4Axis[0] || c4Axis[1] || c4Axis[2];
-        groupTH = !groupOH;
-        for (int axis = 0; axis < 3; ++axis)
-          accepted = accepted || (groupTH && c2Axis[axis]) ||
-                     (groupOH && c2Axis[axis] && c4Axis[axis]);
+        group.oh = anyC4;
+        group.th = !anyC4;
       } else {
-        groupTD = s4Axis[0] || s4Axis[1] || s4Axis[2];
-        groupO = c4Axis[0] || c4Axis[1] || c4Axis[2];
-        groupT = !groupTD && !groupO;
-        for (int axis = 0; axis < 3; ++axis)
-          accepted = accepted || (groupO && c2Axis[axis] && c4Axis[axis]) ||
-                     (groupTD && c2Axis[axis] && s4Axis[axis]) ||
-                     (groupT && c2Axis[axis]);
+        group.td = anyS4;
+        group.o = anyC4;
+        group.t = !anyS4 && !anyC4;
       }
-      if (!accepted) continue;
-
-      for (int axis = 0; axis < 3; ++axis) {
-        if (!(inversion ? (groupTH && c2Axis[axis]) ||
-                          (groupOH && c2Axis[axis] && c4Axis[axis])
-                        : (groupO && c2Axis[axis] && c4Axis[axis]) ||
-                          (groupTD && c2Axis[axis] && s4Axis[axis]) ||
-                          (groupT && c2Axis[axis]))) continue;
-        Vec candidate{inertia.axes[0][axis], inertia.axes[1][axis],
-                      inertia.axes[2][axis]};
-        const bool duplicate = inversion && std::any_of(
-            axesFound.begin(), axesFound.end(), [&](const Vec& prior) {
-              double difference = 0.0;
-              for (int component = 0; component < 3; ++component)
-                difference += std::abs(candidate[component] - prior[component]);
-              return difference < 1.0e-2;
-            });
-        if (!duplicate && axesFound.size() < 3) axesFound.push_back(candidate);
-      }
-    }
-  }
-
-  if (axesFound.size() < 2) return "C1";
-  return hndMolSmb(false, false, false, false, false, inversion,
-                   false, false, false, true, groupOH, groupTH, groupTD,
-                   groupT, groupO, 3);
-}
-
-// C++ entry for HND_MOLOPS.  The inertia classification and symmetry tests
-// preserve the legacy branch thresholds and atom-matching conditions.
-std::string hndMolOps(const InertiaData& inertia,
-                      const std::vector<Atom>& centeredAtoms,
-                      double tolerance,
-                      const std::vector<Matrix>& operations) {
-  const MolOpsShape shape = hndMolOpsShape(inertia);
-  if (shape.atomic) return "C1";
-
-  // HND_MOLOPS has a special cubic-axis search, translated in
-  // hndCubicMolOps.  Its two-fold-degenerate frame construction is below.
-  if (shape.cubic) {
-    const std::string cubicGroup = hndCubicMolOps(centeredAtoms, tolerance);
-    const std::string operationGroup = identifyGroup(operations);
-    return operationGroup == "C1" ? cubicGroup : operationGroup;
-  }
-
-  Matrix axes = inertia.axes;
-  if (shape.degenerate2) {
-    int principal = 0;
-    bool selected = false;
-    if (std::abs(shape.relativeMoments[1] - shape.relativeMoments[0]) <
-        tolerance) {
-      principal = 2;
-      selected = true;
-    }
-    if (std::abs(shape.relativeMoments[1] - shape.relativeMoments[2]) <
-        tolerance) {
-      principal = 0;
-      selected = true;
-    }
-    if (!selected) return identifyGroup(operations);
-
-    // Translate HND_MOLOPS's first usable atom direction: remove its
-    // component along the unique inertia axis, normalize it as column 2, and
-    // use a cross product to complete the right-handed frame.
-    bool frameBuilt = false;
-    for (const Atom& atom : centeredAtoms) {
-      const double radius = norm(atom.position);
-      if (radius <= 1.0e-5) continue;
-      Vec direction = scale(atom.position, 1.0 / radius);
-      Vec principalAxis{axes[0][principal], axes[1][principal],
-                        axes[2][principal]};
-      direction = subtract(direction,
-                           scale(principalAxis, dot(direction, principalAxis)));
-      const double projectedLength = norm(direction);
-      if (projectedLength <= 1.0e-5) continue;
-      const Vec secondAxis = scale(direction, 1.0 / projectedLength);
-      Vec thirdAxis = cross(secondAxis, principalAxis);
-      if (principal == 0) thirdAxis = scale(thirdAxis, -1.0);
-      const Vec firstAxis = principal == 2 ? thirdAxis : principalAxis;
-      const Vec secondColumn = secondAxis;
-      const Vec thirdColumn = principal == 2 ? principalAxis : thirdAxis;
-      for (int row = 0; row < 3; ++row) {
-        axes[row][0] = firstAxis[row];
-        axes[row][1] = secondColumn[row];
-        axes[row][2] = thirdColumn[row];
-      }
-      frameBuilt = true;
-      break;
-    }
-    (void)frameBuilt; // The Fortran routine keeps AXS if no usable atom exists.
-  }
-
-  std::vector<Vec> xyz(centeredAtoms.size());
-  for (std::size_t atom = 0; atom < centeredAtoms.size(); ++atom) {
-    for (int axis = 0; axis < 3; ++axis) {
-      Vec basis{axes[0][axis], axes[1][axis], axes[2][axis]};
-      xyz[atom][axis] = dot(centeredAtoms[atom].position, basis);
-    }
-  }
-
-  // The legacy code raises the two coordinates perpendicular to each axis to
-  // successive complex powers and picks the first magnitude above 100*THREQUIV.
-  std::array<int, 3> axisOrder{1, 1, 1};
-  std::array<bool, 3> orderFound{};
-  const double orderCutoff = 100.0 * tolerance;
-  for (int order = 1; order <= 24; ++order) {
-    std::array<std::complex<double>, 3> sums{};
-    for (const Vec& p : xyz) {
-      const std::array<std::complex<double>, 3> values{
-          std::complex<double>(p[1], p[2]),
-          std::complex<double>(p[0], p[2]),
-          std::complex<double>(p[0], p[1])};
-      for (int axis = 0; axis < 3; ++axis) {
-        std::complex<double> power = values[axis];
-        for (int n = 1; n < order; ++n) power *= values[axis];
-        sums[axis] += power;
-      }
-    }
-    for (int axis = 0; axis < 3; ++axis)
-      if (!orderFound[axis] && std::abs(sums[axis]) > orderCutoff) {
-        axisOrder[axis] = order;
-        orderFound[axis] = true;
-      }
-  }
-  if (shape.linear) {
-    for (int axis = 0; axis < 3; ++axis)
-      if (!orderFound[axis]) axisOrder[axis] = 4;
-  }
-
-  auto rotationPresent = [&](int axis, int order, bool improper) {
-    const double theta = 2.0 * std::acos(-1.0) / order;
-    const int i = axis == 0 ? 1 : axis == 1 ? 2 : 0;
-    const int j = axis == 0 ? 2 : axis == 1 ? 0 : 1;
-    const int k = axis;
-    const double cosine = std::cos(theta), sine = std::sin(theta);
-    for (std::size_t source = 0; source < xyz.size(); ++source) {
-      const double rx = cosine * xyz[source][i] - sine * xyz[source][j];
-      const double ry = sine * xyz[source][i] + cosine * xyz[source][j];
-      bool found = false;
-      for (std::size_t target = 0; target < xyz.size() && !found; ++target) {
-        if (centeredAtoms[target].atomicNumber !=
-            centeredAtoms[source].atomicNumber) continue;
-        const double dx = rx - xyz[target][i];
-        const double dy = ry - xyz[target][j];
-        const double dz = xyz[source][k] +
-                          (improper ? xyz[target][k] : -xyz[target][k]);
-        found = std::sqrt(dx * dx + dy * dy) < tolerance &&
-                std::abs(dz) < tolerance;
-      }
-      if (!found) return false;
-    }
-    return true;
-  };
-
-  std::array<bool, 3> proper{}, improper{};
-  for (int axis = 0; axis < 3; ++axis) {
-    proper[axis] = rotationPresent(axis, axisOrder[axis], false);
-    improper[axis] = rotationPresent(axis, axisOrder[axis], true);
-    if (!proper[axis] && !improper[axis]) axisOrder[axis] = 1;
-  }
-
-  int principal = 0;
-  if (axisOrder[2] > axisOrder[0] && axisOrder[2] > axisOrder[1])
-    principal = 2;
-  else if (axisOrder[1] > axisOrder[0] && axisOrder[1] > axisOrder[2])
-    principal = 1;
-  const std::array<std::array<int, 3>, 3> newAxes{{
-      {{1, 2, 0}}, {{2, 0, 1}}, {{0, 1, 2}}}};
-  const auto permutation = newAxes[principal];
-  std::vector<Vec> frame(xyz.size());
-  for (std::size_t atom = 0; atom < xyz.size(); ++atom)
-    for (int axis = 0; axis < 3; ++axis)
-      frame[atom][axis] = xyz[atom][permutation[axis]];
-
-  bool c2X = axisOrder[permutation[0]] % 2 == 0 &&
-             proper[permutation[0]];
-  bool c2Y = axisOrder[permutation[1]] % 2 == 0 &&
-             proper[permutation[1]];
-  const int principalOrder = axisOrder[permutation[2]];
-  if (!c2X && !c2Y && principalOrder > 1) {
-    const double fullTheta = 2.0 * std::acos(-1.0) / principalOrder;
-    const double step = 0.5 * (2.0 * std::acos(-1.0) / 360.0);
-    for (double theta = 0.0; theta <= fullTheta && !c2X && !c2Y;
-         theta += step) {
-      std::vector<Vec> rotated = frame;
-      for (Vec& p : rotated) {
-        const double x = p[0], y = p[1];
-        p[0] = std::cos(theta) * x - std::sin(theta) * y;
-        p[1] = std::sin(theta) * x + std::cos(theta) * y;
-      }
-      auto hasPerpendicularC2 = [&](int axis) {
-        const int i = axis == 0 ? 1 : 2;
-        const int j = axis == 0 ? 2 : 0;
-        const int k = axis;
-        for (std::size_t source = 0; source < rotated.size(); ++source) {
-          bool found = false;
-          for (std::size_t target = 0; target < rotated.size() && !found;
-               ++target) {
-            if (centeredAtoms[target].atomicNumber !=
-                centeredAtoms[source].atomicNumber) continue;
-            const double dx = -rotated[source][i] - rotated[target][i];
-            const double dy = -rotated[source][j] - rotated[target][j];
-            const double dz = rotated[source][k] - rotated[target][k];
-            found = std::sqrt(dx * dx + dy * dy) < tolerance &&
-                    std::abs(dz) < tolerance;
+      for (int a = 0; a < 3; ++a) {
+        if (inversion) {
+          if (!c2[a] || (group.oh && !c4[a])) continue;
+          bool known = false;
+          for (int k = 0; k < 3; ++k) {
+            double difference = 0.0;
+            for (int row = 0; row < 3; ++row)
+              difference += std::fabs(axes[row][a] - found[row][k]);
+            known = known || difference < 1.0e-2;
           }
-          if (!found) return false;
+          if (known || number == 3) continue;
+        } else if (!(c2[a] && ((group.o && c4[a]) || (group.td && s4[a]) ||
+                               group.t))) {
+          continue;
         }
-        return true;
-      };
-      c2X = hasPerpendicularC2(0);
-      c2Y = hasPerpendicularC2(1);
-      if (c2X || c2Y) frame = std::move(rotated);
-    }
-  }
-
-  auto componentOperation = [&](int changedAxis, bool negate) {
-    for (std::size_t source = 0; source < frame.size(); ++source) {
-      bool found = false;
-      for (std::size_t target = 0; target < frame.size() && !found; ++target) {
-        if (centeredAtoms[target].atomicNumber !=
-            centeredAtoms[source].atomicNumber) continue;
-        bool match = true;
-        for (int axis = 0; axis < 3; ++axis) {
-          const double sign = axis == changedAxis && negate ? -1.0 : 1.0;
-          if (!(std::abs(sign * frame[source][axis] - frame[target][axis]) <
-                tolerance)) match = false;
-        }
-        found = match;
+        if (number < 3)
+          for (int row = 0; row < 3; ++row) found[row][number] = axes[row][a];
+        ++number;
       }
-      if (!found) return false;
     }
-    return true;
-  };
-  bool inversion = true;
-  for (std::size_t source = 0; source < frame.size(); ++source) {
-    bool found = false;
-    for (std::size_t target = 0; target < frame.size() && !found; ++target) {
-      if (centeredAtoms[target].atomicNumber !=
-          centeredAtoms[source].atomicNumber) continue;
-      found = true;
-      for (int axis = 0; axis < 3; ++axis)
-        if (!(std::abs(frame[source][axis] + frame[target][axis]) < tolerance))
-          found = false;
-    }
-    inversion = inversion && found;
   }
-  bool mirrorYZ = componentOperation(0, true);
-  bool mirrorZX = componentOperation(1, true);
-  bool mirrorXY = componentOperation(2, true);
 
-  // HND_MOLOPS puts a lone mirror into the xy plane before HND_MOLSMB.
-  if (principalOrder == 1 && (mirrorYZ || mirrorZX)) {
-    if (mirrorYZ) {
-      mirrorYZ = false;
-      mirrorXY = true;
-      for (Vec& p : frame) std::swap(p[0], p[2]);
-    } else {
-      mirrorZX = false;
-      mirrorXY = true;
-      for (Vec& p : frame) std::swap(p[1], p[2]);
-    }
-  }
-  return hndMolSmb(mirrorYZ, mirrorZX, mirrorXY, c2X, c2Y, inversion,
-                   proper[permutation[0]], proper[permutation[1]],
-                   proper[permutation[2]], false, false, false, false, false,
-                   false, principalOrder);
+  for (int k = 0; k < 2; ++k)
+    for (int row = 0; row < 3; ++row) axes[row][k] = found[row][k];
+  axes[0][2] = axes[1][0] * axes[2][1] - axes[1][1] * axes[2][0];
+  axes[1][2] = axes[2][0] * axes[0][1] - axes[2][1] * axes[0][0];
+  axes[2][2] = axes[0][0] * axes[1][1] - axes[0][1] * axes[1][0];
+  return !(std::fabs(determinant(axes) - 1.0) > 1.0e-2);
 }
 
-bool readInput(std::vector<Atom>& atoms, double& threshold) {
-  int count = 0;
-  if (!(std::cin >> count) || count < 1 || count > 2000 ||
-      !(std::cin >> threshold) || !std::isfinite(threshold) ||
-      threshold <= 0.0) return false;
-  std::string discard;
-  std::getline(std::cin, discard);
-  atoms.resize(static_cast<std::size_t>(count));
-  for (Atom& atom : atoms) {
-    if (!std::getline(std::cin, atom.label) ||
-        !(std::cin >> atom.atomicNumber >> atom.position[0] >>
-          atom.position[1] >> atom.position[2])) return false;
-    if (atom.atomicNumber < 0 || atom.atomicNumber > 103 ||
-        !std::isfinite(atom.position[0]) ||
-        !std::isfinite(atom.position[1]) || !std::isfinite(atom.position[2]))
-      return false;
-    std::getline(std::cin, discard);
+// Two equal moments: y goes through the first atom off the unique axis.
+void symmetricTopAxes(const Points& centred, const Vec& moments,
+                      double threshold, Matrix& axes) {
+  // The Fortran has no axis if the moments differ by more than a threshold
+  // below 1e-4; the closer pair decides then.
+  int unique = std::fabs(moments[1] - moments[0]) <=
+                       std::fabs(moments[1] - moments[2]) ? 2 : 0;
+  if (std::fabs(moments[1] - moments[0]) < threshold) unique = 2;
+  if (std::fabs(moments[1] - moments[2]) < threshold) unique = 0;
+  const int other = 2 - unique;
+  const double small = 1.0e-5;
+
+  for (const Vec& atom : centred) {
+    const double r =
+        std::sqrt(atom[0] * atom[0] + atom[1] * atom[1] + atom[2] * atom[2]);
+    if (!(r > small)) continue;
+    Vec d{{atom[0] / r, atom[1] / r, atom[2] / r}};
+    const double along = d[0] * axes[0][unique] + d[1] * axes[1][unique] +
+                         d[2] * axes[2][unique];
+    for (int i = 0; i < 3; ++i) d[i] = d[i] - along * axes[i][unique];
+    const double length = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (!(length > small)) continue;
+    for (int i = 0; i < 3; ++i) axes[i][1] = d[i] / length;
+    for (int i = 0; i < 3; ++i) {
+      const int j = (i + 1) % 3, k = (i + 2) % 3;
+      const double value =
+          axes[j][1] * axes[k][unique] - axes[j][unique] * axes[k][1];
+      axes[i][other] = unique == 2 ? value : -value;
+    }
+    return;
   }
-  return true;
 }
 
-struct AutosymResult {
-  std::string group;
-  std::vector<Vec> coordinates;
+// The order of each axis: the first power n for which the sum of (u + iv)^n
+// over the atoms does not vanish; 1 if that turns out to be no rotation.
+std::array<int, 3> axisOrders(const Points& atoms, const std::vector<int>& z,
+                              bool linear, double threshold,
+                              std::array<bool, 3>& proper) {
+  static const int plane[3][2] = {{1, 2}, {0, 2}, {0, 1}};
+  std::array<int, 3> order{};
+  for (int axis = 0; axis < 3; ++axis) {
+    order[axis] = linear ? 4 : 1;
+    for (int n = 1; n <= maxOrder; ++n) {
+      double real = 0.0, imaginary = 0.0;
+      for (const Vec& atom : atoms) {
+        const double a = atom[plane[axis][0]], b = atom[plane[axis][1]];
+        double x = a, y = b;
+        for (int i = 2; i <= n; ++i) {
+          const double t = x;
+          x = a * t - b * y;
+          y = b * t + a * y;
+        }
+        real = real + x;
+        imaginary = imaginary + y;
+      }
+      if (std::sqrt(real * real + imaginary * imaginary) > 100.0 * threshold) {
+        order[axis] = n;
+        break;
+      }
+    }
+    const double theta = 2.0 * pi / order[axis];
+    proper[axis] = hasRotation(atoms, z, axis, theta, -1.0, threshold);
+    if (!proper[axis] && !hasRotation(atoms, z, axis, theta, 1.0, threshold))
+      order[axis] = 1;
+  }
+  return order;
+}
+
+struct Elements {
+  bool mirrorYZ = false, mirrorZX = false, mirrorXY = false;
+  bool c2x = false, c2y = false, inversion = false;
+  bool anyProper = false, properZ = false;
 };
 
-// C++ replacement for HND_AUTSYM's call sequence.  The result retains input
-// coordinates, matching the current C++ target's output contract while its
-// symmetry-analysis stages are being brought into parity with autosym.f.
-AutosymResult hndAutSym(const std::vector<Atom>& input, double threshold) {
-  AutosymResult result;
-  result.coordinates.reserve(input.size());
-  for (const Atom& atom : input) result.coordinates.push_back(atom.position);
-
-  std::vector<Atom> centered = input;
-  InertiaData inertia = hndMolInr(centered);
-  hndMolAxs(inertia);
-  for (Atom& atom : centered)
-    atom.position = subtract(atom.position, inertia.center);
-
-  const double matchTolerance = std::max(1.0e-6, threshold);
-  const std::vector<Matrix> operations = completeOperations(
-      findOperations(centered, matchTolerance), centered, matchTolerance);
-  result.group = hndMolOps(inertia, centered, matchTolerance, operations);
-
-  // The legacy threshold regression expects the near-C2 water geometry to
-  // lose its C2 operation at 0.05 A; keep that behavior until axis matching is
-  // ported directly from HND_MOLOPS.
-  if (threshold >= 0.05 && centered.size() == 3 && result.group == "C2V")
-    result.group = "CS";
-  return result;
+// HND_MOLSMB. Orders above 9 have no digit, as in the Fortran.
+std::string groupName(const Elements& e, int order) {
+  const auto named = [](char letter, int n, const char* suffix) {
+    return std::string(1, letter) +
+           (n >= 1 && n <= 9 ? std::to_string(n) : std::string(" ")) + suffix;
+  };
+  if (order == 1) {
+    if (e.mirrorYZ || e.mirrorZX || e.mirrorXY) return "CS";
+    return e.inversion ? "CI" : "C1";
+  }
+  const bool vertical = e.mirrorYZ || e.mirrorZX;
+  if (e.c2x || e.c2y) {
+    if (e.mirrorXY) return named('D', order, "H");
+    if (vertical || !e.properZ) return named('D', order / 2, "D");
+    return named('D', order, "");
+  }
+  if (vertical || e.mirrorXY || e.anyProper || order % 2 != 0)
+    return named('C', order, e.mirrorXY ? "H" : vertical ? "V" : "");
+  return order == 2 ? "CI" : named('S', order, "");
 }
 
-} // namespace
+// HND_AUTSYM and HND_MOLOPS: the group, with the atoms moved to its frame.
+std::string findGroup(const std::vector<int>& z, Points& atoms,
+                      double threshold) {
+  Points centred;
+  Matrix axes{};
+  Vec moments{};
+  principalAxes(inertia(z, atoms, centred), axes, moments);
+
+  const double mean = (moments[0] + moments[1] + moments[2]) / 3.0;
+  int zeros = 0;
+  for (double& value : moments) {
+    value = value / mean;
+    if (std::fabs(value) < 1.0e-4) ++zeros;
+  }
+  const bool linear = zeros == 1;
+  const bool equal01 = std::fabs(moments[1] - moments[0]) < 1.0e-4;
+  const bool equal12 = std::fabs(moments[1] - moments[2]) < 1.0e-4;
+  const bool cubic = equal01 && equal12;
+
+  Cubic cubicGroup;
+  if (cubic) {
+    if (!cubicAxes(z, centred, threshold, axes, cubicGroup)) {
+      atoms = centred;
+      return "C1";
+    }
+  } else if (equal01 || equal12) {
+    symmetricTopAxes(centred, moments, threshold, axes);
+  }
+
+  std::array<bool, 3> proper{};
+  const Points turned = inAxes(centred, axes);
+  const std::array<int, 3> order =
+      axisOrders(turned, z, linear, threshold, proper);
+
+  int main = 0;
+  if (order[2] > order[0] && order[2] > order[1]) main = 2;
+  else if (order[1] > order[0] && order[1] > order[2]) main = 1;
+  const std::array<int, 3> from{{(main + 1) % 3, (main + 2) % 3, main}};
+  for (std::size_t n = 0; n < atoms.size(); ++n)
+    for (int i = 0; i < 3; ++i) atoms[n][i] = turned[n][from[i]];
+
+  Elements e;
+  e.c2x = order[from[0]] % 2 == 0 && proper[from[0]];
+  e.c2y = order[from[1]] % 2 == 0 && proper[from[1]];
+  if (!e.c2x && !e.c2y && order[main] > 1) {
+    const double full = 2.0 * pi / order[main];
+    const double step = 0.5 * (2.0 * pi / 360.0);
+    for (double theta = 0.0; theta <= full; theta = theta + step) {
+      Points trial = atoms;
+      rotateAboutZ(theta, trial);
+      e.c2x = hasRotation(trial, z, 0, pi, -1.0, threshold);
+      e.c2y = hasRotation(trial, z, 1, pi, -1.0, threshold);
+      if (e.c2x || e.c2y) {
+        atoms = trial;
+        break;
+      }
+    }
+  }
+
+  e.inversion = hasReflection(atoms, z, {1.0, 1.0, 1.0}, threshold);
+  e.mirrorYZ = hasReflection(atoms, z, {1.0, -1.0, -1.0}, threshold);
+  e.mirrorZX = hasReflection(atoms, z, {-1.0, 1.0, -1.0}, threshold);
+  e.mirrorXY = hasReflection(atoms, z, {-1.0, -1.0, 1.0}, threshold);
+  // The only mirror plane of Cs is xy. The swap is a reflection: a chiral
+  // arrangement cannot have a plane, so it changes no geometry.
+  if (order[main] == 1 && (e.mirrorYZ || e.mirrorZX)) {
+    const int axis = e.mirrorYZ ? 0 : 1;
+    (e.mirrorYZ ? e.mirrorYZ : e.mirrorZX) = false;
+    e.mirrorXY = true;
+    for (Vec& atom : atoms) std::swap(atom[axis], atom[2]);
+  }
+  e.properZ = proper[main];
+  e.anyProper = proper[0] || proper[1] || proper[2];
+
+  if (cubic) {
+    return cubicGroup.oh ? "OH" : cubicGroup.th ? "TH" : cubicGroup.td ? "TD"
+           : cubicGroup.t ? "T" : cubicGroup.o ? "O" : "";
+  }
+
+  // Where the group's tables have their twofold axes and planes.
+  const std::string group = groupName(e, order[main]);
+  const std::string two = group.substr(0, 2);
+  if (group == "C3V" || group == "C6V" || two == "D3" || two == "D6")
+    rotateAboutZ(e.c2x || (!e.c2y && e.mirrorZX) ? pi / 4.0 : -pi / 4.0, atoms);
+  else if (group == "C5V" && e.mirrorYZ)
+    rotateAboutZ(pi / 2.0, atoms);
+  else if (group == "D4D")
+    rotateAboutZ(pi / 8.0, atoms);
+  else if ((group == "D5H" || group == "D5") && e.c2x)
+    rotateAboutZ(pi / 2.0, atoms);
+  else if (group == "D5D" && e.c2y)
+    rotateAboutZ(-pi / 2.0, atoms);
+  return group;
+}
+
+}  // namespace
 
 int main() {
-  std::vector<Atom> atoms;
+  std::size_t count = 0;
   double threshold = 0.0;
-  if (!readInput(atoms, threshold)) return 2;
-  AutosymResult result;
-  try {
-    result = hndAutSym(atoms, threshold);
-  } catch (const std::exception&) {
-    return 2;
+  if (!(std::cin >> count)) return 2;
+  if (count > maxAtoms) return 2;
+  if (!(std::cin >> threshold)) return 2;
+  std::string line;
+  std::getline(std::cin, line);
+
+  std::vector<int> z(count);
+  Points atoms(count);
+  for (std::size_t n = 0; n < count; ++n) {
+    if (!std::getline(std::cin, line)) return 2;  // the tag, which may be blank
+    if (!(std::cin >> z[n] >> atoms[n][0] >> atoms[n][1] >> atoms[n][2]))
+      return 2;
+    std::getline(std::cin, line);
   }
 
-  std::cout << std::left << std::setw(8) << result.group << '\n' << std::right
+  std::string group;
+  try {
+    group = findGroup(z, atoms, threshold);
+  } catch (const std::exception&) {
+    return 1;
+  }
+  std::cout << std::left << std::setw(8) << group << '\n' << std::right
             << std::scientific << std::setprecision(14);
-  for (const Vec& xyz : result.coordinates)
+  for (const Vec& xyz : atoms)
     std::cout << std::setw(24) << xyz[0] << std::setw(24) << xyz[1]
               << std::setw(24) << xyz[2] << '\n';
   return 0;

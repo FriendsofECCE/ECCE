@@ -1069,10 +1069,14 @@ endfunction()
 set(_sym_dir ${CMAKE_SOURCE_DIR}/src/apps/symmetry)
 ecce_fortran_app(autosym
   SOURCES ${_sym_dir}/autosym.f ${_sym_dir}/geom_hnd.f ${_sym_dir}/deter3.f ${_sym_dir}/errquit.f)
-# C++ migration target for the automatic molecular point-group detector.
-# Keep it beside the established Fortran executable so tests can select the
-# new implementation without replacing the reference binary.
+# The C++ port, the default since #1458; the Fortran is the reference. Which of
+# several equivalent frames they choose can hang on the last bit, so neither
+# may fuse multiply and add (arm64 compilers do by default).
 add_executable(autosym_cpp ${_sym_dir}/autosym.cpp)
+target_compile_options(autosym PRIVATE -ffp-contract=off)
+if(NOT MSVC)
+  target_compile_options(autosym_cpp PRIVATE -ffp-contract=off)
+endif()
 ecce_fortran_app(getfrag
   SOURCES ${_sym_dir}/getfrag.f ${_sym_dir}/findfrag.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
           ${_sym_dir}/deter3.f ${_sym_dir}/dctr.f ${_sym_dir}/gensym.f ${_sym_dir}/errquit.f)
@@ -2832,15 +2836,14 @@ add_test(NAME opt_hessian_decks
 add_test(NAME symmetry_reference
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/run_tests.py
           --impl ${CMAKE_BINARY_DIR} --quiet)
-# The C++ ports against the same goldens. Without autosym, whose port does not
-# write the standard frame yet (#1458).
+# The C++ ports against the same goldens (#1458).
 add_test(NAME symmetry_reference_cxx
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/run_tests.py
-          --impl ${CMAKE_BINARY_DIR} --quiet
-          --only cleansym,symops,genmol,getfrag,genmollat)
+          --impl ${CMAKE_BINARY_DIR} --quiet)
 set_tests_properties(symmetry_reference_cxx PROPERTIES
   ENVIRONMENT "ECCE_CXX_SYMMETRY=1")
-# genmol and symops of both, in order, on random fragments in every group.
+# Both versions on random fragments and molecules in every group: genmol,
+# symops, autosym, and Find, Clean and Generate one after the other.
 add_test(NAME symmetry_random_cxx
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/compare_random.py
           --fortran ${CMAKE_BINARY_DIR} --cpp ${CMAKE_BINARY_DIR} --cases 20)
