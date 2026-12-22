@@ -36,6 +36,9 @@ struct OptOptions {
   int ts_mode = 0;
   bool has_ts_follow = false;
   GeoConstraint ts_follow;
+  // Without ts_mode and ts_follow: the direction of a path through the start
+  // (Cartesian, 3N; empty: none).  The first mode is then the one along it.
+  Vec ts_direction;
   // optimize_ts: recompute the Hessian every n steps (0: update only, -1: the
   // caller decides; the search itself treats it as 0)
   int ts_hessian_every = -1;
@@ -78,7 +81,7 @@ OptResult optimize_geometry(const Molecule& start, const OptOptions& opt,
 // one Hessian mode, downhill along the rest) from the Hessian that hessian()
 // computes at the start geometry, kept up to date by Bofill updates.  The
 // followed mode at the first step is chosen by OptOptions (ts_mode,
-// ts_follow, else the lowest) and afterwards is the one that overlaps most
+// ts_follow, ts_direction, else the lowest) and afterwards is the one that overlaps most
 // with the previous step's.  A step whose energy change has the opposite sign
 // to the model's is turned down and retried with a smaller trust radius.  Convergence as in optimize_geometry; no
 // constraints.  hessian(mol) is called after eval(mol) at the same geometry,

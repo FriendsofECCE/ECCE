@@ -59,6 +59,11 @@ void write_scan_table(std::ostream& os, const std::vector<ScanPointOut>& pts, bo
 void write_scan_geometry(std::ostream& os, int point, double value, const Molecule& mol);
 void write_progress_scan(std::ostream& os, int point, int points);
 
+// Transition-state search from two ends: the energies along the interpolated
+// path (s in bohr from the reactant), then the structures.
+void write_ts_path(std::ostream& os, const std::vector<Molecule>& images, const std::vector<double>& s,
+                   const std::vector<double>& energy);
+
 // IRC: the whole path in path order (backward points, the TS, forward points),
 // s in bohr*sqrt(amu); rewritten after every point.  The structures follow
 // once, at the end, in the same order.

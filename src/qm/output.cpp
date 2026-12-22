@@ -85,17 +85,38 @@ void write_scan_table(std::ostream& os, const std::vector<ScanPointOut>& pts, bo
   os.flush();
 }
 
-void write_scan_geometry(std::ostream& os, int point, double value, const Molecule& mol) {
+// begin NAME has been written with the block's comment.
+static void write_block_geometry(std::ostream& os, const char* name, const Molecule& mol) {
   char b[160];
-  std::snprintf(b, sizeof b, "begin scan_geometry  # point %d value %.6f; index symbol x y z (angstrom)\n", point, value);
-  os << b;
   for (size_t a = 0; a < mol.atoms.size(); ++a) {
     std::snprintf(b, sizeof b, "%zu %s %.10f %.10f %.10f\n", a + 1, element_symbol(mol.atoms[a].Z),
                   mol.atoms[a].x[0] * kBohrToAngstrom, mol.atoms[a].x[1] * kBohrToAngstrom, mol.atoms[a].x[2] * kBohrToAngstrom);
     os << b;
   }
-  os << "end scan_geometry\n";
+  os << "end " << name << "\n";
   os.flush();
+}
+
+void write_scan_geometry(std::ostream& os, int point, double value, const Molecule& mol) {
+  char b[160];
+  std::snprintf(b, sizeof b, "begin scan_geometry  # point %d value %.6f; index symbol x y z (angstrom)\n", point, value);
+  os << b;
+  write_block_geometry(os, "scan_geometry", mol);
+}
+
+void write_ts_path(std::ostream& os, const std::vector<Molecule>& images, const std::vector<double>& s,
+                   const std::vector<double>& energy) {
+  char b[160];
+  os << "begin ts_path  # point s(bohr) energy(hartree) relative(kcal/mol); from reactant to product\n";
+  for (size_t i = 0; i < energy.size(); ++i) {
+    std::snprintf(b, sizeof b, "%zu %.6f %.12f %.3f\n", i + 1, s[i], energy[i], (energy[i] - energy[0]) * 627.509474);
+    os << b;
+  }
+  os << "end ts_path\n";
+  for (size_t i = 0; i < images.size(); ++i) {
+    os << "begin ts_path_geometry  # point " << i + 1 << "; index symbol x y z (angstrom)\n";
+    write_block_geometry(os, "ts_path_geometry", images[i]);
+  }
 }
 
 void write_irc_table(std::ostream& os, const std::vector<IrcPoint>& path) {
