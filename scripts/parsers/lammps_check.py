@@ -3,6 +3,28 @@
 import re
 
 
+def reactive(lines, where, finding):
+    """What LAMMPS either refuses late or runs with a wrong result."""
+    def value(word):
+        return lines[where[word] - 1].split()[1:2] if word in where else []
+    if value('units') != ['real']:
+        finding('BAD', where.get('units', 0), 'units', 'ReaxFF needs units real.')
+    if not any(re.match(r'fix\s+\S+\s+\S+\s+(qeq/reaxff|acks2/reaxff|qtpie/reaxff)\b', l) for l in lines):
+        finding('BAD', where['pair_style'], 'charges',
+                'ReaxFF needs its charges at every step: there is no fix qeq/reaxff.')
+    try:
+        step = float((value('timestep') or ['0.25'])[0])
+    except ValueError:
+        step = 0.0
+    if step > 0.5:
+        finding('UNSURE', where['timestep'], 'time step',
+                'A time step of {:g} fs is too long for ReaxFF; 0.1 to 0.25 fs is usual, 0.5 fs the most.'.format(step))
+    for i, line in enumerate(lines, 1):
+        if line.startswith('# no bond parameters:'):
+            finding('UNSURE', i, 'interactions', 'The force field has no bond term for {}: '
+                    'these atoms never bond to each other.'.format(line.split(':')[1].strip()))
+
+
 def check(lines, told, finding):
     """LINES of the deck, TOLD atoms of the calculation (0: not known)."""
     where = {}
@@ -19,6 +41,8 @@ def check(lines, told, finding):
             finding('BAD', 0, what, 'There is no {} command.'.format(word))
     if 'run' not in where and 'minimize' not in where:
         finding('BAD', 0, 'run', 'There is no run or minimize command, so LAMMPS would do nothing.')
+    if 'pair_style' in where and lines[where['pair_style'] - 1].split()[1:2] == ['reaxff']:
+        reactive(lines, where, finding)
     if not ('begin' in where and 'end' in where and where['begin'] < where['end']):
         finding('BAD', 0, 'structure', 'The atoms (between the lines "# ecce-data begin" and "# ecce-data end") are missing.')
         return

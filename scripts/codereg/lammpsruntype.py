@@ -114,6 +114,19 @@ class LammpsRunTypePanel(EccePanel):
             self.panelSizer.Add(beadSizer)
 
         elif EcceGlobals.RunType == "Molecular Dynamics":
+            # ReaxFF has a key of its own: 1 fs kept from another theory would break the run.
+            reactive = EcceGlobals.Theory == "ReaxFF"
+            timeSizer = EcceBoxSizer(self, label="Time", cols=1)
+            self.timeStep = EcceFloatInput(self,
+                                           unit="fs",
+                                           name="ES.Runtype.LAMMPS." + ("ReactiveTimeStep" if reactive else "TimeStep"),
+                                           default=0.25 if reactive else 1.0,
+                                           hardRange="(0..)",
+                                           softRange="[0.05..0.5]" if reactive else "[0.1..5]",
+                                           label="Time step:",
+                                           export=1)
+            timeSizer.AddWidget(self.timeStep)
+            self.panelSizer.Add(timeSizer)
             mdSizer = EcceBoxSizer(self, label="Molecular Dynamics", cols=1)
             self.ensemble = EcceComboBox(self,
                                          choices=["NVE", "NVT", "NPT"],
@@ -131,15 +144,6 @@ class LammpsRunTypePanel(EccePanel):
                                               label="Temperature (NVE: at the start):",
                                               export=1)
             mdSizer.AddWidget(self.temperature)
-            self.timeStep = EcceFloatInput(self,
-                                           unit="fs",
-                                           name="ES.Runtype.LAMMPS.TimeStep",
-                                           default=1.0,
-                                           hardRange="(0..)",
-                                           softRange="[0.1..5]",
-                                           label="Time step:",
-                                           export=1)
-            mdSizer.AddWidget(self.timeStep)
             self.steps = EcceSpinCtrl(self,
                                       name="ES.Runtype.LAMMPS.Steps",
                                       default=10000,

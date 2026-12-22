@@ -1,0 +1,46 @@
+---
+type: rule
+title: "A pack that grows: new LAMMPS theories live in the LAMMPS pack; potential files are named in the manifest, never carried (#475, #1177)"
+area: codereg
+section: "Code packs"
+paths: ["packs/LAMMPS/pack.txt", "tools/packs/build_pack.py", "scripts/parsers/lammps_potentials.json", "scripts/parsers/lammps_job.py"]
+issues: [475, 1177, 1481]
+---
+**Decision: one LAMMPS pack; no extension packs.** A reactive, metal or
+machine-learned potential is a theory of the same code: one generator, job step,
+log parser and dialog pair. An extension pack would have to patch those files,
+or need a hook in each, plus a rule for which versions fit together, for a pack
+of a few hundred lines. The large, separately licensed part is the data, so
+the data is what stays outside.
+
+**Data files are referred to, not shipped.** Two sources only:
+- *LAMMPS's own*: `parsers/lammps_potentials.json` lists each file with its
+  elements, use, source (the paper), licence, origin and LAMMPS package. The
+  dialog offers the list and the generator checks the elements from it, so both
+  work on a machine without LAMMPS. The deck names the file; `lammps_job.py`
+  finds it on the compute host (`LAMMPS_POTENTIALS`, `../share/lammps/potentials`
+  beside `lmp`, `/usr/share`, `/usr/local/share`) and copies it to the run directory.
+- *The user's file*: read and checked on the user's machine and put into the
+  deck between `# ecce-file begin NAME` and `# ecce-file end`. Nothing has to be
+  copied to the host by hand, and the calculation keeps what it was run with.
+  A machine-learned model of many MB does not fit this; it needs a staged file.
+
+**Manifest.** Done: `potentials <file>` in `pack.txt` names that list;
+`build_pack.py` puts it into `manifest.json` as `potentials` and refuses an entry
+without file, elements, source, licence, origin or package. `ecce-pack` ignores
+keys it does not know, so older ones still install the pack.
+
+Not done, because nothing needs it yet:
+- `examples <folder>`: example calculations; for the first pack that has one.
+- `requires <pack> <version>`: only if a second code needs LAMMPS's files.
+  `ecce-pack install` would then refuse with 7 and name the missing pack.
+
+**A LAMMPS package** (REAXFF, MANYBODY, MEAM) belongs to the program on the
+compute host, not to the pack, so installing cannot check it. LAMMPS stops at the
+style with "is part of the X package which is not enabled"; the job step takes X
+from that line and adds what to do. This works for every package without a list.
+Debian's `lmp` (4 Feb 2025) has MANYBODY and MEAM but not REAXFF.
+
+**When to look at this again**: a potential that needs a program of its own
+(MACE through ML-IAP needs Python and PyTorch), or a theory kept by somebody
+else on another schedule. Then an extension pack with `extends LAMMPS`.

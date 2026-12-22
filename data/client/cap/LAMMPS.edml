@@ -31,6 +31,10 @@
     <runtype>Molecular Dynamics</runtype>
     <runtype>Geometry</runtype>
   </Theory>
+  <Theory category="FF" name="ReaxFF" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
   <Theory category="FF" name="KremerGrest" needsBasis="false">
     <runtype>Molecular Dynamics</runtype>
   </Theory>
@@ -54,6 +58,12 @@
     <item key="ES.Theory.LAMMPS.MinffAngle" label="O-M-O (kJ/mol/rad²)"></item>
   </TheorySummary>
   <TheorySummary>
+    <item key="ES.Theory.LAMMPS.Potential" label="Reactive Force Field"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.PotentialFile" label="Force Field File"></item>
+  </TheorySummary>
+  <TheorySummary>
     <item key="ES.Theory.LAMMPS.Chains" label="Chains"></item>
   </TheorySummary>
   <TheorySummary>
@@ -73,6 +83,9 @@
   </RuntypeSummary>
   <RuntypeSummary>
     <item key="ES.Runtype.LAMMPS.TimeStep" label="Time Step (fs)"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.ReactiveTimeStep" label="Time Step (fs)"></item>
   </RuntypeSummary>
   <RuntypeSummary>
     <item key="ES.Runtype.LAMMPS.Steps" label="MD Steps"></item>

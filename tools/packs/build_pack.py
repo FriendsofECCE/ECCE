@@ -49,7 +49,7 @@ def read_spec(path):
             spec[key] = values
         elif key == 'pack_only':
             spec[key] = values == ['yes']
-        elif key in ('pack', 'version', 'min_ecce'):
+        elif key in ('pack', 'version', 'min_ecce', 'potentials'):
             spec[key] = values[0]
         else:
             raise ValueError('%s: unknown key %s' % (path, key))
@@ -199,8 +199,23 @@ def manifest(spec, files, **override):
     obj = {'format': 1, 'name': spec['pack'], 'version': spec['version'],
            'min_ecce': spec['min_ecce'], 'codes': spec['codes'],
            'files': [{'path': p, 'sha256': sha256(d)} for p, d in sorted(files.items())]}
+    if 'potentials' in spec:
+        obj['potentials'] = potentials(spec, files)
     obj.update(override)
     return obj
+
+
+POTENTIAL_KEYS = ('file', 'elements', 'source', 'licence', 'origin', 'package')
+
+
+def potentials(spec, files):
+    """The data files the pack uses and does not carry, from its own list."""
+    entries = json.loads(files['parsers/' + spec['potentials']].decode('utf-8'))
+    for entry in entries:
+        lost = [k for k in POTENTIAL_KEYS if not entry.get(k)]
+        if lost:
+            raise RuntimeError('%s: potential %s has no %s' % (spec['pack'], entry.get('file'), ', '.join(lost)))
+    return [{k: e[k] for k in POTENTIAL_KEYS} for e in entries]
 
 
 def write_zip(path, members, modes, manifest_obj=None, raw_manifest=None):

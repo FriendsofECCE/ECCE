@@ -433,6 +433,8 @@ Energy		Potential Energy Vector			PECPVEC		Energy		PropTSVector<Geometry Step>
 Energy		Electron Kinetic Vector			EKCPVEC		Energy		PropTSVector<Geometry Step>
 Energy		Ion Kinetic Vector			IKCPVEC		Energy		PropTSVector<Geometry Step>
 Energy		TimeStep Vector				TIMECPVEC	Time		PropTSVector<Geometry Step>
+# Molecules counted against time in a reactive run (#1177); the row label is ps.
+Process		Molecules Present			SPECIESTAB	NA		PropTable<Time,Species>
 # A structure in reduced units: NA, never Angstrom (#1202).
 Geometry	GeometryTrace (reduced units)		BEADTRACE	NA		PropTSVecTable<Geometry Step,Atom,Coordinate>
 Geometry	GeometryTrace				TGRADCPVEC	Length		PropTSVecTable<Geometry Step,Atom,Coordinate>

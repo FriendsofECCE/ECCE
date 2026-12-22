@@ -19,6 +19,15 @@ Skip=0
 Lines=1
 [END]
 
+# The time step, kept for the species file in the same way.
+[LAMMPSTIMESTEP]
+Script=lammps.timestep
+Begin=^timestep\s+[\d.eE+-]+\s*$
+Frequency=first
+Skip=0
+Lines=1
+[END]
+
 # One row of the thermo table ai.lammps asks for: step, time, temperature,
 # potential, kinetic and total energy, pressure, volume, density and the six
 # numbers of the box.  A melt in reduced units goes to the LJ... keys.  A run prints fifteen numbers on a line nowhere else.
@@ -53,6 +62,13 @@ Lines=1
 Script=lammps.geomtrace
 File=ecce-parse-traj.txt
 Begin=ecce-parse-traj.txt
+[END]
+
+# The molecules of a reactive run against time.
+[SPECIESTAB]
+Script=lammps.species
+File=lammps.species
+Begin=lammps.species
 [END]
 
 # The Progress box.  The stage is the echoed command's: "md" counts the steps

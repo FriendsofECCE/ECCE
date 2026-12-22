@@ -111,6 +111,43 @@ class LammpsTheoryPanel(EccePanel):
             self.AddButtons()
             return
 
+        if EcceGlobals.Theory == "ReaxFF":
+            reaxSizer = EcceBoxSizer(self, label="Reactive Force Field (ReaxFF)", cols=1)
+            # The labels of parsers/lammps_potentials.json (tests/lammps/reaxff_test.py).
+            self.potential = EcceComboBox(self,
+                                     choices=["choose one",
+                                              "ffield.reax.cho: C H O (C/H/O combustion)",
+                                              "ffield.reax.AB: H O N B (ammonia borane)",
+                                              "ffield.reax.AuO: H O Au (gold and water)",
+                                              "ffield.reax.FC: C H O N S F Pt Cl Ni (fluorographene)",
+                                              "ffield.reax.Fe_O_C_H: C H O Fe (iron oxides, water)",
+                                              "ffield.reax.V_O_C_H: C H O V (vanadium oxide catalysts)",
+                                              "ffield.reax.ZnOH: H O Zn (zinc oxide and water)",
+                                              "ffield.reax.budzien: C H O N (PETN)",
+                                              "ffield.reax.lg: C H O N (nitramines, with dispersion)",
+                                              "ffield.reax.mattsson: C H O N S (hydrocarbon polymers)",
+                                              "ffield.reax.rdx: C H O N (nitramines)",
+                                              "my own file"],
+                                          name="ES.Theory.LAMMPS.Potential",
+                                          default=0,
+                                          label="Force field:",
+                                          export=1)
+            reaxSizer.AddWidget(self.potential)
+            self.potentialFile = EcceTextInput(self,
+                                               size=(260, -1),
+                                               name="ES.Theory.LAMMPS.PotentialFile",
+                                               default="",
+                                               label="My own file:",
+                                               export=1)
+            reaxSizer.AddWidget(self.potentialFile)
+            reaxSizer.AddWidget(wx.StaticText(self,
+                label="Bonds and charges follow from the distances at every step. Use a force field"))
+            reaxSizer.AddWidget(wx.StaticText(self,
+                label="only for the kind of chemistry it was made for, given in parentheses."))
+            self.panelSizer.Add(reaxSizer)
+            self.AddButtons()
+            return
+
         cutSizer = EcceBoxSizer(self, label="Range", cols=1)
         self.cutoff = EcceFloatInput(self,
                                      unit="A",
@@ -152,7 +189,8 @@ class LammpsTheoryPanel(EccePanel):
         self.AddButtons()
 
     def CheckDependency(self):
-        pass
+        if EcceGlobals.Theory == "ReaxFF":
+            self.potentialFile.Enable(self.potential.GetValue() == "my own file")
 
 
 frame = LammpsTheoryFrame(None,
