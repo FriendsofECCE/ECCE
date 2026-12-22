@@ -2360,6 +2360,17 @@ such a key and panel as data (`properties/` in the pack, no C++; see
 `docs/claude/codereg/code-pack-manifest-format-475.md`). `lmp` needs the REAXFF package, which
 Debian's lacks. Test: `lammps_reaxff`.
 
+Theories `EAM`, `MEAM`, `Tersoff` and `StillingerWeber` (#1481) take
+`ES.Theory.LAMMPS.Potential` in the same way (`Cu_mishin1.eam.alloy`, `*_u3.eam`,
+`SiC.meam`, `Si.tersoff`, `Si.sw`), or `my own file` with `PotentialFile`; MEAM then
+also needs `ES.Theory.LAMMPS.MeamParameterFile` for more than one element. The units
+are the file's (`metal`); `Units` and `Cutoff` are not used, `TimeStep` is (fs).
+Without a potential `ai.lammps` stops and names those that cover the structure.
+`tools/packs/lammps_potentials.py` compares the list and the dialogs' choices with a
+LAMMPS folder of potentials; `--write` updates them. Example:
+`packs/LAMMPS/examples/copper-expansion/make_example.py`. Tests: `lammps_metals`,
+`lammps_example`.
+
 The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
 end of the contents, while the pack is installed).
 

@@ -41,6 +41,8 @@ field does not know, ECCE says which type is missing and writes no input.
   [below](#a-bead-spring-polymer-melt).
 
 - **ReaxFF**: a reactive force field; see [below](#reactions-with-a-reactive-force-field).
+- **EAM**, **MEAM**, **Tersoff** and **StillingerWeber**: potentials for metals
+  and semiconductors; see [below](#metals-and-semiconductors).
 
 All values in the dialogs are in the units their labels give. **Unit style** only
 chooses the units of the LAMMPS input: *real* (kcal/mol, fs, atm) or *metal*
@@ -135,6 +137,41 @@ Dynamics also writes the molecules present, every so many steps as the
 trajectory frames, to `lammps.species` in the run directory. The property panel
 **Molecules Against Time** plots them: a curve for each kind of molecule. In the Viewer the
 bonds stay as they were drawn, although the molecules change.
+
+## Metals and semiconductors
+
+In these potentials the energy of a bond depends on the atoms around it, which a
+sum over pairs cannot give. Use **EAM** for metals and alloys, **MEAM** for metals
+and also silicon, **Tersoff** and **StillingerWeber** for silicon, carbon and
+compounds such as SiC, GaN and CdTe.
+
+1. In **Theory Details**, choose a **Potential**. Each line gives the file, its
+   elements and the paper. The files come with LAMMPS.
+2. The potential must have every element of the structure. If it does not, or if
+   you choose none, ECCE writes no input and names those that do.
+3. Choose the run type. A time step of 1 to 2 fs suits metals; use 0.5 fs with
+   hydrogen. The cutoff and the units come with the potential.
+
+To find the lattice constant, choose **Geometry** with **Relax the cell**. Compare
+it with the paper before you use a potential for anything else: LAMMPS gives
+these files as examples and does not guarantee them. `Al_zhou.eam.alloy`, for
+instance, gives 4.08 A for aluminium; the measured value is 4.05 A.
+
+`*_u3.eam` is a set for Ag, Au, Cu, Ni, Pd, Pt and their alloys. `library.meam`
+describes one element at a time.
+
+**My own file** takes a file from your computer and stores it in the input: for
+EAM the forms funcfl, setfl (`eam/alloy`) and Finnis-Sinclair (`eam/fs`), which
+ECCE tells apart. MEAM takes two files, a library and its parameter file. The
+library must have one entry for each element, in the order the parameter file
+counts them.
+
+**Heating a crystal.** A perfect periodic crystal has no surface where melting can
+start, so it stays solid well above its melting point. The temperature at which
+it falls apart in a run is not the melting point.
+
+The example *Thermal expansion of copper* (`packs/LAMMPS/examples/copper-expansion`
+in the source) runs 500 atoms at four temperatures in about two minutes.
 
 ## A bead-spring polymer melt
 
