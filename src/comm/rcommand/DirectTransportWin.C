@@ -498,6 +498,32 @@ bool shellSpawn(const DirectTransport& t, const std::wstring& shell,
   return true;
 }
 
+// Starts the process on the pipes of a stream; without mergeErr its stderr
+// goes to NUL.
+bool startStream(Spawn& sp, bool mergeErr, DirectTransport::Stream& s,
+                 std::string& error)
+{
+  HANDLE inP = 0, inC = 0, outP = 0, outC = 0;
+  if (!makePipe(true, inP, inC)) { error = lastError("pipe"); return false; }
+  if (!makePipe(false, outP, outC)) {
+    error = lastError("pipe");
+    closeH(inP); closeH(inC);
+    return false;
+  }
+  HANDLE nul = mergeErr ? 0 : openNul(true);
+  sp.in = inC; sp.out = outC; sp.err = mergeErr ? outC : nul;
+  PROCESS_INFORMATION pi;
+  memset(&pi, 0, sizeof pi);
+  bool ok = startProc(sp, pi, error);
+  closeH(inC); closeH(outC); closeH(nul);
+  if (!ok) { closeH(inP); closeH(outP); return false; }
+  CloseHandle(pi.hProcess);
+  s.pid = (long)pi.dwProcessId;
+  s.wfd = _open_osfhandle((intptr_t)inP, _O_WRONLY | _O_BINARY | _O_NOINHERIT);
+  s.rfd = _open_osfhandle((intptr_t)outP, _O_RDONLY | _O_BINARY | _O_NOINHERIT);
+  return true;
+}
+
 }  // namespace
 
 bool DirectTransport::killTree(long pid, unsigned exitCode)
@@ -677,24 +703,24 @@ bool DirectTransport::openStream(const std::string& script, Stream& s,
     error = tr.err;
     return false;
   }
-  HANDLE inP = 0, inC = 0, outP = 0, outC = 0;
-  if (!makePipe(true, inP, inC)) { error = lastError("pipe"); return false; }
-  if (!makePipe(false, outP, outC)) {
-    error = lastError("pipe");
-    closeH(inP); closeH(inC);
-    return false;
-  }
-  sp.in = inC; sp.out = outC; sp.err = outC;
-  PROCESS_INFORMATION pi;
-  memset(&pi, 0, sizeof pi);
-  bool ok = startProc(sp, pi, error);
-  closeH(inC); closeH(outC);
-  if (!ok) { closeH(inP); closeH(outP); return false; }
-  CloseHandle(pi.hProcess);
-  s.pid = (long)pi.dwProcessId;
-  s.wfd = _open_osfhandle((intptr_t)inP, _O_WRONLY | _O_BINARY | _O_NOINHERIT);
-  s.rfd = _open_osfhandle((intptr_t)outP, _O_RDONLY | _O_BINARY | _O_NOINHERIT);
-  return true;
+  return startStream(sp, true, s, error);
+}
+
+bool DirectTransport::openProcessStream(const std::vector<std::string>& args,
+                                        Stream& s, std::string& error)
+{
+  if (args.empty()) { error = "no command"; return false; }
+  std::wstring exe = findProgram(args[0]);
+  if (exe.empty()) { error = args[0] + ": command not found"; return false; }
+  std::map<std::string, std::string> none;
+  std::map<std::string, bool> noneUnset;
+  std::wstring env = envBlock(none, noneUnset, L"");
+  Spawn sp;
+  sp.exe = exe;
+  sp.cmd = cmdLine(args);
+  sp.env = &env;
+  sp.flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+  return startStream(sp, false, s, error);
 }
 
 bool DirectTransport::writeStream(Stream& s, const std::string& data)

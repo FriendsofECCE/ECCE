@@ -8,7 +8,11 @@
 
 // A long-running script's stream, owned by the transport that opened it.
 struct RemoteStream {
+  RemoteStream() : wfd(-1) {}
   virtual ~RemoteStream() {}
+  // Where the script's stdin is written when it is not the descriptor
+  // openStream() returns: Windows has pipes, not a socketpair (#1384).
+  int wfd;
 };
 
 // What RCommand needs from a transport to an ssh machine, so that libssh
@@ -48,7 +52,7 @@ public:
 
   // A long-running script, for a reader that needs a file descriptor.  fd is
   // one end of a socketpair: read the script's stdout and stderr from it,
-  // write what the script should get on stdin.  The script runs in dir()
+  // write what the script should get on stdin (to the stream's wfd if set).  The script runs in dir()
   // with the env set.  Reading EOF means the script or the connection ended.
   virtual RemoteStream* openStream(const std::string& script, int& fd,
                                    std::string& error) = 0;

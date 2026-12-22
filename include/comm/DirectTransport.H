@@ -50,6 +50,9 @@ public:
   int closeStream(Stream& s, int graceMs = 2000);
 
 #ifdef _WIN32
+  // argv with no shell on a stream's pipes; its stderr is dropped.
+  static bool openProcessStream(const std::vector<std::string>& argv,
+                                Stream& s, std::string& error);
   // Ends the process and everything it started (found through the parent
   // links), the cancel path for a pid returned by spawnDetached().  Windows
   // has no process-group signal.  True if anything was terminated.

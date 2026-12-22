@@ -535,9 +535,15 @@ bool OpenSshTransport::ownsControl() const
 
 bool OpenSshTransport::legacyOwnsControl() const
 {
+#ifdef _WIN32
+  // Win32-OpenSSH has no control sockets: with ControlMaster every command
+  // fails ("getsockname failed: Not a socket", #1384).
+  return false;
+#else
   return p_jumpHost.empty() &&
          configProxiesConnection(p_host, p_user, p_configFile) &&
          !configSharesConnection(p_host, p_user, p_configFile);
+#endif
 }
 
 // The user's own sharing wins over ours.
@@ -1293,19 +1299,30 @@ RemoteStream* OpenSshTransport::openStream(const std::string& script, int& fd,
   // reader sees the script's output or EOF and nothing else.
   std::string header = oneLine("exec 2>&1\n" + envp + withDir(script));
 
+#ifdef _WIN32
+  // No socketpair() here: ssh.exe runs on two pipes, one each way (#1384).
+  DirectTransport::Stream st;
+  if (!DirectTransport::openProcessStream(sshArgs(kDataExec), st, error))
+    return 0;
+  DirectTransport d;
+  if (!d.writeStream(st, header)) {
+    d.closeStream(st, 0);
+    error = "cannot start command on " + p_host;
+    return 0;
+  }
+  OpenSshStream* s = new OpenSshStream;
+  s->pid = st.pid;
+  s->appFd = fd = st.rfd;
+  s->wfd = st.wfd;
+  return s;
+#else
   // With an owned master, ssh's stderr is kept (unlinked file) for as long
   // as it takes to see whether the master refused the session.
   const bool owned = ownsFromDir();
   for (int attempt = 0;; attempt++) {
   int sp[2];
   if (socketpairCloexec(AF_UNIX, SOCK_STREAM, 0, sp) != 0) {
-#ifdef _WIN32
-    // No socketpair() here, so a monitor cannot run over ssh.exe (#1384).
-    error = "the OpenSSH client cannot carry a job monitor on Windows "
-            "(ECCE_SSH_BACKEND=libssh uses the built-in client)";
-#else
     error = strerror(errno);
-#endif
     return 0;
   }
   int devnull = -1;
@@ -1341,8 +1358,6 @@ RemoteStream* OpenSshTransport::openStream(const std::string& script, int& fd,
     else break;
   }
   bool refused = false;
-#ifndef _WIN32
-  // Never owned on Windows (ownedControlDir), which also has no pread().
   if (owned && attempt < kMaxOverflow) {
     // The master says so at once, but ssh then tries a connection of its own
     // (which may succeed or only fail later): the message is what counts.
@@ -1357,7 +1372,6 @@ RemoteStream* OpenSshTransport::openStream(const std::string& script, int& fd,
       refused = nextOverflowMaster(fake);
     }
   }
-#endif
   close(devnull);
   if (refused || done < header.size()) {
     DirectTransport::Stream st;
@@ -1375,6 +1389,7 @@ RemoteStream* OpenSshTransport::openStream(const std::string& script, int& fd,
   fd = sp[0];
   return s;
   }
+#endif
 }
 
 // ssh has no way to signal a remote command without a tty; ending the client
@@ -1382,7 +1397,13 @@ RemoteStream* OpenSshTransport::openStream(const std::string& script, int& fd,
 void OpenSshTransport::interruptStream(RemoteStream* rs)
 {
   OpenSshStream* s = static_cast<OpenSshStream*>(rs);
-  if (s && s->pid > 0) kill(-(pid_t)s->pid, SIGINT);
+  if (!s || s->pid <= 0) return;
+#ifdef _WIN32
+  // The tree: with ProxyJump, ssh.exe runs a second ssh.exe for the jump.
+  DirectTransport::killTree(s->pid, 130);
+#else
+  kill(-(pid_t)s->pid, SIGINT);
+#endif
 }
 
 void OpenSshTransport::closeStream(RemoteStream* rs, int graceMs)
@@ -1392,6 +1413,7 @@ void OpenSshTransport::closeStream(RemoteStream* rs, int graceMs)
   DirectTransport::Stream st;
   st.pid = s->pid;
   st.rfd = s->appFd;   // closing it is the EOF the monitor waits for
+  st.wfd = s->wfd;
   DirectTransport d;
   d.closeStream(st, graceMs);
   delete s;

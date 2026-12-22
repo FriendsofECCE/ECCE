@@ -805,7 +805,8 @@ static bool sendAll(int fd, const string& data)
   size_t done = 0;
   while (done < data.size()) {
 #ifdef _WIN32
-    ssize_t w = send(fd, data.data() + done, (int)(data.size() - done), 0);
+    // Every stream is on a pipe there, which Winsock's send() refuses.
+    ssize_t w = _write(fd, data.data() + done, (unsigned)(data.size() - done));
 #else
     ssize_t w = send(fd, data.data() + done, data.size() - done, MSG_NOSIGNAL);
 #endif
@@ -1528,7 +1529,8 @@ bool RCommand::startStream(const string& command, bool onThisLogin)
       p_errMessage = "Could not start " + command + ": " + error;
       return false;
     }
-    p_stream.rfd = p_stream.wfd = fd;
+    p_stream.rfd = fd;
+    p_stream.wfd = p_sshStream->wfd >= 0 ? p_sshStream->wfd : fd;
     if (getenv("ECCE_RCOM_LOGMODE"))
       cout << "ssh stream (" << command << ") in (" << p_transport->dir()
            << ") " << (onThisLogin ? "on this connection's login"
