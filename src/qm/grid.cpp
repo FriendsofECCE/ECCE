@@ -46,7 +46,87 @@ double becke_s(double nu) {
   return 0.5 * (1.0 - nu);
 }
 
+// d ln(becke_s)/d nu
+double becke_dlns(double nu) {
+  double dp = 1.0;
+  for (int i = 0; i < 3; ++i) { dp *= 1.5 * (1.0 - nu * nu); nu = 1.5 * nu - 0.5 * nu * nu * nu; }
+  return nu < 1.0 ? -dp / (1.0 - nu) : 0.0;
+}
+
 }  // namespace
+
+BeckePartition::BeckePartition(const Molecule& mol)
+    : mol_(mol), na_(static_cast<int>(mol.atoms.size())), aij_(na_ * na_, 0.0), rij_(na_ * na_, 0.0), d_(na_), P_(na_),
+      u_(3 * na_), dB_(3 * na_) {
+  for (int i = 0; i < na_; ++i)
+    for (int j = 0; j < na_; ++j) {
+      double dx = mol_.atoms[i].x[0] - mol_.atoms[j].x[0], dy = mol_.atoms[i].x[1] - mol_.atoms[j].x[1],
+             dz = mol_.atoms[i].x[2] - mol_.atoms[j].x[2];
+      rij_[i * na_ + j] = std::sqrt(dx * dx + dy * dy + dz * dz);
+      if (i != j) {
+        double chi = bragg(mol_.atoms[i].basis_Z()) / bragg(mol_.atoms[j].basis_Z());
+        double u = (chi - 1) / (chi + 1), a = u / (u * u - 1);
+        aij_[i * na_ + j] = std::max(-0.5, std::min(0.5, a));
+      }
+    }
+}
+
+void BeckePartition::cells(const double* p) {
+  for (int k = 0; k < na_; ++k) {
+    double dx = p[0] - mol_.atoms[k].x[0], dy = p[1] - mol_.atoms[k].x[1], dz = p[2] - mol_.atoms[k].x[2];
+    d_[k] = std::sqrt(dx * dx + dy * dy + dz * dz);
+  }
+  sum_ = 0;
+  for (int i = 0; i < na_; ++i) {
+    double pr = 1;
+    for (int j = 0; j < na_ && pr > 1e-30; ++j) {
+      if (i == j) continue;
+      double mu = (d_[i] - d_[j]) / rij_[i * na_ + j];
+      pr *= becke_s(mu + aij_[i * na_ + j] * (1 - mu * mu));
+    }
+    P_[i] = pr;
+    sum_ += pr;
+  }
+}
+
+double BeckePartition::share(int A, const double* p) {
+  if (na_ == 1) return 1.0;
+  cells(p);
+  return sum_ > 0 ? P_[A] / sum_ : 0.0;
+}
+
+// d ln(P_A/sum) = sum_i c_i d ln P_i with c_i = delta_iA - P_i/sum.  The
+// derivatives are taken with the point fixed; that of A, which carries the
+// point along, follows from translation.
+void BeckePartition::add_log_gradient(int A, const double* p, double f, double* g) {
+  if (na_ == 1) return;
+  cells(p);
+  if (!(P_[A] > 0)) return;
+  for (int k = 0; k < na_; ++k)
+    for (int c = 0; c < 3; ++c) u_[3 * k + c] = d_[k] > 0 ? (p[c] - mol_.atoms[k].x[c]) / d_[k] : 0.0;
+  std::fill(dB_.begin(), dB_.end(), 0.0);
+  double others = 0;  // 1 - P_A/sum without the cancellation
+  for (int i = 0; i < na_; ++i) if (i != A) others += P_[i] / sum_;
+  for (int i = 0; i < na_; ++i) {
+    const double ci = i == A ? others : -P_[i] / sum_;
+    if (std::fabs(ci) < 1e-20) continue;
+    for (int j = 0; j < na_; ++j) {
+      if (j == i) continue;
+      const double R = rij_[i * na_ + j], a = aij_[i * na_ + j], mu = (d_[i] - d_[j]) / R;
+      const double t = ci * becke_dlns(mu + a * (1 - mu * mu)) * (1 - 2 * a * mu) / R;
+      if (t == 0) continue;
+      for (int c = 0; c < 3; ++c) {
+        const double e = mu * (mol_.atoms[i].x[c] - mol_.atoms[j].x[c]) / R;
+        dB_[3 * i + c] -= t * (u_[3 * i + c] + e);
+        dB_[3 * j + c] += t * (u_[3 * j + c] + e);
+      }
+    }
+  }
+  for (int B = 0; B < na_; ++B) {
+    if (B == A) continue;
+    for (int c = 0; c < 3; ++c) { g[3 * B + c] += f * dB_[3 * B + c]; g[3 * A + c] -= f * dB_[3 * B + c]; }
+  }
+}
 
 Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
   Timed tm("grid construction");
@@ -73,26 +153,12 @@ Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
     return leb;
   };
 
-  // Becke size-adjustment parameters a_ij.
-  std::vector<double> aij(na * na, 0.0), rij(na * na, 0.0);
-  for (int i = 0; i < na; ++i)
-    for (int j = 0; j < na; ++j) {
-      double dx = mol.atoms[i].x[0] - mol.atoms[j].x[0], dy = mol.atoms[i].x[1] - mol.atoms[j].x[1],
-             dz = mol.atoms[i].x[2] - mol.atoms[j].x[2];
-      rij[i * na + j] = std::sqrt(dx * dx + dy * dy + dz * dz);
-      if (i != j) {
-        double chi = bragg(mol.atoms[i].basis_Z()) / bragg(mol.atoms[j].basis_Z());
-        double u = (chi - 1) / (chi + 1), a = u / (u * u - 1);
-        aij[i * na + j] = std::max(-0.5, std::min(0.5, a));
-      }
-    }
-
   // One radial shell of one atom per task, joined in order: the grid does not
   // depend on the number of threads.
   std::vector<Grid> part(static_cast<size_t>(na) * nrad);
 #pragma omp parallel
   {
-    std::vector<double> P(na), d(na);
+    BeckePartition becke(mol);
 #pragma omp for schedule(dynamic, 4)
     for (int task = 0; task < na * nrad; ++task) {
       const int A = task / nrad, ir = task % nrad + 1;
@@ -107,32 +173,12 @@ Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
       const LebEntry* la = leb_for(r, rbragg);
       for (int ia = 0; ia < la->npts; ++ia) {
         const double* p = la->data[ia];
-        const double px = mol.atoms[A].x[0] + r * p[0], py = mol.atoms[A].x[1] + r * p[1],
-                     pz = mol.atoms[A].x[2] + r * p[2];
-        double wp = 1.0;
-        if (na > 1) {
-          for (int k = 0; k < na; ++k) {
-            double dx = px - mol.atoms[k].x[0], dy = py - mol.atoms[k].x[1], dz = pz - mol.atoms[k].x[2];
-            d[k] = std::sqrt(dx * dx + dy * dy + dz * dz);
-          }
-          double sum = 0;
-          for (int i = 0; i < na; ++i) {
-            double pr = 1;
-            for (int j = 0; j < na && pr > 1e-30; ++j) {
-              if (i == j) continue;
-              double mu = (d[i] - d[j]) / rij[i * na + j];
-              pr *= becke_s(mu + aij[i * na + j] * (1 - mu * mu));
-            }
-            P[i] = pr;
-            sum += pr;
-          }
-          wp = sum > 0 ? P[A] / sum : 0.0;
-        }
-        const double w = 4 * kPi * wr * p[3] * wp;
+        const double q[3] = {mol.atoms[A].x[0] + r * p[0], mol.atoms[A].x[1] + r * p[1], mol.atoms[A].x[2] + r * p[2]};
+        const double w = 4 * kPi * wr * p[3] * becke.share(A, q);
         // One in twelve points has no weight to speak of (another atom's core,
         // the far tail); together they add less than 1e-11 to any integral.
         if (std::fabs(w) < 1e-15) continue;  // some Lebedev rules have negative weights
-        g.x.push_back(px); g.y.push_back(py); g.z.push_back(pz); g.w.push_back(w);
+        g.x.push_back(q[0]); g.y.push_back(q[1]); g.z.push_back(q[2]); g.w.push_back(w); g.atom.push_back(A);
       }
     }
   }
@@ -142,6 +188,7 @@ Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
     g.y.insert(g.y.end(), q.y.begin(), q.y.end());
     g.z.insert(g.z.end(), q.z.begin(), q.z.end());
     g.w.insert(g.w.end(), q.w.begin(), q.w.end());
+    g.atom.insert(g.atom.end(), q.atom.begin(), q.atom.end());
   }
   return g;
 }

@@ -5,13 +5,15 @@ that no component is zero.
 
     gradient_test.py ECCE_QM_EXE [--quick] [--grid NRAD NANG] [--filter REGEX]
 
-HF must agree to 1e-6 hartree/bohr.  The DFT gradient leaves out the
-derivative of the grid weights, so it agrees to about 1e-5 on the default
-grid and better on a finer one; the tolerance here is 5e-5 (--grid changes the
-grid of both the gradient and the energies).
+HF must agree to 1e-6 and DFT to 1e-7 hartree/bohr, and the gradient must sum to
+zero over the atoms.  The grid's points and weights move with the atoms and
+the DFT gradient follows them, so this holds on a small grid as on a fine one
+(--grid changes the grid of both the gradient and the energies); the cases on
+50 x 194 are there because an error in the grid terms is 100 times larger on it.
+The gradient must not depend on the number of threads.
 
 Cases named "<mol>_<method>_solv" run with the CPCM solvent water (epsilon
-80.151); the gradient must also sum to zero over the atoms.
+80.151).
 """
 import math, os, re, subprocess, sys, tempfile
 
@@ -20,7 +22,8 @@ sys.path.insert(0, HERE)
 from molecules import MOLECULES
 
 STEP = 1e-4
-TOL_HF, TOL_DFT = 1e-6, 5e-5
+TOL_HF, TOL_DFT, TOL_NET, TOL_THREADS = 1e-6, 1e-7, 1e-8, 1e-9
+SMALL = (50, 194)
 
 def pushed(name):
     """Geometry in bohr, every atom moved by a fixed pseudo-random amount."""
@@ -44,10 +47,11 @@ def write_input(path, charge, mult, atoms, method, basis, runtype, grid, solv=Fa
             f.write("%s %.12f %.12f %.12f\n" % a)
         f.write("end\n")
 
-def run(exe, work, tag, *args):
+def run(exe, work, tag, *args, threads=None):
     inp = os.path.join(work, tag + ".qm")
     write_input(inp, *args)
-    p = subprocess.run([exe, inp], capture_output=True, text=True)
+    env = dict(os.environ, OMP_NUM_THREADS=str(threads)) if threads else None
+    p = subprocess.run([exe, inp], capture_output=True, text=True, env=env)
     if p.returncode != 0:
         raise RuntimeError("%s failed: %s" % (tag, p.stderr[-300:]))
     return p.stdout
@@ -82,7 +86,17 @@ SOLV = [("h2o", "hf"), ("nh4", "hf"), ("ch3oh", "hf"), ("h2o", "b3lyp"), ("nh3+"
 CASES += [(m, meth, True) for m, meth in SOLV]
 # LiF: a short ionic bond to an atom with a large Bragg radius (#568).
 CASES += [("lif", "b3lyp")]
-QUICK = [("h2o", "hf"), ("h2o", "b3lyp"), ("lif", "b3lyp"), ("o2", "rohf"), ("o2", "ub3lyp"), ("h2o", "hf", True), ("nh3+", "uhf", True)]
+GRID = [("lif", "svwn", False, SMALL), ("lif", "pbe", False, SMALL), ("h2o", "b3lyp", False, SMALL),
+        ("ch3oh", "b3lyp", False, SMALL), ("o2", "upbe", False, SMALL), ("nh3+", "ub3lyp", False, SMALL),
+        ("nh3+", "rob3lyp", False, SMALL)]
+CASES += GRID
+QUICK = [("h2o", "hf"), ("h2o", "b3lyp"), ("lif", "b3lyp"), ("o2", "rohf"), ("o2", "ub3lyp"), ("h2o", "hf", True), ("nh3+", "uhf", True),
+         ("lif", "pbe", False, SMALL), ("nh3+", "rob3lyp", False, SMALL)]
+
+def threads_agree(exe, work, name, method, grid):
+    charge, mult, atoms = pushed(name)
+    g = [gradient(run(exe, work, "t", charge, mult, atoms, method, "6-31G*", "gradient", grid, threads=t)) for t in (1, 4)]
+    return max(abs(x - y) for x, y in zip(*g))
 
 def main():
     args = sys.argv[1:]
@@ -99,17 +113,22 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         for case in cases:
             name, method = case[:2]
-            solv = len(case) > 2
+            solv = len(case) > 2 and case[2]
+            g = grid or (case[3] if len(case) > 3 else None)
+            label = "%s%s" % ("solv " if solv else "", "%dx%d" % g if g else "")
             if pat and not pat.search("%s_%s%s" % (name, method, "_solv" if solv else "")):
                 continue
-            err, net = check(exe, work, name, method, grid, solv=solv)
+            err, net = check(exe, work, name, method, g, solv=solv)
             tol = TOL_HF if method.lstrip("ru").lstrip("o") == "hf" else TOL_DFT
-            # The grid breaks translation in DFT; without grid-weight
-            # derivatives LiF's net force is ~4e-5, like its FD error.
-            net_tol = 1e-8 if tol == TOL_HF else (TOL_DFT if name == "lif" else 1e-6)
-            ok = err <= tol and net <= net_tol
+            ok = err <= tol and net <= TOL_NET
             bad += not ok
-            print("%-6s %-8s %-5s max|analytic - FD| = %.2e  net force %.1e  %s" % (name, method, "solv" if solv else "", err, net, "ok" if ok else "FAIL (tol %.0e)" % tol), flush=True)
+            print("%-6s %-8s %-8s max|analytic - FD| = %.2e  net force %.1e  %s" % (name, method, label, err, net, "ok" if ok else "FAIL (tol %.0e, net %.0e)" % (tol, TOL_NET)), flush=True)
+        for name, method in (("lif", "pbe"), ("nh3+", "ub3lyp")):
+            if pat and not pat.search("%s_%s" % (name, method)):
+                continue
+            d = threads_agree(exe, work, name, method, grid)
+            bad += d > TOL_THREADS
+            print("%-6s %-8s 1 and 4 threads differ by %.1e  %s" % (name, method, d, "ok" if d <= TOL_THREADS else "FAIL"), flush=True)
     return 1 if bad else 0
 
 if __name__ == "__main__":

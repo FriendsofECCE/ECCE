@@ -135,6 +135,7 @@ XcIntegrator::XcIntegrator(const Basis& b, const FunctionalSpec& f, Grid g)
   for (size_t k = 0; k < idx.size(); ++k) {
     grid_.x.push_back(g.x[idx[k]]); grid_.y.push_back(g.y[idx[k]]);
     grid_.z.push_back(g.z[idx[k]]); grid_.w.push_back(g.w[idx[k]]);
+    grid_.atom.push_back(g.atom[idx[k]]);
   }
   for (const auto& lf : leaves) {
     Impl::Batch B;
@@ -401,6 +402,7 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
     std::vector<double> gt(3 * natm, 0.0);
     AoValues ao;
     std::vector<double> xyz(3 * blk);
+    BeckePartition becke(basis_.molecule());
 #pragma omp for schedule(dynamic)
     for (int ib = 0; ib < nblk; ++ib) {
       const Impl::Batch& B = impl_->batches[ib];
@@ -432,7 +434,7 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
       }
       std::vector<double> rho(closed ? n : 2 * n), sig(gga ? (closed ? n : 3 * n) : 0);
       std::vector<double> zk(n), vrho(rho.size()), vsig(sig.size());
-      std::vector<double> vr_acc(rho.size(), 0.0), vs_acc(sig.size(), 0.0);
+      std::vector<double> e_acc(n, 0.0), vr_acc(rho.size(), 0.0), vs_acc(sig.size(), 0.0);
       for (int g = 0; g < n; ++g) {
         if (closed) {
           rho[g] = 2 * ra[g];
@@ -453,6 +455,7 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
         const xc_func_type* p = &fp->f;
         if (p->info->family == XC_FAMILY_LDA) xc_lda_exc_vxc(p, n, rho.data(), zk.data(), vrho.data());
         else xc_gga_exc_vxc(p, n, rho.data(), sig.data(), zk.data(), vrho.data(), vsig.data());
+        for (int g = 0; g < n; ++g) e_acc[g] += zk[g];
         for (size_t k = 0; k < vr_acc.size(); ++k) vr_acc[k] += vrho[k];
         for (size_t k = 0; k < vs_acc.size(); ++k) vs_acc[k] += vsig[k];
       }
@@ -466,6 +469,10 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
               A.array() += (hess[d][e]->array() * t.array() + dphi[d]->array() * td[e].array()).colwise() * gv[e].array();
           const Vec col = A.colwise().sum();
           for (int m = 0; m < nl; ++m) gt[3 * B.aoatom[m] + d] -= 2 * factor * col(m);
+          // The points move with their atom: at a point only the distances to
+          // the basis functions count, so its own atom takes the opposite sum.
+          const Vec row = A.rowwise().sum();
+          for (int g = 0; g < n; ++g) gt[3 * grid_.atom[g0 + g] + d] += 2 * factor * row(g);
         }
       };
       Vec vra(n), vrb(n), gva[3], gvb[3];
@@ -489,6 +496,10 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
       }
       spin_term(ta, tda, vra, gva, closed ? 2.0 : 1.0);
       if (!closed) spin_term(tb, tdb, vrb, gvb, 1.0);
+      for (int g = 0; g < n; ++g) {
+        const double e = grid_.w[g0 + g] * (closed ? rho[g] : rho[2 * g] + rho[2 * g + 1]) * e_acc[g];
+        if (e != 0) becke.add_log_gradient(grid_.atom[g0 + g], &xyz[3 * g], e, gt.data());
+      }
     }
 #pragma omp critical
     for (int k = 0; k < 3 * natm; ++k) grad[k] += gt[k];

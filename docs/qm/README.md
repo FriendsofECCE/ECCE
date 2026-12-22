@@ -139,8 +139,12 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   energy-weighted density `1/2 sum_s (S^-1 F_s D_s + D_s F_s S^-1)` for the
   overlap term (also right for ROHF/ROKS), and the LDA/GGA terms of the XC
   energy on the grid. For RHF, UHF, ROHF and SVWN, PBE, B3LYP, PBE0 with
-  restricted, unrestricted and restricted-open orbitals. The derivative of the
-  grid weights is neglected.
+  restricted, unrestricted and restricted-open orbitals. The grid's points move
+  with their atom and its Becke weights change with every distance; both are in
+  the gradient (#1250), so it is the derivative of the printed energy on any
+  grid, and the net force is zero. The net torque is not: the angular grids do
+  not turn with the molecule, so the energy itself depends slightly on its
+  orientation. The analytic Hessian still holds the grid fixed.
 * Optimiser (`optimizer.cpp`): Cartesian BFGS, Lindh model Hessian
   (stretches, bends, torsions) as the start, rational function steps in the
   space with translation and rotation removed, trust radius 0.3 bohr (at most
