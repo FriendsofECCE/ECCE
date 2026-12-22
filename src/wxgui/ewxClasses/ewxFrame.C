@@ -66,9 +66,12 @@ ewxFrame::~ewxFrame()
 bool ewxFrame::Show(bool show)
 {
    setStyles(this, false);
-   if (show)
+   if (show) {
       fitToScreen();
-   
+      if (!IsShown())
+         ewxWindowUtils::keepOnDisplayOnceMapped(this);
+   }
+
    bool ret = wxFrame::Show(show);
    if (show)
       ewxWindowUtils::scheduleClipAudit(this);
