@@ -443,7 +443,7 @@ jobs:
         run: |
           export PATH="$ECCE_DEPS/bin:$PATH"
           export PKG_CONFIG_LIBDIR="$ECCE_DEPS/lib/pkgconfig"
-          cmake -G Ninja -B build-cmake -DECCE_USE_COIN=ON \
+          cmake -G Ninja -B build-cmake -DECCE_USE_COIN=ON -DECCE_QM_REQUIRE_OPENMP=ON \
             -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
             -DCMAKE_PREFIX_PATH="$ECCE_DEPS" \
             -DCMAKE_IGNORE_PREFIX_PATH="/opt/homebrew;/usr/local" \
@@ -563,7 +563,9 @@ jobs:
           hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
           q="$mnt/ECCE.app/Contents/Resources/ecce/bin/ecce-qm"
           test -x "$q"
-          python3 tests/qm/package_check.py "$q" "$mnt/ECCE.app/Contents/Resources/ecce/data/admin/basissets" --max-mb 40 | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
+          test -s "$mnt/ECCE.app/Contents/Resources/ecce/doc/licenses/libomp-LICENSE.TXT"
+          set -o pipefail  # else tee's status hides a failed check
+          python3 tests/qm/package_check.py "$q" "$mnt/ECCE.app/Contents/Resources/ecce/data/admin/basissets" --max-mb 40 --all-cores | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
           hdiutil detach "$mnt" -quiet
           exit ${rc:-0}
 

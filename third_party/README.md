@@ -40,3 +40,10 @@ Morse O-H of Pouvreau et al., J. Phys. Chem. C 2017, 121, 14757 (full citations
 and the unit conversions in `clayff.ff/forcefield.doc`). Only numbers from the
 papers are used. Installed to `data/clayff/clayff.ff`; selected with
 `minff_topology.py --forcefield clayff`; checked by `tests/clayff`.
+
+## libomp/LICENSE.TXT
+
+The licence of LLVM's OpenMP runtime 18.1.8 (Apache-2.0 with LLVM exception),
+which the macOS packages carry inside `ecce-qm`: `packaging/macos/build-deps.sh`
+builds it, nothing of it is copied here. Installed to
+`doc/licenses/libomp-LICENSE.TXT` of the macOS client.

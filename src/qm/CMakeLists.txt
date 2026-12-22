@@ -25,7 +25,34 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
 else()
   set(_qm_fc_exclude)
 endif()
-find_package(OpenMP COMPONENTS CXX)
+# Apple's compiler understands the OpenMP pragmas but ships no runtime.  Its
+# static library (packaging/macos/build-deps.sh) goes into ecce-qm itself, so
+# the app has no dylib to find, rewrite and sign, and Homebrew's, built for
+# the build machine's macOS only, is never picked up.
+if(APPLE AND NOT TARGET OpenMP::OpenMP_CXX)
+  find_library(ECCE_QM_LIBOMP NAMES libomp.a)
+  find_path(ECCE_QM_LIBOMP_INCLUDE NAMES omp.h)
+  if(ECCE_QM_LIBOMP AND ECCE_QM_LIBOMP_INCLUDE)
+    add_library(OpenMP::OpenMP_CXX INTERFACE IMPORTED)
+    set_target_properties(OpenMP::OpenMP_CXX PROPERTIES
+      INTERFACE_COMPILE_OPTIONS "SHELL:-Xpreprocessor -fopenmp"
+      INTERFACE_INCLUDE_DIRECTORIES "${ECCE_QM_LIBOMP_INCLUDE}"
+      INTERFACE_LINK_LIBRARIES "${ECCE_QM_LIBOMP}")
+    message(STATUS "ecce-qm: static OpenMP runtime ${ECCE_QM_LIBOMP}")
+    # The runtime is redistributed inside ecce-qm, so its licence goes along.
+    if(NOT ECCE_QM_STANDALONE)
+      install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/libomp/LICENSE.TXT
+              DESTINATION doc/licenses RENAME libomp-LICENSE.TXT COMPONENT client)
+    endif()
+  endif()
+endif()
+if(NOT TARGET OpenMP::OpenMP_CXX)
+  find_package(OpenMP COMPONENTS CXX)
+endif()
+option(ECCE_QM_REQUIRE_OPENMP "Stop the configuration when ecce-qm would run on one core" OFF)
+if(ECCE_QM_REQUIRE_OPENMP AND NOT TARGET OpenMP::OpenMP_CXX)
+  message(FATAL_ERROR "ecce-qm: no OpenMP, so it would run on one core (macOS: packaging/macos/build-deps.sh builds libomp.a)")
+endif()
 
 # --- Eigen (header only, MPL-2.0) ------------------------------------------
 find_package(Eigen3 3.3 CONFIG QUIET)
@@ -103,7 +130,7 @@ add_library(eccems STATIC
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
 target_link_libraries(eccems PUBLIC Eigen3::Eigen cint qm_xc)
-if(OpenMP_CXX_FOUND)
+if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccems PUBLIC OpenMP::OpenMP_CXX)
 endif()
 set_target_properties(eccems PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME ecce-qm-lib)
