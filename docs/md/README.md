@@ -1,8 +1,9 @@
-# ecce-md: the built-in molecular dynamics engine (stage 1)
+# ecce-md: the built-in molecular dynamics engine (stages 1 and 2)
 
 A small classical MD engine for teaching (#1031): a few thousand atoms on a
 laptop, no other code needed. Stage 1 (#1178) is the core: Lennard-Jones,
-Coulomb by Ewald summation, energy minimisation and NVE dynamics. ECCE does
+Coulomb by Ewald summation, energy minimisation and NVE dynamics. Stage 2
+(#1179) adds a thermostat and a barostat (NVT, NPT). ECCE does
 not offer it yet: it is not registered as a code and not installed. Research
 MD stays with GROMACS and LAMMPS.
 
@@ -28,12 +29,13 @@ kJ/mol, nm, ps, u, e, K and bar, as GROMACS. All conversion constants are in
 ## Input
 
     title liquid argon
-    runtype md              # energy (default), minimize or md (NVE)
+    runtype md              # energy (default), minimize or md
+    ensemble nvt            # nve (default), nvt or npt
     box 3.47                # nm; three numbers for a brick, none for no box
     cutoff 1.1
     timestep 0.002          # ps
     steps 10000
-    temperature 94          # draws starting velocities
+    temperature 94          # of the thermostat, and of the starting velocities
     seed 1
     trajectory argon.gro
     types                   # name, mass, charge, sigma, epsilon
@@ -69,17 +71,74 @@ top of `src/md/input.hpp`.
   temperature scaled to the value asked for. Temperature counts 3N-3 degrees
   of freedom. The structure cools as the lattice melts: a run started from a
   crystal at T ends near T/2.
+- **NVT and NPT**: next section.
 - **Minimisation**: FIRE (default) or steepest descent, until no atom feels
   more than `min_fmax`.
 - **Pressure** from the virial, also per axis; the averages at the end are over
   every step, not only the printed ones.
 - **Trajectory**: `.gro` frames with velocities, atoms folded into the box.
-- **Restart**: `write_restart` and `read_restart`, with all digits. The
-  continued run differs from an uninterrupted one by rounding only.
+- **Restart**: `write_restart` and `read_restart`, with all digits, the seed and
+  the conserved quantity. Velocities in the file are kept even if the input has
+  a `temperature` (`velocities draw` overrides that). The continued run differs
+  from an uninterrupted one by rounding only. With `restart_every n` the
+  neighbour list is rebuilt at every checkpoint, and a run continued from one,
+  with the same `restart_every` and number of threads, has the same bits as the
+  run that went on.
 
 With a given number of threads a run is reproducible to the last bit; another
 number of threads changes the rounding, which grows with time as in any
 chaotic system, so that long trajectories differ while averages agree.
+
+## Constant temperature and pressure
+
+    ensemble npt
+    temperature 120         # K
+    thermostat_tau 0.1      # ps
+    pressure 500            # bar
+    barostat_tau 1.0        # ps
+    compressibility 4.5e-5  # 1/bar, an estimate (default: water)
+    barostat_every 10       # steps
+
+**Thermostat**: stochastic velocity rescaling (Bussi, Donadio, Parrinello 2007).
+All velocities are multiplied by one factor, drawn so that the kinetic energy
+follows the canonical distribution. Chosen over a Nose-Hoover chain because it
+is right for every system, also a small or stiff one in which a chain may fail
+to explore its phase space, has one parameter and no variables of its own, and
+lets a system far from the target relax without oscillation.
+
+**Barostat**: stochastic cell rescaling (Bernetti, Bussi 2020), the same idea for
+the volume: the relaxation of Berendsen's barostat plus the noise that gives the
+right distribution of volumes. The three edges scale together. Berendsen's own is
+not offered: it suppresses the fluctuations, and this one equilibrates as fast.
+`compressibility` sets the pace, together with `barostat_tau`, not the result;
+the real relaxation time is `barostat_tau` times the true over the given value.
+Every barostat step costs a new neighbour list and one more force calculation.
+The box may not shrink below twice the cutoff; the run then stops and says so.
+A run also stops when the pressure would change the volume by more than 10% in
+one step: minimise or run NVT first.
+
+**Conserved quantity**: the total energy minus what the thermostat and the
+barostat put in. It is printed as `conserved` and would be constant with an
+infinitely short time step. In NVT it fluctuates as the total energy does in
+NVE. In NPT the finite barostat step adds a small random walk; that error is
+computed exactly, from the probabilities of the step and its reverse, not
+estimated. Use `lj_cutoff shift`: with `cut` and `tail` the energy jumps when a
+pair crosses the cutoff, which shows here too.
+
+**Pressure**: the momentum of the whole system is zero, and its kinetic part
+counts 3N-3 degrees of freedom, as in other programs. In NPT the mean of this
+pressure is the pressure asked for. The output also gives the isothermal
+compressibility from the volume fluctuation, <dV^2>/(<V> kT).
+
+**Random numbers** are made anew from seed and step number at every step, by the
+main thread: the same for any number of threads, and nothing to save.
+
+Without a box, NVT keeps the direction of the angular momentum of the cluster.
+
+Radial distribution functions and mean square displacements are not part of this
+stage. ECCE has both for GROMACS: `mdanalysis` computes the displacements from
+.trr and .xtc files, the MD Analysis panel has `gmx rdf` do the other. Neither
+reads the .gro trajectory without a GROMACS topology.
 
 The Ewald sum costs N^2 at a fixed cutoff: fine for some thousand charges, not
 for more. The box edge must be at least twice the cutoff.
@@ -93,14 +152,16 @@ for more. The box edge must be at least twice the cutoff.
 | `forces` | `ForceTerm`, `ForceField` (sum of terms), Lennard-Jones and real-space Ewald, pressure |
 | `ewald` | reciprocal part, direct sum, table of erf(alpha r)/r |
 | `integrate` | `Integrator`, `VelocityVerlet`, minimisers |
+| `ensemble` | `EnsembleVerlet`: thermostat, barostat, random numbers |
 | `input`, `output`, `main` | keywords, restart, tables, trajectory |
 
 Later stages: bonds and angles are further `ForceTerm`s, whose pairs also need
 to be excluded from the neighbour list (and `-erf(alpha r)/r` added, from the
-same table); a thermostat is another `Integrator`; constraints act inside the
-Verlet step and add to the virial and to `removed_dof`. A barostat may change
-`System::box` at any time: the neighbour list and the k vectors follow, the
-atoms have to be scaled with it and the cutoff checked again.
+same table). Constraints act inside the Verlet step and add to the virial and to
+`removed_dof`; the thermostat then needs no change, since one common factor keeps
+them. The barostat scales every atom, which would stretch a rigid molecule: with
+constraints it has to scale the centres of the molecules (positions and
+velocities) and use the molecular pressure.
 
 ## Checks
 

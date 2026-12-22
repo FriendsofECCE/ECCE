@@ -48,12 +48,16 @@ class ForceField {
   ForceField(const System& s, const ForceOptions& opt);
   // May fold atoms into the box (neighbour list rebuild).
   const ForceResult& compute(System& s);
+  // The same from a new neighbour list: the sums then run in the order they
+  // have in a run started from these positions, which gives the same bits.
+  const ForceResult& compute_afresh(System& s) { list_.invalidate(); return compute(s); }
   const ForceResult& last() const { return r_; }
   const NeighborList& neighbors() const { return list_; }
   const ForceOptions& options() const { return opt_; }
   void add_term(std::unique_ptr<ForceTerm> t) { terms_.push_back(std::move(t)); }
 
  private:
+  void check_box(const System& s) const;
   ForceOptions opt_;
   NeighborList list_;
   std::vector<std::unique_ptr<ForceTerm>> terms_;

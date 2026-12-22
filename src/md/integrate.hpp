@@ -10,10 +10,12 @@ class Integrator {
   virtual ~Integrator() = default;
   // One step; on entry and on return ff.last() belongs to s.
   virtual void step(System& s, ForceField& ff) = 0;
+  // Energy taken in so far from a heat bath or a piston, kJ/mol: the total
+  // energy minus this is the conserved quantity.
+  virtual double exchanged() const { return 0; }
 };
 
-// Velocity Verlet, NVE.  A thermostat goes around step() or into a sibling
-// class; constraints act after drift() and after the second kick().
+// Velocity Verlet, NVE.  Thermostat and barostat: ensemble.hpp.  Constraints act after drift() and after the second kick().
 class VelocityVerlet : public Integrator {
  public:
   explicit VelocityVerlet(double dt) : dt_(dt) {}

@@ -17,7 +17,7 @@ static void put(std::ostream& os, const char* fmt, ...) {
   os << b;
 }
 
-Thermo measure(const System& s, const ForceResult& r, long step, double time) {
+Thermo measure(const System& s, const ForceResult& r, long step, double time, double exchanged) {
   Thermo t;
   t.step = step;
   t.time = time;
@@ -28,13 +28,20 @@ Thermo measure(const System& s, const ForceResult& r, long step, double time) {
   t.potential = r.e.total();
   t.total = t.potential + t.kinetic;
   t.pressure = pressure(s, r);
+  t.conserved = t.total - exchanged;
+  t.volume = s.volume();
+  if (s.periodic) {
+    double m = 0;
+    for (double mi : s.mass) m += mi;
+    t.density = m / t.volume * kDensity;
+  }
   return t;
 }
 
 void Averages::add(const Thermo& t) {
-  const double v[kN] = {t.temperature, t.potential, t.kinetic, t.total, t.pressure};
+  const double v[kN] = {t.temperature, t.potential, t.kinetic, t.total, t.pressure, t.conserved, t.volume, t.density};
   ++n_;
-  const double de = v[3] - mean_[3];
+  const double de = v[5] - mean_[5];
   for (int k = 0; k < kN; ++k) {
     const double d = v[k] - mean_[k];
     mean_[k] += d / static_cast<double>(n_);
@@ -46,16 +53,35 @@ void Averages::add(const Thermo& t) {
   te_ += (t.time - tmean_) * de;
 }
 
-void Averages::write(std::ostream& os, const System& s) const {
-  static const char* name[kN] = {"temperature", "potential", "kinetic", "total", "pressure"};
-  static const char* unit[kN] = {"K", "kJ/mol", "kJ/mol", "kJ/mol", "bar"};
+void Averages::write(std::ostream& os, const System& s, const Input& in) const {
+  static const char* name[kN] = {"temperature", "potential", "kinetic", "total", "pressure", "conserved", "volume", "density"};
+  static const char* unit[kN] = {"K", "kJ/mol", "kJ/mol", "kJ/mol", "bar", "kJ/mol", "nm^3", "g/cm^3"};
   put(os, "\nAverages over %ld steps            mean      fluctuation (rms)\n", n_);
   for (int k = 0; k < kN; ++k) {
     if (k == 4 && !s.periodic) continue;
+    if (k == 5 && ensemble_ == Ensemble::NVE) continue;
+    if (k > 5 && ensemble_ != Ensemble::NPT) continue;
     put(os, "  %-12s %-8s %16.6f %16.6f\n", name[k], unit[k], mean_[k], std::sqrt(m2_[k] / static_cast<double>(n_)));
   }
-  put(os, "  energy drift %.6e kJ/mol/ps per atom\n",
+  put(os, "  %s drift %.6e kJ/mol/ps per atom\n", ensemble_ == Ensemble::NVE ? "energy" : "conserved",
       tt_ > 0 ? te_ / tt_ / static_cast<double>(s.size()) : 0.0);
+  if (ensemble_ == Ensemble::NPT)
+    put(os, "  compressibility from the volume fluctuation %.4e 1/bar\n",
+        m2_[6] / static_cast<double>(n_) / (mean_[6] * kBoltzmann * in.temperature * kBarPerPressure));
+}
+
+static void write_dynamics(std::ostream& os, const Input& in) {
+  static const char* name[] = {"nve", "nvt", "npt"};
+  const EnsembleOptions& e = in.ensemble;
+  put(os, "timestep %.6f, steps %ld, velocity verlet, %s\n", in.timestep, in.steps, name[static_cast<int>(e.kind)]);
+  if (in.draw_velocities) put(os, "velocities drawn for %.4f K, seed %llu\n", in.temperature, static_cast<unsigned long long>(in.seed));
+  else os << "velocities " << (in.read_restart.empty() ? "from the input\n" : "from the restart file\n");
+  if (e.kind == Ensemble::NVE) return;
+  put(os, "thermostat: stochastic velocity rescaling to %.4f K, tau %.4f ps, seed %llu\n", e.temperature, e.thermostat_tau,
+      static_cast<unsigned long long>(in.seed));
+  if (e.kind == Ensemble::NVT) return;
+  put(os, "barostat: stochastic cell rescaling to %.4f bar, tau %.4f ps, compressibility %.3e 1/bar, every %d steps\n",
+      e.pressure, e.barostat_tau, e.compressibility, e.barostat_every);
 }
 
 void write_header(std::ostream& os, const Input& in, int threads) {
@@ -88,21 +114,25 @@ void write_header(std::ostream& os, const Input& in, int threads) {
     os << (s.charged() ? "coulomb direct sum over all pairs\n" : "coulomb none (no charges)\n");
   }
   if (in.runtype == RunType::Dynamics)
-    put(os, "timestep %.6f, steps %ld, velocity verlet, nve\n", in.timestep, in.steps);
+    write_dynamics(os, in);
   os << "\n";
 }
 
-void write_thermo_head(std::ostream& os, bool periodic) {
+void write_thermo_head(std::ostream& os, bool periodic, Ensemble e) {
   put(os, "%10s %12s %12s %16s %16s %16s %16s %16s", "step", "time", "temperature", "potential", "kinetic", "total",
       "lj", "coulomb");
   if (periodic) put(os, " %14s", "pressure");
+  if (e != Ensemble::NVE) put(os, " %16s", "conserved");
+  if (e == Ensemble::NPT) put(os, " %14s %12s", "volume", "density");
   os << "\n";
 }
 
-void write_thermo(std::ostream& os, const Thermo& t, bool periodic) {
+void write_thermo(std::ostream& os, const Thermo& t, bool periodic, Ensemble e) {
   put(os, "%10ld %12.4f %12.4f %16.6f %16.6f %16.6f %16.6f %16.6f", t.step, t.time, t.temperature, t.potential,
       t.kinetic, t.total, t.lj, t.coulomb);
   if (periodic) put(os, " %14.4f", t.pressure);
+  if (e != Ensemble::NVE) put(os, " %16.6f", t.conserved);
+  if (e == Ensemble::NPT) put(os, " %14.6f %12.6f", t.volume, t.density);
   os << "\n";
   os.flush();                      // a running job is watched
 }

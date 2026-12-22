@@ -27,6 +27,8 @@ class NeighborList {
   // Rebuilds when an atom has moved more than half the skin or the box has
   // changed; folds the atoms into the box then.  Returns true on a rebuild.
   bool update(System& s);
+  // The next update() rebuilds in any case.
+  void invalidate() { x0_.clear(); }
   const std::vector<int>& of(size_t i) const { return list_[i]; }
   size_t pairs() const;
   long builds() const { return builds_; }

@@ -68,7 +68,7 @@ int find_type(const System& s, const Line& l, size_t i) {
 Input parse_input(std::istream& is) {
   Input in;
   System& s = in.system;
-  bool cutoff_given = false;
+  bool cutoff_given = false, seed_given = false, velocities_given = false;
   std::string text, block;
   int no = 0;
   while (std::getline(is, text)) {
@@ -145,7 +145,23 @@ Input parse_input(std::istream& is) {
     else if (key == "timestep") in.timestep = l.positive(1);
     else if (key == "steps") in.steps = l.integer(1, 0);
     else if (key == "temperature") { in.temperature = l.real(1); if (in.temperature < 0) l.fail("a temperature below 0 K"); }
-    else if (key == "seed") in.seed = static_cast<uint64_t>(l.integer(1, 0));
+    else if (key == "velocities") {
+      const std::string v = lower(l.word(1));
+      if (v != "draw" && v != "keep") l.fail("velocities must be draw or keep");
+      in.draw_velocities = v == "draw";
+      velocities_given = true;
+    } else if (key == "ensemble") {
+      const std::string v = lower(l.word(1));
+      if (v == "nve") in.ensemble.kind = Ensemble::NVE;
+      else if (v == "nvt") in.ensemble.kind = Ensemble::NVT;
+      else if (v == "npt") in.ensemble.kind = Ensemble::NPT;
+      else l.fail("ensemble must be nve, nvt or npt");
+    } else if (key == "thermostat_tau") in.ensemble.thermostat_tau = l.positive(1);
+    else if (key == "pressure") in.ensemble.pressure = l.real(1);
+    else if (key == "barostat_tau") in.ensemble.barostat_tau = l.positive(1);
+    else if (key == "barostat_every") in.ensemble.barostat_every = static_cast<int>(std::min(l.integer(1, 1), 1000000L));
+    else if (key == "compressibility") in.ensemble.compressibility = l.positive(1);
+    else if (key == "seed") { in.seed = static_cast<uint64_t>(l.integer(1, 0)); seed_given = true; }
     else if (key == "remove_momentum") in.remove_momentum = l.yes(1);
     else if (key == "minimizer") {
       const std::string v = lower(l.word(1));
@@ -163,6 +179,7 @@ Input parse_input(std::istream& is) {
       if (in.trajectory_decimals > 12) l.fail("at most 12 decimals");
     }
     else if (key == "write_restart") in.write_restart = l.word(1);
+    else if (key == "restart_every") in.restart_every = l.integer(1, 0);
     else if (key == "read_restart") in.read_restart = l.word(1);
     else if (key == "print_forces") in.print_forces = l.yes(1);
     else if (key == "types" || key == "pairs" || key == "atoms") block = key;
@@ -172,10 +189,22 @@ Input parse_input(std::istream& is) {
   if (!in.read_restart.empty()) {
     std::ifstream f(in.read_restart);
     if (!f) throw Error("cannot read the restart file " + in.read_restart);
+    const uint64_t seed = in.seed;
     read_restart(f, in);
+    if (seed_given) in.seed = seed;
   }
   if (s.size() == 0) throw Error("the input has no atoms");
   if (!cutoff_given && !s.periodic) in.force.cutoff = 0;
+  if (!velocities_given) in.draw_velocities = in.temperature >= 0 && in.read_restart.empty();
+  if (in.draw_velocities && in.temperature < 0) throw Error("velocities draw needs a temperature");
+  if (in.restart_every > 0 && in.write_restart.empty()) throw Error("restart_every needs write_restart <file>");
+  in.ensemble.temperature = in.temperature;
+  if (in.ensemble.kind != Ensemble::NVE) {
+    if (!(in.temperature > 0)) throw Error("ensemble nvt and npt need a temperature above 0 K");
+    // A drift of the whole system would take part in the temperature.
+    if (!in.remove_momentum) throw Error("ensemble nvt and npt need remove_momentum yes");
+  }
+  if (in.ensemble.kind == Ensemble::NPT && !s.periodic) throw Error("ensemble npt needs a box");
   return in;
 }
 
@@ -185,9 +214,10 @@ Input parse_input_file(const std::string& path) {
   return parse_input(f);
 }
 
-void write_restart(std::ostream& os, const System& s, long step, double time) {
+void write_restart(std::ostream& os, const System& s, long step, double time, uint64_t seed, double exchanged) {
   char b[400];
-  std::snprintf(b, sizeof b, "ecce-md-restart 1\nstep %ld time %.17g\nbox %.17g %.17g %.17g\natoms %zu\n", step, time,
+  std::snprintf(b, sizeof b, "ecce-md-restart 2\nstep %ld time %.17g\nseed %llu exchanged %.17g removed_dof %d\n"
+                "box %.17g %.17g %.17g\natoms %zu\n", step, time, static_cast<unsigned long long>(seed), exchanged, s.removed_dof,
                 s.periodic ? s.box.x : 0.0, s.periodic ? s.box.y : 0.0, s.periodic ? s.box.z : 0.0, s.size());
   os << b;
   for (size_t i = 0; i < s.size(); ++i) {
@@ -205,8 +235,11 @@ void read_restart(std::istream& is, Input& in) {
   std::string w1, w2;
   int version = 0;
   size_t n = 0;
-  if (!(is >> w1 >> version) || w1 != "ecce-md-restart" || version != 1) throw bad;
+  if (!(is >> w1 >> version) || w1 != "ecce-md-restart" || version != 2) throw bad;
   if (!(is >> w1 >> in.first_step >> w2 >> in.start_time) || w1 != "step" || w2 != "time") throw bad;
+  std::string w3;
+  if (!(is >> w1 >> in.seed >> w2 >> in.exchanged >> w3 >> s.removed_dof) || w1 != "seed" || w2 != "exchanged" ||
+      w3 != "removed_dof") throw bad;
   if (!(is >> w1 >> s.box.x >> s.box.y >> s.box.z) || w1 != "box") throw bad;
   s.periodic = s.box.x > 0;
   if (s.periodic && !(s.box.y > 0 && s.box.z > 0)) throw bad;

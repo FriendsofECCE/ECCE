@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """ecce-md run as a program.
 
-usage: run_tests.py ECCE-MD nve|threads|restart|minimize|input|reference|lammps|speed
+usage: run_tests.py ECCE-MD nve|nvt|npt|conserved|threads|restart|minimize|input|reference|lammps|speed
+nvt and npt compare averages with long LAMMPS runs (ensemble_reference.json,
+written by validate_ensembles.py), in standard errors from block averages.
 reference compares with stored LAMMPS numbers (lammps_reference.json); lammps
 runs lmp on the same configurations now, exit 77 (skip) without it, and
 `lammps --store` rewrites the file.
@@ -17,7 +19,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REFERENCE = os.path.join(HERE, "lammps_reference.json")
+ENSEMBLES = os.path.join(HERE, "ensemble_reference.json")
 BAR = 16.6053906717          # bar per kJ/mol/nm^3, as src/md/units.hpp
+BOLTZMANN = 8.314462618e-3  # kJ/mol/K
 COULOMB = 138.935458         # kJ mol^-1 nm e^-2
 ARGON = "types\nAr 39.948 0 0.3405 0.99607\nend\n"
 failures = 0
@@ -111,6 +115,134 @@ def nve(exe, work):
     check("momentum after 20 ps, u nm/ps", max(p), 1e-8)
 
 
+# The state of the ensemble tests: 500 argon atoms, a dense fluid well above
+# the triple point (kT = epsilon), which forgets its start within a few ps.
+FLUID_T, FLUID_CUT, FLUID_N, FLUID_DT = 120.0, 0.85, 5, 0.004
+
+
+def fluid(exe, work, density, ps, extra="", threads=4, equil=20.0, dt=FLUID_DT, every=5):
+    """Rows of the energy table after equil ps."""
+    text = ("runtype md\nensemble nvt\ntimestep %g\nsteps %d\ntemperature %g\ncutoff %g\nthermo_every %d\n%s"
+            % (dt, round((ps + equil) / dt), FLUID_T, FLUID_CUT, every, extra)) + argon(FLUID_N, density)
+    return [r for r in table(run(exe, text, work, threads)) if r[1] >= equil]
+
+
+def block(x, blocks=25):
+    """Mean and its standard error."""
+    n = len(x) // blocks
+    m = [sum(x[i * n:(i + 1) * n]) / n for i in range(blocks)]
+    mean = sum(m) / blocks
+    return mean, math.sqrt(sum((a - mean) ** 2 for a in m) / (blocks * (blocks - 1)))
+
+
+def agree(what, ours, theirs, sharp):
+    """Both (value, error); sharp: the largest relative error of a useful test."""
+    err = math.hypot(ours[1], theirs[1])
+    print("     %s: %.5g +- %.2g, expected %.5g +- %.2g" % ((what,) + tuple(ours) + tuple(theirs)))
+    check("  deviation in standard errors", abs(ours[0] - theirs[0]) / err, 4)
+    check("  relative standard error", err / abs(theirs[0]), sharp)
+
+
+def canonical_kinetic(rows, sharp):
+    dof, kt = 3 * 4 * FLUID_N ** 3 - 3, BOLTZMANN * FLUID_T
+    k0 = dof * kt / 2
+    agree("mean kinetic energy, kJ/mol", block([r[4] for r in rows]), (k0, 0), sharp / 20)
+    # An NVE run would give about half of this variance.
+    agree("variance / (dof (kT)^2/2)", block([(r[4] - k0) ** 2 / (dof * kt * kt / 2) for r in rows]), (1, 0), sharp)
+
+
+def eos(stored):
+    """Pressure of the fluid as a function of density, a parabola through the LAMMPS points
+    (least squares about 20 atoms/nm^3)."""
+    pts = [(p["density"] - 20, p["pressure"][0]) for p in stored["points"]]
+    s = [sum(x ** k for x, _ in pts) for k in range(5)]
+    t = [sum(y * x ** k for x, y in pts) for k in range(3)]
+    m = [[s[i + j] for j in range(3)] + [t[i]] for i in range(3)]
+    for i in range(3):
+        m[i] = [a / m[i][i] for a in m[i]]
+        for j in range(3):
+            if j != i:
+                m[j] = [a - m[j][i] * b for a, b in zip(m[j], m[i])]
+    return lambda rho: m[0][3] + m[1][3] * (rho - 20) + m[2][3] * (rho - 20) ** 2
+
+
+def npt_expected(pressure, p0):
+    """Mean density and variance of V over its mean, from p(V) ~ exp((integral P dV - P0 V)/kT)."""
+    n, kt = 4 * FLUID_N ** 3, BOLTZMANN * FLUID_T * BAR
+    v = [n / 24 + i * (n / 16 - n / 24) / 20000 for i in range(20001)]
+    w, logs = 0.0, []
+    for a, b in zip(v, v[1:]):
+        logs.append(w)
+        w += (pressure(2 * n / (a + b)) - p0) * (b - a) / kt
+    top = max(logs)
+    p = [math.exp(x - top) for x in logs]
+    norm = sum(p)
+    mean = sum(a * x for a, x in zip(v, p)) / norm
+    return sum(n / a * x for a, x in zip(v, p)) / norm, sum((a - mean) ** 2 * x for a, x in zip(v, p)) / norm / mean
+
+
+def ensembles():
+    with open(ENSEMBLES) as f:
+        return json.load(f)
+
+
+def compare_nvt(rows, point, sharp):
+    canonical_kinetic(rows, 3 * sharp)
+    agree("potential energy, kJ/mol", block([r[3] for r in rows]), point["potential"], sharp / 10)
+    agree("pressure, bar", block([r[8] for r in rows]), point["pressure"], sharp)
+
+
+def compare_npt(rows, stored, p0, sharp):
+    canonical_kinetic(rows, 3 * sharp)
+    n = 4 * FLUID_N ** 3
+    pressure = eos(stored)
+    density, var = npt_expected(pressure, p0)
+    agree("mean pressure, bar", block([r[8] for r in rows]), (p0, 0), sharp)
+    # The error of the expected density is that of the LAMMPS pressure over the slope.
+    slope = (pressure(density + .1) - pressure(density - .1)) / .2
+    err = max(p["pressure"][1] for p in stored["points"]) / slope
+    agree("mean density, 1/nm^3", block([n / r[10] for r in rows]), (density, err), sharp / 10)
+    v = [r[10] for r in rows]
+    mean = sum(v) / len(v)
+    kt = BOLTZMANN * FLUID_T * BAR
+    agree("compressibility from the volume, 1e-4/bar", block([(x - mean) ** 2 / mean / kt * 1e4 for x in v]),
+          (var / kt * 1e4, 0.03 * var / kt * 1e4), 6 * sharp)
+
+
+NPT = "ensemble npt\npressure %g\nbarostat_tau 0.5\ncompressibility 1.5e-4\n"
+
+
+def nvt(exe, work):
+    point = [p for p in ensembles()["points"] if p["density"] == 20][0]
+    compare_nvt(fluid(exe, work, 20, 200, "seed 3\n"), point, 0.04)
+
+
+def npt(exe, work):
+    stored = ensembles()
+    p0 = round([p for p in stored["points"] if p["density"] == 20][0]["pressure"][0])
+    # Started 4 % too thin.
+    compare_npt(fluid(exe, work, 19.2, 250, "seed 4\n" + NPT % p0), stored, p0, 0.05)
+
+
+def conserved(exe, work):
+    """The conserved quantity of both ensembles gets better with a shorter time step."""
+    fluid(exe, work, 20, 0, "write_restart start.rst\n")
+    for name, extra, limit in (("nvt", "ensemble nvt\n", 0.2), ("npt", NPT % 500, 0.4)):
+        rms = []
+        for dt in (0.008, 0.004, 0.002):
+            out = run(exe, "runtype md\ntimestep %g\nsteps %d\ntemperature %g\ncutoff %g\nread_restart start.rst\n%s"
+                      % (dt, round(40 / dt), FLUID_T, FLUID_CUT, extra) + ARGON, work, 4)
+            c, total = float(value(out, "conserved")[2]), float(value(out, "total")[2])
+            drift = float(value(out, "conserved drift")[0]) * 40 * 500
+            print("     %s, dt %g ps: rms of the conserved quantity %.5f kJ/mol (total energy %.1f), drift in 40 ps %.4f"
+                  % (name, dt, c, total, drift))
+            rms.append(c)
+        # Verlet's part goes as dt^2 and does not grow; the barostat's adds up at
+        # random, as dt, so there a factor of 4 is the least to expect.
+        check(name + ": rms conserved / rms total energy, 2 fs", rms[2] / total, 1e-2)
+        check(name + ": rms at 2 fs / rms at 8 fs", rms[2] / rms[0], limit)
+
+
 def salt(n=4):
     rng = random.Random(3)
     d = 0.29
@@ -120,7 +252,8 @@ def salt(n=4):
 
 
 def threads(exe, work):
-    for name, system, cut in (("argon", argon(), 1.1), ("NaCl", salt(), 1.0)):
+    for name, system, cut in (("argon", argon(), 1.1), ("NaCl", salt(), 1.0),
+                              ("NaCl npt", "ensemble npt\npressure 1000\n" + salt(), 1.0)):
         text = ("runtype md\ntimestep 0.002\nsteps 200\ntemperature 200\nthermo_every 10\nprint_forces yes\ncutoff %g\n"
                 % cut) + system
         one, four = run(exe, text, work, 1), run(exe, text, work, 4)
@@ -155,6 +288,21 @@ def restart(exe, work):
     check("forces at the end", max(abs(x - y) for p, q in zip(fa, fb) for x, y in zip(p, q)) / big, 1e-7)
 
 
+    # With a rebuilt list at every checkpoint the continued run has the same bits.
+    head += "ensemble npt\npressure 1000\ntemperature 300\nrestart_every 200\nwrite_restart %s.rst\nsteps %d\n"
+    # A thin start, so that the barostat has work to do.
+    whole = run(exe, head % ("whole", 400) + system, work, 2)
+    run(exe, head % ("half", 200) + "seed 1\n" + system, work, 2)
+    rest = run(exe, head % ("rest", 200) + "read_restart half.rst\n" + types, work, 2)
+    a, b = [[r for r in o.split("Averages")[0].splitlines() if r.split()[:1] in (["250"], ["400"])] for o in (whole, rest)]
+    check("npt: the same table from the checkpoint", float(len(a) != 2 or a != b), 0)
+    ends = []
+    for name in ("whole", "rest"):
+        with open(os.path.join(work, name + ".rst")) as f:
+            ends.append(f.read().splitlines()[2:])
+    check("npt: the same bits at the end", float(ends[0] != ends[1]), 0)
+
+
 def minimize(exe, work):
     # Three argon atoms: an equilateral triangle, -3 epsilon.
     trio = ARGON + atoms([("Ar", (0, 0, 0)), ("Ar", (.3, 0, 0)), ("Ar", (.1, .5, .1))])
@@ -180,6 +328,9 @@ def bad_input(exe, work):
                         ("box 1.5\n" + ok, "longer than half the shortest box edge"),
                         (ok.replace("Ar 0.4", "Kr 0.4"), "atom type 'Kr' is not in the types block"),
                         (ok.replace("Ar 0.4", "Ar 0"), "two atoms are at the same place"),
+                        ("runtype md\nensemble nvt\n" + ok, "ensemble nvt and npt need a temperature"),
+                        ("runtype md\nensemble npt\ntemperature 90\n" + ok, "ensemble npt needs a box"),
+                        ("runtype md\nensemble npt\ntemperature 90\nbox 2.1\npressure 1e6\n" + ok, "the barostat wants to change"),
                         (ok[:-4], "the atoms block has no end line")):
         out = run(exe, text, work, expect=1)
         check("says: " + words[:48], float(words not in out), 0)
@@ -299,7 +450,7 @@ def speed(exe, work):
 
 
 if __name__ == "__main__":
-    kinds = {"nve": nve, "threads": threads, "restart": restart, "minimize": minimize, "input": bad_input,
+    kinds = {"nve": nve, "nvt": nvt, "npt": npt, "conserved": conserved, "threads": threads, "restart": restart, "minimize": minimize, "input": bad_input,
              "reference": reference, "lammps": live, "speed": speed}
     if len(sys.argv) < 3 or sys.argv[2] not in kinds:
         sys.exit(__doc__)

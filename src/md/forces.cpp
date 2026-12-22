@@ -180,14 +180,7 @@ class PairTerm : public ForceTerm {
 
 ForceField::ForceField(const System& s, const ForceOptions& opt) : opt_(opt), list_(opt.cutoff, opt.skin) {
   if (opt.cutoff < 0 || opt.skin < 0) throw Error("cutoff and skin must not be negative");
-  if (s.periodic) {
-    const double l = std::min(s.box.x, std::min(s.box.y, s.box.z));
-    if (opt.cutoff <= 0) throw Error("a periodic box needs a cutoff");
-    if (opt.cutoff > 0.5 * l)
-      throw Error("the cutoff (" + std::to_string(opt.cutoff) + " nm) is longer than half the shortest box edge (" +
-                  std::to_string(0.5 * l) + " nm): use a larger box or a shorter cutoff");
-    if (opt.skin > 0.5 * l) throw Error("the skin is longer than half the shortest box edge");
-  }
+  check_box(s);
   const bool q = s.charged();
   if (q && s.periodic && !(opt.ewald_accuracy > 1e-14 && opt.ewald_accuracy < 0.1))
     throw Error("ewald_accuracy must lie between 1e-14 and 0.1");
@@ -196,7 +189,18 @@ ForceField::ForceField(const System& s, const ForceOptions& opt) : opt_(opt), li
   if (q && !s.periodic) terms_.emplace_back(new DirectCoulomb);
 }
 
+void ForceField::check_box(const System& s) const {
+  if (!s.periodic) return;
+  const double l = std::min(s.box.x, std::min(s.box.y, s.box.z));
+  if (opt_.cutoff <= 0) throw Error("a periodic box needs a cutoff");
+  if (opt_.cutoff > 0.5 * l)
+    throw Error("the cutoff (" + std::to_string(opt_.cutoff) + " nm) is longer than half the shortest box edge (" +
+                std::to_string(0.5 * l) + " nm): use a larger box or a shorter cutoff");
+  if (opt_.skin > 0.5 * l) throw Error("the skin is longer than half the shortest box edge");
+}
+
 const ForceResult& ForceField::compute(System& s) {
+  check_box(s);                    // a barostat may have shrunk it
   list_.update(s);
   r_.e = Energies();
   r_.virial = Vec3();

@@ -1,10 +1,12 @@
 // ecce-md library: every force and virial against finite differences of the
 // energy, the lattice sums against known constants, the cell list against all
-// pairs.
+// pairs, thermostat and barostat against the exact distributions of an ideal
+// gas.
 #include <algorithm>
 #include <cstdio>
 #include <random>
 
+#include "ensemble.hpp"
 #include "ewald.hpp"
 #include "integrate.hpp"
 #include "units.hpp"
@@ -222,12 +224,83 @@ static void dynamics() {
   check("back at the start after reversing the velocities, nm", off, 1e-8);
 }
 
+// Mean of a series against its exact value, in standard errors from 50 blocks.
+static void check_mean(const char* what, const std::vector<double>& x, double exact) {
+  const size_t nb = 50, len = x.size() / nb;
+  double sum = 0, sq = 0;
+  for (size_t b = 0; b < nb; ++b) {
+    double m = 0;
+    for (size_t i = b * len; i < (b + 1) * len; ++i) m += x[i];
+    m /= static_cast<double>(len);
+    sum += m;
+    sq += m * m;
+  }
+  const double mean = sum / nb, err = std::sqrt((sq / nb - mean * mean) / (nb - 1));
+  std::printf("     %s: %.5g +- %.2g, exact %.5g\n", what, mean, err, exact);
+  check("  deviation in standard errors", std::fabs(mean - exact) / err, 4);
+}
+
+// Without forces both distributions are known: the kinetic energy is a gamma
+// variate of shape dof/2, the volume (momentum of the whole gas zero) one of
+// shape N.
+static void ideal_gas() {
+  const double temperature = 200, kt = kBoltzmann * temperature;
+  for (int n : {3, 32}) {
+    System s;
+    s.types = {{"X", 10, 0, 0, 0}, {"Y", 40, 0, 0, 0}};
+    s.periodic = true;
+    s.box = {3, 3, 3};
+    for (int i = 0; i < n; ++i) s.add_atom(i % 2, {0.09 * i, 0.05 * i, 0.07 * i});
+    s.draw_velocities(20, 5);      // far too cold
+    ForceOptions o;
+    o.cutoff = 0.1;
+    ForceField ff(s, o);
+    ff.compute(s);
+    const bool npt = n == 32;
+    EnsembleOptions e;
+    e.kind = npt ? Ensemble::NPT : Ensemble::NVT;
+    e.temperature = temperature;
+    e.pressure = n * kt / 27 * kBarPerPressure;    // so that the mean volume is 27
+    e.compressibility = 1 / e.pressure;
+    e.thermostat_tau = 0.02;
+    e.barostat_tau = 0.1;
+    e.barostat_every = 1;
+    EnsembleVerlet run(0.002, e, 17, 0, 0);
+    const double start = s.kinetic();
+    std::vector<double> k, k2, v, v2, pv;
+    double worst = 0;
+    const int steps = 400000, equil = 2000;
+    const double nf = s.dof(), k0 = 0.5 * nf * kt;
+    for (int i = 0; i < steps + equil; ++i) {
+      run.step(s, ff);
+      if (i < equil) continue;
+      const double d = s.kinetic() / k0 - 1, dv = s.volume() / 27 - 1;
+      k.push_back(s.kinetic() / k0);
+      k2.push_back(d * d);
+      v.push_back(s.volume() / 27);
+      v2.push_back(dv * dv);
+      pv.push_back((pressure(s, ff.last()) - e.pressure) / kBarPerPressure * s.volume() / kt);
+      worst = std::max(worst, std::fabs(s.kinetic() - run.exchanged() - start) / k0);
+    }
+    check_mean(npt ? "npt, kinetic energy / (dof kT/2)" : "nvt, kinetic energy / (dof kT/2)", k, 1);
+    check_mean("  its variance", k2, 2 / nf);
+    if (npt) {
+      check_mean("volume / (N kT/P)", v, 1);
+      check_mean("  its variance", v2, 1.0 / n);
+      check_mean("(P - P0) V / kT", pv, -1);
+    } else {
+      check("nvt without forces: conserved quantity", worst, 1e-9);
+    }
+  }
+}
+
 int main() {
   forces_and_virial();
   lattice_sums();
   ewald_split();
   cell_list();
   dynamics();
+  ideal_gas();
   std::printf("%d failure(s)\n", failures);
   return failures != 0;
 }

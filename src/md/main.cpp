@@ -2,8 +2,10 @@
 //   ecce-md [-o OUT] [--threads N] input.md
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -43,14 +45,24 @@ int main(int argc, char** argv) {
     std::ostream& os = outp.empty() ? std::cout : fout;
     md::System& s = in.system;
     const bool dynamics = in.runtype == md::RunType::Dynamics;
-    if (in.temperature >= 0) s.draw_velocities(in.temperature, in.seed);
-    if (in.remove_momentum) s.remove_momentum();
-    else if (in.temperature < 0) s.removed_dof = 0;
+    if (in.draw_velocities) s.draw_velocities(in.temperature, in.seed);
+    // Not again after a restart: it would change the last digits.
+    if (in.remove_momentum && s.removed_dof == 0) s.remove_momentum();
 
     md::ForceField ff(s, in.force);
     md::write_header(os, in, md::max_threads());
     std::ofstream traj;
     if (!in.trajectory.empty()) traj = create(in.trajectory);
+    auto save = [&](long at, double t, double exchanged) {
+      // By way of a second file: a crash while writing leaves the last good one.
+      const std::string part = in.write_restart + ".part";
+      std::ofstream f = create(part);
+      md::write_restart(f, s, at, t, in.seed, exchanged);
+      f.close();
+      std::error_code ec;
+      if (f) std::filesystem::rename(part, in.write_restart, ec);
+      if (!f || ec) throw md::Error("cannot write " + in.write_restart);
+    };
     long step = in.first_step;
     double time = in.start_time;
     bool converged = true;
@@ -73,29 +85,33 @@ int main(int argc, char** argv) {
          << " steps, largest force " << r.fmax << " kJ/mol/nm\n";
     } else {
       ff.compute(s);
-      md::write_thermo_head(os, s.periodic);
-      md::Averages avg;
+      const md::Ensemble kind = in.ensemble.kind;
+      md::write_thermo_head(os, s.periodic, kind);
+      md::Averages avg(kind);
       const long last = dynamics ? step + in.steps : step;
-      md::VelocityVerlet vv(in.timestep);
+      std::unique_ptr<md::Integrator> run;
+      if (kind == md::Ensemble::NVE) run.reset(new md::VelocityVerlet(in.timestep));
+      else run.reset(new md::EnsembleVerlet(in.timestep, in.ensemble, in.seed, step, in.exchanged));
       for (;; ++step) {
         time = in.start_time + static_cast<double>(step - in.first_step) * in.timestep;
-        const md::Thermo t = md::measure(s, ff.last(), step, time);
+        if (in.restart_every > 0 && step % in.restart_every == 0 && step > in.first_step) {
+          ff.compute_afresh(s);
+          save(step, time, run->exchanged());
+        }
+        const md::Thermo t = md::measure(s, ff.last(), step, time, run->exchanged());
         avg.add(t);
-        if (step % in.thermo_every == 0 || step == last) md::write_thermo(os, t, s.periodic);
+        if (step % in.thermo_every == 0 || step == last) md::write_thermo(os, t, s.periodic, kind);
         if (traj.is_open() && (step % in.trajectory_every == 0))
           md::write_frame(traj, s, in.title, time, in.trajectory_decimals);
         if (step >= last) break;
-        vv.step(s, ff);
+        run->step(s, ff);
       }
-      if (dynamics) avg.write(os, s);
+      in.exchanged = run->exchanged();
+      if (dynamics) avg.write(os, s, in);
     }
 
     md::write_final(os, in, s, ff.last());
-    if (!in.write_restart.empty()) {
-      std::ofstream f = create(in.write_restart);
-      md::write_restart(f, s, step, time);
-      if (!f.flush()) throw md::Error("cannot write " + in.write_restart);
-    }
+    if (!in.write_restart.empty()) save(step, time, in.exchanged);
     const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     char b[200];
     std::snprintf(b, sizeof b, "\nneighbour list built %ld times, %.1f pairs per atom\nwall time %.3f s",
