@@ -1,0 +1,32 @@
+# expt-ecceqm-ar2-d3bj
+# ECCE-QM.expt ecceqm/ar2_d3bj.qmout
+# Golden record of what the importer DOES, not of what it
+# should do -- see expt_cases.NOTES before changing one.
+
+=== .frag
+title:	ar2_d3bj
+type:	molecule
+charge:	0
+num_atoms:	2
+atom_info:	symbol cart
+atom_list:
+ Ar 0.000000000000 0.000000000000 0.000000000000
+ Ar 0.000000000000 0.000000000000 3.800000000000
+
+=== .param
+title:	ar2_d3bj
+Category:	DFT
+Theory:	DFT
+RunType:	Gradient
+Charge:	0
+ES.ChemSys.Multiplicity:	1
+ES.Theory.DFT.XCFunctionals:	B3LYP
+ES.Theory.ECCEQM.Dispersion:	1
+SphericalBasis:	TRUE
+
+=== .gbs
+NameBasis
+basis "ao basis" spherical print
+Ar library "def2-SVP"
+END
+EndNameBasis

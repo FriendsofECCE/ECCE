@@ -1193,7 +1193,11 @@ For each task: what the user does in the GUI, and what you run.
 from a finished output: **File > Import Calculation from Output File...**
 (`importing-a-calculation`), or right-click a recognised output file in a
 listed folder (local or SSH): **Import as Calculation...** (it records the
-host:path in the annotation). You: write `.xyz` files with charge and
+host:path in the annotation). An ECCE-QM import keeps the run's settings
+(run type, D3(BJ), solvent, charges, Raman, IVO; the IRC and TS options from
+`<name>.qmin` beside the `.qmout`), so it can be an `ecce-series` template. An
+imported IRC holds the last point of the path as its structure: put the
+transition state back before running a copy. You: write `.xyz` files with charge and
 multiplicity in the comment line as `charge=-1 mult=2`.
 
 **Set up one calculation.** User: select a project, File > New, choose the
