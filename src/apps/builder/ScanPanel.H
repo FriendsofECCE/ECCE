@@ -13,6 +13,8 @@ class wxTextCtrl;
 class wxGrid;
 class wxRadioBox;
 class wxGridEvent;
+class Fragment;
+class TaskJob;
 class wxStaticText;
 class PlaybackControl;
 class PlaybackExtras;
@@ -150,7 +152,13 @@ class ScanPanel : public VizPropertyPanel
    private:
       std::string scanSnapshot() const;
       void readCounterpoise();
+      bool writePointOrbitals(TaskJob *copy, const Fragment& frag);
+      void setCounterpoiseNote(const std::string& text);
       std::vector<double> p_cp, p_cpRaw;
+      std::vector<int> p_cpOff;       // points whose complex energy is not the scan's
+      std::string p_cpNote;
+      wxStaticText *p_cpNoteText = nullptr;
+      int p_cpNoteWidth = -1;
       wxTimer p_cpTimer;
       std::vector<double> p_coord;
       std::vector<double> p_hartree;

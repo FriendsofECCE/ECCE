@@ -51,6 +51,8 @@ DIVERGENCES = (
           b"if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)' >/dev/null 2>&1; "
           b"then ircend='python3 ecce_ircend.py'; else ircend='perl ecce_ircend.pl'; fi\n"),
     ('A', b'&& perl ecce_ircend.pl', b'&& $ircend'),
+    # #1109: counterpoise points start from the scan's stored orbitals.
+    ('A', b'"$ecceqm" --results results.h5 ', gensub_constant('QM_POINT_GUESS')+b'"$ecceqm" --results results.h5 '),
     ('A', b'rm -f ecce_ircend.pl', b'rm -f ecce_ircend.pl ecce_ircend.py'),
     ('A', b"perl -i -ne 'print unless /^\\s*%pal\\b/i' input.inp\n",
           b"grep -viE '^[[:space:]]*%pal([^[:alnum:]_]|$)' input.inp > input.inp.nopal; mv input.inp.nopal input.inp\n"),

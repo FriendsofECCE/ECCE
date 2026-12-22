@@ -17,4 +17,7 @@ issues: [1401]
   last place before the script, and in C++ (`ExcludeNodes::parse`) for the form,
   the command and the launch warning. Change both; the test runs both on the
   same lists. A refused value is never quoted in the script.
+- One name Slurm does not know refuses the whole job ("Invalid node name
+  specified", 24.11), and the message names neither the node nor the option;
+  `ExcludeNodes::refusal` adds the list to the failed launch.
 - Not in configuration profiles: a list of bad nodes is short-lived.

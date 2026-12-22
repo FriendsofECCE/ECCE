@@ -41,6 +41,7 @@ names the line.
 | `grid_prune` | `true` or `false`: thin the angular grid near the nuclei | `true` |
 | `units` | `angstrom` or `bohr` (`au` also means bohr) | `angstrom` |
 | `charges` | any of `loewdin`, `chelpg`, `mk`: extra atomic charges besides Mulliken (see below) | none |
+| `density_fitting` | `true` or `false`: Coulomb and exact exchange with an auxiliary basis (see Density fitting on the ECCE-QM page) | `false` |
 | `maxiter` | whole number | 150 |
 | `runtype` | `energy`, `gradient`, `optimize` (or `opt`), `frequency` (or `freq`), or `optfreq` (optimise, then frequencies at the optimised geometry) | `energy` |
 | `maxsteps` | whole number: geometry optimisation steps (energy and gradient evaluations) | 100 |
@@ -224,6 +225,7 @@ s_squared 0.000000000000
 dipole_au -0.000000000000 -0.000000000000 -0.815482704756
 dipole_debye -0.000000000000 -0.000000000000 -2.072750288606 2.072750288606
 wall_seconds 0.32
+threads 4
 ```
 
 | Line | Meaning |
@@ -242,6 +244,8 @@ wall_seconds 0.32
 | `s_squared` | the spin expectation value S^2 |
 | `dipole_au`, `dipole_debye` | the dipole moment vector, and in Debye its three components followed by its length |
 | `wall_seconds` | time in the SCF, in seconds |
+| `density_fitting` | the auxiliary basis and its number of functions; only in a run with density fitting |
+| `threads` | the number of processor threads the run used |
 
 The five energy parts add up to `energy_total`. All energies are in Hartree,
 as everywhere in ECCE.

@@ -56,7 +56,11 @@ int main(int c, char** v)
     bool ok = ExcludeNodes::parse(s, o);
     std::cout << (ok ? "+" + o : "-") << "|"
               << (ExcludeNodes::warning(cfg, "Slurm").empty() ? "quiet" : "warns") << "|"
-              << (ExcludeNodes::warning(cfg, "PBS").empty() ? "quiet" : "warns") << "\n";
+              << (ExcludeNodes::warning(cfg, "PBS").empty() ? "quiet" : "warns") << "|"
+              << (ExcludeNodes::refusal(cfg, "Slurm", "x: Invalid node name specified").empty()
+                  ? "" : "explains")
+              << (ExcludeNodes::refusal(cfg, "Slurm", "x: Invalid account").empty() ? "" : "wrong")
+              << "\n";
   }
 }
 """
@@ -102,8 +106,9 @@ def lists(tmp):
             h.write(t)
     out = subprocess.run([exe] + files, stdout=subprocess.PIPE, text=True,
                          check=True).stdout.splitlines()
-    want = ["%s|%s|quiet" % ("-" if w is None else "+" + w,
-                             "warns" if w is None and t else "quiet") for t, w in cases]
+    want = ["%s|%s|quiet|%s" % ("-" if w is None else "+" + w,
+                                "warns" if w is None and t else "quiet",
+                                "explains" if w else "") for t, w in cases]
     wrong = [(c[0], o) for c, o, w in zip(cases, out, want) if o != w]
     check(len(out) == len(want) and not wrong,
           "C++: the same, and the launch warns about a list it cannot use %s" % (wrong or ""))
@@ -220,6 +225,47 @@ def command(build, tmp):
           "unknown machine 2, usage 64")
 
 
+def refused(build):
+    """A launch that Slurm refuses for a node it does not know shows the list.
+    sbatch is a stand-in giving the real one's answer (Slurm 24.11)."""
+    q.harness.prerequisites(build, ())
+    s = q.harness.Session(build, "exclude", {"MOPAC": "/bin/true"})
+    try:
+        bindir = os.path.join(s.state, "standin")
+        os.makedirs(bindir, exist_ok=True)
+        got = os.path.join(bindir, "script")
+        sbatch = os.path.join(bindir, "sbatch")
+        with open(sbatch, "w") as h:
+            h.write('#!/bin/sh\ncat "$1" > %s\nif grep -q "^#SBATCH --exclude=.*gone" "$1"; then\n'
+                    '  echo "sbatch: error: Batch job submission failed: Invalid node name specified" >&2\n'
+                    'else\n  echo "sbatch: error: Batch job submission failed: Invalid account" >&2\n'
+                    'fi\nexit 1\n' % got)
+        os.chmod(sbatch, 0o755)
+        for name, nodes in (("exgone", "gone[1-2],cn9"), ("exother", "cn9")):
+            s.registerMachine(name, "Slurm", {"MOPAC": "/bin/true"}, queues=("normal",),
+                              config={"qmgrPath": bindir, "excludeNodes": nodes})
+        if not check(s.services(True), "services came up"):
+            return
+        rundir = os.path.join(s.state, "jobs")
+        os.makedirs(rundir, exist_ok=True)
+        for name, nodes, says in (("exgone", "gone[1-2],cn9", True), ("exother", "cn9", False)):
+            url, out = s.create("on-" + name, "mopac_es", q.MOPAC_DECK, "mopac.mop", rundir,
+                                machine=name, extra=["queue=normal"])
+            if not check(url is not None, "%s: calculation created" % name):
+                continue
+            rc, out = s.driver("launch", url)
+            with open(got) as h:
+                check("#SBATCH --exclude=%s\n" % nodes in h.read(), "%s: the list was submitted" % name)
+            line = "The excluded nodes of this machine are %s." % nodes
+            check(rc != 0 and (line in out) == says and "Batch job submission failed" in out,
+                  "%s: the failed launch %s the list: %s" % (
+                      name, "shows" if says else "does not show", out.strip()[-300:]))
+    finally:
+        left = s.stop()
+        if left:
+            print("processes left running: %r" % left)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build")
@@ -230,6 +276,7 @@ def main():
         scripts()
         if a.build:
             command(os.path.abspath(a.build), tmp)
+            refused(os.path.abspath(a.build))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("%d failure(s)" % len(failures))

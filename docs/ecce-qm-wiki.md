@@ -23,6 +23,7 @@ file.
 | `grid.*`, `lebedev_data.inc` | the molecular grid: Treutler-Ahlrichs radial points, Lebedev angular points, Becke weights |
 | `xc.*` | functionals through Libxc, the integration of the exchange-correlation energy and potential, and its gradient |
 | `scf.*` | RHF, UHF, ROHF and Kohn-Sham: atomic-density guess, DIIS, the converged result (`ScfResult`) with Mulliken charges, dipole and S^2 |
+| `kernels*` | the inner loops of the DFT grid, compiled for the baseline and for AVX2 + FMA, chosen at run time (rules in `kernels.hpp`) |
 | `gradient.*` | analytic nuclear gradient |
 | `optimizer.*` | Cartesian BFGS with a model Hessian, trust radius, ORCA's convergence thresholds |
 | `vibration.*` | finite-difference Hessian, projection, frequencies, IR intensities, thermochemistry |
@@ -67,8 +68,10 @@ and, for the gradient, the contribution from the basis function derivatives.
 Only LDA and GGA functionals are implemented; a meta-GGA needs the kinetic
 energy density in the integrator and in the gradient.
 
-Eigen provides the linear algebra and OpenMP (when the compiler has it; Apple's
-compiler does not, so the macOS build runs on one core) the parallelism.
+Eigen provides the linear algebra and OpenMP the parallelism. Apple's compiler
+has no OpenMP runtime, so the macOS packages link LLVM's (`libomp.a`, built by
+`packaging/macos/build-deps.sh`) into `ecce-qm`; without it a macOS build runs
+on one core, and `-DECCE_QM_REQUIRE_OPENMP=ON` stops the configuration instead.
 
 ## Adding a functional
 

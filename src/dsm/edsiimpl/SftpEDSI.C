@@ -783,6 +783,11 @@ void SftpEDSI::seedListing(const EcceURL& url, const string& raw, unsigned gen)
 
 unsigned SftpEDSI::generation() { return gGen; }
 int SftpEDSI::listingsInFlight() { return gFilling; }
+bool SftpEDSI::loginBusy()
+{
+  std::unique_lock<std::mutex> g(gMutex, std::try_to_lock);
+  return !g.owns_lock();
+}
 bool SftpEDSI::waitListings(int ms)
 {
   for (int t = 0; gFilling > 0 && t < ms; t += 20) std::this_thread::sleep_for(std::chrono::milliseconds(20));

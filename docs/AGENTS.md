@@ -547,7 +547,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`) commands:
 | `fragments` | Print per-fragment atoms, charge and multiplicity; initialise connected-molecule defaults when unassigned |
 | `fragments auto` | Reset to connected molecules, numbered from 1 by first atom; neutral defaults, multiplicity from electron parity |
 | `fragment N atoms LIST` | Move listed 1-based atoms into fragment N; spaces, commas and ranges such as `1-3` accepted |
-| `fragment N charge Q mult M` | Set fragment state; reject if fragment charges do not sum to total structure charge |
+| `fragment N charge Q mult M` | Set one fragment's state; the output ends in `invalid: Fragment charges sum to ...` until the charges add up to the structure's |
 | `counterpoise orca FOLDER [MULT [ROUTE...]]` | Write `complex.inp` and `fragment-N.inp`, partner atoms as ORCA `Symbol:` ghosts; default route `HF def2-SVP` |
 
 MULT is the complex multiplicity (default calculation multiplicity, else
@@ -555,7 +555,11 @@ electron parity). The monomer inputs use each fragment's state. Use an empty
 destination. The exporter validates charge sums and electron/multiplicity
 consistency. Automatic neutral states on a charged structure are pending:
 for total-charge +1 Na⁺···H₂O, explicitly set the Na fragment to `charge 1
-mult 1`. A rejected command leaves the existing state intact.
+mult 1`. An ion pair takes one command per ion (`fragment 1 charge 1 mult 1`,
+`fragment 2 charge -1 mult 1`): the charge sum is checked where the fragments are
+used (export, counterpoise runs, `scan cpsingle`) and when they are stored on a
+finished calculation, not after each command. A rejected command leaves the
+existing state intact.
 `save` persists fragment assignments/states in the MVM structure; XYZ loses
 them. On a finished calculation (a relaxed scan, before `scan cpsingle`) `save`
 stores the definitions only, in `ecce:fragmentDefinitions` of the calculation:
@@ -722,7 +726,8 @@ to HOST..." dialog while the window keeps answering.
 The worker also lists the folder, so the root appears without another round
 trip on the window's thread; the root says `(connecting...)` meanwhile (#1303,
 `tests/apps/ssh_connect_async_test.py`). `server connectlater NAME` connects as
-the root's menu does, after the command has returned.
+the root's menu does, after the command has returned; `server connectcancel`
+presses Cancel in its dialog.
 Selecting an `sftp://` node lists it on a worker thread too (#1220): the
 node reads `NAME (loading...)`, an expand is refused until the result is
 applied, and after about 1 s a panel with a pulsing gauge and Cancel appears
@@ -1103,6 +1108,24 @@ marked (experimental) are newer and less tested.
 `data/client/cap/` also holds older codes (Gaussian 98, 03 and 09, GAMESS-UK,
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
 
+ECCE-QM speed and diagnosis (#1473; environment variables of `ecce-qm`, for
+tests only): `ECCE_QM_TIMING=1` prints the wall time of each part to stderr,
+`ECCE_QM_SIMD=base` uses the grid loops without AVX2, `ECCE_QM_FULL_GRID=1` keeps
+the full DFT grid in every SCF cycle. If a number looks wrong, run it once with
+the last two: the results must agree. `ecce-qm -v` names the loops and the grid
+of each cycle; the output has `threads N`, and `hessian_note` when a frequency
+run had to use finite differences.
+
+ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
+default 0; "Density fitting" in Theory Details), deck keyword `density_fitting
+true`, output line `density_fitting <set>` (and `density_fitting_note` when another
+SCF solution is possible: check with an exact run; never fit stretched bonds). For the basis sets STO-3G, 3-21G, 6-31G,
+6-31G*, 6-31+G*, 6-311G*, cc-pVDZ, aug-cc-pVDZ, cc-pVTZ, def2-SVP and def2-TZVP;
+others stop with a message. Fitted total energies are other numbers than
+exact ones: use one choice for all calculations of a reaction, scan or
+counterpoise series, and compare the setting before subtracting energies. No
+setting means exact.
+
 ECCE-QM ghost centres (counterpoise): in a `.qmin` geometry block a fifth
 column `ghost` after the coordinates (` O 2.91 0.0 0.0 ghost`) makes that atom
 a ghost: the element's basis functions, no nucleus, no electrons. Single-point
@@ -1137,6 +1160,15 @@ and ΔE (CP), the two active plot curves and CSV/PNG exports use interaction
 energies referenced to the fragments at each geometry, without a further
 lowest/first/largest shift; ordinary comparison scans keep their own zeros.
 Test: `tests/launch/counterpoise_scan_test.py` (real ECCE-QM launch).
+With stored point orbitals (PTORB/PTMO, ECCE-QM scans by default) every complex
+starts from its scan point's orbitals (#1109): `guess.qmorbin` holds one set per
+point after a `# ecce-point N` line, `ES.Runtype.CPScanOrbitals` is 1, and the job
+script splits the file into `guess-point-00000N.qmorbin`. Without them (older
+scans, `point_orbitals no`, ORCA) each point uses the code's own guess, which at a
+stretched geometry can end in another electronic state. `SCANCPTOTAL` holds the
+complex energies; where one differs from SCANENERGY by more than 0.1 kJ/mol, or
+the job failed, the panel shows a warning and `scan cpcolumn` prints it as
+`note ...`. Test: `tests/launch/counterpoise_nacl_scan_test.py`.
 
 ECCE-QM scans and IRCs store the orbitals of every point (PTORB/PTMO, about
 17 MB for an IRC of 20 atoms). For a lean output set `ES.Runtype.PointOrbitals`
@@ -2449,7 +2481,10 @@ ranges in brackets; quote it. `--none` excludes no node, also where the site
 has a list; `--site` drops the user's own list, so the site's applies again.
 Prints `<machine>: <list>` or `<machine>: none`. Needs no running ECCE; the
 next launch uses it. Exit 1: refused (not a node list, not a Slurm machine) or
-not written; 2: no such machine; 64: usage.
+not written; 2: no such machine; 64: usage. The names are not checked against
+the cluster: Slurm refuses every job that excludes a node it does not know
+("Invalid node name specified"), so take a name off when its node is gone. The
+failed launch then shows the list.
 
     ecce-exclude-nodes Kebnekaise 'b-cn[1706-1708],b-cn1801'
 
@@ -2740,7 +2775,7 @@ In this order:
 5. **The chemistry.** An optimisation converged by the code's criteria rather
    than stopped; 0 imaginary frequencies for a minimum and exactly 1 for a
    transition state, along the intended coordinate; the same method, basis,
-   dispersion and solvent model before energies are compared; electronic,
+   dispersion, density fitting and solvent model before energies are compared; electronic,
    ZPE-corrected and Gibbs energies not mixed; open shells with spin
    multiplicity as intended and S2 near its ideal value; the basis set listed
    once; the geometry sensible (bond lengths, nothing dissociated); for MD,

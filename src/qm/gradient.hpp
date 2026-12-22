@@ -1,5 +1,5 @@
 // Analytic nuclear gradient of the SCF energy (RHF/UHF/ROHF and the Kohn-Sham
-// equivalents).  The DFT part neglects the derivative of the grid weights.
+// equivalents).  The DFT part includes the grid's own motion.
 #pragma once
 #include <vector>
 #include "basis.hpp"

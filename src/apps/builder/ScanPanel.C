@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
 #include <cmath>
 #include <memory>
 #include <numeric>
@@ -48,6 +49,9 @@
 #include "dsm/ICalculation.H"
 #include "dsm/DeckWriter.H"
 #include "tdat/Counterpoise.H"
+#include "dsm/TaskJob.H"
+#include "util/SFile.H"
+#include "util/TempStorage.H"
 #include "util/JMSPublisher.H"
 #include "util/JMSMessage.H"
 
@@ -216,6 +220,15 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   p_extras = new PlaybackExtras(this, GetSizer(), &p_delay, p_playback,
                                 playbackloop::BACK_AND_FORTH);
   GetSizer()->Add(p_status, 0, wxEXPAND | wxALL, 4);
+  p_cpNoteText = new wxStaticText(this, wxID_ANY, "");
+  p_cpNoteText->SetForegroundColour(wxColour(170, 0, 0));
+  p_cpNoteText->Hide();
+  GetSizer()->Add(p_cpNoteText, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
+  Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+    event.Skip();
+    if (!p_cpNote.empty() && GetClientSize().x != p_cpNoteWidth)
+      CallAfter([this]() { setCounterpoiseNote(p_cpNote); });
+  });
   p_morseText = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
                                wxSize(300, ewxBitmap::scaled(130)),
                                wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
@@ -329,6 +342,10 @@ void ScanPanel::fill()
     if (!p_cp.empty()) {
       p_grid->SetCellValue(i, 3, wxString::Format("%.3f", p_cpRaw[i] * factor(kcal)));
       p_grid->SetCellValue(i, 4, wxString::Format("%.3f", p_cp[i] * factor(kcal)));
+      if (std::find(p_cpOff.begin(), p_cpOff.end(), (int)i) != p_cpOff.end()) {
+        p_grid->SetRowLabelValue((int)i, wxString::Format("%d !", (int)i + 1));
+        for (int col : { 3, 4 }) p_grid->SetCellTextColour((int)i, col, wxColour(170, 0, 0));
+      }
     }
   }
   p_grid->AutoSizeColumns();
@@ -1076,10 +1093,20 @@ std::string ScanPanel::counterpoiseSinglePoints(bool launch, std::string& why)
       value->setValue(item.second); gui->set(item.first, value);
     }
     ok = copy->runtype(TRunType("Energy", false)) && copy->guiparams(gui.get());
-    if (ok) {
+    TaskJob *job = dynamic_cast<TaskJob*>(copy);
+    if (ok && job) job->clearOrbitalGuess();    // one the scan itself started from
+    auto writeDeck = [&]() {
       const auto result = DeckWriter::generate(copy);
-      ok = result.ok;
-      if (!ok) why = result.message;
+      if (!result.ok) why = result.message;
+      return result.ok;
+    };
+    if (ok) ok = writeDeck();
+    if (ok && job && source->application()->getCodeName() == "ECCE-QM" && writePointOrbitals(job, *frag)) {
+      auto *value = new GUIValue;
+      value->m_key = "ES.Runtype.CPScanOrbitals"; value->m_type = "text_input";
+      value->m_sensitive = value->m_write = true;
+      value->setValue("1"); gui->set(value->m_key, value);
+      ok = copy->guiparams(gui.get()) && writeDeck();
     }
     if (ok) ok = copy->setState(ResourceDescriptor::STATE_READY) &&
         copy->addProp("ecce:scanSource", source->getURL().toString()) &&
@@ -1104,9 +1131,120 @@ std::string ScanPanel::counterpoiseSinglePoints(bool launch, std::string& why)
   return target.toString();
 }
 
+// A complex single point may differ by this much from the scan at the same
+// geometry: 0.1 kJ/mol.
+static const double CP_SAME = 0.1 / 2625.4996;
+
+// "3, 5-8" from 0-based indices.
+static std::string pointList(const std::vector<int>& points)
+{
+  std::string out;
+  for (size_t i = 0; i < points.size(); ) {
+    size_t j = i;
+    while (j + 1 < points.size() && points[j + 1] == points[j] + 1) ++j;
+    out += (out.empty() ? "" : ", ") + std::to_string(points[i] + 1);
+    if (j > i) out += (j == i + 1 ? ", " : "-") + std::to_string(points[j] + 1);
+    i = j + 1;
+  }
+  return out;
+}
+
+void ScanPanel::setCounterpoiseNote(const std::string& text)
+{
+  p_cpNote = text;
+  p_cpNoteWidth = GetClientSize().x;
+  const bool shown = p_cpNoteText->IsShown();
+  const int height = p_cpNoteText->GetBestSize().y;
+  p_cpNoteText->SetLabel(wxString::FromUTF8(text.c_str()));
+  if (p_cpNoteWidth > 60) p_cpNoteText->Wrap(p_cpNoteWidth - 10);
+  p_cpNoteText->InvalidateBestSize();
+  p_cpNoteText->Show(!text.empty());
+  if (shown == text.empty() || p_cpNoteText->GetBestSize().y != height) Layout();
+}
+
+// The orbitals of every scan point as the starting orbitals of its complex:
+// at a stretched geometry a fresh guess can end in another SCF state, or not
+// converge at all (#1109).  One file, split by the job script; the format is
+// the engine's own (write_orbitals in src/qm/output.cpp).
+bool ScanPanel::writePointOrbitals(TaskJob *copy, const Fragment& frag)
+{
+  auto table = [this](const char *key) {
+    return dynamic_cast<PropTSVecTable*>(ResultsFromCalc::property(getCalculation(), key));
+  };
+  auto usable = [this](const PropTSVecTable *orb, const PropTSVecTable *mo) {
+    if (!orb || !mo || orb->tables() != (int)p_coord.size() || mo->tables() != orb->tables() ||
+        orb->columns() != 2 || mo->rows() != orb->rows() || mo->columns() != mo->rows()) return false;
+    const size_t n = mo->rows();
+    for (int p = 0; p < mo->tables(); ++p)
+      if (orb->values(p).size() != 2*n || mo->values(p).size() != n*n) return false;
+    return n > 0;
+  };
+  const PropTSVecTable *orb[2] = { table("PTORB"), table("PTORBBETA") };
+  const PropTSVecTable *mo[2] = { table("PTMO"), table("PTMOBETA") };
+  const bool open = mo[1] != nullptr;
+  if (!usable(orb[0], mo[0]) || (open && !usable(orb[1], mo[1]))) return false;
+
+  //  The engine takes the orbitals only for the basis name of its own input.
+  std::string basis;
+  std::unique_ptr<istream> deck(copy->getDataFile(JCode::PRIMARY_INPUT));
+  for (std::string line; deck && basis.empty() && std::getline(*deck, line); )
+    if (line.compare(0, 6, "basis ") == 0) basis = line.substr(6);
+  while (!basis.empty() && isspace((unsigned char)basis.back())) basis.pop_back();
+  if (basis.empty() || basis.find_first_of(" \t") != std::string::npos) return false;
+
+  std::unique_ptr<SFile> temp(TempStorage::getTempFile());
+  std::ofstream out(temp->path().c_str());
+  out.imbue(std::locale::classic());
+  out.precision(11);
+  const int n = mo[0]->rows();
+  for (int p = 0; out && p < mo[0]->tables(); ++p) {
+    out << "# ecce-point " << p + 1 << "\necce-qm-orbitals 1\nbasis " << basis << "\natoms ";
+    std::string z;
+    int atoms = 0;
+    for (size_t i = 0; i < frag.numAtoms(); ++i)
+      if (frag.atomRef(i)->atomicNumber() > 0) {
+        z += " " + std::to_string(frag.atomRef(i)->atomicNumber());
+        ++atoms;
+      }
+    //  Occupied orbitals first, the doubly occupied ones ahead.
+    std::vector<int> order[2];
+    int electrons[2] = { 0, 0 };
+    for (int s = 0; s < (open ? 2 : 1); ++s) {
+      const std::vector<double>& occ = orb[s]->values(p);
+      order[s].resize(n);
+      std::iota(order[s].begin(), order[s].end(), 0);
+      std::stable_sort(order[s].begin(), order[s].end(),
+                       [&](int a, int b) { return occ[2*a + 1] > occ[2*b + 1] + 0.5; });
+      for (int i = 0; i < n; ++i) {
+        if (occ[2*i + 1] > 0.5) ++electrons[s];
+        if (!open && occ[2*i + 1] > 1.5) ++electrons[1];
+      }
+    }
+    out << atoms << z << "\nnbf " << n << "\nelectrons " << electrons[0] << ' ' << electrons[1]
+        << "\nrestricted " << (open ? 0 : 1) << '\n';
+    for (int s = 0; s < (open ? 2 : 1); ++s) {
+      const std::vector<double>& c = mo[s]->values(p);
+      for (int k = 0; k < n; ++k)
+        for (int i = 0; i < n; ++i)
+          out << c[(size_t)order[s][i]*n + k] << (i + 1 < n ? ' ' : '\n');
+    }
+  }
+  out.close();
+  bool ok = !out.fail();
+  if (ok) {
+    std::ifstream in(temp->path().c_str(), std::ios::binary);
+    ok = copy->putInputFile("guess.qmorbin", &in);
+  }
+  temp->remove();
+  return ok;
+}
+
 void ScanPanel::readCounterpoise()
 {
-  p_cp.clear(); p_cpRaw.clear();
+  p_cp.clear(); p_cpRaw.clear(); p_cpOff.clear();
+  std::string note;
+  struct Note { ScanPanel *panel; std::string& text; ~Note() { panel->setCounterpoiseNote(text); } }
+      showNote = { this, note };
   auto *source = dynamic_cast<ICalculation*>(getCalculation());
   if (!source) return;
   const std::string url = source->getProp("ecce:scanCounterpoise");
@@ -1114,6 +1252,12 @@ void ScanPanel::readCounterpoise()
   auto *copy = dynamic_cast<ICalculation*>(EDSIFactory::getResource(EcceURL(url)));
   if (!copy) return;
   EDSIFactory::changePoolResource(copy->getURL());
+  if (copy->getState() > ResourceDescriptor::STATE_LOADED) {
+    p_cpTimer.Stop();
+    note = "The counterpoise calculation did not finish normally, so its energies are not shown. "
+           "See the calculation " + copy->getURL().getFilePathTail();
+    return;
+  }
   if (copy->getState() != ResourceDescriptor::STATE_COMPLETED) return;
   p_cpTimer.Stop();
   std::unique_ptr<GUIValues> gui(copy->guiparams());
@@ -1125,6 +1269,24 @@ void ScanPanel::readCounterpoise()
   for (double v : cp->values()) if (!std::isfinite(v)) return;
   for (double v : raw->values()) if (!std::isfinite(v)) return;
   p_cp = cp->values(); p_cpRaw = raw->values();
+  auto *total = dynamic_cast<PropVector*>(copy->getProperty("SCANCPTOTAL"));
+  if (total && total->values().size() == p_hartree.size()) {
+    double worst = 0;
+    for (size_t i = 0; i < p_hartree.size(); ++i) {
+      const double d = total->values()[i] - p_hartree[i];
+      if (std::fabs(d) <= CP_SAME) continue;
+      p_cpOff.push_back((int)i);
+      if (std::fabs(d) > std::fabs(worst)) worst = d;
+    }
+    if (!p_cpOff.empty()) {
+      char off[32];
+      snprintf(off, sizeof off, "%.1f", std::fabs(worst) * 2625.4996);
+      note = std::string("Warning: at ") + (p_cpOff.size() == 1 ? "point " : "points ") + pointList(p_cpOff) +
+          " the energy of the complex is not the scan's own at the same geometry (up to " + off +
+          " kJ/mol " + (worst > 0 ? "higher" : "lower") + "). These single points ended in another "
+          "electronic state; do not use their \xCE\x94" "E (raw) and \xCE\x94" "E (CP).";
+    }
+  }
   p_cpTimer.Stop();
 }
 
@@ -1140,5 +1302,6 @@ std::string ScanPanel::counterpoiseColumn()
     else out << p_cpRaw[i] << ' ' << p_cp[i];
     out << '\n';
   }
+  if (!p_cpNote.empty()) out << "note " << p_cpNote << '\n';
   return out.str();
 }

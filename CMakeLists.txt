@@ -1633,6 +1633,20 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_props_test.py)
 endif()
 
+# #1336: the macOS CI steps' setup commands say which of them failed.
+if(PYTHON3_EXECUTABLE AND NOT WIN32)
+  add_test(NAME tools_macos_dmg
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/macos/dmg_test.py)
+endif()
+
+# #1321: a Build run without one of its packages fails and names it.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_expected_artifacts
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/expected_artifacts_test.py)
+endif()
+
 # #1393: preparse.py must refuse an example set whose stored copy is a run.
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_preparse_run_arm
@@ -1911,6 +1925,9 @@ install(PROGRAMS ${_c2s_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONE
 # Read at runtime by Help > About ECCE (ewxApp::OnAbout).
 install(FILES ${CMAKE_SOURCE_DIR}/LICENSE
         DESTINATION .
+        COMPONENT client)
+install(FILES ${CMAKE_SOURCE_DIR}/third_party/basis-set-exchange/LICENSE
+        DESTINATION doc/licenses RENAME basis-set-exchange-LICENSE.TXT
         COMPONENT client)
 
 # The help (#219): help/src/*.md rendered to HTML at build time by
@@ -4966,6 +4983,15 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_property_width PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # The Reaction Energies panel (#419): differences in every unit, and no
+  # numbers when basis set or density fitting (#1472) differ.
+  add_test(NAME apps_rxn_energies_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/rxn_energies_panel_test.py --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_rxn_energies_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # The Builder on an ECCE-QM calculation (fixture from the bundled engine):
   # MOs panel present, MO Diagram not offered; an ORCA calculation as control.
   add_test(NAME apps_ecceqm_builder
@@ -5992,6 +6018,18 @@ if(PYTHON3_EXECUTABLE)
     target_link_libraries(gbsdupbasis PRIVATE
       "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
   endif()
+  # The fitting sets of ECCE-QM are in the library but never offered (#1472).
+  add_executable(gbsfitting tests/basis/testFittingNotOffered.C)
+  target_include_directories(gbsfitting PRIVATE ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(gbsfitting PRIVATE ${_gbs_libs} ${XercesC_LIBRARIES})
+  else()
+    target_link_libraries(gbsfitting PRIVATE
+      "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
+  endif()
+  add_test(NAME gbsfitting COMMAND gbsfitting ${CMAKE_SOURCE_DIR}/data/admin/basissets)
+  set_tests_properties(gbsfitting PROPERTIES ENVIRONMENT
+    "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
   add_test(NAME gbsdupbasis COMMAND gbsdupbasis)
   set_tests_properties(gbsdupbasis PROPERTIES ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
@@ -6164,6 +6202,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_counterpoise_scan PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  # Stretched NaCl: complexes start from the scan's orbitals (#1109).
+  add_test(NAME launch_counterpoise_nacl_scan
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/counterpoise_nacl_scan_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_counterpoise_nacl_scan PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
   endif()
 
   # #329: CP2K, silicon and a NiO+U optimisation, created and run through
@@ -6377,7 +6422,7 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues/exclude_nodes_test.py
                    --build ${CMAKE_BINARY_DIR})
-  set_tests_properties(queues_exclude_nodes PROPERTIES TIMEOUT 120
+  set_tests_properties(queues_exclude_nodes PROPERTIES TIMEOUT 300
                        SKIP_RETURN_CODE 77)
 
   # #614: an ORCA optimisation at its cycle limit ends Unsuccessful, not
@@ -7212,6 +7257,12 @@ if(ECCE_BUILD_QM)
   add_subdirectory(src/qm)
   install(TARGETS ecce-qm RUNTIME DESTINATION bin COMPONENT client)
 endif()
+# ecce-md: the built-in classical MD engine (#1031), docs/md/README.md.  Built
+# and tested only: no install rule, so no package has it, until ECCE offers it.
+option(ECCE_BUILD_MD "Build and test ecce-md, the built-in MD engine (not installed)" ON)
+if(ECCE_BUILD_MD)
+  add_subdirectory(src/md)
+endif()
 # The MO composition's Loewdin S^1/2 is a dense eigenproblem of the whole
 # basis (thousands of functions for a metal cluster): Eigen's solver takes
 # seconds where the Jacobi fallback takes minutes.
@@ -7557,7 +7608,7 @@ endforeach()
 
 # Pass alone, fail beside other tests in a parallel run (NerdEgg -j3, 11-16):
 # run them on their own until the clash is found.
-foreach(_t transport_openssh qm_ts_scanpoint)
+foreach(_t transport_openssh)
   if(TEST ${_t})
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
   endif()

@@ -79,13 +79,13 @@ save
 override moves the listed atoms into that fragment. Automatic states are
 neutral, with multiplicity from electron parity. They do not infer ionic
 charges: for Na⁺···H₂O with total charge +1, set the sodium fragment to
-`charge 1 mult 1`. A state change whose fragment charge sum differs from the
-structure's total charge is rejected. Automatic defaults on a charged
-structure remain pending until that sum is corrected. Save stores the
+`charge 1 mult 1`. Set an ion pair one ion at a time: `fragment 1 charge 1 mult 1`,
+then `fragment 2 charge -1 mult 1`. Until the fragment charges add up to the
+structure's total charge, `fragments` ends with an `invalid:` line and the
+fragments cannot be used for a counterpoise correction. Save stores the
 assignments and states in the MVM structure; XYZ does not preserve them.
 Atom overrides retain existing states; correct any incompatible state after
-moving atoms. Each state command edits one fragment, so setting +1 and −1
-on a neutral ionic pair in two sequential commands is not supported yet.
+moving atoms.
 
 `counterpoise orca FOLDER [MULT [ROUTE...]]` writes `complex.inp` and one
 `fragment-N.inp` per fragment at the same geometry, using `Symbol:` ghost

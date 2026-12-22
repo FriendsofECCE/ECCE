@@ -215,6 +215,7 @@ Geometry	Scan Energy				SCANENERGY	Energy		PropVector<Scan Point>
 Geometry	Scan CP Interaction Energy		SCANCP		Energy		PropVector<Scan Point>
 Geometry	Scan Raw Interaction Energy		SCANRAW		Energy		PropVector<Scan Point>
 Geometry	Scan BSSE				SCANBSSE	Energy		PropVector<Scan Point>
+Geometry	Scan CP Complex Energy			SCANCPTOTAL	Energy		PropVector<Scan Point>
 Geometry	Scan Structures				SCANGEOM	Length		PropTSVecTable<Scan Step,Atom,Coordinate>
 Pull	Pull Time				PULLTIME	NA		PropVector<Pull Frame>
 Pull	Pull Coordinate				PULLDIST	NA		PropVector<Pull Frame>

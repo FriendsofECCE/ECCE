@@ -18,10 +18,12 @@ set_tests_properties(resultsh5_calc PROPERTIES TIMEOUT 900)
 
 # Vibrations and /trace against the programs' raw output; ECCE-QM's own file
 # against the one from the parsed properties (#690, #883).
+if(TARGET ecce-qm)
 add_test(NAME resultsh5_trace
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/resultsh5/trace_vib_test.py
           $<TARGET_FILE:ecce-results> $<TARGET_FILE:ecce-qm>)
 set_tests_properties(resultsh5_trace PROPERTIES TIMEOUT 600)
+endif()
 
 # ORCA's segmented cc-pVTZ against ECCE's general contraction (#942).
 add_test(NAME resultsh5_orca_segmented

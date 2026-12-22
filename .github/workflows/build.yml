@@ -443,7 +443,7 @@ jobs:
         run: |
           export PATH="$ECCE_DEPS/bin:$PATH"
           export PKG_CONFIG_LIBDIR="$ECCE_DEPS/lib/pkgconfig"
-          cmake -G Ninja -B build-cmake -DECCE_USE_COIN=ON \
+          cmake -G Ninja -B build-cmake -DECCE_USE_COIN=ON -DECCE_QM_REQUIRE_OPENMP=ON \
             -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
             -DCMAKE_PREFIX_PATH="$ECCE_DEPS" \
             -DCMAKE_IGNORE_PREFIX_PATH="/opt/homebrew;/usr/local" \
@@ -544,11 +544,7 @@ jobs:
       - name: Minimum macOS of every Mach-O in the app
         run: |
           mkdir -p minos
-          app=$(mktemp -d)
-          mnt=$(mktemp -d)
-          hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
-          cp -R "$mnt/ECCE.app" "$app/"
-          hdiutil detach "$mnt" -quiet
+          app=$(tests/macos/dmg.sh copy dist)
           python3 packaging/macos/minos.py "$app/ECCE.app" minos/minos.txt \
             --floor "$MACOSX_DEPLOYMENT_TARGET" --arch "${{ matrix.arch }}" > /dev/null || rc=$?
           echo "runner: $(sw_vers -productVersion) $(uname -m)" >> minos/minos.txt
@@ -558,14 +554,21 @@ jobs:
 
       - name: ecce-qm in the app
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_ecce_qm != true }}
+        shell: bash        # with pipefail: tee must not hide the exit status
         run: |
-          mnt=$(mktemp -d)
-          hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
-          q="$mnt/ECCE.app/Contents/Resources/ecce/bin/ecce-qm"
+          appdir=$(tests/macos/dmg.sh copy dist)
+          q="$appdir/ECCE.app/Contents/Resources/ecce/bin/ecce-qm"
           test -x "$q"
-          python3 tests/qm/package_check.py "$q" "$mnt/ECCE.app/Contents/Resources/ecce/data/admin/basissets" --max-mb 40 | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
-          hdiutil detach "$mnt" -quiet
+          test -s "$appdir/ECCE.app/Contents/Resources/ecce/doc/licenses/libomp-LICENSE.TXT"
+          python3 tests/qm/package_check.py "$q" "$appdir/ECCE.app/Contents/Resources/ecce/data/admin/basissets" --max-mb 40 --all-cores | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
           exit ${rc:-0}
+
+      # The engine's numbers on this processor: arm64 takes other loops for the
+      # DFT grid than x86-64 does (#1473).
+      - name: ecce-qm results
+        run: |
+          cd build-cmake
+          ctest -R '^qm_(unit|scf_quick|gradient_quick|freq_quick|grid_speed|density_fitting|gradient_fitted|fitted_hessian)$' --output-on-failure
 
       # hashFiles() walks the whole workspace, which timed out after a build;
       # a plain test for the dmg answers the same question.
@@ -580,11 +583,7 @@ jobs:
         if: always() && steps.dmg.outputs.have == '1'
         timeout-minutes: 10
         run: |
-          mnt=$(mktemp -d)
-          hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
-          appdir=$(mktemp -d)
-          cp -R "$mnt/ECCE.app" "$appdir/"
-          hdiutil detach "$mnt" -quiet
+          appdir=$(tests/macos/dmg.sh copy dist)
           rc=0
           tests/macos/python-check.sh "$appdir/ECCE.app" python-check || rc=$?
           { echo '### Python in ECCE.app'; echo '```'; cat python-check/summary.txt; echo '```';
@@ -595,15 +594,11 @@ jobs:
         if: always() && steps.dmg.outputs.have == '1'
         timeout-minutes: 25
         run: |
+          echo "setup: stop what still runs from the staging tree"
           pkill -f "$PWD/stage" || true
-          mnt=$(mktemp -d)
-          hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
-          appdir=$(mktemp -d)
-          cp -R "$mnt/ECCE.app" "$appdir/"
-          hdiutil detach "$mnt" -quiet
+          appdir=$(tests/macos/dmg.sh copy dist)
           # The build tree and the staging prefix must not be needed.
-          mv build-cmake build-cmake.gone
-          mv stage stage.gone
+          tests/macos/dmg.sh hide build-cmake stage
           rc=0
           # -remote against stand-in server ports, ECCE_HOME found by the wrappers.
           tests/macos/remote-reach.sh "$appdir/ECCE.app/Contents/Resources" || rc=1
@@ -618,12 +613,9 @@ jobs:
         if: ${{ always() && steps.dmg.outputs.have == '1' && (github.event_name != 'workflow_dispatch' || inputs.skip_diatomics != true) }}
         continue-on-error: true
         timeout-minutes: 40
+        shell: bash        # with pipefail: tee must not hide the exit status
         run: |
-          mnt=$(mktemp -d)
-          hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
-          appdir=$(mktemp -d)
-          cp -R "$mnt/ECCE.app" "$appdir/"
-          hdiutil detach "$mnt" -quiet
+          appdir=$(tests/macos/dmg.sh copy dist)
           rc=0
           "$appdir/ECCE.app/Contents/Resources/python/bin/python3" tests/macos/lab_local.py mac \
             "$appdir/ECCE.app" "$PWD/lab-out" | tee lab.log || rc=$?
@@ -730,6 +722,14 @@ jobs:
             | tee ../ctest.log
           exit "${PIPESTATUS[0]}"
 
+      # GCC on Windows needs care with AVX registers on the stack (#1473), so
+      # both sets of loops are checked in the build and again in the zip.
+      - name: ecce-qm results
+        shell: msys2 {0}
+        run: |
+          cd build
+          ctest -R '^qm_(unit|scf_quick|gradient_quick|freq_quick|grid_speed|density_fitting|gradient_fitted|fitted_hessian)$' --output-on-failure --timeout 1800
+
       - name: Install to a staging tree
         shell: msys2 {0}
         run: |
@@ -790,7 +790,7 @@ jobs:
         run: |
           $r = "$env:RUNNER_TEMP\unpacked\ecce"
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-          & "$r\python\python3.exe" tests/qm/package_check.py "$r\bin\ecce-qm.exe" "$r\data\admin\basissets" --max-mb 40 2>&1 | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          & "$r\python\python3.exe" tests/qm/package_check.py "$r\bin\ecce-qm.exe" "$r\data\admin\basissets" --max-mb 40 --all-cores 2>&1 | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           exit $LASTEXITCODE
 
       # Local job end to end from the unpacked zip, with System32 as the only
@@ -966,3 +966,33 @@ jobs:
             echo "- first-start question: ${{ steps.firststart.outcome }}"
             echo "- msi build: ${{ steps.msi.outcome }}, msi test: ${{ steps.msitest.outcome }}"; } >> "$GITHUB_STEP_SUMMARY"
           [ "${{ steps.tests.outcome }}${{ steps.localjobs.outcome }}${{ steps.apps.outcome }}${{ steps.firststart.outcome }}${{ steps.probe.outcome }}${{ steps.ecceqm.outcome }}" = successsuccesssuccesssuccesssuccesssuccess ] && [ "${{ steps.msi.outcome }}${{ steps.msitest.outcome }}" = successsuccess ]
+
+  # The Windows and Intel macOS jobs may fail without turning the run red, and
+  # a packaging step can end well with nothing made (#1321).  This job is red
+  # when a package the run was asked for is not there, and names it.
+  packages:
+    if: ${{ !cancelled() }}
+    needs: [debian, vendored-inventor, ubuntu, rocky, fedora, macos, windows]
+    name: Every package is there
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the run's artifacts with the packages it should have
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONLY: ${{ inputs.only }}
+          MACOS_ARCH: ${{ inputs.macos_arch }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            -q '.artifacts[] | select(.expired | not) | .name' > artifacts.txt
+          rc=0
+          python3 tools/ci/expected_artifacts.py --event "$GITHUB_EVENT_NAME" --only "$ONLY" \
+            --macos-arch "$MACOS_ARCH" < artifacts.txt > packages.txt || rc=$?
+          cat packages.txt
+          { echo '### Packages'; echo '```'; cat packages.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc

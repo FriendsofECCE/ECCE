@@ -101,6 +101,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [ECCE-QM analytic RKS Hessian: fixed grid, what it agrees with, which functionals](ecceqm-analytic-rks-hessian.md)
 - [ECCE-QM analytic UHF/UKS Hessian: spin channels, polarised fxc, why ROHF/ROKS stay numerical (#394)](ecceqm-analytic-uhf-uks-hessian.md)
 - [ECCE-QM DFT grid: pruning by Bragg radius breaks gradients of short ionic bonds to Li/Na/Mg (#568)](ecceqm-grid-pruning-ionic-bonds-568.md)
+- [ECCE-QM: the DFT gradient includes the grid's motion; the torque and the analytic Hessian do not follow from it (#1250)](ecceqm-grid-weight-derivatives-1250.md)
 - [ECCE-QM analytic Hessian in CPCM (and D3): cavity terms included, assembly, agreement (#394)](ecceqm-analytic-cpcm-hessian.md)
 - [A `.desc` bracket group's names are labels, not the stored key](labels-not-the-stored-key.md)
 - [NWChem's `.desc` `Begin` patterns match the `ecce_print` trace file, not NWChem's stdout](nwchems-desc-begin-patterns-begin-end-task.md)
@@ -141,6 +142,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 
 - [It checks the SHAPE of a deck and must never check a keyword](it-checks-the-shape-of-a-deck.md)
 - [Gaussian ships `testrt`, its own route-card parser — use it in `tests/verify`, never in the shipped script](gaussian-ships-testrt-its-own-route-card.md)
+- [g16 started without GAUSS_EXEDIR crashes before it reads the deck: tests set it, the job script already does](g16-needs-gauss-exedir-in-tests.md)
 - [Check what is INSIDE a section, not only that it exists](check-what-is-inside-a-section-not.md)
 - [Charge/multiplicity/electron parity is the one "forbidden combination" that needs no knowledge of any code](charge-multiplicity-electron-parity-is-the-one.md)
 - [A hand edit is the case the checker most needs to see and the one it missed](a-hand-edit-is-the-case-the.md)
@@ -274,6 +276,8 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [NPA: core orthogonalised apart from the valence minimal basis](npa-core-orthogonalised-apart.md) — ecce-npa vs NBO 7; ECP cores inferred; route-card basis gives no results.h5 (#1054)
 - [A machine's QE pseudopotential directory goes into pseudo_dir at launch (#989)](qe-machine-pseudo-dir-989.md) - CONFIG key, postParams, launch-time missing-file check over the existing login.
 - [ECCE-QM ghost centres (#1091)](ecceqm-ghost-centres-1091.md) - `ghost` geometry column, Z = 0 + basis_Z(), grid includes ghosts, energy only.
+- [ECCE-QM: fast DFT grid (#1473)](ecceqm-grid-speed-1473.md) - AVX2 loops in one file without inline headers, small first grid only where it cannot change the state, CPHF in one subspace.
+- [ECCE-QM density fitting (#1472)](ecceqm-density-fitting-1472.md) - one fitted energy from SCF to CPHF, which fitting sets, where the option travels, no mixing with exact energies.
 - [Counterpoise job and properties](counterpoise-job-and-properties-1091.md): one input, split by gensub, block parsed by counterpoise.parse (#1091)
 - [GROMACS Prepare, Mineral from the Builder (#1140)](gromacs-prepare-mineral-from-builder-1140.md) - `minff_topology.py system`, MIN/ions/SOL order, no water layer, genion only for a charge.
 - [GROMACS NPT on a mineral stack: compressibility (#1140)](gromacs-npt-mineral-compressibility-1140.md) - water's value makes C-rescale oscillate and mdrun segfault; default 2e-6 /bar with PeriodicMolecules.

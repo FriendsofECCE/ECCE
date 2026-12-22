@@ -167,6 +167,9 @@ def main():
                     if p.is_file() and not p.name.startswith('.ecce-meta')}
         stored = files()
         assert molecule.name in ''.join(stored)
+        log = builder(['fragments auto', 'fragment 1 atoms 1-3', 'fragment 1 charge 1 mult 2', 'save', 'wait 1000'], 'sum')
+        assert 'fragments not stored: Fragment charges sum to 1' in log, log[-3000:]
+        assert files() == stored and 'fragmentDefinitions' not in meta.read_text()
         log = builder(['fragments auto', 'fragment 1 atoms 1-3', 'save', 'wait 1000'], 'define')
         assert 'fragment definitions were stored' in log, log[-3000:]
         assert files() == stored, 'storing the fragments changed the calculation'

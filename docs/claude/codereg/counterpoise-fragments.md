@@ -20,13 +20,13 @@ Automatic assignment numbers connected molecules by first atom and starts
 with neutral states and electron-parity multiplicities. It cannot infer the
 physical ionic partition: on Na⁺···H₂O set total charge +1 and explicitly
 set the sodium fragment to charge +1, multiplicity 1. Neutral defaults may
-temporarily disagree with total charge; a state edit must produce the total
-charge sum, and export rejects any pending mismatch. Multiplicities do not
+temporarily disagree with total charge, and so may a state edit: `setState`
+checks one fragment, `validate` the sum, and every use calls `validate`
+(export, `scan cpsingle`, `cpPlan`, storing on a finished calculation). Multiplicities do not
 add: they must be consistent with each fragment's electron count.
 Atom overrides preserve existing states; after changing membership, correct
-any incompatible charge/multiplicity explicitly before export. State edits
-change one fragment at a time, so a neutral ionic pair cannot acquire +1
-and −1 in two sequential edits under the strict charge-sum rule.
+any incompatible charge/multiplicity explicitly before export. An ordinary save
+stores a pending mismatch with a warning.
 
 Builder hooks are `fragments [auto]`, `fragment N atoms LIST`, `fragment N
 charge Q mult M` and `counterpoise orca DIR [MULT [ROUTE...]]`. Atom lists

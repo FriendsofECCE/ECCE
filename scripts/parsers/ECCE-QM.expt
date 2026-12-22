@@ -148,6 +148,8 @@ if ran != kv.get(b'runtype', b'energy'):
 settings = []
 if kv.get(b'dispersion') == b'D3(BJ)':
     settings.append((b'ES.Theory.ECCEQM.Dispersion', b'1'))
+if b'density_fitting' in kv:
+    settings.append((b'ES.Theory.ECCEQM.DensityFitting', b'1'))
 if b'solvent' in kv:
     if kv[b'solvent'].lower() in SOLVENTS:
         settings.append((b'ES.Theory.ECCEQM.Solvent', SOLVENTS[kv[b'solvent'].lower()]))

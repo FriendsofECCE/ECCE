@@ -9,6 +9,9 @@
 #include <iomanip>
 #include <map>
 #include <ostream>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 namespace qm {
 
@@ -352,6 +355,22 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   os << "method " << in.scf.method << "\n";
   os << "reference " << ref_name(r.reference, dft) << "\n";
   os << "basis " << in.basis << "\n";
+  if (!r.fitting_set.empty())  // Coulomb and exact exchange (RI-JK); energy_total is the fitted one
+    os << "density_fitting " << r.fitting_set << "  # " << r.fitting_functions << " functions\n";
+  // Another SCF solution within reach: exact exchange widens the gap, so the
+  // limit grows with it (H2 at 2.5 A: 0.14 with Hartree-Fock, 0.09 with B3LYP;
+  // ordinary molecules are above 0.4 and 0.17).
+  if (!r.fitting_set.empty() && r.reference != Reference::RestrictedOpen) {
+    double gap = 1e9;
+    for (int s = 0; s < 2; ++s) {
+      const Vec& e = s ? r.eps_b : r.eps_a;
+      const int no = s ? r.nbeta : r.nalpha;
+      if (no > 0 && no < e.size()) gap = std::min(gap, e(no) - e(no - 1));
+    }
+    if (gap < 0.05 + 0.3 * functional_by_name(in.scf.method).exx)
+      os << "density_fitting_note small gap between occupied and empty orbitals (" << std::setprecision(3) << gap << std::setprecision(12)
+         << " Eh): another SCF solution is possible; the same run without density fitting would check it\n";
+  }
   os << "spherical " << (b.spherical() ? "true" : "false") << "\n";
   if (dft) os << "grid " << in.scf.grid_radial << " " << in.scf.grid_angular << "\n";
   os << "charge " << mol.charge << "\n";
@@ -398,6 +417,11 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
      << r.dipole_origin[0] * kBohrToAngstrom << " " << r.dipole_origin[1] * kBohrToAngstrom << " "
      << r.dipole_origin[2] * kBohrToAngstrom << "  # angstrom\n";
   os << "wall_seconds " << std::setprecision(2) << seconds << std::setprecision(12) << "\n";
+#ifdef _OPENMP
+  os << "threads " << omp_get_max_threads() << "\n";
+#else
+  os << "threads 1\n";
+#endif
   os << "begin atoms  # index symbol Z x y z (angstrom) mulliken_net_charge [ghost]\n";
   const std::vector<double> mull = spread(r.mulliken);
   for (size_t a = 0; a < allat.atoms.size(); ++a)

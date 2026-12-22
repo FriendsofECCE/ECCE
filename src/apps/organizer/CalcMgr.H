@@ -13,6 +13,7 @@
 #include <wx/panel.h>
 #include <wx/stattext.h>
 #include <wx/fswatcher.h>
+#include <atomic>
 #include <functional>
 #include <map>
 #include <set>
@@ -634,7 +635,8 @@ protected:
   };
   struct SshStartConnect;
   static void probeAndList(const string& user, const string& host,
-                           const string& folder, bool create, SshProbe& out);
+                           const string& folder, bool create, SshProbe& out,
+                           const std::atomic<bool> *stop = nullptr);
   void probeSsh(const string& user, const string& host, const string& folder,
                 bool create, SshProbe& got);
   bool applySshProbe(const SshProbe& got, const string& name, const string& user);
