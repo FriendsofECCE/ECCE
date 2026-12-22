@@ -1633,6 +1633,20 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/check_props_test.py)
 endif()
 
+# #1336: the macOS CI steps' setup commands say which of them failed.
+if(PYTHON3_EXECUTABLE AND NOT WIN32)
+  add_test(NAME tools_macos_dmg
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/macos/dmg_test.py)
+endif()
+
+# #1321: a Build run without one of its packages fails and names it.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_expected_artifacts
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/expected_artifacts_test.py)
+endif()
+
 # #1393: preparse.py must refuse an example set whose stored copy is a run.
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_preparse_run_arm
