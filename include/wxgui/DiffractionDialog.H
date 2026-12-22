@@ -13,7 +13,6 @@ class wxProcessEvent;
 class DiffractionPanel;
 class PowderPanel;
 class wxListCtrl;
-class wxScrolledWindow;
 class wxGraphicsContext;
 
 // One calculation and settings owner, movable between the property pane and window.
@@ -87,7 +86,6 @@ public:
   // Starts a run if the shown pattern is missing or out of date.
   void ensureResult();
   bool waitForResult(std::string& why);
-  void showOptions();
   void setBreakoutHandler(const std::function<void(bool)>& handler);
   wxString script(const std::vector<std::string>& args);
 
@@ -111,8 +109,17 @@ private:
   std::string p_output, p_error, p_runDir;
   std::function<bool(std::string&)> p_load;
   std::function<void(bool)> p_breakout;
-  wxDialog *p_options;
-  std::vector<std::pair<wxSizer*, int>> p_optionRows;
+  class OptionsFold *p_options;
+  struct OptionRow {
+    wxBoxSizer *row;
+    wxSizer *group;
+    wxStaticText *label;     // 0 for a check box or the peak list
+    wxWindow *control;
+    wxString text;           // the label before wrapping
+    int mask;                // bit per view it belongs to
+  };
+  std::vector<OptionRow> p_optionRows;
+  void fitOptionRows(int width);
   std::vector<std::pair<wxTextCtrl*, wxString>> p_defaults;
   class ViewCombo *p_view;
   std::string p_viewKey;
@@ -188,7 +195,6 @@ private:
   std::vector<Spot> p_spots;
   wxString measureText(const Spot& a, const Spot* b) const;
   const Spot *spotNear(double x, double y) const;
-  wxScrolledWindow *p_leftWin;
   class wxSpinCtrl *p_plabel;
   wxChoice *p_scheme;
   wxSlider *p_exposure;

@@ -496,7 +496,7 @@ In the panel these controls, the energy unit, Fit Morse, Counterpoise single
 points and Export are under **Options ▸** (closed by default, remembered; the
 IRC Path panel folds Energy unit and Export the same way, #1232). The commands
 above work whether it is open or closed. For any panel with this fold (`PANEL` =
-`Relaxed Scan` or `IRC Path`):
+`Relaxed Scan`, `IRC Path` or `Diffraction`):
 
 - `paneoptions open|close|state PANEL` opens, closes or only reports; it prints
   `open=0|1` and the value of each control inside. Open and close are remembered.
@@ -1663,7 +1663,8 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
   `Update required` if a slow structure has unapplied edits. `xrd update`
   explicitly starts those edits; then use `xrd wait`.
 - `xrd state` reports view, generation, completed generation, running, dirty,
-  manual, docked, source, wavelength and pointer-repeat override.
+  manual, docked, source, wavelength, pointer-repeat override and whether
+  Options is open.
 - `xrd set KEY VALUE` changes a real control (additional values simulate a
   typing burst through the same text events). Text keys: wavelength, min, max,
   step, width, B, distance, film, length, misalignment, repeat, gamma, layer,
@@ -1675,7 +1676,10 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
   pattern is missing or out of date. Choosing a view (`xrd set view N`)
   always calculates at once, also for a slow structure.
 - `xrd canvas-shot FILE` saves the shown pattern canvas as on screen.
-  `xrd options`, `xrd close-options`, `xrd defaults` operate Options.
+  `xrd options` and `xrd close-options` open and close the **Options ▸** fold
+  under the pattern (closed by default, remembered, #1223); `xrd defaults`
+  restores the view's defaults. `paneoptions ... Diffraction` reports the
+  settings and what is cut off, as for the Relaxed Scan panel.
 - `xrd hover TWO_THETA` / `xrd click TWO_THETA` send pointer events to the
   powder or Debye plot. For layer/frame use `xrd hover H K L` or
   `xrd click H K L`; they move the pointer to that reflection's position.
@@ -1684,7 +1688,7 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
   the pinned state and selected hkl.
 - `xrd export OUT.png OUT.csv` exports the current result; use `xrd wait` first.
   `xrd size W H` sizes the Builder for captures, `xrd screen OUT.png` captures
-  the display and `xrd options-shot OUT.png` captures Options.
+  the display and `xrd options-shot OUT.png` captures the open Options.
 
 The fibre repeat field is labelled **Layer-line repeat for the pointer (Å),
 0 = from the model**. It changes pointer/tooltip layer numbers only. Nonzero
