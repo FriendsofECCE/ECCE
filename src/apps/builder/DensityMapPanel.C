@@ -867,6 +867,10 @@ void DensityMapPanel::compute(bool coarse, bool progressInPanel)
   wxStopWatch clock;
   std::unique_ptr<wxProgressDialog> progress;
   int shownPercent = -1;
+  //  A long molecule's window is widened for the panel (#1433).
+  double wide[4];
+  const bool slim = !p_zoomed && mapWindow(plane, p_eval->coordsAng, MARGIN,
+                                           wide[0], wide[1], wide[2], wide[3]) > 0;
   p_busy = true;
   Map out;
   const bool done = p_eval->map(plane,
@@ -886,7 +890,7 @@ void DensityMapPanel::compute(bool coarse, bool progressInPanel)
           progress.reset(new wxProgressDialog("Density map", "Evaluating...",
               100, this, wxPD_CAN_ABORT | wxPD_AUTO_HIDE | wxPD_APP_MODAL));
         return progress ? progress->Update((int)(100*fraction)) : true;
-      }, p_zoomed ? p_zoomWin : nullptr);
+      }, p_zoomed ? p_zoomWin : slim ? wide : nullptr);
   p_busy = false;
   if (!done) return;
   if (p_zoomed) out.levelTop = p_levelTop;

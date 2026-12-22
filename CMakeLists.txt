@@ -2688,6 +2688,13 @@ target_link_libraries(densitymap_shot PRIVATE eccedsi eccedav eccecipc eccefaces
 set_tests_properties(elementlayout PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=elementlayout;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/elementlayout-home")
 
+# A long molecule's map fills its panel and its labels do not touch (#1433).
+add_test(NAME densitymap_long
+  COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/builder/densitymap_long_test.py
+          $<TARGET_FILE:densitymap_shot>)
+set_tests_properties(densitymap_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=densitymaplong;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/densitymaplong-home")
+
 # tests/tdat/densityplane_test (#215): plane model, offset, degenerate sum.
 add_executable(densityplane_test tests/tdat/densityplane_test.C)
 target_include_directories(densityplane_test PRIVATE ${XercesC_INCLUDE_DIRS})
@@ -4905,6 +4912,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/panel_layouts_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_panel_layouts PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # The Density Map panel of a long molecule, zoomed and panned (#1433).
+  add_test(NAME apps_densitymap_long_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/densitymap_long_panel_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_densitymap_long_panel PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
   # A side column width set by the user is kept through every property panel
