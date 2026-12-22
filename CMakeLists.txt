@@ -6440,6 +6440,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR} --central
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_ecceqm_guess_central PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  # A calculation folder that cannot be written when the job ends (#1479).
+  add_test(NAME launch_store_write_fails
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/store_write_fails_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_store_write_fails PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
   endif()
 
   foreach(_code mopac cp2k qe)

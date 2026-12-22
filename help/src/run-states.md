@@ -23,7 +23,11 @@ the bottom of the Organizer.
   Oct 14:20". A reason such as "the requested node type does not exist"
   means the job will not start until it is changed. The line disappears
   when the job starts.
-- **Running**: the job runs, and ECCE follows its output.
+- **Running**: the job runs, and ECCE follows its output. If the job has
+  ended and the calculation still says Running, ECCE could not write to the
+  calculation's folder or data server (disk full, no write permission, server
+  not reachable). It tries for a minute; after that the job is read again at
+  the next login, or at once with **Run Mgmt > Reconnect Selected...**.
 - **Running?**: the job was running when ECCE last heard from it, and the
   connection to the machine is lost for the moment.
 - **Waiting for Login**: ECCE stopped following the job (ECCE was closed,
@@ -52,6 +56,10 @@ the bottom of the Organizer.
   - the code ended with an error or a nonzero exit status;
   - the code exited normally but printed no normal-termination line;
   - the output file did not exist when the job ended;
+  - results could not be saved in the calculation, for example because the
+    disk is full. The reason names them. Free some space, then **Run Mgmt >
+    Reconnect Job Monitoring** reads the job's files again; the job need not
+    be run again;
   - the queue system ended the job: out of memory, wall time reached, node
     failure or preemption. The reason quotes the queue system's message
     from its error file (for Slurm, `slurm.err` in Outputs). For a CP2K
@@ -59,11 +67,11 @@ the bottom of the Organizer.
     own HFX memory estimate (set the memory per rank, or fewer ranks per
     node).
 
-  An Incomplete calculation is not an ECCE or machine fault. Change the
+  Apart from results that could not be saved, an Incomplete calculation is
+  not an ECCE or machine fault. Change the
   input (more memory, more time, a better starting geometry) and run again.
 - **Monitor Error**: ECCE's own job monitoring stopped with an error that
-  it could not recover from, for example when the results could not be
-  stored. The job on the machine may have finished normally. **Run Mgmt >
+  it could not recover from. The job on the machine may have finished normally. **Run Mgmt >
   Reconnect Job Monitoring** reads its output again.
 - **System Error**: the job disappeared from the machine without leaving an
   output file or a status file, and nobody cancelled it, or the compute

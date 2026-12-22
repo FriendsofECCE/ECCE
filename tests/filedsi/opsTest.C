@@ -18,6 +18,8 @@ using namespace std;
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/resource.h>
+#include <signal.h>
 #include <sys/wait.h>
 
 #include "dsm/EDSI.H"
@@ -277,6 +279,35 @@ int main(int argc, char **argv)
           diskProp(root + "/projA/other.txt", ns + ":old") == "",
           "copy with overwrite YES replaces content and properties");
     delete e;
+  }
+
+  // A write that runs out of room (a file-size limit stands in for a full
+  // disk) is reported and leaves nothing half done.
+  {
+    const string held = root + "/projA/series.txt";
+    const string before = string(1000, 'a') + "</end>";
+    { ofstream(held) << before; }
+    struct rlimit old, small;
+    getrlimit(RLIMIT_FSIZE, &old);
+    small = old;
+    small.rlim_cur = 4096;
+    signal(SIGXFSZ, SIG_IGN);
+    setrlimit(RLIMIT_FSIZE, &small);
+    const string big(100000, 'b');
+    EDSI *e = EDSIFactory::getEDSI(url(root + "/projA/big.txt"));
+    istringstream in(big);
+    const bool stream = e->putDataSet(in);
+    const string why = e->m_msgStack.getMessage();
+    const bool text = e->putDataSet(big.c_str());
+    delete e;
+    e = EDSIFactory::getEDSI(url(held));
+    const bool added = e->appendDataSet(big.c_str(), 6);
+    delete e;
+    setrlimit(RLIMIT_FSIZE, &old);
+    check(!stream && !text, "a file that does not fit is reported");
+    check(why.find("big.txt") != string::npos, "with its name", why);
+    check(!onDisk(root + "/projA/big.txt"), "and no part of it is left");
+    check(!added && slurp(held) == before, "a failed append leaves the file as it was");
   }
 
   // Delete a calculation, then a whole project.

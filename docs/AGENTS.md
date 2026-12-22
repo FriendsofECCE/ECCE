@@ -1009,11 +1009,16 @@ A calculation has a run state (help page `run-states`):
    takes it up again.
 5. **Completed** (the code finished normally, not necessarily with a right
    result), **Imported** (read from an output made elsewhere), **Incomplete**
-   (ended without a complete result; the reason names the cause),
+   (ended without a complete result; the reason names the cause; "Results
+   could not be saved in the calculation" means the job may be fine: free disk
+   space or fix the permission, then `ecce-reconnect`, not a new run),
    **Killed** (cancelled by a user), **Monitor Error**, **System Error**.
 
 In `.ecce-meta` the state is `state`; the reason for an ended job is
-`runStatusReason`.
+`runStatusReason`. A job that has ended while the state stays `Running` could
+not be written: the job store tries for 60 s (`ECCE_STORE_RETRY_SECONDS`), keeps
+its log `eccejobstore.log` in the temporary folder's `jobs/`, and
+`ecce-reconnect` or the next session start reads the job again.
 
 For remote data-server calculations, the Organizer refreshes the selected
 calculation's state, progress, and contact properties every 10 seconds, and

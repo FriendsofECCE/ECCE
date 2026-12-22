@@ -10,8 +10,8 @@ writes a temporary file and renames it over the old one. `MoveFileEx` refuses
 that (error 5) while any process has the target open through the C runtime
 (`ifstream`, Python's `open`): it shares reading and writing, not deletion.
 
-The job store writes the end state once, in `cleanup()`, and does not look at
-`setState`'s result. A reader at that moment (the Organizer, `launchjob state`)
+The job store wrote the end state once, in `cleanup()`, and did not look at
+`setState`'s result (now it does: job-store-write-failures-1479.md). A reader at that moment (the Organizer, `launchjob state`)
 therefore left a finished job "running" for good; the store still exits 0 and
 its log folder is removed, so nothing shows why. `renameReplace` now tries
 again for up to 5 s. The rename on Linux and macOS never had the problem, and

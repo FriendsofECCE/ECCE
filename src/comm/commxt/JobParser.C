@@ -522,3 +522,11 @@ dbTimer.start();
 dbTimer.stop();
 #endif
 }
+
+
+void JobParser::storePending(propertyMapPairToValue& properties,
+                             vector<string>& notStored, string& log)
+{
+  if (p_propcache)
+    p_propcache->storePending(properties, notStored, log);
+}
