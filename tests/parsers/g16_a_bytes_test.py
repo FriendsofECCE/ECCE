@@ -17,7 +17,7 @@ from eccejobmonitor_sim import read_desc, replay
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / 'scripts/parsers'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 NAMES = ('routeflag null solv egrad codebasis counterpoise solvmodel ke symmetry '
          'mulliken fermicon rmsdp deltae irc cpusec octapole scan dipole quadpole '
          'thermo egradvec hexpole ircgeom esp').split()
@@ -110,7 +110,7 @@ def adversarial():
 
 
 def invoke(tree, name, data, rt, work):
-    path = tree / 'scripts/parsers' / ('gaussian-16.' + name)
+    path = (SCRIPTS if tree == REPO else tree / 'scripts/parsers') / ('gaussian-16.' + name)
     interpreter = 'perl' if path.read_bytes().split(b'\n', 1)[0].endswith(b'perl') else sys.executable
     proc = subprocess.run([interpreter, str(path), '.', rt, 'SCF', 'RHF', '0'],
                           input=data, cwd=str(work), env=dict(os.environ, ECCE_HOME=str(tree),

@@ -20,7 +20,7 @@ import tempfile
 from eccejobmonitor_sim import read_desc, replay
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO / "scripts/parsers"
+SCRIPTS = Path(os.environ.get("ECCE_TEST_PARSERS_DIR") or REPO / "scripts/parsers")
 CALLERS = ("gaussian-16.geomtrace", "gaussian-16.geomtrace-input",
            "gaussian-16.geomtrace-flush")
 INPUTS = [
@@ -92,7 +92,7 @@ def oracle(original, artifacts):
                 counts = {script: 0 for script in CALLERS}
                 for block in blocks:
                     script = block.entry.script
-                    path = tree / "scripts/parsers" / script
+                    path = (SCRIPTS if tree == REPO else tree / "scripts/parsers") / script
                     # Unported peers still run in both pipelines, in file order.
                     interpreter = "python3" if "python" in path.read_text(errors="replace").splitlines()[0] else "perl"
                     proc = subprocess.run([interpreter, str(path), ".", runtype, "SCF", "RHF", "0"],

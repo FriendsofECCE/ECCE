@@ -40,6 +40,9 @@ vector<string> CodePrograms::names(const string& code)
         n.push_back("nwchem");
     else if (code == "ORCA")
         n.push_back("orca");
+    else if (described(code, d))
+        n = d.names;
+    // The archived Gaussians: their packs do not say it.
     else if (code.compare(0, 9, "Gaussian-") == 0 && code.size() == 11)
         n.push_back("g" + code.substr(9));
     else if (code == "xTB")
@@ -62,8 +65,6 @@ vector<string> CodePrograms::names(const string& code)
     }
     else if (code == "GAMESS-US")
         n.push_back("gamess.00.x");
-    else if (described(code, d))
-        n = d.names;
     else
     {
         string l = code;

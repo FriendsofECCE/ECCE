@@ -3,6 +3,7 @@
 # One folder name of packs/ per line; the build, the tests and the check of
 # the finished packages all read this list.
 CP2K
+G16
 LAMMPS
 MOPAC
 QuantumESPRESSO
