@@ -130,7 +130,8 @@ private:
   };
   std::vector<Step> steps_;
 
-  // filecount: distinct first words of a file's lines that match.  dir and
+  // filecount: distinct first words of a file's lines that match, or,
+  // without a file, the matching names in the directory.  dir and
   // file may be $NAME of a setting; the last count is kept, since every
   // edit asks again.
   struct FileCount {
@@ -155,6 +156,7 @@ private:
   void edited(int index);
   void updateNotes();
   std::string count(FileCount& c) const;
+  std::string countNames(FileCount& c, const std::string& dir) const;
   std::string restoredValue(const std::string& key, const std::string& d) const;
   void enable(int index, bool on);
   void touch(int index);

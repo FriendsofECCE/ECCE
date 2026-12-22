@@ -6,6 +6,13 @@
 #include <cstdio>
 #include <fstream>
 #include <sstream>
+#ifdef _WIN32
+#include <direct.h>
+#include <io.h>
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 using namespace details;
 using std::string;
@@ -503,6 +510,54 @@ static void crossKeysCountsAndClicks()
   CHECK_EQ(m2.items()[m2.find("C.Solv")].value, "water");
 }
 
+// filecount over a directory, and choices that depend on it (#411).
+static void namesInADirectory()
+{
+  const string dir = "grammar_dir.tmp";
+  const char *names[] = {"Si.pbe.UPF", "si_oncv.upf", "be_pbe_paw.upf",
+                         "Al.upf", "README", "notes.upf.txt"};
+#ifdef _WIN32
+  mkdir(dir.c_str());
+#else
+  mkdir(dir.c_str(), 0755);
+#endif
+  for (const char *n : names) std::ofstream(dir + "/" + n) << "x";
+  std::istringstream dlg(
+    "filecount name=nFile dir=$P.Dir match=\"^[a-z]+(?:[._-].*)?\\.upf$\"\n"
+    "filecount name=nEl dir=$P.Dir match=\"^([a-z]+)(?:[._-].*)?\\.upf$\"\n"
+    "filecount name=nPaw dir=grammar_dir.tmp match=paw\n"
+    "filecount name=nUs dir=grammar_dir.tmp match=rrkjus\n"
+    "box label=B\n"
+    "text name=P.Dir default=grammar_dir.tmp\n"
+    "combo name=P.Type choices=Any choices_if=\"nUs>0 => Prefer US;"
+    " nPaw>0 => Prefer PAW\" default=Any\n"
+    "note label=\"$nFile files, $nEl elements\" show_if=\"nFile>0\"\n"
+    "note label=none show_if=\"!(nFile>0)\"\n");
+  Description d;
+  CHECK(d.parse(dlg));
+  Recorder r;
+  Model m(d, params("DFT", "Energy"));
+  string err;
+  CHECK(m.build(err));
+  CHECK_EQ(err, "");
+  m.attach(&r, &r);
+  m.initialize();
+  const Item& type = m.items()[m.find("P.Type")];
+  CHECK(type.choices.size() == 2);
+  CHECK_EQ(type.choices.back(), "Prefer PAW");
+  CHECK_EQ(m.items()[2].label, "4 files, 3 elements");
+  CHECK(m.items()[2].shown && !m.items()[3].shown);
+  std::ofstream(dir + "/C.upf") << "x";       // seen at the next edit
+  m.userEdit(m.find("P.Dir"), " grammar_dir.tmp/ ");
+  CHECK_EQ(m.items()[2].label, "5 files, 4 elements");
+  m.userEdit(m.find("P.Dir"), "no-such-dir");
+  CHECK(!m.items()[2].shown && m.items()[3].shown);
+  CHECK(type.choices.size() == 2);   // fixed when built
+  for (const char *n : names) remove((dir + "/" + n).c_str());
+  remove((dir + "/C.upf").c_str());
+  rmdir(dir.c_str());
+}
+
 int main()
 {
   expressions();
@@ -517,6 +572,7 @@ int main()
   inventory();
   sideFiles();
   crossKeysCountsAndClicks();
+  namesInADirectory();
   if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
   printf("details_unit: ok\n");
   return 0;
