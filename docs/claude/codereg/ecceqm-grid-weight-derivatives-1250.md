@@ -26,4 +26,7 @@ only one of them.
   P d(ln P), and a factor that is exactly 0 has a derivative that is 0 to
   rounding, so it is skipped, never divided by.
 * The analytic Hessian holds points and weights fixed, so it is not the exact
-  derivative of this gradient; the difference shrinks with the grid.
+  derivative of this gradient; the difference shrinks with the grid (numbers in
+  `ecceqm-analytic-rks-hessian.md`).
+* Cost: the grid part of the gradient takes about 1.5 times as long for benzene
+  and twice for 16 atoms (3.9 to 7.8 s on one thread of an i7-4930K).
