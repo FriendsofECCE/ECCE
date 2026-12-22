@@ -46,10 +46,10 @@ def fake(element='H'):
                      [' 2 ! Nr of bonds', 'x', ' 1 1 1.0', ' 1.0', ' 1 2 1.0', ' 1.0', '']) + '\n'
 
 
-def verify(folder, text):
+def verify(folder, text, atoms=48):
     path = Path(folder) / 'check.lmpin'
     path.write_text(text)
-    proc = subprocess.run([sys.executable, str(PARSERS / 'verifyinput'), '-f', str(path), '-c', 'LAMMPS', '-a', '48'],
+    proc = subprocess.run([sys.executable, str(PARSERS / 'verifyinput'), '-f', str(path), '-c', 'LAMMPS', '-a', str(atoms)],
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
     return proc.stdout
 

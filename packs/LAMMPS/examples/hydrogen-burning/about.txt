@@ -1,0 +1,22 @@
+Hydrogen burning (reactive molecular dynamics, ReaxFF)
+
+What it shows. 40 H2 and 20 O2 molecules, the mixture that burns to water with
+nothing left over (2 H2 + O2 -> 2 H2O), are kept at 3500 K for 100 ps. In an
+ordinary force field the bonds are fixed; ReaxFF works out the bonds from the
+distances at every step, so molecules can break and form.
+
+What to look at.
+- Molecules Against Time: H2 and O2 are used up and H2O appears. Look also for
+  the small curves, H, O, HO (the OH radical) and HO2. These carry the reaction: an H atom that
+  meets O2 can give OH and O, and OH that meets H2 gives H2O and a new H.
+- The potential energy: the bonds in water are stronger than those in H2 and O2,
+  so it falls as water forms. That is the heat of the reaction. The thermostat
+  takes the heat away here; in a real flame it makes the gas hot.
+- The trajectory: follow one oxygen atom from O2 to water.
+
+What it does not show. Not the real rate and not the temperature of a flame. The
+gas is about 500 times denser than the same mixture at room temperature and
+1 atm, and is held at a high temperature, so that something happens within
+100 ps; with 60 molecules, chance decides when it starts, and another random seed
+gives another time. The energies are those of the force field (ffield.reax.cho,
+made for the combustion of hydrocarbons), not of a quantum chemical calculation.

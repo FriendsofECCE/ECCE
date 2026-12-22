@@ -31,7 +31,9 @@ without file, elements, source, licence, origin or package. `ecce-pack` ignores
 keys it does not know, so older ones still install the pack.
 
 Not done, because nothing needs it yet:
-- `examples <folder>`: example calculations; for the first pack that has one.
+- `examples <folder>`: example calculations. `packs/LAMMPS/examples/hydrogen-burning`
+  has the input, the text and `make_example.py`, which makes the results from a
+  real run; no results are in the tree yet, and the pack's zip leaves the folder out.
 - `requires <pack> <version>`: only if a second code needs LAMMPS's files.
   `ecce-pack install` would then refuse with 7 and name the missing pack.
 

@@ -7048,7 +7048,11 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME lammps_input
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/input_test.py)
-  set_tests_properties(packs_lammps lammps_input PROPERTIES TIMEOUT 300)
+  # The class example's input and script (#1177); the run itself takes hours.
+  add_test(NAME lammps_example
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/example_test.py)
+  set_tests_properties(packs_lammps lammps_input lammps_example PROPERTIES TIMEOUT 300)
   if(NOT WIN32)
     add_test(NAME lammps_runs
              COMMAND ${PYTHON3_EXECUTABLE}
