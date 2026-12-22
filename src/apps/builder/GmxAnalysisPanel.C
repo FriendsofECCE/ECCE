@@ -27,6 +27,7 @@
 
 #include "util/Ecce.H"
 #include "util/EcceURL.H"
+#include "util/MdAnalysisRun.H"
 #include "util/SFile.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/JCode.H"
@@ -57,12 +58,12 @@ const char *LABELS[] = { "Radial distribution g(r)", "Energy terms",
                          "Density profile", "Hydrogen bonds" };
 const int NKEYS = 7;
 
-//  An ordinary calculation, not an MdTask: its code tells it.
-bool isEcceMd(IPropCalculation *calc)
+//  Not GROMACS: the code's own <code>.mdsystem lists what it has (#1484).
+bool offerOf(IPropCalculation *calc, MdAnalysisRun::Offer& offer)
 {
   TaskJob *job = dynamic_cast<TaskJob*>(calc);
   const JCode *code = job ? job->application() : 0;
-  return code && code->name() == "ECCE-MD";
+  return code && MdAnalysisRun::offer(code->name(), offer);
 }
 
 enum { JOB_GROUPS, JOB_TERMS, JOB_RUN };
@@ -105,7 +106,7 @@ struct GmxAnalysisPanel::Job {
 IMPLEMENT_DYNAMIC_CLASS(GmxAnalysisPanel, VizPropertyPanel)
 
 GmxAnalysisPanel::GmxAnalysisPanel()
-  : VizPropertyPanel(), p_analysis(0), p_ecceMd(false), p_fields(0), p_ref(0), p_sel(0), p_group(0),
+  : VizPropertyPanel(), p_analysis(0), p_offered(false), p_rmaxLabel(0), p_binLabel(0), p_timeLabel(0), p_fields(0), p_ref(0), p_sel(0), p_group(0),
     p_rmax(0), p_bin(0), p_slices(0), p_begin(0), p_end(0), p_distance(0), p_angle(0), p_axis(0), p_dens(0),
     p_show(0), p_per(0), p_colour(0), p_terms(0), p_run(0), p_export(0), p_plot(0), p_table(0), p_results(0),
     p_status(0), p_showLabel(0), p_gauge(0), p_haveResult(false), p_started(0),
@@ -145,8 +146,9 @@ bool GmxAnalysisPanel::Create(IPropCalculation *calculation, wxWindow *parent,
 bool GmxAnalysisPanel::isRelevant(IPropCalculation *propCalc) const
 {
   MdTask *md = dynamic_cast<MdTask*>(propCalc);
+  MdAnalysisRun::Offer offer;
   return (md && md->getApplicationType() == ResourceDescriptor::AT_GROMACS) ||
-         isEcceMd(propCalc);
+         offerOf(propCalc, offer);
 }
 
 void GmxAnalysisPanel::build()
@@ -158,11 +160,10 @@ void GmxAnalysisPanel::build()
   wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
   row->Add(new wxStaticText(this, wxID_ANY, "Analysis:"), 0, MID | wxRIGHT, 4);
   wxArrayString labels;
-  p_ecceMd = isEcceMd(getCalculation());
+  p_offered = offerOf(getCalculation(), p_offer);
   for (int i = 0; i < NKEYS; i++) {
     const std::string key = KEYS[i];
-    //  The others need gmx and its topology.
-    if (p_ecceMd && key != "rdf" && key != "energy" && key != "density") continue;
+    if (p_offered && !p_offer.offers(key)) continue;
     p_keys.push_back(key);
     labels.Add(LABELS[i]);
   }
@@ -175,7 +176,9 @@ void GmxAnalysisPanel::build()
   p_fields = new wxFlexGridSizer(2, 4, 6);
   p_fields->AddGrowableCol(1);
   auto label = [this](const char *text) {
-    p_fields->Add(new wxStaticText(this, wxID_ANY, text), 0, wxALIGN_CENTER_VERTICAL);
+    wxStaticText *t = new wxStaticText(this, wxID_ANY, text);
+    p_fields->Add(t, 0, wxALIGN_CENTER_VERTICAL);
+    return t;
   };
   const wxString selTip = "Atoms by molecule, residue, element or atom name, for "
       "example residue:NA, element:O or residue:SOL & element:O (both must hold). "
@@ -194,12 +197,13 @@ void GmxAnalysisPanel::build()
   p_fields->Add(p_group, 1, wxEXPAND);
   //  Small fields share a row, so the plot keeps its height in a dock.
   const wxSize NUM(70, -1);
-  label("Cut-off (nm):");
+  p_rmaxLabel = label("Cut-off (nm):");
   wxBoxSizer *rdfRow = new wxBoxSizer(wxHORIZONTAL);
   p_rmax = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
   p_rmax->SetToolTip("Largest distance of g(r); empty: half the shortest box edge.");
   rdfRow->Add(p_rmax, 0, MID | wxRIGHT, 8);
-  rdfRow->Add(new wxStaticText(this, wxID_ANY, "Bin width (nm):"), 0, MID | wxRIGHT, 4);
+  p_binLabel = new wxStaticText(this, wxID_ANY, "Bin width (nm):");
+  rdfRow->Add(p_binLabel, 0, MID | wxRIGHT, 4);
   p_bin = new wxTextCtrl(this, wxID_ANY, "0.002", wxDefaultPosition, NUM);
   rdfRow->Add(p_bin, 0, MID);
   p_fields->Add(rdfRow, 0);
@@ -218,10 +222,10 @@ void GmxAnalysisPanel::build()
   wxArrayString dens;
   dens.Add("number");
   dens.Add("mass");
-  if (!p_ecceMd) dens.Add("charge");
+  if (!p_offered) dens.Add("charge");
   p_dens = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, dens);
   p_dens->SetSelection(0);
-  p_dens->SetToolTip(p_ecceMd ? U("Number density (nm⁻³) or mass density (kg m⁻³)")
+  p_dens->SetToolTip(p_offered ? U("Number density or mass density")
       : U("Number density (nm⁻³), mass density (kg m⁻³) or charge density (e nm⁻³)"));
   densRow->Add(p_dens, 0, MID);
   p_fields->Add(densRow, 0);
@@ -247,7 +251,7 @@ void GmxAnalysisPanel::build()
   p_angle->SetToolTip("Largest angle hydrogen-donor-acceptor; 0 is a straight bond");
   hbRow->Add(p_angle, 0, MID);
   p_fields->Add(hbRow, 0);
-  label("From (ps):");
+  p_timeLabel = label("From (ps):");
   wxBoxSizer *times = new wxBoxSizer(wxHORIZONTAL);
   p_begin = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
   p_begin->SetToolTip("First time used; empty: the start of the run.");
@@ -261,8 +265,7 @@ void GmxAnalysisPanel::build()
 
   wxBoxSizer *bar = new wxBoxSizer(wxHORIZONTAL);
   p_run = new wxButton(this, ID_RUN, "Run");
-  p_run->SetToolTip(p_ecceMd ? "Analyse the stored trajectory and energies"
-      : "Run the GROMACS tool on the stored trajectory and energies");
+  p_run->SetToolTip("Analyse the stored trajectory and energies");
   p_export = new wxButton(this, ID_EXPORT, "Export .csv...");
   p_export->Enable(false);
   bar->Add(p_run, 0, wxRIGHT, 4);
@@ -316,8 +319,8 @@ void GmxAnalysisPanel::build()
   Bind(wxEVT_TIMER, &GmxAnalysisPanel::onTimer, this);
 
   showFields();
-  //  The group names come from the topology: gmx dump of topol.tpr, or the
-  //  input and first frame of ecce-md.
+  //  The group names come from the topology: gmx dump of topol.tpr, or what
+  //  the input of another code says of its atoms.
   startJob({ "groups" }, "Reading the topology...", JOB_GROUPS);
 }
 
@@ -452,12 +455,13 @@ std::string GmxAnalysisPanel::calcFolder()
   ecce::fs::create_directories(dir / "Inputs", ec);
   p_scratch = dir.string();
   wxBusyCursor wait;
-  std::vector<std::pair<const char*, const char*>> files = {
+  std::vector<std::pair<std::string, std::string>> files = {
       { "Outputs", "traj.xtc" }, { "Outputs", "ener.edr" },
       { "Outputs", "topol.tpr" }, { "Outputs", "ecce_pp.top" } };
-  if (p_ecceMd)
-    files = { { "Outputs", "eccemd.gro" }, { "Outputs", "eccemd.mdout" },
-              { "Inputs", "eccemd.mdin" } };
+  if (p_offered) {
+    files = { { "Outputs", p_offer.trajectory }, { "Inputs", p_offer.input } };
+    if (!p_offer.output.empty()) files.push_back({ "Outputs", p_offer.output });
+  }
   for (const auto& f : files) {
     SFile *dest = new SFile((dir / f.first / f.second).string());
     SFile *got = job->getAnyFile(calc->getURL().getChild(f.first).getChild(f.second), dest);
@@ -563,6 +567,15 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
     if (!error.empty()) setStatus(U(error));
     else {
       fillPickers(res.get("groups"));
+      //  A bead model has reduced units.
+      const std::string nm = res.get("units").get("length").str();
+      const std::string ps = res.get("units").get("time").str();
+      if (!nm.empty() && !ps.empty()) {
+        p_rmaxLabel->SetLabel(U("Cut-off (" + nm + "):"));
+        p_binLabel->SetLabel(U("Bin width (" + nm + "):"));
+        p_timeLabel->SetLabel(U("From (" + ps + "):"));
+        Layout();
+      }
       std::string notes;
       for (const MiniJson& n : res.get("notes").items()) notes += (notes.empty() ? "" : " ") + n.str();
       setStatus(notes.empty() ? wxString("Choose the groups and press Run.") : U(notes));
@@ -702,6 +715,8 @@ void GmxAnalysisPanel::fillPickers(const MiniJson& groups)
   const char *kinds[][2] = { { "molecules", "molecule" }, { "residues", "residue" },
                              { "elements", "element" }, { "atomnames", "atom" } };
   for (auto& k : kinds) {
+    //  Only GROMACS has residues within molecules.
+    if (p_offered && k[1] == std::string("residue")) continue;
     int n = 0;
     for (const MiniJson& g : groups.get(k[0]).items())
       if (n++ < 200) items.Add(U(std::string(k[1]) + ":" + g.get("name").str()));
@@ -712,13 +727,14 @@ void GmxAnalysisPanel::fillPickers(const MiniJson& groups)
     c->SetValue(keep);
   }
   //  Sensible first choices: the first two residue names, and the first.
+  const std::string first = p_offered ? "molecule:" : "residue:";
   std::vector<std::string> res;
   for (const MiniJson& g : groups.get("residues").items()) res.push_back(g.get("name").str());
-  if (p_ref->GetValue().IsEmpty() && !res.empty()) p_ref->SetValue(U("residue:" + res[0]));
+  if (p_ref->GetValue().IsEmpty() && !res.empty()) p_ref->SetValue(U(first + res[0]));
   if (p_sel->GetValue().IsEmpty() && res.size() > 1)
-    p_sel->SetValue(U("residue:" + res[res.size() > 2 ? 2 : 1]));
+    p_sel->SetValue(U(first + res[res.size() > 2 ? 2 : 1]));
   //  One kind of molecule (argon, water): around itself, by its first atom.
-  if (p_ecceMd && res.size() == 1) {
+  if (p_offered && res.size() == 1) {
     std::string atom;
     for (const MiniJson& g : groups.get("atomnames").items())
       if (atom.empty()) atom = "atom:" + g.get("name").str();
@@ -727,7 +743,7 @@ void GmxAnalysisPanel::fillPickers(const MiniJson& groups)
       p_sel->SetValue(U(atom));
     }
   }
-  if (p_group->GetValue().IsEmpty() && !res.empty()) p_group->SetValue(U("residue:" + res[0]));
+  if (p_group->GetValue().IsEmpty() && !res.empty()) p_group->SetValue(U(first + res[0]));
 }
 
 std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
@@ -808,8 +824,7 @@ bool GmxAnalysisPanel::run()
     return false;
   }
   startJob(args, args[0] == "hbond" ? wxString("Finding the hydrogen bonds...")
-           : p_ecceMd ? wxString("Analysing the run...")
-                             : U("Running gmx " + args[0] + "..."), JOB_RUN);
+           : wxString("Analysing the run..."), JOB_RUN);
   return (bool)p_job;
 }
 

@@ -7,6 +7,11 @@ GROMACS run brought back: the trajectory (`traj.xtc`), the run input
 **Displacement (MSD)** (see [Speeds and diffusion](md-speeds-and-diffusion.md)).
 GROMACS (`gmx`) must be installed on the computer the Builder runs on.
 
+For runs of ECCE-MD and LAMMPS the panel offers the analyses ECCE makes itself,
+without `gmx`: the radial distribution and the density profile, and for ECCE-MD
+the energy terms. It reads the trajectory that ECCE fetched with the run
+(`eccemd.gro` or `lammps.lammpstrj`; at most 500 MB).
+
 ## Using the panel
 
 1. Choose the **Analysis**.

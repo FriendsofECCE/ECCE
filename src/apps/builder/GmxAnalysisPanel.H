@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "VizPropertyPanel.H"
+#include "util/MdAnalysisRun.H"
 #include "util/MiniJson.H"
 
 class wxButton;
@@ -109,7 +110,9 @@ class GmxAnalysisPanel : public VizPropertyPanel
 
       wxChoice *p_analysis;
       std::vector<std::string> p_keys;     // the analyses offered, in its order
-      bool p_ecceMd;                       // the run is ecce-md's, not GROMACS's
+      bool p_offered;                      // not GROMACS: p_offer says what there is
+      MdAnalysisRun::Offer p_offer;
+      wxStaticText *p_rmaxLabel, *p_binLabel, *p_timeLabel;   // name the units
       wxFlexGridSizer *p_fields;
       wxComboBox *p_ref, *p_sel, *p_group;
       wxTextCtrl *p_rmax, *p_bin, *p_slices, *p_begin, *p_end, *p_distance, *p_angle;

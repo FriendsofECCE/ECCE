@@ -939,6 +939,7 @@ class EcceMd(object):
 
     def do_groups(self, a, res):
         res["groups"] = group_names(self.atoms())
+        res["units"] = {"length": self.length, "time": self.time}
 
     def do_rdf(self, a, res):
         if not a.ref or not a.sel:

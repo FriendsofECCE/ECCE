@@ -2671,11 +2671,11 @@ sub JobFilesGet
             $skipTransfer{$f} = 1;
             my $msg = "$f was left in the run directory: it is larger than " .
                       "the $limit MB fetch limit. Use ecce-fetch to fetch " .
-                      "it later.\n";
-            LogMsg $msg;
+                      "it later.";
+            LogMsg "$msg\n";       # chomps what it is given
             if (open(OUT, ">> $gConfig{'jobOutputFile2'}"))
             {
-                print OUT $msg;
+                print OUT "$msg\n";
                 close OUT;
             }
         }

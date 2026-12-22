@@ -403,7 +403,7 @@ def check_synthetic_features():
             lim_notes[which] = open(j2, "rb").read()
         check(lim_raws["perl"] == lim_raws["python"],
               "fileSizeLimit stream byte-identical (%d bytes)" % len(lim_raws["python"]))
-        check(lim_notes["perl"].rstrip(b"\n") == lim_notes["python"].rstrip(b"\n")
+        check(lim_notes["perl"] == lim_notes["python"]
               and b"traj.xtc was left in the run directory" in lim_notes["python"],
               "fileSizeLimit note appended to jobOutputFile2 matches")
         check(b"traj.xtc" not in lim_raws["python"] and b"small.dat" in lim_raws["python"],

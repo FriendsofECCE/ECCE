@@ -14,6 +14,11 @@ run: open and next frame (`MdTrajectoryReader`), masses, groups.
   - the script, which prints `ecce-mdsystem 1` from the input: factors to nm, ps
     and nm/ps, ps per step, temperature, and a line per atom (id, type, element,
     mass, molecule number and name). The format is in `MdSystem.H`.
+- **C++ reads the same file** (`MdAnalysisRun::offer`): Launch fetches the
+  `trajectory` under the size limit, JobStore stores it and runs `mdanalysis`
+  here if the host had none, the MD Analysis panel lists `analyses`, the Speed
+  panel shows `novelocities`. ECCE-MD has one with `reader --eccemd` instead of
+  a script. A second `filesToTransfer` line would replace the first.
 - `mdanalysis --system FILE --traj FILE` takes it for speeds, displacement,
   `--rdf` and `--profile`. Only a new trajectory *format* needs C++: a
   `next...()` in `MdTrajectory.C`, told from the start of the file.

@@ -13,11 +13,14 @@
 #include <wx/textctrl.h>
 
 #include "tdat/PropVecString.H"
+#include "util/MdAnalysisRun.H"
 #include "util/Preferences.H"
 #include "util/StringConverter.H"
 #include "util/TDateTime.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/IPropCalculation.H"
+#include "dsm/JCode.H"
+#include "dsm/TaskJob.H"
 #include "dsm/Resource.H"
 #include "dsm/ResourceType.H"
 #include "XYPlotCanvas.H"
@@ -393,7 +396,15 @@ void SpeedPanel::redraw()
       text += line + "\n";
     }
   }
-  if (text.IsEmpty()) text = "No velocities were saved in this run (nstvout in GROMACS), so there is no speed distribution.";
+  if (text.IsEmpty()) {
+    //  Another code than GROMACS says in its own words what saves them.
+    MdAnalysisRun::Offer offer;
+    TaskJob *job = dynamic_cast<TaskJob*>(getCalculation());
+    const JCode *code = job ? job->application() : 0;
+    text = "No velocities were saved in this run (nstvout in the .mdp file), so there is no speed distribution.";
+    if (code && MdAnalysisRun::offer(code->name(), offer) && !offer.noVelocities.empty())
+      text = utf8(offer.noVelocities);
+  }
   p_text->SetLabel(text.Trim());
   p_text->Wrap(GetSize().x > 100 ? GetSize().x - 16 : 360);
   Layout();
