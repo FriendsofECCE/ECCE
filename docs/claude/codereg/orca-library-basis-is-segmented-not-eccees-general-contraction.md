@@ -2,10 +2,10 @@
 type: pitfall
 title: "ORCA's built-in cc-pVXZ is segmented; the basis ECCE stores is the general contraction, so the MO coefficients do not fit it"
 area: codereg
-paths: ["scripts/parsers/wrORCAGBS.pm", "scripts/parsers/ORCA.expt", "scripts/parsers/orca.basispattern", "src/dsm/edsiimpl/ICalcUtils.C", "src/viz/propsgcommands/ComputeMoCmd.C", "src/apps/builder/MoDiagramPanel.C", "tests/basis/code_contraction_test.py", "src/tdat/chemistry/MoAoBasis.C", "src/tdat/chemistry/ResultsFromCalc.C", "data/admin/basissets/cc-pVTZ.BAS"]
+paths: ["scripts/parsers/wrORCAGBS.py", "scripts/parsers/ORCA.expt", "scripts/parsers/orca.basispattern", "src/dsm/edsiimpl/ICalcUtils.C", "src/viz/propsgcommands/ComputeMoCmd.C", "src/apps/builder/MoDiagramPanel.C", "tests/basis/code_contraction_test.py", "src/tdat/chemistry/MoAoBasis.C", "src/tdat/chemistry/ResultsFromCalc.C", "data/admin/basissets/cc-pVTZ.BAS"]
 issues: [942]
 ---
-`wrORCAGBS.pm` writes a library basis by name (`NewGTO H "cc-pVTZ" end`) and
+`wrORCAGBS.py` writes a library basis by name (`NewGTO H "cc-pVTZ" end`) and
 `ORCA.expt` imports one by name, so ORCA uses its own copy of the basis while
 the calculation stores ECCE's (`data/admin/basissets`). For cc-pVXZ the two
 differ: ECCE's is the general contraction (H cc-pVTZ 1s over 5 primitives,
