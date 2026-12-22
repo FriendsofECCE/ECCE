@@ -3,7 +3,7 @@ type: map
 title: ".dlg grammar and the engine behind it: what each line means and which Python behaviour it reproduces"
 area: codereg
 paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
-issues: [411, 1277]
+issues: [411, 1277, 1340]
 ---
 Engine: `src/wxgui/details/` = `DetailsRules` (line parser, expressions, ranges,
 Python float formatting; no wx), `DetailsModel` (values, enabled/shown, the
@@ -56,7 +56,8 @@ calcpick report a change of enabled state as an edit (line sent after a nested
 CheckDependency, so a later widget's line can precede it); check/radio do not;
 the radio pair always exports; `force ... silent=1` sets the value without a line
 (wx SetValue raises no event), without `silent` it behaves as an edit of that
-control; depth of nested dependency passes is capped at 8.
+control; nested dependency passes go as deep as there are
+items (CP2K Theory greys some 35 at once), but `force` stops at depth 8.
 
 **calcpick** = scripts/codereg/calcpick.py: choices `(none)` then `name (kind
 structure)` from the tab file in `ECCE_QST_CANDIDATES` (3 fields per line),
@@ -78,6 +79,24 @@ file=note show_if=...` shows the file's first line. Neither is a setting
 (never exported, `find` skips them). A panel with either polls the files
 once a second (`Model::pollSideFiles`); the Python dialog defaulted again
 whenever the field was emptied, the engine defaults once.
+
+**Keys, counts and clicks** (#411, #1340; none of them is a setting, nothing is sent):
+- `restored name=N key=KEY default=V`: the last non-empty value stored under
+  KEY in the restore file (GUIValues only, else V), for a key another dialog
+  owns. Usable like an argv name in every rule *after* it in the file, build
+  time included: `restored name=solvent key=ES.Runtype.QCG.Solvent
+  default=water`, then `force name=ES.Theory.Solvent.Name value=$solvent ...`.
+- `filecount name=N dir=$KEY file=$KEY match="regex"`: how many distinct first
+  words the matching lines of the file have. `dir`/`file` are literal or
+  `$` + a setting's whole name; an absolute file ignores `dir`. Empty (not 0)
+  when the file cannot be read, so test with `N>=0`. Followed live.
+- `onedit name=A set=B value=V when=...`: when the user edits A and `when`
+  holds with A's new value, B becomes V. Never on a restore, a `force` or
+  Reset. Lines: the dependency pass, A, then B.
+
+A `note` label takes `\n` for a line break, and any `$name` that is not an argv
+name follows the settings and counts live (`$nBasis elements`; a name with dots
+cannot be written there). `note label=" "` is an empty cell (AddSpace).
 
 Not done yet: no C++ hook registry.
 

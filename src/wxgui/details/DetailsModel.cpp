@@ -6,6 +6,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <regex>
+#include <set>
+#include <sstream>
+
+#include <sys/stat.h>
 
 namespace details {
 
@@ -64,9 +69,75 @@ bool Model::lookupAny(const string& n, string& v) const
 {
   if (lookupVar(n, v)) return true;
   int i = find(n);
-  if (i < 0) return false;
-  v = items_[i].value;
+  if (i >= 0) { v = items_[i].value; return true; }
+  std::map<string, FileCount>::iterator c = counts_.find(n);
+  if (c == counts_.end()) return false;
+  v = count(c->second);
   return true;
+}
+
+// Empty if the file cannot be read here: it may exist only on the machine
+// that runs the job.
+string Model::count(FileCount& c) const
+{
+  auto text = [this](const string& s) {
+    if (s.empty() || s[0] != '$') return s;
+    string v;
+    lookupAny(s.substr(1), v);
+    return trim(v);
+  };
+  string file = text(c.file), dir = text(c.dir), path = file;
+  bool absolute = !file.empty() && (file[0] == '/' || file[0] == '\\' ||
+                                    (file.size() > 1 && file[1] == ':'));
+  if (!absolute && !dir.empty()) path = dir + "/" + file;
+  struct stat st;
+  if (file.empty() || stat(path.c_str(), &st) != 0 ||
+      (st.st_mode & S_IFMT) != S_IFREG) {
+    c.path.clear();
+    return "";
+  }
+  if (path == c.path && c.mtime == (long long)st.st_mtime &&
+      c.size == (long long)st.st_size) return c.value;
+  c.path = path;
+  c.mtime = st.st_mtime;
+  c.size = st.st_size;
+  c.value.clear();
+  std::ifstream in(path);
+  if (!in) return "";
+  std::regex re(c.match);
+  std::set<string> found;
+  string line, word;
+  while (std::getline(in, line))
+    if (std::regex_search(line, re) && std::istringstream(line) >> word)
+      found.insert(word);
+  return c.value = std::to_string(found.size());
+}
+
+// The last non-empty value stored under the key; no setting need have it.
+string Model::restoredValue(const string& key, const string& d) const
+{
+  string v = d, line;
+  if (par_.restoreFlag != "GUIValues") return v;
+  std::ifstream f(par_.restoreFile);
+  while (std::getline(f, line)) {
+    Strings part = split(line, '|');
+    if (part.size() > 1 && part[0] == key && !trim(part[1]).empty())
+      v = trim(part[1]);
+  }
+  return v;
+}
+
+void Model::updateNotes()
+{
+  for (size_t i = 0; i < items_.size(); i++) {
+    Item& it = items_[i];
+    if (it.kind != "note" || it.text.find('$') == string::npos) continue;
+    string l = substitute(it.text, [this](const string& n, string& v) {
+      return lookupAny(n, v); });
+    if (l == it.label) continue;
+    it.label = l;
+    touch((int)i);
+  }
 }
 
 bool Model::lookupItem(const Item& it, const string& n, string& v) const
@@ -220,6 +291,27 @@ void Model::changed(int index)
   }
 }
 
+// An edit by the user (never a restore, a force or Reset): the onedit rules
+// see the new value and set theirs before the dependencies run; each
+// setting they change is then reported like an edit of its own.
+void Model::edited(int index)
+{
+  std::vector<int> also;
+  for (const EditRule& r : editRules_) {
+    if (r.source != items_[index].name || !eval(r.when, true)) continue;
+    int t = find(r.target);
+    if (t < 0 || t == index) continue;
+    string nv = normalize(items_[t],
+        substitute(r.value, [this](const string& n, string& v) {
+          return lookupAny(n, v); }));
+    if (nv == items_[t].value) continue;
+    setValue(t, nv);
+    also.push_back(t);
+  }
+  changed(index);
+  for (int t : also) changed(t);
+}
+
 // The wx Enable() of the combo, number and text widgets reports a real
 // change of state as an edit; toggles do not.
 void Model::enable(int index, bool on)
@@ -320,7 +412,9 @@ void Model::pollSideFiles()
 
 void Model::checkDependency()
 {
-  if (depth_ > 8) return;
+  // As deep as there are entries to grey: each one reports its change from a
+  // nested pass, as in wx.  Only forces that fight could go on for ever.
+  if (depth_ > (int)items_.size() + 8) return;
   depth_++;
   syncPicks();
   for (size_t s = 0; s < steps_.size(); s++) {
@@ -338,7 +432,7 @@ void Model::checkDependency()
         if (on != it.enabled) { it.enabled = on; touch(st.item); }
       }
     } else if (st.type == Step::Force) {
-      if (!eval(st.when, true)) continue;
+      if (depth_ > 8 || !eval(st.when, true)) continue;
       int t = find(st.target);
       if (t < 0) continue;
       string nv = normalize(items_[t],
@@ -356,7 +450,9 @@ void Model::checkDependency()
       st.on = on;
     }
   }
-  if (--depth_ == 0 && view_) view_->layoutChanged();
+  if (--depth_ > 0) return;
+  updateNotes();
+  if (view_) view_->layoutChanged();
 }
 
 void Model::userEdit(int index, const string& text)
@@ -404,7 +500,7 @@ void Model::userEdit(int index, const string& text)
       touch(index);
       return;
     }
-    if (v != it.savedNum) changed(index);
+    if (v != it.savedNum) edited(index);
   } else if (it.kind == "int") {
     it.value = normalize(it, text);
     touch(index);
@@ -412,14 +508,14 @@ void Model::userEdit(int index, const string& text)
     if (!inRange(it.soft, atof(it.value.c_str()), msg))
       say("Warning: Value outside recommended range " + it.soft + "!",
           WARNING);
-    if (it.value != it.saved) changed(index);
+    if (it.value != it.saved) edited(index);
   } else if (it.kind == "text") {
     it.value = text;
-    if (it.value != it.saved) changed(index);
+    if (it.value != it.saved) edited(index);
   } else {
     it.value = normalize(it, text);
     touch(index);
-    changed(index);
+    edited(index);
   }
 }
 
@@ -596,6 +692,24 @@ bool Model::build(string& error)
       st.when = L.get("when");
       st.silent = L.get("silent") == "1";
       steps_.push_back(st);
+    } else if (c == "onedit") {
+      editRules_.push_back({L.get("name"), L.get("set"), L.get("value"),
+                            L.get("when")});
+    } else if (c == "restored") {
+      par_.vars[L.get("name")] = restoredValue(L.get("key"),
+          substitute(L.get("default"), argv));
+    } else if (c == "filecount") {
+      FileCount fc;
+      fc.dir = L.get("dir");
+      fc.file = L.get("file");
+      fc.match = L.get("match", ".");
+      try {
+        std::regex re(fc.match);
+      } catch (const std::regex_error&) {
+        error = "filecount " + L.get("name") + ": bad match";
+        return false;
+      }
+      counts_[L.get("name")] = fc;
     } else if (c == "status") {
       Step st;
       st.type = Step::StatusMsg;
@@ -679,6 +793,10 @@ bool Model::build(string& error)
         it.def = it.first;
       } else if (c == "filenote") {
         it.label.clear();
+      } else if (c == "note") {
+        for (size_t p; (p = it.label.find("\\n")) != string::npos; )
+          it.label.replace(p, 2, "\n");
+        it.text = it.label;
       } else if (c == "check") {
         it.def = it.def == "1" ? "1" : "0";
       } else if (c == "radiopair") {

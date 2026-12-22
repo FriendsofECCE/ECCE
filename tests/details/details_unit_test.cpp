@@ -435,6 +435,74 @@ static void sideFiles()
   remove(rf.c_str());
 }
 
+// restored, filecount with a live note, and onedit (#411, #1340).
+static void crossKeysCountsAndClicks()
+{
+  string rf = "grammar_restore2.tmp", lib = "grammar_lib.tmp";
+  { std::ofstream f(rf);
+    f << "R.Solvent|ether||1|1|menu_input\n"     // another dialog's setting
+      << "R.Solvent| methanol ||1|1|menu_input\n"
+      << "C.OT|0||1|1|toggle_input\nEND_GUIValues\n"; }
+  { std::ofstream f(lib);
+    f << "# Na comment\nH SZV-A\n 1\nNa SZV-A\nH DZVP-A\n"; }
+  std::istringstream dlg(
+    "restored name=solvent key=R.Solvent default=water\n"
+    "filecount name=nEl dir=. file=$C.File match=\"^\\s*[A-Z][a-z]?\\s+[A-Z]\"\n"
+    "onedit name=C.OT set=C.Max value=100 when=\"!C.OT && C.Max==30\"\n"
+    "onedit name=C.OT set=C.Max value=30 when=\"C.OT && C.Max==100\"\n"
+    "box label=B\n"
+    "force name=C.Solv value=$solvent when=\"runtype==Shell\" silent=1\n"
+    "combo name=C.Solv choices=\"water|ether|methanol\" default=water\n"
+    "text name=C.File default=grammar_lib.tmp\n"
+    "note label=\"  $nEl elements\\nfound\" show_if=\"nEl>=0\"\n"
+    "check name=C.OT default=1\n"
+    "int name=C.Max default=30\n"
+    "int name=C.Diag default=1 enable_if=\"!C.OT\"\n");
+  Description d;
+  CHECK(d.parse(dlg));
+  Params p = params("DFT", "Shell");
+  p.restoreFile = rf;
+  Recorder r;
+  Model m(d, p);
+  string err;
+  CHECK(m.build(err));
+  CHECK_EQ(err, "");
+  m.attach(&r, &r);
+  m.initialize();
+  auto V = [&](const char *n) { return m.items()[m.find(n)].value; };
+  CHECK_EQ(V("C.Solv"), "methanol");
+  CHECK_EQ(V("C.Max"), "30");              // a restore is not an edit
+  for (const string& l : r.lines) CHECK(l.compare(0, 2, "R.") != 0);
+  size_t note = 0;
+  while (m.items()[note].kind != "note") note++;
+  CHECK_EQ(m.items()[note].label, "  2 elements\nfound");
+  CHECK(m.items()[note].shown);
+  m.userEdit(m.find("C.File"), "no-such-file");
+  CHECK(!m.items()[note].shown);
+  m.reset();
+  CHECK(m.items()[note].shown);
+  r.lines.clear();
+  m.userEdit(m.find("C.OT"), "0");
+  CHECK_EQ(V("C.Max"), "100");
+  CHECK(r.lines.size() == 3);              // C.Diag enabled, C.OT, C.Max
+  CHECK_EQ(r.lines.back(), "C.Max|100||1|1|integer_input");
+  m.userEdit(m.find("C.OT"), "1");
+  CHECK_EQ(V("C.Max"), "30");
+  m.userEdit(m.find("C.Max"), "45");
+  m.userEdit(m.find("C.OT"), "0");
+  CHECK_EQ(V("C.Max"), "45");              // the user's own number stays
+  m.reset();
+  CHECK_EQ(V("C.Max"), "30");
+  remove(rf.c_str());
+  remove(lib.c_str());
+
+  p.restoreFlag = "NO_GUIValues";
+  Model m2(d, p);
+  m2.build(err);
+  m2.inventoryJson();
+  CHECK_EQ(m2.items()[m2.find("C.Solv")].value, "water");
+}
+
 int main()
 {
   expressions();
@@ -448,6 +516,7 @@ int main()
   restore();
   inventory();
   sideFiles();
+  crossKeysCountsAndClicks();
   if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
   printf("details_unit: ok\n");
   return 0;

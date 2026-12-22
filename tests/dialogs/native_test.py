@@ -24,6 +24,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -198,9 +199,29 @@ def flipped(w):
     return None
 
 
-def restoreCases(inv):
+def grammarCases(dlg, ws):
+    """Cases a dialog's own widgets do not suggest: a setting with an onedit
+    rule stored the other way (a restore must not trigger the rule), and a
+    key another dialog stored that this one only reads (restored)."""
+    byName = {w["name"]: w for w in ws}
+    lines = [dict(re.findall(r'(\w+)=("[^"]*"|\S+)', l), cmd=l.split(None, 1)[0])
+             for l in open(dlg) if re.match(r"(onedit|restored|force)\s", l)]
+    cases = []
+    for name in sorted({l["name"] for l in lines if l["cmd"] == "onedit"}):
+        if name in byName and flipped(byName[name]) is not None:
+            cases.append(("onedit restored " + name,
+                          [line(byName[name], flipped(byName[name]))]))
+    for r in (l for l in lines if l["cmd"] == "restored"):
+        targets = [byName[f["name"]] for f in lines if f["cmd"] == "force"
+                   and f.get("value") == "$" + r["name"] and f["name"] in byName]
+        value = (targets and flipped(targets[0])) or "1"
+        cases.append(("restored key " + r["key"], [menu(r["key"], value)]))
+    return cases
+
+
+def restoreCases(inv, dlg):
     ws = inv["widgets"]
-    cases = [("defaults", [])]
+    cases = [("defaults", [])] + grammarCases(dlg, ws)
     ch = [w for w in ws if flipped(w) is not None]
     if ch:
         cases.append(("one non-default", [line(ch[0], flipped(ch[0]))]))
@@ -445,7 +466,7 @@ def main():
                              for d in inventoryDiff(pyInv, nat)]
                     key = json.dumps([pyInv.get("widgets"), pyInv.get("error")],
                                      sort_keys=True)
-                return t, found, restoreCases(nat), key
+                return t, found, restoreCases(nat, dlg), key
 
             with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
                 prepared = list(pool.map(prepare, tasks))

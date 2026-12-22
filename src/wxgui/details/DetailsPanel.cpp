@@ -318,14 +318,14 @@ void DetailsPanel::itemUpdated(int i)
       c->InvalidateBestSize();
     }
     c->SetStringSelection(wxString::FromUTF8(it.value));
-  } else if (k == "filenote") {
+  } else if (k == "note" || k == "filenote") {
     wxString l = wxString::FromUTF8(it.label);
     if (w.w->GetLabel() != l) w.w->SetLabel(l);
   } else if (k == "int") {
     wxSpinCtrl *s = (wxSpinCtrl*)w.w;
     if (s->GetValue() != atoi(it.value.c_str()))
       s->SetValue(atoi(it.value.c_str()));
-  } else if (k != "note") {
+  } else {
     wxTextCtrl *t = (wxTextCtrl*)w.w;
     if (t->GetValue().ToStdString() != it.value)
       t->SetValue(wxString::FromUTF8(it.value));
