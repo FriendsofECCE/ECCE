@@ -718,8 +718,14 @@ separator).  A connected root offers `Disconnect;Remove from list;-;` and
 then its folder's items (#1221).  `ECCE_SSH_TIMING=1` writes
 `ecce-ssh-timing <ms> [tid] <step>` lines to stderr for each ssh process and
 each step of a login, to find where a slow connection waits (#1220).
-SSH folders marked to connect at start log in on a worker thread after the
-window is up (#1272): `server roots` lists them as `NAME (SSH)
+Lines from the start scripts, the gateway and the Organizer (`ecce: starts`,
+`ecce-organizer: broker start done`, `gateway: broker connected`,
+`organizer: window shown`, ...) show the start itself; all count
+milliseconds from the start of `ecce`, which passes its clock on in
+`ECCE_SSH_TIMING_START` (microseconds since 1970, set by the scripts, not by
+you). On Windows each program counts from its own first line (#1300).
+SSH folders marked to connect at start log in on a worker thread as soon as the
+window is shown, before the login dialogs of added ECCE servers (#1272, #1300): `server roots` lists them as `NAME (SSH)
 (connecting...)` until the login returns (their context menu shows a greyed
 `Connecting...`), folders on one host share one login, and a refused or
 cancelled login is not asked again for the host's next folder.  Connect from

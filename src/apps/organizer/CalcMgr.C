@@ -549,6 +549,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
   string msg = "";
   RunMgmt::registerLocalMachine(msg);
   s_registerMessage = msg;
+  ecceSshTiming("organizer: this machine looked up");
   if (msg != "") {
     setMessage(msg, WxFeedback::INFO);
   }
@@ -573,6 +574,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
     relayoutAfterStart();
     // Start-up order marker for tests and diagnosis, not for users.
     if (getenv("ECCE_DIAG")) cerr << "Organizer: window shown" << endl;
+    ecceSshTiming("organizer: window laid out");
     importExamplesOnce();
   }))->StartOnce(300);
 
@@ -4258,18 +4260,8 @@ void CalcMgr::initializeTreeData()
   p_treeCtrl->mountEDSIProviders();
   p_treeCtrl->mountServerList(p_serverListEditor);
   syncServerRoots();
-  CallAfter([this]() {
-    vector<string> ssh;
-    for (const ServerEntry& entry : ServerList::load()) {
-      const string ref = entry.type == "ssh" ? entry.address : ServerList::refOf(entry.address);
-      if (!entry.connectAtStart || !rememberedServer(ref)) continue;
-      // An ssh login lasts as long as the user's password prompt (#1272):
-      // it runs on a worker while the window draws and answers.
-      if (entry.type == "ssh") ssh.push_back(ref);
-      else connectServer(ref);
-    }
-    if (!ssh.empty()) connectSshInBackground(ssh);
-  });
+  ecceSshTiming("organizer: folder tree made");
+  CallAfter([this]() { connectServersAtStart(); });
   p_treeCtrl->SetFocus();
   if (!p_serverTimer) {
     // Add Server / Remove in Preferences write the list; pick it up here.
@@ -4282,6 +4274,33 @@ void CalcMgr::initializeTreeData()
     });
     p_serverTimer->Start(1000);
   }
+}
+
+
+// The ECCE servers: each login is a modal dialog, so the window comes first.
+void CalcMgr::connectServersAtStart()
+{
+  ecceSshTiming("organizer: event loop runs");
+  for (const ServerEntry& entry : ServerList::load()) {
+    if (entry.type == "ssh" || !entry.connectAtStart) continue;
+    const string ref = ServerList::refOf(entry.address);
+    if (!rememberedServer(ref)) continue;
+    ecceSshTiming("organizer: asks for the login of " + ref);
+    connectServer(ref);
+    ecceSshTiming("organizer: done with " + ref);
+  }
+}
+
+
+// The SSH folders: an ssh login lasts as long as the user's password prompt
+// (#1272), so it runs on a worker while the window draws and answers.
+void CalcMgr::connectSshAtStart()
+{
+  vector<string> ssh;
+  for (const ServerEntry& entry : ServerList::load())
+    if (entry.type == "ssh" && entry.connectAtStart && rememberedServer(entry.address))
+      ssh.push_back(entry.address);
+  if (!ssh.empty()) connectSshInBackground(ssh);
 }
 
 
@@ -4640,6 +4659,7 @@ void CalcMgr::connectSshInBackground(const vector<string>& addresses)
   syncServerRoots();
   auto st = std::make_shared<SshStartConnect>();
   std::thread([st, groups, known]() {
+    ecceSshTiming("SSH folders: the connect's worker runs");
     RCommand::deferPassCache(known.get());
     for (const vector<string>& group : groups) {
       string failed;   // a refused or cancelled login is not asked again

@@ -118,6 +118,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A host that accepts TCP but never sends the ssh banner: bounded connect, no libssh retry after a timeout, Organizer connects off the GUI thread with a working Cancel](silent-host-connect.md)
 - [Over ssh GTK programs can wait 25 s for a desktop portal: GUI tests run without a session bus (#1097)](gtk-waits-25-s-for-a-portal-that-cannot-start-1097.md)
 - [Making an SSH root reads its metadata: the connect worker lists the folder first (#1303)](ssh-connect-lists-the-root-on-its-worker-1303.md)
+- [What runs before the first ssh call of a start, and where it can wait (#1300)](start-to-first-ssh-call-1300.md)
 - [Popup menu items Bind()-ed on the menu did nothing (ewxPopupMenu), and a connected server root got no Disconnect](popup-menu-bound-items.md)
 - [A right-click menu on an SSH folder must not look anything up on the server (#1273)](remote-folder-menu-no-round-trips-1273.md)
 - [ecce-annotate](ecce-annotate-writes-through-the-organizer.md): through the Organizer, else FileEDSI; never a hand-edited `.ecce-meta` (#742).

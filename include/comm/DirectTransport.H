@@ -7,9 +7,10 @@
 
 // Runs scripts on this machine with fork/exec of /bin/sh; on Windows with
 // CreateProcess, scripts running under an sh.exe found at run time.
-// ECCE_SSH_TIMING=1: one stderr line per step of a remote login and per
-// ssh process, with milliseconds since the first, to find where a slow
-// connection waits (#1220).
+// ECCE_SSH_TIMING=1: one stderr line per step of ECCE's start, of a remote
+// login and per ssh process, to find where a slow connection waits (#1220).
+// Milliseconds since the start of `ecce` (#1300); on Windows since the first
+// line of the process.
 void ecceSshTiming(const std::string& step);
 
 class DirectTransport : public Transport {
