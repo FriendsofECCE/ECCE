@@ -1,0 +1,33 @@
+# expt-ecceqm-hcn-irc
+# ECCE-QM.expt ecceqm/hcn_irc.qmout
+# Golden record of what the importer DOES, not of what it
+# should do -- see expt_cases.NOTES before changing one.
+
+=== .frag
+title:	hcn_irc
+type:	molecule
+charge:	0
+num_atoms:	3
+atom_info:	symbol cart
+atom_list:
+ C 0.088786099301 0.154661341538 -0.000000000000
+ N 1.259291311323 -0.141033737639 0.000000000000
+ H 0.374387620689 1.252938772828 0.000000000000
+
+=== .param
+title:	hcn_irc
+Category:	SCF
+Theory:	HF
+RunType:	IRC
+Charge:	0
+ES.ChemSys.Multiplicity:	1
+SphericalBasis:	TRUE
+
+=== .gbs
+NameBasis
+basis "ao basis" spherical print
+C library "sto-3g"
+H library "sto-3g"
+N library "sto-3g"
+END
+EndNameBasis
