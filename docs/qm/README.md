@@ -24,7 +24,7 @@ or inside the ECCE build, where `ECCE_BUILD_QM` is ON by default and
 | libcint 6.1.3 (integrals) | always fetched (not packaged in Debian) | Apache-2.0 |
 | libxc 7.0.0 (functionals) | system `libxc-dev` (>= 5.1, Debian: `apt install libxc-dev`) if found, else fetched; `-DECCE_QM_VENDOR_LIBXC=ON` forces the fetch | MPL-2.0 |
 | Eigen 3.4.0 (linear algebra) | system `libeigen3-dev` if found, else fetched | MPL-2.0 |
-| OpenMP | the compiler's own; on macOS LLVM's libomp 18.1.8, static, from `packaging/macos/build-deps.sh` (#1200) | Apache-2.0 with LLVM exception |
+| OpenMP | the compiler's own; on macOS LLVM's libomp 21.1.8, static, from `packaging/macos/build-deps.sh` (#1200) | Apache-2.0 with LLVM exception |
 
 The Lebedev angular grids (`lebedev_data.inc`) are generated from
 `scipy.integrate.lebedev_rule` (BSD-3, derived from the Lebedev-Laikov tables)
