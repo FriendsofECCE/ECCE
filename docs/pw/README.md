@@ -239,8 +239,8 @@ common materials.
 
 - `pw_bands`: a path in Si: the bands of the SCF at shared k-points, distances,
   labels, gap, wrong input.
-- `pw_bands_reference`: Si along L-Gamma-X against pw.x, 1 meV. Skipped until
-  `make_bands_reference.py` has made `tests/pw/bands_reference.json`.
+- `pw_bands_reference`: Si along L-Gamma-X against pw.x 6.7, every level within 1 meV
+  (`make_bands_reference.py` made `bands_reference.json`).
 
 The files with stored Quantum ESPRESSO numbers are made by
 `make_qe_reference.py` and `make_scf_reference.py`, which need `pw.x`.
