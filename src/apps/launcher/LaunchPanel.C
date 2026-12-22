@@ -87,6 +87,9 @@
 
 #define MAX_PROCS_LIMIT     32
 #define DFLT_WALL_TIME      120
+//  The fields' top where the queue sets no limit.
+#define MAX_MEMORY_GB       65536
+#define MAX_SCRATCH_MB      100000000
 #define MAX_PRIORITY        19
 
 
@@ -2265,18 +2268,22 @@ void LaunchPanel::refreshMemoryLimit(const Queue *slctQueue)
             dflt = slctQueue->defMemory();
         }
 
-        if (value == 0)
-            value = ((dflt == 0) ? (vmax / 10) : dflt);
-
         //  0 (a machine without queues) and Queue's INT_MAX (a queue
-        //  without memLimit) mean no limit: no upper bound shown, and the
-        //  saved value stands.
+        //  without memLimit) mean no limit: no upper bound shown, the saved
+        //  value stands, and there is nothing to take a tenth of: without a
+        //  default the job asks for no amount (0).
         const bool limited = vmax > 0 && vmax < (unsigned long)INT_MAX;
+        //  The field's own top was once filled in and saved for such a queue.
+        if (!limited && value >= MemoryUnits::gbToMB(MAX_MEMORY_GB))
+            value = 0;
+        if (value == 0)
+            value = dflt != 0 ? dflt : limited ? vmax / 10 : 0;
+
         if (limited && value > vmax)
             value = vmax / 2;
 
         p_maxMemoryParamEdit->setRange(0, limited ? MemoryUnits::mbToGB(vmax)
-                                                  : 65536);
+                                                  : MAX_MEMORY_GB);
         p_maxMemoryParamEdit->setRangeVisible(limited);
         p_maxMemoryParamEdit->setValue(MemoryUnits::mbToGB(value));
         p_maxMemoryParamEdit->setUnitsLabel("GB");
@@ -2312,15 +2319,17 @@ void LaunchPanel::refreshScratchSpace(const Queue *slctQueue)
             dflt = slctQueue->defScratch();
         }
 
-        if (value == 0)
-            value = ((dflt > 0) ? dflt : (vmax / 10));
-
         //  No limit as for the memory limit.
         const bool limited = vmax > 0 && vmax < (unsigned long)INT_MAX;
+        if (!limited && value >= (unsigned long)MAX_SCRATCH_MB)
+            value = 0;
+        if (value == 0)
+            value = dflt > 0 ? dflt : limited ? vmax / 10 : 0;
+
         if (limited && value > vmax)
             value = vmax / 2;
 
-        p_minScratchParamEdit->setRange(0, limited ? (int)vmax : 100000000);
+        p_minScratchParamEdit->setRange(0, limited ? (int)vmax : MAX_SCRATCH_MB);
         p_minScratchParamEdit->setRangeVisible(limited);
         p_minScratchParamEdit->setValue(value);
         p_minScratchParamEdit->setUnitsLabel(units);
@@ -4266,6 +4275,8 @@ string LaunchPanel::hookGet(const string& what)
         return p_memNodeText->IsShown() ? (string)p_memNodeText->GetLabel() : "";
     if (what == "memory")
         return StringConverter::toString(p_maxMemoryParamEdit->getValue());
+    if (what == "scratchspace")
+        return StringConverter::toString(p_minScratchParamEdit->getValue());
     if (what == "memrange")
         return p_maxMemoryParamEdit->getRangeVisible()
                    ? p_maxMemoryParamEdit->getRangeLabel() : "";

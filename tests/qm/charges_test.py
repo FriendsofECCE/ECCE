@@ -78,7 +78,7 @@ def run_g16(mol, meth, d):
         for a in atoms:
             f.write("%-2s %.10f %.10f %.10f\n" % a)
         f.write("\n")
-    env = dict(os.environ, g16root=G16ROOT, GAUSS_SCRDIR=d)
+    env = dict(os.environ, g16root=G16ROOT, GAUSS_EXEDIR=os.path.dirname(G16), GAUSS_SCRDIR=d)
     with open(inp) as fin, open(os.path.join(d, "g.log"), "w") as fout:
         subprocess.run([G16], stdin=fin, stdout=fout, stderr=subprocess.DEVNULL, env=env, cwd=d)
     txt = open(os.path.join(d, "g.log")).read()

@@ -1068,7 +1068,7 @@ void CalcMgr::runTestCommand(const string& line)
                                    EcceURL(proj));
       if (outcome.empty()) outcome = "done";
     } else if (command == "server") {
-      // "server roots|sync|connect NAME|connectlater NAME|activate NAME|copycheck SRC DST|launchcheck URL"
+      // "server roots|sync|connect NAME|connectlater NAME|connectcancel|activate NAME|copycheck SRC DST|launchcheck URL"
       std::istringstream args(calcName);
       string sub, a, b, c;
       args >> sub >> a >> b >> c;
@@ -1121,6 +1121,16 @@ void CalcMgr::runTestCommand(const string& line)
             ref = entry.type == "ssh" ? entry.address : ServerList::refOf(entry.address);
         if (!ref.empty()) CallAfter([this, ref]() { connectServer(ref); });
         outcome = ref.empty() ? "no such server" : "queued";
+      } else if (sub == "connectcancel") {
+        // Cancel in the "Connecting to HOST..." dialog.
+        outcome = "no dialog";
+        for (wxWindow *w : wxTopLevelWindows) {
+          wxDialog *dlg = wxDynamicCast(w, wxDialog);
+          if (!dlg || !dlg->IsShown() || dlg->IsModal() || dlg->GetTitle() != "ECCE") continue;
+          wxCommandEvent press(wxEVT_BUTTON, wxID_CANCEL);
+          outcome = dlg->GetEventHandler()->ProcessEvent(press) ? "pressed" : "no Cancel";
+          break;
+        }
       } else if (sub == "activate") {
         std::replace(a.begin(), a.end(), '_', ' ');
         outcome = "no such server";
@@ -4291,11 +4301,11 @@ bool CalcMgr::rememberedServer(const string& ref) const
   return false;
 }
 
-// Ends an SSH folder's login; on a thread of its own when a worker may hold
-// the lock.
-static void disconnectSsh(const string& ref, bool busy)
+// Ends an SSH folder's login; on a thread of its own while a worker holds the
+// lock: a connect or listing the user cancelled still runs to its end.
+static void disconnectSsh(const string& ref)
 {
-  if (busy) std::thread([ref]() { SftpEDSI::disconnect(ref); }).detach();
+  if (SftpEDSI::loginBusy()) std::thread([ref]() { SftpEDSI::disconnect(ref); }).detach();
   else SftpEDSI::disconnect(ref);
 }
 
@@ -4317,7 +4327,7 @@ void CalcMgr::disconnectServer(const string& ref)
   if (ref.compare(0, 7, "sftp://") == 0) {
     // A connect still on its worker holds the login's lock: waiting for it
     // here would freeze the window.  Its result ends the login itself.
-    if (!p_sshConnecting.count(ref)) disconnectSsh(ref, !p_sshConnecting.empty());
+    if (!p_sshConnecting.count(ref)) disconnectSsh(ref);
   } else {
     const string user = ServerList::loginFor(ref);
     if (!user.empty()) AuthCache::getCache().remove(ref, user, "");
@@ -4520,7 +4530,7 @@ bool CalcMgr::connectSsh(const string& address)
   }
   p_sshConnecting.erase(address);
   if (!rememberedServer(address)) {
-    disconnectSsh(address, true);
+    disconnectSsh(address);
     syncServerRoots();
     return false;
   }
@@ -4538,11 +4548,12 @@ bool CalcMgr::connectSsh(const string& address)
 // Making the root in the tree reads its metadata, one more round trip, which
 // must not run on the GUI thread (#1303).
 void CalcMgr::probeAndList(const string& user, const string& host,
-                           const string& folder, bool create, SshProbe& out)
+                           const string& folder, bool create, SshProbe& out,
+                           const std::atomic<bool> *stop)
 {
   out.probe = SftpEDSI::probe(user, host, folder, create, out.message);
   out.loggedIn = out.probe != SftpEDSI::PROBE_NO_LOGIN;
-  if (out.probe != SftpEDSI::PROBE_OK) return;
+  if (out.probe != SftpEDSI::PROBE_OK || (stop && *stop)) return;
   string why;
   if (!SftpEDSI::fillListing(EcceURL(out.address), out.raw, why, out.gen, false)) {
     out.probe = SftpEDSI::PROBE_NO_LOGIN;
@@ -4561,13 +4572,15 @@ void CalcMgr::probeSsh(const string& user, const string& host,
   RCommand::prefetchPassCache(*known, "ssh", host, user.empty() ? string(Ecce::realUser()) : user);
   auto out = std::make_shared<SshProbe>();
   out->address = got.address;
+  auto stop = std::make_shared<std::atomic<bool>>(false);
   bool ran = false;
   if (!ReconnectSelected::runRemote(this, 0, "Connecting to " + host + "...",
-        [known, out, user, host, folder, create]() {
+        [known, out, stop, user, host, folder, create]() {
           RCommand::deferPassCache(known.get());
-          probeAndList(user, host, folder, create, *out);
+          probeAndList(user, host, folder, create, *out, stop.get());
           return true;
         }, ran)) {
+    *stop = true;                 // no listing for a connect nobody waits for
     got.raw.clear();
     got.message = "the connect was cancelled.";
     got.probe = SftpEDSI::PROBE_NO_LOGIN;
@@ -4664,7 +4677,7 @@ void CalcMgr::connectSshInBackground(const vector<string>& addresses)
       const string& a = r.address;
       p_sshConnecting.erase(a);
       if (!rememberedServer(a)) {        // removed meanwhile: end its login
-        disconnectSsh(a, true);
+        disconnectSsh(a);
         continue;
       }
       string name = a, user, host, folder;

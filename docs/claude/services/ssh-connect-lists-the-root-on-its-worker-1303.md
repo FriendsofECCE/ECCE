@@ -31,4 +31,9 @@ the GUI thread:
   runRemote`): the window can be destroyed and the folder removed meanwhile.
   `connectSsh` checks a `wxWeakRef` and `rememberedServer()` afterwards.
 
+- After Cancel in the connect dialog the worker runs on, up to its time limits,
+  and holds the login lock although nothing says "connecting" any more. Ask
+  `SftpEDSI::loginBusy()`, not `p_sshConnecting`, before taking that lock on the
+  GUI thread.
+
 Test: `apps_ssh_connect_async` (fake ssh, 5 s per remote command).

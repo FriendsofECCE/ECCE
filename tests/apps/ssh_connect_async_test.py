@@ -5,9 +5,9 @@ A remembered SSH folder is reached through tests/apps/fakessh/ssh, which runs
 each remote command here after DELAY seconds.  While a folder connects, the
 "server roots" hook is asked again and again: every answer must come within
 LIMIT, the root must say "(connecting...)", and it must be connected at the
-end.  Four cases: a connect as the root's menu makes it, a connect at start,
-a folder removed from the list while it connects, and the window closed while
-one connects.  Exit 77 (skip) without an install or Xvfb.
+end.  Five cases: a connect as the root's menu makes it, a connect at start,
+a folder removed from the list while it connects or right after a cancelled connect,
+and the window closed while one connects.  Exit 77 (skip) without an install or Xvfb.
 """
 import getpass
 import os
@@ -28,7 +28,7 @@ DELAY = 5
 LIMIT = 1.5      # hooks are read every 0.5 s
 
 #  A run that records fewer checks skipped its body (#1309).
-CHECKS = checks.Checks(16, "ssh connect async")
+CHECKS = checks.Checks(20, "ssh connect async")
 check = CHECKS
 
 
@@ -188,6 +188,31 @@ def run(display):
     check(out.get("goneafter", 99) < 3 and "Slow" not in out.get("later", "Slow"),
           "removed: the root goes at once and stays away",
           "%.1f s, later %s" % (out.get("goneafter", 99), out.get("later")))
+
+    def cancelled(org):
+        org.command("server roots")
+        org.command("server connectlater Slow")
+        time.sleep(2.5)                 # the dialog comes after 1 s
+        out["pressed"] = org.command("server connectcancel")
+        off = org.watch(lambda a: "not connected" in a, 20)
+        t0 = time.monotonic()
+        org.command("server remove Slow")
+        gone = org.watch(lambda a: "Slow" not in a, 30)
+        out["cancelgone"] = time.monotonic() - t0
+        time.sleep(4 * DELAY)
+        out["cancellater"] = org.command("server roots")
+        out["cancelled"] = (max(off[0], gone[0]), off[1] + gone[1])
+
+    result = Organizer(display, 0).run(cancelled)
+    worst, answers = out.get("cancelled", (99, []))
+    check(not result.crashed and answers, "cancelled: the Organizer ran", (result.log or "")[-1500:])
+    check(out.get("pressed") == "pressed", "cancelled: Cancel is pressed in the connect dialog",
+          str(out.get("pressed")))
+    check(worst < LIMIT and out.get("cancelgone", 99) < 3,
+          "cancelled: removing the folder right after does not wait for the worker",
+          "%.1f s, slowest answer %.1f s" % (out.get("cancelgone", 99), worst))
+    check("Slow" not in out.get("cancellater", "Slow"), "cancelled: the root stays away",
+          str(out.get("cancellater")))
 
     def closed(org):
         org.watch(lambda a: "(connecting...)" in a)

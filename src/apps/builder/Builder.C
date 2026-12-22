@@ -83,6 +83,7 @@ using std::vector;
 
 #include "dsm/Job.H"
 #include "dsm/ChemistryTask.H"
+#include "tdat/Counterpoise.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/PropertyTask.H"
@@ -5396,6 +5397,12 @@ bool Builder::doSave()
     ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_calculation);
     const string url = p_calculation->getURL().toString();
     if (task && p_fragmentsDefined[url] && !isDirty()) {
+      string why;
+      if (!Counterpoise::validate(*getSG()->getFragment(), why)) {
+        fprintf(stderr, "BUILDER: fragments not stored: %s\n", why.c_str());
+        showMessage("The fragment definitions were not stored.  " + why, true);
+        return false;
+      }
       if (task->storeFragmentDefinitions(*getSG()->getFragment())) {
         p_fragmentsDefined[url] = false;
         showMessage("The fragment definitions were stored; the calculation itself "
@@ -5457,7 +5464,12 @@ bool Builder::doSave()
   }
   if (!abortFlag) {
     if (p_calculation->fragment(frag)) {
-      p_fragmentsDefined[p_calculation->getURL().toString()] = false;
+      bool& defined = p_fragmentsDefined[p_calculation->getURL().toString()];
+      string why;
+      if (defined && !Counterpoise::validate(*frag, why))
+        showMessage("Saved, but the fragments cannot be used for a counterpoise "
+                    "correction yet.  " + why, false);
+      defined = false;
       saveConstraints();
       setDirty(false);
       // Add a check to make warn them if they are saving with nubs
