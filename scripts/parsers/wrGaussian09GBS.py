@@ -101,7 +101,9 @@ def writeGaussian09(bs):
         sys.stdout.write('%s  0\n%s-ECP   %d   %s\n' %
                          (atom.upper(), atom.upper(), count, electrons))
         for index, (_, primitives) in enumerate(components):
-            shell = first if index == 0 else shells[index - 1] + '-' + first
+            # More components than named shells: an empty name, as the Perl wrote.
+            shell = first if index == 0 else (
+                (shells[index - 1] if index <= len(shells) else '') + '-' + first)
             sys.stdout.write('%s potential\n %d\n' % (shell, len(primitives)))
             for primitive in primitives:
                 sys.stdout.write('%s%18.8f%16.8f\n' %

@@ -10,6 +10,7 @@ map centres to [nelec, [[shell, [primitive, ...]], ...]], where each primitive
 has Rexponent, GaussExponent and Coefficient keys. All numbers stay strings.
 """
 
+import os
 import re
 import sys
 
@@ -144,10 +145,11 @@ def translator_main(writer, code, revision):
                 'running under Perl version 5.40.1.\n' % sys.argv[0])
             if arg == '--help':
                 sys.stderr.write(
-                    '\nUsage: std2%s [-OPTIONS [-MORE_OPTIONS]] [--] [PROGRAM_ARG1 ...]\n'
+                    '\nUsage: %s [-OPTIONS [-MORE_OPTIONS]] [--] [PROGRAM_ARG1 ...]\n'
                     '\nThe following single-character options are accepted:\n'
                     '\tBoolean (without arguments): -h -v\n'
-                    '\nOptions may be merged together.  -- stops processing of options.\n' % code)
+                    '\nOptions may be merged together.  -- stops processing of options.\n'
+                    % os.path.basename(sys.argv[0]))
             sys.stderr.write(
                 '  [Now continuing due to backward compatibility and excessive paranoia.\n'
                 "   See 'perldoc Getopt::Std' about $Getopt::Std::STANDARD_HELP_VERSION.]\n")
