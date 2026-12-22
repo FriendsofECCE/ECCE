@@ -204,17 +204,13 @@ static ProgramHelp baseHelp(const string& code)
         if (h.examples.empty())
             h.examples.push_back("/usr/bin/" + n0);
         h.signature = d.signature;
+        if (code == "ORCA")
+            h.note = "ORCA needs the full path for parallel runs.";
     }
     else if (code == "NWChem" || code == "NWChemMD")
     {
         h.examples.push_back("/usr/bin/nwchem");
         h.signature = "NWChem";
-    }
-    else if (code == "ORCA")
-    {
-        h.signature = "ORCA_";
-        h.examples.push_back("/opt/orca/<version>/orca");
-        h.note = "ORCA needs the full path for parallel runs.";
     }
     else if (code.compare(0, 9, "Gaussian-") == 0 && code.size() == 11)
     {
@@ -222,11 +218,6 @@ static ProgramHelp baseHelp(const string& code)
         //  Tested on g09 (and g16) only; the older programs get none.
         if (code == "Gaussian-09")
             h.signature = "Entering Gaussian System";
-    }
-    else if (code == "CREST")
-    {
-        h.examples.push_back("/usr/local/bin/crest");
-        h.signature = "crest";
     }
     else if (code == "Vina")
     {
@@ -238,11 +229,6 @@ static ProgramHelp baseHelp(const string& code)
         // The Python of the environment that has ASE and the potential
         // (mace-torch); ECCE ships no PyTorch.
         h.examples.push_back("/home/you/mlp-venv/bin/python3");
-    }
-    else if (code == "xTB")
-    {
-        h.examples.push_back("/usr/bin/xtb");
-        h.signature = "xtb";
     }
     else if (code == "MOPAC")
     {

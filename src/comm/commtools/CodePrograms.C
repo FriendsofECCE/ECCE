@@ -43,15 +43,9 @@ vector<string> CodePrograms::names(const string& code)
         n = d.names;
     else if (code == "NWChem" || code == "NWChemMD")
         n.push_back("nwchem");
-    else if (code == "ORCA")
-        n.push_back("orca");
     // The archived Gaussians: their packs do not say it.
     else if (code.compare(0, 9, "Gaussian-") == 0 && code.size() == 11)
         n.push_back("g" + code.substr(9));
-    else if (code == "xTB")
-        n.push_back("xtb");
-    else if (code == "CREST")
-        n.push_back("crest");
     else if (code == "Vina")
         n.push_back("vina");
     else if (code == "MLP")

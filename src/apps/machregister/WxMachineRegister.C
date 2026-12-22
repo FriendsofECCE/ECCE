@@ -4486,19 +4486,6 @@ static string builtinCommand(const string& code)
         return "$nwchem $inFile > $outFile 2>&1\n" + one +
                "mpirun -np $totalprocs $nwchem $runDir/$inFile > "
                "$runDir/$outFile 2>&1 < /dev/null";
-    if (code == "ORCA")
-        return "$orca $inFile > $outFile 2>&1\n" + one +
-               "the same, after \"%pal nprocs $totalprocs end\" is put at the "
-               "top of the input unless it has a %pal block";
-    if (code == "xTB")
-        return "$xtb xtb.xyz <options from line 1 of $inFile> > $outFile "
-               "2>&1\n# gensub first splits $inFile into the options and "
-               "xtb.xyz; threads come from OMP_NUM_THREADS=$totalprocs";
-    if (code == "CREST")
-        return "$crest crest.xyz <options from line 1 of $inFile> --xnam "
-               "$xtb -T $totalprocs > $outFile 2>&1\n# gensub first splits "
-               "$inFile into the options and crest.xyz; $xtb is the path "
-               "registered for xTB on this machine";
     if (code == "MLP")
         return "$mlp ecce-mlp.py $inFile > $outFile 2>&1\n# $mlp is the "
                "Python registered for MLP (MACE); gensub writes ecce-mlp.py "
@@ -4536,8 +4523,7 @@ string WxMachineRegister::blockExample(const BlockRow& b) const
         if (code == "Gaussian-09") return "e.g. g09root /opt";
         if (code == "NWChem")
             return "e.g. NWCHEM_BASIS_LIBRARY /usr/share/nwchem/libraries/";
-        if (code == "ORCA") return "e.g. OMP_NUM_THREADS 1";
-        if (code == "MOPAC" || code == "xTB" || code == "CREST" || code == "MLP")
+        if (code == "MOPAC" || code == "MLP")
             return "e.g. OMP_NUM_THREADS 4";
         return "e.g. OMP_NUM_THREADS 4";
     }
@@ -4553,18 +4539,12 @@ string WxMachineRegister::blockExample(const BlockRow& b) const
             code == "Gaussian-98")
             return "e.g. srun $G" + code.substr(code.size() - 2) +
                    " < $inFile > $outFile";
-        if (code == "ORCA")
-            return "e.g. $orca $inFile \"--bind-to core\" > $outFile";
         if (code == "GROMACS")
             return "e.g. $gmx mdrun -deffnm md -ntomp $totalprocs -nb gpu";
         if (code == "MLP")
             return "e.g. CUDA_VISIBLE_DEVICES=0 $mlp ecce-mlp.py $inFile > $outFile";
-        if (code == "CREST")
-            return "e.g. nice $crest crest.xyz --gfnff --xnam $xtb > $outFile";
         if (code == "Vina")
             return "e.g. nice $vina --config vina.vinain --cpu 4 --out poses.pdbqt > $outFile";
-        if (code == "xTB")
-            return "e.g. nice $xtb xtb.xyz --gfn 2 > $outFile";
         if (code == "MOPAC")
             return "e.g. ln -sf mopac.out $outFile; nice $mopac $inFile";
         if (code == "GAMESS-US")

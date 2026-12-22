@@ -59,5 +59,44 @@
    "gpuprog",
    "gpumodules"
   ]
+ },
+ "ORCA": {
+  "names": [
+   "orca"
+  ],
+  "signature": "ORCA_",
+  "examples": [
+   "/opt/orca/<version>/orca"
+  ],
+  "command": "$orca $inFile > $outFile 2>&1\n# more than one process:\nthe same, after \"%pal nprocs $totalprocs end\" is put at the top of the input unless it has a %pal block",
+  "environment": "OMP_NUM_THREADS 1",
+  "own_command": "$orca $inFile \"--bind-to core\" > $outFile",
+  "rows": []
+ },
+ "xTB": {
+  "names": [
+   "xtb"
+  ],
+  "signature": "xtb",
+  "examples": [
+   "/usr/bin/xtb"
+  ],
+  "command": "$xtb xtb.xyz <options from line 1 of $inFile> > $outFile 2>&1\n# gensub first splits $inFile into the options and xtb.xyz; threads come from OMP_NUM_THREADS=$totalprocs",
+  "environment": "",
+  "own_command": "nice $xtb xtb.xyz --gfn 2 > $outFile",
+  "rows": []
+ },
+ "CREST": {
+  "names": [
+   "crest"
+  ],
+  "signature": "crest",
+  "examples": [
+   "/usr/local/bin/crest"
+  ],
+  "command": "$crest crest.xyz <options from line 1 of $inFile> --xnam $xtb -T $totalprocs > $outFile 2>&1\n# gensub first splits $inFile into the options and crest.xyz; $xtb is the path registered for xTB on this machine",
+  "environment": "",
+  "own_command": "nice $crest crest.xyz --gfnff --xnam $xtb > $outFile",
+  "rows": []
  }
 }
