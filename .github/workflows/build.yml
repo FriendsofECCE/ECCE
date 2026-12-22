@@ -458,13 +458,6 @@ jobs:
         # -k 0: report every failing file, not only the first few.
         run: cmake --build build-cmake -- -k 0
 
-      # The engine's numbers on this processor: arm64 takes other loops for the
-      # DFT grid than x86-64 does (#1473).
-      - name: ecce-qm results
-        run: |
-          cd build-cmake
-          ctest -R '^qm_(unit|scf_quick|gradient_quick|freq_quick|grid_speed)$' --output-on-failure
-
       # The GROMACS study's scripts on Homebrew's gmx (docs/GROMACS.md).
       # They need no build, so this runs whatever the build did; it is
       # allowed to fail until it has been seen to pass on a runner.
@@ -569,6 +562,13 @@ jobs:
           test -s "$appdir/ECCE.app/Contents/Resources/ecce/doc/licenses/libomp-LICENSE.TXT"
           python3 tests/qm/package_check.py "$q" "$appdir/ECCE.app/Contents/Resources/ecce/data/admin/basissets" --max-mb 40 --all-cores | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
           exit ${rc:-0}
+
+      # The engine's numbers on this processor: arm64 takes other loops for the
+      # DFT grid than x86-64 does (#1473).
+      - name: ecce-qm results
+        run: |
+          cd build-cmake
+          ctest -R '^qm_(unit|scf_quick|gradient_quick|freq_quick|grid_speed)$' --output-on-failure
 
       # hashFiles() walks the whole workspace, which timed out after a build;
       # a plain test for the dmg answers the same question.
