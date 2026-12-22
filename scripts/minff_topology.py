@@ -539,12 +539,20 @@ def topol_text_clayff(bend, rigid_water=False):
     return "\n".join(L)
 
 
-def clayff_itp(path):
+# Water of the structure stays in the molecule MIN, at its place, so it needs
+# the terms of clayff.ff/spc.itp here: bond (nm, kJ/mol/nm2), angle (degrees,
+# kJ/mol/rad2), and the rigid geometry d(OH), d(HH).
+_SPC_BOND, _SPC_ANGLE, _SPC_RIGID = (0.1, 463700.0), (109.47, 383.0), (0.1, 0.16330)
+
+
+def clayff_itp(path, atoms):
     """Make atomipy's min.itp a ClayFF one.  ClayFF has no mineral bond or
     angle terms, so the O-M-O angles atomipy writes (they are MINFF's) go;
     the O-H bonds stay, as harmonic or, inside CLAYFF_MOH, Morse bonds, and
     the M-O-H angles are listed only inside CLAYFF_MOH (Al, Mg) and
-    CLAYFF_MOH_2004 (any metal); their parameters are clayff.ff's angletypes."""
+    CLAYFF_MOH_2004 (any metal); their parameters are clayff.ff's angletypes.
+    The angles come from the neighbour lists of ATOMS, not from the file: when
+    the first atom is a water oxygen atomipy writes every angle one atom off."""
     lines = open(path, encoding="utf-8").readlines()
     cut = next((n for n, l in enumerate(lines) if l.lstrip().startswith("#ifdef POSRES")),
                len(lines))
@@ -559,25 +567,18 @@ def clayff_itp(path):
             head.append(line)
         else:
             secs[cur].append(line)
-    types = {}
-    for line in secs["atoms"]:
-        p = line.split(";")[0].split()
-        if len(p) > 1:
-            types[int(p[0])] = p[1]
+    waters = clayff_waters(atoms)
+    wet = set(i for w in waters for i in w)
     bonds = [tuple(int(x) for x in l.split(";")[0].split()[:2])
              for l in secs.get("bonds", []) if l.split(";")[0].split()]
-    moh = []                          # (i, j, k, metal type)
-    for l in secs.get("angles", []):
-        p = l.split(";")[0].split()
-        if len(p) < 3:
+    bonds = [b for b in bonds if b[0] - 1 not in wet and b[1] - 1 not in wet]
+    moh = []                          # (i, j, k, metal type), 1-based
+    for j, o in enumerate(atoms):
+        if o["type"] not in _CLAYFF_HYDROXYL_O:
             continue
-        i, j, k = int(p[0]), int(p[1]), int(p[2])
-        if types[j] not in _CLAYFF_HYDROXYL_O:
-            continue
-        if types[i] == "H" and types[k] != "H":
-            moh.append((k, j, i, types[k]))
-        elif types[k] == "H" and types[i] != "H":
-            moh.append((i, j, k, types[i]))
+        near = sorted(o.get("neigh", []))
+        hs = [k for k in near if _element(atoms[k]) == "H"]
+        moh += [(i + 1, j + 1, k + 1, atoms[i]["type"]) for i in near if i not in hs for k in hs]
     out = head + ["\n[ moleculetype ]\n"] + secs["moleculetype"]
     out += ["\n[ atoms ]\n"] + secs["atoms"]
     out += ["\n#ifdef CLAYFF_MOH\n[ bonds ]\n; i  j  funct (Morse)\n"]
@@ -592,15 +593,52 @@ def clayff_itp(path):
     out += ["#else\n#ifdef CLAYFF_MOH_2004\n" + hdr]
     out += ["%d %d %d 1  ; %s-O-H\n" % (i, j, k, m) for i, j, k, m in moh]
     out += ["#endif\n#endif\n"]
+    if waters:
+        w1 = [(o + 1, h + 1, k + 1) for o, h, k in waters]
+        out += ["\n; Water of the structure: the terms of clayff.ff/spc.itp\n#ifdef RIGID_WATER\n"
+                "[ settles ]\n; OW  funct  doh  dhh\n"]
+        out += ["%d 1 %.5f %.5f\n" % ((o,) + _SPC_RIGID) for o, _, _ in w1]
+        out += ["#else\n[ bonds ]\n; O  H  funct  length  force.c.\n"]
+        out += ["%d %d 1 %g %g\n" % ((o, h) + _SPC_BOND) for w in w1 for o, h in (w[:2], w[::2])]
+        out += ["\n[ angles ]\n; H  O  H  funct  angle  force.c.\n"]
+        out += ["%d %d %d 1 %g %g\n" % ((h, o, k) + _SPC_ANGLE) for o, h, k in w1]
+        out += ["#endif\n\n[ exclusions ]\n; no nonbonded terms inside a water molecule\n"]
+        out += ["%d %d %d\n%d %d\n" % (o, h, k, h, k) for o, h, k in w1]
     out += ["\n"] + tail
     with open(path, "w", encoding="utf-8") as f:
         f.write("".join(out))
 
 
+# MINFF's water is a rigid model in a molecule of its own; atomipy's Ow and Hw
+# have no parameters in min.ff.
+MINFF_WATER = ("%d water molecules are among the mineral's atoms, where MINFF has no "
+               "parameters for them, and GROMACS will refuse the topology. Take the "
+               "structure from the Builder with each water in a residue of its own "
+               "named SOL or HOH, or leave the water out and add a water layer")
+
+
+def clayff_waters(atoms):
+    """[(O, H, H)], 0-based: the water molecules among ATOMS."""
+    out = []
+    for i, a in enumerate(atoms):
+        if a["type"] != "Ow":
+            continue
+        hs = sorted(set(j for j in a.get("neigh", []) if _element(atoms[j]) == "H"))
+        if len(hs) != 2:
+            raise MinffError("the water oxygen, atom %d, has %d hydrogens within bonding "
+                             "distance, not two" % (i + 1, len(hs)))
+        out.append((i, hs[0], hs[1]))
+    return out
+
+
 def clayff_retype(atoms):
-    """atomipy types every six-coordinate Ca as Cao.  Table 1 has cah for the
-    calcium of a hydroxide (portlandite), whose six oxygens all carry an H;
-    retype those."""
+    """atomipy types every hydrogen of the structure as a hydroxyl's; those of
+    a water molecule are Hw.  It types every six-coordinate Ca as Cao; Table 1
+    has cah for the calcium of a hydroxide (portlandite), whose six oxygens all
+    carry an H."""
+    for _, h1, h2 in clayff_waters(atoms):
+        for h in (h1, h2):
+            atoms[h]["type"] = atoms[h]["fftype"] = "Hw"
     for a in atoms:
         if a["type"] != "Cao":
             continue
@@ -683,7 +721,7 @@ def build(cell, outdir, replicate=(1, 1, 1), substitutions=(), min_distance=5.5,
         ap.write_itp(atoms, box, itp_tmp, molecule_name="MIN", KANGLE=angle_k,
                      water_model="spce" if clay else water)
         if clay:
-            clayff_itp(itp_tmp)
+            clayff_itp(itp_tmp, atoms)
         gro_tmp = os.path.join(tmp, "conf.gro")
         ap.write_gro(atoms, box, gro_tmp)
         shutil.copy(itp_tmp, os.path.join(outdir, "min.itp"))
@@ -750,6 +788,9 @@ def build(cell, outdir, replicate=(1, 1, 1), substitutions=(), min_distance=5.5,
             "the charges of Table 1 of the ClayFF paper give this structure a net charge "
             "of %.4f e; its oxygens are not all of the kinds the table lists "
             "(see charges_differing_from_atomipy in minff.json)" % summary["total_charge"])
+    wet = counts.get("Ow", 0)
+    if wet and not clay:
+        summary["warnings"].append(MINFF_WATER % wet)
     # ClayFF has no bonds across a layer, so a layer touching its image is no error
     wound = winding_bonds(z, c, edges) if z and c > 0 and not clay else 0
     if wound:
@@ -1054,6 +1095,8 @@ def build_system(structure, outdir, variant="gminff", mineral=None, angle_k=500,
         "files": {"topology": "topol.top", "molecule": "min.itp", "structure": "conf.gro"},
         "warnings": [],
     }
+    if tcounts.get("Ow"):
+        summary["warnings"].append(MINFF_WATER % tcounts["Ow"])
     if abs(summary["total_charge"]) > 1e-3:
         summary["warnings"].append(
             "the structure has a net charge of %.4f e; the Prepare job neutralises it "
