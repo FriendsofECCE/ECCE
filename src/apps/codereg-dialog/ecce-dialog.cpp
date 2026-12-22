@@ -99,6 +99,7 @@ private:
     f->Fit();
     placeOverEditor(f);
     f->Show(true);
+    p->SetFocus();   // as the Python dialogs do: typing goes to the first field
   }
 
   static void placeOverEditor(wxFrame *f)
