@@ -6766,6 +6766,11 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME ecceqm_checker_keywords
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/ecceqm/keywords_test.py)
+  # SCF iteration and geometry step limits from the dialogs' keys to the deck
+  # and back through the import (#504).
+  add_test(NAME ecceqm_limits
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/ecceqm/limits_test.py)
   # Launch warns before a large ECCE-QM run, never blocks (#248).
   add_test(NAME apps_ecceqm_size_warning
            COMMAND ${PYTHON3_EXECUTABLE}
