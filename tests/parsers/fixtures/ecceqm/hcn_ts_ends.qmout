@@ -1,0 +1,511 @@
+progress path point=0/9
+progress scf cycle=1 energy=-91.6282591999 grad=8.50e-01/1e-07
+progress scf cycle=2 energy=-91.5841336430 dE=4.41e-02/1e-10 grad=1.59e-01/1e-07
+progress scf cycle=3 energy=-91.6132734937 dE=-2.91e-02/1e-10 grad=1.27e-01/1e-07
+progress scf cycle=4 energy=-91.6744836498 dE=-6.12e-02/1e-10 grad=1.35e-02/1e-07
+progress scf cycle=5 energy=-91.6751554548 dE=-6.72e-04/1e-10 grad=2.16e-03/1e-07
+progress scf cycle=6 energy=-91.6751805081 dE=-2.51e-05/1e-10 grad=4.30e-04/1e-07
+progress scf cycle=7 energy=-91.6751809626 dE=-4.55e-07/1e-10 grad=2.52e-05/1e-07
+progress scf cycle=8 energy=-91.6751809650 dE=-2.32e-09/1e-10 grad=1.56e-06/1e-07
+progress scf cycle=9 energy=-91.6751809650 dE=-9.09e-12/1e-10 grad=1.14e-07/1e-07
+progress scf cycle=10 energy=-91.6751809650 dE=-8.53e-14/1e-10 grad=4.66e-09/1e-07 converged=yes
+progress path point=1/9
+progress scf cycle=1 energy=-91.6014555120 grad=8.45e-01/1e-07
+progress scf cycle=2 energy=-91.5720490120 dE=2.94e-02/1e-10 grad=1.56e-01/1e-07
+progress scf cycle=3 energy=-91.5962711810 dE=-2.42e-02/1e-10 grad=1.28e-01/1e-07
+progress scf cycle=4 energy=-91.6566384093 dE=-6.04e-02/1e-10 grad=1.24e-02/1e-07
+progress scf cycle=5 energy=-91.6572932145 dE=-6.55e-04/1e-10 grad=1.92e-03/1e-07
+progress scf cycle=6 energy=-91.6573239123 dE=-3.07e-05/1e-10 grad=4.84e-04/1e-07
+progress scf cycle=7 energy=-91.6573268275 dE=-2.92e-06/1e-10 grad=1.66e-04/1e-07
+progress scf cycle=8 energy=-91.6573275010 dE=-6.74e-07/1e-10 grad=7.94e-05/1e-07
+progress scf cycle=9 energy=-91.6573275979 dE=-9.68e-08/1e-10 grad=1.88e-05/1e-07
+progress scf cycle=10 energy=-91.6573276052 dE=-7.32e-09/1e-10 grad=3.36e-06/1e-07
+progress scf cycle=11 energy=-91.6573276055 dE=-2.73e-10/1e-10 grad=2.98e-07/1e-07
+progress scf cycle=12 energy=-91.6573276055 dE=-1.51e-12/1e-10 grad=3.64e-08/1e-07 converged=yes
+progress path point=2/9
+progress scf cycle=1 energy=-91.5088437265 grad=8.37e-01/1e-07
+progress scf cycle=2 energy=-91.5397201555 dE=-3.09e-02/1e-10 grad=1.35e-01/1e-07
+progress scf cycle=3 energy=-91.5552592146 dE=-1.55e-02/1e-10 grad=1.17e-01/1e-07
+progress scf cycle=4 energy=-91.6032005723 dE=-4.79e-02/1e-10 grad=9.37e-03/1e-07
+progress scf cycle=5 energy=-91.6039094721 dE=-7.09e-04/1e-10 grad=1.99e-03/1e-07
+progress scf cycle=6 energy=-91.6039877812 dE=-7.83e-05/1e-10 grad=1.33e-03/1e-07
+progress scf cycle=7 energy=-91.6040168638 dE=-2.91e-05/1e-10 grad=3.93e-04/1e-07
+progress scf cycle=8 energy=-91.6040207667 dE=-3.90e-06/1e-10 grad=4.29e-05/1e-07
+progress scf cycle=9 energy=-91.6040208071 dE=-4.04e-08/1e-10 grad=1.50e-05/1e-07
+progress scf cycle=10 energy=-91.6040208130 dE=-5.89e-09/1e-10 grad=3.84e-06/1e-07
+progress scf cycle=11 energy=-91.6040208132 dE=-2.12e-10/1e-10 grad=6.67e-07/1e-07
+progress scf cycle=12 energy=-91.6040208132 dE=-4.72e-12/1e-10 grad=5.06e-08/1e-07 converged=yes
+progress path point=3/9
+progress scf cycle=1 energy=-91.4243185573 grad=8.36e-01/1e-07
+progress scf cycle=2 energy=-91.5018439330 dE=-7.75e-02/1e-10 grad=8.01e-02/1e-07
+progress scf cycle=3 energy=-91.5185205565 dE=-1.67e-02/1e-10 grad=7.22e-02/1e-07
+progress scf cycle=4 energy=-91.5356545254 dE=-1.71e-02/1e-10 grad=9.41e-03/1e-07
+progress scf cycle=5 energy=-91.5363300791 dE=-6.76e-04/1e-10 grad=3.41e-03/1e-07
+progress scf cycle=6 energy=-91.5364999473 dE=-1.70e-04/1e-10 grad=1.37e-03/1e-07
+progress scf cycle=7 energy=-91.5365319525 dE=-3.20e-05/1e-10 grad=4.63e-04/1e-07
+progress scf cycle=8 energy=-91.5365362562 dE=-4.30e-06/1e-10 grad=8.72e-05/1e-07
+progress scf cycle=9 energy=-91.5365364539 dE=-1.98e-07/1e-10 grad=3.18e-05/1e-07
+progress scf cycle=10 energy=-91.5365364765 dE=-2.26e-08/1e-10 grad=5.88e-06/1e-07
+progress scf cycle=11 energy=-91.5365364771 dE=-5.68e-10/1e-10 grad=9.39e-07/1e-07
+progress scf cycle=12 energy=-91.5365364771 dE=-1.58e-11/1e-10 grad=1.26e-07/1e-07
+progress scf cycle=13 energy=-91.5365364771 dE=-1.85e-13/1e-10 grad=2.35e-08/1e-07 converged=yes
+progress path point=4/9
+progress scf cycle=1 energy=-91.3935640409 grad=8.44e-01/1e-07
+progress scf cycle=2 energy=-91.4785274152 dE=-8.50e-02/1e-10 grad=7.33e-02/1e-07
+progress scf cycle=3 energy=-91.4990416882 dE=-2.05e-02/1e-10 grad=4.28e-02/1e-07
+progress scf cycle=4 energy=-91.5053459046 dE=-6.30e-03/1e-10 grad=6.29e-03/1e-07
+progress scf cycle=5 energy=-91.5055662806 dE=-2.20e-04/1e-10 grad=1.98e-03/1e-07
+progress scf cycle=6 energy=-91.5056250740 dE=-5.88e-05/1e-10 grad=5.51e-04/1e-07
+progress scf cycle=7 energy=-91.5056320987 dE=-7.02e-06/1e-10 grad=1.33e-04/1e-07
+progress scf cycle=8 energy=-91.5056323804 dE=-2.82e-07/1e-10 grad=3.42e-05/1e-07
+progress scf cycle=9 energy=-91.5056323975 dE=-1.70e-08/1e-10 grad=7.45e-06/1e-07
+progress scf cycle=10 energy=-91.5056323988 dE=-1.38e-09/1e-10 grad=1.47e-06/1e-07
+progress scf cycle=11 energy=-91.5056323989 dE=-4.70e-11/1e-10 grad=3.11e-07/1e-07
+progress scf cycle=12 energy=-91.5056323989 dE=-1.28e-12/1e-10 grad=5.81e-08/1e-07 converged=yes
+progress path point=5/9
+progress scf cycle=1 energy=-91.4171107274 grad=8.39e-01/1e-07
+progress scf cycle=2 energy=-91.5216379697 dE=-1.05e-01/1e-10 grad=6.62e-02/1e-07
+progress scf cycle=3 energy=-91.5366098991 dE=-1.50e-02/1e-10 grad=3.45e-02/1e-07
+progress scf cycle=4 energy=-91.5417487920 dE=-5.14e-03/1e-10 grad=4.22e-03/1e-07
+progress scf cycle=5 energy=-91.5418374242 dE=-8.86e-05/1e-10 grad=9.53e-04/1e-07
+progress scf cycle=6 energy=-91.5418516665 dE=-1.42e-05/1e-10 grad=3.30e-04/1e-07
+progress scf cycle=7 energy=-91.5418538627 dE=-2.20e-06/1e-10 grad=5.69e-05/1e-07
+progress scf cycle=8 energy=-91.5418539201 dE=-5.75e-08/1e-10 grad=1.11e-05/1e-07
+progress scf cycle=9 energy=-91.5418539245 dE=-4.35e-09/1e-10 grad=3.30e-06/1e-07
+progress scf cycle=10 energy=-91.5418539248 dE=-2.85e-10/1e-10 grad=5.89e-07/1e-07
+progress scf cycle=11 energy=-91.5418539248 dE=-5.60e-12/1e-10 grad=2.11e-07/1e-07
+progress scf cycle=12 energy=-91.5418539248 dE=-4.97e-13/1e-10 grad=3.00e-08/1e-07 converged=yes
+progress path point=6/9
+progress scf cycle=1 energy=-91.5115582190 grad=8.40e-01/1e-07
+progress scf cycle=2 energy=-91.5880686770 dE=-7.65e-02/1e-10 grad=3.96e-02/1e-07
+progress scf cycle=3 energy=-91.5953862796 dE=-7.32e-03/1e-10 grad=2.48e-02/1e-07
+progress scf cycle=4 energy=-91.5981902177 dE=-2.80e-03/1e-10 grad=4.58e-03/1e-07
+progress scf cycle=5 energy=-91.5983464977 dE=-1.56e-04/1e-10 grad=1.05e-03/1e-07
+progress scf cycle=6 energy=-91.5983645921 dE=-1.81e-05/1e-10 grad=3.77e-04/1e-07
+progress scf cycle=7 energy=-91.5983664802 dE=-1.89e-06/1e-10 grad=1.28e-04/1e-07
+progress scf cycle=8 energy=-91.5983667174 dE=-2.37e-07/1e-10 grad=2.98e-05/1e-07
+progress scf cycle=9 energy=-91.5983667298 dE=-1.24e-08/1e-10 grad=6.00e-06/1e-07
+progress scf cycle=10 energy=-91.5983667306 dE=-7.39e-10/1e-10 grad=8.83e-07/1e-07
+progress scf cycle=11 energy=-91.5983667306 dE=-1.30e-11/1e-10 grad=2.10e-07/1e-07
+progress scf cycle=12 energy=-91.5983667306 dE=-6.39e-13/1e-10 grad=2.39e-08/1e-07 converged=yes
+progress path point=7/9
+progress scf cycle=1 energy=-91.6215217584 grad=8.44e-01/1e-07
+progress scf cycle=2 energy=-91.6293560411 dE=-7.83e-03/1e-10 grad=2.91e-02/1e-07
+progress scf cycle=3 energy=-91.6341978864 dE=-4.84e-03/1e-10 grad=8.36e-03/1e-07
+progress scf cycle=4 energy=-91.6346256755 dE=-4.28e-04/1e-10 grad=5.22e-03/1e-07
+progress scf cycle=5 energy=-91.6347800635 dE=-1.54e-04/1e-10 grad=5.40e-04/1e-07
+progress scf cycle=6 energy=-91.6347851985 dE=-5.14e-06/1e-10 grad=1.48e-04/1e-07
+progress scf cycle=7 energy=-91.6347855658 dE=-3.67e-07/1e-10 grad=6.52e-05/1e-07
+progress scf cycle=8 energy=-91.6347856331 dE=-6.74e-08/1e-10 grad=2.23e-05/1e-07
+progress scf cycle=9 energy=-91.6347856395 dE=-6.32e-09/1e-10 grad=3.18e-06/1e-07
+progress scf cycle=10 energy=-91.6347856396 dE=-1.43e-10/1e-10 grad=4.87e-07/1e-07
+progress scf cycle=11 energy=-91.6347856396 dE=-6.45e-12/1e-10 grad=1.27e-07/1e-07
+progress scf cycle=12 energy=-91.6347856396 dE=-2.56e-13/1e-10 grad=8.32e-09/1e-07 converged=yes
+progress path point=8/9
+progress scf cycle=1 energy=-91.6500886611 grad=8.41e-01/1e-07
+progress scf cycle=2 energy=-91.6385593057 dE=1.15e-02/1e-10 grad=2.99e-02/1e-07
+progress scf cycle=3 energy=-91.6438223667 dE=-5.26e-03/1e-10 grad=7.55e-03/1e-07
+progress scf cycle=4 energy=-91.6442768422 dE=-4.54e-04/1e-10 grad=1.61e-03/1e-07
+progress scf cycle=5 energy=-91.6442926661 dE=-1.58e-05/1e-10 grad=8.25e-04/1e-07
+progress scf cycle=6 energy=-91.6442967904 dE=-4.12e-06/1e-10 grad=1.22e-04/1e-07
+progress scf cycle=7 energy=-91.6442969107 dE=-1.20e-07/1e-10 grad=9.53e-06/1e-07
+progress scf cycle=8 energy=-91.6442969114 dE=-6.88e-10/1e-10 grad=3.64e-07/1e-07
+progress scf cycle=9 energy=-91.6442969114 dE=-5.54e-13/1e-10 grad=1.97e-08/1e-07 converged=yes
+progress path point=9/9
+begin ts_path  # point s(bohr) energy(hartree) relative(kcal/mol); from reactant to product
+1 0.000000 -91.675180964961 0.000
+2 0.883959 -91.657327605475 11.203
+3 1.767689 -91.604020813198 44.654
+4 2.651599 -91.536536477130 87.001
+5 3.535492 -91.505632398887 106.393
+6 4.419439 -91.541853924792 83.664
+7 5.303398 -91.598366730571 48.202
+8 6.187223 -91.634785639601 25.348
+9 7.071183 -91.644296911352 19.380
+end ts_path
+begin ts_path_geometry  # point 1; index symbol x y z (angstrom)
+1 C 0.0000000000 0.0000000000 0.0000000000
+2 N 1.1500000000 0.0000000000 0.0000000000
+3 H -1.0700000000 0.0000000000 0.0000000000
+end ts_path_geometry
+begin ts_path_geometry  # point 2; index symbol x y z (angstrom)
+1 C -0.0028692194 0.0712363627 -0.0154284699
+2 N 1.1451029327 -0.0294232337 0.0063725247
+3 H -0.9677951286 -0.4393824514 0.0951620589
+end ts_path_geometry
+begin ts_path_geometry  # point 3; index symbol x y z (angstrom)
+1 C -0.0081263829 0.1383049464 -0.0299542765
+2 N 1.1321973798 -0.0592637783 0.0128354310
+3 H -0.7258847095 -0.8233416092 0.1783204642
+end ts_path_geometry
+begin ts_path_geometry  # point 4; index symbol x y z (angstrom)
+1 C -0.0125369457 0.1990680459 -0.0431144327
+2 N 1.1107643264 -0.0901481860 0.0195244188
+3 H -0.3755705431 -1.1177186466 0.2420770501
+end ts_path_geometry
+begin ts_path_geometry  # point 5; index symbol x y z (angstrom)
+1 C -0.0129779813 0.2536618570 -0.0549384358
+2 N 1.0815155862 -0.1221309754 0.0264512955
+3 H 0.0360730337 -1.3233777248 0.2866189776
+end ts_path_geometry
+begin ts_path_geometry  # point 6; index symbol x y z (angstrom)
+1 C -0.0158645760 0.3019778086 -0.0654027714
+2 N 1.0510267839 -0.1589524443 0.0344261402
+3 H 0.4940653201 -1.3870570959 0.3004107439
+end ts_path_geometry
+begin ts_path_geometry  # point 7; index symbol x y z (angstrom)
+1 C -0.0133455148 0.3434225772 -0.0743789367
+2 N 1.0157266029 -0.1977259406 0.0428237576
+3 H 0.9545443692 -1.3418003171 0.2906089681
+end ts_path_geometry
+begin ts_path_geometry  # point 8; index symbol x y z (angstrom)
+1 C -0.0047591843 0.3781116470 -0.0818919434
+2 N 0.9774965448 -0.2396592350 0.0519057285
+3 H 1.3834902212 -1.1722012485 0.2538769673
+end ts_path_geometry
+begin ts_path_geometry  # point 9; index symbol x y z (angstrom)
+1 C 0.0095074789 0.4073814852 -0.0882312454
+2 N 0.9399566247 -0.2858859378 0.0619175717
+3 H 1.7352123049 -0.8784221968 0.1902498941
+end ts_path_geometry
+ts_start path point 5 of 9, s = 3.50051 bohr
+progress scf cycle=1 energy=-91.5054132754 grad=1.52e-03/1e-07
+progress scf cycle=2 energy=-91.5054528995 dE=-3.96e-05/1e-10 grad=5.73e-04/1e-07
+progress scf cycle=3 energy=-91.5054623952 dE=-9.50e-06/1e-10 grad=4.67e-04/1e-07
+progress scf cycle=4 energy=-91.5054645378 dE=-2.14e-06/1e-10 grad=1.06e-04/1e-07
+progress scf cycle=5 energy=-91.5054647804 dE=-2.43e-07/1e-10 grad=2.69e-05/1e-07
+progress scf cycle=6 energy=-91.5054647969 dE=-1.66e-08/1e-10 grad=9.27e-06/1e-07
+progress scf cycle=7 energy=-91.5054647985 dE=-1.52e-09/1e-10 grad=1.13e-06/1e-07
+progress scf cycle=8 energy=-91.5054647985 dE=-2.13e-11/1e-10 grad=3.87e-07/1e-07
+progress scf cycle=9 energy=-91.5054647985 dE=-3.69e-12/1e-10 grad=8.77e-08/1e-07 converged=yes
+progress freq kind=analytic point=0/9
+progress freq kind=analytic point=0/9 pass=0
+progress freq kind=analytic point=0/9 pass=1
+progress freq kind=analytic point=0/9 pass=2
+progress freq kind=analytic point=0/9 pass=3
+progress freq kind=analytic point=0/9 pass=4
+progress freq kind=analytic point=0/9 pass=5
+progress freq kind=analytic point=9/9 pass=6
+progress freq kind=analytic point=9/9 pass=0 phase=assemble
+opt_step 1
+energy_step -91.505464798488
+opt_criteria max_gradient 1.8033e-01 rms_gradient 9.3582e-02 max_step 2.2791e-01 rms_step 1.0000e-01 energy_change 0.0000e+00
+begin geometry  # index symbol x y z (angstrom)
+1 C -0.0129140492 0.2516204504 -0.0544963051
+2 N 1.0826967603 -0.1207732028 0.0261572273
+3 H 0.0189001581 -1.3179364138 0.2854404909
+end geometry
+begin gradient  # index symbol dE/dx dE/dy dE/dz (hartree/bohr)
+1 C 0.1803327412 0.0009941955 -0.0002153242
+2 N -0.1394536906 0.1091612489 -0.0236422942
+3 H -0.0408790506 -0.1101554443 0.0238576185
+end gradient
+progress opt step=1 energy=-91.5054647985 maxgrad=1.80e-01/3e-04 rmsgrad=9.36e-02/1e-04 maxstep=2.28e-01/4e-03 rmsstep=1.00e-01/2e-03
+progress scf cycle=1 energy=-91.5471615650 grad=1.07e-02/1e-07
+progress scf cycle=2 energy=-91.5483213019 dE=-1.16e-03/1e-10 grad=3.94e-03/1e-07
+progress scf cycle=3 energy=-91.5484798700 dE=-1.59e-04/1e-10 grad=2.13e-03/1e-07
+progress scf cycle=4 energy=-91.5485223523 dE=-4.25e-05/1e-10 grad=1.03e-03/1e-07
+progress scf cycle=5 energy=-91.5485338047 dE=-1.15e-05/1e-10 grad=1.73e-04/1e-07
+progress scf cycle=6 energy=-91.5485343516 dE=-5.47e-07/1e-10 grad=5.49e-05/1e-07
+progress scf cycle=7 energy=-91.5485344174 dE=-6.58e-08/1e-10 grad=9.07e-06/1e-07
+progress scf cycle=8 energy=-91.5485344198 dE=-2.41e-09/1e-10 grad=2.28e-06/1e-07
+progress scf cycle=9 energy=-91.5485344200 dE=-1.39e-10/1e-10 grad=5.85e-07/1e-07
+progress scf cycle=10 energy=-91.5485344200 dE=-3.88e-12/1e-10 grad=1.90e-07/1e-07
+progress scf cycle=11 energy=-91.5485344200 dE=-6.96e-13/1e-10 grad=3.60e-08/1e-07 converged=yes
+progress freq kind=analytic point=0/9
+progress freq kind=analytic point=0/9 pass=0
+progress freq kind=analytic point=0/9 pass=1
+progress freq kind=analytic point=0/9 pass=2
+progress freq kind=analytic point=0/9 pass=3
+progress freq kind=analytic point=0/9 pass=4
+progress freq kind=analytic point=0/9 pass=5
+progress freq kind=analytic point=9/9 pass=6
+progress freq kind=analytic point=9/9 pass=0 phase=assemble
+opt_step 2
+energy_step -91.548534419979
+opt_criteria max_gradient 1.1206e-01 rms_gradient 5.8508e-02 max_step 2.2675e-01 rms_step 1.0000e-01 energy_change -4.3070e-02
+begin geometry  # index symbol x y z (angstrom)
+1 C -0.0447460607 0.1832251636 -0.0396831593
+2 N 1.0798546970 -0.1729829086 0.0374648775
+3 H 0.0535742329 -1.1973314212 0.2593196949
+end geometry
+begin gradient  # index symbol dE/dx dE/dy dE/dz (hartree/bohr)
+1 C 0.1120628058 0.0033095260 -0.0007167817
+2 N -0.0815475088 0.0696703695 -0.0150893050
+3 H -0.0305152970 -0.0729798955 0.0158060867
+end gradient
+progress opt step=2 energy=-91.5485344200 maxgrad=1.12e-01/3e-04 rmsgrad=5.85e-02/1e-04 maxstep=2.27e-01/4e-03 rmsstep=1.00e-01/2e-03 dE=-4.31e-02/5e-06
+progress scf cycle=1 energy=-91.5616278788 grad=1.99e-02/1e-07
+progress scf cycle=2 energy=-91.5648939045 dE=-3.27e-03/1e-10 grad=8.51e-03/1e-07
+progress scf cycle=3 energy=-91.5653431404 dE=-4.49e-04/1e-10 grad=5.04e-03/1e-07
+progress scf cycle=4 energy=-91.5655036489 dE=-1.61e-04/1e-10 grad=1.47e-03/1e-07
+progress scf cycle=5 energy=-91.5655341856 dE=-3.05e-05/1e-10 grad=3.87e-04/1e-07
+progress scf cycle=6 energy=-91.5655381098 dE=-3.92e-06/1e-10 grad=7.69e-05/1e-07
+progress scf cycle=7 energy=-91.5655382547 dE=-1.45e-07/1e-10 grad=9.08e-06/1e-07
+progress scf cycle=8 energy=-91.5655382564 dE=-1.67e-09/1e-10 grad=2.79e-06/1e-07
+progress scf cycle=9 energy=-91.5655382566 dE=-2.21e-10/1e-10 grad=1.07e-06/1e-07
+progress scf cycle=10 energy=-91.5655382566 dE=-2.96e-11/1e-10 grad=3.41e-07/1e-07
+progress scf cycle=11 energy=-91.5655382566 dE=-1.90e-12/1e-10 grad=1.09e-07/1e-07
+progress scf cycle=12 energy=-91.5655382566 dE=-1.14e-13/1e-10 grad=8.99e-09/1e-07 converged=yes
+progress freq kind=analytic point=0/9
+progress freq kind=analytic point=0/9 pass=0
+progress freq kind=analytic point=0/9 pass=1
+progress freq kind=analytic point=0/9 pass=2
+progress freq kind=analytic point=0/9 pass=3
+progress freq kind=analytic point=0/9 pass=4
+progress freq kind=analytic point=0/9 pass=5
+progress freq kind=analytic point=9/9 pass=6
+progress freq kind=analytic point=9/9 pass=0 phase=assemble
+opt_step 3
+energy_step -91.565538256634
+opt_criteria max_gradient 2.4407e-02 rms_gradient 1.3985e-02 max_step 8.0465e-02 rms_step 4.4858e-02 energy_change -1.7004e-02
+begin geometry  # index symbol x y z (angstrom)
+1 C -0.0774859516 0.1017402716 -0.0220350487
+2 N 1.0932221515 -0.2114889113 0.0458045609
+3 H 0.0729466693 -1.0773405264 0.2333319010
+end geometry
+begin gradient  # index symbol dE/dx dE/dy dE/dz (hartree/bohr)
+1 C 0.0244066575 -0.0228059472 0.0049393436
+2 N -0.0170799832 0.0103481151 -0.0022412091
+3 H -0.0073266743 0.0124578321 -0.0026981345
+end gradient
+progress opt step=3 energy=-91.5655382566 maxgrad=2.44e-02/3e-04 rmsgrad=1.40e-02/1e-04 maxstep=8.05e-02/4e-03 rmsstep=4.49e-02/2e-03 dE=-1.70e-02/5e-06
+progress scf cycle=1 energy=-91.5602401166 grad=1.67e-02/1e-07
+progress scf cycle=2 energy=-91.5637708367 dE=-3.53e-03/1e-10 grad=6.89e-03/1e-07
+progress scf cycle=3 energy=-91.5645080137 dE=-7.37e-04/1e-10 grad=5.78e-03/1e-07
+progress scf cycle=4 energy=-91.5647578919 dE=-2.50e-04/1e-10 grad=1.87e-03/1e-07
+progress scf cycle=5 energy=-91.5648367084 dE=-7.88e-05/1e-10 grad=3.92e-04/1e-07
+progress scf cycle=6 energy=-91.5648398635 dE=-3.16e-06/1e-10 grad=1.03e-04/1e-07
+progress scf cycle=7 energy=-91.5648400694 dE=-2.06e-07/1e-10 grad=2.62e-05/1e-07
+progress scf cycle=8 energy=-91.5648400860 dE=-1.67e-08/1e-10 grad=1.16e-05/1e-07
+progress scf cycle=9 energy=-91.5648400883 dE=-2.27e-09/1e-10 grad=1.52e-06/1e-07
+progress scf cycle=10 energy=-91.5648400884 dE=-4.53e-11/1e-10 grad=4.57e-07/1e-07
+progress scf cycle=11 energy=-91.5648400884 dE=-8.38e-13/1e-10 grad=5.62e-08/1e-07 converged=yes
+progress freq kind=analytic point=0/9
+progress freq kind=analytic point=0/9 pass=0
+progress freq kind=analytic point=0/9 pass=1
+progress freq kind=analytic point=0/9 pass=2
+progress freq kind=analytic point=0/9 pass=3
+progress freq kind=analytic point=0/9 pass=4
+progress freq kind=analytic point=0/9 pass=5
+progress freq kind=analytic point=9/9 pass=6
+progress freq kind=analytic point=9/9 pass=0 phase=assemble
+opt_step 4
+energy_step -91.564840088362
+opt_criteria max_gradient 4.4858e-03 rms_gradient 2.1522e-03 max_step 5.3684e-03 rms_step 2.8948e-03 energy_change 6.9817e-04
+begin geometry  # index symbol x y z (angstrom)
+1 C -0.0684999620 0.0775556608 -0.0167971123
+2 N 1.1268165347 -0.1761604093 0.0381530650
+3 H 0.0303662964 -1.0884844177 0.2357454604
+end geometry
+begin gradient  # index symbol dE/dx dE/dy dE/dz (hartree/bohr)
+1 C -0.0044858174 -0.0002495569 0.0000540494
+2 N 0.0036113301 -0.0017881438 0.0003872787
+3 H 0.0008744873 0.0020377007 -0.0004413280
+end gradient
+progress opt step=4 energy=-91.5648400884 maxgrad=4.49e-03/3e-04 rmsgrad=2.15e-03/1e-04 maxstep=5.37e-03/4e-03 rmsstep=2.89e-03/2e-03 dE=6.98e-04/5e-06
+progress scf cycle=1 energy=-91.5648303114 grad=1.20e-03/1e-07
+progress scf cycle=2 energy=-91.5648464355 dE=-1.61e-05/1e-10 grad=5.46e-04/1e-07
+progress scf cycle=3 energy=-91.5648494844 dE=-3.05e-06/1e-10 grad=4.20e-04/1e-07
+progress scf cycle=4 energy=-91.5648506739 dE=-1.19e-06/1e-10 grad=1.18e-04/1e-07
+progress scf cycle=5 energy=-91.5648510013 dE=-3.27e-07/1e-10 grad=2.81e-05/1e-07
+progress scf cycle=6 energy=-91.5648510221 dE=-2.08e-08/1e-10 grad=6.43e-06/1e-07
+progress scf cycle=7 energy=-91.5648510227 dE=-6.00e-10/1e-10 grad=1.09e-06/1e-07
+progress scf cycle=8 energy=-91.5648510227 dE=-3.07e-11/1e-10 grad=6.03e-07/1e-07
+progress scf cycle=9 energy=-91.5648510227 dE=-8.61e-12/1e-10 grad=1.11e-07/1e-07
+progress scf cycle=10 energy=-91.5648510227 dE=-2.84e-13/1e-10 grad=1.12e-08/1e-07 converged=yes
+progress freq kind=analytic point=0/9
+progress freq kind=analytic point=0/9 pass=0
+progress freq kind=analytic point=0/9 pass=1
+progress freq kind=analytic point=0/9 pass=2
+progress freq kind=analytic point=0/9 pass=3
+progress freq kind=analytic point=0/9 pass=4
+progress freq kind=analytic point=0/9 pass=5
+progress freq kind=analytic point=9/9 pass=6
+progress freq kind=analytic point=9/9 pass=0 phase=assemble
+opt_step 5
+energy_step -91.564851022695
+opt_criteria max_gradient 4.1083e-05 rms_gradient 1.8847e-05 max_step 1.3562e-04 rms_step 7.5272e-05 energy_change -1.0934e-05
+begin geometry  # index symbol x y z (angstrom)
+1 C -0.0679874838 0.0803965052 -0.0174123863
+2 N 1.1245896104 -0.1772122060 0.0383808646
+3 H 0.0320807426 -1.0902734654 0.2361329348
+end geometry
+begin gradient  # index symbol dE/dx dE/dy dE/dz (hartree/bohr)
+1 C 0.0000108370 -0.0000410827 0.0000088977
+2 N 0.0000014509 0.0000090601 -0.0000019622
+3 H -0.0000122878 0.0000320226 -0.0000069355
+end gradient
+progress opt step=5 energy=-91.5648510227 maxgrad=4.11e-05/3e-04 rmsgrad=1.88e-05/1e-04 maxstep=1.36e-04/4e-03 rmsstep=7.53e-05/2e-03 dE=-1.09e-05/5e-06
+progress scf cycle=1 energy=-91.5648510102 grad=2.67e-05/1e-07
+progress scf cycle=2 energy=-91.5648510183 dE=-8.13e-09/1e-10 grad=1.15e-05/1e-07
+progress scf cycle=3 energy=-91.5648510202 dE=-1.92e-09/1e-10 grad=7.10e-06/1e-07
+progress scf cycle=4 energy=-91.5648510207 dE=-4.87e-10/1e-10 grad=3.02e-06/1e-07
+progress scf cycle=5 energy=-91.5648510209 dE=-2.00e-10/1e-10 grad=6.12e-07/1e-07
+progress scf cycle=6 energy=-91.5648510209 dE=-8.27e-12/1e-10 grad=1.52e-07/1e-07
+progress scf cycle=7 energy=-91.5648510209 dE=-7.11e-13/1e-10 grad=5.55e-08/1e-07 converged=yes
+progress freq kind=analytic point=0/9
+progress freq kind=analytic point=0/9 pass=0
+progress freq kind=analytic point=0/9 pass=1
+progress freq kind=analytic point=0/9 pass=2
+progress freq kind=analytic point=0/9 pass=3
+progress freq kind=analytic point=0/9 pass=4
+progress freq kind=analytic point=0/9 pass=5
+progress freq kind=analytic point=9/9 pass=6
+progress freq kind=analytic point=9/9 pass=0 phase=assemble
+opt_step 6
+energy_step -91.564851020900
+opt_criteria max_gradient 8.1275e-08 rms_gradient 3.8631e-08 max_step 8.4450e-08 rms_step 4.6042e-08 energy_change 1.7946e-09
+begin geometry  # index symbol x y z (angstrom)
+1 C -0.0679606864 0.0803678831 -0.0174061873
+2 N 1.1246345793 -0.1771485304 0.0383670737
+3 H 0.0320089762 -1.0903085189 0.2361405267
+end geometry
+begin gradient  # index symbol dE/dx dE/dy dE/dz (hartree/bohr)
+1 C 0.0000000755 -0.0000000326 0.0000000071
+2 N -0.0000000760 0.0000000321 -0.0000000070
+3 H 0.0000000006 0.0000000005 -0.0000000001
+end gradient
+progress opt step=6 energy=-91.5648510209 maxgrad=8.13e-08/3e-04 rmsgrad=3.86e-08/1e-04 maxstep=8.44e-08/4e-03 rmsstep=4.60e-08/2e-03 dE=1.79e-09/5e-06
+progress opt step=6 converged=yes
+progress freq kind=analytic done=yes real=2 imaginary=1 zpe=0.0117940634
+# ecce-qm output, format version 1
+format_version 1
+program ecce-qm 0.1
+title HCN to HNC from both ends
+runtype ts
+method hf
+reference rhf
+basis STO-3G
+spherical true
+charge 0
+multiplicity 1
+nbf 11
+nalpha 7
+nbeta 7
+converged yes
+iterations 7
+opt_converged yes
+opt_evaluations 6
+energy_total -91.564851020900
+energy_nuclear 23.415494834491
+energy_one_electron -170.474946020016
+energy_coulomb 67.577259350930
+energy_exchange_hf -12.082659186305
+energy_xc 0.000000000000
+dipole_au -0.088862402730 -0.453272292791 0.098170339961
+dipole_debye -0.225865698721 -1.152103251511 0.249524115350 1.200258097303
+dipole_origin independent 0.000000000000 0.000000000000 0.000000000000  # angstrom
+wall_seconds 0.80
+threads 2
+begin atoms  # index symbol Z x y z (angstrom) mulliken_net_charge [ghost]
+0 C 6 -0.067960686405 0.080367883135 -0.017406187263 -0.021171719109
+1 N 7 1.124634579325 -0.177148530439 0.038367073685 -0.146451683244
+2 H 1 0.032008976249 -1.090308518854 0.236140526700 0.167623402353
+end atoms
+begin ao_labels  # index label, order of the MO coefficients
+1 0C 1s
+2 0C 2s
+3 0C 1px
+4 0C 1py
+5 0C 1pz
+6 1N 1s
+7 1N 2s
+8 1N 1px
+9 1N 1py
+10 1N 1pz
+11 2H 1s
+end ao_labels
+begin orbitals restricted  # index energy(hartree) occupation
+1 -15.420546176890 2.000000000000
+2 -11.049891344619 2.000000000000
+3 -1.235151170137 2.000000000000
+4 -0.643457506853 2.000000000000
+5 -0.542897204001 2.000000000000
+6 -0.454527017827 2.000000000000
+7 -0.396402425057 2.000000000000
+8 0.244065793163 0.000000000000
+9 0.310675301865 0.000000000000
+10 0.497373702007 0.000000000000
+11 1.016657439095 0.000000000000
+end orbitals
+begin mo_coefficients restricted  # one line per MO: index then nbf coefficients
+1 0.0003947748 -0.0082473887 -0.0063597100 0.0007000381 -0.0001516152 0.9940322367 0.0281450265 -0.0072818695 0.0011001854 -0.0002382797 -0.0019832328
+2 0.9929295807 0.0313196331 0.0076134983 -0.0051761789 0.0011210640 -0.0001566770 -0.0082309672 0.0034723137 -0.0014975740 0.0003243466 -0.0066690308
+3 -0.1500841986 0.3362375422 0.1791782195 -0.0801346260 0.0173556681 -0.1944483329 0.6233678283 -0.2258104509 0.0201392210 -0.0043617803 0.0985225748
+4 -0.1297938699 0.4587112936 -0.1601981254 -0.2166086835 0.0469134082 0.1542594737 -0.6962772983 -0.2974957168 -0.1023632644 0.0221699774 0.3645144785
+5 0.0999296802 -0.3596263236 -0.1928883558 -0.3023239148 0.0654777315 -0.0646230454 0.3289189984 0.3819162494 -0.4428474419 0.0959125113 0.3838899593
+6 -0.0000000000 0.0000000000 -0.0000000000 0.1027097822 0.4742318147 -0.0000000000 0.0000000000 0.0000000000 0.1609685247 0.7432241985 0.0000000000
+7 0.1357891096 -0.6401968176 0.5245694018 -0.2749681915 0.0595529911 0.0174626904 -0.1335797046 -0.5163668631 -0.1018142165 0.0220510638 0.0066505573
+8 -0.0528835473 0.2529409938 -0.0599980026 0.3372351021 -0.0730388447 -0.0163556638 0.1071564392 -0.2882575156 -0.8757523384 0.1896716525 -0.5239762051
+9 -0.0000000000 0.0000000000 -0.0000000000 0.1931446431 0.8917878380 -0.0000000000 0.0000000000 0.0000000000 -0.1481326655 -0.6839584438 -0.0000000000
+10 -0.0599926520 0.3302712917 -0.3441966714 -0.9121492441 0.1975545446 -0.0406567044 0.2338052516 -0.1063384774 0.1198447600 -0.0259561439 -0.9930127770
+11 0.1466797908 -1.1341964996 -1.1492055458 0.3600445384 -0.0779789440 -0.1185038637 1.0405592179 -1.0102443826 0.2779869024 -0.0602067877 0.2853809324
+end mo_coefficients
+begin localised_orbitals restricted  # index energy(hartree) occupation label
+1 -11.029314212233 2 core C1
+2 -15.369380586446 2 core N2
+3 -0.474983485570 2 lone pair C1 (sp0.5)
+4 -1.055023909539 2 sigma C1-N2 (sp2.5/sp1.8)
+5 -0.454527017827 2 pi C1-N2
+6 -0.686071161015 2 lone pair N2 (sp0.6)
+7 -0.673572472754 2 delocalised H3-C1-N2
+end localised_orbitals
+begin localised_mo_coefficients restricted  # one line per localised MO: index then nbf coefficients
+1 0.9995974359 0.0131505575 -0.0059979600 -0.0006739610 0.0001459674 0.0029135393 -0.0137074774 0.0289480900 -0.0068910110 0.0014924647 -0.0096116687
+2 0.0038269382 -0.0167772032 -0.0306520297 0.0072278395 -0.0015654155 0.9893663011 0.0496588690 0.0359803534 -0.0081721004 0.0017699248 -0.0005485965
+3 0.2149488552 -0.8894009313 0.4294957712 -0.2173515063 0.0470742898 -0.0197117185 0.1309252777 -0.1839029099 -0.1692886337 0.0366647664 -0.0531397364
+4 0.0815524714 -0.2284799132 -0.4016720864 -0.0086779873 0.0018794905 0.0982778082 -0.3814963933 0.4918758163 -0.1988900724 0.0430758869 0.1198292686
+5 -0.0000000000 0.0000000000 -0.0000000000 0.1027097822 0.4742318147 -0.0000000000 0.0000000000 0.0000000000 0.1609685247 0.7432241985 0.0000000000
+6 0.0208709832 -0.1216168376 -0.1317512256 0.0585811424 -0.0126875848 -0.2554659469 0.9134633515 0.5130670876 -0.1204629321 0.0260900284 -0.0026395543
+7 -0.0347354809 0.0722604881 -0.0781323856 -0.4117936228 0.0891868323 -0.0048207004 -0.0230335121 -0.1045054519 -0.3667775634 0.0794371919 0.5222634442
+end localised_mo_coefficients
+hessian_step 0.000000000000
+max_gradient 7.6023e-08
+vib_transrot 6
+vib_imaginary 1
+begin transrot_residual  # smallest frequencies (cm-1) before projection
+0.0006
+-0.0008
+-0.0010
+0.0708
+-0.0897
+-0.1853
+end transrot_residual
+begin vibrations  # index frequency(cm-1) ir_intensity(km/mol); imaginary frequencies are negative
+1 0.0000 0.0000
+2 0.0000 0.0000
+3 0.0000 0.0000
+4 0.0000 0.0000
+5 0.0000 0.0000
+6 0.0000 0.0000
+7 -1248.6374 8.3231
+8 2105.6236 40.4782
+9 3071.3718 89.8608
+end vibrations
+begin normal_modes  # index then x y z of every atom, Cartesian displacements of unit length
+1 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000
+2 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000
+3 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000
+4 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000
+5 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000
+6 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000 0.00000000
+7 -0.03922889 0.08174223 -0.01770385 -0.03721543 -0.06071238 0.01314917 0.98417591 -0.12973163 0.02809746
+8 0.71037000 -0.12813684 0.02775205 -0.62529522 0.11960456 -0.02590412 0.22981695 -0.13612434 0.02948200
+9 -0.00517979 -0.06152183 0.01332448 -0.00813904 -0.01638186 0.00354801 0.17476159 0.96014523 -0.20794958
+end normal_modes
+thermo_temperature 298.150000000000
+thermo_pressure_atm 1.000000000000
+symmetry_number 1
+zero_point_energy 0.011794063423
+thermal_energy -91.550224026976
+enthalpy -91.549279842108
+entropy_ts 0.024846159725
+gibbs_energy -91.574126001833
+entropy_translation 0.0000570770
+entropy_rotation 0.0000262561
+entropy_vibration 0.0000000014
+entropy_electronic 0.0000000000
+end_of_output
+ts_direction_overlap 0.98
+ts_note the imaginary mode leads from reactant to product (overlap 0.98)

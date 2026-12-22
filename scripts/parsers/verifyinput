@@ -1101,9 +1101,46 @@ ECCEQM_KEYWORDS = set(('title charge multiplicity method basis spherical grid gr
                    'charges localise localize units maxiter conv_energy conv_grad molden runtype maxsteps opt_conv '
                    'hessian_step temperature pressure symmetry_number '
                    'polarizability polarisability raman field_step parallel_points guess_mix '
-                   'numeric_hessian ts_hessian_every ts_mode ts_follow irc_step irc_max_points irc_direction irc_hessian_every point_orbitals read_orbitals write_orbitals virtuals solvent epsilon cavity_scale dispersion density_fitting').split())
+                   'numeric_hessian ts_hessian_every ts_mode ts_follow ts_images irc_step irc_max_points irc_direction irc_hessian_every point_orbitals read_orbitals write_orbitals virtuals solvent epsilon cavity_scale dispersion density_fitting').split())
 # Orbital basis sets with a fitting set: kPairings in src/qm/df.cpp.
 ECCEQM_FITTED = set('def2-svp def2-tzvp cc-pvtz sto-3g 3-21g 6-31g 6-31g* 6-31+g* 6-311g* cc-pvdz aug-cc-pvdz'.split())
+
+
+# A transition-state search from a reactant and a product: the program pairs the
+# atoms by their place in the lists, so it stops when the elements differ.
+def ecceqmEnds(ends, guess, runtype):
+    bad = 0
+    def stop(line, text):
+        nonlocal bad
+        finding('BAD', line, 'geometry', text)
+        bad += 1
+    first = min(e[0] for e in ends.values())
+    if runtype != 'ts':
+        stop(first, 'reactant and product blocks need runtype ts; ecce-qm stops on them.')
+    for name in ('reactant', 'product'):
+        if name not in ends or not ends[name][2]:
+            stop(first, 'The {} is missing: a search from two ends needs both, with the same atoms in the same order.'.format(name))
+            return bad
+        if not ends[name][1]:
+            stop(ends[name][0], "The {} block is never closed by an 'end'.".format(name))
+            return bad
+    reactant = ends['reactant'][2]
+    for name, symbols in (('product', ends['product'][2]), ('guess (geometry)', guess)):
+        if symbols is None:
+            continue
+        if len(symbols) != len(reactant):
+            stop(first, 'The reactant has {} atoms and the {} {}; they must be the same atoms in the same order.'.format(len(reactant), name, len(symbols)))
+            continue
+        for i, (a, b) in enumerate(zip(reactant, symbols), 1):
+            if a != b:
+                stop(first, 'Atom {} is {} in the reactant and {} in the {}; the atoms must be in the same order in both.'.format(i, a, b, name))
+                break
+    if not bad:
+        finding('GOOD', '{}-{}'.format(first, max(e[1] for e in ends.values())), 'geometry',
+                'Reactant and product have the same {} atoms in the same order; {}.'.format(
+                    len(reactant), 'the geometry block is a guess of the transition state' if guess is not None
+                    else 'the search starts from the highest point of the path between them'))
+    return bad
 
 
 def ecceqm():
@@ -1122,6 +1159,8 @@ def ecceqm():
     badKeyword = 0
     wantsRaman, runtypeGiven = 0, 'energy'
     wantsFit = 0
+    ends = {}  # reactant and product: [first line, last line or 0, symbols]
+    end, guessSymbols = None, []
     kwLines = []
     for i, original in enumerate(L):
         line = re.sub(r'#.*', '', original, flags=re.ASCII)
@@ -1129,6 +1168,17 @@ def ecceqm():
             continue
         key, rest = re.search(r'^\s*(\S+)\s*(.*?)\s*$', line, re.ASCII).groups()
         k, n = key.lower(), i + 1
+        if end:
+            if k == 'end':
+                end[1], end = n, None
+                continue
+            symbol = key.capitalize()
+            if symbol not in Z or not re.search('^' + NUM + r'\s+' + NUM + r'\s+' + NUM + r'(\s|$)', rest, re.ASCII):
+                finding('BAD', n, 'geometry', 'This line is inside the reactant or product block but is not an '
+                        'atom (element and three coordinates); ecce-qm stops on it.')
+                bad += 1
+            end[2].append(symbol)
+            continue
         if inGeom:
             if k == 'end':
                 inGeom, geomClose = 0, n
@@ -1140,6 +1190,7 @@ def ecceqm():
                     finding('BAD', n, 'geometry', '"{}" is not an element symbol ecce-qm knows.'.format(symbol))
                     bad += 1
                 geomAtoms += 1
+                guessSymbols.append(symbol.capitalize())
             else:
                 shown = line.strip(' \t\n\r\f\v')
                 if len(shown) > 43:
@@ -1224,6 +1275,9 @@ def ecceqm():
         if k == 'geometry':
             inGeom, geomOpen = 1, n
             continue
+        if k in ('reactant', 'product'):
+            end = ends[k] = [n, 0, []]
+            continue
         if k == 'scan':
             inScan = 1
             continue
@@ -1251,7 +1305,7 @@ def ecceqm():
             elif k == 'runtype':
                 runtypeGiven = rest.lower()
             continue
-        if k in ('charge', 'multiplicity', 'maxiter', 'maxsteps', 'ts_hessian_every', 'ts_mode', 'irc_max_points', 'irc_hessian_every'):
+        if k in ('charge', 'multiplicity', 'maxiter', 'maxsteps', 'ts_hessian_every', 'ts_mode', 'ts_images', 'irc_max_points', 'irc_hessian_every'):
             m = re.search('^' + INT + r'\b', rest, re.ASCII)
             if not m:
                 finding('BAD', n, 'charge' if k in ('charge', 'multiplicity') else 'keywords',
@@ -1312,6 +1366,8 @@ def ecceqm():
         finding('BAD', consOpen, 'constraints', 'A transition-state search or IRC (runtype ts, irc) takes no constraints; '
                 'ecce-qm stops on it.')
         bad += 1
+    if ends:
+        bad += ecceqmEnds(ends, guessSymbols if geomOpen else None, runtypeGiven)
     if not badKeyword:
         finding('GOOD', 0, 'keywords', 'Every keyword is one ecce-qm reads.')
     m = re.sub(r'^(ro|r|u)(?=.)', '', method, flags=re.ASCII)
@@ -1330,7 +1386,9 @@ def ecceqm():
         finding('BAD', 0, 'method', '"{}" is not a method ecce-qm has. It takes hf, '
                 'svwn, pbe, b3lyp or pbe0, optionally with r, u or ro in '
                 'front.'.format(method))
-    if not geomOpen:
+    if not geomOpen and ends:
+        pass  # the two ends are the structures; a geometry is a guess
+    elif not geomOpen:
         finding('BAD', 0, 'geometry', "There is no geometry block, so ecce-qm stops with 'no "
                 "geometry given'.")
     elif not geomClose:

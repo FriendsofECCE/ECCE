@@ -338,8 +338,8 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   message on stderr) when the final frequencies do not show exactly one
   imaginary mode.
 * The Calculation Editor offers it as the run type `Transition State
-  (Opt-TS)`; the structure in the editor is the guess. The QST and NEB-TS run
-  types (reactant/product structures, #419) are not offered for ECCE-QM.
+  (Opt-TS)`; the structure in the editor is the guess. For a
+  search from reactant and product see the next section.
 * Tests: `tests/qm/ts_test.py` (HCN to HNC against ORCA 6.1.1 `OptTS`,
   `ts_oracle.json` from `gen_ts_oracle.py`).
 
@@ -357,7 +357,7 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   image dependent pair potential (`tspath.cpp`), the energy of each at the
   level of the run from its own starting orbitals; the start is the top of the
   parabola through the highest point and its neighbours. Output: `progress
-  scan point=k/n`, the blocks `ts_path` and `ts_path_geometry`, `ts_start`.
+  path point=k/n`, the blocks `ts_path` and `ts_path_geometry`, `ts_start`.
 * The images are laid on each other in every cycle of the relaxation: pair
   distances leave their orientation free, and an image that turns would
   otherwise count as progress along the path.
@@ -373,6 +373,9 @@ and `opt_conv normal|tight` (default normal) tune the latter.
 * At the end `ts_direction_overlap x` and either `ts_note the imaginary mode
   leads from reactant to product` (x at least 0.3) or a `ts_warning`. No IRC
   is run; the overlap is an indication, an IRC the proof.
+* The Calculation Editor offers it as `Transition State (Two Ends)`: `ai.ecceqm`
+  writes the calculation's structure as `reactant` and the staged
+  `neb_product.xyz` and `neb_guess.xyz` as `product` and `geometry`.
 * Tests: `qm_ts_path` (geometry only), `qm_ts_two_ends`; ten starts and the
   Diels-Alder reaction with `tests/qm/ts_two_ends_test.py ecce-qm --full`.
 
@@ -526,6 +529,7 @@ Progress box, #284), written and flushed as the run goes:
 `progress scf cycle=N energy=E dE=x/target grad=g/target [converged=yes|no]`,
 `progress opt step=N energy=E maxgrad=a/t rmsgrad=a/t maxstep=a/t
 rmsstep=a/t [dE=a/t]` and `progress opt step=N converged=yes|no` at the end,
+`progress path point=k/n` for the path of a two-ended TS search,
 `progress freq point=k/n` and finally `progress freq point=n/n done=yes
 real=R imaginary=I zpe=Z`. ECCE reads MO coefficients from a code's
 output text (`scripts/parsers/orca.mo` for ORCA); stage 4 adds a parser for this

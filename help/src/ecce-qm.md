@@ -53,6 +53,7 @@ in a warning before launch, and its input cannot be written.
 | Vibration | harmonic frequencies, IR intensities, normal modes and thermochemistry at the given geometry |
 | GeoVib | a geometry optimisation followed by a vibration calculation at the result |
 | Transition State (Opt-TS) | searches for a first-order saddle point from one starting structure (eigenvector following on an exact starting Hessian), then computes the frequencies there: a transition state has exactly one imaginary frequency |
+| Transition State (Two Ends) | searches for the transition state between a reactant and a product, then computes the frequencies there; see [Transition state from reactant and product](#transition-state-from-reactant-and-product) |
 | IRC | follows the reaction path down from a transition state in both directions; **Properties > IRC Path** plots the energy against the reaction coordinate, and a click on a point shows its structure |
 
 If the SCF stops before it has converged, raise **Max. SCF iterations** in
@@ -127,8 +128,52 @@ structure, but not the orbitals of each point, which makes the stored
 calculation much smaller (about 17 MB less for an IRC of 20 atoms); the orbital
 panels then show the last point only. In an input file the keyword is
 `point_orbitals no`.
-A transition-state guess can also come from two calculations, a reactant and a
-product (**TS Search** in the Calculation Editor).
+
+### Transition state from reactant and product
+
+Use **Transition State (Two Ends)** when you know what reacts and what is
+formed, but have no good starting structure for the transition state. With a
+structure already close to it, from a relaxed scan for example,
+**Transition State (Opt-TS)** is the shorter way.
+
+1. Optimise the reactant and the product, each as its own calculation, with
+   the method and basis set you will use for the search.
+2. Make a new ECCE-QM calculation and leave it without a structure. Click
+   **TS Search** under the Builder button and choose the **Reactant**, the
+   **Product** and, if you have one, a **TS guess**.
+3. Choose the run type **Transition State (Two Ends)** and launch.
+
+In a workflow, a [join](workflows.md#joining-steps) of the two calculations
+makes the same step.
+
+**The same atoms in the same order.** Atom 1 of the reactant must be atom 1 of
+the product, and so on, because the search moves each atom from its place in
+the one to its place in the other. ECCE matches the atoms of the picked
+calculations and renumbers the product and the guess where needed; **Show
+mapping** lists the result. Check it when like atoms, such as the hydrogens of
+a methyl group, could change places: a wrong pair gives another reaction. It
+is safest to build the product by editing a copy of the reactant.
+
+**Without a guess**, ECCE-QM lays a path of structures between the two ends,
+computes the energy of each and starts the search from the highest point. The
+Progress box counts them as **Reaction path**. **Points on the path** in
+**Runtype Details** sets how many there are, both ends included (9 unless you
+change it). **With a guess**, no path is computed and the search starts from
+the guess. Two separate molecules should be placed near each other, as they
+meet in the reaction: far apart, the top of the path is a poor start and the
+search takes many more steps.
+
+**"No barrier on the path"** means that no point between the ends is higher in
+energy than both of them, so there is nothing to start from, and the
+calculation ends as Unsuccessful. Either the reaction has no barrier at this
+level of theory, or one of the ends is not a minimum at this level, or the
+path missed the barrier. Optimise both ends at the level of the search, then
+try more points or give a TS guess.
+
+When the search is done, the Progress box says whether the imaginary mode
+leads from the reactant to the product. If it does not, the transition state
+may belong to another reaction. Even when it does, only an IRC run from the
+transition state proves which two minima it joins.
 
 **Theory Details** has **Virtual orbitals:** Canonical or Improved (IVO).
 Improved virtual orbitals (Hartree-Fock only) are computed in the field of the

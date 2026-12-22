@@ -18,11 +18,12 @@ finite differences otherwise), now behind the `derivatives` lambda in
   imaginary mode.
 * The run type in the Calculation Editor is `Transition State (Opt-TS)`
   (`ECCE-QM.edml`, `RunType()` in `ai.ecceqm`). The existing "Transition
-  State (QST)" and "(NEB-TS)" names are not reused: they are the experimental
-  #419 flow (`ECCE_EXPERIMENTAL_TS`, reactant and product structures picked
+  State (QST)" and "(NEB-TS)" names are not reused for it: they belong to
+  the #419 flow (reactant and product structures picked
   from other calculations, `CalcEd::tsRuntypeSelected`), which ORCA and
   Gaussian use to build their own guess; a search from the editor's own
-  structure needs none of it. A single atom is not offered the run type
+  structure needs none of it. ECCE-QM's search from two ends does use that
+  flow, as `Transition State (Two Ends)` (#1480). A single atom is not offered the run type
   (the exclusion list in `CalcEd.C`).
 * No constraints and no dummy atoms (input error; `ai.ecceqm` and
   `verifyinput` say so too).

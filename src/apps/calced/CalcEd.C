@@ -4367,13 +4367,12 @@ void CalcEd::populateRuntypes()
     TTheory theory = getTheory();
     vector<TRunType> *runTypes = p_code->runTypes(&theory);
     vector<TRunType>::iterator it;
-    //  QST and NEB-TS need a reactant picked through TS Search; without one
+    //  QST, NEB-TS and Two Ends need a reactant picked through TS Search; without one
     //  only an imported job's own run type still shows.
     string current;
     if (p_iCalc) current = p_iCalc->runtype().name();
     for (it = runTypes->begin(); it != runTypes->end(); it++) {
-      const bool tsRun = it->name().compare(0, 22, "Transition State (QST)") == 0
-                      || it->name().compare(0, 25, "Transition State (NEB-TS)") == 0;
+      const bool tsRun = tsEndsOf(it->name()) != TS_ENDS_NONE;
       if (tsRun && !p_tsSource && it->name() != current)
         continue;
       if (p_tsSource && !tsRun)
@@ -4385,8 +4384,7 @@ void CalcEd::populateRuntypes()
             && it->name() != "GeoVib"
             && it->name() != "Transition State (Opt-TS)"
             && it->name() != "IRC"
-            && it->name().compare(0, 22, "Transition State (QST)") != 0
-            && it->name().compare(0, 25, "Transition State (NEB-TS)") != 0)
+            && !tsRun)
         choice->Append(it->name(), new ewxBoolClientData(it->noSpherical()));
     }
     delete runTypes;
@@ -6883,9 +6881,7 @@ void CalcEd::closeRuntypeApp(const bool& sendTerm)
 
 bool CalcEd::tsRuntypeSelected() const
 {
-  const wxString rt = getRuntypeName();
-  return rt.StartsWith("Transition State (QST)")
-      || rt.StartsWith("Transition State (NEB-TS)");
+  return tsEndsOf(getRuntypeName().ToStdString()) != TS_ENDS_NONE;
 }
 
 static const char *const kTsKeys[] = {
@@ -6965,8 +6961,7 @@ void CalcEd::loadTsKeys()
       GUIValue *v = g->get(key);
       return v ? v->getValueAsString() : string();
     };
-    const bool neb = p_iCalc->runtype().name().compare(0, 25,
-                                      "Transition State (NEB-TS)") == 0;
+    const bool neb = tsEndsOf(p_iCalc->runtype().name()) == TS_ENDS_XYZ;
     p_tsPick[0] = val(neb ? kTsKeys[3] : kTsKeys[0]);
     p_tsPick[1] = val(neb ? kTsKeys[4] : kTsKeys[1]);
     p_tsPick[2] = val(neb ? kTsKeys[5] : kTsKeys[2]);
@@ -7050,7 +7045,7 @@ void CalcEd::syncTsKeys()
     }
   }
   if (!p_tsSource || !tsRuntypeSelected()) return;
-  const bool neb = getRuntypeName().StartsWith("Transition State (NEB-TS)");
+  const bool neb = tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ;
   if (neb) {
     // ai.orca's "Automatic" end-point re-optimisation reads this.
     GUIValue *e = new GUIValue();
@@ -7082,7 +7077,7 @@ void CalcEd::refreshTsBox()
   p_tsPanel->Show(p_tsSource);
   p_chemSysInner->Layout();
 
-  // QST and NEB-TS always run without symmetry (stage A), so the box says so.
+  // A search from two ends always runs without symmetry (stage A), so the box says so.
   if (wxWindow *sym = FindWindow(ID_CHECKBOX_CALCED_USE_SYMMETRY)) {
     if (p_tsSource) {
       if (getUseSymmetry() || useSymmetryBox()) setUseSymmetry(false);
@@ -7152,7 +7147,7 @@ void CalcEd::tsPicked(int role, int sel)
     if (f) {
       p_iCalc->fragment(f);
       delete f;
-      matchTsStructures(getRuntypeName().StartsWith("Transition State (NEB-TS)"));
+      matchTsStructures(tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ);
       wxCommandEvent ev;
       subjectMCB(ev);
       return;
@@ -7160,7 +7155,7 @@ void CalcEd::tsPicked(int role, int sel)
     p_feedback->setMessage("The reactant calculation has no structure.",
                            WxFeedback::WARNING);
   }
-  matchTsStructures(getRuntypeName().StartsWith("Transition State (NEB-TS)"));
+  matchTsStructures(tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ);
   enableSave();
   refreshTsBox();
 }

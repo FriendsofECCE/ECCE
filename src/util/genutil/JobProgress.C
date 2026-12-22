@@ -157,6 +157,7 @@ string JobProgress::title(const string& stage)
   if (stage == "freq") return "Frequencies";
   if (stage == "scan") return "Scan";
   if (stage == "neb") return "NEB";
+  if (stage == "path") return "Reaction path";
   if (stage == "prepare") return "Prepare";
   if (stage == "crest") return "CREST";
   if (stage == "vina") return "Vina";
@@ -496,7 +497,7 @@ JobProgress::Block JobProgress::stageBlock(const Stage& st, double age,
   const string recName = rec == "istep" ? "step"
                        : rec == "iter" ? "iteration" : rec;
   string first;
-  if (st.name == "scan") {
+  if (st.name == "scan" || st.name == "path") {
     // The total may be unknown, or wrong for a multi-parameter scan.
     double k = 0, n = 0;
     bool hasN = false;
@@ -729,7 +730,7 @@ vector<JobProgress::Block> JobProgress::running(double age, bool finished) const
       if (p_order[i][0] == '{') { wild = i; break; }
     vector<pair<size_t, const Stage*> > ranked;
     for (const auto& st : p_stages) {
-      if (st.name == "gmx-etot" || st.name == "result") continue;
+      if (st.name == "gmx-etot" || st.name == "result" || st.name == "ts") continue;
       const auto it = std::find(p_order.begin(), p_order.end(), st.name);
       ranked.push_back(make_pair(it == p_order.end() ? wild : (size_t)(it - p_order.begin()), &st));
     }
@@ -743,11 +744,11 @@ vector<JobProgress::Block> JobProgress::running(double age, bool finished) const
   // The innermost loop at the top: SCF, optimisation, scan (the outermost),
   // then frequencies; other stages in the order they appeared.
   vector<Block> out;
-  static const char *order[] = {"scf", "opt", "neb", "scan", "freq"};
+  static const char *order[] = {"scf", "opt", "neb", "path", "scan", "freq"};
   for (const char *name : order)
     if (const Stage *st = stage(name)) out.push_back(stageBlock(*st, age, finished));
   for (const auto& st : p_stages)
-    if (st.name != "scan" && st.name != "opt" && st.name != "neb" && st.name != "freq" &&
+    if (st.name != "scan" && st.name != "path" && st.name != "ts" && st.name != "opt" && st.name != "neb" && st.name != "freq" &&
         st.name != "scf" && st.name != "gmx-etot" && st.name != "result")
       out.push_back(stageBlock(st, age, finished));
   return out;
@@ -873,8 +874,27 @@ vector<string> JobProgress::summary(bool completed) const
       line = title(st.name) + " did not converge in " + fmt("%.0f", k) + " steps";
     else
       line = title(st.name) + ": " + fmt("%.0f", k) +
-             (hasN ? fmt(" of %.0f", n) : string()) + " steps";
+             (hasN ? fmt(" of %.0f", n) : string()) +
+             (st.name == "path" ? " points" : " steps");
     out.push_back(line);
+  }
+  // Checks of a transition state found from its two ends (#1480).
+  if (const Stage *ts = stage("ts")) {
+    const string swap = ts->field("swap");
+    const size_t comma = swap.find(',');
+    if (comma != string::npos)
+      out.push_back("Warning: atoms " + swap.substr(0, comma) + " and " +
+                    swap.substr(comma + 1) + " may be exchanged in the product; "
+                    "check the atom numbering");
+    const string overlap = ts->field("overlap").empty() ? string()
+                         : " (overlap " + ts->field("overlap") + ")";
+    if (ts->field("connects") == "yes")
+      out.push_back("The imaginary mode leads from reactant to product" + overlap);
+    else if (ts->field("connects") == "no")
+      out.push_back("Warning: the imaginary mode does not lead from reactant to "
+                    "product" + overlap + "; it may belong to another reaction");
+    if (ts->field("warning") == "yes")
+      out.push_back("Warning about the transition state: see ts_warning in the output");
   }
   if (const Stage *cr = stage("crest")) {
     string line = "CREST";

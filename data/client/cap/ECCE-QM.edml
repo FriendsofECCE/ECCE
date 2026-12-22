@@ -8,7 +8,8 @@
    Kept deliberately small, because it is for students: HF and DFT
    (SVWN, PBE, B3LYP, PBE0), Energy, Gradient, Geometry, Vibration,
    GeoVib and Transition State (Opt-TS: saddle-point search from the
-   structure in the editor, then frequencies) (ai.ecceqm's
+   structure in the editor, then frequencies; Two Ends: from a
+   reactant and a product) (ai.ecceqm's
    RunType() maps them to the engine's runtype keyword; the runtype
    dialog offers Raman activities for the last two), and a short list of
    basis sets chosen from the Calculation Editor's quick-pick menu.  Any
@@ -138,6 +139,7 @@
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
     <runtype>Transition State (Opt-TS)</runtype>
+    <runtype>Transition State (Two Ends)</runtype>
     <runtype>IRC</runtype>
   </Theory>
   <Theory category="SCF" name="HF">
@@ -147,6 +149,7 @@
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
     <runtype>Transition State (Opt-TS)</runtype>
+    <runtype>Transition State (Two Ends)</runtype>
     <runtype>IRC</runtype>
   </Theory>
 
@@ -168,6 +171,10 @@
        the guess it reads. -->
   <Output type="auxiliary" mimetype="chemical/x-ecceqm-orbitals">ecceqm.qmorb</Output>
   <Input   type="auxiliary" mimetype="chemical/x-ecceqm-guess">guess.qmorbin</Input>
+  <!-- Transition State (Two Ends): ai.ecceqm copies both into the input; the
+       names are listed as for any other stored input. -->
+  <Input   type="auxiliary" mimetype="chemical/x-ecceqm-ends">neb_product.xyz</Input>
+  <Input   type="auxiliary" mimetype="chemical/x-ecceqm-ends">neb_guess.xyz</Input>
 </DataFiles>
 
 <IntegrationFiles>
@@ -179,5 +186,10 @@
   <LaunchPreprocessor>ecceqm.launchpp</LaunchPreprocessor>
   <RetainOutputFile>ecceqm.qmorb</RetainOutputFile>
 </IntegrationFiles>
+
+<!-- The run type of a Workflow step made from a reactant and a product.  Its
+     name says how the structures reach the input generator: tsEndsOf() in
+     dsm/QstStructures.H (#1480). -->
+<TwoEndsRunType>Transition State (Two Ends)</TwoEndsRunType>
 
 </appdescriptor>

@@ -12,6 +12,7 @@
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/ICalculation.H"
+#include "dsm/QstStructures.H"
 #include "dsm/ResourceDescriptor.H"
 #include "tdat/DensityFitting.H"
 #include "tdat/GUIValues.H"
@@ -36,9 +37,7 @@ bool isTsRuntype(IPropCalculation *calc)
 {
   ICalculation *c = dynamic_cast<ICalculation*>(calc);
   if (!c) return false;
-  const std::string rt = c->runtype().name();
-  return rt.compare(0, 22, "Transition State (QST)") == 0 ||
-         rt.compare(0, 24, "Transition State (NEB-TS") == 0;
+  return tsEndsOf(c->runtype().name()) != TS_ENDS_NONE;
 }
 
 bool hasValue(IPropCalculation *c, const char *key, double *v)

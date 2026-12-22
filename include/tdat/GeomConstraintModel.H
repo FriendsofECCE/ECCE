@@ -60,7 +60,7 @@ class GeomConstraintModel : public Serializable
         if (code == "ECCE-QM" && runtype == "GeoVib")
           return "not used by a GeoVib run (frequencies need an "
                  "unconstrained minimum)";
-        if (code == "ECCE-QM" && runtype == "Transition State (Opt-TS)")
+        if (code == "ECCE-QM" && runtype.compare(0, 16, "Transition State") == 0)
           return "not used by a transition-state search";
         const bool vowel = !runtype.empty() &&
             std::string("AEIOUaeiou").find(runtype[0]) != std::string::npos;
