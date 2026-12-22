@@ -211,7 +211,11 @@ with B3LYP and 6-31G*: ethanol takes about two minutes for its frequencies,
 and about ten minutes when Raman activities are included, a little over five
 times as long. Benzene takes 10 minutes with Hartree-Fock and 23 minutes with
 B3LYP on an 8-core desktop computer; a laptop with four cores takes about
-twice as long. ECCE shows an estimate and asks before launching a frequency
+twice as long. (These times are for the displaced-geometry method, still used
+with Raman and for restricted open shells. Closed shells and unrestricted
+calculations compute the second derivatives directly and are much faster:
+benzene with B3LYP and 6-31G* takes under a minute on four recent cores, and a
+16-atom transition state about a minute.) ECCE shows an estimate and asks before launching a frequency
 run that is expected to take long, Raman activities included.
 
 The displaced geometries of a frequency calculation are independent, so
