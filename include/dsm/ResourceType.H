@@ -21,6 +21,7 @@
 #include "dsm/ResourceTool.H"
 #include "dsm/ResourceRmTask.H"
 #include "dsm/ResourceProperty.H"
+#include "dsm/CodeEntry.H"
 #include "dsm/ListPlace.H"
 
 
@@ -47,6 +48,7 @@ class ResourceType {
     int getId();
     int getSortPriority();
     ListPlace getListPlace(const string& list) const;
+    const CodeEntry& getCodeEntry() const { return p_codeEntry; }
     string getResourceType() const;
     string getContentType() const;
     string getApplicationType() const;
@@ -77,6 +79,7 @@ class ResourceType {
     void setId(int id);
     void setSortPriority(int priority);
     void setListPlaces(const vector<ListPlace>& places);
+    void setCodeEntry(const CodeEntry& entry) { p_codeEntry = entry; }
     void setResourceType(const string& rt);
     void setContentType(const string& ct);
     void setApplicationType(const string& at);
@@ -113,6 +116,7 @@ class ResourceType {
     int p_id;                     /**< Resource ID start from 0, same as the index of the
                                        Resource in ResourceDescriptor::p_resources */
     int p_sortPriority;           /**< Priority when sorted, 0 highest */
+    CodeEntry p_codeEntry; /**< What the lists say about the code */
     vector<ListPlace> p_listPlaces; /**< Place in the lists of codes */
 
     string p_rt;                  /**< Resource Type */

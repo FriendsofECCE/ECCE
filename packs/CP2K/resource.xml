@@ -11,6 +11,8 @@
     <ListPlace list="editor" group="solids" order="30"/>
     <ListPlace list="workflow" order="70"/>
     <ListPlace list="preferences" order="70"/>
+    <CodeEntry colour="#8a1c1c" state="core"
+               text="Periodic DFT and ab initio MD for solids and surfaces."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/cp2k.svg</Normal>

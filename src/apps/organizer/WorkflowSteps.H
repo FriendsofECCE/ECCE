@@ -14,6 +14,7 @@
 
 #include <map>
 
+#include "dsm/CodeEntry.H"
 #include "dsm/ResourceDescriptor.H"
 
 #include "FragOrbBox.H"
@@ -28,11 +29,7 @@ class Session;
 namespace WorkflowSteps {
 
   /// A code the workflow offers: label on the box, resource type, colour.
-  struct Code {
-    const char *label;
-    const char *typeName;
-    unsigned char r, g, b;
-  };
+  typedef CodeEntry Code;
 
   const std::vector<Code>& codes();
 

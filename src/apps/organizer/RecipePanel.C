@@ -483,7 +483,7 @@ set<string> RecipePanel::registeredCodes() const
   for (const WorkflowSteps::Code &c : WorkflowSteps::codes())
     for (size_t i = 0; i < types.size(); i++)
       if (types[i]->getName() == c.typeName && CodeChoice::typeShown(types[i]))
-        out.insert(c.label);
+        out.insert(c.shortLabel);
   return out;
 }
 

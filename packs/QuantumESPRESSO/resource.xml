@@ -9,6 +9,8 @@
     <ListPlace group="solids" order="20"/>
     <ListPlace list="workflow" order="80"/>
     <ListPlace list="preferences" order="100"/>
+    <CodeEntry label="Quantum ESPRESSO" short="QE" colour="#5c6b73" state="experimental"
+               text="Plane-wave periodic DFT."/>
     <NameRule>[A-Za-z0-9\.\_\-]+</NameRule>
     <Icons>
       <Normal>svg/candidates/codes/qe.svg</Normal>

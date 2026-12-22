@@ -16,6 +16,8 @@ using namespace xercesc;
 
 #include "dsm/JCode.H"
 #include "dsm/CodeFactory.H"
+#include "dsm/ResourceDescriptor.H"
+#include "dsm/ResourceType.H"
 
 #include <vector>
 
@@ -201,7 +203,10 @@ vector<string> CodeFactory::getMachineCodeNames()
 
 string CodeFactory::displayName(const string& codeName)
 {
-  if (codeName == "MLP") return "MLP (MACE)";
+  for (ResourceType *t :
+       ResourceDescriptor::getResourceDescriptor().getResourceTypes())
+    if (t->getApplicationType() == codeName && t->getCodeEntry().given)
+      return t->getCodeEntry().title;
   return codeName;
 }
 
