@@ -739,6 +739,14 @@ jobs:
             | tee ../ctest.log
           exit "${PIPESTATUS[0]}"
 
+      # GCC on Windows needs care with AVX registers on the stack (#1473), so
+      # both sets of loops are checked in the build and again in the zip.
+      - name: ecce-qm results
+        shell: msys2 {0}
+        run: |
+          cd build
+          ctest -R '^qm_(unit|scf_quick|gradient_quick|freq_quick|grid_speed)$' --output-on-failure --timeout 1800
+
       - name: Install to a staging tree
         shell: msys2 {0}
         run: |
@@ -799,7 +807,7 @@ jobs:
         run: |
           $r = "$env:RUNNER_TEMP\unpacked\ecce"
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-          & "$r\python\python3.exe" tests/qm/package_check.py "$r\bin\ecce-qm.exe" "$r\data\admin\basissets" --max-mb 40 2>&1 | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          & "$r\python\python3.exe" tests/qm/package_check.py "$r\bin\ecce-qm.exe" "$r\data\admin\basissets" --max-mb 40 --all-cores 2>&1 | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           exit $LASTEXITCODE
 
       # Local job end to end from the unpacked zip, with System32 as the only

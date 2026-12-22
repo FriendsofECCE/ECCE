@@ -11,10 +11,11 @@ C2, O2, TiO and the stretched molecules have more than one SCF
 solution within reach.  Open-shell 3d atoms are left to
 qm_roks_atoms: their cycles depend on rounding, with or without this code.
 """
-import os, platform, re, subprocess, sys, tempfile
+import os, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from cpu_loops import has_avx2
 from molecules import MOLECULES
 
 TOL_E, TOL_G, TOL_F = 1e-8, 1e-6, 0.05  # hartree, hartree/bohr, cm-1
@@ -89,14 +90,6 @@ def run(exe, work, case, env):
 
 def worst(a, b):
     return max(abs(x - y) for x, y in zip(a, b)) if a and len(a) == len(b) else float("inf")
-
-def has_avx2():
-    if platform.machine() != "x86_64":
-        return False
-    if platform.system() == "Darwin":
-        q = subprocess.run(["sysctl", "-n", "hw.optional.avx2_0", "hw.optional.fma"], capture_output=True, text=True)
-        return q.stdout.split() == ["1", "1"]
-    return {"avx2", "fma"} <= set(open("/proc/cpuinfo").read().split())
 
 def main():
     exe = os.path.abspath(sys.argv[1])
