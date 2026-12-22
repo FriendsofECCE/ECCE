@@ -24,6 +24,13 @@ bool setState(Fragment& fragment, int id, int charge, int multiplicity,
 bool validate(const Fragment& fragment, std::string& error);
 std::string query(const Fragment& fragment);
 
+// The definitions alone, as one line: "1 0 1;2 0 1|1*3 2*3" (id, charge and
+// multiplicity of each fragment; then the fragment of every atom in order).
+std::string definitions(const Fragment& fragment);
+// Puts such a line on a structure; false, and nothing changed, unless it is
+// complete and for this number of atoms.
+bool applyDefinitions(Fragment& fragment, const std::string& line);
+
 // activeFragment == 0 writes the complex; other IDs retain only that nucleus set.
 bool writeOrcaXyz(std::ostream& out, const Fragment& fragment, int activeFragment,
                   int totalMultiplicity, std::string& error);

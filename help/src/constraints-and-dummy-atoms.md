@@ -151,7 +151,10 @@ continues to describe the active scan.
 ### Counterpoise correction
 
 For a completed ECCE-QM or ORCA relaxed scan, define at least two fragments
-in the stored structure and save them. **Counterpoise single points** creates
+in the stored structure and save them (see
+[Scripting](scripting-and-ai.md#fragments-and-orca-counterpoise-inputs)). On a completed
+scan the save stores the fragment definitions only: the scan stays completed, with its
+structure and results unchanged. **Counterpoise single points** creates
 one new Energy calculation beside the scan and requests its launch with the
 scan's machine settings. Check submission and progress in the Organizer.
 The calculation runs the complex and each fragment, both in the complex basis

@@ -27,6 +27,10 @@ class ChemistryTask : virtual public TaskJob
       virtual bool fragment(Fragment* frag); 
       virtual bool hasFragment();
       virtual bool getFragment(Fragment& frag, const bool& taskCheck=true);
+      /** Stores only the counterpoise fragments of `frag` (the stored atoms);
+       *  structure, state and results stay as they are, so a finished
+       *  calculation can take them. */
+      bool storeFragmentDefinitions(const Fragment& frag);
       virtual bool getTaskFragment(Fragment& frag);
       virtual Fragment* fragment() const; 
       virtual bool isFragmentReadOnly() const;

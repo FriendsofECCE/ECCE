@@ -959,6 +959,7 @@ class Builder: public BuilderGUI,
       set<Command*> p_spentCommands;
       CommandManager *p_commandManager;
       map<string, bool> p_dirty;
+      map<string, bool> p_fragmentsDefined;   // counterpoise fragments not yet stored
       map<string, bool> p_import;
 
       ewxBitmap p_lockBitmap;

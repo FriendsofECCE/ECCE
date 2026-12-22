@@ -23,6 +23,7 @@
 #include "util/EcceMap.H"
 #include "util/Serializer.H"
 #include "util/StringConverter.H"
+#include "tdat/Counterpoise.H"
 #include "tdat/Fragment.H"
 #include "tdat/GeomConstraint.H"
 #include "tdat/MetaPotential.H"
@@ -51,6 +52,15 @@ ChemistryTask::ChemistryTask()
  */
 ChemistryTask::~ChemistryTask()
 {
+}
+
+
+// The fragments of a counterpoise correction say how to read the structure;
+// they are no part of what a finished run computed.  They are kept beside the
+// structure file, so that file, the state and the results stay as they are.
+static string fragmentsKey()
+{
+  return VDoc::getEcceNamespace() + ":fragmentDefinitions";
 }
 
 
@@ -166,6 +176,9 @@ bool ChemistryTask::fragment(Fragment* frag)
       // of updated the cache for us.
       updateProps();
 
+      // The file just written holds this structure's own definitions.
+      if (!getProp(fragmentsKey()).empty()) addProp(fragmentsKey(), "");
+
     }
     catch (DavException& davException) {
       p_msgStack->add("UNABLE_TO_COMPLETE_REQUEST",
@@ -191,6 +204,23 @@ bool ChemistryTask::fragment(Fragment* frag)
   }
 
   return ret;
+}
+
+
+bool ChemistryTask::storeFragmentDefinitions(const Fragment& frag)
+{
+  p_msgStack->clear();
+  Fragment stored;
+  if (!getFragment(stored)) return false;
+  bool same = stored.numAtoms() == frag.numAtoms();
+  for (size_t i = 0; same && i < frag.numAtoms(); i++)
+    same = stored.atomRef(i)->atomicSymbol() == frag.atomRef(i)->atomicSymbol();
+  if (!same) {
+    p_msgStack->add("UNABLE_TO_COMPLETE_REQUEST",
+                    "The atoms are not those of the stored structure.");
+    return false;
+  }
+  return addProp(fragmentsKey(), Counterpoise::definitions(frag));
 }
 
 
@@ -275,6 +305,9 @@ bool ChemistryTask::getFragment(Fragment& frag, const bool& taskCheck)
   if (! useSymStr.empty()) {
     frag.useSymmetry(useSymStr == "true");
   }
+
+  const string defined = getProp(fragmentsKey());
+  if (!defined.empty()) Counterpoise::applyDefinitions(frag, defined);
 
   // initialize atom type vector for reaction studies
   p_atomTypes.clear();
