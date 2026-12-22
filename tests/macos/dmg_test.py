@@ -8,6 +8,7 @@ naming it; a volume that stays busy is retried and then forced; and no step of
 the workflow calls hdiutil by itself, where "bash -e" would end it unexplained.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -86,6 +87,13 @@ def main():
         workflow = (REPO / '.github/workflows/build.yml').read_text()
         check('hdiutil' not in workflow and workflow.count('tests/macos/dmg.sh copy dist') == 5,
               'the five steps of build.yml take the app through dmg.sh')
+        # GitHub's default shell is "bash -e" without pipefail; only a named
+        # bash has it.  Without it "check | tee log || rc=$?" is always 0.
+        steps = re.split(r'(?m)^      - ', workflow)
+        blind = [step.split('\n')[0] for step in steps
+                 if re.search(r'(?m)^ +(?!#).*\| tee\b|^ *\| tee\b', step) and
+                 not re.search(r'(?m)^        shell: (bash|msys2)|set -\w*o pipefail', step)]
+        check(not blind, 'no step loses an exit status in "| tee"', str(blind))
     finally:
         shutil.rmtree(str(top), ignore_errors=True)
     print('%d failed' % failures if failures else 'all passed')

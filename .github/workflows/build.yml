@@ -554,6 +554,7 @@ jobs:
 
       - name: ecce-qm in the app
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_ecce_qm != true }}
+        shell: bash        # with pipefail: tee must not hide the exit status
         run: |
           appdir=$(tests/macos/dmg.sh copy dist)
           q="$appdir/ECCE.app/Contents/Resources/ecce/bin/ecce-qm"
@@ -604,6 +605,7 @@ jobs:
         if: ${{ always() && steps.dmg.outputs.have == '1' && (github.event_name != 'workflow_dispatch' || inputs.skip_diatomics != true) }}
         continue-on-error: true
         timeout-minutes: 40
+        shell: bash        # with pipefail: tee must not hide the exit status
         run: |
           appdir=$(tests/macos/dmg.sh copy dist)
           rc=0
