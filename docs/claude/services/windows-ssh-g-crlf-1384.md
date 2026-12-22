@@ -17,8 +17,7 @@ Windows client with `ssh.exe` on PATH (the launch shows "Connected
   and submit succeed. The job store's monitor uses `openStream`, which needs
   `socketpairCloexec`; on Windows that shim returns ENOSYS ("Could not start
   perl eccejobmonitor ...: Function not implemented", exit status 4, job left
-  Waiting). OpenSSH streams have never worked on Windows; the error now says
-  so and names `ECCE_SSH_BACKEND=libssh`.
+  Waiting). `OpenSshTransport::openStream` now uses pipes on Windows.
 - **The built-in client has the same hole.** `SshTransport::openStream`
   (and `openStreamOnLogin`) pump the channel through `socketpairCloexec`
   too, so on Windows a plain machine (no single connection, no front end,
@@ -28,9 +27,14 @@ Windows client with `ssh.exe` on PATH (the launch shows "Connected
   `validateRemoteLogin` refuses any libssh launch without it, and a job
   store with `ECCE_SSH_MASTER_REQUIRE` never starts a master itself (it
   would otherwise, now that `p_shareLogin` is always true).
-- **Still open.** A Windows host whose ssh config really has ProxyJump /
-  ProxyCommand (or ControlPath) still gets OpenSSH and still cannot run a
-  monitor.
+- **ProxyJump / ProxyCommand hosts use ssh.exe.** Its stream runs on two
+  pipes, so on Windows `RemoteStream::wfd` differs from the read descriptor;
+  write to `wfd` when it is set. No ControlMaster is added there:
+  Win32-OpenSSH has no control sockets and every command would fail with
+  "getsockname failed: Not a socket". Each command is therefore its own
+  login, so such a host needs a key (or an agent), not a typed password.
+- **Winsock's `send()` refuses a pipe.** Every ssh stream on Windows is a
+  pipe, so `RCommand::streamWriteRaw` uses `_write` there.
 - **Not the cause:** "Subscriber socket is -1" in the same log is
   `MqttEndpoint::enablePipe` returning false on Windows by design (no
   pollable pipe); every Windows job store logs it.
