@@ -24,6 +24,7 @@ class wxCheckBox;
 class wxStaticText;
 class wxDC;
 class DensityMapCanvas;
+class MoPanel;
 
 /**
  * The electron density, or one molecular orbital, drawn as contour lines
@@ -92,6 +93,12 @@ class DensityMapPanel : public VizPropertyPanel, public ecce::Listener
       bool planeControlsOpen() const { return p_planeOpen; }
       /** The Fill tick (under Options): colour between the contours; remembered. */
       void setFill(bool on);
+      /** The "Show each orbital in 3-D" tick (under Options); remembered. */
+      void setDraw3D(bool on);
+      /** The Show choice, the MO number or the spin changed as by the user. */
+      void pickShow(int what);
+      void stepMo(int number);
+      void pickSpin(bool beta);
       /** Zoom the map about plane point (u, v), A; factor > 1 zooms in.  The
        *  window is recomputed at the same contour levels.  Interactive (the
        *  mouse wheel): a coarse grid at once, the full one when the zooming
@@ -137,6 +144,7 @@ class DensityMapPanel : public VizPropertyPanel, public ecce::Listener
 
    protected:
       virtual void initialize();
+      virtual void closedWithoutFocus() override { release3D(); }
 
    private:
       void build();
@@ -146,6 +154,11 @@ class DensityMapPanel : public VizPropertyPanel, public ecce::Listener
       bool currentPlane(DensityPlane::Plane& plane, std::string& why);
       void onChanged();
       void onPicked();
+      //  One orbital: the MOs panel draws the map's orbital as a surface.
+      //  `asked`: the tick itself, which also undoes an unticked Show surface.
+      void drawIn3D(bool asked = false);
+      void release3D();
+      MoPanel *moPanel() const;
       void drawPlaneInViewer();
       void removePlaneFromViewer();
       void updateOffsetLabel();
@@ -187,6 +200,10 @@ class DensityMapPanel : public VizPropertyPanel, public ecce::Listener
       wxStaticText *p_labelA, *p_labelB, *p_labelC, *p_caption;
       wxBoxSizer *p_atomRow, *p_viewRow, *p_moreRow, *p_fillRow;
       wxCheckBox *p_fillBox;
+      wxCheckBox *p_draw3D = nullptr;
+      bool p_stepping = false;   // the MOs panel is following this one
+      bool p_drew3D = false;     // the surface was asked for from here
+      int p_mapCount = 0;        // maps computed, for tests
       wxButton *p_planeToggle;
       bool p_planeOpen, p_planeAuto;
       wxSpinCtrl *p_mo;

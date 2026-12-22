@@ -5418,6 +5418,31 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_mo_click PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # The Density Map draws each orbital it steps to in 3-D as well (#1217).
+  add_test(NAME apps_densitymap_3d
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/densitymap_3d_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_densitymap_3d PROPERTIES TIMEOUT 1200
+                       SKIP_RETURN_CODE 77)
+
+  # MO Diagram docked, Density Map open: a click on a level moves the viewer
+  # and the map (#1217 builds on it).
+  add_test(NAME apps_mo_explore_workflow
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/mo_explore_workflow_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_mo_explore_workflow PROPERTIES TIMEOUT 1800
+                       SKIP_RETURN_CODE 77)
+
+  # The Density Map's Fill tick and its Options row (#1077, #1081).
+  add_test(NAME apps_densitymap_fill
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/densitymap_fill_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_densitymap_fill PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # The MO panel's Table / Graph / Graph by Symmetries views each show with a
   # size and the orbital levels (#882).
   add_test(NAME apps_mo_graph_views

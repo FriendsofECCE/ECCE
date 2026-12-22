@@ -18,6 +18,8 @@
 #include <set>
 #include <string>
 
+class PropVector;
+class PropVecString;
 class ewxCheckBox;
 class ewxStaticText;
 class ewxTextCtrl;
@@ -92,6 +94,11 @@ class MoPanel : public MoGUI,
     bool selectRowForMo(int number);
     //  Put the table's cursor on alpha MO `number`, as a click or an arrow key.
     bool clickMo(int number);
+    //  The Density Map stepped to MO `number` (from 1): select its row and
+    //  draw it as a click on the row does, also while this panel is closed.
+    bool stepTo(int number, bool beta);
+    //  Take what stepTo() drew, or is still computing, out of the viewer.
+    void hideStepped();
     //  An orbital is asked for or being computed / is being computed.
     bool drawBusy() const { return p_drawPending || p_job; }
     bool drawRunning() const { return bool(p_job); }
@@ -256,6 +263,7 @@ class MoPanel : public MoGUI,
       string orbitalKey() const;
       void placeCursor(int row);
       void rowPicked(int row);
+      int canonicalRow(int orbengIndex, int spin);
       std::unique_ptr<DrawJob> p_job;
       const DrawJob *p_finished = nullptr;  // result being put on screen
       std::shared_ptr<DensityPlane::Evaluator> p_evaluator;

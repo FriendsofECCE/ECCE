@@ -70,6 +70,9 @@ class VizPropertyPanel : public PropertyPanel,
   protected:
     virtual void receiveFocus();
     virtual void loseFocus();
+    //  Taken off the screen without having had the viewer: a panel that drew
+    //  through another panel takes that drawing back here.
+    virtual void closedWithoutFocus() {}
 
     void doFocus(const bool& value);
     void doPin(const bool& value);

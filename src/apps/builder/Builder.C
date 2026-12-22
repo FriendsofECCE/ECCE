@@ -4667,8 +4667,7 @@ void Builder::focusShownPanel(wxWindow *win)
 void Builder::unfocusPanel(wxWindow *win)
 {
   VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(win);
-  if (panel && panel->hasFocus())
-    panel->setFocus(false);
+  if (panel) panel->setFocus(false);
 }
 
 

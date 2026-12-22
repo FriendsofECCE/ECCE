@@ -2989,13 +2989,14 @@ void MoPanel::setLocalised(bool localised)
 }
 
 
-bool MoPanel::showOrbital(int orbengIndex, int spin)
+//  The table row of a canonical MO (index in ORBENG, spin 1: beta), or -1.
+int MoPanel::canonicalRow(int orbengIndex, int spin)
 {
    //  A panel nobody has opened has not read the basis or coefficients
    //  yet (initialization is lazy), so p_isValid is still false.
    ensureInitialized();
-   if (!p_isValid || p_mogrid == 0) return false;
-   if (orbengIndex < 0) return false;
+   if (!p_isValid || p_mogrid == 0) return -1;
+   if (orbengIndex < 0) return -1;
 
    //  The diagram's levels are canonical MOs: a localised table would
    //  match a localised orbital of the same number instead.
@@ -3008,28 +3009,57 @@ bool MoPanel::showOrbital(int orbengIndex, int spin)
    const wxString col1 = p_mogrid->GetColLabelValue(0);
    const int offset = (col1 == "Type") ? 1 : 0;
    const long wanted = orbengIndex + 1;
+   if (offset == 0 && spin) return -1;
 
    for (int row = 0; row < p_mogrid->GetNumberRows(); row++) {
       //  Only rows of the asked spin: the diagram is built from ORBENG (the
       //  alpha set); otherwise an unrestricted calculation would match the
       //  other spin's orbital of the same number wherever it falls.
       if (offset == 1 && p_mogrid->GetCellValue(row, 0) != (spin ? "beta" : "alpha")) continue;
-      if (offset == 0 && spin) return false;
 
       long number = 0;
-      if (!p_mogrid->GetCellValue(row, offset).ToLong(&number)) continue;
-      if (number != wanted) continue;
-
-      selectMo(row);
-      chooseMoFieldType();
-
-      //  Compute it, through the same path the Compute button uses, so
-      //  there is one place that knows how to build a surface.
-      wxCommandEvent unused;
-      OnButtonMoComputeClick(unused);
-      return true;
+      if (p_mogrid->GetCellValue(row, offset).ToLong(&number) &&
+          number == wanted)
+         return row;
    }
-   return false;
+   return -1;
+}
+
+
+bool MoPanel::showOrbital(int orbengIndex, int spin)
+{
+   const int row = canonicalRow(orbengIndex, spin);
+   if (row < 0) return false;
+   selectMo(row);
+   chooseMoFieldType();
+
+   //  Compute it, through the same path the Compute button uses, so
+   //  there is one place that knows how to build a surface.
+   wxCommandEvent unused;
+   OnButtonMoComputeClick(unused);
+   return true;
+}
+
+
+bool MoPanel::stepTo(int number, bool beta)
+{
+   const int row = canonicalRow(number - 1, beta ? 1 : 0);
+   if (row < 0) return false;
+   selectMo(row);
+   chooseMoFieldType();
+   showCoeffs(false);
+   requestDraw();
+   return true;
+}
+
+
+void MoPanel::hideStepped()
+{
+   //  Opening the MOs panel later still draws the selected orbital.
+   const bool undrawn = p_drawOnShow || drawBusy();
+   if (hasFocus()) setFocus(false);
+   cancelDraw();
+   p_drawOnShow = undrawn;
 }
 
 

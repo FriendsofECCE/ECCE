@@ -30,7 +30,8 @@ change you make. It disappears when you close the panel.
 - **One orbital**: the orbital chosen in the **MOs** panel. Select another
   orbital there and the map follows. The **MO** box beside it holds the same
   number; use it or the arrows to step through the orbitals. For an
-  unrestricted calculation a second box chooses alpha or beta.
+  unrestricted calculation a second box chooses alpha or beta. The same
+  orbital is drawn as a surface in the 3-D view (see below).
 - **Sum of the degenerate set**: some orbitals come in sets with the same
   energy, such as the two π orbitals of N₂ or CO. Any mixture of the members
   is an equally good answer, so **One orbital** shows one arbitrary member of
@@ -38,6 +39,21 @@ change you make. It disappears when you close the panel.
   does not depend on that choice, has no signs, and for a linear molecule is
   the same all the way around the axis. Orbitals count as degenerate when
   their energies agree to 0.000015 hartree, the same limit the MO diagram uses.
+
+### Show each orbital in 3-D
+
+With **One orbital**, each orbital you step to is also drawn as a surface in
+the 3-D view, so that the map and the three-dimensional shape change together.
+The surface has the colours of the **MOs** panel, replaces the one before it,
+and the orbital is selected in the MOs table. The MOs panel need not be open.
+You can step on while a slow surface is computed; only the last orbital is
+drawn. For a large molecule the map is coarse while you step and gets its full
+grid when you stop.
+
+Untick **Show each orbital in 3-D** (under **Options**, remembered) to change
+only the map. If the MOs panel is closed, this also hides the surface. If
+**Show surface** is unticked in the MOs panel, stepping selects the orbital
+there without drawing it; tick **Show each orbital in 3-D** again to draw it.
 
 ## Plane
 
