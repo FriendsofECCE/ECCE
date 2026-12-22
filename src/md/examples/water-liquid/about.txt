@@ -1,0 +1,24 @@
+Liquid water
+
+ECCE-MD, SPC/E water, 216 molecules, 298 K, 1 bar, 50 ps.
+This calculation shows how hydrogen bonds arrange the molecules of a liquid. The
+pressure is given and not the density, so the box finds its own size: the
+density is a result.
+
+What to look at.
+- Density (Energy): it settles at 1.00 g/cm3, the density of real water, and
+  goes on varying by one or two per cent, because the box is so small.
+- Radial distribution, O to O: a narrow peak at 0.28 nm, the distance of a hydrogen
+  bond, with about 4 neighbours; in liquid argon there are 12. Water molecules leave much
+  empty space between them, to have their hydrogen bonds. The second peak is at 0.45 nm, the
+  distance between two neighbours of the same molecule in a tetrahedron, as in ice.
+- Radial distribution, O to H: the peak near 0.18 nm is the hydrogen bond itself.
+- Displacement (MSD): a straight line; the diffusion coefficient is about 2.4 x 10^-5
+  cm2/s. Measured for water at 25 C: 2.3 x 10^-5.
+- Speed Distribution: whole molecules, mean 593 m/s, faster than argon at the same
+  temperature because a water molecule is lighter.
+
+What it does not show. The molecules are rigid and keep their atoms: no vibrations, and
+no H3O+ or OH-. The hydrogen bonds come from fixed charges on the atoms, chosen so that the
+liquid comes out right. The pressure varies by several hundred bar from one moment
+to the next; that is normal for so few molecules, and only its mean has a meaning.

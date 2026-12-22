@@ -7225,6 +7225,10 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME eccemd_input
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_input_test.py ${_md_program})
+  # The stored inputs of the class examples (#1183) are the generator's.
+  add_test(NAME eccemd_examples
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/src/md/examples/make_examples.py --check)
   add_test(NAME eccemd_code
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_code_test.py)
@@ -7240,7 +7244,7 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_analysis_test.py
                    --program $<TARGET_FILE:mdanalysis>)
   set_tests_properties(eccemd_analysis PROPERTIES SKIP_RETURN_CODE 77)
-  set_tests_properties(eccemd_input eccemd_code eccemd_results eccemd_analysis PROPERTIES TIMEOUT 300)
+  set_tests_properties(eccemd_input eccemd_examples eccemd_code eccemd_results eccemd_analysis PROPERTIES TIMEOUT 300)
 
   # LAMMPS (#1171), a code that is a pack only: its files are tested from the
   # tree in both builds, through Launch only where packs exist (launch_lammps).

@@ -1,0 +1,23 @@
+Argon as a liquid
+
+ECCE-MD, Lennard-Jones argon, 256 atoms, 90 K, 1.38 g/cm3, 100 ps.
+This calculation shows a liquid: atoms that touch their neighbours, as in a solid,
+but change places all the time. Argon boils at 87 K at 1 atm, so this is a liquid
+just above its boiling point, held together by the fixed density.
+
+What to look at.
+- The trajectory: the box is full, and nothing in it is regular. Follow one atom: it
+  rattles among its neighbours and slowly wanders off.
+- Radial distribution, Ar to Ar: a high peak at 0.37 nm (2.8), the nearest neighbours,
+  about 12 of them; a second, lower and wider one near 0.72 nm, and a third that is hardly
+  seen. Close by there is order, far away there is none.
+- Displacement (MSD): a straight line. The slope gives a diffusion coefficient
+  of about 2 x 10^-5 cm2/s: in 50 ps an atom moves about 0.8 nm, two atoms' width.
+  Use Compare to draw the gas and the solid with it.
+- Speed Distribution: mean speed 217 m/s. The speeds depend on the temperature and the mass
+  alone, not on whether the argon is a gas or a liquid.
+
+What it does not show. No surface and no boiling: the box repeats itself in all
+directions and its size is fixed. The atoms start on a regular lattice, which melts within
+the first few ps. Another random seed changes the diffusion
+coefficient by about 10 %.

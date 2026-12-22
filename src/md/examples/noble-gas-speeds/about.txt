@@ -1,0 +1,22 @@
+Speeds of neon, argon, krypton and xenon at one temperature
+
+ECCE-MD, Lennard-Jones atoms, 256 each of Ne, Ar, Kr and Xe in one box, 300 K,
+about 20 bar, 400 ps.
+This calculation shows what temperature means: at one temperature the atoms of all
+gases have the same mean kinetic energy, so the light ones are fast and the
+heavy ones slow. The four gases are mixed, so they do have the same temperature.
+
+What to look at.
+- Speed Distribution: one histogram for each gas, each on its own Maxwell-Boltzmann
+  curve. The mean speeds are 565, 400, 273 and 220 m/s for Ne, Ar, Kr and Xe
+  (Maxwell-Boltzmann: 561, 399, 275 and 220).
+- The square root: neon is 6.5 times lighter than xenon and 2.5 times faster,
+  the square root of 6.5.
+- The width: some neon atoms are slower than most xenon atoms. A temperature belongs to
+  many atoms, not to one.
+- The trajectory: pick a neon and a xenon atom and see how far each goes from frame to frame.
+
+What it does not show. Not how fast a gas spreads through a room: collisions turn the
+atoms round all the time, and the displacement is far shorter than speed times time.
+The displacement curves of the heavy gases are not yet straight lines here, and ECCE says
+so. Helium is missing because ECCE-MD has no parameters for it.

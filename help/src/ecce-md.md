@@ -1,7 +1,7 @@
 # ECCE-MD
 
-**Not offered yet.** ECCE-MD comes with ECCE but is not in the menus until ECCE
-can show its results. This page describes how it will be set up.
+**Not offered yet.** ECCE-MD comes with ECCE but is not in the menus. This page
+describes how it will be used.
 
 ECCE-MD is a small program for classical molecular dynamics, meant for teaching:
 some hundred to a few thousand atoms on the computer you are sitting at, with
@@ -35,3 +35,53 @@ write an input.
 
 For a gas, set the density and use NVT: at constant pressure a thin gas takes
 very long to find its volume.
+
+The atoms start on a regular lattice, are first moved to a nearby minimum of the
+energy, and get random speeds that fit the temperature. A liquid needs a few ps to
+forget the lattice, so leave the first part of a run out of averages.
+
+For the energies to be stored with the trajectory, save both equally often and
+at most 101 times: 50000 steps with an interval of 500 for each. In a gas an atom
+must not cross half the box between two saved frames, or the displacement comes out
+too small, without a warning: 4 ps at 300 K is short enough for a box of 80 Å with argon.
+
+## What to look at
+
+| Panel | What it tells |
+|---|---|
+| Trajectory in the Viewer | do the atoms stay, wander or fly? |
+| [MD Analysis](md-analysis.md), radial distribution | how many neighbours there are at each distance, compared with atoms spread at random (1) |
+| MD Analysis, energy | temperature, pressure and density against time |
+| [Displacement (MSD)](md-speeds-and-diffusion.md) | how far the atoms get; a straight line means diffusion, a flat one a solid |
+| [Speed Distribution](md-speeds-and-diffusion.md) | the speeds, with the Maxwell-Boltzmann curve |
+
+The pressure of a small box varies by a hundred bar or more from one moment
+to the next. Only its mean over the run has a meaning.
+
+## Five runs for a class
+
+Each took between 5 and 70 seconds on two processor cores. The three argon runs have the
+same 256 atoms.
+
+| Run | Set up | What came out |
+|---|---|---|
+| Argon gas | one Ar atom; 256 copies, 0.032 g/cm³, 300 K, 200000 steps | g(r) has one low peak (1.5 at 3.8 Å), then 1; the displacement curves up, then straightens; 19.7 bar (ideal gas: 20.0) |
+| Liquid argon | one Ar atom; 256 copies, 1.38 g/cm³, 90 K, 50000 steps | peak of 2.8 at 3.7 Å with 12 neighbours, no order far away; straight line, D = 2.1 × 10⁻⁵ cm²/s |
+| Solid argon | cubic close-packed crystal, edge 5.33 Å, 4 × 4 × 4 cells; 40 K, 50000 steps | separate peaks to the edge of the box, 12 neighbours; flat line, atoms move 0.4 Å |
+| Liquid water | one H₂O; 216 copies, NPT, 298 K, 1 bar, 25000 steps | 1.00 g/cm³; O to O 2.8 Å with 4 neighbours; D = 2.4 × 10⁻⁵ cm²/s |
+| Four noble gases | Ne, Ar, Kr and Xe, 6 Å apart; 256 copies, 0.055 g/cm³, 300 K, 200000 steps | mean speeds 565, 400, 273 and 220 m/s: the lighter, the faster, by the square root of the mass |
+
+Together the argon runs show what gas, liquid and solid mean for atoms: use
+**Compare...** in the Displacement panel to draw one over another. The speeds
+do not tell the three apart: they depend on temperature and mass alone.
+
+For the teacher: another random seed gives another run, with the same picture. In
+three runs the diffusion coefficient of the gas and of the liquid varied by about
+10 %. The runs show neither boiling nor melting: the box repeats
+itself and has no surface, and with NVT its size is fixed.
+
+## What it leaves out
+
+Atoms are points with fixed charges that follow Newton's equations. No bond breaks or
+forms, and quantum effects are missing, which matter for light atoms and
+at low temperature.
