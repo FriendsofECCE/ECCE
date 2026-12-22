@@ -1,0 +1,22 @@
+title Liquid argon
+runtype md
+ensemble nvt
+temperature 90
+timestep 0.002
+steps 50000
+minimize_first yes
+thermo_every 500
+trajectory eccemd.gro
+trajectory_decimals 4
+trajectory_every 500
+write_restart eccemd.rst
+seed 1
+box 2.308700 2.308700 2.308700
+cutoff 0.9
+lj_cutoff tail
+model noble-gases
+fill Ar 256
+# the atoms of the structure and their sites, by which ECCE reads the trajectory
+# ecce-copies 256
+# ecce-atom Ar Ar 0 0
+# ecce-type Ar 39.948 Ar

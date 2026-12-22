@@ -1,0 +1,27 @@
+Argon as a gas
+
+ECCE-MD, Lennard-Jones argon, 256 atoms, 300 K, 0.032 g/cm3 (about 20 bar), 400 ps.
+This calculation shows a gas: atoms far apart that fly straight until they meet
+another one. It is the first of three runs with the same 256 atoms, as a gas, a
+liquid and a solid; only the density and the temperature differ. Looked at one
+after the other, they show what the words gas, liquid and solid mean for atoms.
+
+What to look at.
+- The trajectory: most of the box is empty. Each atom crosses a good part of it
+  before it changes direction.
+- Radial distribution, Ar to Ar (MD Analysis): how many atoms there are at each
+  distance from an atom, compared with atoms spread at random (1). There is nothing
+  below 0.3 nm, where two atoms would overlap; one low peak near 0.38 nm (about
+  1.5), because argon atoms attract each other a little; and then 1, no order at
+  all. The curve is rough because so few atoms are ever close together.
+- Displacement (MSD): curved upwards during the first 10 to 20 ps, while the atoms fly
+  freely, then closer to a straight line, when collisions have made their paths random. The
+  diffusion coefficient is about 0.009 cm2/s, some 400 times that of the liquid.
+- Speed Distribution: the Maxwell-Boltzmann curve, mean speed 398 m/s.
+- Pressure (Energy): 19.7 bar on average. The ideal gas law, p = nRT/V, gives 20.0
+  bar for this box; the attraction between the atoms makes the difference.
+
+What it does not show. A gas at 1 bar is 20 times thinner still, and its atoms fly 20
+times farther between collisions. The run cannot show the gas becoming a
+liquid: the density is fixed. The diffusion coefficient has an error of about 10 %,
+because in 400 ps each atom collides only a few tens of times.
