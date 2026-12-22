@@ -342,9 +342,10 @@ quit
 def no_limit_check(disp, build, tmp):
     """A queue without memory and scratch limits asks for none, instead of a
     tenth of "no limit" cut down to the field's top (65536 GB); a saved top is
-    dropped, another saved value, a default and a tenth of a real limit stay."""
+    dropped, another saved value, a default and a tenth of a real limit stay, and a
+    real limit still bounds the field."""
     e = g.Env(tmp + "-nolimit", "launcher")
-    names = ("bare", "top", "kept", "dflt", "lim")
+    names = ("bare", "top", "kept", "dflt", "lim", "limkept", "over")
     g.write(os.path.join(e.ue, "MyMachines"), "".join(
         "%s\t%s.example.org\tLinux\tx86_64\tZen4\t32:4\tssh\t:NWChem\t"
         "MN:RD:SD:UN:PW:Q:TL:MM:SS\n" % (n, n) for n in names))
@@ -352,16 +353,19 @@ def no_limit_check(disp, build, tmp):
         "%s|queueMgrName: Slurm\n%s|prefFile: %s.Q\n" % (n, n, n) for n in names))
     more = {"dflt": "batch|defMemory: 8000\nbatch|defScratch: 500\n",
             "lim": "batch|memLimit: 200000\nbatch|scratchLimit: 3000\n"}
+    more["limkept"] = more["over"] = more["lim"]
     for n in names:
         g.write(os.path.join(e.ue, n + ".Q"), "Queues: batch\n\nbatch|minProcessors: 1\n"
                 "batch|maxProcessors: 28\nbatch|runLimit: 10080\n" + more.get(n, ""))
-    saved = {"top": "65536000|100000000", "kept": "12000|700"}
+    saved = {"top": "65536000|100000000", "kept": "12000|700",
+             "limkept": "12000|700", "over": "500000|9000"}
     g.write(os.path.join(e.ue, "MachPrefs"), "".join(
         "%s:\ttester|ssh|batch|/run|/scr||1|1|120|%s|1\n" % (n, saved.get(n, "0|0")) for n in names))
-    want = {"bare": (0, 0), "top": (0, 0), "kept": (12, 700), "dflt": (8, 500), "lim": (20, 300)}
+    want = {"bare": (0, 0), "top": (0, 0), "kept": (12, 700), "dflt": (8, 500), "lim": (20, 300),
+            "limkept": (12, 700), "over": (100, 1500)}
     p = run_launcher(disp, build, e, "editable 1\n" + "".join(
-        "pick %s\nexpect machine %s\nexpect memory %d\nexpect scratchspace %d\n" %
-        ((n, n) + want[n]) for n in names) + "quit\n")
+        "pick %s\nexpect machine %s\nexpect memory %d\nexpect scratchspace %d\nexpect memrange '%s'\n" %
+        ((n, n) + want[n] + ("[0..200]" if n in ("lim", "limkept", "over") else "",)) for n in names) + "quit\n")
     clean(p, "no memory or scratch limit: nothing asked for unless saved or a default")
     shutil.rmtree(tmp + "-nolimit", ignore_errors=True)
 
