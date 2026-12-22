@@ -1005,6 +1005,8 @@ if(WIN32)
 endif()
 add_executable(details_unit_test tests/details/details_unit_test.cpp)
 target_link_libraries(details_unit_test PRIVATE ecce-details-core)
+add_executable(details_grow_test tests/details/details_grow_test.cpp)
+target_link_libraries(details_grow_test PRIVATE ecce-details-wx)
 install(TARGETS ecce-dialog RUNTIME DESTINATION bin COMPONENT client)
 
 # --- wx + GL apps ---
@@ -4073,6 +4075,13 @@ if(PYTHON3_EXECUTABLE)
 
   add_test(NAME details_unit COMMAND details_unit_test
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/details)
+
+  # A setting or note that appears makes the Details window larger (#411).
+  add_test(NAME details_grow
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/dialogs/grow_test.py
+                   $<TARGET_FILE:details_grow_test>)
+  set_tests_properties(details_grow PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
   # The native ecce-dialog against the wxPython dialog for ECCE-QM Theory
   # Details: same settings sent, same pixels (tests/dialogs/native_test.py).
