@@ -310,20 +310,25 @@ and `opt_conv normal|tight` (default normal) tune the latter.
 
 ### Transition state from reactant and product (#1480)
 
-Not verified yet: the code has not been run (see the tests below).
-
 * `runtype ts` with a `reactant ... end` and a `product ... end` block, lines
   and units as in `geometry`, the same atoms in the same order (else exit 2
   with the first atom that differs). `geometry` is then the optional guess.
 * The product is laid on the reactant by a mass-weighted rotation, never a
   reflection. `ts_warning` names two like atoms whose exchange would shorten
-  the way much; nothing is renumbered. Only single pairs are tried, so a
+  the way much, unless the exchange gives back the reactant itself (an
+  inversion, Cl- + CH3Cl); nothing is renumbered. Only single pairs are tried, so a
   cyclic exchange of three hydrogens is not noticed.
 * Without a guess: `ts_images` points (default 9, both ends included) from an
   image dependent pair potential (`tspath.cpp`), the energy of each at the
   level of the run from its own starting orbitals; the start is the top of the
   parabola through the highest point and its neighbours. Output: `progress
   scan point=k/n`, the blocks `ts_path` and `ts_path_geometry`, `ts_start`.
+* The images are laid on each other in every cycle of the relaxation: pair
+  distances leave their orientation free, and an image that turns would
+  otherwise count as progress along the path.
+* Ends that are far apart (a complex 6 angstrom from closing) give a high top
+  of the path, 138 kcal/mol for the Diels-Alder reaction whose barrier is 34;
+  the search then walks down first. Ends closer to the reaction save steps.
 * If the highest point is an end, or nothing rises above both ends, the run
   writes `ts_no_barrier`, says so on stderr and stops with exit 1.
 * The first mode followed is the one along the path (`ts_mode` and `ts_follow`
