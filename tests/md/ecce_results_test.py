@@ -93,7 +93,8 @@ def properties(folder, runtype):
     found = {}
     for entry in desc.table.values():
         if 'file' in entry.rules:
-            check(entry.rules['file'] == FRAMES and entry.script == 'eccemd.geomtrace', folder.name + ': the frames are read')
+            check((entry.rules['file'], entry.script) in ((FRAMES, 'eccemd.geomtrace'), ('ecce-parse-md.txt', 'gromacs.md')),
+                  folder.name + ': the files the job script makes are read')
             continue
         for block in replay.delivered_for(entry):
             out, err, rc = sim.run_parser(str(PARSERS), entry, block, ('.', runtype, 'FF', 'BuiltIn', '0'), str(folder))
@@ -241,7 +242,8 @@ def thinned(top):
     (top / 'in').write_text('title x')
     for n, tail, want in ((250, '', 101), (101, '', 101), (3, 'x, t= 3\n1\n    1', 3), (0, 'x', 0)):
         (top / 'eccemd.gro').write_text(''.join('x, t= %d\n1\natom\nbox\n' % i for i in range(n)) + tail)
-        done = subprocess.run(['sh', '-c', '(exit 7)\n' + eccemd_job.FRAMES.replace('@inFile@', 'in')], cwd=str(top))
+        done = subprocess.run(['sh', '-c', '(exit 7)\n' + eccemd_job.FRAMES.replace('@inFile@', 'in') +
+                               '(exit "$mdStatus")'], cwd=str(top))
         text = (top / FRAMES).read_text()
         times = [int(x) for x in re.findall('t= (.*)', text)]
         check(done.returncode == 7 and text.startswith('title x\nECCE-TRAJ\n') and len(times) <= want and text.count('box') == len(times)
