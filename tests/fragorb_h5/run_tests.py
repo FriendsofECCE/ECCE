@@ -154,7 +154,7 @@ def check_diagram(exe, cx, cr7, co6):
     home = tempfile.mkdtemp(prefix="fragorb-sym-")
     os.makedirs(os.path.join(home, "bin"))
     bindir = os.path.dirname(os.path.abspath(exe))
-    for h in ("autosym", "symops", "autosym_cpp", "symops_cpp", "cleansym"):
+    for h in ("autosym", "symops", "autosym_cpp", "symops_cpp", "cleansym", "cleansym_cpp"):
         if os.path.exists(os.path.join(bindir, h)):
             os.symlink(os.path.join(bindir, h), os.path.join(home, "bin", h))
     os.symlink(os.path.join(os.path.dirname(os.path.dirname(HERE)), "data"), os.path.join(home, "data"))

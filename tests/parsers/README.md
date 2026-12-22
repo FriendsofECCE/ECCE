@@ -224,7 +224,7 @@ with no Category and no Theory at all.  Fixed.
 Still uncovered: `NWChem.expt` (the nwchem fixtures here are `.eprint` trace
 files, which is what the *live* monitor consumes — this needs a captured
 stdout), `GAMESS-UK.expt` and `Gaussian-03/09/94/98.expt` (no fixture output
-yet), and the basis-set import path (`rdStandardGBS.pm` and friends; issue
+yet), and the basis-set import path (`rdStandardGBS.py` and friends; issue
 \#29 is live work there).
 
 ## Partially-written output (`partial_replay.py`, ctest `parsers_partial`)

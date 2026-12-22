@@ -21,7 +21,7 @@
 # specified by library name (e.g. "! RKS B3LYP def2-SVP") -- reversing
 # an explicit %basis/NewGTO block back into ECCE's standard basis-set
 # format is NOT implemented (would need a real inverse of
-# rdStandardGBS.pm/wrORCAGBS.pm; flagged here rather than guessed at).
+# rdStandardGBS.py/wrORCAGBS.py; flagged here rather than guessed at).
 # Verified against a real ORCA 6.1.1 H2O RHF/STO-3G Opt+Freq run
 # (2026-09-06 session) -- every regex below was checked against that
 # file's actual "INPUT FILE" echo and "CARTESIAN COORDINATES (ANGSTROEM)"

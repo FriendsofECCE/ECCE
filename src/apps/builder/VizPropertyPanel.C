@@ -81,9 +81,8 @@ bool VizPropertyPanel::Show(bool show)
 void VizPropertyPanel::addViewerToggle()
 {
   if (p_viewerToggle || !drawsInViewer() || !GetSizer()) return;
-  p_viewerToggle = new wxCheckBox(this, wxID_ANY, "Show in viewer");
-  p_viewerToggle->SetToolTip("Draw this property in the 3-D view; untick "
-                             "it to show the molecule alone");
+  p_viewerToggle = new wxCheckBox(this, wxID_ANY, viewerToggleLabel());
+  p_viewerToggle->SetToolTip(viewerToggleTip());
   adoptViewerToggle(p_viewerToggle);
   GetSizer()->Add(p_viewerToggle, 0, wxLEFT|wxRIGHT|wxBOTTOM, 5);
   Layout();
@@ -98,6 +97,7 @@ void VizPropertyPanel::adoptViewerToggle(wxCheckBox *box)
   p_viewerToggle = box;
   box->SetValue(p_hasFocus);
   box->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& event) {
+    p_hiddenByUser = !event.IsChecked();
     if (event.IsChecked() != p_hasFocus) setFocus(event.IsChecked());
   });
 }
@@ -169,6 +169,7 @@ void VizPropertyPanel::loseFocus()
 void VizPropertyPanel::doFocus(const bool& value)
 {
   if (value) {
+    p_hiddenByUser = false;
     //  Taking focus needs the widgets; losing it (also Builder::quit()
     //  unfocusing every panel) must not build a panel nobody opened.
     ensureInitialized();
@@ -193,6 +194,8 @@ void VizPropertyPanel::doFocus(const bool& value)
     if (p_hasFocus) {
       loseFocus();
       getFW().getViewer().refreshRenderArea();
+    } else {
+      closedWithoutFocus();
     }
   }
   p_hasFocus = value;
@@ -205,6 +208,7 @@ void VizPropertyPanel::doPin(const bool& value)
   ensureInitialized();
 
   if (value) {
+    p_hiddenByUser = false;
     // since this panel is "adding focus", make non-pinned panels lose theirs
     // only if they currently have focus (saves from spurious loseFocus calls)
     set<VizPropertyPanel*> panels =

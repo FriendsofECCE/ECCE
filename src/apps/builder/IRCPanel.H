@@ -14,6 +14,7 @@ class wxGrid;
 class PlaybackControl;
 class PlaybackExtras;
 class XYPlotCanvas;
+class OptionsFold;
 
 /**
  * IRC path (#417): energy relative to the first point against the reaction
@@ -87,6 +88,8 @@ class IRCPanel : public VizPropertyPanel
 
       /** The point marked in the plot, -1 if none. For scripts and tests. */
       int markerPoint() const;
+      /** The row marked as the one the one-point results are of, -1 if none. */
+      int propertiesMark() const;
 
       /** Axis labels, table headers and the hover readout of point <index>, " | " apart. For tests. */
       std::string axisText(int index) const;
@@ -116,6 +119,7 @@ class IRCPanel : public VizPropertyPanel
       void OnPlayback(wxCommandEvent& event);
       virtual void receiveFocus();
       virtual void loseFocus();
+      virtual bool isPlaying() const override;
       int selectPoint(int index);
       int showPoint(int index);
       void followMo(IPropCalculation *calc, int oldPoint);
@@ -129,6 +133,7 @@ class IRCPanel : public VizPropertyPanel
       std::string p_coordUnit;
       int p_selected = -1;      // last clicked point
       std::vector<int> p_frame; // plot point -> IRCGEOM frame, -1 if none
+      OptionsFold *p_options = nullptr;
       wxChoice *p_unit;
       XYPlotCanvas *p_plot;
       wxGrid *p_grid;

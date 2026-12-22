@@ -89,6 +89,9 @@ class Display(object):
         # globals.py/templates.py emit their [ecce-dialog] troubleshooting
         # lines on stderr -- including why a restored value was skipped.
         self.debug = debug
+        #  Not on the user's session bus, as tests/apps/xdisplay.py (#1097).
+        os.environ.update(NO_AT_BRIDGE="1", GTK_USE_PORTAL="0",
+                          DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent")
         self.env = {}
         self.wrapper = []
         self.kind = None

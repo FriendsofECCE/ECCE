@@ -177,6 +177,47 @@ vector<string> PropertyTask::propertyNames()
 }
 
 
+std::set<string> PropertyTask::storedPropertyNames()
+{
+  const string state = getProp(VDoc::getEcceNamespace() + ":state");
+  std::set<string> names;
+  if (!p_storedNames.empty() && state == p_storedNamesState) {
+    names = p_storedNames;
+  } else {
+    try {
+      for (const EcceURL& u : getVDoc()->getProperties())
+        names.insert(u.getFilePathTail());
+    }
+    catch (...) {
+      names.clear();
+    }
+    // A redrawn folder table asks every row again: on a server that would be
+    // a round trip per calculation.
+    p_storedNames.clear();
+    // A list without an energy is not kept: another program may be about to
+    // parse the calculation again, which this one is not told of.
+    if (!getURL().isLocal() && getState() >= ResourceDescriptor::STATE_COMPLETED &&
+        (names.count("TE") || names.count("HFENERGY") ||
+         names.count("SCANENERGY") || names.count("IRCENERGY"))) {
+      p_storedNames = names;
+      p_storedNamesState = state;
+    }
+  }
+  // Without a listing the caller cannot tell what is missing.
+  if (!names.empty())
+    for (const auto& loaded : p_properties)
+      if (loaded.second) names.insert(loaded.first);
+  return names;
+}
+
+
+void PropertyTask::updateProps()
+{
+  p_storedNames.clear();   // the calculation is read anew
+  ChemistryTask::updateProps();
+}
+
+
 char* PropertyTask::getPropertyDoc(const string& name) 
 {
   char* ret = NULL; 
@@ -494,10 +535,10 @@ int PropertyTask::computeTsOnlyIrcOrbitals()
     return -1;
   }
   if (getStoredProperty("PTMO") || !getStoredProperty("MO")) return -1;
-  // ECCE-QM writes PTMO whenever it keeps point orbitals; without it the MO
-  // set is the last point's (an end of the path), not the TS's.
+  // Only ORCA leaves the TS's set.  ECCE-QM and Gaussian 16 without PTMO keep
+  // the last computed point's, an end of the path.
   const JCode *code = application();
-  if (code && code->getCodeName() == "ECCE-QM") return -1;
+  if (!code || code->getCodeName() != "ORCA") return -1;
   PropVector *c = dynamic_cast<PropVector*>(getStoredProperty("IRCCOORD"));
   PropTSVecTable *geom = dynamic_cast<PropTSVecTable*>(getStoredProperty("IRCGEOM"));
   if (!c || !geom || geom->tables() < 2 ||
@@ -2028,6 +2069,7 @@ void PropertyTask::flushPropertyCache()
      cur++;
    }
    p_properties.clear();
+   p_storedNames.clear();
    p_tsOnlyKnown = false;
    for (map<string, TProperty*>::iterator p = p_pointProps.begin();
         p != p_pointProps.end(); ++p)

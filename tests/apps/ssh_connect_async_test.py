@@ -5,14 +5,19 @@ A remembered SSH folder is reached through tests/apps/fakessh/ssh, which runs
 each remote command here after DELAY seconds.  While a folder connects, the
 "server roots" hook is asked again and again: every answer must come within
 LIMIT, the root must say "(connecting...)", and it must be connected at the
-end.  Five cases: a connect as the root's menu makes it, a connect at start,
+end.  Six cases: a connect as the root's menu makes it, a connect at start,
 a folder removed from the list while it connects or right after a cancelled connect,
-and the window closed while one connects.  Exit 77 (skip) without an install or Xvfb.
+the window closed while one connects, and a start where an added ECCE server's
+login dialog, which nobody answers, comes first in the list (#1300): the first ssh
+command must still come within FIRST of the window, and the timing log must
+tell the start's steps on the clock of the start script.
+Exit 77 (skip) without an install or Xvfb.
 """
 import getpass
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -26,16 +31,19 @@ import checks     # noqa: E402
 
 DELAY = 5
 LIMIT = 1.5      # hooks are read every 0.5 s
+FIRST = 5        # seconds from the window to the first ssh command
+EARLIER = 100    # seconds the start script's clock is set back
 
 #  A run that records fewer checks skipped its body (#1309).
-CHECKS = checks.Checks(20, "ssh connect async")
+CHECKS = checks.Checks(27, "ssh connect async")
 check = CHECKS
 
 
 class Organizer(object):
     """The hook files of one Organizer run on fake ssh servers."""
 
-    def __init__(self, display, servers):
+    def __init__(self, display, servers, before="", env=None):
+        self.env = env or {}
         self.work = tempfile.mkdtemp(prefix="ecce-sshconn-")
         self.folder = os.path.join(self.work, "remote")
         for i in range(4):
@@ -48,7 +56,7 @@ class Organizer(object):
         self.added = os.path.join(prefs, "AddedServers")
         self.saved = open(self.added).read() if os.path.exists(self.added) else None
         with open(self.added, "w") as h:
-            h.write("ssh\tSlow\t%s\t%d\n" % (self.address, servers))
+            h.write(before + "ssh\tSlow\t%s\t%d\n" % (self.address, servers))
         for name, text in (("delay", str(DELAY)), ("commands", ""), ("ssh.log", "")):
             with open(self.path(name), "w") as h:
                 h.write(text)
@@ -93,6 +101,7 @@ class Organizer(object):
                "ECCE_SSH_CONTROL_DIR": self.path("cm"), "ECCE_ASKPASS": "/bin/false",
                "ECCE_LOCAL_DATA": self.path("local"), "ECCE_FEEDBACK_STDERR": "1",
                "ECCE_SSH_TIMING": "1"}
+        env.update(self.env)
         # A new window can get the number of one that is just going away, and
         # apps.run() would not see it.
         end = time.monotonic() + 15
@@ -124,6 +133,66 @@ def guiScripts(log):
     return [step for tid, step in steps if tid in gui and "runRemote" in step]
 
 
+def timingSteps(log):
+    """[(ms, step)] of the timing log, in time order."""
+    return sorted((int(ms), step) for ms, step in
+                  re.findall(r"ecce-ssh-timing +(\d+) ms \[\d+\] (.*)", log))
+
+
+def early(display):
+    out = {}
+
+    def first(org):
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < FIRST and not org.sshCommands():
+            time.sleep(0.05)
+        out["commands"], out["after"] = org.sshCommands(), time.monotonic() - t0
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not out.get("dialog"):
+            out["dialog"] = [t for _, t in display.windows() if "Authentication" in t]
+            time.sleep(0.2)
+
+    org = Organizer(display, 1, before="ecce\tLab\thttp://localhost:9\t1\tstudent\n",
+                    env={"ECCE_SSH_TIMING_START": "%d" % ((time.time() - EARLIER) * 1e6)})
+    with open(org.path("delay"), "w") as h:
+        h.write("0")
+    result = org.run(first)
+    log = result.log or ""
+    steps = timingSteps(log)
+    told = "\n".join("%d %s" % s for s in steps)[:3000]
+    check(not result.crashed and out.get("dialog"),
+          "early: the ECCE server's login dialog is up, unanswered", log[-1500:])
+    check(out.get("commands"), "early: the first ssh command comes within %d s of the window" % FIRST,
+          "%.1f s\n%s" % (out.get("after", 99), told))
+    shown = [ms for ms, s in steps if s == "organizer: window shown"]
+    ssh = [ms for ms, s in steps if re.match(r"start \S*ssh", s)]
+    check(len(shown) == 1 and ssh and 0 <= ssh[0] - shown[0] <= FIRST * 1000,
+          "early: no ssh before the window is shown, and one within %d s" % FIRST,
+          "window %s, ssh %s" % (shown, ssh[:1]))
+    if shown and ssh:
+        print("  first ssh %d ms after the window" % (ssh[0] - shown[0]))
+    wanted = ["ecce-organizer: starts", "ecce-organizer: broker start done",
+              "ecce-organizer: data server start done; runs the program",
+              "organizer: toolkit started", "organizer: no other ECCE runs, broker there",
+              "organizer: logins received from the gateway", "organizer: folder tree made",
+              "organizer: this machine looked up", "organizer: window built",
+              "organizer: window shown", "organizer: start-up done, event loop next",
+              "organizer: event loop runs"]
+    names = [s for _, s in steps]
+    check([w for w in wanted if names.count(w) != 1] == [], "early: the log has a line for each step",
+          "%s\n%s" % ([w for w in wanted if names.count(w) != 1], told))
+    at = [ms for w in wanted for ms, s in steps if s == w]
+    check(at == sorted(at), "early: the steps are in order", told)
+    check(steps and EARLIER * 1000 <= steps[0][0] < (EARLIER + 60) * 1000,
+          "early: script and program count from the start script's clock", told[:300])
+
+    env = dict(display.env(), ECCE_SSH_TIMING="1", ECCE_SSH_TIMING_START="1")
+    r = subprocess.run([os.path.join(apps.WRAPPERS, "ecce"), "--version"], env=env,
+                       capture_output=True, text=True, timeout=60)
+    check(r.returncode == 0 and re.search(r"ecce-ssh-timing +0 ms \[\d+\] ecce: starts", r.stderr),
+          "early: `ecce` starts the clock anew", r.stdout + r.stderr)
+
+
 def judge(case, result, worst, answers):
     check(not result.crashed and answers, case + ": the Organizer ran",
           (result.log or "")[-1500:])
@@ -138,6 +207,7 @@ def judge(case, result, worst, answers):
 
 
 def run(display):
+    early(display)
     out = {}
 
     def fromMenu(org):

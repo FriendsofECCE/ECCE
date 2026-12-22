@@ -12,7 +12,8 @@ just added).  ewxModalGuard turns frame sync off on XWayland.
 This runs a private headless gnome-shell (Mutter with its own Xwayland, its
 own D-Bus session, nothing shared with the desktop) in place of Xvfb, and
 checks that the GDK frame counter advances: the Organizer's text prompt
-("busyprompt", ECCE_DEBUG_MODAL "settled" line) and the Builder's window
+("busyprompt SECONDS" changes its text ten times, each change waiting until
+the one before is painted) and the Builder's window
 around an atom added in Atom mode ("info" prints frame=).  The headless
 shell sends no _NET_WM_FRAME_DRAWN at all, so with frame sync on
 (run with ECCE_FRAME_SYNC=1) both stay at frame 0 or 1 and the test fails.
@@ -41,6 +42,10 @@ SKIP = 77
 PROJECT_META = os.path.join(ROOT, "tools", "screenshots", "data",
                             "project.ecce-meta")
 STRUCTURE = os.path.join(ROOT, "tests", "fragreaders", "data", "benzene.xyz")
+
+# Seconds for a prompt's first frame and its ten repaints; a prompt that
+# stopped painting never makes it, however long this is.
+PROMPT_LIMIT = 60
 
 failures = []
 
@@ -163,9 +168,21 @@ def organizerPrompt(display, work):
                 os.path.join(data, "users", "local", "alpha", ".ecce-meta"))
     script = os.path.join(work, "organizer.commands")
     with open(script, "w") as handle:
-        handle.write("busyprompt\n")
+        handle.write("busyprompt %d\n" % PROMPT_LIMIT)
     modal = os.path.join(work, "modal.log")
-    result = apps.run(display, "organizer", windowTimeout=60, settle=20,
+
+    def answered():
+        if not os.path.exists(modal):
+            return False
+        with open(modal) as handle:
+            if "exit 'Busy Prompt'" not in handle.read():
+                return False
+        # The command's result line follows the prompt's end.
+        time.sleep(1)
+        return True
+
+    result = apps.run(display, "organizer", windowTimeout=60,
+             settle=PROMPT_LIMIT + 30, ready=answered,
              env={"ECCE_TEST_ORGANIZER": script, "ECCE_DEBUG_MODAL": modal,
                   "ECCE_LOCAL_DATA": data})
     trace = open(modal).read() if os.path.exists(modal) else ""
@@ -176,9 +193,17 @@ def organizerPrompt(display, work):
     if settled:
         check("frame sync is off for the prompt", settled.group(3) == "off",
               settled.group(0))
-        check("the prompt keeps painting (frame %s, %s draws)"
-              % (settled.group(2), settled.group(1)),
-              int(settled.group(2)) >= 5, settled.group(0))
+    # Not the state at a fixed time: on a busy machine Mutter maps the window
+    # late, and GTK draws nothing before the MapNotify.
+    done = re.search(r"busyprompt \d+: ok .*firstFrameMs=(-?\d+) "
+                     r"edits=(\d+) lastPaintedFrame=(-?\d+) painted=(\d)",
+                     result.log or "")
+    check("the prompt answered", done is not None, (result.log or "")[-600:])
+    if done:
+        check("the prompt gets a first frame (after %s ms)" % done.group(1),
+              int(done.group(1)) >= 0, trace[-600:])
+        check("ten changes of its text are painted (frame %s)"
+              % done.group(3), done.group(4) == "1", done.group(0))
 
 
 def builderView(display, work):

@@ -388,12 +388,26 @@ TransportResult DirectTransport::runProcess(const std::vector<std::string>& args
   return r;
 }
 
+// ECCE_SSH_TIMING_START, microseconds since 1970, is set by the start scripts
+// (ecce, ecce_ssh_timing), so all programs of one start share a clock (#1300).
+static long msSinceEcceStart()
+{
+  using namespace std::chrono;
+  const char *s = getenv("ECCE_SSH_TIMING_START");
+  const long long start = s ? strtoll(s, 0, 10) : 0;
+  const long long now =
+    duration_cast<microseconds>(system_clock::now().time_since_epoch()).count();
+  return start > 0 && now > start ? (long)((now - start) / 1000) : 0;
+}
+
 void ecceSshTiming(const std::string& step)
 {
   if (!getenv("ECCE_SSH_TIMING")) return;
   using namespace std::chrono;
+  static const long before = msSinceEcceStart();
   static const steady_clock::time_point t0 = steady_clock::now();
-  const long ms = (long)duration_cast<milliseconds>(steady_clock::now() - t0).count();
+  const long ms = before +
+    (long)duration_cast<milliseconds>(steady_clock::now() - t0).count();
   fprintf(stderr, "ecce-ssh-timing %7ld ms [%ld] %s\n", ms,
           (long)syscall(SYS_gettid), step.c_str());
 }

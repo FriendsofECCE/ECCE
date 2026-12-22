@@ -27,6 +27,8 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 - [Photographing the Builder: scene-script hooks (measure, assigncharges, gtstep, panelfloat, shot) and tools/screenshots/shots.py (#860)](builder-scene-script-photo-hooks-860.md)
 - [A property panel's overlay follows the panel: opened = drawn, closed/replaced/folded = removed; "Show in viewer" turns it off](property-overlay-follows-the-shown-panel.md)
+- [The Density Map draws its orbital in 3-D through the MOs panel, which answers back: guard it, and hide the surface when the map closes (#1217)](density-map-steps-through-the-mos-panel.md)
+- [MOs draw on click: threads that own all they touch; never yield inside a compute](mo-draw-on-click-runs-outside-the-main-loop.md)
 - [Organizer tool buttons paint their SVG icon; setBitMap (the calculation thumbnail) must replace it there](organizer-tool-button-draws-its-svg-not-setbitmap.md)
 - [The MD editor tools are registered once, as NWChem's; the Organizer's button must name the task's code and fit its label](md-editor-tools-are-registered-as-nwchems.md)
 - [The Density Map plane is one model (point + normal) in wx-free DensityPlane; picks, the view and the offset all set it, and the panel draws it in the viewer as a StyledPlane](density-map-plane-is-a-point-and-a-normal.md)
@@ -81,12 +83,13 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [A structure opened from a file is not a calculation: `AbstractPropCalculation::getProperty()` throws](structure-file-calculations-throw-on-getproperty.md)
 - [wxMSW paints every intermediate state: panes before AUI places them, menu bars item by item; a disabled active window hands the activation away (#254, #255, #256)](windows-every-intermediate-state-is-painted.md)
 - [Every `ewxFrame`/`ewxDialog` is capped to its display and scrolls what does not fit (`fitToScreen()`); codereg dialogs scroll in `EccePanel` (#189)](windows-fit-small-screens-via-fittodisplay.md)
-- [A window grows when GTK maps it, after the fit clamped it; the `wxEVT_SIZE` re-fit is a race (#189)](map-time-growth-escapes-the-fit.md)
+- [A window grows when GTK maps it, after the fit clamped it; the `wxEVT_SIZE` re-fit is a race; `ewxFrame::Show()` clamps once more after the map (#189, #1324)](map-time-growth-escapes-the-fit.md)
 - [smallscreen_test: dialogs open on the real Wayland screen; Wayland has no work area; the splitter hides the periodic table width (#337, #351)](smallscreen-test-and-wayland-display-traps.md)
 
 - [The ESP colour bar draws the surface's own ramp and the grid's colour range; it follows the surface on screen, not the type drop-down (#210)](esp-colour-bar-reads-the-surfaces-own-ramp.md)
 
 - [A failed live property update must not free the cached property; a panel's timer must die with the panel (#217)](property-cache-and-panel-timers-outlive-their-objects.md)
+- [PointNote.C names the scan/IRC point a panel's data belongs to; the panel list and the code rules are there (#1231)](point-note-names-the-path-point-1231.md)
 - [The PropertyPanel registry is process-wide: a Builder must ask for its own panels (#1139)](property-panel-registry-is-process-wide.md)
 - [Inventor node names are process-wide: look a scene graph up among your own children (#1209)](inventor-node-names-are-process-wide.md)
 - [The Inventor viewer works in framebuffer pixels; wx sizes and mouse positions are logical units (#133)](viewer-sizes-are-framebuffer-pixels.md)
@@ -155,3 +158,4 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Undoing the delete of a whole style group restored the atoms but drew nothing: their display style had been removed (#1248)](undo-restores-atoms-whose-style-was-dropped-1248.md)
 - [ECCE_BUILDER_SCRIPT and ECCE_VIEWER_SCENE are two languages: `display` is scene-only, `zoom F` is inverted (#1361)](two-script-languages-display-and-zoom-1361.md)
 - [An empty wxBitmapComboBox prints a gtk_combo_box_text_insert Gtk-CRITICAL on wxGTK 3.2: give it a placeholder item (#1400)](empty-bitmap-combo-prints-gtk-critical.md)
+- [OptionsFold: the shared "Options" fold of a property panel, and why it measures its own height (#1232, #1223)](options-fold-in-a-property-panel-1232.md)

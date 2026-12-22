@@ -3,6 +3,13 @@
 # Everything is parsed first; nothing starts a broker or data server
 # until the plain session start at the end.
 @ECCE_HOME_SH@
+# The clock of the start's timing lines (#1300); see ecce_ssh_timing in
+# ecce-session-lib.sh, which is only sourced further down.
+if [ -n "${ECCE_SSH_TIMING:-}" ]; then
+  ECCE_SSH_TIMING_START=${EPOCHREALTIME:-$(date +%s)000000}
+  export ECCE_SSH_TIMING_START=${ECCE_SSH_TIMING_START//[!0-9]/}
+  echo "ecce-ssh-timing       0 ms [$$] ecce: starts" >&2
+fi
 ECCE_VERSION_STRING=@ECCE_VERSION_RAW@
 
 usage() {
@@ -229,6 +236,7 @@ fi
 # shell that inherited another session's id; every process it starts
 # inherits this one.
 . "$ECCE_HOME/bin/ecce-session-lib.sh" || exit 1
+ecce_ssh_timing "ecce: start window done"
 ECCE_SESSION_ID="$(ecce_new_session_id)"
 export ECCE_SESSION_ID
 # The user's own server choice makes this a -remote session.
@@ -273,6 +281,7 @@ if ! $bug && [ "${ECCE_ONE_PROCESS:-}" != 0 ] \
    && [ -x "$ECCE_HOME/libexec/ecce-one-instance" ] && one_instance; then
   exit 0
 fi
+ecce_ssh_timing "ecce: no running ECCE took this start; starts the gateway"
 
 if ! $bug; then
   ecce-gateway "${passthrough[@]}"

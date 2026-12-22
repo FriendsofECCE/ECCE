@@ -4,6 +4,9 @@
 #include "wxgui/TearableContentProvider.H"
 //  Self-contained, so this header can be included from anywhere.
 #include <map>
+#include <memory>
+#include <wx/timer.h>
+#include <wx/stopwatch.h>
 #include <functional>
 #include <utility>
 #include "wxgui/SliderCombo.H"
@@ -15,6 +18,8 @@
 #include <set>
 #include <string>
 
+class PropVector;
+class PropVecString;
 class ewxCheckBox;
 class ewxStaticText;
 class ewxTextCtrl;
@@ -26,8 +31,11 @@ class MoCoeffs;
 class MoAoBasis;
 class wxGrid;
 class WxColorSchemeButton;
+class wxGauge;
 class wxStaticText;
 class wxTextCtrl;
+
+namespace DensityPlane { class Evaluator; }
 
 
 /**
@@ -84,10 +92,29 @@ class MoPanel : public MoGUI,
 
     void tellDensityMap();
     bool selectRowForMo(int number);
+    //  Put the table's cursor on alpha MO `number`, as a click or an arrow key.
+    bool clickMo(int number);
+    //  The Density Map stepped to MO `number` (from 1): select its row and
+    //  draw it as a click on the row does, also while this panel is closed.
+    //  A panel set to a surface or to localised orbitals is left as it is.
+    enum StepResult { STEPPED, STEP_NO_ORBITAL, STEP_SURFACE, STEP_LOCALISED };
+    StepResult stepTo(int number, bool beta);
+    //  The panel's drawing is still the one stepTo() asked for.
+    bool showsStepped() const { return p_fromStep; }
+    //  Take what stepTo() drew, or is still computing, out of the viewer.
+    void hideStepped();
+    //  An orbital is asked for or being computed / is being computed.
+    bool drawBusy() const { return p_drawPending || p_job; }
+    bool drawRunning() const { return bool(p_job); }
+    bool drawProgressShown() const;
+    virtual bool staysHidden() const override { return hiddenByUser(); }
     void OnButtonMoComputeClick( wxCommandEvent& event );
     void OnButtonMoViewcoefClick( wxCommandEvent& event );
 
    protected:
+     virtual wxString viewerToggleLabel() const override { return "Show surface"; }
+     virtual wxString viewerToggleTip() const override
+     { return "Hide the surface without discarding it"; }
      virtual void initialize() override;
      void initialize(bool resetgrids);
      void getSurfaceColors(double& posR, double& posG, double& posB,
@@ -224,6 +251,43 @@ class MoPanel : public MoGUI,
      void OnGridOkButton( wxCommandEvent& event );
 
    private:
+
+      //  Draw on click.  The selected orbital's values are computed by
+      //  threads that touch only their own DrawJob; the main loop stays live
+      //  and picks the result up from a timer.  Dropping the job stops it.
+      struct DrawJob;
+      void requestDraw(bool force = false);
+      void drawSelected();
+      bool startBackground(int round);
+      void drawNow(int round, const DrawJob *finished);
+      void onDrawTimer(wxTimerEvent& event);
+      void cancelDraw();
+      void showDrawProgress(int percent);   // < 0: hide the bar
+      void requestedGrid(int dim[3], double box[6]);
+      string orbitalKey() const;
+      void placeCursor(int row);
+      void rowPicked(int row);
+      int canonicalRow(int orbengIndex, int spin);
+      std::unique_ptr<DrawJob> p_job;
+      const DrawJob *p_finished = nullptr;  // result being put on screen
+      std::shared_ptr<DensityPlane::Evaluator> p_evaluator;
+      wxTimer p_drawTimer;
+      wxStopWatch p_drawWatch;
+      wxGauge *p_drawGauge = nullptr;
+      wxString p_drawCutoff;          // "Ignore |coef|" of the cached grids
+      bool p_drawPending = false;
+      bool p_drawForced = false;
+      bool p_drawOnShow = false;      // picked while hidden or interrupted
+      bool p_fromClick = false;
+      bool p_fromStep = false;        // asked for by stepTo(): no dialogs
+      bool p_keepRow = false;         // a rebuild keeps this orbital:
+      int  p_keepMo = 0;
+      bool p_keepBeta = false;
+      bool p_placingCursor = false;
+      int  p_computing = 0;
+      int  p_drawCount = 0;           // orbitals put on screen, for tests
+      int  p_backgroundCount = 0;
+      string p_shownOrbital;          // orbitalKey() of the surface in the scene
 
       //  Colour range for a potential-mapped surface.  Auto measures it
       //  from the shell being drawn; unchecking it uses the two fields,

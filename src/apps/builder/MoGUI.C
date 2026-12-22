@@ -152,7 +152,7 @@ void MoGUI::CreateControls()
     ewxStaticText* itemStaticText10 = new ewxStaticText( itemPanel8, wxID_STATIC, _("Ignore |coef| <"), wxDefaultPosition, wxDefaultSize, 0 );
     itemBoxSizer9->Add(itemStaticText10, 0, wxALIGN_CENTER_VERTICAL|wxALL, 5);
 
-    ewxTextCtrl* itemTextCtrl11 = new ewxTextCtrl( itemPanel8, ID_TEXTCTRL_MO_CUTOFF, _("0.001"), wxDefaultPosition, wxDefaultSize, 0 );
+    ewxTextCtrl* itemTextCtrl11 = new ewxTextCtrl( itemPanel8, ID_TEXTCTRL_MO_CUTOFF, _("0.001"), wxDefaultPosition, wxDefaultSize, wxTE_PROCESS_ENTER );
     itemBoxSizer9->Add(itemTextCtrl11, 0, wxALIGN_CENTER_VERTICAL|wxALL, 0);
 
 

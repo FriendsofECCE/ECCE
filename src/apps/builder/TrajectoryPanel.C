@@ -752,6 +752,12 @@ void TrajectoryPanel::refresh()
 }
 
 
+bool TrajectoryPanel::isPlaying() const
+{
+  return p_playback && p_playback->IsPlaying();
+}
+
+
 void TrajectoryPanel::receiveFocus()
 {
 }

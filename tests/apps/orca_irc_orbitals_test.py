@@ -124,6 +124,12 @@ def main():
         calc = os.path.join(project, "calc-orca-irc-mo")
         shutil.rmtree(calc, ignore_errors=True)
         shutil.copytree(ip.BASE, calc, symlinks=True)
+        # Only an ORCA calculation's single MO set is taken as the TS's.
+        meta = os.path.join(calc, ".ecce-meta")
+        with open(meta) as f:
+            text = f.read().replace("application\t\tGaussian-16", "application\t\tORCA")
+        with open(meta, "w") as f:
+            f.write(text)
         props = os.path.join(calc, "Props")
         for name in os.listdir(props):
             if name != "ESCF":

@@ -135,11 +135,7 @@ bool speedDistribution(const std::string& trr, const MdTopology& top,
   return true;
 }
 
-namespace {
-
-// Nearest periodic image of d along box vector rows (rectangular or triclinic,
-// lower-triangular as GROMACS stores it).
-void minimumImage(double d[3], const float box[3][3])
+void mdMinimumImage(double d[3], const float box[3][3])
 {
   for (int k = 2; k >= 0; k--) {
     if (box[k][k] <= 0) continue;
@@ -147,8 +143,6 @@ void minimumImage(double d[3], const float box[3][3])
     for (int j = 0; j <= k; j++) d[j] -= n * box[k][j];
   }
 }
-
-}  // namespace
 
 bool displacement(const std::string& traj, const MdTopology& top, int maxLags,
                   std::vector<MsdCurve>& out, std::string& error)
@@ -186,7 +180,7 @@ bool displacement(const std::string& traj, const MdTopology& top, int maxLags,
       for (int a = 0; a < cnt[m]; a++) {
         const float *r = &fr.x[3 * (first[m] + a)];
         double d[3] = {r[0] - r0[0], r[1] - r0[1], r[2] - r0[2]};
-        minimumImage(d, fr.box);
+        mdMinimumImage(d, fr.box);
         const double w = mass[first[m] + a];
         for (int k = 0; k < 3; k++) acc[k] += w * (r0[k] + d[k]);
       }
@@ -198,7 +192,7 @@ bool displacement(const std::string& traj, const MdTopology& top, int maxLags,
       if (!pos.empty()) {
         // follow the molecule through the box: the step is the nearest-image one
         double d[3] = {c[0] - prev[3 * m], c[1] - prev[3 * m + 1], c[2] - prev[3 * m + 2]};
-        minimumImage(d, fr.box);
+        mdMinimumImage(d, fr.box);
         for (int k = 0; k < 3; k++) {
           shift[3 * m + k] += d[k] - (c[k] - prev[3 * m + k]);
         }

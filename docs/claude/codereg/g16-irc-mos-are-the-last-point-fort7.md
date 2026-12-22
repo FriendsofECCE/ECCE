@@ -9,8 +9,10 @@ issues: [751]
   MO set, that of the last point (its energies equal the last "Alpha occ.
   eigenvalues" in the log, not the TS's). `gaussian-16.mo` parses it as for
   any run, so MO/ORBENG/ORBOCC exist and pair with the last IRCGEOM frame.
-- No PTMO is written, so `orbitalsAtSomePointsOnly()` is false and no point
-  selection changes the orbitals. Per-point orbitals would need a G16 run per
+- No PTMO is written, and `tsOnlyIrcOrbitals()` applies to ORCA only, so
+  `orbitalsAtSomePointsOnly()` is false and no point selection changes the
+  orbitals. (Until #1231 it took every code but ECCE-QM for ORCA, and a G16
+  IRC's last-point MOs were shown as the TS's.) Per-point orbitals would need a G16 run per
   point (the log prints orbitals only at the end).
 - Fixture `hcn_irc_mo.fort7` is a real HCN IRC fort.7 (case
   `g16-hcn-irc-mofile`).

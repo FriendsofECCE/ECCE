@@ -549,6 +549,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
   string msg = "";
   RunMgmt::registerLocalMachine(msg);
   s_registerMessage = msg;
+  ecceSshTiming("organizer: this machine looked up");
   if (msg != "") {
     setMessage(msg, WxFeedback::INFO);
   }
@@ -573,6 +574,7 @@ bool CalcMgr::Create( wxWindow* parent, wxWindowID id, const wxString& caption,
     relayoutAfterStart();
     // Start-up order marker for tests and diagnosis, not for users.
     if (getenv("ECCE_DIAG")) cerr << "Organizer: window shown" << endl;
+    ecceSshTiming("organizer: window laid out");
     importExamplesOnce();
   }))->StartOnce(300);
 
@@ -3411,6 +3413,14 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "tail-close") {
       if (p_testTail) p_testTail->Close();
       outcome = "ok";
+    } else if (command == "statenotice") {
+      // "statenotice URL STATE": the notice the job store sends when a job
+      // changes state.
+      std::istringstream args(calcName);
+      string url, state;
+      args >> url >> state;
+      EDSIFactory::notifyState(url, state);
+      outcome = "sent";
     } else if (command == "counts") {
       // Broker notices received, tree/summary updates made for them, and
       // the batches they came in, since the last "counts".
@@ -3453,7 +3463,16 @@ void CalcMgr::runTestCommand(const string& line)
       // A text prompt shown under a menu action's busy cursor and window
       // disabler, answered after 1.5 s: ewxModalGuard must take the busy
       // cursor off while it is up and put it back afterwards.
-      wxTimer answer;
+      // "busyprompt SECONDS": answered once ten changes of its text have
+      // each been painted, or after SECONDS. A busy machine can map the
+      // window later than any fixed time, and only a repaint after a change
+      // proves that it keeps painting.
+      const long limit = atol(calcName.c_str()) * 1000;
+      wxStopWatch since;
+      long first = -1, latest = -1;
+      int edits = 0;
+      bool painted = false;
+      wxTimer answer, paint;
       answer.Bind(wxEVT_TIMER, [](wxTimerEvent&) {
         for (wxWindowList::compatibility_iterator n =
                wxTopLevelWindows.GetFirst(); n; n = n->GetNext()) {
@@ -3467,13 +3486,38 @@ void CalcMgr::runTestCommand(const string& line)
           }
         }
       });
-      answer.StartOnce(1500);
+      answer.StartOnce(limit > 0 ? limit : 1500);
       startDisabler();
       ewxTextEntryDialog prompt(this, "Name:", "Busy Prompt", "x",
                                 wxOK | wxCANCEL);
+      if (limit > 0) {
+        paint.Bind(wxEVT_TIMER, [&](wxTimerEvent&) {
+          if (!prompt.IsModal()) return;
+          const long frame = ewxModalGuard::frameCounter(&prompt);
+          if (frame < 0) return;
+          if (first < 0) first = since.Time();
+          if (edits > 0 && frame <= latest) return;
+          latest = frame;
+          if (edits == 10) {
+            painted = true;
+            paint.Stop();
+            answer.StartOnce(1);
+          } else {
+            prompt.SetValue(prompt.GetValue() + "x");
+            edits++;
+          }
+        });
+        paint.Start(100);
+      }
       const int rc = prompt.ShowModal();
+      paint.Stop();
       outcome = string(rc == wxID_OK ? "ok" : "cancelled") +
                 " busyAfter=" + (wxIsBusy() ? "1" : "0");
+      if (limit > 0)
+        outcome += " firstFrameMs=" + std::to_string(first) +
+                   " edits=" + std::to_string(edits) +
+                   " lastPaintedFrame=" + std::to_string(latest) +
+                   " painted=" + (painted ? "1" : "0");
       stopDisabler();
     } else if (command == "click") {
       // "click URL": selects a row already in the tree as a click does,
@@ -4258,18 +4302,8 @@ void CalcMgr::initializeTreeData()
   p_treeCtrl->mountEDSIProviders();
   p_treeCtrl->mountServerList(p_serverListEditor);
   syncServerRoots();
-  CallAfter([this]() {
-    vector<string> ssh;
-    for (const ServerEntry& entry : ServerList::load()) {
-      const string ref = entry.type == "ssh" ? entry.address : ServerList::refOf(entry.address);
-      if (!entry.connectAtStart || !rememberedServer(ref)) continue;
-      // An ssh login lasts as long as the user's password prompt (#1272):
-      // it runs on a worker while the window draws and answers.
-      if (entry.type == "ssh") ssh.push_back(ref);
-      else connectServer(ref);
-    }
-    if (!ssh.empty()) connectSshInBackground(ssh);
-  });
+  ecceSshTiming("organizer: folder tree made");
+  CallAfter([this]() { connectServersAtStart(); });
   p_treeCtrl->SetFocus();
   if (!p_serverTimer) {
     // Add Server / Remove in Preferences write the list; pick it up here.
@@ -4282,6 +4316,33 @@ void CalcMgr::initializeTreeData()
     });
     p_serverTimer->Start(1000);
   }
+}
+
+
+// The ECCE servers: each login is a modal dialog, so the window comes first.
+void CalcMgr::connectServersAtStart()
+{
+  ecceSshTiming("organizer: event loop runs");
+  for (const ServerEntry& entry : ServerList::load()) {
+    if (entry.type == "ssh" || !entry.connectAtStart) continue;
+    const string ref = ServerList::refOf(entry.address);
+    if (!rememberedServer(ref)) continue;
+    ecceSshTiming("organizer: asks for the login of " + ref);
+    connectServer(ref);
+    ecceSshTiming("organizer: done with " + ref);
+  }
+}
+
+
+// The SSH folders: an ssh login lasts as long as the user's password prompt
+// (#1272), so it runs on a worker while the window draws and answers.
+void CalcMgr::connectSshAtStart()
+{
+  vector<string> ssh;
+  for (const ServerEntry& entry : ServerList::load())
+    if (entry.type == "ssh" && entry.connectAtStart && rememberedServer(entry.address))
+      ssh.push_back(entry.address);
+  if (!ssh.empty()) connectSshInBackground(ssh);
 }
 
 
@@ -4640,6 +4701,7 @@ void CalcMgr::connectSshInBackground(const vector<string>& addresses)
   syncServerRoots();
   auto st = std::make_shared<SshStartConnect>();
   std::thread([st, groups, known]() {
+    ecceSshTiming("SSH folders: the connect's worker runs");
     RCommand::deferPassCache(known.get());
     for (const vector<string>& group : groups) {
       string failed;   // a refused or cancelled login is not asked again
@@ -16077,6 +16139,9 @@ void CalcMgr::applyQueuedUpdates()
     else if (todo[i].first == UPDATE_REMOVED) updateRemoveNode(url);
     else updateUrl(url);
   }
+  // Here and not in each tool: a Viewer's tab must follow the job also when
+  // its Editor is not open.
+  ToolTabs::refreshStates();
 }
 
 

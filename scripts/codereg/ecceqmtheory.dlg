@@ -12,6 +12,9 @@ box label="Open shells"
 radiopair name=ES.Theory.ECCEQM.Unrestricted first="Restricted open-shell (ROHF/ROKS)" second="Unrestricted (UHF/UKS)" enable_if="mult>1"
 note label="Closed shell: RHF/RKS, no choice." show_if="mult<=1"
 
+box label="SCF"
+int name=ES.Theory.ECCEQM.MaxIterations label="Max. SCF iterations:" default=150 hard="[1..)" soft="[1..1000]" export=1
+
 box label="Extra atomic charges"
 check name=ES.Theory.ECCEQM.Loewdin label=" Löwdin" default=0 export=1
 check name=ES.Theory.ECCEQM.CHELPG label=" CHELPG (fitted to the electrostatic potential)" default=0 export=1

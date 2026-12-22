@@ -1086,20 +1086,24 @@ endfunction()
 set(_sym_dir ${CMAKE_SOURCE_DIR}/src/apps/symmetry)
 ecce_fortran_app(autosym
   SOURCES ${_sym_dir}/autosym.f ${_sym_dir}/geom_hnd.f ${_sym_dir}/deter3.f ${_sym_dir}/errquit.f)
-# C++ migration target for the automatic molecular point-group detector.
-# Keep it beside the established Fortran executable so tests can select the
-# new implementation without replacing the reference binary.
-add_executable(autosym_cpp ${_sym_dir}/autosym.cpp)
-ecce_fortran_app(getfrag
-  SOURCES ${_sym_dir}/getfrag.f ${_sym_dir}/findfrag.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
-          ${_sym_dir}/deter3.f ${_sym_dir}/dctr.f ${_sym_dir}/gensym.f ${_sym_dir}/errquit.f)
 # The migrated point-group helpers share the molecular tables and group
-# closure code with cleansym_cpp. Keep the Fortran binaries installed as the
-# default/reference implementation.
-set(_sym_cpp_common ${_sym_dir}/spnames.cpp ${_sym_dir}/spgen.cpp
+# closure code with cleansym_cpp. The Fortran binaries stay installed:
+# SymmetryOps.C says which of the two runs by default (#1458).
+set(_sym_cpp_common ${_sym_dir}/spnames.cpp
   ${_sym_dir}/spgen_periodic.cpp ${_sym_dir}/gensym.cpp
   ${_sym_dir}/deter3.cpp ${_sym_dir}/errquit.cpp
   ${_sym_dir}/symmetry_fragments.cpp)
+# The C++ port, the default since #1458; the Fortran is the reference. Which of
+# several equivalent frames they choose can hang on the last bit, so neither
+# may fuse multiply and add (arm64 compilers do by default).
+add_executable(autosym_cpp ${_sym_dir}/autosym.cpp ${_sym_cpp_common})
+target_compile_options(autosym PRIVATE -ffp-contract=off)
+if(NOT MSVC)
+  target_compile_options(autosym_cpp PRIVATE -ffp-contract=off)
+endif()
+ecce_fortran_app(getfrag
+  SOURCES ${_sym_dir}/getfrag.f ${_sym_dir}/findfrag.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
+          ${_sym_dir}/deter3.f ${_sym_dir}/dctr.f ${_sym_dir}/gensym.f ${_sym_dir}/errquit.f)
 add_executable(getfrag_cpp ${_sym_dir}/getfrag.cpp ${_sym_cpp_common})
 ecce_fortran_app(genmol
   SOURCES ${_sym_dir}/genmol.f ${_sym_dir}/dosymops.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
@@ -1120,11 +1124,10 @@ ecce_fortran_app(cleansym
   SOURCES ${_sym_dir}/cleansym.f ${_sym_dir}/sym_avg.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
           ${_sym_dir}/deter3.f ${_sym_dir}/dctr.f ${_sym_dir}/gensym.f ${_sym_dir}/errquit.f)
 # C++ port of the complete cleansym molecular operation/projection path.
-# Keep the Fortran executable installed beside it as the default/reference;
-# SymmetryOps selects cleansym_cpp only when ECCE_CXX_SYMMETRY=1.
+# The default since #1458; ECCE_CXX_SYMMETRY=0 selects the Fortran one.
 add_executable(cleansym_cpp
   ${_sym_dir}/cleansym.cpp ${_sym_dir}/sym_avg.cpp ${_sym_dir}/spnames.cpp
-  ${_sym_dir}/spgen.cpp ${_sym_dir}/gensym.cpp ${_sym_dir}/deter3.cpp
+  ${_sym_dir}/spgen_periodic.cpp ${_sym_dir}/gensym.cpp ${_sym_dir}/deter3.cpp
   ${_sym_dir}/errquit.cpp)
 
 # ------------------------------------------------------------------------
@@ -1758,7 +1761,7 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_morse.py
         DESTINATION bin RENAME ecce-morse
         COMPONENT client)
 
-# ecce-gmxanalysis (#877): gmx rdf/energy/rms/gyrate/density/hbond on a stored
+# ecce-gmxanalysis (#877): gmx rdf/energy/rms/rmsf/gyrate/density/hbond on a stored
 # GROMACS calculation; the Builder's MD Analysis panel runs it.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_gmxanalysis.py
         DESTINATION bin RENAME ecce-gmxanalysis
@@ -2058,7 +2061,8 @@ foreach(_app ${ECCE_GUI_APPS} ${ECCE_CLI_APPS})
 ecce_session_ensure
 if [ -z \"$ECCE_NO_MESSAGING\" ]; then
   \"$ECCE_HOME/bin/ecce-gateway-start\" || { _rc=$?; echo \"${_app}: not started -- no messaging relay for this session (see above)\" >&2; exit $_rc; }
-fi")
+fi
+ecce_ssh_timing \"ecce-${_app}: broker start done\"")
     # Same app set as messaging: apps that need the JMS gateway also need
     # data-server (EDSI/WebDAV) access, per EDSIServerCentral::
     # checkServerSetup() -- see ecce-dataserver-start.
@@ -2070,6 +2074,7 @@ fi")
     # "No such file or directory" swallowed by the trailing `|| true`.
     # The user's own server choice (#240) makes this a -remote session.
     set(_usermode ". \"$ECCE_HOME/bin/ecce-session-lib.sh\" || exit 1
+ecce_ssh_timing \"ecce-${_app}: starts\"
 ecce_user_server_mode")
     set(_datamode "# Data mode for the whole session (#216): ECCE_LOCAL_DATA when set (empty
 # means a data server), else the LocalData preference. Exported, so every
@@ -2089,7 +2094,8 @@ fi")
     echo \"${_app}: no local data server installed ($ECCE_HOME/bin/ecce-dataserver-start missing -- ecce-server not installed) and ECCE_REMOTE_SERVER is not set.\" >&2
     echo \"${_app}: install ecce-server for a local data server, or point this client at a central one (ecce-remote-setup, then 'ecce -remote').\" >&2
   fi
-fi")
+fi
+ecce_ssh_timing \"ecce-${_app}: data server start done; runs the program\"")
     # Issue #102: the app is run, not exec'd, so this wrapper shell
     # outlives it and its EXIT trap runs however the app terminated --
     # including the SIGABRT that stranded the broker
@@ -2853,6 +2859,29 @@ add_test(NAME opt_hessian_decks
 add_test(NAME symmetry_reference
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/run_tests.py
           --impl ${CMAKE_BINARY_DIR} --quiet)
+# The C++ ports against the same goldens (#1458).
+add_test(NAME symmetry_reference_cxx
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/run_tests.py
+          --impl ${CMAKE_BINARY_DIR} --quiet)
+set_tests_properties(symmetry_reference_cxx PROPERTIES
+  ENVIRONMENT "ECCE_CXX_SYMMETRY=1")
+# Both versions on random fragments and molecules in every group: genmol,
+# symops, autosym, and Find, Clean and Generate one after the other.
+add_test(NAME symmetry_random_cxx
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/compare_random.py
+          --fortran ${CMAKE_BINARY_DIR} --cpp ${CMAKE_BINARY_DIR} --cases 20)
+# Molecules for which the Fortran takes wrong axes, and Clean's limit (#1475).
+add_test(NAME symmetry_wrong_axes
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/wrong_axes_test.py
+          --impl ${CMAKE_BINARY_DIR})
+# Cubic molecules the Fortran calls C1 in some orientations (#1475).
+add_test(NAME symmetry_cubic_molecules
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/cubic_molecules_test.py
+          --impl ${CMAKE_BINARY_DIR})
+# The full group in every orientation and atom order (#1478).
+add_test(NAME symmetry_point_groups
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/point_groups_test.py
+          --impl ${CMAKE_BINARY_DIR})
 add_test(NAME symmetry_reference_determinism
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/generate_goldens.py
           --impl ${CMAKE_BINARY_DIR} --check-determinism)
@@ -2904,7 +2933,7 @@ target_link_libraries(counterpoise_test PRIVATE eccetdat ecceutil)
 add_test(NAME counterpoise COMMAND counterpoise_test)
 add_executable(mvm_precision_test tests/tdat/mvm_precision_test.C)
 target_link_libraries(mvm_precision_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
-add_dependencies(mvm_precision_test cleansym genmol genmollat)
+add_dependencies(mvm_precision_test cleansym genmol genmollat cleansym_cpp genmol_cpp genmollat_cpp)
 add_test(NAME mvm_precision COMMAND mvm_precision_test)
 # SymmetryOps finds its helpers as $ECCE_HOME/bin/<name> (resolved at static
 # initialisation), so the test gets an ECCE_HOME of its own: bin/ links to
@@ -2917,12 +2946,16 @@ else()
   set(_mvmp_home ${CMAKE_BINARY_DIR}/mvmprecision-ecce)
   file(MAKE_DIRECTORY ${_mvmp_home}/bin)
   file(CREATE_LINK ${CMAKE_SOURCE_DIR}/data ${_mvmp_home}/data SYMBOLIC)
-  foreach(_h cleansym genmol genmollat)
+  foreach(_h cleansym genmol genmollat cleansym_cpp genmol_cpp genmollat_cpp)
     file(CREATE_LINK ${CMAKE_BINARY_DIR}/${_h} ${_mvmp_home}/bin/${_h} SYMBOLIC)
   endforeach()
 endif()
 set_tests_properties(mvm_precision PROPERTIES
   ENVIRONMENT "ECCE_HOME=${_mvmp_home};ECCE_REALUSER=mvmprecision;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/mvmprecision-home")
+# The same through the Fortran helpers, still selectable (#1458).
+add_test(NAME mvm_precision_fortran COMMAND mvm_precision_test)
+set_tests_properties(mvm_precision_fortran PROPERTIES
+  ENVIRONMENT "ECCE_CXX_SYMMETRY=0;ECCE_HOME=${_mvmp_home};ECCE_REALUSER=mvmprecision;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/mvmprecision-fortran-home")
 add_test(NAME counterpoise_orca
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/tdat/counterpoise_orca_test.py
           $<TARGET_FILE:counterpoise_test>)
@@ -3066,6 +3099,14 @@ add_test(NAME mdanalysis COMMAND mdanalysis_test ${CMAKE_BINARY_DIR})
 add_test(NAME mdanalysis_gmx_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/gmx_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(mdanalysis_gmx_oracle PROPERTIES SKIP_RETURN_CODE 77)
+# #822: ecce-gmxanalysis rmsf against gmx rmsf on frames of the decane example.
+add_test(NAME gmxanalysis_rmsf_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/rmsf_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_rmsf_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #822: ecce-gmxanalysis hbond against gmx hbond on frames of the water example.
+add_test(NAME gmxanalysis_hbond_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/hbond_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_hbond_oracle PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 add_executable(pull_analysis_test tests/pull/pull_analysis_test.C src/apps/builder/PullAnalysis.C)
 target_include_directories(pull_analysis_test PRIVATE ${CMAKE_SOURCE_DIR}/src/apps/builder)
 add_test(NAME pull_analysis COMMAND pull_analysis_test)
@@ -3196,6 +3237,24 @@ if(XVFB_RUN_FOR_GRIDVIEW)
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
 
+# tests/windowplace -- a frame that grows when it is mapped stays on the
+# display (#1324); its own 1024x768 screen, without a window manager.
+add_executable(window_place_test tests/windowplace/window_place_test.C)
+target_compile_definitions(window_place_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(window_place_test PRIVATE
+                           ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+target_link_libraries(window_place_test PRIVATE eccewxgui
+  ${wxWidgets_LIBRARIES} eccedsi eccedav eccecipc eccefaces eccexml eccetdat
+  ecceutil ${XercesC_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME window-place
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1024x768x24"
+                   $<TARGET_FILE:window_place_test>)
+  # GDK_BACKEND: under a Wayland session GTK would open on the real desktop.
+  set_tests_properties(window-place PROPERTIES TIMEOUT 120 ENVIRONMENT
+    "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+endif()
+
 # tests/plots -- XYPlotCanvas never zooms outside its data range (#495);
 # needs a display, so ctest runs it under xvfb-run.
 add_executable(xyplot_clamp_test tests/plots/xyplot_clamp_test.C)
@@ -3272,6 +3331,7 @@ if(NOT WIN32 AND NOT APPLE)
            ${CMAKE_SOURCE_DIR}/tests/session/gateway_lock_holder.sh ${CMAKE_SOURCE_DIR})
   add_test(NAME session-control-dir-claim COMMAND bash
            ${CMAKE_SOURCE_DIR}/tests/session/control_dir_claim.sh ${CMAKE_SOURCE_DIR})
+  set_tests_properties(session-control-dir-claim PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME session-stale-broker-socket COMMAND bash
            ${CMAKE_SOURCE_DIR}/tests/session/stale_broker_socket.sh ${CMAKE_SOURCE_DIR}
            $<TARGET_FILE:eccebroker>)
@@ -5020,6 +5080,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_scan_view PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # Relaxed Scan and IRC Path: the Options fold, narrow panes, GDK_SCALE 2 (#1232).
+  add_test(NAME apps_scan_options_fold
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/scan_options_fold_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_scan_options_fold PROPERTIES TIMEOUT 1500 SKIP_RETURN_CODE 77)
+
   # runScript fails on a script line the Builder does not know (#1361).
   add_test(NAME apps_script_unknown_command
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -5043,6 +5111,17 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_scan_panel PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+
+  # The panels name the scan/IRC point their data belongs to (#1231).
+  foreach(_case g16irc orcairc scan)
+    add_test(NAME apps_path_point_notes_${_case}
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/path_point_notes_test.py
+                     --build ${CMAKE_BINARY_DIR} --case ${_case}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+    set_tests_properties(apps_path_point_notes_${_case} PROPERTIES TIMEOUT 600
+                         SKIP_RETURN_CODE 77)
+  endforeach()
 
   # Fit Morse and Compare in the Relaxed Scan panel equal ecce-morse (#858).
   add_test(NAME apps_morse_panel
@@ -5216,6 +5295,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_ssh_listing_async PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # The work per calculation of an SSH folder's table (#1299).
+  add_test(NAME apps_ssh_folder_table
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/ssh_folder_table_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_ssh_folder_table PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # Connecting an SSH folder leaves the window answering (#1303).
   add_test(NAME apps_ssh_connect_async
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -5287,6 +5374,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_diffraction_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # Its settings fold open in the pane, every view, narrow and at GDK_SCALE 2 (#1223).
+  add_test(NAME apps_diffraction_options_fold
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/diffraction_options_fold_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_diffraction_options_fold PROPERTIES TIMEOUT 1500
                        SKIP_RETURN_CODE 77)
   add_test(NAME apps_diffraction_nodefault
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -5410,6 +5505,40 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/orca_mo_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_orca_mo PROPERTIES TIMEOUT 1200
+                       SKIP_RETURN_CODE 77)
+
+  # A row click in the MOs panel draws the orbital, the last click wins, and
+  # Show surface unticked draws nothing (#1218).
+  add_test(NAME apps_mo_click
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/mo_click_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_mo_click PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # The Density Map draws each orbital it steps to in 3-D as well (#1217).
+  add_test(NAME apps_densitymap_3d
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/densitymap_3d_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_densitymap_3d PROPERTIES TIMEOUT 1800
+                       SKIP_RETURN_CODE 77)
+
+  # MO Diagram docked, Density Map open: a click on a level moves the viewer
+  # and the map (#1217 builds on it).
+  add_test(NAME apps_mo_explore_workflow
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/mo_explore_workflow_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_mo_explore_workflow PROPERTIES TIMEOUT 1800
+                       SKIP_RETURN_CODE 77)
+
+  # The Density Map's Fill tick and its Options row (#1077, #1081).
+  add_test(NAME apps_densitymap_fill
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/densitymap_fill_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_densitymap_fill PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
   # The MO panel's Table / Graph / Graph by Symmetries views each show with a
@@ -5622,6 +5751,15 @@ if(PYTHON3_EXECUTABLE)
   target_link_libraries(command_env_test PRIVATE ecceutil ${XercesC_LIBRARIES})
   add_test(NAME command_env COMMAND command_env_test)
   set_tests_properties(command_env PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+
+  # Replacing a file another program is reading, as a calculation's
+  # properties are, must wait for it on Windows, not fail (#1479).
+  add_executable(renameReplaceTest tests/filedsi/renameReplaceTest.C)
+  find_package(Threads REQUIRED)
+  target_include_directories(renameReplaceTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(renameReplaceTest PRIVATE Threads::Threads)
+  add_test(NAME rename_replace COMMAND renameReplaceTest)
+  set_tests_properties(rename_replace PROPERTIES TIMEOUT 60)
 
   # The Tail window's read on a blocking pipe must not wait (Windows hang).
   add_executable(testStreamRead tests/transport/streamRead.C)
@@ -6865,6 +7003,11 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME ecceqm_checker_keywords
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/ecceqm/keywords_test.py)
+  # SCF iteration and geometry step limits from the dialogs' keys to the deck
+  # and back through the import (#504).
+  add_test(NAME ecceqm_limits
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/ecceqm/limits_test.py)
   # Launch warns before a large ECCE-QM run, never blocks (#248).
   add_test(NAME apps_ecceqm_size_warning
            COMMAND ${PYTHON3_EXECUTABLE}

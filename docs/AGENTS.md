@@ -410,6 +410,15 @@ the panel's **Select Distinct...** button: it runs `ecce-ensemble pick
 `GTSTRESS: endistinct ranks=<r>... note=<n distinct of N; m merged within X Å>`. Output goes to stderr as `GTSTRESS: ...` lines; the same
 commands work under `ECCE_VIEWER_SCENE`. Test: `tests/apps/ensemble_patterns_test.py`.
 
+The **MOs** panel draws an orbital when its row is clicked or reached with the
+arrow keys; the newest choice wins and there is no Compute button (the
+**Surfaces** entry keeps it). **Show surface** unticked hides the surface, and
+a click then only selects. Scene commands: `moclick <n>...` (rows clicked
+without a pause), `mowait running|progress|done`, `moshow 0|1` (the box) and
+`mosurf <name>` (writes the orbital drawn, the one selected, and whether the
+surface is visible). `moselect` only selects. Test:
+`tests/apps/mo_click_test.py`.
+
 `surfmesh <name>` (Builder scene script, after an MOs-panel surface is drawn)
 writes `<name>.txt`: per isosurface its threshold, vertex and triangle counts,
 boundary edges (used by one triangle; 0 means closed), edges used by more than
@@ -492,10 +501,37 @@ Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use
   width 200 and height 160 per resulting panel; for multiples use e.g.
   `scanpng curves.png 1000 1200`. Morse-fit samples appear in PNG only.
 
+In the panel these controls, the energy unit, Fit Morse, Counterpoise single
+points and Export are under **Options ▸** (closed by default, remembered; the
+IRC Path panel folds Energy unit and Export the same way, #1232). The commands
+above work whether it is open or closed. For any panel with this fold (`PANEL` =
+`Relaxed Scan`, `IRC Path` or `Diffraction`):
+
+- `paneoptions open|close|state PANEL` opens, closes or only reports; it prints
+  `open=0|1` and the value of each control inside. Open and close are remembered.
+- `paneoptions layout W H PANEL` lays the panel out at that size and prints the
+  controls shown and `cut=[...]`, those cut off. Test:
+  `tests/apps/scan_options_fold_test.py`.
+
 `scanmorse on|off [window]` still fits only the active scan. Structure clicks,
 table and playback refer to the active calculation. Test:
 `tests/apps/scan_compare_test.py`, with isolated stored fixtures copied from
 an existing scan example. Put `background 1 1 1` before screenshots.
+
+### Which scan/IRC point a panel's data belongs to (#1231)
+
+On a relaxed scan or an IRC, a panel with the data of one structure (charges,
+moments, Energies, S**2, vibrations, thermochemistry, UV/Vis, NMR/EPR, density
+of states) starts with a line such as `Point 5 of 5 (last point); not stored
+for the other points. Selected: point 2 of 5.` Energies adds the selected
+point's total energy. ORCA IRC data is the transition state's; other codes
+leave that of the end computed last (no number when both ends have the same
+energy). Orbital panels follow the selection where orbitals are stored per
+point. A hollow diamond on the curve marks the point of the one-point data.
+Builder script: `pointnotes` logs `pointnote <panel> = <line>` for each open
+panel and `pathmarks selected=<i> properties=<i>` (0-based plot points, -1
+none). Never pair such a panel's value with another point's energy or
+structure. Test: `tests/apps/path_point_notes_test.py`.
 
 ### Playback Repeat (#1229)
 
@@ -709,8 +745,14 @@ separator).  A connected root offers `Disconnect;Remove from list;-;` and
 then its folder's items (#1221).  `ECCE_SSH_TIMING=1` writes
 `ecce-ssh-timing <ms> [tid] <step>` lines to stderr for each ssh process and
 each step of a login, to find where a slow connection waits (#1220).
-SSH folders marked to connect at start log in on a worker thread after the
-window is up (#1272): `server roots` lists them as `NAME (SSH)
+Lines from the start scripts, the gateway and the Organizer (`ecce: starts`,
+`ecce-organizer: broker start done`, `gateway: broker connected`,
+`organizer: window shown`, ...) show the start itself; all count
+milliseconds from the start of `ecce`, which passes its clock on in
+`ECCE_SSH_TIMING_START` (microseconds since 1970, set by the scripts, not by
+you). On Windows each program counts from its own first line (#1300).
+SSH folders marked to connect at start log in on a worker thread as soon as the
+window is shown, before the login dialogs of added ECCE servers (#1272, #1300): `server roots` lists them as `NAME (SSH)
 (connecting...)` until the login returns (their context menu shows a greyed
 `Connecting...`), folders on one host share one login, and a refused or
 cancelled login is not asked again for the host's next folder.  Connect from
@@ -883,7 +925,7 @@ time) and **Always open in a window** (also sets that tool's row to Window);
 the tool's **Window > Move to Tabs** puts it back. With
 `ECCE_ONE_PROCESS=0` every tool opens in a window whatever the setting. Test
 hooks: `tabs` (tabs, `*` = active, tools in windows, the menu bar's menus;
-`tabs dots` also appends each tab's painted dot colour as `dots=0:#3060B0 ...`),
+`tabs dots` also appends what each tab draws as `dots=0:role:#3060B0 1:state:running ...`, after looking the states up; `tabs drawn` gives it as last painted), `statenotice URL STATE` (sends the notice a job's state change sends),
 `launcher machine|pick NAME|launch|get WHAT` (the Launcher script's commands on the active Launcher tab; `get machines` lists the machine choice), `builderinfo` (the active Builder or Viewer tab: `atoms=N inscene=0|1 lattice=0|1 title=...`, the atoms its scene draws and whether the structure has a cell; `not a Builder tab` otherwise), `tab N` (selects tab N by code), `tabclick N` (presses tab N's caption with mouse events, as a click does; answers `selected=<i>`; during a launch the tab bar and the other tabs stay usable, only the launching tab is blocked, and its Close is refused until the launch ends), `towindow N`, `totabs <title part>`, `mainwindow` (the main window: `host=MainFrame organizer=hidden ... iconized=0|1 xid=0x...` (its X window), or `host=none`
 when the Organizer is its own window), `menu exit|about|preferences|minimize|<id>` and `hostclose` (a menu command, or the window
 manager's close, on the main window; queued, answer the questions with `answer`; Quit, Preferences and About always reach the Organizer, also from a tool tab; a logged error never opens a modal box: a tool tab's goes to its log panel, others to a non-modal box on the main window, and with `ECCE_TEST_ORGANIZER` every log message is also on stderr), `windowmenu [N]` (the **Window** menu every bar has while hosted, `0:Organizer* 1:Viewer`; N chooses that entry and switches the tab; the main window's title then reads "ECCE Organizer <ver> - <tab>"; on macOS this menu has its own Minimize (Cmd-M; hook `menu minimize`) but no Zoom item or window list, since wx's automatic Window menu is off in one-program mode; `ECCE_DEBUG_MENUS=1` logs every menu-bar swap on stderr), `tabtips` (each tab's tooltip, `0:|1:(HOME)/proj/calc – Viewer|`; the Organizer's is empty; tab labels are the tool's name only), `nexttab` / `prevtab` (Window > Next Tab / Previous Tab, wrapping; answers the selected index), `tabkey next|prev|pgdn|pgup` (Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PgDn, Ctrl+PgUp as the key hook gets them; answers the selected index; steps less than 400 ms after the previous one only move a pending target, selected 150 ms after the last, #1267), `tabsteps N` (N Next Tab steps in a row; answers `selected=<i> selects=<tabs drawn>`), `windowitems` (every Window menu item in order: `Next Tab[Ctrl+PgDn]|Previous Tab[Ctrl+PgUp]|-|` on Linux (Ctrl+Tab on Windows, Cmd+Shift+] on macOS) then `Organizer|Viewer – (HOME)/proj/calc*|`, `-` a separator, `*` the active tab; starting a Builder, Viewer, Calculation Editor or Launcher for a calculation that already has that tool's tab selects that tab instead of opening another), `orgwindow prefs|find|props URL` then `orgwindowinfo` (the Organizer's modeless windows sit on the main window: `transient=host inside=1 mapped=1`), `layout show|normal|small|wide|windowed|KEY=tab|window`
@@ -1163,6 +1205,11 @@ complex energies; where one differs from SCANENERGY by more than 0.1 kJ/mol, or
 the job failed, the panel shows a warning and `scan cpcolumn` prints it as
 `note ...`. Test: `tests/launch/counterpoise_nacl_scan_test.py`.
 
+ECCE-QM limits (#504): `ES.Theory.ECCEQM.MaxIterations` (SCF iterations, 150; deck
+`maxiter`), `ES.Runtype.ECCEQM.MaxSteps` (geometry steps of Geometry, GeoVib and Opt-TS,
+per scan point, 100; deck `maxsteps`) and `ES.Runtype.IRC.MaximumStepsValue` (points
+per direction, 20). In a CalcEd script: `details theory` (or `runtype`), then `guiw KEY N`.
+
 ECCE-QM scans and IRCs store the orbitals of every point (PTORB/PTMO, about
 17 MB for an IRC of 20 atoms). For a lean output set `ES.Runtype.PointOrbitals`
 to 0 (checkbox "Store orbitals at every point", Geometry and IRC run types):
@@ -1221,6 +1268,18 @@ scale from the outermost level, two signs blue/orange for an orbital, viridis
 for a density, with a colour bar in the key. Scene hook `dmfill on|off` sets it
 (`dmstate` prints `fill 0|1`); `dmpng` and **Export .png...** draw the picture
 as the panel shows it (test: `tests/apps/densitymap_fill_test.py`).
+With **One orbital** chosen, **Show each orbital in 3-D** (under **Options**,
+default on, remembered in `wxbuilder.ini`) also draws the map's orbital as a
+surface through the MOs panel, which may be closed, and selects its row (#1217).
+Scene hooks: `dmshow 0|1|2` (total density, one orbital, the degenerate sum),
+`dmstep N...` (MO numbers stepped to without a pause), `dmspin alpha|beta`,
+`dm3d on|off` (the tick), `dmpoint` (the panels rebuilt as for another scan or
+IRC point; the selected orbital is kept); then `mowait done` and `mosurf <name>` as for the MOs
+panel. `dmstate` prints `draw3d 0|1`, `mo N alpha|beta`, `maps N` (maps
+computed so far) and `why3d` (why the last step drew nothing in 3-D: a panel is
+playing, or the MOs panel is set to a surface or to localised orbitals; those
+are left alone). A step never opens a dialog. `densitymap` sets the map only. Above 20 atoms a step gives a
+coarse map until `dmrefine` or a short rest. Test: `tests/apps/densitymap_3d_test.py`.
 A molecule more than twice as long as wide fills the panel: its long axis runs
 along the panel's longer side, the key goes under the map in an upright panel,
 and atom names that would collide are left out (#1433). `densitymap_shot CALC
@@ -1669,7 +1728,8 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
   `Update required` if a slow structure has unapplied edits. `xrd update`
   explicitly starts those edits; then use `xrd wait`.
 - `xrd state` reports view, generation, completed generation, running, dirty,
-  manual, docked, source, wavelength and pointer-repeat override.
+  manual, docked, source, wavelength, pointer-repeat override and whether
+  Options is open.
 - `xrd set KEY VALUE` changes a real control (additional values simulate a
   typing burst through the same text events). Text keys: wavelength, min, max,
   step, width, B, distance, film, length, misalignment, repeat, gamma, layer,
@@ -1681,7 +1741,10 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
   pattern is missing or out of date. Choosing a view (`xrd set view N`)
   always calculates at once, also for a slow structure.
 - `xrd canvas-shot FILE` saves the shown pattern canvas as on screen.
-  `xrd options`, `xrd close-options`, `xrd defaults` operate Options.
+  `xrd options` and `xrd close-options` open and close the **Options ▸** fold
+  under the pattern (closed by default, remembered, #1223); `xrd defaults`
+  restores the view's defaults. `paneoptions ... Diffraction` reports the
+  settings and what is cut off, as for the Relaxed Scan panel.
 - `xrd hover TWO_THETA` / `xrd click TWO_THETA` send pointer events to the
   powder or Debye plot. For layer/frame use `xrd hover H K L` or
   `xrd click H K L`; they move the pointer to that reflection's position.
@@ -1690,7 +1753,7 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
   the pinned state and selected hkl.
 - `xrd export OUT.png OUT.csv` exports the current result; use `xrd wait` first.
   `xrd size W H` sizes the Builder for captures, `xrd screen OUT.png` captures
-  the display and `xrd options-shot OUT.png` captures Options.
+  the display and `xrd options-shot OUT.png` captures the open Options.
 
 The fibre repeat field is labelled **Layer-line repeat for the pointer (Å),
 0 = from the model**. It changes pointer/tooltip layer numbers only. Nonzero
@@ -1809,6 +1872,9 @@ passdialog without showing it (`cancel` cancels), `ECCE_TEST_AUTH_LOG=FILE`
 then appends `Type<TAB>host<TAB>user<TAB>note=<text>` per dialog;
 `tests/apps/fakessh/ssh` with `FAKE_SSH_PASSWORD` plays a password-only
 host (`FAKE_SSH_MASTERS`, `FAKE_SSH_AUTH_LOG`: every prompt and answer).
+Under `ECCE_TEST_ORGANIZER` each file copied to or from an SSH folder is
+logged as `SftpEDSI-copy: get|put <path>`; `server rtt` counts scripts only
+(`tests/apps/ssh_folder_table_test.py`, #1299).
 
 A machine with **Use a single ssh connection** (`singleConnect: true`) or a
 front end, on the built-in ssh client: ECCE logs in once and `eccesshmaster`
@@ -2112,6 +2178,13 @@ An MD study (GROMACS, NWChem MD) is a project-like folder whose tasks
 (Prepare, Optimize, Equilibrate, Dynamics, ...) are calculations. `linkbase.xml`
 in the study holds the chain: a task takes its starting structure from the one
 before it, so it can only be launched after that one has completed.
+
+A GROMACS study task keeps the attached starting structure (under `Inputs/`)
+and the run's result (under `Outputs/`) side by side. The MD editor's Inputs
+page names both, **Starting structure** and, after a run, **Final structure**;
+its hook `inputs` (`ECCE_TEST_MDED`) prints `structure: conf.gro; final
+structure: ...`. A later task starts from the result, a rerun of the same task
+from the attached file.
 
 A GROMACS calculation from the user's own files is its own type,
 `gromacs_md_run` (content type `ecceMdRun`, no MD editor; `launchjob apptype
@@ -2737,7 +2810,7 @@ launcher, without command wrappers for these tools.
 | `ecce-fragorb` | Fragment-orbital analysis (`analyse <complex> <fragment>...`) and PDOS/OPDOS (`dos`) from results.h5 files of a complex and its fragment calculations at one geometry; `--json`, `--help` has the syntax |
 | `ecce-npa` | Natural population analysis (Reed–Weinstock–Weinhold NPA) computed by ECCE from a calculation's results.h5 (`ecce-npa <calc URL\|folder\|results.h5> [--json]`): natural charges, core/valence/Rydberg populations, spin populations (open shell), natural electron configuration; agrees with NBO 7's NPA within 0.005 e; refuses semiempirical, periodic and Cartesian-d/f calculations with a one-line reason; the Viewer's Properties list has the same charges as **Natural (NPA) Charges, computed by ECCE** (property key `NPAECCE`, computed on first selection and stored in results.h5 as `charges/npa_ecce`), beside the code's own NBO row **Natural (NPA) Charges** (key `NPA`). results.h5 now records ECP cores (`ecp` group: atom, name, ncore; `nucleus/charge`) from the stored basis or the ORCA/Gaussian output; an ORCA basis named only on the route card now also gets a results.h5 (the generated deck carries `PrintBasis`, and the basis is read from the printed block; ORCA runs made before this have no block and get no file) |
 | `ecce-morse` | Morse fit of a stored bond-length scan: De, a, re, ω_e, ω_e x_e, D0 (`ecce-morse <calc> [--window KJ_PER_MOL] [--atoms I,J] [--masses M1,M2] [--json]`) |
-| `ecce-gmxanalysis` | GROMACS analysis of a stored GROMACS calculation, as text, CSV or JSON: `<calc> groups`, `rdf`, `energy`, `rms`, `gyrate`, `density`, `hbond`; selections like `"residue:SOL & element:O"`; needs `gmx` |
+| `ecce-gmxanalysis` | GROMACS analysis of a stored GROMACS calculation, as text, CSV or JSON: `<calc> groups`, `rdf`, `energy`, `rms`, `rmsf`, `gyrate`, `density`, `hbond`; selections like `"residue:SOL & element:O"`; needs `gmx`. `rmsf --group SEL [--fit SEL] [--per atom\|residue] [--begin PS] [--end PS]` (#822): fluctuation in nm about the average structure after a mass-weighted fit on the starting structure, molecules made whole and followed across the box; per residue the mass-weighted root mean square of its atoms; `--csv` names every atom or residue, `--json` adds `atoms` (`total`, `numbers`, `values`). `hbond --ref SEL [--sel SEL] [--distance NM] [--angle DEG] [--pairs N] [--donors "N O"] [--acceptors "N O"] [--begin PS] [--end PS]` (#822): hydrogen bonds within one group or between two (defaults 0.35 nm, 30°, 100 rows): `series` the number per frame, `table` (`columns`, `rows` by falling occupancy, `total` pairs) with occupancy in %, mean distance and angle and the atom numbers, `correlation` C(t), `lifetime` (`state` value\|shorter\|longer\|none, `value` in ps: C(t) = 1/e, intermittent definition, so a bond broken and formed again counts as present); `--csv` puts the three side by side. `rmsf` and `hbond` also need ECCE's `mdanalysis` (`ECCE_MDANALYSIS`, `$ECCE_HOME/bin`, or beside the command). In the MD Analysis panel: **RMSF per atom or residue**, with **Colour atoms by RMSF** for the structure, and **Hydrogen bonds** with the table; script fields `gmxa set distance\|angle`, `gmxa set plot correlation`, and `gmxa dump` writes the table as `#table` lines |
 | `ecce-mocomp` | Atomic-orbital composition of one molecular orbital (`CALC --mo N\|homo\|lumo [--beta] [--method mulliken\|c2] [--min PCT] [--by ao,shell,type,atom] [--tsv]`), `--list` the orbitals, `--spin` Mulliken spin populations |
 | `ecce-density-field` | ELF, LOL, reduced density gradient, sign(λ2)ρ or density from a calculation's stored orbitals as a cube file (`CALC --field F [--spacing A] [--margin A] [--threads N] -o out.cube`), or all fields at points (`CALC --at X,Y,Z`); local data |
 | `ecce-pdbqt` | Prepare AutoDock PDBQT files for docking: (a ligand gets missing polar hydrogens atom by atom, also when it already has nonpolar ones, #1360) `--frag FILE --atoms LIST --as ligand\|receptor -o OUT`, `--ligand FILE.sdf`, `--receptor FILE.pdb [--keep-residue A,B]` (the protein is always kept; the named HETATM residues, waters too if named, are added to it, #1363), `--info FILE`. A ligand's formal charges are the input file's (SDF charge column / `M  CHG`) when it states any, otherwise derived from bond orders and valence (a `--frag` ligand always takes this route); if they cannot be derived the atoms stay neutral. One plain line `ecce-pdbqt: formal charges: ...` says which route was taken: on stdout with `-o`, on stderr otherwise (#1313) |

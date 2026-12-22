@@ -18,6 +18,7 @@ Run it on a desktop session (the Builder needs one):
 
     python ecceqm_win.py <install tree> <state dir>
 """
+import glob
 import json
 import os
 import re
@@ -63,6 +64,9 @@ env.update({
     "HOST": os.environ.get("COMPUTERNAME", "localhost"),
     "ECCE_TMPDIR": state + "/tmp", "ECCE_LOCAL_DATA": state + "/localdata",
     "ECCE_NO_DATASERVER": "1", "ECCE_SESSION_LIVENESS": "lease",
+    # Keeps the job store's logs: eccejobmaster removes them when the store
+    # ends well, also when the calculation did not get its final state.
+    "ECCE_JOB_LOGMODE": "yes",
     "ECCE_SESSION_ID": os.urandom(8).hex(),
     "PATH": os.pathsep.join([BIN, tree + "/scripts", PARSERS, tree + "/usr/bin",
                              tree + "/python", sysdir + r"\System32", sysdir]),
@@ -78,6 +82,60 @@ def run(argv, **kw):
 
 def drv(*a, timeout=300):
     return run([BIN + "/launchjob.exe", "-pipe", os.devnull] + list(a), cwd=BIN, timeout=timeout)
+
+
+def tail(path, lines):
+    say("  --- %s" % path)
+    try:
+        with open(path, "rb") as h:
+            text = h.read().decode("utf-8", "replace").splitlines()
+    except OSError as exc:
+        say("  %s" % exc)
+        return
+    for l in text[-lines:]:
+        say("  | " + l[:300])
+
+
+def listing(path):
+    say("  --- files under %s" % path)
+    for d, _sub, names in os.walk(path):
+        for n in sorted(names):
+            f = os.path.join(d, n)
+            try:
+                st = os.stat(f)
+                say("  %s %9d %s" % (time.strftime("%H:%M:%S", time.localtime(st.st_mtime)), st.st_size, f))
+            except OSError as exc:
+                say("  %s" % exc)
+
+
+def evidence(url, name):
+    """What a job that never ended left behind (#1479): which of the program,
+    the monitor, the job store and the stored state stopped, and when."""
+    say("=== the job did not end, %s" % time.strftime("%H:%M:%S"))
+    calc = url[len("file://"):].rstrip("/")
+    listing(calc)
+    tail(calc + "/.ecce-meta", 60)
+    for cache in glob.glob(state + "/tmp/*/jobs/*" + name + "__*"):
+        listing(cache)
+        for f in sorted(glob.glob(cache + "/eccejob*.log*")):
+            tail(f, 60)
+    listing(state + "/jobs")
+    for f in sorted(set(glob.glob(state + "/jobs/**/*" + name + "*/**/eccejobmonitor.log.*", recursive=True))):
+        tail(f, 80)
+    for f in sorted(set(glob.glob(state + "/jobs/**/*" + name + "*/**/*.qmout", recursive=True))):
+        tail(f, 30)
+    say("  --- processes")
+    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -match "
+          "'^(ecce.*|launchjob|python3?|sh|bash|ps|setsid)\\.exe$' } | ForEach-Object { '{0} parent {1} {2:HH:mm:ss} {3}' -f "
+          "$_.ProcessId, $_.ParentProcessId, $_.CreationDate, $_.CommandLine }")
+    try:
+        r = subprocess.run([sysdir + r"\System32\WindowsPowerShell\v1.0\powershell.exe",
+                            "-NoProfile", "-Command", ps], timeout=60,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        for l in r.stdout.decode("utf-8", "replace").splitlines():
+            say("  " + l[:300])
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        say("  %s" % exc)
 
 
 # --- the calculation's files (as tests/launch/ecceqm_test.py) -----------------
@@ -134,7 +192,11 @@ def writeCalcFiles(work, name, mol, mult):
 
 def generateDeck(work, name):
     with open(os.path.join(work, name + ".gbs")) as gbs:
-        r = subprocess.run([tree + "/python/python.exe", PARSERS + "/std2ECCEQM"], stdin=gbs, env=env,
+        # The tree's interpreter, else the one on PATH, as TGBSConfig.C picks it.
+        python = tree + "/python/python.exe"
+        if not os.path.exists(python):
+            python = "python.exe"
+        r = subprocess.run([python, PARSERS + "/std2ECCEQM"], stdin=gbs, env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     text = r.stdout.decode("utf-8", "replace")
     with open(os.path.join(work, name + ".basis"), "w", newline="\n") as h:
@@ -248,6 +310,7 @@ def main():
                 time.sleep(2)
             if not check(st == "completed", "the run completed (%s)" % st):
                 say(drv("reason", url)[1])
+                evidence(url, name)
                 continue
             time.sleep(2)
             props = drv("props", url)[1].split()

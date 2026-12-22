@@ -78,7 +78,9 @@ def switchedOff(value):
 
 
 # Deck keywords the output does not echo -> editor setting.
-DECK = {b'irc_max_points': (b'ES.Runtype.IRC.MaximumStepsValue', count),
+DECK = {b'maxiter': (b'ES.Theory.ECCEQM.MaxIterations', count),
+        b'maxsteps': (b'ES.Runtype.ECCEQM.MaxSteps', count),
+        b'irc_max_points': (b'ES.Runtype.IRC.MaximumStepsValue', count),
         b'irc_step': (b'ES.Runtype.IRC.StepSize', number),
         b'irc_direction': (b'ES.Runtype.IRC.Direction', direction),
         b'irc_hessian_every': (b'ES.Runtype.IRC.HessianEvery', count),

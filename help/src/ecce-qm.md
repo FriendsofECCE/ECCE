@@ -55,6 +55,13 @@ in a warning before launch, and its input cannot be written.
 | Transition State (Opt-TS) | searches for a first-order saddle point from one starting structure (eigenvector following on an exact starting Hessian), then computes the frequencies there: a transition state has exactly one imaginary frequency |
 | IRC | follows the reaction path down from a transition state in both directions; **Properties > IRC Path** plots the energy against the reaction coordinate, and a click on a point shows its structure |
 
+If the SCF stops before it has converged, raise **Max. SCF iterations** in
+**Theory Details** (150 unless you change it). If a geometry optimisation or a
+transition-state search runs out of steps, raise **Max. geometry steps** in
+**Runtype Details** (100; in a relaxed scan the limit holds for each point), or
+start a new calculation from the last geometry. For an IRC, **Max points per
+direction** sets the length of the path (20).
+
 The **Runtype Details** of a Transition State (Opt-TS) search have three
 settings for a hard start, such as a point from a relaxed scan:
 
@@ -99,7 +106,9 @@ selected they show the last computed point. ORCA prints the orbitals of an
 IRC once, at the TS: with the TS point selected in the **IRC Path** panel
 the orbital panels show them, and for every other point a note says that ORCA
 gives no orbitals there. For the other codes these panels always show the
-last computed point.
+last computed point. Charges, dipole moment and the other results of one
+structure name their point in the first line of the panel; see
+[Which point the other panels describe](constraints-and-dummy-atoms.md#which-point-the-other-panels-describe).
 Tick **Show MO while playing** under the IRC playback buttons (off by
 default) to watch an orbital change along the path: select an orbital in the
 **MOs** panel, then play or step. On every new point the panel shows the

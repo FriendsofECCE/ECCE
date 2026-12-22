@@ -6,8 +6,9 @@
 Paints the real MoDiagramCanvas (tests/look/modiagramheads.C) at several
 widths, three times each with one heading blanked, and takes each heading's
 box from the pixels that change.  Fails if two boxes meet, or a box leaves
-the picture.  wxGTK needs a display even for a bitmap DC: without $DISPLAY
-it runs under xvfb-run, and SKIPs (77) when that is missing too.
+the picture.  wxGTK needs a display even for a bitmap DC: it gets an Xvfb of
+its own, never $DISPLAY, which may be set with no server behind it or be
+somebody's desktop.  SKIPs (77) without Xvfb, a compiler, wx or Pillow.
 """
 import argparse
 import os
@@ -16,10 +17,16 @@ import subprocess
 import sys
 import tempfile
 
-from PIL import Image, ImageChops
+try:
+    from PIL import Image, ImageChops
+except ImportError:
+    print("SKIP: Pillow is not installed (apt install python3-pil)")
+    sys.exit(77)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "tests", "apps"))
+import xdisplay  # noqa: E402
 LIBS = ["eccewxgui", "eccewxplotctrl", "eccewxthings", "eccewxgui",
         "eccecomm", "eccercmd", "eccedsi", "eccedav", "eccecipc",
         "eccefaces", "eccexml", "eccetdat", "eccedock", "ecceutil"]
@@ -45,6 +52,10 @@ def main():
                     help="where MoDiagramCanvas.H is read from (an old copy "
                     "shows the overlap this test is about)")
     o = ap.parse_args()
+    for tool in ("g++", "wx-config", "pkg-config"):
+        if not shutil.which(tool):
+            print("SKIP: %s not found" % tool)
+            return 77
     work = tempfile.mkdtemp(prefix="heads")
     cxx = out(["wx-config", "--cxxflags"]).stdout.split()
     libs = out(["wx-config", "--libs", "core,base,adv,html,aui,gl"]).stdout.split()
@@ -61,19 +72,23 @@ def main():
     if b.returncode:
         print(b.stderr[-3000:])
         return 1
-    env = dict(os.environ, HOME=work, ECCE_HOME=ROOT, ECCE_REALUSERHOME=work)
-    wrap = []
-    if not os.environ.get("DISPLAY"):
-        if not shutil.which("xvfb-run"):
-            print("SKIP: no DISPLAY and no xvfb-run")
-            return 77
-        wrap = ["xvfb-run", "-a"]
+    try:
+        with xdisplay.Display() as display:
+            env = display.env(dict(os.environ, HOME=work, ECCE_HOME=ROOT,
+                                   ECCE_REALUSERHOME=work))
+            return check(o, work, binary, env)
+    except xdisplay.DisplayUnavailable as e:
+        print("SKIP: no test display: %s" % e)
+        return 77
+
+
+def check(o, work, binary, env):
     status = 0
     L, C, R = o.left, "Molecular orbitals", o.right
 
     def paint(name, width, l, c, r):
         path = os.path.join(work, "%s-%d.png" % (name, width))
-        res = out(wrap + [binary, path, str(width), l, c, r], env=env, timeout=60)
+        res = out([binary, path, str(width), l, c, r], env=env, timeout=60)
         if res.returncode:
             print(res.stderr[-500:])
             sys.exit(1)
@@ -110,7 +125,7 @@ def main():
     if o.outdir and os.path.exists(os.path.join(o.outdir, "heads-600.png")):
         for width in (330, 600):
             path = os.path.join(o.outdir, "clicked-%d.png" % width)
-            res = out(wrap + [binary, path, str(width), L, C, R, "click"], env=env,
+            res = out([binary, path, str(width), L, C, R, "click"], env=env,
                       timeout=60)
             if res.returncode:
                 print(res.stderr[-500:])

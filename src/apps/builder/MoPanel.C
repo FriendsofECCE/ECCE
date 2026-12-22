@@ -1,4 +1,8 @@
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
+#include <thread>
    using std::fill;
    using std::reverse;
 #include <cmath>
@@ -29,6 +33,8 @@
 #include "viz/SGFragment.H"
 #include <wx/dcclient.h>
 #include <wx/checkbox.h>
+#include <wx/gauge.h>
+#include "tdat/DensityPlane.H"
 #include "tdat/PropTable.H"
 #include "tdat/PropVector.H"
 #include "tdat/PropVecString.H"
@@ -208,6 +214,63 @@ wxFORCE_LINK_THIS_MODULE(MoPanel)
 IMPLEMENT_DYNAMIC_CLASS(MoPanel, VizPropertyPanel)
 
 
+//  Everything the threads read or write is in here, so the calculation, the
+//  scene and the panel may go away while they run.
+struct MoPanel::DrawJob
+{
+   std::shared_ptr<const DensityPlane::Evaluator> ev;
+   string key;
+   int mo = 0;
+   bool beta = false;
+   int round = 0;
+   int dim[3];
+   double box[6];
+   std::shared_ptr<std::vector<float> > field;
+   std::atomic<int> next{0}, done{0};
+   std::atomic<bool> stop{false};
+   std::vector<std::thread> pool;
+
+   ~DrawJob()
+   {
+      stop = true;
+      for (std::thread& t : pool) t.join();
+   }
+
+   void start()
+   {
+      field = std::make_shared<std::vector<float> >(
+            (size_t)dim[0] * dim[1] * dim[2]);
+      unsigned threads = std::thread::hardware_concurrency();
+      if (const char *env = getenv("ECCE_FIELD_THREADS"))
+         if (atoi(env) > 0) threads = atoi(env);
+      threads = std::max(1u, std::min(threads, (unsigned)dim[2]));
+      const char *slow = getenv("ECCE_TEST_MO_PLANE_MS");
+      const int planeMs = slow ? atoi(slow) : 0;
+      for (unsigned t = 0; t < threads; t++)
+         pool.emplace_back([this, planeMs] { work(planeMs); });
+   }
+
+   void work(int planeMs)
+   {
+      //  The same points as ComputeMoCmd's grid.
+      float d[3];
+      for (int k = 0; k < 3; k++)
+         d[k] = (box[2*k+1] - box[2*k]) / (dim[k] - 1);
+      for (int k; (k = next.fetch_add(1)) < dim[2]; done.fetch_add(1)) {
+         size_t idx = (size_t)k * dim[0] * dim[1];
+         for (int j = 0; j < dim[1]; j++) {
+            if (stop.load()) return;
+            for (int i = 0; i < dim[0]; i++, idx++)
+               (*field)[idx] = (float)ev->orbital(mo, beta,
+                     box[0] + i*d[0], box[2] + j*d[1], box[4] + k*d[2]);
+         }
+         for (int ms = 0; ms < planeMs && !stop.load(); ms += 5)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+   }
+};
+
+
 MoPanel::MoPanel()
   : MoGUI(),
     TearableContentProvider(),
@@ -257,6 +320,8 @@ MoPanel::MoPanel(IPropCalculation *calculation,
 
 MoPanel::~MoPanel()
 {
+   p_drawTimer.Stop();
+   p_job.reset();
    delete p_aoBasis;
 }
 
@@ -285,6 +350,32 @@ bool MoPanel::Create(IPropCalculation *calculation,
    //  scroll is also retried when the panel is idle.
    Bind(wxEVT_IDLE, &MoPanel::onIdle, this);
    wxSizer *sizer = p_mogrid->GetContainingSizer();
+
+   //  A click on the cell that already has the cursor sends no select event.
+   p_mogrid->Bind(wxEVT_GRID_CELL_LEFT_CLICK, [this](wxGridEvent& e) {
+      e.Skip();
+      if (e.GetRow() == p_mogrid->GetGridCursorRow() &&
+          e.GetCol() == p_mogrid->GetGridCursorCol())
+         rowPicked(e.GetRow());
+   });
+
+   //  In the Compute button's place, its room kept so that the table does
+   //  not move under the mouse when the bar appears.
+   wxWindow *compute = FindWindow(ID_BUTTON_MO_COMPUTE);
+   p_drawGauge = new wxGauge(this, wxID_ANY, 100, wxDefaultPosition,
+                             wxSize(80, -1));
+   p_drawGauge->SetToolTip(_("Computing the selected orbital.  Choose "
+         "another one, or untick Show surface, to leave it."));
+   compute->GetContainingSizer()->Add(p_drawGauge, 0,
+         wxALIGN_CENTER_VERTICAL|wxALL|wxRESERVE_SPACE_EVEN_IF_HIDDEN, 5);
+   p_drawGauge->Hide();
+   p_drawTimer.SetOwner(this);
+   Bind(wxEVT_TIMER, &MoPanel::onDrawTimer, this, p_drawTimer.GetId());
+
+   FindWindow(ID_TEXTCTRL_MO_CUTOFF)->Bind(wxEVT_TEXT_ENTER,
+      [this](wxCommandEvent&) {
+         if (!p_drawnType.empty() && !p_surfaceMode) requestDraw(true);
+      });
 
    // Create our two plots
    XYPlotCanvas* plot[] = {p_plotReg, p_plotSym};
@@ -489,6 +580,10 @@ void MoPanel::initialize(bool cleargrids)
 {
    SGContainer& sg = getFW().getSceneGraph();
 
+   cancelDraw();
+   p_evaluator.reset();
+   p_shownOrbital.clear();
+
    // Delete any existing 3D gridded field.
    // Only delete it if this is a new experiment.  Otherwise, we
    // probably got a property update and don't want to delete the
@@ -566,6 +661,14 @@ void MoPanel::populateTypeChoice()
 /** The table, plots, composition and coefficient controls are for orbitals only. */
 void MoPanel::showOrbitalControls()
 {
+   //  An orbital is drawn when it is chosen; only the surfaces wait for
+   //  Compute.
+   FindWindow(ID_BUTTON_MO_COMPUTE)->Show(p_surfaceMode);
+   if (wxSizerItem *room = GetSizer()->GetItem(p_drawGauge, true)) {
+      const int flag = room->GetFlag();
+      room->SetFlag(p_surfaceMode ? flag & ~wxRESERVE_SPACE_EVEN_IF_HIDDEN
+                                  : flag | wxRESERVE_SPACE_EVEN_IF_HIDDEN);
+   }
    if (wxWindow *cut = FindWindow(ID_TEXTCTRL_MO_CUTOFF))
       cut->GetParent()->Show(!p_surfaceMode);
    if (p_compBox != 0)
@@ -578,6 +681,8 @@ void MoPanel::setSurfaceMode(bool on)
 {
    if (on == p_surfaceMode) return;
    ensureInitialized();
+   p_fromStep = false;
+   cancelDraw();
    p_surfaceMode = on;
    //  A surface from the other mode would sit under the wrong controls.
    dropDrawnSurface();
@@ -860,7 +965,15 @@ bool MoPanel::rebuildTable()
                                p_mogrid->GetMinSize().y));
 
    // Select the alpha HOMO by default.
-   selectMo(idxHOMO);
+   int chosen = idxHOMO;
+   if (p_keepRow && !loc && p_keepMo > 0) {
+      const int first = p_keepBeta ? alphaRows : 0;
+      const int count = !p_keepBeta ? alphaRows
+                        : orbEnergyBeta ? orbEnergyBeta->rows() : 0;
+      //  Rows run from the highest orbital down; see fillTable().
+      if (p_keepMo <= count) chosen = first + count - p_keepMo;
+   }
+   selectMo(chosen);
    //  Ask the pane for the height the table needs; see reflow().
    reflow();
    return true;
@@ -1193,6 +1306,23 @@ bool MoPanel::selectRowForMo(int number)
 }
 
 
+bool MoPanel::clickMo(int number)
+{
+   ensureInitialized();
+   const int offset = p_mogrid->GetColLabelValue(0) == "Type" ? 1 : 0;
+   for (int row = 0; row < p_mogrid->GetNumberRows(); row++) {
+      long n = 0;
+      if (offset == 1 && p_mogrid->GetCellValue(row, 0) != "alpha") continue;
+      if (!p_mogrid->GetCellValue(row, offset).ToLong(&n) || n != number)
+         continue;
+      p_mogrid->SetFocus();      // as a click gives it
+      p_mogrid->SetGridCursor(row, offset);
+      return true;
+   }
+   return false;
+}
+
+
 //  The Density Map panel follows the orbital chosen here (#215).
 void MoPanel::tellDensityMap()
 {
@@ -1212,6 +1342,7 @@ void MoPanel::tellDensityMap()
 void MoPanel::selectMo(int index)
 {
    p_selectedRow = index;
+   placeCursor(index);
    p_mogrid->SelectRow(index);
    tellDensityMap();
 
@@ -1552,6 +1683,11 @@ void MoPanel::showCoeffs(bool force)
                shown ? &comp.perFunction : 0);
       } catch (const std::exception& ex) {
          p_coeffsDlg->Hide();
+         if (p_fromStep) {
+            getFW().showMessage(string("The coefficients of this orbital "
+                                       "cannot be shown: ") + ex.what(), false);
+            return;
+         }
          wxMessageBox(wxString::Format("The coefficients of this orbital "
                                        "cannot be shown: %s", ex.what()),
                       "ECCE MO Coefficients", wxOK | wxICON_WARNING, this);
@@ -1567,12 +1703,14 @@ namespace {
 class CompositionProgress
 {
   public:
-    explicit CompositionProgress(wxWindow *parent) : p_parent(parent), p_dlg(0) {}
+    //  quiet: no dialog
+    CompositionProgress(wxWindow *parent, bool quiet)
+      : p_parent(parent), p_dlg(0), p_quiet(quiet) {}
     ~CompositionProgress() { delete p_dlg; }
     void progress(double frac)
     {
       if (p_dlg == 0) {
-        if (p_watch.Time() < 300) return;
+        if (p_quiet || p_watch.Time() < 300) return;
         p_dlg = new ewxProgressDialog(_("MO composition"),
             _("Computing overlap integrals"), 100, p_parent,
             wxPD_AUTO_HIDE|wxPD_APP_MODAL|wxPD_SMOOTH);
@@ -1583,6 +1721,7 @@ class CompositionProgress
   private:
     wxWindow *p_parent;
     ewxProgressDialog *p_dlg;
+    bool p_quiet;
     wxStopWatch p_watch;
 };
 }
@@ -1600,7 +1739,7 @@ bool MoPanel::ensureAoBasis()
    vector<double> coords;
    if (calc == 0 || !MoAoBasis::fragmentGeometry(frag, symbols, coords))
       return false;
-   CompositionProgress progress(wxGetTopLevelParent(this));
+   CompositionProgress progress(wxGetTopLevelParent(this), p_fromStep);
    MoAoBasis *basis = new MoAoBasis();
    if (!basis->buildWithOrbitals(calc, symbols, coords, p_aoRows,
                                  [&](double frac) { progress.progress(frac); })) {
@@ -1756,12 +1895,14 @@ namespace {
 class ComputeProgress : public ProgressMonitor
 {
   public:
-    explicit ComputeProgress(wxWindow *parent) : p_parent(parent), p_dlg(0) {}
+    //  quiet: no dialog
+    ComputeProgress(wxWindow *parent, bool quiet)
+      : p_parent(parent), p_dlg(0), p_quiet(quiet) {}
     ~ComputeProgress() { delete p_dlg; }
     bool isInterrupted(const string& msg, int pct)
     {
       if (p_dlg == 0) {
-        if (p_watch.Time() < 500) return false;
+        if (p_quiet || p_watch.Time() < 500) return false;
         p_dlg = new ewxProgressDialog("ECCE Compute MOs", msg, 100, p_parent,
             wxPD_AUTO_HIDE|wxPD_CAN_ABORT|wxPD_ELAPSED_TIME|wxPD_SMOOTH);
         p_dlg->Show();
@@ -1771,13 +1912,43 @@ class ComputeProgress : public ProgressMonitor
   private:
     wxWindow *p_parent;
     ewxProgressDialog *p_dlg;
+    bool p_quiet;
     wxStopWatch p_watch;
 };
 }
 
 
+//  Points per axis and the box (x0 x1 y0 y1 z0 z1) of the next compute.
+void MoPanel::requestedGrid(int dim[3], double box[6])
+{
+   // Could not do this at create time becaus fragment is not yet set
+   updateGridDlg();
+   bool uniform;
+   float b[6];
+   p_griddlg->getResolution(dim[0], dim[1], dim[2], uniform);
+   if (p_gridPoints > 0) dim[0] = dim[1] = dim[2] = p_gridPoints;
+   p_griddlg->getExtent(b[0], b[1], b[2], b[3], b[4], b[5]);
+   std::copy(b, b + 6, box);
+}
+
+
 void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
 {
+   //  The newest request wins, also over an orbital still being computed.
+   if (!p_fromClick) {
+      cancelDraw();
+      p_fromStep = false;
+   }
+   struct Computing {
+      MoPanel *panel;
+      explicit Computing(MoPanel *p) : panel(p) { panel->p_computing++; }
+      ~Computing()
+      {
+         if (--panel->p_computing == 0 && panel->p_drawPending)
+            panel->CallAfter(&MoPanel::drawSelected);
+      }
+   } computing(this);
+
    WxVizToolFW& fw = getFW();
    IPropCalculation *expt = getCalculation();
    ICalculation *escalc = dynamic_cast<ICalculation*>(expt);
@@ -1801,7 +1972,8 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
    // Take the focus
    setFocus(true);
 
-   ComputeProgress progress(this);
+   ComputeProgress progress(this, p_fromStep);
+   std::unique_ptr<wxBusyCursor> busy(p_fromStep ? new wxBusyCursor : nullptr);
 
    Command *cmd = new ComputeMoCmd("Compute Mo", &sg, expt, &progress);
 
@@ -1815,34 +1987,34 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
    const JCode* cap = escalc->application();
    cmd->getParameter("Code")->setString(cap->name());
 
-   float fromx,tox, fromy, toy, fromz, toz;
-   int resx, resy, resz;
-   bool uniform;
-
    //  A click starts from the default box; the recomputes of the face
    //  check (p_gridRound > 0) keep the growth.
    if (p_gridRound == 0) {
       for (int k = 0; k < 6; k++) p_gridGrow[k] = 0;
    }
 
-   // Could not do this at create time becaus fragment is not yet set
-   updateGridDlg();
-   p_griddlg->getResolution(resx,resy,resz,uniform);
-   if (p_gridPoints > 0) resx = resy = resz = p_gridPoints;
-   p_griddlg->getExtent(fromx,tox,fromy,toy,fromz,toz);
-   cmd->getParameter("resX")->setInteger(resx);
-   cmd->getParameter("resY")->setInteger(resy);
-   cmd->getParameter("resZ")->setInteger(resz);
-   cmd->getParameter("fromX")->setDouble(fromx);
-   cmd->getParameter("toX")->setDouble(tox);
-   cmd->getParameter("fromY")->setDouble(fromy);
-   cmd->getParameter("toY")->setDouble(toy);
-   cmd->getParameter("fromZ")->setDouble(fromz);
-   cmd->getParameter("toZ")->setDouble(toz);
+   int dim[3];
+   double box[6];
+   requestedGrid(dim, box);
+   if (p_finished && p_finished->key == orbitalKey() &&
+       std::equal(dim, dim + 3, p_finished->dim) &&
+       std::equal(box, box + 6, p_finished->box))
+      static_cast<ComputeMoCmd*>(cmd)->setField(p_finished->field);
+   cmd->getParameter("resX")->setInteger(dim[0]);
+   cmd->getParameter("resY")->setInteger(dim[1]);
+   cmd->getParameter("resZ")->setInteger(dim[2]);
+   cmd->getParameter("fromX")->setDouble(box[0]);
+   cmd->getParameter("toX")->setDouble(box[1]);
+   cmd->getParameter("fromY")->setDouble(box[2]);
+   cmd->getParameter("toY")->setDouble(box[3]);
+   cmd->getParameter("fromZ")->setDouble(box[4]);
+   cmd->getParameter("toZ")->setDouble(box[5]);
    fw.execute(cmd);
 
-   //  A cancelled or failed ELF/LOL/NCI compute: nothing new to draw.
+   //  A cancelled or failed compute: nothing new to draw, and what is in
+   //  the scene is not the orbital now selected.
    if (cmd->getParameter("FieldFailed")->getInteger() > 0) {
+      if (p_fromClick) dropDrawnSurface();
       event.Skip();
       return;
    }
@@ -1864,6 +2036,7 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
       reportBasisMismatch(coefWidth,
                           cmd->getParameter("BasisWidth")->getInteger(),
                           cap->name());
+      if (p_fromClick) dropDrawnSurface();
       event.Skip();
       return;
    }
@@ -1992,6 +2165,12 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
             }
             if (grown) {
                p_gridRound++;
+               if (p_fromClick && startBackground(p_gridRound)) {
+                  p_drawnType = fieldtype;
+                  p_shownOrbital.clear();
+                  p_gridRound--;
+                  return;
+               }
                OnButtonMoComputeClick(event);
                p_gridRound--;
                return;
@@ -2006,6 +2185,8 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
       //  The composition describes the selected MO, not a density or ESP
       //  surface.
       const bool moDrawn = fieldtype == "MO" || fieldtype == "Localised MO";
+      p_shownOrbital = moDrawn ? orbitalKey() : string();
+      if (moDrawn) p_drawCount++;
       if (p_compBox != 0 && GetSizer()->IsShown(p_compBox) != moDrawn) {
          GetSizer()->Show(p_compBox, moDrawn);
          reflow();
@@ -2028,6 +2209,12 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
       slicer()->displaySlices(cvsg());
       }
        */
+   } else if (p_fromClick) {
+      //  No dialog in the way of stepping through the table.
+      validField = false;
+      dropDrawnSurface();
+      fw.showMessage("This orbital is zero on the grid: the output does not "
+                     "hold it, or only in shells that cannot be drawn.");
    } else {
       validField = false;
       ewxMessageDialog dlg(this, 
@@ -2066,7 +2253,7 @@ void MoPanel::reportBasisMismatch(int coefWidth, int basisWidth,
    const wxString shortText = wxString::Format(
          "Orbital not drawn: the output has %d basis functions, ECCE's "
          "basis set for this calculation has %d.", coefWidth, basisWidth);
-   if (p_mismatchReported.count(url)) {
+   if (p_fromStep || p_mismatchReported.count(url)) {
       fw.showMessage(shortText.ToStdString(), false);
       return;
    }
@@ -2131,7 +2318,7 @@ void MoPanel::reportBasisFallback(int repairedWidth, int usedWidth)
    fw.showMessage("Orbital drawn with the basis set the output used "
                   "(it differs from ECCE's complete basis set).", false);
    const string url = getCalculation()->getURL().toString();
-   if (!p_fallbackReported.insert(url).second) return;
+   if (p_fromStep || !p_fallbackReported.insert(url).second) return;
    ewxMessageDialog dlg(this, detail + "\n\nThe orbital is drawn, and a "
          "warning stays in the MOs panel.", "ECCE Warning",
          wxOK|wxICON_EXCLAMATION);
@@ -2226,16 +2413,207 @@ void MoPanel::OnGridOkButton(wxCommandEvent& evt)
    config->Write("Grid/z",z);
    config->Write("Grid/uniform",uniform);
    evt.Skip();
+   //  No Compute button to press for an orbital.
+   if (!p_surfaceMode && !p_drawnType.empty()) requestDraw(true);
 }
 
 void MoPanel::OnMoSelection(wxGridEvent& event)
 {
-   p_selectedRow = event.GetRow();
+   event.Skip();
+   if (!p_placingCursor) rowPicked(event.GetRow());
+}
+
+
+void MoPanel::rowPicked(int row)
+{
+   p_selectedRow = row;
+   p_fromStep = false;
    tellDensityMap();
    chooseMoFieldType();
    showComposition();
    showCoeffs(false);
-   event.Skip();
+   requestDraw();
+}
+
+
+//  Keep the grid's cursor on the selected row: the arrow keys start there.
+void MoPanel::placeCursor(int row)
+{
+   if (row < 0 || row >= p_mogrid->GetNumberRows()) return;
+   p_placingCursor = true;
+   p_mogrid->SetGridCursor(row, std::max(0, p_mogrid->GetGridCursorCol()));
+   p_placingCursor = false;
+}
+
+
+string MoPanel::orbitalKey() const
+{
+   if (p_selectedRow < 0 || p_selectedRow >= p_mogrid->GetNumberRows())
+      return string();
+   return selectedFieldKey() + " " + getSelectedType() + " " +
+          std::to_string(getSelectedMo());
+}
+
+
+/**
+ * Draw the selected orbital once the events already waiting are handled, so
+ * that a run of clicks or a held arrow key draws only where it ends.
+ */
+void MoPanel::requestDraw(bool force)
+{
+   p_drawForced = p_drawForced || force;
+   p_drawOnShow = false;
+   if (p_drawPending) return;
+   p_drawPending = true;
+   CallAfter(&MoPanel::drawSelected);
+}
+
+
+void MoPanel::drawSelected()
+{
+   //  In a compute's progress dialog: it asks again when it is through.
+   if (!p_drawPending || p_computing > 0) return;
+   const bool force = p_drawForced;
+   p_drawPending = p_drawForced = false;
+   if (p_surfaceMode || p_mogrid == 0 || p_selectedRow < 0 ||
+       p_selectedRow >= p_mogrid->GetNumberRows())
+      return;
+   //  The arrow keys move the cursor without the row's highlight.
+   if (!p_mogrid->IsInSelection(p_selectedRow, 0))
+      p_mogrid->SelectRow(p_selectedRow);
+   if (!p_isValid) return;
+
+   p_job.reset();
+   showDrawProgress(-1);
+   //  The cached grids do not say which cutoff they were made with, and a
+   //  value typed without Enter counts for the next orbital too.
+   const wxString cutoff =
+      ((wxTextCtrl*)FindWindow(ID_TEXTCTRL_MO_CUTOFF))->GetValue();
+   if (cutoff != p_drawCutoff) {
+      if (!p_drawnType.empty()) dropDrawnSurface();
+      p_drawCutoff = cutoff;
+   }
+   const bool shown = !force && orbitalKey() == p_shownOrbital;
+   if (hiddenByUser()) {
+      if (shown) return;
+      //  Ticking the box must not bring back another orbital's surface.
+      dropDrawnSurface();
+      p_drawOnShow = true;
+      return;
+   }
+   if (shown) {
+      if (!hasFocus()) setFocus(true);
+      return;
+   }
+   p_drawWatch.Start();
+   if (!startBackground(0)) drawNow(0, nullptr);
+}
+
+
+/**
+ * Compute the selected orbital in threads, from results.h5.  False when that
+ * cannot be done (no such file, a localised orbital) or is not needed (the
+ * grid is cached): the caller then draws it directly.
+ */
+bool MoPanel::startBackground(int round)
+{
+   if (selectedFieldKey() != "MO" || getenv("ECCE_SURFACE_PROPS")) return false;
+   //  First: taking the viewer may change the geometry step shown.
+   if (!hasFocus()) setFocus(true);
+   SGContainer& sg = getFW().getSceneGraph();
+
+   if (round == 0) std::fill(p_gridGrow, p_gridGrow + 6, 0.f);
+   std::unique_ptr<DrawJob> job(new DrawJob);
+   requestedGrid(job->dim, job->box);
+   for (int k = 0; k < 3; k++) if (job->dim[k] < 2) return false;
+   job->key = orbitalKey();
+   SingleGrid *cached = sg.getMOGrid(job->key);
+   if (cached && cached->gridSize() == job->dim[0]*job->dim[1]*job->dim[2])
+      return false;
+
+   SGFragment *frag = sg.getFragment();
+   vector<string> symbols;
+   vector<double> coords;
+   if (!frag || !MoAoBasis::fragmentGeometry(frag, symbols, coords))
+      return false;
+   if (!p_evaluator || p_evaluator->symbols != symbols ||
+       p_evaluator->coordsAng != coords) {
+      p_evaluator = std::make_shared<DensityPlane::Evaluator>();
+      if (!p_evaluator->build(getCalculation(), frag))
+         p_evaluator->fromResults = false;
+   }
+   if (!p_evaluator->fromResults) return false;
+
+   job->ev = p_evaluator;
+   job->mo = getSelectedMo();
+   job->beta = getSelectedType() == "beta";
+   job->round = round;
+   job->start();
+   p_job = std::move(job);
+   p_backgroundCount++;
+   p_drawTimer.Start(15);
+   return true;
+}
+
+
+void MoPanel::onDrawTimer(wxTimerEvent& WXUNUSED(event))
+{
+   if (!p_job) {
+      p_drawTimer.Stop();
+      return;
+   }
+   if (p_computing > 0) return;
+   const int planes = p_job->dim[2], done = p_job->done.load();
+   if (done < planes) {
+      if (p_drawWatch.Time() > 500) showDrawProgress(done * 100 / planes);
+      return;
+   }
+   p_drawTimer.Stop();
+   std::unique_ptr<DrawJob> job(std::move(p_job));
+   //  Another panel has the viewer, or another row was chosen: not wanted.
+   if (hasFocus() && !p_surfaceMode && !p_drawPending &&
+       job->key == orbitalKey())
+      drawNow(job->round, job.get());
+   if (!p_job) showDrawProgress(-1);
+}
+
+
+/** Through the Compute button's path, the one place that builds a surface. */
+void MoPanel::drawNow(int round, const DrawJob *finished)
+{
+   const int savedRound = p_gridRound;
+   p_gridRound = round;
+   p_finished = finished;
+   p_fromClick = true;
+   wxCommandEvent unused;
+   OnButtonMoComputeClick(unused);
+   p_fromClick = false;
+   p_finished = nullptr;
+   p_gridRound = savedRound;
+}
+
+
+void MoPanel::cancelDraw()
+{
+   p_drawPending = p_drawForced = p_drawOnShow = false;
+   p_drawTimer.Stop();
+   p_job.reset();
+   showDrawProgress(-1);
+}
+
+
+bool MoPanel::drawProgressShown() const
+{
+   return p_drawGauge && p_drawGauge->IsShown();
+}
+
+
+void MoPanel::showDrawProgress(int percent)
+{
+   if (p_drawGauge == 0) return;
+   if (percent >= 0) p_drawGauge->SetValue(std::min(percent, 100));
+   if (p_drawGauge->IsShown() != (percent >= 0))
+      p_drawGauge->Show(percent >= 0);
 }
 
 //  A click on a column heading of the localised table sorts its rows by that
@@ -2311,6 +2689,7 @@ void MoPanel::sortTable(int col, bool ascending)
    p_mogrid->SetSortingColumn(col, ascending);
    if (again >= 0) {
       p_selectedRow = again;
+      placeCursor(again);
       p_mogrid->SelectRow(again);
    }
 }
@@ -2322,7 +2701,12 @@ void MoPanel::OnGraphSelection(bool regular, int curve, int index)
       regular ? p_pointToRowReg : p_pointToRowSym;
    std::map<std::pair<int,int>,int>::iterator it =
       rows.find(std::make_pair(curve, index));
-   if (it != rows.end()) selectMo(it->second);
+   if (it != rows.end()) {
+      p_fromStep = false;
+      selectMo(it->second);
+      chooseMoFieldType();
+      requestDraw();
+   }
 }
 
 void MoPanel::updateSurface()
@@ -2626,18 +3010,20 @@ bool MoPanel::espFieldSelected()
 void MoPanel::setLocalised(bool localised)
 {
    p_localised = localised;
+   p_fromStep = false;
    rebuildTable();
    tellDiagrams(getCalculation(), localised, getOwner());
 }
 
 
-bool MoPanel::showOrbital(int orbengIndex, int spin)
+//  The table row of a canonical MO (index in ORBENG, spin 1: beta), or -1.
+int MoPanel::canonicalRow(int orbengIndex, int spin)
 {
    //  A panel nobody has opened has not read the basis or coefficients
    //  yet (initialization is lazy), so p_isValid is still false.
    ensureInitialized();
-   if (!p_isValid || p_mogrid == 0) return false;
-   if (orbengIndex < 0) return false;
+   if (!p_isValid || p_mogrid == 0) return -1;
+   if (orbengIndex < 0) return -1;
 
    //  The diagram's levels are canonical MOs: a localised table would
    //  match a localised orbital of the same number instead.
@@ -2650,28 +3036,69 @@ bool MoPanel::showOrbital(int orbengIndex, int spin)
    const wxString col1 = p_mogrid->GetColLabelValue(0);
    const int offset = (col1 == "Type") ? 1 : 0;
    const long wanted = orbengIndex + 1;
+   if (offset == 0 && spin) return -1;
 
    for (int row = 0; row < p_mogrid->GetNumberRows(); row++) {
       //  Only rows of the asked spin: the diagram is built from ORBENG (the
       //  alpha set); otherwise an unrestricted calculation would match the
       //  other spin's orbital of the same number wherever it falls.
       if (offset == 1 && p_mogrid->GetCellValue(row, 0) != (spin ? "beta" : "alpha")) continue;
-      if (offset == 0 && spin) return false;
 
       long number = 0;
-      if (!p_mogrid->GetCellValue(row, offset).ToLong(&number)) continue;
-      if (number != wanted) continue;
-
-      selectMo(row);
-      chooseMoFieldType();
-
-      //  Compute it, through the same path the Compute button uses, so
-      //  there is one place that knows how to build a surface.
-      wxCommandEvent unused;
-      OnButtonMoComputeClick(unused);
-      return true;
+      if (p_mogrid->GetCellValue(row, offset).ToLong(&number) &&
+          number == wanted)
+         return row;
    }
-   return false;
+   return -1;
+}
+
+
+bool MoPanel::showOrbital(int orbengIndex, int spin)
+{
+   const int row = canonicalRow(orbengIndex, spin);
+   if (row < 0) return false;
+   selectMo(row);
+   chooseMoFieldType();
+
+   //  Compute it, through the same path the Compute button uses, so
+   //  there is one place that knows how to build a surface.
+   wxCommandEvent unused;
+   OnButtonMoComputeClick(unused);
+   return true;
+}
+
+
+MoPanel::StepResult MoPanel::stepTo(int number, bool beta)
+{
+   //  Switching back to canonical orbitals would delete a surface or a
+   //  table the user chose here, and may have waited for.
+   if (p_surfaceMode) return STEP_SURFACE;
+   if (p_localised) return STEP_LOCALISED;
+   wxBusyCursor busy;
+   //  Before the table is built: that computes the composition too.
+   const bool before = p_fromStep;
+   p_fromStep = true;
+   const int row = canonicalRow(number - 1, beta ? 1 : 0);
+   if (row < 0) {
+      p_fromStep = before;
+      return STEP_NO_ORBITAL;
+   }
+   selectMo(row);
+   chooseMoFieldType();
+   showCoeffs(false);
+   requestDraw();
+   return STEPPED;
+}
+
+
+void MoPanel::hideStepped()
+{
+   //  Opening the MOs panel later still draws the selected orbital.
+   const bool undrawn = p_drawOnShow || drawBusy();
+   if (hasFocus()) setFocus(false);
+   cancelDraw();
+   p_drawOnShow = undrawn;
+   p_fromStep = false;
 }
 
 
@@ -2798,10 +3225,18 @@ void MoPanel::receiveFocus()
    getFW().getSceneGraph().getMORoot()->whichChild.setValue(SO_SWITCH_ALL);
 
    p_mogrid->MakeCellVisible(p_selectedRow,0);
+
+   //  Chosen while the surface was hidden, or left half computed.
+   if (p_drawOnShow && !p_surfaceMode) requestDraw();
 }
 
 void MoPanel::loseFocus()
 {
+   //  The result would take the viewer back; draw it when it is ours again.
+   if (p_job) {
+      cancelDraw();
+      p_drawOnShow = true;
+   }
    selectFragStep(-1);
    getFW().getViewer().setTransparencyType(SoGLRenderAction::DELAYED_ADD);
    getFW().getSceneGraph().getMORoot()->whichChild.setValue(SO_SWITCH_NONE);
@@ -3476,6 +3911,7 @@ void MoPanel::dropDrawnSurface()
    sg.clearGridScene();
    p_drawnType.clear();
    p_espDrawnType.clear();
+   p_shownOrbital.clear();
    hideEspBar();
 }
 
@@ -3484,7 +3920,17 @@ string MoPanel::surfaceState() const
 {
    SoSwitch *iso = (SoSwitch*)(getFW().getSceneGraph().getMORoot()->getChild(0));
    return "surface_nodes " + std::to_string(iso->getNumChildren()) + "\n" +
-          "surface_type " + p_drawnType + "\n";
+          "surface_type " + p_drawnType + "\n"
+          "surface_visible " + std::to_string(hasFocus()) + "\n"
+          "orbital " + p_shownOrbital + "\n"
+          "selected " + orbitalKey() + "\n"
+          "draws " + std::to_string(p_drawCount) + "\n"
+          "background " + std::to_string(p_backgroundCount) + "\n"
+          "compute_button " + std::to_string(
+             FindWindow(ID_BUTTON_MO_COMPUTE)->IsShown()) + "\n"
+          "toggle " + (viewerToggle() ? viewerToggle()->GetLabel().ToStdString()
+                                      : string()) + "\n"
+          "progress " + std::to_string(drawProgressShown()) + "\n";
 }
 
 /** The field-type combo decides whether a range is meaningful. */
@@ -3513,11 +3959,15 @@ void MoPanel::onFieldTypeChanged(wxCommandEvent& event)
       }
       //  A surface of another kind would otherwise stay drawn under the new
       //  kind's controls until it is computed.
-      if (!p_drawnType.empty() && !chosen.empty() && chosen != p_drawnType)
-         dropDrawnSurface();
+      const bool replace = !p_drawnType.empty() && !chosen.empty() &&
+                           chosen != p_drawnType;
+      //  Nothing is drawn yet while the first orbital is being computed.
+      const bool wanted = replace || p_job || p_drawPending;
+      if (replace) dropDrawnSurface();
       if ((chosen == "MO" || chosen == "Localised MO") &&
           p_localised != (chosen == "Localised MO"))
          setLocalised(chosen == "Localised MO");
+      if (wanted && !p_surfaceMode) requestDraw();
    }
 
 
@@ -3583,7 +4033,17 @@ void MoPanel::orbitalPointChanged()
    IPropCalculation *calc = getCalculation();
    const bool sparse = calc && calc->orbitalsAtSomePointsOnly();
    if (p_mogrid == 0 || (p_mogrid->GetNumberRows() == 0 && !sparse)) return;
+   //  The same orbital at the new point; a point without orbitals in
+   //  between does not lose it.
+   if (p_localised) {
+      p_keepMo = 0;
+   } else if (p_selectedRow >= 0 && p_selectedRow < p_mogrid->GetNumberRows()) {
+      p_keepMo = getSelectedMo();
+      p_keepBeta = getSelectedType() == "beta";
+   }
+   p_keepRow = true;
    initialize(true);
+   p_keepRow = false;
 }
 
 

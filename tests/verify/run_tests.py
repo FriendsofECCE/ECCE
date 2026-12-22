@@ -90,7 +90,7 @@ CASES = [
     #  with "exponent expected in NewECP" (#122). The %basis block was
     #  covered by no shape check at all until now.
     ("orca-ecp-no-index.orcain", "ORCA",          5, [("BAD", "basis")]),
-    #  The same deck, fixed (the index column wrORCAGBS.pm now writes).
+    #  The same deck, fixed (the index column wrORCAGBS.py now writes).
     ("orca-ecp-ch3i.orcain",  "ORCA",             5, [("GOOD", "basis")]),
     #  An ECP that declares lmax f but lists no 'f' shell. ORCA does NOT
     #  reject this -- it runs on a different potential from the one

@@ -74,7 +74,8 @@ VDoc::VDoc(const EcceURL& url, bool createVdoc)
       vector<MetaDataRequest> requests;
       if (!p_edsi->getMetaData(requests, p_loadValues, false))
         throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);
-      if (p_base.getProtocol() == "file") {
+      // An SSH folder is read by the file code as well (SftpEDSI).
+      if (p_base.getProtocol() == "file" || p_base.getProtocol() == "sftp") {
         p_loadNames = p_loadValues;
       } else if (!p_edsi->describeMetaData(p_loadNames)) {
         throw DavException(p_edsi->m_msgStack.getMessage(), WHERE);

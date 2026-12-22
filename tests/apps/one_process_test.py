@@ -1065,6 +1065,56 @@ def runTabIdentity(display):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def runTabStateFollows(display):
+    """#1290: the state icon of a Viewer's tab follows the calculation with no
+    Editor open for it. `tabs drawn` reads the icon as painted; `tabs dots`
+    would look the state up first and hide a stale one."""
+    data = tempfile.mkdtemp(prefix="ecce-oneproc-data-")
+    work = tempfile.mkdtemp(prefix="ecce-oneproc-")
+    try:
+        project = os.path.join(data, "users", "local", "oneproc")
+        os.makedirs(project)
+        shutil.copy(pb.PROJECT_META, os.path.join(project, ".ecce-meta"))
+        calc = pb.makeCalc(project, "state-tab", "running", None)
+        url = "file://" + calc
+        cmds = os.path.join(work, "commands")
+        open(cmds, "w").close()
+
+        def append(line, wait):
+            with open(cmds, "a") as handle:
+                handle.write(line + "\n")
+            time.sleep(wait)
+
+        def inspect(_display):
+            append("select " + url, 5)
+            append("start CalculationViewer " + url, 25)
+            append("tabs drawn", 2)
+            meta = os.path.join(calc, ".ecce-meta")
+            with open(meta) as handle:
+                text = handle.read()
+            with open(meta, "w") as handle:
+                handle.write(re.sub(r"(ecce:state\t\t)\w+", r"\g<1>complete",
+                                    text))
+            append("statenotice " + url + " complete", 6)
+            append("tabs drawn", 2)
+
+        setLayout(display, "small")
+        result = apps.run(display, "organizer", windowTimeout=60, settle=20,
+                          env={"ECCE_ONE_PROCESS": "1",
+                               "ECCE_TEST_ORGANIZER": cmds,
+                               "ECCE_LOCAL_DATA": data},
+                          inspect=inspect)
+        drawn = [d.split(" dots=")[-1].strip().lower()
+                 for d in pb.answers(result.log or "", "tabs drawn")]
+        check(len(drawn) == 2 and drawn[0].endswith("1:state:running")
+              and re.search(r"1:state:complete", drawn[1]) is not None,
+              "the Viewer's tab shows running, then complete, with no Editor "
+              "open", str(drawn))
+    finally:
+        shutil.rmtree(data, ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def runBuilderRoleDot(display):
     """#1254: on a finished calculation the Builder opens its Viewer, one
     purple tab for both buttons; on an editable one it stays a red Builder."""
@@ -2811,7 +2861,8 @@ TABS_PARTS = [
     [runTabsEditor, runSetupTab],
     [runTabsTools, runTabsLauncher, runSetupLaunch],
     [runQuitDuringClose, runQuitJob, runReopenViewer, runTabPaint],
-    [runTabsPopups, runUtilityWindows, runBuilderRoleDot, runNewCalcEditor],
+    [runTabsPopups, runUtilityWindows, runBuilderRoleDot,
+     runTabStateFollows, runNewCalcEditor],
     [runTabs1088, runTabIdentity, runPanelTeardown],
 ]
 
@@ -2884,6 +2935,7 @@ def main():
         if os.environ.get("ECCE_1256_ONLY") == "1":
             runTabIdentity(display)
             runBuilderRoleDot(display)
+            runTabStateFollows(display)
             if failures:
                 results.fail("one-process", "; ".join(failures))
             return

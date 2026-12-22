@@ -329,8 +329,10 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
             result.log = collected()
             result.crashed = proc.returncode is not None and proc.returncode < 0
             return result
-        new = [(wid, title) for wid, title in display.windows()
-               if wid not in before]
+        now = display.windows()
+        new = [(wid, title) for wid, title in now if wid not in before]
+        #  An id that is gone can come back as this app's window.
+        before &= set(wid for wid, _ in now)
         if new:
             result.sawWindow = True
             result.secondsToWindow = round(time.time() - started, 1)
@@ -375,10 +377,26 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
 
 
 def _terminate(proc):
+    group = None
     try:
-        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        group = os.getpgid(proc.pid)
+        os.killpg(group, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
         pass
+    _stop(proc)
+    #  proc is the wrapper; the program can die a moment later.  X gives a dead
+    #  program's window ids to the next one, which run() would then take for a
+    #  window that was there before ("no window", #1097).
+    end = time.time() + 5
+    while group is not None and time.time() < end:
+        try:
+            os.killpg(group, 0)
+        except (ProcessLookupError, PermissionError):
+            break
+        time.sleep(0.05)
+
+
+def _stop(proc):
     try:
         proc.wait(timeout=15)
     except subprocess.TimeoutExpired:

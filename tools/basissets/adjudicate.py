@@ -53,7 +53,7 @@ def orca_newgto(element, shells):
 
     ORCA takes one coefficient per line, so a general contraction has to
     be split into a separate block per coefficient column, and a column's
-    zero entries dropped -- which is what wrORCAGBS.pm does.
+    zero entries dropped -- which is what wrORCAGBS.py does.
     """
     out = ["NewGTO %s" % element]
     for shell, nprim, ncoef, rows in shells:

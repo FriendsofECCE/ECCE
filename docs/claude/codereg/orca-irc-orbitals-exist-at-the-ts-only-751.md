@@ -20,8 +20,8 @@ issues: [751, 1211]
   `[PTMO]...` (script `orca.ptmo` = orca.mo with `$main::PTONLY`) takes them
   with Frequency=all, one table each. The `[MO]` rule keeps ORCA's own block.
   An IRC output without these appended blocks (an import) gets no PTMO.
-  `tsOnlyIrcOrbitals()` then treats the stored MO set as the TS's. It skips
-  ECCE-QM: an ECCE-QM IRC without PTMO (`point_orbitals no`) kept its last
+  `tsOnlyIrcOrbitals()` then treats the stored MO set as the TS's. It takes
+  ORCA only: a G16 IRC keeps the last point's set too, and an ECCE-QM IRC without PTMO (`point_orbitals no`) kept its last
   point's orbitals, and taking them as the TS's enabled "Show MO while
   playing" with nothing to follow (#1211).
 - `PropertyTask::orbitalsAtSomePointsOnly()` is true when PTMO has fewer

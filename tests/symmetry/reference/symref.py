@@ -20,6 +20,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORPUS = os.path.join(HERE, "corpus")
 EXPECTED = os.path.join(HERE, "expected")
+# Where the C++ gives a larger group than the Fortran, and that one holds (#1478).
+EXPECTED_CXX = os.path.join(HERE, "expected_cxx")
 PROGRAMS = ["autosym", "cleansym", "symops", "genmol", "getfrag", "genmollat"]
 
 ELEM = {"H": 1, "He": 2, "Li": 3, "Be": 4, "B": 5, "C": 6, "N": 7, "O": 8,
@@ -83,12 +85,8 @@ def args_for(c):
 
 def resolve(impl, prog):
     """impl is a directory holding the programs, or a path prefix."""
-    # Keep automatic point-group detection on its reference binary while
-    # selecting the converted fragment tools and explicit operation printer.
     if os.environ.get("ECCE_CXX_SYMMETRY") == "1":
-        prog = {"cleansym": "cleansym_cpp", "getfrag": "getfrag_cpp",
-                "genmol": "genmol_cpp", "genmollat": "genmollat_cpp",
-                "symops": "symops_cpp"}.get(prog, prog)
+        prog += "_cpp"
     cands = []
     if os.path.isdir(impl):
         cands = [os.path.join(impl, prog), os.path.join(impl, prog + ".exe")]

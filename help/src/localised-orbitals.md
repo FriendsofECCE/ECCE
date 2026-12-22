@@ -9,13 +9,13 @@ orbitals are localised separately and listed in two blocks.
 ## Show them
 
 1. Open a finished ECCE-QM calculation and choose **Properties > MOs**.
-2. In the box next to **Compute**, choose **Localised MO** instead of **MO**.
+2. In the box under the table, choose **Localised MO** instead of **MO**.
 3. The table lists the localised orbitals in order of energy, the lowest at
    the bottom as in an orbital diagram. The **Bond type**, **Atoms** and
    **Hybrids** columns name each one.
 4. Click a column heading to sort the table by it (core, sigma, pi, lone
    pair under **Bond type**, or by **E (Hartree)**); click again to reverse.
-5. Select a row and click **Compute** to draw it.
+5. Click a row to draw it.
 
 ## Reading the names
 

@@ -29,6 +29,7 @@
 #include <wx/odcombo.h>
 #include <map>
 #include "wxgui/WindowShot.H"
+#include "wxgui/OptionsFold.H"
 #include <wx/slider.h>
 #include <wx/spinctrl.h>
 #include <wx/stopwatch.h>
@@ -943,7 +944,9 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
     auto *b = new wxButton(this, wxID_ANY, label, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
     b->SetToolTip(tip); buttons->Add(b, 0, wxRIGHT | wxBOTTOM, 4); return b;
   };
-  auto *options = button("Options...", "Geometry, sample and display settings of the current view");
+  p_options = new OptionsFold(this, "/Diffraction/OptionsOpen",
+                              "Geometry, sample and display settings of the current view");
+  buttons->Add(p_options->button(), 0, wxRIGHT | wxBOTTOM, 4);
   p_experimental = button("Experimental...", "Load a measured powder curve, or a backdrop picture for the fibre film");
   auto *png = button("Save PNG (view)...", "Export the pattern at the current zoom, including display overlays");
   auto *csv = button("Save CSV...", "Export the full calculated data, independent of zoom and display settings");
@@ -953,31 +956,27 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   SetSizer(top);
   SetMinSize(wxSize(300, 220));
 
-  p_options = new wxDialog(this, wxID_ANY, "Diffraction options", wxDefaultPosition,
-                           wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
-  auto *outer = new wxBoxSizer(wxVERTICAL);
-  auto *lp = new wxScrolledWindow(p_options, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
-  p_leftWin = lp;
-  lp->SetScrollRate(0, 10);
+  auto *lp = p_options;
   auto *left = new wxBoxSizer(wxVERTICAL);
   p_left = left;
   auto *geometry = new wxStaticBoxSizer(wxVERTICAL, lp, "Geometry");
   auto *sample = new wxStaticBoxSizer(wxVERTICAL, lp, "Sample");
   auto *display = new wxStaticBoxSizer(wxVERTICAL, lp, "Display");
   for (auto *g : {geometry, sample, display}) left->Add(g, 0, wxEXPAND | wxALL, 4);
-  // A row's mask keeps one Options window in step with the selected view.
+  // A row's mask keeps the options in step with the selected view.
   auto row = [&](wxSizer *group, const wxString& label, wxWindow *control, int mask, const wxString& tip) {
     auto *r = new wxBoxSizer(wxHORIZONTAL);
+    wxStaticText *l = nullptr;
     if (!label.empty()) {
-      auto *l = new wxStaticText(lp, wxID_ANY, label);
+      l = new wxStaticText(lp, wxID_ANY, label);
       l->SetToolTip(tip);
-      l->Wrap(280);
+      l->MoveBeforeInTabOrder(control);
       r->Add(l, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
     }
     control->SetToolTip(tip);
     r->Add(control, label.empty() ? 1 : 0, wxALIGN_CENTER_VERTICAL);
     group->Add(r, 0, wxEXPAND | wxALL, 3);
-    p_optionRows.push_back({r, mask});
+    p_optionRows.push_back({r, group, l, control, label, mask});
   };
   auto field = [&](wxSizer *g, const wxString& label, const char *value, int mask, const wxString& tip) {
     auto *t = new wxTextCtrl(lp, wxID_ANY, value, wxDefaultPosition, wxSize(80, -1), wxTE_PROCESS_ENTER);
@@ -1039,8 +1038,8 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   p_opacity->Enable(false);
   p_exposure = new wxSlider(lp, wxID_ANY, 0, -20, 20, wxDefaultPosition, wxSize(150, -1));
   row(display, "Exposure", p_exposure, 12, "Intensity gain before saturation, in tenths of a stop");
-  p_scheme = choice(display, "Colour scheme", {"Film (dark on light)", "Dark (black, blue, orange, white)"}, 12,
-                    "Film greyscale or false colour; changes the display only");
+  p_scheme = choice(display, "Colour scheme", {"Film (dark on light)", "Dark (false colour)"}, 12,
+                    "Film greyscale or false colour (black, blue, orange, white); changes the display only");
   p_absent = check(display, "Show extinct reflections", 4, "Open circles for reflections extinct in this model (|F| approximately zero)");
   p_lhkl = check(display, "Label spots (hkl)", 4, "Label spots above 0.5 percent of the strongest reflection");
   p_laxes = check(display, "Reciprocal axes", 4, "Draw the in-plane reciprocal-axis key", true);
@@ -1048,22 +1047,16 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   p_frings = check(display, "Resolution rings", 8, "Draw rings at spacings of 3, 2, 1.5 and 1 Angstrom");
   p_plabel = new wxSpinCtrl(lp, wxID_ANY, "8", wxDefaultPosition, wxSize(80, -1), wxSP_ARROW_KEYS, 0, 100, 8);
   row(display, "Label peaks above (%)", p_plabel, 2, "hkl labels at or above this percentage of the strongest peak");
-  p_list = new wxListCtrl(lp, wxID_ANY, wxDefaultPosition, wxSize(450, 130), wxLC_REPORT | wxLC_SINGLE_SEL);
+  p_list = new wxListCtrl(lp, wxID_ANY, wxDefaultPosition, wxSize(150, 130), wxLC_REPORT | wxLC_SINGLE_SEL);
   const char *cols[] = {"h k l", "d (Å)", "2θ (°)", "|F|", "Multiplicity", "I (rel.)"};
   for (int i = 0; i < 6; i++) p_list->InsertColumn(i, U(cols[i]), wxLIST_FORMAT_LEFT, i ? 72 : 70);
   row(display, "", p_list, 2, "Calculated reflection list; clicking a peak selects its row here");
-  lp->SetSizer(left);
-  outer->Add(lp, 1, wxEXPAND | wxALL, 4);
-  auto *foot = new wxBoxSizer(wxHORIZONTAL);
-  auto *defaults = new wxButton(p_options, wxID_ANY, "Restore Defaults");
+  auto *defaults = new wxButton(lp, wxID_ANY, "Restore Defaults");
   defaults->SetToolTip("Restore the current view's geometry, sample and display defaults");
-  auto *close = new wxButton(p_options, wxID_CLOSE, "Close");
-  close->SetToolTip("Close Options and keep the settings");
-  foot->Add(defaults, 0); foot->AddStretchSpacer(); foot->Add(close, 0);
-  outer->Add(foot, 0, wxEXPAND | wxALL, 8);
-  p_options->SetSizer(outer);
-  p_options->Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent&) { p_options->Hide(); });
-  close->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { p_options->Hide(); });
+  left->Add(defaults, 0, wxALL, 4);
+  lp->SetSizer(left);
+  top->Add(p_options, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
+  p_options->onWidth([this](int width) { fitOptionRows(width); });
   defaults->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { restoreDefaults(); });
 
   Bind(wxEVT_TIMER, [this](wxTimerEvent& e) {
@@ -1082,7 +1075,6 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   });
   p_source->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { onSource(); requestCalculation(); });
   p_pattern->Bind(wxEVT_TOGGLEBUTTON, [this](wxCommandEvent&) { if (p_breakout) p_breakout(p_pattern->GetValue()); });
-  options->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { showOptions(); });
   p_experimental->Bind(wxEVT_BUTTON, [this](wxCommandEvent& e) { if (p_powder) onMeasured(e); else onBackdrop(e); });
   p_update->Bind(wxEVT_BUTTON, &DiffractionView::onCalculate, this);
   png->Bind(wxEVT_BUTTON, &DiffractionView::onSavePng, this);
@@ -1112,6 +1104,7 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
     c->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { p_panel->Refresh(); });
   p_opacity->Bind(wxEVT_SLIDER, &DiffractionView::onOpacity, this);
   onPattern(p_periodic ? 1 : 4);
+  p_options->start(p_plot);
   p_loading = false;
   requestCalculation();
 }
@@ -1122,7 +1115,6 @@ DiffractionView::~DiffractionView()
   cancelCalculation();
   p_debounce.Stop();
   p_poll.Stop();
-  delete p_options;
   std::error_code ec;
   if (!p_dir.empty()) fs::remove_all(p_dir, ec);
 }
@@ -1176,14 +1168,16 @@ void DiffractionView::onPattern(int mode)
   p_view->SetSelection(viewIndex(mode));
   p_source->SetString(0, U(mode == 0 ? "Cu (1.5418 Å)" : "Cu (1.5406 Å)"));
   if (p_source->GetSelection() < 3) onSource();
-  for (auto& row : p_optionRows) row.first->ShowItems((row.second & (1 << mode)) != 0);
+  // Showing a group shows all its rows, so the rows' own turn comes after.
+  for (auto& row : p_optionRows) {
+    bool any = false;
+    for (auto& other : p_optionRows) any = any || (other.group == row.group && (other.mask & (1 << mode)));
+    p_left->Show(row.group, any);
+  }
+  for (auto& row : p_optionRows) row.row->ShowItems((row.mask & (1 << mode)) != 0);
   p_panel->Show(!p_powder);
   p_plot->Show(p_powder);
   p_experimental->Enable(p_powder || mode == 0);
-  p_options->SetTitle("Diffraction options: " + p_view->GetString(p_view->GetSelection()));
-  p_left->Layout();
-  p_leftWin->FitInside();
-  if (p_options->IsShown()) showOptions();
   p_lines.clear();
   p_tt.clear(); p_y.clear(); p_meas.clear();
   p_plot->Refresh();
@@ -1197,8 +1191,7 @@ void DiffractionView::onPattern(int mode)
   p_layerReady = false;
   p_panel->reset();
   p_panel->setImage(wxImage());
-  p_leftWin->FitInside();
-  Layout();
+  p_options->refit();
 }
 
 void DiffractionView::setDebye()
@@ -1880,17 +1873,27 @@ bool DiffractionView::calculate(string& why)
   return waitForResult(why);
 }
 
-void DiffractionView::showOptions()
+// One line per setting where label and control fit; a long label wraps beside
+// a small control, and a wide control goes below its label.
+void DiffractionView::fitOptionRows(int width)
 {
-  p_left->Layout();
-  p_leftWin->FitInside();
-  const wxRect area = wxDisplay(this).GetClientArea();
-  const wxSize content = p_left->GetMinSize();
-  p_options->SetSize(std::min(content.x + 40, area.width - 40),
-                     std::min(content.y + 90, area.height - 60));
-  p_options->Layout();
-  p_options->Show();
-  p_options->Raise();
+  for (auto& row : p_optionRows) {
+    if (!row.label || !row.row->AreAnyItemsShown()) continue;
+    int top = 0, side = 0;
+    static_cast<wxStaticBoxSizer*>(row.group)->GetStaticBox()->GetBordersForSizer(&top, &side);
+    const int inner = width - 2 * (4 + side + 3);   // group and row borders
+    const int control = row.control->GetEffectiveMinSize().x;
+    const int text = row.label->GetTextExtent(row.text).x;
+    const bool below = text + 8 + control > inner && control > inner * 2 / 5;
+    row.label->SetLabel(row.text);
+    row.label->Wrap(std::max(60, below ? inner : inner - control - 8));
+    row.row->SetOrientation(below ? wxVERTICAL : wxHORIZONTAL);
+    wxSizerItem *l = row.row->GetItem(row.label), *c = row.row->GetItem(row.control);
+    l->SetProportion(below ? 0 : 1);
+    l->SetFlag(below ? int(wxBOTTOM) : wxALIGN_CENTER_VERTICAL | wxRIGHT);
+    l->SetBorder(below ? 2 : 8);
+    c->SetFlag(below ? int(wxEXPAND) : int(wxALIGN_CENTER_VERTICAL));
+  }
 }
 
 void DiffractionView::restoreDefaults()
@@ -2000,9 +2003,9 @@ void DiffractionView::selectReflection(double tt, double tolerance)
 wxString DiffractionView::script(const vector<string>& args)
 {
   if (args.size() < 2 || args[1] == "state")
-    return wxString::Format("view=%d generation=%u completed=%u running=%d dirty=%d manual=%d docked=%d source=%d wavelength=%g repeat=%g",
+    return wxString::Format("view=%d generation=%u completed=%u running=%d dirty=%d manual=%d docked=%d source=%d wavelength=%g repeat=%g options=%d",
       viewMode(), p_generation, p_completed, p_process != nullptr, p_dirty, p_manual,
-      !dynamic_cast<DiffractionDialog*>(GetParent()), p_source->GetSelection(), number(p_pwave), number(p_repeat));
+      !dynamic_cast<DiffractionDialog*>(GetParent()), p_source->GetSelection(), number(p_pwave), number(p_repeat), p_options->isOpen());
   string why;
   if (args[1] == "views") {
     //  The View list in order, each with 1 if it can be chosen.
@@ -2022,8 +2025,8 @@ wxString DiffractionView::script(const vector<string>& args)
   if (args[1] == "cancel") { abortCalculation(); return "cancelled"; }
   if (args[1] == "progress")
     return wxString::Format("progress=%d running=%d", p_progress && GetSizer() && GetSizer()->IsShown(p_progress), p_process != nullptr);
-  if (args[1] == "options") { showOptions(); return "done"; }
-  if (args[1] == "close-options") { p_options->Hide(); return "done"; }
+  if (args[1] == "options") { p_options->setOpen(true); return "done"; }
+  if (args[1] == "close-options") { p_options->setOpen(false); return "done"; }
   if (args[1] == "defaults") { restoreDefaults(); return "done"; }
   if (args[1] == "screen" && args.size() > 2) {
     const wxSize size = wxGetDisplaySize();

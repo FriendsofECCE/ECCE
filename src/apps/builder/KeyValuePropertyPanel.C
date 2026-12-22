@@ -108,13 +108,13 @@ bool KeyValuePropertyPanel::Create(IPropCalculation *calculation,
     return false;
   }
 
-  if (!GetSizer()) {
-    SetSizer(new wxFlexGridSizer(3, 0, 5)); // three columns
-  }
+  // The rows sit in a grid of their own so that a note can stand above them.
+  SetSizer(new wxBoxSizer(wxVERTICAL));
+  p_grid = new wxFlexGridSizer(3, 0, 5); // three columns
+  GetSizer()->Add(p_grid, 1, wxEXPAND);
   //  The label column takes the slack and gives way first (ellipsis), so
   //  the value and its unit are never what a narrow pane cuts off.
-  if (wxFlexGridSizer *grid = dynamic_cast<wxFlexGridSizer*>(GetSizer()))
-    if (!grid->IsColGrowable(0)) grid->AddGrowableCol(0, 1);
+  p_grid->AddGrowableCol(0, 1);
 
   return true;
 }
@@ -279,7 +279,7 @@ void KeyValuePropertyPanel::refresh()
 {
   //  Clear(true), not DestroyChildren(): the headings' spacers are not
   //  windows, and left in the sizer they shift every later row by a cell.
-  GetSizer()->Clear(true);
+  p_grid->Clear(true);
   p_rows.clear();
   p_rowWindows.clear();
 
@@ -364,7 +364,7 @@ void KeyValuePropertyPanel::refresh()
     });
   }
 
-  wxSizer *sizer = GetSizer();
+  wxSizer *sizer = p_grid;
   const long left = wxALIGN_LEFT|wxALIGN_CENTER_VERTICAL;
   //  The panel's own sizer has no border, so values touched the edge.
   const int PAD = 8;
@@ -446,8 +446,8 @@ void KeyValuePropertyPanel::refresh()
     if (!grouped) break;
   }
 
-  sizer->Fit(this);
-  sizer->SetSizeHints(this);
+  GetSizer()->Fit(this);
+  GetSizer()->SetSizeHints(this);
 }
 
 
