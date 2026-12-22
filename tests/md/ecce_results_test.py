@@ -148,7 +148,7 @@ def verify(folder, name):
         check('FMAX' not in found, name + ': no largest force')
     else:
         check(not {'MDKEVEC', 'TEMPVEC', 'TIMEVEC', 'PRESSVEC'} & set(found), name + ': no temperature, pressure or time')
-        check(found['FMAX'][0] == [float(re.search(r'largest force (\S+)', text).group(1))] and
+        check(found['FMAX'][0] == [float(re.search(r'steps, largest force (\S+)', text).group(1))] and
               found['FMAX'][0][0] <= settings['ForceTolerance'], name + ': the largest force')
         check(table[-1]['step'] == int(re.search(r'converged after (\d+) steps', text).group(1)) and
               table[-1]['potential'] < table[0]['potential'], name + ': the last row is the result')

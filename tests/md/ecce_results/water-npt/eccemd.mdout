@@ -1,0 +1,61 @@
+ecce-md: classical molecular dynamics for teaching
+units nm, ps, u, e, kJ/mol, K, bar
+
+title test
+runtype md
+atoms 192
+threads 1
+box 1.241720 1.241720 1.241720
+density 1.000004 g/cm^3
+model spce: rigid; Berendsen, Grigera, Straatsma, J. Phys. Chem. 91, 6269 (1987)
+molecules 64 water, 3 atoms, 3 rigid distances each
+degrees of freedom 384 less those of the centre of mass
+cutoff 0.6000, skin 0.1000
+lennard-jones cut, with tail correction, mixing lorentz-berthelot
+coulomb ewald, accuracy 1.0e-05, alpha 5.65512 nm^-1, kmax 38.3764 nm^-1
+timestep 0.002000, steps 300, velocity verlet, npt
+first step 0, last step 300
+velocities drawn for 300.0000 K, seed 1
+thermostat: stochastic velocity rescaling to 300.0000 K, tau 0.1000 ps, seed 1
+barostat: stochastic cell rescaling to 2000.0000 bar, tau 1.0000 ps, compressibility 4.500e-05 1/bar, every 10 steps
+
+minimised first: 179 steps to -3489.85 kJ/mol, largest force 9.98267 kJ/mol/nm
+
+      step         time  temperature        potential          kinetic            total               lj          coulomb       pressure        conserved         volume      density
+         0       0.0000     300.0000     -3489.852768       475.171539     -3014.681229       561.905658     -4051.758426     -6471.5005     -3014.681229       1.914569     1.000004
+        50       0.1000     176.8180     -3125.441866       280.062867     -2845.378999       588.693051     -3714.134917     -1208.9815     -3011.509699       1.877975     1.019490
+       100       0.2000     271.2050     -3111.424785       429.563056     -2681.861728       559.853663     -3671.278448     -1306.5311     -3012.850428       1.840904     1.040020
+       150       0.3000     286.6127     -3049.030272       453.967301     -2595.062971       603.178640     -3652.208912      1278.3499     -3011.491482       1.816931     1.053742
+       200       0.4000     327.6093     -2997.898137       518.902078     -2478.996059       470.800136     -3468.698274     -2310.3935     -3012.479616       1.860461     1.029088
+       250       0.5000     287.4803     -2958.599936       455.341454     -2503.258483       543.307395     -3501.907331        -9.5803     -3013.147210       1.853505     1.032950
+       300       0.6000     308.5041     -3006.175476       488.641207     -2517.534269       620.788692     -3626.964168      1971.4872     -3012.527307       1.824587     1.049321
+
+Averages over 301 steps            mean      fluctuation (rms)
+  temperature  K              262.914885        45.565141
+  potential    kJ/mol       -3062.606725        96.112699
+  kinetic      kJ/mol         416.432234        72.170861
+  total        kJ/mol       -2646.174491       157.788891
+  pressure     bar           -330.861498      1270.900044
+  conserved    kJ/mol       -3012.243506         0.521379
+  volume       nm^3             1.850872         0.022810
+  density      g/cm^3           1.034575         0.012625
+  T centres    K              277.772656        55.254437
+  T inside     K              248.289265        43.944359
+  conserved drift -3.943832e-03 kJ/mol/ps per atom
+  compressibility from the volume fluctuation 6.7870e-06 1/bar
+  barostat steps accepted 100 %
+
+Final energies
+  lj        620.7886920316 kJ/mol
+  coulomb   -3626.9641683579 kJ/mol
+  potential -3006.1754763263 kJ/mol
+  kinetic   488.6412072655 kJ/mol
+  pressure  1971.48719528 bar
+  pressure xx yy zz  1162.85873082 2328.30095539 2423.30189963 bar
+  over atoms 1971.48719528 bar
+  momentum  4.636e-13 -8.973e-13 -3.197e-13 u nm/ps
+
+neighbour list built 74 times, 68.6 pairs per atom
+wall time 0.088 s, 3421 steps/s
+ecce-md finished normally
+

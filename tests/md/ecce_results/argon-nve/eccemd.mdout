@@ -1,0 +1,47 @@
+ecce-md: classical molecular dynamics for teaching
+units nm, ps, u, e, kJ/mol, K, bar
+
+title test
+runtype md
+atoms 32
+threads 1
+box 1.080000 1.080000 1.080000
+density 1.685089 g/cm^3
+model noble-gases: Rutkai, Thol, Span, Vrabec, Mol. Phys. 115, 1104 (2017), full Lennard-Jones: use lj_cutoff tail
+cutoff 0.5000, skin 0.1000
+lennard-jones shifted to zero at the cutoff, mixing lorentz-berthelot
+coulomb none (no charges)
+timestep 0.005000, steps 200, velocity verlet, nve
+first step 0, last step 200
+velocities drawn for 40.0000 K, seed 1
+
+minimised first: 0 steps to -120.474 kJ/mol, largest force 7.85046e-17 kJ/mol/nm
+
+      step         time  temperature        potential          kinetic            total               lj          coulomb       pressure
+         0       0.0000      40.0000      -120.473649        15.464900      -105.008749      -120.473649         0.000000        23.5611
+        50       0.2500       9.4041      -108.640755         3.635819      -105.004935      -108.640755         0.000000       733.7836
+       100       0.5000      19.7339      -112.633937         7.629553      -105.004385      -112.633937         0.000000       502.5133
+       150       0.7500      23.5462      -114.107304         9.103506      -105.003798      -114.107304         0.000000       435.9607
+       200       1.0000      13.7693      -110.328247         5.323515      -105.004732      -110.328247         0.000000       621.4978
+
+Averages over 201 steps            mean      fluctuation (rms)
+  temperature  K               20.420398         6.936537
+  potential    kJ/mol        -112.899989         2.682499
+  kinetic      kJ/mol           7.894986         2.681822
+  total        kJ/mol        -105.005004         0.001348
+  pressure     bar            488.990308       157.880616
+  energy drift 7.781762e-05 kJ/mol/ps per atom
+
+Final energies
+  lj        -110.3282473397 kJ/mol
+  coulomb   0.0000000000 kJ/mol
+  potential -110.3282473397 kJ/mol
+  kinetic   5.3235149778 kJ/mol
+  pressure  621.49778046 bar
+  pressure xx yy zz  719.46113230 644.76530846 500.26690064 bar
+  momentum  3.464e-14 1.421e-14 -3.286e-14 u nm/ps
+
+neighbour list built 1 times, 7.5 pairs per atom
+wall time 0.001 s, 235149 steps/s
+ecce-md finished normally
+
