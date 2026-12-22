@@ -37,7 +37,7 @@ STUB_KEEP = ('DataFiles', 'MOOrdering', 'GaussianBasisSetRules')
 
 
 def read_spec(path):
-    spec = {'parts': {}}
+    spec = {'parts': {}, 'folder': Path(path).resolve().parent, 'pack_only': False}
     for line in Path(path).read_text().splitlines():
         words = line.split('#', 1)[0].split()
         if not words:
@@ -47,6 +47,8 @@ def read_spec(path):
             spec['parts'].setdefault(key, []).extend(values)
         elif key in ('codes', 'fragment'):
             spec[key] = values
+        elif key == 'pack_only':
+            spec[key] = values == ['yes']
         elif key in ('pack', 'version', 'min_ecce'):
             spec[key] = values[0]
         else:
@@ -96,10 +98,18 @@ def live(spec):
     return any(_block(app, text) is not None for app in spec.get('fragment', []))
 
 
-def _fragment_block(app):
+def _fragment_block(app, spec):
     """One code's <ResourceType> block: from ResourceDescriptor.xml, listing
     as its parents every type that contains it there (the merge adds a block
-    only to those), else from the archive for a retired code."""
+    only to those), else from the archive for a retired code.  A pack_only
+    code is in neither: its block is packs/<name>/resource.xml."""
+    if spec['pack_only']:
+        match = re.search(r'^  <!--(?:(?!-->).)*-->\n  <ResourceType [^>]*applicationType="%s".*?</ResourceType>\n'
+                          % re.escape(app), (spec['folder'] / 'resource.xml').read_text(encoding='latin-1'),
+                          re.S | re.M)
+        if not match:
+            raise RuntimeError('%s: no block for %s in resource.xml' % (spec['pack'], app))
+        return match.group(0)
     text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
     match = _block(app, text)
     if match:
@@ -119,7 +129,7 @@ def _fragment_block(app):
 def fragment(spec):
     """The <ResourceType> blocks of the pack's codes, in one <ResourceDescriptor>
     (G03 carries Gaussian-98 too: its parsers call Gaussian-03 scripts)."""
-    blocks = ''.join(_fragment_block(app) for app in spec['fragment'])
+    blocks = ''.join(_fragment_block(app, spec) for app in spec['fragment'])
     return ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n' % blocks).encode('latin-1')
 
 
