@@ -509,6 +509,27 @@ int main()
     check(g.average("gmx-etot", a, sd) && a == -65600 && sd == 41, "gmx: average() reads the total energy");
   }
 
+  // TS search from two ends (#1480): the path, then what was found about it.
+  {
+    JobProgress g;
+    g.parse("path point=3/9\n");
+    vector<JobProgress::Block> b = g.running(0);
+    check(b.size() == 1 && b[0].title == "Reaction path" && b[0].bar &&
+          !b[0].lines.empty() && b[0].lines[0].find("point 3 of 9") == 0,
+          "path: point 3 of 9");
+    g.parse("path point=9/9\nopt step=4 converged=yes\n"
+            "ts connects=no overlap=0.12 swap=H3,H4 warning=yes\n");
+    b = g.running(0, true);
+    check(b.size() == 2, "the TS checks are no stage of their own");
+    string all;
+    for (const auto& l : g.summary(true)) all += l + "\n";
+    check(all.find("Reaction path: 9 of 9 points") != string::npos, "path: summary");
+    check(all.find("Warning: the imaginary mode does not lead from reactant to "
+                   "product (overlap 0.12)") != string::npos, "TS: another reaction");
+    check(all.find("atoms H3 and H4 may be exchanged") != string::npos, "TS: numbering");
+    check(all.find("ts_warning") != string::npos, "TS: any other warning");
+  }
+
   cout << (failures ? "FAILED" : "PASSED") << endl;
   return failures ? 1 : 0;
 }

@@ -413,7 +413,7 @@ int main(int argc, char** argv) {
           // hold an electronic state that is no longer the lowest.
           energy_only = true;
           qm::ScfResult top_orbitals;
-          qm::write_progress_scan(os, 0, n);
+          qm::write_progress_path(os, 0, n);
           for (int k = 0; k < n; ++k) {
             if (k > 0) have_prev = false;
             energy.push_back(evaluate(path.images[k]).energy);
@@ -422,7 +422,7 @@ int main(int argc, char** argv) {
               top_orbitals = r;
               top_orbitals.fit.reset();   // large, and tied to that geometry
             }
-            qm::write_progress_scan(os, k + 1, n);
+            qm::write_progress_path(os, k + 1, n);
           }
           energy_only = false;
           r = std::move(top_orbitals);
@@ -432,7 +432,7 @@ int main(int argc, char** argv) {
             const std::string why = std::string("no barrier on the path from reactant to product: ") +
                                     (top.highest == 0 ? "its highest point is the reactant" : top.highest == n - 1
                                      ? "its highest point is the product" : "it does not rise above its ends") +
-                                    ". Check that both are minima at this level, or give a guess of the transition state";
+                                    ". Check both ends, or give a TS guess";
             os << "ts_no_barrier " << why << "\n";
             std::cerr << "ecce-qm: " << why << "\n";
             return 1;

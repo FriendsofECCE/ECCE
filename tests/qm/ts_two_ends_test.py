@@ -126,7 +126,7 @@ def case(exe, name, starts):
                 fails.append("%g imaginary modes" % number(p.stdout, "vib_imaginary"))
             if not re.search(r"^ts_note the imaginary mode leads from reactant to product", p.stdout, re.M):
                 fails.append("overlap with the path %g" % number(p.stdout, "ts_direction_overlap"))
-            if not re.search(r"^progress scan point=9/9", p.stdout, re.M):
+            if not re.search(r"^progress path point=9/9", p.stdout, re.M):
                 fails.append("no progress lines of the path")
         found += not fails
         for f in fails:

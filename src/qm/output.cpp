@@ -221,6 +221,11 @@ void write_progress_irc(std::ostream& os, int point, int points) {
   os.flush();
 }
 
+void write_progress_path(std::ostream& os, int point, int points) {
+  os << "progress path point=" << point << "/" << points << "\n";
+  os.flush();
+}
+
 void write_progress_scan(std::ostream& os, int point, int points) {
   os << "progress scan point=" << point << "/" << points << "\n";
   os.flush();
