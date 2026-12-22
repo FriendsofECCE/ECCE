@@ -88,6 +88,41 @@ restricted-open otherwise.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
 
+### Free atoms (#797)
+
+* The energy of an atom with an open p or d shell hardly changes when the shell
+  is turned (only through the grid), so an ordinary SCF drifts at a gradient of
+  1e-6, and rounding decides which members of the shell are filled.
+  `solve_atom` (`scf.cpp`, `atom.cpp`) removes both: every orbital is kept even
+  or odd in x, y and z, which no rotation does. For p^n, and mostly for
+  d^n, the lowest high-spin determinants can be written that way.
+* It starts every distinct occupation of the valence shell (4s and 3d together:
+  66 for triplet Ti) from the orbitals of the spherically averaged atom and
+  keeps the occupied orbitals by overlap. A 60 x 194 grid sorts them, and the
+  best (up to four) are converged on the full grid.
+* 4s and 3d orbitals of one symmetry can mix, which none of these starts holds.
+  For 10 to 14 electrons of one spin, two more sets of starts therefore go
+  downhill in energy (`descend`, L-BFGS on orbital rotations) on the small grid:
+  the solutions above with an even orbital turned by 45 degrees into an empty
+  one, and determinants with a threefold axis (D3d, `trigonal_frame`: a1
+  orbitals and whole e pairs), in which PBE puts Co 4 mEh, Fe (ROKS) 3 mEh and
+  Ti 0.3 mEh lower than with fixed parity (def2-SVP).
+* An atom uses the grid without pruning: a 3d shell has its maximum where the
+  pruned grid has 50 points, and its energy then depends on its direction by
+  1e-4 Eh.
+* Output: `atom_configuration 1s2 ... 3d2 4s2` (from the overlap with the averaged
+  shells) and `atom_configurations_compared N` (occupations; the 4s-3d mixtures are not
+  counted). No second start follows.
+* Not for ghosts, a field, `guess_mix`, more than 18 electrons of one spin (Kr)
+  or given orbitals without this symmetry: those take the ordinary SCF.
+* Check of the result: 60 random 4s-3d determinants per case, taken downhill
+  without any symmetry, found nothing lower by more than 0.014 mEh, the noise of
+  the small grid (Sc, Ti, V, Mn to Cu; HF, B3LYP, PBE; restricted and unrestricted;
+  def2-SVP, ground-state multiplicity). Other basis sets, ions and spin states
+  were not searched this way.
+* `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, `=all` converges every start
+  on the full grid (`-v` prints each energy).
+
 ### Second start at a small gap (#1476)
 
 * `run_scf`, started from the atomic densities, starts again from the converged

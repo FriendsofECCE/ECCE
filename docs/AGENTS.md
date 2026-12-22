@@ -1180,6 +1180,12 @@ keeps their state. For a scan of a small-gap molecule, compare its last point wi
 single point started from atoms. `ECCE_QM_SECOND_START=off` switches it off (`all`:
 at any gap), for tests only.
 
+ECCE-QM single atom (#797): every occupation of the valence shell is started and
+the lowest kept, up to Kr. Output lines `atom_configuration 1s2 2s2 2p4` and
+`atom_configurations_compared N`; `iterations` counts the final runs only. Set the
+ground-state multiplicity yourself. A transition metal takes up to 15 s (def2-SVP)
+or 30 s (def2-TZVP) on one thread. `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, for tests only.
+
 ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
 default 0; "Density fitting" in Theory Details), deck keyword `density_fitting
 true`, output line `density_fitting <set>` (and `density_fitting_note` when another

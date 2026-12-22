@@ -314,7 +314,7 @@ def minimize(exe, work):
     for m in ("fire", "sd"):
         out = run(exe, "runtype minimize\nminimizer %s\nmin_fmax 0.5\nmin_steps 20000\ncutoff 1.0\n" % m + salt(), work)
         e.append(float(value(out, "potential")[0]))
-        check("NaCl, %s: largest force, kJ/mol/nm" % m, float(out.split("largest force ")[1].split()[0]), 0.5)
+        check("NaCl, %s: largest force, kJ/mol/nm" % m, float(out.split(" steps, largest force ")[1].split()[0]), 0.5)
     print("     NaCl lattice %.4f and %.4f kJ/mol per ion pair" % (e[0] / 256, e[1] / 256))
     check("both minimisers find the same lattice", abs(e[0] - e[1]) / abs(e[0]), 1e-6)
     run(exe, "runtype minimize\nmin_steps 2\nmin_fmax 0.001\n" + trio, work, expect=241)

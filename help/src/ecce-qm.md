@@ -188,6 +188,13 @@ The output then has a line `second_start`. It says either that no lower
 solution was found, or how much lower the one is that was kept; in that case
 the run log has the same note. The Progress box shows the extra cycles.
 
+**A single atom** is treated on its own. ECCE-QM tries every way to fill the
+outer shell (for a transition metal 3d and 4s together), keeps the lowest and
+writes it as `atom_configuration`, for example `1s2 2s2 2p6 3s2 3p6 3d2 4s2`.
+The multiplicity is yours to set: for bond and atomisation energies use that of
+the ground state (O 3, N 4, C 3, Ti 3, Cr 7). With PBE, 3d and 4s can mix in
+one orbital; ECCE-QM tries that too.
+
 - The second run is made for the first geometry only. An optimisation, scan,
   reaction path or frequency calculation stays on the solution found there.
   For a scan that starts at an ordinary bond length and stretches it, that need
