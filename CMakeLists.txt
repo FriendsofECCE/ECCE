@@ -7357,6 +7357,11 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_mopac
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/mopac_pack_test.py)
+    add_test(NAME packs_qe
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/qe_pack_test.py)
+    set_tests_properties(packs_qe PROPERTIES TIMEOUT 900 LABELS packs
+                         ENVIRONMENT "ECCE_QE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/QuantumESPRESSO-1.0.0.zip")
     # The packs that come with ECCE; the program gives the C++ search path.
     add_executable(packDirsTest tests/packs/pack_dirs.C)
     target_include_directories(packDirsTest PRIVATE ${XercesC_INCLUDE_DIRS})

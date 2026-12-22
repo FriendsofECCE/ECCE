@@ -19,7 +19,7 @@ import tempfile
 from eccejobmonitor_sim import read_desc, replay
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO / "scripts/parsers"
+SCRIPTS = Path(os.environ.get("ECCE_TEST_PARSERS_DIR") or REPO / "scripts/parsers")
 FIX = REPO / "tests/parsers/fixtures/qe"
 GOLDEN = REPO / "tests/parsers/expected/qe-port.json"
 NAMES = "deltae disp egradvec energy ewvec geomtrace hubbard latvec mdstep stress time version".split()
@@ -116,7 +116,7 @@ def run(tree, perl, root):
             for index, (script, data, args, seed) in enumerate(actions):
                 for path, content in seed.items():
                     (work / path).write_bytes(content)
-                path = tree / "scripts/parsers" / script
+                path = (tree / "scripts/parsers" if perl else SCRIPTS) / script
                 if perl:
                     assert path.read_bytes().startswith(b"#!/usr/bin/env perl"), path
                 command = ["perl" if perl else "python3", str(path)] + list(args)

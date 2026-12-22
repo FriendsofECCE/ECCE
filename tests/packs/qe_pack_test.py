@@ -77,12 +77,12 @@ def main():
         if part == 'parsers':
             shutil.copy2(path, str(folder / name))
     env = sb.env(ECCE_TEST_PARSERS_DIR=str(folder))
-    for argv, what in ((['ai_inputs_test.py', '--only', 'qe'], 'input generation (ai.qe)'),
+    for argv, what in ((['ai_qe_test.py'], 'input generation (ai.qe)'),
                        (['qe_port_test.py'], 'the parse scripts'),
                        (['expt_port_test.py', '--code', 'qe'], 'the importer')):
         rc, out = parity(env, *argv)
         check(rc == 0, '%s from the pack matches the goldens' % what, out)
-    rc, out = parity(sb.env(), 'gensub_parity_test.py', '--only', 'qe')
+    rc, out = parity(sb.env(), 'gensub_parity_test.py', '--only', CODE)
     check(rc in (0, 77), 'gensub goldens hold with the pack installed', out)
 
     rc, obj, out = sb.run('remove', CODE)

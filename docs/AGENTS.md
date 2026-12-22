@@ -2346,6 +2346,11 @@ would after `ecce-pack install`. Tests: `packs_mopac` (zip = the file list
 `tests/packs/expected/MOPAC.files`; input, parse, importer and gensub goldens
 from the pack), `apps_packs_missing`.
 
+**Quantum ESPRESSO is a pack that comes with ECCE** too (`packs/QuantumESPRESSO`).
+Its `<ResourceType>` is `resource.xml` there and in no tree descriptor; a
+flag-OFF build installs it as `data/client/config/codes/QuantumESPRESSO.xml`.
+Test: `packs_qe`.
+
 **The index.** A flag-ON build writes `<build>/packs/packs-index.json` beside
 the zips (`{"format":1,"packs":[{name, version, min_ecce, codes, size,
 sha256, url}]}`, `url` relative to the index; `tools/packs/build_pack.py
