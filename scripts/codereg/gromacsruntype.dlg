@@ -1,0 +1,27 @@
+# GROMACS Runtype Details for the native engine (bin/ecce-dialog), the same
+# dialog as gromacsruntype.py.  Keep the two in step: tests/dialogs/native_test.py
+# compares what they send.  The keys are the ones ai.gromacs reads.
+
+dialog title="ECCE GROMACS Editor: Runtype Details"
+
+# A run that reaches Maximum steps stops without converging.
+box label="Minimisation" cols=2 when="runtype==Geometry"
+float name=ES.Runtype.MD.EnergyTolerance label="Force tolerance:" unit=kJ/mol/nm default=1000.0 hard="(0..)" export=1
+float name=ES.Runtype.MD.MinimizerStep label="Initial step size:" unit=nm default=0.01 hard="(0..)" export=1
+int name=ES.Runtype.MD.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1
+
+# 2 fs is safe only with the bonds to hydrogen constrained, hence h-bonds.
+box label="Integration" cols=2 when="runtype==Dynamics"
+float name=ES.Runtype.MD.TimeStep label="Timestep:" unit=ps default=0.002 hard="(0..)" export=1
+int name=ES.Runtype.MD.NumberOfSteps label="Number of steps:" default=5000 hard="[1..)" soft="[1..10000000]" export=1
+combo name=ES.Runtype.MD.Constraints label="Constraints:" choices="h-bonds|all-bonds|none|h-angles|all-angles" default=h-bonds export=1
+
+box label="Temperature Coupling" cols=2 when="runtype==Dynamics"
+combo name=ES.Runtype.MD.Thermostat label="Thermostat:" choices="v-rescale|berendsen|nose-hoover|no" default=v-rescale export=1
+float name=ES.Runtype.MD.Temperature label="Temperature:" unit=K default=300.0 hard="(0..)" export=1 enable_if="ES.Runtype.MD.Thermostat!=no"
+float name=ES.Runtype.MD.CouplingTime label="Coupling time:" unit=ps default=0.1 hard="(0..)" export=1 enable_if="ES.Runtype.MD.Thermostat!=no"
+
+# The log's energy blocks are the only source of the energy trace: never 0.
+box label="Output" cols=2
+int name=ES.Runtype.MD.LogInterval label="Log interval (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1
+int name=ES.Runtype.MD.EnergyInterval label="Energy file interval:" default=100 hard="[1..)" soft="[1..100000]" export=1
