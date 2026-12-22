@@ -2,7 +2,7 @@
 type: map
 title: ".dlg grammar and the engine behind it: what each line means and which Python behaviour it reproduces"
 area: codereg
-paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "scripts/codereg/qetheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
+paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "scripts/codereg/qetheory.dlg", "scripts/codereg/nedtheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
 issues: [411, 1277, 1340]
 ---
 Engine: `src/wxgui/details/` = `DetailsRules` (line parser, expressions, ranges,
@@ -89,6 +89,10 @@ whenever the field was emptied, the engine defaults once.
   owns. Usable like an argv name in every rule *after* it in the file, build
   time included: `restored name=solvent key=ES.Runtype.QCG.Solvent
   default=water`, then `force name=ES.Theory.Solvent.Name value=$solvent ...`.
+- `envvar name=N var=VAR default=V`: the environment variable VAR as it is when
+  the dialog is built (V when unset; set but empty stays empty). Usable like
+  `restored` in every rule after it, `default_if` included:
+  `default_if="useB3LYP==true => B3LYP (hybrid)"`.
 - `filecount name=N dir=$KEY file=$KEY match="regex"`: how many distinct first
   words the matching lines of the file have. `dir`/`file` are literal or
   `$` + a setting's whole name; an absolute file ignores `dir`. Empty (not 0)

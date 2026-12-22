@@ -4,6 +4,7 @@
 #include "DetailsModel.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #ifdef _WIN32
@@ -442,6 +443,41 @@ static void sideFiles()
   remove(rf.c_str());
 }
 
+static void setEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+  _putenv_s(name, value);
+#else
+  setenv(name, value, 1);
+#endif
+}
+
+// envvar decides a default; the dialog's own default holds when it is unset.
+static void environmentDefault()
+{
+  const char *text =
+    "envvar name=site var=ECCE_GRAMMAR_TEST_SET\n"
+    "envvar name=none var=ECCE_GRAMMAR_TEST_UNSET default=x\n"
+    "box label=B\n"
+    "combo name=E.A choices=\"PBE0|B3LYP\" default=PBE0 "
+    "default_if=\"site==true => B3LYP\"\n"
+    "combo name=E.B choices=\"PBE0|B3LYP\" default=PBE0 "
+    "default_if=\"none==x => B3LYP\"\n";
+  for (const char *v : {"true", "false"}) {
+    setEnv("ECCE_GRAMMAR_TEST_SET", v);
+    std::istringstream dlg(text);
+    Description d;
+    CHECK(d.parse(dlg));
+    Model m(d, params("DFT", "Energy"));
+    string err;
+    CHECK(m.build(err));
+    CHECK_EQ(err, "");
+    CHECK_EQ(m.items()[m.find("E.A")].value,
+             string(v) == "true" ? "B3LYP" : "PBE0");
+    CHECK_EQ(m.items()[m.find("E.B")].value, "B3LYP");
+  }
+}
+
 // restored, filecount with a live note, and onedit (#411, #1340).
 static void crossKeysCountsAndClicks()
 {
@@ -572,6 +608,7 @@ int main()
   inventory();
   sideFiles();
   crossKeysCountsAndClicks();
+  environmentDefault();
   namesInADirectory();
   if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
   printf("details_unit: ok\n");

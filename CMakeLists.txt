@@ -4103,7 +4103,7 @@ if(PYTHON3_EXECUTABLE)
              qetheory qeruntype
              eccemdtheory eccemdruntype
              gromacstheory gromacsruntype
-             nedruntype)
+             nedtheory nedruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a
     # release host orcaruntype reached 46 of its 49 contexts in 3600 s and
