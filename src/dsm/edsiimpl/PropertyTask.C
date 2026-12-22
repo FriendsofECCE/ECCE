@@ -194,7 +194,11 @@ std::set<string> PropertyTask::storedPropertyNames()
     // A redrawn folder table asks every row again: on a server that would be
     // a round trip per calculation.
     p_storedNames.clear();
-    if (!getURL().isLocal() && getState() >= ResourceDescriptor::STATE_COMPLETED) {
+    // A list without an energy is not kept: another program may be about to
+    // parse the calculation again, which this one is not told of.
+    if (!getURL().isLocal() && getState() >= ResourceDescriptor::STATE_COMPLETED &&
+        (names.count("TE") || names.count("HFENERGY") ||
+         names.count("SCANENERGY") || names.count("IRCENERGY"))) {
       p_storedNames = names;
       p_storedNamesState = state;
     }

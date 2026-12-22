@@ -262,6 +262,7 @@ class MoPanel : public MoGUI,
       wxTimer p_drawTimer;
       wxStopWatch p_drawWatch;
       wxGauge *p_drawGauge = nullptr;
+      wxString p_drawCutoff;          // "Ignore |coef|" of the cached grids
       bool p_drawPending = false;
       bool p_drawForced = false;
       bool p_drawOnShow = false;      // picked while hidden or interrupted

@@ -374,10 +374,7 @@ bool MoPanel::Create(IPropCalculation *calculation,
 
    FindWindow(ID_TEXTCTRL_MO_CUTOFF)->Bind(wxEVT_TEXT_ENTER,
       [this](wxCommandEvent&) {
-         //  The cached grids were made with the old cutoff.
-         if (p_drawnType.empty() || p_surfaceMode) return;
-         dropDrawnSurface();
-         requestDraw(true);
+         if (!p_drawnType.empty() && !p_surfaceMode) requestDraw(true);
       });
 
    // Create our two plots
@@ -2463,6 +2460,14 @@ void MoPanel::drawSelected()
 
    p_job.reset();
    showDrawProgress(-1);
+   //  The cached grids do not say which cutoff they were made with, and a
+   //  value typed without Enter counts for the next orbital too.
+   const wxString cutoff =
+      ((wxTextCtrl*)FindWindow(ID_TEXTCTRL_MO_CUTOFF))->GetValue();
+   if (cutoff != p_drawCutoff) {
+      if (!p_drawnType.empty()) dropDrawnSurface();
+      p_drawCutoff = cutoff;
+   }
    const bool shown = !force && orbitalKey() == p_shownOrbital;
    if (hiddenByUser()) {
       if (shown) return;
@@ -3887,11 +3892,13 @@ void MoPanel::onFieldTypeChanged(wxCommandEvent& event)
       //  kind's controls until it is computed.
       const bool replace = !p_drawnType.empty() && !chosen.empty() &&
                            chosen != p_drawnType;
+      //  Nothing is drawn yet while the first orbital is being computed.
+      const bool wanted = replace || p_job || p_drawPending;
       if (replace) dropDrawnSurface();
       if ((chosen == "MO" || chosen == "Localised MO") &&
           p_localised != (chosen == "Localised MO"))
          setLocalised(chosen == "Localised MO");
-      if (replace && !p_surfaceMode) requestDraw();
+      if (wanted && !p_surfaceMode) requestDraw();
    }
 
 
