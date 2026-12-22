@@ -1,0 +1,78 @@
+# Same settings as qetheory.py.  No memory field: pw.x has no such keyword.
+# The cell comes from the structure, and the elements are not known here, so
+# ai.qe picks the pseudopotential of each element from the directory.
+
+list MP = Monkhorst-Pack grid
+list SMEAR = Smearing (metal)
+
+dialog title="ECCE Quantum ESPRESSO Editor: Theory Details"
+
+# ecutrho off: pw.x uses 4 x ecutwfc, too small for ultrasoft and PAW.
+box label="Plane-Wave Basis" cols=2
+float name=ES.Theory.PW.EcutWfc label="Wavefunction Cutoff:" unit=Ry default=30.0 hard="(0..)" soft="[10..200]" export=1
+note label=" "
+check name=ES.Theory.PW.UseEcutRho label=" Charge Density Cutoff:" default=0 export=1
+float name=ES.Theory.PW.EcutRho unit=Ry default=240.0 hard="(0..)" soft="[40..1600]" enable_if="ES.Theory.PW.UseEcutRho" export=1
+
+box label="Brillouin Zone Sampling" cols=2
+combo name=ES.Theory.PW.KPointScheme label="k-points:" choices="Monkhorst-Pack grid|Gamma point only" default="Monkhorst-Pack grid" export=1
+note label=" "
+int name=ES.Theory.PW.KPointsNk1 label="Grid n1:" default=4 hard="[1..)" soft="[1..32]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
+int name=ES.Theory.PW.KPointsSk1 label="Offset s1:" default=0 hard="[0..1]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
+int name=ES.Theory.PW.KPointsNk2 label="Grid n2:" default=4 hard="[1..)" soft="[1..32]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1 dep_before=ES.Theory.PW.KPointsSk1
+int name=ES.Theory.PW.KPointsSk2 label="Offset s2:" default=0 hard="[0..1]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
+int name=ES.Theory.PW.KPointsNk3 label="Grid n3:" default=4 hard="[1..)" soft="[1..32]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1 dep_before=ES.Theory.PW.KPointsSk1
+int name=ES.Theory.PW.KPointsSk3 label="Offset s3:" default=0 hard="[0..1]" enable_if="ES.Theory.PW.KPointScheme in @MP" export=1
+
+# A metal, or an odd number of electrons, needs smearing: pw.x stops without.
+box label="Occupations" cols=2
+combo name=ES.Theory.PW.Occupations label="Occupations:" choices="Fixed (insulator)|Smearing (metal)|Tetrahedra" default="Fixed (insulator)" export=1
+note label=" "
+combo name=ES.Theory.PW.Smearing label="Smearing:" choices="Gaussian|Marzari-Vanderbilt (cold)|Methfessel-Paxton|Fermi-Dirac" default=Gaussian enable_if="ES.Theory.PW.Occupations in @SMEAR" export=1
+float name=ES.Theory.PW.Degauss label="Width:" unit=Ry default=0.02 hard="(0..)" soft="[0.001..0.5]" enable_if="ES.Theory.PW.Occupations in @SMEAR" export=1
+
+# ai.qe sets nspin = 2 for any open-shell multiplicity whatever is chosen here.
+box label="Spin Polarization" cols=2
+combo name=ES.Theory.PW.SpinType label="Spin:" choices="Restricted|Unrestricted" default=Restricted export=1
+float name=ES.Theory.PW.StartingMagnetization label="Starting Magnetization:" default=0.1 hard="[-1..1]" enable_if="ES.Theory.PW.SpinType==Unrestricted" export=1
+
+box label="SCF Convergence" cols=2
+float name=ES.Theory.PW.ConvergenceEnergy label="Energy Convergence:" unit=Ry default=1e-06 exp=1 hard="(0..)" export=1
+int name=ES.Theory.PW.ConvergenceIterations label="Max. Iterations (0 = pw.x default):" default=100 hard="[0..)" soft="[1..500]" export=1
+float name=ES.Theory.PW.MixingBeta label="Mixing Factor:" default=0.7 hard="(0..1]" export=1
+
+# nFile and nEl follow the directory typed.  The preferences offered are those
+# the packaged library has; the names are read as pseudoType() in ai.qe does,
+# which also matches these labels.
+filecount name=nFile dir=$ES.Theory.PW.PseudoDir match="^[a-z]+(?:[._-].*)?\.upf$"
+filecount name=nEl dir=$ES.Theory.PW.PseudoDir match="^([a-z]+)(?:[._-].*)?\.upf$"
+filecount name=nUS dir=/usr/share/espresso/pseudo match="^(?!.*(?:oncv|paw))(?=.*(?:rrkjus|uspp|[._]us\.|_us[-_]))[a-z]+(?:[._-].*)?\.upf$"
+filecount name=nPAW dir=/usr/share/espresso/pseudo match="^(?!.*oncv)(?=.*paw)[a-z]+(?:[._-].*)?\.upf$"
+filecount name=nNC dir=/usr/share/espresso/pseudo match="^(?=.*oncv)[a-z]+(?:[._-].*)?\.upf$"
+box label="Pseudopotentials" cols=1
+text name=ES.Theory.PW.PseudoDir label="Directory:" default=/usr/share/espresso/pseudo export=1
+combo name=ES.Theory.PW.PseudoType label="Selection:" choices="Automatic (whatever pseudo_dir provides)" choices_if="nUS>0 => Prefer ultrasoft; nPAW>0 => Prefer PAW; nNC>0 => Prefer norm-conserving" default="Automatic (whatever pseudo_dir provides)" export=1
+note label="   $nFile pseudopotential files covering $nEl elements found.  ai.qe picks the\n   file for each element in the structure; no file name is typed by hand." show_if="nFile>0"
+note label="   No .UPF files found in this directory (it may only exist on the\n   compute host).  ai.qe will refuse to generate an input file unless\n   every element in the structure has one." show_if="!(nFile>0)"
+
+# pw.x only warns when input_dft differs from the pseudopotentials' functional.
+box label="Functional Override" cols=1
+combo name=ES.Theory.PW.XCFunctionals label="input_dft:" choices="From pseudopotentials|PBE|PBESOL|REVPBE|BLYP|PW91|PZ|PBE0|B3LYP|HSE" default="From pseudopotentials" export=1
+
+box label="Dispersion Correction" cols=1
+combo name=ES.Theory.PW.Dispersion label="Correction:" choices="None|Grimme D2|Grimme D3 (zero damping)|Grimme D3 (Becke-Johnson damping)|Tkatchenko-Scheffler|XDM" default=None export=1
+
+# ai.qe ignores a row whose element is not in the structure.
+# dep_before (here and for the grid) keeps the order qetheory.py sends in.
+box label="DFT+U (Hubbard U)" cols=3
+text name=ES.Theory.PW.HubbardElement1 label="Element:" export=1
+combo name=ES.Theory.PW.HubbardOrbital1 label="Orbital:" choices="2p|3d|4d|5d|4f|5f" default=3d enable_if="ES.Theory.PW.HubbardElement1" export=1 dep_before=ES.Theory.PW.Smearing
+float name=ES.Theory.PW.HubbardU1 label="U:" unit=eV default=4.0 hard="[0..)" soft="[0..12]" enable_if="ES.Theory.PW.HubbardElement1" export=1 dep_before=ES.Theory.PW.Smearing
+text name=ES.Theory.PW.HubbardElement2 label="Element:" export=1
+combo name=ES.Theory.PW.HubbardOrbital2 label="Orbital:" choices="2p|3d|4d|5d|4f|5f" default=3d enable_if="ES.Theory.PW.HubbardElement2" export=1 dep_before=ES.Theory.PW.Smearing
+float name=ES.Theory.PW.HubbardU2 label="U:" unit=eV default=4.0 hard="[0..)" soft="[0..12]" enable_if="ES.Theory.PW.HubbardElement2" export=1 dep_before=ES.Theory.PW.Smearing
+text name=ES.Theory.PW.HubbardElement3 label="Element:" export=1
+combo name=ES.Theory.PW.HubbardOrbital3 label="Orbital:" choices="2p|3d|4d|5d|4f|5f" default=3d enable_if="ES.Theory.PW.HubbardElement3" export=1 dep_before=ES.Theory.PW.Smearing
+float name=ES.Theory.PW.HubbardU3 label="U:" unit=eV default=4.0 hard="[0..)" soft="[0..12]" enable_if="ES.Theory.PW.HubbardElement3" export=1 dep_before=ES.Theory.PW.Smearing
+combo name=ES.Theory.PW.HubbardProjector label="Projector:" choices="Orthogonalized atomic (ortho-atomic)|Atomic" default="Orthogonalized atomic (ortho-atomic)" enable_if="ES.Theory.PW.HubbardElement1 || ES.Theory.PW.HubbardElement2 || ES.Theory.PW.HubbardElement3" export=1 dep_before=ES.Theory.PW.Smearing
+combo name=ES.Theory.PW.HubbardSyntax label="Input for:" choices="QE 7.1 or later (HUBBARD card)|QE 6.x to 7.0 (lda_plus_u keywords)" default="QE 6.x to 7.0 (lda_plus_u keywords)" enable_if="ES.Theory.PW.HubbardElement1 || ES.Theory.PW.HubbardElement2 || ES.Theory.PW.HubbardElement3" export=1 dep_before=ES.Theory.PW.Smearing

@@ -893,7 +893,11 @@ string Model::inventoryJson()
          jstr(it.soft) + ", \"hardRange\": " + jstr(it.hard) +
          ", \"enabled\": " + (it.enabled ? "true" : "false") + "}";
   }
-  o += "\n ],\n \"warnings\": " + jlist(warnings_) + "\n}\n";
+  Strings notes;
+  for (const Item& it : items_)
+    if (it.kind == "note" && it.shown && !trim(it.label).empty())
+      notes.push_back(it.label);
+  o += "\n ],\n \"notes\": " + jlist(notes) + ",\n \"warnings\": " + jlist(warnings_) + "\n}\n";
   return o;
 }
 

@@ -1,6 +1,7 @@
 cap/QuantumESPRESSO.edml
 codereg/qeruntype.dlg
 codereg/qeruntype.py
+codereg/qetheory.dlg
 codereg/qetheory.py
 config/QuantumESPRESSO.xml
 manifest.json

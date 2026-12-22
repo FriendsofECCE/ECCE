@@ -4090,7 +4090,8 @@ if(PYTHON3_EXECUTABLE)
              xtbtheory xtbruntype mopactheory mopacruntype
              vinatheory vinaruntype
              cresttheory crestruntype mlptheory mlpruntype
-             lammpstheory lammpsruntype cp2ktheory cp2kruntype qeruntype
+             lammpstheory lammpsruntype cp2ktheory cp2kruntype
+             qetheory qeruntype
              eccemdtheory eccemdruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a

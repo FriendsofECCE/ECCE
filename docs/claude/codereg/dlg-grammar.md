@@ -111,6 +111,9 @@ Not done yet: no C++ hook registry.
 only; one that depends on the run type needs an entry in `EXTRA_RUNTYPES`
 (`native_test.py`). Sizer-based Python widgets (combo, text) have no `IsEnabled`,
 so the inventory diff skips `enabled` for them; the lines they send cover it.
+A dialog that describes a folder gets an entry in `FOLDERS`: both forms are
+copied with the default folder replaced, once per folder content; `--inventory`
+lists the shown notes, which are compared with the text given there.
 A `status` goes to the message area on a false-to-true change; the Python NEB
 dialog showed it as a label inside the box, so the native window has no empty
 line there.
