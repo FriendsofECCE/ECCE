@@ -7,8 +7,8 @@ the second derivative of its own energies.
 
 ecce-qm runs `runtype frequency` at the geometry ORCA ended its TightOpt on,
 so both programs differentiate the same point.  Tolerances: frequencies 1 cm-1
-(HF) and 3 cm-1 (B3LYP; the DFT grids and the neglected grid-weight terms
-differ), IR intensities 2 % or 0.5 km/mol, ZPE 1e-5 Eh, thermal energy,
+(HF) and 3 cm-1 (B3LYP; the DFT grids and the grid-weight terms, which the
+analytic Hessian neglects, differ), IR intensities 2 % or 0.5 km/mol, ZPE 1e-5 Eh, thermal energy,
 enthalpy, T*S and G 5e-5 Eh.  ORCA runs with QuasiRRHO off (plain RRHO).
 """
 import json, math, os, re, subprocess, sys, tempfile
