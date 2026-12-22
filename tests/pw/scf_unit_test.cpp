@@ -141,12 +141,44 @@ static void bands(const Crystal& c) {
   check("SCF, energy from bands", r.harris, r.energy.total(), 1e-9);
 }
 
+// The functions of x must belong together, and to their stated order.
+static void smearing() {
+  for (const Smearing s : {Smearing::Gaussian, Smearing::Cold, Smearing::MethfesselPaxton}) {
+    double worst = 0, moment = 0;
+    const double d = 1e-4;
+    for (double x = -5; x <= 5; x += 0.37) {
+      // The occupations minimise the energy only if g' = x f'.
+      const double df = (occupation(s, x + d) - occupation(s, x - d)) / (2 * d);
+      const double dg = (smearingEnergy(s, x + d) - smearingEnergy(s, x - d)) / (2 * d);
+      worst = std::max(worst, std::fabs(dg - x * df));
+    }
+    check("smearing, energy and occupation belong together", worst, 0, 1e-6);
+    // The moments of the broadened step below the order vanish, that of the order does not.
+    for (int n = 1; n <= smearingOrder(s); ++n) {
+      moment = 0;
+      for (double x = -9; x <= 9; x += 1e-3)
+        moment += std::pow(x, n) * (occupation(s, x + 5e-4) - occupation(s, x - 5e-4));
+      if (n < smearingOrder(s)) check("smearing, vanishing moment", moment, 0, 1e-6);
+      else check("smearing, order", std::fabs(moment) > 0.1, 1, 0);
+    }
+    std::vector<Eigen::VectorXd> e{Eigen::Vector3d(-0.2, 0.01, 0.03), Eigen::Vector3d(-0.1, -0.005, 0.2)};
+    std::vector<KPoint> k(2);
+    k[0].weight = 0.25;
+    k[1].weight = 0.75;
+    const double mu = fermiLevel(s, 0.02, e, k, 3);
+    double n = 0;
+    for (int i = 0; i < 2; ++i) for (int b = 0; b < 3; ++b) n += 2 * k[i].weight * occupation(s, (mu - e[i][b]) / 0.02);
+    check("Fermi level holds the electrons", n, 3, 1e-10);
+  }
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) { std::fprintf(stderr, "usage: pw_scf_unit_test PSEUDODOJO_DIR\n"); return 2; }
   ewald();
   fft();
   harmonics();
   kpoints();
+  smearing();
   const Crystal c = silicon(argv[1]);
   functionalDerivative(c);
   bands(c);

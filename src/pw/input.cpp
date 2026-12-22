@@ -211,6 +211,15 @@ Input parseInput(std::istream& is, const std::string& folder) {
       o.kerker = l.real(1);
       if (o.kerker < 0) l.fail("kerker must not be negative");
       l.noMore(2);
+    } else if (key == "smearing") {
+      const std::string v = lower(l.word(1));
+      if (v == "gaussian") o.smearing = Smearing::Gaussian;
+      else if (v == "cold" || v == "marzari-vanderbilt") o.smearing = Smearing::Cold;
+      else if (v == "methfessel-paxton") o.smearing = Smearing::MethfesselPaxton;
+      else if (v != "none") l.fail("the smearing must be gaussian, cold (or marzari-vanderbilt), methfessel-paxton or none");
+      l.noMore(2);
+    } else if (key == "smearing_width") {
+      o.width = l.energy(1);
     } else if (key == "lattice") {
       block = key;
       latticeUnit = l.length(1);
@@ -231,6 +240,7 @@ Input parseInput(std::istream& is, const std::string& folder) {
   if (o.cutoff <= 0) throw Error("no cutoff");
   if (o.densityCutoff > 0 && o.densityCutoff < o.cutoff) throw Error("density_cutoff is smaller than cutoff");
   if (o.kpoints.empty()) throw Error("no k-points");
+  if (o.width > 0 && o.smearing == Smearing::None) throw Error("smearing_width without a smearing: add 'smearing cold' or another");
   if (!in.path.empty()) {
     if (in.path.size() < 2) throw Error("the kpath block needs two points or more");
     if (in.path.back().steps >= 0) throw Error("the last point of the kpath block has no number of steps");

@@ -118,9 +118,9 @@ static int calculate(int argc, char** argv) {
     if (!in.path.empty() && r.converged) {
       const int least = system.occupied() + 1;
       const int bands = in.pathBands ? in.pathBands : std::max(system.occupied() + 4, system.bands());
-      if (bands < least) throw Error("path_bands: " + std::to_string(least) + " are needed to see the gap");
+      if (bands < least) throw Error("path_bands: " + std::to_string(least) + " are needed, one of them empty");
       const BandPath path = bandsAlong(system, r.potential, in.path, bands);
-      writePath(os, in, system, path);
+      writePath(os, in, system, r, path);
       good = std::count(path.converged.begin(), path.converged.end(), false) == 0;
     } else if (!in.path.empty()) os << "\nNo band structure: the self-consistent field did not converge\n";
     char b[80];

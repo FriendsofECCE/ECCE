@@ -59,9 +59,10 @@ class Hamiltonian {
   Eigen::VectorXd diagonal() const { return (kinetic_ + nonlocalDiagonal_).array() + mean_; }
 
   // Adds weight |psi_n(r)|^2 / V summed over the columns.
-  void addDensity(const Eigen::MatrixXcd& psi, double weight, Eigen::VectorXd& rho) const;
-  double kineticEnergy(const Eigen::MatrixXcd& psi) const;    // summed over the columns
-  double nonlocalEnergy(const Eigen::MatrixXcd& psi) const;
+  void addDensity(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights, Eigen::VectorXd& rho) const;
+  // Sums over the columns, each with its weight.
+  double kineticEnergy(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const;
+  double nonlocalEnergy(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const;
   // Atomic orbitals of the files, one column each; may be none.
   Eigen::MatrixXcd atomicOrbitals(const Crystal& crystal, const std::vector<SpeciesTables>& tables) const;
 

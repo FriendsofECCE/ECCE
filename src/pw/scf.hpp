@@ -1,9 +1,10 @@
-// The self-consistent field for an insulator: every band filled or empty.
+// The self-consistent field: bands filled or empty, or partly filled with a smearing.
 #pragma once
 #include <functional>
 
 #include "davidson.hpp"
 #include "mixer.hpp"
+#include "smearing.hpp"
 #include "xc.hpp"
 
 namespace pw {
@@ -12,18 +13,24 @@ int threads();     // OpenMP threads, 1 without OpenMP
 
 struct Energies {   // Hartree per cell
   double kinetic = 0, local = 0, nonlocal = 0, hartree = 0, xc = 0, ewald = 0;
-  double total() const { return kinetic + local + nonlocal + hartree + xc + ewald; }
+  double smearing = 0;   // -TS and its likes; 0 without smearing
+  double total() const { return kinetic + local + nonlocal + hartree + xc + ewald + smearing; }
 };
+
+constexpr double kKerkerMetal = 0.8;         // 1/bohr, about the screening of simple metals
+constexpr double kWidth = 0.01;              // Hartree
 
 struct ScfOptions {
   Functional functional = Functional::PBE;
   double cutoff = 0, densityCutoff = 0;      // Hartree; densityCutoff 0 = 4 cutoff
   std::array<int, 3> grid{};                 // 0 = from the cutoff
   std::vector<KPoint> kpoints;
-  int bands = 0;                             // 0 = the occupied ones and one more
+  int bands = 0;                             // 0 = the occupied ones and one more; with smearing a fifth more, at least 4
   double tolerance = 1e-10;                  // estimated error of the energy, Hartree
   int maxIterations = 60;
-  double mixing = 0.7, kerker = 0;
+  double mixing = 0.7, kerker = -1;          // kerker -1 = 0 without smearing, else kKerkerMetal
+  Smearing smearing = Smearing::None;
+  double width = 0;                          // of the smearing, Hartree; 0 = kWidth
 };
 
 struct Iteration {
@@ -40,7 +47,10 @@ struct ScfResult {
   Energies energy;
   double harris = 0;    // the total energy from the bands and the input density:
                         // equal to energy.total() at self-consistency
-  int occupied = 0;
+  int occupied = 0;     // filled bands; with smearing as PlaneWaveSystem::occupied()
+  double fermi = 0;                          // Hartree, with smearing only
+  std::vector<Eigen::VectorXd> occupations;  // per k-point, 1 = filled with two electrons
+  double zeroWidth = 0;                      // total energy extrapolated to no smearing
   std::vector<Eigen::VectorXd> bands;        // per k-point, Hartree
   std::vector<Eigen::MatrixXcd> psi;         // per k-point, columns are bands
   Eigen::VectorXcd rho;                      // valence density rho(G)
@@ -59,7 +69,8 @@ class PlaneWaveSystem {
   const ScfOptions& options() const { return opt_; }
   const Fft& fft() const { return fft_; }
   const PlaneWaves& density() const { return g_; }
-  int occupied() const { return occupied_; }
+  bool metal() const { return opt_.smearing != Smearing::None; }
+  int occupied() const { return occupied_; }   // half the electrons, rounded up
   int bands() const { return opt_.bands; }
 
   Hamiltonian hamiltonian(const Vector3d& kFractional) const;

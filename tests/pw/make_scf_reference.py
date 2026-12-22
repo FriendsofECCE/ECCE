@@ -45,18 +45,20 @@ CASES = {
                            for x in ([0, 0, 0], [0, .5, .5], [.5, 0, .5], [.5, .5, 0])],
                     cutoff=24, grid=[2, 2, 2], shift=[0, 0, 0], bands=17),
 }
-MASS = {"Si": 28.085, "C": 12.011, "Na": 22.990, "Cl": 35.45, "Mg": 24.305, "O": 15.999}
+MASS = {"Si": 28.085, "C": 12.011, "Na": 22.990, "Cl": 35.45, "Mg": 24.305, "O": 15.999, "Al": 26.982, "Cu": 63.546}
 
 
 def qe_input(c, folder):
     kinds = list(dict.fromkeys(a[0] for a in c["atoms"]))
+    occupations = (f"occupations='smearing', smearing='{c['smearing']}', degauss={c['width']}" if "smearing" in c
+                   else "occupations='fixed'")
     rows = lambda m: "\n".join(" ".join(f"{x:.10f}" for x in r) for r in m)
     return f"""&control
   calculation='scf', prefix='x', outdir='.', pseudo_dir='{folder}', verbosity='high'
 /
 &system
   ibrav=0, nat={len(c['atoms'])}, ntyp={len(kinds)}, ecutwfc={c['cutoff']}, ecutrho={4 * c['cutoff']}
-  occupations='fixed', nbnd={c['bands']}, nosym=.true.
+  {occupations}, nbnd={c['bands']}, nosym=.true.
 /
 &electrons
   conv_thr=1e-12, diago_full_acc=.true.
@@ -94,21 +96,29 @@ def run(name, c, pseudo, work):
                           weight=float(k.find("k_point").get("weight")) / 2,
                           hartree=numbers(k.find("eigenvalues").text)))
     grid = out.find("basis_set/fft_grid")
+    metal = "smearing" in c
+    if metal:
+        c = dict(c, fermi=float(out.find("band_structure/fermi_energy").text))
     # QE's one-electron term: kinetic, local and nonlocal together.
     return dict(c, qe_input=text.replace(str(pseudo), "PSEUDODOJO"),
                 fft=[int(grid.get(f"nr{i}")) for i in (1, 2, 3)],
                 waves_density=int(out.find("basis_set/ngm").text),
                 energy=dict(total=e["etot"], hartree=e["ehart"], xc=e["etxc"], ewald=e["ewald"],
-                            one_electron=e["etot"] - e["ehart"] - e["etxc"] - e["ewald"]),
+                            **(dict(smearing=e["demet"]) if metal else {}),
+                            one_electron=e["etot"] - e["ehart"] - e["etxc"] - e["ewald"] - (e["demet"] if metal else 0)),
                 qe_bands=bands)
 
 
 def main():
+    make(CASES)
+
+
+def make(cases):
     pseudo, work, target = (Path(a).resolve() for a in sys.argv[1:4])
     known = json.loads(target.read_text()) if target.exists() else {
-        "comment": "pw.x 6.7 (Quantum ESPRESSO), made by make_scf_reference.py; Hartree", "cases": {}}
-    for name in sys.argv[4:] or CASES:
-        known["cases"][name] = run(name, CASES[name], pseudo, work)
+        "comment": f"pw.x 6.7 (Quantum ESPRESSO), made by {Path(sys.argv[0]).name}; Hartree", "cases": {}}
+    for name in sys.argv[4:] or cases:
+        known["cases"][name] = run(name, cases[name], pseudo, work)
         print(name, known["cases"][name]["energy"]["total"], flush=True)
     # Lists of numbers on one line each.
     text = re.sub(r'\[\s+([^\[\]{}"]*?)\s+\]', lambda m: "[" + re.sub(r"\s+", " ", m[1]) + "]", json.dumps(known, indent=1))

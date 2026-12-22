@@ -73,7 +73,9 @@ HARTREE_EV = 27.211386245988
 
 
 def scf_input(c, pseudo, extra=""):
-    """The ecce-pw input of a case of scf_reference.json."""
+    """The ecce-pw input of a case of scf_reference.json or metals_reference.json."""
+    if "smearing" in c:
+        extra = "smearing %s\nsmearing_width %g ry\n" % (c["smearing"], c["width"]) + extra
     rows = lambda m: "\n".join("  " + " ".join(x if isinstance(x, str) else "%.12f" % x for x in r) for r in m)
     if "kpoints" in c:
         points = "kpoint_list\n%s\nend" % rows(c["kpoints"])
@@ -112,7 +114,7 @@ def scf(exe, text, *options):
     r["harris"] = float(re.search(r"Harris-Foulkes\): (\S+)", out.stdout).group(1))
     r["wall"] = float(re.search(r"Wall time (\S+)", out.stdout).group(1))
     r["iterations"] = int(re.search(r"converged in (\d+)", out.stdout).group(1))
-    block = out.stdout.split("Band energies")[1].split("Highest filled")[0]
+    block = out.stdout.split("Band energies")[1].split("\nHighest filled")[0].split("\nFermi level")[0]
     for part in re.split(r"^k ", block, flags=re.M)[1:]:
         head, _, values = part.partition("\n")
         w = head.split()
@@ -125,9 +127,18 @@ def same_k(a, b):
     return whole(1) or whole(-1)
 
 
-def scf_reference(exe, pseudo, *names):
+def fermi(r):
+    return float(re.search(r"^Fermi level +(\S+) eV", r["text"], re.M).group(1))
+
+
+def metals_reference(exe, pseudo, *names):
+    """Metals with smearing: as scf_reference, with the smearing term and the Fermi level."""
+    return scf_reference(exe, pseudo, *names, file="metals_reference.json")
+
+
+def scf_reference(exe, pseudo, *names, file="scf_reference.json"):
     """Total energy, its terms and the bands against stored pw.x runs."""
-    with open(os.path.join(HERE, "scf_reference.json")) as f:
+    with open(os.path.join(HERE, file)) as f:
         cases = json.load(f)["cases"]
     good = True
     for name in names or cases:
@@ -136,6 +147,8 @@ def scf_reference(exe, pseudo, *names):
         e, q = r["energy"], c["energy"]
         mine = dict(total=e["TOTAL ENERGY"], hartree=e["Hartree"], xc=e["exchange-correlation"], ewald=e["Ewald"],
                     one_electron=e["kinetic"] + e["local potential"] + e["nonlocal potential"])
+        if "smearing" in q:
+            mine["smearing"] = e["smearing"]
         per_atom = 2.0 / len(c["atoms"])                       # Ry per atom
         diff = {k: (mine[k] - q[k]) * per_atom for k in mine}
         worst = 0.0
@@ -148,14 +161,18 @@ def scf_reference(exe, pseudo, *names):
         fft = [int(x) for x in re.search(r"FFT grid +(\d+) x (\d+) x (\d+)", r["text"]).groups()]
         ok = max(map(abs, diff.values())) < 1e-5 and worst < 1e-3 and fft == c["fft"] and len(r["bands"]) == len(c["qe_bands"])
         ok &= abs(r["harris"] - mine["total"]) < 1e-7
+        if "fermi" in c:
+            level = 1000 * (fermi(r) - HARTREE_EV * c["fermi"])
+            print("%-13s Fermi level %+.3f meV, smearing term %.6f Ry" % (name, level, 2 * e["smearing"]))
+            ok &= abs(level) < 1
         print("%-13s Ry/atom: " % name + ", ".join("%s %+.1e" % (k, v) for k, v in diff.items())
               + "; bands %.3f meV; %d iterations, %.1f s%s" % (1000 * worst, r["iterations"], r["wall"], "" if ok else "  FAIL"))
         good &= ok
     return good
 
 
-def reference_case(name, **changes):
-    with open(os.path.join(HERE, "scf_reference.json")) as f:
+def reference_case(name, file="scf_reference.json", **changes):
+    with open(os.path.join(HERE, file)) as f:
         return dict(json.load(f)["cases"][name], **changes)
 
 
@@ -229,7 +246,7 @@ def scf_input_errors(exe, pseudo):
                          lattice=[[5.4, 0, 0], [0, 5.4, 0], [0, 0, 7.65]]), pseudo, "max_iterations 100")
     cases = [
         ("no unit", si.replace("cutoff 16 ry", "cutoff 16"), 1, "give the unit"),
-        ("unknown keyword", si + "smearing 0.1\n", 1, "unknown keyword 'smearing'"),
+        ("unknown keyword", si + "smear 0.1\n", 1, "unknown keyword 'smear'"),
         ("open block", si.rsplit("end", 1)[0], 1, "has no 'end'"),
         ("other functional", si.replace("functional pbe", "functional lda"), 1, "another functional"),
         ("flat cell", re.sub(r"lattice bohr.*?end", "lattice bohr\n1 0 0\n0 1 0\n1 1 0\nend", si, flags=re.S), 1, "one plane"),
@@ -237,7 +254,9 @@ def scf_input_errors(exe, pseudo):
         ("odd electrons", al, 1, "odd number of electrons"),
         ("too few bands", si.replace("bands 4", "bands 3"), 1, "4 are needed"),
         ("not converged", si + "max_iterations 2\n", 241, "NOT CONVERGED"),
-        ("a metal", al2, None, "This is a metal"),
+        ("a metal", al2, None, "This is a metal(.|\n)*Add 'smearing cold'"),
+        ("unknown smearing", si + "smearing 0.1\n", 1, "smearing must be gaussian"),
+        ("width alone", si + "smearing_width 0.02 ry\n", 1, "without a smearing"),
     ]
     good = True
     for name, text, status, message in cases:
@@ -249,6 +268,44 @@ def scf_input_errors(exe, pseudo):
         ok = (status is None or out.returncode == status) and re.search(message, out.stdout + out.stderr) is not None
         print("%-20s status %3d  %s%s" % (name, out.returncode, out.stderr.strip()[:110], "" if ok else "  FAIL"))
         good &= ok
+    return good
+
+
+def metals(exe, pseudo):
+    """Smearing: threads, width, mixing of a long cell, a path, and an insulator."""
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-86s %s" % (what, "ok" if ok else "FAIL"))
+        good &= bool(ok)
+
+    total = lambda r: 2 * r["energy"]["TOTAL ENERGY"]
+    zero = lambda r: 2 * r["energy"]["without smearing"]
+    al = reference_case("al_cold", file="metals_reference.json", cutoff=20, grid=[4, 4, 4])
+    one, four = (scf(exe, scf_input(al, pseudo), "--threads", n) for n in "14")
+    check("Al: 4 threads against 1: %+.1e Ry, Fermi level %+.1e eV" % (total(four) - total(one), fermi(four) - fermi(one)),
+          abs(total(four) - total(one)) < 1e-9 and abs(fermi(four) - fermi(one)) < 2e-5)
+
+    # Dense enough for the widths below, so that what is left is the smearing.
+    dense = dict(al, cutoff=12, grid=[8, 8, 8], bands=6)
+    spread = {}
+    for kind in ("gaussian", "cold", "methfessel-paxton"):
+        r = {w: scf(exe, scf_input(dict(dense, smearing=kind, width=w), pseudo)) for w in (0.05, 0.1)}
+        spread[kind] = 1000 * (total(r[0.1]) - total(r[0.05]))
+        rest = 1000 * (zero(r[0.1]) - zero(r[0.05]))
+        check("Al, %s, width 0.05 to 0.1 Ry: total %+.3f, extrapolated %+.3f mRy" % (kind, spread[kind], rest), abs(rest) < 1)
+    check("cold and Methfessel-Paxton change less than Gaussian",
+          max(abs(spread["cold"]), abs(spread["methfessel-paxton"])) < 0.2 * abs(spread["gaussian"]))
+
+    path = scf(exe, scf_input(al, pseudo, path_block(L_G_X)))["text"]
+    check("a path in Al: bands cross the Fermi level", re.search(r"cross the Fermi level: 2", path) and "band gap" not in path)
+    si = reference_case("si_pbe", bands=8, cutoff=16, grid=[2, 2, 2])
+    fixed = scf(exe, scf_input(si, pseudo))
+    r = scf(exe, scf_input(dict(si, smearing="cold", width=0.002), pseudo, path_block(L_G_X)))
+    check("Si with a narrow smearing: energy as with filled bands (%+.1e Ry)" % (total(r) - total(fixed)),
+          abs(total(r) - total(fixed)) < 1e-8 and abs(r["energy"]["smearing"]) < 1e-8)
+    check("and its path has a gap", "cross the Fermi level: none" in r["text"] and "eV, indirect" in r["text"])
     return good
 
 
@@ -347,7 +404,7 @@ def bands_reference(exe, pseudo):
 
 
 if __name__ == "__main__":
-    tests = {"files": files, "reference": reference, "scf_reference": scf_reference,
+    tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
              "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors,
              "bands": bands, "bands_reference": bands_reference}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])

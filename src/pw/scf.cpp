@@ -17,15 +17,21 @@ double seconds() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+int filledBands(double electrons) { return static_cast<int>(std::ceil(electrons / 2 - 1e-6)); }
+
 ScfOptions completed(ScfOptions o, const Crystal& c) {
   if (o.densityCutoff <= 0) o.densityCutoff = 4 * o.cutoff;
   if (!o.grid[0]) o.grid = fftDimensions(c.cell, o.densityCutoff);
   const double electrons = c.electrons();
-  const long half = std::lround(electrons / 2);
-  if (std::fabs(electrons - 2.0 * static_cast<double>(half)) > 1e-6)
-    throw Error("the cell has an odd number of electrons: ecce-pw fills whole bands so far, so it does insulators only");
-  if (!o.bands) o.bands = static_cast<int>(half) + 1;
+  const int half = filledBands(electrons);
+  const bool metal = o.smearing != Smearing::None;
+  if (!metal && std::fabs(electrons - 2.0 * half) > 1e-6)
+    throw Error("the cell has an odd number of electrons, so a band is half filled: "
+                "add 'smearing cold' for a metal (one of the atoms or a spin-polarised solid ecce-pw cannot do)");
+  if (!o.bands) o.bands = metal ? std::max(half + 4, static_cast<int>(std::ceil(0.6 * electrons))) : half + 1;
   if (o.bands < half) throw Error("bands: " + std::to_string(half) + " are needed for the electrons");
+  if (metal && o.width <= 0) o.width = kWidth;
+  if (o.kerker < 0) o.kerker = metal ? kKerkerMetal : 0;
   return o;
 }
 
@@ -43,7 +49,7 @@ PlaneWaveSystem::PlaneWaveSystem(Crystal crystal, ScfOptions options)
     : crystal_(std::move(crystal)), opt_(completed(std::move(options), crystal_)), fft_(opt_.grid),
       g_(crystal_.cell, fft_, Vector3d::Zero(), opt_.densityCutoff) {
   const double t0 = seconds();
-  occupied_ = static_cast<int>(std::lround(crystal_.electrons() / 2));
+  occupied_ = filledBands(crystal_.electrons());
   tables_ = tabulate(crystal_, std::sqrt(2 * opt_.cutoff));
   const Eigen::Index n = static_cast<Eigen::Index>(g_.size());
   vlocal_ = rhoCore_ = rhoStart_ = Eigen::VectorXcd::Zero(n);
@@ -111,9 +117,13 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
   ScfResult r;
   double t = seconds();
   const int nk = static_cast<int>(opt_.kpoints.size());
-  const double electrons = 2.0 * occupied_;
+  const double electrons = crystal_.electrons();
   r.occupied = occupied_;
   r.bands.resize(nk);
+  r.occupations.assign(nk, Eigen::VectorXd::Zero(opt_.bands));
+  for (Eigen::VectorXd& f : r.occupations) f.head(occupied_).setOnes();   // stays so without smearing
+  // Bands per k-point that hold electrons and must be accurate.
+  std::vector<int> filled(nk, metal() ? opt_.bands : occupied_);
   r.psi.resize(nk);
   std::vector<std::unique_ptr<Hamiltonian>> h(nk);
   // Threads over k-points; a few k-points leave them to the bands instead.
@@ -139,23 +149,39 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
 #pragma omp parallel for schedule(dynamic) if (overK)
     for (int k = 0; k < nk; ++k) try {
       h[k]->setPotential(vin.v);
-      work[k] = davidson(*h[k], opt_.bands, occupied_, accuracy, 40, r.psi[k], r.bands[k]).applications;
+      work[k] = davidson(*h[k], opt_.bands, filled[k], accuracy, 40, r.psi[k], r.bands[k]).applications;
     } catch (const std::exception& e) { failure[k] = e.what(); }
     for (const std::string& f : failure) if (!f.empty()) throw Error(f);
     r.times.bands += seconds() - start;
 
     t = seconds();
+    bool enough = true;   // every band that holds electrons was solved accurately
+    double smearingSum = 0;
+    if (metal()) {
+      r.fermi = fermiLevel(opt_.smearing, opt_.width, r.bands, opt_.kpoints, electrons);
+      for (int k = 0; k < nk; ++k) {
+        int last = 1;
+        for (int b = 0; b < opt_.bands; ++b) {
+          const double x = (r.fermi - r.bands[k][b]) / opt_.width;
+          r.occupations[k][b] = occupation(opt_.smearing, x);
+          smearingSum += 2 * opt_.kpoints[k].weight * opt_.width * smearingEnergy(opt_.smearing, x);
+          if (std::fabs(r.occupations[k][b]) > 1e-6) last = b + 1;
+        }
+        enough = enough && last <= filled[k];
+        filled[k] = last;
+      }
+    }
     const Eigen::Index n = static_cast<Eigen::Index>(fft_.size());
     Eigen::VectorXd rho = Eigen::VectorXd::Zero(n);
     std::vector<double> kinetic(nk), nonlocal(nk);
 #pragma omp parallel for schedule(static) if (overK)
     for (int k = 0; k < nk; ++k) {
-      const Eigen::MatrixXcd filled = r.psi[k].leftCols(occupied_);
+      const Eigen::VectorXd w = 2 * opt_.kpoints[k].weight * r.occupations[k].head(filled[k]);
+      const Eigen::MatrixXcd psi = r.psi[k].leftCols(filled[k]);
       Eigen::VectorXd mine = Eigen::VectorXd::Zero(n);
-      const double w = 2 * opt_.kpoints[k].weight;
-      h[k]->addDensity(filled, w, mine);
-      kinetic[k] = w * h[k]->kineticEnergy(filled);
-      nonlocal[k] = w * h[k]->nonlocalEnergy(filled);
+      h[k]->addDensity(psi, w, mine);
+      kinetic[k] = h[k]->kineticEnergy(psi, w);
+      nonlocal[k] = h[k]->nonlocalEnergy(psi, w);
 #pragma omp critical(pw_sum)
       rho += mine;
     }
@@ -173,19 +199,22 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     for (int k = 0; k < nk; ++k) {
       e.kinetic += kinetic[k];
       e.nonlocal += nonlocal[k];
-      bandSum += 2 * opt_.kpoints[k].weight * r.bands[k].head(occupied_).sum();
+      bandSum += 2 * opt_.kpoints[k].weight * r.bands[k].dot(r.occupations[k]);
     }
     const double volume = crystal_.cell.volume;
     e.local = volume * out.dot(vlocal_).real();
     e.hartree = vout.hartree;
     e.xc = vout.xc;
     e.ewald = ewald_;
+    e.smearing = smearingSum;
     r.energy = e;
+    // The smearing energy is w dF/dw, so F = E(0) + c w^n gives E(0) = F - (w dF/dw)/n.
+    r.zeroWidth = e.total() - e.smearing / smearingOrder(opt_.smearing);
     // Harris-Foulkes: vhxc and the input density both on the grid.
     Eigen::VectorXcd inGrid = Eigen::VectorXcd::Zero(n);
     for (Eigen::Index i = 0; i < in.size(); ++i) inGrid[static_cast<Eigen::Index>(g_.grid[i])] = in[i];
     fft_.toReal(inGrid.data(), &g_.reach);
-    r.harris = bandSum - vin.vhxc.dot(inGrid.real()) * volume / static_cast<double>(n) + vin.hartree + vin.xc + ewald_;
+    r.harris = bandSum - vin.vhxc.dot(inGrid.real()) * volume / static_cast<double>(n) + vin.hartree + vin.xc + ewald_ + smearingSum;
     r.rho = out;
     r.potential = vin.v;
     r.iterations = it;
@@ -198,7 +227,7 @@ ScfResult PlaneWaveSystem::run(const std::function<void(const Iteration&)>& repo
     info.seconds = seconds() - start;
     if (report) report(info);
     // A small change of a density from rough bands proves nothing.
-    if (info.error < opt_.tolerance && accuracy * electrons <= opt_.tolerance) { r.converged = true; break; }
+    if (enough && info.error < opt_.tolerance && accuracy * electrons <= opt_.tolerance) { r.converged = true; break; }
     // Coarser bands put noise into the density that the mixing cannot tell from its own steps.
     accuracy = std::max(finest, std::min(accuracy, 0.01 * info.error / electrons));
     in = mixer.next(in, out);

@@ -156,7 +156,7 @@ Eigen::MatrixXcd Hamiltonian::apply(const Eigen::MatrixXcd& psi) const {
   return out;
 }
 
-void Hamiltonian::addDensity(const Eigen::MatrixXcd& psi, double weight, Eigen::VectorXd& rho) const {
+void Hamiltonian::addDensity(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights, Eigen::VectorXd& rho) const {
 #pragma omp parallel if (!insideParallel())
   {
     Eigen::VectorXcd work(static_cast<Eigen::Index>(fft_.size()));
@@ -166,21 +166,21 @@ void Hamiltonian::addDensity(const Eigen::MatrixXcd& psi, double weight, Eigen::
       work.setZero();
       for (Eigen::Index g = 0; g < psi.rows(); ++g) work[static_cast<Eigen::Index>(waves_.grid[g])] = psi(g, b);
       fft_.toReal(work.data(), &waves_.reach);
-      sum += work.cwiseAbs2();
+      sum += weights[b] * work.cwiseAbs2();
     }
 #pragma omp critical(pw_density)
-    rho += weight / volume_ * sum;
+    rho += sum / volume_;
   }
 }
 
-double Hamiltonian::kineticEnergy(const Eigen::MatrixXcd& psi) const {
-  return kinetic_.dot(psi.rowwise().squaredNorm());
+double Hamiltonian::kineticEnergy(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const {
+  return (kinetic_.transpose() * psi.cwiseAbs2()).dot(weights);
 }
 
-double Hamiltonian::nonlocalEnergy(const Eigen::MatrixXcd& psi) const {
+double Hamiltonian::nonlocalEnergy(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const {
   if (!beta_.cols()) return 0;
   const Eigen::MatrixXcd overlap = beta_.adjoint() * psi;
-  return overlap.conjugate().cwiseProduct(d_ * overlap).sum().real();
+  return overlap.conjugate().cwiseProduct(d_ * overlap).colwise().sum().real().dot(weights);
 }
 
 Eigen::MatrixXcd Hamiltonian::atomicOrbitals(const Crystal& crystal, const std::vector<SpeciesTables>& tables) const {
