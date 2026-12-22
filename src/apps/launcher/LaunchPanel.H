@@ -309,6 +309,7 @@ class LaunchPanel : public WxLauncherGUI,
         ewxStaticText       *p_ranksInfoText;
         ewxStaticText       *p_memNodeText;
         ewxStaticText       *p_bookText;
+        ewxStaticText       *p_excludeText;
         bool                 p_localCores;   // the machine is this computer
         ewxPanel            *p_priorityPanel;
         ewxChoice           *p_priorityChoice;

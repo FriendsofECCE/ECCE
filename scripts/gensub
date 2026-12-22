@@ -240,6 +240,22 @@ class Values(dict):
         return ''
 
 
+def hostList(text):
+    #   A Slurm host list ("b-cn[1706-1708],b-cn1801") without blanks around its
+    #   commas, or None.  Same rule as ExcludeNodes::parse in tdat/ExcludeNodes.H:
+    #   nothing that passes can add to a job script.
+    num = r'[0-9]{1,9}'
+    rng = num+'(?:-'+num+')?'
+    host = r'[A-Za-z0-9](?:[A-Za-z0-9._-]|\['+rng+'(?:,'+rng+r')*\])*'
+    text = re.sub(r'[ \t]*,[ \t]*', ',', text.strip(' \t'))
+    if not re.fullmatch(host+'(?:,'+host+')*', text):
+        return None
+    for lo, hi in re.findall('(?<=[\\[,])('+num+')-('+num+r')(?=[\],])', text):
+        if int(hi) < int(lo):
+            return None
+    return text
+
+
 def records(text):
     parts = text.split('\n')
     return [p+'\n' for p in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
@@ -635,7 +651,22 @@ class Gensub:
         #  empty $gpuType, leaving the job without GPUs; gpu:$gpus is valid.
         if self.v['gpus'] and not self.v['gpuType']:
             header = re.sub(r'\$gpuType:', '', header, flags=re.I | re.ASCII)
-        return header+self.gpuRequestLine(header)
+        return header+self.gpuRequestLine(header)+self.excludeLine(header)
+
+    # The machine's nodes to keep off (excludeNodes, #1401).  sbatch takes the
+    # last --exclude it reads, so a list the request lines already have is
+    # joined to this one.
+    def excludeLine(self, header):
+        if self.v['qMgr'].translate(LOWER) != 'slurm' or not self.config['excludenodes']:
+            return ''
+        nodes = hostList(self.config['excludenodes'])
+        if not nodes:
+            return self.t('@CC@ excludeNodes is not a list of node names: no node is excluded\n')
+        own = [x.strip('"\'') for x in re.findall(
+            r'^\s*#SBATCH\s(?:[^#\n]*\s)?(?:--exclude(?:=|[ \t]+)|-x[ \t]*)(\S+)', header, re.M | re.ASCII)]
+        if own and not hostList(own[-1]):
+            return self.t('@CC@ excludeNodes is not used: the request lines have an --exclude it cannot be joined to\n')
+        return '#SBATCH --exclude='+','.join(own[-1:]+[nodes])+'\n'
 
     # The queue's GPU request form (Register Machines), with {type} and {n}
     # filled in; Slurm's --gpus is the default.  A header that already uses

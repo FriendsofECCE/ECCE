@@ -56,6 +56,7 @@
 #include "util/StringConverter.H"
 
 #include "tdat/ConfigFile.H"
+#include "tdat/ExcludeNodes.H"
 #include "tdat/SiteRequest.H"
 #include "tdat/Queue.H"
 #include "tdat/QueueMgr.H"
@@ -153,6 +154,7 @@ WxMachineRegister::WxMachineRegister(wxWindow* parent, const bool admin)
     p_advanced = NULL;
     p_advBtn = NULL;
     p_condorGrid = NULL;
+    p_excludeNote = NULL;
     p_jobPage = NULL;
     p_cshTimer = NULL;
     p_rawDlg = NULL;
@@ -1415,6 +1417,17 @@ wxWindow* WxMachineRegister::createJobScriptPage(wxWindow* parent)
 
     addBlock(page, sizer, "header", "");
 
+    wxFlexGridSizer* exclude = new wxFlexGridSizer(4, 0, 0);
+    exclude->AddGrowableCol(1);
+    sizer->Add(exclude, wxSizerFlags().Expand().Border(wxTOP));
+    addCfgRow(page, exclude, ExcludeNodes::key(), "Excluded nodes", CfgText,
+              "Compute nodes this machine's jobs must not run on. Added to "
+              "the request lines as #SBATCH --exclude.");
+    p_cfgRows.back().gensubOnly = true;
+    p_excludeNote = new wxStaticText(page, wxID_ANY, "");
+    p_excludeNote->SetFont(p_excludeNote->GetFont().Smaller());
+    sizer->Add(p_excludeNote, wxSizerFlags().Border(wxLEFT|wxRIGHT));
+    reg("excludenodes:note", p_excludeNote);
 
     //  A code's own commands (Codes tab) run instead of these, so the
     //  tab says for which codes that is so.
@@ -2899,6 +2912,7 @@ string WxMachineRegister::cfgHint(const CfgRow& r) const
     if (ks != NULL && ks->edit == MCD::Clear)
         return "(no value)";
     string k = lowerOf(r.key);
+    if (k == "excludenodes") return "e.g. cn[101-104],cn200";
     if (k == "sourcefile") return "e.g. /etc/profile.d/modules.sh";
     if (k == "frontendmachine") return "e.g. login.example.org";
     if (k == "frontendbypass") return "e.g. .example.org";
@@ -3888,6 +3902,18 @@ bool WxMachineRegister::verifyInput()
         }
     }
 
+    //  Only a list changed here; one from the site is not the user's to mend.
+    this->syncDraft();
+    const string xkey = ExcludeNodes::key();
+    string nodes, unused;
+    if (p_draft->changed(xkey) &&
+        ExcludeNodes::supported((string)p_qmgrChoice->GetStringSelection()) &&
+        p_draft->effective(xkey, nodes) && !ExcludeNodes::parse(nodes, unused))
+    {
+        displayMessage(ExcludeNodes::error());
+        return false;
+    }
+
     //  Values land on one line of CONFIG.<machine>, and "-" there means
     //  "no value".
     vector<ewxTextCtrl*> texts = p_codePaths;
@@ -4328,6 +4354,17 @@ void WxMachineRegister::blockToControl(BlockRow& b)
     {
         if (p_condorGrid != NULL)
             p_condorGrid->ShowItems(lowerOf(qm) == "htcondor");
+        if (CfgRow* x = cfgRow(ExcludeNodes::key()))
+        {
+            bool can = ExcludeNodes::supported(qm);
+            x->ctrl->Enable(can);
+            p_excludeNote->SetLabel(can
+                ? "Jobs do not run on these nodes. Separate names with "
+                  "commas; a range is cn[101-104]."
+                : "Used with Slurm only: " + (b.key.empty()
+                      ? string("this machine has no queue manager.")
+                      : qm + " has no request for it."));
+        }
     }
     if (ks != NULL)
     {

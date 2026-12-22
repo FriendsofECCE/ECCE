@@ -19,6 +19,7 @@ Exit codes: 0 all done; 1 something not done (or no answer in time); 2 no runnin
 | `ecce-reconnect <calc>...` | Re-attaches the monitor to a job that is Waiting for Login, or Submitted/Running with nothing following it (after an ECCE restart or a lost connection). |
 | `ecce-reparse [--json] <calc>...` | Re-Parse Outputs: runs the current parsers over the stored output of finished calculations (picks up a parser fix); waits; `name: done`, `name: failed: reason` or `name: refused: reason` (running jobs, GROMACS/NWChemMD, no stored output). Exit 0 only if all done. |
 | `ecce-fetch [--list] <calc> [pattern ...]` | Copies files from the run directory into `Outputs/`; default `*.cube *.cub *.pdos`. Works on finished jobs too. `--list` only lists the files. |
+| `ecce-exclude-nodes <machine> [<list> \| --none \| --site]` | Shows or sets the compute nodes that jobs on a Slurm machine must not run on, e.g. `'cn[101-104],cn200'`. Works without a running ECCE. |
 | `ecce-annotate <calc>... "text"` | Sets the Annotation; `""` clears it. Works without a running ECCE for local data. |
 | `ecce-move <calc or folder>... <folder>` | Moves within the same data store. Refuses Submitted, Running or Waiting jobs, and never overwrites. |
 | `ecce-rename <calc or folder> <new name>` | Renames. |

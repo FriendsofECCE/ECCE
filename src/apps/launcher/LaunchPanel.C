@@ -47,6 +47,7 @@
 #include "tdat/Fragment.H"
 #include "tdat/GUIValues.H"
 #include "tdat/QmSolventWarning.H"
+#include "tdat/ExcludeNodes.H"
 #include "tdat/QueueMgr.H"
 #include "tdat/TTheory.H"
 #include "tdat/AuthCache.H"
@@ -187,6 +188,7 @@ void LaunchPanel::createControls()
     p_ranksInfoText         = NULL;
     p_memNodeText           = NULL;
     p_bookText              = NULL;
+    p_excludeText           = NULL;
     p_priorityPanel         =        (ewxPanel *)(FindWindow(ID_PANEL_WXLAUNCHER_PRIORITY));
     p_priorityChoice        =       (ewxChoice *)(FindWindow(ID_CHOICE_WXLAUNCHER_PRIORITY));
     p_priorityChoice->Append("Normal");
@@ -3923,6 +3925,9 @@ void LaunchPanel::buildThreadsRow()
     p_bookText = new ewxStaticText(p_threadsPanel, wxID_STATIC, "",
                                    wxDefaultPosition, wxDefaultSize, 0);
     col->Add(p_bookText, 0, wxLEFT|wxTOP, 3);
+    p_excludeText = new ewxStaticText(p_threadsPanel, wxID_STATIC, "",
+                                      wxDefaultPosition, wxDefaultSize, 0);
+    col->Add(p_excludeText, 0, wxLEFT|wxTOP, 3);
     p_threadsPanel->SetSizer(col);
 
     sizer->Add(p_threadsPanel, 0, wxGROW|wxALIGN_CENTER_VERTICAL|wxALL, 3);
@@ -4007,6 +4012,26 @@ void LaunchPanel::refreshRanksInfo()
     p_bookText->SetLabel(booked.empty() ? string() :
         "Books " + booked + " (cores \xC3\x97 wall time)");
     p_bookText->Show(!booked.empty());
+
+    //  The nodes the machine's settings keep jobs off (#1401).
+    string excluded;
+    bool bad = false;
+    if (RefMachine *rm = p_slctPrefs->getRegisteredMachine())
+    {
+        const QueueManager *qm = QueueManager::lookup(rm->refname());
+        if (qm != NULL)
+            excluded = ExcludeNodes::list(RefMachine::config(rm->refname()),
+                                          qm->queueMgrName(), bad);
+    }
+    string shown = excluded;
+    if (shown.size() > 45)
+        shown = shown.substr(0, shown.rfind(',', 45) == string::npos
+                                ? 45 : shown.rfind(',', 45)) + ", ...";
+    p_excludeText->SetLabel(bad ? string("Excluded nodes: none, the list is not valid")
+                                : "Excluded nodes: " + shown);
+    p_excludeText->SetToolTip((bad ? ExcludeNodes::error() : excluded) +
+        "\nSet in Register Machines, Job script tab.");
+    p_excludeText->Show(bad || !excluded.empty());
     p_threadsPanel->Layout();
     this->refreshGpuRow();
     this->refreshCoresWarning();
@@ -4223,6 +4248,8 @@ string LaunchPanel::hookGet(const string& what)
         return p_threadsPanel->IsShown() ? (string)p_ranksInfoText->GetLabel() : "";
     if (what == "booked")
         return p_bookText->IsShown() ? (string)p_bookText->GetLabel() : "";
+    if (what == "excluded")
+        return p_excludeText->IsShown() ? (string)p_excludeText->GetLabel() : "";
     if (what == "memnode")
         return p_memNodeText->IsShown() ? (string)p_memNodeText->GetLabel() : "";
     if (what == "memory")

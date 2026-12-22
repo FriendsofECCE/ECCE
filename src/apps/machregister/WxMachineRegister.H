@@ -350,6 +350,7 @@ class WxMachineRegister: public ewxFrame
         vector<CfgRow>       p_cfgRows;
         vector<BlockRow>     p_blocks;
         wxSizer             *p_condorGrid;
+        wxStaticText        *p_excludeNote;
         wxWindow            *p_jobPage;
         wxTimer             *p_cshTimer;
         wxDialog            *p_wordsDlg;
