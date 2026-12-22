@@ -289,6 +289,12 @@ void IRCPanel::refresh()
 
 // The orbital panels hold the last computed point's orbitals, so leaving this
 // panel puts that point's structure back (as the Relaxed Scan panel does).
+bool IRCPanel::isPlaying() const
+{
+  return p_playback && p_playback->IsPlaying();
+}
+
+
 void IRCPanel::receiveFocus()
 {
   if (p_selected >= 0) showPoint(p_selected);

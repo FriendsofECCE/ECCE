@@ -243,6 +243,11 @@ bool Builder::plotShotCommand(SceneScript& s, const vector<string>& w,
 //  Scene commands for the Density Map panel (#215); each GUI action has one:
 //    densitymap <name> <w> <h> <orbital|0|sumN> <alpha|beta> <plane 0-3> [a b c]
 //    dmfill on|off        the Fill tick (colour between the contours)
+//    dm3d on|off          the "Show each orbital in 3-D" tick
+//    dmshow 0|1|2         the Show choice: total density, one orbital, the sum
+//    dmstep N...          the MO number stepped to each N without a pause
+//    dmspin alpha|beta    the spin choice
+//    dmpoint              the panels rebuilt as for another scan or IRC point
 //    dmdiff [NAME ...]    density minus the named calculations of this folder (none: plain)
 //    dmpick A B [C]       atoms picked in the 3-D view (1-based)
 //    dmoffset X [drag]    the offset slider, A
@@ -298,6 +303,19 @@ bool Builder::densityMapCommand(SceneScript& s, const vector<string>& w,
       return s.fail("densitymap: cannot write " + w[1] + ".png");
   } else if (cmd == "dmfill" && w.size() == 2) {
     dm->setFill(w[1] == "on" || w[1] == "1");
+  } else if (cmd == "dm3d" && w.size() == 2) {
+    dm->setDraw3D(w[1] == "on" || w[1] == "1");
+  } else if (cmd == "dmshow" && w.size() == 2) {
+    dm->pickShow(atoi(w[1].c_str()));
+  } else if (cmd == "dmstep" && w.size() >= 2) {
+    for (size_t i = 1; i < w.size(); i++) dm->stepMo(atoi(w[i].c_str()));
+  } else if (cmd == "dmspin" && w.size() == 2) {
+    dm->pickSpin(w[1] == "beta");
+  } else if (cmd == "dmpoint") {
+    for (PropertyPanel *p : panels) {
+      if (MoPanel *mo = dynamic_cast<MoPanel*>(p)) mo->orbitalPointChanged();
+      else if (p == dm) dm->orbitalPointChanged();
+    }
   } else if (cmd == "dmdiff") {
     vector<string> names(w.begin() + 1, w.end()), urls;
     string why;

@@ -1235,6 +1235,18 @@ scale from the outermost level, two signs blue/orange for an orbital, viridis
 for a density, with a colour bar in the key. Scene hook `dmfill on|off` sets it
 (`dmstate` prints `fill 0|1`); `dmpng` and **Export .png...** draw the picture
 as the panel shows it (test: `tests/apps/densitymap_fill_test.py`).
+With **One orbital** chosen, **Show each orbital in 3-D** (under **Options**,
+default on, remembered in `wxbuilder.ini`) also draws the map's orbital as a
+surface through the MOs panel, which may be closed, and selects its row (#1217).
+Scene hooks: `dmshow 0|1|2` (total density, one orbital, the degenerate sum),
+`dmstep N...` (MO numbers stepped to without a pause), `dmspin alpha|beta`,
+`dm3d on|off` (the tick), `dmpoint` (the panels rebuilt as for another scan or
+IRC point; the selected orbital is kept); then `mowait done` and `mosurf <name>` as for the MOs
+panel. `dmstate` prints `draw3d 0|1`, `mo N alpha|beta`, `maps N` (maps
+computed so far) and `why3d` (why the last step drew nothing in 3-D: a panel is
+playing, or the MOs panel is set to a surface or to localised orbitals; those
+are left alone). A step never opens a dialog. `densitymap` sets the map only. Above 20 atoms a step gives a
+coarse map until `dmrefine` or a short rest. Test: `tests/apps/densitymap_3d_test.py`.
 A molecule more than twice as long as wide fills the panel: its long axis runs
 along the panel's longer side, the key goes under the map in an upright panel,
 and atom names that would collide are left out (#1433). `densitymap_shot CALC

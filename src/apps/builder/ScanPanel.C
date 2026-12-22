@@ -558,6 +558,12 @@ void ScanPanel::setStatus(const wxString& text)
 
 // The box shows the selected scan point; unticked, the calculation's own
 // last structure comes back.
+bool ScanPanel::isPlaying() const
+{
+  return p_playback && p_playback->IsPlaying();
+}
+
+
 void ScanPanel::receiveFocus()
 {
   if (p_selected >= 0) showPoint(p_selected);

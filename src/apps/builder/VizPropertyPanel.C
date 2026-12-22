@@ -194,6 +194,8 @@ void VizPropertyPanel::doFocus(const bool& value)
     if (p_hasFocus) {
       loseFocus();
       getFW().getViewer().refreshRenderArea();
+    } else {
+      closedWithoutFocus();
     }
   }
   p_hasFocus = value;

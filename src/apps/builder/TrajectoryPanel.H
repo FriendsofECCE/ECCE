@@ -200,6 +200,7 @@ class TrajectoryPanel : public VizPropertyPanel
   protected:
     virtual void receiveFocus();
     virtual void loseFocus();
+    virtual bool isPlaying() const override;
 
     virtual void initialize();
 

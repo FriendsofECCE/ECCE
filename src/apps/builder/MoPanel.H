@@ -18,6 +18,8 @@
 #include <set>
 #include <string>
 
+class PropVector;
+class PropVecString;
 class ewxCheckBox;
 class ewxStaticText;
 class ewxTextCtrl;
@@ -92,6 +94,15 @@ class MoPanel : public MoGUI,
     bool selectRowForMo(int number);
     //  Put the table's cursor on alpha MO `number`, as a click or an arrow key.
     bool clickMo(int number);
+    //  The Density Map stepped to MO `number` (from 1): select its row and
+    //  draw it as a click on the row does, also while this panel is closed.
+    //  A panel set to a surface or to localised orbitals is left as it is.
+    enum StepResult { STEPPED, STEP_NO_ORBITAL, STEP_SURFACE, STEP_LOCALISED };
+    StepResult stepTo(int number, bool beta);
+    //  The panel's drawing is still the one stepTo() asked for.
+    bool showsStepped() const { return p_fromStep; }
+    //  Take what stepTo() drew, or is still computing, out of the viewer.
+    void hideStepped();
     //  An orbital is asked for or being computed / is being computed.
     bool drawBusy() const { return p_drawPending || p_job; }
     bool drawRunning() const { return bool(p_job); }
@@ -256,6 +267,7 @@ class MoPanel : public MoGUI,
       string orbitalKey() const;
       void placeCursor(int row);
       void rowPicked(int row);
+      int canonicalRow(int orbengIndex, int spin);
       std::unique_ptr<DrawJob> p_job;
       const DrawJob *p_finished = nullptr;  // result being put on screen
       std::shared_ptr<DensityPlane::Evaluator> p_evaluator;
@@ -267,6 +279,10 @@ class MoPanel : public MoGUI,
       bool p_drawForced = false;
       bool p_drawOnShow = false;      // picked while hidden or interrupted
       bool p_fromClick = false;
+      bool p_fromStep = false;        // asked for by stepTo(): no dialogs
+      bool p_keepRow = false;         // a rebuild keeps this orbital:
+      int  p_keepMo = 0;
+      bool p_keepBeta = false;
       bool p_placingCursor = false;
       int  p_computing = 0;
       int  p_drawCount = 0;           // orbitals put on screen, for tests

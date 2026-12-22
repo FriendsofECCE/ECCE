@@ -4659,6 +4659,7 @@ void Builder::focusShownPanel(wxWindow *win)
   VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(win);
   if (panel && panel->drawsInViewer() && !panel->hasFocus())
     panel->setFocus(true);
+  if (panel) panel->openedByUser();
   syncIndexSelection(win);
 }
 
@@ -4667,8 +4668,10 @@ void Builder::focusShownPanel(wxWindow *win)
 void Builder::unfocusPanel(wxWindow *win)
 {
   VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(win);
-  if (panel && panel->hasFocus())
+  if (panel) {
     panel->setFocus(false);
+    panel->closedByUser();
+  }
 }
 
 
@@ -5098,6 +5101,7 @@ void Builder::OnPaneClose(wxAuiManagerEvent& event)
     VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(win);
     if (panel) {
       panel->setFocus(false);
+      panel->closedByUser();
     }
 
     // Fix for saving the open/close state for floated windows
