@@ -540,7 +540,7 @@ Builder script (`ECCE_BUILDER_SCRIPT`) commands:
 | `fragments` | Print per-fragment atoms, charge and multiplicity; initialise connected-molecule defaults when unassigned |
 | `fragments auto` | Reset to connected molecules, numbered from 1 by first atom; neutral defaults, multiplicity from electron parity |
 | `fragment N atoms LIST` | Move listed 1-based atoms into fragment N; spaces, commas and ranges such as `1-3` accepted |
-| `fragment N charge Q mult M` | Set fragment state; reject if fragment charges do not sum to total structure charge |
+| `fragment N charge Q mult M` | Set one fragment's state; the output ends in `invalid: Fragment charges sum to ...` until the charges add up to the structure's |
 | `counterpoise orca FOLDER [MULT [ROUTE...]]` | Write `complex.inp` and `fragment-N.inp`, partner atoms as ORCA `Symbol:` ghosts; default route `HF def2-SVP` |
 
 MULT is the complex multiplicity (default calculation multiplicity, else
@@ -548,7 +548,11 @@ electron parity). The monomer inputs use each fragment's state. Use an empty
 destination. The exporter validates charge sums and electron/multiplicity
 consistency. Automatic neutral states on a charged structure are pending:
 for total-charge +1 Na⁺···H₂O, explicitly set the Na fragment to `charge 1
-mult 1`. A rejected command leaves the existing state intact.
+mult 1`. An ion pair takes one command per ion (`fragment 1 charge 1 mult 1`,
+`fragment 2 charge -1 mult 1`): the charge sum is checked where the fragments are
+used (export, counterpoise runs, `scan cpsingle`) and when they are stored on a
+finished calculation, not after each command. A rejected command leaves the
+existing state intact.
 `save` persists fragment assignments/states in the MVM structure; XYZ loses
 them. On a finished calculation (a relaxed scan, before `scan cpsingle`) `save`
 stores the definitions only, in `ecce:fragmentDefinitions` of the calculation:

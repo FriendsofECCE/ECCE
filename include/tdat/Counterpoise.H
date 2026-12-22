@@ -19,6 +19,7 @@ using States = std::map<int, State>;
 bool autoAssign(Fragment& fragment, std::string& error);
 bool assignAtoms(Fragment& fragment, int id, const std::vector<int>& atoms,
                  std::string& error);
+// One fragment at a time; validate() checks that the charges add up.
 bool setState(Fragment& fragment, int id, int charge, int multiplicity,
               std::string& error);
 bool validate(const Fragment& fragment, std::string& error);
