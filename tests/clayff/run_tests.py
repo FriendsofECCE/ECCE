@@ -11,7 +11,9 @@ Quick mode (default, for CI):
   * brucite, gibbsite and kaolinite supercells build, grompp accepts them
     with no switch, -DCLAYFF_MOH and -DCLAYFF_MOH_2004, are neutral, and a
     short minimisation lowers a finite energy;
-  * the flexible SPC water and the ions of clayff.ff grompp and minimise.
+  * the flexible SPC water and the ions of clayff.ff grompp and minimise;
+  * water already in the input structure has the types, charges and energy
+    terms of separate SPC molecules (#1470).
 --long adds NPT runs (anisotropic Berendsen, 300 K, 1 bar) of brucite
   and gibbsite and compares the cell with the "ClayFF-orig" column of
   Pouvreau et al. Table 3, and of boehmite, portlandite, kaolinite and
@@ -241,6 +243,118 @@ def test_water_ions(work):
         print(r.stderr[-1000:])
 
 
+POINT_MDP = """integrator = md
+nsteps = 0
+cutoff-scheme = verlet
+verlet-buffer-tolerance = -1
+rlist = 0.8
+coulombtype = PME
+rcoulomb = 0.8
+rvdw = 0.8
+DispCorr = no
+pbc = xyz
+periodic-molecules = yes
+nstenergy = 1
+continuation = yes
+define = %s
+"""
+TERMS = ("Bond", "Angle", "Morse", "LJ-(SR)", "Coulomb-(SR)", "Coul.-recip.", "Potential")
+
+
+def point(out, label, define=""):
+    """GROMACS' energy terms of conf.gro on topol.top, kJ/mol."""
+    with open(os.path.join(out, "sp.mdp"), "w") as f:
+        f.write(POINT_MDP % define)
+    if not grompp(out, "sp.mdp", label):
+        return None
+    r = run(["gmx", "mdrun", "-deffnm", "run", "-ntmpi", "1", "-ntomp", "2"], cwd=out)
+    check(r.returncode == 0, label + ": mdrun")
+    got = {}
+    for t in TERMS:
+        r = run(["gmx", "energy", "-f", "run.edr", "-o", "t.xvg"], cwd=out, input=t + "\n0\n")
+        if r.returncode == 0:
+            got[t] = float(open(os.path.join(out, "t.xvg")).read().split("\n")[-2].split()[1])
+    return got
+
+
+def gro(path, atoms, box):
+    """ATOMS [(residue number, residue, name, (x, y, z) nm)] as a .gro file."""
+    with open(path, "w") as f:
+        f.write("s\n%d\n" % len(atoms))
+        for i, (n, res, name, r) in enumerate(atoms):
+            f.write("%5d%-5s%5s%5d%8.3f%8.3f%8.3f\n" % ((n, res, name, i + 1) + tuple(r)))
+        f.write(box + "\n")
+
+
+def test_water_in_structure(uc, work):
+    """#1470: water already in the input structure is ClayFF's SPC water, in
+    every place and under every residue name, with the energy the same
+    waters have as separate SOL molecules of spc.itp."""
+    dry = os.path.join(work, "wet-dry")
+    if not build(os.path.join(uc, CELLS["kaolinite"][0]), dry, (4, 2, 1)):
+        return
+    lines = open(os.path.join(dry, "conf.gro")).read().split("\n")
+    n = int(lines[1])
+    box = [float(x) for x in lines[2 + n].split()]
+    box[2] += 1.0
+    box = "".join("%10.5f" % v for v in box)
+    clay = [(1, "MIN", l[10:15].strip(), tuple(float(l[20 + 8*k:28 + 8*k]) for k in range(3)))
+            for l in lines[2:2 + n]]
+    top = max(a[3][2] for a in clay)
+    water, sol = [], []
+    for w, (x, y, dz) in enumerate(((0.3, 0.3, 0.35), (0.9, 0.8, 0.45), (1.5, 0.4, 0.60))):
+        z = top + dz
+        # not SPC's geometry, so that the bond and angle terms count
+        for name, r in (("OW", (x, y, z)), ("HW1", (x + 0.083, y + 0.055, z)),
+                        ("HW2", (x - 0.079, y + 0.060, z + 0.010))):
+            water.append((w + 2, "MIN", name, r))
+            sol.append((w + 2, "SOL", name, r))
+    ref = os.path.join(work, "wet-ref")
+    shutil.copytree(dry, ref)
+    gro(os.path.join(ref, "conf.gro"), clay + sol, box)
+    open(os.path.join(ref, "topol.top"), "a").write("SOL 3\n")
+    want = {d: point(ref, "water as SOL " + (d or "flexible"), d)
+            for d in ("", "-DCLAYFF_MOH", "-DRIGID_WATER")}
+    # MINFF has no terms for water inside the mineral: it says so.
+    cell = os.path.join(work, "wet-minff.gro")
+    gro(cell, clay + water, box)
+    s = mt.build(cell, os.path.join(work, "wet-minff"), log=open(os.devnull, "w"))
+    check(any("3 water molecules are among the mineral's atoms" in w for w in s["warnings"]),
+          "MINFF warns about water among the mineral's atoms")
+    cases = [("after the clay", clay + water), ("before the clay", water + clay),
+             ("named SOL", clay + sol), ("inside the clay's atoms", clay[:100] + water + clay[100:])]
+    for name, atoms in cases:
+        out = os.path.join(work, "wet-" + name.split()[0] + name.split()[-1][:3])
+        cell = out + ".gro"
+        gro(cell, atoms, box)
+        label = "water " + name
+        s = build(cell, out, (1, 1, 1))
+        if not s:
+            continue
+        itp = mt.read_itp_atoms(os.path.join(out, "min.itp"))
+        counts = s["type_counts"]
+        check(counts.get("Ow") == 3 and counts.get("Hw") == 6 and counts.get("H") == 64,
+              label + ": 3 Ow, 6 Hw, and 64 hydroxyl H (%s)" % counts)
+        check(all(q == {"Ow": -0.82, "Hw": 0.41, "H": 0.425}[t] for t, q in itp if t in ("Ow", "Hw", "H")),
+              label + ": Table 1 charges")
+        first = next(i for i, a in enumerate(atoms) if a[2] == "OW")
+        for k in range(3):
+            q = sum(itp[first + 3*k + j][1] for j in range(3))
+            check(abs(q) < 1e-9, "%s: water %d is neutral (%.3f e)" % (label, k + 1, q))
+        check(abs(s["total_charge"]) < 1e-4 and not s["warnings"] and not s["types_missing_from_ff"],
+              label + ": neutral, no warning")
+        placed = open(os.path.join(out, "conf.gro")).read().split("\n")[2:-2]
+        check(len(placed) == len(atoms), label + ": no atom added or lost")
+        for d in ("", "-DCLAYFF_MOH", "-DRIGID_WATER"):
+            got = point(out, "%s %s" % (label, d or "flexible"), d)
+            if not got or not want[d]:
+                continue
+            off = {t: got.get(t, 0) - v for t, v in want[d].items()
+                   if abs(got.get(t, 0) - v) > max(0.02, 2e-6 * abs(v))}
+            check(not off, "%s %s: every energy term is that of separate SPC molecules %s"
+                  % (label, d or "flexible", off or ""))
+
+
 NPT_MDP = """integrator = md
 dt = 0.0005
 nsteps = %d
@@ -415,6 +529,7 @@ def main():
         test_parameters()
         test_minerals(uc, work)
         test_water_ions(work)
+        test_water_in_structure(uc, work)
         if a.long:
             if a.only:
                 keep = a.only.split(",")
