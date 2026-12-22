@@ -125,7 +125,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc
 # --- the library and the command line tool ---------------------------------
 add_library(eccems STATIC
   molecule.cpp basislib.cpp basis.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
-  scf.cpp charges.cpp gradient.cpp hessian.cpp optimizer.cpp tscheck.cpp irc.cpp vibration.cpp polar.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp
+  scf.cpp atom.cpp charges.cpp gradient.cpp hessian.cpp optimizer.cpp tscheck.cpp irc.cpp vibration.cpp polar.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
@@ -214,6 +214,9 @@ if(QM_PYTHON3)
   add_test(NAME qm_roks_atoms COMMAND ${QM_PYTHON3} ${_qm_tests}/roks_atoms_test.py
            $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
   set_tests_properties(qm_roks_atoms PROPERTIES TIMEOUT 1800)
+  # Atoms that stopped at the last cycle, with one thread and with three (#797).
+  add_test(NAME qm_free_atoms COMMAND ${QM_PYTHON3} ${_qm_tests}/free_atoms_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_free_atoms PROPERTIES TIMEOUT 600)
   add_test(NAME qm_ghost COMMAND ${QM_PYTHON3} ${_qm_tests}/ghost_test.py
            $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
   set_tests_properties(qm_ghost PROPERTIES TIMEOUT 600)

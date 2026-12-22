@@ -86,6 +86,31 @@ restricted-open otherwise.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
 
+### Free atoms (#797)
+
+* The energy of an atom with an open p or d shell hardly changes when the shell
+  is turned (only through the grid), so an ordinary SCF drifts at a gradient of
+  1e-6, and rounding decides which members of the shell are filled.
+  `solve_atom` (`scf.cpp`, `atom.cpp`) removes both: every orbital is kept even
+  or odd in x, y and z, which no rotation does. The lowest high-spin
+  determinants of p^n and d^n can be written that way.
+* It starts every distinct occupation of the valence shell (4s and 3d together:
+  66 for triplet Ti) from the orbitals of the spherically averaged atom and
+  keeps the occupied orbitals by overlap. A 60 x 194 grid sorts them; the ones
+  near the lowest are also started with 4s and the 3d functions of the same
+  parity mixed. The best (up to four) are converged on the full grid.
+* An atom uses the grid without pruning: a 3d shell has its maximum where the
+  pruned grid has 50 points, and its energy then depends on its direction by
+  1e-4 Eh.
+* Output: `atom_configuration 1s2 ... 3d2 4s2` (from the overlap with the averaged
+  shells) and `atom_configurations_compared N`. No second start follows.
+* Not for ghosts, a field, `guess_mix`, more than 18 electrons of one spin (Kr)
+  or given orbitals without this symmetry: those take the ordinary SCF.
+* Limit: with PBE a 4s-3d hybrid along a threefold axis can be lower, which these
+  orbitals cannot describe (Co 4 mEh, triplet Ti 0.3 mEh, UPBE/def2-SVP).
+* `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, `=all` converges every start
+  on the full grid (`-v` prints each energy).
+
 ### Second start at a small gap (#1476)
 
 * `run_scf`, started from the atomic densities, starts again from the converged

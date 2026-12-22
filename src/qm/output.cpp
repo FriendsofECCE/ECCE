@@ -382,6 +382,8 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   os << "nalpha " << r.nalpha << "\nnbeta " << r.nbeta << "\n";
   os << "converged " << (r.converged ? "yes" : "no") << "\n";
   if (r.converged && !r.convergence_note.empty()) os << "convergence_note " << r.convergence_note << "\n";
+  if (!r.atom_configuration.empty()) os << "atom_configuration " << r.atom_configuration << "\n";
+  if (r.atom_starts > 1) os << "atom_configurations_compared " << r.atom_starts << "\n";
   if (r.second_start) os << "second_start " << second_start_note(r) << "\n";
   else if (!in.read_orbitals.empty() && r.frontier_gap < small_gap_limit(in.scf.method))
     os << "second_start not made: the run began from given orbitals and keeps their state\n";

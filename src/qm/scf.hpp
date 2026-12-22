@@ -98,6 +98,10 @@ struct ScfResult {
   // found one lower by lower_by; 0: none.
   bool second_start = false;
   double first_gap = 0, lower_by = 0;
+  // Free atom: the shells filled ("1s2 2s2 2p4") and the number
+  // of occupations of the valence shell compared.  Empty for anything else.
+  std::string atom_configuration;
+  int atom_starts = 0;
   std::string ivo_note;           // why IVOs were asked for but not made
 };
 

@@ -1,4 +1,5 @@
 #include "scf.hpp"
+#include "atom.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -233,8 +234,158 @@ ScfResult turned(const ScfResult& R, const Pair& p) {
 
 // settled: the energy of the solution a second start began from.  Such a run
 // ends unconverged as soon as it is seen to come back to it or to a higher one.
+// atom: a free atom starts from these densities and keeps the parity of its
+// orbitals; occupied are those with the largest overlap or, with aufbau, the
+// lowest ones, as many of each parity as at the start.
+struct FreeAtom { const std::vector<int>* parity; Mat Da, Db; bool aufbau = false; };
 ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh,
-                    const double* settled = nullptr);
+                    const double* settled = nullptr, const FreeAtom* atom = nullptr);
+
+// Free atoms (docs/qm/README.md): every occupation of the valence shell is
+// started, and the solutions that stay near the lowest are converged.  Returns
+// an unconverged result when this way is not open.
+ScfResult solve_atom(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh) {
+  ScfResult none;
+  if (mol.atoms.size() != 1 || mol.atoms[0].ghost() || opt.guess_mix) return none;
+  // For tests: "off" is the ordinary SCF, "all" converges every start.
+  const char* env = std::getenv("ECCE_QM_ATOM_STATES");
+  const std::string mode = env ? env : "";
+  if (mode == "off") return none;
+  for (double f : opt.field)
+    if (f != 0) return none;
+  const int na = mol.nalpha(), nb = mol.nbeta();
+  const int n = basis.nbf();
+  if (n < na || na < 1) return none;
+  const Reference ref = opt.reference == Reference::RestrictedOpen && na == nb ? Reference::Restricted : opt.reference;
+  if (ref == Reference::Restricted && na != nb) return none;  // solve_scf has the message
+
+  ScfOptions o = opt;
+  // The thinned grid has 50 points where a 3d shell has its maximum: its energy
+  // then depends on which way the shell points, by 1e-4 Eh in titanium.
+  o.grid_prune = false;
+  std::vector<int> parity;
+  if (usable_guess(guess, n, na, nb)) {
+    parity = ao_parity(basis);
+    if (parity_mixing(parity, guess->D_a) > 1e-6 || parity_mixing(parity, guess->D_b) > 1e-6) return none;
+    const FreeAtom start{&parity, guess->D_a, guess->D_b, false};
+    return solve_scf(basis, mol, o, nullptr, sh, nullptr, &start);
+  }
+
+  sh.oe.reset(new OneElectron(one_electron(basis)));
+  sh.X = inv_sqrt(sh.oe->S);
+  if (opt.fit) sh.store = std::make_shared<const DfStore>(basis);
+  else sh.store = std::make_shared<const EriStore>(basis);
+  const AtomShells shells = atom_shells(basis, *sh.store, sh.oe->T + sh.oe->V, sh.oe->S, sh.X, na + nb);
+  parity = shells.parity;
+  struct Try { FreeAtom start; double energy; ScfResult r; };
+  std::vector<Try> tries;
+  for (AtomStart& s : atom_starts(shells, ref, na, nb)) tries.push_back({{&parity, std::move(s.D_a), std::move(s.D_b), false}, 0, {}});
+  if (tries.empty()) return none;
+  const size_t started = tries.size();
+
+  auto lowest = [&](double window, size_t most) {
+    std::stable_sort(tries.begin(), tries.end(), [](const Try& a, const Try& b) { return a.energy < b.energy; });
+    size_t k = 0;
+    while (k < tries.size() && k < most && tries[k].energy <= tries[0].energy + window) ++k;
+    tries.resize(k);
+  };
+  if (tries.size() > 1 && mode != "all") {
+    // A smaller grid sorts them out: a few cycles for all, then near convergence.
+    Shared rough;
+    rough.oe.reset(new OneElectron(*sh.oe));
+    rough.X = sh.X;
+    rough.store = sh.store;
+    ScfOptions q = o;
+    q.on_cycle = nullptr;
+    q.verbose = false;
+    q.grid_radial = std::min(o.grid_radial, 60);
+    q.grid_angular = std::min(o.grid_angular, 194);
+    q.conv_energy = std::max(o.conv_energy, 1e-7);
+    q.conv_grad = std::max(o.conv_grad, 1e-4);
+    auto pass = [&](int cycles) {
+      q.max_iter = cycles;
+      for (Try& t : tries) {
+        t.r = solve_scf(basis, mol, q, nullptr, rough, nullptr, &t.start);
+        t.energy = t.r.energy;
+        t.start.Da = t.r.D_a;
+        t.start.Db = t.r.D_b;
+      }
+    };
+    pass(6);
+    lowest(0.03, 12);
+    pass(40);
+    // 4s, 3d z2 and 3d x2-y2 have the same parity and may mix, which no start
+    // holds; with PBE a mixed solution can be the lowest (Ni, by 10 mEh), also
+    // one that comes from an occupation that is not the best of the pure ones.
+    std::vector<Try> kept;
+    // The same state turned to other axes has the same energy but other
+    // orbitals of the common parity, so it mixes differently: both count.
+    struct Seen { double energy; Vec a, b; };
+    std::vector<Seen> mixed;
+    auto per_parity = [&](const Mat& D) {
+      const Vec q = (D * sh.oe->S).diagonal();
+      Vec count = Vec::Zero(8);
+      for (int i = 0; i < n; ++i) count(parity[i]) += q(i);
+      return count;
+    };
+    for (int round = 0; round < 4; ++round) {
+      lowest(0.02, 12);
+      kept = std::move(tries);
+      tries.clear();
+      const double best = kept[0].energy;
+      for (const Try& t : kept) {
+        if (mixed.size() >= 8) break;
+        std::vector<AtomStart> starts = mixed_valence(parity, t.r);
+        if (starts.empty()) continue;
+        const Seen now{t.energy, per_parity(t.r.D_a), per_parity(t.r.D_b)};
+        if (std::any_of(mixed.begin(), mixed.end(), [&](const Seen& m) {
+              return std::fabs(m.energy - now.energy) < 1e-6 && (m.a - now.a).norm() + (m.b - now.b).norm() < 0.1;
+            })) continue;
+        mixed.push_back(now);
+        tries.push_back({{&parity, t.start.Da, t.start.Db, true}, 0, {}});
+        for (AtomStart& s : starts) tries.push_back({{&parity, std::move(s.D_a), std::move(s.D_b), true}, 0, {}});
+      }
+      pass(20);
+      tries.erase(std::remove_if(tries.begin(), tries.end(), [&](const Try& t) { return t.energy > best + 2e-3; }), tries.end());
+      pass(40);
+      bool lower = false;
+      for (Try& t : tries) {
+        lower = lower || t.energy < best - kLowerState;
+        t.start.aufbau = false;
+        kept.push_back(std::move(t));
+      }
+      tries = std::move(kept);
+      if (!lower) break;
+    }
+    lowest(2e-3, tries.size());
+    // One of each energy is enough for the full grid.
+    for (size_t i = 1; i < tries.size();)
+      if (i >= 4 || tries[i].energy - tries[i - 1].energy < 1e-6) tries.erase(tries.begin() + i);
+      else ++i;
+  }
+
+  ScfResult R;
+  ScfCycle last, kept;
+  int before = 0;
+  if (opt.on_cycle) o.on_cycle = [&](const ScfCycle& c) { last = c; last.cycle += before; opt.on_cycle(last); };
+  for (const Try& t : tries) {
+    ScfResult r = solve_scf(basis, mol, o, nullptr, sh, nullptr, &t.start);
+    before += r.iterations;
+    if (opt.verbose)
+      std::cerr << "atom, " << atom_configuration(shells, r.S, r.D_a + r.D_b) << ": E = " << std::to_string(r.energy)
+                << (r.converged ? "\n" : ", not converged\n");
+    if (r.converged && (!R.converged || r.energy < R.energy)) { R = std::move(r); kept = last; }
+  }
+  if (!R.converged) return none;
+  R.iterations = before;
+  R.atom_configuration = atom_configuration(shells, R.S, R.D_a + R.D_b);
+  R.atom_starts = static_cast<int>(started);
+  if (opt.on_cycle && tries.size() > 1) {  // the monitor reads the last line
+    kept.cycle = before;
+    opt.on_cycle(kept);
+  }
+  return R;
+}
 
 }  // namespace
 
@@ -250,7 +401,12 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
   int before = 0;  // cycles of the earlier starts
   ScfOptions o = opt;
   if (opt.on_cycle) o.on_cycle = [&](const ScfCycle& c) { last = c; last.cycle += before; opt.on_cycle(last); };
-  ScfResult R = solve_scf(basis, mol, o, guess, sh);
+  ScfResult R = solve_atom(basis, mol, o, guess, sh);
+  const bool atom = R.converged;
+  if (!atom) {
+    sh = Shared();
+    R = solve_scf(basis, mol, o, guess, sh);
+  }
   if (R.converged) {
     for (const Pair& p : frontier_pairs(R)) R.frontier_gap = std::min(R.frontier_gap, p.gap);
     const char* env = std::getenv("ECCE_QM_SECOND_START");
@@ -258,7 +414,7 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
     const double limit = mode == "off" ? -INFINITY : mode == "all" ? 1e9 : small_gap_limit(opt.method);
     // Never from given orbitals: a path, a displaced geometry or read_orbitals
     // stays on the state it comes from.
-    if (R.frontier_gap < limit && !usable_guess(guess, basis.nbf(), R.nalpha, R.nbeta)) {
+    if (!atom && R.frontier_gap < limit && !usable_guess(guess, basis.nbf(), R.nalpha, R.nbeta)) {
       const double first_energy = R.energy, first_gap = R.frontier_gap;
       o.max_iter = std::min(o.max_iter, kSecondStartCycles);
       ScfCycle kept = last;
@@ -336,7 +492,7 @@ void ivo_virtuals(const Mat& F, const Mat& S, const TwoElectron& eri, int nocc, 
 namespace {
 
 ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh,
-                    const double* settled) {
+                    const double* settled, const FreeAtom* atom) {
   mol.check();
   FunctionalSpec fs = functional_by_name(opt.method);
   const bool dft = !fs.is_hf();
@@ -370,7 +526,8 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   R.S = S;
   if (opt.fit) {
     // Making it is a tenth of a geometry step at 250 functions.
-    R.fit = guess && guess->fit && guess->fit->same_geometry(basis) ? guess->fit : std::make_shared<const DfStore>(basis);
+    const auto made = std::dynamic_pointer_cast<const DfStore>(sh.store);
+    R.fit = made ? made : guess && guess->fit && guess->fit->same_geometry(basis) ? guess->fit : std::make_shared<const DfStore>(basis);
     R.fitting_set = R.fit->set_name();
     R.fitting_functions = R.fit->naux();
     sh.store = R.fit;
@@ -399,7 +556,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   bool light = true;  // beyond Ar the small grid is too coarse for the core and saves nothing
   for (const Atom& a : mol.atoms) light = light && a.basis_Z() <= 18;
   // A second start is there to decide the state: the full grid.
-  if (dft && closed && light && !settled && !guess_gap_small && opt.small_grid_cycles && opt.grid_radial * opt.grid_angular >= 4 * small_radial * small_angular)
+  if (dft && closed && light && !atom && !settled && !guess_gap_small && opt.small_grid_cycles && opt.grid_radial * opt.grid_angular >= 4 * small_radial * small_angular)
     xc_small.reset(new XcIntegrator(basis, fs, make_grid(mol, small_radial, small_angular, true)));
   bool have_dV = false;
   int n_full = 0, last_full = 0;
@@ -421,8 +578,11 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     C.col(na) = t * (l - h);
     return C;
   };
-  const bool have_guess = usable_guess(guess, n, na, nb);
-  if (have_guess) {
+  const bool have_guess = atom || usable_guess(guess, n, na, nb);
+  if (atom) {
+    Da = atom->Da;
+    Db = atom->Db;
+  } else if (have_guess) {
     auto orth = [&](const Mat& C, int nocc) {
       Mat Co = C.leftCols(nocc);
       Eigen::LLT<Mat> llt(Co.transpose() * S * Co);
@@ -462,13 +622,23 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     Db = Da;
   }
 
+  auto solve = [&](const Mat& M, const Mat& Xm, Vec& e, Mat& C) {
+    if (atom) diagonalize_parity(*atom->parity, M, Xm, e, C);
+    else diagonalize(M, Xm, e, C);
+  };
+  const Mat nothing = Mat::Zero(atom ? n : 0, atom ? n : 0);
+  auto keep_occupied = [&](const Mat& D, int nocc, Vec& e, Mat& C) {
+    if (!atom) return;
+    if (atom->aufbau) lowest_by_parity(*atom->parity, S, D, nothing, C, e);
+    else mom_reorder(S, D, nothing, nocc, nocc, C, e);
+  };
   Diis diis;
   // ROHF: aufbau occupations, and the maximum overlap method only when aufbau
   // is still moving whole orbitals between the doubly, singly occupied and
   // virtual spaces after aufbau_window cycles (an unevenly filled degenerate
   // shell).  Early swaps are normal far from convergence (NO), and a settled
   // early configuration need not be the ground state, so MOM waits.
-  bool mom = false, mom_allowed = true;
+  bool mom = atom && !atom->aufbau, mom_allowed = !atom;
   const int aufbau_window = 20, recent = 5, relax_cycles = 20;
   const double order_tol = 1e-3;  // eigenvalue degeneracy tolerance, hartree
   std::vector<int> swap_cycles;
@@ -543,6 +713,10 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       Fb += Vb;
     }
     const Mat Dt = Da + Db;
+    if (atom) {
+      keep_parity(*atom->parity, Fa);
+      keep_parity(*atom->parity, Fb);
+    }
     double Esolv = 0;
     if (pcm) {  // reaction field of the current density
       const Vec V = pcm->potential(Dt);
@@ -643,15 +817,21 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
       R.iterations = it;
       R.energy = E;
       // final orbitals from the (unextrapolated) effective Fock
-      if (closed) { diagonalize(Fa, X, eps_a, Ca); eps_b = eps_a; Cb = Ca; }
-      else if (ref == Reference::Unrestricted) { diagonalize(Fa, X, eps_a, Ca); diagonalize(Fb, X, eps_b, Cb); }
+      if (closed) { solve(Fa, X, eps_a, Ca); keep_occupied(Da, na, eps_a, Ca); eps_b = eps_a; Cb = Ca; }
+      else if (ref == Reference::Unrestricted) {
+        solve(Fa, X, eps_a, Ca);
+        solve(Fb, X, eps_b, Cb);
+        keep_occupied(Da, na, eps_a, Ca);
+        keep_occupied(Db, nb, eps_b, Cb);
+      }
       else {
-        diagonalize(F, X, eps_a, Ca);
+        solve(F, X, eps_a, Ca);
         if (mom) mom_reorder(S, Db, Da - Db, na, nb, Ca, eps_a);
+        else if (atom) lowest_by_parity(*atom->parity, S, Db, Da - Db, Ca, eps_a);
         eps_b = eps_a; Cb = Ca;
         const double viol = mom ? aufbau_violation(eps_a, na, nb) : 0.0;
         if (opt.verbose && mom) std::cerr << "converged under maximum overlap, aufbau violation " << viol << "\n";
-        if (mom && viol > order_tol) {
+        if (mom && !atom && viol > order_tol) {
           // An empty or singly occupied orbital below an occupied one: MOM may
           // hold an excited configuration.  Relax with aufbau from here for a
           // few cycles and keep whichever converged energy is lower.  (An
@@ -683,17 +863,21 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
     first = false;
     Mat Fx = diis.empty() ? F : diis.extrapolate();
     if (closed) {
-      diagonalize(Fx, X, eps_a, Ca);
+      solve(Fx, X, eps_a, Ca);
+      keep_occupied(Da, na, eps_a, Ca);
       Da = Db = density(Ca, na);
     } else if (ref == Reference::Unrestricted) {
-      diagonalize(Fx.leftCols(n), X, eps_a, Ca);
-      diagonalize(Fx.rightCols(n), X, eps_b, Cb);
+      solve(Fx.leftCols(n), X, eps_a, Ca);
+      solve(Fx.rightCols(n), X, eps_b, Cb);
+      keep_occupied(Da, na, eps_a, Ca);
+      keep_occupied(Db, nb, eps_b, Cb);
       if (first_pass) Ca = mix_frontier(Ca);
       Da = density(Ca, na);
       Db = density(Cb, nb);
     } else {
-      diagonalize(Fx, X, eps_a, Ca);
+      solve(Fx, X, eps_a, Ca);
       if (mom) mom_reorder(S, Db, Da - Db, na, nb, Ca, eps_a);
+      else if (atom) lowest_by_parity(*atom->parity, S, Db, Da - Db, Ca, eps_a);
       eps_b = eps_a;
       Cb = Ca;
       const Mat Da_new = density(Ca, na), Db_new = density(Ca, nb);
@@ -732,7 +916,7 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   }
   if (!R.converged) {
     // leave the last orbitals in place
-    if (closed) { diagonalize(Fa, X, eps_a, Ca); eps_b = eps_a; Cb = Ca; }
+    if (closed) { solve(Fa, X, eps_a, Ca); keep_occupied(Da, na, eps_a, Ca); eps_b = eps_a; Cb = Ca; }
   }
 
   R.F_a = Fa; R.F_b = Fb;
