@@ -2134,6 +2134,13 @@ An MD study (GROMACS, NWChem MD) is a project-like folder whose tasks
 in the study holds the chain: a task takes its starting structure from the one
 before it, so it can only be launched after that one has completed.
 
+A GROMACS study task keeps the attached starting structure (under `Inputs/`)
+and the run's result (under `Outputs/`) side by side. The MD editor's Inputs
+page names both, **Starting structure** and, after a run, **Final structure**;
+its hook `inputs` (`ECCE_TEST_MDED`) prints `structure: conf.gro; final
+structure: ...`. A later task starts from the result, a rerun of the same task
+from the attached file.
+
 A GROMACS calculation from the user's own files is its own type,
 `gromacs_md_run` (content type `ecceMdRun`, no MD editor; `launchjob apptype
 URL` prints `GROMACS ecceMdRun gromacs_md_run`). Make it with File > New >

@@ -2,8 +2,10 @@
 #define GROMACSCALC_HH
 
 #include <string>
+#include <vector>
 
 #include "util/EcceURL.H"
+#include "dsm/JCode.H"
 
 class Fragment;
 class Resource;
@@ -23,6 +25,17 @@ namespace GromacsCalc {
   /** The .gro the run starts from (its own input); empty when it has none
       (a run made from a ready .tpr). */
   EcceURL startGro(TaskJob* run);
+
+  /** The file of a type (structure, topology) a launch takes from t: none or
+      one.  A task holds up to two: what the user attached (an input) and what
+      its run ended with (an output, named resultName).  The task's own start
+      is only ever its input; a later task starts from the result when there
+      is one.  Launch and the Inputs page must name the same file. */
+  std::vector<EcceURL> startFile(TaskJob* t, JCode::CodeFileType type,
+                                 bool ownTask, const std::string& resultName);
+
+  /** The .gro a run of the task wrote; empty when it has not run. */
+  EcceURL finalGroUrl(TaskJob* run);
 
   /** The final frame a finished run wrote, "" when it has not run. */
   std::string finalGro(TaskJob* run);
