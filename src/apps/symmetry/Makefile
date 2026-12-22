@@ -15,7 +15,7 @@ testnames : $(OBJ_PATH)/testnames.o $(OBJ_PATH)/spnames.o
 autosym : $(OBJ_PATH)/autosym.o $(OBJ_PATH)/geom_hnd.o $(OBJ_PATH)/errquit.o $(OBJ_PATH)/deter3.o
 	$(FC) $(ECCE_FFLAGS) $(LDFLAGS) $(OBJ_PATH)/autosym.o $(OBJ_PATH)/geom_hnd.o $(OBJ_PATH)/deter3.o $(OBJ_PATH)/errquit.o -o $(BIN_PATH)/$@
 
-autosym_cpp: $(OBJ_PATH)/autosym_cpp.o
+autosym_cpp: $(OBJ_PATH)/autosym_cpp.o $(OBJ_PATH)/spnames_cpp.o $(OBJ_PATH)/spgen_periodic_cpp.o $(OBJ_PATH)/gensym_cpp.o $(OBJ_PATH)/deter3_cpp.o $(OBJ_PATH)/errquit_cpp.o
 	$(CXX) $(LDFLAGS) $^ -o $(BIN_PATH)/$@
 
 getfrag : $(OBJ_PATH)/getfrag.o $(OBJ_PATH)/findfrag.o $(OBJ_PATH)/spnames.o $(OBJ_PATH)/spgen.o $(OBJ_PATH)/deter3.o $(OBJ_PATH)/dctr.o $(OBJ_PATH)/gensym.o $(OBJ_PATH)/errquit.o

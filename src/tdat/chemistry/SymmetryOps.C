@@ -72,6 +72,11 @@ static void throwHelperFailure(const string& prog, int istatus,
       throw InvalidException("Point group " + group + " is not supported"
             " by the symmetry tools. For a linear molecule use C4V"
             " (C*V) or D4H (D*H).", WHERE);
+   } else if (istatus == 4) {
+      throw InvalidException("Clean would move an atom much further than the"
+            " threshold to reach " + group + ", so the structure was left"
+            " unchanged. Run Find first, choose a lower group, or raise the"
+            " threshold.", WHERE);
    } else if (istatus > 128 && istatus < 160) {
       throw InvalidException(prog + " crashed (signal " +
             std::to_string(istatus - 128) + ").", WHERE);

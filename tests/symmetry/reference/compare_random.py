@@ -19,9 +19,11 @@ One difference is wanted: when three equal moments of inertia give no axes, the
 Fortran answers C1 and leaves two atoms moved outwards by 1 %, from its search.
 The C++ returns the molecule unchanged, and that is what is checked there.
 
-For some cubic molecules autosym takes the wrong twofold axes, in both versions,
-and Clean then moves atoms by up to an Angstrom. Rounding then decides which
-atom is whose image, so for these only Find is compared; they are counted.
+The other wanted one: for some molecules, most of them cubic, the Fortran names a
+group whose operations do not map the molecule onto itself, and its Clean moves
+atoms by up to an Angstrom (#1475). holds() finds these. The C++ must then give a
+group that does hold, for the same rigid molecule, and Clean and Generate must
+keep the atoms. Every other answer must be the Fortran's.
 """
 import argparse
 import math
@@ -36,6 +38,7 @@ GROUPS = ("C1 CS CI C2 C3 C4 C5 C6 C7 C8 D2 D3 D4 D5 D6 C2V C3V C4V C5V C6V "
           "C2H C3H C4H C5H C6H D2H D3H D4H D5H D6H D8H D2D D3D D4D D5D D6D "
           "S4 S6 S8 T TH TD O OH I IH").split()
 TOL = 1e-6
+ALLOWED = 3.0   # mismatch in thresholds, allowedMismatch of autosym.cpp
 
 
 def program(directory, name):
@@ -102,6 +105,18 @@ def compare(want, got):
         if a[0] != b[0] or any(abs(p - q) > TOL for p, q in zip(a[1], b[1])):
             return "order, tags or coordinates"
     return ""
+
+
+def holds(ops, atoms, xyz, threshold):
+    """Whether every operation takes each atom to a like atom."""
+    limit = ALLOWED * threshold
+    for op in ops:
+        for (_, z, _), p in zip(atoms, xyz):
+            image = apply(op, p)
+            if not any(y == z and not math.dist(image, q) > limit
+                       for (_, y, _), q in zip(atoms, xyz)):
+                return False
+    return True
 
 
 def turned(rng, atoms):
@@ -193,9 +208,10 @@ def chain(a, atoms, group, xyz, suffix, directory):
 
 
 def compare_autosym(a, rng):
-    total, bad, bad_chain, chains, moved, spoilt, found = 0, {}, {}, 0, 0, {}, set()
+    total, bad, bad_chain, chains, moved, found = 0, {}, {}, 0, 0, set()
+    repaired, table = {}, {g: operations(a.fortran, "symops", g) for g in GROUPS}
     for name in GROUPS + ["linear", "atom"]:
-        ops = None if name in ("linear", "atom") else operations(a.fortran, "symops", name)
+        ops = table.get(name)
         for case in range(a.cases):
             if name == "atom":
                 atoms = [["X1", rng.randint(1, 103), [0.0, 0.0, 0.0]]]
@@ -212,14 +228,23 @@ def compare_autosym(a, rng):
             want = run(program(a.fortran, "autosym"), text)
             got = run(program(a.cpp, "autosym_cpp"), text)
             total += 1
-            why = ""
+            why, wrong = "", False
             before = [xyz for _, _, xyz in atoms]
             if want[0] != got[0]:
                 why = "status %d and %d" % (want[0], got[0])
             elif not want[0]:
                 w, g = S.parse_output("autosym", want[1]), S.parse_output("autosym", got[1])
                 found.add(w["group"])
-                if w["group"] != g["group"]:
+                # A name without a table, such as C8V, cannot be checked.
+                wrong = not holds(table.get(w["group"], []), atoms, w["xyz"], threshold)
+                if wrong:
+                    key = "%s->%s" % (w["group"], g["group"])
+                    repaired[key] = repaired.get(key, 0) + 1
+                    if not holds(table.get(g["group"], []), atoms, g["xyz"], threshold):
+                        why = "%s: operations do not hold" % key
+                    elif stretch(before, g["xyz"]) > TOL:
+                        why = "%s: distances change" % key
+                elif w["group"] != g["group"]:
                     why = "%s and %s" % (w["group"], g["group"])
                 elif w["group"] == "C1" and stretch(before, w["xyz"]) > 1e-3:
                     moved += 1
@@ -235,6 +260,18 @@ def compare_autosym(a, rng):
                 continue
             if not exact or want[0]:
                 continue
+            if wrong:
+                c = chain(a, atoms, g["group"], g["xyz"], "_cpp", a.cpp)
+                chains += 1
+                if c is None:
+                    why = "%s: the chain fails" % g["group"]
+                elif farthest(g["xyz"], c[0]) > ALLOWED * threshold:
+                    why = "%s: Clean moves atoms" % g["group"]
+                elif len(c[1]) != len(atoms):
+                    why = "%s: %d atoms become %d" % (g["group"], len(atoms), len(c[1]))
+                if why:
+                    bad_chain.setdefault(name, []).append(why)
+                continue
             start = w if stretch(before, w["xyz"]) < 1e-3 else g
             f = chain(a, atoms, w["group"], start["xyz"], "", a.fortran)
             c = chain(a, atoms, g["group"], g["xyz"], "_cpp", a.cpp)
@@ -243,8 +280,6 @@ def compare_autosym(a, rng):
             chains += 1
             if f is None or c is None:
                 why = "one of the chains fails"
-            elif start is w and stretch(before, f[0]) > 1e-3:
-                spoilt[w["group"]] = spoilt.get(w["group"], 0) + 1
             elif farthest(f[0], c[0]) > TOL or not same_atoms(f[1], c[1]):
                 why = "%s: the chains differ" % w["group"]
             elif stretch(before, c[0]) > stretch(before, f[0]) + TOL:
@@ -256,8 +291,8 @@ def compare_autosym(a, rng):
     print("  C1 with two atoms moved by the Fortran only: %d" % moved)
     print("  groups found: %s" % " ".join(sorted(found)))
     print("Find, Clean, Generate: %d molecules, %d wrong %s" % (chains, broken, bad_chain or ""))
-    print("  not compared, the Fortran chain moves atoms by over 0.001 A: %d %s" % (
-        sum(spoilt.values()), spoilt or ""))
+    print("  the Fortran's group does not hold, replaced: %d %s" % (
+        sum(repaired.values()), repaired or ""))
     return differ + broken
 
 
