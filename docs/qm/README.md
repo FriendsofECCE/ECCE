@@ -78,7 +78,9 @@ restricted-open otherwise.
   set in use, `ECCE_QM_SIMD=base` takes the plain one). A closed-shell SCF of
   elements up to Ar does most cycles on a 40 x 110 grid corrected to the full
   one, and ends only on a full-grid cycle; open shells, heavier elements and
-  small HOMO-LUMO gaps use the full grid throughout (`ECCE_QM_FULL_GRID` in the
+  small HOMO-LUMO gaps use the full grid throughout. The CPHF equations of the
+  second derivatives take the response of Vxc on a 50 x 194 grid, which moves
+  frequencies by at most 0.06 cm-1 in the cases tried (`ECCE_QM_FULL_GRID` in the
   environment: always). The results are the same within the convergence of the
   SCF (`tests/qm/grid_speed_test.py`, ctest `qm_grid_speed`).
   `ECCE_QM_TIMING=1` prints the wall time of each part to stderr.

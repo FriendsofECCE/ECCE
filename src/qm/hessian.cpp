@@ -411,6 +411,12 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   // Ws[c][k], in chunks to bound the per-thread J and K copies.
   const size_t chunk = std::max<size_t>(1, static_cast<size_t>(4e8 / (16.0 * n * n * thread_count() * nch)));
   const std::vector<Mat> Cxc(Co, Co + nch);
+  // The response of Vxc on a smaller grid than everything else: it moves
+  // frequencies by less than 0.1 cm-1 and is most of the CPHF time.
+  std::unique_ptr<XcIntegrator> xc_response;
+  constexpr int response_radial = 50, response_angular = 194;
+  if (xc && opt.small_grid_cycles && opt.grid_radial * opt.grid_angular > 2 * response_radial * response_angular)
+    xc_response.reset(new XcIntegrator(basis, fs, make_grid(mol, response_radial, response_angular, true)));
   auto gmat = [&](const std::vector<MatV>& Ws) {
     const size_t nd = Ws[0].size();
     std::vector<MatV> out(nch);
@@ -437,7 +443,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
       if (xc) {
         std::vector<MatV> sub(nch);
         for (int c = 0; c < nch; ++c) sub[c].assign(Ws[c].begin() + s, Ws[c].begin() + e);
-        X = xc->kernel(Cxc, sub);
+        X = (xc_response ? xc_response : xc)->kernel(Cxc, sub);
       }
       for (int c = 0; c < nch; ++c) out[c].resize(e);
 #pragma omp parallel for schedule(static)
