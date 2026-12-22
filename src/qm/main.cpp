@@ -179,6 +179,7 @@ int main(int argc, char** argv) {
           return d;
         } catch (const qm::Error& e) {
           std::cerr << "ecce-qm: analytic Hessian unavailable (" << e.what() << "); using finite differences\n";
+          os << "hessian_note finite differences: " << e.what() << "\n";
         }
       }
       // Displaced points run side by side when memory allows; the per-cycle

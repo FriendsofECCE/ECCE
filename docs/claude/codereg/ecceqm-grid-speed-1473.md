@@ -42,3 +42,18 @@ look at it before making anything faster.
 * An open d shell may point anywhere on an anisotropic grid, so the same
   converged state differs by 1e-7 (TiO) to 1e-4 Eh (Ti) between thread counts,
   before this change as well. Do not hold such a case to 1e-8.
+* CPHF divides by orbital energy differences. A gap that is not above 1e-5 Eh
+  and a residual that is not finite are errors (`rhf_hessian` throws, main.cpp
+  takes finite differences and writes `hessian_note`): `NaN >= 1e-10` is false,
+  so without the check the solver would count as converged at once and give a
+  Hessian without the response.
+
+What each change did to the numbers, for tracing a wrong one later (B3LYP/6-31G*,
+4 threads; benzene | 16-atom Diels-Alder transition state):
+
+| change | where | effect on results | effect on time |
+|---|---|---|---|
+| points with \|w\| < 1e-15 left out | `make_grid` | energy 6e-12 \| 6e-12 Eh; 8 % fewer points | about 4 % of the SCF's grid time |
+| small first grid | `run_scf` | energy 1e-12, gradient 1.2e-8 \| 9e-8 Eh/bohr (the SCF ends at another point inside its threshold), frequencies 1e-4 cm-1 | grid time of the SCF 0.87 to 0.38 s (benzene) |
+| CPHF in one subspace | `rhf_hessian` | below the printed digits (1e-4 cm-1) | kernel 18.4 to 10.7 s \| 43.9 to 20.8 s |
+| kernel on occupied orbitals, AVX2 loops | `XcIntegrator`, `kernels*` | energy below 1e-12 Eh | kernel 60 to 18.4 s \| 152 to 43.9 s |

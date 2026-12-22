@@ -348,6 +348,35 @@ int main(int argc, char** argv) {
     }
   }
 
+  // Orbital energies the CPHF equations cannot divide by, and a Fock matrix
+  // that is not finite: an error, never a Hessian without the response.
+  for (const Reference reference : {Reference::Restricted, Reference::Unrestricted}) {
+    Molecule w;
+    w.atoms = {{8, {0, 0, 0.2217}}, {1, {0, 1.4309, -0.8867}}, {1, {0, -1.4309, -0.8867}}};
+    ScfOptions so;
+    so.reference = reference;
+    Basis b(w, lib, "STO-3G", 1);
+    const ScfResult good = run_scf(b, w, so);
+    auto refused = [&](const ScfResult& r) {
+      try { rhf_hessian(b, w, so, r); } catch (const Error& e) { std::cout << "      " << e.what() << "\n"; return true; }
+      return false;
+    };
+    const std::string tag = reference == Reference::Restricted ? " (RHF)" : " (UHF, beta)";
+    check(!refused(good), "analytic Hessian accepts an ordinary water" + tag);
+    const int no = good.nbeta;
+    for (const double gap : {-0.1, 0.0, 1e-7}) {
+      ScfResult r = good;
+      (reference == Reference::Restricted ? r.eps_a : r.eps_b)(no) = (reference == Reference::Restricted ? r.eps_a : r.eps_b)(no - 1) + gap;
+      check(refused(r), "analytic Hessian refuses a frontier gap" + tag, gap);
+    }
+    ScfResult r = good;
+    r.F_a(0, 0) = std::nan("");
+    check(refused(r), "analytic Hessian refuses a Fock matrix with NaN" + tag);
+    r = good;
+    r.C_b(0, no) = r.C_a(0, no) = std::nan("");
+    check(refused(r), "analytic Hessian refuses orbitals with NaN" + tag);
+  }
+
   // Analytic RKS Hessian (LDA, GGA, global hybrid) against finite differences
   // of the gradient.  The analytic one holds the grid fixed while the
   // displaced points move it, so the agreement depends on the grid: 99/590
