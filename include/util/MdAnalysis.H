@@ -32,6 +32,12 @@ struct MsdCurve
    int molecules = 0;
    std::vector<double> time;   ///< ps (lag times)
    std::vector<double> msd;    ///< nm^2
+   /// Set when the path was followed by nearest images and may be folded back:
+   bool folded = false;
+   double longSteps = 0;       ///< share of the steps between frames above 0.4 of the box edge
+   double interval = 0;        ///< ps between frames
+   double edge = 0;            ///< nm, the shortest box edge
+   double flight = 0;          ///< nm, rms speed x interval; 0 without velocities
 };
 
 struct DiffusionFit
@@ -61,6 +67,8 @@ DiffusionFit fitDiffusion(const std::vector<double>& time,
 std::string diffusionWarning(const std::vector<double>& time,
                              const std::vector<double>& msd, const DiffusionFit& fit,
                              bool reduced = false);
+/// The same for a whole curve; a folded path comes first, as it spoils the rest.
+std::string diffusionWarning(const MsdCurve& curve, const DiffusionFit& fit, bool reduced = false);
 
 /** Nearest periodic image of d along the box vector rows (rectangular or
     triclinic, lower-triangular as GROMACS stores it). */
@@ -86,6 +94,7 @@ double translationTemperature(const MdSource& traj, const MdTopology& top,
 /** MSD of molecule centres of mass, unwrapped through the periodic box,
     averaged over time origins; at most maxLags lag times, spaced evenly in
     log time.  Molecules are made whole around their first atom. */
+///  A path without stored images follows the nearest image; see MsdCurve::folded.
 bool displacement(const MdSource& traj, const MdTopology& top,
                   int maxLags, std::vector<MsdCurve>& out, std::string& error);
 

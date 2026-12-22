@@ -13,6 +13,7 @@
 #include "ewald.hpp"
 #include "input.hpp"
 #include "integrate.hpp"
+#include "output.hpp"
 #include "units.hpp"
 
 using namespace md;
@@ -378,6 +379,21 @@ static void molecules() {
     }
     std::printf("     %d molecules cut by the box edge\n", broken);
     check("  there are some", broken < 5, 0);
+    // A frame of the trajectory: x + n * box is the path of every atom (#1485).
+    std::ostringstream frame;
+    write_frame(frame, t, "frame", 0, 6);
+    std::istringstream rows(frame.str());
+    std::string row;
+    std::getline(rows, row);
+    std::getline(rows, row);
+    double off = 0;
+    for (size_t i = 0; i < t.size() && std::getline(rows, row); ++i) {
+      double p[6];
+      long n[3];
+      if (std::sscanf(row.c_str() + 20, "%lf %lf %lf %lf %lf %lf %ld %ld %ld", p, p + 1, p + 2, p + 3, p + 4, p + 5, n, n + 1, n + 2) != 9) off = 1;
+      else for (int k = 0; k < 3; ++k) off = std::max(off, std::fabs(p[k] + n[k] * t.box[k] - t.unwrapped(i)[k]));
+    }
+    check("a saved frame gives the path back", off, 1e-6);
     ForceField fu(u, tight);
     fu.compute(u);
     check("  energy from the folded atoms", std::fabs(fu.last().e.total() / ff.last().e.total() - 1), 1e-12);

@@ -45,14 +45,16 @@ def mean_speed(mass, t):
     return math.sqrt(8 * KB * t / (math.pi * mass * AMU))
 
 
-def write_gro(path, names, frames, times, cut=False):
-    """names: (molecule number, molecule, atom); frames: (x, v, box edge)."""
+def write_gro(path, names, frames, times, cut=False, images=None):
+    """names: (molecule number, molecule, atom); frames: (x, v, box edge);
+    images: the box lengths crossed, per frame, as ecce-md writes them."""
     with open(str(path), 'w') as h:
-        for (x, v, box), t in zip(frames, times):
+        for k, ((x, v, box), t) in enumerate(zip(frames, times)):
             h.write('test, t= %.6f\n%5d\n' % (t, len(names)))
             for i, (m, kind, atom) in enumerate(names):
                 h.write('%5d%-5s%5s%5d' % (m, kind, atom, i + 1) + '%9.4f%9.4f%9.4f' % tuple(x[i]) +
-                        '%9.5f%9.5f%9.5f\n' % tuple(v[i]))
+                        '%9.5f%9.5f%9.5f' % tuple(v[i]) +
+                        (' %d %d %d\n' % tuple(images[k][i]) if images is not None else '\n'))
             h.write('%10.5f%10.5f%10.5f\n' % (box, box, box))
         if cut:     # a run stopped while it wrote
             h.write('test, t= 9999.0\n%5d\n    1Ar      Ar    1   0.1' % len(names))
@@ -80,6 +82,36 @@ def argon(folder, d, t=120.0, frames=80, n=125, ensemble='nvt', drift=0.0):
     write_gro(folder / 'eccemd.gro', names, list(zip(x, v, boxes)), list(range(frames)) + [frames - 0.5], cut=True)
     write_input(folder / 'eccemd.mdin', ensemble, t, ['copies %d' % n, 'atom Ar Ar 0 0', 'type Ar 39.948 Ar'])
     return np.array(x), v, boxes, travelled
+
+
+NE = 20.1797
+NE_D = 0.4944       # nm2/ps: kT/m x 4 ps
+
+
+def neon(folder, interval, frames, images=False, n=125, edge=8.0, t=300.0, memory=4.0):
+    """A gas whose velocities forget themselves in `memory` ps (Ornstein-Uhlenbeck),
+    so that D = kT/m x memory; its path, saved every `interval` ps."""
+    rng = np.random.default_rng(1485)
+    small = 0.25
+    every = int(round(interval / small))
+    keep = math.exp(-small / memory)
+    v = maxwell(rng, (n, 3), NE, t)
+    x = rng.random((n, 3)) * edge
+    path, speeds = [x], [v]
+    for k in range(1, every * (frames - 1) + 1):
+        new = keep * v + math.sqrt(1 - keep ** 2) * maxwell(rng, (n, 3), NE, t)
+        x = x + small * (v + new) / 2
+        v = new
+        if k % every == 0:
+            path.append(x)
+            speeds.append(v)
+    path = np.array(path)
+    folder.mkdir(parents=True)
+    write_gro(folder / 'eccemd.gro', [(i + 1, 'Ne', 'Ne') for i in range(n)],
+              [(p % edge, w, edge) for p, w in zip(path, speeds)], interval * np.arange(frames),
+              images=np.floor(path / edge).astype(int) if images else None)
+    write_input(folder / 'eccemd.mdin', 'nvt', t, ['copies %d' % n, 'atom Ne Ne 0 0', 'type Ne %g Ne' % NE])
+    return path
 
 
 def water(folder, t=300.0, frames=40, n=60):
@@ -247,10 +279,33 @@ def test_temperature_and_warnings(program, top):
     check(near(float(records['ECCE-MDSPEED'][0][2]), want, 1e-4), 'constant energy: the temperature is that of the speeds',
           (records['ECCE-MDSPEED'][0][2], want))
     argon(top / 'short', 1e-5)
-    check('have moved only' in panels(program, top / 'short')[0], 'hardly moved: D is warned of')
+    said = panels(program, top / 'short')[0]
+    check('have moved only' in said and 'half the box' not in said, 'hardly moved, as in a solid: D is warned of, the box is not', said)
     argon(top / 'flight', 0, drift=0.2)
     said = panels(program, top / 'flight')[0]
     check('grows as t^2.0' in said, 'free flight: D is warned of', said)
+
+
+def test_half_box(program, top):
+    """#1485: a gas that crosses half the box between two frames."""
+    if not program:
+        return
+    for name, interval, frames, images in (('close', 1.0, 600, False), ('far', 20.0, 120, False), ('images', 20.0, 120, True)):
+        folder = top / ('neon-' + name)
+        path = neon(folder, interval, frames, images)
+        said, records = panels(program, folder)
+        record = records['ECCE-MDMSD'][0]
+        times, values = numbers(record[2]), numbers(record[3])
+        true = msd(path, np.round(times / interval).astype(int))
+        d = float(re.search(r'\((\S+) nm2/ps\)', said).group(1))
+        if name == 'far':
+            check(d < 0.7 * NE_D, 'neon, 20 ps: the folded path gives too small a D, %.3f for %.3f nm2/ps' % (d, NE_D))
+            check('probably too small' in said and 'write frames more often, or use a larger box' in said,
+                  'neon, 20 ps: D is warned of', said)
+            check(len(record) == 5 and numbers(record[4])[0] > 0.1, 'neon, 20 ps: the panel is told', record[4:])
+        else:
+            check(near(values, true, 2e-3) and abs(d / NE_D - 1) < 0.15, 'neon, %s: D is right, %.3f for %.3f nm2/ps' % (name, d, NE_D), said)
+            check('warning' not in said and len(record) == 4, 'neon, %s: nothing to warn of' % name, said)
 
 
 def test_energy(program, top):
@@ -335,7 +390,7 @@ def main():
     a = ap.parse_args()
     program = a.program.resolve() if a.program else None
     with tempfile.TemporaryDirectory() as t:
-        for part in (test_argon, test_water, test_temperature_and_warnings, test_energy, test_job):
+        for part in (test_argon, test_water, test_temperature_and_warnings, test_half_box, test_energy, test_job):
             part(program, Path(t))
     return check.finish()
 

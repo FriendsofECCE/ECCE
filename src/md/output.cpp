@@ -207,10 +207,17 @@ void write_frame(std::ostream& os, const System& s, const std::string& title, do
       const std::string& n = s.types[s.type[i]].name;
       // Between two list rebuilds an atom may be a little outside; fold it here.
       Vec3 x = mol.count > 1 ? s.x[mol.first] + s.inside(i, mol.first) : s.x[i];
-      if (s.periodic) for (int k = 0; k < 3; ++k) x[k] -= std::floor(c[k] / s.box[k]) * s.box[k];
-      put(os, "%5d%-5.5s%5.5s%5d%*.*f%*.*f%*.*f%*.*f%*.*f%*.*f\n", res, (mol.kind < 0 ? n : s.kinds[mol.kind].name).c_str(),
+      long long n_box[3] = {0, 0, 0};
+      if (s.periodic) for (int k = 0; k < 3; ++k) {
+        const double n = std::floor(c[k] / s.box[k]);
+        x[k] -= n * s.box[k];
+        n_box[k] = static_cast<long long>(s.image[mol.first].k[k]) + static_cast<long long>(n);
+      }
+      put(os, "%5d%-5.5s%5.5s%5d%*.*f%*.*f%*.*f%*.*f%*.*f%*.*f", res, (mol.kind < 0 ? n : s.kinds[mol.kind].name).c_str(),
           n.c_str(), (i + 1) % 100000, d + 5, d, x.x, d + 5, d, x.y, d + 5, d, x.z, d + 5, d + 1, s.v[i].x, d + 5, d + 1,
           s.v[i].y, d + 5, d + 1, s.v[i].z);
+      if (s.periodic) put(os, " %lld %lld %lld", n_box[0], n_box[1], n_box[2]);
+      os << "\n";
     }
   }
   put(os, "%10.5f %10.5f %10.5f\n", s.box.x, s.box.y, s.box.z);

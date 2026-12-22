@@ -233,6 +233,20 @@ std::string diffusionWarning(const std::vector<double>& time, const std::vector<
   return b;
 }
 
+std::string diffusionWarning(const MsdCurve& c, const DiffusionFit& fit, bool reduced)
+{
+  if (!fit.ok || !c.folded) return diffusionWarning(c.time, c.msd, fit, reduced);
+  const char *length = reduced ? "sigma" : "nm", *time = reduced ? "tau" : "ps";
+  char b[500], fly[120] = "";
+  if (c.flight > 0)
+    snprintf(fly, sizeof fly, "; at their speed they fly up to about %.2g %s in that time", c.flight, length);
+  snprintf(b, sizeof b, "the diffusion coefficient is probably too small: between two frames (%.3g %s) the molecules "
+           "move about half the box edge (%.3g %s) or more, and their path cannot be followed (%.2g %% of the steps are "
+           "above 0.4 of the edge%s); write frames more often, or use a larger box",
+           c.interval, time, c.edge, length, 100 * c.longSteps, fly);
+  return b;
+}
+
 void mdMinimumImage(double d[3], const float box[3][3])
 {
   for (int k = 2; k >= 0; k--) {
@@ -265,6 +279,11 @@ bool displacement(const MdSource& traj, const MdTopology& top, int maxLags,
   std::vector<std::vector<float> > pos;   // per frame, 3*nmol unwrapped COM
   std::vector<double> times;
   std::vector<double> prev(3 * nmol, 0.0), shift(3 * nmol, 0.0);
+  std::vector<int> prevImage;
+  //  Per molecule type: steps, long ones along each axis, and the sum of v^2.
+  struct Steps { double n = 0, far[3] = {0, 0, 0}, v2 = 0, nv = 0; };
+  std::vector<Steps> steps(top.types.size());
+  double edge = 0;
   while (rd.next(fr, error)) {
     if (fr.x.empty()) { error = traj.path + " has no positions"; return false; }
     if (fr.natoms != (int)mass.size()) {
@@ -290,7 +309,31 @@ bool displacement(const MdSource& traj, const MdTopology& top, int maxLags,
       if (!pos.empty() && !fr.unwrapped) {
         // follow the molecule through the box: the step is the nearest-image one
         double d[3] = {c[0] - prev[3 * m], c[1] - prev[3 * m + 1], c[2] - prev[3 * m + 2]};
-        mdMinimumImage(d, fr.box);
+        if (!fr.image.empty() && !prevImage.empty()) {
+          //  The crossings since the last frame, not all so far: the box may change.
+          for (int k = 0; k < 3; k++) {
+            const int n = fr.image[3 * first[m] + k] - prevImage[3 * first[m] + k];
+            for (int j = 0; j <= k; j++) d[j] += n * (double)fr.box[k][j];
+          }
+        } else {
+          mdMinimumImage(d, fr.box);
+          Steps& s = steps[molType[m]];
+          s.n++;
+          double rest[3] = {d[0], d[1], d[2]};
+          for (int k = 2; k >= 0; k--) {
+            if (fr.box[k][k] <= 0) continue;
+            const double part = rest[k] / fr.box[k][k];
+            for (int j = 0; j <= k; j++) rest[j] -= part * fr.box[k][j];
+            if (std::fabs(part) > 0.4) s.far[k]++;
+          }
+          if (!fr.v.empty()) {
+            double p[3] = {0, 0, 0};
+            for (int a = first[m]; a < first[m] + cnt[m]; a++)
+              for (int k = 0; k < 3; k++) p[k] += mass[a] * fr.v[3 * a + k];
+            s.v2 += (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) / (molMass[m] * molMass[m]);
+            s.nv++;
+          }
+        }
         for (int k = 0; k < 3; k++) {
           shift[3 * m + k] += d[k] - (c[k] - prev[3 * m + k]);
         }
@@ -300,6 +343,9 @@ bool displacement(const MdSource& traj, const MdTopology& top, int maxLags,
         un[3 * m + k] = (float)(c[k] + shift[3 * m + k]);
       }
     }
+    for (int k = 0; k < 3; k++)
+      if (fr.box[k][k] > 0 && (edge <= 0 || fr.box[k][k] < edge)) edge = fr.box[k][k];
+    prevImage = fr.image;
     pos.push_back(un);
     times.push_back(fr.time);
   }
@@ -327,6 +373,17 @@ bool displacement(const MdSource& traj, const MdTopology& top, int maxLags,
   for (int t = 0; t < ntypes; t++) {
     curves[t].label = top.types[t].name;
     curves[t].molecules = typeMols[t];
+    //  Gaussian steps with 0.5 % above 0.4 of the edge lose about 2 % of D; a path
+    //  folded all over has 20 %. Speed alone proves nothing: in a liquid the
+    //  molecules collide and stay near. It only makes fewer long steps enough.
+    const Steps& s = steps[t];
+    if (s.n <= 0) continue;
+    MsdCurve& c = curves[t];
+    c.longSteps = std::max(s.far[0], std::max(s.far[1], s.far[2])) / s.n;
+    c.interval = dt;
+    c.edge = edge;
+    c.flight = s.nv > 0 ? std::sqrt(s.v2 / s.nv) * dt : 0;
+    c.folded = c.longSteps > (c.flight > edge / 2 ? 0.001 : 0.005);
   }
   for (int lag : lags) {
     // at most ~2000 origins per lag, evenly spread
@@ -406,7 +463,7 @@ std::vector<std::string> encodeMsd(const std::vector<MsdCurve>& curves)
   std::vector<std::string> r;
   for (const MsdCurve& c : curves)
     r.push_back(c.label + ";" + std::to_string(c.molecules) + ";" + list(c.time) +
-                ";" + list(c.msd));
+                ";" + list(c.msd) + (c.folded ? ";" + list({c.longSteps, c.interval, c.edge, c.flight}) : ""));
   return r;
 }
 
@@ -431,8 +488,14 @@ bool decodeMsd(const std::vector<std::string>& records, std::vector<MsdCurve>& o
   out.clear();
   for (const std::string& rec : records) {
     std::vector<std::string> f = split(rec, ';');
-    if (f.size() != 4) return false;
+    if (f.size() != 4 && f.size() != 5) return false;
     MsdCurve c;
+    if (f.size() == 5) {   // only a path that may be folded has it
+      const std::vector<double> s = numbers(f[4]);
+      if (s.size() != 4) return false;
+      c.folded = true;
+      c.longSteps = s[0]; c.interval = s[1]; c.edge = s[2]; c.flight = s[3];
+    }
     c.label = f[0]; c.molecules = atoi(f[1].c_str());
     c.time = numbers(f[2]); c.msd = numbers(f[3]);
     if (c.time.size() != c.msd.size()) return false;

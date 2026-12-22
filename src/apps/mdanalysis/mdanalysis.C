@@ -245,7 +245,7 @@ int main(int argc, char **argv)
              c.label.c_str(), c.molecules, f.D, f.from, f.to, f.points);
       else printf("msd %-6s %d molecules: D = %.4g x 1e-5 cm2/s (%.4g nm2/ps), fit %.4g-%.4g ps, %d points\n",
              c.label.c_str(), c.molecules, toE5cm2s(f.D), f.D, f.from, f.to, f.points);
-      const std::string warning = diffusionWarning(c.time, c.msd, f, sys.reduced);
+      const std::string warning = diffusionWarning(c, f, sys.reduced);
       if (!warning.empty()) printf("warning, %s: %s\n", c.label.c_str(), warning.c_str());
     }
     for (const std::string& r : encodeMsd(ms)) out += "ECCE-MDMSD " + r + "\n";

@@ -509,7 +509,8 @@ bool MdTrajectoryReader::nextGro(MdFrame& fr, std::string& error)
   fr.step = p_frames;
   fr.x.assign(3 * (size_t)n, 0.f);
   fr.v.assign(3 * (size_t)n, 0.f);
-  bool velocities = true;
+  fr.image.assign(3 * (size_t)n, 0);
+  bool velocities = true, images = true;
   for (int i = 0; i < n; i++) {
     if (!readLine(p_file, line)) return false;
     //  The columns are as wide as the number of decimals makes them.
@@ -524,8 +525,13 @@ bool MdTrajectoryReader::nextGro(MdFrame& fr, std::string& error)
     for (int k = 0; k < (velocities ? 6 : 3); k++)
       (k < 3 ? fr.x[3 * i + k] : fr.v[3 * i + k - 3]) =
           (float)atof(line.substr(20 + k * w, w).c_str());
+    //  ecce-md adds the box lengths each atom has crossed after the velocities.
+    int *m = &fr.image[3 * i];
+    images = images && velocities && line.size() > 20 + 6 * w &&
+             sscanf(line.c_str() + 20 + 6 * w, "%d %d %d", m, m + 1, m + 2) == 3;
   }
   if (!velocities) fr.v.clear();
+  if (!images) fr.image.clear();
   double b[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
   if (!readLine(p_file, line)) return false;
   if (feof(p_file)) return false;  // no line end: the box may be cut

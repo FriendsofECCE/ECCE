@@ -3,7 +3,7 @@ type: map
 title: "Speed Distribution and Displacement panels read MDSPEED/MDMSD, written by the mdanalysis program into ecce-parse-md.txt, in the job script and on import"
 area: codereg
 paths: [scripts/gensub, tests/launch/gromacs_md_analysis_test.py, include/util/MdAnalysis.H, include/util/MdTrajectory.H, include/util/MdTopology.H, include/util/MdRmsf.H, include/util/MdHbond.H, tests/mdanalysis/hbond_oracle.py, scripts/ecce_gmxanalysis.py, src/apps/builder/GmxAnalysisPanel.C, tests/mdanalysis/rmsf_oracle.py, src/util/mdanalysis, src/apps/mdanalysis/mdanalysis.C, src/apps/builder/MdAnalysisPanels.C, scripts/parsers/gromacs.md, scripts/parsers/gromacs.desc, src/apps/organizer/GromacsImport.C, tests/mdanalysis, tests/apps/md_analysis_panels_test.py, data/client/examples/genchem]
-issues: [877, 822]
+issues: [877, 822, 1485]
 ---
 - ECCE had no trajectory reader (GEOMTRACE is a text file of <= 100 frames
   that gensub cuts with gmx). `MdTrajectoryReader` reads .trr (float or
@@ -29,6 +29,14 @@ issues: [877, 822]
   molecule centres by the nearest-image step between frames, so frames
   must be closer than half a box over the fastest speed (He at 1 ps in a
   12.7 nm box is fine, 4 ps would not be).
+- **Folded paths (#1485)**: a type is `folded` when over 0.5 % of its nearest-image
+  steps exceed 0.4 of the box edge along an axis (0.1 % if rms speed x interval also
+  exceeds half the edge). Speed alone is no sign: in a liquid it covers the box in
+  10 ps and the molecules stay. Only then the MDMSD record has a 5th field
+  (share, interval, edge, flight), which an older ECCE refuses. ecce-md writes three
+  integers after the velocities, the box lengths crossed by the molecule; readers by
+  column ignore them, `displacement()` uses their change between frames, as the sum
+  times a fluctuating box would add noise in NPT.
 - Atoms of equal mass form one speed curve, labelled by element
   (`elementForMass`), else by atom type. The topology reader skips
   `#include` files it cannot find; only an atom with no mass on its

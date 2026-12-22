@@ -41,9 +41,9 @@ energy, and get random speeds that fit the temperature. A liquid needs a few ps 
 forget the lattice, so leave the first part of a run out of averages.
 
 For the energies to be stored with the trajectory, save both equally often and
-at most 101 times: 50000 steps with an interval of 500 for each. In a gas an atom
-must not cross half the box between two saved frames, or the displacement comes out
-too small, without a warning: 4 ps at 300 K is short enough for a box of 80 Å with argon.
+at most 101 times: 50000 steps with an interval of 500 for each. The trajectory also
+says how many box lengths each molecule has crossed, so the displacement of a gas is
+right however far apart the frames are.
 
 ## What to look at
 

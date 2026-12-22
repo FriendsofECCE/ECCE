@@ -16,6 +16,7 @@ struct MdFrame
    double time = 0;
    float box[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
    bool unwrapped = false; ///< x follows the atoms through the box: no nearest-image steps
+   std::vector<int> image; ///< 3*natoms box lengths crossed so far, if the file says: x + image * box is the path
    double origin[3] = {0, 0, 0}; ///< corner of the box, nm
    std::vector<float> x;  ///< 3*natoms, empty if the frame has none
    std::vector<float> v;  ///< 3*natoms, empty if the frame has none
