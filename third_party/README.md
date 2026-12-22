@@ -54,3 +54,12 @@ Eleven pseudopotential files (ten elements) of the PseudoDojo table for ecce-pw
 (`src/pw`), CC BY 4.0. Attribution, source and checksums:
 `pseudodojo/README.md`. Not installed yet: when ecce-pw is, the README and the
 licence text go into the package with the files.
+
+## basis-set-exchange/LICENSE
+
+The licence (BSD 3-Clause) of the Basis Set Exchange, the source of the density
+fitting sets `data/admin/basissets/def2-universal-jkfit.BAS` and
+`cc-pvtz-jkfit.BAS` (#1472): sets def2-universal-JKFIT and cc-pVTZ-JKFIT, version
+1 of each ("Data from Turbomole 7.3"), elements up to Kr, converted with
+`tools/basissets/bse2bas.py`, values unchanged. Installed to
+`doc/licenses/basis-set-exchange-LICENSE.TXT` of the client.

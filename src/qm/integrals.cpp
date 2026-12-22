@@ -7,6 +7,8 @@
 #endif
 
 #include "cint_wrap.hpp"
+#include "kernels.hpp"
+#include "timing.hpp"
 
 namespace qm {
 
@@ -42,6 +44,7 @@ Mat one_e(Basis& b, Fn1* f, int comp, int which, double* origin = nullptr) {
 }  // namespace
 
 OneElectron one_electron(Basis& b) {
+  Timed tm("one-electron integrals");
   OneElectron r;
   const bool sp = b.spherical();
   r.S = one_e(b, sp ? int1e_ovlp_sph : int1e_ovlp_cart, 1, 0);
@@ -122,6 +125,7 @@ double EriStore::get(int i, int j, int k, int l) const {
 }
 
 EriStore::EriStore(Basis& b, double max_bytes) : n_(b.nbf()) {
+  Timed tm("4c integrals (store)");
   if (bytes_needed(n_) > max_bytes)
     throw Error("two-electron integrals need " + std::to_string(bytes_needed(n_) / 1e9) +
                 " GB for " + std::to_string(n_) + " basis functions; molecule too large for the in-core engine");
@@ -169,6 +173,7 @@ EriStore::EriStore(Basis& b, double max_bytes) : n_(b.nbf()) {
 }
 
 void EriStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k) const {
+  Timed tm("J/K from stored 4c");
   const int nd = static_cast<int>(D.size());
   const size_t np = static_cast<size_t>(n_) * (n_ + 1) / 2;
   std::vector<int> pi(np), pj(np);
@@ -176,6 +181,35 @@ void EriStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Ma
     for (int j = 0; j <= i; ++j, ++p) { pi[p] = i; pj[p] = j; }
   J.assign(nd, Mat::Zero(n_, n_));
   if (want_k) K.assign(nd, Mat::Zero(n_, n_)); else K.clear();
+  if (nd > 2) {  // CPHF: 8 densities per pass over the integrals
+    const size_t nn = static_cast<size_t>(n_) * n_;
+    const Kernels& kern = kernels();
+    for (int d0 = 0; d0 < nd; d0 += 8) {
+      const int m = std::min(8, nd - d0);
+      std::vector<double> D8(8 * nn, 0.0);
+      for (int d = 0; d < m; ++d)
+        for (size_t x = 0; x < nn; ++x) D8[8 * x + d] = D[d0 + d].data()[x];
+#pragma omp parallel
+      {
+        std::vector<double> Jt(8 * nn, 0.0), Kt(want_k ? 8 * nn : 0, 0.0);
+#pragma omp for schedule(dynamic, 8)
+        for (long ij = 0; ij < static_cast<long>(np); ++ij)
+          kern.jk8(ij, pi.data(), pj.data(), &v_[static_cast<size_t>(ij) * (ij + 1) / 2], n_, D8.data(), Jt.data(),
+                   want_k ? Kt.data() : nullptr);
+#pragma omp critical
+        for (int d = 0; d < m; ++d)
+          for (size_t x = 0; x < nn; ++x) {
+            J[d0 + d].data()[x] += Jt[8 * x + d];
+            if (want_k) K[d0 + d].data()[x] += Kt[8 * x + d];
+          }
+      }
+    }
+    for (int d = 0; d < nd; ++d) {
+      J[d] = (J[d] + J[d].transpose()).eval();
+      if (want_k) K[d] = (K[d] + K[d].transpose()).eval();
+    }
+    return;
+  }
 #pragma omp parallel
   {
     std::vector<Mat> Jt(nd, Mat::Zero(n_, n_)), Kt;

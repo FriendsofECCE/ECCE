@@ -1101,6 +1101,24 @@ marked (experimental) are newer and less tested.
 `data/client/cap/` also holds older codes (Gaussian 98, 03 and 09, GAMESS-UK,
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
 
+ECCE-QM speed and diagnosis (#1473; environment variables of `ecce-qm`, for
+tests only): `ECCE_QM_TIMING=1` prints the wall time of each part to stderr,
+`ECCE_QM_SIMD=base` uses the grid loops without AVX2, `ECCE_QM_FULL_GRID=1` keeps
+the full DFT grid in every SCF cycle. If a number looks wrong, run it once with
+the last two: the results must agree. `ecce-qm -v` names the loops and the grid
+of each cycle; the output has `threads N`, and `hessian_note` when a frequency
+run had to use finite differences.
+
+ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
+default 0; "Density fitting" in Theory Details), deck keyword `density_fitting
+true`, output line `density_fitting <set>` (and `density_fitting_note` when another
+SCF solution is possible: check with an exact run; never fit stretched bonds). For the basis sets STO-3G, 3-21G, 6-31G,
+6-31G*, 6-31+G*, 6-311G*, cc-pVDZ, aug-cc-pVDZ, cc-pVTZ, def2-SVP and def2-TZVP;
+others stop with a message. Fitted total energies are other numbers than
+exact ones: use one choice for all calculations of a reaction, scan or
+counterpoise series, and compare the setting before subtracting energies. No
+setting means exact.
+
 ECCE-QM ghost centres (counterpoise): in a `.qmin` geometry block a fifth
 column `ghost` after the coordinates (` O 2.91 0.0 0.0 ghost`) makes that atom
 a ghost: the element's basis functions, no nucleus, no electrons. Single-point
@@ -2745,7 +2763,7 @@ In this order:
 5. **The chemistry.** An optimisation converged by the code's criteria rather
    than stopped; 0 imaginary frequencies for a minimum and exactly 1 for a
    transition state, along the intended coordinate; the same method, basis,
-   dispersion and solvent model before energies are compared; electronic,
+   dispersion, density fitting and solvent model before energies are compared; electronic,
    ZPE-corrected and Gibbs energies not mixed; open shells with spin
    multiplicity as intended and S2 near its ideal value; the basis set listed
    once; the geometry sensible (bond lengths, nothing dissociated); for MD,
