@@ -218,6 +218,14 @@ static std::string fix(double v) {
   return b;
 }
 
+std::string second_start_note(const ScfResult& r) {
+  char b[200];
+  if (r.lower_by > 0)
+    std::snprintf(b, sizeof b, "gap %.3f Eh; a solution %.6f Eh (%.1f kJ/mol) lower was found and kept", r.first_gap, r.lower_by, r.lower_by * 2625.4996);
+  else std::snprintf(b, sizeof b, "gap %.3f Eh; no lower solution found", r.first_gap);
+  return b;
+}
+
 void write_progress_scf(std::ostream& os, const ScfCycle& c, const ScfOptions& opt) {
   os << "progress scf cycle=" << c.cycle << " energy=" << fix(c.energy);
   if (!std::isnan(c.dE)) os << " dE=" << sci(c.dE) << "/" << sci(opt.conv_energy, 0);
@@ -361,13 +369,8 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   // limit grows with it (H2 at 2.5 A: 0.14 with Hartree-Fock, 0.09 with B3LYP;
   // ordinary molecules are above 0.4 and 0.17).
   if (!r.fitting_set.empty() && r.reference != Reference::RestrictedOpen) {
-    double gap = 1e9;
-    for (int s = 0; s < 2; ++s) {
-      const Vec& e = s ? r.eps_b : r.eps_a;
-      const int no = s ? r.nbeta : r.nalpha;
-      if (no > 0 && no < e.size()) gap = std::min(gap, e(no) - e(no - 1));
-    }
-    if (gap < 0.05 + 0.3 * functional_by_name(in.scf.method).exx)
+    const double gap = r.frontier_gap;
+    if (gap < small_gap_limit(in.scf.method))
       os << "density_fitting_note small gap between occupied and empty orbitals (" << std::setprecision(3) << gap << std::setprecision(12)
          << " Eh): another SCF solution is possible; the same run without density fitting would check it\n";
   }
@@ -379,6 +382,9 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   os << "nalpha " << r.nalpha << "\nnbeta " << r.nbeta << "\n";
   os << "converged " << (r.converged ? "yes" : "no") << "\n";
   if (r.converged && !r.convergence_note.empty()) os << "convergence_note " << r.convergence_note << "\n";
+  if (r.second_start) os << "second_start " << second_start_note(r) << "\n";
+  else if (!in.read_orbitals.empty() && r.frontier_gap < small_gap_limit(in.scf.method))
+    os << "second_start not made: the run began from given orbitals and keeps their state\n";
   os << "iterations " << r.iterations << "\n";
   if (opt) {
     os << "opt_converged " << (opt->converged ? "yes" : "no") << "\n";

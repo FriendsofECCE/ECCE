@@ -37,11 +37,10 @@ issues: [1472]
   degree mixture, and rounding or the orientation chooses. Of 40 starts with
   the atoms moved by 1e-7 to 1e-4 A, exact and fitted both end high in the same
   2 (ethylene) and 1 (cyclobutadiene); of 40 orientations in the same 5 and 2.
-* **The SCF has no stability check**, exact or fitted, and the high solution
-  holds when the atoms move by 0.01 A or the pair is turned by 5 degrees.
-  Starting again with HOMO and LUMO turned by 45 degrees and keeping the lower
-  energy finds the lower one in 10 to 20 cycles. Not built in: it would change
-  exact results too. `density_fitting_note` is written for both solutions.
+* The high solution holds when the atoms move by 0.01 A or the pair is turned by
+  5 degrees. Since #1476 the [second start](ecceqm-second-start-1476.md)
+  settles these cases, exact and fitted. `density_fitting_note` is still written
+  for any small gap.
 * The dipole derivatives of a finite-difference check show the SCF's
   convergence, not the code: use `conv_grad 1e-10` (the plateau rule accepts ten
   times it).

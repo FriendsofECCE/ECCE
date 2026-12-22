@@ -78,13 +78,35 @@ restricted-open otherwise.
   set in use, `ECCE_QM_SIMD=base` takes the plain one). A closed-shell SCF of
   elements up to Ar does most cycles on a 40 x 110 grid corrected to the full
   one, and ends only on a full-grid cycle; open shells, heavier elements and
-  small HOMO-LUMO gaps use the full grid throughout (`ECCE_QM_FULL_GRID` in the
+  small HOMO-LUMO gaps use the full grid throughout. The CPHF equations of the
+  second derivatives take the response of Vxc on a 50 x 194 grid, which moves
+  frequencies by at most 0.06 cm-1 in the cases tried (`ECCE_QM_FULL_GRID` in the
   environment: always). The results are the same within the convergence of the
   SCF (`tests/qm/grid_speed_test.py`, ctest `qm_grid_speed`).
   `ECCE_QM_TIMING=1` prints the wall time of each part to stderr. These three
   variables are for tests and diagnosis.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
+
+### Second start at a small gap (#1476)
+
+* `run_scf`, started from the atomic densities, starts again from the converged
+  orbitals with one occupied and one empty orbital turned by 45 degrees when
+  their gap is below `small_gap_limit` (0.40 Eh for Hartree-Fock, 0.05 Eh + 0.3 Eh x
+  fraction of exact exchange for DFT), and keeps the lower energy (by more than
+  5e-5 Eh, the noise of a turned atomic shell on the grid). A lower solution is
+  tried in turn, three rounds at most. A start that comes back to the solution
+  it left is ended early; none takes more than 100 cycles.
+* Closed shell: the pair turns in both spins, so the run stays closed. UHF/UKS:
+  alpha and beta in turn; an unpolarised singlet turns both alike and stays
+  unpolarised (`guess_mix` asks for a polarised one). ROHF/ROKS: open shell with
+  virtual (alpha Fock matrix), doubly occupied with open shell (beta), doubly
+  occupied with virtual; a negative gap (O 2p4) is left alone.
+* Never from given orbitals, so optimisation steps, scan and IRC points,
+  displaced geometries, field points and `read_orbitals` keep their state.
+* Output: `second_start ...`; the note goes to stderr when a lower solution was kept.
+  `iterations` counts all starts. Integrals and grid are shared by them.
+* Tests: `qm_second_start`, `qm_state_sweep`.
 
 ### Density fitting (`density_fitting true`, #1472)
 

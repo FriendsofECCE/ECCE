@@ -240,6 +240,10 @@ if(QM_PYTHON3)
   # does: difficult closed shells, from atoms and from stored orbitals.
   add_test(NAME qm_state_sweep COMMAND ${QM_PYTHON3} ${_qm_tests}/state_sweep.py $<TARGET_FILE:ecce-qm> --fit)
   set_tests_properties(qm_state_sweep PROPERTIES TIMEOUT 3600 PROCESSORS 4)
+  # A second start at a small gap reaches the lower of two solutions, at the
+  # first geometry only.
+  add_test(NAME qm_second_start COMMAND ${QM_PYTHON3} ${_qm_tests}/second_start_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_second_start PROPERTIES TIMEOUT 1200 PROCESSORS 4)
   # Frequencies, IR intensities and thermochemistry against ORCA
   # (tests/qm/freq_oracle.json), ROHF O2 against its energy curvature.
   add_test(NAME qm_freq_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/freq_test.py $<TARGET_FILE:ecce-qm> --quick)

@@ -1109,6 +1109,17 @@ the last two: the results must agree. `ecce-qm -v` names the loops and the grid
 of each cycle; the output has `threads N`, and `hessian_note` when a frequency
 run had to use finite differences.
 
+ECCE-QM second SCF start (#1476): from atomic densities, a run that ends with a
+small gap (below 0.40 Eh with Hartree-Fock, 0.05 + 0.3 x the fraction of exact exchange with DFT) is
+started again with HOMO and LUMO turned by 45 degrees, and the lower energy is
+kept. Output line `second_start gap ... Eh; a solution ... Eh (... kJ/mol) lower was
+found and kept`, or `...; no lower solution found`, or `not made: ...` for a run from given orbitals; the first
+is also in the run log. No line: the gap was wide. Only the first geometry of an
+optimisation, scan, IRC or frequency run is checked; a run with stored orbitals
+keeps their state. For a scan of a small-gap molecule, compare its last point with a
+single point started from atoms. `ECCE_QM_SECOND_START=off` switches it off (`all`:
+at any gap), for tests only.
+
 ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
 default 0; "Density fitting" in Theory Details), deck keyword `density_fitting
 true`, output line `density_fitting <set>` (and `density_fitting_note` when another

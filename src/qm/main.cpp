@@ -69,6 +69,9 @@ int main(int argc, char** argv) {
     qm::Molecule at_full;   // ... and with them, as the optimiser has it
     // The previous geometry's orbitals start the next SCF (optimisation steps).
     bool have_prev = false;
+    // The second start belongs to the first geometry; the output is written
+    // from the last one's result.
+    qm::ScfResult first;
     if (!in.read_orbitals.empty()) {
       // Starts the first SCF from stored orbitals; run_scf orthonormalises
       // them against this geometry's overlap and ignores a set of the wrong
@@ -87,6 +90,15 @@ int main(int argc, char** argv) {
       if (r.fit && !r.fit->same_geometry(*basis)) r.fit.reset();  // not two of them in memory
       qm::ScfResult next = qm::run_scf(*basis, m, in.scf, have_prev ? &r : nullptr);
       r = std::move(next);
+      if (!have_prev && r.second_start) {
+        first.second_start = true;
+        first.first_gap = r.first_gap;
+        first.lower_by = r.lower_by;
+        if (r.lower_by > 0) std::cerr << "ecce-qm: note: second SCF start: " << qm::second_start_note(r) << "\n";
+      }
+      r.second_start = first.second_start;
+      r.first_gap = first.first_gap;
+      r.lower_by = first.lower_by;
       have_prev = true;
       if (!r.converged) qm::write_progress_scf_failed(os, r.iterations);
       qm::OptEval e;
