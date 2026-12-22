@@ -29,7 +29,13 @@ issues: [1476, 1472]
   mean nothing; the smallest real one was 1.4e-4 (benzene radical ions).
 * ROHF gaps are taken from the alpha and beta Fock matrices, not from the
   eigenvalues of the effective one, whose blocks are a convention.
-* **It is not a stability analysis**: water at 2.2 A (HF/STO-3G) has two solutions
-  0.9 mEh apart that both hold when HOMO and LUMO are turned; the fitted run
-  from atoms ends in the upper one. It stays in `TWO_STATES`.
+* **It is not a stability analysis**: closed-shell Hartree-Fock with every bond at
+  2.2 A has several low solutions that hold when HOMO and LUMO are turned.
+  Which one is found depends on the orientation: N2/STO-3G 7.4 mEh apart
+  (8 of 24 orientations end in the upper one; without the second start all end
+  250 mEh higher), H2O/6-31G* 0.13. Turning by -45 degrees as well settles only
+  H2O/6-31G* and doubles the cost. These cases, and H2O/STO-3G (0.9 mEh, exact
+  against fitted), are the `TWO_STATES` of `state_sweep.py`.
+* The second start of a DFT run uses the full grid from its first cycle: the small
+  grid must not decide the state (`qm_grid_speed` caught it).
 * An SCF that does not converge gets no second start.

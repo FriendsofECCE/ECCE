@@ -187,7 +187,8 @@ the run log has the same note. The Progress box shows the extra cycles.
   solution. That is also the way to stay on a higher one on purpose.
 - A closed-shell calculation stays closed shell.
 - This is a check with one pair of orbitals, not a proof that no lower solution
-  exists.
+  exists. A closed-shell calculation of a molecule with fully stretched bonds
+  has several; use an unrestricted one there.
 
 ## Density fitting
 
@@ -230,8 +231,8 @@ Where the SCF has [two solutions](#when-the-scf-has-two-solutions) close
 together, a fitted run can end in another one than an exact run. The second
 start described above settles most such cases (ethene twisted by 90 degrees,
 square cyclobutadiene, H2 at 2.5 angstrom, ZnO). Of about 350 difficult cases
-one was left, water with both bonds stretched to 2.2 angstrom (Hartree-Fock,
-STO-3G), where the fitted run ends 2 kJ/mol too high. **Prefer the exact
+three were left, N2 and water with all bonds stretched to 2.2 angstrom
+(closed-shell Hartree-Fock), where the two runs differ by 0.4 to 19 kJ/mol. **Prefer the exact
 integrals for stretched bonds**, and if fitted and exact energies differ by much
 more than the errors in the table below, take the solution with the lower
 energy. When the gap between occupied and empty orbitals is small, the output

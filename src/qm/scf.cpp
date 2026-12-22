@@ -398,7 +398,8 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
                                guess->eps_a(na) - guess->eps_a(na - 1) < small_min_gap;
   bool light = true;  // beyond Ar the small grid is too coarse for the core and saves nothing
   for (const Atom& a : mol.atoms) light = light && a.basis_Z() <= 18;
-  if (dft && closed && light && !guess_gap_small && opt.small_grid_cycles && opt.grid_radial * opt.grid_angular >= 4 * small_radial * small_angular)
+  // A second start is there to decide the state: the full grid.
+  if (dft && closed && light && !settled && !guess_gap_small && opt.small_grid_cycles && opt.grid_radial * opt.grid_angular >= 4 * small_radial * small_angular)
     xc_small.reset(new XcIntegrator(basis, fs, make_grid(mol, small_radial, small_angular, true)));
   bool have_dV = false;
   int n_full = 0, last_full = 0;
