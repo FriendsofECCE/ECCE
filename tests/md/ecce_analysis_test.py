@@ -166,7 +166,8 @@ def check_rdf(program, folder, spec, xs, boxes, name):
     check(len(g) == int(min(boxes) / 2 / bin) + 1, name + ': g(r) goes to half the smallest box')
     density = n * np.mean(1 / np.round(boxes, 5) ** 3)
     got = g * density * shells * n * frames
-    check(np.all(np.abs(got - counts) < 1 + 1e-6 * counts), name + ': the pairs in every bin are numpy\'s',
+    #  A pair counts twice; one on the edge of two bins may round either way.
+    check(np.all(np.abs(got - counts) < 2.01 + 1e-6 * counts), name + ': the pairs in every bin are numpy\'s',
           (got[:20], counts[:20]))
     inner = cn[1:] * n * frames
     lower = np.cumsum(counts)[:-1]      # cn(r) counts to the middle of its bin
