@@ -32,8 +32,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-import apps       # noqa: E402
 import fixture    # noqa: E402
+import panelmetrics  # noqa: E402
 import run_tests  # noqa: E402
 import xdisplay   # noqa: E402
 
@@ -73,9 +73,8 @@ def installLocal(folder, calcs):
 
 def openBuilder(display, url, label, expectDiagram, panel="MOs"):
     metrics = tempfile.mktemp(prefix="ecce-ecceqm-", suffix=".txt")
-    env = {"ECCE_OPEN_PANEL": panel, "ECCE_PANEL_METRICS": metrics}
-    result = apps.run(display, "builder", args=("-context", url),
-                      windowTimeout=60, settle=40, env=env)
+    result = panelmetrics.run(display, label, ("-context", url), metrics,
+                              {"ECCE_OPEN_PANEL": panel})
     panes = readPanes(metrics)
     try:
         os.unlink(metrics)
