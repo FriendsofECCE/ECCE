@@ -88,8 +88,14 @@ int main(int argc, char** argv)
    }
 
    Fragment before = dimer;
-   check(!Counterpoise::setState(dimer, 1, 2, 1, error) && error.find("sum") != std::string::npos && sameDefinition(dimer, before),
-         "fragment charge sum mismatch is refused without changing the model");
+   check(Counterpoise::setState(dimer, 1, 2, 1, error) && !Counterpoise::validate(dimer, error) &&
+         error.find("sum") != std::string::npos,
+         "a fragment charge may be set before the sum is right, but not used");
+   std::ostringstream unused;
+   check(!Counterpoise::writeOrcaXyz(unused, dimer, 0, 1, error) && unused.str().empty(),
+         "nothing is exported while the charge sum is wrong");
+   check(Counterpoise::setState(dimer, 1, 0, 1, error) && sameDefinition(dimer, before),
+         "setting the charge back restores the definition");
    check(!Counterpoise::setState(dimer, 1, 0, 0, error) && sameDefinition(dimer, before),
          "nonpositive multiplicity is refused without changing the model");
    check(!Counterpoise::assignAtoms(dimer, 3, {6}, error) && sameDefinition(dimer, before),
@@ -115,6 +121,14 @@ int main(int argc, char** argv)
    Fragment ionBefore(ion);
    check(!Counterpoise::assignAtoms(ion, 2, {0}, error) && sameDefinition(ion, ionBefore),
          "merging away a charged fragment is refused without changing assignments");
+   Fragment pair;
+   const double cl[] = {2.36, 0, 0};
+   pair.addAtom("Na", na); pair.addAtom("Cl", cl);
+   pair.charge(0);
+   check(Counterpoise::autoAssign(pair, error) && pair.fragmentStates().size() == 2 &&
+         Counterpoise::setState(pair, 1, 1, 1, error) && !Counterpoise::validate(pair, error) &&
+         Counterpoise::setState(pair, 2, -1, 1, error) && Counterpoise::validate(pair, error),
+         "a neutral ion pair is set one ion at a time: " + error);
    std::ostringstream sodium, water;
    check(Counterpoise::writeOrcaXyz(sodium, ion, 1, 1, error) &&
          sodium.str().find("* xyz 1 1") != std::string::npos &&

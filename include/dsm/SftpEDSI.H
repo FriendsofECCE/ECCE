@@ -109,6 +109,9 @@ class SftpEDSI : public EDSI
     static int listingsInFlight();
     // Waits up to ms for those to end (quit); true when none is running.
     static bool waitListings(int ms);
+    // A worker is logging in or running a script now: what needs the login's
+    // lock (disconnect) must not run on the GUI thread.
+    static bool loginBusy();
     // Remote scripts run so far in this process (tests count round trips).
     static unsigned scriptCount();
     // Prompts are off except on a thread inside probe().
