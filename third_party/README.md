@@ -43,7 +43,7 @@ papers are used. Installed to `data/clayff/clayff.ff`; selected with
 
 ## libomp/LICENSE.TXT
 
-The licence of LLVM's OpenMP runtime 18.1.8 (Apache-2.0 with LLVM exception),
+The licence of LLVM's OpenMP runtime 21.1.8 (Apache-2.0 with LLVM exception),
 which the macOS packages carry inside `ecce-qm`: `packaging/macos/build-deps.sh`
 builds it, nothing of it is copied here. Installed to
 `doc/licenses/libomp-LICENSE.TXT` of the macOS client.
