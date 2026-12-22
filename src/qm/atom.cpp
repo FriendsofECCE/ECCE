@@ -76,7 +76,7 @@ std::pair<Mask, Mask> standard(Mask a, Mask b) {
 
 }  // namespace
 
-std::vector<int> ao_parity(const Basis& basis) {
+AtomFrame parity_frame(const Basis& basis) {
   const double* o = basis.shells().front().center;
   // A general point and its three mirror images; two radii, for the case of a node.
   const double q[2][3] = {{0.31, 0.47, 0.73}, {0.83, 0.59, 1.07}};
@@ -86,26 +86,89 @@ std::vector<int> ao_parity(const Basis& basis) {
       for (int k = 0; k < 3; ++k) p.push_back(o[k] + (image == k + 1 ? -x[k] : x[k]));
   AoValues ao;
   eval_ao(basis, p.data(), 8, 0, ao);
-  std::vector<int> parity(basis.nbf(), 0);
+  AtomFrame f;
+  f.label.assign(basis.nbf(), 0);
   for (int i = 0; i < basis.nbf(); ++i)
     for (int k = 0; k < 3; ++k)
-      if (ao.phi(0, i) * ao.phi(k + 1, i) + ao.phi(4, i) * ao.phi(k + 5, i) < 0) parity[i] |= 1 << k;
-  return parity;
+      if (ao.phi(0, i) * ao.phi(k + 1, i) + ao.phi(4, i) * ao.phi(k + 5, i) < 0) f.label[i] |= 1 << k;
+  return f;
 }
 
-void keep_parity(const std::vector<int>& parity, Mat& F) {
+AtomFrame trigonal_frame(const Basis& basis) {
+  const double* o = basis.shells().front().center;
+  const int n = basis.nbf(), np = 40, turns[6][3] = {{0, 1, 2}, {1, 2, 0}, {2, 0, 1}, {1, 0, 2}, {0, 2, 1}, {2, 1, 0}};
+  // The AOs at points in general directions, and at the same points with x, y
+  // and z changed round: how a shell turns follows from the two.
+  std::vector<double> p[6];
+  for (int i = 0; i < np; ++i) {
+    const double z = 1 - (2 * i + 1.0) / np, w = 2.4 * i, r = 0.2 + 0.9 * (i % 5) / 4;
+    const double x[3] = {r * std::sqrt(1 - z * z) * std::cos(w), r * std::sqrt(1 - z * z) * std::sin(w), r * z};
+    for (int g = 0; g < 6; ++g)
+      for (int k = 0; k < 3; ++k) p[g].push_back(o[k] + x[turns[g][k]]);
+  }
+  AoValues ao[6];
+  for (int g = 0; g < 6; ++g) eval_ao(basis, p[g].data(), np, 0, ao[g]);
+  // e pair: (1,1,-2) and (1,-1,0), even and odd when x and y change places.
+  const double e[2][3] = {{1 / std::sqrt(6.0), 1 / std::sqrt(6.0), -2 / std::sqrt(6.0)}, {std::sqrt(0.5), -std::sqrt(0.5), 0}};
+  AtomFrame f;
+  f.label.assign(n, 0);
+  f.T = Mat::Zero(n, n);
+  for (const Shell& s : basis.shells()) {
+    const int m = s.nao;
+    const Mat at = ao[0].phi.middleCols(s.ao0, m);
+    const auto fit = at.colPivHouseholderQr();
+    Mat P[4], step = Mat::Zero(m, m);  // projectors a1, a2, e first, e second; first to second
+    for (Mat& x : P) x = Mat::Zero(m, m);
+    for (int g = 0; g < 6; ++g) {
+      const Mat R = fit.solve(Mat(ao[g].phi.middleCols(s.ao0, m)));
+      double d[2][2] = {{0}};
+      for (int a = 0; a < 2; ++a)
+        for (int b = 0; b < 2; ++b)
+          for (int k = 0; k < 3; ++k) d[a][b] += e[a][turns[g][k]] * e[b][k];
+      P[0] += R / 6;
+      P[1] += (g < 3 ? R : -R) / 6;
+      P[2] += d[0][0] * R / 3;
+      P[3] += d[1][1] * R / 3;
+      step += d[1][0] * R / 3;
+    }
+    int at_col = s.ao0;
+    const int odd = s.l % 2 ? 4 : 0;
+    auto put = [&](const Mat& V, int k) {
+      for (Eigen::Index c = 0; c < V.cols(); ++c, ++at_col) {
+        f.T.block(s.ao0, at_col, m, 1) = V.col(c);
+        f.label[at_col] = odd + k;
+      }
+    };
+    for (int k = 0; k < 3; ++k) {
+      Eigen::SelfAdjointEigenSolver<Mat> es(0.5 * (P[k] + P[k].transpose()));
+      const int dim = static_cast<int>((es.eigenvalues().array() > 0.5).count());
+      const Mat V = es.eigenvectors().rightCols(dim);
+      put(V, k);
+      if (k == 2) put(step * V, 3);
+    }
+    if (at_col != s.ao0 + m) throw Error("internal: a shell does not turn into itself");
+  }
+  if ((f.T.transpose() * f.T - Mat::Identity(n, n)).cwiseAbs().maxCoeff() > 1e-8) throw Error("internal: trigonal functions not orthogonal");
+  return f;
+}
+
+void keep_labels(const AtomFrame& f, Mat& F) {
+  if (f.T.size()) F = f.T.transpose() * F * f.T;
   for (Eigen::Index j = 0; j < F.cols(); ++j)
     for (Eigen::Index i = 0; i < F.rows(); ++i)
-      if (parity[i] != parity[j]) F(i, j) = 0;
+      if (f.label[i] != f.label[j]) F(i, j) = 0;
+  if (f.T.size()) F = f.T * F * f.T.transpose();
 }
 
-double parity_mixing(const std::vector<int>& parity, const Mat& D) {
+double label_mixing(const AtomFrame& f, const Mat& D) {
   Mat K = D;
-  keep_parity(parity, K);
+  keep_labels(f, K);
   return (D - K).cwiseAbs().maxCoeff();
 }
 
-void diagonalize_parity(const std::vector<int>& parity, const Mat& F, const Mat& X, Vec& eps, Mat& C) {
+void diagonalize_labels(const AtomFrame& f, const Mat& F0, const Mat& X0, Vec& eps, Mat& C) {
+  const bool turned = f.T.size() > 0;
+  const Mat F = turned ? Mat(f.T.transpose() * F0 * f.T) : F0, X = turned ? Mat(f.T.transpose() * X0 * f.T) : X0;
   const int n = static_cast<int>(F.rows());
   Vec e(n);
   Mat V = Mat::Zero(n, n);
@@ -113,13 +176,13 @@ void diagonalize_parity(const std::vector<int>& parity, const Mat& F, const Mat&
   for (int p = 0; p < 8; ++p) {
     std::vector<int> ix;
     for (int i = 0; i < n; ++i)
-      if (parity[i] == p) ix.push_back(i);
+      if (f.label[i] == p) ix.push_back(i);
     const int m = static_cast<int>(ix.size());
     if (!m) continue;
-    Mat f(m, m), x(m, m);
+    Mat a(m, m), x(m, m);
     for (int i = 0; i < m; ++i)
-      for (int j = 0; j < m; ++j) { f(i, j) = F(ix[i], ix[j]); x(i, j) = X(ix[i], ix[j]); }
-    Eigen::SelfAdjointEigenSolver<Mat> es(x.transpose() * f * x);
+      for (int j = 0; j < m; ++j) { a(i, j) = F(ix[i], ix[j]); x(i, j) = X(ix[i], ix[j]); }
+    Eigen::SelfAdjointEigenSolver<Mat> es(x.transpose() * a * x);
     const Mat c = x * es.eigenvectors();
     for (int k = 0; k < m; ++k) {
       e(done + k) = es.eigenvalues()(k);
@@ -133,33 +196,132 @@ void diagonalize_parity(const std::vector<int>& parity, const Mat& F, const Mat&
   eps.resize(n);
   C.resize(n, n);
   for (int k = 0; k < n; ++k) { eps(k) = e(order[k]); C.col(k) = V.col(order[k]); }
+  if (turned) C = f.T * C;
 }
 
-void lowest_by_parity(const std::vector<int>& parity, const Mat& S, const Mat& D1, const Mat& D2, Mat& C, Vec& eps) {
-  const int n = static_cast<int>(C.cols());
-  std::vector<int> group(n, 2);  // 0: held by D1, 1: by D2, 2: empty
-  double hold[8][2] = {{0}};
-  const Vec n1 = (D1 * S).diagonal(), n2 = (D2 * S).diagonal();
-  for (int i = 0; i < n; ++i) { hold[parity[i]][0] += n1(i); hold[parity[i]][1] += n2(i); }
-  for (int k = 0; k < n; ++k) {  // by energy
-    int at = 0;
-    C.col(k).cwiseAbs().maxCoeff(&at);
-    double* h = hold[parity[at]];
-    for (int g = 0; g < 2; ++g)
-      if (h[g] > 0.5) { h[g] -= 1; group[k] = g; break; }
+double descend(const AtomFrame& frame, const Mat& S, const Mat& X, Reference ref, int na, int nb, const AtomFock& fock,
+               int max_steps, double conv_grad, AtomStart& at) {
+  const int n = static_cast<int>(S.rows()), sets = ref == Reference::Unrestricted ? 2 : 1;
+  // Spaces: UHF occupied | empty for each spin; else doubly | singly | empty.
+  struct Vars { Mat v[2]; };
+  Vars C;
+  std::vector<int> ends[2];
+  for (int s = 0; s < sets; ++s) {
+    const Mat D = sets == 2 ? (s ? at.D_b : at.D_a) : Mat(at.D_a + at.D_b);
+    Vec e;
+    diagonalize_labels(frame, -(S * D * S), X, e, C.v[s]);
+    ends[s] = sets == 2 ? std::vector<int>{0, s ? nb : na, n} : std::vector<int>{0, nb, na, n};
   }
-  std::vector<int> order(n);
-  std::iota(order.begin(), order.end(), 0);
-  std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return group[a] < group[b]; });
-  const Mat C0 = C;
-  const Vec e0 = eps;
-  for (int k = 0; k < n; ++k) { C.col(k) = C0.col(order[k]); eps(k) = e0(order[k]); }
+  auto densities = [&](const Vars& c, Mat& Da, Mat& Db) {
+    Da = c.v[0].leftCols(na) * c.v[0].leftCols(na).transpose();
+    Db = c.v[sets - 1].leftCols(nb) * c.v[sets - 1].leftCols(nb).transpose();
+  };
+  auto dot = [&](const Vars& a, const Vars& b) {
+    double d = 0;
+    for (int s = 0; s < sets; ++s) d += a.v[s].cwiseProduct(b.v[s]).sum();
+    return d;
+  };
+  // Element (q, p): p turned towards q of a later space.  h is what the orbital
+  // energies alone give for the second derivative.
+  auto gradient = [&](const Vars& c, const Mat& Fa, const Mat& Fb, Vars& g, Vars& h) {
+    for (int s = 0; s < sets; ++s) {
+      g.v[s] = h.v[s] = Mat::Zero(n, n);
+      const Mat fa = c.v[s].transpose() * (sets == 2 && s ? Fb : Fa) * c.v[s];
+      const Mat fb = sets == 2 ? fa : Mat(c.v[s].transpose() * Fb * c.v[s]);
+      auto space = [&](int i) { return i < ends[s][1] ? 0 : i < ends[s][2] ? 1 : 2; };
+      for (int p = 0; p < n; ++p)
+        for (int q = p + 1; q < n; ++q) {
+          const int sp = space(p), sq = space(q);
+          if (sp == sq) continue;
+          const double wa = sets == 2 || sq == 2 ? 2 : 0, wb = sets == 1 && sp == 0 ? 2 : 0;
+          g.v[s](q, p) = wa * fa(q, p) + wb * fb(q, p);
+          h.v[s](q, p) = std::max(0.4, std::fabs(wa * (fa(q, q) - fa(p, p)) + wb * (fb(q, q) - fb(p, p))));
+        }
+    }
+  };
+  // Within a space the orbitals are free; the eigenvectors of F make h a good guess.
+  auto canonical = [&](Vars& c, const Mat& Fa, const Mat& Fb) {
+    for (int s = 0; s < sets; ++s)
+      for (size_t k = 1; k < ends[s].size(); ++k) {
+        const int from = ends[s][k - 1], m = ends[s][k] - from;
+        if (m < 2) continue;
+        const Mat O = c.v[s].middleCols(from, m);
+        Eigen::SelfAdjointEigenSolver<Mat> es(O.transpose() * (sets == 2 ? (s ? Fb : Fa) : Mat(0.5 * (Fa + Fb))) * O);
+        c.v[s].middleCols(from, m) = O * es.eigenvectors();
+      }
+  };
+  auto turn = [&](const Vars& c, const Vars& k, double t) {
+    Vars out;
+    const Mat I = Mat::Identity(n, n);
+    for (int s = 0; s < sets; ++s) {
+      const Mat A = 0.5 * t * (k.v[s] - k.v[s].transpose());
+      out.v[s] = c.v[s] * (I - A).partialPivLu().solve(I + A);
+    }
+    return out;
+  };
+
+  Mat Da, Db, Fa, Fb;
+  Vars g, h;
+  densities(C, Da, Db);
+  double E = fock(Da, Db, Fa, Fb);
+  canonical(C, Fa, Fb);
+  gradient(C, Fa, Fb, g, h);
+  std::vector<std::pair<Vars, Vars>> past;  // steps and changes of the gradient (L-BFGS)
+  for (int it = 0; it < max_steps; ++it) {
+    double gmax = 0;
+    for (int s = 0; s < sets; ++s) gmax = std::max(gmax, g.v[s].cwiseAbs().maxCoeff());
+    if (gmax < conv_grad) break;
+    Vars d = g;
+    std::vector<double> a(past.size());
+    for (size_t i = past.size(); i-- > 0;) {
+      a[i] = dot(past[i].first, d) / dot(past[i].first, past[i].second);
+      for (int s = 0; s < sets; ++s) d.v[s] -= a[i] * past[i].second.v[s];
+    }
+    for (int s = 0; s < sets; ++s) d.v[s] = (h.v[s].array() > 0).select(d.v[s].array() / h.v[s].array().max(1e-3), 0.0).matrix();
+    for (size_t i = 0; i < past.size(); ++i) {
+      const double b = dot(past[i].second, d) / dot(past[i].first, past[i].second);
+      for (int s = 0; s < sets; ++s) d.v[s] += (a[i] - b) * past[i].first.v[s];
+    }
+    double big = 0;
+    for (int s = 0; s < sets; ++s) { d.v[s] = -d.v[s]; big = std::max(big, d.v[s].cwiseAbs().maxCoeff()); }
+    const double slope = dot(g, d);
+    double t = std::min(1.0, 0.3 / big), Enew = 0;
+    Vars Cn;
+    bool ok = false;
+    for (int k = 0; k < 8 && slope < 0; ++k) {
+      Cn = turn(C, d, t);
+      densities(Cn, Da, Db);
+      Enew = fock(Da, Db, Fa, Fb);
+      if (Enew <= E + 1e-4 * t * slope) { ok = true; break; }
+      t *= std::min(0.5, std::max(0.1, -0.5 * t * slope / (Enew - E - t * slope)));
+    }
+    if (!ok) {
+      if (past.empty()) break;
+      past.clear();  // steepest descent from here
+      densities(C, Da, Db);
+      E = fock(Da, Db, Fa, Fb);
+      canonical(C, Fa, Fb);
+      gradient(C, Fa, Fb, g, h);
+      continue;
+    }
+    Vars gn, sk;
+    gradient(Cn, Fa, Fb, gn, h);
+    for (int s = 0; s < sets; ++s) { sk.v[s] = t * d.v[s]; g.v[s] = gn.v[s] - g.v[s]; }
+    if (dot(sk, g) > 1e-10) past.push_back({sk, g});
+    if (past.size() > 12) past.erase(past.begin());
+    g = gn;
+    C = Cn;
+    E = Enew;
+  }
+  densities(C, at.D_a, at.D_b);
+  return E;
 }
 
 AtomShells atom_shells(const Basis& basis, const TwoElectron& eri, const Mat& H, const Mat& S, const Mat& X, int electrons) {
   const int n = basis.nbf();
   AtomShells a;
-  a.parity = ao_parity(basis);
+  a.frame = parity_frame(basis);
+  const std::vector<int>& parity = a.frame.label;
   Mat axis[3];
   axis_values(basis, {0.3, 0.6, 1.0, 1.6, 2.5, 4.0}, axis);
   // Electrons per orbital, the same for all members of a shell.
@@ -174,7 +336,7 @@ AtomShells atom_shells(const Basis& basis, const TwoElectron& eri, const Mat& H,
   auto sort_out = [&](const Mat& F) {
     Vec e;
     Mat C;
-    diagonalize_parity(a.parity, F, X, e, C);
+    diagonalize_labels(a.frame, F, X, e, C);
     a.C = Mat::Zero(n, kOrbitals);
     a.have.assign(kOrbitals, false);
     auto put = [&](int slot, const Vec& c) { a.C.col(slot) = c; a.have[slot] = true; };
@@ -183,7 +345,7 @@ AtomShells atom_shells(const Basis& basis, const TwoElectron& eri, const Mat& H,
     for (int k = 0; k < n; ++k) {
       int at = 0;
       C.col(k).cwiseAbs().maxCoeff(&at);
-      const int p = a.parity[at];
+      const int p = parity[at];
       if (p == 0) { even.push_back(k); continue; }
       const int c = p == 1 ? 0 : p == 2 ? 1 : p == 4 ? 2 : -1;
       if (c >= 0) {  // f functions lie above the occupied p
@@ -222,7 +384,7 @@ AtomShells atom_shells(const Basis& basis, const TwoElectron& eri, const Mat& H,
     std::vector<Mat> J, K;
     eri.jk({D}, J, K, true);
     F = H + J[0] - 0.5 * K[0];
-    keep_parity(a.parity, F);
+    keep_labels(a.frame, F);
     const Mat err = X.transpose() * (F * D * S - S * D * F) * X;
     Fs.push_back(F);
     Es.push_back(err);
@@ -244,6 +406,13 @@ AtomShells atom_shells(const Basis& basis, const TwoElectron& eri, const Mat& H,
     sort_out(F);
     if (err.cwiseAbs().maxCoeff() < 1e-6) break;
   }
+  // Signs of 3d as in xy, xz, yz, 2z2-x2-y2 and x2-y2, for sums of them.
+  const double* o = basis.shells().front().center;
+  const double p[3] = {o[0] + 0.9, o[1] + 0.7, o[2] + 1.1};
+  AoValues ao;
+  eval_ao(basis, p, 1, 0, ao);
+  for (int i = D3; i < D3 + 5; ++i)
+    if ((ao.phi.row(0) * a.C.col(i))(0) < 0) a.C.col(i) *= -1;
   return a;
 }
 
@@ -270,7 +439,52 @@ std::vector<AtomStart> atom_starts(const AtomShells& shells, Reference ref, int 
   return out;
 }
 
-std::vector<AtomStart> mixed_valence(const std::vector<int>& parity, const ScfResult& r) {
+std::vector<AtomStart> trigonal_starts(const AtomShells& shells, const Mat& S, Reference ref, int na, int nb) {
+  std::vector<AtomStart> out;
+  auto fits = [](int k) { return k >= 9 && k <= 15; };
+  if (!fits(na) || !fits(nb) || !(open_4s3d(na) || open_4s3d(nb))) return out;
+  for (int i : {3, D3 + 0, D3 + 1, D3 + 2, D3 + 3, D3 + 4})
+    if (!shells.have[i]) return out;
+  const auto c = [&](int i) { return shells.C.col(i); };
+  Mat core = Mat::Zero(S.rows(), S.rows());
+  for (int i : {0, 1, 2, P2 + 0, P2 + 1, P2 + 2, P3 + 0, P3 + 1, P3 + 2}) core += c(i) * c(i).transpose();
+  // xy xz yz hold one a1 and one e pair, z2 and -(x2-y2) are the other e pair;
+  // the first members of both are even when x and y change places.
+  const double r6 = std::sqrt(1.0 / 6), r2 = std::sqrt(0.5);
+  const Vec s4 = c(3), a1 = (c(D3) + c(D3 + 1) + c(D3 + 2)) / std::sqrt(3.0);
+  const Vec t1 = r6 * (2 * c(D3) - c(D3 + 1) - c(D3 + 2)), t2 = r2 * (c(D3 + 1) - c(D3 + 2));
+  const Vec g1 = c(D3 + 3), g2 = c(D3 + 4);
+  auto pure = [](const Vec& v) { return Mat(v * v.transpose()); };
+  std::vector<Mat> one[2];  // the ways to hold one a1 orbital, and one e pair
+  for (int k = 0; k < 4; ++k) {
+    const double x = std::cos(k * M_PI / 4), y = std::sin(k * M_PI / 4);
+    one[0].push_back(pure(x * s4 + y * a1));
+    one[1].push_back(pure(x * g1 + y * t1) + pure(y * t2 - x * g2));
+  }
+  auto ways = [&](int electrons) {
+    std::vector<Mat> w;
+    const int k = electrons - 9;
+    for (int a = 0; a <= 2; ++a) {
+      if (k < a || (k - a) % 2 || (k - a) / 2 > 2) continue;
+      const int pairs = (k - a) / 2;
+      const std::vector<Mat> none(1, Mat::Zero(S.rows(), S.rows())), A(1, pure(s4) + pure(a1)), Eg(1, pure(g1) + pure(g2) + pure(t1) + pure(t2));
+      for (const Mat& x : a == 0 ? none : a == 1 ? one[0] : A)
+        for (const Mat& y : pairs == 0 ? none : pairs == 1 ? one[1] : Eg) w.push_back(core + x + y);
+    }
+    return w;
+  };
+  const std::vector<Mat> wa = ways(na), wb = ways(nb);
+  for (const Mat& a : wa)
+    for (const Mat& b : wb) {
+      // Restricted open shells: the beta space inside the alpha one.
+      if (ref != Reference::Unrestricted && std::fabs((a * S * b * S).trace() - nb) > 1e-3) continue;
+      out.push_back({a, b});
+    }
+  return out;
+}
+
+std::vector<AtomStart> mixed_valence(const AtomFrame& frame, const ScfResult& r) {
+  const std::vector<int>& parity = frame.label;
   std::vector<AtomStart> out;
   // Up to two even orbitals of [first, last), the ones nearest to the gap.
   auto nearest = [&](const Vec& e, const Mat& C, int first, int last, bool occupied) {
@@ -296,16 +510,15 @@ std::vector<AtomStart> mixed_valence(const std::vector<int>& parity, const ScfRe
         }
   };
   const int n = static_cast<int>(r.C_a.cols()), na = r.nalpha, nb = r.nbeta;
-  auto open = [](int k) { return k > 9 && k < 15; };
   if (r.reference == Reference::Restricted) {
-    if (open(na)) turn(true, true, 0, na, na, n);
+    if (open_4s3d(na)) turn(true, true, 0, na, na, n);
   } else if (r.reference == Reference::RestrictedOpen) {
-    if (open(na)) turn(true, false, nb, na, na, n);
-    if (open(nb)) turn(false, true, 0, nb, nb, na);
-    if (open(na) && open(nb)) turn(true, true, 0, nb, na, n);
+    if (open_4s3d(na)) turn(true, false, nb, na, na, n);
+    if (open_4s3d(nb)) turn(false, true, 0, nb, nb, na);
+    if (open_4s3d(na) && open_4s3d(nb)) turn(true, true, 0, nb, na, n);
   } else {
-    if (open(na)) turn(true, false, 0, na, na, n);
-    if (open(nb)) turn(false, true, 0, nb, nb, n);
+    if (open_4s3d(na)) turn(true, false, 0, na, na, n);
+    if (open_4s3d(nb)) turn(false, true, 0, nb, nb, n);
   }
   return out;
 }
