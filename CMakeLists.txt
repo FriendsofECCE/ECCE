@@ -5186,6 +5186,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_ssh_listing_async PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # The work per calculation of an SSH folder's table (#1299).
+  add_test(NAME apps_ssh_folder_table
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/ssh_folder_table_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_ssh_folder_table PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # Connecting an SSH folder leaves the window answering (#1303).
   add_test(NAME apps_ssh_connect_async
            COMMAND ${PYTHON3_EXECUTABLE}

@@ -1796,6 +1796,9 @@ passdialog without showing it (`cancel` cancels), `ECCE_TEST_AUTH_LOG=FILE`
 then appends `Type<TAB>host<TAB>user<TAB>note=<text>` per dialog;
 `tests/apps/fakessh/ssh` with `FAKE_SSH_PASSWORD` plays a password-only
 host (`FAKE_SSH_MASTERS`, `FAKE_SSH_AUTH_LOG`: every prompt and answer).
+Under `ECCE_TEST_ORGANIZER` each file copied to or from an SSH folder is
+logged as `SftpEDSI-copy: get|put <path>`; `server rtt` counts scripts only
+(`tests/apps/ssh_folder_table_test.py`, #1299).
 
 A machine with **Use a single ssh connection** (`singleConnect: true`) or a
 front end, on the built-in ssh client: ECCE logs in once and `eccesshmaster`

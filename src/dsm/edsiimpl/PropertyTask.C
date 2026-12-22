@@ -177,6 +177,43 @@ vector<string> PropertyTask::propertyNames()
 }
 
 
+std::set<string> PropertyTask::storedPropertyNames()
+{
+  const string state = getProp(VDoc::getEcceNamespace() + ":state");
+  std::set<string> names;
+  if (!p_storedNames.empty() && state == p_storedNamesState) {
+    names = p_storedNames;
+  } else {
+    try {
+      for (const EcceURL& u : getVDoc()->getProperties())
+        names.insert(u.getFilePathTail());
+    }
+    catch (...) {
+      names.clear();
+    }
+    // A redrawn folder table asks every row again: on a server that would be
+    // a round trip per calculation.
+    p_storedNames.clear();
+    if (!getURL().isLocal() && getState() >= ResourceDescriptor::STATE_COMPLETED) {
+      p_storedNames = names;
+      p_storedNamesState = state;
+    }
+  }
+  // Without a listing the caller cannot tell what is missing.
+  if (!names.empty())
+    for (const auto& loaded : p_properties)
+      if (loaded.second) names.insert(loaded.first);
+  return names;
+}
+
+
+void PropertyTask::updateProps()
+{
+  p_storedNames.clear();   // the calculation is read anew
+  ChemistryTask::updateProps();
+}
+
+
 char* PropertyTask::getPropertyDoc(const string& name) 
 {
   char* ret = NULL; 
@@ -2028,6 +2065,7 @@ void PropertyTask::flushPropertyCache()
      cur++;
    }
    p_properties.clear();
+   p_storedNames.clear();
    p_tsOnlyKnown = false;
    for (map<string, TProperty*>::iterator p = p_pointProps.begin();
         p != p_pointProps.end(); ++p)
