@@ -10,8 +10,8 @@ parsers/ai.lammps
 parsers/lammps.desc
 parsers/lammps.fmax
 parsers/lammps.geomtrace
-parsers/lammps.mdsystem
 parsers/lammps.launchpp
+parsers/lammps.mdsystem
 parsers/lammps.thermo
 parsers/lammps.time
 parsers/lammps.tpl

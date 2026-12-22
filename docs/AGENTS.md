@@ -2308,6 +2308,10 @@ without an entry is an error, never a default. `ES.Theory.LAMMPS.Charges` is
 element out, is an error. An atom type, bond or angle the
 force field has no parameters for is an error naming it. The deck `lammps.lmpin` holds
 the atoms after its `quit` line; to run it by hand:
+Analysis (#1484): `ecce-gmxanalysis <folder> groups|rdf|density` on a folder with
+`lammps.lammpstrj` and the input (a run directory: ECCE does not fetch the
+trajectory yet); select by `element:O` or force-field type `atom:Ob`. The job makes
+speeds and displacements itself where the host has ECCE's `mdanalysis` and python3.
 
     sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' lammps.lmpin | sed '1d;$d' > lammps.data
     lmp -in lammps.lmpin -log lammps.lmpout -screen none
