@@ -223,7 +223,7 @@ endfunction()
 
 # Codes as packs (#475): the search path for code files and the ecce-pack tests.
 # OFF builds and behaves exactly as before; the packs tests exist only when ON.
-option(ECCE_CODE_PACKS "Code packs: look for a code's files in user and system pack folders before the install (#475)" OFF)
+option(ECCE_CODE_PACKS "Code packs: look for a code's files in user and system pack folders before the install (#475)" ON)
 
 # With the option, each packs/<name>/pack.txt names built-in files that leave
 # the main install for that pack's zip. ECCE_PACK_EXCLUDE_<dir> are PATTERN
