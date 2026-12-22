@@ -5,7 +5,11 @@ GROMACS run brought back: the trajectory (`traj.xtc`), the run input
 (`topol.tpr`) and the energy file (`ener.edr`). Open it from the
 **Properties** list, in the Energies group beside **Speed Distribution** and
 **Displacement (MSD)** (see [Speeds and diffusion](md-speeds-and-diffusion.md)).
-GROMACS (`gmx`) must be installed on the computer the Builder runs on.
+GROMACS (`gmx`) must be installed on the computer the Builder runs on: it lists
+the atoms of the run and makes most of the analyses. The radial distribution and
+the density profile are computed by ECCE itself, as for ECCE-MD and LAMMPS, with
+the results of `gmx rdf` and `gmx density`; where ECCE cannot read a run, GROMACS
+computes them and the panel says so.
 
 For runs of ECCE-MD and LAMMPS the panel offers the analyses ECCE makes itself,
 without `gmx`: the radial distribution and the density profile, and for ECCE-MD
@@ -30,11 +34,13 @@ averages) and the GROMACS commands that were run, and can be copied.
 
 ## Analyses
 
-- **Radial distribution g(r)**: `gmx rdf`. g(r) of the **Selection** around
+- **Radial distribution g(r)**: computed by ECCE. g(r) of the **Selection** around
   the **Reference**, and the coordination number cn(r), the number of
   Selection atoms within r of one Reference atom (**Plot** switches between
   the two). The numbers give the first peak, the first minimum after it and
   cn(r) at that minimum: the number of neighbours in the first shell.
+  Atoms of the same molecule are counted too, so bonded atoms give sharp peaks
+  at short distances and add to cn(r); `gmx rdf` does the same by default.
   **Cut-off** is the largest r (empty: half the shortest box edge), **Bin
   width** the resolution, 0.002 nm unless set.
 - **Energy terms**: `gmx energy`. Every term of the energy file is listed;
@@ -56,7 +62,7 @@ averages) and the GROMACS commands that were run, and can be copied.
   of the Group and its components about x, y and z. For a single molecule
   (a protein chain) it measures its size; for a group of separate molecules
   (ions, solvent) it is the spread of the whole group.
-- **Density profile**: `gmx density`. The number density (nm⁻³), mass density
+- **Density profile**: computed by ECCE, the charge density by `gmx density`. The number density (nm⁻³), mass density
   (kg m⁻³) or charge density (e nm⁻³) of the Group in **Slices** along the
   **Axis**, averaged over the frames: layers at an interface or in a slab.
 - **Hydrogen bonds**: the number of hydrogen bonds within the Group, or

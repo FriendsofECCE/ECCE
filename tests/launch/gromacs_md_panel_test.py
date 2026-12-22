@@ -297,8 +297,14 @@ def main():
         ok = rc == 0 and "series" in rdf
         check(ok, "ecce-gmxanalysis rdf ran: %s" % rdf.get("error", ""))
         if ok:
-            check(same(rdf["x"]["values"], g_ref[0]) and same(rdf["series"][0]["values"], g_ref[1])
-                  and same(rdf["series"][1]["values"], cn_ref[1]),
+            # ECCE's own g(r) (#1484); in full: tests/mdanalysis/rdf_density_oracle.py.
+            # gmx prints three decimals of cn(r), from the second bin, and one bin less.
+            x, g, cn = rdf["x"]["values"], rdf["series"][0]["values"], rdf["series"][1]["values"]
+            n = len(g_ref[0])
+            off = sum(abs(p - q) > 1e-3 * max(1, q) for p, q in zip(g, g_ref[1]))
+            check(0 <= len(x) - n <= 1 and same(x[:n], g_ref[0], 1e-6) and off <= 0.02 * n
+                  and same(cn[1:len(cn_ref[1]) + 1], cn_ref[1], 2e-3)
+                  and "mdanalysis" in rdf["commands"][-1],
                   "rdf: r, g(r) and cn(r) equal gmx rdf's (%d points)" % len(g_ref[0]))
             summ = dict((x["name"], x.get("value")) for x in rdf["summary"])
             peak = summ.get("first peak position") or 0

@@ -217,7 +217,7 @@ Without a box, NVT keeps the direction of the angular momentum of the cluster.
 
 Radial distribution functions and mean square displacements are not part of this
 stage. ECCE has both for GROMACS: `mdanalysis` computes the displacements from
-.trr and .xtc files, the MD Analysis panel has `gmx rdf` do the other. Neither
+.trr and .xtc files, and the g(r) of the MD Analysis panel. Neither
 reads the .gro trajectory without a GROMACS topology.
 
 The Ewald sum costs N^2 at a fixed cutoff: fine for some thousand charges, not

@@ -40,6 +40,47 @@ double height(const MdFrame& fr, int axis)
   return volume(fr) / std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
 }
 
+/** Adds the pairs of one frame closer than sqrt(max2) to the bins.  With twice
+    the groups are the same and in the same order: a pair is looked at once. */
+void countPairs(const MdFrame& fr, const MdGroups& groups, bool twice, double max2,
+                double perBin, std::vector<double>& count)
+{
+  const bool straight = fr.box[1][0] == 0 && fr.box[2][0] == 0 && fr.box[2][1] == 0;
+  const double L[3] = {fr.box[0][0], fr.box[1][1], fr.box[2][2]};
+  const int n = (int)groups.sel.size(), last = (int)count.size() - 1;
+  const double each = twice ? 2 : 1;
+  //  Atoms folded into the box, so that the nearest image needs no rounding.
+  auto place = [&](int atom, int k) {
+    const double x = fr.x[3 * atom + k];
+    return straight ? x - L[k] * std::floor(x / L[k]) : x;
+  };
+  std::vector<double> x[3], d2(n);
+  for (int k = 0; k < 3; k++)
+    for (int j : groups.sel) x[k].push_back(place(j, k));
+  const double *px = x[0].data(), *py = x[1].data(), *pz = x[2].data();
+  for (size_t m = 0; m < groups.ref.size(); m++) {
+    const int i = groups.ref[m], start = twice ? (int)m + 1 : 0;
+    const double a = place(i, 0), b = place(i, 1), c = place(i, 2);
+    if (straight)
+      for (int j = start; j < n; j++) {
+        double dx = std::fabs(px[j] - a), dy = std::fabs(py[j] - b), dz = std::fabs(pz[j] - c);
+        dx = std::min(dx, L[0] - dx);
+        dy = std::min(dy, L[1] - dy);
+        dz = std::min(dz, L[2] - dz);
+        d2[j] = dx * dx + dy * dy + dz * dz;
+      }
+    else
+      for (int j = start; j < n; j++) {
+        double d[3] = {px[j] - a, py[j] - b, pz[j] - c};
+        mdMinimumImage(d, fr.box);
+        d2[j] = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      }
+    for (int j = start; j < n; j++)
+      if (d2[j] < max2 && groups.sel[j] != i)
+        count[std::min(last, (int)(std::sqrt(d2[j]) * perBin))] += each;
+  }
+}
+
 bool inWindow(double t, double from, double to) { return t >= from - 1e-6 && t <= to + 1e-6; }
 }
 
@@ -98,22 +139,11 @@ bool radialDistribution(const MdSource& traj, const MdGroups& groups, double bin
   const double max2 = std::pow((2 * nr + 1) * h, 2);
   double perVolume = 0;
   long seen = 0;
+  const bool twice = groups.ref == groups.sel;
   if (!rd.open(traj, error)) return false;
   while (rd.next(fr, error)) {
     if (!inWindow(fr.time, from, to) || seen++ % out.stride) continue;
-    const bool straight = fr.box[1][0] == 0 && fr.box[2][0] == 0 && fr.box[2][1] == 0;
-    const double L[3] = {fr.box[0][0], fr.box[1][1], fr.box[2][2]};
-    for (int i : groups.ref)
-      for (int j : groups.sel) {
-        if (i == j) continue;
-        double d[3];
-        for (int k = 0; k < 3; k++) d[k] = (double)fr.x[3 * j + k] - fr.x[3 * i + k];
-        if (straight) for (int k = 0; k < 3; k++) d[k] -= L[k] * std::floor(d[k] / L[k] + 0.5);
-        else mdMinimumImage(d, fr.box);
-        const double d2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-        if (d2 >= max2) continue;
-        count[std::min(2 * nr, (int)(std::sqrt(d2) / h))]++;
-      }
+    countPairs(fr, groups, twice, max2, 1 / h, count);
     perVolume += 1 / volume(fr);
     if (!out.frames++) out.from = fr.time;
     out.to = fr.time;

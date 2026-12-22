@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ecce-gmxanalysis (#877, #822): GROMACS analysis tools on a stored GROMACS calculation.
 
-Runs gmx on the calculation's traj.xtc, topol.tpr and ener.edr (in its Outputs
+Runs gmx or ECCE's mdanalysis on the calculation's traj.xtc, topol.tpr and ener.edr (in its Outputs
 folder) in a scratch directory and reports the .xvg data, as text, CSV or JSON.
 Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
 
@@ -22,6 +22,11 @@ kind:name[,name...] with kind molecule, residue, element or atom (atom name),
 or "all".  Examples: "residue:NA", "residue:SOL & element:O", "element:Na,K".
 The index groups are written from the run's topology (gmx dump of topol.tpr):
 gmx's own selection language has no element or molecule-type keyword.
+
+rdf and density are computed by ECCE's own mdanalysis, the same for every MD code;
+gmx only lists the topology. gmx computes them for --surf and --dens charge, for a box
+that is not periodic in all directions, and where mdanalysis cannot read the run; a note
+says so. g(r) counts the atoms of the same molecule too, as gmx rdf does by default.
 
 gmx is --gmx, else $ECCE_GROMACS, else gmx or gmx_mpi on PATH.
 
@@ -440,11 +445,31 @@ def first_peak_and_minimum(r, g, cn):
     return out
 
 
+def shared(a, gmx, f, atoms, pbc, res):
+    """True if ECCE's own mdanalysis did the analysis, as for the other MD codes.
+
+    What it cannot read is left to gmx, and a note says why."""
+    why = "the box is not periodic in x, y and z" if pbc != "xyz" else ""
+    if not why:
+        for spec in ((a.ref, a.sel) if a.analysis == "rdf" else (a.group,)):
+            select(atoms, spec)          # a wrong selection is an error for both
+        try:
+            getattr(GromacsRun(gmx, f["traj.xtc"], atoms), "do_" + a.analysis)(a, res)
+            return True
+        except Failure as e:
+            why = str(e)
+    res["notes"].append("Done by gmx %s, not by ECCE's own analysis: %s." % (a.analysis, why))
+    return False
+
+
 def do_rdf(a, calc, gmx, res):
     f = need(calc, "traj.xtc", "topol.tpr")
     if not a.ref or not a.sel:
         raise Failure("rdf needs --ref and --sel")
-    atoms = read_topology(gmx, f["topol.tpr"])
+    extra = {}
+    atoms = read_topology(gmx, f["topol.tpr"], extra)
+    if not a.surf and shared(a, gmx, f, atoms, extra["pbc"], res):
+        return
     ndx, made = make_groups(atoms, gmx.work, [a.ref, a.sel])
     res["groups"] = made
     args = ["rdf", "-s", f["topol.tpr"], "-f", f["traj.xtc"], "-n", ndx,
@@ -459,7 +484,10 @@ def do_rdf(a, calc, gmx, res):
     rdf, _, _, _ = read_xvg(os.path.join(gmx.work, "rdf.xvg"))
     cn, _, _, _ = read_xvg(os.path.join(gmx.work, "cn.xvg"))
     r, g = rdf[0], rdf[1]
+    # gmx leaves r = 0 out of cn.xvg: without it cn(r) would be a bin off.
     c = cn[1] if len(cn) > 1 else []
+    if c and cn[0][0] > r[0]:
+        c = [0.0] + c
     res["x"] = {"name": "r", "unit": "nm", "values": r}
     res["series"] = [{"name": "g(r)", "unit": "", "values": g},
                      {"name": "cn(r)", "unit": "", "values": c}]
@@ -716,7 +744,13 @@ def do_gyrate(a, calc, gmx, res):
 
 
 def do_density(a, calc, gmx, res):
-    f, atoms = selection_tool(a, calc, gmx, res, True)
+    f = need(calc, "traj.xtc", "topol.tpr")
+    if not a.group:
+        raise Failure("density needs --group")
+    extra = {}
+    atoms = read_topology(gmx, f["topol.tpr"], extra)
+    if a.dens != "charge" and shared(a, gmx, f, atoms, extra["pbc"], res):
+        return
     ndx, made = make_groups(atoms, gmx.work, [a.group])
     res["groups"] = made
     axis = a.axis.upper()
@@ -1111,6 +1145,22 @@ class Described(EcceMd):
         return out
 
 
+class GromacsRun(EcceMd):
+    """The .xtc of a GROMACS run, for the analyses all codes share."""
+
+    title = "a GROMACS"
+
+    def __init__(self, gmx, xtc, atoms):
+        self.work, self.commands = gmx.work, gmx.commands
+        self.xtc, self.known = xtc, atoms
+
+    def trajectory(self):
+        return self.xtc
+
+    def atoms(self):
+        return self.known
+
+
 def described(calc):
     """The run in this folder as its code describes it; None for GROMACS."""
     here = os.path.dirname(os.path.realpath(__file__))
@@ -1245,7 +1295,8 @@ def main(argv=None):
     ap.add_argument("calc", help="the calculation folder (or file:// URL)")
     ap.add_argument("analysis", choices=ANALYSES)
     ap.add_argument("--ref", help="rdf: reference group; hbond: first group")
-    ap.add_argument("--sel", help="rdf: the group counted around --ref; hbond: second group")
+    ap.add_argument("--sel", help="rdf: the group counted around --ref, atoms of the same "
+                    "molecule included, as gmx rdf does unless given -excl; hbond: second group")
     ap.add_argument("--group", help="rms, rmsf, gyrate, density: the group")
     ap.add_argument("--fit", help="rms, rmsf: the group to fit on (default --group)")
     ap.add_argument("--per", choices=("atom", "residue"), default="atom",
