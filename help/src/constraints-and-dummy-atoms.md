@@ -78,9 +78,17 @@ available for ECCE-QM, ORCA and Gaussian 16 calculations.
 2. Press **Scan...** and enter **Steps:** and the step size.
 3. Save the calculation, and run it as usual.
 4. In the Viewer, choose **Properties > Relaxed Scan**. The panel plots the
-   energy against the scanned coordinate and lists the points. Choose the
-   **Energy unit:** (kJ/mol or kcal/mol) and click **Export .csv...** to
-   save the table.
+   energy against the scanned coordinate and lists the points. Under
+   **Options ▸**, choose the **Energy unit:** (kJ/mol or kcal/mol) and
+   click **Export...** to save the table.
+
+The panel shows the plot or the table (**Show**), **New calculation from this
+point** and the playback row. The other controls (energy unit, **Zero**,
+**Join**, **Small multiples**, **Fit Morse** and its **Window**, **Compare...**,
+**Clear comparisons**, **Counterpoise single points** and **Export...**) are
+under **Options ▸**; its settings apply also while it is closed, and whether it
+is open is remembered. The **IRC Path** panel has the same layout, with the
+energy unit and **Export .csv...** under **Options ▸**.
 
 For a diatomic molecule nothing else can relax, so the scan of its bond is
 the plain (rigid) energy curve.

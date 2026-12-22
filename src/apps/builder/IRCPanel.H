@@ -14,6 +14,7 @@ class wxGrid;
 class PlaybackControl;
 class PlaybackExtras;
 class XYPlotCanvas;
+class OptionsFold;
 
 /**
  * IRC path (#417): energy relative to the first point against the reaction
@@ -129,6 +130,7 @@ class IRCPanel : public VizPropertyPanel
       std::string p_coordUnit;
       int p_selected = -1;      // last clicked point
       std::vector<int> p_frame; // plot point -> IRCGEOM frame, -1 if none
+      OptionsFold *p_options = nullptr;
       wxChoice *p_unit;
       XYPlotCanvas *p_plot;
       wxGrid *p_grid;

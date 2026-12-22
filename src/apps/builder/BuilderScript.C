@@ -191,6 +191,7 @@
 #include "wxgui/ewxWindowUtils.H"
 #include "wxgui/ewxProgressDialog.H"
 #include "wxgui/PerTabPanel.H"
+#include "wxgui/OptionsFold.H"
 #include "wxgui/TearableContent.H"
 #include "Builder.H"
 #include "util/Command.H"
@@ -578,6 +579,25 @@ void Builder::runBuilderScript(const std::string& file)
                 pn.window ? pn.window->GetMinSize().x : 0,
                 pn.window && pn.window->GetSizer()
                     ? pn.window->GetSizer()->GetMinSize().x : 0);
+      } else if (w[0] == "paneoptions" && w.size() >= 3) {
+        //  paneoptions open|close|state PANEL: the panel's Options fold and the values
+        //  of the controls in it;
+        //  paneoptions layout W H PANEL: what is cut off at that size.
+        const bool layout = w[1] == "layout" && w.size() >= 5;
+        std::string name;
+        for (size_t i = layout ? 4 : 2; i < w.size(); i++) name += (name.empty() ? "" : " ") + w[i];
+        wxAuiPaneInfo &pn = p_mgr.GetPane(wxString::FromUTF8(name.c_str()));
+        OptionsFold *fold = pn.IsOk() ? OptionsFold::find(pn.window) : 0;
+        if (!fold) outcome = "no Options fold in " + name;
+        else if (layout)
+          fprintf(stderr, "BUILDER: paneoptions layout %s: %s\n", name.c_str(),
+                  fold->layoutReport(atoi(w[2].c_str()), atoi(w[3].c_str())).ToUTF8().data());
+        else if (w[1] != "open" && w[1] != "close" && w[1] != "state")
+          outcome = "use paneoptions open|close|state PANEL or layout W H PANEL";
+        else {
+          if (w[1] != "state") fold->setOpen(w[1] == "open");
+          fprintf(stderr, "BUILDER: paneoptions %s: %s\n", name.c_str(), fold->state().ToUTF8().data());
+        }
       } else if (w[0] == "pbc" && w.size() >= 2 && pbc) {
         std::vector<std::string> rest(w.begin() + 1, w.end());
         std::string err = pbc->scriptCommand(rest);

@@ -4993,6 +4993,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_scan_view PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # Relaxed Scan and IRC Path: the Options fold, narrow panes, GDK_SCALE 2 (#1232).
+  add_test(NAME apps_scan_options_fold
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/scan_options_fold_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_scan_options_fold PROPERTIES TIMEOUT 1500 SKIP_RETURN_CODE 77)
+
   # runScript fails on a script line the Builder does not know (#1361).
   add_test(NAME apps_script_unknown_command
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -5268,6 +5276,14 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_diffraction_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+  # Its settings fold open in the pane, every view, narrow and at GDK_SCALE 2 (#1223).
+  add_test(NAME apps_diffraction_options_fold
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/diffraction_options_fold_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_diffraction_options_fold PROPERTIES TIMEOUT 1500
                        SKIP_RETURN_CODE 77)
   add_test(NAME apps_diffraction_nodefault
            COMMAND ${PYTHON3_EXECUTABLE}

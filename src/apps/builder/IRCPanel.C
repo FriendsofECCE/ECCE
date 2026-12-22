@@ -28,6 +28,7 @@
 #include "util/EventDispatcher.H"
 #include "util/Event.H"
 #include "wxgui/PlaybackControl.H"
+#include "wxgui/OptionsFold.H"
 #include "XYPlotCanvas.H"
 #include "PointCalc.H"
 
@@ -144,22 +145,31 @@ bool IRCPanel::Create(IPropCalculation *calculation,
   SetSizer(new wxBoxSizer(wxVERTICAL));
 
   wxWrapSizer *bar = new wxWrapSizer(wxHORIZONTAL);   // wraps in a narrow dock
-  bar->Add(new wxStaticText(this, wxID_ANY, "Energy unit:"), 0,
-           wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
-  p_unit = new wxChoice(this, ID_UNIT);
-  p_unit->Append("kJ/mol");
-  p_unit->Append("kcal/mol");
-  p_unit->SetSelection(0);
-  bar->Add(p_unit, 0, wxRIGHT, 12);
   wxString views[] = {"Graph", "Table"};
   p_view = new wxRadioBox(this, ID_VIEW, "Show", wxDefaultPosition,
                           wxDefaultSize, 2, views, 1, wxRA_SPECIFY_ROWS);
   bar->Add(p_view, 0, wxRIGHT, 12);
   wxButton *newCalc = new wxButton(this, ID_NEWCALC, "New calculation...");
   newCalc->SetToolTip("New calculation from the selected point of the path");
-  bar->Add(newCalc, 0, wxRIGHT, 6);
-  bar->Add(new wxButton(this, ID_EXPORT, "Export .csv..."), 0);
+  bar->Add(newCalc, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+  p_options = new OptionsFold(this, "/IRCPanel/OptionsOpen", "Energy unit and export");
+  bar->Add(p_options->button(), 0, wxALIGN_CENTER_VERTICAL);
   GetSizer()->Add(bar, 0, wxEXPAND | wxALL, 4);
+
+  wxWrapSizer *more = new wxWrapSizer(wxHORIZONTAL);
+  wxBoxSizer *unitRow = new wxBoxSizer(wxHORIZONTAL);
+  unitRow->Add(new wxStaticText(p_options, wxID_ANY, "Energy unit:"), 0,
+               wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
+  p_unit = new wxChoice(p_options, ID_UNIT);
+  p_unit->Append("kJ/mol");
+  p_unit->Append("kcal/mol");
+  p_unit->SetSelection(0);
+  unitRow->Add(p_unit, 0, wxALIGN_CENTER_VERTICAL);
+  more->Add(unitRow, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT | wxBOTTOM, 6);
+  more->Add(new wxButton(p_options, ID_EXPORT, "Export .csv..."), 0,
+            wxALIGN_CENTER_VERTICAL | wxBOTTOM, 6);
+  p_options->SetSizer(more);
+  GetSizer()->Add(p_options, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
 
   p_plot = new XYPlotCanvas(this);
   p_plot->SetMinSize(wxSize(300, 180));
@@ -205,6 +215,7 @@ bool IRCPanel::Create(IPropCalculation *calculation,
 
   showView(false);
   fill();
+  p_options->start(p_plot);
   return true;
 }
 

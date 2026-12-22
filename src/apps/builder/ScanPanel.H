@@ -19,6 +19,7 @@ class wxStaticText;
 class PlaybackControl;
 class PlaybackExtras;
 class XYPlotCanvas;
+class OptionsFold;
 
 /**
  * Relaxed scan (#393): energy of each optimised scan point, relative to the
@@ -165,6 +166,7 @@ class ScanPanel : public VizPropertyPanel
       std::string p_coordUnit;
       std::vector<int> p_frame; // plot point -> SCANGEOM frame, -1 if none
       int p_selected;           // last clicked point, -1 if none
+      OptionsFold *p_options = nullptr;   // parent of the less-used controls
       wxChoice *p_unit;
       XYPlotCanvas *p_plot;
       wxGrid *p_grid;
