@@ -657,10 +657,10 @@ bool RefMachine::hasCode(const string& code) const
 }
 
 // Codes shipped with ECCE itself run on the machine ECCE runs on without any
-// registration.  The one name of that code lives here.
+// registration.  The names of those codes live here.
 bool RefMachine::bundledCode(const string& code, const string& refname)
 {
-  return code == "ECCE-QM" && refname == "localhost";
+  return (code == "ECCE-QM" || code == "ECCE-MD") && refname == "localhost";
 }
 
 bool RefMachine::offersCode(const string& code) const

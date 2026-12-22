@@ -1,0 +1,17 @@
+title test
+runtype md
+ensemble nvt
+temperature 180
+timestep 0.002
+steps 50000
+minimize_first yes
+thermo_every 100
+trajectory eccemd.gro
+trajectory_every 500
+write_restart eccemd.rst
+seed 1
+box 2.713190 2.713190 2.713190
+cutoff 0.9
+lj_cutoff tail
+model trappe
+fill ethane 200

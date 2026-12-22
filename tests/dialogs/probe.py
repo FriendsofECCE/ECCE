@@ -45,7 +45,7 @@ def fixture(code, special=''):
         if files is not None:
             break
     if files is None:
-        if short not in ('pw.metadyn', 'vina', 'lammps') or special:
+        if short not in ('pw.metadyn', 'vina', 'lammps', 'eccemd') or special:
             raise RuntimeError('%s: no deck fixture for %s' % (code.name, special or source))
         # Same minimal molecule contract as tests/inputgen/title_test.py.
         files = {'x.frag': b'title: water\nnum_atoms: 3\natom_info: symbol cart\natom_list:\nO 0 0 0\nH 0 .76 .59\nH 0 -.76 .59\n',
@@ -87,6 +87,9 @@ def setup(code, offer, context):
     category, theory, *run = context.split('/')
     values.update(offer.samples[context])
     values.update(Category=category, Theory=theory, RunType=run[0] if run else 'Energy')
+    if code.name == 'ECCE-MD':
+        # Flexible water is refused at the dialog's 2 fs.
+        values['ES.Runtype.ECCEMD.TimeStep'] = '0.5'
     if code.name == 'LAMMPS':
         # The dialog's empty default is refused: every element needs parameters.
         values['ES.Theory.LAMMPS.LJParameters'] = 'O 0.1554 3.1655; H 0 0'

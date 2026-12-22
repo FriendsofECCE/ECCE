@@ -11,6 +11,19 @@ if(NOT CMAKE_PROJECT_NAME OR CMAKE_PROJECT_NAME STREQUAL "ecce_md")
   enable_testing()
 endif()
 
+# On a Mac the static runtime ecce-qm uses, whose target is not visible here;
+# find_package would take Homebrew's dylib, which no user has.
+if(APPLE AND NOT TARGET OpenMP::OpenMP_CXX)
+  find_library(ECCE_QM_LIBOMP NAMES libomp.a)
+  find_path(ECCE_QM_LIBOMP_INCLUDE NAMES omp.h)
+  if(ECCE_QM_LIBOMP AND ECCE_QM_LIBOMP_INCLUDE)
+    add_library(OpenMP::OpenMP_CXX INTERFACE IMPORTED)
+    set_target_properties(OpenMP::OpenMP_CXX PROPERTIES
+      INTERFACE_COMPILE_OPTIONS "SHELL:-Xpreprocessor -fopenmp"
+      INTERFACE_INCLUDE_DIRECTORIES "${ECCE_QM_LIBOMP_INCLUDE}"
+      INTERFACE_LINK_LIBRARIES "${ECCE_QM_LIBOMP}")
+  endif()
+endif()
 # Without it every pragma is ignored: right results on one core.
 if(NOT TARGET OpenMP::OpenMP_CXX)
   find_package(OpenMP COMPONENTS CXX)

@@ -666,7 +666,7 @@ void CalcEd::createCodeButtons()
                                             "Periodic:", "MD:" };
   static const char *const order[] = { "ECCE-QM", "Gaussian-16", "ORCA",
                                        "NWChem", "MOPAC", "xTB", "CREST", "Vina", "QuantumESPRESSO",
-                                       "CP2K", "MLP", "GROMACS" };
+                                       "CP2K", "MLP", "ECCE-MD", "GROMACS" };
   std::vector<std::pair<int, wxCustomButton*> > groups[4];
 
   for (size_t it = 0; it < codes.size(); it++) {
@@ -684,7 +684,7 @@ void CalcEd::createCodeButtons()
       codeButton->SetMargins(margins);
       codeButton->SetToolTip(CodeFactory::displayName(codes[it]));
       const string& c = codes[it];
-      const int g = c=="GROMACS" ? 3
+      const int g = (c=="GROMACS" || c=="ECCE-MD") ? 3
                   : (c=="QuantumESPRESSO" || c=="CP2K" || c=="MLP") ? 2
                   : (c=="MOPAC" || c=="xTB" || c=="CREST" || c=="Vina") ? 1 : 0;
       int rank = 100;

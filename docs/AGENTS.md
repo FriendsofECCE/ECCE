@@ -2259,6 +2259,22 @@ Tests: `lammps_input`, `lammps_results`, `lammps_beads`, `lammps_data` and `lamm
 comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
 
+**ECCE-MD (#1181) is not offered yet**: the program is installed
+(`$ECCE_HOME/bin/ecce-md input`, keywords in `docs/md/README.md`), the code only
+in a build with `-DECCE_OFFER_MD=ON`, until its results are read. It is the
+built-in classical MD engine for teaching: noble gases, water, NaCl, methane,
+ethane, propane, methanol and mixtures. Theory `FF/BuiltIn`, run types Molecular
+Dynamics and Geometry, on `localhost` with nothing to register. A structure with
+a rectangular cell is the box; one without is copied into a box:
+`ES.Theory.ECCEMD.Copies` (500) at `ES.Theory.ECCEMD.Density` (g/cm3, 1.0).
+Others: `ES.Theory.ECCEMD.WaterModel` (`SPC/E (rigid)`, `TIP3P (rigid)`,
+`SPC/Fw (flexible)`), `Cutoff` (Angstrom), `TailCorrection`;
+`ES.Runtype.ECCEMD.Ensemble` (`NVE`, `NVT`, `NPT`), `Temperature` (K), `Pressure`
+(bar), `TimeStep` (fs), `Steps`, `ThermoEvery`, `FrameEvery`, `Seed`, and for
+Geometry `ForceTolerance` (kJ/mol/nm) and `MaxSteps`. A molecule without
+parameters is an error that names it, never a guess. Tests: `eccemd_input`,
+`eccemd_code`.
+
 ## Commands
 
 The `ecce-launch`, `ecce-terminate`, `ecce-reconnect`, `ecce-fetch`,

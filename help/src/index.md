@@ -234,6 +234,8 @@ Reference:
   program: methods, basis sets, run types, limits and how it was checked.
 - [ECCE-QM input and output files](ecce-qm-files.md): every keyword of the
   built-in engine's input, and what its output file contains.
+- [ECCE-MD](ecce-md.md): the built-in molecular dynamics program for teaching
+  (not offered in the menus yet).
 
 - [Register Machines](register-machines.md): the window's tabs, the site
   and user layers of each setting, and examples of common changes.

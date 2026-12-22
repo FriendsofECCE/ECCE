@@ -4,8 +4,9 @@ A small classical MD engine for teaching (#1031): a few thousand atoms on a
 laptop, no other code needed. Stage 1 (#1178) is the core: Lennard-Jones,
 Coulomb by Ewald summation, energy minimisation and NVE dynamics. Stage 2
 (#1179) adds a thermostat and a barostat (NVT, NPT). Stage 3 (#1180) adds
-molecules: rigid water, bonds and angles, and a set of parameters. ECCE does
-not offer it yet: it is not registered as a code and not installed. Research
+molecules: rigid water, bonds and angles, and a set of parameters. The
+program is installed with ECCE, but not offered as a code yet: that needs its
+results read (#1181; `-DECCE_OFFER_MD=ON` shows it). Research
 MD stays with GROMACS and LAMMPS.
 
 Source `src/md/` (library `eccemd`, no wx; command line `ecce-md`), tests
@@ -17,10 +18,10 @@ Source `src/md/` (library `eccemd`, no wx; command line `ecce-md`), tests
     cmake --build build-md -j2
     ctest --test-dir build-md
 
-or inside the ECCE build, where `ECCE_BUILD_MD` (ON) builds and tests it
-without installing it. C++17, no dependencies; OpenMP is used if the compiler
-has it. (On macOS the static libomp of `src/qm/CMakeLists.txt` is not visible
-here; that has to be shared before ecce-md is packaged.)
+or inside the ECCE build, where `ECCE_BUILD_MD` (ON) builds, tests and
+installs it (`bin/ecce-md`, about 0.3 MB). C++17, no dependencies; OpenMP is used if the compiler
+has it. On macOS it links
+the static libomp of `ecce-qm`.
 
 ## Units
 

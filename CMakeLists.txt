@@ -297,6 +297,23 @@ if(ECCE_PACK_SPECS OR ECCE_PACK_LEFT_OUT)
   endforeach()
 endif()
 
+# ECCE-MD, the built-in MD engine, as a code in the menus (#1181). OFF until
+# its results are read: a run would end without any. Its files then stay out
+# of the install, and with them the code out of every list.
+option(ECCE_BUILD_MD "Build, test and install ecce-md, the built-in MD engine" ON)
+option(ECCE_OFFER_MD "Offer the built-in MD engine ECCE-MD as a code (results are not read yet)" OFF)
+if(ECCE_OFFER_MD)
+  if(NOT ECCE_BUILD_MD)
+    message(FATAL_ERROR "ECCE_OFFER_MD needs ECCE_BUILD_MD")
+  endif()
+  install(FILES ${CMAKE_SOURCE_DIR}/src/md/offer/ECCE-MD.xml
+          DESTINATION data/client/config COMPONENT client)
+else()
+  list(APPEND ECCE_PACK_EXCLUDE_client PATTERN "ECCE-MD.edml" EXCLUDE PATTERN "calceccemd.xpm" EXCLUDE)
+  list(APPEND ECCE_PACK_EXCLUDE_parsers PATTERN "ai.eccemd" EXCLUDE PATTERN "eccemd.*" EXCLUDE PATTERN "eccemd_*.py" EXCLUDE)
+  list(APPEND ECCE_PACK_EXCLUDE_codereg PATTERN "eccemdtheory.*" EXCLUDE PATTERN "eccemdruntype.*" EXCLUDE)
+endif()
+
 # --- src/util -> libecceutil.a ---
 ecce_library(ecceutil
   src/util/chemutil
@@ -3973,7 +3990,8 @@ if(PYTHON3_EXECUTABLE)
              xtbtheory xtbruntype mopactheory mopacruntype
              vinatheory vinaruntype
              crestruntype mlpruntype
-             lammpstheory lammpsruntype)
+             lammpstheory lammpsruntype
+             eccemdtheory eccemdruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a
     # release host orcaruntype reached 46 of its 49 contexts in 3600 s and
@@ -6994,6 +7012,20 @@ if(PYTHON3_EXECUTABLE)
     set_tests_properties(gensub_code_step PROPERTIES TIMEOUT 120)
   endif()
 
+  # ECCE-MD as a code (#1181), from the tree whether it is offered or not; the
+  # inputs also go through ecce-md itself where it is built.
+  set(_md_program)
+  if(ECCE_BUILD_MD)
+    set(_md_program --program $<TARGET_FILE:ecce-md>)
+  endif()
+  add_test(NAME eccemd_input
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_input_test.py ${_md_program})
+  add_test(NAME eccemd_code
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_code_test.py)
+  set_tests_properties(eccemd_input eccemd_code PROPERTIES TIMEOUT 300)
+
   # LAMMPS (#1171), a code that is a pack only: its files are tested from the
   # tree in both builds, through Launch only where packs exist (launch_lammps).
   add_test(NAME packs_lammps
@@ -7217,11 +7249,11 @@ if(ECCE_BUILD_QM)
   add_subdirectory(src/qm)
   install(TARGETS ecce-qm RUNTIME DESTINATION bin COMPONENT client)
 endif()
-# ecce-md: the built-in classical MD engine (#1031), docs/md/README.md.  Built
-# and tested only: no install rule, so no package has it, until ECCE offers it.
-option(ECCE_BUILD_MD "Build and test ecce-md, the built-in MD engine (not installed)" ON)
+# ecce-md: the built-in classical MD engine (#1031), docs/md/README.md; as a
+# code of ECCE only with ECCE_OFFER_MD.
 if(ECCE_BUILD_MD)
   add_subdirectory(src/md)
+  install(TARGETS ecce-md RUNTIME DESTINATION bin COMPONENT client)
 endif()
 # The MO composition's Loewdin S^1/2 is a dense eigenproblem of the whole
 # basis (thousands of functions for a metal cluster): Eigen's solver takes

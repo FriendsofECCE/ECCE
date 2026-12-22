@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+################################################################################
+# FILENAME:  ai.eccemd
+#
+# SYNTAX: ai.eccemd -p -f -n <basename> -t <template> [-h] [-v]
+#
+# PURPOSE:
+#       Take an ECCE dictionary (.param) and fragment (.frag) and write an
+#       ecce-md input: a minimisation, or NVE, NVT or NPT dynamics.
+#
+#       A structure with a cell is the box. One without a cell is the content
+#       of a box that ecce-md fills with copies of it. The parameters follow
+#       from the molecules; one without parameters is an error that names it.
+################################################################################
+import re
+import sys
+
+from ai_common import Generator, main, numeric
+from eccemd_molecules import RIGID, TYPES, WATERS, MoleculeError, distance, models, recognise
+
+FLOAT = rb'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
+# The Ewald sum costs the square of the number of charges.
+MOST_SITES = 20000
+
+
+def num(value):
+    return '%.10g' % value
+
+
+class EcceMd(Generator):
+    def __init__(self):
+        super().__init__('eccemd')
+        self.cell, self.edges = None, None
+
+    def read_frag(self, data):
+        super().read_frag(data)
+        lines = data.split(b'\n')
+        for i, line in enumerate(lines):
+            if line.startswith(b'lattice_vectors:'):
+                self.cell = [[numeric(x) for x in row.split()[:3]] for row in lines[i + 1:i + 4]]
+
+    def refuse(self, text):
+        self.error(text.encode())
+
+    def choice(self, key, default, offered):
+        value = (self.value(key) or default.encode()).decode('latin-1')
+        if value not in offered:
+            self.refuse("'%s' is not offered for %s (%s)" % (value, key, ', '.join(offered)))
+        return value
+
+    def positive(self, key, default, what, zero=False):
+        text = self.value(key) or default.encode()
+        if not re.fullmatch(FLOAT, text) or float(text) < 0 or (float(text) == 0 and not zero):
+            self.refuse("%s must be a %s, not '%s'" % (
+                what, 'number that is not negative' if zero else 'positive number', text.decode('latin-1')))
+        return float(text)
+
+    def count(self, key, default, what):
+        text = self.value(key) or default.encode()
+        if not re.fullmatch(rb'\d+', text) or int(text) < 1:
+            self.refuse("%s must be a whole number of at least 1, not '%s'" % (what, text.decode('latin-1')))
+        return int(text)
+
+    # Everything that can refuse the input happens here, before the template.
+    def _prepare(self):
+        if not self.atoms:
+            self.refuse('Fragment has no atoms!')
+        if self.value('Theory') not in (b'BuiltIn', b''):
+            self.refuse("unsupported theory '%s' (BuiltIn is)" % self.value('Theory').decode('latin-1'))
+        self.runtype = self.value('RunType').decode('latin-1')
+        if self.runtype not in ('Geometry', 'Molecular Dynamics'):
+            self.refuse("unsupported runtype '%s' (Geometry and Molecular Dynamics are)" % self.runtype)
+        self.dynamics = self.runtype == 'Molecular Dynamics'
+        self.atoms = [(s.decode('latin-1'), [numeric(c) for c in xyz]) for s, xyz in self.atoms]
+        if self.cell:
+            self.read_cell()
+        self.water = self.choice('ES.Theory.ECCEMD.WaterModel', 'SPC/E (rigid)', tuple(WATERS))
+        try:
+            self.molecules = recognise(self.atoms, self.edges)
+            self.kinds = list(dict.fromkeys(name for name, _, _ in self.molecules))
+            self.models = models(self.kinds, self.water)
+        except MoleculeError as exc:
+            self.refuse(str(exc))
+        self.types = {}
+        for model in self.models:
+            self.types.update(TYPES[model])
+        self.cutoff = self.positive('ES.Theory.ECCEMD.Cutoff', '9.0', 'the cutoff') / 10
+        self.copies = 1
+        if self.cell:
+            self.check_shapes()
+            if len(self.molecules) < 2:
+                self.refuse('the box holds one molecule; fill it in the Builder, or remove the box and '
+                            'ECCE-MD fills one with copies of the molecule')
+        else:
+            self.make_box()
+        total = self.copies * sum(len(types) for _, types, _ in self.molecules)
+        if total > MOST_SITES:
+            self.refuse('%d interaction sites are too many for ECCE-MD (at most %d); use fewer molecules, '
+                        'or GROMACS or LAMMPS' % (total, MOST_SITES))
+        if min(self.box) < 2 * self.cutoff:
+            self.refuse('the shortest box edge, %.2f Angstrom, is less than twice the cutoff of %s Angstrom; %s' % (
+                10 * min(self.box), num(10 * self.cutoff),
+                'use a larger box (Periodic Builder, supercell) or a shorter cutoff' if self.cell else
+                'use more copies or a shorter cutoff'))
+        if self.dynamics:
+            self.ensemble = self.choice('ES.Runtype.ECCEMD.Ensemble', 'NVT', ('NVE', 'NVT', 'NPT'))
+            self.step = self.positive('ES.Runtype.ECCEMD.TimeStep', '2.0', 'the time step') / 1000
+            if 'spcfw' in self.models and self.step > 0.001:
+                self.refuse('the bonds of flexible water need a time step of at most 1 fs (0.5 fs is better), '
+                            'not %s fs; or choose a rigid water model' % num(1000 * self.step))
+
+    def read_cell(self):
+        """Edges in Angstrom of a cell whose vectors lie along x, y and z."""
+        self.edges = [self.cell[k][k] for k in range(3)]
+        if min(self.edges) <= 0 or any(abs(self.cell[i][k]) > 1e-3 for i in range(3) for k in range(3) if i != k):
+            self.refuse('ECCE-MD needs a rectangular box with its edges along x, y and z; use the conventional '
+                        'cell of the crystal, or a supercell of it')
+        self.box = [e / 10 for e in self.edges]
+
+    def make_box(self):
+        self.copies = self.count('ES.Theory.ECCEMD.Copies', '500', 'the number of copies')
+        density = self.positive('ES.Theory.ECCEMD.Density', '1.0', 'the density')
+        if len(self.molecules) * self.copies < 2:
+            self.refuse('one molecule is no box to simulate; use more copies')
+        mass = self.copies * sum(self.types[t][0] for _, types, _ in self.molecules for t in types)
+        # u to g is 1/6.02214076e23, cm^3 to nm^3 is 1e21.
+        self.box = [round((mass / 602.214076 / density) ** (1 / 3), 5)] * 3
+
+    def check_shapes(self):
+        """ecce-md stops at a rigid molecule that is far from its shape; say so before launch."""
+        for name, _, where in self.molecules:
+            for model in self.models:
+                for i, j, length in RIGID.get((model, name), ()):
+                    found = distance(self.atoms[where[i]][1], self.atoms[where[j]][1], self.edges)
+                    if abs(found / (10 * length) - 1) > 0.1:
+                        self.refuse('the %s with atom %d is too distorted for the rigid model %s: atoms %d and %d are '
+                                    '%.2f Angstrom apart, not %.2f' % (name, where[0] + 1, model, where[i] + 1,
+                                                                       where[j] + 1, found, 10 * length))
+
+    def put(self, lines):
+        self.line = '\n'.join(lines).encode()
+        return self.line
+
+    def Header(self, *args):
+        title = re.sub(rb'[^\x20-\x7e]', b'?', self.TitleLine()).replace(b'#', b'?').decode().strip()
+        return self.put(['title ' + (title or 'ECCE-MD')])
+
+    def System(self, *args):
+        # The energy jumps at a cutoff that is not shifted, which NVE would show.
+        tail = self.flag('ES.Theory.ECCEMD.TailCorrection', 1) and not (self.dynamics and self.ensemble == 'NVE')
+        return self.put(['box ' + ' '.join('%.6f' % e for e in self.box), 'cutoff ' + num(self.cutoff),
+                         'lj_cutoff ' + ('tail' if tail else 'shift')] + ['model ' + m for m in self.models])
+
+    def Run(self, *args):
+        lines = []
+        if self.dynamics:
+            temperature = self.positive('ES.Runtype.ECCEMD.Temperature', '300.0', 'the temperature', self.ensemble == 'NVE')
+            lines += ['runtype md', 'ensemble ' + self.ensemble.lower(), 'temperature ' + num(temperature)]
+            if self.ensemble == 'NPT':
+                pressure = self.value('ES.Runtype.ECCEMD.Pressure') or b'1.0'
+                if not re.fullmatch(FLOAT, pressure):
+                    self.refuse("the pressure must be a number, not '%s'" % pressure.decode('latin-1'))
+                lines.append('pressure ' + num(float(pressure)))
+            lines += ['timestep ' + num(self.step),
+                      'steps %d' % self.count('ES.Runtype.ECCEMD.Steps', '50000', 'the number of steps'),
+                      'minimize_first yes',
+                      'thermo_every %d' % self.count('ES.Runtype.ECCEMD.ThermoEvery', '100', 'the interval between energy lines'),
+                      'trajectory eccemd.gro',
+                      'trajectory_every %d' % self.count('ES.Runtype.ECCEMD.FrameEvery', '500', 'the interval between frames'),
+                      'write_restart eccemd.rst']
+        else:
+            lines += ['runtype minimize',
+                      'min_fmax ' + num(self.positive('ES.Runtype.ECCEMD.ForceTolerance', '10.0', 'the force tolerance')),
+                      'min_steps %d' % self.count('ES.Runtype.ECCEMD.MaxSteps', '5000', 'the maximum number of steps'),
+                      'trajectory eccemd.gro']
+        lines.append('seed %d' % self.count('ES.Runtype.ECCEMD.Seed', '1', 'the random seed'))
+        return self.put(lines)
+
+    def Molecules(self, *args):
+        lines = []
+        for kind in self.kinds:
+            of = [(types, where) for name, types, where in self.molecules if name == kind]
+            if not self.cell:
+                lines.append('fill %s %d' % (kind, len(of) * self.copies))
+                continue
+            # A single atom is a type, not a molecule, to ecce-md.
+            lines.append('atoms' if len(of[0][0]) == 1 else 'atoms ' + kind)
+            for types, where in of:
+                lines += ['%s %.6f %.6f %.6f' % ((t,) + tuple(x / 10 for x in self.atoms[i][1]))
+                          for t, i in zip(types, where)]
+            lines.append('end')
+        return self.put(lines)
+
+
+if __name__ == '__main__':
+    main(EcceMd())

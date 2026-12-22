@@ -693,6 +693,10 @@ string Ecce::codeFile(CodePart part, const string& name)
 std::vector<string> Ecce::codeFragments()
 {
   std::vector<string> files;
+  // ECCE-MD's menu entry, there only in a build with ECCE_OFFER_MD (#1181).
+  const string md = string(ecceDataPath()) + "/client/config/ECCE-MD.xml";
+  struct stat st;
+  if (stat(md.c_str(), &st) == 0) files.push_back(md);
 #ifdef ECCE_CODE_PACKS
   namespace fs = std::filesystem;
   static const std::vector<string> roots = packRoots();

@@ -242,6 +242,8 @@ AddType  chemical/x-ecceqm-input  .qmin
 AddType  chemical/x-ecceqm-orbitals  .qmorb
 AddType  chemical/x-ecceqm-guess  .qmorbin
 AddType  chemical/x-ecceqm-output .qmout
+AddType  chemical/x-eccemd-input  .mdin
+AddType  chemical/x-eccemd-output .mdout
 
 # MOPAC. Same reasoning as ORCA above, with one MOPAC-specific twist:
 # the input file has to be named ".mop" and nothing else, because MOPAC

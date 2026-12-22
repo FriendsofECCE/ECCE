@@ -1,0 +1,20 @@
+title test
+runtype md
+ensemble nvt
+temperature 300
+timestep 0.002
+steps 50000
+minimize_first yes
+thermo_every 100
+trajectory eccemd.gro
+trajectory_every 500
+write_restart eccemd.rst
+seed 1
+box 2.028280 2.028280 2.028280
+cutoff 0.9
+lj_cutoff tail
+model tip3p
+model nacl-tip3p
+fill Na 12
+fill Cl 12
+fill water 240
