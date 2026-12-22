@@ -14,19 +14,23 @@ It lives in `reference/` because `tests/symmetry/run_tests.py` is the MO-diagram
 suite. All programs are separate processes resolved by `Ecce::ecceBinCommand`.
 
 ## Which implementation runs (#1458)
-Unset, `ECCE_CXX_SYMMETRY` gives `cleansym_cpp` and `genmollat_cpp`, and the
-Fortran for the rest; `0` is all Fortran, `1` all C++. The switch is only in
-`SymmetryOps.C`: `Fragment.C` (genmol, getfrag) and `MoFragments.C` (symops)
-always run the Fortran. What keeps the other ports from being the default:
+Unset, `ECCE_CXX_SYMMETRY` gives `cleansym_cpp`, `genmol_cpp` and
+`genmollat_cpp`, and the Fortran for the rest; `0` is all Fortran, `1` all C++.
+The switch is `SymmetryOps::helperCommand`, also used by `Fragment.C` for
+genmol; getfrag there and symops in `MoFragments.C` always run the Fortran. What keeps the other ports from being the default:
 - **autosym_cpp returns the input coordinates**, not the standard frame (223
   of 234 cases fail; the group names agree). A clean after it averages in the
   wrong frame: benzene's distances change by 0.9 A.
-- **genmol_cpp orders the generated atoms differently** in 23 groups (C3v,
-  D3h, D2h, ...) for atoms in general positions, which the corpus does not
-  have: `generateOperations` closes the group breadth-first from a reduced
-  generator set, `gensym.f` generator by generator. The symops comparison is
-  order-free, so it does not show.
 - **getfrag_cpp** can keep other atoms near the tolerance (seen in D8h).
+
+**The order of the operations is the order of the generated atoms**, so
+`gensym.cpp` walks generator by generator as `gensym.f`, from the full
+generator recipes; a plain closure of the group gives the same set and other
+files. `genmol` also counts an input atom as an image of an earlier one by the
+SUM of the three differences (3 x threshold), but compares images per axis.
+`reference/compare_random.py` compares genmol and symops in order on random
+fragments (ctest `symmetry_random_cxx`); the corpus alone had no atoms in
+general positions before `genmol/general.*`.
 
 ## Calls (stdin and stdout; no file arguments)
 All but `symops` read `N`, the threshold (C `%G`), then atoms, from stdin and

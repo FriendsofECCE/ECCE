@@ -23,8 +23,6 @@ struct SeitzOperation {
 };
 
 const std::vector<std::string>& molecularGroups();
-bool generatorSetFor(const std::string& group, std::vector<Matrix>& generators);
-std::vector<Matrix> generateOperations(const std::vector<Matrix>& generators);
 std::vector<Point> projectToSymmetry(const std::vector<Point>& atoms,
                                      const std::vector<Matrix>& operations);
 double determinant(const Matrix& matrix);

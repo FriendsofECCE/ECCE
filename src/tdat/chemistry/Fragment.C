@@ -6922,7 +6922,7 @@ bool Fragment::generateFullMolecule(void)
 
       // create command line -- resolved against $ECCE_HOME/bin because
       // the applications no longer run from there (#134)
-      string cmd = Ecce::ecceBinCommand("genmol") + " <\"" + inFile->path() +
+      string cmd = SymmetryOps::helperCommand("genmol", true) + " <\"" + inFile->path() +
                    "\" >\"" + outFile->path() + "\"";
       int istatus = Ecce::runCommand(cmd);
       inFile->remove();

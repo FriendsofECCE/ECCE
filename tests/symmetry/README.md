@@ -151,15 +151,17 @@ python3 tests/symmetry/reference/compare_periodic_tables.py \
   --fortran build-cmake/genmollat --cpp build-cmake/genmollat_cpp
 ```
 
-The C++ cleaner carries the 46 molecular point groups' generator matrices in
-their established frames, expands each group with the `gensym` closure walk,
-then performs the same nearest-atom orbit averaging as `sym_avg.f`. This keeps
+The C++ programs take the 46 molecular point groups' generators from the same
+recipe tables as the periodic groups and expand them in the order of
+`gensym.f`, which decides the order of the atoms genmol writes.
+`reference/compare_random.py --fortran DIR --cpp DIR` compares genmol and symops
+on random fragments in every group. The cleaner performs the same nearest-atom orbit averaging as `sym_avg.f`. This keeps
 the full `spgen` molecular coverage without linking the Fortran module/runtime
 into the C++ executable.
 
 At runtime, `SymmetryOps` reads `ECCE_CXX_SYMMETRY` when the application
-starts. Unset, Clean and the lattice generation run `cleansym_cpp` and
-`genmollat_cpp`, and the rest the Fortran; `0` selects the Fortran for all and
+starts. Unset, Clean and the molecule and lattice generation run `cleansym_cpp`,
+`genmol_cpp` and `genmollat_cpp`, and the rest the Fortran; `0` selects the Fortran for all and
 `1` the C++ for all, `autosym_cpp` included, which is for testing only because
 its coordinates are not in the frame `cleansym` works in. The reference-test
 runner takes all the ports under `1`; the ctest `symmetry_reference_cxx` runs

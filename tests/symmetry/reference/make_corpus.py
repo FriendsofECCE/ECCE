@@ -16,6 +16,7 @@ import shutil
 import sys
 
 import symref as S
+from compare_random import GROUPS
 
 # ---- small vector algebra ---------------------------------------------------
 
@@ -160,6 +161,16 @@ def distort(atoms, amp, rng):
     return [(s, x + rng.uniform(-amp, amp), y + rng.uniform(-amp, amp),
              z + rng.uniform(-amp, amp)) for s, x, y, z in atoms]
 
+def write_general():
+    """Atoms in general positions, where the order of the operations shows, and
+    a third one that is an image of the first only by the summed tolerance."""
+    for g in GROUPS:
+        S.write_case(os.path.join(S.CORPUS, "genmol", "general.%s.case" % g), "genmol",
+                     [("C", 0.71, 1.13, 1.94), ("O", -1.37, 0.42, 2.61),
+                      ("H", 0.71, 1.13, 1.96)], threshold=0.01, group=g,
+                     note="general positions: atoms in the order of gensym's operations")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--impl", default=S.default_impl())
@@ -255,6 +266,7 @@ def main():
             irr = [framed[i - 1] for i in idx]
             S.write_case(P("genmol", n + ".irr"), "genmol", irr, threshold=0.01, group=group,
                          note="getfrag's irreducible atoms of %s, group %s" % (n, group))
+    write_general()
     # a hand-written irreducible set and a name genmol does not know
     S.write_case(P("genmol", "h2o.hand"), "genmol", [("O", 0, 0, 0.1173), ("H", 0, 0.7572, -0.4692)],
                  threshold=0.01, group="C2V", note="hand-written irreducible water")

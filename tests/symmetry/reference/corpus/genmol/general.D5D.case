@@ -1,0 +1,8 @@
+# general positions: atoms in the order of gensym's operations
+program genmol
+threshold 0.01
+group D5D
+atoms
+C 0.710000 1.130000 1.940000
+O -1.370000 0.420000 2.610000
+H 0.710000 1.130000 1.960000

@@ -48,7 +48,7 @@ _spec.loader.exec_module(rt)
 check = bo.check
 RIGID = ("Tx", "Ty", "Tz", "Rx", "Ry", "Rz")
 #  The helpers the symmetry analysis starts.
-SYMMETRY = ("autosym", "cleansym", "cleansym_cpp", "symops", "genmol", "getfrag")
+SYMMETRY = ("autosym", "cleansym", "cleansym_cpp", "symops", "genmol", "genmol_cpp", "getfrag")
 TEMPLATE = os.path.join(REPO, "tests", "ecceqm", "fixtures", "h2o-vibration")
 
 #  name, fixture, desc, runtype, elements, bonds key
