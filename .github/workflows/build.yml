@@ -131,6 +131,7 @@ jobs:
           test -n "$q"
           file "$q" || true
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
+          python3 tools/packs/package_check.py "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -208,6 +209,7 @@ jobs:
           test -n "$q"
           file "$q" || true
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
+          python3 tools/packs/package_check.py "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -285,6 +287,7 @@ jobs:
           test -n "$q"
           ls -l "$q"
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
+          python3 tools/packs/package_check.py "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -351,6 +354,7 @@ jobs:
           test -n "$q"
           ls -l "$q"
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
+          python3 tools/packs/package_check.py "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -577,6 +581,12 @@ jobs:
         if: always()
         run: if ls dist/*.dmg >/dev/null 2>&1; then echo have=1 >> "$GITHUB_OUTPUT"; fi
 
+      - name: Code packs in the app
+        if: always() && steps.dmg.outputs.have == '1'
+        run: |
+          appdir=$(tests/macos/dmg.sh copy dist)
+          python3 tools/packs/package_check.py "$appdir/ECCE.app/Contents/Resources/ecce"
+
       # The Python in the app (#133): the first-start window and a Theory
       # Details dialog on the bundled Python and wxPython alone.
       - name: Python and wxPython in the app
@@ -718,7 +728,7 @@ jobs:
           # byte against the Perl originals, run those scripts by shebang
           # and expect LF; Windows has neither Perl nor a compute role (#868).
           # Linux runs them.
-          ctest -R 'transport_process|transport_detached_env|transport_stream_read|rename_replace|session_host|command_env|ecceurl_drive|fragreaders|fragreaders_de' --output-on-failure --timeout 600 \
+          ctest -R 'packs_preinstalled|transport_process|transport_detached_env|transport_stream_read|rename_replace|session_host|command_env|ecceurl_drive|fragreaders|fragreaders_de' --output-on-failure --timeout 600 \
             | tee ../ctest.log
           exit "${PIPESTATUS[0]}"
 
@@ -791,6 +801,13 @@ jobs:
           $r = "$env:RUNNER_TEMP\unpacked\ecce"
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
           & "$r\python\python3.exe" tests/qm/package_check.py "$r\bin\ecce-qm.exe" "$r\data\admin\basissets" --max-mb 40 --all-cores 2>&1 | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          exit $LASTEXITCODE
+
+      - name: Code packs in the zip
+        shell: pwsh
+        run: |
+          $r = "$env:RUNNER_TEMP\unpacked\ecce"
+          & "$r\python\python3.exe" tools/packs/package_check.py $r
           exit $LASTEXITCODE
 
       # Local job end to end from the unpacked zip, with System32 as the only

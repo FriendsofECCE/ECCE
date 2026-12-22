@@ -55,7 +55,9 @@ def run(display):
         user, system = os.path.join(work, "user"), os.path.join(work, "system")
         os.makedirs(user)
         os.makedirs(system)
-        dirs = user + os.pathsep + system
+        none = os.path.join(work, "none")       # in place of the packs that come with ECCE
+        os.makedirs(none)
+        dirs = os.pathsep.join((user, system, none))
         cli = os.path.join(make_fixture.REPO, "scripts", "ecce-pack")
         fixtures = make_fixture.build_all(os.path.join(work, "fx"))
         env = dict(os.environ, ECCE_PACK_DIRS=dirs, ECCE_HOME=str(make_fixture.REPO))

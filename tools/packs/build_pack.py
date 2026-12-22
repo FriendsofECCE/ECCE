@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
@@ -281,6 +282,34 @@ def build(spec, outdir):
     return zpath
 
 
+def preinstalled(path=REPO / 'packs/preinstalled.txt'):
+    """The names in the list of packs that come with ECCE."""
+    lines = Path(path).read_text().splitlines()
+    return [name for name in (line.split('#', 1)[0].strip() for line in lines) if name]
+
+
+def unpacked(outdir):
+    """OUTDIR/<name>/ for every pack that comes with ECCE, as `ecce-pack
+    install` would leave it. OUTDIR is made anew: a pack taken off the list
+    must not stay in a build tree and so in the packages."""
+    outdir = Path(outdir)
+    shutil.rmtree(str(outdir), ignore_errors=True)
+    made = []
+    for name in preinstalled():
+        spec = read_spec(REPO / 'packs' / name / 'pack.txt')
+        files, modes = collect(spec)
+        folder = outdir / spec['pack']
+        for rel, data in files.items():
+            path = folder / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            path.chmod(0o755 if modes.get(rel, 0) & 0o111 else 0o644)
+        (folder / 'manifest.json').write_bytes(
+            json.dumps(manifest(spec, files), indent=1, sort_keys=True).encode('utf-8') + b'\n')
+        made.append(folder)
+    return made
+
+
 def index(outdir):
     """OUTDIR/packs-index.json listing every zip in OUTDIR, which `ecce-pack`
     reads through ECCE_PACK_INDEX; urls are relative, so the folder (or the
@@ -338,11 +367,17 @@ def main():
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--index', action='store_true',
                     help='write OUTDIR (here the first argument)/packs-index.json for its zips')
+    ap.add_argument('--preinstalled', action='store_true',
+                    help='unpack to OUTDIR (here the first argument) the packs of packs/preinstalled.txt')
     ap.add_argument('--descriptors', nargs='+', metavar='SPEC',
                     help='write to OUTDIR (here the first argument) the descriptors without these specs\' codes')
     args = ap.parse_args()
     if args.index:
         print(index(args.spec))
+        return 0
+    if args.preinstalled:
+        for path in unpacked(args.spec):
+            print(path)
         return 0
     if args.descriptors:
         for path in descriptors([read_spec(s) for s in args.descriptors], args.spec):

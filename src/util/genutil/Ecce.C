@@ -39,12 +39,13 @@ using std::ostrstream;
 #endif
 #include <stdlib.h>              // getenv
 #include <algorithm>
-#include <filesystem>
+#include <iterator>
 #include <system_error>
 #include <fstream>
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#include "util/Filesystem.H"      // ecce::fs, also for macOS 10.13
 #include "util/LocalData.H"
 #include "util/PosixCompat.H"      // access, gethostname, setenv
 #include <locale.h>
@@ -558,12 +559,50 @@ string Ecce::userRegistrationDir()
 }
 
 #ifdef ECCE_CODE_PACKS
-// Installed pack folders, user layer before system layer (ecce-pack's layout:
-// <layer>/<name>/manifest.json).
+// The pack version in a manifest.json as numbers, "1.10.0" -> {1, 10}: the
+// same order as version_key in scripts/ecce_codefiles.py. Empty when there is
+// none. Only the outermost object counts; its lists may have keys of that name.
+static std::vector<int> packVersion(const string& manifest)
+{
+  std::ifstream in(manifest.c_str());
+  const string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  string key, last, value;
+  int depth = 0;
+  for (size_t i = 0; i < text.size() && value.empty(); i++) {
+    const char c = text[i];
+    if (c == '{' || c == '[') depth++;
+    else if (c == '}' || c == ']') depth--;
+    else if (c == ':') key = last;
+    else if (c == ',') key.clear();
+    else if (c == '"') {
+      last.clear();
+      for (i++; i < text.size() && text[i] != '"'; i++) {
+        if (text[i] == '\\') i++;
+        if (i < text.size()) last += text[i];
+      }
+      if (depth == 1 && key == "version") value = last;
+    }
+  }
+  std::vector<int> numbers;
+  value = value.substr(0, value.find('-'));
+  for (size_t at = 0; !value.empty() && at != string::npos; ) {
+    numbers.push_back(atoi(value.c_str() + at));
+    at = value.find('.', at);
+    if (at != string::npos) at++;
+  }
+  while (numbers.size() > 1 && numbers.back() == 0) numbers.pop_back();
+  return numbers;
+}
+
+// Folders of the packs in use: user layer, system layer (ecce-pack's layout:
+// <layer>/<name>/manifest.json), then the packs that come with ECCE. Of a pack
+// that comes with ECCE only one copy is used, the user's or the system's if it
+// is newer: an old download must not outlive an update of ECCE.
 static std::vector<string> packRoots()
 {
-  namespace fs = std::filesystem;
+  namespace fs = ecce::fs;
   std::vector<string> layers;
+  string own = string(Ecce::ecceHome()) + "/data/client/packs";
 #ifdef _WIN32
   const char sep = ';';
 #else
@@ -572,12 +611,18 @@ static std::vector<string> packRoots()
   if (const char* env = getenv("ECCE_PACK_DIRS")) {
     string rest(env);
     size_t at;
-    while (!rest.empty() && layers.size() < 2) {
+    std::vector<string> given;
+    while (!rest.empty() && given.size() < 3) {
       at = rest.find(sep);
       string one = rest.substr(0, at);
-      if (!one.empty()) layers.push_back(one);
+      if (!one.empty()) given.push_back(one);
       rest = at == string::npos ? string() : rest.substr(at + 1);
     }
+    if (given.size() == 3) {        // a test of a missing pack
+      own = given.back();
+      given.pop_back();
+    }
+    layers = given;
   } else {
     const char* home = getenv("HOME");
 #if defined(_WIN32)
@@ -595,6 +640,7 @@ static std::vector<string> packRoots()
     layers.push_back("/opt/ecce/packs");
 #endif
   }
+  layers.push_back(own);
   std::vector<string> roots;
   for (const string& layer : layers) {
     std::error_code ec;
@@ -605,7 +651,21 @@ static std::vector<string> packRoots()
         found.push_back(it->path().string());
     }
     std::sort(found.begin(), found.end());
-    roots.insert(roots.end(), found.begin(), found.end());
+    if (&layer != &layers.back()) {
+      roots.insert(roots.end(), found.begin(), found.end());
+      continue;
+    }
+    for (const string& mine : found) {
+      const string name = fs::path(mine).filename().string();
+      const std::vector<int> version = packVersion(mine + "/manifest.json");
+      bool newer = false;
+      for (size_t i = 0; i < roots.size(); ) {
+        if (fs::path(roots[i]).filename().string() != name) { i++; continue; }
+        if (packVersion(roots[i] + "/manifest.json") > version) { newer = true; i++; }
+        else roots.erase(roots.begin() + i);
+      }
+      if (!newer) roots.push_back(mine);
+    }
   }
   return roots;
 }
@@ -673,7 +733,7 @@ std::vector<string> Ecce::codePartDirs(CodePart part)
   for (const string& root : roots) {
     std::error_code ec;
     string dir = root + "/" + codePartName(part);
-    if (std::filesystem::is_directory(dir, ec)) dirs.push_back(dir);
+    if (ecce::fs::is_directory(dir, ec)) dirs.push_back(dir);
   }
 #endif
   dirs.push_back(builtinCodeDir(part));
@@ -685,7 +745,6 @@ string Ecce::codeFile(CodePart part, const string& name)
   std::vector<string> dirs = codePartDirs(part);
   for (size_t i = 0; i + 1 < dirs.size(); i++) {   // the last is the built-in one
     string path = dirs[i] + "/" + name;
-    // stat, not std::filesystem: the macOS 10.13 build compiles this line.
     struct stat st;
     if (stat(path.c_str(), &st) == 0) return path;
   }
@@ -700,7 +759,7 @@ std::vector<string> Ecce::codeFragments()
   struct stat st;
   if (stat(md.c_str(), &st) == 0) files.push_back(md);
 #ifdef ECCE_CODE_PACKS
-  namespace fs = std::filesystem;
+  namespace fs = ecce::fs;
   static const std::vector<string> roots = packRoots();
   for (const string& root : roots) {
     std::error_code ec;

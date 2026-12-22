@@ -222,8 +222,13 @@ function(ecce_library name)
 endfunction()
 
 # Codes as packs (#475): the search path for code files and the ecce-pack tests.
-# OFF builds and behaves exactly as before; the packs tests exist only when ON.
-option(ECCE_CODE_PACKS "Code packs: look for a code's files in user and system pack folders before the install (#475)" OFF)
+# OFF has every code but the pack_only ones built in; the packs tests exist
+# only when ON.
+option(ECCE_CODE_PACKS "Code packs: look for a code's files in user and system pack folders before the install (#475)" ON)
+if(ECCE_CODE_PACKS AND NOT PYTHON3_EXECUTABLE)
+  # Without it the packages would lack the codes of packs/preinstalled.txt.
+  message(FATAL_ERROR "ECCE_CODE_PACKS needs python3, which makes the packs")
+endif()
 
 # With the option, each packs/<name>/pack.txt names built-in files that leave
 # the main install for that pack's zip. ECCE_PACK_EXCLUDE_<dir> are PATTERN
@@ -1613,7 +1618,8 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
           DESTINATION scripts
           COMPONENT client)
   # Every pack's zip (+ .sha256) in build/packs, a build artifact and never in
-  # the package; and the read-side .edml stand-ins that let an old calculation
+  # the package; the packs that come with ECCE (packs/preinstalled.txt), which
+  # the lookup takes from data/client/packs of the install; and the read-side .edml stand-ins that let an old calculation
   # open read-only while its pack is absent (JCode looks there).
   if(PYTHON3_EXECUTABLE)
     set(_packcmds)
@@ -1628,10 +1634,16 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs --index
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
+                 ${CMAKE_BINARY_DIR}/packs/preinstalled --preinstalled
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs/descriptors --descriptors ${ECCE_PACK_SPECS})
     add_custom_target(code_packs ALL ${_packcmds}
                       COMMENT "Code packs (#475): zips and read-side stand-ins in packs/"
                       VERBATIM)
+    install(DIRECTORY ${CMAKE_BINARY_DIR}/packs/preinstalled/
+            DESTINATION data/client/packs
+            COMPONENT client
+            USE_SOURCE_PERMISSIONS)
     install(DIRECTORY ${CMAKE_BINARY_DIR}/packs/missing-packs/
             DESTINATION data/client/config/missing-packs
             COMPONENT client)
@@ -7326,10 +7338,18 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_mopac
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/mopac_pack_test.py)
+    # The packs that come with ECCE; the program gives the C++ search path.
+    add_executable(packDirsTest tests/packs/pack_dirs.C)
+    target_include_directories(packDirsTest PRIVATE ${XercesC_INCLUDE_DIRS})
+    target_link_libraries(packDirsTest PRIVATE ecceutil ${XercesC_LIBRARIES})
+    add_test(NAME packs_preinstalled
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/preinstalled_test.py
+                     --program $<TARGET_FILE:packDirsTest>)
     add_test(NAME packs_index
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/index_test.py)
-    set_tests_properties(packs_cli packs_mopac packs_index packs_gensub_staging PROPERTIES
+    set_tests_properties(packs_cli packs_mopac packs_index packs_gensub_staging packs_preinstalled PROPERTIES
                          TIMEOUT 900 LABELS packs)
     set_tests_properties(packs_index PROPERTIES ENVIRONMENT "ECCE_PACK_BUILT=${CMAKE_BINARY_DIR}/packs")
     set_tests_properties(packs_mopac PROPERTIES
@@ -7858,7 +7878,8 @@ foreach(_t transport_openssh)
   endif()
 endforeach()
 
-# Code packs (#475): the flag-ON install lacks every packaged code, and many
+# Code packs (#475): the source tree and the flag-ON install's built-in folders
+# lack every packaged code, and many
 # tests use one (MOPAC is the launch tests' fast code). A fixture installs
 # every pack the build made into a folder of the build tree, and every test
 # runs with that folder as its pack search path; a test of its own packs

@@ -133,13 +133,25 @@ def run(display):
         user, system = os.path.join(work, "user"), os.path.join(work, "system")
         os.makedirs(user)
         os.makedirs(system)
-        dirs = user + os.pathsep + system
+        # The third folder stands for the packs that come with ECCE: without
+        # it MOPAC and LAMMPS would never be missing.
+        none = os.path.join(work, "none")
+        os.makedirs(none)
+        dirs = os.pathsep.join((user, system, none))
         project = os.path.join(data, "users", "local", "packs-test")
         os.makedirs(project)
         shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
         url = "file://" + makeCalc(project)
         murl = "file://" + makeMopacCalc(project)
         lurl = "file://" + makeLammpsCalc(project)
+
+        result, log = organizer(display, work, data, user + os.pathsep + system, [
+            "packs codes", "packs missing " + murl, "packs missing " + lurl, "probe"])
+        codes = (answer(log, "packs codes") or "").split(",")
+        check("MOPAC" in codes and "LAMMPS" in codes and "Gaussian-09" not in codes and
+              answer(log, "packs missing " + murl) == "none" and
+              answer(log, "packs missing " + lurl) == "none",
+              "nothing installed by the user: MOPAC and LAMMPS come with ECCE, Gaussian-09 does not", log[-2000:])
 
         result, log = organizer(display, work, data, dirs, [
             "packs codes", "packs missing " + url, "summary " + url,

@@ -81,7 +81,23 @@ class Result(object):
         self.stale = []      # binaries older than the build
 
 
+def packed():
+    """Tree files that an install has in its code packs, not in these folders
+    (#475), and the descriptors it has without the packs' codes. Whether the
+    packs are there: tools/packs/package_check.py."""
+    if not os.path.isfile(os.path.join(INSTALL, "bin", "ecce-pack")):
+        return set()
+    sys.path.insert(0, os.path.join(ROOT, "tools", "packs"))
+    import build_pack
+    out = {"data/client/config/" + name for name in build_pack.DESCRIPTORS}
+    for spec in build_pack.REPO.glob("packs/*/pack.txt"):
+        out.update(str(p.relative_to(build_pack.REPO))
+                   for _, p in build_pack.tree_files(build_pack.read_spec(spec)))
+    return out
+
+
 def compareTrees(res, verbose):
+    inPacks = packed()
     for rel in VERBATIM:
         src = os.path.join(ROOT, rel)
         dst = os.path.join(INSTALL, rel)
@@ -91,8 +107,9 @@ def compareTrees(res, verbose):
             res.missing.append("%s/  (whole directory)" % rel)
             continue
 
-        srcFiles = walk(src)
-        dstFiles = walk(dst)
+        srcFiles = {n for n in walk(src) if os.path.join(rel, n) not in inPacks}
+        dstFiles = {n for n in walk(dst) if os.path.join(rel, n) not in inPacks
+                    and not n.startswith("missing-packs/")}
 
         for name in sorted(srcFiles - dstFiles):
             #  The trap CLAUDE.md records: a file under scripts/ with no

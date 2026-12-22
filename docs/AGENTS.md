@@ -2249,11 +2249,19 @@ to. Other variables: the `ENVIRONMENT.md` file next to this one.
 
 ## Code packs: `ecce-pack` (preview, build option `ECCE_CODE_PACKS`)
 
-Only in a build configured with `-DECCE_CODE_PACKS=ON` (default OFF; with OFF
-every code is built in and nothing below applies). A pack is a zip with
+On by default (`-DECCE_CODE_PACKS=OFF`: every code is built in except LAMMPS,
+which is then absent, and nothing below applies). **MOPAC and LAMMPS come with
+ECCE**: every installer has them in `$ECCE_HOME/data/client/packs` (layer
+`ecce`; the list is `packs/preinstalled.txt`), so nothing has to be installed.
+Of such a pack one copy is used: the user's or the system's if it is newer,
+else ECCE's (`in_use` in `list`). `remove` refuses one (7) and removes only a
+copy of your own; `install` of the same version does nothing (0), of an older
+one is refused (7); `update` puts a newer one into the user folder. Gaussian-03,
+-98 and -09 are packs to install. `tools/packs/package_check.py ECCE_HOME`
+checks an unpacked package. A pack is a zip with
 `manifest.json` holding the files of one code (format and layout:
 `docs/claude/codereg/code-pack-manifest-format-475.md`). Search order for a
-code's files: user, then system, then built in.
+code's files: user, then system, then `ecce`, then built in.
 
     ecce-pack [--json] [--verbose] [--system] install ZIP|NAME
     ecce-pack update NAME | remove NAME | list | available | verify [NAME] | paths [--code NAME]
@@ -2285,7 +2293,7 @@ login. Organizer hooks (`ECCE_TEST_ORGANIZER`): `packs codes` (the codes New
 offers, comma list) and `packs missing URL` (`none`, or `G09 | <sentence>`).
 Tests: `apps_packs_missing`, `apps_packs_offered`, `packs_g09`, `packs_g03`.
 
-**MOPAC is a pack** in a flag-ON build too (`packs/MOPAC/pack.txt`,
+**MOPAC is a pack** in a flag-ON build too, one that comes with ECCE (`packs/MOPAC/pack.txt`,
 `<build>/packs/MOPAC-1.0.0.zip`): the install has none of its files and its
 `<ResourceType>` is gone from the installed `ResourceDescriptor*.xml` (the
 build writes those copies to `<build>/packs/descriptors/`; the block is the
@@ -2307,13 +2315,13 @@ what can be installed and `ecce-pack install MOPAC` takes the zip the index
 names, checked against its SHA-256. Test: `packs_index`.
 
 Environment: `ECCE_PACK_INDEX` (URL or local `packs-index.json`),
-`ECCE_PACK_DIRS` (user and system folders, `:`-separated; tests use a
-temporary one), `ECCE_PACK_NO_NETWORK=1` (any download is exit 2). Log:
+`ECCE_PACK_DIRS` (user and system folders, `:`-separated; a third entry replaces
+the packs that come with ECCE, to test a missing one), `ECCE_PACK_NO_NETWORK=1` (any download is exit 2). Log:
 `~/.ECCE/logs/packs.log`. Tests: `ctest -L packs`; failing ones labelled
 `packs-pending` wait for later stages of #475.
 
-**LAMMPS (`packs/LAMMPS`, #1171) exists only as a pack**: neither build
-installs its files, and a build without `ECCE_CODE_PACKS` cannot use it. So
+**LAMMPS (`packs/LAMMPS`, #1171) exists only as a pack**, which comes with
+ECCE; a build without `ECCE_CODE_PACKS` cannot use it. So
 far: Theory `FF/LJ` (Lennard-Jones and charges per element, no bonds),
 `FF/ClayFF` and `FF/MINFF` (types, charges, bonds and angles assigned from a
 mineral structure with a cell; water only with ClayFF) with run types Molecular Dynamics (NVE, NVT, NPT) and
