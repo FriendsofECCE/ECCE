@@ -1623,6 +1623,13 @@ if(PYTHON3_EXECUTABLE AND NOT WIN32)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/macos/dmg_test.py)
 endif()
 
+# #1321: a Build run without one of its packages fails and names it.
+if(PYTHON3_EXECUTABLE)
+  add_test(NAME tools_expected_artifacts
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/expected_artifacts_test.py)
+endif()
+
 # #1393: preparse.py must refuse an example set whose stored copy is a run.
 if(PYTHON3_EXECUTABLE)
   add_test(NAME tools_preparse_run_arm

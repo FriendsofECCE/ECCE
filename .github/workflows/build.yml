@@ -950,3 +950,33 @@ jobs:
             echo "- first-start question: ${{ steps.firststart.outcome }}"
             echo "- msi build: ${{ steps.msi.outcome }}, msi test: ${{ steps.msitest.outcome }}"; } >> "$GITHUB_STEP_SUMMARY"
           [ "${{ steps.tests.outcome }}${{ steps.localjobs.outcome }}${{ steps.apps.outcome }}${{ steps.firststart.outcome }}${{ steps.probe.outcome }}${{ steps.ecceqm.outcome }}" = successsuccesssuccesssuccesssuccesssuccess ] && [ "${{ steps.msi.outcome }}${{ steps.msitest.outcome }}" = successsuccess ]
+
+  # The Windows and Intel macOS jobs may fail without turning the run red, and
+  # a packaging step can end well with nothing made (#1321).  This job is red
+  # when a package the run was asked for is not there, and names it.
+  packages:
+    if: ${{ !cancelled() }}
+    needs: [debian, vendored-inventor, ubuntu, rocky, fedora, macos, windows]
+    name: Every package is there
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the run's artifacts with the packages it should have
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONLY: ${{ inputs.only }}
+          MACOS_ARCH: ${{ inputs.macos_arch }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            -q '.artifacts[] | select(.expired | not) | .name' > artifacts.txt
+          rc=0
+          python3 tools/ci/expected_artifacts.py --event "$GITHUB_EVENT_NAME" --only "$ONLY" \
+            --macos-arch "$MACOS_ARCH" < artifacts.txt > packages.txt || rc=$?
+          cat packages.txt
+          { echo '### Packages'; echo '```'; cat packages.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc

@@ -7,8 +7,8 @@ smoke-test every deployment mode (#193).
                                     [--logdir DIR] [--keep] [--reuse]
 
 DIR holds one directory per CI artifact, as `gh run download <id>` lays them
-out: ecce-debian-trixie-deb, ecce-ubuntu-latest-deb, ecce-rockylinux9-rpm,
-ecce-fedora-latest-rpm, each with the ecce-client and ecce-server package.
+out (their names are in tools/ci/expected_artifacts.py), each with the
+ecce-client and ecce-server package.
 --run ID downloads them into DIR first.
 
 Per distro, in a fresh container: (1) client and server installed from the
@@ -39,6 +39,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(REPO, "tests", "containers"))
 import central_server_test as cst   # noqa: E402  (Podman helper, harness dir)
+sys.path.insert(0, os.path.join(REPO, "tools", "ci"))
+from expected_artifacts import PACKAGES   # noqa: E402
 
 PW = {"alice": "alicepw1", "bob": "bobpw2"}
 DEB_TOOLS = ("systemd systemd-sysv dbus iproute2 procps psmisc curl "
@@ -50,16 +52,16 @@ RPM_TOOLS = ("systemd iproute procps-ng psmisc curl-minimal xorg-x11-server-Xvfb
 DISTROS = [
     dict(key="trixie", name="Debian 13 (trixie)",
          image="docker.io/library/debian:trixie",
-         art="ecce-debian-trixie-deb", fam="deb"),
-    dict(key="noble", name="Ubuntu 24.04",
-         image="docker.io/library/ubuntu:24.04",
-         art="ecce-ubuntu-latest-deb", fam="deb"),
+         art=PACKAGES["debian"][0], fam="deb"),
+    dict(key="resolute", name="Ubuntu 26.04",
+         image="docker.io/library/ubuntu:26.04",
+         art=PACKAGES["ubuntu"][0], fam="deb"),
     dict(key="rocky9", name="Rocky Linux 9",
          image="docker.io/library/rockylinux:9",
-         art="ecce-rockylinux9-rpm", fam="rpm"),
+         art=PACKAGES["rocky"][0], fam="rpm"),
     dict(key="fedora", name="Fedora (latest)",
          image="docker.io/library/fedora:latest",
-         art="ecce-fedora-latest-rpm", fam="rpm"),
+         art=PACKAGES["fedora"][0], fam="rpm"),
 ]
 PARTS = ["install", "local", "central", "tls", "broker"]
 ERR = re.compile(r"nothing provides|Unable to find a match|No match for "
