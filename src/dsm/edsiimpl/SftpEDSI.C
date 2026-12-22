@@ -196,6 +196,8 @@ bool runRemote(const string& user, const string& host, const string& script,
 bool copyRemote(const string& user, const string& host, bool put,
                 const string& local, const string& remote, string& err)
 {
+  if (getenv("ECCE_TEST_ORGANIZER"))
+    fprintf(stderr, "SftpEDSI-copy: %s %s\n", put ? "put" : "get", remote.c_str());
   std::lock_guard<std::mutex> g(gMutex);
   OpenSshTransport::NoPrompt quiet(tInteractive == 0);
   const string key = user + "@" + host;
@@ -535,6 +537,17 @@ class SftpOp {
         if (fromCache(key, path, depth, again)) out = again;
       }
       return parseMirror(out, path, kind);
+    }
+
+    // The operation's own sidecar when the batch cache holds it.
+    bool cachedSidecar(string& data) const
+    {
+      BatchCache *c = p_noCache ? 0 : liveCache(key());
+      if (!c) return false;
+      auto it = c->e.find(p_path);
+      if (it == c->e.end() || !it->second.hasMeta) return false;
+      data = unb64(it->second.meta);
+      return true;
     }
 
     // The plain mirror's answer from the batch cache, when it can give it.
@@ -1084,6 +1097,10 @@ bool SftpEDSI::listCollection(vector<ResourceResult>& result)
 // a virtual document is mirrored in depth.
 static bool mirrorForMeta(SftpOp& op, bool vdocDepth)
 {
+  // A known calculation is mirrored once, not first shallow and then deep.
+  string own;
+  if (vdocDepth && op.cachedSidecar(own) && isVDocSidecar(own, "."))
+    return op.mirror(op.path(), 1000);
   char k = 0;
   if (!op.mirror(op.path(), 1, &k)) return false;
   if (vdocDepth && k == 'd') {

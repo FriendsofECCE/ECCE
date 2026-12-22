@@ -6,6 +6,7 @@
 #include <vector>
   using std::vector;
 #include <map>
+#include <set>
   using std::map;
   using std::less;
 
@@ -40,6 +41,10 @@ class PropertyTask : public ChemistryTask,
       // IPropCalculation virtuals
       virtual vector<string> propertyNames();
       virtual TProperty* getProperty(const string& name);
+      /// Names of the stored and the already loaded properties, by one listing.
+      /// Unlike propertyNames() it neither loads a property nor opens results.h5.
+      std::set<string> storedPropertyNames();
+      virtual void updateProps();
       virtual TProperty* updateProperty(const string& name, const string& value);
       virtual bool putProperty(TProperty* prop);
       virtual bool deleteProperties();
@@ -139,6 +144,10 @@ class PropertyTask : public ChemistryTask,
       // Built from the per-point tables, "<key>@<point>"; kept until the
       // cache is flushed, since panels hold the pointers they were given.
       map<string, TProperty*> p_pointProps;
+      // The listing storedPropertyNames() keeps for a finished calculation on
+      // a server, and the state it was taken in.
+      std::set<string> p_storedNames;
+      string p_storedNamesState;
 };
 
 #endif /* PROPERTY_TASK */
