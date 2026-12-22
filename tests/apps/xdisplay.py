@@ -79,6 +79,9 @@ class Display(object):
         self.pidfile = pidfile
 
     def __enter__(self):
+        if not shutil.which("xdpyinfo"):
+            raise DisplayUnavailable(
+                "xdpyinfo not found (apt install x11-utils)")
         #  Only the server's own -displayfd report proves it got the number:
         #  xdpyinfo alone would also answer from a parallel run's Xvfb that
         #  won the same number, and this run's apps would then die with it.

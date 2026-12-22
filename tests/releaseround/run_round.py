@@ -271,7 +271,11 @@ def sessionProcesses(org):
     the round's, so its hook file is what tells one workflow's from another's.
     The round runs no gateway, and in a session the gateway's ecce_quit is
     what ends an import's job store (#1094); W4's GROMACS example import goes
-    on parsing after its Organizer quit, and is not W5's."""
+    on parsing after its Organizer quit, and is not W5's.
+
+    GTK's uim input method forks uim-helper-server, which inherits all this
+    and outlives every program by design: the desktop's, not ECCE's.  Only
+    that name is left out, so any other survivor still counts."""
     if not os.path.isdir("/proc"):
         return None
     marks = [("%s=%s" % kv).encode() for kv in
@@ -283,8 +287,10 @@ def sessionProcesses(org):
             continue
         try:
             env = open("/proc/%s/environ" % pid, "rb").read().split(b"\0")
-            if all(m in env for m in marks):
-                found.append((int(pid), open("/proc/%s/comm" % pid).read().strip()))
+            comm = open("/proc/%s/comm" % pid).read().strip()
+            #  comm holds 15 characters.
+            if all(m in env for m in marks) and comm != "uim-helper-serv":
+                found.append((int(pid), comm))
         except OSError:
             pass
     return found
