@@ -149,9 +149,19 @@ def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
 
 # ---- contexts and restore cases --------------------------------------------
 
+#  No .edml names the GROMACS dialogs (a GROMACS calculation is an MD study
+#  task), so what they branch on is listed here.
+UNREGISTERED = {
+    "gromacsruntype.py": [("MD", "ClassicalMD", rt)
+                          for rt in ("Energy", "Geometry", "Dynamics")],
+}
+
+
 def contexts(py):
     """(category, theory, runtype) the codes using this dialog can open it in."""
     base = os.path.basename(py)
+    if base in UNREGISTERED:
+        return UNREGISTERED[base]
     found = []
     for code in codes.allCodes():
         theoryDlg = base == code.theoryDialog
@@ -231,6 +241,16 @@ def restoreCases(inv, dlg):
         cases.append(("stored disabled flag", [line(ws[0], enabled=0)]))
         cases.append(("stored disabled, all but first",
                       [line(w, enabled=0) for w in ws[1:]] or [line(ws[0], enabled=0)]))
+    if os.path.basename(dlg).startswith("gromacs"):
+        #  Every choice by itself, and every number at a value of its own:
+        #  the cases above leave the floats alone.
+        for w in ws:
+            for c in w.get("choices") or []:
+                cases.append(("%s %s" % (w["name"], c), [line(w, c)]))
+        numbers = [w for w in ws if w["kind"] in ("int", "float")]
+        cases.append(("all numbers", [line(w, "7" if w["kind"] == "int" else "0.25")
+                                      for w in numbers]))
+        cases.append(("all numbers out of range", [line(w, "-1") for w in numbers]))
     un = [w for w in ws if w["unit"] and w["kind"] in ("int", "float")]
     if un:
         cases.append(("stale unit", [line(un[0], value="7", unit="Bogus")]))

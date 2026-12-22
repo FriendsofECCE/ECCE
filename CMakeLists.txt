@@ -4091,7 +4091,7 @@ if(PYTHON3_EXECUTABLE)
              vinatheory vinaruntype
              crestruntype mlpruntype
              lammpstheory lammpsruntype cp2ktheory cp2kruntype qeruntype
-             eccemdtheory eccemdruntype)
+             eccemdtheory eccemdruntype gromacsruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a
     # release host orcaruntype reached 46 of its 49 contexts in 3600 s and
