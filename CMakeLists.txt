@@ -7469,6 +7469,11 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/machregister/run_tests.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/machregister)
   set_tests_properties(machregister_units PROPERTIES TIMEOUT 120)
+  # The program names, signatures and examples in the .edml files; no build.
+  add_test(NAME machregister_program_texts
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/machregister/program_texts_test.py)
+  set_tests_properties(machregister_program_texts PROPERTIES TIMEOUT 60)
   # Register Machines through its real window under Xvfb (test hook), user,
   # -remote and -admin; SKIPs without Xvfb.
   add_test(NAME machregister_gui

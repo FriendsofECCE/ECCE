@@ -198,7 +198,14 @@ static ProgramHelp baseHelp(const string& code)
     h.companion = CodePrograms::companion(code);
     const string& n0 = h.names[0];
     CodePrograms::Description d;
-    if (code == "NWChem" || code == "NWChemMD")
+    if (CodePrograms::described(code, d))
+    {
+        h.examples = d.examples;
+        if (h.examples.empty())
+            h.examples.push_back("/usr/bin/" + n0);
+        h.signature = d.signature;
+    }
+    else if (code == "NWChem" || code == "NWChemMD")
     {
         h.examples.push_back("/usr/bin/nwchem");
         h.signature = "NWChem";
@@ -212,8 +219,8 @@ static ProgramHelp baseHelp(const string& code)
     else if (code.compare(0, 9, "Gaussian-") == 0 && code.size() == 11)
     {
         h.examples.push_back("/opt/" + n0 + "/" + n0);
-        //  Tested on g09 and g16 only; the older programs get none.
-        if (code == "Gaussian-16" || code == "Gaussian-09")
+        //  Tested on g09 (and g16) only; the older programs get none.
+        if (code == "Gaussian-09")
             h.signature = "Entering Gaussian System";
     }
     else if (code == "CREST")
@@ -250,11 +257,6 @@ static ProgramHelp baseHelp(const string& code)
     }
     else if (code == "GAMESS-US")
         h.examples.push_back("/opt/gamess/gamess.00.x");
-    else if (CodePrograms::described(code, d))
-    {
-        h.examples.push_back(d.example.empty() ? "/usr/bin/" + n0 : d.example);
-        h.signature = d.signature;
-    }
     else
         h.examples.push_back("/opt/" + n0 + "/bin/" + n0);
     return h;

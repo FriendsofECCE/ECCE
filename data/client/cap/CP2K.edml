@@ -95,5 +95,7 @@
 # more than one process:
 mpirun -np $totalprocs $cp2k -i $inFile &gt; $outFile 2&gt;&amp;1 &lt; /dev/null
 # a cp2k.ssmp or cp2k.sopt runs one process with OMP_NUM_THREADS=$totalprocs, without mpirun</ProgramCommand>
+<ProgramEnvironmentExample>CP2K_DATA_DIR /opt/cp2k/data</ProgramEnvironmentExample>
+<ProgramCommandExample>srun $cp2k -i $inFile &gt; $outFile</ProgramCommandExample>
 
 </appdescriptor>
