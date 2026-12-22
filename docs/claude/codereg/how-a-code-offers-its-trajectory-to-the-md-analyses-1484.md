@@ -2,7 +2,7 @@
 type: map
 title: "How a code offers its trajectory to the shared MD analyses: <code>.mdsystem and a description script; which GROMACS analyses still call gmx (#1484)"
 area: codereg
-paths: ["include/util/MdSystem.H", "src/util/mdanalysis", "src/apps/mdanalysis/mdanalysis.C", "scripts/ecce_gmxanalysis.py", "scripts/parsers/lammps.mdsystem", "scripts/parsers/lammps_mdsystem.py", "scripts/parsers/lammps_job.py", "scripts/parsers/ai.lammps", "tests/lammps/analysis_test.py"]
+paths: ["include/util/MdSystem.H", "src/util/mdanalysis", "src/apps/mdanalysis/mdanalysis.C", "scripts/ecce_gmxanalysis.py", "scripts/parsers/lammps.mdsystem", "scripts/parsers/lammps_mdsystem.py", "scripts/parsers/lammps_job.py", "scripts/parsers/ai.lammps", "tests/lammps/analysis_test.py", "tests/mdanalysis/rdf_density_oracle.py"]
 issues: [1484, 1181, 1030]
 ---
 Analyses are written once, in `src/util/mdanalysis`. They need four things of a
@@ -40,9 +40,19 @@ run: open and next frame (`MdTrajectoryReader`), masses, groups.
 - ECCE's LAMMPS dynamics decks save velocities, with 8 decimals: 5 are too few
   for Angstrom/fs. The bead melt does not.
 
-**Still gmx for GROMACS runs** (`do_*` in `ecce_gmxanalysis.py`): `rdf`, `density`,
-`energy`, `rms`, `gyrate`; `rmsf` and `hbond` use gmx only for whole molecules
-and the topology. Next to move: `rdf` and `density`, whose shared functions
-exist (left out: `--surf`, the charge density); then `gyrate` and `rms`, small
+**GROMACS runs**: `rdf` and `density` go through `GromacsRun`, an `EcceMd` whose
+groups come from `gmx dump` of the .tpr. gmx still does them for `--surf`, the
+charge density, a box not periodic in xyz, and when `mdanalysis` fails (`shared`
+puts the reason in the notes). `gmxanalysis_rdf_density_oracle` compares the two.
+- `gmx rdf -cn` leaves r = 0 out of its file, so its rows are one behind those of
+  g(r): the old wrapper drew cn(r) one bin (0.002 nm) too far in.
+- Without `--rmax` gmx ends at 0.99 of half the edge of the first box, ECCE at
+  half the shortest edge of all frames. A larger `--rmax` is cut there; gmx is not.
+- Speed, 9600 atoms and 100 frames, C with C (3000 atoms): 2.4 s to 1 nm and to
+  half the box (gmx 5 s and 40 s); all with all to 1 nm 31 s (gmx 35 s). Every
+  pair is looked at, so it does not get faster with a shorter `--rmax`.
+
+**Still gmx** (`do_*` in `ecce_gmxanalysis.py`): `energy`, `rms`, `gyrate`; `rmsf` and `hbond` use gmx only for whole molecules
+and the topology. Next to move: `gyrate` and `rms`, small
 functions that need whole molecules, which would give them to LAMMPS too.
 `energy` reads GROMACS' binary .edr; LAMMPS needs its thermo rows instead.
