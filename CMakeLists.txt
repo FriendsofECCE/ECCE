@@ -6739,6 +6739,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_cif PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # Beads in the running Builder: mixed units, undo, copy and paste (#1202).
+  add_test(NAME apps_builder_beads
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_beads_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_beads PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # Build > Cut Cluster on quartz and a molecular crystal (#1033).
   add_test(NAME apps_builder_cut_cluster
            COMMAND ${PYTHON3_EXECUTABLE}

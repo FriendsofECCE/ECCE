@@ -2802,8 +2802,10 @@ void SGFragment::addFragment(const string& type,
       setLattice(new LatticeDef(*lattice2));
    }
 
+   // A selected atom is where the new part is bonded; a bead has no open site,
+   // so a part of a melt is simply put in.
    int fragconatom = -1;
-   if (m_atomHighLight.size() > 0) {
+   if (m_atomHighLight.size() > 0 && tmpfrag.numBeads() == 0) {
       fragconatom = m_atomHighLight[0];
    }
 
