@@ -186,6 +186,16 @@ def main():
             else:
                 check("Orbitals and density of point" in notes[i] and listed(rows[i], want),
                       "%s: its own stored energies and the point note" % name)
+        # The MOs panel first opened after a click on a point with orbitals.
+        text, shots = bo.runScript(
+            s, display, env, wrappers, ["-context", "file://" + calc + "/"],
+            ["wait 6000", "panel IRC Path", "wait 1500", "ircclick %d" % TS, "wait 1000",
+             "panel MOs", "wait 1500", "mostate", "quit"],
+            png, "orcaircmo2", {"ECCE_PANEL_MODE": "detail"})
+        first = re.findall(r"BUILDER: monote (.*)", text)
+        check(len(first) == 1 and "Orbitals and density of point 4" in first[0] and
+              listed(rowEnergies(text, 0), ends_eng[0]),
+              "MOs first opened with the TS selected: the TS's orbitals and note")
     finally:
         if display:
             display.__exit__(None, None, None)

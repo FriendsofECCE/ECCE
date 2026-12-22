@@ -265,8 +265,13 @@ void IRCPanel::fill()
   p_plot->setReadout("Point", mw ? "Coordinate" : "Offset from the TS",
                      mw ? xUnit : wxString(), "Relative energy", unit);
 
+  // An emptied grid that gets rows again selects row 0 and sends the event of
+  // a click there, which would move the selected point to the first one.
+  const bool syncing = p_syncing;
+  p_syncing = true;
   if (p_grid->GetNumberRows()) p_grid->DeleteRows(0, p_grid->GetNumberRows());
   p_grid->AppendRows((int)n);
+  p_syncing = syncing;
   p_grid->SetColLabelValue(0, mw ? "Coordinate (" + xUnit + ")"
                                  : wxString("Coordinate"));
   p_grid->SetColLabelValue(2, unit);
@@ -286,7 +291,14 @@ void IRCPanel::refresh()
   fill();
   updatePointNotes(getCalculation(), getOwner());
   if (p_selected >= (int)p_coord.size()) p_selected = -1;
-  if (p_selected >= 0 && hasFocus()) showPoint(p_selected);
+  if (p_selected < 0) return;
+  p_syncing = true;
+  p_plot->setSelectedPoint(0, p_selected);
+  p_grid->SelectRow(p_selected);
+  p_grid->GoToCell(p_selected, 0);
+  p_syncing = false;
+  if (p_playback) p_playback->SetCurrentStep((long)p_selected);
+  if (hasFocus()) showPoint(p_selected);
 }
 
 // The orbital panels hold the last computed point's orbitals, so leaving this
