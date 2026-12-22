@@ -1,5 +1,6 @@
 // Self-consistent field: RHF/UHF/ROHF and the Kohn-Sham equivalents.
 #pragma once
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include <vector>
@@ -30,6 +31,9 @@ struct ScfOptions {
   int grid_radial = 99;
   int grid_angular = 590;
   bool grid_prune = true;         // thin the angular grid near the nuclei
+  // Closed shells: a small grid carries the SCF to near convergence; the
+  // converged result is the full grid's (off: ECCE_QM_FULL_GRID, for tests).
+  bool small_grid_cycles = !std::getenv("ECCE_QM_FULL_GRID");
   bool verbose = false;
   // Unrestricted closed-shell-like start (na == nb): rotate the alpha HOMO
   // and LUMO of the starting orbitals by 45 degrees, so that a spin-polarised

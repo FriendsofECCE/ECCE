@@ -124,7 +124,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc
 
 # --- the library and the command line tool ---------------------------------
 add_library(eccems STATIC
-  molecule.cpp basislib.cpp basis.cpp integrals.cpp ao.cpp grid.cpp xc.cpp
+  molecule.cpp basislib.cpp basis.cpp integrals.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
   scf.cpp charges.cpp gradient.cpp hessian.cpp optimizer.cpp tscheck.cpp irc.cpp vibration.cpp polar.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
@@ -132,6 +132,29 @@ target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_S
 target_link_libraries(eccems PUBLIC Eigen3::Eigen cint qm_xc)
 if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccems PUBLIC OpenMP::OpenMP_CXX)
+endif()
+# The inner loops of the grid a second time for AVX2 + FMA, used when the
+# processor has them (kernels.hpp); everything else keeps the platform's
+# baseline, so one package runs on every machine.
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_FLAGS "-mavx2 -mfma")
+check_cxx_source_compiles("#if !defined(__x86_64__) || !defined(__AVX2__)
+#error no
+#endif
+int main() { return __builtin_cpu_supports(\"avx2\"); }" ECCE_QM_CAN_AVX2)
+unset(CMAKE_REQUIRED_FLAGS)
+set_source_files_properties(kernels_base.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+if(ECCE_QM_CAN_AVX2)
+  target_sources(eccems PRIVATE kernels_avx2.cpp)
+  target_compile_definitions(eccems PUBLIC ECCE_QM_AVX2)
+  set(_avx2 -O3 -mavx2 -mfma)
+  # GCC does not keep the Windows stack aligned to 32 bytes but spills AVX
+  # registers with aligned moves (GCC bug 54412); the assembler makes them
+  # unaligned ones.
+  if(WIN32)
+    list(APPEND _avx2 -Wa,-muse-unaligned-vector-move)
+  endif()
+  set_source_files_properties(kernels_avx2.cpp PROPERTIES COMPILE_OPTIONS "${_avx2}")
 endif()
 set_target_properties(eccems PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME ecce-qm-lib)
 get_filename_component(_ecce_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
@@ -199,6 +222,10 @@ if(QM_PYTHON3)
   add_test(NAME qm_opt_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/opt_test.py $<TARGET_FILE:ecce-qm> --quick)
   add_test(NAME qm_gradient COMMAND ${QM_PYTHON3} ${_qm_tests}/gradient_test.py $<TARGET_FILE:ecce-qm>)
   add_test(NAME qm_opt COMMAND ${QM_PYTHON3} ${_qm_tests}/opt_test.py $<TARGET_FILE:ecce-qm>)
+  # The fast paths of the DFT grid (AVX2 loops, small grid for the first SCF
+  # cycles, threads) against the plain one (#1473).
+  add_test(NAME qm_grid_speed COMMAND ${QM_PYTHON3} ${_qm_tests}/grid_speed_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_grid_speed PROPERTIES TIMEOUT 1800)
   # Frequencies, IR intensities and thermochemistry against ORCA
   # (tests/qm/freq_oracle.json), ROHF O2 against its energy curvature.
   add_test(NAME qm_freq_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/freq_test.py $<TARGET_FILE:ecce-qm> --quick)

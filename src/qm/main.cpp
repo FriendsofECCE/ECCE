@@ -17,6 +17,7 @@
 #include "hessian.hpp"
 #include "results_h5.hpp"
 #include "input.hpp"
+#include "kernels.hpp"
 #include "integrals.hpp"
 #include "output.hpp"
 #include "polar.hpp"
@@ -49,6 +50,7 @@ int main(int argc, char** argv) {
   try {
     qm::Input in = qm::parse_input_file(inp);
     in.scf.verbose = verbose;
+    if (verbose) std::cerr << "grid loops: " << qm::kernels().name << "\n";
     qm::BasisLibrary lib(bdir);
     for (auto& kv : in.explicit_basis) lib.set_explicit(kv.first, kv.second);
     std::ofstream fout;
