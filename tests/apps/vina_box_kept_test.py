@@ -43,6 +43,7 @@ def check(ok, what, detail=""):
         failures.append(what)
         if detail:
             print(detail)
+    return ok
 
 
 def run(display):
