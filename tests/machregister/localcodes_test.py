@@ -46,10 +46,14 @@ def dataWithCode(home):
                 os.symlink(os.path.join(real, sub, n), os.path.join(data, sub, n))
     with open(os.path.join(real, config, "ResourceDescriptor.xml"), encoding="latin-1") as h:
         text = h.read()
-    a = text.index('  <ResourceType name="cp2k_es"')
-    b = text.index("</ResourceType>", a) + len("</ResourceType>\n")
-    block = text[a:b].replace("cp2k_es", "foo_es").replace("CP2K", "Foo-MD")
+    # CP2K's block is its pack's; the copy goes in as one of the tree's own.
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                           "packs", "CP2K", "resource.xml"), encoding="latin-1") as h:
+        pack = h.read()
+    a = pack.index('  <ResourceType name="cp2k_es"')
+    block = pack[a:pack.index("</ResourceDescriptor>")].replace("cp2k_es", "foo_es").replace("CP2K", "Foo-MD")
     with open(os.path.join(data, config, "ResourceDescriptor.xml"), "w", encoding="latin-1") as h:
+        b = text.rindex("</ResourceDescriptor>")
         h.write(text[:b] + block + text[b:])
     with open(os.path.join(real, cap, "CP2K.edml")) as h:
         edml = h.read()

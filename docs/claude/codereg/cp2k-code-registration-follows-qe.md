@@ -6,6 +6,10 @@ section: "Getting a calculation set up (the \"code registration\" system)"
 paths: ["data/client/cap/CP2K.edml", "scripts/codereg/cp2ktheory.py", "scripts/codereg/cp2kruntype.py", "scripts/parsers/ai.cp2k", "scripts/parsers/cp2k.tpl", "scripts/parsers/cp2k.desc", "scripts/parsers/cp2k.launchpp", "scripts/gensub", "src/apps/machregister/SchedulerQuery.C", "tests/cp2k_features/run_tests.py"]
 issues: [329]
 ---
+Since #475 CP2K is a pack that comes with ECCE: its `<ResourceType>` is
+`packs/CP2K/resource.xml`, not in `ResourceDescriptor*.xml`; bump `version` in
+`packs/CP2K/pack.txt` (and the zip name in `CMakeLists.txt`) when its files change.
+
 What exists (Quickstep/GPW, ENERGY, ENERGY_FORCE, GEO_OPT; stages 1 to 4 of #329):
 
 - **Registration.** `CP2K.edml` (`needsBasis="false"`, theory `DFT`/`GPW`, runtypes Energy and

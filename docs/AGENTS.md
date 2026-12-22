@@ -2282,9 +2282,9 @@ to. Other variables: the `ENVIRONMENT.md` file next to this one.
 
 ## Code packs: `ecce-pack` (preview, build option `ECCE_CODE_PACKS`)
 
-On by default (`-DECCE_CODE_PACKS=OFF`: every code is built in except LAMMPS,
-which is then absent, and nothing below applies). **MOPAC and LAMMPS come with
-ECCE**: every installer has them in `$ECCE_HOME/data/client/packs` (layer
+On by default (`-DECCE_CODE_PACKS=OFF`: every code is built in except LAMMPS
+and CP2K, which are then absent, and nothing below applies). **MOPAC, LAMMPS and
+CP2K come with ECCE**: every installer has them in `$ECCE_HOME/data/client/packs` (layer
 `ecce`; the list is `packs/preinstalled.txt`), so nothing has to be installed.
 Of such a pack one copy is used: the user's or the system's if it is newer,
 else ECCE's (`in_use` in `list`). `remove` refuses one (7) and removes only a

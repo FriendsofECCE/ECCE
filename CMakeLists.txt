@@ -4084,7 +4084,7 @@ if(PYTHON3_EXECUTABLE)
              xtbtheory xtbruntype mopactheory mopacruntype
              vinatheory vinaruntype
              crestruntype mlpruntype
-             lammpstheory lammpsruntype
+             lammpstheory lammpsruntype cp2kruntype
              eccemdtheory eccemdruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a
@@ -7351,6 +7351,11 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_mopac
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/mopac_pack_test.py)
+    add_test(NAME packs_cp2k
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/cp2k_pack_test.py)
+    set_tests_properties(packs_cp2k PROPERTIES TIMEOUT 900 LABELS packs
+                         ENVIRONMENT "ECCE_CP2K_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/CP2K-1.0.0.zip")
     # The packs that come with ECCE; the program gives the C++ search path.
     add_executable(packDirsTest tests/packs/pack_dirs.C)
     target_include_directories(packDirsTest PRIVATE ${XercesC_INCLUDE_DIRS})
