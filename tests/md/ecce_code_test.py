@@ -22,7 +22,7 @@ from systems import Checker    # noqa: E402
 check = Checker()
 CONFIG = REPO / 'data/client/config'
 FILES = (['data/client/cap/ECCE-MD.edml', 'data/client/pixmaps/calceccemd.xpm', 'scripts/parsers/ai.eccemd'] +
-         ['scripts/parsers/eccemd' + x for x in ('.tpl', '.desc', '.launchpp', '.thermo', '.end', '.geomtrace', '_job.py', '_check.py',
+         ['scripts/parsers/eccemd' + x for x in ('.tpl', '.desc', '.launchpp', '.thermo', '.end', '.geomtrace', '.mdsystem', '_job.py', '_check.py',
                                                  '_molecules.py')] +
          ['scripts/codereg/eccemd%s.%s' % (d, x) for d in ('theory', 'runtype') for x in ('py', 'dlg')])
 PROGRAM = '''#!/bin/sh
