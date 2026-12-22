@@ -715,7 +715,8 @@ to HOST..." dialog while the window keeps answering.
 The worker also lists the folder, so the root appears without another round
 trip on the window's thread; the root says `(connecting...)` meanwhile (#1303,
 `tests/apps/ssh_connect_async_test.py`). `server connectlater NAME` connects as
-the root's menu does, after the command has returned.
+the root's menu does, after the command has returned; `server connectcancel`
+presses Cancel in its dialog.
 Selecting an `sftp://` node lists it on a worker thread too (#1220): the
 node reads `NAME (loading...)`, an expand is refused until the result is
 applied, and after about 1 s a panel with a pulsing gauge and Cancel appears
