@@ -10,6 +10,6 @@ codes LAMMPS
 fragment LAMMPS
 cap LAMMPS.edml
 codereg lammps*
-parsers ai.lammps lammps.* lammps_*.py
+parsers ai.lammps lammps.* lammps_*.py md_forcefield.py
 pixmaps calclammps.xpm
 help lammps.md

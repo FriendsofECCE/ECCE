@@ -1,0 +1,66 @@
+; Four-site chains that hold every function between them; no real molecule.
+[ defaults ]
+1 1 yes 0.5 0.8333
+[ atomtypes ]
+; C6 (kJ/mol nm^6), C12 (kJ/mol nm^12)
+AA BA 6 12.011 0.0 A 2.0e-3 2.0e-6
+AB BB 7 14.007 0.0 A 1.0e-3 1.2e-6
+[ nonbond_params ]
+AA AB 1 1.7e-3 1.9e-6
+[ bondtypes ]
+BA BA 1 0.150 200000
+BA BB 1 0.145 250000
+[ angletypes ]
+BA BA BA 1 111.0 400
+BA BA BB 5 110.0 300 0.245 9000
+[ dihedraltypes ]
+X  BA BA X  9 0.0 3.0 3
+BA BA BA BB 9 180.0 2.0 1
+BA BA BA BB 9 60.0 1.5 2
+X  BA BA BA 9 0.0 50.0 3
+[ moleculetype ]
+PER 3
+[ atoms ]
+1 AA 1 PER C1 1  0.30
+2 AA 1 PER C2 1 -0.10
+3 AA 1 PER C3 1  0.20
+4 AB 1 PER N4 1 -0.40
+[ bonds ]
+1 2 1
+2 3 1
+3 4 1
+[ pairs ]
+1 4 1
+[ angles ]
+1 2 3 1
+2 3 4 5
+[ dihedrals ]
+1 2 3 4 9
+[ moleculetype ]
+RBF 3
+[ atoms ]
+1 AA 1 RBF C1 1  0.30 12.5
+2 AA 1 RBF C2 1 -0.10
+3 AA 1 RBF C3 1  0.20
+4 AB 1 RBF N4 1 -0.40
+[ bonds ]
+1 2 1 0.151 210000
+2 3 1
+3 4 1
+[ pairs ]
+1 4 1
+[ angles ]
+1 2 3 1 109.0 350
+2 3 4 5
+[ dihedrals ]
+1 2 3 4 3 1.0 2.0 -3.0 4.0 -5.0 0.0
+1 2 3 4 5 2.0 -3.0 4.0 5.0
+1 2 3 4 1 -45.0 2.5 2
+1 2 3 4 4 0.0 3.5 3
+1 2 3 4 4 180.0 4.5 1
+1 2 3 4 2 0.0 30.0
+[ system ]
+every function
+[ molecules ]
+PER 3
+RBF 3
