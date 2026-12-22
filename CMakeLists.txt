@@ -7190,6 +7190,11 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/input_test.py)
   set_tests_properties(packs_lammps lammps_input PROPERTIES TIMEOUT 300)
+  add_test(NAME lammps_analysis
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/analysis_test.py
+                   --program $<TARGET_FILE:mdanalysis>)
+  set_tests_properties(lammps_analysis PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   if(NOT WIN32)
     add_test(NAME lammps_runs
              COMMAND ${PYTHON3_EXECUTABLE}

@@ -265,12 +265,15 @@ class Lammps(Generator):
             return self.put([])
         every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
         frames = self.count('ES.Runtype.LAMMPS.FrameEvery', b'100', b'the interval between frames')
+        # Velocities for the Speed Distribution; Angstrom/fs needs more decimals.
+        first = 6 if self.mineral else 5
+        speeds = [b'dump_modify trajectory ' + b' '.join(b'format %d %%.8f' % k for k in range(first + 1, first + 4))] if self.ensemble else []
         return self.put([
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz',
             b'thermo_modify format float %.10g flush yes',
             b'thermo %d' % every,
-            b'dump trajectory all custom %d lammps.lammpstrj id ' % frames + (b'mol ' if self.mineral else b'') + b'element xu yu zu',
-            b'dump_modify trajectory sort id first yes format float %.5f element ' + b' '.join(self.elements())])
+            b'dump trajectory all custom %d lammps.lammpstrj id ' % frames + (b'mol ' if self.mineral else b'') + b'element xu yu zu' + (b' vx vy vz' if self.ensemble else b''),
+            b'dump_modify trajectory sort id first yes format float %.5f element ' + b' '.join(self.elements())] + speeds)
 
     def elements(self):
         """The element of each type, for the trajectory."""
