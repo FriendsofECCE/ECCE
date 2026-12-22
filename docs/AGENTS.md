@@ -331,6 +331,9 @@ library only) when the host has python3 3.6+, else `ecce_ircend.pl`; the
 `%pal` strip is `grep`. Where that text differs from the Perl-era goldens,
 `DIVERGENCES` in the test declares it; `tests/parsers/ircend_parity_test.py`
 runs the Python step against the shipped Perl one (`IRC_PERL` in gensub).
+Its cases include the launch records of the stored examples, so regenerating
+stored examples means `--stage X --record` (needs Perl) for each stage that then
+fails, in the same commit; only the `Machine:` comment of those cases may change.
 
 ## Reading final periodic stress
 
