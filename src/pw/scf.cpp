@@ -17,14 +17,6 @@ double seconds() {
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-int threads() {
-#ifdef _OPENMP
-  return omp_get_max_threads();
-#else
-  return 1;
-#endif
-}
-
 ScfOptions completed(ScfOptions o, const Crystal& c) {
   if (o.densityCutoff <= 0) o.densityCutoff = 4 * o.cutoff;
   if (!o.grid[0]) o.grid = fftDimensions(c.cell, o.densityCutoff);
@@ -38,6 +30,14 @@ ScfOptions completed(ScfOptions o, const Crystal& c) {
 }
 
 }  // namespace
+
+int threads() {
+#ifdef _OPENMP
+  return omp_get_max_threads();
+#else
+  return 1;
+#endif
+}
 
 PlaneWaveSystem::PlaneWaveSystem(Crystal crystal, ScfOptions options)
     : crystal_(std::move(crystal)), opt_(completed(std::move(options), crystal_)), fft_(opt_.grid),

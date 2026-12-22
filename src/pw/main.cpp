@@ -1,4 +1,5 @@
 // ecce-pw: runs an input file; "check" and "form" look at pseudopotential files.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -113,10 +114,19 @@ static int calculate(int argc, char** argv) {
     writeIterationHead(os);
     const ScfResult r = system.run([&](const Iteration& i) { writeIteration(os, i); });
     writeResult(os, system, r);
+    bool good = r.converged;
+    if (!in.path.empty() && r.converged) {
+      const int least = system.occupied() + 1;
+      const int bands = in.pathBands ? in.pathBands : std::max(system.occupied() + 4, system.bands());
+      if (bands < least) throw Error("path_bands: " + std::to_string(least) + " are needed to see the gap");
+      const BandPath path = bandsAlong(system, r.potential, in.path, bands);
+      writePath(os, in, system, path);
+      good = std::count(path.converged.begin(), path.converged.end(), false) == 0;
+    } else if (!in.path.empty()) os << "\nNo band structure: the self-consistent field did not converge\n";
     char b[80];
     std::snprintf(b, sizeof b, "Wall time %.2f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
-    os << b << (r.converged ? "ecce-pw finished normally\n" : "ecce-pw stopped without converging\n");
-    return r.converged ? 0 : kNotConverged;
+    os << b << (good ? "ecce-pw finished normally\n" : "ecce-pw stopped without converging\n");
+    return good ? 0 : kNotConverged;
   } catch (const std::exception& e) {
     if (file.is_open()) file << "\necce-pw: error: " << e.what() << "\n";
     throw;

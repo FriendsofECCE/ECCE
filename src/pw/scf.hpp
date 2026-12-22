@@ -8,6 +8,8 @@
 
 namespace pw {
 
+int threads();     // OpenMP threads, 1 without OpenMP
+
 struct Energies {   // Hartree per cell
   double kinetic = 0, local = 0, nonlocal = 0, hartree = 0, xc = 0, ewald = 0;
   double total() const { return kinetic + local + nonlocal + hartree + xc + ewald; }

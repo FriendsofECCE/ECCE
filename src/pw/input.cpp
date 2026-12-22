@@ -121,6 +121,16 @@ Input parseInput(std::istream& is, const std::string& folder) {
       } else if (block == "atoms") {
         atoms.push_back({l.word(0), Vector3d(l.real(1), l.real(2), l.real(3)), no});
         l.noMore(4);
+      } else if (block == "kpath") {
+        // Only the last point has no number of steps; seen when the next line comes.
+        if (!in.path.empty() && in.path.back().steps < 0)
+          l.fail("the point before this one needs its number of steps (0 = jump)");
+        PathCorner c;
+        c.f = Vector3d(l.real(0), l.real(1), l.real(2));
+        c.label = l.word(3);
+        c.steps = l.size() > 4 ? l.integer(4, 0) : -1;
+        l.noMore(5);
+        in.path.push_back(c);
       } else {
         KPoint k;
         k.f = Vector3d(l.real(0), l.real(1), l.real(2));
@@ -178,6 +188,13 @@ Input parseInput(std::istream& is, const std::string& folder) {
       block = key;
       in.kpointText = "from a list";
       l.noMore(1);
+    } else if (key == "kpath") {
+      if (!in.path.empty()) l.fail("the path is given twice");
+      block = key;
+      l.noMore(1);
+    } else if (key == "path_bands") {
+      in.pathBands = l.integer(1, 1);
+      l.noMore(2);
     } else if (key == "bands") {
       o.bands = l.integer(1, 1);
       l.noMore(2);
@@ -214,6 +231,11 @@ Input parseInput(std::istream& is, const std::string& folder) {
   if (o.cutoff <= 0) throw Error("no cutoff");
   if (o.densityCutoff > 0 && o.densityCutoff < o.cutoff) throw Error("density_cutoff is smaller than cutoff");
   if (o.kpoints.empty()) throw Error("no k-points");
+  if (!in.path.empty()) {
+    if (in.path.size() < 2) throw Error("the kpath block needs two points or more");
+    if (in.path.back().steps >= 0) throw Error("the last point of the kpath block has no number of steps");
+    in.path.back().steps = 0;
+  } else if (in.pathBands) throw Error("path_bands without a kpath block");
   if (!gridGiven) {
     double sum = 0;
     for (const KPoint& k : o.kpoints) sum += k.weight;

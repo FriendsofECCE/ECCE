@@ -252,9 +252,104 @@ def scf_input_errors(exe, pseudo):
     return good
 
 
+def path_block(points):
+    return "kpath\n" + "\n".join("  %.10g %.10g %.10g %s %s" % (*p[:4], "" if p[4] is None else p[4]) for p in points) + "\nend"
+
+
+def read_path(text):
+    """The points (distance, k, label, eV) and the summary of a band structure."""
+    block, rest = text.split("\nBand structure:")[1].split("End of band structure")
+    points = []
+    for part in re.split(r"^path ", block, flags=re.M)[1:]:
+        head, _, values = part.partition("\n")
+        w = head.split()
+        points.append((float(w[1]), [float(x) for x in w[2:5]], w[5], [float(x) for x in values.split()]))
+    level = lambda name: float(re.search(name + r" +(-?[\d.]+) eV", rest).group(1))
+    return points, {n: level(n) for n in ("highest filled level", "lowest empty level", "smallest direct gap", "band gap")}, rest
+
+
+L_G_X = [[0.5, 0.5, 0.5, "L", 10], [0, 0, 0, "Gamma", 10], [0.5, 0, 0.5, "X", None]]
+
+
+def bands(exe, pseudo):
+    """A path without stored numbers: same bands as the SCF where they share a
+    k-point, distances, labels, degeneracies, the gap of Si, and wrong input."""
+    si = reference_case("si_pbe", bands=6, cutoff=24, grid=[2, 2, 2], shift=[0, 0, 0])
+    r = scf(exe, scf_input(si, pseudo, path_block(L_G_X)))
+    points, gap, rest = read_path(r["text"])
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-60s %s" % (what, "ok" if ok else "FAIL"))
+        good &= bool(ok)
+
+    check("21 points, 8 bands", len(points) == 21 and all(len(p[3]) == 8 for p in points))
+    check("labels", [p[2] for p in points if p[2] != "-"] == ["L", "Gamma", "X"] and points[10][2] == "Gamma")
+    a = 10.33
+    gamma_l, gamma_x = math.pi * math.sqrt(3) / a, 2 * math.pi / a
+    check("distances", abs(points[10][0] - gamma_l) < 2e-6 and abs(points[20][0] - gamma_l - gamma_x) < 2e-6)
+    shared = 0
+    for k, _, e in r["bands"]:
+        for p in points:
+            if same_k(k, p[1]):
+                shared += 1
+                worst = max(abs(x - y) for x, y in zip(e[:4], p[3]))
+                check("filled bands at %s as in the SCF (%.1e eV)" % (p[2], worst), worst < 1e-4)
+    check("L, Gamma and X are on the grid", shared == 3)
+    g = points[10][3]
+    check("Gamma: three equal highest filled levels", max(g[1:4]) - min(g[1:4]) < 1e-3)
+    top, low = max(p[3][3] for p in points), min(p[3][4] for p in points)
+    check("levels and gaps agree with the bands", abs(gap["highest filled level"] - top) < 2e-5
+          and abs(gap["lowest empty level"] - low) < 2e-5 and abs(gap["band gap"] - low + top) < 3e-5
+          and abs(gap["smallest direct gap"] - min(p[3][4] - p[3][3] for p in points)) < 3e-5)
+    check("Si: indirect, from Gamma to a point towards X", "eV, indirect" in rest and points[10][3][3] == top
+          and re.search(r"lowest empty level .* at between Gamma and X", rest))
+    jump = [[0.5, 0.5, 0.5, "L", 0], [0, 0, 0, "Gamma", 2], [0.5, 0, 0.5, "X", None]]
+    points = read_path(scf(exe, scf_input(si, pseudo, path_block(jump) + "\npath_bands 5"))["text"])[0]
+    check("a jump", len(points) == 4 and points[0][0] == points[1][0] == 0 and len(points[0][3]) == 5)
+
+    for name, extra, message in (
+            ("no steps in the middle", path_block([p[:4] + [None] for p in L_G_X]), "number of steps"),
+            ("steps on the last point", path_block([p[:4] + [3] for p in L_G_X]), "last point"),
+            ("one point", path_block(L_G_X[-1:]), "two points"),
+            ("too few bands", path_block(L_G_X) + "\npath_bands 4", "5 are needed")):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in")
+            with open(path, "w") as f:
+                f.write(scf_input(si, pseudo, extra))
+            out = run(exe, path)
+        check("refused: " + name, out.returncode == 1 and message in out.stderr)
+    return good
+
+
+def bands_reference(exe, pseudo):
+    """Si along L-Gamma-X against stored pw.x bands (make_bands_reference.py)."""
+    stored = os.path.join(HERE, "bands_reference.json")
+    if not os.path.exists(stored):
+        print("SKIP: tests/pw/bands_reference.json is not there; make_bands_reference.py makes it with pw.x")
+        sys.exit(77)
+    with open(stored) as f:
+        c = json.load(f)["si_pbe"]
+    r = scf(exe, scf_input(c, pseudo, path_block(c["path"]) + "\npath_bands %d" % c["path_bands"]))
+    points = read_path(r["text"])[0]
+    if len(points) != len(c["path_reference"]):
+        print("%d points, pw.x has %d" % (len(points), len(c["path_reference"])))
+        return False
+    worst = 0.0
+    for p, q in zip(points, c["path_reference"]):
+        if max(abs(x - y) for x, y in zip(p[1], q["k"])) > 1e-5:
+            print("point %s is not pw.x's %s" % (p[1], q["k"]))
+            return False
+        worst = max([worst] + [abs(x - HARTREE_EV * y) for x, y in zip(p[3], q["hartree"])])
+    print("Si, L-Gamma-X, %d points, %d bands: largest difference %.3f meV (limit 1)" % (len(points), c["path_bands"], 1000 * worst))
+    return worst < 1e-3
+
+
 if __name__ == "__main__":
     tests = {"files": files, "reference": reference, "scf_reference": scf_reference,
-             "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors}
+             "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors,
+             "bands": bands, "bands_reference": bands_reference}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")
     sys.exit(0 if ok else 1)

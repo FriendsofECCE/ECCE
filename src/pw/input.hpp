@@ -3,7 +3,7 @@
 #pragma once
 #include <iosfwd>
 
-#include "scf.hpp"
+#include "bandpath.hpp"
 
 namespace pw {
 
@@ -12,6 +12,8 @@ struct Input {
   std::string kpointText;        // as asked for, for the output
   Crystal crystal;
   ScfOptions scf;
+  std::vector<PathCorner> path;  // empty = no band structure
+  int pathBands = 0;             // 0 = four above the filled ones, or as many as the SCF has
 };
 
 // The folder part of a path with its slash, "" without one.  Not std::filesystem:

@@ -102,4 +102,54 @@ void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResul
         r.times.potential);
 }
 
+namespace {
+
+// "L", or "between Gamma and X" with the coordinates.
+std::string place(const Input& in, const BandPath& path, std::size_t at) {
+  const PathPoint& p = path.points[at];
+  char b[80];
+  std::snprintf(b, sizeof b, " (%.6f %.6f %.6f)", p.f[0], p.f[1], p.f[2]);
+  if (p.corner >= 0) return in.path[p.corner].label + b;
+  std::size_t before = at;
+  while (path.points[before].corner < 0) --before;
+  const int c = path.points[before].corner;
+  return "between " + in.path[c].label + " and " + in.path[c + 1].label + b;
+}
+
+}  // namespace
+
+void writePath(std::ostream& os, const Input& in, const PlaneWaveSystem& system, const BandPath& path) {
+  const int occupied = system.occupied();
+  print(os, "\nBand structure: %zu points, %d bands, %d filled\n", path.points.size(),
+        static_cast<int>(path.bands[0].size()), occupied);
+  os << "Per point: number, distance (1/bohr), k in units of the reciprocal lattice vectors, label; then energies (eV)\n";
+  for (std::size_t k = 0; k < path.points.size(); ++k) {
+    const PathPoint& p = path.points[k];
+    print(os, "path %5zu %11.6f  %10.6f %10.6f %10.6f  ", k + 1, p.distance, p.f[0], p.f[1], p.f[2]);
+    os << (p.corner >= 0 ? in.path[p.corner].label : "-") << "\n";
+    const Eigen::VectorXd& e = path.bands[k];
+    for (Eigen::Index b = 0; b < e.size(); ++b)
+      print(os, "%11.5f%s", e[b] * kHartreeEv, (b % 8 == 7 || b + 1 == e.size()) ? "\n" : "");
+  }
+  os << "End of band structure\n";
+
+  const BandEdges g = bandEdges(path.bands, occupied);
+  os << "\nOn this path\n";
+  print(os, "  highest filled level  %11.5f eV  at ", g.top * kHartreeEv);
+  os << place(in, path, g.topAt) << "\n";
+  print(os, "  lowest empty level    %11.5f eV  at ", g.bottom * kHartreeEv);
+  os << place(in, path, g.bottomAt) << "\n";
+  print(os, "  smallest direct gap   %11.5f eV  at ", g.direct * kHartreeEv);
+  os << place(in, path, g.directAt) << "\n";
+  // The two edges may lie at different points of equal energy, hence energies
+  // are compared and not points.
+  if (g.gap() > 0)
+    print(os, "  band gap              %11.5f eV, %s\n", g.gap() * kHartreeEv,
+          g.direct - g.gap() < 1e-5 ? "direct" : "indirect");
+  else os << "  no band gap: an empty band reaches below a filled one, so this is a metal or nearly one\n";
+  const auto bad = std::count(path.converged.begin(), path.converged.end(), false);
+  if (bad) print(os, "WARNING: the bands of %ld points did not converge\n", static_cast<long>(bad));
+  print(os, "Time for the band structure %.2f s\n", path.seconds);
+}
+
 }  // namespace pw

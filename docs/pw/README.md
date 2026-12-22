@@ -65,6 +65,8 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `fft_grid N1 N2 N3` | FFT grid | smallest that holds the density, as Quantum ESPRESSO chooses it |
 | `kpoints N1 N2 N3 [shift S1 S2 S3]` | Monkhorst-Pack grid, each shift 0 or 0.5 of a step | this or `kpoint_list` required |
 | `kpoint_list` ... `end` | lines `k1 k2 k3 weight`, in reciprocal lattice vectors; weights are scaled to the sum 1 | |
+| `kpath` ... `end` | band structure, see below | none |
+| `path_bands N` | bands along the path, at least one empty | filled bands + 4, or `bands` if larger |
 | `bands N` | bands per k-point, at least half the electrons | filled bands + 1 |
 | `convergence E UNIT` | largest estimated error of the total energy | 1e-10 hartree |
 | `max_iterations N` | of the SCF | 60 |
@@ -72,6 +74,28 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `kerker Q` | damps changes of long wavelength; Q in 1/bohr, 0 = off | 0 |
 | `lattice bohr` or `angstrom` ... `end` | three lattice vectors, one per line | required |
 | `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z` | required |
+
+### Band structure
+
+    kpath
+      0.5 0.5 0.5  L      20
+      0.0 0.0 0.0  Gamma  20
+      0.5 0.0 0.5  X
+    end
+
+Each line is a point in reciprocal lattice vectors, its label (one word) and the
+number of steps to the next point; the last line has none. 0 steps jumps to the
+next point (for paths such as `X U|K Gamma`). After the SCF has converged the
+bands are calculated at these points in its fixed potential.
+
+The output lists, between the lines `Band structure:` and `End of band
+structure`, for every point a line `path NUMBER DISTANCE K1 K2 K3 LABEL` (`-`
+between corners, distance in 1/bohr) and then the energies in eV, eight to a
+line. Below follow the highest filled and the lowest empty level with their
+places, the smallest direct gap, and the band gap, called direct or indirect.
+These are the extremes on the path, not of the whole zone. ECCE has no view for
+band structures yet; the `bands` group of `results.h5` has room for the k-points
+and energies, not for labels.
 
 ## What is calculated
 
@@ -212,6 +236,11 @@ common materials.
 - `pw_scf_cutoff`: more plane waves lower the energy, in decreasing steps.
 - `pw_scf_input`: wrong input is refused with its reason; a metal and a run that
   did not converge say so.
+
+- `pw_bands`: a path in Si: the bands of the SCF at shared k-points, distances,
+  labels, gap, wrong input.
+- `pw_bands_reference`: Si along L-Gamma-X against pw.x, 1 meV. Skipped until
+  `make_bands_reference.py` has made `tests/pw/bands_reference.json`.
 
 The files with stored Quantum ESPRESSO numbers are made by
 `make_qe_reference.py` and `make_scf_reference.py`, which need `pw.x`.
