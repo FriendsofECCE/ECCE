@@ -20,6 +20,7 @@ These checks need no dialog, no display and no build; they are pure file
 consistency.
 """
 
+import glob
 import os
 import re
 import xml.etree.ElementTree as ET
@@ -53,6 +54,12 @@ class Descriptor(object):
             held = [c.get("name") for c
                     in element.findall(".//Contains/ContainsResource")]
             self.contains[name] = [h for h in held if h]
+        # A code pack's block is merged in at run time (#475).
+        for path in sorted(glob.glob(os.path.join(CODES.REPO, "packs", "*", "resource.xml"))):
+            for element in ET.parse(path).getroot().iter("ResourceType"):
+                self.types[element.get("name")] = (element.findtext("DescriptorFile") or "").strip()
+                for parent in element.iter("ContainedByResource"):
+                    self.contains.setdefault(parent.get("name"), []).append(element.get("name"))
 
     def menuCodes(self):
         """The `*_es` types a project node offers -- the New Calc menu."""

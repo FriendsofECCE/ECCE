@@ -252,8 +252,14 @@ else()
   # OFF install too, which would otherwise ship them unused.
   foreach(_spec ${_pack_specs})
     file(STRINGS ${_spec} _only REGEX "^pack_only[ \t]+yes")
+    get_filename_component(_folder ${_spec} DIRECTORY)
     if(_only)
       list(APPEND ECCE_PACK_LEFT_OUT ${_spec})
+    elseif(EXISTS ${_folder}/resource.xml)
+      # Its files are built in here, so its registration must be too.
+      get_filename_component(_name ${_folder} NAME)
+      install(FILES ${_folder}/resource.xml DESTINATION data/client/config/codes
+              RENAME ${_name}.xml COMPONENT client)
     endif()
   endforeach()
 endif()

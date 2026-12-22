@@ -4,3 +4,4 @@
 # the finished packages all read this list.
 LAMMPS
 MOPAC
+QuantumESPRESSO

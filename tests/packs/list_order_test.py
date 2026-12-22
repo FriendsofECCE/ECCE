@@ -90,6 +90,9 @@ def main():
     mopac = build_pack.read_spec(REPO / 'packs/MOPAC/pack.txt')
     lammps = build_pack.read_spec(REPO / 'packs/LAMMPS/pack.txt')
     fragment = {s['pack']: build_pack.fragment(s) for s in (mopac, lammps)}
+    # Codes whose block has left the two descriptors; every install has them.
+    moved = [build_pack.fragment(s) for s in map(build_pack.read_spec, sorted(REPO.glob('packs/*/pack.txt')))
+             if (s['folder'] / 'resource.xml').exists() and not s['pack_only']]
 
     both = [{n: places(t) for n, t in types(ET.parse(str(CONFIG / f)).getroot()).items()
              if places(t)} for f in FILES]
@@ -105,7 +108,7 @@ def main():
                  [fragment['LAMMPS'], fragment['MOPAC']], NEW_LAMMPS, EDITOR_LAMMPS),
             )
             for what, path, packs, new, bar in cases:
-                have, members = merged(path, packs)
+                have, members = merged(path, moved + packs)
                 what = '%s, %s: ' % (f, what)
                 check(what + 'New', order(program, 'new', members, have), new)
                 check(what + 'editor', editor(program, have), bar)
@@ -122,7 +125,7 @@ def main():
              NEW.replace('cp2k_es', 'cp2k_es lammps_es')),
             ('group alone', b'<ListPlace group="solids"/>', NEW.replace('qe_es', 'qe_es lammps_es')),
             ('no key', b'', NEW.replace('orca_es', 'orca_es lammps_es'))):
-        have, members = merged(CONFIG / FILES[1], [own(entry)])
+        have, members = merged(CONFIG / FILES[1], moved + [own(entry)])
         check('a pack with ' + what, order(program, 'new', members, have), want)
 
     print('%d failed' % len(failures))

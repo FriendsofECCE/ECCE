@@ -10,6 +10,7 @@ GAMESS-UK, Amica, MetaDyn) are not registered there, and the import
 descriptors are no ResourceType's, so neither is checked.
 """
 
+import glob
 import os
 import re
 import sys
@@ -30,8 +31,10 @@ PENDING = {"NWChemMD.edml": "no real NWChem MD output yet (#970)"}
 def registered():
     """{edml file: [resource type names]} for every type with a Launcher."""
     codes = {}
-    for name in ("ResourceDescriptor.xml", "ResourceDescriptorRxn.xml"):
-        root = ET.parse(os.path.join(CONFIG, name)).getroot()
+    files = [os.path.join(CONFIG, name) for name in ("ResourceDescriptor.xml", "ResourceDescriptorRxn.xml")]
+    files += glob.glob(os.path.join(CONFIG, "../../../packs/*/resource.xml"))
+    for path in files:
+        root = ET.parse(path).getroot()
         for rt in root.iter("ResourceType"):
             edml = (rt.findtext("DescriptorFile") or "").strip()
             launches = any(t.get("name") == "Launcher" for t in rt.iter("Tool"))
