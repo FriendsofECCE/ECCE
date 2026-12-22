@@ -17,7 +17,9 @@ atoms by the last digit of their coordinates, so the order is not compared.
 
 One difference is wanted: when three equal moments of inertia give no axes, the
 Fortran answers C1 and leaves two atoms moved outwards by 1 %, from its search.
-The C++ returns the molecule unchanged, and that is what is checked there.
+The C++ must then give a cubic group that holds, or C1 with the molecule
+unchanged, and C1 is an error for an undistorted cubic molecule. An icosahedral
+one is TH or T in both versions.
 
 The other wanted one: for some molecules, most of them cubic, the Fortran names a
 group whose operations do not map the molecule onto itself, and its Clean moves
@@ -37,6 +39,8 @@ import symref as S
 GROUPS = ("C1 CS CI C2 C3 C4 C5 C6 C7 C8 D2 D3 D4 D5 D6 C2V C3V C4V C5V C6V "
           "C2H C3H C4H C5H C6H D2H D3H D4H D5H D6H D8H D2D D3D D4D D5D D6D "
           "S4 S6 S8 T TH TD O OH I IH").split()
+CUBIC = {"T": 12, "TH": 24, "TD": 24, "O": 24, "OH": 48}
+LEAST = dict(CUBIC, I=12, IH=24)   # order of the group to find, at least
 TOL = 1e-6
 ALLOWED = 3.0   # mismatch in thresholds, allowedMismatch of autosym.cpp
 
@@ -237,7 +241,13 @@ def compare_autosym(a, rng):
                 found.add(w["group"])
                 # A name without a table, such as C8V, cannot be checked.
                 wrong = not holds(table.get(w["group"], []), atoms, w["xyz"], threshold)
-                if wrong:
+                shifted = w["group"] == "C1" and stretch(before, w["xyz"]) > 1e-3
+                moved += shifted
+                # Fortran's C1 replaced by a cubic group: checked as a wrong group
+                wrong = wrong or (shifted and g["group"] in CUBIC)
+                if exact and len(atoms) > 1 and CUBIC.get(g["group"], 0) < LEAST.get(name, 0):
+                    why = "exact %s found as %s" % (name, g["group"])
+                elif wrong:
                     key = "%s->%s" % (w["group"], g["group"])
                     repaired[key] = repaired.get(key, 0) + 1
                     if not holds(table.get(g["group"], []), atoms, g["xyz"], threshold):
@@ -246,8 +256,7 @@ def compare_autosym(a, rng):
                         why = "%s: distances change" % key
                 elif w["group"] != g["group"]:
                     why = "%s and %s" % (w["group"], g["group"])
-                elif w["group"] == "C1" and stretch(before, w["xyz"]) > 1e-3:
-                    moved += 1
+                elif shifted:
                     if stretch(before, g["xyz"]) > TOL:
                         why = "C1: both change the distances"
                 elif not farthest(w["xyz"], g["xyz"]) <= TOL:
@@ -288,7 +297,7 @@ def compare_autosym(a, rng):
                 bad_chain.setdefault(name, []).append(why)
     differ, broken = sum(map(len, bad.values())), sum(map(len, bad_chain.values()))
     print("autosym: %d molecules, %d differ %s" % (total, differ, bad or ""))
-    print("  C1 with two atoms moved by the Fortran only: %d" % moved)
+    print("  C1 with two atoms moved by the Fortran: %d" % moved)
     print("  groups found: %s" % " ".join(sorted(found)))
     print("Find, Clean, Generate: %d molecules, %d wrong %s" % (chains, broken, bad_chain or ""))
     print("  the Fortran's group does not hold, replaced: %d %s" % (

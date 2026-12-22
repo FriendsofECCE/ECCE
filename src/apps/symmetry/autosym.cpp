@@ -18,7 +18,8 @@
 // symmetrised, that is cleansym's work.
 //
 // The Fortran does not check its answer. Here a group whose operations do not
-// map the molecule onto itself is replaced, see checkedGroup().
+// map the molecule onto itself is replaced, and C1 for three equal moments is
+// taken only if no cubic group holds, see checkedGroup().
 
 #include "symmetry_cpp.h"
 
@@ -502,8 +503,10 @@ std::string groupName(const Elements& e, int order) {
 }
 
 // HND_AUTSYM and HND_MOLOPS: the group, with the atoms moved to its frame.
+// noCubicAxes: three equal moments, but no axes were found; the group is C1.
 std::string findGroup(const std::vector<int>& z, Points& atoms,
-                      double threshold) {
+                      double threshold, bool& noCubicAxes) {
+  noCubicAxes = false;
   Points centred;
   Matrix axes{};
   Vec moments{};
@@ -524,6 +527,7 @@ std::string findGroup(const std::vector<int>& z, Points& atoms,
   if (cubic) {
     if (!cubicAxes(z, centred, threshold, axes, cubicGroup)) {
       atoms = centred;
+      noCubicAxes = true;
       return "C1";
     }
   } else if (equal01 || equal12) {
@@ -601,6 +605,9 @@ std::string findGroup(const std::vector<int>& z, Points& atoms,
 // and five times the threshold; wrong axes give ten to a hundred times.
 constexpr double allowedMismatch = 3.0;
 
+// The highest first. An icosahedral molecule gets TH or T, as findGroup says.
+const std::vector<std::string> cubicGroups{"OH", "O", "TD", "TH", "T"};
+
 // Whether the operation takes every atom to a like atom.
 bool maps(const Matrix& operation, const std::vector<int>& z,
           const Points& atoms, double limit) {
@@ -671,44 +678,64 @@ std::vector<Vec> twofoldAxes(const std::vector<int>& z, const Points& centred,
   return axes;
 }
 
+// The highest cubic group that holds on two perpendicular twofold axes, with
+// the atoms in its frame. If none does, "" and the atoms on two such axes, or
+// only centred if there are none.
+std::string searchCubic(const std::vector<int>& z, const Points& given,
+                        Points& atoms, double limit) {
+  Points centred;
+  inertia(z, given, centred);
+  const std::vector<Vec> twofold = twofoldAxes(z, centred, limit);
+  std::vector<Points> frames;
+  for (std::size_t i = 0; i < twofold.size(); ++i)
+    for (std::size_t j = i + 1; j < twofold.size(); ++j) {
+      const Vec& a = twofold[i];
+      Vec b = twofold[j];
+      const double along = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      if (std::fabs(along) > 0.05) continue;
+      for (int k = 0; k < 3; ++k)
+        b[k] = (b[k] - along * a[k]) / std::sqrt(1.0 - along * along);
+      Matrix axes;
+      for (int k = 0; k < 3; ++k) {
+        const int l = (k + 1) % 3, m = (k + 2) % 3;
+        axes[k] = {{a[k], b[k], a[l] * b[m] - a[m] * b[l]}};
+      }
+      frames.push_back(inAxes(centred, axes));
+    }
+  for (const std::string& name : cubicGroups)
+    for (const Points& frame : frames)
+      if (groupHolds(name, z, frame, limit)) {
+        atoms = frame;
+        return name;
+      }
+  atoms = frames.empty() ? centred : frames.front();
+  return "";
+}
+
 // The answer of findGroup if its operations hold. If not, the highest cubic
-// group that holds on two perpendicular twofold axes; or else the largest
-// other group that holds about one of the axes already found, at worst C1.
+// group that does; or else the largest other group that holds about one of the
+// axes already found, at worst C1.
 std::string checkedGroup(const std::vector<int>& z, Points& atoms,
                          double threshold) {
   const Points given = atoms;
-  const std::string group = findGroup(z, atoms, threshold);
+  bool noCubicAxes = false;
+  const std::string group = findGroup(z, atoms, threshold, noCubicAxes);
   const double limit = allowedMismatch * threshold;
+  if (noCubicAxes) {
+    // cubicAxes stops at the first two axes that pass; those may be one axis
+    // twice, or two that are not at right angles.
+    Points framed = atoms;
+    const std::string cubic = searchCubic(z, given, framed, limit);
+    if (cubic.empty()) return group;
+    atoms = framed;
+    return cubic;
+  }
   if (groupHolds(group, z, atoms, limit)) return group;
 
-  const std::vector<std::string> cubic{"OH", "O", "TD", "TH", "T"};
-  if (std::find(cubic.begin(), cubic.end(), group) != cubic.end()) {
-    // Not the atoms in the wrong axes: those are only nearly perpendicular.
-    inertia(z, given, atoms);
-    const std::vector<Vec> twofold = twofoldAxes(z, atoms, limit);
-    std::vector<Points> frames;
-    for (std::size_t i = 0; i < twofold.size(); ++i)
-      for (std::size_t j = i + 1; j < twofold.size(); ++j) {
-        const Vec& a = twofold[i];
-        Vec b = twofold[j];
-        const double along = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        if (std::fabs(along) > 0.05) continue;
-        for (int k = 0; k < 3; ++k)
-          b[k] = (b[k] - along * a[k]) / std::sqrt(1.0 - along * along);
-        Matrix axes;
-        for (int k = 0; k < 3; ++k) {
-          const int l = (k + 1) % 3, m = (k + 2) % 3;
-          axes[k] = {{a[k], b[k], a[l] * b[m] - a[m] * b[l]}};
-        }
-        frames.push_back(inAxes(atoms, axes));
-      }
-    for (const std::string& name : cubic)
-      for (const Points& frame : frames)
-        if (groupHolds(name, z, frame, limit)) {
-          atoms = frame;
-          return name;
-        }
-    if (!frames.empty()) atoms = frames.front();
+  if (std::find(cubicGroups.begin(), cubicGroups.end(), group) !=
+      cubicGroups.end()) {
+    const std::string cubic = searchCubic(z, given, atoms, limit);
+    if (!cubic.empty()) return cubic;
   }
 
   std::array<Points, 3> frames;

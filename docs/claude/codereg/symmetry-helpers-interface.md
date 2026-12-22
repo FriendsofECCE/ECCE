@@ -29,13 +29,24 @@ multiply-add 12 of the 234 reference cases came back in another frame. Both
 versions are therefore built with `-ffp-contract=off`; keep it.
 Two faults of the Fortran, the only deliberate differences:
 - three equal moments and no axes found: it answers C1 and returns two atoms
-  moved outwards by 1 %. The C++ returns the molecule unchanged.
+  moved outwards by 1 %. Real cubic molecules get this in some orientations
+  (adamantane, P4O6, cubane; most often shells of 12 or more atoms), because the
+  first two axes that pass may be one axis twice or not at right angles. The C++
+  then takes the highest cubic group that holds (`searchCubic`), else C1 with the
+  molecule unchanged: also for an accidental spherical top of lower symmetry.
 - a group whose operations do not map the molecule onto itself, most often a
   cubic molecule with wrong twofold axes (as T, TH or even its true group),
   because the first two axes that pass are taken and elements are ignored;
   Clean then moved atoms by up to 1 A. The C++ checks its answer with the
   operations of `gensym` (`checkedGroup`, 3 x threshold) and only then searches
   again (#1475). Right answers must stay the Fortran's, frame included.
+
+One fault is still in both: a group that holds but is **too low** because of the
+atom order. `symmetricTopAxes` puts y through the first atom off the axis, and
+vertical planes are only looked for on x and y. With a general atom first,
+(CH3)3CCl comes out C3 instead of C3v, a planar D4h or D3h molecule C4h or C3h.
+Twofold axes across the main axis are searched in steps of 0.5 degrees, which
+can miss one (D3 as C3).
 
 `cleansym_cpp` exits 4, writing nothing, when an atom would move by more than
 10 thresholds or 0.1 A, whichever is larger; after a right Find it is below 2.
