@@ -36,6 +36,10 @@
 //                                raman are refused
 //   epsilon <x>                  the same with a dielectric constant of your own
 //   cavity_scale <x>             solvent cavity: atomic spheres of x * Bondi radii (1.2)
+//   density_fitting <true|false>  Coulomb and exact exchange with an auxiliary
+//                                basis (RI-JK) instead of the four-centre integrals;
+//                                default false.  The fitting set follows from the
+//                                orbital basis; one without a suitable set is refused
 //   dispersion <none|d3bj>       Grimme D3 with Becke-Johnson damping (two-body
 //                                terms, no three-body term), added to the energy
 //                                and the gradient; hf, pbe, b3lyp, pbe0 only.

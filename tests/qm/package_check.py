@@ -8,7 +8,8 @@ B3LYP/6-31G*, against the ORCA energies; exit 1 on a difference above 1e-5 Eh or
 an unconverged run.  Prints the platform, the executable's size and whether
 it is stripped (Linux/macOS: no symbol table beyond the dynamic one).
 --all-cores: benzene must use more than one core and give the same energy and
-gradient as on one (#1200).
+gradient as on one (#1200); and the grid loops are the ones for this processor,
+with the plain ones (ECCE_QM_SIMD=base) giving the same result (#1473).
 """
 import json, os, platform, subprocess, sys, tempfile, time
 
@@ -47,12 +48,14 @@ CASES = ["h2o_6-31gs_b3lyp_r", "c2_6-31gs_b3lyp_r", "o2_6-31gs_b3lyp_ro",
 TOL = 1e-5
 
 
-def run_threads(exe, basis, tmp, n):
+def run_threads(exe, basis, tmp, n, simd=None):
     """Benzene gradient on n threads (None: the program's default): the parsed
-    output, wall seconds and CPU seconds."""
+    output, wall seconds and CPU seconds (0 on Windows)."""
     sys.path.insert(0, HERE)
     from molecules import MOLECULES
-    env = {k: v for k, v in os.environ.items() if k != "OMP_NUM_THREADS"}
+    env = {k: v for k, v in os.environ.items() if k not in ("OMP_NUM_THREADS", "ECCE_QM_SIMD")}
+    if simd:
+        env["ECCE_QM_SIMD"] = simd
     if n:
         env["OMP_NUM_THREADS"] = str(n)
     deck, out = os.path.join(tmp, "bz.in"), os.path.join(tmp, "bz%s.out" % n)
@@ -62,9 +65,11 @@ def run_threads(exe, basis, tmp, n):
             f.write("%s %.10f %.10f %.10f\n" % tuple(a))
         f.write("end\n")
     t0, c0 = time.time(), os.times()
-    subprocess.run([exe, "--basis-dir", basis, "-o", out, deck], env=env, check=True)
+    p = subprocess.run([exe, "-v", "--basis-dir", basis, "-o", out, deck], env=env, check=True, stderr=subprocess.PIPE, text=True)
     c1 = os.times()
-    return parse_output(out), time.time() - t0, c1[2] + c1[3] - c0[2] - c0[3]
+    res = parse_output(out)
+    res["loops"] = next((l.split()[2] for l in p.stderr.splitlines() if l.startswith("grid loops: ")), "not named")
+    return res, time.time() - t0, c1[2] + c1[3] - c0[2] - c0[3]
 
 
 def check_cores(exe, basis):
@@ -74,16 +79,24 @@ def check_cores(exe, basis):
     with tempfile.TemporaryDirectory() as tmp:
         one, w1, c1 = run_threads(exe, basis, tmp, 1)
         full, wn, cn = run_threads(exe, basis, tmp, None)
+        plain, wp, _ = run_threads(exe, basis, tmp, None, "base")
     if len(one.get("grad", [])) != 36 or len(full.get("grad", [])) != 36:
         print("FAIL all cores: no gradient in the output")
         return 1
     de = abs(one["energy"] - full["energy"])
     dg = max(abs(a - b) for a, b in zip(one["grad"], full["grad"]))
     # CPU above wall time is what more than one busy core looks like
-    ok = one["threads"] == 1 and full["threads"] > 1 and cn > 1.3 * wn and de < 1e-8 and dg < 1e-7
+    busy = cn > 1.3 * wn if cn > 0 else w1 > 1.3 * wn
+    ok = one["threads"] == 1 and full["threads"] > 1 and busy and de < 1e-8 and dg < 1e-7
     print("benzene gradient: 1 thread %.1f s; %d threads %.1f s (CPU/wall %.2f); dE %.1e, dgrad %.1e  %s" % (
         w1, full["threads"], wn, cn / wn, de, dg, "ok" if ok else "FAIL"))
-    return 0 if ok else 1
+    from cpu_loops import expected
+    de = abs(plain["energy"] - full["energy"])
+    dg = max(abs(a - b) for a, b in zip(plain["grad"], full["grad"]))
+    ok2 = full["loops"] == expected() and plain["loops"] == "base" and de < 1e-8 and dg < 1e-7
+    print("grid loops: %s %.1f s (expected here: %s), %s %.1f s; dE %.1e, dgrad %.1e  %s" % (
+        full["loops"], wn, expected(), plain["loops"], wp, de, dg, "ok" if ok2 else "FAIL"))
+    return (not ok) + (not ok2)
 
 
 def main():

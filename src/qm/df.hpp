@@ -1,0 +1,75 @@
+// Density fitting (resolution of the identity, Coulomb metric): products of
+// two basis functions are expanded in an auxiliary set, (ij|kl) ~ sum_PQ
+// (ij|P) (P|Q)^-1 (Q|kl), so that the three-index tensor B = L^-1 (P|ij),
+// with (P|Q) = L L^T, replaces the four-index integrals.
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+#include "basis.hpp"
+#include "integrals.hpp"
+
+namespace qm {
+
+// The fitting set used with an orbital basis; empty when none has been shown
+// to suit it.
+std::string fitting_set_for(const std::string& orbital_basis);
+// The orbital sets that have one, for messages.
+std::string fitting_orbital_sets();
+
+class DfStore : public TwoElectron {
+ public:
+  // Throws qm::Error for an orbital basis without a fitting set, an element
+  // the set does not cover, Cartesian d functions, or no basis library.
+  explicit DfStore(Basis& b, double max_bytes = 12e9);
+  void jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k = true) const override;
+  // Derivative of the fitted Coulomb and exact exchange energy with respect to
+  // the nuclei at fixed orbitals, added to grad.  C: occupied orbitals, alpha
+  // and beta, or one set that stands for both spins of a closed shell.
+  void gradient(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double exx, std::vector<double>& grad) const;
+  // The same for the second derivatives: H += d2E/dxdy at fixed orbitals, and
+  // Fx[s][x] += d(J - exx K_s)/dx, the derivative Fock matrix of each set in C.
+  void hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double exx, Mat& H, std::vector<std::vector<Mat>>& Fx) const;
+  // X(P,i; m) = sum_n B_P,mn C_n,i, as a (naux m) x nbf matrix.
+  Mat half_transform(const double* C, int m) const;
+  // Made for these shells at these places?
+  bool same_geometry(const Basis& b) const;
+  int naux() const { return naux_; }
+  const std::string& set_name() const { return set_; }
+  static double bytes_needed(int nbf, int naux) { return 8.0 * naux * nbf * (nbf + 1.0) / 2; }
+
+ private:
+  int n_ = 0, naux_ = 0;
+  std::string set_;
+  std::vector<double> key_;  // shells and centres of the orbital basis
+  Mat B_;  // naux x pairs, pair = i(i+1)/2 + j
+  Mat L_;  // (P|Q) = L L^T
+  struct Fit;
+  Fit fit_density(const std::vector<Mat>& C, const Mat& Dt, double exx) const;
+};
+
+// J and K of first-order densities W C^T + C W^T times C, for the CPHF
+// equations; what depends on C alone is made once.
+class DfResponse {
+ public:
+  DfResponse(const DfStore& s, std::vector<Mat> C, double exx);
+  // out[s] = (J(sum_s' w D_s') - exx K(D_s)) C_s, w the weight of a spin set.
+  void apply(const std::vector<const Mat*>& W, double w, std::vector<Mat>& out) const;
+
+ private:
+  const DfStore& s_;
+  std::vector<Mat> C_, X_, b_;
+  double exx_;
+};
+
+// Shells of the orbital and the auxiliary basis in one libcint environment:
+// auxiliary shell P is shell ns + P.
+struct JointBasis {
+  std::unique_ptr<Basis> aux;
+  std::vector<int> bas;
+  std::vector<double> env;
+  int ns = 0, nx = 0;
+  explicit JointBasis(Basis& orbital);
+};
+
+}  // namespace qm

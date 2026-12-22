@@ -35,7 +35,7 @@ def check(exe, name, variant, table):
     with tempfile.TemporaryDirectory() as work:
         inp = os.path.join(work, "ts.qm")
         open(inp, "w").write(qm_input(case, VARIANTS[variant]))
-        p = subprocess.run([exe, inp], capture_output=True, text=True)
+        p = subprocess.run([exe, inp], capture_output=True, text=True, env=dict(os.environ, ECCE_QM_TIMING="1"))
     out, fails = p.stdout, []
     if p.returncode != 0:
         return ["exit status %d: %s" % (p.returncode, p.stderr[-300:])]
@@ -45,6 +45,11 @@ def check(exe, name, variant, table):
     n = int(re.search(r"^vib_imaginary\s+(\d+)", out, re.M).group(1))
     nrot = int(re.search(r"^vib_transrot\s+(\d+)", out, re.M).group(1))
     freq = [float(l.split()[1]) for l in block(out, "vibrations")][nrot:]
+    # One Hessian per point, the final frequencies reusing the last one (#1473).
+    if not variant:
+        m, steps = re.search(r"^timing hessian \(whole\)\s+\S+ s\s+(\d+) calls", p.stderr, re.M), len(re.findall(r"^opt_step ", out, re.M))
+        if not m or int(m.group(1)) != steps:
+            fails.append("%s Hessians for %d points" % (m.group(1) if m else "no count of", steps))
     if n != 1:
         fails.append("%d imaginary frequencies" % n)
     if not re.search(r"^progress opt step=\d+ converged=yes", out, re.M):
