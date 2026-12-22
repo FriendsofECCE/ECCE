@@ -38,5 +38,5 @@ times, Ewald accuracy and the minimiser are the engine's defaults, not shown.
   the program itself is installed. ON installs them and `ECCE-MD.xml`, the menu
   entry, which `Ecce::codeFragments()` reads like a pack's. A new file must
   match the patterns in `CMakeLists.txt` (`eccemd_code` lists them). To offer
-  it for good, also add it to `CodeChoice::known()` and
-  `WorkflowSteps.C`'s `codes()`, which a hidden code must not be in.
+  it for good, also replace its `<CodeEntry noWorkflow= noPreferences=>` by a
+  label, colour and text.

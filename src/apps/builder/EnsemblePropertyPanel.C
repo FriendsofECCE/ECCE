@@ -863,8 +863,8 @@ vector<string> EnsemblePropertyPanel::codeChoices(int& dflt)
       if (types[t]->getName() == codes[i].typeName) installed = true;
     if (!installed) continue;
     if (!CodeChoice::typeNameShown(codes[i].typeName)) continue;
-    if (string(codes[i].label) == "ORCA") dflt = (int)out.size();
-    out.push_back(string(codes[i].label) + "|" + codes[i].typeName);
+    if (codes[i].code == "ORCA") dflt = (int)out.size();
+    out.push_back(codes[i].shortLabel + "|" + codes[i].typeName);
   }
   return out;
 }

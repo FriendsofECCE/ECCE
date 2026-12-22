@@ -7287,6 +7287,13 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/list_order_test.py
                    --program $<TARGET_FILE:listOrderTest>)
+  # What those lists say about a code, from its <CodeEntry> (#475).
+  add_executable(codeEntryTest tests/packs/code_entry.C)
+  target_include_directories(codeEntryTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME packs_code_entry
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/code_entry_test.py
+                   --program $<TARGET_FILE:codeEntryTest>)
 
   # LAMMPS (#1171), a code that is a pack only: its files are tested from the
   # tree in both builds, through Launch only where packs exist (launch_lammps).

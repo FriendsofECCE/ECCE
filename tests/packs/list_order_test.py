@@ -28,10 +28,12 @@ WORKFLOW = ('xtb_es crest_es vina_es orca_es ecceqm_es gaussian16_es cp2k_es '
             'qe_es mlp_es nwchem_es mopac_es')
 PREFERENCES = ('ecceqm_es orca_es gaussian16_es xtb_es crest_es '
                'gromacs_md_study cp2k_es nwchem_es mopac_es qe_es mlp_es vina_es')
-# Every list a user sees with LAMMPS installed; it is no workflow step and has
-# no row in Preferences yet.
+# Every list a user sees with LAMMPS installed; last in Workflows
+# and Preferences.
 NEW_LAMMPS = NEW.replace('gromacs_md_run', 'gromacs_md_run lammps_es')
 EDITOR_LAMMPS = EDITOR + ' | lammps_es'
+WORKFLOW_LAMMPS = WORKFLOW + ' | lammps_es'
+PREFERENCES_LAMMPS = PREFERENCES + ' | lammps_es'
 
 failures = []
 
@@ -110,12 +112,14 @@ def main():
             for what, path, packs, new, bar in cases:
                 have, members = merged(path, moved + packs)
                 what = '%s, %s: ' % (f, what)
+                step, row = ((WORKFLOW_LAMMPS, PREFERENCES_LAMMPS) if 'lammps_es' in have
+                             else (WORKFLOW, PREFERENCES))
                 check(what + 'New', order(program, 'new', members, have), new)
                 check(what + 'editor', editor(program, have), bar)
                 check(what + 'Workflows',
-                      order(program, 'workflow', sorted(WORKFLOW.split()), have), WORKFLOW)
+                      order(program, 'workflow', sorted(step.replace('|', '').split()), have), step)
                 check(what + 'Preferences',
-                      order(program, 'preferences', sorted(PREFERENCES.split()), have), PREFERENCES)
+                      order(program, 'preferences', sorted(row.replace('|', '').split()), have), row)
 
     # A user's own pack: with a number, with a group alone, with nothing.
     def own(entry):
