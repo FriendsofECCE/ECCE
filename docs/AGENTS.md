@@ -2293,8 +2293,15 @@ login. Organizer hooks (`ECCE_TEST_ORGANIZER`): `packs codes` (the codes New
 offers, comma list) and `packs missing URL` (`none`, or `G09 | <sentence>`).
 Tests: `apps_packs_missing`, `apps_packs_offered`, `packs_g09`, `packs_g03`.
 
+**Place in the lists**: `<ListPlace group="md" order="25"/>` in the code's
+`<ResourceType>` (a pack's `resource.xml`) sets where New, the editor's code
+bar, Workflows and Preferences > Codes show it. Groups: `quantum`,
+`semiempirical`, `solids`, `md`, `tools`; without a number the end of the group,
+without the entry the end of `quantum`. `list="new|editor|workflow|preferences"`
+limits an entry to one list. Test: `packs_list_order`.
+
 **MOPAC is a pack** in a flag-ON build too, one that comes with ECCE (`packs/MOPAC/pack.txt`,
-`<build>/packs/MOPAC-1.0.0.zip`): the install has none of its files and its
+`<build>/packs/MOPAC-1.0.1.zip`): the install has none of its files and its
 `<ResourceType>` is gone from the installed `ResourceDescriptor*.xml` (the
 build writes those copies to `<build>/packs/descriptors/`; the block is the
 pack's `config/MOPAC.xml`). Without the pack MOPAC is not offered and a stored

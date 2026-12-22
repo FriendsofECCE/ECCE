@@ -28,7 +28,7 @@ LABEL = "Import Calculation from Output File..."
 # other; alphabetical inside a group.
 ORDER = ["Project", "Workflow", "ECCE-QM", "Gaussian-16", "NWChem ",
          "ORCA", "CREST", "MOPAC", "xTB", "CP2K", "Quantum ESPRESSO",
-         "GROMACS MD Study", "NWChem MD Study", "MLP", "Vina"]
+         "GROMACS MD Study", "LAMMPS", "NWChem MD Study", "MLP", "Vina"]
 failures = []
 
 

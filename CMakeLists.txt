@@ -7269,6 +7269,15 @@ if(PYTHON3_EXECUTABLE)
     set_tests_properties(martini_gmx PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77 PROCESSORS 2)
   endif()
 
+  # The order of the codes in New, the editor, Workflows and Preferences, from
+  # the <ListPlace> entries of the descriptors and packs (#475).
+  add_executable(listOrderTest tests/packs/list_order.C)
+  target_include_directories(listOrderTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME packs_list_order
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/list_order_test.py
+                   --program $<TARGET_FILE:listOrderTest>)
+
   # LAMMPS (#1171), a code that is a pack only: its files are tested from the
   # tree in both builds, through Launch only where packs exist (launch_lammps).
   add_test(NAME packs_lammps
@@ -7353,7 +7362,7 @@ if(PYTHON3_EXECUTABLE)
                          TIMEOUT 900 LABELS packs)
     set_tests_properties(packs_index PROPERTIES ENVIRONMENT "ECCE_PACK_BUILT=${CMAKE_BINARY_DIR}/packs")
     set_tests_properties(packs_mopac PROPERTIES
-                         ENVIRONMENT "ECCE_MOPAC_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/MOPAC-1.0.0.zip;ECCE_PACK_DESCRIPTORS=${CMAKE_BINARY_DIR}/packs/descriptors")
+                         ENVIRONMENT "ECCE_MOPAC_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/MOPAC-1.0.1.zip;ECCE_PACK_DESCRIPTORS=${CMAKE_BINARY_DIR}/packs/descriptors")
     if(NOT WIN32)
       add_test(NAME apps_packs_offered
                COMMAND ${PYTHON3_EXECUTABLE}

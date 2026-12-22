@@ -22,7 +22,7 @@ mirror the built-in tree, so one lookup can try a pack and then the install:
 | `verify/` | `data/client/config/verify/` |
 | `help/` | `doc/help/` (HTML; `help <page>.md...` in `pack.txt` names pages of `packs/<name>/help/`, rendered with `help/render.py`; the Help window lists them after its own, #1176) |
 | `properties/` | none: `properties` and `panels.xml`, below |
-| `config/<name>.xml` | none: a `<ResourceDescriptor>` fragment holding the code's `<ResourceType>` blocks |
+| `config/<name>.xml` | none: a `<ResourceDescriptor>` fragment holding the code's `<ResourceType>` blocks; its `<ListPlace>` is the code's place in the lists (`place-of-a-code-in-the-lists-475.md`) |
 
 **A new result and its plot, without C++ (#1177).** `pack.txt` says
 `properties properties panels.xml`; the files are in `packs/<name>/properties/`.
