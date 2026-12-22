@@ -3762,7 +3762,7 @@ void Builder::updateModeText()
 
 
 // Bottom-left overlay for one or two selected atoms: the atom's element,
-// number, x y z (Angstrom) and residue, or the distance of two atoms.
+// number, x y z and residue, or the distance of two atoms.
 string Builder::selectionDetailText()
 {
   SGFragment *frag = getSG()->getFragment();
@@ -3771,10 +3771,10 @@ string Builder::selectionDetailText()
   buf[0] = 0;
   if (sel.size() == 1) {
     TAtm *atm = frag->atomRef(sel[0]);
-    snprintf(buf, sizeof buf, "%s%d  (%.3f, %.3f, %.3f) \u00c5",
-             atm->atomicSymbol().c_str(), atm->index() + 1,
+    snprintf(buf, sizeof buf, "%.60s%d  (%.3f, %.3f, %.3f) %s",
+             atm->shownName().c_str(), atm->index() + 1,
              atm->coordinates()[0], atm->coordinates()[1],
-             atm->coordinates()[2]);
+             atm->coordinates()[2], frag->lengthSymbol());
     string r = buf;
     if (!atm->residueName().empty()) r += "  " + atm->residueName();
     return r;
@@ -3787,9 +3787,9 @@ string Builder::selectionDetailText()
       const double dx = a->coordinates()[k] - b->coordinates()[k];
       d2 += dx*dx;
     }
-    snprintf(buf, sizeof buf, "%s%d - %s%d  %.3f \u00c5",
-             a->atomicSymbol().c_str(), a->index() + 1,
-             b->atomicSymbol().c_str(), b->index() + 1, sqrt(d2));
+    snprintf(buf, sizeof buf, "%.40s%d - %.40s%d  %.3f %s",
+             a->shownName().c_str(), a->index() + 1,
+             b->shownName().c_str(), b->index() + 1, sqrt(d2), frag->lengthSymbol());
   }
   return buf;
 }
@@ -3882,7 +3882,7 @@ void Builder::OnSelectWithinClick(wxCommandEvent&)
       wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0.1, 50.0, radius, 0.1);
   distance->SetDigits(2);
   row->Add(distance, 0, wxRIGHT, 6);
-  row->Add(new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8("\xC3\x85")),
+  row->Add(new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8(frag->lengthSymbol())),
            0, wxALIGN_CENTER_VERTICAL);
   top->Add(row, 0, wxALL, 8);
   wxRadioButton *atoms = new wxRadioButton(&dlg, wxID_ANY, _("Atoms"),

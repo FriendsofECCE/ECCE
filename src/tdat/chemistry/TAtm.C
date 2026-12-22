@@ -419,6 +419,11 @@ bool TAtm::isDummy(void) const
    return p_bead == 0 && strcmp(p_atomicSymbol, "X") == 0;
 }
 
+string TAtm::shownName(void) const
+{
+   return p_bead ? BeadTypes::get(p_bead).name : string(p_atomicSymbol);
+}
+
 void TAtm::bead(int type)
 {
    atomicSymbol("X");

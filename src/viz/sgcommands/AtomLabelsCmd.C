@@ -82,8 +82,7 @@ bool AtomLabelsCmd::execute()
         atom->displayLabel("");
         break;
       case AtomLabelsCmd::ELEMENT:
-        sprintf(buf,"%s%d",name.c_str(),targets[idx]+1);
-        atom->displayLabel(buf);
+        atom->displayLabel(atom->shownName() + std::to_string(targets[idx]+1));
         break;
       case AtomLabelsCmd::CHARGE2:
         sprintf(buf,"%.2f",atom->partialCharge());
@@ -98,7 +97,7 @@ bool AtomLabelsCmd::execute()
         atom->displayLabel(buf);
         break;
       case AtomLabelsCmd::TYPE:
-        atom->displayLabel(atom->atomType());
+        atom->displayLabel(atom->isBead() ? atom->shownName() : atom->atomType());
         break;
       case AtomLabelsCmd::ATOMNAME:
         atom->displayLabel(atom->atomName());

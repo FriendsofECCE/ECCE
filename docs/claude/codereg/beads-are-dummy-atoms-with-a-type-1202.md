@@ -29,3 +29,10 @@ issues: [1202]
   adds no undo step); nothing converts one into the other. Ask
   `checkLengthUnit` before taking over anything of the added part: its cell and
   name were once applied before the refusal.
+- Viewer: every colour and radius is looked up by `SGFragment::getAtomIndex`,
+  an atom's number or a bead's row after the elements (`beadRow`). Use it, not
+  `atomicNumber()`, for any new table of colours or radii. Each type has nine
+  rows, its own colour and eight for chains; a structure of one bead type is
+  coloured by chain. `touchChemDisplay` finds the chains and fills the rows.
+- On screen: `TAtm::shownName()` for the name, `Fragment::lengthSymbol()` for the
+  unit. In the 3D view sigma is byte 0x80 of the bitmap font (`FixedPixelText.H`).

@@ -4077,6 +4077,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_BINARY_DIR}/viewer-scenes)
   set_tests_properties(look_perpixel PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+  # Beads: colour by chain or by type, radius, labels, picking, POV-Ray (#1202).
+  # Needs `ninja viewer-scenes`, Xvfb and PIL.
+  add_test(NAME beads_viewer
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/beads/beads_viewer_test.py
+                   ${CMAKE_BINARY_DIR}/viewer-scenes)
+  set_tests_properties(beads_viewer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
   # The saved DefaultStyle moves from the old default once (#227).
   add_test(NAME look_default_style
            COMMAND ${PYTHON3_EXECUTABLE}

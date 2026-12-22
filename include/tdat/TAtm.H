@@ -92,6 +92,8 @@ class TAtm
       bool          isBead(void) const { return p_bead != 0; }
       // The X a user places in a molecule; not a bead.
       bool          isDummy(void) const;
+      // The element symbol, or the name of the bead type: for display only.
+      string        shownName(void) const;
       int              atomicNumber(void) const;
       double           partialCharge(void) const;
       short            assembly(void) const;

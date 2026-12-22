@@ -96,6 +96,8 @@ class Fragment
       // Throws InvalidException when both have atoms and different units; to
       // be asked before anything of `added` is taken over.
       void checkLengthUnit(const Fragment& added) const;
+      // The unit as written on screen, UTF-8.
+      const char* lengthSymbol() const { return p_lengthUnit == REDUCED ? "\xCF\x83" : "\xC3\x85"; }
       int  numBeads() const;
       void editResidueMode(int on_off, int index = -1);
       void pointGroup(const string& group);

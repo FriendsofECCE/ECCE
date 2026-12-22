@@ -96,6 +96,8 @@ public:
     // Radius (A) of the sphere drawn for atom idx in its display style; 0
     // where none is drawn (wireframe, stick, hidden).
     double displayedSphereRadius(int idx);
+    // Colours and radii of the bead types, after those of the elements.
+    void loadBeadRows();
     // Bond cylinder radius of the style atom idx is drawn in (0 if none).
     double displayedBondRadius(int idx);
     // Display-only copies of atoms on the cell's corners, edges and faces

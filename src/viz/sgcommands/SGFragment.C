@@ -37,6 +37,7 @@
 #include "util/StringTokenizer.H"   
 #include "util/SFile.H"   
 
+#include "tdat/BeadTypes.H"
 #include "tdat/FragUtil.H"
 #include "tdat/CifIO.H"
 #include "tdat/LatticeDef.H"
@@ -239,7 +240,55 @@ int32_t SGFragment::getAtomIndex(int32_t index) const
 #ifdef DEBUG
    cout << "**** getAtomIndex " << index << " = " << p_atoms[index]->atomicNumber() << endl ;
 #endif
-  return p_atoms[index]->atomicNumber();
+  const TAtm *atm = p_atoms[index];
+  if (!atm->isBead()) return atm->atomicNumber();
+  return beadRow(atm->bead(),
+                 p_beadColour.size() == p_atoms.size() ? p_beadColour[index] : 0);
+}
+
+int32_t SGFragment::beadRow(int type, int colour)
+{
+  static const int first = TPerTab().numAtoms();
+  return first + (type - 1) * BEAD_COLOURS + colour;
+}
+
+const char *SGFragment::beadColour(int type, int colour)
+{
+  // Eight colours that also differ for most colour-blind people.
+  static const char *chain[BEAD_COLOURS - 1] = {
+    "#0072b2", "#e69f00", "#009e73", "#cc79a7",
+    "#56b4e9", "#d55e00", "#f0e442", "#8c8c8c" };
+  return colour == 0 ? BeadTypes::get(type).color.c_str() : chain[colour - 1];
+}
+
+void SGFragment::updateBeadColours()
+{
+  p_beadColour.clear();
+  const int n = p_atoms.size();
+  for (int i = 0; i < n; i++)
+    if (!p_atoms[i]->isBead() || p_atoms[i]->bead() != p_atoms[0]->bead()) return;
+  // Bonds join beads: the lowest index of a chain stands for it.
+  vector<int> root(n);
+  for (int i = 0; i < n; i++) root[i] = i;
+  auto find = [&](int i) {
+    while (root[i] != i) i = root[i] = root[root[i]];
+    return i;
+  };
+  for (int i = 0; i < n; i++)
+    for (const TBond *b : p_atoms[i]->bondList()) {
+      const int a = find(b->atom1()->index()), c = find(b->atom2()->index());
+      if (a != c) root[std::max(a, c)] = std::min(a, c);
+    }
+  vector<int> number(n, -1);
+  int chains = 0;
+  vector<unsigned char> colour(n);
+  for (int i = 0; i < n; i++) {
+    const int r = find(i);
+    if (number[r] < 0) number[r] = chains++;
+    colour[i] = 1 + number[r] % (BEAD_COLOURS - 1);
+  }
+  // One chain, or beads without bonds: nothing to tell apart.
+  if (chains > 1 && chains < n) p_beadColour.swap(colour);
 }
 
 
@@ -1419,7 +1468,8 @@ bool SGFragment::getNWChemCenterOfMass(string sel,
       if (atombits[i]) {
         atom = atomRef(i);
         coords = atom->coordinates();
-        mass = pertab.atomicWeight(atom->atomicNumber());
+        mass = atom->isBead() ? atom->getMass()
+                              : pertab.atomicWeight(atom->atomicNumber());
         x += mass*coords[0];
         y += mass*coords[1];
         z += mass*coords[2];
@@ -1882,9 +1932,9 @@ void SGFragment::centerOfMass(double& cmx, double& cmy, double& cmz, bool all)
   if (m_atomHighLight.size() == 0 || all) {
     for (int i=0; i<natoms; i++) {
       atom = atomRef(i);
-      if (atom->atomicNumber()>0) {
-        mass =
-          (double)pertab.atomicWeight(atom->atomicNumber());
+      if (atom->atomicNumber()>0 || atom->isBead()) {
+        mass = atom->isBead() ? atom->getMass()
+          : (double)pertab.atomicWeight(atom->atomicNumber());
         mtot += mass;
         coords =
           atom->coordinates();
@@ -1899,9 +1949,9 @@ void SGFragment::centerOfMass(double& cmx, double& cmy, double& cmz, bool all)
     int nsize = m_atomHighLight.size();
     for (int i=0; i<nsize; i++) {
       atom = atomRef(m_atomHighLight[i]);
-      if (atom->atomicNumber()>0) {
-        mass =
-          (double)pertab.atomicWeight(atom->atomicNumber());
+      if (atom->atomicNumber()>0 || atom->isBead()) {
+        mass = atom->isBead() ? atom->getMass()
+          : (double)pertab.atomicWeight(atom->atomicNumber());
         mtot += mass;
         coords =
           atom->coordinates();
