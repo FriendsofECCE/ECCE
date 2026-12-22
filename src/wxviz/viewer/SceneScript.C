@@ -418,7 +418,8 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
   } else if (c == "povray" && w.size() == 2) {
     PovrayCmd cmd("Render POV-Ray", p_viewer);
     cmd.getParameter("filename")->setString(p_outdir + "/" + w[1] + ".pov");
-    if (!cmd.execute()) return fail("povray: " + cmd.getErrorMessage());
+    cmd.execute();          // false also when it worked: nothing to undo
+    if (!cmd.getErrorMessage().empty()) return fail("povray: " + cmd.getErrorMessage());
   } else if (c == "deselect") {
     frag->m_atomHighLight.clear();
     frag->m_bondHighLight.clear();

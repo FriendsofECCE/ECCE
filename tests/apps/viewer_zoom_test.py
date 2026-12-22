@@ -28,7 +28,7 @@ def main():
     except xdisplay.DisplayUnavailable as error:
         print("SKIP  " + str(error))
         return 77
-    with tempfile.TemporaryDirectory(prefix="viewer-zoom-", dir=ROOT / "build-cmake") as temporary:
+    with tempfile.TemporaryDirectory(prefix="viewer-zoom-", dir=binary.parent) as temporary:
         work = args.output or Path(temporary)
         work.mkdir(parents=True, exist_ok=True)
         home = Path(temporary) / "home"
