@@ -1,11 +1,11 @@
-# CP2K as a code pack (#475); format as in packs/G09/pack.txt.  pack_only: its
+# CP2K as a code pack (#475); format as in packs/G09/pack.txt.  Its
 # ResourceType block is resource.xml here, not in the tree's
-# ResourceDescriptor*.xml, so a build without packs has no CP2K.  The svg icon
-# and the two help pages (linked from the help's contents) stay in the install.
+# ResourceDescriptor*.xml; an install with the pack option off gets it as
+# data/client/config/codes/CP2K.xml.  The svg icon and the two help pages
+# (linked from the help's contents) stay in the install.
 pack CP2K
 version 1.0.0
 min_ecce 9.7.0
-pack_only yes
 codes CP2K
 fragment CP2K
 cap CP2K.edml

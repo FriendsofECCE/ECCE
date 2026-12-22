@@ -252,8 +252,14 @@ else()
   # OFF install too, which would otherwise ship them unused.
   foreach(_spec ${_pack_specs})
     file(STRINGS ${_spec} _only REGEX "^pack_only[ \t]+yes")
+    get_filename_component(_folder ${_spec} DIRECTORY)
     if(_only)
       list(APPEND ECCE_PACK_LEFT_OUT ${_spec})
+    elseif(EXISTS ${_folder}/resource.xml)
+      # Its files are built in here, so its registration must be too.
+      get_filename_component(_name ${_folder} NAME)
+      install(FILES ${_folder}/resource.xml DESTINATION data/client/config/codes
+              RENAME ${_name}.xml COMPONENT client)
     endif()
   endforeach()
 endif()
@@ -7356,6 +7362,11 @@ if(PYTHON3_EXECUTABLE)
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/cp2k_pack_test.py)
     set_tests_properties(packs_cp2k PROPERTIES TIMEOUT 900 LABELS packs
                          ENVIRONMENT "ECCE_CP2K_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/CP2K-1.0.0.zip")
+    add_test(NAME packs_qe
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/qe_pack_test.py)
+    set_tests_properties(packs_qe PROPERTIES TIMEOUT 900 LABELS packs
+                         ENVIRONMENT "ECCE_QE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/QuantumESPRESSO-1.0.0.zip")
     # The packs that come with ECCE; the program gives the C++ search path.
     add_executable(packDirsTest tests/packs/pack_dirs.C)
     target_include_directories(packDirsTest PRIVATE ${XercesC_INCLUDE_DIRS})

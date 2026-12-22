@@ -78,7 +78,8 @@ def main():
     cases = json.loads(CORPUS.read_text())
     assert cases and len({c['name'] for c in cases}) == len(cases), 'empty or duplicate corpus'
     expected = {} if args.original else json.loads(args.golden.read_text())
-    script = (args.original or REPO) / 'scripts/parsers/ai.qe'
+    script = (args.original / 'scripts/parsers' if args.original else
+              Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')) / 'ai.qe'
     if args.original:
         assert script.read_bytes().startswith(b'#!/usr/bin/env perl'), 'capture requires original Perl'
     results, differences = {}, []

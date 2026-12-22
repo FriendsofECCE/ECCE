@@ -4490,10 +4490,6 @@ static string builtinCommand(const string& code)
         return "$nwchem $inFile > $outFile 2>&1\n" + one +
                "mpirun -np $totalprocs $nwchem $runDir/$inFile > "
                "$runDir/$outFile 2>&1 < /dev/null";
-    if (code == "QuantumESPRESSO")
-        return "$pw -in $inFile > $outFile 2>&1\n" + one +
-               "mpirun -np $totalprocs $pw -in $inFile > $outFile 2>&1 "
-               "< /dev/null";
     if (code == "CP2K")
         return "$cp2k -i $inFile > $outFile 2>&1\n" + one +
                "mpirun -np $totalprocs $cp2k -i $inFile > $outFile 2>&1 "
