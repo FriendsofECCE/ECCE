@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Switch every Calculation Editor code button and keep using the editor (#785)."""
 
+import glob
 import os
 import re
 import shutil
@@ -20,25 +21,43 @@ CODES = ("xTB", "CREST", "ORCA", "ECCE-QM", "Gaussian-16", "CP2K",
          "QuantumESPRESSO", "NWChem", "MOPAC", "MLP")
 
 
+def packFolders():
+    """The code packs the installation under test uses (none in a build
+    without them, which has no stand-ins either)."""
+    if not os.path.isdir(os.path.join(apps.INSTALL, "data", "client", "config",
+                                      "missing-packs")):
+        return []
+    sys.path.insert(0, os.path.join(REPO, "scripts"))
+    import ecce_codefiles
+    return ecce_codefiles.pack_roots(apps.INSTALL)
+
+
 def codeResources():
     """Include any additional registered code buttons in this installation."""
-    config = "ResourceDescriptorRxn.xml"
     data = os.path.join(apps.INSTALL, "data", "client")
+    # A pack registers its code in a fragment of its own, not in the
+    # installation's descriptor.
+    sources = [(os.path.join(data, "config", "ResourceDescriptorRxn.xml"),
+                os.path.join(data, "cap"))]
+    for pack in packFolders():
+        sources += [(fragment, os.path.join(pack, "cap"))
+                    for fragment in sorted(glob.glob(os.path.join(pack, "config", "*.xml")))]
     resources = {}
-    for resource in ET.parse(os.path.join(data, "config", config)).iter("ResourceType"):
-        if resource.findtext("FactoryCategory") != "EsCalculation":
-            continue
-        application = resource.get("applicationType")
-        # CodeFactory discovers code names from EDML filenames; reaction
-        # resources can reuse another code's descriptor without a code button.
-        if not os.path.isfile(os.path.join(data, "cap", application + ".edml")):
-            continue
-        descriptor = resource.findtext("DescriptorFile")
-        if not descriptor:
-            continue
-        cap = ET.parse(os.path.join(data, "cap", descriptor))
-        if cap.findtext(".//InputGenerator") and cap.findtext(".//Template"):
-            resources[resource.get("applicationType")] = resource.get("name")
+    for config, caps in sources:
+        for resource in ET.parse(config).iter("ResourceType"):
+            if resource.findtext("FactoryCategory") != "EsCalculation":
+                continue
+            application = resource.get("applicationType")
+            # CodeFactory discovers code names from EDML filenames; reaction
+            # resources can reuse another code's descriptor without a code button.
+            if not os.path.isfile(os.path.join(caps, application + ".edml")):
+                continue
+            descriptor = resource.findtext("DescriptorFile")
+            if not descriptor:
+                continue
+            cap = ET.parse(os.path.join(caps, descriptor))
+            if cap.findtext(".//InputGenerator") and cap.findtext(".//Template"):
+                resources[application] = resource.get("name")
     return resources
 
 
