@@ -178,8 +178,8 @@ molecule gains little.
 
 **Never mix total energies with and without density fitting** in one reaction
 energy, barrier, scan or counterpoise correction. The fitted total energy is a
-different number: the difference is up to about 0.1 millihartree per atom, and
-up to 0.4 with STO-3G. When every energy of a comparison is fitted, these
+different number: the difference was up to 0.1 millihartree per atom in the
+cases tried, 0.17 with 3-21G and 0.36 with STO-3G. When every energy of a comparison is fitted, these
 differences cancel: the reaction and barrier energies tried so far change by at
 most 0.3 kJ/mol. Compare Energies, the Reaction panel and the key data of a
 workflow treat "density fitting" as part of the method, so they warn or show no
@@ -196,12 +196,21 @@ The auxiliary basis follows from the basis set:
 | STO-3G, 3-21G, 6-31G, 6-31G\*, 6-31+G\*, 6-311G\*, cc-pVDZ, aug-cc-pVDZ | def2-universal-JKFIT | no, tried with ECCE-QM |
 
 For the last row no set made for the basis is in ECCE. The set was accepted
-because of these errors (fitted minus exact, four small reactions and a
-Diels-Alder barrier and reaction energy, Hartree-Fock, B3LYP and PBE0):
+because of these errors (fitted minus exact; four reactions of small molecules
+of C, N, O, F and H with Hartree-Fock and B3LYP, and the barrier and reaction
+energy of butadiene + ethene, also with PBE0; total energies of eight small
+molecules). For comparison, def2-SVP with the set made for it: 0.21 and 0.10.
 
 | Basis set | Largest error of a reaction or barrier, kJ/mol | Largest error of a total energy, millihartree per atom |
 |---|---|---|
-@@TABLE@@
+| STO-3G | 0.18 | 0.36 |
+| 3-21G | 0.19 | 0.17 |
+| 6-31G | 0.17 | 0.04 |
+| 6-31G\* | 0.20 | 0.08 |
+| 6-31+G\* | 0.21 | 0.07 |
+| 6-311G\* | 0.16 | 0.05 |
+| cc-pVDZ | 0.19 | 0.07 |
+| aug-cc-pVDZ | 0.14 | 0.06 |
 
 Any other basis set, and an element the auxiliary set does not have, stops the
 calculation with a message that names it; tick the box off or choose another
