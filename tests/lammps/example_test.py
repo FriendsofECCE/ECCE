@@ -2,6 +2,7 @@
 """The hydrogen example of the LAMMPS pack (#1177), without the run: the stored
 input is what its script writes, the checker accepts it, and the summary
 reads the numbers from the files (hand-written ones here)."""
+import importlib.util
 import sys
 import tempfile
 from pathlib import Path
@@ -39,6 +40,17 @@ def main():
         except SystemExit as exc:
             lost = str(exc)
         check('do not add up' in lost, 'lost atoms are noticed', lost)
+
+        path = make_example.HERE.parent / 'copper-expansion/make_example.py'
+        spec = importlib.util.spec_from_file_location('copper_example', str(path))
+        copper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(copper)
+        text = copper.makeInput(top / 'copper', 300)
+        check(text == copper.INPUT.read_text(), 'copper: the stored input is what the script writes')
+        out = verify(top, text, 500)
+        check('BAD' not in out and 'UNSURE' not in out, 'copper: the checker accepts it', out)
+        report = copper.summary([(300, (3.6, 300, 0)), (1300, (3.672, 1300, 0))])
+        check('1300 K: 20.0 x 10^-6' in report, 'copper: the expansion', report)
     return check.finish()
 
 

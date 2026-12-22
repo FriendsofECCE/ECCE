@@ -25,6 +25,14 @@ the data is what stays outside.
   copied to the host by hand, and the calculation keeps what it was run with.
   A machine-learned model of many MB does not fit this; it needs a staged file.
 
+**Metals (#1481).** `lammps_metals.py` reads the files; `tools/packs/lammps_potentials.py
+--write` makes the list and the choices of both dialogs from LAMMPS's folder, so
+do not edit those by hand. Traps: eam/alloy and eam/fs differ only in the count
+of numbers; `library_2nn.meam` gives every element atomic number 1; the first of
+two library entries counts; a deck can name several files, which the job step
+tells from element names by the dot; the dialogs do not know the structure's
+elements, so the choice is checked when the input is written.
+
 **Manifest.** Done: `potentials <file>` in `pack.txt` names that list;
 `build_pack.py` puts it into `manifest.json` as `potentials` and refuses an entry
 without file, elements, source, licence, origin or package. `ecce-pack` ignores

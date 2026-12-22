@@ -12,10 +12,11 @@ class PotentialError(Exception):
     pass
 
 
-def known():
-    """{file name: entry} of the ReaxFF files LAMMPS itself distributes."""
+def known(styles=('reaxff',)):
+    """{file name: entry} of the files of these pair styles that LAMMPS itself
+    distributes; ReaxFF's unless told otherwise."""
     with open(LIST, encoding='utf-8') as handle:
-        return {e['file']: e for e in json.load(handle) if e['pair_style'] == 'reaxff'}
+        return {e['file']: e for e in json.load(handle) if e['pair_style'] in styles}
 
 
 def read(text):

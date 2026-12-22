@@ -4,6 +4,81 @@ from templates import *
 # its label names; ai.lammps converts to the unit style chosen here.
 
 
+# Written by tools/packs/lammps_potentials.py from LAMMPS' folder of potentials.
+METALS = {
+    "EAM": [
+        "choose one",
+        "*_u3.eam: Ag Au Cu Ni Pd Pt (and their alloys, Foiles 1986)",
+        "AlCu.eam.alloy: Al Cu (Cai 1996)",
+        "AlFe_mm.eam.fs: Al Fe (Mendelev 2005)",
+        "Al_jnp.eam: Al (Jacobsen 1987)",
+        "Al_mm.eam.fs: Al (no paper named)",
+        "Al_zhou.eam.alloy: Al (Zhou 2001)",
+        "CoAl.eam.alloy: Co Al (Vailhe 1997)",
+        "CuNi.eam.alloy: Ni Cu (Onat 2014)",
+        "CuTa.eam.alloy: Cu Ta (Zhou 2004)",
+        "CuZr_mm.eam.fs: Cu Zr (no paper named)",
+        "Cu_mishin1.eam.alloy: Cu (Mishin 2001)",
+        "Cu_smf7.eam: Cu (Foiles 1985)",
+        "Cu_u6.eam: Cu (Adams 1989)",
+        "Cu_zhou.eam.alloy: Cu (Zhou 2001)",
+        "FeP_mm.eam.fs: Fe P (Ackland 2004)",
+        "Fe_mm.eam.fs: Fe (Mendelev 2003)",
+        "Mg_mm.eam.fs: Mg (Sun 2006)",
+        "NiAlH_jea.eam.alloy: Ni Al H (Moody 1995)",
+        "NiAlH_jea.eam.fs: Ni Al H (Moody 1995)",
+        "Ni_smf7.eam: Ni (Foiles 1985)",
+        "VFe_mm.eam.fs: V Fe (no paper named)",
+        "W_zhou.eam.alloy: W (Zhou 2001)",
+        "Zr_mm.eam.fs: Zr (Mendelev 2007)",
+        "my own file",
+    ],
+    "MEAM": [
+        "choose one",
+        "AlSiMgCuFe.meam: Al Si Mg Cu Fe (Jelinek 2012)",
+        "Bi.meam: Bi (Zhou 2021)",
+        "Cu.meam: Cu (no paper named)",
+        "MoCoNiVFeAlCr_2nn.meam: Mo Co Ni V Fe Al Cr (Wang 2023)",
+        "Ni.meam: Ni (no paper named)",
+        "SiC.meam: Si C (no paper named)",
+        "WL.meam: W (Lee 2001)",
+        "library.meam: Sn Cu Ag Au Ni Pd Pt Al Pb Rh Ir Li Na K V Nb Ta Cr Mo W Fe Si Mg C Bi (one element at a time, Baskes 1992)",
+        "my own file",
+    ],
+    "Tersoff": [
+        "choose one",
+        "BNC.tersoff: N B C (Kinaci 2012)",
+        "GaN.tersoff: Ga N (Nord 2003)",
+        "Ge.tersoff: Ge (Mahdizadeh 2017)",
+        "Si.tersoff: Si (Tersoff 1988)",
+        "Si.tersoff.mod: Si (Kumagai 2007)",
+        "Si.tersoff.modc: Si (no paper named)",
+        "SiC.tersoff: C Si (Tersoff 1989)",
+        "SiC.tersoff.zbl: Si C (Devanathan 1998)",
+        "SiC_1989.tersoff: C Si (Tersoff 1989)",
+        "SiC_1990.tersoff: C Si (Tersoff 1990)",
+        "SiC_1994.tersoff: C Si (Tersoff 1994)",
+        "SiC_Erhart-Albe.tersoff: C Si (Erhart 2005)",
+        "SiO.tersoff: Si O (Mumetoh 2007)",
+        "my own file",
+    ],
+    "StillingerWeber": [
+        "choose one",
+        "CdTe.sw: Cd Te (Wang 1989)",
+        "CdTeZnSeHgS0.sw: Cd Te Zn Se Hg S (Zhou 2013)",
+        "GaN.sw: Ga N (Bere 2006)",
+        "Si.sw: Si (Stillinger 1985)",
+        "my own file",
+    ],
+}
+TITLES = {
+    "EAM": "Embedded Atom Potential (EAM)",
+    "MEAM": "Modified Embedded Atom Potential (MEAM)",
+    "Tersoff": "Tersoff Potential",
+    "StillingerWeber": "Stillinger-Weber Potential",
+}
+
+
 class LammpsTheoryFrame(EcceFrame):
     def __init__(self, parent, title, app, helpURL=""):
         EcceFrame.__init__(self, parent, title)
@@ -148,6 +223,39 @@ class LammpsTheoryPanel(EccePanel):
             self.AddButtons()
             return
 
+        if EcceGlobals.Theory in METALS:
+            metalSizer = EcceBoxSizer(self, label=TITLES[EcceGlobals.Theory], cols=1)
+            self.potential = EcceComboBox(self,
+                                          choices=METALS[EcceGlobals.Theory],
+                                          name="ES.Theory.LAMMPS.Potential",
+                                          default=0,
+                                          label="Potential:",
+                                          export=1)
+            metalSizer.AddWidget(self.potential)
+            meam = EcceGlobals.Theory == "MEAM"
+            self.potentialFile = EcceTextInput(self,
+                                               size=(260, -1),
+                                               name="ES.Theory.LAMMPS.PotentialFile",
+                                               default="",
+                                               label="My own library file:" if meam else "My own file:",
+                                               export=1)
+            metalSizer.AddWidget(self.potentialFile)
+            if meam:
+                self.meamFile = EcceTextInput(self,
+                                              size=(260, -1),
+                                              name="ES.Theory.LAMMPS.MeamParameterFile",
+                                              default="",
+                                              label="Its parameter file:",
+                                              export=1)
+                metalSizer.AddWidget(self.meamFile)
+            metalSizer.AddWidget(wx.StaticText(self,
+                label="The potential must have every element of the structure; without a choice the"))
+            metalSizer.AddWidget(wx.StaticText(self,
+                label="input tells which ones do. Use it only for the phases its paper tested."))
+            self.panelSizer.Add(metalSizer)
+            self.AddButtons()
+            return
+
         cutSizer = EcceBoxSizer(self, label="Range", cols=1)
         self.cutoff = EcceFloatInput(self,
                                      unit="A",
@@ -189,8 +297,11 @@ class LammpsTheoryPanel(EccePanel):
         self.AddButtons()
 
     def CheckDependency(self):
-        if EcceGlobals.Theory == "ReaxFF":
-            self.potentialFile.Enable(self.potential.GetValue() == "my own file")
+        if EcceGlobals.Theory == "ReaxFF" or EcceGlobals.Theory in METALS:
+            own = self.potential.GetValue() == "my own file"
+            self.potentialFile.Enable(own)
+            if EcceGlobals.Theory == "MEAM":
+                self.meamFile.Enable(own)
 
 
 frame = LammpsTheoryFrame(None,

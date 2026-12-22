@@ -35,6 +35,22 @@
     <runtype>Molecular Dynamics</runtype>
     <runtype>Geometry</runtype>
   </Theory>
+  <Theory category="FF" name="EAM" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="MEAM" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="Tersoff" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="StillingerWeber" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
   <Theory category="FF" name="KremerGrest" needsBasis="false">
     <runtype>Molecular Dynamics</runtype>
   </Theory>
@@ -58,10 +74,13 @@
     <item key="ES.Theory.LAMMPS.MinffAngle" label="O-M-O (kJ/mol/rad²)"></item>
   </TheorySummary>
   <TheorySummary>
-    <item key="ES.Theory.LAMMPS.Potential" label="Reactive Force Field"></item>
+    <item key="ES.Theory.LAMMPS.Potential" label="Potential"></item>
   </TheorySummary>
   <TheorySummary>
-    <item key="ES.Theory.LAMMPS.PotentialFile" label="Force Field File"></item>
+    <item key="ES.Theory.LAMMPS.PotentialFile" label="Potential File"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.MeamParameterFile" label="MEAM Parameter File"></item>
   </TheorySummary>
   <TheorySummary>
     <item key="ES.Theory.LAMMPS.Chains" label="Chains"></item>

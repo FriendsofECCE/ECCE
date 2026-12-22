@@ -7279,6 +7279,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/reaxff_test.py)
     set_tests_properties(lammps_reaxff PROPERTIES TIMEOUT 600)
+    add_test(NAME lammps_metals
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/metals_test.py)
+    set_tests_properties(lammps_metals PROPERTIES TIMEOUT 600)
     add_test(NAME lammps_beads
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/beads_test.py)
