@@ -2388,8 +2388,13 @@ Others: `ES.Theory.ECCEMD.WaterModel` (`SPC/E (rigid)`, `TIP3P (rigid)`,
 `ES.Runtype.ECCEMD.Ensemble` (`NVE`, `NVT`, `NPT`), `Temperature` (K), `Pressure`
 (bar), `TimeStep` (fs), `Steps`, `ThermoEvery`, `FrameEvery`, `Seed`, and for
 Geometry `ForceTolerance` (kJ/mol/nm) and `MaxSteps`. A molecule without
-parameters is an error that names it, never a guess. Tests: `eccemd_input`,
-`eccemd_code`.
+parameters is an error that names it, never a guess. Class examples (#1183; argon
+as gas, liquid and solid, water, speeds of four noble gases) with input, purpose
+text and results are in the source tree, `src/md/examples`, not in the example
+sets; `make_examples.py OUTDIR --program ecce-md --mdanalysis mdanalysis` runs and
+checks them. For a gas choose `FrameEvery` so that no atom crosses half the box
+between frames, or the displacement is silently too small. Tests: `eccemd_input`,
+`eccemd_examples`, `eccemd_code`.
 
 ## Commands
 
