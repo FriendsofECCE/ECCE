@@ -43,34 +43,20 @@
 //
 //  Resolved against $ECCE_HOME/bin instead, by the same shared
 //  Ecce::ecceBinCommand() every other caller of these helpers uses.
-static bool useCppSymmetry()
+// ECCE_CXX_SYMMETRY=1 takes every C++ port, =0 every Fortran program. Unset,
+// all but getfrag_cpp, which can choose other atoms than the Fortran near the
+// threshold (#1458).
+string SymmetryOps::helperCommand(const string& name, bool cppByDefault)
 {
    const char* value = getenv("ECCE_CXX_SYMMETRY");
-   return value && strcmp(value, "1") == 0;
+   const bool cpp = (value && *value) ? strcmp(value, "1") == 0 : cppByDefault;
+   return Ecce::ecceBinCommand(cpp ? name + "_cpp" : name);
 }
-static string cleanCommand()
-{
-   // Use the same opt-in switch for both C++ symmetry stages so a test run
-   // exercises one consistent implementation from point-group detection
-   // through coordinate projection.
-   return Ecce::ecceBinCommand(useCppSymmetry() ? "cleansym_cpp" : "cleansym");
-}
-static string cleanCmd        = cleanCommand();
-static string autosymCommand()
-{
-   // Keep the Fortran implementation as the default.  Setting this before
-   // launching ECCE lets testers exercise the C++ migration without changing
-   // the rest of the symmetry workflow or replacing the reference binary.
-   return Ecce::ecceBinCommand(useCppSymmetry() ? "autosym_cpp" : "autosym");
-}
-static string autosymCmd      = autosymCommand();
-static string symmetryHelper(const char* fortran, const char* cpp)
-{
-   return Ecce::ecceBinCommand(useCppSymmetry() ? cpp : fortran);
-}
-static string getIFrag        = symmetryHelper("getfrag", "getfrag_cpp");
-static string genFrag         = symmetryHelper("genmol", "genmol_cpp");
-static string genLatticeFrag  = symmetryHelper("genmollat", "genmollat_cpp");
+static string cleanCmd        = SymmetryOps::helperCommand("cleansym", true);
+static string autosymCmd      = SymmetryOps::helperCommand("autosym", true);
+static string getIFrag        = SymmetryOps::helperCommand("getfrag", false);
+static string genFrag         = SymmetryOps::helperCommand("genmol", true);
+static string genLatticeFrag  = SymmetryOps::helperCommand("genmollat", true);
 
 
 // Every non-zero status is a failure: a status that falls through

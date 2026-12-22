@@ -1,5 +1,6 @@
 #include "symmetry_cpp.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
@@ -20,12 +21,11 @@ int main() {
   for (auto& atom : atoms)
     if (!(std::cin >> atom[0] >> atom[1] >> atom[2])) return 1;
 
-  std::vector<ecce_symmetry::Matrix> generators;
-  if (!ecce_symmetry::generatorSetFor(group, generators))
+  const auto& names = ecce_symmetry::molecularGroups();
+  std::vector<ecce_symmetry::Matrix> operations;
+  if (std::find(names.begin(), names.end(), group) == names.end() ||
+      !ecce_symmetry::molecularGroupOperations(group, operations))
     return ecce_symmetry::errorExit("cleansym: unsupported point group " + group, 3);
-  const auto operations = ecce_symmetry::generateOperations(generators);
-  if (operations.empty() && group != "C1")
-    return ecce_symmetry::errorExit("cleansym: could not generate point group " + group, 1);
   const auto cleaned = ecce_symmetry::projectToSymmetry(atoms, operations);
 
   std::cout << std::setw(8) << atomCount << '\n' << std::scientific

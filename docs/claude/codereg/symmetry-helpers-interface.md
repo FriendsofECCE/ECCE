@@ -3,7 +3,7 @@ type: map
 title: "The Fortran symmetry helpers: how ECCE calls them, and which parts of their output are contract (#422)"
 area: codereg
 paths: ["src/apps/symmetry/", "src/tdat/chemistry/SymmetryOps.C", "src/tdat/chemistry/Fragment.C", "src/tdat/chemistry/MoFragments.C", "tests/symmetry/reference/"]
-issues: [422]
+issues: [422, 1458]
 ---
 **Any port of `autosym`, `cleansym`, `symops`, `genmol`, `getfrag`,
 `genmollat` must keep this interface; `tests/symmetry/reference/run_tests.py
@@ -12,6 +12,37 @@ issues: [422]
 `generate_goldens.py --check-determinism` shows the Fortran is deterministic).
 It lives in `reference/` because `tests/symmetry/run_tests.py` is the MO-diagram
 suite. All programs are separate processes resolved by `Ecce::ecceBinCommand`.
+
+## Which implementation runs (#1458)
+Unset, `ECCE_CXX_SYMMETRY` gives the C++ (`*_cpp`) for all but getfrag; `0` is
+all Fortran, `1` all C++. The switch is `SymmetryOps::helperCommand`, also used
+by `Fragment.C` for genmol; getfrag there and symops in `MoFragments.C` always
+run the Fortran. **getfrag_cpp** is not the default because it can keep other
+atoms near the tolerance (seen in D8h).
+
+**autosym's frame** (rules at the top of `autosym.cpp`) follows the input: the
+first atom off the unique axis, the first pair of like atoms that gives cubic
+axes. With equal moments the axes come from the Fortran's own diagonalisation,
+so a library routine gives another, equivalent frame, and for a molecule lying
+exactly on the axes the choice can hang on the last bit: with fused
+multiply-add 12 of the 234 reference cases came back in another frame. Both
+versions are therefore built with `-ffp-contract=off`; keep it.
+Two faults of the Fortran:
+- three equal moments and no axes found: it answers C1 and returns two atoms
+  moved outwards by 1 %. The C++ returns the molecule unchanged, the one
+  deliberate difference.
+- a cubic molecule can get wrong twofold axes (often as T or TH), because the
+  first two that pass are taken and elements are ignored; Clean then moves
+  atoms by up to 1 A. The C++ does the same.
+
+**The order of the operations is the order of the generated atoms**, so
+`gensym.cpp` walks generator by generator as `gensym.f`, from the full
+generator recipes; a plain closure of the group gives the same set and other
+files. `genmol` also counts an input atom as an image of an earlier one by the
+SUM of the three differences (3 x threshold), but compares images per axis.
+`reference/compare_random.py` compares genmol and symops in order on random
+fragments (ctest `symmetry_random_cxx`); the corpus alone had no atoms in
+general positions before `genmol/general.*`.
 
 ## Calls (stdin and stdout; no file arguments)
 All but `symops` read `N`, the threshold (C `%G`), then atoms, from stdin and

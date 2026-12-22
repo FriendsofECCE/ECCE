@@ -1069,17 +1069,21 @@ endfunction()
 set(_sym_dir ${CMAKE_SOURCE_DIR}/src/apps/symmetry)
 ecce_fortran_app(autosym
   SOURCES ${_sym_dir}/autosym.f ${_sym_dir}/geom_hnd.f ${_sym_dir}/deter3.f ${_sym_dir}/errquit.f)
-# C++ migration target for the automatic molecular point-group detector.
-# Keep it beside the established Fortran executable so tests can select the
-# new implementation without replacing the reference binary.
+# The C++ port, the default since #1458; the Fortran is the reference. Which of
+# several equivalent frames they choose can hang on the last bit, so neither
+# may fuse multiply and add (arm64 compilers do by default).
 add_executable(autosym_cpp ${_sym_dir}/autosym.cpp)
+target_compile_options(autosym PRIVATE -ffp-contract=off)
+if(NOT MSVC)
+  target_compile_options(autosym_cpp PRIVATE -ffp-contract=off)
+endif()
 ecce_fortran_app(getfrag
   SOURCES ${_sym_dir}/getfrag.f ${_sym_dir}/findfrag.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
           ${_sym_dir}/deter3.f ${_sym_dir}/dctr.f ${_sym_dir}/gensym.f ${_sym_dir}/errquit.f)
 # The migrated point-group helpers share the molecular tables and group
-# closure code with cleansym_cpp. Keep the Fortran binaries installed as the
-# default/reference implementation.
-set(_sym_cpp_common ${_sym_dir}/spnames.cpp ${_sym_dir}/spgen.cpp
+# closure code with cleansym_cpp. The Fortran binaries stay installed:
+# SymmetryOps.C says which of the two runs by default (#1458).
+set(_sym_cpp_common ${_sym_dir}/spnames.cpp
   ${_sym_dir}/spgen_periodic.cpp ${_sym_dir}/gensym.cpp
   ${_sym_dir}/deter3.cpp ${_sym_dir}/errquit.cpp
   ${_sym_dir}/symmetry_fragments.cpp)
@@ -1103,11 +1107,10 @@ ecce_fortran_app(cleansym
   SOURCES ${_sym_dir}/cleansym.f ${_sym_dir}/sym_avg.f ${_sym_dir}/spnames.f90 ${_sym_dir}/spgen.f90
           ${_sym_dir}/deter3.f ${_sym_dir}/dctr.f ${_sym_dir}/gensym.f ${_sym_dir}/errquit.f)
 # C++ port of the complete cleansym molecular operation/projection path.
-# Keep the Fortran executable installed beside it as the default/reference;
-# SymmetryOps selects cleansym_cpp only when ECCE_CXX_SYMMETRY=1.
+# The default since #1458; ECCE_CXX_SYMMETRY=0 selects the Fortran one.
 add_executable(cleansym_cpp
   ${_sym_dir}/cleansym.cpp ${_sym_dir}/sym_avg.cpp ${_sym_dir}/spnames.cpp
-  ${_sym_dir}/spgen.cpp ${_sym_dir}/gensym.cpp ${_sym_dir}/deter3.cpp
+  ${_sym_dir}/spgen_periodic.cpp ${_sym_dir}/gensym.cpp ${_sym_dir}/deter3.cpp
   ${_sym_dir}/errquit.cpp)
 
 # ------------------------------------------------------------------------
@@ -2836,6 +2839,17 @@ add_test(NAME opt_hessian_decks
 add_test(NAME symmetry_reference
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/run_tests.py
           --impl ${CMAKE_BINARY_DIR} --quiet)
+# The C++ ports against the same goldens (#1458).
+add_test(NAME symmetry_reference_cxx
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/run_tests.py
+          --impl ${CMAKE_BINARY_DIR} --quiet)
+set_tests_properties(symmetry_reference_cxx PROPERTIES
+  ENVIRONMENT "ECCE_CXX_SYMMETRY=1")
+# Both versions on random fragments and molecules in every group: genmol,
+# symops, autosym, and Find, Clean and Generate one after the other.
+add_test(NAME symmetry_random_cxx
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/compare_random.py
+          --fortran ${CMAKE_BINARY_DIR} --cpp ${CMAKE_BINARY_DIR} --cases 20)
 add_test(NAME symmetry_reference_determinism
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/symmetry/reference/generate_goldens.py
           --impl ${CMAKE_BINARY_DIR} --check-determinism)
@@ -2887,7 +2901,7 @@ target_link_libraries(counterpoise_test PRIVATE eccetdat ecceutil)
 add_test(NAME counterpoise COMMAND counterpoise_test)
 add_executable(mvm_precision_test tests/tdat/mvm_precision_test.C)
 target_link_libraries(mvm_precision_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat ecceutil ${XercesC_LIBRARIES})
-add_dependencies(mvm_precision_test cleansym genmol genmollat)
+add_dependencies(mvm_precision_test cleansym genmol genmollat cleansym_cpp genmol_cpp genmollat_cpp)
 add_test(NAME mvm_precision COMMAND mvm_precision_test)
 # SymmetryOps finds its helpers as $ECCE_HOME/bin/<name> (resolved at static
 # initialisation), so the test gets an ECCE_HOME of its own: bin/ links to
@@ -2900,12 +2914,16 @@ else()
   set(_mvmp_home ${CMAKE_BINARY_DIR}/mvmprecision-ecce)
   file(MAKE_DIRECTORY ${_mvmp_home}/bin)
   file(CREATE_LINK ${CMAKE_SOURCE_DIR}/data ${_mvmp_home}/data SYMBOLIC)
-  foreach(_h cleansym genmol genmollat)
+  foreach(_h cleansym genmol genmollat cleansym_cpp genmol_cpp genmollat_cpp)
     file(CREATE_LINK ${CMAKE_BINARY_DIR}/${_h} ${_mvmp_home}/bin/${_h} SYMBOLIC)
   endforeach()
 endif()
 set_tests_properties(mvm_precision PROPERTIES
   ENVIRONMENT "ECCE_HOME=${_mvmp_home};ECCE_REALUSER=mvmprecision;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/mvmprecision-home")
+# The same through the Fortran helpers, still selectable (#1458).
+add_test(NAME mvm_precision_fortran COMMAND mvm_precision_test)
+set_tests_properties(mvm_precision_fortran PROPERTIES
+  ENVIRONMENT "ECCE_CXX_SYMMETRY=0;ECCE_HOME=${_mvmp_home};ECCE_REALUSER=mvmprecision;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/mvmprecision-fortran-home")
 add_test(NAME counterpoise_orca
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/tdat/counterpoise_orca_test.py
           $<TARGET_FILE:counterpoise_test>)
