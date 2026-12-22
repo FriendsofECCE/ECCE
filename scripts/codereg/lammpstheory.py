@@ -77,6 +77,40 @@ class LammpsTheoryPanel(EccePanel):
                 label="Atom types and charges are assigned from the structure. No water yet."))
             self.panelSizer.Add(minSizer)
 
+        if EcceGlobals.Theory == "KremerGrest":
+            meltSizer = EcceBoxSizer(self, label="Bead-Spring Melt (Kremer-Grest)", cols=1)
+            self.chains = EcceSpinCtrl(self,
+                                       hardRange="[1..)",
+                                       softRange="[10..5000]",
+                                       name="ES.Theory.LAMMPS.Chains",
+                                       default=50,
+                                       label="Chains:",
+                                       export=1)
+            meltSizer.AddWidget(self.chains)
+            self.length = EcceSpinCtrl(self,
+                                       hardRange="[2..)",
+                                       softRange="[5..1000]",
+                                       name="ES.Theory.LAMMPS.ChainLength",
+                                       default=20,
+                                       label="Beads per chain:",
+                                       export=1)
+            meltSizer.AddWidget(self.length)
+            self.density = EcceFloatInput(self,
+                                          name="ES.Theory.LAMMPS.BeadDensity",
+                                          default=0.85,
+                                          hardRange="(0..)",
+                                          softRange="[0.3..1]",
+                                          label="Bead density (reduced):",
+                                          export=1)
+            meltSizer.AddWidget(self.density)
+            meltSizer.AddWidget(wx.StaticText(self,
+                label="The beads are made from these numbers; the structure in the Builder is not used."))
+            meltSizer.AddWidget(wx.StaticText(self,
+                label="Reduced Lennard-Jones units: no kcal/mol, Angstrom or K."))
+            self.panelSizer.Add(meltSizer)
+            self.AddButtons()
+            return
+
         cutSizer = EcceBoxSizer(self, label="Range", cols=1)
         self.cutoff = EcceFloatInput(self,
                                      unit="A",

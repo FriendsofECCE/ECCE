@@ -2175,10 +2175,18 @@ per step under the keys a GROMACS run has (kJ/mol, K, bar, nm^3, kg/m^3, ps),
 the trajectory as `GEOMTRACE` and `LATTICEVEC` (at most 101 frames; all of them
 stay in `lammps.lammpstrj` in the run directory) and `results.h5`.
 
+`FF/KremerGrest` is a bead-spring polymer melt in reduced Lennard-Jones units:
+`ES.Theory.LAMMPS.Chains`, `ChainLength`, `BeadDensity`, and
+`ES.Runtype.LAMMPS.ReducedTemperature`, `ReducedTimeStep`, `ReducedDamp`. The
+calculation's structure is not used. Results are `LJTEVEC`, `LJPEVEC`,
+`LJTEMPVEC`, `LJPRESSVEC` and `LJDENSVEC`, without a unit; never quote them in
+kJ/mol, K or bar. The beads are not drawn yet (#1202): the calculation has no
+`GEOMTRACE`, only the dump in the run directory.
+
 The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
 end of the contents, while the pack is installed).
 
-Tests: `lammps_input`, `lammps_results`, `lammps_data` and `lammps_runs` (need `lmp`; `gmx` for the
+Tests: `lammps_input`, `lammps_results`, `lammps_beads`, `lammps_data` and `lammps_runs` (need `lmp`; `gmx` for the
 comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
 

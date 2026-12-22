@@ -21,8 +21,8 @@ Lines=1
 
 # One row of the thermo table ai.lammps asks for: step, time, temperature,
 # potential, kinetic and total energy, pressure, volume, density and the six
-# numbers of the box.  A run prints fifteen numbers on a line nowhere else.
-[TE][TEVEC][MDPEVEC][MDKEVEC][TEMPVEC][PRESSURE][PRESSVEC][MDVOLVEC][MDDENSVEC][TIMEVEC]
+# numbers of the box.  A melt in reduced units goes to the LJ... keys.  A run prints fifteen numbers on a line nowhere else.
+[TE][TEVEC][MDPEVEC][MDKEVEC][TEMPVEC][PRESSURE][PRESSVEC][MDVOLVEC][MDDENSVEC][TIMEVEC][LJTEVEC][LJPEVEC][LJTEMPVEC][LJPRESSVEC][LJDENSVEC]
 Script=lammps.thermo
 Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
 Frequency=all
@@ -68,8 +68,9 @@ Remember=stage
 Value=md
 [END]
 
+# The box labels a temperature in K, so a run in reduced units plots none.
 [PROGRESS]
-Begin=^run\s+\d+
+Begin=^units\s+(?:real|metal)\s*$
 Remember=heat
 Value=gmx-temp
 [END]
@@ -83,6 +84,12 @@ Remember=nsteps
 Begin=^minimize\s
 Remember=stage
 Value=cg
+[END]
+
+[PROGRESS]
+Begin=^minimize\s
+Remember=heat
+Value=-
 [END]
 
 [PROGRESS]

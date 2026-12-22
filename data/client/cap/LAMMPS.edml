@@ -30,6 +30,9 @@
     <runtype>Molecular Dynamics</runtype>
     <runtype>Geometry</runtype>
   </Theory>
+  <Theory category="FF" name="KremerGrest" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+  </Theory>
 
   <TheorySummary>
     <item key="ES.Theory.LAMMPS.Units" label="LAMMPS Units"></item>
@@ -49,6 +52,18 @@
   <TheorySummary>
     <item key="ES.Theory.LAMMPS.MinffAngle" label="O-M-O (kJ/mol/rad²)"></item>
   </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.Chains" label="Chains"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.ChainLength" label="Beads per Chain"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.BeadDensity" label="Bead Density (reduced)"></item>
+  </TheorySummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.ReducedTemperature" label="Temperature (reduced)"></item>
+  </RuntypeSummary>
   <RuntypeSummary>
     <item key="ES.Runtype.LAMMPS.Ensemble" label="Ensemble"></item>
   </RuntypeSummary>

@@ -51,6 +51,8 @@ def main():
             bounds = [[float(x) for x in next(lines).split()] for _ in range(3)]
         elif line.startswith('ITEM: ATOMS'):
             names = line.split()[2:]
+            if 'element' not in names:
+                return                      # beads: ECCE has no such atoms (#1202)
             rows = [row.split() for row in (next(lines, '') for _ in range(count))]
             if any(len(row) != len(names) for row in rows):
                 return                      # a frame cut short, by a killed job

@@ -16,7 +16,14 @@ float name=ES.Runtype.LAMMPS.EnergyTolerance label="Energy tolerance (relative):
 float name=ES.Runtype.LAMMPS.ForceTolerance label="Force tolerance:" unit=kcal/mol/A default=0.0001 exp=1 hard="[0..)" export=1
 int name=ES.Runtype.LAMMPS.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1
 
-box label="Molecular Dynamics" when="runtype in @MD"
+box label="Molecular Dynamics (reduced units)" when="theory==KremerGrest"
+float name=ES.Runtype.LAMMPS.ReducedTemperature label="Temperature (epsilon/k):" default=1.0 hard="(0..)" soft="[0.1..5]" export=1
+float name=ES.Runtype.LAMMPS.ReducedTimeStep label="Time step (tau):" default=0.01 hard="(0..)" soft="[0.001..0.015]" export=1
+int name=ES.Runtype.LAMMPS.Steps label="Steps:" default=10000 hard="[1..)" soft="[100..10000000]" export=1
+float name=ES.Runtype.LAMMPS.ReducedDamp label="Langevin thermostat time (tau):" default=2.0 hard="(0..)" soft="[0.5..100]" export=1
+int name=ES.Runtype.LAMMPS.Seed label="Random seed:" default=12345 hard="[1..)" soft="[1..1000000]" export=1
+
+box label="Molecular Dynamics" when="runtype in @MD && theory!=KremerGrest"
 combo name=ES.Runtype.LAMMPS.Ensemble label="Ensemble:" choices="NVE|NVT|NPT" default=NVT export=1
 float name=ES.Runtype.LAMMPS.Temperature label="Temperature (NVE: at the start):" unit=K default=300.0 hard="[0..)" soft="[1..3000]" export=1
 float name=ES.Runtype.LAMMPS.TimeStep label="Time step:" unit=fs default=1.0 hard="(0..)" soft="[0.1..5]" export=1

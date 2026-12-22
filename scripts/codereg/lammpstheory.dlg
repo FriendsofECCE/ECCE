@@ -19,11 +19,18 @@ box label="MINFF" when="theory==MINFF"
 combo name=ES.Theory.LAMMPS.MinffAngle label="O-M-O angle constant (kJ/mol/rad^2):" choices="0|250|500|1500" default=500 export=1
 note label="Atom types and charges are assigned from the structure. No water yet."
 
-box label="Range"
+box label="Bead-Spring Melt (Kremer-Grest)" when="theory==KremerGrest"
+int name=ES.Theory.LAMMPS.Chains label="Chains:" default=50 hard="[1..)" soft="[10..5000]" export=1
+int name=ES.Theory.LAMMPS.ChainLength label="Beads per chain:" default=20 hard="[2..)" soft="[5..1000]" export=1
+float name=ES.Theory.LAMMPS.BeadDensity label="Bead density (reduced):" default=0.85 hard="(0..)" soft="[0.3..1]" export=1
+note label="The beads are made from these numbers; the structure in the Builder is not used."
+note label="Reduced Lennard-Jones units: no kcal/mol, Angstrom or K."
+
+box label="Range" when="theory!=KremerGrest"
 float name=ES.Theory.LAMMPS.Cutoff label="Cutoff:" unit=A default=10.0 hard="(0..)" soft="[6..20]" export=1
 check name=ES.Theory.LAMMPS.TailCorrection label=" Lennard-Jones correction beyond the cutoff (periodic cell)" default=1 export=1
 float name=ES.Theory.LAMMPS.KspaceAccuracy label="Accuracy of long-range electrostatics (periodic cell):" default=1e-05 exp=1 hard="(0..)" export=1
 
-box label="LAMMPS Input"
+box label="LAMMPS Input" when="theory!=KremerGrest"
 combo name=ES.Theory.LAMMPS.Units label="Unit style:" choices="real|metal" default=real export=1
 note label="real: kcal/mol, fs, atm; metal: eV, ps, bar. The values above are converted."

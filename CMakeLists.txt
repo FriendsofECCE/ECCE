@@ -6919,6 +6919,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/results_test.py)
     set_tests_properties(lammps_results PROPERTIES TIMEOUT 300)
+    add_test(NAME lammps_beads
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/beads_test.py)
+    set_tests_properties(lammps_beads PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
     set_tests_properties(lammps_runs lammps_data PROPERTIES TIMEOUT 900 PROCESSORS 2 SKIP_RETURN_CODE 77)
   endif()
 

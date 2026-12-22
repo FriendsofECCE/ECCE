@@ -69,7 +69,51 @@ class LammpsRunTypePanel(EccePanel):
             minSizer.AddWidget(self.maxSteps)
             self.panelSizer.Add(minSizer)
 
-        if EcceGlobals.RunType == "Molecular Dynamics":
+        if EcceGlobals.Theory == "KremerGrest":
+            beadSizer = EcceBoxSizer(self, label="Molecular Dynamics (reduced units)", cols=1)
+            self.temperature = EcceFloatInput(self,
+                                              name="ES.Runtype.LAMMPS.ReducedTemperature",
+                                              default=1.0,
+                                              hardRange="(0..)",
+                                              softRange="[0.1..5]",
+                                              label="Temperature (epsilon/k):",
+                                              export=1)
+            beadSizer.AddWidget(self.temperature)
+            self.timeStep = EcceFloatInput(self,
+                                           name="ES.Runtype.LAMMPS.ReducedTimeStep",
+                                           default=0.01,
+                                           hardRange="(0..)",
+                                           softRange="[0.001..0.015]",
+                                           label="Time step (tau):",
+                                           export=1)
+            beadSizer.AddWidget(self.timeStep)
+            self.steps = EcceSpinCtrl(self,
+                                      name="ES.Runtype.LAMMPS.Steps",
+                                      default=10000,
+                                      hardRange="[1..)",
+                                      softRange="[100..10000000]",
+                                      label="Steps:",
+                                      export=1)
+            beadSizer.AddWidget(self.steps)
+            self.tempDamp = EcceFloatInput(self,
+                                           name="ES.Runtype.LAMMPS.ReducedDamp",
+                                           default=2.0,
+                                           hardRange="(0..)",
+                                           softRange="[0.5..100]",
+                                           label="Langevin thermostat time (tau):",
+                                           export=1)
+            beadSizer.AddWidget(self.tempDamp)
+            self.seed = EcceSpinCtrl(self,
+                                     name="ES.Runtype.LAMMPS.Seed",
+                                     default=12345,
+                                     hardRange="[1..)",
+                                     softRange="[1..1000000]",
+                                     label="Random seed:",
+                                     export=1)
+            beadSizer.AddWidget(self.seed)
+            self.panelSizer.Add(beadSizer)
+
+        elif EcceGlobals.RunType == "Molecular Dynamics":
             mdSizer = EcceBoxSizer(self, label="Molecular Dynamics", cols=1)
             self.ensemble = EcceComboBox(self,
                                          choices=["NVE", "NVT", "NPT"],
@@ -168,6 +212,8 @@ class LammpsRunTypePanel(EccePanel):
         self.AddButtons()
 
     def CheckDependency(self):
+        if EcceGlobals.Theory == "KremerGrest":
+            return
         if EcceGlobals.RunType == "Geometry":
             relax = self.relaxCell.GetValue()
             self.minPressure.Enable(relax)

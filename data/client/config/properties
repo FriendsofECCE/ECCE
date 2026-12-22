@@ -171,6 +171,11 @@ Energy		MD Potential Energy Vector			MDPEVEC	Energy	PropTSVector<Geometry Step>
 Energy		MD Kinetic Energy Vector			MDKEVEC	Energy	PropTSVector<Geometry Step>
 Process		MD Volume Vector			MDVOLVEC	NA	PropTSVector<Geometry Step>
 Process		MD Density Vector			MDDENSVEC	NA	PropTSVector<Geometry Step>
+Process		Total Energy per Bead (reduced LJ units)	LJTEVEC	NA	PropTSVector<Geometry Step>
+Process		Potential Energy per Bead (reduced LJ units)	LJPEVEC	NA	PropTSVector<Geometry Step>
+Process		Temperature (reduced LJ units)	LJTEMPVEC	NA	PropTSVector<Geometry Step>
+Process		Pressure (reduced LJ units)	LJPRESSVEC	NA	PropTSVector<Geometry Step>
+Process		Bead Density (reduced LJ units)	LJDENSVEC	NA	PropTSVector<Geometry Step>
 MDSummary		MD Average Potential Energy			MDPEAVG	Energy	PropValue
 MDSummary		MD Average Kinetic Energy			MDKEAVG	Energy	PropValue
 MDSummary		MD Average Total Energy			MDTEAVG	Energy	PropValue

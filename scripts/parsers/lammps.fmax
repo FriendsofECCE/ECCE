@@ -7,5 +7,6 @@ import sys
 from lammps_units import emit, style
 
 found = re.search(r'initial, final = \S+ (\S+)', sys.stdin.read())
-if found:
-    emit('FMAX', float(found.group(1)) * style(sys.argv[1] if len(sys.argv) > 1 else '.')['energy'] * 10)
+unit = style(sys.argv[1] if len(sys.argv) > 1 else '.') if found else None
+if unit:
+    emit('FMAX', float(found.group(1)) * unit['energy'] * 10)

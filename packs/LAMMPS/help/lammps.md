@@ -37,6 +37,9 @@ which the Debian program has.
 ClayFF and MINFF need a periodic cell. If the structure has an atom the force
 field does not know, ECCE says which type is missing and writes no input.
 
+- **KremerGrest**: a melt of coarse-grained polymer chains; see
+  [below](#a-bead-spring-polymer-melt).
+
 All values in the dialogs are in the units their labels give. **Unit style** only
 chooses the units of the LAMMPS input: *real* (kcal/mol, fs, atm) or *metal*
 (eV, ps, bar). ECCE converts, and the first lines of the input name the units.
@@ -55,6 +58,26 @@ chooses the units of the LAMMPS input: *real* (kcal/mol, fs, atm) or *metal*
 A time step of 0.5 fs suits structures with O-H bonds, 1 to 5 fs heavier atoms.
 
 **Geometry** is a minimisation, with the cell fixed or relaxed.
+
+## A bead-spring polymer melt
+
+The Kremer-Grest model shows how long chains move around each other without any
+chemistry: each bead stands for a piece of the chain, beads repel each other, and
+springs that cannot break or cross hold neighbours together. Choose theory
+**KremerGrest** and give the number of chains, the beads per chain and the
+density (0.85 is the usual melt). ECCE makes the chains itself; the structure in
+the Builder is not used, but a calculation needs one, so draw a single atom.
+
+The model has **reduced units**: energies in ε, lengths in σ, the bead mass as 1
+and time in τ. They are not kcal/mol, Å or fs, and the results are marked
+*reduced LJ units*. The energies are per bead. The run is dynamics with a
+Langevin thermostat, after a short push that removes the overlaps of the
+starting chains.
+
+**Geometry Step Plots** shows the temperature, pressure, energies and density.
+**The beads are not drawn yet.** ECCE draws elements, and showing beads as atoms
+with distances in Å would be wrong. The trajectory is `lammps.lammpstrj` in the
+run directory; other programs can show it.
 
 ## Results
 

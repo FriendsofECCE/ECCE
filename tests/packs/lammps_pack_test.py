@@ -62,7 +62,7 @@ def main():
             (folder / name.split('/', 1)[1]).unlink()
             shutil.copy2(str(sb.user / 'LAMMPS' / name), str(folder))
     # PATH without the programs: the decks only, the runs have tests of their own.
-    for test in ('input_test.py', 'data_test.py'):
+    for test in ('input_test.py', 'data_test.py', 'beads_test.py'):
         proc = subprocess.run([sys.executable, str(REPO / 'tests/lammps' / test)],
                               env=sb.env(ECCE_TEST_PARSERS_DIR=str(folder), PATH='/nonexistent'),
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)

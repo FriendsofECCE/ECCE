@@ -184,6 +184,15 @@ def main():
         if log:
             volume = [row["Volume"] for row in systems.thermo(log)]
             check(len(volume) == 6 and abs(volume[-1] / volume[0] - 1) < 0.05, "kaolinite: the crystal holds, %.0f A^3" % volume[-1])
+        say("--- bead-spring melt, reduced units")
+        url = create(s, "melt", [("C", [0.0, 0.0, 0.0])], None, "Molecular Dynamics", work, rundir, 2,
+                     theory="KremerGrest", Chains=20, ChainLength=20, Steps=1000)
+        log = url and runJob(s, url, "melt")
+        if log:
+            props = s.props("file://" + calcDir(url))
+            check({"LJTEVEC", "LJTEMPVEC", "LJPRESSVEC"} <= set(props) and
+                  not {"TE", "TEVEC", "TEMPVEC", "PRESSVEC", "GEOMTRACE"} & set(props),
+                  "melt: reduced values only: " + " ".join(props))
         say("--- the pack removed")
         if first:
             atoms, cell = systems.fcc(["Ar"], 5.3, 3)

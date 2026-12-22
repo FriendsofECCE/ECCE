@@ -20,6 +20,7 @@ import re
 import sys
 
 from ai_common import Generator, WS, main, numeric
+import lammps_beads
 from lammps_data import MASSES, UNITS, Box
 from lammps_topology import TopologyError, assign
 
@@ -35,7 +36,7 @@ class Lammps(Generator):
     def __init__(self):
         super().__init__('lammps')
         self.cell, self.box, self.types = None, None, []
-        self.lj, self.charges, self.mineral = {}, {}, None
+        self.lj, self.charges, self.mineral, self.beads = {}, {}, None, []
 
     def read_frag(self, data):
         super().read_frag(data)
@@ -65,6 +66,9 @@ class Lammps(Generator):
 
     # Everything that can refuse the deck happens here, before the template.
     def _prepare(self):
+        if self.value('Theory') == b'KremerGrest':
+            self.read_beads()
+            return
         if not self.atoms:
             self.error(b'Fragment has no atoms!')
         for symbol, _ in self.atoms:
@@ -89,7 +93,7 @@ class Lammps(Generator):
         elif self.theory in (b'ClayFF', b'MINFF'):
             self.read_mineral()
         else:
-            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF and MINFF are)")
+            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF and KremerGrest are)")
         shapes = {b'isotropic': b'iso', b'anisotropic': b'aniso', b'triclinic': b'tri'}
         self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.CellShape', b'isotropic', tuple(shapes))]
         self.ensemble = b''
@@ -104,6 +108,33 @@ class Lammps(Generator):
                 self.error(b'relaxing the cell needs a periodic cell; add one in the Periodic Builder')
             if self.relax and self.minimizer == b'fire':
                 self.error(b'LAMMPS cannot relax the cell with the fire minimiser; choose cg or sd')
+
+    # The beads are made here from their number; the structure is not used.
+    def read_beads(self):
+        if self.value('RunType') != b'Molecular Dynamics':
+            self.error(b'the bead-spring melt is run by Molecular Dynamics only')
+        chains = self.count('ES.Theory.LAMMPS.Chains', b'50', b'the number of chains')
+        length = self.count('ES.Theory.LAMMPS.ChainLength', b'20', b'the chain length')
+        if length < 2:
+            self.error(b'a chain has at least 2 beads')
+        density = self.positive('ES.Theory.LAMMPS.BeadDensity', b'0.85', b'the bead density')
+        seed = self.count('ES.Runtype.LAMMPS.Seed', b'12345', b'the random seed')
+        edge, beads = lammps_beads.melt(chains, length, density, seed)
+        if edge < 4.0:
+            self.error(b'%d beads are too few for this density; use more or longer chains' % (chains * length))
+        before, after = lammps_beads.commands(
+            self.positive('ES.Runtype.LAMMPS.ReducedTemperature', b'1.0', b'the temperature'),
+            self.positive('ES.Runtype.LAMMPS.ReducedTimeStep', b'0.01', b'the time step'),
+            self.count('ES.Runtype.LAMMPS.Steps', b'10000', b'the number of steps'),
+            self.positive('ES.Runtype.LAMMPS.ReducedDamp', b'2.0', b'the thermostat time'), seed,
+            self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines'),
+            self.count('ES.Runtype.LAMMPS.FrameEvery', b'100', b'the interval between frames'))
+        title = re.sub(rb'[^\x20-\x7e]', b'?', self.TitleLine()).decode()
+        self.beads = ['# ' + title,
+                      '# Kremer-Grest bead-spring melt: %d chains of %d beads, density %g' % (chains, length, density),
+                      '# units lj: reduced; epsilon, sigma and the bead mass are 1, time in tau, no physical unit']
+        self.beads += before + ['read_data lammps.data'] + after + ['quit', '# ecce-data begin']
+        self.beads += lammps_beads.data(chains, length, edge, beads) + ['# ecce-data end']
 
     # "Ar 0.238 3.405; Kr 0.318 3.65": element, epsilon in kcal/mol, sigma in A.
     def read_lj(self):
@@ -178,6 +209,8 @@ class Lammps(Generator):
         return self.line
 
     def Header(self, *args):
+        if self.beads:
+            return self.put([line.encode() for line in self.beads])
         title = re.sub(rb'[^\x20-\x7e]', b'?', self.TitleLine())
         lines = [b'# ' + title,
                  b'# units ' + self.units + b': ' + self.factor['text'],
@@ -189,6 +222,8 @@ class Lammps(Generator):
         return self.put(lines)
 
     def Interactions(self, *args):
+        if self.beads:
+            return self.put([])
         mix = self.choice('ES.Theory.LAMMPS.Mixing', b'arithmetic', (b'arithmetic', b'geometric'))
         tail = b' tail yes' if self.box and self.flag('ES.Theory.LAMMPS.TailCorrection', 1) else b' tail no'
         lines, kspace = [], []
@@ -226,6 +261,8 @@ class Lammps(Generator):
         return self.put(lines)
 
     def Output(self, *args):
+        if self.beads:
+            return self.put([])
         every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
         frames = self.count('ES.Runtype.LAMMPS.FrameEvery', b'100', b'the interval between frames')
         return self.put([
@@ -241,6 +278,8 @@ class Lammps(Generator):
         return [next(s for (s, _), (t, _, _) in zip(self.atoms, rows) if t == kind) for kind in self.types]
 
     def Run(self, *args):
+        if self.beads:
+            return self.put([])
         return self.put(self.dynamics() if self.ensemble else self.minimisation())
 
     def minimisation(self):
@@ -282,6 +321,8 @@ class Lammps(Generator):
         return lines
 
     def DataSection(self, *args):
+        if self.beads:
+            return self.put([])
         atoms = [(s, [numeric(c) for c in xyz]) for s, xyz in self.atoms]
         if self.box:
             atoms = [(s, self.box.place(r)) for s, r in atoms]
