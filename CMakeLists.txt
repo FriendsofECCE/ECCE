@@ -4099,7 +4099,8 @@ if(PYTHON3_EXECUTABLE)
              xtbtheory xtbruntype mopactheory mopacruntype
              vinatheory vinaruntype
              cresttheory crestruntype mlptheory mlpruntype
-             lammpstheory lammpsruntype cp2ktheory cp2kruntype qeruntype
+             lammpstheory lammpsruntype cp2ktheory cp2kruntype
+             qetheory qeruntype
              eccemdtheory eccemdruntype
              gromacstheory gromacsruntype)
     set(_extra "")

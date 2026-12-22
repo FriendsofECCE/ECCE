@@ -2,7 +2,7 @@
 type: map
 title: ".dlg grammar and the engine behind it: what each line means and which Python behaviour it reproduces"
 area: codereg
-paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
+paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "scripts/codereg/qetheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
 issues: [411, 1277, 1340]
 ---
 Engine: `src/wxgui/details/` = `DetailsRules` (line parser, expressions, ranges,
@@ -49,7 +49,10 @@ is what a stale stored unit is compared with. Float values the user edits are
 reformatted as Python `str(float)` (`1e-06`, `1.0`). `default=` of a float is
 the literal text sent; write it as Python would (`1.0`).
 
-**Other attributes:** `dep_before=NAME` (run this rule before NAME's), `hard_if="cond => [lo..hi]"`, float `exp=1` (power of ten only), `start_disabled=1` (the Python widget is Enable(False)'d in its constructor, so its line is sent first, before the initial dump).
+**Other attributes:** combo `choices_if="cond => choice; cond => choice"` (every
+true one is added after `choices`, once, when the dialog is built; a
+`filecount` above the combo may be used, one with a literal `dir` or a setting
+above it, which then has its default), `dep_before=NAME` (run this rule before NAME's), `hard_if="cond => [lo..hi]"`, float `exp=1` (power of ten only), `start_disabled=1` (the Python widget is Enable(False)'d in its constructor, so its line is sent first, before the initial dump).
 
 **Behaviours copied from the wx widgets, easy to lose:** combo/number/text/
 calcpick report a change of enabled state as an edit (line sent after a nested
@@ -90,6 +93,10 @@ whenever the field was emptied, the engine defaults once.
   words the matching lines of the file have. `dir`/`file` are literal or
   `$` + a setting's whole name; an absolute file ignores `dir`. Empty (not 0)
   when the file cannot be read, so test with `N>=0`. Followed live.
+  Without `file=` it counts the names in the directory that match (case
+  ignored), or, if the pattern has a group, the different texts of the first
+  group: `filecount name=nEl dir=$KEY match="^([a-z]+)[._-].*\.upf$"` is the
+  number of elements. Use `(?:...)` for a group that is not to be counted.
 - `onedit name=A set=B value=V when=...`: when the user edits A and `when`
   holds with A's new value, B becomes V. Never on a restore, a `force` or
   Reset. Lines: the dependency pass, A, then B.
@@ -104,6 +111,9 @@ Not done yet: no C++ hook registry.
 only; one that depends on the run type needs an entry in `EXTRA_RUNTYPES`
 (`native_test.py`). Sizer-based Python widgets (combo, text) have no `IsEnabled`,
 so the inventory diff skips `enabled` for them; the lines they send cover it.
+A dialog that describes a folder gets an entry in `FOLDERS`: both forms are
+copied with the default folder replaced, once per folder content; `--inventory`
+lists the shown notes, which are compared with the text given there.
 A `status` goes to the message area on a false-to-true change; the Python NEB
 dialog showed it as a label inside the box, so the native window has no empty
 line there.

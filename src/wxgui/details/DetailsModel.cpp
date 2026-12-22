@@ -10,6 +10,7 @@
 #include <set>
 #include <sstream>
 
+#include <dirent.h>
 #include <sys/stat.h>
 
 namespace details {
@@ -86,6 +87,7 @@ string Model::count(FileCount& c) const
     lookupAny(s.substr(1), v);
     return trim(v);
   };
+  if (c.file.empty()) return countNames(c, text(c.dir));
   string file = text(c.file), dir = text(c.dir), path = file;
   bool absolute = !file.empty() && (file[0] == '/' || file[0] == '\\' ||
                                     (file.size() > 1 && file[1] == ':'));
@@ -111,6 +113,30 @@ string Model::count(FileCount& c) const
     if (std::regex_search(line, re) && std::istringstream(line) >> word)
       found.insert(word);
   return c.value = std::to_string(found.size());
+}
+
+// Without file=: the names in the directory that match, or the different
+// texts of the pattern's first group.  Case is ignored, as in file names
+// such as be_pbe.UPF and Si.pbe.upf.
+string Model::countNames(FileCount& c, const string& dir) const
+{
+  DIR *d = dir.empty() ? 0 : opendir(dir.c_str());
+  if (!d) return "";
+  std::regex re(c.match, std::regex::icase);
+  std::set<string> found;
+  while (struct dirent *e = readdir(d)) {
+    string name = e->d_name;
+    std::smatch m;
+    if (name == "." || name == ".." || !std::regex_search(name, m, re))
+      continue;
+    if (m.size() > 1) {
+      string group = m[1].str();
+      for (char& ch : group) ch = (char)tolower((unsigned char)ch);
+      found.insert(group);
+    } else found.insert(name);
+  }
+  closedir(d);
+  return std::to_string(found.size());
 }
 
 // The last non-empty value stored under the key; no setting need have it.
@@ -771,6 +797,11 @@ bool Model::build(string& error)
           it.choices = li->second;
         } else it.choices = split(ch, '|');
         if (ch.empty()) it.choices.clear();
+        for (const string& cl : split(L.get("choices_if"), ';')) {
+          size_t arrow = cl.find("=>");
+          if (arrow != string::npos && eval(cl.substr(0, arrow), true))
+            it.choices.push_back(trim(cl.substr(arrow + 2)));
+        }
         if (!isIn(it.choices, it.def)) {
           if (!it.def.empty() && !it.choices.empty())
             warnings_.push_back(it.name + ": default \"" + it.def +
@@ -862,7 +893,11 @@ string Model::inventoryJson()
          jstr(it.soft) + ", \"hardRange\": " + jstr(it.hard) +
          ", \"enabled\": " + (it.enabled ? "true" : "false") + "}";
   }
-  o += "\n ],\n \"warnings\": " + jlist(warnings_) + "\n}\n";
+  Strings notes;
+  for (const Item& it : items_)
+    if (it.kind == "note" && it.shown && !trim(it.label).empty())
+      notes.push_back(it.label);
+  o += "\n ],\n \"notes\": " + jlist(notes) + ",\n \"warnings\": " + jlist(warnings_) + "\n}\n";
   return o;
 }
 

@@ -243,6 +243,63 @@ def grammarCases(dlg, ws):
     return cases
 
 
+# A dialog that describes a folder: its default folder, stored lines for each
+# value that greys or enables others, and folder contents (None = no folder)
+# with what the note must say.  The two dialogs are copied with the default
+# replaced, so the result does not depend on what this machine has installed.
+QE = "ES.Theory.PW."
+FOLDERS = {"qetheory.py": (
+    "/usr/share/espresso/pseudo",
+    [("defaults", []),
+     ("density cutoff", [tog(QE + "UseEcutRho", 1)]),
+     ("gamma", [menu(QE + "KPointScheme", "Gamma point only")]),
+     ("smearing", [menu(QE + "Occupations", "Smearing (metal)")]),
+     ("tetrahedra", [menu(QE + "Occupations", "Tetrahedra")]),
+     ("unrestricted", [menu(QE + "SpinType", "Unrestricted")]),
+     ("Hubbard element 1", [QE + "HubbardElement1|Fe||1|1|text_input"]),
+     ("Hubbard element 3", [QE + "HubbardElement3|Ni||1|1|text_input"]),
+     ("Hubbard blank element", [QE + "HubbardElement2|  ||1|1|text_input"]),
+     ("prefer PAW", [menu(QE + "PseudoType", "Prefer PAW")]),
+     ("other folder", [QE + "PseudoDir|/nonexistent||1|1|text_input"]),
+     ("empty folder name", [QE + "PseudoDir|||1|1|text_input"])],
+    {"missing": (None, "No .UPF files found"),
+     "empty": ([], "No .UPF files found"),
+     "no match": (["README", "14.upf", "Si.txt", "Si2.pbe.upf"],
+                  "No .UPF files found"),
+     "PAW only": (["Si.pbe-n-kjpaw_psl.1.0.0.UPF"], " 1 pseudopotential files "
+                  "covering 1 elements"),
+     "all types": (["Si.pbe-n-rrkjus_psl.1.UPF", "si_oncv_paw.upf", "Al.upf",
+                    "be_pbe_v1.uspp.F.UPF", "O.pbe-n-kjpaw.UPF",
+                    "Ac.us.z_11.upf"], " 6 pseudopotential files covering 5 "
+                   "elements"),
+     "no type in the name": (["Si.pbe.upf", "Fe_v1.upf"],
+                             " 2 pseudopotential files covering 2 elements")})}
+
+
+def folderSets(py, dlg, work):
+    """(title, .py copy, .dlg copy, stored cases, note) per folder content."""
+    default, cases, contents = FOLDERS.get(os.path.basename(py), ("", [], {}))
+    out = []
+    for i, (title, (names, note)) in enumerate(contents.items()):
+        folder = os.path.join(work, "folder%d" % i)
+        copies = os.path.join(work, "copy%d" % i)
+        os.mkdir(copies)
+        if names is not None:
+            os.mkdir(folder)
+            for n in names:
+                open(os.path.join(folder, n), "w").close()
+        paths = []
+        for src in (py, dlg):
+            with open(src) as f:
+                text = f.read()
+            assert default in text, "%s: no %s" % (src, default)
+            paths.append(os.path.join(copies, os.path.basename(src)))
+            with open(paths[-1], "w") as f:
+                f.write(text.replace(default, folder))
+        out.append((title, paths[0], paths[1], cases, note))
+    return out
+
+
 def restoreCases(inv, dlg):
     ws = inv["widgets"]
     cases = [("defaults", [])] + grammarCases(dlg, ws)
@@ -445,7 +502,7 @@ def main():
     nativeCmd = [binary, dlg]
     failed = 0
 
-    def check(title, ov, restore, flag):
+    def check(title, ov, restore, flag, pyCmd=pyCmd, nativeCmd=nativeCmd):
         pl, perr, pdone = run(pyCmd, env, CODEREG, restore, ov, flag)
         nl, nerr, ndone = run(nativeCmd, env, CODEREG, restore, ov, flag)
         ok = pdone and ndone and pl == nl
@@ -521,6 +578,19 @@ def main():
                             continue
                         jobs.append(("%s %s %s" % (tag, cname, flag), ov,
                                      restore, flag))
+            for title, fpy, fdlg, cases, note in folderSets(py, dlg, work):
+                category, theory, runtype = ctxs[0]
+                ov = dict(VARIANTS[0][1], category=category, theory=theory,
+                          runType=runtype)
+                nat = nativeInventory(binary, fdlg, ov, env)
+                diffs.extend("folder %s: %s" % (title, d) for d in
+                             inventoryDiff(harness.runDialog(display, fpy, **ov),
+                                           nat))
+                if not any(note in n for n in nat["notes"]):
+                    diffs.append("folder %s: notes %r" % (title, nat["notes"]))
+                jobs.extend(("folder %s, %s" % (title, cname), ov, restore,
+                             "GUIValues", [sys.executable, fpy], [binary, fdlg])
+                            for cname, restore in cases)
         for d in diffs:
             if a.case in d:
                 print("FAIL  inventory " + d)
