@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-import apps       # noqa: E402
+import panelmetrics  # noqa: E402
 import fixture    # noqa: E402
 import run_tests  # noqa: E402
 import xdisplay   # noqa: E402
@@ -93,11 +93,8 @@ def main():
         restorePrefs = fixture.settleUpgradeNotices()
         metricsPath = tempfile.mktemp(prefix="ecce-poses-width-", suffix=".txt")
         try:
-            result = apps.run(display, "builder",
-                              args=("-context", urls["ache_huprine"]),
-                              windowTimeout=120, settle=60,
-                              env={"ECCE_OPEN_PANEL": PANEL,
-                                   "ECCE_PANEL_METRICS": metricsPath})
+            result = panelmetrics.run(display, PANEL, ("-context", urls["ache_huprine"]),
+                                      metricsPath, {"ECCE_OPEN_PANEL": PANEL}, windowTimeout=120)
         finally:
             restorePrefs()
             os.environ.pop("ECCE_LOCAL_DATA", None)

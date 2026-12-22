@@ -29,7 +29,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import apps       # noqa: E402
+import panelmetrics  # noqa: E402
 import fixture    # noqa: E402
 import run_tests  # noqa: E402
 import xdisplay   # noqa: E402
@@ -128,16 +128,14 @@ def installCalc():
 
 def check(display, url, label, mode, expected):
     metricsPath = tempfile.mktemp(prefix="ecce-panels-", suffix=".txt")
-    env = {"ECCE_OPEN_PANEL": PANEL, "ECCE_PANEL_METRICS": metricsPath}
+    env = {"ECCE_OPEN_PANEL": PANEL}
     if mode != "default":
         env["ECCE_PANEL_MODE"] = mode
     authPath = fixture.authFile(
         os.path.join(fixture.stateHome(), ".ECCE", "auth.pipe"),
         user=fixture.realUser())
-    #  The metrics are written 12 s after the calculation's panels exist.
-    result = apps.run(display, "builder",
-                      args=("-pipe", authPath, "-context", url),
-                      windowTimeout=60, settle=40, env=env)
+    result = panelmetrics.run(display, label, ("-pipe", authPath, "-context", url),
+                              metricsPath, env)
     metrics = readMetrics(metricsPath)
     try:
         os.unlink(metricsPath)

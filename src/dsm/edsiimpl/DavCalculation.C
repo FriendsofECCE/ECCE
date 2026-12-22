@@ -2273,6 +2273,8 @@ void DavCalculation::processImportParameters(const Preferences& params)
       {"ES.Theory.ECCEQM.MK", toggle},
       {"ES.Theory.ECCEQM.Localise", toggle},
       {"ES.Theory.ECCEQM.Virtuals", menu},
+      {"ES.Theory.ECCEQM.MaxIterations", whole},
+      {"ES.Runtype.ECCEQM.MaxSteps", whole},
       {"ES.Runtype.GeomOpt.SearchFor", menu},
       {"ES.Runtype.GeomOpt.ConvergenceGradient", menu},
       {"ES.Runtype.GeomOpt.InitialHessian", menu},

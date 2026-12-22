@@ -32,6 +32,19 @@ class EcceqmRunTypePanel(EccePanel):
             vibSizer.AddWidget(self.useRaman)
             self.panelSizer.Add(vibSizer)
 
+        if EcceGlobals.RunType in ("Geometry", "GeoVib",
+                                   "Transition State (Opt-TS)"):
+            optSizer = EcceBoxSizer(self, label="Geometry Steps", cols=1)
+            #  In a scan the limit holds for each point.
+            optSizer.AddWidget(EcceSpinCtrl(self,
+                                            hardRange="[1..)",
+                                            softRange="[1..1000]",
+                                            name="ES.Runtype.ECCEQM.MaxSteps",
+                                            default=100,
+                                            label="Max. geometry steps:",
+                                            export=1))
+            self.panelSizer.Add(optSizer)
+
         if EcceGlobals.RunType == "Transition State (Opt-TS)":
             tsSizer = EcceBoxSizer(self, label="Saddle-Point Search", cols=1)
             #  0 follows the lowest mode first, the engine's default.

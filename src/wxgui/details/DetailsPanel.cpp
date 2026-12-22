@@ -182,6 +182,14 @@ void DetailsPanel::build()
             wxSize(80, -1), wxSP_ARROW_KEYS, (int)lo, (int)hi,
             atoi(it.value.c_str()));
         s->SetName(nm);
+        // GTK3 puts - and + beside the number: at 80 px they are cut off.  The
+        // same width as EcceSpinCtrl in scripts/codereg/templates.py.
+        const int need =
+            s->GetSizeFromTextSize(s->GetTextExtent("-88888").x).x;
+        if (s->GetSize().x < need) {
+          s->SetMinSize(wxSize(need, -1));
+          s->SetSize(wxSize(need, -1));
+        }
         w.w = s;
         auto cb = [this, i, s]() {
           model_.userEdit(i, std::to_string(s->GetValue()));

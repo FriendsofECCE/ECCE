@@ -1145,6 +1145,11 @@ complex energies; where one differs from SCANENERGY by more than 0.1 kJ/mol, or
 the job failed, the panel shows a warning and `scan cpcolumn` prints it as
 `note ...`. Test: `tests/launch/counterpoise_nacl_scan_test.py`.
 
+ECCE-QM limits (#504): `ES.Theory.ECCEQM.MaxIterations` (SCF iterations, 150; deck
+`maxiter`), `ES.Runtype.ECCEQM.MaxSteps` (geometry steps of Geometry, GeoVib and Opt-TS,
+per scan point, 100; deck `maxsteps`) and `ES.Runtype.IRC.MaximumStepsValue` (points
+per direction, 20). In a CalcEd script: `details theory` (or `runtype`), then `guiw KEY N`.
+
 ECCE-QM scans and IRCs store the orbitals of every point (PTORB/PTMO, about
 17 MB for an IRC of 20 atoms). For a lean output set `ES.Runtype.PointOrbitals`
 to 0 (checkbox "Store orbitals at every point", Geometry and IRC run types):

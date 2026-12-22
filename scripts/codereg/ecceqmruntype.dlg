@@ -9,9 +9,13 @@ list VIB = Vibration|GeoVib|Transition State (Opt-TS)
 list TS = Transition State (Opt-TS)
 list IRC = IRC
 list PTS = Geometry|IRC
+list OPT = Geometry|GeoVib|Transition State (Opt-TS)
 
 box label="Frequencies" when="runtype in @VIB"
 check name=ES.Runtype.Vibration.UseRaman label=" Raman activities (about 7 times the cost)" default=0 export=1
+
+box label="Geometry Steps" when="runtype in @OPT"
+int name=ES.Runtype.ECCEQM.MaxSteps label="Max. geometry steps:" default=100 hard="[1..)" soft="[1..1000]" export=1
 
 box label="Saddle-Point Search" when="runtype in @TS"
 int name=ES.Runtype.TS.Mode label="Start along mode n (0: lowest):" default=0 hard="[0..)" soft="[0..30]" export=1

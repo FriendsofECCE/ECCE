@@ -60,6 +60,14 @@ class EcceQM(Generator):
         if v('ES.Theory.SCF.OrbitalGuessFile'):
             lines.append(b'read_orbitals ' + v('ES.Theory.SCF.OrbitalGuessFile'))
         lines.append(b'write_orbitals ecceqm.qmorb')
+        # The engine's own limits are not written, so old inputs stay as they are.
+        for allowed, key, word, usual in (
+                (True, 'ES.Theory.ECCEQM.MaxIterations', b'maxiter ', 150),
+                (rt in (b'Geometry', b'GeoVib', b'Transition State (Opt-TS)'),
+                 'ES.Runtype.ECCEQM.MaxSteps', b'maxsteps ', 100)):
+            limit = v(key)
+            if allowed and limit and numeric(limit) > 0 and numeric(limit) != usual:
+                lines.append(word + limit)
         if rt == b'IRC':
             lines.extend([b'irc_max_points ' + (v('ES.Runtype.IRC.MaximumStepsValue') or b'20'),
                           b'irc_step ' + (v('ES.Runtype.IRC.StepSize') or b'0.1'),

@@ -59,8 +59,12 @@ next bundled code:
   them), `begin normal_modes` (VIB) and the keys `zero_point_energy`,
   `thermal_energy`, `enthalpy`, `entropy_ts`, `gibbs_energy` (EZEROPT, ETHERM,
   ENTHALPY, ENTROPY, EGIBBS; one Begin each, none may match another's line),
-  and `thermo_temperature`/`thermo_pressure_atm` give THERMOTEMP/THERMOPRES. No
-  runtype dialog for those, so the engine's `maxsteps`/`opt_conv` are not set from ECCE.
+  and `thermo_temperature`/`thermo_pressure_atm` give THERMOTEMP/THERMOPRES. The
+  dialogs set the engine's `maxiter` (`ES.Theory.ECCEQM.MaxIterations`) and `maxsteps`
+  (`ES.Runtype.ECCEQM.MaxSteps`), written only when they differ from the engine's 150
+  and 100 (#504); `opt_conv` is not set from ECCE. The keys are ECCE-QM's own: the
+  shared `ES.Theory.SCF.ConvergenceIterations` would bring another code's default (64
+  for ORCA) along on a change of code and lower the limit unasked.
   The Runtype Details dialog (`ecceqmruntype.py`, `runtypedialog` in the `.edml`)
   has only "Raman activities" (Vibration, GeoVib; `ES.Runtype.Vibration.UseRaman`
   -> `raman true` in `ai.ecceqm`); `begin raman` is VIBRAM/VIBRAMDEPOL and

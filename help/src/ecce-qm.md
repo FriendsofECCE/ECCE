@@ -55,6 +55,13 @@ in a warning before launch, and its input cannot be written.
 | Transition State (Opt-TS) | searches for a first-order saddle point from one starting structure (eigenvector following on an exact starting Hessian), then computes the frequencies there: a transition state has exactly one imaginary frequency |
 | IRC | follows the reaction path down from a transition state in both directions; **Properties > IRC Path** plots the energy against the reaction coordinate, and a click on a point shows its structure |
 
+If the SCF stops before it has converged, raise **Max. SCF iterations** in
+**Theory Details** (150 unless you change it). If a geometry optimisation or a
+transition-state search runs out of steps, raise **Max. geometry steps** in
+**Runtype Details** (100; in a relaxed scan the limit holds for each point), or
+start a new calculation from the last geometry. For an IRC, **Max points per
+direction** sets the length of the path (20).
+
 The **Runtype Details** of a Transition State (Opt-TS) search have three
 settings for a hard start, such as a point from a relaxed scan:
 
