@@ -3463,7 +3463,16 @@ void CalcMgr::runTestCommand(const string& line)
       // A text prompt shown under a menu action's busy cursor and window
       // disabler, answered after 1.5 s: ewxModalGuard must take the busy
       // cursor off while it is up and put it back afterwards.
-      wxTimer answer;
+      // "busyprompt SECONDS": answered once ten changes of its text have
+      // each been painted, or after SECONDS. A busy machine can map the
+      // window later than any fixed time, and only a repaint after a change
+      // proves that it keeps painting.
+      const long limit = atol(calcName.c_str()) * 1000;
+      wxStopWatch since;
+      long first = -1, latest = -1;
+      int edits = 0;
+      bool painted = false;
+      wxTimer answer, paint;
       answer.Bind(wxEVT_TIMER, [](wxTimerEvent&) {
         for (wxWindowList::compatibility_iterator n =
                wxTopLevelWindows.GetFirst(); n; n = n->GetNext()) {
@@ -3477,13 +3486,38 @@ void CalcMgr::runTestCommand(const string& line)
           }
         }
       });
-      answer.StartOnce(1500);
+      answer.StartOnce(limit > 0 ? limit : 1500);
       startDisabler();
       ewxTextEntryDialog prompt(this, "Name:", "Busy Prompt", "x",
                                 wxOK | wxCANCEL);
+      if (limit > 0) {
+        paint.Bind(wxEVT_TIMER, [&](wxTimerEvent&) {
+          if (!prompt.IsModal()) return;
+          const long frame = ewxModalGuard::frameCounter(&prompt);
+          if (frame < 0) return;
+          if (first < 0) first = since.Time();
+          if (edits > 0 && frame <= latest) return;
+          latest = frame;
+          if (edits == 10) {
+            painted = true;
+            paint.Stop();
+            answer.StartOnce(1);
+          } else {
+            prompt.SetValue(prompt.GetValue() + "x");
+            edits++;
+          }
+        });
+        paint.Start(100);
+      }
       const int rc = prompt.ShowModal();
+      paint.Stop();
       outcome = string(rc == wxID_OK ? "ok" : "cancelled") +
                 " busyAfter=" + (wxIsBusy() ? "1" : "0");
+      if (limit > 0)
+        outcome += " firstFrameMs=" + std::to_string(first) +
+                   " edits=" + std::to_string(edits) +
+                   " lastPaintedFrame=" + std::to_string(latest) +
+                   " painted=" + (painted ? "1" : "0");
       stopDisabler();
     } else if (command == "click") {
       // "click URL": selects a row already in the tree as a click does,

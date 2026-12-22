@@ -3,7 +3,7 @@ type: pitfall
 title: "XWayland and loaded Xorg: a GTK 3 window stops repainting after its first frame or two when Mutter sends no _NET_WM_FRAME_DRAWN; ewxModalGuard turns frame sync off for every top-level window"
 area: wx-viewer
 paths: ["src/wxgui/ewxClasses/ewxModalGuard.C", "include/wxgui/ewxModalGuard.H", "CMakeLists.txt", "src/apps/builder/BuilderScript.C", "tests/apps/xwayland_paint_test.py", "tests/apps/frame_sync_x11_test.py", "src/apps/organizer/CalcMgr.C"]
-issues: [311, 332, 120, 1249]
+issues: [311, 332, 120, 1249, 1477]
 ---
 GTK 3.24 on X11 (`gdk/x11/gdkwindow-x11.c`, `gdkdisplay-x11.c`): a
 top-level window has an extended `_NET_WM_SYNC_REQUEST` counter when the
@@ -74,3 +74,17 @@ Xvfb: the test process claims `_NET_WM_FRAME_DRAWN` in `_NET_SUPPORTED`
 (a stand-in compositor) and never sends it; with `ECCE_FRAME_SYNC=1` the
 Starting window's frame counter stops (the Organizer's `toolstate` prints
 `frames['<title>']=N` per shown window).
+
+`draws=0 frame=-1` is not this stall (#1477). A stalled window has drawn
+once or twice (frame 0 or 1); frame -1 means that GDK has not had its first
+`MapNotify`, and it keeps the new window frozen until then. The window
+manager maps the window, so on a busy machine this waits for Mutter:
+`gtk_widget_get_mapped` is already 1 while the X server still has the
+window unmapped. On the headless shell the first frame came 10 to 20 ms
+after the map request when idle, 0.4 to 0.6 s in some runs on a loaded
+host, and 1.2 s with the whole test on one core shared with busy loops; the
+first draw follows the `MapNotify`. It came in every run that showed the
+prompt. `active=0 focusHas=0` says nothing there: Mutter gives no window
+the focus on the headless shell, in good runs either. So a test must not
+judge a frame count at a fixed time: `busyprompt SECONDS` changes the
+prompt's text ten times and waits for each change to be painted.
