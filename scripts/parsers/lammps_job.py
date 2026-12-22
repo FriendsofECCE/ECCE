@@ -45,14 +45,18 @@ def analysis(gensub):
             + gensub.t(ANALYSIS) + '(exit "$lmpStatus")\n')
 
 
-# The potential file a deck names: from the deck itself, else from LAMMPS' own
-# folder.  LAMMPS would look only in LAMMPS_POTENTIALS, which is seldom set.
-POTENTIAL = r"""potential=$(sed -n 's/^pair_coeff  *\* \* \([A-Za-z][^ ]*\) .*/\1/p' @inFile@ | head -n 1)
+# The potential files a deck names (MEAM has two, an EAM alloy can have one for
+# each element): from the deck itself, else from LAMMPS' own folder.  LAMMPS
+# would look only in LAMMPS_POTENTIALS, which is seldom set.
+POTENTIAL = r"""potentials=$(awk '$1 == "pair_coeff" {
+  for (i = 4; i <= NF && $i !~ /^#/; i++)
+    if ($i ~ /^[A-Za-z]/ && (i == 4 || $i ~ /[.]/) && !seen[$i]++) print $i }' @inFile@)
 lmpMissing=""
-if [ -n "$potential" ]; then
+for potential in $potentials; do
   rm -f "./$potential"
-  if grep "^# ecce-file begin $potential\$" @inFile@ > /dev/null; then
-    sed -n '/^# ecce-file begin /,/^# ecce-file end$/p' @inFile@ | sed '1d;$d' > "./$potential"
+  if grep -F -x "# ecce-file begin $potential" @inFile@ > /dev/null; then
+    awk -v first="# ecce-file begin $potential" '$0 == "# ecce-file end" { on = 0 }
+      on; $0 == first { on = 1 }' @inFile@ > "./$potential"
   else
     lmpDir=$(dirname "$(command -v "$lmp")")
     lmpPath="$LAMMPS_POTENTIALS:$lmpDir/../share/lammps/potentials:/usr/share/lammps/potentials:/usr/local/share/lammps/potentials"
@@ -63,7 +67,7 @@ if [ -n "$potential" ]; then
     IFS=$oldIFS
     [ -f "./$potential" ] || lmpMissing="ERROR: ECCE: the potential file $potential is not on this machine. Install LAMMPS' potentials (Debian: lammps-data) or set LAMMPS_POTENTIALS to their folder."
   fi
-fi
+done
 """
 
 # LAMMPS names the package a style needs; what to do about it is added.

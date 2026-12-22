@@ -22,6 +22,7 @@ import sys
 
 from ai_common import Generator, WS, main, numeric
 import lammps_beads
+import lammps_metals
 import lammps_reaxff
 from lammps_data import MASSES, UNITS, Box
 from lammps_topology import TopologyError, assign
@@ -42,6 +43,8 @@ class Lammps(Generator):
         self.cell, self.box, self.types = None, None, []
         self.lj, self.charges, self.mineral, self.beads = {}, {}, None, []
         self.reactive = None        # the entry of the ReaxFF file
+        self.metal = None           # the entry of the EAM, MEAM, Tersoff or SW potential
+        self.files = []             # (name, text) of the user's own files
 
     def read_frag(self, data):
         super().read_frag(data)
@@ -83,8 +86,14 @@ class Lammps(Generator):
                 self.error(b"'" + symbol + b"' is not an element LAMMPS can be given a mass for; remove dummy atoms and nubs")
         self.theory = self.value('Theory') or b'LJ'
         # ReaxFF exists in real units only; the setting may be another theory's.
-        self.units = b'real' if self.theory == b'ReaxFF' else self.choice(
-            'ES.Theory.LAMMPS.Units', b'real', (b'real', b'metal'))
+        many = self.theory.decode() in lammps_metals.STYLES
+        self.types = list(dict.fromkeys(symbol for symbol, _ in self.atoms))
+        if many:
+            self.read_metal()
+            self.units = self.metal['units'].encode()
+        else:
+            self.units = b'real' if self.theory == b'ReaxFF' else self.choice(
+                'ES.Theory.LAMMPS.Units', b'real', (b'real', b'metal'))
         self.factor = UNITS[self.units]
         if self.cell:
             try:
@@ -94,20 +103,21 @@ class Lammps(Generator):
         self.runtype = self.value('RunType')
         if self.runtype not in (b'Geometry', b'Molecular Dynamics'):
             self.error(b"unsupported runtype '" + self.runtype + b"' (Geometry and Molecular Dynamics are)")
-        # The force field file sets ReaxFF's own cutoff, 10 A.
-        self.cutoff = 10.0 if self.theory == b'ReaxFF' else self.positive(
+        # The potential's file sets the cutoff; 10 A here is only the room left
+        # around an isolated system.
+        self.cutoff = 10.0 if many or self.theory == b'ReaxFF' else self.positive(
             'ES.Theory.LAMMPS.Cutoff', b'10.0', b'the cutoff')
-        if self.theory == b'LJ':
-            self.types = list(dict.fromkeys(symbol for symbol, _ in self.atoms))
+        if many:
+            pass
+        elif self.theory == b'LJ':
             self.read_lj()
             self.read_charges()
         elif self.theory in (b'ClayFF', b'MINFF'):
             self.read_mineral()
         elif self.theory == b'ReaxFF':
-            self.types = list(dict.fromkeys(symbol for symbol, _ in self.atoms))
             self.read_reactive()
         else:
-            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF, ReaxFF and KremerGrest are)")
+            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF, ReaxFF, EAM, MEAM, Tersoff, StillingerWeber and KremerGrest are)")
         shapes = {b'isotropic': b'iso', b'anisotropic': b'aniso', b'triclinic': b'tri'}
         self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.CellShape', b'isotropic', tuple(shapes))]
         self.ensemble = b''
@@ -206,36 +216,68 @@ class Lammps(Generator):
         self.types = [t.encode() for t in self.mineral.lj]
         self.lj = {t.encode(): (eps, sigma) for t, (sigma, eps) in self.mineral.lj.items()}
 
+    def own_file(self, key, what, read):
+        """(name in the run directory, text, what READ makes of the text)."""
+        path = os.path.expanduser(os.fsdecode(self.value(key).strip(WS)))
+        if not path:
+            self.error(b'name your own ' + what.encode() + b' in Theory Details')
+        name = re.sub(r'[^A-Za-z0-9._+-]', '_', os.path.basename(path))
+        # The job step tells a file name from an element by its dot.
+        name = name if name[:1].isalpha() and '.' in name else 'own.' + name
+        try:
+            with open(path, encoding='latin-1') as handle:
+                text = handle.read()
+            self.files.append((name, text))
+            return name, text, read(text, name)
+        except (OSError, lammps_reaxff.PotentialError) as exc:
+            self.error(os.fsencode(path) + b': ' + str(getattr(exc, 'strerror', None) or exc).encode())
+
     # A file of LAMMPS is named only and found where the job runs; the user's
     # own travels in the deck, since the job may run on another machine.
-    def read_reactive(self):
-        known = lammps_reaxff.known()
+    def potential(self, known, what, read, uncovered):
         have = [t.decode() for t in self.types]
         choice = self.value('ES.Theory.LAMMPS.Potential').decode('utf-8', 'replace').strip()
-        name, text = choice.split(':')[0], None
+        name = choice.split(':')[0]
         if choice == lammps_reaxff.OWN:
-            path = os.path.expanduser(os.fsdecode(self.value('ES.Theory.LAMMPS.PotentialFile').strip(WS)))
-            if not path:
-                self.error(b'name your own ReaxFF force field file in Theory Details')
-            try:
-                with open(path, encoding='latin-1') as handle:
-                    text = handle.read()
-                entry = lammps_reaxff.read(text)
-            except (OSError, lammps_reaxff.PotentialError) as exc:
-                self.error(os.fsencode(path) + b': ' + str(getattr(exc, 'strerror', None) or exc).encode())
-            name = re.sub(r'[^A-Za-z0-9._+-]', '_', os.path.basename(path))
+            name, _, entry = self.own_file('ES.Theory.LAMMPS.PotentialFile', what + ' file', read)
         elif name in known:
             entry = known[name]
         else:
-            fits = [f for f, e in known.items() if set(have) <= set(e['elements'])]
-            self.error(b'choose a ReaxFF force field in Theory Details; ' + (
+            fits = [f for f, e in known.items() if not uncovered(e, have)]
+            self.error(('choose the ' + what + ' in Theory Details; ' + (
                 'those with ' + ', '.join(have) + ': ' + ', '.join(fits) if fits else
-                'none of those that come with LAMMPS has all of ' + ', '.join(have)).encode())
-        missing = [e for e in have if e not in entry['elements']]
-        if missing:
-            self.error(('%s has no parameters for %s (it has %s)' % (
-                name, ', '.join(missing), ', '.join(entry['elements']))).encode())
-        self.reactive = dict(entry, file=name, text=text)
+                'none of those that come with LAMMPS has all of ' + ', '.join(have))).encode())
+        lost = uncovered(entry, have)
+        if lost:
+            self.error((name + ' ' + lost).encode())
+        return dict(entry, file=name)
+
+    def read_reactive(self):
+        self.reactive = self.potential(lammps_reaxff.known(), 'ReaxFF force field', lambda text, _: lammps_reaxff.read(text),
+                                       lammps_metals.uncovered)
+
+    def read_metal(self):
+        theory = self.theory.decode()
+        self.metal = self.potential(lammps_reaxff.known(lammps_metals.STYLES[theory]), lammps_metals.TITLES[theory] + ' potential',
+                                    lambda text, name: lammps_metals.read(text, name, theory), lammps_metals.uncovered)
+        if theory != 'MEAM' or not self.files:
+            return
+        # Without its parameter file a library describes pure elements only.
+        if self.value('ES.Theory.LAMMPS.MeamParameterFile').strip(WS):
+            self.metal['parameters'] = self.own_file('ES.Theory.LAMMPS.MeamParameterFile', 'MEAM parameter file',
+                                                     lambda text, _: None)[0]
+            if self.files[0][0] == self.files[1][0]:
+                self.error(b'the MEAM library and its parameter file have the same name')
+        elif len(self.types) > 1:
+            self.error(b'a MEAM library alone describes one element at a time; name its parameter file as well')
+
+    def metalInteractions(self):
+        entry = self.metal
+        style, pairs = lammps_metals.commands(entry, [t.decode() for t in self.types])
+        source = re.sub(r'[^\x20-\x7e]', '?', entry['source'])[:200]
+        lines = ['# potential ' + lammps_metals.TITLES[self.theory.decode()] + ', ' + entry['file'] + ': ' + source,
+                 style, 'read_data lammps.data'] + pairs + ['neighbor 2.0 bin', 'neigh_modify delay 0 every 1 check yes']
+        return self.put([line.encode() for line in lines])
 
     def reactiveInteractions(self):
         entry = self.reactive
@@ -288,6 +330,8 @@ class Lammps(Generator):
             return self.put([])
         if self.reactive:
             return self.reactiveInteractions()
+        if self.metal:
+            return self.metalInteractions()
         mix = self.choice('ES.Theory.LAMMPS.Mixing', b'arithmetic', (b'arithmetic', b'geometric'))
         tail = b' tail yes' if self.box and self.flag('ES.Theory.LAMMPS.TailCorrection', 1) else b' tail no'
         lines, kspace = [], []
@@ -446,9 +490,8 @@ class Lammps(Generator):
             text += ['', 'Angles', '']
             text += ['%d %d %d %d %d' % (n, angles[p], i + 1, j + 1, k + 1) for n, (i, j, k, p) in enumerate(m.angles, 1)]
         text.append('# ecce-data end')
-        if self.reactive and self.reactive['text']:
-            text += ['# ecce-file begin ' + self.reactive['file']]
-            text += self.reactive['text'].splitlines() + ['# ecce-file end']
+        for name, content in self.files:
+            text += ['# ecce-file begin ' + name] + content.splitlines() + ['# ecce-file end']
         return self.put([t.encode('latin-1') for t in text])
 
 

@@ -66,7 +66,7 @@ REFUSED = [
      dict(theory='ClayFF'), 'ClayFF: '),
     ('MINFF with water', waters(), dict(theory='MINFF'), 'rigid water model'),
     ('an unknown bend', KAOLINITE, dict(theory='ClayFF', ClayffBend='x'), "'x' is not offered"),
-    ('an unknown theory', SALT, dict(theory='EAM'), "unsupported theory 'EAM'"),
+    ('an unknown theory', SALT, dict(theory='COMB'), "unsupported theory 'COMB'"),
 ]
 
 

@@ -42,7 +42,8 @@ def main():
         check('LAMMPS' not in (REPO / 'data/client/config' / fname).read_text(encoding='latin-1'),
               fname + ' in the tree does not know LAMMPS')
 
-    check(len(potentials) == 11 and all(set(p) == set(build_pack.POTENTIAL_KEYS) for p in potentials),
+    listed = json.loads((REPO / 'scripts/parsers/lammps_potentials.json').read_text())
+    check([p['file'] for p in potentials] == [e['file'] for e in listed] and all(set(p) == set(build_pack.POTENTIAL_KEYS) for p in potentials),
           'the manifest names the potential files with source, licence and package', potentials)
     check(not [n for n in names if 'ffield' in n], 'and the pack carries none of them')
     try:
