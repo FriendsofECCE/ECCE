@@ -3102,6 +3102,10 @@ bool Launch::launchNormal(void)
     if (output != "") {
       p_lastMessage += "\nJob submission output: ";
       p_lastMessage += output;
+      const string hint = ExcludeNodes::refusal(
+          RefMachine::config(p_cache->machineName), p_cache->mgr->name(), output);
+      if (!hint.empty())
+        p_lastMessage += "\n" + hint;
     }
   } else if (bgFlag) {
     // shell job id parsing hardwired to allow for variability in output

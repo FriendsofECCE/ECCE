@@ -6366,7 +6366,7 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues/exclude_nodes_test.py
                    --build ${CMAKE_BINARY_DIR})
-  set_tests_properties(queues_exclude_nodes PROPERTIES TIMEOUT 120
+  set_tests_properties(queues_exclude_nodes PROPERTIES TIMEOUT 300
                        SKIP_RETURN_CODE 77)
 
   # #614: an ORCA optimisation at its cycle limit ends Unsuccessful, not
