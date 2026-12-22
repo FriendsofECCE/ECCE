@@ -307,7 +307,19 @@ density and energy with it and with the literature, 0.9968(2) g/cm^3 (Sega and
 Dellago, arXiv:1612.03296, Table 1: 300 K, dispersion without a cutoff); `steps`
 measures the temperatures of translation and rotation at 0.5, 1 and 2 fs.
 
-**Not finished.** The long runs are not in yet and no reference is stored.
+| | time step | density, g/cm^3 | potential energy, kJ/mol per molecule |
+|---|---|---|---|
+| ecce-md, 1 ns | 2 fs | 0.9971(6) | -46.605(13) |
+| ecce-md, 1 ns | 1 fs | 0.9981(6) | -46.665(11) |
+| GROMACS, 4 ns | 2 fs | 0.9983(4) | -46.711(5) |
+| GROMACS, 3 ns | 1 fs | 0.9976(4) | -46.704(6) |
+| literature | | 0.9968(2) | -46.576(1), Paschek, cond-mat/0312252 |
+
+At 2 fs the potential energy lies 0.11 above GROMACS's, at 1 fs 0.04; with an error
+that goes as the square of the step the limits are -46.685(15) and -46.701(9), the
+same within one standard error. So 2 fs costs 0.2 % in the energy. Temperatures of
+the centres and of the rotation: 300.9(3) and 299.2(3) K at 2 fs, 299.8(3) and
+300.3(4) at 1 fs, 300.6(3) and 299.7(2) at 0.5 fs.
 
 One configuration of 500 SPC/E (300 K, box 2.465 nm, cutoff 0.9 nm with the tail)
 in both programs, kJ/mol; GROMACS 2025.2 in double precision, `ewald-rtol` 1e-7:
