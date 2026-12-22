@@ -2,7 +2,7 @@
 type: map
 title: "The Density Map turns, widens and crops a long molecule's map at paint time; compact molecules keep the old layout (#1433)"
 area: wx-viewer
-paths: ["src/apps/builder/DensityMapDraw.C", "src/apps/builder/DensityMapPanel.C", "src/tdat/chemistry/DensityPlane.C", "tests/builder/densitymap_long_test.py"]
+paths: ["src/apps/builder/DensityMapDraw.C", "src/apps/builder/DensityMapPanel.C", "src/tdat/chemistry/DensityPlane.C", "tests/builder/densitymap_long_test.py", "tests/apps/densitymap_long_panel_test.py"]
 issues: [1433, 215, 583]
 ---
 - **Long** means a window (`window()`) at least twice as long as wide.
@@ -23,5 +23,6 @@ issues: [1433, 215, 583]
   place, heavy atoms first, or is left out. `dmstate`'s `labelled` line lists
   the atoms near the plane, not the names drawn.
 - `densitymap_shot --layout` prints the frame, tick, legend and label
-  rectangles. Test `densitymap_long`; fixture `tests/builder/long-fixtures`
+  rectangles. Tests `densitymap_long` (the drawing) and
+  `apps_densitymap_long_panel` (the panel, zoomed and panned); fixture `tests/builder/long-fixtures`
   (`make_long_fixtures.py`).

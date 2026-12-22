@@ -4900,6 +4900,14 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_panel_layouts PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # The Density Map panel of a long molecule, zoomed and panned (#1433).
+  add_test(NAME apps_densitymap_long_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/densitymap_long_panel_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_densitymap_long_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # A side column width set by the user is kept through every property panel
   # switch at 1366x768 and 1024x600; wider panels scroll (#843).
   add_test(NAME apps_property_width
