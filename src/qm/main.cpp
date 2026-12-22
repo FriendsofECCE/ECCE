@@ -148,7 +148,10 @@ int main(int argc, char** argv) {
     // An IRC takes Hessians too, but is not a frequency run: it must not
     // leave a "freq" stage in the progress that never reaches done=yes.
     bool freq_progress = true;
-    auto derivatives = [&](const qm::Molecule& ref, double& step) {
+    // A transition-state search ends where it computed its last Hessian; the
+    // frequencies there need no second one.
+    struct { qm::Molecule mol; qm::Derivatives d; double step = 0; } last;
+    auto derivatives_new = [&](const qm::Molecule& ref, double& step) {
       step = in.hessian_step;
       qm::ScfResult r_ref = r;
       qm::ScfOptions so = in.scf;
@@ -213,6 +216,14 @@ int main(int argc, char** argv) {
         if (verbose) std::cerr << "hessian point " << k << "/" << n << "\n";
       }, conc.workers, conc.threads);
       return d;
+    };
+    auto derivatives = [&](const qm::Molecule& ref, double& step) {
+      if (last.mol.atoms.size() != ref.atoms.size() || !same(last.mol, ref)) {
+        last.d = derivatives_new(ref, last.step);
+        last.mol = ref;
+      }
+      step = last.step;
+      return last.d;
     };
     auto frequencies = [&](const qm::Molecule& ref, const std::vector<double>& g0) {
       qm::FrequencyOutput fo;

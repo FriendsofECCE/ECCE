@@ -466,8 +466,8 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
     const std::vector<MatV> Goo = gmat(Wd);
     // (eps_a - eps_i) U + G_vo(U) = -B for every perturbation in one common
     // subspace, which takes far fewer G builds than solving each on its own.
-    // In y = sqrt(eps_a - eps_i) U the matrix is A = 1 + K, symmetric positive
-    // definite at a stable SCF solution; the spins of a perturbation are one vector.
+    // In y = sqrt(eps_a - eps_i) U the matrix is A = 1 + K, symmetric; the
+    // spins of a perturbation are one vector.
     size_t len = 0;
     std::vector<size_t> off(nch);
     for (int c = 0; c < nch; ++c) { off[c] = len; len += dE[c].size(); }
@@ -523,9 +523,10 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
       AV.conservativeResize(Eigen::NoChange, k0 + m);
       V.rightCols(m) = Q;
       AV.rightCols(m) = AQ;
-      Mat S = V.transpose() * AV;
-      S = (0.5 * (S + S.transpose())).eval();
-      Y = S.ldlt().solve(V.transpose() * B);
+      // LU of the matrix as it came out: it is indefinite where the SCF solution
+      // is not a minimum, and symmetrising its rounding noise away leaves a
+      // residual inside the subspace that no new direction can remove.
+      Y = (V.transpose() * AV).partialPivLu().solve(V.transpose() * B);
       Res = B - AV * Y;
     }
     if (V.cols()) {

@@ -31,6 +31,11 @@ look at it before making anything faster.
   densities for the 48 perturbations of a 16-atom molecule instead of about
   700. `XcIntegrator::kernel` takes first-order densities as `W C^T + C W^T` and
   returns the response times `C`, all the equations use.
+  The projected matrix is solved as it comes out, by LU: symmetrising it left a
+  residual inside the subspace that never went away, and far from a minimum it
+  is indefinite. The result was a silent fall-back to finite differences.
+* The last Hessian of a transition-state search is the one for the final
+  frequencies (`derivatives` in main.cpp keeps it).
 * Small Eigen products inside a loop over perturbations go in an `omp parallel
   for`: Eigen otherwise shares out each of them, which on a busy machine cost
   more than the work.

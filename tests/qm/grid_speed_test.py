@@ -7,8 +7,9 @@ Reference: full grid in every SCF cycle, baseline loops, one thread
 (ECCE_QM_FULL_GRID, ECCE_QM_SIMD=base).  Against it the default path and the
 baseline loops with the small first grid, both on four threads.  -v must name
 the loops and the grids used, so that a path that is not taken fails the test.
-C2, O2, the 3d atoms and the stretched molecules have more than one SCF
-solution within reach.
+C2, O2, TiO and the stretched molecules have more than one SCF
+solution within reach.  Open-shell 3d atoms are left to
+qm_roks_atoms: their cycles depend on rounding, with or without this code.
 """
 import os, platform, re, subprocess, sys, tempfile
 
@@ -32,14 +33,19 @@ CASES = [  # name, charge, multiplicity, atoms, method, basis, runtype
     ("mgo", 0, 1, diatomic("Mg", "O", 1.75), "pbe", "6-31G*", "energy"),
     ("ch3br", 0, 1, [("C", 0, 0, 0), ("Br", 0, 0, 1.95), ("H", 1.02, 0, -0.35), ("H", -0.51, 0.8833, -0.35), ("H", -0.51, -0.8833, -0.35)],
      "b3lyp", "def2-SVP", "gradient"),
-    ("ti-roks", 0, 3, [("Ti", 0, 0, 0)], "rosvwn", "3-21G", "energy"),
     ("cuf", 0, 1, diatomic("Cu", "F", 1.745), "b3lyp", "6-31G*", "gradient"),
     ("tio", 0, 1, diatomic("Ti", "O", 1.62), "b3lyp", "6-31G*", "energy"),
 ]
 SMALL_GAP = {"ch2-singlet", "mgo"}  # these start again on the full grid
 # An open d shell may point anywhere, and the grid is not isotropic: the same
 # state, but the energy depends on rounding (seen before #1473 as well).
-LOOSE = {"ti-roks": 1e-4, "tio": 1e-6}
+LOOSE = {"tio": 1e-6}
+# A search far off its path: the SCF solution is not a minimum there and the
+# CPHF matrix is indefinite.
+CLASH = [("Cl", 0.093687, 0, 0.602652), ("C", -0.140923, 0, 2.094447), ("F", 0.009215, 0, 5.042525),
+         ("H", 0.421859, 0, 2.818779), ("H", -0.191919, 0.013215, 3.120799), ("H", -0.191919, -0.013215, 3.120799)]
+CASES.append(("clash", -1, 1, CLASH, "b3lyp", "6-31G*", "frequency"))
+LOOSE_G = {"clash": 1e-5}  # gradients of tens of hartree/bohr
 FULL = [("benzene", *MOLECULES["benzene"], "b3lyp", "6-31G*", "frequency")]
 
 fails = 0
@@ -61,7 +67,7 @@ def run(exe, work, case, env):
     e.update(env)
     p = subprocess.run([exe, "-v", deck], capture_output=True, text=True, env=e)
     r = {"rc": p.returncode, "loops": re.findall(r"^grid loops: (\S+)", p.stderr, re.M),
-         "small": len(re.findall("small grid$", p.stderr, re.M)), "full": len(re.findall("full grid$", p.stderr, re.M)), "restarts": p.stderr.count("starting again"), "grad": [], "freq": []}
+         "small": len(re.findall("small grid$", p.stderr, re.M)), "full": len(re.findall("full grid$", p.stderr, re.M)), "fallback": "analytic Hessian unavailable" in p.stderr, "restarts": p.stderr.count("starting again"), "grad": [], "freq": []}
     sect = None
     for line in p.stdout.splitlines():
         t = line.split()
@@ -115,8 +121,10 @@ def main():
                     ok = ok and r["full"] < ref["full"]
                 if case[6] != "energy":
                     dg = worst(ref["grad"], r["grad"])
-                    ok, msg = ok and dg < TOL_G, msg + ", dgrad %.1e" % dg
+                    ok, msg = ok and dg < LOOSE_G.get(case[0], TOL_G), msg + ", dgrad %.1e" % dg
                 if case[6] == "frequency":
+                    if r["fallback"]:
+                        ok, msg = False, msg + ", analytic Hessian given up"
                     df = worst(ref["freq"], r["freq"])
                     ok, msg = ok and df < TOL_F, msg + ", dfreq %.1e cm-1" % df
                 check(ok, msg)
