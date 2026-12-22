@@ -132,6 +132,13 @@ class EcceqmTheoryPanel(EccePanel):
                                        default=False, export=1)
         dispSizer.AddWidget(self.dispersion)
         self.panelSizer.Add(dispSizer)
+        # Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set
+        # without a suitable fitting set.
+        fitSizer = EcceBoxSizer(self, label="Speed", cols=1)
+        fitSizer.AddWidget(EcceCheckBox(self, label=" Density fitting (faster; slightly different total energy)",
+                                        name="ES.Theory.ECCEQM.DensityFitting",
+                                        default=False, export=1))
+        self.panelSizer.Add(fitSizer)
         # CPCM implicit solvent, all run types except Raman (warned about by
         # the Calculation Editor and the Launcher, which see the Raman tick).
         solvSizer = EcceBoxSizer(self, label="Solvent", cols=1)

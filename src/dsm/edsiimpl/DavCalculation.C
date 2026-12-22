@@ -2266,6 +2266,7 @@ void DavCalculation::processImportParameters(const Preferences& params)
       {"ES.Theory.SCF.ConvergenceTolerance", menu},
       {"ES.Theory.ECCEQM.Unrestricted", toggle},
       {"ES.Theory.ECCEQM.Dispersion", toggle},
+      {"ES.Theory.ECCEQM.DensityFitting", toggle},
       {"ES.Theory.ECCEQM.Solvent", menu},
       {"ES.Theory.ECCEQM.Epsilon", real},
       {"ES.Theory.ECCEQM.Loewdin", toggle},

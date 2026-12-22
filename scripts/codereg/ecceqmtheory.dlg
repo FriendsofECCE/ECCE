@@ -27,6 +27,11 @@ combo name=ES.Theory.ECCEQM.Virtuals label="Virtual orbitals:" choices="Canonica
 box label="Dispersion correction"
 check name=ES.Theory.ECCEQM.Dispersion label=" D3(BJ) (Grimme, Becke-Johnson damping)" default=0 export=1 enable_if="ES.Theory.DFT.XCFunctionals!=SVWN"
 
+# Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set without a
+# suitable fitting set.
+box label="Speed"
+check name=ES.Theory.ECCEQM.DensityFitting label=" Density fitting (faster; slightly different total energy)" default=0 export=1
+
 # Implicit solvent (CPCM).  Every run type but Raman works; the Calculation
 # Editor and the Launcher warn about Raman.
 box label="Solvent"

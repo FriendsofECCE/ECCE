@@ -7,6 +7,7 @@
 #include "dsm/PropertyTask.H"
 #include "dsm/TGBSConfig.H"
 #include "dsm/VDoc.H"
+#include "tdat/DensityFitting.H"
 #include "tdat/Fragment.H"
 #include "tdat/GUIValues.H"
 #include "tdat/PropString.H"
@@ -165,6 +166,8 @@ EnergyTerm gatherEnergyTerm(const string& url, int coeff)
     if (d) s.dispersion = d->getValueAsString();
     GUIValue *xc = gv ? gv->get("ES.Theory.DFT.XCFunctionals") : 0;
     if (xc) s.xc = xc->getValueAsString();
+    s.state.method += densityFittingNote(gv);
+    if (!s.xc.empty()) s.xc += densityFittingNote(gv);
     delete gv;
     Fragment *frag = c->fragment();
     if (frag) {

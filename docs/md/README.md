@@ -1,0 +1,222 @@
+# ecce-md: the built-in molecular dynamics engine (stages 1 and 2)
+
+A small classical MD engine for teaching (#1031): a few thousand atoms on a
+laptop, no other code needed. Stage 1 (#1178) is the core: Lennard-Jones,
+Coulomb by Ewald summation, energy minimisation and NVE dynamics. Stage 2
+(#1179) adds a thermostat and a barostat (NVT, NPT). ECCE does
+not offer it yet: it is not registered as a code and not installed. Research
+MD stays with GROMACS and LAMMPS.
+
+Source `src/md/` (library `eccemd`, no wx; command line `ecce-md`), tests
+`tests/md/`.
+
+## Build
+
+    cmake -S src/md -B build-md -G Ninja
+    cmake --build build-md -j2
+    ctest --test-dir build-md
+
+or inside the ECCE build, where `ECCE_BUILD_MD` (ON) builds and tests it
+without installing it. C++17, no dependencies; OpenMP is used if the compiler
+has it. (On macOS the static libomp of `src/qm/CMakeLists.txt` is not visible
+here; that has to be shared before ecce-md is packaged.)
+
+## Units
+
+kJ/mol, nm, ps, u, e, K and bar, as GROMACS. All conversion constants are in
+`src/md/units.hpp`.
+
+## Input
+
+    title liquid argon
+    runtype md              # energy (default), minimize or md
+    ensemble nvt            # nve (default), nvt or npt
+    box 3.47                # nm; three numbers for a brick, none for no box
+    cutoff 1.1
+    timestep 0.002          # ps
+    steps 10000
+    temperature 94          # of the thermostat, and of the starting velocities
+    seed 1
+    trajectory argon.gro
+    types                   # name, mass, charge, sigma, epsilon
+    Ar 39.948 0 0.3405 0.99607
+    end
+    atoms                   # type, x, y, z in nm, then vx vy vz if wanted
+    Ar 0.00 0.00 0.00
+    Ar 0.26 0.26 0.00
+    end
+
+`ecce-md [-o OUT] [--threads N] input`; without `--threads`, `OMP_NUM_THREADS`
+or all cores. Exit status 0, 1 for an error, 241 for a minimisation that ran
+out of steps (as `ecce-qm`). Every keyword with its default is listed at the
+top of `src/md/input.hpp`.
+
+## What it computes
+
+- **Lennard-Jones** within `cutoff`. `lj_cutoff shift`, the default, moves the
+  pair energy to zero at the cutoff, so that the total energy of an NVE run is
+  conserved. `tail` leaves the energy as it is and adds the correction for a
+  uniform fluid beyond the cutoff to energy and pressure; use it to compare
+  with experiment or with tabulated Lennard-Jones fluids. `cut` does neither.
+  The forces are the same in all three.
+- **Unlike pairs**: `mixing lorentz-berthelot` (default) or `geometric`; a
+  `pairs` block sets single pairs.
+- **Coulomb**: Ewald summation in a box, with conducting surroundings and the
+  real-space part cut at `cutoff`. `ewald_accuracy` (1e-5) is the relative size
+  of the first neglected term in both halves of the sum and sets everything
+  else. A box with a net charge gets a uniform background and a warning.
+  Without a box, the sum over all pairs.
+- **Dynamics**: velocity Verlet. Starting velocities are drawn from `seed`,
+  the same on every platform; the centre of mass is stopped and the
+  temperature scaled to the value asked for. Temperature counts 3N-3 degrees
+  of freedom. The structure cools as the lattice melts: a run started from a
+  crystal at T ends near T/2.
+- **NVT and NPT**: next section.
+- **Minimisation**: FIRE (default) or steepest descent, until no atom feels
+  more than `min_fmax`.
+- **Pressure** from the virial, also per axis; the averages at the end are over
+  every step, not only the printed ones.
+- **Trajectory**: `.gro` frames with velocities, atoms folded into the box.
+- **Restart**: `write_restart` and `read_restart`, with all digits, the seed and
+  the conserved quantity. Velocities in the file are kept even if the input has
+  a `temperature` (`velocities draw` overrides that). The continued run differs
+  from an uninterrupted one by rounding only. With `restart_every n` the
+  neighbour list is rebuilt at every checkpoint, and a run continued from one,
+  with the same `restart_every` and number of threads, has the same bits as the
+  run that went on.
+
+With a given number of threads a run is reproducible to the last bit; another
+number of threads changes the rounding, which grows with time as in any
+chaotic system, so that long trajectories differ while averages agree.
+
+## Constant temperature and pressure
+
+    ensemble npt
+    temperature 120         # K
+    thermostat_tau 0.1      # ps
+    pressure 500            # bar
+    barostat_tau 1.0        # ps
+    compressibility 4.5e-5  # 1/bar, an estimate (default: water)
+    barostat_every 10       # steps
+
+**Thermostat**: stochastic velocity rescaling (Bussi, Donadio, Parrinello 2007).
+All velocities are multiplied by one factor, drawn so that the kinetic energy
+follows the canonical distribution. Chosen over a Nose-Hoover chain because it
+is right for every system, also a small or stiff one in which a chain may fail
+to explore its phase space, has one parameter and no variables of its own, and
+lets a system far from the target relax without oscillation.
+
+**Barostat**: stochastic cell rescaling (Bernetti, Bussi 2020), the same idea for
+the volume: the relaxation of Berendsen's barostat plus the noise that gives the
+right distribution of volumes. The three edges scale together. Each barostat step
+is accepted or refused by a Metropolis test with its forward and backward
+probability, an addition here: without the test the volume
+of the argon below fluctuated too much, its variance by 9% with 10 steps (40 fs)
+between barostat steps and by 45% with 40; with it by 1.6 and 0.9 +- 1.1%. The
+output gives the share accepted. A run stops after 100 refusals in a row.
+Berendsen's own is not offered: it suppresses the fluctuations, and this one equilibrates as fast.
+`compressibility` sets the pace, together with `barostat_tau`, not the result;
+the real relaxation time is `barostat_tau` times the true over the given value.
+Every barostat step costs a new neighbour list and one more force calculation.
+The box may not shrink below twice the cutoff; the run then stops and says so.
+A run also stops when the pressure would change the volume by more than 10% in
+one step: minimise or run NVT first.
+
+**Conserved quantity**: the total energy minus what the thermostat and the
+barostat put in. It is printed as `conserved` and would be constant with an
+infinitely short time step. Thermostat and barostat steps are exact, so what is
+left is the error of velocity Verlet: a fluctuation as that of the total energy
+in NVE, which goes as the square of the time step. Use `lj_cutoff shift`: with `cut` and `tail` the energy jumps when a
+pair crosses the cutoff, which shows here too.
+
+**Pressure**: the momentum of the whole system is zero, and its kinetic part
+counts 3N-3 degrees of freedom, as in other programs. In NPT the mean of this
+pressure is the pressure asked for. The output also gives the isothermal
+compressibility from the volume fluctuation, <dV^2>/(<V> kT).
+
+**Random numbers** are made anew from seed and step number at every step, by the
+main thread: the same for any number of threads, and nothing to save.
+
+Without a box, NVT keeps the direction of the angular momentum of the cluster.
+
+Radial distribution functions and mean square displacements are not part of this
+stage. ECCE has both for GROMACS: `mdanalysis` computes the displacements from
+.trr and .xtc files, the MD Analysis panel has `gmx rdf` do the other. Neither
+reads the .gro trajectory without a GROMACS topology.
+
+The Ewald sum costs N^2 at a fixed cutoff: fine for some thousand charges, not
+for more. The box edge must be at least twice the cutoff.
+
+## Structure of the code
+
+| file | contents |
+|---|---|
+| `system` | atoms, types, box, velocities, temperature |
+| `neighbor` | cell list and neighbour list with a skin |
+| `forces` | `ForceTerm`, `ForceField` (sum of terms), Lennard-Jones and real-space Ewald, pressure |
+| `ewald` | reciprocal part, direct sum, table of erf(alpha r)/r |
+| `integrate` | `Integrator`, `VelocityVerlet`, minimisers |
+| `ensemble` | `EnsembleVerlet`: thermostat, barostat, random numbers |
+| `input`, `output`, `main` | keywords, restart, tables, trajectory |
+
+Later stages: bonds and angles are further `ForceTerm`s, whose pairs also need
+to be excluded from the neighbour list (and `-erf(alpha r)/r` added, from the
+same table). Constraints act inside the Verlet step and add to the virial and to
+`removed_dof`; the thermostat then needs no change, since one common factor keeps
+them. The barostat scales every atom, which would stretch a rigid molecule: with
+constraints it has to scale the centres of the molecules (positions and
+velocities) and use the molecular pressure.
+
+## Checks
+
+| test | what | result |
+|---|---|---|
+| `md_unit` | forces against finite differences of the energy, relative to the rms force | 8e-9 |
+| | virial against the energy of a stretched box | below 1e-6 |
+| | Madelung constant of NaCl (1.7475645946) | 1e-12; 4e-6 at the default accuracy |
+| | a charge in its background, Coulomb energy for three cutoffs, cell list against all pairs, momentum, reversibility | |
+| `md_reference`, `md_lammps` | energy, pressure and forces of 500 argon atoms and 512 ions against LAMMPS: stored numbers, and `lmp` itself where installed (else skipped) | argon: energy 1e-14, forces 1e-10; ions: 3e-10 and 6e-7 |
+| `md_nve` | 864 argon atoms, 20 ps at 8, 4 and 2 fs | fluctuation of the total energy 0.030, 0.0077, 0.0020 kJ/mol (kinetic energy 966): the square of the time step |
+| `md_unit` | an ideal gas under thermostat and barostat: mean and variance of kinetic energy and volume against their exact distributions, <(P-P0)V> = -kT | within 2 standard errors |
+| `md_nvt` | 500 argon atoms, 120 K, 200 ps: mean and variance of the kinetic energy; energy and pressure against stored LAMMPS runs | next table |
+| `md_npt` | the same fluid, 636 bar, 250 ps, started 4% too thin: pressure, density, compressibility | next table |
+| `md_conserved` | rms of the conserved quantity over 40 ps at 8, 4 and 2 fs | NVT 0.038, 0.012, 0.004; NPT 0.042, 0.012, 0.006 kJ/mol (total energy: 30 to 40) |
+| `md_threads`, `md_restart` | 1 against 4 threads; a run in two halves | rounding |
+| | the same number of threads ten times; NPT continued from a checkpoint | the same bits |
+| `md_minimize`, `md_input` | Ar3 to -3 epsilon, both minimisers to the same NaCl lattice; mistakes in the input are named | |
+
+The averages are judged by their standard errors, from 25 blocks each: a
+deviation above 4 of them fails, and so does an error too large for a useful test.
+
+### Long validation of the ensembles
+
+`tests/md/validate_ensembles.py`, 15 minutes on 4 cores. 500 argon atoms at
+120 K, Lennard-Jones shifted at 0.85 nm, 4 fs. The reference is LAMMPS
+(4 Feb 2025) with a Nose-Hoover chain, 4 ns at each density, stored in
+`tests/md/ensemble_reference.json`. The exact mean kinetic energy is
+746.81 kJ/mol; the variance is given over its canonical value.
+
+NVT, 2 ns each:
+
+| atoms/nm^3 | kinetic, kJ/mol | variance | potential, kJ/mol | LAMMPS | pressure, bar | LAMMPS |
+|---|---|---|---|---|---|---|
+| 18 | 746.79(30) | 1.009(11) | -2093.7(2) | -2093.9(2) | 257.4(11) | 256.0(7) |
+| 19 | 746.58(26) | 0.995(9) | -2203.0(2) | -2203.2(2) | 417.1(9) | 416.3(9) |
+| 20 | 746.98(27) | 1.009(11) | -2307.0(3) | -2307.4(2) | 639.4(12) | 636.3(9) |
+| 21 | 746.47(27) | 0.994(8) | -2401.8(3) | -2402.1(2) | 940.2(15) | 938.3(8) |
+| 22 | 747.07(32) | 0.996(10) | -2485.5(4) | -2485.0(3) | 1334.1(21) | 1336.0(12) |
+
+NPT, 4 ns each. Expected values from the LAMMPS pressures: the polynomial P(V)
+through the five points gives p(V) ~ exp((integral P dV - P0 V)/kT), and that the
+mean density and the variance of the volume.
+
+| P0, bar | mean pressure | density, 1/nm^3 | expected | compressibility from <dV^2>, 1e-4/bar | expected | kinetic variance |
+|---|---|---|---|---|---|---|
+| 416 | 413.6(9) | 18.982(7) | 18.988(6) | 2.78(6) | 2.84(9) | 1.002(6) |
+| 938 | 937.3(10) | 20.989(4) | 20.993(3) | 1.36(2) | 1.37(4) | 1.000(8) |
+
+The largest deviation is the mean pressure at 416 bar, 2.7 standard errors, in a
+run whose mean kinetic energy also came out 2.7 low (one seed); eight further
+runs of 3 ns at 938 bar average to +0.9(4) bar.
+
+Speed: `python3 tests/md/run_tests.py build-md/ecce-md speed`.

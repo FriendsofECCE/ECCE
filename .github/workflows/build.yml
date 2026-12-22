@@ -563,6 +563,13 @@ jobs:
           python3 tests/qm/package_check.py "$q" "$appdir/ECCE.app/Contents/Resources/ecce/data/admin/basissets" --max-mb 40 --all-cores | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
           exit ${rc:-0}
 
+      # The engine's numbers on this processor: arm64 takes other loops for the
+      # DFT grid than x86-64 does (#1473).
+      - name: ecce-qm results
+        run: |
+          cd build-cmake
+          ctest -R '^qm_(unit|scf_quick|gradient_quick|freq_quick|grid_speed|density_fitting|gradient_fitted|fitted_hessian)$' --output-on-failure
+
       # hashFiles() walks the whole workspace, which timed out after a build;
       # a plain test for the dmg answers the same question.
       - name: Is there a dmg
@@ -715,6 +722,14 @@ jobs:
             | tee ../ctest.log
           exit "${PIPESTATUS[0]}"
 
+      # GCC on Windows needs care with AVX registers on the stack (#1473), so
+      # both sets of loops are checked in the build and again in the zip.
+      - name: ecce-qm results
+        shell: msys2 {0}
+        run: |
+          cd build
+          ctest -R '^qm_(unit|scf_quick|gradient_quick|freq_quick|grid_speed|density_fitting|gradient_fitted|fitted_hessian)$' --output-on-failure --timeout 1800
+
       - name: Install to a staging tree
         shell: msys2 {0}
         run: |
@@ -775,7 +790,7 @@ jobs:
         run: |
           $r = "$env:RUNNER_TEMP\unpacked\ecce"
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-          & "$r\python\python3.exe" tests/qm/package_check.py "$r\bin\ecce-qm.exe" "$r\data\admin\basissets" --max-mb 40 2>&1 | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          & "$r\python\python3.exe" tests/qm/package_check.py "$r\bin\ecce-qm.exe" "$r\data\admin\basissets" --max-mb 40 --all-cores 2>&1 | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           exit $LASTEXITCODE
 
       # Local job end to end from the unpacked zip, with System32 as the only

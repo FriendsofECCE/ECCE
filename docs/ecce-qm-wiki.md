@@ -23,6 +23,7 @@ file.
 | `grid.*`, `lebedev_data.inc` | the molecular grid: Treutler-Ahlrichs radial points, Lebedev angular points, Becke weights |
 | `xc.*` | functionals through Libxc, the integration of the exchange-correlation energy and potential, and its gradient |
 | `scf.*` | RHF, UHF, ROHF and Kohn-Sham: atomic-density guess, DIIS, the converged result (`ScfResult`) with Mulliken charges, dipole and S^2 |
+| `kernels*` | the inner loops of the DFT grid, compiled for the baseline and for AVX2 + FMA, chosen at run time (rules in `kernels.hpp`) |
 | `gradient.*` | analytic nuclear gradient |
 | `optimizer.*` | Cartesian BFGS with a model Hessian, trust radius, ORCA's convergence thresholds |
 | `vibration.*` | finite-difference Hessian, projection, frequencies, IR intensities, thermochemistry |
