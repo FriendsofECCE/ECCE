@@ -55,6 +55,7 @@
 #include "tdat/QueueMgr.H"
 #include "tdat/RefMachine.H"
 #include "tdat/SubmitHeaderCheck.H"
+#include "tdat/ExcludeNodes.H"
 #include "tdat/GpuLaunchCheck.H"
 #include "tdat/RefQueueMgr.H"
 #include "tdat/AuthCache.H"
@@ -946,6 +947,10 @@ void Launch::cacheCalcInfo(const string& importDir, const string& importName,
         launchdata.gpus);
     if (!g.empty())
       p_launchWarning = p_launchWarning.empty() ? g : p_launchWarning + "\n" + g;
+    const string x = ExcludeNodes::warning(
+        RefMachine::config(p_cache->machineName), queueMgrName);
+    if (!x.empty())
+      p_launchWarning = p_launchWarning.empty() ? x : p_launchWarning + "\n" + x;
   }
 
   p_cache->scratchDir = launchdata.scratchdir;

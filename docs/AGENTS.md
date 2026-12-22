@@ -1729,11 +1729,20 @@ Tabs:
   `sbatch`/`squeue`, **How jobs reach this machine** (Advanced).
 - **Codes:** for each code, **Modules**, **Program** (full path), **Environment
   variables**, **Command line**; **Find** and **Check** confirm the path.
-- **Job script:** the scheduler request lines and commands before and after
-  the program; **Preview job script...**, **Advanced: edit file...**.
+- **Job script:** the scheduler request lines, **Excluded nodes** (Slurm; #1401)
+  and commands before and after the program; **Preview job script...**, **Advanced: edit file...**.
 - **Queues:** **Queue manager**, **Allocation accounts used**, queues with
   limits, **Discover queues...** (Slurm: `sinfo`), **Test submission...**
   (Slurm: `sbatch --test-only`, which submits nothing).
+
+**Excluded nodes** (#1401): compute nodes this machine's jobs must not run on;
+`excludeNodes: b-cn[1706-1708],b-cn1801` in `CONFIG.<name>`, or
+`ecce-exclude-nodes` (see its section). gensub adds
+`#SBATCH --exclude=<list>` after the request lines, joined to an `--exclude`
+they already have. Per machine, not per queue. Slurm only: the field is grey
+for other managers. The Launcher shows the list (`expect excluded` in
+`ECCE_LAUNCHER_SCRIPT`). A value that is not a node list never reaches the
+script: the launch warns and goes on without it.
 
 Steps for a cluster: New Machine; host, name, processors, nodes; Codes tab
 program paths; Queues tab; Save. Before the first real job run **Preview job
@@ -1917,7 +1926,7 @@ A user setting **replaces** the site setting for that key; it is not added.
 | File | Holds |
 |---|---|
 | `MyMachines` | one tab-separated line per machine: name, host, three `Unspecified` fields, `procs:nodes`, `ssh`, `:Code1:Code2:...`, and capabilities (`MN:RD:SD:UN:PW` plus `AA` allocation account, `Q` queues, `TL` time limit, `MM` memory limit) |
-| `CONFIG.<name>` | `<Code>: /full/path`, `<Code>Modules: mod1 mod2`, `QuantumESPRESSOPseudoDir: /dir`, `GROMACSGpu: /path/gmx`, `GROMACSGpuModules: mod1 mod2`, `<Code>Environment { NAME value }`, `<Code>Command { ... }`, and the scheduler header block (`Slurm { #SBATCH ... }`) |
+| `CONFIG.<name>` | `<Code>: /full/path`, `<Code>Modules: mod1 mod2`, `QuantumESPRESSOPseudoDir: /dir`, `GROMACSGpu: /path/gmx`, `GROMACSGpuModules: mod1 mod2`, `excludeNodes: cn[1-3],cn9`, `<Code>Environment { NAME value }`, `<Code>Command { ... }`, and the scheduler header block (`Slurm { #SBATCH ... }`) |
 | `Queues` | `Queues:` list of machines with queues, and per machine `<name>\|queueMgrName: Slurm`, `<name>\|queueMgrVersion: 2.0~`, `<name>\|prefFile: <name>.Q` |
 | `<name>.Q` | `Queues: q1 q2`, and per queue `minProcessors`, `maxProcessors`, `runLimit` (minutes), `memLimit` (MB), `scratchLimit`; 0 means no limit. GPUs (#526): `maxGpus` (per job; absent or 0 = no GPUs, the Launcher shows no GPU field), `gpuTypes` (space separated, e.g. `v100 a40 a6000 a100 l40s h100 mi100`), `gpuRequest` (form with `{type}` and `{n}`; absent = Slurm's `--gpus={type}:{n}`; no leading `#` = the manager's directive is put in front) |
 | `MachPrefs`, `MachProfiles` | the user's launch defaults and allocation profiles; written by the window, do not hand-edit |
@@ -2379,6 +2388,20 @@ fetched (or listed) and nothing refused.
 
     ecce-fetch --list proj/calc-1
     ecce-fetch proj/calc-1 '*.hess'
+
+### ecce-exclude-nodes
+
+    ecce-exclude-nodes <machine> [<list> | --none | --site]
+
+Shows or sets the compute nodes that jobs on a Slurm machine must not run on
+(#1401), in the user's `CONFIG.<machine>`. `<list>`: names separated by commas,
+ranges in brackets; quote it. `--none` excludes no node, also where the site
+has a list; `--site` drops the user's own list, so the site's applies again.
+Prints `<machine>: <list>` or `<machine>: none`. Needs no running ECCE; the
+next launch uses it. Exit 1: refused (not a node list, not a Slurm machine) or
+not written; 2: no such machine; 64: usage.
+
+    ecce-exclude-nodes Kebnekaise 'b-cn[1706-1708],b-cn1801'
 
 ### ecce-contacts
 

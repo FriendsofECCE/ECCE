@@ -207,6 +207,9 @@ stopping the launch, when GPUs are asked for another code or when the GROMACS
 program and modules do not look like a GPU (CUDA) build. The value is saved
 with the calculation, so a rerun asks for the same GPUs.
 
+**Excluded nodes:** is shown when the machine's settings keep jobs off some
+compute nodes (Register Machines, Job script tab; Slurm only).
+
 Under **Threads per rank** the Launcher shows **Books N core-h (cores x wall
 time)**, the cores times the **Wall Time Limit**, and updates it as you change
 either. Queues that book whole nodes are not known to the machine entry, so

@@ -105,6 +105,9 @@ MINE = ("mine\tmine.example.org\tLinux\tx86_64\tZen4\t4:1\tssh\t:NWChem\t"
         "MN:RD:SD:UN:PW\n")
 
 
+PNGS = None
+
+
 class Env:
     """A private ECCE_HOME and home directory with the fixtures."""
 
@@ -460,6 +463,72 @@ quit
     check(qk.get("short|defmemory") == "500000" and qk.get("short|memlimit") == "0"
           and "short|defprocessors" not in qk,
           "saved: memory limit 0, default 500 GB, default processors none: %r" % qk)
+
+
+def excluded_nodes(tmp, display, build):
+    print("Excluded nodes (#1401)")
+    e = Env(tmp, "exclude")
+    row = ("%s\t%s.example.org\tLinux\tx86_64\tZen4\t4:1\tssh\t:NWChem\t"
+           "MN:RD:SD:UN:PW:Q:TL\n")
+    write(os.path.join(e.ue, "MyMachines"),
+          row % ("slu", "slu") + row % ("pbm", "pbm"))
+    write(os.path.join(e.ue, "Queues"),
+          "Queues: slu pbm\n\nslu|queueMgrName: Slurm\nslu|prefFile: slu.Q\n"
+          "pbm|queueMgrName: PBS\npbm|prefFile: pbm.Q\n")
+    for m in ("slu", "pbm"):
+        write(os.path.join(e.ue, "CONFIG." + m), "nwchem: /opt/nwchem\n")
+        write(os.path.join(e.ue, m + ".Q"),
+              "Queues: short\n\nshort|minProcessors: 1\n"
+              "short|maxProcessors: 64\nshort|runLimit: 60\n")
+    cfg = os.path.join(e.ue, "CONFIG.slu")
+    p = run(display, build, e, """
+select slu
+tab job
+expect enabled excludenodes 1
+expect field excludenodes ''
+expect contains excludenodes:note 'a range is cn[101-104]'
+set excludenodes 'cn1 --account=other'
+save
+expect message 'must be node names separated by commas'
+expect dirty 1
+set excludenodes 'cn[101-104],cn200'
+save
+expect dirty 0
+expect label tag:excludenodes 'your value'
+%s
+quit
+""" % ("shot %s/exclude-slurm.png" % PNGS if PNGS else ""))
+    clean(p, "Slurm: a bad list is refused at Save, a good one is saved")
+    check("excludeNodes: cn[101-104],cn200\n" in read(cfg) and
+          "--account" not in read(cfg), "CONFIG.slu has the list")
+    p = run(display, build, e, """
+select pbm
+tab job
+expect enabled excludenodes 0
+expect contains excludenodes:note 'Used with Slurm only: PBS has no request for it'
+%s
+select slu
+expect field excludenodes 'cn[101-104],cn200'
+tab queues
+set qmgr LSF
+tab job
+expect enabled excludenodes 0
+expect contains excludenodes:note 'LSF has no request'
+quit
+""" % ("shot %s/exclude-pbs.png" % PNGS if PNGS else ""))
+    clean(p, "greyed out with a note for another queue manager")
+
+    #  Registering the machine again keeps the list.
+    p = run(display, build, e, """
+select slu
+tab machine
+set procs 8
+save
+expect dirty 0
+quit
+""")
+    clean(p, "saved again with more processors")
+    check("excludeNodes: cn[101-104],cn200\n" in read(cfg), "the list is still there")
 
 
 def slurm_time_limit_warning(tmp, display, build):
@@ -2857,7 +2926,10 @@ def main():
     ap.add_argument("--queues-pngs")
     ap.add_argument("--tools-pngs")
     ap.add_argument("--only", help="run just this scenario function")
+    ap.add_argument("--exclude-pngs", help="folder for excluded_nodes' pictures")
     a = ap.parse_args()
+    global PNGS
+    PNGS = a.exclude_pngs and os.path.abspath(a.exclude_pngs)
     build = os.path.abspath(a.build)
     if not os.access(os.path.join(build, "machregister"), os.X_OK):
         print("SKIP  no machregister in " + build)
@@ -2906,6 +2978,7 @@ def main():
             help_button(tmp, disp, build)
             queue_defaults(tmp, disp, build)
             slurm_time_limit_warning(tmp, disp, build)
+            excluded_nodes(tmp, disp, build)
             submit_site_comment()
             admin_mode(tmp, disp, build)
             remote_admin(tmp, disp, build)

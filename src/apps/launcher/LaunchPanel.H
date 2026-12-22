@@ -237,6 +237,7 @@ class LaunchPanel : public WxLauncherGUI,
         void buildThreadsRow();
         void buildGpuRow();
         void refreshGpuRow();
+        void refreshExcludedNodes();
         string chosenGpuType() const;
         void showGpus(int n, const string& type);
         const Queue *selectedQueue() const;
@@ -309,6 +310,7 @@ class LaunchPanel : public WxLauncherGUI,
         ewxStaticText       *p_ranksInfoText;
         ewxStaticText       *p_memNodeText;
         ewxStaticText       *p_bookText;
+        ewxStaticText       *p_excludeText;
         bool                 p_localCores;   // the machine is this computer
         ewxPanel            *p_priorityPanel;
         ewxChoice           *p_priorityChoice;

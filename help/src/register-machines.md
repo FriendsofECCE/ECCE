@@ -112,6 +112,34 @@ the entry for another queue manager has no `$account`, the warning names
 that instead. These are warnings only: **Launch anyway** goes ahead. Use
 **Copy site setting** as above to keep the site's lines and add to them.
 
+## Keep jobs off some nodes
+
+On a Slurm cluster, **Excluded nodes** on the **Job script** tab lists
+compute nodes that jobs on this machine must not run on, for example nodes
+that crash or are slow.
+
+1. Select the machine and open the **Job script** tab.
+2. Type the names in **Excluded nodes**, separated by commas. A range is
+   written in square brackets: `b-cn[1706-1708],b-cn1801`.
+3. Click **Save**.
+
+Every job script for the machine then has the line
+`#SBATCH --exclude=b-cn[1706-1708],b-cn1801`, together with any nodes the
+request lines already exclude. The Launcher shows the list under the
+machine's settings. **Save** refuses text that is not a list of node names.
+If such text is in the settings file anyway, the job is submitted without
+it, and a warning before the launch says so. The list is for the whole machine, not for one queue.
+
+For other queue managers the field is grey: they have no such request.
+
+From a terminal:
+
+    ecce-exclude-nodes <machine>
+    ecce-exclude-nodes <machine> 'b-cn[1706-1708],b-cn1801'
+    ecce-exclude-nodes <machine> --none
+
+show, set and empty the list.
+
 ## Placeholders
 
 A job script is written once but used for every job, so the request lines

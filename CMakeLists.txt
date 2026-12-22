@@ -759,6 +759,10 @@ target_link_libraries(ecce-reparse PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES
 add_executable(ecce-fetch src/apps/launch/ecce-fetch.C)
 target_include_directories(ecce-fetch PRIVATE ${XercesC_INCLUDE_DIRS})
 target_link_libraries(ecce-fetch PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES})
+# The compute nodes a machine's jobs must not run on (#1401).
+add_executable(ecce-exclude-nodes src/apps/launch/ecce-exclude-nodes.C)
+target_include_directories(ecce-exclude-nodes PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(ecce-exclude-nodes PRIVATE eccetdat ecceutil ${XercesC_LIBRARIES})
 # Speed distributions and MSD of a GROMACS run (the Builder's MD panels).
 add_executable(mdanalysis src/apps/mdanalysis/mdanalysis.C)
 
@@ -1462,7 +1466,7 @@ set(ECCE_GUI_APPS
   mddynamics mdenergy mdoptimize mdprepare gmxprepare msgdialog metadyn organizer
   passdialog hostkeydialog pertable solvate builder vizthumbnail)
 set(ECCE_CLI_APPS
-  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
+  load_tgbs ecmd ecce-localdata ecce-launch ecce-rerun ecce-terminate ecce-annotate ecce-move ecce-rename ecce-copy ecce-mkdir ecce-workflow ecce-series ecce-batch-smiles ecce-site-screen ecce-reconnect ecce-reparse ecce-fetch ecce-exclude-nodes ecce-site-admin mocomp ecce-thermo ecce-force-compare ecce-density-field ecce-pdbqt ecce-docksplit
   autosym autosym_cpp getfrag getfrag_cpp genmol genmol_cpp genmollat genmollat_cpp
   cleansym cleansym_cpp symops symops_cpp mdanalysis)
 if(LIBSSH_FOUND)
@@ -6312,6 +6316,15 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/gensub_gpu_test.py)
 
+  # #1401: the machine's excluded nodes in the job script; gensub and the C++
+  # check accept the same lists.
+  add_test(NAME queues_exclude_nodes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/queues/exclude_nodes_test.py
+                   --build ${CMAKE_BINARY_DIR})
+  set_tests_properties(queues_exclude_nodes PROPERTIES TIMEOUT 120
+                       SKIP_RETURN_CODE 77)
+
   # #614: an ORCA optimisation at its cycle limit ends Unsuccessful, not
   # Complete; skipped (77) without ORCA 6 under /opt/orca.
   add_test(NAME launch_orca_notconverged
@@ -7185,6 +7198,7 @@ set(ECCE_COMMAND_WRAPPERS
   ecce-reconnect=bin/ecce-reconnect
   ecce-reparse=bin/ecce-reparse
   ecce-fetch=bin/ecce-fetch
+  ecce-exclude-nodes=bin/ecce-exclude-nodes
   ecce-localdata=bin/ecce-localdata
   ecce-thermo=bin/ecce-thermo
   ecce-pdbqt=bin/ecce-pdbqt

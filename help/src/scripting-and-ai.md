@@ -15,6 +15,7 @@ scripts and AI assistants:
 
 | Command | What it does |
 |---|---|
+| `ecce-exclude-nodes <machine> [list]` | Shows or sets the compute nodes that jobs on a Slurm machine must not run on; see [Register Machines](register-machines.md#keep-jobs-off-some-nodes). |
 | `ecce-si-export --checks csv <folder>` | the [Checks table](checks-table.md), with the core-hours booked and used |
 | `ecce-si-export` | the [Supporting Information export](si-export.md) |
 | `ecce-series` | [New Series](new-series.md): one setup on many structures |

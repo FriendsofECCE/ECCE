@@ -266,6 +266,7 @@ def pick_check(disp, build, tmp, pngs):
     g.write(os.path.join(e.ue, "Queues"), "Queues: keb nio\n"
             "keb|queueMgrName: Slurm\nkeb|prefFile: keb.Q\n"
             "nio|queueMgrName: Slurm\nnio|prefFile: nio.Q\n")
+    g.write(os.path.join(e.ue, "CONFIG.keb"), "excludeNodes: b-cn[1706-1708],b-cn1801\n")
     g.write(os.path.join(e.ue, "keb.Q"), "Queues: batch\n\n"
             "batch|minProcessors: 1\nbatch|maxProcessors: 28\nbatch|runLimit: 10080\n"
             "batch|maxGpus: 4\nbatch|gpuTypes: v100 h100\n")
@@ -290,6 +291,7 @@ expect rundir /proj/andy/ecce
 expect block 1
 expect memrange ''
 expect threads 1
+expect excluded 'Excluded nodes: b-cn[1706-1708],b-cn1801'
 expect ranksinfo 'MPI ranks: 1 (1 per node)'
 expect gpus 0
 expect gputypes v100,h100
@@ -327,6 +329,7 @@ expect machine nio
 expect queue debug
 expect rundir /home/andy/jobs
 expect gpus 0
+expect excluded ''
 layout
 quit
 """ % shot)
