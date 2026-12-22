@@ -263,12 +263,14 @@ def buildArgv(**overrides):
     return [values.get(field, "") for field in ARGV_FIELDS]
 
 
-def runDialog(display, script, restore=None, timeout=90, **overrides):
+def runDialog(display, script, restore=None, timeout=90, environ=None,
+              **overrides):
     """Run one codereg dialog headlessly and return what it built.
 
     ``script`` is a bare name (``ged16theory.py``) or a path.  ``restore`` is
     an optional list of GUIValues dump lines; passing it switches the dialog
-    into ``GUIValues`` restore mode automatically.
+    into ``GUIValues`` restore mode automatically.  ``environ`` adds
+    environment variables a dialog reads its defaults from.
 
     Returns the parsed inventory dict: every widget the dialog constructed,
     with its GUIValues ``name``, its live choice list, default and value,
@@ -301,6 +303,7 @@ def runDialog(display, script, restore=None, timeout=90, **overrides):
         outPath = os.path.join(workdir, "inventory.json")
         env = dict(os.environ)
         env.update(display.env)
+        env.update(environ or {})
         # Font preferences must not make inventories depend on the user's home.
         env["HOME"] = workdir
         env["ECCE_REALUSERHOME"] = workdir

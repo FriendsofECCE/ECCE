@@ -85,7 +85,7 @@ PILOT_CASES.append(("pilot unknown key and a bad choice",
 
 
 def argv(ov, restore, port, flag):
-    kw = dict(ov)
+    kw = {k: v for k, v in ov.items() if k != "env"}
     kw.update(restoreFile=restore, port=port, restoreFlag=flag)
     return harness.buildArgv(**kw)
 
@@ -103,6 +103,7 @@ def run(cmd, env, cwd, restoreLines, ov, flag="GUIValues", timeout=40, shot=None
 
 
 def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
+    env = dict(env, **ov.get("env", {}))
     work = tempfile.mkdtemp(prefix="ecce-native-")
     try:
         restore = os.path.join(work, "restore.in")
@@ -154,6 +155,7 @@ def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
 # For ged16theory Vibration, Polarizability and Magnetic have their own CC/CI
 # default; Geometry stands for the run types without one.
 EXTRA_RUNTYPES = {"cresttheory.py": ("Solvation Shell",),
+                  "nedtheory.py": ("ESP",),
                   "ged16theory.py": ("Geometry", "Vibration", "Polarizability",
                                      "Magnetic")}
 
@@ -196,9 +198,25 @@ VARIANTS = (("mult1", dict(spinMultiplicity=1, reactionStudyFlag=0, numFrozenOrb
                                    numFrozenOrbs=-1)))
 
 
+# Argv and environment ("env") a dialog branches on that VARIANTS leave alone.
+B3LYP = "ECCE_NWCHEM_DFT_USE_B3LYP"
+EXTRA_VARIANTS = {"nedruntype.py": (
+    ("ts step of a reaction", dict(spinMultiplicity=1, reactionStudyFlag=1,
+                                   numFrozenOrbs=1,
+                                   calculationName="Transition-State")),),
+    "nedtheory.py": (
+        ("symmetry", dict(symmetryGroup="C2v")),
+        ("lower-case c1", dict(symmetryGroup="c1")),
+        ("site B3LYP", dict(env={B3LYP: "true"})),
+        ("site B3LYP off", dict(env={B3LYP: "false"})),
+        ("site B3LYP, reaction", dict(reactionStudyFlag=1,
+                                      env={B3LYP: "true"})))}
+
+
 def nativeInventory(binary, dlg, ov, env):
     a = argv(ov, "/nonexistent", 0, "NO_GUIValues")
-    r = subprocess.run([binary, "--inventory", dlg] + a, env=env,
+    r = subprocess.run([binary, "--inventory", dlg] + a,
+                       env=dict(env, **ov.get("env", {})),
                        capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("ecce-dialog --inventory failed: " + r.stderr)
@@ -312,7 +330,12 @@ def restoreCases(inv, dlg):
         cases.append(("stored disabled flag", [line(ws[0], enabled=0)]))
         cases.append(("stored disabled, all but first",
                       [line(w, enabled=0) for w in ws[1:]] or [line(ws[0], enabled=0)]))
-    if os.path.basename(dlg).startswith("gromacs"):
+    if os.path.basename(dlg).startswith("ned"):
+        #  "all non-default" switches off most of what one tick greys.
+        for w in ws:
+            if w["kind"] == "check":
+                cases.append(("%s flipped" % w["name"], [line(w, flipped(w))]))
+    if os.path.basename(dlg).startswith(("gromacs", "ned")):
         #  Every choice by itself, and every number at a value of its own:
         #  the cases above leave the floats alone.
         for w in ws:
@@ -461,6 +484,7 @@ def main():
                          "Python inventories are identical")
     a = ap.parse_args()
     # Never read the developer's ~/.ECCE (fonts) -- the dialogs honour this.
+    os.environ.pop(B3LYP, None)
     os.environ.setdefault("ECCE_REALUSERHOME",
                           os.path.join(tempfile.gettempdir(), "none"))
     py = os.path.abspath(a.py)
@@ -536,7 +560,8 @@ def main():
             # bulk of the work for the Runtype dialogs; build them in the pool.
             tasks = []
             for category, theory, runtype in ctxs:
-                for vname, vov in VARIANTS:
+                for vname, vov in VARIANTS + EXTRA_VARIANTS.get(
+                        os.path.basename(py), ()):
                     ov = dict(vov, category=category, theory=theory,
                               runType=runtype)
                     tag = "%s/%s/%s %s" % (category, theory, runtype, vname)
@@ -551,8 +576,10 @@ def main():
                 nat = nativeInventory(binary, dlg, ov, env)
                 found = []
                 key = None
-                if vname == "mult1" or a.dedupe:
-                    pyInv = harness.runDialog(display, py, **ov)
+                if vname not in ("mult3", "rxn nfrozen-1") or a.dedupe:
+                    pyInv = harness.runDialog(
+                        display, py, environ=ov.get("env"),
+                        **{k: v for k, v in ov.items() if k != "env"})
                     found = ["%s: %s" % (tag, d)
                              for d in inventoryDiff(pyInv, nat)]
                     key = json.dumps([pyInv.get("widgets"), pyInv.get("error")],
@@ -570,7 +597,7 @@ def main():
                 if a.dedupe and seen.setdefault(tuple(perCtx[ctx]), ctx) != ctx:
                     continue
                 for cname, restore in cases:
-                    if vname == "rxn nfrozen-1" and cname not in (
+                    if vname not in ("mult1", "mult3") and cname not in (
                             "defaults", "one non-default"):
                         continue
                     for flag in ("GUIValues", "NO_GUIValues"):
@@ -596,7 +623,7 @@ def main():
                 print("FAIL  inventory " + d)
                 failed += 1
         print("%s  inventory diff (%d contexts)" % (
-            "ok  " if not diffs else "FAIL", len(ctxs) * len(VARIANTS)))
+            "ok  " if not diffs else "FAIL", len(tasks)))
         jobs = [j for j in jobs if a.case in j[0]]
         with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
             for title, ok, pl, nl, perr, nerr in pool.map(
