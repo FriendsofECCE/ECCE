@@ -195,6 +195,10 @@ add_test(NAME qm_d3 COMMAND qm_d3_test ${_qm_tests}/d3bj_orca.txt)
 add_executable(qm_opt_translation_test ${_qm_tests}/opt_translation_test.cpp)
 target_link_libraries(qm_opt_translation_test PRIVATE eccems)
 add_test(NAME qm_opt_translation COMMAND qm_opt_translation_test)
+# Transition-state search from both ends (#1480): the path, without energies.
+add_executable(qm_ts_path_test ${_qm_tests}/tspath_test.cpp)
+target_link_libraries(qm_ts_path_test PRIVATE eccems)
+add_test(NAME qm_ts_path COMMAND qm_ts_path_test)
 add_executable(qm_df_hessian_test ${_qm_tests}/df_hessian_test.cpp)
 target_link_libraries(qm_df_hessian_test PRIVATE eccems)
 add_test(NAME qm_fitted_hessian COMMAND qm_df_hessian_test ${_ecce_root}/data/admin/basissets)
@@ -284,6 +288,9 @@ if(QM_PYTHON3)
   # The same from several slightly moved scan points (#509, #1474).
   add_test(NAME qm_ts_scanpoint COMMAND ${QM_PYTHON3} ${_qm_tests}/ts_scanpoint_test.py $<TARGET_FILE:ecce-qm>)
   set_tests_properties(qm_ts_scanpoint PROPERTIES TIMEOUT 1200)
+  # From reactant and product (#1480), against a search from a known structure.
+  add_test(NAME qm_ts_two_ends COMMAND ${QM_PYTHON3} ${_qm_tests}/ts_two_ends_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_ts_two_ends PROPERTIES TIMEOUT 600)
   # IRC (#452 stage 2): HCN <-> HNC against ORCA's IRC (tests/qm/irc_oracle.json).
   add_test(NAME qm_irc COMMAND ${QM_PYTHON3} ${_qm_tests}/irc_test.py $<TARGET_FILE:ecce-qm> --quick)
   set_tests_properties(qm_irc PROPERTIES TIMEOUT 600)

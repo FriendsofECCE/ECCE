@@ -308,6 +308,34 @@ and `opt_conv normal|tight` (default normal) tune the latter.
 * Tests: `tests/qm/ts_test.py` (HCN to HNC against ORCA 6.1.1 `OptTS`,
   `ts_oracle.json` from `gen_ts_oracle.py`).
 
+### Transition state from reactant and product (#1480)
+
+Not verified yet: the code has not been run (see the tests below).
+
+* `runtype ts` with a `reactant ... end` and a `product ... end` block, lines
+  and units as in `geometry`, the same atoms in the same order (else exit 2
+  with the first atom that differs). `geometry` is then the optional guess.
+* The product is laid on the reactant by a mass-weighted rotation, never a
+  reflection. `ts_warning` names two like atoms whose exchange would shorten
+  the way much; nothing is renumbered. Only single pairs are tried, so a
+  cyclic exchange of three hydrogens is not noticed.
+* Without a guess: `ts_images` points (default 9, both ends included) from an
+  image dependent pair potential (`tspath.cpp`), the energy of each at the
+  level of the run from its own starting orbitals; the start is the top of the
+  parabola through the highest point and its neighbours. Output: `progress
+  scan point=k/n`, the blocks `ts_path` and `ts_path_geometry`, `ts_start`.
+* If the highest point is an end, or nothing rises above both ends, the run
+  writes `ts_no_barrier`, says so on stderr and stops with exit 1.
+* The first mode followed is the one along the path (`ts_mode` and `ts_follow`
+  still go first); the rest is the search above. If it ends on a point with
+  several imaginary modes, it steps off along those that are not the reaction
+  and searches again, at most twice (`ts_restart`).
+* At the end `ts_direction_overlap x` and either `ts_note the imaginary mode
+  leads from reactant to product` (x at least 0.3) or a `ts_warning`. No IRC
+  is run; the overlap is an indication, an IRC the proof.
+* Tests: `qm_ts_path` (geometry only), `qm_ts_two_ends`; ten starts and the
+  Diels-Alder reaction with `tests/qm/ts_two_ends_test.py ecce-qm --full`.
+
 ## Frequencies, IR intensities, thermochemistry (stage 3)
 
 `runtype frequency` computes the harmonic vibrations at the given geometry,
