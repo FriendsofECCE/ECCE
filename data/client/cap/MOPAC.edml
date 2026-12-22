@@ -246,4 +246,12 @@
   <RetainOutputFile>mopac.den</RetainOutputFile>
 </IntegrationFiles>
 
+<!-- What Register Machines searches for and shows (CodePrograms.C). -->
+<ProgramNames>MOPAC2016.exe mopac</ProgramNames>
+<ProgramSignature>MOPAC</ProgramSignature>
+<ProgramExample>/opt/mopac/MOPAC2016.exe /usr/bin/mopac</ProgramExample>
+<ProgramCommand>$mopac $inFile &gt;&gt; $runDir/ecce.submit.log 2&gt;&amp;1
+# before it, $outFile is linked to the .out file MOPAC writes, so the run can be followed</ProgramCommand>
+<ProgramCommandExample>ln -sf mopac.out $outFile; nice $mopac $inFile</ProgramCommandExample>
+
 </appdescriptor>

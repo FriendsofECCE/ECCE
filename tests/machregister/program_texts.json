@@ -1,0 +1,156 @@
+{
+ "CP2K": {
+  "names": [
+   "cp2k.psmp",
+   "cp2k.popt",
+   "cp2k.ssmp",
+   "cp2k"
+  ],
+  "signature": "CP2K",
+  "examples": [
+   "/usr/bin/cp2k.psmp"
+  ],
+  "command": "$cp2k -i $inFile > $outFile 2>&1\n# more than one process:\nmpirun -np $totalprocs $cp2k -i $inFile > $outFile 2>&1 < /dev/null\n# a cp2k.ssmp or cp2k.sopt runs one process with OMP_NUM_THREADS=$totalprocs, without mpirun",
+  "environment": "CP2K_DATA_DIR /opt/cp2k/data",
+  "own_command": "srun $cp2k -i $inFile > $outFile",
+  "rows": []
+ },
+ "QuantumESPRESSO": {
+  "names": [
+   "pw.x"
+  ],
+  "signature": "PWSCF",
+  "examples": [
+   "/usr/bin/pw.x"
+  ],
+  "command": "$pw -in $inFile > $outFile 2>&1\n# more than one process:\nmpirun -np $totalprocs $pw -in $inFile > $outFile 2>&1 < /dev/null",
+  "environment": "ESPRESSO_PSEUDO /opt/pseudo",
+  "own_command": "srun $pw -in $inFile > $outFile",
+  "rows": [
+   "pseudodir"
+  ]
+ },
+ "Gaussian-16": {
+  "names": [
+   "g16"
+  ],
+  "signature": "Entering Gaussian System",
+  "examples": [
+   "/opt/g16/g16"
+  ],
+  "command": "$G16 < $inFile > $outFile 2>&1",
+  "environment": "g16root /opt",
+  "own_command": "srun $G16 < $inFile > $outFile",
+  "rows": []
+ },
+ "GROMACS": {
+  "names": [
+   "gmx",
+   "gmx_mpi"
+  ],
+  "signature": "GROMACS",
+  "examples": [
+   "/usr/bin/gmx"
+  ],
+  "command": "$gmx mdrun -deffnm <output file without extension> -ntmpi 1 -ntomp $totalprocs >> $runDir/ecce.submit.log 2>&1",
+  "environment": "",
+  "own_command": "$gmx mdrun -deffnm md -ntomp $totalprocs -nb gpu",
+  "rows": [
+   "gpuprog",
+   "gpumodules"
+  ]
+ },
+ "ORCA": {
+  "names": [
+   "orca"
+  ],
+  "signature": "ORCA_",
+  "examples": [
+   "/opt/orca/<version>/orca"
+  ],
+  "command": "$orca $inFile > $outFile 2>&1\n# more than one process:\nthe same, after \"%pal nprocs $totalprocs end\" is put at the top of the input unless it has a %pal block",
+  "environment": "OMP_NUM_THREADS 1",
+  "own_command": "$orca $inFile \"--bind-to core\" > $outFile",
+  "rows": []
+ },
+ "xTB": {
+  "names": [
+   "xtb"
+  ],
+  "signature": "xtb",
+  "examples": [
+   "/usr/bin/xtb"
+  ],
+  "command": "$xtb xtb.xyz <options from line 1 of $inFile> > $outFile 2>&1\n# gensub first splits $inFile into the options and xtb.xyz; threads come from OMP_NUM_THREADS=$totalprocs",
+  "environment": "",
+  "own_command": "nice $xtb xtb.xyz --gfn 2 > $outFile",
+  "rows": []
+ },
+ "CREST": {
+  "names": [
+   "crest"
+  ],
+  "signature": "crest",
+  "examples": [
+   "/usr/local/bin/crest"
+  ],
+  "command": "$crest crest.xyz <options from line 1 of $inFile> --xnam $xtb -T $totalprocs > $outFile 2>&1\n# gensub first splits $inFile into the options and crest.xyz; $xtb is the path registered for xTB on this machine",
+  "environment": "",
+  "own_command": "nice $crest crest.xyz --gfnff --xnam $xtb > $outFile",
+  "rows": []
+ },
+ "MOPAC": {
+  "names": [
+   "MOPAC2016.exe",
+   "mopac"
+  ],
+  "signature": "MOPAC",
+  "examples": [
+   "/opt/mopac/MOPAC2016.exe",
+   "/usr/bin/mopac"
+  ],
+  "command": "$mopac $inFile >> $runDir/ecce.submit.log 2>&1\n# before it, $outFile is linked to the .out file MOPAC writes, so the run can be followed",
+  "environment": "",
+  "own_command": "ln -sf mopac.out $outFile; nice $mopac $inFile",
+  "rows": []
+ },
+ "NWChem": {
+  "names": [
+   "nwchem"
+  ],
+  "signature": "NWChem",
+  "examples": [
+   "/usr/bin/nwchem"
+  ],
+  "command": "$nwchem $inFile > $outFile 2>&1\n# more than one process:\nmpirun -np $totalprocs $nwchem $runDir/$inFile > $runDir/$outFile 2>&1 < /dev/null",
+  "environment": "NWCHEM_BASIS_LIBRARY /usr/share/nwchem/libraries/",
+  "own_command": "mpirun -np $totalprocs $nwchem $inFile > $outFile",
+  "rows": []
+ },
+ "NWChemMD": {
+  "names": [
+   "nwchem"
+  ],
+  "signature": "NWChem",
+  "examples": [
+   "/usr/bin/nwchem"
+  ],
+  "command": "",
+  "environment": "",
+  "own_command": "",
+  "rows": []
+ },
+ "MLP": {
+  "names": [
+   "python3"
+  ],
+  "signature": "",
+  "examples": [
+   "/home/you/mlp-venv/bin/python3"
+  ],
+  "command": "$mlp ecce-mlp.py $inFile > $outFile 2>&1\n# $mlp is the Python registered for MLP (MACE); gensub writes ecce-mlp.py into the run directory",
+  "environment": "",
+  "own_command": "CUDA_VISIBLE_DEVICES=0 $mlp ecce-mlp.py $inFile > $outFile",
+  "rows": []
+ }
+}

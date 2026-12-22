@@ -18,7 +18,7 @@ What exists (Quickstep/GPW, ENERGY, ENERGY_FORCE, GEO_OPT; stages 1 to 4 of #329
   `cp2k.psmp`; `.ssmp`/`.sopt` run once with `OMP_NUM_THREADS=$totalprocs`, MPI builds under
   `mpirun -np` with one thread per rank), `.cp2kin`/`.cp2kout` in `httpd.conf.ecce` and
   `config/mimetypes`, `SchedulerQuery` (Find, names `cp2k.psmp`, `cp2k.popt`, `cp2k.ssmp`),
-  `WxMachineRegister::builtinCommand`, `WxLauncher::missingMpiLauncher`, the dummy and
+  `<ProgramCommand>` in `CP2K.edml`, `WxLauncher::missingMpiLauncher`, the dummy and
   localhost CONFIG examples and `siteconfig/Machines`. `cp2k.launchpp` is a no-op that must exist.
 - **Basis and potential per element are chosen in `ai.cp2k`**, because a dialog is never told the
   elements. Theory Details gives the functional (which fixes the GTH family: PBE and revPBE use

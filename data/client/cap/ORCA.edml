@@ -326,4 +326,14 @@
      dsm/QstStructures.H (#1480). -->
 <TwoEndsRunType>Transition State (NEB-TS) + Frequencies</TwoEndsRunType>
 
+<!-- What Register Machines searches for and shows (CodePrograms.C). -->
+<ProgramNames>orca</ProgramNames>
+<ProgramSignature>ORCA_</ProgramSignature>
+<ProgramExample>/opt/orca/&lt;version&gt;/orca</ProgramExample>
+<ProgramCommand>$orca $inFile &gt; $outFile 2&gt;&amp;1
+# more than one process:
+the same, after "%pal nprocs $totalprocs end" is put at the top of the input unless it has a %pal block</ProgramCommand>
+<ProgramEnvironmentExample>OMP_NUM_THREADS 1</ProgramEnvironmentExample>
+<ProgramCommandExample>$orca $inFile "--bind-to core" &gt; $outFile</ProgramCommandExample>
+
 </appdescriptor>

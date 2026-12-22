@@ -137,6 +137,15 @@ def main():
           "a code not in ECCE's table is found by the program names of its .edml")
     shutil.rmtree(tmp, ignore_errors=True)
 
+    # Names that are not the lower-case code name come from the .edml.
+    out, mm, tmp = run(exe, [["mopac", "gmx_mpi"], ["MOPAC2016.exe", "nwchem"]])
+    print(out)
+    check("MOPAC (%s/bin1/MOPAC2016.exe)" % tmp in out,
+          "MOPAC's first name wins over its second, earlier on the PATH")
+    check("GROMACS (%s/bin0/gmx_mpi)" % tmp in out, "GROMACS is found by its second name")
+    check("NWChem (%s/bin1/nwchem)" % tmp in out, "NWChem is found")
+    shutil.rmtree(tmp, ignore_errors=True)
+
     if failures:
         print("FAILED:", failures)
         return 1

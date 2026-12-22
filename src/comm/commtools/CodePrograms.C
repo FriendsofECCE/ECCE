@@ -27,8 +27,11 @@ bool CodePrograms::described(const string& code, Description& d)
                                 "0123456789._+-") == string::npos && n[0] != '-')
             d.names.push_back(n);
     jcode->get_string("ProgramSignature", d.signature);
-    jcode->get_string("ProgramExample", d.example);
+    jcode->get_string_list("ProgramExample", d.examples);
     jcode->get_string("ProgramCommand", d.command);
+    jcode->get_string("ProgramEnvironmentExample", d.environmentExample);
+    jcode->get_string("ProgramCommandExample", d.commandExample);
+    jcode->get_string_list("ProgramRows", d.rows);
     return !d.names.empty();
 }
 
@@ -36,33 +39,13 @@ vector<string> CodePrograms::names(const string& code)
 {
     vector<string> n;
     Description d;
-    if (code == "NWChem" || code == "NWChemMD")
-        n.push_back("nwchem");
-    else if (code == "ORCA")
-        n.push_back("orca");
-    else if (described(code, d))
+    if (described(code, d))
         n = d.names;
     // The archived Gaussians: their packs do not say it.
     else if (code.compare(0, 9, "Gaussian-") == 0 && code.size() == 11)
         n.push_back("g" + code.substr(9));
-    else if (code == "xTB")
-        n.push_back("xtb");
-    else if (code == "CREST")
-        n.push_back("crest");
     else if (code == "Vina")
         n.push_back("vina");
-    else if (code == "MLP")
-        n.push_back("python3");
-    else if (code == "MOPAC")
-    {
-        n.push_back("MOPAC2016.exe");
-        n.push_back("mopac");
-    }
-    else if (code == "GROMACS")
-    {
-        n.push_back("gmx");
-        n.push_back("gmx_mpi");
-    }
     else if (code == "GAMESS-US")
         n.push_back("gamess.00.x");
     else

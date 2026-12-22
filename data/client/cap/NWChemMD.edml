@@ -51,4 +51,9 @@
   <LaunchPreprocessor>nwchem.launchpp </LaunchPreprocessor>
 </IntegrationFiles>
 
+<!-- What Register Machines searches for and shows (CodePrograms.C). -->
+<ProgramNames>nwchem</ProgramNames>
+<ProgramSignature>NWChem</ProgramSignature>
+<ProgramExample>/usr/bin/nwchem</ProgramExample>
+
 </appdescriptor>

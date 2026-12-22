@@ -321,4 +321,14 @@
   <BasisTranslationScript>std2NWChem</BasisTranslationScript>
 </IntegrationFiles>
 
+<!-- What Register Machines searches for and shows (CodePrograms.C). -->
+<ProgramNames>nwchem</ProgramNames>
+<ProgramSignature>NWChem</ProgramSignature>
+<ProgramExample>/usr/bin/nwchem</ProgramExample>
+<ProgramCommand>$nwchem $inFile &gt; $outFile 2&gt;&amp;1
+# more than one process:
+mpirun -np $totalprocs $nwchem $runDir/$inFile &gt; $runDir/$outFile 2&gt;&amp;1 &lt; /dev/null</ProgramCommand>
+<ProgramEnvironmentExample>NWCHEM_BASIS_LIBRARY /usr/share/nwchem/libraries/</ProgramEnvironmentExample>
+<ProgramCommandExample>mpirun -np $totalprocs $nwchem $inFile &gt; $outFile</ProgramCommandExample>
+
 </appdescriptor>

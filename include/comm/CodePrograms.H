@@ -13,12 +13,15 @@
 
 namespace CodePrograms
 {
-    /// What a code not in the table says of its program in its .edml (a code
-    /// pack's code): <ProgramNames>, <ProgramSignature> (text in the program
-    /// file), <ProgramExample> and <ProgramCommand> (shown, never run).
+    /// What a code says of its program in its .edml: <ProgramNames>,
+    /// <ProgramSignature> (text in the program file), <ProgramExample>
+    /// (paths, best first) and <ProgramCommand> (shown, never run).  For the
+    /// hints in Register Machines: <ProgramEnvironmentExample> and
+    /// <ProgramCommandExample>; <ProgramRows> are the ids of the rows on the
+    /// Codes page that only some codes have (pseudodir, gpuprog, gpumodules).
     struct Description {
-        std::vector<std::string> names;
-        std::string signature, example, command;
+        std::vector<std::string> names, examples, rows;
+        std::string signature, command, environmentExample, commandExample;
     };
     /// False for a code without <ProgramNames>.  Names go into a shell
     /// script, so one with other characters than letters, digits and ._+- is

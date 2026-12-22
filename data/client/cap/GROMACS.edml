@@ -74,4 +74,12 @@
   <LaunchPreprocessor>gromacs.launchpp</LaunchPreprocessor>
 </IntegrationFiles>
 
+<!-- What Register Machines searches for and shows (CodePrograms.C). -->
+<ProgramNames>gmx gmx_mpi</ProgramNames>
+<ProgramSignature>GROMACS</ProgramSignature>
+<ProgramExample>/usr/bin/gmx</ProgramExample>
+<ProgramCommand>$gmx mdrun -deffnm &lt;output file without extension&gt; -ntmpi 1 -ntomp $totalprocs &gt;&gt; $runDir/ecce.submit.log 2&gt;&amp;1</ProgramCommand>
+<ProgramCommandExample>$gmx mdrun -deffnm md -ntomp $totalprocs -nb gpu</ProgramCommandExample>
+<ProgramRows>gpuprog gpumodules</ProgramRows>
+
 </appdescriptor>

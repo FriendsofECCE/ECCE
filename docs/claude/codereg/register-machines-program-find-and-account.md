@@ -6,7 +6,7 @@ section: "Machine configuration (CONFIG files)"
 paths: ["src/apps/machregister/SchedulerQuery.C", "src/apps/machregister/WxMachineRegisterScript.C", "src/apps/machregister/WxMachineRegister.C", "src/apps/machregister/WxMachineRegisterTools.C", "src/dsm/xml/CodeFactory.C"]
 issues: [234]
 ---
-- `SchedulerQuery::programHelp(code)` is the only place that knows a code's
+- `SchedulerQuery::programHelp(code)` (from the `Program*` keys of the `.edml`, #475) gives a code's
   executable name (what gensub runs as `$<code>`): the examples under the
   Program box, the box's hint, and the names Find looks up with `command -v`
   on the machine over its connection (login setup first). The hook command

@@ -630,5 +630,7 @@
 <ProgramSignature>Entering Gaussian System</ProgramSignature>
 <ProgramExample>/opt/g16/g16</ProgramExample>
 <ProgramCommand>$G16 &lt; $inFile &gt; $outFile 2&gt;&amp;1</ProgramCommand>
+<ProgramEnvironmentExample>g16root /opt</ProgramEnvironmentExample>
+<ProgramCommandExample>srun $G16 &lt; $inFile &gt; $outFile</ProgramCommandExample>
 
 </appdescriptor>
