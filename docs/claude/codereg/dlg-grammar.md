@@ -2,7 +2,7 @@
 type: map
 title: ".dlg grammar and the engine behind it: what each line means and which Python behaviour it reproduces"
 area: codereg
-paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
+paths: ["src/wxgui/details", "src/apps/codereg-dialog/ecce-dialog.cpp", "scripts/codereg/ecceqmtheory.dlg", "scripts/codereg/orcatheory.dlg", "scripts/codereg/orcaruntype.dlg", "scripts/codereg/ged16theory.dlg", "scripts/codereg/ged16runtype.dlg", "scripts/codereg/vinaruntype.dlg", "scripts/codereg/cresttheory.dlg", "scripts/codereg/mlptheory.dlg", "tests/dialogs/grammar_test.dlg", "tests/dialogs/native_test.py", "tests/details/details_unit_test.cpp"]
 issues: [411, 1277, 1340]
 ---
 Engine: `src/wxgui/details/` = `DetailsRules` (line parser, expressions, ranges,
@@ -100,7 +100,9 @@ cannot be written there). `note label=" "` is an empty cell (AddSpace).
 
 Not done yet: no C++ hook registry.
 
-**Oracle notes.** Sizer-based Python widgets (combo, text) have no `IsEnabled`,
+**Oracle notes.** A Theory dialog is compared in the first run type of each theory
+only; one that depends on the run type needs an entry in `EXTRA_RUNTYPES`
+(`native_test.py`). Sizer-based Python widgets (combo, text) have no `IsEnabled`,
 so the inventory diff skips `enabled` for them; the lines they send cover it.
 A `status` goes to the message area on a false-to-true change; the Python NEB
 dialog showed it as a label inside the box, so the native window has no empty
