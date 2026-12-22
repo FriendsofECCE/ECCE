@@ -430,6 +430,9 @@ const string Builder::NAME_PROPERTY_INDEX("Property Index");
 const string Builder::NAME_COLUMN_TOGGLE("Column Toggle");
 
 const string Builder::NAME_LAYOUT_PREFIX("/PaneLayout/");
+
+//  Key in each saved layout: the folded tools, "Atom Table|Symmetry|".
+static const char LAYOUT_FOLDED[] = "FoldedTools";
 const string Builder::NAME_LAYOUT_DEFAULT("Default");
 const string Builder::NAME_LAYOUT_READONLY("ReadOnly");
 const string Builder::NAME_LAYOUT_STRUCTLIB("StructLib");
@@ -4803,6 +4806,8 @@ void Builder::OnToolMenuClick( wxCommandEvent& event )
   pane.Show(event.IsChecked());
   if (!event.IsChecked()) {
     p_tabHidden.erase(pane.window);
+  } else if (p_structureNames.count(pane.name.ToStdString())) {
+    unfoldPane(pane);     // asked for by name: open, not its caption bar
   }
   // If its a viz tool, call virtual refresh to force updating
   // Works around bug where we can't override show because it gets
@@ -4978,7 +4983,11 @@ void Builder::toggleFold(wxWindow *win)
     accordionNormalize(win);
   }
   updatePanes();
-  if (opening) focusShownPanel(win);
+  if (opening) {
+    focusShownPanel(win);
+    //  The tables skip selection changes while their window is hidden.
+    if (WxVizTool *tool = dynamic_cast<WxVizTool*>(win)) tool->refresh();
+  }
 }
 
 
@@ -5043,7 +5052,8 @@ void Builder::unfoldPane(wxAuiPaneInfo &pane)
 }
 
 
-// Folded state is never persisted: a saved 1px pane would reopen empty.
+// Saves a folded pane with its open sizes: a saved 1px pane would reopen
+// empty.  Which tools are folded is a list of its own, see savePaneLayout().
 wxString Builder::paneInfoForSave(wxAuiPaneInfo &pane)
 {
   map<wxWindow*, FoldState>::iterator it = p_folded.find(pane.window);
@@ -5084,7 +5094,9 @@ void Builder::OnPaneClose(wxAuiManagerEvent& event)
       PBC *pbcPanel = dynamic_cast<PBC*>(win);
       if (pbcPanel) pbcPanel->showLattice(false);
     }
-    unfoldPane(*event.pane);
+    //  A closed tool keeps its fold: the Residue Table comes back by itself
+    //  with the next protein, and then as the bar it was.
+    if (!p_structureNames.count(name.ToStdString())) unfoldPane(*event.pane);
     p_tabHidden.erase(win);
     if (p_detail == win) {
       p_detail = 0;
@@ -5286,7 +5298,8 @@ void Builder::OnPaneOpen(wxAuiManagerEvent& event)
   // atom table open
   if (event.pane->name == "Trajectory" &&
       !event.pane->IsShown() &&
-      p_mgr.GetPane(NAME_TOOL_ATOM_TABLE).IsShown()) {
+      p_mgr.GetPane(NAME_TOOL_ATOM_TABLE).IsShown() &&
+      !p_folded.count(p_mgr.GetPane(NAME_TOOL_ATOM_TABLE).window)) {
     showMessage("Animating a trajectory with the atom table open will slow the frame rate.");
   }
 }
@@ -6505,6 +6518,7 @@ void Builder::savePaneLayout(const wxString& layoutName_)
 
   ewxConfig *config = ewxConfig::getConfig("wxbuilder.ini");
   wxString layoutPrefix = wxString(this->layoutPrefix()) + layoutName + '/'; 
+  wxString folded;
   // iterate over all panes and save their layout info
   wxAuiPaneInfoArray &panes = p_mgr.GetAllPanes();
   for (size_t i = 0, count = panes.GetCount(); i < count; ++i) {
@@ -6523,8 +6537,13 @@ void Builder::savePaneLayout(const wxString& layoutName_)
       p_propertyPanelInfo[pane.window] = info;
     } else {
       config->Write(layoutPrefix + pane.name, info);
+      if (p_folded.count(pane.window) &&
+          p_structureNames.count(pane.name.ToStdString())) {
+        folded += pane.name + "|";
+      }
     }
   }
+  config->Write(layoutPrefix + LAYOUT_FOLDED, folded);
 }
 
 
@@ -6579,6 +6598,10 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
   }
 
   layoutPrefix += "/";
+
+  //  A layout saved before the folds were has no list: its tools stay open.
+  const wxString folded =
+      "|" + config->Read(layoutPrefix + LAYOUT_FOLDED, wxString());
 
   // iterate over all panes and restore their layout info, if any
   wxAuiPaneInfoArray &panes = p_mgr.GetAllPanes();
@@ -6635,6 +6658,9 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
           pane.BestSize(wxSize(pane.best_size.x, 3 * line + 8));
       }
       pane.MinSize(minSize);
+    }
+    if (p_structureNames.count(pane.name.ToStdString())) {
+      foldPane(pane.window, folded.Contains("|" + pane.name + "|"));
     }
   }
 
@@ -6846,6 +6872,27 @@ void Builder::loadDefaultPaneLayout(const wxString& layoutName,
     p_mgr.GetPane(NAME_TOOL_SYMMETRY).Right();
   } else if (layoutName == NAME_LAYOUT_STRUCTLIB) {
     p_mgr.GetPane(NAME_TOOL_STRUCTLIB).Show(true).Show(true).Right();
+  }
+
+  //  The tables and Symmetry start as caption bars, which leaves the height
+  //  to Build and Selection (#1358).  The Residue Table is folded while still
+  //  hidden, so a protein brings up its bar.  In Classic the tables are on
+  //  the left, where a bar alone would hold an empty column open.
+  names.clear();
+  if (layoutName == NAME_LAYOUT_DEFAULT) {
+    names.insert(NAME_TOOL_SYMMETRY);
+  }
+  if (layoutName == NAME_LAYOUT_READONLY ||
+      (layoutName == NAME_LAYOUT_DEFAULT && isColumnMode())) {
+    names.insert(NAME_TOOL_ATOM_TABLE);
+  }
+  if (isColumnMode() && layoutName != NAME_LAYOUT_STRUCTLIB) {
+    names.insert(NAME_TOOL_RESIDUE_TABLE);
+    names.insert(NAME_TOOL_SYMMETRY);
+  }
+  for (const string& tool : p_structureNames) {
+    wxAuiPaneInfo &pane = p_mgr.GetPane(tool);
+    if (pane.IsOk()) foldPane(pane.window, names.count(tool) > 0);
   }
 
   names.clear();

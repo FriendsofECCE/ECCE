@@ -373,14 +373,16 @@ bool Builder::pbcTestCommand(SceneScript& s, const vector<string>& w,
     return true;
   }
 
-  //  "panefold <tool>": the fold button on that pane's caption.
-  if (c == "panefold" && w.size() == 2) {
+  //  "panefold <tool> [on|off]": the fold button on that pane's caption;
+  //  with on or off pressed only if the pane is not already so.
+  if (c == "panefold" && (w.size() == 2 || w.size() == 3)) {
     string name = w[1];
     for (char& ch : name) if (ch == '_') ch = ' ';
     wxAuiPaneInfo &pane = p_mgr.GetPane(wxString(name));
     if (!pane.IsOk() || !pane.HasPinButton())
       return s.fail("panefold: no fold button on " + name);
-    toggleFold(pane.window);
+    if (w.size() == 2 || (w[2] == "on") != (p_folded.count(pane.window) > 0))
+      toggleFold(pane.window);
     settle(400);
     return true;
   }
