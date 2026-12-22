@@ -23,7 +23,7 @@ issues: [1030, 1171, 1173]
 - **`fire` cannot relax the cell** (LAMMPS: box/relax works with cg and sd).
 - **Never fill in a parameter.** An element without Lennard-Jones parameters
   is an error that names it.
-- Not there yet: results other than the release (#1174, #1175). The Calculation Editor shows the button in its
+- The Calculation Editor shows the button in its
   first group, since a code it does not know goes there (`CalcEd.C`).
 - Tests: `lammps_input` (goldens and refusals), `lammps_runs` (real runs against
   a direct lattice sum, energy conservation, thermostat and barostat means),

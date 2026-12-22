@@ -232,8 +232,8 @@ class Lammps(Generator):
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz',
             b'thermo_modify format float %.10g flush yes',
             b'thermo %d' % every,
-            b'dump trajectory all custom %d lammps.lammpstrj id element xu yu zu' % frames,
-            b'dump_modify trajectory sort id first yes element ' + b' '.join(self.elements())])
+            b'dump trajectory all custom %d lammps.lammpstrj id ' % frames + (b'mol ' if self.mineral else b'') + b'element xu yu zu',
+            b'dump_modify trajectory sort id first yes format float %.5f element ' + b' '.join(self.elements())])
 
     def elements(self):
         """The element of each type, for the trajectory."""

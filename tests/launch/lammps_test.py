@@ -2,8 +2,8 @@
 """LAMMPS from its code pack through the real Launch (#1171), local data.
 
 An argon crystal: a short NVT run on two processes, then a minimisation, each
-created, launched and followed to "completed", with the release stored and the
-output kept. The pack is the one the build made (ECCE_PACK_DIRS, set by CTest).
+created, launched and followed to "completed", with the release, the energies,
+the trajectory, results.h5 and the last Progress snapshot stored. The pack is the one the build made (ECCE_PACK_DIRS, set by CTest).
 Then the same calculation without the pack: Launch stops at its first step and
 names the pack.
 
@@ -15,6 +15,7 @@ import argparse
 import os
 import re
 import shutil
+import subprocess
 import sys
 import time
 
@@ -85,6 +86,30 @@ def runJob(s, url, name):
     return log
 
 
+def results(s, build, url, name, frames, dynamics):
+    """The properties, results.h5 and the last Progress snapshot."""
+    calc = calcDir(url)
+    props = s.props("file://" + calc)
+    say("  properties: " + " ".join(props))
+    want = ["TE", "TEVEC", "MDPEVEC", "PRESSVEC", "GEOMTRACE", "LATTICEVEC", "ETIME"]
+    want += ["MDKEVEC", "TEMPVEC", "TIMEVEC", "MDVOLVEC", "MDDENSVEC"] if dynamics else ["FMAX"]
+    missing = [k for k in want if k not in props]
+    check(not missing, "%s: the properties are stored, missing: %s" % (name, missing))
+    if "GEOMTRACE" in props:
+        text = open(os.path.join(calc, "Props", "GEOMTRACE"), errors="replace").read()
+        check(len(re.findall(r"<step ", text)) == frames, "%s: %d frames in the trace" % (name, frames))
+    tool = os.path.join(build, "ecce-results")
+    h5 = os.path.join(calc, "Outputs", "results.h5")
+    if check(os.path.exists(h5), "%s: results.h5 is stored" % name) and os.access(tool, os.X_OK):
+        out = subprocess.run([tool, "show", h5], env=s.env(), stdout=subprocess.PIPE, universal_newlines=True).stdout
+        trace = "trace %s: %d points, energy, cell%s" % (("md", frames, ", time") if dynamics else
+                                                         ("optimization", frames, ""))
+        check(trace in out, "%s: results.h5 has '%s'" % (name, trace) + ("" if trace in out else ": " + out))
+    rc, stored = s.driver("progress", url)
+    check(rc == 0 and re.search(r"md point=400/400" if dynamics else r"cg point=\d+/5000", stored) and
+          "done=yes" in stored, "%s: the stored progress: %r" % (name, stored[-200:]))
+
+
 def withoutPack(s, build, url):
     """Launch with no pack folder and the stand-ins an install carries."""
     made = os.path.join(build, "packs", "missing-packs")
@@ -139,14 +164,16 @@ def main():
         log = url and runJob(s, url, "nvt")
         if log:
             check(len(systems.thermo(log)) == 5 and "on 2 procs" in log, "nvt: five energy lines, two processes")
+            results(s, build, url, "nvt", 5, True)
         say("--- the same crystal, minimised with its cell")
         first = url
         url = create(s, "min", atoms, cell, "Geometry", work, rundir, 1, LJParameters=systems.ARGON, Cutoff=7.0,
-                     RelaxCell=1)
+                     RelaxCell=1, ThermoEvery=5, FrameEvery=5)
         log = url and runJob(s, url, "min")
         if log:
             rows = systems.thermo(log)
             check(rows[-1]["PotEng"] < rows[0]["PotEng"], "min: the energy went down")
+            results(s, build, url, "min", len(rows), False)
         say("--- the pack removed")
         if first:
             url = create(s, "nopack", atoms, cell, "Geometry", work, rundir, 1, LJParameters=systems.ARGON)

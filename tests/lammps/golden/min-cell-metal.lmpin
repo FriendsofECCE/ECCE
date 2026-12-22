@@ -14,7 +14,7 @@ thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz
 thermo_modify format float %.10g flush yes
 thermo 100
 dump trajectory all custom 100 lammps.lammpstrj id element xu yu zu
-dump_modify trajectory sort id first yes element Ar
+dump_modify trajectory sort id first yes format float %.5f element Ar
 fix cell all box/relax iso 1000 vmax 0.001
 min_style sd
 minimize 1e-08 4.336410204e-06 5000 50000

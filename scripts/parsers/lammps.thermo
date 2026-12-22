@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+# One row of the thermo table: step time temp pe ke etotal press vol density
+# lx ly lz xy xz yz.  Same keys and units as gromacs.energy, so the MD Summary
+# and step plots show a LAMMPS run as they show a GROMACS one.  A minimisation
+# has no velocities: its temperature, kinetic energy and time are left out.
+import sys
+
+from lammps_units import DENSITY, VOLUME, emit, style
+
+row = [float(x) for x in sys.stdin.readline().split()]
+folder = sys.argv[1] if len(sys.argv) > 1 else '.'
+runtype = sys.argv[2] if len(sys.argv) > 2 else ''
+if len(row) == 15:
+    unit = style(folder)
+    time, temp, pe, ke, total, press, volume, density = row[1:9]
+    for key in ('TE', 'TEVEC'):
+        emit(key, total * unit['energy'], 'kJoule/Mole')
+    emit('MDPEVEC', pe * unit['energy'], 'kJoule/Mole')
+    for key in ('PRESSURE', 'PRESSVEC'):
+        emit(key, press * unit['pressure'], 'Bar')
+    if runtype != 'Geometry':
+        emit('MDKEVEC', ke * unit['energy'], 'kJoule/Mole')
+        emit('TEMPVEC', temp, 'Kelvin')
+        emit('TIMEVEC', time * unit['time'], 'ps')
+        emit('MDVOLVEC', volume * VOLUME, 'nm^3')
+        emit('MDDENSVEC', density * DENSITY, 'kg/m^3')

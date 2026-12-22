@@ -2170,7 +2170,12 @@ the atoms after its `quit` line; to run it by hand:
     sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' lammps.lmpin | sed '1d;$d' > lammps.data
     lmp -in lammps.lmpin -log lammps.lmpout -screen none
 
-Tests: `lammps_input`, `lammps_data` and `lammps_runs` (need `lmp`; `gmx` for the
+A finished run stores the energies, temperature, pressure, volume and density
+per step under the keys a GROMACS run has (kJ/mol, K, bar, nm^3, kg/m^3, ps),
+the trajectory as `GEOMTRACE` and `LATTICEVEC` (at most 101 frames; all of them
+stay in `lammps.lammpstrj` in the run directory) and `results.h5`.
+
+Tests: `lammps_input`, `lammps_results`, `lammps_data` and `lammps_runs` (need `lmp`; `gmx` for the
 comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
 

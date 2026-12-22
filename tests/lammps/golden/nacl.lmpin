@@ -15,7 +15,7 @@ thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz
 thermo_modify format float %.10g flush yes
 thermo 100
 dump trajectory all custom 100 lammps.lammpstrj id element xu yu zu
-dump_modify trajectory sort id first yes element Na Cl
+dump_modify trajectory sort id first yes format float %.5f element Na Cl
 timestep 1
 velocity all create 300 12345 mom yes rot no dist gaussian
 fix integrate all nve
