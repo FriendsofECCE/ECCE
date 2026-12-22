@@ -222,9 +222,9 @@ to 10 minutes; the gain is modest because the integrals and the integration
 grid already use every core. `parallel_points false` in the input, or the
 environment variable `ECCE_QM_SERIAL`, runs the points one after another.
 
-The integrals and the integration grid use all the cores of the computer, on
-Linux, macOS and Windows. The output says how many threads were used
-(`threads`).
+The integrals and the integration grid run on as many processors as you ask for
+in the Launcher (on this computer the default is all its cores), on Linux,
+macOS and Windows. The output says how many threads were used (`threads`).
 
 ## How it was checked
 

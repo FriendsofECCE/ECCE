@@ -16,6 +16,10 @@ gradient as on one thread) on the packaged app.
 * Static, not a dylib: nothing to rewrite (`bundle_libs.py`) or sign, no second
   OpenMP runtime in a process (`ecce-qm` is its own program). Do not link the
   same archive into another library of the app that `ecce-qm` would load.
+* The thread count is the Launcher's: `gensub` writes `OMP_NUM_THREADS`, which
+  libomp honours as libgomp does. Run by hand without it, all cores are used.
+* `minos.py` reads linked programs only; `build-deps.sh` itself checks that
+  `libomp.a` was built for the deployment target.
 * `find_package(OpenMP)` on a Mac with Homebrew finds Homebrew's dylib, whose
   minimum macOS is the build machine's; the static library is looked for first.
 * A workflow step that pipes a check into `tee` needs `set -o pipefail`: the
