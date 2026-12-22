@@ -191,6 +191,9 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   // Gamma = D_ij D_kl - exx/2 sum_spin (D_ik D_jl + D_il D_jk) symmetric under
   // the eight permutations, the sum over centre pairs reduces to
   //   2 ipip1 -> (i,i), 2 ipvip1 -> (i,j), 4 ip1ip2 -> (i,k).
+  // (ij|kl) = (ij|lk) halves the first two and the Fock derivatives (L <= K);
+  // ip1ip2 has a derivative on k, but swapping bra and ket only transposes it
+  // (KL <= IJ).
   {
     Timed tm2("4c hessian+Fock derivs");
     CINTOpt *o1 = nullptr, *o2 = nullptr, *o3 = nullptr, *o4 = nullptr;
@@ -231,20 +234,25 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
           for (int L = 0; L < ns; ++L) {
             const double wmax = dm[I * ns + J] * dm[K * ns + L] +
                                 0.5 * exx * (dk[I * ns + K] * dk[J * ns + L] + dk[I * ns + L] * dk[J * ns + K]);
+            const int KL = K * ns + L;
+            const bool ket_once = L <= K, swap_once = KL <= IJ;
+            if (!ket_once && !swap_once) continue;
             // the second derivatives are not bounded by the first-derivative
             // bound, but sit within a small factor of it
-            if (Qd[I * ns + J] * Qd[K * ns + L] * wmax < 0.01 * kSchwarzThreshold) continue;
+            if (Qd[IJ] * std::max(Qd[KL], Qd[L * ns + K]) * wmax < 0.01 * kSchwarzThreshold) continue;
             int shls[4] = {I, J, K, L};
             auto run = [&](Fn* f, CINTOpt* o, std::vector<double>& b) {
               size_t cs = f(nullptr, nullptr, shls, at, na, bs, ns, ev, o, nullptr);
               if (cache.size() < cs + 16) cache.resize(cs + 16);
               return f(b.data(), nullptr, shls, at, na, bs, ns, ev, o, cache.data()) != 0;
             };
-            const bool k1 = run(f1, o1, b1), k2 = run(f2, o2, b2), k3 = run(f3, o3, b3), k4 = run(f4, o4, b4);
+            const bool k1 = ket_once && run(f1, o1, b1), k2 = ket_once && run(f2, o2, b2), k3 = ket_once && run(f3, o3, b3),
+                       k4 = swap_once && run(f4, o4, b4);
             if (!(k1 || k2 || k3 || k4)) continue;
             const int ni = sh[I].nao, nj = sh[J].nao, nk = sh[K].nao, nl = sh[L].nao;
             const int aI = sh[I].atom, aJ = sh[J].atom, aK = sh[K].atom;
             const size_t blk = static_cast<size_t>(ni) * nj * nk * nl;
+            const double wkl = K == L ? 1.0 : 2.0;
             double acc2[9] = {0}, acc3[9] = {0}, acc4[9] = {0};
             for (int l = 0; l < nl; ++l)
               for (int k = 0; k < nk; ++k)
@@ -266,14 +274,14 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
                     }
                     if (k1)
                       for (int c = 0; c < 3; ++c) {
-                        const double v = -b1[c * blk + idx];  // centre derivative = -grad
+                        const double v = -b1[c * blk + idx] * wkl;  // centre derivative = -grad
                         Mat& G = gj[3 * aI + c];
                         G(a, b) += dkl * v;
                         G(b, a) += dkl * v;
                         G(kk, ll) += dij * v;
                         G(ll, kk) += dij * v;
                         if (exx == 0.0) continue;
-                        const double xv = exx * v;
+                        const double xv = -exx * b1[c * blk + idx];
                         for (int s = 0; s < nch; ++s) {
                           const Mat& D = *Dc[s];
                           Mat& X = gk[s][3 * aI + c];
@@ -281,14 +289,20 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
                           X(b, kk) -= D(a, ll) * xv;
                           X(kk, a) -= D(ll, b) * xv;
                           X(kk, b) -= D(ll, a) * xv;
+                          if (K == L) continue;  // the block holds both orders
+                          X(a, ll) -= D(b, kk) * xv;
+                          X(b, ll) -= D(a, kk) * xv;
+                          X(ll, a) -= D(kk, b) * xv;
+                          X(ll, b) -= D(kk, a) * xv;
                         }
                       }
                   }
             for (int c1 = 0; c1 < 3; ++c1)
               for (int c2 = 0; c2 < 3; ++c2) {
-                h(3 * aI + c1, 3 * aI + c2) += 2 * acc2[3 * c1 + c2];
-                h(3 * aI + c1, 3 * aJ + c2) += 2 * acc3[3 * c1 + c2];
+                h(3 * aI + c1, 3 * aI + c2) += 2 * wkl * acc2[3 * c1 + c2];
+                h(3 * aI + c1, 3 * aJ + c2) += 2 * wkl * acc3[3 * c1 + c2];
                 h(3 * aI + c1, 3 * aK + c2) += 4 * acc4[3 * c1 + c2];
+                if (KL != IJ) h(3 * aK + c2, 3 * aI + c1) += 4 * acc4[3 * c1 + c2];
               }
           }
       }
