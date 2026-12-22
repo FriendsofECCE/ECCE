@@ -1741,7 +1741,7 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_morse.py
         DESTINATION bin RENAME ecce-morse
         COMPONENT client)
 
-# ecce-gmxanalysis (#877): gmx rdf/energy/rms/gyrate/density/hbond on a stored
+# ecce-gmxanalysis (#877): gmx rdf/energy/rms/rmsf/gyrate/density/hbond on a stored
 # GROMACS calculation; the Builder's MD Analysis panel runs it.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_gmxanalysis.py
         DESTINATION bin RENAME ecce-gmxanalysis
@@ -3046,6 +3046,10 @@ add_test(NAME mdanalysis COMMAND mdanalysis_test ${CMAKE_BINARY_DIR})
 add_test(NAME mdanalysis_gmx_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/gmx_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(mdanalysis_gmx_oracle PROPERTIES SKIP_RETURN_CODE 77)
+# #822: ecce-gmxanalysis rmsf against gmx rmsf on frames of the decane example.
+add_test(NAME gmxanalysis_rmsf_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/rmsf_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_rmsf_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_executable(pull_analysis_test tests/pull/pull_analysis_test.C src/apps/builder/PullAnalysis.C)
 target_include_directories(pull_analysis_test PRIVATE ${CMAKE_SOURCE_DIR}/src/apps/builder)
 add_test(NAME pull_analysis COMMAND pull_analysis_test)

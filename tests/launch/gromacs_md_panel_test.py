@@ -335,6 +335,14 @@ def main():
             check(rc == 0 and ("series" in res or an == "groups"),
                   "%s ran: %s" % (an, res.get("error") or
                                   [x.get("name") for x in res.get("summary", [])][:2]))
+        # #822: the solvent, so many molecules; gmx rmsf itself is compared in
+        # tests/mdanalysis/rmsf_oracle.py.
+        rc, rf = cli(env, d, "rmsf", "--group", "residue:SOL", "--per", "residue")
+        check(rc == 0 and len(rf.get("x", {}).get("labels", [])) * 3 ==
+              len(rf.get("atoms", {}).get("numbers", [])) > 0
+              and min(rf["series"][0]["values"]) > 0,
+              "rmsf per residue: %d waters %s" % (len(rf.get("x", {}).get("values", [])),
+                                                  rf.get("error", "")))
         g = res.get("groups", {})
         check(sorted(e["name"] for e in g.get("elements", [])) == ["Cl", "H", "Na", "O"],
               "groups: the elements of the run %s" % g.get("elements"))
@@ -362,7 +370,8 @@ def main():
                       "PATH": wrappers + os.pathsep + s.env()["PATH"]})
         png = os.path.join(s.state, "png")
         os.makedirs(png, exist_ok=True)
-        dumps = dict((k, os.path.join(s.state, "panel-%s.txt" % k)) for k in ("rdf", "energy"))
+        dumps = dict((k, os.path.join(s.state, "panel-%s.txt" % k)) for k in ("rdf", "energy", "rmsf", "plain"))
+        rmsfCsv = os.path.join(s.state, "rmsf.csv")
         text, shots = bo.runScript(
             s, display, benv, wrappers, ["-context", nacl],
             ["wait 2000", "background 1 1 1", "gmxa wait", "gmxa state",
@@ -371,6 +380,10 @@ def main():
              "gmxa run", "gmxa dump %s" % dumps["rdf"], "gmxa state", "shot rdf",
              "gmxa analysis energy", "gmxa wait", "gmxa set terms Potential",
              "gmxa run", "gmxa dump %s" % dumps["energy"], "gmxa state", "shot energy",
+             "gmxa analysis rmsf", "gmxa set group residue:SOL", "gmxa set per residue",
+             "gmxa run", "gmxa set colour on", "gmxa dump %s" % dumps["rmsf"],
+             "gmxa csv %s" % rmsfCsv, "gmxa state", "shot rmsf",
+             "gmxa set colour off", "gmxa dump %s" % dumps["plain"],
              "quit"], png, "gmxa",
             {"ECCE_PANEL_MODE": "classic", "ECCE_OPEN_PANEL": "MD Analysis",
              "ECCE_OPEN_PANEL_SIZE": "760x860"})
@@ -401,7 +414,33 @@ def main():
         check("Potential" in pe and en.get("series")
               and same(pe["Potential"][1], en["series"][0]["values"], 1e-8),
               "the panel draws the Potential ecce-gmxanalysis prints")
-        check(len(shots) == 2, "panel screenshots: %s" % sorted(shots))
+        pf = panelCurves(dumps["rmsf"])
+        check("RMSF" in pf and rf.get("series")
+              and same(pf["RMSF"][0], rf["x"]["values"], 1e-8)
+              and same(pf["RMSF"][1], rf["series"][0]["values"], 1e-8),
+              "the panel draws the RMSF ecce-gmxanalysis prints")
+        rows = open(rmsfCsv).read().splitlines() if os.path.exists(rmsfCsv) else []
+        rows = [l for l in rows if not l.startswith("#")]
+        check(rows and rows[0] == "residue number,residue,RMSF (nm)"
+              and len(rows) == 1 + len(rf["x"]["values"])
+              and rows[1].split(",")[1] == rf["x"]["labels"][0],
+              "the exported RMSF table: %s" % rows[:2])
+
+        def colours(path):
+            lines = open(path).read().splitlines() if os.path.exists(path) else []
+            line = ([l for l in lines if l.startswith("#colours")] or ["#colours"])[0]
+            return [tuple(float(v) for v in c.split()) for c in line[9:].split(";") if c]
+        col = colours(dumps["rmsf"])
+        at = rf.get("atoms", {"values": [0], "numbers": [1], "total": -1})
+        most = at["numbers"][at["values"].index(max(at["values"]))]
+        ions = set(range(1, at["total"] + 1)) - set(at["numbers"])
+        check(len(col) >= at["total"] > 0 and col[most - 1] == (0.55, 0.05, 0.1)
+              and ions and all(col[i - 1] == (0.8, 0.8, 0.8) for i in ions),
+              "the structure: largest RMSF dark red, ions grey (%d colours, %d atoms)"
+              % (len(col), at["total"]))
+        check(os.path.exists(dumps["plain"]) and not colours(dumps["plain"]),
+              "unticking takes the RMSF colours off")
+        check(len(shots) == 3, "panel screenshots: %s" % sorted(shots))
         if args.png:
             os.makedirs(args.png, exist_ok=True)
             for k, p in shots.items():

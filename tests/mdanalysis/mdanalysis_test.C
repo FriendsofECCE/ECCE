@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "util/MdAnalysis.H"
+#include "util/MdRmsf.H"
 #include "util/MdTrajectory.H"
 
 static int failures = 0;
@@ -55,6 +56,88 @@ static std::string writeFile(const std::string& name, const std::string& text)
 {
   std::ofstream(name.c_str()) << text;
   return name;
+}
+
+//  A tumbling, drifting complex of two molecules in a 5 nm box: five heavy
+//  rigid atoms to fit on, and three atoms with prescribed displacements, so
+//  each RMSF is known exactly.  Molecule 2 is put back into the box when its
+//  centre leaves it, as a trajectory of whole molecules has it.
+static void testRmsf(const std::string& dir)
+{
+  const double L = 5.0;
+  const double base[8][3] = {{0, 0, 0}, {0.4, 0, 0}, {0, 0.5, 0}, {0, 0, 0.3}, {0.3, 0.3, 0.2},
+                             {0.6, 0.1, 0}, {0.7, 0.2, 0.1}, {0.8, 0.5, 0.4}};
+  const double amp[3] = {0.05, 0.02, 0.11};
+  std::vector<RmsfAtom> atoms(8);
+  for (int i = 0; i < 8; i++) {
+    atoms[i].molecule = i < 6 ? 0 : 1;
+    atoms[i].residue = i < 5 ? 0 : i < 7 ? 1 : 2;
+    atoms[i].mass = i == 5 ? 12.0 : i == 6 ? 1.0 : 16.0;
+    atoms[i].fit = i < 5;
+    atoms[i].out = i >= 5;
+  }
+  const std::string ref = dir + "/rmsf-ref.trr", trj = dir + "/rmsf.trr";
+  int wrapped = 0;
+  const int F = 120;
+  for (int pass = 0; pass < 2; pass++) {
+    FILE *f = fopen((pass ? trj : ref).c_str(), "wb");
+    for (int fr = 0; fr < (pass ? F : 1); fr++) {
+      //  Atom 5 moves +-a along x, 6 +-a along y, 7 on a circle of radius a.
+      double p[8][3];
+      memcpy(p, base, sizeof p);
+      if (pass) {
+        p[5][0] += fr % 2 ? amp[0] : -amp[0];
+        p[6][1] += (fr / 2) % 2 ? amp[1] : -amp[1];
+        p[7][0] += amp[2] * std::cos(2 * M_PI * fr / 6);
+        p[7][2] += amp[2] * std::sin(2 * M_PI * fr / 6);
+      }
+      const double a = 0.13 * fr, b = 0.07 * fr;
+      std::vector<double> q;
+      for (int i = 0; i < 8; i++) {
+        const double x = std::cos(a) * p[i][0] - std::sin(a) * p[i][1];
+        const double y = std::sin(a) * p[i][0] + std::cos(a) * p[i][1];
+        const double z = p[i][2];
+        q.push_back(x + 2.5 + 0.09 * fr);
+        q.push_back(std::cos(b) * y - std::sin(b) * z + 2.5 - 0.05 * fr);
+        q.push_back(std::sin(b) * y + std::cos(b) * z + 2.5);
+      }
+      for (int m = 0; m < 2; m++) {
+        const int from = m ? 6 : 0, to = m ? 8 : 6;
+        for (int k = 0; k < 3; k++) {
+          double c = 0;
+          for (int i = from; i < to; i++) c += q[3 * i + k] / (to - from);
+          const double n = std::floor(c / L);
+          if (m && n != 0) wrapped++;
+          for (int i = from; i < to; i++) q[3 * i + k] -= n * L;
+        }
+      }
+      writeTrrFrame(f, 8, fr, (float)fr, (float)L, std::vector<float>(q.begin(), q.end()),
+                    std::vector<float>());
+    }
+    fclose(f);
+  }
+  RmsfResult r;
+  std::string err;
+  const bool ok = rmsf(ref, trj, atoms, 1, -1, r, err);
+  check(ok && r.frames == F && r.atom.size() == 3 && r.residue.size() == 2, "RMSF runs on 120 frames");
+  if (!ok || r.atom.size() != 3 || r.residue.size() != 2) { printf("%s\n", err.c_str()); return; }
+  check(wrapped > 0 && r.jumps > 0, "molecule 2 crossed the box edge and was followed");
+  for (int i = 0; i < 3; i++) {
+    const std::string what = "RMSF of atom " + std::to_string(i + 6) + ": " +
+        std::to_string(r.atom[i]) + ", prescribed " + std::to_string(amp[i]) + " nm";
+    check(std::fabs(r.atom[i] - amp[i]) < 2e-6, what.c_str());
+  }
+  const double res = std::sqrt((12 * amp[0] * amp[0] + 1 * amp[1] * amp[1]) / 13);
+  check(std::fabs(r.residue[0] - res) < 2e-6 && std::fabs(r.residue[1] - amp[2]) < 2e-6,
+        "RMSF per residue is the mass-weighted root mean square of its atoms");
+
+  RmsfResult part;
+  check(rmsf(ref, trj, atoms, 60, 119, part, err) && part.frames == 60 && part.from == 60 &&
+        part.to == 119 && std::fabs(part.atom[0] - amp[0]) < 2e-6,
+        "a time window that starts after the molecules crossed the box");
+  for (int i = 2; i < 5; i++) atoms[i].fit = false;
+  check(!rmsf(ref, trj, atoms, 1, -1, part, err) && err.find("three atoms") != std::string::npos,
+        "a fit on two atoms is refused");
 }
 
 int main(int argc, char **argv)
@@ -166,5 +249,6 @@ int main(int argc, char **argv)
         sb[0].density.size() == sp[0].density.size(), "speed records round-trip");
   DiffusionFit line = fitDiffusion({0, 1, 2, 3, 4}, {0, 6, 12, 18, 24}, 0, 4);
   check(line.ok && std::fabs(line.D - 1) < 1e-12, "fit of an exact line: D = slope/6");
+  testRmsf(dir);
   return failures ? 1 : 0;
 }

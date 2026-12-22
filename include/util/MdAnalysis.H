@@ -54,6 +54,10 @@ double mbRms(double massU, double T);
 DiffusionFit fitDiffusion(const std::vector<double>& time,
                           const std::vector<double>& msd, double from, double to);
 
+/** Nearest periodic image of d along the box vector rows (rectangular or
+    triclinic, lower-triangular as GROMACS stores it). */
+void mdMinimumImage(double d[3], const float box[3][3]);
+
 /** D in 10^-5 cm^2/s from nm^2/ps. */
 inline double toE5cm2s(double nm2ps) { return nm2ps * 1000.0; }
 

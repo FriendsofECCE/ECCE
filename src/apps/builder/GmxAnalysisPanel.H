@@ -5,10 +5,11 @@
 #include <string>
 #include <vector>
 
-#include "PropertyPanel.H"
+#include "VizPropertyPanel.H"
 #include "util/MiniJson.H"
 
 class wxButton;
+class wxCheckBox;
 class wxCheckListBox;
 class wxChoice;
 class wxComboBox;
@@ -22,11 +23,11 @@ class XYPlotCanvas;
 
 /**
  * MD Analysis of a GROMACS calculation (#877): gmx rdf, energy, rms, gyrate,
- * density and hbond on the run's stored traj.xtc, topol.tpr and ener.edr.
+ * rmsf, density and hbond on the run's stored traj.xtc, topol.tpr and ener.edr.
  * The numbers are ecce-gmxanalysis's (scripts/ecce_gmxanalysis.py, --json);
  * the panel picks the groups, runs the command in the background and draws.
  */
-class GmxAnalysisPanel : public PropertyPanel
+class GmxAnalysisPanel : public VizPropertyPanel
 {
    DECLARE_DYNAMIC_CLASS(GmxAnalysisPanel)
 
@@ -44,11 +45,11 @@ class GmxAnalysisPanel : public PropertyPanel
       virtual bool isRelevant(IPropCalculation *propCalc) const;
 
       //  Script and test hooks (BuilderScript "gmxa ...").
-      /** rdf, energy, rms, gyrate, density or hbond; false for another. */
+      /** rdf, energy, rms, rmsf, gyrate, density or hbond; false for another. */
       bool setAnalysis(const std::string& key);
       std::string analysis() const;
       /** ref, sel, group, fit, rmax, bin, axis, slices, dens, terms, plot,
-          begin, end: "ok" or why not. */
+          per (atom|residue), colour (on|off), begin, end: "ok" or why not. */
       std::string setField(const std::string& name, const std::string& value);
       /** Starts the command; false (status says why) if it cannot. */
       bool run();
@@ -63,9 +64,19 @@ class GmxAnalysisPanel : public PropertyPanel
       /** The choices the group pickers offer, "|"-separated. */
       std::string groupChoices() const;
       std::string energyTerms() const;
+      /** "r g b;r g b;..." of every atom while coloured by RMSF, else empty. */
+      std::string atomColours();
       XYPlotCanvas *plot() const { return p_plot; }
 
+      //  Only the RMSF colours are drawn there, and only when ticked: opening
+      //  this panel must not take the viewer from another one.
+      virtual bool drawsInViewer() const { return false; }
+
       struct Job;
+
+   protected:
+      virtual void receiveFocus();
+      virtual void loseFocus();
 
    private:
       void build();
@@ -79,6 +90,9 @@ class GmxAnalysisPanel : public PropertyPanel
       void fillPickers(const MiniJson& groups);
       void showFields();
       void redraw();
+      /** Ticks or unticks the colouring; false (status says why) if it cannot. */
+      bool colourAtoms(bool on);
+      void paintAtoms(bool on);
       std::vector<std::string> runArgs(std::string& problem);
       void setStatus(const wxString& text);
       void onAnalysis(wxCommandEvent&);
@@ -91,7 +105,8 @@ class GmxAnalysisPanel : public PropertyPanel
       wxFlexGridSizer *p_fields;
       wxComboBox *p_ref, *p_sel, *p_group;
       wxTextCtrl *p_rmax, *p_bin, *p_slices, *p_begin, *p_end;
-      wxChoice *p_axis, *p_dens, *p_show;
+      wxChoice *p_axis, *p_dens, *p_show, *p_per;
+      wxCheckBox *p_colour;
       wxCheckListBox *p_terms;
       wxButton *p_run, *p_export;
       XYPlotCanvas *p_plot;
@@ -106,6 +121,9 @@ class GmxAnalysisPanel : public PropertyPanel
       MiniJson p_result;
       bool p_haveResult;
       long p_started;
+      bool p_painted;                      // atoms wear the RMSF colours
+      std::vector<float> p_savedColours;   // the colours before
+      int p_savedBinding;
 };
 
 #endif

@@ -5,8 +5,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "util/MdAnalysis.H"
+#include "util/MdRmsf.H"
 
 namespace {
 void usage()
@@ -16,14 +18,35 @@ void usage()
     "         [--vel file.trr] [--traj file.trr|file.xtc] [--lags N]\n"
     "         [--fit-from ps --fit-to ps] [--out ecce-parse-md.txt]\n"
     "--vel gives the speed distributions, --traj the displacements;\n"
-    "a summary goes to standard output.\n");
+    "a summary goes to standard output.\n"
+    "       mdanalysis --rmsf atoms.txt --ref start.trr --traj file.trr|file.xtc\n"
+    "         [--from ps] [--to ps]\n"
+    "fluctuations (nm) after a fit on start.trr; molecules must be whole.\n"
+    "atoms.txt has a line per atom: molecule residue mass fit(0|1) out(0|1).\n");
+}
+
+int runRmsf(const std::string& list, const std::string& ref, const std::string& traj,
+            double from, double to)
+{
+  std::vector<RmsfAtom> atoms;
+  RmsfResult r;
+  std::string err;
+  if (!readRmsfAtoms(list, atoms, err) || !rmsf(ref, traj, atoms, from, to, r, err)) {
+    fprintf(stderr, "mdanalysis: %s\n", err.c_str());
+    return 1;
+  }
+  printf("frames %d %.10g %.10g\njumps %d\n", r.frames, r.from, r.to, r.jumps);
+  for (double v : r.atom) printf("atom %.9g\n", v);
+  for (double v : r.residue) printf("residue %.9g\n", v);
+  return 0;
 }
 }
 
 int main(int argc, char **argv)
 {
   std::string topPath, mdp, vel, traj, outPath, err;
-  double tref = 0, fitFrom = 0, fitTo = 0;
+  std::string rmsfList, ref;
+  double tref = 0, fitFrom = 0, fitTo = 0, from = -1e30, to = 1e30;
   int lags = 120;
   for (int i = 1; i < argc; i++) {
     const std::string a = argv[i];
@@ -37,7 +60,15 @@ int main(int argc, char **argv)
     else if (a == "--lags" && more) lags = atoi(argv[++i]);
     else if (a == "--fit-from" && more) fitFrom = atof(argv[++i]);
     else if (a == "--fit-to" && more) fitTo = atof(argv[++i]);
+    else if (a == "--rmsf" && more) rmsfList = argv[++i];
+    else if (a == "--ref" && more) ref = argv[++i];
+    else if (a == "--from" && more) from = atof(argv[++i]);
+    else if (a == "--to" && more) to = atof(argv[++i]);
     else { usage(); return 2; }
+  }
+  if (!rmsfList.empty()) {
+    if (ref.empty() || traj.empty()) { usage(); return 2; }
+    return runRmsf(rmsfList, ref, traj, from, to);
   }
   if (topPath.empty() || (vel.empty() && traj.empty())) { usage(); return 2; }
   MdTopology top;

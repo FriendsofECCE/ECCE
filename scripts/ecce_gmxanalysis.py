@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ecce-gmxanalysis (#877): GROMACS analysis tools on a stored GROMACS calculation.
+"""ecce-gmxanalysis (#877, #822): GROMACS analysis tools on a stored GROMACS calculation.
 
 Runs gmx on the calculation's traj.xtc, topol.tpr and ener.edr (in its Outputs
 folder) in a scratch directory and reports the .xvg data, as text, CSV or JSON.
@@ -9,6 +9,8 @@ Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
   ecce-gmxanalysis <calc> rdf --ref SEL --sel SEL      g(r) and coordination number cn(r)
   ecce-gmxanalysis <calc> energy [--terms A,B]         the terms of ener.edr; chosen ones vs time
   ecce-gmxanalysis <calc> rms --group SEL              RMSD from the starting structure
+  ecce-gmxanalysis <calc> rmsf --group SEL [--per residue]
+                                                       fluctuation about the average structure
   ecce-gmxanalysis <calc> gyrate --group SEL           radius of gyration
   ecce-gmxanalysis <calc> density --group SEL --axis z number or mass density along an axis
   ecce-gmxanalysis <calc> hbond --ref SEL [--sel SEL]  hydrogen bonds vs time
@@ -33,7 +35,7 @@ import subprocess
 import sys
 import tempfile
 
-ANALYSES = ("groups", "rdf", "energy", "rms", "gyrate", "density", "hbond")
+ANALYSES = ("groups", "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond")
 
 # Standard atomic masses, for atoms whose force field leaves the atomic number out.
 MASSES = [
@@ -224,7 +226,9 @@ def element_of(atomnumber, mass):
 
 
 def read_topology(gmx, tpr):
-    """Per atom in run order: (molecule type, residue name, atom name, element)."""
+    """Per atom in run order: (molecule type, residue name, atom name, element,
+    mass, index in the molecule, residue index in the molecule, residue number,
+    residues in the molecule)."""
     out, _ = gmx.run(["dump", "-s", tpr])
     blocks, types = [], {}
     cur = None
@@ -241,7 +245,7 @@ def read_topology(gmx, tpr):
             continue
         m = re.match(r"moltype \((\d+)\):", s)
         if m:
-            cur = {"name": "", "atoms": [], "names": [], "res": []}
+            cur = {"name": "", "atoms": [], "names": [], "res": [], "nr": []}
             types[int(m.group(1))] = cur
             section = None
             continue
@@ -259,9 +263,10 @@ def read_topology(gmx, tpr):
         if m:
             cur["names"].append(m.group(1))
             continue
-        m = re.match(r'residue\[\s*\d+\]=\{name="(.*?)"', s)
+        m = re.match(r'residue\[\s*\d+\]=\{name="(.*?)"(?:,\s*nr=\s*(-?\d+))?', s)
         if m:
             cur["res"].append(m.group(1))
+            cur["nr"].append(int(m.group(2) or len(cur["res"])))
             continue
         if s.startswith("grp[") or re.match(r"^x \(\d+x3\):", s):
             cur = None
@@ -274,7 +279,9 @@ def read_topology(gmx, tpr):
         for i, (mass, resind, z) in enumerate(mt["atoms"]):
             res = mt["res"][resind] if resind < len(mt["res"]) else ""
             name = mt["names"][i] if i < len(mt["names"]) else ""
-            one.append((mt["name"], res, name, element_of(z, mass)))
+            nr = mt["nr"][resind] if resind < len(mt["nr"]) else resind + 1
+            one.append((mt["name"], res, name, element_of(z, mass), mass, i, resind, nr,
+                        len(mt["res"])))
         atoms.extend(one * n)
     if not atoms:
         raise Failure("topol.tpr lists no atoms (gmx dump gave no molecule types)")
@@ -513,6 +520,139 @@ def do_rms(a, calc, gmx, res):
                         % (a.group, fit))
 
 
+def find_mdanalysis():
+    """ECCE's own trajectory program, beside this script in an installed ECCE."""
+    given = os.environ.get("ECCE_MDANALYSIS")
+    if given:
+        if shutil.which(given):
+            return shutil.which(given)
+        raise Failure("mdanalysis not found at %s (ECCE_MDANALYSIS)" % given)
+    exe = "mdanalysis.exe" if os.name == "nt" else "mdanalysis"
+    dirs = [os.path.dirname(os.path.realpath(__file__))]
+    if os.environ.get("ECCE_HOME"):
+        dirs.insert(0, os.path.join(os.environ["ECCE_HOME"], "bin"))
+    for d in dirs:
+        if os.access(os.path.join(d, exe), os.X_OK):
+            return os.path.join(d, exe)
+    p = shutil.which("ecce-mdanalysis")
+    if p:
+        return p
+    raise Failure("ECCE's mdanalysis program is not installed; set ECCE_MDANALYSIS "
+                  "to its path")
+
+
+def places(atoms):
+    """Per atom: (molecule index, residue index, residue number), over the run.
+
+    Molecules of one residue are numbered on from the largest residue number of
+    the others, as every gmx tool numbers them."""
+    out = []
+    mol, resid, last = -1, -1, None
+    single = max([a[7] for a in atoms if a[8] > 1] or [0])
+    for a in atoms:
+        if a[5] == 0:
+            mol += 1
+            last = None
+            single += a[8] <= 1
+        if a[6] != last:
+            resid += 1
+            last = a[6]
+        out.append((mol, resid, a[7] if a[8] > 1 else single))
+    return out
+
+
+def do_rmsf(a, calc, gmx, res):
+    f, atoms = selection_tool(a, calc, gmx, res, True)
+    if not a.group:
+        raise Failure("rmsf needs --group")
+    mda = find_mdanalysis()
+    fit = a.fit or a.group
+    infit, inout = set(select(atoms, fit)), set(select(atoms, a.group))
+    if len(infit) < 3:
+        raise Failure("the fit needs at least three atoms; '%s' has %d" % (fit, len(infit)))
+    used = sorted(infit | inout)
+    where = places(atoms)
+    res["groups"] = [{"name": "fit", "selection": fit, "atoms": len(infit)},
+                     {"name": "group", "selection": a.group, "atoms": len(inout)}]
+    ndx = os.path.join(gmx.work, "ecce_groups.ndx")
+    write_index(ndx, [("ecce_used", used)])
+    with open(os.path.join(gmx.work, "atoms.txt"), "w") as h:
+        for i in used:
+            h.write("%d %d %.9g %d %d\n" % (where[i - 1][0], where[i - 1][1], atoms[i - 1][4],
+                                            i in infit, i in inout))
+    # gmx makes molecules whole along their bonds, so a chain longer than half
+    # the box is right too.  All frames: mdanalysis follows molecules from the start.
+    gmx.run(["editconf", "-f", f["topol.tpr"], "-o", "start.g96"])
+    for src, dest in (("start.g96", "start.trr"), (f["traj.xtc"], "whole.trr")):
+        gmx.run(["trjconv", "-s", f["topol.tpr"], "-f", src, "-n", ndx, "-pbc", "whole",
+                 "-o", dest], "ecce_used\n")
+    argv = [mda, "--rmsf", "atoms.txt", "--ref", "start.trr", "--traj", "whole.trr"]
+    if a.begin is not None:
+        argv += ["--from", "%.10g" % a.begin]
+    if a.end is not None:
+        argv += ["--to", "%.10g" % a.end]
+    gmx.commands.append(argv)
+    r = subprocess.run(argv, cwd=gmx.work, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode != 0:
+        why = r.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise Failure(why[-1].replace("mdanalysis: ", "") if why else "mdanalysis failed")
+    got = {"atom": [], "residue": []}
+    for line in r.stdout.decode("utf-8", "replace").splitlines():
+        w = line.split()
+        if w and w[0] in got:
+            got[w[0]].append(float(w[1]))
+        elif w and w[0] == "frames":
+            frames, first, last = int(w[1]), float(w[2]), float(w[3])
+        elif w and w[0] == "jumps":
+            jumps = int(w[1])
+
+    shown = sorted(inout)
+    if a.per == "residue":
+        firsts = [i for k, i in enumerate(shown)
+                  if k == 0 or where[i - 1][1] != where[shown[k - 1] - 1][1]]
+        x = [where[i - 1][2] for i in firsts]
+        labels = ["%s %d" % (atoms[i - 1][1], where[i - 1][2]) for i in firsts]
+        if any(q <= p for p, q in zip(x, x[1:])):
+            # Chains that each start at 1 would be drawn over one another.
+            x = [where[i - 1][1] + 1 for i in firsts]
+            res["notes"].append("Residue numbers repeat in this group (several chains): the "
+                                "axis counts the residues of the run from 1; the exported "
+                                "table names each one.")
+        v = got["residue"]
+        of = dict(zip([where[i - 1][1] for i in firsts], v))
+        per_atom = [of[where[i - 1][1]] for i in shown]
+    else:
+        x = shown
+        labels = ["%s %d %s" % (atoms[i - 1][1], where[i - 1][2], atoms[i - 1][2])
+                  for i in shown]
+        v = per_atom = got["atom"]
+    if len(v) != len(x) or len(per_atom) != len(shown):
+        raise Failure("mdanalysis gave %d values for %d %ss" % (len(v), len(x), a.per))
+    res["x"] = {"name": "%s number" % a.per, "unit": "", "values": x,
+                "label name": a.per, "labels": labels}
+    res["series"] = [{"name": "RMSF", "unit": "nm", "values": v}]
+    # For colouring the structure: a value for each atom, also per residue.
+    res["atoms"] = {"total": len(atoms), "numbers": shown, "values": per_atom}
+    top = v.index(max(v))
+    res["summary"] = [{"name": "mean RMSF", "value": sum(v) / len(v), "unit": "nm"},
+                      {"name": "largest RMSF, %s" % labels[top], "value": v[top], "unit": "nm"},
+                      {"name": "smallest RMSF, %s" % labels[v.index(min(v))],
+                       "value": min(v), "unit": "nm"}]
+    res["notes"].append("RMSF of %s about its average position over %d frames (%g to %g ps), "
+                        "after a mass-weighted least-squares fit of each frame on %s of the "
+                        "starting structure%s."
+                        % (a.group, frames, first, last, fit,
+                           "; per residue the mass-weighted root mean square of its atoms"
+                           if a.per == "residue" else ""))
+    res["notes"].append("Molecules were made whole before the fit" +
+                        (", and followed across the periodic box (%d moves back)." % jumps
+                         if jumps else "."))
+    if len(set(where[i - 1][0] for i in used)) > 1:
+        res["notes"].append("The group has several molecules: their motion relative to one "
+                            "another is part of the RMSF, and for a liquid it grows with the "
+                            "length of the run.")
+
+
 def do_gyrate(a, calc, gmx, res):
     f, atoms = selection_tool(a, calc, gmx, res, True)
     ndx, made = make_groups(atoms, gmx.work, [a.group])
@@ -632,9 +772,12 @@ def csv_report(res):
             else res["x"]["name"]]
     head += ["%s (%s)" % (s["name"], s["unit"]) if s["unit"] else s["name"]
              for s in res["series"]]
+    labels = res["x"].get("labels")
+    if labels:
+        head.insert(1, res["x"]["label name"])
     w.writerow(head)
     for i, x in enumerate(res["x"]["values"]):
-        w.writerow([fmt(x)] + [fmt(s["values"][i]) if i < len(s["values"]) else ""
+        w.writerow([fmt(x)] + ([labels[i]] if labels else []) + [fmt(s["values"][i]) if i < len(s["values"]) else ""
                                for s in res["series"]])
     return out.getvalue()
 
@@ -657,8 +800,10 @@ def main(argv=None):
     ap.add_argument("analysis", choices=ANALYSES)
     ap.add_argument("--ref", help="rdf: reference group; hbond: first group")
     ap.add_argument("--sel", help="rdf: the group counted around --ref; hbond: second group")
-    ap.add_argument("--group", help="rms, gyrate, density: the group")
-    ap.add_argument("--fit", help="rms: the group to fit on (default --group)")
+    ap.add_argument("--group", help="rms, rmsf, gyrate, density: the group")
+    ap.add_argument("--fit", help="rms, rmsf: the group to fit on (default --group)")
+    ap.add_argument("--per", choices=("atom", "residue"), default="atom",
+                    help="rmsf: a value per atom (default) or per residue")
     ap.add_argument("--terms", help="energy: comma-separated term names")
     ap.add_argument("--rmax", type=float, default=0.0,
                     help="rdf: largest r in nm (default: half the box)")
