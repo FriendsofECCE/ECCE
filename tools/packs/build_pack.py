@@ -37,16 +37,18 @@ STUB_KEEP = ('DataFiles', 'MOOrdering', 'GaussianBasisSetRules')
 
 
 def read_spec(path):
-    spec = {'parts': {}}
+    spec = {'parts': {}, 'folder': Path(path).resolve().parent, 'pack_only': False}
     for line in Path(path).read_text().splitlines():
         words = line.split('#', 1)[0].split()
         if not words:
             continue
         key, values = words[0], words[1:]
-        if key in PARTS:
+        if key in PARTS or key == 'help':
             spec['parts'].setdefault(key, []).extend(values)
         elif key in ('codes', 'fragment'):
             spec[key] = values
+        elif key == 'pack_only':
+            spec[key] = values == ['yes']
         elif key in ('pack', 'version', 'min_ecce'):
             spec[key] = values[0]
         else:
@@ -58,6 +60,8 @@ def tree_files(spec):
     """[(pack-relative path, tree Path)] in pack order; a glob matching nothing is an error."""
     out = []
     for part, patterns in spec['parts'].items():
+        if part == 'help':
+            continue                      # packs/<name>/help, rendered by collect()
         for pattern in patterns:
             hits = sorted(p for p in (REPO / PARTS[part]).glob(pattern) if p.is_file())
             if not hits:
@@ -96,10 +100,18 @@ def live(spec):
     return any(_block(app, text) is not None for app in spec.get('fragment', []))
 
 
-def _fragment_block(app):
+def _fragment_block(app, spec):
     """One code's <ResourceType> block: from ResourceDescriptor.xml, listing
     as its parents every type that contains it there (the merge adds a block
-    only to those), else from the archive for a retired code."""
+    only to those), else from the archive for a retired code.  A pack_only
+    code is in neither: its block is packs/<name>/resource.xml."""
+    if spec['pack_only']:
+        match = re.search(r'^  <!--(?:(?!-->).)*-->\n  <ResourceType [^>]*applicationType="%s".*?</ResourceType>\n'
+                          % re.escape(app), (spec['folder'] / 'resource.xml').read_text(encoding='latin-1'),
+                          re.S | re.M)
+        if not match:
+            raise RuntimeError('%s: no block for %s in resource.xml' % (spec['pack'], app))
+        return match.group(0)
     text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
     match = _block(app, text)
     if match:
@@ -119,7 +131,7 @@ def _fragment_block(app):
 def fragment(spec):
     """The <ResourceType> blocks of the pack's codes, in one <ResourceDescriptor>
     (G03 carries Gaussian-98 too: its parsers call Gaussian-03 scripts)."""
-    blocks = ''.join(_fragment_block(app) for app in spec['fragment'])
+    blocks = ''.join(_fragment_block(app, spec) for app in spec['fragment'])
     return ('<ResourceDescriptor>\n%s</ResourceDescriptor>\n' % blocks).encode('latin-1')
 
 
@@ -156,7 +168,27 @@ def collect(spec):
         modes[rel] = path.stat().st_mode & 0o777
     if spec.get('fragment'):
         files['config/%s.xml' % spec['pack']] = fragment(spec)
+    files.update(help_pages(spec))
     return files, modes
+
+
+def help_pages(spec):
+    """{help/<page>.html: bytes} from packs/<name>/help/<page>.md, and the
+    pictures in its img/, as the build renders help/src."""
+    out = {}
+    if 'help' not in spec['parts']:
+        return out
+    sys.path.insert(0, str(REPO / 'help'))
+    import html
+    import render
+    src = spec['folder'] / 'help'
+    for name in spec['parts']['help']:
+        title, body = render.convert((src / name).read_text(encoding='utf-8'), lambda p: (src / p).exists())
+        page = render.PAGE % {'title': html.escape(title), 'body': body}
+        out['help/%s.html' % Path(name).stem] = page.encode('utf-8')
+    for picture in sorted((src / 'img').glob('*')):
+        out['help/img/' + picture.name] = picture.read_bytes()
+    return out
 
 
 def sha256(data):

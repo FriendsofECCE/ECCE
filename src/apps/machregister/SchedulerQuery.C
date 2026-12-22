@@ -197,6 +197,7 @@ static ProgramHelp baseHelp(const string& code)
     h.names = CodePrograms::names(code);
     h.companion = CodePrograms::companion(code);
     const string& n0 = h.names[0];
+    CodePrograms::Description d;
     if (code == "NWChem" || code == "NWChemMD")
     {
         h.examples.push_back("/usr/bin/nwchem");
@@ -259,6 +260,11 @@ static ProgramHelp baseHelp(const string& code)
     }
     else if (code == "GAMESS-US")
         h.examples.push_back("/opt/gamess/gamess.00.x");
+    else if (CodePrograms::described(code, d))
+    {
+        h.examples.push_back(d.example.empty() ? "/usr/bin/" + n0 : d.example);
+        h.signature = d.signature;
+    }
     else
         h.examples.push_back("/opt/" + n0 + "/bin/" + n0);
     return h;

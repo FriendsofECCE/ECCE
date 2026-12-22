@@ -43,6 +43,7 @@
 #include "wx/listbox.h"
 #include "wx/dialog.h"
 
+#include "comm/CodePrograms.H"
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
 #include "util/Ecce.H"
@@ -4532,6 +4533,9 @@ static string builtinCommand(const string& code)
     if (code == "GAMESS-UK")
         return "$gamessuk $inFile > $outFile 2>&1\n" + one +
                "none: a command must be set";
+    CodePrograms::Description d;
+    if (CodePrograms::described(code, d))
+        return d.command;
     return "";
 }
 

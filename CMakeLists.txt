@@ -233,14 +233,27 @@ set(ECCE_PACK_EXCLUDE_client)
 set(ECCE_PACK_EXCLUDE_parsers)
 set(ECCE_PACK_EXCLUDE_codereg)
 set(ECCE_PACK_SPECS)
+set(ECCE_PACK_LEFT_OUT)
+file(GLOB _pack_specs ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
 if(ECCE_CODE_PACKS)
-  file(GLOB ECCE_PACK_SPECS ${CMAKE_SOURCE_DIR}/packs/*/pack.txt)
+  set(ECCE_PACK_SPECS ${_pack_specs})
   # A packaged code still registered there (MOPAC) must leave the installed
   # descriptors too: code_packs writes copies without it, installed instead.
   if(PYTHON3_EXECUTABLE)
     list(APPEND ECCE_PACK_EXCLUDE_client REGEX "/config/ResourceDescriptor(Rxn)?\\.xml$" EXCLUDE)
   endif()
-  foreach(_spec ${ECCE_PACK_SPECS})
+else()
+  # A pack_only code exists as a pack or not at all: its files stay out of an
+  # OFF install too, which would otherwise ship them unused.
+  foreach(_spec ${_pack_specs})
+    file(STRINGS ${_spec} _only REGEX "^pack_only[ \t]+yes")
+    if(_only)
+      list(APPEND ECCE_PACK_LEFT_OUT ${_spec})
+    endif()
+  endforeach()
+endif()
+if(ECCE_PACK_SPECS OR ECCE_PACK_LEFT_OUT)
+  foreach(_spec ${ECCE_PACK_SPECS} ${ECCE_PACK_LEFT_OUT})
     file(STRINGS ${_spec} _lines)
     foreach(_line ${_lines})
       string(REGEX REPLACE "#.*" "" _line "${_line}")
@@ -3942,7 +3955,8 @@ if(PYTHON3_EXECUTABLE)
   foreach(_d orcatheory orcaruntype ged16theory ged16runtype ecceqmruntype
              xtbtheory xtbruntype mopactheory mopacruntype
              vinatheory vinaruntype
-             crestruntype mlpruntype)
+             crestruntype mlpruntype
+             lammpstheory lammpsruntype)
     set(_extra "")
     # 7200, not the ~25 min an ORCA run takes on an idle machine: on a
     # release host orcaruntype reached 46 of its 49 contexts in 3600 s and
@@ -6128,6 +6142,15 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_cp2k PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  # #1171: LAMMPS from its pack; skipped (77) without lmp and mpirun.
+  if(ECCE_CODE_PACKS)
+    add_test(NAME launch_lammps
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/lammps_test.py
+                     --build ${CMAKE_BINARY_DIR}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+    set_tests_properties(launch_lammps PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  endif()
   # #362: xtb, water energy and a methane optimisation, created and run
   # through Launch in a local data folder; skipped (77) without xtb.
   add_test(NAME launch_xtb
@@ -6917,6 +6940,41 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gensub_parity_test.py)
   set_tests_properties(gensub_parity PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+
+  # A code gensub has no method for brings its job step as a file (#1171).
+  if(NOT WIN32)
+    add_test(NAME gensub_code_step
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/parsers/gensub_code_step_test.py)
+    set_tests_properties(gensub_code_step PROPERTIES TIMEOUT 120)
+  endif()
+
+  # LAMMPS (#1171), a code that is a pack only: its files are tested from the
+  # tree in both builds, through Launch only where packs exist (launch_lammps).
+  add_test(NAME packs_lammps
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/lammps_pack_test.py)
+  add_test(NAME lammps_input
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/input_test.py)
+  set_tests_properties(packs_lammps lammps_input PROPERTIES TIMEOUT 300)
+  if(NOT WIN32)
+    add_test(NAME lammps_runs
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/runs_test.py)
+    add_test(NAME lammps_data
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/data_test.py)
+    add_test(NAME lammps_results
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/results_test.py)
+    set_tests_properties(lammps_results PROPERTIES TIMEOUT 300)
+    add_test(NAME lammps_beads
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/beads_test.py)
+    set_tests_properties(lammps_beads PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+    set_tests_properties(lammps_runs lammps_data PROPERTIES TIMEOUT 900 PROCESSORS 2 SKIP_RETURN_CODE 77)
+  endif()
 
   # Code packs (#475), only in the flag-ON build. Label packs-pending: waits
   # for a later stage of #475 and is expected to fail until then (none now).

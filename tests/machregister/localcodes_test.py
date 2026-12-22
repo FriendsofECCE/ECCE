@@ -32,14 +32,43 @@ def stub(path):
     os.chmod(path, 0o755)
 
 
-def run(exe, groups):
+def dataWithCode(home):
+    """The tree's data folder plus a made-up code that names its programs in
+    its .edml, as a code pack's code does (#1171)."""
+    real = os.path.join(REPO, "data")
+    data = os.path.join(home, "data")
+    config, cap = (os.path.join("client", d) for d in ("config", "cap"))
+    for sub, made in (("", ("client",)), ("client", ("config", "cap")),
+                      (config, ("ResourceDescriptor.xml",)), (cap, ())):
+        os.makedirs(os.path.join(data, sub), exist_ok=True)
+        for n in os.listdir(os.path.join(real, sub)):
+            if n not in made:
+                os.symlink(os.path.join(real, sub, n), os.path.join(data, sub, n))
+    with open(os.path.join(real, config, "ResourceDescriptor.xml"), encoding="latin-1") as h:
+        text = h.read()
+    a = text.index('  <ResourceType name="cp2k_es"')
+    b = text.index("</ResourceType>", a) + len("</ResourceType>\n")
+    block = text[a:b].replace("cp2k_es", "foo_es").replace("CP2K", "Foo-MD")
+    with open(os.path.join(data, config, "ResourceDescriptor.xml"), "w", encoding="latin-1") as h:
+        h.write(text[:b] + block + text[b:])
+    with open(os.path.join(real, cap, "CP2K.edml")) as h:
+        edml = h.read()
+    with open(os.path.join(data, cap, "Foo-MD.edml"), "w") as h:
+        h.write(edml.replace("</appdescriptor>",
+                             "<ProgramNames>foo;touch$IFS'pwned' -x foo.mpi foo</ProgramNames>\n"
+                             "</appdescriptor>"))
+
+
+def run(exe, groups, code=False):
     """groups: one list of stub names per PATH directory, in PATH order."""
     tmp = tempfile.mkdtemp(prefix="localcodes_")
     home = os.path.join(tmp, "ecce")
     user = os.path.join(tmp, "user")
     os.makedirs(os.path.join(user, ".ECCE"))
     os.makedirs(home)
-    for d in ("scripts", "siteconfig", "data"):
+    if code:
+        dataWithCode(home)
+    for d in ("scripts", "siteconfig") + (() if code else ("data",)):
         if os.path.isdir(os.path.join(REPO, d)):
             os.symlink(os.path.join(REPO, d), os.path.join(home, d))
     bins = []
@@ -93,6 +122,12 @@ def main():
     check("ORCA" not in out and "ORCA" not in mm, "orca alone is not registered")
     check("No computational codes were found" in out
           or "nwchem" in out.lower(), "none-found sentence (or a system NWChem)")
+    shutil.rmtree(tmp, ignore_errors=True)
+
+    out, mm, tmp = run(exe, [["foo-md", "foo"]], code=True)
+    print(out)
+    check("Foo-MD (%s/bin0/foo)" % tmp in out and tmp + "/bin0/foo" in mm,
+          "a code not in ECCE's table is found by the program names of its .edml")
     shutil.rmtree(tmp, ignore_errors=True)
 
     if failures:

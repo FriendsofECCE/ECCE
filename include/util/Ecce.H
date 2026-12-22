@@ -114,7 +114,8 @@ class Ecce
       // only layer is the install; with it on, installed packs (user, then
       // system folder) come first, so a pack shadows a built-in file of the
       // same name. Packs are read once per process.
-      enum CodePart { CodeCap, CodeCodereg, CodeParsers, CodePixmaps, CodeVerify };
+      enum CodePart { CodeCap, CodeCodereg, CodeParsers, CodePixmaps, CodeVerify,
+                      CodeHelp };
       // Search folders for a part, highest precedence first, built in last.
       static std::vector<string> codePartDirs(CodePart part);
       // Full path of `name` in the first folder that has it; the built-in

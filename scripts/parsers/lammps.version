@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+# "LAMMPS (4 Feb 2025)" or "LAMMPS (29 Aug 2024 - Update 1)": the release.
+import re
+import sys
+
+found = re.search(r'LAMMPS \((.+)\)', sys.stdin.read())
+if found:
+    sys.stdout.write('key: VERSION\nsize:\n1\nvalues:\n%s\nEND\n' % found.group(1))

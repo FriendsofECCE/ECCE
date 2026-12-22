@@ -3,8 +3,8 @@ type: map
 title: "Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)"
 area: codereg
 section: "Code packs"
-paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/MOPAC/pack.txt", "tests/packs/install_built_packs.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md"]
-issues: [475]
+paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/MOPAC/pack.txt", "packs/LAMMPS/pack.txt", "scripts/parsers/verifyinput", "tests/packs/install_built_packs.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md"]
+issues: [475, 1171]
 ---
 Preview format: free to change until it is announced (#475, 2026-10-23).
 Everything is behind CMake `ECCE_CODE_PACKS` (default OFF).
@@ -19,6 +19,7 @@ mirror the built-in tree, so one lookup can try a pack and then the install:
 | `parsers/` | `scripts/parsers/` (what gensub stages to the compute host) |
 | `pixmaps/` | `data/client/pixmaps/` |
 | `verify/` | `data/client/config/verify/` |
+| `help/` | `doc/help/` (HTML; `help <page>.md...` in `pack.txt` names pages of `packs/<name>/help/`, rendered with `help/render.py`; the Help window lists them after its own, #1176) |
 | `config/<name>.xml` | none: a `<ResourceDescriptor>` fragment holding the code's `<ResourceType>` blocks |
 
 **`manifest.json`** at the zip root:
@@ -72,6 +73,21 @@ excludes; `tools/packs/build_pack.py` reads it for the zip (fixed times,
 sorted members: byte-reproducible) and `tests/packs/make_fixture.py` for the
 fixtures. A glob that matches nothing stops the configure, so a renamed file
 cannot silently stay in the main package.
+
+**A code that is a pack only** says `pack_only yes` in its `pack.txt` (LAMMPS,
+#1171; for a code not finished or not for everyone). Its files lie in the
+normal tree, but the install leaves them out with the option OFF as well as
+ON, so an OFF package has no trace of the code and cannot use it. Its
+`<ResourceType>` block is `packs/<name>/resource.xml` (the one type, with every
+parent listed), never in the tree's `ResourceDescriptor*.xml`. The ON install
+still carries its stand-in (below). In the tree's own tests the `.edml` is
+present and `CodeFactory::isRegistered` is false until the pack is installed.
+`packs_lammps` checks the install in both builds. What such a code needs from
+ECCE's shared scripts it brings as files: `<code>_job.py`
+(`scripts-gensub-needs-a-sub-lccode-per.md`) and `<code>_check.py`, whose
+`check(lines, atoms, finding)` replaces verifyinput's geometry search and
+per-code rules. `<DataFiles>` types need no `mimetypes` or `AddType` line:
+`TaskJob::getDataFiles` also matches the declared file name.
 
 **Missing pack.** The flag-ON install carries, per packaged code,
 `data/client/config/missing-packs/<code>.edml`: the code's `.edml` cut to

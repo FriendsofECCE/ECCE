@@ -2189,6 +2189,44 @@ temporary one), `ECCE_PACK_NO_NETWORK=1` (any download is exit 2). Log:
 `~/.ECCE/logs/packs.log`. Tests: `ctest -L packs`; failing ones labelled
 `packs-pending` wait for later stages of #475.
 
+**LAMMPS (`packs/LAMMPS`, #1171) exists only as a pack**: neither build
+installs its files, and a build without `ECCE_CODE_PACKS` cannot use it. So
+far: Theory `FF/LJ` (Lennard-Jones and charges per element, no bonds),
+`FF/ClayFF` and `FF/MINFF` (types, charges, bonds and angles assigned from a
+mineral structure with a cell; water only with ClayFF) with run types Molecular Dynamics (NVE, NVT, NPT) and
+Geometry (minimisation, optionally with the cell). Settings are always in
+kcal/mol, Angstrom, fs, K and bar; `ES.Theory.LAMMPS.Units` (`real`, `metal`)
+only chooses the unit style of the deck, and its header names the units.
+`ES.Theory.LAMMPS.LJParameters` is `element epsilon sigma; ...`; an element
+without an entry is an error, never a default. `ES.Theory.LAMMPS.Charges` is
+`Na 1; Cl -1`, or `none` for neutral atoms; saying nothing, or leaving an
+element out, is an error. An atom type, bond or angle the
+force field has no parameters for is an error naming it. The deck `lammps.lmpin` holds
+the atoms after its `quit` line; to run it by hand:
+
+    sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' lammps.lmpin | sed '1d;$d' > lammps.data
+    lmp -in lammps.lmpin -log lammps.lmpout -screen none
+
+A finished run stores the energies, temperature, pressure, volume and density
+per step under the keys a GROMACS run has (kJ/mol, K, bar, nm^3, kg/m^3, ps),
+the trajectory as `GEOMTRACE` and `LATTICEVEC` (at most 101 frames; all of them
+stay in `lammps.lammpstrj` in the run directory) and `results.h5`.
+
+`FF/KremerGrest` is a bead-spring polymer melt in reduced Lennard-Jones units:
+`ES.Theory.LAMMPS.Chains`, `ChainLength`, `BeadDensity`, and
+`ES.Runtype.LAMMPS.ReducedTemperature`, `ReducedTimeStep`, `ReducedDamp`. The
+calculation's structure is not used. Results are `LJTEVEC`, `LJPEVEC`,
+`LJTEMPVEC`, `LJPRESSVEC` and `LJDENSVEC`, without a unit; never quote them in
+kJ/mol, K or bar. The beads are not drawn yet (#1202): the calculation has no
+`GEOMTRACE`, only the dump in the run directory.
+
+The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
+end of the contents, while the pack is installed).
+
+Tests: `lammps_input`, `lammps_results`, `lammps_beads`, `lammps_data` and `lammps_runs` (need `lmp`; `gmx` for the
+comparison), `packs_lammps`, and in a
+build with packs `launch_lammps`.
+
 ## Commands
 
 The `ecce-launch`, `ecce-terminate`, `ecce-reconnect`, `ecce-fetch`,

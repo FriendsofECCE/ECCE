@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+################################################################################
+# FILENAME:  ai.lammps
+#
+# SYNTAX: ai.lammps -p -f -n <basename> -t <template> [-h] [-v]
+#
+# PURPOSE:
+#       Take an ECCE dictionary (.param) and fragment (.frag) and write a
+#       LAMMPS input: a minimisation, or NVE, NVT or NPT dynamics.
+#
+#       The deck is one file. LAMMPS reads the atoms from a data file, so that
+#       file follows the "quit" line, where LAMMPS never reads, between
+#       "# ecce-data" lines; lammps_job.py cuts it out in the run directory.
+#
+#       Anything the structure needs and the settings lack (Lennard-Jones
+#       parameters for an element, a cell for constant pressure) is an error
+#       that names it. Nothing is filled in.
+################################################################################
+import re
+import sys
+
+from ai_common import Generator, WS, main, numeric
+import lammps_beads
+from lammps_data import MASSES, UNITS, Box
+from lammps_topology import TopologyError, assign
+
+BENDS = {b'none': 'none', b'Pouvreau 2017 (Al, Mg)': 'moh', b'Cygan 2004 (all metals)': 'moh2004'}
+FLOAT = rb'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
+
+
+def num(value):
+    return b'%.10g' % value
+
+
+class Lammps(Generator):
+    def __init__(self):
+        super().__init__('lammps')
+        self.cell, self.box, self.types = None, None, []
+        self.lj, self.charges, self.mineral, self.beads = {}, {}, None, []
+
+    def read_frag(self, data):
+        super().read_frag(data)
+        lines = data.split(b'\n')
+        for i, line in enumerate(lines):
+            if line.startswith(b'lattice_vectors:'):
+                self.cell = [[numeric(x) for x in row.split()[:3]] for row in lines[i + 1:i + 4]]
+
+    def choice(self, key, default, offered):
+        value = self.value(key) or default
+        if value not in offered:
+            self.error(b"'" + value + b"' is not offered for " + key.encode() + b' (' + b', '.join(offered) + b')')
+        return value
+
+    def positive(self, key, default, what, zero=False):
+        text = self.value(key) or default
+        if not re.fullmatch(FLOAT, text) or float(text) < 0 or (float(text) == 0 and not zero):
+            self.error(what + b' must be a ' + (b'number that is not negative' if zero else b'positive number') +
+                       b", not '" + text + b"'")
+        return float(text)
+
+    def count(self, key, default, what):
+        text = self.value(key) or default
+        if not re.fullmatch(rb'\d+', text) or int(text) < 1:
+            self.error(what + b" must be a whole number of at least 1, not '" + text + b"'")
+        return int(text)
+
+    # Everything that can refuse the deck happens here, before the template.
+    def _prepare(self):
+        if self.value('Theory') == b'KremerGrest':
+            self.read_beads()
+            return
+        if not self.atoms:
+            self.error(b'Fragment has no atoms!')
+        for symbol, _ in self.atoms:
+            if symbol not in MASSES:
+                self.error(b"'" + symbol + b"' is not an element LAMMPS can be given a mass for; remove dummy atoms and nubs")
+        self.units = self.choice('ES.Theory.LAMMPS.Units', b'real', (b'real', b'metal'))
+        self.factor = UNITS[self.units]
+        if self.cell:
+            try:
+                self.box = Box(self.cell)
+            except ValueError as exc:
+                self.error(str(exc).encode())
+        self.runtype = self.value('RunType')
+        if self.runtype not in (b'Geometry', b'Molecular Dynamics'):
+            self.error(b"unsupported runtype '" + self.runtype + b"' (Geometry and Molecular Dynamics are)")
+        self.cutoff = self.positive('ES.Theory.LAMMPS.Cutoff', b'10.0', b'the cutoff')
+        self.theory = self.value('Theory') or b'LJ'
+        if self.theory == b'LJ':
+            self.types = list(dict.fromkeys(symbol for symbol, _ in self.atoms))
+            self.read_lj()
+            self.read_charges()
+        elif self.theory in (b'ClayFF', b'MINFF'):
+            self.read_mineral()
+        else:
+            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF and KremerGrest are)")
+        shapes = {b'isotropic': b'iso', b'anisotropic': b'aniso', b'triclinic': b'tri'}
+        self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.CellShape', b'isotropic', tuple(shapes))]
+        self.ensemble = b''
+        if self.runtype == b'Molecular Dynamics':
+            self.ensemble = self.choice('ES.Runtype.LAMMPS.Ensemble', b'NVT', (b'NVE', b'NVT', b'NPT'))
+            if self.ensemble == b'NPT' and not self.box:
+                self.error(b'constant pressure (NPT) needs a periodic cell; add one in the Periodic Builder or use NVT')
+        else:
+            self.minimizer = self.choice('ES.Runtype.LAMMPS.Minimizer', b'cg', (b'cg', b'sd', b'fire'))
+            self.relax = self.flag('ES.Runtype.LAMMPS.RelaxCell')
+            if self.relax and not self.box:
+                self.error(b'relaxing the cell needs a periodic cell; add one in the Periodic Builder')
+            if self.relax and self.minimizer == b'fire':
+                self.error(b'LAMMPS cannot relax the cell with the fire minimiser; choose cg or sd')
+
+    # The beads are made here from their number; the structure is not used.
+    def read_beads(self):
+        if self.value('RunType') != b'Molecular Dynamics':
+            self.error(b'the bead-spring melt is run by Molecular Dynamics only')
+        chains = self.count('ES.Theory.LAMMPS.Chains', b'50', b'the number of chains')
+        length = self.count('ES.Theory.LAMMPS.ChainLength', b'20', b'the chain length')
+        if length < 2:
+            self.error(b'a chain has at least 2 beads')
+        density = self.positive('ES.Theory.LAMMPS.BeadDensity', b'0.85', b'the bead density')
+        seed = self.count('ES.Runtype.LAMMPS.Seed', b'12345', b'the random seed')
+        edge, beads = lammps_beads.melt(chains, length, density, seed)
+        if edge < 4.0:
+            self.error(b'%d beads are too few for this density; use more or longer chains' % (chains * length))
+        before, after = lammps_beads.commands(
+            self.positive('ES.Runtype.LAMMPS.ReducedTemperature', b'1.0', b'the temperature'),
+            self.positive('ES.Runtype.LAMMPS.ReducedTimeStep', b'0.01', b'the time step'),
+            self.count('ES.Runtype.LAMMPS.Steps', b'10000', b'the number of steps'),
+            self.positive('ES.Runtype.LAMMPS.ReducedDamp', b'2.0', b'the thermostat time'), seed,
+            self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines'),
+            self.count('ES.Runtype.LAMMPS.FrameEvery', b'100', b'the interval between frames'))
+        title = re.sub(rb'[^\x20-\x7e]', b'?', self.TitleLine()).decode()
+        self.beads = ['# ' + title,
+                      '# Kremer-Grest bead-spring melt: %d chains of %d beads, density %g' % (chains, length, density),
+                      '# units lj: reduced; epsilon, sigma and the bead mass are 1, time in tau, no physical unit']
+        self.beads += before + ['read_data lammps.data'] + after + ['quit', '# ecce-data begin']
+        self.beads += lammps_beads.data(chains, length, edge, beads) + ['# ecce-data end']
+
+    # "Ar 0.238 3.405; Kr 0.318 3.65": element, epsilon in kcal/mol, sigma in A.
+    def read_lj(self):
+        for entry in re.split(rb'[;,]', self.value('ES.Theory.LAMMPS.LJParameters')):
+            words = entry.split()
+            if not words:
+                continue
+            if len(words) != 3 or not re.fullmatch(FLOAT, words[1]) or not re.fullmatch(FLOAT, words[2]):
+                self.error(b"the Lennard-Jones entry '" + entry.strip(WS) +
+                           b"' is not an element, epsilon (kcal/mol) and sigma (Angstrom)")
+            eps, sigma = float(words[1]), float(words[2])
+            if eps < 0 or sigma < 0:
+                self.error(b"the Lennard-Jones entry '" + entry.strip(WS) + b"' has a negative number")
+            if words[0] in self.lj:
+                self.error(b'there are two Lennard-Jones entries for ' + words[0])
+            self.lj[words[0]] = (eps, sigma)
+        missing = [t for t in self.types if t not in self.lj]
+        if missing:
+            self.error(b'no Lennard-Jones parameters for ' + b', '.join(missing) +
+                       b' (Theory Details, "element epsilon sigma" separated by semicolons)')
+
+    # "Na 1; Cl -1", or "none" for neutral atoms. An ionic crystal run without
+    # its charges looks like a result, so nothing said is an error, as is an
+    # element left out or one the structure does not have.
+    def read_charges(self):
+        text = self.value('ES.Theory.LAMMPS.Charges').strip(WS)
+        if text.lower() == b'none':
+            return
+        for entry in re.split(rb'[;,]', text):
+            words = entry.split()
+            if not words:
+                continue
+            if len(words) != 2 or not re.fullmatch(FLOAT, words[1]):
+                self.error(b"the charge entry '" + entry.strip(WS) + b"' is not an element and a charge")
+            if words[0] not in self.types:
+                self.error(b'there is a charge for ' + words[0] + b', which the structure does not have')
+            if words[0] in self.charges:
+                self.error(b'there are two charges for ' + words[0])
+            self.charges[words[0]] = float(words[1])
+        missing = [t for t in self.types if t not in self.charges]
+        if missing:
+            self.error(b'no charge for ' + b', '.join(missing) + b' (Theory Details, "element charge" separated by '
+                       b'semicolons, or none if the atoms are neutral)')
+
+    def read_mineral(self):
+        if not self.box:
+            self.error(self.theory + b' needs a periodic cell; add one in the Periodic Builder')
+        bend = BENDS[self.choice('ES.Theory.LAMMPS.ClayffBend', b'none', tuple(BENDS))]
+        k = self.choice('ES.Theory.LAMMPS.MinffAngle', b'500', (b'0', b'250', b'500', b'1500'))
+        atoms = [(s.decode(), self.box.place([numeric(c) for c in xyz])) for s, xyz in self.atoms]
+        try:
+            self.mineral = assign(atoms, self.box, self.theory.decode().lower(), bend, k.decode())
+        except TopologyError as exc:
+            self.error(self.theory + b': ' + str(exc).encode())
+        self.types = [t.encode() for t in self.mineral.lj]
+        self.lj = {t.encode(): (eps, sigma) for t, (sigma, eps) in self.mineral.lj.items()}
+
+    def atomRows(self):
+        """(type, charge, molecule) of every atom."""
+        if self.mineral:
+            return [(t.encode(), q, m) for (t, q, _), m in zip(self.mineral.atoms, self.mineral.molecule)]
+        return [(s, self.charges.get(s, 0.0), 0) for s, _ in self.atoms]
+
+    def charged(self):
+        return any(q for _, q, _ in self.atomRows())
+
+    def bondStyles(self):
+        return sorted({b[2] for b in self.mineral.bonds}) if self.mineral else []
+
+    def put(self, lines):
+        self.line = b'\n'.join(lines)
+        return self.line
+
+    def Header(self, *args):
+        if self.beads:
+            return self.put([line.encode() for line in self.beads])
+        title = re.sub(rb'[^\x20-\x7e]', b'?', self.TitleLine())
+        lines = [b'# ' + title,
+                 b'# units ' + self.units + b': ' + self.factor['text'],
+                 b'units ' + self.units,
+                 b'atom_style ' + (b'full' if self.mineral else b'charge'),
+                 b'boundary ' + (b'p p p' if self.box else b'm m m')]
+        if self.box and self.box.rotated:
+            lines.insert(2, b'# The cell is turned so that a lies along x and b in the xy plane, as LAMMPS needs.')
+        return self.put(lines)
+
+    def Interactions(self, *args):
+        if self.beads:
+            return self.put([])
+        mix = self.choice('ES.Theory.LAMMPS.Mixing', b'arithmetic', (b'arithmetic', b'geometric'))
+        tail = b' tail yes' if self.box and self.flag('ES.Theory.LAMMPS.TailCorrection', 1) else b' tail no'
+        lines, kspace = [], []
+        if self.mineral:
+            # ClayFF and MINFF both combine sigma arithmetically.
+            mix = b'arithmetic'
+            what = b'ClayFF (Cygan 2004)' if self.theory == b'ClayFF' else b'MINFF, k = ' + (self.value('ES.Theory.LAMMPS.MinffAngle') or b'500') + b' kJ/mol/rad^2'
+            lines.append(b'# force field ' + what + b', types and charges by atomipy')
+        if not self.charged():
+            lines += [b'# no charges: neutral atoms', b'pair_style lj/cut ' + num(self.cutoff)]
+        elif self.box:
+            lines.append(b'pair_style lj/cut/coul/long ' + num(self.cutoff))
+            accuracy = self.positive('ES.Theory.LAMMPS.KspaceAccuracy', b'1e-5', b'the accuracy of the long-range electrostatics')
+            kspace = [b'kspace_style pppm ' + num(accuracy)]
+        else:
+            # Every pair of an isolated system, with room to spread.
+            xyz = [[numeric(c) for c in r] for _, r in self.atoms]
+            size = sum((max(r[k] for r in xyz) - min(r[k] for r in xyz)) ** 2 for k in range(3)) ** 0.5
+            lines.append(b'pair_style lj/cut/coul/cut ' + num(self.cutoff) + b' ' + num(round(2 * size + 2 * self.cutoff, 1)))
+        lines.append(b'pair_modify mix ' + mix + tail)
+        styles = self.bondStyles()
+        if styles:
+            lines.append(b'bond_style ' + (b'hybrid ' if len(styles) > 1 else b'') + ' '.join(styles).encode())
+        if self.mineral and self.mineral.angles:
+            lines.append(b'angle_style harmonic')
+        if self.mineral:
+            lines.append(b'special_bonds lj/coul ' + self.mineral.special.encode())
+        lines += [b'read_data lammps.data'] + kspace
+        for i, symbol in enumerate(self.types, 1):
+            eps, sigma = self.lj[symbol]
+            lines.append(b'pair_coeff %d %d ' % (i, i) + num(eps * self.factor['energy']) + b' ' + num(sigma) + b' # ' + symbol)
+        # A box smaller than the cutoff has no neighbour bins.
+        lines += [b'neighbor 2.0 ' + (b'bin' if self.box or not self.charged() else b'nsq'),
+                  b'neigh_modify delay 0 every 1 check yes']
+        return self.put(lines)
+
+    def Output(self, *args):
+        if self.beads:
+            return self.put([])
+        every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
+        frames = self.count('ES.Runtype.LAMMPS.FrameEvery', b'100', b'the interval between frames')
+        return self.put([
+            b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz',
+            b'thermo_modify format float %.10g flush yes',
+            b'thermo %d' % every,
+            b'dump trajectory all custom %d lammps.lammpstrj id ' % frames + (b'mol ' if self.mineral else b'') + b'element xu yu zu',
+            b'dump_modify trajectory sort id first yes format float %.5f element ' + b' '.join(self.elements())])
+
+    def elements(self):
+        """The element of each type, for the trajectory."""
+        rows = self.atomRows()
+        return [next(s for (s, _), (t, _, _) in zip(self.atoms, rows) if t == kind) for kind in self.types]
+
+    def Run(self, *args):
+        if self.beads:
+            return self.put([])
+        return self.put(self.dynamics() if self.ensemble else self.minimisation())
+
+    def minimisation(self):
+        lines = []
+        if self.relax:
+            pressure = numeric(self.value('ES.Runtype.LAMMPS.MinPressure') or b'0') * self.factor['pressure']
+            lines.append(b'fix cell all box/relax ' + self.coupling + b' ' + num(pressure) + b' vmax 0.001')
+        etol = self.positive('ES.Runtype.LAMMPS.EnergyTolerance', b'1e-8', b'the energy tolerance', True)
+        ftol = self.positive('ES.Runtype.LAMMPS.ForceTolerance', b'1e-4', b'the force tolerance', True) * self.factor['energy']
+        steps = self.count('ES.Runtype.LAMMPS.MaxSteps', b'5000', b'the maximum number of steps')
+        if self.minimizer == b'fire':
+            lines.append(b'timestep ' + num(self.factor['time']))
+        lines += [b'min_style ' + self.minimizer,
+                  b'minimize ' + num(etol) + b' ' + num(ftol) + b' %d %d' % (steps, 10 * steps)]
+        return lines
+
+    def dynamics(self):
+        temperature = self.positive('ES.Runtype.LAMMPS.Temperature', b'300.0', b'the temperature', self.ensemble == b'NVE')
+        step = self.positive('ES.Runtype.LAMMPS.TimeStep', b'1.0', b'the time step')
+        steps = self.count('ES.Runtype.LAMMPS.Steps', b'10000', b'the number of steps')
+        seed = self.count('ES.Runtype.LAMMPS.Seed', b'12345', b'the random seed')
+        time = self.factor['time']
+        lines = [b'timestep ' + num(step * time)]
+        if temperature > 0:
+            lines.append(b'velocity all create ' + num(temperature) + b' %d mom yes rot %s dist gaussian' % (
+                seed, b'no' if self.box else b'yes'))
+        t = num(temperature)
+        damp = num(self.positive('ES.Runtype.LAMMPS.TempDamp', b'100.0', b'the thermostat time') * time)
+        thermostat = b' temp ' + t + b' ' + t + b' ' + damp
+        if self.ensemble == b'NVE':
+            lines.append(b'fix integrate all nve')
+        elif self.ensemble == b'NVT':
+            lines.append(b'fix integrate all nvt' + thermostat)
+        else:
+            p = num(numeric(self.value('ES.Runtype.LAMMPS.Pressure') or b'1') * self.factor['pressure'])
+            pdamp = num(self.positive('ES.Runtype.LAMMPS.PressDamp', b'1000.0', b'the barostat time') * time)
+            lines.append(b'fix integrate all npt' + thermostat + b' ' + self.coupling + b' ' + p + b' ' + p + b' ' + pdamp)
+        lines.append(b'run %d' % steps)
+        return lines
+
+    def DataSection(self, *args):
+        if self.beads:
+            return self.put([])
+        atoms = [(s, [numeric(c) for c in xyz]) for s, xyz in self.atoms]
+        if self.box:
+            atoms = [(s, self.box.place(r)) for s, r in atoms]
+            box = self.box.lines()
+        else:
+            # LAMMPS grows this box with the atoms ("m"); it refuses to run when
+            # the box is much smaller than the cutoff.
+            m = self.cutoff + 2.0
+            box = ['%.10f %.10f %slo %shi' % (min(r[k] for _, r in atoms) - m, max(r[k] for _, r in atoms) + m, n, n)
+                   for k, n in enumerate('xyz')]
+        rows, m = self.atomRows(), self.mineral
+        energy = self.factor['energy']
+        bonds, angles = {}, {}
+        if m:
+            for _, _, style, p in m.bonds:
+                bonds.setdefault((style, p), len(bonds) + 1)
+            for _, _, _, p in m.angles:
+                angles.setdefault(p, len(angles) + 1)
+        text = ['quit', '# ecce-data begin', 'LAMMPS data file written by ECCE', '', '%d atoms' % len(atoms)]
+        if bonds:
+            text.append('%d bonds' % len(m.bonds))
+        if angles:
+            text.append('%d angles' % len(m.angles))
+        text.append('%d atom types' % len(self.types))
+        if bonds:
+            text.append('%d bond types' % len(bonds))
+        if angles:
+            text.append('%d angle types' % len(angles))
+        text += [''] + box + ['', 'Masses', '']
+        mass = {t: MASSES[e] for t, e in zip(self.types, self.elements())}
+        text += ['%d %.7g # %s' % (i, mass[t], t.decode()) for i, t in enumerate(self.types, 1)]
+        if bonds:
+            hybrid = len(self.bondStyles()) > 1
+            text += ['', 'Bond Coeffs # ' + ('hybrid' if hybrid else self.bondStyles()[0]), '']
+            for (style, p), i in bonds.items():
+                text.append(' '.join(['%d' % i] + [style] * hybrid + ['%.8g' % (p[0] * energy)] + ['%.8g' % x for x in p[1:]]))
+        if angles:
+            text += ['', 'Angle Coeffs # harmonic', '']
+            text += ['%d %.8g %.8g' % (i, p[0] * energy, p[1]) for p, i in angles.items()]
+        text += ['', 'Atoms # ' + ('full' if m else 'charge'), '']
+        for i, ((_, r), (t, q, molecule)) in enumerate(zip(atoms, rows), 1):
+            text.append(('%d ' % i) + ('%d ' % molecule if m else '') +
+                        '%d %s %.10f %.10f %.10f' % ((self.types.index(t) + 1, '%.8g' % q if q else '0.0') + tuple(r)))
+        if bonds:
+            text += ['', 'Bonds', '']
+            text += ['%d %d %d %d' % (n, bonds[style, p], i + 1, j + 1) for n, (i, j, style, p) in enumerate(m.bonds, 1)]
+        if angles:
+            text += ['', 'Angles', '']
+            text += ['%d %d %d %d %d' % (n, angles[p], i + 1, j + 1, k + 1) for n, (i, j, k, p) in enumerate(m.angles, 1)]
+        return self.put([t.encode() for t in text + ['# ecce-data end']])
+
+
+if __name__ == '__main__':
+    main(Lammps())

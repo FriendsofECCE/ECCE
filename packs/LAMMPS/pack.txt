@@ -1,0 +1,15 @@
+# LAMMPS as a code pack (#1171); format as in packs/G09/pack.txt.  It is a pack
+# only: with the pack option off the install leaves these files out too, and
+# the code's ResourceType block is resource.xml here, not in the tree's
+# ResourceDescriptor*.xml.
+pack LAMMPS
+version 1.0.0
+min_ecce 9.7.0
+pack_only yes
+codes LAMMPS
+fragment LAMMPS
+cap LAMMPS.edml
+codereg lammps*
+parsers ai.lammps lammps.* lammps_*.py
+pixmaps calclammps.xpm
+help lammps.md

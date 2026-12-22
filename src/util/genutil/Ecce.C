@@ -618,6 +618,7 @@ static const char* codePartName(Ecce::CodePart part)
     case Ecce::CodeCodereg: return "codereg";
     case Ecce::CodeParsers: return "parsers";
     case Ecce::CodePixmaps: return "pixmaps";
+    case Ecce::CodeHelp:    return "help";
     default:                return "verify";
   }
 }
@@ -629,6 +630,7 @@ static string builtinCodeDir(Ecce::CodePart part)
     case Ecce::CodeCodereg: return string(Ecce::ecceHome()) + "/scripts/codereg";
     case Ecce::CodeParsers: return string(Ecce::ecceHome()) + "/scripts/parsers";
     case Ecce::CodePixmaps: return string(Ecce::ecceDataPath()) + "/client/pixmaps";
+    case Ecce::CodeHelp:    return string(Ecce::ecceHome()) + "/doc/help";
     default:                return string(Ecce::ecceDataPath()) + "/client/config/verify";
   }
 }

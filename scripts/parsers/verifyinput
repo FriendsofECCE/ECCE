@@ -7,6 +7,7 @@ Unknown keywords are UNSURE: the vocabulary describes what ECCE writes,
 not everything a chemistry code accepts.
 """
 
+import importlib
 import os
 import re
 import sys
@@ -1479,6 +1480,20 @@ def xtb(prog='xtb'):
                 'follow the title line, which {} refuses.'.format(c + 1, count, atoms, prog))
 
 
+def codeCheck():
+    # A code pack's code brings its rules as <code>_check.py beside its other
+    # parsers/ files; the built-in codes have theirs above.
+    name = code.lower().replace('-', '')
+    if not re.search(r'^[a-z0-9_]+$', name, re.ASCII):
+        return None
+    try:
+        return importlib.import_module(name + '_check')
+    except ImportError as error:
+        if error.name != name + '_check':
+            raise
+        return None
+
+
 def options(argv):
     # Getopt::Std stops at the first operand and permits attached values.
     opts = {}
@@ -1583,6 +1598,10 @@ def main(argv):
     match = re.search(r'\bqst([23])\b', rc, re.I | re.ASCII)
     qstWanted = int(match.group(1)) if match else 0
     toldAtoms = opt_a is not None and re.search(r'^\d+$', opt_a, re.ASCII) and int(opt_a) > 0
+    own = codeCheck()
+    if own:
+        own.check(lines, int(opt_a) if toldAtoms else 0, finding)
+        return report()
     if code == 'Vina':
         pass
     elif not atoms and re.search(r'geom\s*=\s*\(?[^)\n]*check', whole, re.I | re.ASCII):

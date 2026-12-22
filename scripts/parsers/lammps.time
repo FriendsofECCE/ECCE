@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+# "Loop time of 4.20648 on 1 procs for 2000 steps with 256 atoms", in seconds.
+import re
+import sys
+
+from lammps_units import emit
+
+found = re.search(r'Loop time of (\S+)', sys.stdin.read())
+if found:
+    emit('ETIME', float(found.group(1)))

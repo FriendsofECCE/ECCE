@@ -1,0 +1,92 @@
+LAMMPS (4 Feb 2025)
+  using 1 OpenMP thread(s) per MPI task
+# test
+# units real: energy kcal/mol, length Angstrom, time fs, pressure atm, temperature K
+units real
+atom_style charge
+boundary p p p
+pair_style lj/cut 5.4
+pair_modify mix arithmetic tail yes
+read_data lammps.data
+Reading data file ...
+  orthogonal box = (0 0 0) to (11.2 11.2 11.2)
+  1 by 1 by 1 MPI processor grid
+  reading atoms ...
+  32 atoms
+  read_data CPU = 0.001 seconds
+pair_coeff 1 1 0.238 3.405 # Ar
+neighbor 2.0 bin
+neigh_modify delay 0 every 1 check yes
+thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz
+thermo_modify format float %.10g flush yes
+thermo 5
+dump trajectory all custom 5 lammps.lammpstrj id element xu yu zu
+dump_modify trajectory sort id first yes format float %.5f element Ar
+fix cell all box/relax iso 0 vmax 0.001
+min_style cg
+minimize 1e-08 0.0001 5000 50000
+Generated 0 of 0 mixed pair_coeff terms from arithmetic mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 7.4
+  ghost atom cutoff = 7.4
+  binsize = 3.7, bins = 4 4 4
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut, perpetual
+      attributes: half, newton on
+      pair build: half/bin/atomonly/newton
+      stencil: half/bin/3d
+      bin: standard
+WARNING: Energy due to 1 extra global DOFs will be included in minimizer energies
+ (src/min.cpp:219)
+Per MPI rank memory allocation (min/avg/max) = 4.312 | 4.312 | 4.312 Mbytes
+   Step          Time           Temp          PotEng         KinEng         TotEng         Press          Volume        Density           Lx             Ly             Lz             Xy             Xz             Yz      
+         0  0 0 -58.10278315 0 -58.10278315 -2726.207581 1404.928 1.510914924 11.2 11.2 11.2 0 0 0
+         5  5 0 -58.72028039 0 -58.72028039 -2644.736646 1383.959274 1.533807188 11.144 11.144 11.144 0 0 0
+        10  10 0 -59.29785797 0 -59.29785797 -2543.76233 1363.200233 1.55716426 11.088 11.088 11.088 0 0 0
+        15  15 0 -59.82981141 0 -59.82981141 -2420.913072 1342.649825 1.580997996 11.032 11.032 11.032 0 0 0
+        20  20 0 -60.30987499 0 -60.30987499 -2273.55668 1322.306994 1.605320619 10.976 10.976 10.976 0 0 0
+        25  25 0 -60.73116916 0 -60.73116916 -2098.771855 1302.170688 1.630144728 10.92 10.92 10.92 0 0 0
+        30  30 0 -61.08614298 0 -61.08614298 -1893.31653 1282.239853 1.655483315 10.864 10.864 10.864 0 0 0
+        35  35 0 -61.36651111 0 -61.36651111 -1653.592646 1262.513434 1.681349778 10.808 10.808 10.808 0 0 0
+        40  40 0 -67.08233703 0 -67.08233703 -1942.501663 1242.990379 1.707757934 10.752 10.752 10.752 0 0 0
+        45  45 0 -67.34850078 0 -67.34850078 -1646.296995 1223.669634 1.734722039 10.696 10.696 10.696 0 0 0
+        50  50 0 -67.45022901 0 -67.45022901 -1470.344469 1213.487413 1.749277874 10.66625 10.66625 10.66625 0 0 0
+        54  54 0 -67.45050346 0 -67.45050346 -1469.768507 1213.45542 1.749323994 10.66615626 10.66615626 10.66615626 0 0 0
+Loop time of 0.0029949 on 1 procs for 54 steps with 32 atoms
+
+71.9% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+Minimization stats:
+  Stopping criterion = energy tolerance
+  Energy initial, next-to-last, final = 
+     -58.1027831462255  -67.4505032100224  -67.4505034600745
+  Force two-norm initial, final = 167.57535 81.936987
+  Force max component initial, final = 167.57535 81.936987
+  Final line search alpha, max atom move = 9.3112915e-11 7.6293917e-09
+  Iterations, force evaluations = 54 112
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.0011655  | 0.0011655  | 0.0011655  |   0.0 | 38.92
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0.00018734 | 0.00018734 | 0.00018734 |   0.0 |  6.26
+Output  | 0.00044494 | 0.00044494 | 0.00044494 |   0.0 | 14.86
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Other   |            | 0.001197   |            |       | 39.97
+
+Nlocal:             32 ave          32 max          32 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:            333 ave         333 max         333 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:            672 ave         672 max         672 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 672
+Ave neighs/atom = 21
+Neighbor list builds = 0
+Dangerous builds = 0
+quit
+

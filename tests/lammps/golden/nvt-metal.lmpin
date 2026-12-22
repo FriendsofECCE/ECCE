@@ -1,0 +1,45 @@
+# test
+# units metal: energy eV, length Angstrom, time ps, pressure bar, temperature K
+units metal
+atom_style charge
+boundary p p p
+# no charges: neutral atoms
+pair_style lj/cut 8.5
+pair_modify mix geometric tail no
+read_data lammps.data
+pair_coeff 1 1 0.01032065629 3.405 # Ar
+pair_coeff 2 2 0.01378978445 3.65 # Kr
+neighbor 2.0 bin
+neigh_modify delay 0 every 1 check yes
+thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz
+thermo_modify format float %.10g flush yes
+thermo 100
+dump trajectory all custom 100 lammps.lammpstrj id element xu yu zu
+dump_modify trajectory sort id first yes format float %.5f element Ar Kr
+timestep 0.001
+velocity all create 60 12345 mom yes rot no dist gaussian
+fix integrate all nvt temp 60 60 0.1
+run 10000
+quit
+# ecce-data begin
+LAMMPS data file written by ECCE
+
+4 atoms
+2 atom types
+
+0.0 5.5000000000 xlo xhi
+0.0 5.5000000000 ylo yhi
+0.0 5.5000000000 zlo zhi
+
+Masses
+
+1 39.948 # Ar
+2 83.798 # Kr
+
+Atoms # charge
+
+1 1 0.0 0.0000000000 0.0000000000 0.0000000000
+2 2 0.0 2.7500000000 2.7500000000 0.0000000000
+3 1 0.0 2.7500000000 0.0000000000 2.7500000000
+4 2 0.0 0.0000000000 2.7500000000 2.7500000000
+# ecce-data end

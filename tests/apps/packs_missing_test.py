@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An old Gaussian-09 (and MOPAC) calculation without its code pack (#475), headless.
+"""An old Gaussian-09 (and MOPAC, LAMMPS) calculation without its code pack (#475), headless.
 
 Needs an install built with ECCE_CODE_PACKS=ON: that install leaves G09's
 files out (packs/G09/pack.txt) and carries the read-side stand-in
@@ -33,6 +33,7 @@ STORED = os.path.join(ROOT, "data/client/examples/workflows/sn2-cl-ch3br/"
 PROJECT_META = os.path.join(ROOT, "tools", "screenshots", "data", "project.ecce-meta")
 SPEC = build_pack.read_spec(os.path.join(ROOT, "packs", "G09", "pack.txt"))
 MOPAC_SPEC = build_pack.read_spec(os.path.join(ROOT, "packs", "MOPAC", "pack.txt"))
+LAMMPS_SPEC = build_pack.read_spec(os.path.join(ROOT, "packs", "LAMMPS", "pack.txt"))
 MOPAC_STORED = os.path.join(ROOT, "data/client/examples/getting-started/mopac-ammonia/"
                                   "stored/ammonia")
 failures = []
@@ -71,6 +72,17 @@ def makeMopacCalc(project):
     return calc
 
 
+def makeLammpsCalc(project):
+    """A stored calculation relabelled LAMMPS, a code that exists only as a pack."""
+    calc = os.path.join(project, "lammps_run")
+    shutil.copytree(MOPAC_STORED, calc, symlinks=True)
+    meta = os.path.join(calc, ".ecce-meta")
+    text = open(meta).read()
+    with open(meta, "w") as handle:
+        handle.write(text.replace("application\t\tMOPAC", "application\t\tLAMMPS"))
+    return calc
+
+
 def organizer(display, work, data, packdirs, commands):
     cmds = os.path.join(work, "commands")
     with open(cmds, "w") as handle:
@@ -79,6 +91,21 @@ def organizer(display, work, data, packdirs, commands):
                       env={"ECCE_TEST_ORGANIZER": cmds, "ECCE_LOCAL_DATA": data,
                            "ECCE_PACK_DIRS": packdirs, "ECCE_PACK_NO_NETWORK": "1"})
     return result, result.log or ""
+
+
+def helpPage(display, work, data, packdirs):
+    """The pack's help page is in the Help window's contents, and its link to
+    one of ECCE's own pages opens that page."""
+    png = os.path.join(work, "help.png")
+    result = apps.run(display, "organizer", windowTimeout=60, settle=60,
+                      env={"ECCE_TEST_HELP": png, "ECCE_LOCAL_DATA": data, "ECCE_PACK_DIRS": packdirs,
+                           "ECCE_TEST_HELP_CONTENTS": "LAMMPS: classical molecular dynamics and minimisation",
+                           "ECCE_TEST_HELP_LINK": "machines.html"})
+    log = result.log or ""
+    check("contents " in log and " lammps.html" in log and "contents -1" not in log,
+          "pack installed: its help page is in the Help window", log[-1500:])
+    check("ECCE_TEST_HELP: organizer: link machines.html" in log,
+          "pack installed: the page's link opens ECCE's own page", log[-1500:])
 
 
 def run(display):
@@ -96,6 +123,9 @@ def run(display):
           "the flag-ON install leaves MOPAC's files and registration out")
     check(os.path.isfile(os.path.join(inst, "data/client/config/missing-packs/MOPAC.edml")),
           "the install carries the MOPAC stand-in")
+    check(not os.path.exists(os.path.join(inst, "data/client/cap/LAMMPS.edml")) and
+          os.path.isfile(os.path.join(inst, "data/client/config/missing-packs/LAMMPS.edml")),
+          "the install has the LAMMPS stand-in and not its files")
 
     work = tempfile.mkdtemp(prefix="ecce-packsmissing-")
     data = tempfile.mkdtemp(prefix="ecce-packsmissing-data-")
@@ -109,11 +139,13 @@ def run(display):
         shutil.copy(PROJECT_META, os.path.join(project, ".ecce-meta"))
         url = "file://" + makeCalc(project)
         murl = "file://" + makeMopacCalc(project)
+        lurl = "file://" + makeLammpsCalc(project)
 
         result, log = organizer(display, work, data, dirs, [
             "packs codes", "packs missing " + url, "summary " + url,
             "start CalculationEditor " + url, "start CalculationViewer " + url,
-            "packs missing " + murl, "summary " + murl, "probe"])
+            "packs missing " + murl, "summary " + murl,
+            "packs missing " + lurl, "summary " + lurl, "start CalculationEditor " + lurl, "probe"])
         check(not result.crashed, "no pack: the Organizer, editor and Viewer ran",
               "CRASHED (%s)\n%s" % (result.signalName, log[-3000:]) if result.crashed else "")
         codes = (answer(log, "packs codes") or "").split(",")
@@ -125,6 +157,15 @@ def run(display):
         summary = answer(log, "summary " + murl) or ""
         check(summary.startswith("ok") and "Formula=<none>" not in summary,
               "no pack: the MOPAC summary shows the stored calculation", summary or log[-2000:])
+        missing = answer(log, "packs missing " + lurl) or ""
+        check("LAMMPS" not in codes and missing.startswith("LAMMPS | ") and
+              "ecce-pack install LAMMPS" in missing,
+              "no pack: LAMMPS is not offered and its calculation names the pack", missing or log[-2000:])
+        summary = answer(log, "summary " + lurl) or ""
+        check(summary.startswith("ok") and "Formula=<none>" not in summary,
+              "no pack: the LAMMPS summary shows the stored calculation", summary or log[-2000:])
+        check("CALCED: read-only, missing pack LAMMPS" in log,
+              "no pack: the LAMMPS calculation opens read-only with the message", log[-2000:])
         missing = answer(log, "packs missing " + url) or ""
         check(missing.startswith("G09 | ") and "ecce-pack install G09" in missing,
               "no pack: the calculation names the pack to install", missing or log[-2000:])
@@ -135,7 +176,7 @@ def run(display):
               "no pack: the editor opens read-only with the message", log[-2000:])
         check(answer(log, "probe") is not None, "no pack: the Organizer still answers", log[-2000:])
 
-        for spec in (SPEC, MOPAC_SPEC):
+        for spec in (SPEC, MOPAC_SPEC, LAMMPS_SPEC):
             zpath = build_pack.build(spec, os.path.join(work, "zip"))
             proc = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "ecce-pack"),
                                    "install", str(zpath)],
@@ -146,7 +187,7 @@ def run(display):
             check(proc.returncode == 0, "the %s pack installs" % spec["pack"], proc.stdout)
         result, log = organizer(display, work, data, dirs, [
             "packs codes", "packs missing " + url, "start CalculationEditor " + url,
-            "packs missing " + murl, "probe"])
+            "packs missing " + murl, "packs missing " + lurl, "probe"])
         check(not result.crashed, "pack installed: the Organizer and editor ran",
               "CRASHED (%s)\n%s" % (result.signalName, log[-3000:]) if result.crashed else "")
         check("Gaussian-09" in (answer(log, "packs codes") or "").split(","),
@@ -156,8 +197,12 @@ def run(display):
         check("MOPAC" in (answer(log, "packs codes") or "").split(",") and
               answer(log, "packs missing " + murl) == "none",
               "pack installed: MOPAC is offered and its calculation needs no pack", log[-2000:])
+        check("LAMMPS" in (answer(log, "packs codes") or "").split(",") and
+              answer(log, "packs missing " + lurl) == "none",
+              "pack installed: LAMMPS is offered and its calculation needs no pack", log[-2000:])
         check("CALCED: read-only, missing pack" not in log,
               "pack installed: the editor is not held read-only for a pack", log[-2000:])
+        helpPage(display, work, data, dirs)
     finally:
         shutil.rmtree(work, ignore_errors=True)
         shutil.rmtree(data, ignore_errors=True)

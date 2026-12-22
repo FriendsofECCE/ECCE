@@ -589,6 +589,8 @@ RETIRED = {
 
 
 NOT_IN_MENU = {
+    "LAMMPS": "A code pack only (packs/LAMMPS, pack_only): its menu entry comes "
+              "with the pack (#1171).",
     "Gaussian-03": "Disconnected 2026-08-30 (issue #11).",
     "Gaussian-98": "Disconnected 2026-08-30 (issue #11).",
     "Gaussian-09": "Disconnected 2026-10-20 (retired); existing calculations "

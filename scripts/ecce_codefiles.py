@@ -14,6 +14,7 @@ BUILTIN = {
     'parsers': 'scripts/parsers',
     'pixmaps': 'data/client/pixmaps',
     'verify': 'data/client/config/verify',
+    'help': 'doc/help',
 }
 
 
