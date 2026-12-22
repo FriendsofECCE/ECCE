@@ -115,6 +115,11 @@ reads what is drawn and never rebuilds it.
   info`; the report has `polyhedra`, `polycentres`, `polycutoffs`,
   `polyfield`, `polyfieldred`, `polydrawn`.
 
+Builder tool panes: the Atom Table, Residue Table and Symmetry start folded to
+their caption bars (#1358). Scene script: `panefold <tool> [on|off]` folds or
+opens one (`_` for a space; without on/off it toggles), `toolmenu <tool> on`
+opens it, and `panestate <name> <tool>...` reports `shown` and `folded`.
+
 Residue labels (`display residuelabels on`, #1437): a style made after the
 toggle (Cartoon chosen on load) takes it too; water (HOH, WAT, SOL ...) and
 one-atom ions get no label, and a label that would cover one already drawn
