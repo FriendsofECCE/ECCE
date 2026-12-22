@@ -17,6 +17,10 @@ CASES = [
     ("Fe", 5, "ub3lyp", "def2-SVP", -1263.416716, "1s2 2s2 2p6 3s2 3p6 3d6 4s2"),
     ("Co", 4, "uhf", "def2-SVP", -1381.211033, "1s2 2s2 2p6 3s2 3p6 3d7 4s2"),
     ("Ni", 3, "upbe", "def2-SVP", -1507.788848, None),
+    ("Ni", 3, "ropbe", "def2-SVP", -1507.788168, None),   # 4s-3d mixed; was thread dependent
+    ("Co", 4, "upbe", "def2-SVP", -1382.262654, None),    # these three: threefold axis
+    ("Ti", 3, "upbe", "def2-SVP", -848.991210, None),
+    ("Fe", 5, "ropbe", "def2-SVP", -1263.223613, None),
 ]
 
 

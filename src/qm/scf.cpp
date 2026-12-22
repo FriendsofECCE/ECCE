@@ -276,7 +276,7 @@ ScfResult solve_atom(Basis& basis, const Molecule& mol, const ScfOptions& opt, c
   if (opt.fit) sh.store = std::make_shared<const DfStore>(basis);
   else sh.store = std::make_shared<const EriStore>(basis);
   const AtomShells shells = atom_shells(basis, *sh.store, sh.oe->T + sh.oe->V, sh.oe->S, sh.X, na + nb);
-  const AtomFrame trigonal = trigonal_frame(basis);
+  const AtomFrame trigonal = open_4s3d(na) || open_4s3d(nb) ? trigonal_frame(basis) : AtomFrame();
   struct Try { FreeAtom start; double energy; ScfResult r; };
   std::vector<Try> tries;
   for (AtomStart& s : atom_starts(shells, ref, na, nb)) tries.push_back({{&shells.frame, std::move(s.D_a), std::move(s.D_b)}, 0, {}});

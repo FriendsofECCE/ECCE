@@ -26,6 +26,17 @@ void axis_values(const Basis& basis, const std::vector<double>& r, Mat v[3]) {
   }
 }
 
+// AOs of one shell at the given points, in units of a length where it is not small
+// (a tight shell vanishes at any fixed distance).
+Mat shell_values(const Basis& basis, const Shell& s, const std::vector<double>& points) {
+  const double unit = 1 / std::sqrt(*std::min_element(s.exps.begin(), s.exps.end()));
+  std::vector<double> p(points.size());
+  for (size_t i = 0; i < p.size(); ++i) p[i] = s.center[i % 3] + unit * points[i];
+  AoValues ao;
+  eval_ao(basis, p.data(), static_cast<int>(p.size() / 3), 0, ao);
+  return ao.phi.middleCols(s.ao0, s.nao);
+}
+
 // All ways to put n electrons of one spin into the shells: noble gas cores
 // first, and 4s and 3d in any order, since they are close in energy.
 std::vector<Mask> spin_occupations(int n, bool also_4p) {
@@ -77,37 +88,34 @@ std::pair<Mask, Mask> standard(Mask a, Mask b) {
 }  // namespace
 
 AtomFrame parity_frame(const Basis& basis) {
-  const double* o = basis.shells().front().center;
   // A general point and its three mirror images; two radii, for the case of a node.
   const double q[2][3] = {{0.31, 0.47, 0.73}, {0.83, 0.59, 1.07}};
   std::vector<double> p;
   for (const auto& x : q)
     for (int image = 0; image < 4; ++image)
-      for (int k = 0; k < 3; ++k) p.push_back(o[k] + (image == k + 1 ? -x[k] : x[k]));
-  AoValues ao;
-  eval_ao(basis, p.data(), 8, 0, ao);
+      for (int k = 0; k < 3; ++k) p.push_back(image == k + 1 ? -x[k] : x[k]);
   AtomFrame f;
   f.label.assign(basis.nbf(), 0);
-  for (int i = 0; i < basis.nbf(); ++i)
-    for (int k = 0; k < 3; ++k)
-      if (ao.phi(0, i) * ao.phi(k + 1, i) + ao.phi(4, i) * ao.phi(k + 5, i) < 0) f.label[i] |= 1 << k;
+  for (const Shell& s : basis.shells()) {
+    const Mat phi = shell_values(basis, s, p);
+    for (int i = 0; i < s.nao; ++i)
+      for (int k = 0; k < 3; ++k)
+        if (phi(0, i) * phi(k + 1, i) + phi(4, i) * phi(k + 5, i) < 0) f.label[s.ao0 + i] |= 1 << k;
+  }
   return f;
 }
 
 AtomFrame trigonal_frame(const Basis& basis) {
-  const double* o = basis.shells().front().center;
   const int n = basis.nbf(), np = 40, turns[6][3] = {{0, 1, 2}, {1, 2, 0}, {2, 0, 1}, {1, 0, 2}, {0, 2, 1}, {2, 1, 0}};
   // The AOs at points in general directions, and at the same points with x, y
   // and z changed round: how a shell turns follows from the two.
   std::vector<double> p[6];
   for (int i = 0; i < np; ++i) {
-    const double z = 1 - (2 * i + 1.0) / np, w = 2.4 * i, r = 0.2 + 0.9 * (i % 5) / 4;
+    const double z = 1 - (2 * i + 1.0) / np, w = 2.4 * i, r = i % 2 ? 0.8 : 1.3;
     const double x[3] = {r * std::sqrt(1 - z * z) * std::cos(w), r * std::sqrt(1 - z * z) * std::sin(w), r * z};
     for (int g = 0; g < 6; ++g)
-      for (int k = 0; k < 3; ++k) p[g].push_back(o[k] + x[turns[g][k]]);
+      for (int k = 0; k < 3; ++k) p[g].push_back(x[turns[g][k]]);
   }
-  AoValues ao[6];
-  for (int g = 0; g < 6; ++g) eval_ao(basis, p[g].data(), np, 0, ao[g]);
   // e pair: (1,1,-2) and (1,-1,0), even and odd when x and y change places.
   const double e[2][3] = {{1 / std::sqrt(6.0), 1 / std::sqrt(6.0), -2 / std::sqrt(6.0)}, {std::sqrt(0.5), -std::sqrt(0.5), 0}};
   AtomFrame f;
@@ -115,12 +123,11 @@ AtomFrame trigonal_frame(const Basis& basis) {
   f.T = Mat::Zero(n, n);
   for (const Shell& s : basis.shells()) {
     const int m = s.nao;
-    const Mat at = ao[0].phi.middleCols(s.ao0, m);
-    const auto fit = at.colPivHouseholderQr();
+    const Eigen::ColPivHouseholderQR<Mat> fit(shell_values(basis, s, p[0]));
     Mat P[4], step = Mat::Zero(m, m);  // projectors a1, a2, e first, e second; first to second
     for (Mat& x : P) x = Mat::Zero(m, m);
     for (int g = 0; g < 6; ++g) {
-      const Mat R = fit.solve(Mat(ao[g].phi.middleCols(s.ao0, m)));
+      const Mat R = fit.solve(shell_values(basis, s, p[g]));
       double d[2][2] = {{0}};
       for (int a = 0; a < 2; ++a)
         for (int b = 0; b < 2; ++b)

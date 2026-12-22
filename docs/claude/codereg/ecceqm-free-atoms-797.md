@@ -1,6 +1,6 @@
 ---
 type: pitfall
-title: "ECCE-QM free atoms (#797): the turning of an open shell is a zero mode; fixed parity removes it"
+title: "ECCE-QM free atoms (#797): the turning of an open shell is a zero mode; fixed parity removes it, 4s-3d mixtures need a downhill search"
 area: codereg
 section: "ECCE-QM engine"
 paths: ["src/qm/atom.cpp", "src/qm/atom.hpp", "src/qm/scf.cpp", "tests/qm/free_atoms_test.py", "tests/qm/roks_atoms_test.py"]
@@ -15,15 +15,18 @@ issues: [797, 790]
   Neither fixed-order sums nor a looser criterion is needed.
 * **Many old "converged" energies were excited states**: ROHF and ROKS of Sc,
   Ti, V, Fe, Co and Ni up to 145 mEh too high (def2-SVP).
-* **The same state along other axes is not the same start.** Ni 3d8 with holes
-  z2 and xy has the energy of z2 and x2-y2, but only the second can reach the
-  4s-3d mixed PBE solution, 10 mEh lower. Compare energy and the number of
-  electrons per parity before dropping a start as known.
-* **A mixed solution needs aufbau inside the parity** and about 20 cycles; overlap
-  occupation goes back to the pure state.
-* **Still above the lowest state, on purpose not hidden**: solutions with a
-  threefold axis (D3d: 4s mixed with z2 along [111], the e pairs whole). UPBE Co
-  by 4.2 mEh, ROPBE Fe by 1.3, UPBE Ti by 0.3 (def2-SVP, against unconverged or
-  slow runs of the ordinary SCF). The way to them would be Fock matrices averaged
-  over the permutations of x, y and z, with whole e pairs filled.
+* **DIIS cannot sort out 4s-3d mixtures.** With aufbau inside one parity it jumped
+  between 4s and 3d for 40 cycles, and ROPBE Ni ended in one of three states up to
+  10 mEh apart, by rounding. `descend` only goes down, so a start leads to one
+  minimum whatever the last digits are.
+* **Fixed parity is not enough for PBE**: solutions with a threefold axis (4s mixed
+  with the 3d a1 orbital along [111], e pairs whole) lie lower: UPBE Co 4.2 mEh,
+  ROPBE Co 4.3 and Fe 3.3, UPBE Ti 0.26 (def2-SVP). `trigonal_frame` gives each of
+  their orbitals a label as parity does, so rounding has no zero mode there either.
+* **The ordinary SCF as one more candidate does not work**: on the unpruned grid
+  it gave Co 0.03 mEh and ROPBE Fe 42 mEh apart with 1 and 2 threads, and needs
+  up to 600 cycles. Its Fe and Ni energies that looked 0.05-0.1 mEh lower were the pruned grid.
+* **How to check for a lower state**: random determinants in the 4s-3d space through
+  `descend` with one label for all functions. No symmetry, no DIIS: independent of
+  the starts, though not of the Fock matrices.
 * An atom with ghost centres (counterpoise) still takes the ordinary SCF.
