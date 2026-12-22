@@ -99,8 +99,13 @@ public:
   // of its display.
   static wxSize clientCapForDisplay(wxTopLevelWindow *win);
 
-  // Move the window back fully onto its display; never resizes it.
+  // Move the window back fully onto its display; never resizes it.  Leaves
+  // a maximized, full-screen, tiled or minimized window alone.
   static void keepOnDisplay(wxTopLevelWindow *win);
+
+  // Call before showing a hidden window: keepOnDisplay() once it is mapped,
+  // if the map made it larger (GTK applies the minimum size then).
+  static void keepOnDisplayOnceMapped(wxTopLevelWindow *win);
 
   // Cap the window to its display and keep it on screen.  Content whose
   // natural size exceeds the cap is moved into a scrolled window inside

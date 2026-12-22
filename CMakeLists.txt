@@ -3179,6 +3179,24 @@ if(XVFB_RUN_FOR_GRIDVIEW)
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
 endif()
 
+# tests/windowplace -- a frame that grows when it is mapped stays on the
+# display (#1324); its own 1024x768 screen, without a window manager.
+add_executable(window_place_test tests/windowplace/window_place_test.C)
+target_compile_definitions(window_place_test PRIVATE ${wxWidgets_DEFINITIONS})
+target_include_directories(window_place_test PRIVATE
+                           ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+target_link_libraries(window_place_test PRIVATE eccewxgui
+  ${wxWidgets_LIBRARIES} eccedsi eccedav eccecipc eccefaces eccexml eccetdat
+  ecceutil ${XercesC_LIBRARIES})
+if(XVFB_RUN_FOR_GRIDVIEW)
+  add_test(NAME window-place
+           COMMAND ${XVFB_RUN_FOR_GRIDVIEW} -a -s "-screen 0 1024x768x24"
+                   $<TARGET_FILE:window_place_test>)
+  # GDK_BACKEND: under a Wayland session GTK would open on the real desktop.
+  set_tests_properties(window-place PROPERTIES TIMEOUT 120 ENVIRONMENT
+    "GDK_BACKEND=x11;GDK_SCALE=1;ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}")
+endif()
+
 # tests/plots -- XYPlotCanvas never zooms outside its data range (#495);
 # needs a display, so ctest runs it under xvfb-run.
 add_executable(xyplot_clamp_test tests/plots/xyplot_clamp_test.C)

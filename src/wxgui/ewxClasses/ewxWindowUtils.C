@@ -776,12 +776,20 @@ bool isTiled(wxTopLevelWindow *win)
   return false;
 }
 
+//  Its place is the window manager's, not ours.  A minimized window counts:
+//  Windows reports it at -32000,-32000.
+bool placedByDesktop(wxTopLevelWindow *win)
+{
+  return win->IsMaximized() || win->IsFullScreen() || win->IsIconized() ||
+         isTiled(win);
+}
+
+
 std::map<wxTopLevelWindow*, Watch> g_watched;
 
 bool outsideDisplay(wxTopLevelWindow *win)
 {
-  if (!win->IsShown() || win->IsMaximized() || win->IsFullScreen() ||
-      isTiled(win))
+  if (!win->IsShown() || placedByDesktop(win))
     return false;
 
   wxSize cap = ewxWindowUtils::clientCapForDisplay(win);
@@ -839,6 +847,44 @@ void watch(wxTopLevelWindow *win)
   });
 }
 
+
+//  Only a window that grew is moved: one that kept its size was clamped
+//  before the map, and stands where the user or the app has put it since.
+void clampIfGrown(wxTopLevelWindow *win, const wxSize& before)
+{
+  win->CallAfter([win, before]() {
+    if (!win->IsShown())
+      return;
+    //  The client size: the frame's grows by the title bar at every map.
+    wxSize now = win->GetClientSize();
+    if (now.x > before.x || now.y > before.y)
+      ewxWindowUtils::keepOnDisplay(win);
+  });
+}
+
+
+#if defined(__WXGTK__)
+struct MapWait
+{
+  wxTopLevelWindow *win;
+  wxSize before;
+  gulong handler;
+};
+
+gboolean onFirstMap(GtkWidget *w, GdkEvent *, gpointer data)
+{
+  MapWait *wait = (MapWait *) data;
+  clampIfGrown(wait->win, wait->before);
+  g_signal_handler_disconnect(w, wait->handler);   // frees wait
+  return FALSE;
+}
+
+void freeMapWait(gpointer data, GClosure *)
+{
+  delete (MapWait *) data;
+}
+#endif
+
 } // namespace
 
 
@@ -858,6 +904,9 @@ wxSize ewxWindowUtils::clientCapForDisplay(wxTopLevelWindow *win)
 
 void ewxWindowUtils::keepOnDisplay(wxTopLevelWindow *win)
 {
+  if (placedByDesktop(win))
+    return;
+
   wxRect area = displayArea(win);
   wxPoint pos = win->GetPosition();
   wxSize size = win->GetSize();
@@ -867,6 +916,33 @@ void ewxWindowUtils::keepOnDisplay(wxTopLevelWindow *win)
   int y = wxMax(area.y, wxMin(pos.y, area.y + area.height - size.y));
   if (x != pos.x || y != pos.y)
     win->Move(x, y);
+}
+
+
+void ewxWindowUtils::keepOnDisplayOnceMapped(wxTopLevelWindow *win)
+{
+  const wxSize before = win->GetClientSize();
+#if defined(__WXGTK__)
+  //  wx maps the window later than Show() when it first asks the window
+  //  manager for the frame's extents, so a CallAfter() from Show() can come
+  //  before the growth.
+  GtkWidget *w = win->GetHandle();
+  if (!w)
+    return;
+#ifdef GDK_WINDOWING_X11
+  //  A Wayland client neither knows nor sets its position.
+  if (!GDK_IS_X11_DISPLAY(gtk_widget_get_display(w)))
+    return;
+#endif
+  MapWait *wait = new MapWait;
+  wait->win = win;
+  wait->before = before;
+  wait->handler = g_signal_connect_data(w, "map-event",
+                                        G_CALLBACK(onFirstMap), wait,
+                                        freeMapWait, (GConnectFlags) 0);
+#else
+  clampIfGrown(win, before);
+#endif
 }
 
 
