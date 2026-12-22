@@ -52,6 +52,11 @@ REFUSED = [
     ('a left-handed cell', (SMALL[0], [[0, 5, 0], [5, 0, 0], [0, 0, 5]]), MD, dict(LJParameters=ARGON), 'left-handed'),
     ('an unknown ensemble', SMALL, MD, dict(LJParameters=ARGON, Ensemble='NVX'), "'NVX' is not offered"),
     ('a time step of zero', SMALL, MD, dict(LJParameters=ARGON, TimeStep=0), 'the time step must be'),
+    ('half a step between energies', SMALL, MD, dict(LJParameters=ARGON, ThermoEvery='0.5'), "at least 1, not '0.5'"),
+    ('no step between frames', SMALL, MD, dict(LJParameters=ARGON, FrameEvery='0'), "at least 1, not '0'"),
+    ('steps with a fraction', SMALL, MD, dict(LJParameters=ARGON, Steps='100.5'), "at least 1, not '100.5'"),
+    ('no step in a minimisation', SMALL, MIN, dict(LJParameters=ARGON, MaxSteps='0'), "at least 1, not '0'"),
+    ('a negative seed', SMALL, MD, dict(LJParameters=ARGON, Seed='-3'), "at least 1, not '-3'"),
     ('a run type it has not', SMALL, 'Vibration', dict(LJParameters=ARGON), "unsupported runtype 'Vibration'"),
     ('no atoms', ([], None), MIN, dict(LJParameters=ARGON), 'no atoms'),
 ]

@@ -56,7 +56,10 @@ class Lammps(Generator):
         return float(text)
 
     def count(self, key, default, what):
-        return int(self.positive(key, default, what))
+        text = self.value(key) or default
+        if not re.fullmatch(rb'\d+', text) or int(text) < 1:
+            self.error(what + b" must be a whole number of at least 1, not '" + text + b"'")
+        return int(text)
 
     # Everything that can refuse the deck happens here, before the template.
     def _prepare(self):
