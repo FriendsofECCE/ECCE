@@ -16,14 +16,11 @@ wrong sign (-3.3e-4 against a central difference of +1.9e-4; NWChem xfine
 The full grid now starts at 0.5 R; those molecules then match the unpruned
 grid. First-row covalent molecules hardly notice (<=1e-9 Eh).
 
-What remains is the missing grid-weight derivatives (`XcIntegrator::gradient`
-uses basis-function derivatives only): analytic minus FD on the default
-99/590 grid is ~1e-5 for H2O-type molecules but 3e-5 for LiF and 5e-5 for
-MgO, and the net force is of the same size. It falls with a finer grid
-(LiF 150/974 unpruned: 5.5e-6). Adding the Becke weight derivatives is the
-remedy if a case needs better than that.
+The gradient follows the grid since #1250 (points and Becke weights,
+ecceqm-grid-weight-derivatives-1250.md), so a gradient that is off by more
+than 1e-7 from central differences is an error, not grid noise.
 
 Diagnose with central differences of the energy (step 1e-3 bohr) on the
 default grid, `grid_prune false`, and a finer grid: an error that vanishes
-unpruned is pruning, one that shrinks with the grid is the weights, one that
-HF shows too is the integrals.
+unpruned is pruning, one that shrinks with the grid is in the grid terms, one
+that HF shows too is the integrals.

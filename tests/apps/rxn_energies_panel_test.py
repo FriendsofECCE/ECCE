@@ -9,7 +9,8 @@ tests/parsers/fixtures/gaussian-16/hcn_irc.log (the TS energy and the two
 ends of its path, read by regex here) plus constructed ZPE/H/G values.  The
 Builder opens the TS job's Reaction Energies panel and the script command
 "rxnenergies" exports the CSV, which must hold the differences worked out
-here.  Also: a product with another basis set (no energies, the difference named), a
+here.  Also: a product with another basis set, or with density fitting (#1472; no
+energies, the difference named), a
 reactant with no optimised geometry (no energies, says why), and an ordinary
 calculation (no panel).  Exit status 77 (skip) without Xvfb, import or
 binaries.
@@ -148,6 +149,9 @@ def main():
         react = makeCalc(project, "hcn", eR, zR)
         prod = makeCalc(project, "hnc", eP, zP)
         prod2 = makeCalc(project, "hnc-big", eP, zP, basis="cc-pVDZ")
+        fitted = makeCalc(project, "hnc-fitted", eP, zP)
+        with open(os.path.join(fitted, "Parameters", "SetupParams"), "a") as f:
+            f.write("ES.Theory.ECCEQM.DensityFitting|1||1|1|toggle_input\n")
         noopt = makeCalc(project, "hcn-input", eR, zR, trace=False)
         R, P = "ES.Runtype.GeomOpt.QSTReactant", "ES.Runtype.GeomOpt.QSTProduct"
         jobs = {
@@ -155,6 +159,8 @@ def main():
                            picks=[(R, react), (P, prod)]),
             "warn": makeCalc(project, "ts-warn", eTS, zTS, runtype=TS_RUNTYPE,
                              picks=[(R, react), (P, prod2)]),
+            "fitted": makeCalc(project, "ts-fitted", eTS, zTS, runtype=TS_RUNTYPE,
+                               picks=[(R, react), (P, fitted)]),
             "noopt": makeCalc(project, "ts-noopt", eTS, zTS, runtype=TS_RUNTYPE,
                               picks=[(R, noopt), (P, prod)]),
         }
@@ -171,7 +177,7 @@ def main():
             }
         want = expect((zR, zTS, zP))
 
-        for case in ("ok", "warn", "noopt"):
+        for case in ("ok", "warn", "fitted", "noopt"):
             out = os.path.join(s.state, "rxn-%s.csv" % case)
             if os.path.exists(out):
                 os.unlink(out)
@@ -195,6 +201,10 @@ def main():
                 check(not data and any("NO ENERGIES" in l and "hcn-input" in l and
                                        "no optimised geometry" in l for l in lines),
                       "no optimised reactant: no energies, and the reason is named")
+                continue
+            if case == "fitted":
+                check(not data and any("NO ENERGIES" in l and "method differs" in l and "(density fitting)" in l for l in lines),
+                      "a fitted product among exact ones: no energies, density fitting is named")
                 continue
             if case == "warn":
                 check(not data and any("NO ENERGIES" in l and "basis set differs" in l and

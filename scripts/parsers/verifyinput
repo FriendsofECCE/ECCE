@@ -1101,7 +1101,9 @@ ECCEQM_KEYWORDS = set(('title charge multiplicity method basis spherical grid gr
                    'charges localise localize units maxiter conv_energy conv_grad molden runtype maxsteps opt_conv '
                    'hessian_step temperature pressure symmetry_number '
                    'polarizability polarisability raman field_step parallel_points guess_mix '
-                   'numeric_hessian ts_hessian_every ts_mode ts_follow irc_step irc_max_points irc_direction irc_hessian_every point_orbitals read_orbitals write_orbitals virtuals solvent epsilon cavity_scale dispersion').split())
+                   'numeric_hessian ts_hessian_every ts_mode ts_follow irc_step irc_max_points irc_direction irc_hessian_every point_orbitals read_orbitals write_orbitals virtuals solvent epsilon cavity_scale dispersion density_fitting').split())
+# Orbital basis sets with a fitting set: kPairings in src/qm/df.cpp.
+ECCEQM_FITTED = set('def2-svp def2-tzvp cc-pvtz sto-3g 3-21g 6-31g 6-31g* 6-31+g* 6-311g* cc-pvdz aug-cc-pvdz'.split())
 
 
 def ecceqm():
@@ -1119,6 +1121,7 @@ def ecceqm():
     bad, geomAtoms, basisName = 0, 0, ''
     badKeyword = 0
     wantsRaman, runtypeGiven = 0, 'energy'
+    wantsFit = 0
     kwLines = []
     for i, original in enumerate(L):
         line = re.sub(r'#.*', '', original, flags=re.ASCII)
@@ -1282,6 +1285,13 @@ def ecceqm():
                 bad += 1
             elif k == 'raman' and re.search(r'^(true|yes|on|1)$', rest, re.I | re.ASCII):
                 wantsRaman = n
+        elif k == 'density_fitting':
+            if not re.search(r'^(true|false|yes|no|on|off|1|0)$', rest, re.I | re.ASCII):
+                finding('BAD', n, 'keywords', "'density_fitting' takes true or false, and this reads \"{}\"; "
+                        'ecce-qm stops on it.'.format(rest))
+                bad += 1
+            elif re.search(r'^(true|yes|on|1)$', rest, re.I | re.ASCII):
+                wantsFit = n
         elif k == 'irc_direction':
             if not re.search(r'^(both|forward|backward)$', rest, re.I | re.ASCII):
                 finding('BAD', n, 'keywords', "'irc_direction' takes both, forward or backward, "
@@ -1293,6 +1303,10 @@ def ecceqm():
                 bad += 1
     if wantsRaman and not re.search(r'^(frequency|freq|optfreq|ts)$', runtypeGiven, re.ASCII):
         finding('BAD', wantsRaman, 'keywords', "'raman' needs runtype frequency, optfreq or ts; ecce-qm stops on it.")
+        bad += 1
+    if wantsFit and basisName.lower() not in ECCEQM_FITTED:
+        finding('BAD', wantsFit, 'keywords', "'density_fitting' has no fitting set for the basis \"{}\"; ecce-qm stops on it. "
+                'Turn density fitting off or take another basis set.'.format(basisName))
         bad += 1
     if re.search(r'^(ts|irc)$', runtypeGiven, re.ASCII) and consOpen:
         finding('BAD', consOpen, 'constraints', 'A transition-state search or IRC (runtype ts, irc) takes no constraints; '

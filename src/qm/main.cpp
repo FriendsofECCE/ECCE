@@ -13,10 +13,12 @@
 #include "ao.hpp"
 #include "basis.hpp"
 #include "charges.hpp"
+#include "df.hpp"
 #include "gradient.hpp"
 #include "hessian.hpp"
 #include "results_h5.hpp"
 #include "input.hpp"
+#include "kernels.hpp"
 #include "integrals.hpp"
 #include "output.hpp"
 #include "polar.hpp"
@@ -49,6 +51,7 @@ int main(int argc, char** argv) {
   try {
     qm::Input in = qm::parse_input_file(inp);
     in.scf.verbose = verbose;
+    if (verbose) std::cerr << "grid loops: " << qm::kernels().name << "\n";
     qm::BasisLibrary lib(bdir);
     for (auto& kv : in.explicit_basis) lib.set_explicit(kv.first, kv.second);
     std::ofstream fout;
@@ -81,6 +84,7 @@ int main(int argc, char** argv) {
       basis.reset(new qm::Basis(m, lib, in.basis, in.spherical));
       at = m;
       at_full = mfull;
+      if (r.fit && !r.fit->same_geometry(*basis)) r.fit.reset();  // not two of them in memory
       qm::ScfResult next = qm::run_scf(*basis, m, in.scf, have_prev ? &r : nullptr);
       r = std::move(next);
       have_prev = true;
@@ -146,7 +150,10 @@ int main(int argc, char** argv) {
     // An IRC takes Hessians too, but is not a frequency run: it must not
     // leave a "freq" stage in the progress that never reaches done=yes.
     bool freq_progress = true;
-    auto derivatives = [&](const qm::Molecule& ref, double& step) {
+    // A transition-state search ends where it computed its last Hessian; the
+    // frequencies there need no second one.
+    struct { qm::Molecule mol; qm::Derivatives d; double step = 0; } last;
+    auto derivatives_new = [&](const qm::Molecule& ref, double& step) {
       step = in.hessian_step;
       qm::ScfResult r_ref = r;
       qm::ScfOptions so = in.scf;
@@ -174,6 +181,7 @@ int main(int argc, char** argv) {
           return d;
         } catch (const qm::Error& e) {
           std::cerr << "ecce-qm: analytic Hessian unavailable (" << e.what() << "); using finite differences\n";
+          os << "hessian_note finite differences: " << e.what() << "\n";
         }
       }
       // Displaced points run side by side when memory allows; the per-cycle
@@ -211,6 +219,14 @@ int main(int argc, char** argv) {
         if (verbose) std::cerr << "hessian point " << k << "/" << n << "\n";
       }, conc.workers, conc.threads);
       return d;
+    };
+    auto derivatives = [&](const qm::Molecule& ref, double& step) {
+      if (last.mol.atoms.size() != ref.atoms.size() || !same(last.mol, ref)) {
+        last.d = derivatives_new(ref, last.step);
+        last.mol = ref;
+      }
+      step = last.step;
+      return last.d;
     };
     auto frequencies = [&](const qm::Molecule& ref, const std::vector<double>& g0) {
       qm::FrequencyOutput fo;

@@ -1926,6 +1926,9 @@ install(PROGRAMS ${_c2s_wrapper} DESTINATION ${ECCE_WRAPPER_DESTINATION} COMPONE
 install(FILES ${CMAKE_SOURCE_DIR}/LICENSE
         DESTINATION .
         COMPONENT client)
+install(FILES ${CMAKE_SOURCE_DIR}/third_party/basis-set-exchange/LICENSE
+        DESTINATION doc/licenses RENAME basis-set-exchange-LICENSE.TXT
+        COMPONENT client)
 
 # The help (#219): help/src/*.md rendered to HTML at build time by
 # help/render.py (Python 3 standard library only), opened by the Help
@@ -4964,6 +4967,15 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_property_width PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # The Reaction Energies panel (#419): differences in every unit, and no
+  # numbers when basis set or density fitting (#1472) differ.
+  add_test(NAME apps_rxn_energies_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/rxn_energies_panel_test.py --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_rxn_energies_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # The Builder on an ECCE-QM calculation (fixture from the bundled engine):
   # MOs panel present, MO Diagram not offered; an ORCA calculation as control.
   add_test(NAME apps_ecceqm_builder
@@ -5974,6 +5986,18 @@ if(PYTHON3_EXECUTABLE)
     target_link_libraries(gbsdupbasis PRIVATE
       "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
   endif()
+  # The fitting sets of ECCE-QM are in the library but never offered (#1472).
+  add_executable(gbsfitting tests/basis/testFittingNotOffered.C)
+  target_include_directories(gbsfitting PRIVATE ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(gbsfitting PRIVATE ${_gbs_libs} ${XercesC_LIBRARIES})
+  else()
+    target_link_libraries(gbsfitting PRIVATE
+      "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
+  endif()
+  add_test(NAME gbsfitting COMMAND gbsfitting ${CMAKE_SOURCE_DIR}/data/admin/basissets)
+  set_tests_properties(gbsfitting PROPERTIES ENVIRONMENT
+    "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
   add_test(NAME gbsdupbasis COMMAND gbsdupbasis)
   set_tests_properties(gbsdupbasis PROPERTIES ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
@@ -7538,7 +7562,7 @@ endforeach()
 
 # Pass alone, fail beside other tests in a parallel run (NerdEgg -j3, 11-16):
 # run them on their own until the clash is found.
-foreach(_t transport_openssh qm_ts_scanpoint)
+foreach(_t transport_openssh)
   if(TEST ${_t})
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
   endif()

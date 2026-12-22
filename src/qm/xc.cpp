@@ -5,6 +5,8 @@
 #include <xc.h>
 #include <xc_funcs.h>
 #include "ao.hpp"
+#include "kernels.hpp"
+#include "timing.hpp"
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -38,11 +40,71 @@ struct XcIntegrator::Impl {
 };
 
 namespace {
-const int kBatch = 128;  // points per batch
+const int kBatch = kMaxPoints;  // points per batch
+
+// C = A B, C = A^T B.
+void mul(const Mat& A, const Mat& B, Mat& C) {
+  if (!kernels().gemm) { C.noalias() = A * B; return; }
+  C.resize(A.rows(), B.cols());
+  kernels().gemm(0, A.rows(), B.cols(), A.cols(), A.data(), A.rows(), B.data(), B.rows(), C.data(), C.rows());
+}
+void tmul(const Mat& A, const Mat& B, Mat& C) {
+  if (!kernels().gemm) { C.noalias() = A.transpose() * B; return; }
+  C.resize(A.cols(), B.cols());
+  kernels().gemm(1, A.cols(), B.cols(), A.rows(), A.data(), A.rows(), B.data(), B.rows(), C.data(), C.rows());
+}
+Mat mul(const Mat& A, const Mat& B) { Mat C; mul(A, B, C); return C; }
+Mat tmul(const Mat& A, const Mat& B) { Mat C; tmul(A, B, C); return C; }
+
+// rho = sum_m u p, and with gga its gradient g_e = 2 sum_m u d_e(p), for
+// u = p D with symmetric D.
+void density_from(const AoValues& ao, const Mat& u, bool gga, Vec& rho, Vec* g) {
+  const int n = static_cast<int>(u.rows());
+  const double* p[4] = {ao.phi.data(), ao.dx.data(), ao.dy.data(), ao.dz.data()};
+  rho.resize(n);
+  double* out[4] = {rho.data(), nullptr, nullptr, nullptr};
+  if (gga) for (int e = 0; e < 3; ++e) { g[e].resize(n); out[1 + e] = g[e].data(); }
+  kernels().rowdots(n, static_cast<int>(u.cols()), u.data(), gga ? 4 : 1, p, out);
+  if (gga) for (int e = 0; e < 3; ++e) g[e] *= 2;
+}
+
+// M = p^T (a0 p + sum_e a_e d_e(p)); the potential is M + M^T.
+void half_potential(const AoValues& ao, bool gga, const Vec& a0, const Vec* a, Mat& scratch, Mat& M) {
+  const int n = static_cast<int>(ao.phi.rows()), nl = static_cast<int>(ao.phi.cols());
+  const double* p[4] = {ao.phi.data(), ao.dx.data(), ao.dy.data(), ao.dz.data()};
+  const double* c[4] = {a0.data(), nullptr, nullptr, nullptr};
+  if (gga) for (int e = 0; e < 3; ++e) c[1 + e] = a[e].data();
+  scratch.resize(n, nl);
+  kernels().combine(n, nl, gga ? 4 : 1, p, c, scratch.data());
+  tmul(ao.phi, scratch, M);
+}
+
+// D(idx, idx) and V(idx, idx) += M + M^T, without Eigen's per-element index checks.
+void gather(const Mat& D, const std::vector<int>& idx, Mat& out) {
+  const int nl = static_cast<int>(idx.size());
+  out.resize(nl, nl);
+  for (int j = 0; j < nl; ++j) {
+    const double* c = D.data() + static_cast<size_t>(idx[j]) * D.rows();
+    double* o = out.data() + static_cast<size_t>(j) * nl;
+    for (int i = 0; i < nl; ++i) o[i] = c[idx[i]];
+  }
+}
+void scatter_sym(const Mat& M, const std::vector<int>& idx, Mat& V) {
+  const int nl = static_cast<int>(idx.size());
+  for (int j = 0; j < nl; ++j) {
+    double* c = V.data() + static_cast<size_t>(idx[j]) * V.rows();
+    for (int i = 0; i < nl; ++i) c[idx[i]] += M(i, j) + M(j, i);
+  }
+}
 
 // Recursive bisection along the longest side so that each leaf is compact.
+// The halves are independent tasks; the caller sorts the leaves by position.
 void bisect(const Grid& g, std::vector<size_t>& idx, size_t lo, size_t hi, std::vector<std::pair<size_t, size_t>>& leaves) {
-  if (hi - lo <= static_cast<size_t>(kBatch)) { leaves.emplace_back(lo, hi); return; }
+  if (hi - lo <= static_cast<size_t>(kBatch)) {
+#pragma omp critical(qm_bisect)
+    leaves.emplace_back(lo, hi);
+    return;
+  }
   double mn[3] = {1e300, 1e300, 1e300}, mx[3] = {-1e300, -1e300, -1e300};
   for (size_t k = lo; k < hi; ++k) {
     const double p[3] = {g.x[idx[k]], g.y[idx[k]], g.z[idx[k]]};
@@ -53,20 +115,27 @@ void bisect(const Grid& g, std::vector<size_t>& idx, size_t lo, size_t hi, std::
   const std::vector<double>& v = ax == 0 ? g.x : (ax == 1 ? g.y : g.z);
   const size_t mid = (lo + hi) / 2;
   std::nth_element(idx.begin() + lo, idx.begin() + mid, idx.begin() + hi, [&](size_t a, size_t b) { return v[a] < v[b]; });
+#pragma omp task shared(g, idx, leaves) if (mid - lo > 4000)
   bisect(g, idx, lo, mid, leaves);
   bisect(g, idx, mid, hi, leaves);
+#pragma omp taskwait
 }
 }  // namespace
 
 XcIntegrator::XcIntegrator(const Basis& b, const FunctionalSpec& f, Grid g)
     : basis_(b), spec_(f), impl_(new Impl) {
+  Timed tm("grid batches");
   std::vector<size_t> idx(g.size());
   for (size_t k = 0; k < idx.size(); ++k) idx[k] = k;
   std::vector<std::pair<size_t, size_t>> leaves;
+#pragma omp parallel
+#pragma omp single
   bisect(g, idx, 0, idx.size(), leaves);
+  std::sort(leaves.begin(), leaves.end());
   for (size_t k = 0; k < idx.size(); ++k) {
     grid_.x.push_back(g.x[idx[k]]); grid_.y.push_back(g.y[idx[k]]);
     grid_.z.push_back(g.z[idx[k]]); grid_.w.push_back(g.w[idx[k]]);
+    grid_.atom.push_back(g.atom[idx[k]]);
   }
   for (const auto& lf : leaves) {
     Impl::Batch B;
@@ -213,6 +282,7 @@ bool xc_analytic_hessian_supported(const FunctionalSpec& f) {
 }
 
 double XcIntegrator::compute(const Mat& Da, const Mat& Db, bool closed, Mat& Va, Mat& Vb, double* nel) {
+  Timed tm("XC energy+potential");
   const int nb = basis_.nbf();
   const bool gga = spec_.gga;
   const int deriv = gga ? 1 : 0;
@@ -229,35 +299,31 @@ double XcIntegrator::compute(const Mat& Da, const Mat& Db, bool closed, Mat& Va,
     Mat Vat = Mat::Zero(nb, nb), Vbt = Mat::Zero(nb, nb);
     double Et = 0, net = 0;
     AoValues ao;
+    Mat Dl, t, Ml;
     std::vector<double> xyz(3 * blk);
 #pragma omp for schedule(dynamic)
     for (int ib = 0; ib < nblk; ++ib) {
       const Impl::Batch& B = impl_->batches[ib];
       const size_t g0 = B.g0;
-      const int n = B.n, nl = static_cast<int>(B.ao.size());
+      const int n = B.n;
       for (int g = 0; g < n; ++g) {
         xyz[3 * g] = grid_.x[g0 + g]; xyz[3 * g + 1] = grid_.y[g0 + g]; xyz[3 * g + 2] = grid_.z[g0 + g];
       }
       eval_ao(basis_, xyz.data(), n, deriv, ao, &B.shells);
-      const Mat Das = Da(B.ao, B.ao), Dbs = closed ? Das : Db(B.ao, B.ao);
-      // densities
-      Mat ta = ao.phi * Das;
-      Vec ra = (ta.array() * ao.phi.array()).rowwise().sum();
-      Mat tb;
-      Vec rb;
-      if (!closed) { tb = ao.phi * Dbs; rb = (tb.array() * ao.phi.array()).rowwise().sum(); }
-      else rb = ra;
-      Vec gax, gay, gaz, gbx, gby, gbz;
-      if (gga) {
-        gax = 2 * (ta.array() * ao.dx.array()).rowwise().sum();
-        gay = 2 * (ta.array() * ao.dy.array()).rowwise().sum();
-        gaz = 2 * (ta.array() * ao.dz.array()).rowwise().sum();
-        if (!closed) {
-          gbx = 2 * (tb.array() * ao.dx.array()).rowwise().sum();
-          gby = 2 * (tb.array() * ao.dy.array()).rowwise().sum();
-          gbz = 2 * (tb.array() * ao.dz.array()).rowwise().sum();
-        } else { gbx = gax; gby = gay; gbz = gaz; }
+      // densities and their gradients per spin
+      Vec ra, rb, ga[3], gb[3];
+      gather(Da, B.ao, Dl);
+      mul(ao.phi, Dl, t);
+      density_from(ao, t, gga, ra, ga);
+      if (!closed) {
+        gather(Db, B.ao, Dl);
+        mul(ao.phi, Dl, t);
+        density_from(ao, t, gga, rb, gb);
+      } else {
+        rb = ra;
+        if (gga) for (int e = 0; e < 3; ++e) gb[e] = ga[e];
       }
+      const Vec &gax = ga[0], &gay = ga[1], &gaz = ga[2], &gbx = gb[0], &gby = gb[1], &gbz = gb[2];
       // libxc inputs
       std::vector<double> rho(closed ? n : 2 * n), sig(gga ? (closed ? n : 3 * n) : 0);
       std::vector<double> zk(n), vrho(closed ? n : 2 * n), vsig(gga ? (closed ? n : 3 * n) : 0);
@@ -290,46 +356,24 @@ double XcIntegrator::compute(const Mat& Da, const Mat& Db, bool closed, Mat& Va,
         for (size_t k = 0; k < vs_acc.size(); ++k) vs_acc[k] += vsig[k];
       }
       // energy and potential pieces
-      Mat Aa = Mat::Zero(n, nl), Ab;
-      if (!closed) Ab = Mat::Zero(n, nl);
-      Vec wv(n);
       for (int g = 0; g < n; ++g) {
         const double w = grid_.w[g0 + g];
-        Et += w * (rho.size() == static_cast<size_t>(n) ? rho[g] : rho[2 * g] + rho[2 * g + 1]) * e_acc[g];
+        Et += w * (closed ? rho[g] : rho[2 * g] + rho[2 * g + 1]) * e_acc[g];
       }
-      if (closed) {
+      Vec a0(n), av[3];
+      if (gga) for (int e = 0; e < 3; ++e) av[e].resize(n);
+      for (int s = 0; s < (closed ? 1 : 2); ++s) {
+        const Vec *gs = s ? gb : ga, *go = s ? ga : gb;  // this spin's gradient and the other's
         for (int g = 0; g < n; ++g) {
           const double w = grid_.w[g0 + g];
-          double c0 = 0.5 * w * vr_acc[g];
-          double cx = 0, cy = 0, cz = 0;
-          if (gga) {
-            double f = 2 * w * vs_acc[g] * 2;  // 2*vsigma*grad(rho_total) with grad(rho_total) = 2*ga
-            cx = f * gax[g]; cy = f * gay[g]; cz = f * gaz[g];
-          }
-          Aa.row(g) = c0 * ao.phi.row(g);
-          if (gga) Aa.row(g) += cx * ao.dx.row(g) + cy * ao.dy.row(g) + cz * ao.dz.row(g);
+          a0[g] = 0.5 * w * (closed ? vr_acc[g] : vr_acc[2 * g + s]);
+          if (!gga) continue;
+          // closed: 2 vsigma grad(rho_total), with grad(rho_total) = 2 ga
+          const double same = closed ? 4 * vs_acc[g] : 2 * vs_acc[3 * g + 2 * s], other = closed ? 0.0 : vs_acc[3 * g + 1];
+          for (int e = 0; e < 3; ++e) av[e][g] = w * (same * gs[e][g] + other * go[e][g]);
         }
-        Mat Vt = ao.phi.transpose() * Aa;
-        Vat(B.ao, B.ao) += Vt + Vt.transpose();
-      } else {
-        for (int g = 0; g < n; ++g) {
-          const double w = grid_.w[g0 + g];
-          double ca = 0.5 * w * vr_acc[2 * g], cb = 0.5 * w * vr_acc[2 * g + 1];
-          Aa.row(g) = ca * ao.phi.row(g);
-          Ab.row(g) = cb * ao.phi.row(g);
-          if (gga) {
-            double vaa = vs_acc[3 * g], vab = vs_acc[3 * g + 1], vbb = vs_acc[3 * g + 2];
-            double ax = w * (2 * vaa * gax[g] + vab * gbx[g]), ay = w * (2 * vaa * gay[g] + vab * gby[g]),
-                   az = w * (2 * vaa * gaz[g] + vab * gbz[g]);
-            double bx = w * (2 * vbb * gbx[g] + vab * gax[g]), by = w * (2 * vbb * gby[g] + vab * gay[g]),
-                   bz = w * (2 * vbb * gbz[g] + vab * gaz[g]);
-            Aa.row(g) += ax * ao.dx.row(g) + ay * ao.dy.row(g) + az * ao.dz.row(g);
-            Ab.row(g) += bx * ao.dx.row(g) + by * ao.dy.row(g) + bz * ao.dz.row(g);
-          }
-        }
-        Mat Vta = ao.phi.transpose() * Aa, Vtb = ao.phi.transpose() * Ab;
-        Vat(B.ao, B.ao) += Vta + Vta.transpose();
-        Vbt(B.ao, B.ao) += Vtb + Vtb.transpose();
+        half_potential(ao, gga, a0, av, t, Ml);
+        scatter_sym(Ml, B.ao, s ? Vbt : Vat);
       }
     }
 #pragma omp critical
@@ -343,6 +387,7 @@ double XcIntegrator::compute(const Mat& Da, const Mat& Db, bool closed, Mat& Va,
 }
 
 void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vector<double>& grad) {
+  Timed tm("XC gradient");
   const int nb = basis_.nbf();
   const bool gga = spec_.gga;
   const int blk = kBatch;
@@ -357,6 +402,7 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
     std::vector<double> gt(3 * natm, 0.0);
     AoValues ao;
     std::vector<double> xyz(3 * blk);
+    BeckePartition becke(basis_.molecule());
 #pragma omp for schedule(dynamic)
     for (int ib = 0; ib < nblk; ++ib) {
       const Impl::Batch& B = impl_->batches[ib];
@@ -369,26 +415,26 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
       const Mat Das = Da(B.ao, B.ao), Dbs = closed ? Das : Db(B.ao, B.ao);
       const Mat* dphi[3] = {&ao.dx, &ao.dy, &ao.dz};
       const Mat* hess[3][3] = {{&ao.dxx, &ao.dxy, &ao.dxz}, {&ao.dxy, &ao.dyy, &ao.dyz}, {&ao.dxz, &ao.dyz, &ao.dzz}};
-      const Mat ta = ao.phi * Das;
+      const Mat ta = mul(ao.phi, Das);
       const Vec ra = (ta.array() * ao.phi.array()).rowwise().sum();
       Mat tb;
       Vec rb = ra;
-      if (!closed) { tb = ao.phi * Dbs; rb = (tb.array() * ao.phi.array()).rowwise().sum(); }
+      if (!closed) { tb = mul(ao.phi, Dbs); rb = (tb.array() * ao.phi.array()).rowwise().sum(); }
       Mat tda[3], tdb[3];  // grad(phi) * D
       Vec ga[3], gb[3];    // grad(rho_spin)
       if (gga) {
         for (int d = 0; d < 3; ++d) {
-          tda[d] = *dphi[d] * Das;
+          mul(*dphi[d], Das, tda[d]);
           ga[d] = 2 * (ta.array() * dphi[d]->array()).rowwise().sum();
           if (!closed) {
-            tdb[d] = *dphi[d] * Dbs;
+            mul(*dphi[d], Dbs, tdb[d]);
             gb[d] = 2 * (tb.array() * dphi[d]->array()).rowwise().sum();
           } else gb[d] = ga[d];
         }
       }
       std::vector<double> rho(closed ? n : 2 * n), sig(gga ? (closed ? n : 3 * n) : 0);
       std::vector<double> zk(n), vrho(rho.size()), vsig(sig.size());
-      std::vector<double> vr_acc(rho.size(), 0.0), vs_acc(sig.size(), 0.0);
+      std::vector<double> e_acc(n, 0.0), vr_acc(rho.size(), 0.0), vs_acc(sig.size(), 0.0);
       for (int g = 0; g < n; ++g) {
         if (closed) {
           rho[g] = 2 * ra[g];
@@ -409,6 +455,7 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
         const xc_func_type* p = &fp->f;
         if (p->info->family == XC_FAMILY_LDA) xc_lda_exc_vxc(p, n, rho.data(), zk.data(), vrho.data());
         else xc_gga_exc_vxc(p, n, rho.data(), sig.data(), zk.data(), vrho.data(), vsig.data());
+        for (int g = 0; g < n; ++g) e_acc[g] += zk[g];
         for (size_t k = 0; k < vr_acc.size(); ++k) vr_acc[k] += vrho[k];
         for (size_t k = 0; k < vs_acc.size(); ++k) vs_acc[k] += vsig[k];
       }
@@ -422,6 +469,10 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
               A.array() += (hess[d][e]->array() * t.array() + dphi[d]->array() * td[e].array()).colwise() * gv[e].array();
           const Vec col = A.colwise().sum();
           for (int m = 0; m < nl; ++m) gt[3 * B.aoatom[m] + d] -= 2 * factor * col(m);
+          // The points move with their atom: at a point only the distances to
+          // the basis functions count, so its own atom takes the opposite sum.
+          const Vec row = A.rowwise().sum();
+          for (int g = 0; g < n; ++g) gt[3 * grid_.atom[g0 + g] + d] += 2 * factor * row(g);
         }
       };
       Vec vra(n), vrb(n), gva[3], gvb[3];
@@ -445,6 +496,10 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
       }
       spin_term(ta, tda, vra, gva, closed ? 2.0 : 1.0);
       if (!closed) spin_term(tb, tdb, vrb, gvb, 1.0);
+      for (int g = 0; g < n; ++g) {
+        const double e = grid_.w[g0 + g] * (closed ? rho[g] : rho[2 * g] + rho[2 * g + 1]) * e_acc[g];
+        if (e != 0) becke.add_log_gradient(grid_.atom[g0 + g], &xyz[3 * g], e, gt.data());
+      }
     }
 #pragma omp critical
     for (int k = 0; k < 3 * natm; ++k) grad[k] += gt[k];
@@ -454,66 +509,120 @@ void XcIntegrator::gradient(const Mat& Da, const Mat& Db, bool closed, std::vect
 // The Vxc matrix of channel s is V_mn = sum_g w [vr_s phi_m phi_n + Gamma_s . grad(phi_m phi_n)].
 // A first-order density (drho, dgrad) changes it through vr and Gamma
 // (xc_respond); a0 and ad below are the coefficients of phi_m phi_n and of
-// grad_d(phi_m phi_n) in that change.
-std::vector<std::vector<Mat>> XcIntegrator::kernel(const std::vector<Mat>& P, const std::vector<std::vector<Mat>>& D1) {
-  const int nb = basis_.nbf(), ns = static_cast<int>(P.size()), nd = static_cast<int>(D1[0].size());
+// grad_d(phi_m phi_n) in that change.  With q = phi C, b = phi W, v = q W^T:
+// drho = 2 sum_i q_i b_i, dgrad = 2 (sum_i grad(q_i) b_i + sum_m v_m grad(phi_m)),
+// and dV C = phi^T (A C) + A^T q for dV = phi^T A + A^T phi: products with the
+// occupied orbitals only, instead of nbf x nbf ones.
+std::vector<std::vector<Mat>> XcIntegrator::kernel(const std::vector<Mat>& C, const std::vector<std::vector<Mat>>& W) {
+  Timed tm("XC kernel (CPHF)");
+  const int nb = basis_.nbf(), ns = static_cast<int>(C.size()), nd = static_cast<int>(W[0].size());
   const bool gga = spec_.gga;
-  const int nblk = static_cast<int>(impl_->batches.size());
-  std::vector<std::vector<Mat>> out(ns, std::vector<Mat>(nd, Mat::Zero(nb, nb)));
+  const double occ = ns == 1 ? 2.0 : 1.0;  // one channel is the total density
+  const int np = gga ? 4 : 1, nblk = static_cast<int>(impl_->batches.size());
+  std::vector<std::vector<Mat>> out(ns);
+  for (int s = 0; s < ns; ++s) out[s].assign(nd, Mat::Zero(nb, C[s].cols()));
 #pragma omp parallel
   {
     std::vector<std::unique_ptr<Func>> fs;
     for (int id : spec_.libxc_ids) fs.emplace_back(new Func(id, ns == 2));
-    std::vector<std::vector<Mat>> ot(ns, std::vector<Mat>(nd, Mat::Zero(nb, nb)));
+    std::vector<std::vector<Mat>> ot(ns);
+    for (int s = 0; s < ns; ++s) ot[s].assign(nd, Mat::Zero(nb, C[s].cols()));
     AoValues ao;
     std::vector<double> xyz(3 * kBatch), rin, sgin;
     Kern K;
+    constexpr int kSet = 8;
+    Mat Cl, WT, v, A, M1, Wl[2], b[2], AC[2], M2[2], q[2][4];  // q[s][0..3]: occupied orbitals and their gradients
+    double dr[2][kBatch], dg[2][3][kBatch], a0[2][kBatch], ad[2][3][kBatch], h[3][kBatch];
 #pragma omp for schedule(dynamic)
     for (int ib = 0; ib < nblk; ++ib) {
       const Impl::Batch& B = impl_->batches[ib];
       const size_t g0 = B.g0;
-      const int n = B.n;
+      const int n = B.n, nl = static_cast<int>(B.ao.size());
       for (int g = 0; g < n; ++g) {
         xyz[3 * g] = grid_.x[g0 + g]; xyz[3 * g + 1] = grid_.y[g0 + g]; xyz[3 * g + 2] = grid_.z[g0 + g];
       }
       eval_ao(basis_, xyz.data(), n, gga ? 1 : 0, ao, &B.shells);
-      const Mat* d1[3] = {&ao.dx, &ao.dy, &ao.dz};
+      const Mat* p[4] = {&ao.phi, &ao.dx, &ao.dy, &ao.dz};
+      const double* pd[4] = {ao.phi.data(), ao.dx.data(), ao.dy.data(), ao.dz.data()};
       Vec rho[2], gr[2][3], w(n);
       for (int s = 0; s < ns; ++s) {
-        const Mat t = ao.phi * P[s](B.ao, B.ao);
-        rho[s] = (t.array() * ao.phi.array()).rowwise().sum();
-        if (gga) for (int e = 0; e < 3; ++e) gr[s][e] = 2 * (t.array() * d1[e]->array()).rowwise().sum();
+        const int no = static_cast<int>(C[s].cols());
+        Cl.resize(nl, no);
+        for (int i = 0; i < no; ++i)
+          for (int m = 0; m < nl; ++m) Cl(m, i) = C[s](B.ao[m], i);
+        for (int e = 0; e < np; ++e) mul(*p[e], Cl, q[s][e]);
+        rho[s] = occ * (q[s][0].array().square()).rowwise().sum();
+        if (gga) for (int e = 0; e < 3; ++e) gr[s][e] = 2 * occ * (q[s][0].array() * q[s][1 + e].array()).rowwise().sum();
       }
+      const double* qd[2][4];
+      for (int s = 0; s < ns; ++s)
+        for (int e = 0; e < 4; ++e) qd[s][e] = q[s][e].data();
       for (int g = 0; g < n; ++g) w[g] = grid_.w[g0 + g];
       xc_inputs(ns, n, gga, rho, gr, rin, sgin);
       eval_kernel(fs, gga, ns, n, rin.data(), sgin.data(), K);
-      for (int k = 0; k < nd; ++k) {
-        Vec dr[2], dg[2][3], a0[2], ad[2][3];
+      // Eight perturbations at a time, so that phi is packed once for them.
+      for (int k0 = 0; k0 < nd; k0 += kSet) {
+        const int m8 = std::min(kSet, nd - k0);
         for (int s = 0; s < ns; ++s) {
-          const Mat u = ao.phi * D1[s][k](B.ao, B.ao);
-          dr[s] = (u.array() * ao.phi.array()).rowwise().sum();
-          a0[s].resize(n);
-          if (gga)
-            for (int e = 0; e < 3; ++e) { dg[s][e] = 2 * (u.array() * d1[e]->array()).rowwise().sum(); ad[s][e].resize(n); }
+          const int no = static_cast<int>(C[s].cols());
+          Wl[s].resize(nl, no * m8);
+          for (int k = 0; k < m8; ++k)
+            for (int i = 0; i < no; ++i) {
+              const double* c = W[s][k0 + k].data() + static_cast<size_t>(i) * nb;
+              double* o = Wl[s].data() + static_cast<size_t>(k * no + i) * nl;
+              for (int m = 0; m < nl; ++m) o[m] = c[B.ao[m]];
+            }
+          mul(ao.phi, Wl[s], b[s]);
+          AC[s].resize(n, no * m8);
+          M2[s].resize(nl, no * m8);
         }
-        for (int g = 0; g < n; ++g) {
-          double grp[6] = {0}, drp[2], dgp[6] = {0}, dvr[2], dG[6];
+        for (int k = 0; k < m8; ++k) {
           for (int s = 0; s < ns; ++s) {
-            drp[s] = dr[s][g];
-            if (gga) for (int e = 0; e < 3; ++e) { grp[3 * s + e] = gr[s][e][g]; dgp[3 * s + e] = dg[s][e][g]; }
+            const int no = static_cast<int>(C[s].cols());
+            double* o[4] = {dr[s], dg[s][0], dg[s][1], dg[s][2]};
+            kernels().rowdots(n, no, b[s].data() + static_cast<size_t>(k * no) * n, np, qd[s], o);
+            for (int g = 0; g < n; ++g) dr[s][g] *= 2 * occ;
+            if (!gga) continue;
+            WT = Wl[s].middleCols(k * no, no).transpose();
+            mul(q[s][0], WT, v);
+            double* oh[3] = {h[0], h[1], h[2]};
+            kernels().rowdots(n, nl, v.data(), 3, pd + 1, oh);
+            for (int e = 0; e < 3; ++e)
+              for (int g = 0; g < n; ++g) dg[s][e][g] = 2 * occ * (dg[s][e][g] + h[e][g]);
           }
-          xc_respond(K, gga, g, grp, drp, dgp, dvr, dG);
+          for (int g = 0; g < n; ++g) {
+            double grp[6] = {0}, drp[2], dgp[6] = {0}, dvr[2], dG[6];
+            for (int s = 0; s < ns; ++s) {
+              drp[s] = dr[s][g];
+              if (gga) for (int e = 0; e < 3; ++e) { grp[3 * s + e] = gr[s][e][g]; dgp[3 * s + e] = dg[s][e][g]; }
+            }
+            xc_respond(K, gga, g, grp, drp, dgp, dvr, dG);
+            for (int s = 0; s < ns; ++s) {
+              a0[s][g] = (gga ? 0.5 : 1.0) * w[g] * dvr[s];  // LDA: A^T q is phi^T (A C) again
+              if (gga) for (int e = 0; e < 3; ++e) ad[s][e][g] = w[g] * dG[3 * s + e];
+            }
+          }
           for (int s = 0; s < ns; ++s) {
-            a0[s][g] = w[g] * dvr[s];
-            if (gga) for (int e = 0; e < 3; ++e) ad[s][e][g] = w[g] * dG[3 * s + e];
+            const int no = static_cast<int>(C[s].cols());
+            const double* c[4] = {a0[s], ad[s][0], ad[s][1], ad[s][2]};
+            kernels().combine(n, no, np, qd[s], c, AC[s].data() + static_cast<size_t>(k * no) * n);
+            if (!gga) continue;
+            A.resize(n, nl);
+            kernels().combine(n, nl, 4, pd, c, A.data());
+            tmul(A, q[s][0], M1);
+            M2[s].middleCols(k * no, no) = M1;
           }
         }
         for (int s = 0; s < ns; ++s) {
-          Mat A = ao.phi.array().colwise() * (0.5 * a0[s]).array();
-          if (gga)
-            for (int e = 0; e < 3; ++e) A.array() += d1[e]->array().colwise() * ad[s][e].array();
-          const Mat M = ao.phi.transpose() * A;
-          ot[s][k](B.ao, B.ao) += M + M.transpose();
+          const int no = static_cast<int>(C[s].cols());
+          tmul(ao.phi, AC[s], M1);
+          if (gga) M1 += M2[s];
+          for (int k = 0; k < m8; ++k)
+            for (int i = 0; i < no; ++i) {
+              double* o = ot[s][k0 + k].data() + static_cast<size_t>(i) * nb;
+              const double* c = M1.data() + static_cast<size_t>(k * no + i) * nl;
+              for (int m = 0; m < nl; ++m) o[B.ao[m]] += c[m];
+            }
         }
       }
     }
@@ -530,6 +639,7 @@ std::vector<std::vector<Mat>> XcIntegrator::kernel(const std::vector<Mat>& P, co
 // rho_s^xy = 2 sum P_s [d_A,B d_cd(phi_m) phi_n + d_c(phi_m) d_d(phi_n), m on A, n on B].
 // GGAs need third AO derivatives for grad(rho^xy).
 void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<std::vector<Mat>>& Vx) {
+  Timed tm("XC hessian terms");
   const int nb = basis_.nbf(), NP = 3 * basis_.natm(), ns = static_cast<int>(P.size());
   const bool gga = spec_.gga;
   const int nblk = static_cast<int>(impl_->batches.size());
@@ -542,6 +652,7 @@ void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<
     AoValues ao;
     std::vector<double> xyz(3 * kBatch), rin, sgin;
     Kern K;
+    Mat scratch, Mm;
 #pragma omp for schedule(dynamic)
     for (int ib = 0; ib < nblk; ++ib) {
       const Impl::Batch& B = impl_->batches[ib];
@@ -556,12 +667,12 @@ void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<
       Mat Ps[2], t[2], td[2][3];
       Vec rho[2], gr[2][3], w(n), wvr[2], sg[2][3];  // sg_s,e = w Gamma_s,e
       for (int s = 0; s < ns; ++s) {
-        Ps[s] = P[s](B.ao, B.ao);
-        t[s] = ao.phi * Ps[s];
+        gather(P[s], B.ao, Ps[s]);
+        mul(ao.phi, Ps[s], t[s]);
         rho[s] = (t[s].array() * ao.phi.array()).rowwise().sum();
         if (gga)
           for (int e = 0; e < 3; ++e) {
-            td[s][e] = *d1[e] * Ps[s];
+            mul(*d1[e], Ps[s], td[s][e]);
             gr[s][e] = 2 * (t[s].array() * d1[e]->array()).rowwise().sum();
           }
         wvr[s].resize(n);
@@ -644,11 +755,11 @@ void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<
                              sg[s][e].array();
             const Vec same = 2.0 * M.transpose() * Q.colwise().sum().transpose();
             for (int a = 0; a < nal; ++a) hl(3 * a + c, 3 * a + d) += same[a];
-            Mat Kcd = d1[c]->transpose() * (d1[d]->array().colwise() * wvr[s].array()).matrix();
+            Mat Kcd = tmul(*d1[c], (d1[d]->array().colwise() * wvr[s].array()).matrix());
             if (gga)
               for (int e = 0; e < 3; ++e)
-                Kcd += d2[c][e]->transpose() * (d1[d]->array().colwise() * sg[s][e].array()).matrix() +
-                       d1[c]->transpose() * (d2[d][e]->array().colwise() * sg[s][e].array()).matrix();
+                Kcd += tmul(*d2[c][e], (d1[d]->array().colwise() * sg[s][e].array()).matrix()) +
+                       tmul(*d1[c], (d2[d][e]->array().colwise() * sg[s][e].array()).matrix());
             const Mat pair = 2.0 * M.transpose() * Ps[s].cwiseProduct(Kcd) * M;
             for (int a = 0; a < nal; ++a)
               for (int b = 0; b < nal; ++b) hl(3 * a + c, 3 * b + d) += pair(a, b);
@@ -662,9 +773,9 @@ void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<
         Mat base = ao.phi.array().colwise() * wvr[s].array();
         if (gga) for (int e = 0; e < 3; ++e) base.array() += d1[e]->array().colwise() * sg[s][e].array();
         for (int c = 0; c < 3; ++c) {
-          Mat Mc = d1[c]->transpose() * base;
+          Mat Mc = tmul(*d1[c], base);
           if (gga)
-            for (int e = 0; e < 3; ++e) Mc += d2[c][e]->transpose() * (ao.phi.array().colwise() * sg[s][e].array()).matrix();
+            for (int e = 0; e < 3; ++e) Mc += tmul(*d2[c][e], (ao.phi.array().colwise() * sg[s][e].array()).matrix());
           for (int m = 0; m < nl; ++m) {
             Mat& V = Vt[s][3 * B.aoatom[m] + c];
             for (int k = 0; k < nl; ++k) {
@@ -674,10 +785,11 @@ void XcIntegrator::hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<
           }
         }
         for (int x = 0; x < nx; ++x) {
-          Mat A = ao.phi.array().colwise() * (0.5 * a0[s].col(x)).array();
-          if (gga) for (int e = 0; e < 3; ++e) A.array() += d1[e]->array().colwise() * ad[s][e].col(x).array();
-          const Mat Mm = ao.phi.transpose() * A;
-          Vt[s][3 * atoms[x / 3] + x % 3](B.ao, B.ao) += Mm + Mm.transpose();
+          const Vec hx = 0.5 * a0[s].col(x);
+          Vec ax[3];
+          if (gga) for (int e = 0; e < 3; ++e) ax[e] = ad[s][e].col(x);
+          half_potential(ao, gga, hx, ax, scratch, Mm);
+          scatter_sym(Mm, B.ao, Vt[s][3 * atoms[x / 3] + x % 3]);
         }
       }
     }

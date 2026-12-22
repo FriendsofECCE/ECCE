@@ -207,6 +207,12 @@ Input parse_input(std::istream& in) {
       try { r.scf.cavity_scale = std::stod(rest); } catch (...) { throw bad("cavity_scale needs a number"); }
       if (!(r.scf.cavity_scale > 0)) throw bad("cavity_scale must be positive");
     }
+    else if (k == "density_fitting") {
+      const std::string v = lower(rest);
+      if (v == "true" || v == "yes" || v == "on" || v == "1") r.scf.fit = true;
+      else if (v == "false" || v == "no" || v == "off" || v == "0") r.scf.fit = false;
+      else throw bad("density_fitting must be true or false");
+    }
     else if (k == "dispersion") {
       const std::string v = lower(rest);
       if (v == "none" || v.empty()) r.scf.dispersion.clear();
