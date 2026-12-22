@@ -441,6 +441,7 @@ void LaunchPanel::refreshControls()
     p_batchSpcfcPanel->Show(isBatch);
     //  Not only through refreshLaunchControls, which needs a calculation.
     this->refreshGpuRow();
+    this->refreshExcludedNodes();
 
     string shellName = this->refreshShells(machRgstn);
     this->refreshAuthentication(machRgstn, shellName);
@@ -4013,10 +4014,23 @@ void LaunchPanel::refreshRanksInfo()
         "Books " + booked + " (cores \xC3\x97 wall time)");
     p_bookText->Show(!booked.empty());
 
-    //  The nodes the machine's settings keep jobs off (#1401).
+    this->refreshExcludedNodes();
+    this->refreshGpuRow();
+    this->refreshCoresWarning();
+}
+
+
+/**
+ *  The nodes the machine's settings keep jobs off (#1401).
+ */
+void LaunchPanel::refreshExcludedNodes()
+{
+    if (p_excludeText == NULL)
+        return;
     string excluded;
     bool bad = false;
-    if (RefMachine *rm = p_slctPrefs->getRegisteredMachine())
+    RefMachine *rm = p_slctPrefs ? p_slctPrefs->getRegisteredMachine() : NULL;
+    if (rm != NULL)
     {
         const QueueManager *qm = QueueManager::lookup(rm->refname());
         if (qm != NULL)
@@ -4033,8 +4047,6 @@ void LaunchPanel::refreshRanksInfo()
         "\nSet in Register Machines, Job script tab.");
     p_excludeText->Show(bad || !excluded.empty());
     p_threadsPanel->Layout();
-    this->refreshGpuRow();
-    this->refreshCoresWarning();
 }
 
 
