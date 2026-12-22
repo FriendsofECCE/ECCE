@@ -4089,7 +4089,7 @@ if(PYTHON3_EXECUTABLE)
   foreach(_d orcatheory orcaruntype ged16theory ged16runtype ecceqmruntype
              xtbtheory xtbruntype mopactheory mopacruntype
              vinatheory vinaruntype
-             crestruntype mlpruntype
+             cresttheory crestruntype mlpruntype
              lammpstheory lammpsruntype cp2ktheory cp2kruntype qeruntype
              eccemdtheory eccemdruntype)
     set(_extra "")

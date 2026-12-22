@@ -149,6 +149,11 @@ def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
 
 # ---- contexts and restore cases --------------------------------------------
 
+# A Theory dialog is opened in the first run type of each theory, and in these
+# as well where the dialog itself depends on the run type.
+EXTRA_RUNTYPES = {"cresttheory.py": ("Solvation Shell",)}
+
+
 def contexts(py):
     """(category, theory, runtype) the codes using this dialog can open it in."""
     base = os.path.basename(py)
@@ -158,7 +163,12 @@ def contexts(py):
         if base not in (code.theoryDialog, code.runtypeDialog):
             continue
         for category, theory, runtypes in code.theories:
-            rts = (runtypes[:1] if theoryDlg else runtypes) or ["Energy"]
+            if theoryDlg:
+                extra = EXTRA_RUNTYPES.get(base, ())
+                rts = runtypes[:1] + [r for r in runtypes[1:] if r in extra]
+            else:
+                rts = runtypes
+            rts = rts or ["Energy"]
             for rt in rts:
                 c = (category, theory, rt)
                 if c not in found:
