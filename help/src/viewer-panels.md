@@ -16,7 +16,9 @@ the whole-molecule surface views. Pick one in the drop-down, in this order:
 Only views supported by the calculation are offered; **Spin Density** needs
 an open shell. Each view shows only its own settings (isovalue, and for NCI
 the density cut-off) and then **Compute**; there is no orbital table and no
-atom selection.
+atom selection. (An orbital in the **MOs** entry needs no Compute: it is drawn
+when its row is clicked.) **Show surface** hides the surface without
+discarding it.
 
 - **Density**: total electron density ρ(r). The surface encloses the region
   where ρ exceeds the isovalue, in atomic units.

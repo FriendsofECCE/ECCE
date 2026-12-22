@@ -52,6 +52,7 @@ using std::vector;
 #include "util/MqttLink.H"
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
+#include <wx/stopwatch.h>
 #include "util/CancelException.H"
 #include "util/CommandWrapper.H"
 #include "wxviz/ImageConverter.H"
@@ -5152,6 +5153,7 @@ void Builder::OnChildFocus(wxChildFocusEvent& event)
   //  The panel's own "Show in viewer" box decides for itself; taking focus
   //  here first would make the click that ticks it untick it.
   if (panel && panel->drawsInViewer() && !panel->hasFocus() &&
+      !panel->staysHidden() &&
       event.GetWindow() != panel->viewerToggle()) {
     wxAuiPaneInfo &pinfo = p_mgr.GetPane(panel);
     if (pinfo.IsOk() && pinfo.IsShown()) {
@@ -8153,6 +8155,45 @@ void Builder::updatePropertyMenus()
           out << "\nfaces";
           for (int k = 0; k < 6; k++) out << " " << face[k];
           out << "\n";
+          return true;
+        }
+        //  "moclick <number>...": the cursor put on those rows of the MOs
+        //  table, one after another without a pause, as clicks or arrow keys
+        //  do.  "mowait running|progress|done": let the panel work until an
+        //  orbital is being computed in the background, its progress bar is
+        //  up, or nothing is left to draw.  "moshow 0|1": a click on the
+        //  Show surface box.
+        if ((w[0] == "moclick" || w[0] == "mowait" || w[0] == "moshow") &&
+            w.size() >= 2) {
+          MoPanel *mo = 0;
+          for (PropertyPanel *p : PropertyPanel::getPanels(
+                   p_calculation->getURL().toString(), "", this))
+            if (!mo) mo = dynamic_cast<MoPanel*>(p);
+          if (!mo) return s.fail(w[0] + ": no MO panel");
+          if (w[0] == "moclick") {
+            for (size_t k = 1; k < w.size(); k++)
+              if (!mo->clickMo(atoi(w[k].c_str())))
+                return s.fail("moclick: no MO " + w[k]);
+            return true;
+          }
+          if (w[0] == "moshow") {
+            wxCheckBox *box = mo->viewerToggle();
+            if (!box) return s.fail("moshow: no Show surface box");
+            box->SetValue(w[1] != "0");
+            wxCommandEvent ev(wxEVT_CHECKBOX, box->GetId());
+            ev.SetEventObject(box);
+            ev.SetInt(w[1] != "0");
+            box->GetEventHandler()->ProcessEvent(ev);
+            return true;
+          }
+          wxStopWatch watch;
+          while (w[1] == "running" ? !mo->drawRunning()
+                 : w[1] == "progress" ? !mo->drawProgressShown()
+                 : mo->drawBusy()) {
+            if (watch.Time() > 120000) return s.fail("mowait: timed out");
+            wxTheApp->Yield(true);
+            wxMilliSleep(2);
+          }
           return true;
         }
         //  "mofield <type>": the MO panel's field-type choice, as clicked.
