@@ -2865,6 +2865,14 @@ target_link_libraries(dummy_fragment_test PRIVATE eccetdat ecceutil)
 add_test(NAME dummy_fragment COMMAND dummy_fragment_test)
 set_tests_properties(dummy_fragment PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
+# tests/beads (#1202): beads in the data model and chemsys.mvm; the stored
+# examples are written without a word about beads.
+add_executable(beads_data_test tests/beads/beads_data_test.C)
+target_link_libraries(beads_data_test PRIVATE eccetdat ecceutil)
+file(GLOB_RECURSE _stored_mvm ${CMAKE_SOURCE_DIR}/data/client/examples/*/chemsys.mvm)
+add_test(NAME beads_data COMMAND beads_data_test ${_stored_mvm})
+set_tests_properties(beads_data PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=beads;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/beads-home")
 add_executable(counterpoise_test tests/tdat/counterpoise_test.C)
 target_link_libraries(counterpoise_test PRIVATE eccetdat ecceutil)
 add_test(NAME counterpoise COMMAND counterpoise_test)
@@ -5929,6 +5937,22 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME viz_atom_index_guard COMMAND viz_atom_index_guard)
   set_tests_properties(viz_atom_index_guard PROPERTIES TIMEOUT 40
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=atomindex;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/atomindex-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/atomindex-cache")
+  # tests/beads (#1202): the commands that rebuild bonds, on a melt.
+  add_executable(beads_commands_test tests/beads/beads_commands_test.C)
+  target_compile_definitions(beads_commands_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(beads_commands_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(beads_commands_test PRIVATE ${_long_lines_viz_libs}
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  else()
+    target_link_libraries(beads_commands_test PRIVATE
+      "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  endif()
+  add_test(NAME beads_commands COMMAND beads_commands_test)
+  set_tests_properties(beads_commands PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=beads;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/beads-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/beads-cache")
   foreach(_reader basis properties trajectory text)
     add_test(NAME long_lines_${_reader} COMMAND ${PYTHON3_EXECUTABLE}
       ${CMAKE_SOURCE_DIR}/tests/long_lines/run_test.py

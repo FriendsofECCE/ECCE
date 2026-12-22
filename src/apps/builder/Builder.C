@@ -4178,7 +4178,7 @@ void Builder::takeSources(vector<string>& labels, vector<string>& elems,
          const vector<double>& v = tr->values(tr->tables() - 1);
          vector<size_t> real;
          for (size_t a = 0; a < n; a++)
-            if (f->atomRef(a)->atomicSymbol() != "X") real.push_back(a);
+            if (!f->atomRef(a)->isDummy()) real.push_back(a);
          xyz[0] = xyz[1];
          if (v.size() == 3 * n) {
             xyz[0] = vector<double>(v.begin(), v.end());

@@ -78,7 +78,7 @@ bool GTStepCmd::execute()
     // its position.
     int ndummy = 0;
     for (int j = 0; j < natoms; j++)
-      if (sgfrag->atomRef(j)->atomicSymbol() == "X") ndummy++;
+      if (sgfrag->atomRef(j)->isDummy()) ndummy++;
     const bool skipDummies = ndummy > 0 && trace->rows() == natoms - ndummy;
     // A protonation ensemble's frames carry one more atom than the input
     // (CREST appends the proton): add the missing atoms from the row labels
@@ -100,7 +100,7 @@ bool GTStepCmd::execute()
     }
     int row = 0;
     for (int j = 0; j < natoms; j++) {
-      if (skipDummies && sgfrag->atomRef(j)->atomicSymbol() == "X") continue;
+      if (skipDummies && sgfrag->atomRef(j)->isDummy()) continue;
       double coords[] = {
         trace->value(step,row,0),
         trace->value(step,row,1),

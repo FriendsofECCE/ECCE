@@ -95,8 +95,19 @@ static void throwHelperFailure(const string& prog, int istatus,
 }
 
 
+// The helpers know elements only and give back new atoms, so the beads of a
+// structure would come back as dummies without bonds.
+static void refuseBeads(const Fragment& frag)
+{
+   if (frag.numBeads() > 0)
+      throw InvalidException("Symmetry is found from elements; this structure "
+                             "is made of beads.", WHERE);
+}
+
+
 void SymmetryOps::addGhosts(Fragment& frag)
 {
+   refuseBeads(frag);
    string group = frag.pointGroup();
 
    // Convert to upper case
@@ -124,7 +135,7 @@ void SymmetryOps::removeGhosts(Fragment& frag)
    // Delete from back because that is probably where the ghosts are at
    int ncenter = frag.numAtoms();
    for (int idx=ncenter-1; idx>=0; idx--) {
-      if (frag.atomRef(idx)->atomicSymbol() == "X") {
+      if (frag.atomRef(idx)->isDummy()) {
          frag.deleteAtom(idx);
       }
    }
@@ -133,6 +144,7 @@ void SymmetryOps::removeGhosts(Fragment& frag)
 
 void SymmetryOps::findIrreducible(Fragment& frag, double threshold, const string& group)
 {
+   refuseBeads(frag);
    if (frag.numAtoms() == 0) return;
 
    // collect all ghost atoms and delete them from the original list
@@ -218,6 +230,7 @@ void SymmetryOps::findIrreducible(Fragment& frag, double threshold, const string
 
 void SymmetryOps::generateLatticeFragment(Fragment& frag, double threshold)
 {
+   refuseBeads(frag);
    if (frag.numAtoms() == 0) return;
 //   if (frag.pointGroup() == "C1") return;
 
@@ -297,6 +310,7 @@ void SymmetryOps::generateLatticeFragment(Fragment& frag, double threshold)
 
 void SymmetryOps::generateFragment(Fragment& frag, double threshold)
 {
+   refuseBeads(frag);
    if (frag.numAtoms() == 0) return;
    if (frag.pointGroup() == "C1") return;
 
@@ -369,6 +383,7 @@ void SymmetryOps::generateFragment(Fragment& frag, double threshold)
 
 void SymmetryOps::clean(Fragment& frag, double threshold, const string& group)
 {
+   refuseBeads(frag);
    if (frag.numAtoms() == 0) return;
 
    int ncenter = frag.numAtoms();
@@ -426,6 +441,7 @@ void SymmetryOps::clean(Fragment& frag, double threshold, const string& group)
  */
 string SymmetryOps::find(Fragment& frag, double threshold) 
 {
+   if (frag.numBeads() > 0) return "C1";
    string group = "C1";
 
    if (frag.numAtoms() == 0) return group;

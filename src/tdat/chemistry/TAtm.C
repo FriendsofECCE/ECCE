@@ -27,6 +27,7 @@ using std::find;
 #include "tdat/TPerTab.H"
 #include "tdat/TRefIsotope.H"
 
+#include "tdat/BeadTypes.H"
 #include "util/ErrMsg.H"
 #include "util/STLUtil.H"
 #include "util/StringConverter.H"
@@ -392,7 +393,7 @@ string TAtm::suffixHack() const
 
 double TAtm::getMass() const
 {
-   return p_mass;
+   return p_bead ? BeadTypes::get(p_bead).mass : p_mass;
 }
 
 TAtm::BehaviorType TAtm::getBehaviorType() const
@@ -411,6 +412,18 @@ TAtm::BehaviorType TAtm::getBehaviorType() const
 bool TAtm::isNub(void) const
 {
    return ( strcmp( p_atomicSymbol, "Nub") == 0);
+}
+
+bool TAtm::isDummy(void) const
+{
+   return p_bead == 0 && strcmp(p_atomicSymbol, "X") == 0;
+}
+
+void TAtm::bead(int type)
+{
+   atomicSymbol("X");
+   atomicNumber(0);
+   p_bead = type;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -700,6 +713,7 @@ void TAtm::atomicSymbol(const string&symbol)
 { 
   string canon = TPerTab::canonicalSymbol(symbol);
   strcpy(p_atomicSymbol,canon.c_str());
+  p_bead = 0;
   setMostAbundantIsotopeMass(canon);
 }
 void TAtm::atomName(const char *name)
@@ -731,6 +745,7 @@ void TAtm::index(const int& value)
 void TAtm::atomicNumber(short atomicNumber)
 { 
   p_atomicNumber = atomicNumber;
+  p_bead = 0;
   setMostAbundantIsotopeMass(p_atomicNumber);
 }
 void TAtm::displayLabel(const string& label)
@@ -829,6 +844,7 @@ void TAtm::shallowCopy(const TAtm* atm)
 {
    atomicSymbol(atm->atomicSymbol());
    atomicNumber(atm->atomicNumber());
+   p_bead = atm->p_bead;
    atomName(atm->atomName().c_str());
    partialCharge(atm->partialCharge());
    shapeString(atm->shapeString());

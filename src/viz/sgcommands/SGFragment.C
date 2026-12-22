@@ -2720,9 +2720,6 @@ void SGFragment::addFragment(const string& type,
                modelNum, altLoc, chainId);
 
          tmpfrag.name(sfile.filename());
-         if (numAtoms() != 0) {
-            name("");
-         }
          data.close();
       }
    } else {   // in memory stream
@@ -2739,6 +2736,9 @@ void SGFragment::addFragment(const string& type,
           !CifIO::lastError().empty()) why = CifIO::lastError();
       throw EcceException(why, WHERE);
    }
+   // Before the name and the cell are touched, so that a refusal changes nothing.
+   checkLengthUnit(tmpfrag);
+   if (filename != "" && numAtoms() != 0) name("");
 
    // Not sure if this is needed.  Definitely not needed.
    tmpfrag.touchNumbers();
@@ -3489,6 +3489,10 @@ bool SGFragment::deleteSelectedBonds()
 
       atm1 = bond->atom1();
       atm2 = bond->atom2();
+      if (atm1->isBead() || atm2->isBead()) {   // no open sites
+         delete bond;
+         continue;
+      }
 
       //Attach nub to atm1
       nub = new TAtm("Nub",atm2->coordinates());
@@ -3660,8 +3664,9 @@ bool SGFragment::deleteSelectedAtoms(const vector<bool>& atomsToDelete)
       for (int cdx = 0; cdx < numConnectedAtoms; cdx++) {
 
          conatm = (*conAtoms)[cdx];
-         if (atomsToDelete[conatm->index()] == true) {
-            // The bond between these atoms can be eliminated
+         if (atomsToDelete[conatm->index()] == true || conatm->isBead()) {
+            // The bond between these atoms can be eliminated; a bead has no
+            // open sites, so it gets no nub either
             // do nothing - bonds go away with atom later.
          } else {
             // The bond between these atoms must be exchanged for a
@@ -3797,7 +3802,9 @@ bool SGFragment::deleteSelectedAtomsAndBonds(vector<bool>& atomsToDelete)
          bool conts2 = (find(m_atomHighLight.begin(),
                   m_atomHighLight.end(),
                   iatm2) == m_atomHighLight.end());
-         if (conts1 && conts2) {
+         if (conts1 && conts2 && (atm1->isBead() || atm2->isBead())) {
+            delete bond;                        // no open sites
+         } else if (conts1 && conts2) {
 
             nub = new TAtm("Nub",atm2->coordinates());
             nub->shape(ShapeData::terminal);
