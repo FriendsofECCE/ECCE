@@ -42,7 +42,7 @@ def main():
     with zipfile.ZipFile(str(built)) as z:
         names = sorted(z.namelist())
         block = ET.fromstring(z.read('config/CP2K.xml')).find('ResourceType')
-    check('CP2K' in build_pack.preinstalled(), 'CP2K comes with ECCE')
+    check('CP2K' in build_pack.preinstalled() and not spec['pack_only'], 'CP2K comes with ECCE')
     want = FILES.read_text().split()
     check(names == want, 'the zip holds exactly the files of expected/CP2K.files',
           sorted(set(names) ^ set(want)))

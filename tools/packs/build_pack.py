@@ -98,7 +98,10 @@ def _holders(name, text):
 
 
 def live(spec):
-    """True when the code is still registered in ResourceDescriptor.xml (not archived)."""
+    """True when the code is still registered (not archived): in ResourceDescriptor.xml
+    or, for a code that is a pack and not pack_only, in its resource.xml."""
+    if (spec['folder'] / 'resource.xml').exists():
+        return not spec['pack_only']
     text = (CONFIG / DESCRIPTORS[0]).read_text(encoding='latin-1')
     return any(_block(app, text) is not None for app in spec.get('fragment', []))
 
@@ -106,9 +109,9 @@ def live(spec):
 def _fragment_block(app, spec):
     """One code's <ResourceType> block: from ResourceDescriptor.xml, listing
     as its parents every type that contains it there (the merge adds a block
-    only to those), else from the archive for a retired code.  A pack_only
-    code is in neither: its block is packs/<name>/resource.xml."""
-    if spec['pack_only']:
+    only to those), else from the archive for a retired code.  A pack with a
+    resource.xml has its block there and nowhere else."""
+    if (spec['folder'] / 'resource.xml').exists():
         match = re.search(r'^  <!--(?:(?!-->).)*-->\n  <ResourceType [^>]*applicationType="%s".*?</ResourceType>\n'
                           % re.escape(app), (spec['folder'] / 'resource.xml').read_text(encoding='latin-1'),
                           re.S | re.M)

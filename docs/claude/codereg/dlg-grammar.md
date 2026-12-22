@@ -26,6 +26,8 @@ are not built.
 `&&`, `||`, `!`, parentheses. The left operand is looked up (argv field, then any
 control's value by name; unknown is empty), the right one is a literal unless it
 starts with `$` (a variable) or is `@N` (choice N of this combo, in `export_if`).
+A literal ends at a space: compare with a choice of several words by `in @LIST`,
+a `list` of that one choice (else "unexpected ... in" and the rule is ignored).
 argv names: restore port restoreflag rw debug category theory runtype calc
 calcname rxn symmetry pointgroup nelec mult nfrozen nocc nvirt nmodes.
 

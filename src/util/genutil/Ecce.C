@@ -778,6 +778,16 @@ std::vector<string> Ecce::codeFragments()
     if (it->path().extension() == ".xml") standIns.push_back(it->path().string());
   std::sort(standIns.begin(), standIns.end());
   files.insert(files.end(), standIns.begin(), standIns.end());
+#else
+  // A build without packs has the codes' files built in and their
+  // registrations here (CMakeLists.txt, ECCE_CODE_PACKS OFF).
+  std::error_code ec;
+  std::vector<string> builtIn;
+  for (ecce::fs::directory_iterator it(string(ecceDataPath()) + "/client/config/codes", ec), end;
+       !ec && it != end; it.increment(ec))
+    if (it->path().extension() == ".xml") builtIn.push_back(it->path().string());
+  std::sort(builtIn.begin(), builtIn.end());
+  files.insert(files.end(), builtIn.begin(), builtIn.end());
 #endif
   return files;
 }

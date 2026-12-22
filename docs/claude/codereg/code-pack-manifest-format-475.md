@@ -133,6 +133,13 @@ every former holder (project, workflow) as `<ContainedByResource>`, since the
 merge adds a block only to the `<Contains>` of the types it names. A
 `<ContainsResource>` quoted inside a comment is not a holder.
 
+**A pack that is not `pack_only` may have a `resource.xml`** (CP2K, Quantum
+ESPRESSO):
+the block is then in no tree descriptor, `build_pack.py` takes it from there,
+and a flag-OFF install puts it into `data/client/config/codes/`, which
+`Ecce::codeFragments` reads only in that build. A program run by hand with
+`ECCE_HOME` the source tree sees the code only with `ECCE_PACK_DIRS` set.
+
 **Tests in a flag-ON build** need the packaged codes back: the fixture test
 `packs_install_built` installs every built zip into `<build>/test-packs`, and
 every test gets `ECCE_PACK_DIRS` set to it (`ENVIRONMENT_MODIFICATION`); a

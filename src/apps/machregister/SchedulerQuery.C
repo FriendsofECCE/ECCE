@@ -216,16 +216,6 @@ static ProgramHelp baseHelp(const string& code)
         if (code == "Gaussian-16" || code == "Gaussian-09")
             h.signature = "Entering Gaussian System";
     }
-    else if (code == "QuantumESPRESSO")
-    {
-        h.examples.push_back("/usr/bin/pw.x");
-        h.signature = "PWSCF";
-    }
-    else if (code == "CP2K")
-    {
-        h.examples.push_back("/usr/bin/cp2k.psmp");
-        h.signature = "CP2K";
-    }
     else if (code == "CREST")
     {
         h.examples.push_back("/usr/local/bin/crest");

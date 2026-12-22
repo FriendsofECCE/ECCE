@@ -42,16 +42,6 @@ vector<string> CodePrograms::names(const string& code)
         n.push_back("orca");
     else if (code.compare(0, 9, "Gaussian-") == 0 && code.size() == 11)
         n.push_back("g" + code.substr(9));
-    else if (code == "QuantumESPRESSO")
-        n.push_back("pw.x");
-    else if (code == "CP2K")
-    {
-        // psmp is the MPI+OpenMP build, popt plain MPI, ssmp threads only.
-        n.push_back("cp2k.psmp");
-        n.push_back("cp2k.popt");
-        n.push_back("cp2k.ssmp");
-        n.push_back("cp2k");
-    }
     else if (code == "xTB")
         n.push_back("xtb");
     else if (code == "CREST")

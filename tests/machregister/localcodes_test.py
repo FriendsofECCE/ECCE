@@ -10,6 +10,7 @@ Exit status 77 (CTest SKIP) without build/localcodes.
 import argparse
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -57,6 +58,8 @@ def dataWithCode(home):
         h.write(text[:b] + block + text[b:])
     with open(os.path.join(real, cap, "CP2K.edml")) as h:
         edml = h.read()
+    # The copy must have only the program names of the test, not CP2K's own.
+    edml = re.sub(r"<ProgramNames>.*?</ProgramNames>\n", "", edml)
     with open(os.path.join(data, cap, "Foo-MD.edml"), "w") as h:
         h.write(edml.replace("</appdescriptor>",
                              "<ProgramNames>foo;touch$IFS'pwned' -x foo.mpi foo</ProgramNames>\n"
