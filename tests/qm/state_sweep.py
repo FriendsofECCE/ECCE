@@ -41,15 +41,12 @@ M["TiO"] = d("Ti", "O", 1.62)
 M["ZnO"] = d("Zn", "O", 1.72)
 SAME = 1e-6  # hartree
 FULL = {"ECCE_QM_FULL_GRID": "1"}
-# Two SCF solutions within reach of the usual start, and rounding or the small
-# fitting error decides.  With exact integrals the choice also changes when the
-# atoms move by 1e-5 A (C2H4, ZnO), passes through the other solution (H2) or
-# misses the lower one (H2O).  In C2H4_90/6-31G* and CBD, with a degenerate
-# pair at the frontier, it is the exact run that ends 30 mEh too high: moved by
-# 1e-7 A it finds the fitted run's state in 38 and 39 of 40 tries.  Only these
-# may differ with --fit.
-TWO_STATES = {("H2O_2.2", "hf", "STO-3G"), ("C2H4_90", "hf", "STO-3G"), ("C2H4_90", "hf", "6-31G*"), ("CBD", "hf", "STO-3G"),
-              ("H2_25", "hf", "6-31G*"), ("ZnO", "pbe0", "STO-3G")}
+# Two SCF solutions within reach, and the small fitting error decides.  The
+# second start (#1476) settles twisted ethylene, CBD, H2 and ZnO.  With all bonds
+# at 2.2 A several low solutions are left, 0.1 to 7 mEh apart, that hold when the
+# frontier pair is turned; the exact run's also depends on the orientation (N2,
+# H2O/6-31G*).  Only these may differ with --fit.
+TWO_STATES = {("H2O_2.2", "hf", "STO-3G"), ("H2O_2.2", "hf", "6-31G*"), ("N2_2.2", "hf", "STO-3G")}
 bad = 0
 
 

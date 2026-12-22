@@ -65,6 +65,8 @@ def run(exe, work, case, env, extra=""):
             f.write("%s %.10f %.10f %.10f\n" % tuple(a))
         f.write("end\n")
     e = {k: v for k, v in os.environ.items() if not k.startswith("ECCE_QM_")}
+    #  The second start (#1476) always uses the full grid; its cycles say nothing here.
+    e["ECCE_QM_SECOND_START"] = "off"
     e.update(env)
     p = subprocess.run([exe, "-v", deck], capture_output=True, text=True, env=e)
     r = {"rc": p.returncode, "loops": re.findall(r"^grid loops: (\S+)", p.stderr, re.M),

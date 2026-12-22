@@ -78,13 +78,35 @@ restricted-open otherwise.
   set in use, `ECCE_QM_SIMD=base` takes the plain one). A closed-shell SCF of
   elements up to Ar does most cycles on a 40 x 110 grid corrected to the full
   one, and ends only on a full-grid cycle; open shells, heavier elements and
-  small HOMO-LUMO gaps use the full grid throughout (`ECCE_QM_FULL_GRID` in the
+  small HOMO-LUMO gaps use the full grid throughout. The CPHF equations of the
+  second derivatives take the response of Vxc on a 50 x 194 grid, which moves
+  frequencies by at most 0.06 cm-1 in the cases tried (`ECCE_QM_FULL_GRID` in the
   environment: always). The results are the same within the convergence of the
   SCF (`tests/qm/grid_speed_test.py`, ctest `qm_grid_speed`).
   `ECCE_QM_TIMING=1` prints the wall time of each part to stderr. These three
   variables are for tests and diagnosis.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
+
+### Second start at a small gap (#1476)
+
+* `run_scf`, started from the atomic densities, starts again from the converged
+  orbitals with one occupied and one empty orbital turned by 45 degrees when
+  their gap is below `small_gap_limit` (0.40 Eh for Hartree-Fock, 0.05 Eh + 0.3 Eh x
+  fraction of exact exchange for DFT), and keeps the lower energy (by more than
+  5e-5 Eh, the noise of a turned atomic shell on the grid). A lower solution is
+  tried in turn, three rounds at most. A start that comes back to the solution
+  it left is ended early; none takes more than 100 cycles.
+* Closed shell: the pair turns in both spins, so the run stays closed. UHF/UKS:
+  alpha and beta in turn; an unpolarised singlet turns both alike and stays
+  unpolarised (`guess_mix` asks for a polarised one). ROHF/ROKS: open shell with
+  virtual (alpha Fock matrix), doubly occupied with open shell (beta), doubly
+  occupied with virtual; a negative gap (O 2p4) is left alone.
+* Never from given orbitals, so optimisation steps, scan and IRC points,
+  displaced geometries, field points and `read_orbitals` keep their state.
+* Output: `second_start ...`; the note goes to stderr when a lower solution was kept.
+  `iterations` counts all starts. Integrals and grid are shared by them.
+* Tests: `qm_second_start`, `qm_state_sweep`.
 
 ### Density fitting (`density_fitting true`, #1472)
 
@@ -285,6 +307,39 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   types (reactant/product structures, #419) are not offered for ECCE-QM.
 * Tests: `tests/qm/ts_test.py` (HCN to HNC against ORCA 6.1.1 `OptTS`,
   `ts_oracle.json` from `gen_ts_oracle.py`).
+
+### Transition state from reactant and product (#1480)
+
+* `runtype ts` with a `reactant ... end` and a `product ... end` block, lines
+  and units as in `geometry`, the same atoms in the same order (else exit 2
+  with the first atom that differs). `geometry` is then the optional guess.
+* The product is laid on the reactant by a mass-weighted rotation, never a
+  reflection. `ts_warning` names two like atoms whose exchange would shorten
+  the way much, unless the exchange gives back the reactant itself (an
+  inversion, Cl- + CH3Cl); nothing is renumbered. Only single pairs are tried, so a
+  cyclic exchange of three hydrogens is not noticed.
+* Without a guess: `ts_images` points (default 9, both ends included) from an
+  image dependent pair potential (`tspath.cpp`), the energy of each at the
+  level of the run from its own starting orbitals; the start is the top of the
+  parabola through the highest point and its neighbours. Output: `progress
+  scan point=k/n`, the blocks `ts_path` and `ts_path_geometry`, `ts_start`.
+* The images are laid on each other in every cycle of the relaxation: pair
+  distances leave their orientation free, and an image that turns would
+  otherwise count as progress along the path.
+* Ends that are far apart (a complex 6 angstrom from closing) give a high top
+  of the path, 138 kcal/mol for the Diels-Alder reaction whose barrier is 34;
+  the search then walks down first. Ends closer to the reaction save steps.
+* If the highest point is an end, or nothing rises above both ends, the run
+  writes `ts_no_barrier`, says so on stderr and stops with exit 1.
+* The first mode followed is the one along the path (`ts_mode` and `ts_follow`
+  still go first); the rest is the search above. If it ends on a point with
+  several imaginary modes, it steps off along those that are not the reaction
+  and searches again, at most twice (`ts_restart`).
+* At the end `ts_direction_overlap x` and either `ts_note the imaginary mode
+  leads from reactant to product` (x at least 0.3) or a `ts_warning`. No IRC
+  is run; the overlap is an indication, an IRC the proof.
+* Tests: `qm_ts_path` (geometry only), `qm_ts_two_ends`; ten starts and the
+  Diels-Alder reaction with `tests/qm/ts_two_ends_test.py ecce-qm --full`.
 
 ## Frequencies, IR intensities, thermochemistry (stage 3)
 

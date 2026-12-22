@@ -174,6 +174,31 @@ the frequencies alone. **Open in window** in the vibration panel shows the
 spectrum in a window of its own, so the IR and Raman spectra can be seen side
 by side.
 
+## When the SCF has two solutions
+
+A calculation can converge to a solution that is not the lowest one, mostly
+where the gap between the occupied and the empty orbitals is small: twisted
+double bonds, stretched bonds, C2, some radicals and transition metals. When
+the gap is below 0.40 hartree (Hartree-Fock), 0.05 (SVWN, PBE), 0.11 (B3LYP) or
+0.125 (PBE0), ECCE-QM therefore runs the SCF a second time from changed
+orbitals and keeps the solution with the lower energy. Most molecules have a
+wider gap and lose no time.
+
+The output then has a line `second_start`. It says either that no lower
+solution was found, or how much lower the one is that was kept; in that case
+the run log has the same note. The Progress box shows the extra cycles.
+
+- The second run is made for the first geometry only. An optimisation, scan,
+  reaction path or frequency calculation stays on the solution found there.
+  For a scan that starts at an ordinary bond length and stretches it, that need
+  not be the lowest solution at the far end.
+- A calculation that starts from the orbitals of another one keeps their
+  solution. That is also the way to stay on a higher one on purpose.
+- A closed-shell calculation stays closed shell.
+- This is a check with one pair of orbitals, not a proof that no lower solution
+  exists. A closed-shell calculation of a molecule with fully stretched bonds
+  has several; use an unrestricted one there.
+
 ## Density fitting
 
 **Theory Details** has a **Density fitting** tick box under **Speed**, off by
@@ -211,18 +236,16 @@ of C, N, O, F and H with Hartree-Fock and B3LYP, and the barrier and reaction
 energy of butadiene + ethene, also with PBE0; total energies of eight small
 molecules of H to Cl). For comparison, def2-SVP with the set made for it: 0.21 and 0.10.
 
-Where the SCF has two solutions close together, it can end in another one with
-fitting than without, as after any other small change. Of about 350 difficult
-cases tried, six did: stretched H2 and H2O, ethene twisted by 90 degrees (two
-basis sets) and square cyclobutadiene, all with Hartree-Fock, and ZnO with
-STO-3G. The exact run can be the one that ends too high (ethene with 6-31G\*
-and cyclobutadiene): if the two differ by much more than the errors in the
-table below, take the solution with the lower energy. **Do not use density fitting for stretched
-bonds**, such as the dissociation of H2 with Hartree-Fock: at 2.5 angstrom with
-6-31G\* the fitted run ends 320 kJ/mol too high. Take the exact integrals there,
-or an unrestricted calculation. When the gap between occupied and empty
-orbitals is small, the output says that another solution is possible
-(`density_fitting_note`).
+Where the SCF has [two solutions](#when-the-scf-has-two-solutions) close
+together, a fitted run can end in another one than an exact run. The second
+start described above settles most such cases (ethene twisted by 90 degrees,
+square cyclobutadiene, H2 at 2.5 angstrom, ZnO). Of about 350 difficult cases
+three were left, N2 and water with all bonds stretched to 2.2 angstrom
+(closed-shell Hartree-Fock), where the two runs differ by 0.4 to 19 kJ/mol. **Prefer the exact
+integrals for stretched bonds**, and if fitted and exact energies differ by much
+more than the errors in the table below, take the solution with the lower
+energy. When the gap between occupied and empty orbitals is small, the output
+says that another solution is possible (`density_fitting_note`).
 
 | Basis set | Largest error of a reaction or barrier, kJ/mol | Largest error of a total energy, millihartree per atom |
 |---|---|---|
