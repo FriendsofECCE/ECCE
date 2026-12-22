@@ -56,11 +56,11 @@ def check(ok, what):
     print("  %s %s" % ("ok  " if ok else "FAIL", what))
     fails += not ok
 
-def run(exe, work, case, env):
+def run(exe, work, case, env, extra=""):
     name, charge, mult, atoms, method, basis, runtype = case
     deck = os.path.join(work, name + ".qm")
     with open(deck, "w") as f:
-        f.write("charge %d\nmultiplicity %d\nmethod %s\nbasis %s\nruntype %s\nmaxiter 300\ngeometry\n" % (charge, mult, method, basis, runtype))
+        f.write("charge %d\nmultiplicity %d\nmethod %s\nbasis %s\nruntype %s\nmaxiter 300\n%sgeometry\n" % (charge, mult, method, basis, runtype, extra))
         for a in atoms:
             f.write("%s %.10f %.10f %.10f\n" % tuple(a))
         f.write("end\n")
@@ -68,6 +68,7 @@ def run(exe, work, case, env):
     e.update(env)
     p = subprocess.run([exe, "-v", deck], capture_output=True, text=True, env=e)
     r = {"rc": p.returncode, "loops": re.findall(r"^grid loops: (\S+)", p.stderr, re.M),
+         "again_grad": [float(x) for x in re.findall(r"starting again.*\n.*grad\| = (\S+)", p.stderr)],
          "small": len(re.findall("small grid$", p.stderr, re.M)), "full": len(re.findall("full grid$", p.stderr, re.M)), "fallback": "analytic Hessian unavailable" in p.stderr, "restarts": p.stderr.count("starting again"), "grad": [], "freq": []}
     sect = None
     for line in p.stdout.splitlines():
@@ -90,6 +91,20 @@ def run(exe, work, case, env):
 
 def worst(a, b):
     return max(abs(x - y) for x, y in zip(a, b)) if a and len(a) == len(b) else float("inf")
+
+def stored_start(exe, work):
+    """Orbitals given with read_orbitals are still the start when the small
+    grid is given up: Mg-O stretched by 0.15 A from the ones stored."""
+    orb = "write_orbitals %s\n", os.path.join(work, "mgo.orb")
+    near, far = ("mgo-near", 0, 1, diatomic("Mg", "O", 1.75), "pbe", "6-31G*", "energy"), ("mgo-far", 0, 1, diatomic("Mg", "O", 1.90), "pbe", "6-31G*", "energy")
+    run(exe, work, near, {"OMP_NUM_THREADS": "4"}, orb[0] % orb[1])
+    atoms = run(exe, work, far, {"OMP_NUM_THREADS": "4"})
+    stored = run(exe, work, far, {"OMP_NUM_THREADS": "4"}, "read_orbitals %s\n" % orb[1])
+    ga, gs = (atoms["again_grad"] or [0])[0], (stored["again_grad"] or [1e9])[0]
+    print("stored start, MgO")
+    check(atoms["restarts"] == stored["restarts"] == 1 and gs < 0.2 * ga and stored["full"] < atoms["full"] and
+          abs(stored.get("energy", 1e9) - atoms.get("energy", 0)) < TOL_E,
+          "first gradient on the full grid %.1e (from atoms %.1e), %d full-grid cycles (%d)" % (gs, ga, stored["full"], atoms["full"]))
 
 def main():
     exe = os.path.abspath(sys.argv[1])
@@ -121,6 +136,7 @@ def main():
                     df = worst(ref["freq"], r["freq"])
                     ok, msg = ok and df < TOL_F, msg + ", dfreq %.1e cm-1" % df
                 check(ok, msg)
+        stored_start(exe, work)
     print("%d failures" % fails)
     sys.exit(1 if fails else 0)
 
