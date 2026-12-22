@@ -1,0 +1,101 @@
+# LAMMPS: classical molecular dynamics and minimisation
+
+The **LAMMPS** code button runs classical simulations with LAMMPS: the atoms
+move by a force field, without electrons. Use it for simple liquids and
+crystals (Lennard-Jones, with charges if needed) and for clays and other
+minerals (ClayFF, MINFF). LAMMPS is a code pack: this page and the button are
+there while the pack is installed.
+
+Biomolecules and water at surfaces with the common force fields are set up more
+completely for GROMACS; see [Your first GROMACS calculation](gromacs-first-calculation.md).
+
+## Setting it up
+
+ECCE does not contain LAMMPS. On Debian and Ubuntu, `apt install lammps`
+installs the program `lmp`. Then, under **Tools > Register Machines...**, select
+the machine, open the **Codes** tab, select **LAMMPS** and press **Find**; see
+[Machines](machines.md). ClayFF needs the LAMMPS packages KSPACE and MOLECULE,
+which the Debian program has.
+
+## Theory: which force field
+
+- **LJ**: every pair of atoms interacts by a Lennard-Jones term, and by
+  Coulomb's law when you give charges. In **Theory Details**, give each element
+  its parameters, for example `Ar 0.238 3.405; Kr 0.318 3.65`: epsilon in
+  kcal/mol, then sigma in Å. **Charges** are written `Na 1; Cl -1`,
+  or `none` when the atoms are neutral; you have to say which. There are no
+  bonds, so this theory is for atoms and ions, not for molecules. ECCE has no
+  parameters of its own for this theory: an element you leave out is an error.
+- **ClayFF** (Cygan and co-workers, 2004): layered minerals, hydroxides and the
+  ions and water between the layers. The atom types and charges follow from the
+  structure. The metal-O-H bend is off, as in the paper for bulk phases, or on
+  with the 2004 or the 2017 (Pouvreau and co-workers) constants. Water is the
+  flexible SPC model.
+- **MINFF**: minerals with an angle term for each O-metal-O angle; choose its
+  force constant. Water is not possible yet with MINFF.
+
+ClayFF and MINFF need a periodic cell. If the structure has an atom the force
+field does not know, ECCE says which type is missing and writes no input.
+
+All values in the dialogs are in the units their labels give. **Unit style** only
+chooses the units of the LAMMPS input: *real* (kcal/mol, fs, atm) or *metal*
+(eV, ps, bar). ECCE converts, and the first lines of the input name the units.
+
+## Run type
+
+**Molecular Dynamics**, with the ensemble in **Runtype Details**:
+
+- **NVE**: constant energy. The temperature is that of the start; a crystal keeps
+  about half of it, because the other half becomes potential energy.
+- **NVT**: constant temperature.
+- **NPT**: constant temperature and pressure. The cell changes evenly
+  (*isotropic*), each length on its own (*anisotropic*) or also its angles
+  (*triclinic*; use this for a mineral with a tilted cell).
+
+A time step of 0.5 fs suits structures with O-H bonds, 1 to 5 fs heavier atoms.
+
+**Geometry** is a minimisation, with the cell fixed or relaxed.
+
+## Results
+
+- **Progress** counts the steps and plots the temperature.
+- **MD Summary** gives the final values and the averages of the energies, the
+  temperature, the pressure, the volume and the density, in kJ/mol, K, bar, nm³
+  and kg/m³. The averages are over all steps written, the warm-up included.
+- **Geometry Step Plots** shows each of them against time.
+- **Geometry Trace** plays the trajectory with its cell. ECCE keeps at most 101
+  frames; every frame is in `lammps.lammpstrj` in the run directory.
+
+To let the first frame and the energies match one to one, use the same interval
+for energies and trajectory frames.
+
+LAMMPS wants the cell vector a along x and b in the xy plane. A cell drawn
+otherwise is turned, with its atoms, and the results are shown turned.
+
+## Example: does ClayFF keep the cell of kaolinite?
+
+Purpose: compare the cell ClayFF gives kaolinite at 300 K and 1 bar with the
+measured one. A force field that cannot hold the dry crystal is not worth
+trusting for its surface.
+
+1. In the Builder, open `Kaolinite_GII_0.0487.pdb` from the folder
+   `data/minff/unit_cells` of the ECCE installation. In the Periodic Builder,
+   replicate the cell 4 x 2 x 3 times (816 atoms).
+2. Choose **LAMMPS**, theory **ClayFF**, run type **Molecular Dynamics**.
+3. In **Runtype Details**: ensemble **NPT**, temperature 300 K, time step 0.5 fs,
+   40000 steps, pressure 1 bar, barostat time 500 fs, cell changes
+   **triclinic**, energies and frames every 400 steps.
+4. Launch it on two processors.
+
+The averages over the last 15 ps of the 20 ps, divided by the replication:
+
+| | a (Å) | b (Å) | c (Å) | α (°) | β (°) | γ (°) |
+|---|---|---|---|---|---|---|
+| this run | 5.19 | 8.95 | 7.32 | 91.0 | 104.2 | 90.4 |
+| ClayFF, Cygan and co-workers 2004 | 5.190 | 8.956 | 7.361 | 90.77 | 104.17 | 90.40 |
+| the starting structure (measured) | 5.154 | 8.942 | 7.391 | 91.93 | 105.05 | 89.80 |
+
+The cell stays within 1 % of the measured one, and within 0.6 % of the published
+ClayFF cell: the force field holds the crystal, and the set-up gives the
+published result. The pressure swings by thousands of bar from one step to the
+next, as it does in any crystal this small; only its average means something.

@@ -57,7 +57,7 @@ def create(s, name, atoms, cell, runtype, work, rundir, procs, **settings):
         for a, r in atoms:
             h.write("%s %.6f %.6f %.6f\n" % ((a,) + tuple(r)))
     url, out = s.create(name, "lammps_es", path, "lammps.lmpin", rundir,
-                        extra=("procs=%d" % procs, "code=LAMMPS", "xyz=" + xyz, "theory=FF:LJ",
+                        extra=("procs=%d" % procs, "code=LAMMPS", "xyz=" + xyz, "theory=FF:" + settings.get("theory", "LJ"),
                                "runtype=" + runtype))
     if not check(url is not None, "%s created" % name):
         say(out)
@@ -174,8 +174,19 @@ def main():
             rows = systems.thermo(log)
             check(rows[-1]["PotEng"] < rows[0]["PotEng"], "min: the energy went down")
             results(s, build, url, "min", len(rows), False)
+        say("--- the help page's example, kaolinite with ClayFF, 0.1 ps of it")
+        atoms, cell = systems.repeat(*systems.readPdb(os.path.join(
+            REPO, "third_party/minff/unit_cells/Kaolinite_GII_0.0487.pdb")), n=(4, 2, 3))
+        url = create(s, "kaolinite", atoms, cell, "Molecular Dynamics", work, rundir, 2, theory="ClayFF",
+                     Ensemble="NPT", CellShape="triclinic", Temperature=300, TimeStep=0.5, Steps=200,
+                     ThermoEvery=40, FrameEvery=40, PressDamp=500)
+        log = url and runJob(s, url, "kaolinite")
+        if log:
+            volume = [row["Volume"] for row in systems.thermo(log)]
+            check(len(volume) == 6 and abs(volume[-1] / volume[0] - 1) < 0.05, "kaolinite: the crystal holds, %.0f A^3" % volume[-1])
         say("--- the pack removed")
         if first:
+            atoms, cell = systems.fcc(["Ar"], 5.3, 3)
             url = create(s, "nopack", atoms, cell, "Geometry", work, rundir, 1, LJParameters=systems.ARGON)
             if url:
                 withoutPack(s, build, url)

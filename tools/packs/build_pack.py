@@ -43,7 +43,7 @@ def read_spec(path):
         if not words:
             continue
         key, values = words[0], words[1:]
-        if key in PARTS:
+        if key in PARTS or key == 'help':
             spec['parts'].setdefault(key, []).extend(values)
         elif key in ('codes', 'fragment'):
             spec[key] = values
@@ -60,6 +60,8 @@ def tree_files(spec):
     """[(pack-relative path, tree Path)] in pack order; a glob matching nothing is an error."""
     out = []
     for part, patterns in spec['parts'].items():
+        if part == 'help':
+            continue                      # packs/<name>/help, rendered by collect()
         for pattern in patterns:
             hits = sorted(p for p in (REPO / PARTS[part]).glob(pattern) if p.is_file())
             if not hits:
@@ -166,7 +168,27 @@ def collect(spec):
         modes[rel] = path.stat().st_mode & 0o777
     if spec.get('fragment'):
         files['config/%s.xml' % spec['pack']] = fragment(spec)
+    files.update(help_pages(spec))
     return files, modes
+
+
+def help_pages(spec):
+    """{help/<page>.html: bytes} from packs/<name>/help/<page>.md, and the
+    pictures in its img/, as the build renders help/src."""
+    out = {}
+    if 'help' not in spec['parts']:
+        return out
+    sys.path.insert(0, str(REPO / 'help'))
+    import html
+    import render
+    src = spec['folder'] / 'help'
+    for name in spec['parts']['help']:
+        title, body = render.convert((src / name).read_text(encoding='utf-8'), lambda p: (src / p).exists())
+        page = render.PAGE % {'title': html.escape(title), 'body': body}
+        out['help/%s.html' % Path(name).stem] = page.encode('utf-8')
+    for picture in sorted((src / 'img').glob('*')):
+        out['help/img/' + picture.name] = picture.read_bytes()
+    return out
 
 
 def sha256(data):

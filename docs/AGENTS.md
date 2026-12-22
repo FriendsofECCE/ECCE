@@ -2175,6 +2175,9 @@ per step under the keys a GROMACS run has (kJ/mol, K, bar, nm^3, kg/m^3, ps),
 the trajectory as `GEOMTRACE` and `LATTICEVEC` (at most 101 frames; all of them
 stay in `lammps.lammpstrj` in the run directory) and `results.h5`.
 
+The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
+end of the contents, while the pack is installed).
+
 Tests: `lammps_input`, `lammps_results`, `lammps_data` and `lammps_runs` (need `lmp`; `gmx` for the
 comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.

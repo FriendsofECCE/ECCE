@@ -19,6 +19,7 @@ mirror the built-in tree, so one lookup can try a pack and then the install:
 | `parsers/` | `scripts/parsers/` (what gensub stages to the compute host) |
 | `pixmaps/` | `data/client/pixmaps/` |
 | `verify/` | `data/client/config/verify/` |
+| `help/` | `doc/help/` (HTML; `help <page>.md...` in `pack.txt` names pages of `packs/<name>/help/`, rendered with `help/render.py`; the Help window lists them after its own, #1176) |
 | `config/<name>.xml` | none: a `<ResourceDescriptor>` fragment holding the code's `<ResourceType>` blocks |
 
 **`manifest.json`** at the zip root:

@@ -5,6 +5,7 @@ the pack's files alone write and check the decks; with an install to look at
 (ECCE_TEST_HOME) none of the files are in it, whichever way it was built.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,7 @@ def main():
     zpath = build_pack.build(spec, sb.root / 'zip')
     with zipfile.ZipFile(str(zpath)) as z:
         names = sorted(z.namelist())
+        page = z.read('help/lammps.html').decode('utf-8')
         block = ET.fromstring(z.read('config/LAMMPS.xml')).find('ResourceType')
     want = FILES.read_text().split()
     check(spec['pack_only'], 'pack.txt says pack_only')
@@ -37,6 +39,10 @@ def main():
     for fname in build_pack.DESCRIPTORS:
         check('LAMMPS' not in (REPO / 'data/client/config' / fname).read_text(encoding='latin-1'),
               fname + ' in the tree does not know LAMMPS')
+
+    links = set(re.findall(r'href="([\w-]+)\.html', page))
+    lost = [n for n in links if not (REPO / 'help/src' / (n + '.md')).exists()]
+    check(links and not lost, 'the help page links to pages ECCE has', lost)
 
     built = [n for n in names if n.split('/')[0] in build_pack.PARTS]
     inst = os.environ.get('ECCE_TEST_HOME')

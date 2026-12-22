@@ -93,6 +93,21 @@ def organizer(display, work, data, packdirs, commands):
     return result, result.log or ""
 
 
+def helpPage(display, work, data, packdirs):
+    """The pack's help page is in the Help window's contents, and its link to
+    one of ECCE's own pages opens that page."""
+    png = os.path.join(work, "help.png")
+    result = apps.run(display, "organizer", windowTimeout=60, settle=60,
+                      env={"ECCE_TEST_HELP": png, "ECCE_LOCAL_DATA": data, "ECCE_PACK_DIRS": packdirs,
+                           "ECCE_TEST_HELP_CONTENTS": "LAMMPS: classical molecular dynamics and minimisation",
+                           "ECCE_TEST_HELP_LINK": "machines.html"})
+    log = result.log or ""
+    check("contents " in log and " lammps.html" in log and "contents -1" not in log,
+          "pack installed: its help page is in the Help window", log[-1500:])
+    check("ECCE_TEST_HELP: organizer: link machines.html" in log,
+          "pack installed: the page's link opens ECCE's own page", log[-1500:])
+
+
 def run(display):
     inst = apps.INSTALL
     check(not os.path.exists(os.path.join(inst, "data/client/cap/Gaussian-09.edml")) and
@@ -187,6 +202,7 @@ def run(display):
               "pack installed: LAMMPS is offered and its calculation needs no pack", log[-2000:])
         check("CALCED: read-only, missing pack" not in log,
               "pack installed: the editor is not held read-only for a pack", log[-2000:])
+        helpPage(display, work, data, dirs)
     finally:
         shutil.rmtree(work, ignore_errors=True)
         shutil.rmtree(data, ignore_errors=True)

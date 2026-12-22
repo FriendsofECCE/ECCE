@@ -12,3 +12,4 @@ cap LAMMPS.edml
 codereg lammps*
 parsers ai.lammps lammps.* lammps_*.py
 pixmaps calclammps.xpm
+help lammps.md

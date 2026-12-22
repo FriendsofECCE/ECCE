@@ -59,7 +59,9 @@ public:
 
 private:
     WxHelpViewer(const std::string& dir);
+    // page: a file of helpDir(), or a full path (a code pack's page).
     void load(const std::string& page);
+    bool ownPage(const std::string& href);
     void scrollToAnchor();
     void onBack(wxCommandEvent&);
     void onForward(wxCommandEvent&);

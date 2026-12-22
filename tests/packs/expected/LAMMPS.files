@@ -4,6 +4,7 @@ codereg/lammpsruntype.py
 codereg/lammpstheory.dlg
 codereg/lammpstheory.py
 config/LAMMPS.xml
+help/lammps.html
 manifest.json
 parsers/ai.lammps
 parsers/lammps.desc
