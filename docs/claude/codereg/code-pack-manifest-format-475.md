@@ -133,12 +133,19 @@ every former holder (project, workflow) as `<ContainedByResource>`, since the
 merge adds a block only to the `<Contains>` of the types it names. A
 `<ContainsResource>` quoted inside a comment is not a holder.
 
-**A pack that is not `pack_only` may have a `resource.xml`** (CP2K, Quantum
-ESPRESSO):
+**A pack that is not `pack_only` may have a `resource.xml`** (CP2K, Gaussian 16,
+Quantum ESPRESSO):
 the block is then in no tree descriptor, `build_pack.py` takes it from there,
 and a flag-OFF install puts it into `data/client/config/codes/`, which
 `Ecce::codeFragments` reads only in that build. A program run by hand with
 `ECCE_HOME` the source tree sees the code only with `ECCE_PACK_DIRS` set.
+
+**What the Gaussian packs share stays in the install**, never copied into
+several packs: `gaussian_16_parse.py` (packs G16, G09 and G03, and `NWChem.expt`,
+`GAMESS-UK.expt`), `gaussian_retired_expt.py` (G09, G03), `rdGaussianGBS.py`,
+`gaussian-942std`, `templates.py`, the mimetypes. So `packs/G16/pack.txt` has the
+glob `gaussian-16*`, which leaves `gaussian_16_parse.py` out; `packs_g16` runs
+the G09 and G03 importers without the G16 files.
 
 **Tests in a flag-ON build** need the packaged codes back: the fixture test
 `packs_install_built` installs every built zip into `<build>/test-packs`, and
