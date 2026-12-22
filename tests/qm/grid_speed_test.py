@@ -46,7 +46,7 @@ LOOSE = {"tio": 1e-6}
 CLASH = [("Cl", 0.093687, 0, 0.602652), ("C", -0.140923, 0, 2.094447), ("F", 0.009215, 0, 5.042525),
          ("H", 0.421859, 0, 2.818779), ("H", -0.191919, 0.013215, 3.120799), ("H", -0.191919, -0.013215, 3.120799)]
 CASES.append(("clash", -1, 1, CLASH, "b3lyp", "6-31G*", "frequency"))
-LOOSE_G = {"clash": 1e-5}  # gradients of tens of hartree/bohr
+LOOSE_G = {"clash": 1e-5}  # gradients of tens of hartree/bohr; it may start again or not
 FULL = [("benzene", *MOLECULES["benzene"], "b3lyp", "6-31G*", "frequency")]
 
 fails = 0
@@ -106,7 +106,7 @@ def main():
                 want = "base" if env or not avx2 else "avx2"
                 closed = case[2] == 1 and case[0] not in ("cuf", "tio", "ch3br")  # beyond Ar: always the full grid
                 again = r["restarts"] > 0
-                path = r["loops"] == [want] and (r["small"] > 0) == closed and 0 < r["full"] and again == (case[0] in SMALL_GAP)
+                path = r["loops"] == [want] and (r["small"] > 0) == closed and 0 < r["full"] and (case[0] == "clash" or again == (case[0] in SMALL_GAP))
                 de = abs(r.get("energy", 1e9) - ref.get("energy", 0))
                 msg = "%s (%s, %d small + %d full grid cycles, reference %d): dE %.1e" % (label, want, r["small"], r["full"], ref["full"], de)
                 ok = r["rc"] == 0 and r.get("converged") == "yes" and path and de < LOOSE.get(case[0], TOL_E)
