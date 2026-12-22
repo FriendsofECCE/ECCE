@@ -55,6 +55,7 @@ def check(ok, what, got=""):
     if not ok:
         print("       got: %s" % got)
         fails += 1
+    return ok
 
 
 def run_case(importmeta, series_bin, env, scratch, example, out, tokens, extra):
