@@ -74,6 +74,8 @@ int main(int argc, char **argv)
   string work = string(getenv("ECCE_LOCAL_DATA")) + "/work-" + stem;
   string cmd = "mkdir -p " + shellQuote(work) + " && cd " + shellQuote(work) +
                " && ln -sf " + shellQuote(path) + " " + shellQuote(base) +
+               (code == "ECCE-QM" ? " && ln -sf " + shellQuote(path.substr(
+                    0, path.find_last_of('.')) + ".qmin") + " ." : string()) +
                " && " + shellQuote(string(getenv("ECCE_HOME")) +
                                    "/scripts/parsers/" + script) +
                " " + shellQuote(base) + " >importer.log 2>&1";

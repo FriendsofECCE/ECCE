@@ -33,6 +33,13 @@ types Opt, Freq, EnGrad and NMR. Other methods, such as MP2 or coupled
 cluster, are not decoded. The basis set is recovered only when the input
 gives it by library name, not in a `%basis` block.
 
+From an ECCE-QM output ECCE reads the run type, method, D3(BJ) dispersion,
+solvent, extra charges, Raman activities and improved virtual orbitals. The output
+does not list the reaction path (IRC) and transition state search options;
+ECCE takes those from the input file (`.qmin`) with the same name, if it lies
+beside the output. An imported IRC shows the last point of the path. Before
+you run a copy of it, give the copy the transition state structure.
+
 ## Import the file
 
 1. In the Organizer, select the project that should hold the calculation.

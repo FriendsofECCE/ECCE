@@ -5810,8 +5810,8 @@ if(PYTHON3_EXECUTABLE)
                    $<TARGET_FILE:importmeta>)
   set_tests_properties(importmeta PROPERTIES TIMEOUT 300 ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders")
-  # #1374: an imported ORCA calculation keeps its input's settings, and a
-  # series made from it writes them again.
+  # #1374, #1110: an imported ORCA or ECCE-QM calculation keeps its input's
+  # settings, and a series made from it writes them again.
   add_test(NAME import_setup
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/importcode/import_setup_test.py
