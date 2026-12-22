@@ -69,10 +69,11 @@ cm freetype -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON -DFT_DISABLE_HARFBUZZ=ON \
   -DFT_DISABLE_BROTLI=ON
 
 # OpenMP runtime for ecce-qm (#1200): Apple's compiler has none.  Static, so
-# it ends up inside ecce-qm and not as one more library in the app.
-omp=https://github.com/llvm/llvm-project/releases/download/llvmorg-18.1.8
-fetch $omp/openmp-18.1.8.src.tar.xz openmp
-fetch $omp/cmake-18.1.8.src.tar.xz cmake   # its build looks for ../cmake
+# it ends up inside ecce-qm and not as one more library in the app.  Not older
+# than the LLVM in the runners' Xcode: newer compilers call newer entry points.
+omp=https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8
+fetch $omp/openmp-21.1.8.src.tar.xz openmp
+fetch $omp/cmake-21.1.8.src.tar.xz cmake   # its build looks for ../cmake
 cm openmp -DOPENMP_STANDALONE_BUILD=ON -DLIBOMP_ENABLE_SHARED=OFF \
   -DLIBOMP_INSTALL_ALIASES=OFF -DLIBOMP_OMPD_SUPPORT=OFF \
   -DLIBOMP_USE_HWLOC=OFF -DOPENMP_ENABLE_LIBOMPTARGET=OFF
