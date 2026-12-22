@@ -1,0 +1,44 @@
+// Time integration and energy minimisation.
+#pragma once
+#include <functional>
+#include "forces.hpp"
+
+namespace md {
+
+class Integrator {
+ public:
+  virtual ~Integrator() = default;
+  // One step; on entry and on return ff.last() belongs to s.
+  virtual void step(System& s, ForceField& ff) = 0;
+};
+
+// Velocity Verlet, NVE.  A thermostat goes around step() or into a sibling
+// class; constraints act after drift() and after the second kick().
+class VelocityVerlet : public Integrator {
+ public:
+  explicit VelocityVerlet(double dt) : dt_(dt) {}
+  void step(System& s, ForceField& ff) override;
+ protected:
+  void kick(System& s, const std::vector<Vec3>& f, double h);
+  void drift(System& s, double h);
+  double dt_;
+};
+
+enum class Minimizer { Fire, SteepestDescent };
+
+struct MinimizeOptions {
+  Minimizer method = Minimizer::Fire;
+  double fmax = 10.0;              // kJ/mol/nm, largest force on an atom
+  int max_steps = 5000;
+  double max_move = 0.01;          // nm, longest move of an atom in one step
+};
+
+struct MinimizeResult { bool converged = false; int steps = 0; double fmax = 0; };
+
+double largest_force(const std::vector<Vec3>& f);
+// Leaves ff.last() at the final positions.  report(step, fmax) after every
+// step, step 0 being the start.  Velocities are left alone.
+MinimizeResult minimize(System& s, ForceField& ff, const MinimizeOptions& o,
+                        const std::function<void(int, double)>& report);
+
+}  // namespace md

@@ -7193,6 +7193,12 @@ if(ECCE_BUILD_QM)
   add_subdirectory(src/qm)
   install(TARGETS ecce-qm RUNTIME DESTINATION bin COMPONENT client)
 endif()
+# ecce-md: the built-in classical MD engine (#1031), docs/md/README.md.  Built
+# and tested only: no install rule, so no package has it, until ECCE offers it.
+option(ECCE_BUILD_MD "Build and test ecce-md, the built-in MD engine (not installed)" ON)
+if(ECCE_BUILD_MD)
+  add_subdirectory(src/md)
+endif()
 # The MO composition's Loewdin S^1/2 is a dense eigenproblem of the whole
 # basis (thousands of functions for a metal cluster): Eigen's solver takes
 # seconds where the Jacobi fallback takes minutes.
