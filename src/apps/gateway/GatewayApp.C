@@ -52,6 +52,7 @@ using std::ofstream;
 #include "util/MqttLink.H"
 #include "util/SessionLease.H"
 #include "util/PreferenceLabels.H"
+#include "comm/DirectTransport.H"
 #include "tdat/AuthCache.H"
 
 #include "dsm/EDSIFactory.H"
@@ -142,6 +143,7 @@ bool GatewayApp::OnInit()
 {
   // The gateway only passes ECCE_ONE_PROCESS on to the Organizer (#983).
   MqttLink::takeOneProcessSwitch(false);
+  ecceSshTiming("gateway: toolkit started");
   ewxApp::OnInit();
 #ifndef __WXMSW__
   WxDavAuth::setRestartsOnSwitch(true);   // `ecce` starts again, see main()
@@ -316,6 +318,8 @@ bool GatewayApp::OnInit()
     return false;
   }
 
+  ecceSshTiming("gateway: data server and user checked");
+
   // A central server's TCP broker uses the data server login.  The startup
   // DAV checks above can be readable without authentication (HEAD/OPTIONS),
   // so do not assume they populated the session credential store.
@@ -352,6 +356,7 @@ bool GatewayApp::OnInit()
   subscribe("ecce_auth_changed",(wxJmsCBFunc)&GatewayApp::authMCB, false);
 
   startSubscriber();
+  ecceSshTiming("gateway: broker connected");
 
   // notify pertinent eccejobstore processes to reconnect tooltalk messaging
   reconnectJobStoreMessaging();
@@ -435,6 +440,7 @@ bool GatewayApp::OnInit()
     startMsg->addIntProperty("forcenew", 0);
     publish("ecce_get_app", *startMsg);
     delete startMsg;
+    ecceSshTiming("gateway: asked for the Organizer");
 
     //  With no Gateway window there is no Quit button, so the session
     //  ends when its last app closes (#185).

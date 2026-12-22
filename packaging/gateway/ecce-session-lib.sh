@@ -12,6 +12,18 @@
 # Callers set STATEDIR ($ECCE_REALUSERHOME/.ECCE) before using the file
 # names.
 
+# ecce_ssh_timing STEP: with ECCE_SSH_TIMING set, a line of the timing log on
+# the clock of ecceSshTiming (DirectTransport.C). EPOCHREALTIME has the
+# locale's decimal sign, and macOS's bash 3.2 lacks it (whole seconds there).
+ecce_ssh_timing() {
+  [ -n "${ECCE_SSH_TIMING:-}" ] || return 0
+  local now=${EPOCHREALTIME:-$(date +%s)000000}
+  now=${now//[!0-9]/}
+  [ -n "${ECCE_SSH_TIMING_START:-}" ] || export ECCE_SSH_TIMING_START=$now
+  printf 'ecce-ssh-timing %7d ms [%d] %s\n' \
+    $(((now - ECCE_SSH_TIMING_START) / 1000)) $$ "$1" >&2
+}
+
 ecce_new_session_id() {
   LC_ALL=C od -An -N8 -tx1 /dev/urandom | LC_ALL=C tr -d ' \n'
 }

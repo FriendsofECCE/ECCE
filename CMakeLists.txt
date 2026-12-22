@@ -2038,7 +2038,8 @@ foreach(_app ${ECCE_GUI_APPS} ${ECCE_CLI_APPS})
 ecce_session_ensure
 if [ -z \"$ECCE_NO_MESSAGING\" ]; then
   \"$ECCE_HOME/bin/ecce-gateway-start\" || { _rc=$?; echo \"${_app}: not started -- no messaging relay for this session (see above)\" >&2; exit $_rc; }
-fi")
+fi
+ecce_ssh_timing \"ecce-${_app}: broker start done\"")
     # Same app set as messaging: apps that need the JMS gateway also need
     # data-server (EDSI/WebDAV) access, per EDSIServerCentral::
     # checkServerSetup() -- see ecce-dataserver-start.
@@ -2050,6 +2051,7 @@ fi")
     # "No such file or directory" swallowed by the trailing `|| true`.
     # The user's own server choice (#240) makes this a -remote session.
     set(_usermode ". \"$ECCE_HOME/bin/ecce-session-lib.sh\" || exit 1
+ecce_ssh_timing \"ecce-${_app}: starts\"
 ecce_user_server_mode")
     set(_datamode "# Data mode for the whole session (#216): ECCE_LOCAL_DATA when set (empty
 # means a data server), else the LocalData preference. Exported, so every
@@ -2069,7 +2071,8 @@ fi")
     echo \"${_app}: no local data server installed ($ECCE_HOME/bin/ecce-dataserver-start missing -- ecce-server not installed) and ECCE_REMOTE_SERVER is not set.\" >&2
     echo \"${_app}: install ecce-server for a local data server, or point this client at a central one (ecce-remote-setup, then 'ecce -remote').\" >&2
   fi
-fi")
+fi
+ecce_ssh_timing \"ecce-${_app}: data server start done; runs the program\"")
     # Issue #102: the app is run, not exec'd, so this wrapper shell
     # outlives it and its EXIT trap runs however the app terminated --
     # including the SIGABRT that stranded the broker
