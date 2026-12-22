@@ -24,7 +24,7 @@ or inside the ECCE build, where `ECCE_BUILD_QM` is ON by default and
 | libcint 6.1.3 (integrals) | always fetched (not packaged in Debian) | Apache-2.0 |
 | libxc 7.0.0 (functionals) | system `libxc-dev` (>= 5.1, Debian: `apt install libxc-dev`) if found, else fetched; `-DECCE_QM_VENDOR_LIBXC=ON` forces the fetch | MPL-2.0 |
 | Eigen 3.4.0 (linear algebra) | system `libeigen3-dev` if found, else fetched | MPL-2.0 |
-| OpenMP | optional | |
+| OpenMP | the compiler's own; on macOS LLVM's libomp 18.1.8, static, from `packaging/macos/build-deps.sh` (#1200) | Apache-2.0 with LLVM exception |
 
 The Lebedev angular grids (`lebedev_data.inc`) are generated from
 `scipy.integrate.lebedev_rule` (BSD-3, derived from the Lebedev-Laikov tables)
@@ -378,7 +378,7 @@ Line oriented text, key value pairs, then blocks
 reference basis spherical grid charge multiplicity nbf nalpha nbeta converged
 iterations energy_total energy_nuclear energy_one_electron energy_coulomb
 energy_exchange_hf energy_xc grid_electrons s_squared dipole_au dipole_debye
-wall_seconds`. Blocks: `atoms` (index symbol Z x y z[angstrom] mulliken),
+wall_seconds threads`. Blocks: `atoms` (index symbol Z x y z[angstrom] mulliken),
 `ao_labels` (index label), `orbitals SPIN` (index energy occupation; SPIN is
 `restricted` with total occupation 0/1/2, or `alpha` and `beta`),
 `mo_coefficients SPIN` (one line per MO: index then nbf coefficients).
