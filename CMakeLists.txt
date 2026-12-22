@@ -4967,6 +4967,15 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(apps_property_width PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
+  # The Reaction Energies panel (#419): differences in every unit, and no
+  # numbers when basis set or density fitting (#1472) differ.
+  add_test(NAME apps_rxn_energies_panel
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/rxn_energies_panel_test.py --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_rxn_energies_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
   # The Builder on an ECCE-QM calculation (fixture from the bundled engine):
   # MOs panel present, MO Diagram not offered; an ORCA calculation as control.
   add_test(NAME apps_ecceqm_builder

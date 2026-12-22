@@ -14,6 +14,8 @@ another code; C without a final energy.  The ECCE_TEST_ORGANIZER hook
   and the warning that the code differs;
 - A against 2*B: the coefficient is applied, and the atoms differ;
 - A against C: no table, the note that C has no final energy;
+- A against the same calculation with density fitting (#1472): the method
+  differs; fitted against fitted does not warn;
 - the dialog shows the same table and notes in its two areas, and its Copy
   text keeps full precision.
 
@@ -77,6 +79,13 @@ def makeCalc(project, name, energy, code):
     return calc
 
 
+def makeFitted(project, name):
+    calc = makeCalc(project, name, E_A - 8e-5, "NWChem")
+    with open(os.path.join(calc, "Parameters", "SetupParams"), "a") as handle:
+        handle.write("ES.Theory.ECCEQM.DensityFitting|1||1|1|toggle_input\n")
+    return "file://" + calc
+
+
 def answers(log, command):
     return re.findall(r"ECCE_TEST_ORGANIZER: %s .*?: (ok.*)" % re.escape(command), log)
 
@@ -126,6 +135,7 @@ def run(display, pngs):
         c = makeCalc(project, "water-c", None, "NWChem")
         ua, ub, uc = ("file://" + p for p in (a, b, c))
         tua, tub, ref = thermoCase(display, project, data)
+        uf, uf2 = makeFitted(project, "water-fitted"), makeFitted(project, "water-fitted-2")
         cmds = os.path.join(work, "commands")
         with open(cmds, "w") as handle:
             handle.write("\n".join([
@@ -135,6 +145,9 @@ def run(display, pngs):
                 "comparedialog %s %s %s" % (ua, ub, os.path.join(pngs, "compare-energies.png")),
                 "compareenergies %s %s stored" % (tua, tub),
                 "compareenergies %s %s qrrho-grimme:200" % (tua, tub),
+                "compareenergies %s %s" % (ua, uf),
+                "compareenergies %s %s" % (uf, uf2),
+                "comparedialog %s %s %s" % (ua, uf, os.path.join(pngs, "compare-fitted.png")),
             ]) + "\n")
         result = apps.run(display, "organizer", windowTimeout=60, settle=30,
                           env={"ECCE_TEST_ORGANIZER": cmds,
@@ -146,12 +159,12 @@ def run(display, pngs):
             return
         ab = answers(log, "compareenergies")
         dlg = answers(log, "comparedialog")
-        thermo = ab[3:]
+        thermo, fitted = ab[3:5], ab[5:]
         ab = ab[:3]
-        if not check(len(ab) == 3 and len(dlg) == 1 and len(thermo) == 2, "every command answered",
+        if not check(len(ab) == 3 and len(dlg) == 2 and len(thermo) == 2 and len(fitted) == 2, "every command answered",
                      run_tests._tail(log, 30)):
             return
-        for line in ab + dlg:
+        for line in ab + fitted + dlg:
             print("      " + line)
         withBoth, withNone, withTwo = ab
         delta = E_B - E_A
@@ -178,6 +191,13 @@ def run(display, pngs):
               "the dialog shows the table and, in its own area, the warning", dlg[0])
         check("Copy:" in dlg[0] and "-76.0107465054" in dlg[0].split("Copy:")[1],
               "the dialog's Copy text keeps full precision", dlg[0])
+        mixed = re.search(r"Warning: The method differs: A (.*?), B (.*?)\.", fitted[0])
+        check(mixed is not None and mixed.group(2) == mixed.group(1) + " (density fitting)",
+              "exact against fitted: the method differs", fitted[0])
+        check(row(fitted[1], "E")[0] is not None and "differs" not in fitted[1],
+              "fitted against fitted: no warning", fitted[1])
+        check("density fitting" in dlg[1] and os.path.exists(os.path.join(pngs, "compare-fitted.png")),
+              "the dialog names density fitting", dlg[1])
         spread = ref["spread_kJ_per_mol"]
         for text, treatment in zip(thermo, (None, "qrrho-grimme:200")):
             g = [l for l in text.split(" | ") if l.startswith("G (")]
