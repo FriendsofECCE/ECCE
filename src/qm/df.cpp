@@ -16,6 +16,8 @@ extern CINTOptimizerFunction int3c2e_optimizer, int2c2e_optimizer, int3c2e_ip1_o
 
 namespace qm {
 
+using Index = Eigen::Index;  // 64 bits everywhere; long has 32 on Windows
+
 namespace {
 struct Pairing { const char *orbital, *fitting; };
 // def2 and cc-pVTZ: the sets were made for them.  The others were tried with
@@ -147,8 +149,8 @@ DfStore::DfStore(Basis& b, double max_bytes) : n_(b.nbf()) {
     // L^-1 on the columns, a block per task
     constexpr int kBlock = 256;
 #pragma omp for schedule(dynamic, 1)
-    for (long c = 0; c < static_cast<long>(np); c += kBlock) {
-      auto blk = B_.middleCols(c, std::min<long>(kBlock, np - c));
+    for (Index c = 0; c < static_cast<Index>(np); c += kBlock) {
+      auto blk = B_.middleCols(c, std::min<Index>(kBlock, np - c));
       L_.triangularView<Eigen::Lower>().solveInPlace(blk);
     }
   }
@@ -157,14 +159,14 @@ DfStore::DfStore(Basis& b, double max_bytes) : n_(b.nbf()) {
 }
 
 Mat DfStore::half_transform(const double* C, int m) const {
-  Mat X(static_cast<long>(naux_) * m, n_);
+  Mat X(static_cast<Index>(naux_) * m, n_);
 #pragma omp parallel
   {
     Mat Bm(naux_, n_);
 #pragma omp for schedule(dynamic, 1)
     for (int a = 0; a < n_; ++a) {
       for (int b = 0; b < n_; ++b)
-        Bm.col(b) = B_.col(a >= b ? static_cast<long>(a) * (a + 1) / 2 + b : static_cast<long>(b) * (b + 1) / 2 + a);
+        Bm.col(b) = B_.col(a >= b ? static_cast<Index>(a) * (a + 1) / 2 + b : static_cast<Index>(b) * (b + 1) / 2 + a);
       gemm(false, naux_, m, n_, Bm.data(), naux_, C, n_, X.col(a).data(), naux_);
     }
   }
@@ -174,35 +176,35 @@ Mat DfStore::half_transform(const double* C, int m) const {
 void DfStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k) const {
   Timed tm("J/K from fitted 3c");
   const int nd = static_cast<int>(D.size());
-  const long np = B_.cols();
+  const Index np = B_.cols();
   J.assign(nd, Mat::Zero(n_, n_));
   K.assign(want_k ? nd : 0, Mat::Zero(n_, n_));
   // Coulomb: g_P = sum_ij B_P,ij D_ij, J_ij = sum_P g_P B_P,ij
   Mat d(np, nd), g = Mat::Zero(naux_, nd), j(np, nd);
   for (int k = 0; k < nd; ++k)
     for (int a = 0; a < n_; ++a)
-      for (int b = 0; b <= a; ++b) d(static_cast<long>(a) * (a + 1) / 2 + b, k) = (a == b ? 1.0 : 2.0) * D[k](a, b);
-  constexpr long kBlock = 512;
+      for (int b = 0; b <= a; ++b) d(static_cast<Index>(a) * (a + 1) / 2 + b, k) = (a == b ? 1.0 : 2.0) * D[k](a, b);
+  constexpr Index kBlock = 512;
 #pragma omp parallel
   {
     Mat gt = Mat::Zero(naux_, nd);
 #pragma omp for schedule(static)
-    for (long c = 0; c < np; c += kBlock) {
-      const long m = std::min(kBlock, np - c);
+    for (Index c = 0; c < np; c += kBlock) {
+      const Index m = std::min(kBlock, np - c);
       gt.noalias() += B_.middleCols(c, m) * d.middleRows(c, m);
     }
 #pragma omp critical
     g += gt;
 #pragma omp barrier
 #pragma omp for schedule(static)
-    for (long c = 0; c < np; c += kBlock) {
-      const long m = std::min(kBlock, np - c);
+    for (Index c = 0; c < np; c += kBlock) {
+      const Index m = std::min(kBlock, np - c);
       j.middleRows(c, m).noalias() = B_.middleCols(c, m).transpose() * g;
     }
   }
   for (int k = 0; k < nd; ++k)
     for (int a = 0; a < n_; ++a)
-      for (int b = 0; b <= a; ++b) J[k](a, b) = J[k](b, a) = j(static_cast<long>(a) * (a + 1) / 2 + b, k);
+      for (int b = 0; b <= a; ++b) J[k](a, b) = J[k](b, a) = j(static_cast<Index>(a) * (a + 1) / 2 + b, k);
   if (!want_k) return;
 
   // Exchange: with D = sum_i s_i c_i c_i^T, X_P,i,m = sum_n B_P,mn c_n,i and
@@ -227,9 +229,9 @@ void DfStore::jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat
 #pragma omp parallel
       {
         Mat Kt = Mat::Zero(n_, n_), S(n_, n_);
-        constexpr long kRows = 1024;
+        constexpr Index kRows = 1024;
 #pragma omp for schedule(dynamic, 1)
-        for (long r = 0; r < X.rows(); r += kRows) {
+        for (Index r = 0; r < X.rows(); r += kRows) {
           const int h = static_cast<int>(std::min(kRows, X.rows() - r));
           gemm(true, n_, n_, h, X.data() + r, static_cast<int>(X.rows()), X.data() + r, static_cast<int>(X.rows()), S.data(), n_);
           Kt += S;
@@ -258,7 +260,7 @@ DfStore::Fit DfStore::fit_density(const std::vector<Mat>& C, const Mat& Dt, doub
   Vec& c = f.c;
   c = Vec::Zero(naux_);
   {
-    long p = 0;
+    Index p = 0;
     for (int a = 0; a < n_; ++a)
       for (int e = 0; e <= a; ++e, ++p) c.noalias() += (a == e ? 1.0 : 2.0) * Dt(a, e) * B_.col(p);
     c = Lt.solve(c).eval();
@@ -268,13 +270,13 @@ DfStore::Fit DfStore::fit_density(const std::vector<Mat>& C, const Mat& Dt, doub
   if (exx != 0.0)
     for (const Mat& Cs : C) {
       const int no = static_cast<int>(Cs.cols());
-      Mat T(static_cast<long>(naux_) * no, no);
+      Mat T(static_cast<Index>(naux_) * no, no);
       {
         const Mat X = half_transform(Cs.data(), no);
 #pragma omp parallel for schedule(dynamic, 1)
         for (int i = 0; i < no; ++i) {
-          gemm(false, naux_, no, n_, X.data() + static_cast<long>(i) * naux_, static_cast<int>(X.rows()), Cs.data(), n_,
-               T.data() + static_cast<long>(i) * naux_, static_cast<int>(T.rows()));
+          gemm(false, naux_, no, n_, X.data() + static_cast<Index>(i) * naux_, static_cast<int>(X.rows()), Cs.data(), n_,
+               T.data() + static_cast<Index>(i) * naux_, static_cast<int>(T.rows()));
         }
       }
 #pragma omp parallel for schedule(dynamic, 1)
@@ -297,8 +299,8 @@ DfStore::Fit DfStore::fit_density(const std::vector<Mat>& C, const Mat& Dt, doub
       const Mat Ct = Cs.transpose();
 #pragma omp parallel for schedule(dynamic, 1)
       for (int i = 0; i < no; ++i)
-        gemm(false, naux_, n_, no, T.data() + static_cast<long>(i) * naux_, static_cast<int>(T.rows()), Ct.data(), no,
-             Es.data() + static_cast<long>(i) * naux_, static_cast<int>(Es.rows()));
+        gemm(false, naux_, n_, no, T.data() + static_cast<Index>(i) * naux_, static_cast<int>(T.rows()), Ct.data(), no,
+             Es.data() + static_cast<Index>(i) * naux_, static_cast<int>(Es.rows()));
       f.E.push_back(std::move(Es));
       f.cij.push_back(std::move(T));
     }
@@ -488,7 +490,7 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
   std::vector<std::vector<Mat>> Kx(exx != 0.0 ? nset : 0, std::vector<Mat>(NP, Mat::Zero(n_, n_)));  // half of K^x
   std::vector<std::array<Mat, 3>> Th(exx != 0.0 ? nset : 0);  // sum_l T_c(P; m l) C_lj as (P,j; m)
   for (int s = 0; s < static_cast<int>(Th.size()); ++s)
-    for (Mat& m : Th[s]) m = Mat::Zero(static_cast<long>(naux_) * C[s].cols(), n_);
+    for (Mat& m : Th[s]) m = Mat::Zero(static_cast<Index>(naux_) * C[s].cols(), n_);
   Mat rhs = Mat::Zero(naux_, NP);  // a^x - V^x c
 #pragma omp parallel
   {
@@ -499,7 +501,7 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
     // T_c for a shell pair, derivative on `d`, other function `o`: rows
     // (index in J) + nj p so that the functions of one atom are contiguous.
     auto derivs = [&](int d, int o, bool d_is_J, Mat* T, int ni, int nj) {
-      for (int x = 0; x < 3; ++x) T[x] = Mat::Zero(static_cast<long>(nj) * naux_, ni);
+      for (int x = 0; x < 3; ++x) T[x] = Mat::Zero(static_cast<Index>(nj) * naux_, ni);
       if (std::max(Qd[static_cast<size_t>(d) * ns + o], Q[static_cast<size_t>(d) * ns + o]) < kSchwarzThreshold) return false;
       const int nd = sh[d].nao, no = sh[o].nao;
       for (int P = 0; P < nx; ++P) {
@@ -511,7 +513,7 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
             for (int q = 0; q < no; ++q)
               for (int e = 0; e < nd; ++e) {
                 const double v = -buf[e + nd * (q + static_cast<size_t>(no) * (p + static_cast<size_t>(np) * x))];
-                const long row = nj * static_cast<long>(xs[P].ao0 + p);
+                const Index row = nj * static_cast<Index>(xs[P].ao0 + p);
                 if (d_is_J) T[x](row + e, q) = v;
                 else T[x](row + q, e) = v;
               }
@@ -533,7 +535,7 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
           gemm(false, naux_, nj, no, t[s].col(n).data(), naux_, CJ.data(), no, g.data(), naux_);
           double* o = GJ.col(n).data();
           for (int l = 0; l < nj; ++l)
-            for (int p = 0; p < naux_; ++p) o[l + static_cast<long>(nj) * p] = g(p, l);
+            for (int p = 0; p < naux_; ++p) o[l + static_cast<Index>(nj) * p] = g(p, l);
         }
         gs.push_back(GJ);
       }
@@ -550,7 +552,7 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
               for (int A = 0; A < natm; ++A) {
                 double part = 0;
                 for (int p = p0[A]; p < p1[A]; ++p) {
-                  const long r = l + static_cast<long>(nj) * p;
+                  const Index r = l + static_cast<Index>(nj) * p;
                   whole += c(p) * T1[x](r, i);
                   part += c(p) * (T1[x](r, i) + T2[x](r, i));
                   rt(p, 3 * aI + x) += d2 * T1[x](r, i);
@@ -575,7 +577,7 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
             U = T1[x] + T2[x];
             for (int A = 0; A < natm; ++A) {
               if (p1[A] <= p0[A]) continue;
-              const long r0 = static_cast<long>(nj) * p0[A];
+              const Index r0 = static_cast<Index>(nj) * p0[A];
               gemm(true, ni, n_, nj * (p1[A] - p0[A]), U.data() + r0, rows, gs[s].data() + r0, rows, M.data(), ni);
               kt[s][3 * A + x].middleRows(i0, ni) -= M;
             }
@@ -675,7 +677,7 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
 #pragma omp parallel for schedule(static)
   for (int a = 0; a < n_; ++a)
     for (int e = 0; e <= a; ++e) {
-      const auto col = B_.col(static_cast<long>(a) * (a + 1) / 2 + e);
+      const auto col = B_.col(static_cast<Index>(a) * (a + 1) / 2 + e);
       for (int k = 0; k < NP; ++k) {
         const double v = col.dot(Y.col(k));
         Jx[k](a, e) += v;
@@ -699,7 +701,7 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
         for (int A = 0; A < natm; ++A) {
           const int np = p1[A] - p0[A], ld = static_cast<int>(t[s].rows());
           for (int i = 0; i < no && np > 0; ++i) {
-            const long o = p0[A] + static_cast<long>(naux_) * i;
+            const Index o = p0[A] + static_cast<Index>(naux_) * i;
             gemm(true, n_, n_, np, t[s].data() + o, ld, St.data() + o, ld, M.data(), n_);
             Kx[s][3 * A + x] -= M;  // its transpose comes with that of the rest
           }
@@ -709,7 +711,7 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
     Mat acc = Mat::Zero(NP, NP);
 #pragma omp parallel
     {
-      Mat at = Mat::Zero(NP, NP), R(static_cast<long>(naux_) * no, NP), Yp(R.rows(), NP), W(naux_, no), ci(naux_, no), YY(NP, NP);
+      Mat at = Mat::Zero(NP, NP), R(static_cast<Index>(naux_) * no, NP), Yp(R.rows(), NP), W(naux_, no), ci(naux_, no), YY(NP, NP);
 #pragma omp for schedule(dynamic, 1)
       for (int i = 0; i < no; ++i) {
         R.setZero();
@@ -722,18 +724,18 @@ void DfStore::hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double
             auto r = R.col(3 * A + x);
             r.noalias() = Th[s][x].middleCols(m0[A], nm) * C[s].col(i).segment(m0[A], nm);
             const Mat CA = C[s].middleRows(m0[A], nm);
-            gemm(false, naux_, no, nm, Th[s][x].data() + static_cast<long>(naux_) * i + static_cast<long>(Th[s][x].rows()) * m0[A],
+            gemm(false, naux_, no, nm, Th[s][x].data() + static_cast<Index>(naux_) * i + static_cast<Index>(Th[s][x].rows()) * m0[A],
                  static_cast<int>(Th[s][x].rows()), CA.data(), nm, W.data(), naux_);
             r += Eigen::Map<const Vec>(W.data(), W.size());
             all += r;
           }
           for (int j = 0; j < no; ++j)
-            for (int p = 0; p < naux_; ++p) R(p + static_cast<long>(naux_) * j, 3 * patom[p] + x) -= all(p + static_cast<long>(naux_) * j);
+            for (int p = 0; p < naux_; ++p) R(p + static_cast<Index>(naux_) * j, 3 * patom[p] + x) -= all(p + static_cast<Index>(naux_) * j);
           // V^x c_ij
           ci = Eigen::Map<const Mat>(f.cij[s].col(i).data(), naux_, no);
           gemm(false, naux_, no, naux_, S[x].data(), naux_, ci.data(), naux_, W.data(), naux_);
           for (int j = 0; j < no; ++j)
-            for (int p = 0; p < naux_; ++p) R(p + static_cast<long>(naux_) * j, 3 * patom[p] + x) -= W(p, j);
+            for (int p = 0; p < naux_; ++p) R(p + static_cast<Index>(naux_) * j, 3 * patom[p] + x) -= W(p, j);
           for (int A = 0; A < natm; ++A) {
             const int np = p1[A] - p0[A];
             if (np <= 0) continue;
@@ -765,9 +767,9 @@ Mat tall_tmul(const Mat& A, const Mat& B) {
 #pragma omp parallel
   {
     Mat t = Mat::Zero(A.cols(), B.cols()), s(A.cols(), B.cols());
-    constexpr long kRows = 1024;
+    constexpr Index kRows = 1024;
 #pragma omp for schedule(dynamic, 1)
-    for (long r = 0; r < A.rows(); r += kRows) {
+    for (Index r = 0; r < A.rows(); r += kRows) {
       const int h = static_cast<int>(std::min(kRows, A.rows() - r));
       gemm(true, static_cast<int>(A.cols()), static_cast<int>(B.cols()), h, A.data() + r, static_cast<int>(A.rows()), B.data() + r,
            static_cast<int>(B.rows()), s.data(), static_cast<int>(A.cols()));
@@ -785,8 +787,8 @@ Mat second_transform(const Mat& X, const Mat& C, int naux) {
   Mat b(X.rows(), nj);
 #pragma omp parallel for schedule(dynamic, 1)
   for (int i = 0; i < no; ++i)
-    gemm(false, naux, nj, static_cast<int>(C.rows()), X.data() + static_cast<long>(naux) * i, static_cast<int>(X.rows()), C.data(),
-         static_cast<int>(C.rows()), b.data() + static_cast<long>(naux) * i, static_cast<int>(b.rows()));
+    gemm(false, naux, nj, static_cast<int>(C.rows()), X.data() + static_cast<Index>(naux) * i, static_cast<int>(X.rows()), C.data(),
+         static_cast<int>(C.rows()), b.data() + static_cast<Index>(naux) * i, static_cast<int>(b.rows()));
   return b;
 }
 }  // namespace
@@ -809,14 +811,14 @@ void DfResponse::apply(const std::vector<const Mat*>& W, double w, std::vector<M
     const int no = static_cast<int>(C_[s].cols());
     const Mat XW = s_.half_transform(W[s]->data(), no);
     const Mat bW = second_transform(XW, C_[s], naux);
-    for (int i = 0; i < no; ++i) g += 2.0 * w * bW.col(i).segment(static_cast<long>(naux) * i, naux);
+    for (int i = 0; i < no; ++i) g += 2.0 * w * bW.col(i).segment(static_cast<Index>(naux) * i, naux);
     if (exx_ != 0.0) out[s] = -exx_ * (tall_tmul(X_[s], bW) + tall_tmul(XW, b_[s]));
     else out[s] = Mat::Zero(C_[s].rows(), no);
   }
   for (size_t s = 0; s < C_.size(); ++s)
 #pragma omp parallel for schedule(static)
     for (int j = 0; j < static_cast<int>(C_[s].cols()); ++j)
-      out[s].col(j).noalias() += X_[s].middleRows(static_cast<long>(naux) * j, naux).transpose() * g;
+      out[s].col(j).noalias() += X_[s].middleRows(static_cast<Index>(naux) * j, naux).transpose() * g;
 }
 
 }  // namespace qm

@@ -11,7 +11,7 @@ namespace {
 constexpr int MR = 8, NR = 6, KC = 256, MC = 128, NC = 96;
 
 // C(8 x 6) += a b over kc, a and b packed.
-void micro(int kc, const double* a, const double* b, double* C, long ldc) {
+void micro(int kc, const double* a, const double* b, double* C, long long ldc) {
   V c0[NR], c1[NR];
   for (int j = 0; j < NR; ++j) c0[j] = c1[j] = V{};
 #pragma GCC unroll 1
@@ -32,7 +32,7 @@ void micro(int kc, const double* a, const double* b, double* C, long ldc) {
 }
 
 // q[4 l + stride..]: the l-th elements of four columns side by side.
-void pack4(int kc, const double* c, long ld, double* q, int stride) {
+void pack4(int kc, const double* c, long long ld, double* q, int stride) {
   int l = 0;
   for (; l + 4 <= kc; l += 4) {
     const __m256d a = _mm256_loadu_pd(c + l), b = _mm256_loadu_pd(c + ld + l), d = _mm256_loadu_pd(c + 2 * ld + l),
@@ -49,7 +49,7 @@ void pack4(int kc, const double* c, long ld, double* q, int stride) {
 }
 
 void gemm(int trans, int m, int n, int k, const double* A, int lda_, const double* B, int ldb_, double* C, int ldc_) {
-  const long lda = lda_, ldb = ldb_, ldc = ldc_;
+  const long long lda = lda_, ldb = ldb_, ldc = ldc_;
   static thread_local double pa[MC * KC], pb[NC * KC];
   for (int j = 0; j < n; ++j)
     for (int i = 0; i < m; ++i) C[i + ldc * j] = 0;
@@ -59,16 +59,16 @@ void gemm(int trans, int m, int n, int k, const double* A, int lda_, const doubl
       const int nc = n - j0 < NC ? n - j0 : NC;
       for (int j = 0; j < nc; j += NR)
         if (j + NR <= nc) {
-          double* q = pb + static_cast<long>(j) * kc;
+          double* q = pb + static_cast<long long>(j) * kc;
           const double* c = B + l0 + ldb * (j0 + j);
           pack4(kc, c, ldb, q, NR);
           for (int l = 0; l < kc; ++l) { q[l * NR + 4] = c[l + 4 * ldb]; q[l * NR + 5] = c[l + 5 * ldb]; }
         } else for (int l = 0; l < kc; ++l)
-          for (int q = 0; q < NR; ++q) pb[static_cast<long>(j) * kc + l * NR + q] = j + q < nc ? B[l0 + l + ldb * (j0 + j + q)] : 0.0;
+          for (int q = 0; q < NR; ++q) pb[static_cast<long long>(j) * kc + l * NR + q] = j + q < nc ? B[l0 + l + ldb * (j0 + j + q)] : 0.0;
       for (int i0 = 0; i0 < m; i0 += MC) {
         const int mc = m - i0 < MC ? m - i0 : MC;
         for (int i = 0; i < mc; i += MR) {
-          double* q = pa + static_cast<long>(i) * kc;
+          double* q = pa + static_cast<long long>(i) * kc;
           const int mr = mc - i < MR ? mc - i : MR;
           if (mr == MR && trans) {
             pack4(kc, A + l0 + lda * (i0 + i), lda, q, MR);
@@ -83,7 +83,7 @@ void gemm(int trans, int m, int n, int k, const double* A, int lda_, const doubl
         for (int j = 0; j < nc; j += NR)
           for (int i = 0; i < mc; i += MR) {
             const int mr = mc - i < MR ? mc - i : MR, nr = nc - j < NR ? nc - j : NR;
-            const double *a = pa + static_cast<long>(i) * kc, *b = pb + static_cast<long>(j) * kc;
+            const double *a = pa + static_cast<long long>(i) * kc, *b = pb + static_cast<long long>(j) * kc;
             double* c = C + i0 + i + ldc * (j0 + j);
             if (mr == MR && nr == NR) { micro(kc, a, b, c, ldc); continue; }
             double t[MR * NR] = {0};
