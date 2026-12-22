@@ -5734,6 +5734,15 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME command_env COMMAND command_env_test)
   set_tests_properties(command_env PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 
+  # Replacing a file another program is reading, as a calculation's
+  # properties are, must wait for it on Windows, not fail (#1479).
+  add_executable(renameReplaceTest tests/filedsi/renameReplaceTest.C)
+  find_package(Threads REQUIRED)
+  target_include_directories(renameReplaceTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(renameReplaceTest PRIVATE Threads::Threads)
+  add_test(NAME rename_replace COMMAND renameReplaceTest)
+  set_tests_properties(rename_replace PROPERTIES TIMEOUT 60)
+
   # The Tail window's read on a blocking pipe must not wait (Windows hang).
   add_executable(testStreamRead tests/transport/streamRead.C)
   find_package(Threads REQUIRED)
