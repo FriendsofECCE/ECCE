@@ -1,0 +1,10 @@
+# Parse descriptor for the LAMMPS log file (lammps.lmpout).
+
+# "LAMMPS (4 Feb 2025)", the first line.
+[VERSION]
+Script=lammps.version
+Begin=^LAMMPS \(
+Frequency=first
+Skip=0
+Lines=1
+[END]

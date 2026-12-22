@@ -1,0 +1,16 @@
+cap/LAMMPS.edml
+codereg/lammpsruntype.dlg
+codereg/lammpsruntype.py
+codereg/lammpstheory.dlg
+codereg/lammpstheory.py
+config/LAMMPS.xml
+manifest.json
+parsers/ai.lammps
+parsers/lammps.desc
+parsers/lammps.launchpp
+parsers/lammps.tpl
+parsers/lammps.version
+parsers/lammps_check.py
+parsers/lammps_data.py
+parsers/lammps_job.py
+pixmaps/calclammps.xpm

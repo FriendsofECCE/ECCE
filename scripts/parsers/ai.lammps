@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+################################################################################
+# FILENAME:  ai.lammps
+#
+# SYNTAX: ai.lammps -p -f -n <basename> -t <template> [-h] [-v]
+#
+# PURPOSE:
+#       Take an ECCE dictionary (.param) and fragment (.frag) and write a
+#       LAMMPS input: a minimisation, or NVE, NVT or NPT dynamics.
+#
+#       The deck is one file. LAMMPS reads the atoms from a data file, so that
+#       file follows the "quit" line, where LAMMPS never reads, between
+#       "# ecce-data" lines; lammps_job.py cuts it out in the run directory.
+#
+#       Anything the structure needs and the settings lack (Lennard-Jones
+#       parameters for an element, a cell for constant pressure) is an error
+#       that names it. Nothing is filled in.
+################################################################################
+import re
+import sys
+
+from ai_common import Generator, WS, main, numeric
+from lammps_data import MASSES, UNITS, Box
+
+FLOAT = rb'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
+
+
+def num(value):
+    return b'%.10g' % value
+
+
+class Lammps(Generator):
+    def __init__(self):
+        super().__init__('lammps')
+        self.cell, self.box, self.types = None, None, []
+        self.lj = {}
+
+    def read_frag(self, data):
+        super().read_frag(data)
+        lines = data.split(b'\n')
+        for i, line in enumerate(lines):
+            if line.startswith(b'lattice_vectors:'):
+                self.cell = [[numeric(x) for x in row.split()[:3]] for row in lines[i + 1:i + 4]]
+
+    def choice(self, key, default, offered):
+        value = self.value(key) or default
+        if value not in offered:
+            self.error(b"'" + value + b"' is not offered for " + key.encode() + b' (' + b', '.join(offered) + b')')
+        return value
+
+    def positive(self, key, default, what, zero=False):
+        text = self.value(key) or default
+        if not re.fullmatch(FLOAT, text) or float(text) < 0 or (float(text) == 0 and not zero):
+            self.error(what + b' must be a ' + (b'number that is not negative' if zero else b'positive number') +
+                       b", not '" + text + b"'")
+        return float(text)
+
+    def count(self, key, default, what):
+        return int(self.positive(key, default, what))
+
+    # Everything that can refuse the deck happens here, before the template.
+    def _prepare(self):
+        if not self.atoms:
+            self.error(b'Fragment has no atoms!')
+        for symbol, _ in self.atoms:
+            if symbol not in MASSES:
+                self.error(b"'" + symbol + b"' is not an element LAMMPS can be given a mass for; remove dummy atoms and nubs")
+            if symbol not in self.types:
+                self.types.append(symbol)
+        self.units = self.choice('ES.Theory.LAMMPS.Units', b'real', (b'real', b'metal'))
+        self.factor = UNITS[self.units]
+        if self.cell:
+            try:
+                self.box = Box(self.cell)
+            except ValueError as exc:
+                self.error(str(exc).encode())
+        self.runtype = self.value('RunType')
+        if self.runtype not in (b'Geometry', b'Molecular Dynamics'):
+            self.error(b"unsupported runtype '" + self.runtype + b"' (Geometry and Molecular Dynamics are)")
+        self.cutoff = self.positive('ES.Theory.LAMMPS.Cutoff', b'10.0', b'the cutoff')
+        self.read_lj()
+        shapes = {b'isotropic': b'iso', b'anisotropic': b'aniso', b'triclinic': b'tri'}
+        self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.CellShape', b'isotropic', tuple(shapes))]
+        self.ensemble = b''
+        if self.runtype == b'Molecular Dynamics':
+            self.ensemble = self.choice('ES.Runtype.LAMMPS.Ensemble', b'NVT', (b'NVE', b'NVT', b'NPT'))
+            if self.ensemble == b'NPT' and not self.box:
+                self.error(b'constant pressure (NPT) needs a periodic cell; add one in the Periodic Builder or use NVT')
+        else:
+            self.minimizer = self.choice('ES.Runtype.LAMMPS.Minimizer', b'cg', (b'cg', b'sd', b'fire'))
+            self.relax = self.flag('ES.Runtype.LAMMPS.RelaxCell')
+            if self.relax and not self.box:
+                self.error(b'relaxing the cell needs a periodic cell; add one in the Periodic Builder')
+            if self.relax and self.minimizer == b'fire':
+                self.error(b'LAMMPS cannot relax the cell with the fire minimiser; choose cg or sd')
+
+    # "Ar 0.238 3.405; Kr 0.318 3.65": element, epsilon in kcal/mol, sigma in A.
+    def read_lj(self):
+        for entry in re.split(rb'[;,]', self.value('ES.Theory.LAMMPS.LJParameters')):
+            words = entry.split()
+            if not words:
+                continue
+            if len(words) != 3 or not re.fullmatch(FLOAT, words[1]) or not re.fullmatch(FLOAT, words[2]):
+                self.error(b"the Lennard-Jones entry '" + entry.strip(WS) +
+                           b"' is not an element, epsilon (kcal/mol) and sigma (Angstrom)")
+            eps, sigma = float(words[1]), float(words[2])
+            if eps < 0 or sigma < 0:
+                self.error(b"the Lennard-Jones entry '" + entry.strip(WS) + b"' has a negative number")
+            if words[0] in self.lj:
+                self.error(b'there are two Lennard-Jones entries for ' + words[0])
+            self.lj[words[0]] = (eps, sigma)
+        missing = [t for t in self.types if t not in self.lj]
+        if missing:
+            self.error(b'no Lennard-Jones parameters for ' + b', '.join(missing) +
+                       b' (Theory Details, "element epsilon sigma" separated by semicolons)')
+
+    def put(self, lines):
+        self.line = b'\n'.join(lines)
+        return self.line
+
+    def Header(self, *args):
+        title = re.sub(rb'[^\x20-\x7e]', b'?', self.TitleLine())
+        lines = [b'# ' + title,
+                 b'# units ' + self.units + b': ' + self.factor['text'],
+                 b'units ' + self.units,
+                 b'atom_style charge',
+                 b'boundary ' + (b'p p p' if self.box else b'm m m')]
+        if self.box and self.box.rotated:
+            lines.insert(2, b'# The cell is turned so that a lies along x and b in the xy plane, as LAMMPS needs.')
+        return self.put(lines)
+
+    def Interactions(self, *args):
+        mix = self.choice('ES.Theory.LAMMPS.Mixing', b'arithmetic', (b'arithmetic', b'geometric'))
+        lines = [b'pair_style lj/cut ' + num(self.cutoff),
+                 b'pair_modify mix ' + mix + (b' tail yes' if self.box and self.flag('ES.Theory.LAMMPS.TailCorrection', 1) else b' tail no'),
+                 b'read_data lammps.data']
+        for i, symbol in enumerate(self.types, 1):
+            eps, sigma = self.lj[symbol]
+            lines.append(b'pair_coeff %d %d ' % (i, i) + num(eps * self.factor['energy']) + b' ' + num(sigma) + b' # ' + symbol)
+        lines += [b'neighbor 2.0 bin', b'neigh_modify delay 0 every 1 check yes']
+        return self.put(lines)
+
+    def Output(self, *args):
+        every = self.count('ES.Runtype.LAMMPS.ThermoEvery', b'100', b'the interval between energy lines')
+        frames = self.count('ES.Runtype.LAMMPS.FrameEvery', b'100', b'the interval between frames')
+        return self.put([
+            b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz',
+            b'thermo_modify format float %.10g flush yes',
+            b'thermo %d' % every,
+            b'dump trajectory all custom %d lammps.lammpstrj id element xu yu zu' % frames,
+            b'dump_modify trajectory sort id first yes element ' + b' '.join(self.types)])
+
+    def Run(self, *args):
+        return self.put(self.dynamics() if self.ensemble else self.minimisation())
+
+    def minimisation(self):
+        lines = []
+        if self.relax:
+            pressure = numeric(self.value('ES.Runtype.LAMMPS.MinPressure') or b'0') * self.factor['pressure']
+            lines.append(b'fix cell all box/relax ' + self.coupling + b' ' + num(pressure) + b' vmax 0.001')
+        etol = self.positive('ES.Runtype.LAMMPS.EnergyTolerance', b'1e-8', b'the energy tolerance', True)
+        ftol = self.positive('ES.Runtype.LAMMPS.ForceTolerance', b'1e-4', b'the force tolerance', True) * self.factor['energy']
+        steps = self.count('ES.Runtype.LAMMPS.MaxSteps', b'5000', b'the maximum number of steps')
+        if self.minimizer == b'fire':
+            lines.append(b'timestep ' + num(self.factor['time']))
+        lines += [b'min_style ' + self.minimizer,
+                  b'minimize ' + num(etol) + b' ' + num(ftol) + b' %d %d' % (steps, 10 * steps)]
+        return lines
+
+    def dynamics(self):
+        temperature = self.positive('ES.Runtype.LAMMPS.Temperature', b'300.0', b'the temperature', self.ensemble == b'NVE')
+        step = self.positive('ES.Runtype.LAMMPS.TimeStep', b'1.0', b'the time step')
+        steps = self.count('ES.Runtype.LAMMPS.Steps', b'10000', b'the number of steps')
+        seed = self.count('ES.Runtype.LAMMPS.Seed', b'12345', b'the random seed')
+        time = self.factor['time']
+        lines = [b'timestep ' + num(step * time)]
+        if temperature > 0:
+            lines.append(b'velocity all create ' + num(temperature) + b' %d mom yes rot %s dist gaussian' % (
+                seed, b'no' if self.box else b'yes'))
+        t = num(temperature)
+        damp = num(self.positive('ES.Runtype.LAMMPS.TempDamp', b'100.0', b'the thermostat time') * time)
+        thermostat = b' temp ' + t + b' ' + t + b' ' + damp
+        if self.ensemble == b'NVE':
+            lines.append(b'fix integrate all nve')
+        elif self.ensemble == b'NVT':
+            lines.append(b'fix integrate all nvt' + thermostat)
+        else:
+            p = num(numeric(self.value('ES.Runtype.LAMMPS.Pressure') or b'1') * self.factor['pressure'])
+            pdamp = num(self.positive('ES.Runtype.LAMMPS.PressDamp', b'1000.0', b'the barostat time') * time)
+            lines.append(b'fix integrate all npt' + thermostat + b' ' + self.coupling + b' ' + p + b' ' + p + b' ' + pdamp)
+        lines.append(b'run %d' % steps)
+        return lines
+
+    def DataSection(self, *args):
+        atoms = [(s, [numeric(c) for c in xyz]) for s, xyz in self.atoms]
+        if self.box:
+            atoms = [(s, self.box.place(r)) for s, r in atoms]
+            box = self.box.lines()
+        else:
+            # LAMMPS grows this box with the atoms ("m"); it refuses to run when
+            # the box is much smaller than the cutoff.
+            m = self.cutoff + 2.0
+            box = ['%.10f %.10f %slo %shi' % (min(r[k] for _, r in atoms) - m, max(r[k] for _, r in atoms) + m, n, n)
+                   for k, n in enumerate('xyz')]
+        text = ['quit', '# ecce-data begin', 'LAMMPS data file written by ECCE', '',
+                '%d atoms' % len(atoms), '%d atom types' % len(self.types), ''] + box + ['', 'Masses', '']
+        text += ['%d %.7g # %s' % (i, MASSES[t], t.decode()) for i, t in enumerate(self.types, 1)]
+        text += ['', 'Atoms # charge', '']
+        text += ['%d %d 0.0 %.10f %.10f %.10f' % ((i, self.types.index(s) + 1) + tuple(r))
+                 for i, (s, r) in enumerate(atoms, 1)]
+        return self.put([t.encode() for t in text + ['# ecce-data end']])
+
+
+if __name__ == '__main__':
+    main(Lammps())

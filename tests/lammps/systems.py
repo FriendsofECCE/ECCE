@@ -1,0 +1,96 @@
+"""Small structures and the generator call the LAMMPS tests share."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+PARSERS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
+ARGON = 'Ar 0.238 3.405'
+FCC = ((0, 0, 0), (.5, .5, 0), (.5, 0, .5), (0, .5, .5))
+
+
+def fcc(symbols, a, n):
+    """n x n x n cubic cells; symbols are taken in turn for the four sites."""
+    atoms = [(symbols[s % len(symbols)], [(c + d) * a for c, d in zip((i, j, k), site)])
+             for i in range(n) for j in range(n) for k in range(n) for s, site in enumerate(FCC)]
+    return atoms, [[a * n, 0, 0], [0, a * n, 0], [0, 0, a * n]]
+
+
+def frag(atoms, cell=None):
+    text = 'title:\ttest\ntype:\tmolecule\n'
+    if cell:
+        text += 'lattice_vectors: \n' + ''.join('%.10f %.10f %.10f\n' % tuple(v) for v in cell)
+    text += 'num_atoms: %d\natom_info: symbol cart\natom_list:\n' % len(atoms)
+    return text + ''.join('%s %.10f %.10f %.10f\n' % ((s,) + tuple(r)) for s, r in atoms)
+
+
+def param(runtype, **settings):
+    text = 'title: test\nCategory: FF\nTheory: %s\nRunType: %s\nCharge: 0\n' % (settings.pop('theory', 'LJ'), runtype)
+    for key, value in settings.items():
+        group = 'Theory' if key in ('Units', 'LJParameters', 'Cutoff', 'Mixing', 'TailCorrection') else 'Runtype'
+        text += 'ES.%s.LAMMPS.%s: %s\n' % (group, key, value)
+    return text
+
+
+def deck(folder, atoms, cell, runtype, **settings):
+    """(deck text or None, stderr) of ai.lammps in a fresh folder."""
+    folder = Path(folder)
+    folder.mkdir(parents=True)
+    (folder / 'x.frag').write_text(frag(atoms, cell))
+    (folder / 'x.param').write_text(param(runtype, **settings))
+    (folder / 'lammps.lmpin').write_bytes((PARSERS / 'lammps.tpl').read_bytes())
+    proc = subprocess.run([sys.executable, str(PARSERS / 'ai.lammps'), '-p', '-f', '-n', 'x', '-t', 'lammps.lmpin'],
+                          cwd=str(folder), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    if proc.returncode:
+        return None, proc.stderr
+    return (folder / 'lammps.lmpin').read_text(), proc.stderr
+
+
+def dataSection(text):
+    return text.split('# ecce-data begin\n', 1)[1].rsplit('# ecce-data end', 1)[0]
+
+
+def run(lmp, folder, text):
+    """Run a deck as the job script does (one process); the log's text."""
+    folder = Path(folder)
+    (folder / 'lammps.data').write_text(dataSection(text))
+    env = dict(os.environ, OMP_NUM_THREADS='1')
+    proc = subprocess.run([lmp, '-in', 'lammps.lmpin', '-log', 'lammps.lmpout', '-screen', 'none'],
+                          cwd=str(folder), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, universal_newlines=True, timeout=600)
+    log = (folder / 'lammps.lmpout').read_text() if (folder / 'lammps.lmpout').exists() else ''
+    return proc.returncode, log, proc.stdout
+
+
+def thermo(log):
+    """The rows LAMMPS prints between the header line and "Loop time"."""
+    rows, names = [], None
+    for line in log.splitlines():
+        words = line.split()
+        if words[:1] == ['Step']:
+            names = words
+        elif line.startswith('Loop time'):
+            names = None
+        elif names and len(words) == len(names):
+            try:
+                rows.append(dict(zip(names, map(float, words))))
+            except ValueError:
+                pass
+    return rows
+
+
+class Checker:
+    def __init__(self):
+        self.failed = 0
+
+    def __call__(self, ok, what, detail=''):
+        print('%s  %s' % ('ok  ' if ok else 'FAIL', what))
+        if not ok:
+            self.failed += 1
+            print('      ' + str(detail).strip().replace('\n', '\n      ')[-1500:])
+        return ok
+
+    def finish(self):
+        print('%d failed' % self.failed if self.failed else 'all passed')
+        return 1 if self.failed else 0

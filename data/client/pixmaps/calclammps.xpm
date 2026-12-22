@@ -1,0 +1,23 @@
+/* XPM */
+/* Calculation icon for LAMMPS: an "L" with particles, 16x16 as the others. */
+static char * calclammps_xpm[] = {
+"16 16 3 1",
+" 	c None",
+"+	c #1F5FA8",
+".	c #D9822B",
+"                ",
+" ++             ",
+" ++             ",
+" ++   ..   ..   ",
+" ++   ..   ..   ",
+" ++             ",
+" ++             ",
+" ++   ..   ..   ",
+" ++   ..   ..   ",
+" ++             ",
+" ++             ",
+" ++             ",
+" +++++++++++++  ",
+" +++++++++++++  ",
+"                ",
+"                "};

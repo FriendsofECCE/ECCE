@@ -2152,6 +2152,22 @@ temporary one), `ECCE_PACK_NO_NETWORK=1` (any download is exit 2). Log:
 `~/.ECCE/logs/packs.log`. Tests: `ctest -L packs`; failing ones labelled
 `packs-pending` wait for later stages of #475.
 
+**LAMMPS (`packs/LAMMPS`, #1171) exists only as a pack**: neither build
+installs its files, and a build without `ECCE_CODE_PACKS` cannot use it. So
+far: Theory `FF/LJ` with run types Molecular Dynamics (NVE, NVT, NPT) and
+Geometry (minimisation, optionally with the cell). Settings are always in
+kcal/mol, Angstrom, fs, K and bar; `ES.Theory.LAMMPS.Units` (`real`, `metal`)
+only chooses the unit style of the deck, and its header names the units.
+`ES.Theory.LAMMPS.LJParameters` is `element epsilon sigma; ...`; an element
+without an entry is an error, never a default. The deck `lammps.lmpin` holds
+the atoms after its `quit` line; to run it by hand:
+
+    sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' lammps.lmpin | sed '1d;$d' > lammps.data
+    lmp -in lammps.lmpin -log lammps.lmpout -screen none
+
+Tests: `lammps_input`, `lammps_runs` (needs `lmp`), `packs_lammps`, and in a
+build with packs `launch_lammps`.
+
 ## Commands
 
 The `ecce-launch`, `ecce-terminate`, `ecce-reconnect`, `ecce-fetch`,

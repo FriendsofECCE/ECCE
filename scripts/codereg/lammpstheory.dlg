@@ -1,0 +1,16 @@
+# LAMMPS Theory Details for the native engine (bin/ecce-dialog), the same
+# dialog as lammpstheory.py.  Keep the two in step: tests/dialogs/native_test.py
+# compares what they send.
+
+dialog title="ECCE LAMMPS Editor: Theory Details"
+
+box label="Lennard-Jones"
+text name=ES.Theory.LAMMPS.LJParameters label="Parameters:" default="" export=1
+note label="Element, epsilon (kcal/mol), sigma (A); next element"
+combo name=ES.Theory.LAMMPS.Mixing label="Mixing of sigma:" choices="arithmetic|geometric" default=arithmetic export=1
+float name=ES.Theory.LAMMPS.Cutoff label="Cutoff:" unit=A default=10.0 hard="(0..)" soft="[6..20]" export=1
+check name=ES.Theory.LAMMPS.TailCorrection label=" Long-range correction to energy and pressure (periodic cell)" default=1 export=1
+
+box label="LAMMPS Input"
+combo name=ES.Theory.LAMMPS.Units label="Unit style:" choices="real|metal" default=real export=1
+note label="real: kcal/mol, fs, atm; metal: eV, ps, bar. The values above are converted."
