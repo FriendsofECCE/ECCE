@@ -5,6 +5,8 @@ The trajectory is one decane molecule from the stored frames of the General
 Chemistry example, placed across the corner of a periodic box and wrapped atom
 by atom, so a result without whole molecules would be wrong by nanometres.
 One molecule only: gmx rmsf does not follow molecules across the box edge.
+gmx rmsf also fits on the reference as it stands, cut or not, so it alone
+gets a run input file with the molecule whole.
 gmx prints 4 decimals; the tolerance is 1e-4 nm.  SKIPs (77) without gmx.
 """
 import json
@@ -58,10 +60,15 @@ def frames():
     return out
 
 
-def wrapped(mol, k):
-    """The molecule's centre near the box corner, drifting; each atom wrapped."""
+def placed(mol, k):
+    """The molecule's centre near the box corner, drifting; the molecule whole.
+    Rounded as in a .gro, so that the wrapped copy is the same structure."""
     c = [sum(p[d] for p in mol) / N for d in range(3)]
-    return [[(p[d] - c[d] + 0.03 * k) % BOX for d in range(3)] for p in mol]
+    return [[round(p[d] - c[d] + 0.03 * k, 3) for d in range(3)] for p in mol]
+
+
+def wrapped(mol, k):
+    return [[v % BOX for v in p] for p in placed(mol, k)]
 
 
 def gro(path, mols, names):
@@ -113,12 +120,14 @@ def main():
               "%d stored frames, %d cut by the box edge" % (len(mols), split))
         # The last frame is the starting structure: the reference is cut as well.
         gro(os.path.join(work, "start.gro"), mols[-1:], names)
+        gro(os.path.join(work, "whole.gro"), [placed(whole[-1], len(whole) - 1)], names)
         gro(os.path.join(work, "frames.gro"), mols, names)
         out = os.path.join(work, "calc", "Outputs")
         os.makedirs(out)
         tpr, xtc = os.path.join(out, "topol.tpr"), os.path.join(out, "traj.xtc")
-        run(["grompp", "-f", "run.mdp", "-c", "start.gro", "-p", "topol.top", "-o", tpr,
-             "-maxwarn", "5"])
+        for start, to in (("start.gro", tpr), ("whole.gro", "whole.tpr")):
+            run(["grompp", "-f", "run.mdp", "-c", start, "-p", "topol.top", "-o", to,
+                 "-maxwarn", "5"])
         run(["trjconv", "-f", "frames.gro", "-o", xtc])
 
         carbons = [i for i in range(1, N + 1) if names[i - 1].startswith("C")]
@@ -129,7 +138,7 @@ def main():
                 h.write("[ one ]\n%s\n" % " ".join(str(i) for i in idx))
             for per in ("atom", "residue"):
                 for window in ([], ["2", "5"]):
-                    a = ["rmsf", "-s", tpr, "-f", xtc, "-n", "one.ndx", "-o", "rmsf.xvg"]
+                    a = ["rmsf", "-s", "whole.tpr", "-f", xtc, "-n", "one.ndx", "-o", "rmsf.xvg"]
                     c = [sys.executable, CLI, os.path.join(work, "calc"), "rmsf", "--group", sel,
                          "--per", per, "--json"]
                     if per == "residue":
