@@ -4482,25 +4482,10 @@ static string builtinCommand(const string& code)
     if (code == "Gaussian-09" || code == "Gaussian-03" || code == "Gaussian-98")
         return "$G" + code.substr(code.size() - 2) +
                " < $inFile > $outFile 2>&1";
-    if (code == "NWChem")
-        return "$nwchem $inFile > $outFile 2>&1\n" + one +
-               "mpirun -np $totalprocs $nwchem $runDir/$inFile > "
-               "$runDir/$outFile 2>&1 < /dev/null";
-    if (code == "MLP")
-        return "$mlp ecce-mlp.py $inFile > $outFile 2>&1\n# $mlp is the "
-               "Python registered for MLP (MACE); gensub writes ecce-mlp.py "
-               "into the run directory";
     if (code == "Vina")
         return "$vina --config vina.vinain --out poses.pdbqt > $outFile "
                "2>&1\n# gensub first writes receptor.pdbqt and ligand.pdbqt "
                "from the structure in $inFile with ecce-pdbqt";
-    if (code == "MOPAC")
-        return "$mopac $inFile >> $runDir/ecce.submit.log 2>&1\n"
-               "# before it, $outFile is linked to the .out file MOPAC "
-               "writes, so the run can be followed";
-    if (code == "GROMACS")
-        return "$gmx mdrun -deffnm <output file without extension> "
-               "-ntmpi 1 -ntomp $totalprocs >> $runDir/ecce.submit.log 2>&1";
     if (code == "GAMESS-US")
         return "$gamess $inFile > $outFile 2>&1\n" + one +
                "none: a command must be set";
@@ -4521,10 +4506,6 @@ string WxMachineRegister::blockExample(const BlockRow& b) const
         if (CodePrograms::described(code, d) && !d.environmentExample.empty())
             return "e.g. " + d.environmentExample;
         if (code == "Gaussian-09") return "e.g. g09root /opt";
-        if (code == "NWChem")
-            return "e.g. NWCHEM_BASIS_LIBRARY /usr/share/nwchem/libraries/";
-        if (code == "MOPAC" || code == "MLP")
-            return "e.g. OMP_NUM_THREADS 4";
         return "e.g. OMP_NUM_THREADS 4";
     }
     if (b.id == "ccmd")
@@ -4533,20 +4514,12 @@ string WxMachineRegister::blockExample(const BlockRow& b) const
         //  the example shows what a command of one's own is for.
         if (CodePrograms::described(code, d))
             return d.commandExample.empty() ? "" : "e.g. " + d.commandExample;
-        if (code == "NWChem")
-            return "e.g. mpirun -np $totalprocs $nwchem $inFile > $outFile";
         if (code == "Gaussian-09" || code == "Gaussian-03" ||
             code == "Gaussian-98")
             return "e.g. srun $G" + code.substr(code.size() - 2) +
                    " < $inFile > $outFile";
-        if (code == "GROMACS")
-            return "e.g. $gmx mdrun -deffnm md -ntomp $totalprocs -nb gpu";
-        if (code == "MLP")
-            return "e.g. CUDA_VISIBLE_DEVICES=0 $mlp ecce-mlp.py $inFile > $outFile";
         if (code == "Vina")
             return "e.g. nice $vina --config vina.vinain --cpu 4 --out poses.pdbqt > $outFile";
-        if (code == "MOPAC")
-            return "e.g. ln -sf mopac.out $outFile; nice $mopac $inFile";
         if (code == "GAMESS-US")
             return "e.g. rungms $inFile 00 $totalprocs > $outFile";
         if (code == "GAMESS-UK")

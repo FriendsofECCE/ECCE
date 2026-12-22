@@ -41,25 +41,11 @@ vector<string> CodePrograms::names(const string& code)
     Description d;
     if (described(code, d))
         n = d.names;
-    else if (code == "NWChem" || code == "NWChemMD")
-        n.push_back("nwchem");
     // The archived Gaussians: their packs do not say it.
     else if (code.compare(0, 9, "Gaussian-") == 0 && code.size() == 11)
         n.push_back("g" + code.substr(9));
     else if (code == "Vina")
         n.push_back("vina");
-    else if (code == "MLP")
-        n.push_back("python3");
-    else if (code == "MOPAC")
-    {
-        n.push_back("MOPAC2016.exe");
-        n.push_back("mopac");
-    }
-    else if (code == "GROMACS")
-    {
-        n.push_back("gmx");
-        n.push_back("gmx_mpi");
-    }
     else if (code == "GAMESS-US")
         n.push_back("gamess.00.x");
     else

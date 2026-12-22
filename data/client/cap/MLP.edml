@@ -77,4 +77,13 @@
   <LaunchPreprocessor>mlp.launchpp</LaunchPreprocessor>
 </IntegrationFiles>
 
+<!-- What Register Machines searches for and shows (CodePrograms.C): the Python
+     of the environment that has ASE and the potential (mace-torch); ECCE ships
+     no PyTorch. -->
+<ProgramNames>python3</ProgramNames>
+<ProgramExample>/home/you/mlp-venv/bin/python3</ProgramExample>
+<ProgramCommand>$mlp ecce-mlp.py $inFile &gt; $outFile 2&gt;&amp;1
+# $mlp is the Python registered for MLP (MACE); gensub writes ecce-mlp.py into the run directory</ProgramCommand>
+<ProgramCommandExample>CUDA_VISIBLE_DEVICES=0 $mlp ecce-mlp.py $inFile &gt; $outFile</ProgramCommandExample>
+
 </appdescriptor>

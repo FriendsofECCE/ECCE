@@ -98,5 +98,59 @@
   "environment": "",
   "own_command": "nice $crest crest.xyz --gfnff --xnam $xtb > $outFile",
   "rows": []
+ },
+ "MOPAC": {
+  "names": [
+   "MOPAC2016.exe",
+   "mopac"
+  ],
+  "signature": "MOPAC",
+  "examples": [
+   "/opt/mopac/MOPAC2016.exe",
+   "/usr/bin/mopac"
+  ],
+  "command": "$mopac $inFile >> $runDir/ecce.submit.log 2>&1\n# before it, $outFile is linked to the .out file MOPAC writes, so the run can be followed",
+  "environment": "",
+  "own_command": "ln -sf mopac.out $outFile; nice $mopac $inFile",
+  "rows": []
+ },
+ "NWChem": {
+  "names": [
+   "nwchem"
+  ],
+  "signature": "NWChem",
+  "examples": [
+   "/usr/bin/nwchem"
+  ],
+  "command": "$nwchem $inFile > $outFile 2>&1\n# more than one process:\nmpirun -np $totalprocs $nwchem $runDir/$inFile > $runDir/$outFile 2>&1 < /dev/null",
+  "environment": "NWCHEM_BASIS_LIBRARY /usr/share/nwchem/libraries/",
+  "own_command": "mpirun -np $totalprocs $nwchem $inFile > $outFile",
+  "rows": []
+ },
+ "NWChemMD": {
+  "names": [
+   "nwchem"
+  ],
+  "signature": "NWChem",
+  "examples": [
+   "/usr/bin/nwchem"
+  ],
+  "command": "",
+  "environment": "",
+  "own_command": "",
+  "rows": []
+ },
+ "MLP": {
+  "names": [
+   "python3"
+  ],
+  "signature": "",
+  "examples": [
+   "/home/you/mlp-venv/bin/python3"
+  ],
+  "command": "$mlp ecce-mlp.py $inFile > $outFile 2>&1\n# $mlp is the Python registered for MLP (MACE); gensub writes ecce-mlp.py into the run directory",
+  "environment": "",
+  "own_command": "CUDA_VISIBLE_DEVICES=0 $mlp ecce-mlp.py $inFile > $outFile",
+  "rows": []
  }
 }

@@ -62,7 +62,7 @@ Things that are easy to get wrong:
   box focused (never the Environment box).
 - With no inherited command, the Command box's hint shows gensub's built-in
   command ("Empty: ECCE runs ...", full text in the tooltip;
-  `builtinCommand()`, a copy of each code's sub in gensub: keep the two in
+  `<ProgramCommand>` in the `.edml`, a copy of each code's sub in gensub: keep the two in
   step).
 - Tags: "default" for a control that shows a built-in value when its key is
   unset (choices, checkboxes, the job radios, the built-in command); "not

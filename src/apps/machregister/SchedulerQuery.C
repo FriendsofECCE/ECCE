@@ -207,11 +207,6 @@ static ProgramHelp baseHelp(const string& code)
         if (code == "ORCA")
             h.note = "ORCA needs the full path for parallel runs.";
     }
-    else if (code == "NWChem" || code == "NWChemMD")
-    {
-        h.examples.push_back("/usr/bin/nwchem");
-        h.signature = "NWChem";
-    }
     else if (code.compare(0, 9, "Gaussian-") == 0 && code.size() == 11)
     {
         h.examples.push_back("/opt/" + n0 + "/" + n0);
@@ -223,23 +218,6 @@ static ProgramHelp baseHelp(const string& code)
     {
         h.examples.push_back("/usr/bin/vina");
         h.signature = "AutoDock Vina";
-    }
-    else if (code == "MLP")
-    {
-        // The Python of the environment that has ASE and the potential
-        // (mace-torch); ECCE ships no PyTorch.
-        h.examples.push_back("/home/you/mlp-venv/bin/python3");
-    }
-    else if (code == "MOPAC")
-    {
-        h.examples.push_back("/opt/mopac/MOPAC2016.exe");
-        h.examples.push_back("/usr/bin/mopac");
-        h.signature = "MOPAC";
-    }
-    else if (code == "GROMACS")
-    {
-        h.examples.push_back("/usr/bin/gmx");
-        h.signature = "GROMACS";
     }
     else if (code == "GAMESS-US")
         h.examples.push_back("/opt/gamess/gamess.00.x");
