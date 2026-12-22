@@ -4370,6 +4370,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_calced_script_solvation PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
+  # The Notes row shows a long note in full at any width (#1445).
+  add_test(NAME apps_calced_notes_row
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/calced_notes_row_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_calced_notes_row PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
   # A run type change keeps the Theory Details values (#1379).
   add_test(NAME apps_calced_runtype_keeps_theory
            COMMAND ${PYTHON3_EXECUTABLE}

@@ -24,6 +24,10 @@
 //    wmcommand ID             (Windows) the message a menu item click sends
 //    ts-source other          click the TS Search button (FAIL if hidden or off)
 //    ts-pick reactant|product|guess NAME / ts-state   pick a calculation; print what is shown
+//    notes                    the Notes row: shown or not, and its text
+//    notetext TEXT            add TEXT to the Notes row (none: remove it)
+//    width N                  make the window (in a tab: the editor's pane) N pixels wide
+//    notesize                 sizes of the note, its row and the window
 //    enabled                  which main controls are enabled, and the state
 //    code-state               selected code, stored application and descriptor
 //    info                     the current choices, GUI values and the
@@ -61,6 +65,8 @@
 #include "CalcEd.H"
 #include "SetupArea.H"
 #include "wxgui/EcceTool.H"
+#include <wx/dcclient.h>
+#include <wx/splitter.h>
 #include <map>
 
 namespace {
@@ -382,14 +388,50 @@ void CalcEd::runCalcEdScript(const string& file)
         }
         fprintf(stderr, "CALCED: symmetry box=%d stored=%d note=%s\n",
                 useSymmetryBox() ? 1 : 0, getUseSymmetry() ? 1 : 0,
-                oneLine(std::string(p_notes->GetLabel().ToUTF8().data())).c_str());
+                oneLine(std::string(p_notesText.ToUTF8().data())).c_str());
       } else if (w[0] == "notes") {
         //  The Notes panel as the user sees it: whether it shows at all and
         //  what it says.  "constraints" reports the same panel, but only as
         //  a side effect of the constraint checks (#1386).
         fprintf(stderr, "CALCED: notes shown=%d text=%s\n",
                 p_notesPanel->IsShown() ? 1 : 0,
-                oneLine(std::string(p_notes->GetLabel().ToUTF8().data())).c_str());
+                oneLine(std::string(p_notesText.ToUTF8().data())).c_str());
+      } else if (w[0] == "notetext") {
+        //  An extra note, to see a text of any length in the row (#1445).
+        const size_t k = line.find("notetext") + 8;
+        p_testNote = k + 1 < line.size() ? line.substr(k + 1) : "";
+        updateNotes();
+      } else if (w[0] == "width" && w.size() == 2) {
+        //  In a tab the editor is the left pane beside a divider.
+        const int width = atoi(w[1].c_str());
+        wxSplitterWindow *split = 0;
+        for (wxWindow *p = p_notesPanel; p && !split && !p->IsTopLevel(); p = p->GetParent())
+          split = dynamic_cast<wxSplitterWindow*>(p);
+        wxWindow *top = wxGetTopLevelParent(p_notesPanel);
+        if (split && split->IsSplit()) {
+          top->SetSize(wxSize(width + 700, top->GetSize().y));
+          split->SetSashPosition(width);
+        } else top->SetSize(wxSize(width, top->GetSize().y));
+      } else if (w[0] == "notesize") {
+        //  Whether the whole note is visible: the text's extent, the label,
+        //  the row, and the log below it, which must not cover it.
+        wxClientDC dc(p_notes);
+        dc.SetFont(p_notes->GetFont());
+        const wxSize text = dc.GetMultiLineTextExtent(p_notes->GetLabel());
+        const wxRect row = p_notesPanel->GetRect();
+        fprintf(stderr, "CALCED: notesize window=%d,%d text=%d,%d label=%d,%d "
+                "row=%d,%d rowneed=%d below=%d lines=%d whole=%d\n",
+                wxGetTopLevelParent(p_notesPanel)->GetSize().x,
+                wxGetTopLevelParent(p_notesPanel)->GetSize().y, text.x, text.y,
+                p_notes->GetSize().x, p_notes->GetSize().y,
+                row.width, row.height, p_notesPanel->GetBestSize().y,
+                p_feedback->GetRect().y - row.GetBottom() - 1,
+                (int)p_notes->GetLabel().Freq('\n') + 1,
+                [this]() {
+                  wxString a = p_notes->GetLabel(), b = p_notesText;
+                  a.Replace("\n", " "); b.Replace("\n", " ");
+                  return a == b ? 1 : 0;
+                }());
       } else if (w[0] == "constraints") {
         //  The constraint count and the warning in the Settings box (#306)
         fprintf(stderr, "CALCED: constraints count=%d note=%s\n",
@@ -398,7 +440,7 @@ void CalcEd::runCalcEdScript(const string& file)
         //  what the Settings box line itself shows (#502)
         fprintf(stderr, "CALCED: constraintsline shown=%d text=%s\n",
                 p_notesPanel->IsShown() ? 1 : 0,
-                oneLine(std::string(p_notes->GetLabel().ToUTF8().data())).c_str());
+                oneLine(std::string(p_notesText.ToUTF8().data())).c_str());
         {
           //  and what Verify says about them
           std::vector<VerifyFinding> findings;

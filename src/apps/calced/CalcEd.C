@@ -2718,18 +2718,60 @@ void CalcEd::updateNotes()
   }
   if (!p_notReadyWhy.empty())
     note += string(note.empty() ? "" : "\n") + p_notReadyWhy;
+  if (!p_testNote.empty())
+    note += string(note.empty() ? "" : "\n") + p_testNote;
   const wxString text = wxString::FromUTF8(note);
   if (text == p_notesText && mainSizer()->IsShown(p_notesPanel) == !note.empty())
     return;
   p_notesText = text;
-  p_notes->SetLabel(text);
-  //  Wrapped at the width the controls already need, never wider.
-  const int width = std::max(mainSizer()->CalcMin().x - FromDIP(24), p_notes->FromDIP(300));
-  p_notes->Wrap(width);
+  p_notesWidth = -1;
   p_notes->SetToolTip(text);
   mainSizer()->Show(p_notesPanel, !note.empty());
+  //  The row gets its width from this layout, and its height from the text
+  //  wrapped to that width; later widths arrive as size events.
+  mainSizer()->Layout();
+  wrapNotes();
   mainSizer()->Layout();
   refit();
+}
+
+
+/// Wraps the note to the width its row has now.  True if the row then needs
+/// another height than before.
+bool CalcEd::wrapNotes()
+{
+  if (!p_notesPanel->IsShown()) return false;
+  //  2 more than the borders: at a scale factor the text can come out a
+  //  fraction of a pixel wider than it was measured.
+  const int width = p_notesPanel->GetClientSize().x - 2*FromDIP(4) - 2;
+  if (width < FromDIP(50) || width == p_notesWidth) return false;
+  p_notesWidth = width;
+  const int before = p_notes->GetBestSize().y;
+  p_notes->SetLabel(p_notesText);
+  p_notes->Wrap(width);
+  p_notes->InvalidateBestSize();
+  p_notesPanel->InvalidateBestSize();
+  return p_notes->GetBestSize().y != before;
+}
+
+
+/// Gives the Notes row its new height.  Unlike refit() this keeps the width
+/// the user gave the window: it only makes the window higher when needed, so
+/// a resize cannot start a chain of further ones.
+void CalcEd::growForNotes()
+{
+  p_notesGrowing = false;
+  if (p_startUp) return;           // refit() follows
+  if (ToolTabs::hosts(this)) {
+    ToolTabs::layout(this);
+    return;
+  }
+  const wxSize least = mainSizer()->GetMinSize();
+  SetMinClientSize(least);
+  const wxSize client = GetClientSize();
+  if (client.y < least.y) SetClientSize(wxSize(client.x, least.y));
+  fitToScreen();
+  mainSizer()->Layout();
 }
 
 
@@ -3622,6 +3664,14 @@ void CalcEd::CreateControls()
   p_feedback->setSaveHandler(this);
   mainSizer()->Add(p_notesPanel, 0, wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM, FromDIP(5));
   mainSizer()->Show(p_notesPanel, false);
+  //  The height is changed after this layout, not inside it.
+  p_notesPanel->Bind(wxEVT_SIZE, [this](wxSizeEvent& ev) {
+    ev.Skip();
+    if (wrapNotes() && !p_notesGrowing) {
+      p_notesGrowing = true;
+      CallAfter([this]() { growForNotes(); });
+    }
+  });
   mainSizer()->Add(p_feedback, 1, wxEXPAND, 0);  // the log takes extra height
 
   //  Save sits in the button row, a standard button just before Launch.
