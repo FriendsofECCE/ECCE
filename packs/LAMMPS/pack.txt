@@ -11,7 +11,7 @@ fragment LAMMPS
 cap LAMMPS.edml
 codereg lammps*
 potentials lammps_potentials.json
-parsers ai.lammps lammps.* lammps_*.py lammps_potentials.json
+parsers ai.lammps lammps.* lammps_*.py lammps_potentials.json md_forcefield.py
 pixmaps calclammps.xpm
 help lammps.md
 properties properties panels.xml

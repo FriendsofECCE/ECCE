@@ -7252,6 +7252,10 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME lammps_data
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/data_test.py)
+    add_test(NAME lammps_molecules
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/molecules_test.py)
+    set_tests_properties(lammps_molecules PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
     add_test(NAME lammps_results
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/results_test.py)

@@ -2357,7 +2357,15 @@ Debian's lacks. Test: `lammps_reaxff`.
 The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
 end of the contents, while the pack is installed).
 
-Tests: `lammps_input`, `lammps_results`, `lammps_beads`, `lammps_data` and `lammps_runs` (need `lmp`; `gmx` for the
+Molecules with a bonded force field (AMBER, GAFF, OPLS-AA, CHARMM without CMAP) are
+not in the editor yet. From a GROMACS set-up, `gmx grompp ... -pp processed.top`, then
+
+    python3 $ECCE_HOME/scripts/parsers/lammps_molecules.py processed.top conf.gro run.mdp folder
+
+writes `lammps.data` and `forcefield.lmpin` (for `include`); what LAMMPS has no form
+for is refused by name.
+
+Tests: `lammps_molecules`, `lammps_input`, `lammps_results`, `lammps_beads`, `lammps_data` and `lammps_runs` (need `lmp`; `gmx` for the
 comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
 

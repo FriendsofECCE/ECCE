@@ -15,35 +15,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-KJ_PER_KCAL = 4.184
+from md_forcefield import KJ_PER_KCAL, lines
 
 
 class TopologyError(Exception):
     pass
-
-
-def lines(path, defines):
-    """The topology's active lines, comments off, includes read in place."""
-    active = []
-    text = Path(path).read_text(encoding='utf-8', errors='replace').replace('\\\n', ' ')
-    for raw in text.splitlines():
-        line = raw.split(';')[0].strip()
-        word = line.split(None, 2) if line.startswith('#') else []
-        if word and word[0] in ('#ifdef', '#ifndef'):
-            active.append((word[1] in defines) == (word[0] == '#ifdef'))
-        elif word and word[0] == '#else':
-            active[-1] = not active[-1]
-        elif word and word[0] == '#endif':
-            active.pop()
-        elif not line or not all(active):
-            continue
-        elif word and word[0] == '#define':
-            defines[word[1]] = word[2] if len(word) > 2 else ''
-        elif word and word[0] == '#include':
-            for part in lines(Path(path).parent / word[1].strip('"<>'), defines):
-                yield part
-        elif not word:
-            yield ' '.join(defines.get(w) or w for w in line.split())
 
 
 class Topology:
