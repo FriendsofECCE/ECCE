@@ -234,7 +234,9 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   instance the coordinate of the scan the start came from; the lowest mode is
   usually the better choice, since a scanned bond overlaps most with the
   symmetric stretch). Afterwards it is the mode with the largest overlap with
-  the previous step's (the lowest if none overlaps by more than 0.5). A step
+  the previous step's (the lowest if none overlaps by more than 0.5, or if
+  that mode has positive curvature although the followed one has been negative
+  and another still is). A step is at most 0.3 bohr long. A step
   whose energy change has the opposite sign to the model's is turned down and
   retried shorter (at most three times in a row). Convergence is the
   minimiser's (`opt_conv normal|tight`, `maxsteps`).
