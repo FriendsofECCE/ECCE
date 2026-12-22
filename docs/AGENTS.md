@@ -437,6 +437,13 @@ a window inside the MOs/Surfaces panel for `<ms>` to `<name>.txt` (`paint
 `tests/apps/props_switch_paint_test.py` checks that no hidden window or
 superseded layout of that panel is painted.
 
+Scene script, for structures with beads as well (#1202): `measure <i> <j>` puts
+the distance label on two atoms (from 1); `atomlook <name>` writes per atom its
+name, label, x y z, drawn radius and colour to `<name>.txt`; `povray <name>`
+writes `<name>.pov` as File > Save does. `viewer-scenes <outdir> <script>
+<file.mvm>` runs a script on a stored structure without the Builder. Test:
+`tests/beads/beads_viewer_test.py` (`--time` for frame times of 5000 beads).
+
 `saveimage <path.png> <factor> [white]` (scene script, `ECCE_VIEWER_SCENE`)
 is File > Save Image...: a PNG of the 3-D view at `factor` (1, 2, 4) times
 its size, drawn with blended transparency (not the on-screen screen-door
