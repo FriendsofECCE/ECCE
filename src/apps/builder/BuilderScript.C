@@ -2236,7 +2236,8 @@ void Builder::runBuilderScript(const std::string& file)
         //  The MD Analysis panel (#877): gmxa analysis <rdf|energy|...>;
         //  gmxa set <field> <value...>; gmxa run (the script waits for it,
         //  at most 10 min); gmxa wait (for the group/term listing);
-        //  gmxa state; gmxa dump <path> (the plotted curves); gmxa csv <path>.
+        //  gmxa state; gmxa dump <path> (the plotted curves, the table and,
+        //  coloured by RMSF, the atom colours); gmxa csv <path>.
         GmxAnalysisPanel *gp = 0;
         if (p_calculation)
           for (PropertyPanel *p :
@@ -2267,6 +2268,9 @@ void Builder::runBuilderScript(const std::string& file)
         } else if (w[1] == "dump" && w.size() >= 3) {
           std::ofstream out(w[2].c_str());
           out << gp->plotDump();
+          std::istringstream table(gp->tableDump());
+          for (std::string row; std::getline(table, row); ) out << "#table " << row << "\n";
+          out << "#colours " << gp->atomColours() << "\n";
           out << "#json " << gp->lastJson() << "\n";
           if (!out) outcome = "cannot write " + w[2];
         } else if (w[1] == "csv" && w.size() >= 3) {

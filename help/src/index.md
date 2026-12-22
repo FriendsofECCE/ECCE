@@ -148,7 +148,7 @@ describe what you did and what happened.
    mean-square displacement with the diffusion coefficient.
 
 24b. [MD Analysis](md-analysis.md): GROMACS's g(r) and coordination numbers,
-   energy terms, RMSD, radius of gyration, density profiles and hydrogen
+   energy terms, RMSD, RMSF, radius of gyration, density profiles and hydrogen
    bonds on a run's trajectory and energy file.
 24a. [Thermochemistry](thermochemistry.md): H, S and G recomputed from the
    stored frequencies with a chosen low-frequency treatment, temperature and

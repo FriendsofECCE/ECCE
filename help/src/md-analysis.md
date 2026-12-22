@@ -40,6 +40,13 @@ averages) and the GROMACS commands that were run, and can be copied.
 - **RMSD from the start**: `gmx rms`. The root-mean-square deviation of the
   **Group** from the starting structure of the run, after a least-squares fit
   on the same group.
+- **RMSF per atom or residue**: how much each atom moves about its average
+  position during the run (root-mean-square fluctuation). The RMSD above has
+  one value per frame and tells whether the whole structure has drifted from
+  the start; the RMSF has one value per atom and tells *where* the molecule is
+  flexible. In a protein the helices and sheets stay low, and loops and chain
+  ends stand out as peaks; a residue that becomes quieter when a ligand is
+  bound is held by it. See [RMSF](#rmsf) below.
 - **Radius of gyration**: `gmx gyrate`. The mass-weighted radius of gyration
   of the Group and its components about x, y and z. For a single molecule
   (a protein chain) it measures its size; for a group of separate molecules
@@ -47,10 +54,103 @@ averages) and the GROMACS commands that were run, and can be copied.
 - **Density profile**: `gmx density`. The number density (nm⁻³), mass density
   (kg m⁻³) or charge density (e nm⁻³) of the Group in **Slices** along the
   **Axis**, averaged over the frames: layers at an interface or in a slab.
-- **Hydrogen bonds**: `gmx hbond`. The number of hydrogen bonds within the
-  Group, or between it and the second group, in each frame: donor-acceptor
-  distance at most 0.35 nm, hydrogen-donor-acceptor angle at most 30°, donors
-  and acceptors N and O.
+- **Hydrogen bonds**: the number of hydrogen bonds within the Group, or
+  between it and the second group, in each frame; a table of which atoms are
+  bonded and for how much of the time; and the lifetime of the bonds. Use it to
+  see which hydrogen bonds hold a structure or a ligand in place, and how fast
+  they are exchanged in a liquid. See [Hydrogen bonds](#hydrogen-bonds) below.
+
+## RMSF
+
+Choose the **Group** and, under **Values**, *per atom* or *per residue*. The
+plot has the atom number or the residue number of the run along x. The value
+of a residue is the mass-weighted root mean square over its atoms in the
+group: for a protein, choose `atom:CA` to see the backbone alone, or the whole
+chain to include the side chains. **Export .csv...** names each atom or
+residue beside its number.
+
+**Colour atoms by RMSF** shows the result on the structure: pale yellow for no
+fluctuation, over orange, to dark red for the largest value; atoms outside the
+group are grey. Untick it to get the normal colours back. It needs the
+structure in the viewer to be that of the run, with the same atoms.
+
+How it is computed:
+
+- Each frame is first moved and turned to fit the starting structure
+  (mass-weighted least squares on the same group), as for the RMSD, so that
+  the tumbling of the molecule does not count. The fluctuation is then taken
+  about the average of the fitted frames. For one molecule the numbers are
+  those of `gmx rmsf`.
+- Periodic box: molecules cut by the box edge are made whole along their bonds
+  before the fit. A molecule that is put back on the other side of the box
+  between two frames is followed across the edge, so in a group of several
+  molecules (a dimer, a protein with its ligand) a jump is not counted as
+  motion. `gmx rmsf` does not do this and gives larger numbers there.
+- A group of several molecules is fitted as one body. For a liquid the
+  molecules diffuse apart: the RMSF then grows with the length of the run and
+  says nothing about flexibility. Use
+  [Displacement (MSD)](md-speeds-and-diffusion.md) for diffusion.
+- The first part of a run, while the structure still relaxes, adds to the
+  RMSF. Look at the RMSD first and start **From** where it has levelled off.
+- When residue numbers repeat (several chains each starting at 1), the axis
+  counts the residues of the run instead.
+
+The fit needs at least three atoms.
+
+## Hydrogen bonds
+
+Choose the **Group**, and a **Second group** for the bonds between two groups (a
+ligand and its protein, a solute and the water); leave it empty for the bonds
+within one. A bond between two groups counts whichever of them has the
+hydrogen. The hydrogens need not be in the selection: `element:O` is enough
+for water.
+
+A hydrogen bond is present in a frame when the donor and the acceptor are at
+most **Distance** apart (0.35 nm unless set) and the angle between the
+donor-hydrogen and the donor-acceptor directions is at most **Angle** (30°
+unless set; 0 is a straight bond). Donors are N and O with a hydrogen bonded to
+them, acceptors N and O. The nearest periodic image is used, in rectangular and
+triclinic boxes. With these limits it is the definition of `gmx hbond` in
+GROMACS 2024 and later.
+
+**The table** has one row for each donor, hydrogen and acceptor, the most
+frequent first:
+
+- *occupancy*: the share of the frames in which the bond is present. In a
+  protein a bond near 100 % is part of the structure, one of 10 % is a chance
+  contact.
+- *mean distance* (donor to acceptor) and *mean angle*, over the frames in which
+  the bond is present.
+
+In a liquid nearly every pair of neighbours is bonded at some time, so there are
+very many pairs, each with a low occupancy. The table shows the first 100, and
+the notes at the bottom of the panel say how
+many there are.
+
+**The lifetime** tells how long a bond lasts. **Plot** switches to the
+correlation C(t) it is taken from: of the bonds present at one time, the share
+that is present a time t later, averaged over all starting times. The lifetime
+is the time at which C(t) has fallen to 1/e (37 %).
+
+- This is the *intermittent* definition: a bond that was broken in between and
+  has formed again counts as present. A bond that swings past the limit for a
+  moment is therefore not counted as ended, and the result depends little on
+  how often frames were saved. The *continuous* definition, which ends a bond
+  the first time it is seen broken, gives shorter lifetimes; do not compare the
+  two.
+- *Lifetime shorter than*: C(t) is below 1/e already one frame later. Save
+  frames more often (in water at room temperature, every 0.1 to 0.5 ps) to
+  resolve it.
+- *Lifetime longer than*: C(t) stays above 1/e up to half the length of the run,
+  the longest time compared. The bonds are kept, or form again between the same
+  atoms. For a protein this is the usual result; the occupancies then say more.
+- It is an average over all bonds of the choice. For one bond, choose groups
+  that contain only its atoms.
+
+**Export .csv...** writes the number of bonds, C(t) and the table side by side in
+one file. For a large liquid and a long run the trajectory is read several times
+and C(t) is taken over a part of the hydrogens, which the notes at the bottom
+then say, so that the memory needed stays limited (about 300 MB).
 
 ## When the files are missing
 
@@ -64,5 +164,9 @@ ECCE fetched these files have no MD Analysis data.
 ## From the command line
 
 `ecce-gmxanalysis <calculation folder> rdf --ref residue:NA --sel "residue:SOL & element:O"`
-prints the same numbers; `--csv` writes the curves and `--json` everything.
+prints the same numbers; `rmsf --group molecule:Protein_chain_A --per residue`
+gives the RMSF (`--fit` names another group to fit on, for instance the
+protein when the group is its ligand);
+`hbond --ref molecule:LIG --sel molecule:Protein_chain_A` gives the hydrogen bonds
+(`--distance` in nm, `--angle` in degrees, `--pairs` rows in the table); `--csv` writes the curves and `--json` everything.
 `ecce-gmxanalysis --help` lists the analyses and their options.
