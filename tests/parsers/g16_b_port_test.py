@@ -19,7 +19,7 @@ from eccejobmonitor_sim import read_desc, replay
 
 REPO = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
-SCRIPTS = REPO / 'scripts/parsers'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 FIX = HERE / 'fixtures/gaussian-16'
 GOLDEN = HERE / 'expected/g16-b-bytes.json'
 NAMES = ('anharm', 'scangeom', 'scanmos', 'launchpp', 'shieldtensor', 'mo', 'orbocc')
@@ -189,7 +189,7 @@ def execute(case, tree, perl, artifacts):
         work = Path(tmp)
         parsers = work / 'scripts/parsers'
         parsers.mkdir(parents=True)
-        source = tree / 'scripts/parsers'
+        source = SCRIPTS if tree == REPO else tree / 'scripts/parsers'
         helpers = ['pertab.pl'] if perl else ['pertab.py', 'xtb_parse.py']
         for filename in ['gaussian-16.' + n for n in NAMES] + helpers:
             if (source / filename).exists():
