@@ -365,7 +365,7 @@ class Builder: public BuilderGUI,
       std::vector<int> constraintSelection();
       void constraintsEdited();
       /// The constraints window's Save: saves the structure.
-      void saveFromConstraints();
+      bool saveFromConstraints();
       bool constraintsUnsaved() const;
       bool constraintsReadOnly() const;
       std::string constraintRunType() const;
@@ -747,7 +747,7 @@ class Builder: public BuilderGUI,
       wxMenuBar *GetMenuBar() const;
 
       void setUnsavedState(bool changed);
-      void doSave();
+      bool doSave();
       /// Test hook: ECCE_BUILDER_SCRIPT (BuilderScript.C).
       void runBuilderScript(const std::string& file);
       void doSaveAs(const bool& imagesOnly=false);
