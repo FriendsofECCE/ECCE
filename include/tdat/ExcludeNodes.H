@@ -101,6 +101,22 @@ namespace ExcludeNodes
         return bad ? "" : out;
     }
 
+    // Slurm refuses the whole job when one listed node is not in its cluster
+    // and names neither the node nor the list.  What to add to its answer to a
+    // submit; "" when that is not what it says or there is no list.
+    inline std::string refusal(const std::map<std::string, std::string>& cfg,
+                               const std::string& qmgr,
+                               const std::string& answer)
+    {
+        bool bad;
+        const std::string nodes = list(cfg, qmgr, bad);
+        if (nodes.empty() || answer.find("Invalid node name") == std::string::npos)
+            return "";
+        return "The excluded nodes of this machine are " + nodes + ". One of "
+               "them may no longer be in the cluster: take it off the list in "
+               "Register Machines, Job script tab.";
+    }
+
     // For the launch, which warns and goes on; "" when all is well.
     inline std::string warning(const std::map<std::string, std::string>& cfg,
                                const std::string& qmgr)

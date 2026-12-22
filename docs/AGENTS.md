@@ -2399,7 +2399,10 @@ ranges in brackets; quote it. `--none` excludes no node, also where the site
 has a list; `--site` drops the user's own list, so the site's applies again.
 Prints `<machine>: <list>` or `<machine>: none`. Needs no running ECCE; the
 next launch uses it. Exit 1: refused (not a node list, not a Slurm machine) or
-not written; 2: no such machine; 64: usage.
+not written; 2: no such machine; 64: usage. The names are not checked against
+the cluster: Slurm refuses every job that excludes a node it does not know
+("Invalid node name specified"), so take a name off when its node is gone. The
+failed launch then shows the list.
 
     ecce-exclude-nodes Kebnekaise 'b-cn[1706-1708],b-cn1801'
 
