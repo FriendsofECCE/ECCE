@@ -1145,7 +1145,7 @@ marked (experimental) are newer and less tested.
 
 | Code | Run types (as offered) | Typical use | Help page |
 |---|---|---|---|
-| ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
+| ECCE-QM (built in, `localhost`, no setup) | Energy, Gradient, Geometry, Vibration, GeoVib, Opt-TS, TS from two ends, IRC; relaxed scans through Geometry Constraints | HF and DFT (SVWN, PBE, B3LYP, PBE0) on molecules of a few tens of atoms; localised orbitals, MO diagram | `ecce-qm`, `ecce-qm-files` |
 | ORCA | Energy, Geometry (minimum or TS), Vibration, GeoVib, IRC | DFT, composite methods, post-HF | `orca-composite-methods`, `running-codes-on-linux` |
 | Gaussian 16 | Energy, Gradient, Geometry (minimum or TS), Vibration, GeoVib | Molecular QM; licensed, installed by the site | `running-codes-on-linux` |
 | NWChem | Energy, Geometry, GeoVib, Property; plane-wave PSPW and BAND | Molecular QM; MD through NWChemMD studies | `first-calculation` |
@@ -1235,9 +1235,25 @@ the job failed, the panel shows a warning and `scan cpcolumn` prints it as
 `note ...`. Test: `tests/launch/counterpoise_nacl_scan_test.py`.
 
 ECCE-QM limits (#504): `ES.Theory.ECCEQM.MaxIterations` (SCF iterations, 150; deck
-`maxiter`), `ES.Runtype.ECCEQM.MaxSteps` (geometry steps of Geometry, GeoVib and Opt-TS,
+`maxiter`), `ES.Runtype.ECCEQM.MaxSteps` (geometry steps of Geometry, GeoVib and both TS searches,
 per scan point, 100; deck `maxsteps`) and `ES.Runtype.IRC.MaximumStepsValue` (points
 per direction, 20). In a CalcEd script: `details theory` (or `runtype`), then `guiw KEY N`.
+
+ECCE-QM TS search from reactant and product (#1480): run type `Transition State
+(Two Ends)`, frequencies included. The calculation's own structure is the reactant;
+`ES.Runtype.NEB.Reactant`, `.Product` and the optional `.Guess` hold the URLs of the
+picked calculations. ECCE renumbers product and guess onto the reactant's atom order
+and stages `neb_product.xyz` and `neb_guess.xyz`. In a CalcEd script: `ts-source other`,
+then `ts-pick reactant|product|guess NAME`, on a calculation without a structure; in a
+workflow, a join of the two calculations with ECCE-QM (code packs: `<TwoEndsRunType>`
+in the `.edml` names the run type a join gets). `ES.Runtype.TS.Images` is the number of
+points on the path (3-51, 9; deck `ts_images`), not used with a guess. The deck has
+`runtype ts` with `reactant` and `product` blocks and, for a guess, `geometry`;
+`verifyinput` checks that all list the same atoms in the same order. Output to read:
+`ts_no_barrier` (no point is higher than both ends: exit 1, Unsuccessful),
+`ts_direction_overlap`, and `ts_note` or `ts_warning` on whether the imaginary mode
+joins the ends; an IRC is the proof. Tests: `tests/ecceqm/two_ends_test.py`,
+`tests/qm/ts_two_ends_test.py`.
 
 ECCE-QM scans and IRCs store the orbitals of every point (PTORB/PTMO, about
 17 MB for an IRC of 20 atoms). For a lean output set `ES.Runtype.PointOrbitals`

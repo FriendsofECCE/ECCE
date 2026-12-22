@@ -276,7 +276,7 @@ The input geometry must already be the transition state.
 
 The Calculation Editor's **Use symmetry** box lets the code keep and exploit
 the point group of the starting structure. A transition-state search (TS,
-QST2, QST3, NEB-TS), an IRC, and a calculation whose structure carries
+QST2, QST3, NEB-TS, Two Ends), an IRC, and a calculation whose structure carries
 constraints or a scan must be able to leave that point group, so the editor
 unticks the box when you choose one of these run types or when the structure
 gains constraints, and says so under Settings. Gaussian then gets `NoSymm`;
