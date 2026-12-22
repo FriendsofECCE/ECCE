@@ -40,7 +40,9 @@ issues: [877, 822]
   only makes the molecules whole (`trjconv -pbc whole`, all frames, whatever
   `--begin` is, because a molecule is followed across the box edge from the
   starting structure). gmx rmsf does not follow molecules, so compare with it
-  on a group within one molecule only. Its -res value is the mass-weighted
+  on a group within one molecule only; it also fits on the reference as it
+  stands in the .tpr, so a molecule cut there gives wrong values. `trjconv`
+  crashes without a message on a .g96 (2025.2); `convert-trj` reads it. Its -res value is the mass-weighted
   root mean square, not the mean of the atoms' RMSF.
 - Hydrogen bonds (#822) are `mdanalysis --hbonds`, called by
   `ecce-gmxanalysis hbond`; gmx only dumps the topology, whose bonds,

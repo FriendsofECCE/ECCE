@@ -184,18 +184,21 @@ class Gmx(object):
         out = r.stdout.decode("utf-8", "replace")
         err = r.stderr.decode("utf-8", "replace")
         if r.returncode != 0 and check:
-            raise Failure("gmx %s failed: %s" % (args[0], gmx_error(err + out)))
+            # A crash leaves no message, only the last progress line.
+            how = "crashed (signal %d) after" % -r.returncode if r.returncode < 0 else "failed"
+            raise Failure("gmx %s %s: %s" % (args[0], how, gmx_error(err + out)))
         return out, err
 
 
 def gmx_error(text):
-    """The message between gmx's dashed "Fatal error" lines, or its last line."""
-    m = re.search(r"(?:Fatal error|Error in user input|Inconsistency in user input):\n(.*?)\n\n",
-                  text, re.S)
+    """The message between gmx's dashed lines ("Fatal error", "Error in user
+    input", "File input/output error", ...), or the last lines."""
+    m = re.search(r"^-{20,}\nProgram:.*?\n\n([A-Z][^\n]*:\n.*?)\n(?:\n|-{20,})", text, re.S | re.M)
     if m:
         return " ".join(m.group(1).split())
-    lines = [l for l in text.splitlines() if l.strip() and not l.startswith("---")]
-    return lines[-1].strip() if lines else "no message"
+    lines = [" ".join(l.split()) for l in text.splitlines()
+             if l.strip() and not l.startswith("---")]
+    return " / ".join(lines[-3:]) or "no message"
 
 
 def read_xvg(path):
@@ -635,8 +638,10 @@ def do_rmsf(a, calc, gmx, res):
                                             i in infit, i in inout))
     # gmx makes molecules whole along their bonds, so a chain longer than half
     # the box is right too.  All frames: mdanalysis follows molecules from the start.
+    # trjconv crashes on a .g96 (gmx 2025.2), and a .gro is rounded to 0.001 nm.
     gmx.run(["editconf", "-f", f["topol.tpr"], "-o", "start.g96"])
-    for src, dest in (("start.g96", "start.trr"), (f["traj.xtc"], "whole.trr")):
+    gmx.run(["convert-trj", "-s", f["topol.tpr"], "-f", "start.g96", "-o", "cut.trr"])
+    for src, dest in (("cut.trr", "start.trr"), (f["traj.xtc"], "whole.trr")):
         gmx.run(["trjconv", "-s", f["topol.tpr"], "-f", src, "-n", ndx, "-pbc", "whole",
                  "-o", dest], "ecce_used\n")
     got = {"atom": [], "residue": []}
