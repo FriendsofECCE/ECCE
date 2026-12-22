@@ -492,6 +492,18 @@ Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use
   width 200 and height 160 per resulting panel; for multiples use e.g.
   `scanpng curves.png 1000 1200`. Morse-fit samples appear in PNG only.
 
+In the panel these controls, the energy unit, Fit Morse, Counterpoise single
+points and Export are under **Options ▸** (closed by default, remembered; the
+IRC Path panel folds Energy unit and Export the same way, #1232). The commands
+above work whether it is open or closed. For any panel with this fold (`PANEL` =
+`Relaxed Scan` or `IRC Path`):
+
+- `paneoptions open|close|state PANEL` opens, closes or only reports; it prints
+  `open=0|1` and the value of each control inside. Open and close are remembered.
+- `paneoptions layout W H PANEL` lays the panel out at that size and prints the
+  controls shown and `cut=[...]`, those cut off. Test:
+  `tests/apps/scan_options_fold_test.py`.
+
 `scanmorse on|off [window]` still fits only the active scan. Structure clicks,
 table and playback refer to the active calculation. Test:
 `tests/apps/scan_compare_test.py`, with isolated stored fixtures copied from

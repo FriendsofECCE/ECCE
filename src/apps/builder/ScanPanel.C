@@ -57,6 +57,7 @@
 
 #include "PlaybackExtras.H"
 #include "wxgui/ewxConfig.H"
+#include "wxgui/OptionsFold.H"
 #include "PlaybackLoop.H"
 #include "PointNote.H"
 #include "ScanPanel.H"
@@ -146,56 +147,72 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   }
   SetSizer(new wxBoxSizer(wxVERTICAL));
 
+  //  In view: Show, New calculation and the plot; the rest is folded (#1232).
   wxWrapSizer *bar = new wxWrapSizer(wxHORIZONTAL);   // wraps in a narrow dock
-  bar->Add(new wxStaticText(this, wxID_ANY, "Energy unit:"), 0,
-           wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
-  p_unit = new wxChoice(this, ID_UNIT);
-  p_unit->Append("kJ/mol");
-  p_unit->Append("kcal/mol");
-  p_unit->SetSelection(0);
-  bar->Add(p_unit, 0, wxRIGHT, 12);
   wxString views[] = {"Graph", "Table"};
   p_view = new wxRadioBox(this, ID_VIEW, "Show", wxDefaultPosition,
                           wxDefaultSize, 2, views, 1, wxRA_SPECIFY_ROWS);
   bar->Add(p_view, 0, wxRIGHT, 12);
   bar->Add(new wxButton(this, ID_NEWCALC, "New calculation from this point"), 0,
-           wxRIGHT, 6);
-  bar->Add(new wxButton(this, ID_CP, "Counterpoise single points"), 0, wxRIGHT, 6);
-  bar->Add(new wxButton(this, ID_EXPORT, "Export..."), 0, wxRIGHT, 12);
-  bar->Add(new wxButton(this, ID_COMPARE, "Compare..."), 0, wxRIGHT, 12);
-  bar->Add(new wxButton(this, ID_CLEAR, "Clear comparisons"), 0, wxRIGHT, 6);
-  bar->Add(new wxStaticText(this, wxID_ANY, "Zero:"), 0, wxALIGN_CENTER_VERTICAL);
-  p_zero = new wxChoice(this, ID_ZERO);
+           wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+  p_options = new OptionsFold(this, "/ScanPanel/OptionsOpen",
+      "Energy unit, zero, Morse fit, comparisons, counterpoise and export");
+  bar->Add(p_options->button(), 0, wxALIGN_CENTER_VERTICAL);
+  GetSizer()->Add(bar, 0, wxEXPAND | wxALL, 4);
+
+  const int ROW = wxALIGN_CENTER_VERTICAL | wxRIGHT;
+  wxWrapSizer *more = new wxWrapSizer(wxHORIZONTAL);
+  //  A label stays on the line of its control.
+  auto pair = [&](const char *label, wxWindow *control) {
+    wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
+    wxStaticText *text = new wxStaticText(p_options, wxID_ANY, label);
+    text->MoveBeforeInTabOrder(control);
+    row->Add(text, 0, ROW, 4);
+    row->Add(control, 0, wxALIGN_CENTER_VERTICAL);
+    more->Add(row, 0, ROW | wxBOTTOM, 6);
+    return row;
+  };
+  p_unit = new wxChoice(p_options, ID_UNIT);
+  p_unit->Append("kJ/mol");
+  p_unit->Append("kcal/mol");
+  p_unit->SetSelection(0);
+  pair("Energy unit:", p_unit);
+  p_zero = new wxChoice(p_options, ID_ZERO);
   p_zero->Append("Lowest point");
   p_zero->Append("Largest coordinate");
   p_zero->Append("First point");
   p_zero->SetSelection(0);
-  bar->Add(p_zero, 0, wxRIGHT, 6);
-  p_join = new wxCheckBox(this, ID_JOIN, "Join");
+  pair("Zero:", p_zero);
+  p_join = new wxCheckBox(p_options, ID_JOIN, "Join");
   p_join->SetToolTip("Merge scans with matching first structures and energies, sorted by coordinate");
-  bar->Add(p_join, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
-  p_small = new wxCheckBox(this, ID_SMALL, "Small multiples");
-  bar->Add(p_small, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
-  p_morse = new wxCheckBox(this, ID_MORSE, "Fit Morse");
+  more->Add(p_join, 0, ROW | wxBOTTOM, 6);
+  p_small = new wxCheckBox(p_options, ID_SMALL, "Small multiples");
+  more->Add(p_small, 0, ROW | wxBOTTOM, 6);
+  p_morse = new wxCheckBox(p_options, ID_MORSE, "Fit Morse");
   p_morse->SetToolTip(wxString::FromUTF8(
       "Fit V(r) = De(1 - exp(-a(r - re)))\u00b2 to the points of a bond scan "
       "within the window above the lowest point"));
-  bar->Add(p_morse, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
-  bar->Add(new wxStaticText(this, wxID_ANY, "Window:"), 0,
-           wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
-  p_window = new wxTextCtrl(this, ID_WINDOW, "", wxDefaultPosition,
+  more->Add(p_morse, 0, ROW | wxBOTTOM, 6);
+  p_window = new wxTextCtrl(p_options, ID_WINDOW, "", wxDefaultPosition,
                             wxSize(ewxBitmap::scaled(70), -1), wxTE_PROCESS_ENTER);
   p_window->SetHint("all bound");
   p_window->SetToolTip("Energy above the lowest point; empty: every point "
                        "below the energy at the longest distance");
-  bar->Add(p_window, 0, wxRIGHT, 4);
-  p_windowUnit = new wxStaticText(this, wxID_ANY, "kJ/mol");
-  bar->Add(p_windowUnit, 0, wxALIGN_CENTER_VERTICAL);
-  GetSizer()->Add(bar, 0, wxEXPAND | wxALL, 4);
+  wxBoxSizer *window = pair("Window:", p_window);
+  p_windowUnit = new wxStaticText(p_options, wxID_ANY, "kJ/mol");
+  window->Add(p_windowUnit, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 4);
+  more->Add(new wxButton(p_options, ID_COMPARE, "Compare..."), 0, ROW | wxBOTTOM, 6);
+  more->Add(new wxButton(p_options, ID_CLEAR, "Clear comparisons"), 0, ROW | wxBOTTOM, 6);
+  more->Add(new wxButton(p_options, ID_CP, "Counterpoise single points"), 0,
+            ROW | wxBOTTOM, 6);
+  more->Add(new wxButton(p_options, ID_EXPORT, "Export..."), 0, ROW | wxBOTTOM, 6);
+  p_options->SetSizer(more);
+  GetSizer()->Add(p_options, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
 
   auto *area = new wxScrolledWindow(this);
   area->SetScrollRate(0, 10);
   p_plotArea = area;
+  area->SetMinSize(wxSize(-1, 120));   // what an open Options leaves the plot
   p_plotArea->SetSizer(new wxBoxSizer(wxVERTICAL));
   p_plot = new XYPlotCanvas(p_plotArea);
   p_plots.push_back(p_plot);
@@ -277,6 +294,7 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   showView(table);
 
   fill();
+  p_options->start(p_plotArea);
   auto *resource = dynamic_cast<Resource*>(calculation);
   if (p_cp.empty() && resource && !resource->getProp("ecce:scanCounterpoise").empty())
     p_cpTimer.Start(3000);
@@ -311,10 +329,10 @@ void ScanPanel::fill()
 
   const bool bond = p_coordUnit != "degree";
   p_morse->Show(bond);
-  p_window->Show(bond);
+  p_window->GetContainingSizer()->ShowItems(bond);   // label and unit with it
   p_windowUnit->SetLabel(unit);
-  p_windowUnit->Show(bond);
   if (!bond) p_morse->SetValue(false);
+  p_options->refit();
 
   readCounterpoise();
   rebuildCurves();
