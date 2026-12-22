@@ -55,6 +55,20 @@ only the map. If the MOs panel is closed, this also hides the surface. If
 **Show surface** is unticked in the MOs panel, stepping selects the orbital
 there without drawing it; tick **Show each orbital in 3-D** again to draw it.
 
+**Total density** and **Sum of the degenerate set** have no orbital in the 3-D
+view. If the MOs panel is closed, the orbital goes away when you choose one of
+them or close the map, and a panel that showed something in the 3-D view before
+gets it back. When you open the map again with **One orbital**, its orbital is
+drawn again. At another point of a scan or an IRC the same orbital stays
+selected.
+
+Only the map changes, and the status line says why, when
+
+- a vibration, trajectory, scan or IRC path is playing, or a vibration is paused;
+- the MOs panel is set to a surface, such as an electrostatic potential map
+  (open **MOs** in the Properties list to go back to orbitals);
+- the MOs panel lists localised orbitals (choose the type **MO** there).
+
 ## Plane
 
 The slice is flat. Choose how it is placed.

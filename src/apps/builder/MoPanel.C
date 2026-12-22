@@ -681,6 +681,7 @@ void MoPanel::setSurfaceMode(bool on)
 {
    if (on == p_surfaceMode) return;
    ensureInitialized();
+   p_fromStep = false;
    cancelDraw();
    p_surfaceMode = on;
    //  A surface from the other mode would sit under the wrong controls.
@@ -964,7 +965,15 @@ bool MoPanel::rebuildTable()
                                p_mogrid->GetMinSize().y));
 
    // Select the alpha HOMO by default.
-   selectMo(idxHOMO);
+   int chosen = idxHOMO;
+   if (p_keepRow && !loc && p_keepMo > 0) {
+      const int first = p_keepBeta ? alphaRows : 0;
+      const int count = !p_keepBeta ? alphaRows
+                        : orbEnergyBeta ? orbEnergyBeta->rows() : 0;
+      //  Rows run from the highest orbital down; see fillTable().
+      if (p_keepMo <= count) chosen = first + count - p_keepMo;
+   }
+   selectMo(chosen);
    //  Ask the pane for the height the table needs; see reflow().
    reflow();
    return true;
@@ -1674,6 +1683,11 @@ void MoPanel::showCoeffs(bool force)
                shown ? &comp.perFunction : 0);
       } catch (const std::exception& ex) {
          p_coeffsDlg->Hide();
+         if (p_fromStep) {
+            getFW().showMessage(string("The coefficients of this orbital "
+                                       "cannot be shown: ") + ex.what(), false);
+            return;
+         }
          wxMessageBox(wxString::Format("The coefficients of this orbital "
                                        "cannot be shown: %s", ex.what()),
                       "ECCE MO Coefficients", wxOK | wxICON_WARNING, this);
@@ -1689,12 +1703,14 @@ namespace {
 class CompositionProgress
 {
   public:
-    explicit CompositionProgress(wxWindow *parent) : p_parent(parent), p_dlg(0) {}
+    //  quiet: no dialog
+    CompositionProgress(wxWindow *parent, bool quiet)
+      : p_parent(parent), p_dlg(0), p_quiet(quiet) {}
     ~CompositionProgress() { delete p_dlg; }
     void progress(double frac)
     {
       if (p_dlg == 0) {
-        if (p_watch.Time() < 300) return;
+        if (p_quiet || p_watch.Time() < 300) return;
         p_dlg = new ewxProgressDialog(_("MO composition"),
             _("Computing overlap integrals"), 100, p_parent,
             wxPD_AUTO_HIDE|wxPD_APP_MODAL|wxPD_SMOOTH);
@@ -1705,6 +1721,7 @@ class CompositionProgress
   private:
     wxWindow *p_parent;
     ewxProgressDialog *p_dlg;
+    bool p_quiet;
     wxStopWatch p_watch;
 };
 }
@@ -1722,7 +1739,7 @@ bool MoPanel::ensureAoBasis()
    vector<double> coords;
    if (calc == 0 || !MoAoBasis::fragmentGeometry(frag, symbols, coords))
       return false;
-   CompositionProgress progress(wxGetTopLevelParent(this));
+   CompositionProgress progress(wxGetTopLevelParent(this), p_fromStep);
    MoAoBasis *basis = new MoAoBasis();
    if (!basis->buildWithOrbitals(calc, symbols, coords, p_aoRows,
                                  [&](double frac) { progress.progress(frac); })) {
@@ -1878,12 +1895,14 @@ namespace {
 class ComputeProgress : public ProgressMonitor
 {
   public:
-    explicit ComputeProgress(wxWindow *parent) : p_parent(parent), p_dlg(0) {}
+    //  quiet: no dialog
+    ComputeProgress(wxWindow *parent, bool quiet)
+      : p_parent(parent), p_dlg(0), p_quiet(quiet) {}
     ~ComputeProgress() { delete p_dlg; }
     bool isInterrupted(const string& msg, int pct)
     {
       if (p_dlg == 0) {
-        if (p_watch.Time() < 500) return false;
+        if (p_quiet || p_watch.Time() < 500) return false;
         p_dlg = new ewxProgressDialog("ECCE Compute MOs", msg, 100, p_parent,
             wxPD_AUTO_HIDE|wxPD_CAN_ABORT|wxPD_ELAPSED_TIME|wxPD_SMOOTH);
         p_dlg->Show();
@@ -1893,6 +1912,7 @@ class ComputeProgress : public ProgressMonitor
   private:
     wxWindow *p_parent;
     ewxProgressDialog *p_dlg;
+    bool p_quiet;
     wxStopWatch p_watch;
 };
 }
@@ -1915,7 +1935,10 @@ void MoPanel::requestedGrid(int dim[3], double box[6])
 void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
 {
    //  The newest request wins, also over an orbital still being computed.
-   if (!p_fromClick) cancelDraw();
+   if (!p_fromClick) {
+      cancelDraw();
+      p_fromStep = false;
+   }
    struct Computing {
       MoPanel *panel;
       explicit Computing(MoPanel *p) : panel(p) { panel->p_computing++; }
@@ -1949,7 +1972,8 @@ void MoPanel::OnButtonMoComputeClick( wxCommandEvent& event )
    // Take the focus
    setFocus(true);
 
-   ComputeProgress progress(this);
+   ComputeProgress progress(this, p_fromStep);
+   std::unique_ptr<wxBusyCursor> busy(p_fromStep ? new wxBusyCursor : nullptr);
 
    Command *cmd = new ComputeMoCmd("Compute Mo", &sg, expt, &progress);
 
@@ -2229,7 +2253,7 @@ void MoPanel::reportBasisMismatch(int coefWidth, int basisWidth,
    const wxString shortText = wxString::Format(
          "Orbital not drawn: the output has %d basis functions, ECCE's "
          "basis set for this calculation has %d.", coefWidth, basisWidth);
-   if (p_mismatchReported.count(url)) {
+   if (p_fromStep || p_mismatchReported.count(url)) {
       fw.showMessage(shortText.ToStdString(), false);
       return;
    }
@@ -2294,7 +2318,7 @@ void MoPanel::reportBasisFallback(int repairedWidth, int usedWidth)
    fw.showMessage("Orbital drawn with the basis set the output used "
                   "(it differs from ECCE's complete basis set).", false);
    const string url = getCalculation()->getURL().toString();
-   if (!p_fallbackReported.insert(url).second) return;
+   if (p_fromStep || !p_fallbackReported.insert(url).second) return;
    ewxMessageDialog dlg(this, detail + "\n\nThe orbital is drawn, and a "
          "warning stays in the MOs panel.", "ECCE Warning",
          wxOK|wxICON_EXCLAMATION);
@@ -2403,6 +2427,7 @@ void MoPanel::OnMoSelection(wxGridEvent& event)
 void MoPanel::rowPicked(int row)
 {
    p_selectedRow = row;
+   p_fromStep = false;
    tellDensityMap();
    chooseMoFieldType();
    showComposition();
@@ -2677,6 +2702,7 @@ void MoPanel::OnGraphSelection(bool regular, int curve, int index)
    std::map<std::pair<int,int>,int>::iterator it =
       rows.find(std::make_pair(curve, index));
    if (it != rows.end()) {
+      p_fromStep = false;
       selectMo(it->second);
       chooseMoFieldType();
       requestDraw();
@@ -2984,6 +3010,7 @@ bool MoPanel::espFieldSelected()
 void MoPanel::setLocalised(bool localised)
 {
    p_localised = localised;
+   p_fromStep = false;
    rebuildTable();
    tellDiagrams(getCalculation(), localised, getOwner());
 }
@@ -3041,15 +3068,26 @@ bool MoPanel::showOrbital(int orbengIndex, int spin)
 }
 
 
-bool MoPanel::stepTo(int number, bool beta)
+MoPanel::StepResult MoPanel::stepTo(int number, bool beta)
 {
+   //  Switching back to canonical orbitals would delete a surface or a
+   //  table the user chose here, and may have waited for.
+   if (p_surfaceMode) return STEP_SURFACE;
+   if (p_localised) return STEP_LOCALISED;
+   wxBusyCursor busy;
+   //  Before the table is built: that computes the composition too.
+   const bool before = p_fromStep;
+   p_fromStep = true;
    const int row = canonicalRow(number - 1, beta ? 1 : 0);
-   if (row < 0) return false;
+   if (row < 0) {
+      p_fromStep = before;
+      return STEP_NO_ORBITAL;
+   }
    selectMo(row);
    chooseMoFieldType();
    showCoeffs(false);
    requestDraw();
-   return true;
+   return STEPPED;
 }
 
 
@@ -3060,6 +3098,7 @@ void MoPanel::hideStepped()
    if (hasFocus()) setFocus(false);
    cancelDraw();
    p_drawOnShow = undrawn;
+   p_fromStep = false;
 }
 
 
@@ -3994,7 +4033,17 @@ void MoPanel::orbitalPointChanged()
    IPropCalculation *calc = getCalculation();
    const bool sparse = calc && calc->orbitalsAtSomePointsOnly();
    if (p_mogrid == 0 || (p_mogrid->GetNumberRows() == 0 && !sparse)) return;
+   //  The same orbital at the new point; a point without orbitals in
+   //  between does not lose it.
+   if (p_localised) {
+      p_keepMo = 0;
+   } else if (p_selectedRow >= 0 && p_selectedRow < p_mogrid->GetNumberRows()) {
+      p_keepMo = getSelectedMo();
+      p_keepBeta = getSelectedType() == "beta";
+   }
+   p_keepRow = true;
    initialize(true);
+   p_keepRow = false;
 }
 
 

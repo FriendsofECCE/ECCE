@@ -11,9 +11,14 @@ CH2 triplet (results.h5, alpha and beta):
     is drawn; closing the map takes the surface with it;
   * beside a docked MOs panel, the table follows the map and the map the
     table; Show surface unticked there is kept until the tick is set again;
-  * a step taken while a slow orbital is computed wins.
+  * a step taken while a slow orbital is computed wins;
+  * total density and the sum take the surface away, also after a step in the
+    sum; the reopened map draws its orbital again;
+  * a MOs panel set to a surface keeps it, and the map says why;
+  * a rebuilt MOs table (another scan point) keeps the map's orbital.
 
-A polyene of more than 20 atoms: a step gives a coarse map first, then the full.
+A polyene of more than 20 atoms: a step gives a coarse map first, then the
+full; a map closed in between does not put its plane back into the viewer.
 
 Exit 77 (skip) without an install or Xvfb.
 """
@@ -58,9 +63,28 @@ mosurf unticked
 dm3d 1
 mowait done
 mosurf ticked
+dmshow 0
+hold 1
+mosurf density
+dmshow 1
+mowait done
+mosurf again
+dmshow 2
+hold 1
+mosurf sum
+dmstep 4
+hold 1
+mowait done
+mosurf sumstep
+dmshow 1
+mowait done
 property Density Map
 hold 1
 mosurf closed
+property Density Map
+hold 1
+mowait done
+mosurf reopened
 """
 BESIDE = """dockpane MOs top
 list Density Map
@@ -80,6 +104,29 @@ dm3d 1
 mowait done
 mosurf asked
 """
+SURFACE = """dockpane MOs top
+list Density Map
+hold 1
+mofield Density
+mopanel rho
+mosurf before
+dmshow 1
+dmstep 3
+hold 1
+mowait done
+mosurf after
+"""
+POINT = """dmshow 1
+mowait done
+dmstep 3
+mowait done
+mosurf before
+dmpoint
+hold 1
+mowait done
+mosurf after
+dmstate
+"""
 SLOWSTEPS = """dmshow 1
 mowait running
 dmstep 3
@@ -92,6 +139,11 @@ LARGE = """dm3d 0
 dmshow 1
 dmstep 2
 dmrefine
+dmstep 3
+dmstate
+property Density Map
+hold 2
+dmstate
 dmshow 0
 dm3d 1
 """
@@ -133,7 +185,7 @@ def maps(log):
         lines = part.splitlines()
         keys = {}
         for line in lines[1:]:
-            m = re.match(r"(draw3d|mo|maps|title|grid) (.*)", line)
+            m = re.match(r"(draw3d|mo|maps|title|grid|why3d|planeinviewer) (.*)", line)
             if m and m.group(1) not in keys:
                 keys[m.group(1)] = m.group(2)
         found.append((lines[0].strip(), keys))
@@ -152,9 +204,11 @@ def drawn(out, name, orbital, what):
 def alone(display, folder, url):
     out, dm = scene(display, folder, url, "alone", ALONE, "Density Map")
     check([c for c, _ in dm] == ["dmshow", "dmstep", "dmstep", "dmspin",
-                                 "dmspin", "dm3d", "dmstep", "dm3d"],
+                                 "dmspin", "dm3d", "dmstep", "dm3d",
+                                 "dmshow", "dmshow", "dmshow", "dmstep",
+                                 "dmshow"],
           "alone: every map command reported", dm)
-    if len(dm) != 8:
+    if len(dm) != 13:
         return
     number, spin = dm[0][1].get("mo", "0 ?").split()
     check(dm[0][1].get("draw3d") == "1", "alone: ticked by default", dm[0])
@@ -179,9 +233,16 @@ def alone(display, folder, url):
           st.get("selected") == "MO alpha 3" and dm[6][1].get("mo") == "5 alpha",
           "alone: unticked, a step changes the map only", (st, dm[6]))
     drawn(out, "ticked", "alpha 5", "alone: ticked again, MO 5 is drawn")
+    for name, what in (("density", "the total density"),
+                       ("sum", "the sum"), ("sumstep", "a step in the sum")):
+        st = state(out, name)
+        check(st.get("surface_visible") == "0",
+              "alone: %s leaves no orbital in 3-D" % what, st)
+    drawn(out, "again", "alpha 5", "alone: One orbital again draws it")
     st = state(out, "closed")
     check(st.get("surface_visible") == "0",
           "alone: closing the map takes the surface with it", st)
+    drawn(out, "reopened", "alpha 4", "alone: the reopened map draws MO 4")
 
 
 def beside(display, folder, url):
@@ -202,12 +263,36 @@ def beside(display, folder, url):
     drawn(out, "asked", "alpha 5", "beside: setting the tick draws again")
 
 
+def surface(display, folder, url):
+    out, dm = scene(display, folder, url, "surface", SURFACE, "MOs")
+    old, new = state(out, "before"), state(out, "after")
+    check(old.get("surface_type") == "Density" and
+          int(old.get("surface_nodes", 0)) > 0,
+          "surface: the density surface is drawn", old)
+    check(new == old, "surface: a map step leaves it alone", (old, new))
+    steps = dict(dm)
+    check("surface" in steps.get("dmstep", {}).get("why3d", ""),
+          "surface: the map says why there is no 3-D orbital", dm)
+
+
+def point(display, folder, url):
+    out, dm = scene(display, folder, url, "point", POINT, "Density Map")
+    n = drawn(out, "before", "alpha 3", "point: a step draws MO 3")
+    check(drawn(out, "after", "alpha 3", "point: the rebuilt table keeps MO 3")
+          == n + 1, "point: its surface is drawn anew, once")
+    check(bool(dm) and dm[-1][0] == "dmstate" and
+          dm[-1][1].get("mo") == "3 alpha", "point: the map stays on MO 3", dm)
+
+
 def large(display, folder, url):
     _, dm = scene(display, folder, url, "large", LARGE, "Density Map")
     steps = dict((c, k.get("grid", "0 0 0").split()) for c, k in dm)
     first, full = steps.get("dmstep"), steps.get("dmrefine")
     check(first and full and float(first[2]) > 1.5 * float(full[2]) > 0,
           "large: a step gives a coarse map, then the full one", steps)
+    planes = [k.get("planeinviewer") for c, k in dm if c == "dmstate"]
+    check(planes == ["1", "0"],
+          "large: closed right after a step, the plane stays away", planes)
 
 
 def main():
@@ -236,6 +321,8 @@ def main():
             check(drawn(out, "last", "alpha 4",
                         "slow: a step during a compute wins") == 1,
                   "slow: the two left behind were not drawn")
+            surface(display, folder, urls["ch2"])
+            point(display, folder, urls["ch2"])
             large(display, folder, urls["polyene"])
     finally:
         restore()

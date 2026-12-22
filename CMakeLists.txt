@@ -5423,7 +5423,7 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/densitymap_3d_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
-  set_tests_properties(apps_densitymap_3d PROPERTIES TIMEOUT 1200
+  set_tests_properties(apps_densitymap_3d PROPERTIES TIMEOUT 1800
                        SKIP_RETURN_CODE 77)
 
   # MO Diagram docked, Density Map open: a click on a level moves the viewer

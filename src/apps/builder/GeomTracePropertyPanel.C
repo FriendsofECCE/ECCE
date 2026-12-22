@@ -804,6 +804,12 @@ string GeomTracePropertyPanel::getTracePropKey() const
 }
 
 
+bool GeomTracePropertyPanel::isPlaying() const
+{
+  return p_playback && p_playback->IsPlaying();
+}
+
+
 void GeomTracePropertyPanel::receiveFocus()
 {
   if (p_dispColour && p_dispColour->GetValue()) paintDisplacement(true);

@@ -117,6 +117,7 @@ class IRCPanel : public VizPropertyPanel
       void OnPlayback(wxCommandEvent& event);
       virtual void receiveFocus();
       virtual void loseFocus();
+      virtual bool isPlaying() const override;
       int selectPoint(int index);
       int showPoint(int index);
       void followMo(IPropCalculation *calc, int oldPoint);

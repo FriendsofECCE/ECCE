@@ -20,5 +20,15 @@ issues: [1217, 1218]
   wxAUI also hides windows for a moment while it lays out.
 - An unticked **Show surface** (`staysHidden()`) is kept while stepping; only
   setting the map's own tick undoes it.
+- **`setFocus(false)` also runs for every panel at Quit and on another
+  calculation**, so `closedWithoutFocus()` must not give the viewer to anyone.
+  Giving it back to the panel that had it (`giveBackViewer`) belongs in
+  `closedByUser()`, which only the Builder's close and fold paths call.
+- **`stepTo()` refuses a panel in surface mode or with localised orbitals**:
+  `chooseMoFieldType()`/`canonicalRow()` would switch it and delete the surface.
+- **A step shows no dialog** (`p_fromStep`): the composition's and the compute's
+  progress are left out, the basis warnings go to the status line.
+- `Show(false)` must stop the refine timer, and `compute()` on a closed map must
+  not draw the plane (`drawPlaneInViewer` checks `IsShown()`).
 - `mosurf` and other scene commands that need the MOs panel build it, and the
   first build moves the map to the HOMO: draw from the map first.

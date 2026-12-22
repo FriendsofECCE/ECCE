@@ -143,6 +143,7 @@ class ScanPanel : public VizPropertyPanel
       void markPoint(int index);
       virtual void receiveFocus();
       virtual void loseFocus();
+      virtual bool isPlaying() const override;
       int showPoint(int index);
       /** Show point <index> and move the plot marker, table row and playback to it. */
       int selectPoint(int index);

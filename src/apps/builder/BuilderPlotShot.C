@@ -247,6 +247,7 @@ bool Builder::plotShotCommand(SceneScript& s, const vector<string>& w,
 //    dmshow 0|1|2         the Show choice: total density, one orbital, the sum
 //    dmstep N...          the MO number stepped to each N without a pause
 //    dmspin alpha|beta    the spin choice
+//    dmpoint              the panels rebuilt as for another scan or IRC point
 //    dmdiff [NAME ...]    density minus the named calculations of this folder (none: plain)
 //    dmpick A B [C]       atoms picked in the 3-D view (1-based)
 //    dmoffset X [drag]    the offset slider, A
@@ -310,6 +311,11 @@ bool Builder::densityMapCommand(SceneScript& s, const vector<string>& w,
     for (size_t i = 1; i < w.size(); i++) dm->stepMo(atoi(w[i].c_str()));
   } else if (cmd == "dmspin" && w.size() == 2) {
     dm->pickSpin(w[1] == "beta");
+  } else if (cmd == "dmpoint") {
+    for (PropertyPanel *p : panels) {
+      if (MoPanel *mo = dynamic_cast<MoPanel*>(p)) mo->orbitalPointChanged();
+      else if (p == dm) dm->orbitalPointChanged();
+    }
   } else if (cmd == "dmdiff") {
     vector<string> names(w.begin() + 1, w.end()), urls;
     string why;

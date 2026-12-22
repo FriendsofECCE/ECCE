@@ -113,6 +113,7 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
 
     virtual void receiveFocus();
     virtual void loseFocus();
+    virtual bool isPlaying() const override;
 
     void buildDisplacementPane();
     vector<IPropCalculation*> comparable(vector<string> *labels);

@@ -66,6 +66,8 @@ class DensityMapPanel : public VizPropertyPanel, public ecce::Listener
       //  The MOs panel owns the orbital surface in the viewer; this one
       //  only adds its plane, and must not take the focus from it.
       virtual bool drawsInViewer() const { return false; }
+      virtual void openedByUser() override;
+      virtual void closedByUser() override { giveBackViewer(); }
       virtual int openingHeight() const { return 560; }
       virtual bool Show(bool show=true);
 
@@ -144,7 +146,7 @@ class DensityMapPanel : public VizPropertyPanel, public ecce::Listener
 
    protected:
       virtual void initialize();
-      virtual void closedWithoutFocus() override { release3D(); }
+      virtual void closedWithoutFocus() override;
 
    private:
       void build();
@@ -157,7 +159,12 @@ class DensityMapPanel : public VizPropertyPanel, public ecce::Listener
       //  One orbital: the MOs panel draws the map's orbital as a surface.
       //  `asked`: the tick itself, which also undoes an unticked Show surface.
       void drawIn3D(bool asked = false);
+      //  Take that surface away; then the panel that had the viewer before
+      //  it gets it back.
       void release3D();
+      void giveBackViewer();
+      bool canGiveBack() const;
+      void not3D(const std::string& why);
       MoPanel *moPanel() const;
       void drawPlaneInViewer();
       void removePlaneFromViewer();
@@ -203,6 +210,9 @@ class DensityMapPanel : public VizPropertyPanel, public ecce::Listener
       wxCheckBox *p_draw3D = nullptr;
       bool p_stepping = false;   // the MOs panel is following this one
       bool p_drew3D = false;     // the surface was asked for from here
+      VizPropertyPanel *p_before = nullptr;   // had the viewer; may be gone
+      std::string p_why3D;       // why the last step drew nothing in 3-D
+      bool p_stale = false;      // followed another panel while closed
       int p_mapCount = 0;        // maps computed, for tests
       wxButton *p_planeToggle;
       bool p_planeOpen, p_planeAuto;

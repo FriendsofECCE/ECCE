@@ -54,6 +54,14 @@ class VizPropertyPanel : public PropertyPanel,
     bool hiddenByUser() const { return p_hiddenByUser; }
     //  Keyboard focus in the panel leaves an unticked overlay off.
     virtual bool staysHidden() const { return false; }
+    //  An animation or playback runs (or is paused) that losing the viewer
+    //  would end.
+    virtual bool isPlaying() const { return false; }
+
+    //  The user opened, or closed or folded, the pane (not a wind-down of
+    //  every panel, where no other panel may be given the viewer).
+    virtual void openedByUser() {}
+    virtual void closedByUser() {}
 
     //  The panel's "Show in viewer" box (0 until the panel is shown).
     wxCheckBox *viewerToggle() const { return p_viewerToggle; }
