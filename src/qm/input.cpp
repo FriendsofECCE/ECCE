@@ -267,7 +267,8 @@ Input parse_input(std::istream& in) {
     if (r.has_guess) require_same_atoms(r.reactant, r.mol, "reactant", "geometry");
     else r.mol = r.reactant;
     if (straight_length(r.reactant, superpose(r.reactant, r.product)) < 0.05)
-      throw Error("the reactant and the product are the same structure");
+      throw Error("the reactant and the product are the same structure, atom by atom. If each was optimised, one of them "
+                  "may not be a minimum at this level; if the reaction exchanges equal atoms, number them differently in the product");
   }
   if (r.mol.atoms.empty()) throw Error("no geometry given");
   if (r.mol.without_dummies().atoms.empty()) throw Error("the geometry holds only dummy atoms");

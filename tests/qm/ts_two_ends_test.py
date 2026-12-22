@@ -41,16 +41,17 @@ def diels_alder(kind):
     return mol("C C C C C C H H H H H H H H H H", c + ene + h)
 
 
-CL_CH3F = "Cl C F H H H"
+CL_CH3CL = "Cl C Cl H H H"
 CASES = {
     # name: (header, reactant, product, structure near the transition state, only with --full)
     "hcn": ("method hf\nbasis STO-3G\n", mol("C N H", [(0, 0, 0), (1.15, 0, 0), (-1.07, 0, 0)]),
             mol("C N H", [(0, 0, 0), (1.17, 0, 0), (2.17, 0, 0)]), mol("C N H", [(0, 0, 0), (1.18, 0, 0), (.80, 1.20, 0)]), False),
     "nh3": ("method hf\nbasis 6-31G*\n", mol("N H H H", [(0, 0, .3)] + tri(0, .94)), mol("N H H H", [(0, 0, -.3)] + tri(0, .94)),
             mol("N H H H", [(0, 0, 0)] + tri(0, .99)), False),
-    "sn2": ("method hf\nbasis 3-21G\ncharge -1\n", mol(CL_CH3F, [(0, 0, 0), (0, 0, 3.2), (0, 0, 4.65)] + tri(2.9, 1.04)),
-            mol(CL_CH3F, [(0, 0, 0), (0, 0, 1.85), (0, 0, 4.45)] + tri(2.15, 1.04)),
-            mol(CL_CH3F, [(0, 0, 0), (0, 0, 2.30), (0, 0, 4.15)] + tri(2.40, 1.06)), False),
+    # Symmetric exchange.  F- + CH3Cl has no barrier in a basis this small: both ends would optimise to CH3F + Cl-.
+    "sn2": ("method hf\nbasis 3-21G\ncharge -1\n", mol(CL_CH3CL, [(0, 0, 0), (0, 0, 3.2), (0, 0, 5.05)] + tri(2.86, 1.03)),
+            mol(CL_CH3CL, [(0, 0, 0), (0, 0, 1.85), (0, 0, 5.05)] + tri(2.19, 1.03)),
+            mol(CL_CH3CL, [(0, 0, 0), (0, 0, 2.40), (0, 0, 4.80)] + tri(2.40, 1.07)), False),
     "ethane": ("method hf\nbasis STO-3G\n", mol("C C H H H H H H", [(0, 0, 0), (0, 0, 1.54)] + tri(-.38, 1.02) + tri(1.92, 1.02, 60)),
                mol("C C H H H H H H", [(0, 0, 0), (0, 0, 1.54)] + tri(-.38, 1.02) + tri(1.92, 1.02, -60)),
                mol("C C H H H H H H", [(0, 0, 0), (0, 0, 1.55)] + tri(-.38, 1.02) + tri(1.93, 1.02)), False),
@@ -138,7 +139,8 @@ def case(exe, name, starts):
 def refusals(exe):
     """No barrier, and another order of the atoms."""
     head, r, p, _, _ = CASES["hcn"]
-    bent = [("C", (0, 0, 0)), ("N", (1.18, 0, 0)), ("H", (.80, 1.20, 0))]
+    # well before the transition state, where the energy still rises
+    bent = [("C", (0, 0, 0)), ("N", (1.16, 0, 0)), ("H", (-.45, 1.02, 0))]
     bad = 0
     a = run(exe, "runtype ts\n" + head + block("reactant", r) + block("product", bent))
     if a.returncode != 1 or "no barrier on the path" not in a.stderr or not re.search("^ts_no_barrier", a.stdout, re.M):

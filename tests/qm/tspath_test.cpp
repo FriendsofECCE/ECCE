@@ -92,6 +92,10 @@ int main() {
     spacing(p, "ammonia");
     // height of N over the plane of the hydrogens, middle point
     const Molecule& m = p.images[4];
+    double nh = 0;
+    for (int i = 1; i < 4; ++i) nh = std::max(nh, std::fabs(dist(m, 0, i) - dist(nh3(h), 0, 1)));
+    check(nh < 0.08, "ammonia: the N-H bonds keep their length", nh);
+    check(numbering_warning(nh3(h), nh3(-h)).empty(), "an inversion is not taken for wrong numbering");
     Eigen::Vector3d x[4];
     for (int i = 0; i < 4; ++i) x[i] = Eigen::Vector3d(m.atoms[i].x[0], m.atoms[i].x[1], m.atoms[i].x[2]);
     const double z = (x[2] - x[1]).cross(x[3] - x[1]).normalized().dot(x[0] - x[1]);
@@ -129,6 +133,20 @@ int main() {
     const Molecule bad = mol({17, 1, 9, 1}, {{0, 0, 0}, {4.95, 0, 0}, {4, 0, 0}, {1.35, 0, 0}});
     check(numbering_warning(r, good).empty(), "right numbering is silent");
     check(numbering_warning(r, bad).find("H2 and H4") != std::string::npos, "exchanged hydrogens are named");
+  }
+
+  {
+    // Cl- + CH3Cl: superposable only with the chlorines exchanged
+    const double c = 1.03, d = c * std::sqrt(0.75);
+    const std::vector<int> Z = {17, 6, 17, 1, 1, 1};
+    const Molecule r = mol(Z, {{0, 0, 0}, {0, 0, 3.2}, {0, 0, 5.0}, {c, 0, 2.86}, {-c / 2, d, 2.86}, {-c / 2, -d, 2.86}});
+    const Molecule p = mol(Z, {{0, 0, 0}, {0, 0, 1.8}, {0, 0, 5.0}, {c, 0, 2.14}, {-c / 2, d, 2.14}, {-c / 2, -d, 2.14}});
+    check(straight_length(r, superpose(r, p)) > 1, "a symmetric exchange has two different ends", straight_length(r, superpose(r, p)));
+    check(numbering_warning(r, p).empty(), "a symmetric exchange is not taken for wrong numbering");
+    const TsPath t = interpolate_path(r, turned(p, 0.8, 2.1), 9);
+    spacing(t, "exchange");
+    check(std::fabs(dist(t.images[4], 0, 1) - dist(t.images[4], 1, 2)) < 0.05, "exchange: the middle point is symmetric",
+          dist(t.images[4], 0, 1) - dist(t.images[4], 1, 2));
   }
 
   const std::string a = "runtype ts\nreactant\nC 0 0 0\nN 1.15 0 0\nH -1.07 0 0\nend\n";

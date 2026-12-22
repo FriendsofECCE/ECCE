@@ -46,8 +46,9 @@ std::vector<double> lengths(const std::vector<Vec>& x) {
   return s;
 }
 
-// Move the images along the chain so that neighbours are equally far apart.
-void space_evenly(std::vector<Vec>& x) {
+// One step towards neighbours equally far apart; space_evenly repeats it, as
+// the chords of a curved path get shorter where it bends.
+void move_along(std::vector<Vec>& x) {
   const std::vector<double> s = lengths(x);
   const int n = static_cast<int>(x.size());
   if (s.back() < 1e-10) return;
@@ -59,6 +60,30 @@ void space_evenly(std::vector<Vec>& x) {
     const double w = s[seg + 1] - s[seg];
     const double t = w > 1e-12 ? (want - s[seg]) / w : 0.0;
     x[k] = (1 - t) * old[seg] + t * old[seg + 1];
+  }
+}
+
+// Pair distances leave the orientation of each image free; an image that turns
+// would count as progress along the path.  From the middle outwards, because
+// the ends may be linear, where the turn about the axis is arbitrary.
+void remove_turns(std::vector<Vec>& x, const Molecule& like) {
+  const int n = static_cast<int>(x.size()), mid = n / 2;
+  auto lay = [&](int k, int on) { x[k] = to_vec(superpose(with_coords(like, x[on]), with_coords(like, x[k]))); };
+  for (int k = mid + 1; k < n; ++k) lay(k, k - 1);
+  for (int k = mid - 1; k >= 0; --k) lay(k, k + 1);
+}
+
+void space_evenly(std::vector<Vec>& x, const Molecule& like) {
+  for (int it = 0; it < 50; ++it) {
+    remove_turns(x, like);
+    const std::vector<double> s = lengths(x);
+    double lo = s.back(), hi = 0;
+    for (size_t k = 1; k < s.size(); ++k) {
+      lo = std::min(lo, s[k] - s[k - 1]);
+      hi = std::max(hi, s[k] - s[k - 1]);
+    }
+    if (hi <= 1.01 * lo) return;
+    move_along(x);
   }
 }
 
@@ -126,10 +151,13 @@ std::string numbering_warning(const Molecule& reactant, const Molecule& product)
     }
   // Smaller gains are noise of the starting structures.
   if (bi < 0 || best > 0.7 * before || before - best < 0.5) return "";
+  // The product is the reactant with two atoms exchanged: an inversion or a
+  // symmetric substitution, where the numbering is the whole reaction.  Limit as for equal ends in the input.
+  if (best < 0.05) return "";
   char b[400];
   std::snprintf(b, sizeof b,
                 "exchanging atoms %s and %s of the product would shorten the way from the reactant from %.2f to %.2f A. "
-                "If the reaction does not itself exchange them (a rotation or an inversion does), check the numbering of the atoms",
+                "If the reaction does not itself exchange them (a rotation, an inversion or a substitution can), check the numbering of the atoms",
                 label(product, bi).c_str(), label(product, bj).c_str(), before * kBohrToAngstrom, best * kBohrToAngstrom);
   return b;
 }
@@ -183,7 +211,7 @@ TsPath interpolate_path(const Molecule& reactant, const Molecule& product, int i
       if (longest > 0.1) step *= 0.1 / longest;
       x[k] += step;
     }
-    space_evenly(x);
+    space_evenly(x, reactant);
     double moved = 0;
     for (int k = 1; k < images - 1; ++k) moved = std::max(moved, (x[k] - old[k]).cwiseAbs().maxCoeff());
     if (moved < 1e-4) break;
