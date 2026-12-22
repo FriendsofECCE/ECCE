@@ -77,16 +77,19 @@ int main(int argc, char** argv) {
 
     if (in.runtype == md::RunType::Minimize) {
       os << "      step        potential             fmax\n";
-      auto report = [&](int n, double fmax) {
-        if (n % in.thermo_every == 0) {
+      const auto show = [&](int n, double fmax, bool line, bool frame) {
+        if (line) {
           char b[80];
           std::snprintf(b, sizeof b, "%10d %16.6f %16.6f\n", n, ff.last().e.total(), fmax);
           os << b << std::flush;
         }
-        if (traj.is_open() && n % in.trajectory_every == 0)
-          md::write_frame(traj, s, in.title, n, in.trajectory_decimals);
+        if (traj.is_open() && frame) md::write_frame(traj, s, in.title, n, in.trajectory_decimals);
       };
-      const md::MinimizeResult r = md::minimize(s, ff, in.min, report);
+      const md::MinimizeResult r = md::minimize(s, ff, in.min, [&](int n, double fmax) {
+        show(n, fmax, n % in.thermo_every == 0, n % in.trajectory_every == 0);
+      });
+      // The result itself, whatever the intervals.
+      show(r.steps, r.fmax, r.steps % in.thermo_every != 0, r.steps % in.trajectory_every != 0);
       converged = r.converged;
       os << "\nminimisation " << (r.converged ? "converged" : "NOT converged") << " after " << r.steps
          << " steps, largest force " << r.fmax << " kJ/mol/nm\n";
@@ -108,7 +111,7 @@ int main(int argc, char** argv) {
         const md::Thermo t = md::measure(s, ff.last(), step, time, run->exchanged());
         avg.add(t);
         if (step % in.thermo_every == 0 || step == last) md::write_thermo(os, t, s, kind);
-        if (traj.is_open() && (step % in.trajectory_every == 0))
+        if (traj.is_open() && (step % in.trajectory_every == 0 || (dynamics && step == last)))
           md::write_frame(traj, s, in.title, time, in.trajectory_decimals);
         if (step >= last) break;
         run->step(s, ff);

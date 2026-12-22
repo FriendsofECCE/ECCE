@@ -201,7 +201,7 @@ def main():
                 ('a model that is none', fill.replace('spce', 'spc9'), 'no model "spc9"'),
                 ('no atoms', fill.replace('fill water 216\n', ''), 'There are no atoms'),
                 ('a molecule of no model', fill.replace('fill water', 'fill benzene'), 'fill needs a molecule'),
-                ('a block without end', box.rstrip()[:-3], 'has no end line'),
+                ('a block without end', box.replace('\nend\n', '\n'), 'has no end line'),
                 ('an unknown atom type', box.replace('\nCl ', '\nBr ', 1), 'Atom type "Br"'),
                 ('a small box', re.sub('(?m)^box .*', 'box 1.5', box), 'less than twice the cutoff')):
             rc, out = verify(top / 'nacl-crystal', bad)

@@ -42,6 +42,8 @@ RIGID = {
     ('trappe', 'propane'): ((0, 1, 0.154), (1, 2, 0.154)),
     ('trappe', 'methanol'): ((0, 1, 0.143), (1, 2, 0.0945)),
 }
+# Molecules with hydrogens that are part of their carbon's site.
+UNITED = ('CH4', 'ethane', 'propane', 'methanol')
 OFFERED = 'Ne, Ar, Kr, Xe, Na+, Cl-, water, methane, ethane, propane and methanol'
 
 # Covalent radii (Angstrom); a bond is at most 1.25 times their sum.
@@ -83,6 +85,12 @@ def distance(a, b, edges):
     if edges:
         d = [x - e * round(x / e) for x, e in zip(d, edges)]
     return math.sqrt(sum(x * x for x in d))
+
+
+def nearest(r, origin, edges):
+    """The image of R nearest to ORIGIN, relative to it."""
+    d = [x - y for x, y in zip(r, origin)]
+    return [x - e * round(x / e) for x, e in zip(d, edges)] if edges else d
 
 
 def formula(symbols):

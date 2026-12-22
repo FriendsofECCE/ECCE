@@ -95,6 +95,8 @@ static void write_dynamics(std::ostream& os, const Input& in) {
   static const char* name[] = {"nve", "nvt", "npt"};
   const EnsembleOptions& e = in.ensemble;
   put(os, "timestep %.6f, steps %ld, velocity verlet, %s\n", in.timestep, in.steps, name[static_cast<int>(e.kind)]);
+  // A continued run does not start at 0; ECCE's Progress box needs the end.
+  put(os, "first step %ld, last step %ld\n", in.first_step, in.first_step + in.steps);
   if (in.draw_velocities) put(os, "velocities drawn for %.4f K, seed %llu\n", in.temperature, static_cast<unsigned long long>(in.seed));
   else os << "velocities " << (in.read_restart.empty() ? "from the input\n" : "from the restart file\n");
   if (e.kind == Ensemble::NVE) return;
@@ -148,6 +150,9 @@ void write_header(std::ostream& os, const Input& in, int threads) {
   }
   if (in.runtype == RunType::Dynamics)
     write_dynamics(os, in);
+  if (in.runtype == RunType::Minimize)
+    put(os, "minimiser %s, until the largest force is below %g kJ/mol/nm, at most %d steps\n",
+        in.min.method == Minimizer::Fire ? "fire" : "steepest descent", in.min.fmax, in.min.max_steps);
   os << "\n";
 }
 

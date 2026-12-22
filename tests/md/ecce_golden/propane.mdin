@@ -7,6 +7,7 @@ steps 50000
 minimize_first yes
 thermo_every 100
 trajectory eccemd.gro
+trajectory_decimals 4
 trajectory_every 500
 write_restart eccemd.rst
 seed 1
@@ -15,3 +16,16 @@ cutoff 0.9
 lj_cutoff tail
 model trappe
 fill propane 200
+# the atoms of the structure and their sites, by which ECCE reads the trajectory
+# ecce-copies 200
+# ecce-atom C propane 0 0 0.0000 0.0000 0.0000
+# ecce-atom C propane 0 1 -1.2700 0.0000 0.8450
+# ecce-atom C propane 0 2 -2.5400 0.0000 0.0000
+# ecce-atom H propane 0 +1 -1.2700 0.8800 1.5000
+# ecce-atom H propane 0 +1 -1.2700 -0.8800 1.5000
+# ecce-atom H propane 0 +0 0.9000 0.0000 0.6200
+# ecce-atom H propane 0 +0 0.0400 0.8800 -0.6400
+# ecce-atom H propane 0 +0 0.0400 -0.8800 -0.6400
+# ecce-atom H propane 0 +2 -3.4400 0.0000 0.6200
+# ecce-atom H propane 0 +2 -2.5800 0.8800 -0.6400
+# ecce-atom H propane 0 +2 -2.5800 -0.8800 -0.6400

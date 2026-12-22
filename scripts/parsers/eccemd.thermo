@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+# One row of ecce-md's table, with the keys and units of gromacs.energy.
+#
+# The columns depend on the run and the row does not name them. The pressure has
+# four decimals where the conserved quantity has six; volume and density follow
+# the conserved quantity, and "bonded" can be last.
+import sys
+
+
+def emit(key, value, units):
+    print('key: %s\nsize:\n1\nvalues:\n%.10g\nunits:\n%s\nEND' % (key, value, units))
+
+
+row = sys.stdin.readline().split()
+if len(row) == 3:                                    # a minimisation
+    potential = total = float(row[1])
+elif len(row) >= 8:
+    potential, total = float(row[3]), float(row[5])
+else:
+    sys.exit(0)
+for key, value in (('TE', total), ('TEVEC', total), ('MDPEVEC', potential)):
+    emit(key, value, 'kJoule/Mole')
+if len(row) >= 8:
+    emit('TIMEVEC', float(row[1]), 'ps')
+    emit('TEMPVEC', float(row[2]), 'Kelvin')
+    emit('MDKEVEC', float(row[4]), 'kJoule/Mole')
+if len(row) >= 9 and len(row[8].split('.')[1]) == 4:
+    emit('PRESSURE', float(row[8]), 'Bar')
+    emit('PRESSVEC', float(row[8]), 'Bar')
+    if len(row) >= 12:
+        emit('MDVOLVEC', float(row[10]), 'nm^3')
+        emit('MDDENSVEC', 1000 * float(row[11]), 'kg/m^3')

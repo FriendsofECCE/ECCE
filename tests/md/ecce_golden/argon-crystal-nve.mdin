@@ -7,6 +7,7 @@ steps 1000
 minimize_first yes
 thermo_every 100
 trajectory eccemd.gro
+trajectory_decimals 4
 trajectory_every 500
 write_restart eccemd.rst
 seed 1
@@ -124,3 +125,113 @@ Ar 1.350000 1.350000 1.080000
 Ar 1.350000 1.080000 1.350000
 Ar 1.080000 1.350000 1.350000
 end
+# the atoms of the structure and their sites, by which ECCE reads the trajectory
+# ecce-copies 1
+# ecce-atom Ar Ar 0 0
+# ecce-atom Ar Ar 1 0
+# ecce-atom Ar Ar 2 0
+# ecce-atom Ar Ar 3 0
+# ecce-atom Ar Ar 4 0
+# ecce-atom Ar Ar 5 0
+# ecce-atom Ar Ar 6 0
+# ecce-atom Ar Ar 7 0
+# ecce-atom Ar Ar 8 0
+# ecce-atom Ar Ar 9 0
+# ecce-atom Ar Ar 10 0
+# ecce-atom Ar Ar 11 0
+# ecce-atom Ar Ar 12 0
+# ecce-atom Ar Ar 13 0
+# ecce-atom Ar Ar 14 0
+# ecce-atom Ar Ar 15 0
+# ecce-atom Ar Ar 16 0
+# ecce-atom Ar Ar 17 0
+# ecce-atom Ar Ar 18 0
+# ecce-atom Ar Ar 19 0
+# ecce-atom Ar Ar 20 0
+# ecce-atom Ar Ar 21 0
+# ecce-atom Ar Ar 22 0
+# ecce-atom Ar Ar 23 0
+# ecce-atom Ar Ar 24 0
+# ecce-atom Ar Ar 25 0
+# ecce-atom Ar Ar 26 0
+# ecce-atom Ar Ar 27 0
+# ecce-atom Ar Ar 28 0
+# ecce-atom Ar Ar 29 0
+# ecce-atom Ar Ar 30 0
+# ecce-atom Ar Ar 31 0
+# ecce-atom Ar Ar 32 0
+# ecce-atom Ar Ar 33 0
+# ecce-atom Ar Ar 34 0
+# ecce-atom Ar Ar 35 0
+# ecce-atom Ar Ar 36 0
+# ecce-atom Ar Ar 37 0
+# ecce-atom Ar Ar 38 0
+# ecce-atom Ar Ar 39 0
+# ecce-atom Ar Ar 40 0
+# ecce-atom Ar Ar 41 0
+# ecce-atom Ar Ar 42 0
+# ecce-atom Ar Ar 43 0
+# ecce-atom Ar Ar 44 0
+# ecce-atom Ar Ar 45 0
+# ecce-atom Ar Ar 46 0
+# ecce-atom Ar Ar 47 0
+# ecce-atom Ar Ar 48 0
+# ecce-atom Ar Ar 49 0
+# ecce-atom Ar Ar 50 0
+# ecce-atom Ar Ar 51 0
+# ecce-atom Ar Ar 52 0
+# ecce-atom Ar Ar 53 0
+# ecce-atom Ar Ar 54 0
+# ecce-atom Ar Ar 55 0
+# ecce-atom Ar Ar 56 0
+# ecce-atom Ar Ar 57 0
+# ecce-atom Ar Ar 58 0
+# ecce-atom Ar Ar 59 0
+# ecce-atom Ar Ar 60 0
+# ecce-atom Ar Ar 61 0
+# ecce-atom Ar Ar 62 0
+# ecce-atom Ar Ar 63 0
+# ecce-atom Ar Ar 64 0
+# ecce-atom Ar Ar 65 0
+# ecce-atom Ar Ar 66 0
+# ecce-atom Ar Ar 67 0
+# ecce-atom Ar Ar 68 0
+# ecce-atom Ar Ar 69 0
+# ecce-atom Ar Ar 70 0
+# ecce-atom Ar Ar 71 0
+# ecce-atom Ar Ar 72 0
+# ecce-atom Ar Ar 73 0
+# ecce-atom Ar Ar 74 0
+# ecce-atom Ar Ar 75 0
+# ecce-atom Ar Ar 76 0
+# ecce-atom Ar Ar 77 0
+# ecce-atom Ar Ar 78 0
+# ecce-atom Ar Ar 79 0
+# ecce-atom Ar Ar 80 0
+# ecce-atom Ar Ar 81 0
+# ecce-atom Ar Ar 82 0
+# ecce-atom Ar Ar 83 0
+# ecce-atom Ar Ar 84 0
+# ecce-atom Ar Ar 85 0
+# ecce-atom Ar Ar 86 0
+# ecce-atom Ar Ar 87 0
+# ecce-atom Ar Ar 88 0
+# ecce-atom Ar Ar 89 0
+# ecce-atom Ar Ar 90 0
+# ecce-atom Ar Ar 91 0
+# ecce-atom Ar Ar 92 0
+# ecce-atom Ar Ar 93 0
+# ecce-atom Ar Ar 94 0
+# ecce-atom Ar Ar 95 0
+# ecce-atom Ar Ar 96 0
+# ecce-atom Ar Ar 97 0
+# ecce-atom Ar Ar 98 0
+# ecce-atom Ar Ar 99 0
+# ecce-atom Ar Ar 100 0
+# ecce-atom Ar Ar 101 0
+# ecce-atom Ar Ar 102 0
+# ecce-atom Ar Ar 103 0
+# ecce-atom Ar Ar 104 0
+# ecce-atom Ar Ar 105 0
+# ecce-atom Ar Ar 106 0
+# ecce-atom Ar Ar 107 0

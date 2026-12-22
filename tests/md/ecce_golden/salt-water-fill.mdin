@@ -7,6 +7,7 @@ steps 50000
 minimize_first yes
 thermo_every 100
 trajectory eccemd.gro
+trajectory_decimals 4
 trajectory_every 500
 write_restart eccemd.rst
 seed 1
@@ -18,3 +19,67 @@ model nacl-tip3p
 fill Na 12
 fill Cl 12
 fill water 240
+# the atoms of the structure and their sites, by which ECCE reads the trajectory
+# ecce-copies 12
+# ecce-atom Na Na 0 0
+# ecce-atom Cl Cl 0 0
+# ecce-atom O water 0 0
+# ecce-atom H water 0 1
+# ecce-atom H water 0 2
+# ecce-atom O water 1 0
+# ecce-atom H water 1 1
+# ecce-atom H water 1 2
+# ecce-atom O water 2 0
+# ecce-atom H water 2 1
+# ecce-atom H water 2 2
+# ecce-atom O water 3 0
+# ecce-atom H water 3 1
+# ecce-atom H water 3 2
+# ecce-atom O water 4 0
+# ecce-atom H water 4 1
+# ecce-atom H water 4 2
+# ecce-atom O water 5 0
+# ecce-atom H water 5 1
+# ecce-atom H water 5 2
+# ecce-atom O water 6 0
+# ecce-atom H water 6 1
+# ecce-atom H water 6 2
+# ecce-atom O water 7 0
+# ecce-atom H water 7 1
+# ecce-atom H water 7 2
+# ecce-atom O water 8 0
+# ecce-atom H water 8 1
+# ecce-atom H water 8 2
+# ecce-atom O water 9 0
+# ecce-atom H water 9 1
+# ecce-atom H water 9 2
+# ecce-atom O water 10 0
+# ecce-atom H water 10 1
+# ecce-atom H water 10 2
+# ecce-atom O water 11 0
+# ecce-atom H water 11 1
+# ecce-atom H water 11 2
+# ecce-atom O water 12 0
+# ecce-atom H water 12 1
+# ecce-atom H water 12 2
+# ecce-atom O water 13 0
+# ecce-atom H water 13 1
+# ecce-atom H water 13 2
+# ecce-atom O water 14 0
+# ecce-atom H water 14 1
+# ecce-atom H water 14 2
+# ecce-atom O water 15 0
+# ecce-atom H water 15 1
+# ecce-atom H water 15 2
+# ecce-atom O water 16 0
+# ecce-atom H water 16 1
+# ecce-atom H water 16 2
+# ecce-atom O water 17 0
+# ecce-atom H water 17 1
+# ecce-atom H water 17 2
+# ecce-atom O water 18 0
+# ecce-atom H water 18 1
+# ecce-atom H water 18 2
+# ecce-atom O water 19 0
+# ecce-atom H water 19 1
+# ecce-atom H water 19 2

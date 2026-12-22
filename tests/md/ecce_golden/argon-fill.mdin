@@ -7,6 +7,7 @@ steps 50000
 minimize_first yes
 thermo_every 100
 trajectory eccemd.gro
+trajectory_decimals 4
 trajectory_every 500
 write_restart eccemd.rst
 seed 1
@@ -15,3 +16,6 @@ cutoff 0.8
 lj_cutoff tail
 model noble-gases
 fill Ar 108
+# the atoms of the structure and their sites, by which ECCE reads the trajectory
+# ecce-copies 108
+# ecce-atom Ar Ar 0 0

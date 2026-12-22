@@ -16,7 +16,8 @@ import re
 import sys
 
 from ai_common import Generator, main, numeric
-from eccemd_molecules import RIGID, TYPES, WATERS, MoleculeError, distance, models, recognise
+from eccemd_molecules import (RIGID, TYPES, UNITED, WATERS, MoleculeError, distance, models, nearest, neighbours,
+                               recognise)
 
 FLOAT = rb'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
 # The Ewald sum costs the square of the number of charges.
@@ -77,6 +78,7 @@ class EcceMd(Generator):
         self.water = self.choice('ES.Theory.ECCEMD.WaterModel', 'SPC/E (rigid)', tuple(WATERS))
         try:
             self.molecules = recognise(self.atoms, self.edges)
+            self.bonded = neighbours(self.atoms, self.edges)
             self.kinds = list(dict.fromkeys(name for name, _, _ in self.molecules))
             self.models = models(self.kinds, self.water)
         except MoleculeError as exc:
@@ -165,14 +167,15 @@ class EcceMd(Generator):
                       'steps %d' % self.count('ES.Runtype.ECCEMD.Steps', '50000', 'the number of steps'),
                       'minimize_first yes',
                       'thermo_every %d' % self.count('ES.Runtype.ECCEMD.ThermoEvery', '100', 'the interval between energy lines'),
-                      'trajectory eccemd.gro',
+                      'trajectory eccemd.gro', 'trajectory_decimals 4',
                       'trajectory_every %d' % self.count('ES.Runtype.ECCEMD.FrameEvery', '500', 'the interval between frames'),
                       'write_restart eccemd.rst']
         else:
             lines += ['runtype minimize',
                       'min_fmax ' + num(self.positive('ES.Runtype.ECCEMD.ForceTolerance', '10.0', 'the force tolerance')),
                       'min_steps %d' % self.count('ES.Runtype.ECCEMD.MaxSteps', '5000', 'the maximum number of steps'),
-                      'trajectory eccemd.gro']
+                      # One interval for both: results.h5 keeps the energies only then.
+                      'thermo_every 20', 'trajectory eccemd.gro', 'trajectory_decimals 4', 'trajectory_every 20']
         lines.append('seed %d' % self.count('ES.Runtype.ECCEMD.Seed', '1', 'the random seed'))
         return self.put(lines)
 
@@ -189,7 +192,31 @@ class EcceMd(Generator):
                 lines += ['%s %.6f %.6f %.6f' % ((t,) + tuple(x / 10 for x in self.atoms[i][1]))
                           for t, i in zip(types, where)]
             lines.append('end')
-        return self.put(lines)
+        return self.put(lines + self.structure())
+
+    def structure(self):
+        """Comments that tell eccemd.geomtrace which site each atom of the structure
+        is. A hydrogen that is part of its carbon's site has a "+" and that site;
+        its molecule comes with coordinates, to put it back."""
+        out, count = [None] * len(self.atoms), {}
+        for name, _, where in self.molecules:
+            number = count[name] = count.get(name, -1) + 1
+            site = {i: str(k) for k, i in enumerate(where)}
+            members = list(where)
+            if name in UNITED:
+                for i in where:
+                    for j in self.bonded[i]:
+                        if j not in site:
+                            site[j] = '+' + site[i]
+                            members.append(j)
+            origin = self.atoms[where[0]][1]
+            for i in members:
+                line = '# ecce-atom %s %s %d %s' % (self.atoms[i][0], name, number, site[i])
+                if name in UNITED:
+                    line += ' %.4f %.4f %.4f' % tuple(nearest(self.atoms[i][1], origin, self.edges))
+                out[i] = line
+        return ['# the atoms of the structure and their sites, by which ECCE reads the trajectory',
+                '# ecce-copies %d' % self.copies] + out
 
 
 if __name__ == '__main__':
