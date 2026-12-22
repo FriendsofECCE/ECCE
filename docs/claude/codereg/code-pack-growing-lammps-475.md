@@ -3,7 +3,7 @@ type: rule
 title: "A pack that grows: new LAMMPS theories live in the LAMMPS pack; potential files are named in the manifest, never carried (#475, #1177)"
 area: codereg
 section: "Code packs"
-paths: ["packs/LAMMPS/pack.txt", "tools/packs/build_pack.py", "scripts/parsers/lammps_potentials.json", "scripts/parsers/lammps_job.py"]
+paths: ["packs/LAMMPS/pack.txt", "packs/LAMMPS/examples", "src/apps/organizer/CalcMgr.C", "tools/packs/build_pack.py", "scripts/parsers/lammps_potentials.json", "scripts/parsers/lammps_job.py"]
 issues: [475, 1177, 1481]
 ---
 **Decision: one LAMMPS pack; no extension packs.** A reactive, metal or
@@ -38,12 +38,30 @@ elements, so the choice is checked when the input is written.
 without file, elements, source, licence, origin or package. `ecce-pack` ignores
 keys it does not know, so older ones still install the pack.
 
-Not done, because nothing needs it yet:
-- `examples <folder>`: example calculations. `packs/LAMMPS/examples/hydrogen-burning`
-  has the input, the text and `make_example.py`, which makes the results from a
-  real run; no results are in the tree yet, and the pack's zip leaves the folder out.
+Not done:
+- `examples <folder>`, below.
 - `requires <pack> <version>`: only if a second code needs LAMMPS's files.
   `ecce-pack install` would then refuse with 7 and name the missing pack.
+
+**Examples: in the source only, a user cannot open them from ECCE.**
+`packs/LAMMPS/examples/hydrogen-burning` has the input, the text and `results/`,
+which `make_example.py --store OUTDIR` thins from a finished run; copper-expansion
+has no results stored. The zip and the preinstalled layer leave `examples/` out:
+files there would not be found by File > Open Example Calculations. What it takes:
+1. *A stored calculation.* `collectExamples()` in `CalcMgr.C` takes a folder with an
+   output it can import (`.qmout`, `.eprint`, `.pwout`, `.out`) or a `gromacs-*` run.
+   There is no `lammps.expt`, so `stored/` must be a copy of a run launched from ECCE,
+   as for Docking (`tools/examples/redo_docking.py`), and `.lmpout` joins the list.
+   `results/` here is not such a copy. This is the larger part: a build and a run.
+2. *Sets in packs.* `exampleSets()`, `openExampleSet()` and `unpackedExample()` build
+   every path from the one folder `examplesDir()`. `ExampleSet` needs its own folder,
+   and the scan a new `Ecce::CodeExamples` part (`Ecce.H`, `ecce_codefiles.py`,
+   `ecce-pack`, `package_check.py`). Smallest form: the pack brings a whole set with
+   its own `set.txt`; topics added to an existing set would need a merge.
+3. *The pack.* `examples` in `pack.txt` as an own part of `build_pack.py`, with
+   subfolders (the parts so far are flat), and `tests/packs/expected/LAMMPS.files`.
+   A set must disappear from the dialog when the pack is removed; calculations
+   already copied into the user's Examples project stay.
 
 **A LAMMPS package** (REAXFF, MANYBODY, MEAM) belongs to the program on the
 compute host, not to the pack, so installing cannot check it. LAMMPS stops at the

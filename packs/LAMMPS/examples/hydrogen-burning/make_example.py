@@ -4,6 +4,7 @@
   make_example.py --input       write hydrogen_burning.lmpin again (no LAMMPS)
   make_example.py OUTDIR        run it and put the results in OUTDIR (new)
   make_example.py OUTDIR --ps 1 a short trial; not the example
+  make_example.py --store OUTDIR  thin the results in OUTDIR into results/ (no LAMMPS)
 
 The run needs an lmp with the REAXFF package first on PATH and LAMMPS's
 potential files (LAMMPS_POTENTIALS if they are not in a usual place).
@@ -27,6 +28,8 @@ from reaxff_test import job                           # noqa: E402
 from systems import deck, thermo                      # noqa: E402
 
 INPUT = HERE / 'hydrogen_burning.lmpin'
+RESULTS = HERE / 'results'
+LIMIT = 1000000            # bytes, all of results/
 BOX = 17.0                 # Angstrom; 0.24 g/cm3
 HYDROGEN, OXYGEN = 40, 20
 STEP = 0.1                 # fs; 0.25 is too long for H atoms at 3500 K
@@ -100,13 +103,82 @@ def summary(folder, log, seconds):
         tenth = len(energy) // 10
         lines.append('Potential energy, mean of the last tenth less that of the first: %.0f kcal/mol for the box' % (
             sum(energy[-tenth:]) / tenth - sum(energy[:tenth]) / tenth))
+    if water and water[0] and len(energy) > 10:
+        lines.append(perWater(found, thermo(log), water[0]))
     return '\n'.join(lines) + '\n', bool(water)
+
+
+def perWater(found, rows, first):
+    """The energy released for each water. Water forms within the first tenth
+    already, so the start is the time up to the last sample without any."""
+    dry = max(step for step, _ in found if step < first)
+    late = 0.9 * found[-1][0]
+    start = [r['PotEng'] for r in rows if r['Step'] <= dry]
+    end = [r['PotEng'] for r in rows if r['Step'] > late]
+    made = [counts.get('H2O', 0) for step, counts in found if step > late]
+    change, made = sum(end) / len(end) - sum(start) / len(start), sum(made) / len(made)
+    return ('Potential energy, mean of the last tenth less that before the first H2O (0 to %g ps): '
+            '%.0f kcal/mol for the box; H2O in the last tenth: %.1f; for each %.1f kcal/mol, %.0f kJ/mol' % (
+                dry * STEP / 1000, change, made, change / made, 4.184 * change / made))
+
+
+def thinLog(log, every):
+    """LOG with the energies of each EVERYth step only, still a LAMMPS log."""
+    out, inside = [], False
+    for line in log.splitlines():
+        words = line.split()
+        if words[:1] == ['Step']:
+            inside = True
+        elif line.startswith('Loop time'):
+            inside = False
+        elif inside and words and words[0].isdigit() and int(words[0]) % every:
+            continue
+        # The folder of lmp on the computer that ran it is nobody's business.
+        out.append(re.sub(r'(LAMMPS path: ).*/', r'\1', line))
+    return '\n'.join(out) + '\n'
+
+
+def thinFrames(text, most=SAMPLES + 1):
+    """At most MOST evenly spaced frames, the first and the last among them."""
+    frames = ['ITEM: TIMESTEP' + f for f in text.split('ITEM: TIMESTEP')[1:]]
+    every = 1
+    while len(frames[::every]) > most or (len(frames) - 1) % every:
+        every += 1
+    return ''.join(frames[::every]), len(frames[::every]), len(frames)
+
+
+def store(out):
+    """results/ from the run in OUT; the numbers of its summary are of the whole run."""
+    run = out / 'run'
+    log = (run / 'lammps.lmpout').read_text()
+    steps = int(re.search(r'(?m)^run (\d+)', INPUT.read_text()).group(1))
+    if thermo(log)[-1]['Step'] != steps:
+        sys.exit('%s is not the run of %s, which has %d steps' % (run, INPUT.name, steps))
+    seconds = float(re.search(r'Wall time: (\d+)', (out / 'summary.txt').read_text()).group(1))
+    text, water = summary(run, log, seconds)
+    if not water:
+        sys.exit('no water formed: not an example')
+    every = steps // 1000
+    frames, kept, had = thinFrames((run / 'lammps.lammpstrj').read_text())
+    text += 'Kept here: energies of every %dth step, %d of %d frames, all samples of the molecules\n' % (
+        every, kept, had)
+    files = {'lammps.lmpout': thinLog(log, every), 'lammps.lammpstrj': frames,
+             'lammps.species': (run / 'lammps.species').read_text(), 'summary.txt': text}
+    size = sum(len(t.encode()) for t in files.values())
+    if size > LIMIT:
+        sys.exit('%d bytes are too many to store' % size)
+    RESULTS.mkdir(exist_ok=True)
+    for name, t in files.items():
+        (RESULTS / name).write_text(t)
+    print(text + '%d bytes in %s' % (size, RESULTS))
+    return 0
 
 
 def main():
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     args.add_argument('outdir', nargs='?')
     args.add_argument('--input', action='store_true')
+    args.add_argument('--store', action='store_true')
     args.add_argument('--ps', type=float, default=100.0)
     args = args.parse_args()
     if not args.input and not args.outdir:
@@ -115,6 +187,8 @@ def main():
         with tempfile.TemporaryDirectory() as top:
             INPUT.write_text(makeInput(Path(top) / 'deck'))
         return 0
+    if args.store:
+        return store(Path(args.outdir).resolve())
     if not shutil.which('lmp'):
         sys.exit('no lmp on PATH')
     out = Path(args.outdir).resolve()

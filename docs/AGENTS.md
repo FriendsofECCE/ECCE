@@ -2424,7 +2424,10 @@ writes `lammps.species`; property `SPECIESTAB` is molecules against time (rows p
 columns formulas), plotted in the panel `Molecules Against Time`. A code pack brings
 such a key and panel as data (`properties/` in the pack, no C++; see
 `docs/claude/codereg/code-pack-manifest-format-475.md`). `lmp` needs the REAXFF package, which
-Debian's lacks. Test: `lammps_reaxff`.
+Debian's lacks. Test: `lammps_reaxff`. Class example with its results:
+`packs/LAMMPS/examples/hydrogen-burning` (source tree only, not in the example sets);
+`make_example.py OUTDIR` runs it, `make_example.py --store OUTDIR` thins the run into
+`results/`. Test: `lammps_example`.
 
 Theories `EAM`, `MEAM`, `Tersoff` and `StillingerWeber` (#1481) take
 `ES.Theory.LAMMPS.Potential` in the same way (`Cu_mishin1.eam.alloy`, `*_u3.eam`,
