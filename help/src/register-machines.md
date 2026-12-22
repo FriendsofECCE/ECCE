@@ -130,6 +130,11 @@ machine's settings. **Save** refuses text that is not a list of node names.
 If such text is in the settings file anyway, the job is submitted without
 it, and a warning before the launch says so. The list is for the whole machine, not for one queue.
 
+Slurm refuses every job that excludes a node it does not know ("Invalid node
+name specified"). Take a name off the list when the node has been removed from
+the cluster. **Test submission...** on the **Queues** tab shows whether Slurm
+accepts the list, without starting a job.
+
 For other queue managers the field is grey: they have no such request.
 
 From a terminal:

@@ -155,6 +155,7 @@
   </TheorySummary>
   <TheorySummary toggleSet="true">
     <item key="ES.Theory.ECCEQM.Dispersion" label="Dispersion: D3(BJ)"></item>
+    <item key="ES.Theory.ECCEQM.DensityFitting" label="Density fitting"></item>
   </TheorySummary>
 </Editor>
 

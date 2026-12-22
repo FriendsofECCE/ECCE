@@ -9,6 +9,7 @@
 #include "dsm/TGBSConfig.H"
 #include "dsm/VDoc.H"
 #include "tdat/Fragment.H"
+#include "tdat/DensityFitting.H"
 #include "tdat/GUIValues.H"
 #include "tdat/PropString.H"
 #include "tdat/TTheory.H"
@@ -211,6 +212,7 @@ std::string gatherMethodKey(const std::string& url)
       GUIValue* v = gv ? gv->get(k) : 0;
       if (v && !v->getValueAsString().empty()) key += " / " + v->getValueAsString();
     }
+    key += densityFittingNote(gv);
     delete gv;
   }
   if (sm) key += " / " + sm->value();

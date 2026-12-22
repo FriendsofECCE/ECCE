@@ -30,7 +30,7 @@ image, and every deployment mode on top of them.
         [--jobs N] [--reuse] [--label TEXT] [--overlay FILE:/PATH]
 
 `DIR` holds one directory per artifact (`ecce-debian-trixie-deb`,
-`ecce-ubuntu-latest-deb`, `ecce-rockylinux9-rpm`, `ecce-fedora-latest-rpm`).
+`ecce-ubuntu-26.04-deb`, `ecce-rockylinux9-rpm`, `ecce-fedora-latest-rpm`).
 The distros run one at a time (`--jobs N` for more; the downloads are big),
 each with its own container network. A mirror error is retried once.
 `--overlay FILE:/PATH` copies a file over the installed one before the modes

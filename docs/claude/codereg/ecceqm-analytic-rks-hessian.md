@@ -21,11 +21,12 @@ the CPKS denominators assume canonical) stay on finite differences.
   derivatives (`AoValues::d3`, `ao_d3_index`).
 * libxc must be built with fxc: the vendored build sets `DISABLE_FXC OFF`;
   Debian's libxc-dev has it.
-* No grid-weight derivatives (the gradient has none either). The finite-
-  difference oracle moves the grid with the atoms, the analytic Hessian holds
-  it fixed, so their difference is the grid response: H2O/PBE/6-31G* max |dH|
-  3.3e-3 at 50/194, 6e-5 at 75/302, 2.8e-6 at the default 99/590 (frequencies
-  0.18, 0.07, 0.008 cm-1). Do not judge the code on a coarse grid.
+* No grid-weight derivatives here (the gradient has them since #1250). The
+  finite-difference oracle moves the grid with the atoms, the analytic Hessian
+  holds it fixed, so their difference is the grid response: H2O/PBE/6-31G* max
+  |dH| 3.2e-3 at 50/194, 6e-5 at 75/302, 4.6e-6 at the default 99/590
+  (frequencies 0.26, 0.03, 0.015 cm-1); CH2O/B3LYP and C2H4/PBE at the default
+  4e-5 and 3e-5 (0.11 and 0.14 cm-1). Do not judge the code on a coarse grid.
 * Benchmark program: `qm_dft_hessian_check` (EXCLUDE_FROM_ALL; `ninja
   qm_dft_hessian_check`), arguments in its header.
 * Reference numbers (99/590 pruned, step 0.002 bohr, H2O/NH3/C2H4/CH2O x

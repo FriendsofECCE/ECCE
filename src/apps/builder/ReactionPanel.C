@@ -13,6 +13,7 @@
 #include "dsm/EDSIFactory.H"
 #include "dsm/ICalculation.H"
 #include "dsm/ResourceDescriptor.H"
+#include "tdat/DensityFitting.H"
 #include "tdat/GUIValues.H"
 #include "tdat/PropString.H"
 #include "tdat/PropValue.H"
@@ -89,6 +90,9 @@ RxnState gather(IPropCalculation *calc, const std::string& name)
     s.method = th->toConciseString();
     delete th;
   }
+  GUIValues *gui = c->guiparams();
+  s.method += densityFittingNote(gui);
+  delete gui;
   TGBSConfig *gbs = c->gbsConfig();
   if (gbs) {
     s.basis = gbs->name();

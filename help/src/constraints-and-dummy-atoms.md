@@ -170,6 +170,13 @@ energy and relative-energy columns remain in the table. The plot shows raw
 and CP interaction energies, and CSV and PNG exports include both curves.
 CSV also retains the original scan total energy and an explicit CP energy
 column in hartree.
+Each ECCE-QM complex starts from the orbitals the scan stored at that point, so
+that it stays in the scan's electronic state. A red warning under the plot names the points
+where the energy of the complex still differs from the scan's by more than
+0.1 kJ/mol, and the table marks them with **!**: such a point ended in another
+electronic state, and its ΔE values must not be used. This can happen for a
+stretched ion pair when the scan has no stored orbitals (an ORCA scan, or one with
+**Store orbitals at every point** switched off).
 The separated fragments at each geometry define zero for these curves;
 **Zero**, **Join** and **Fit Morse** do not alter them. Other compared scans
 retain their own relative-energy references. Compare methods, fragment states

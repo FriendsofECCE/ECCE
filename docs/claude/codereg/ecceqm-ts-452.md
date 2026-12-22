@@ -3,7 +3,7 @@ type: map
 title: "ECCE-QM transition-state search (#452): runtype ts, P-RFO with mode following, run type name"
 area: codereg
 paths: ["src/qm/optimizer.cpp", "src/qm/main.cpp", "src/qm/input.cpp", "scripts/parsers/ai.ecceqm", "scripts/parsers/verifyinput", "data/client/cap/ECCE-QM.edml", "tests/qm/ts_test.py"]
-issues: [452, 419]
+issues: [452, 419, 509, 1474]
 ---
 `runtype ts` in the engine input is `optimize_ts` (partitioned RFO from a
 computed Hessian, Bofill updates, `ts_hessian_every n` to recompute) followed
@@ -40,3 +40,16 @@ finite differences otherwise), now behind the `derivatives` lambda in
   the first mode by overlap with a scanned coordinate but is NOT the default:
   a scanned bond overlaps most with the symmetric stretch, not the reaction
   mode. Test: `tests/qm/ts_scanpoint_test.py` (ORCA oracle).
+* #1474: overlap following alone can hand the walk over to a stiff vibration
+  of positive curvature. From that scan point the reaction mode's curvature
+  went from -0.045 to about zero in one 0.6 bohr step, and the best overlap
+  (0.65) was the umbrella mode at +0.136; the walk climbed it by 2 hartree into
+  a collapsed structure, where rounding decided what came next. Two rules now
+  hold together: once the followed mode has been negative, a positive one is
+  not followed while another is negative, and a step is at most 0.3 bohr.
+  Both are needed: with the cap alone none of 17 starts arrived, with the rule
+  alone one of four failed.
+* That start has C3v symmetry and its saddle point only Cs: the gradient along
+  the bend is rounding noise, so runs differ in when and which way they leave
+  the axis. Judge any change to the search on many starts moved by 1e-7
+  angstrom, not on one; one run passes or fails by luck.

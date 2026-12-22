@@ -186,16 +186,9 @@ bool setState(Fragment& fragment, int id, int charge, int multiplicity,
   }
   States states = fragment.fragmentStates();
   states[id] = {charge, multiplicity};
-  long long total = 0;
-  for (int n : ids) {
+  for (int n : ids)
     if (!states.count(n)) { error = "Missing fragment charge/multiplicity"; return false; }
-    total += states[n].charge;
-  }
-  if (total != fragment.charge()) {
-    error = "Fragment charges sum to " + std::to_string(total) +
-            "; total structure charge is " + std::to_string(fragment.charge());
-    return false;
-  }
+  // The charge sum is validate()'s: an ion pair is set one ion at a time.
   fragment.fragmentStates(states);
   return true;
 }

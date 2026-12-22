@@ -40,3 +40,19 @@ Morse O-H of Pouvreau et al., J. Phys. Chem. C 2017, 121, 14757 (full citations
 and the unit conversions in `clayff.ff/forcefield.doc`). Only numbers from the
 papers are used. Installed to `data/clayff/clayff.ff`; selected with
 `minff_topology.py --forcefield clayff`; checked by `tests/clayff`.
+
+## libomp/LICENSE.TXT
+
+The licence of LLVM's OpenMP runtime 21.1.8 (Apache-2.0 with LLVM exception),
+which the macOS packages carry inside `ecce-qm`: `packaging/macos/build-deps.sh`
+builds it, nothing of it is copied here. Installed to
+`doc/licenses/libomp-LICENSE.TXT` of the macOS client.
+
+## basis-set-exchange/LICENSE
+
+The licence (BSD 3-Clause) of the Basis Set Exchange, the source of the density
+fitting sets `data/admin/basissets/def2-universal-jkfit.BAS` and
+`cc-pvtz-jkfit.BAS` (#1472): sets def2-universal-JKFIT and cc-pVTZ-JKFIT, version
+1 of each ("Data from Turbomole 7.3"), elements up to Kr, converted with
+`tools/basissets/bse2bas.py`, values unchanged. Installed to
+`doc/licenses/basis-set-exchange-LICENSE.TXT` of the client.

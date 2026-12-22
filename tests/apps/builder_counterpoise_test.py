@@ -86,6 +86,8 @@ def main():
         ion = project / "sodium-water"
         make_calculation(ion, ["Na 0 0 0", "O 3.2 0 0", "H 3.44 0.93 0", "H 3.44 -0.93 0"],
                          [(2, 3), (2, 4)], 1)
+        pair = project / "sodium-chloride"
+        make_calculation(pair, ["Na 0 0 0", "Cl 2.36 0 0"], [], 0)
         os.environ["ECCE_LOCAL_DATA"] = str(base)
         restore = fixture.settleUpgradeNotices()
         try:
@@ -93,14 +95,18 @@ def main():
             log = scripted(display, dimer, [
                 "fragments", "fragments auto", "fragment 1 atoms 1-3", "fragment 2 atoms 4,5,6",
                 "fragment 1 charge 0 mult 1", "fragment 1 charge 2 mult 1", "fragment 1 atoms 99",
-                "fragments", "counterpoise orca %s 1" % out,
+                "counterpoise orca %s 1" % (base / "wrong-sum"),
+                "fragment 1 charge 0 mult 1", "fragments", "counterpoise orca %s 1" % out,
                 "fragment 3 atoms 4-6", "save", "wait 2500"], "dimer")
             check("fragment 1 atoms 1 2 3 charge 0 mult 1" in log and
                   "fragment 2 atoms 4 5 6 charge 0 mult 1" in log,
                   "water dimer query assigns two covalent molecules", log)
-            check(re.search(r"fragment 1 charge 2 mult 1: FAIL: .*sum", log) is not None and
-                  re.search(r"fragment 1 atoms 99: FAIL:", log) is not None,
-                  "invalid charge sum and invalid atom are refused with messages", log)
+            check(re.search(r"^invalid: Fragment charges sum to 2", log, re.M) is not None and
+                  re.search(r"wrong-sum 1: FAIL: .*sum", log) is not None and
+                  not (base / "wrong-sum").exists(),
+                  "a wrong charge sum is reported, and refused where the fragments are used", log)
+            check(re.search(r"fragment 1 atoms 99: FAIL:", log) is not None,
+                  "an invalid atom is refused with a message", log)
             check(geometry(out / "fragment-1.inp") == ["O", "H", "H", "O:", "H:", "H:"] and
                   geometry(out / "fragment-2.inp") == ["O:", "H:", "H:", "O", "H", "H"],
                   "Builder export writes the two complementary water ghost geometries", log)
@@ -124,6 +130,16 @@ def main():
             check("fragment 1 atoms 1 charge 1 mult 1" in ionic and
                   "fragment 2 atoms 2 3 4 charge 0 mult 1" in ionic,
                   "Na+(H2O) accepts sodium charge +1 and neutral water", ionic)
+            pair_out = base / "pair-inputs"
+            log = scripted(display, pair, ["fragments auto", "fragment 1 charge 1 mult 1",
+                                           "fragment 2 charge -1 mult 1", "fragments",
+                                           "counterpoise orca %s 1" % pair_out, "save", "wait 2500"], "pair")
+            stored = (pair / "Parameters" / "chemsys.mvm").read_text()
+            check((pair_out / "fragment-1.inp").exists() and
+                  "* xyz 1 1" in (pair_out / "fragment-1.inp").read_text() and
+                  "* xyz -1 1" in (pair_out / "fragment-2.inp").read_text() and
+                  re.search(r"fragment_states: 2\s+1 1 1\s+2 -1 1\s", stored) is not None,
+                  "Na+ and Cl- are set in two commands, exported and saved", stored + "\n" + log)
             sodium_file = ionic_out / "fragment-1.inp"
             water_file = ionic_out / "fragment-2.inp"
             check(sodium_file.exists() and water_file.exists() and
