@@ -1,7 +1,7 @@
 #include "input.hpp"
 
+#include <cctype>
 #include <cmath>
-#include <filesystem>
 #include <istream>
 #include <map>
 #include <sstream>
@@ -70,7 +70,29 @@ class Line {
   std::vector<std::string> w_;
 };
 
+#ifdef _WIN32
+const char* const kSlashes = "/\\";
+#else
+const char* const kSlashes = "/";
+#endif
+
+// file as seen from folder.
+std::string inFolder(const std::string& folder, const std::string& file) {
+  bool absolute = !file.empty() && std::string(kSlashes).find(file[0]) != std::string::npos;
+#ifdef _WIN32
+  absolute = absolute || (file.size() > 1 && file[1] == ':');
+#endif
+  if (folder.empty() || absolute) return file;
+  if (file.empty()) return folder;
+  return folder.find_last_of(kSlashes) == folder.size() - 1 ? folder + file : folder + "/" + file;
+}
+
 }  // namespace
+
+std::string folderOf(const std::string& path) {
+  const std::size_t at = path.find_last_of(kSlashes);
+  return at == std::string::npos ? "" : path.substr(0, at + 1);
+}
 
 Input parseInput(std::istream& is, const std::string& folder) {
   Input in;
@@ -202,9 +224,7 @@ Input parseInput(std::istream& is, const std::string& folder) {
   for (int d = 0; d < 3; ++d) rows.row(d) = lattice[d];
   Crystal& c = in.crystal;
   c.cell = Cell(rows);
-  namespace fs = std::filesystem;
-  fs::path base(pseudoFolder);
-  if (base.is_relative()) base = fs::path(folder) / base;
+  const std::string base = inFolder(folder, pseudoFolder);
   for (const Placed& a : atoms) {
     std::size_t s = 0;
     while (s < c.species.size() && c.species[s].name != a.name) ++s;
@@ -212,7 +232,7 @@ Input parseInput(std::istream& is, const std::string& folder) {
       Species sp;
       sp.name = a.name;
       const auto f = files.find(a.name);
-      sp.file = (base / (f == files.end() ? a.name + ".upf" : f->second)).lexically_normal().string();
+      sp.file = inFolder(base, f == files.end() ? a.name + ".upf" : f->second);
       sp.pseudo = readUpf(sp.file);
       // One functional for atoms and crystal; mixing them is an error nobody sees in the result.
       if (sp.pseudo.functional != o.functional && !(o.functional == Functional::LDA_PW && sp.pseudo.functional == Functional::LDA_PZ))

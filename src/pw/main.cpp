@@ -4,7 +4,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <chrono>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #ifdef _OPENMP
@@ -108,7 +107,7 @@ static int calculate(int argc, char** argv) {
   threads = omp_get_max_threads();
 #endif
   try {
-    const Input in = parseInput(is, std::filesystem::path(input).parent_path().string());
+    const Input in = parseInput(is, folderOf(input));
     const PlaneWaveSystem system(in.crystal, in.scf);
     writeHead(os, in, system, threads);
     writeIterationHead(os);

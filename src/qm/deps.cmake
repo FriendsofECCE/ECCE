@@ -37,7 +37,10 @@ if(ECCE_QM_REQUIRE_OPENMP AND NOT TARGET OpenMP::OpenMP_CXX)
 endif()
 
 # --- Eigen (header only, MPL-2.0) ------------------------------------------
-find_package(Eigen3 3.3 CONFIG QUIET)
+# A fetched Eigen is one target for the whole tree: do not look for another.
+if(NOT TARGET Eigen3::Eigen)
+  find_package(Eigen3 3.3 CONFIG QUIET)
+endif()
 if(NOT TARGET Eigen3::Eigen)
   FetchContent_Declare(eigen
     GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git

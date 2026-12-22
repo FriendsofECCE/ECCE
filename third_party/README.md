@@ -1,7 +1,8 @@
 # third_party
 
-Copies of two projects that ECCE's GROMACS Prepare (MINFF source) runs. Update
-both before every release; the rule and the checks are in
+Files from other projects that ECCE ships or builds with. atomipy and min.ff,
+which the GROMACS Prepare (MINFF source) runs, are updated before every
+release; the rule and the checks are in
 `docs/claude/codereg/every-release-updates-bundled-atomipy-and-minff.md`.
 
 ## python/atomipy
@@ -50,8 +51,8 @@ builds it, nothing of it is copied here. Installed to
 
 ## pseudodojo
 
-Eleven pseudopotential files (ten elements) of the PseudoDojo table for ecce-pw
-(`src/pw`), CC BY 4.0. Attribution, source and checksums:
+29 pseudopotential files (28 elements for PBE, and Si for LDA) of the PseudoDojo
+0.4 table for ecce-pw (`src/pw`), CC BY 4.0, unchanged. Attribution, source and checksums:
 `pseudodojo/README.md`. Not installed yet: when ecce-pw is, the README and the
 licence text go into the package with the files.
 

@@ -1,9 +1,10 @@
-# ecce-pw: the built-in plane-wave code (stage 1: pseudopotentials)
+# ecce-pw: the built-in plane-wave code
 
-A small plane-wave DFT code for teaching (#1032). This stage (#1184) reads
-pseudopotentials and gives the SCF (#1185) what it needs from them. ECCE does
-not offer ecce-pw yet: it is not registered as a code and not installed.
-Research stays with Quantum ESPRESSO and CP2K.
+A small plane-wave DFT code for teaching (#1032). So far it reads
+norm-conserving pseudopotentials (#1184) and finds the self-consistent density,
+the total energy and the bands of an insulator (#1185). ECCE does not offer
+ecce-pw yet: it is not registered as a code and not installed. Research stays
+with Quantum ESPRESSO and CP2K.
 
 Source `src/pw/` (library `eccepw`, no wx; command line `ecce-pw`), tests
 `tests/pw/`, pseudopotential files `third_party/pseudodojo/`.
@@ -14,15 +15,114 @@ Source `src/pw/` (library `eccepw`, no wx; command line `ecce-pw`), tests
     cmake --build build-pw -j2
     ctest --test-dir build-pw
 
-or inside the ECCE build, where `ECCE_BUILD_PW` (ON) builds and tests it
-without installing it. C++17, no dependencies.
+or inside the ECCE build, where `ECCE_BUILD_PW` builds and tests it without
+installing it (ON; OFF by default in a build without ecce-qm). C++17. It uses
+Eigen and libxc, from the system or downloaded at configure time as for ecce-qm
+(`src/qm/deps.cmake`), PocketFFT (`third_party/pocketfft`), and OpenMP when the
+compiler has it.
 
 ## Use
 
+    ecce-pw [-o OUT] [--threads N] INPUT    a calculation; without -o the output goes to the screen
     ecce-pw check FILE.upf ...         what the file holds; exit status 1 if one cannot be used
     ecce-pw form FILE.upf Q [Q ...]    its form factors at |G| = Q (1/bohr)
 
-## What it reads
+A calculation ends with status 0, with 241 when the SCF did not converge (the
+output says so) and with 1 after an error, whose reason is the last line of the
+output and on stderr.
+
+## Input
+
+Silicon, 2 atoms:
+
+    title Silicon
+    functional pbe
+    pseudo_dir third_party/pseudodojo/pbe
+    cutoff 36 ry
+    kpoints 4 4 4 shift 0.5 0.5 0.5
+    lattice angstrom
+      0.000 2.733 2.733
+      2.733 0.000 2.733
+      2.733 2.733 0.000
+    end
+    atoms fractional
+      Si 0.00 0.00 0.00
+      Si 0.25 0.25 0.25
+    end
+
+One keyword per line; `#` starts a comment. Keywords and units may be written in
+small or capital letters, atom names and files as they are. Every energy has
+its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
+
+| keyword | meaning | default |
+|---|---|---|
+| `title TEXT` | copied to the output | none |
+| `functional pbe` or `lda` | must agree with the pseudopotential files | required |
+| `pseudo_dir FOLDER` | where the files are; a relative path starts at the input file | folder of the input |
+| `pseudo NAME FILE` | the file of the atoms called NAME | `NAME.upf` |
+| `cutoff E UNIT` | kinetic energy of the plane waves of the bands | required |
+| `density_cutoff E UNIT` | the same for the density | 4 times `cutoff` |
+| `fft_grid N1 N2 N3` | FFT grid | smallest that holds the density, as Quantum ESPRESSO chooses it |
+| `kpoints N1 N2 N3 [shift S1 S2 S3]` | Monkhorst-Pack grid, each shift 0 or 0.5 of a step | this or `kpoint_list` required |
+| `kpoint_list` ... `end` | lines `k1 k2 k3 weight`, in reciprocal lattice vectors; weights are scaled to the sum 1 | |
+| `bands N` | bands per k-point, at least half the electrons | filled bands + 1 |
+| `convergence E UNIT` | largest estimated error of the total energy | 1e-10 hartree |
+| `max_iterations N` | of the SCF | 60 |
+| `mixing X` | part of the new density taken in, 0 to 1 | 0.7 |
+| `kerker Q` | damps changes of long wavelength; Q in 1/bohr, 0 = off | 0 |
+| `lattice bohr` or `angstrom` ... `end` | three lattice vectors, one per line | required |
+| `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z` | required |
+
+## What is calculated
+
+The Kohn-Sham equations in plane waves with separable norm-conserving
+pseudopotentials, for spin-paired electrons in completely filled bands. The bands
+come from a block Davidson method, the density is mixed by Pulay's method, the
+functional is evaluated by libxc with the core correction of the file, and the
+ions' energy is an Ewald sum. Of k and -k one is calculated; other symmetry is
+not used.
+
+The output holds the crystal, the settings, one line per SCF iteration, the bands
+(eV) at each k-point, the highest filled and lowest empty band at these
+k-points, the energy terms in Hartree and Rydberg, the total energy, and the
+time. Total energies are those of the pseudo-atoms: only differences between
+calculations with the same files, functional and cutoffs mean anything. Band
+energies have no absolute zero either (the average potential is a convention).
+
+## Limits
+
+- Insulators only: an odd number of electrons is refused, and a warning is
+  written when an empty band lies below a filled one. That test sees only the
+  k-points used. Metals are #1187.
+- No spin polarisation, no spin-orbit coupling, no Hubbard U, no hybrid
+  functional, no dispersion correction.
+- No forces or stress, so no geometry or cell optimisation.
+- No restart file: each run starts from the atomic densities.
+- `kerker` was tried on silicon only, where it changed the path and not the result.
+
+## Comparison with Quantum ESPRESSO
+
+Against pw.x 6.7 with the same files, cutoffs, FFT grids and k-points, without
+symmetry in either program (`tests/pw/scf_reference.json`, inputs included):
+
+| crystal | functional | cutoff, Ry | k-points | total energy, difference per atom, Ry |
+|---|---|---|---|---|
+| Si, 2 atoms | PBE | 36 | 4x4x4 shifted | +1.2e-6 |
+| Si, 2 atoms | LDA | 32 | 4x4x4 shifted | +1.5e-7 |
+| Si, 8 atoms | PBE | 24 | 2x2x2 | +1.2e-6 |
+| Si, triclinic cell, no symmetry | PBE | 24 | 2x2x2, shifted along b | +1.1e-6 |
+| diamond | PBE | 82 | 4x4x4 | +1.3e-6 |
+| NaCl | PBE | 88 | 2x2x2 | +3.8e-6 |
+| MgO | PBE | 84 | 2x2x2 shifted | +5.4e-6 |
+
+Band energies differ by at most 0.054 meV, empty bands included. The separate
+terms (one-electron, Hartree, exchange-correlation, Ewald) agree to 1e-5 Ry per
+atom; the largest differences are in NaCl, -8.6e-6 (Hartree) and +7.3e-6
+(one-electron). They depend on the density to first order, the total only to
+second. Part of the MgO difference comes from where the radial integral of the
+projectors ends; the rest is not explained.
+
+## Which files it reads
 
 UPF version 2, norm-conserving and separable (`pseudo_type="NC"`), scalar or
 non-relativistic, projectors up to f. Refused with the reason: ultrasoft, PAW,
@@ -102,5 +202,16 @@ common materials.
   on the FFT grid of Quantum ESPRESSO 6.7 (agreement 2e-9 Ry), stored in `tests/pw/qe_reference.json`
   (made by `make_qe_reference.py`), against a Fourier sum of these form factors.
 
-The projectors are not compared with Quantum ESPRESSO yet; the SCF energies do
-that (#1185).
+- `pw_scf_unit`: Ewald sums against Madelung constants, FFT, spherical
+  harmonics, k-point grids, the exchange-correlation potential as the derivative
+  of its energy, and Davidson against a full diagonalisation.
+- `pw_scf_reference`: the comparison above. Limits: 1e-5 Ry per atom for the
+  total and each term, 1 meV for every band. It covers the projectors too.
+- `pw_scf_invariance`: the energy does not change with the number of threads, the
+  mixing, a shift of all atoms, or the choice of the 8-atom cell for 2 atoms.
+- `pw_scf_cutoff`: more plane waves lower the energy, in decreasing steps.
+- `pw_scf_input`: wrong input is refused with its reason; a metal and a run that
+  did not converge say so.
+
+The files with stored Quantum ESPRESSO numbers are made by
+`make_qe_reference.py` and `make_scf_reference.py`, which need `pw.x`.

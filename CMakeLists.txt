@@ -7219,7 +7219,9 @@ if(ECCE_BUILD_QM)
 endif()
 # ecce-pw: the built-in plane-wave code (#1032), docs/pw/README.md.  Built and
 # tested only: no install rule, so no package has it, until ECCE offers it.
-option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code (not installed)" ON)
+# It needs libxc and Eigen as ecce-qm does, so a build without ecce-qm, which
+# downloads nothing, stays that way unless ecce-pw is asked for.
+option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code (not installed)" ${ECCE_BUILD_QM})
 if(ECCE_BUILD_PW)
   add_subdirectory(src/pw)
 endif()
