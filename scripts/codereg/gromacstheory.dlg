@@ -1,0 +1,15 @@
+# GROMACS Theory Details for the native engine (bin/ecce-dialog), the same
+# dialog as gromacstheory.py.  Keep the two in step: tests/dialogs/native_test.py
+# compares what they send.  The keys are the ones ai.gromacs reads.
+# No force field here: it is fixed when the topology is built.
+
+dialog title="ECCE GROMACS Editor: Theory Details"
+
+# The cutoffs stay enabled for every method: GROMACS wants both present.
+box label="Electrostatics"
+combo name=ES.Theory.MD.Coulombtype label="Method:" choices="PME|Cut-off|Reaction-Field|PME-Switch" default=PME export=1
+float name=ES.Theory.MD.CoulombCutoff label="Coulomb cutoff:" unit=nm default=0.9 hard="(0..)" export=1
+float name=ES.Theory.MD.VdwCutoff label="Van der Waals cutoff:" unit=nm default=0.9 hard="(0..)" export=1
+
+box label="Neighbour Searching" cols=1
+int name=ES.Runtype.MD.NeighbourListInterval label="Update interval (steps):" default=10 hard="[1..)" soft="[1..100]" export=1

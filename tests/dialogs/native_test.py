@@ -152,6 +152,7 @@ def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
 #  No .edml names the GROMACS dialogs (a GROMACS calculation is an MD study
 #  task), so what they branch on is listed here.
 UNREGISTERED = {
+    "gromacstheory.py": [("MD", "ClassicalMD", "Energy")],
     "gromacsruntype.py": [("MD", "ClassicalMD", rt)
                           for rt in ("Energy", "Geometry", "Dynamics")],
 }
