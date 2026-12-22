@@ -396,7 +396,7 @@ bool GeomTracePropertyPanel::isRelevant(IPropCalculation *propCalc) const
   bool ret = false;
 
   if (propCalc) {
-    PropTSVecTable *trace = (PropTSVecTable*)propCalc->getProperty(getTracePropKey());
+    PropTSVecTable *trace = (PropTSVecTable*)propCalc->getProperty(traceKeyIn(propCalc));
     if (trace && trace->tables() > 1) {
       ret = !ScanPoint::ensembleSize(dynamic_cast<PropertyTask*>(propCalc));
     }
@@ -792,16 +792,28 @@ int GeomTracePropertyPanel::numSteps() const
 
 string GeomTracePropertyPanel::getTracePropKey() const
 {
-  set<string> names = getPropertyNames();
-  set<string>::iterator name;
-  for (name = names.begin(); name != names.end(); ++name) {
-    string key = *name;
+  return traceKeyIn(getCalculation());
+}
+
+
+string GeomTracePropertyPanel::traceKeyIn(IPropCalculation *calc) const
+{
+  if (!p_traceKey.empty()) return p_traceKey;
+
+  //  The panel has a key for atoms and one for beads (BEADTRACE), and a
+  //  calculation has one of them. GEOMTRACE first: a key that is not stored
+  //  is looked for in the calculation's folder each time.
+  vector<string> keys;
+  for (const string& key : getPropertyNames()) {
     const Property_Ref *propref = PropFactory::getPropRef(key);
-    if (propref && propref->classType == TProperty::PROPTSVECTABLE) {
-      return key;
-    }
+    if (propref && propref->classType == TProperty::PROPTSVECTABLE)
+      keys.insert(key == "GEOMTRACE" ? keys.begin() : keys.end(), key);
   }
-  return "";
+  if (keys.size() > 1 && calc) {
+    for (const string& key : keys)
+      if (calc->getProperty(key)) return p_traceKey = key;
+  }
+  return keys.empty() ? "" : keys[0];
 }
 
 

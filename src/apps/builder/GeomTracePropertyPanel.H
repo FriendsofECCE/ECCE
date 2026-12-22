@@ -110,6 +110,8 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
 
     virtual int numSteps() const;
     virtual string getTracePropKey() const;
+    //  For isRelevant(), which runs before the panel has its calculation.
+    string traceKeyIn(IPropCalculation *calc) const;
 
     virtual void receiveFocus();
     virtual void loseFocus();
@@ -151,6 +153,8 @@ class GeomTracePropertyPanel : public VizPropertyPanel,
     wxChoice *p_repeat;
     bool p_recompute;
     bool p_fold;
+
+    mutable string p_traceKey;   // once found stored: see traceKeyIn()
 
     string p_currentProp;
     bool p_propChosen;     // the user picked the series (so it is remembered)
