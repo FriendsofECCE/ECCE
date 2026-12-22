@@ -7246,6 +7246,17 @@ if(PYTHON3_EXECUTABLE)
   set_tests_properties(eccemd_analysis PROPERTIES SKIP_RETURN_CODE 77)
   set_tests_properties(eccemd_input eccemd_examples eccemd_code eccemd_results eccemd_analysis PROPERTIES TIMEOUT 300)
 
+  # Martini 3 bilayers for GROMACS (#1201): the builder alone, and one short run.
+  add_test(NAME martini_bilayer
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/bilayer_test.py)
+  if(NOT WIN32)
+    add_test(NAME martini_gmx
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/martini/gmx_test.py)
+    set_tests_properties(martini_gmx PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77 PROCESSORS 2)
+  endif()
+
   # LAMMPS (#1171), a code that is a pack only: its files are tested from the
   # tree in both builds, through Launch only where packs exist (launch_lammps).
   add_test(NAME packs_lammps
