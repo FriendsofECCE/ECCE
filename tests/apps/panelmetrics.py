@@ -1,8 +1,7 @@
 """Start the Builder and wait for its ECCE_PANEL_METRICS file.
 
-The file is written 12 s after the calculation's property panels exist, and a
-first start on a busy machine (software OpenGL, cold disk) can take longer than
-any fixed settle time (#1097).  How long it took is printed for every start.
+The file is written 12 s after the calculation's property panels exist, which on
+a slow machine can be later than any fixed settle time (#1097).  How long it took is printed for every start.
 If the file does not come, what the Builder was doing is printed before it is
 stopped: its stacks, or without gdb its state and processor time.
 """

@@ -34,6 +34,14 @@ import time
 SCREEN = os.environ.get("ECCE_XVFB_SCREEN", "1280x1024x24")
 
 
+#  Tests stay off the user's session bus.  Over ssh its desktop portal cannot
+#  start without a display, and every GTK program then waits 25 s for it at
+#  start (#1097).  Set on import, for whatever a test starts by itself too; a
+#  test with a bus of its own puts that address into its programs' environment.
+os.environ.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent",
+                  GTK_USE_PORTAL="0")
+
+
 class DisplayUnavailable(Exception):
     pass
 

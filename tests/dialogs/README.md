@@ -28,8 +28,8 @@ pairs. `-v` records the context and activation settings for each probe.
 Requires Python 3.6+, wxPython for dialog collection, Perl for unported
 scripts, broadwayd or Xvfb, and `build-cmake/ecce-docksplit` for Vina. No ECCE
 services, chemistry executables, or C++ rebuild is needed if that helper exists.
-On hosts where GTK waits for an unavailable session bus, run with
-`NO_AT_BRIDGE=1 GTK_USE_PORTAL=0 DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent`.
+The dialogs are started without a session bus: over ssh GTK waits 25 s for a
+desktop portal that cannot start.
 
 ## Context and fixtures
 
