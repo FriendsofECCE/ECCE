@@ -70,6 +70,12 @@ class WxFeedback : public WxFeedbackGUI
       void setContextURL(const EcceURL& url);
 
       void setContextLabel(const string& label);
+
+      // The message text takes the height the host gives this panel; on a
+      // scaled display it is otherwise held to one line.
+      void fillHeight();
+      // Height of this panel below the message text, unused.
+      int unusedHeight() const;
       int getSaveId() const;
 
       void setEditStatus(WxFeedback::EditStatus status);

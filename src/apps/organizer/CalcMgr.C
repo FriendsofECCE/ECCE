@@ -5045,11 +5045,12 @@ void CalcMgr::restoreSettings()
   restoreWindowSettings("Organizer", prefs, true);
   if (!sized) {
     // A fresh profile has no size; the sizers' minimum (500x400) clips the
-    // summary pane, so start at a share of the display instead.
+    // summary pane, so start at a share of the display instead; at least
+    // what an editor tab needs beside its Launch column (#1143).
     int idx = wxDisplay::GetFromWindow(this);
     wxRect area = wxDisplay((unsigned)(idx == wxNOT_FOUND ? 0 : idx))
                     .GetClientArea();
-    int w = std::max(ewxBitmap::scaled(860),
+    int w = std::max(ewxBitmap::scaled(1000),
                      std::min(ewxBitmap::scaled(1100), area.width * 60 / 100));
     int h = std::max(ewxBitmap::scaled(600),
                      std::min(ewxBitmap::scaled(800), area.height * 80 / 100));

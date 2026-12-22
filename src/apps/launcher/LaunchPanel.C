@@ -265,6 +265,7 @@ void LaunchPanel::createControls()
     //  A fixed five lines: the fields, not the log, take the window's
     //  height, and a taller window gives the log no more room.
     p_messagesFeedback->SetMinSize(wxSize(-1, 5 * p_messagesFeedback->GetCharHeight() + 8));
+    p_messagesFeedback->fillHeight();
     if (p_host->inlineWarnings())
         compactLayout();
 }
@@ -1634,6 +1635,14 @@ void LaunchPanel::compactLayout()
       if (!it) continue;
       it->SetFlag(it->GetFlag() | wxEXPAND);
       w->SetMinSize(FromDIP(wxSize(260, -1)));
+    }
+    // Below the button, not beside it: one row of both is wider than the column.
+    if (wxBoxSizer *row = dynamic_cast<wxBoxSizer*>(p_machineSettingsRow->GetSizer())) {
+      row->SetOrientation(wxVERTICAL);
+      row->GetItem(p_machSettingsButton)->SetFlag(wxALIGN_LEFT);
+      wxSizerItem *mode = row->GetItem(p_submissionModeText);
+      mode->SetFlag(wxALIGN_LEFT|wxTOP);
+      mode->SetBorder(FromDIP(2));
     }
     SetMinSize(wxDefaultSize);   // set to the width of the first layout
     Layout();
@@ -4179,6 +4188,8 @@ string LaunchPanel::hookGet(const string& what)
             all += (i ? "," : "") + (string)c->GetString(i);
         return all;
     }
+    if (what == "logunused")
+        return StringConverter::toString(p_messagesFeedback->unusedHeight());
     if (what == "queue")
         return (string)p_queueChoice->GetStringSelection();
     if (what == "procsmax")
