@@ -109,6 +109,9 @@ functions only. Off by default.
   3-Clause (`third_party/basis-set-exchange/LICENSE`), which names Turbomole
   7.3 as their origin.
 * Output: `density_fitting <set>  # <n> functions`; nothing for an exact run.
+  `density_fitting_note` when the gap between occupied and empty orbitals is
+  below 0.05 Eh + 0.3 Eh x (fraction of exact exchange): another SCF solution
+  is possible, and an exact run would check it.
 * Never subtract a fitted total energy from an exact one.
 * Tests: `qm_density_fitting` (ORCA 6.1.1 RI-JK with the same sets,
   `df_oracle.json`; reactions; refusals), `qm_gradient_fitted`, `qm_fitted_hessian`

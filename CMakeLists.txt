@@ -5986,6 +5986,18 @@ if(PYTHON3_EXECUTABLE)
     target_link_libraries(gbsdupbasis PRIVATE
       "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
   endif()
+  # The fitting sets of ECCE-QM are in the library but never offered (#1472).
+  add_executable(gbsfitting tests/basis/testFittingNotOffered.C)
+  target_include_directories(gbsfitting PRIVATE ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(gbsfitting PRIVATE ${_gbs_libs} ${XercesC_LIBRARIES})
+  else()
+    target_link_libraries(gbsfitting PRIVATE
+      "$<LINK_GROUP:RESCAN,${_gbs_libs}>" ${XercesC_LIBRARIES})
+  endif()
+  add_test(NAME gbsfitting COMMAND gbsfitting ${CMAKE_SOURCE_DIR}/data/admin/basissets)
+  set_tests_properties(gbsfitting PROPERTIES ENVIRONMENT
+    "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
   add_test(NAME gbsdupbasis COMMAND gbsdupbasis)
   set_tests_properties(gbsdupbasis PROPERTIES ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")

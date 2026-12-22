@@ -205,7 +205,12 @@ molecules of H to Cl). For comparison, def2-SVP with the set made for it: 0.21 a
 Where the SCF has two solutions close together, it can end in another one with
 fitting than without, as after any other small change. Of about 350 difficult
 cases tried, four did: stretched H2 and H2O, twisted ethene (all with
-Hartree-Fock) and ZnO with STO-3G. Look at the curve of a scan for a jump.
+Hartree-Fock) and ZnO with STO-3G. **Do not use density fitting for stretched
+bonds**, such as the dissociation of H2 with Hartree-Fock: at 2.5 angstrom with
+6-31G\* the fitted run ends 320 kJ/mol too high. Take the exact integrals there,
+or an unrestricted calculation. When the gap between occupied and empty
+orbitals is small, the output says that another solution is possible
+(`density_fitting_note`).
 
 | Basis set | Largest error of a reaction or barrier, kJ/mol | Largest error of a total energy, millihartree per atom |
 |---|---|---|

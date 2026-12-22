@@ -32,6 +32,8 @@ class DfStore : public TwoElectron {
   void hessian(Basis& b, const std::vector<Mat>& C, const Mat& Dt, double exx, Mat& H, std::vector<std::vector<Mat>>& Fx) const;
   // X(P,i; m) = sum_n B_P,mn C_n,i, as a (naux m) x nbf matrix.
   Mat half_transform(const double* C, int m) const;
+  // Made for these shells at these places?
+  bool same_geometry(const Basis& b) const;
   int naux() const { return naux_; }
   const std::string& set_name() const { return set_; }
   static double bytes_needed(int nbf, int naux) { return 8.0 * naux * nbf * (nbf + 1.0) / 2; }
@@ -39,6 +41,7 @@ class DfStore : public TwoElectron {
  private:
   int n_ = 0, naux_ = 0;
   std::string set_;
+  std::vector<double> key_;  // shells and centres of the orbital basis
   Mat B_;  // naux x pairs, pair = i(i+1)/2 + j
   Mat L_;  // (P|Q) = L L^T
   struct Fit;

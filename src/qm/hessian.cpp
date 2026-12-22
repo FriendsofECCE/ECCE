@@ -149,8 +149,8 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   Mat W = Mat::Zero(n, n);  // energy-weighted density, sum over spins of sum_i eps_i c_i c_i^T
   for (int c = 0; c < nch; ++c) W += wch * (*Dc[c]) * (*Fc[c]) * (*Dc[c]);
   std::unique_ptr<EriStore> eri;
-  std::unique_ptr<DfStore> df;
-  if (opt.fit) df.reset(new DfStore(basis));
+  std::shared_ptr<const DfStore> df;
+  if (opt.fit) df = r.fit && r.fit->same_geometry(basis) ? r.fit : std::make_shared<const DfStore>(basis);
   else eri.reset(new EriStore(basis));
 
   Mat H = Mat::Zero(P, P);

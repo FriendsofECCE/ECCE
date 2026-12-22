@@ -1106,7 +1106,8 @@ run had to use finite differences.
 
 ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
 default 0; "Density fitting" in Theory Details), deck keyword `density_fitting
-true`, output line `density_fitting <set>`. For the basis sets STO-3G, 3-21G, 6-31G,
+true`, output line `density_fitting <set>` (and `density_fitting_note` when another
+SCF solution is possible: check with an exact run; never fit stretched bonds). For the basis sets STO-3G, 3-21G, 6-31G,
 6-31G*, 6-31+G*, 6-311G*, cc-pVDZ, aug-cc-pVDZ, cc-pVTZ, def2-SVP and def2-TZVP;
 others stop with a message. Fitted total energies are other numbers than
 exact ones: use one choice for all calculations of a reaction, scan or

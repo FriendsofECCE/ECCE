@@ -78,7 +78,22 @@ JointBasis::JointBasis(Basis& b) {
   bas.insert(bas.end(), ab.begin(), ab.end());
 }
 
-DfStore::DfStore(Basis& b, double max_bytes) : n_(b.nbf()) {
+namespace {
+std::vector<double> basis_key(const Basis& b) {
+  std::vector<double> k;
+  for (const Shell& s : b.shells()) {
+    k.push_back(s.l);
+    k.insert(k.end(), s.center, s.center + 3);
+    k.insert(k.end(), s.exps.begin(), s.exps.end());
+    k.insert(k.end(), s.coefs.begin(), s.coefs.end());
+  }
+  return k;
+}
+}  // namespace
+
+bool DfStore::same_geometry(const Basis& b) const { return basis_key(b) == key_; }
+
+DfStore::DfStore(Basis& b, double max_bytes) : n_(b.nbf()), key_(basis_key(b)) {
   Timed tm("3c integrals and fit");
   JointBasis jb(b);
   const Basis& x = *jb.aux;

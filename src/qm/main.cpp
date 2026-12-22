@@ -13,6 +13,7 @@
 #include "ao.hpp"
 #include "basis.hpp"
 #include "charges.hpp"
+#include "df.hpp"
 #include "gradient.hpp"
 #include "hessian.hpp"
 #include "results_h5.hpp"
@@ -83,6 +84,7 @@ int main(int argc, char** argv) {
       basis.reset(new qm::Basis(m, lib, in.basis, in.spherical));
       at = m;
       at_full = mfull;
+      if (r.fit && !r.fit->same_geometry(*basis)) r.fit.reset();  // not two of them in memory
       qm::ScfResult next = qm::run_scf(*basis, m, in.scf, have_prev ? &r : nullptr);
       r = std::move(next);
       have_prev = true;

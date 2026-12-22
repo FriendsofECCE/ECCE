@@ -111,7 +111,8 @@ std::vector<double> scf_gradient(Basis& basis, const Molecule& mol, const ScfOpt
   if (opt.fit) {
     std::vector<Mat> C{r.C_a.leftCols(r.nalpha)};
     if (!closed) C.push_back(r.C_b.leftCols(r.nbeta));
-    DfStore(basis).gradient(basis, C, Dt, fs.exx, g);
+    const std::shared_ptr<const DfStore> df = r.fit && r.fit->same_geometry(basis) ? r.fit : std::make_shared<const DfStore>(basis);
+    df->gradient(basis, C, Dt, fs.exx, g);
   } else {
     Timed tm2("4c gradient");
     const int ns = basis.nshl();

@@ -37,7 +37,8 @@ def run(exe, work, charge, mult, atoms, method, basis, fit, extra=""):
     p = subprocess.run([exe, deck], capture_output=True, text=True)
     e, c = re.search(r"^energy_total\s+(\S+)", p.stdout, re.M), re.search(r"^converged\s+yes", p.stdout, re.M)
     s = re.search(r"^density_fitting\s+(\S+)", p.stdout, re.M)
-    return dict(energy=float(e[1]) if e and c else None, set=s and s[1], rc=p.returncode, err=p.stderr)
+    note = re.search(r"^density_fitting_note small gap.*another SCF solution is possible", p.stdout, re.M)
+    return dict(note=note is not None, energy=float(e[1]) if e and c else None, set=s and s[1], rc=p.returncode, err=p.stderr)
 
 def line(*z):
     return [(s, 0, 0, p) for s, p in z]
@@ -87,6 +88,12 @@ def main():
             check(f["energy"] is not None and f["set"] and 0 < abs(f["energy"] - x["energy"]) < 3e-4,
                   "O2 %s fitted - exact %+.1e" % (method, (f["energy"] or 9e9) - x["energy"]))
 
+        print("note on another SCF solution")
+        for name, atoms, method, want in (("H2 at 2.5 A", line(("H", 0), ("H", 2.5)), "hf", True), ("H2 at 2.5 A", line(("H", 0), ("H", 2.5)), "b3lyp", True),
+                                          ("H2", mols["H2"], "hf", False), ("LiF", MOLECULES["lif"][2], "hf", False), ("LiF", MOLECULES["lif"][2], "b3lyp", False),
+                                          ("benzene", MOLECULES["benzene"][2], "b3lyp", False), ("H2 at 2.5 A, exact", line(("H", 0), ("H", 2.5)), "hf", None)):
+            r = run(exe, work, 0, 1, atoms, method, "6-31G*", want is not None)
+            check(r["energy"] is not None and r["note"] == bool(want), "%s %s: %s" % (name, method, "note" if r["note"] else "no note"))
         print("refused")
         h2o = MOLECULES["h2o"]
         for what, args, words in (

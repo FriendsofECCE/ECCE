@@ -214,13 +214,14 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
   for (int c = 0; c < 3; ++c)
     if (opt.field[c] != 0.0) H += opt.field[c] * oe.dip[c];  // electron: energy +F.r
   R.S = S;
-  std::unique_ptr<TwoElectron> store;
+  std::shared_ptr<const TwoElectron> store;
   if (opt.fit) {
-    std::unique_ptr<DfStore> df(new DfStore(basis));
-    R.fitting_set = df->set_name();
-    R.fitting_functions = df->naux();
-    store = std::move(df);
-  } else store.reset(new EriStore(basis));
+    // Making it is a tenth of a geometry step at 250 functions.
+    R.fit = guess && guess->fit && guess->fit->same_geometry(basis) ? guess->fit : std::make_shared<const DfStore>(basis);
+    R.fitting_set = R.fit->set_name();
+    R.fitting_functions = R.fit->naux();
+    store = R.fit;
+  } else store = std::make_shared<const EriStore>(basis);
   const TwoElectron& eri = *store;
   const Mat X = inv_sqrt(S);
 

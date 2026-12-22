@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdlib>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 #include "basis.hpp"
@@ -11,6 +12,8 @@
 #include "xc.hpp"
 
 namespace qm {
+
+class DfStore;
 
 enum class Reference { Restricted, Unrestricted, RestrictedOpen };
 
@@ -85,6 +88,8 @@ struct ScfResult {
   bool ivo_applied = false;       // virtuals are IVOs, not canonical
   std::string fitting_set;        // name of the fitting set, empty: exact integrals
   int fitting_functions = 0;
+  // The fitted integrals of this geometry, for its gradient and Hessian.
+  std::shared_ptr<const DfStore> fit;
   std::string ivo_note;           // why IVOs were asked for but not made
 };
 
