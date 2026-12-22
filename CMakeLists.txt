@@ -7562,7 +7562,7 @@ endforeach()
 
 # Pass alone, fail beside other tests in a parallel run (NerdEgg -j3, 11-16):
 # run them on their own until the clash is found.
-foreach(_t transport_openssh qm_ts_scanpoint)
+foreach(_t transport_openssh)
   if(TEST ${_t})
     set_property(TEST ${_t} PROPERTY RUN_SERIAL TRUE)
   endif()
