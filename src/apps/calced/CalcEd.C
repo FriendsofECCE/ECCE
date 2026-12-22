@@ -6782,8 +6782,27 @@ void CalcEd::processRuntypeInput(const char* databuf)
   cout << "processRuntypeInput (" << databuf << ")" << endl;
 #endif
 
+  //  The run type dialog is started with NO_GUIValues when the calculation
+  //  holds no run type values, and sends back its own defaults for every
+  //  field.  The search box is not one of its fields in that sense: it comes
+  //  from the Builder and was carried over when the editor opened, so the
+  //  defaults arriving now would undo the placement (#1410, #1471).
+  GUIValues *box = NULL;
+  if (p_runtypeHoldFlag && p_GUIValues != NULL) {
+    box = new GUIValues();
+    for (GUIValues::const_iterator it = p_GUIValues->begin();
+         it != p_GUIValues->end(); ++it)
+      if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
+          it->first == "ES.Runtype.Docking.LigandAtoms")
+        box->set(it->first, new GUIValue(*it->second));
+  }
+
   if (p_GUIValues->append(databuf)) {
     p_runtypeInFlag = true;
+    if (box != NULL)
+      for (GUIValues::const_iterator it = box->begin();
+           it != box->end(); ++it)
+        p_GUIValues->set(it->first, new GUIValue(*it->second));
     if (strstr(databuf, "ES.Runtype.Vina.Box") ||
         strstr(databuf, "ES.Runtype.Docking.LigandAtoms"))
       publishVinaBox();
@@ -6801,6 +6820,7 @@ void CalcEd::processRuntypeInput(const char* databuf)
   } else if (strstr(databuf, "#READONLY") != NULL) {
     p_runtypeInFlag = true;
   }
+  delete box;
 
   // These comparisons are not mutually exclusive (else if...) because a single
   // getRuntypeInput invocation may contain multiple messages
