@@ -948,8 +948,9 @@ bool build(IPropCalculation *calc, Model& m, string& line, string& why)
 
 
 
-bool store(IPropCalculation *calc, string& line)
+bool store(IPropCalculation *calc, string& line, bool *refused)
 {
+  if (refused) *refused = false;
   if (!enabled()) { line = "results.h5 is switched off (ECCE_RESULTS_H5=0)"; return false; }
   //  ECCE-QM writes the file from its own full-precision data, with the
   //  Hessian the parsed properties lack; one that passes the same checks is
@@ -983,6 +984,7 @@ bool store(IPropCalculation *calc, string& line)
   if (ok) {
     ok = calc->storeFile(FILE_NAME, path);
     if (!ok) err = "the data store did not take the file";
+    if (!ok && refused) *refused = true;
   }
   std::remove(path.c_str());
   forget(calc);
@@ -1400,7 +1402,7 @@ bool codeColumns(IPropCalculation*, const resultsh5::Model&, vector<vector<doubl
 void addProperties(IPropCalculation*, resultsh5::Model&) {}
 string check(resultsh5::Model&) { return string(); }
 bool build(IPropCalculation*, resultsh5::Model&, string&, string& why) { why = "built without HDF5"; return false; }
-bool store(IPropCalculation*, string& line) { line = "built without HDF5"; return false; }
+bool store(IPropCalculation*, string& line, bool*) { line = "built without HDF5"; return false; }
 std::shared_ptr<const resultsh5::Model> stored(IPropCalculation*) { return std::shared_ptr<const resultsh5::Model>(); }
 std::shared_ptr<const resultsh5::Model> storedAny(IPropCalculation*) { return std::shared_ptr<const resultsh5::Model>(); }
 static TProperty *fileProperty(IPropCalculation *calc, const string& key) { return calc ? calc->getProperty(key) : 0; }

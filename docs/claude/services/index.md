@@ -68,6 +68,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Windows local jobs: paths in sh scripts, the job id, Strawberry perl, the broker](windows-local-jobs-pitfalls.md)
 - [Windows stream pipes are always blocking: peek before read on the GUI thread](windows-stream-pipes-block.md)
 - [Windows: a file being read cannot be replaced: a state change was lost](windows-replace-while-read-1479.md)
+- [What the job store does when the calculation cannot be written](job-store-write-failures-1479.md) — state retried a minute then recorded for catch-up; lost results make it unsuccessful
 - [Windows: the session broker, and the Organizer starts the tools](windows-session-and-tool-start.md)
 - [Windows ssh.exe prints CRLF: ssh -G picked OpenSSH for every host, the monitor then failed with ENOSYS (#1384)](windows-ssh-g-crlf-1384.md)
 - [Windows: the session key's host is %COMPUTERNAME% (#1287)](windows-session-host-is-computername-1287.md)

@@ -98,7 +98,7 @@ namespace ResultsFromCalc
    * calculation has no orbitals ECCE can express, in which case an older
    * file is removed.  A failed check still stores the file, marked.
    */
-  bool store(IPropCalculation *calc, string& line);
+  bool store(IPropCalculation *calc, string& line, bool *refused = 0);
 
   /**
    * The calculation's stored results.h5, or null when there is none, it is

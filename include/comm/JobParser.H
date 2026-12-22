@@ -66,6 +66,11 @@ class JobParser
             string& log, 
             bool fromFile = false);
 
+      // See IPropCache::storePending.
+      void storePending(propertyMapPairToValue& properties,
+            vector<string>& notStored,
+            string& log);
+
    protected:
 
       IPropCache *p_propcache;

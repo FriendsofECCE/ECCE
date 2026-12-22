@@ -57,6 +57,9 @@ class DavPropCache : public IPropCache {
                    propertyMapPairToValue& properties,  
                    string& log);
 
+   void        storePending(propertyMapPairToValue& properties,
+                            vector<string>& notStored, string& log);
+
   private:
    void        cleanup(void);
   void          appendToLog(const ActivityLog::EventType type,
@@ -94,6 +97,7 @@ class DavPropCache : public IPropCache {
 					// is not provision at present time to
 					// change the url after object 
                                         // construction.
+   string        p_storeError;          // Why the last store failed.
    int           p_flushDenied;         // Counter state to keep track of how
                                         // many times a failure to flush was
  					// denied.

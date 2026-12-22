@@ -68,6 +68,11 @@ class IPropCache {
    virtual void setURL(const EcceURL& url) = 0; 
    virtual bool put(istream& propStream, propertyMapPairToValue& properties,  string& log) = 0;
 
+   // Try once more to store what earlier put() calls could not.  What still
+   // fails is dropped and named in notStored, as "NAME (reason)".
+   virtual void storePending(propertyMapPairToValue& properties,
+                             vector<string>& notStored, string& log) = 0;
+
   protected:
     deque<QueueEntry>  p_entries;	// FIFO structure for buffering
 					// processed properties ready for

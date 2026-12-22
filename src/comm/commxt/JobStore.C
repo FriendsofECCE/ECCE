@@ -129,7 +129,10 @@ void calcPutOutFileName(const string& fileName, const string& parseType);
 void calcStoreData(string parseType, int callCount,
                    const char* data, bool fromFile);
 void calcUpdateState(ResourceDescriptor::RUNSTATE state);
-void cleanup(int exitStatus);
+int cleanup(int exitStatus);
+static void propertiesStorePending();
+static void noteNotStored(const string& name, const string& why);
+static string oneLine(string text);
 static void resultsFileStore();
 string unsuccessfulReason(int status);
 string gensubLogReason(const string& outputFilePath);
@@ -293,6 +296,14 @@ static long gSchedEndTime = -1;
 // call calcUpdateState() -- no output file or code to consult, unlike the
 // gensub-detected STATE_UNSUCCESSFUL case above.
 static string gFailReason;
+
+// What could not be written into the calculation, as "name (reason)": the
+// data are then incomplete, which the end state must say (#1479).
+static vector<string> gNotStored;
+// The dates of the end, written again with the state when that is retried.
+static string gStartDate;
+static string gEndDate;
+
 static string lastRestartFileName = "";
 static int lastRestartCallCount = 0;
 
@@ -471,13 +482,11 @@ cout << "total JobParser::storeProperty perl parsing time (" << perlTimer.elapse
 cout << "total JobParser::storeProperty DAV storage time (" << dbTimer.elapsedTime() << ")" << endl;
 #endif
 
+  propertiesStorePending();
   resultsFileStore();
 
-  // clean up everything
-  cleanup(0);
-
-  // success
-  exit(0);
+  // clean up everything; 0 unless the end state could not be stored
+  exit(cleanup(0));
 }
 
 // Keep a server-owned monitor independent of the short-lived SSH control
@@ -749,6 +758,7 @@ void calcPutOutFileName(const string& fileName, const string& parseType)
                 "END EDSI Message " + 
                 newFileName + 
                 " failed");
+          noteNotStored(newFileName, calculation->messages());
        }
     } catch (DavException& ex) {
           logErr("DAV Server", "Attempt to save output file:: "
@@ -757,6 +767,7 @@ void calcPutOutFileName(const string& fileName, const string& parseType)
                 "END EDSI Message " + 
                 newFileName + 
                 " failed. " + ex.what());
+          noteNotStored(newFileName, ex.what());
     }
     delete vdoc;
   }
@@ -768,9 +779,46 @@ void calcPutOutFileName(const string& fileName, const string& parseType)
                          calculation->getURL().toString() +
                          " (" + fileName + ")" +
                          " failed");
+    noteNotStored(fileName, calculation->messages());
   }
   ifs.close();
 
+}
+
+
+// Messages of the data store come with line ends; a reason is one line.
+static string oneLine(string text)
+{
+  for (size_t i = 0; i < text.size(); i++)
+    if (text[i] == '\n' || text[i] == '\r') text[i] = ' ';
+  while (!text.empty() && text[text.size()-1] == ' ')
+    text.erase(text.size()-1);
+  return text;
+}
+
+
+static void noteNotStored(const string& name, const string& why)
+{
+  gNotStored.push_back(why.empty() ? name : name + " (" + oneLine(why) + ")");
+}
+
+
+// The text for the calculation's status; "" when everything was stored.
+static string notStoredReason(void)
+{
+  if (gNotStored.empty()) return "";
+  const size_t most = 3;
+  string ret = "Results could not be saved in the calculation: ";
+  for (size_t i = 0; i < gNotStored.size() && i < most; i++)
+    ret += (i ? ", " : "") + gNotStored[i];
+  if (gNotStored.size() > most)
+    ret += " and " + std::to_string(gNotStored.size() - most) +
+           " more (see the run log)";
+  ret += localParse()
+    ? ".  Correct this and read the files again."
+    : ".  Correct this, then Run Management > Reconnect reads the job's "
+      "files again.";
+  return ret;
 }
 
 
@@ -829,9 +877,13 @@ void calcUpdateState(ResourceDescriptor::RUNSTATE state)
       calculation->startDate(sdate.toString());
     }
 
-    calculation->setState(state);
+    // One try: a later state follows, and the monitor's stream is waiting.
     string stateStr = ResourceUtils::stateToString(state);
-    logMessage("Calculation State Change", stateStr);
+    if (calculation->setState(state))
+      logMessage("Calculation State Change", stateStr);
+    else
+      logErr("Calculation State Change", stateStr + " could not be stored: " +
+             oneLine(calculation->messages()));
   } else {
     // A job that ends while stalled gets no snapshot with the stall cleared,
     // which is where "Output resumed" is logged: close the Stalled line here.
@@ -841,7 +893,8 @@ void calcUpdateState(ResourceDescriptor::RUNSTATE state)
       logMessage("eccejobmonitor", "Output resumed until the job ended");
     }
     TDateTime edate;
-    calculation->completionDate(edate.toString());
+    gEndDate = edate.toString();
+    calculation->completionDate(gEndDate);
 
     endState = state;
   }
@@ -973,6 +1026,30 @@ static void discardBinaries(IPropCalculation *props)
 }
 
 
+// A property the calculation did not take waits in the cache.  Try it a last
+// time and note what is lost.
+static void propertiesStorePending()
+{
+  if (jobparser == 0 || calculation == 0) return;
+  propertyMapPairToValue properties;
+  vector<string> notStored;
+  jobparser->storePending(properties, notStored, eccejoblog);
+  if (!eccejoblog.empty()) {
+    logActivityBundle(eccejoblog);
+    eccejoblog.clear();
+  }
+  propertyMapPairToValue::iterator p;
+  for (p = properties.begin(); p != properties.end(); p++)
+    if (!p->first.first.empty() && !p->second.empty())
+      sendNotify("ecce_url_property_data", "name", p->first.first,
+                 "value", p->second);
+  for (size_t i = 0; i < notStored.size(); i++) {
+    noteNotStored("property " + notStored[i], "");
+    logErr("Property not stored", notStored[i]);
+  }
+}
+
+
 static void resultsFileStore()
 {
   if (calculation == 0) return;
@@ -981,8 +1058,13 @@ static void resultsFileStore()
   try {
     props->flushPropertyCache();
     string line;
-    ResultsFromCalc::store(props, line);
-    logMessage("results.h5", line);
+    bool refused = false;
+    ResultsFromCalc::store(props, line, &refused);
+    if (refused) {
+      noteNotStored("results.h5", calculation->messages());
+      logErr("results.h5", line + ": " + calculation->messages());
+    } else
+      logMessage("results.h5", line);
     discardBinaries(props);
   } catch (...) {
     logMessage("results.h5", "results.h5 not written: an error while reading the properties");
@@ -990,8 +1072,47 @@ static void resultsFileStore()
 }
 
 
-void cleanup(int exitStatus)
+// Write the end state and its dates.  Nothing follows it, so a failure
+// (a full disk, a data server restarting) is tried again for up to a minute
+// (ECCE_STORE_RETRY_SECONDS) before it is given up; not when eccejobmaster
+// starts the store again anyway (exit 2).
+static bool endStateStore(int exitStatus)
 {
+  const char* e = getenv("ECCE_STORE_RETRY_SECONDS");
+  const time_t limit = exitStatus == 2 ? 0 : e ? atol(e) : 60;
+  const time_t start = time(0);
+  const string stateStr = ResourceUtils::stateToString(endState);
+  string why;
+  for (int tries = 1, pause = 1; ; tries++, pause = std::min(pause * 2, 15)) {
+    try {
+      if ((gEndDate.empty() || calculation->completionDate(gEndDate)) &&
+          (gStartDate.empty() || calculation->startDate(gStartDate)) &&
+          calculation->setState(endState)) {
+        logMessage("Calculation State Change", tries == 1 ? stateStr :
+                   stateStr + " (stored at try " + std::to_string(tries) + ")");
+        return true;
+      }
+      why = oneLine(calculation->messages());
+    } catch (DavException& ex) {
+      why = oneLine(ex.what());
+    }
+    const bool last = time(0) - start + pause > limit;
+    if (tries == 1 && !last)
+      logErr("Calculation State Change", stateStr + " could not be stored: " +
+             why + "; trying again for " + std::to_string(limit) + " s");
+    if (last) break;
+    sleep(pause);
+  }
+  logErr("Calculation State Change", stateStr + " was not stored, the "
+         "calculation keeps its earlier state: " + why);
+  return false;
+}
+
+
+int cleanup(int exitStatus)
+{
+  bool stateStored = true;
+
   // Before the final state: the Organizer reads the snapshot when the
   // state change arrives.
   progressStore(true);
@@ -999,7 +1120,8 @@ void cleanup(int exitStatus)
   // A re-parse changes no state, so nothing else tells the Organizer it
   // has ended.
   if (gReparse && calculation)
-    calculation->notifyProperty("reparse", exitStatus == 0 ? "done" : "failed");
+    calculation->notifyProperty("reparse", exitStatus == 0 && gNotStored.empty()
+                                           ? "done" : "failed");
 
   // Set the final run state (if set) just before exitting to guarantee
   // output files have been uplodaed to data server
@@ -1021,7 +1143,7 @@ void cleanup(int exitStatus)
       if (endT >= 0) {
         TDateTime edate;
         edate.setFromTimeT((time_t)endT);
-        calculation->completionDate(edate.toString());
+        gEndDate = edate.toString();
       }
       // The log's start is the job's own; the date stored at the first
       // "running" is when the monitor noticed it, after the end for a job of
@@ -1029,7 +1151,7 @@ void cleanup(int exitStatus)
       if (startT >= 0) {
         TDateTime sdate;
         sdate.setFromTimeT((time_t)startT);
-        calculation->startDate(sdate.toString());
+        gStartDate = sdate.toString();
       }
     }
 
@@ -1062,20 +1184,21 @@ void cleanup(int exitStatus)
         }
       }
     }
+    const string notStored = notStoredReason();
+    if (!notStored.empty())
+      incomplete += (incomplete.empty() ? "" : " ") + notStored;
     const bool wasComplete = endState == ResourceDescriptor::STATE_COMPLETED;
     if (wasComplete && !incomplete.empty())
       endState = ResourceDescriptor::STATE_UNSUCCESSFUL;
 
-    calculation->setState(endState);
-    string stateStr = ResourceUtils::stateToString(endState);
-    logMessage("Calculation State Change", stateStr);
+    stateStored = endStateStore(exitStatus);
 
     // special STTR reaction rate study logic to reset the state of all
     // follow-on tasks to force input file regeneration because it's likely
     // the chemical system has changed (GEOMTRACE property)
     Resource* parent =
               EDSIFactory::getResource(calculation->getURL().getParent());
-    if (endState>=ResourceDescriptor::STATE_COMPLETED &&
+    if (parent && endState>=ResourceDescriptor::STATE_COMPLETED &&
         parent->getApplicationType()==ResourceDescriptor::AT_REACTION_STUDY) {
       calculation->resetReactionTasks();
     }
@@ -1150,7 +1273,8 @@ void cleanup(int exitStatus)
     } else if ((endState == ResourceDescriptor::STATE_FAILED ||
                 endState == ResourceDescriptor::STATE_SYSTEM_FAILURE) &&
                !gFailReason.empty()) {
-      recordStatusReason(gFailReason);
+      recordStatusReason(gFailReason + (notStored.empty() ? "" : "  ") +
+                         notStored);
     } else if (endState == ResourceDescriptor::STATE_KILLED) {
       // The reason given with the user's cancel (ecce-terminate --reason);
       // empty when none was given, which clears any earlier text as before.
@@ -1168,12 +1292,23 @@ void cleanup(int exitStatus)
         if (jc != 0 && !oFile.name().empty() && jc->name() == "CREST")
           warn = crestWarning(tmpStorage + "/" + oFile.name());
       }
+      // An import stays Loaded; what is missing is shown as its warning.
+      if (!notStored.empty())
+        warn += (warn.empty() ? "" : " ") + notStored;
       recordStatusReason(warn);
     }
   }
 
-  // Monitoring ended for good (done, or failed beyond retrying).
-  if ((exitStatus == 0 || exitStatus == 3) && !gKilledLocally)
+  // Monitoring ended for good (done, or failed beyond retrying), unless the
+  // calculation does not know it: then the next session start or Reconnect
+  // reads the job's files again.  An import has no job to go back to.
+  int finalStatus = exitStatus;
+  if (!stateStored || !calculation) {
+    if (exitStatus == 0)
+      finalStatus = localParse() ? 3 : 5;
+    if (!localParse() && !gKilledLocally && !cpCalcURL.empty())
+      WaitingJobs::add(cpCalcURL);
+  } else if ((exitStatus == 0 || exitStatus == 3) && !gKilledLocally)
     WaitingJobs::remove(cpCalcURL);
 
   if (exitStatus == 0) {
@@ -1197,7 +1332,7 @@ void cleanup(int exitStatus)
   }
 
   delete jobparser;
-  goodbye(exitStatus);
+  goodbye(finalStatus);
 
   // don't add the "close document" tags for a restart. calculation can
   // still be NULL here (calcLoad()'s own getResource() failure reaching
@@ -1205,6 +1340,7 @@ void cleanup(int exitStatus)
   // shape as the other calculation-NULL fixes in this file.
   if (exitStatus != 2 && calculation)
     calculation->endJobLog("eccejobstore");
+  return finalStatus;
 }
 
 
@@ -3076,7 +3212,7 @@ void interactStatus(char* statusData)
       // the chemical system has changed (GEOMTRACE property)
       Resource* parent =
                 EDSIFactory::getResource(calculation->getURL().getParent());
-      if (parent->getApplicationType()==ResourceDescriptor::AT_REACTION_STUDY) {
+      if (parent && parent->getApplicationType()==ResourceDescriptor::AT_REACTION_STUDY) {
         calculation->resetReactionTasks();
       }
     } else if (status == 302) {
