@@ -8,7 +8,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 PARSERS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 THEORY = ('Units', 'LJParameters', 'Cutoff', 'Mixing', 'TailCorrection', 'Charges', 'ClayffBend', 'MinffAngle',
-          'KspaceAccuracy', 'Chains', 'ChainLength', 'BeadDensity')
+          'KspaceAccuracy', 'Potential', 'PotentialFile', 'Chains', 'ChainLength', 'BeadDensity')
 ARGON = 'Ar 0.238 3.405'
 FCC = ((0, 0, 0), (.5, .5, 0), (.5, 0, .5), (0, .5, .5))
 

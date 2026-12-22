@@ -2264,6 +2264,17 @@ in sigma (`length_unit: sigma`, `bead_types:`, `bead_list:` in
 Only a code whose `.edml` has `<SupportsBeads>true` takes such a structure; the
 Calculation Editor, `ecce-launch` and every `ai.<code>` refuse the others.
 
+Theory `ReaxFF` (#1177) needs `ES.Theory.LAMMPS.Potential`: a file name of
+`scripts/parsers/lammps_potentials.json` (`ffield.reax.cho`; the text after the
+colon in the dialog may be left out), or `my own file` with
+`ES.Theory.LAMMPS.PotentialFile`, a path on the machine ECCE runs on; that file is
+put into the deck. The time step is `ES.Runtype.LAMMPS.ReactiveTimeStep` (fs,
+0.25), not `TimeStep`; the units are always `real`. The job looks for LAMMPS's own
+files in `LAMMPS_POTENTIALS` and the usual folders of the compute host. Dynamics
+writes `lammps.species`; property `SPECIESTAB` is molecules against time (rows ps,
+columns formulas) and has no panel yet. `lmp` needs the REAXFF package, which
+Debian's lacks. Test: `lammps_reaxff`.
+
 The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
 end of the contents, while the pack is installed).
 

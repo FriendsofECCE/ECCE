@@ -22,7 +22,7 @@ fi
 
 # The potential file a deck names: from the deck itself, else from LAMMPS' own
 # folder.  LAMMPS would look only in LAMMPS_POTENTIALS, which is seldom set.
-POTENTIAL = r"""potential=$(sed -n 's/^pair_coeff  *\* \* \([^ ]*\) .*/\1/p' @inFile@ | head -n 1)
+POTENTIAL = r"""potential=$(sed -n 's/^pair_coeff  *\* \* \([A-Za-z][^ ]*\) .*/\1/p' @inFile@ | head -n 1)
 lmpMissing=""
 if [ -n "$potential" ]; then
   rm -f "./$potential"
@@ -30,8 +30,9 @@ if [ -n "$potential" ]; then
     sed -n '/^# ecce-file begin /,/^# ecce-file end$/p' @inFile@ | sed '1d;$d' > "./$potential"
   else
     lmpDir=$(dirname "$(command -v "$lmp")")
+    lmpPath="$LAMMPS_POTENTIALS:$lmpDir/../share/lammps/potentials:/usr/share/lammps/potentials:/usr/local/share/lammps/potentials"
     oldIFS=$IFS; IFS=:
-    for d in $LAMMPS_POTENTIALS:"$lmpDir/../share/lammps/potentials":/usr/share/lammps/potentials:/usr/local/share/lammps/potentials; do
+    for d in $lmpPath; do
       if [ -n "$d" ] && [ -f "$d/$potential" ]; then cp "$d/$potential" "./$potential"; break; fi
     done
     IFS=$oldIFS

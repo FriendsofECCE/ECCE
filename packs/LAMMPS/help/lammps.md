@@ -40,6 +40,8 @@ field does not know, ECCE says which type is missing and writes no input.
 - **KremerGrest**: a melt of coarse-grained polymer chains; see
   [below](#a-bead-spring-polymer-melt).
 
+- **ReaxFF**: a reactive force field; see [below](#reactions-with-a-reactive-force-field).
+
 All values in the dialogs are in the units their labels give. **Unit style** only
 chooses the units of the LAMMPS input: *real* (kcal/mol, fs, atm) or *metal*
 (eV, ps, bar). ECCE converts, and the first lines of the input name the units.
@@ -58,6 +60,40 @@ chooses the units of the LAMMPS input: *real* (kcal/mol, fs, atm) or *metal*
 A time step of 0.5 fs suits structures with O-H bonds, 1 to 5 fs heavier atoms.
 
 **Geometry** is a minimisation, with the cell fixed or relaxed.
+
+## Reactions with a reactive force field
+
+In the other force fields a bond is a spring that never breaks. **ReaxFF**
+works out from the distances, at every step, which atoms are bonded and what
+charge each has, so molecules can break and form. Use it to see *which*
+reactions can happen in a large, hot or interfacial system: combustion,
+decomposition, corrosion, catalysis on an oxide.
+
+What it cannot do:
+
+- It holds only for the chemistry it was fitted to. Two force fields with the
+  same elements can give different products; having the elements is not enough.
+- Barriers and rates are rough. Check an important step with a quantum
+  chemistry calculation.
+- It has no electrons: no spectra, spin states or excited states.
+- A run covers picoseconds to nanoseconds, so reactions are usually seen only
+  at 1000 K and above. The fast products there need not be those at 300 K.
+
+Choose theory **ReaxFF** and, in **Theory Details**, the **Force field**. The
+list has the files that come with LAMMPS, each with its elements and purpose.
+For another, choose *my own file* and give its path; it is stored in the
+input. ECCE refuses a force field without parameters for one of your elements.
+
+The time step is 0.25 fs; use 0.1 fs above about 2000 K, and never more than
+0.5 fs. The bonds drawn in the structure are not used.
+
+The LAMMPS program must have the REAXFF package. The one of Debian 13 does not
+have it; the job then ends with a message that says so. `lmp -h` lists the
+packages of a program.
+
+Dynamics also writes the molecules present, every so many steps as the
+trajectory frames, to `lammps.species` in the run directory. In the Viewer the
+bonds stay as they were drawn, although the molecules change.
 
 ## A bead-spring polymer melt
 
