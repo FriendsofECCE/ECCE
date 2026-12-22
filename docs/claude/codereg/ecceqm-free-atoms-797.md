@@ -25,7 +25,7 @@ issues: [797, 790]
   their orbitals a label as parity does, so rounding has no zero mode there either.
 * **The ordinary SCF as one more candidate does not work**: on the unpruned grid
   it gave Co 0.03 mEh and ROPBE Fe 42 mEh apart with 1 and 2 threads, and needs
-  up to 600 cycles. Its Fe and Ni energies that looked 0.05-0.1 mEh lower were the pruned grid.
+  up to 600 cycles. Its Fe and Ni energies that looked 0.05-0.1 mEh lower (def2-SVP) came from the pruned grid.
 * **How to check for a lower state**: random determinants in the 4s-3d space through
   `descend` with one label for all functions. No symmetry, no DIIS: independent of
   the starts, though not of the Fock matrices.

@@ -109,12 +109,13 @@ restricted-open otherwise.
   pruned grid has 50 points, and its energy then depends on its direction by
   1e-4 Eh.
 * Output: `atom_configuration 1s2 ... 3d2 4s2` (from the overlap with the averaged
-  shells) and `atom_configurations_compared N`. No second start follows.
+  shells) and `atom_configurations_compared N` (occupations; the 4s-3d mixtures are not
+  counted). No second start follows.
 * Not for ghosts, a field, `guess_mix`, more than 18 electrons of one spin (Kr)
   or given orbitals without this symmetry: those take the ordinary SCF.
 * Check of the result: 60 random 4s-3d determinants per case, taken downhill
   without any symmetry, found nothing lower by more than 0.014 mEh, the noise of
-  the small grid (Sc-Ti-V, Mn-Cu; HF, B3LYP, PBE; restricted and unrestricted;
+  the small grid (Sc, Ti, V, Mn to Cu; HF, B3LYP, PBE; restricted and unrestricted;
   def2-SVP, ground-state multiplicity). Other basis sets, ions and spin states
   were not searched this way.
 * `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, `=all` converges every start
