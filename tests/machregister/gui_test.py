@@ -160,8 +160,28 @@ class Env:
         return e
 
 
+#  Codes that are offered only while their pack is installed (#475); a flag-ON
+#  build runs the tests with its packs in ECCE_PACK_DIRS.
+PACK_CODES = {"G09": "Gaussian-09", "LAMMPS": "LAMMPS"}
+
+
+def withPackCodes(script):
+    """The expected code lists with the installed packs' codes in their
+    places: after the codes in use (marked *), by name."""
+    dirs = [d for d in os.environ.get("ECCE_PACK_DIRS", "").split(os.pathsep) if d]
+    extra = [code for pack, code in PACK_CODES.items()
+             if any(os.path.isdir(os.path.join(d, pack)) for d in dirs)]
+
+    def full(m):
+        codes = m.group(2).split(",")
+        used = [c for c in codes if c.endswith("*")]
+        rest = sorted([c for c in codes if c not in used] + extra, key=str.lower)
+        return m.group(1) + ",".join(used + rest) + "'"
+    return re.sub(r"(?m)^(expect field code:list ')([^']*)'", full, script) if extra else script
+
+
 def run(display, build, env, script, args=(), extra=None, timeout=240):
-    write(os.path.join(env.root, "script"), script)
+    write(os.path.join(env.root, "script"), withPackCodes(script))
     t0 = time.time()
     first = (script.strip().splitlines() or [""])[0]
     try:
