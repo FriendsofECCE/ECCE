@@ -47,6 +47,7 @@ struct Item {
   // ligandpick: the setting it fills; ligandpick/filenote: the side file's
   // suffix (restore file + "." + file), written by the Calculation Editor
   std::string target, file;
+  std::string text;                          // note: its text before $names
   bool defaulted = false;                    // ligandpick: default given once
   // run time
   std::string value, saved;
@@ -129,6 +130,17 @@ private:
   };
   std::vector<Step> steps_;
 
+  // filecount: distinct first words of a file's lines that match.  dir and
+  // file may be $NAME of a setting; the last count is kept, since every
+  // edit asks again.
+  struct FileCount {
+    std::string dir, file, match, path, value;
+    long long mtime = 0, size = -1;
+  };
+  mutable std::map<std::string, FileCount> counts_;
+  struct EditRule { std::string source, target, value, when; };
+  std::vector<EditRule> editRules_;
+
   bool writable() const { return par_.readOnly == "Writable"; }
   bool lookupVar(const std::string& n, std::string& v) const;
   bool lookupAny(const std::string& n, std::string& v) const;
@@ -140,6 +152,10 @@ private:
   void save(Item& it);
   void emit(int index);
   void changed(int index);
+  void edited(int index);
+  void updateNotes();
+  std::string count(FileCount& c) const;
+  std::string restoredValue(const std::string& key, const std::string& d) const;
   void enable(int index, bool on);
   void touch(int index);
   void say(const std::string& t, Severity s);
