@@ -2,7 +2,7 @@
 type: map
 title: "Speed Distribution and Displacement panels read MDSPEED/MDMSD, written by the mdanalysis program into ecce-parse-md.txt, in the job script and on import"
 area: codereg
-paths: [scripts/gensub, tests/launch/gromacs_md_analysis_test.py, include/util/MdAnalysis.H, include/util/MdTrajectory.H, include/util/MdTopology.H, include/util/MdRmsf.H, scripts/ecce_gmxanalysis.py, src/apps/builder/GmxAnalysisPanel.C, tests/mdanalysis/rmsf_oracle.py, src/util/mdanalysis, src/apps/mdanalysis/mdanalysis.C, src/apps/builder/MdAnalysisPanels.C, scripts/parsers/gromacs.md, scripts/parsers/gromacs.desc, src/apps/organizer/GromacsImport.C, tests/mdanalysis, tests/apps/md_analysis_panels_test.py, data/client/examples/genchem]
+paths: [scripts/gensub, tests/launch/gromacs_md_analysis_test.py, include/util/MdAnalysis.H, include/util/MdTrajectory.H, include/util/MdTopology.H, include/util/MdRmsf.H, include/util/MdHbond.H, tests/mdanalysis/hbond_oracle.py, scripts/ecce_gmxanalysis.py, src/apps/builder/GmxAnalysisPanel.C, tests/mdanalysis/rmsf_oracle.py, src/util/mdanalysis, src/apps/mdanalysis/mdanalysis.C, src/apps/builder/MdAnalysisPanels.C, scripts/parsers/gromacs.md, scripts/parsers/gromacs.desc, src/apps/organizer/GromacsImport.C, tests/mdanalysis, tests/apps/md_analysis_panels_test.py, data/client/examples/genchem]
 issues: [877, 822]
 ---
 - ECCE had no trajectory reader (GEOMTRACE is a text file of <= 100 frames
@@ -42,6 +42,14 @@ issues: [877, 822]
   starting structure). gmx rmsf does not follow molecules, so compare with it
   on a group within one molecule only. Its -res value is the mass-weighted
   root mean square, not the mean of the atoms' RMSF.
+- Hydrogen bonds (#822) are `mdanalysis --hbonds`, called by
+  `ecce-gmxanalysis hbond`; gmx only dumps the topology, whose bonds,
+  constraints and SETTLEs tell which hydrogens a donor has. A liquid has
+  millions of different pairs: over `maxPairs` the trajectory is read again for
+  the remaining hydrogens (the table stays exact), over `maxSamples` C(t) is
+  taken over every 2nd, 4th... hydrogen. The lifetime is intermittent and the
+  1/e time; not the number `gmx hbond-legacy` fits. The oracle needs the
+  `gmx hbond` of GROMACS 2024 or later (`-hbr`, `-pf`).
 - `GmxAnalysisPanel` is a `VizPropertyPanel` for the RMSF colours only:
   `drawsInViewer()` is false, so it takes viewer focus when its box is ticked
   and not when it is opened or clicked.

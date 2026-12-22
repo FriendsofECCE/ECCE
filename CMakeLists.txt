@@ -3050,6 +3050,10 @@ set_tests_properties(mdanalysis_gmx_oracle PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME gmxanalysis_rmsf_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/rmsf_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gmxanalysis_rmsf_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #822: ecce-gmxanalysis hbond against gmx hbond on frames of the water example.
+add_test(NAME gmxanalysis_hbond_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/hbond_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_hbond_oracle PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 add_executable(pull_analysis_test tests/pull/pull_analysis_test.C src/apps/builder/PullAnalysis.C)
 target_include_directories(pull_analysis_test PRIVATE ${CMAKE_SOURCE_DIR}/src/apps/builder)
 add_test(NAME pull_analysis COMMAND pull_analysis_test)

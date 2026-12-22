@@ -54,10 +54,11 @@ averages) and the GROMACS commands that were run, and can be copied.
 - **Density profile**: `gmx density`. The number density (nm⁻³), mass density
   (kg m⁻³) or charge density (e nm⁻³) of the Group in **Slices** along the
   **Axis**, averaged over the frames: layers at an interface or in a slab.
-- **Hydrogen bonds**: `gmx hbond`. The number of hydrogen bonds within the
-  Group, or between it and the second group, in each frame: donor-acceptor
-  distance at most 0.35 nm, hydrogen-donor-acceptor angle at most 30°, donors
-  and acceptors N and O.
+- **Hydrogen bonds**: the number of hydrogen bonds within the Group, or
+  between it and the second group, in each frame; a table of which atoms are
+  bonded and for how much of the time; and the lifetime of the bonds. Use it to
+  see which hydrogen bonds hold a structure or a ligand in place, and how fast
+  they are exchanged in a liquid. See [Hydrogen bonds](#hydrogen-bonds) below.
 
 ## RMSF
 
@@ -96,6 +97,61 @@ How it is computed:
 
 The fit needs at least three atoms.
 
+## Hydrogen bonds
+
+Choose the **Group**, and a **Second group** for the bonds between two groups (a
+ligand and its protein, a solute and the water); leave it empty for the bonds
+within one. A bond between two groups counts whichever of them has the
+hydrogen. The hydrogens need not be in the selection: `element:O` is enough
+for water.
+
+A hydrogen bond is present in a frame when the donor and the acceptor are at
+most **Distance** apart (0.35 nm unless set) and the angle between the
+donor-hydrogen and the donor-acceptor directions is at most **Angle** (30°
+unless set; 0 is a straight bond). Donors are N and O with a hydrogen bonded to
+them, acceptors N and O. The nearest periodic image is used, in rectangular and
+triclinic boxes. With these limits it is the definition of `gmx hbond` in
+GROMACS 2024 and later.
+
+**The table** has one row for each donor, hydrogen and acceptor, the most
+frequent first:
+
+- *occupancy*: the share of the frames in which the bond is present. In a
+  protein a bond near 100 % is part of the structure, one of 10 % is a chance
+  contact.
+- *mean distance* (donor to acceptor) and *mean angle*, over the frames in which
+  the bond is present.
+
+In a liquid nearly every pair of neighbours is bonded at some time, so there are
+very many pairs, each with a low occupancy. The table shows the first 100, and
+the notes at the bottom of the panel say how
+many there are.
+
+**The lifetime** tells how long a bond lasts. **Plot** switches to the
+correlation C(t) it is taken from: of the bonds present at one time, the share
+that is present a time t later, averaged over all starting times. The lifetime
+is the time at which C(t) has fallen to 1/e (37 %).
+
+- This is the *intermittent* definition: a bond that was broken in between and
+  has formed again counts as present. A bond that swings past the limit for a
+  moment is therefore not counted as ended, and the result depends little on
+  how often frames were saved. The *continuous* definition, which ends a bond
+  the first time it is seen broken, gives shorter lifetimes; do not compare the
+  two.
+- *Lifetime shorter than*: C(t) is below 1/e already one frame later. Save
+  frames more often (in water at room temperature, every 0.1 to 0.5 ps) to
+  resolve it.
+- *Lifetime longer than*: C(t) stays above 1/e up to half the length of the run,
+  the longest time compared. The bonds are kept, or form again between the same
+  atoms. For a protein this is the usual result; the occupancies then say more.
+- It is an average over all bonds of the choice. For one bond, choose groups
+  that contain only its atoms.
+
+**Export .csv...** writes the number of bonds, C(t) and the table side by side in
+one file. For a large liquid and a long run the trajectory is read several times
+and C(t) is taken over a part of the hydrogens, which the notes at the bottom
+then say, so that the memory needed stays limited (about 300 MB).
+
 ## When the files are missing
 
 A run fetches its `traj.xtc`, `ener.edr` and `topol.tpr` when it ends. The
@@ -110,5 +166,7 @@ ECCE fetched these files have no MD Analysis data.
 `ecce-gmxanalysis <calculation folder> rdf --ref residue:NA --sel "residue:SOL & element:O"`
 prints the same numbers; `rmsf --group molecule:Protein_chain_A --per residue`
 gives the RMSF (`--fit` names another group to fit on, for instance the
-protein when the group is its ligand); `--csv` writes the curves and `--json` everything.
+protein when the group is its ligand);
+`hbond --ref molecule:LIG --sel molecule:Protein_chain_A` gives the hydrogen bonds
+(`--distance` in nm, `--angle` in degrees, `--pairs` rows in the table); `--csv` writes the curves and `--json` everything.
 `ecce-gmxanalysis --help` lists the analyses and their options.

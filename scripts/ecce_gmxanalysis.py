@@ -13,7 +13,9 @@ Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
                                                        fluctuation about the average structure
   ecce-gmxanalysis <calc> gyrate --group SEL           radius of gyration
   ecce-gmxanalysis <calc> density --group SEL --axis z number or mass density along an axis
-  ecce-gmxanalysis <calc> hbond --ref SEL [--sel SEL]  hydrogen bonds vs time
+  ecce-gmxanalysis <calc> hbond --ref SEL [--sel SEL] [--distance NM] [--angle DEG]
+                                                       hydrogen bonds vs time, their lifetime
+                                                       and the donor-acceptor table
 
 A selection SEL is one or more terms joined by "&" (all must hold), each
 kind:name[,name...] with kind molecule, residue, element or atom (atom name),
@@ -225,16 +227,28 @@ def element_of(atomnumber, mass):
     return best[0] if abs(best[1] - mass) < 1.0 else "X"
 
 
-def read_topology(gmx, tpr):
+# The interactions of a tpr that join bonded atoms; SETTLE is a rigid water.
+BONDED = ("BONDS", "G96BONDS", "MORSE", "CUBICBONDS", "CONNBONDS", "HARMONIC", "FENEBONDS",
+          "TABBONDS", "TABBONDSNC", "CONSTR", "CONSTRNC", "SETTLE")
+
+
+def read_topology(gmx, tpr, extra=None):
     """Per atom in run order: (molecule type, residue name, atom name, element,
     mass, index in the molecule, residue index in the molecule, residue number,
-    residues in the molecule)."""
+    residues in the molecule).
+
+    A dict given as extra gets "bonds", pairs of atom indices over the run, and
+    "pbc", the run's periodic boundary conditions."""
     out, _ = gmx.run(["dump", "-s", tpr])
     blocks, types = [], {}
     cur = None
     section = None
+    pbc = "xyz"
     for line in out.splitlines():
         s = line.strip()
+        if cur is None and s.startswith("pbc "):
+            pbc = s.split()[-1]
+            continue
         m = re.match(r"moltype\s+=\s+(\d+)\s+\"(.*)\"", s)
         if m:
             blocks.append([int(m.group(1)), 0])
@@ -245,7 +259,8 @@ def read_topology(gmx, tpr):
             continue
         m = re.match(r"moltype \((\d+)\):", s)
         if m:
-            cur = {"name": "", "atoms": [], "names": [], "res": [], "nr": []}
+            cur = {"name": "", "atoms": [], "names": [], "res": [], "nr": [],
+                   "bonds": set()}
             types[int(m.group(1))] = cur
             section = None
             continue
@@ -268,9 +283,17 @@ def read_topology(gmx, tpr):
             cur["res"].append(m.group(1))
             cur["nr"].append(int(m.group(2) or len(cur["res"])))
             continue
+        m = re.match(r"\d+ type=\d+ \((\w+)\)\s+(\d+)\s+(\d+)(?:\s+(\d+))?", s)
+        if m:
+            if m.group(1) in BONDED:
+                i, j = int(m.group(2)), int(m.group(3))
+                cur["bonds"].add((i, j))
+                if m.group(1) == "SETTLE" and m.group(4):
+                    cur["bonds"].add((i, int(m.group(4))))
+            continue
         if s.startswith("grp[") or re.match(r"^x \(\d+x3\):", s):
             cur = None
-    atoms = []
+    atoms, bonds = [], []
     for t, n in blocks:
         mt = types.get(t)
         if mt is None:
@@ -282,9 +305,15 @@ def read_topology(gmx, tpr):
             nr = mt["nr"][resind] if resind < len(mt["nr"]) else resind + 1
             one.append((mt["name"], res, name, element_of(z, mass), mass, i, resind, nr,
                         len(mt["res"])))
+        if extra is not None:
+            for k in range(n):
+                at = len(atoms) + k * len(one)
+                bonds.extend((at + i, at + j) for i, j in sorted(mt["bonds"]))
         atoms.extend(one * n)
     if not atoms:
         raise Failure("topol.tpr lists no atoms (gmx dump gave no molecule types)")
+    if extra is not None:
+        extra.update(bonds=bonds, pbc=pbc)
     return atoms
 
 
@@ -541,6 +570,23 @@ def find_mdanalysis():
                   "to its path")
 
 
+def run_mdanalysis(gmx, args):
+    """The lines mdanalysis prints, each split into words."""
+    argv = [find_mdanalysis()] + args
+    gmx.commands.append(argv)
+    r = subprocess.run(argv, cwd=gmx.work, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode != 0:
+        why = r.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise Failure(why[-1].replace("mdanalysis: ", "") if why else "mdanalysis failed")
+    return [l.split() for l in r.stdout.decode("utf-8", "replace").splitlines() if l.strip()]
+
+
+def window(a):
+    """--begin and --end as mdanalysis takes them."""
+    return ((["--from", "%.10g" % a.begin] if a.begin is not None else []) +
+            (["--to", "%.10g" % a.end] if a.end is not None else []))
+
+
 def places(atoms):
     """Per atom: (molecule index, residue index, residue number), over the run.
 
@@ -565,7 +611,7 @@ def do_rmsf(a, calc, gmx, res):
     f, atoms = selection_tool(a, calc, gmx, res, True)
     if not a.group:
         raise Failure("rmsf needs --group")
-    mda = find_mdanalysis()
+    find_mdanalysis()    # before gmx rewrites the trajectory
     fit = a.fit or a.group
     infit, inout = set(select(atoms, fit)), set(select(atoms, a.group))
     if len(infit) < 3:
@@ -586,24 +632,14 @@ def do_rmsf(a, calc, gmx, res):
     for src, dest in (("start.g96", "start.trr"), (f["traj.xtc"], "whole.trr")):
         gmx.run(["trjconv", "-s", f["topol.tpr"], "-f", src, "-n", ndx, "-pbc", "whole",
                  "-o", dest], "ecce_used\n")
-    argv = [mda, "--rmsf", "atoms.txt", "--ref", "start.trr", "--traj", "whole.trr"]
-    if a.begin is not None:
-        argv += ["--from", "%.10g" % a.begin]
-    if a.end is not None:
-        argv += ["--to", "%.10g" % a.end]
-    gmx.commands.append(argv)
-    r = subprocess.run(argv, cwd=gmx.work, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if r.returncode != 0:
-        why = r.stderr.decode("utf-8", "replace").strip().splitlines()
-        raise Failure(why[-1].replace("mdanalysis: ", "") if why else "mdanalysis failed")
     got = {"atom": [], "residue": []}
-    for line in r.stdout.decode("utf-8", "replace").splitlines():
-        w = line.split()
-        if w and w[0] in got:
+    for w in run_mdanalysis(gmx, ["--rmsf", "atoms.txt", "--ref", "start.trr",
+                                  "--traj", "whole.trr"] + window(a)):
+        if w[0] in got:
             got[w[0]].append(float(w[1]))
-        elif w and w[0] == "frames":
+        elif w[0] == "frames":
             frames, first, last = int(w[1]), float(w[2]), float(w[3])
-        elif w and w[0] == "jumps":
+        elif w[0] == "jumps":
             jumps = int(w[1])
 
     shown = sorted(inout)
@@ -695,31 +731,127 @@ def do_density(a, calc, gmx, res):
                         % (a.dens.capitalize(), a.group, a.slices, axis.lower()))
 
 
+def hbond_sites(a, atoms, bonds, first, second):
+    """The lines of mdanalysis --hbonds: donors with their hydrogens, acceptors.
+
+    A hydrogen follows its donor, so a selection of oxygens alone has donors too."""
+    donors = set(e.capitalize() for e in re.split(r"[\s,]+", a.donors) if e)
+    acceptors = set(e.capitalize() for e in re.split(r"[\s,]+", a.acceptors) if e)
+    hyd = {}
+    for i, j in bonds:
+        for d, h in ((i, j), (j, i)):
+            if atoms[h][3] == "H" and atoms[d][3] in donors:
+                hyd.setdefault(d, set()).add(h)
+    lines, nd, na = ["atoms %d" % len(atoms)], 0, 0
+    for i in sorted(first | second):
+        side = (1 if i in first else 0) + (2 if i in second else 0)
+        if i in hyd:
+            nd += 1
+            lines.append("donor %d %d %s" % (side, i, " ".join(str(h) for h in sorted(hyd[i]))))
+        if atoms[i][3] in acceptors:
+            na += 1
+            lines.append("acceptor %d %d" % (side, i))
+    return lines, nd, na
+
+
 def do_hbond(a, calc, gmx, res):
     f = need(calc, "traj.xtc", "topol.tpr")
     ref = a.ref or a.group
     if not ref:
         raise Failure("hbond needs --ref")
-    atoms = read_topology(gmx, f["topol.tpr"])
-    specs = [ref] + ([a.sel] if a.sel else [])
-    ndx, made = make_groups(atoms, gmx.work, specs)
-    res["groups"] = made
-    args = ["hbond", "-s", f["topol.tpr"], "-f", f["traj.xtc"], "-n", ndx,
-            "-r", made[0]["name"], "-num", "hbnum.xvg", "-o", "hbond.ndx"]
-    # gmx hbond reads a missing -t from the terminal: within one group is -t = -r.
-    args += ["-t", made[1 if a.sel else 0]["name"], "-de", a.donors, "-ae", a.acceptors]
-    gmx.run(args + time_args(a))
-    cols, _, _, _ = read_xvg(os.path.join(gmx.work, "hbnum.xvg"))
-    res["x"] = {"name": "time", "unit": "ps", "values": cols[0]}
-    res["series"] = [{"name": "hydrogen bonds", "unit": "", "values": cols[1]}]
-    v = cols[1]
-    res["summary"] = [{"name": "mean number of hydrogen bonds", "value": sum(v) / len(v),
+    if not a.distance > 0 or not 0 < a.angle <= 180:
+        raise Failure("the distance must be positive and the angle between 0 and 180 degrees")
+    if a.pairs < 0:
+        raise Failure("--pairs cannot be negative")
+    top = {}
+    atoms = read_topology(gmx, f["topol.tpr"], top)
+    first = set(i - 1 for i in select(atoms, ref))
+    second = set(i - 1 for i in select(atoms, a.sel)) if a.sel else first
+    res["groups"] = [{"name": "first", "selection": ref, "atoms": len(first)}]
+    if a.sel:
+        res["groups"].append({"name": "second", "selection": a.sel, "atoms": len(second)})
+    lines, donors, acceptors = hbond_sites(a, atoms, top["bonds"], first, second)
+    if not donors:
+        raise Failure("the selection has no donor: no %s atom with a hydrogen bonded to it"
+                      % " or ".join(a.donors.split()))
+    if not acceptors:
+        raise Failure("the selection has no acceptor (%s)" % " or ".join(a.acceptors.split()))
+    with open(os.path.join(gmx.work, "sites.txt"), "w") as h:
+        h.write("\n".join(lines) + "\n")
+    times, counts, lags, corr, pairs = [], [], [], [], []
+    state, life, even, stride, total = "none", 0.0, True, 1, 0
+    for w in run_mdanalysis(gmx, ["--hbonds", "sites.txt", "--traj", f["traj.xtc"],
+                                  "--distance", "%.10g" % a.distance, "--angle",
+                                  "%.10g" % a.angle, "--pairs", str(a.pairs)] +
+                            (["--no-pbc"] if top["pbc"] == "no" else []) + window(a)):
+        if w[0] == "frame":
+            times.append(float(w[1]))
+            counts.append(int(w[2]))
+        elif w[0] == "lag":
+            lags.append(float(w[1]))
+            corr.append(float(w[2]))
+        elif w[0] == "pair":
+            pairs.append([int(v) for v in w[1:5]] + [float(v) for v in w[5:7]])
+        elif w[0] == "lifetime":
+            state, life = w[1], float(w[2])
+        elif w[0] == "even":
+            even = w[1] == "1"
+        elif w[0] == "stride":
+            stride = int(w[1])
+        elif w[0] == "total":
+            total = int(w[1])
+
+    res["x"] = {"name": "time", "unit": "ps", "values": times}
+    res["series"] = [{"name": "hydrogen bonds", "unit": "", "values": counts}]
+    if lags:
+        res["correlation"] = {"x": {"name": "lag time", "unit": "ps", "values": lags},
+                              "series": [{"name": "C(t)", "unit": "", "values": corr}]}
+    where = places(atoms)
+
+    def label(i):
+        return "%s %d %s" % (atoms[i][1], where[i][2], atoms[i][2])
+    columns = [("donor", ""), ("hydrogen", ""), ("acceptor", ""), ("occupancy", "%"),
+               ("mean distance", "nm"), ("mean angle", "°"), ("donor atom", ""),
+               ("hydrogen atom", ""), ("acceptor atom", "")]
+    res["table"] = {
+        "columns": [{"name": n, "unit": u} for n, u in columns],
+        "rows": [[label(d), label(h), label(x), 100.0 * n / len(times), dist, angle,
+                  d + 1, h + 1, x + 1] for d, h, x, n, dist, angle in pairs],
+        "total": total}
+    res["lifetime"] = {"state": state, "value": life if state != "none" else None, "unit": "ps",
+                       "definition": "intermittent"}
+    res["summary"] = [{"name": "mean number of hydrogen bonds",
+                       "value": sum(counts) / len(counts), "unit": ""},
+                      {"name": "different donor-hydrogen-acceptor pairs", "value": total,
                        "unit": ""}]
-    res["notes"].append("Hydrogen bonds %s (gmx hbond: donor-acceptor distance "
-                        "at most 0.35 nm, hydrogen-donor-acceptor angle at most 30°; "
-                        "donor elements %s, acceptor elements %s)."
+    if state != "none":
+        res["summary"].append({"name": "lifetime" if state == "value" else
+                               "lifetime %s than" % state, "value": life, "unit": "ps"})
+    if total > len(pairs):
+        res["notes"].append("The table shows the %d pairs with the highest occupancy of %d."
+                            % (len(pairs), total))
+    res["notes"].append("Hydrogen bonds %s over %d frames (%g to %g ps): donor-acceptor "
+                        "distance at most %g nm, hydrogen-donor-acceptor angle at most %g°, "
+                        "nearest periodic image; donor elements %s, acceptor elements %s."
                         % ("within %s" % ref if not a.sel else "between %s and %s" % (ref, a.sel),
+                           len(times), times[0], times[-1], a.distance, a.angle,
                            a.donors, a.acceptors))
+    if state != "none":
+        res["notes"].append("The lifetime is the time at which C(t) falls to 1/e; C(t) is the "
+                            "share of the bonds present at one time that are present a time t "
+                            "later, also when broken in between (intermittent definition).")
+    if state == "shorter":
+        res["notes"].append("C(t) is below 1/e after one frame: save frames more often to "
+                            "resolve the lifetime.")
+    elif state == "longer":
+        res["notes"].append("C(t) stays above 1/e up to half the length of the run.")
+    elif not even:
+        res["notes"].append("The frames are not evenly spaced in time: no lifetime.")
+    elif total:
+        res["notes"].append("Too few frames for a lifetime.")
+    if stride > 1 and lags:
+        res["notes"].append("C(t) was taken over one in %d of the hydrogens, to limit the "
+                            "memory used." % stride)
 
 
 def do_groups(a, calc, gmx, res):
@@ -758,9 +890,23 @@ def text_report(res):
             out.write("%s: average %s, error estimate %s, RMSD %s, drift %s %s\n"
                       % (s["name"], fmt(s["average"]), fmt(s["error estimate"]),
                          fmt(s["rmsd"]), fmt(s["drift"]), s["unit"]))
+    if "table" in res and res["table"]["rows"]:
+        t = res["table"]
+        rows = [[heading(c) for c in t["columns"]]] + [[fmt(v) for v in r] for r in t["rows"]]
+        wide = [max(len(r[k]) for r in rows) for k in range(len(rows[0]))]
+        for r in rows:
+            out.write("  ".join(v.ljust(n) for v, n in zip(r, wide)).rstrip() + "\n")
     for n in res.get("notes", []):
         out.write("note: %s\n" % n)
     return out.getvalue()
+
+
+def heading(c):
+    return "%s (%s)" % (c["name"], c["unit"]) if c["unit"] else c["name"]
+
+
+def curve_columns(res):
+    return [[heading(c)] + c["values"] for c in [res["x"]] + res["series"]]
 
 
 def csv_report(res):
@@ -768,6 +914,18 @@ def csv_report(res):
     w = csv.writer(out, lineterminator="\n")
     if "x" not in res:
         return text_report(res)
+    if "table" in res:
+        # Blocks of unequal length side by side, each with its own columns.
+        blocks = [curve_columns(res)]
+        if "correlation" in res:
+            blocks.append(curve_columns(res["correlation"]))
+        t = res["table"]
+        blocks.append([[heading(c)] + [r[k] for r in t["rows"]]
+                       for k, c in enumerate(t["columns"])])
+        cols = [c for b in blocks for c in b]
+        for i in range(max(len(c) for c in cols)):
+            w.writerow([fmt(c[i]) if i < len(c) else "" for c in cols])
+        return out.getvalue()
     head = ["%s (%s)" % (res["x"]["name"], res["x"]["unit"]) if res["x"]["unit"]
             else res["x"]["name"]]
     head += ["%s (%s)" % (s["name"], s["unit"]) if s["unit"] else s["name"]
@@ -817,6 +975,12 @@ def main(argv=None):
     ap.add_argument("--donors", default="N O", help="hbond: donor elements (default \"N O\")")
     ap.add_argument("--acceptors", default="N O",
                     help="hbond: acceptor elements (default \"N O\")")
+    ap.add_argument("--distance", type=float, default=0.35,
+                    help="hbond: largest donor-acceptor distance in nm (default 0.35)")
+    ap.add_argument("--angle", type=float, default=30.0,
+                    help="hbond: largest hydrogen-donor-acceptor angle in degrees (default 30)")
+    ap.add_argument("--pairs", type=int, default=100,
+                    help="hbond: rows of the donor-acceptor table (default 100)")
     ap.add_argument("--begin", type=float, help="first time to use (ps)")
     ap.add_argument("--end", type=float, help="last time to use (ps)")
     ap.add_argument("--gmx", help="the gmx program")

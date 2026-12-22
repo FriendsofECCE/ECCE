@@ -18,6 +18,7 @@
 #include <wx/combobox.h>
 #include <wx/filedlg.h>
 #include <wx/gauge.h>
+#include <wx/listctrl.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
@@ -95,8 +96,8 @@ IMPLEMENT_DYNAMIC_CLASS(GmxAnalysisPanel, VizPropertyPanel)
 
 GmxAnalysisPanel::GmxAnalysisPanel()
   : VizPropertyPanel(), p_analysis(0), p_fields(0), p_ref(0), p_sel(0), p_group(0),
-    p_rmax(0), p_bin(0), p_slices(0), p_begin(0), p_end(0), p_axis(0), p_dens(0),
-    p_show(0), p_per(0), p_colour(0), p_terms(0), p_run(0), p_export(0), p_plot(0), p_results(0),
+    p_rmax(0), p_bin(0), p_slices(0), p_begin(0), p_end(0), p_distance(0), p_angle(0), p_axis(0), p_dens(0),
+    p_show(0), p_per(0), p_colour(0), p_terms(0), p_run(0), p_export(0), p_plot(0), p_table(0), p_results(0),
     p_status(0), p_showLabel(0), p_gauge(0), p_haveResult(false), p_started(0),
     p_painted(false), p_savedBinding(0)
 {
@@ -217,6 +218,16 @@ void GmxAnalysisPanel::build()
   p_per->SetToolTip("Per residue: the mass-weighted root mean square over the "
                     "residue's atoms in the group");
   p_fields->Add(p_per, 0);
+  label("Distance (nm):");
+  wxBoxSizer *hbRow = new wxBoxSizer(wxHORIZONTAL);
+  p_distance = new wxTextCtrl(this, wxID_ANY, "0.35", wxDefaultPosition, NUM);
+  p_distance->SetToolTip("Largest distance between donor and acceptor");
+  hbRow->Add(p_distance, 0, MID | wxRIGHT, 8);
+  hbRow->Add(new wxStaticText(this, wxID_ANY, U("Angle (°):")), 0, MID | wxRIGHT, 4);
+  p_angle = new wxTextCtrl(this, wxID_ANY, "30", wxDefaultPosition, NUM);
+  p_angle->SetToolTip("Largest angle hydrogen-donor-acceptor; 0 is a straight bond");
+  hbRow->Add(p_angle, 0, MID);
+  p_fields->Add(hbRow, 0);
   label("From (ps):");
   wxBoxSizer *times = new wxBoxSizer(wxHORIZONTAL);
   p_begin = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
@@ -255,6 +266,12 @@ void GmxAnalysisPanel::build()
   p_plot->setShowKey(true);
   top->Add(p_plot, 3, wxEXPAND);
 
+  p_table = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 130),
+                           wxLC_REPORT | wxLC_HRULES);
+  p_table->SetMinSize(wxSize(-1, 100));
+  p_table->Hide();
+  top->Add(p_table, 2, wxEXPAND | wxTOP, 4);
+
   p_results = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition,
                              wxSize(-1, 70), wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
   p_results->SetMinSize(wxSize(-1, 60));
@@ -290,7 +307,7 @@ void GmxAnalysisPanel::showFields()
   const bool grp = a == "rms" || a == "rmsf" || a == "gyrate" || a == "density";
   //  Rows in Add order: label then control; index 2k and 2k+1.
   const bool rows[] = { rdf || hb, rdf || hb, grp, rdf, a == "density", en,
-                        a == "rmsf", true };
+                        a == "rmsf", hb, true };
   for (size_t k = 0; k < sizeof rows / sizeof rows[0]; k++) {
     p_fields->Show(2 * k, rows[k]);
     p_fields->Show(2 * k + 1, rows[k]);
@@ -301,8 +318,16 @@ void GmxAnalysisPanel::showFields()
     refLabel->GetWindow()->SetLabel(hb ? "Group:" : "Reference:");
   if (selLabel && selLabel->GetWindow())
     selLabel->GetWindow()->SetLabel(hb ? "Second group (optional):" : "Selection:");
-  p_showLabel->Show(rdf);
-  p_show->Show(rdf);
+  p_showLabel->Show(rdf || hb);
+  p_show->Show(rdf || hb);
+  const wxString firstPlot = hb ? "number against time" : "g(r)";
+  if ((rdf || hb) && p_show->GetString(0) != firstPlot) {
+    p_show->Clear();
+    p_show->Append(firstPlot);
+    p_show->Append(hb ? "correlation C(t)" : "cn(r), coordination number");
+    p_show->SetSelection(0);
+    if (p_haveResult) redraw();
+  }
   p_colour->Show(a == "rmsf");
   if (en && p_terms->IsEmpty() && !p_job)
     startJob({ "energy" }, "Reading the energy terms...", JOB_TERMS);
@@ -335,6 +360,8 @@ std::string GmxAnalysisPanel::setField(const std::string& name, const std::strin
   else if (name == "rmax") p_rmax->SetValue(v);
   else if (name == "bin") p_bin->SetValue(v);
   else if (name == "slices") p_slices->SetValue(v);
+  else if (name == "distance") p_distance->SetValue(v);
+  else if (name == "angle") p_angle->SetValue(v);
   else if (name == "begin") p_begin->SetValue(v);
   else if (name == "end") p_end->SetValue(v);
   else if (name == "axis") {
@@ -346,7 +373,7 @@ std::string GmxAnalysisPanel::setField(const std::string& name, const std::strin
   } else if (name == "colour") {
     if (!colourAtoms(value == "on")) return "not coloured";
   } else if (name == "plot") {
-    p_show->SetSelection(value == "cn" ? 1 : 0);
+    p_show->SetSelection(value == "cn" || value == "correlation" ? 1 : 0);
     redraw();
   } else if (name == "terms") {
     //  Comma-separated; ticks exactly these.
@@ -695,6 +722,10 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
     args.push_back("--ref"); args.push_back(r);
     if (!s.empty()) { args.push_back("--sel"); args.push_back(s); }
   }
+  if (a == "hbond") {
+    number(p_distance, "--distance", "The distance");
+    number(p_angle, "--angle", "The angle");
+  }
   if (a == "rdf") {
     number(p_rmax, "--rmax", "The cut-off");
     number(p_bin, "--bin", "The bin width");
@@ -738,7 +769,8 @@ bool GmxAnalysisPanel::run()
     setStatus(U(problem));
     return false;
   }
-  startJob(args, U("Running gmx " + args[0] + "..."), JOB_RUN);
+  startJob(args, args[0] == "hbond" ? wxString("Finding the hydrogen bonds...")
+                             : U("Running gmx " + args[0] + "..."), JOB_RUN);
   return (bool)p_job;
 }
 
@@ -747,8 +779,12 @@ void GmxAnalysisPanel::redraw()
   p_plot->clearCurves();
   p_plot->clearVLines();
   p_results->Clear();
+  fillTable();
   if (!p_haveResult) { p_plot->Refresh(); return; }
-  const MiniJson& x = p_result.get("x");
+  //  The correlation has its own x and series beside the number of bonds.
+  const bool corr = p_result.get("analysis").str() == "hbond" && p_show->GetSelection() == 1;
+  const MiniJson& shown = corr ? p_result.get("correlation") : p_result;
+  const MiniJson& x = shown.get("x");
   std::vector<double> xs;
   for (const MiniJson& v : x.get("values").items()) xs.push_back(num(v));
   const std::string a = p_result.get("analysis").str();
@@ -759,7 +795,7 @@ void GmxAnalysisPanel::redraw()
   p_plot->setXAxisLabel(U(xname + (xunit.empty() ? "" : " (" + xunit + ")")));
   std::vector<std::string> units;
   int drawn = 0;
-  const auto& series = p_result.get("series").items();
+  const auto& series = shown.get("series").items();
   for (size_t k = 0; k < series.size(); k++) {
     //  g(r) and cn(r) differ by orders of magnitude: one at a time.
     if (a == "rdf" && (int)k != p_show->GetSelection()) continue;
@@ -776,6 +812,7 @@ void GmxAnalysisPanel::redraw()
   std::string ylab;
   if (a == "rdf") ylab = p_show->GetSelection() == 1 ? "cn(r)" : "g(r)";
   else if (drawn == 1) ylab = series.empty() ? "" : series[0].get("name").str();
+  else if (corr) ylab = "C(t)";
   else ylab = a == "energy" ? "Energy terms" : "Value";
   std::string ustr;
   for (const std::string& u : units) if (!u.empty()) ustr += (ustr.empty() ? "" : ", ") + u;
@@ -801,6 +838,55 @@ void GmxAnalysisPanel::redraw()
     text += c.str() + "\n";
   p_results->ChangeValue(U(text));
   p_plot->Refresh();
+}
+
+void GmxAnalysisPanel::fillTable()
+{
+  const MiniJson& table = p_result.get("table");
+  const auto& rows = table.get("rows").items();
+  const bool show = p_haveResult && !rows.empty();
+  p_table->ClearAll();
+  if (show) {
+    const auto& columns = table.get("columns").items();
+    for (size_t c = 0; c < columns.size(); c++) {
+      const std::string u = columns[c].get("unit").str(), n = columns[c].get("name").str();
+      p_table->InsertColumn((long)c, U(u.empty() ? n : n + " (" + u + ")"),
+                            c < 3 ? wxLIST_FORMAT_LEFT : wxLIST_FORMAT_RIGHT);
+    }
+    for (size_t r = 0; r < rows.size(); r++) {
+      const auto& cells = rows[r].items();
+      p_table->InsertItem((long)r, wxEmptyString);
+      for (size_t c = 0; c < cells.size(); c++) {
+        const std::string unit = c < columns.size() ? columns[c].get("unit").str() : "";
+        p_table->SetItem((long)r, (int)c,
+            cells[c].type() != MiniJson::Number || unit.empty() ? U(cells[c].str())
+            : wxString::Format(unit == "nm" ? "%.3f" : "%.1f", num(cells[c])));
+      }
+    }
+    //  The wider of contents and header: each autosize looks at one of them.
+    for (int c = 0; c < (int)columns.size(); c++) {
+      p_table->SetColumnWidth(c, wxLIST_AUTOSIZE);
+      const int contents = p_table->GetColumnWidth(c);
+      p_table->SetColumnWidth(c, wxLIST_AUTOSIZE_USEHEADER);
+      if (p_table->GetColumnWidth(c) < contents) p_table->SetColumnWidth(c, contents);
+    }
+  }
+  if (p_table->IsShown() != show) {
+    p_table->Show(show);
+    Layout();
+  }
+}
+
+std::string GmxAnalysisPanel::tableDump() const
+{
+  std::string out;
+  if (!p_table->IsShown()) return out;
+  for (long r = 0; r < p_table->GetItemCount(); r++) {
+    for (int c = 0; c < p_table->GetColumnCount(); c++)
+      out += (c ? "|" : "") + S(p_table->GetItemText(r, c));
+    out += "\n";
+  }
+  return out;
 }
 
 void GmxAnalysisPanel::onAnalysis(wxCommandEvent&)
@@ -834,6 +920,35 @@ bool GmxAnalysisPanel::exportCsv(const wxString& path)
     for (const char *k : { "value", "average", "error estimate", "rmsd", "drift" })
       if (s.get(k).type() == MiniJson::Number) out << " " << k << "=" << s.get(k).str();
     out << " " << s.get("unit").str() << "\n";
+  }
+  const MiniJson& table = p_result.get("table");
+  if (table.type() == MiniJson::Object) {
+    //  Blocks of unequal length side by side, as ecce-gmxanalysis --csv has them.
+    std::vector<std::vector<std::string>> cols;
+    const MiniJson *parts[] = { &p_result, &p_result.get("correlation") };
+    for (const MiniJson *part : parts) {
+      if (part->type() != MiniJson::Object) continue;
+      std::vector<const MiniJson*> curves = { &part->get("x") };
+      for (const MiniJson& s : part->get("series").items()) curves.push_back(&s);
+      for (const MiniJson *c : curves) {
+        cols.push_back({ head(*c) });
+        for (const MiniJson& v : c->get("values").items()) cols.back().push_back(v.str());
+      }
+    }
+    const auto& columns = table.get("columns").items();
+    for (size_t c = 0; c < columns.size(); c++) {
+      cols.push_back({ head(columns[c]) });
+      for (const MiniJson& r : table.get("rows").items())
+        cols.back().push_back(c < r.items().size() ? r.items()[c].str() : std::string());
+    }
+    size_t lines = 0;
+    for (const auto& c : cols) lines = std::max(lines, c.size());
+    for (size_t i = 0; i < lines; i++) {
+      for (size_t c = 0; c < cols.size(); c++)
+        out << (c ? "," : "") << (i < cols[c].size() ? cols[c][i] : std::string());
+      out << "\n";
+    }
+    return (bool)out;
   }
   out << head(x);
   const auto& labels = x.get("labels").items();

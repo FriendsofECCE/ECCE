@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "util/MdAnalysis.H"
+#include "util/MdHbond.H"
 #include "util/MdRmsf.H"
 #include "util/MdTrajectory.H"
 
@@ -37,7 +38,7 @@ static void putFloat(FILE *f, float v)
   putInt(f, (int32_t)u);
 }
 
-static void writeTrrFrame(FILE *f, int natoms, int step, float t, float box,
+static void writeTrrFrame(FILE *f, int natoms, int step, float t, const float box[3][3],
                           const std::vector<float>& x, const std::vector<float>& v)
 {
   putInt(f, 1993); putInt(f, 13); putInt(f, 12);
@@ -47,9 +48,16 @@ static void writeTrrFrame(FILE *f, int natoms, int step, float t, float box,
   for (int i = 0; i < 10; i++) putInt(f, sizes[i]);
   putInt(f, natoms); putInt(f, step); putInt(f, 0);
   putFloat(f, t); putFloat(f, 0);
-  for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) putFloat(f, i == j ? box : 0);
+  for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) putFloat(f, box[i][j]);
   for (float c : x) putFloat(f, c);
   for (float c : v) putFloat(f, c);
+}
+
+static void writeTrrFrame(FILE *f, int natoms, int step, float t, float edge,
+                          const std::vector<float>& x, const std::vector<float>& v)
+{
+  const float box[3][3] = {{edge, 0, 0}, {0, edge, 0}, {0, 0, edge}};
+  writeTrrFrame(f, natoms, step, t, box, x, v);
 }
 
 static std::string writeFile(const std::string& name, const std::string& text)
@@ -138,6 +146,159 @@ static void testRmsf(const std::string& dir)
   for (int i = 2; i < 5; i++) atoms[i].fit = false;
   check(!rmsf(ref, trj, atoms, 1, -1, part, err) && err.find("three atoms") != std::string::npos,
         "a fit on two atoms is refused");
+}
+
+//  Three donors at the corner, edge and face of a triclinic box, every atom at
+//  a random periodic image: bonds in all, 3 of 5 and 1 of 4 frames, with
+//  prescribed distances and angles.
+static void testHbondTable(const std::string& dir)
+{
+  const float box[3][3] = {{3.0f, 0, 0}, {1.0f, 2.8f, 0}, {-0.9f, 1.1f, 2.6f}};
+  const double at[3][3] = {{0, 0, 0}, {1.5, 0, 0}, {0.5, 1.4, 0}};
+  const int F = 40;
+  HbondSites sites;
+  sites.natoms = 9;
+  for (int i = 0; i < 3; i++) {
+    sites.donors.push_back({ 3 * i, HBOND_FIRST, { 3 * i + 1 } });
+    sites.acceptors.push_back({ 3 * i + 2, HBOND_SECOND });
+  }
+  const std::string trj = dir + "/hbond-table.trr";
+  std::mt19937 rng(11);
+  FILE *f = fopen(trj.c_str(), "wb");
+  for (int fr = 0; fr < F; fr++) {
+    //  Pair 1 breaks by its distance, pair 2 by its angle.
+    const double dist[3] = {0.30, fr % 5 < 3 ? 0.28 : 0.36, 0.33};
+    const double angle[3] = {fr % 2 ? 10.0 : 20.0, 5, fr % 4 == 0 ? 25.0 : 31.0};
+    std::vector<float> x;
+    for (int i = 0; i < 3; i++) {
+      const double a = angle[i] * M_PI / 180, t = 0.7 * fr;   // the bond turns in xy
+      const double p[3][3] = {{0, 0, 0}, {0.1 * std::cos(t), 0.1 * std::sin(t), 0},
+          {dist[i] * std::cos(a) * std::cos(t), dist[i] * std::cos(a) * std::sin(t),
+           dist[i] * std::sin(a)}};
+      for (int k = 0; k < 3; k++) {
+        const int n[3] = {(int)(rng() % 3) - 1, (int)(rng() % 3) - 1, (int)(rng() % 3) - 1};
+        for (int c = 0; c < 3; c++)
+          x.push_back((float)(at[i][c] + p[k][c] + n[0] * box[0][c] + n[1] * box[1][c] +
+                              n[2] * box[2][c]));
+      }
+    }
+    writeTrrFrame(f, 9, fr, 2.0f * fr, box, x, std::vector<float>());
+  }
+  fclose(f);
+
+  HbondOptions opt;
+  HbondResult r;
+  std::string err;
+  bool ok = hydrogenBonds(trj, sites, opt, r, err);
+  check(ok && r.pairs.size() == 3 && r.totalPairs == 3 && r.count.size() == (size_t)F,
+        "hydrogen bonds in a triclinic box: three pairs");
+  if (!ok || r.pairs.size() != 3) { printf("%s\n", err.c_str()); return; }
+  bool counts = true;
+  for (int fr = 0; fr < F; fr++) counts = counts && r.count[fr] == 1 + (fr % 5 < 3) + (fr % 4 == 0);
+  check(counts, "the number of bonds in every frame");
+  const int frames[3] = {40, 24, 10};
+  const double dist[3] = {0.30, 0.28, 0.33}, angle[3] = {15, 5, 25};
+  for (int i = 0; i < 3; i++) {
+    const HbondPair& p = r.pairs[i];
+    const std::string what = "pair " + std::to_string(i + 1) + ": " + std::to_string(p.frames) +
+        " frames, " + std::to_string(p.distance) + " nm, " + std::to_string(p.angle) + " degrees";
+    check(p.donor == 3 * i && p.hydrogen == 3 * i + 1 && p.acceptor == 3 * i + 2 &&
+          p.frames == frames[i] && std::fabs(p.distance - dist[i]) < 1e-5 &&
+          std::fabs(p.angle - angle[i]) < 1e-2, what.c_str());
+  }
+
+  opt.distance = 0.37;
+  opt.angle = 32;
+  ok = hydrogenBonds(trj, sites, opt, r, err);
+  check(ok && r.pairs.size() == 3 && r.pairs[2].frames == F, "wider limits: every bond always there");
+  check(ok && r.state == HbondResult::LONGER && std::fabs(r.lifetime - 40) < 1e-6 &&
+        r.correlation.back() == 1, "a bond that never breaks: C = 1, longer than half the run");
+  opt = HbondOptions();
+  opt.from = 10;
+  opt.to = 28;
+  check(hydrogenBonds(trj, sites, opt, r, err) && r.count.size() == 10 && r.time[0] == 10 &&
+        r.pairs[0].frames == 10, "a time window");
+  opt = HbondOptions();
+  opt.top = 1;
+  check(hydrogenBonds(trj, sites, opt, r, err) && r.pairs.size() == 1 && r.totalPairs == 3 &&
+        r.pairs[0].frames == F, "a table of one row gives the first and the total");
+  opt = HbondOptions();
+  opt.distance = 1.4;
+  check(!hydrogenBonds(trj, sites, opt, r, err) && err.find("half the periodic box") != std::string::npos,
+        "a distance over half the box is refused");
+
+  //  Present in frames 0-2, absent in 3-4, and so on: broken bonds that form
+  //  again count (intermittent), so C is 1 again after five frames.
+  HbondSites one = sites;
+  one.donors.assign(1, sites.donors[1]);
+  opt = HbondOptions();
+  check(hydrogenBonds(trj, one, opt, r, err) && r.correlation.size() == 21 &&
+        std::fabs(r.correlation[1] - 2.0 / 3) < 1e-12 && r.correlation[5] == 1,
+        "the correlation is the intermittent one");
+  for (HbondAcceptor& a : one.acceptors) a.side = HBOND_FIRST;
+  check(hydrogenBonds(trj, one, opt, r, err) && r.totalPairs == 0 && r.state == HbondResult::NONE,
+        "no bonds within a group when two are asked for");
+}
+
+//  64 donors, each with five acceptors that take turns: a bond ends in any
+//  frame with the same probability, so C(t) = exp(-t/tau).  The same acceptor
+//  is back only after four others, which changes C(tau) by under 1 %.
+static void testHbondLifetime(const std::string& dir)
+{
+  const double tau = 8, dt = 0.5;   // frames, ps
+  const int F = 3000, SITES = 64;
+  HbondSites sites;
+  sites.natoms = 7 * SITES;
+  for (int i = 0; i < SITES; i++) {
+    sites.donors.push_back({ 7 * i, 3, { 7 * i + 1 } });
+    for (int k = 0; k < 5; k++) sites.acceptors.push_back({ 7 * i + 2 + k, 3 });
+  }
+  const std::string trj = dir + "/hbond-life.trr";
+  std::mt19937 rng(23);
+  std::uniform_real_distribution<double> uniform(0, 1);
+  std::vector<int> bound(SITES, 0);
+  FILE *f = fopen(trj.c_str(), "wb");
+  for (int fr = 0; fr < F; fr++) {
+    std::vector<float> x;
+    for (int i = 0; i < SITES; i++) {
+      if (uniform(rng) > std::exp(-1 / tau)) bound[i] = (bound[i] + 1) % 5;
+      for (int k = 0; k < 7; k++) {
+        const double off = k == 0 ? 0 : k == 1 ? 0.1 : k - 2 == bound[i] ? 0.3 : -0.7;
+        x.push_back((float)(1.5 * (i % 4) + off));
+        x.push_back((float)(1.5 * (i / 4 % 4)));
+        x.push_back((float)(1.5 * (i / 16)));
+      }
+    }
+    writeTrrFrame(f, 7 * SITES, fr, (float)(fr * dt), 6.0f, x, std::vector<float>());
+  }
+  fclose(f);
+
+  HbondOptions opt;
+  opt.top = 10;
+  HbondResult r, small;
+  std::string err;
+  const bool ok = hydrogenBonds(trj, sites, opt, r, err);
+  std::string what = "lifetime " + std::to_string(r.lifetime) + " ps, prescribed " +
+                     std::to_string(tau * dt) + " (5 %)";
+  check(ok && r.state == HbondResult::VALUE && std::fabs(r.lifetime / (tau * dt) - 1) < 0.05,
+        what.c_str());
+  bool full = ok && r.count.size() == (size_t)F;
+  for (int n : r.count) full = full && n == SITES;
+  check(full && r.totalPairs == 5 * SITES && r.passes == 1, "one bond per donor, 320 pairs");
+
+  //  Small limits: several passes and a share of the hydrogens.
+  opt.maxPairs = 50;
+  opt.maxSamples = 60000;
+  bool same = hydrogenBonds(trj, sites, opt, small, err) && small.pairs.size() == r.pairs.size() &&
+              small.totalPairs == r.totalPairs && small.count == r.count;
+  for (size_t i = 0; same && i < r.pairs.size(); i++)
+    same = small.pairs[i].donor == r.pairs[i].donor && small.pairs[i].acceptor == r.pairs[i].acceptor &&
+           small.pairs[i].frames == r.pairs[i].frames && small.pairs[i].distance == r.pairs[i].distance;
+  what = "limited memory, " + std::to_string(small.passes) + " passes: the same table";
+  check(same && small.passes > 1, what.c_str());
+  what = "lifetime over one in " + std::to_string(small.stride) + " hydrogens: " +
+         std::to_string(small.lifetime) + " ps (12 %)";
+  check(small.stride > 1 && std::fabs(small.lifetime / (tau * dt) - 1) < 0.12, what.c_str());
 }
 
 int main(int argc, char **argv)
@@ -250,5 +411,7 @@ int main(int argc, char **argv)
   DiffusionFit line = fitDiffusion({0, 1, 2, 3, 4}, {0, 6, 12, 18, 24}, 0, 4);
   check(line.ok && std::fabs(line.D - 1) < 1e-12, "fit of an exact line: D = slope/6");
   testRmsf(dir);
+  testHbondTable(dir);
+  testHbondLifetime(dir);
   return failures ? 1 : 0;
 }

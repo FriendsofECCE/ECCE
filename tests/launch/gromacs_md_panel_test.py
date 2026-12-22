@@ -343,6 +343,14 @@ def main():
               and min(rf["series"][0]["values"]) > 0,
               "rmsf per residue: %d waters %s" % (len(rf.get("x", {}).get("values", [])),
                                                   rf.get("error", "")))
+        # Bond by bond against gmx hbond: tests/mdanalysis/hbond_oracle.py.
+        rc, hb = cli(env, d, "hbond", "--ref", "residue:SOL", "--distance", "0.33")
+        hbRows = hb.get("table", {}).get("rows", [])
+        check(rc == 0 and len(hbRows) == 100 and hb["table"]["total"] > 100
+              and hb["lifetime"]["definition"] == "intermittent" and "correlation" in hb,
+              "hbond: %d of %s pairs, lifetime %s %s" % (
+                  len(hbRows), hb.get("table", {}).get("total"), hb.get("lifetime"),
+                  hb.get("error", "")))
         g = res.get("groups", {})
         check(sorted(e["name"] for e in g.get("elements", [])) == ["Cl", "H", "Na", "O"],
               "groups: the elements of the run %s" % g.get("elements"))
@@ -370,8 +378,9 @@ def main():
                       "PATH": wrappers + os.pathsep + s.env()["PATH"]})
         png = os.path.join(s.state, "png")
         os.makedirs(png, exist_ok=True)
-        dumps = dict((k, os.path.join(s.state, "panel-%s.txt" % k)) for k in ("rdf", "energy", "rmsf", "plain"))
+        dumps = dict((k, os.path.join(s.state, "panel-%s.txt" % k)) for k in ("rdf", "energy", "rmsf", "plain", "hbond", "corr"))
         rmsfCsv = os.path.join(s.state, "rmsf.csv")
+        hbCsv = os.path.join(s.state, "hbond.csv")
         text, shots = bo.runScript(
             s, display, benv, wrappers, ["-context", nacl],
             ["wait 2000", "background 1 1 1", "gmxa wait", "gmxa state",
@@ -384,6 +393,10 @@ def main():
              "gmxa run", "gmxa set colour on", "gmxa dump %s" % dumps["rmsf"],
              "gmxa csv %s" % rmsfCsv, "gmxa state", "shot rmsf",
              "gmxa set colour off", "gmxa dump %s" % dumps["plain"],
+             "gmxa analysis hbond", "gmxa set ref residue:SOL", "gmxa set sel",
+             "gmxa set distance 0.33", "gmxa run", "gmxa dump %s" % dumps["hbond"],
+             "gmxa csv %s" % hbCsv, "gmxa state", "shot hbond",
+             "gmxa set plot correlation", "gmxa dump %s" % dumps["corr"],
              "quit"], png, "gmxa",
             {"ECCE_PANEL_MODE": "classic", "ECCE_OPEN_PANEL": "MD Analysis",
              "ECCE_OPEN_PANEL_SIZE": "760x860"})
@@ -440,7 +453,23 @@ def main():
               % (len(col), at["total"]))
         check(os.path.exists(dumps["plain"]) and not colours(dumps["plain"]),
               "unticking takes the RMSF colours off")
-        check(len(shots) == 3, "panel screenshots: %s" % sorted(shots))
+        ph, pc = panelCurves(dumps["hbond"]), panelCurves(dumps["corr"])
+        check("hydrogen bonds" in ph and hb.get("series")
+              and same(ph["hydrogen bonds"][1], hb["series"][0]["values"], 1e-8)
+              and "C(t)" in pc and same(pc["C(t)"][1],
+                                        hb["correlation"]["series"][0]["values"], 1e-8),
+              "the panel draws the number of hydrogen bonds and C(t) ecce-gmxanalysis prints")
+        shown = [l[7:].split("|") for l in open(dumps["hbond"]).read().splitlines()
+                 if l.startswith("#table ")] if os.path.exists(dumps["hbond"]) else []
+        check(hbRows and [r[:3] for r in shown] == [r[:3] for r in hbRows]
+              and all(abs(float(p[3]) - q[3]) <= 0.051 for p, q in zip(shown, hbRows)),
+              "the panel's donor-acceptor table: %s" % shown[:1])
+        lines = open(hbCsv).read().splitlines() if os.path.exists(hbCsv) else []
+        lines = [l for l in lines if not l.startswith("#")]
+        check(lines and lines[0].startswith("time (ps),hydrogen bonds,lag time (ps),C(t),donor,")
+              and lines[1].split(",")[4:7] == hbRows[0][:3],
+              "the exported hydrogen bonds: %s" % lines[:2])
+        check(len(shots) == 4, "panel screenshots: %s" % sorted(shots))
         if args.png:
             os.makedirs(args.png, exist_ok=True)
             for k, p in shots.items():

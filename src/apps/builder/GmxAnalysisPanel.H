@@ -15,6 +15,7 @@ class wxChoice;
 class wxComboBox;
 class wxFlexGridSizer;
 class wxGauge;
+class wxListCtrl;
 class wxStaticText;
 class wxTextCtrl;
 class wxTimer;
@@ -49,7 +50,8 @@ class GmxAnalysisPanel : public VizPropertyPanel
       bool setAnalysis(const std::string& key);
       std::string analysis() const;
       /** ref, sel, group, fit, rmax, bin, axis, slices, dens, terms, plot,
-          per (atom|residue), colour (on|off), begin, end: "ok" or why not. */
+          per (atom|residue), colour (on|off), distance, angle, begin, end:
+          "ok" or why not. */
       std::string setField(const std::string& name, const std::string& value);
       /** Starts the command; false (status says why) if it cannot. */
       bool run();
@@ -57,6 +59,8 @@ class GmxAnalysisPanel : public VizPropertyPanel
       bool exportCsv(const wxString& path);
       /** The curves drawn: one line per curve, "name|x y;x y;...". */
       std::string plotDump() const;
+      /** The donor-acceptor table shown, its cells "|"-separated, or empty. */
+      std::string tableDump() const;
       wxString status() const;
       wxString resultsText() const;
       /** The --json the last run printed. */
@@ -90,6 +94,7 @@ class GmxAnalysisPanel : public VizPropertyPanel
       void fillPickers(const MiniJson& groups);
       void showFields();
       void redraw();
+      void fillTable();
       /** Ticks or unticks the colouring; false (status says why) if it cannot. */
       bool colourAtoms(bool on);
       void paintAtoms(bool on);
@@ -104,12 +109,13 @@ class GmxAnalysisPanel : public VizPropertyPanel
       wxChoice *p_analysis;
       wxFlexGridSizer *p_fields;
       wxComboBox *p_ref, *p_sel, *p_group;
-      wxTextCtrl *p_rmax, *p_bin, *p_slices, *p_begin, *p_end;
+      wxTextCtrl *p_rmax, *p_bin, *p_slices, *p_begin, *p_end, *p_distance, *p_angle;
       wxChoice *p_axis, *p_dens, *p_show, *p_per;
       wxCheckBox *p_colour;
       wxCheckListBox *p_terms;
       wxButton *p_run, *p_export;
       XYPlotCanvas *p_plot;
+      wxListCtrl *p_table;                 // hydrogen-bond pairs
       wxTextCtrl *p_results;
       wxStaticText *p_status, *p_showLabel;
       wxGauge *p_gauge;
