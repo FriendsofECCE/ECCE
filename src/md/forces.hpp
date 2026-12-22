@@ -1,6 +1,7 @@
 // Potential energy, forces and virial as a sum of terms.  A new interaction
 // (bonds, angles) is one more ForceTerm; nothing else has to know of it.
 #pragma once
+#include <array>
 #include <memory>
 #include <vector>
 #include "neighbor.hpp"
@@ -81,5 +82,23 @@ class ThreadForces {
 };
 
 int max_threads();
+int this_thread();                 // 0 outside a parallel region
+
+// Energies and virials of the threads, summed in thread order as the forces
+// are: OpenMP's reduction adds them in any order, which changes the last bits.
+class ThreadSums {
+ public:
+  ThreadSums() : part_(max_threads()) {}
+  void put(double energy, double coulomb, double wx, double wy, double wz) {
+    part_[this_thread()] = {energy, coulomb, wx, wy, wz};
+  }
+  double total(int k) const {
+    double t = 0;
+    for (auto& p : part_) t += p[k];
+    return t;
+  }
+ private:
+  std::vector<std::array<double, 5>> part_;
+};
 
 }  // namespace md

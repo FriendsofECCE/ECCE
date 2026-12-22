@@ -152,24 +152,24 @@ def canonical_kinetic(rows, sharp):
 
 
 def eos(stored):
-    """Pressure of the fluid as a function of density, a parabola through the LAMMPS points
-    (least squares about 20 atoms/nm^3)."""
-    pts = [(p["density"] - 20, p["pressure"][0]) for p in stored["points"]]
-    s = [sum(x ** k for x, _ in pts) for k in range(5)]
-    t = [sum(y * x ** k for x, y in pts) for k in range(3)]
-    m = [[s[i + j] for j in range(3)] + [t[i]] for i in range(3)]
-    for i in range(3):
-        m[i] = [a / m[i][i] for a in m[i]]
-        for j in range(3):
-            if j != i:
-                m[j] = [a - m[j][i] * b for a, b in zip(m[j], m[i])]
-    return lambda rho: m[0][3] + m[1][3] * (rho - 20) + m[2][3] * (rho - 20) ** 2
+    """Pressure as a function of density: the polynomial through the LAMMPS points."""
+    pts = [(p["density"], p["pressure"][0]) for p in stored["points"]]
+
+    def pressure(rho):
+        total = 0.0
+        for i, (x, y) in enumerate(pts):
+            for j, (z, _) in enumerate(pts):
+                if j != i:
+                    y *= (rho - z) / (x - z)
+            total += y
+        return total
+    return pressure
 
 
 def npt_expected(pressure, p0):
     """Mean density and variance of V over its mean, from p(V) ~ exp((integral P dV - P0 V)/kT)."""
     n, kt = 4 * FLUID_N ** 3, BOLTZMANN * FLUID_T * BAR
-    v = [n / 24 + i * (n / 16 - n / 24) / 20000 for i in range(20001)]
+    v = [n / 23 + i * (n / 17 - n / 23) / 20000 for i in range(20001)]
     w, logs = 0.0, []
     for a, b in zip(v, v[1:]):
         logs.append(w)
@@ -227,7 +227,7 @@ def npt(exe, work):
 def conserved(exe, work):
     """The conserved quantity of both ensembles gets better with a shorter time step."""
     fluid(exe, work, 20, 0, "write_restart start.rst\n")
-    for name, extra, limit in (("nvt", "ensemble nvt\n", 0.2), ("npt", NPT % 500, 0.4)):
+    for name, extra in (("nvt", "ensemble nvt\n"), ("npt", NPT % 500)):
         rms = []
         for dt in (0.008, 0.004, 0.002):
             out = run(exe, "runtype md\ntimestep %g\nsteps %d\ntemperature %g\ncutoff %g\nread_restart start.rst\n%s"
@@ -237,10 +237,9 @@ def conserved(exe, work):
             print("     %s, dt %g ps: rms of the conserved quantity %.5f kJ/mol (total energy %.1f), drift in 40 ps %.4f"
                   % (name, dt, c, total, drift))
             rms.append(c)
-        # Verlet's part goes as dt^2 and does not grow; the barostat's adds up at
-        # random, as dt, so there a factor of 4 is the least to expect.
-        check(name + ": rms conserved / rms total energy, 2 fs", rms[2] / total, 1e-2)
-        check(name + ": rms at 2 fs / rms at 8 fs", rms[2] / rms[0], limit)
+        # Verlet's error goes as dt^2: a factor of 16.
+        check(name + ": rms conserved / rms total energy, 2 fs", rms[2] / total, 1e-3)
+        check(name + ": rms at 2 fs / rms at 8 fs", rms[2] / rms[0], 0.2)
 
 
 def salt(n=4):
@@ -268,8 +267,9 @@ def threads(exe, work):
         f1, f4 = forces(one), forces(four)
         big = max(abs(x) for a in f1 for x in a)
         check(name + ": forces after 200 steps", max(abs(x - y) for a, b in zip(f1, f4) for x, y in zip(a, b)) / big, 1e-7)
-        check(name + ": 4 threads twice give the same text",
-              float(four.split("neighbour list")[0] != run(exe, text, work, 4).split("neighbour list")[0]), 0)
+        # An order of summation left to chance shows only now and then.
+        same = [run(exe, text, work, 4).split("neighbour list")[0] == four.split("neighbour list")[0] for _ in range(10)]
+        check(name + ": 4 threads, runs of 10 that differ", same.count(False), 0)
 
 
 def restart(exe, work):

@@ -107,7 +107,11 @@ int main(int argc, char** argv) {
         run->step(s, ff);
       }
       in.exchanged = run->exchanged();
-      if (dynamics) avg.write(os, s, in);
+      if (dynamics) {
+        avg.write(os, s, in);
+        if (kind == md::Ensemble::NPT)
+          os << "  barostat steps accepted " << 100 * static_cast<md::EnsembleVerlet&>(*run).barostat_acceptance() << " %\n";
+      }
     }
 
     md::write_final(os, in, s, ff.last());

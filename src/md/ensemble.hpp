@@ -34,20 +34,22 @@ class StepRandom {
 // Velocity Verlet, then stochastic velocity rescaling (Bussi, Donadio and
 // Parrinello, J. Chem. Phys. 126, 014101 (2007)), then for NPT every
 // barostat_every steps isotropic stochastic cell rescaling (Bernetti and
-// Bussi, J. Chem. Phys. 153, 114107 (2020)).
+// Bussi, J. Chem. Phys. 153, 114107 (2020)), with a Metropolis test that makes
+// its finite step exact.
 class EnsembleVerlet : public VelocityVerlet {
  public:
   // step: number of the step the system is at; exchanged: as saved.
   EnsembleVerlet(double dt, const EnsembleOptions& o, uint64_t seed, long step, double exchanged);
   void step(System& s, ForceField& ff) override;
   double exchanged() const override { return exchanged_; }
+  double barostat_acceptance() const { return tried_ ? static_cast<double>(accepted_) / static_cast<double>(tried_) : 1.0; }
 
  private:
   void thermostat(System& s);
   void barostat(System& s, ForceField& ff);
   EnsembleOptions o_;
   uint64_t seed_;
-  long step_;
+  long step_, tried_ = 0, accepted_ = 0, refused_ = 0;
   double exchanged_, kt_;
 };
 

@@ -100,10 +100,11 @@ void EwaldReciprocal::add(const System& s, const NeighborList&, ForceResult& out
   }
 
   const double inv4a2 = 1.0 / (4 * alpha_ * alpha_);
-  double energy = 0, wx = 0, wy = 0, wz = 0;
+  ThreadSums sums;
   tf_.prepare(s.size());
-#pragma omp parallel reduction(+ : energy, wx, wy, wz)
+#pragma omp parallel
   {
+    double energy = 0, wx = 0, wy = 0, wz = 0;
     Vec3* f = tf_.mine();
     std::vector<double> cxy(n), sxy(n), ck(n), sk(n), gx(n, 0.0), gy(n, 0.0), gz(n, 0.0);
 #pragma omp for schedule(static, 1)
@@ -149,21 +150,23 @@ void EwaldReciprocal::add(const System& s, const NeighborList&, ForceResult& out
       }
     }
     for (long i = 0; i < n; ++i) f[idx[i]] += Vec3{gx[i], gy[i], gz[i]};
+    sums.put(0, energy, wx, wy, wz);
     tf_.sum_into(out.f);
   }
-  energy -= kCoulomb * alpha_ / std::sqrt(kPi) * q2;
+  const double self = -kCoulomb * alpha_ / std::sqrt(kPi) * q2;
   // A charged cell: the background's energy goes as 1/V.
   const double back = -kCoulomb * kPi * qsum * qsum / (2 * alpha_ * alpha_ * s.volume());
-  out.e.coulomb += energy + back;
-  out.virial += Vec3{wx + back, wy + back, wz + back};
+  out.e.coulomb += sums.total(1) + self + back;
+  out.virial += Vec3{sums.total(2) + back, sums.total(3) + back, sums.total(4) + back};
 }
 
 void DirectCoulomb::add(const System& s, const NeighborList&, ForceResult& out) {
   const long n = static_cast<long>(s.size());
-  double energy = 0, wx = 0, wy = 0, wz = 0;
+  ThreadSums sums;
   tf_.prepare(s.size());
-#pragma omp parallel reduction(+ : energy, wx, wy, wz)
+#pragma omp parallel
   {
+    double energy = 0, wx = 0, wy = 0, wz = 0;
     Vec3* f = tf_.mine();
 #pragma omp for schedule(static, 8)
     for (long i = 0; i < n; ++i) {
@@ -182,10 +185,11 @@ void DirectCoulomb::add(const System& s, const NeighborList&, ForceResult& out) 
       }
       f[i] += fi;
     }
+    sums.put(0, energy, wx, wy, wz);
     tf_.sum_into(out.f);
   }
-  out.e.coulomb += energy;
-  out.virial += Vec3{wx, wy, wz};
+  out.e.coulomb += sums.total(1);
+  out.virial += Vec3{sums.total(2), sums.total(3), sums.total(4)};
 }
 
 }  // namespace md

@@ -80,19 +80,34 @@ void EnsembleVerlet::barostat(System& s, ForceField& ff) {
     throw Error("step " + std::to_string(step_) + ": the barostat wants to change the volume by more than 10% at once ("
                 "pressure " + std::to_string(pressure(s, ff.last())) +
                 " bar): minimise or run nvt first, or use a longer barostat_tau");
+  const System old = s;
   const double scale = std::cbrt(l1 * l1 / v0);
   s.box = scale * s.box;
   for (auto& x : s.x) x = scale * x;
   for (auto& v : s.v) v = (1 / scale) * v;
   ff.compute(s);
   const double f1 = force(l1);
-  // What detailed balance leaves over from this step (kT times the logarithm
-  // of forward over backward probability, plus the change of the potential of
-  // lambda) stays in the conserved quantity as its error; all else was
-  // exchanged with the bath and the piston.
+  // kT times the logarithm of forward over backward probability, plus the
+  // change of the potential of lambda: zero for an infinitely short step.
+  // Without the Metropolis test volumes fluctuate visibly too much already at
+  // ten steps between barostat steps.
   const double left = ff.last().e.total() + s.kinetic() - e0 + p0 * (s.volume() - v0) - kt_ * std::log(l1 / l0) +
                       0.5 * dl * (f0 + f1) + 0.25 * mobility * (f1 * f1 - f0 * f0);
-  exchanged_ += ff.last().e.total() + s.kinetic() - e0 - left;
+  ++tried_;
+  if (left <= 0 || rng.uniform() < std::exp(-left / kt_)) {
+    exchanged_ += ff.last().e.total() + s.kinetic() - e0;
+    ++accepted_;
+    refused_ = 0;
+    return;
+  }
+  if (++refused_ >= 100)
+    throw Error("step " + std::to_string(step_) + ": 100 barostat steps in a row were refused: the volume is far from "
+                "equilibrium or the step too long; run nvt first, or use a longer barostat_tau or a smaller barostat_every");
+  s.box = old.box;
+  s.x = old.x;
+  s.v = old.v;
+  s.image = old.image;
+  ff.compute(s);
 }
 
 }  // namespace md

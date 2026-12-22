@@ -108,8 +108,13 @@ lets a system far from the target relax without oscillation.
 
 **Barostat**: stochastic cell rescaling (Bernetti, Bussi 2020), the same idea for
 the volume: the relaxation of Berendsen's barostat plus the noise that gives the
-right distribution of volumes. The three edges scale together. Berendsen's own is
-not offered: it suppresses the fluctuations, and this one equilibrates as fast.
+right distribution of volumes. The three edges scale together. Each barostat step
+is accepted or refused by a Metropolis test with its forward and backward
+probability, an addition here: without the test the volume
+of the argon below fluctuated too much, its variance by 9% with 10 steps (40 fs)
+between barostat steps and by 45% with 40; with it by 1.6 and 0.9 +- 1.1%. The
+output gives the share accepted. A run stops after 100 refusals in a row.
+Berendsen's own is not offered: it suppresses the fluctuations, and this one equilibrates as fast.
 `compressibility` sets the pace, together with `barostat_tau`, not the result;
 the real relaxation time is `barostat_tau` times the true over the given value.
 Every barostat step costs a new neighbour list and one more force calculation.
@@ -119,10 +124,9 @@ one step: minimise or run NVT first.
 
 **Conserved quantity**: the total energy minus what the thermostat and the
 barostat put in. It is printed as `conserved` and would be constant with an
-infinitely short time step. In NVT it fluctuates as the total energy does in
-NVE. In NPT the finite barostat step adds a small random walk; that error is
-computed exactly, from the probabilities of the step and its reverse, not
-estimated. Use `lj_cutoff shift`: with `cut` and `tail` the energy jumps when a
+infinitely short time step. Thermostat and barostat steps are exact, so what is
+left is the error of velocity Verlet: a fluctuation as that of the total energy
+in NVE, which goes as the square of the time step. Use `lj_cutoff shift`: with `cut` and `tail` the energy jumps when a
 pair crosses the cutoff, which shows here too.
 
 **Pressure**: the momentum of the whole system is zero, and its kinetic part
@@ -173,7 +177,46 @@ velocities) and use the molecular pressure.
 | | a charge in its background, Coulomb energy for three cutoffs, cell list against all pairs, momentum, reversibility | |
 | `md_reference`, `md_lammps` | energy, pressure and forces of 500 argon atoms and 512 ions against LAMMPS: stored numbers, and `lmp` itself where installed (else skipped) | argon: energy 1e-14, forces 1e-10; ions: 3e-10 and 6e-7 |
 | `md_nve` | 864 argon atoms, 20 ps at 8, 4 and 2 fs | fluctuation of the total energy 0.030, 0.0077, 0.0020 kJ/mol (kinetic energy 966): the square of the time step |
+| `md_unit` | an ideal gas under thermostat and barostat: mean and variance of kinetic energy and volume against their exact distributions, <(P-P0)V> = -kT | within 2 standard errors |
+| `md_nvt` | 500 argon atoms, 120 K, 200 ps: mean and variance of the kinetic energy; energy and pressure against stored LAMMPS runs | next table |
+| `md_npt` | the same fluid, 636 bar, 250 ps, started 4% too thin: pressure, density, compressibility | next table |
+| `md_conserved` | rms of the conserved quantity over 40 ps at 8, 4 and 2 fs | NVT 0.038, 0.012, 0.004; NPT 0.042, 0.012, 0.006 kJ/mol (total energy: 30 to 40) |
 | `md_threads`, `md_restart` | 1 against 4 threads; a run in two halves | rounding |
+| | the same number of threads ten times; NPT continued from a checkpoint | the same bits |
 | `md_minimize`, `md_input` | Ar3 to -3 epsilon, both minimisers to the same NaCl lattice; mistakes in the input are named | |
+
+The averages are judged by their standard errors, from 25 blocks each: a
+deviation above 4 of them fails, and so does an error too large for a useful test.
+
+### Long validation of the ensembles
+
+`tests/md/validate_ensembles.py`, 15 minutes on 4 cores. 500 argon atoms at
+120 K, Lennard-Jones shifted at 0.85 nm, 4 fs. The reference is LAMMPS
+(4 Feb 2025) with a Nose-Hoover chain, 4 ns at each density, stored in
+`tests/md/ensemble_reference.json`. The exact mean kinetic energy is
+746.81 kJ/mol; the variance is given over its canonical value.
+
+NVT, 2 ns each:
+
+| atoms/nm^3 | kinetic, kJ/mol | variance | potential, kJ/mol | LAMMPS | pressure, bar | LAMMPS |
+|---|---|---|---|---|---|---|
+| 18 | 746.79(30) | 1.009(11) | -2093.7(2) | -2093.9(2) | 257.4(11) | 256.0(7) |
+| 19 | 746.58(26) | 0.995(9) | -2203.0(2) | -2203.2(2) | 417.1(9) | 416.3(9) |
+| 20 | 746.98(27) | 1.009(11) | -2307.0(3) | -2307.4(2) | 639.4(12) | 636.3(9) |
+| 21 | 746.47(27) | 0.994(8) | -2401.8(3) | -2402.1(2) | 940.2(15) | 938.3(8) |
+| 22 | 747.07(32) | 0.996(10) | -2485.5(4) | -2485.0(3) | 1334.1(21) | 1336.0(12) |
+
+NPT, 4 ns each. Expected values from the LAMMPS pressures: the polynomial P(V)
+through the five points gives p(V) ~ exp((integral P dV - P0 V)/kT), and that the
+mean density and the variance of the volume.
+
+| P0, bar | mean pressure | density, 1/nm^3 | expected | compressibility from <dV^2>, 1e-4/bar | expected | kinetic variance |
+|---|---|---|---|---|---|---|
+| 416 | 413.6(9) | 18.982(7) | 18.988(6) | 2.78(6) | 2.84(9) | 1.002(6) |
+| 938 | 937.3(10) | 20.989(4) | 20.993(3) | 1.36(2) | 1.37(4) | 1.000(8) |
+
+The largest deviation is the mean pressure at 416 bar, 2.7 standard errors, in a
+run whose mean kinetic energy also came out 2.7 low (one seed); eight further
+runs of 3 ns at 938 bar average to +0.9(4) bar.
 
 Speed: `python3 tests/md/run_tests.py build-md/ecce-md speed`.

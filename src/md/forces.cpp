@@ -18,7 +18,7 @@ int max_threads() {
 #endif
 }
 
-static int this_thread() {
+int this_thread() {
 #ifdef _OPENMP
   return omp_get_thread_num();
 #else
@@ -112,10 +112,11 @@ class PairTerm : public ForceTerm {
     const long n = static_cast<long>(s.size());
     const MinimumImage mi(s);
     const double rc2 = rc_ > 0 ? rc_ * rc_ : 1e300;
-    double elj = 0, eq = 0, wx = 0, wy = 0, wz = 0;
+    ThreadSums sums;
     tf_.prepare(s.size());
-#pragma omp parallel reduction(+ : elj, eq, wx, wy, wz)
+#pragma omp parallel
     {
+      double elj = 0, eq = 0, wx = 0, wy = 0, wz = 0;
       Vec3* f = tf_.mine();
       std::vector<Near> near;
 #pragma omp for schedule(static)
@@ -160,11 +161,12 @@ class PairTerm : public ForceTerm {
         }
         f[i] += fi;
       }
+      sums.put(elj, eq, wx, wy, wz);
       tf_.sum_into(out.f);
     }
-    out.e.lj += elj;
-    out.e.coulomb += eq;
-    out.virial += Vec3{wx, wy, wz};
+    out.e.lj += sums.total(0);
+    out.e.coulomb += sums.total(1);
+    out.virial += Vec3{sums.total(2), sums.total(3), sums.total(4)};
   }
 
   size_t nt_;

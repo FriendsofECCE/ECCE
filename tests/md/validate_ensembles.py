@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Long check of the ensembles of ecce-md; not a ctest (an hour on 4 cores).
+"""Long check of the ensembles of ecce-md; not a ctest (15 minutes on 4 cores).
 
 usage: validate_ensembles.py ECCE-MD lammps   reference runs with lmp (Nose-Hoover chain, 4 ns at each
                                               density), writes ensemble_reference.json
