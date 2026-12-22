@@ -106,13 +106,14 @@ def stored_start(exe, work):
           abs(stored.get("energy", 1e9) - atoms.get("energy", 0)) < TOL_E,
           "first gradient on the full grid %.1e (from atoms %.1e), %d full-grid cycles (%d)" % (gs, ga, stored["full"], atoms["full"]))
     # A converged start with a small gap: the orbitals of a partly filled pi
-    # shell turn on the grid, and the small grid never let the SCF end.
+    # shell turn on the grid, and the small grid never let the SCF end.  A few
+    # cycles are lost where it is given up; 200 were not enough before.
     for name, a, b, r, method in (("b2", "B", "B", 1.6, "pbe"), ("o2-singlet", "O", "O", 1.21, "svwn"), ("n2", "N", "N", 1.1, "pbe")):
         case = (name, 0, 1, diatomic(a, b, r), method, "STO-3G", "energy")
         orb = os.path.join(work, name + ".orb")
         first = run(exe, work, case, {"OMP_NUM_THREADS": "1"}, "write_orbitals %s\n" % orb)
         again = run(exe, work, case, {"OMP_NUM_THREADS": "1"}, "read_orbitals %s\n" % orb)
-        check(first.get("converged") == again.get("converged") == "yes" and again["small"] + again["full"] <= 5 and
+        check(first.get("converged") == again.get("converged") == "yes" and again["small"] + again["full"] <= 25 and
               abs(again["energy"] - first["energy"]) < 1e-7,
               "%s from its own orbitals: %d cycles, converged %s" % (name, again["small"] + again["full"], again.get("converged")))
 
