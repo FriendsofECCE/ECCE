@@ -22,5 +22,6 @@ To move them into General Chemistry once ECCE-MD is offered:
 
 **Displacement of a gas**: `mdanalysis` follows atoms through the box by the nearest
 image from frame to frame. With frames 20 ps apart in an 8 nm box, D of neon came out ten
-times too small, without a warning. Keep the rms move per axis between frames below
-a quarter of half the box edge.
+times too small, without a warning. Since #1485 ecce-md writes the crossings into
+eccemd.gro and mdanalysis warns for files without them:
+[md-speed-and-msd-come-from-the-mdanalysis-program.md](md-speed-and-msd-come-from-the-mdanalysis-program.md).

@@ -155,7 +155,8 @@ compounds such as SiC, GaN and CdTe.
 To find the lattice constant, choose **Geometry** with **Relax the cell**. Compare
 it with the paper before you use a potential for anything else: LAMMPS gives
 these files as examples and does not guarantee them. `Al_zhou.eam.alloy`, for
-instance, gives 4.08 A for aluminium; the measured value is 4.05 A.
+instance, gives 4.08 A for aluminium (computed here); the measured value is 4.05 A
+(Wyckoff, *Crystal Structures*, 1963).
 
 `*_u3.eam` is a set for Ag, Au, Cu, Ni, Pd, Pt and their alloys. `library.meam`
 describes one element at a time.

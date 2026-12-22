@@ -26,21 +26,23 @@ SITES = {'fcc': FCC, 'bcc': [(0, 0, 0), (.5, .5, .5)],
          'dia': FCC + [(x + .25, y + .25, z + .25) for x, y, z in FCC]}
 
 # (theory, file, elements, lattice, a / A, cohesive energy / eV per atom, where
-# the two numbers are given). "file": the potential file itself says so. The
-# other energies are the papers' as commonly quoted, not looked up in them.
+# the two numbers are given). "file": the potential file itself says so.
+# "NIST": computed or stated on the potential's page in the NIST Interatomic
+# Potentials Repository, www.ctcms.nist.gov/potentials; the paper's own table was
+# not seen. Si.tersoff is Si(B) of PRB 37, 6991, not Si(C) of PRB 38, 9902 (5.432 A).
 # Al_zhou.eam.alloy is not here: it gives 4.082 A, its own header says 4.041.
 # The cell starts 1 % too large.
 VALUES = [
-    ('EAM', 'Cu_mishin1.eam.alloy', ['Cu'], 'fcc', 3.615, 3.54, 'a: file; energy: Mishin 2001'),
-    ('EAM', '*_u3.eam', ['Cu'], 'fcc', 3.615, 3.54, 'a: file; energy: Foiles 1986'),
+    ('EAM', 'Cu_mishin1.eam.alloy', ['Cu'], 'fcc', 3.615, 3.54, 'Mishin 2001, PRB 63, 224106, table III'),
+    ('EAM', '*_u3.eam', ['Cu'], 'fcc', 3.615, 3.54, 'a: file; both: NIST, computed, for Foiles 1986, PRB 33, 7983'),
     ('EAM', 'Al_mm.eam.fs', ['Al'], 'fcc', 4.04527, None, 'a: file'),
-    ('EAM', 'Fe_mm.eam.fs', ['Fe'], 'bcc', 2.855324, 4.122, 'a: file; energy: Mendelev 2003'),
+    ('EAM', 'Fe_mm.eam.fs', ['Fe'], 'bcc', 2.855324, 4.122, 'both: NIST, note on Fe 2 of Mendelev 2003, Phil. Mag. 83, 3977'),
     ('MEAM', 'library.meam', ['Cu'], 'fcc', 3.62, 3.54, 'file, alat and esub'),
     ('MEAM', 'library.meam', ['Al'], 'fcc', 4.05, 3.58, 'file, alat and esub'),
     ('MEAM', 'library.meam', ['Si'], 'dia', 5.431, 4.63, 'file, alat and esub'),
     ('MEAM', 'library.meam', ['Fe'], 'bcc', 2.8665, 4.29, 'file, alat and esub'),
-    ('Tersoff', 'Si.tersoff', ['Si'], 'dia', 5.432, 4.63, 'Tersoff 1988'),
-    ('Tersoff', 'SiC_Erhart-Albe.tersoff', ['Si', 'C'], 'dia', 4.359, 6.34, 'Erhart 2005'),
+    ('Tersoff', 'Si.tersoff', ['Si'], 'dia', 5.4312, 4.6304, 'NIST, computed, for Tersoff 1988, PRB 37, 6991'),
+    ('Tersoff', 'SiC_Erhart-Albe.tersoff', ['Si', 'C'], 'dia', 4.359, 6.34, 'Erhart 2005, PRB 71, 035211, table XII'),
     ('StillingerWeber', 'Si.sw', ['Si'], 'dia', 5.431, 4.3366, 'file: 2 epsilon, bond 2^(1/6) sigma'),
 ]
 
