@@ -86,5 +86,6 @@ including after a later Reconnect.
 
 In the single window, the tab of a calculation's Calculation Editor and the
 tab of its Viewer show the same icon as the Run States strip, in place of the
-coloured dot, and it changes when the state changes. The Organizer, a Builder
+coloured dot, and it changes when the state changes, also while only the
+Viewer is open. The Organizer, a Builder
 tab without a calculation and the other tools keep their dots.

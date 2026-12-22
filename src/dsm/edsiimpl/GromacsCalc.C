@@ -74,6 +74,34 @@ EcceURL startGro(TaskJob* run)
   return run ? latestGro(run, false) : EcceURL();
 }
 
+vector<EcceURL> startFile(TaskJob* t, JCode::CodeFileType type, bool ownTask,
+                          const string& resultName)
+{
+  vector<EcceURL> all = t->getDataFiles(type);
+  vector<EcceURL> inputs, results, named;
+  for (size_t i = 0; i < all.size(); i++) {
+    if (!isOutput(all[i])) {
+      inputs.push_back(all[i]);
+    } else {
+      results.push_back(all[i]);
+      if (!resultName.empty() && all[i].getFilePathTail() == resultName)
+        named.push_back(all[i]);
+    }
+  }
+  vector<EcceURL> pool = ownTask ? inputs
+                       : !named.empty() ? named
+                       : !inputs.empty() ? inputs : results;
+  vector<EcceURL> pick;
+  // getLatestDataFile picks by trailing digits, so only within one kind.
+  if (!pool.empty()) pick.push_back(t->getLatestDataFile(pool));
+  return pick;
+}
+
+EcceURL finalGroUrl(TaskJob* run)
+{
+  return run ? latestGro(run, true) : EcceURL();
+}
+
 string finalGro(TaskJob* run)
 {
   string text;

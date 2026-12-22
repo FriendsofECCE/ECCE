@@ -66,6 +66,7 @@
 #include "dsm/MachineConfig.H"
 #include "dsm/NWChemMDModel.H"
 #include "dsm/TaskJob.H"
+#include "dsm/GromacsCalc.H"
 #include "dsm/ICalculation.H"
 #include "dsm/Session.H"
 #include "dsm/JCode.H"
@@ -346,33 +347,6 @@ static string stagedTopologyName(const CalcInfo *c)
   return c->isGromacs ? string("topol.top") : c->mdSystemName + ".top";
 }
 
-// A GROMACS provider holds up to two files of one type: what the user
-// attached (an input) and what its run ended with (an output named
-// resultName).  The next task starts from the result when there is one;
-// a task's own previous result is never its start.  The trailing-digit
-// pick of getDataFile would choose between them by file name.
-static vector<EcceURL> gromacsStartFile(TaskJob *t, JCode::CodeFileType type,
-                                        bool ownTask, const string& resultName)
-{
-  vector<EcceURL> all = t->getDataFiles(type);
-  vector<EcceURL> inputs, results, named;
-  for (size_t i = 0; i < all.size(); i++) {
-    if (all[i].toString().find("/Outputs/") == string::npos)
-      inputs.push_back(all[i]);
-    else {
-      results.push_back(all[i]);
-      if (!resultName.empty() && all[i].getFilePathTail() == resultName)
-        named.push_back(all[i]);
-    }
-  }
-  vector<EcceURL> pool = ownTask ? inputs
-                       : !named.empty() ? named
-                       : !inputs.empty() ? inputs : results;
-  vector<EcceURL> pick;
-  if (!pool.empty()) pick.push_back(t->getLatestDataFile(pool));
-  return pick;
-}
-
 // Copies a stored file to the run directory.  GROMACS files go across
 // whole, since the line copy always ends the file with a newline.  Lines have
 // no length limit: a fixed-buffer getline stops at the first long line and
@@ -432,9 +406,9 @@ Launch::Launch(TaskJob* task,
   // study: its start structure and topology are the ones attached to it.
   if (session == 0 &&
       task->getContentType() == ResourceDescriptor::CT_MDRUN) {
-    p_restartFile = gromacsStartFile(task, JCode::RESTART_OUTPUT, true, "");
+    p_restartFile = GromacsCalc::startFile(task, JCode::RESTART_OUTPUT, true, "");
     if (!p_restartFile.empty()) p_restartProvider = task;
-    p_topologyFile = gromacsStartFile(task, JCode::TOPOLOGY_OUTPUT, true, "");
+    p_topologyFile = GromacsCalc::startFile(task, JCode::TOPOLOGY_OUTPUT, true, "");
     if (!p_topologyFile.empty()) p_topologyProvider = task;
   }
 
@@ -459,7 +433,7 @@ Launch::Launch(TaskJob* task,
     p_restartFile.clear();
     p_topologyFile.clear();
     if (gromacsInputs &&
-        !gromacsStartFile(task, JCode::RESTART_OUTPUT, true, "").empty()) {
+        !GromacsCalc::startFile(task, JCode::RESTART_OUTPUT, true, "").empty()) {
       p_restartProvider = task;
       finishedSearch = true;
     }
@@ -488,7 +462,7 @@ Launch::Launch(TaskJob* task,
     searchTask = dynamic_cast<TaskJob*>(EDSIFactory::getResource(task->getURL()));
     finishedSearch = false;
     if (gromacsInputs &&
-        !gromacsStartFile(task, JCode::TOPOLOGY_OUTPUT, true, "").empty()) {
+        !GromacsCalc::startFile(task, JCode::TOPOLOGY_OUTPUT, true, "").empty()) {
       p_topologyProvider = task;
       finishedSearch = true;
     }
@@ -538,7 +512,7 @@ Launch::Launch(TaskJob* task,
         string result;
         if (md != 0) result = k == 0 ? md->getRestartName() : md->getTopologyName();
         (k == 0 ? p_restartFile : p_topologyFile) =
-          gromacsStartFile(prov, ft, prov == task, result);
+          GromacsCalc::startFile(prov, ft, prov == task, result);
       }
     }
 
@@ -811,7 +785,7 @@ string Launch::waitsFor(TaskJob *task)
     return "";
   // a structure attached to the task itself does not depend on the provider
   if (task->getApplicationType() == ResourceDescriptor::AT_GROMACS &&
-      !gromacsStartFile(task, JCode::RESTART_OUTPUT, true, "").empty())
+      !GromacsCalc::startFile(task, JCode::RESTART_OUTPUT, true, "").empty())
     return "";
   TaskJob *prov =
     dynamic_cast<TaskJob*>(task->getInputProvider(task->getSession()));

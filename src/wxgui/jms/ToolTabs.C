@@ -251,7 +251,8 @@ int tabKeyStep(const wxKeyEvent& ev)
 // An Editor or Viewer tab with a calculation shows that calculation's run
 // state (shape and colour of the Organizer's state column) instead of the
 // role dot, so a launched or finished calculation does not read as "green".
-void refreshState(Tab& t)
+// True when what the tab draws has changed.
+bool refreshState(Tab& t)
 {
   const bool before = t.hasState;
   const ResourceDescriptor::RUNSTATE old = t.state;
@@ -273,6 +274,7 @@ void refreshState(Tab& t)
   if (t.hasState && (!before || old != t.state || !t.stateIcon.IsOk()))
     t.stateIcon =
         WxState::alphaBitmap(t.state, wxWindow::FromDIP(12, s_book));
+  return t.hasState != before || (t.hasState && old != t.state);
 }
 
 wxColour dotFor(const wxString& title)
@@ -1402,6 +1404,7 @@ void ToolTabs::setTitle(wxTopLevelWindow *tool, const wxString& title)
   if (t->pinned) { s_hostBaseTitle = title; updateHostTitle(); return; }
   // A Viewer can still have the Builder title when its tab is created.
   t->dot = dotFor(title);
+  if (refreshState(*t)) s_book->Refresh();   // by title: Editor, Viewer
   int idx = s_book->GetPageIndex(t->page);
   if (idx != wxNOT_FOUND) s_book->SetPageText(idx, tabCaption(title));
   updateHostTitle();
@@ -1413,8 +1416,9 @@ void ToolTabs::setTitle(wxTopLevelWindow *tool, const wxString& title)
 void ToolTabs::refreshStates()
 {
   if (!s_book) return;
-  for (Tab& t : tabs()) refreshState(t);
-  s_book->Refresh();
+  bool changed = false;
+  for (Tab& t : tabs()) changed = refreshState(t) || changed;
+  if (changed) s_book->Refresh();
 }
 
 
@@ -1962,8 +1966,9 @@ bool ToolTabs::testCommand(const wxString& cmd, const wxString& arg,
   }
   if (cmd == "tabs") {
     outcome = describe();
-    if (arg == "dots" && s_book) {
-      refreshStates();
+    if ((arg == "dots" || arg == "drawn") && s_book) {
+      // "drawn": as last painted, without looking the states up again.
+      if (arg == "dots") refreshStates();
       outcome += " dots=";
       for (size_t i = 0; i < s_book->GetPageCount(); i++) {
         Tab *t = findPage(s_book->GetPage(i));

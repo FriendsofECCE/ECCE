@@ -91,6 +91,8 @@ class GromacsInputsPanel : public ewxPanel
       bool           p_editable;
       ewxStaticText *p_topology;
       ewxStaticText *p_structure;
+      ewxStaticText *p_finalLabel;
+      ewxStaticText *p_final;
       ewxListBox    *p_includes;
       ewxStaticText *p_status;
       ewxButton     *p_attachTop;
