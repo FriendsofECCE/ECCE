@@ -1,4 +1,5 @@
 """Small structures and the generator call the LAMMPS tests share."""
+import math
 import os
 import subprocess
 import sys
@@ -6,6 +7,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 PARSERS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
+THEORY = ('Units', 'LJParameters', 'Cutoff', 'Mixing', 'TailCorrection', 'Charges', 'ClayffBend', 'MinffAngle',
+          'KspaceAccuracy')
 ARGON = 'Ar 0.238 3.405'
 FCC = ((0, 0, 0), (.5, .5, 0), (.5, 0, .5), (0, .5, .5))
 
@@ -17,6 +20,30 @@ def fcc(symbols, a, n):
     return atoms, [[a * n, 0, 0], [0, a * n, 0], [0, 0, a * n]]
 
 
+def readPdb(path):
+    """(atoms, cell) of one of the shipped mineral cells."""
+    atoms, cell = [], None
+    for line in Path(path).read_text().splitlines():
+        if line.startswith('CRYST1'):
+            a, b, c = [float(line[6 + 9 * i:15 + 9 * i]) for i in range(3)]
+            al, be, ga = [math.radians(float(line[33 + 7 * i:40 + 7 * i])) for i in range(3)]
+            x, y = c * math.cos(be), c * (math.cos(al) - math.cos(be) * math.cos(ga)) / math.sin(ga)
+            cell = [[a, 0, 0], [b * math.cos(ga), b * math.sin(ga), 0], [x, y, math.sqrt(c * c - x * x - y * y)]]
+        elif line.startswith('ATOM'):
+            atoms.append((line[76:78].strip().capitalize(), [float(line[30 + 8 * i:38 + 8 * i]) for i in range(3)]))
+    return atoms, cell
+
+
+def repeat(atoms, cell, n):
+    out = []
+    for i in range(n[0]):
+        for j in range(n[1]):
+            for k in range(n[2]):
+                shift = [i * cell[0][x] + j * cell[1][x] + k * cell[2][x] for x in range(3)]
+                out += [(s, [r[x] + shift[x] for x in range(3)]) for s, r in atoms]
+    return out, [[x * m for x in v] for v, m in zip(cell, n)]
+
+
 def frag(atoms, cell=None):
     text = 'title:\ttest\ntype:\tmolecule\n'
     if cell:
@@ -26,9 +53,11 @@ def frag(atoms, cell=None):
 
 
 def param(runtype, **settings):
+    if 'LJParameters' in settings:
+        settings.setdefault('Charges', 'none')
     text = 'title: test\nCategory: FF\nTheory: %s\nRunType: %s\nCharge: 0\n' % (settings.pop('theory', 'LJ'), runtype)
     for key, value in settings.items():
-        group = 'Theory' if key in ('Units', 'LJParameters', 'Cutoff', 'Mixing', 'TailCorrection') else 'Runtype'
+        group = 'Theory' if key in THEORY else 'Runtype'
         text += 'ES.%s.LAMMPS.%s: %s\n' % (group, key, value)
     return text
 

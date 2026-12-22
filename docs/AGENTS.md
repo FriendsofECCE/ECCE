@@ -2154,18 +2154,24 @@ temporary one), `ECCE_PACK_NO_NETWORK=1` (any download is exit 2). Log:
 
 **LAMMPS (`packs/LAMMPS`, #1171) exists only as a pack**: neither build
 installs its files, and a build without `ECCE_CODE_PACKS` cannot use it. So
-far: Theory `FF/LJ` with run types Molecular Dynamics (NVE, NVT, NPT) and
+far: Theory `FF/LJ` (Lennard-Jones and charges per element, no bonds),
+`FF/ClayFF` and `FF/MINFF` (types, charges, bonds and angles assigned from a
+mineral structure with a cell; water only with ClayFF) with run types Molecular Dynamics (NVE, NVT, NPT) and
 Geometry (minimisation, optionally with the cell). Settings are always in
 kcal/mol, Angstrom, fs, K and bar; `ES.Theory.LAMMPS.Units` (`real`, `metal`)
 only chooses the unit style of the deck, and its header names the units.
 `ES.Theory.LAMMPS.LJParameters` is `element epsilon sigma; ...`; an element
-without an entry is an error, never a default. The deck `lammps.lmpin` holds
+without an entry is an error, never a default. `ES.Theory.LAMMPS.Charges` is
+`Na 1; Cl -1`, or `none` for neutral atoms; saying nothing, or leaving an
+element out, is an error. An atom type, bond or angle the
+force field has no parameters for is an error naming it. The deck `lammps.lmpin` holds
 the atoms after its `quit` line; to run it by hand:
 
     sed -n '/^# ecce-data begin$/,/^# ecce-data end$/p' lammps.lmpin | sed '1d;$d' > lammps.data
     lmp -in lammps.lmpin -log lammps.lmpout -screen none
 
-Tests: `lammps_input`, `lammps_runs` (needs `lmp`), `packs_lammps`, and in a
+Tests: `lammps_input`, `lammps_data` and `lammps_runs` (need `lmp`; `gmx` for the
+comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
 
 ## Commands

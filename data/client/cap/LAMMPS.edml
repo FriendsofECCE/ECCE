@@ -22,6 +22,14 @@
     <runtype>Molecular Dynamics</runtype>
     <runtype>Geometry</runtype>
   </Theory>
+  <Theory category="FF" name="ClayFF" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="MINFF" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
 
   <TheorySummary>
     <item key="ES.Theory.LAMMPS.Units" label="LAMMPS Units"></item>
@@ -31,6 +39,15 @@
   </TheorySummary>
   <TheorySummary>
     <item key="ES.Theory.LAMMPS.LJParameters" label="LJ (kcal/mol, Å)"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.Charges" label="Charges (e)"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.ClayffBend" label="Metal-O-H Bend"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.MinffAngle" label="O-M-O (kJ/mol/rad²)"></item>
   </TheorySummary>
   <RuntypeSummary>
     <item key="ES.Runtype.LAMMPS.Ensemble" label="Ensemble"></item>

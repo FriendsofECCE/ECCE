@@ -90,6 +90,7 @@ def setup(code, offer, context):
     if code.name == 'LAMMPS':
         # The dialog's empty default is refused: every element needs parameters.
         values['ES.Theory.LAMMPS.LJParameters'] = 'O 0.1554 3.1655; H 0 0'
+        values['ES.Theory.LAMMPS.Charges'] = 'O -0.82; H 0.41'
     return files, param_name, values
 
 

@@ -3,6 +3,7 @@
 units metal
 atom_style charge
 boundary p p p
+# no charges: neutral atoms
 pair_style lj/cut 8.5
 pair_modify mix geometric tail no
 read_data lammps.data

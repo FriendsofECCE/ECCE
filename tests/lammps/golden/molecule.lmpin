@@ -3,6 +3,7 @@
 units real
 atom_style charge
 boundary m m m
+# no charges: neutral atoms
 pair_style lj/cut 10
 pair_modify mix arithmetic tail no
 read_data lammps.data

@@ -6912,7 +6912,10 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME lammps_runs
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/runs_test.py)
-    set_tests_properties(lammps_runs PROPERTIES TIMEOUT 900 PROCESSORS 2 SKIP_RETURN_CODE 77)
+    add_test(NAME lammps_data
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/data_test.py)
+    set_tests_properties(lammps_runs lammps_data PROPERTIES TIMEOUT 900 PROCESSORS 2 SKIP_RETURN_CODE 77)
   endif()
 
   # Code packs (#475), only in the flag-ON build. Label packs-pending: waits

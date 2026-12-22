@@ -27,10 +27,12 @@ def check(lines, told, finding):
     data = lines[where['begin']:where['end'] - 1]
     head = next((int(l.split()[0]) for l in data if re.match(r'\s*\d+\s+atoms\s*$', l)), -1)
     start = next((i for i, l in enumerate(data) if re.match(r'Atoms\b', l)), len(data))
-    rows = 0
+    rows, net = 0, 0.0
+    column = 3 if 'full' in ''.join(data[start:start + 1]) else 2
     for line in data[start + 1:]:
         if re.match(r'\s*\d+(\s+[-+.\deE]+){5,}\s*(#.*)?$', line):
             rows += 1
+            net += float(line.split()[column])
         elif line.strip():
             break
     if rows != head:
@@ -40,3 +42,6 @@ def check(lines, told, finding):
                 'The data lists {} atoms; the calculation has {}.'.format(rows, told))
     else:
         finding('GOOD', where['begin'] + start, 'geometry', '{} atoms.'.format(rows))
+    if 'kspace_style' in where and abs(net) > 5e-3:
+        finding('UNSURE', where['begin'] + start, 'charge',
+                'The periodic cell has a net charge of {:.3f} e; LAMMPS runs it with a neutralising background.'.format(net))

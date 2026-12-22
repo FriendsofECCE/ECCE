@@ -55,10 +55,12 @@ def main():
         if name.startswith('parsers/'):
             (folder / name.split('/', 1)[1]).unlink()
             shutil.copy2(str(sb.user / 'LAMMPS' / name), str(folder))
-    proc = subprocess.run([sys.executable, str(REPO / 'tests/lammps/input_test.py')],
-                          env=sb.env(ECCE_TEST_PARSERS_DIR=str(folder)), stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, universal_newlines=True)
-    check(proc.returncode == 0, 'the pack\'s generator and checker match the goldens', proc.stdout)
+    # PATH without the programs: the decks only, the runs have tests of their own.
+    for test in ('input_test.py', 'data_test.py'):
+        proc = subprocess.run([sys.executable, str(REPO / 'tests/lammps' / test)],
+                              env=sb.env(ECCE_TEST_PARSERS_DIR=str(folder), PATH='/nonexistent'),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        check(proc.returncode in (0, 77), 'the pack\'s files pass tests/lammps/' + test, proc.stdout)
     rc, _, out = sb.run('remove', 'LAMMPS')
     check(rc == 0 and sb.tree() == [], 'remove leaves nothing', out)
     shutil.rmtree(str(sb.root))

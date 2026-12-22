@@ -15,26 +15,69 @@ class LammpsTheoryPanel(EccePanel):
     def __init__(self, parent, helpURL):
         EccePanel.__init__(self, parent, helpURL)
 
-        ljSizer = EcceBoxSizer(self, label="Lennard-Jones", cols=1)
-        # A missing element is an error in ai.lammps, never a default.
-        self.lj = EcceTextInput(self,
-                                size=(260, -1),
-                                name="ES.Theory.LAMMPS.LJParameters",
-                                default="",
-                                label="Parameters:",
-                                tip="Element, epsilon (kcal/mol) and sigma (Angstrom), "
-                                    "separated by semicolons: Ar 0.238 3.405; Kr 0.318 3.65",
-                                export=1)
-        ljSizer.AddWidget(self.lj)
-        ljSizer.AddWidget(wx.StaticText(self,
-            label="Element, epsilon (kcal/mol), sigma (A); next element"))
-        self.mixing = EcceComboBox(self,
-                                   choices=["arithmetic", "geometric"],
-                                   name="ES.Theory.LAMMPS.Mixing",
-                                   default=0,
-                                   label="Mixing of sigma:",
-                                   export=1)
-        ljSizer.AddWidget(self.mixing)
+        if EcceGlobals.Theory == "LJ":
+            ljSizer = EcceBoxSizer(self, label="Lennard-Jones and Charges", cols=1)
+            # A missing element is an error in ai.lammps, never a default.
+            self.lj = EcceTextInput(self,
+                                    size=(260, -1),
+                                    name="ES.Theory.LAMMPS.LJParameters",
+                                    default="",
+                                    label="Parameters:",
+                                    tip="Element, epsilon (kcal/mol) and sigma (Angstrom), "
+                                        "separated by semicolons: Ar 0.238 3.405; Kr 0.318 3.65",
+                                    export=1)
+            ljSizer.AddWidget(self.lj)
+            ljSizer.AddWidget(wx.StaticText(self,
+                label="Element, epsilon (kcal/mol), sigma (A); next element"))
+            self.mixing = EcceComboBox(self,
+                                       choices=["arithmetic", "geometric"],
+                                       name="ES.Theory.LAMMPS.Mixing",
+                                       default=0,
+                                       label="Mixing of sigma:",
+                                       export=1)
+            ljSizer.AddWidget(self.mixing)
+            self.charges = EcceTextInput(self,
+                                         size=(260, -1),
+                                         name="ES.Theory.LAMMPS.Charges",
+                                         default="",
+                                         label="Charges (e), or none:",
+                                         tip="Element and charge, separated by semicolons: Na 1; Cl -1. "
+                                             "Type none if the atoms are neutral.",
+                                         export=1)
+            ljSizer.AddWidget(self.charges)
+            ljSizer.AddWidget(wx.StaticText(self,
+                label="No bonds: every pair of atoms interacts through these terms."))
+            self.panelSizer.Add(ljSizer)
+
+        if EcceGlobals.Theory == "ClayFF":
+            claySizer = EcceBoxSizer(self, label="ClayFF", cols=1)
+            self.bend = EcceComboBox(self,
+                                     choices=["none", "Pouvreau 2017 (Al, Mg)",
+                                              "Cygan 2004 (all metals)"],
+                                     name="ES.Theory.LAMMPS.ClayffBend",
+                                     default=0,
+                                     label="Metal-O-H bend:",
+                                     export=1)
+            claySizer.AddWidget(self.bend)
+            claySizer.AddWidget(wx.StaticText(self,
+                label="Atom types and charges are assigned from the structure. "
+                      "Water is flexible SPC."))
+            self.panelSizer.Add(claySizer)
+
+        if EcceGlobals.Theory == "MINFF":
+            minSizer = EcceBoxSizer(self, label="MINFF", cols=1)
+            self.angle = EcceComboBox(self,
+                                      choices=["0", "250", "500", "1500"],
+                                      name="ES.Theory.LAMMPS.MinffAngle",
+                                      default=2,
+                                      label="O-M-O angle constant (kJ/mol/rad^2):",
+                                      export=1)
+            minSizer.AddWidget(self.angle)
+            minSizer.AddWidget(wx.StaticText(self,
+                label="Atom types and charges are assigned from the structure. No water yet."))
+            self.panelSizer.Add(minSizer)
+
+        cutSizer = EcceBoxSizer(self, label="Range", cols=1)
         self.cutoff = EcceFloatInput(self,
                                      unit="A",
                                      name="ES.Theory.LAMMPS.Cutoff",
@@ -43,14 +86,21 @@ class LammpsTheoryPanel(EccePanel):
                                      softRange="[6..20]",
                                      label="Cutoff:",
                                      export=1)
-        ljSizer.AddWidget(self.cutoff)
+        cutSizer.AddWidget(self.cutoff)
         self.tail = EcceCheckBox(self,
-                                 label=" Long-range correction to energy and pressure (periodic cell)",
+                                 label=" Lennard-Jones correction beyond the cutoff (periodic cell)",
                                  name="ES.Theory.LAMMPS.TailCorrection",
                                  default=True,
                                  export=1)
-        ljSizer.AddWidget(self.tail)
-        self.panelSizer.Add(ljSizer)
+        cutSizer.AddWidget(self.tail)
+        self.kspace = EcceExpInput(self,
+                                   name="ES.Theory.LAMMPS.KspaceAccuracy",
+                                   default=1e-05,
+                                   hardRange="(0..)",
+                                   label="Accuracy of long-range electrostatics (periodic cell):",
+                                   export=1)
+        cutSizer.AddWidget(self.kspace)
+        self.panelSizer.Add(cutSizer)
 
         unitSizer = EcceBoxSizer(self, label="LAMMPS Input", cols=1)
         self.units = EcceComboBox(self,
