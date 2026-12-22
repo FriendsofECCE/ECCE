@@ -757,11 +757,12 @@ unsigned SftpEDSI::scriptCount() { return gScripts; }
 
 namespace { std::atomic<int> gFilling(0); }
 
-bool SftpEDSI::fillListing(const EcceURL& url, string& raw, string& error, unsigned& gen)
+bool SftpEDSI::fillListing(const EcceURL& url, string& raw, string& error, unsigned& gen,
+                           bool calcs)
 {
   string user, host, path;
   if (!parseURL(url.toString(false), user, host, path)) { error = "Not a usable sftp URL"; return false; }
-  const string script = mirrorScript(trimSlash(path), 1, true);
+  const string script = mirrorScript(trimSlash(path), 1, calcs);
   gen = gGen;
   gFilling++;
   // tInteractive is per thread and 0 here: a login that exists is used, a

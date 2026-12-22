@@ -624,12 +624,24 @@ protected:
   void syncServerRoots();
   bool connectServer(const string& ref);
   bool connectSsh(const string& address);
-  int probeSsh(const string& user, const string& host, const string& folder,
-               bool create, string& message);
-  bool applySshProbe(const string& address, const string& name,
-                     const string& user, int probe, const string& message);
+  // What a connect's worker brings back: the probe's answer and, when the
+  // folder is there, its listing for the root's metadata (#1303).
+  struct SshProbe {
+    string address, message, raw;
+    int probe = 0;
+    bool loggedIn = false;   // else the host's other folders are not tried
+    unsigned gen = 0;
+  };
+  struct SshStartConnect;
+  static void probeAndList(const string& user, const string& host,
+                           const string& folder, bool create, SshProbe& out);
+  void probeSsh(const string& user, const string& host, const string& folder,
+                bool create, SshProbe& got);
+  bool applySshProbe(const SshProbe& got, const string& name, const string& user);
+  void removeServer(const string& ref);
   void connectSshInBackground(const vector<string>& addresses);
-  std::set<string> p_sshConnecting;   // start-up connects still on the worker
+  std::set<string> p_sshConnecting;   // connects still on a worker
+  std::set<string> p_sshListedAgain;  // the one retry of a stale root listing
   void relayoutAfterStart();
 
   // An SSH folder is listed on a worker thread (#1220); the window stays

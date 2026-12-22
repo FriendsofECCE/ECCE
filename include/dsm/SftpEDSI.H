@@ -99,7 +99,10 @@ class SftpEDSI : public EDSI
     // Batch and seedListing puts that text into its cache, so the ordinary
     // reads that follow are answered from memory.  gen is the server
     // generation when the script started; seedListing ignores a stale one.
-    static bool fillListing(const EcceURL& url, string& raw, string& error, unsigned& gen);
+    // Without calcs only the folder itself is listed, not its calculations'
+    // files: enough for the folder's own metadata (#1303).
+    static bool fillListing(const EcceURL& url, string& raw, string& error, unsigned& gen,
+                            bool calcs = true);
     static void seedListing(const EcceURL& url, const string& raw, unsigned gen);
     static unsigned generation();
     // Fill scripts running now; the GUI thread must not wait on a login meanwhile.

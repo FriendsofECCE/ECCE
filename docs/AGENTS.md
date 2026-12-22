@@ -701,6 +701,10 @@ window is up (#1272): `server roots` lists them as `NAME (SSH)
 cancelled login is not asked again for the host's next folder.  Connect from
 the Servers menu or the root's menu waits behind a cancellable "Connecting
 to HOST..." dialog while the window keeps answering.
+The worker also lists the folder, so the root appears without another round
+trip on the window's thread; the root says `(connecting...)` meanwhile (#1303,
+`tests/apps/ssh_connect_async_test.py`). `server connectlater NAME` connects as
+the root's menu does, after the command has returned.
 Selecting an `sftp://` node lists it on a worker thread too (#1220): the
 node reads `NAME (loading...)`, an expand is refused until the result is
 applied, and after about 1 s a panel with a pulsing gauge and Cancel appears
