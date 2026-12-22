@@ -224,6 +224,24 @@ void WxFeedback::setContextLabel(const string& label)
 }
 
 
+void WxFeedback::fillHeight()
+{
+   wxWindow *text = FindWindow(ID_TEXTCTRL_FEEDBACK_MSG);
+   text->SetMaxSize(wxDefaultSize);
+   wxSizer *row = text->GetContainingSizer();
+   if (wxSizerItem *it = GetSizer()->GetItem(row))
+      it->SetProportion(1);
+   Layout();
+}
+
+
+int WxFeedback::unusedHeight() const
+{
+   wxWindow *text = FindWindow(ID_TEXTCTRL_FEEDBACK_MSG);
+   return GetClientSize().y - (text->GetPosition().y + text->GetSize().y);
+}
+
+
 /**
  * Set the edit status.
  * This results in the appropriate icon being displayed except for

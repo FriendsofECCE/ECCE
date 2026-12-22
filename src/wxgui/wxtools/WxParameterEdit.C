@@ -104,7 +104,7 @@ void WxParameterEdit::createControls()
     wxBoxSizer* szrMain = new wxBoxSizer(wxHORIZONTAL);
     wxBoxSizer* szrRight = new wxBoxSizer(wxVERTICAL);
 
-    p_valueSpinCtrl = new ewxSpinCtrl( this, ID_SPINCTRL_WXPARAMETEREDIT_VALUE, _("0"), wxDefaultPosition, wxSize(75, -1), wxSP_ARROW_KEYS, 0, 100, 0 );
+    p_valueSpinCtrl = new ewxSpinCtrl( this, ID_SPINCTRL_WXPARAMETEREDIT_VALUE, _("0"), wxDefaultPosition, FromDIP(wxSize(75, -1)), wxSP_ARROW_KEYS, 0, 100, 0 );
     szrMain->Add(p_valueSpinCtrl, 0, wxALIGN_CENTER_VERTICAL|wxRIGHT, 5);
 
     p_unitsStaticText = new ewxSmallLabel( this, ID_STATIC_WXPARAMETEREDIT_UNITSLABEL, _(""), wxDefaultPosition, wxDefaultSize, 0 );
@@ -228,7 +228,8 @@ void WxParameterEdit::setRange(int vmin, int vmax)
     numChars = max(numChars, 3);
 
     p_valueSpinCtrl->GetTextExtent("0", &w, &h);
-    p_valueSpinCtrl->SetMinSize(wxSize(numChars * w + 25, -1));
+    // The arrows and borders grow with the display scaling, as the text does.
+    p_valueSpinCtrl->SetMinSize(wxSize(numChars * w + FromDIP(25), -1));
 
     this->Layout();
     this->Fit();

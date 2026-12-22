@@ -25,12 +25,13 @@ sys.path.insert(0, HERE)
 import gui_test as g   # noqa: E402  (Env, check, write, read ...)
 
 
-def run_launcher(display, build, env, script, timeout=120):
+def run_launcher(display, build, env, script, timeout=120, extra=None):
     g.write(os.path.join(env.root, "lscript"), script)
     e = env.env(display)
     e.pop("ECCE_MACHREG_SCRIPT", None)
     e["ECCE_REALUSER"] = "eccetest"
     e["ECCE_LAUNCHER_SCRIPT"] =os.path.join(env.root, "lscript")
+    e.update(extra or {})
     return subprocess.run([os.path.join(build, "launcher")], env=e,
                           cwd=env.root, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, timeout=timeout)
@@ -453,6 +454,20 @@ expect wsprocs 1
     clean(p, "local cores: default %d, range 1..%d, label, warning" % (phys, logical))
 
 
+def scaling_check(disp, build, tmp):
+    """At 200 % scaling the message area still fills its five lines; it was
+    held to one line with blank space under it (#1143)."""
+    for scale in ("1", "2"):
+        e = g.Env(tmp + "-scale" + scale, "launcher")
+        p = run_launcher(disp, build, e, """
+wait 1000
+layout
+expect logunused 0
+quit
+""", extra={"GDK_SCALE": scale})
+        clean(p, "GDK_SCALE=%s: the message area uses its height" % scale)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", required=True)
@@ -537,6 +552,7 @@ quit
         profile_check(disp, build, tmp, pngs)
         mpi_check(disp, build, tmp)
         cores_check(disp, build, tmp)
+        scaling_check(disp, build, tmp)
         launchwarn_check(disp, build, tmp)
     finally:
         disp.__exit__(None, None, None)
