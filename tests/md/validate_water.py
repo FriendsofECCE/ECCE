@@ -20,6 +20,8 @@ REFERENCE = os.path.join(t.HERE, "water_reference.json")
 # SPC/E at 300 K with the whole dispersion, coexisting with its vapour.  From
 # there to 1 bar adds 0.05 kg/m^3.
 LITERATURE = (0.9968, 0.0002)
+# Paschek, arXiv:cond-mat/0312252, Table II: 500 SPC/E at 300 K and 1 bar, 2 fs.
+ENERGY = (-46.576, 0.001)
 THREADS = int(os.environ.get("OMP_NUM_THREADS", 4))
 N, EDGE, T, CUT = 500, 2.465, 300.0, 0.9
 
@@ -32,8 +34,13 @@ def gromacs(work, ns, dt=0.002):
             sys.exit("FAIL gmx %s\n%s" % (args[0], p.stdout[-2000:]))
     with open(os.path.join(work, "topol.top"), "w") as f:
         f.write('#include "oplsaa.ff/forcefield.itp"\n#include "oplsaa.ff/spce.itp"\n[ system ]\nwater\n[ molecules ]\n')
-    gmx("solvate", "-cs", "spc216.gro", "-box", str(EDGE), str(EDGE), str(EDGE), "-maxsol", str(N), "-p", "topol.top",
+    gmx("solvate", "-cs", "spc216.gro", "-box", "2.55", "2.55", "2.55", "-maxsol", str(N), "-p", "topol.top",
         "-o", "c.gro")
+    # solvate places fewer than asked for, without an error, when the box is small.
+    with open(os.path.join(work, "c.gro")) as f:
+        placed = int(f.read().splitlines()[1]) // 3
+    if placed != N:
+        sys.exit("FAIL gmx solvate placed %d of %d molecules" % (placed, N))
     common = ("cutoff-scheme=Verlet\nnstlist=10\nverlet-buffer-tolerance=0.001\nrcoulomb=%g\nrvdw=%g\ncoulombtype=PME\n"
               "fourierspacing=0.1\nvdw-modifier=None\nDispCorr=EnerPres\n" % (CUT, CUT))
     with open(os.path.join(work, "em.mdp"), "w") as f:
@@ -74,11 +81,13 @@ def density(exe, work, ns, dt):
     p = t.block([r[8] for r in rows])
     print("     mean pressure %.1f +- %.1f bar" % p)
     t.check("  deviation from 1 bar in standard errors", abs(p[0] - 1) / p[1], 4)
+    e = t.block([r[3] / N for r in rows])
+    print("     potential energy %.3f +- %.3f kJ/mol per molecule, literature %.3f +- %.3f" % (e + ENERGY))
     if os.path.exists(REFERENCE):
         with open(REFERENCE) as f:
             ref = json.load(f)
         t.agree("density against GROMACS", d, ref["density"], 0.002)
-        t.agree("potential energy, kJ/mol per molecule", t.block([r[3] / N for r in rows]), ref["potential"], 0.002)
+        t.agree("potential energy, kJ/mol per molecule", e, ref["potential"], 0.002)
 
 
 def main():
@@ -97,8 +106,8 @@ def main():
         else:
             start(exe, work)
             for dt in (0.0005, 0.001, 0.002):
-                c, i = t.split_temperature(exe, work, "w.rst", 20, round(5 / dt), "timestep %g\n" % dt, THREADS)
-                print("%g fs, 100 ps: centres %.2f +- %.2f K, rotation %.2f +- %.2f K" % ((1000 * dt,) + c + i), flush=True)
+                c, i = t.split_temperature(exe, work, "w.rst", 40, round(10 / dt), "timestep %g\n" % dt, THREADS)
+                print("%g fs, 400 ps: centres %.2f +- %.2f K, rotation %.2f +- %.2f K" % ((1000 * dt,) + c + i), flush=True)
     print("%d failure(s)" % t.failures)
     sys.exit(t.failures != 0)
 

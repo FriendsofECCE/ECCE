@@ -306,11 +306,27 @@ density and energy with it and with the literature, 0.9968(2) g/cm^3 (Sega and
 Dellago, arXiv:1612.03296, Table 1: 300 K, dispersion without a cutoff); `steps`
 measures the temperatures of translation and rotation at 0.5, 1 and 2 fs.
 
-**Not finished.** The long runs have not been made and no reference is stored. A
-short trial, 0.1 ns at 2 fs, gave 0.9976(16) g/cm^3 and a mean pressure of 7(30) bar.
-A GROMACS run of 0.5 ns gave 0.9989(8) g/cm^3, but a potential energy of
--45.21(1) kJ/mol per molecule where ecce-md has -46.61(3). That difference is not
-explained yet. The LAMMPS comparison above, of single configurations, does not show it.
+**Not finished.** The long runs are not in yet and no reference is stored.
+
+One configuration of 500 SPC/E (300 K, box 2.465 nm, cutoff 0.9 nm with the tail)
+in both programs, kJ/mol; GROMACS 2025.2 in double precision, `ewald-rtol` 1e-7:
+
+| | ecce-md | GROMACS |
+|---|---|---|
+| Lennard-Jones with the tail | 4511.910 | 4637.329 - 125.497 = 4511.831 |
+| Coulomb: real space with exclusions, reciprocal | -28013.345 | -28431.809 + 418.462 = -28013.347 |
+| potential | -23501.435 | -23501.516 |
+
+The 0.08 is the repulsive part of the tail, which GROMACS leaves out. The pressure is
+42 bar here and 33 there (`md-vv`, 1 fs), as near as the first step of GROMACS allows:
+its kinetic energy is off by a term linear in the step. With `integrator=md` the
+stored velocities count as half a step old and the pressure is 760 bar. LAMMPS, above,
+is the sharp test of the pressure.
+
+A trial of 0.1 ns at 2 fs gave 0.9976(16) g/cm^3 and -46.61(3) kJ/mol per molecule;
+Paschek, arXiv:cond-mat/0312252, Table II, has 0.9984(1) and -46.576(1) (500 SPC/E,
+300 K, 0.9 nm, PME, 2 fs, no polarisation term). A GROMACS trial of 0.5 ns gave
+0.9989(8) and -46.70(1).
 
 ### Speed
 
@@ -322,5 +338,7 @@ explained yet. The LAMMPS comparison above, of single configurations, does not s
 | 500 | 156 | 438 |
 | 2000 | 13 | 45 |
 
-With 2 fs, 500 waters make 100 ps in two minutes. The Ewald sum takes nearly all of
-it.
+With 2 fs, 500 waters make 100 ps in two minutes. For 2000 waters the reciprocal sum
+takes about 70% of the time at 0.9 nm. More in real space helps little, because the
+neighbour list grows with the cube: 46, 56, 53 and 52 steps/s at a cutoff of 0.9, 1.1,
+1.3 and 1.5 nm. A factor of two needs a mesh (PME).
