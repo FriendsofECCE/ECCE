@@ -1,0 +1,9 @@
+LAMMPS: LAMMPS (22 Jul 2025 - Update 6)
+Wall time: 5792 s
+First sample, 0 ps: 40 H2, 20 O2
+Last sample, 100 ps: 33 H2O, 5 H2, 2 O2, 1 H3O2, 1 HO
+First H2O in the sample at 2 ps
+All molecules seen: H, H2, H2O, H2O2, H2O4, H3, H3O, H3O2, H3O3, H3O4, H4O2, H4O3, H5O3, HO, HO2, O, O2
+Potential energy, mean of the last tenth less that of the first: -1853 kcal/mol for the box
+Potential energy, mean of the last tenth less that before the first H2O (0 to 1 ps): -2121 kcal/mol for the box; H2O in the last tenth: 33.2; for each -63.9 kcal/mol, -267 kJ/mol
+Kept here: energies of every 1000th step, 101 of 101 frames, all samples of the molecules
