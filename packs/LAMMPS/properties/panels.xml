@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Panels of the LAMMPS pack, as data/client/config/PropertyPanelDescriptor.xml. -->
+<PropertyPanelDescriptor>
+  <PropertyPanel>
+    <name>Molecules Against Time</name>
+    <group>Kinetics</group>
+    <class>TablePlotPropertyPanel</class>
+    <consumer>false</consumer>
+    <allowMax>true</allowMax>
+    <xAxis>Time (ps)</xAxis>
+    <yAxis>Number of molecules</yAxis>
+    <property name="SPECIESTAB"/>
+  </PropertyPanel>
+</PropertyPanelDescriptor>

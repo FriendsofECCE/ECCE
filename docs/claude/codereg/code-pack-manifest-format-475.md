@@ -3,8 +3,8 @@ type: map
 title: "Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)"
 area: codereg
 section: "Code packs"
-paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/MOPAC/pack.txt", "packs/LAMMPS/pack.txt", "scripts/parsers/verifyinput", "tests/packs/install_built_packs.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md"]
-issues: [475, 1171]
+paths: ["scripts/ecce-pack", "packs/G09/pack.txt", "packs/MOPAC/pack.txt", "packs/LAMMPS/pack.txt", "scripts/parsers/verifyinput", "tests/packs/install_built_packs.py", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/packs/make_fixture.py", "tests/packs/ecce_pack_cli_test.py", "docs/plan-post-9.7.md", "src/apps/builder/TablePlotPropertyPanel.C", "src/apps/builder/PropertyPanelFactory.C", "src/dsm/edsiimpl/PropFactory.C"]
+issues: [475, 1171, 1177]
 ---
 Preview format: free to change until it is announced (#475, 2026-10-23).
 Everything is behind CMake `ECCE_CODE_PACKS` (default OFF).
@@ -20,7 +20,25 @@ mirror the built-in tree, so one lookup can try a pack and then the install:
 | `pixmaps/` | `data/client/pixmaps/` |
 | `verify/` | `data/client/config/verify/` |
 | `help/` | `doc/help/` (HTML; `help <page>.md...` in `pack.txt` names pages of `packs/<name>/help/`, rendered with `help/render.py`; the Help window lists them after its own, #1176) |
+| `properties/` | none: `properties` and `panels.xml`, below |
 | `config/<name>.xml` | none: a `<ResourceDescriptor>` fragment holding the code's `<ResourceType>` blocks |
+
+**A new result and its plot, without C++ (#1177).** `pack.txt` says
+`properties properties panels.xml`; the files are in `packs/<name>/properties/`.
+- `properties`: lines as in `data/client/config/properties` (tab separated:
+  class, name, key, units, storage). `PropFactory::initialize` adds them after
+  the install's; a key the install has is skipped. Not class `Process`:
+  Calculation Summary prints every one of those as a single number.
+- `panels.xml`: `<PropertyPanel>` elements as in `PropertyPanelDescriptor.xml`,
+  read by `PropertyPanelFactory`. For a `PropTable`, class `TablePlotPropertyPanel`
+  plots a curve per column against the row labels; `<xAxis>` and `<yAxis>` are
+  the titles, with the unit. Row labels that are not numbers give the row number.
+- The code's `.desc` names the key and the script that prints the table.
+
+`build_pack.py` refuses a malformed line, a key or panel name ECCE has, and a
+panel of an unknown key; ECCE itself only skips what is faulty. Do not put
+`panels.xml` in `config/`: every `.xml` there is read as resource types.
+Without the pack the key is unknown and the table is not shown.
 
 **`manifest.json`** at the zip root:
 `{"format":1, "name":"G09", "version":"1.0.0", "min_ecce":"9.7.0",

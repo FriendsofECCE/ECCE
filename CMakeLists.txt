@@ -3213,6 +3213,12 @@ target_include_directories(playback_loop_test PRIVATE
   ${CMAKE_SOURCE_DIR}/src/apps/builder)
 add_test(NAME playback-loop COMMAND playback_loop_test)
 
+# tests/plots -- the curves of a plotted table (#1177), without wx.
+add_executable(table_plot_series_test tests/plots/table_plot_series_test.C)
+target_include_directories(table_plot_series_test PRIVATE
+  ${CMAKE_SOURCE_DIR}/src/apps/builder)
+add_test(NAME table-plot-series COMMAND table_plot_series_test)
+
 # tests/progress -- the job progress snapshot and the Progress box's lines
 # (#284), without wx; the monitor's [PROGRESS] handling over a real output.
 add_executable(progress_test tests/progress/progress_test.C)

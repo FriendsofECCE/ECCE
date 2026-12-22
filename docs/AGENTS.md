@@ -2272,7 +2272,9 @@ put into the deck. The time step is `ES.Runtype.LAMMPS.ReactiveTimeStep` (fs,
 0.25), not `TimeStep`; the units are always `real`. The job looks for LAMMPS's own
 files in `LAMMPS_POTENTIALS` and the usual folders of the compute host. Dynamics
 writes `lammps.species`; property `SPECIESTAB` is molecules against time (rows ps,
-columns formulas) and has no panel yet. `lmp` needs the REAXFF package, which
+columns formulas), plotted in the panel `Molecules Against Time`. A code pack brings
+such a key and panel as data (`properties/` in the pack, no C++; see
+`docs/claude/codereg/code-pack-manifest-format-475.md`). `lmp` needs the REAXFF package, which
 Debian's lacks. Test: `lammps_reaxff`.
 
 The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the

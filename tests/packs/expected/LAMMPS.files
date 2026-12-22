@@ -27,3 +27,5 @@ parsers/lammps_reaxff.py
 parsers/lammps_topology.py
 parsers/lammps_units.py
 pixmaps/calclammps.xpm
+properties/panels.xml
+properties/properties

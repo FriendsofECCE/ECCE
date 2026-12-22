@@ -52,6 +52,13 @@ def main():
         refused = str(exc)
     check('licence' in refused, 'an entry without its licence is refused', refused)
 
+    table = [w for line in (REPO / 'scripts/parsers/lammps.desc').read_text().splitlines()
+             for w in re.findall(r'\[(\w+)\]', line)]
+    check('SPECIESTAB' in table and build_pack._property_keys(REPO / 'packs/LAMMPS/properties/properties') ==
+          {'SPECIESTAB'}, 'the pack brings the key of its table')
+    check(b'>TablePlotPropertyPanel<' in build_pack.properties(spec)['properties/panels.xml'],
+          'and a panel that plots it')
+
     links = set(re.findall(r'href="([\w-]+)\.html', page))
     lost = [n for n in links if not (REPO / 'help/src' / (n + '.md')).exists()]
     check(links and not lost, 'the help page links to pages ECCE has', lost)

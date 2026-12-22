@@ -92,7 +92,8 @@ have it; the job then ends with a message that says so. `lmp -h` lists the
 packages of a program.
 
 Dynamics also writes the molecules present, every so many steps as the
-trajectory frames, to `lammps.species` in the run directory. In the Viewer the
+trajectory frames, to `lammps.species` in the run directory. The property panel
+**Molecules Against Time** plots them: a curve for each kind of molecule. In the Viewer the
 bonds stay as they were drawn, although the molecules change.
 
 ## A bead-spring polymer melt

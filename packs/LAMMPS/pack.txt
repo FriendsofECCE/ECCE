@@ -14,3 +14,4 @@ potentials lammps_potentials.json
 parsers ai.lammps lammps.* lammps_*.py lammps_potentials.json
 pixmaps calclammps.xpm
 help lammps.md
+properties properties panels.xml
