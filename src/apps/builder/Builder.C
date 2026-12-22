@@ -5310,7 +5310,7 @@ void Builder::OnCloseClick( wxCommandEvent& event )
                         "Save Builder Changes?", buttonFlags);
     ret = dlg.ShowModal();
     if (ret == wxID_YES) {
-      doSave();
+      if (!doSave()) return;      // the message says why; nothing is lost
     } else if (ret == wxID_CANCEL) {
       return;
     }
@@ -5379,17 +5379,32 @@ void Builder::setUnsavedState(bool flag)
 
 /**
  * Prepare the system and save to calculation.
+ * Returns false if the structure was not saved.
  */
-void Builder::doSave()
+bool Builder::doSave()
 {
+  //  Saving a structure sets the state to Created, which would turn a run
+  //  calculation with its results into an unrun one.  The menu is disabled
+  //  then, but not every caller goes through it.
+  //  The stored state is read again: the job may have been submitted from
+  //  another program whose message has not come.
+  if (dynamic_cast<TaskJob*>(p_calculation))
+    EDSIFactory::changePoolResource(p_calculation->getURL());
+  if (p_calculation && isReadOnly()) {
+    updateSave();
+    fprintf(stderr, "BUILDER: save refused, the calculation is read-only\n");
+    showMessage("This calculation is read-only: its structure was not saved.  "
+                "Use File > Save As to keep a changed structure.", true);
+    return false;
+  }
   //  Writing back would drop the file's other records (#1259).
   if (p_calculation && !p_calculation->canSaveInPlace()) {
     if (getenv("ECCE_BUILDER_SCRIPT")) {   // test hook: no modal dialog
       fprintf(stderr, "BUILDER: save goes to Save As\n");
-      return;
+      return true;
     }
     doSaveAs();
-    return;
+    return true;
   }
   wxBusyCursor busy;
 
@@ -5443,10 +5458,11 @@ void Builder::doSave()
       updateResource();
       doSaveThumb();
       notifySubject();
-    } else {
-      showMessage("Unable to save changes.", true);
+      return true;
     }
+    showMessage("Unable to save changes.", true);
   }
+  return false;
 }
 
 
@@ -5569,9 +5585,9 @@ void Builder::constraintsEdited()
 }
 
 
-void Builder::saveFromConstraints()
+bool Builder::saveFromConstraints()
 {
-  doSave();
+  return doSave();
 }
 
 
@@ -9432,7 +9448,8 @@ void Builder::quit(const bool& allowCancel)
       setContext(iter->first); // to show GUI to user
       ret = dlg.ShowModal();
       if (ret == wxID_YES) {
-        if (dynamic_cast<DefaultCalculation*>(p_calculation)) {
+        //  Submitted after the edit: only a copy can keep the change.
+        if (dynamic_cast<DefaultCalculation*>(p_calculation) || isReadOnly()) {
           doSaveAs();
         } else {
           doSave();

@@ -204,6 +204,11 @@ goes to Save As instead of overwriting it; under `ECCE_BUILDER_SCRIPT` that
 logs `BUILDER: save goes to Save As` and opens no dialog
 (`tests/apps/builder_pdb_open_test.py`).
 
+The `save` command calls the Builder's save directly, past the disabled menu.
+On a submitted or finished calculation it is refused and logs
+`BUILDER: save refused, the calculation is read-only`: state, structure and
+results stay as they are (#1138). `savemenu` follows the menu's enabled state.
+
 ## Scripted total charge and multiplicity
 
 `ECCE_CALCED_SCRIPT` and `ECCE_BUILDER_SCRIPT` accept `charge INTEGER` and

@@ -444,8 +444,7 @@ void GeomConstraintsDialog::OnScan(wxCommandEvent&)
 
 void GeomConstraintsDialog::OnSave(wxCommandEvent&)
 {
-  p_builder->saveFromConstraints();
-  p_status->SetLabel("Saved.");
+  p_status->SetLabel(p_builder->saveFromConstraints() ? "Saved." : "Not saved.");
   updateButtons();
 }
 
