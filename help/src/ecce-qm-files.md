@@ -224,6 +224,7 @@ s_squared 0.000000000000
 dipole_au -0.000000000000 -0.000000000000 -0.815482704756
 dipole_debye -0.000000000000 -0.000000000000 -2.072750288606 2.072750288606
 wall_seconds 0.32
+threads 4
 ```
 
 | Line | Meaning |
@@ -242,6 +243,7 @@ wall_seconds 0.32
 | `s_squared` | the spin expectation value S^2 |
 | `dipole_au`, `dipole_debye` | the dipole moment vector, and in Debye its three components followed by its length |
 | `wall_seconds` | time in the SCF, in seconds |
+| `threads` | the number of processor threads the run used |
 
 The five energy parts add up to `energy_total`. All energies are in Hartree,
 as everywhere in ECCE.
