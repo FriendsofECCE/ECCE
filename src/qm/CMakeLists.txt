@@ -229,10 +229,6 @@ if(QM_PYTHON3)
   # Density fitting (#1472): energies against ORCA's RI-JK and the exact ones,
   # the fitted gradient against finite differences of the fitted energy.
   add_test(NAME qm_density_fitting COMMAND ${QM_PYTHON3} ${_qm_tests}/df_test.py $<TARGET_FILE:ecce-qm>)
-  # The SCF's short cuts (small first grid, fitting) find the state of the plain
-  # SCF: a sweep over difficult closed shells.
-  add_test(NAME qm_state_sweep COMMAND ${QM_PYTHON3} ${_qm_tests}/state_sweep.py $<TARGET_FILE:ecce-qm>)
-  set_tests_properties(qm_state_sweep PROPERTIES TIMEOUT 3600 PROCESSORS 4)
   add_test(NAME qm_df_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/df_deck_test.py $<TARGET_FILE:ecce-qm>)
   add_test(NAME qm_gradient_fitted COMMAND ${QM_PYTHON3} ${_qm_tests}/gradient_test.py $<TARGET_FILE:ecce-qm> --quick --fit)
   set_tests_properties(qm_density_fitting qm_df_deck qm_gradient_fitted PROPERTIES TIMEOUT 3600)
@@ -242,7 +238,7 @@ if(QM_PYTHON3)
   set_tests_properties(qm_grid_speed PROPERTIES TIMEOUT 1800)
   # The small first grid finds the state of the plain SCF and ends whenever it
   # does: difficult closed shells, from atoms and from stored orbitals.
-  add_test(NAME qm_state_sweep COMMAND ${QM_PYTHON3} ${_qm_tests}/state_sweep.py $<TARGET_FILE:ecce-qm>)
+  add_test(NAME qm_state_sweep COMMAND ${QM_PYTHON3} ${_qm_tests}/state_sweep.py $<TARGET_FILE:ecce-qm> --fit)
   set_tests_properties(qm_state_sweep PROPERTIES TIMEOUT 3600 PROCESSORS 4)
   # Frequencies, IR intensities and thermochemistry against ORCA
   # (tests/qm/freq_oracle.json), ROHF O2 against its energy curvature.

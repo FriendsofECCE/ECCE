@@ -202,9 +202,10 @@ of C, N, O, F and H with Hartree-Fock and B3LYP, and the barrier and reaction
 energy of butadiene + ethene, also with PBE0; total energies of eight small
 molecules of H to Cl). For comparison, def2-SVP with the set made for it: 0.21 and 0.10.
 
-Where the SCF hardly converges without fitting, it can end in another solution
-with it, as after any other small change (seen for the Zn atom with
-Hartree-Fock and STO-3G).
+Where the SCF has two solutions close together, it can end in another one with
+fitting than without, as after any other small change. Of about 350 difficult
+cases tried, four did: stretched H2 and H2O, twisted ethene (all with
+Hartree-Fock) and ZnO with STO-3G. Look at the curve of a scan for a jump.
 
 | Basis set | Largest error of a reaction or barrier, kJ/mol | Largest error of a total energy, millihartree per atom |
 |---|---|---|
