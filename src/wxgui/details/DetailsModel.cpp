@@ -412,7 +412,9 @@ void Model::pollSideFiles()
 
 void Model::checkDependency()
 {
-  if (depth_ > 8) return;
+  // As deep as there are entries to grey: each one reports its change from a
+  // nested pass, as in wx.  Only forces that fight could go on for ever.
+  if (depth_ > (int)items_.size() + 8) return;
   depth_++;
   syncPicks();
   for (size_t s = 0; s < steps_.size(); s++) {
@@ -430,7 +432,7 @@ void Model::checkDependency()
         if (on != it.enabled) { it.enabled = on; touch(st.item); }
       }
     } else if (st.type == Step::Force) {
-      if (!eval(st.when, true)) continue;
+      if (depth_ > 8 || !eval(st.when, true)) continue;
       int t = find(st.target);
       if (t < 0) continue;
       string nv = normalize(items_[t],

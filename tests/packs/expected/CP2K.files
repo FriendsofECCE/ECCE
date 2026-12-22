@@ -1,6 +1,7 @@
 cap/CP2K.edml
 codereg/cp2kruntype.dlg
 codereg/cp2kruntype.py
+codereg/cp2ktheory.dlg
 codereg/cp2ktheory.py
 config/CP2K.xml
 manifest.json
