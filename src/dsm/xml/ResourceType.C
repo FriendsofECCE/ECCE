@@ -147,6 +147,19 @@ bool ResourceType::getStateBased()
 }
 
 
+// Where the type stands in one of the lists of codes a user sees.
+ListPlace ResourceType::getListPlace(const string& list) const
+{
+  return ListPlace::find(p_listPlaces, list);
+}
+
+
+void ResourceType::setListPlaces(const vector<ListPlace>& places)
+{
+  p_listPlaces = places;
+}
+
+
 string ResourceType::getMenuItem()
 {
   return p_menuItem;
@@ -194,7 +207,7 @@ vector<ResourceType*> ResourceType::getContains()
  * study steps (DirDyVTST, Polyrate, metadynamics), which are no longer
  * offered (#331). getContains() itself stays whole, so existing studies
  * still open and their members still load. An empty MD study can only
- * start with Prepare.
+ * start with Prepare. The order is that of the types' <ListPlace>.
  */
 vector<ResourceType*> ResourceType::getOfferedContains(bool emptySession)
 {
@@ -216,6 +229,7 @@ vector<ResourceType*> ResourceType::getOfferedContains(bool emptySession)
       continue;
     offered.push_back(p_containsResources[i]);
   }
+  ListPlace::sort(offered, [](ResourceType* t) { return t->getListPlace("new"); });
   return offered;
 }
 

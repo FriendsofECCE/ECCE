@@ -29,7 +29,7 @@ class CodeChoice
       bool core;             // in the core set; the rest are experimental
     };
 
-    // Every supported code, core set first.
+    // Every supported code, in the order of its <ListPlace list="preferences">.
     static const std::vector<Info>& known();
     static std::string displayName(const std::string& code);
 

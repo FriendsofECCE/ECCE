@@ -922,8 +922,7 @@ void GlobalPrefs::saveCodes()
 void GlobalPrefs::showCodesPage(bool hiddenFirst)
 {
   updateCodesPage();
-  // Hidden codes first when asked, then the core codes in their fixed
-  // order, then the experimental ones (the order of CodeChoice::known()).
+  // Hidden codes first when asked, then the order of CodeChoice::known().
   vector<CodeRow> order;
   if (hiddenFirst)
     for (CodeRow& r : p_codeRows) if (!r.box->GetValue()) order.push_back(r);

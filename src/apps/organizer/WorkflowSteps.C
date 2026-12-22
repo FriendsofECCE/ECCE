@@ -50,7 +50,8 @@ const char *const WorkflowSteps::kGeometryLink = "geometry";
 
 const vector<WorkflowSteps::Code>& WorkflowSteps::codes()
 {
-  static const vector<Code> list = {
+  static const vector<Code> list = []() {
+  vector<Code> all = {
     {"xtb",     "xtb_es",        0x7a, 0x4f, 0xa3},
     {"CREST",   "crest_es",      0x5a, 0x3f, 0x8f},
     {"Vina",    "vina_es",       0x0f, 0x7c, 0x7c},
@@ -63,6 +64,16 @@ const vector<WorkflowSteps::Code>& WorkflowSteps::codes()
     {"NWChem",  "nwchem_es",     0x9c, 0x36, 0xb5},
     {"MOPAC",   "mopac_es",      0xa6, 0x6a, 0x00}
   };
+  // The order is that of the types' <ListPlace>, not of this table.
+  vector<ResourceType*> types =
+      ResourceDescriptor::getResourceDescriptor().getResourceTypes();
+  ListPlace::sort(all, [&types](const Code& c) {
+    for (ResourceType *t : types)
+      if (t->getName() == c.typeName) return t->getListPlace("workflow");
+    return ListPlace();
+  });
+  return all;
+  }();
   return list;
 }
 
