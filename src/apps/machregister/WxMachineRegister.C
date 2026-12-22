@@ -4490,11 +4490,6 @@ static string builtinCommand(const string& code)
         return "$nwchem $inFile > $outFile 2>&1\n" + one +
                "mpirun -np $totalprocs $nwchem $runDir/$inFile > "
                "$runDir/$outFile 2>&1 < /dev/null";
-    if (code == "CP2K")
-        return "$cp2k -i $inFile > $outFile 2>&1\n" + one +
-               "mpirun -np $totalprocs $cp2k -i $inFile > $outFile 2>&1 "
-               "< /dev/null\n# a cp2k.ssmp or cp2k.sopt runs one process "
-               "with OMP_NUM_THREADS=$totalprocs, without mpirun";
     if (code == "ORCA")
         return "$orca $inFile > $outFile 2>&1\n" + one +
                "the same, after \"%pal nprocs $totalprocs end\" is put at the "
