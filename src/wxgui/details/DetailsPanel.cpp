@@ -1,9 +1,11 @@
 #include "DetailsPanel.h"
 
+#include <wx/display.h>
 #include <wx/socket.h>
 #include <wx/spinctrl.h>
 #include <wx/statline.h>
 #include <wx/utils.h>
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 
@@ -59,11 +61,19 @@ wxFont themeFont()
 }
 
 DetailsPanel::DetailsPanel(wxWindow *frame, Model& model,
-                           std::function<void()> onClose)
-    : wxPanel(frame, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-              wxTAB_TRAVERSAL),
-      model_(model), frame_(frame), onClose_(onClose)
+                           std::function<void()> onClose,
+                           std::function<void()> onLayout)
+    : wxPanel(onClose ? frame : new wxScrolledWindow(frame), wxID_ANY,
+              wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL),
+      model_(model), frame_(frame), onClose_(onClose), onLayout_(onLayout)
 {
+  if (!onClose_) {
+    scroll_ = static_cast<wxScrolledWindow*>(GetParent());
+    scroll_->SetScrollRate(10, 10);
+    wxBoxSizer *s = new wxBoxSizer(wxVERTICAL);
+    s->Add(this, 1, wxEXPAND);
+    scroll_->SetSizer(s);
+  }
   SetFont(themeFont());
   helpURL_ = model.helpURL;
   build();
@@ -246,7 +256,7 @@ void DetailsPanel::buildFooter()
   footer_->SetSizer(fs);
   wxBoxSizer *fr = new wxBoxSizer(wxVERTICAL);
   frame_->SetSizer(fr);
-  fr->Add(this, 1, wxEXPAND);
+  fr->Add(scroll_ ? static_cast<wxWindow*>(scroll_) : this, 1, wxEXPAND);
   fr->Add(footer_, 0, wxEXPAND);
 
   msg_ = new wxTextCtrl(footer_, wxID_ANY, "", wxDefaultPosition,
@@ -363,6 +373,68 @@ void DetailsPanel::layoutChanged()
 {
   Layout();
   if (onClose_) frame_->Layout();
+  if (onLayout_) onLayout_();
+  if (scroll_ && frame_->IsShown()) growFrame();
+}
+
+wxFrame *DetailsPanel::newFrame()
+{
+  // Resizable from the start: GTK ignores a border style added later.
+  wxFrame *f = new wxFrame(0, wxID_ANY, "", wxDefaultPosition, wxDefaultSize,
+                           wxDEFAULT_FRAME_STYLE & ~wxMAXIMIZE_BOX);
+  f->SetFont(themeFont());
+  return f;
+}
+
+// The same limits as FitToScreen in scripts/codereg/templates.py.
+wxSize DetailsPanel::wantedClientSize()
+{
+  const int titleReserve = 56, minHeight = 150, minWidth = 300;
+  int n = wxDisplay::GetFromWindow(frame_);
+  wxRect area = wxDisplay(n == wxNOT_FOUND ? 0 : n).GetClientArea();
+  wxSize foot = footer_->GetSizer()->GetMinSize();
+  natural_ = GetSizer()->GetMinSize();
+  wxSize s = natural_;
+  int cap = area.height - titleReserve - foot.y;
+  if (s.y > cap) {
+    s.y = cap;
+    s.x += wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, frame_);
+  }
+  s.x = std::min(std::max(s.x, foot.x), area.width - 16);
+  s.y = std::max(s.y, minHeight);
+  scroll_->SetMinSize(wxSize(std::min(s.x, minWidth), minHeight));
+  frame_->SetMinClientSize(wxSize(std::min(s.x, minWidth), minHeight + foot.y));
+  return wxSize(s.x, s.y + foot.y);
+}
+
+void DetailsPanel::fitFrame()
+{
+  frame_->SetClientSize(wantedClientSize());
+  scroll_->FitInside();
+  frame_->Layout();
+}
+
+// Only when the content has become larger, and never smaller than the user
+// has made the window.
+void DetailsPanel::growFrame()
+{
+  wxSize before = natural_, now = GetSizer()->GetMinSize();
+  natural_ = now;
+  if (now.x > before.x || now.y > before.y) {
+    wxSize size = frame_->GetClientSize(), wanted = wantedClientSize();
+    wanted.IncTo(size);
+    if (wanted != size) {
+      frame_->SetClientSize(wanted);
+      int n = wxDisplay::GetFromWindow(frame_);
+      wxRect area = wxDisplay(n == wxNOT_FOUND ? 0 : n).GetClientArea();
+      wxRect r = frame_->GetRect();
+      wxPoint at(std::max(area.x, std::min(r.x, area.x + area.width - r.width)),
+                 std::max(area.y, std::min(r.y, area.y + area.height - r.height)));
+      if (at != r.GetPosition()) frame_->Move(at);
+    }
+  }
+  scroll_->FitInside();
+  frame_->Layout();
 }
 
 void DetailsPanel::closeRequested()

@@ -151,7 +151,11 @@ def run1(cmd, env, cwd, restoreLines, ov, flag, timeout, shot):
 
 # A Theory dialog is opened in the first run type of each theory, and in these
 # as well where the dialog itself depends on the run type.
-EXTRA_RUNTYPES = {"cresttheory.py": ("Solvation Shell",)}
+# For ged16theory Vibration, Polarizability and Magnetic have their own CC/CI
+# default; Geometry stands for the run types without one.
+EXTRA_RUNTYPES = {"cresttheory.py": ("Solvation Shell",),
+                  "ged16theory.py": ("Geometry", "Vibration", "Polarizability",
+                                     "Magnetic")}
 
 #  No .edml names the GROMACS dialogs (a GROMACS calculation is an MD study
 #  task), so what they branch on is listed here.
