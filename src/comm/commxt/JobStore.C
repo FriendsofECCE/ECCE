@@ -132,6 +132,7 @@ void calcUpdateState(ResourceDescriptor::RUNSTATE state);
 int cleanup(int exitStatus);
 static void propertiesStorePending();
 static void noteNotStored(const string& name, const string& why);
+static void forgetNotStored(const string& name);
 static string oneLine(string text);
 static void resultsFileStore();
 string unsuccessfulReason(int status);
@@ -737,6 +738,7 @@ void calcPutOutFileName(const string& fileName, const string& parseType)
 
     try {
        if (calculation->putOutputFile(newFileName, &ifs)) {
+          forgetNotStored(newFileName);
           // GDB 2/26/13  Sending out this property message can result in non-
           // XML data based being run through the XML parser resulting in a
           // crash.  This came up with parsing the meta.dat file data from
@@ -797,8 +799,19 @@ static string oneLine(string text)
 }
 
 
+// A code's output is often stored twice (its primary and its parse file are
+// the same), so only the last try counts, and a file is named once.
+static void forgetNotStored(const string& name)
+{
+  for (size_t i = gNotStored.size(); i-- > 0; )
+    if (gNotStored[i] == name || gNotStored[i].compare(0, name.size() + 2, name + " (") == 0)
+      gNotStored.erase(gNotStored.begin() + i);
+}
+
+
 static void noteNotStored(const string& name, const string& why)
 {
+  forgetNotStored(name);
   gNotStored.push_back(why.empty() ? name : name + " (" + oneLine(why) + ")");
 }
 

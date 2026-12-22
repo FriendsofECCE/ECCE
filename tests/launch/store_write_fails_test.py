@@ -172,7 +172,14 @@ def diskFull(s, work, base):
     why = reasonWith(s, url, "ecceqm.qmout")
     s.check("could not be saved" in why and "ecceqm.qmout" in why,
             "the reason names the file (%s)" % why)
-    s.check(not os.path.lexists(out), "no part of the file is left")
+    # The store writes this file twice (primary and parse output), so a link
+    # that the first try removed would let the second one succeed.
+    s.check(os.path.islink(out) and ", ecceqm.qmout (" not in why,
+            "both tries met the full disk, and the file is named once")
+    left = [f for f in os.listdir(os.path.dirname(out))
+            if f.startswith(".ecce-meta.put.")]
+    s.check(not os.path.isfile(out) and not left,
+            "no part of the file is left %s" % (left or ""))
 
 
 def main():
