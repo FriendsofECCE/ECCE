@@ -5,6 +5,8 @@
 #include <omp.h>
 #endif
 
+#include "bonded.hpp"
+#include "constraints.hpp"
 #include "ewald.hpp"
 #include "units.hpp"
 
@@ -189,6 +191,13 @@ ForceField::ForceField(const System& s, const ForceOptions& opt) : opt_(opt), li
   terms_.emplace_back(new PairTerm(s, opt_, q && s.periodic));
   if (q && s.periodic) terms_.emplace_back(new EwaldReciprocal(opt.cutoff, opt.ewald_accuracy));
   if (q && !s.periodic) terms_.emplace_back(new DirectCoulomb);
+  if (!s.molecular()) return;
+  if (q) terms_.emplace_back(new ExclusionTerm(s.periodic ? ewald_alpha(opt.cutoff, opt.ewald_accuracy) : 0.0));
+  for (auto& m : s.molecules)
+    if (m.kind >= 0 && !(s.kinds[m.kind].bonds.empty() && s.kinds[m.kind].angles.empty())) {
+      terms_.emplace_back(new BondedTerm);
+      break;
+    }
 }
 
 void ForceField::check_box(const System& s) const {
@@ -215,7 +224,23 @@ const ForceResult& ForceField::compute(System& s) {
 
 Vec3 pressure_diagonal(const System& s, const ForceResult& r) {
   if (!s.periodic) return Vec3();
-  return (kBarPerPressure / s.volume()) * (s.kinetic_diagonal() + r.virial);
+  if (!s.molecular()) return (kBarPerPressure / s.volume()) * (s.kinetic_diagonal() + r.virial);
+  Vec3 w = s.centre_kinetic_diagonal() + r.virial;
+  for (auto& m : s.molecules) {
+    if (m.count == 1) continue;
+    const Vec3 c = s.centre(m);
+    for (int i = m.first; i < m.first + m.count; ++i) {
+      const Vec3 d = s.inside(i, m.first) - c;
+      for (int a = 0; a < 3; ++a) w[a] -= d[a] * r.f[i][a];
+    }
+  }
+  return (kBarPerPressure / s.volume()) * w;
+}
+
+double atomic_pressure(const System& s, const ForceResult& r) {
+  if (!s.periodic) return 0;
+  const Vec3 w = s.kinetic_diagonal() + r.virial + constraint_virial(s, r.f);
+  return kBarPerPressure / s.volume() * (w.x + w.y + w.z) / 3;
 }
 
 double pressure(const System& s, const ForceResult& r) {

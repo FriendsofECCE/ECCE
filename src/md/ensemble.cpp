@@ -64,7 +64,8 @@ void EnsembleVerlet::thermostat(System& s) {
 
 void EnsembleVerlet::barostat(System& s, ForceField& ff) {
   // In lambda = sqrt(V) the noise does not depend on the volume and an Euler
-  // step is enough.  Positions scale with the box and velocities against it;
+  // step is enough.  The centres of the molecules scale with the box and their
+  // velocities against it, shapes and rotation stay (a lone atom is its own centre);
   // that map keeps the phase-space volume, so the weight of lambda is
   // lambda exp(-(H + P V)/kT).
   const double h = dt_ * o_.barostat_every, p0 = o_.pressure / kBarPerPressure;
@@ -80,11 +81,28 @@ void EnsembleVerlet::barostat(System& s, ForceField& ff) {
     throw Error("step " + std::to_string(step_) + ": the barostat wants to change the volume by more than 10% at once ("
                 "pressure " + std::to_string(pressure(s, ff.last())) +
                 " bar): minimise or run nvt first, or use a longer barostat_tau");
-  const System old = s;
+  const Vec3 box0 = s.box;
+  const auto x0 = s.x, u0 = s.v;
+  const auto image0 = s.image;
   const double scale = std::cbrt(l1 * l1 / v0);
+  if (s.molecular()) {
+    for (auto& m : s.molecules) {
+      const Vec3 c = s.centre(m), u = (1 / scale - 1) * s.centre_velocity(m);
+      const Vec3 first = s.x[m.first];
+      for (int i = m.first; i < m.first + m.count; ++i) {
+        // The centre as seen from the image this atom is in.
+        Vec3 r = first + c;
+        for (int a = 0; a < 3; ++a)
+          r[a] += static_cast<double>(s.image[m.first].k[a] - s.image[i].k[a]) * s.box[a];
+        s.x[i] += (scale - 1) * r;
+        s.v[i] += u;
+      }
+    }
+  } else {
+    for (auto& x : s.x) x = scale * x;
+    for (auto& v : s.v) v = (1 / scale) * v;
+  }
   s.box = scale * s.box;
-  for (auto& x : s.x) x = scale * x;
-  for (auto& v : s.v) v = (1 / scale) * v;
   ff.compute(s);
   const double f1 = force(l1);
   // kT times the logarithm of forward over backward probability, plus the
@@ -103,10 +121,10 @@ void EnsembleVerlet::barostat(System& s, ForceField& ff) {
   if (++refused_ >= 100)
     throw Error("step " + std::to_string(step_) + ": 100 barostat steps in a row were refused: the volume is far from "
                 "equilibrium or the step too long; run nvt first, or use a longer barostat_tau or a smaller barostat_every");
-  s.box = old.box;
-  s.x = old.x;
-  s.v = old.v;
-  s.image = old.image;
+  s.box = box0;
+  s.x = x0;
+  s.v = u0;
+  s.image = image0;
   ff.compute(s);
 }
 

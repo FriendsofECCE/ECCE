@@ -15,7 +15,7 @@ class Integrator {
   virtual double exchanged() const { return 0; }
 };
 
-// Velocity Verlet, NVE.  Thermostat and barostat: ensemble.hpp.  Constraints act after drift() and after the second kick().
+// Velocity Verlet, NVE, with constraints.  Thermostat and barostat: ensemble.hpp.
 class VelocityVerlet : public Integrator {
  public:
   explicit VelocityVerlet(double dt) : dt_(dt) {}

@@ -9,6 +9,7 @@
 #ifdef _OPENMP
 #include <omp.h>
 #endif
+#include "constraints.hpp"
 #include "output.hpp"
 
 // As ecce-qm: gensub's X_NOT_CONVERGED.
@@ -45,12 +46,18 @@ int main(int argc, char** argv) {
     std::ostream& os = outp.empty() ? std::cout : fout;
     md::System& s = in.system;
     const bool dynamics = in.runtype == md::RunType::Dynamics;
+    md::ForceField ff(s, in.force);
+    md::write_header(os, in, md::max_threads());
+    if (dynamics && in.minimize_first && in.read_restart.empty()) {
+      const md::MinimizeResult r = md::minimize(s, ff, in.min, [](int, double) {});
+      os << "minimised first: " << r.steps << " steps to " << ff.last().e.total() << " kJ/mol, largest force " << r.fmax
+         << " kJ/mol/nm" << (r.converged ? "" : " (NOT converged)") << "\n\n";
+      md::constrain_velocities(s);
+    }
     if (in.draw_velocities) s.draw_velocities(in.temperature, in.seed);
     // Not again after a restart: it would change the last digits.
     if (in.remove_momentum && s.removed_dof == 0) s.remove_momentum();
 
-    md::ForceField ff(s, in.force);
-    md::write_header(os, in, md::max_threads());
     std::ofstream traj;
     if (!in.trajectory.empty()) traj = create(in.trajectory);
     auto save = [&](long at, double t, double exchanged) {
@@ -86,7 +93,7 @@ int main(int argc, char** argv) {
     } else {
       ff.compute(s);
       const md::Ensemble kind = in.ensemble.kind;
-      md::write_thermo_head(os, s.periodic, kind);
+      md::write_thermo_head(os, s, kind);
       md::Averages avg(kind);
       const long last = dynamics ? step + in.steps : step;
       std::unique_ptr<md::Integrator> run;
@@ -100,7 +107,7 @@ int main(int argc, char** argv) {
         }
         const md::Thermo t = md::measure(s, ff.last(), step, time, run->exchanged());
         avg.add(t);
-        if (step % in.thermo_every == 0 || step == last) md::write_thermo(os, t, s.periodic, kind);
+        if (step % in.thermo_every == 0 || step == last) md::write_thermo(os, t, s, kind);
         if (traj.is_open() && (step % in.trajectory_every == 0))
           md::write_frame(traj, s, in.title, time, in.trajectory_decimals);
         if (step >= last) break;

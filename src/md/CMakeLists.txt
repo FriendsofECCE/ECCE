@@ -17,7 +17,7 @@ if(NOT TARGET OpenMP::OpenMP_CXX)
 endif()
 
 add_library(eccemd STATIC
-  system.cpp neighbor.cpp forces.cpp ewald.cpp integrate.cpp ensemble.cpp input.cpp output.cpp)
+  system.cpp constraints.cpp neighbor.cpp forces.cpp bonded.cpp ewald.cpp integrate.cpp ensemble.cpp models.cpp input.cpp output.cpp)
 target_include_directories(eccemd PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(eccemd PUBLIC cxx_std_17)
 # sqrt without the errno call: a factor in the pair loop, no change of result.
@@ -42,9 +42,9 @@ if(MD_PYTHON3)
   # nve: argon over 20 ps at three time steps; reference: LAMMPS's numbers for
   # one configuration, stored, and lmp itself when installed (md_lammps, 77 = skip);
   # nvt, npt: averages against stored LAMMPS runs (ensemble_reference.json).
-  foreach(_t nve nvt npt conserved threads restart minimize input reference lammps)
+  foreach(_t nve nvt npt conserved threads restart minimize water equipartition models input reference lammps)
     add_test(NAME md_${_t} COMMAND ${MD_PYTHON3} ${_md_tests}/run_tests.py $<TARGET_FILE:ecce-md> ${_t})
     set_tests_properties(md_${_t} PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
   endforeach()
-  set_tests_properties(md_nve md_nvt md_npt md_conserved md_threads PROPERTIES PROCESSORS 4)
+  set_tests_properties(md_nve md_nvt md_npt md_conserved md_threads md_water md_equipartition md_models PROPERTIES PROCESSORS 4)
 endif()

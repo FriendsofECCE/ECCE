@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ecce-md run as a program.
 
-usage: run_tests.py ECCE-MD nve|nvt|npt|conserved|threads|restart|minimize|input|reference|lammps|speed
+usage: run_tests.py ECCE-MD nve|nvt|npt|conserved|threads|restart|minimize|input|water|equipartition|models|reference|lammps|speed
 nvt and npt compare averages with long LAMMPS runs (ensemble_reference.json,
 written by validate_ensembles.py), in standard errors from block averages.
 reference compares with stored LAMMPS numbers (lammps_reference.json); lammps
@@ -331,6 +331,15 @@ def bad_input(exe, work):
                         ("runtype md\nensemble nvt\n" + ok, "ensemble nvt and npt need a temperature"),
                         ("runtype md\nensemble npt\ntemperature 90\n" + ok, "ensemble npt needs a box"),
                         ("runtype md\nensemble npt\ntemperature 90\nbox 2.1\npressure 1e6\n" + ok, "the barostat wants to change"),
+                        ("box 3\nmodel spce\nfill watr 9\n", "atom type 'watr' is not in the types block"),
+                        ("model spc\n", "no model 'spc'; there are noble-gases spce"),
+                        ("model spce\nfill water 9\n", "fill needs a box"),
+                        ("box 1\nmodel spce\nfill water 9000\n", "no room for 9000"),
+                        ("model spce\natoms water\nOW 0 0 0\nHW 0.1 0 0\nend\n", "input line 5: the last molecule water is not complete"),
+                        ("model spce\natoms water\nOW 0 0 0\nOW 0.1 0 0\nend\n", "input line 4: atom 2 of molecule water is of type HW"),
+                        ("model spce\natoms water\nOW 0 0 0\nHW .1 0 0\nHW .2 0 0\nend\n", "molecule 1 (water): atoms 1 and 3 are"),
+                        (ARGON + "molecule m\natom Ar 0 0 0\natom Ar 1 0 0\nend\n", "atom 2 is not bonded to the others"),
+                        (ARGON + "molecule m\natom Ar 0 0 0\nbond 1 2 1 1\nend\n", "input line 6: molecule m has no atom 2"),
                         (ok[:-4], "the atoms block has no end line")):
         out = run(exe, text, work, expect=1)
         check("says: " + words[:48], float(words not in out), 0)
@@ -404,9 +413,228 @@ def lammps(lmp, work, case):
     return {"energy": e, "pressure": pr * BAR, "forces": [[float(x) for x in r.split()[1:4]] for r in rows]}
 
 
+WATER = "model spce\ncutoff 0.9\nbox 1.8639\nfill water 216\n"      # 0.998 g/cm^3
+
+
+def restart_atoms(path):
+    """Box and unwrapped positions of a restart file."""
+    with open(path) as f:
+        lines = f.read().splitlines()
+    box = [float(x) for x in [r for r in lines if r.startswith("box")][0].split()[1:]]
+    rows = [r.split() for r in lines[[i for i, r in enumerate(lines) if r.startswith("atoms")][0] + 1:]]
+    return box, [[float(r[1 + k]) + int(r[7 + k]) * box[k] for k in range(3)] for r in rows], \
+        [[int(r[7 + k]) for k in range(3)] for r in rows]
+
+
+def lengths(x):
+    """Largest error of the distances in SPC/E water."""
+    hh = 0.2 * math.sin(math.radians(109.47 / 2))
+    return max(abs(math.dist(x[i + a], x[i + b]) - d) for i in range(0, len(x), 3)
+               for a, b, d in ((0, 1, 0.1), (0, 2, 0.1), (1, 2, hh)))
+
+
+def water(exe, work):
+    """216 SPC/E: rigid lengths, energy conservation, molecules across the edge, restart."""
+    run(exe, "runtype md\nensemble nvt\ntemperature 300\ntimestep 0.001\nsteps 3000\nminimize_first yes\n"
+        "write_restart start.rst\n" + WATER, work, 4)
+    head = "runtype md\nmodel spce\ncutoff 0.9\nread_restart start.rst\n"
+    rms = {}
+    for dt in (0.002, 0.001):
+        out = run(exe, head + "timestep %g\nsteps %d\nwrite_restart end.rst\ntrajectory t.gro\ntrajectory_every 1000\n"
+                  "trajectory_decimals 6\n" % (dt, round(8 / dt)), work, 4)
+        rms[dt] = float(value(out, "total")[2])
+        kinetic, drift = float(value(out, "kinetic")[1]), float(value(out, "energy drift")[0])
+        print("     dt %g ps: T %s K, rms of the total energy %.4f kJ/mol, drift %.2e kJ/mol/ps/atom"
+              % (dt, value(out, "temperature")[1], rms[dt], drift))
+        if dt == 0.002:
+            check("2 fs: rms of the total energy / kinetic energy", rms[dt] / kinetic, 1e-3)
+            check("2 fs: drift per ns / kT, per atom", abs(drift) * 1000 / (BOLTZMANN * 300), 0.02)
+            box, x, image = restart_atoms(os.path.join(work, "end.rst"))
+            check("rigid lengths after 4000 steps, nm", lengths(x), 1e-12)
+            cut = sum(image[i] != image[i + 1] or image[i] != image[i + 2] for i in range(0, len(x), 3))
+            check("no molecule lies across the box edge", float(cut < 10), 0)
+            with open(os.path.join(work, "t.gro")) as f:
+                last = f.read().splitlines()[-649:-1]
+            check("the trajectory has them whole, nm",
+                  lengths([[float(r[20 + 11 * k:31 + 11 * k]) for k in range(3)] for r in last]), 3e-6)
+            check("and numbers the molecules", float(last[-1][:15].split() != ["216water", "HW"]), 0)
+    print("     rms(2 fs)/rms(1 fs) = %.2f" % (rms[0.002] / rms[0.001]))
+    check("rms goes as dt^2", abs(rms[0.002] / rms[0.001] - 4), 1.5)
+    # The barostat moves whole molecules; a checkpoint gives the same bits.
+    head = head.replace("start.rst", "%s") + "ensemble npt\ntemperature 300\npressure 1\nrestart_every 200\nsteps %d\nwrite_restart %s\n"
+    run(exe, head % ("start.rst", 400, "whole.rst"), work, 2)
+    run(exe, head % ("start.rst", 200, "half.rst"), work, 2)
+    run(exe, head % ("half.rst", 200, "rest.rst"), work, 2)
+    ends = []
+    for name in ("whole.rst", "rest.rst"):
+        with open(os.path.join(work, name)) as f:
+            ends.append(f.read())
+    check("npt: the same bits from a checkpoint", float(ends[0] != ends[1]), 0)
+    new, x, _ = restart_atoms(os.path.join(work, "rest.rst"))
+    check("npt: the box has changed", float(new == box), 0)
+    check("npt: rigid lengths, nm", lengths(x), 1e-12)
+    a, b = (table(run(exe, head % ("start.rst", 100, "x.rst"), work, t))[-1] for t in (1, 4))
+    check("1 and 4 threads after 100 steps, energy", abs(a[5] / b[5] - 1), 1e-8)
+
+
+def split_temperature(exe, work, start, parts, steps, extra, threads=4):
+    """Temperatures of the centres and of the motion inside, from runs that follow each other."""
+    rows = []
+    for _ in range(parts):
+        out = run(exe, "runtype md\nensemble nvt\ntemperature 300\nmodel spce\ncutoff 0.9\nread_restart %s\nwrite_restart %s\n"
+                  "steps %d\n%s" % (start, start, steps, extra), work, threads)
+        rows.append([float(value(out, k)[1]) for k in ("T centres", "T inside")])
+    return [(m, math.sqrt(sum((r - m) ** 2 for r in c) / parts / (parts - 1))) for c in zip(*rows) for m in [sum(c) / parts]]
+
+
+def equipartition(exe, work):
+    """Rigid water: translation and rotation are equally hot, though only their sum is held."""
+    run(exe, "runtype md\nensemble nvt\ntemperature 300\ntimestep 0.001\nsteps 3000\nminimize_first yes\n"
+        "write_restart w.rst\n" + WATER, work, 4)
+    centres, inside = split_temperature(exe, work, "w.rst", 10, 1500, "timestep 0.001\n")
+    # The two are one measurement: their weighted sum is the thermostat's.
+    agree("T of the centres, K", centres, (300, 0), 0.02)
+    agree("T of the rotation, K", inside, (300, 0), 0.02)
+
+
+def models(exe, work):
+    """Every parameter set runs; the values are those of the papers."""
+    for name, lines, dt in (("noble gases", "box 2.6\nmodel noble-gases\nfill Ne 40\nfill Ar 80\nfill Kr 40\nfill Xe 20\n", 0.002),
+                            ("TIP3P with NaCl", "box 1.9\nmodel tip3p\nmodel nacl-tip3p\nfill Na 4\nfill Cl 4\nfill water 200\n", 0.001),
+                            ("SPC/E with NaCl", "box 1.9\nmodel spce\nmodel nacl-spce\nfill Na 4\nfill Cl 4\nfill water 200\n", 0.001),
+                            ("SPC/Fw", "box 1.9\nmodel spcfw\nfill water 216\n", 0.0005),
+                            ("TraPPE", "box 2.6\nmodel trappe\nfill CH4 20\nfill ethane 20\nfill propane 20\nfill methanol 80\n", 0.001)):
+        out = run(exe, "runtype md\nensemble nvt\ntemperature 250\nminimize_first yes\ncutoff 0.9\nlj_cutoff shift\n"
+                  "timestep %g\nsteps 1000\nthermo_every 100\n%s" % (dt, lines), work, 4)
+        rows = table(out)
+        spread = max(r[9] for r in rows) - min(r[9] for r in rows)
+        check(name + ": conserved quantity / kinetic energy", spread / rows[-1][4], 1e-2)
+    # The ions of the papers' kcal/mol and Rmin/2, mixed.
+    out = run(exe, "model spce\nmodel nacl-spce\natoms\nNa 0 0 0\nCl 0.3 0 0\nend\n", work)
+    s, e = (0.215954 + 0.483045) / 2, math.sqrt(0.352642 * 0.012785) * 4.184
+    check("Na-Cl in SPC/E at 0.3 nm: Lennard-Jones", abs(float(value(out, "lj")[0]) / (4 * e * ((s / .3) ** 12 - (s / .3) ** 6)) - 1), 1e-4)
+
+
+def turned(rng, geometry):
+    """The atoms of a molecule about their middle, at a random orientation."""
+    q = [rng.gauss(0, 1) for _ in range(4)]
+    n = math.sqrt(sum(a * a for a in q))
+    w, x, y, z = (a / n for a in q)
+    m = ((1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)),
+         (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)),
+         (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)))
+    mid = [sum(a[k] for a in geometry) / len(geometry) for k in range(3)]
+    return [[sum(m[i][k] * (a[k] - mid[k]) for k in range(3)) for i in range(3)] for a in geometry]
+
+
+def molecular_cases():
+    """name: (box, types, molecule, bonds, angles, positions); k None: rigid.  Molecules
+    lie on a lattice at random orientations; every atom is folded into the box."""
+    rng = random.Random(1180)
+    half = math.radians(109.47) / 2
+    h = (0.1 * math.sin(half), 0.1 * math.cos(half))
+    water = ([("OW", 15.9994, -0.8476, 0.316557, 0.650194), ("HW", 1.008, 0.4238, 0.0, 0.0)], [0, 1, 1],
+             [(0, 1, 0.1, None), (0, 2, 0.1, None)], [(1, 0, 2, 109.47, None)], [(0, 0, 0), (h[0], 0, h[1]), (-h[0], 0, h[1])], 0)
+    chain = ([("P", 12.0, 0.3, 0.30, 0.3), ("Q", 14.0, -0.3, 0.28, 0.4)], [0, 1, 0, 1],
+             [(0, 1, 0.12, 9e4), (1, 2, 0.121, 5e4), (2, 3, 0.125, 7e4)], [(0, 1, 2, 112.0, 400.0), (1, 2, 3, 109.0, 350.0)],
+             [(0, 0, 0), (.12, 0, 0), (.17, .11, 0), (.29, .12, .03)], 0.01)
+    out = {}
+    for name, n, d, m in (("water, SPC/E", 5, 0.3105, water), ("chains of four atoms", 3, 0.56, chain)):
+        types, kinds, bonds, angles, geometry, jitter = m
+        rows = []
+        for i in range(n):
+            for j in range(n):
+                for k in range(n):
+                    for t, a in zip(kinds, turned(rng, geometry)):
+                        x = [(c + 0.1) * d + b + jitter * (2 * rng.random() - 1) for c, b in zip((i, j, k), a)]
+                        rows.append((t, [b % (n * d) for b in x]))
+        out[name] = (n * d, types, kinds, bonds, angles, rows)
+    return out
+
+
+def ours_molecular(exe, work, case):
+    box, types, kinds, bonds, angles, rows = case
+    text = "box %.15g\ncutoff 0.75\nlj_cutoff cut\newald_accuracy 1e-9\nprint_forces yes\n" % box
+    if bonds[0][3] is None:
+        text += "model spce\natoms water\n"
+    else:
+        text += "types\n" + "".join("%s %g %g %g %g\n" % t for t in types) + "end\nmolecule chain\n"
+        text += "".join("atom %s 0 0 0\n" % types[t][0] for t in kinds)
+        text += "".join("bond %d %d %g %g\n" % (a + 1, b + 1, r, k) for a, b, r, k in bonds)
+        text += "".join("angle %d %d %d %g %g\n" % (a + 1, b + 1, c + 1, th, k) for a, b, c, th, k in angles)
+        text += "end\natoms chain\n"
+    text += "".join("%s %.17g %.17g %.17g\n" % ((types[t][0],) + tuple(x)) for t, x in rows) + "end\n"
+    out = run(exe, text, work)
+    return {"energy": float(value(out, "potential")[0]), "pressure": float(value(out, "pressure")[0]),
+            "atomic": float(value(out, "over atoms")[0]), "forces": forces(out)}
+
+
+def lammps_molecular(lmp, work, case):
+    """As lammps(); atoms at rest.  Rigid water: energy and forces without
+    constraints, the pressure over atoms with those of fix shake."""
+    box, types, kinds, bonds, angles, rows = case
+    n, rigid = len(rows) // len(kinds), bonds[0][3] is None
+    with open(os.path.join(work, "data"), "w") as f:
+        f.write("ecce-md test\n\n%d atoms\n%d atom types\n%d bonds\n%d bond types\n%d angles\n%d angle types\n"
+                % (len(rows), len(types), n * len(bonds), len(bonds), n * len(angles), len(angles)))
+        for a in "xyz":
+            f.write("0 %.15g %slo %shi\n" % (box, a, a))
+        f.write("\nMasses\n\n" + "".join("%d %g\n" % (i + 1, t[1]) for i, t in enumerate(types)))
+        f.write("\nAtoms # full\n\n")
+        for i, (t, x) in enumerate(rows):
+            f.write("%d %d %d %.17g %.17g %.17g %.17g\n" % ((i + 1, i // len(kinds) + 1, t + 1, types[t][2] * math.sqrt(COULOMB))
+                                                          + tuple(x)))
+        for what, terms, atoms_of in (("Bonds", bonds, 2), ("Angles", angles, 3)):
+            f.write("\n%s\n\n" % what)
+            for m in range(n):
+                for i, b in enumerate(terms):
+                    f.write("%d %d %s\n" % (m * len(terms) + i + 1, i + 1,
+                                            " ".join(str(m * len(kinds) + a + 1) for a in b[:atoms_of])))
+    head = ("units lj\natom_style full\nboundary p p p\nbond_style harmonic\nangle_style harmonic\n"
+            "special_bonds lj/coul 0 0 1\nread_data data\npair_style lj/cut/coul/long 0.75\nkspace_style ewald 1e-9\n"
+            "pair_modify table 20 tabinner 0.05 mix arithmetic shift no\n"
+            + "".join("pair_coeff %d %d %g %g\n" % (i + 1, i + 1, t[4], t[3]) for i, t in enumerate(types))
+            + "".join("bond_coeff %d %.15g %.15g\n" % (i + 1, (b[3] or 0) / 2, b[2]) for i, b in enumerate(bonds))
+            + "".join("angle_coeff %d %.15g %.15g\n" % (i + 1, (a[4] or 0) / 2, a[3]) for i, a in enumerate(angles))
+            + "thermo_style custom step pe press\nthermo_modify norm no format float %.15g\n"
+            "dump d all custom 1 forces id fx fy fz\ndump_modify d sort id format float %.15g\n"
+            "variable e equal pe\nvariable p equal press\n")
+    result = []
+    for extra in ("", "timestep 1e-5\nfix s all shake 1e-12 500 0 b 1 2 a 1\n") if rigid else ("",):
+        with open(os.path.join(work, "in.lmp"), "w") as f:
+            f.write(head + extra + 'run 0\nprint "RESULT $(v_e:%.15g) $(v_p:%.15g)"\n')
+        p = subprocess.run([lmp, "-in", "in.lmp", "-log", "none"], cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True, env=dict(os.environ, OMP_NUM_THREADS="1"))
+        line = [r for r in p.stdout.splitlines() if r.startswith("RESULT ")]
+        if p.returncode or not line:
+            sys.exit("FAIL lmp:\n" + p.stdout[-2000:])
+        if not result:
+            with open(os.path.join(work, "forces")) as f:
+                force = [[float(x) for x in r.split()[1:4]] for r in f.read().split("fz\n")[1].splitlines()]
+        result.append([float(x) for x in line[0].split()[1:3]])
+    # Over the centres of the molecules: less sum (r - R).f / 3V.
+    inside = within = 0.0
+    for m in range(0, len(rows), len(kinds)):
+        x = [rows[m][1]]
+        for _, r in rows[m + 1:m + len(kinds)]:
+            x.append([a - box * round((a - b) / box) for a, b in zip(r, x[-1])])
+        for a, b in {tuple(sorted(p)) for p in [b[:2] for b in bonds] + [(a[0], a[2]) for a in angles]}:
+            within += COULOMB * abs(types[kinds[a]][2] * types[kinds[b]][2]) / math.dist(x[a], x[b])
+        w = [types[t][1] for t in kinds]
+        centre = [sum(a * r[k] for a, r in zip(w, x)) / sum(w) for k in range(3)]
+        inside += sum((r[k] - centre[k]) * g[k] for r, g in zip(x, force[m:]) for k in range(3))
+    return {"energy": result[0][0], "pressure": (result[0][1] - inside / 3 / box ** 3) * BAR, "atomic": result[-1][1] * BAR,
+            "within": within,
+            "forces": force}
+
+
 def compare(name, a, b):
-    check(name + ": energy", abs(a["energy"] / b["energy"] - 1), 1e-7)
+    # lmp adds and takes out the Coulomb energy inside molecules, "within", from
+    # a table: its error goes with that, not with the small sum left.
+    check(name + ": energy", abs(a["energy"] - b["energy"]) / max(abs(b["energy"]), b.get("within", 0)), 1e-7)
     check(name + ": pressure", abs(a["pressure"] / b["pressure"] - 1), 1e-6)
+    if "atomic" in b:
+        check(name + ": pressure over atoms", abs(a["atomic"] / b["atomic"] - 1), 1e-6)
     rms = math.sqrt(sum(x * x for r in b["forces"] for x in r) / (3 * len(b["forces"])))
     check(name + ": largest force difference / rms force",
           max(abs(x - y) for p, q in zip(a["forces"], b["forces"]) for x, y in zip(p, q)) / rms, 1e-6)
@@ -415,9 +643,11 @@ def compare(name, a, b):
 def reference(exe, work):
     with open(REFERENCE) as f:
         stored = json.load(f)
-    for name, case in cases().items():
+    todo = [(name, case, ours) for name, case in cases().items()]
+    todo += [(name, case, ours_molecular) for name, case in molecular_cases().items()]
+    for name, case, get in todo:
         print("     %s: %.6f kJ/mol, %.4f bar" % (name, stored[name]["energy"], stored[name]["pressure"]))
-        compare(name, ours(exe, work, case), stored[name])
+        compare(name, get(exe, work, case), stored[name])
 
 
 def live(exe, work):
@@ -428,6 +658,9 @@ def live(exe, work):
     result = {name: lammps(lmp, work, case) for name, case in cases().items()}
     for name, case in cases().items():
         compare(name, ours(exe, work, case), result[name])
+    for name, case in molecular_cases().items():
+        result[name] = lammps_molecular(lmp, work, case)
+        compare(name, ours_molecular(exe, work, case), result[name])
     if "--store" in sys.argv:
         for r in result.values():
             r["forces"] = [[float("%.10g" % x) for x in f] for f in r["forces"][:20]]
@@ -447,10 +680,18 @@ def speed(exe, work):
         for t in (1, 4):
             out = run(exe, text, work, t)
             print("%5d atoms, %d threads: %s" % (keep, t, out.split(" s, ")[-1].splitlines()[0]))
+    for n, box, steps in ((500, 2.465, 1000), (2000, 3.913, 200)):
+        head = "runtype md\nmodel spce\ncutoff 0.9\n"
+        run(exe, head + "ensemble nvt\ntemperature 300\ntimestep 0.001\nsteps 200\nmin_steps 200\nminimize_first yes\nbox %g\n"
+            "fill water %d\nwrite_restart w.rst\n" % (box, n), work, 4)
+        for t in (1, 4):
+            out = run(exe, head + "read_restart w.rst\nsteps %d\n" % steps, work, t)
+            print("%5d waters, %d threads: %s" % (n, t, out.split(" s, ")[-1].splitlines()[0]))
 
 
 if __name__ == "__main__":
-    kinds = {"nve": nve, "nvt": nvt, "npt": npt, "conserved": conserved, "threads": threads, "restart": restart, "minimize": minimize, "input": bad_input,
+    kinds = {"nve": nve, "nvt": nvt, "npt": npt, "conserved": conserved, "threads": threads, "restart": restart, "minimize": minimize, "water": water, "equipartition": equipartition,
+             "models": models, "input": bad_input,
              "reference": reference, "lammps": live, "speed": speed}
     if len(sys.argv) < 3 or sys.argv[2] not in kinds:
         sys.exit(__doc__)

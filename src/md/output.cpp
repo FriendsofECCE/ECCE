@@ -17,6 +17,12 @@ static void put(std::ostream& os, const char* fmt, ...) {
   os << b;
 }
 
+static bool flexible(const System& s) {
+  for (auto& m : s.molecules)
+    if (m.kind >= 0 && !(s.kinds[m.kind].bonds.empty() && s.kinds[m.kind].angles.empty())) return true;
+  return false;
+}
+
 Thermo measure(const System& s, const ForceResult& r, long step, double time, double exchanged) {
   Thermo t;
   t.step = step;
@@ -35,11 +41,23 @@ Thermo measure(const System& s, const ForceResult& r, long step, double time, do
     for (double mi : s.mass) m += mi;
     t.density = m / t.volume * kDensity;
   }
+  if (s.molecular()) {
+    const Vec3 c = s.centre_kinetic_diagonal();
+    const double k2 = c.x + c.y + c.z;
+    const int nc = 3 * static_cast<int>(s.molecules.size()) - s.removed_dof, ni = s.dof() - nc;
+    if (nc > 0) t.t_centres = k2 / (nc * kBoltzmann);
+    if (ni > 0) t.t_inside = (2 * t.kinetic - k2) / (ni * kBoltzmann);
+    if (flexible(s)) {
+      t.atomic_pressure = atomic_pressure(s, r);
+      t.bonded = r.e.bond + r.e.angle;
+    }
+  }
   return t;
 }
 
 void Averages::add(const Thermo& t) {
-  const double v[kN] = {t.temperature, t.potential, t.kinetic, t.total, t.pressure, t.conserved, t.volume, t.density};
+  const double v[kN] = {t.temperature, t.potential, t.kinetic, t.total, t.pressure, t.conserved, t.volume, t.density,
+                        t.t_centres, t.t_inside, t.atomic_pressure};
   ++n_;
   const double de = v[5] - mean_[5];
   for (int k = 0; k < kN; ++k) {
@@ -54,13 +72,16 @@ void Averages::add(const Thermo& t) {
 }
 
 void Averages::write(std::ostream& os, const System& s, const Input& in) const {
-  static const char* name[kN] = {"temperature", "potential", "kinetic", "total", "pressure", "conserved", "volume", "density"};
-  static const char* unit[kN] = {"K", "kJ/mol", "kJ/mol", "kJ/mol", "bar", "kJ/mol", "nm^3", "g/cm^3"};
+  static const char* name[kN] = {"temperature", "potential", "kinetic", "total", "pressure", "conserved", "volume", "density",
+                                "T centres", "T inside", "P atomic"};
+  static const char* unit[kN] = {"K", "kJ/mol", "kJ/mol", "kJ/mol", "bar", "kJ/mol", "nm^3", "g/cm^3", "K", "K", "bar"};
   put(os, "\nAverages over %ld steps            mean      fluctuation (rms)\n", n_);
   for (int k = 0; k < kN; ++k) {
     if (k == 4 && !s.periodic) continue;
     if (k == 5 && ensemble_ == Ensemble::NVE) continue;
-    if (k > 5 && ensemble_ != Ensemble::NPT) continue;
+    if ((k == 6 || k == 7) && ensemble_ != Ensemble::NPT) continue;
+    if (k > 7 && !s.molecular()) continue;
+    if (k == 10 && !(s.periodic && flexible(s))) continue;
     put(os, "  %-12s %-8s %16.6f %16.6f\n", name[k], unit[k], mean_[k], std::sqrt(m2_[k] / static_cast<double>(n_)));
   }
   put(os, "  %s drift %.6e kJ/mol/ps per atom\n", ensemble_ == Ensemble::NVE ? "energy" : "conserved",
@@ -99,6 +120,18 @@ void write_header(std::ostream& os, const Input& in, int threads) {
   } else {
     os << "box none\n";
   }
+  for (auto& m : in.models) os << "model " << m << "\n";
+  if (s.molecular()) {
+    for (size_t k = 0; k < s.kinds.size(); ++k) {
+      long n = 0;
+      for (auto& m : s.molecules) n += m.kind == static_cast<int>(k);
+      if (n > 0) put(os, "molecules %ld %s, %zu atoms, %zu rigid distances each\n", n, s.kinds[k].name.c_str(),
+                     s.kinds[k].type.size(), s.kinds[k].constraints.size());
+    }
+    // Before the centre of mass is stopped.
+    put(os, "degrees of freedom %zu less those of the centre of mass\n", 3 * s.size() - s.constraints);
+    if (in.snapped > 1e-6) put(os, "rigid molecules made exact: atoms moved by up to %.2e nm\n", in.snapped);
+  }
   if (f.cutoff > 0) put(os, "cutoff %.4f, skin %.4f\n", f.cutoff, f.skin);
   else os << "cutoff none\n";
   put(os, "lennard-jones %s, mixing %s\n",
@@ -118,21 +151,23 @@ void write_header(std::ostream& os, const Input& in, int threads) {
   os << "\n";
 }
 
-void write_thermo_head(std::ostream& os, bool periodic, Ensemble e) {
+void write_thermo_head(std::ostream& os, const System& s, Ensemble e) {
   put(os, "%10s %12s %12s %16s %16s %16s %16s %16s", "step", "time", "temperature", "potential", "kinetic", "total",
       "lj", "coulomb");
-  if (periodic) put(os, " %14s", "pressure");
+  if (s.periodic) put(os, " %14s", "pressure");
   if (e != Ensemble::NVE) put(os, " %16s", "conserved");
   if (e == Ensemble::NPT) put(os, " %14s %12s", "volume", "density");
+  if (flexible(s)) put(os, " %16s", "bonded");
   os << "\n";
 }
 
-void write_thermo(std::ostream& os, const Thermo& t, bool periodic, Ensemble e) {
+void write_thermo(std::ostream& os, const Thermo& t, const System& s, Ensemble e) {
   put(os, "%10ld %12.4f %12.4f %16.6f %16.6f %16.6f %16.6f %16.6f", t.step, t.time, t.temperature, t.potential,
       t.kinetic, t.total, t.lj, t.coulomb);
-  if (periodic) put(os, " %14.4f", t.pressure);
+  if (s.periodic) put(os, " %14.4f", t.pressure);
   if (e != Ensemble::NVE) put(os, " %16.6f", t.conserved);
   if (e == Ensemble::NPT) put(os, " %14.6f %12.6f", t.volume, t.density);
+  if (flexible(s)) put(os, " %16.6f", t.bonded);
   os << "\n";
   os.flush();                      // a running job is watched
 }
@@ -141,10 +176,12 @@ void write_final(std::ostream& os, const Input& in, const System& s, const Force
   os << "\nFinal energies\n";
   put(os, "  lj        %.10f kJ/mol\n  coulomb   %.10f kJ/mol\n  potential %.10f kJ/mol\n", r.e.lj, r.e.coulomb,
       r.e.total());
+  if (flexible(s)) put(os, "  bonds     %.10f kJ/mol\n  angles    %.10f kJ/mol\n", r.e.bond, r.e.angle);
   put(os, "  kinetic   %.10f kJ/mol\n", s.kinetic());
   if (s.periodic) {
     const Vec3 p = pressure_diagonal(s, r);
     put(os, "  pressure  %.8f bar\n  pressure xx yy zz  %.8f %.8f %.8f bar\n", pressure(s, r), p.x, p.y, p.z);
+    if (s.molecular()) put(os, "  over atoms %.8f bar\n", atomic_pressure(s, r));
   }
   const Vec3 m = s.momentum();
   put(os, "  momentum  %.3e %.3e %.3e u nm/ps\n", m.x, m.y, m.z);
@@ -157,14 +194,19 @@ void write_final(std::ostream& os, const Input& in, const System& s, const Force
 
 void write_frame(std::ostream& os, const System& s, const std::string& title, double time, int d) {
   put(os, "%.200s, t= %.6f\n%5zu\n", title.c_str(), time, s.size());
-  for (size_t i = 0; i < s.size(); ++i) {
-    const std::string& n = s.types[s.type[i]].name;
-    // Between two list rebuilds an atom may be a little outside; fold it here.
-    Vec3 x = s.x[i];
-    if (s.periodic) for (int k = 0; k < 3; ++k) x[k] -= std::floor(x[k] / s.box[k]) * s.box[k];
-    const int id = static_cast<int>((i + 1) % 100000);
-    put(os, "%5d%-5.5s%5.5s%5d%*.*f%*.*f%*.*f%*.*f%*.*f%*.*f\n", id, n.c_str(), n.c_str(), id, d + 5, d, x.x, d + 5, d,
-        x.y, d + 5, d, x.z, d + 5, d + 1, s.v[i].x, d + 5, d + 1, s.v[i].y, d + 5, d + 1, s.v[i].z);
+  for (size_t m = 0; m < s.molecules.size(); ++m) {
+    const Molecule& mol = s.molecules[m];
+    const Vec3 c = s.x[mol.first] + (mol.count > 1 ? s.centre(mol) : Vec3());
+    const int res = static_cast<int>((m + 1) % 100000);
+    for (int i = mol.first; i < mol.first + mol.count; ++i) {
+      const std::string& n = s.types[s.type[i]].name;
+      // Between two list rebuilds an atom may be a little outside; fold it here.
+      Vec3 x = mol.count > 1 ? s.x[mol.first] + s.inside(i, mol.first) : s.x[i];
+      if (s.periodic) for (int k = 0; k < 3; ++k) x[k] -= std::floor(c[k] / s.box[k]) * s.box[k];
+      put(os, "%5d%-5.5s%5.5s%5d%*.*f%*.*f%*.*f%*.*f%*.*f%*.*f\n", res, (mol.kind < 0 ? n : s.kinds[mol.kind].name).c_str(),
+          n.c_str(), (i + 1) % 100000, d + 5, d, x.x, d + 5, d, x.y, d + 5, d, x.z, d + 5, d + 1, s.v[i].x, d + 5, d + 1,
+          s.v[i].y, d + 5, d + 1, s.v[i].z);
+    }
   }
   put(os, "%10.5f %10.5f %10.5f\n", s.box.x, s.box.y, s.box.z);
 }

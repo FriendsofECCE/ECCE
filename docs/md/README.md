@@ -1,9 +1,10 @@
-# ecce-md: the built-in molecular dynamics engine (stages 1 and 2)
+# ecce-md: the built-in molecular dynamics engine (stages 1 to 3)
 
 A small classical MD engine for teaching (#1031): a few thousand atoms on a
 laptop, no other code needed. Stage 1 (#1178) is the core: Lennard-Jones,
 Coulomb by Ewald summation, energy minimisation and NVE dynamics. Stage 2
-(#1179) adds a thermostat and a barostat (NVT, NPT). ECCE does
+(#1179) adds a thermostat and a barostat (NVT, NPT). Stage 3 (#1180) adds
+molecules: rigid water, bonds and angles, and a set of parameters. ECCE does
 not offer it yet: it is not registered as a code and not installed. Research
 MD stays with GROMACS and LAMMPS.
 
@@ -46,10 +47,84 @@ kJ/mol, nm, ps, u, e, K and bar, as GROMACS. All conversion constants are in
     Ar 0.26 0.26 0.00
     end
 
+Liquid water needs no coordinates:
+
+    runtype md
+    ensemble npt
+    temperature 300
+    pressure 1
+    box 2.465
+    cutoff 0.9
+    lj_cutoff tail
+    model spce              # types OW and HW and the molecule "water"
+    fill water 500
+    minimize_first yes      # the lattice of fill is far from a liquid
+    timestep 0.002
+    steps 50000
+
 `ecce-md [-o OUT] [--threads N] input`; without `--threads`, `OMP_NUM_THREADS`
 or all cores. Exit status 0, 1 for an error, 241 for a minimisation that ran
 out of steps (as `ecce-qm`). Every keyword with its default is listed at the
 top of `src/md/input.hpp`.
+
+## Molecules
+
+`model` reads a parameter set, and `molecule` describes a molecule of one's own:
+
+    molecule propane
+      atom CH3 0.154 0 0            # type and a geometry (used by fill only)
+      atom CH2 0 0 0
+      atom CH3 -0.0626 0.1407 0
+      bond 1 2 0.154 rigid          # or a force constant, kJ/mol/nm^2
+      bond 2 3 0.154 rigid
+      angle 1 2 3 114 519.65        # degrees, kJ/mol/rad^2; or rigid
+      exclude 2                     # the default
+    end
+
+- **Bonds and angles** are harmonic, with k/2 (r - r0)^2 and k/2 (theta - theta0)^2.
+  Papers and programs that write K (r - r0)^2 give half of this k. There are no
+  dihedral angles.
+- **Excluded pairs**: atoms up to `exclude` bonds apart do not interact by
+  Lennard-Jones and Coulomb forces. With 2, atoms joined by a bond or an angle; the
+  ends of a chain of four (1-4) then interact in full. The reciprocal part of the
+  Ewald sum contains every pair, so `erf(alpha r)/r` of the excluded ones is taken
+  out again, with its force and virial.
+- **Placing them**: `fill NAME N` puts N molecules, or single atoms of a type, on the
+  free places of a lattice at random orientations; several `fill` lines mix.
+  `atoms NAME` reads coordinates, whole molecules one after another. Molecules cut by
+  the edge of the box are made whole. Coordinates with few digits are corrected to
+  the exact rigid distances, and refused if a distance is wrong by more than 10%.
+- **Rigid distances** are kept by solving the equations of a molecule together
+  (M-SHAKE, Kraeutler et al. 2001) to 1e-13, and the velocities along them are removed exactly
+  (RATTLE), at every step and in the minimiser. A rigid angle is a third fixed
+  distance. Each takes one degree of freedom from the temperature. A straight rigid
+  molecule (CO2) is not possible this way.
+- **Time step**: 0.002 ps with rigid water, less with bonds that vibrate (0.0005 for
+  SPC/Fw).
+- **Pressure** is that of the centres of the molecules: their kinetic energy and the
+  forces between molecules. The end of the output also gives the pressure over atoms,
+  with the constraint forces, which other programs print. For rigid molecules the two
+  are the same number; with vibrating bonds only their means are.
+- **The barostat** moves the centres and keeps shapes and rotation.
+- The output gives the temperature of the centres and of the motion inside (rotation
+  and vibration) apart.
+- The trajectory has molecules whole, numbered and named as residues. The restart
+  file knows which atoms form molecules; the continued run needs the same `model` and
+  `molecule` lines, and ignores `fill` and `atoms`.
+
+| model | contents | source |
+|---|---|---|
+| `noble-gases` | Ne, Ar, Kr, Xe | Rutkai, Thol, Span, Vrabec, Mol. Phys. 115, 1104 (2017), Table 1, column LJ |
+| `spce` | rigid `water` | Berendsen, Grigera, Straatsma, J. Phys. Chem. 91, 6269 (1987) |
+| `tip3p` | rigid `water` | Jorgensen et al., J. Chem. Phys. 79, 926 (1983) |
+| `spcfw` | flexible `water` | Wu, Tepper, Voth, J. Chem. Phys. 124, 024503 (2006) |
+| `nacl-spce`, `nacl-tip3p` | Na, Cl for that water | Joung, Cheatham, J. Phys. Chem. B 112, 9020 (2008), Table 5 |
+| `trappe` | CH4 (one site), `ethane`, `propane`, `methanol` | TraPPE-UA: Martin, Siepmann, J. Phys. Chem. B 102, 2569 (1998); Chen, Potoff, Siepmann, J. Phys. Chem. B 105, 3093 (2001) |
+
+All use Lorentz-Berthelot mixing, the default. `noble-gases` and `trappe` were fitted
+with the whole Lennard-Jones potential, so use `lj_cutoff tail` to compare with
+experiment. The argon of the examples and tests here is an older one. Values in the
+source are in `src/md/models.cpp`, converted to kJ/mol and nm.
 
 ## What it computes
 
@@ -69,7 +144,7 @@ top of `src/md/input.hpp`.
 - **Dynamics**: velocity Verlet. Starting velocities are drawn from `seed`,
   the same on every platform; the centre of mass is stopped and the
   temperature scaled to the value asked for. Temperature counts 3N-3 degrees
-  of freedom. The structure cools as the lattice melts: a run started from a
+  of freedom, less the rigid distances. The structure cools as the lattice melts: a run started from a
   crystal at T ends near T/2.
 - **NVT and NPT**: next section.
 - **Minimisation**: FIRE (default) or steepest descent, until no atom feels
@@ -130,7 +205,7 @@ in NVE, which goes as the square of the time step. Use `lj_cutoff shift`: with `
 pair crosses the cutoff, which shows here too.
 
 **Pressure**: the momentum of the whole system is zero, and its kinetic part
-counts 3N-3 degrees of freedom, as in other programs. In NPT the mean of this
+counts 3N-3 degrees of freedom (N molecules), as in other programs. In NPT the mean of this
 pressure is the pressure asked for. The output also gives the isothermal
 compressibility from the volume fluctuation, <dV^2>/(<V> kT).
 
@@ -155,17 +230,12 @@ for more. The box edge must be at least twice the cutoff.
 | `neighbor` | cell list and neighbour list with a skin |
 | `forces` | `ForceTerm`, `ForceField` (sum of terms), Lennard-Jones and real-space Ewald, pressure |
 | `ewald` | reciprocal part, direct sum, table of erf(alpha r)/r |
+| `bonded` | bonds, angles, the Coulomb correction of excluded pairs |
+| `constraints` | rigid distances: positions, velocities, virial |
+| `models` | the parameter sets, as text of the input |
 | `integrate` | `Integrator`, `VelocityVerlet`, minimisers |
 | `ensemble` | `EnsembleVerlet`: thermostat, barostat, random numbers |
 | `input`, `output`, `main` | keywords, restart, tables, trajectory |
-
-Later stages: bonds and angles are further `ForceTerm`s, whose pairs also need
-to be excluded from the neighbour list (and `-erf(alpha r)/r` added, from the
-same table). Constraints act inside the Verlet step and add to the virial and to
-`removed_dof`; the thermostat then needs no change, since one common factor keeps
-them. The barostat scales every atom, which would stretch a rigid molecule: with
-constraints it has to scale the centres of the molecules (positions and
-velocities) and use the molecular pressure.
 
 ## Checks
 

@@ -46,6 +46,21 @@ void NeighborList::build(System& s) {
   // and equal shares of the atoms are equal shares of the work.
   auto mine = [](long i, long j) { return ((i + j) & 1) ? j > i : j < i; };
 
+  // Excluded pairs are taken out of the finished list: few atoms have any
+  // partner there, and the search stays as it is.
+  std::vector<int> mol(s.molecular() ? n : 0);
+  for (size_t m = 0; m < s.molecules.size() && !mol.empty(); ++m)
+    for (int i = 0; i < s.molecules[m].count; ++i) mol[s.molecules[m].first + i] = static_cast<int>(m);
+  auto exclude = [&](long i, std::vector<int>& l) {
+    if (mol.empty()) return;
+    const Molecule& m = s.molecules[mol[i]];
+    if (m.kind < 0) return;
+    const std::vector<int>& e = s.kinds[m.kind].excluded[i - m.first];
+    l.erase(std::remove_if(l.begin(), l.end(), [&](int j) {
+              return j >= m.first && j < m.first + m.count && std::find(e.begin(), e.end(), j - m.first) != e.end();
+            }), l.end());
+  };
+
   Vec3 lo, len = s.box;
   int nc[3] = {1, 1, 1};
   bool cells = rc_ > 0;
@@ -78,6 +93,7 @@ void NeighborList::build(System& s) {
         }
         l.push_back(static_cast<int>(j));
       }
+      exclude(i, l);
     }
     return;
   }
@@ -121,6 +137,7 @@ void NeighborList::build(System& s) {
             if (dot(d, d) < rl2) l.push_back(j);
           }
         }
+    exclude(i, l);
   }
 }
 
