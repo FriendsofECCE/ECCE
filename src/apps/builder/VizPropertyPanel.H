@@ -50,6 +50,11 @@ class VizPropertyPanel : public PropertyPanel,
     //  for the MOs panel that switches the orbital just shown off again.
     virtual bool drawsInViewer() const { return true; }
 
+    //  The user unticked the panel's box, and nothing has shown it since.
+    bool hiddenByUser() const { return p_hiddenByUser; }
+    //  Keyboard focus in the panel leaves an unticked overlay off.
+    virtual bool staysHidden() const { return false; }
+
     //  The panel's "Show in viewer" box (0 until the panel is shown).
     wxCheckBox *viewerToggle() const { return p_viewerToggle; }
 
@@ -71,6 +76,10 @@ class VizPropertyPanel : public PropertyPanel,
 
     void selectFragStep(int index);
     void addViewerToggle();
+    virtual wxString viewerToggleLabel() const { return "Show in viewer"; }
+    virtual wxString viewerToggleTip() const
+    { return "Draw this property in the 3-D view; untick "
+             "it to show the molecule alone"; }
     void adoptViewerToggle(wxCheckBox *box);
     bool isRelevent(IPropCalculation *propCalc,
                     const string& code, 
@@ -85,6 +94,7 @@ class VizPropertyPanel : public PropertyPanel,
     bool p_hasFocus;
     bool p_isPinned;
     wxCheckBox *p_viewerToggle;
+    bool p_hiddenByUser = false;
 };
 
 #endif // VIZPROPERTYPANEL_H_

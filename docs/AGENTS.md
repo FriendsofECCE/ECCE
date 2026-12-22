@@ -410,6 +410,15 @@ the panel's **Select Distinct...** button: it runs `ecce-ensemble pick
 `GTSTRESS: endistinct ranks=<r>... note=<n distinct of N; m merged within X Å>`. Output goes to stderr as `GTSTRESS: ...` lines; the same
 commands work under `ECCE_VIEWER_SCENE`. Test: `tests/apps/ensemble_patterns_test.py`.
 
+The **MOs** panel draws an orbital when its row is clicked or reached with the
+arrow keys; the newest choice wins and there is no Compute button (the
+**Surfaces** entry keeps it). **Show surface** unticked hides the surface, and
+a click then only selects. Scene commands: `moclick <n>...` (rows clicked
+without a pause), `mowait running|progress|done`, `moshow 0|1` (the box) and
+`mosurf <name>` (writes the orbital drawn, the one selected, and whether the
+surface is visible). `moselect` only selects. Test:
+`tests/apps/mo_click_test.py`.
+
 `surfmesh <name>` (Builder scene script, after an MOs-panel surface is drawn)
 writes `<name>.txt`: per isosurface its threshold, vertex and triangle counts,
 boundary edges (used by one triangle; 0 means closed), edges used by more than
