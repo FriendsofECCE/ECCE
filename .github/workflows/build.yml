@@ -563,6 +563,7 @@ jobs:
           hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
           q="$mnt/ECCE.app/Contents/Resources/ecce/bin/ecce-qm"
           test -x "$q"
+          test -s "$mnt/ECCE.app/Contents/Resources/ecce/doc/licenses/libomp-LICENSE.TXT"
           set -o pipefail  # else tee's status hides a failed check
           python3 tests/qm/package_check.py "$q" "$mnt/ECCE.app/Contents/Resources/ecce/data/admin/basissets" --max-mb 40 --all-cores | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
           hdiutil detach "$mnt" -quiet

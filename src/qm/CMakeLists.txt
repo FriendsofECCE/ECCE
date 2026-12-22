@@ -39,6 +39,11 @@ if(APPLE AND NOT TARGET OpenMP::OpenMP_CXX)
       INTERFACE_INCLUDE_DIRECTORIES "${ECCE_QM_LIBOMP_INCLUDE}"
       INTERFACE_LINK_LIBRARIES "${ECCE_QM_LIBOMP}")
     message(STATUS "ecce-qm: static OpenMP runtime ${ECCE_QM_LIBOMP}")
+    # The runtime is redistributed inside ecce-qm, so its licence goes along.
+    if(NOT ECCE_QM_STANDALONE)
+      install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/libomp/LICENSE.TXT
+              DESTINATION doc/licenses RENAME libomp-LICENSE.TXT COMPONENT client)
+    endif()
   endif()
 endif()
 if(NOT TARGET OpenMP::OpenMP_CXX)

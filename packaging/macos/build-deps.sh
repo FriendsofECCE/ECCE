@@ -76,6 +76,12 @@ fetch $omp/cmake-18.1.8.src.tar.xz cmake   # its build looks for ../cmake
 cm openmp -DOPENMP_STANDALONE_BUILD=ON -DLIBOMP_ENABLE_SHARED=OFF \
   -DLIBOMP_INSTALL_ALIASES=OFF -DLIBOMP_OMPD_SUPPORT=OFF \
   -DLIBOMP_USE_HWLOC=OFF -DOPENMP_ENABLE_LIBOMPTARGET=OFF
+# minos.py sees only the linked ecce-qm, not what an archive was built for.
+otool -l "$P/lib/libomp.a" | awk -v t="$MACOSX_DEPLOYMENT_TARGET" '
+  function n(v, a) { split(v, a, "."); return a[1] * 100 + a[2] }
+  /LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION/ { want = 1 }
+  want && ($1 == "version" || $1 == "minos") { want = 0; seen = 1; if (n($2) > n(t)) bad = $2 }
+  END { if (bad || !seen) { print "libomp.a: minimum macOS " bad ", wanted " t; exit 1 } }'
 
 # ECCE links -ljpeg itself (texture images in the viewer)
 fetch https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.2/libjpeg-turbo-3.1.2.tar.gz jpeg
