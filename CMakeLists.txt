@@ -5044,6 +5044,17 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_scan_panel PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 
+  # The panels name the scan/IRC point their data belongs to (#1231).
+  foreach(_case g16irc orcairc scan)
+    add_test(NAME apps_path_point_notes_${_case}
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/path_point_notes_test.py
+                     --build ${CMAKE_BINARY_DIR} --case ${_case}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+    set_tests_properties(apps_path_point_notes_${_case} PROPERTIES TIMEOUT 600
+                         SKIP_RETURN_CODE 77)
+  endforeach()
+
   # Fit Morse and Compare in the Relaxed Scan panel equal ecce-morse (#858).
   add_test(NAME apps_morse_panel
            COMMAND ${PYTHON3_EXECUTABLE}

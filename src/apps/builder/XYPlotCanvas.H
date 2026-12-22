@@ -105,6 +105,7 @@ class XYPlotCanvas : public wxPanel
     {
       p_curves.clear();
       p_selCurve = p_selIndex = p_hoverCurve = p_hoverIndex = -1;
+      p_refCurve = p_refIndex = -1;
       p_zoomed = false;
       p_whole = false;
       Refresh();
@@ -264,6 +265,16 @@ class XYPlotCanvas : public wxPanel
       p_selIndex = index;
       Refresh();
     }
+    /** A hollow diamond around a point, independent of the selection; its
+     *  meaning is added to the hover readout there. */
+    void setReferencePoint(int curve, int index, const wxString& meaning)
+    {
+      p_refCurve = curve;
+      p_refIndex = index;
+      p_refMeaning = meaning;
+      Refresh();
+    }
+    int referenceIndex() const { return p_refIndex; }
     int selectedCurve() const { return p_selCurve; }
     int selectedIndex() const { return p_selIndex; }
 
@@ -516,6 +527,15 @@ class XYPlotCanvas : public wxPanel
           dc.DrawLine(x, p_plot.y, x, p_plot.GetBottom());
       }
       for (size_t c = 0; c < p_curves.size(); c++) paintCurve(dc, (int)c);
+      if (pointOk(p_refCurve, p_refIndex)) {
+        const Curve& cv = p_curves[p_refCurve];
+        const int x = xOf(cv.x[p_refIndex]), y = yOf(cv.y[p_refIndex]), r = 11;
+        const wxPoint corner[] = {wxPoint(x, y - r), wxPoint(x + r, y),
+                                  wxPoint(x, y + r), wxPoint(x - r, y)};
+        dc.SetBrush(*wxTRANSPARENT_BRUSH);
+        dc.SetPen(wxPen(p_palette.text, 2));
+        dc.DrawPolygon(4, corner);
+      }
       if (pointOk(p_selCurve, p_selIndex)) {
         const Curve& cv = p_curves[p_selCurve];
         const int x = xOf(cv.x[p_selIndex]), y = yOf(cv.y[p_selIndex]);
@@ -1030,6 +1050,7 @@ class XYPlotCanvas : public wxPanel
                                   cv.x[index], p_roXUnit));
       lines.push_back(readoutLine(p_roY.empty() ? wxString("y") : p_roY,
                                   cv.y[index], p_roYUnit));
+      if (curve == p_refCurve && index == p_refIndex) lines.push_back(p_refMeaning);
       return lines;
     }
 
@@ -1248,6 +1269,8 @@ class XYPlotCanvas : public wxPanel
     bool p_lockX = false;
     PointHandler p_handler;
     int p_selCurve, p_selIndex, p_hoverCurve, p_hoverIndex;
+    int p_refCurve = -1, p_refIndex = -1;
+    wxString p_refMeaning;
     wxPoint p_hoverAt;
 
     //  View: the full data range unless zoomed.  p_x0.. are what the last

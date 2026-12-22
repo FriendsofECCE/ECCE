@@ -257,6 +257,7 @@ void IRCPanel::fill()
     std::vector<double> y(n);
     for (size_t i = 0; i < n; i++) y[i] = (p_hartree[i] - ref) * factor(kcal);
     p_plot->addCurve(p_coord, y);
+    p_plot->setReferencePoint(0, propertiesPoint(calc), POINT_MARK_TEXT);
   }
   p_plot->setXAxisLabel(mw ? "Reaction coordinate (" + xUnit + ")"
                            : wxString("Point from the TS"));
@@ -283,6 +284,7 @@ void IRCPanel::fill()
 void IRCPanel::refresh()
 {
   fill();
+  updatePointNotes(getCalculation(), getOwner());
   if (p_selected >= (int)p_coord.size()) p_selected = -1;
   if (p_selected >= 0 && hasFocus()) showPoint(p_selected);
 }
@@ -445,6 +447,11 @@ int IRCPanel::selectedRow() const
   return rows.GetCount() ? rows[0] : -1;
 }
 
+int IRCPanel::propertiesMark() const
+{
+  return p_plot->referenceIndex();
+}
+
 int IRCPanel::markerPoint() const
 {
   return p_plot->selectedIndex();
@@ -478,7 +485,7 @@ int IRCPanel::showPoint(int index)
   sg.touchChemDisplay();
   ecce::EventDispatcher::getDispatcher().publish(ecce::Event("StepChange"));
   const int oldPoint = calc->orbitalPoint();
-  selectOrbitalPoint(calc, p_frame[index], index, getOwner());
+  selectPathPoint(calc, p_frame[index], index, getOwner());
   if (p_stepping && showMo()) followMo(calc, oldPoint);
   return p_frame[index];
 }

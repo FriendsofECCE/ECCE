@@ -84,6 +84,8 @@ class ScanPanel : public VizPropertyPanel
 
       /** The plot marker's point, -1 if none. */
       int markerPoint() const;
+      /** The row marked as the one the one-point results are of, -1 if none. */
+      int propertiesMark() const;
 
       /** The row selected in the table, -1 if none. */
       int selectedRow() const;

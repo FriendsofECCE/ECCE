@@ -376,6 +376,7 @@ void ScanPanel::refresh()
 {
   if (p_morse && p_morse->GetValue()) runFit();
   fill();
+  updatePointNotes(getCalculation(), getOwner());
   if (p_selected >= (int)p_coord.size()) p_selected = -1;
   if (p_selected < 0) return;
   p_syncing = true;
@@ -444,7 +445,7 @@ int ScanPanel::showPoint(int index)
   // that showed them all.
   if (wholeInView && getFW().atomsOutsideView()) getFW().center();
   ecce::EventDispatcher::getDispatcher().publish(ecce::Event("StepChange"));
-  selectOrbitalPoint(calc, p_frame[index], index, getOwner());
+  selectPathPoint(calc, p_frame[index], index, getOwner());
   return p_frame[index];
 }
 
@@ -533,6 +534,11 @@ int ScanPanel::step(const std::string& which)
 void ScanPanel::selectRow(int index)
 {
   if (index >= 0 && index < points()) p_grid->GoToCell(index, 0);
+}
+
+int ScanPanel::propertiesMark() const
+{
+  return p_plot->referenceIndex();
 }
 
 int ScanPanel::markerPoint() const
@@ -1027,6 +1033,12 @@ void ScanPanel::drawCurves()
     for (size_t i = 0; i < y.size(); ++i) y[i] = (p_fitE[i] - zero) * factor(kcal);
     const int fit = p_plot->addCurve(p_fitR, y, "Morse fit", 0, XYPlotCanvas::LINE);
     p_plot->setCurveStyle(fit, true, 2);
+  }
+  if (!p_curves.empty()) {
+    const auto& own = p_curves[0].ownPoint;
+    const auto at = std::find(own.begin(), own.end(), propertiesPoint(getCalculation()));
+    if (at != own.end())
+      p_plot->setReferencePoint(0, (int)(at - own.begin()), POINT_MARK_TEXT);
   }
   p_plotArea->Layout();
   p_plotArea->FitInside();

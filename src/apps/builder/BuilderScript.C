@@ -2048,6 +2048,33 @@ void Builder::runBuilderScript(const std::string& file)
                   note ? note->GetLabel().utf8_str().data() : "",
                   mp->tableState().c_str());
         }
+      } else if (w[0] == "pointnotes") {
+        //  pointnotes: the line each open panel has about the scan/IRC point
+        //  its data belongs to, and the points marked on the curve (#1231).
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this)) {
+            wxStaticText *note = dynamic_cast<wxStaticText*>(
+                wxWindow::FindWindowByName("orbitalPointNote", p));
+            if (note && note->IsShown()) {
+              wxString text = note->GetLabel();
+              text.Replace("\n", " ");   // put in by Wrap()
+              fprintf(stderr, "BUILDER: pointnote %s = %s\n", p->getName().c_str(),
+                      text.utf8_str().data());
+            }
+            int selected = -2, data = -2;
+            if (IRCPanel *ip = dynamic_cast<IRCPanel*>(p)) {
+              selected = ip->markerPoint();
+              data = ip->propertiesMark();
+            } else if (ScanPanel *sp = dynamic_cast<ScanPanel*>(p)) {
+              selected = sp->markerPoint();
+              data = sp->propertiesMark();
+            }
+            if (data != -2)
+              fprintf(stderr, "BUILDER: pathmarks selected=%d properties=%d\n",
+                      selected, data);
+          }
+        fprintf(stderr, "BUILDER: pointnotes end\n");
       } else if (w[0] == "spectrumcsv" && w.size() >= 2) {
         //  spectrumcsv <path> [ir|raman]: the Vibrational Frequencies
         //  panel's Export .csv (#392) without the file dialog.

@@ -106,7 +106,9 @@ selected they show the last computed point. ORCA prints the orbitals of an
 IRC once, at the TS: with the TS point selected in the **IRC Path** panel
 the orbital panels show them, and for every other point a note says that ORCA
 gives no orbitals there. For the other codes these panels always show the
-last computed point.
+last computed point. Charges, dipole moment and the other results of one
+structure name their point in the first line of the panel; see
+[Which point the other panels describe](constraints-and-dummy-atoms.md#which-point-the-other-panels-describe).
 Tick **Show MO while playing** under the IRC playback buttons (off by
 default) to watch an orbital change along the path: select an orbital in the
 **MOs** panel, then play or step. On every new point the panel shows the

@@ -88,6 +88,8 @@ class IRCPanel : public VizPropertyPanel
 
       /** The point marked in the plot, -1 if none. For scripts and tests. */
       int markerPoint() const;
+      /** The row marked as the one the one-point results are of, -1 if none. */
+      int propertiesMark() const;
 
       /** Axis labels, table headers and the hover readout of point <index>, " | " apart. For tests. */
       std::string axisText(int index) const;

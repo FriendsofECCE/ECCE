@@ -518,6 +518,21 @@ table and playback refer to the active calculation. Test:
 `tests/apps/scan_compare_test.py`, with isolated stored fixtures copied from
 an existing scan example. Put `background 1 1 1` before screenshots.
 
+### Which scan/IRC point a panel's data belongs to (#1231)
+
+On a relaxed scan or an IRC, a panel with the data of one structure (charges,
+moments, Energies, S**2, vibrations, thermochemistry, UV/Vis, NMR/EPR, density
+of states) starts with a line such as `Point 5 of 5 (last point); not stored
+for the other points. Selected: point 2 of 5.` Energies adds the selected
+point's total energy. ORCA IRC data is the transition state's; other codes
+leave that of the end computed last (no number when both ends have the same
+energy). Orbital panels follow the selection where orbitals are stored per
+point. A hollow diamond on the curve marks the point of the one-point data.
+Builder script: `pointnotes` logs `pointnote <panel> = <line>` for each open
+panel and `pathmarks selected=<i> properties=<i>` (0-based plot points, -1
+none). Never pair such a panel's value with another point's energy or
+structure. Test: `tests/apps/path_point_notes_test.py`.
+
 ### Playback Repeat (#1229)
 
 The Relaxed Scan, IRC Path and Geometry Trace panels have **Repeat: off /

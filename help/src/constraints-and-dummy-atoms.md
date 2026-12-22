@@ -101,6 +101,20 @@ Profile. Their note identifies the point. ORCA and Gaussian 16 input generated b
 request the needed orbitals automatically. Calculations with only the
 final orbitals keep the last computed point and identify it in the note.
 
+### Which point the other panels describe
+
+Charges, dipole moment, vibrations and other results of one structure are
+stored for one point only. Each of these panels starts with a line naming
+that point, for example **Point 5 of 5 (last point)**, and the point you have
+selected if it is another one. **Energies** also gives the total energy of
+the selected point. A hollow diamond on the curve marks the point these
+results belong to.
+
+The same holds for an **IRC Path**. There the results are those of the
+transition state for ORCA, and of the end of the path computed last for
+ECCE-QM and Gaussian 16. Vibrations and thermochemistry of an IRC job always
+belong to the transition state.
+
 ### Compare scans
 
 **Compare...** opens the same calculation browser as **File > Open**. Browse
