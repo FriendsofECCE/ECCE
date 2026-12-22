@@ -86,11 +86,10 @@ wavefunctions (low / normal / high). The density needs four times as much.
 | Na | 38 / 44 / 48 | 269 | 9 | | K | 33 / 37 / 43 | 361 | 9 |
 | Mg | 38 / 42 / 48 | 207 | 10 | | Cu | 42 / 46 / 52 | 279 | 19 |
 
-With Si LDA (12 / 16 / 22) that is 2.4 MB. The teaching examples also use N
-(36 / 42 / 48, urea), Cs (19 / 25 / 29, CsCl) and Po (28 / 32 / 38, simple
-cubic), 0.8 MB together. A useful full set for one functional is those and Li,
-F, P, S, Ar, Ca, Ti, Fe, Ni, Zn, Ga, Ge, As, Ag, Au: 28 elements, 6.6 MB (1.8 MB
-compressed).
+With these also Li, N, F, P, S, Ar, Ca, Ti, Fe, Ni, Zn, Ga, Ge, As, Ag, Cs, Au
+and Po (PBE; normal cutoffs N 42, Cs 25, Po 32), and Si for LDA (12 / 16 / 22):
+28 elements, 6.8 MB (1.9 MB compressed). They cover the teaching examples and
+common materials.
 
 ## Tests
 
