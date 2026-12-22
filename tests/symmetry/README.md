@@ -155,10 +155,16 @@ recipe tables as the periodic groups and expand them in the order of
 autosym, and Find, Clean and Generate in sequence, on random atoms in every
 group. Where the operations of the Fortran's group do not map the molecule onto
 itself within three thresholds, the C++ must give a group for which they do;
-everywhere else it must give the Fortran's answer.
+everywhere else it must give the Fortran's answer or a larger group that holds,
+and for an undistorted molecule at least the group it was made with.
+`reference/expected_cxx/` has the corpus cases in which the C++ finds a larger
+group; `reference/point_groups_test.py --impl DIR` turns some twenty molecules of
+the common point groups at random, a few of them with only a lower symmetry.
 `reference/wrong_axes_test.py --impl DIR` runs Find and Clean on five such
 molecules (`wrong_axes.txt`), and checks that Clean refuses to move an atom by
-more than ten thresholds (at least 0.1 Å). The cleaner performs the same nearest-atom orbit averaging as `sym_avg.f`. This keeps
+more than ten thresholds (at least 0.1 Å). `reference/cubic_molecules_test.py
+--impl DIR` turns cubic molecules (adamantane, cubane, C60 and others) at random;
+the Fortran gives C1 for some of the orientations. The cleaner performs the same nearest-atom orbit averaging as `sym_avg.f`. This keeps
 the full `spgen` molecular coverage without linking the Fortran module/runtime
 into the C++ executable.
 
