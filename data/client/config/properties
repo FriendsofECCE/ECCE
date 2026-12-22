@@ -32,6 +32,9 @@
 #          Within a group rows keep this file's order.  A new energy
 #          property needs only its line here, with a group.
 #
+# A code pack brings its own keys in properties/properties of the pack, in
+# this format (docs/claude/codereg/code-pack-manifest-format-475.md).
+#
 ###############################################################################
 # Fields MUST be tab separated.  If they are not, you should get a fatal
 # assert runnning load_refdb.
@@ -433,6 +436,8 @@ Energy		Potential Energy Vector			PECPVEC		Energy		PropTSVector<Geometry Step>
 Energy		Electron Kinetic Vector			EKCPVEC		Energy		PropTSVector<Geometry Step>
 Energy		Ion Kinetic Vector			IKCPVEC		Energy		PropTSVector<Geometry Step>
 Energy		TimeStep Vector				TIMECPVEC	Time		PropTSVector<Geometry Step>
+# A structure in reduced units: NA, never Angstrom (#1202).
+Geometry	GeometryTrace (reduced units)		BEADTRACE	NA		PropTSVecTable<Geometry Step,Atom,Coordinate>
 Geometry	GeometryTrace				TGRADCPVEC	Length		PropTSVecTable<Geometry Step,Atom,Coordinate>
 Energy		Gradient Norm Vector			GRADNORMCPVEC	Gradient	PropTSVector<Geometry Step>
 Energy		Orbital Gradient Norm Vector		OGRADNORMCPVEC	Gradient	PropTSVector<Geometry Step>

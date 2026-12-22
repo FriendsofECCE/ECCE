@@ -2,7 +2,7 @@
 type: map
 title: "LAMMPS: a one-file deck with the atoms after quit, settings in fixed units, a pack only (#1171, #1173)"
 area: codereg
-paths: ["packs/LAMMPS/pack.txt", "data/client/cap/LAMMPS.edml", "scripts/parsers/ai.lammps", "scripts/parsers/lammps_data.py", "scripts/parsers/lammps_job.py", "scripts/parsers/lammps_check.py", "scripts/codereg/lammpstheory.py", "scripts/codereg/lammpsruntype.py", "tests/lammps/runs_test.py"]
+paths: ["packs/LAMMPS/pack.txt", "data/client/cap/LAMMPS.edml", "scripts/parsers/ai.lammps", "scripts/parsers/lammps_data.py", "scripts/parsers/lammps_job.py", "scripts/parsers/lammps_check.py", "scripts/codereg/lammpstheory.py", "scripts/codereg/lammpsruntype.py", "tests/lammps/runs_test.py", "scripts/parsers/lammps_reaxff.py"]
 issues: [1030, 1171, 1173]
 ---
 - **The deck is one file.** LAMMPS reads atoms only from a data file, so that
@@ -28,3 +28,9 @@ issues: [1030, 1171, 1173]
 - Tests: `lammps_input` (goldens and refusals), `lammps_runs` (real runs against
   a direct lattice sum, energy conservation, thermostat and barostat means),
   `packs_lammps`, and with the option ON `launch_lammps` and `apps_packs_missing`.
+- **ReaxFF** (#1177): an element can be listed in a force field file without any
+  bond parameters (S in `ffield.reax.lg`); LAMMPS runs it and the atom never
+  bonds, so `lammps_reaxff.read` does not count it as covered. The time step has its
+  own key, or 1 fs would stay from another theory. The Viewer must draw the bonds
+  of each frame from its distances (covalent radii, nearest image in a cell),
+  not from the structure; not done.

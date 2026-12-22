@@ -31,6 +31,8 @@ PARTS = {
     'pixmaps': 'data/client/pixmaps',
     'verify': 'data/client/config/verify',
 }
+# Parts whose files lie in packs/<name>/<part>/, not in the built-in tree.
+OWN_PARTS = ('help', 'properties')
 # What an old calculation needs from the .edml when the pack is absent: the
 # stored files' types, the AO order of its orbitals, its basis rules.
 STUB_KEEP = ('DataFiles', 'MOOrdering', 'GaussianBasisSetRules')
@@ -43,13 +45,13 @@ def read_spec(path):
         if not words:
             continue
         key, values = words[0], words[1:]
-        if key in PARTS or key == 'help':
+        if key in PARTS or key in OWN_PARTS:
             spec['parts'].setdefault(key, []).extend(values)
         elif key in ('codes', 'fragment'):
             spec[key] = values
         elif key == 'pack_only':
             spec[key] = values == ['yes']
-        elif key in ('pack', 'version', 'min_ecce'):
+        elif key in ('pack', 'version', 'min_ecce', 'potentials'):
             spec[key] = values[0]
         else:
             raise ValueError('%s: unknown key %s' % (path, key))
@@ -60,8 +62,8 @@ def tree_files(spec):
     """[(pack-relative path, tree Path)] in pack order; a glob matching nothing is an error."""
     out = []
     for part, patterns in spec['parts'].items():
-        if part == 'help':
-            continue                      # packs/<name>/help, rendered by collect()
+        if part in OWN_PARTS:
+            continue                      # collect() takes them
         for pattern in patterns:
             hits = sorted(p for p in (REPO / PARTS[part]).glob(pattern) if p.is_file())
             if not hits:
@@ -169,7 +171,40 @@ def collect(spec):
     if spec.get('fragment'):
         files['config/%s.xml' % spec['pack']] = fragment(spec)
     files.update(help_pages(spec))
+    files.update(properties(spec))
     return files, modes
+
+
+def properties(spec):
+    """The pack's property keys and panels, checked: ECCE only skips a faulty one."""
+    folder = spec['folder'] / 'properties'
+    out = {'properties/' + n: (folder / n).read_bytes() for n in spec['parts'].get('properties', [])}
+    keys = _property_keys(CONFIG / 'properties')
+    if 'properties/properties' in out:
+        own = _property_keys(folder / 'properties')
+        if own & keys:
+            raise RuntimeError('%s: ECCE has the property %s already' % (spec['pack'], ', '.join(sorted(own & keys))))
+        keys |= own
+    if 'properties/panels.xml' in out:
+        names = [e.text for e in ET.parse(str(CONFIG / 'PropertyPanelDescriptor.xml')).iterfind('PropertyPanel/name')]
+        for panel in ET.fromstring(out['properties/panels.xml']).iterfind('PropertyPanel'):
+            name = panel.findtext('name')
+            unknown = [p.get('name') for p in panel.iterfind('property') if p.get('name') and p.get('name') not in keys]
+            if not name or not panel.findtext('class') or name in names or unknown:
+                raise RuntimeError('%s: panel %s needs a name of its own, a class and known properties %s' % (
+                    spec['pack'], name, unknown))
+    return out
+
+
+def _property_keys(path):
+    keys = set()
+    for line in path.read_text(encoding='latin-1').splitlines():
+        if line.strip() and not line.startswith('#'):
+            fields = [f for f in line.split('\t') if f.strip()]
+            if len(fields) < 5:
+                raise RuntimeError('%s: not a property: %s' % (path, line))
+            keys.add(fields[2].strip())
+    return keys
 
 
 def help_pages(spec):
@@ -199,8 +234,23 @@ def manifest(spec, files, **override):
     obj = {'format': 1, 'name': spec['pack'], 'version': spec['version'],
            'min_ecce': spec['min_ecce'], 'codes': spec['codes'],
            'files': [{'path': p, 'sha256': sha256(d)} for p, d in sorted(files.items())]}
+    if 'potentials' in spec:
+        obj['potentials'] = potentials(spec, files)
     obj.update(override)
     return obj
+
+
+POTENTIAL_KEYS = ('file', 'elements', 'source', 'licence', 'origin', 'package')
+
+
+def potentials(spec, files):
+    """The data files the pack uses and does not carry, from its own list."""
+    entries = json.loads(files['parsers/' + spec['potentials']].decode('utf-8'))
+    for entry in entries:
+        lost = [k for k in POTENTIAL_KEYS if not entry.get(k)]
+        if lost:
+            raise RuntimeError('%s: potential %s has no %s' % (spec['pack'], entry.get('file'), ', '.join(lost)))
+    return [{k: e[k] for k in POTENTIAL_KEYS} for e in entries]
 
 
 def write_zip(path, members, modes, manifest_obj=None, raw_manifest=None):

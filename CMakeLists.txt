@@ -2928,6 +2928,14 @@ target_link_libraries(dummy_fragment_test PRIVATE eccetdat ecceutil)
 add_test(NAME dummy_fragment COMMAND dummy_fragment_test)
 set_tests_properties(dummy_fragment PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
+# tests/beads (#1202): beads in the data model and chemsys.mvm; the stored
+# examples are written without a word about beads.
+add_executable(beads_data_test tests/beads/beads_data_test.C)
+target_link_libraries(beads_data_test PRIVATE eccetdat ecceutil)
+file(GLOB_RECURSE _stored_mvm ${CMAKE_SOURCE_DIR}/data/client/examples/*/chemsys.mvm)
+add_test(NAME beads_data COMMAND beads_data_test ${_stored_mvm})
+set_tests_properties(beads_data PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=beads;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/beads-home")
 add_executable(counterpoise_test tests/tdat/counterpoise_test.C)
 target_link_libraries(counterpoise_test PRIVATE eccetdat ecceutil)
 add_test(NAME counterpoise COMMAND counterpoise_test)
@@ -3280,6 +3288,12 @@ add_executable(playback_loop_test tests/plots/playback_loop_test.C)
 target_include_directories(playback_loop_test PRIVATE
   ${CMAKE_SOURCE_DIR}/src/apps/builder)
 add_test(NAME playback-loop COMMAND playback_loop_test)
+
+# tests/plots -- the curves of a plotted table (#1177), without wx.
+add_executable(table_plot_series_test tests/plots/table_plot_series_test.C)
+target_include_directories(table_plot_series_test PRIVATE
+  ${CMAKE_SOURCE_DIR}/src/apps/builder)
+add_test(NAME table-plot-series COMMAND table_plot_series_test)
 
 # tests/progress -- the job progress snapshot and the Progress box's lines
 # (#284), without wx; the monitor's [PROGRESS] handling over a real output.
@@ -4163,6 +4177,14 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/look/perpixel.py
                    ${CMAKE_BINARY_DIR}/viewer-scenes)
   set_tests_properties(look_perpixel PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
+  # Beads: colour by chain or by type, radius, labels, picking, POV-Ray (#1202).
+  # Needs `ninja viewer-scenes`, Xvfb and PIL.
+  add_test(NAME beads_viewer
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/beads/beads_viewer_test.py
+                   ${CMAKE_BINARY_DIR}/viewer-scenes)
+  set_tests_properties(beads_viewer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
   # The saved DefaultStyle moves from the old default once (#227).
   add_test(NAME look_default_style
@@ -6111,6 +6133,22 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME viz_atom_index_guard COMMAND viz_atom_index_guard)
   set_tests_properties(viz_atom_index_guard PROPERTIES TIMEOUT 40
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=atomindex;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/atomindex-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/atomindex-cache")
+  # tests/beads (#1202): the commands that rebuild bonds, on a melt.
+  add_executable(beads_commands_test tests/beads/beads_commands_test.C)
+  target_compile_definitions(beads_commands_test PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(beads_commands_test PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(beads_commands_test PRIVATE ${_long_lines_viz_libs}
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  else()
+    target_link_libraries(beads_commands_test PRIVATE
+      "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  endif()
+  add_test(NAME beads_commands COMMAND beads_commands_test)
+  set_tests_properties(beads_commands PROPERTIES TIMEOUT 60
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=beads;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/beads-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/beads-cache")
   foreach(_reader basis properties trajectory text)
     add_test(NAME long_lines_${_reader} COMMAND ${PYTHON3_EXECUTABLE}
       ${CMAKE_SOURCE_DIR}/tests/long_lines/run_test.py
@@ -6908,6 +6946,14 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_cif PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # Beads in the running Builder: mixed units, undo, copy and paste (#1202).
+  add_test(NAME apps_builder_beads
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_beads_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_builder_beads PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # Build > Cut Cluster on quartz and a molecular crystal (#1033).
   add_test(NAME apps_builder_cut_cluster
            COMMAND ${PYTHON3_EXECUTABLE}
@@ -7189,12 +7235,16 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME lammps_input
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/input_test.py)
-  set_tests_properties(packs_lammps lammps_input PROPERTIES TIMEOUT 300)
   add_test(NAME lammps_analysis
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/analysis_test.py
                    --program $<TARGET_FILE:mdanalysis>)
   set_tests_properties(lammps_analysis PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+  # The class example's input and script (#1177); the run itself takes hours.
+  add_test(NAME lammps_example
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/example_test.py)
+  set_tests_properties(packs_lammps lammps_input lammps_example PROPERTIES TIMEOUT 300)
   if(NOT WIN32)
     add_test(NAME lammps_runs
              COMMAND ${PYTHON3_EXECUTABLE}
@@ -7206,6 +7256,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/results_test.py)
     set_tests_properties(lammps_results PROPERTIES TIMEOUT 300)
+    add_test(NAME lammps_reaxff
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/reaxff_test.py)
+    set_tests_properties(lammps_reaxff PROPERTIES TIMEOUT 600)
     add_test(NAME lammps_beads
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/lammps/beads_test.py)

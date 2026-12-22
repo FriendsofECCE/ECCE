@@ -65,6 +65,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Every enabled tool needs a ToolPropertyView for the content type, or the Organizer crashes on selection](every-enabled-tool-needs-a-tool-property-view.md)
 - [A GROMACS topology's local includes (min.ff/...) are collected on attach and staged flat as folder__SLASH__file (#260)](gromacs-includes-in-folders-travel-flat.md)
 - [GROMACS run settings (defines, residue-name groups, barostat type, extra .mdp lines): model, md.gmxtask, ai.gromacs, and the index file written at launch](gromacs-run-settings-travel-md-gmxtask-ai-launchpp-gensub.md)
+- [Beads (#1202): a dummy atom with a type; isDummy(), and bonds that survive deleteAllBonds](beads-are-dummy-atoms-with-a-type-1202.md)
 - [Excluded nodes (#1401): excludeNodes in CONFIG, checked twice, joined to an own --exclude](excluded-nodes-slurm-1401.md)
 - [GPUs (#526): queue .Q keys, launch_gpus, gensub -G/-g/-U, GROMACSGpu program and modules](gromacs-gpus-travel-queue-launchdata-gensub-526.md)
 - [grompp 2025.2: C-rescale does not support anisotropic coupling, Berendsen draws a warning, atom-name mismatches are warnings](grompp-2025-takes-every-barostat-pair-except-c-rescale-anisotropic.md)
@@ -79,12 +80,13 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [CREST is registered like xtb: a two-part deck split by gensub, the ensemble appended to the output, relative energies as CONFREL (#682)](crest-code-registration-stage-1-682.md)
 - [CREST host and guest (#1469): the split is ecce-docksplit's, the parts are relaxed in gensub, and CREST 3.0.2 cannot hold the host](crest-host-guest-1469.md)
 - [Code pack: zip layout, manifest.json (preview format), search path and ecce-pack exit codes (#475)](code-pack-manifest-format-475.md)
+- [A pack that grows: new LAMMPS theories live in the LAMMPS pack; potential files are named in the manifest, never carried (#475, #1177)](code-pack-growing-lammps-475.md)
 - [The shared docking layer (#682, #455): receptor/ligand split in the .param, a pose ensemble as GEOMTRACE + POSESCORE, best-N through ScanPoint](docking-layer-receptor-ligand-pose-ensemble-682.md)
 - [LAMMPS: a one-file deck with the atoms after quit, settings in fixed units, a pack only (#1171, #1173)](lammps-code-registration-1171.md)
 - [LAMMPS with ClayFF and MINFF: converted from the GROMACS topology; atomipy types water hydrogens as hydroxyl (#1172)](lammps-clayff-minff-from-the-gromacs-topology-1172.md)
 - [LAMMPS results: the GROMACS keys and units, the unit style in a side file, a thinned dump (#1174, #1175)](lammps-results-in-the-gromacs-units-1174.md)
 - [How a code offers its trajectory to the shared MD analyses; which GROMACS analyses still call gmx (#1484)](how-a-code-offers-its-trajectory-to-the-md-analyses-1484.md)
-- [LAMMPS bead-spring melt: reduced values under their own keys, beads not shown (#1207)](lammps-bead-spring-melt-1207.md)
+- [LAMMPS bead-spring melt: reduced values under their own keys, the launch stores the chains as the structure (#1207, #1202)](lammps-bead-spring-melt-1207.md)
 - [CP2K is registered like Quantum ESPRESSO: its own dialogs, the library scanned in ai.cp2k, the cell from the Builder, results through cp2k.desc (#329)](cp2k-code-registration-follows-qe.md)
 
 ### How a property gets from disk into the Properties menu

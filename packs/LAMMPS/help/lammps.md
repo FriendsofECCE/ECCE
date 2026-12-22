@@ -40,6 +40,8 @@ field does not know, ECCE says which type is missing and writes no input.
 - **KremerGrest**: a melt of coarse-grained polymer chains; see
   [below](#a-bead-spring-polymer-melt).
 
+- **ReaxFF**: a reactive force field; see [below](#reactions-with-a-reactive-force-field).
+
 All values in the dialogs are in the units their labels give. **Unit style** only
 chooses the units of the LAMMPS input: *real* (kcal/mol, fs, atm) or *metal*
 (eV, ps, bar). ECCE converts, and the first lines of the input name the units.
@@ -59,6 +61,81 @@ A time step of 0.5 fs suits structures with O-H bonds, 1 to 5 fs heavier atoms.
 
 **Geometry** is a minimisation, with the cell fixed or relaxed.
 
+## Reactions with a reactive force field
+
+In the other force fields a bond is a spring that never breaks. **ReaxFF**
+works out from the distances, at every step, which atoms are bonded and what
+charge each has, so molecules can break and form. Use it to see *which*
+reactions can happen in a large, hot or interfacial system: combustion,
+decomposition, corrosion, catalysis on an oxide.
+
+What it cannot do:
+
+- It holds only for the chemistry it was fitted to. Two force fields with the
+  same elements can give different products; having the elements is not enough.
+- Barriers and rates are rough. Check an important step with a quantum
+  chemistry calculation.
+- It has no electrons: no spectra, spin states or excited states.
+- A run covers picoseconds to nanoseconds, so reactions are usually seen only
+  at 1000 K and above. The fast products there need not be those at 300 K.
+
+Choose theory **ReaxFF** and, in **Theory Details**, the **Force field**. The
+list has the files that come with LAMMPS, each with its elements and purpose.
+For another, choose *my own file* and give its path; it is stored in the
+input. ECCE refuses a force field without parameters for one of your elements.
+
+The time step is 0.25 fs; use 0.1 fs above about 2000 K, and never more than
+0.5 fs. The bonds drawn in the structure are not used.
+
+### A LAMMPS program with ReaxFF
+
+The LAMMPS program must have the REAXFF package. The one of Debian 13 does not
+have it; the job then ends with a message that says so. To see whether a program
+has it (no output means that it has not):
+
+```
+lmp -h | grep REAXFF
+```
+
+The LAMMPS from conda-forge has the package, but not the force field files. On
+the machine that runs the calculations, with conda installed
+(Miniforge, `https://conda-forge.org/download/`):
+
+```
+conda create -n lammps -c conda-forge lammps
+conda run -n lammps which lmp
+conda run -n lammps lmp -h | grep REAXFF
+```
+
+The second command prints the full path of the program, for example
+`/home/you/miniforge3/envs/lammps/bin/lmp`. Give ECCE this path as the LAMMPS
+program of the machine, in the machine registration.
+
+The force field files are in Debian's package `lammps-data`. On Debian, this is
+all that is needed; ECCE looks in the folder where the package puts them:
+
+```
+sudo apt install lammps-data
+```
+
+On another system, or without `sudo`, unpack the package on a Debian machine and
+copy the files to the folder where ECCE looks beside the program:
+
+```
+apt download lammps-data
+dpkg-deb -x lammps-data_*.deb lammps-data
+mkdir -p ~/miniforge3/envs/lammps/share/lammps/potentials
+cp lammps-data/usr/share/lammps/potentials/ffield.reax* ~/miniforge3/envs/lammps/share/lammps/potentials/
+```
+
+If the files are somewhere else, set `LAMMPS_POTENTIALS` to that folder on the
+machine that runs the calculations.
+
+Dynamics also writes the molecules present, every so many steps as the
+trajectory frames, to `lammps.species` in the run directory. The property panel
+**Molecules Against Time** plots them: a curve for each kind of molecule. In the Viewer the
+bonds stay as they were drawn, although the molecules change.
+
 ## A bead-spring polymer melt
 
 The Kremer-Grest model shows how long chains move around each other without any
@@ -66,7 +143,8 @@ chemistry: each bead stands for a piece of the chain, beads repel each other, an
 springs that cannot break or cross hold neighbours together. Choose theory
 **KremerGrest** and give the number of chains, the beads per chain and the
 density (0.85 is the usual melt). ECCE makes the chains itself; the structure in
-the Builder is not used, but a calculation needs one, so draw a single atom.
+the Builder is not used, but a calculation needs one, so draw a single atom. At
+launch the chains take its place, and the calculation then holds what is run.
 
 The model has **reduced units**: energies in ε, lengths in σ, the bead mass as 1
 and time in τ. They are not kcal/mol, Å or fs, and the results are marked
@@ -75,9 +153,13 @@ Langevin thermostat, after a short push that removes the overlaps of the
 starting chains.
 
 **Geometry Step Plots** shows the temperature, pressure, energies and density.
-**The beads are not drawn yet.** ECCE draws elements, and showing beads as atoms
-with distances in Å would be wrong. The trajectory is `lammps.lammpstrj` in the
-run directory; other programs can show it.
+**Geometry Trace** plays the run. Each chain has a colour of its own; with more
+than eight chains the colours repeat. Distances measured in the Viewer are in σ,
+and a bead has a radius of 0.5 σ. To see single chains, choose the style
+**Stick**; to see how full the box is, **CPK**.
+
+A copy of the calculation keeps the chains. Other codes and force fields cannot
+take beads: the Calculation Editor says so and writes no input for them.
 
 ## Results
 

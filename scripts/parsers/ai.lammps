@@ -16,11 +16,13 @@
 #       parameters for an element, a cell for constant pressure) is an error
 #       that names it. Nothing is filled in.
 ################################################################################
+import os
 import re
 import sys
 
 from ai_common import Generator, WS, main, numeric
 import lammps_beads
+import lammps_reaxff
 from lammps_data import MASSES, UNITS, Box
 from lammps_topology import TopologyError, assign
 
@@ -33,10 +35,13 @@ def num(value):
 
 
 class Lammps(Generator):
+    takes_beads = True          # by the KremerGrest theory only
+
     def __init__(self):
         super().__init__('lammps')
         self.cell, self.box, self.types = None, None, []
         self.lj, self.charges, self.mineral, self.beads = {}, {}, None, []
+        self.reactive = None        # the entry of the ReaxFF file
 
     def read_frag(self, data):
         super().read_frag(data)
@@ -71,10 +76,15 @@ class Lammps(Generator):
             return
         if not self.atoms:
             self.error(b'Fragment has no atoms!')
+        if self.has_beads:
+            self.error(b'the structure is made of beads, not atoms; only the theory KremerGrest takes them')
         for symbol, _ in self.atoms:
             if symbol not in MASSES:
                 self.error(b"'" + symbol + b"' is not an element LAMMPS can be given a mass for; remove dummy atoms and nubs")
-        self.units = self.choice('ES.Theory.LAMMPS.Units', b'real', (b'real', b'metal'))
+        self.theory = self.value('Theory') or b'LJ'
+        # ReaxFF exists in real units only; the setting may be another theory's.
+        self.units = b'real' if self.theory == b'ReaxFF' else self.choice(
+            'ES.Theory.LAMMPS.Units', b'real', (b'real', b'metal'))
         self.factor = UNITS[self.units]
         if self.cell:
             try:
@@ -84,16 +94,20 @@ class Lammps(Generator):
         self.runtype = self.value('RunType')
         if self.runtype not in (b'Geometry', b'Molecular Dynamics'):
             self.error(b"unsupported runtype '" + self.runtype + b"' (Geometry and Molecular Dynamics are)")
-        self.cutoff = self.positive('ES.Theory.LAMMPS.Cutoff', b'10.0', b'the cutoff')
-        self.theory = self.value('Theory') or b'LJ'
+        # The force field file sets ReaxFF's own cutoff, 10 A.
+        self.cutoff = 10.0 if self.theory == b'ReaxFF' else self.positive(
+            'ES.Theory.LAMMPS.Cutoff', b'10.0', b'the cutoff')
         if self.theory == b'LJ':
             self.types = list(dict.fromkeys(symbol for symbol, _ in self.atoms))
             self.read_lj()
             self.read_charges()
         elif self.theory in (b'ClayFF', b'MINFF'):
             self.read_mineral()
+        elif self.theory == b'ReaxFF':
+            self.types = list(dict.fromkeys(symbol for symbol, _ in self.atoms))
+            self.read_reactive()
         else:
-            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF and KremerGrest are)")
+            self.error(b"unsupported theory '" + self.theory + b"' (LJ, ClayFF, MINFF, ReaxFF and KremerGrest are)")
         shapes = {b'isotropic': b'iso', b'anisotropic': b'aniso', b'triclinic': b'tri'}
         self.coupling = shapes[self.choice('ES.Runtype.LAMMPS.CellShape', b'isotropic', tuple(shapes))]
         self.ensemble = b''
@@ -192,6 +206,54 @@ class Lammps(Generator):
         self.types = [t.encode() for t in self.mineral.lj]
         self.lj = {t.encode(): (eps, sigma) for t, (sigma, eps) in self.mineral.lj.items()}
 
+    # A file of LAMMPS is named only and found where the job runs; the user's
+    # own travels in the deck, since the job may run on another machine.
+    def read_reactive(self):
+        known = lammps_reaxff.known()
+        have = [t.decode() for t in self.types]
+        choice = self.value('ES.Theory.LAMMPS.Potential').decode('utf-8', 'replace').strip()
+        name, text = choice.split(':')[0], None
+        if choice == lammps_reaxff.OWN:
+            path = os.path.expanduser(os.fsdecode(self.value('ES.Theory.LAMMPS.PotentialFile').strip(WS)))
+            if not path:
+                self.error(b'name your own ReaxFF force field file in Theory Details')
+            try:
+                with open(path, encoding='latin-1') as handle:
+                    text = handle.read()
+                entry = lammps_reaxff.read(text)
+            except (OSError, lammps_reaxff.PotentialError) as exc:
+                self.error(os.fsencode(path) + b': ' + str(getattr(exc, 'strerror', None) or exc).encode())
+            name = re.sub(r'[^A-Za-z0-9._+-]', '_', os.path.basename(path))
+        elif name in known:
+            entry = known[name]
+        else:
+            fits = [f for f, e in known.items() if set(have) <= set(e['elements'])]
+            self.error(b'choose a ReaxFF force field in Theory Details; ' + (
+                'those with ' + ', '.join(have) + ': ' + ', '.join(fits) if fits else
+                'none of those that come with LAMMPS has all of ' + ', '.join(have)).encode())
+        missing = [e for e in have if e not in entry['elements']]
+        if missing:
+            self.error(('%s has no parameters for %s (it has %s)' % (
+                name, ', '.join(missing), ', '.join(entry['elements']))).encode())
+        self.reactive = dict(entry, file=name, text=text)
+
+    def reactiveInteractions(self):
+        entry = self.reactive
+        source = re.sub(r'[^\x20-\x7e]', '?', entry['source'])[:200]
+        lines = ['# force field ReaxFF, ' + entry['file'] + ': ' + source]
+        for pair in entry['no_bond']:
+            if all(e.encode() in self.types for e in pair.split('-')):
+                lines.append('# no bond parameters: ' + pair)
+        # The larger arrays keep a small or uneven system from stopping with
+        # "bondchk failed"; they cost memory only.
+        lines += ['pair_style reaxff NULL safezone 1.6 mincap 100' + (' lgvdw yes' if entry['lgvdw'] else ''),
+                  'read_data lammps.data',
+                  'pair_coeff * * ' + entry['file'] + ' ' + ' '.join(t.decode() for t in self.types),
+                  'neighbor 2.0 bin',
+                  'neigh_modify delay 0 every 1 check yes',
+                  'fix charges all qeq/reaxff 1 0.0 10.0 1.0e-6 reaxff maxiter 400']
+        return self.put([line.encode() for line in lines])
+
     def atomRows(self):
         """(type, charge, molecule) of every atom."""
         if self.mineral:
@@ -224,6 +286,8 @@ class Lammps(Generator):
     def Interactions(self, *args):
         if self.beads:
             return self.put([])
+        if self.reactive:
+            return self.reactiveInteractions()
         mix = self.choice('ES.Theory.LAMMPS.Mixing', b'arithmetic', (b'arithmetic', b'geometric'))
         tail = b' tail yes' if self.box and self.flag('ES.Theory.LAMMPS.TailCorrection', 1) else b' tail no'
         lines, kspace = [], []
@@ -268,7 +332,11 @@ class Lammps(Generator):
         # Velocities for the Speed Distribution; Angstrom/fs needs more decimals.
         first = 6 if self.mineral else 5
         speeds = [b'dump_modify trajectory ' + b' '.join(b'format %d %%.8f' % k for k in range(first + 1, first + 4))] if self.ensemble else []
-        return self.put([
+        # One sample per line: averaging would make LAMMPS rebuild its neighbour
+        # lists less often, which fast reactive atoms do not stand.
+        species = [b'fix species all reaxff/species 1 1 %d lammps.species' % frames] if (
+            self.reactive and self.ensemble) else []
+        return self.put(species + [
             b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz',
             b'thermo_modify format float %.10g flush yes',
             b'thermo %d' % every,
@@ -301,7 +369,9 @@ class Lammps(Generator):
 
     def dynamics(self):
         temperature = self.positive('ES.Runtype.LAMMPS.Temperature', b'300.0', b'the temperature', self.ensemble == b'NVE')
-        step = self.positive('ES.Runtype.LAMMPS.TimeStep', b'1.0', b'the time step')
+        # A key of its own: 1 fs left from another theory would break ReaxFF.
+        step = self.positive('ES.Runtype.LAMMPS.ReactiveTimeStep', b'0.25', b'the time step') if self.reactive else \
+            self.positive('ES.Runtype.LAMMPS.TimeStep', b'1.0', b'the time step')
         steps = self.count('ES.Runtype.LAMMPS.Steps', b'10000', b'the number of steps')
         seed = self.count('ES.Runtype.LAMMPS.Seed', b'12345', b'the random seed')
         time = self.factor['time']
@@ -375,7 +445,11 @@ class Lammps(Generator):
         if angles:
             text += ['', 'Angles', '']
             text += ['%d %d %d %d %d' % (n, angles[p], i + 1, j + 1, k + 1) for n, (i, j, k, p) in enumerate(m.angles, 1)]
-        return self.put([t.encode() for t in text + ['# ecce-data end']])
+        text.append('# ecce-data end')
+        if self.reactive and self.reactive['text']:
+            text += ['# ecce-file begin ' + self.reactive['file']]
+            text += self.reactive['text'].splitlines() + ['# ecce-file end']
+        return self.put([t.encode('latin-1') for t in text])
 
 
 if __name__ == '__main__':

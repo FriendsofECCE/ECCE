@@ -967,6 +967,9 @@ bool PropertyTask::loadStep(Fragment *frag, int step)
 {
   bool ret = false;
   PropTSVecTable *geotrace = (PropTSVecTable*)getProperty("GEOMTRACE");
+  // A structure of beads has its frames under a key of its own (#1202).
+  if (!geotrace && frag->numBeads() > 0)
+    geotrace = dynamic_cast<PropTSVecTable*>(getProperty("BEADTRACE"));
   // "The last step" is the selected point's structure while its orbitals
   // are selected, so geometry and orbitals stay together.
   if (step < 0 && p_orbitalPoint >= 0) {

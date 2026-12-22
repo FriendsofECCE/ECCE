@@ -795,6 +795,13 @@ bool JCode::supportsDummyAtoms(void) const
   return supported;
 }
 
+bool JCode::supportsBeads(void) const
+{
+  bool supported = false;
+  get_bool("SupportsBeads", supported);
+  return supported;
+}
+
 bool JCode::isPeriodic(void) const
 {
   bool periodic = false;

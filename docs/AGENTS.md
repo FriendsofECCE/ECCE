@@ -446,6 +446,13 @@ a window inside the MOs/Surfaces panel for `<ms>` to `<name>.txt` (`paint
 `tests/apps/props_switch_paint_test.py` checks that no hidden window or
 superseded layout of that panel is painted.
 
+Scene script, for structures with beads as well (#1202): `measure <i> <j>` puts
+the distance label on two atoms (from 1); `atomlook <name>` writes per atom its
+name, label, x y z, drawn radius and colour to `<name>.txt`; `povray <name>`
+writes `<name>.pov` as File > Save does. `viewer-scenes <outdir> <script>
+<file.mvm>` runs a script on a stored structure without the Builder. Test:
+`tests/beads/beads_viewer_test.py` (`--time` for frame times of 5000 beads).
+
 `saveimage <path.png> <factor> [white]` (scene script, `ECCE_VIEWER_SCENE`)
 is File > Save Image...: a PNG of the 3-D view at `factor` (1, 2, 4) times
 its size, drawn with blended transparency (not the on-screen screen-door
@@ -2326,8 +2333,26 @@ stay in `lammps.lammpstrj` in the run directory) and `results.h5`.
 `ES.Runtype.LAMMPS.ReducedTemperature`, `ReducedTimeStep`, `ReducedDamp`. The
 calculation's structure is not used. Results are `LJTEVEC`, `LJPEVEC`,
 `LJTEMPVEC`, `LJPRESSVEC` and `LJDENSVEC`, without a unit; never quote them in
-kJ/mol, K or bar. The beads are not drawn yet (#1202): the calculation has no
-`GEOMTRACE`, only the dump in the run directory.
+kJ/mol, K or bar. At launch
+`lammps.launchpp` writes the chains to `ecce-structure.mvm` and Launch stores
+them as the calculation's structure (#1202): atoms `X` with a bead type, lengths
+in sigma (`length_unit: sigma`, `bead_types:`, `bead_list:` in
+`Parameters/chemsys.mvm`). The frames are `BEADTRACE` (sigma), not `GEOMTRACE`.
+Only a code whose `.edml` has `<SupportsBeads>true` takes such a structure; the
+Calculation Editor, `ecce-launch` and every `ai.<code>` refuse the others.
+
+Theory `ReaxFF` (#1177) needs `ES.Theory.LAMMPS.Potential`: a file name of
+`scripts/parsers/lammps_potentials.json` (`ffield.reax.cho`; the text after the
+colon in the dialog may be left out), or `my own file` with
+`ES.Theory.LAMMPS.PotentialFile`, a path on the machine ECCE runs on; that file is
+put into the deck. The time step is `ES.Runtype.LAMMPS.ReactiveTimeStep` (fs,
+0.25), not `TimeStep`; the units are always `real`. The job looks for LAMMPS's own
+files in `LAMMPS_POTENTIALS` and the usual folders of the compute host. Dynamics
+writes `lammps.species`; property `SPECIESTAB` is molecules against time (rows ps,
+columns formulas), plotted in the panel `Molecules Against Time`. A code pack brings
+such a key and panel as data (`properties/` in the pack, no C++; see
+`docs/claude/codereg/code-pack-manifest-format-475.md`). `lmp` needs the REAXFF package, which
+Debian's lacks. Test: `lammps_reaxff`.
 
 The user's page is the pack's `lammps` help page (**Help > ECCE Help**, at the
 end of the contents, while the pack is installed).

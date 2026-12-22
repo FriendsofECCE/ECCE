@@ -6,6 +6,7 @@
 //  modes, geometry trace) run inside the Builder instead (ECCE_VIEWER_SCENE).
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <sstream>
 #include <vector>
 #include <string>
@@ -167,6 +168,14 @@ int ScenesApp::OnRun()
   string outdir = argv[1].ToStdString(), script = argv[2].ToStdString();
   string sys = argv[3].ToStdString();
   string xyz = xyzFor(sys);
+  //  A structure as ECCE stores it (chemsys.mvm), beads included.
+  const bool mvm = sys.size() > 4 && sys.compare(sys.size() - 4, 4, ".mvm") == 0;
+  if (mvm) {
+    std::ifstream f(sys.c_str());
+    std::ostringstream all;
+    all << f.rdbuf();
+    xyz = all.str();
+  }
   if (xyz.empty()) { fprintf(stderr, "unknown system %s\n", sys.c_str()); return 2; }
 
   for (int i = 0; i < 30; i++) { Yield(true); wxMilliSleep(10); }
@@ -176,7 +185,7 @@ int ScenesApp::OnRun()
   Loaders::apply(sg);
   SGFragment *frag = sg->getFragment();
   std::istringstream in(xyz);
-  if (!frag->restoreXYZ(in, 1.0, true)) { fprintf(stderr, "bad xyz\n"); return 1; }
+  if (!(mvm ? frag->restoreMVM(in, 1.0, false) : frag->restoreXYZ(in, 1.0, true))) { fprintf(stderr, "bad xyz\n"); return 1; }
   //  Bond orders the distance rule cannot give: C=C, C#C, C=O, Kekule or
   //  aromatic benzene (ECCE_SCENE_ORDERS is not needed for the rest).
   {

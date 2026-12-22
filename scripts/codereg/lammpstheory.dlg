@@ -26,11 +26,17 @@ float name=ES.Theory.LAMMPS.BeadDensity label="Bead density (reduced):" default=
 note label="The beads are made from these numbers; the structure in the Builder is not used."
 note label="Reduced Lennard-Jones units: no kcal/mol, Angstrom or K."
 
-box label="Range" when="theory!=KremerGrest"
+box label="Reactive Force Field (ReaxFF)" when="theory==ReaxFF"
+combo name=ES.Theory.LAMMPS.Potential label="Force field:" choices="choose one|ffield.reax.cho: C H O (C/H/O combustion)|ffield.reax.AB: H O N B (ammonia borane)|ffield.reax.AuO: H O Au (gold and water)|ffield.reax.FC: C H O N S F Pt Cl Ni (fluorographene)|ffield.reax.Fe_O_C_H: C H O Fe (iron oxides, water)|ffield.reax.V_O_C_H: C H O V (vanadium oxide catalysts)|ffield.reax.ZnOH: H O Zn (zinc oxide and water)|ffield.reax.budzien: C H O N (PETN)|ffield.reax.lg: C H O N (nitramines, with dispersion)|ffield.reax.mattsson: C H O N S (hydrocarbon polymers)|ffield.reax.rdx: C H O N (nitramines)|my own file" default="choose one" export=1
+text name=ES.Theory.LAMMPS.PotentialFile label="My own file:" default="" export=1 enable_if="ES.Theory.LAMMPS.Potential==my own file"
+note label="Bonds and charges follow from the distances at every step. Use a force field"
+note label="only for the kind of chemistry it was made for, given in parentheses."
+
+box label="Range" when="theory!=KremerGrest && theory!=ReaxFF"
 float name=ES.Theory.LAMMPS.Cutoff label="Cutoff:" unit=A default=10.0 hard="(0..)" soft="[6..20]" export=1
 check name=ES.Theory.LAMMPS.TailCorrection label=" Lennard-Jones correction beyond the cutoff (periodic cell)" default=1 export=1
 float name=ES.Theory.LAMMPS.KspaceAccuracy label="Accuracy of long-range electrostatics (periodic cell):" default=1e-05 exp=1 hard="(0..)" export=1
 
-box label="LAMMPS Input" when="theory!=KremerGrest"
+box label="LAMMPS Input" when="theory!=KremerGrest && theory!=ReaxFF"
 combo name=ES.Theory.LAMMPS.Units label="Unit style:" choices="real|metal" default=real export=1
 note label="real: kcal/mol, fs, atm; metal: eV, ps, bar. The values above are converted."

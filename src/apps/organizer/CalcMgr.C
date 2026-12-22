@@ -15010,7 +15010,7 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
       // other atoms in order.
       std::vector<int> target;
       for (int idx=0; idx<numRows; idx++)
-        if (frag->atomRef(idx)->atomicSymbol() != "X") target.push_back(idx);
+        if (!frag->atomRef(idx)->isDummy()) target.push_back(idx);
       if (target.size() != (size_t)numRows && 3*target.size() == values.size()) {
         for (size_t k=0; k<target.size(); k++)
           frag->atomRef(target[k])->coordinates(values[3*k], values[3*k+1],

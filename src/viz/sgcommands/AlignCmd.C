@@ -68,7 +68,7 @@ bool AlignCmd::execute()
       TAtm* atm = frag->atomRef(frag->m_atomHighLight[0]);
 
       // return if selected atom is a ghost
-      if (atm->atomicSymbol() == "X") {
+      if (atm->isDummy()) {
         setErrorMessage("Cannot perform alignment for a ghost atom.");
         return ret;
       }

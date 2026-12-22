@@ -12,8 +12,10 @@ parsers/lammps.fmax
 parsers/lammps.geomtrace
 parsers/lammps.launchpp
 parsers/lammps.mdsystem
+parsers/lammps.species
 parsers/lammps.thermo
 parsers/lammps.time
+parsers/lammps.timestep
 parsers/lammps.tpl
 parsers/lammps.units
 parsers/lammps.version
@@ -22,6 +24,10 @@ parsers/lammps_check.py
 parsers/lammps_data.py
 parsers/lammps_job.py
 parsers/lammps_mdsystem.py
+parsers/lammps_potentials.json
+parsers/lammps_reaxff.py
 parsers/lammps_topology.py
 parsers/lammps_units.py
 pixmaps/calclammps.xpm
+properties/panels.xml
+properties/properties

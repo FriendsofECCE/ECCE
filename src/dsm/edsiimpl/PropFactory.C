@@ -17,6 +17,9 @@
 //#define DEBUG
 
 // System includes:
+   #include <algorithm>
+   #include <fstream>
+   #include <iostream>
 
 // Library includes:
 
@@ -429,10 +432,11 @@ void PropFactory::initialize()
 // propRefList vector:
 
    const char *sep = "\t\n";
-   LineReader reader(*inFile);
    string line,classification,name,key,units,dbclass,group;
    Property_Ref propRef;
 
+   auto read = [&](istream& is, bool pack) {
+   LineReader reader(is);
    while (reader.getLine(line)) {
      StringTokenizer column(line);
 
@@ -445,10 +449,20 @@ void PropFactory::initialize()
 
      if (classification.empty() || name.empty() || key.empty() ||
          units.empty() || dbclass.empty())  {
+       // A faulty pack must not stop ECCE.
+       if (pack) {
+         std::cerr << "Code pack: not a property: " << line << std::endl;
+         continue;
+       }
        string msg = "Error parsing properties database: ";
        msg.append(line);
        throw EcceException(msg, WHERE);
      }
+
+     // The install's own keys keep their meaning, and packs come in order.
+     if (pack && std::any_of(propRefList.begin(), propRefList.end(),
+           [&](const Property_Ref& known) { return known.short_name == key; }))
+       continue;
 
      propRef.classification = classification.c_str();
      propRef.long_name = name.c_str();
@@ -498,6 +512,17 @@ void PropFactory::initialize()
 
      propRefList.push_back(propRef);
 
+   }
+   };
+
+   read(*inFile, false);
+
+   // Keys that installed code packs bring; the last folder is the install's.
+   vector<string> dirs = Ecce::codePartDirs(Ecce::CodeProperties);
+   dirs.pop_back();
+   for (const string& dir : dirs) {
+     ifstream packFile((dir + "/properties").c_str());
+     if (packFile) read(packFile, true);
    }
 
    delete (istream*) inFile; // getDataSet returns an istream*, so we must

@@ -123,6 +123,10 @@ class JCode
   bool supportsMODiagram(void) const;
   /// Element SupportsDummyAtoms; true unless the code says false.
   bool supportsDummyAtoms(void) const;
+
+  /// Element SupportsBeads: the code takes a structure made of beads (#1202);
+  /// false unless the code says true.
+  bool supportsBeads(void) const;
   /// Element Periodic; false unless the code says true (crystal codes).
   bool isPeriodic(void) const;
   bool usesChargeAndSpin(void) const;

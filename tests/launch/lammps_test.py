@@ -110,6 +110,37 @@ def results(s, build, url, name, frames, dynamics):
           "done=yes" in stored, "%s: the stored progress: %r" % (name, stored[-200:]))
 
 
+def inBuilder(s, build, url, shots):
+    """The finished melt opened in the Builder: its beads, and its trace played."""
+    import builder_edit_bugs_test as eb
+    import builder_overlay_test as bo
+    import xdisplay
+    if not shutil.which("Xvfb") or not os.access(os.path.join(build, "builder"), os.X_OK):
+        say("  note  no Xvfb or no builder: the melt is not opened")
+        return
+    for exe in bo.GUI:
+        harness.link(os.path.join(build, exe), os.path.join(s.home, "bin", exe))
+    wrappers = os.path.join(s.state, "wrappers")
+    shutil.rmtree(wrappers, ignore_errors=True)
+    shutil.copytree(os.path.join(build, "wrappers"), wrappers)
+    for entry in os.listdir(wrappers):
+        os.chmod(os.path.join(wrappers, entry), 0o755)
+    xdisplay.SCREEN = "1366x768x24"
+    with xdisplay.Display() as display:
+        env = s.env({"DISPLAY": display.name, "GTK_THEME": "Adwaita", "PATH": wrappers + os.pathsep + s.env()["PATH"]})
+        os.makedirs(shots, exist_ok=True)
+        image = os.path.join(shots, "melt-run.png")
+        log = eb.runBuilder(s, env, wrappers, "melt", ["wait 3000", "context " + url, "wait 6000", "info", "plist",
+                            "property Geometry Trace", "wait 3000", "info", "style CPK", "viewall", "wait 1000",
+                            "saveimage %s 1" % image, "shot panel", "quit"], shots, structure=None)
+        counts = re.findall(r"BUILDER: atoms=(\d+) lattice=(\w+)", log)
+        check(counts and set(counts) == {("400", "yes")}, "melt: 400 beads and the cell in the Builder: %s" % counts)
+        check("Geometry Trace" in log and "BUILDER: entry" in log, "melt: Geometry Trace is offered")
+        check(os.path.exists(image) and "holds" not in log, "melt: the frames fit the structure")
+        if not counts:
+            say("\n".join("  | " + l for l in log.splitlines()[-30:]))
+
+
 def withoutPack(s, build, url):
     """Launch with no pack folder and the stand-ins an install carries."""
     made = os.path.join(build, "packs", "missing-packs")
@@ -135,6 +166,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build", help="the build tree (default: $ECCE_TEST_BUILD, else build-cmake)")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--shots", help="folder for the pictures of the melt")
     args = ap.parse_args()
     build = harness.buildtree.find(args.build)
     lmp = shutil.which("lmp")
@@ -190,9 +222,18 @@ def main():
         log = url and runJob(s, url, "melt")
         if log:
             props = s.props("file://" + calcDir(url))
+            with open(os.path.join(calcDir(url), "Parameters", "chemsys.mvm")) as h:
+                stored = h.read()
+            check("length_unit: sigma" in stored and "num_atoms: 400\n" in stored and
+                  "num_bonds: 380\n" in stored and "bead_list:" in stored,
+                  "melt: the calculation holds the chains it ran")
+            trace = open(os.path.join(calcDir(url), "Props", "BEADTRACE")).read() if "BEADTRACE" in props else ""
+            check(len(re.findall(r"<step ", trace)) == 11 and 'units="sigma"' in trace, "melt: 11 frames in sigma: "
+                  + trace[:300])
             check({"LJTEVEC", "LJTEMPVEC", "LJPRESSVEC"} <= set(props) and
                   not {"TE", "TEVEC", "TEMPVEC", "PRESSVEC", "GEOMTRACE"} & set(props),
                   "melt: reduced values only: " + " ".join(props))
+            inBuilder(s, build, url, args.shots or os.path.join(s.state, "shots"))
         say("--- the pack removed")
         if first:
             atoms, cell = systems.fcc(["Ar"], 5.3, 3)

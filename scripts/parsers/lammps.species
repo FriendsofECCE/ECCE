@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+# lammps.species of fix reaxff/species -> SPECIESTAB: a row per sample (its
+# time in ps is the row label), a column per molecule found in the run.  Every
+# sample has a header of its own, since the molecules change:
+#   # Timestep  No_Moles  No_Specs  H2  O2
+#   0  12  2  8  4
+# At most 101 samples are kept, as of the trajectory.
+import os
+import re
+import sys
+
+
+def samples(lines):
+    names, out = None, []
+    for line in lines:
+        words = line.lstrip('# \t').split()
+        if words[:3] == ['Timestep', 'No_Moles', 'No_Specs']:
+            names = words[3:]
+        elif names is not None and len(words) == len(names) + 3 and all(re.fullmatch(r'\d+', w) for w in words):
+            out.append((int(words[0]), dict(zip(names, map(int, words[3:])))))
+    return out
+
+
+def step(folder):
+    """The time step in fs, from the deck beside the file."""
+    try:
+        with open(os.path.join(folder, 'lammpsTimeStep')) as handle:
+            return float(handle.read())
+    except (OSError, ValueError):
+        return None
+
+
+def main():
+    found = samples(sys.stdin)
+    if not found:
+        return
+    every = (len(found) - 2) // 100 + 1 if len(found) > 101 else 1
+    kept = [s for i, s in enumerate(found) if i % every == 0 or i == len(found) - 1]
+    # A molecule seen only between the kept samples still has its column.
+    names = list(dict.fromkeys(name for _, counts in found for name in counts))
+    fs = step(sys.argv[1] if len(sys.argv) > 1 else '.')
+    labels = ['%.6g' % (n * fs / 1000) if fs else 'step%d' % n for n, _ in kept]
+    print('key: SPECIESTAB\nsize:\n%d %d\nrowlabels:\n%s\ncolumnlabels:\n%s\nvalues:' % (
+        len(kept), len(names), ' '.join(labels), ' '.join(names)))
+    for _, counts in kept:
+        print(' '.join('%d' % counts.get(name, 0) for name in names))
+    print('END')
+
+
+main()
