@@ -207,6 +207,13 @@ fi
 (exit "$qeStatus")
 """
 
+# Counterpoise points of a scan: the scan's orbitals come in one guess file,
+# a "# ecce-point N" line before each set (#1109).
+QM_POINT_GUESS = r"""if grep -q '^# ecce-point ' guess.qmorbin 2>/dev/null; then
+  awk '/^# ecce-point /{if (o) close(o); o=sprintf("guess-point-%06d.qmorbin", $3); next} {print > o}' guess.qmorbin
+fi
+"""
+
 
 def read(path):
     # Latin-1 is a reversible byte view for the shared shell-snippet helper.
@@ -1153,6 +1160,7 @@ class Gensub:
             'ECCE_BASIS_DIR="@ecceHome@/data/admin/basissets"\nexport ECCE_BASIS_DIR\n'
         )
         result += self.cpSplit(self.v['inFile'])
+        result += QM_POINT_GUESS
         result += cmd+'\n' if cmd else self.t(
             '"$ecceqm" --results results.h5 @inFile@ > @outFile@ 2>&1\n'
         )

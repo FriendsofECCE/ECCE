@@ -6114,6 +6114,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_counterpoise_scan PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+  # Stretched NaCl: complexes start from the scan's orbitals (#1109).
+  add_test(NAME launch_counterpoise_nacl_scan
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/counterpoise_nacl_scan_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_counterpoise_nacl_scan PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
   endif()
 
   # #329: CP2K, silicon and a NiO+U optimisation, created and run through

@@ -62,7 +62,7 @@ def main():
                     point[part] = value
         if count < 1 or len(points) != count:
             return
-        cp, raw, bsse = [], [], []
+        cp, raw, bsse, total = [], [], [], []
         signature = None
         for i in range(1, count + 1):
             point = points.get(i)
@@ -83,7 +83,9 @@ def main():
             cp.append(point["complex"] - g)
             raw.append(point["complex"] - o)
             bsse.append(o - g)
-        for key, values in (("SCANCP", cp), ("SCANRAW", raw), ("SCANBSSE", bsse)):
+            total.append(point["complex"])
+        for key, values in (("SCANCP", cp), ("SCANRAW", raw), ("SCANBSSE", bsse),
+                            ("SCANCPTOTAL", total)):
             print("key: {}\nsize:\n{}\nvalues:\n{}\nunits:\nHartree\nEND".format(
                 key, count, " ".join(formatted(v) for v in values)))
         return
