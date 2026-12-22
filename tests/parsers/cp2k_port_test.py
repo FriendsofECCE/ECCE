@@ -19,7 +19,7 @@ import tempfile
 from eccejobmonitor_sim import read_desc, replay
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPTS = REPO / "scripts/parsers"
+SCRIPTS = Path(os.environ.get("ECCE_TEST_PARSERS_DIR") or REPO / "scripts/parsers")
 FIXTURES = REPO / "tests/parsers/fixtures/cp2k"
 GOLDEN = REPO / "tests/parsers/expected/cp2k-port.json"
 NAMES = ("egradvec", "energy", "ewvec", "geomtrace", "hlgap",
