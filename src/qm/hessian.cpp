@@ -9,6 +9,7 @@
 #include "d3.hpp"
 #include "grid.hpp"
 #include "integrals.hpp"
+#include "timing.hpp"
 #include "solvent.hpp"
 #include "xc.hpp"
 
@@ -106,6 +107,7 @@ bool analytic_hessian_available(const ScfOptions& opt, const ScfResult& r) {
 
 Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult& r,
                         const HessianProgress& on_progress) {
+  Timed tm("hessian (whole)");
   if (!analytic_hessian_available(opt, r))
     throw Error("analytic Hessian needs an RHF/UHF or RKS/UKS reference (LDA, GGA or global hybrid) and no field");
   const FunctionalSpec fs = functional_by_name(opt.method);
@@ -176,6 +178,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   // the eight permutations, the sum over centre pairs reduces to
   //   2 ipip1 -> (i,i), 2 ipvip1 -> (i,j), 4 ip1ip2 -> (i,k).
   {
+    Timed tm2("4c hessian+Fock derivs");
     CINTOpt *o1 = nullptr, *o2 = nullptr, *o3 = nullptr, *o4 = nullptr;
     auto* at = basis.atm().data();
     auto* bs = basis.bas().data();
@@ -403,17 +406,24 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
       for (int i = 0; i < no; ++i) dE[c](a, i) = ev(a) - eo[c](i);
   }
 
-  // G_c(D) = J(D_total) - exx K(D_c) + the XC kernel's response, for the
-  // per-spin first-order densities Ds[c][k] (symmetric), in chunks to bound
-  // the per-thread J and K copies.
+  // G_c(D) Co_c, G_c(D) = J(D_total) - exx K(D_c) + the XC kernel's response,
+  // for the per-spin first-order densities D_c = W Co_c^T + Co_c W^T, W =
+  // Ws[c][k], in chunks to bound the per-thread J and K copies.
   const size_t chunk = std::max<size_t>(1, static_cast<size_t>(4e8 / (16.0 * n * n * thread_count() * nch)));
-  auto gmat = [&](const std::vector<MatV>& Ds) {
-    const size_t nd = Ds[0].size();
+  const std::vector<Mat> Cxc(Co, Co + nch);
+  auto gmat = [&](const std::vector<MatV>& Ws) {
+    const size_t nd = Ws[0].size();
     std::vector<MatV> out(nch);
     for (size_t s = 0; s < nd; s += chunk) {
       const size_t e = std::min(nd, s + chunk), m = e - s;
-      MatV part;
-      for (int c = 0; c < nch; ++c) part.insert(part.end(), Ds[c].begin() + s, Ds[c].begin() + e);
+      MatV part(nch * m);
+      // One small product per thread: Eigen would share out each of them.
+#pragma omp parallel for collapse(2) schedule(static)
+      for (int c = 0; c < nch; ++c)
+        for (size_t k = 0; k < m; ++k) {
+          const Mat t = Ws[c][s + k] * Co[c].transpose();
+          part[c * m + k] = t + t.transpose();
+        }
       MatV J, K;
       eri.jk(part, J, K, exx != 0.0);
       MatV Rs;  // reaction field of the total first-order density, alike for both spins
@@ -426,97 +436,123 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
       std::vector<MatV> X;
       if (xc) {
         std::vector<MatV> sub(nch);
-        for (int c = 0; c < nch; ++c)
-          for (size_t k = 0; k < m; ++k) sub[c].push_back(nch == 2 ? part[c * m + k] : Mat(wch * part[k]));
-        X = xc->kernel(Pxc, sub);
+        for (int c = 0; c < nch; ++c) sub[c].assign(Ws[c].begin() + s, Ws[c].begin() + e);
+        X = xc->kernel(Cxc, sub);
       }
+      for (int c = 0; c < nch; ++c) out[c].resize(e);
+#pragma omp parallel for schedule(static)
       for (size_t k = 0; k < m; ++k) {
         Mat jt = Mat::Zero(n, n);
         for (int c = 0; c < nch; ++c) jt += wch * J[c * m + k];
         for (int c = 0; c < nch; ++c) {
           Mat g = jt;
           if (exx != 0.0) g -= exx * K[c * m + k];
-          if (xc) g += X[c][k];
           if (pcm) g += Rs[k];
-          out[c].push_back(g);
+          Mat gc = g * Co[c];
+          if (xc) gc += X[c][k];
+          out[c][s + k] = gc;
         }
       }
     }
     return out;
   };
-  auto vo_density = [&](int c, const Mat& U) {
-    const Mat t = Cv[c] * U * Co[c].transpose();
-    return Mat(t + t.transpose());
-  };
 
-  std::vector<MatV> Dy(nch, MatV(P));  // per-spin D^y in the AO basis
+  std::unique_ptr<Timed> tcp(new Timed("CPHF (whole)"));
+  std::vector<MatV> Wd(nch, MatV(P));  // per-spin D^y = Wd Co^T + Co Wd^T
   {
-    std::vector<MatV> Doo(nch, MatV(P));
+    // the occupied-occupied part, -Co (Co^T S^x Co) Co^T
     for (int c = 0; c < nch; ++c)
-      for (int p = 0; p < P; ++p) Doo[c][p] = -Co[c] * (Co[c].transpose() * Sx[p] * Co[c]) * Co[c].transpose();
-    const std::vector<MatV> Goo = gmat(Doo);
-    // Preconditioned conjugate gradients on (eps_a - eps_i) U + G_vo(U) = -B,
-    // both spins of a perturbation as one vector, every perturbation in step
-    // so the integral passes are shared.
-    std::vector<MatV> R(nch, MatV(P)), X(nch, MatV(P)), Z(nch, MatV(P)), D(nch, MatV(P));
-    std::vector<double> rz(P, 0.0);
-    std::vector<char> active(P, 1);
-    for (int c = 0; c < nch; ++c)
-      for (int p = 0; p < P; ++p) {
-        R[c][p] = -(Cv[c].transpose() * (Fx[c][p] + Goo[c][p]) * Co[c] - Cv[c].transpose() * Sx[p] * Co[c] * eo[c].asDiagonal());
-        X[c][p] = Mat::Zero(dE[c].rows(), dE[c].cols());
-        Z[c][p] = R[c][p].cwiseQuotient(dE[c]);
-        D[c][p] = Z[c][p];
-        rz[p] += R[c][p].cwiseProduct(Z[c][p]).sum();
+      for (int p = 0; p < P; ++p) Wd[c][p] = -0.5 * Co[c] * (Co[c].transpose() * Sx[p] * Co[c]);
+    const std::vector<MatV> Goo = gmat(Wd);
+    // (eps_a - eps_i) U + G_vo(U) = -B for every perturbation in one common
+    // subspace, which takes far fewer G builds than solving each on its own.
+    // In y = sqrt(eps_a - eps_i) U the matrix is A = 1 + K, symmetric positive
+    // definite at a stable SCF solution; the spins of a perturbation are one vector.
+    size_t len = 0;
+    std::vector<size_t> off(nch);
+    for (int c = 0; c < nch; ++c) { off[c] = len; len += dE[c].size(); }
+    Vec rootE(len);
+    for (int c = 0; c < nch; ++c) rootE.segment(off[c], dE[c].size()) = Eigen::Map<const Vec>(dE[c].data(), dE[c].size()).cwiseSqrt();
+    Mat B(len, P);
+#pragma omp parallel for schedule(static)
+    for (int p = 0; p < P; ++p)
+      for (int c = 0; c < nch; ++c) {
+        const Mat b = -(Cv[c].transpose() * (Fx[c][p] * Co[c] + Goo[c][p]) - Cv[c].transpose() * Sx[p] * Co[c] * eo[c].asDiagonal());
+        B.col(p).segment(off[c], b.size()) = Eigen::Map<const Vec>(b.data(), b.size());
       }
+    B.array().colwise() /= rootE.array();
+    Mat V(len, 0), AV(len, 0), Y, Res = B;
     for (int it = 0;; ++it) {
       std::vector<int> act;
-      for (int p = 0; p < P; ++p) {
-        double rmax = 0;
-        for (int c = 0; c < nch; ++c) rmax = std::max(rmax, R[c][p].size() ? R[c][p].cwiseAbs().maxCoeff() : 0.0);
-        if (active[p] && rmax < 1e-10) active[p] = 0;
-        if (active[p]) act.push_back(p);
-      }
+      for (int p = 0; p < P; ++p)
+        if (len && Res.col(p).cwiseProduct(rootE).cwiseAbs().maxCoeff() >= 1e-10) act.push_back(p);
       if (on_progress) on_progress(P - static_cast<int>(act.size()), P, it, false);
       if (act.empty()) break;
       if (it >= 100) throw Error("coupled-perturbed SCF did not converge");
-      std::vector<MatV> Ds(nch);
-      for (int c = 0; c < nch; ++c)
-        for (int p : act) Ds[c].push_back(vo_density(c, D[c][p]));
+      // New directions: the residuals outside the subspace, the large ones
+      // first; the small ones wait for a later pass, when most have gone.
+      Mat Z(len, act.size());
+      for (size_t q = 0; q < act.size(); ++q) Z.col(q) = Res.col(act[q]);
+      for (int k = 0; k < 2 && V.cols(); ++k) Z -= V * (V.transpose() * Z).eval();
+      Eigen::ColPivHouseholderQR<Mat> qr(Z);
+      const Vec diag = qr.matrixQR().diagonal().cwiseAbs();
+      int m = 0;
+      while (m < diag.size() && diag(m) > 0 && (m == 0 || diag(m) > 0.03 * diag(0))) ++m;
+      if (m == 0 || V.cols() + m > static_cast<Eigen::Index>(len)) throw Error("coupled-perturbed SCF did not converge");
+      Mat Q = qr.householderQ() * Mat::Identity(len, m);
+      if (V.cols()) {
+        Q -= V * (V.transpose() * Q).eval();
+        Q = Eigen::HouseholderQR<Mat>(Q).householderQ() * Mat::Identity(len, m);
+      }
+      std::vector<MatV> Ds(nch, MatV(m));
+#pragma omp parallel for schedule(static)
+      for (int q = 0; q < m; ++q) {
+        const Vec u = Q.col(q).cwiseQuotient(rootE);
+        for (int c = 0; c < nch; ++c) Ds[c][q] = Cv[c] * Eigen::Map<const Mat>(u.data() + off[c], dE[c].rows(), dE[c].cols());
+      }
       const std::vector<MatV> Gd = gmat(Ds);
-      for (size_t q = 0; q < act.size(); ++q) {
-        const int p = act[q];
-        Mat AD[2];
-        double dad = 0;
+      Mat AQ = Q;
+#pragma omp parallel for schedule(static)
+      for (int q = 0; q < m; ++q)
         for (int c = 0; c < nch; ++c) {
-          AD[c] = D[c][p].cwiseProduct(dE[c]) + Cv[c].transpose() * Gd[c][q] * Co[c];
-          dad += D[c][p].cwiseProduct(AD[c]).sum();
+          const Mat g = Cv[c].transpose() * Gd[c][q];
+          AQ.col(q).segment(off[c], g.size()) += Eigen::Map<const Vec>(g.data(), g.size()).cwiseQuotient(rootE.segment(off[c], g.size()));
         }
-        const double alpha = rz[p] / dad;
-        double rzn = 0;
-        for (int c = 0; c < nch; ++c) {
-          X[c][p] += alpha * D[c][p];
-          R[c][p] -= alpha * AD[c];
-          Z[c][p] = R[c][p].cwiseQuotient(dE[c]);
-          rzn += R[c][p].cwiseProduct(Z[c][p]).sum();
-        }
-        for (int c = 0; c < nch; ++c) D[c][p] = Z[c][p] + (rzn / rz[p]) * D[c][p];
-        rz[p] = rzn;
+      const Eigen::Index k0 = V.cols();
+      V.conservativeResize(Eigen::NoChange, k0 + m);
+      AV.conservativeResize(Eigen::NoChange, k0 + m);
+      V.rightCols(m) = Q;
+      AV.rightCols(m) = AQ;
+      Mat S = V.transpose() * AV;
+      S = (0.5 * (S + S.transpose())).eval();
+      Y = S.ldlt().solve(V.transpose() * B);
+      Res = B - AV * Y;
+    }
+    if (V.cols()) {
+      const Mat X = V * Y;
+#pragma omp parallel for schedule(static)
+      for (int p = 0; p < P; ++p) {
+        const Vec u = X.col(p).cwiseQuotient(rootE);
+        for (int c = 0; c < nch; ++c) Wd[c][p] += Cv[c] * Eigen::Map<const Mat>(u.data() + off[c], dE[c].rows(), dE[c].cols());
       }
     }
-    for (int c = 0; c < nch; ++c)
-      for (int p = 0; p < P; ++p) Dy[c][p] = Doo[c][p] + vo_density(c, X[c][p]);
+    if (Timing::get().on()) std::fprintf(stderr, "CPHF subspace %ld vectors\n", static_cast<long>(V.cols()));
   }
 
+  tcp.reset();
   if (on_progress) on_progress(P, P, 0, true);
   // ---- response terms: sum over spins of D^y F^x - W^y S^x, with W = D F D ----
-  const std::vector<MatV> Gy = gmat(Dy);
-  std::vector<MatV> Wy(nch, MatV(P));
+  const std::vector<MatV> Gy = gmat(Wd);
+  std::vector<MatV> Dy(nch, MatV(P)), Wy(nch, MatV(P));
   for (int c = 0; c < nch; ++c) {
     const Mat &Ds = *Dc[c], &F = *Fc[c];
+#pragma omp parallel for schedule(static)
     for (int p = 0; p < P; ++p) {
-      const Mat Fy = Fx[c][p] + Gy[c][p];
-      Wy[c][p] = Dy[c][p] * F * Ds + Ds * Fy * Ds + Ds * F * Dy[c][p];
+      const Mat t = Wd[c][p] * Co[c].transpose();
+      Dy[c][p] = t + t.transpose();
+      const Mat Foo = Co[c].transpose() * (Fx[c][p] * Co[c] + Gy[c][p]);  // F^y between occupied orbitals
+      const Mat DFD = Dy[c][p] * F * Ds;
+      Wy[c][p] = DFD + DFD.transpose() + Co[c] * Foo * Co[c].transpose();
     }
   }
   Mat Hr = Mat::Zero(P, P);

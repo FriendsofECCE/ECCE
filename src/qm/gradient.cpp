@@ -4,6 +4,7 @@
 #include <memory>
 #include "cint_wrap.hpp"
 #include "integrals.hpp"
+#include "timing.hpp"
 #include "d3.hpp"
 #include "solvent.hpp"
 #include "xc.hpp"
@@ -40,6 +41,7 @@ Mat3 one_e_deriv(Basis& b, Fn1* f) {
 }  // namespace
 
 std::vector<double> scf_gradient(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult& r) {
+  Timed tm("gradient (whole)");
   const int n = basis.nbf(), natm = static_cast<int>(mol.atoms.size());
   const bool sp = basis.spherical();
   const bool closed = r.reference == Reference::Restricted;
@@ -106,6 +108,7 @@ std::vector<double> scf_gradient(Basis& basis, const Molecule& mol, const ScfOpt
   // (ij|kl); the four centres of a symmetric contraction are equivalent, so
   // dE/dA = -2 sum_{i on A} [ Dt_ij Dt_kl - exx sum_s D_ik D_jl ] (grad i j|kl).
   {
+    Timed tm2("4c gradient");
     const int ns = basis.nshl();
     const double exx = fs.exx;
     const std::array<const Mat*, 2> D = {&r.D_a, &r.D_b};

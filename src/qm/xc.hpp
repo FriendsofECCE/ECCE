@@ -43,9 +43,11 @@ class XcIntegrator {
   // and Vx[s][3A+c] += dVxc_s/dx at fixed P, both from the basis functions
   // moving with their atoms (x runs over 3 per atom).
   void hessian_terms(const std::vector<Mat>& P, Mat& H, std::vector<std::vector<Mat>>& Vx);
-  // Linear response of Vxc_s at P (as above) to each first-order density in
-  // D1[s][k] (symmetric; same channels as P), through the libxc kernel fxc.
-  std::vector<std::vector<Mat>> kernel(const std::vector<Mat>& P, const std::vector<std::vector<Mat>>& D1);
+  // Linear response of Vxc_s to the first-order densities W[s][k] C[s]^T +
+  // C[s] W[s][k]^T, through the libxc kernel fxc, multiplied by C[s]: the
+  // occupied columns are all the CPHF equations use.  C[s]: occupied orbitals;
+  // one channel stands for both spins of a closed shell.
+  std::vector<std::vector<Mat>> kernel(const std::vector<Mat>& C, const std::vector<std::vector<Mat>>& W);
   size_t npoints() const { return grid_.size(); }
 
  private:

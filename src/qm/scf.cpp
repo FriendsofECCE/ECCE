@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include "integrals.hpp"
+#include "timing.hpp"
 #include "d3.hpp"
 #include "solvent.hpp"
 #include "vibration.hpp"
@@ -56,6 +57,7 @@ Mat inv_sqrt(const Mat& S) {
 }
 
 void diagonalize(const Mat& F, const Mat& X, Vec& eps, Mat& C) {
+  Timed tm("diagonalisation");
   Eigen::SelfAdjointEigenSolver<Mat> es(X.transpose() * F * X);
   eps = es.eigenvalues();
   C = X * es.eigenvectors();
@@ -111,6 +113,7 @@ double aufbau_violation(const Vec& eps, int na, int nb) {
 
 // Spin-averaged fractional-occupation atomic HF density for the initial guess.
 Mat atomic_density(int Z, BasisLibrary& lib, const std::string& name, bool sph) {
+  Timed tm("atomic guess");
   Molecule am;
   Atom a;
   a.Z = Z;
@@ -179,6 +182,7 @@ void ivo_virtuals(const Mat& F, const Mat& S, const EriStore& eri, int nocc, Mat
 }
 
 ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess) {
+  Timed tm("SCF (whole)");
   mol.check();
   FunctionalSpec fs = functional_by_name(opt.method);
   const bool dft = !fs.is_hf();
@@ -214,6 +218,26 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
 
   std::unique_ptr<XcIntegrator> xc;
   if (dft) xc.reset(new XcIntegrator(basis, fs, make_grid(mol, opt.grid_radial, opt.grid_angular, opt.grid_prune)));
+  // Closed shells: most cycles use a small grid plus the difference to the
+  // full one taken at an earlier density (dV, and in the energy tr dV D).
+  // Only a cycle evaluated on the full grid may end the SCF, so the converged
+  // result is the full grid's.  Where the early cycles can decide which state
+  // is found, the full grid is used throughout: open shells, elements beyond Ar
+  // (TiO ended 5 mEh away), and, started again from the beginning, a small
+  // HOMO-LUMO gap or slow progress on the small grid.
+  std::unique_ptr<XcIntegrator> xc_small;
+  constexpr int small_radial = 40, small_angular = 110;
+  constexpr double small_until = 3e-3;  // orbital gradient below which the difference is first taken
+  constexpr double small_min_gap = 0.05;  // hartree
+  constexpr int small_max_cycles = 15, max_full = 5;  // without a difference; full-grid cycles
+  bool light = true;  // beyond Ar the small grid is too coarse for the core and saves nothing
+  for (const Atom& a : mol.atoms) light = light && a.basis_Z() <= 18;
+  if (dft && closed && light && opt.small_grid_cycles && opt.grid_radial * opt.grid_angular >= 4 * small_radial * small_angular)
+    xc_small.reset(new XcIntegrator(basis, fs, make_grid(mol, small_radial, small_angular, true)));
+  bool have_dV = false;
+  int n_full = 0;
+  Mat dV;
+  double dE0 = 0;  // energy difference with the part linear in D taken out
 
   // Initial guess: the orbitals of a neighbouring geometry, made orthonormal
   // against this S (Cholesky keeps the beta set inside the alpha set for
@@ -299,7 +323,10 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
   int stable = 0;
   bool first = !have_guess;
   Mat Fa, Fb;
-  for (int it = 1; it <= opt.max_iter; ++it) {
+  Mat Dstart;
+  if (xc_small) Dstart = Da;
+  int max_iter = opt.max_iter;
+  for (int it = 1; it <= max_iter; ++it) {
     // ---- Fock matrices and energy ----
     std::vector<Mat> J, K;
     Mat Jt, Ka, Kb;
@@ -315,6 +342,9 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
     Fa = H + Jt;
     Fb = Fa;
     double Exc = 0, EK = 0;
+    bool full_grid = true;
+    Mat Vsmall;
+    double Esmall = 0;
     if (want_k) {
       Fa -= exx * Ka;
       Fb -= exx * Kb;
@@ -322,7 +352,16 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
     }
     if (dft) {
       Mat Va, Vb;
-      Exc = xc->compute(Da, Db, closed, Va, Vb, &R.xc_electrons);
+      if (xc_small) {
+        full_grid = false;
+        Esmall = Exc = xc_small->compute(Da, Db, closed, Va, Vb);
+        Vsmall = Va;
+        if (have_dV) {
+          Va += dV;
+          Exc += dE0 + 2.0 * (dV.array() * Da.array()).sum();
+        }
+        Vb = Va;
+      } else Exc = xc->compute(Da, Db, closed, Va, Vb, &R.xc_electrons);
       Fa += Va;
       Fb += Vb;
     }
@@ -338,15 +377,40 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
     }
     const double E1 = (Dt.array() * H.array()).sum();
     const double EJ = 0.5 * (Dt.array() * Jt.array()).sum();
-    const double E = E1 + EJ + EK + Exc + R.e_nuc + Esolv + R.e_disp;
-    R.e_solvent = Esolv;
-    R.e_one = E1; R.e_coulomb = EJ; R.e_exchange_hf = EK; R.e_xc = Exc;
+    double E = E1 + EJ + EK + Exc + R.e_nuc + Esolv + R.e_disp;
 
     // ---- error vector, effective Fock ----
     Mat F, err;
     if (closed) {
       F = Fa;
       err = X.transpose() * (F * Da * S - S * Da * F) * X;
+      const double small_grad = full_grid ? 0.0 : err.cwiseAbs().maxCoeff();
+      if (!full_grid && ((!have_dV && it > 1 && small_grad < small_until && na < n && eps_a(na) - eps_a(na - 1) < small_min_gap) ||
+                         (!have_dV && it >= small_max_cycles) || n_full >= max_full)) {
+        if (opt.verbose) std::cerr << "small grid given up after cycle " << it << "; starting again on the full grid\n";
+        xc_small.reset();
+        diis.reset();
+        Da = Db = Dstart;
+        first = !have_guess;
+        stable = 0;
+        max_iter = it + opt.max_iter;
+        continue;
+      }
+      if (!full_grid && small_grad < (have_dV ? opt.conv_grad : small_until)) {
+        Mat Va, Vb;
+        const double Efull = xc->compute(Da, Db, closed, Va, Vb, &R.xc_electrons);
+        F += Va - Vsmall;
+        if (have_dV) F -= dV;
+        else diis.reset();  // Fock matrices without the difference
+        Fa = Fb = F;
+        E += Efull - Exc;
+        Exc = Efull;
+        dV = Va - Vsmall;
+        dE0 = Efull - Esmall - 2.0 * (dV.array() * Da.array()).sum();
+        have_dV = full_grid = true;
+        err = X.transpose() * (F * Da * S - S * Da * F) * X;
+        ++n_full;
+      }
     } else if (ref == Reference::Unrestricted) {
       Mat ea = X.transpose() * (Fa * Da * S - S * Da * Fa) * X, eb = X.transpose() * (Fb * Db * S - S * Db * Fb) * X;
       err.resize(n, 2 * n);
@@ -373,11 +437,15 @@ ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, cons
       err << ea, eb;
       if (first) err.setConstant(1.0);  // no meaningful gradient yet
     }
+    R.e_solvent = Esolv;
+    R.e_one = E1; R.e_coulomb = EJ; R.e_exchange_hf = EK; R.e_xc = Exc;
     const double gmax = err.cwiseAbs().maxCoeff();
     if (opt.verbose)
-      std::cerr << "iter " << it << "  E = " << E << "  dE = " << E - Eold << "  |grad| = " << gmax << "\n";
-    stable = (!first && it > 1 && std::fabs(E - Eold) < opt.conv_energy) ? stable + 1 : 0;
-    const bool strict = !first && std::fabs(E - Eold) < opt.conv_energy && gmax < opt.conv_grad;
+      std::cerr << "iter " << it << "  E = " << E << "  dE = " << E - Eold << "  |grad| = " << gmax
+                << (dft ? full_grid ? "  full grid" : "  small grid" : "") << "\n";
+    if (!full_grid) stable = 0;
+    else stable = (!first && it > 1 && std::fabs(E - Eold) < opt.conv_energy) ? stable + 1 : 0;
+    const bool strict = full_grid && !first && std::fabs(E - Eold) < opt.conv_energy && gmax < opt.conv_grad;
     const bool plateau = !strict && stable >= plateau_cycles - 1 && gmax < plateau_grad_factor * opt.conv_grad;
     const bool done = strict || plateau;
     {

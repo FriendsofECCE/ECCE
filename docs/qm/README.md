@@ -73,6 +73,15 @@ restricted-open otherwise.
   with Bragg-radius size adjustment. Default 99 x 590 per atom, with the angular
   grid thinned close to each nucleus (SG-1 style regions; `grid_prune false` for the full grid).
   Shell-pair Schwarz screening (1e-12) of the two-electron integrals and gradient.
+* Speed of the grid (#1473): basis functions, matrix products and sums run in
+  AVX2 + FMA loops where the processor has them (`kernels.hpp`; `-v` names the
+  set in use, `ECCE_QM_SIMD=base` takes the plain one). A closed-shell SCF of
+  elements up to Ar does most cycles on a 40 x 110 grid corrected to the full
+  one, and ends only on a full-grid cycle; open shells, heavier elements and
+  small HOMO-LUMO gaps use the full grid throughout (`ECCE_QM_FULL_GRID` in the
+  environment: always). The results are the same within the convergence of the
+  SCF (`tests/qm/grid_speed_test.py`, ctest `qm_grid_speed`).
+  `ECCE_QM_TIMING=1` prints the wall time of each part to stderr.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
 

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include "common.hpp"
+#include "timing.hpp"
 #include "lebedev_data.inc"
 
 namespace qm {
@@ -48,6 +49,7 @@ double becke_s(double nu) {
 }  // namespace
 
 Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
+  Timed tm("grid construction");
   const LebEntry* leb = nullptr;
   for (const auto& e : leb_registry)
     if (e.npts == nang) leb = &e;
@@ -85,12 +87,18 @@ Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
       }
     }
 
-  Grid g;
-  std::vector<double> P(na);
-  for (int A = 0; A < na; ++A) {
-    const double xi = ta_xi(mol.atoms[A].basis_Z());
-    const double rbragg = bragg(mol.atoms[A].basis_Z()) / 0.529177210903;
-    for (int ir = 1; ir <= nrad; ++ir) {
+  // One radial shell of one atom per task, joined in order: the grid does not
+  // depend on the number of threads.
+  std::vector<Grid> part(static_cast<size_t>(na) * nrad);
+#pragma omp parallel
+  {
+    std::vector<double> P(na), d(na);
+#pragma omp for schedule(dynamic, 4)
+    for (int task = 0; task < na * nrad; ++task) {
+      const int A = task / nrad, ir = task % nrad + 1;
+      Grid& g = part[task];
+      const double xi = ta_xi(mol.atoms[A].basis_Z());
+      const double rbragg = bragg(mol.atoms[A].basis_Z()) / 0.529177210903;
       const double th = ir * kPi / (nrad + 1), xr = std::cos(th);
       const double r = xi / std::log(2.0) * std::pow(1 + xr, 0.6) * std::log(2.0 / (1 - xr));
       const double drdx = xi / std::log(2.0) *
@@ -103,7 +111,6 @@ Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
                      pz = mol.atoms[A].x[2] + r * p[2];
         double wp = 1.0;
         if (na > 1) {
-          std::vector<double> d(na);
           for (int k = 0; k < na; ++k) {
             double dx = px - mol.atoms[k].x[0], dy = py - mol.atoms[k].x[1], dz = pz - mol.atoms[k].x[2];
             d[k] = std::sqrt(dx * dx + dy * dy + dz * dz);
@@ -122,10 +129,19 @@ Grid make_grid(const Molecule& mol, int nrad, int nang, bool prune) {
           wp = sum > 0 ? P[A] / sum : 0.0;
         }
         const double w = 4 * kPi * wr * p[3] * wp;
-        if (w == 0) continue;
+        // One in twelve points has no weight to speak of (another atom's core,
+        // the far tail); together they add less than 1e-11 to any integral.
+        if (std::fabs(w) < 1e-15) continue;  // some Lebedev rules have negative weights
         g.x.push_back(px); g.y.push_back(py); g.z.push_back(pz); g.w.push_back(w);
       }
     }
+  }
+  Grid g;
+  for (const Grid& q : part) {
+    g.x.insert(g.x.end(), q.x.begin(), q.x.end());
+    g.y.insert(g.y.end(), q.y.begin(), q.y.end());
+    g.z.insert(g.z.end(), q.z.begin(), q.z.end());
+    g.w.insert(g.w.end(), q.w.begin(), q.w.end());
   }
   return g;
 }
