@@ -120,9 +120,9 @@ def evidence(url, name):
         for f in sorted(glob.glob(cache + "/eccejob*.log*")):
             tail(f, 60)
     listing(state + "/jobs")
-    for f in sorted(glob.glob(state + "/jobs/**/*" + name + "*/**/eccejobmonitor.log.*", recursive=True)):
+    for f in sorted(set(glob.glob(state + "/jobs/**/*" + name + "*/**/eccejobmonitor.log.*", recursive=True))):
         tail(f, 80)
-    for f in sorted(glob.glob(state + "/jobs/**/*" + name + "*/**/*.qmout", recursive=True)):
+    for f in sorted(set(glob.glob(state + "/jobs/**/*" + name + "*/**/*.qmout", recursive=True))):
         tail(f, 30)
     say("  --- processes")
     ps = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -match "
