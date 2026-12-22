@@ -341,8 +341,13 @@ void ScanPanel::fill()
       ? (p_curves.empty() ? lo : referenceEnergy(p_curves[0]))
       : referenceEnergy(readScan(getCalculation()));
 
+  // An emptied grid that gets rows again selects row 0 and sends the event of
+  // a click there, which would move the selected point to the first one.
+  const bool syncing = p_syncing;
+  p_syncing = true;
   if (p_grid->GetNumberRows()) p_grid->DeleteRows(0, p_grid->GetNumberRows());
   p_grid->AppendRows((int)n);
+  p_syncing = syncing;
   const int columns = p_cp.empty() ? 3 : 5;
   if (p_grid->GetNumberCols() < columns) p_grid->AppendCols(columns - p_grid->GetNumberCols());
   if (p_grid->GetNumberCols() > columns) p_grid->DeleteCols(columns, p_grid->GetNumberCols() - columns);
@@ -382,6 +387,7 @@ void ScanPanel::refresh()
   p_syncing = true;
   markPoint(p_selected);
   p_grid->SelectRow(p_selected);
+  p_grid->GoToCell(p_selected, 0);
   p_syncing = false;
   if (p_playback) p_playback->SetCurrentStep((long)p_selected);
   if (hasFocus()) showPoint(p_selected);
