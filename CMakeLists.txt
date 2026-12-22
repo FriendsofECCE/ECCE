@@ -222,8 +222,13 @@ function(ecce_library name)
 endfunction()
 
 # Codes as packs (#475): the search path for code files and the ecce-pack tests.
-# OFF builds and behaves exactly as before; the packs tests exist only when ON.
-option(ECCE_CODE_PACKS "Code packs: look for a code's files in user and system pack folders before the install (#475)" OFF)
+# OFF has every code but the pack_only ones built in; the packs tests exist
+# only when ON.
+option(ECCE_CODE_PACKS "Code packs: look for a code's files in user and system pack folders before the install (#475)" ON)
+if(ECCE_CODE_PACKS AND NOT PYTHON3_EXECUTABLE)
+  # Without it the packages would lack the codes of packs/preinstalled.txt.
+  message(FATAL_ERROR "ECCE_CODE_PACKS needs python3, which makes the packs")
+endif()
 
 # With the option, each packs/<name>/pack.txt names built-in files that leave
 # the main install for that pack's zip. ECCE_PACK_EXCLUDE_<dir> are PATTERN
@@ -1613,7 +1618,8 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
           DESTINATION scripts
           COMPONENT client)
   # Every pack's zip (+ .sha256) in build/packs, a build artifact and never in
-  # the package; and the read-side .edml stand-ins that let an old calculation
+  # the package; the packs that come with ECCE (packs/preinstalled.txt), which
+  # the lookup takes from data/client/packs of the install; and the read-side .edml stand-ins that let an old calculation
   # open read-only while its pack is absent (JCode looks there).
   if(PYTHON3_EXECUTABLE)
     set(_packcmds)
@@ -1628,10 +1634,16 @@ exec \"$ECCE_HOME/bin/ecce-pack\" \"$@\"
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs --index
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
+                 ${CMAKE_BINARY_DIR}/packs/preinstalled --preinstalled
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/packs/build_pack.py
                  ${CMAKE_BINARY_DIR}/packs/descriptors --descriptors ${ECCE_PACK_SPECS})
     add_custom_target(code_packs ALL ${_packcmds}
                       COMMENT "Code packs (#475): zips and read-side stand-ins in packs/"
                       VERBATIM)
+    install(DIRECTORY ${CMAKE_BINARY_DIR}/packs/preinstalled/
+            DESTINATION data/client/packs
+            COMPONENT client
+            USE_SOURCE_PERMISSIONS)
     install(DIRECTORY ${CMAKE_BINARY_DIR}/packs/missing-packs/
             DESTINATION data/client/config/missing-packs
             COMPONENT client)

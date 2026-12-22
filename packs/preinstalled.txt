@@ -1,0 +1,6 @@
+# The packs that come with ECCE: every installer has them unpacked in
+# data/client/packs (docs/claude/codereg/packs-that-come-with-ecce-475.md).
+# One folder name of packs/ per line; the build, the tests and the check of
+# the finished packages all read this list.
+LAMMPS
+MOPAC
