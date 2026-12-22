@@ -178,10 +178,11 @@ molecule gains little.
 
 **Never mix total energies with and without density fitting** in one reaction
 energy, barrier, scan or counterpoise correction. The fitted total energy is a
-different number: the difference was up to 0.1 millihartree per atom in the
-cases tried, 0.17 with 3-21G and 0.36 with STO-3G. When every energy of a comparison is fitted, these
-differences cancel: the reaction and barrier energies tried so far change by at
-most 0.3 kJ/mol. Compare Energies, the Reaction panel and the key data of a
+different number: for molecules of H to Cl the difference was up to 0.1
+millihartree per atom, 0.17 with 3-21G and 0.36 with STO-3G; for Br with STO-3G
+it is 1.8. When every energy of a comparison is fitted, these differences
+cancel: the reaction and barrier energies tried change by at most 0.3 kJ/mol,
+also with Sc, Zn, Ge, Se and Br. Compare Energies, the Reaction panel and the key data of a
 workflow treat "density fitting" as part of the method, so they warn or show no
 number when the two are mixed. Numbers you copy out yourself are not checked.
 A calculation without this setting, such as an older one, used the exact
@@ -199,7 +200,11 @@ For the last row no set made for the basis is in ECCE. The set was accepted
 because of these errors (fitted minus exact; four reactions of small molecules
 of C, N, O, F and H with Hartree-Fock and B3LYP, and the barrier and reaction
 energy of butadiene + ethene, also with PBE0; total energies of eight small
-molecules). For comparison, def2-SVP with the set made for it: 0.21 and 0.10.
+molecules of H to Cl). For comparison, def2-SVP with the set made for it: 0.21 and 0.10.
+
+A molecule with several SCF solutions close together can end in another one than
+without fitting (ZnO with Hartree-Fock and STO-3G did), as after any change of
+the starting orbitals.
 
 | Basis set | Largest error of a reaction or barrier, kJ/mol | Largest error of a total energy, millihartree per atom |
 |---|---|---|

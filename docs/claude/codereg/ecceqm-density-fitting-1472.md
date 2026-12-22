@@ -24,8 +24,11 @@ issues: [1472]
   scans each have their own zero and are not checked.
 * Fitted Coulomb energies are always too low, fitted exchange too high in
   energy; at Hartree-Fock the two partly cancel, for B3LYP less so. That is why
-  STO-3G is 0.36 mEh per atom off at B3LYP and 0.13 at HF. Errors cancel in
-  reactions of one level only.
+  STO-3G is 0.36 mEh per atom off at B3LYP and 0.13 at HF for H to Cl, and 1.8 for
+  Br. It belongs to the atoms: reactions of one level change by at most 0.3
+  kJ/mol, Br included. So the size of the error does not show whether the SCF
+  found the same state; `state_sweep.py` starts the fitted SCF twice instead,
+  from atoms and from the exact orbitals.
 * The dipole derivatives of a finite-difference check show the SCF's
   convergence, not the code: use `conv_grad 1e-10` (the plateau rule accepts ten
   times it).

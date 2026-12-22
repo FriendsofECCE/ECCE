@@ -8,7 +8,7 @@
 /**
  * What a method name gets when the calculation used ECCE-QM's density
  * fitting (#1472), "" otherwise.  Fitted and exact total energies differ by
- * up to 0.4 mEh per atom, so the two must not meet in one energy difference:
+ * up to 2 mEh per atom, so the two must not meet in one energy difference:
  * with this in the name, every place that compares methods sees them as two.
  * No stored setting (older or imported calculations) means exact integrals.
  */
