@@ -3413,6 +3413,14 @@ void CalcMgr::runTestCommand(const string& line)
     } else if (command == "tail-close") {
       if (p_testTail) p_testTail->Close();
       outcome = "ok";
+    } else if (command == "statenotice") {
+      // "statenotice URL STATE": the notice the job store sends when a job
+      // changes state.
+      std::istringstream args(calcName);
+      string url, state;
+      args >> url >> state;
+      EDSIFactory::notifyState(url, state);
+      outcome = "sent";
     } else if (command == "counts") {
       // Broker notices received, tree/summary updates made for them, and
       // the batches they came in, since the last "counts".
@@ -16097,6 +16105,9 @@ void CalcMgr::applyQueuedUpdates()
     else if (todo[i].first == UPDATE_REMOVED) updateRemoveNode(url);
     else updateUrl(url);
   }
+  // Here and not in each tool: a Viewer's tab must follow the job also when
+  // its Editor is not open.
+  ToolTabs::refreshStates();
 }
 
 

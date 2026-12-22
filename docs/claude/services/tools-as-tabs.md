@@ -380,3 +380,10 @@ program, whose `OnInit` is unchanged.
 NULL and `subscribeFollow()` (state, property, machine, preference notices;
 not invoke/quit/identify). It is deleted before the panel, also from the
 panel's destroy event, since its handlers hold the panel raw.
+
+## Run-state icon on Editor and Viewer tabs (#1290)
+
+`CalcMgr::applyQueuedUpdates` refreshes the icons, since only the Organizer
+hears every state change; the Editor's own handler left a Viewer's tab on
+"running" when no Editor was open. Test with `tabs drawn`: `tabs dots` looks
+the states up first and hides a stale icon.
