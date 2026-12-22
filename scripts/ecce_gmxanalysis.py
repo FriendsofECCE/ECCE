@@ -28,6 +28,9 @@ gmx is --gmx, else $ECCE_GROMACS, else gmx or gmx_mpi on PATH.
 An ECCE-MD calculation has groups, rdf, energy and density, computed by ECCE
 itself without gmx, from all frames of its eccemd.gro. The groups are those of the
 atoms it moved: a hydrogen that belongs to a CH3 or CH4 site is not among them.
+A LAMMPS run (code pack) has groups, rdf and density in the same way, from
+lammps.lammpstrj; "atom" is the atom type of its force field (atom:Ob), and a run in
+reduced units stays in them.
 """
 import argparse
 import csv
@@ -872,6 +875,13 @@ class EcceMd(object):
     """The files of a run of ecce-md, in its calculation or run directory. Stands
     in for Gmx where run_mdanalysis needs a scratch directory."""
 
+    title = "an ECCE-MD"
+    analyses = ("rdf", "energy", "density")
+    length, time = "nm", "ps"
+    mass = 1.66053906660                    # u/nm^3 to kg/m^3
+    densities = {"number": "nm⁻³", "mass": "kg m⁻³"}
+    system = []                             # what mdanalysis needs besides the trajectory
+
     def __init__(self, calc):
         self.work, self.commands = None, []
         self.files = {}
@@ -893,6 +903,9 @@ class EcceMd(object):
                           "the run wrote none, was stopped before its end, or has not ended. "
                           "It may still be in the run directory (ecce-fetch).")
         raise Failure("%s is not stored with this calculation" % name)
+
+    def trajectory(self):
+        return self.need("eccemd.gro")
 
     def atoms(self):
         """As read_topology: from the first frame, and the "# ecce-" comments of
@@ -933,6 +946,7 @@ class EcceMd(object):
         if a.surf:
             raise Failure("--surf needs GROMACS")
         atoms = self.atoms()
+        nm = self.length
         ref, sel = select(atoms, a.ref), select(atoms, a.sel)
         res["groups"] = [{"name": n, "selection": s, "atoms": len(i)}
                          for n, s, i in (("ref", a.ref, ref), ("sel", a.sel, sel))]
@@ -940,10 +954,10 @@ class EcceMd(object):
             h.write("atoms %d\n" % len(atoms))
             for key, idx in (("ref", ref), ("sel", sel)):
                 h.write("%s %s\n" % (key, " ".join(str(i - 1) for i in idx)))
-        rows = run_mdanalysis(self, ["--rdf", "groups.txt", "--traj", self.need("eccemd.gro"),
-                                     "--bin", "%g" % a.bin, "--rmax", "%g" % a.rmax] + window(a))
+        rows = run_mdanalysis(self, ["--rdf", "groups.txt", "--traj", self.trajectory(),
+                                     "--bin", "%g" % a.bin, "--rmax", "%g" % a.rmax] + window(a) + self.system)
         r, g, c = ([float(w[k]) for w in rows if w[0] == "rdf"] for k in (1, 2, 3))
-        res["x"] = {"name": "r", "unit": "nm", "values": r}
+        res["x"] = {"name": "r", "unit": nm, "values": r}
         res["series"] = [{"name": "g(r)", "unit": "", "values": g},
                          {"name": "cn(r)", "unit": "", "values": c}]
         res["summary"] = first_peak_and_minimum(r, g, c)
@@ -955,12 +969,15 @@ class EcceMd(object):
         if int(said["stride"][0]) > 1:
             res["notes"].append("Only every %s-th frame was used, for speed." % said["stride"][0])
         if a.rmax > float(said["rmax"][0]) + 1e-6:
-            res["notes"].append("r ends at %.3g nm, half the shortest edge of the box."
-                                % float(said["rmax"][0]))
+            res["notes"].append("r ends at %.3g %s, half the shortest edge of the box."
+                                % (float(said["rmax"][0]), nm))
 
     def frames_note(self, said, res):
         n, start, end = said["frames"]
-        res["notes"].append("%s frames from %s to %s ps." % (n, start, end))
+        res["notes"].append("%s frames from %s to %s %s." % (n, start, end, self.time))
+        if self.length != "nm":
+            res["notes"].append("Reduced Lennard-Jones units: lengths in σ, times in τ, masses in "
+                                "that of a bead.")
 
     def do_density(self, a, res):
         if not a.group:
@@ -971,26 +988,26 @@ class EcceMd(object):
         idx = select(atoms, a.group)
         res["groups"] = [{"name": "group", "selection": a.group, "atoms": len(idx)}]
         # u/nm^3 to kg/m^3.
-        weight = [atoms[i - 1][4] * 1.66053906660 if a.dens == "mass" else 1 for i in idx]
+        weight = [atoms[i - 1][4] * self.mass if a.dens == "mass" else 1 for i in idx]
         with open(os.path.join(self.work, "groups.txt"), "w") as h:
             h.write("atoms %d\n" % len(atoms))
             for i, w in zip(idx, weight):
                 h.write("weight %d %.10g\n" % (i - 1, w))
-        rows = run_mdanalysis(self, ["--profile", "groups.txt", "--traj", self.need("eccemd.gro"),
-                                     "--axis", a.axis, "--slices", str(a.slices)] + window(a))
+        rows = run_mdanalysis(self, ["--profile", "groups.txt", "--traj", self.trajectory(),
+                                     "--axis", a.axis, "--slices", str(a.slices)] + window(a) + self.system)
         said = dict((w[0], w[1:]) for w in rows if w[0] != "slice")
         v = [float(w[1]) for w in rows if w[0] == "slice"]
         length = float(said["length"][0])
         x = [(k + 0.5) * length / len(v) for k in range(len(v))]
-        unit = "kg m⁻³" if a.dens == "mass" else "nm⁻³"
-        res["x"] = {"name": a.axis, "unit": "nm", "values": x}
+        unit = self.densities[a.dens]
+        res["x"] = {"name": a.axis, "unit": self.length, "values": x}
         res["series"] = [{"name": "%s density" % a.dens, "unit": unit, "values": v}]
         res["summary"] = [{"name": "mean density", "value": sum(v) / len(v), "unit": unit},
                           {"name": "maximum density", "value": max(v), "unit": unit},
                           {"name": "position of the maximum", "value": x[v.index(max(v))],
-                           "unit": "nm"}]
+                           "unit": self.length}]
         res["notes"].append("%s density of %s in %d slices along %s; a slice is a fixed part of "
-                            "the box, whose mean edge is drawn."
+                            "the box, whose mean size is drawn, and lies parallel to its faces."
                             % (a.dens.capitalize(), a.group, a.slices, a.axis))
         self.frames_note(said, res)
 
@@ -1036,6 +1053,79 @@ class EcceMd(object):
         res["notes"].append("Averages over the rows of the output's table; the error estimate is "
                             "that of the means of five blocks, the drift a least-squares line's "
                             "change from start to end.")
+
+
+class Described(EcceMd):
+    """A run of a code that describes itself: <code>.mdsystem beside its parsers
+    names the trajectory, the input and the script that prints what the atoms
+    are (ecce-mdsystem 1, include/util/MdSystem.H)."""
+
+    def __init__(self, calc, offer, folder):
+        self.work, self.commands, self.calc = None, [], calc
+        self.offer, self.folder, self.files, self.described = offer, folder, {}, None
+        self.title = "a " + offer["code"]
+        self.analyses = offer["analyses"].split()
+        for d in (os.path.join(calc, "Outputs"), os.path.join(calc, "Inputs"), calc):
+            names = os.listdir(d) if os.path.isdir(d) else []
+            ending = os.path.splitext(offer["input"])[1]
+            for key, wanted in (("trajectory", [offer["trajectory"]]),
+                                ("input", [offer["input"]] + sorted(n for n in names if n.endswith(ending)))):
+                for n in wanted:
+                    p = os.path.join(d, n)
+                    if key not in self.files and os.path.isfile(p) and os.path.getsize(p) > 0:
+                        self.files[key] = p
+
+    def need(self, key):
+        if key in self.files:
+            return self.files[key]
+        why = why_missing(self.calc, self.offer[key])
+        if "larger than" in why:
+            raise Failure(why)
+        raise Failure("%s, the %s, is not stored with this calculation; it may still be in the "
+                      "run directory (ecce-fetch)" % (self.offer[key], key))
+
+    def trajectory(self):
+        return self.need("trajectory")
+
+    def atoms(self):
+        r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["describe"]),
+                            self.need("input")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if r.returncode != 0:
+            why = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            raise Failure(why[-1] if why else "the input of this run cannot be read")
+        text = r.stdout.decode("utf-8", "replace")
+        path = os.path.join(self.work, "run.mdsystem")
+        with open(path, "w") as h:
+            h.write(text)
+        self.system = ["--system", path]
+        out, seen, numbers = [], {}, {}
+        for w in (line.split() for line in text.splitlines()):
+            if w[:2] == ["units", "reduced"]:
+                self.length, self.time, self.mass = "σ", "τ", 1
+                self.densities = {"number": "σ⁻³", "mass": "m σ⁻³"}
+            elif w[:1] == ["atom"]:
+                index = seen[w[5]] = seen.get(w[5], -1) + 1
+                mol = numbers.setdefault(w[5], len(numbers) + 1)
+                out.append((w[6], w[6], w[2], w[3], float(w[4]), index, 0, mol, 1))
+        return out
+
+
+def described(calc):
+    """The run in this folder as its code describes it; None for GROMACS."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    dirs = [os.path.join(here, "parsers"), os.path.join(here, "..", "scripts", "parsers")]
+    if os.environ.get("ECCE_HOME"):
+        dirs.insert(0, os.path.join(os.environ["ECCE_HOME"], "scripts", "parsers"))
+    for d in dirs:
+        for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if n.endswith(".mdsystem"):
+                with open(os.path.join(d, n)) as h:
+                    offer = dict(l.split(None, 1) for l in h.read().splitlines()
+                                 if l.strip() and l[0] != "#")
+                run = Described(calc, offer, d)
+                if run.files:
+                    return run
+    return None
 
 
 def statistics(time, v):
@@ -1186,11 +1276,13 @@ def main(argv=None):
         calc = calc_dir(a.calc)
         res["calc"] = calc
         gmx = EcceMd(calc)
-        if gmx.files:
+        if not gmx.files:
+            gmx = described(calc)
+        if gmx:
             run = getattr(gmx, "do_" + a.analysis, None)
-            if run is None:
-                raise Failure("%s is not available for an ECCE-MD run (rdf, energy and "
-                              "density are)" % a.analysis)
+            if a.analysis not in ("groups",) + tuple(gmx.analyses):
+                raise Failure("%s is not available for %s run (%s are)"
+                              % (a.analysis, gmx.title, " and ".join(gmx.analyses)))
             gmx.work = work = tempfile.mkdtemp(prefix="ecce-gmxanalysis-")
             run(a, res)
         else:

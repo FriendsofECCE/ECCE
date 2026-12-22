@@ -1,0 +1,8 @@
+# How a LAMMPS run reaches ECCE's own MD analyses (#1484): the trajectory and
+# input kept with a calculation, the analyses offered for it, and the script
+# beside this file that prints the description (ecce-mdsystem 1) of the input.
+code LAMMPS
+trajectory lammps.lammpstrj
+input lammps.lmpin
+analyses rdf density
+describe lammps_mdsystem.py

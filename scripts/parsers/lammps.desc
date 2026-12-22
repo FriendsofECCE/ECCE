@@ -120,3 +120,10 @@ Progress={stage} converged=no
 Begin=^Loop time of\s
 Progress={stage} done=yes
 [END]
+
+# Speeds and displacements, written by ECCE's mdanalysis (lammps_job.py).
+[MDSPEED][MDMSD]
+Script=gromacs.md
+File=ecce-parse-md.txt
+Begin=ecce-parse-md.txt
+[END]
