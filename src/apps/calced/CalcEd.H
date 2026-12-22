@@ -224,6 +224,8 @@ class CalcEd: public CalcEdGUI,
     std::string notReadyReason(int *box = 0) const;
     void markBlockingBox(int box, const std::string& why);
     void updateNotes();
+    bool wrapNotes();
+    void growForNotes();
     bool isGbsValid();
 
     // refresh & enable/disable & show/hide indicated field sets
@@ -261,6 +263,9 @@ class CalcEd: public CalcEdGUI,
     void showGeomEditor();
     std::string p_notReadyWhy;
     wxString p_notesText;
+    int p_notesWidth = -1;          // width the shown note is wrapped to
+    bool p_notesGrowing = false;    // growForNotes() is already queued
+    std::string p_testNote;         // extra note text (script command notetext)
     void refreshOrbitalGuess();
     bool deckNamesOrbitalGuess();
     void showPartialEditor();

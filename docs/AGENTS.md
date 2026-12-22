@@ -1382,6 +1382,10 @@ searching for it inside the box once one is placed (#1420).
 The Set-up area's Notes panel says the same thing without being asked, so a
 user who never presses Verify still sees it; `ECCE_CALCED_SCRIPT notes`
 reports that panel as `CALCED: notes shown=N text=...`.
+The row wraps the note to its own width and takes the height it needs, at any
+window width (#1445). `ECCE_CALCED_SCRIPT` commands: `notetext TEXT` adds a note,
+`width N` resizes the window (in a tab, the editor's pane), `notesize` prints the text, label, row and window
+sizes (`CALCED: notesize ...`). Test `apps_calced_notes_row`.
 Test `dock_vina_boxmark`.
 
 **Add Structure to a Vina calculation (#1297).** File > Add Structure from
