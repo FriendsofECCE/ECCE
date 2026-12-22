@@ -51,8 +51,7 @@ def main():
           sorted(p.get('name') for p in block.iter('ContainedByResource')) == ['project', 'workflow'],
           'its fragment offers CP2K in projects and workflows')
     for icon in block.find('Icons'):
-        check(icon.text in [n.split('/', 1)[1] for n in names] or
-              (REPO / 'data/client/pixmaps' / icon.text).is_file(), 'its icon %s exists' % icon.tag)
+        check((REPO / 'data/client/pixmaps' / icon.text).is_file(), 'its icon %s exists' % icon.tag)
     for fname in build_pack.DESCRIPTORS:
         check('cp2k_es' not in (REPO / 'data/client/config' / fname).read_text(encoding='latin-1'),
               fname + ' in the tree does not know CP2K')
