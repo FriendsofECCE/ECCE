@@ -2342,7 +2342,7 @@ def JobFilesGet():
         maxbytes = limit_num * 1024 * 1024
         for f in str(gConfig['filesToTransfer']).split():
             base = f.rsplit('/', 1)[-1]
-            if base not in ('traj.xtc', 'ener.edr', 'topol.tpr', 'traj.trr'):
+            if base not in ('traj.xtc', 'ener.edr', 'topol.tpr', 'traj.trr', 'eccemd.gro'):
                 continue
             path = f if gConfig['monitoringMode'] == 'live' else (gConfig['importDir'] + f)
             if not os.path.exists(path):

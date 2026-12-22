@@ -215,8 +215,8 @@ std::string diffusionWarning(const std::vector<double>& time, const std::vector<
   }
   //  0.3 nm is about the distance to a neighbour in a simple liquid.
   if (n && end < 0.09) {
-    snprintf(b, sizeof b, "too short for a diffusion coefficient: the molecules have moved only %.2f nm, "
-             "less than the distance to a neighbour (0.3 nm)", std::sqrt(end));
+    snprintf(b, sizeof b, "not a diffusion coefficient: the molecules have moved only %.2f nm, less than the "
+             "distance to a neighbour (0.3 nm); the run is too short, or this is a solid", std::sqrt(end));
     return b;
   }
   const double det = n * xx - x * x;

@@ -25,6 +25,10 @@ namespace MdAnalysisRun
     std::string run(const std::string& mda, const std::string& top,
                     const std::string& mdp, const std::string& xtc,
                     const std::string& trr, const std::string& work);
+
+    /// The same for a run of ecce-md, from its input and its eccemd.gro.
+    std::string runEcceMd(const std::string& mda, const std::string& input,
+                          const std::string& gro, const std::string& work);
 }
 
 #endif

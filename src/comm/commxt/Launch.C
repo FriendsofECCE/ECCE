@@ -1990,9 +1990,13 @@ bool Launch::generateJobMonitoringFiles(void)
     //  ecce_pp.top is the topology grompp resolved: what mdanalysis and
     //  ecce-gmxanalysis read on the client.  The .mdp decides as well as the
     //  model, since a task's .mdp may be the user's own (Inputs tab).
-    if (p_cache->isGromacs && !p_isPrepareTask) {
+    //  ecce-md writes one trajectory, which the same panels read.
+    const JCode* mdCode = p_taskjob->application();
+    const bool isEcceMd = mdCode != 0 && mdCode->name() == "ECCE-MD";
+    if (isEcceMd || (p_cache->isGromacs && !p_isPrepareTask)) {
       string gmx;
-      if (!p_cache->mdLeaveTraj) {
+      if (isEcceMd) gmx = "eccemd.gro";
+      else if (!p_cache->mdLeaveTraj) {
         int xtc = 0, vel = 0;
         mdpOutputSteps(p_taskjob, xtc, vel);
         gmx = "ener.edr topol.tpr ecce_pp.top";
@@ -2006,7 +2010,7 @@ bool Launch::generateJobMonitoringFiles(void)
 
         //  How large a single fetched file may be before the monitor leaves
         //  it on the machine (in MB); ECCE_GROMACS_FETCH_LIMIT overrides it.
-        //  Only these GROMACS trajectory files are capped: an orbital guess
+        //  Only these trajectory files are capped: an orbital guess
         //  (.chk/.gbw/.movecs) must come back however large it is.
         long fetchLimit = 500;
         if ((value = getenv("ECCE_GROMACS_FETCH_LIMIT")) != NULL) {

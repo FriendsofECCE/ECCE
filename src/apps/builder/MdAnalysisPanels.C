@@ -393,7 +393,7 @@ void SpeedPanel::redraw()
       text += line + "\n";
     }
   }
-  if (text.IsEmpty()) text = "No velocities were saved in this run (nstvout), so there is no speed distribution.";
+  if (text.IsEmpty()) text = "No velocities were saved in this run (nstvout in GROMACS), so there is no speed distribution.";
   p_text->SetLabel(text.Trim());
   p_text->Wrap(GetSize().x > 100 ? GetSize().x - 16 : 360);
   Layout();
@@ -519,6 +519,8 @@ void MsdPanel::redraw()
         text += wxString::Format("%s (%s): D = %.4g \u00D7 10\u207B\u2075 cm\u00B2/s = %.4g \u00D7 10\u207B\u2079 m\u00B2/s, fit %.4g\u2013%.4g ps\n",
                                  utf8(c.label), utf8(run), toE5cm2s(f.D), toE5cm2s(f.D),
                                  f.from, f.to);
+        const std::string warning = diffusionWarning(c.time, c.msd, f);
+        if (!warning.empty()) text += utf8("Note: " + warning) + "\n";
       }
       series++;
     }

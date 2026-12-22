@@ -157,7 +157,7 @@ void interactFile(char* fileData);
 void interactNode(char* nodeData);
 void interactGetOutput(void);
 void interactGetFiles(void);
-static void gromacsMdAnalysisFallback(bool parsedMd);
+static void mdAnalysisFallback(bool parsedMd);
 void getJobMonitorInput(int fid);
 void restart(const char* name, const string& msg);
 void restartSystem(const char* name, const string& msg);
@@ -2045,7 +2045,7 @@ void interactGetFiles(void)
   storeMatches("*.cube");
   storeMatches("*.pdos");
   storeMatches("results.h5");
-  gromacsMdAnalysisFallback(parsedMd);
+  mdAnalysisFallback(parsedMd);
 
   //  The auxiliary output a code asks to keep (ORCA's .gbw).  Only a
   //  file that really arrived is stored; a failed job may leave none.
@@ -3166,27 +3166,31 @@ void interactError(char* errorData)
 // the list of those to be copied, and storing the data in the database.
 // ------------------------------------------------------------------------- //
 // ------------------------------------------------------------------------- //
-// The GROMACS files Launch asks the monitor to send back (filesToTransfer).
+// The GROMACS and ECCE-MD files Launch asks the monitor to send back
+// (filesToTransfer).
 // ------------------------------------------------------------------------- //
-static bool isGromacsResult(const string& name)
+static bool isMdResult(const string& name)
 {
   return name == "traj.xtc" || name == "traj.trr" || name == "ener.edr" ||
          name == "topol.tpr" || name == "ecce_pp.top" ||
-         name == "pullx.xvg" || name == "pullf.xvg";
+         name == "pullx.xvg" || name == "pullf.xvg" ||
+         name == "eccemd.gro";
 }
 
 // ------------------------------------------------------------------------- //
-// A GROMACS run whose host has no ECCE mdanalysis sends no ecce-parse-md.txt;
-// with the trajectory and resolved topology here, it is made on this side
+// A GROMACS or ECCE-MD run whose host has no ECCE mdanalysis sends no
+// ecce-parse-md.txt; with the trajectory and (GROMACS) resolved topology here, it is made on this side
 // as an import does, so Speed Distribution and Displacement still appear.
 // ------------------------------------------------------------------------- //
-static void gromacsMdAnalysisFallback(bool parsedMd)
+static void mdAnalysisFallback(bool parsedMd)
 {
   string code = cpCodeName;
   for (char& c : code) c = toupper(c);
-  if (parsedMd || code != "GROMACS" || !calculation) return;
-  const string xtc = tmpStorage + "/traj.xtc", top = tmpStorage + "/ecce_pp.top";
-  if (!localconn->exists(xtc) || !localconn->exists(top)) return;
+  const bool ecceMd = code == "ECCE-MD";
+  if (parsedMd || !(ecceMd || code == "GROMACS") || !calculation) return;
+  const string xtc = tmpStorage + (ecceMd ? "/eccemd.gro" : "/traj.xtc");
+  const string top = tmpStorage + "/ecce_pp.top";
+  if (!localconn->exists(xtc) || (!ecceMd && !localconn->exists(top))) return;
   const string mda = MdAnalysisRun::program();
   if (access(mda.c_str(), X_OK) != 0) return;
   istream *is = calculation->getDataFile(JCode::PRIMARY_INPUT);
@@ -3203,20 +3207,22 @@ static void gromacsMdAnalysisFallback(bool parsedMd)
     string line, integrator;
     while (std::getline(in, line)) {
       line = line.substr(0, line.find(';'));
-      const size_t eq = line.find('=');
+      //  "runtype minimize" in ecce-md's input, "integrator = steep" in an .mdp.
+      const size_t eq = line.find(ecceMd ? ' ' : '=');
       if (eq == string::npos) continue;
       std::istringstream k(line.substr(0, eq)), v(line.substr(eq + 1));
       string key;
       k >> key;
-      if (key == "integrator") v >> integrator;
+      if (key == (ecceMd ? "runtype" : "integrator")) v >> integrator;
     }
     for (char& c : integrator) c = tolower(c);
-    for (const char* m : {"steep", "cg", "l-bfgs", "nm", "tpi", "tpic"})
+    for (const char* m : {"steep", "cg", "l-bfgs", "nm", "tpi", "tpic", "minimize"})
       if (integrator == m) { unlink(mdp.c_str()); return; }
   }
   const string trr = localconn->exists(tmpStorage + "/traj.trr")
                      ? tmpStorage + "/traj.trr" : string();
-  const string md = MdAnalysisRun::run(mda, top, mdp, xtc, trr, tmpStorage);
+  const string md = ecceMd ? MdAnalysisRun::runEcceMd(mda, mdp, xtc, tmpStorage)
+                           : MdAnalysisRun::run(mda, top, mdp, xtc, trr, tmpStorage);
   unlink(mdp.c_str());
   if (md.empty()) {
     logMessage("MD analysis", "mdanalysis on the client gave no data");
@@ -3300,9 +3306,9 @@ void interactFile(char* fileData)
   }
   else {
     dbStoreContents = false;
-    //  GROMACS's binary results stay with the calculation, for the MD
+    //  GROMACS's binary results and ecce-md's trajectory stay with the calculation, for the MD
     //  Analysis panel and ecce-gmxanalysis.
-    dbStoreName = isGromacsResult(fileName);
+    dbStoreName = isMdResult(fileName);
     if (cpImportDir != "") {
       string name = importLink(fileName);
       if (name != fileName && hostSize >= 0) gHostSize[name] = hostSize;

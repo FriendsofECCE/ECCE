@@ -72,6 +72,17 @@ string MdAnalysisRun::program()
     ;
 }
 
+string MdAnalysisRun::runEcceMd(const string& mda, const string& input,
+                                const string& gro, const string& work)
+{
+  const string file = work + "/ecce_md_both.txt";
+  string text;
+  if (runArgs({ mda, "--eccemd", input, "--traj", gro, "--out", file }) == 0)
+    text = slurp(file);
+  std::remove(file.c_str());
+  return text;
+}
+
 string MdAnalysisRun::run(const string& mda, const string& top, const string& mdp,
                           const string& xtc, const string& trr, const string& work)
 {

@@ -2660,7 +2660,8 @@ sub JobFilesGet
         {
             (my $base = $f) =~ s/^.*\///;
             next unless ($base eq 'traj.xtc' || $base eq 'ener.edr'
-                         || $base eq 'topol.tpr' || $base eq 'traj.trr');
+                         || $base eq 'topol.tpr' || $base eq 'traj.trr'
+                         || $base eq 'eccemd.gro');
             my $path = ($gConfig{'monitoringMode'} eq 'live')
                        ? $f : $gConfig{'importDir'} . $f;
             next unless (-e $path);

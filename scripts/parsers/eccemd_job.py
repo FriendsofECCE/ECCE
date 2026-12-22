@@ -17,7 +17,22 @@ if [ -s eccemd.gro ]; then
     { i = int((NR - 1) / size) }
     i < n && (i % every == 0 || i == n - 1)' eccemd.gro; } > ecce-parse-traj.txt
 fi
-(exit "$mdStatus")
+"""
+
+# The speeds and displacements of the Speed Distribution and Displacement panels.
+# mdanalysis is ECCE's own: a host without it logs a line, and ECCE makes the file
+# from the trajectory it fetches. Nothing here changes the status of the job.
+ANALYSIS = """if [ "$mdStatus" -eq 0 ] && [ -s eccemd.gro ] && ! grep -q '^runtype *minimize' @inFile@; then
+  [ -x "$mda" ] || mda=$(command -v ecce-mdanalysis 2>/dev/null)
+  if [ -z "$mda" ] || [ ! -x "$mda" ]; then
+    echo "MD analysis skipped: ECCE's mdanalysis is not installed on this host" >> @logfile@
+  elif "$mda" --eccemd @inFile@ --traj eccemd.gro --out ecce-parse-md.txt > ecce_md.out 2>&1; then
+    echo "MD analysis: ecce-parse-md.txt written" >> @logfile@
+  else
+    echo "MD analysis failed: $(tail -n 1 ecce_md.out)" >> @logfile@
+    rm -f ecce-parse-md.txt
+  fi
+fi
 """
 
 
@@ -29,8 +44,10 @@ def job(gensub):
     text = gensub.pathVar('eccemd', exe, 'ECCE_ECCEMD')
     text += gensub.t(
         'echo "Using ecce-md path: $eccemd" >> @logfile@\n'
-        'rm -f eccemd.gro eccemd.rst ecce-parse-traj.txt\n'
+        'rm -f eccemd.gro eccemd.rst ecce-parse-traj.txt ecce-parse-md.txt\n'
         'OMP_NUM_THREADS=@totalprocs@\nexport OMP_NUM_THREADS\n')
     command = gensub.userCmd('ecce-mdcommand')
     text += command + '\n' if command else gensub.t('"$eccemd" @inFile@ > @outFile@ 2>&1\n')
-    return text + gensub.t(FRAMES)
+    text += gensub.t(FRAMES)
+    text += gensub.pathVar('mda', gensub.v['ecceHome'] + '/bin/mdanalysis', 'ECCE_MDANALYSIS')
+    return text + gensub.t(ANALYSIS) + '(exit "$mdStatus")\n'

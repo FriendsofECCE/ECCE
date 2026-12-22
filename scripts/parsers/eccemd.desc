@@ -43,6 +43,13 @@ File=ecce-parse-traj.txt
 Begin=ecce-parse-traj.txt
 [END]
 
+# Speeds and mean square displacements, by mdanalysis in the job script.
+[MDSPEED][MDMSD]
+Script=gromacs.md
+File=ecce-parse-md.txt
+Begin=ecce-parse-md.txt
+[END]
+
 # The Progress box; "cg" is titled Minimisation. A run counts to its last step,
 # which is more than its number of steps when it continues another.
 [PROGRESS]

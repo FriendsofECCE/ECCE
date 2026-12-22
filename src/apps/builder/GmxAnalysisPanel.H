@@ -23,8 +23,9 @@ class wxTimerEvent;
 class XYPlotCanvas;
 
 /**
- * MD Analysis of a GROMACS calculation (#877): gmx rdf, energy, rms, gyrate,
- * rmsf, density and hbond on the run's stored traj.xtc, topol.tpr and ener.edr.
+ * MD Analysis of a GROMACS or ECCE-MD calculation (#877, #1181): gmx rdf, energy, rms, gyrate,
+ * rmsf, density and hbond on the run's stored traj.xtc, topol.tpr and ener.edr;
+ * for ECCE-MD rdf, energy and density, on its eccemd.gro and without gmx.
  * The numbers are ecce-gmxanalysis's (scripts/ecce_gmxanalysis.py, --json);
  * the panel picks the groups, runs the command in the background and draws.
  */
@@ -107,6 +108,8 @@ class GmxAnalysisPanel : public VizPropertyPanel
       void onTimer(wxTimerEvent&);
 
       wxChoice *p_analysis;
+      std::vector<std::string> p_keys;     // the analyses offered, in its order
+      bool p_ecceMd;                       // the run is ecce-md's, not GROMACS's
       wxFlexGridSizer *p_fields;
       wxComboBox *p_ref, *p_sel, *p_group;
       wxTextCtrl *p_rmax, *p_bin, *p_slices, *p_begin, *p_end, *p_distance, *p_angle;
