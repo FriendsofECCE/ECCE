@@ -1,6 +1,7 @@
 #include "hessian.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #ifdef _OPENMP
 #include <omp.h>
@@ -110,6 +111,19 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
   Timed tm("hessian (whole)");
   if (!analytic_hessian_available(opt, r))
     throw Error("analytic Hessian needs an RHF/UHF or RKS/UKS reference (LDA, GGA or global hybrid) and no field");
+  // The CPHF equations divide by eps_a - eps_i: orbitals out of order would
+  // give NaN, a degenerate frontier infinity.
+  for (int c = 0; c < (r.reference == Reference::Unrestricted ? 2 : 1); ++c) {
+    const Vec& e = c ? r.eps_b : r.eps_a;
+    const int no = c ? r.nbeta : r.nalpha;
+    if (no >= e.size()) continue;
+    const double gap = e.tail(e.size() - no).minCoeff() - e.head(no).maxCoeff();
+    if (!(gap > 1e-5)) {
+      char b[160];
+      std::snprintf(b, sizeof b, "the gap between occupied and empty orbitals is %.1e hartree, not clearly positive", gap);
+      throw Error(b);
+    }
+  }
   const FunctionalSpec fs = functional_by_name(opt.method);
   const double exx = fs.exx;  // 1 for HF, the hybrid's fraction, 0 for a pure functional
   const int n = basis.nbf(), natm = static_cast<int>(mol.atoms.size()), P = 3 * natm, ns = basis.nshl();
@@ -483,6 +497,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
     B.array().colwise() /= rootE.array();
     Mat V(len, 0), AV(len, 0), Y, Res = B;
     for (int it = 0;; ++it) {
+      if (!Res.allFinite()) throw Error("coupled-perturbed SCF: the residual is not a finite number");
       std::vector<int> act;
       for (int p = 0; p < P; ++p)
         if (len && Res.col(p).cwiseProduct(rootE).cwiseAbs().maxCoeff() >= 1e-10) act.push_back(p);
@@ -610,6 +625,7 @@ Derivatives rhf_hessian(Basis& basis, const Molecule& mol, const ScfOptions& opt
         }
       }
   }
+  if (!d.hessian.allFinite() || !d.dmu.allFinite()) throw Error("the analytic Hessian is not finite");
   return d;
 }
 

@@ -81,7 +81,8 @@ restricted-open otherwise.
   small HOMO-LUMO gaps use the full grid throughout (`ECCE_QM_FULL_GRID` in the
   environment: always). The results are the same within the convergence of the
   SCF (`tests/qm/grid_speed_test.py`, ctest `qm_grid_speed`).
-  `ECCE_QM_TIMING=1` prints the wall time of each part to stderr.
+  `ECCE_QM_TIMING=1` prints the wall time of each part to stderr. These three
+  variables are for tests and diagnosis.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
 
@@ -252,7 +253,7 @@ and `opt_conv normal|tight` (default normal) tune the latter.
 `runtype frequency` computes the harmonic vibrations at the given geometry,
 `runtype optfreq` optimises first (and does nothing more if the optimisation
 did not converge). Further keywords: `hessian_step` (bohr, default 0.005),
-`numeric_hessian` (`true` forces finite differences; RHF/UHF and RKS/UKS with LDA, GGA or global-hybrid functionals are analytic by default, also `ECCE_QM_NUMERIC_HESSIAN` in the environment), `temperature` (K, 298.15), `pressure` (atm, 1), `symmetry_number` (default: worked out).
+`numeric_hessian` (`true` forces finite differences, which are also used, with a `hessian_note` line in the output, when the analytic Hessian cannot be made, for instance with no clear gap between occupied and empty orbitals; RHF/UHF and RKS/UKS with LDA, GGA or global-hybrid functionals are analytic by default, also `ECCE_QM_NUMERIC_HESSIAN` in the environment), `temperature` (K, 298.15), `pressure` (atm, 1), `symmetry_number` (default: worked out).
 
 * Hessian (`vibration.cpp`): central differences of the analytic gradient over
   every Cartesian coordinate, step 0.005 bohr, so 6N gradient evaluations
