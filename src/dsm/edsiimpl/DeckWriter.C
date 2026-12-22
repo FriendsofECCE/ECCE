@@ -468,8 +468,9 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
     {
       GUIValues *g = calc->guiparams();
       const string rt = calc->runtype().name();
-      const bool neb = rt.compare(0, 25, "Transition State (NEB-TS)") == 0;
-      if (g && (neb || rt.compare(0, 22, "Transition State (QST)") == 0)) {
+      const TsEnds ends = tsEndsOf(rt);
+      const bool neb = ends == TS_ENDS_XYZ;
+      if (g && ends != TS_ENDS_NONE) {
         string status, warning;
         qstOk = neb ? nebWriteStructureFiles(calc, status, warning,
                                              &r.qstDetail, &r.qstTable)
@@ -477,7 +478,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
                                              &r.qstDetail, &r.qstTable);
         r.qstStatus = status;
         if (!warning.empty())
-          r.warnings.push_back(std::make_pair(string(neb ? "NEB-TS" : "Opt"),
+          r.warnings.push_back(std::make_pair(string(neb ? "TS search" : "Opt"),
                                               warning));
       }
     }
@@ -604,7 +605,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
                              "copy to DAV failed";
               ifs.close();
 
-              // NEB-TS product / guess: inputs of the calculation.
+              // The product / guess of a two-ended TS search: inputs of the calculation.
               const char *neb[2] = {"neb_product.xyz", "neb_guess.xyz"};
               for (int k = 0; k < 2 && r.ok; k++) {
                 std::ifstream in(neb[k]);

@@ -1933,8 +1933,7 @@ void CalcMgr::runTestCommand(const string& line)
           if (!mkdtemp(tmpl)) outcome = "error: no temporary directory";
           else {
             string status, warning;
-            const bool neb = calc->runtype().name().compare(0, 25,
-                                           "Transition State (NEB-TS)") == 0;
+            const bool neb = tsEndsOf(calc->runtype().name()) == TS_ENDS_XYZ;
             const string base = string(tmpl) + "/ts";
             char *here = getcwd(0, 0);
             if (neb && chdir(tmpl) != 0) {}      // neb files go to the cwd

@@ -17,6 +17,8 @@
 #include "util/ResourceUtils.H"
 #include "util/VibFrequency.H"
 
+#include "dsm/CodeFactory.H"
+#include "dsm/JCode.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/EDSIGaussianBasisSetLibrary.H"
 #include "dsm/EDSIServerCentral.H"
@@ -433,8 +435,9 @@ string WorkflowSteps::stepTag(Resource *step)
   if (isScan(step) && rt != "IRC") return "Scan";
   if (rt.compare(0, 16, "Transition State") == 0) {
     const bool neb = rt.find("NEB") != string::npos;
+    const bool ends = rt.find("Two Ends") != string::npos;
     const bool opt = rt.find("Opt-TS") != string::npos;
-    string how = neb ? "NEB" : opt ? "Opt-TS" : "QST";
+    string how = neb ? "NEB" : ends ? "two ends" : opt ? "Opt-TS" : "QST";
     if (how == "QST") {
       GUIValues *g = calc->guiparams();
       GUIValue *guess = g ? g->get("ES.Runtype.GeomOpt.QSTGuess") : 0;
@@ -461,16 +464,32 @@ string WorkflowSteps::stepTag(Resource *step)
 
 bool WorkflowSteps::canJoin(const Code& code)
 {
-  const string t = code.typeName;
-  return t == "gaussian16_es" || t == "orca_es";
+  return !joinRunType(code).empty();
+}
+
+
+string WorkflowSteps::joinCodesText()
+{
+  string names;
+  for (const Code& c : codes())
+    if (canJoin(c)) names += (names.empty() ? "" : ", ") + string(c.label);
+  return "Only these codes make a step from a reactant and a product: " +
+         (names.empty() ? string("none") : names) + ".";
 }
 
 
 string WorkflowSteps::joinRunType(const Code& code)
 {
-  return string(code.typeName) == "orca_es"
-             ? "Transition State (NEB-TS) + Frequencies"
-             : "Transition State (QST) + Frequencies";
+  string rt;
+  for (ResourceType *t :
+       ResourceDescriptor::getResourceDescriptor().getResourceTypes())
+    if (t->getName() == code.typeName && !t->getApplicationType().empty()) {
+      const JCode *jcode =
+          CodeFactory::lookup(t->getApplicationType().c_str());
+      if (jcode) jcode->get_string("TwoEndsRunType", rt);
+      break;
+    }
+  return rt;
 }
 
 
@@ -530,13 +549,13 @@ Resource *WorkflowSteps::createJoin(Session *wf, ResourceType *rt,
   for (size_t i = 0; i < codes().size(); i++)
     if (rt->getName() == codes()[i].typeName) code = &codes()[i];
   if (!code || !canJoin(*code)) {
-    why = "A join is made with G16 (QST2/QST3) or ORCA (NEB-TS).";
+    why = joinCodesText();
     return 0;
   }
   why = checkRoles(sources);
   if (!why.empty()) return 0;
 
-  const bool neb = string(code->typeName) == "orca_es";
+  const bool neb = tsEndsOf(joinRunType(*code)) == TS_ENDS_XYZ;
   string picks[3];
   const JoinSource *reactant = 0;
   for (size_t i = 0; i < sources.size(); i++) {
@@ -1230,7 +1249,7 @@ vector<Resource*> WorkflowSteps::applyRecipe(Session *wf, const Recipe& recipe,
       calc->runtype(runtype);
       GUIValues *g = calc->guiparams();
       if (!g) g = new GUIValues();
-      const bool neb = string(codeByLabel(rs.code)->typeName) == "orca_es";
+      const bool neb = tsEndsOf(rs.runType) == TS_ENDS_XYZ;
       const char *keys[3] = {
         neb ? "ES.Runtype.NEB.Reactant" : "ES.Runtype.GeomOpt.QSTReactant",
         neb ? "ES.Runtype.NEB.Product" : "ES.Runtype.GeomOpt.QSTProduct",

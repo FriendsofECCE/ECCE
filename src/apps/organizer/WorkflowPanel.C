@@ -34,6 +34,7 @@
 #include "wxgui/WxResourceTreeItemData.H"
 #include "wxgui/WxStateImageList.H"
 
+#include "dsm/QstStructures.H"
 #include "CalcMgr.H"
 #include "RateBox.H"
 #include "RateDetailsDialog.H"
@@ -1286,8 +1287,7 @@ void WorkflowPanel::codeClicked(size_t code)
     vector<Resource*> picked = pickedSteps();
     if (picked.size() > 1) {
       if (!WorkflowSteps::canJoin(c)) {
-        say(string("A join is made with G16 (QST2 or QST3) or ORCA (NEB-TS), "
-                   "not ") + c.label + ".");
+        say(WorkflowSteps::joinCodesText());
         return;
       }
       say("");
@@ -1893,9 +1893,11 @@ void WorkflowJoinDialog::validate()
   if (problem.empty()) problem = roles;
   bool guess = false;
   for (size_t i = 0; i < js.size(); i++) guess = guess || js[i].role == "tsguess";
-  const bool orca = string(p_code.typeName) == "orca_es";
-  p_what->SetLabel(orca ? (guess ? "NEB-TS with a TS guess" : "NEB-TS")
-                        : (guess ? "QST3 with a TS guess" : "QST2"));
+  const string rt = WorkflowSteps::joinRunType(p_code);
+  string what = tsEndsOf(rt) == TS_ENDS_QST ? (guess ? "QST3" : "QST2")
+              : rt.find("NEB-TS") != string::npos ? "NEB-TS"
+                                                  : "TS from two ends";
+  p_what->SetLabel(what + (guess ? " with a TS guess" : ""));
   p_problem->SetLabel(wxString::FromUTF8(problem.c_str()));
   p_create->Enable(problem.empty());
   Layout();

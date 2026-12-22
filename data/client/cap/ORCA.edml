@@ -321,4 +321,9 @@
   <RetainAuxiliaryOutput>yes</RetainAuxiliaryOutput>
 </IntegrationFiles>
 
+<!-- The run type of a Workflow step made from a reactant and a product.  Its
+     name says how the structures reach the input generator: tsEndsOf() in
+     dsm/QstStructures.H (#1480). -->
+<TwoEndsRunType>Transition State (NEB-TS) + Frequencies</TwoEndsRunType>
+
 </appdescriptor>
