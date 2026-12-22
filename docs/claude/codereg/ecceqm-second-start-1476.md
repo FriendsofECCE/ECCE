@@ -36,6 +36,10 @@ issues: [1476, 1472]
   250 mEh higher), H2O/6-31G* 0.13. Turning by -45 degrees as well settles only
   H2O/6-31G* and doubles the cost. These cases, and H2O/STO-3G (0.9 mEh, exact
   against fitted), are the `TWO_STATES` of `state_sweep.py`.
+* N2+ at ROB3LYP/6-31G* (1.12 A) is found only sometimes: -108.893092 or, 36 mEh
+  higher, -108.856835, by the number of threads and the machine. With every pair
+  tried (`ECCE_QM_SECOND_START=all`) it is always found, so the pair that leads
+  there lies near the gap limit or in a degenerate pi pair.
 * The second start of a DFT run uses the full grid from its first cycle: the small
   grid must not decide the state (`qm_grid_speed` caught it).
 * An SCF that does not converge gets no second start.

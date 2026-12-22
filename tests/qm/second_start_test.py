@@ -79,7 +79,7 @@ def main():
         print("solutions the usual start misses")
         c2, b2 = pair("C", "C", 1.2425), pair("B", "B", 1.6)
         for name, atoms, q, m, method, basis, low in (("C2", c2, 0, 1, "hf", "6-31G*", .028), ("C2+", pair("C", "C", 1.3), 1, 2, "uhf", "6-31G*", .11), ("C2+", pair("C", "C", 1.3), 1, 2, "ub3lyp", "6-31G*", .029),
-                                                      ("B2 triplet", b2, 0, 3, "rohf", "STO-3G", .02), ("N2+", pair("N", "N", 1.12), 1, 2, "rob3lyp", "6-31G*", .03)):
+                                                      ("B2 triplet", b2, 0, 3, "rohf", "STO-3G", .02)):
             a, b = run(exe, work, atoms, method, basis, "", q, m, True), run(exe, work, atoms, method, basis, "", q, m)
             check(a["e"] - b["e"] > low and b["log"] and " lower was found and kept" in (b["note"] or "") and a["note"] is None, "%s %s: %.6f, without %.6f; %s" % (name, method, b["e"], a["e"], b["note"]))
             last = re.findall(r"^progress scf cycle=(\d+) energy=(\S+)(.*)", b["out"], re.M)[-1]

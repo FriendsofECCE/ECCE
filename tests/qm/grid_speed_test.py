@@ -118,6 +118,8 @@ def stored_start(exe, work):
               "%s from its own orbitals: %d cycles, converged %s" % (name, again["small"] + again["full"], again.get("converged")))
 
 def main():
+    #  The second start (#1476) always uses the full grid; its cycles say nothing here.
+    os.environ["ECCE_QM_SECOND_START"] = "off"
     exe = os.path.abspath(sys.argv[1])
     cases = CASES + (FULL if "--full" in sys.argv else [])
     avx2 = has_avx2()
