@@ -142,7 +142,6 @@ def main():
         meta = calc / '.ecce-meta'
         meta.write_text(re.sub(r'(:state\t\t)[^\n]+', r'\g<1>Complete', meta.read_text()))
         molecule = calc / 'Parameters/chemsys.mvm'
-        fragment_data = '\nfragment_states: 2\n1 0 1\n2 0 1\natom_fragment_list:\n1\n1\n1\n2\n2\n2\n'
         vector(calc / 'Props/SCANCOORD', 'SCANCOORD', coord, 'Angstrom')
         vector(calc / 'Props/SCANENERGY', 'SCANENERGY', energy, 'Hartree')
         (calc / 'Props/SCANGEOM').write_text(sp.tsvector(geometry))
@@ -161,7 +160,21 @@ def main():
             return log
         refused = builder(['scan cpsingle'], 'no-fragments')
         assert 'at least two fragments' in refused, refused[-3000:]
-        molecule.write_text(molecule.read_text() + fragment_data)
+        # The documented steps on the finished scan (#1108): only the
+        # definitions are stored, every file of the calculation stays as it is.
+        def files():
+            return {str(p.relative_to(calc)): p.read_bytes() for p in calc.rglob('*')
+                    if p.is_file() and not p.name.startswith('.ecce-meta')}
+        stored = files()
+        assert molecule.name in ''.join(stored)
+        log = builder(['fragments auto', 'fragment 1 atoms 1-3', 'save', 'wait 1000'], 'define')
+        assert 'fragment definitions were stored' in log, log[-3000:]
+        assert files() == stored, 'storing the fragments changed the calculation'
+        assert re.search(r':state\t\tComplete', meta.read_text()), 'the scan is no longer complete'
+        log = builder(['fragments', 'save', 'wait 1000'], 'reopen')
+        assert 'fragment 1 atoms 1 2 3 charge 0 mult 1' in log, log[-3000:]
+        assert 'fragment 2 atoms 4 5 6 charge 0 mult 1' in log, log[-3000:]
+        assert 'save refused' in log and files() == stored, 'a plain save was not refused'
         log = builder(['scan cpcolumn', 'scan cpsingle', 'scan cpsingle'], 'prepare')
         match = re.search(r'BUILDER: scan cpsingle url=(\S+)', log)
         assert match, log[-5000:]

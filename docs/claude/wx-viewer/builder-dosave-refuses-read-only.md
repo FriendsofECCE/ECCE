@@ -15,4 +15,7 @@ A calculation can be modified and read-only at once (edited, then submitted
 from the Launcher). `setDirty()` clears the flag for a read-only calculation,
 so do not call it on a refused save: the edit would be lost without a question.
 
+Fragment definitions are the one thing a finished calculation takes (#1108,
+`p_fragmentsDefined`); see `codereg/counterpoise-fragments.md`.
+
 Test: `apps_builder_save_readonly`.

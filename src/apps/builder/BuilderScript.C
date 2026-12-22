@@ -467,7 +467,11 @@ void Builder::runBuilderScript(const std::string& file)
           if (!validSyntax && error.empty())
             error = "Usage: fragments [auto]; fragment N atoms LIST; fragment N charge Q mult M; counterpoise orca DIR [MULT [ROUTE...]]";
         }
-        if (changed) { setDirty(true); updateSave(); }
+        if (changed) {
+          if (p_calculation) p_fragmentsDefined[p_calculation->getURL().toString()] = true;
+          setDirty(true);
+          updateSave();
+        }
         if (!error.empty()) {
           outcome = "FAIL: " + error;
           fprintf(stderr, "BUILDER: %s: refused: %s\n", w[0].c_str(), error.c_str());

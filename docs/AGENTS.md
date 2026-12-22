@@ -550,7 +550,10 @@ consistency. Automatic neutral states on a charged structure are pending:
 for total-charge +1 Na⁺···H₂O, explicitly set the Na fragment to `charge 1
 mult 1`. A rejected command leaves the existing state intact.
 `save` persists fragment assignments/states in the MVM structure; XYZ loses
-them. These fragment/export hooks only write inputs. The Counterpoise Energy
+them. On a finished calculation (a relaxed scan, before `scan cpsingle`) `save`
+stores the definitions only, in `ecce:fragmentDefinitions` of the calculation:
+state, structure file and results are not touched, and any other save is still
+refused (#1108). These fragment/export hooks only write inputs. The Counterpoise Energy
 option and Relaxed Scan action below run calculations and collect energies. See [Scripting help](../help/src/scripting-and-ai.md#fragments-and-orca-counterpoise-inputs).
 
 ## Properties list click diagnostics (#965)

@@ -3,7 +3,7 @@ type: map
 title: "Counterpoise fragments live in the wx-free structure model and export ORCA ghost inputs"
 area: codereg
 paths: [include/tdat/Counterpoise.H, include/tdat/Fragment.H, include/tdat/TAtm.H, src/tdat/chemistry/Counterpoise.C, src/tdat/chemistry/Fragment.C, src/tdat/chemistry/TAtm.C, src/apps/builder/BuilderScript.C, tests/tdat/counterpoise_test.C, tests/apps/builder_counterpoise_test.py]
-issues: [1091, 252]
+issues: [1091, 252, 1108]
 ---
 
 `TAtm::fragmentId` stores the atom's fragment number (0 means unassigned).
@@ -49,3 +49,12 @@ folder opens as an empty structure rather than a calculation. Stored
 `ecce:spinmultiplicity` uses `Singlet`, not the integer `1`.
 Fixtures inside `ECCE_LOCAL_DATA` must be under `users/local` to save:
 FileEDSI permits reads elsewhere in that root but refuses writes there.
+
+**Finished calculations (#1108).** Saving a structure sets the state to Created,
+so the Builder refuses it there (#1138). Fragment definitions alone go through
+`ChemistryTask::storeFragmentDefinitions` into the calculation's property
+`ecce:fragmentDefinitions`; `getFragment` lays them over the structure, so every
+reader (decks, `ScanPanel`, the `_cp` copy) sees them. A normal structure save
+writes them into the MVM and empties the property: an old line there would
+otherwise win over the file. A program that reads `chemsys.mvm` directly must
+look at the property as well.

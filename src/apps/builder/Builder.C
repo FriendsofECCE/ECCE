@@ -5392,6 +5392,19 @@ bool Builder::doSave()
     EDSIFactory::changePoolResource(p_calculation->getURL());
   if (p_calculation && isReadOnly()) {
     updateSave();
+    //  Fragment definitions change nothing the run computed (#1108).
+    ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_calculation);
+    const string url = p_calculation->getURL().toString();
+    if (task && p_fragmentsDefined[url] && !isDirty()) {
+      if (task->storeFragmentDefinitions(*getSG()->getFragment())) {
+        p_fragmentsDefined[url] = false;
+        showMessage("The fragment definitions were stored; the calculation itself "
+                    "is unchanged.", false);
+        return true;
+      }
+      showMessage("The fragment definitions could not be stored.  " + task->messages(), true);
+      return false;
+    }
     fprintf(stderr, "BUILDER: save refused, the calculation is read-only\n");
     showMessage("This calculation is read-only: its structure was not saved.  "
                 "Use File > Save As to keep a changed structure.", true);
@@ -5444,6 +5457,7 @@ bool Builder::doSave()
   }
   if (!abortFlag) {
     if (p_calculation->fragment(frag)) {
+      p_fragmentsDefined[p_calculation->getURL().toString()] = false;
       saveConstraints();
       setDirty(false);
       // Add a check to make warn them if they are saving with nubs

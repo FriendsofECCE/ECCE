@@ -133,6 +133,18 @@ int main(int argc, char** argv)
    check(restored.restoreMVM(mvm, 1.0, false) && sameDefinition(restored, ion) &&
          restored.charge() == 1 && Counterpoise::validate(restored, error),
          "MVM roundtrip retains atom IDs and fragment charge/multiplicity");
+   const std::string line = Counterpoise::definitions(ion);
+   check(line == "1 1 1;2 0 1|1*1 2*3", "definitions as one line: " + line);
+   Fragment plain(ion);
+   plain.fragmentStates(Counterpoise::States());
+   for (size_t i = 0; i < plain.numAtoms(); ++i) plain.atomRef(i)->fragmentId(0);
+   Fragment untouched(plain);
+   for (const char *bad : {"", "1 1 1;2 0 1", "1 1 1;2 0 1|1*1 2*2", "1 1 1;2 0 1|1*1 2*4", "1 1 1;1 0 1|1*4",
+                           "1 1 1;2 0 1|1*1 2x3", "x|1*4", "1 1 0|1*4", "1 1 1|1*-4"})
+     check(!Counterpoise::applyDefinitions(plain, bad) && sameDefinition(plain, untouched),
+           std::string("an unusable definition line changes nothing: '") + bad + "'");
+   check(Counterpoise::applyDefinitions(plain, line) && sameDefinition(plain, ion),
+         "the line restores atom fragments and states");
    std::stringstream firstMvm, secondMvm;
    dimer.dumpMVM(firstMvm); dimer.dumpMVM(secondMvm);
    Fragment appended;
