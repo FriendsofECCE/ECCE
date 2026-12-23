@@ -1569,6 +1569,17 @@ and the next try needs them). Script: `docksetup name <text>` types a name and
 answers like `docksetup info` (`... ok=<0|1> ratoms=<N> name=<text>`; `info`
 reports `name=` too). Test `apps_dock_setup_name`.
 
+**What a small-molecule CIF leaves open (#595).** The altLoc argument of
+`Fragment::restoreCIF` carries `CifIO::read`'s options for such a file, words
+`key=value`: `disorder=A:2,B:1` keeps disorder group 2 of assembly A and 1 of B
+(`.:2` when the file names no assembly, plain `2` for every assembly that has
+it). Default: the group of the highest occupancy. An unknown group or option is
+an error, and the messages (`CifIO::takeWarnings()`) name what was kept.
+`CifIO::choices()` lists what there is to choose. The Builder asks with
+`WxCifPrompt::askIfNeeded`; a Builder script gets no window: `import FILE
+disorder=A:2` answers it, and `ECCE_CIF_OPTIONS="disorder=A:2"` answers for
+`ecce FILE`. Test: `cif_choices`.
+
 **PDBx/mmCIF (#1415).** `.cif` carries two formats. `Fragment::restoreCIF` picks
 by content, not by extension: `MmcifIO::isMmcif` (an `_atom_site.` loop) sends a
 PDBx/mmCIF through `MmcifIO::toPdb` and `restorePDB`, anything else to `CifIO`.

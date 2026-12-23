@@ -229,11 +229,167 @@ string element(const string& s)
   return pt.atomicNumber(one) > 0 ? one : "";
 }
 
-struct Site { string label, sym; double f[3]; double occ; };
+struct Site {
+  string label, sym;
+  double f[3];
+  double occ;
+  string assembly, group;   // "" when the file gives none
+};
+
+bool given(const string& s) { return !s.empty() && s != "." && s != "?"; }
+
+string two(double v)
+{
+  char b[32];
+  snprintf(b, sizeof b, "%.2f", v);
+  return b;
+}
+
+// "disorder=A:2,B:1" -> {"disorder": "A:2,B:1"}
+bool parseOptions(const string& text, map<string, string>& opts)
+{
+  istringstream is(text);
+  string w;
+  while (is >> w) {
+    size_t eq = w.find('=');
+    string key = w.substr(0, eq);
+    if (eq == string::npos || key != "disorder") {
+      s_error = "Unknown CIF import option '" + w + "'.";
+      return false;
+    }
+    opts[key] = w.substr(eq + 1);
+  }
+  return true;
+}
+
+vector<CifIO::Assembly> assembliesOf(const vector<Site>& sites)
+{
+  vector<CifIO::Assembly> out;
+  for (size_t i = 0; i < sites.size(); i++) {
+    if (sites[i].group.empty()) continue;
+    size_t a = 0;
+    while (a < out.size() && out[a].name != sites[i].assembly) a++;
+    if (a == out.size()) { out.push_back(CifIO::Assembly()); out[a].name = sites[i].assembly; }
+    vector<CifIO::Group>& g = out[a].groups;
+    size_t k = 0;
+    while (k < g.size() && g[k].id != sites[i].group) k++;
+    if (k == g.size()) { g.push_back(CifIO::Group()); g[k].id = sites[i].group; }
+    g[k].occupancy += sites[i].occ;     // the sum; the mean below
+    g[k].labels.push_back(sites[i].label);
+  }
+  for (size_t a = 0; a < out.size(); a++) {
+    vector<CifIO::Group>& g = out[a].groups;
+    for (size_t k = 0; k < g.size(); k++) g[k].occupancy /= g[k].labels.size();
+    for (size_t k = 1; k < g.size(); k++)
+      if (g[k].occupancy > g[out[a].best].occupancy + 1e-6) out[a].best = k;
+  }
+  return out;
+}
+
+// Leaves one group per assembly.  The occupancies of the kept group are
+// scaled to 1: the choice has settled them, so they are not partial any more.
+bool keepOneGroup(vector<Site>& sites, const string& choice)
+{
+  vector<CifIO::Assembly> as = assembliesOf(sites);
+  vector<size_t> pick(as.size());
+  for (size_t a = 0; a < as.size(); a++) pick[a] = as[a].best;
+  istringstream is(choice);
+  string w;
+  while (getline(is, w, ',')) {
+    size_t colon = w.rfind(':');
+    const bool named = colon != string::npos;
+    string name = named ? w.substr(0, colon) : "";
+    if (name == ".") name = "";
+    const string id = named ? w.substr(colon + 1) : w;
+    bool found = false;
+    for (size_t a = 0; a < as.size(); a++) {
+      if (named && as[a].name != name) continue;
+      for (size_t k = 0; k < as[a].groups.size(); k++)
+        if (as[a].groups[k].id == id) { pick[a] = k; found = true; }
+    }
+    if (!found) {
+      s_error = "The CIF file has no disorder group '" + w + "'.";
+      return false;
+    }
+  }
+  vector<Site> kept;
+  for (size_t i = 0; i < sites.size(); i++) {
+    Site s = sites[i];
+    if (!s.group.empty()) {
+      size_t a = 0;
+      while (as[a].name != s.assembly) a++;
+      const CifIO::Group& g = as[a].groups[pick[a]];
+      if (g.id != s.group) continue;
+      if ((as[a].groups.size() > 1 || g.id[0] == '-') && g.occupancy > 0)
+        s.occ = min(1.0, s.occ / g.occupancy);
+    }
+    kept.push_back(s);
+  }
+  for (size_t a = 0; a < as.size(); a++) {
+    const vector<CifIO::Group>& g = as[a].groups;
+    if (g.size() < 2) continue;
+    string rest;
+    for (size_t k = 0; k < g.size(); k++)
+      if (k != pick[a])
+        rest += (rest.empty() ? "" : ", ") + g[k].id + " (" + two(g[k].occupancy) + ")";
+    s_warnings.push_back("Disorder" +
+        (as[a].name.empty() ? string() : " assembly " + as[a].name) +
+        ": kept group " + g[pick[a]].id + " (occupancy " +
+        two(g[pick[a]].occupancy) + "), left out group " + rest + ".");
+  }
+  sites.swap(kept);
+  return true;
+}
 
 string wrapName(const string& list, size_t max)
 {
   return list.size() > max ? list.substr(0, max) + " ..." : list;
+}
+
+// The rows of the atom_site loop.
+bool readSites(const Block& blk, vector<Site>& sites)
+{
+  const Loop *al = findLoop(blk, "_atom_site_fract_x");
+  if (!al) {
+    s_error = "The CIF file has no _atom_site_fract_x/y/z columns (an atom_site "
+              "loop with fractional coordinates).";
+    return false;
+  }
+  int cl = col(*al, "_atom_site_label"), ct = col(*al, "_atom_site_type_symbol");
+  int cx = col(*al, "_atom_site_fract_x"), cyy = col(*al, "_atom_site_fract_y");
+  int cz = col(*al, "_atom_site_fract_z"), co = col(*al, "_atom_site_occupancy");
+  int cg = col(*al, "_atom_site_disorder_group");
+  int ca = col(*al, "_atom_site_disorder_assembly");
+  if (cyy < 0 || cz < 0 || (cl < 0 && ct < 0)) {
+    s_error = "The CIF atom_site loop lacks a label or one of fract_x/y/z.";
+    return false;
+  }
+  size_t ncol = al->tags.size();
+  for (size_t r = 0; r < al->cells.size() / ncol; r++) {
+    const string *row = &al->cells[r * ncol];
+    Site s;
+    s.label = cl >= 0 ? row[cl] : row[ct];
+    s.sym = ct >= 0 ? element(row[ct]) : "";
+    if (s.sym.empty()) s.sym = element(s.label);
+    if (s.sym.empty()) {
+      s_error = "Cannot tell the element of atom '" + s.label + "' in the CIF file.";
+      return false;
+    }
+    if (!number(row[cx], s.f[0]) || !number(row[cyy], s.f[1]) ||
+        !number(row[cz], s.f[2])) {
+      s_error = "Atom '" + s.label + "' has no fractional coordinates in the CIF file.";
+      return false;
+    }
+    s.occ = 1.0;
+    if (co >= 0) number(row[co], s.occ);
+    if (cg >= 0 && given(row[cg])) {
+      s.group = row[cg];
+      if (ca >= 0 && given(row[ca])) s.assembly = row[ca];
+    }
+    sites.push_back(s);
+  }
+  if (sites.empty()) { s_error = "The CIF atom_site loop has no atoms."; return false; }
+  return true;
 }
 
 }  // namespace
@@ -274,10 +430,26 @@ string CifIO::tableName(const string& hm)
   return out;
 }
 
-bool CifIO::read(Fragment& frag, istream& in, bool genBonds)
+bool CifIO::choices(istream& in, Choices& out)
+{
+  s_error.clear();
+  out = Choices();
+  Block blk;
+  int skipped = 0;
+  vector<Site> sites;
+  if (!parseFirstBlock(tokenize(in), blk, skipped) || !readSites(blk, sites))
+    return false;
+  out.assemblies = assembliesOf(sites);
+  return true;
+}
+
+bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
+                 const string& options)
 {
   s_error.clear();
   s_warnings.clear();
+  map<string, string> opts;
+  if (!parseOptions(options, opts)) return false;
   Block blk;
   int skipped = 0;
   if (!parseFirstBlock(tokenize(in), blk, skipped)) return false;
@@ -310,42 +482,9 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds)
   const MPoint va(cell[0], 0.0, 0.0), vb(cell[1]*cg, cell[1]*sg, 0.0),
                vc(cell[2]*cb, cell[2]*cy, cell[2]*sqrt(cz2));
 
-  // The asymmetric unit.
-  const Loop *al = findLoop(blk, "_atom_site_fract_x");
-  if (!al) {
-    s_error = "The CIF file has no _atom_site_fract_x/y/z columns (an atom_site "
-              "loop with fractional coordinates).";
-    return false;
-  }
-  int cl = col(*al, "_atom_site_label"), ct = col(*al, "_atom_site_type_symbol");
-  int cx = col(*al, "_atom_site_fract_x"), cyy = col(*al, "_atom_site_fract_y");
-  int cz = col(*al, "_atom_site_fract_z"), co = col(*al, "_atom_site_occupancy");
-  if (cyy < 0 || cz < 0 || (cl < 0 && ct < 0)) {
-    s_error = "The CIF atom_site loop lacks a label or one of fract_x/y/z.";
-    return false;
-  }
   vector<Site> sites;
-  size_t ncol = al->tags.size();
-  for (size_t r = 0; r < al->cells.size() / ncol; r++) {
-    const string *row = &al->cells[r * ncol];
-    Site s;
-    s.label = cl >= 0 ? row[cl] : row[ct];
-    s.sym = ct >= 0 ? element(row[ct]) : "";
-    if (s.sym.empty()) s.sym = element(s.label);
-    if (s.sym.empty()) {
-      s_error = "Cannot tell the element of atom '" + s.label + "' in the CIF file.";
-      return false;
-    }
-    if (!number(row[cx], s.f[0]) || !number(row[cyy], s.f[1]) ||
-        !number(row[cz], s.f[2])) {
-      s_error = "Atom '" + s.label + "' has no fractional coordinates in the CIF file.";
-      return false;
-    }
-    s.occ = 1.0;
-    if (co >= 0) number(row[co], s.occ);
-    sites.push_back(s);
-  }
-  if (sites.empty()) { s_error = "The CIF atom_site loop has no atoms."; return false; }
+  if (!readSites(blk, sites)) return false;
+  if (!keepOneGroup(sites, opts["disorder"])) return false;
 
   // Partial occupancy: of the entries on one position keep the largest.
   vector<bool> keep(sites.size(), true);
@@ -454,10 +593,55 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds)
     }
     frag.pointGroup("C1");
   } else {
+    // A negative group (SHELX PART -n) is disordered about a symmetry element:
+    // its images overlap, and only one orientation is there at a time.  An
+    // image is placed as a whole, and only clear of those already placed.
+    vector<vector<bool> > skip(sites.size(), vector<bool>(ops.size(), false));
+    map<string, vector<size_t> > about;
+    for (size_t i = 0; i < sites.size(); i++)
+      if (keep[i] && !sites[i].group.empty() && sites[i].group[0] == '-')
+        about[sites[i].assembly + ":" + sites[i].group].push_back(i);
+    for (map<string, vector<size_t> >::iterator m = about.begin(); m != about.end(); ++m) {
+      const vector<size_t>& mem = m->second;
+      vector<vector<double> > placed;
+      bool left = false;
+      for (size_t o = 0; o < ops.size(); o++) {
+        vector<vector<double> > img;
+        bool clash = false;
+        for (size_t k = 0; k < mem.size(); k++) {
+          vector<double> f(3);
+          for (int a = 0; a < 3; a++) {
+            f[a] = ops[o].t[a];
+            for (int b = 0; b < 3; b++) f[a] += ops[o].r[a][b] * sites[mem[k]].f[b];
+          }
+          for (size_t p = 0; p < placed.size() && !clash; p++) {
+            double d[3], x[3];
+            for (int a = 0; a < 3; a++) {
+              d[a] = f[a] - placed[p][a];
+              d[a] -= floor(d[a] + 0.5);
+            }
+            Cart::xyz(d, va, vb, vc, x);
+            clash = sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]) < 1.6;
+          }
+          img.push_back(f);
+        }
+        if (clash) {
+          for (size_t k = 0; k < mem.size(); k++) skip[mem[k]][o] = true;
+          left = true;
+        } else {
+          placed.insert(placed.end(), img.begin(), img.end());
+        }
+      }
+      if (left)
+        s_warnings.push_back("Disorder group " + sites[mem[0]].group +
+            " lies about a symmetry element: one orientation was kept of the "
+            "overlapping images.");
+    }
     vector<Site> out;
     for (size_t i = 0; i < sites.size(); i++) {
       if (!keep[i]) continue;
       for (size_t o = 0; o < ops.size(); o++) {
+        if (skip[i][o]) continue;
         Site g = sites[i];
         for (int a = 0; a < 3; a++) {
           double v = ops[o].t[a];

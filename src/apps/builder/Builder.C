@@ -132,6 +132,7 @@ using std::vector;
 #include "wxgui/WindowEvent.H"
   using ecce::WindowEvent;
 #include "wxgui/WxMeasurePrompt.H"
+#include "wxgui/WxCifPrompt.H"
 #include "wxgui/WxPDBPrompt.H"
 #include "wxgui/WxPovrayOptionsDialog.H"
 #include "wxgui/WxUnitsPrompt.H"
@@ -6627,7 +6628,7 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
 
   if (ret) {
     //  A .cif holding a PDBx/mmCIF asks the same questions a PDB does; a
-    //  small-molecule CIF has neither models nor alternate locations (#1415).
+    //  small-molecule CIF asks for its disorder group instead (#1415, #595).
     if (ext.IsSameAs("PDB",false) || ext.IsSameAs("CIF",false)) {
       ret = getPDBOptions(file->path(), altLoc, selModel, selChain);
       cmd->getParameter("selectAltLoc")->setString(altLoc);
@@ -6689,6 +6690,8 @@ bool Builder::getPDBOptions(const string& filename, string& altLoc, int& model, 
       std::istringstream records(pdb.str());
       return WxPDBPrompt::askIfNeeded(this, records, model, altLoc, chain);
    }
+   if (wxString(filename).Lower().EndsWith(".cif"))
+      return WxCifPrompt::askIfNeeded(this, is, altLoc);
    return WxPDBPrompt::askIfNeeded(this, is, model, altLoc, chain);
 }
 
