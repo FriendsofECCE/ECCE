@@ -330,7 +330,7 @@
   </PropertyPanel>
 
   <PropertyPanel>
-    <name>Hirshfeld (not marked as atomic densities)</name>
+    <name>Hirshfeld (Gaussian or unstated reference)</name>
     <group>Charges</group>
     <class>MullikenPanel</class>
     <consumer>true</consumer>
