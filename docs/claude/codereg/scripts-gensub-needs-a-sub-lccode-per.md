@@ -1,18 +1,13 @@
 ---
 type: checklist
-title: "`scripts/gensub` needs a `sub <lccode>()` per code"
+title: "`scripts/gensub` needs the job step of each code: `<lccode>_job.py` in its pack"
 area: codereg
 section: "Added from integrating MOPAC (issue #86) — the second code through"
 paths: ["scripts/gensub", "src/comm/commtools/CodePrograms.C", "tests/parsers/gensub_code_step_test.py"]
 issues: [86, 1171]
 ---
-**`scripts/gensub` needs a `sub <lccode>()` per code**, or the job
-simply cannot be launched — `$fct = $lccode` is a bare dispatch on
-the lowercased application type. Easy to miss, since it isn't in the
-per-code file set.
-
-A code gensub has no method for (a code pack's, #1171) brings the step as a
-file instead: `parsers/<lccode without ->_job.py`, imported from the layered
+**`scripts/gensub` needs the job step of each code**, or the job cannot be
+launched. The older codes have a method there; a new code brings the step as a file: `parsers/<lccode without ->_job.py`, imported from the layered
 parsers path. It defines `job(gensub)`, returning the sh text built with
 gensub's own `pathVar` (which quotes the registered path), `userCmd` and `t`,
 and optionally `NORMAL_END` (a line printed only on success) and

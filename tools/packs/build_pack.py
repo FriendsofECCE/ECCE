@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a code pack from the built-in tree (#475).
+"""Build a code pack from its own folder and the built-in tree (#475).
 
     build_pack.py SPEC OUTDIR            OUTDIR/<pack>-<version>.zip and .zip.sha256
     build_pack.py SPEC --stub OUTDIR     OUTDIR/<code>.edml, the read-side stand-in
@@ -8,7 +8,7 @@
     build_pack.py OUTDIR --descriptors SPEC...
                                          OUTDIR/ResourceDescriptor*.xml without those packs' codes
 
-SPEC is packs/<name>/pack.txt.  The zip is byte-reproducible (fixed times,
+SPEC is the pack's pack.txt; how to write one: docs/adding-a-code.md.  The zip is byte-reproducible (fixed times,
 sorted members), so CI and a developer build the same file.  Layout and
 manifest: docs/claude/codereg/code-pack-manifest-format-475.md.
 """
@@ -67,9 +67,14 @@ def tree_files(spec):
         if part in OWN_PARTS:
             continue                      # collect() takes them
         for pattern in patterns:
-            hits = sorted(p for p in (REPO / PARTS[part]).glob(pattern) if p.is_file())
+            # The pack's own folder first: a pack need not have files in ECCE's tree.
+            for base in (spec['folder'] / part, REPO / PARTS[part]):
+                hits = sorted(p for p in base.glob(pattern) if p.is_file())
+                if hits:
+                    break
             if not hits:
-                raise RuntimeError('%s: no file matches %s/%s' % (spec['pack'], PARTS[part], pattern))
+                raise RuntimeError('%s: no file matches %s in %s/ of the pack or in %s' %
+                                   (spec['pack'], pattern, part, PARTS[part]))
             out += [('%s/%s' % (part, hit.name), hit) for hit in hits]
     return out
 

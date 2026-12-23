@@ -103,7 +103,8 @@ missing or unlisted file), 5 needs a newer ECCE, 6 permission, 7 conflict,
 
 **Which files a pack takes** is one file per pack, `packs/<name>/pack.txt`
 (`pack`, `version`, `min_ecce`, `codes`, `fragment`, then `<part> <glob>...`
-over the built-in tree). `codes` and `fragment` may name several codes: G03 carries
+over `packs/<name>/<part>/`, else the built-in tree; a new code uses its own folder,
+`docs/adding-a-code.md`). `codes` and `fragment` may name several codes: G03 carries
 Gaussian-03 and Gaussian-98, since Gaussian-98's parsers call Gaussian-03
 scripts; its `config/G03.xml` then holds both `<ResourceType>` blocks. CMake reads it for the flag-ON install's PATTERN
 excludes; `tools/packs/build_pack.py` reads it for the zip (fixed times,
