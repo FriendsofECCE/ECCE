@@ -1355,6 +1355,9 @@ button, the orbital list and the plot; quantity, orbital set, spin, axes and
 `tests/apps/densityprofile_panel_test.py`) set these controls whether or not
 Options is open; `dpmore 1` opens it (for a screenshot) and `dplayout W` prints
 which controls are visible, with rectangles, at panel width W (`visible mode,from,to,options,list,plot`).
+A click on a curve marks that place in the 3-D view (switch `DensityProfileMarker`: a ball on
+the line, or a see-through sphere about the atom); `dpmark CURVE INDEX` does the same by
+script (zero-based), `dpmark off` removes it, and `dpstate` prints `marker 0|1 x y z radius`.
 
 The Density of States (OPDOS) panel shows the A and B rows (**Use selection**
 under each), **Options**, **Open in window...** and the plots; Width, Shape,

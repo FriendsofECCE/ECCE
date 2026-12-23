@@ -261,6 +261,12 @@ class XYPlotCanvas : public wxPanel
     wxColour curveColourOf(int c) const { return curveOk(c) ? colourOf(p_curves[c]) : wxColour(); }
 
     int curveCount() const { return (int)p_curves.size(); }
+    bool pointX(int curve, int index, double *x) const
+    {
+      if (!curveOk(curve) || index < 0 || index >= (int)p_curves[curve].x.size()) return false;
+      *x = p_curves[curve].x[index];
+      return true;
+    }
     int pointCount(int curve) const
     {
       return curveOk(curve) ? (int)p_curves[curve].x.size() : 0;

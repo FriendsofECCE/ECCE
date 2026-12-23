@@ -107,6 +107,11 @@ class DensityProfilePanel : public VizPropertyPanel, public ecce::Listener
       void waitForCompute(long cancelAfterMs = -1);
       bool p_progressShown = false;        // the progress dialog appeared (hooks)
 
+      /** Show point `index` of curve `curve` in the 3-D view (a click in the plot
+       *  does this); a second one moves the marker, false removes it. */
+      bool markPoint(int curve, int index);
+      void clearMarker();
+
       /** "key value" lines for headless checks. */
       std::string state() const;
 
@@ -154,6 +159,14 @@ class DensityProfilePanel : public VizPropertyPanel, public ecce::Listener
       const std::vector<std::string>& tags() const { return p_shell.empty() ? p_sym : p_shell; }
       std::vector<int> p_occupied;               // 1-based
       std::vector<double> p_axis;
+      //  What the last computation was drawn from, to turn a plot x into a place.
+      bool p_lastAtomMode = false;
+      LineProfile::Line p_lastLine;
+      double p_lastCentre[3] = {0, 0, 0};
+      double p_axisToAng = 1.0;
+      wxString p_resultText;
+      bool p_marked = false;
+      double p_markAt[3] = {0, 0, 0}, p_markRadius = 0;   // radius > 0: a shell about the centre
       std::vector<RadialDist::Curve> p_shown;
       std::vector<LineProfile::Mark> p_marks;
       double p_sumError;                         // negative: not applicable
