@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <map>
 #include <string>
 #include <vector>
@@ -343,18 +344,16 @@ int runReactions(const string& file, const vector<string>& urls, double T,
                  ThermoStandardState ss, const string& chosenSpec,
                  const string& format, int sigmaOverride)
 {
-  std::FILE* f = std::fopen(file.c_str(), "r");
+  std::ifstream f(file.c_str());
   if (!f) { std::printf("error: cannot read %s\n", file.c_str()); return 1; }
   vector<string> lines;
-  char buf[4096];
-  while (std::fgets(buf, sizeof buf, f)) {
-    string l = buf;
+  string l;
+  while (std::getline(f, l)) {
     while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' ')) l.pop_back();
     const size_t b = l.find_first_not_of(" \t");
     if (b == string::npos || l[b] == '#') continue;
     lines.push_back(l.substr(b));
   }
-  std::fclose(f);
 
   vector<TreatmentSpec> six, chosenV;
   string err;

@@ -33,6 +33,17 @@
 #include "dsm/NWChemDesc.H"
 #include "dsm/FFModel.H"
 
+// istream::getline stops for good at a line that does not fit, and every
+// parameter after it is lost.  Here only the end of its annotation is.
+static bool readLine(std::istream& is, char* buffer, int size)
+{
+   string line;
+   if (!std::getline(is, line)) return false;
+   strncpy(buffer, line.c_str(), size-1);
+   buffer[size-1] = '\0';
+   return true;
+}
+
 static const int NAME_END = 23;   // where 23 is size of name space
 static const int FIRST_END = 33;  // NAME_END + 10  where 10 is size of FIRST
 static const int SECOND_END = 45; // FIRST_END + 12 where 12 is size of SECOND
@@ -94,6 +105,7 @@ string NWChemDesc::mimetype() const
 {
    return "x/application-nwamber";
 }
+
 
 ////////////////////////////////////////////////////////////////////////////////
 //  Description:
@@ -157,9 +169,8 @@ void NWChemDesc::exportFFAtoms(const FFModel &model, vector<int> sources,
         strncpy(cptr,"                              ",30);
         cptr += 30;
         param = item->getAnnotation();
-        if (param.length() > 0) strcpy(cptr,param.c_str());
-        else *cptr = '\0';
-        ofile << buf << endl;
+        *cptr = '\0';
+        ofile << buf << param << endl;
       }
     }
   }
@@ -239,9 +250,8 @@ void NWChemDesc::exportFFCross(const FFModel &model, vector<int> sources,
         strncpy(cptr,"                                ",32);
         cptr += 32;
         param = item->getAnnotation();
-        if (param.length() > 0) strcpy(cptr,param.c_str());
-        else *cptr = '\0';
-        ofile << buf << endl;
+        *cptr = '\0';
+        ofile << buf << param << endl;
       }
     }
   }
@@ -323,9 +333,8 @@ void NWChemDesc::exportFFBonds(const FFModel &model, vector<int> sources,
         strncpy(cptr,"             ",13);
         cptr += 13;
         param = item->getAnnotation();
-        if (param.length() > 0) strcpy(cptr,param.c_str());
-        else *cptr = '\0';
-        ofile << buf << endl;
+        *cptr = '\0';
+        ofile << buf << param << endl;
       }
     }
   }
@@ -414,9 +423,8 @@ void NWChemDesc::exportFFAngles(const FFModel &model, vector<int> sources,
         *cptr = ' ';
         cptr++;
         param = item->getAnnotation();
-        if (param.length() > 0) strcpy(cptr,param.c_str());
-        else *cptr = '\0';
-        ofile << buf << endl;
+        *cptr = '\0';
+        ofile << buf << param << endl;
       }
     }
   }
@@ -543,9 +551,8 @@ void NWChemDesc::exportFFTorsions(const FFModel &model, vector<int> sources,
             *cptr = ' ';
             cptr++;
             param = item->getAnnotation();
-            if (param.length() > 0) strcpy(cptr,param.c_str());
-            else *cptr = '\0';
-            ofile << buf << endl;
+            *cptr = '\0';
+            ofile << buf << param << endl;
           }
         }
       }
@@ -674,9 +681,8 @@ void NWChemDesc::exportFFImproper(const FFModel &model, vector<int> sources,
             *cptr = ' ';
             cptr++;
             param = item->getAnnotation();
-            if (param.length() > 0) strcpy(cptr,param.c_str());
-            else *cptr = '\0';
-            ofile << buf << endl;
+            *cptr = '\0';
+            ofile << buf << param << endl;
           }
         }
       }
@@ -977,7 +983,7 @@ void NWChemDesc::loadCategories(FFModel *model, vector<string>& sources)
    int    ffcatID = FFCategory::INVALID_INDEX;
    int    fftypeID = FFType::INVALID_ID;
 
-   const int BUFSIZE = 256;  // TODO confirm this covers all possibilities
+   const int BUFSIZE = 8192;
    char buffer[BUFSIZE];
    char *tok, *ptr;
    uintptr_t lineEnd = 0;
@@ -993,7 +999,7 @@ void NWChemDesc::loadCategories(FFModel *model, vector<string>& sources)
       if ( sfile.good()) {                // continue only if file is good
 
          // get the next line in the file
-         while ( sfile.getline( buffer, BUFSIZE))  {
+         while ( readLine( sfile, buffer, BUFSIZE))  {
 
             ptr = buffer;
             lineEnd = (uintptr_t)buffer + strlen( buffer);
@@ -1221,7 +1227,7 @@ FFItem* NWChemDesc::parseNWChemAtomData( ifstream& sfile, FFModel *model,
 
       // get second line of atom parameters
       //------------------------------------------------
-      if ( sfile.getline( buffer, BUFSIZE)) {
+      if ( readLine( sfile, buffer, BUFSIZE)) {
 
          uintptr_t lineEnd = (uintptr_t)buffer + strlen( buffer);//remember the last address
          if (( tok = strtok( buffer, " ")) != 0) {
@@ -1311,7 +1317,7 @@ FFItem* NWChemDesc::parseNWChemCrossData( ifstream& sfile, FFModel *model,
       // get second line of cross parameters
       // capture the parameters - must match order in FFParameterDesc
       //------------------------------------------------
-      if ( sfile.getline( buffer, BUFSIZE)) {
+      if ( readLine( sfile, buffer, BUFSIZE)) {
 
          item = new FFItem( sid);
 
@@ -1475,7 +1481,7 @@ FFItem* NWChemDesc::parseNWChemTorsionData( ifstream& sfile, FFModel *model,
         break;
       }
       // get next line
-      if ( !sfile.getline( buffer, BUFSIZE) ) {
+      if ( !readLine( sfile, buffer, BUFSIZE) ) {
          break;
       }
    }

@@ -1114,8 +1114,7 @@ gbs_details* EDSIGaussianBasisSetLibrary::details(
 
 
     // get image name
-    char file[128];
-    int loc=0;
+    string file;
     int len = strlen(gbs_name);
     for (int j=0; j<len; j++) {
       if (gbs_name[j] == '.' ||
@@ -1123,13 +1122,12 @@ gbs_details* EDSIGaussianBasisSetLibrary::details(
 	  gbs_name[j] == ')')
         ;      // eliminate these
       else if (gbs_name[j] == '*')
-        file[loc++] = 'S';
+        file += 'S';
       else if (gbs_name[j] == ' ' || gbs_name[j] == ',')
-        file[loc++] = '-';
+        file += '-';
       else
-        file[loc++] = gbs_name[j];
+        file += gbs_name[j];
     }
-    file[loc] = '\0';
     // build with std::string rather than a fixed buffer: ecceHome() length isn't bounded
     string full_path = string(Ecce::ecceHome()) + "/data/client/bstimages/" + file + ".gif";
     result->image_path = full_path;

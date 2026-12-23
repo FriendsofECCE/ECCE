@@ -269,6 +269,23 @@ void AuthCache::sessionRead(vector<AuthTuple>& stored)
 }
 
 
+// A whole line without its newline.  A fixed buffer split a long url or
+// password into two entries, both wrong.
+static bool readLine(FILE *fp, string& line)
+{
+  char buf[1024];
+  line.clear();
+  while (fgets(buf, sizeof(buf), fp) != NULL) {
+    line += buf;
+    if (!line.empty() && line[line.length()-1] == '\n') {
+      line.erase(line.length()-1);
+      return true;
+    }
+  }
+  return !line.empty();
+}
+
+
 void AuthCache::sessionReadFile(const string& path, vector<AuthTuple>& stored)
 {
   if (path == "") return;
@@ -276,9 +293,8 @@ void AuthCache::sessionReadFile(const string& path, vector<AuthTuple>& stored)
   FILE *fp = fopen(path.c_str(), "r");
   if (fp == NULL) return;
 
-  char buf[1024];
-  while (fgets(buf, sizeof(buf), fp) != NULL) {
-    string line = buf;
+  string line;
+  while (readLine(fp, line)) {
     while (line.length() > 0 &&
            (line[line.length()-1] == '\n' || line[line.length()-1] == '\r')) {
       line.erase(line.length()-1);
@@ -777,14 +793,12 @@ void AuthCache::pipeIn(const string& pipeName)
   (void)it;
 #endif
   if (fp != NULL) {
-    char buf[256];
-    if (fgets(buf, sizeof(buf), fp) != NULL) {
-      buf[strlen(buf)-1] = '\0';
-      int nlines = (int)strtol(buf, NULL, 10);
+    string line;
+    if (readLine(fp, line)) {
+      int nlines = (int)strtol(line.c_str(), NULL, 10);
       for (int in=0; in<nlines; in++) {
-        if (fgets(buf, sizeof(buf), fp) != NULL) {
-          buf[strlen(buf)-1] = '\0';
-          StringTokenizer next(buf, "|");
+        if (readLine(fp, line)) {
+          StringTokenizer next(line, "|");
           AuthTuple *tuple = new AuthTuple();
           tuple->url = next.next();
           tuple->user = next.next();
@@ -861,12 +875,11 @@ void AuthCache::pipeClean(const string& pipeName)
   if (pipeName != "") {
     FILE *fp = fopen(pipeName.c_str(), "r");
     if (fp != NULL) {
-      char buf[256];
-      if (fgets(buf, sizeof(buf), fp) != NULL) {
-        buf[strlen(buf)-1] = '\0';
-        int nlines = (int)strtol(buf, NULL, 10);
+      string line;
+      if (readLine(fp, line)) {
+        int nlines = (int)strtol(line.c_str(), NULL, 10);
         for (int in=0; in<nlines; in++) {
-          if (fgets(buf, sizeof(buf), fp) == NULL)
+          if (!readLine(fp, line))
             break;
         }
       }

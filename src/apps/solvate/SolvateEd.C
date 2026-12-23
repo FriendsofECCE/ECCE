@@ -496,7 +496,7 @@ void SolvateEd::OnButtonSolvateEdSolvateClick( wxCommandEvent& event )
     Fragment solvFrag;
     while (i<numSolvAtoms && infile.good()) {
       infile.getline(lbuf,BUFSIZE-1,'\n');
-      sscanf(lbuf,"%s %lf %lf %lf",atype,&x,&y,&z);
+      sscanf(lbuf,"%4s %lf %lf %lf",atype,&x,&y,&z);
       coord[0] = x;
       coord[1] = y;
       coord[2] = z;
