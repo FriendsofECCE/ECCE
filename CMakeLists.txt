@@ -3375,6 +3375,12 @@ target_include_directories(playback_loop_test PRIVATE
   ${CMAKE_SOURCE_DIR}/src/apps/builder)
 add_test(NAME playback-loop COMMAND playback_loop_test)
 
+# The joining of IRC steps into one path (#1147), without wx.
+add_executable(irc_join_test tests/plots/irc_join_test.C)
+target_include_directories(irc_join_test PRIVATE
+  ${CMAKE_SOURCE_DIR}/src/apps/builder)
+add_test(NAME irc-join COMMAND irc_join_test)
+
 # tests/plots -- the curves of a plotted table (#1177), without wx.
 add_executable(table_plot_series_test tests/plots/table_plot_series_test.C)
 target_include_directories(table_plot_series_test PRIVATE
