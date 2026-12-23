@@ -528,6 +528,9 @@ Open **Relaxed Scan** (`ECCE_OPEN_PANEL=Relaxed Scan`) and use
 - `scanzero lowest|largest|first` chooses each curve's reference energy.
   Default `lowest`; `largest` is the energy at the largest sampled coordinate,
   not an extrapolation. `first` means stored first point, even after joining.
+- `scanxaxis coordinate|step` chooses the plot's x axis: the scanned coordinate
+  (default) or the step number, which is the table row. Selection, table and
+  playback are in step order either way.
 - `scanjoin on|off` merges matching first-point geometries (same atom order
   and elements, pair distances within 1e-4 Å), first coordinates (1e-5) and
   first energies (1e-6 hartree). Missing structures or unmatched starts stay
