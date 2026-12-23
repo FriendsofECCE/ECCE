@@ -88,7 +88,8 @@ ErrMsg::~ErrMsg(void)
 void ErrMsg::message(const string& id,ErrSeverity sev,const char *file,
 		     int line...)
 {
-  static char str[1024];
+  static char str[1024];  // numbers only: a %s has no length limit
+  string text;
   string msg;
   EcceMap::iterator it;
 
@@ -132,15 +133,16 @@ void ErrMsg::message(const string& id,ErrSeverity sev,const char *file,
             cerr << "Null pointer passed in var args -  gotta die!" << endl;
             EE_RT_ASSERT(cptr,EE_FATAL,msg);
           } else {
-            sprintf(str, "%s", cptr);
+            text = cptr;
           }
         } else {
           cerr << "Invalid format type:  '" << type << "'" << endl;
         }
 
         // Replace the printf()-like substring with the corresponding string
-        msg = msg.replace(idx, type.length(), str);
-        idx += strlen(str);
+        if (type != "%s") text = str;
+        msg = msg.replace(idx, type.length(), text);
+        idx += text.length();
       }
       va_end(ap);
     }

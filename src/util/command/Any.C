@@ -449,11 +449,9 @@ string Any::toString() const
       vector<string> *list = (vector<string>*)p_value;
       int nsize = list->size();
       if (nsize > 0) {
-        sprintf(buf,"%s",(*list)[0].c_str());
-        ret.append(buf);
+        ret.append((*list)[0]);
         for (int i=1; i<nsize; i++) {
-          sprintf(buf,",%s",(*list)[i].c_str());
-          ret.append(buf);
+          ret.append("," + (*list)[i]);
         }
       }
     }

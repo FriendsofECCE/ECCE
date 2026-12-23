@@ -2,15 +2,17 @@
 type: pitfall
 title: "Launch copies the stored deck to its cache line by line and stores that copy back; a 255-byte line buffer cut decks at the first long line"
 area: services
-paths: ["src/comm/commxt/Launch.C", "tests/launch/long_lines_test.py", "tests/long_lines", "src/dsm/edsiimpl/SegFactory.C", "src/wxviz/viztools/TrajectoryReaderNWChem.C", "src/tdat/properties"]
+paths: ["src/comm/commxt/Launch.C", "include/comm/DeckCopy.H", "tests/launch/long_lines_test.py", "tests/long_lines", "src/dsm/edsiimpl/SegFactory.C", "src/wxviz/viztools/TrajectoryReaderNWChem.C", "src/tdat/properties"]
 issues: [455, 957, 1026]
 ---
 `Launch::validateCalculation` copies the primary input (and, for every code
 but GROMACS, the auxiliary inputs and the MD Prepare PDB) from the data
 server into the local launch cache with `copyStoredFile`, one line at a
 time. `Launch::postProcessInput` then runs the code's launch preprocessor
-and **stores the cache copy back over the calculation's deck**, whatever the
-preprocessor did.
+and stores the cache copy back over the calculation's deck, but only when the
+preprocessor changed it. A copy that failed midway (full disk) stops the
+launch, and a deck the preprocessor left empty or removed never replaces the
+stored one (`include/comm/DeckCopy.H`, ctest `long_lines_deck`).
 
 Until 2026-11 the copy was `char buf[256]; while (is->getline(buf, 255))`.
 `istream::getline` with a full buffer sets failbit, so the loop did not break

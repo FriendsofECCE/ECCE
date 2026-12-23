@@ -3342,21 +3342,17 @@ void MDPrep::OnButtonMdprepRotateClick( wxCommandEvent& event )
    if (atom) {
       cmd.append(" atom");
       text = ((ewxTextCtrl*)FindWindow(ID_TEXTCTRL_MDPREP_ORNT_INIT_AT));
-      sprintf(buf," %s",text->GetBaseValue().ToStdString().c_str());
-      cmd.append(buf);
+      cmd.append(" " + text->GetBaseValue().ToStdString());
       text = ((ewxTextCtrl*)FindWindow(ID_TEXTCTRL_MDPREP_ORNT_FNL_AT));
-      sprintf(buf," %s",text->GetBaseValue().ToStdString().c_str());
-      cmd.append(buf);
+      cmd.append(" " + text->GetBaseValue().ToStdString());
    } else if (mol) {
       cmd.append(" molecule");
       text = ((ewxTextCtrl*)FindWindow(ID_TEXTCTRL_MDPREP_ORNT_ID));
-      sprintf(buf," %s",text->GetValue().ToStdString().c_str());
-      cmd.append(buf);
+      cmd.append(" " + text->GetValue().ToStdString());
    } else if (seg) {
       cmd.append(" segment");
       text = ((ewxTextCtrl*)FindWindow(ID_TEXTCTRL_MDPREP_ORNT_ID));
-      sprintf(buf," %s",text->GetValue().ToStdString().c_str());
-      cmd.append(buf);
+      cmd.append(" " + text->GetValue().ToStdString());
    }
    cmd.append(" ");
    text = ((ewxTextCtrl*)FindWindow(ID_TEXTCTRL_MDPREP_ORNT_ANGLE));

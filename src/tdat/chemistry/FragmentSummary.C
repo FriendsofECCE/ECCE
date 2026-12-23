@@ -306,7 +306,7 @@ bool FragmentSummary::scanPDB(istream& infile)
 {
   bool ret = true;
   char* cptr;
-  char buf[1025];
+  char buf[81] = "";
   char record[7];
   char d8[9];
   double x,y,z;
@@ -325,7 +325,10 @@ bool FragmentSummary::scanPDB(istream& infile)
   infile.clear();
   if (!infile.good() || infile.eof()) return false;
  
-  while (infile.getline(buf,1025)) {
+  // All fields read are in the first 80 columns; short lines are padded.
+  string line;
+  while (std::getline(infile, line)) {
+    strncpy(buf, line.c_str(), sizeof(buf)-1);
     cptr = buf;
     strncpy(record,cptr,6);
     cptr += 6;
