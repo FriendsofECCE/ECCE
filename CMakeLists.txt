@@ -8580,6 +8580,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/builder_log_fold
     apps/builder_metal
     apps/builder_mode
+    apps/builder_nub_ball
     apps/builder_nub_shape
     apps/builder_o2
     apps/builder_panes
