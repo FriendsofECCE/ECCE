@@ -36,6 +36,7 @@ struct MdSource
    double time = 1;         ///< of an ITEM: TIME
    double step = 1;         ///< ps per step, for a dump that has only the step
    std::vector<int> order;  ///< if any: the atom (in order of id) at each place
+   double since = 0;        ///< ps, frames before it are passed over (an equilibration)
 };
 
 /**
@@ -58,6 +59,7 @@ class MdTrajectoryReader
       bool isXtc() const { return p_xtc; }
 
    private:
+      bool nextAny(MdFrame& frame, std::string& error);
       bool nextTrr(MdFrame& frame, std::string& error);
       bool nextXtc(MdFrame& frame, std::string& error);
       bool nextGro(MdFrame& frame, std::string& error);

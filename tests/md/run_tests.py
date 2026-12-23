@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ecce-md run as a program.
 
-usage: run_tests.py ECCE-MD nve|nvt|npt|conserved|threads|restart|minimize|input|water|equipartition|models|reference|lammps|speed
+usage: run_tests.py ECCE-MD nve|nvt|npt|conserved|threads|restart|equilibration|minimize|input|water|equipartition|models|reference|lammps|speed
 nvt and npt compare averages with long LAMMPS runs (ensemble_reference.json,
 written by validate_ensembles.py), in standard errors from block averages.
 reference compares with stored LAMMPS numbers (lammps_reference.json); lammps
@@ -53,7 +53,7 @@ def table(out):
             on = True
         elif on and not w:
             break
-        elif on:
+        elif on and w[0] != "production":
             rows.append([float(x) for x in w])
     return rows
 
@@ -301,6 +301,33 @@ def restart(exe, work):
         with open(os.path.join(work, name + ".rst")) as f:
             ends.append(f.read().splitlines()[2:])
     check("npt: the same bits at the end", float(ends[0] != ends[1]), 0)
+
+
+def equilibration(exe, work):
+    """One time axis, averages of the production only, and nothing but bookkeeping:
+    an equilibration like the production gives the bits of one longer run."""
+    head = "runtype md\ntemperature 120\ntimestep 0.002\nthermo_every 1\ncutoff 0.8\n" + argon(5)
+    for kind in ("nvt", "npt"):
+        whole = run(exe, head + "ensemble %s\nsteps 60\n" % kind, work)
+        parts = run(exe, head + "ensemble %s\nequilibration_steps 20\nsteps 40\n" % kind, work)
+        a, b = table(whole), table(parts)
+        check(kind + " 20 + 40 steps are the 60 steps", 0.0 if a == b and len(a) == 61 else 1.0, 0)
+        check(kind + " one line says where production starts", abs(parts.count("production starts at step 20, 0.040000 ps\n") - 1), 0)
+        mean = sum(r[3] for r in b[20:]) / 41
+        got = float(parts.split("\nAverages over 41 steps")[1].split("\n  potential")[1].split()[1])
+        check(kind + " the mean is that of the production", abs(mean - got), 2e-6)
+    out = run(exe, head + "ensemble nve\nequilibration_steps 400\nequilibration_tau 0.02\nsteps 200\n", work)
+    rows = table(out)
+    held = [r[9] for r in rows]
+    total = [r[5] for r in rows[400:]]
+    check("nve: conserved goes on over the border, per kJ/mol", max(held[400:]) - min(held[400:]), 0.5)
+    check("nve: energy constant after the border", max(total) - min(total), 0.5)
+    check("nve: not constant before it", 0.0 if abs(rows[0][5] - rows[400][5]) > 100 else 1.0, 0)
+    saved = head + "ensemble nvt\nwrite_restart eq.rst\n"
+    run(exe, saved + "restart_every 10\nequilibration_steps 10\nsteps 0\n", work)
+    more = table(run(exe, saved + "read_restart eq.rst\nequilibration_steps 5\nsteps 5\n", work))
+    check("a continued run can equilibrate further", 0.0 if [r[0] for r in more] == list(range(10, 21)) else 1.0, 0)
+    run(exe, "runtype md\nequilibration_steps 5\nsteps 5\ncutoff 0.8\n" + argon(5), work, expect=1)
 
 
 def minimize(exe, work):
@@ -690,7 +717,7 @@ def speed(exe, work):
 
 
 if __name__ == "__main__":
-    kinds = {"nve": nve, "nvt": nvt, "npt": npt, "conserved": conserved, "threads": threads, "restart": restart, "minimize": minimize, "water": water, "equipartition": equipartition,
+    kinds = {"nve": nve, "nvt": nvt, "npt": npt, "conserved": conserved, "threads": threads, "restart": restart, "equilibration": equilibration, "minimize": minimize, "water": water, "equipartition": equipartition,
              "models": models, "input": bad_input,
              "reference": reference, "lammps": live, "speed": speed}
     if len(sys.argv) < 3 or sys.argv[2] not in kinds:

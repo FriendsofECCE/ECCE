@@ -61,6 +61,7 @@ Liquid water needs no coordinates:
     fill water 500
     minimize_first yes      # the lattice of fill is far from a liquid
     timestep 0.002
+    equilibration_steps 10000   # before the 50000, left out of the averages
     steps 50000
 
 `ecce-md [-o OUT] [--threads N] input`; without `--threads`, `OMP_NUM_THREADS`
@@ -150,6 +151,11 @@ source are in `src/md/models.cpp`, converted to kJ/mol and nm.
 - **NVT and NPT**: next section.
 - **Minimisation**: FIRE (default) or steepest descent, until no atom feels
   more than `min_fmax`.
+- **Equilibration**: `equilibration_steps` before `steps`, on one time axis, by default
+  with npt before npt and nvt otherwise (`equilibration_ensemble`), and the thermostat's
+  own `equilibration_tau`. The line `production starts at step N, T ps` stands in the table
+  where the averages start; the header says it too. The same ensemble throughout gives
+  the bits of one longer run. After `read_restart` it means that many more steps.
 - **Pressure** from the virial, also per axis; the averages at the end are over
   every step, not only the printed ones.
 - **Trajectory**: `.gro` frames with velocities, atoms folded into the box.
@@ -263,6 +269,7 @@ for more. The box edge must be at least twice the cutoff.
 | | rigid lengths after 4000 steps; NPT continued from a checkpoint | 1e-14 nm; the same bits |
 | `md_equipartition` | 216 SPC/E, 1 fs, only the sum thermostatted: temperatures of translation and rotation | 301.1(7) and 295(2) K, expected 300 |
 | `md_models` | every parameter set, ions in water and mixtures: conserved quantity over 1000 steps | |
+| `md_equilibration` | 20 + 40 steps give the bits of 60; the averages are those of the 40; the conserved quantity goes on into nve | |
 | `md_minimize`, `md_input` | Ar3 to -3 epsilon, both minimisers to the same NaCl lattice; mistakes in the input are named | |
 
 The averages are judged by their standard errors, from 25 blocks each: a

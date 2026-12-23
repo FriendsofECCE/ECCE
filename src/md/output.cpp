@@ -91,20 +91,32 @@ void Averages::write(std::ostream& os, const System& s, const Input& in) const {
         m2_[6] / static_cast<double>(n_) / (mean_[6] * kBoltzmann * in.temperature * kBarPerPressure));
 }
 
+static void write_barostat(std::ostream& os, const EnsembleOptions& e) {
+  put(os, "barostat: stochastic cell rescaling to %.4f bar, tau %.4f ps, compressibility %.3e 1/bar, every %d steps\n",
+      e.pressure, e.barostat_tau, e.compressibility, e.barostat_every);
+}
+
 static void write_dynamics(std::ostream& os, const Input& in) {
   static const char* name[] = {"nve", "nvt", "npt"};
   const EnsembleOptions& e = in.ensemble;
   put(os, "timestep %.6f, steps %ld, velocity verlet, %s\n", in.timestep, in.steps, name[static_cast<int>(e.kind)]);
   // A continued run does not start at 0; ECCE's Progress box needs the end.
-  put(os, "first step %ld, last step %ld\n", in.first_step, in.first_step + in.steps);
+  put(os, "first step %ld, last step %ld\n", in.first_step, in.production_start() + in.steps);
+  if (in.equilibration_steps > 0) {
+    const EnsembleOptions& q = in.equilibration;
+    put(os, "equilibration %ld steps, %s, thermostat tau %.4f ps\n", in.equilibration_steps, name[static_cast<int>(q.kind)],
+        q.thermostat_tau);
+    if (q.kind == Ensemble::NPT && e.kind != Ensemble::NPT) write_barostat(os, q);
+    // In the header too: a run stopped before it has no line in the table.
+    put(os, "averages from step %ld, %.6f ps\n", in.production_start(), in.time_at(in.production_start()));
+  }
   if (in.draw_velocities) put(os, "velocities drawn for %.4f K, seed %llu\n", in.temperature, static_cast<unsigned long long>(in.seed));
   else os << "velocities " << (in.read_restart.empty() ? "from the input\n" : "from the restart file\n");
   if (e.kind == Ensemble::NVE) return;
   put(os, "thermostat: stochastic velocity rescaling to %.4f K, tau %.4f ps, seed %llu\n", e.temperature, e.thermostat_tau,
       static_cast<unsigned long long>(in.seed));
   if (e.kind == Ensemble::NVT) return;
-  put(os, "barostat: stochastic cell rescaling to %.4f bar, tau %.4f ps, compressibility %.3e 1/bar, every %d steps\n",
-      e.pressure, e.barostat_tau, e.compressibility, e.barostat_every);
+  write_barostat(os, e);
 }
 
 void write_header(std::ostream& os, const Input& in, int threads) {
@@ -175,6 +187,10 @@ void write_thermo(std::ostream& os, const Thermo& t, const System& s, Ensemble e
   if (flexible(s)) put(os, " %16.6f", t.bonded);
   os << "\n";
   os.flush();                      // a running job is watched
+}
+
+void write_production(std::ostream& os, const Input& in) {
+  put(os, "production starts at step %ld, %.6f ps\n", in.production_start(), in.time_at(in.production_start()));
 }
 
 void write_final(std::ostream& os, const Input& in, const System& s, const ForceResult& r) {

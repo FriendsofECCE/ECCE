@@ -189,13 +189,13 @@ int main(int argc, char **argv)
   if (!ecce && !described && (topPath.empty() || (vel.empty() && traj.empty()))) { usage(); return 2; }
   MdTopology top;
   bool noSpeeds = false;
-  const MdSource source = described ? sys.source : MdSource(traj);
+  MdSource source = described ? sys.source : MdSource(traj);
   if (ecce || described) {
     double t = sys.refT;
     MdTrajectoryReader rd;
     MdFrame one;
     if (described) top = sys.top;
-    else if (!readEcceMd(eccemd, traj, top, t, err)) return fail(err);
+    else if (!readEcceMd(eccemd, traj, top, t, source.since, err)) return fail(err);
     if (!rd.open(source, err)) return fail(err);
     if (rd.next(one, err) && !one.v.empty()) vel = traj;
     else noSpeeds = true;
@@ -214,7 +214,7 @@ int main(int argc, char **argv)
   if (!vel.empty()) {
     std::vector<SpeedCurve> sp;
     if (tref <= 0) { fprintf(stderr, "mdanalysis: no reference temperature (--mdp or --tref)\n"); return 1; }
-    if (!speedDistribution(described ? source : MdSource(vel), top, tref, 100, sp, err, ecce)) { fprintf(stderr, "mdanalysis: %s\n", err.c_str()); return 1; }
+    if (!speedDistribution(described || ecce ? source : MdSource(vel), top, tref, 100, sp, err, ecce)) { fprintf(stderr, "mdanalysis: %s\n", err.c_str()); return 1; }
     for (const SpeedCurve& c : sp) {
       if (sys.reduced) {
         printf("speeds %-4s mass %.4g, T_ref %.4g: most probable %.4f, mean %.4f (MB %.4f), rms %.4f (MB %.4f) sigma/tau (reduced)\n",

@@ -7,7 +7,7 @@ KEYWORDS = set('title runtype box cutoff skin lj_cutoff mixing ewald_accuracy ti
                'ensemble thermostat_tau pressure barostat_tau barostat_every compressibility seed remove_momentum '
                'minimizer min_fmax min_steps min_move thermo_every trajectory trajectory_every trajectory_decimals '
                'write_restart restart_every read_restart print_forces types pairs model molecule atoms fill '
-               'minimize_first minimise_first'.split())
+               'minimize_first minimise_first equilibration_steps equilibration_ensemble equilibration_tau'.split())
 BLOCKS = ('types', 'pairs', 'molecule', 'atoms')
 MOLECULES = {'water': ('OW', 'HW', 'HW'), 'ethane': ('CH3', 'CH3'), 'propane': ('CH3', 'CH2', 'CH3'),
              'methanol': ('CM', 'OM', 'HM')}

@@ -1,5 +1,6 @@
 // ecce-md: command line driver.
 //   ecce-md [-o OUT] [--threads N] input.md
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -107,21 +108,32 @@ int main(int argc, char** argv) {
     } else {
       ff.compute(s);
       const md::Ensemble kind = in.ensemble.kind;
-      md::write_thermo_head(os, s, kind);
+      const long production = dynamics ? in.production_start() : step;
+      const bool equilibrate = step < production;
+      // One table, so one set of columns: those of the ensemble with more.
+      const md::Ensemble columns = equilibrate ? std::max(kind, in.equilibration.kind) : kind;
+      md::write_thermo_head(os, s, columns);
       md::Averages avg(kind);
-      const long last = dynamics ? step + in.steps : step;
+      const long last = dynamics ? production + in.steps : step;
       std::unique_ptr<md::Integrator> run;
-      if (kind == md::Ensemble::NVE) run.reset(new md::VelocityVerlet(in.timestep));
-      else run.reset(new md::EnsembleVerlet(in.timestep, in.ensemble, in.seed, step, in.exchanged));
+      const auto start = [&](const md::EnsembleOptions& o, double exchanged) {
+        if (o.kind == md::Ensemble::NVE) run.reset(new md::VelocityVerlet(in.timestep, exchanged));
+        else run.reset(new md::EnsembleVerlet(in.timestep, o, in.seed, step, exchanged));
+      };
+      start(equilibrate ? in.equilibration : in.ensemble, in.exchanged);
       for (;; ++step) {
-        time = in.start_time + static_cast<double>(step - in.first_step) * in.timestep;
+        time = in.time_at(step);
+        if (equilibrate && step == production) {
+          start(in.ensemble, run->exchanged());
+          md::write_production(os, in);
+        }
         if (in.restart_every > 0 && step % in.restart_every == 0 && step > in.first_step) {
           ff.compute_afresh(s);
           save(step, time, run->exchanged());
         }
         const md::Thermo t = md::measure(s, ff.last(), step, time, run->exchanged());
-        avg.add(t);
-        if (step % in.thermo_every == 0 || step == last) md::write_thermo(os, t, s, kind);
+        if (step >= production) avg.add(t);
+        if (step % in.thermo_every == 0 || step == last) md::write_thermo(os, t, s, columns);
         if (traj.is_open() && (step % in.trajectory_every == 0 || (dynamics && step == last)))
           md::write_frame(traj, s, in.title, time, in.trajectory_decimals);
         if (step >= last) break;
@@ -143,7 +155,7 @@ int main(int argc, char** argv) {
                   ff.neighbors().builds(), static_cast<double>(ff.neighbors().pairs()) / static_cast<double>(s.size()), sec);
     os << b;
     if (dynamics && sec > 0) {
-      std::snprintf(b, sizeof b, ", %.0f steps/s", static_cast<double>(in.steps) / sec);
+      std::snprintf(b, sizeof b, ", %.0f steps/s", static_cast<double>(in.equilibration_steps + in.steps) / sec);
       os << b;
     }
     os << "\n" << (converged ? "ecce-md finished normally" : "ecce-md stopped without converging") << "\n";

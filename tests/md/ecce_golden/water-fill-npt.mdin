@@ -4,8 +4,11 @@ ensemble npt
 temperature 300
 pressure 100
 timestep 0.002
+equilibration_steps 10000
+equilibration_ensemble npt
 steps 50000
 minimize_first yes
+min_steps 5000
 thermo_every 100
 trajectory eccemd.gro
 trajectory_decimals 4

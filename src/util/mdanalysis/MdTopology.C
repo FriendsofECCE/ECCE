@@ -184,16 +184,16 @@ double mdpReferenceTemperature(const std::string& path)
 }
 
 bool readEcceMd(const std::string& input, const std::string& gro, MdTopology& top,
-                double& refT, std::string& error)
+                double& refT, double& production, std::string& error)
 {
   top = MdTopology();
-  refT = 0;
+  refT = production = 0;
   std::ifstream in(input.c_str());
   if (!in) { error = "cannot open " + input; return false; }
   std::map<std::string, double> mass;
   std::map<std::string, std::string> kinds;  // as cut to the five columns of .gro
   std::string line, ensemble = "nve", runtype;
-  double temperature = 0;
+  double temperature = 0, equilibration = 0, timestep = 0.002;  // ecce-md's own default
   while (std::getline(in, line)) {
     std::istringstream ls(line);
     std::string a, b, c;
@@ -201,6 +201,8 @@ bool readEcceMd(const std::string& input, const std::string& gro, MdTopology& to
     if (a == "ensemble") ensemble = b;
     else if (a == "runtype") runtype = b;
     else if (a == "temperature") temperature = atof(b.c_str());
+    else if (a == "timestep") timestep = atof(b.c_str());
+    else if (a == "equilibration_steps") equilibration = atof(b.c_str());
     else if (a == "#" && b == "ecce-type") {
       double m = 0;
       if (ls >> c >> m) mass[c.substr(0, 5)] = m;
@@ -212,6 +214,7 @@ bool readEcceMd(const std::string& input, const std::string& gro, MdTopology& to
     return false;
   }
   if (ensemble != "nve") refT = temperature;
+  production = equilibration * timestep;
 
   std::ifstream g(gro.c_str());
   int n = 0;

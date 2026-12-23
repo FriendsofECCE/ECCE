@@ -19,6 +19,16 @@ Skip=0
 Lines=1
 [END]
 
+# "averages from step 10000, 20.000000 ps", in the header of a run with an
+# equilibration, so that one stopped during it is not averaged either.
+[MDPRODSTART]
+Script=eccemd.prodstart
+Begin=^averages from step \d+, \S+ ps
+Frequency=first
+Skip=0
+Lines=1
+[END]
+
 # "minimisation converged after 260 steps, largest force 9.1 kJ/mol/nm"
 [FMAX]
 Script=eccemd.end
@@ -55,6 +65,11 @@ Begin=ecce-parse-md.txt
 [PROGRESS]
 Begin=^first step \d+, last step (\d+)
 Remember=laststep
+[END]
+
+[PROGRESS]
+Begin=^production starts at step (\d+)
+Remember=average_from
 [END]
 
 [PROGRESS]

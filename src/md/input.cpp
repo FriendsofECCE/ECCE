@@ -79,6 +79,8 @@ struct RigidAngle { int a, b, c; double theta; };
 struct Parser {
   Input in;
   bool cutoff_given = false, seed_given = false, velocities_given = false;
+  std::string equilibration_ensemble;
+  double equilibration_tau = 0;    // 0: not given
   std::vector<Fill> fills;
   void read(std::istream& is);
   void molecule_line(MoleculeKind& k, std::vector<RigidAngle>& rigid, const Line& l, const std::string& key);
@@ -326,6 +328,12 @@ void Parser::read(std::istream& is) {
     } else if (key == "ewald_accuracy") in.force.ewald_accuracy = l.positive(1);
     else if (key == "timestep") in.timestep = l.positive(1);
     else if (key == "steps") in.steps = l.integer(1, 0);
+    else if (key == "equilibration_steps") in.equilibration_steps = l.integer(1, 0);
+    else if (key == "equilibration_ensemble") {
+      const std::string v = lower(l.word(1));
+      if (v != "nvt" && v != "npt") l.fail("equilibration_ensemble must be nvt or npt");
+      equilibration_ensemble = v;
+    } else if (key == "equilibration_tau") equilibration_tau = l.positive(1);
     else if (key == "temperature") { in.temperature = l.real(1); if (in.temperature < 0) l.fail("a temperature below 0 K"); }
     else if (key == "velocities") {
       const std::string v = lower(l.word(1));
@@ -420,6 +428,15 @@ Input parse_input(std::istream& is) {
   if (in.draw_velocities && in.temperature < 0) throw Error("velocities draw needs a temperature");
   if (in.restart_every > 0 && in.write_restart.empty()) throw Error("restart_every needs write_restart <file>");
   in.ensemble.temperature = in.temperature;
+  in.equilibration = in.ensemble;
+  if (in.equilibration_steps > 0) {
+    if (p.equilibration_tau > 0) in.equilibration.thermostat_tau = p.equilibration_tau;
+    const bool npt = p.equilibration_ensemble.empty() ? in.ensemble.kind == Ensemble::NPT : p.equilibration_ensemble == "npt";
+    in.equilibration.kind = npt ? Ensemble::NPT : Ensemble::NVT;
+    if (!(in.temperature > 0)) throw Error("an equilibration needs a temperature above 0 K");
+    if (!in.remove_momentum) throw Error("an equilibration needs remove_momentum yes");
+    if (npt && !s.periodic) throw Error("an equilibration with npt needs a box");
+  }
   if (in.ensemble.kind != Ensemble::NVE) {
     if (!(in.temperature > 0)) throw Error("ensemble nvt and npt need a temperature above 0 K");
     // A drift of the whole system would take part in the temperature.

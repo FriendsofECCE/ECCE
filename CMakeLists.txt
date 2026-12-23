@@ -338,6 +338,9 @@ if(ECCE_OFFER_MD)
   endif()
   install(FILES ${CMAKE_SOURCE_DIR}/src/md/offer/ECCE-MD.xml
           DESTINATION data/client/config COMPONENT client)
+  # ai.eccemd needs it, but it leaves the install with the LAMMPS pack's files.
+  install(FILES ${CMAKE_SOURCE_DIR}/scripts/parsers/md_stages.py
+          DESTINATION scripts/parsers COMPONENT client)
 else()
   list(APPEND ECCE_PACK_EXCLUDE_client PATTERN "ECCE-MD.edml" EXCLUDE PATTERN "calceccemd.xpm" EXCLUDE)
   list(APPEND ECCE_PACK_EXCLUDE_parsers PATTERN "ai.eccemd" EXCLUDE PATTERN "eccemd.*" EXCLUDE PATTERN "eccemd_*.py" EXCLUDE)

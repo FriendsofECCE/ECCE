@@ -946,6 +946,26 @@ class EcceMd(object):
     def trajectory(self):
         return self.need("eccemd.gro")
 
+    def production(self):
+        """Where the averages of the run start (its MDPRODSTART), or None."""
+        if "eccemd.mdout" in self.files:
+            with open(self.files["eccemd.mdout"], errors="replace") as h:
+                for line in h:
+                    found = re.match(r"averages from step \d+, (\S+) ps", line)
+                    if found:
+                        return float(found.group(1))
+                    if line.split()[:2] == ["step", "time"]:
+                        break
+        return None
+
+    def from_production(self, a, res):
+        """An equilibration is not averaged, unless a start time asks for it."""
+        start = self.production() if a.begin is None else None
+        if start:
+            a.begin = start
+            res["notes"].append("The equilibration, before %g %s, is left out; the start time 0 "
+                                "includes it." % (start, self.time))
+
     def atoms(self):
         """As read_topology: from the first frame, and the "# ecce-" comments of
         the input for masses and elements."""
@@ -988,6 +1008,7 @@ class EcceMd(object):
         atoms = self.atoms()
         nm = self.length
         ref, sel = select(atoms, a.ref), select(atoms, a.sel)
+        self.from_production(a, res)
         res["groups"] = [{"name": n, "selection": s, "atoms": len(i)}
                          for n, s, i in (("ref", a.ref, ref), ("sel", a.sel, sel))]
         with open(os.path.join(self.work, "groups.txt"), "w") as h:
@@ -1026,6 +1047,7 @@ class EcceMd(object):
             raise Failure("the charge density needs a GROMACS run; choose number or mass")
         atoms = self.atoms()
         idx = select(atoms, a.group)
+        self.from_production(a, res)
         res["groups"] = [{"name": "group", "selection": a.group, "atoms": len(idx)}]
         # u/nm^3 to kg/m^3.
         weight = [atoms[i - 1][4] * self.mass if a.dens == "mass" else 1 for i in idx]
@@ -1127,6 +1149,12 @@ class Described(EcceMd):
     def trajectory(self):
         return self.need("trajectory")
 
+    def production(self):
+        """From the stage line of the input; a dump counts steps."""
+        with open(self.need("input"), errors="replace") as h:
+            found = re.search(r"^# ecce-stage production from step (\d+)", h.read(), re.M)
+        return int(found.group(1)) * self.step if found else None
+
     def atoms(self):
         r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["describe"]),
                             self.need("input")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -1140,6 +1168,8 @@ class Described(EcceMd):
         self.system = ["--system", path]
         out, seen, numbers = [], {}, {}
         for w in (line.split() for line in text.splitlines()):
+            if w[:1] == ["step"]:
+                self.step = float(w[1])
             if w[:2] == ["units", "reduced"]:
                 self.length, self.time, self.mass = "σ", "τ", 1
                 self.densities = {"number": "σ⁻³", "mass": "m σ⁻³"}
@@ -1161,6 +1191,9 @@ class GromacsRun(EcceMd):
 
     def trajectory(self):
         return self.xtc
+
+    def production(self):
+        return None                         # equilibrated in runs of their own
 
     def atoms(self):
         return self.known

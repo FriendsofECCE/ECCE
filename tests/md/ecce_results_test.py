@@ -32,16 +32,18 @@ KEPT = HERE / 'ecce_results'
 FRAMES = 'ecce-parse-traj.txt'
 R = 0.0083144626
 ARGON = (fcc(['Ar'], 5.4, 2), MD, dict(Ensemble='NVE', Temperature=40, TimeStep=5, Steps=200, ThermoEvery=50,
-                                       FrameEvery=50, Cutoff=5))
+                                       FrameEvery=50, Cutoff=5, StageEquilibrate=0))
 # name -> (structure, run type, settings)
 RUNS = {
     'argon-nve': ARGON,
     'water-npt': ((WATER, None), MD, dict(Ensemble='NPT', Pressure=2000, Copies=64, Cutoff=6, Steps=300, ThermoEvery=50,
-                                          FrameEvery=100)),
+                                          FrameEvery=100, StageEquilibrate=0)),
     # Cells at the faces: the molecules there are cut.
     'minimise': (lattice(METHANOL, 5, 3), MIN, dict(ForceTolerance=20, Cutoff=7)),
     'stopped': ARGON[:2] + (dict(ARGON[2], Steps=100000000, ThermoEvery=200000, FrameEvery=200000),),
     'restarted': ARGON[:2] + (dict(ARGON[2], Steps=100),),
+    # 100 steps of NVT, then 100 of NVE.
+    'equilibrated': ARGON[:2] + (dict(ARGON[2], Steps=100, StageEquilibrate=1, EquilibrationSteps=100),),
 }
 
 
@@ -114,7 +116,7 @@ def rows(text):
         words = line.split()
         if words[:2] in (['step', 'time'], ['step', 'potential']):
             names = words
-        elif names:
+        elif names and words[:1] != ['production']:
             if len(words) != len(names):
                 break
             out.append(dict(zip(names, [float(w) for w in words])))
@@ -161,6 +163,11 @@ def verify(folder, name):
                     1e-4), name + ': density is mass over volume')
     else:
         check(not {'MDVOLVEC', 'MDDENSVEC'} & set(found), name + ': a constant volume is not stored')
+    if name == 'equilibrated':
+        check(found.get('MDPRODSTART') == ([0.5], 'ps') and [r['step'] for r in table] == [0, 50, 100, 150, 200],
+              name + ': one time axis, production from 0.5 ps', found.get('MDPRODSTART'))
+    else:
+        check('MDPRODSTART' not in found, name + ': no start of production')
     if name == 'restarted':
         check([r['step'] for r in table] == [200, 250, 300] and found['TIMEVEC'][0][0] == 1.0, name + ': it goes on at step 200, 1 ps')
         check(close([table[0]['total']], [rows((KEPT / 'argon-nve/eccemd.mdout').read_text())[-1]['total']], 1e-4),
@@ -287,6 +294,8 @@ def main():
         for name in RUNS:
             verify(kept / name, name)
         progress(kept / 'argon-nve', ['md point=200/200', 'gmx-epot step=200', 'gmx-temp step=200', 'gmx-pres step=200', 'done=yes'])
+        temps = [r['temperature'] for r in rows((kept / 'equilibrated/eccemd.mdout').read_text())]
+        progress(kept / 'equilibrated', ['md point=200/200', 'done=yes', 'avg=%.2f' % (sum(temps[2:]) / 3)])
         progress(kept / 'restarted', ['md point=300/300', 'done=yes'])
         progress(kept / 'stopped', ['md point=', '/100000000', 'temp='], 'done=yes')
         progress(kept / 'minimise', ['cg point=', '/5000', 'gmx-fmax step=', '/20', 'converged=yes', 'done=yes'])

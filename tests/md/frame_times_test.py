@@ -72,7 +72,9 @@ def lammps(folder):
         (folder / 'lammps.lammpstrj').write_text(''.join(
             'ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n1\nITEM: BOX BOUNDS pp pp pp\n0 9\n0 9\n0 9\n'
             'ITEM: ATOMS id element xu yu zu\n1 Ar 1 1 1\n' % (300 * i) for i in range(n)))
-        run(['sh', '-c', lammps_job.FRAMES.replace('@inFile@', 'run')], folder)
+        # The job reads step and time of the first row of the table.
+        (folder / 'out').write_text(' '.join(['0'] * 15) + '\n')
+        run(['sh', '-c', lammps_job.FRAMES.replace('@inFile@', 'run').replace('@outFile@', 'out')], folder)
         got, frames = times('lammps.geomtrace', folder)
         check(frames == len(kept(n)) and near(got, [300 * i * ps for i in kept(n)] if ps else []),
               'LAMMPS, %s, %d frames' % (text.replace('\n', '; '), n))

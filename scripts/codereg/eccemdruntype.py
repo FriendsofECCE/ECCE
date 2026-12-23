@@ -37,6 +37,45 @@ class EcceMdRunTypePanel(EccePanel):
             self.panelSizer.Add(box1)
 
         if EcceGlobals.RunType == "Molecular Dynamics":
+            box1 = EcceBoxSizer(self, label="Stages before production", cols=1)
+            self.stageMinimise = EcceCheckBox(self,
+                                              name="ES.Runtype.ECCEMD.StageMinimise",
+                                              default=True,
+                                              label=" Minimisation",
+                                              export=1)
+            box1.AddWidget(self.stageMinimise)
+            self.maxSteps = EcceSpinCtrl(self,
+                                         name="ES.Runtype.ECCEMD.MaxSteps",
+                                         default=5000,
+                                         hardRange="[1..)",
+                                         softRange="[1..100000]",
+                                         label="Maximum steps:",
+                                         export=1)
+            box1.AddWidget(self.maxSteps)
+            self.stageEquilibrate = EcceCheckBox(self,
+                                                 name="ES.Runtype.ECCEMD.StageEquilibrate",
+                                                 default=True,
+                                                 label=" Equilibration",
+                                                 export=1)
+            box1.AddWidget(self.stageEquilibrate)
+            self.equilibrationEnsemble = EcceComboBox(self,
+                                                      choices=["NVT", "NPT"],
+                                                      name="ES.Runtype.ECCEMD.EquilibrationEnsemble",
+                                                      default=0,
+                                                      label="Equilibration ensemble:",
+                                                      export=1)
+            box1.AddWidget(self.equilibrationEnsemble)
+            self.equilibrationSteps = EcceSpinCtrl(self,
+                                                   name="ES.Runtype.ECCEMD.EquilibrationSteps",
+                                                   default=0,
+                                                   hardRange="[0..)",
+                                                   softRange="[0..10000000]",
+                                                   label="Equilibration steps (0: a fifth of the run):",
+                                                   export=1)
+            box1.AddWidget(self.equilibrationSteps)
+            box1.AddWidget(wx.StaticText(self, label="The averages are of the production only."))
+            self.panelSizer.Add(box1)
+
             box2 = EcceBoxSizer(self, label="Molecular Dynamics", cols=1)
             self.ensemble = EcceComboBox(self,
                                          choices=["NVE", "NVT", "NPT"],
@@ -78,7 +117,6 @@ class EcceMdRunTypePanel(EccePanel):
                                       label="Steps:",
                                       export=1)
             box2.AddWidget(self.steps)
-            box2.AddWidget(wx.StaticText(self, label="The energy is minimised before the dynamics starts."))
             self.panelSizer.Add(box2)
 
         if EcceGlobals.RunType == "Molecular Dynamics":
@@ -114,9 +152,30 @@ class EcceMdRunTypePanel(EccePanel):
 
         self.AddButtons()
 
+    def OnChanges(self, event):
+        # A density is only settled at constant pressure.  On an edit only, so
+        # that a stored choice stays.
+        swapped = False
+        if (event is not None and EcceGlobals.RunType == "Molecular Dynamics" and
+                event.GetEventObject() is self.ensemble):
+            wanted = "NPT" if self.ensemble.GetValue() == "NPT" else "NVT"
+            swapped = self.equilibrationEnsemble.GetValue() != wanted
+            if swapped:
+                self.equilibrationEnsemble.SetValue(wanted)
+        EccePanel.OnChanges(self, event)
+        if swapped:
+            e = wx.CommandEvent()
+            e.SetEventObject(self.equilibrationEnsemble)
+            EccePanel.OnChanges(self, e)
+
     def CheckDependency(self):
         if EcceGlobals.RunType == "Molecular Dynamics":
-            self.pressure.Enable(self.ensemble.GetValue() == "NPT")
+            settling = self.stageEquilibrate.GetValue()
+            self.maxSteps.Enable(self.stageMinimise.GetValue())
+            self.equilibrationEnsemble.Enable(settling)
+            self.equilibrationSteps.Enable(settling)
+            self.pressure.Enable(self.ensemble.GetValue() == "NPT" or
+                                 (settling and self.equilibrationEnsemble.GetValue() == "NPT"))
 
 
 frame = EcceMdRunTypeFrame(None,
