@@ -1837,6 +1837,10 @@ def runBasisContractions(display):
             append("setup basis coefficients", 3)
             append("setup basis contractions O 0 keep", 15)        # c2
             append("setup basis contractions O 1 delete", 15)      # c3
+            append("setup basis about", 3)
+            append("setup basis remove ecp", 3)                    # none there
+            append("setup basis clear", 15)
+            append("setup basis clear", 3)                         # none left
             append("close", 3)
             append("answer no", 6)
             append("answer no", 15)
@@ -1851,6 +1855,12 @@ def runBasisContractions(display):
         su = pb.answers(log, "setup")
         summ = [a for a in su if a.startswith("contractions O:")]
         coef = [a for a in su if a.startswith("coefficients=")]
+        check(any(a.startswith("about=") or a == "no description"
+                  for a in su), "the picked set has an About text or says "
+              "it has none", "\n".join(su[-8:]))
+        check("nothing to remove" in su and su.count("nothing to clear") == 1,
+              "Remove finds no ECP to take off; Clear all works once and "
+              "then has nothing left", "\n".join(su[-8:]))
         shown = lambda a, l: re.search(r" %s=(\d+)/(\d+)" % l, a)
         ok = len(summ) == 4 and len(decks) == 2
         check(ok, "the contraction hooks answered", "\n".join(su))
