@@ -92,6 +92,10 @@ bool AtomEditCmd::execute()
       bool addedNotChanged = 
          frag->addAtom(elem, geom, xval, yval, zval, bondOrder);
 
+      // The new stubs have ball-and-stick length; in CPK that is inside the
+      // atom, where they can be neither seen nor clicked.
+      sg->fixAllNubs();
+
       frag->clearSelection();
       EventDispatcher::getDispatcher().publish(Event("SelectionChanged"));
 

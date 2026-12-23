@@ -165,3 +165,4 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Clean on a transition metal: ligands turned apart first, UFF's metal angles replaced, soft core (#305)](clean-crowded-metal-complexes-305.md)
 - [OptionsFold: the shared "Options" fold of a property panel, and why it measures its own height (#1232, #1223)](options-fold-in-a-property-panel-1232.md)
 - [`VibPed`: potential energy distribution from the Hessian, and why it refuses rather than guesses (#486)](potential-energy-distribution-486.md)
+- [A bond stub (Nub) is an atom of the fragment: its ball and style must be set apart (#506)](bond-stubs-are-handles-not-atoms.md)

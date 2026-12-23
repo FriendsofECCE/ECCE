@@ -51,6 +51,7 @@
 #include "inv/ChemKit/ChemDisplayPath.H"
 
 #include "viz/AddFragmentCmd.H"
+#include "viz/CSRadiiCmd.H"
 
 #include "wxviz/SGSelection.H"
 
@@ -424,6 +425,7 @@ void StructLib::structuresListItemSelectedCB( wxListEvent& event)
         TPerTab tpt;
         int numAtoms = tpt.numAtoms();
 
+        CSRadiiCmd radii("radii", p_container);
         for (int ele=0; ele<numAtoms; ele++)
         {
             wxColour color(tpt.colorName(ele));
@@ -436,11 +438,10 @@ void StructLib::structuresListItemSelectedCB( wxListEvent& event)
                                             color.Blue()/255.0);
             }
 
-            ChemRadii *radii = p_container->getRadiiNode();
-            radii->atomRadii.set1Value(ele, tpt.covalentRadius(ele));
-
-            ChemRadii *cpkradii = p_container->getCPKRadiiNode();
-            cpkradii->atomRadii.set1Value(ele, tpt.vwr(ele));
+            radii.getParameter("atomIdx")->setInteger(ele);
+            radii.getParameter("radius")->setDouble(tpt.covalentRadius(ele));
+            radii.getParameter("cpkradius")->setDouble(tpt.vwr(ele));
+            radii.execute();
         }
 
         p_container->fixAllNubs();
