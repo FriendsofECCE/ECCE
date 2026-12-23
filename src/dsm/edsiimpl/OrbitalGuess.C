@@ -22,6 +22,7 @@
 #include "tdat/ResultsFromCalc.H"
 #include <cstdio>
 #include <memory>
+#include <regex>
 
 using std::string;
 using std::vector;
@@ -54,6 +55,37 @@ EcceURL keptOrbitals(const TaskJob *calc)
       if (stored[i].getFilePathTail() == declared[d].name()) return stored[i];
   }
   return none;
+}
+
+//  First capture group of the code's pattern (an .edml key), "" if none.
+string firstMatch(const string &text, const string &pattern)
+{
+  if (pattern.empty()) return "";
+  try {
+    std::smatch m;
+    if (std::regex_search(text, m, std::regex(pattern, std::regex::icase)) &&
+        m.size() > 1)
+      return m[1].str();
+  } catch (const std::regex_error &) {
+  }
+  return "";
+}
+
+//  Major version the source's output header names; "" when it cannot say.
+string sourceOutputVersion(const TaskJob *source)
+{
+  const JCode *code = source->application();
+  string pattern;
+  if (code == 0 || !code->get_string("OrbitalVersionOutputPattern", pattern) ||
+      pattern.empty())
+    return "";
+  vector<EcceURL> outs = source->getDataFiles(JCode::PRIMARY_OUTPUT);
+  if (outs.empty()) return "";
+  std::unique_ptr<std::istream> in(source->getAnyFile(outs[0]));
+  if (!in) return "";
+  string head, line;
+  for (int i = 0; i < 400 && std::getline(*in, line); i++) head += line + "\n";
+  return firstMatch(head, pattern);
 }
 
 string atomSequence(const Fragment *fragment)
@@ -414,6 +446,8 @@ bool OrbitalGuess::attach(TaskJob *target, TaskJob *source, string &why)
       delete settings;
     }
   }
+  target->addProp(TaskJob::orbitalGuessSourceProp() + "version",
+                  sourceOutputVersion(source));
   target->addProp(TaskJob::orbitalGuessSourceProp(), source->getName());
   target->addProp(TaskJob::orbitalGuessBasisProp(), basis);
   return true;
@@ -429,6 +463,22 @@ string OrbitalGuess::sourceName(const TaskJob *calc)
 string OrbitalGuess::sourceBasis(const TaskJob *calc)
 {
   return calc == 0 ? string() : calc->getProp(TaskJob::orbitalGuessBasisProp());
+}
+
+
+string OrbitalGuess::versionWarning(const TaskJob *calc, const string &programPath)
+{
+  if (calc == 0 || calc->application() == 0 || programPath.empty()) return "";
+  const string was = calc->getProp(TaskJob::orbitalGuessSourceProp() + "version");
+  string pattern;
+  if (was.empty() || !calc->application()->get_string("OrbitalVersionPathPattern", pattern))
+    return "";
+  const string now = firstMatch(programPath, pattern);
+  if (now.empty() || now == was) return "";
+  return "The starting orbitals were made by " + calc->application()->getCodeName() +
+         " " + was + "; the program registered for this machine looks like version " +
+         now + ". Another major version may not read them. If the run fails, "
+         "use the default guess.";
 }
 
 
