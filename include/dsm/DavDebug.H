@@ -14,6 +14,8 @@ class DavDebug {
          // debug stacks for separate tools.  If this is never called, a
          // default (class static) will be used.
     static void setDebugContext(const char *context);
+         // Full path of a log file called leaf in the user's own temp folder.
+    static string defaultPath(const char *leaf);
 
          // just dump the stream
     void dump(const string& stream, const char *description);
