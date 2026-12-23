@@ -33,12 +33,18 @@ public:
   // What a file leaves open, for the question the import asks.
   struct Choices {
     std::vector<Assembly> assemblies;
+    // Ordered cells of partly occupied sites, best first (option arrangement=K)
+    // and the sentence that says how they were ranked or why there are none.
+    std::vector<std::string> orderings;
+    std::string orderNote;
   };
   static bool choices(std::istream& in, Choices& out);
 
   // options: words "key=value".  disorder=A:2,B:1 keeps group 2 of assembly
   // A and 1 of B (".:2" for an unnamed assembly, "2" for every assembly that
-  // has it); without it the group of the highest occupancy.
+  // has it); without it the group of the highest occupancy.  arrangement=K
+  // (1 = lowest energy) orders the partly occupied sites in a cell of up to 8
+  // unit cells, as Choices::orderings lists; without it the majority species.
   static bool read(Fragment& frag, std::istream& in, bool genBonds,
                    const std::string& options = "");
   static bool write(Fragment& frag, std::ostream& out);

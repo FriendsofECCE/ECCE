@@ -93,6 +93,24 @@ static void deuterium()
         "H and D sharing a position fill it");
 }
 
+static void ordering()
+{
+  bool ok;
+  string f = formula("mixed_site.cif", " ", ok);
+  check(ok && has(notes, "Partially occupied"), "default: majority species, as before (" + f + ")");
+  ifstream in((dir + "/mixed_site.cif").c_str());
+  CifIO::Choices c;
+  check(CifIO::choices(in, c) && c.orderings.size() == 1 &&
+        has(c.orderings[0].c_str(), "1 x 1 x 2 cell, arrangement 1, +0.00 eV (2 equivalent)") &&
+        has(c.orderNote.c_str(), "point charges"), "choices() lists the ordered cell: " +
+        (c.orderings.empty() ? c.orderNote : c.orderings[0]));
+  f = formula("mixed_site.cif", "arrangement=1", ok);
+  check(ok && f == "Cl2 Mg1 Na1 " && has(notes, "Partly occupied sites ordered") &&
+        has(notes, "Na +1") && !has(notes, "Partially"), "arrangement=1 builds the cell (" + f + ")");
+  f = formula("mixed_site.cif", "arrangement=3", ok);
+  check(ok && has(notes, "does not exist"), "a number past the list warns: " + notes);
+}
+
 int main(int argc, char **argv)
 {
   if (argc != 2) { cerr << "usage: cif_choices <fixture dir>" << endl; return 2; }
@@ -100,6 +118,7 @@ int main(int argc, char **argv)
   Ecce::initialize();
   disorder();
   deuterium();
+  ordering();
   cout << (failures ? "FAILED" : "PASSED") << endl;
   return failures ? 1 : 0;
 }

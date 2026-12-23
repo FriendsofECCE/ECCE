@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "tdat/CifIO.H"
+#include "tdat/CifOrder.H"
 #include "tdat/Fragment.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/SymmetryOps.H"
@@ -243,6 +244,8 @@ struct Site {
   double occ;
   bool isotope;             // D or T, read as H
   string assembly, group;   // "" when the file gives none
+  double charge = 0;        // formal, when hasCharge
+  bool hasCharge = false;
 };
 
 bool given(const string& s) { return !s.empty() && s != "." && s != "?"; }
@@ -262,7 +265,7 @@ bool parseOptions(const string& text, map<string, string>& opts)
   while (is >> w) {
     size_t eq = w.find('=');
     string key = w.substr(0, eq);
-    if (eq == string::npos || key != "disorder") {
+    if (eq == string::npos || (key != "disorder" && key != "arrangement")) {
       s_error = "Unknown CIF import option '" + w + "'.";
       return false;
     }
@@ -355,6 +358,8 @@ string wrapName(const string& list, size_t max)
   return list.size() > max ? list.substr(0, max) + " ..." : list;
 }
 
+bool symbolCharge(const string& t, double& q);
+
 // The rows of the atom_site loop.
 bool readSites(const Block& blk, vector<Site>& sites)
 {
@@ -374,9 +379,22 @@ bool readSites(const Block& blk, vector<Site>& sites)
     return false;
   }
   size_t ncol = al->tags.size();
+  // Oxidation numbers the file gives per type symbol.
+  map<string, double> typed;
+  if (const Loop *tl = findLoop(blk, "_atom_type_oxidation_number")) {
+    int ts = col(*tl, "_atom_type_symbol"), to = col(*tl, "_atom_type_oxidation_number");
+    for (size_t r = 0; ts >= 0 && r < tl->cells.size() / tl->tags.size(); r++) {
+      double q;
+      if (number(tl->cells[r * tl->tags.size() + to], q)) typed[tl->cells[r * tl->tags.size() + ts]] = q;
+    }
+  }
   for (size_t r = 0; r < al->cells.size() / ncol; r++) {
     const string *row = &al->cells[r * ncol];
     Site s;
+    if (ct >= 0) {
+      if (typed.count(row[ct])) { s.charge = typed[row[ct]]; s.hasCharge = true; }
+      else s.hasCharge = symbolCharge(row[ct], s.charge);
+    }
     s.label = cl >= 0 ? row[cl] : row[ct];
     s.sym = ct >= 0 ? element(row[ct]) : "";
     s.isotope = ct >= 0 ? heavyHydrogen(row[ct], true) : false;
@@ -402,6 +420,237 @@ bool readSites(const Block& blk, vector<Site>& sites)
   }
   if (sites.empty()) { s_error = "The CIF atom_site loop has no atoms."; return false; }
   return true;
+}
+
+// The cell vectors (rows, Angstrom) from the six cell items.
+bool readCell(const Block& blk, double v[3][3])
+{
+  double cell[6];
+  static const char *ctags[6] = {"_cell_length_a", "_cell_length_b",
+      "_cell_length_c", "_cell_angle_alpha", "_cell_angle_beta",
+      "_cell_angle_gamma"};
+  for (int i = 0; i < 6; i++) {
+    map<string, string>::const_iterator it = blk.items.find(ctags[i]);
+    if (it == blk.items.end() || !number(it->second, cell[i])) {
+      s_error = string("The CIF file has no usable ") + ctags[i] +
+                ", so there is no unit cell to build.";
+      return false;
+    }
+  }
+  const double rad = M_PI / 180.0;
+  const double ca = cos(cell[3]*rad), cb = cos(cell[4]*rad);
+  const double cg = cos(cell[5]*rad), sg = sin(cell[5]*rad);
+  const double cy = (ca - cb*cg) / (sg == 0 ? 1e-12 : sg);
+  const double cz2 = 1.0 - cb*cb - cy*cy;
+  if (cell[0] <= 0 || cell[1] <= 0 || cell[2] <= 0 || sg <= 1e-6 || cz2 <= 0) {
+    s_error = "The cell lengths and angles in the CIF file do not describe a cell.";
+    return false;
+  }
+  const double w[3][3] = {{cell[0], 0.0, 0.0}, {cell[1]*cg, cell[1]*sg, 0.0},
+                          {cell[2]*cb, cell[2]*cy, cell[2]*sqrt(cz2)}};
+  for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) v[i][k] = w[i][k];
+  return true;
+}
+
+// Symmetry operations: as listed, else from the space-group name (sgName).
+bool readOps(const Block& blk, vector<SymOp>& ops, string& sgName)
+{
+  const char *optags[2] = {"_space_group_symop_operation_xyz",
+                           "_symmetry_equiv_pos_as_xyz"};
+  for (int t = 0; t < 2 && ops.empty(); t++) {
+    const Loop *sl = findLoop(blk, optags[t]);
+    if (!sl) {
+      map<string, string>::const_iterator it = blk.items.find(optags[t]);
+      SymOp op;
+      if (it != blk.items.end() && parseSymOp(it->second, op)) ops.push_back(op);
+      continue;
+    }
+    int c = col(*sl, optags[t]);
+    size_t nc = sl->tags.size();
+    for (size_t r = 0; r < sl->cells.size() / nc; r++) {
+      SymOp op;
+      if (!parseSymOp(sl->cells[r * nc + c], op)) {
+        s_error = "Cannot read the symmetry operation '" + sl->cells[r * nc + c] +
+                  "' in the CIF file.";
+        return false;
+      }
+      ops.push_back(op);
+    }
+  }
+  if (ops.empty()) {
+    const char *ntags[2] = {"_space_group_name_h-m_alt", "_symmetry_space_group_name_h-m"};
+    for (int t = 0; t < 2 && sgName.empty(); t++) {
+      map<string, string>::const_iterator it = blk.items.find(ntags[t]);
+      if (it != blk.items.end()) sgName = CifIO::tableName(it->second);
+    }
+    if (sgName.empty()) {
+      s_error = "The CIF file lists no symmetry operations and no space-group name.";
+      return false;
+    }
+    if (sgName == "P1") {
+      SymOp id;
+      for (int a = 0; a < 3; a++) { id.t[a] = 0; for (int b = 0; b < 3; b++) id.r[a][b] = a == b; }
+      ops.push_back(id);
+      sgName.clear();
+    } else if (!PointGroup::isSpaceGroup(sgName)) {
+      s_error = "The space group '" + sgName + "' of the CIF file is not in the "
+                "space-group tables, and the file lists no symmetry operations.";
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// "Na1+", "O2-", "Fe+3", "Cl-": the charge a type symbol carries.
+bool symbolCharge(const string& t, double& q)
+{
+  size_t i = 0;
+  while (i < t.size() && isalpha((unsigned char)t[i])) i++;
+  string r = t.substr(i);
+  if (r.empty()) return false;
+  int sign = 0;
+  string digits;
+  for (size_t k = 0; k < r.size(); k++) {
+    if (r[k] == '+' || r[k] == '-') { if (sign) return false; sign = r[k] == '+' ? 1 : -1; }
+    else if (isdigit((unsigned char)r[k])) digits += r[k];
+    else return false;
+  }
+  if (!sign) return false;
+  q = sign * (digits.empty() ? 1 : atoi(digits.c_str()));
+  return true;
+}
+
+double wrap1(double v)
+{
+  v -= floor(v);
+  return v > 1.0 - 1.0e-8 ? 0.0 : v;
+}
+
+bool samePlace(const double* a, const double* b)
+{
+  for (int k = 0; k < 3; k++) {
+    double d = a[k] - b[k];
+    d -= floor(d + 0.5);
+    if (fabs(d) > 2.0e-3) return false;
+  }
+  return true;
+}
+
+// What the ordering of partly occupied sites works on: the cell expanded by
+// the symmetry operations (#595).  Sites of a disorder group are atoms of
+// molecules, not a substitution, and stay as they are.
+struct OrderPrep {
+  CifOrder::Problem prob;
+  vector<vector<Site> > proto;    // per mixed position, per species
+  vector<Site> fixedSites;        // the unit cell without them
+  string charges;                 // "Na +1, Cl -1" when ranked by charge
+};
+
+bool prepareOrder(const vector<Site>& sites, const vector<SymOp>& ops,
+                  const double cv[3][3], OrderPrep& pr)
+{
+  struct Cluster { double f[3]; vector<Site> sp; double tot; };
+  vector<Cluster> cl;
+  vector<Site> plain;
+  for (size_t i = 0; i < sites.size(); i++) {
+    if (!sites[i].group.empty()) { plain.push_back(sites[i]); continue; }
+    size_t c = 0;
+    while (c < cl.size() && !samePlace(cl[c].f, sites[i].f)) c++;
+    if (c == cl.size()) {
+      Cluster n; for (int k = 0; k < 3; k++) n.f[k] = sites[i].f[k];
+      n.tot = 0;
+      cl.push_back(n);
+    }
+    size_t e = 0;
+    while (e < cl[c].sp.size() && cl[c].sp[e].sym != sites[i].sym) e++;
+    if (e == cl[c].sp.size()) cl[c].sp.push_back(sites[i]);
+    else cl[c].sp[e].occ += sites[i].occ;
+    cl[c].tot += sites[i].occ;
+  }
+  bool coulomb = true;
+  vector<Site> fixedRep(plain);
+  int orbit = 0;
+  for (size_t c = 0; c < cl.size(); c++) {
+    if (cl[c].sp.size() == 1 && cl[c].tot >= 0.99) { fixedRep.push_back(cl[c].sp[0]); continue; }
+    vector<double> qs;
+    for (size_t e = 0; e < cl[c].sp.size(); e++) {
+      if (!cl[c].sp[e].hasCharge) coulomb = false;
+      qs.push_back(cl[c].sp[e].charge);
+    }
+    if (cl[c].tot < 0.99) qs.push_back(0);
+    for (size_t a = 0; a < qs.size(); a++)
+      for (size_t b = a + 1; b < qs.size(); b++) if (qs[a] == qs[b]) coulomb = false;
+    vector<vector<double> > img;
+    for (size_t o = 0; o < ops.size(); o++) {
+      double f[3];
+      for (int a = 0; a < 3; a++) {
+        double v = ops[o].t[a];
+        for (int b = 0; b < 3; b++) v += ops[o].r[a][b] * cl[c].f[b];
+        f[a] = wrap1(v);
+      }
+      bool dup = false;
+      for (size_t k = 0; k < img.size() && !dup; k++) dup = samePlace(&img[k][0], f);
+      if (dup) continue;
+      img.push_back(vector<double>(f, f + 3));
+      CifOrder::Mixed m;
+      for (int a = 0; a < 3; a++) m.f[a] = f[a];
+      m.orbit = orbit;
+      for (size_t e = 0; e < cl[c].sp.size(); e++) {
+        CifOrder::Species sp;
+        sp.name = cl[c].sp[e].sym; sp.occ = cl[c].sp[e].occ; sp.charge = cl[c].sp[e].charge;
+        m.sp.push_back(sp);
+      }
+      pr.prob.mixed.push_back(m);
+      pr.proto.push_back(cl[c].sp);
+    }
+    orbit++;
+  }
+  if (pr.prob.mixed.empty()) return false;
+  for (size_t i = 0; i < fixedRep.size(); i++) {
+    if (!fixedRep[i].hasCharge) coulomb = false;
+    for (size_t o = 0; o < ops.size(); o++) {
+      Site g = fixedRep[i];
+      for (int a = 0; a < 3; a++) {
+        double v = ops[o].t[a];
+        for (int b = 0; b < 3; b++) v += ops[o].r[a][b] * fixedRep[i].f[b];
+        g.f[a] = wrap1(v);
+      }
+      bool dup = false;
+      for (size_t k = 0; k < pr.fixedSites.size() && !dup; k++)
+        dup = pr.fixedSites[k].sym == g.sym && samePlace(pr.fixedSites[k].f, g.f);
+      if (!dup) pr.fixedSites.push_back(g);
+    }
+  }
+  for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) pr.prob.cell[i][k] = cv[i][k];
+  pr.prob.coulomb = coulomb;
+  for (size_t i = 0; coulomb && i < pr.fixedSites.size(); i++) {
+    CifOrder::Fixed f;
+    for (int a = 0; a < 3; a++) f.f[a] = pr.fixedSites[i].f[a];
+    f.q = pr.fixedSites[i].charge;
+    pr.prob.fixed.push_back(f);
+  }
+  if (coulomb) {
+    map<string, double> seen;
+    for (size_t i = 0; i < sites.size(); i++) seen[sites[i].sym] = sites[i].charge;
+    for (map<string, double>::iterator it = seen.begin(); it != seen.end(); ++it) {
+      char b[48];
+      snprintf(b, sizeof b, "%s %+g", it->first.c_str(), it->second);
+      pr.charges += (pr.charges.empty() ? "" : ", ") + string(b);
+    }
+  }
+  return true;
+}
+
+// "2 x 1 x 1 cell, arrangement 1, +0.12 eV (4 equivalent)"
+string describe(const CifOrder::Result& r, bool coulomb, size_t k)
+{
+  char b[160];
+  const CifOrder::Arrangement& a = r.best[k];
+  snprintf(b, sizeof b, "%d x %d x %d cell, arrangement %d, %+.2f%s (%d %s)", r.n[0], r.n[1],
+           r.n[2], (int)k + 1, a.energy - r.best[0].energy, coulomb ? " eV" : "", a.count,
+           r.exact ? "equivalent" : "found");
+  return b;
 }
 
 }  // namespace
@@ -452,6 +701,25 @@ bool CifIO::choices(istream& in, Choices& out)
   if (!parseFirstBlock(tokenize(in), blk, skipped) || !readSites(blk, sites))
     return false;
   out.assemblies = assembliesOf(sites);
+  // Partly occupied sites of a file that lists its operations.
+  double cv[3][3];
+  vector<SymOp> ops;
+  string sgName;
+  OrderPrep pr;
+  if (!readCell(blk, cv) || !readOps(blk, ops, sgName)) {
+    s_error.clear();              // read() reports it
+  } else if (!sgName.empty()) {
+    out.orderNote = "The file gives only a space-group name, so the partly occupied sites cannot be ordered.";
+  } else if (prepareOrder(sites, ops, cv, pr)) {
+    CifOrder::Result res;
+    if (!CifOrder::run(pr.prob, res)) out.orderNote = res.message;
+    else {
+      for (size_t k = 0; k < res.best.size(); k++)
+        out.orderings.push_back(describe(res, pr.prob.coulomb, k));
+      out.orderNote = pr.prob.coulomb ? "Ranked by point charges (" + pr.charges + ")."
+          : "The charges are not known for every species: like species are spread evenly.";
+    }
+  }
   return true;
 }
 
@@ -469,30 +737,8 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
     s_warnings.push_back("The CIF file has " + to_string(skipped + 1) +
         " data blocks; only the first ('" + blk.name + "') was read.");
 
-  // The cell.
-  double cell[6];
-  static const char *ctags[6] = {"_cell_length_a", "_cell_length_b",
-      "_cell_length_c", "_cell_angle_alpha", "_cell_angle_beta",
-      "_cell_angle_gamma"};
-  for (int i = 0; i < 6; i++) {
-    map<string, string>::const_iterator it = blk.items.find(ctags[i]);
-    if (it == blk.items.end() || !number(it->second, cell[i])) {
-      s_error = string("The CIF file has no usable ") + ctags[i] +
-                ", so there is no unit cell to build.";
-      return false;
-    }
-  }
-  const double rad = M_PI / 180.0;
-  const double ca = cos(cell[3]*rad), cb = cos(cell[4]*rad);
-  const double cg = cos(cell[5]*rad), sg = sin(cell[5]*rad);
-  const double cy = (ca - cb*cg) / (sg == 0 ? 1e-12 : sg);
-  const double cz2 = 1.0 - cb*cb - cy*cy;
-  if (cell[0] <= 0 || cell[1] <= 0 || cell[2] <= 0 || sg <= 1e-6 || cz2 <= 0) {
-    s_error = "The cell lengths and angles in the CIF file do not describe a cell.";
-    return false;
-  }
-  const MPoint va(cell[0], 0.0, 0.0), vb(cell[1]*cg, cell[1]*sg, 0.0),
-               vc(cell[2]*cb, cell[2]*cy, cell[2]*sqrt(cz2));
+  double cv[3][3];
+  if (!readCell(blk, cv)) return false;
 
   vector<Site> sites;
   if (!readSites(blk, sites)) return false;
@@ -511,6 +757,56 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
         "dynamics use the mass of ordinary hydrogen unless you set another in "
         "the calculation.");
 
+  vector<SymOp> ops;
+  string sgName;
+  if (!readOps(blk, ops, sgName)) return false;
+  const string arr = opts["arrangement"];
+  const int pick = arr.empty() ? 0 : atoi(arr.c_str());
+  if (pick > 0 && !sgName.empty()) {
+    s_warnings.push_back("The file gives only a space-group name, so the partly "
+        "occupied sites cannot be ordered: kept the majority species.");
+  } else if (pick > 0) {
+    OrderPrep pr;
+    CifOrder::Result res;
+    if (!prepareOrder(sites, ops, cv, pr)) {
+      s_warnings.push_back("The file has no partly occupied site to order.");
+    } else if (!CifOrder::run(pr.prob, res)) {
+      s_warnings.push_back(res.message + " Kept the majority species.");
+    } else if (pick > (int)res.best.size()) {
+      s_warnings.push_back("Arrangement " + to_string(pick) + " does not exist; there are " +
+          to_string(res.best.size()) + ". Kept the majority species.");
+    } else {
+      const CifOrder::Arrangement& a = res.best[pick - 1];
+      vector<Site> out;
+      for (size_t i = 0; i < res.pos.size(); i++) {
+        const vector<Site>& pro = pr.proto[res.pos[i].src];
+        if (a.species[i] >= (int)pro.size()) continue;       // a vacancy
+        Site g = pro[a.species[i]];
+        for (int k = 0; k < 3; k++) g.f[k] = res.pos[i].f[k];
+        g.occ = 1;
+        out.push_back(g);
+      }
+      for (int x = 0; x < res.n[0]; x++) for (int y = 0; y < res.n[1]; y++)
+        for (int z = 0; z < res.n[2]; z++)
+          for (size_t i = 0; i < pr.fixedSites.size(); i++) {
+            Site g = pr.fixedSites[i];
+            g.f[0] = (g.f[0] + x) / res.n[0];
+            g.f[1] = (g.f[1] + y) / res.n[1];
+            g.f[2] = (g.f[2] + z) / res.n[2];
+            g.group.clear();
+            out.push_back(g);
+          }
+      sites = out;
+      for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) cv[i][k] *= res.n[i];
+      ops.clear();
+      SymOp id;
+      for (int a2 = 0; a2 < 3; a2++) { id.t[a2] = 0; for (int b = 0; b < 3; b++) id.r[a2][b] = a2 == b; }
+      ops.push_back(id);
+      s_warnings.push_back("Partly occupied sites ordered: " + describe(res, pr.prob.coulomb, pick - 1) +
+          (pr.prob.coulomb ? ", ranked by point charges (" + pr.charges + ")."
+                           : ", like species spread evenly (charges not known for every species)."));
+    }
+  }
   // One element listed twice on a position (H and D, Fe2+ and Fe3+) fills it
   // with the sum of the occupancies.
   for (size_t i = 0; i < sites.size(); i++)
@@ -552,53 +848,9 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
     s_warnings.push_back("Partially occupied sites: kept the majority species "
         "at full occupancy on " + wrapName(partial, 200) + ".");
 
-  // Symmetry operations: as listed, else from the space-group name.
-  vector<SymOp> ops;
-  const char *optags[2] = {"_space_group_symop_operation_xyz",
-                           "_symmetry_equiv_pos_as_xyz"};
-  for (int t = 0; t < 2 && ops.empty(); t++) {
-    const Loop *sl = findLoop(blk, optags[t]);
-    if (!sl) {
-      map<string, string>::const_iterator it = blk.items.find(optags[t]);
-      SymOp op;
-      if (it != blk.items.end() && parseSymOp(it->second, op)) ops.push_back(op);
-      continue;
-    }
-    int c = col(*sl, optags[t]);
-    size_t nc = sl->tags.size();
-    for (size_t r = 0; r < sl->cells.size() / nc; r++) {
-      SymOp op;
-      if (!parseSymOp(sl->cells[r * nc + c], op)) {
-        s_error = "Cannot read the symmetry operation '" + sl->cells[r * nc + c] +
-                  "' in the CIF file.";
-        return false;
-      }
-      ops.push_back(op);
-    }
-  }
-  string sgName;
-  if (ops.empty()) {
-    const char *ntags[2] = {"_space_group_name_h-m_alt", "_symmetry_space_group_name_h-m"};
-    for (int t = 0; t < 2 && sgName.empty(); t++) {
-      map<string, string>::const_iterator it = blk.items.find(ntags[t]);
-      if (it != blk.items.end()) sgName = tableName(it->second);
-    }
-    if (sgName.empty()) {
-      s_error = "The CIF file lists no symmetry operations and no space-group name.";
-      return false;
-    }
-    if (sgName == "P1") {
-      SymOp id;
-      for (int a = 0; a < 3; a++) { id.t[a] = 0; for (int b = 0; b < 3; b++) id.r[a][b] = a == b; }
-      ops.push_back(id);
-      sgName.clear();
-    } else if (!PointGroup::isSpaceGroup(sgName)) {
-      s_error = "The space group '" + sgName + "' of the CIF file is not in the "
-                "space-group tables, and the file lists no symmetry operations.";
-      return false;
-    }
-  }
 
+  const MPoint va(cv[0][0], cv[0][1], cv[0][2]), vb(cv[1][0], cv[1][1], cv[1][2]),
+               vc(cv[2][0], cv[2][1], cv[2][2]);
   frag.clear();
   LatticeDef *lat = new LatticeDef(1., 1., 1., 90., 90., 90.);
   lat->assign(va, vb, vc);
