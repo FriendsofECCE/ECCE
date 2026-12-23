@@ -72,8 +72,8 @@ restricted-open otherwise.
   are read from libxc. libxc has two forms of LC-wPBE, 3 to 11 mEh apart for small
   molecules; the older one (`HYB_GGA_XC_LC_WPBE`) has steps in its energy that
   put gradients off by 1e-5 hartree/bohr and is not used. Second derivatives
-  come from finite differences of the gradient; density fitting, excited
-  states and D3(BJ) are refused. Numbers: `tests/qm/range_separated`.
+  come from finite differences of the gradient; density fitting
+  and D3(BJ) are refused. Numbers: `tests/qm/range_separated`.
 * Initial guess: spin-averaged atomic HF densities; Pulay DIIS (8 vectors);
   convergence |dE| < 1e-10 and max orbital gradient < 1e-7.
 * Two-electron integrals in core (8-fold packed), so the size limit is memory:
@@ -526,8 +526,8 @@ activities and depolarisation ratios. `field_step` (a.u., default 0.001).
 ## Excited states (#454)
 
 `excited_states N` with `excited_spin singlet|triplet|both`: the lowest roots
-of the single-excitation matrix A, CIS for HF and TDA for LDA, GGA and global
-hybrids, all electrons.
+of the single-excitation matrix A, CIS for HF and TDA for DFT, all
+electrons.
 
 * `excited.cpp`: block Davidson from max(3N, N + 12) unit vectors, whole
   degenerate sets, because a state of a symmetry no start vector has is never
@@ -536,6 +536,8 @@ hybrids, all electrons.
   equations (that would give A + B). Stored integrals: K of the symmetric and
   the antisymmetric part (`EriStore::jk_mixed`). Fitted: directly from the
   half-transformed three-index integrals.
+* Range separation: the same K once more from the integrals over erf(omega r)/r
+  (`long_range_store`, two sets in memory), times `lr` of the functional.
 * `XcIntegrator::kernel` as in the CPKS equations, on the same small grid
   (50 x 194). A triplet calls it with two spins and opposite densities.
 * `excited_method full`: X + Y and X - Y from (A + B)(A - B), both expanded in

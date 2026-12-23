@@ -43,6 +43,12 @@ KNOWN_UNMAPPED = {
     ('CP2K', 'ES.Theory.GPW.SpinType'): {
         'Restricted': _FALLBACK,
     },
+    ('ECCE-QM', 'ES.Theory.ECCEQM.ExcitedMethod'): {
+        'Tamm-Dancoff (TDA, CIS)': _FALLBACK,
+    },
+    ('ECCE-QM', 'ES.Theory.TDDFT.Spin'): {
+        'Singlets': _FALLBACK,
+    },
     ('ECCE-QM', 'ES.Theory.ECCEQM.Virtuals'): {
         'Canonical': _FALLBACK,
     },

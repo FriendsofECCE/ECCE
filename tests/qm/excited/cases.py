@@ -46,6 +46,12 @@ CASES = {
     "ch3_ub3lyp": ("ch3", "def2-SVP", "ub3lyp", 6, "UKS B3LYP"),
     "nh2_uhf_full": ("nh2", "def2-SVP", "uhf", 8, "UHF", "full"),
     "nh2_ub3lyp_full": ("nh2", "def2-SVP", "ub3lyp", 5, "UKS B3LYP", "full"),
+    "water_camb3lyp": ("water", "def2-SVP", "cam-b3lyp", 5, "CAM-B3LYP"),
+    "formaldehyde_camb3lyp": ("formaldehyde", "def2-SVP", "cam-b3lyp", 5, "CAM-B3LYP"),
+    "formaldehyde_wb97x": ("formaldehyde", "def2-SVP", "wb97x", 5, "wB97X"),
+    "formaldehyde_camb3lyp_full": ("formaldehyde", "def2-SVP", "cam-b3lyp", 5, "CAM-B3LYP", "full"),
+    "butadiene_camb3lyp": ("butadiene", "def2-SVP", "cam-b3lyp", 4, "CAM-B3LYP"),
+    "nh2_ucamb3lyp": ("nh2", "def2-SVP", "ucam-b3lyp", 5, "UKS CAM-B3LYP"),
 }
 
 

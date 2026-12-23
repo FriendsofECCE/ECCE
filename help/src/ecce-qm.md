@@ -26,7 +26,7 @@ selects the functional and, for a molecule that is not a closed shell, whether
 the orbitals are restricted open shell (the default) or unrestricted. A closed
 shell molecule always uses restricted orbitals. A range-separated functional
 is worth it for charge-transfer excitations, anions and long chains; it has no
-density fitting, D3(BJ) or excited states in ECCE-QM, and needs twice the memory. A new calculation starts as
+density fitting or D3(BJ) in ECCE-QM, and needs twice the memory. A new calculation starts as
 B3LYP.
 
 B3LYP here uses the VWN5 form of the local correlation, as ORCA does. A B3LYP
@@ -299,7 +299,7 @@ the Viewer: the absorption spectrum and a table with the energy, wavelength and
 oscillator strength of each state. Select a state to see which orbitals the
 electron leaves and enters.
 
-The method follows from the theory you chose:
+The method follows from the theory you chose, with **Method** at Tamm-Dancoff:
 
 - **Hartree-Fock gives CIS** (configuration interaction with single
   excitations). It is good for learning which excitations a molecule has, and
@@ -307,15 +307,29 @@ The method follows from the theory you chose:
   high.
 - **DFT gives TDA** (the Tamm-Dancoff approximation of time-dependent DFT). It is
   the better choice for comparing with a measured UV/Vis spectrum, best with
-  B3LYP or PBE0; states where an electron moves far come out too low.
+  B3LYP or PBE0. States where an electron moves far come out too low with these;
+  use CAM-B3LYP or another range-separated functional for them.
 
-Only singlets absorb light here: the oscillator strength of a triplet is 0, so
+**Method: Full (TD-DFT, TD-HF)** solves the complete equations. It takes
+longer. Excitation energies are a little lower, and the oscillator
+strengths of strong bands are better, so choose it to compare the height of the
+bands with an experiment. It can fail where a bond is stretched or for a
+diradical; the output then says so, and Tamm-Dancoff still works.
+
+For an open shell (a radical or a triplet), choose **Unrestricted** under **Open
+shells**; the setting is grey until you do. You get one list of states and no
+choice of spin. With Tamm-Dancoff the **Label** column of the table shows <S²> of
+each state: about 0.75 is a doublet, about 2 a triplet, and a value well above
+that of the ground state is a mixture that you should not trust. A
+broken-symmetry singlet also gives one list.
+
+From a closed shell, only singlets absorb light: the oscillator strength of a triplet is 0, so
 triplets are in the table and give no peak. The energies are vertical, which means
 that the atoms do not move. A state with an oscillator strength near 0, such as
 n->pi\* in formaldehyde, is forbidden by symmetry and is seen only weakly in an
 experiment.
 
-The setting is grey for an open shell or a broken-symmetry singlet, with a
+The setting is grey for a restricted open shell, with a
 solvent, and with improved (IVO) virtual orbitals, because ECCE-QM cannot
 calculate excited states for them. It is not shown for a reaction path (IRC).
 

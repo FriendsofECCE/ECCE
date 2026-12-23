@@ -50,6 +50,10 @@ class SingleExcitations {
           Bij_.push_back(Co_nu_[s] * Co_[s]);
         }
     } else {
+      if (fs.range_separated()) {
+        lr_ = fs.lr;
+        eri_lr_ = long_range_store(basis, fs);
+      }
       eri_.reset(new EriStore(basis));
     }
     if (!fs.is_hf()) {
@@ -110,16 +114,27 @@ class SingleExcitations {
           GA[d] -= exx_ * (w.transpose() * Bij_[s]);
           if (Bx) GB[d] -= exx_ * (Co_nu_[s].transpose() * (w * Co_[s]).eval());
         }
-    } else if (exx_ != 0) {
+    } else if (exx_ != 0 || eri_lr_) {
       // A takes one half of the symmetrised density, W C^T alone: half the
       // sum of what its symmetric and antisymmetric parts give.  B takes the
       // other half, C W^T: half their difference.
       std::vector<Mat> D = S;
       for (int d = 0; d < nd; ++d) D.push_back(2.0 * W[d] * Co_[d / m].transpose() - S[d]);
-      eri_->jk_mixed(D, nd, J, K);
-      for (int d = 0; d < nd; ++d) {
-        GA[d] -= 0.5 * exx_ * ((K[d] + K[nd + d]) * Co_[d / m]);
-        if (Bx) GB[d] -= 0.5 * exx_ * ((K[d] - K[nd + d]) * Co_[d / m]);
+      auto exchange = [&](double fraction) {
+        for (int d = 0; d < nd; ++d) {
+          GA[d] -= 0.5 * fraction * ((K[d] + K[nd + d]) * Co_[d / m]);
+          if (Bx) GB[d] -= 0.5 * fraction * ((K[d] - K[nd + d]) * Co_[d / m]);
+        }
+      };
+      if (eri_lr_) {  // erf(omega r)/r
+        eri_lr_->jk_mixed(D, nd, J, K);
+        exchange(lr_);
+      }
+      if (exx_ != 0) {
+        eri_->jk_mixed(D, nd, J, K);
+        exchange(exx_);
+      } else if (!triplet) {
+        eri_->jk(S, J, K, false);
       }
     } else if (!triplet) {
       eri_->jk(S, J, K, false);
@@ -161,6 +176,8 @@ class SingleExcitations {
   double exx_ = 0;
   std::shared_ptr<const DfStore> df_;
   std::unique_ptr<EriStore> eri_;
+  std::shared_ptr<const EriStore> eri_lr_;  // of a range-separated functional
+  double lr_ = 0;
   std::unique_ptr<XcIntegrator> xc_;
 };
 
@@ -356,8 +373,8 @@ double spin_squared(const Mat& Xa, const Mat& Xb, const Mat& S) {
 std::string excited_states_refusal(const ScfOptions& opt) {
   if (opt.reference == Reference::RestrictedOpen)
     return "an open shell needs the unrestricted method here; write u in front of it, as in method u" + opt.method;
-  if (!xc_analytic_hessian_supported(functional_by_name(opt.method)))
-    return "method " + opt.method + " has no response kernel here; use hf, svwn, pbe, b3lyp or pbe0";
+  if (!xc_kernel_supported(functional_by_name(opt.method)))
+    return "method " + opt.method + " has no response kernel here; use hf, b3lyp or cam-b3lyp";
   if (opt.ivo) return "improved virtual orbitals (ivo) replace the orbitals they start from; turn ivo off";
   if (opt.solvent_eps > 0) return "the solvent's response to an excitation is not implemented; remove the solvent";
   return "";

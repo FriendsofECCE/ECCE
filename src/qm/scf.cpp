@@ -182,6 +182,8 @@ double add_long_range_exchange(const FunctionalSpec& fs, const EriStore& eri, bo
   return -0.5 * fs.lr * ((Da.array() * Ka.array()).sum() + (Db.array() * Kb.array()).sum());
 }
 
+}  // namespace
+
 std::shared_ptr<const EriStore> long_range_store(Basis& basis, const FunctionalSpec& fs) {
   constexpr double kMaxBytes = 12e9;  // of both stores
   const double need = 2 * EriStore::bytes_needed(basis.nbf());
@@ -190,6 +192,8 @@ std::shared_ptr<const EriStore> long_range_store(Basis& basis, const FunctionalS
                 std::to_string(basis.nbf()) + " basis functions; molecule too large for the in-core engine");
   return std::make_shared<const EriStore>(basis, kMaxBytes, fs.omega);
 }
+
+namespace {
 
 // What every SCF of one geometry shares: a second start needs none of it again.
 struct Shared {

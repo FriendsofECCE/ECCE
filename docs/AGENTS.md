@@ -1456,7 +1456,7 @@ run had to use finite differences.
 
 ECCE-QM excited states (#454): add `excited_states N` (and `excited_spin
 singlet|triplet|both`) to a `.qm` input and run `ecce-qm FILE`: CIS with `hf`,
-TDA with LDA, GGA and global hybrids, no solvent. An open shell needs `u` in front
+TDA with every DFT method, no solvent. An open shell needs `u` in front
 of the method (`ub3lyp`): one list of states, `excited_spin` ignored, orbitals
 as `3b`, <S^2> as last column.
 `excited_method full` (default `tda`) gives TD-HF or TD-DFT with the
@@ -1467,9 +1467,12 @@ blocks `excited_states` and `excited_transitions`, or the tensors
 (`help/src/ecce-qm-files.md`). In a calculation the settings are
 `ES.Theory.TDDFT.Use` (0/1), `ES.Theory.TDDFT.NStates` (per spin, 10) and
 `ES.Theory.TDDFT.Spin` (`Singlets`, `Triplets`, `Singlets and triplets`), the keys
-ORCA and Gaussian-16 use. The results are the properties EXCIENERGY (eV), EXCIOSC,
+ORCA and Gaussian-16 use, and `ES.Theory.ECCEQM.ExcitedMethod`
+(`Tamm-Dancoff (TDA, CIS)`, `Full (TD-DFT, TD-HF)`). An open shell also needs
+`ES.Theory.ECCEQM.Unrestricted` 1; its states carry `S2=...` (TDA) or
+`unrestricted` (full) as EXCISYM. The results are the properties EXCIENERGY (eV), EXCIOSC,
 EXCISYM and EXCITRANS, shown in the UV/Vis Spectrum panel. The deck leaves the states
-out for an open shell, a broken-symmetry singlet, a solvent, IVO orbitals and IRC,
+out for a restricted open shell, a solvent, IVO orbitals and IRC,
 and for the fragments of a counterpoise run.
 
 ECCE-QM second SCF start (#1476): from atomic densities, a run that ends with a
@@ -1492,12 +1495,12 @@ or 30 s (def2-TZVP) on one thread. `ECCE_QM_ATOM_STATES=off` gives the ordinary 
 **ECCE-QM range-separated hybrids**: `method cam-b3lyp`, `wb97x` or `lc-wpbe` in
 a `.qm` deck (prefix `u` or `ro` as for the others). Energy, gradient, optimisation
 and scans; frequencies and Raman by finite differences (slow). Memory is twice
-that of B3LYP. `density_fitting true`, `excited_states` and `dispersion d3bj` stop
+that of B3LYP. `density_fitting true` and `dispersion d3bj` stop
 the run with a message. `lc-wpbe` is libxc's `HYB_GGA_XC_LC_WPBE_WHS`; other
 programs may mean the older form, a few mEh away. Theory Details offers the three
 (`ES.Theory.DFT.XCFunctionals` = `CAM-B3LYP`, `wB97X`, `LC-wPBE`) and greys density
-fitting, D3(BJ) and excited states for them; `ai.ecceqm` drops a stale tick, the input
-checker (`verifyinput`) warns on the three, and `ECCE-QM.expt` reads the name back.
+fitting and D3(BJ) for them; `ai.ecceqm` drops a stale tick, the input
+checker (`verifyinput`) warns on the two, and `ECCE-QM.expt` reads the name back.
 ORCA's list also has `wB97X` and `LC-BLYP`.
 
 ECCE-QM's SCF step by step (#1199, teaching): setting `ES.Theory.ECCEQM.Trace` (0/1,

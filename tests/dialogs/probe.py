@@ -121,7 +121,7 @@ def activate(key, values, files):
         if (key.endswith('.Solvent') and 'ES.Theory.SCF.SolvationModel' in values
                 and 'ES.Theory.SCF.UseSolvation' not in values):
             changes['ES.Theory.SCF.SolvationModel'] = 'COSMO'
-    if key == 'ES.Theory.TDDFT.Spin':
+    if key in ('ES.Theory.TDDFT.Spin', 'ES.Theory.ECCEQM.ExcitedMethod'):
         changes['ES.Theory.TDDFT.Use'] = '1'
     if key == 'ES.Theory.NBOVersion':
         changes['ES.Theory.UseNBO'] = '1'

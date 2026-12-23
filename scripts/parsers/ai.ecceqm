@@ -127,8 +127,12 @@ class EcceQM(Generator):
         if self.ExcitedStates():
             states = v('ES.Theory.TDDFT.NStates')
             lines.append(b'excited_states ' + (b'%d' % int(numeric(states)) if states and numeric(states) >= 1 else b'10'))
+            # The engine ignores excited_spin for unrestricted orbitals.
             lines.append(b'excited_spin ' + {b'Triplets': b'triplet', b'Singlets and triplets': b'both'}.get(
                 v('ES.Theory.TDDFT.Spin'), b'singlet'))
+            # Off is the engine default: old calculations keep their input.
+            if v('ES.Theory.ECCEQM.ExcitedMethod').startswith(b'Full'):
+                lines.append(b'excited_method full')
         # Implicit solvent (CPCM); none is the engine default and is not written.
         solvent = v('ES.Theory.ECCEQM.Solvent')
         if solvent == b'Custom':
@@ -141,8 +145,8 @@ class EcceQM(Generator):
         self.line = b'\n'.join(lines) + b'\n'
         return self.line
 
-    # These functionals need long-range exchange: no D3(BJ), no density fitting,
-    # no excited states in the engine, so a tick left from another functional is dropped.
+    # These functionals need long-range exchange: no D3(BJ), no density fitting
+    # in the engine, so a tick left from another functional is dropped.
     def RangeSeparated(self):
         return (self.value('Category') == b'DFT' and
                 self.value('ES.Theory.DFT.XCFunctionals') in (b'CAM-B3LYP', b'wB97X', b'LC-wPBE'))
@@ -150,7 +154,8 @@ class EcceQM(Generator):
     # A stored tick outlives a change to a setting ecce-qm refuses them with.
     def ExcitedStates(self):
         v = self.value
-        return (not self.RangeSeparated() and v('ES.Theory.TDDFT.Use') == b'1' and self.Multiplicity() == b'1' and not self.BrokenSymmetry() and
+        return (v('ES.Theory.TDDFT.Use') == b'1' and
+                (self.Multiplicity() == b'1' or v('ES.Theory.ECCEQM.Unrestricted') == b'1') and
                 v('RunType') != b'IRC' and v('ES.Theory.ECCEQM.Virtuals') != b'Improved (IVO)' and
                 v('ES.Theory.ECCEQM.Solvent') in (b'', b'None'))
 
@@ -159,8 +164,8 @@ class EcceQM(Generator):
         return self.value('ES.Theory.ECCEQM.BrokenSymmetry') == b'1' and self.Multiplicity() == b'1'
 
     # Prefix u for unrestricted orbitals. Without it the engine uses restricted
-    # singlets and restricted open-shell (ROHF/ROKS) otherwise.  Excited states
-    # need them restricted: "Unrestricted" may be left over from an open shell.
+    # singlets and restricted open-shell (ROHF/ROKS) otherwise.  "Unrestricted"
+    # left over from an open shell would mix the singlet and triplet states of a closed one.
     def Method(self, category=b'', theory=b''):
         if category == b'DFT':
             functional = self.value('ES.Theory.DFT.XCFunctionals') or b'B3LYP'
@@ -172,7 +177,7 @@ class EcceQM(Generator):
             method = b'hf'
         else:
             self.error(b"unsupported theory '" + category + b'/' + theory + b"'.\n  Supported: HF, DFT")
-        unrestricted = self.value('ES.Theory.ECCEQM.Unrestricted') == b'1' and not self.ExcitedStates()
+        unrestricted = self.value('ES.Theory.ECCEQM.Unrestricted') == b'1' and not (self.ExcitedStates() and self.Multiplicity() == b'1')
         return (b'u' if unrestricted or self.BrokenSymmetry() else b'') + method
 
     # The supported run types and the engine keyword each maps to.
