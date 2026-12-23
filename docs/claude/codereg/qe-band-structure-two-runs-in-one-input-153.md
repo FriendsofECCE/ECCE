@@ -23,3 +23,6 @@ line as `ECCE band structure:` in front of it, which is where the `BANDPATH`/`BA
 - Tests: `tests/parsers/ai_qe_test.py` (input), `tests/parsers/qe_bands_test.py`, `tests/launch/qe_bands_gensub_test.py`,
   `tests/parsers/qe_dos_test.py` (also against dos.x 6.7).
 - `dos.x` with tetrahedra cuts the cells along another diagonal than ECCE (the shortest), so the curves differ on a coarse grid.
+- Spin: spin up keeps the plain `BANDS`/`BANDFILL`, spin down is `BANDSBETA`/`BANDFILLBETA`; `DOS` is the sum, `DOSALPHA`/`DOSBETA`
+  the parts. pw.x prints no moment for fixed occupations, so `ai.qe` appends ` moment N` to the `! ecce-` line (`qe.bands` reads it,
+  and `path()` must cut it off before reading the corners). Test: `tests/parsers/qe_spin_test.py` (bcc Fe from pw.x 6.7, against dos.x).

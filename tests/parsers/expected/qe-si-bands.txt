@@ -148,7 +148,7 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       values: -5.76880 6.07070 6.07070 6.07070 -4.98270 2.16840 5.31820 5.31820 -3.48470 -0.82200 4.88260 4.88260 -4.70470 2.54310 4.20680 4.20680 -3.09980 -0.27040 2.58690 3.89470 -3.76120 0.61600 2.37840 4.75730 -1.69360 -1.69360 3.25730 3.25730 -1.53760 -1.53760 2.28520 2.28520
       units: eV
 
-[BANDPATH][BANDS][BANDFILL][BANDGAP]  Script=qe.bands  Freq=last  Skip=0  Lines=-
+[BANDPATH][BANDS][BANDSBETA][BANDFILL][BANDFILLBETA][BANDGAP]  Script=qe.bands  Freq=last  Skip=0  Lines=-
   Begin=^ECCE band structure:
   End=^\s+Writing output data file
   begins=1 delivered=1 buffered_away=0

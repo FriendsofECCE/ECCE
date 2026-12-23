@@ -124,6 +124,20 @@ void BandPanel::load()
       p_dosD.push_back(dos->value(i, 1));
       p_dosN.push_back(dos->value(i, 2));
     }
+  //  Spin down and the spin parts of the DOS, same shape as BANDS and DOS.
+  p_dosUp.clear(); p_dosDw.clear(); p_dwBands.clear();
+  p_dwFilled = (int)number("BANDFILLBETA", 0);
+  PropTable *up = calc ? dynamic_cast<PropTable*>(calc->getProperty("DOSALPHA")) : 0;
+  PropTable *dw = calc ? dynamic_cast<PropTable*>(calc->getProperty("DOSBETA")) : 0;
+  if (up && dw && up->rows() == dos->rows() && dw->rows() == dos->rows() && up->columns() >= 2 && dw->columns() >= 2)
+    for (int i = 0; i < dos->rows(); i++) {
+      p_dosUp.push_back(up->value(i, 1));
+      p_dosDw.push_back(dw->value(i, 1));
+    }
+  PropTable *bdw = calc ? dynamic_cast<PropTable*>(calc->getProperty("BANDSBETA")) : 0;
+  if (bdw && bands && bdw->rows() == bands->rows() && bdw->columns() == bands->columns())
+    for (int i = 0; i < bdw->rows(); i++)
+      for (int b = 0; b < bdw->columns(); b++) p_dwBands.push_back(bdw->value(i, b));
   p_band.reset();
   p_dosGap = -1;
   p_zero = 0;
@@ -217,6 +231,18 @@ void BandPanel::draw(double lo, double hi)
         const int c = p_canvas->addCurve(x, y, wxString(), b, XYPlotCanvas::LINE);
         p_canvas->setCurveColour(c, filled && b >= filled ? empty : full);
       }
+    //  Spin down: the same bands, dashed, with the zero of spin up.
+    if (!p_dwBands.empty()) {
+      const int nb = p_band->bands();
+      for (int b = 0; b < nb; b++)
+        for (const BandPlot::Segment& s : p_band->segments()) {
+          std::vector<double> x, y;
+          for (int i = s.from; i <= s.to; i++) { x.push_back(p_band->x(i)); y.push_back(p_dwBands[(size_t)i * nb + b] - p_zero); }
+          const int c = p_canvas->addCurve(x, y, wxString(), nb + b, XYPlotCanvas::LINE);
+          p_canvas->setCurveColour(c, p_dwFilled && b >= p_dwFilled ? empty : full);
+          p_canvas->setCurveStyle(c, true, 1);
+        }
+    }
     for (const BandPlot::Corner& c : p_band->corners())
       p_canvas->addVLine(c.x, U8(c.label));
     p_canvas->setYAxisLabel(U8(shortAxis(p_axis)));
@@ -245,6 +271,24 @@ void BandPanel::drawDos(double lo, double hi)
     y.push_back(e);
   }
   if (x.size() < 2) return;
+  if (!p_dosDw.empty()) {
+    //  Two curves, spin up solid and spin down dashed; the key names them.
+    std::vector<double> xu, xd, yy;
+    for (size_t i = 0; i < p_dosE.size(); i++) {
+      const double e = p_dosE[i] - p_zero;
+      if (hi > lo && (e < lo - 1e-9 || e > hi + 1e-9)) continue;
+      xu.push_back(p_dosUp[i]); xd.push_back(p_dosDw[i]); yy.push_back(e);
+    }
+    if (yy.size() < 2) return;
+    const int u = p_dosCanvas->addCurve(xu, yy, "spin up", 0, XYPlotCanvas::LINE);
+    p_dosCanvas->setCurveColour(u, wxColour(30, 90, 190));
+    const int d = p_dosCanvas->addCurve(xd, yy, "spin down", 1, XYPlotCanvas::LINE);
+    p_dosCanvas->setCurveColour(d, wxColour(190, 60, 30));
+    p_dosCanvas->setCurveStyle(d, true, 1);
+    p_dosCanvas->setShowKey(true);
+    p_dosCanvas->addVLine(0.0, "DOS");
+    return;
+  }
   const int c = p_dosCanvas->addCurve(x, y, wxString(), 0, XYPlotCanvas::LINE);
   p_dosCanvas->setCurveColour(c, wxColour(30, 90, 190));
   p_dosCanvas->addVLine(0.0, "DOS");
@@ -255,11 +299,14 @@ wxString BandPanel::text() const
   if (!p_band && !p_dosE.empty()) {
     wxString s = wxString::Format("Density of states, %d energies; states per eV and cell.", (int)p_dosE.size());
     if (p_dosGap > 0) s += wxString::Format(" Gap %.2f eV on this grid; zero at the top of the valence band.", p_dosGap);
+    if (!p_dosDw.empty()) s += " Spin up solid, spin down dashed.";
     return s;
   }
   if (!p_band) return "No band structure in this calculation.";
   if (!p_band->problem().empty()) return U8(p_band->problem());
-  return U8(p_band->words());
+  wxString words = U8(p_band->words());
+  if (!p_dwBands.empty()) words += " Spin up solid, spin down dashed.";
+  return words;
 }
 
 void BandPanel::setWindow(double lo, double hi)
@@ -314,10 +361,16 @@ bool BandPanel::exportCsv(const wxString& path)
   if (!out) return false;
   char line[160];
   out << "# Density of states; zero of energy " << p_zero << " eV as stored\n"
-      << "Energy (eV),Energy - zero (eV),States per eV and cell,States below\n";
+      << "Energy (eV),Energy - zero (eV),States per eV and cell,States below"
+      << (p_dosDw.empty() ? "" : ",Spin up per eV,Spin down per eV") << "\n";
   for (size_t i = 0; i < p_dosE.size(); i++) {
-    snprintf(line, sizeof line, "%.5f,%.5f,%.6f,%.6f\n", p_dosE[i], p_dosE[i] - p_zero, p_dosD[i], p_dosN[i]);
+    snprintf(line, sizeof line, "%.5f,%.5f,%.6f,%.6f", p_dosE[i], p_dosE[i] - p_zero, p_dosD[i], p_dosN[i]);
     out << line;
+    if (!p_dosDw.empty()) {
+      snprintf(line, sizeof line, ",%.6f,%.6f", p_dosUp[i], p_dosDw[i]);
+      out << line;
+    }
+    out << "\n";
   }
   return ok && (bool)out;
 }

@@ -2612,9 +2612,14 @@ and a zero cutoff; its help page is `ecce-pw.md`.
 reciprocal lattice vectors) and `ES.Runtype.PW.BandSteps` (points per line, default 20). One job runs pw.x twice
 (SCF, then `calculation = 'bands'`); `ai.qe` writes both inputs into one file, split at the line
 `! ecce-bands`. The machine's `QuantumESPRESSOCommand` needs `$inFile` and `$outFile`. `ai.qe` refuses
-spin polarisation, a malformed path, fewer than 1 point per line and a UPF without `z_valence`; an SCF that does
+a malformed path, fewer than 1 point per line and a UPF without `z_valence`; an SCF that does
 not converge fails the job (241). Results are the keys of the ECCE-PW band structure above (`BANDS`,
 `BANDPATH`, `BANDFILL`, `BANDGAP`, `KEIGEN`, `KPOINTS`, `EFERMI`); `CPUSEC`/`ETIME` are the sum of both runs.
+With spin (multiplicity above 1 or Unrestricted) `BANDS`/`BANDFILL` stay spin up and spin down is added as `BANDSBETA`
+and `BANDFILLBETA`; `DOS` stays the sum and `DOSALPHA`/`DOSBETA` (same columns) hold the spins. With fixed occupations
+`ai.qe` writes ` moment N` on the `! ecce-` line, as pw.x does not print it, so that the filled bands per spin are known.
+The panel draws spin down dashed and the DOS as two curves with a key; `EFERMI` is the one pw.x prints (spin up of two).
+The names follow the `*BETA` keys of the open-shell codes, so ECCE-PW can use them later.
 The gap is that of PBE (silicon 0.60 eV against 1.1 measured). Help: `qe-choosing-settings`, `band-structure`.
 
 **ECCE-MD (#1181) is not offered yet**: the program is installed

@@ -1900,7 +1900,7 @@ CASES = [
         fixture='qe/si_bands.pwout',
         parse_args=('.', 'Energy', 'PW', 'PW', '0'),
         expect={
-            'BANDPATH][BANDS][BANDFILL][BANDGAP': dict(blocks=1, keys={
+            'BANDPATH][BANDS][BANDSBETA][BANDFILL][BANDFILLBETA][BANDGAP': dict(blocks=1, keys={
                 'BANDS': {'size': '51 8', 'units': 'eV'},
                 'BANDPATH': {'size': '51 4', 'units': 'NA'},
                 'BANDFILL': {'values': '4'},
