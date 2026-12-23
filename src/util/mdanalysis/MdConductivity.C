@@ -90,18 +90,33 @@ bool ionConductivity(const MdSource& traj, const MdGroups& groups, const Conduct
    out = ConductivityResult();
    if (groups.ref.empty() || groups.sel.empty()) { error = "needs the cations as ref and the anions as sel"; return false; }
    if (opt.temperature <= 0) { error = "needs the temperature"; return false; }
-   std::vector<int> atom, kind;
+   //  An ion is one or several atoms; its path is their centre of mass.
+   std::vector<ConductivityOptions::Ion> ions = opt.ions;
+   if (ions.empty()) {
+      for (int i : groups.ref) ions.push_back({0, opt.chargeRef, {i}, {1.0}});
+      for (int i : groups.sel) ions.push_back({1, opt.chargeSel, {i}, {1.0}});
+   }
+   std::vector<int> atom, owner, kind;
    std::vector<double> q;
-   for (int i : groups.ref) { atom.push_back(i); kind.push_back(0); q.push_back(opt.chargeRef); }
-   for (int i : groups.sel) { atom.push_back(i); kind.push_back(1); q.push_back(opt.chargeSel); }
-   const int nion = (int)atom.size();
-   out.ions[0] = (int)groups.ref.size();
-   out.ions[1] = (int)groups.sel.size();
+   out.ions[0] = out.ions[1] = 0;
+   for (size_t k = 0; k < ions.size(); k++) {
+      const ConductivityOptions::Ion& io = ions[k];
+      if (io.atoms.empty() || io.mass.size() != io.atoms.size()) { error = "an ion without atoms or masses"; return false; }
+      kind.push_back(io.kind);
+      q.push_back(io.charge);
+      out.ions[io.kind]++;
+      for (int i : io.atoms) {
+         if (i < 0 || i >= groups.natoms) { error = "an ion has an atom outside the system"; return false; }
+         atom.push_back(i);
+         owner.push_back((int)k);
+      }
+   }
+   const int nion = (int)ions.size(), natom = (int)atom.size();
 
    MdTrajectoryReader rd;
    MdFrame fr;
    std::vector<std::vector<float>> pos;
-   std::vector<double> times, prev(3 * nion, 0.0), cur(3 * nion, 0.0);
+   std::vector<double> times, prev(3 * natom, 0.0), cur(3 * natom, 0.0);
    std::vector<int> prevImage;
    double steps = 0, far = 0, vol = 0, edge = 0;
    if (!rd.open(traj, error)) return false;
@@ -116,8 +131,9 @@ bool ionConductivity(const MdSource& traj, const MdGroups& groups, const Conduct
          error = "a conductivity needs the volume of a periodic box, which " + traj.path + " does not have";
          return false;
       }
-      std::vector<float> un(3 * nion);
-      for (int i = 0; i < nion; i++) {
+      std::vector<double> com(3 * nion, 0.0), mass(nion, 0.0);
+      std::vector<int> firstOf(nion, -1);
+      for (int i = 0; i < natom; i++) {
          const float *r = &fr.x[3 * atom[i]];
          double d[3] = {0, 0, 0};
          if (!pos.empty()) {
@@ -138,10 +154,28 @@ bool ionConductivity(const MdSource& traj, const MdGroups& groups, const Conduct
          for (int k = 0; k < 3; k++) {
             prev[3 * i + k] = r[k];
             cur[3 * i + k] += d[k];
-            un[3 * i + k] = (float)(pos.empty() ? r[k] : cur[3 * i + k]);
          }
-         if (pos.empty()) for (int k = 0; k < 3; k++) cur[3 * i + k] = r[k];
+         if (pos.empty()) {
+            //  Start with the atoms of one ion together, whatever the box did to them.
+            double w[3] = {0, 0, 0};
+            if (firstOf[owner[i]] >= 0) {
+               for (int k = 0; k < 3; k++) w[k] = r[k] - cur[3 * firstOf[owner[i]] + k];
+               mdMinimumImage(w, fr.box);
+               for (int k = 0; k < 3; k++) cur[3 * i + k] = cur[3 * firstOf[owner[i]] + k] + w[k];
+            } else {
+               firstOf[owner[i]] = i;
+               for (int k = 0; k < 3; k++) cur[3 * i + k] = r[k];
+            }
+         }
       }
+      for (int i = 0, a = 0; i < nion; i++)
+         for (size_t j = 0; j < ions[i].atoms.size(); j++, a++) {
+            const double m = ions[i].mass[j];
+            mass[i] += m;
+            for (int k = 0; k < 3; k++) com[3 * i + k] += m * cur[3 * a + k];
+         }
+      std::vector<float> un(3 * nion);
+      for (int i = 0; i < 3 * nion; i++) un[i] = (float)(com[i] / mass[i / 3]);
       prevImage = fr.image;
       vol += (double)fr.box[0][0] * fr.box[1][1] * fr.box[2][2];
       edge = std::min({(double)fr.box[0][0], (double)fr.box[1][1], (double)fr.box[2][2]});

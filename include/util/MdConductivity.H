@@ -9,7 +9,8 @@
 
 /**
  * Ionic conductivity of a run, in S/m, two ways from the paths of the ions
- * (single atoms; ref = the cations, sel = the anions of the groups file):
+ * (ref = the cations, sel = the anions of the groups file, single atoms unless
+ * ions are given):
  *  - Nernst-Einstein, from the diffusion coefficient of each kind of ion; it
  *    leaves out that ions move together;
  *  - collective (Einstein-Helfand), from the displacement of the total charge,
@@ -21,7 +22,11 @@
 struct ConductivityOptions
 {
    double temperature = 0;     ///< K
-   double chargeRef = 1, chargeSel = -1;  ///< in e
+   double chargeRef = 1, chargeSel = -1;  ///< in e, for single-atom ions
+   /** Ions of one or more atoms, their path the centre of mass of the atoms; kind 0 cation,
+       1 anion, charge in e.  Empty: each atom of ref and sel is an ion. */
+   struct Ion { int kind; double charge; std::vector<int> atoms; std::vector<double> mass; };
+   std::vector<Ion> ions;
    double from = 0, to = 1e30; ///< ps
 };
 

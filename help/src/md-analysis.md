@@ -196,8 +196,16 @@ cut-off are the same.
 ## Ionic conductivity
 
 Choose **Ionic conductivity**, the cations as Cations (for example `atom:NA`)
-and the anions as Anions (`atom:CL`): one atom per ion, charges +1 and -1, and
-the **Temperature** of the run in K. The plot is the mean-square displacement
+and the anions as Anions (`atom:CL`), and the **Temperature** of the run in K.
+An ion of several atoms (nitrate, ammonium) is all its chosen atoms of one
+molecule, followed by their centre of mass. The charge of an ion is taken from
+the run: the sum over its atoms in the topology, and the text area says which
+charges were used (for example "NA +1, CL -1, from the topology"). A force
+field with scaled charges (0.75 to 0.85) gives the formal, rounded charge,
+and the text says so. If the run does not give charges (ECCE-MD, LAMMPS), the
+text says they were assumed, +1 and -1; type the right ones in **Charge of
+cations** and **anions** (a typed charge always wins), for example +2 and -1
+for calcium chloride. The plot is the mean-square displacement
 of the cations, of the anions and of the total charge; the text area gives two
 conductivities in S/m, each with an error from five blocks of the run, the
 transference numbers, the diffusion coefficients and the fit range (a straight

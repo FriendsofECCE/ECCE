@@ -137,6 +137,8 @@ class GmxAnalysisPanel : public VizPropertyPanel
       wxButton *p_add;
       wxTextCtrl *p_tstar;
       wxStaticText *p_tstarLabel;
+      wxTextCtrl *p_qRef, *p_qSel;
+      wxStaticText *p_qLabel, *p_qLabel2;
       bool p_haveResult;
       long p_started;
       wxString p_autoBegin;    // the production start put into "From" by a result
