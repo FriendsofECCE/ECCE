@@ -33,7 +33,7 @@ PARTS = {
     'verify': 'data/client/config/verify',
 }
 # Parts whose files lie in packs/<name>/<part>/, not in the built-in tree.
-OWN_PARTS = ('help', 'properties')
+OWN_PARTS = ('help', 'properties', 'examples')
 # What an old calculation needs from the .edml when the pack is absent: the
 # stored files' types, the AO order of its orbitals, its basis rules.
 STUB_KEEP = ('DataFiles', 'MOOrdering', 'GaussianBasisSetRules')
@@ -176,6 +176,7 @@ def collect(spec):
         files['config/%s.xml' % spec['pack']] = fragment(spec)
     files.update(help_pages(spec))
     files.update(properties(spec))
+    files.update(example_sets(spec))
     return files, modes
 
 
@@ -198,6 +199,84 @@ def properties(spec):
                 raise RuntimeError('%s: panel %s needs a name of its own, a class and known properties %s' % (
                     spec['pack'], name, unknown))
     return out
+
+
+MACHINE_PATH = re.compile(rb'/home/|/Users/|/tmp/ecce_')
+
+
+def example_sets(spec):
+    """{examples/<set>/...: bytes} of the folders `examples` names, checked:
+    ECCE only leaves out what it cannot open. The form is that of
+    data/client/examples (code-pack-manifest-format-475.md)."""
+    out = {}
+    names = spec['parts'].get('examples', [])
+    taken = {}
+    for text in sorted((REPO / 'data/client/examples').glob('*/set.txt')):
+        taken[text.parent.name] = _project(text)
+    for name in names:
+        folder = spec['folder'] / 'examples' / name
+        where = '%s: examples/%s' % (spec['pack'], name)
+        lines = (folder / 'set.txt').read_text(encoding='utf-8').splitlines() if (folder / 'set.txt').is_file() else []
+        if '/' in name or len(lines) < 2 or not lines[0].strip() or not lines[1].strip():
+            raise RuntimeError('%s needs a set.txt: title, description, then <folder>|<topic> lines' % where)
+        if name in taken or _project(folder / 'set.txt') in taken.values():
+            raise RuntimeError('%s: ECCE or this pack has a set of that folder or title already' % where)
+        taken[name] = _project(folder / 'set.txt')
+        topics = [l.split('|', 1)[0] for l in lines[2:] if '|' in l and not l.startswith('#')]
+        examples = [d for d in _folders(folder) if d.name not in topics]
+        for topic in topics:
+            examples += _folders(folder / topic)
+        if not examples:
+            raise RuntimeError('%s holds no example' % where)
+        for example in examples:
+            _check_example(example, where)
+        for path in sorted(folder.rglob('*')):
+            if path.is_symlink():
+                raise RuntimeError('%s: %s is a link' % (where, path.name))
+            if path.is_file() and '__pycache__' not in path.parts:
+                out['examples/' + path.relative_to(folder.parent).as_posix()] = path.read_bytes()
+    return out
+
+
+def _project(set_txt):
+    """The name of the project ECCE makes of a set (treeName in CalcMgr.C)."""
+    return set_txt.read_text(encoding='utf-8').splitlines()[0].replace(' ', '_')
+
+
+def _folders(folder):
+    if not folder.is_dir():
+        raise RuntimeError('%s is not a folder' % folder)
+    return sorted(p for p in folder.iterdir() if p.is_dir())
+
+
+def _check_example(folder, where):
+    """An example is the output and stored/: the calculation ECCE made of it."""
+    if folder.name.startswith('gromacs-'):
+        return                            # a run folder, which ECCE imports as it is
+    stored = folder / 'stored'
+    calcs = _folders(stored) if stored.is_dir() else []
+    if len(calcs) != 1 or not (stored / 'stamp').is_file() or not (calcs[0] / '.ecce-meta').is_file():
+        raise RuntimeError('%s: %s has no stored calculation (stored/stamp and one stored/<name>/.ecce-meta)'
+                           % (where, folder.name))
+    stamp = (stored / 'stamp').read_text().splitlines()[:1]
+    # The size, last in the stamp, saves hashing every file.
+    size = stamp[0].split()[-1] if stamp and stamp[0].split() else ''
+    if not any(str(p.stat().st_size) == size and _stamp(p.read_bytes()) == stamp[0]
+               for p in folder.iterdir() if p.is_file()):
+        raise RuntimeError('%s: %s: no file beside stored/ is the output of its stamp' % (where, folder.name))
+    for path in sorted(stored.rglob('*')):
+        # A copy of a file beside stored/ is the program's own text.
+        if path.is_file() and not (folder / path.name).exists() and MACHINE_PATH.search(path.read_bytes()):
+            raise RuntimeError('%s: %s holds a path of the machine it was made on'
+                               % (where, path.relative_to(folder.parent)))
+
+
+def _stamp(data):
+    """StoredCalcCopy::stampOf: 64-bit FNV-1a with ECCE's own start value, and the size."""
+    value = 1469598103934665603
+    for byte in data:
+        value = ((value ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return '1 %x %d' % (value, len(data))
 
 
 def _property_keys(path):

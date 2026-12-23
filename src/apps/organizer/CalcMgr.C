@@ -8577,7 +8577,8 @@ void CalcMgr::OnImportGromacsClick( wxCommandEvent& event )
 
 /**
  * The shipped example calculations are program outputs (data/client/examples/
- * <set>/[<topic>/]<example>), imported as any output is.  Each set goes into
+ * <set>/[<topic>/]<example>; a code pack has examples/<set>/ in the same
+ * form, #475), imported as any output is.  Each set goes into
  * its own project below the project "Examples", its topics into projects
  * below that: Examples/<Set>/<Topic>/<calculation>.  Asking again selects
  * the set, so a user's own copy is never overwritten.  The set project's
@@ -8616,6 +8617,8 @@ struct ExampleTopic {
 };
 struct ExampleSet {
   string id, title, line, project;
+  string dir;    // the set's folder, with a trailing '/'
+  string pack;   // the code pack that brought it; "" for ECCE's own
   vector<ExampleTopic> topics;
   size_t size() const {
     size_t n = 0;
@@ -8630,11 +8633,6 @@ string treeName(string s)
 {
   std::replace(s.begin(), s.end(), ' ', '_');
   return s;
-}
-
-string examplesDir()
-{
-  return string(Ecce::ecceHome()) + "/data/client/examples/";
 }
 
 void collectExamples(const string &setDir, const string &topicDir,
@@ -8672,6 +8670,21 @@ void collectExamples(const string &setDir, const string &topicDir,
         }
         std::sort(files.begin(), files.end());
         if (!files.empty()) { found = files[0]; break; }
+      }
+      // Any other code's output is the file its stored calculation was made
+      // from, so a pack's example needs no extension listed here.
+      const string stored = setDir + dirRel + "/stored";
+      if (found.empty() && !StoredCalcCopy::calcName(stored).empty()) {
+        for (const auto &f : fs::directory_iterator(setDir + dirRel, ec))
+          if (f.is_regular_file() &&
+              StoredCalcCopy::isCurrent(stored, f.path().string()))
+            found = f.path().filename().string();
+        if (!found.empty()) {
+          o.rel = dirRel + "/" + found;
+          o.calc = StoredCalcCopy::calcName(stored);
+          topic.outputs.push_back(o);
+          continue;
+        }
       }
       if (found.empty()) continue;
       o.rel = dirRel + "/" + found;
@@ -8742,8 +8755,9 @@ string unpackedExample(const string &setDir, const string &rel)
     return path;
   namespace fs = ecce::fs;
   const string folder = path.substr(0, path.rfind('/'));
+  // <set>/[<topic>/]<example>, wherever the set itself lies
   const string out = string(Ecce::realUserPrefPath()) + "/examples/" +
-                     folder.substr(examplesDir().size());
+      folder.substr(setDir.rfind('/', setDir.size() - 2) + 1);
   std::error_code ec;
   fs::create_directories(out, ec);
   for (const auto &f : fs::directory_iterator(folder, ec)) {
@@ -8769,23 +8783,43 @@ const vector<ExampleSet>& exampleSets()
   static bool loaded = false;
   if (loaded) return sets;
   namespace fs = ecce::fs;
-  vector<string> ids;
-  std::error_code ec;
-  for (const auto &e : fs::directory_iterator(examplesDir(), ec))
-    if (e.is_directory() && fs::exists(e.path() / "set.txt"))
-      ids.push_back(e.path().filename().string());
-  // The hand-check data sets (Test) are listed after the teaching sets.
-  std::sort(ids.begin(), ids.end(), [](const string &a, const string &b) {
-    return (a == "test") != (b == "test") ? b == "test" : a < b;
-  });
-  for (const string &id : ids) {
+  // ECCE's own sets first, then the packs' in their search order.
+  vector<string> dirs = Ecce::codePartDirs(Ecce::CodeExamples);
+  std::rotate(dirs.begin(), dirs.end() - 1, dirs.end());
+  vector<std::pair<string, string>> ids;   // examples folder, set
+  for (const string &base : dirs) {
+    vector<string> here;
+    std::error_code ec;
+    for (const auto &e : fs::directory_iterator(base, ec))
+      if (e.is_directory() && fs::exists(e.path() / "set.txt"))
+        here.push_back(e.path().filename().string());
+    // The hand-check data sets (Test) are listed after the teaching sets.
+    std::sort(here.begin(), here.end(), [](const string &a, const string &b) {
+      return (a == "test") != (b == "test") ? b == "test" : a < b;
+    });
+    for (const string &id : here) ids.push_back({base, id});
+  }
+  for (const auto &at : ids) {
     ExampleSet set;
-    set.id = id;
-    const string dir = examplesDir() + id + "/";
+    set.id = at.second;
+    set.dir = at.first + "/" + set.id + "/";
+    if (at.first != dirs.front()) {
+      // <pack>/examples
+      const string pack = at.first.substr(0, at.first.rfind('/'));
+      set.pack = pack.substr(pack.find_last_of("/\\") + 1);
+    }
+    const string dir = set.dir;
     std::ifstream in(dir + "set.txt");
     if (!std::getline(in, set.title) || set.title.empty()) continue;
     std::getline(in, set.line);
     set.project = treeName(set.title);
+    // Two sets of one name would fill the same project: the first is taken.
+    if (std::any_of(sets.begin(), sets.end(), [&](const ExampleSet &s) {
+          return s.id == set.id || s.project == set.project; })) {
+      cerr << "Organizer: example set skipped, the name is taken: " << dir
+           << endl;
+      continue;
+    }
     vector<std::pair<string, string>> topics;   // folder, name
     string l;
     while (std::getline(in, l)) {
@@ -8841,7 +8875,11 @@ static wxDialog *makeExamplesDialog(wxWindow *parent, int *chosen)
   for (size_t i = 0; i < sets.size(); i++) {
     string title, line;
     if (!exampleSetText(sets[i], title, line)) continue;
-    names.push_back(wxString::FromUTF8(title.c_str()));
+    wxString shown = wxString::FromUTF8(title.c_str());
+    if (!sets[i].pack.empty())
+      shown = wxString::Format(_("%s (pack %s)"), shown,
+                               wxString::FromUTF8(sets[i].pack.c_str()));
+    names.push_back(shown);
     lines.push_back(wxString::FromUTF8(line.c_str()));
     index.push_back((int)i);
   }
@@ -8918,7 +8956,8 @@ vector<string> CalcMgr::removeOldExamples()
   std::set<string> shipped;
   for (const ExampleSet &set : exampleSets())
     for (const ExampleTopic &t : set.topics)
-      for (const ExampleOut &o : t.outputs) shipped.insert(o.calc);
+      for (const ExampleOut &o : t.outputs)
+        if (set.pack.empty()) shipped.insert(o.calc);   // no pack was in them
   bool changed = false;
   for (const auto &old : kOldExampleProjects) {
     Resource *res = EDSIFactory::getResource(home.getChild(old.project));
@@ -10080,7 +10119,7 @@ string CalcMgr::openExampleSet(const string& setId, string& message,
     message = "There is no example set " + setId + ".";
     return "";
   }
-  const string dir = examplesDir() + set->id + "/";
+  const string dir = set->dir;
   EDSIServerCentral central;
   EcceURL home = central.getDefaultUserHome();
   Resource *homeRes = EDSIFactory::getResource(home);

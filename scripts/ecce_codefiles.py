@@ -19,6 +19,7 @@ BUILTIN = {
     'verify': 'data/client/config/verify',
     'help': 'doc/help',
     'properties': 'data/client/config',
+    'examples': 'data/client/examples',
 }
 
 
