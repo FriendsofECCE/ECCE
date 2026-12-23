@@ -74,9 +74,12 @@ bool MdTask::getFragment(Fragment& frag)
 {
   bool ret = false; 
 
+  //  A calculation made from files stands in a plain project, without a study
+  //  (session): its own structure needs none, only the search before it does.
+  ret = getTaskFragment(frag);
   Session *session = getSession();
-  if (session != 0) {
-    MdTask *searchTask = this;
+  if (!ret && session != 0) {
+    MdTask *searchTask = dynamic_cast<MdTask*>(getInputProvider(session));
     while ( (!ret) && (searchTask != 0) ) {
       ret = searchTask->getTaskFragment(frag);
       
@@ -104,9 +107,10 @@ bool MdTask::getFragmentSummary(FragmentSummary& fragSum)
 {
   bool ret = false; 
 
+  ret = getTaskFragmentSummary(fragSum);
   Session *session = getSession();
-  if (session != 0) {
-    MdTask *searchTask = this;
+  if (!ret && session != 0) {
+    MdTask *searchTask = dynamic_cast<MdTask*>(getInputProvider(session));
     while ( (!ret) && (searchTask != 0) ) {
       
       ret = searchTask->getTaskFragmentSummary(fragSum);
