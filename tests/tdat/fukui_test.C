@@ -94,7 +94,21 @@ int main(int argc, char **argv)
   check(fabs(p - 1) < 1e-3 && fabs(m - 1) < 1e-3, "the condensed values add up to 1");
   check(topP == 0 && topM == 1, "C takes up the electron, O gives one away");
 
+  const string plusLine = Fukui::atomLine(all[0], Fukui::PLUS),
+               minusLine = Fukui::atomLine(all[0], Fukui::MINUS, 2);
+  check(plusLine.compare(0, 3, "C1 ") == 0, "the line of f+ starts with C1: " + plusLine);
+  check(minusLine.compare(0, 3, "O2 ") == 0 &&
+        minusLine.find(", 2 smaller") != string::npos,
+        "that of f- with O2, two atoms left out: " + minusLine);
+
+  //  The panel finds the ions by their names in the calculation's folder.
+  check(Fukui::addedOf(n) == more && Fukui::removedOf(n) == fewer,
+        "the ions are found beside the calculation");
+  check(!Fukui::addedOf(more), "an ion has no ions of its own");
+
   const auto half = Fukui::condensed(n, more, 0);
+  if (!half.empty())
+    check(Fukui::atomLine(half[0], Fukui::DUAL).empty(), "no dual descriptor from one ion");
   check(half.size() == 1 && half[0].minus.empty() && !half[0].plus.empty(),
         "f+ alone when only one ion is there");
 

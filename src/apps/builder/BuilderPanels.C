@@ -1206,7 +1206,7 @@ void Builder::updatePropertyIndex()
       MoPanel *mo = dynamic_cast<MoPanel*>(p_mgr.GetPane("MOs").window);
       if (mo && !mo->surfaceEntries().empty())
         entries.push_back({"Surfaces", entry_group_of_mos,
-          "Molecular surface, density, spin density, ESP, ELF, LOL and NCI surfaces"});
+          "Molecular surface, density, spin density, ESP, ELF, LOL, NCI, deformation density and Fukui functions"});
     }
   }
   p_index->setEntries(entries);

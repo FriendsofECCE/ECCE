@@ -93,6 +93,13 @@ bool kindOf(const string& name, Kind& kind)
   return false;
 }
 
+const char *nameOf(Kind kind)
+{
+  for (const Name& n : names())
+    if (n.kind == kind) return n.field;
+  return "";
+}
+
 bool needsAdded(Kind kind) { return kind == PLUS || kind == DUAL; }
 bool needsRemoved(Kind kind) { return kind == MINUS || kind == DUAL; }
 
@@ -268,6 +275,28 @@ string summary(const Condensed& c)
     s += (s.empty() ? "Gives one away mostly at " : "; gives one away mostly at ") +
          top(c.minus);
   return s.empty() ? s : s + ", by the " + c.charges + " charges.";
+}
+
+
+string atomLine(const Condensed& c, Kind kind, size_t most)
+{
+  if ((needsAdded(kind) && c.plus.empty()) || (needsRemoved(kind) && c.minus.empty()) ||
+      !(needsAdded(kind) || needsRemoved(kind))) return string();
+  vector< std::pair<double, size_t> > v;
+  for (size_t a = 0; a < c.atoms.size(); a++)
+    v.push_back({kind == PLUS ? c.plus[a] : kind == MINUS ? c.minus[a]
+                                          : c.plus[a] - c.minus[a], a});
+  std::stable_sort(v.begin(), v.end(), [](const std::pair<double, size_t>& l,
+                                          const std::pair<double, size_t>& r)
+                   { return fabs(l.first) > fabs(r.first) + 1e-6; });
+  string s;
+  char buf[40];
+  for (size_t i = 0; i < v.size() && i < most; i++) {
+    snprintf(buf, sizeof buf, " %.2f", fabs(v[i].first) < 5e-3 ? 0.0 : v[i].first);
+    s += (i ? ", " : "") + c.atoms[v[i].second] + buf;
+  }
+  if (v.size() > most) s += ", " + std::to_string(v.size() - most) + " smaller";
+  return s;
 }
 
 }  // namespace Fukui

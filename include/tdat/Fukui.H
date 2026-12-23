@@ -37,6 +37,9 @@ namespace Fukui
   const vector<Name>& names();
   /** False when `field` (or option) is no Fukui function. */
   bool kindOf(const string& name, Kind& kind);
+  const char *nameOf(Kind kind);
+  /** Where a surface is drawn at first, electrons per bohr^3. */
+  const double ISOVALUE = 0.005;
   bool needsAdded(Kind kind);
   bool needsRemoved(Kind kind);
 
@@ -95,6 +98,10 @@ namespace Fukui
   string table(const Condensed& c);
   /** One line: the atom with the largest f+ and the one with the largest f-. */
   string summary(const Condensed& c);
+  /** One line for `kind` (PLUS, MINUS or DUAL), the largest values first:
+   *  "C1 0.41, O2 0.25", at most `most` atoms and then how many are left out.
+   *  Empty when a calculation it needs is absent. */
+  string atomLine(const Condensed& c, Kind kind, size_t most = 12);
 }
 
 #endif
