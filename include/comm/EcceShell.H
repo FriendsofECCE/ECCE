@@ -8,6 +8,9 @@
 
 #include <string>
 #include <vector>
+
+#include "comm/RunMgmt.H"
+
   using std::string;
   using std::vector;
 
@@ -35,6 +38,11 @@ class EcceShell
 
       string topshell(const string& machineName, const string& shell,
             const string& user, const string& password);
+
+      // How to log in to a remote machine and run commands there without
+      // blocking the window (RemoteWait::loginFn, remoteFn). A Cancel is a
+      // message with lastStatus() 1, and no terminal starts.
+      void setWait(const RunMgmt::LoginFn& login, const RunMgmt::RemoteFn& remote);
 
       int lastStatus(void) const;   // 0=success; 1=warning, -1=error
 
@@ -92,6 +100,8 @@ class EcceShell
    private:
 
       int p_status;
+      RunMgmt::LoginFn p_login;
+      RunMgmt::RemoteFn p_remote;
 
 };
 

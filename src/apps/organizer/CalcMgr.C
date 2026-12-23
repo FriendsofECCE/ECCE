@@ -3830,7 +3830,8 @@ void CalcMgr::runTestCommand(const string& line)
       WxResourceTreeItemData *node = findNode(EcceURL(calcName), true, true);
       if (!node) outcome = "no such calculation";
       else {
-        command == "cleanrundir" ? cleanRunDir(node) : shellInRunDir(node);
+        if (command == "cleanrundir") cleanRunDir(node);
+        else shellInRunDir(node);
         outcome = "done";
       }
     } else if (command == "launchselectionrows") {
@@ -14002,10 +14003,14 @@ void CalcMgr::markUnreviewed()
 void CalcMgr::cleanRunDir()
 {
   getSelection();
-  vector<EcceURL>::iterator itor = p_currentSelection.begin();
-  for (; itor != p_currentSelection.end(); itor++) {
-    cleanRunDir(findNode(*itor, false, true));
-    updateUrl(*itor);
+  // A copy, and the window looked for each time: the wait handles events.
+  const vector<EcceURL> urls = p_currentSelection;
+  const wxWeakRef<wxWindow> window(this);
+  for (const EcceURL& url : urls) {
+    WxResourceTreeItemData *node = findNode(url, false, true);
+    if (node && !cleanRunDir(node)) return;
+    if (!window) return;
+    updateUrl(url);
   }
 }
 
@@ -14124,7 +14129,11 @@ string CalcMgr::openTail(const string& calcName, const string& machine,
                "window manager menu to exit.", WxFeedback::INFO);
     EcceShell eshell;
     string cmd = "tail -f " + EcceShell::shellQuote(file);
+    eshell.setWait(ReconnectSelected::loginFn(this), ReconnectSelected::remoteFn(this));
+    const wxWeakRef<wxWindow> window(this);
+    ReconnectSelected::DeferMessages defer;
     string msg = eshell.cmdshell(calcName, machine, shell, user, "", cmd, file);
+    if (!window) return "";
     if (msg != "" && eshell.lastStatus() != -1) {
       setMessage(msg, WxFeedback::WARNING);
       return "";
@@ -14175,9 +14184,12 @@ void CalcMgr::shellInRunDir(WxResourceTreeItemData *itemData)
   pathTail = job.jobpath;
   if (!pathTail.empty()) {
     EcceShell eshell;
+    eshell.setWait(ReconnectSelected::loginFn(this), ReconnectSelected::remoteFn(this));
+    const wxWeakRef<wxWindow> window(this);
+    ReconnectSelected::DeferMessages defer;
     string msg = eshell.dirshell(calcName, refMachine->fullname(),
                                  shell, user, "", pathBase, pathTail);
-    if (msg != "") {
+    if (window && msg != "") {
       setMessage(msg, (eshell.lastStatus()==-1) ?
                  WxFeedback::ERROR : WxFeedback::WARNING);
     }
@@ -14635,18 +14647,26 @@ void CalcMgr::markUnreviewed(WxResourceTreeItemData *itemData)
  *
  * @param itemData  the tree node containing the calculation from which to 
  *                  remove its run directory files
+ * @return false when the user cancelled the wait
  */
-void CalcMgr::cleanRunDir(WxResourceTreeItemData *itemData)
+bool CalcMgr::cleanRunDir(WxResourceTreeItemData *itemData)
 {
   // Get TaskJob
   TaskJob *taskJob = dynamic_cast<TaskJob*>(itemData->getResource());
   NULLPOINTEREXCEPTION(taskJob, "Unable to cast from Resource to TaskJob.");
 
+  const wxWeakRef<wxWindow> window(this);
+  bool cancelled = false;
   string msg;
-  msg = RunMgmt::cleanServerDirs(taskJob);
-  if (msg != "") {
+  {
+    ReconnectSelected::DeferMessages defer;
+    msg = RunMgmt::cleanServerDirs(taskJob, ReconnectSelected::loginFn(this),
+                                   ReconnectSelected::remoteFn(this), &cancelled);
+  }
+  if (window && msg != "") {
     setMessage(msg, WxFeedback::INFO);
   }
+  return !cancelled;
 }
 
 

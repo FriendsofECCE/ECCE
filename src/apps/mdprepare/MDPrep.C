@@ -97,6 +97,7 @@
 #include "wxgui/InProcessTools.H"
 #include "comm/Launch.H"
 #include "comm/EcceShell.H"
+#include "wxgui/RemoteWait.H"
 
 #include "wxgui/ToolTabs.H"
 #include "MDPrep.H"
@@ -2052,9 +2053,12 @@ void MDPrep::urlStateMCB(JMSMessage& msg)
                 string pathFull = job.jobpath;
                 if (!pathFull.empty()) {
                    EcceShell eshell;
+                   eshell.setWait(RemoteWait::loginFn(this), RemoteWait::remoteFn(this));
+                   const wxWeakRef<wxWindow> window(this);
+                   RemoteWait::DeferMessages defer;
                    string msg = eshell.dirshell("Prepare", machineName,
                          shell, user, "", pathBase, pathFull);
-                   if (msg != "") {
+                   if (window && msg != "") {
                       p_feedback->setMessage(msg.c_str(), 
                             (eshell.lastStatus()==-1) ?
                              WxFeedback::ERROR : WxFeedback::WARNING);

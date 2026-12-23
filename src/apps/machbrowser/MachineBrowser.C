@@ -44,6 +44,8 @@
 #include "dsm/ResourceTool.H"
 
 #include "comm/RCommand.H"
+#include "comm/RunMgmt.H"
+#include "wxgui/RemoteWait.H"
 
 #include "wxgui/ewxBitmap.H"
 #include "wxgui/ewxWindowUtils.H"
@@ -387,11 +389,7 @@ void MachineBrowser::runTestHook(const string& png)
 
 void MachineBrowser::machineQueryButtonClickCB(wxCommandEvent& event)
 {
-    wxBusyCursor cursor;
-
-    p_modeDscpnLabel->SetLabel(p_modeDscpns[0]);
-    p_statusTextCtrl->SetValue(queryStatus(0));
-    p_viewDetachButton->Enable(true);
+    this->showQuery(0);
 }
 
 
@@ -459,83 +457,75 @@ void MachineBrowser::updateQueryButtons()
 string MachineBrowser::queryStatus(int mode)
 {
     string result;
-    string dscpn;
-    string cmnd;
 
     MachinePreferences *prefs = p_slctElmt->getPreferences();
     RefMachine *rgstn = prefs->getRegisteredMachine();
 
-    string fullName = rgstn->fullname();
-    string remShell = prefs->getRemoteShell();
-    string shell = rgstn->shell();
-    string userName = prefs->getUsername();
-    string shellPath = rgstn->shellPath();
-    string libPath = rgstn->libPath();
-    string sourceFile = rgstn->sourceFile();
-    string frontendMachine = rgstn->frontendMachine();
-    string frontendBypass = rgstn->frontendBypass();
+    const string cmnd = p_statusQueries[mode];
+    const RCommandLogin args =
+        RunMgmt::loginOf(*rgstn, prefs->getRemoteShell(), prefs->getUsername(),
+                         p_configDialog->getPassword());
 
-    string password = p_configDialog->getPassword();
-
-    RCommand cnctn(fullName, remShell, shell, userName, password,
-                   frontendMachine, frontendBypass,
-                   shellPath, libPath, sourceFile);
-
-    if (cnctn.isOpen())
+    //  Shared with the worker, which outlives a Cancel.
+    struct Shared
     {
-        cmnd = p_statusQueries[mode];
-        string mesg = "Can't execute query:  " + cmnd;
+        std::unique_ptr<RCommand> cnctn;
         string output;
+    };
+    auto st = std::make_shared<Shared>();
+    RCommand *conn = 0;
+    if (!RemoteWait::openLogin(this, 0, args, conn, result))
+        return result;
+    st->cnctn.reset(conn);
 
-        if (cnctn.execout(cmnd, output, mesg))
-        {
-            result = output;
+    bool ok = false;
+    if (!RemoteWait::runRemote(this, 0, "Asking " + args.machine + "...",
+                               [st, cmnd]() {
+                                   return st->cnctn->execout(cmnd, st->output,
+                                       "Can't execute query:  " + cmnd);
+                               }, ok))
+        return "Cancelled while asking " + args.machine;
+    if (ok)
+        return st->output;
 
-        }
-        else
-        {
-            result = cnctn.commError();
-
-            if (result.find("Command output buffer length exceeded") != string::npos)
-                result += "\n\n" + output;
-        }
-    }
-    else
-    {
-        result = cnctn.commError();
-    }
-
+    result = st->cnctn->commError();
+    if (result.find("Command output buffer length exceeded") != string::npos)
+        result += "\n\n" + st->output;
     return result;
+}
+
+
+void MachineBrowser::showQuery(int mode)
+{
+    //  A quit during the wait takes the window away.
+    const wxWeakRef<wxWindow> window(this);
+    wxBusyCursor cursor;
+
+    p_modeDscpnLabel->SetLabel(p_modeDscpns[mode]);
+    RemoteWait::DeferMessages defer;
+    const string answer = queryStatus(mode);
+    if (!window)
+        return;
+    p_statusTextCtrl->SetValue(answer);
+    p_viewDetachButton->Enable(true);
 }
 
 
 void MachineBrowser::diskQueryButtonClickCB(wxCommandEvent& event)
 {
-    wxBusyCursor cursor;
-
-    p_modeDscpnLabel->SetLabel(p_modeDscpns[1]);
-    p_statusTextCtrl->SetValue(queryStatus(1));
-    p_viewDetachButton->Enable(true);
+    this->showQuery(1);
 }
 
 
 void MachineBrowser::processQueryButtonClickCB(wxCommandEvent& event)
 {
-    wxBusyCursor cursor;
-
-    p_modeDscpnLabel->SetLabel(p_modeDscpns[2]);
-    p_statusTextCtrl->SetValue(queryStatus(2));
-    p_viewDetachButton->Enable(true);
+    this->showQuery(2);
 }
 
 
 void MachineBrowser::allocQueryButtonClickCB(wxCommandEvent& event)
 {
-    wxBusyCursor cursor;
-
-    p_modeDscpnLabel->SetLabel(p_modeDscpns[3]);
-    p_statusTextCtrl->SetValue(queryStatus(3));
-    p_viewDetachButton->Enable(true);
+    this->showQuery(3);
 }
 
 

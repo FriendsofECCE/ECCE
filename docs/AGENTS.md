@@ -1051,6 +1051,11 @@ pause over 0.3 s is appended with the time, the program, its length and the
 calls it was in (`organizer+0x1234` where the program has no names; no calls
 on Windows). Organizer test commands `terminatejob URL` and `checkonmachine
 URL` run Terminate and Check Job on Machine without a question.
+`cleanrundir URL` and `shellinrundir URL` run those Run Mgmt entries. With
+`ECCE_MACHBROWSER_SHOT`, `ECCE_MACHBROWSER_QUERY=1` to `4` presses Machine
+Status, Disk Usage, Process Status or Allocation Usage; a Launcher script can
+`click shell`. A remote shell, a status query and the removal of a run
+directory show a window with Cancel after a second.
 
 Start feedback (#1071, `ECCE_TEST_ORGANIZER`): `start TOOL [URL]` shows a busy
 cursor, "Opening the <tool> for <calculation>..." in the status line, a "Starting

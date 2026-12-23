@@ -2,7 +2,7 @@
 type: pitfall
 title: "Where the window stops answering: ECCE_STALL_LOG and the pauses found"
 area: services
-paths: [src/wxgui/ewxClasses/ewxStallLog.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/apps/organizer/ReconnectSelected.C, tests/apps/organizer_stalls_test.py]
+paths: [src/wxgui/ewxClasses/ewxStallLog.C, include/wxgui/ewxStallLog.H, src/comm/commtools/RunMgmt.C, src/apps/organizer/CalcMgr.C, src/wxgui/wxtools/RemoteWait.C, tests/apps/organizer_stalls_test.py]
 issues: [628]
 ---
 `ECCE_STALL_LOG=<file>` (any ewxApp program) logs every pause of the event
@@ -30,9 +30,12 @@ Measured with 300 calculations and 5 s per remote command:
   may still take effect.
 - The wait handles events: look the tree item up by address again after
   `terminateCalc`. A Cancel ends the whole batch.
-- Not measured, but still ssh on the GUI thread by reading the code:
-  `MachineBrowser.C`, `LaunchPanel.C` (the `RCommand` near line 600),
-  `RunMgmt::cleanServerDirs`, `updateCacheFromComputeHost`.
+- The worker with progress and Cancel is `RemoteWait` (`ReconnectSelected`
+  inherits it). It also serves the Machine Browser's queries, the shells of
+  `EcceShell` (`setWait`) and `RunMgmt::cleanServerDirs`. These were moved
+  from reading the code; their pauses have not been measured yet.
+- Still ssh on the GUI thread by reading: `updateCacheFromComputeHost`
+  (trajectories of a running NWChem MD job, called by the Viewer).
 - A control socket path over 108 bytes silently turns the fake ssh of a test
   off (ECCE uses its built-in client): keep `ECCE_SSH_CONTROL_DIR` short.
 

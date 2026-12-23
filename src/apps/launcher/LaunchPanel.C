@@ -79,6 +79,7 @@
 #include "wxgui/ewxMenuItem.H"
 #include "wxgui/ewxMessageDialog.H"
 #include "wxgui/ewxProgressDialog.H"
+#include "wxgui/RemoteWait.H"
 #include "wxgui/ewxTextCtrl.H"
 
 #include "wxgui/ewxThemeColours.H"
@@ -591,27 +592,16 @@ void  LaunchPanel::shellOpenButtonClickCB(wxCommandEvent& event)
     string uname = (string)(p_usernameTextCtrl->GetValue());
     string pswd1 = STLUtil::trim((string)(p_password1TextCtrl->GetValue()));
 
-    bool frontendFlag = rgstn->singleConnect() ||
-                       (rgstn->frontendMachine()!="" &&
-                        (rgstn->frontendBypass()=="" ||
-                         !RCommand::isSameDomain(rgstn->frontendBypass())));
-
-    if (!frontendFlag) {
-        RCommand rcmd(rgstn->fullname(), remShell, rgstn->shell(), uname, pswd1,
-                      rgstn->frontendMachine(), rgstn->frontendBypass());
-
-        if (!rcmd.isOpen())
-        {
-            mesg = "Opening remote shell failed:  " + rcmd.commError();
-            say(mesg, WxFeedback::ERROR, false);
-            return;
-        }
-    }
-
     this->ensureEditsApplied();
 
-    EcceShell *eshell = new EcceShell();
-    string result = eshell->topshell(rgstn->refname(), remShell, uname, pswd1);
+    //  It logs in itself; a Cancel or a failed login is its message.
+    EcceShell eshell;
+    eshell.setWait(RemoteWait::loginFn(this), RemoteWait::remoteFn(this));
+    const wxWeakRef<wxWindow> window(this);
+    RemoteWait::DeferMessages defer;
+    string result = eshell.topshell(rgstn->refname(), remShell, uname, pswd1);
+    if (!window)
+        return;
 
     if (result.size() == 0)
     {
@@ -3511,10 +3501,13 @@ void LaunchPanel::startShell()
     if (!pathTail.empty())
     {
         EcceShell eshell;
+        eshell.setWait(RemoteWait::loginFn(this), RemoteWait::remoteFn(this));
+        const wxWeakRef<wxWindow> window(this);
+        RemoteWait::DeferMessages defer;
         string mesg = eshell.dirshell(p_taskJob->getName(), fullName, shell,
                                 user, password.c_str(), pathBase, pathTail);
 
-        if (mesg != "")
+        if (window && mesg != "")
             say(mesg, WxFeedback::WARNING);
     }
     else

@@ -122,13 +122,15 @@ static string sweepRunDir(RCommand& rcmd, const string& dir,
 //    so the job script itself cannot handle this case gracefully.
 //
 ///////////////////////////////////////////////////////////////////////////////
-static RCommandLogin loginOf(const RefMachine& m, const Launchdata& launch)
+RCommandLogin RunMgmt::loginOf(const RefMachine& m, const string& remoteShell,
+                               const string& user, const string& password)
 {
   RCommandLogin l;
   l.machine = m.fullname();
-  l.remShell = launch.remoteShell;
+  l.remShell = remoteShell;
   l.locShell = m.shell();
-  l.user = launch.user;
+  l.user = user;
+  l.password = password;
   l.frontend = m.frontendMachine();
   l.frontendBypass = m.frontendBypass();
   l.shellPath = m.shellPath();
@@ -206,7 +208,7 @@ string RunMgmt::terminate(const TaskJob *calc, const LoginFn& login,
 
     // Finally issue the command.  The remote work can outlive a Cancel, so it
     // holds only copies; the calculation is touched on this thread alone.
-    const RCommandLogin args = loginOf(*refMachine, launch);
+    const RCommandLogin args = loginOf(*refMachine, launch.remoteShell, launch.user);
     struct Shared {
       std::unique_ptr<RCommand> rcmd;
       string ret;
@@ -388,7 +390,7 @@ RunMgmt::MachineCheck RunMgmt::checkOnMachine(const TaskJob *calc,
   }
   script += "echo 'ecce-check job-end'\n";
 
-  const RCommandLogin args = loginOf(*refMachine, launch);
+  const RCommandLogin args = loginOf(*refMachine, launch.remoteShell, launch.user);
   delete refMachine;
   RCommand* conn = 0;
   if (login) {
@@ -530,8 +532,10 @@ vector<string> RunMgmt::MachineCheck::describe() const
 }
 
 
-string RunMgmt::cleanServerDirs(const TaskJob *calc)
+string RunMgmt::cleanServerDirs(const TaskJob *calc, const LoginFn& login,
+                                const RemoteFn& remote, bool *cancelled)
 {
+  if (cancelled) *cancelled = false;
   string ret;
 
   Jobdata job = calc->jobdata();
@@ -546,7 +550,6 @@ string RunMgmt::cleanServerDirs(const TaskJob *calc)
     // way when the rm used to be done recursively.
     // With the changed model, just look to see of jobpath is set.
     if (remoteDir != "") {
-      string output;
       string cmd1 = "\\rm -f " + RCommand::quotePath(remoteDir) + "/{*,.ecce.status}";
       string cmd2 = "\\rmdir " + RCommand::quotePath(remoteDir);
       RefMachine* refMachine = RefMachine::refLookup(launch.machine);
@@ -561,22 +564,42 @@ string RunMgmt::cleanServerDirs(const TaskJob *calc)
         return "Could not remove calculation directory contents--"
                "machine \"" + launch.machine + "\" is not currently registered";
       }
-      RCommand rcmd(launch.machine, launch.remoteShell, refMachine->shell(),
-                    launch.user, "", refMachine->frontendMachine(),
-                    refMachine->frontendBypass());
-      if (rcmd.isOpen()) {
-        if (rcmd.directory(remoteDir)) {
-          if (!rcmd.execout(cmd1, output)) {
-            ret = "Could not remove calculation directory contents--";
-            ret += output;
-          } else if (!rcmd.execout(cmd2, output)) {
-            ret = "Could not rmdir calculation directory--";
-            ret += output;
-          }
-        } else {
-          ret = "Calculation directory does not exist";
-        }
+      const RCommandLogin args = loginOf(*refMachine, launch.remoteShell,
+                                         launch.user);
+      delete refMachine;
+      RCommand *conn = 0;
+      if (!login) conn = args.open();
+      else if (!login(args, conn, ret)) {
+        if (cancelled) *cancelled = ret.compare(0, 9, "Cancelled") == 0;
+        return ret;
       }
+      // Shared with the worker, which outlives a Cancel.
+      struct Shared {
+        std::unique_ptr<RCommand> rcmd;
+        string ret;
+      };
+      auto st = std::make_shared<Shared>();
+      st->rcmd.reset(conn);
+      if (!conn->isOpen()) return conn->commError();
+      auto work = [st, remoteDir, cmd1, cmd2]() {
+        string output;
+        if (!st->rcmd->directory(remoteDir))
+          st->ret = "Calculation directory does not exist";
+        else if (!st->rcmd->execout(cmd1, output))
+          st->ret = "Could not remove calculation directory contents--" + output;
+        else if (!st->rcmd->execout(cmd2, output))
+          st->ret = "Could not rmdir calculation directory--" + output;
+        return st->ret.empty();
+      };
+      bool ok = false;
+      if (!remote) work();
+      else if (!remote("Removing " + remoteDir + " on " + args.machine + "...",
+                       work, ok)) {
+        if (cancelled) *cancelled = true;
+        return "Stopped waiting for " + args.machine + ". The files in " +
+               remoteDir + " may still be removed";
+      }
+      ret = st->ret;
     } else {
       ret = "Could not remove calculation directory contents--"
         "machine information not available";

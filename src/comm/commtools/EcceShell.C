@@ -18,6 +18,7 @@
 #include <errno.h>
 #include <sys/wait.h>
 
+#include <memory>
 #include <sstream>
 #include <vector>
 
@@ -51,6 +52,13 @@ using std::string;
 EcceShell::EcceShell(void)
 {
   p_status = 0;
+}
+
+void EcceShell::setWait(const RunMgmt::LoginFn& login,
+                        const RunMgmt::RemoteFn& remote)
+{
+  p_login = login;
+  p_remote = remote;
 }
  
 // ---------- Virtual Destructor ------------
@@ -365,31 +373,58 @@ string EcceShell::sshTerminal(RefMachine* refMachine, const string& shell,
 
   // The same login the other operations make; it answers the directory
   // checks and, for a front end, says whether it was forwarded or nested.
-  RCommand rcmd(refMachine->fullname(), shell, refMachine->shell(), user,
-                password, refMachine->frontendMachine(),
-                refMachine->frontendBypass(), refMachine->shellPath(),
-                refMachine->libPath(), refMachine->sourceFile());
-  if (!rcmd.isOpen()) {
+  const RCommandLogin args = RunMgmt::loginOf(*refMachine, shell, user, password);
+  RCommand *conn = 0;
+  if (!p_login) conn = args.open();
+  else if (!p_login(args, conn, ret)) {
+    ErrMsg().flush();
+    p_status = ret.compare(0, 9, "Cancelled") == 0 ? 1 : -1;
+    return ret;
+  }
+  // Shared with the worker, which outlives a Cancel.
+  std::shared_ptr<RCommand> rcmd(conn);
+  if (!rcmd->isOpen()) {
     ErrMsg().flush();
     p_status = -1;
-    return rcmd.commError().c_str();
+    return rcmd->commError();
   }
 
   SshTerminal t;
   t.title = title;
   t.host = refMachine->fullname();
   t.user = user;
-  t.frontendMode = rcmd.frontEndMode();
+  t.frontendMode = rcmd->frontEndMode();
   // Over libssh the terminal's ssh has to log in again; over a connection
   // ECCE shares, it rides that login.
-  t.sshOptions = rcmd.terminalSshOptions();
+  t.sshOptions = rcmd->terminalSshOptions();
   if (t.frontendMode != "") t.frontend = refMachine->frontendMachine();
 
   string dir, run;
+  // 0 when the first path is there, 1 when only the second is, else 2.
+  auto found = [&](const string& first, const string& second, int& which) {
+    auto at = std::make_shared<int>(2);
+    auto look = [rcmd, first, second, at]() {
+      if (second.empty() ? rcmd->exists(first) : rcmd->cd(first)) *at = 0;
+      else if (!second.empty() && rcmd->cd(second)) *at = 1;
+      return true;
+    };
+    bool ok = true;
+    if (!p_remote) look();
+    else if (!p_remote("Looking for " + first + " on " + machineName + "...",
+                       look, ok)) {
+      p_status = 1;
+      return false;
+    }
+    which = *at;
+    return true;
+  };
+  const string cancelled = "Cancelled: no shell opened on " + machineName;
+  int which = 0;
   if (pathBase != "" && pathFull != "") {
-    if (rcmd.cd(pathFull)) {
+    if (!found(pathFull, pathBase, which)) return cancelled;
+    if (which == 0) {
       dir = pathFull;
-    } else if (rcmd.cd(pathBase)) {
+    } else if (which == 1) {
       dir = pathBase;
       ret = "The calculcation directory on " + machineName + " does not "
             "exist--starting shell in base directory.";
@@ -400,7 +435,8 @@ string EcceShell::sshTerminal(RefMachine* refMachine, const string& shell,
   } else if (cmd != "") {
     run = cmd;
     if (pathFull != "") {
-      if (!rcmd.exists(pathFull)) {
+      if (!found(pathFull, "", which)) return cancelled;
+      if (which != 0) {
         p_status = -1;
         return "The file " + pathFull + " on " + machineName +
                " does not exist--cannot run remote command.";

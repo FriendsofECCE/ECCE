@@ -13,6 +13,7 @@
 #include "comm/RCommand.H"
 
 class TaskJob;
+class RefMachine;
 
 /**
  * A class that encapsulates some static functions the operate
@@ -36,7 +37,15 @@ class RunMgmt
                               const LoginFn& login = nullptr,
                               const RemoteFn& remote = nullptr,
                               bool *cancelled = 0);
-      static string cleanServerDirs(const TaskJob *calc);
+      static string cleanServerDirs(const TaskJob *calc,
+                                    const LoginFn& login = nullptr,
+                                    const RemoteFn& remote = nullptr,
+                                    bool *cancelled = 0);
+      // What opens m as this user.
+      static RCommandLogin loginOf(const RefMachine& m,
+                                   const string& remoteShell,
+                                   const string& user,
+                                   const string& password = "");
       static bool jobStoreRunning(const string& jobID);
 
       /**

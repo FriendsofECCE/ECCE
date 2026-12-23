@@ -112,6 +112,7 @@ class MachineBrowser: public MachineBrowserGUI,
         void loadSettings(Preferences *prefs);
         void saveSettings(Preferences *prefs);
         string queryStatus(int mode);
+        void showQuery(int mode);
 
         MachineTableElement * findTableElement(string rfncName);
 
