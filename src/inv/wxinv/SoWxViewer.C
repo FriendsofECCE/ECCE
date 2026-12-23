@@ -2118,6 +2118,8 @@ void SoWxViewer::doRendering()
   cerr << "Enter SoWxViewer::doRendering()\n";
 #endif
 
+  p_renderArea->noteDrawnScene();
+
   // check if we need two pass rendering for hidden line rendering
   SbBool drawHiddenLine = 
     (p_stillDrawStyle == VIEW_HIDDEN_LINE && 

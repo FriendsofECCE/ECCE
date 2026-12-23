@@ -75,14 +75,15 @@ public:
 
 protected:
 	// culling methods
-	void traverse(const SbPlane* planes,
+	void traverse(const ChemData* chemData, const SbPlane* planes,
 		MFVec2i &nbondedAtomIndex, MFVec2i &nnonBondedAtomIndex, MFVec2i &nbondIndex, MFVec2i &nresidueIndex,
 		MFVec2i &hbondedAtomIndex, MFVec2i &hnonBondedAtomIndex, MFVec2i &hbondIndex, MFVec2i &hresidueIndex,
 		MFVec2i &natomLabelIndex, MFVec2i &nbondLabelIndex, MFVec2i &nresidueLabelIndex,
 		MFVec2i &hatomLabelIndex, MFVec2i &hbondLabelIndex, MFVec2i &hresidueLabelIndex);
 	
 	// building methods
-	void buildNode(const ChemDisplay* chemDisplay, const ChemData* chemData, const unsigned short lev);
+	void settle(const ChemData* chemData);
+	void divide(const ChemData* chemData);
 	void setupChild(const int nodeID, const SbVec3f &c, const float parentWidth);
 	void sortIndices(int globalNumberOfAtoms,int globalNumberOfBonds,
 		int globalNumberOfResidues);
@@ -95,6 +96,9 @@ protected:
 
 	//members
 	ChemOctreeNode* childs;
+	bool settled = false;   // leaf is known
+	bool leaf = false;
+	const ChemDisplay* owner = 0;
 	SbVec3f center;
 	float halfsize;
 	short level;
