@@ -8291,6 +8291,8 @@ if(UNIX AND PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_g16_esp apps_first_start_window apps_sphere_quality apps_aufbau_layout
                        PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  # 11 rounds of a full example import, about 2.5 min each: 900 s was too short.
+  set_tests_properties(apps_viewer_first_open PROPERTIES TIMEOUT 3600)
   add_test(NAME apps_monolith_campaign
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/monolith_campaign_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
