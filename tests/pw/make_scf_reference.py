@@ -49,6 +49,7 @@ MASS = {"Si": 28.085, "C": 12.011, "Na": 22.990, "Cl": 35.45, "Mg": 24.305, "O":
 
 
 def qe_input(c, folder):
+    # Two bands more for a metal, not stored: pw.x can miss the highest by some meV.
     kinds = list(dict.fromkeys(a[0] for a in c["atoms"]))
     occupations = (f"occupations='smearing', smearing='{c['smearing']}', degauss={c['width']}" if "smearing" in c
                    else "occupations='fixed'")
@@ -58,7 +59,7 @@ def qe_input(c, folder):
 /
 &system
   ibrav=0, nat={len(c['atoms'])}, ntyp={len(kinds)}, ecutwfc={c['cutoff']}, ecutrho={4 * c['cutoff']}
-  {occupations}, nbnd={c['bands']}, nosym=.true.
+  {occupations}, nbnd={c['bands'] + (2 if 'smearing' in c else 0)}, nosym=.true.
 /
 &electrons
   conv_thr=1e-12, diago_full_acc=.true.
@@ -94,7 +95,7 @@ def run(name, c, pseudo, work):
         cart = numbers(k.find("k_point").text)
         bands.append(dict(k=[round(sum(x * y for x, y in zip(cart, a)) / alat, 8) for a in cell],
                           weight=float(k.find("k_point").get("weight")) / 2,
-                          hartree=numbers(k.find("eigenvalues").text)))
+                          hartree=numbers(k.find("eigenvalues").text)[:c["bands"]]))
     grid = out.find("basis_set/fft_grid")
     metal = "smearing" in c
     if metal:

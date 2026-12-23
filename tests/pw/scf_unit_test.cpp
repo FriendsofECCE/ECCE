@@ -169,6 +169,8 @@ static void smearing() {
     double n = 0;
     for (int i = 0; i < 2; ++i) for (int b = 0; b < 3; ++b) n += 2 * k[i].weight * occupation(s, (mu - e[i][b]) / 0.02);
     check("Fermi level holds the electrons", n, 3, 1e-10);
+    const std::vector<Eigen::VectorXd> gap{Eigen::Vector2d(-0.1, 0.3), Eigen::Vector2d(-0.3, 0.4)};
+    check("Fermi level in the middle of a gap", fermiLevel(s, 0.005, gap, k, 2), 0.1, 1e-3);
   }
 }
 

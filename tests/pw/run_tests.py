@@ -159,7 +159,9 @@ def scf_reference(exe, pseudo, *names, file="scf_reference.json"):
                 return False
             worst = max([worst] + [abs(x - HARTREE_EV * y) for x, y in zip(match[0][2], k["hartree"])])
         fft = [int(x) for x in re.search(r"FFT grid +(\d+) x (\d+) x (\d+)", r["text"]).groups()]
-        ok = max(map(abs, diff.values())) < 1e-5 and worst < 1e-3 and fft == c["fft"] and len(r["bands"]) == len(c["qe_bands"])
+        # Cu: pw.x has 0.031091 in the correlation where PBE has 0.0310907, 1.3e-5 Ry here.
+        limit = 2.5e-5 if name.startswith("cu") else 1e-5
+        ok = max(map(abs, diff.values())) < limit and worst < 1e-3 and fft == c["fft"] and len(r["bands"]) == len(c["qe_bands"])
         ok &= abs(r["harris"] - mine["total"]) < 1e-7
         if "fermi" in c:
             level = 1000 * (fermi(r) - HARTREE_EV * c["fermi"])
@@ -297,6 +299,15 @@ def metals(exe, pseudo):
         check("Al, %s, width 0.05 to 0.1 Ry: total %+.3f, extrapolated %+.3f mRy" % (kind, spread[kind], rest), abs(rest) < 1)
     check("cold and Methfessel-Paxton change less than Gaussian",
           max(abs(spread["cold"]), abs(spread["methfessel-paxton"])) < 0.2 * abs(spread["gaussian"]))
+
+    # Eight layers, one of them displaced: the long cell in which charge sloshes.
+    s, n = 7.63 / math.sqrt(2), 8
+    long = dict(al, cutoff=16, lattice=[[s, 0, 0], [0, s, 0], [0, 0, n * 7.63 / 2]], grid=[4, 4, 1], shift=[0.5, 0.5, 0],
+                bands=18, atoms=[["Al", (i % 2) / 2, (i % 2) / 2, (i + 0.03 * (i == 1)) / n] for i in range(n)])
+    damped, plain = scf(exe, scf_input(long, pseudo)), scf(exe, scf_input(long, pseudo, "kerker 0"))
+    check("Al, 8 layers: %d iterations, %d with kerker 0; energies differ by %.1e Ry"
+          % (damped["iterations"], plain["iterations"], abs(total(damped) - total(plain))),
+          damped["iterations"] < min(14, plain["iterations"]) and abs(total(damped) - total(plain)) < 1e-8)
 
     path = scf(exe, scf_input(al, pseudo, path_block(L_G_X)))["text"]
     check("a path in Al: bands cross the Fermi level", re.search(r"cross the Fermi level: 2", path) and "band gap" not in path)

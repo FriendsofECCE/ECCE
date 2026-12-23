@@ -55,10 +55,10 @@ double fermiLevel(Smearing s, double width, const std::vector<Eigen::VectorXd>& 
         n += 2 * kpoints[k].weight * occupation(kind, (mu - bands[k][b]) / width);
     return n - electrons;
   };
-  auto bisect = [&](Smearing kind, double low, double high) {
+  auto bisect = [&](Smearing kind, double low, double high, double target) {
     for (int i = 0; i < 200 && high - low > 1e-14 * std::max(1.0, std::fabs(high)); ++i) {
       const double mid = 0.5 * (low + high);
-      (excess(kind, mid) < 0 ? low : high) = mid;
+      (excess(kind, mid) < target ? low : high) = mid;
     }
     return 0.5 * (low + high);
   };
@@ -67,14 +67,18 @@ double fermiLevel(Smearing s, double width, const std::vector<Eigen::VectorXd>& 
   low -= 10 * width;
   high += 10 * width;
   if (excess(Smearing::Gaussian, high) < -1e-9) throw Error("too few bands for the electrons: raise 'bands'");
-  const double start = bisect(Smearing::Gaussian, low, high);
+  // In a gap every level will do: the middle of those that hold the electrons.
+  const double enough = 1e-10;
+  const double start = 0.5 * (bisect(Smearing::Gaussian, low, high, -enough) + bisect(Smearing::Gaussian, low, high, enough));
   if (s == Smearing::Gaussian) return start;
   // The other two do not grow steadily with mu, so there may be several
-  // solutions; the one next to the Gaussian level is wanted.
+  // solutions; the one next to the Gaussian level is wanted.  In a gap they may
+  // have none but at its edge, which is wrong.
+  if (std::fabs(excess(s, start)) < 10 * enough) return start;
   for (double d = 0.25 * width; ; d += 0.25 * width) {
     const double here = excess(s, start), up = excess(s, start + d), down = excess(s, start - d);
-    if (here < 0 && up >= 0) return bisect(s, start + d - 0.25 * width, start + d);
-    if (here >= 0 && down < 0) return bisect(s, start - d, start - d + 0.25 * width);
+    if (here < 0 && up >= 0) return bisect(s, start + d - 0.25 * width, start + d, 0);
+    if (here >= 0 && down < 0) return bisect(s, start - d, start - d + 0.25 * width, 0);
     if (start + d > high && start - d < low) throw Error("no Fermi level found: raise 'bands'");
   }
 }

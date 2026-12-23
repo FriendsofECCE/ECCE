@@ -2,7 +2,7 @@
 
 A small plane-wave DFT code for teaching (#1032). So far it reads
 norm-conserving pseudopotentials (#1184) and finds the self-consistent density,
-the total energy and the bands of an insulator (#1185). ECCE does not offer
+the total energy and the bands of insulators (#1185) and metals (#1187). ECCE does not offer
 ecce-pw yet: it is not registered as a code and not installed. Research stays
 with Quantum ESPRESSO and CP2K.
 
@@ -66,14 +66,33 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `kpoints N1 N2 N3 [shift S1 S2 S3]` | Monkhorst-Pack grid, each shift 0 or 0.5 of a step | this or `kpoint_list` required |
 | `kpoint_list` ... `end` | lines `k1 k2 k3 weight`, in reciprocal lattice vectors; weights are scaled to the sum 1 | |
 | `kpath` ... `end` | band structure, see below | none |
-| `path_bands N` | bands along the path, at least one empty | filled bands + 4, or `bands` if larger |
-| `bands N` | bands per k-point, at least half the electrons | filled bands + 1 |
+| `path_bands N` | bands along the path, at least one empty | half the electrons + 4, or `bands` if larger |
+| `bands N` | bands per k-point, at least half the electrons | filled bands + 1; with smearing 1.2 times half the electrons, at least 4 more than half |
+| `smearing KIND` | partial occupations, for metals: `cold` (or `marzari-vanderbilt`), `gaussian`, `methfessel-paxton` (first order), `none` | `none` |
+| `smearing_width E UNIT` | width of the smearing, `degauss` of Quantum ESPRESSO | 0.02 ry |
 | `convergence E UNIT` | largest estimated error of the total energy | 1e-10 hartree |
 | `max_iterations N` | of the SCF | 60 |
 | `mixing X` | part of the new density taken in, 0 to 1 | 0.7 |
-| `kerker Q` | damps changes of long wavelength; Q in 1/bohr, 0 = off | 0 |
+| `kerker Q` | damps changes of long wavelength; Q in 1/bohr, 0 = off | 0; with smearing 0.8 |
 | `lattice bohr` or `angstrom` ... `end` | three lattice vectors, one per line | required |
 | `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z` | required |
+
+### Metals
+
+    smearing cold
+    smearing_width 0.02 ry
+    kpoints 12 12 12 shift 0.5 0.5 0.5
+
+In a metal a band is filled in one part of the zone and empty in another. With a
+sharp step at the Fermi level the energy jumps as k-points cross it; a smearing
+spreads each level over the width. The output then has the Fermi level, the
+smearing term, the total energy with it (the quantity that is minimal, and the
+one forces belong to), and `without smearing`, the total extrapolated to zero
+width. Cold smearing is a good choice: its total energy hardly depends on the
+width. Use more k-points for a smaller width, and check both.
+
+Without `smearing` a cell with an odd number of electrons is refused, and a
+warning appears when an empty band lies below a filled one at the k-points used.
 
 ### Band structure
 
@@ -93,18 +112,29 @@ structure`, for every point a line `path NUMBER DISTANCE K1 K2 K3 LABEL` (`-`
 between corners, distance in 1/bohr) and then the energies in eV, eight to a
 line. Below follow the highest filled and the lowest empty level with their
 places, the smallest direct gap, and the band gap, called direct or indirect.
-These are the extremes on the path, not of the whole zone. ECCE has no view for
+These are the extremes on the path, not of the whole zone. With smearing the
+heading has the Fermi level, and the summary names the bands that cross it; the
+gap follows only when none does. ECCE has no view for
 band structures yet; the `bands` group of `results.h5` has room for the k-points
 and energies, not for labels.
 
 ## What is calculated
 
 The Kohn-Sham equations in plane waves with separable norm-conserving
-pseudopotentials, for spin-paired electrons in completely filled bands. The bands
+pseudopotentials, for spin-paired electrons in filled bands or, with smearing,
+partly filled ones. The bands
 come from a block Davidson method, the density is mixed by Pulay's method, the
 functional is evaluated by libxc with the core correction of the file, and the
 ions' energy is an Ewald sum. Of k and -k one is calculated; other symmetry is
 not used.
+
+With smearing of width w a level e holds 2 f(x) electrons, x = (mu - e)/w, and mu
+is found by bisection so that the bands hold all electrons. The smearing term
+s = w dF/dw is minus temperature times entropy for a thermal distribution. The
+total F depends on the width as E(0) + c w^n with n = 2 (Gaussian), 3 (cold) or 4
+(Methfessel-Paxton, first order), hence `without smearing` = F - s/n. Cold and
+Methfessel-Paxton occupations may exceed 1, and the latter may be negative; the
+Fermi level taken is the solution next to the Gaussian one.
 
 The output holds the crystal, the settings, one line per SCF iteration, the bands
 (eV) at each k-point, the highest filled and lowest empty band at these
@@ -115,14 +145,13 @@ energies have no absolute zero either (the average potential is a convention).
 
 ## Limits
 
-- Insulators only: an odd number of electrons is refused, and a warning is
-  written when an empty band lies below a filled one. That test sees only the
-  k-points used. Metals are #1187.
+- Without `smearing`, the test for a metal sees only the k-points used.
+- A smearing wider than about a tenth of the gap changes the energy of an
+  insulator or semiconductor; leave it out there.
 - No spin polarisation, no spin-orbit coupling, no Hubbard U, no hybrid
   functional, no dispersion correction.
 - No forces or stress, so no geometry or cell optimisation.
 - No restart file: each run starts from the atomic densities.
-- `kerker` was tried on silicon only, where it changed the path and not the result.
 
 ## Comparison with Quantum ESPRESSO
 
@@ -143,8 +172,46 @@ Band energies differ by at most 0.054 meV, empty bands included. The separate
 terms (one-electron, Hartree, exchange-correlation, Ewald) agree to 1e-5 Ry per
 atom; the largest differences are in NaCl, -8.6e-6 (Hartree) and +7.3e-6
 (one-electron). They depend on the density to first order, the total only to
-second. Part of the MgO difference comes from where the radial integral of the
-projectors ends; the rest is not explained.
+second.
+
+Metals (`tests/pw/metals_reference.json`), PBE, width 0.02 Ry unless noted:
+
+| crystal | cutoff, Ry | k-points, shifted | smearing | total, Ry per atom | Fermi level, meV | smearing term, Ry |
+|---|---|---|---|---|---|---|
+| Al, fcc | 30 | 6x6x6 | Gaussian | -1.0e-6 | -0.008 | +2e-9 |
+| Al, fcc | 30 | 6x6x6 | cold | -1.0e-6 | -0.001 | +3e-9 |
+| Al, fcc | 30 | 6x6x6 | Methfessel-Paxton | -1.0e-6 | -0.001 | +3e-9 |
+| Al, fcc | 30 | 6x6x6 | cold, 0.08 Ry | -1.1e-6 | -0.002 | +2e-9 |
+| Na, bcc, 9 electrons | 60 | 4x4x4, not shifted | cold | +4.8e-6 | +0.003 | +1e-10 |
+| Cu, fcc, 19 electrons | 90 | 4x4x4 | cold | **+1.9e-5** | +0.020 | -2e-8 |
+
+Band energies differ by at most 0.07 meV.
+
+Most of the PBE differences come from one constant. pw.x 6.7 behaves as if it
+used the rounded 0.031091 of the original Perdew-Wang correlation inside PBE;
+libxc uses 0.0310907, as PBE defines it. With the rounded constant put into ecce-pw for a
+trial, the differences became Si +1.4e-7, NaCl +2.8e-7, MgO +1.8e-6, Na +7e-7 and
+Cu +6.4e-6 Ry per atom (Al -1.8e-6). ecce-pw keeps libxc's value. The effect
+grows with the number of electrons and hardly depends on the structure.
+
+### Energy against width
+
+Al, 20 Ry, 16x16x16 shifted k-points; total energy, and extrapolated to zero
+width, in mRy per atom from -4.631440 Ry:
+
+| width, Ry | Gaussian | extrapolated | cold | extrapolated | Methfessel-Paxton | extrapolated |
+|---|---|---|---|---|---|---|
+| 0.01 | -0.140 | +0.002 | +0.007 | 0.000 | +0.002 | +0.001 |
+| 0.02 | -0.566 | -0.003 | +0.008 | +0.024 | -0.002 | +0.006 |
+| 0.04 | -2.219 | -0.035 | -0.072 | -0.020 | -0.034 | -0.025 |
+| 0.06 | -4.943 | -0.044 | -0.157 | -0.049 | -0.043 | -0.041 |
+| 0.10 | -13.644 | -0.059 | -0.515 | -0.114 | -0.049 | -0.050 |
+
+### Mixing of long cells
+
+Al, 8 layers along 001 with one displaced: 9 iterations with the default
+`kerker 0.8`, 19 with `kerker 0`. 6 layers with a vacuum of two: 13 and 18. The
+energies are the same.
 
 ## Which files it reads
 
@@ -231,6 +298,11 @@ common materials.
   of its energy, and Davidson against a full diagonalisation.
 - `pw_scf_reference`: the comparison above. Limits: 1e-5 Ry per atom for the
   total and each term, 1 meV for every band. It covers the projectors too.
+- `pw_metals_reference`: metals against pw.x 6.7 (`make_metals_reference.py`, which
+  made `metals_reference.json`): as above, with the smearing term, and the Fermi
+  level within 1 meV; for Cu 2.5e-5 Ry, see the comparison.
+- `pw_metals`: Al with 1 and 4 threads, energy against width for the three
+  smearings, a path through the Fermi level, Si with a narrow smearing.
 - `pw_scf_invariance`: the energy does not change with the number of threads, the
   mixing, a shift of all atoms, or the choice of the 8-atom cell for 2 atoms.
 - `pw_scf_cutoff`: more plane waves lower the energy, in decreasing steps.
