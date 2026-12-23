@@ -118,6 +118,12 @@ def main():
         path(lines)
     elif first.startswith('Density of states:'):
         dos(lines)
+    elif first.lstrip().startswith('highest filled level on this grid'):
+        # The edges of the density-of-states grid: the zero of a panel without a path.
+        m = re.match(r' *highest filled level on this grid +(-?\d+\.\d+) eV, lowest empty level +(-?\d+\.\d+) eV', first)
+        if m:
+            scalar('VALENCETOP', m[1], 'eV')
+            scalar('CONDUCTIONBOTTOM', m[2], 'eV')
     elif first.startswith('Forces'):
         atoms = [line for line in lines[1:] if re.match(r' +\d', line)]
         forces = rows(atoms, 2, 5, 3)

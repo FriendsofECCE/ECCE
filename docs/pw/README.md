@@ -141,8 +141,9 @@ potential of the converged SCF. Between the lines `Density of states:` and `End 
 density of states` stands one line per energy: the energy (eV, the same zero as the
 bands), the states per eV and cell (both spins), and the states below the energy.
 The second number is the mean over one step, so that no narrow band falls between
-two energies. After the block follow the gap on this grid with the number of states
-below it, or for a metal the Fermi level on this grid and the density of states
+two energies. After the block follows one line for an insulator, `highest filled
+level on this grid`, `lowest empty level` and `gap` (eV, over the k-points of the
+density of states) with the number of states below the gap, or for a metal the Fermi level on this grid and the density of states
 there. A warning names the energy above which bands were not calculated.
 Only k and -k are taken as equal, so a grid of N x N x N costs about N^3/2 points.
 

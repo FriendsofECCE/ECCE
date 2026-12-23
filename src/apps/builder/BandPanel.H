@@ -62,6 +62,7 @@ class BandPanel : public PropertyPanel
       XYPlotCanvas *p_canvas, *p_dosCanvas;
       //  Density of states as stored: energy, states per eV, states below.
       std::vector<double> p_dosE, p_dosD, p_dosN;
+      double p_dosGap = -1;        // on the grid of the density of states, if stored; else < 0
       double p_zero = 0;           // the zero of both plots, as stored
       std::string p_axis;
       wxStaticText *p_text;

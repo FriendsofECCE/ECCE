@@ -23,17 +23,17 @@ k-points             4 x 4 x 4 grid, shift 0 0 0: 36 points (k and -k count as o
 Electrons            8 in 4 filled bands, 5 bands calculated
 Mixing               0.7, kerker 0 1/bohr
 SCF limit            1.0e-10 Hartree for the error
-Threads              1
+Threads              2
 
 Self-consistent field; error: electrostatic energy of the change of the density
  iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)
-    1         -8.4530185938            3.031e-02            4.0       0.46
-    2         -8.4556910072            1.254e-03            2.7       0.32
-    3         -8.4557860494            1.702e-05            3.1       0.38
-    4         -8.4557886312            1.822e-07            3.1       0.40
-    5         -8.4557886988            1.611e-08            3.1       0.39
-    6         -8.4557887012            8.234e-10            2.5       0.31
-    7         -8.4557887013            1.972e-11            2.7       0.33
+    1         -8.4530185938            3.031e-02            4.0       0.42
+    2         -8.4556910072            1.254e-03            2.7       0.28
+    3         -8.4557860494            1.702e-05            3.1       0.32
+    4         -8.4557886312            1.822e-07            3.1       0.32
+    5         -8.4557886988            1.611e-08            3.1       0.33
+    6         -8.4557887012            8.234e-10            2.5       0.26
+    7         -8.4557887013            1.972e-11            2.7       0.30
 converged in 7 iterations
 
 Band energies (eV); k in units of the reciprocal lattice vectors
@@ -124,7 +124,7 @@ Energy per cell                 Hartree              Ry
   per atom                  -4.2278943506      -8.4557887013
 Same from the band energies (Harris-Foulkes): -8.4557887013 Hartree
 
-Time (s): setup 0.14, bands 2.32, density 0.23, potential 0.10
+Time (s): setup 0.16, bands 1.96, density 0.21, potential 0.09
 
 Forces (Hartree/bohr)
       1 Si      0.0000000004    0.0000000060    0.0000000202
@@ -133,7 +133,7 @@ End of forces
 Largest force        0.000000 Hartree/bohr = 0.000001 eV/Angstrom
 Net force removed    0.0000000135 0.0000000122 -0.0000000015 Hartree/bohr
 Largest correction for the density not fully converged: 9.84e-08 Hartree/bohr
-Time for the forces 0.10 s
+Time for the forces 0.09 s
 
 Density of states: 320 energies, 6 x 6 x 6 k-points, 8 bands, Gaussian width 0.1500 eV
 Energy (eV), states per eV and cell (both spins), states below the energy
@@ -459,7 +459,7 @@ Energy (eV), states per eV and cell (both spins), states below the energy
      9.15000       0.749017      10.230970
 End of density of states
 
-  gap on this grid  0.73009 eV, from 6.07064 to 6.80073 eV; 8.000021 states below it for 8 electrons
-Time for the density of states 10.68 s
-Wall time 13.58 s
+  highest filled level on this grid 6.07064 eV, lowest empty level 6.80073 eV, gap 0.73009 eV; 8.000021 states below it for 8 electrons
+Time for the density of states 8.99 s
+Wall time 11.52 s
 ecce-pw finished normally
