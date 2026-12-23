@@ -601,7 +601,7 @@ class Gensub:
         else:
             # Use the same host date command as the original generator.
             date = subprocess.run('date', shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
-            version = subprocess.run(('cat '+self.v['ecceHome']+'/data/client/config/Version').encode('latin-1'), shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
+            version = subprocess.run(('cat '+self.shWord(self.v['ecceHome']+'/data/client/config/Version')).encode('latin-1'), shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
         header = self.t('#!/bin/sh\n@CC@ ECCE Submit Script\n@CC@ Generated ')+date+' with ECCE Version '+version+'.\n'
         if 'verbose' in self.v:
             header += self.t('@CC@\n')+self.listOptions()+self.t('@CC@\n@CC@ Config Files Used:\n')

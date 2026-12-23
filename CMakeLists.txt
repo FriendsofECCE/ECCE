@@ -7525,6 +7525,10 @@ if(PYTHON3_EXECUTABLE)
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/preinstalled_test.py
                      --program $<TARGET_FILE:packDirsTest>)
+    add_test(NAME packs_spaces
+             COMMAND ${PYTHON3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/spaces_test.py)
+    set_tests_properties(packs_spaces PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME packs_examples
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/examples_pack_test.py

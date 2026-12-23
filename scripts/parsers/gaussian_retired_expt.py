@@ -325,9 +325,11 @@ class RetiredGaussianImporter:
             if os.access(translator, os.R_OK):
                 with open(root + b'.gbs.tmp', 'wb') as out:
                     out.write(self.basisData)
-                command = os.fsdecode(translator) + ' ' + os.fsdecode(root) + '.frag ' + os.fsdecode(root) + '.gbs.tmp import > ' + os.fsdecode(root) + '.gbs'
+                # No shell: the install folder can hold a space.
                 sys.stdout.flush()
-                subprocess.call(command, shell=True)
+                with open(root + b'.gbs', 'wb') as out:
+                    subprocess.call([sys.executable, os.fsdecode(translator), os.fsdecode(root) + '.frag',
+                                     os.fsdecode(root) + '.gbs.tmp', 'import'], stdout=out)
             return
         if os.path.isfile(root + b'.gbs'):
             os.remove(root + b'.gbs')
