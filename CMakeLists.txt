@@ -3031,7 +3031,7 @@ set_tests_properties(dummy_fragment PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 # #1193: the cluster cut between a GROMACS step and the next step.
 add_executable(gromacs_cluster_test tests/workflow/gromacs_cluster_test.C)
-target_link_libraries(gromacs_cluster_test PRIVATE eccedsi eccetdat ecceutil)
+target_link_libraries(gromacs_cluster_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil ${XercesC_LIBRARIES})
 add_test(NAME gromacs_cluster COMMAND gromacs_cluster_test)
 set_tests_properties(gromacs_cluster PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
