@@ -204,6 +204,18 @@ out is refused. A file is not replaced, and a job that is still running is not
 touched, unless you add `--force`. Each request is added to the calculation's
 run log. Other refusals exit 65 with the reason on the error output.
 
+The same on a machine registered in ECCE, not in a calculation:
+
+    ecce-machine-put [--force] [--mkdir] <machine> <file> ... <directory>
+    ecce-machine-run [--timeout SECONDS] <machine> <command> [arg ...]
+
+(also `ecce-remote put --machine <machine> ...` and `ecce-remote run --machine
+<machine> -- ...`). `ecce-machine-put` puts the files in the directory on the
+machine, which must exist unless you add `--mkdir`; a file is replaced only
+with `--force`. `ecce-machine-run` runs the command in your home directory
+there. Both use the login ECCE already holds and each use is added to
+`~/.ECCE/machine_remote.log`.
+
 ## Scripted large ECCE-QM launches
 
 The stand-alone Launcher asks **Large ECCE-QM calculation** in a wx modal

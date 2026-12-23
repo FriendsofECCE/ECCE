@@ -762,7 +762,9 @@ void CalcMgrApp::remoteRequestMCB(JMSMessage& msg)
                                    msg.getProperty("force") == "1",
                                    msg.getProperty("to"), files,
                                    msg.getProperty("command"),
-                                   msg.getIntProperty("seconds"), lines))
+                                   msg.getIntProperty("seconds"), lines,
+                                   msg.getProperty("machine"),
+                                   msg.getProperty("mkdir") == "1"))
     reply("busy", lines);
   else
     reply("done", lines);

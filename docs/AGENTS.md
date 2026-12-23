@@ -3116,6 +3116,22 @@ stderr and exits with its exit code; the time limit is 60 s by default
 stderr, exit 65; 2: no ECCE; 3, 4, 5 as for `ecce-fetch`; 64: usage. Each
 request, and each refusal, is added to the calculation's run log.
 
+    ecce-machine-put [--force] [--mkdir] <machine> <file> ... <directory>
+    ecce-machine-run [--timeout SECONDS] <machine> <command> [arg ...]
+
+The same on a machine registered in ECCE (#1002), outside any calculation: for
+example to fill the pseudopotential directory named in a machine's setup
+(`ecce-remote put --machine M ...` and `ecce-remote run --machine M -- ...`
+are the same commands). **Use them only when the user asked for the action.**
+They act only on machines registered in ECCE, with the login ECCE holds (a
+password is asked for in the Organizer). `put` puts the files in `<directory>`
+(the last argument; `~/x` starts at the login's home) and refuses a directory
+that does not exist unless `--mkdir`, and a file that exists unless `--force`
+(never a symbolic link). `run` starts `sh -c` in the home directory with the
+same output, exit code (124: time limit, 60 s default) and refusal rules as
+`ecce-remote run`. Every use and refusal is added to
+`~/.ECCE/machine_remote.log` (there is no run log without a calculation).
+
     ecce-remote put proj/calc-1 --to Inputs data.dat
     ecce-remote run proj/calc-1 -- ls -l
 

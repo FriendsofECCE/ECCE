@@ -39,6 +39,7 @@
 #include <fstream>
 #include "util/TempStorage.H"
 #include "dsm/ActivityLog.H"
+#include "dsm/MachinePreferences.H"
 #include "util/TDateTime.H"
 #include "util/SDirectory.H"
 #include "comm/ReconnectRules.H"
@@ -81,6 +82,33 @@ bool JobCatchUp::loginFor(const TaskJob* calc, RCommandLogin& login, string& why
   login.libPath = m->libPath();
   login.sourceFile = m->sourceFile();
   delete m;
+  return true;
+}
+
+
+//  The login of a machine registered in ECCE (the user's entry for it), the
+//  one the Launch panel would use; false if there is none.
+bool JobCatchUp::loginForMachine(const string& machine, RCommandLogin& login, string& why)
+{
+  MachinePreferences* prefs = MachinePreferences::lookup(machine);
+  RefMachine* m = prefs ? prefs->getRegisteredMachine() : 0;
+  if (!m) {
+    why = machine + " is not a machine registered in ECCE";
+    return false;
+  }
+  if (m->noRemoteAccess()) {
+    why = machine + " has no remote access";
+    return false;
+  }
+  login.machine = m->fullname();
+  login.remShell = prefs->getRemoteShell();
+  login.locShell = m->shell();
+  login.user = prefs->getUsername();
+  login.frontend = m->frontendMachine();
+  login.frontendBypass = m->frontendBypass();
+  login.shellPath = m->shellPath();
+  login.libPath = m->libPath();
+  login.sourceFile = m->sourceFile();
   return true;
 }
 
@@ -549,13 +577,25 @@ bool insideRelative(const string& p, string& why)
   return true;
 }
 
-//  Checks one put target on the machine: its folder resolves (symbolic links
-//  followed) to a place inside the run directory, the file is no link and no
-//  folder, and exists only with force. Prints "OK <absolute path>" or "NO
-//  <reason>".
-string targetScript(const string& dir, const string& rel, bool force)
+//  A directory for the shell: "~" and "~/x" start at the login's home.
+string shdir(const string& d)
 {
-  return "cd -P " + shq(dir) + " 2>/dev/null || { echo 'NO the run directory is missing'; exit 0; }\n"
+  if (d == "~") return "\"$HOME\"";
+  if (d.compare(0, 2, "~/") == 0) return "\"$HOME\"" + shq(d.substr(1));
+  return shq(d);
+}
+
+//  Checks one put target on the machine: its folder resolves (symbolic links
+//  followed) to a place inside `dir`, the file is no link and no folder, and
+//  exists only with force. A missing `dir` is made with mkdir. Prints "OK
+//  <absolute path>" or "NO <reason>".
+string targetScript(const string& dir, const string& rel, bool force,
+                    bool mkdir, const string& missing)
+{
+  return "cd -P " + shdir(dir) + " 2>/dev/null || " +
+         (mkdir ? "{ mkdir -p " + shdir(dir) + " 2>/dev/null && cd -P " + shdir(dir) +
+                  " 2>/dev/null || { echo 'NO the directory cannot be made'; exit 0; }; }\n"
+                : "{ echo " + shq("NO " + missing) + "; exit 0; }\n") +
          "R=$(pwd -P); REL=" + shq(rel) + "\n"
          "P=$(dirname \"$REL\"); B=$(basename \"$REL\")\n"
          "cd -P \"$R/$P\" 2>/dev/null || { echo \"NO the folder $P is not in the run directory\"; exit 0; }\n"
@@ -574,9 +614,10 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
                               const string& to, const vector<string>& files,
                               const string& command, int seconds,
                               const LoginFn& loginFn, const RemoteFn& remote,
-                              vector<string>& lines)
+                              vector<string>& lines, const string& machine, bool mkdir)
 {
-  const string name = calc->getName();
+  const bool onMachine = calc == 0;
+  const string name = onMachine ? machine : calc->getName();
   string what = mode == "put" ? "put" : "run";
   for (size_t i = 0; i < files.size(); i++) what += " " + files[i];
   if (mode == "put" && !to.empty()) what += " into " + to;
@@ -586,8 +627,17 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
     try {
       TDateTime date;
       const string entry = ActivityLog::entry(ActivityLog::INFO, "ecce-remote",
-          date, (what + (force ? " (--force)" : "") + ": " + summary).c_str());
-      calc->appendJobLogCreating("ecce-remote", entry.c_str());
+          date, (what + (force ? " (--force)" : "") + (mkdir ? " (--mkdir)" : "") +
+                 ": " + summary).c_str());
+      if (calc) {
+        calc->appendJobLogCreating("ecce-remote", entry.c_str());
+      } else {
+        //  A machine has no run log: its uses go in the user's own file.
+        std::ofstream log((string(Ecce::realUserPrefPath()) + "machine_remote.log").c_str(),
+                          std::ios::app);
+        log << "machine " << machine << ": " << entry;
+        if (entry.empty() || entry[entry.size() - 1] != '\n') log << "\n";
+      }
     } catch (...) {}
   };
   auto refuse = [&](const string& why) {
@@ -597,17 +647,27 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
     return false;
   };
 
-  const Launchdata ld = calc->launchdata();
-  const string dir = calc->jobdata().jobpath;
-  if (ld.machine.empty() || dir.empty())
+  Launchdata ld;
+  string dir;
+  if (onMachine) {
+    ld.machine = machine;
+    dir = mode == "put" ? to : string();
+    if (machine.empty()) return refuse("no machine");
+    if (mode == "put" && dir.empty()) return refuse("no directory to put the files in");
+  } else {
+    ld = calc->launchdata();
+    dir = calc->jobdata().jobpath;
+  }
+  if (!onMachine && (ld.machine.empty() || dir.empty()))
     return refuse("not launched: no run directory is recorded");
-  const ResourceDescriptor::RUNSTATE st = calc->getState();
+  const ResourceDescriptor::RUNSTATE st = onMachine ? ResourceDescriptor::STATE_COMPLETED
+                                                    : calc->getState();
   if (!force && (st == ResourceDescriptor::STATE_SUBMITTED ||
                  st == ResourceDescriptor::STATE_RUNNING ||
                  st == ResourceDescriptor::STATE_WAITING))
     return refuse("the job is still running; --force acts anyway");
   string why;
-  string folder = to.empty() ? "." : to;
+  string folder = (to.empty() || onMachine) ? "." : to;
   if (mode == "put") {
     if (files.empty()) return refuse("no file to put");
     if (folder != "." && !insideRelative(folder, why)) return refuse(why);
@@ -620,7 +680,8 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
 
   RCommandLogin args;
   RCommand* conn = 0;
-  if (!loginFor(calc, args, why)) return refuse(why);
+  if (!(onMachine ? loginForMachine(machine, args, why) : loginFor(calc, args, why)))
+    return refuse(why);
   if (loginFn ? !loginFn(args, conn, why) : !(conn = args.open())) {
     if (why.empty()) why = "could not log in to " + ld.machine;
     return refuse(why);
@@ -635,7 +696,7 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
       //  exit code of the command itself; base64 keeps any bytes intact.
       const long cap = 256 * 1024;
       const string lim = std::to_string(limit), capS = std::to_string(cap);
-      string sc = "cd -P " + shq(dir) + " 2>/dev/null || { echo 'NO the run directory is missing'; exit 0; }\n"
+      string sc = (dir.empty() ? string() : "cd -P " + shdir(dir) + " 2>/dev/null || { echo 'NO the run directory is missing'; exit 0; }\n") +
                   "T=$(mktemp -d \"${TMPDIR:-/tmp}/ecce-remote.XXXXXX\") || { echo 'NO no scratch folder'; exit 0; }\n"
                   "if command -v timeout >/dev/null 2>&1; then\n"
                   "  timeout -k 5 " + lim + " sh -c " + shq(command) + " >\"$T/o\" 2>\"$T/e\" </dev/null\n"
@@ -698,7 +759,11 @@ bool JobCatchUp::remoteAction(TaskJob* calc, const string& mode, bool force,
         break;
       }
       string chk;
-      c->execout(targetScript(dir, rel, force), chk, "", 60);
+      c->execout(targetScript(dir, rel, force, onMachine && mkdir,
+                              onMachine ? "the directory " + to + " does not exist on " +
+                                          ld.machine + "; --mkdir makes it"
+                                        : string("the run directory is missing")),
+                 chk, "", 60);
       const string row = chk.substr(0, chk.find('\n'));
       if (row.compare(0, 3, "OK ") != 0) {
         const string r = row.compare(0, 3, "NO ") == 0 ? row.substr(3) : "cannot check the target on " + ld.machine;

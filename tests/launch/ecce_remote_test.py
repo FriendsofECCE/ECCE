@@ -185,6 +185,58 @@ def main():
                 runlog = open(os.path.join(outputs, name), errors="replace").read()
         check("ecce-remote" in runlog and "exit 7" in runlog and "refused" in runlog,
               "requests and refusals are in the run log")
+
+        #  The same on a registered machine (#1002), and through the two names.
+        mdir = os.path.join(s.state, "mach put")
+        os.makedirs(mdir)
+        open(local, "w").write("m1\n")
+        rc, out, err = run("put", "--machine", "localhost", local, mdir)
+        check(rc == 0 and open(os.path.join(mdir, "data file.txt")).read() == "m1\n",
+              "machine put stores the file (rc=%s %r)" % (rc, err))
+        open(local, "w").write("m2\n")
+        rc, out, err = run("put", "--machine", "localhost", local, mdir)
+        check(rc == 65 and b"exists" in err and
+              open(os.path.join(mdir, "data file.txt")).read() == "m1\n",
+              "machine put: no overwrite without --force (rc=%s)" % rc)
+        rc, out, err = run("put", "--force", "--machine", "localhost", local, mdir)
+        check(rc == 0 and open(os.path.join(mdir, "data file.txt")).read() == "m2\n",
+              "machine put: --force replaces (rc=%s)" % rc)
+        newdir = os.path.join(s.state, "made", "deeper")
+        rc, out, err = run("put", "--machine", "localhost", local, newdir)
+        check(rc == 65 and b"--mkdir" in err and not os.path.exists(newdir),
+              "machine put: a missing directory is refused (rc=%s %r)" % (rc, err))
+        rc, out, err = run("put", "--mkdir", "--machine", "localhost", local, newdir)
+        check(rc == 0 and os.path.isfile(os.path.join(newdir, "data file.txt")),
+              "machine put: --mkdir makes it (rc=%s %r)" % (rc, err))
+        rc, out, err = run("put", "--machine", "nosuchmachine", local, mdir)
+        check(rc == 65 and b"not a machine registered" in err,
+              "an unregistered machine is refused (rc=%s %r)" % (rc, err))
+        rc, out, err = run("run", "--machine", "localhost", "--", "echo out; echo err >&2; exit 5")
+        check(rc == 5 and out == b"out\n" and err == b"err\n",
+              "machine run: output, error and exit code come back (rc=%s %r %r)" % (rc, out, err))
+        rc, out, err = run("run", "--machine", "localhost", "--timeout", "2", "--", "sleep 30")
+        check(rc == 124, "machine run: the time limit, exit 124 (rc=%s)" % rc)
+        rc, out, err = run("run", "--machine", "nosuchmachine", "--", "true")
+        check(rc == 65, "machine run on an unregistered machine is refused (rc=%s)" % rc)
+        rc, out, err = run("put", "--machine", "localhost", local)
+        check(rc == 64, "machine put without a directory: usage (rc=%s)" % rc)
+        for name, argv in (("ecce-machine-put", ["--force", "localhost", local, mdir]),
+                           ("ecce-machine-run", ["localhost", "echo", "alias"])):
+            alias = os.path.join(build, name)
+            if not os.access(alias, os.X_OK):
+                check(False, "%s is built" % name)
+                continue
+            r = subprocess.run([alias] + argv, env=s.env(), stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=300)
+            check(r.returncode == 0 and (name.endswith("put") or r.stdout == b"alias\n"),
+                  "%s works (rc=%s %r)" % (name, r.returncode, r.stderr))
+        home = s.env().get("ECCE_REALUSERHOME", s.env()["HOME"])
+        try:
+            mlog = open(os.path.join(home, ".ECCE", "machine_remote.log"), errors="replace").read()
+        except OSError:
+            mlog = ""
+        check("machine localhost" in mlog and "exit 5" in mlog and "refused" in mlog,
+              "machine uses and refusals are in ~/.ECCE/machine_remote.log")
     finally:
         if org and org.poll() is None:
             org.terminate()

@@ -1,6 +1,14 @@
 /*
  * ecce-remote put [--force] [--to FOLDER] <calculation> <file> ...
  * ecce-remote run [--force] [--timeout SECONDS] <calculation> -- <command> [arg ...]
+ * ecce-remote put [--force] [--mkdir] --machine <machine> <file> ... <directory>
+ * ecce-remote run [--timeout SECONDS] --machine <machine> -- <command> [arg ...]
+ *
+ * With --machine (or as ecce-machine-put / ecce-machine-run) the same on a
+ * machine registered in ECCE, not in a calculation: put to <directory> (the
+ * last argument; it must exist unless --mkdir), run in the login's home. A
+ * file is replaced only with --force. Each use is added to
+ * ~/.ECCE/machine_remote.log.
  *
  * Puts local files into a calculation's run directory on its compute
  * machine, or runs a command there (in the run directory, by `sh -c`; the
@@ -140,32 +148,73 @@ int main(int argc, char **argv)
 
   const char *usage =
       "usage: ecce-remote put [--force] [--to FOLDER] <calculation> <file> ...\n"
-      "       ecce-remote run [--force] [--timeout SECONDS] <calculation> -- <command> [arg ...]";
-  if (argc < 2 || (string(argv[1]) != "put" && string(argv[1]) != "run")) {
+      "       ecce-remote run [--force] [--timeout SECONDS] <calculation> -- <command> [arg ...]\n"
+      "       ecce-remote put [--force] [--mkdir] --machine <machine> <file> ... <directory>\n"
+      "       ecce-remote run [--timeout SECONDS] --machine <machine> -- <command> [arg ...]\n"
+      "       ecce-machine-put [--force] [--mkdir] <machine> <file> ... <directory>\n"
+      "       ecce-machine-run [--timeout SECONDS] <machine> <command> [arg ...]";
+  vector<string> av(argv + 1, argv + argc);
+  //  ecce-machine-put / ecce-machine-run are this program under two more names.
+  const string self = argv[0];
+  const string prog = self.substr(self.rfind('/') == string::npos ? 0 : self.rfind('/') + 1);
+  if (prog == "ecce-machine-put" || prog == "ecce-machine-run") {
+    const string m = prog == "ecce-machine-put" ? "put" : "run";
+    vector<string> opts, rest;
+    size_t i = 0;
+    for (; i < av.size() && av[i].compare(0, 2, "--") == 0; i++) {
+      opts.push_back(av[i]);
+      if (av[i] == "--timeout" && i + 1 < av.size()) opts.push_back(av[++i]);
+    }
+    if (i >= av.size()) { std::cerr << usage << std::endl; return 64; }
+    vector<string> out(1, m);
+    out.insert(out.end(), opts.begin(), opts.end());
+    out.push_back("--machine");
+    out.push_back(av[i++]);
+    if (m == "run") out.push_back("--");
+    out.insert(out.end(), av.begin() + i, av.end());
+    av = out;
+  }
+  if (av.empty() || (av[0] != "put" && av[0] != "run")) {
     std::cerr << usage << std::endl;
     return 64;
   }
-  const string mode = argv[1];
-  bool force = false;
+  const string mode = av[0];
+  bool force = false, mkdir = false;
   int seconds = 60;
-  string to, calc, command;
-  vector<string> files;
-  for (int i = 2; i < argc; i++) {
-    string a = argv[i];
+  string to, calc, machine, command;
+  vector<string> pos, files;
+  for (size_t i = 1; i < av.size(); i++) {
+    const string& a = av[i];
     if (a == "--force") force = true;
-    else if (a == "--to" && mode == "put" && i + 1 < argc) to = argv[++i];
-    else if (a == "--timeout" && mode == "run" && i + 1 < argc) {
-      seconds = atoi(argv[++i]);
+    else if (a == "--mkdir" && mode == "put") mkdir = true;
+    else if (a == "--machine" && i + 1 < av.size()) machine = av[++i];
+    else if (a == "--to" && mode == "put" && i + 1 < av.size()) to = av[++i];
+    else if (a == "--timeout" && mode == "run" && i + 1 < av.size()) {
+      seconds = atoi(av[++i].c_str());
       if (seconds <= 0) { std::cerr << usage << std::endl; return 64; }
-    } else if (a == "--" && mode == "run" && !calc.empty()) {
-      for (int k = i + 1; k < argc; k++) command += (k > i + 1 ? " " : "") + string(argv[k]);
+    } else if (a == "--" && mode == "run" && (!machine.empty() || !pos.empty())) {
+      for (size_t k = i + 1; k < av.size(); k++) command += (k > i + 1 ? " " : "") + av[k];
       break;
-    } else if (calc.empty()) calc = a;
-    else if (mode == "put") files.push_back(absolute(a));
-    else { std::cerr << usage << std::endl; return 64; }
+    } else pos.push_back(a);
   }
-  if (calc.empty() || (mode == "put" && files.empty()) ||
-      (mode == "run" && command.empty())) {
+  bool good;
+  if (!machine.empty()) {
+    //  put: the last argument is the directory on the machine.
+    good = !mkdir || mode == "put";
+    good = good && to.empty() && (mode == "put" ? pos.size() >= 2 : pos.empty() && !command.empty());
+    if (good && mode == "put") {
+      to = pos.back();
+      pos.pop_back();
+      for (size_t i = 0; i < pos.size(); i++) files.push_back(absolute(pos[i]));
+    }
+  } else {
+    good = !mkdir && !pos.empty() && (mode == "put" ? pos.size() >= 2 : pos.size() == 1 && !command.empty());
+    if (good) {
+      calc = pos[0];
+      for (size_t i = 1; i < pos.size() && mode == "put"; i++) files.push_back(absolute(pos[i]));
+    }
+  }
+  if (!good) {
     std::cerr << usage << std::endl;
     return 64;
   }
@@ -173,7 +222,7 @@ int main(int argc, char **argv)
   const string sessKey = sessionKey();
   if (sessKey.empty()) return notRunning();
   string url, why;
-  if (!toUrl(calc, url, why)) {
+  if (machine.empty() && !toUrl(calc, url, why)) {
     std::cerr << "ecce-remote: " << calc << ": " << why << std::endl;
     return 65;
   }
@@ -199,6 +248,8 @@ int main(int argc, char **argv)
   msg->addProperty("mode", mode);
   msg->addProperty("force", force ? "1" : "0");
   msg->addProperty("to", to);
+  msg->addProperty("machine", machine);
+  msg->addProperty("mkdir", mkdir ? "1" : "0");
   msg->addProperty("command", command);
   msg->addIntProperty("seconds", seconds);
   msg->addIntProperty("n", (int)files.size());
