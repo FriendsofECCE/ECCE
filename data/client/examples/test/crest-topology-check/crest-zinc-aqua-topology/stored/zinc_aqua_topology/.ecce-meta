@@ -37,7 +37,7 @@
 .	http://www.emsl.pnl.gov/ecce:moleculeDocument		chemsys.mvm
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
-.	http://www.emsl.pnl.gov/ecce:owner		andy
+.	http://www.emsl.pnl.gov/ecce:owner		ecce
 .	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1794515732.008 idle=0 at=1794515732\ncrest stage=crude mtd=6/6 est=20 estunit=sec iter=1 nopt=1 emin=0.00000 remain=1 window=2.50\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm

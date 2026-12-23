@@ -5,5 +5,7 @@ EGRADVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 ETIME	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 EWVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 GEOMTRACE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+KEIGEN	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
+KPOINTS	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TE	http://www.emsl.pnl.gov/ecce:mime-type		text/xml
 TEVEC	http://www.emsl.pnl.gov/ecce:mime-type		text/xml

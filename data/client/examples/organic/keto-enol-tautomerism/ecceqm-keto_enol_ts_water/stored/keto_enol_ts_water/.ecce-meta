@@ -39,7 +39,7 @@
 .	http://www.emsl.pnl.gov/ecce:moleculeDocument		chemsys.mvm
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
-.	http://www.emsl.pnl.gov/ecce:owner		andy
+.	http://www.emsl.pnl.gov/ecce:owner		ecce
 .	http://www.emsl.pnl.gov/ecce:progress		# seq=4 sent=1797926885.696 idle=0 at=1797926885\nscf cycle=8 energy=-269.1878981725 dE=-4.55e-13/1e-10 grad=2.42e-08/1e-07 converged=yes\nscf~ dE=-1.50e-06,-1.05e-08,-7.94e-09,-5.16e-10,-3.58e-11,-3.64e-12,-4.55e-13\nfreq kind=analytic point=39/39 done=yes real=32 imaginary=1 zpe=0.1030530808\nopt step=16 energy=-269.1878981725 maxgrad=2.30e-06/3e-04 rmsgrad=9.53e-07/1e-04 maxstep=2.99e-04/4e-03 rmsstep=8.75e-05/2e-03 dE=-2.94e-08/5e-06 converged=yes\nopt~ maxgrad=1.62e-01,1.10e-01,4.75e-02,2.72e-02,8.66e-03,1.46e-02,5.78e-03,7.11e-03,3.59e-03,2.27e-03,8.93e-04,7.77e-04,3.17e-04,1.92e-04,2.57e-05,2.30e-06\nopt~ rmsgrad=4.34e-02,3.14e-02,1.48e-02,9.79e-03,3.10e-03,5.11e-03,1.85e-03,2.00e-03,1.02e-03,7.32e-04,3.14e-04,2.56e-04,1.04e-04,6.13e-05,8.26e-06,9.53e-07\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm

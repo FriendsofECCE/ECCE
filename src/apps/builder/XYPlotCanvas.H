@@ -168,6 +168,9 @@ class XYPlotCanvas : public wxPanel
 
     void setXAxisLabel(const wxString& s) { p_xLabel = s; Refresh(); }
     void setYAxisLabel(const wxString& s) { p_yLabel = s; Refresh(); }
+    /** Two plots side by side on one y axis: this one ends as low as the other,
+     *  whose lower margin grows with its rows of line labels. */
+    void alignBottomWith(XYPlotCanvas *other) { p_leader = other; if (other) other->p_follower = this; }
     // Aligned axes for a column of plots with different y scales.
     void setLockX(bool lock) { p_lockX = lock; fitAll(); }
     void setLeftMargin(int pixels) { p_leftMargin = pixels; Refresh(); }
@@ -482,8 +485,13 @@ class XYPlotCanvas : public wxPanel
       const int vRow = haveV ? (ch + 4) * vRows : 0;
       const bool vAsTicks = haveV && p_linesAsTicks;
       const int labelTop = vAsTicks ? 6 : ch + 8;   // below the frame
-      const int bottom = p_showXAxis
+      int bottom = p_showXAxis
           ? (haveV ? labelTop + 4 : ch + 12) + vRow + (xTitle ? th + 12 : 0) : 8;
+      if (p_leader) bottom = std::max(bottom, p_leader->p_bottom);
+      if (bottom != p_bottom) {
+        p_bottom = bottom;
+        if (p_follower) p_follower->Refresh();
+      }
       const int plotW = std::max(40, size.x - left - right);
       const int plotH = std::max(30, size.y - top - bottom);
       p_plot = wxRect(left, top, plotW, plotH);
@@ -1279,6 +1287,8 @@ class XYPlotCanvas : public wxPanel
     PlotPalette p_palette;
     std::vector<Curve> p_curves;
     wxString p_title, p_xLabel, p_yLabel;
+    XYPlotCanvas *p_leader = 0, *p_follower = 0;   // siblings of one panel
+    int p_bottom = 0;
     wxString p_roPoint, p_roX, p_roXUnit, p_roY, p_roYUnit;
     bool p_showKey, p_showXAxis;
     int p_keyMaxRows = 0, p_keyDrawn = 0;

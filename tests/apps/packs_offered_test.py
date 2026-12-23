@@ -3,7 +3,7 @@
 
 The ECCE_TEST_ORGANIZER hook `packs codes` answers with the application
 types of the "New ... Calculation" entries.  Without packs MOPAC is not
-offered and ECCE-QM and NWChem are; after `ecce-pack install` of the MOPAC pack
+offered and ECCE-QM and Vina are; after `ecce-pack install` of the MOPAC pack
 (folder from ECCE_PACK_DIRS) it is; after `ecce-pack remove` it is gone again.
 Gaussian-09 is retired: not offered with its pack either.
 
@@ -67,7 +67,7 @@ def run(display):
         codes, log = offered(display, dirs, data, work)
         expect(codes is not None, "the hook `packs codes` answers", log)
         codes = codes or set()
-        expect({"ECCE-QM", "NWChem"} <= codes, "no packs: ECCE-QM and NWChem are offered", log)
+        expect({"ECCE-QM", "Vina"} <= codes, "no packs: ECCE-QM and Vina are offered", log)
         expect("Gaussian-09" not in codes and "MOPAC" not in codes,
                "no packs: Gaussian-09 and MOPAC are not offered", log)
 

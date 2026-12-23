@@ -37,7 +37,7 @@
 .	http://www.emsl.pnl.gov/ecce:moleculeDocument		chemsys.mvm
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
-.	http://www.emsl.pnl.gov/ecce:owner		andy
+.	http://www.emsl.pnl.gov/ecce:owner		ecce
 .	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1796163686.837 idle=0 at=1796163686\nscf cycle=10 energy=-267.8885485829449635 dE=9.46e-09/1.000e-08 converged=yes\nscf~ dE=0.00e+00,-7.08e-02,-2.66e-02,-1.65e-02,-3.64e-02,-1.78e-04,-4.63e-05,-3.40e-07,-5.87e-07,9.46e-09\nresult disp=D3\nfreq kind=analytic point=36/36 last=Loop real=27 imaginary=0 done=yes zpe=0.09010418\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm

@@ -746,6 +746,13 @@ std::vector<string> Ecce::codePartDirs(CodePart part)
   return dirs;
 }
 
+static bool sameContent(const string& a, const string& b)
+{
+  std::ifstream x(a.c_str(), std::ios::binary), y(b.c_str(), std::ios::binary);
+  return x && y && std::equal(std::istreambuf_iterator<char>(x), std::istreambuf_iterator<char>(),
+                              std::istreambuf_iterator<char>(y), std::istreambuf_iterator<char>());
+}
+
 string Ecce::codeFile(CodePart part, const string& name)
 {
   std::vector<string> dirs = codePartDirs(part);
@@ -754,10 +761,11 @@ string Ecce::codeFile(CodePart part, const string& name)
     struct stat st;
     if (stat(path.c_str(), &st) != 0) continue;
     // A site that changed a code's file in the install, as before packs,
-    // would otherwise look in vain for why it has no effect.
+    // would otherwise look in vain for why it has no effect.  An unchanged
+    // copy is no news.
     const string hidden = dirs.back() + "/" + name;
     static std::set<string> told;
-    if (stat(hidden.c_str(), &st) == 0 && told.insert(hidden).second)
+    if (stat(hidden.c_str(), &st) == 0 && told.insert(hidden).second && !sameContent(hidden, path))
       std::cerr << "ECCE: " << hidden << " is not used: the code pack has "
                 << path << std::endl;
     return path;
