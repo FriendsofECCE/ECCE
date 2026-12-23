@@ -1,7 +1,8 @@
 Organic Chemistry
-Single, double and triple C-C bonds, benzene pi orbitals, and the transition states and reaction paths of a Diels-Alder and an SN2 reaction, and relaxed torsion scans of ethane, butane and N-methylacetamide.
+Single, double and triple C-C bonds, benzene pi orbitals, the transition states and reaction paths of a Diels-Alder and an SN2 reaction, relaxed torsion scans of ethane, butane and N-methylacetamide, and the enantiomers and the meso form of 2,3-dichlorobutane.
 bonding-in-hydrocarbons|Bonding in hydrocarbons
 conformations|Conformations
 reactions|Reactions
 substitution-vs-elimination|Substitution vs elimination
 keto-enol-tautomerism|Keto-enol tautomerism
+chirality|Chirality

@@ -92,6 +92,9 @@ ORGANIC.update({
     "acetone_keto": QM_MIN, "propen_2_ol": QM_MIN, "acac_keto": QM_MIN,
     "acac_enol": QM_MIN, "keto_enol_ts": QM_TS, "keto_enol_ts_water": QM_TS,
     "keto_enol_water": QM_TS,
+    # #858, enantiomers and a diastereomer: minima with frequencies.
+    "dichlorobutane_ss": VIBS + ["GEOMTRACE", "MO"], "dichlorobutane_rr": VIBS + ["GEOMTRACE", "MO"],
+    "dichlorobutane_meso": VIBS + ["GEOMTRACE", "MO"],
 })
 SPECTROSCOPY = {c: ORCA_RAMAN for c in (
     "formaldehyde", "acetaldehyde", "acetone", "acetic_acid", "acetate_anion",
