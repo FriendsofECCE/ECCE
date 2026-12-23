@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -47,8 +49,9 @@ void usage()
     "         [--from ps] [--to ps]\n"
     "residence time of the molecules of sel (one atom each) in the shell of ref.\n"
     "       mdanalysis --conductivity groups.txt --traj file --temperature K\n"
-    "         [--charge-ref e] [--charge-sel e] [--from ps] [--to ps]\n"
-    "ionic conductivity (S/m) of the single-atom ions: ref = cations, sel = anions.\n"
+    "         [--charge-ref e] [--charge-sel e] [--ions file] [--from ps] [--to ps]\n"
+    "ionic conductivity (S/m): ref = cations, sel = anions, single atoms unless --ions\n"
+    "lists the ions, one per line: ref|sel charge atom mass [atom mass ...]\n"
     "       mdanalysis --rmsf atoms.txt --ref start.trr --traj file.trr|file.xtc\n"
     "         [--from ps] [--to ps]\n"
     "fluctuations (nm) after a fit on start.trr; molecules must be whole.\n"
@@ -121,6 +124,27 @@ int runResidence(const std::string& list, const MdSource& traj, const ResidenceO
   return 0;
 }
 
+bool readIons(const std::string& path, std::vector<ConductivityOptions::Ion>& ions, std::string& error)
+{
+  std::ifstream in(path.c_str());
+  std::string line;
+  if (!in) { error = "cannot read " + path; return false; }
+  while (std::getline(in, line)) {
+    std::istringstream ls(line);
+    std::string key;
+    ConductivityOptions::Ion io;
+    int atom;
+    double mass;
+    if (!(ls >> key)) continue;
+    if ((key != "ref" && key != "sel") || !(ls >> io.charge)) { error = path + ": cannot read the line \"" + line + "\""; return false; }
+    io.kind = key == "sel";
+    while (ls >> atom >> mass) { io.atoms.push_back(atom); io.mass.push_back(mass); }
+    if (io.atoms.empty()) { error = path + ": an ion without atoms"; return false; }
+    ions.push_back(io);
+  }
+  return true;
+}
+
 int runConductivity(const std::string& list, const MdSource& traj, const ConductivityOptions& opt)
 {
   MdGroups g;
@@ -190,7 +214,7 @@ static int run(int argc, char **argv)
   HbondOptions hb;
   ResidenceOptions res;
   RmsdOptions rd;
-  std::string rmsdList, conductivityList;
+  std::string rmsdList, conductivityList, ionsPath;
   ConductivityOptions cond;
   double tref = 0, fitFrom = 0, fitTo = 0, from = -1e30, to = 1e30;
   int lags = 120;
@@ -216,6 +240,7 @@ static int run(int argc, char **argv)
     else if (a == "--residence" && more) residenceList = argv[++i];
     else if (a == "--conductivity" && more) conductivityList = argv[++i];
     else if (a == "--temperature" && more) cond.temperature = atof(argv[++i]);
+    else if (a == "--ions" && more) ionsPath = argv[++i];
     else if (a == "--charge-ref" && more) cond.chargeRef = atof(argv[++i]);
     else if (a == "--charge-sel" && more) cond.chargeSel = atof(argv[++i]);
     else if (a == "--cutoff" && more) res.cutoff = atof(argv[++i]);
@@ -269,6 +294,7 @@ static int run(int argc, char **argv)
     source.order.clear();
     cond.from = from;
     cond.to = to;
+    if (!ionsPath.empty() && !readIons(ionsPath, cond.ions, err)) return fail(err);
     return runConductivity(conductivityList, source, cond);
   }
   if (!rdfList.empty() || !profileList.empty()) {
