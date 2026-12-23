@@ -4078,6 +4078,8 @@ void MoPanel::orbitalPointChanged()
    //  must fill when the TS point is selected.
    IPropCalculation *calc = getCalculation();
    const bool sparse = calc && calc->orbitalsAtSomePointsOnly();
+   //  Not told by the rows: the unfilled grid has five blank ones.
+   if (needsInitialization()) return;
    if (p_mogrid == 0 || (p_mogrid->GetNumberRows() == 0 && !sparse)) return;
    //  The same orbital at the new point; a point without orbitals in
    //  between does not lose it.

@@ -31,3 +31,10 @@ issues: [1218]
   draws the same orbital once the panel has the viewer and nothing plays.
   Not at once: `PlaybackControl::IsPlaying()` is false inside a tick (one-shot
   timer), and "Show MO while playing" puts its own orbital there first.
+- **An unopened MOs panel's grid has five blank rows** (`CreateGrid(5, 5)`),
+  so "no rows" does not mean "not filled yet": ask `needsInitialization()`.
+  A point click used to fill the table without the note, and only the
+  accidental draw above, which took the viewer, finished the opening.
+- **The Builder script's `panel NAME` opened only Tools panels** and answered
+  "no Tools menu item" for MOs or IRC Path, so tests read a panel that was
+  never opened. It now opens property panels too; check its outcome.

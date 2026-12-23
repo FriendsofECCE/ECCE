@@ -162,6 +162,7 @@ def main():
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             lines, png, "orcaircmo", {"ECCE_PANEL_MODE": "detail"})
         check("segmentation" not in text.lower(), "no crash in the Builder log")
+        check("menu item" not in text, "the script opened the property panels")
         notes = re.findall(r"BUILDER: monote (.*)", text)
         if len(notes) != len(steps) or text.count("BUILDER: mostate\n") != len(steps):
             say(text[-3000:])

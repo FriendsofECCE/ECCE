@@ -294,6 +294,7 @@ def main():
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             lines, png, "ecceqmptorb", {"ECCE_PANEL_MODE": "detail"})
         check("segmentation" not in text.lower(), "no crash in the Builder log")
+        check("menu item" not in text, "the script opened the property panels")
         notes = re.findall(r"BUILDER: monote (.*)", text)
         if len(notes) != 3 or text.count("BUILDER: mostate\n") != 3:
             say(text[-3000:])
@@ -313,6 +314,26 @@ def main():
         check("scan point 5" in notes[2], "after selecting point 5 the note names it")
         check(listed(last, pointE[-1]), "after selecting point 5 the panel lists point 5's energies")
         check([v for _, v in first] != [v for _, v in last], "the listed energies differ between point 1 and point 5")
+        # A click while MOs was never opened must not fill its table
+        # beside the old note; opening it then shows the selected point.
+        text, shots = bo.runScript(
+            s, display, env, wrappers, ["-context", "file://" + calc + "/"],
+            ["wait 6000", "panel Relaxed Scan", "wait 1500", "scanclick 4", "scanclick 0",
+             "wait 1000", "mostate", "mosurf", "panel MOs", "wait 1500", "mostate", "mosurf",
+             "quit"], png, "ecceqmptlate", {"ECCE_PANEL_MODE": "detail"})
+        check("menu item" not in text, "the script opened both panels")
+        notes = re.findall(r"BUILDER: monote (.*)", text)
+        st = surfaces(text)
+        if len(notes) != 2 or len(st) != 2:
+            say(text[-3000:])
+            check(False, "both states of the panel opened late were reported")
+            return 1
+        unopened = text.split("BUILDER: mostate\n")[1].split("BUILDER:")[0]
+        check(not re.search(r"^row .*\d", unopened, re.M),
+              "a click before MOs was opened leaves it unfilled")
+        check("scan point 1" in notes[1] and listed(rowEnergies(text, 1), pointE[0]),
+              "MOs first opened after the click: point 1's note and energies")
+        check(nothing(st[0], 0) and nothing(st[1], 0), "neither the click nor opening draws")
         surfaceCases(lambda steps, name: bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             steps, png, name, {"ECCE_PANEL_MODE": "detail"})[0])

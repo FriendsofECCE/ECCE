@@ -50,6 +50,9 @@ may not leave the machine.
 (`ECCE_VIEWER_SCENE`) command only, and `zoom F` is inverted between the two.
 In `tests/apps/builder_overlay_test.py`, `runScript` raises on such a line;
 pass `allowUnknown=True` only to send a bad line on purpose.
+`panel NAME` opens a Tools panel or a property panel (`panel MOs`,
+`panel IRC Path`), as its menu entry does; for any other name it logs
+`no Tools or Properties menu item NAME`.
 
 ## One Builder script per tab
 

@@ -505,7 +505,9 @@ void Builder::runBuilderScript(const std::string& file)
           name.erase(0, 1);
         int id = p_toolMenu->FindItem(name);
         if (id == wxNOT_FOUND) {
-          outcome = "no Tools menu item " + name;
+          //  A property panel, as its Properties menu entry opens it.
+          if (!openPropertyPanel(name))
+            outcome = "no Tools or Properties menu item " + name;
         } else {
           p_toolMenu->Check(id, true);
           wxCommandEvent ev(wxEVT_MENU, id);
