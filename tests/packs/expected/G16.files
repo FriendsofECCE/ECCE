@@ -30,6 +30,7 @@ parsers/gaussian-16.fermicon
 parsers/gaussian-16.geomtrace
 parsers/gaussian-16.geomtrace-flush
 parsers/gaussian-16.geomtrace-input
+parsers/gaussian-16.hessian
 parsers/gaussian-16.hexpole
 parsers/gaussian-16.hirshfeld
 parsers/gaussian-16.irc

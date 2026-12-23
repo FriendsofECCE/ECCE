@@ -22,6 +22,7 @@ parsers/orca.etime
 parsers/orca.excited
 parsers/orca.ezeropt
 parsers/orca.geomtrace
+parsers/orca.hessian
 parsers/orca.hirshfeld
 parsers/orca.irc
 parsers/orca.ircgeom

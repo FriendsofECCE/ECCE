@@ -3774,3 +3774,12 @@ script: `molsurface show molecular|accessible|density` (density: the MOs panel o
 (returns when the surface is computed), `molsurface state`. `state` (and every command but
 `show`) prints `BUILDER: molsurface shown=<0|1> kind=<name> probe=<A> colour=<one|element|chargeN>
 area=<A^2> volume=<A^3> atoms=<N> busy=<0|1> drawn=<nodes in the scene> controls=<0|1>`. Drive it: `show`, `wait`, `state`.
+
+## Hessian of a frequency run (#486)
+A frequency run stores its Hessian as the result `HESSIAN`: the upper triangle
+of the symmetric 3N x 3N Cartesian matrix, row by row, in Hartree/Bohr**2,
+atoms and orientation as in the run's geometry (Gaussian: Input orientation).
+It has no Properties panel and is not written above 200 atoms. Readers:
+ORCA `<job>.hess`, NWChem `<name>.hess`, Gaussian 16 archive force constants,
+ECCE-QM `begin hessian` block. `tests/parsers/hessian_test.py` checks that the
+projected, mass-weighted matrix gives the printed frequencies within 0.5 cm-1.

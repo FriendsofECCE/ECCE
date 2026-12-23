@@ -24,6 +24,7 @@ parsers/nwchem.esp
 parsers/nwchem.ezeropt
 parsers/nwchem.fermi
 parsers/nwchem.geomtrace
+parsers/nwchem.hessian
 parsers/nwchem.latvec
 parsers/nwchem.launchpp
 parsers/nwchem.mdheader

@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+# ORCA's .hess file: the "$hessian" block is the full 3N x 3N matrix in
+# Eh/bohr2, in the atom order and orientation of the run's geometry, written
+# in groups of up to five columns.  The matrix is stored as HESSIAN.
+import re
+import sys
+from xtb_parse import configure_streams
+from hessian_block import emit, upper_from_full
+
+configure_streams()
+lines = sys.stdin.read().split("\n")
+n3 = 0
+full = []
+state = 0
+for line in lines:
+    if state == 0:
+        if line.strip() == "$hessian":
+            state = 1
+    elif state == 1:
+        if line.strip():
+            n3 = int(line.split()[0])
+            full = [[None] * n3 for _ in range(n3)]
+            state = 2
+    elif state == 2:
+        if line.startswith("$") or (not line.strip() and any(row[0] is not None for row in full)):
+            break
+        fields = line.split()
+        if not fields:
+            continue
+        if all(re.fullmatch(r"\d+", f) for f in fields):
+            columns = [int(c) for c in fields]   # header: the column numbers
+        else:
+            row = int(fields[0])
+            for c, value in zip(columns, fields[1:]):
+                full[row][c] = value
+if n3 and all(v is not None for row in full for v in row):
+    emit(upper_from_full(full, n3), n3)

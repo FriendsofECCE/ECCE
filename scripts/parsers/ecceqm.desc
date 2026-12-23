@@ -399,6 +399,16 @@ Skip=0
 End=^end polarizability
 [END]
 
+# The Hessian of a frequency run, stored for analyses (not a Properties panel).
+[HESSIAN]
+Script=ecceqm.parse
+Begin=^begin hessian\b
+Frequency=last
+Release=^progress freq\b
+Skip=0
+End=^end hessian
+[END]
+
 [VIB]
 Script=ecceqm.parse
 Begin=^begin normal_modes\b
