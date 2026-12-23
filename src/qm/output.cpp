@@ -448,6 +448,43 @@ static void write_excited(std::ostream& os, const ExcitedOutput& x) {
   os << "end excited_transitions\n" << std::setprecision(12);
 }
 
+// The SCF step by step (keyword trace).  Hartree; the change of the first step
+// is written as 0.
+static void write_scf_trace(std::ostream& os, const ScfResult& r) {
+  if (r.steps.empty()) return;
+  char buf[320];
+  os << "begin scf_trace  # hartree; step one_electron coulomb exact_exchange xc nuclear solvent dispersion total change max_gradient\n";
+  int it = 0;
+  for (const ScfStep& s : r.steps) {
+    ++it;
+    std::snprintf(buf, sizeof buf, "step %d %.10f %.10f %.10f %.10f %.10f %.10f %.10f %.10f %.4e %.4e\n", it, s.e_one, s.e_coulomb,
+                  s.e_exchange_hf, s.e_xc, s.e_nuc, s.e_solvent, s.e_disp, s.energy, it > 1 ? s.dE : 0.0, s.grad);
+    os << buf;
+  }
+  const bool two = r.reference == Reference::Unrestricted;
+  for (int spin = 0; spin < (two ? 2 : 1); ++spin) {
+    const int n = static_cast<int>(r.steps[0].eps_a.size());
+    const int homo = std::max(1, spin ? r.nbeta : r.nalpha);
+    const int lo = std::max(1, homo - 4), hi = std::min(n, homo + 4);
+    const char* name = !two ? "restricted" : spin ? "beta" : "alpha";
+    os << "orbitals " << name;
+    for (int i = lo; i <= hi; ++i) os << " " << i;
+    os << "\noccupations " << name;
+    for (int i = lo; i <= hi; ++i) os << " " << (two ? (i <= (spin ? r.nbeta : r.nalpha)) : (i <= r.nalpha) + (i <= r.nbeta));
+    os << "\n";
+    it = 0;
+    for (const ScfStep& s : r.steps) {
+      os << "levels " << name << " " << ++it;
+      for (int i = lo; i <= hi; ++i) {
+        std::snprintf(buf, sizeof buf, " %.6f", (spin ? s.eps_b : s.eps_a)(i - 1));
+        os << buf;
+      }
+      os << "\n";
+    }
+  }
+  os << "end scf_trace\n";
+}
+
 void write_text_output(std::ostream& os, const Input& in, const Basis& b, const ScfResult& r, double seconds,
                        const OptResult* opt, const FrequencyOutput* freq, const ChargeSets* charges,
                        const Molecule* full_mol, const PolarOutput* polar, bool more_follows,
@@ -564,6 +601,7 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
     block("chelpg", charges->chelpg, charges->chelpg_points);
     block("mk", charges->mk, charges->mk_points);
   }
+  write_scf_trace(os, r);
   os << "begin bond_orders mayer  # index index symbol symbol distance(angstrom) order, orders above 0.1\n";
   for (const BondOrder& o : mayer_bond_orders(mol, b, r)) {
     const Atom &p = mol.atoms[o.a], &q = mol.atoms[o.b];

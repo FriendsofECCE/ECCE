@@ -26,6 +26,16 @@ struct ScfCycle {
   bool by_plateau = false;  // converged on the energy-plateau rule
 };
 
+// One SCF step as kept for teaching: the energy of the density the step began
+// with, and the orbitals its Fock matrix gives.  The seven terms add up to energy.
+struct ScfStep {
+  double e_one = 0, e_coulomb = 0, e_exchange_hf = 0, e_xc = 0, e_nuc = 0, e_solvent = 0, e_disp = 0;
+  double energy = 0, dE = 0, grad = 0;   // dE is NaN in the first step
+  Vec eps_a, eps_b;                      // hartree; equal unless unrestricted
+  Mat C_a, C_b;                          // only up to kStepOrbitals functions
+};
+constexpr int kStepOrbitals = 30;
+
 struct ScfOptions {
   std::string method = "hf";      // hf, svwn, pbe, b3lyp, pbe0, cam-b3lyp, wb97x, lc-wpbe
   Reference reference = Reference::Restricted;
@@ -59,6 +69,7 @@ struct ScfOptions {
   bool fit = false;
   // Dispersion correction: "" none, "d3bj" Grimme D3 with BJ damping.
   std::string dispersion;
+  bool keep_steps = false;        // fill ScfResult::steps
   std::function<void(const ScfCycle&)> on_cycle;  // called after every cycle
 };
 
@@ -109,6 +120,7 @@ struct ScfResult {
   // of occupations of the valence shell compared.  Empty for anything else.
   std::string atom_configuration;
   int atom_starts = 0;
+  std::vector<ScfStep> steps;     // of the start that was kept; empty unless keep_steps
   std::string ivo_note;           // why IVOs were asked for but not made
 };
 

@@ -99,6 +99,12 @@ Input parse_input(std::istream& in) {
     else if (k == "read_orbitals") r.read_orbitals = rest;
     else if (k == "write_orbitals") r.write_orbitals = rest;
     else if (k == "units") { std::string v = lower(rest); unit = (v == "bohr" || v == "au") ? 1.0 : kAngstromToBohr; }
+    else if (k == "trace") {
+      const std::string v = lower(rest);
+      if (v == "true" || v == "yes" || v == "on" || v == "1") r.scf.keep_steps = true;
+      else if (v == "false" || v == "no" || v == "off" || v == "0") r.scf.keep_steps = false;
+      else throw bad("trace takes true or false");
+    }
     else if (k == "maxiter") r.scf.max_iter = std::stoi(rest);
     else if (k == "conv_energy") r.scf.conv_energy = std::stod(rest);
     else if (k == "conv_grad") r.scf.conv_grad = std::stod(rest);
