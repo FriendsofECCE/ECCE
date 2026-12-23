@@ -1794,6 +1794,12 @@ install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_morse.py
         DESTINATION bin RENAME ecce-morse
         COMPONENT client)
 
+# ecce-isotopes (#1225): isotope pattern (mass spectrum) of a formula; the
+# Builder's Isotope Pattern panel runs it.
+install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_isotopes.py
+        DESTINATION bin RENAME ecce-isotopes
+        COMPONENT client)
+
 # ecce-gmxanalysis (#877): gmx rdf/energy/rms/rmsf/gyrate/density/hbond on a stored
 # GROMACS calculation; the Builder's MD Analysis panel runs it.
 install(PROGRAMS ${CMAKE_SOURCE_DIR}/scripts/ecce_gmxanalysis.py
@@ -3542,6 +3548,11 @@ set_tests_properties(rates PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 # curves, omega_e against the curvature, the CLI on a stored scan (#858).
 add_test(NAME morse
          COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/morse/unit_tests.py)
+
+# tests/isotopes -- scripts/ecce_isotopes.py against brute force, binomial and
+# nominal-mass calculations and the program's isotope table (#1225).
+add_test(NAME isotopes
+         COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/isotopes/unit_tests.py)
 
 # tests/bandshift -- scripts/ecce_bandshift.py on stored frequency calculations (#707).
 add_test(NAME bandshift
