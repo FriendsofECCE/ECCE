@@ -6867,6 +6867,13 @@ if(PYTHON3_EXECUTABLE)
                    --build ${CMAKE_BINARY_DIR}
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
   set_tests_properties(launch_gromacs_run PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
+  # #1201: a Martini 3 bilayer launched from its files is stored as beads.
+  add_test(NAME launch_martini
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/martini_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+  set_tests_properties(launch_martini PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
   # #877: every GROMACS run gets the Speed Distribution and Displacement data
   # (mdanalysis in the job script), and so does an imported run directory.
   add_test(NAME launch_gromacs_md_analysis
