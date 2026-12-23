@@ -9,6 +9,7 @@ import shutil
 import sys
 
 from ai_common import Generator, GeneratorError, WS, numeric, scalar, main
+from atom_basis import gaussianAtomBasis
 from cpfrag import cpPlan
 from pertab import symbol_to_number
 import rigidscan
@@ -41,6 +42,7 @@ class Gaussian16(Generator):
         self.qst_blocks = []
         self.basis_data = b''
         self.basis_pos = 0
+        self.atom_basis = False
         self.explicit = False
         self.basis_name = b''
         self.has_ecps = False
@@ -124,7 +126,9 @@ class Gaussian16(Generator):
         if self.cp_fragments:
             route += b'Counterpoise=%d ' % len(self.cp_fragments)
         route += self.RunType(self.value('RunType')) + self.SCFOptions() + (self.SCRFOptions() or b'') + self.TDOptions()
-        route += b'NoSymm ' if self.isQstRunType(self.value('RunType')) else self.Symmetry(self.value('UseSymmetry'), self.value('Symmetry'))
+        # Gaussian finds the symmetry from the elements alone and stops with
+        # "Error in orthogonal basis" when equivalent atoms differ in basis.
+        route += b'NoSymm ' if self.isQstRunType(self.value('RunType')) or self.atom_basis else self.Symmetry(self.value('UseSymmetry'), self.value('Symmetry'))
         route += b'GFInput ' + self.IntOptions()
         route += (b'Guess=Read ' if self.point else b'Guess=Cards ' if self.OrbitalGuessCards() else b'Guess=Read ' if self.OrbitalGuessFile() else self.InitialGuess(self.d.get(b'SCF.InitialGuess')))
         route += self.MaxDisk(self.d.get(b'DiskSize'))
@@ -1052,6 +1056,9 @@ class Gaussian16(Generator):
                 if b'ECP' in row:
                     self.has_ecps = True
         self.readChemSys(inputs[1])
+        basis_text = gaussianAtomBasis(self.basis_data, [symbol for symbol, _ in self.atoms])
+        self.atom_basis = basis_text != self.basis_data
+        self.basis_data = basis_text
         self.perl_status = 255
         cp_options = dict(self.d)
         cp_options[b'ES.Runtype.CounterpoiseOwn'] = b'0'

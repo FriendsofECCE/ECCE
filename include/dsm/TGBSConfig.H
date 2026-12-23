@@ -133,7 +133,10 @@ class TGBSConfig : public map<string, TGBSGroup*, less<string> >
      vector<GBSKey>* getAuxGBSIdentifiers(const string& groupName);
 
   // Export
-     const char* dump(const char* codeName, bool useNames = true);
+     /// deckTags: for a group of one atom, the name the generators know the
+     /// atom by, element and position from 1 ("H2").
+     const char* dump(const char* codeName, bool useNames = true,
+                      const map<string, string>* deckTags = 0);
      bool alwaysUseExp(const string& name) const;
 
   // Name generators
