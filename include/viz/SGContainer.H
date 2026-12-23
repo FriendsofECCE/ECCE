@@ -44,6 +44,7 @@ class PropTSVecTable;
 #include "inv/ChemKit/ChemSelection.H"
 
 #include "viz/CoordPolyhedra.H"
+#include "viz/LatticePlanes.H"
 
 //////////////////////////////////////////////////////////////////////////////
 //
@@ -130,6 +131,11 @@ public:
     std::string polyhedraScene();
     // Off for pictures that show the structure only (thumbnails).
     void setPolyhedraEnabled(bool on);
+    // Lattice planes (#992), rebuilt with the cell images.
+    LatticePlanes *latticePlanes() { return p_planes; }
+    void setLatticePlanes(const std::vector<LatticePlanes::Spec>& s);
+    // Planes a render traversal reaches: "faces=N".
+    std::string latticePlanesScene();
     // Re-seat the normal-mode arrows on the spheres now drawn.
     void updateNMVecStarts();
     // Bond cylinders are drawn thinner while normal-mode arrows are shown.
@@ -287,6 +293,7 @@ SoINTERNAL public:
     int p_numCellImages;
     LatticeDef *p_frameBox;
     CoordPolyhedra *p_polyhedra;
+    LatticePlanes *p_planes;
     SoSeparator *p_mainSep;
 
   private:
