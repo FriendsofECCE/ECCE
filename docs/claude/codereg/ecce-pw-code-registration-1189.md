@@ -39,3 +39,4 @@ issues: [1032, 1189]
   `DavCalculation::processImportParameters` keeps those, so a code pack needs no
   entry in the table there (without it such keys are dropped silently). Not
   recoverable: the maximum of steps, a k-point list, a path with unequal lines.
+- **Input checker**: `eccepw_check.py` (called by `verifyinput` by its name); its keywords are compared with `src/pw/input.cpp` by the test, its elements are those of `eccepw_tables.py`, which `ai.eccepw` reads too (`ai.eccepw` is no importable module).
