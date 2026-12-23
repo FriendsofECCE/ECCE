@@ -225,6 +225,16 @@ def scripts(old, new, work, args):
         count[code, case['stage']] += 1
         if (count[code, case['stage']] - 1) % max(1, args.every // 4) == 0:
             jobs.append((code, case))
+    #  A machine the user registered: its paths are in ~/.ECCE/CONFIG.<machine>.
+    first = {}
+    for code, case in jobs:
+        #  The status cases lack the files some codes need.
+        if not case['name'].startswith('status-'):
+            first.setdefault(code, case)
+    for code in sorted(set(first) & (set(old_97.CODES) | {'Gaussian-09', 'Gaussian-03'}) - {'ECCE-QM'}):
+        path = "/opt/my codes/%s/bin/exe" % code
+        jobs.append((code, dict(first[code], name=code + '-registered', files=dict(
+            first[code]['files'], **{'user/.ECCE/CONFIG.host': ('%s: %s\n' % (code, path)).encode()}))))
     #  What is better on purpose is declared there, once, against the older Perl
     #  program: 9.7.0 has a part of it already.
     declared, none = parity.DIVERGENCES, str(work / 'none')
@@ -244,6 +254,8 @@ def scripts(old, new, work, args):
             text = b''.join(base64.b64decode(d) for d in [a['stderr']] + [f[0] for f in a['files'].values()])
             parity.DIVERGENCES = [d for d in declared if d[2] not in text]
             a = parity.diverged(case, a, set())
+            if case['name'].endswith('-registered') and b'/opt/my codes/' not in text:
+                check(False, code + ': the path of the user is in the job script', case['name'])
             if a == b:
                 good[code] += 1
                 continue
@@ -259,8 +271,84 @@ def scripts(old, new, work, args):
                                                   kinds.most_common(12)))
 
 
+# -- types: what stored calculations name is still there ---------------------------
+def resource_types(version, name):
+    """{type: (code, menu entry, .edml, icon)}, {code: list entries}, codes with a
+    row in Preferences > Codes."""
+    texts = [(version.home / 'data/client/config' / name).read_text(encoding='utf-8')]
+    texts += [p.read_text(encoding='utf-8') for p in sorted(version.packs.glob('*/config/*.xml'))]
+    types, places, rows = {}, collections.defaultdict(set), set()
+    for block in re.findall(r'<ResourceType\b.*?</ResourceType>', '\n'.join(
+            re.sub(r'<!--.*?-->', '', t, flags=re.S) for t in texts), re.S):
+        def one(pattern):
+            found = re.search(pattern, block)
+            return found.group(1) if found else ''
+        code = one(r'applicationType="([^"]*)"')
+        types[one(r'\bname="([^"]+)"')] = (code, one(r'<MenuItem>([^<]*)'), one(r'<DescriptorFile>([^<]*)'),
+                                         one(r'<Normal>([^<]*)'))
+        places[code] |= set(re.findall(r'<ListPlace list="([^"]+)"', block))
+        if '<CodeEntry' in block and 'noPreferences' not in block:
+            rows.add(code)
+    return types, places, rows
+
+
+def property_keys(version):
+    found = set()
+    for path in [version.home / 'data/client/config/properties'] + sorted(version.packs.glob('*/properties/properties')):
+        for line in path.read_text(encoding='latin-1').split('\n'):
+            if line and not line.startswith('#'):
+                found |= set([f for f in line.split('\t') if f][2:3])
+    return found
+
+
+def types(old, new, work, args):
+    for name in ('ResourceDescriptor.xml', 'ResourceDescriptorRxn.xml'):
+        before, after = resource_types(old, name)[0], resource_types(new, name)[0]
+        lost = {k: (v, after.get(k)) for k, v in before.items() if after.get(k) != v}
+        check(len(before) > 25 and not lost, '%s: the types of 9.7.0 keep code, menu entry and icon' % name, lost)
+    _types, places, rows = resource_types(new, 'ResourceDescriptorRxn.xml')
+    check(set(old_97.CODES) <= rows, 'Preferences > Codes has every code of 9.7.0', set(old_97.CODES) - rows)
+    #  A choice made in 9.7.0 does not say which codes it was made from; the
+    #  program takes those with a place of their own (CodeChoice::shownCodes).
+    #  With one for a new code, that code counts as unticked by the user.
+    asked = {c for c in rows if 'preferences' in places[c]}
+    check(asked == set(old_97.CODES), 'and only those count as chosen or unticked in 9.7.0', asked ^ set(old_97.CODES))
+
+    lost = property_keys(old) - property_keys(new)
+    check(len(property_keys(old)) > 100 and not lost, 'every property of 9.7.0 is known', lost)
+    known = property_keys(new)
+    codes, missing, unknown = set(), {}, {}
+    for top, meta, files in old_97.stored():
+        code = meta['application']
+        if old.edml(code):
+            codes.add(code)
+        keys = {f.split('/')[1] for f in files if f.startswith('Props/')} - {'.ecce-meta'}
+        if keys - known:
+            unknown[top] = sorted(keys - known)
+    check(not unknown, 'every stored property is known', unknown)
+    codes |= set(old_97.CODES) | {'Gaussian-09', 'Gaussian-03'}
+    for code in sorted(codes):
+        for tag in ('InputGenerator', 'Template', 'ParseSpecification', 'Importer'):
+            want = re.findall(r'<%s>\s*([^<\s]+)' % tag, old.edml(code))
+            have = re.findall(r'<%s>\s*([^<\s]+)' % tag, new.edml(code))
+            if want != have or not all(new.file('parsers', f).exists() for f in have):
+                missing.setdefault(code, []).append((tag, want, have))
+    check(not missing, 'each code (%s) has its files, under the names of 9.7.0' % ', '.join(sorted(codes)), missing)
+    #  Which result scripts a parse of an old output runs.
+    gone = {}
+    for code in sorted(codes):
+        for desc in re.findall(r'[\w.-]+\.desc', old.edml(code)):
+            keys = [{k for row in re.findall(r'^\[.*\]', v.file('parsers', desc).read_text(encoding='latin-1'), re.M)
+                     for k in re.findall(r'\[(\w+)\]', row)} for v in (old, new)]
+            if not keys[0]:
+                gone[code] = 'no result named in ' + desc
+            if keys[0] - keys[1]:
+                gone[code] = keys[0] - keys[1]
+    check(not gone, 'an output read again gives the results it gave', gone)
+
+
 def main():
-    parts = collections.OrderedDict((('decks', decks), ('scripts', scripts)))
+    parts = collections.OrderedDict((('types', types), ('decks', decks), ('scripts', scripts)))
     ap = argparse.ArgumentParser()
     ap.add_argument('parts', nargs='*')
     ap.add_argument('--every', type=int, default=20)
