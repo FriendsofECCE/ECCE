@@ -6486,6 +6486,16 @@ if(PYTHON3_EXECUTABLE)
                      --build ${CMAKE_BINARY_DIR}
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
     set_tests_properties(launch_lammps PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+    # ECCE-PW (#1189), ECCE-MD (#1181) and a GROMACS preparation run by LAMMPS
+    # (#1482); skipped (77) without ECCE_OFFER_PW, ECCE_OFFER_MD, lmp.
+    foreach(_job eccepw eccemd lammps_prepared)
+      add_test(NAME launch_${_job}
+               COMMAND ${PYTHON3_EXECUTABLE}
+                       ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch/${_job}_test.py
+                       --build ${CMAKE_BINARY_DIR}
+               WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/launch)
+      set_tests_properties(launch_${_job} PROPERTIES TIMEOUT 1500 SKIP_RETURN_CODE 77)
+    endforeach()
   endif()
   # #362: xtb, water energy and a methane optimisation, created and run
   # through Launch in a local data folder; skipped (77) without xtb.
