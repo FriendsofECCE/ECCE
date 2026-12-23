@@ -129,7 +129,7 @@ void BandPanel::load()
   p_dwFilled = (int)number("BANDFILLBETA", 0);
   PropTable *up = calc ? dynamic_cast<PropTable*>(calc->getProperty("DOSALPHA")) : 0;
   PropTable *dw = calc ? dynamic_cast<PropTable*>(calc->getProperty("DOSBETA")) : 0;
-  if (up && dw && up->rows() == dos->rows() && dw->rows() == dos->rows() && up->columns() >= 2 && dw->columns() >= 2)
+  if (dos && up && dw && up->rows() == dos->rows() && dw->rows() == dos->rows() && up->columns() >= 2 && dw->columns() >= 2)
     for (int i = 0; i < dos->rows(); i++) {
       p_dosUp.push_back(up->value(i, 1));
       p_dosDw.push_back(dw->value(i, 1));

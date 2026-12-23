@@ -1129,8 +1129,11 @@ void PBC::syncEqualCell()
       b->SetValue(a->GetValue());
       c->SetValue(a->GetValue());
    }
-   b->Enable(!on);
-   c->Enable(!on);
+   //  Read-only: updateReadOnly() has disabled a, and the rest follows it.
+   const bool editable = a->IsThisEnabled();
+   b->Enable(editable && !on);
+   c->Enable(editable && !on);
+   if (eq != 0) eq->Enable(editable);
 }
 
 void PBC::OnCheckboxPbcEqualClick( wxCommandEvent& event )
