@@ -80,15 +80,21 @@ bool InProcessTools::handles(const string& app)
 }
 
 
+string InProcessTools::toolFor(const string& app, const string& url)
+{
+  if (!handles(app)) return app;
+  auto al = aliases().find(app);
+  if (al == aliases().end()) return app;
+  string other = al->second(url);
+  return !other.empty() && handles(other) ? other : app;
+}
+
+
 bool InProcessTools::open(JMSMessage& startMsg)
 {
   string app = startMsg.getProperty("appname");
   if (!handles(app)) return false;
-  auto al = aliases().find(app);
-  if (al != aliases().end()) {
-    string other = al->second(startMsg.getProperty("calcurl"));
-    if (!other.empty() && handles(other)) app = other;
-  }
+  app = toolFor(app, startMsg.getProperty("calcurl"));
 
   WxJMSMessageDispatch *d = 0;
   if (!startMsg.getIntProperty("forcenew")) {
