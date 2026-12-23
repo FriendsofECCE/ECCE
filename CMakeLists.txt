@@ -3673,6 +3673,11 @@ add_test(NAME qsar_pca
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/qsar/pca_test.py)
 
+add_test(NAME qsar_sklearn
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/qsar/sklearn_test.py)
+set_tests_properties(qsar_sklearn PROPERTIES SKIP_RETURN_CODE 77)
+
 add_test(NAME qsar_pls
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/qsar/pls_test.py)

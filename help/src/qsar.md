@@ -68,6 +68,8 @@ are numbers of atoms, bonds, rings or violations as described.
 | `b_triple` | Number of triple bonds between heavy atoms; unit: dimensionless (counts) |
 | `b_rotN` | Number of rotatable bonds: single, acyclic, between non-terminal heavy atoms, excluding bonds at a triple bond and N-C bonds of N-H amides; unit: dimensionless (counts) |
 | `b_rotR` | Rotatable bond count divided by the number of heavy-atom bonds; unit: dimensionless (counts) |
+| `a_IC` | Atom information content, total: a_ICM times the number of atoms including hydrogens; unit: dimensionless (counts) |
+| `a_ICM` | Atom information content, mean: Shannon entropy of the element distribution, implicit hydrogens included; unit: dimensionless (counts) |
 | `rings` | Number of rings in the perceived smallest ring basis; unit: dimensionless (counts) |
 | `aro_rings` | Number of perceived rings whose atoms are all aromatic; unit: dimensionless (counts) |
 | `chiral` | Number of atoms with four topologically different substituents; unit: dimensionless (counts) |
@@ -82,10 +84,19 @@ are numbers of atoms, bonds, rings or violations as described.
 | `petitjean` | Petitjean shape index: (diameter - radius) / radius, or zero when radius is zero; unit: dimensionless (topology) |
 | `zagreb1` | First Zagreb index: sum of squared heavy-atom degrees; unit: dimensionless (topology) |
 | `zagreb2` | Second Zagreb index: sum of products of endpoint degrees over heavy-atom bonds; unit: dimensionless (topology) |
+| `zagreb` | Zagreb index in MOE's name: the same as zagreb1; unit: dimensionless (topology) |
 | `chi0` | Zero-order connectivity index: sum of inverse square roots of heavy-atom degrees; unit: dimensionless (topology); reference: Hall and Kier |
 | `chi0v` | Zero-order valence connectivity index using Hall-Kier valence deltas; unit: dimensionless (topology); reference: Hall and Kier |
 | `chi1` | First-order connectivity index: sum of inverse square roots of endpoint degree products over heavy-atom bonds; unit: dimensionless (topology); reference: Hall and Kier |
 | `chi1v` | First-order valence connectivity index using Hall-Kier valence deltas; unit: dimensionless (topology); reference: Hall and Kier |
+| `chi0_C` | Carbon connectivity index, order 0: as chi0 over carbon atoms only; unit: dimensionless (topology); reference: Hall and Kier |
+| `chi0v_C` | Carbon valence connectivity index, order 0; unit: dimensionless (topology); reference: Hall and Kier |
+| `chi1_C` | Carbon connectivity index, order 1: as chi1 over bonds between carbon atoms only; unit: dimensionless (topology); reference: Hall and Kier |
+| `chi1v_C` | Carbon valence connectivity index, order 1; unit: dimensionless (topology); reference: Hall and Kier |
+| `VAdjMa` | Vertex adjacency information, magnitude: 1 + log2 of the number of heavy-atom bonds; unit: dimensionless (topology) |
+| `VAdjEq` | Vertex adjacency information, equality: binary entropy of f = (n^2 - m)/n^2, n heavy atoms, m = twice the number of bonds; unit: dimensionless (topology) |
+| `VDistMa` | Distance-matrix information, magnitude: log2 M - (sum of d log2 d)/M over the entries d of the distance matrix, M their sum; unit: dimensionless (topology) |
+| `VDistEq` | Distance-matrix information, equality: Shannon entropy of the distribution of the distance-matrix entries (diagonal left out); unit: dimensionless (topology) |
 | `balabanJ` | Balaban J index: distance-sum connectivity normalised by bond count and cyclomatic number; unit: dimensionless (topology); reference: Balaban, Chem. Phys. Lett. 89 (1982) 399 |
 | `Kier1` | Order-1 Kier kappa shape index of the heavy-atom graph; unit: dimensionless (topology); reference: Hall and Kier |
 | `Kier2` | Order-2 Kier kappa shape index of the heavy-atom graph; unit: dimensionless (topology); reference: Hall and Kier |
@@ -163,7 +174,21 @@ calculation, so they do not depend on the geometry. They follow the published
 definitions and agree with RDKit's values for SlogP, SMR and TPSA; they are
 not MOE's: MOE's own logP and logS models and its pKa-based descriptors are not
 reproduced, and a column named like a MOE column is the same quantity only
-where the definition above says so.
+where the definition above says so. For the 111 molecules of the course's
+acetylcholinesterase table, `a_IC`, `a_ICM`, `zagreb`, `chi0_C`, `chi1_C`,
+`VAdjMa`, `VAdjEq`, `VDistMa` and `VDistEq` equal MOE's values (the few
+differences come from a different hydrogen count in MOE's stored structure);
+`chi0v_C` and `chi1v_C` agree except for charged atoms, where MOE uses another
+valence rule. `b_single`, `chi0v`, `chi1v`, `balabanJ`, the Kier alpha indices,
+SlogP, SMR and the Gasteiger-based charges differ from MOE's because the
+definitions differ.
+
+PCA components have the sign that makes the largest loading positive, so a
+repeated run gives the same plot; SIMCA and other programs may show the
+opposite sign for the same component, which changes nothing else. A column
+with a missing value is left out whole, no value is imputed. PCA and PLS agree
+with scikit-learn on the same scaled table (scores, loadings, explained
+variance, coefficients, fitted and predicted values, cross-validated Q2).
 
 ## Command
 

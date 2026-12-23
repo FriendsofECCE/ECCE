@@ -237,6 +237,25 @@ try:
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
+
+# MOE's own values for five molecules of the course table (local course material,
+# not committed): skipped when the file is absent or openpyxl is missing.
+moe_file = os.path.expanduser("~/tmp/UmULabs/5ke176/QSAR/AChE.xlsx")
+try:
+    import openpyxl
+    have_moe = os.path.exists(moe_file)
+except ImportError:
+    have_moe = False
+if have_moe:
+    rows = list(openpyxl.load_workbook(moe_file, data_only=True, read_only=True).active.iter_rows(values_only=True))
+    col = {h: i for i, h in enumerate(rows[0])}
+    for r in rows[1:6]:
+        d = C.all_descriptors(r[2])
+        for n in ("zagreb", "chi0_C", "chi1_C", "VAdjMa", "VAdjEq", "VDistMa", "VDistEq", "a_ICM"):
+            check(abs(d[n] - r[col[n]]) < 1e-4 * max(1, abs(r[col[n]])), "MOE %s of %s: %s vs %s" % (n, r[1], d[n], r[col[n]]))
+else:
+    print("note: MOE course table not found, comparison skipped")
+
 if fails:
     print("%d FAILED" % len(fails))
     sys.exit(1)
