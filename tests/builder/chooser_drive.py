@@ -29,7 +29,7 @@ NEW_RUN = ["chooser kind", "chooser shot initial",
            "chooser search iron", "chooser shot search",
            "chooser enter iron", "chooser pick O", "chooser pick Cl",
            "chooser screen window", "chooser shot final", "chooser close",
-           "pertab O", "element Cr"]
+           "pertab O", "elementdata Cr"]
 RECENT_RUN = ["chooser kind", "chooser close"]
 OLD_RUN = ["chooser kind", "chooser pick N", "chooser close", "pertab O"]
 
@@ -133,7 +133,7 @@ def main():
             if "pertab element=O" not in lines(log, "pertab"):
                 problems.append("new: the Build panel's table did not pick O")
             if not any("Electron configuration: [Ar] 3d\u2075 4s\u00b9" in l
-                       for l in lines(log, "element Cr")):
+                       for l in lines(log, "elementdata Cr")):
                 problems.append("new: element Cr shows no 3d5 4s1 configuration")
             for png in ("initial", "search", "final", "window"):
                 if not os.path.exists(os.path.join(out, "new", png + ".png")):

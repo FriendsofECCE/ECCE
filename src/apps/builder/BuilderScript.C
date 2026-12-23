@@ -687,7 +687,7 @@ void Builder::runBuilderScript(const std::string& file)
         else if (w[1] == "text") outcome = "FAIL: no text field";
         if (frag)
           outcome += " selected=" + std::to_string(frag->m_atomHighLight.size());
-      } else if (w[0] == "element" && w.size() == 2) {
+      } else if (w[0] == "elementdata" && w.size() == 2) {
         //  The text the Periodic Table window's data area shows (#988).
         TPerTab tpt;
         ElementData data;
@@ -695,7 +695,7 @@ void Builder::runBuilderScript(const std::string& file)
         std::string ln;
         if (text.str().empty()) outcome = "FAIL: no data for " + w[1];
         while (std::getline(text, ln))
-          fprintf(stderr, "BUILDER: element %s %s\n", w[1].c_str(), ln.c_str());
+          fprintf(stderr, "BUILDER: elementdata %s %s\n", w[1].c_str(), ln.c_str());
       } else if (w[0] == "pertab" && w.size() == 2) {
         //  The Build panel's periodic-table button, then a pick in the
         //  table it opens: the Build element must follow.
