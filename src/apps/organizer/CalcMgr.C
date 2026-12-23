@@ -2220,7 +2220,8 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string studyUrl, kind, mdp, gro, top, message;
       args >> studyUrl >> kind >> mdp >> gro >> top;
-      WxResourceTreeItemData *node = findNode(EcceURL(studyUrl), true, true);
+      // Fresh: the study may have been made after the tree read its folder.
+      WxResourceTreeItemData *node = findNodeFresh(EcceURL(studyUrl), true);
       WxResourceTreeItemData *study = gromacsStudyNode();
       string made;
       if (study)
