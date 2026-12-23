@@ -1144,21 +1144,30 @@ void Builder::runBuilderScript(const std::string& file)
           }
         }
       } else if (w[0] == "solvate" && frag) {
-        //  solvate [solvent NAME|FILE.xyz] [margin A] [scale S]: Build > Solvate.
-        std::string solvent = "water216";
-        double margin = 10.0, scale = 1.0;
+        //  solvate [solvent NAME|FILE.xyz] [margin A] [scale S]
+        //          [fill box|shell|number] [thickness A] [count N] [seed N]
+        std::string solvent = "water216", fill = "box";
+        double margin = 10.0, scale = 1.0, thickness = 5.0;
+        int count = 50, seed = 1;
         bool valid = (w.size() % 2) == 1;
         for (size_t i = 1; valid && i + 1 < w.size(); i += 2) {
           if (w[i] == "solvent") solvent = w[i + 1];
           else if (w[i] == "margin") margin = atof(w[i + 1].c_str());
           else if (w[i] == "scale") scale = atof(w[i + 1].c_str());
+          else if (w[i] == "fill") fill = w[i + 1];
+          else if (w[i] == "thickness") thickness = atof(w[i + 1].c_str());
+          else if (w[i] == "count") count = atoi(w[i + 1].c_str());
+          else if (w[i] == "seed") seed = atoi(w[i + 1].c_str());
           else valid = false;
         }
-        if (!valid || !(margin >= 1.0 && margin <= 50.0) || !(scale >= 0.3 && scale <= 2.0))
-          outcome = "FAIL: solvate [solvent NAME|FILE.xyz] [margin 1-50] [scale 0.3-2]";
+        if (!valid || !(margin >= 1.0 && margin <= 50.0) || !(scale >= 0.3 && scale <= 2.0) ||
+            (fill != "box" && fill != "shell" && fill != "number") ||
+            !(thickness >= 1.0 && thickness <= 30.0) || count < 1 || count > 100000 || seed < 0)
+          outcome = "FAIL: solvate [solvent NAME|FILE.xyz] [margin 1-50] [scale 0.3-2] "
+                    "[fill box|shell|number] [thickness 1-30] [count 1-100000] [seed N]";
         else {
           std::string message;
-          if (!solvateStructure(solvent, margin, scale, message))
+          if (!solvateStructure(solvent, margin, scale, fill, thickness, count, seed, message))
             outcome = "FAIL: solvate: " + message;
         }
       } else if ((w[0] == "select_protein" || w[0] == "select_ligand") &&

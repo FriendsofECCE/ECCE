@@ -1,6 +1,7 @@
 #ifndef SOLVATECMD_H
 #define SOLVATECMD_H
 
+#include <string>
 #include "viz/PBCCmd.H"
 
 /**
@@ -24,6 +25,8 @@ class SolvateCmd : public PBCCmd
       int molecules() const { return p_molecules; }
       int atomsAdded() const { return p_atoms; }
       double density() const { return p_density; }
+      // A plain sentence for the user when fewer molecules fitted than asked.
+      const std::string& note() const { return p_note; }
 
    protected:
       void init();
@@ -32,5 +35,7 @@ class SolvateCmd : public PBCCmd
       int p_molecules;
       int p_atoms;
       double p_density;
+      std::string p_note;
+      bool p_cell;
 };
 #endif

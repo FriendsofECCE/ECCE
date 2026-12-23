@@ -4018,25 +4018,33 @@ void Builder::OnCutCluster(wxCommandEvent&)
 }
 
 bool Builder::solvateStructure(const string& solvent, double margin,
-                               double scale, string& message)
+                               double scale, const string& fill,
+                               double thickness, int count, int seed,
+                               string& message)
 {
   SolvateCmd *cmd = new SolvateCmd("Solvate", getSG(), 0);
   cmd->getParameter("solvent")->setString(solvent);
   cmd->getParameter("margin")->setDouble(margin);
   cmd->getParameter("scale")->setDouble(scale);
+  cmd->getParameter("fill")->setString(fill);
+  cmd->getParameter("thickness")->setDouble(thickness);
+  cmd->getParameter("count")->setInteger(count);
+  cmd->getParameter("seed")->setInteger(seed);
   PBC *pbc = dynamic_cast<PBC*>(p_mgr.GetPane(NAME_TOOL_PBC).window);
   if (pbc) pbc->execute(cmd);
   else execute(cmd);
   const bool ok = cmd->molecules() > 0;
   message = cmd->getErrorMessage();
+  if (ok) message = cmd->note();
   if (ok) {
     SGFragment *frag = getSG()->getFragment();
     double a = 0, b = 0, c = 0, al, be, ga;
     if (frag && frag->getLattice())
       frag->getLattice()->getLattice(a, b, c, al, be, ga);
-    fprintf(stderr, "BUILDER: solvate molecules=%d added=%d atoms=%d cell=%.3f %.3f %.3f density=%.3f\n",
+    fprintf(stderr, "BUILDER: solvate molecules=%d added=%d atoms=%d cell=%.3f %.3f %.3f density=%.3f fill=%s%s%s\n",
             cmd->molecules(), cmd->atomsAdded(), frag ? (int)frag->numAtoms() : -1,
-            a, b, c, cmd->density());
+            a, b, c, cmd->density(), fill.c_str(), message.empty() ? "" : " note=",
+            message.c_str());
   }
   return ok;
 }
@@ -4080,14 +4088,58 @@ void Builder::OnSolvate(wxCommandEvent&)
   });
   grid->Add(other, 0);
   const bool cell = frag->getLattice() != 0;
-  grid->Add(new wxStaticText(&dlg, wxID_ANY, _("Margin:")), 0, wxALIGN_CENTER_VERTICAL);
+  double thickness = 5.0;
+  long count = 50, seed = 1;
+  wxString fillLast;
+  config->Read("Solvate/Thickness", &thickness, 5.0);
+  config->Read("Solvate/Count", &count, 50);
+  config->Read("Solvate/Seed", &seed, 1);
+  config->Read("Solvate/Fill", &fillLast, "box");
+  thickness = std::isfinite(thickness) ? std::max(1.0, std::min(30.0, thickness)) : 5.0;
+  count = std::max(1L, std::min(100000L, count));
+  grid->Add(new wxStaticText(&dlg, wxID_ANY, _("Fill:")), 0, wxALIGN_CENTER_VERTICAL);
+  wxChoice *fill = new wxChoice(&dlg, wxID_ANY);
+  fill->Append(_("box (the periodic cell)"));
+  fill->Append(_("shell round the structure"));
+  fill->Append(_("number of molecules"));
+  fill->SetSelection(fillLast == "shell" ? 1 : fillLast == "number" ? 2 : 0);
+  grid->Add(fill, 0);
+  grid->AddSpacer(0);
+  // The field that belongs to the choice; the others are hidden.
+  wxStaticText *thickLabel = new wxStaticText(&dlg, wxID_ANY, _("Thickness:"));
+  wxSpinCtrlDouble *thick = new wxSpinCtrlDouble(&dlg, wxID_ANY, "",
+      wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 1.0, 30.0, thickness, 0.5);
+  thick->SetDigits(1);
+  wxStaticText *thickUnit = new wxStaticText(&dlg, wxID_ANY,
+      wxString::FromUTF8("\xC3\x85: whole molecules within this of the structure, no cell"));
+  wxStaticText *numLabel = new wxStaticText(&dlg, wxID_ANY, _("Molecules:"));
+  wxBoxSizer *numBox = new wxBoxSizer(wxHORIZONTAL);
+  wxSpinCtrl *num = new wxSpinCtrl(&dlg, wxID_ANY, "", wxDefaultPosition,
+      wxDefaultSize, wxSP_ARROW_KEYS, 1, 100000, (int)count);
+  wxSpinCtrl *seedCtl = new wxSpinCtrl(&dlg, wxID_ANY, "", wxDefaultPosition,
+      wxDefaultSize, wxSP_ARROW_KEYS, 0, 1000000, (int)seed);
+  seedCtl->SetToolTip(_("The same seed gives the same placement"));
+  numBox->Add(num, 0);
+  numBox->Add(new wxStaticText(&dlg, wxID_ANY, _("  Seed:")), 0, wxALIGN_CENTER_VERTICAL);
+  numBox->Add(seedCtl, 0, wxLEFT, 4);
+  wxStaticText *numUnit = new wxStaticText(&dlg, wxID_ANY, cell
+      ? _("into the periodic cell") : _("evenly round the structure"));
+  grid->Add(thickLabel, 0, wxALIGN_CENTER_VERTICAL);
+  grid->Add(thick, 0);
+  grid->Add(thickUnit, 0, wxALIGN_CENTER_VERTICAL);
+  grid->Add(numLabel, 0, wxALIGN_CENTER_VERTICAL);
+  grid->Add(numBox, 0);
+  grid->Add(numUnit, 0, wxALIGN_CENTER_VERTICAL);
+  wxStaticText *margLabel = new wxStaticText(&dlg, wxID_ANY, _("Margin:"));
+  grid->Add(margLabel, 0, wxALIGN_CENTER_VERTICAL);
   wxSpinCtrlDouble *marg = new wxSpinCtrlDouble(&dlg, wxID_ANY, "",
       wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 1.0, 50.0, margin, 0.5);
   marg->SetDigits(1);
   marg->Enable(!cell);
   grid->Add(marg, 0);
-  grid->Add(new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8("\xC3\x85 around the structure")),
-            0, wxALIGN_CENTER_VERTICAL);
+  wxStaticText *margUnit = new wxStaticText(&dlg, wxID_ANY,
+      wxString::FromUTF8("\xC3\x85 around the structure"));
+  grid->Add(margUnit, 0, wxALIGN_CENTER_VERTICAL);
   grid->Add(new wxStaticText(&dlg, wxID_ANY, _("Overlap scale:")), 0, wxALIGN_CENTER_VERTICAL);
   wxSpinCtrlDouble *sc = new wxSpinCtrlDouble(&dlg, wxID_ANY, "",
       wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0.3, 2.0, scale, 0.05);
@@ -4103,17 +4155,43 @@ void Builder::OnSolvate(wxCommandEvent&)
   top->Add(dlg.CreateStdDialogButtonSizer(wxOK | wxCANCEL | wxHELP), 0, wxALL | wxEXPAND, 8);
   dlg.Bind(wxEVT_BUTTON, [](wxCommandEvent&) { WxHelpViewer::showKey("BuilderSolvate"); },
            wxID_HELP);
+  auto showField = [&]() {
+    const int f = fill->GetSelection();
+    for (wxWindow *w : {(wxWindow*)thickLabel, (wxWindow*)thick, (wxWindow*)thickUnit})
+      w->Show(f == 1);
+    for (wxWindow *w : {(wxWindow*)numLabel, (wxWindow*)num, (wxWindow*)seedCtl, (wxWindow*)numUnit})
+      w->Show(f == 2);
+    for (wxWindow *w : {(wxWindow*)margLabel, (wxWindow*)marg, (wxWindow*)margUnit})
+      w->Show(f == 0);
+    top->Layout();
+    dlg.Fit();
+  };
+  fill->Bind(wxEVT_CHOICE, [&showField](wxCommandEvent&) { showField(); });
   dlg.SetSizerAndFit(top);
+  showField();
   dlg.CentreOnParent();
   if (dlg.ShowModal() != wxID_OK) return;
   config->Write("Solvate/Margin", marg->GetValue());
   config->Write("Solvate/Scale", sc->GetValue());
   config->Write("Solvate/Solvent", solvent->GetStringSelection());
+  const int f = fill->GetSelection();
+  const string fillName = f == 1 ? "shell" : f == 2 ? "number" : "box";
+  config->Write("Solvate/Fill", wxString(fillName));
+  config->Write("Solvate/Thickness", thick->GetValue());
+  config->Write("Solvate/Count", (long)num->GetValue());
+  config->Write("Solvate/Seed", (long)seedCtl->GetValue());
   config->Flush();
   string message;
-  wxBusyCursor busy;
-  solvateStructure(solvent->GetStringSelection().ToStdString(), marg->GetValue(),
-                   sc->GetValue(), message);
+  bool ok;
+  {
+    wxBusyCursor busy;
+    ok = solvateStructure(solvent->GetStringSelection().ToStdString(), marg->GetValue(),
+                          sc->GetValue(), fillName, thick->GetValue(), num->GetValue(),
+                          seedCtl->GetValue(), message);
+  }
+  // A plain sentence in a message window of its own, never among the controls.
+  if (ok && !message.empty())
+    wxMessageBox(wxString::FromUTF8(message.c_str()), _("Solvate"), wxOK | wxICON_INFORMATION, this);
 }
 
 void Builder::OnSelectMoleculeClick( wxCommandEvent& event )

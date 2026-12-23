@@ -396,8 +396,16 @@ caps=M`; undo restores the periodic structure. The geometry is in the wx-free
 Build > Solvate (#1118) fills the periodic cell, or a rectangular cell of
 the structure's extent plus a margin (structure centred), with a shipped
 solvent box (`data/client/solvents/*.xyz`), on the client, for any code.
-Builder script: `solvate [solvent NAME|FILE.xyz] [margin A] [scale S]` (defaults
-water216, 10 A, 1.0; a solvent with a `/` is read as a file of the same
+Builder script: `solvate [solvent NAME|FILE.xyz] [margin A] [scale S] [fill
+box|shell|number] [thickness A] [count N] [seed N]` (defaults
+water216, 10 A, 1.0, box, 5 A, 50, 1; `fill shell` puts whole molecules whose
+nearest atom lies within `thickness` of a solute atom round the structure and
+adds no cell, for a cluster in a quantum code; `fill number` inserts `count`
+molecules at random orientation with `seed` (same seed, same result) into the
+cell, or without one evenly through the `margin` shell round the structure,
+and says "N of the M molecules fitted" in `note=` when not all do;
+`SolvateCmd` parameters fill/thickness/count/seed, library `solvate::shell`,
+`solvate::insert`; a solvent with a `/` is read as a file of the same
 format as the shipped ones: first line "natoms atoms-per-molecule", second
 the box edges in A; scale times the sum of vdW radii is the solute-solvent
 cut-off). Solvents tip4p216 and tip5p216 carry virtual sites (atom types MW,
