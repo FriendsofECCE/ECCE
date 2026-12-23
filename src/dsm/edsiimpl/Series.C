@@ -4,6 +4,7 @@
 #include <sstream>
 
 #include "dsm/DeckWriter.H"
+#include "dsm/BasisSteps.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/GromacsCalc.H"
 #include "dsm/ICalculation.H"
@@ -162,7 +163,8 @@ Fragment *loadStructure(const string& source, int defaultCharge, int defaultMult
 vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder,
                                      const vector<string>& sources,
                                      int defaultCharge, int defaultMult,
-                                     const string& nameSuffix)
+                                     const string& nameSuffix,
+                                     const string& basis)
 {
   vector<Outcome> results;
   Resource *tres = EDSIFactory::getResource(templ);
@@ -244,6 +246,10 @@ vector<Series::Outcome> Series::make(const EcceURL& templ, const EcceURL& folder
         o.note = why;
         good = false;
       }
+    }
+    if (good && !basis.empty() && !BasisSteps::assignToCalc(calc, basis, why)) {
+      o.note = why;
+      good = false;
     }
     if (good) {
       DeckWriter::Result r = DeckWriter::generate(calc);

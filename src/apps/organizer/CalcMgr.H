@@ -280,11 +280,12 @@ public:
                         vector<string>& lines);
   // lastGeom: end a running job first and start the copy from its last
   // stored geometry. cores > 0 and a non-empty wall ("D H:M" or H:M) are
-  // stored as the copy's launch settings.
+  // stored as the copy's launch settings. A non-empty basis
+  // ("Hg:def2-tzvpp,*:6-31G*") is assigned as the editor would.
   bool rerunForCommand(const vector<EcceURL>& urls, bool launch,
                        const LaunchBatch::Target& target, vector<string>& lines,
                        bool lastGeom = false, unsigned long cores = 0,
-                       const string& wall = "");
+                       const string& wall = "", const string& basis = "");
   // ecce-launch --move (#830): cancel a still-queued Slurm job and submit
   // the calculation on target.machine; same line format as launchForCommand.
   bool moveLaunchForCommand(const vector<EcceURL>& urls,

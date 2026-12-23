@@ -32,10 +32,13 @@ namespace Series {
   /// structure's name (code, theory, run type, details, basis set and launch
   /// settings are kept), its results dropped, the basis set rebuilt from the
   /// template's basis name when the elements differ, and its deck generated.
+  /// A non-empty basis ("Hg:def2-tzvpp,*:6-31G*", see BasisSteps.H) is then
+  /// assigned per element or atom, as the editor does.
   std::vector<Outcome> make(const EcceURL& templ, const EcceURL& folder,
                             const std::vector<std::string>& sources,
                             int defaultCharge = 0, int defaultMult = 0,
-                            const std::string& nameSuffix = "");
+                            const std::string& nameSuffix = "",
+                            const std::string& basis = "");
 
   /// "New from This > In Another Code": the first calculation, of the code
   /// with resource type typeName, from one source's final structure, charge

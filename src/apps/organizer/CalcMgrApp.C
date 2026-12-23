@@ -566,7 +566,7 @@ void CalcMgrApp::rerunRequestMCB(JMSMessage& msg)
   p_calcMgr->rerunForCommand(urls, msg.getProperty("launch") == "yes", target, lines,
                              msg.getProperty("last_geometry") == "yes",
                              strtoul(msg.getProperty("cores").c_str(), 0, 10),
-                             msg.getProperty("wall"));
+                             msg.getProperty("wall"), msg.getProperty("basis"));
   reply("done", lines);
 }
 

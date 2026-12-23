@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 #include "dsm/TGaussianBasisSet.H"
+#include "dsm/BasisSteps.H"
 using std::pair;
 using std::vector;
   using std::string;
@@ -432,11 +433,7 @@ class CalcEd: public CalcEdGUI,
     // A target is an element symbol or an atom name (H2); an atom name
     // makes the configuration per-atom, the element's group stays as the
     // default for the other atoms of that element.
-    struct BasisStep {
-      string name;
-      TGaussianBasisSet::GBSType type;
-      vector<string> targets;
-    };
+    using BasisStep = BasisSteps::Step;
     bool assignBasisSteps(const vector<BasisStep>& steps, string& message);
     // The names of the atoms (H1, O1, ...) a per-atom assignment can use.
     vector<string> atomNames() const;
