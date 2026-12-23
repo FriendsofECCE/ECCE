@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+# The frames of a running ECCE-MD job, from ecce-live-traj.txt (#752).
+import sys
+from live_frames import main
+
+sys.exit(main("eccemd.geomtrace", carries=True))

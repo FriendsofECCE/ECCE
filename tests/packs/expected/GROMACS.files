@@ -9,6 +9,7 @@ parsers/gromacs.energy
 parsers/gromacs.fmax
 parsers/gromacs.geomtrace
 parsers/gromacs.launchpp
+parsers/gromacs.livetrace
 parsers/gromacs.mdavg
 parsers/gromacs.mkndx
 parsers/gromacs.prepare

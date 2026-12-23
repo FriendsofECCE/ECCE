@@ -95,7 +95,8 @@ def properties(folder, runtype):
     found = {}
     for entry in desc.table.values():
         if 'file' in entry.rules:
-            check((entry.rules['file'], entry.script) in ((FRAMES, 'eccemd.geomtrace'), ('ecce-parse-md.txt', 'gromacs.md')),
+            check((entry.rules['file'], entry.script) in ((FRAMES, 'eccemd.geomtrace'), ('ecce-parse-md.txt', 'gromacs.md'),
+                                                         ('ecce-live-traj.txt', 'eccemd.livetrace')),
                   folder.name + ': the files the job script makes are read')
             continue
         for block in replay.delivered_for(entry):

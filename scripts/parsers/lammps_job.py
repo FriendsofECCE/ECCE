@@ -2,6 +2,8 @@
 """LAMMPS' part of the job script; gensub calls job() for the code LAMMPS."""
 import os
 
+import live_frames
+
 # LAMMPS echoes each command it reaches, and leaves no closing line after quit.
 NORMAL_END = '^quit'
 # A minimisation that ran out of steps still ends normally.  Before dynamics it
@@ -13,8 +15,7 @@ NOT_CONVERGED = (('Stopping criterion = max iterations', None, LAST), ('Stopping
 # At most 101 frames are read back, every n-th and the last; the whole
 # trajectory stays in the run directory.  A dump counts steps, so the time step
 # (ps) goes first, if the input has one constant step in physical units.  The exit status is LAMMPS' own.
-FRAMES = """lmpStatus=$?
-if [ -s lammps.lammpstrj ]; then
+TIMESTEP = """ecceTimeStep() {
   awk 'FNR != NR && NF != 15 { next }
     $1 == "units" { ps = $2 == "real" ? 0.001 : $2 == "metal" ? 1 : 0; unit = ps }
     $1 == "timestep" { n++; ps *= $2 }
@@ -24,7 +25,13 @@ if [ -s lammps.lammpstrj ]; then
     $1 == "reset_timestep" { ps = 0 }
     # The first row of the table: a continued run has steps and a time behind it.
     FNR != NR && !row && $1 ~ /^[0-9]+$/ { row = 1; step0 = $1; time0 = $2 }
-    END { if (run && n == 1 && !off && ps > 0) printf "ECCE-TRAJ timestep %.10g %.10g\\n", ps, time0 * unit - step0 * ps }' @inFile@ @outFile@ > ecce-parse-traj.txt
+    END { if (run && n == 1 && !off && ps > 0) printf "ECCE-TRAJ timestep %.10g %.10g\\n", ps, time0 * unit - step0 * ps }' @inFile@ @outFile@
+}
+"""
+
+FRAMES = """lmpStatus=$?
+if [ -s lammps.lammpstrj ]; then
+  ecceTimeStep > ecce-parse-traj.txt
   frames=$(grep -c '^ITEM: TIMESTEP' lammps.lammpstrj)
   awk -v n="$frames" 'BEGIN { every = n > 101 ? int((n - 2) / 100) + 1 : 1 }
     /^ITEM: TIMESTEP/ { i++; keep = (i - 1) % every == 0 || i == n }
@@ -124,8 +131,18 @@ fi
 """
 
 
+# The frames of the running job (#752). The table's first row, which has the
+# time a continued run starts at, comes just behind the first frame.
+LIVE = dict(
+    file='lammps.lammpstrj', countLine=4, extra=9, head='ecceTimeStep',
+    ready="""awk '$1 == "dump" { d = 1 } d && $1 == "Step" { s = 1; next } s && $1 ~ /^[0-9]+$/ { ok = 1; exit } END { exit !ok }' @outFile@""",
+    planned="""awk '$1 == "dump" { every = $5 } every && $1 == "run" { n += $2 } every && $1 == "minimize" { n += $4 }
+  END { printf "%d\\n", every ? n / every + 1 : 0 }' @inFile@""")
+
+
 def guarded(gensub, run):
     """RUN, or the message about the potential file that is not there."""
+    run = gensub.t(TIMESTEP + live_frames.loop(**LIVE)) + run + live_frames.STOP
     return gensub.t('if [ -n "$lmpMissing" ]; then\n  echo "$lmpMissing" | tee @outFile@ >> @logfile@\n  (exit 1)\nelse\n') + \
         run + 'fi\n' + gensub.t(PACKAGE + FRAMES)
 

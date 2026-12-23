@@ -112,6 +112,20 @@ def main():
                     out += script('gromacs.livetrace', key, b'#ECCE-FOLLOW ecce-live-traj.txt %d\n' % off + part)
                     off += len(part)
                 check(out == whole, '%d lines at a time, %s: the same records' % (step, again))
+
+        # A code pack has these two in its own folder, live_frames.py stays in the install.
+        pack = top / 'pack'
+        pack.mkdir()
+        for name in ('gromacs.livetrace', 'gromacs.geomtrace'):
+            (pack / name).write_text((PARSERS / name).read_text())
+        parsers = top / 'install'
+        parsers.mkdir()
+        for name in ('live_frames.py', 'xtb_parse.py'):
+            (parsers / name).write_text((PARSERS / name).read_text())
+        done = subprocess.run([sys.executable, str(pack / 'gromacs.livetrace'), str(top), '', ''],
+                              input=b'#ECCE-FOLLOW ecce-live-traj.txt 0\n' + data, capture_output=True,
+                              env=dict(os.environ, PYTHONPATH=str(parsers)))
+        check(done.stdout == whole, 'from a code pack: the same records %s' % done.stderr.decode()[-300:])
     print('%d failures' % len(failures))
     return bool(failures)
 
