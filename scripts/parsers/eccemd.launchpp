@@ -1,12 +1,77 @@
 #!/usr/bin/env python3
 ###############################################################################
 # Nothing in an ecce-md input depends on the launch (eccemd_job.py sets the
-# threads), but Launch runs every code's preprocessor.
+# threads). A box that ecce-md fills with copies is written for Launch, which
+# stores it as the calculation's structure: the frames then fit it, with its
+# bonds and its cell.
 ###############################################################################
-import sys
-from xtb_parse import configure_streams, options
+import math
+import random
 
-configure_streams()
-opts, args = options("p:v", sys.argv[1:])
-if "v" in opts:
-    print("Revision: 1.0")
+import md_structure
+from eccemd_molecules import neighbours
+
+
+def turned(rng):
+    """A uniformly distributed rotation, from a unit quaternion."""
+    q = [rng.gauss(0, 1) for _ in range(4)]
+    n = math.sqrt(sum(c * c for c in q))
+    x, y, z, w = [c / n for c in q]
+    rows = ((1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)),
+            (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)),
+            (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)))
+    return lambda r: [sum(a * b for a, b in zip(row, r)) for row in rows]
+
+
+def structure(deck):
+    """chemsys.mvm text of the filled box, atoms in the order of eccemd.geomtrace.
+
+    The molecules are on a lattice as ecce-md puts them, but not at the same
+    places: it draws those itself, and the first frame has them."""
+    box, seed, copies, size, fills, molecules = None, 1, 0, 0, {}, {}
+    for words in (line.split() for line in deck.splitlines()):
+        if words[:1] == ['box'] and len(words) == 4:
+            box = [10 * float(w) for w in words[1:]]
+        elif words[:1] == ['seed']:
+            seed = int(words[1])
+        elif words[:1] == ['fill']:
+            fills[words[1]] = fills.get(words[1], 0) + int(words[2])
+        elif words[:2] == ['#', 'ecce-copies']:
+            copies = int(words[2])
+        elif words[:2] == ['#', 'ecce-atom']:
+            if len(words) != 9:
+                return None         # made before the lines had coordinates
+            molecules.setdefault((words[3], int(words[4])), []).append(
+                (size, words[2], [float(w) for w in words[6:]]))
+            size += 1
+    held = {}
+    for kind, _ in molecules:
+        held[kind] = held.get(kind, 0) + copies
+    # An input edited by hand can fill the box with something else.
+    if not fills or not box or fills != held:
+        return None
+    total = copies * len(molecules)
+    edge, n = (box[0] * box[1] * box[2] / total) ** (1 / 3), [0] * 3
+    while n[0] * n[1] * n[2] < total:
+        n = [int(b / edge + 1e-9) for b in box]
+        edge *= 0.99
+    places = [[(i + 0.5) * b / m for i, b, m in zip(at, box, n)]
+              for at in ((i, j, k) for i in range(n[0]) for j in range(n[1]) for k in range(n[2]))]
+    rng = random.Random(seed)
+    rng.shuffle(places)
+    bonded = {}
+    for key, members in molecules.items():
+        near = neighbours([(s, r) for _, s, r in members], None)
+        bonded[key] = [(members[i][0], members[j][0]) for i in range(len(members)) for j in near[i] if i < j]
+    atoms, bonds = [None] * (size * copies), []
+    for copy in range(copies):
+        for key, members in molecules.items():
+            place, turn = places.pop(), turned(rng)
+            middle = [sum(r[k] for _, _, r in members) / len(members) for k in range(3)]
+            for i, symbol, r in members:
+                atoms[copy * size + i] = symbol, [p + d for p, d in zip(place, turn([x - m for x, m in zip(r, middle)]))]
+            bonds += [(copy * size + i + 1, copy * size + j + 1) for i, j in bonded[key]]
+    return md_structure.mvm('filled box', [[box[0], 0, 0], [0, box[1], 0], [0, 0, box[2]]], atoms, bonds)
+
+
+md_structure.main(structure)

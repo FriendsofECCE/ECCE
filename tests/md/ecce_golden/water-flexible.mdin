@@ -18,8 +18,8 @@ model spcfw
 fill water 216
 # the atoms of the structure and their sites, by which ECCE reads the trajectory
 # ecce-copies 216
-# ecce-atom O water 0 0
-# ecce-atom H water 0 1
-# ecce-atom H water 0 2
+# ecce-atom O water 0 0 0.0000 0.0000 0.0000
+# ecce-atom H water 0 1 0.7572 0.0000 0.5865
+# ecce-atom H water 0 2 -0.7572 0.0000 0.5865
 # ecce-type OW 15.9994 O
 # ecce-type HW 1.008 H

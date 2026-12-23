@@ -197,7 +197,8 @@ class EcceMd(Generator):
     def structure(self):
         """Comments that tell eccemd.geomtrace which site each atom of the structure
         is. A hydrogen that is part of its carbon's site has a "+" and that site;
-        its molecule comes with coordinates, to put it back."""
+        its molecule comes with coordinates, to put it back. So does everything
+        that fills a box, for the structure eccemd.launchpp makes."""
         out, count = [None] * len(self.atoms), {}
         for name, _, where in self.molecules:
             number = count[name] = count.get(name, -1) + 1
@@ -212,7 +213,7 @@ class EcceMd(Generator):
             origin = self.atoms[where[0]][1]
             for i in members:
                 line = '# ecce-atom %s %s %d %s' % (self.atoms[i][0], name, number, site[i])
-                if name in UNITED:
+                if name in UNITED or not self.cell:
                     line += ' %.4f %.4f %.4f' % tuple(nearest(self.atoms[i][1], origin, self.edges))
                 out[i] = line
         return ['# the atoms of the structure and their sites, by which ECCE reads the trajectory',

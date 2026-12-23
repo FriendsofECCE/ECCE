@@ -21,10 +21,10 @@ fill Kr 256
 fill Xe 256
 # the atoms of the structure and their sites, by which ECCE reads the trajectory
 # ecce-copies 256
-# ecce-atom Ne Ne 0 0
-# ecce-atom Ar Ar 0 0
-# ecce-atom Kr Kr 0 0
-# ecce-atom Xe Xe 0 0
+# ecce-atom Ne Ne 0 0 0.0000 0.0000 0.0000
+# ecce-atom Ar Ar 0 0 0.0000 0.0000 0.0000
+# ecce-atom Kr Kr 0 0 0.0000 0.0000 0.0000
+# ecce-atom Xe Xe 0 0 0.0000 0.0000 0.0000
 # ecce-type Ne 20.1797 Ne
 # ecce-type Ar 39.948 Ar
 # ecce-type Kr 83.798 Kr
