@@ -13,7 +13,8 @@ fail one by one, hours later, as if they had nothing in common.  This starts
     Tools menu,
 and fails with the name, the exit status or signal and the last 15 lines of
 output.  It looks no further: what a window does is the other tests' business.
-No data server and no broker; private Xvfb displays.  Exit 77 without an
+No data server; a broker only for the Organizer, whose tools report through it
+that they are up.  Private Xvfb displays.  Exit 77 without an
 install of this tree or without Xvfb.
 """
 
@@ -100,7 +101,7 @@ class Program(object):
         self.started = time.time()
         self.proc = subprocess.Popen(
             [os.path.join(apps.WRAPPERS, "ecce-" + name)] + list(args),
-            env=dict(display.env(), **(env or {})), stdout=self.log,
+            env=dict(display.env(), ECCE_NO_MESSAGING="1", **(env or {})), stdout=self.log,
             stderr=subprocess.STDOUT, start_new_session=True)
 
     def text(self):
@@ -190,8 +191,7 @@ def organizer(display, wanted):
                 return
             started = time.time()
             if org is None:               # the first, or the last tool ended it
-                # Its tools report "up" through the broker, so it gets one.
-                org = campaign.Org(display, data, {"ECCE_NO_MESSAGING": ""})
+                org = campaign.Org(display, data)
                 if not verdict("Organizer", started,
                                None if org.ready else "it does not answer",
                                org.text(), org.proc.poll()):
@@ -267,8 +267,7 @@ def main():
 
     settings = isolate.apply(apps.INSTALL)
     data, urls = campaign.localData(list(campaign.CODES))
-    os.environ.update({"ECCE_LOCAL_DATA": data, "ECCE_NO_MESSAGING": "1",
-                       "ECCE_NO_DATASERVER": "1", "ECCE_NO_REAP": "1"})
+    os.environ.update({"ECCE_LOCAL_DATA": data, "ECCE_NO_DATASERVER": "1", "ECCE_NO_REAP": "1"})
     jobs = [("organizer", None)]
     jobs += [("details", c) for c in urls if wanted("calced, details of " + c)]
     jobs += [("program", n) for n in names if n != "calced" and wanted(n)]
