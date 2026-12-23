@@ -202,6 +202,8 @@ MDSummary		Young's Modulus (to 1 % strain)		MDYOUNG	NA	PropValue
 MDSummary		Stiffness, Sides Fixed (to 1 % strain)	MDSTIFF	NA	PropValue
 Dynamics		Stress against Strain			STRESSSTRAIN	NA	PropTable<Strain,Stress>
 MDSummary		Maximum Force			FMAX	NA	PropValue
+Process		SCF Iterations per Step		SCFITERVEC	NA		PropTSVector<Geometry Step>
+Process		SCF Converged per Step (1 yes, 0 no)	SCFCONVVEC	NA		PropTSVector<Geometry Step>
 Energy		SCF Energy Vector			ESCFVEC		Energy		PropTSVector<Geometry Step>
 Energy		DFT Energy Vector			EDFTVEC		Energy		PropTSVector<Geometry Step>
 Energy		MP2 Energy Vector			EMP2VEC		Energy		PropTSVector<Geometry Step>

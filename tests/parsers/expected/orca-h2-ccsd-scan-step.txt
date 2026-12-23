@@ -306,3 +306,25 @@ args:    '.' 'Geometry' 'SCF' 'RHF' '0'
       values: -5.83403e-07
       units: Hartree
 
+[SCFITERVEC][SCFCONVVEC]  Script=orca.scfhist  Freq=all  Skip=0  Lines=2
+  Begin=^\s+\*\s+SUCCESS\s+\*\s*$|SCF NOT CONVERGED AFTER\s+\d+\s+CYCLES
+  begins=2 delivered=2 buffered_away=0
+  block 1: begin-line=459 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 2: begin-line=1069 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+

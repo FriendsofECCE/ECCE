@@ -212,3 +212,16 @@ args:    '.' 'Energy' 'DFT' 'B3LYP' '0'
       rowlabels: 1 2 3 4 5 6 7 8 9 10
       values: 8a>9a:0.99901186 8a>10a:-0.99767817 6a>9a:0.99642014 5a>11a:-0.10717351,7a>9a:0.54516175,8a>11a:-0.82003823 5a>9a:-0.99828481 8a>12a:-0.99831945 4a>9a:-0.10008453,7a>10a:0.99405327 5a>11a:0.13293123,6a>10a:0.22007288,6a>12a:-0.15316263,7a>9a:-0.74556934,8a>11a:-0.53631445,8a>15a:0.17678684 7a>11a:0.99867125 6a>10a:0.97041916,7a>9a:0.14509663,8a>11a:0.14804840
 
+[SCFITERVEC][SCFCONVVEC]  Script=orca.scfhist  Freq=all  Skip=0  Lines=2
+  Begin=^\s+\*\s+SUCCESS\s+\*\s*$|SCF NOT CONVERGED AFTER\s+\d+\s+CYCLES
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=615 fed=2 rc=0 first-fed='               *                     SUCCESS                       *'
+    key: SCFITERVEC
+      size: 1
+      values: 12
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
