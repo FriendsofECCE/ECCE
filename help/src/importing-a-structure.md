@@ -67,7 +67,7 @@ You can also open the Builder on a calculation, as in
 
 ### Load a file into the Builder
 
-1. In the Builder, choose **File > Add Structure from File...**.
+1. In the Builder, choose **File > Add Structure > From This Computer...**.
 2. Your desktop's own file window opens, in the folder you last used for
    this (the home folder the first time), with its bookmarks, recent files
    and search. The file-type list offers the formats above; "All Supported
@@ -183,8 +183,40 @@ the current one.
 The same window also lists `.cube` and `.trj` files. A Gaussian cube file
 opens as a structure, with a **Cube File** panel that shows its grids.
 A trajectory (`.trj` or multi-frame `.xyz`) also opens with **File >
-Open...**; **Add Structure from File...** reads only the four formats in
-the table.
+Open...**; **Add Structure > From This Computer...** reads only the four
+formats in the table.
+
+### Get a structure from a database
+
+**File > Add Structure > From a Database...** finds and downloads a structure
+from one of two open databases:
+
+- the **Protein Data Bank** (PDB): proteins, DNA and RNA;
+- the **Crystallography Open Database** (COD): crystals of small molecules,
+  minerals and metals.
+
+1. Choose the database and what to search by: a name, words from the title or
+   the identifier (1CRN, 9008667), or a formula. In the PDB the formula is that
+   of a ligand. The COD also finds crystals by their elements.
+2. Click **Search**. The list shows up to 50 entries. Select one to see the
+   publication it comes from.
+3. For a PDB entry, **Take** offers the asymmetric unit (what the file of the
+   entry holds) or a biological assembly (the complex as it works in nature).
+4. Click **Open**. The structure is added as a file from your computer would
+   be, with the same questions about chains or disorder.
+
+ECCE keeps the file in `.ECCE/structures` in your home folder. Its first lines
+give the source, the publication to cite and the terms of use.
+
+The search sends what you typed to the database, and nothing else about you or
+your computer. It needs a network connection. The COD is sometimes slow: ECCE
+tries again for up to a minute, and **Stop** ends the wait.
+
+The same from a terminal:
+
+    ecce-fetch-structure search cod ferrocene
+    ecce-fetch-structure get cod 9008667
+    ecce-fetch-structure get pdb 1CRN --assembly 1
 
 ### Build from the structure library
 

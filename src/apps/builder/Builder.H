@@ -496,6 +496,7 @@ class Builder: public BuilderGUI,
       virtual void OnOpenClick( wxCommandEvent& event );
       virtual void OnImportChemsysClick( wxCommandEvent& event );
       virtual void OnImportRemoteClick( wxCommandEvent& event );
+      virtual void OnImportDatabaseClick( wxCommandEvent& event );
       virtual void OnOpenRemoteClick( wxCommandEvent& event );
       void openPath(const string& path);
       void importChemicalSystem(const string& path, wxString type,
@@ -1011,6 +1012,7 @@ class Builder: public BuilderGUI,
       map<string, bool> p_constraintsDirty;
       GeomConstraintsPanel *p_constraintsPanel;
       class DistortBondsDialog *p_distortDlg = 0;
+      class StructureFetchDialog *p_fetchDlg = 0;   // hidden when closed
       wxPoint p_rightDownAt;
       void saveConstraints();
 

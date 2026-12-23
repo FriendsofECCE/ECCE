@@ -101,6 +101,8 @@ public:
     /// ECCE's own dialog, which browses registered machines (#342).
     virtual    void OnImportRemoteClick( wxCommandEvent& event );
     virtual    void OnOpenRemoteClick( wxCommandEvent& event );
+    /// File > Add Structure > From a Database (#959).
+    virtual    void OnImportDatabaseClick( wxCommandEvent& event ) { event.Skip(); }
 
     /// wxEVT_COMMAND_MENU_SELECTED event handler for ID_IMPORTCALC
     virtual    void OnImportCalcClick( wxCommandEvent& event );
@@ -224,6 +226,7 @@ public:
     static const wxWindowID ID_UNSELECT;
     static const wxWindowID ID_IMPORT;
     static const wxWindowID ID_IMPORT_REMOTE;
+    static const wxWindowID ID_IMPORT_DATABASE;
     static const wxWindowID ID_OPEN_REMOTE;
     static const wxWindowID ID_SELECT_REVERSE;
     static const wxWindowID ID_SELECT_WITHIN;
