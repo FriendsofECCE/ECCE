@@ -39,11 +39,11 @@ FORMS = {
     ('dihedrals', '5'): ('fourier', 4),            # F1 ... F4 of OPLS
 }
 ATOMS = {'bonds': 2, 'pairs': 2, 'angles': 3, 'dihedrals': 4}
-VIRTUAL = 'virtual sites are not converted. Prepare the system with a water model of three sites (SPC/E, TIP3P), not TIP4P'
+VIRTUAL = ' (virtual sites). Prepare the system with a water model of three sites (SPC/E, TIP3P), not TIP4P'
 REFUSED = {
-    'cmap': 'this CHARMM force field has torsion maps (CMAP), which are not converted. '
+    'cmap': ' (torsion maps (CMAP) of CHARMM). '
             'Prepare the protein with an AMBER or OPLS force field',
-    'position_restraints': 'position restraints are not converted. Use the folder of a run without them',
+    'position_restraints': ' (position restraints). Use the folder of a run without them',
     'virtual_sites2': VIRTUAL, 'virtual_sites3': VIRTUAL, 'virtual_sites4': VIRTUAL, 'virtual_sitesn': VIRTUAL,
 }
 # Without a meaning for the energy of the molecules that are read.
@@ -311,7 +311,7 @@ class _Reader:
                         where, '-'.join(ff.types[m.atoms[i].type].bonded for i in atoms)))
                 getattr(m, section).extend(Term(atoms, form, self.values(v, count, form, where)) for v in sets)
             else:
-                raise ForceFieldError('%s: %s' % (m.name, REFUSED.get(section) or 'the section [ %s ] is not converted' % section))
+                raise ForceFieldError('%s: the section [ %s ] is not converted%s' % (m.name, section, REFUSED.get(section, '')))
         if m.water and len(m.atoms) != 3:
             raise ForceFieldError('%s: only water with three sites is converted, this one has %d' % (m.name, len(m.atoms)))
         return m
