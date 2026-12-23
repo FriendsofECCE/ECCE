@@ -151,7 +151,7 @@ class EcceqmTheoryPanel(EccePanel):
                                        default=False, export=1)
         dispSizer.AddWidget(self.dispersion)
         self.panelSizer.Add(dispSizer)
-        # CIS with Hartree-Fock, TDA with DFT.  Greyed where ecce-qm refuses them.
+        # TDA (CIS with Hartree-Fock) or the full equations.  Greyed where ecce-qm refuses them.
         self.excited = None
         if EcceGlobals.RunType != "IRC":
             excSizer = EcceBoxSizer(self, label="Excited States", cols=2)
@@ -175,8 +175,16 @@ class EcceqmTheoryPanel(EccePanel):
                                           label="Spin:",
                                           export=1)
             excSizer.AddWidget(self.stateSpin)
+            self.stateMethod = EcceComboBox(self,
+                                            choices=["Tamm-Dancoff (TDA, CIS)",
+                                                     "Full (TD-DFT, TD-HF)"],
+                                            name="ES.Theory.ECCEQM.ExcitedMethod",
+                                            default=0,
+                                            label="Method:",
+                                            export=1)
+            excSizer.AddWidget(self.stateMethod)
             excSizer.AddWidget(wx.StaticText(self,
-                                             label="Closed shell only, no solvent, no IVO orbitals, no range-separated functional."))
+                                             label="Open shells: unrestricted only, one list of states. No solvent, no IVO orbitals, no range-separated functional."))
             self.panelSizer.Add(excSizer)
         # Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set
         # without a suitable fitting set.
@@ -222,12 +230,15 @@ class EcceqmTheoryPanel(EccePanel):
             self.lrcNote.Show(lrc)
         self.fitting.Enable(not lrc)
         if self.excited:
-            closed = (not lrc and not openShell and not self.broken.GetValue() and
-                      self.virtuals.GetValue() == "Canonical" and
-                      solvent == "None")
-            self.excited.Enable(closed)
-            self.nStates.Enable(closed and self.excited.GetValue())
-            self.stateSpin.Enable(closed and self.excited.GetValue())
+            offered = (not lrc and (not openShell or self.unrestricted.GetValue()) and
+                       self.virtuals.GetValue() == "Canonical" and
+                       solvent == "None")
+            wanted = offered and self.excited.GetValue()
+            self.excited.Enable(offered)
+            self.nStates.Enable(wanted)
+            # Unrestricted orbitals give one list of states, whatever their spin.
+            self.stateSpin.Enable(wanted and not openShell and not self.broken.GetValue())
+            self.stateMethod.Enable(wanted)
         self.epsilon.Enable(solvent == "Custom")
         svwn = EcceGlobals.Category == "DFT" and self.xcFunc.GetValue() == "SVWN"
         self.dispersion.Enable(not svwn and not lrc)

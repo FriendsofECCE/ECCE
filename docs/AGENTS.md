@@ -1440,9 +1440,12 @@ blocks `excited_states` and `excited_transitions`, or the tensors
 (`help/src/ecce-qm-files.md`). In a calculation the settings are
 `ES.Theory.TDDFT.Use` (0/1), `ES.Theory.TDDFT.NStates` (per spin, 10) and
 `ES.Theory.TDDFT.Spin` (`Singlets`, `Triplets`, `Singlets and triplets`), the keys
-ORCA and Gaussian-16 use. The results are the properties EXCIENERGY (eV), EXCIOSC,
+ORCA and Gaussian-16 use, and `ES.Theory.ECCEQM.ExcitedMethod`
+(`Tamm-Dancoff (TDA, CIS)`, `Full (TD-DFT, TD-HF)`). An open shell also needs
+`ES.Theory.ECCEQM.Unrestricted` 1; its states carry `S2=...` (TDA) or
+`unrestricted` (full) as EXCISYM. The results are the properties EXCIENERGY (eV), EXCIOSC,
 EXCISYM and EXCITRANS, shown in the UV/Vis Spectrum panel. The deck leaves the states
-out for an open shell, a broken-symmetry singlet, a solvent, IVO orbitals and IRC,
+out for a restricted open shell, a solvent, IVO orbitals and IRC,
 and for the fragments of a counterpoise run.
 
 ECCE-QM second SCF start (#1476): from atomic densities, a run that ends with a

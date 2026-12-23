@@ -130,7 +130,7 @@ with source:
         found = match(rb'^(\w+)\s+(.*?)\s*$', line)
         if found and found[1] == b'begin':
             blocks.add(b' '.join(found[2].split(b'#')[0].split()))
-        elif match(rb'^\d+ (singlet|triplet) -?\d', line):
+        elif match(rb'^\d+ (singlet|triplet|unrestricted) -?\d', line):
             spins.append(line.split()[1])
         elif found:
             kv[found[1]] = found[2]
@@ -180,8 +180,15 @@ if kv.get(b'virtual_orbitals') == b'ivo':
 if spins:
     kinds = [b'Singlets', b'Triplets', b'Singlets and triplets']
     settings.append((b'ES.Theory.TDDFT.Use', b'1'))
-    settings.append((b'ES.Theory.TDDFT.NStates', b'%d' % max(spins.count(b'singlet'), spins.count(b'triplet'))))
-    settings.append((b'ES.Theory.TDDFT.Spin', kinds[2 if len(set(spins)) > 1 else spins[0] == b'triplet']))
+    settings.append((b'ES.Theory.TDDFT.NStates', b'%d' % max(spins.count(s) for s in set(spins))))
+    fields = b'ES.Theory.TDDFT.Use=toggle ES.Theory.TDDFT.NStates=integer'
+    # An open shell has one list of states, whatever their spin.
+    if spins[0] != b'unrestricted':
+        settings.append((b'ES.Theory.TDDFT.Spin', kinds[2 if len(set(spins)) > 1 else spins[0] == b'triplet']))
+        fields += b' ES.Theory.TDDFT.Spin=menu'
+    if kv.get(b'excited_states_method') in (b'TDDFT', b'TDHF'):
+        settings.append((b'ES.Theory.ECCEQM.ExcitedMethod', b'Full (TD-DFT, TD-HF)'))
+        fields += b' ES.Theory.ECCEQM.ExcitedMethod=menu'
 for word, (key, spell) in DECK.items():
     value = spell(deck[word]) if word in deck else None
     if value is not None:
@@ -199,7 +206,7 @@ with open(root + '.param', 'wb') as out:
     for key, value in settings:
         out.write(key + b':\t' + value + b'\n')
     if spins:
-        out.write(b'EditorFields:\tES.Theory.TDDFT.Use=toggle ES.Theory.TDDFT.NStates=integer ES.Theory.TDDFT.Spin=menu\n')
+        out.write(b'EditorFields:\t' + fields + b'\n')
     out.write(b'SphericalBasis:\tTRUE\n')
 with open(root + '.frag', 'wb') as out:
     out.write(b'title:\t' + title + b'\ntype:\tmolecule\ncharge:\t' + charge + b'\n')

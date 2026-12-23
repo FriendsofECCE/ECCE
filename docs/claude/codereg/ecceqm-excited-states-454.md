@@ -21,6 +21,8 @@ issues: [454]
   because the state need not be one.
 - `ai.ecceqm` drops the keywords wherever the engine would stop, and writes a
   singlet as closed shell when "Unrestricted" is left over from an open shell: the
-  dialog greys that choice but keeps its value.
+  dialog greys that choice but keeps its value. A multiplicity above 1 needs the tick.
+- `native_test.py` compares the order of the messages too: `Enable()` calls in the
+  `.py` go in the order of the widgets in the `.dlg`.
 - The monitor keeps the last block of a run, so counterpoise fragments must not
   calculate states (`cpfrag.py`).
