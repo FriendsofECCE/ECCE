@@ -5,6 +5,7 @@
 #include <random>
 
 #include "ewald.hpp"
+#include "forces.hpp"
 #include "scf.hpp"
 
 using namespace pw;
@@ -174,6 +175,25 @@ static void smearing() {
   }
 }
 
+// Forces of a run stopped early, with and without the correction, against a converged run.
+static void earlyForces(const Crystal& c) {
+  ScfOptions o;
+  o.cutoff = 10;
+  o.kpoints = monkhorstPack({2, 2, 2}, Vector3d(0.5, 0.5, 0.5));
+  const PlaneWaveSystem full(c, o);
+  const Forces exact = forces(full, full.run({}));
+  o.tolerance = 1e-5;
+  const PlaneWaveSystem early(c, o);
+  const Forces f = forces(early, early.run({}));
+  double with = 0, without = 0;
+  for (std::size_t a = 0; a < c.atoms.size(); ++a) {
+    with = std::max(with, (f.total[a] - exact.total[a]).norm());
+    without = std::max(without, (f.total[a] - f.scf[a] - exact.total[a]).norm());
+  }
+  std::printf("forces of a run stopped early: error %.2e, without the correction %.2e\n", with, without);
+  check("correction halves the error at least", with < 0.5 * without, 1, 0);
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) { std::fprintf(stderr, "usage: pw_scf_unit_test PSEUDODOJO_DIR\n"); return 2; }
   ewald();
@@ -184,6 +204,7 @@ int main(int argc, char** argv) {
   const Crystal c = silicon(argv[1]);
   functionalDerivative(c);
   bands(c);
+  earlyForces(c);
   std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
   return failures != 0;
 }

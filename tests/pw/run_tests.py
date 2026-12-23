@@ -356,13 +356,7 @@ def forces(exe, pseudo, *names):
             worst = max(worst, abs(got - want))
         zero = max(abs(sum(x[i] for x in f)) for i in range(3))
         ok = worst < 1e-5 and zero < 1e-8
-        # Stopped early: the error left must be well below the correction made.
-        early = scf(exe, scf_input(c, pseudo, "forces yes").replace("1e-11 hartree", "1e-5 hartree"))
-        missing = float(re.search(r"not fully converged: (\S+)", early["text"]).group(1))
-        error = max(math.dist(a, b) for a, b in zip(read_forces(early)[0], f))
-        ok &= error < 0.5 * missing
-        print("%-11s net %.1e Ry/bohr; stopped after %d of %d iterations: error %.1e, correction %.1e Hartree/bohr; forces %.2f s of %.2f s%s"
-              % (name, 2 * max(map(abs, net)), early["iterations"], r["iterations"], error, missing, time, r["wall"], "" if ok else "  FAIL"))
+        print("%-11s net %.1e Ry/bohr; forces %.2f s of %.2f s%s" % (name, 2 * max(map(abs, net)), time, r["wall"], "" if ok else "  FAIL"))
         good &= ok
     return good
 

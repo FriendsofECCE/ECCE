@@ -330,7 +330,8 @@ common materials.
   smearings, a path through the Fermi level, Si with a narrow smearing.
 - `pw_forces`: forces on a moved atom in Si, NaCl and Al (4 atoms, cold smearing)
   against central differences of the total energy, step 1e-4 bohr, limit 1e-5
-  Ry/bohr (found: 9e-7 at most); a run stopped early against a converged one.
+  Ry/bohr (found: 9e-7 at most). `pw_scf_unit` has the correction for a run stopped
+  early, which must halve the error at least.
 - `pw_forces_reference`: the same crystals against pw.x, within 2e-5 Ry/bohr; skipped
   until `make_forces_reference.py` has made `forces_reference.json`.
 - `pw_scf_invariance`: the energy does not change with the number of threads, the
