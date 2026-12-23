@@ -895,10 +895,6 @@ void TrajectoryPanel::ReadStep(const long& step)
   p_reader->setVelocityScale(velocityScale);
   p_reader->setForceScale(forceScale);
 
-  // A recorded frame keeps the full drawing.
-  if (p_playback->IsAnimating() && !p_playback->IsRecording())
-    getFW().getViewer().drawMoving(p_playback->GetDelay() + 500);
-
   if (p_reader->readStep(p_model.stepCurrent-1,
                          p_model.showVelocities, p_model.showForces)) {
     frag->touchNumbers();

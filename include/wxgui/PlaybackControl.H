@@ -69,9 +69,6 @@ class PlaybackControl : public ewxPanel
 
     // Getters
     bool IsPlaying() const { return p_timer->IsRunning(); }
-    /** Also true while a tick is handled, when the timer is not running. */
-    bool IsAnimating() const
-    { return p_play->GetValue() || p_start->GetValue() || p_end->GetValue(); }
     /** Off: Play stops at the last point instead of starting again. */
     void SetRepeat(bool on) { p_repeat = on; }
     bool IsRecording() const { return p_record->GetValue(); }

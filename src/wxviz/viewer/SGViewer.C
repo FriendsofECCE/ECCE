@@ -37,7 +37,6 @@
 #include "util/Preferences.H"
 #include "util/PreferenceLabels.H"
 #include "wxviz/SGViewer.H"
-#include "inv/ChemKit/ChemDisplay.H"
 #include "wxviz/SGSelection.H"
 #include "wxviz/MouseEventListener.H"
 
@@ -245,7 +244,6 @@ SGViewer::SGViewer( wxWindow* parent, wxWindowID id,
 SGViewer::~SGViewer()
 {
   LiveCount::add("SGViewer", -1);
-  if (p_restTimer && p_restTimer->IsRunning()) ChemDisplay::setMoving(false);
   // Selected paths start at the selection node and hold it, and with it
   // the scene above the molecule: a cycle unless emptied first.
   p_ecceSel->deselectAll();
@@ -1041,27 +1039,6 @@ void SGViewer::processEvent( wxEvent * event )
   p_renderArea->Update();
 }
 
-
-namespace {
-class RestTimer : public wxTimer {
-public:
-  explicit RestTimer(SGViewer *viewer) : p_viewer(viewer) { }
-  void Notify() override
-  {
-    ChemDisplay::setMoving(false);
-    p_viewer->refreshRenderArea();
-  }
-private:
-  SGViewer *p_viewer;
-};
-}
-
-void SGViewer::drawMoving(int restAfter)
-{
-  if (!p_restTimer) p_restTimer.reset(new RestTimer(this));
-  ChemDisplay::setMoving(true);
-  p_restTimer->Start(restAfter, wxTIMER_ONE_SHOT);
-}
 
 void SGViewer::skipDrawnScene(bool on)
 {
