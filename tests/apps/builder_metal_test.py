@@ -37,7 +37,10 @@ def run(display, name, script, timeout=120):
     with open(path, "w") as handle:
         handle.write("\n".join(script) + "\n")
     try:
-        result = apps.run(display, "builder", args=(STRUCTURE,),
+        # Without a saved login the Builder stops at the login window.
+        auth = fixture.authFile(os.path.join(work, "auth.pipe"),
+                                user=fixture.realUser())
+        result = apps.run(display, "builder", args=("-pipe", auth, STRUCTURE),
                           windowTimeout=60, settle=timeout,
                           env={"ECCE_BUILDER_SCRIPT": path,
                                "ECCE_FEEDBACK_STDERR": "1",

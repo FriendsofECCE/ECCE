@@ -3117,6 +3117,8 @@ void Builder::runBuilderScript(const std::string& file)
           fprintf(stderr, "BUILDER: %s\n", l.c_str());
       } else if (w[0] == "quit") {
         fprintf(stderr, "ECCE_BUILDER_SCRIPT: quit\n");
+        //  Edits are discarded: nobody is there to answer "Save changes?".
+        if (p_calculation) setDirty(false);
         Close(true);
         timer->Stop();
         return;
