@@ -123,7 +123,7 @@ int runRmsf(const std::string& list, const std::string& ref, const std::string& 
 }
 }
 
-int main(int argc, char **argv)
+static int run(int argc, char **argv)
 {
   std::string topPath, mdp, vel, traj, outPath, err;
   std::string rmsfList, ref, hbondList, eccemd, system, rdfList, profileList, axis = "z";
@@ -264,4 +264,12 @@ int main(int argc, char **argv)
     fclose(f);
   }
   return 0;
+}
+
+//  The note of a trajectory that ends inside a frame stands once, after the results.
+int main(int argc, char **argv)
+{
+  const int rc = run(argc, argv);
+  if (rc == 0 && !trajectoryCutNote().empty()) printf("note: %s\n", trajectoryCutNote().c_str());
+  return rc;
 }

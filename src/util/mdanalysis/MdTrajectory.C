@@ -556,20 +556,55 @@ bool MdTrajectoryReader::nextGro(MdFrame& fr, std::string& error)
   return true;
 }
 
+namespace {
+std::string& cutNote() { static std::string n; return n; }
+}  // namespace
+
+const std::string& trajectoryCutNote() { return cutNote(); }
+void clearTrajectoryCutNote() { cutNote().clear(); }
+
+//  A file cut inside a frame (run killed, disk full) is the end of the data
+//  once a whole frame has been read; a cut in the first frame stays an error.
+//  Every pass over the file gives the same note, so it is kept once.
+bool MdTrajectoryReader::cutEnd(std::string& error, const char *what)
+{
+  if (p_frames > 0) {
+    error.clear();
+    cutNote() = "The trajectory ends inside a frame; the " + std::to_string(p_frames) +
+                " whole frames before it are used.";
+  } else {
+    error = what;
+  }
+  return false;
+}
+
+//  The magic number of the next frame: false at a clean end, or at a cut
+//  inside it (cut set), which is not an error once there are whole frames.
+bool MdTrajectoryReader::nextMagic(int32_t& magic, std::string& error, bool& cut)
+{
+  cut = false;
+  const long at = ftell(p_file);
+  if (readInt(p_file, magic)) return true;
+  if (ftell(p_file) != at) { cut = true; cutEnd(error, "truncated frame header"); }
+  return false;
+}
+
 bool MdTrajectoryReader::nextTrr(MdFrame& fr, std::string& error)
 {
   int32_t magic;
-  if (!readInt(p_file, magic)) return false;
+  bool cut;
+  if (!nextMagic(magic, error, cut)) return false;
   if (magic != kMagicTrr) { error = "damaged .trr frame header"; return false; }
   int32_t slen, n;
-  if (!readInt(p_file, slen) || !readInt(p_file, n) || n < 0 || n > 64) {
+  if (!readInt(p_file, slen) || !readInt(p_file, n)) return cutEnd(error, "truncated .trr header");
+  if (n < 0 || n > 64) {
     error = "damaged .trr frame header";
     return false;
   }
   fseek(p_file, (n + 3) / 4 * 4, SEEK_CUR);
   int32_t h[13];  // ir e box vir pres top sym x v f natoms step nre
   for (int i = 0; i < 13; i++)
-    if (!readInt(p_file, h[i])) { error = "truncated .trr header"; return false; }
+    if (!readInt(p_file, h[i])) return cutEnd(error, "truncated .trr header");
   const int boxSize = h[2], xSize = h[7], vSize = h[8], fSize = h[9];
   fr.natoms = h[10];
   fr.step = h[11];
@@ -581,66 +616,70 @@ bool MdTrajectoryReader::nextTrr(MdFrame& fr, std::string& error)
   if (rs != 4 && rs != 8) { error = "unknown .trr precision"; return false; }
   const bool dbl = rs == 8;
   double t, lambda;
-  if (!readReal(p_file, dbl, t) || !readReal(p_file, dbl, lambda)) {
-    error = "truncated .trr header";
-    return false;
-  }
+  if (!readReal(p_file, dbl, t) || !readReal(p_file, dbl, lambda)) return cutEnd(error, "truncated .trr header");
   fr.time = t;
   std::vector<float> tmp;
   for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) fr.box[i][j] = 0;
   if (boxSize) {
-    if (!readReals(p_file, dbl, 9, tmp)) { error = "truncated .trr frame"; return false; }
+    if (!readReals(p_file, dbl, 9, tmp)) return cutEnd(error, "truncated .trr frame");
     for (int i = 0; i < 9; i++) fr.box[i / 3][i % 3] = tmp[i];
   }
   fseek(p_file, h[3] + h[4] + h[5] + h[6], SEEK_CUR);  // virial, pressure, top, sym
   fr.x.clear(); fr.v.clear();
   const size_t n3 = (size_t)fr.natoms * 3;
-  if (xSize && !readReals(p_file, dbl, n3, fr.x)) { error = "truncated .trr frame"; return false; }
-  if (vSize && !readReals(p_file, dbl, n3, fr.v)) { error = "truncated .trr frame"; return false; }
-  if (fSize) fseek(p_file, fSize, SEEK_CUR);
+  if (xSize && !readReals(p_file, dbl, n3, fr.x)) return cutEnd(error, "truncated .trr frame");
+  if (vSize && !readReals(p_file, dbl, n3, fr.v)) return cutEnd(error, "truncated .trr frame");
+  if (fSize) {
+    //  fseek goes past the end without complaint: read the last byte of the forces.
+    if (fseek(p_file, fSize - 1, SEEK_CUR) || fgetc(p_file) == EOF)
+      return cutEnd(error, "truncated .trr frame");
+  }
+  p_frames++;
   return true;
 }
 
 bool MdTrajectoryReader::nextXtc(MdFrame& fr, std::string& error)
 {
   int32_t magic, natoms, step;
-  if (!readInt(p_file, magic)) return false;
+  bool cut;
+  if (!nextMagic(magic, error, cut)) return false;
   if (magic != kMagicXtc) { error = "damaged .xtc frame header"; return false; }
   double t;
   std::vector<float> box;
   if (!readInt(p_file, natoms) || !readInt(p_file, step) ||
-      !readReal(p_file, false, t) || !readReals(p_file, false, 9, box) ||
-      natoms < 1) {
-    error = "truncated .xtc frame header";
-    return false;
-  }
+      !readReal(p_file, false, t) || !readReals(p_file, false, 9, box))
+    return cutEnd(error, "truncated .xtc frame header");
+  if (natoms < 1) { error = "damaged .xtc frame header"; return false; }
   fr.natoms = natoms;
   fr.step = step;
   fr.time = t;
   for (int i = 0; i < 9; i++) fr.box[i / 3][i % 3] = box[i];
   fr.v.clear();
   int32_t n2;
-  if (!readInt(p_file, n2) || n2 != natoms) { error = "damaged .xtc frame"; return false; }
+  if (!readInt(p_file, n2)) return cutEnd(error, "truncated .xtc frame");
+  if (n2 != natoms) { error = "damaged .xtc frame"; return false; }
   if (natoms <= 9) {
-    if (!readReals(p_file, false, (size_t)natoms * 3, fr.x)) { error = "truncated .xtc frame"; return false; }
+    if (!readReals(p_file, false, (size_t)natoms * 3, fr.x)) return cutEnd(error, "truncated .xtc frame");
+    p_frames++;
     return true;
   }
   double prec;
   int32_t minint[3], maxint[3], smallidx, nbytes;
-  if (!readReal(p_file, false, prec)) { error = "truncated .xtc frame"; return false; }
-  for (int k = 0; k < 3; k++) if (!readInt(p_file, minint[k])) { error = "truncated .xtc frame"; return false; }
-  for (int k = 0; k < 3; k++) if (!readInt(p_file, maxint[k])) { error = "truncated .xtc frame"; return false; }
-  if (!readInt(p_file, smallidx) || !readInt(p_file, nbytes) || nbytes < 0) {
-    error = "truncated .xtc frame";
-    return false;
-  }
+  if (!readReal(p_file, false, prec)) return cutEnd(error, "truncated .xtc frame");
+  for (int k = 0; k < 3; k++) if (!readInt(p_file, minint[k])) return cutEnd(error, "truncated .xtc frame");
+  for (int k = 0; k < 3; k++) if (!readInt(p_file, maxint[k])) return cutEnd(error, "truncated .xtc frame");
+  if (!readInt(p_file, smallidx) || !readInt(p_file, nbytes)) return cutEnd(error, "truncated .xtc frame");
+  if (nbytes < 0) { error = "damaged .xtc frame"; return false; }
   std::vector<unsigned char> data((size_t)nbytes + 8, 0);
-  if (nbytes && fread(&data[0], 1, nbytes, p_file) != (size_t)nbytes) { error = "truncated .xtc frame"; return false; }
-  fseek(p_file, (4 - nbytes % 4) % 4, SEEK_CUR);
+  if (nbytes && fread(&data[0], 1, nbytes, p_file) != (size_t)nbytes) return cutEnd(error, "truncated .xtc frame");
+  unsigned char pad[4];
+  const size_t padding = (4 - nbytes % 4) % 4;
+  if (padding && fread(pad, 1, padding, p_file) != padding) return cutEnd(error, "truncated .xtc frame");
   data.resize(nbytes);
   if (!decompress(data, natoms, fr.x, (float)prec, minint, maxint, smallidx)) {
     error = "damaged .xtc coordinates";
     return false;
   }
+  p_frames++;
   return true;
 }

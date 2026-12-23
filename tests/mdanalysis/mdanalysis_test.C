@@ -301,6 +301,106 @@ static void testHbondLifetime(const std::string& dir)
   check(small.stride > 1 && std::fabs(small.lifetime / (tau * dt) - 1) < 0.12, what.c_str());
 }
 
+//  Files cut inside a frame, as a run killed hard or a full disk leaves them.
+static std::vector<char> slurp(const std::string& path)
+{
+  std::ifstream in(path, std::ios::binary);
+  return std::vector<char>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+static int32_t be32(const std::vector<char>& d, size_t o)
+{
+  uint32_t u = 0;
+  for (int i = 0; i < 4; i++) u = u << 8 | (unsigned char)d[o + i];
+  return (int32_t)u;
+}
+
+//  Frames read, the error and the note for a file with these bytes.
+static int readCut(const std::string& path, const std::vector<char>& d, size_t len,
+                   std::string& error, std::string& note, long flip = -1)
+{
+  std::vector<char> c(d.begin(), d.begin() + len);
+  if (flip >= 0) c[flip] ^= 0x55;
+  std::ofstream(path, std::ios::binary).write(c.data(), c.size());
+  MdTrajectoryReader rd;
+  MdFrame fr;
+  int n = 0;
+  error.clear();
+  clearTrajectoryCutNote();
+  MdSource src(path);
+  if (!rd.open(src, error)) return -1;
+  while (rd.next(fr, error)) n++;
+  note = trajectoryCutNote();
+  return n;
+}
+
+static void testCutFiles(const std::string& dir, const std::string& xtcFixture)
+{
+  const std::string path = dir + "/cut.tmp";
+  //  .xtc: the stored file repeated 3 times, so that there are several frames.
+  std::vector<char> xtc = slurp(xtcFixture), all;
+  std::vector<size_t> xo;  // frame starts
+  {
+    std::vector<char> one = xtc;
+    xtc.clear();
+    for (int k = 0; k < 3; k++) xtc.insert(xtc.end(), one.begin(), one.end());
+    for (size_t o = 0; o < xtc.size();) {
+      xo.push_back(o);
+      const int na = be32(xtc, o + 4);
+      o += na <= 9 ? 56 + na * 12 : 92 + (size_t)(be32(xtc, o + 88) + 3) / 4 * 4;
+    }
+    xo.push_back(xtc.size());
+  }
+  //  .trr
+  std::vector<char> trr;
+  std::vector<size_t> to;
+  {
+    const std::string tp = dir + "/cutsrc.trr";
+    FILE *f = fopen(tp.c_str(), "wb");
+    for (int fr = 0; fr < 4; fr++) {
+      std::vector<float> x(30, 1.0f + fr), v(30, 0.5f);
+      to.push_back(ftell(f));
+      writeTrrFrame(f, 10, fr, (float)fr, 3.0f, x, v);
+    }
+    to.push_back(ftell(f));
+    fclose(f);
+    trr = slurp(tp);
+    remove(tp.c_str());
+  }
+  const char *kind[2] = {".xtc", ".trr"};
+  for (int t = 0; t < 2; t++) {
+    const std::vector<char>& d = t ? trr : xtc;
+    const std::vector<size_t>& o = t ? to : xo;
+    const size_t nf = o.size() - 1;
+    std::string error, note, what;
+    int n = readCut(path, d, d.size(), error, note);
+    check(n == (int)nf && error.empty() && note.empty(), (std::string(kind[t]) + " whole file: all frames, no note").c_str());
+    const size_t last = o[nf - 1], len = d.size() - last;
+    //  Inside the last frame: magic, header, the middle and one byte short.
+    for (size_t cut : {size_t(2), size_t(10), size_t(30), len / 2, len - 1}) {
+      n = readCut(path, d, last + cut, error, note);
+      what = std::string(kind[t]) + " cut " + std::to_string(cut) + " bytes into the last frame: " +
+             std::to_string(nf - 1) + " frames, no error, a note";
+      check(n == (int)nf - 1 && error.empty() &&
+            note == "The trajectory ends inside a frame; the " + std::to_string(nf - 1) +
+                    " whole frames before it are used.", what.c_str());
+    }
+    //  A cut exactly between frames is a clean end.
+    n = readCut(path, d, last, error, note);
+    check(n == (int)nf - 1 && error.empty() && note.empty(), (std::string(kind[t]) + " cut between frames: no note").c_str());
+    //  Inside the first frame: an error.
+    for (size_t cut : {size_t(2), size_t(30), o[1] / 2, o[1] - 1}) {
+      n = readCut(path, d, cut, error, note);
+      what = std::string(kind[t]) + " cut " + std::to_string(cut) + " bytes into the first frame: an error";
+      check(n <= 0 && !error.empty(), what.c_str());
+    }
+    //  A wrong byte in the magic number of a middle frame, with data after it.
+    n = readCut(path, d, d.size(), error, note, (long)o[1] + 1);
+    check(n == 1 && !error.empty(), (std::string(kind[t]) + " wrong magic in the middle: an error").c_str());
+  }
+  remove(path.c_str());
+}
+
 int main(int argc, char **argv)
 {
   const std::string dir = argc > 1 ? argv[1] : ".";
@@ -413,5 +513,6 @@ int main(int argc, char **argv)
   testRmsf(dir);
   testHbondTable(dir);
   testHbondLifetime(dir);
+  testCutFiles(dir, argc > 2 ? argv[2] : "");
   return failures ? 1 : 0;
 }
