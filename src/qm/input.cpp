@@ -122,6 +122,19 @@ Input parse_input(std::istream& in) {
       const bool on = (v == "true" || v == "yes" || v == "on" || v == "1");
       (k == "raman" ? r.raman : r.polarizability) = on;
     }
+    else if (k == "excited_states") {
+      size_t used = 0;
+      try { r.excited_states = std::stoi(rest, &used); } catch (...) { used = 0; }
+      if (used == 0 || rest.find_first_not_of(" \t\r", used) != std::string::npos || r.excited_states < 0)
+        throw bad("excited_states takes a number of states");
+    }
+    else if (k == "excited_spin") {
+      const std::string v = lower(rest);
+      if (v == "singlet") r.excited_spin = ExcitedSpin::Singlet;
+      else if (v == "triplet") r.excited_spin = ExcitedSpin::Triplet;
+      else if (v == "both") r.excited_spin = ExcitedSpin::Both;
+      else throw bad("excited_spin must be singlet, triplet or both");
+    }
     else if (k == "parallel_points") {
       const std::string v = lower(rest);
       r.parallel_points = (v == "true" || v == "yes" || v == "on" || v == "1");
@@ -395,6 +408,11 @@ Input parse_input(std::istream& in) {
     if (!d3bj_params(r.scf.method, dp)) throw Error("dispersion d3bj has no parameters for method " + r.scf.method + " (hf, pbe, b3lyp, pbe0 have them)");
   }
   r.scf.reference = ref;
+  if (r.excited_states > 0) {
+    if (r.runtype == RunType::IRC) throw Error("excited_states: not available on an IRC; run them at one of its points");
+    const std::string why = excited_states_refusal(r.scf);
+    if (!why.empty()) throw Error("excited_states: " + why);
+  }
   functional_by_name(m);  // validate
   return r;
 }

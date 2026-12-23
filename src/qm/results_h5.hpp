@@ -28,7 +28,8 @@ struct ResultsTraces {
 // written.  A file whose orbitals fail tr(PS) = N or C'SC = 1 is written
 // with checks = "failed: ...", which the job store replaces.
 bool write_results_h5(const std::string& path, const Input& in, const Basis& b, const Molecule& at,
-                      const ScfResult& r, const FrequencyOutput* fo, const ResultsTraces& traces,
+                      const ScfResult& r, const FrequencyOutput* fo, const ExcitedOutput* excited,
+                      const ResultsTraces& traces,
                       std::string& why);
 
 }  // namespace qm

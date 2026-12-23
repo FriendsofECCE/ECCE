@@ -5,6 +5,7 @@
 #include <string>
 #include "basis.hpp"
 #include "charges.hpp"
+#include "excited.hpp"
 #include <vector>
 #include "input.hpp"
 #include "optimizer.hpp"
@@ -34,7 +35,8 @@ struct PolarOutput {
 void write_text_output(std::ostream& os, const Input& in, const Basis& b, const ScfResult& r, double seconds,
                        const OptResult* opt = nullptr, const FrequencyOutput* freq = nullptr,
                        const ChargeSets* charges = nullptr, const Molecule* full = nullptr,
-                       const PolarOutput* polar = nullptr, bool more_follows = false);
+                       const PolarOutput* polar = nullptr, bool more_follows = false,
+                       const ExcitedOutput* excited = nullptr);
 
 // The rest of a run's output once the frequencies are known: after a
 // write_text_output with more_follows (#602).

@@ -107,6 +107,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [Per-atom charge schemes: one parser helper, one panel class](atomic-charge-schemes-share-one-panel-class.md)
 - [Bond orders: BONDORDER is a table on TablePanel; ORCA and Gaussian 16 read the whole output for the distances](bond-orders-576.md)
 - [ECCE-QM extra charge sets: input keyword, output blocks, three ECCE keys](ecceqm-extra-charges-are-a-keyword.md)
+- [ECCE-QM excited states (CIS, TDA): exchange of a density that is not symmetric, weights by label](ecceqm-excited-states-454.md)
 - [ECCE-QM D3(BJ): C++ code, upstream data converted at build time, where it is wired](ecceqm-d3bj-dispersion-453.md)
 - [ECCE-QM analytic RHF Hessian: libcint derivative sign, ordered-pair double counting, scope](ecceqm-analytic-hessian-conventions.md)
 - [ECCE-QM analytic RKS Hessian: fixed grid, what it agrees with, which functionals](ecceqm-analytic-rks-hessian.md)

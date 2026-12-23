@@ -1335,6 +1335,14 @@ the last two: the results must agree. `ecce-qm -v` names the loops and the grid
 of each cycle; the output has `threads N`, and `hessian_note` when a frequency
 run had to use finite differences.
 
+ECCE-QM excited states (#454): add `excited_states N` (and `excited_spin
+singlet|triplet|both`) to a `.qm` input and run `ecce-qm FILE`: CIS with `hf`,
+TDA with LDA, GGA and global hybrids, closed shells only, no solvent. Read the
+blocks `excited_states` and `excited_transitions`, or the tensors
+`excitation_energy`, `oscillator_strength`, ... of `results.h5`
+(`help/src/ecce-qm-files.md`). The Calculation Editor has no setting for it yet
+and the UV-vis panel does not read it.
+
 ECCE-QM second SCF start (#1476): from atomic densities, a run that ends with a
 small gap (below 0.40 Eh with Hartree-Fock, 0.05 + 0.3 x the fraction of exact exchange with DFT) is
 started again with HOMO and LUMO turned by 45 degrees, and the lower energy is
