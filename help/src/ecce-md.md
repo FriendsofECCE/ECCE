@@ -49,7 +49,7 @@ right however far apart the frames are.
 
 | Panel | What it tells |
 |---|---|
-| Trajectory in the Viewer | do the atoms stay, wander or fly? |
+| Trajectory in the Viewer, with [its box](viewer-panels.md) | do the atoms stay, wander or fly? |
 | [MD Analysis](md-analysis.md), radial distribution | how many neighbours there are at each distance, compared with atoms spread at random (1) |
 | MD Analysis, energy | temperature, pressure and density against time |
 | [Displacement (MSD)](md-speeds-and-diffusion.md) | how far the atoms get; a straight line means diffusion, a flat one a solid |

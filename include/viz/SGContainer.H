@@ -16,6 +16,7 @@ class SGFragment;
 class CustomBBoxNode;
 class SingleGrid;
 class PropGrids;
+class LatticeDef;
 class SGPlane;
 class StyledPlane;
 class PropVecGrid;
@@ -83,6 +84,11 @@ public:
 
     // Modifiers
     virtual void touchLattice();
+    // The simulation box of a trajectory frame, for a structure without a
+    // lattice: drawn as the unit cell is, but not part of the structure, so
+    // nothing is replicated, folded or saved with it.  Copied; 0 removes it.
+    void setFrameBox(const LatticeDef *box);
+    const LatticeDef *frameBox() const { return p_frameBox; }
     virtual void touchChemDisplay();
     virtual void touchChemDisplay(SGFragment* frag);
     // Atoms the ChemDisplay nodes were told to draw, by element symbol.
@@ -268,6 +274,7 @@ SoINTERNAL public:
     SoSeparator *p_chemSysTop;
     SoSeparator *p_cellImages;
     int p_numCellImages;
+    LatticeDef *p_frameBox;
     CoordPolyhedra *p_polyhedra;
     SoSeparator *p_mainSep;
 

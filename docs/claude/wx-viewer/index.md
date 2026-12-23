@@ -76,6 +76,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Label colours live in every ChemColor node; a style with its own colour scheme has its own (#1357)](label-colour-is-per-chemcolor-node.md)
 - [ChemDisplay's `glPopAttrib` undoes what Coin's lazy element sent inside it; the first offscreen render drew an ESP surface unlit](chemdisplay-glpopattrib-undoes-lazy-element-sends.md)
 - [Ball and Stick spent most of its frame in the bond-cap test, O(atoms x bonds) (#224)](bond-cap-test-was-quadratic.md)
+- [The box of an MD frame is drawn by the unit cell's node but is not a lattice (#1181)](md-box-is-not-a-lattice-1181.md)
 - [The unit cell is drawn only while the Periodic Builder panel is open](unit-cell-drawn-only-by-the-periodic-builder.md)
 - [The Vibrational Frequencies graph is `SpectrumCanvas` over the wx-free `VibSpectrum` model (#214)](vibrational-spectrum-canvas-214.md)
 - [The UV-vis Spectrum panel is the same canvas over `VibSpectrum` in electronic mode; the width is in eV on a nm axis too (#383)](uvvis-spectrum-is-the-vibspectrum-model-in-electronic-mode-383.md)

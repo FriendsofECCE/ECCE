@@ -6197,6 +6197,22 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME viz_atom_index_guard COMMAND viz_atom_index_guard)
   set_tests_properties(viz_atom_index_guard PROPERTIES TIMEOUT 40
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=atomindex;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/atomindex-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/atomindex-cache")
+  # #1181: the box of an MD run around a structure without a cell.
+  add_executable(viz_frame_box tests/viz/frame_box_test.C)
+  target_compile_definitions(viz_frame_box PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(viz_frame_box PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(viz_frame_box PRIVATE ${_long_lines_viz_libs}
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  else()
+    target_link_libraries(viz_frame_box PRIVATE
+      "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  endif()
+  add_test(NAME viz_frame_box COMMAND viz_frame_box)
+  set_tests_properties(viz_frame_box PROPERTIES TIMEOUT 40
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=framebox;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/framebox-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/framebox-cache")
   # tests/beads (#1202): the commands that rebuild bonds, on a melt.
   add_executable(beads_commands_test tests/beads/beads_commands_test.C)
   target_compile_definitions(beads_commands_test PRIVATE ${wxWidgets_DEFINITIONS})
@@ -7299,6 +7315,9 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME eccemd_results
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/ecce_results_test.py ${_md_program})
+  add_test(NAME md_frame_boxes
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/box_test.py)
   add_test(NAME md_frame_times
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/md/frame_times_test.py ${CMAKE_CXX_COMPILER})

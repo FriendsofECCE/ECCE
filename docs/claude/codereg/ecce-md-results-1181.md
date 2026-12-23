@@ -20,5 +20,5 @@ issues: [1181]
   its end to thin the frames, so a job whose script is killed has energies only.
 - **Continued run**: steps and times go on; "last step" in the output gives the
   Progress box its end.
-- The Viewer does not draw the box of a filled run: its structure has no
-  lattice and `GTStepCmd` makes none, though LATTICEVEC is stored.
+- The box of a filled run is `SGContainer::setFrameBox`, not a lattice: see
+  `wx-viewer/md-box-is-not-a-lattice-1181.md`.

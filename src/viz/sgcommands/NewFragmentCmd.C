@@ -63,6 +63,7 @@ bool NewFragmentCmd::execute()
       }
 
       frag->clear();
+      sg->setFrameBox(0);
 
       frag->touchNumbers();
       sg->touchChemDisplay();
