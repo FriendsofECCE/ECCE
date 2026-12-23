@@ -99,7 +99,7 @@ Localised localise_occupied(const Molecule& mol, const Basis& basis, const ScfRe
     orbs[i].energy = have_f ? out.C.col(i).dot(F_s * out.C.col(i)) : 0.0;
   }
   std::vector<int> core_left(natm);
-  for (int a = 0; a < natm; ++a) core_left[a] = core_orbitals(mol.atoms[a].Z);
+  for (int a = 0; a < natm; ++a) core_left[a] = std::max(0, core_orbitals(mol.atoms[a].Z) - mol.atoms[a].core / 2);
   std::vector<int> by_energy(nocc);
   std::iota(by_energy.begin(), by_energy.end(), 0);
   std::sort(by_energy.begin(), by_energy.end(), [&](int a, int b) { return orbs[a].energy < orbs[b].energy; });

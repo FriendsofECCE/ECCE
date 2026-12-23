@@ -20,12 +20,18 @@ Basis::Basis(const Molecule& mol, BasisLibrary& lib, const std::string& name, in
     : mol_(mol), name_(name), lib_(&lib) {
   sph_ = spherical < 0 ? default_spherical(name) : spherical != 0;
   const int natm_ = static_cast<int>(mol.atoms.size());
+  for (int a = 0; a < natm_; ++a)
+    if (mol.atoms[a].Z)
+      if (const EcpDef* e = lib.ecp(name, mol.atoms[a].Z)) {
+        ecps_[a] = *e;
+        mol_.atoms[a].core = e->ncore;
+      }
   env_.assign(PTR_ENV_START, 0.0);
   atm_.assign(natm_ * ATM_SLOTS, 0);
   for (int a = 0; a < natm_; ++a) {
     int off = static_cast<int>(env_.size());
     for (int k = 0; k < 3; ++k) env_.push_back(mol.atoms[a].x[k]);
-    atm_[a * ATM_SLOTS + CHARGE_OF] = mol.atoms[a].Z;
+    atm_[a * ATM_SLOTS + CHARGE_OF] = mol_.atoms[a].nuclear_charge();
     atm_[a * ATM_SLOTS + PTR_COORD] = off;
   }
   int ao = 0;

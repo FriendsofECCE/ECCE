@@ -35,7 +35,7 @@
        has no function or primitive cap of its own, so the only limits are
        the ones here that the engine really has (measured with ecce-qm). -->
   <MaxLValue>6</MaxLValue>
-  <ECPS>False</ECPS>
+  <ECPS>True</ECPS>
   <GeneralContractions>False</GeneralContractions>
   <PreferOptimization>	True</PreferOptimization>
   <MaxPrimitives>100 100 100 100 100 100</MaxPrimitives>

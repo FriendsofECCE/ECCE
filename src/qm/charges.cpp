@@ -66,7 +66,7 @@ std::vector<double> loewdin_charges(const Molecule& mol, const Basis& basis, con
   const Mat Sh = es.eigenvectors() * sq.asDiagonal() * es.eigenvectors().transpose();
   const Mat Q = Sh * (r.D_a + r.D_b) * Sh;
   std::vector<double> q(mol.atoms.size());
-  for (size_t a = 0; a < q.size(); ++a) q[a] = mol.atoms[a].Z;
+  for (size_t a = 0; a < q.size(); ++a) q[a] = mol.atoms[a].nuclear_charge();
   for (const Shell& sh : basis.shells())
     for (int k = 0; k < sh.nao; ++k) q[sh.atom] -= Q(sh.ao0 + k, sh.ao0 + k);
   return q;
@@ -160,7 +160,7 @@ std::vector<double> esp_at_points(Basis& basis, const Molecule& mol, const ScfRe
             for (int i = 0; i < ni; ++i) e += w * Dt(sh[I].ao0 + i, sh[J].ao0 + j) * buf[j * ni + i];
         }
       double nuc = 0;
-      for (const auto& a : mol.atoms) nuc += a.Z / dist(pts[k].data(), a.x);
+      for (const auto& a : mol.atoms) nuc += a.nuclear_charge() / dist(pts[k].data(), a.x);
       v[k] = nuc - e;
     }
   }

@@ -597,6 +597,13 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
        << allat.atoms[a].x[0] * kBohrToAngstrom << " " << allat.atoms[a].x[1] * kBohrToAngstrom << " "
        << allat.atoms[a].x[2] * kBohrToAngstrom << " " << mull[a] << (allat.atoms[a].ghost() ? " ghost" : "") << "\n";
   os << "end atoms\n";
+  if (!b.ecps().empty()) {
+    os << "begin core_potentials  # index symbol electrons_replaced nuclear_charge_seen\n";
+    for (size_t a = 0; a < allat.atoms.size(); ++a)
+      if (allat.atoms[a].core)
+        os << a << " " << element_symbol(allat.atoms[a].Z) << " " << allat.atoms[a].core << " " << allat.atoms[a].nuclear_charge() << "\n";
+    os << "end core_potentials\n";
+  }
   if (charges) {
     auto block = [&](const char* name, const std::vector<double>& qreal, int npts) {
       if (qreal.empty()) return;
@@ -711,6 +718,10 @@ void write_molden(std::ostream& os, const Input& in, const Basis& b, const ScfRe
     os << element_symbol(mol.atoms[a].Z) << " " << a + 1 << " " << mol.atoms[a].Z << " "
        << mol.atoms[a].x[0] * kBohrToAngstrom << " " << mol.atoms[a].x[1] * kBohrToAngstrom << " "
        << mol.atoms[a].x[2] * kBohrToAngstrom << "\n";
+  if (!b.ecps().empty()) {
+    os << "[Core]\n";
+    for (const auto& e : b.ecps()) os << e.first + 1 << " : " << e.second.ncore << "\n";
+  }
   if (freq && !freq->vib.freq.empty()) {
     const VibResult& v = freq->vib;
     const int nat = static_cast<int>(mol.atoms.size());

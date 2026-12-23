@@ -136,7 +136,7 @@ Mat atomic_density(int Z, BasisLibrary& lib, const std::string& name, bool sph) 
   diagonalize(H, X, eps, C);
   auto occupy = [&](const Vec& e, const Mat& Cm) {
     Vec occ = Vec::Zero(n);
-    double left = Z;
+    double left = b.molecule().atoms[0].nuclear_charge();
     int i = 0;
     while (i < n && left > 1e-12) {
       int j = i;
@@ -273,6 +273,8 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
 ScfResult solve_atom(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess, Shared& sh) {
   ScfResult none;
   if (mol.atoms.size() != 1 || mol.atoms[0].ghost() || opt.guess_mix) return none;
+  // The configurations tried are 1s to 4p, counted from the electrons.
+  if (!basis.ecps().empty()) return none;
   // For tests: "off" is the ordinary SCF, "all" converges every start.
   const char* env = std::getenv("ECCE_QM_ATOM_STATES");
   const std::string mode = env ? env : "";
@@ -1053,12 +1055,12 @@ ScfResult solve_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, co
   // Mulliken net charges, dipole, <S^2>
   const Mat PS = (R.D_a + R.D_b) * S;
   R.mulliken.assign(mol.atoms.size(), 0.0);
-  for (size_t a = 0; a < mol.atoms.size(); ++a) R.mulliken[a] = mol.atoms[a].Z;
+  for (size_t a = 0; a < mol.atoms.size(); ++a) R.mulliken[a] = mol.atoms[a].nuclear_charge();
   for (const Shell& s : basis.shells())
     for (int k = 0; k < s.nao; ++k) R.mulliken[s.atom] -= PS(s.ao0 + k, s.ao0 + k);
   for (int c = 0; c < 3; ++c) {
     double nuc = 0;
-    for (const auto& a : mol.atoms) nuc += a.Z * a.x[c];
+    for (const auto& a : mol.atoms) nuc += a.nuclear_charge() * a.x[c];
     R.dipole[c] = nuc - ((R.D_a + R.D_b).array() * oe.dip[c].array()).sum();
   }
   // An ion's dipole depends on the origin (mu' = mu - q R): report it about

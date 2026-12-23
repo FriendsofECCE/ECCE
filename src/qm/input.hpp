@@ -94,6 +94,12 @@
 //   basis_data ... end           explicit basis, replaces the library file:
 //                                "shell <El> <S|P|D|F|G|H|I>" then one
 //                                "exponent coefficient" row per primitive
+//   ecp ... end                  effective core potentials, for elements whose basis_data
+//                                needs one (a basis from the library brings its own):
+//                                "core <El> <electrons replaced>", then "potential local"
+//                                (U_L) and "potential <s|p|d|f|...>" (U_l - U_L), each
+//                                followed by "power exponent coefficient" rows, a term
+//                                being coefficient r^(power-2) exp(-exponent r^2)
 //   geometry ... end             one atom per line: symbol x y z [ghost]; "ghost" keeps the
 //                                basis but no nucleus or electrons (energy runs only); the symbol X
 //                                is a dummy atom (no nucleus, electrons or basis)
@@ -183,6 +189,7 @@ struct Input {
   double field_step = 0.001;   // a.u.
   // Z -> shells from a basis_data block (empty: use the library).
   std::map<int, std::vector<ShellDef>> explicit_basis;
+  std::map<int, EcpDef> explicit_ecp;  // Z -> core potential from an ecp block
 };
 
 Input parse_input(std::istream& in);

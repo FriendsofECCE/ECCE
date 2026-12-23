@@ -7,6 +7,7 @@
 #include "timing.hpp"
 #include "d3.hpp"
 #include "df.hpp"
+#include "ecp.hpp"
 #include "solvent.hpp"
 #include "xc.hpp"
 
@@ -61,7 +62,7 @@ std::vector<double> scf_gradient(Basis& basis, const Molecule& mol, const ScfOpt
       if (A == B) continue;
       double d[3], r2 = 0;
       for (int k = 0; k < 3; ++k) { d[k] = mol.atoms[A].x[k] - mol.atoms[B].x[k]; r2 += d[k] * d[k]; }
-      const double f = -mol.atoms[A].Z * mol.atoms[B].Z / (r2 * std::sqrt(r2));
+      const double f = -mol.atoms[A].nuclear_charge() * mol.atoms[B].nuclear_charge() / (r2 * std::sqrt(r2));
       for (int k = 0; k < 3; ++k) g[3 * A + k] += f * d[k];
     }
 
@@ -92,7 +93,7 @@ std::vector<double> scf_gradient(Basis& basis, const Molecule& mol, const ScfOpt
   for (int C = 0; C < natm; ++C) {
     for (int k = 0; k < 3; ++k) basis.env()[PTR_RINV_ORIG + k] = mol.atoms[C].x[k];
     Mat3 dv = one_e_deriv(basis, sp ? int1e_iprinv_sph : int1e_iprinv_cart);
-    const double Z = mol.atoms[C].Z;
+    const double Z = mol.atoms[C].nuclear_charge();
     for (int c = 0; c < 3; ++c) {
       double tot = 0;
       for (int i = 0; i < n; ++i)
@@ -104,6 +105,8 @@ std::vector<double> scf_gradient(Basis& basis, const Molecule& mol, const ScfOpt
       g[3 * C + c] -= tot;
     }
   }
+
+  if (!basis.ecps().empty()) ecp_gradient(basis, Dt, g);
 
   // Two-electron terms.  The derivative acts on the first function of
   // (ij|kl); the four centres of a symmetric contraction are equivalent, so

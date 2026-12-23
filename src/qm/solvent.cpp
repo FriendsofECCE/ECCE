@@ -180,7 +180,7 @@ Vec Cpcm::nuclear_potential(const Molecule& mol) const {
   for (int k = 0; k < size(); ++k)
     for (const Atom& a : mol.atoms) {
       const double dx = pos_[k][0] - a.x[0], dy = pos_[k][1] - a.x[1], dz = pos_[k][2] - a.x[2];
-      v(k) += a.Z / std::sqrt(dx * dx + dy * dy + dz * dz);
+      v(k) += a.nuclear_charge() / std::sqrt(dx * dx + dy * dy + dz * dz);
     }
   return v;
 }
@@ -199,7 +199,7 @@ void Cpcm::add_gradient(const Molecule& mol, const Vec& q, std::vector<double>& 
     for (int a = 0; a < na; ++a) {
       double d[3], r2 = 0;
       for (int c = 0; c < 3; ++c) { d[c] = pos_[k][c] - mol.atoms[a].x[c]; r2 += d[c] * d[c]; }
-      const double s = mol.atoms[a].Z / (r2 * std::sqrt(r2));
+      const double s = mol.atoms[a].nuclear_charge() / (r2 * std::sqrt(r2));
       for (int c = 0; c < 3; ++c) { g[3 * a + c] += q(k) * s * d[c]; tot[c] += s * d[c]; }
     }
     for (int c = 0; c < 3; ++c) g[3 * ik + c] -= q(k) * tot[c];
@@ -269,7 +269,7 @@ void Cpcm::add_hessian(const Molecule& mol, const Vec& q, Mat& H) const {
         if (a == ik) continue;
         double d[3], r2 = 0, T[9];
         for (int c = 0; c < 3; ++c) { d[c] = pos_[k][c] - mol.atoms[a].x[c]; r2 += d[c] * d[c]; }
-        const double r = std::sqrt(r2), Z = mol.atoms[a].Z;
+        const double r = std::sqrt(r2), Z = mol.atoms[a].nuclear_charge();
         for (int c1 = 0; c1 < 3; ++c1)
           for (int c2 = 0; c2 < 3; ++c2) T[3 * c1 + c2] = Z * (3 * d[c1] * d[c2] - (c1 == c2 ? r2 : 0.0)) / (r2 * r2 * r);
         add_pair(h, ik, a, T, q(k));
@@ -321,7 +321,7 @@ Mat Cpcm::first_derivatives(const Molecule& mol, const Vec& q) const {
         if (a == ik) continue;
         double d[3], r2 = 0;
         for (int c = 0; c < 3; ++c) { d[c] = pos_[k][c] - mol.atoms[a].x[c]; r2 += d[c] * d[c]; }
-        const double s = f_ * mol.atoms[a].Z / (r2 * std::sqrt(r2));
+        const double s = f_ * mol.atoms[a].nuclear_charge() / (r2 * std::sqrt(r2));
         for (int c = 0; c < 3; ++c) { U(k, 3 * a + c) += s * d[c]; U(k, 3 * ik + c) -= s * d[c]; }
       }
       switch_steps(pos_[k], ik, zeta_[k], mol, R_, st);
