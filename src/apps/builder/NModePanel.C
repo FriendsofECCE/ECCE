@@ -916,7 +916,7 @@ void NModePanel::createWindowControls(wxWindow *pane, wxBoxSizer *col)
                           "one's (choose Compare... first), with the same "
                           "line width and scaling factor.");
    difference->SetValue(p_showDiff);
-   difference->Enable(p_compare != 0);
+   difference->Enable(!p_compare.empty());
    difference->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) {
       setShowDifference(e.IsChecked());
    });
@@ -987,7 +987,7 @@ void NModePanel::createWindowControls(wxWindow *pane, wxBoxSizer *col)
    stk->Bind(wxEVT_UPDATE_UI, [this](wxUpdateUIEvent& e) { e.Check(p_spectrum->showSticks()); });
    difference->Bind(wxEVT_UPDATE_UI, [this](wxUpdateUIEvent& e) {
       e.Check(p_showDiff);
-      e.Enable(p_compare != nullptr);
+      e.Enable(!p_compare.empty());
    });
    remove->Bind(wxEVT_UPDATE_UI, [this](wxUpdateUIEvent& e) {
       e.Enable(hasOtherSpectra());
@@ -1066,7 +1066,6 @@ bool NModePanel::exportSpectrumCsv(const wxString& path, VibKind kind)
    ChemistryTask *task = dynamic_cast<ChemistryTask*>(calc);
    const JCode *code = task ? task->application() : 0;
    info.code = code ? code->name() : string();
-   info.compareCode = p_compareCode;
 
    //  The file's extension picks the format; .jdx/.dx/.jcamp is JCAMP-DX (#986).
    const wxString lower = path.Lower();
@@ -1244,7 +1243,7 @@ bool NModePanel::fillGraph()
     return false;
   }
   spectrum.setLabel(expt->getURL().getFilePathTail());
-  if (p_compare) spectrum.setCompare(*p_compare, p_compareName);
+  for (const Compared& c : p_compare) spectrum.addCompare(*c.spec, c.name, c.code);
   spectrum.setDifference(p_showDiff);
   if (p_expX.size() > 1) spectrum.setExperimental(p_expX, p_expY, p_expLabel);
   const int selected = p_spectrum->selected();
@@ -1258,36 +1257,37 @@ bool NModePanel::fillGraph()
 
 
 /**
- * The spectrum of another calculation in the same folder as a second curve
- * (#173).  `name` is the calculation's name; empty removes the second curve.
- * False if no calculation of that name holds IR or Raman data.
+ * The spectra of other calculations in the same folder as further curves
+ * (#173, #562), by name; none removes them.
  */
 bool NModePanel::compareWith(const string& name)
 {
-  IPropCalculation *calc = getCalculation();
-  if (calc == 0 || p_spectrum == 0) return false;
-  if (name.empty()) {
-    p_compare.reset();
-    p_compareName.clear();
-    p_compareCode.clear();
-    fillGraph();
-    return true;
-  }
-  const vector<IPropCalculation*> found = comparableCalculations();
-  for (size_t i = 0; i < found.size(); i++) {
-    if (found[i]->getURL().getFilePathTail() != name) continue;
-    std::shared_ptr<VibSpectrum> other(new VibSpectrum());
-    if (!spectrumOf(found[i], *other) ||
-        !(other->has(VIB_IR) || other->has(VIB_RAMAN))) return false;
-    p_compare = other;
-    p_compareName = name;
-    ChemistryTask *task = dynamic_cast<ChemistryTask*>(found[i]);
+  return compareWith(name.empty() ? vector<string>() : vector<string>(1, name));
+}
+
+
+bool NModePanel::compareWith(const vector<string>& names)
+{
+  if (getCalculation() == 0 || p_spectrum == 0 ||
+      (int)names.size() > VibSpectrum::MAX_COMPARE) return false;
+  std::vector<Compared> chosen;
+  const vector<IPropCalculation*> found =
+      names.empty() ? vector<IPropCalculation*>() : comparableCalculations();
+  for (const string& name : names) {
+    IPropCalculation *calc = 0;
+    for (IPropCalculation *c : found)
+      if (c->getURL().getFilePathTail() == name) calc = c;
+    Compared one = { std::make_shared<VibSpectrum>(), name, string() };
+    if (calc == 0 || !spectrumOf(calc, *one.spec) ||
+        !(one.spec->has(VIB_IR) || one.spec->has(VIB_RAMAN))) return false;
+    ChemistryTask *task = dynamic_cast<ChemistryTask*>(calc);
     const JCode *code = task ? task->application() : 0;
-    p_compareCode = code ? code->name() : string();
-    fillGraph();
-    return true;
+    if (code) one.code = code->name();
+    chosen.push_back(one);
   }
-  return false;
+  p_compare.swap(chosen);
+  fillGraph();
+  return true;
 }
 
 
@@ -1891,8 +1891,8 @@ void NModePanel::dumpSpectrumIfRequested()
                          dock[i].intensity == pop[i].intensity;
                fprintf(out, "window-compare %s dock %zu window %zu same %d remove %d/%d diff %d/%d\n",
                        stage, dock.size(), pop.size(), same,
-                       p_compare != nullptr, button("remove")->IsEnabled(),
-                       p_compare != nullptr, button("difference")->IsEnabled());
+                       !p_compare.empty(), button("remove")->IsEnabled(),
+                       !p_compare.empty(), button("difference")->IsEnabled());
             };
             states("before");
             press(button("compare"));
