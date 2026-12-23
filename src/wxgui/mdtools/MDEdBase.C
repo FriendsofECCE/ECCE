@@ -27,6 +27,7 @@
 #include "wxgui/WxHelpViewer.H"
 #include "wxgui/ToolTabs.H"
 #include "util/Ecce.H"
+#include "util/Spawn.H"
 #include "util/JMSMessage.H"
 #include "util/JMSPublisher.H"
 #include "util/ResourceUtils.H"
@@ -625,10 +626,11 @@ void MDEdBase::generateInputFile(MdTask *task)
    if (inputGenFile.empty()) {
      throw IOException("Could not find input generator file name", WHERE);
    }
-   string cmd = Ecce::scriptCommand(Ecce::codeFile(Ecce::CodeParsers,
-                                                    inputGenFile)) +
-                " < \"" + tmpModel->path() + "\" > \"" + tmpInput->path() + "\"";
-   int istatus = Ecce::runCommand(cmd);
+   Spawn::Options o;
+   o.inputFile = tmpModel->path();
+   o.outputFile = tmpInput->path();
+   int istatus = Spawn::run(
+      Spawn::script(Ecce::codeFile(Ecce::CodeParsers, inputGenFile)), o).status;
    if (istatus != 0) {
       throw IOException("Input file generation failed.", WHERE);
    }

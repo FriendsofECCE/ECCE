@@ -31,6 +31,7 @@
 #include <wx/utils.h>
 #include <unistd.h>
 #include "util/Ecce.H"
+#include "util/Spawn.H"
 #include "util/Filesystem.H"
 #include "util/MiniJson.H"
 #include "util/SFile.H"
@@ -1076,37 +1077,25 @@ bool EnsemblePropertyPanel::selectDistinct(double rmsd, int n, double window,
     why = "this calculation has no stored files to read";
     return false;
   }
-  auto quote = [](const std::string& s) {
-#ifdef _WIN32
-    return Ecce::winArg(s);
-#else
-    std::string o = "'";
-    for (char c : s) o += c == '\'' ? std::string("'\\''") : std::string(1, c);
-    return o + "'";
-#endif
-  };
   const std::string script = std::string(Ecce::ecceHome()) + "/bin/ecce-ensemble";
-  std::string cmd;
-#ifdef _WIN32
-  ecce::fs::path py = ecce::fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-  cmd = quote(ecce::fs::exists(py) ? py.string() : std::string("python.exe")) + " ";
-#endif
   char num[64];
   snprintf(num, sizeof num, "%.6g", rmsd);
   // Without n= the script caps the pick at 5; the table wants every one.
-  cmd += quote(script) + " pick " + quote(folder) + " --json --rmsd " + num +
-         " n=" + std::to_string(n > 0 ? n : 1000000000);
+  std::vector<std::string> argv = Spawn::script(script);
+  argv.insert(argv.end(), {"pick", folder, "--json", "--rmsd", num,
+                           "n=" + std::to_string(n > 0 ? n : 1000000000)});
   if (window >= 0) {
     snprintf(num, sizeof num, "%.6g", window);
-    cmd += std::string(" window=") + num;
+    argv.push_back(std::string("window=") + num);
   }
+  Spawn::Options o;
 #ifndef _WIN32
-  cmd += " 2>&1";
+  o.err = Spawn::WITH_OUTPUT;
 #endif
   std::string out;
   {
     wxBusyCursor wait;
-    Ecce::readCommand(cmd, out);
+    out = Spawn::run(argv, o).out;
   }
   // The JSON is the outermost object; Python may warn above it, and a
   // refusal ("not a conformer ensemble") is plain text with no object.

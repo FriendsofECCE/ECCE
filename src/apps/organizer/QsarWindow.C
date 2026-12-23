@@ -534,12 +534,7 @@ wxStaticText *wrapped(wxWindow *parent, const string& s, int width)
 
 string QsarWindow::run(const vector<string>& args, int& status) const
 {
-#ifdef _WIN32
-  fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-  vector<string> argv = {fs::exists(py) ? py.string() : string("python.exe"), tool()};
-#else
-  vector<string> argv = {tool()};
-#endif
+  vector<string> argv = Spawn::script(tool());
   argv.insert(argv.end(), args.begin(), args.end());
   Spawn::Options o;
   o.err = Spawn::WITH_OUTPUT;
