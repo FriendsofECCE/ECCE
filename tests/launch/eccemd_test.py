@@ -23,10 +23,10 @@ import ecce_input_test as md  # noqa: E402
 
 OUT = "eccemd.mdout"
 BOX = md.lattice(md.WATER, 3.15, 5)
-STEPS, THERMO, FRAMES = 1000, 100, 500
+STEPS, EQUIL, THERMO, FRAMES = 1000, 500, 100, 500
 SETTINGS = dict(Ensemble="NPT", Temperature=300, Pressure=1, Cutoff=6, TimeStep=1, Steps=STEPS,
-                ThermoEvery=THERMO, FrameEvery=FRAMES)
-ROWS, SHOWN = STEPS // THERMO + 1, STEPS // FRAMES + 1
+                EquilibrationSteps=EQUIL, ThermoEvery=THERMO, FrameEvery=FRAMES)
+ROWS, SHOWN = (EQUIL + STEPS) // THERMO + 1, (EQUIL + STEPS) // FRAMES + 1
 
 
 def dumped(text):
@@ -47,6 +47,9 @@ def look(s, build, url):
     check(onejob.frames(url) == SHOWN, "water: %d frames" % SHOWN, onejob.frames(url))
     times, every = numbers(url, "FRAMETIME"), numbers(url, "TIMEVEC")
     check(same(times, every[::FRAMES // THERMO], 1e-6), "water: a frame has the time of its row", (times, every))
+
+    check(same(numbers(url, "MDPRODSTART"), [EQUIL / 1000.0], 1e-9), "water: production starts after the equilibration",
+          numbers(url, "MDPRODSTART"))
 
     trace = dumped(onejob.results(s, build, url, "dump"))
     check(same(trace.get("time", []), times, 1e-6), "water: /trace/md has the time of each frame", trace.get("time"))
