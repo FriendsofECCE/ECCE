@@ -61,6 +61,7 @@ parsers/lammps_mdsystem.py
 parsers/lammps_metals.py
 parsers/lammps_molecules.py
 parsers/lammps_potentials.json
+parsers/lammps_pressures.py
 parsers/lammps_reaxff.py
 parsers/lammps_topology.py
 parsers/lammps_units.py

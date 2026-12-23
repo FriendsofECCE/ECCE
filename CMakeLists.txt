@@ -1019,7 +1019,7 @@ ecce_app(solvate src/apps/solvate WX
 # next to scripts/codereg/*.py.  The engine is src/wxgui/details: a wx-free
 # core (parser, rules, model; unit-tested by details_unit) and a wx view.  It
 # links nothing else of ECCE's; JCode::getTheoryRunTypeEditorNames starts it
-# when ECCE_NATIVE_DIALOGS is set.  Not in ECCE_GUI_APPS: no wrapper script,
+# unless ECCE_PYTHON_DIALOGS is set.  Not in ECCE_GUI_APPS: no wrapper script,
 # it is never run by hand.
 add_library(ecce-details-core STATIC
   src/wxgui/details/DetailsRules.cpp src/wxgui/details/DetailsModel.cpp)
@@ -3036,6 +3036,12 @@ target_link_libraries(lammps_cluster_test PRIVATE eccedsi eccedav eccecipc eccef
 add_test(NAME lammps_cluster COMMAND lammps_cluster_test)
 set_tests_properties(lammps_cluster PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
+# #699: the cell of the last step of a cell optimisation reaches the structure.
+add_executable(step_cell_test tests/workflow/step_cell_test.C)
+target_link_libraries(step_cell_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil ${XercesC_LIBRARIES})
+add_test(NAME step_cell COMMAND step_cell_test)
+set_tests_properties(step_cell PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 # tests/beads (#1202): beads in the data model and chemsys.mvm; the stored
 # examples are written without a word about beads.
 add_executable(beads_data_test tests/beads/beads_data_test.C)
@@ -3085,6 +3091,16 @@ add_test(NAME dummy_atoms_decks
 add_executable(layer_stack_test tests/layerstack/layer_stack_test.C)
 target_link_libraries(layer_stack_test PRIVATE eccetdat ecceutil)
 add_test(NAME layer_stack COMMAND layer_stack_test)
+
+# tests/siteops (#699): sites by label and distance, spreading, voids; and
+# the site labels of a crystal through a saved structure.
+add_executable(site_ops_test tests/siteops/site_ops_test.C)
+target_link_libraries(site_ops_test PRIVATE eccetdat ecceutil)
+add_test(NAME site_ops COMMAND site_ops_test)
+add_executable(site_label_test tests/siteops/site_label_test.C)
+target_include_directories(site_label_test PRIVATE ${XercesC_INCLUDE_DIRS})
+target_link_libraries(site_label_test PRIVATE eccetdat ecceutil)
+add_test(NAME site_labels COMMAND site_label_test)
 
 # tests/polymer (#694): polymer crystals from a repeat unit, wx-free.  A
 # space-group name goes through genmollat, found on PATH.
@@ -3279,6 +3295,10 @@ set_tests_properties(gmxanalysis_residence_oracle PROPERTIES TIMEOUT 300 SKIP_RE
 add_test(NAME gmxanalysis_conductivity_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/conductivity_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gmxanalysis_conductivity_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1484: viscosity against numpy and an exact integral, and from a LAMMPS table.
+add_test(NAME gmxanalysis_viscosity_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/viscosity_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_viscosity_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_test(NAME gmxanalysis_conductivity_charges
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/conductivity_charges_test.py)
 set_tests_properties(gmxanalysis_conductivity_charges PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
@@ -3600,6 +3620,11 @@ add_test(NAME gromacs_remote_check
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/remote_check_test.py)
 set_tests_properties(gromacs_remote_check PROPERTIES TIMEOUT 120)
+# #543: boxes of atoms, water, ions and small molecules, packed and run.
+add_test(NAME gromacs_box_of_molecules
+         COMMAND ${PYTHON3_EXECUTABLE}
+                 ${CMAKE_SOURCE_DIR}/tests/gromacs_md/box_test.py)
+set_tests_properties(gromacs_box_of_molecules PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 add_test(NAME gromacs_grompp_warnings
          COMMAND ${PYTHON3_EXECUTABLE}
                  ${CMAKE_SOURCE_DIR}/tests/gromacs_md/grompp_warn_test.py)
@@ -8502,6 +8527,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/organizer_tree_icons
     apps/pbc_edit
     apps/pbc_layers
+    apps/pbc_sites
     apps/saveas
     apps/saveimage
     apps/spin_ao

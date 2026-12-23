@@ -88,7 +88,7 @@ def charmm(top, lmp):
 
 def main():
     lmp = shutil.which('lmp')
-    top = Path(tempfile.mkdtemp(prefix='prepared-', dir='.'))
+    top = Path(tempfile.mkdtemp(prefix='ecce-lammps-prepared-'))
     top = top.resolve()
     try:
         refusals(top)

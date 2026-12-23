@@ -233,6 +233,7 @@ Fragment& Fragment::operator=(const Fragment& frag)
       p_atomsSerial = nextAtomsSerial();
 
       name(frag.name());
+      p_siteHistory = frag.p_siteHistory;
       charge(frag.charge());
       lengthUnit(frag.lengthUnit());
       fragmentStates(frag.fragmentStates());
@@ -404,6 +405,7 @@ void Fragment::merge(const Fragment& frag)
   addAtoms(frag.p_atoms);
   if (numAtoms == 0) {
     p_fragmentStates = frag.p_fragmentStates;
+    p_siteHistory = frag.p_siteHistory;
   } else {
     // An appended structure must not reuse another structure's fragment IDs.
     for (size_t i = numAtoms; i < p_atoms.size(); ++i) p_atoms[i]->fragmentId(0);
@@ -453,6 +455,7 @@ void Fragment::absorbAtoms(Fragment& frag, bool clear)
   joinLengthUnit(frag);
   if (numAtoms() == 0) {
     p_fragmentStates = frag.p_fragmentStates;
+    p_siteHistory = frag.p_siteHistory;
   } else {
     for (TAtm* atom : frag.p_atoms) atom->fragmentId(0);
   }
@@ -481,6 +484,7 @@ void Fragment::absorb(Fragment& frag, bool clear)
   joinLengthUnit(frag);
   if (numAtoms() == 0) {
     p_fragmentStates = frag.p_fragmentStates;
+    p_siteHistory = frag.p_siteHistory;
   } else {
     for (TAtm* atom : frag.p_atoms) atom->fragmentId(0);
   }
@@ -524,6 +528,7 @@ void Fragment::absorb(Fragment& tmpfrag,
   joinLengthUnit(tmpfrag);
   if (numAtoms() == 0) {
     p_fragmentStates = tmpfrag.p_fragmentStates;
+    p_siteHistory = tmpfrag.p_siteHistory;
   } else {
     for (TAtm* atom : tmpfrag.p_atoms) atom->fragmentId(0);
   }
@@ -4233,6 +4238,7 @@ void Fragment::clearState()
   p_charge = 0;
   p_lengthUnit = ANGSTROM;
   p_fragmentStates.clear();
+  p_siteHistory.clear();
   p_pointGroup = "C1";
   p_useSymmetry = false;
   clearFirstSolventAtomIndex();
@@ -5902,6 +5908,13 @@ static double mvmZero(double v)
  * Dump in mvm format.
  * Currently dumps lattice in vector format and geometry in cartesian only.
  */
+// The whole site label, or the atom name of an atom that never had one.
+static string siteLabelOf(const TAtm* a)
+{
+  const string s = a->siteLabel();
+  return s.empty() ? STLUtil::trim(a->atomName()) : s;
+}
+
 bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
 {
   bool ret = false;
@@ -6205,6 +6218,26 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
         coords = atm->coordinates();
         outfile << atm->suffixHack() << endl;
       }
+    }
+
+// Site labels of a crystal; residues carry their atom names in pdb_list.
+
+    if (p_lattice && !writePDB) {
+      bool any = false;
+      for (idx=0; idx<cnt && !any; idx++)
+        any = !siteLabelOf(p_atoms[idx]).empty();
+      if (any) {
+        outfile << "site_label_list:\n";
+        for (idx=0; idx<cnt; idx++) {
+          string label = siteLabelOf(p_atoms[idx]);
+          outfile << (label.empty() ? "-" : label) << "\n";
+        }
+      }
+    }
+
+    if (!p_siteHistory.empty()) {
+      outfile << "site_history: " << p_siteHistory.size() << "\n";
+      for (const string& h : p_siteHistory) outfile << h << "\n";
     }
 
 // Print out atomic mass list
@@ -6827,6 +6860,22 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
             atm->suffixHack(suffix);
           }
         }
+      } else if (STLUtil::compareString(key,"site_label_list") == 0) {
+        for (index=0; index<atmCnt && !error && infile.good();index++) {
+          if (readRecordLine(infile, bufStore, 120)) {
+            string label = STLUtil::trim(string(bufStore.data()));
+            if (label != "-") {
+              p_atoms[index]->atomName(label.c_str());
+              p_atoms[index]->siteLabel(label);
+            }
+          }
+        }
+      } else if (STLUtil::compareString(key,"site_history") == 0) {
+        int count = 0;
+        std::istringstream countLine(line.substr(line.find(':') == string::npos ? 0 : line.find(':') + 1));
+        countLine >> count;
+        for (int i = 0; i < count && infile.good(); ++i)
+          if (readRecordLine(infile, bufStore, 1)) p_siteHistory.push_back(bufStore.data());
       } else if (STLUtil::compareString(key,"attr_list") == 0) {
         // Read in attributes
         TAtm* atm;

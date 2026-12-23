@@ -18,10 +18,10 @@ const vector<EnvSwitches::Entry>& EnvSwitches::all()
 {
   static vector<Entry> list;
   if (list.empty()) {
-    list.push_back({"Advanced.NativeDialogs",
-        "Native (C++) Details dialogs",
-        "Opens the theory Details dialogs with the C++ engine instead of the Python one.",
-        false, "", {{"ECCE_NATIVE_DIALOGS", "1"}}});
+    list.push_back({"Advanced.PythonDialogs",
+        "Python Details dialogs",
+        "Opens the Theory and Runtype Details windows with the older Python dialogs instead of the C++ ones.",
+        false, "", {{"ECCE_PYTHON_DIALOGS", "1"}}});
     list.push_back({"Advanced.PerPixelOff",
         "Per-pixel lighting off",
         "Draws the 3-D view with fixed-function lighting; try it when the picture is wrong or blank.",

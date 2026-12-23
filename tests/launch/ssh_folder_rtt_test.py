@@ -71,7 +71,7 @@ def scenario(s, build, wrappers, control, display, label, extra_env):
     open(cmds, "w").close()
     olog = os.path.join(s.state, "organizer-%s.log" % label)
     genv = s.env({"DISPLAY": display.name, "PATH": wrappers + os.pathsep + s.env()["PATH"],
-                  "ECCE_NATIVE_DIALOGS": "explicit", "ECCE_SSH_CONTROL_DIR": control,
+                  "ECCE_PYTHON_DIALOGS": "explicit", "ECCE_SSH_CONTROL_DIR": control,
                   "ECCE_ASKPASS": "/bin/false", "ECCE_TEST_ORGANIZER": cmds})
     genv.update(extra_env)
     org = subprocess.Popen([os.path.join(wrappers, "ecce-organizer")], env=genv,

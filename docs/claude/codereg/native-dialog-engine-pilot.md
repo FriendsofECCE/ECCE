@@ -9,9 +9,10 @@ issues: [294]
 that reads a dialog description and speaks the Python dialogs' protocol: the
 same restore file in, the same `name|value|unit|enabled|export|kind` lines and
 `#STARTED/#INITIALIZED/#CLOSING` over UDP out. `JCode::getTheoryRunTypeEditorNames`
-returns it instead of `python3 <x>.py` only when `ECCE_NATIVE_DIALOGS` is set (not
-0), `<x>.dlg` sits next to `<x>.py` and `bin/ecce-dialog` exists; otherwise the
-Python dialog runs, so every dialog without a .dlg is unaffected.
+returns it instead of `python3 <x>.py` by default (since #1148; `ECCE_PYTHON_DIALOGS=1` or the old `ECCE_NATIVE_DIALOGS=0` bring the Python one back), when `<x>.dlg` sits next to `<x>.py` and `bin/ecce-dialog` exists; otherwise the
+Python dialog runs, so every dialog without a .dlg is unaffected. Codes with no .dlg
+(ged98/03/09, GAMESS-UK) stay Python; every other code has a .dlg for both dialogs
+and a `dialogs_native_*` ctest.
 
 ECCE-QM Theory and Runtype, xTB Theory and Runtype, ORCA Theory and Runtype and Gaussian 16 Theory and Runtype, and Vina Runtype (`vinaruntype.dlg`, #1277: no native_test case, its ligand list reads editor side files) have a .dlg (also embedded in the Set-up tab, #983) (`orcatheory.dlg`,
 `orcaruntype.dlg`, `ged16theory.dlg`, `ged16runtype.dlg`, `ecceqmruntype.dlg`, `xtbtheory.dlg`, `xtbruntype.dlg`: ctests `dialogs_native_orcatheory`/`_orcaruntype`; the NEB

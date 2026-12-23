@@ -79,7 +79,7 @@ dropped.
 
 If every particle in the topology is a Martini bead, the Viewer draws spheres,
 not atoms. The sphere size follows the bead type: regular beads (for example
-`W`, `SN4a`, `C1`) are about 4.7 Angstrom across, small ones (`S...`) about
+`W`, `SN4a`, `C1`) are about 4.7 Å across, small ones (`S...`) about
 4.1 and tiny ones (`T...`) about 3.4. Water is light blue, choline blue,
 phosphate orange, polar beads green or red, tails grey. The structure in the
 Viewer is the one written at launch; after the run it takes the last frame.

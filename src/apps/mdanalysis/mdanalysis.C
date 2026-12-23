@@ -14,6 +14,7 @@
 #include "util/MdHbond.H"
 #include "util/MdRdf.H"
 #include "util/MdConductivity.H"
+#include "util/MdViscosity.H"
 #include "util/MdResidence.H"
 #include "util/MdRmsf.H"
 #include "util/MdSystem.H"
@@ -52,6 +53,10 @@ void usage()
     "         [--charge-ref e] [--charge-sel e] [--ions file] [--from ps] [--to ps]\n"
     "ionic conductivity (S/m): ref = cations, sel = anions, single atoms unless --ions\n"
     "lists the ions, one per line: ref|sel charge atom mass [atom mass ...]\n"
+    "       mdanalysis --viscosity pressures.txt [--plateau-from ps] [--plateau-to ps]\n"
+    "         [--from ps] [--to ps]\n"
+    "shear viscosity (mPa s) by Green-Kubo; a line per time: ps nm^3 K and the pressures\n"
+    "xx yy zz xy xz yz in bar.  A first line \"reduced\" is for Lennard-Jones units.\n"
     "       mdanalysis --rmsf atoms.txt --ref start.trr --traj file.trr|file.xtc\n"
     "         [--from ps] [--to ps]\n"
     "fluctuations (nm) after a fit on start.trr; molecules must be whole.\n"
@@ -163,6 +168,22 @@ int runConductivity(const std::string& list, const MdSource& traj, const Conduct
   return 0;
 }
 
+int runViscosity(const std::string& list, const ViscosityOptions& opt)
+{
+  PressureSeries s;
+  ViscosityResult r;
+  std::string err;
+  if (!readPressureSeries(list, s, err) || !shearViscosity(s, opt, r, err)) return fail(err);
+  printf("values %d %.10g %.10g\ninterval %.10g\nvolume %.10g\ntemperature %.10g\n", r.values, r.from, r.to,
+         r.dt, r.volume, r.temperature);
+  printf("green-kubo %.9g %.9g\neinstein %.9g\nplateau %.10g %.10g\ndecay %.9g\n", r.greenKubo, r.error,
+         r.einstein, r.plateauFrom, r.plateauTo, r.decay);
+  for (size_t i = 0; i < r.lag.size(); i++)
+    printf("lag %.10g %.9g %.9g\n", r.lag[i], r.running[i], r.correlation[i]);
+  for (const std::string& w : r.warnings) printf("warning %s\n", w.c_str());
+  return 0;
+}
+
 int runProfile(const std::string& list, const MdSource& traj, int axis, int slices,
                double from, double to)
 {
@@ -216,6 +237,8 @@ static int run(int argc, char **argv)
   RmsdOptions rd;
   std::string rmsdList, conductivityList, ionsPath;
   ConductivityOptions cond;
+  std::string viscosityList;
+  ViscosityOptions visc;
   double tref = 0, fitFrom = 0, fitTo = 0, from = -1e30, to = 1e30;
   int lags = 120;
   for (int i = 1; i < argc; i++) {
@@ -238,6 +261,9 @@ static int run(int argc, char **argv)
     else if (a == "--eccemd" && more) eccemd = argv[++i];
     else if (a == "--system" && more) system = argv[++i];
     else if (a == "--residence" && more) residenceList = argv[++i];
+    else if (a == "--viscosity" && more) viscosityList = argv[++i];
+    else if (a == "--plateau-from" && more) visc.plateauFrom = atof(argv[++i]);
+    else if (a == "--plateau-to" && more) visc.plateauTo = atof(argv[++i]);
     else if (a == "--conductivity" && more) conductivityList = argv[++i];
     else if (a == "--temperature" && more) cond.temperature = atof(argv[++i]);
     else if (a == "--ions" && more) ionsPath = argv[++i];
@@ -287,6 +313,11 @@ static int run(int argc, char **argv)
     res.from = from;
     res.to = to;
     return runResidence(residenceList, source, res);
+  }
+  if (!viscosityList.empty()) {
+    visc.from = from;
+    visc.to = to;
+    return runViscosity(viscosityList, visc);
   }
   if (!conductivityList.empty()) {
     if (traj.empty()) { usage(); return 2; }

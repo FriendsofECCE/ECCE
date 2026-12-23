@@ -70,6 +70,11 @@ void GromacsPrepareModelXMLizer::deserialize(const string& data,
    m->minffCell(getTagValue(root, "MinffCell"));
    if (!(v = getTagValue(root, "MinffStructure")).empty()) m->minffStructure(v);
    m->minffSummary(getTagValue(root, "MinffSummary"));
+   static const char *BOX[] = { "KIND1", "KIND2", "AMOUNT", "N1", "N2", "X2", "SIZEBY",
+                                "RHO", "EDGE", "ATOM1", "ATOM2", "MOL1", "MOL2" };
+   for (size_t i = 0; i < sizeof(BOX) / sizeof(BOX[0]); i++)
+      if (!(v = getTagValue(root, (string("Box") + BOX[i]).c_str())).empty())
+         m->boxKey(BOX[i], v);
    if (!(v = getTagValue(root, "MinffIonSet")).empty()) m->minffIonSet(v);
    // a task stored before ClayFF was offered is MINFF
    if (!(v = getTagValue(root, "MineralForceField")).empty()) m->mineralForceField(v);
@@ -119,7 +124,10 @@ void GromacsPrepareModelXMLizer::serialize(const Serializable& object,
       << "<MineralForceField>" << m->mineralForceField() << "</MineralForceField>\n"
       << "<ClayffBend>" << m->clayffBend() << "</ClayffBend>\n"
       << "<ClayffRigidWater>" << (m->clayffRigidWater() ? 1 : 0)
-      << "</ClayffRigidWater>\n"
-      << "</" << ROOTELEMENT << ">\n";
+      << "</ClayffRigidWater>\n";
+   for (std::map<string, string>::const_iterator it = m->boxKeys().begin();
+        it != m->boxKeys().end(); ++it)
+      os << "<Box" << it->first << ">" << it->second << "</Box" << it->first << ">\n";
+   os << "</" << ROOTELEMENT << ">\n";
    data = os.str();
 }
