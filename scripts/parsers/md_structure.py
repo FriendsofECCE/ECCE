@@ -10,17 +10,18 @@ from xtb_parse import configure_streams, options
 FILE = 'ecce-structure.mvm'
 
 
-def mvm(title, cell, atoms, bonds, beads=()):
+def mvm(title, cell, atoms, bonds, beads=(), kinds=None, unit='sigma'):
     """chemsys.mvm text. CELL has three vectors from the origin, ATOMS are
-    (symbol, position), BONDS pairs that count from 1; BEADS, the lines of the
-    bead types, says that lengths are in sigma and every atom is a bead of type 1."""
-    out = ['title: ' + title, 'type: molecule'] + ['length_unit: sigma'] * bool(beads) + ['lattice_vectors:']
+    (symbol, position), BONDS pairs that count from 1; BEADS are the lines of
+    the bead types and KINDS the type of each atom, from 1 (all of type 1 without it).
+    A bead model's lengths are in sigma; an empty UNIT says Angstrom."""
+    out = ['title: ' + title, 'type: molecule'] + ['length_unit: ' + unit] * bool(beads and unit) + ['lattice_vectors:']
     out += [' '.join('%.10f' % x for x in row) for row in cell]
     out += ['num_atoms: %d' % len(atoms), 'atom_info: symbol cart', 'atom_list:']
     out += ['%s %.10f %.10f %.10f' % ((s,) + tuple(r)) for s, r in atoms]
     out += ['num_bonds: %d' % len(bonds), 'bond_list:'] + ['%s %s 1' % tuple(b) for b in bonds]
     if beads:
-        out += ['bead_types: %d' % len(beads)] + list(beads) + ['bead_list:'] + ['1'] * len(atoms)
+        out += ['bead_types: %d' % len(beads)] + list(beads) + ['bead_list:'] + [str(k) for k in kinds or [1] * len(atoms)]
     return '\n'.join(out) + '\n'
 
 

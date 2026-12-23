@@ -9,8 +9,10 @@ import subprocess
 import sys
 import tempfile
 
+import gmx_beads
 import gmx_ions
 import grompp_warn
+import md_structure
 from grompp_warn import WS, fields, number
 
 
@@ -76,6 +78,16 @@ def stage(work):
         # Copies also work on Windows accounts without symlink privileges.
         if not os.path.lexists(target):
             shutil.copyfile(name, target)
+
+
+def adopt_beads(mdp):
+    """Beads have no element, so ECCE gets their structure from the topology."""
+    with tempfile.TemporaryDirectory(prefix='gromacs.launchpp.') as work:
+        stage(work)
+        made = gmx_beads.structure(os.path.join(work, 'topol.top'), 'conf.gro', mdp)
+    if made:
+        write(md_structure.FILE, made)
+    gmx_beads.mark(mdp, bool(made))
 
 
 def unlink(path):
@@ -228,6 +240,7 @@ def main(args):
         emit('GROMACS needs ' + ', '.join(missing) + ' and it is not here.\n'
              'Attach the topology and the structure on the Inputs tab of the task editor.\n', sys.stderr)
         return 1
+    adopt_beads(mdp)
     ndx = index_file(mdp)
     if not gmx:
         emit("gmx is not on this machine, so the inputs are not checked here; grompp runs on the job's machine.\n")

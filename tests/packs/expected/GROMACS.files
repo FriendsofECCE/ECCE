@@ -2,6 +2,7 @@ cap/GROMACS.edml
 config/GROMACS.xml
 manifest.json
 parsers/ai.gromacs
+parsers/gmx_beads.py
 parsers/gmx_ions.py
 parsers/gromacs.desc
 parsers/gromacs.energy
