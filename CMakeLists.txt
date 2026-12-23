@@ -1914,7 +1914,7 @@ endif()
 # The rest of that audit came back clean: everything else under scripts/
 # (ecce, ebuilder, eviewer, epmf, eprp, ecce_checks, ecce_env,
 # runtime_setup*, sysdir, gbsDAVConverter, gbsNWChemConverter,
-# gbsDescriber, pmf_gui.py, prp_gui.py) has zero references from any
+# gbsDescriber) has zero references from any
 # compiled C++ code -- they're either top-level launcher scripts this
 # build's own ecce-<app> wrappers already supersede (documented rationale
 # above), or manual/admin-only tooling invoked by a human, not by ECCE
@@ -2056,8 +2056,8 @@ endif()
 # which assume a vendored 3rdparty Python interpreter, multi-platform
 # ECCE_SYSDIR subdirectories, and (for the top-level "ecce" launcher) the
 # messaging gateway. Those, plus the Perl/Python helper
-# scripts in scripts/ (gbs*, eccejobmonitor, processmachine, pmf_gui.py/
-# prp_gui.py), are deliberately left out of this package for now - they're
+# scripts in scripts/ (gbs*, eccejobmonitor,
+# processmachine), are deliberately left out of this package for now - they're
 # exactly the peripheral Perl/Python pieces Andy's own forks have already
 # diverged on, so packaging this repo's copies would ship the wrong
 # version. Named "ecce-<app>" (not the bare old names like "builder") to
@@ -2731,6 +2731,9 @@ add_executable(convexhull_test tests/util/convexhull_test.C)
 target_link_libraries(convexhull_test PRIVATE ecceutil)
 add_test(NAME convexhull COMMAND convexhull_test)
 
+# No new literal /tmp or /bin/rm|cp|ls|mv in the C++ sources (#413).
+add_test(NAME literal_paths COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/literal_paths/run_tests.py)
+
 # The ECCE_HIDE_MO_DIAGRAM site setting (#280).
 add_executable(sitehide_test tests/systemfolder/sitehide_test.C)
 target_link_libraries(sitehide_test PRIVATE ecceutil)
@@ -2782,6 +2785,10 @@ if(GTK3_FOUND)
   target_link_libraries(summary_wrap_shot PRIVATE eccewxgui eccewxthings eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES})
 endif()
 add_test(NAME elementlayout COMMAND elementlayout_test)
+# The element data file behind the Periodic Table's data area (#988).
+add_executable(elementdata_test tests/builder/elementdata_test.C)
+target_link_libraries(elementdata_test PRIVATE eccetdat ecceutil)
+add_test(NAME elementdata COMMAND elementdata_test ${CMAKE_SOURCE_DIR}/data/client/config/ElementData)
 # The Density Map's picture of a calculation folder without the Builder (#215).
 add_executable(densitymap_shot tests/builder/densitymap_shot.C src/apps/builder/DensityMapDraw.C)
 target_include_directories(densitymap_shot PRIVATE src/apps/builder ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
@@ -3151,6 +3158,12 @@ add_executable(bandplot_test tests/bands/bandplot_test.C)
 target_link_libraries(bandplot_test PRIVATE ecceutil ${XercesC_LIBRARIES})
 add_test(NAME bandplot COMMAND bandplot_test
          ${CMAKE_SOURCE_DIR}/tests/pw/ecce_golden/si-bands.epwout)
+# NWChem's own .prp and .pmf files (#869). The .prp is from a run, the .pmf
+# files are made from the columns the old plot script read.
+add_executable(nwchem_md_files_test tests/mdanalysis/nwchem_md_files_test.C)
+target_link_libraries(nwchem_md_files_test PRIVATE ecceutil ${XercesC_LIBRARIES})
+add_test(NAME nwchem_md_files COMMAND nwchem_md_files_test
+  ${CMAKE_SOURCE_DIR}/tests/parsers/fixtures/nwchem ${CMAKE_BINARY_DIR})
 add_executable(mdanalysis_test tests/mdanalysis/mdanalysis_test.C)
 
 target_link_libraries(mdanalysis_test PRIVATE ecceutil ${XercesC_LIBRARIES})
@@ -6135,6 +6148,11 @@ if(PYTHON3_EXECUTABLE)
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/cifio/cifio_oracle_test.py
                    $<TARGET_FILE:cifio>)
+  # Disorder groups, deuterium and ordered cells for partial sites (#595).
+  add_executable(cif_choices tests/cifio/cif_choices.C)
+  target_link_libraries(cif_choices PRIVATE eccetdat ecceutil)
+  add_test(NAME cif_choices COMMAND cif_choices
+           ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cif/partial)
   # PDBx/mmCIF, the RCSB's default download, against the entry's own PDB (#1415).
   add_executable(mmcif tests/cifio/mmcif.C)
   target_link_libraries(mmcif PRIVATE eccetdat ecceutil)
@@ -6145,7 +6163,7 @@ if(PYTHON3_EXECUTABLE)
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
   # A CIF with only a space-group name goes through the genmollat helper,
   # which is found on PATH when $ECCE_HOME/bin lacks it.
-  set_tests_properties(cifio cifio_oracle PROPERTIES SKIP_RETURN_CODE 77
+  set_tests_properties(cifio cifio_oracle cif_choices PROPERTIES SKIP_RETURN_CODE 77
     ENVIRONMENT
     "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}")
@@ -8236,6 +8254,7 @@ if(UNIX AND PYTHON3_EXECUTABLE)
     apps/md_plots
     apps/md_summary
     apps/md_trace_click
+    apps/nwchem_md_plots
     apps/orca_epr
     apps/orca_irc_orbitals
     apps/orca_scan_orbitals

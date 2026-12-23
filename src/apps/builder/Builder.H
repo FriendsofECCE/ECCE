@@ -365,6 +365,8 @@ class Builder: public BuilderGUI,
       // and saved with the calculation when the structure is saved.
       void showConstraints();
       GeomConstraintModel *constraintModel(bool create);
+      /// Bring the constraints in line with the atoms; says what changed.
+      void constraintsFollowStructure();
       std::vector<int> constraintSelection();
       void constraintsEdited();
       /// The constraints panel's Save: saves the structure.
@@ -416,6 +418,13 @@ class Builder: public BuilderGUI,
       /// first atom) becomes the SMILES fragment, whose [*] is the
       /// attachment point.  @return why nothing changed, or empty
       string replaceGroupFromSmiles(const string& smiles);
+      /// The same with the structure selected in the Structure Library;
+      /// hydrogen is the library atom that is replaced by the bond, -1 for
+      /// the default (the only one, else the first on a carbon).
+      string replaceGroupFromLibrary(int hydrogen);
+      string replaceGroupWith(const string& smiles, const string& fragment);
+      string libraryFragmentText(int hydrogen, string& text,
+                                 vector<int>& choices, vector<string>& names);
       GeomConstraintsPanel *constraintsPanel() { return p_constraintsPanel; }
       virtual void center();
       virtual bool isAutoCenter() const;
@@ -975,7 +984,6 @@ class Builder: public BuilderGUI,
       static vector<ConstraintRecord> constraintRecords(const GeomConstraintModel& model);
       void rememberConstraints(const string& url, const GeomConstraintModel& model);
       string adoptConstraints(const string& url, GeomConstraintModel& model);
-      void constraintsFollowStructure();
       IPropCalculation *p_calculation;
       map<string, CommandManager*> p_commandManagers;
       // Executed commands no undo stack took; callers may still read them

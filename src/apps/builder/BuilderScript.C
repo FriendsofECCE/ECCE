@@ -32,7 +32,8 @@
 //    ctrlz                       the Ctrl+Z key press, through the frame's key hook (#1247)
 //    focus                       the class of the window with the keyboard focus
 //    resatoms                    atoms per residue name (NAME=N,...), on stderr
-//    import FILE                 File > Import of FILE, as the dialog does (#1244)
+//    import FILE [disorder=A:2]  File > Import of FILE, as the dialog does (#1244);
+//                                the words after a CIF answer its questions (#595)
 //    menustate NAME              whether Tools > NAME is enabled, on stderr
 //    save                        File > Save
 //    charge INTEGER | mult INTEGER   total charge / spin multiplicity
@@ -43,6 +44,8 @@
 //    context URL                 switch to (or back to) calculation URL
 //    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count and ms
 //    info                       atoms and lattice, on stderr
+//    replacegrouplib [N]         Replace Group from the library selection
+//                                (N: library atom from 1, a hydrogen; default one)
 //    libatom I                   select atom (a Nub) I of the library structure
 //    select N                    select atom (or Nub) number N (from 1), as a click
 //                                does; 0 or less none
@@ -157,6 +160,7 @@
 #include "viz/CoordPolyhedra.H"
 #include "viz/TranslateCmd.H"
 #include "DisplayPanel.H"
+#include "tdat/ElementData.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/Residue.H"
 #include "wxviz/MoleculeDataTable.H"
@@ -219,6 +223,7 @@
 #include "BandPanel.H"
 #include "MdAnalysisPanels.H"
 #include "GmxAnalysisPanel.H"
+#include "NwchemMdPanel.H"
 #include "XYPlotCanvas.H"
 #include "tdat/GeomConstraintModel.H"
 #include "tdat/GeomConstraintRules.H"
@@ -682,6 +687,15 @@ void Builder::runBuilderScript(const std::string& file)
         else if (w[1] == "text") outcome = "FAIL: no text field";
         if (frag)
           outcome += " selected=" + std::to_string(frag->m_atomHighLight.size());
+      } else if (w[0] == "element" && w.size() == 2) {
+        //  The text the Periodic Table window's data area shows (#988).
+        TPerTab tpt;
+        ElementData data;
+        std::istringstream text(data.describe(tpt.atomicNumber(w[1])));
+        std::string ln;
+        if (text.str().empty()) outcome = "FAIL: no data for " + w[1];
+        while (std::getline(text, ln))
+          fprintf(stderr, "BUILDER: element %s %s\n", w[1].c_str(), ln.c_str());
       } else if (w[0] == "pertab" && w.size() == 2) {
         //  The Build panel's periodic-table button, then a pick in the
         //  table it opens: the Build element must follow.
@@ -957,10 +971,14 @@ void Builder::runBuilderScript(const std::string& file)
         for (auto &kv : counts)
           out += (out.empty() ? "" : ",") + kv.first + "=" + std::to_string(kv.second);
         fprintf(stderr, "BUILDER: resatoms %s\n", out.c_str());
-      } else if (w[0] == "import" && w.size() == 2) {
+      } else if (w[0] == "import" && w.size() >= 2) {
+        std::string cifOptions;
+        for (size_t i = 2; i < w.size(); i++) cifOptions += w[i] + " ";
+        if (w.size() > 2) setenv("ECCE_CIF_OPTIONS", cifOptions.c_str(), 1);
         SFile file(w[1]);
         wxString ext = wxString(file.extension()).Upper();
         if (!readFragmentFromFile(&file, ext, ext)) outcome = "import cancelled";
+        if (w.size() > 2) unsetenv("ECCE_CIF_OPTIONS");
         getViewer().viewAll();
       } else if (w[0] == "save") {
         doSave();
@@ -1915,6 +1933,13 @@ void Builder::runBuilderScript(const std::string& file)
         fprintf(stderr, "BUILDER: %s: %s charge=%g\n", w[0].c_str(),
                 err.empty() ? "done" : ("refused: " + err).c_str(),
                 frag ? frag->getTotalCharge() : 0.0);
+      } else if (w[0] == "replacegrouplib") {
+        //  "replacegrouplib [N]": Replace Group > From the Structure
+        //  Library, with library atom N (a hydrogen) as the join.
+        std::string err = replaceGroupFromLibrary(w.size() > 1 ? atoi(w[1].c_str()) - 1 : -1);
+        fprintf(stderr, "BUILDER: replacegrouplib: %s charge=%g\n",
+                err.empty() ? "done" : ("refused: " + err).c_str(),
+                frag ? frag->getTotalCharge() : 0.0);
       } else if (w[0] == "symmetry") {
         //  The Symmetry panel's Find (autosym), then the point group found.
         Command *cmd = new FindSymmetryCmd("Find Symmetry", getSG());
@@ -2239,6 +2264,20 @@ void Builder::runBuilderScript(const std::string& file)
                   bp->dosPoints(),
                   (w[0] == "bandcsv" ? bp->exportCsv(file) : bp->exportPng(file)) ? "ok" : "failed",
                   bp->text().utf8_str().data());
+        }
+      } else if (w[0] == "mdfiles" && w.size() >= 2) {
+        //  mdfiles <command>: the controls of NWChem MD Plots (AGENTS.md).
+        NwchemMdPanel *mp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((mp = dynamic_cast<NwchemMdPanel*>(p)) != 0) break;
+        if (!mp) {
+          outcome = "no NWChem MD Plots panel";
+        } else {
+          const std::string answer = mp->script(line.substr(line.find("mdfiles") + 8));
+          fprintf(stderr, "BUILDER: mdfiles %s\n", answer.c_str());
+          if (answer.compare(0, 6, "failed") == 0) outcome = answer;
         }
       } else if (w[0] == "pullcsv" && w.size() >= 2) {
         //  pullcsv <path>: the Pull Force panel's Export .csv without the

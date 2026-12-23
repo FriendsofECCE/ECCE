@@ -170,8 +170,8 @@ GeomConstraintsPanel::GeomConstraintsPanel(Builder *builder)
 
 void GeomConstraintsPanel::refresh()
 {
+  p_builder->constraintsFollowStructure();
   GeomConstraintModel *model = p_builder->constraintModel(true);
-  if (model) model->cleanUnmatchedAtoms();
 
   const vector<int> sel = p_builder->constraintSelection();
   const size_t n = sel.size();
@@ -213,13 +213,6 @@ void GeomConstraintsPanel::showText()
 string GeomConstraintsPanel::shownText() const
 {
   return string(p_text->GetValue().ToUTF8());
-}
-
-
-void GeomConstraintsPanel::structureChanged(const string& news)
-{
-  if (!news.empty()) p_statusText = news;
-  refresh();
 }
 
 
@@ -322,8 +315,8 @@ void GeomConstraintsPanel::done(const string& message)
 string GeomConstraintsPanel::addFromSelection(bool restraint, bool ask,
                                                bool confirm)
 {
+  p_builder->constraintsFollowStructure();
   GeomConstraintModel *model = p_builder->constraintModel(true);
-  if (model) model->cleanUnmatchedAtoms();   // atoms may have been edited away
   const vector<int> sel = p_builder->constraintSelection();
   if (!model || sel.size() < 2 || sel.size() > 4)
     return "Select 2, 3 or 4 atoms in the viewer first.";
@@ -352,8 +345,8 @@ string GeomConstraintsPanel::addFromSelection(bool restraint, bool ask,
 
 string GeomConstraintsPanel::fixSelection()
 {
+  p_builder->constraintsFollowStructure();
   GeomConstraintModel *model = p_builder->constraintModel(true);
-  if (model) model->cleanUnmatchedAtoms();
   const vector<int> sel = p_builder->constraintSelection();
   if (!model || sel.empty()) return "Select the atoms to fix in the viewer first.";
   try {

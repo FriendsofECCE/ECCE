@@ -348,6 +348,15 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Hirshfeld Spin Moments</name>
+    <group>Charges</group>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="HIRSHFELDSPIN"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>CM5 Charges</name>
     <group>Charges</group>
     <class>MullikenPanel</class>
@@ -517,6 +526,23 @@
     <consumer>true</consumer>
     <allowPin>false</allowPin>
     <property name="MDMSD"/>
+  </PropertyPanel>
+
+  <!-- NWChem's .prp and .pmf files (#869); isRelevant looks for the files, the
+       stored averages and the trajectory only make it listed. -->
+  <PropertyPanel>
+    <name>NWChem MD Plots</name>
+    <group>Energies</group>
+    <class>NwchemMdPanel</class>
+    <consumer>false</consumer>
+    <allowMax>true</allowMax>
+    <property name="GEOMTRACE"/>
+    <property name="TEMDVEC"/>
+    <property name="PEMDVEC"/>
+    <property name="KEMDVEC"/>
+    <property name="VMDVEC"/>
+    <property name="TMPRTRVEC"/>
+    <property name="PRSSRVEC"/>
   </PropertyPanel>
 
   <!-- gmx tools on a GROMACS run's stored files (#877); isRelevant keeps it

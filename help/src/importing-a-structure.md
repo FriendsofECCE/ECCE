@@ -92,7 +92,8 @@ What happens next depends on the format:
   can be used for docking exactly like the entry's PDB file. ECCE does not
   write mmCIF, so **File > Save** asks for a new file name and the file you
   downloaded is never overwritten.
-- CIF: loaded without a question. ECCE builds the whole unit cell (1 x 1 x 1)
+- CIF: loaded without a question unless the file leaves something open
+  (see [Disorder in a CIF](#disorder-in-a-cif)). ECCE builds the whole unit cell (1 x 1 x 1)
   from the atoms and symmetry operations in the file, or from the space-group
   name when the file lists no operations. A site shared by several species
   keeps the one with the highest occupancy. The Builder's message area warns
@@ -107,6 +108,29 @@ What happens next depends on the format:
 The unit cell of a periodic CAR file is not drawn when you open the file.
 Choose **Tools > Periodic Builder**; **Show Lattice** is ticked there by
 default and draws the cell.
+
+### Disorder in a CIF
+
+A crystal structure can hold alternatives for the same place: a side chain in
+two orientations, or a solvent molecule on two sites. The CIF then lists the
+atoms of both, in numbered disorder groups, and reading all of them would give
+overlapping atoms. When a file has such groups, the window **ECCE CIF Reader**
+asks which group to keep. Groups that belong together form an assembly, and
+there is one choice for each assembly. The group with the highest occupancy is
+selected from the start. The message area says which group was kept and which
+was left out.
+
+To compare the alternatives, import the file once for each group and calculate
+the energy of each.
+
+A molecule can also lie across a symmetry element, so that the symmetry
+operations put its images on top of each other. If the file marks this with a
+negative group number, ECCE keeps one orientation and says so.
+
+Neutron structures often list deuterium (D). ECCE reads it as hydrogen, since
+the calculation codes know it as a hydrogen atom, and says so in the message
+area. Isotopes are not kept, so calculated frequencies are those of ordinary
+hydrogen.
 
 For XYZ, PDB and CAR files ECCE works out which atoms are bonded from the
 coordinates. MVM files carry their own bonds. Every bond is drawn as a single

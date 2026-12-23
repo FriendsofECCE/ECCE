@@ -1929,7 +1929,8 @@ void CalcMgr::runTestCommand(const string& line)
         ICalculation *calc = dynamic_cast<ICalculation*>(step(b));
         if (!calc) outcome = "no such step";
         else {
-          char tmpl[] = "/tmp/wfqst-XXXXXX";
+          string tmplS = TempStorage::systemTempDir() + "/wfqst-XXXXXX";
+          char *tmpl = &tmplS[0];
           if (!mkdtemp(tmpl)) outcome = "error: no temporary directory";
           else {
             string status, warning;
@@ -3672,10 +3673,11 @@ void CalcMgr::runTestCommand(const string& line)
       string why;
       vector<UmbrellaWindows::Window> windows;
       vector<string> names;
-      const char *tmp = getenv("TMPDIR");
-      const string dir = string(tmp && *tmp ? tmp : "/tmp") + "/ecce-umbrella-" +
-                         std::to_string((long)getpid());
-      if (!pull) outcome = "failed: not a task";
+      // mkdtemp: a fresh private directory, not a name another user can predict
+      string dir = TempStorage::systemTempDir() + "/ecce-umbrella-XXXXXX";
+      if (!mkdtemp(&dir[0])) dir.clear();
+      if (dir.empty()) outcome = "failed: no temporary directory";
+      else if (!pull) outcome = "failed: not a task";
       else if (!UmbrellaWindows::find(pull, spacing, from, to, dir, &windows, 0, &why) ||
                !UmbrellaWindows::create(pull, windows, eq, prod, &names, &why))
         outcome = "failed: " + why;
@@ -3684,7 +3686,7 @@ void CalcMgr::runTestCommand(const string& line)
         for (const string& n : names) outcome += " | " + n;
       }
       std::error_code ec;
-      ecce::fs::remove_all(dir, ec);
+      if (!dir.empty()) ecce::fs::remove_all(dir, ec);
       if (pull) updateUrl(pull->getURL().getParent());
     } else if (command == "batchsmilesdialog" || command == "batchsmiles") {
       // "batchsmilesdialog FOLDER TABLE [png]": the dialog with the table
@@ -4480,6 +4482,21 @@ void CalcMgr::showServersMenu()
 
 void CalcMgr::syncServerRoots()
 {
+  // Opening a server's folder can ask for a login, and a timer that comes here
+  // meanwhile would delete the item the next root is put after.
+  static bool running = false, again = false;
+  if (running) { again = true; return; }
+  running = true;
+  struct Done {
+    CalcMgr *self;
+    ~Done() {
+      running = false;
+      if (again) {
+        again = false;
+        self->CallAfter([mgr = self]() { mgr->syncServerRoots(); });
+      }
+    }
+  } done{this};
   struct stat st;
   p_serverListStamp = stat(ServerList::file().c_str(), &st) == 0
                       ? (long)st.st_mtime * 1000 + (st.st_mtime ? 1 : 0) + (long)st.st_size : 0;

@@ -261,6 +261,10 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       columnlabels: X Y Z
       values: -0.0004869248 0.0036351001 -0.0037352528 -1.2995130752 1.3963648999 1.3537352528
       units: Angstrom
+    key: FRAMETIME
+      size: 1
+      values: 0.0010
+      units: ps
   block 2: begin-line=322 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
     key: GEOMTRACE
       size: 1 2 3
@@ -268,6 +272,10 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       columnlabels: X Y Z
       values: -0.0006181832 0.0074857149 -0.0074430129 -1.2993818168 1.3925142851 1.3574430129
       units: Angstrom
+    key: FRAMETIME
+      size: 1
+      values: 0.0020
+      units: ps
   block 3: begin-line=417 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
     key: GEOMTRACE
       size: 1 2 3
@@ -275,6 +283,10 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       columnlabels: X Y Z
       values: -0.0003863519 0.0114191464 -0.0109956720 -1.2996136481 1.3885808536 1.3609956720
       units: Angstrom
+    key: FRAMETIME
+      size: 1
+      values: 0.0030
+      units: ps
   block 4: begin-line=512 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
     key: GEOMTRACE
       size: 1 2 3
@@ -282,6 +294,10 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       columnlabels: X Y Z
       values: 0.0001988892 0.0154112026 -0.0143780874 -1.3001988892 1.3845887974 1.3643780874
       units: Angstrom
+    key: FRAMETIME
+      size: 1
+      values: 0.0040
+      units: ps
   block 5: begin-line=607 fed=4 rc=0 first-fed='ATOMIC_POSITIONS (angstrom)'
     key: GEOMTRACE
       size: 1 2 3
@@ -289,6 +305,10 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       columnlabels: X Y Z
       values: 0.0011261476 0.0194368740 -0.0175753956 -1.3011261476 1.3805631260 1.3675753956
       units: Angstrom
+    key: FRAMETIME
+      size: 1
+      values: 0.0050
+      units: ps
 
 [TEVEC][KEVEC][PEVEC][TEMPVEC]  Script=qe.mdstep  Freq=all  Skip=0  Lines=3
   Begin=^\s+kinetic energy \(Ekin\)
@@ -378,4 +398,18 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       size: 1
       values: 610.16257779
       units: Kelvin
+
+[FRAMETIME]  Script=qe.frametime  Freq=all  Skip=0  Lines=1
+  Begin=^\s+time\s+=\s+\S+\s+pico-seconds
+  begins=5 delivered=5 buffered_away=0
+  block 1: begin-line=222 fed=1 rc=0 first-fed='                           time      =   0.0010 pico-seconds'
+    (script emitted no property)
+  block 2: begin-line=317 fed=1 rc=0 first-fed='                           time      =   0.0020 pico-seconds'
+    (script emitted no property)
+  block 3: begin-line=412 fed=1 rc=0 first-fed='                           time      =   0.0030 pico-seconds'
+    (script emitted no property)
+  block 4: begin-line=507 fed=1 rc=0 first-fed='                           time      =   0.0040 pico-seconds'
+    (script emitted no property)
+  block 5: begin-line=602 fed=1 rc=0 first-fed='                           time      =   0.0050 pico-seconds'
+    (script emitted no property)
 

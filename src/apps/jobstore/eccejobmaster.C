@@ -38,6 +38,7 @@
 #include <string>
   using std::string;
 
+#include "util/Filesystem.H"
 #include "util/Ecce.H"
 #include "comm/RCommand.H"
 #ifdef _WIN32
@@ -321,12 +322,7 @@ int main(int argc, char** argv)
     // the temporary cache directory
     (void)chdir(setdir.c_str());
 
-    string rmcmd = "/bin/rm -rf " + RCommand::quotePath(cacheDir);
-#ifdef _WIN32
-    (void)winShell("rm -rf " + RCommand::quotePath(cacheDir));
-#else
-    (void)system(rmcmd.c_str());
-#endif
+    { std::error_code rmec; ecce::fs::remove_all(cacheDir, rmec); }
   }
 
   string import = argv[3];
@@ -362,21 +358,12 @@ int main(int argc, char** argv)
       keep = m.find("yes")!=string::npos || m.find("true")!=string::npos;
     }
     if (!keep) {
-#ifdef _WIN32
-      (void)winShell("rm -rf " + RCommand::quotePath(stagingDir));
-#else
-      (void)system(("/bin/rm -rf " + RCommand::quotePath(stagingDir)).c_str());
-#endif
+      { std::error_code rmec; ecce::fs::remove_all(stagingDir, rmec); }
     }
   }
 
   if (!importDir.empty() && importDir.length()>5 && deleteFlag) {
-    string rmcmd = "/bin/rm -rf " + RCommand::quotePath(importDir);
-#ifdef _WIN32
-    (void)winShell("rm -rf " + RCommand::quotePath(importDir));
-#else
-    (void)system(rmcmd.c_str());
-#endif
+    { std::error_code rmec; ecce::fs::remove_all(importDir, rmec); }
   }
 
   return status;

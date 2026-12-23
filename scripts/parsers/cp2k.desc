@@ -106,7 +106,7 @@ End=^\s*#\s+Total charge
 # A File= entry: the shape function that made the charges is in the echoed
 # input, far from the table.  Charges from a Gaussian-shape run are a
 # separate key so the menu can call them approximate.
-[HIRSHFELD][HIRSHFELDGAUSS]
+[HIRSHFELD][HIRSHFELDGAUSS][HIRSHFELDSPIN]
 Script=cp2k.hirshfeldfile
 File=cp2k.cp2kout
 Begin=cp2k.cp2kout

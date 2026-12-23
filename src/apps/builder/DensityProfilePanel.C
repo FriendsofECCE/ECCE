@@ -683,6 +683,10 @@ void DensityProfilePanel::recompute()
   std::function<bool(AverageJob&)> work;
   std::shared_ptr<DensityPlane::Evaluator> ev = p_eval;
   p_marks.clear();
+  //  Kept for markPoint() only with the curves they belong to: a stopped job
+  //  leaves the old curves drawn.
+  LineProfile::Line markLine = p_lastLine;
+  std::vector<double> markCentre(p_lastCentre, p_lastCentre + 3);
   //  Short labels that name the quantity, so they fit a small plot.
   const wxString length = bohr ? wxString("bohr") : U("Å");
   const wxString perVol = length + U("⁻³");
@@ -701,11 +705,11 @@ void DensityProfilePanel::recompute()
     const int a = std::max(0, p_centre->GetSelection());
     const double c[3] = { p_eval->coordsAng[3*a], p_eval->coordsAng[3*a+1],
                           p_eval->coordsAng[3*a+2] };
-    for (int d = 0; d < 3; d++) p_lastCentre[d] = c[d];
     //  On a cluster the average is slow: fewer directions there (#629).
     if (p_eval->symbols.size() * std::max<size_t>(1, specs.size()) > 1500)
       opt.lebedev = 110;
     const std::vector<double> centre(c, c + 3);
+    markCentre = centre;
     work = [ev, centre, opt, specs](AverageJob& job) {
       job.axis = RadialDist::grid(opt);
       return specs.empty() || RadialDist::compute(*ev, centre.data(), opt, specs, job.curves,
@@ -721,6 +725,7 @@ void DensityProfilePanel::recompute()
     if (a == b) {
       p_plot->clearCurves();
       p_plot->clearVLines();
+      clearMarker();
       p_text->SetValue("Choose two different atoms.");
       return;
     }
@@ -728,7 +733,7 @@ void DensityProfilePanel::recompute()
         p_shift->GetValue(),
         p_shiftDir->GetSelection() == 0);
     line.radius = p_cylinder->GetValue();
-    p_lastLine = line;
+    markLine = line;
     const LineProfile::Quantity q = quantity == 3 ? LineProfile::PLANE
         : quantity == 2 ? LineProfile::PSI
         : quantity == 1 ? LineProfile::PSI2 : LineProfile::DENSITY;
@@ -760,6 +765,8 @@ void DensityProfilePanel::recompute()
   p_marks = job.marks;
   p_axis = axis;
   p_lastAtomMode = atom;
+  p_lastLine = markLine;
+  std::copy(markCentre.begin(), markCentre.end(), p_lastCentre);
   p_axisToAng = bohr ? BOHR_ANG : 1.0;
   clearMarker();                       // it belonged to the old curves
   p_shown = curves;

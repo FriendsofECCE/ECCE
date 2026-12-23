@@ -310,6 +310,7 @@ bool ScanPanel::Create(IPropCalculation *calculation,
 
 void ScanPanel::fill()
 {
+  if (p_xaxis) p_xaxis->Enable(!p_join->GetValue());
   p_coord.clear();
   p_hartree.clear();
   p_frame.clear();
@@ -1099,7 +1100,11 @@ double ScanPanel::plotX(const Compared& c, size_t j) const
   return (j < c.ownPoint.size() && c.ownPoint[j] >= 0 ? c.ownPoint[j] : (int)j) + 1;
 }
 
-bool ScanPanel::byStepAxis() const { return p_xaxis && p_xaxis->GetSelection() == 1; }
+// Joined scans have no common numbering: they are drawn against the coordinate.
+bool ScanPanel::byStepAxis() const
+{
+  return p_xaxis && p_xaxis->GetSelection() == 1 && !p_join->GetValue();
+}
 
 bool ScanPanel::setXAxis(const std::string& mode)
 {

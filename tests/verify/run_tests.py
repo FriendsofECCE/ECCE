@@ -157,6 +157,8 @@ CASES = [
     #  Working decks: relax with &IONS and spin set, and ECCE's SCF + band input.
     ("qe-relax-with-ions.qein", "QuantumESPRESSO", 2, [("GOOD", "keywords"), ("GOOD", "k-points")]),
     ("qe-bands-two-inputs.qein", "QuantumESPRESSO", 2, [("GOOD", "geometry"), ("GOOD", "cell")]),
+    #  The same for a density of states; settings beside &CONTROL and "/" behind one are legal.
+    ("qe-dos-two-inputs.qein", "QuantumESPRESSO", 2, [("GOOD", "geometry"), ("GOOD", "cell"), ("GOOD", "k-points")]),
 
     #  CP2K decks written by ai.cp2k and run by cp2k.psmp 2025.1.
     ("cp2k-silicon.cp2kin",   "CP2K",             2, [("GOOD", "sections"),

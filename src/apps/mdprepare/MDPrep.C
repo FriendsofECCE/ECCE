@@ -35,6 +35,7 @@
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
 #include "util/CommandWrapper.H"
+#include "util/Filesystem.H"
 #include "util/Ecce.H"
 #include "util/EcceException.H"
 #include "util/JMSMessage.H"
@@ -3694,11 +3695,16 @@ void MDPrep::OnButtonMdprepLocalClick(wxCommandEvent &event)
       p_progressDialog->Update(20, "Creating input file");
 
       // Remove any existing files in the run directory
-      string cmd = "/bin/rm -f ";
-      cmd += dirpath;
-      cmd += "/*";
-      CommandWrapper syscmd(cmd);
-      syscmd.execute();
+      {
+        // as "rm -f dir/*" did: plain files only, hidden ones and folders stay
+        std::error_code ec;
+        for (ecce::fs::directory_iterator it(dirpath, ec), end; !ec && it != end;
+             it.increment(ec)) {
+          const string leaf = it->path().filename().string();
+          if (!leaf.empty() && leaf[0] != '.' && !it->is_directory(ec))
+            ecce::fs::remove(it->path(), ec);
+        }
+      }
 
       p_progressDialog->Update(30, "Setting up for job launch");
 

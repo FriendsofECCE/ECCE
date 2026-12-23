@@ -19,8 +19,8 @@
 # always emit both keys every time, exactly like nwchem.te does when
 # runtype=~/Geo/: TE is a plain overwriting value, so it just keeps
 # getting replaced and naturally ends up holding the last (converged)
-# energy once matching stops; TEVEC accumulates every instance into the
-# full per-step trace. (A genuine two-entry split with different
+# energy once matching stops; TEVEC accumulates one per printed structure
+# into the full per-step trace. (A genuine two-entry split with different
 # Frequency values was tried first and doesn't work here -- see
 # orca.desc's comment on this entry for why.)
 #
@@ -29,6 +29,7 @@
 #
 ################################################################################
 
+import os
 import re
 import sys
 
@@ -43,11 +44,18 @@ if m:
     runtype = sys.argv[2] if len(sys.argv) > 2 else ""
     # The TS energy of an IRC: the IRC banner starts the path with it (orca.ircpoint).
     if re.search(r"IRC", runtype, re.ASCII | re.IGNORECASE):
-        import os
         try:
             with open(os.path.join(key, "orcaIrcE"), "w", encoding="utf-8", errors="replace", newline="\n") as stream:
                 stream.write(value + "\n")
         except OSError:
             pass
     scalar("TE", value)
-    scalar("TEVEC", value)
+    # An energy belongs to the structure printed before it.  The TS
+    # optimisation of NEB-TS prints none in its first cycle and in the final
+    # evaluation: as steps of the trace those would shift every later pair.
+    try:
+        os.remove(os.path.join(key, "orcaTraceStep"))
+    except OSError:
+        pass
+    else:
+        scalar("TEVEC", value)

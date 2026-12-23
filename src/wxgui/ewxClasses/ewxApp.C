@@ -269,7 +269,7 @@ bool ewxApp::OnInit()
    setlocale(LC_CTYPE, ".UTF8");
 #endif
 
-   DavDebug::setDebugContext(("/tmp/dav" + getName()).c_str());
+   DavDebug::setDebugContext(DavDebug::defaultPath(("dav" + getName()).c_str()).c_str());
 
    return true;
 }

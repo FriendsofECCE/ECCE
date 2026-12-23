@@ -61,7 +61,7 @@ args:    '.' 'Energy' 'SCF' 'RHF' '0'
 
 [MO][MOBETA][ORBENG][ORBENGBETA][ORBOCC][ORBOCCBETA][MOAOORDER]  Script=orca.mo  Freq=last  Skip=2  Lines=-
   Begin=MOLECULAR ORBITALS
-  End=MULLIKEN POPULATION ANALYSIS
+  End=MULLIKEN POPULATION ANALYSIS|^TIMINGS\s*$
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=676 fed=1355 rc=0 first-fed='                      0         1         2         3         4         5'
     key: ORBENG

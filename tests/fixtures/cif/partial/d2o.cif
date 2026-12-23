@@ -1,0 +1,23 @@
+# Hand-made (#595): D as an element, H and D sharing a position, and elements
+# whose symbols begin with D and T.
+data_d2o
+_cell_length_a 8.0
+_cell_length_b 8.0
+_cell_length_c 8.0
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_symmetry_equiv_pos_as_xyz 'x, y, z'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+O1  O   0.100 0.100 0.100 1
+D1  D   0.220 0.100 0.100 1
+D2  D1+ 0.070 0.216 0.100 0.6
+H2  H   0.070 0.216 0.100 0.4
+Dy1 Dy  0.500 0.500 0.500 1
+Ti1 Ti4+ 0.800 0.800 0.800 1

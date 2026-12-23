@@ -873,12 +873,13 @@ def espresso():
         if re.search(r'^\s*&\w+', line, re.ASCII):
             opened += 1
             openAt = i + 1
-            continue
-        if re.search(r'^\s*/\s*$', line, re.ASCII):
+        # Also behind a setting, outside quotes and comments.
+        if re.search(r'^\s*/\s*$', line, re.ASCII) or opened > 0 and re.match(
+                r'''(?:[^'"/!]|'[^']*'|"[^"]*")*/''', line):
             opened -= 1
             continue
     if opened > 0:
-        finding("BAD", openAt, "sections", "A namelist opened here is never closed by a '/' on a line of its own.")
+        finding("BAD", openAt, "sections", "A namelist opened here is never closed by a '/'.")
     elif opened == 0:
         finding("GOOD", '1-{}'.format(len(L)), "sections", "Every namelist is closed by a '/'.")
     if re.search(r'^\s*ATOMIC_POSITIONS', whole, re.M | re.I | re.ASCII):
@@ -1665,11 +1666,11 @@ def main(argv):
     atoms = firstAtom = lastAtom = prevAtom = 0
     runs = []
     atomPattern = r'^\s*([A-Z][a-z]?|x)\d*(?:_\w+)?\s+' + NUM + r'\s+' + NUM + r'\s+' + NUM + r'(\s|$)'
-    # ai.qe appends the band run as a second input; its atoms are the same ones
+    # ai.qe appends the band and density of states runs; their atoms are the same ones
     for i, line in enumerate(lines):
         if i in solventLine:
             continue
-        if code == 'QuantumESPRESSO' and re.search(r'^\s*!\s*ecce-bands\b', line):
+        if code == 'QuantumESPRESSO' and re.search(r'^\s*!\s*ecce-(?:bands|dos)\b', line):
             break
         if re.search(atomPattern, line, re.ASCII):
             if re.search(r'^\s*[BADLX]\s+\d+\s+\d+(\s+\d+){0,2}(\s+[A-Z]\b|\s+[-+]?\d*\.\d+|\s*$)', line, re.ASCII):
@@ -1730,7 +1731,7 @@ def main(argv):
     for i, line in enumerate(stripped):
         if qstWanted and runs and i + 1 >= firstAtom + runs[0]:
             break
-        if code == 'QuantumESPRESSO' and re.search(r'^\s*!\s*ecce-bands\b', line):
+        if code == 'QuantumESPRESSO' and re.search(r'^\s*!\s*ecce-(?:bands|dos)\b', line):
             break
         if i in solventLine:
             continue

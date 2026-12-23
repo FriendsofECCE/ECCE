@@ -14,7 +14,7 @@ bool residenceTime(const MdSource& traj, const MdGroups& groups, const Residence
   MdFrame fr;
   std::vector<double> times;
   //  member[pair] has one flag per frame; a pair is (centre, solvent atom).
-  std::map<long, std::vector<char>> member;
+  std::map<long long, std::vector<char>> member;
   std::vector<char> seenMolecule(groups.natoms, 0);
   const double c2 = opt.cutoff * opt.cutoff;
   double inSum = 0;
@@ -40,7 +40,7 @@ bool residenceTime(const MdSource& traj, const MdGroups& groups, const Residence
         for (int k = 0; k < 3; k++) d[k] = fr.x[3 * j + k] - fr.x[3 * i + k];
         mdMinimumImage(d, fr.box);
         if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] >= c2) continue;
-        std::vector<char>& m = member[(long)i * groups.natoms + j];
+        std::vector<char>& m = member[(long long)i * groups.natoms + j];
         m.resize(f + 1, 0);
         m[f] = 1;
         any = true;
@@ -56,8 +56,9 @@ bool residenceTime(const MdSource& traj, const MdGroups& groups, const Residence
   out.from = times[0];
   out.to = times[n - 1];
   out.dt = (out.to - out.from) / (n - 1);
+  //  xtc and trr store the time in single precision: late in a run it is rounded.
   for (int f = 1; f < n; f++)
-    if (std::fabs(times[f] - times[f - 1] - out.dt) > 1e-3 * out.dt + 1e-6) out.even = false;
+    if (std::fabs(times[f] - times[f - 1] - out.dt) > 1e-3 * out.dt + 1e-6 + 2.5e-7 * std::fabs(times[f])) out.even = false;
   if (!out.even) { error = "the frames are not at equal spacing, which the correlation needs"; return false; }
   out.inShell = inSum / n;
   for (char s : seenMolecule) out.molecules += s;

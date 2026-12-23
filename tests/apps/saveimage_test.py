@@ -91,8 +91,15 @@ camera ortho
 saveimage {out}/o1.png 1 white
 zoom 2
 camera orthozoom
+scale 20
+camera orthoscale20
+scale 40
+camera orthoscale40
 ortho off
 camera persp
+style Wireframe
+viewall
+saveimage {out}/w1.png 1 white
 """
 
 
@@ -191,6 +198,18 @@ def checkOrtho(out, log):
             p.append("zoom 2 did not shrink the orthographic height")
     except (KeyError, ValueError):
         p.append("no camera lines")
+    try:
+        # #1133: twice the pixels per Angstrom is half the height.
+        if abs(float(sizes["orthoscale20"]) / float(sizes["orthoscale40"]) - 2) > 0.01:
+            p.append("scale 40 is not half the height of scale 20")
+    except (KeyError, ValueError, ZeroDivisionError):
+        p.append("no scale camera lines")
+    # #1005: a wireframe picture (round joints, fog) must draw something.
+    try:
+        if nonWhite(os.path.join(out, "w1.png")) < 200:
+            p.append("wireframe image is blank")
+    except (OSError, IOError):
+        p.append("no wireframe image")
     if not os.path.exists(os.path.join(out, "o1.png")):
         p.append("no orthographic image")
     if "FAIL" in log:

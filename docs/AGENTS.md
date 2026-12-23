@@ -62,6 +62,18 @@ Builder and Viewer runs the script when it opens, so a test can rewrite the
 file between `start` commands and give each tab its own steps (the
 Viewer-tab close test in `tests/apps/one_process_test.py --panels-only`).
 
+## Element data (#988)
+
+Clicking an element in the Periodic Table window shows its data in a text
+area under the table (name, mass, group, configuration, oxidation states,
+electronegativity, ionisation energy, electron affinity, three radii; a dash
+where no good value exists). The data file is `config/ElementData`, one `|`
+separated line per element with the source of each column in its header.
+`ECCE_BUILDER_SCRIPT` command `element Fe` prints that text, one line each as
+`BUILDER: element Fe <Label>: <value>`. `tests/builder/elementdata_check.py`
+compares the file with python3-periodictable, ase and openbabel and lists
+every difference above 1 %.
+
 ## Reading the selection (#1359)
 
 `ECCE_BUILDER_SCRIPT` command `selection` prints
@@ -504,7 +516,11 @@ in the PNG with or without `ECCE_VIEWER_SCENE_HOLD` (#1090). `depthcue on|off` r
 switches the camera between orthographic and perspective (then frames the
 scene), so a `saveimage` after it is an orthographic figure; `zoom <f>` scales
 the height of an orthographic camera, and `camera` prints `type orthographic|perspective`.
-A fixed Å-per-pixel scale is not available yet (#1133). Test:
+`scale <px per A>` sets an absolute scale (screen pixels per Å, the same
+in every picture of a series; `saveimage` factor N multiplies it by N): exact
+everywhere for the orthographic camera, in the focal plane only for the
+perspective one (it moves the camera along its axis); the shorter window side
+counts (#1133). Test:
 `tests/apps/saveimage_test.py`.
 
 Layer Builder (`ECCE_BUILDER_SCRIPT`): `pbclayer <field> <value>` sets a field (layers, spacing, shifta, shiftb, ion1/ion2/ion3 with ion1n, ion1q, ion1min and likewise 2 and 3, water, watermin, seed); `pbcpress layers` presses Build Layers. Three ion rows. Test: `tests/apps/pbc_layers_test.py`.
@@ -1441,6 +1457,17 @@ Name  Formula  (Folder)` per structure; `library FOLDER NAME` then selects it.
 A new library file must pass `tests/structlib/library_check.py`;
 `tests/structlib/assign_orders.py -w FILE` sets its bond orders.
 
+**Replace a terminal group by a library structure.** User: select the bond
+that joins the group (or the group's first atom) and the structure in the
+Structure Library, then **Tools > Replace Group... > From the Structure
+Library...**; with several hydrogens a list by atom name asks which one the
+bond replaces (default: the only one, else the first on a carbon). The new piece
+keeps its geometry, takes the bond length of the two elements and is turned to
+the least crowded position; one undo step (#866). You: `ECCE_BUILDER_SCRIPT`
+`library FOLDER NAME`, then `replacegrouplib [N]` (N the library atom from 1,
+a hydrogen), which prints `BUILDER: replacegrouplib: done|refused: WHY`.
+Test: `tests/apps/builder_smiles_test.py`.
+
 **Build or import a structure.** User: the Builder, a structure file or the Structure Library (`importing-a-structure`); a calculation
 from a finished output: **File > Import Calculation from Output File...**
 (`importing-a-calculation`), or right-click a recognised output file in a
@@ -1579,6 +1606,19 @@ refreshed, and the structures are kept (they are the split receptor and ligand,
 and the next try needs them). Script: `docksetup name <text>` types a name and
 answers like `docksetup info` (`... ok=<0|1> ratoms=<N> name=<text>`; `info`
 reports `name=` too). Test `apps_dock_setup_name`.
+
+**What a small-molecule CIF leaves open (#595).** The altLoc argument of
+`Fragment::restoreCIF` carries `CifIO::read`'s options for such a file, words
+`key=value`: `disorder=A:2,B:1` keeps disorder group 2 of assembly A and 1 of B
+(`.:2` when the file names no assembly, plain `2` for every assembly that has
+it). Default: the group of the highest occupancy. An unknown group or option is
+an error, and the messages (`CifIO::takeWarnings()`) name what was kept.
+`CifIO::choices()` lists what there is to choose. The Builder asks with
+`WxCifPrompt::askIfNeeded`; a Builder script gets no window: `import FILE
+disorder=A:2` answers it, and `ECCE_CIF_OPTIONS="disorder=A:2"` answers for
+`ecce FILE`. D and T in a CIF become H, with a message (`TAtm`'s mass is
+neither saved nor written to an input, so there is no isotope to keep).
+Test: `cif_choices`.
 
 **PDBx/mmCIF (#1415).** `.cif` carries two formats. `Fragment::restoreCIF` picks
 by content, not by extension: `MmcifIO::isMmcif` (an `_atom_site.` loop) sends a
@@ -2135,7 +2175,11 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   promolecule) is unreliable for ions; charges from an output that does not
   echo `SHAPE_FUNCTION DENSITY` (older or imported runs) are the property
   `HIRSHFELDGAUSS`, listed as **Hirshfeld (Gaussian promolecule,
-  approximate)**.
+  approximate)**. An unrestricted run also gives spin moments per atom:
+  `SPINMOM` (Mulliken) and `HIRSHFELDSPIN`. The option
+  `ES.Theory.GPW.SpinDensityCube: 1` makes an unrestricted run write spin and
+  total density cube files; they are stored in `Outputs/` and shown in the
+  **Cube File** panel, for rectangular cells only.
 - **MLP:** the Program is a Python from an environment with PyTorch, ASE and
   MACE; **Set up...** next to Program builds one (`ecce-mlp-setup`).
 - **xTB, CREST, MOPAC, NWChem:** program path; CREST runs `xtb` itself, so
@@ -2628,6 +2672,14 @@ for is refused by name.
 Tests: `lammps_molecules`, `lammps_input`, `lammps_results`, `lammps_beads`, `lammps_data` and `lammps_runs` (need `lmp`; `gmx` for the
 comparison), `packs_lammps`, and in a
 build with packs `launch_lammps`.
+
+**NWChem MD Plots** (#869) draws the `.prp` and `.pmf` files among an NWChem MD
+calculation's outputs. Scene command `mdfiles <command>` (panel open): `state`;
+`plot properties|energy|coordinates|energies` (the last three from `.pmf`); `x NAME`,
+`y NAME;NAME` (names as in the `.prp` file), `logx on|off`, `logy on|off`,
+`style points|lines|both`; `directive N`, `frames 001,002|all`, `separate on|off`;
+`csv <path>`, `png <path>`. Each logs `BUILDER: mdfiles plots=.. curves=.. points=..
+x=[label] y=[label] text`, or `failed: reason`.
 
 **ECCE-PW (#1189) is not offered yet**: the plane-wave code (`docs/pw/README.md`)
 is a code only in a build with `-DECCE_OFFER_PW=ON`. Collinear spin:

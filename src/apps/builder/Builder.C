@@ -132,6 +132,7 @@ using std::vector;
 #include "wxgui/WindowEvent.H"
   using ecce::WindowEvent;
 #include "wxgui/WxMeasurePrompt.H"
+#include "wxgui/WxCifPrompt.H"
 #include "wxgui/WxPDBPrompt.H"
 #include "wxgui/WxPovrayOptionsDialog.H"
 #include "wxgui/WxUnitsPrompt.H"
@@ -257,6 +258,7 @@ using std::vector;
 #include "PropertyPanelFactory.H"
 #include "ShapeDropDown.H"
 #include "StructLib.H"
+#include "tdat/FragGraft.H"
 #include "SymmetryPanel.H"
 #include "TranslatePanel.H"
 #include "VizPropertyPanel.H"
@@ -3610,6 +3612,8 @@ void Builder::eventMCB(const Event& event)
      updateSave();
      updateForAnyEdit();
      constraintsFollowStructure();
+     if (p_constraintsPanel && p_constraintsPanel->IsShown())
+       p_constraintsPanel->refresh();
    }
    else if (name == "LatticeChange") {
      // Creating or editing a cell publishes only this event; without it
@@ -5630,7 +5634,7 @@ GeomConstraintModel *Builder::constraintModel(bool create)
   map<string, GeomConstraintModel*>::iterator it = p_constraintModels.find(url);
   SGFragment *frag = getSG()->getFragment();
   if (it != p_constraintModels.end()) {
-    if (frag && &it->second->getFragment() != frag) adoptConstraints(url, *it->second);
+    if (frag && !it->second->follows(*frag)) constraintsFollowStructure();
     return it->second;
   }
   if (!create || !frag) return 0;
@@ -5774,7 +5778,9 @@ string Builder::adoptConstraints(const string& url, GeomConstraintModel& model)
 /**
  * After every edit of the atoms, whether or not the panel is open: a
  * constraint on a deleted atom has to go now, since a new atom can get the
- * freed address and would take the constraint over.
+ * freed address and would take the constraint over.  The only place that
+ * takes constraints away for the structure: elsewhere it would happen without
+ * a message, and nothing would be left here to report.
  */
 void Builder::constraintsFollowStructure()
 {
@@ -5782,9 +5788,11 @@ void Builder::constraintsFollowStructure()
   const string url = p_calculation->getURL().toString();
   map<string, GeomConstraintModel*>::iterator it = p_constraintModels.find(url);
   if (it == p_constraintModels.end()) return;
+  SGFragment *frag = getSG()->getFragment();
+  if (!frag) return;
   GeomConstraintModel& model = *it->second;
   string news;
-  if (&model.getFragment() != getSG()->getFragment()) {
+  if (!model.follows(*frag)) {
     news = adoptConstraints(url, model);
   } else if (model.size() > 0 || !p_constraintHistory[url].empty()) {
     const int gone = model.cleanUnmatchedAtoms();
@@ -5796,9 +5804,10 @@ void Builder::constraintsFollowStructure()
     }
     rememberConstraints(url, model);
   }
+  if (news.empty()) return;
   if (p_constraintsPanel && p_constraintsPanel->IsShown())
-    p_constraintsPanel->structureChanged(news);
-  else if (!news.empty())
+    p_constraintsPanel->setMessage(news);   // its refresh() calls this function
+  else
     showMessage(news, false);
 }
 
@@ -6050,10 +6059,38 @@ void Builder::OnReplaceGroup(wxCommandEvent& event)
   wxTextCtrl *text = new wxTextCtrl(&dlg, wxID_ANY, "", wxDefaultPosition,
                                     wxSize(460, -1));
   top->Add(text, 0, wxLEFT | wxRIGHT | wxEXPAND, 6);
+  top->Add(new wxStaticText(&dlg, wxID_ANY,
+      "or the structure now selected in the Structure Library:"), 0, wxALL, 6);
+  wxButton *libBtn = new wxButton(&dlg, wxID_ANY, "From the Structure Library...");
+  libBtn->Bind(wxEVT_BUTTON, [&dlg](wxCommandEvent&) { dlg.EndModal(wxID_YES); });
+  top->Add(libBtn, 0, wxLEFT | wxRIGHT, 6);
   top->Add(dlg.CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxALL | wxEXPAND, 6);
   dlg.SetSizerAndFit(top);
-  if (dlg.ShowModal() != wxID_OK) return;
-  const string err = replaceGroupFromSmiles(string(text->GetValue().ToUTF8()));
+  const int rc = dlg.ShowModal();
+  string err;
+  if (rc == wxID_YES) {
+    // The library is a docked pane and cannot be used while this dialog is
+    // open, so its present selection is taken.
+    string frText;
+    vector<int> choices;
+    vector<string> names;
+    err = libraryFragmentText(-1, frText, choices, names);
+    int pick = -1;
+    if (err.empty() && choices.size() > 1) {
+      wxArrayString items;
+      for (size_t i = 0; i < names.size(); i++)
+        items.Add(wxString::Format("%s (atom %d)", names[i], choices[i] + 1));
+      wxSingleChoiceDialog hd(this, "The hydrogen that is replaced by the bond:",
+                              "Replace Group", items);
+      if (hd.ShowModal() != wxID_OK) return;
+      pick = choices[hd.GetSelection()];
+    }
+    if (err.empty()) err = replaceGroupFromLibrary(pick);
+  } else if (rc == wxID_OK) {
+    err = replaceGroupFromSmiles(string(text->GetValue().ToUTF8()));
+  } else {
+    return;
+  }
   if (!err.empty()) showMessage(err, true);
 }
 
@@ -6074,6 +6111,14 @@ string Builder::addFromSmiles(const string& smiles, bool extended)
 
 
 string Builder::replaceGroupFromSmiles(const string& smiles)
+{
+  return replaceGroupWith(smiles, "");
+}
+
+
+// The selected terminal group becomes `smiles`, or else `fragment` (the text
+// FragGraft::molToText writes), in one command and so one undo step.
+string Builder::replaceGroupWith(const string& smiles, const string& fragment)
 {
   SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
   if (!frag) return "No structure is open.";
@@ -6105,9 +6150,65 @@ string Builder::replaceGroupFromSmiles(const string& smiles)
   SmilesCmd *cmd = new SmilesCmd("Replace Group", getSG());
   cmd->getParameter("mode")->setString("replace");
   cmd->getParameter("smiles")->setString(smiles);
+  cmd->getParameter("fragment")->setString(fragment);
   cmd->getParameter("first")->setInteger(first);
   cmd->getParameter("attach")->setInteger(attach);
   return execute(cmd) ? "" : "Nothing was replaced.";
+}
+
+
+// The structure selected in the Structure Library, as the plain text the
+// replace command takes, with `hydrogen` (a library atom index, -1 for the
+// default) as the join.  The hydrogens that can be the join go to `choices`
+// (library indices) and their names to `names`.
+string Builder::libraryFragmentText(int hydrogen, string& text,
+                                    vector<int>& choices, vector<string>& names)
+{
+  Fragment *lf = p_structLib ? p_structLib->getSelectedFragment() : 0;
+  if (!lf) return "Select a structure in the Structure Library first "
+                  "(Mode > Add Structure shows it).";
+  FragGraft::Mol m;
+  vector<int> fromLib;
+  vector<int> toMol(lf->numAtoms(), -1);
+  for (size_t i = 0; i < lf->numAtoms(); i++) {
+    const TAtm *a = lf->atomRef(i);
+    if (a->isNub()) continue;
+    const double *c = a->coordinates();
+    toMol[i] = (int)m.el.size();
+    fromLib.push_back((int)i);
+    m.el.push_back(a->atomicSymbol());
+    m.charge.push_back((int)floor(a->partialCharge() + 0.5));
+    m.xyz.push_back({c[0], c[1], c[2]});
+  }
+  vector<TBond*> *all = lf->bonds();
+  for (TBond *b : *all) {
+    int i = toMol[b->atom1()->index()], j = toMol[b->atom2()->index()];
+    if (i >= 0 && j >= 0) m.bonds.push_back({i, j, b->order()});
+  }
+  delete all;
+  for (int h : FragGraft::joinHydrogens(m)) {
+    choices.push_back(fromLib[h]);
+    names.push_back(lf->atomRef(fromLib[h])->atomName());
+  }
+  if (choices.empty()) return "This structure has no hydrogen to join by.";
+  if (hydrogen < 0) m.dummy = FragGraft::defaultJoinHydrogen(m);
+  else if (hydrogen < (int)toMol.size() && toMol[hydrogen] >= 0 &&
+           std::find(choices.begin(), choices.end(), hydrogen) != choices.end())
+    m.dummy = toMol[hydrogen];
+  else return "That atom is not a hydrogen of the library structure.";
+  text = FragGraft::molToText(m);
+  return "";
+}
+
+
+string Builder::replaceGroupFromLibrary(int hydrogen)
+{
+  string text;
+  vector<int> choices;
+  vector<string> names;
+  string err = libraryFragmentText(hydrogen, text, choices, names);
+  if (!err.empty()) return err;
+  return replaceGroupWith("", text);
 }
 
 
@@ -6220,7 +6321,7 @@ void Builder::saveConstraints()
   GeomConstraintModel *model = constraintModel(false);
   if (!task || !model) return;
   const string url = p_calculation->getURL().toString();
-  model->cleanUnmatchedAtoms();
+  constraintsFollowStructure();
   if (model->size() > 0 || p_constraintsDirty[url]) {
     task->setGeomConstraintModel(model);
     p_constraintsDirty[url] = false;
@@ -6627,7 +6728,7 @@ bool Builder::readFragmentFromFile(SFile *file, wxString type, wxString ext)
 
   if (ret) {
     //  A .cif holding a PDBx/mmCIF asks the same questions a PDB does; a
-    //  small-molecule CIF has neither models nor alternate locations (#1415).
+    //  small-molecule CIF asks for its disorder group instead (#1415, #595).
     if (ext.IsSameAs("PDB",false) || ext.IsSameAs("CIF",false)) {
       ret = getPDBOptions(file->path(), altLoc, selModel, selChain);
       cmd->getParameter("selectAltLoc")->setString(altLoc);
@@ -6689,6 +6790,8 @@ bool Builder::getPDBOptions(const string& filename, string& altLoc, int& model, 
       std::istringstream records(pdb.str());
       return WxPDBPrompt::askIfNeeded(this, records, model, altLoc, chain);
    }
+   if (wxString(filename).Lower().EndsWith(".cif"))
+      return WxCifPrompt::askIfNeeded(this, is, altLoc);
    return WxPDBPrompt::askIfNeeded(this, is, model, altLoc, chain);
 }
 

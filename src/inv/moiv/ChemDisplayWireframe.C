@@ -215,6 +215,57 @@ static void checkForPick(SoRayPickAction *action, SbLine &pickLine,
 // Start of WIREFRAME section
 //
 
+// Round joints (#1005): the bond drawing below is plain GL_LINES in about
+// forty branches, so glBegin/glColor/glVertex/glEnable/glDisable are wrapped
+// here to note every line end point (with its colour); renderBondsAsWireframe
+// then draws one smooth point of the line width at each distinct end. Capped,
+// so a big system draws exactly what it did before.
+#include <algorithm>
+#include <vector>
+namespace {
+struct WfJoint {
+	float p[6];	// position, then colour
+	bool operator<(const WfJoint &o) const {
+		return std::lexicographical_compare(p, p + 6, o.p, o.p + 6);
+	}
+	bool operator==(const WfJoint &o) const {
+		return std::equal(p, p + 6, o.p);
+	}
+};
+const size_t WF_JOINT_CAP = 40000;	// line vertices, i.e. 20000 bonds
+struct WfRec {
+	bool on = false, over = false, lines = false, stipple = false;
+	float col[3] = {0, 0, 0};
+	std::vector<WfJoint> v;
+} wfRec;
+inline void wfBegin(GLenum m) {
+	wfRec.lines = (m == GL_LINES || m == GL_LINE_STRIP);
+	glBegin(m);
+}
+inline void wfColor(const float *c) {
+	wfRec.col[0] = c[0]; wfRec.col[1] = c[1]; wfRec.col[2] = c[2];
+	glColor3fv(c);
+}
+inline void wfVertex(const float *p) {
+	if (wfRec.on && wfRec.lines && !wfRec.stipple && !wfRec.over) {
+		if (wfRec.v.size() >= WF_JOINT_CAP) {
+			wfRec.over = true;
+		} else {
+			WfJoint j = {{p[0], p[1], p[2], wfRec.col[0], wfRec.col[1], wfRec.col[2]}};
+			wfRec.v.push_back(j);
+		}
+	}
+	glVertex3fv(p);
+}
+inline void wfEnable(GLenum c) { if (c == GL_LINE_STIPPLE) wfRec.stipple = true; glEnable(c); }
+inline void wfDisable(GLenum c) { if (c == GL_LINE_STIPPLE) wfRec.stipple = false; glDisable(c); }
+}
+#define glBegin(m) wfBegin(m)
+#define glColor3fv(c) wfColor(c)
+#define glVertex3fv(p) wfVertex(p)
+#define glEnable(c) wfEnable(c)
+#define glDisable(c) wfDisable(c)
+
 ////////////////////////////////////////////////////////////////////////
 //
 // Description:
@@ -251,6 +302,48 @@ printf("In ChemDisplay::renderBondsAsWireframe\n");
 		SbBool renderAsPoints;
 		renderAsPoints = (SoDrawStyleElement::get(state) ==
 						  SoDrawStyleElement::POINTS);
+
+		// Line width follows the picture's scale: about 60 screen pixels
+		// per Angstrom is the nominal width, a zoomed-in bond is thicker,
+		// a big system's thinner (#1005). The factor is put back at the end.
+		const float savedLineScale = ChemDisplayParam::lineWidthScale();
+		{
+			const SbViewVolume &vv = SoViewVolumeElement::get(state);
+			const SbViewportRegion &vpr = SoViewportRegionElement::get(state);
+			float h = vv.getHeight();
+			if (vv.getProjectionType() == SbViewVolume::PERSPECTIVE &&
+				vv.getNearDist() > 0)
+				h *= (vv.getNearDist() + 0.5f * vv.getDepth()) / vv.getNearDist();
+			if (h > 0) {
+				const float ppa = vpr.getViewportSizePixels()[1] / h /
+					(savedLineScale > 0 ? savedLineScale : 1.0f);
+				ChemDisplayParam::setLineWidthScale(savedLineScale *
+					std::min(2.0f, std::max(0.6f, ppa / 60.0f)));
+			}
+		}
+		wfRec.on = !renderAsPoints;
+		wfRec.over = false;
+		wfRec.stipple = false;
+		wfRec.v.clear();
+
+		// A mild depth cue for the wireframe alone: the far side of the
+		// clip range fades 40 % into the background. Not when the viewer's
+		// own Depth cueing already has fog on.
+		glPushAttrib(GL_ENABLE_BIT | GL_FOG_BIT | GL_POINT_BIT |
+			GL_COLOR_BUFFER_BIT | GL_HINT_BIT);
+		if (!renderAsPoints && !glIsEnabled(GL_FOG)) {
+			const SbViewVolume &vv = SoViewVolumeElement::get(state);
+			const float nr = vv.getNearDist(), fr = nr + vv.getDepth();
+			if (fr > nr) {
+				float bg[4];
+				glGetFloatv(GL_COLOR_CLEAR_VALUE, bg);
+				glFogi(GL_FOG_MODE, GL_LINEAR);
+				glFogfv(GL_FOG_COLOR, bg);
+				glFogf(GL_FOG_START, nr);
+				glFogf(GL_FOG_END, (fr - 0.6f * nr) / 0.4f);
+				glEnable(GL_FOG);
+			}
+		}
 
 	    // Turn off lighting
 #ifdef IV2_0
@@ -309,11 +402,36 @@ printf("In ChemDisplay::renderBondsAsWireframe\n");
 			normalSixRing(state, chemColor, cdp, chemData);
 		}
 
+		// One point per distinct line end, as wide as the lines.
+		wfRec.on = false;
+		if (!renderAsPoints && !wfRec.over && !wfRec.v.empty()) {
+			const float w = cdp->bondWireframeLineWidth.getValue() *
+				ChemDisplayParam::lineWidthScale();
+			if (w >= 2.0f) {
+				std::sort(wfRec.v.begin(), wfRec.v.end());
+				wfRec.v.erase(std::unique(wfRec.v.begin(), wfRec.v.end()),
+					wfRec.v.end());
+				if (cdp->bondWireframeAntiAlias.getValue() !=
+					ChemDisplayParam::WIREFRAME_ANTIALIAS_NONE)
+					glEnable(GL_POINT_SMOOTH);
+				glDisable(GL_LINE_STIPPLE);
+				glPointSize(w);
+				glBegin(GL_POINTS);
+				for (size_t i = 0; i < wfRec.v.size(); i++) {
+					glColor3fv(wfRec.v[i].p + 3);
+					glVertex3fv(wfRec.v[i].p);
+				}
+				glEnd();
+			}
+		}
+		ChemDisplayParam::setLineWidthScale(savedLineScale);
+
 		if (!renderAsPoints &&
 			(cdp->bondWireframeAntiAlias.getValue() !=
 		ChemDisplayParam::WIREFRAME_ANTIALIAS_NONE)) {
 			glPopAttrib();
 		}
+		glPopAttrib();
 
 #ifndef IV2_0
 		SoGLLazyElement::setColorMaterial(state, FALSE);

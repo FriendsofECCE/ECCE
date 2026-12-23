@@ -41,6 +41,8 @@ def inputs(work):
         bridge.write_text(source.read_bytes().decode("latin1"), encoding="utf-8")
         result = replay(desc, str(bridge))
         for entry in desc.live_entries():
+            if entry.script[5:] not in NAMES:
+                continue  # never was a Perl script; cases.py has it
             for index, block in enumerate(result.delivered_for(entry)):
                 yield ("real/{}/{}/{}".format(name, entry.script, index),
                        entry.script, block.text.encode("latin1"), ARGS)

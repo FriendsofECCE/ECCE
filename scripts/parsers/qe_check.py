@@ -87,10 +87,10 @@ def number(text):
 
 def split(lines):
     """The pw.x inputs of the file: (first line number - 1, lines).  ECCE appends the band
-    structure run as a second input after a '! ecce-bands' comment line."""
+    structure and density of states runs after '! ecce-bands' and '! ecce-dos' lines."""
     parts, start = [], 0
     for i, line in enumerate(lines):
-        if re.match(r'\s*!\s*ecce-bands\b', line):
+        if re.match(r'\s*!\s*ecce-(?:bands|dos)\b', line):
             parts.append((start, lines[start:i]))
             start = i + 1
     parts.append((start, lines[start:]))
@@ -127,10 +127,9 @@ def part(lines, base, finding):
             cur, current = m.group(1).lower(), None
             nl.setdefault(cur, {})
             order.append((cur, n))
-            rest = line[m.end():]
-            if rest.strip() and not re.match(r'\s*/\s*$', rest):
-                say('BAD', n, 'keywords', 'Put nothing after the namelist name; each setting goes on its own line.')
-            continue
+            line = line[m.end():]    # Fortran allows settings on the same line
+            if not line.strip():
+                continue
         if re.match(r'\s*/\s*$', line):
             cur = None
             continue
@@ -147,19 +146,24 @@ def part(lines, base, finding):
             if cur not in OTHER:
                 say('UNSURE', n, 'keywords', 'The namelist &{} is not one pw.x 6.x/7.x reads; check the spelling.'.format(cur.upper()))
             continue
+        # A slash outside quotes ends the namelist, also behind a setting.
+        end = re.match(r'''((?:[^'"/]|'[^']*'|"[^"]*")*)/''', line)
+        if end:
+            line = end[1]
+        table, cur = cur, None if end else cur
         items = re.findall(r'''([A-Za-z_]\w*)\s*(\([^)]*\))?\s*=\s*('[^']*'|"[^"]*"|[^,\s]+)''', line)
         if re.search(r'\S', line) and not items:
             say('BAD', n, 'keywords', 'This line is not "keyword = value"; pw.x stops on it.')
         for word, index, value in items:
             key = word.lower()
-            nl[cur].setdefault(key, (bare(value), n))
+            nl[table].setdefault(key, (bare(value), n))
             lineKeys.setdefault(n, []).append(key)
             if key not in WHERE:
                 say('UNSURE', n, 'keywords', '"{}" is not a keyword of pw.x 6.x/7.x that this check knows; pw.x stops on '
                     'a word it does not know, so check the spelling.'.format(word))
-            elif WHERE[key] != cur:
+            elif WHERE[key] != table:
                 say('BAD', n, 'keywords', '"{}" belongs in &{}, not in &{}; pw.x stops on it here.'.format(
-                    word, WHERE[key].upper(), cur.upper()))
+                    word, WHERE[key].upper(), table.upper()))
             elif not valueOk(KIND[key], value):
                 say('BAD', n, 'values', '{} must be {}, not {}.'.format(word, KINDS[KIND[key]], value))
     for n, keys in sorted(lineKeys.items()):

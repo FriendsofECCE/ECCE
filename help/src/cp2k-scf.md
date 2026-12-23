@@ -31,3 +31,18 @@ had changed it. This often converges large cells, such
 as oxides, where one long OT loop of 100 steps does not. Calculations you
 saved earlier keep the iteration limit they were saved with. Uncheck the
 outer loop to run a single OT loop with the limit you set.
+
+# CP2K: the spin density
+
+An unrestricted run (**Spin** set to **Unrestricted (UKS)**, or a
+multiplicity above 1) shows which atoms carry the unpaired electrons:
+
+- **Mulliken Spin Moments** and **Hirshfeld Spin Moments** give a number per
+  atom.
+- Check **Spin density (cube file)** under **Spin Polarization** before the
+  launch to see the density itself. The finished calculation then has a
+  **Cube File** panel with the spin density and the total density of the last
+  structure. A restricted run writes no cube file.
+
+The panel draws rectangular cells only. The cube files of other cells are
+stored with the results, for use in another program.
