@@ -1,0 +1,62 @@
+Hydrogen burning (reactive molecular dynamics, ReaxFF)
+
+What it shows. 40 H2 and 20 O2 molecules, the mixture that can burn to water with
+nothing left over (2 H2 + O2 -> 2 H2O), are kept at 3500 K for 100 ps. In an
+ordinary force field the bonds are fixed; ReaxFF works out the bonds from the
+distances at every step, so molecules can break and form.
+
+What the run gave (the molecules were counted once every ps):
+  time / ps   H2   O2   H2O   others
+      0       40   20     0   0
+      2       38   19     1   2
+      5       36   18     4   0
+     10       23    9    12   7
+     20       18    7    18   4
+     30       11    4    27   3
+     50        8    3    29   3
+     80        4    1    32   5
+    100        5    2    33   2
+The first water is in the sample at 2 ps. After 10 ps more than half of the O2 is
+gone; after that the reaction slows down, because fewer molecules are left to
+meet. It is not complete at 100 ps: some H2 and O2 are left.
+
+What to look at.
+- Molecules Against Time: H2 and O2 are used up and H2O appears. Look also for
+  the small curves: HO (the OH radical), HO2, H2O2 and H. There are never more
+  than 4 of any of them, and they come and go: they are made in one step of the
+  reaction and used in another. An H atom that meets O2 can give HO2, or OH and
+  O; OH that meets H2 gives H2O and a new H. Free O atoms are in only 2 of the 101
+  samples. Formulas such as H3O2 or H4O3 are mostly seen in one sample and gone
+  in the next: probably molecules so close together that they count as one.
+- The potential energy: it falls as water forms, because the bonds in water are
+  stronger than those in H2 and O2. That is the heat of the reaction. The
+  thermostat takes the heat away here; in a real flame it makes the gas hot.
+- The trajectory: follow one oxygen atom from O2 to water. The pictures are 1 ps
+  apart, so you see before and after, not the moment a bond breaks.
+
+How much energy? For one mole of H2 + 1/2 O2 -> H2O:
+- From bond energies (H-H 436, O=O 498, O-H 463 kJ/mol): two O-H bonds are made,
+  2 x 463 = 926; one H-H and half an O=O are broken, 436 + 249 = 685.
+  Released: 926 - 685 = 241 kJ/mol.
+- Measured: the heat of formation of water vapour at 25 C is -242 kJ/mol.
+- This run: the potential energy of the box is 2121 kcal/mol lower in the last
+  10 ps than in the first ps, before any water. 2121 x 4.184 = 8874 kJ/mol, and
+  there are 33.2 H2O on average: 8874 / 33.2 = 267 kJ/mol for each.
+The run gives about 10 % more than the measured value. An exact match is not to be
+expected: the force field is an approximation, the table is for separate molecules
+at 25 C while these are hot and close together, and some of the H and O is in other
+molecules than water. The run does not tell how much each of these matters.
+
+What it does not show.
+- The real rate. The gas is about 500 times denser than the same mixture at room
+  temperature and 1 atm, and is held at 3500 K from the start, so that something
+  happens within 100 ps.
+- The temperature of a flame, or an explosion. 3500 K was chosen, not found: the
+  thermostat holds it there, and the volume is fixed.
+- An average. This is one run of 60 molecules. Chance decides when it starts and
+  which molecules are there at the end; another random seed gives other numbers.
+- Quantum chemistry. The energies are those of the force field (ffield.reax.cho,
+  made for the combustion of hydrocarbons).
+
+results/ has the output of the run: the molecules, the trajectory and every tenth
+line of the energies. It took 97 minutes.

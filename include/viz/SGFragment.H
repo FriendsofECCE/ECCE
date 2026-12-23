@@ -103,7 +103,16 @@ SoINTERNAL public:
     virtual short   getAtomicNumber(int32_t index) const;
     virtual int32_t getAtomId(int32_t index) const;
     virtual SbString getAtomName(int32_t index) const;
+    // The atom's row in the colour and radius tables: its atomic number, or
+    // for a bead a row after the elements (beadRow).
     virtual int32_t getAtomIndex(int32_t index) const;
+    // Beads of one type are told apart by chain: BEAD_COLOURS rows per type,
+    // the type's own colour first, then the colours of the chains.
+    enum { BEAD_COLOURS = 9 };
+    static int32_t beadRow(int type, int colour);
+    static const char *beadColour(int type, int colour);
+    // Finds the chains; to be called when beads or bonds have changed.
+    void updateBeadColours();
     virtual SbVec3f getAtomCoordinates(int32_t index) const;
     virtual vector<int> *getAtomHighlight();
     virtual vector<int> *getBondHighlight();
@@ -238,6 +247,7 @@ protected:
     // Cached info for faster rendering
     IBondList *p_bondIndices;
     bool p_hasBioResidues;
+    vector<unsigned char> p_beadColour;   // per atom; empty: the type's own
 
     void makeSbResidues();
 

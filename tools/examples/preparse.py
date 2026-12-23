@@ -32,7 +32,8 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))), "tests", "apps"))
-from examples_preparsed_test import h5content
+from examples_preparsed_test import calcDirs, h5content
+import apps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -149,9 +150,20 @@ def stamp(path):
     return "1 %x %d" % (h, len(data))
 
 
+def wrongVersion(calcDir):
+    """The createdWith of a calculation when it is not this tree's version:
+    the import then ran another ECCE than this tree's build (#1323)."""
+    with open(os.path.join(calcDir, ".ecce-meta"), errors="replace") as fh:
+        for line in fh:
+            f = line.rstrip("\n").split("\t", 3)
+            if len(f) == 4 and f[0] == "." and f[1].endswith(":createdWith"):
+                return None if f[3] == apps.treeVersion() else f[3]
+    return None
+
+
 def runArms(setId):
     """Examples whose stored copy is a launched run, not a parse: it carries
-    Inputs/ or a non-zero launch_nodes (a parse has neither), and the generic
+    files in Inputs/ or a non-zero launch_nodes (a parse has neither), and the generic
     copy below would delete them."""
     found = []
     for example in examplesOf(setId):
@@ -164,13 +176,14 @@ def runArms(setId):
                     for line in fh:
                         f = line.rstrip("\n").split("\t")
                         #  Latch: one launched resource makes the copy a run,
-                        #  whatever a later line says.  The value is the third
-                        #  field, never the last -- a two-field line would
-                        #  otherwise read the key itself as the value.
-                        if len(f) >= 3 and f[1].endswith(":launch_nodes") \
-                                and f[2].strip() not in ("", "0"):
+                        #  whatever a later line says.  A line is path, key,
+                        #  an empty field, value: the value is f[3].
+                        if len(f) >= 4 and f[1].endswith(":launch_nodes") \
+                                and f[3].strip() not in ("", "0"):
                             launched = True
-            if os.path.basename(dirpath) == "Inputs" or launched:
+            #  An empty Inputs/ is what a parse leaves (ECCE-QM); only launch
+            #  inputs in it make the copy a run.
+            if (os.path.basename(dirpath) == "Inputs" and files) or launched:
                 found.append(example)
                 break
     return found
@@ -205,6 +218,12 @@ def main():
                 sets.remove(setId)
     if refused:
         return 1
+    #  Without ECCE_TEST_HOME the arm runs /opt/ecce: another version would
+    #  parse with its own parsers and stamp the copies with its version.
+    mismatch = apps.versionMismatch()
+    if mismatch:
+        print("preparse.py: " + mismatch.replace("SKIP: ", ""), file=sys.stderr)
+        return 1
     for setId in sets:
         outputs = examplesOf(setId)
         cache = os.path.expanduser("~/.cache")
@@ -215,6 +234,15 @@ def main():
         if rc != 0:
             return rc
         project = os.path.join(out, SETS[setId])
+        #  Checked before anything is stored, so a refused set is left whole.
+        for calc, path in sorted(calcDirs(project).items()):
+            other = wrongVersion(path)
+            if other:
+                print("preparse.py: %s was imported by ECCE %s, not this "
+                      "tree's %s; set %r not stored"
+                      % (calc, other, apps.treeVersion(), setId),
+                      file=sys.stderr)
+                return 1
         for example, output in outputs.items():
             plain = output[:-3] if output.endswith(".gz") else output
             calc = os.path.splitext(plain)[0]
@@ -244,6 +272,13 @@ def main():
                     os.remove(fresh)
                 else:
                     os.replace(fresh, oldH5)
+            #  The account and the machine it was made with are nobody's business.
+            meta = os.path.join(dest, calc, ".ecce-meta")
+            text = open(meta, encoding="utf-8").read()
+            text = re.sub(r"(ecce:owner\t\t).*", r"\1ecce", text)
+            text = re.sub(r"(ecce:(?:launch_machine|job_clienthost)\t\t).+", r"\1localhost", text)
+            with open(meta, "w", encoding="utf-8") as f:
+                f.write(text)
             with open(os.path.join(dest, "stamp"), "w") as f:
                 f.write(stamp(os.path.join(EXAMPLES, setId, example, output))
                         + "\n")

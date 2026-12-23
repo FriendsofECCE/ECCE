@@ -113,6 +113,10 @@ static int dump(const Model& m) {
     dumpArr(b + "coord", t.coord); dumpArr(b + "energy", t.energy); dumpArr(b + "value", t.value);
     dumpArr(b + "gradient", t.gradient); dumpArr(b + "cell", t.cell); dumpArr(b + "time", t.time);
   }
+  for (size_t k = 0; k < m.series.size(); k++) {
+    const string b = "series/" + std::to_string(k) + "/";
+    dumpArr(b + "time", m.series[k].time); dumpArr(b + "value", m.series[k].value);
+  }
   return 0;
 }
 

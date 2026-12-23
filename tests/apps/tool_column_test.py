@@ -9,7 +9,8 @@ laptop screen these do not fit the right-hand column at their full height;
 the last of them (Symmetry) used to get no height at all and its window was
 drawn where it was created, over the 3-D viewer.  For each screen size and
 the classic and list + detail layouts every shown tool pane must be docked,
-a child of the frame, inside the window, at least MIN_HEIGHT high, and clear
+a child of the frame, inside the window, at least MIN_HEIGHT high (a folded
+one is only its caption bar), and clear
 of the viewer.
 
 Same installed tree and isolation as run_tests.py (ECCE_TEST_HOME,
@@ -62,7 +63,7 @@ def problems(st, label):
             found.append(where + ": floating")
         if not t["child"]:
             found.append(where + ": window left the frame")
-        if t["h"] < MIN_HEIGHT:
+        if t["h"] < MIN_HEIGHT and not t["folded"]:
             found.append(where + ": no room in the column")
         if (t["x"] < 0 or t["y"] < 0 or t["x"] + t["w"] > cw or
                 t["y"] + t["h"] > ch):

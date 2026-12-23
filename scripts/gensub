@@ -79,16 +79,23 @@
 
 """Staged job script generator; production still uses scripts/gensub."""
 import collections
+import importlib
 import json
 import math
 import os
 import re
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), 'parsers'))
-from xtb_parse import number as parsed_number, options
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+try:    # code packs (#475): a pack's parsers/ come before the install's; absent when packs are off
+    from ecce_codefiles import extend_sys_path
+    extend_sys_path('parsers')
+except ImportError:
+    pass
+from xtb_parse import number as parsed_number, options
 from ecce_cshtosh import snippet
 
 WS = ' \t\r\n\f\v'
@@ -137,6 +144,41 @@ open(my $oh, ">", $dst) or exit 1;
 print $oh @o, "%moinp \"$gbw\"\n* xyzfile $chg $mult $xyz\n";
 """
 
+IRC_PY = r"""import os, re, sys
+# Runs on the compute host: python3 >= 3.6, standard library only, bytes in and out.
+in_, gbw, xyz, dst = sys.argv[1:5]
+flags = re.I | re.A
+try:
+    lines = open(in_, 'rb').read().splitlines(True)
+except OSError:
+    sys.exit(1)
+out, skip, geom = [], False, None
+for line in lines:
+    if skip:
+        if re.match(rb'\s*end\b', line, flags):
+            skip = False
+        continue
+    if re.match(rb'\s*%irc\b', line, flags):
+        skip = not re.search(rb'\bend\s*$', line, flags)
+        continue
+    m = re.match(rb'\s*\*\s*(?:xyz|xyzfile|int|gzmt)\s+(-?\d+)\s+(\d+)', line, flags)
+    if m:
+        geom = m.groups()
+        break
+    if re.match(rb'\s*!', line):
+        line = re.sub(rb'\bIRC\b', b'MOREAD NoIter', line, 1, flags)
+    out.append(line)
+if geom is None:
+    sys.exit(1)
+try:
+    fh = open(dst, 'wb')
+except OSError:
+    sys.exit(1)
+with fh:
+    fh.writelines(out)
+    fh.write(b'%moinp "' + os.fsencode(gbw) + b'"\n* xyzfile ' + geom[0] + b' ' + geom[1] + b' ' + os.fsencode(xyz) + b'\n')
+"""
+
 QE_RESTART = r"""
 qePrefix=$(sed -n "s/^[[:space:]]*prefix[[:space:]]*=[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" "$qeInput" | head -n 1)
 qeOutdir=$(sed -n "s/^[[:space:]]*outdir[[:space:]]*=[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" "$qeInput" | head -n 1)
@@ -164,6 +206,36 @@ if [ "$qeStatus" -eq 0 ] && [ -s "$qeSave/charge-density.dat" ] && [ -s "$qeSave
   tar -cf qe.qesave -C "$qeSave" $qeMembers || rm -f qe.qesave
 fi
 (exit "$qeStatus")
+"""
+
+# ai.qe puts the input of a band structure run behind the SCF input (#153).
+QE_BANDS_SPLIT = r"""
+sed '/^! ecce-bands/,$d' "$qeInput" > qe.scf.in
+sed '1,/^! ecce-bands/d' "$qeInput" > qe.bands.in
+"""
+# The header line gives the parser the labels, which pw.x does not print.
+QE_BANDS = r"""
+qeStatus=$?
+if [ "$qeStatus" -ne 0 ] || ! grep -q 'JOB DONE' @outFile@ || grep -q 'convergence NOT achieved' @outFile@; then
+  echo "The SCF calculation failed or did not converge: no band structure" >> @logfile@
+  # pw.x can stop early with status 0; an unconverged SCF gets its status below.
+  if [ "$qeStatus" -eq 0 ] && ! grep -q 'JOB DONE' @outFile@; then qeStatus=1; fi
+else
+  sed -n 's/^! ecce-bands/ECCE band structure:/p' "$qeInput" >> @outFile@
+@run@  qeStatus=$?
+  if [ "$qeStatus" -eq 0 ] && [ "$(grep -c 'JOB DONE' @outFile@)" -lt 2 ]; then
+    echo "The band structure calculation did not end normally" >> @logfile@
+    qeStatus=1
+  fi
+fi
+(exit "$qeStatus")
+"""
+
+# Counterpoise points of a scan: the scan's orbitals come in one guess file,
+# a "# ecce-point N" line before each set (#1109).
+QM_POINT_GUESS = r"""if grep -q '^# ecce-point ' guess.qmorbin 2>/dev/null; then
+  awk '/^# ecce-point /{if (o) close(o); o=sprintf("guess-point-%06d.qmorbin", $3); next} {print > o}' guess.qmorbin
+fi
 """
 
 
@@ -197,6 +269,22 @@ def pstr(value):
 class Values(dict):
     def __missing__(self, key):
         return ''
+
+
+def hostList(text):
+    #   A Slurm host list ("b-cn[1706-1708],b-cn1801") without blanks around its
+    #   commas, or None.  Same rule as ExcludeNodes::parse in tdat/ExcludeNodes.H:
+    #   nothing that passes can add to a job script.
+    num = r'[0-9]{1,9}'
+    rng = num+'(?:-'+num+')?'
+    host = r'[A-Za-z0-9](?:[A-Za-z0-9._-]|\['+rng+'(?:,'+rng+r')*\])*'
+    text = re.sub(r'[ \t]*,[ \t]*', ',', text.strip(' \t'))
+    if not re.fullmatch(host+'(?:,'+host+')*', text):
+        return None
+    for lo, hi in re.findall('(?<=[\\[,])('+num+')-('+num+r')(?=[\],])', text):
+        if int(hi) < int(lo):
+            return None
+    return text
 
 
 def records(text):
@@ -242,13 +330,14 @@ class Gensub:
         # Make the job name the tail of the submit file path
         ##&listOptions();
         opts = {}
-        flags, _ = options(':p:f:H:Q:q:c:a:n:N:K:t:T:w:r:s:i:o:S:C:m:x:R:hv', argv, opts)
+        flags, _ = options(':p:f:H:Q:q:c:a:n:N:K:t:T:w:r:s:i:o:S:C:m:x:R:G:g:U:hv', argv, opts)
         self.v.update(submitFile='submit__', nodes=1, totalprocs=1, threads=1)
         mapping = dict(H='host', Q='qMgr', q='queue', c='code', a='account',
                        N='nodes', n='totalprocs', K='threads', t='cpuTime',
                        T='wallTime', w='wallHrMin', r='runDir', s='scratchDir',
                        i='inFile', o='outFile', m='memory', x='scratchSpace',
-                       f='submitFile', S='mdSystemName', C='mdCalcName', R='requestLines')
+                       f='submitFile', S='mdSystemName', C='mdCalcName', R='requestLines',
+                       G='gpus', g='gpuType', U='gpuRequest')
         for opt, name in mapping.items():
             if opts.get(opt) is not None:
                 self.v[name] = os.fsencode(opts[opt]).decode('latin-1')
@@ -280,6 +369,7 @@ class Gensub:
         v = self.v
         if not re.match(r'^\d+$', pstr(v['threads']), re.ASCII) or number(pstr(v['threads'])) < 1:
             v['threads'] = 1
+        v['gpus'] = int(v['gpus']) if re.match(r'^\d+$', pstr(v['gpus']), re.ASCII) else 0
         v['mpiRanks'] = pint(number(pstr(v['totalprocs']))/number(pstr(v['threads'])))
         if v['mpiRanks'] < 1:
             v['mpiRanks'] = 1
@@ -296,6 +386,19 @@ class Gensub:
         if any(name not in v for name in ('qMgr', 'code', 'host', 'runDir', 'inFile', 'outFile')):
             self.fail('QueueManager, Code, Machine, Run Dir, Input File, Output File must be specified\n')
         v['lccode'] = v['code'].translate(LOWER)
+        #  A GROMACS GPU run is one mdrun rank with every core as its threads,
+        #  so it uses one node and one GPU; more would be allocated and held
+        #  idle.  One task with all the cores keeps the threads off one core.
+        v['gpuNotes'] = []
+        if v['gpus'] and v['lccode'] == 'gromacs':
+            if v['gpus'] > 1:
+                v['gpuNotes'].append('%d GPUs asked for; a GROMACS run uses one, so 1 is requested' % v['gpus'])
+                v['gpus'] = 1
+            if number(pstr(v.get('nodes', 1))) > 1:
+                v['gpuNotes'].append('%s nodes asked for; a GPU run uses one node' % pstr(v['nodes']))
+                v['nodes'] = 1
+            v['threads'] = max(1, pint(number(pstr(v['totalprocs']))))
+            v['mpiRanks'] = 1
         v['qRunDir'] = self.shWord(v['runDir'])
         v['logfile'] = v['qRunDir']+'/ecce.submit.log'
         v['statusFile'] = v['qRunDir']+'/.ecce.status'
@@ -471,6 +574,10 @@ class Gensub:
         rows.append(self.t('@CC@ # Nodes: @nodes@\n@CC@ # TotalProcessors: @totalprocs@\n') if 'queue' in v else self.t('@CC@ # Processors: @nodes@\n'))
         if 'queue' in v and number(pstr(v['threads'])) > 1:
             rows.append(self.t('@CC@ # Threads per rank: @threads@\n'))
+        if v['gpus']:
+            rows.append(self.t('@CC@ # GPUs: @gpus@ @gpuType@\n'))
+        for note in v['gpuNotes']:
+            rows.append('%s # %s\n' % (v['CC'], note))
         for key, label in [('runDir','Run Directory'), ('scratchDir','Scratch Directory'), ('inFile','Input File'),
                            ('outFile','Output File'), ('memory','Memory'), ('scratchSpace','Scratch Space')]:
             if key in v:
@@ -482,9 +589,19 @@ class Gensub:
         #   of each script.
         # echo all the command line args here
         # echo the config file name(s)
-        # Use the same host date command as the original generator.
-        date = subprocess.run('date', shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
-        version = subprocess.run(('cat '+self.v['ecceHome']+'/data/client/config/Version').encode('latin-1'), shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
+        if os.name == 'nt':
+            # No shell tools here, and a bytes command line is a TypeError.
+            now = time.localtime()
+            date = time.strftime('%a %b ', now)+'%2d' % now.tm_mday+time.strftime(' %H:%M:%S %Z %Y', now)
+            try:
+                with open((self.v['ecceHome']+'/data/client/config/Version').encode('latin-1'), 'rb') as f:
+                    version = f.read().decode('latin-1')[:-1]
+            except OSError:
+                version = ''
+        else:
+            # Use the same host date command as the original generator.
+            date = subprocess.run('date', shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
+            version = subprocess.run(('cat '+self.shWord(self.v['ecceHome']+'/data/client/config/Version')).encode('latin-1'), shell=True, stdout=subprocess.PIPE).stdout.decode('latin-1')[:-1]
         header = self.t('#!/bin/sh\n@CC@ ECCE Submit Script\n@CC@ Generated ')+date+' with ECCE Version '+version+'.\n'
         if 'verbose' in self.v:
             header += self.t('@CC@\n')+self.listOptions()+self.t('@CC@\n@CC@ Config Files Used:\n')
@@ -522,16 +639,17 @@ class Gensub:
         # Longest names first, so $mem_x_1024 is not matched as $memory.
         v = self.v
         if number(pstr(v['nodes'])) == 0:
-            self.fail('Illegal division by zero', 487)
+            self.fail('Node count is 0: set Nodes to 1 or more', 487)
         vals = dict(v)
-        vals.update(ppn=pstr(number(pstr(v['totalprocs']))/number(pstr(v['nodes']))), tasksPerNode='', cpusPerTask='', submitFile=v['jobName'], wallSeconds='')
+        vals.update(ppn=pstr(number(pstr(v['totalprocs']))/number(pstr(v['nodes']))), tasksPerNode='', cpusPerTask='', submitFile=v['jobName'], wallSeconds='',
+                    gpus=v['gpus'] or '')
         if number(pstr(v['threads'])) > 1:
             vals.update(tasksPerNode=pint((v['mpiRanks']+number(pstr(v['nodes']))-1)/number(pstr(v['nodes']))), cpusPerTask=v['threads'])
         match = re.match(r'^(\d+):(\d+):(\d+)$', v['wallTime'], re.ASCII)
         if match:
             h, m, s = map(int, match.groups())
             vals['wallSeconds'] = h*3600+m*60+s
-        names = ('account host qMgr queue code nodes mpiRanks tasksPerNode cpusPerTask totalprocs ppn cpuTime wallTime wallHrMin wallSeconds runDir scratchDir inFile outFile memory mem_x_1024 scratchSpace submitFile mdSystemName mdCalcName').split()
+        names = ('account host qMgr queue code nodes mpiRanks tasksPerNode cpusPerTask totalprocs ppn cpuTime wallTime wallHrMin wallSeconds runDir scratchDir inFile outFile memory mem_x_1024 scratchSpace submitFile mdSystemName mdCalcName gpuType gpus').split()
         original = text.split('\n')
         for key in names:
             text = re.sub(r'\$'+key, lambda m: pstr(vals.get(key, '')), text, flags=0 if key == 'host' else re.I | re.ASCII)
@@ -560,7 +678,50 @@ class Gensub:
         header = self.config[self.v['qMgr'].translate(LOWER)]+'\n'
         if self.v['requestLines']:
             header += self.v['requestLines'].replace('\\n', '\n')+'\n'
-        return header
+        #  "Any" type: gpu:$gpuType:$gpus would be dropped as a whole for its
+        #  empty $gpuType, leaving the job without GPUs; gpu:$gpus is valid.
+        if self.v['gpus'] and not self.v['gpuType']:
+            header = re.sub(r'\$gpuType:', '', header, flags=re.I | re.ASCII)
+        return header+self.gpuRequestLine(header)+self.excludeLine(header)
+
+    # The machine's nodes to keep off (excludeNodes, #1401).  sbatch takes the
+    # last --exclude it reads, so a list the request lines already have is
+    # joined to this one.
+    def excludeLine(self, header):
+        if self.v['qMgr'].translate(LOWER) != 'slurm' or not self.config['excludenodes']:
+            return ''
+        nodes = hostList(self.config['excludenodes'])
+        if not nodes:
+            return self.t('@CC@ excludeNodes is not a list of node names: no node is excluded\n')
+        own = [x.strip('"\'') for x in re.findall(
+            r'^\s*#SBATCH\s(?:[^#\n]*\s)?(?:--exclude(?:=|[ \t]+)|-x[ \t]*)(\S+)', header, re.M | re.ASCII)]
+        if own and not hostList(own[-1]):
+            return self.t('@CC@ excludeNodes is not used: the request lines have an --exclude it cannot be joined to\n')
+        return '#SBATCH --exclude='+','.join(own[-1:]+[nodes])+'\n'
+
+    # The queue's GPU request form (Register Machines), with {type} and {n}
+    # filled in; Slurm's --gpus is the default.  A header that already uses
+    # $gpus asks for them itself.
+    def gpuRequestLine(self, header):
+        v = self.v
+        if not v['gpus']:
+            return ''
+        #  Only a $gpus line that survives the empty-value filter asks for them.
+        if any(re.search(r'\$gpus\b', l, re.I | re.ASCII) and
+               (v['gpuType'] or not re.search(r'\$gpuType', l, re.I | re.ASCII))
+               for l in header.split('\n')):
+            return ''
+        qmgr = v['qMgr'].translate(LOWER)
+        form = v['gpuRequest'].strip(WS) or ('--gpus={type}:{n}' if qmgr == 'slurm' else '')
+        if not form:
+            return self.t('@CC@ @gpus@ GPU(s) requested, but this queue has no GPU request form\n')
+        form = form.replace('{type}:', v['gpuType']+':' if v['gpuType'] else '')
+        form = form.replace('{type}', v['gpuType']).replace('{n}', str(v['gpus']))
+        if not form.startswith('#'):
+            prefix = {'slurm': '#SBATCH', 'pbs': '#PBS', 'lsf': '#BSUB', 'moab': '#MSUB',
+                      'sge': '#$', 'htcondor': '#CONDOR'}.get(qmgr, '#')
+            form = prefix+' '+form
+        return form+'\n'
 
     def shSnippet(self, key, text):
         # Returns the snippet as sh.  Plain `setenv N V`, `set N = V`, csh redirections
@@ -665,7 +826,8 @@ class Gensub:
         )
         normal = {'orca':'ORCA TERMINATED NORMALLY', 'ecce-qm':'end_of_output', 'xtb':'normal termination of xtb',
                   'crest':'CREST terminated normally', 'vina':'affinity', 'mlp':'ecce-mlp terminated normally'}
-        marker = normal.get(self.v['lccode'])
+        step = self.codeStep()
+        marker = self.stepMarkers(step, 'NORMAL_END')[0] if step else normal.get(self.v['lccode'])
         if marker:
             self.v['marker'] = marker
             result += self.t(
@@ -680,7 +842,8 @@ class Gensub:
         failed = {'orca':['The optimization did not converge'], 'cp2k':[('SCF run NOT converged', None, 'SCF run (NOT )?converged'), 'MAXIMUM NUMBER OF OPTIMIZATION STEPS REACHED'],
                   'mopac':['EXCESS NUMBER OF OPTIMIZATION CYCLES'], 'xtb':['FAILED TO CONVERGE GEOMETRY OPTIMIZATION'],
                   'mlp':['ecce-mlp: NOT CONVERGED'], 'quantumespresso':['convergence NOT achieved', ('The maximum number of steps has been reached','End of BFGS Geometry Optimization',None)]}
-        entries = failed.get(self.v['lccode'], [])
+        entries = self.stepMarkers(step, 'NOT_CONVERGED') if step else failed.get(self.v['lccode'], [])
+        entries = [e for e in entries if e]
         if entries:
             result += '\nif [ "$exitStatus" = 0 ]; then\n'
             for entry in entries:
@@ -694,6 +857,32 @@ class Gensub:
                 result += self.t('  if [ "$exitStatus" = 0 ] && @test@; then\n    echo "\'@marker@\' in @outFile@ - setting status to not converged" >> @logfile@\n    exitStatus=$X_NOT_CONVERGED\n  fi\n',marker=marker,test=test)
             result += 'fi\n'
         return result+self.t('echo "Final exit status = $exitStatus" >> @logfile@\n')
+
+    def codeStep(self):
+        # A code gensub has no method for brings its job step as a file: the
+        # module <code>_job.py among its parsers/ files (a code pack). It has
+        # job(gensub), which returns the sh text and uses pathVar, userCmd and
+        # t as the methods here do, and may set NORMAL_END (a line the code
+        # prints only on success) and NOT_CONVERGED (a tuple of lines, or of
+        # (line, context, family) as in the table of the codes above).
+        name = self.v['lccode'].replace('-', '')
+        if hasattr(type(self), name) or not re.fullmatch(r'[a-z0-9_]+', name):
+            return None
+        try:
+            return importlib.import_module(name+'_job')
+        except ImportError as error:
+            if error.name != name+'_job':
+                raise
+            return None
+
+    def stepMarkers(self, step, attribute):
+        # They go between double quotes into the job script, for grep.
+        value = getattr(step, attribute, '')
+        markers = (value,) if isinstance(value, str) else tuple(value)
+        for marker in (m for entry in markers for m in (entry if isinstance(entry, tuple) else (entry,)) if m):
+            if re.search(r'["$`\\\r\n]', marker):
+                self.fail('%s of %s has a character the shell would act on: %r\n' % (attribute, step.__name__, marker))
+        return markers
 
     def gaussianScript(self, tag, label, envOverride, cmdKey):
         #         Code/QueueManager Implementation Subroutines
@@ -927,7 +1116,7 @@ class Gensub:
             'case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) orcampi=mpiexec ;; *) orcampi=mpirun ;; esac\n'
             "if grep -qi '^[[:space:]]*%pal' @inFile@ && ! command -v $orcampi >/dev/null 2>&1; then\n"
             '  echo "ORCA: $orcampi not found, running on 1 core. Parallel ORCA needs Microsoft MPI (Windows) or Open MPI." >> @logfile@\n'
-            "  perl -i -ne 'print unless /^\\s*%pal\\b/i' @inFile@\n"
+            "  grep -viE '^[[:space:]]*%pal([^[:alnum:]_]|$)' @inFile@ > @inFile@.nopal; mv @inFile@.nopal @inFile@\n"
             'fi\n'
             'if [ -z "$orcabad" ]; then "$orca" @inFile@ > @outFile@ 2>&1; else echo "$orcabad" > @outFile@; false; fi\n'
         )
@@ -945,20 +1134,26 @@ class Gensub:
         # no end-point orbitals (#751).
         # The TS block is appended again under the same heading, first, so that
         # orca.desc's PTMO entry sees the three blocks in one rule.
-        self.v.update(in_=infile, out=outfile, perl=IRC_PERL)
+        self.v.update(in_=infile, out=outfile)
         self.v['in'] = infile
         result = self.t(
             '\n@CC@ - Orbitals at the end points of an IRC (#751)\n'
             'orcaStatus=$?\n'
         )
+        # python3 3.6+ runs the Python step, else Perl (HPC hosts may have only
+        # one); the host decides, in the job script, so a reconnect cannot differ.
         result += "cat > ecce_ircend.pl <<'ECCE_PERL_END'\n"+IRC_PERL+'ECCE_PERL_END\n'
+        result += "cat > ecce_ircend.py <<'ECCE_PY_END'\n"+IRC_PY+'ECCE_PY_END\n'
+        result += (
+            "if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)' >/dev/null 2>&1; "
+            "then ircend='python3 ecce_ircend.py'; else ircend='perl ecce_ircend.pl'; fi\n")
         self.v['awk'] = 'awk \'f==0 && /^MOLECULAR ORBITALS/ {print "ECCE-IRC-END-ORBITALS"; f=1; next} f==1 {print; if (/MULLIKEN POPULATION ANALYSIS/) exit}\''
         result += self.t(
             'if [ -s @in@_IRC_Full_trj.xyz ]; then\n'
             '  @awk@ @out@ > ecce_irc_all.blk\n'
             '  for e in B F; do\n'
             '    g=@in@_IRC_$e.gbw; x=@in@_IRC_$e.xyz\n'
-            '    if [ -s "$g" ] && [ -s "$x" ] && perl ecce_ircend.pl @in@ "$g" "$x" ecce_irc_$e.inp; then\n'
+            '    if [ -s "$g" ] && [ -s "$x" ] && $ircend @in@ "$g" "$x" ecce_irc_$e.inp; then\n'
             '      "$orca" ecce_irc_$e.inp > ecce_irc_$e.out 2>&1\n'
             '      @awk@ ecce_irc_$e.out >> ecce_irc_all.blk\n'
             '    fi\n'
@@ -967,7 +1162,7 @@ class Gensub:
             '  cat ecce_irc_all.blk >> @out@\n'
             '  rm -f ecce_irc_all.blk\n'
             'fi\n'
-            'rm -f ecce_ircend.pl\n'
+            'rm -f ecce_ircend.pl ecce_ircend.py\n'
             '(exit $orcaStatus)\n'
         )
         return result
@@ -1048,6 +1243,7 @@ class Gensub:
             'ECCE_BASIS_DIR="@ecceHome@/data/admin/basissets"\nexport ECCE_BASIS_DIR\n'
         )
         result += self.cpSplit(self.v['inFile'])
+        result += QM_POINT_GUESS
         result += cmd+'\n' if cmd else self.t(
             '"$ecceqm" --results results.h5 @inFile@ > @outFile@ 2>&1\n'
         )
@@ -1451,9 +1647,18 @@ prepStatus=$?
     # -ntmpi 1 -ntomp N for gmx, whose thread-MPI would otherwise try a domain
     # decomposition a small box cannot have.  A program called gmx_mpi is an
     # MPI build and is started with mpirun instead.
+    # With GPUs, GROMACS's GPU program and modules (GROMACSGpu, GROMACSGpuModules
+    # in CONFIG.<machine>) replace the CPU ones when the machine has them: a
+    # cluster's CUDA build is usually a different module.
+    def gpuBuild(self, suffix=''):
+        if not self.v['gpus'] or self.v['lccode'] != 'gromacs':
+            return ''
+        value = self.config['gromacsgpu'+suffix]
+        return value if re.search(r'\S', value, re.ASCII) and value != '-' else ''
+
     def gromacs(self):
         retval = ''
-        gmx = self.config[self.v['lccode']]
+        gmx = self.gpuBuild() or self.config[self.v['lccode']]
         if not gmx:
             self.fail('Path for GROMACS not found', 2087)
         cmd = self.userCmd('gromacscommand')
@@ -1487,7 +1692,7 @@ prepStatus=$?
             #  -r: position restraints are held to the starting structure; grompp
             #  refuses a restrained topology without it and ignores it otherwise.
             #  grompp runs once with a -maxwarn no real run reaches; the warnings are
-            #  sorted by the table in parsers/GromppWarn.pm and the harmless ones
+            #  sorted by the table in parsers/grompp_warn.py and the harmless ones
             #  counted.  With any other warning grompp is run again with that count,
             #  so that it stops with its own message.
             retval += "cat > ecce_gromppwarn.awk << 'ECCE_AWK_END'\n"+self.warnAwk()+"ECCE_AWK_END\n"
@@ -1572,12 +1777,13 @@ prepStatus=$?
             #  molecules (-pbc mol) so the chain does not tear at the box edge; at
             #  most 100 frames are kept (every k-th plus the last).  Each frame keeps
             #  its box (CRYST1, Angstrom and degrees), so the cell follows the
-            #  pressure coupling when the trace plays.
+            #  pressure coupling when the trace plays, and its time (TITLE), which
+            #  pairs it with the log's energies.
             retval += '  ecceTraj() {\n'
             retval += '    [ -s traj.xtc ] && [ -s topol.tpr ] || return 1\n'
             retval += '    cp traj.xtc ecce_traj_new.xtc && echo 0 | "$gmx" trjconv -s topol.tpr -f ecce_traj_new.xtc -pbc mol -ur compact -o ecce_traj_new.pdb || { rm -f ecce_traj_new.xtc ecce_traj_new.pdb; return 1; }\n'
             retval += "    nfr=`grep -c '^ENDMDL' ecce_traj_new.pdb`\n"
-            retval += r"""    awk -v nfr="$nfr" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1} /^(ATOM|HETATM)/{ if(n==0){f++} n++; e=substr($0,77,2); gsub(/ /,"",e); if(e==""){e=substr($0,13,2); gsub(/[^A-Za-z]/,"",e); e=substr(e,1,1)} buf=buf sprintf("%s %.3f %.3f %.3f\n",e,substr($0,31,8)+0,substr($0,39,8)+0,substr($0,47,8)+0)} /^CRYST1/{box=sprintf("ECCE-TRAJ box %.3f %.3f %.3f %.2f %.2f %.2f\n",substr($0,7,9)+0,substr($0,16,9)+0,substr($0,25,9)+0,substr($0,34,7)+0,substr($0,41,7)+0,substr($0,48,7)+0)} /^ENDMDL/{ if((f-1)%k==0||f==nfr) printf "ECCE-TRAJ frame %d atoms %d\n%s%sECCE-TRAJ end\n",f,n,box,buf; n=0; buf=""; box=""}' ecce_traj_new.pdb > ecce-parse-traj.new
+            retval += r"""    awk -v nfr="$nfr" 'BEGIN{n=0; k=int((nfr+99)/100); if(k<1)k=1} /^(ATOM|HETATM)/{ if(n==0){f++} n++; e=substr($0,77,2); gsub(/ /,"",e); if(e==""){e=substr($0,13,2); gsub(/[^A-Za-z]/,"",e); e=substr(e,1,1)} buf=buf sprintf("%s %.3f %.3f %.3f\n",e,substr($0,31,8)+0,substr($0,39,8)+0,substr($0,47,8)+0)} /^TITLE/{t=""; if($0~/ t= *[-0-9]/){t=$0; sub(/.* t= */,"",t); sub(/ .*/,"",t); t=" time " t}} /^CRYST1/{box=sprintf("ECCE-TRAJ box %.3f %.3f %.3f %.2f %.2f %.2f\n",substr($0,7,9)+0,substr($0,16,9)+0,substr($0,25,9)+0,substr($0,34,7)+0,substr($0,41,7)+0,substr($0,48,7)+0)} /^ENDMDL/{ if((f-1)%k==0||f==nfr) printf "ECCE-TRAJ frame %d atoms %d%s\n%s%sECCE-TRAJ end\n",f,n,t,box,buf; n=0; buf=""; box=""}' ecce_traj_new.pdb > ecce-parse-traj.new
 """
             retval += '    mv ecce-parse-traj.new ecce-parse-traj.txt && mv ecce_traj_new.pdb ecce_traj.pdb\n'
             retval += '    rm -f ecce_traj_new.xtc ecce_traj_new.pdb\n'
@@ -1589,7 +1795,24 @@ prepStatus=$?
             run = self.t('mdrun $verbose -s topol.tpr -g @log@ -c @restart@ -e ener.edr -x traj.xtc', log=log, restart=restart)
             #  mdrun refuses to start when OMP_NUM_THREADS differs from -ntomp, and
             #  cluster environments often preset it (Kebnekaise sets 1).
-            if mpi:
+            #  With GPUs: one rank with every core as threads, and the short-range,
+            #  PME and bonded work on the GPU.  Not -update gpu: it is unsafe with
+            #  pull code and constraints = all-bonds, which ECCE's runs use.
+            if self.v['gpus']:
+                retval += self.t('  nvidia-smi -L >> @logfile@ 2>&1\n')
+                retval += self.t('  echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES" >> @logfile@\n')
+                retval += self.t('  OMP_NUM_THREADS=@totalprocs@; export OMP_NUM_THREADS\n')
+                #  GPU PME/bonded only work with integrator=md (the default);
+                #  steep and the other minimisers leave the choice to mdrun.
+                retval += self.t("  gpuPme=`tr 'A-Z' 'a-z' < @inFile@ | sed -n 's/^[[:space:]]*integrator[[:space:]]*=[[:space:]]*\\([a-z-]*\\).*/\\1/p' | tail -1`\n")
+                retval += '  case "${gpuPme:-md}" in md) gpuPme=gpu ;; *) gpuPme=auto ;; esac\n'
+                gpu = '-nb gpu -pme $gpuPme -bonded $gpuPme'
+                if mpi:
+                    #  Open MPI binds a lone rank to one core, and its threads with it.
+                    retval += self.t('  mpirun -np 1 --bind-to none "$gmx" @run@ -ntomp @totalprocs@ @gpu@ >> @logfile@ 2>&1\n', run=run, gpu=gpu)
+                else:
+                    retval += self.t('  "$gmx" @run@ -ntmpi 1 -ntomp @totalprocs@ @gpu@ >> @logfile@ 2>&1\n', run=run, gpu=gpu)
+            elif mpi:
                 retval += '  OMP_NUM_THREADS=1; export OMP_NUM_THREADS\n'
                 retval += self.t('  mpirun -np @totalprocs@ "$gmx" @run@ -ntomp 1 >> @logfile@ 2>&1\n', run=run)
             else:
@@ -1849,22 +2072,47 @@ prepStatus=$?
 
         retval += self.t('\n@CC@ - Split the deck: options on line 1, xyz geometry below.\n')
         retval += self.t("crestopts=`sed -n '1s/^[[:space:]]*crest[[:space:]]*//p' @inFile@`\n")
-        # A solvation-shell deck has the solvent molecule ($solvent ... $end) below line 1.
-        retval += 'rm -f crest.xyz solvent.xyz\n'
-        retval += "awk 'NR==1 {next} insolv {if (/^[$]end/) {insolv=0} else {sx[++ns]=$0}; next}\n"
-        retval += '  NR==2 && /^[$]solvent/ {insolv=1; next} {print > "crest.xyz"}\n'
+        # Blocks between line 1 and the xyz: the solvent molecule of a
+        # solvation shell ($solvent ... $end) and the host and guest of a
+        # conformer search ($hostguest ... $end, to hostguest.txt).
+        retval += 'rm -f crest.xyz solvent.xyz hostguest.txt\n'
+        retval += "awk 'NR==1 {next} blk != \"\" {if (/^[$]end/) {blk=\"\"} else if (blk==\"solvent\") {sx[++ns]=$0} else {print > (blk \".txt\")}; next}\n"
+        retval += '  !xyz && /^[$][a-z]+[[:space:]]*$/ {blk=substr($1,2); next} {xyz=1; print > "crest.xyz"}\n'
         retval += self.t('  END {if (ns) {print ns > "solvent.xyz"; print "solvent" > "solvent.xyz"; for (i=1;i<=ns;i++) print sx[i] > "solvent.xyz"}}\' @inFile@\n')
         retval += self.t('OMP_NUM_THREADS=@totalprocs@,1; export OMP_NUM_THREADS\n')
         retval += self.t('MKL_NUM_THREADS=@totalprocs@; export MKL_NUM_THREADS\n')
         retval += 'OMP_STACKSIZE=${OMP_STACKSIZE:-1G}; export OMP_STACKSIZE\n'
         retval += 'ulimit -s unlimited 2>/dev/null || :\n'
-        retval += 'rm -rf crest_conformers.xyz crest_best.xyz protonated.xyz tautomers.xyz cluster.xyz ecce_cluster.xyz final_ensemble.xyz ensemble grow\n'
+        retval += 'rm -rf crest_conformers.xyz crest_best.xyz protonated.xyz tautomers.xyz cluster.xyz ecce_cluster.xyz final_ensemble.xyz ensemble grow hg_host hg_guest hostguest.res\n'
 
         if cmd:
             retval += self.t('@cmd@\n', cmd=cmd)
         else:
             retval += self.t('"$crest" crest.xyz $crestopts --xnam "$xtb" -T @totalprocs@ > @outFile@ 2>&1\n')
         retval += 'crestStatus=$?\n'
+        # Host and guest: each part of the best conformer relaxed on its own
+        # with xtb, at the search's method and solvent, so the parser can
+        # give every conformer an interaction energy against the free parts;
+        # each frame below carries the parts and their energies.
+        retval += 'if [ -s hostguest.txt ] && [ -s crest_best.xyz ]; then\n'
+        retval += "  hgv() { awk -v k=\"$1\" '$1==k {sub(/^[^ ]+ */, \"\"); print}' hostguest.txt; }\n"
+        retval += '  rm -f hostguest.res\n'
+        retval += '  for part in host guest; do\n'
+        retval += '    rm -rf hg_$part; mkdir hg_$part\n'
+        retval += '    awk -v r="`hgv $part`" -v name=$part \'BEGIN {n=split(r, a, ","); for (i=1;i<=n;i++) {m=split(a[i], b, "-"); hi=(m>1)?b[2]:b[1]; for (j=b[1];j<=hi;j++) {keep[j]=1; c++}}}\n'
+        retval += '      NR==1 {print c; next} NR==2 {print name; next} (NR-2) in keep {print}\' crest_best.xyz > hg_$part/start.xyz\n'
+        # Read before the cd: hostguest.txt is in the run directory.
+        retval += '    if [ $part = host ]; then q=`hgv hostcharge`; u=`hgv hostuhf`; else q=`hgv guestcharge`; u=0; fi\n'
+        retval += '    hgopt=`hgv opt`; hgsp=`hgv sp`; hgsolv=`hgv solvent`\n'
+        retval += '    (cd hg_$part && "$xtb" start.xyz $hgopt --opt --chrg $q --uhf $u $hgsolv > opt.out 2>&1)\n'
+        retval += '    efile=hg_$part/opt.out\n'
+        retval += '    if [ -n "$hgsp" ] && [ -s hg_$part/xtbopt.xyz ]; then\n'
+        retval += '      (cd hg_$part && "$xtb" xtbopt.xyz $hgsp --sp --chrg $q --uhf $u $hgsolv > sp.out 2>&1); efile=hg_$part/sp.out\n'
+        retval += '    fi\n'
+        retval += "    e=`awk '/TOTAL ENERGY/ {e=$4} END {print e}' $efile 2>/dev/null`\n"
+        retval += '    echo "$part `hgv $part` ${e:-none}" >> hostguest.res\n'
+        retval += '  done\n'
+        retval += 'fi\n'
         retval += self.t('\n@CC@ - Append the ensemble for the parser.\n')
         # Which file holds the result depends on the run type.  The QCG names are
         # CREST's own (checked on a real run).
@@ -1884,13 +2132,16 @@ prepStatus=$?
         retval += '  *) crestEns=crest_conformers.xyz ;;\n'
         retval += 'esac\n'
         retval += 'if [ -n "$crestEns" ] && [ -s "$crestEns" ]; then\n'
-        retval += "  awk 'NF==0 {next}\n"
+        retval += '  hgres=; if [ -s hostguest.res ]; then hgres=`tr "\\n" " " < hostguest.res`; fi\n'
+        retval += "  awk -v hg=\"$hgres\" 'BEGIN {if (hg != \"\") {print \"ECCE-CREST-HOSTGUEST\"; n=split(hg, w, \" \"); for (i=1; i+2<=n; i+=3) print w[i], w[i+1], w[i+2]; print \"ECCE-CREST-ENDHOSTGUEST\"}}\n"
+        retval += '    NF==0 {next}\n'
         retval += '    left==0 {n=$1; left=n+1; f++; nat[f]=n; e[f]=$0; next}\n'
         retval += '    left==n+1 {en[f]=$1; left--; next}\n'
         retval += '    {a[f]=a[f] $0 "\\n"; left--}\n'
         retval += '    END {m=en[1]; for (i=2;i<=f;i++) if (en[i]<m) m=en[i];\n'
         retval += '      for (i=1;i<=f;i++) {print "ECCE-CREST-FRAME " i " " nat[i];\n'
         retval += '        printf "energy: %s relative: %.4f\\n", en[i], (en[i]-m)*627.5094740631;\n'
+        retval += '        if (hg != "") print "hostguest: " hg;\n'
         retval += self.t('        printf "%s", a[i]; print "ECCE-CREST-ENDFRAME"}}\' "$crestEns" >> @outFile@\n')
         retval += 'fi\n'
         # The input molecule, for the parser's comparison of its bonding with the result's (#831).
@@ -1939,9 +2190,12 @@ prepStatus=$?
         retval += self.t('awk \'/^#\\| END-FRAG/ {f=0} f {sub(/^#\\| ?/, ""); print} /^#\\| BEGIN-FRAG/ {f=1}\' @inFile@ > vina.frag\n')
         retval += 'fi\n'
         retval += self.t('awk \'/^#\\| (LIGAND_ATOMS|RECEPTOR_ATOMS|FLEXIBLE_AMIDES)=/ {sub(/^#\\| /, ""); print}\' @inFile@ > vina.ecceprep\n')
-        retval += "LIGAND_ATOMS=`sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep`\n"
-        retval += "RECEPTOR_ATOMS=`sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep`\n"
-        retval += "FLEXIBLE_AMIDES=`sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep`\n"
+        #  A hand-edited deck may repeat a key. The last one wins, as it does
+        #  in the editor's own reader and for Vina's box keys; without the
+        #  tail the variable would hold every line at once (#1446).
+        retval += "LIGAND_ATOMS=`sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep | tail -n 1`\n"
+        retval += "RECEPTOR_ATOMS=`sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep | tail -n 1`\n"
+        retval += "FLEXIBLE_AMIDES=`sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep | tail -n 1`\n"
         retval += 'flexopt=\n'
         retval += 'if [ "$FLEXIBLE_AMIDES" = 1 ]; then flexopt=--flexible-amides; fi\n'
 
@@ -2153,6 +2407,12 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         # Archive members have fixed names: never extract paths supplied by a tar.
         retval += 'qeInput='+self.shWord(self.v['inFile'])+'\n'
         retval += QE_RESTART
+        try:
+            bands = re.search('^! ecce-bands', read(self.v['inFile']), re.M)
+        except OSError:
+            bands = None
+        if bands:
+            return retval+QE_BANDS_SPLIT+self.qeBands(cmd)
         if cmd != '':
             retval += cmd+'\n'
         elif number(pstr(self.v['totalprocs'])) <= 1:
@@ -2161,6 +2421,27 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             retval += self.t('\n@CC@ - pw.x is a plain MPI program; mpirun wraps it.\n'
                              'mpirun -np @totalprocs@ "$pw" -in @inFile@ > @outFile@ 2>&1 < /dev/null\n')
         return retval+QE_SAVE
+
+    def qeBands(self, cmd):
+        # Two runs of pw.x with one outdir; the density is kept before the
+        # second run overwrites the k-points in the save folder.
+        def run(deck, out):
+            if cmd != '':
+                # $inFile and $outFile are still variables here (provideVariables
+                # comes later); a file name typed out counts as well.
+                def swap(text, key, name):
+                    return re.subn(r'\$%s\b|%s' % (key, re.escape(self.v[key])), lambda m: name, text, flags=re.I | re.ASCII)
+                text, decks = swap(cmd, 'inFile', deck)
+                text, outs = swap(text, 'outFile', self.v['outFile'] if out == '>' else 'qe.bands.out')
+                if not decks or not outs:
+                    self.fail('A band structure needs $inFile and $outFile in the QuantumESPRESSOCommand of this machine', 2800)
+                if out == '>>':
+                    text = '(\n'+text+'\n)\nqeStatus=$?\ncat qe.bands.out >> '+self.v['outFile']+'\n(exit "$qeStatus")'
+                return text+'\n'
+            if number(pstr(self.v['totalprocs'])) <= 1:
+                return self.t('"$pw" -in @deck@ @out@ @outFile@ 2>&1\n', deck=deck, out=out)
+            return self.t('mpirun -np @totalprocs@ "$pw" -in @deck@ @out@ @outFile@ 2>&1 < /dev/null\n', deck=deck, out=out)
+        return run('qe.scf.in', '>')+QE_SAVE+run('qe.bands.in', '>>').join(self.t(part) for part in QE_BANDS.split('@run@'))
 
     ###########################################################################
     # CP2K.  The sub name is lc(applicationType) of cp2k_es; the CONFIG key is
@@ -2233,62 +2514,12 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
         return retval
 
     def ionAwk(self):
-        from gmx_ions import FAMILIES
-        setup = ''
-        for family in FAMILIES:
-            setup += '  if (!done && ff ~ /'+family['re']+'/) { done = 1\n'
-            for element, name in sorted(family['ions'].items()):
-                setup += '    ion["'+element+'"] = "'+name+'"\n'
-            setup += '  }\n'
-        return r"""function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
-BEGIN {
-  sub(/\.ff$/, "", ff)
-@@SETUP@@}
-{ line[NR] = $0 }
-/^(ATOM  |HETATM)/ { count[substr($0, 18, 10)]++ }
-END {
-  for (i = 1; i <= NR; i++) {
-    l = line[i]
-    if (l ~ /^(ATOM  |HETATM)/ && count[substr(l, 18, 10)] == 1) {
-      res = trim(substr(l, 18, 3))
-      el = toupper(trim(length(l) > 76 ? substr(l, 77, 2) : ""))
-      if (el in ion && (res == "" || res == "UNK" || res == ion[el])) {
-        nm = ion[el]
-        an = (length(el) > 1) ? sprintf("%-4s", nm) : sprintf(" %-3s", nm)
-        l = substr(l, 1, 12) an substr(l, 17, 1) sprintf("%-3s", nm) substr(l, 21)
-        if (res != nm) print "ECCE-PREPARE ion " el ": residue " (res == "" ? "(none)" : res) " -> " nm > "/dev/stderr"
-      }
-    }
-    print l
-  }
-}
-""".replace('@@SETUP@@', setup)
+        from gmx_ions import awk_program
+        return awk_program()
 
     def warnAwk(self):
-        from grompp_warn import TABLE, CHARGE_LIMIT
-        setup = ''
-        for entry in TABLE:
-            test = 't ~ /'+entry['re']+'/'
-            if entry.get('charge'):
-                test += ' && (marked == 1 || (q != "" && q < '+pstr(CHARGE_LIMIT)+'))'
-            setup += '    if ('+test+') h = 1\n'
-        return r"""function push() { if (inw) { n++; txt[n] = cur }; inw = 0; cur = "" }
-/^WARNING [0-9]+( \[.*\])?:[ \t]*$/ { push(); inw = 1; next }
-inw && /^[ \t]+[^ \t]/ { l = $0; sub(/^[ \t]+/, "", l); cur = (cur == "" ? l : cur " " l); next }
-{ push() }
-/System has non-zero total charge:/ { q = $NF + 0; if (q < 0) q = -q }
-END {
-  push()
-  for (i = 1; i <= n; i++) {
-    t = txt[i]; h = 0
-@@CONDS@@    if (h) nh++; else ns++
-    line[i] = (h ? "harmless: " : "stopping: ") t
-  }
-  print "harmless " nh + 0
-  print "stopping " ns + 0
-  for (i = 1; i <= n; i++) print line[i]
-}
-""".replace('@@CONDS@@', setup)
+        from grompp_warn import awk_program
+        return awk_program()
 
     def addModulePrologue(self, text):
         cmd = re.compile(r'(?:^|[;&|(`{]|\b(?:then|do|else|elif|if|while|until)\b)\s*(?:module|ml)(?:\s|;|$)',re.ASCII)
@@ -2396,6 +2627,8 @@ END {
             '\n@CC@ Exit status and ECCE states...\n'
         )+self.defineStatusSymbols())
         modules = self.config[self.v['lccode']+'modules']
+        if self.gpuBuild('modules'):
+            modules = self.gpuBuild('modules')
         if re.search(r'\S',modules,re.ASCII) and modules != '-':
             modules = re.sub(r'\s*\n\s*',' ',modules.strip(WS),flags=re.ASCII)
             self.emit(self.t('\n@CC@ Load the modules registered for this code\nmodule load @modules@\n',modules=modules))
@@ -2447,10 +2680,15 @@ END {
         else:
             fct = self.v['lccode'].replace('-','')
             if fct not in ('gaussian98','gaussian16','gaussian09','gaussian03','nwchem','nwchemmd','orca','ecceqm','gromacs','mopac','xtb','crest','vina','mlp','quantumespresso','cp2k','gamessuk','gamessus'):
-                # Unregistered code names retain the original dispatch diagnostic.
-                self.fail('Missing function '+fct+' because Undefined subroutine &main::'+fct+' called at (eval 5) line 1.\n')
+                step = self.codeStep()
+                if step is None:
+                    # Unregistered code names retain the original dispatch diagnostic.
+                    self.fail('Missing function '+fct+' because Undefined subroutine &main::'+fct+' called at (eval 5) line 1.\n')
+                method = lambda: step.job(self)
+            else:
+                method = getattr(self,fct)
             self.code_function = fct
-            out = getattr(self,fct)()
+            out = method()
             self.code_function = ''
         self.emit(self.provideVariables(out)+self.mark('ecce'))
         self.emit(self.t(
@@ -2485,7 +2723,10 @@ END {
 Fix these entries (line numbers count within the entry) in the config file that defines them, one of those listed below; see GETTING_STARTED.md, "Job scripts are POSIX sh".  ecce-csh2sh --check (--user or --siteconfig) lists them with the file and line, and ecce-csh2sh --convert rewrites what can be rewritten:
 """+''.join(self.errors)+'Config files read: '+', '.join(self.files)+'\n')
         write(self.v['submitFile'],self.addModulePrologue(read(self.v['submitFile'])))
-        subprocess.run(('chmod 744 '+self.v['submitFile']).encode('latin-1'), shell=True, stdout=subprocess.PIPE)
+        if os.name == 'nt':
+            os.chmod(self.v['submitFile'].encode('latin-1'), 0o744)
+        else:
+            subprocess.run(('chmod 744 '+self.v['submitFile']).encode('latin-1'), shell=True, stdout=subprocess.PIPE)
 
     def emit(self, text):
         self.output.write(text.encode('latin-1'))

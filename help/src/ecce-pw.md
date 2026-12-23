@@ -1,0 +1,100 @@
+# ECCE-PW
+
+**Not offered yet.** ECCE-PW comes with ECCE only when it is built with it, and is
+not in the menus. This page describes how it will be used.
+
+ECCE-PW is the plane-wave program that comes with ECCE. It calculates the energy
+of a crystal with density functional theory, on the computer you are sitting at,
+with nothing to install and nothing to register. It is meant for teaching: small
+cells of a few to a few tens of atoms, to see what a band structure is, how a
+crystal finds its lattice constant, and why a metal needs smearing. For larger
+cells, other elements, spin or anything that must run for hours, use Quantum
+ESPRESSO or CP2K.
+
+## What it does and does not do
+
+| It does | It does not |
+|---|---|
+| PBE and LDA (LDA for silicon only) | hybrid functionals, dispersion corrections |
+| 28 elements: H, Li, C, N, O, F, Na, Mg, Al, Si, P, S, Cl, Ar, K, Ca, Ti, Fe, Ni, Cu, Zn, Ga, Ge, As, Ag, Cs, Au, Po | any other element |
+| neutral cells | charged cells |
+| non-magnetic calculations, also for Fe and Ni (the input says so) | spin: there is no spin polarisation |
+| energy, forces, stress and pressure | vibrations, molecular dynamics |
+| bands along a path, relaxation of the atoms, or of atoms and cell at a given pressure | symmetry-reduced k-points: all are calculated |
+
+The pseudopotentials are those of PseudoDojo, so ECCE chooses them for you.
+
+## A first calculation: silicon
+
+1. In the Organizer, create a project and choose **File > New > ECCE-PW
+   Calculation...**. Enter `si-energy`.
+2. Select it and click **Builder**. Build the silicon crystal as in
+   [Your first Quantum ESPRESSO calculation](qe-first-calculation.md): one `Si` atom,
+   **Tools > Periodic Builder**, **Create Lattice**, `5.43` for a, b and c,
+   space group `Fd-3m`, **Generate**. Save and quit the Builder. The cell has
+   8 atoms.
+3. Click **Editor**. In **Theory Details** the **Functional** is PBE, the
+   **Wavefunction cutoff** is Normal (the value recommended for silicon) and the
+   **k-points** are a grid. Leave them.
+4. Click **Launch**. When the job has finished, the total energy, the forces
+   and the pressure are in the Progress box and under **Properties**.
+
+### Bands
+
+1. Make a new calculation, `si-bands`, with the same cell.
+2. In **Runtype Details**, under **Band Structure**, tick **Bands along a path**.
+   Leave **Path** empty: ECCE knows the path of a cubic lattice (Γ, X, L, ...)
+   and takes the one that suits the cell. For another lattice, type one in the
+   form `G 0 0 0; X 0.5 0 0`.
+3. Launch, then open **Band Structure** from the **Properties** list; see
+   [Band structure](band-structure.md).
+
+### Density of states
+
+Under **Density of States** in Runtype Details, tick **Density of states**. The
+k-point grid is empty by default, which means twice the grid of the SCF; a
+Gaussian width of 0 eV uses linear tetrahedra, a value above 0 broadens each
+level. The **Band Structure** panel then draws it beside the bands, or alone
+when the calculation has no path.
+
+### Relaxation
+
+1. Make a calculation with the run type **Geometry**. In **Runtype Details**,
+   leave **Optimize the cell too** unticked to move the atoms only, or tick it
+   to let the cell change as well; **Pressure** is then the pressure the cell
+   is relaxed to.
+2. Displace one atom a little in the Builder first, or the atoms are already
+   in their places and the first step ends the run.
+3. Launch. The steps of the relaxation are the trace in the Viewer.
+
+## How long it takes
+
+Measured with two threads on a desktop computer, at the default settings:
+
+| Calculation | Time |
+|---|---|
+| Silicon, energy | 2 s |
+| Silicon, bands | 6 s |
+| Silicon, relaxation | 4 s |
+| Aluminium, relaxation of the cell | 4 s |
+| Iron, bands | 15 s |
+
+A cell with much empty space takes longer: the bands of graphene need more than
+40 seconds. The program is meant for cells of a few atoms.
+
+## The band gap is too small
+
+The band gap of this kind of density functional theory is too small. For silicon
+the calculation gives about 0.6 eV; the measured gap is 1.1 eV. This is how the
+method behaves, not a fault of the calculation, and a larger cutoff or more
+k-points do not repair it. Use the gap to compare crystals calculated the same
+way, and the shape of the bands for what they show, but not as a number to
+quote against experiment.
+
+## Checking the input
+
+The Input Checker reads the input before it is run and tells you, in plain
+words, about a keyword the program does not know, a pressure without cell
+relaxation, missing or wrong k-points, an element it has no pseudopotential for,
+an odd number of electrons without smearing and a cutoff of zero. It only
+warns; you can still launch.

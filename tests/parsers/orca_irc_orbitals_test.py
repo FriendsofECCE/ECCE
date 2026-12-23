@@ -19,7 +19,7 @@ sys.path.insert(0, HERE)
 import eccejobmonitor_sim as sim            # noqa: E402
 
 FIXTURE = os.path.join(HERE, "fixtures", "orca", "hcn_irc_mos.out")
-PARSERS = os.path.join(REPO, "scripts", "parsers")
+PARSERS = os.environ.get('ECCE_TEST_PARSERS_DIR') or os.path.join(REPO, "scripts", "parsers")
 NMO, NBF = 20, 20
 
 

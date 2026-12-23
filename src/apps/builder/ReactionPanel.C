@@ -12,7 +12,9 @@
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/ICalculation.H"
+#include "dsm/QstStructures.H"
 #include "dsm/ResourceDescriptor.H"
+#include "tdat/DensityFitting.H"
 #include "tdat/GUIValues.H"
 #include "tdat/PropString.H"
 #include "tdat/PropValue.H"
@@ -35,9 +37,7 @@ bool isTsRuntype(IPropCalculation *calc)
 {
   ICalculation *c = dynamic_cast<ICalculation*>(calc);
   if (!c) return false;
-  const std::string rt = c->runtype().name();
-  return rt.compare(0, 22, "Transition State (QST)") == 0 ||
-         rt.compare(0, 24, "Transition State (NEB-TS") == 0;
+  return tsEndsOf(c->runtype().name()) != TS_ENDS_NONE;
 }
 
 bool hasValue(IPropCalculation *c, const char *key, double *v)
@@ -89,6 +89,9 @@ RxnState gather(IPropCalculation *calc, const std::string& name)
     s.method = th->toConciseString();
     delete th;
   }
+  GUIValues *gui = c->guiparams();
+  s.method += densityFittingNote(gui);
+  delete gui;
   TGBSConfig *gbs = c->gbsConfig();
   if (gbs) {
     s.basis = gbs->name();

@@ -5,6 +5,8 @@
 -->
 
 <appdescriptor>
+<ConstraintKinds>fixed, bond, angle, torsion</ConstraintKinds>
+<ConstraintRuntypes>Geometry, GeoVib</ConstraintRuntypes>
 
 <GaussianBasisSetRules>
   <MaxLValue>  4</MaxLValue>

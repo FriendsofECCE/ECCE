@@ -36,5 +36,8 @@ be added wherever the MD types are listed (`TaskJob` serializer,
   Outputs (confout.gro); in replaces the coordinates of the latest input
   `.gro`, refused unless the atoms are the same in the same order (a `.gro`
   atom name with no known element, "X", is trusted by position).
+- `getDataFiles(RESTART_OUTPUT)` lists the attached `.gro` and the run's own
+  together. Ask `GromacsCalc::startFile` which one a launch takes; the Inputs
+  page took the first and named the result as the start (#336).
 - Continue from Last Geometry must take the final frame before
   `resetForRerun`, which removes the copy's outputs.

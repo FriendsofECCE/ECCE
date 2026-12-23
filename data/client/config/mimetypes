@@ -62,6 +62,10 @@ chemical/x-ecceqm-input                  .qmin
 chemical/x-ecceqm-orbitals               .qmorb
 chemical/x-ecceqm-guess                  .qmorbin
 chemical/x-ecceqm-output                 .qmout
+chemical/x-eccemd-input                  .mdin
+chemical/x-eccemd-output                 .mdout
+chemical/x-eccepw-input                  .epwin
+chemical/x-eccepw-output                 .epwout
 chemical/x-mopac-input                   .mop
 chemical/x-mopac-output                  .mopout
 chemical/x-mopac-guess  .denin

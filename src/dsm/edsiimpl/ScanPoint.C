@@ -115,6 +115,20 @@ double ScanPoint::conformerEnergy(PropertyTask *calc, int rank)
 }
 
 
+bool ScanPoint::ensembleValue(PropertyTask *calc, const char *key, int rank,
+                              double& value)
+{
+  Keys k = ensembleKeys(calc);
+  IPropCalculation *c = calc;
+  PropVector *v = c ? dynamic_cast<PropVector*>(c->getProperty(key)) : 0;
+  if (!k.geom || !v || rank < 1 || rank > (int)k.energy->values().size() ||
+      v->values().size() != k.energy->values().size())
+    return false;
+  value = v->values()[energyOrder(k.energy->values())[rank - 1]];
+  return true;
+}
+
+
 bool ScanPoint::valid(const string& spec)
 {
   if (spec.empty() || spec == "last" || spec == "max") return true;
@@ -189,7 +203,7 @@ bool ScanPoint::apply(Fragment *frag, const vector<double>& xyz, string& why)
   const int n = frag->numAtoms();
   vector<int> target;
   for (int i = 0; i < n; i++)
-    if (frag->atomRef(i)->atomicSymbol() != "X") target.push_back(i);
+    if (!frag->atomRef(i)->isDummy()) target.push_back(i);
   if (3 * (size_t)n == xyz.size()) {
     target.clear();
     for (int i = 0; i < n; i++) target.push_back(i);
@@ -212,7 +226,7 @@ bool ScanPoint::adoptTraceAtoms(Fragment *frag, const PropTSVecTable *trace,
   const vector<string> *labels = trace ? trace->rowLabels() : 0;
   size_t real = 0;
   for (int i = 0; i < frag->numAtoms(); i++)
-    if (frag->atomRef(i)->atomicSymbol() != "X") real++;
+    if (!frag->atomRef(i)->isDummy()) real++;
   if (!labels || 3 * labels->size() != xyz.size() ||
       3 * frag->numAtoms() == xyz.size() || 3 * real == xyz.size())
     return false;

@@ -1,7 +1,5 @@
 ##QMControl##
 ##QMBasis##
-geometry
-##chemsys##
-end
+##QMGeometry##
 ##QMConstraints##
 ##QMExtra##

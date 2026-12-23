@@ -27,3 +27,9 @@ ES.ChemSys.Multiplicity:	1
 
 
 === .gbs
+NameBasis
+  basis "ao basis" cartesian
+    H library "sto-3g"
+    O library "sto-3g"
+  END
+EndNameBasis

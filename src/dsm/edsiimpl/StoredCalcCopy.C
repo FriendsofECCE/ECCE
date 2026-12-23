@@ -33,7 +33,7 @@ const char *const kSkip[] = {"owner", "creationdate", "createdWith",
   "currentVersion", "startdate", "completiondate", "job_path", "job_jobid",
   "job_clienthost", "job_clientid", "launch_user", "launch_machine",
   "launch_remoteShell", "launch_rundir", "launch_account", "launch_profile",
-  "launch_allocleft",
+  "launch_allocleft", "launch_gpus", "launch_gputype",
   "version"};
 
 bool skipped(const string& name)
@@ -206,12 +206,24 @@ string stampOf(const string& file)
   return out.str();
 }
 
-bool isCurrent(const string& dir, const string& outputFile)
+string storedStamp(const string& dir)
 {
   std::ifstream in((dir + "/stamp").c_str());
   string have;
-  if (!std::getline(in, have)) return false;
-  return have == stampOf(outputFile);
+  std::getline(in, have);
+  return have;
+}
+
+bool isCurrent(const string& dir, const string& outputFile)
+{
+  const string have = storedStamp(dir);
+  return !have.empty() && have == stampOf(outputFile);
+}
+
+string annotation(const string& calcDir)
+{
+  Records recs = readSidecar(calcDir);
+  return prop(recs["."], "annotation");
 }
 
 string calcName(const string& dir)

@@ -4,8 +4,9 @@
 
 One process, the Launch panel of an ECCE-QM calculation set to a registered
 machine whose ssh (tests/apps/fakessh/ssh) takes DELAY s per command.  The
-hook `setup launch go` runs the launch inside its own answer, so every hook
-answer logged before it came while the launch was waiting.  `tabclick N`
+hook `setup launch go` presses Launch; a hook answer came during the launch
+if it was logged before that answer, or before a later `setup launch go`
+that finds Launch still disabled.  `tabclick N`
 presses the tab with mouse events, which a user's click shares and `tab N`
 does not.  Checks: a click on the Organizer tab and one back switch tabs
 during the launch; a second Launch and a close of the tab are refused
@@ -124,12 +125,20 @@ def run(display):
                      "all hook answers arrived",
                      "ssh commands:\n" + sshlog[-1500:] + "\n" + log[-3000:]):
             return
-        check(click0[0] < go[0] and "selected=0" in a0[0],
+        #  The launch runs either inside the first go's answer, or after
+        #  it returns while the button stays off: then the second go,
+        #  sent after both clicks, finds Launch disabled.
+        busyAfter = [i for i in go[1:]
+                     if "launch=disabled" in lines[i]]
+
+        def during(i):
+            return i < go[0] or any(i < j for j in busyAfter)
+        check(during(click0[0]) and "selected=0" in a0[0],
               "a click on the Organizer tab during the launch switches to it",
-              str((a0, click0, go)))
-        check(click1[0] < go[0] and "selected=1" in a1[0],
+              str((a0, click0, go, busyAfter)))
+        check(during(click1[0]) and "selected=1" in a1[0],
               "a click on the editor tab during the launch switches back",
-              str((a1, click1, go)))
+              str((a1, click1, go, busyAfter)))
         tabs = pb.answers(log, "tabs")
         check(len(tabs) >= 3 and "Editor" in tabs[2],
               "the editor tab is still open: its close was refused while the "

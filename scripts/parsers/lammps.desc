@@ -1,0 +1,169 @@
+# Parse descriptor for the LAMMPS log file (lammps.lmpout).
+
+# "LAMMPS (4 Feb 2025)", the first line.
+[VERSION]
+Script=lammps.version
+Begin=^LAMMPS \(
+Frequency=first
+Skip=0
+Lines=1
+[END]
+
+# The unit style, which the rows below do not repeat: the script keeps it in
+# the job store's folder and stores nothing.
+[LAMMPSUNITS]
+Script=lammps.units
+Begin=^units\s+\w+\s*$
+Frequency=first
+Skip=0
+Lines=1
+[END]
+
+# The time step, kept for the species file in the same way.
+[LAMMPSTIMESTEP]
+Script=lammps.timestep
+Begin=^timestep\s+[\d.eE+-]+\s*$
+Frequency=first
+Skip=0
+Lines=1
+[END]
+
+# Where production starts, in a run of several stages: named with every stage, so
+# that a run stopped in the heating is not averaged either.
+[MDPRODSTART]
+Script=lammps.prodstart
+Begin=^# ecce-stage \w+ (?:before|from) step \d+
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+# One row of the thermo table ai.lammps asks for: step, time, temperature,
+# potential, kinetic and total energy, pressure, volume, density and the six
+# numbers of the box.  A melt in reduced units goes to the LJ... keys.  A run prints fifteen numbers on a line nowhere else.
+[TE][TEVEC][MDPEVEC][MDKEVEC][TEMPVEC][PRESSURE][PRESSVEC][MDVOLVEC][MDDENSVEC][TIMEVEC][LJTEVEC][LJPEVEC][LJTEMPVEC][LJPRESSVEC][LJDENSVEC]
+Script=lammps.thermo
+Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+# "Force max component initial, final = 0.0893 1.1e-06" after a minimisation.
+[FMAX]
+Script=lammps.fmax
+Begin=Force max component initial, final =
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+# "Total wall time" is missing after quit; the loop times of the stages are added.
+[ETIME]
+Script=lammps.time
+Begin=^Loop time of\s
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+# The trajectory, at most 101 frames of lammps.lammpstrj (lammps_job.py).
+[GEOMTRACE][LATTICEVEC][FRAMETIME][BEADTRACE]
+Script=lammps.geomtrace
+File=ecce-parse-traj.txt
+Begin=ecce-parse-traj.txt
+[END]
+
+# The molecules of a reactive run against time.
+[SPECIESTAB]
+Script=lammps.species
+File=lammps.species
+Begin=lammps.species
+[END]
+
+# The Progress box.  The stage is the echoed command's: "md" counts the steps
+# of a run (with several stages, from the first to the end of this one), "cg" (titled Minimisation) those of a minimisation.
+[PROGRESS]
+Begin=^run\s+(\d+)
+Remember=nsteps
+[END]
+
+[PROGRESS]
+Begin=^run\s+\d+
+Remember=stage
+Value=md
+[END]
+
+# The box labels a temperature in K, so a run in reduced units plots none.
+[PROGRESS]
+Begin=^units\s+(?:real|metal)\s*$
+Remember=heat
+Value=gmx-temp
+[END]
+
+[PROGRESS]
+Begin=^minimize\s+\S+\s+\S+\s+(\d+)
+Remember=nsteps
+[END]
+
+[PROGRESS]
+Begin=^minimize\s
+Remember=stage
+Value=cg
+[END]
+
+[PROGRESS]
+Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
+Progress={stage} point=$1/{nsteps}
+[END]
+
+# The table of the minimisation before the dynamics: step, energy, pressure and
+# the norm and largest component of the force.
+[PROGRESS]
+Begin=^\s*(\d+)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){4}\s*$
+Progress={stage} point=$1/{nsteps}
+[END]
+
+# The average temperature is that of production.
+[PROGRESS]
+Begin=^# ecce-stage production from step (\d+)
+Remember=average_from
+[END]
+
+# The energy and pressure are left out: the box labels them in kJ/mol and bar,
+# and a pattern cannot convert LAMMPS' units.  A temperature of 0 is that of a
+# minimisation, which has none.
+[PROGRESS]
+Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(?!0\s)(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
+Progress={heat} step=$1 temp=$2
+History=temp
+Average=temp
+[END]
+
+[PROGRESS]
+Begin=^\s*Stopping criterion = (?!max )
+Progress={stage} converged=yes
+[END]
+
+[PROGRESS]
+Begin=^\s*Stopping criterion = max
+Progress={stage} converged=no
+[END]
+
+[PROGRESS]
+Begin=^Loop time of\s
+Progress={stage} done=yes
+[END]
+
+# Speeds and displacements, written by ECCE's mdanalysis (lammps_job.py).
+[MDSPEED][MDMSD]
+Script=gromacs.md
+File=ecce-parse-md.txt
+Begin=ecce-parse-md.txt
+[END]
+
+[STRESSSTRAIN][MDYOUNG][MDSTIFF]
+Script=lammps.stretch
+File=lammps.stretch
+Begin=lammps.stretch
+[END]

@@ -4,6 +4,7 @@
 #include <string>
 
 class IPropCalculation;
+class PropertyPanel;
 class wxSizer;
 class wxStaticText;
 class wxWindow;
@@ -21,14 +22,34 @@ std::string orbitalPointNote(IPropCalculation *calc);
 wxStaticText *addOrbitalPointNote(wxWindow *parent, wxSizer *sizer,
                                   IPropCalculation *calc);
 
+/** What the diamond on a path's curve means, in the hover readout. */
+static const char *const POINT_MARK_TEXT =
+    "Charges, dipole: this point";
+
+/**
+ * The row of the scan/IRC table whose structure the calculation's single-point
+ * results (charges, moments, total energy) belong to; -1 if not a path or not
+ * known (an IRC whose two ends have the same energy).
+ */
+int propertiesPoint(IPropCalculation *calc);
+
+/**
+ * Sets the line at the top of a panel that names the scan/IRC point its
+ * numbers belong to.  Adds it to the panels showing one structure's data;
+ * for any other panel only an existing orbital note is refreshed.
+ */
+void updatePointNote(PropertyPanel *panel);
+
+/** The same for every built panel of the calculation in <owner>. */
+void updatePointNotes(IPropCalculation *calc, const wxWindow *owner);
+
 /**
  * Makes the scan/IRC point <tableIndex> (shown as row <row>, 0-based, of the
- * panel's table) the one whose orbitals the calculation returns, then has
- * the open orbital panels of the calculation re-read them and their notes
- * updated.  Does nothing unless the calculation stores per-point orbitals
- * and the point differs from the current one.
+ * panel's table) the selected one and updates the notes.  Where the
+ * calculation stores per-point orbitals it returns that point's from now on,
+ * and the open orbital panels re-read them.
  */
-void selectOrbitalPoint(IPropCalculation *calc, int tableIndex, int row,
-                        const wxWindow *owner);
+void selectPathPoint(IPropCalculation *calc, int tableIndex, int row,
+                     const wxWindow *owner);
 
 #endif

@@ -4,7 +4,7 @@ ECCE input-deck checker suite (GitHub #148).
 
 Runs the real ``scripts/parsers/verifyinput`` over checked-in decks and
 checks what it says about each one. The checker needs only Python 3;
-the generator-warning checks also need Perl. No ECCE services are needed.
+so do the generator-warning checks. No ECCE services are needed.
 
     ./run_tests.py            run everything
     ./run_tests.py -v         show every finding, not just the failures
@@ -90,7 +90,7 @@ CASES = [
     #  with "exponent expected in NewECP" (#122). The %basis block was
     #  covered by no shape check at all until now.
     ("orca-ecp-no-index.orcain", "ORCA",          5, [("BAD", "basis")]),
-    #  The same deck, fixed (the index column wrORCAGBS.pm now writes).
+    #  The same deck, fixed (the index column wrORCAGBS.py now writes).
     ("orca-ecp-ch3i.orcain",  "ORCA",             5, [("GOOD", "basis")]),
     #  An ECP that declares lmax f but lists no 'f' shell. ORCA does NOT
     #  reject this -- it runs on a different potential from the one
@@ -562,9 +562,13 @@ CODE_RUNNERS = {
         "binaries": ["/opt/gaussian/g16/g16"],
         "suffix":   ".gjf",
         "rejected": re.compile(r"Error termination via Lnk1e", re.I),
+        #  Printed by the first link, which reads the deck. Without it the
+        #  run says nothing about the deck.
+        "started":  re.compile(r"^ *Entering Link 1 ", re.M),
         "timeout":  90,
         "stdin":    True,
-        "env":      {"g16root": "/opt/gaussian"},
+        "env":      lambda g16: {"GAUSS_EXEDIR": os.path.dirname(g16),
+                                 "g16root": os.path.dirname(os.path.dirname(g16))},
     },
 }
 
@@ -598,7 +602,8 @@ def code_rejects(code, path, work):
     shutil.copyfile(path, deck)
 
     env = dict(os.environ)
-    env.update(spec.get("env", {}))
+    if spec.get("env"):
+        env.update(spec["env"](binary))
     env["GAUSS_SCRDIR"] = work
 
     #  errors="replace" is not tidiness. The deck that matters most
@@ -623,6 +628,9 @@ def code_rejects(code, path, work):
         #  Still running when time ran out means it got past parsing,
         #  which is the whole question.
         return False
+
+    if spec.get("started") and not spec["started"].search(said):
+        return None
 
     if spec.get("output"):
         beside = os.path.splitext(deck)[0] + spec["output"]
@@ -665,10 +673,11 @@ ACCEPTS_ANYWAY = {
 
 
 def codes_agreement(verbose):
-    """Returns (ran, failures, checked)."""
+    """Returns (ran, failures, checked, notRun): decks a code has judged, and
+    code -> decks its program could not be run on, for the codes installed."""
     import shutil
     import tempfile
-    failures, checked = 0, 0
+    failures, checked, notRun = 0, 0, {}
 
     for fixture, code, _atoms, expected in CASES:
         if code not in CODE_RUNNERS:
@@ -685,6 +694,8 @@ def codes_agreement(verbose):
             #  worst of the leaks: one directory per fixture per run.
             shutil.rmtree(work, True)
         if refused is None:
+            if code_binary(CODE_RUNNERS[code]):
+                notRun[code] = notRun.get(code, 0) + 1
             continue
         checked += 1
 
@@ -719,7 +730,47 @@ def codes_agreement(verbose):
                   (fixture, "bad" if weSayBad else "ok", code,
                    "refuses" if refused else "accepts"))
 
-    return (checked > 0, failures, checked)
+    return (checked > 0, failures, checked, notRun)
+
+
+def standin_checks():
+    """A g16 that stops before it reads the deck has not judged it; one that
+    is found gets its own folder in GAUSS_EXEDIR."""
+    import shutil
+    import tempfile
+    work = tempfile.mkdtemp(prefix="ecce-standin")
+    spec, runners = CODE_RUNNERS["Gaussian-16"], dict(CODE_RUNNERS)
+    problems = 0
+    try:
+        g16 = os.path.join(work, "g16")
+        deck = os.path.join(FIXTURES, "g16-no-route.g16in")
+        judging = ('echo " Entering Link 1 = $GAUSS_EXEDIR/l1.exe PID= 1."\n'
+                   'echo " Error termination via Lnk1e in l1.exe"\nexit 1\n')
+        CODE_RUNNERS.clear()
+        CODE_RUNNERS["Gaussian-16"] = dict(spec, binaries=[g16])
+        for name, body, want in (
+                ("a g16 that never started counts as not run",
+                 'echo " Entering Gaussian System, Link 0=g16"\n'
+                 'echo "No executable for file l1.exe."\nexit 139\n', None),
+                ("GAUSS_EXEDIR is the folder of the g16 found",
+                 '[ "$GAUSS_EXEDIR" = "%s" ] || exit 139\n%s' % (work, judging), True)):
+            with open(g16, "w") as handle:
+                handle.write("#!/bin/sh\n" + body)
+            os.chmod(g16, 0o755)
+            run_ = os.path.join(work, "run")
+            os.mkdir(run_)
+            got = code_rejects("Gaussian-16", deck, run_)
+            shutil.rmtree(run_)
+            ran, failed, checked, notRun = codes_agreement(False)
+            good = got is want and ran == (want is not None) and \
+                (want is not None or (not failed and not checked and notRun["Gaussian-16"] > 0))
+            print("%s  %s" % ("ok  " if good else "FAIL", name))
+            problems += not good
+    finally:
+        CODE_RUNNERS.clear()
+        CODE_RUNNERS.update(runners)
+        shutil.rmtree(work, True)
+    return problems
 
 
 #  Generators report a combination they know is bad on stderr and still write
@@ -760,7 +811,7 @@ def generator_warnings():
             with open(os.path.join(work, "w.param"), "w") as f:
                 f.write("\n".join(params) + "\n")
             env = dict(os.environ, ECCE_HOME=os.path.join(ROOT, os.pardir))
-            p = subprocess.run(["python3" if script in ("ai.orca", "ai.gauss16") else "perl", os.path.join(parsers, script),
+            p = subprocess.run([sys.executable, os.path.join(parsers, script),
                                 "-p", "-f", "-b", "-n", "w", "-t", "t.tpl"],
                                cwd=work, env=env, capture_output=True,
                                text=True)
@@ -985,11 +1036,16 @@ def main():
     failures += generator_warnings()
     failures += compatibility_checks()
 
-    ran, codeFailures, codesChecked = codes_agreement(args.verbose)
+    failures += standin_checks()
+
+    ran, codeFailures, codesChecked, notRun = codes_agreement(args.verbose)
+    for code in sorted(notRun):
+        print("SKIP  %s could not be run on %d of its decks" % (code, notRun[code]))
     if not ran:
         print("SKIP  decks against the codes themselves "
-              "(none installed here)")
+              "(no installed code judged any deck)")
     elif codeFailures:
+        print("      %d decks were judged by the codes themselves" % codesChecked)
         failures += codeFailures
     else:
         print("ok    %d decks agree with the codes themselves"

@@ -40,7 +40,10 @@ def main():
             'name': 'cluster', 'host': 'cluster.example.edu', 'vendor': '',
             'model': '', 'processor': '', 'processors': 64, 'nodes': 2,
             'allocationAccounts': 0, 'queueManager': 'None',
-            'queues': [], 'settings': [], 'codes': [code],
+            'queues': [],
+            'settings': [{'name': 'pythonPath', 'value': '/usr/bin/python3'},
+                         {'name': 'perlPath', 'value': '/usr/bin/perl'}],
+            'codes': [code],
         }]
         profile['jobCreationCodes'] = ['NWChem']
         for version in (2, 3):
@@ -73,6 +76,8 @@ def main():
                                 str(root / 'legacy-cpp.json')], check=True)
                 assert load_profile(root / 'legacy-cpp.json') == normalized
             print(f'PASS TUI loads and saves version {version}')
+        # pythonPath is a machine setting like perlPath: it must survive a save and an import
+        assert normalize_profile(profile)['computeResources'][0]['settings'] == profile['computeResources'][0]['settings']
         save_profile(store.profile_path('course'), profile)
         db = store.load()
         db['groups']['students'] = {'profiles': ['course']}

@@ -27,10 +27,15 @@ private:
 
 class DetailsPanel : public wxPanel, public View {
 public:
-  // host: the dialog's frame, or a panel the dialog is embedded in (the
-  // Calculation Editor's Set-up tab); onClose then replaces destroying it.
+  // host: the dialog's frame (newFrame()), or a panel the dialog is embedded
+  // in (the Calculation Editor's Set-up tab); onClose then replaces destroying
+  // it, and onLayout tells the host that the content may have a new size.
   DetailsPanel(wxWindow *host, Model& model,
-               std::function<void()> onClose = std::function<void()>());
+               std::function<void()> onClose = std::function<void()>(),
+               std::function<void()> onLayout = std::function<void()>());
+  static wxFrame *newFrame();
+  // Size the frame to the content, at most to the screen; the rest scrolls.
+  void fitFrame();
   void itemUpdated(int index) override;
   void status(const std::string& text, Severity s) override;
   void resetEnabled(bool on) override;
@@ -44,7 +49,9 @@ private:
   };
   Model& model_;
   wxWindow *frame_;
-  std::function<void()> onClose_;
+  std::function<void()> onClose_, onLayout_;
+  wxScrolledWindow *scroll_ = 0;   // only in a frame; a host scrolls itself
+  wxSize natural_;                 // the content's size at the last fit
   std::vector<W> w_;
   wxPanel *footer_ = 0;
   wxTextCtrl *msg_ = 0;
@@ -57,6 +64,8 @@ private:
   void buildFooter();
   void edited(int index);
   void onReset();
+  wxSize wantedClientSize();
+  void growFrame();
 };
 
 wxFont themeFont();

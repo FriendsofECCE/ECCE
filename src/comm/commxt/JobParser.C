@@ -14,10 +14,12 @@
 #include <iomanip>
   using std::ios;
 #include <fstream>
+#include <cstring>
   using std::ofstream;
 
 
 #include "util/ErrMsg.H"
+#include "util/Ecce.H"
 #include "util/Preferences.H"
 #include "util/SFile.H"
 #include "util/EcceURL.H"
@@ -42,6 +44,8 @@
 #include "comm/RCommand.H"
 #include "comm/Launch.H"
 #include "comm/JobParser.H"
+
+static string packedParser(const string& name);
 
 #ifdef JSPERLTIMER
 extern RWTimer perlTimer;
@@ -200,6 +204,18 @@ bool JobParser::importCalculation(const char* parseFile,
         }
       }
     }
+    // An ECCE-QM output does not echo an inline custom basis; the importer
+    // reads it from the input deck beside the output (#1311).
+    if (code == "ECCE-QM") {
+      string base = parseFileName;
+      string::size_type dot = base.rfind('.');
+      if (dot != string::npos) base = base.substr(0, dot);
+      const string deck = base + ".qmin";
+      if (deck != parseFileName)
+        (void)localconn.exec("test -f " + RCommand::quotePath(importDir + deck) +
+                             " && ln -s " + RCommand::quotePath(importDir + deck) +
+                             " " + RCommand::quotePath(deck));
+    }
   }
 
   if (!localconn.writable(dir->path())) {
@@ -213,6 +229,10 @@ bool JobParser::importCalculation(const char* parseFile,
   task->application(jcode);
 
   string parseSetupScript = jcode->getScript("CalcImport");
+  string runScript = parseSetupScript;
+  string packed = packedParser(parseSetupScript);
+  if (!packed.empty())
+    parseSetupScript = packed, runScript = RCommand::quotePath(packed);
 
   string oput;
   if (!localconn.which(parseSetupScript, oput)) {
@@ -221,7 +241,7 @@ bool JobParser::importCalculation(const char* parseFile,
     return ret;
   }
 
-  cmd = parseSetupScript + " " + parseFileName;
+  cmd = runScript + " " + parseFileName;
   // xtb's side files sit next to the original output; on Windows the import
   // is a plain copy with no link to resolve, so pass the source directory.
   if (code == "xTB")
@@ -382,6 +402,17 @@ void JobParser::cacheParseArgs(const string& tmpDir)
 
 
 
+// A code pack's parse scripts (#475) are in no folder on the shell's PATH:
+// the full path when the layered lookup finds one, else "". Compared with the
+// built-in folder, not ecceHome(): the packs that come with ECCE, and
+// /opt/ecce/packs of an /opt/ecce install, lie below ecceHome() too.
+static string packedParser(const string& name)
+{
+  string path = Ecce::codeFile(Ecce::CodeParsers, name);
+  return path == Ecce::codePartDirs(Ecce::CodeParsers).back() + "/" + name ? "" : path;
+}
+
+
 void JobParser::storeProperty(RCommand* localconn, const string& codeName,
                               const string& propKey,
                               propertyMapPairToValue& properties,
@@ -398,6 +429,8 @@ void JobParser::storeProperty(RCommand* localconn, const string& codeName,
 
   const JCode* jcode = CodeFactory::lookup(codeName.c_str());
   string command = jcode->parseScript(realPropKey);
+  string packed = command.empty() ? "" : packedParser(command);
+  if (!packed.empty()) command = RCommand::quotePath(packed);
   if (command != "") {
     // parseArgs has leading space character
     command += p_parseArgs;
@@ -489,4 +522,12 @@ dbTimer.start();
 #ifdef JSDBTIMER
 dbTimer.stop();
 #endif
+}
+
+
+void JobParser::storePending(propertyMapPairToValue& properties,
+                             vector<string>& notStored, string& log)
+{
+  if (p_propcache)
+    p_propcache->storePending(properties, notStored, log);
 }

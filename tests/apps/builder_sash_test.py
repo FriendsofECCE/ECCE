@@ -34,13 +34,14 @@ def check(display, results):
         return
     results.checks += 1
     work = run(display, results, "sash", url,
-               ["columntab 0", "panefold Atom_Table",
+               ["columntab 0", "panefold Atom_Table on",
+                "panefold Symmetry off",
                 "panestate s0 " + TOOLS,
                 "sashdrag Build -50", "panestate s1 " + TOOLS,
                 "sashdrag Build 30", "panestate s2 " + TOOLS,
                 "sashdrag Open_structures 40", "panestate s3 " + TOOLS,
                 "sashdrag Build -20 lost", "panestate s4 " + TOOLS,
-                "panefold Symmetry", "sashdrag Selection 30",
+                "panefold Symmetry on", "sashdrag Selection 30",
                 #  #346: with Build folded above it, Selection's own top
                 #  edge moves, not only the top of the folded Build.
                 "panefold Build", "panestate t0 " + TOOLS,

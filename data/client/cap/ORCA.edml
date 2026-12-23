@@ -47,6 +47,8 @@
   Enables Geometry and Partial Charge sub dialogs if runtype is appropriate
 -->
 <SupportsConstraints>true</SupportsConstraints>
+<ConstraintKinds>fixed, bond, angle, torsion</ConstraintKinds>
+<ConstraintRuntypes>Geometry, GeoVib</ConstraintRuntypes>
 
 
 <GeometryConstraintRules>
@@ -64,7 +66,7 @@
 
 
 <!-- UNREACHABLE: ORCA is spherical only and has no cartesian basis
-     keyword at all (wrORCAGBS.pm ignores $coordinants for the same
+     keyword at all (wrORCAGBS.py ignores $coordinants for the same
      reason).  Left as found rather than guessed at.  If ORCA ever
      gains one, verify it against a real printout the way the spherical
      block below was, rather than copying another code's. -->
@@ -320,5 +322,20 @@
   <LaunchPreprocessor>orca.launchpp</LaunchPreprocessor>
   <RetainAuxiliaryOutput>yes</RetainAuxiliaryOutput>
 </IntegrationFiles>
+
+<!-- The run type of a Workflow step made from a reactant and a product.  Its
+     name says how the structures reach the input generator: tsEndsOf() in
+     dsm/QstStructures.H (#1480). -->
+<TwoEndsRunType>Transition State (NEB-TS) + Frequencies</TwoEndsRunType>
+
+<!-- What Register Machines searches for and shows (CodePrograms.C). -->
+<ProgramNames>orca</ProgramNames>
+<ProgramSignature>ORCA_</ProgramSignature>
+<ProgramExample>/opt/orca/&lt;version&gt;/orca</ProgramExample>
+<ProgramCommand>$orca $inFile &gt; $outFile 2&gt;&amp;1
+# more than one process:
+the same, after "%pal nprocs $totalprocs end" is put at the top of the input unless it has a %pal block</ProgramCommand>
+<ProgramEnvironmentExample>OMP_NUM_THREADS 1</ProgramEnvironmentExample>
+<ProgramCommandExample>$orca $inFile "--bind-to core" &gt; $outFile</ProgramCommandExample>
 
 </appdescriptor>

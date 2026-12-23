@@ -56,10 +56,10 @@ def parser_keys(out):
     """Feed the last scan_table and every scan_geometry block to ecceqm.parse."""
     res = {}
     tables = re.findall(r"^begin scan_table\b.*?^end scan_table\n", out, re.S | re.M)
-    got = subprocess.run(["perl", PARSE], input=tables[-1], capture_output=True, text=True).stdout
+    got = subprocess.run([sys.executable, PARSE], input=tables[-1], capture_output=True, text=True).stdout
     res["table"] = got
     frames = re.findall(r"^begin scan_geometry\b.*?^end scan_geometry\n", out, re.S | re.M)
-    res["geom"] = [subprocess.run(["perl", PARSE], input=f, capture_output=True, text=True).stdout for f in frames]
+    res["geom"] = [subprocess.run([sys.executable, PARSE], input=f, capture_output=True, text=True).stdout for f in frames]
     return res
 
 

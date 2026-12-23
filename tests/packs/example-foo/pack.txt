@@ -1,0 +1,9 @@
+# The example of docs/adding-a-code.md: a pack for a program "foo".
+pack Foo
+version 1.0.0
+min_ecce 9.7.0
+codes Foo
+fragment Foo
+cap Foo.edml
+codereg footheory.dlg
+parsers ai.foo foo.* foo_job.py

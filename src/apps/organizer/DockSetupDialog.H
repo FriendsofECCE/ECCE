@@ -37,10 +37,18 @@ public:
   std::string info() const;
   /// Test hook: answer the protein-and-ligand question without asking ("yes", "no").
   void testSplitAnswer(const std::string& a) { p_splitAnswer = a; }
+  /// Test hook: type a calculation name (the Name box).
+  void testSetName(const std::string& n);
+  //  "yes" (the recommendation) or "no": whether the other copies of the
+  //  ligand residue are taken out of the receptor (#1444).
+  void testCopiesAnswer(const std::string& a) { p_copiesAnswer = a; }
 
 private:
   void OnChange(wxCommandEvent&);
+  void OnName(wxCommandEvent&);
   void refresh();
+  /// The name line of the summary and whether Create may be pressed (#1450).
+  void showName();
   void fill(const std::string& selReceptor, const std::string& selLigand);
   void fail(const std::string& why);
   bool storeFile(const std::string& origPath, bool receptor);
@@ -54,7 +62,11 @@ private:
   wxBitmapComboBox *p_receptor, *p_ligand;
   wxStaticText *p_summary;
   wxTextCtrl *p_name;
+  //  What refresh() last worked out, so typing a name costs no structure read.
+  std::string p_baseSummary;
+  bool p_pickersOk = false;
   std::string p_splitAnswer;
+  std::string p_copiesAnswer;
   // What this dialog has written into the project, oldest first, and which
   // file each came from: re-opening one file must not store it twice.
   std::vector<std::string> p_storedUrls;

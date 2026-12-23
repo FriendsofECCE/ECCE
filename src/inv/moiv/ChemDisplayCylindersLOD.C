@@ -179,7 +179,7 @@ if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 	float radScale = cdp->atomRadiiScaleFactor.getValue(); \
 	if (cdp->displayStyle.getValue() == ChemDisplayParam::DISPLAY_BALLSTICK || cdp->displayStyle.getValue() == ChemDisplayParam::DISPLAY_BALLWIRE) \
 	   radScale *= cdp->ballStickSphereScaleFactor.getValue(); \
-	float radFrom, radTo; \
+float radFrom = 0.0f, radTo = 0.0f; \
 	SbVec3f dir; \
 	float t1,t2,dirlength; \
 	SbVec2i fromTo;\
@@ -200,7 +200,7 @@ if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 #define RENDER_LOD_BB(LOD) \
 if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 	PRE_ADJUST_CYLINDER \
-	float radFrom, radTo; \
+	float radFrom = 0.0f, radTo = 0.0f; \
 	SbVec3f dir; \
 	float t1,t2,dirlength; \
 	SbVec2i fromTo;\
@@ -223,7 +223,7 @@ if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 #define RENDER_LOD_BI(LOD) \
 if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 	PRE_ADJUST_CYLINDER \
-	float radFrom, radTo; \
+	float radFrom = 0.0f, radTo = 0.0f; \
 	SbVec3f dir; \
 	float t1,t2,dirlength; \
 	SbVec2i fromTo;\
@@ -247,7 +247,7 @@ if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 	PRE_ADJUST_CYLINDER \
 	SbColor colorFrom, colorTo; \
-	float radFrom, radTo; \
+	float radFrom = 0.0f, radTo = 0.0f; \
 	SbVec3f dir; \
 	SbVec2i fromTo;\
 	float t1,t2,dirlength; \
@@ -271,7 +271,7 @@ if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 	PRE_ADJUST_CYLINDER \
 	SbColor colorFrom, colorTo; \
-	float radFrom, radTo; \
+	float radFrom = 0.0f, radTo = 0.0f; \
 	SbVec3f dir; \
 	float t1,t2,dirlength; \
 	SbVec2i fromTo;\
@@ -295,7 +295,7 @@ if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 	PRE_ADJUST_CYLINDER \
 	SbColor colorFrom, colorTo; \
-	float radFrom, radTo; \
+	float radFrom = 0.0f, radTo = 0.0f; \
 	SbVec3f dir; \
 	SbVec2i fromTo; \
 	float t1,t2,dirlength; \
@@ -319,7 +319,7 @@ if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 if (lodSelector->getBondIndexCnt(LOD) > 0) { \
 	PRE_ADJUST_CYLINDER \
 	SbColor colorFrom, colorTo; \
-	float radFrom, radTo; \
+	float radFrom = 0.0f, radTo = 0.0f; \
 	SbVec3f dir; \
 	float t1,t2,dirlength; \
 	SbVec2i fromTo;\

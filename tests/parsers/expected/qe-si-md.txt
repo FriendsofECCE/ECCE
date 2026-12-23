@@ -166,7 +166,7 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       values: -0.0198079500 -0.0049543300 -0.0078929050 0.0198079500 0.0049543300 0.0078929050
       units: Hartree/Bohr
 
-[CPUSEC][ETIME]  Script=qe.time  Freq=last  Skip=0  Lines=1
+[CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
   Begin=^\s*PWSCF\s*:
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=671 fed=1 rc=0 first-fed='     PWSCF        :      1.94s CPU      1.07s WALL'
@@ -176,6 +176,30 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
     key: ETIME
       size: 1
       values: 1.07
+
+[KPOINTS]  Script=qe.bands  Freq=first  Skip=0  Lines=-
+  Begin=^\s+crystal axes: \(cart
+  End=^\s+(Dense\s+grid|G cutoff|Self-consistent Calculation|Band Structure Calculation)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=55 fed=51 rc=0 first-fed='     crystal axes: (cart. coord. in units of alat)'
+    key: KPOINTS
+      size: 8 4
+      rowlabels: 1 2 3 4 5 6 7 8
+      columnlabels: K1 K2 K3 Weight
+      values: 0.00000000 0.00000000 0.00000000 0.12500000 0.00000000 0.00000000 -0.50000000 0.12500000 0.00000000 -0.50000000 -0.50000000 0.12500000 0.50000000 0.50000000 0.50000000 0.12500000 0.00000000 -0.50000000 0.00000000 0.12500000 -0.50000000 0.00000000 0.00000000 0.12500000 0.50000000 0.00000000 0.50000000 0.12500000 -0.50000000 -0.50000000 0.00000000 0.12500000
+      units: NA
+
+[KEIGEN][EFERMI]  Script=qe.bands  Freq=last  Skip=0  Lines=-
+  Begin=^\s+End of self-consistent calculation
+  End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
+  begins=5 delivered=1 buffered_away=4
+  block 1: begin-line=553 fed=35 rc=0 first-fed='     End of self-consistent calculation'
+    key: KEIGEN
+      size: 8 4
+      rowlabels: 1 2 3 4 5 6 7 8
+      columnlabels: 1 2 3 4
+      values: -5.51570 6.19540 6.56180 6.80590 -3.24400 -0.36940 5.08660 5.40800 -1.39920 -1.30740 3.58080 3.60980 -3.13900 -0.59440 5.11170 5.48880 -3.05160 -0.76700 5.22700 5.43360 -3.22290 -0.41600 5.07650 5.44240 -1.53700 -1.15520 3.48810 3.68040 -1.42750 -1.27770 3.56120 3.62720
+      units: eV
 
 [GEOMTRACE]  Script=qe.geomtrace  Freq=all  Skip=0  Lines=-
   Begin=^ATOMIC_POSITIONS

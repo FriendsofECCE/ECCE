@@ -9,6 +9,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 ## Entries
 
+- [Coordination polyhedra (#1432): rebuilt with the cell images plus the paths that skip them; test hooks read the attached scene; exact snapped hull; pruned periodic search](coordination-polyhedra-1432.md)
 - [A list cell longer than its column is fitted with a "+n" tail (#1418)](list-cell-fitted-to-its-column.md)
 - [ChemDisplay's cached SoSF members are not initialised; one compared before it was set left the Cartoon cylinder NULL (#1427)](chemdisplay-cached-fields-must-be-initialised-1427.md)
 - [m_atomHighLight is not what the view draws: every write to it must end in publishSelection() or selectCommand() (#1359)](highlight-is-not-the-drawn-selection-1359.md)
@@ -26,9 +27,12 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 
 - [Photographing the Builder: scene-script hooks (measure, assigncharges, gtstep, panelfloat, shot) and tools/screenshots/shots.py (#860)](builder-scene-script-photo-hooks-860.md)
 - [A property panel's overlay follows the panel: opened = drawn, closed/replaced/folded = removed; "Show in viewer" turns it off](property-overlay-follows-the-shown-panel.md)
+- [The Density Map draws its orbital in 3-D through the MOs panel, which answers back: guard it, and hide the surface when the map closes (#1217)](density-map-steps-through-the-mos-panel.md)
+- [MOs draw on click: threads that own all they touch; never yield inside a compute](mo-draw-on-click-runs-outside-the-main-loop.md)
 - [Organizer tool buttons paint their SVG icon; setBitMap (the calculation thumbnail) must replace it there](organizer-tool-button-draws-its-svg-not-setbitmap.md)
 - [The MD editor tools are registered once, as NWChem's; the Organizer's button must name the task's code and fit its label](md-editor-tools-are-registered-as-nwchems.md)
 - [The Density Map plane is one model (point + normal) in wx-free DensityPlane; picks, the view and the offset all set it, and the panel draws it in the viewer as a StyledPlane](density-map-plane-is-a-point-and-a-normal.md)
+- [The Density Map turns, widens and crops the map of a long molecule at paint time (#1433)](density-map-of-a-long-molecule-1433.md)
 - [The Density Profile panel plots DensityPlane::Evaluator along a line through two atoms (LineProfile) or as a Lebedev spherical average about an atom (RadialDist); the evaluator works in bohr, atom shell labels are inferred, aug- sets are refused by ECCE-QM](density-profile-line-or-lebedev-average-of-the-evaluator.md)
 - [A density difference is an Evaluator with fragment Evaluators subtracted in density(); the map draws a filled diverging image, the profile one signed curve](density-difference-is-an-evaluator-with-fragments.md)
 - [Every plot is an `ewxPlotCtrl` styled by `PlotStyle.H`, the palette the vibrational spectrum canvas uses; `tests/plots/capture.py` pictures them before and after a change](plots-share-the-spectrum-style.md)
@@ -72,6 +76,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Label colours live in every ChemColor node; a style with its own colour scheme has its own (#1357)](label-colour-is-per-chemcolor-node.md)
 - [ChemDisplay's `glPopAttrib` undoes what Coin's lazy element sent inside it; the first offscreen render drew an ESP surface unlit](chemdisplay-glpopattrib-undoes-lazy-element-sends.md)
 - [Ball and Stick spent most of its frame in the bond-cap test, O(atoms x bonds) (#224)](bond-cap-test-was-quadratic.md)
+- [The box of an MD frame is drawn by the unit cell's node but is not a lattice (#1181)](md-box-is-not-a-lattice-1181.md)
 - [The unit cell is drawn only while the Periodic Builder panel is open](unit-cell-drawn-only-by-the-periodic-builder.md)
 - [The Vibrational Frequencies graph is `SpectrumCanvas` over the wx-free `VibSpectrum` model (#214)](vibrational-spectrum-canvas-214.md)
 - [The UV-vis Spectrum panel is the same canvas over `VibSpectrum` in electronic mode; the width is in eV on a nm axis too (#383)](uvvis-spectrum-is-the-vibspectrum-model-in-electronic-mode-383.md)
@@ -79,12 +84,13 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [A structure opened from a file is not a calculation: `AbstractPropCalculation::getProperty()` throws](structure-file-calculations-throw-on-getproperty.md)
 - [wxMSW paints every intermediate state: panes before AUI places them, menu bars item by item; a disabled active window hands the activation away (#254, #255, #256)](windows-every-intermediate-state-is-painted.md)
 - [Every `ewxFrame`/`ewxDialog` is capped to its display and scrolls what does not fit (`fitToScreen()`); codereg dialogs scroll in `EccePanel` (#189)](windows-fit-small-screens-via-fittodisplay.md)
-- [A window grows when GTK maps it, after the fit clamped it; the `wxEVT_SIZE` re-fit is a race (#189)](map-time-growth-escapes-the-fit.md)
+- [A window grows when GTK maps it, after the fit clamped it; the `wxEVT_SIZE` re-fit is a race; `ewxFrame::Show()` clamps once more after the map (#189, #1324)](map-time-growth-escapes-the-fit.md)
 - [smallscreen_test: dialogs open on the real Wayland screen; Wayland has no work area; the splitter hides the periodic table width (#337, #351)](smallscreen-test-and-wayland-display-traps.md)
 
 - [The ESP colour bar draws the surface's own ramp and the grid's colour range; it follows the surface on screen, not the type drop-down (#210)](esp-colour-bar-reads-the-surfaces-own-ramp.md)
 
 - [A failed live property update must not free the cached property; a panel's timer must die with the panel (#217)](property-cache-and-panel-timers-outlive-their-objects.md)
+- [PointNote.C names the scan/IRC point a panel's data belongs to; the panel list and the code rules are there (#1231)](point-note-names-the-path-point-1231.md)
 - [The PropertyPanel registry is process-wide: a Builder must ask for its own panels (#1139)](property-panel-registry-is-process-wide.md)
 - [Inventor node names are process-wide: look a scene graph up among your own children (#1209)](inventor-node-names-are-process-wide.md)
 - [The Inventor viewer works in framebuffer pixels; wx sizes and mouse positions are logical units (#133)](viewer-sizes-are-framebuffer-pixels.md)
@@ -103,6 +109,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [The Hill-order formula is He2, not He.2](two-letter-formula-has-no-dot.md)
 - [wxMSW: Raise() does not activate; a tool another process starts may not take the foreground, so Windows flashes its caption (W9, W13)](windows-raise-is-not-activate-and-flashes.md)
 - [`SetSizeHints(window)` on a small sizer sizes the whole window to it: the Calculation Editor shrank to a title bar (W5)](sizer-sethints-on-a-subsizer-shrinks-the-window.md)
+- [Text wrapped to a computed minimum width is cut off: the Notes row wraps in its size event (#1445)](notes-row-wraps-to-its-laid-out-width-1445.md)
 - [A modal dialog shown while its parent is frozen leaves black boxes where it uncovers the parent](modal-inside-freeze-leaves-black-boxes.md)
 - [GTK3: a frozen window is painted black when the frame draws before the thaw](gtk3-frozen-window-paints-black.md)
 - [wxAUI sash drag: live resize can keep the mouse captured (no clicks), integer proportions move nothing, a Fixed pane has no sash](aui-sash-drag-keeps-the-mouse-and-integer-proportions.md)
@@ -115,6 +122,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [The MO table vanished and scrolled to the top when the ESP colour bar appeared: propertyPaneRoom (#285)](mo-panel-esp-bar-needs-pane-room.md)
 - [Structure Library ligands: a Nub atom bonded to each donor atom, pointing at the metal site](library-ligands-carry-a-nub-at-each-donor.md)
 - [Builder Save is only refreshed by updateSave(); a wxGrid in a sizer needs its own minimum size; Open structures height](builder-save-follows-dirty-and-grid-needs-its-own-size.md)
+- [Saving sets the state to Created: Builder::doSave() refuses a read-only calculation and returns false (#1138)](builder-dosave-refuses-read-only.md)
 - [Read a wxGrid's selection from the grid, not from range events; a pushed mouse handler must pass modifier clicks on (#925)](wxgrid-selection-read-from-grid.md)
 - [Builder mode: setMode() sets mode, viewer and toolbar together; Structure Library insert returns to Select; Esc is a char hook (#321)](builder-mode-is-set-by-setmode-only.md)
 - [NanoSVG draws objectBoundingBox radial gradients flat: the Builder bond/geometry icons use per-sphere userSpaceOnUse gradients (#323)](nanosvg-renders-bounding-box-gradients-flat.md)
@@ -134,6 +142,7 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [ELF, LOL, s and sign(lambda2)rho: Evaluator::fieldsAt derivatives, ecce-density-field, the Multiwfn oracle (#798-#800)](density-fields-elf-lol-nci-from-evaluator-derivatives.md)
 - [ELF, LOL and NCI are MoPanel field types computed by ComputeMoCmd::computeFieldView; NCI rides the ESP colour-field path with its own ramp, and its density cut-off is applied when the surface is built](elf-lol-nci-3d-views-share-the-esp-colour-path.md)
 - [Four places map geometry-trace rows onto a fragment (#912, #920)](trace-rows-onto-fragment-four-places.md)
+- [A second key for a panel: the first by name is not the stored one (#1202)](panel-with-two-trace-keys-1202.md)
 - [Generic wx dialogs size to the longest message line: break it with \n (#905)](generic-dialogs-size-to-longest-line.md)
 - [Workflow table and boxes: one selection, multi-select (#951, #931)](workflow-table-and-boxes-one-selection-951.md)
 - [Context panel matched to its tree node by address; Make Workflow selects the step in the workflow view (#1010)](context-panel-node-pointer-and-make-workflow-selection-1010.md)
@@ -151,3 +160,4 @@ Read this before changing any dialog, panel, sizer, grid, ewx control or the Ope
 - [Undoing the delete of a whole style group restored the atoms but drew nothing: their display style had been removed (#1248)](undo-restores-atoms-whose-style-was-dropped-1248.md)
 - [ECCE_BUILDER_SCRIPT and ECCE_VIEWER_SCENE are two languages: `display` is scene-only, `zoom F` is inverted (#1361)](two-script-languages-display-and-zoom-1361.md)
 - [An empty wxBitmapComboBox prints a gtk_combo_box_text_insert Gtk-CRITICAL on wxGTK 3.2: give it a placeholder item (#1400)](empty-bitmap-combo-prints-gtk-critical.md)
+- [OptionsFold: the shared "Options" fold of a property panel, and why it measures its own height (#1232, #1223)](options-fold-in-a-property-panel-1232.md)

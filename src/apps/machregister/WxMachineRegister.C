@@ -43,6 +43,7 @@
 #include "wx/listbox.h"
 #include "wx/dialog.h"
 
+#include "comm/CodePrograms.H"
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
 #include "util/Ecce.H"
@@ -56,6 +57,7 @@
 #include "util/StringConverter.H"
 
 #include "tdat/ConfigFile.H"
+#include "tdat/ExcludeNodes.H"
 #include "tdat/SiteRequest.H"
 #include "tdat/Queue.H"
 #include "tdat/QueueMgr.H"
@@ -153,6 +155,7 @@ WxMachineRegister::WxMachineRegister(wxWindow* parent, const bool admin)
     p_advanced = NULL;
     p_advBtn = NULL;
     p_condorGrid = NULL;
+    p_excludeNote = NULL;
     p_jobPage = NULL;
     p_cshTimer = NULL;
     p_rawDlg = NULL;
@@ -653,8 +656,12 @@ wxWindow* WxMachineRegister::createConnectionPage(wxWindow* parent)
 
     addHeading(page, sizer, "Paths on the remote machine");
     GRID(paths)
+    addCfgRow(page, paths, "pythonPath", "Python 3 program", CfgText,
+              "Directory of python3 (3.6 or newer) on the remote machine; "
+              "the job monitor runs with it.");
     addCfgRow(page, paths, "perlPath", "Perl program", CfgText,
-              "Directory of the Perl 5 interpreter on the remote machine.");
+              "Directory of perl 5 on the remote machine; the job monitor "
+              "uses it only when the machine has no python3 3.6 or newer.");
     addCfgRow(page, paths, "qmgrPath", "Directory of sbatch, squeue, ...", CfgText, "");
     addCfgRow(page, paths, "libPath", "Library directory", CfgText,
               "Directory added to LD_LIBRARY_PATH on the remote machine.");
@@ -839,6 +846,15 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
                 "(UPF) files. At launch it replaces pseudo_dir in the input, "
                 "and ECCE warns about files the input names that are not in "
                 "it. Empty: the input keeps the folder it was written with.");
+    //  Shown for GROMACS only: a cluster's CUDA build is usually its own
+    //  module, used when the Launcher asks for GPUs (#526).
+    addCodeLine(page, grid, "gpuprog", "GPU program", "Gpu",
+                "The GPU (CUDA) build of gmx, used instead of the program "
+                "above when GPUs are requested. Empty: the program above.");
+    addCodeLine(page, grid, "gpumodules", "GPU modules", "GpuModules",
+                "Modules to load instead of those above when GPUs are "
+                "requested, e.g. the CUDA build of GROMACS. Empty: the "
+                "modules above.");
 
     addBlock(page, sizer, "csetup", "Commands run before the program", page);
 
@@ -987,6 +1003,8 @@ void WxMachineRegister::addCodeLine(wxWindow* page, wxFlexGridSizer* grid,
         l.ctrl->SetHint(id == "modules"
             ? "e.g. GCC/13.2.0 OpenMPI/4.1.6 ORCA/6.0.1 (loaded with module load)"
             : id == "pseudodir" ? "e.g. /cluster/pseudo"
+            : id == "gpuprog" ? "e.g. /sw/GROMACS/2024.3-CUDA-12.4.0/bin/gmx"
+            : id == "gpumodules" ? "e.g. GCC/13.2.0 OpenMPI/4.1.6 GROMACS/2024.3-CUDA-12.4.0"
             : "e.g. *.tmp core");
         grid->Add(l.ctrl, wxSizerFlags(1).Expand().Border().CentreVertical());
         reg("code:" + id, l.ctrl);
@@ -1062,10 +1080,11 @@ static bool keySet(const MCD::KeyState& ks)
 bool WxMachineRegister::codeInUse(const string& name) const
 {
     static const char* const suffix[] = { "", "Command", "Environment",
-        "FilesToRemove", "PrelimFilesToRemove", "Modules", "PseudoDir" };
+        "FilesToRemove", "PrelimFilesToRemove", "Modules", "PseudoDir",
+        "Gpu", "GpuModules" };
     if (p_draft == NULL)
         return false;
-    for (size_t k = 0; k < 7; k++)
+    for (size_t k = 0; k < sizeof(suffix) / sizeof(suffix[0]); k++)
     {
         const MCD::KeyState* ks = p_draft->state(name + suffix[k]);
         if (ks != NULL && keySet(*ks))
@@ -1143,14 +1162,17 @@ void WxMachineRegister::showCode()
         if (p_codeShown[r] == p_codeSel)
             p_codeList->SetSelection((int)r);
     codeLinesToControls();
-    if (CodeLine* pd = codeLine("pseudodir"))
-    {
-        bool qe = name == "QuantumESPRESSO";
-        pd->name->Show(qe);
-        pd->ctrl->Show(qe);
-        pd->tag->Show(qe);
-        pd->undoBox->Show(qe);
-    }
+    CodePrograms::Description d;
+    CodePrograms::described(name, d);
+    for (const char* id : { "pseudodir", "gpuprog", "gpumodules" })
+        if (CodeLine* l = codeLine(id))
+        {
+            bool has = std::find(d.rows.begin(), d.rows.end(), id) != d.rows.end();
+            l->name->Show(has);
+            l->ctrl->Show(has);
+            l->tag->Show(has);
+            l->undoBox->Show(has);
+        }
 
     //  Open More when it holds something for this code.
     bool used = false;
@@ -1166,7 +1188,9 @@ void WxMachineRegister::showCode()
         {
             if (p_codeLines[k].suffix.empty() ||
                 p_codeLines[k].id == "modules" ||
-                p_codeLines[k].id == "pseudodir")
+                p_codeLines[k].id == "pseudodir" ||
+                p_codeLines[k].id == "gpuprog" ||
+                p_codeLines[k].id == "gpumodules")
                 continue;
             const MCD::KeyState* ks = p_draft->state(
                 codeLineKey(p_codeLines[k]));
@@ -1388,6 +1412,17 @@ wxWindow* WxMachineRegister::createJobScriptPage(wxWindow* parent)
 
     addBlock(page, sizer, "header", "");
 
+    wxFlexGridSizer* exclude = new wxFlexGridSizer(4, 0, 0);
+    exclude->AddGrowableCol(1);
+    sizer->Add(exclude, wxSizerFlags().Expand().Border(wxTOP));
+    addCfgRow(page, exclude, ExcludeNodes::key(), "Excluded nodes", CfgText,
+              "Compute nodes this machine's jobs must not run on. Added to "
+              "the request lines as #SBATCH --exclude.");
+    p_cfgRows.back().gensubOnly = true;
+    p_excludeNote = new wxStaticText(page, wxID_ANY, "");
+    p_excludeNote->SetFont(p_excludeNote->GetFont().Smaller());
+    sizer->Add(p_excludeNote, wxSizerFlags().Border(wxLEFT|wxRIGHT));
+    reg("excludenodes:note", p_excludeNote);
 
     //  A code's own commands (Codes tab) run instead of these, so the
     //  tab says for which codes that is so.
@@ -1666,6 +1701,42 @@ wxWindow* WxMachineRegister::createQueuesPage(wxWindow* parent)
     grid->Add(new ewxStaticText(page, wxID_ANY, "Request lines"),
               wxSizerFlags().Right().Border().CentreVertical());
     grid->Add(p_qRequest, wxSizerFlags(1).Expand().Border());
+    //  GPUs (#526): the Launcher offers a GPU count up to the max, and gensub
+    //  writes the request form with {type} and {n} filled in.
+    wxBoxSizer* gpuCell = new wxBoxSizer(wxHORIZONTAL);
+    p_qMaxGpus = new ewxSpinCtrl(page, wxID_ANY, "0", wxDefaultPosition,
+                                 wxDefaultSize, wxSP_ARROW_KEYS, 0, 64, 0);
+    p_qMaxGpus->SetToolTip("maxGpus: the most GPUs one job may request "
+                           "(0 = the queue has none; the Launcher then shows "
+                           "no GPU field)");
+    reg("q-maxgpus", p_qMaxGpus);
+    gpuCell->Add(new ewxStaticText(page, wxID_ANY, "max"),
+                 wxSizerFlags().Border(wxLEFT).CentreVertical());
+    gpuCell->Add(p_qMaxGpus, wxSizerFlags().Border().CentreVertical());
+    p_qGpuTypes = new ewxTextCtrl(page, wxID_ANY);
+    p_qGpuTypes->SetHint("types, e.g. v100 a100 l40s h100");
+    p_qGpuTypes->SetToolTip("gpuTypes: the GPU types a job may name, "
+                            "separated by spaces, as the scheduler spells "
+                            "them. Empty: no type is offered.");
+    reg("q-gputypes", p_qGpuTypes);
+    gpuCell->Add(new ewxStaticText(page, wxID_ANY, "types"),
+                 wxSizerFlags().Border(wxLEFT).CentreVertical());
+    gpuCell->Add(p_qGpuTypes, wxSizerFlags(1).Border().CentreVertical());
+    grid->Add(new ewxStaticText(page, wxID_ANY, "GPUs"),
+              wxSizerFlags().Right().Border().CentreVertical());
+    grid->Add(gpuCell, wxSizerFlags(1).Expand());
+    p_qGpuRequest = new ewxTextCtrl(page, wxID_ANY);
+    p_qGpuRequest->SetHint("--gpus={type}:{n}  (Slurm's default)");
+    p_qGpuRequest->SetToolTip("gpuRequest: the job script's GPU request, "
+                              "{n} the count and {type} the type ({type}: is "
+                              "left out when no type is chosen). Without a "
+                              "leading # the queue manager's directive is "
+                              "put in front, e.g. #SBATCH. Empty: Slurm's "
+                              "--gpus={type}:{n}.");
+    reg("q-gpurequest", p_qGpuRequest);
+    grid->Add(new ewxStaticText(page, wxID_ANY, "GPU request"),
+              wxSizerFlags().Right().Border().CentreVertical());
+    grid->Add(p_qGpuRequest, wxSizerFlags(1).Expand().Border());
     sizer->Add(grid, wxSizerFlags().Expand());
 
     p_queueApply = new ewxButton(page, wxID_ANY, "Add Queue");
@@ -2120,6 +2191,8 @@ static vector<string> codeKeys(const string& code)
     k.push_back(code + "PrelimFilesToRemove");
     k.push_back(code + "Modules");
     k.push_back(code + "PseudoDir");
+    k.push_back(code + "Gpu");
+    k.push_back(code + "GpuModules");
     k.push_back(lowerOf(code) + "_setup");
     k.push_back(lowerOf(code) + "_wrapup");
     return k;
@@ -2190,7 +2263,7 @@ string WxMachineRegister::explain(const string& refName, string& err) const
           << " -Q Shell\n -c NWChem\n -d localhost\n -n 1\n -N 1\n"
           << " -r " << dir << "\n -i a\n -o a\n -f " << dir << "/submit__x\n";
     }
-    wxString cmd = "perl \"" + string(Ecce::ecceHome()) +
+    wxString cmd = "python3 \"" + string(Ecce::ecceHome()) +
                    "/scripts/gensub\" -p \"" + params + "\"";
     wxExecuteEnv env;
     wxGetEnvMap(&env.env);
@@ -2414,6 +2487,9 @@ void WxMachineRegister::clearQueues()
     p_qDefMem->SetValue(0);
     p_qDefScratch->SetValue(0);
     p_qRequest->Clear();
+    p_qMaxGpus->SetValue(0);
+    p_qGpuTypes->Clear();
+    p_qGpuRequest->Clear();
     p_queueName->Clear();
     p_queueFormBase = queueFormRow();
 }
@@ -2449,6 +2525,9 @@ void WxMachineRegister::loadQueues(const string& refName)
         r.defMem = queue->defMemory();
         r.defScratch = queue->defScratch();
         r.requestLines = queue->requestLines();
+        r.maxGpus = queue->maxGpus();
+        r.gpuTypes = queue->gpuTypes();
+        r.gpuRequest = queue->gpuRequest();
         p_queues.push_back(r);
     }
 }
@@ -2500,6 +2579,9 @@ void WxMachineRegister::showQueue(const string& name)
         p_qDefScratch->SetValue(r.defScratch != (unsigned)INT_MAX
                                 ? MemoryUnits::mbToGB(r.defScratch) : 0);
         p_qRequest->ChangeValue(r.requestLines);
+        p_qMaxGpus->SetValue((int)r.maxGpus);
+        p_qGpuTypes->ChangeValue(r.gpuTypes);
+        p_qGpuRequest->ChangeValue(r.gpuRequest);
         p_queueChoice->SetSelection((int)pos);
     }
     else
@@ -2515,6 +2597,9 @@ void WxMachineRegister::showQueue(const string& name)
         p_qDefMem->SetValue(0);
         p_qDefScratch->SetValue(0);
         p_qRequest->ChangeValue("");
+        p_qMaxGpus->SetValue(0);
+        p_qGpuTypes->ChangeValue("");
+        p_qGpuRequest->ChangeValue("");
     }
     p_queueFormBase = queueFormRow();
     p_inCtrlUpdate = was;
@@ -2535,6 +2620,18 @@ MCD::QueueRow WxMachineRegister::queueFormRow() const
     r.defMem = MemoryUnits::gbToMB(p_qDefMem->GetValue());
     r.defScratch = MemoryUnits::gbToMB(p_qDefScratch->GetValue());
     //  One line per request, no blanks or CRs.
+    r.maxGpus = p_qMaxGpus->GetValue();
+    {
+        //  Commas count as separators: the save form is split at ',' and '|'.
+        string v = (string)p_qGpuTypes->GetValue();
+        std::replace(v.begin(), v.end(), ',', ' ');
+        std::replace(v.begin(), v.end(), '|', ' ');
+        std::istringstream words(v);
+        string w;
+        while (words >> w)
+            r.gpuTypes += (r.gpuTypes.empty() ? "" : " ") + w;
+    }
+    r.gpuRequest = strip((string)p_qGpuRequest->GetValue());
     std::istringstream in((string)p_qRequest->GetValue());
     string ln;
     while (std::getline(in, ln))
@@ -2810,11 +2907,13 @@ string WxMachineRegister::cfgHint(const CfgRow& r) const
     if (ks != NULL && ks->edit == MCD::Clear)
         return "(no value)";
     string k = lowerOf(r.key);
+    if (k == "excludenodes") return "e.g. cn[101-104],cn200";
     if (k == "sourcefile") return "e.g. /etc/profile.d/modules.sh";
     if (k == "frontendmachine") return "e.g. login.example.org";
     if (k == "frontendbypass") return "e.g. .example.org";
     if (k == "allocationcommand") return "e.g. projinfo";
-    if (k == "perlpath") return "e.g. /usr/bin/perl";
+    if (k == "pythonpath") return "e.g. /usr/bin";
+    if (k == "perlpath") return "e.g. /usr/bin";
     if (k == "libpath") return "e.g. /opt/lib";
     if (k == "xappspath") return "e.g. /usr/X11R6/bin";
     if (k == "qmgrpath")
@@ -3798,6 +3897,18 @@ bool WxMachineRegister::verifyInput()
         }
     }
 
+    //  Only a list changed here; one from the site is not the user's to mend.
+    this->syncDraft();
+    const string xkey = ExcludeNodes::key();
+    string nodes, unused;
+    if (p_draft->changed(xkey) &&
+        ExcludeNodes::supported((string)p_qmgrChoice->GetStringSelection()) &&
+        p_draft->effective(xkey, nodes) && !ExcludeNodes::parse(nodes, unused))
+    {
+        displayMessage(ExcludeNodes::error());
+        return false;
+    }
+
     //  Values land on one line of CONFIG.<machine>, and "-" there means
     //  "no value".
     vector<ewxTextCtrl*> texts = p_codePaths;
@@ -3892,6 +4003,22 @@ string WxMachineRegister::collectSettings() const
                 enc += ch;
         }
         tmp += "requestLines|" + enc + ",";
+        tmp += "maxGpus|" + (q.maxGpus ? StringConverter::toString((int)q.maxGpus) : string()) + ",";
+        tmp += "gpuTypes|" + q.gpuTypes + ",";
+        enc.clear();
+        for (size_t k = 0; k < q.gpuRequest.size(); k++)
+        {
+            char ch = q.gpuRequest[k];
+            if (ch == '%' || ch == ',' || ch == '|')
+            {
+                char b[4];
+                snprintf(b, sizeof b, "%%%02X", (unsigned char)ch);
+                enc += b;
+            }
+            else
+                enc += ch;
+        }
+        tmp += "gpuRequest|" + enc + ",";
         ret += PM::field("q" + StringConverter::toString((int)i), tmp);
     }
 
@@ -4222,6 +4349,17 @@ void WxMachineRegister::blockToControl(BlockRow& b)
     {
         if (p_condorGrid != NULL)
             p_condorGrid->ShowItems(lowerOf(qm) == "htcondor");
+        if (CfgRow* x = cfgRow(ExcludeNodes::key()))
+        {
+            bool can = ExcludeNodes::supported(qm);
+            x->ctrl->Enable(can);
+            p_excludeNote->SetLabel(can
+                ? "Jobs do not run on these nodes. Separate names with "
+                  "commas; a range is cn[101-104]."
+                : "Used with Slurm only: " + (b.key.empty()
+                      ? string("this machine has no queue manager.")
+                      : qm + " has no request for it."));
+        }
     }
     if (ks != NULL)
     {
@@ -4334,55 +4472,20 @@ void WxMachineRegister::refreshHints()
 
 //  What gensub runs for a code that has no <Code>Command, as written in its
 //  sub for the code; empty for a code it has no command for.  Keep in step
-//  with scripts/gensub.
+//  with scripts/gensub, here and in the <ProgramCommand> of the .edml files.
 static string builtinCommand(const string& code)
 {
+    CodePrograms::Description d;
+    if (CodePrograms::described(code, d))
+        return d.command;
     const string one = "# more than one process:\n";
-    if (code == "Gaussian-16" || code == "Gaussian-09" ||
-        code == "Gaussian-03" || code == "Gaussian-98")
+    if (code == "Gaussian-09" || code == "Gaussian-03" || code == "Gaussian-98")
         return "$G" + code.substr(code.size() - 2) +
                " < $inFile > $outFile 2>&1";
-    if (code == "NWChem")
-        return "$nwchem $inFile > $outFile 2>&1\n" + one +
-               "mpirun -np $totalprocs $nwchem $runDir/$inFile > "
-               "$runDir/$outFile 2>&1 < /dev/null";
-    if (code == "QuantumESPRESSO")
-        return "$pw -in $inFile > $outFile 2>&1\n" + one +
-               "mpirun -np $totalprocs $pw -in $inFile > $outFile 2>&1 "
-               "< /dev/null";
-    if (code == "CP2K")
-        return "$cp2k -i $inFile > $outFile 2>&1\n" + one +
-               "mpirun -np $totalprocs $cp2k -i $inFile > $outFile 2>&1 "
-               "< /dev/null\n# a cp2k.ssmp or cp2k.sopt runs one process "
-               "with OMP_NUM_THREADS=$totalprocs, without mpirun";
-    if (code == "ORCA")
-        return "$orca $inFile > $outFile 2>&1\n" + one +
-               "the same, after \"%pal nprocs $totalprocs end\" is put at the "
-               "top of the input unless it has a %pal block";
-    if (code == "xTB")
-        return "$xtb xtb.xyz <options from line 1 of $inFile> > $outFile "
-               "2>&1\n# gensub first splits $inFile into the options and "
-               "xtb.xyz; threads come from OMP_NUM_THREADS=$totalprocs";
-    if (code == "CREST")
-        return "$crest crest.xyz <options from line 1 of $inFile> --xnam "
-               "$xtb -T $totalprocs > $outFile 2>&1\n# gensub first splits "
-               "$inFile into the options and crest.xyz; $xtb is the path "
-               "registered for xTB on this machine";
-    if (code == "MLP")
-        return "$mlp ecce-mlp.py $inFile > $outFile 2>&1\n# $mlp is the "
-               "Python registered for MLP (MACE); gensub writes ecce-mlp.py "
-               "into the run directory";
     if (code == "Vina")
         return "$vina --config vina.vinain --out poses.pdbqt > $outFile "
                "2>&1\n# gensub first writes receptor.pdbqt and ligand.pdbqt "
                "from the structure in $inFile with ecce-pdbqt";
-    if (code == "MOPAC")
-        return "$mopac $inFile >> $runDir/ecce.submit.log 2>&1\n"
-               "# before it, $outFile is linked to the .out file MOPAC "
-               "writes, so the run can be followed";
-    if (code == "GROMACS")
-        return "$gmx mdrun -deffnm <output file without extension> "
-               "-ntmpi 1 -ntomp $totalprocs >> $runDir/ecce.submit.log 2>&1";
     if (code == "GAMESS-US")
         return "$gamess $inFile > $outFile 2>&1\n" + one +
                "none: a command must be set";
@@ -4397,49 +4500,26 @@ static string builtinCommand(const string& code)
 string WxMachineRegister::blockExample(const BlockRow& b) const
 {
     string code = p_codeNames.empty() ? string() : p_codeNames[p_codeSel];
+    CodePrograms::Description d;
     if (b.id == "cenv")
     {
-        if (code == "Gaussian-16") return "e.g. g16root /opt";
+        if (CodePrograms::described(code, d) && !d.environmentExample.empty())
+            return "e.g. " + d.environmentExample;
         if (code == "Gaussian-09") return "e.g. g09root /opt";
-        if (code == "NWChem")
-            return "e.g. NWCHEM_BASIS_LIBRARY /usr/share/nwchem/libraries/";
-        if (code == "ORCA") return "e.g. OMP_NUM_THREADS 1";
-        if (code == "MOPAC" || code == "xTB" || code == "CREST" || code == "MLP")
-            return "e.g. OMP_NUM_THREADS 4";
-        if (code == "QuantumESPRESSO")
-            return "e.g. ESPRESSO_PSEUDO /opt/pseudo";
-        if (code == "CP2K")
-            return "e.g. CP2K_DATA_DIR /opt/cp2k/data";
         return "e.g. OMP_NUM_THREADS 4";
     }
     if (b.id == "ccmd")
     {
         //  Something other than the built-in command (builtinCommand), so
         //  the example shows what a command of one's own is for.
-        if (code == "NWChem")
-            return "e.g. mpirun -np $totalprocs $nwchem $inFile > $outFile";
-        if (code == "QuantumESPRESSO")
-            return "e.g. srun $pw -in $inFile > $outFile";
-        if (code == "CP2K")
-            return "e.g. srun $cp2k -i $inFile > $outFile";
-        if (code == "Gaussian-16" || code == "Gaussian-09" ||
-            code == "Gaussian-03" || code == "Gaussian-98")
+        if (CodePrograms::described(code, d))
+            return d.commandExample.empty() ? "" : "e.g. " + d.commandExample;
+        if (code == "Gaussian-09" || code == "Gaussian-03" ||
+            code == "Gaussian-98")
             return "e.g. srun $G" + code.substr(code.size() - 2) +
                    " < $inFile > $outFile";
-        if (code == "ORCA")
-            return "e.g. $orca $inFile \"--bind-to core\" > $outFile";
-        if (code == "GROMACS")
-            return "e.g. $gmx mdrun -deffnm md -ntomp $totalprocs -nb gpu";
-        if (code == "MLP")
-            return "e.g. CUDA_VISIBLE_DEVICES=0 $mlp ecce-mlp.py $inFile > $outFile";
-        if (code == "CREST")
-            return "e.g. nice $crest crest.xyz --gfnff --xnam $xtb > $outFile";
         if (code == "Vina")
             return "e.g. nice $vina --config vina.vinain --cpu 4 --out poses.pdbqt > $outFile";
-        if (code == "xTB")
-            return "e.g. nice $xtb xtb.xyz --gfn 2 > $outFile";
-        if (code == "MOPAC")
-            return "e.g. ln -sf mopac.out $outFile; nice $mopac $inFile";
         if (code == "GAMESS-US")
             return "e.g. rungms $inFile 00 $totalprocs > $outFile";
         if (code == "GAMESS-UK")

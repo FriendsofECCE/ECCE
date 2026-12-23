@@ -12,6 +12,7 @@
 #include "grid.hpp"
 #include "gradient.hpp"
 #include "hessian.hpp"
+#include "kernels.hpp"
 #include "scf.hpp"
 #include "integrals.hpp"
 #include "irc.hpp"
@@ -29,7 +30,80 @@ static void check(bool ok, const std::string& what, double val = 0) {
   if (!ok) ++fails;
 }
 
+// Every kernel set of this build against plain loops, sizes around the
+// vector and block widths included.
+static void check_kernels(const Kernels& K) {
+  const std::string name = std::string("kernels ") + K.name + ": ";
+  unsigned seed = 1;
+  auto rnd = [&] { seed = seed * 1103515245u + 12345u; return ((seed >> 8) % 20001) / 10000.0 - 1.0; };
+  if (K.gemm) {
+    double worst = 0;
+    int cases = 0;
+    for (int m : {1, 7, 8, 9, 109, 131})
+      for (int n : {1, 5, 6, 7, 97})
+        for (int k : {1, 4, 69, 257, 300})
+          for (int trans : {0, 1}) {
+            const int ra = trans ? k : m, ca = trans ? m : k;
+            std::vector<double> A(ra * ca), B(k * n), C(m * n, 7.0);
+            for (double& x : A) x = rnd();
+            for (double& x : B) x = rnd();
+            K.gemm(trans, m, n, k, A.data(), ra, B.data(), k, C.data(), m);
+            for (int j = 0; j < n; ++j)
+              for (int i = 0; i < m; ++i) {
+                double r = 0;
+                for (int l = 0; l < k; ++l) r += (trans ? A[l + ra * i] : A[i + ra * l]) * B[l + k * j];
+                worst = std::max(worst, std::fabs(r - C[i + m * j]));
+              }
+            ++cases;
+          }
+    check(worst < 1e-12 && cases == 300, name + "matrix products", worst);
+  }
+  {
+    double r2[kMaxPoints], e[kMaxPoints], worst = 0;
+    for (double a : {0.05, 1.3, 8000.0}) {
+      for (int i = 0; i < kMaxPoints; ++i) r2[i] = i * i * 0.0137;
+      K.gauss(kMaxPoints, a, r2, e);
+      for (int i = 0; i < kMaxPoints; ++i) {
+        const double x = std::exp(-a * r2[i]);
+        worst = std::max(worst, x > 1e-300 ? std::fabs(e[i] / x - 1) : std::fabs(e[i]));
+      }
+    }
+    check(worst < 2e-13, name + "exponential (relative)", worst);  // x of 700 carries 1e-13 itself
+  }
+  double worst = 0;
+  for (int n : {1, 3, 8, 13, 109}) {
+    const int nl = 11;
+    std::vector<double> u(n * nl), p(4 * n * nl), a(4 * n), o(4 * n), c(n * nl);
+    for (auto* v : {&u, &p, &a}) for (double& x : *v) x = rnd();
+    const double *pp[4], *aa[4];
+    double* oo[4];
+    for (int k = 0; k < 4; ++k) { pp[k] = &p[k * n * nl]; aa[k] = &a[k * n]; oo[k] = &o[k * n]; }
+    for (int np : {1, 3, 4}) {
+      K.rowdots(n, nl, u.data(), np, pp, oo);
+      K.combine(n, nl, np, pp, aa, c.data());
+      for (int g = 0; g < n; ++g) {
+        for (int k = 0; k < np; ++k) {
+          double r = 0;
+          for (int m = 0; m < nl; ++m) r += u[g + n * m] * pp[k][g + n * m];
+          worst = std::max(worst, std::fabs(r - oo[k][g]));
+        }
+        for (int m = 0; m < nl; ++m) {
+          double r = 0;
+          for (int k = 0; k < np; ++k) r += aa[k][g] * pp[k][g + n * m];
+          worst = std::max(worst, std::fabs(r - c[g + n * m]));
+        }
+      }
+    }
+  }
+  check(worst < 1e-13, name + "row sums and combinations", worst);
+}
+
 int main(int argc, char** argv) {
+  check_kernels(kernels_base);
+#ifdef ECCE_QM_AVX2
+  __builtin_cpu_init();
+  if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma")) check_kernels(kernels_avx2);
+#endif
   std::string bdir = argc > 1 ? argv[1] : "";
   BasisLibrary lib(bdir);
 
@@ -272,6 +346,35 @@ int main(int argc, char** argv) {
       check((ana.dmu - num.dmu).cwiseAbs().maxCoeff() < 1e-5, "analytic dipole derivatives match finite difference " + tag,
             (ana.dmu - num.dmu).cwiseAbs().maxCoeff());
     }
+  }
+
+  // Orbital energies the CPHF equations cannot divide by, and a Fock matrix
+  // that is not finite: an error, never a Hessian without the response.
+  for (const Reference reference : {Reference::Restricted, Reference::Unrestricted}) {
+    Molecule w;
+    w.atoms = {{8, {0, 0, 0.2217}}, {1, {0, 1.4309, -0.8867}}, {1, {0, -1.4309, -0.8867}}};
+    ScfOptions so;
+    so.reference = reference;
+    Basis b(w, lib, "STO-3G", 1);
+    const ScfResult good = run_scf(b, w, so);
+    auto refused = [&](const ScfResult& r) {
+      try { rhf_hessian(b, w, so, r); } catch (const Error& e) { std::cout << "      " << e.what() << "\n"; return true; }
+      return false;
+    };
+    const std::string tag = reference == Reference::Restricted ? " (RHF)" : " (UHF, beta)";
+    check(!refused(good), "analytic Hessian accepts an ordinary water" + tag);
+    const int no = good.nbeta;
+    for (const double gap : {-0.1, 0.0, 1e-7}) {
+      ScfResult r = good;
+      (reference == Reference::Restricted ? r.eps_a : r.eps_b)(no) = (reference == Reference::Restricted ? r.eps_a : r.eps_b)(no - 1) + gap;
+      check(refused(r), "analytic Hessian refuses a frontier gap" + tag, gap);
+    }
+    ScfResult r = good;
+    r.F_a(0, 0) = std::nan("");
+    check(refused(r), "analytic Hessian refuses a Fock matrix with NaN" + tag);
+    r = good;
+    r.C_b(0, no) = r.C_a(0, no) = std::nan("");
+    check(refused(r), "analytic Hessian refuses orbitals with NaN" + tag);
   }
 
   // Analytic RKS Hessian (LDA, GGA, global hybrid) against finite differences

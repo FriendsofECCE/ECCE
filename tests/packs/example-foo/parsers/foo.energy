@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+"""The total energy, from the line foo.desc hands over."""
+import sys
+
+value = sys.stdin.readline().split()[3]
+print('key: TE\nsize:\n1\nvalues:\n%s\nunits:\nHartree\nEND' % value)

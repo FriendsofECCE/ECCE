@@ -147,6 +147,7 @@ bool TwoDMoveCmd::execute()
       // work around
       //sg->touchChemDisplay();
       frag->touch();
+      sg->updatePolyhedra();
 
 
       if (selChanged) {

@@ -4,6 +4,7 @@
 
 #include "dsm/IPropCalculation.H"
 
+#include "PointNote.H"
 #include "PropertyPanel.H"
 #include "PropertyPanelFactory.H"
 #include "Builder.H"
@@ -156,6 +157,7 @@ void PropertyPanel::SetMinSize(const wxSize& size)
 
 void PropertyPanel::ensureInitialized()
 {
+  const bool built = p_needsInitialization || p_needsRefresh;
   if (p_needsInitialization) {
     initialize();
     p_needsInitialization = false;
@@ -164,6 +166,7 @@ void PropertyPanel::ensureInitialized()
     refresh();
     p_needsRefresh = false;
   }
+  if (built) updatePointNote(this);
 }
 
 
@@ -180,6 +183,7 @@ void PropertyPanel::stateChange(const ResourceDescriptor::RUNSTATE& state)
 {
   if (IsShown()) {
     refresh();
+    updatePointNote(this);
   } else {
     p_needsRefresh = true;
   }
@@ -190,6 +194,7 @@ void PropertyPanel::propertyUpdate(const string &propKey)
 {
   if (IsShown()) {
     refresh();
+    updatePointNote(this);
   } else {
     p_needsRefresh = true;
   }
@@ -200,6 +205,7 @@ void PropertyPanel::attributeUpdate(const string &attrKey)
 {
   if (IsShown()) {
     refresh();
+    updatePointNote(this);
   } else {
     p_needsRefresh = true;
   }

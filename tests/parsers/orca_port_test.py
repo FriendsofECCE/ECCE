@@ -14,7 +14,7 @@ from cases import CASES
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / "scripts/parsers"
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / "scripts/parsers")
 NAMES = "dipoleorigin basispattern solv thermoconds s2 mulliken ezeropt quadpole pntgrp etime dipole solvmodel espcharge energydecomp deltae energy egradvec thermo".split()
 GOLDEN = HERE / "expected/orca-port.json"
 

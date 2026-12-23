@@ -34,6 +34,7 @@
 #include "wxgui/WxResourceTreeItemData.H"
 #include "wxgui/WxStateImageList.H"
 
+#include "dsm/QstStructures.H"
 #include "CalcMgr.H"
 #include "RateBox.H"
 #include "RateDetailsDialog.H"
@@ -630,7 +631,7 @@ private:
 
       dc.SetFont(bold);
       dc.SetTextForeground(codeColour(code));
-      const wxString label = code ? code->label : "?";
+      const wxString label = code ? code->shortLabel : "?";
       dc.DrawText(label, r.x + 18, r.y + 8);
       const string tag = WorkflowSteps::stepTag(b.step);
       if (!tag.empty()) {
@@ -844,7 +845,7 @@ public:
   {
     SetBackgroundStyle(wxBG_STYLE_PAINT);
     SetMinSize(wxSize(70, 28));
-    SetToolTip(wxString("New ") + code.label + " step from the selected box");
+    SetToolTip(wxString("New ") + code.shortLabel + " step from the selected box");
     Bind(wxEVT_PAINT, [this](wxPaintEvent &) {
       wxAutoBufferedPaintDC pdc(this);
       pdc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
@@ -854,8 +855,8 @@ public:
       dc.SetBrush(wxBrush(codeColour(&p_code)));
       dc.DrawRoundedRectangle(wxRect(GetClientSize()).Deflate(1), 6);
       dc.SetTextForeground(*wxWHITE);
-      wxSize ts = dc.GetTextExtent(p_code.label);
-      dc.DrawText(p_code.label, (GetClientSize().x - ts.x) / 2,
+      wxSize ts = dc.GetTextExtent(p_code.shortLabel);
+      dc.DrawText(p_code.shortLabel, (GetClientSize().x - ts.x) / 2,
                   (GetClientSize().y - ts.y) / 2);
     });
     Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &) { p_click(); });
@@ -1279,15 +1280,14 @@ void WorkflowPanel::codeClicked(size_t code)
   vector<ResourceType*> types = rd.getResourceTypes();
   for (size_t i = 0; i < types.size() && !rt; i++)
     if (types[i]->getName() == c.typeName) rt = types[i];
-  if (!rt) { say(string("This installation has no ") + c.label + "."); return; }
+  if (!rt) { say(string("This installation has no ") + c.shortLabel + "."); return; }
 
   Resource *source = 0;
   if (p_session->numMembers() > 0) {
     vector<Resource*> picked = pickedSteps();
     if (picked.size() > 1) {
       if (!WorkflowSteps::canJoin(c)) {
-        say(string("A join is made with G16 (QST2 or QST3) or ORCA (NEB-TS), "
-                   "not ") + c.label + ".");
+        say(WorkflowSteps::joinCodesText());
         return;
       }
       say("");
@@ -1463,7 +1463,7 @@ private:
 WorkflowStepDialog::WorkflowStepDialog(wxWindow *parent, Session *wf,
                                        const WorkflowSteps::Code &code,
                                        ResourceType *type, Resource *source)
-  : wxDialog(parent, wxID_ANY, wxString("New ") + code.label + " step"),
+  : wxDialog(parent, wxID_ANY, wxString("New ") + code.shortLabel + " step"),
     p_session(wf), p_type(type)
 {
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
@@ -1481,7 +1481,7 @@ WorkflowStepDialog::WorkflowStepDialog(wxWindow *parent, Session *wf,
   bool haveResult = false;
   if (source) {
     const WorkflowSteps::Code *sc = WorkflowSteps::codeOf(source);
-    from = string(sc ? sc->label : "") + "  " + source->getName() + "   (" +
+    from = string(sc ? sc->shortLabel : "") + "  " + source->getName() + "   (" +
            ResourceUtils::stateToString(WorkflowSteps::stateOf(source)) + ")";
     haveResult = WorkflowSteps::hasResultGeometry(source);
   }
@@ -1581,7 +1581,7 @@ WorkflowStepDialog::WorkflowStepDialog(wxWindow *parent, Session *wf,
     top->Add(note, 0, wxLEFT | wxRIGHT | wxTOP, 14);
   }
   top->Add(new wxStaticText(this, wxID_ANY,
-      wxString("Then the ") + code.label +
+      wxString("Then the ") + code.shortLabel +
       " Calculation Editor opens with these filled in."),
       0, wxLEFT | wxRIGHT | wxTOP, 14);
 
@@ -1791,7 +1791,7 @@ WorkflowJoinDialog::WorkflowJoinDialog(wxWindow *parent, Session *wf,
                                        const WorkflowSteps::Code &code,
                                        ResourceType *type,
                                        const vector<Resource*> &sources)
-  : wxDialog(parent, wxID_ANY, wxString("New ") + code.label + " join"),
+  : wxDialog(parent, wxID_ANY, wxString("New ") + code.shortLabel + " join"),
     p_session(wf), p_type(type), p_code(code), p_steps(sources)
 {
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
@@ -1810,7 +1810,7 @@ WorkflowJoinDialog::WorkflowJoinDialog(wxWindow *parent, Session *wf,
   for (size_t i = 0; i < sources.size(); i++) {
     const WorkflowSteps::Code *sc = WorkflowSteps::codeOf(sources[i]);
     rows->Add(new wxStaticText(this, wxID_ANY, wxString::FromUTF8(
-                  ((sc ? sc->label : "") + string("  ") +
+                  ((sc ? sc->shortLabel : "") + string("  ") +
                    sources[i]->getName()).c_str())),
               0, wxALIGN_CENTER_VERTICAL);
     wxChoice *role = new wxChoice(this, wxID_ANY);
@@ -1837,7 +1837,7 @@ WorkflowJoinDialog::WorkflowJoinDialog(wxWindow *parent, Session *wf,
   p_what = new wxStaticText(this, wxID_ANY, "");
   top->Add(p_what, 0, wxLEFT | wxRIGHT, 14);
   top->Add(new wxStaticText(this, wxID_ANY,
-      wxString("The structures are given to the ") + code.label +
+      wxString("The structures are given to the ") + code.shortLabel +
       " Calculation Editor's TS Search, which matches the atoms."),
       0, wxLEFT | wxRIGHT | wxTOP, 14);
   p_problem = new wxStaticText(this, wxID_ANY, "");
@@ -1893,9 +1893,11 @@ void WorkflowJoinDialog::validate()
   if (problem.empty()) problem = roles;
   bool guess = false;
   for (size_t i = 0; i < js.size(); i++) guess = guess || js[i].role == "tsguess";
-  const bool orca = string(p_code.typeName) == "orca_es";
-  p_what->SetLabel(orca ? (guess ? "NEB-TS with a TS guess" : "NEB-TS")
-                        : (guess ? "QST3 with a TS guess" : "QST2"));
+  const string rt = WorkflowSteps::joinRunType(p_code);
+  string what = tsEndsOf(rt) == TS_ENDS_QST ? (guess ? "QST3" : "QST2")
+              : rt.find("NEB-TS") != string::npos ? "NEB-TS"
+                                                  : "TS from two ends";
+  p_what->SetLabel(what + (guess ? " with a TS guess" : ""));
   p_problem->SetLabel(wxString::FromUTF8(problem.c_str()));
   p_create->Enable(problem.empty());
   Layout();

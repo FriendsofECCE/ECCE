@@ -9,11 +9,13 @@
 #include <string>
 #include <vector>
 
+#include "util/Ecce.H"
 #include "util/EcceMap.H"
 #include "util/StringTokenizer.H"
 #include "util/EcceURL.H"
 #include "util/TypedFile.H"
 #include "util/WaitingJobs.H"
+#include "util/ServerList.H"
 
 #include "dsm/EDSI.H"
 #include "dsm/EDSIFactory.H"
@@ -23,8 +25,14 @@
 #include "dsm/PropertyTask.H"
 #include "dsm/ResourceDescriptor.H"
 #include "dsm/TaskJob.H"
+#include "dsm/EDSIServerCentral.H"
 #include "dsm/VDoc.H"
 
+#include "dsm/ICalculation.H"
+#include "dsm/TGBSConfig.H"
+#include "tdat/TTheory.H"
+#include "util/EcceException.H"
+#include "comm/RCommand.H"
 #include "comm/JobCatchUp.H"
 #include "comm/OpenSshTransport.H"
 #include "comm/Launch.H"
@@ -76,7 +84,8 @@ bool JobCatchUp::loginFor(const TaskJob* calc, RCommandLogin& login, string& why
 
 
 bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginFn,
-                           const RemoteFn& remote, bool forget)
+                           const RemoteFn& remote, bool forget,
+                           const AuthDataFn& authData)
 {
   Jobdata job = calc->jobdata();
   if (job.jobid.empty()) {
@@ -88,6 +97,14 @@ bool JobCatchUp::reconnect(TaskJob* calc, string& message, const LoginFn& loginF
   if (WaitingJobs::watched(calc->getURL().toString())) {
     message = "previous monitor still running";
     return false;
+  }
+  EDSIServerCentral servers;
+  if ((servers.remoteSubmitEnabled(calc->getURL()) ||
+       ServerList::remoteSubmitSelected(calc->getURL().toString())) &&
+      authData) {
+    bool handled = false;
+    const bool resumed = Launch::resumeRemote(calc, message, authData, handled);
+    if (handled) return resumed;
   }
   ResourceDescriptor::RUNSTATE state = calc->getState();
 
@@ -211,7 +228,8 @@ JobCatchUp::Plan JobCatchUp::plan(TaskJob* calc)
 
 vector<JobCatchUp::Result> JobCatchUp::run(
     std::function<bool(size_t, size_t)> progress, const LoginFn& login,
-    const RemoteFn& remote, std::function<bool(const std::string&)> include)
+    const RemoteFn& remote, std::function<bool(const std::string&)> include,
+    const AuthDataFn& authData)
 {
   vector<Result> results;
   vector<string> urls = WaitingJobs::list();
@@ -229,8 +247,16 @@ vector<JobCatchUp::Result> JobCatchUp::run(
     TaskJob* calc =
         dynamic_cast<TaskJob*>(EDSIFactory::getResource(EcceURL(urls[i])));
     if (!calc) {
-      // Removed or renamed meanwhile; nothing left to catch up.
-      WaitingJobs::remove(urls[i]);
+      // Removed or renamed meanwhile: nothing left to catch up.  A data
+      // server that does not answer now is not that; the record waits.
+      std::unique_ptr<EDSI> edsi(EDSIFactory::getEDSI(EcceURL(urls[i])));
+      vector<MetaDataRequest> wanted(1);
+      wanted[0].name = "DAV:getlastmodified";
+      vector<MetaDataResult> got;
+      if (!edsi || edsi->getMetaData(wanted, got) ||
+          edsi->m_msgStack.findKey("RESOURCE_NOT_FOUND") ||
+          edsi->m_msgStack.findKey("NOT_EXIST"))
+        WaitingJobs::remove(urls[i]);
       continue;
     }
     ResourceDescriptor::RUNSTATE state = calc->getState();
@@ -241,7 +267,7 @@ vector<JobCatchUp::Result> JobCatchUp::run(
       WaitingJobs::remove(urls[i]);
       continue;
     }
-    r.ok = reconnect(calc, r.message, login, remote, false);
+    r.ok = reconnect(calc, r.message, login, remote, false, authData);
     r.message = calc->getName() + ": " + r.message;
     results.push_back(r);
   }
@@ -251,6 +277,57 @@ vector<JobCatchUp::Result> JobCatchUp::run(
 
 //  The stored outputs are copied to a scratch directory and read by the job
 //  store as an import is: that is the one path that parses without a login.
+
+namespace {
+
+//  An output imported before the importer could read its setup (an ORCA -3c
+//  composite before #898) has no theory or no basis, so the Viewer cannot
+//  compute its orbitals.  The import's own setup step, run on the stored
+//  output, fills them in (#1436).  Only for an imported calculation: a
+//  launched one has the setup it was run with.
+void refreshImportSetup(TaskJob* calc, const std::string& stage,
+                        const std::string& file)
+{
+  ICalculation* icalc = dynamic_cast<ICalculation*>(calc);
+  const JCode* code = calc->application();
+  if (!icalc || !code || file.empty()) return;
+  std::unique_ptr<TTheory> theory(icalc->theory());
+  if (theory) {
+    if (!code->theoryNeedsBasis(*theory)) return;
+    std::unique_ptr<TGBSConfig> basis(icalc->gbsConfig());
+    if (basis) return;
+  }
+  const std::string script = code->getScript("CalcImport");
+  const std::string sub = stage + "/setup";
+  if (script.empty() || mkdir(sub.c_str(), 0700) != 0) return;
+  RCommand sh("system");
+  std::string out;
+  if (!sh.isOpen() || !sh.cd(sub) ||
+      !sh.exec("ln -s " + RCommand::quotePath("../" + file) + " " +
+               RCommand::quotePath(file)) ||
+      !sh.execout(RCommand::quotePath(Ecce::codeFile(Ecce::CodeParsers, script)) +
+                  " " + RCommand::quotePath(file), out))
+    return;
+  //  The import step also resets the run state and dates; they stay.
+  const ResourceDescriptor::RUNSTATE state = calc->getState();
+  std::vector<MetaDataResult> kept;
+  for (const char* key : {"startdate", "completiondate", "runStatusReason"}) {
+    MetaDataResult m;
+    m.name = VDoc::getEcceNamespace() + ":" + key;
+    m.value = calc->getProp(m.name);
+    kept.push_back(m);
+  }
+  try {
+    calc->import(sub, file);
+  } catch (EcceException&) {
+    //  The properties are still re-parsed; the setup stays as it was.
+  }
+  calc->setState(state);
+  calc->addProps(kept);
+}
+
+}  // namespace
+
 bool JobCatchUp::reparse(TaskJob* calc, std::string& message)
 {
   if (!calc || !calc->application()) {
@@ -301,6 +378,8 @@ bool JobCatchUp::reparse(TaskJob* calc, std::string& message)
   }
   if (kvargs["##parse##"].empty()) kvargs["##parse##"] = kvargs["##output##"];
   if (kvargs["##output##"].empty()) kvargs["##output##"] = kvargs["##parse##"];
+  if (state == ResourceDescriptor::STATE_LOADED)
+    refreshImportSetup(calc, stage, kvargs["##parse##"]);
 
   Launch launch(calc, kvargs, false, stage + "/", calc->getName(), true);
   bool ok = launch.validateLocalDir() &&

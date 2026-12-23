@@ -18,6 +18,7 @@
 #include <atomic>
 #include <future>
 #include <thread>
+#include <sstream>
     using std::find;
     using std::min;
     using std::max;
@@ -41,12 +42,15 @@
 #include "util/StringTokenizer.H"
 #include "util/TempStorage.H"
 #include "util/TypedFile.H"
+#include "util/ServerList.H"
 
 #include "tdat/Fragment.H"
 #include "tdat/GUIValues.H"
 #include "tdat/QmSolventWarning.H"
+#include "tdat/ExcludeNodes.H"
 #include "tdat/QueueMgr.H"
 #include "tdat/TTheory.H"
+#include "tdat/AuthCache.H"
 
 #include "MemoryUnits.H"
 
@@ -83,6 +87,9 @@
 
 #define MAX_PROCS_LIMIT     32
 #define DFLT_WALL_TIME      120
+//  The fields' top where the queue sets no limit.
+#define MAX_MEMORY_GB       65536
+#define MAX_SCRATCH_MB      100000000
 #define MAX_PRIORITY        19
 
 
@@ -151,6 +158,7 @@ LaunchPanel::~LaunchPanel()
 
 void LaunchPanel::focusGainedCB(wxFocusEvent& event)
 {
+    this->refreshSubmissionMode();
     event.Skip();
 }
 
@@ -177,9 +185,13 @@ void LaunchPanel::createControls()
     p_localCores            = false;
     p_threadsPanel          = NULL;
     p_threadsSpin           = NULL;
+    p_gpuPanel              = NULL;
+    p_gpuSpin               = NULL;
+    p_gpuTypeChoice         = NULL;
     p_ranksInfoText         = NULL;
     p_memNodeText           = NULL;
     p_bookText              = NULL;
+    p_excludeText           = NULL;
     p_priorityPanel         =        (ewxPanel *)(FindWindow(ID_PANEL_WXLAUNCHER_PRIORITY));
     p_priorityChoice        =       (ewxChoice *)(FindWindow(ID_CHOICE_WXLAUNCHER_PRIORITY));
     p_priorityChoice->Append("Normal");
@@ -202,6 +214,7 @@ void LaunchPanel::createControls()
     p_maxMemoryPanel        =        (ewxPanel *)(FindWindow(ID_PANEL_WXLAUNCHER_MAXMEMORY));
     p_maxMemoryParamEdit    = (WxParameterEdit *)(FindWindow(ID_PARAMEDIT_WXLAUNCHER_MAXMEMORY));
     this->buildThreadsRow();
+    this->buildGpuRow();
     p_minScratchPanel       =        (ewxPanel *)(FindWindow(ID_PANEL_WXLAUNCHER_MINSCRATCH));
     p_minScratchParamEdit   = (WxParameterEdit *)(FindWindow(ID_PARAMEDIT_WXLAUNCHER_MINSCRATCH));
     p_wallTimePanel         =        (ewxPanel *)(FindWindow(ID_PANEL_WXLAUNCHER_WALLTIME));
@@ -244,6 +257,7 @@ void LaunchPanel::createControls()
     p_launchButton->Enable(false);
 
     p_machSettingsButton    =       (ewxButton *)(FindWindow(ID_BUTTON_WXLAUNCHER_MACHSETTINGS));
+    this->buildSubmissionModeRow();
     this->buildAdvanced();
     this->buildProfileRow();
     this->fitLabelColumn();
@@ -256,6 +270,7 @@ void LaunchPanel::createControls()
     //  A fixed five lines: the fields, not the log, take the window's
     //  height, and a taller window gives the log no more room.
     p_messagesFeedback->SetMinSize(wxSize(-1, 5 * p_messagesFeedback->GetCharHeight() + 8));
+    p_messagesFeedback->fillHeight();
     if (p_host->inlineWarnings())
         compactLayout();
 }
@@ -336,14 +351,38 @@ void LaunchPanel::setFeedbackCaption(string cptn)
  *
  *  This method assumes that the slctPrefs object is non-null.
  */
+static void invalidateTree(wxWindow *w)
+{
+    w->InvalidateBestSize();
+    for (wxWindow *c : w->GetChildren())
+        if (!c->IsTopLevel()) invalidateTree(c);
+}
+
+
+static void layoutTree(wxWindow *w)
+{
+    if (w->GetSizer()) w->Layout();
+    for (wxWindow *c : w->GetChildren())
+        if (c->IsShown() && !c->IsTopLevel()) layoutTree(c);
+}
+
+
 /**
  *  Size the frame to the controls now shown.  Fit() alone cannot shrink it:
  *  the minimum size set when every panel was still shown would hold it tall.
+ *  A nested panel keeps the best size it had before a block in it was shown
+ *  or hidden, and a panel whose size does not change is not laid out again,
+ *  so both are redone for the whole tree; else blocks overlap (#1438).
  */
 void LaunchPanel::refit()
 {
+    // The generated form set an explicit minimum before dynamic rows existed.
+    // Let the host measure the current sizer instead of that initial size.
+    SetMinSize(wxDefaultSize);
+    invalidateTree(this);
     Layout();
     p_host->relayout();
+    layoutTree(this);
 }
 
 
@@ -377,6 +416,18 @@ void LaunchPanel::refreshControls()
     {
         this->refreshAllocationAccount();
         const Queue *slctQueue = this->refreshQueues(machRgstn);
+        //  The GPUs belong to the machine, like its other launch values.
+        if (p_gpuSpin != NULL)
+        {
+            //  The range first: the previous machine's would clamp the count.
+            p_gpuSpin->SetRange(0, slctQueue && slctQueue->hasGpus()
+                                       ? (int)slctQueue->maxGpus() : 64);
+            p_gpuSpin->SetValue(p_slctPrefs->getGpus());
+            p_gpuTypeChoice->Clear();
+            p_gpuTypeChoice->Append(p_slctPrefs->getGpuType().empty()
+                                    ? string("Any") : p_slctPrefs->getGpuType());
+            p_gpuTypeChoice->SetSelection(0);
+        }
         this->refreshProcessors(machRgstn, slctQueue);
         this->refreshMemoryLimit(slctQueue);
         this->refreshScratchSpace(slctQueue);
@@ -391,11 +442,15 @@ void LaunchPanel::refreshControls()
     //  Show and/or hide controls depending on whether or not machine is queued
     p_wkstnSpcfcPanel->Show(!isBatch);
     p_batchSpcfcPanel->Show(isBatch);
+    //  Not only through refreshLaunchControls, which needs a calculation.
+    this->refreshGpuRow();
+    this->refreshExcludedNodes();
 
     string shellName = this->refreshShells(machRgstn);
     this->refreshAuthentication(machRgstn, shellName);
     this->refreshLocality();
     this->refreshRemoteSection();
+    this->refreshSubmissionMode();
 
     this->refreshCalcDirectory();
     this->refreshScratchDirectory();
@@ -416,6 +471,7 @@ void LaunchPanel::refreshControls()
 void LaunchPanel::clearControls()
 {
     p_machineNameStaticText->SetLabel("");
+    this->refreshSubmissionMode();
 
     bool prevState = p_inCtrlUpdate;
     p_inCtrlUpdate = true;
@@ -1097,6 +1153,57 @@ bool LaunchPanel::hookProfile(const string& name)
 
 
 /**
+ *  Put the read-only submission mode beside Machine settings. Keeping both
+ *  controls in one row lets the Advanced fold move them together.
+ */
+void LaunchPanel::buildSubmissionModeRow()
+{
+    wxWindow *parent = p_machSettingsButton->GetParent();
+    wxSizer *sizer = p_machSettingsButton->GetContainingSizer();
+    wxSizerItem *item = sizer->GetItem(p_machSettingsButton);
+    size_t index = 0;
+    for (; index < sizer->GetItemCount(); index++)
+        if (sizer->GetItem(index) == item)
+            break;
+    const int proportion = item->GetProportion();
+    const int flags = item->GetFlag();
+    const int border = item->GetBorder();
+    sizer->Detach(p_machSettingsButton);
+
+    p_machineSettingsRow = new wxPanel(parent, wxID_ANY, wxDefaultPosition,
+                                       wxDefaultSize, wxBORDER_NONE);
+    wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
+    p_machineSettingsRow->SetSizer(row);
+    p_machSettingsButton->Reparent(p_machineSettingsRow);
+    row->Add(p_machSettingsButton, 0, wxALIGN_CENTER_VERTICAL);
+    p_submissionModeText = new ewxStaticText(p_machineSettingsRow, wxID_ANY,
+        _("Local Submission"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT);
+    p_submissionModeText->SetMinSize(FromDIP(wxSize(145, -1)));
+    row->Add(p_submissionModeText, 0, wxALIGN_CENTER_VERTICAL|wxLEFT, 8);
+    sizer->Insert(index, p_machineSettingsRow, proportion, flags, border);
+}
+
+
+void LaunchPanel::refreshSubmissionMode()
+{
+    if (p_submissionModeText == NULL)
+        return;
+
+    bool remote = false;
+    if (p_taskJob != NULL && p_slctPrefs != NULL)
+    {
+        RefMachine *machine = p_slctPrefs->getRegisteredMachine();
+        remote = machine != NULL && !machine->noRemoteAccess() &&
+                 !machine->userSubmit() &&
+                 ServerList::remoteSubmitSelected(
+                     p_taskJob->getURL().toString());
+    }
+    p_submissionModeText->SetLabel(
+        remote ? _("Remote Submission") : _("Local Submission"));
+}
+
+
+/**
  *  The fold's button and panel go in after the directories.  A button, not
  *  a wxCollapsiblePane, as in Register Machines.
  */
@@ -1124,7 +1231,7 @@ void LaunchPanel::buildAdvanced()
     p_advPanel->Hide();
 
     wxWindow *wins[3] = { FindWindow(ID_PANEL_WXLAUNCHER_USERNAME),
-                          p_scratchDrctyPanel, p_machSettingsButton };
+                          p_scratchDrctyPanel, p_machineSettingsRow };
     for (int i = 0; i < 3; i++)
     {
         wxSizer *s = wins[i]->GetContainingSizer();
@@ -1184,7 +1291,7 @@ void LaunchPanel::placeAdvancedWidgets(bool inFold)
                 s.win->Reparent(p_advPanel);
                 //  The fields span the column; the button keeps its size.
                 p_advPanel->GetSizer()->Add(s.win, 0,
-                    (s.win == p_machSettingsButton ? wxALIGN_LEFT : wxGROW)|wxALL, 3);
+                    (s.win == p_machineSettingsRow ? wxALIGN_LEFT : wxGROW)|wxALL, 3);
             }
             else
             {
@@ -1344,6 +1451,11 @@ void LaunchPanel::updatePreferences()
         p_slctPrefs->setNodes(p_batchNodesParamEdit->getValue());
         if (p_threadsSpin != NULL)
             p_slctPrefs->setThreads(p_threadsSpin->GetValue());
+        if (p_gpuSpin != NULL)
+        {
+            p_slctPrefs->setGpus(p_gpuSpin->GetValue());
+            p_slctPrefs->setGpuType(this->chosenGpuType());
+        }
 
         if (p_slctPrefs->isOptionSupported("TL"))
             p_slctPrefs->setMaxWallTime(p_wallTimeEdit->getValue());
@@ -1529,6 +1641,14 @@ void LaunchPanel::compactLayout()
       if (!it) continue;
       it->SetFlag(it->GetFlag() | wxEXPAND);
       w->SetMinSize(FromDIP(wxSize(260, -1)));
+    }
+    // Below the button, not beside it: one row of both is wider than the column.
+    if (wxBoxSizer *row = dynamic_cast<wxBoxSizer*>(p_machineSettingsRow->GetSizer())) {
+      row->SetOrientation(wxVERTICAL);
+      row->GetItem(p_machSettingsButton)->SetFlag(wxALIGN_LEFT);
+      wxSizerItem *mode = row->GetItem(p_submissionModeText);
+      mode->SetFlag(wxALIGN_LEFT|wxTOP);
+      mode->SetBorder(FromDIP(2));
     }
     SetMinSize(wxDefaultSize);   // set to the width of the first layout
     Layout();
@@ -2148,18 +2268,22 @@ void LaunchPanel::refreshMemoryLimit(const Queue *slctQueue)
             dflt = slctQueue->defMemory();
         }
 
-        if (value == 0)
-            value = ((dflt == 0) ? (vmax / 10) : dflt);
-
         //  0 (a machine without queues) and Queue's INT_MAX (a queue
-        //  without memLimit) mean no limit: no upper bound shown, and the
-        //  saved value stands.
+        //  without memLimit) mean no limit: no upper bound shown, the saved
+        //  value stands, and there is nothing to take a tenth of: without a
+        //  default the job asks for no amount (0).
         const bool limited = vmax > 0 && vmax < (unsigned long)INT_MAX;
+        //  The field's own top was once filled in and saved for such a queue.
+        if (!limited && value >= MemoryUnits::gbToMB(MAX_MEMORY_GB))
+            value = 0;
+        if (value == 0)
+            value = dflt != 0 ? dflt : limited ? vmax / 10 : 0;
+
         if (limited && value > vmax)
             value = vmax / 2;
 
         p_maxMemoryParamEdit->setRange(0, limited ? MemoryUnits::mbToGB(vmax)
-                                                  : 65536);
+                                                  : MAX_MEMORY_GB);
         p_maxMemoryParamEdit->setRangeVisible(limited);
         p_maxMemoryParamEdit->setValue(MemoryUnits::mbToGB(value));
         p_maxMemoryParamEdit->setUnitsLabel("GB");
@@ -2195,15 +2319,17 @@ void LaunchPanel::refreshScratchSpace(const Queue *slctQueue)
             dflt = slctQueue->defScratch();
         }
 
-        if (value == 0)
-            value = ((dflt > 0) ? dflt : (vmax / 10));
-
         //  No limit as for the memory limit.
         const bool limited = vmax > 0 && vmax < (unsigned long)INT_MAX;
+        if (!limited && value >= (unsigned long)MAX_SCRATCH_MB)
+            value = 0;
+        if (value == 0)
+            value = dflt > 0 ? dflt : limited ? vmax / 10 : 0;
+
         if (limited && value > vmax)
             value = vmax / 2;
 
-        p_minScratchParamEdit->setRange(0, limited ? (int)vmax : 100000000);
+        p_minScratchParamEdit->setRange(0, limited ? (int)vmax : MAX_SCRATCH_MB);
         p_minScratchParamEdit->setRangeVisible(limited);
         p_minScratchParamEdit->setValue(value);
         p_minScratchParamEdit->setUnitsLabel(units);
@@ -2763,6 +2889,8 @@ void LaunchPanel::updateControls(Launchdata ldat)
         if (ldat.threads > 0 && p_threadsSpin != NULL)
             p_threadsSpin->SetValue((int)ldat.threads);
 
+        this->showGpus((int)ldat.gpus, ldat.gpuType);
+
         if (p_slctPrefs->isOptionSupported("MM") && (ldat.maxmemory > 0))
         {
             //  ldat.maxmemory is MB (TaskJob.H); field is GB.
@@ -3022,6 +3150,22 @@ void LaunchPanel::launchCalc(const bool& fullLaunchFlag)
 
     EcceMap kvargs;
     buildArgs(kvargs);
+
+    // Remote-submit credentials are read only on AuthCache's owning GUI
+    // thread, and only for the data-server root that contains this task.
+    Launch::authDataForUrl = [](const string& url) {
+        if (wxThread::IsMain()) {
+            RCommand::applyDeferredPassCache();
+            return AuthCache::getCache().pipeDataFor(vector<string>(1, url));
+        }
+        std::promise<string> data;
+        wxTheApp->CallAfter([url, &data]() {
+            RCommand::applyDeferredPassCache();
+            data.set_value(AuthCache::getCache().pipeDataFor(
+                                      vector<string>(1, url)));
+        });
+        return data.get_future().get();
+    };
 
     // userSubmit configuration setting forces a staged launch
     RefMachine *rgstn = p_slctPrefs->getRegisteredMachine();
@@ -3283,6 +3427,7 @@ void LaunchPanel::buildArgs(EcceMap& kvargs)
     if (p_slctPrefs->isOptionSupported("Q"))
     {
         kvargs["##queue##"] = ldat.queue;
+        LaunchBatch::queueArgs(ldat, kvargs);
 
         if (p_slctPrefs->isOptionSupported("AA"))
             kvargs["##account_no##"] = p_slctPrefs->getProfile(p_profile).account;
@@ -3572,7 +3717,7 @@ void LaunchPanel::saveJob()
         ldat.queue = p_slctPrefs->getProfile(p_profile).queue;
         if (ldat.queue.empty())
             ldat.queue = p_slctPrefs->getQueueName();
-        ldat.nodes = p_slctPrefs->getNodes();
+        ldat.nodes = p_slctPrefs->getNodes() > 0 ? p_slctPrefs->getNodes() : 1;
         ldat.priority = "";
 
         if (p_slctPrefs->isOptionSupported("TL"))
@@ -3602,6 +3747,8 @@ void LaunchPanel::saveJob()
 
     ldat.totalprocs = p_slctPrefs->getProcessors();
     ldat.threads = p_slctPrefs->isOptionSupported("Q") ? p_slctPrefs->getThreads() : 1;
+    ldat.gpus = p_slctPrefs->isOptionSupported("Q") ? p_slctPrefs->getGpus() : 0;
+    ldat.gpuType = ldat.gpus > 0 ? p_slctPrefs->getGpuType() : string();
     ldat.remoteShell = p_slctPrefs->getRemoteShell();
     AllocationProfiles::Profile prof = p_slctPrefs->getProfile(p_profile);
     ldat.rundir = prof.rundir;
@@ -3788,6 +3935,9 @@ void LaunchPanel::buildThreadsRow()
     p_bookText = new ewxStaticText(p_threadsPanel, wxID_STATIC, "",
                                    wxDefaultPosition, wxDefaultSize, 0);
     col->Add(p_bookText, 0, wxLEFT|wxTOP, 3);
+    p_excludeText = new ewxStaticText(p_threadsPanel, wxID_STATIC, "",
+                                      wxDefaultPosition, wxDefaultSize, 0);
+    col->Add(p_excludeText, 0, wxLEFT|wxTOP, 3);
     p_threadsPanel->SetSizer(col);
 
     sizer->Add(p_threadsPanel, 0, wxGROW|wxALIGN_CENTER_VERTICAL|wxALL, 3);
@@ -3872,8 +4022,158 @@ void LaunchPanel::refreshRanksInfo()
     p_bookText->SetLabel(booked.empty() ? string() :
         "Books " + booked + " (cores \xC3\x97 wall time)");
     p_bookText->Show(!booked.empty());
-    p_threadsPanel->Layout();
+
+    this->refreshExcludedNodes();
+    this->refreshGpuRow();
     this->refreshCoresWarning();
+}
+
+
+/**
+ *  The nodes the machine's settings keep jobs off (#1401).
+ */
+void LaunchPanel::refreshExcludedNodes()
+{
+    if (p_excludeText == NULL)
+        return;
+    string excluded;
+    bool bad = false;
+    RefMachine *rm = p_slctPrefs ? p_slctPrefs->getRegisteredMachine() : NULL;
+    if (rm != NULL)
+    {
+        const QueueManager *qm = QueueManager::lookup(rm->refname());
+        if (qm != NULL)
+            excluded = ExcludeNodes::list(RefMachine::config(rm->refname()),
+                                          qm->queueMgrName(), bad);
+    }
+    string shown = excluded;
+    if (shown.size() > 45)
+        shown = shown.substr(0, shown.rfind(',', 45) == string::npos
+                                ? 45 : shown.rfind(',', 45)) + ", ...";
+    p_excludeText->SetLabel(bad ? string("Excluded nodes: none, the list is not valid")
+                                : "Excluded nodes: " + shown);
+    p_excludeText->SetToolTip((bad ? ExcludeNodes::error() : excluded) +
+        "\nSet in Register Machines, Job script tab.");
+    p_excludeText->Show(bad || !excluded.empty());
+    p_threadsPanel->Layout();
+}
+
+
+const Queue *LaunchPanel::selectedQueue() const
+{
+    int sel = p_queueChoice->GetSelection();
+    return sel == wxNOT_FOUND ? NULL
+                              : (const Queue *)(p_queueChoice->GetClientData(sel));
+}
+
+
+/**
+ *  GPUs for the job (#526), under the threads row.  Shown for a queue that
+ *  Register Machines gives GPUs, or while a count is set, so a stored request
+ *  is never hidden.
+ */
+void LaunchPanel::buildGpuRow()
+{
+    wxSizer *sizer = p_maxMemoryPanel->GetContainingSizer();
+    wxWindow *parent = p_maxMemoryPanel->GetParent();
+
+    p_gpuPanel = new ewxPanel(parent, wxID_ANY, wxDefaultPosition,
+                              wxDefaultSize, wxNO_BORDER|wxTAB_TRAVERSAL);
+    wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
+    ewxStaticText *label = new ewxStaticText(p_gpuPanel, wxID_STATIC,
+        _("GPUs:"), wxDefaultPosition, FromDIP(wxSize(120, -1)), wxALIGN_LEFT);
+    row->Add(label, 0, wxALIGN_CENTER_VERTICAL, 3);
+    row->AddSpacer(10);
+    p_gpuSpin = new wxSpinCtrl(p_gpuPanel, wxID_ANY, "0", wxDefaultPosition,
+        FromDIP(wxSize(80, -1)), wxSP_ARROW_KEYS, 0, 64, 0);
+    p_gpuSpin->SetToolTip(_("GPUs to request from the queue. GROMACS then runs "
+        "mdrun as one rank with every processor as a thread and the "
+        "non-bonded, PME and bonded work on the GPU. Other codes do not use "
+        "GPUs."));
+    row->Add(p_gpuSpin, 0, wxALIGN_CENTER_VERTICAL, 3);
+    row->AddSpacer(10);
+    p_gpuTypeChoice = new wxChoice(p_gpuPanel, wxID_ANY);
+    p_gpuTypeChoice->SetToolTip(_("GPU type, as the queue names it; Any asks "
+        "for no particular type."));
+    row->Add(p_gpuTypeChoice, 0, wxALIGN_CENTER_VERTICAL, 3);
+    p_gpuPanel->SetSizer(row);
+    sizer->Add(p_gpuPanel, 0, wxGROW|wxALIGN_CENTER_VERTICAL|wxALL, 3);
+    p_gpuPanel->Show(false);
+
+    auto edited = [this](wxCommandEvent&) {
+        if (!p_inCtrlUpdate) { p_prefsEdited = true; this->refreshLaunchControls(); }
+    };
+    p_gpuSpin->Bind(wxEVT_SPINCTRL, edited);
+    p_gpuSpin->Bind(wxEVT_TEXT, edited);
+    p_gpuTypeChoice->Bind(wxEVT_CHOICE, edited);
+}
+
+
+void LaunchPanel::refreshGpuRow()
+{
+    if (p_gpuPanel == NULL)
+        return;
+    bool batch = p_slctPrefs != NULL && p_slctPrefs->isOptionSupported("Q");
+    const Queue *q = batch ? selectedQueue() : NULL;
+    bool has = q != NULL && q->hasGpus();
+    p_gpuPanel->Show(batch && (has || p_gpuSpin->GetValue() > 0));
+    if (!p_gpuPanel->IsShown())
+        return;
+
+    p_gpuSpin->SetRange(0, has ? (int)q->maxGpus() : 64);
+    string keep = this->chosenGpuType();
+    p_gpuTypeChoice->Clear();
+    p_gpuTypeChoice->Append("Any");
+    std::istringstream types(q ? q->gpuTypes() : string());
+    string t;
+    while (types >> t)
+        p_gpuTypeChoice->Append(t);
+    if (!keep.empty() && !p_gpuTypeChoice->SetStringSelection(keep))
+    {
+        p_gpuTypeChoice->Append(keep);
+        p_gpuTypeChoice->SetStringSelection(keep);
+    }
+    if (keep.empty())
+        p_gpuTypeChoice->SetSelection(0);
+    p_gpuTypeChoice->Show(p_gpuTypeChoice->GetCount() > 1);
+    p_gpuPanel->Layout();
+}
+
+
+//  The GPU type chosen, "" for Any.
+string LaunchPanel::chosenGpuType() const
+{
+    int sel = p_gpuTypeChoice->GetSelection();
+    string t = sel == wxNOT_FOUND ? string() : (string)p_gpuTypeChoice->GetString(sel);
+    return t == "Any" ? string() : t;
+}
+
+
+//  A count and type as stored; an empty type is Any, not whatever the
+//  machine's last choice was.
+void LaunchPanel::showGpus(int n, const string& type)
+{
+    if (p_gpuSpin == NULL)
+        return;
+    p_gpuSpin->SetValue(n < 0 ? 0 : n);
+    this->refreshGpuRow();
+    if (type.empty())
+        p_gpuTypeChoice->SetSelection(0);
+    else if (!p_gpuTypeChoice->SetStringSelection(type))
+    {
+        p_gpuTypeChoice->Append(type);
+        p_gpuTypeChoice->SetStringSelection(type);
+    }
+}
+
+
+void LaunchPanel::setGpus(int n, const string& type)
+{
+    if (p_gpuSpin == NULL)
+        return;
+    this->showGpus(n, type);
+    p_prefsEdited = true;
+    this->refreshLaunchControls();
 }
 
 
@@ -3934,6 +4234,8 @@ string LaunchPanel::hookGet(const string& what)
             all += (i ? "," : "") + (string)c->GetString(i);
         return all;
     }
+    if (what == "logunused")
+        return StringConverter::toString(p_messagesFeedback->unusedHeight());
     if (what == "queue")
         return (string)p_queueChoice->GetStringSelection();
     if (what == "procsmax")
@@ -3952,14 +4254,29 @@ string LaunchPanel::hookGet(const string& what)
                    ? (string)p_coresWarnStaticText->GetLabel() : "";
     if (what == "threads")
         return StringConverter::toString(p_threadsSpin->GetValue());
+    if (what == "gpus")
+        return p_gpuPanel->IsShown() ? StringConverter::toString(p_gpuSpin->GetValue()) : "";
+    if (what == "gputype")
+        return this->chosenGpuType();
+    if (what == "gputypes")
+    {
+        string all;
+        for (unsigned i = 1; i < p_gpuTypeChoice->GetCount(); i++)
+            all += (i > 1 ? "," : "") + (string)p_gpuTypeChoice->GetString(i);
+        return all;
+    }
     if (what == "ranksinfo")
         return p_threadsPanel->IsShown() ? (string)p_ranksInfoText->GetLabel() : "";
     if (what == "booked")
         return p_bookText->IsShown() ? (string)p_bookText->GetLabel() : "";
+    if (what == "excluded")
+        return p_excludeText->IsShown() ? (string)p_excludeText->GetLabel() : "";
     if (what == "memnode")
         return p_memNodeText->IsShown() ? (string)p_memNodeText->GetLabel() : "";
     if (what == "memory")
         return StringConverter::toString(p_maxMemoryParamEdit->getValue());
+    if (what == "scratchspace")
+        return StringConverter::toString(p_minScratchParamEdit->getValue());
     if (what == "memrange")
         return p_maxMemoryParamEdit->getRangeVisible()
                    ? p_maxMemoryParamEdit->getRangeLabel() : "";

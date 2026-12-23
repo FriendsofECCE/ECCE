@@ -276,7 +276,7 @@ struct Parser {
              o == ">=" ? c >= 0 : o == "<" ? c < 0 : c > 0;
     }
     double a;
-    return toNumber(lv, a) ? a != 0 : !lv.empty();
+    return toNumber(lv, a) ? a != 0 : !trim(lv).empty();
   }
 };
 

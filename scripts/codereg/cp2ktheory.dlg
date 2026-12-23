@@ -1,0 +1,103 @@
+# Same settings as cp2ktheory.py; keep the two in step.  Every name is a key
+# ai.cp2k reads.  The functional's label also decides the GTH potentials
+# (functionalInfo() there).  CP2K has no memory keyword, so none is asked for.
+
+dialog title="ECCE CP2K Editor: Theory Details"
+
+box label="Exchange-Correlation" cols=1
+combo name=ES.Theory.GPW.Functional label="Functional:" choices="PBE|revPBE|BLYP|BP86|LDA (Pade)" default=PBE export=1
+combo name=ES.Theory.GPW.Dispersion label="Dispersion:" choices="None|DFT-D3 (zero damping)|DFT-D3 (Becke-Johnson damping)" default=None export=1
+
+# The MOLOPT families of BASIS_MOLOPT; the short-range (SR) sets exist for
+# fewer elements, and ai.cp2k falls back per element.
+box label="Basis Set and Potential" cols=1
+combo name=ES.Theory.GPW.BasisLevel label="Basis level:" choices="DZVP-MOLOPT-SR-GTH|DZVP-MOLOPT-GTH|SZV-MOLOPT-SR-GTH|SZV-MOLOPT-GTH|TZVP-MOLOPT-GTH|TZV2P-MOLOPT-GTH" default=DZVP-MOLOPT-SR-GTH export=1
+
+# A header line of a library file is an element symbol and names; the data
+# under it starts with a number.  The files may only exist on the machine
+# that runs the job, hence the second note.
+box label="Library Files" cols=1
+filecount name=nBasis dir=$ES.Theory.GPW.LibraryDir file=$ES.Theory.GPW.BasisFile match="^\s*[A-Z][A-Za-z]?\s+[A-Za-z]"
+filecount name=nPot dir=$ES.Theory.GPW.LibraryDir file=$ES.Theory.GPW.PotentialFile match="^\s*[A-Z][A-Za-z]?\s+[A-Za-z]"
+text name=ES.Theory.GPW.LibraryDir label="Directory:" default=/usr/share/cp2k export=1
+text name=ES.Theory.GPW.BasisFile label="Basis file:" default=BASIS_MOLOPT export=1
+text name=ES.Theory.GPW.PotentialFile label="Potential file:" default=GTH_POTENTIALS export=1
+note label="   Basis sets for $nBasis elements, potentials for $nPot elements found.\n   ai.cp2k picks them for each element in the structure." show_if="nBasis>=0 && nPot>=0"
+note label="   The library files cannot be read here (they may only exist on\n   the compute host).  ai.cp2k will refuse to write the input file\n   unless it can read both." show_if="!(nBasis>=0 && nPot>=0)"
+
+# A blank basis or potential: ai.cp2k picks it; a blank file: the ones above.
+box label="Per-element Basis and Potential" cols=5
+text name=ES.Theory.GPW.KindElement1 label="Element:" export=1
+text name=ES.Theory.GPW.KindBasis1 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement1"
+text name=ES.Theory.GPW.KindBasisFile1 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement1"
+text name=ES.Theory.GPW.KindPotential1 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement1"
+text name=ES.Theory.GPW.KindPotentialFile1 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement1"
+text name=ES.Theory.GPW.KindElement2 label="Element:" export=1
+text name=ES.Theory.GPW.KindBasis2 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement2"
+text name=ES.Theory.GPW.KindBasisFile2 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement2"
+text name=ES.Theory.GPW.KindPotential2 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement2"
+text name=ES.Theory.GPW.KindPotentialFile2 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement2"
+text name=ES.Theory.GPW.KindElement3 label="Element:" export=1
+text name=ES.Theory.GPW.KindBasis3 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement3"
+text name=ES.Theory.GPW.KindBasisFile3 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement3"
+text name=ES.Theory.GPW.KindPotential3 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement3"
+text name=ES.Theory.GPW.KindPotentialFile3 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement3"
+text name=ES.Theory.GPW.KindElement4 label="Element:" export=1
+text name=ES.Theory.GPW.KindBasis4 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement4"
+text name=ES.Theory.GPW.KindBasisFile4 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement4"
+text name=ES.Theory.GPW.KindPotential4 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement4"
+text name=ES.Theory.GPW.KindPotentialFile4 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement4"
+text name=ES.Theory.GPW.KindElement5 label="Element:" export=1
+text name=ES.Theory.GPW.KindBasis5 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement5"
+text name=ES.Theory.GPW.KindBasisFile5 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement5"
+text name=ES.Theory.GPW.KindPotential5 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement5"
+text name=ES.Theory.GPW.KindPotentialFile5 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement5"
+text name=ES.Theory.GPW.KindElement6 label="Element:" export=1
+text name=ES.Theory.GPW.KindBasis6 label="Basis:" export=1 enable_if="ES.Theory.GPW.KindElement6"
+text name=ES.Theory.GPW.KindBasisFile6 label="Basis file:" export=1 enable_if="ES.Theory.GPW.KindElement6"
+text name=ES.Theory.GPW.KindPotential6 label="Potential:" export=1 enable_if="ES.Theory.GPW.KindElement6"
+text name=ES.Theory.GPW.KindPotentialFile6 label="Potential file:" export=1 enable_if="ES.Theory.GPW.KindElement6"
+
+box label="Plane-Wave Grid" cols=2
+float name=ES.Theory.GPW.Cutoff label="Cutoff:" unit=Ry default=400.0 hard="(0..)" soft="[100..1200]" export=1
+float name=ES.Theory.GPW.RelCutoff label="Relative Cutoff:" unit=Ry default=60.0 hard="(0..)" soft="[20..200]" export=1
+int name=ES.Theory.GPW.NGrids label="Number of Grids:" default=4 hard="[1..10]" export=1
+
+# A multiplicity above 1 forces UKS in ai.cp2k whatever is chosen here.
+box label="Spin Polarization" cols=1
+combo name=ES.Theory.GPW.SpinType label="Spin:" choices="Restricted|Unrestricted (UKS)" default=Restricted export=1
+
+# The elements are typed: the dialog is never told the structure's.
+# dep_before here and under SCF: the order cp2ktheory.py greys them in,
+# which is the order of the lines sent.
+box label="DFT+U (U-J)" cols=3
+text name=ES.Theory.GPW.HubbardElement1 label="Element:" export=1
+combo name=ES.Theory.GPW.HubbardOrbital1 label="Orbital:" choices="p|d|f" default=d export=1 enable_if="ES.Theory.GPW.HubbardElement1" dep_before=ES.Theory.GPW.KindBasis1
+float name=ES.Theory.GPW.HubbardU1 label="U-J:" unit=eV default=4.0 hard="[0..)" soft="[0..12]" export=1 enable_if="ES.Theory.GPW.HubbardElement1" dep_before=ES.Theory.GPW.KindBasis1
+text name=ES.Theory.GPW.HubbardElement2 label="Element:" export=1
+combo name=ES.Theory.GPW.HubbardOrbital2 label="Orbital:" choices="p|d|f" default=d export=1 enable_if="ES.Theory.GPW.HubbardElement2" dep_before=ES.Theory.GPW.KindBasis1
+float name=ES.Theory.GPW.HubbardU2 label="U-J:" unit=eV default=4.0 hard="[0..)" soft="[0..12]" export=1 enable_if="ES.Theory.GPW.HubbardElement2" dep_before=ES.Theory.GPW.KindBasis1
+text name=ES.Theory.GPW.HubbardElement3 label="Element:" export=1
+combo name=ES.Theory.GPW.HubbardOrbital3 label="Orbital:" choices="p|d|f" default=d export=1 enable_if="ES.Theory.GPW.HubbardElement3" dep_before=ES.Theory.GPW.KindBasis1
+float name=ES.Theory.GPW.HubbardU3 label="U-J:" unit=eV default=4.0 hard="[0..)" soft="[0..12]" export=1 enable_if="ES.Theory.GPW.HubbardElement3" dep_before=ES.Theory.GPW.KindBasis1
+
+# OT restarts in the outer loop, so 30 inner cycles suit it; diagonalisation
+# (metals, smearing) needs more.  Only from the other method's default, so a
+# number the user typed stays.
+onedit name=ES.Theory.GPW.UseOT set=ES.Theory.GPW.MaxScf value=30 when="ES.Theory.GPW.UseOT && ES.Theory.GPW.MaxScf==100"
+onedit name=ES.Theory.GPW.UseOT set=ES.Theory.GPW.MaxScf value=100 when="!ES.Theory.GPW.UseOT && ES.Theory.GPW.MaxScf==30"
+
+box label="SCF" cols=2
+check name=ES.Theory.GPW.UseOT label=" Orbital transformation (OT)" default=1 export=1
+note label=" "
+combo name=ES.Theory.GPW.OTMinimizer label="OT minimizer:" choices="DIIS|CG" default=DIIS export=1 enable_if="ES.Theory.GPW.UseOT" dep_before=ES.Theory.GPW.HubbardOrbital1
+combo name=ES.Theory.GPW.OTPreconditioner label="Preconditioner:" choices="FULL_SINGLE_INVERSE|FULL_ALL" default=FULL_SINGLE_INVERSE export=1 enable_if="ES.Theory.GPW.UseOT" dep_before=ES.Theory.GPW.HubbardOrbital1
+float name=ES.Theory.GPW.EpsScf label="SCF Convergence:" default=1e-06 exp=1 hard="(0..)" export=1
+int name=ES.Theory.GPW.MaxScf label="Max. SCF Iterations:" default=30 hard="[1..)" soft="[10..1000]" export=1
+check name=ES.Theory.GPW.OuterScf label=" Outer SCF loop (with OT)" default=1 export=1 enable_if="ES.Theory.GPW.UseOT" dep_before=ES.Theory.GPW.HubbardOrbital1
+int name=ES.Theory.GPW.OuterMaxScf label="Max. outer cycles:" default=10 hard="[1..)" soft="[1..100]" export=1 enable_if="ES.Theory.GPW.UseOT && ES.Theory.GPW.OuterScf" dep_before=ES.Theory.GPW.HubbardOrbital1
+float name=ES.Theory.GPW.SmearTemperature label="Smearing (0 = off, without OT):" unit=K default=0.0 hard="[0..)" soft="[0..1000]" export=1 enable_if="!ES.Theory.GPW.UseOT" dep_before=ES.Theory.GPW.HubbardOrbital1
+float name=ES.Theory.GPW.MixingAlpha label="Mixing alpha:" default=0.4 hard="(0..)" soft="[0.1..0.6]" export=1 enable_if="!ES.Theory.GPW.UseOT" dep_before=ES.Theory.GPW.HubbardOrbital1
+int name=ES.Theory.GPW.NBroyden label="Broyden history:" default=8 hard="[1..]" soft="[2..20]" export=1 enable_if="!ES.Theory.GPW.UseOT" dep_before=ES.Theory.GPW.HubbardOrbital1
+int name=ES.Theory.GPW.AddedMos label="Added MOs:" default=0 hard="[0..]" soft="[0..100]" export=1 enable_if="!ES.Theory.GPW.UseOT" dep_before=ES.Theory.GPW.HubbardOrbital1
+check name=ES.Theory.GPW.PrintHomoLumoGap label=" Print HOMO-LUMO gap" default=0 export=1 enable_if="!ES.Theory.GPW.UseOT" dep_before=ES.Theory.GPW.HubbardOrbital1

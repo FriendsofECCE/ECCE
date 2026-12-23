@@ -521,6 +521,37 @@ inline bool matchCrestTopologyStop(const std::vector<std::string>& lines,
   return true;
 }
 
+// ecce-qm says why it stopped on one "ecce-qm: " line.  Its stderr shares the
+// file with a buffered stdout, so the line need not be the last one, and the
+// lines that report no failure are passed over.  ts_no_barrier is the same
+// sentence on stdout, where no other output can cut into it.
+// ------------------------------------------------------------------------
+inline bool matchEcceQmError(const std::vector<std::string>& lines,
+                             std::string& reason)
+{
+  static const std::string kBarrier = "ts_no_barrier ", kSelf = "ecce-qm: ";
+  static const char *kHarmless[] = {"warning:", "note:", "starting orbitals",
+                                    "results.h5", "analytic Hessian"};
+  std::string found;
+  for (size_t i = lines.size(); i-- > 0; ) {
+    if (lines[i].compare(0, kBarrier.size(), kBarrier) == 0) {
+      found = trimmed(lines[i].substr(kBarrier.size()));
+      break;
+    }
+    if (!found.empty() || lines[i].compare(0, kSelf.size(), kSelf) != 0)
+      continue;
+    const std::string text = trimmed(lines[i].substr(kSelf.size()));
+    bool harmless = false;
+    for (const char *h : kHarmless)
+      harmless = harmless || text.compare(0, std::string(h).size(), h) == 0;
+    if (!harmless) found = text;
+  }
+  if (found.empty())
+    return false;
+  reason = "ECCE-QM: " + found;
+  return true;
+}
+
 // ------------------------------------------------------------------------
 // Try every known pattern, in priority order (most specific/actionable
 // first), across the primary output file and then any auxiliary files
@@ -541,6 +572,7 @@ inline std::string extractReason(const std::vector<std::string>& filePaths)
     matchQuantumEspressoError,
     matchCp2kError,
     matchGromacsError,
+    matchEcceQmError,
     matchOrcaError,
   };
 

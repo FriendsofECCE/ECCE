@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""One description of a molecular force field, whichever MD program runs it (#1482).
+
+ForceField holds what a program needs to know of the molecules, Settings what
+it needs of the cutoffs and constraints.  Units and force constants are those
+of GROMACS (nm, kJ/mol, degrees, k/2 x^2), so that its numbers are kept as they
+are; each writer converts.  read_gromacs() fills it from a processed topology:
+
+    gmx grompp -f x.mdp -c conf.gro -p topol.top -pp processed.top
+
+Forms that are not known here are refused by name: a term left out would only
+show as a wrong energy.  lammps_molecules.py writes LAMMPS files from it.
+"""
+import os
+import shutil
+import math
+from collections import namedtuple
+from pathlib import Path
+
+KJ_PER_KCAL = 4.184
+
+AtomType = namedtuple('AtomType', 'mass charge bonded sigma epsilon')
+Atom = namedtuple('Atom', 'type name residue charge mass')
+# form is one of the names in FORMS; atoms count from 0 within the molecule.
+Term = namedtuple('Term', 'atoms form values')
+Pair = namedtuple('Pair', 'atoms sigma epsilon')
+Water = namedtuple('Water', 'atoms oh hh')
+
+# Section and GROMACS function -> form, how many parameters.
+FORMS = {
+    ('bonds', '1'): ('harmonic', 2),               # b0, k
+    ('angles', '1'): ('harmonic', 2),              # theta0, k
+    ('angles', '5'): ('urey-bradley', 4),          # theta0, k, r13, kub
+    ('dihedrals', '1'): ('periodic', 3),           # phase, k, n
+    ('dihedrals', '9'): ('periodic', 3),
+    ('dihedrals', '4'): ('periodic improper', 3),
+    ('dihedrals', '2'): ('harmonic improper', 2),  # xi0, k
+    ('dihedrals', '3'): ('ryckaert-bellemans', 6),  # C0 ... C5, psi = phi - 180
+    ('dihedrals', '5'): ('fourier', 4),            # F1 ... F4 of OPLS
+}
+ATOMS = {'bonds': 2, 'pairs': 2, 'angles': 3, 'dihedrals': 4}
+VIRTUAL = ' (virtual sites). Prepare the system with a water model of three sites (SPC/E, TIP3P), not TIP4P'
+REFUSED = {
+    'cmap': ' (torsion maps (CMAP) of CHARMM). '
+            'Prepare the protein with an AMBER or OPLS force field',
+    'position_restraints': ' (position restraints). Use the folder of a run without them',
+    'virtual_sites2': VIRTUAL, 'virtual_sites3': VIRTUAL, 'virtual_sites4': VIRTUAL, 'virtual_sitesn': VIRTUAL,
+}
+# Without a meaning for the energy of the molecules that are read.
+IGNORED = {'system', 'cmaptypes', 'constrainttypes', 'implicit_genborn_params'}
+
+
+class ForceFieldError(Exception):
+    pass
+
+
+class MissingInclude(ForceFieldError):
+    pass
+
+
+class Molecule:
+    def __init__(self, name, nrexcl):
+        self.name, self.nrexcl = name, nrexcl
+        self.atoms, self.bonds, self.angles, self.dihedrals, self.pairs = [], [], [], [], []
+        self.exclusions = set()      # (i, j), i < j, beyond those from nrexcl
+        self.water = None            # rigid three-site water
+
+    def distances(self, limit):
+        """{(i, j): bonds between them}, i < j, up to LIMIT bonds."""
+        near = {i: set() for i in range(len(self.atoms))}
+        links = [t.atoms for t in self.bonds]
+        if self.water:
+            o, h1, h2 = self.water.atoms
+            links += [(o, h1), (o, h2)]
+        for i, j in links:
+            near[i].add(j)
+            near[j].add(i)
+        found = {}
+        for start in near:
+            seen, edge = {start}, {start}
+            for d in range(1, limit + 1):
+                edge = {k for i in edge for k in near[i]} - seen
+                seen |= edge
+                found.update({(start, k): d for k in edge if start < k})
+        return found
+
+    def excluded(self):
+        """The pairs left out of the nonbonded sum (1-4 terms come on top)."""
+        return set(self.distances(self.nrexcl)) | self.exclusions
+
+
+class ForceField:
+    def __init__(self):
+        self.combination = 'arithmetic'      # of sigma; epsilon is always geometric
+        self.fudge_lj = self.fudge_qq = 1.0
+        self.types = {}
+        self.numbers = {}                    # type name -> atomic number, where given
+        self.overrides = {}                  # frozenset of type names -> (sigma, epsilon)
+        self.molecules = {}
+        self.system = []                     # (molecule name, count)
+
+    def lj(self, a, b):
+        """(sigma, epsilon) between two atom types."""
+        given = self.overrides.get(frozenset((a, b)))
+        if given:
+            return given
+        s, t = self.types[a], self.types[b]
+        sigma = (s.sigma + t.sigma) / 2 if self.combination == 'arithmetic' else math.sqrt(s.sigma * t.sigma)
+        return sigma, math.sqrt(s.epsilon * t.epsilon)
+
+
+def library():
+    """The folders with GROMACS' force fields on this machine."""
+    folders = [Path(d) for d in os.environ.get('GMXLIB', '').split(':') if d]
+    if os.environ.get('GMXDATA'):
+        folders += [Path(os.environ['GMXDATA']) / 'top', Path(os.environ['GMXDATA']) / 'gromacs/top']
+    gmx = next(filter(None, map(shutil.which, ('gmx', 'gmx_mpi', 'gmx_d'))), None)
+    if gmx:
+        folders.append(Path(gmx).resolve().parent.parent / 'share/gromacs/top')
+    return folders + [Path('/usr/share/gromacs/top'), Path('/usr/local/gromacs/share/gromacs/top')]
+
+
+def lines(path, defines):
+    """A topology's active lines, comments off, includes read in place."""
+    active = []
+    text = Path(str(path)).read_text(encoding='utf-8', errors='replace').replace('\\\n', ' ')
+    for raw in text.splitlines():
+        line = raw.split(';')[0].strip()
+        word = line.split(None, 2) if line.startswith('#') else []
+        if word and word[0] in ('#ifdef', '#ifndef'):
+            active.append((word[1] in defines) == (word[0] == '#ifdef'))
+        elif word and word[0] == '#else':
+            active[-1] = not active[-1]
+        elif word and word[0] == '#endif':
+            active.pop()
+        elif not line or not all(active):
+            continue
+        elif word and word[0] == '#define':
+            defines[word[1]] = word[2] if len(word) > 2 else ''
+        elif word and word[0] == '#include':
+            name = word[1].strip('"<>')
+            found = [d / name for d in [Path(str(path)).parent] + library() if (d / name).is_file()]
+            if not found:
+                raise MissingInclude('%s names %s' % (Path(str(path)).name, name))
+            for part in lines(found[0], defines):
+                yield part
+        elif not word:
+            yield ' '.join(defines.get(w) or w for w in line.split())
+
+
+def isInt(word):
+    try:
+        int(word)
+    except ValueError:
+        return False
+    return True
+
+
+class _Reader:
+    """Collects the rows first: only molecules that are in the system have to
+    be understood, a force field may bring others along."""
+
+    def __init__(self, path):
+        self.ff = ForceField()
+        self.parameters = {}         # (section, function group) -> [(types, [values, ...])]
+        self.pairtypes = {}
+        self.raw = {}
+        rows, section, name = [], None, None
+        for line in lines(path, {}):
+            if line.startswith('['):
+                section = line.strip('[] ').lower()
+            elif section and not line.startswith('*'):       # the banner of the AMBER files
+                rows.append((section, line.split()))
+        for section, w in rows:
+            if section == 'defaults':
+                self.defaults(w)
+            elif section == 'atomtypes':
+                self.atomtype(w)
+            elif section == 'nonbond_params':
+                self.known('nonbond_params', w[2])
+                self.ff.overrides[frozenset(w[:2])] = self.sigmaEpsilon(w[3:5], ' '.join(w[:2]))
+            elif section == 'pairtypes':
+                self.known('pairtypes', w[2])
+                self.pairtypes[frozenset(w[:2])] = self.sigmaEpsilon(w[3:5], ' '.join(w[:2]))
+            elif section in ('bondtypes', 'angletypes', 'dihedraltypes'):
+                self.parameter(section[:-5] + 's', w)
+            elif section == 'moleculetype':
+                name = w[0]
+                self.raw[name] = [('moleculetype', w)]
+            elif section == 'molecules':
+                self.ff.system.append((w[0], int(w[1])))
+            elif section == 'intermolecular_interactions':
+                raise ForceFieldError('[ intermolecular_interactions ] are not converted')
+            elif section in IGNORED:
+                continue
+            elif name:
+                self.raw[name].append((section, w))
+            else:
+                raise ForceFieldError('the section [ %s ] is not converted' % section)
+        if not self.ff.system:
+            raise ForceFieldError('the topology has no [ molecules ]: is it the file "gmx grompp -pp" writes?')
+        for used, _ in self.ff.system:
+            if used not in self.raw:
+                raise ForceFieldError('the molecule %s has no [ moleculetype ]' % used)
+            if used not in self.ff.molecules:
+                self.ff.molecules[used] = self.molecule(self.raw[used])
+
+    def defaults(self, w):
+        if w[0] != '1':
+            raise ForceFieldError('the Buckingham potential ([ defaults ] nbfunc %s) is not converted' % w[0])
+        if w[1] not in ('1', '2', '3'):
+            raise ForceFieldError('the combination rule %s is not known' % w[1])
+        self.rule = w[1]
+        self.ff.combination = 'arithmetic' if w[1] == '2' else 'geometric'
+        self.generate = len(w) > 2 and w[2].lower() == 'yes'
+        self.ff.fudge_lj = float(w[3]) if len(w) > 3 else 1.0
+        self.ff.fudge_qq = float(w[4]) if len(w) > 4 else 1.0
+
+    def known(self, section, function):
+        if function != '1':
+            raise ForceFieldError('[ %s ] function %s is not converted' % (section, function))
+
+    def sigmaEpsilon(self, words, what):
+        if len(words) < 2:
+            raise ForceFieldError('the Lennard-Jones parameters of %s are incomplete' % what)
+        a, b = float(words[0]), float(words[1])
+        if self.rule != '1':
+            if a < 0:
+                raise ForceFieldError('the negative sigma of %s (GROMACS: repulsion only) is not converted' % what)
+            return a, b
+        if a == 0 and b == 0:        # rule 1 gives C6 and C12
+            return 0.0, 0.0
+        if a <= 0 or b <= 0:
+            raise ForceFieldError('%s has only one of C6 and C12, which is no Lennard-Jones term' % what)
+        return (b / a) ** (1 / 6), a * a / 4 / b
+
+    def atomtype(self, w):
+        # name [bonded type] [atomic number] mass charge ptype V W
+        if len(w) < 6 or w[-3] not in ('A', 'S', 'V', 'D'):
+            raise ForceFieldError('the atom type %s has a form that is not converted' % w[0])
+        extra = [x for x in w[1:-5] if not isInt(x)]
+        sigma, epsilon = self.sigmaEpsilon(w[-2:], w[0])
+        self.ff.numbers.update({w[0]: int(x) for x in w[1:-5] if isInt(x)})
+        self.ff.types[w[0]] = AtomType(float(w[-5]), float(w[-4]), extra[0] if extra else w[0], sigma, epsilon)
+
+    def parameter(self, section, w):
+        count = next((i for i, x in enumerate(w) if i >= 2 and isInt(x)), None)
+        if count is None:
+            raise ForceFieldError('a line of [ %stypes ] has no function: %s' % (section[:-1], ' '.join(w)))
+        types, function, values = tuple(w[:count]), w[count], w[count + 1:]
+        if section == 'dihedrals' and count == 2:
+            # Two types name the inner atoms, those of an improper the outer.
+            types = (types[0], 'X', 'X', types[1]) if function in ('2', '4') else ('X',) + types + ('X',)
+        form = FORMS.get((section, function), (section + ' ' + function,))[0]
+        rows = self.parameters.setdefault((section, form), [])
+        for have, sets in rows:
+            if have in (types, types[::-1]):
+                if function == '9':
+                    sets.append(values)
+                else:
+                    sets[:] = [values]
+                return
+        rows.append((types, [values]))
+
+    def lookup(self, section, form, types):
+        """The parameter sets of TYPES: the match with the fewest wildcards,
+        the first of equals, as grompp chooses."""
+        best, fewest = None, 5
+        for pattern, sets in self.parameters.get((section, form), []):
+            for p in (pattern, pattern[::-1]):
+                wild = p.count('X')
+                if wild < fewest and all(a in ('X', b) for a, b in zip(p, types)):
+                    best, fewest = sets, wild
+        return best
+
+    def molecule(self, rows):
+        head = rows[0][1]
+        m = Molecule(head[0], int(head[1]))
+        ff = self.ff
+        for section, w in rows[1:]:
+            where = '%s, [ %s ] %s' % (m.name, section, ' '.join(w[:5]))
+            if section == 'atoms':
+                if w[1] not in ff.types:
+                    raise ForceFieldError('%s: the atom type %s is not defined' % (where, w[1]))
+                if len(w) > 8:
+                    raise ForceFieldError(where + ': a second state (free energy) is not converted')
+                t = ff.types[w[1]]
+                m.atoms.append(Atom(w[1], w[4], w[3], float(w[6]) if len(w) > 6 else t.charge,
+                                    float(w[7]) if len(w) > 7 else t.mass))
+            elif section == 'exclusions':
+                i = int(w[0]) - 1
+                m.exclusions |= {(min(i, j), max(i, j)) for j in (int(x) - 1 for x in w[1:]) if i != j}
+            elif section == 'settles':
+                self.known(where, w[1])
+                o = int(w[0]) - 1
+                m.water = Water((o, o + 1, o + 2), float(w[2]), float(w[3]))
+            elif section in ATOMS:
+                n = ATOMS[section]
+                atoms = tuple(int(x) - 1 for x in w[:n])
+                if section == 'pairs':
+                    self.known(where + ':', w[n])
+                    m.pairs.append(self.pair(m, atoms, w[n + 1:], where))
+                    continue
+                if (section, w[n]) not in FORMS:
+                    raise ForceFieldError('%s: function %s is not converted' % (where, w[n]))
+                form, count = FORMS[section, w[n]]
+                sets = [w[n + 1:]] if len(w) > n + 1 else self.lookup(
+                    section, form, [ff.types[m.atoms[i].type].bonded for i in atoms])
+                if not sets:
+                    raise ForceFieldError('%s: the force field has no parameters for %s' % (
+                        where, '-'.join(ff.types[m.atoms[i].type].bonded for i in atoms)))
+                getattr(m, section).extend(Term(atoms, form, self.values(v, count, form, where)) for v in sets)
+            else:
+                raise ForceFieldError('%s: the section [ %s ] is not converted%s' % (m.name, section, REFUSED.get(section, '')))
+        if m.water and len(m.atoms) != 3:
+            raise ForceFieldError('%s: only water with three sites is converted, this one has %d' % (m.name, len(m.atoms)))
+        return m
+
+    def values(self, words, count, form, where):
+        v = tuple(float(x) for x in words)
+        # A repeated set is the second state of a free-energy run; the
+        # multiplicity is not repeated.
+        second = v[count:]
+        if len(v) < count or (second and second != v[:len(second)]):
+            raise ForceFieldError('%s: %d parameters where a %s term has %d' % (where, len(v), form, count))
+        return v[:count]
+
+    def pair(self, m, atoms, words, where):
+        a, b = (m.atoms[i].type for i in atoms)
+        if words:
+            return Pair(atoms, *self.sigmaEpsilon(words, where))
+        given = self.pairtypes.get(frozenset((a, b)))
+        if given:
+            return Pair(atoms, *given)
+        if not self.generate:
+            raise ForceFieldError('%s: no [ pairtypes ] for %s-%s and gen-pairs is off' % (where, a, b))
+        sigma, epsilon = self.ff.lj(a, b)
+        return Pair(atoms, sigma, epsilon * self.ff.fudge_lj)
+
+
+def read_gromacs(path):
+    """The ForceField of a processed GROMACS topology."""
+    return _Reader(path).ff
+
+
+def prepared(where):
+    """(ForceField, topology, structure) of a folder in which ECCE prepared or ran
+    a GROMACS system, or of one topology and the structures beside it."""
+    where = Path(str(where)).expanduser()
+    if where.is_dir():
+        folder = where
+        # ecce_pp.top last: it has the run's position restraints in it.
+        tops = [folder / 'topol.top'] + sorted(folder.glob('*.gmxtop')) + [folder / 'ecce_pp.top']
+        tops = [t for t in tops if t.is_file()] or sorted(folder.glob('*.top'))
+    else:
+        folder, tops = where.parent, [where] if where.is_file() else []
+    if not tops:
+        raise ForceFieldError('there is no GROMACS topology in %s; name the folder of a GROMACS Prepare, '
+                              'Optimize or Dynamics on this machine' % where)
+    for top in tops:
+        try:
+            ff = read_gromacs(top)
+            break
+        except MissingInclude as e:
+            missing = e
+    else:
+        raise ForceFieldError('%s, a force field file that is neither in the folder nor on this machine. Install GROMACS here '
+                              '(Debian: gromacs-data is enough), or name the folder of a GROMACS run made after the '
+                              'Prepare: its ecce_pp.top has the whole force field' % missing)
+    count = sum(n * len(ff.molecules[name].atoms) for name, n in ff.system)
+
+    def fits(gro):
+        with gro.open(encoding='utf-8', errors='replace') as handle:
+            handle.readline()
+            return handle.readline().strip() == str(count)
+    # A run's folder has the structure it began with and the one it ended with.
+    gros = [g for g in folder.glob('*.gro') if g.name != 'view.gro' and fits(g)]
+    if not gros:
+        raise ForceFieldError('no .gro structure in %s has the %d atoms of %s' % (folder, count, top.name))
+    return ff, top, max(gros, key=lambda g: (g.name == 'confout.gro', g.stat().st_mtime, g.name))
+
+
+class Settings:
+    """Cutoffs, long-range terms and constraints; the defaults are GROMACS'."""
+
+    def __init__(self, **given):
+        self.coulomb = 'pme'            # or 'cut-off'
+        self.rcoulomb = self.rvdw = 1.0
+        self.rswitch = None             # where a switching function of the LJ term begins
+        self.shift = True               # LJ energy zero at the cutoff
+        self.tail = False               # dispersion correction
+        self.constraints = 'none'       # or 'h-bonds'; rigid water always is
+        for key, value in given.items():
+            if not hasattr(self, key):
+                raise TypeError('Settings has no ' + key)
+            setattr(self, key, value)
+
+
+def read_mdp(path):
+    """The Settings in a GROMACS .mdp file."""
+    mdp = {}
+    for raw in Path(str(path)).read_text(encoding='utf-8', errors='replace').splitlines():
+        key, eq, value = raw.split(';')[0].partition('=')
+        if eq and value.strip():
+            mdp[key.strip().lower().replace('_', '-')] = value.strip().lower()
+
+    def one(key, default, offered):
+        # GROMACS reads h-bonds, h_bonds and hbonds alike.
+        value = mdp.get(key, default)
+        plain = value.replace('-', '').replace('_', '')
+        if plain not in offered:
+            raise ForceFieldError('%s = %s is not converted' % (key, value))
+        return offered[plain]
+    s = Settings()
+    s.coulomb = one('coulombtype', 'cut-off', {'pme': 'pme', 'cutoff': 'cut-off'})
+    one('vdwtype', 'cut-off', {'cutoff': 0})
+    s.rcoulomb, s.rvdw = float(mdp.get('rcoulomb', 1)), float(mdp.get('rvdw', 1))
+    modifier = one('vdw-modifier', 'potential-shift', {
+        'potentialshift': 'shift', 'potentialshiftverlet': 'shift', 'none': '',
+        'forceswitch': 'switch', 'potentialswitch': 'switch'})
+    s.shift = modifier == 'shift'
+    s.rswitch = float(mdp.get('rvdw-switch', 0)) if modifier == 'switch' else None
+    s.tail = one('dispcorr', 'no', {'no': False, 'ener': True, 'enerpres': True})
+    s.constraints = one('constraints', 'none', {'none': 'none', 'hbonds': 'h-bonds'})
+    return s

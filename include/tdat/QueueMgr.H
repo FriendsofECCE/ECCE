@@ -106,6 +106,11 @@ public:
     // it can be exercised without standing up a whole QueueManager.
     static string queueConfigFile(const string& name,
                                   const string& machine = "");
+    // Effective queue-manager assignment and queue preference file for one
+    // machine, with the same user/site precedence as initialize(). If no
+    // assignment exists, returns Shell with an empty preference-file name.
+    static bool machineSettings(const string& machine, string& queueManager,
+                                string& prefFile);
 
   // Queues Access
     const ESQHDict* queues(void) const;

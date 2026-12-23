@@ -1,0 +1,13 @@
+cap/CREST.edml
+codereg/crestruntype.dlg
+codereg/crestruntype.py
+codereg/cresttheory.dlg
+codereg/cresttheory.py
+config/CREST.xml
+manifest.json
+parsers/ai.crest
+parsers/crest.conformers
+parsers/crest.desc
+parsers/crest.expt
+parsers/crest.launchpp
+parsers/crest.tpl

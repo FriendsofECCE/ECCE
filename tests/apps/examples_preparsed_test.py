@@ -40,7 +40,8 @@ VOLATILE = {"owner", "creationdate", "createdWith", "currentVersion",
             "startdate", "completiondate", "job_path", "job_jobid",
             "job_clienthost", "job_clientid", "launch_user", "launch_machine",
             "launch_remoteShell", "launch_rundir", "launch_account",
-            "launch_profile", "launch_allocleft", "submitdate", "version",
+            "launch_profile", "launch_allocleft", "launch_gpus", "launch_gputype",
+            "submitdate", "version",
             "taskIndex"}
 # The progress record carries the clock of the run it came from.
 # seq counts the monitor's messages, which depends on timing, not content;
@@ -126,6 +127,9 @@ def compare(parsed, copied, skipFiles=None, skipProps=()):
         if os.path.basename(rel) == ".ecce-meta":
             ra, rb = records(pa), records(pb)
             for key in sorted(set(ra) | set(rb)):
+                # Only a copy records which stored example it came from (#1434).
+                if key[1].rsplit(":", 1)[-1] == "exampleStamp":
+                    continue
                 if rel == ".ecce-meta" and key[1].rsplit(":", 1)[-1] in skipProps:
                     continue
                 if ra.get(key) != rb.get(key):

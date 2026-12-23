@@ -197,65 +197,27 @@ static ProgramHelp baseHelp(const string& code)
     h.names = CodePrograms::names(code);
     h.companion = CodePrograms::companion(code);
     const string& n0 = h.names[0];
-    if (code == "NWChem" || code == "NWChemMD")
+    CodePrograms::Description d;
+    if (CodePrograms::described(code, d))
     {
-        h.examples.push_back("/usr/bin/nwchem");
-        h.signature = "NWChem";
-    }
-    else if (code == "ORCA")
-    {
-        h.signature = "ORCA_";
-        h.examples.push_back("/opt/orca/<version>/orca");
-        h.note = "ORCA needs the full path for parallel runs.";
+        h.examples = d.examples;
+        if (h.examples.empty())
+            h.examples.push_back("/usr/bin/" + n0);
+        h.signature = d.signature;
+        if (code == "ORCA")
+            h.note = "ORCA needs the full path for parallel runs.";
     }
     else if (code.compare(0, 9, "Gaussian-") == 0 && code.size() == 11)
     {
         h.examples.push_back("/opt/" + n0 + "/" + n0);
-        //  Tested on g09 and g16 only; the older programs get none.
-        if (code == "Gaussian-16" || code == "Gaussian-09")
+        //  Tested on g09 (and g16) only; the older programs get none.
+        if (code == "Gaussian-09")
             h.signature = "Entering Gaussian System";
-    }
-    else if (code == "QuantumESPRESSO")
-    {
-        h.examples.push_back("/usr/bin/pw.x");
-        h.signature = "PWSCF";
-    }
-    else if (code == "CP2K")
-    {
-        h.examples.push_back("/usr/bin/cp2k.psmp");
-        h.signature = "CP2K";
-    }
-    else if (code == "CREST")
-    {
-        h.examples.push_back("/usr/local/bin/crest");
-        h.signature = "crest";
     }
     else if (code == "Vina")
     {
         h.examples.push_back("/usr/bin/vina");
         h.signature = "AutoDock Vina";
-    }
-    else if (code == "MLP")
-    {
-        // The Python of the environment that has ASE and the potential
-        // (mace-torch); ECCE ships no PyTorch.
-        h.examples.push_back("/home/you/mlp-venv/bin/python3");
-    }
-    else if (code == "xTB")
-    {
-        h.examples.push_back("/usr/bin/xtb");
-        h.signature = "xtb";
-    }
-    else if (code == "MOPAC")
-    {
-        h.examples.push_back("/opt/mopac/MOPAC2016.exe");
-        h.examples.push_back("/usr/bin/mopac");
-        h.signature = "MOPAC";
-    }
-    else if (code == "GROMACS")
-    {
-        h.examples.push_back("/usr/bin/gmx");
-        h.signature = "GROMACS";
     }
     else if (code == "GAMESS-US")
         h.examples.push_back("/opt/gamess/gamess.00.x");

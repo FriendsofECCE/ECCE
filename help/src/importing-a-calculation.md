@@ -33,6 +33,13 @@ types Opt, Freq, EnGrad and NMR. Other methods, such as MP2 or coupled
 cluster, are not decoded. The basis set is recovered only when the input
 gives it by library name, not in a `%basis` block.
 
+From an ECCE-QM output ECCE reads the run type, method, D3(BJ) dispersion,
+solvent, extra charges, Raman activities and improved virtual orbitals. The output
+does not list the reaction path (IRC) and transition state search options;
+ECCE takes those from the input file (`.qmin`) with the same name, if it lies
+beside the output. An imported IRC shows the last point of the path. Before
+you run a copy of it, give the copy the transition state structure.
+
 ## Import the file
 
 1. In the Organizer, select the project that should hold the calculation.
@@ -150,11 +157,16 @@ each code supplies is listed in its parse specification
 1. Choose **Properties > MOs**. The panel lists the orbitals in a table, one
    row for each. The columns are **MO**, **E (Hartree)** and **Occ #**,
    and the rows are sorted by energy.
-2. In the choice next to **Compute**, choose **MO**, **Density** or **Spin
-   Density**.
-3. Select an orbital row.
-4. Click **Compute**. ECCE calculates the orbital on a grid and draws its
-   surface in the 3D view, with different colours for the two signs.
+2. Click an orbital's row, or move to it with the arrow keys. ECCE
+   calculates the orbital on a grid and draws its surface in the 3D view,
+   with different colours for the two signs. If that takes more than half a
+   second a progress bar appears; you can go on to another row without
+   waiting for it.
+3. Untick **Show surface** to hide the surface without discarding it. While
+   it is unticked, a click selects a row without drawing it; tick it again
+   to see the selected orbital.
+4. For the density and the other surfaces of the whole molecule, choose
+   **Properties > Surfaces**, set the view up and press **Compute**.
 5. Use the toolbar buttons of the panel to change how the surface is drawn
    (for example **Contour**), and **View Coeff...** to read the coefficients
    of the selected orbital.

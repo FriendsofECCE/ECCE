@@ -52,6 +52,8 @@ using std::ofstream;
 #include "util/MqttLink.H"
 #include "util/SessionLease.H"
 #include "util/PreferenceLabels.H"
+#include "comm/DirectTransport.H"
+#include "tdat/AuthCache.H"
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/EDSIServerCentral.H"
@@ -137,10 +139,23 @@ wxWindow* GatewayApp::dialogParent()
 }
 
 
+// Whether this session's broker is one that several users share: TCP, and
+// no login of its own in the broker file (MqttLink::ensureConnected).
+static bool brokerTakesUserLogin(MqttConfig& broker)
+{
+  const string file = string(Ecce::realUserPrefPath()) + "broker_" +
+                      Ecce::sessionKey();
+  return MqttConfig::parseFile(file, broker) && broker.socket.empty() &&
+         !broker.host.empty() &&
+         (broker.user.empty() || broker.password.empty());
+}
+
+
 bool GatewayApp::OnInit()
 {
   // The gateway only passes ECCE_ONE_PROCESS on to the Organizer (#983).
   MqttLink::takeOneProcessSwitch(false);
+  ecceSshTiming("gateway: toolkit started");
   ewxApp::OnInit();
 #ifndef __WXMSW__
   WxDavAuth::setRestartsOnSwitch(true);   // `ecce` starts again, see main()
@@ -193,11 +208,12 @@ bool GatewayApp::OnInit()
                "installation was set up with, so ECCE did not send your "
                "login to it.\n\nAsk your ECCE administrator.";
       else
-      msg += " refused the login of '" + account + "'.\n\n"
-             "Your data server login was accepted, but the message broker "
-             "did not know this account or its password, so jobs cannot "
-             "report back and ECCE's windows will not update each other.\n\n"
-             "Ask your ECCE administrator to check the account on the message broker.";
+      msg += " refused the data server login of '" + account + "'.\n\n"
+             "The username or password was not accepted by the message "
+             "broker, so jobs cannot report back and ECCE's windows will "
+             "not update each other.\n\n"
+             "Check the username and password, or ask your ECCE "
+             "administrator to verify the broker account.";
       wxTheApp->CallAfter([msg]() {
         ewxMessageDialog dlg(0, msg.c_str(), "Message broker refused the login",
                              wxOK | wxICON_EXCLAMATION);
@@ -314,6 +330,38 @@ bool GatewayApp::OnInit()
     return false;
   }
 
+  ecceSshTiming("gateway: data server and user checked");
+
+  // A central or shared TCP broker uses the data server login.  The startup
+  // DAV checks above can be readable without authentication (HEAD/OPTIONS),
+  // and a local data folder has none, so do not assume they populated the
+  // session credential store.
+  MqttConfig broker;
+  if (getenv("ECCE_REMOTE_SERVER") || brokerTakesUserLogin(broker)) {
+    string brokerUser, brokerPassword;
+    if (!AuthCache::brokerCredential(Ecce::sessionKey(), brokerUser,
+                                     brokerPassword)) {
+      EDSIServerCentral servers;
+      string ref = servers.getDefaultProvider().getEcceUrl().getRef();
+      // Local data on a shared broker has no data server to name; the login
+      // is the broker's, and only an http key is asked for and stored.
+      if (!LocalData::dir().empty() && !broker.host.empty())
+        ref = "http://" + broker.host + ":" + std::to_string(broker.port) + "/";
+      string user = Ecce::serverUser(), password;
+      if (!WxDavAuth::askAddedLogin(ref, user, password)) {
+        p_gateway->quit(false);
+        return false;
+      }
+
+      // Seed the session store before the first broker subscription.  The
+      // broker validates this login against the server's data server account
+      // list; the password stays in the mode-0600, session-scoped cache.
+      Ecce::setSessionServerUser(user);
+      AuthCache::getCache().addAuthentication(ref + "Ecce/", user, password,
+                                               "", false);
+    }
+  }
+
   // Subscribing opens the broker connection, and a central or shared broker
   // takes the data server login as its account: the login is made above.
   // A broker of this user's own (Unix socket) takes no login.
@@ -326,6 +374,7 @@ bool GatewayApp::OnInit()
   subscribe("ecce_auth_changed",(wxJmsCBFunc)&GatewayApp::authMCB, false);
 
   startSubscriber();
+  ecceSshTiming("gateway: broker connected");
 
   // notify pertinent eccejobstore processes to reconnect tooltalk messaging
   reconnectJobStoreMessaging();
@@ -333,6 +382,48 @@ bool GatewayApp::OnInit()
   // Notify execer that I am ready to receive messages:
 
   notifyReady();
+
+  //  Notes left for the user by the start scripts, each shown once:
+  //  ecce-csh2sh (converted csh job-script snippets) and the data server
+  //  start (the per-user data server is deprecated, #1455).  Before the
+  //  splash and the Organizer: shown later, the splash covered them and an
+  //  Organizer closed meanwhile left this process hanging in the dialog,
+  //  since the session only ends with no window up (#1465).
+  {
+    const string home = string(Ecce::realUserHome()) + "/.ECCE";
+    struct stat st;
+    //  Only a session that uses the per-user data server: not -remote, not
+    //  local data, not a central server's own account.
+    const bool perUser = !getenv("ECCE_REMOTE_SERVER") && LocalData::dir().empty() &&
+        stat((home + "/mosquitto.server").c_str(), &st) != 0 &&
+        stat((home + "/activemq/server").c_str(), &st) != 0;
+    static const char * const notices[][2] = {
+      {"/csh2sh-notice", "Job scripts are now sh"},
+      {"/dataserver-notice", "The per-user data server is deprecated"},
+    };
+    for (const auto& notice : notices) {
+      if (!perUser && string(notice[0]) == "/dataserver-notice") continue;
+      //  Claimed by rename, so two Gateways never both show it.
+      const string name = home + notice[0];
+      const string claimed = name + "." + std::to_string((long)getpid());
+      if (rename(name.c_str(), claimed.c_str()) != 0) continue;
+      ifstream noticeFile(claimed.c_str());
+      string noticeMsg, noticeLine;
+      while (getline(noticeFile, noticeLine)) {
+        noticeMsg += noticeLine;
+        noticeMsg += "\n";
+      }
+      noticeFile.close();
+      unlink(claimed.c_str());
+      if (noticeMsg != "") {
+        ewxMessageDialog* noticeDlg = new ewxMessageDialog(dialogParent(),
+                    noticeMsg.c_str(), notice[1],
+                    wxOK|wxICON_INFORMATION|wxSTAY_ON_TOP, wxDefaultPosition);
+        noticeDlg->ShowModal();
+        noticeDlg->Destroy();
+      }
+    }
+  }
 
   //  Issue #93: hidden by default; ECCE_GATEWAY_WINDOW=1 restores it.
   //  See Gateway.H. Everything else about the frame is unchanged -- it is
@@ -367,6 +458,7 @@ bool GatewayApp::OnInit()
     startMsg->addIntProperty("forcenew", 0);
     publish("ecce_get_app", *startMsg);
     delete startMsg;
+    ecceSshTiming("gateway: asked for the Organizer");
 
     //  With no Gateway window there is no Quit button, so the session
     //  ends when its last app closes (#185).
@@ -413,30 +505,6 @@ bool GatewayApp::OnInit()
                   wxOK|wxICON_INFORMATION|wxSTAY_ON_TOP, wxDefaultPosition);
       startDlg->ShowModal();
       startDlg->Destroy();
-    }
-  }
-
-  // ecce-csh2sh (run by the `ecce` launcher, once per version) leaves a note
-  // when it converted the user's csh job-script snippets or found some it
-  // cannot convert.  Shown once.
-  string noticeName = Ecce::realUserHome();
-  noticeName += "/.ECCE/csh2sh-notice";
-  ifstream noticeFile(noticeName.c_str());
-  if (noticeFile) {
-    string noticeMsg, noticeLine;
-    while (getline(noticeFile, noticeLine)) {
-      noticeMsg += noticeLine;
-      noticeMsg += "\n";
-    }
-    noticeFile.close();
-    unlink(noticeName.c_str());
-
-    if (noticeMsg != "") {
-      ewxMessageDialog* noticeDlg = new ewxMessageDialog(dialogParent(),
-                  noticeMsg.c_str(), "Job scripts are now sh",
-                  wxOK|wxICON_INFORMATION|wxSTAY_ON_TOP, wxDefaultPosition);
-      noticeDlg->ShowModal();
-      noticeDlg->Destroy();
     }
   }
 

@@ -10,7 +10,7 @@
 
 //#define timertests
 #ifdef timertests
-#include <sys/timeb.h>
+#include <chrono>
 #endif
 
 #if 000
@@ -335,9 +335,9 @@ CHTTPConnection::getChunkedBody(
   int       cbResult = 0;
 
 #ifdef timertests
-timeb startt;
-ftime(&startt);
-unsigned long stms = (unsigned long)(startt.time*1000 + startt.millitm);
+unsigned long stms = static_cast<unsigned long>(
+    std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
 #endif
 
   // Report that we're starting
@@ -407,9 +407,9 @@ unsigned long stms = (unsigned long)(startt.time*1000 + startt.millitm);
 
 
 #ifdef timertests
-timeb endt;
-ftime(&endt);
-unsigned long etms = (unsigned long)(endt.time*1000 + endt.millitm);
+unsigned long etms = static_cast<unsigned long>(
+    std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
 cout << "Timer to read was " << etms - stms << endl;
 #endif
 

@@ -9,7 +9,7 @@ fourth runs ecce-broker.service under systemd, which nothing else has done.
   tests/containers/central_server_test.py [--debs DIR] [--logdir DIR]
                                           [--keep] [--only part,...]
 
-parts: setup clients isolation session-end systemd tls
+parts: setup clients isolation session-end systemd tls packs
 Exit 0: all checks passed; 1: a check failed; 77: podman or the .deb
 packages are not available (build them with `cpack -G DEB`).
 """
@@ -381,6 +381,33 @@ def isolation(pm, state):
     delivery(pm, "srv", 8088, "central", key)
 
 
+def packs(pm, state):
+    """A system-wide pack is what every Unix account on a host resolves (#475).
+
+    The administrator of each machine (server, and the client hosts that also compute)
+    installs it with `ecce-pack install --system`; the students' accounts then find
+    the parsers in the system layer without installing anything. Needs packages
+    built with ECCE_CODE_PACKS=ON (ecce-pack present); skipped otherwise.
+    """
+    sys.path.insert(0, os.path.join(REPO, "tests", "packs"))
+    import make_fixture
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        blob = base64.b64encode(make_fixture.build_all(tmp)["good"].read_bytes()).decode()
+    for host, users in (("srv", ("root",)), ("alice", ("alice",)), ("bob", ("bob",))):
+        if pm.out(host, "command -v ecce-pack")[1]:
+            print("SKIP  packs: %s has no ecce-pack (build with ECCE_CODE_PACKS=ON)" % host)
+            return
+        pm.sh(host, "base64 -d > /tmp/good.zip", inp=blob)
+        out, rc = pm.out(host, "ecce-pack install --system /tmp/good.zip --json")
+        check(rc == 0, "root installs the G09 pack system-wide on %s" % host, out)
+        for user in users:
+            o, rc = pm.out(host, "ecce-pack paths --code Gaussian-09 --json", user=user)
+            check(rc == 0 and '"layer": "system"' in o, "%s on %s resolves the G09 files from the system layer" % (user, host), o)
+        out, rc = pm.out(host, "ecce-pack remove --system G09 --json")
+        check(rc == 0, "the pack is removed again on %s" % host, out)
+
+
 def session_end(pm, state):
     pm.sh("bob", "mosquitto_sub -h srv -p 8088 -u bob -P %s -t 'ecce/bob/#' "
           "-F '%%t %%p' -W 900 >/tmp/cap_end 2>&1" % PW["bob"], detach=True)
@@ -682,7 +709,7 @@ def tls(pm, image):
           "published, bob's ecce/# subscription received none", "\n".join(seen[:5]))
 
 
-PARTS = ("setup", "clients", "isolation", "session-end", "systemd", "tls")
+PARTS = ("setup", "clients", "isolation", "session-end", "systemd", "tls", "packs")
 
 
 def main():
@@ -731,6 +758,8 @@ def main():
             isolation(pm, state)
         if "session-end" in only:
             session_end(pm, state)
+        if "packs" in only:
+            packs(pm, state)
             b, al = captured(pm, "bob", "pb"), captured(pm, "alice", "pa")
             seen = [l for l in b.splitlines() if l.startswith("ecce/alice/")
                     and "ecce_machreg_changed" not in l and "A-" not in l

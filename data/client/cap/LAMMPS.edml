@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+   LAMMPS (#1030), registered as a code pack only (packs/LAMMPS).
+
+     * Classical force fields: no basis set, so needsBasis="false".
+     * The deck is one file.  The atoms, which LAMMPS reads from a data file,
+       follow its "quit" line; the job step (lammps_job.py) cuts them out.
+     * The names are free (-in, -log).
+     * No memory setting: LAMMPS has no input keyword for it.
+     * ProgramNames and its siblings are read by Register Machines for a code
+       that is not in ECCE's own table.
+-->
+
+<appdescriptor>
+<SupportsDummyAtoms>false</SupportsDummyAtoms>
+<SupportsBeads>true</SupportsBeads>
+<Periodic>true</Periodic>
+<SupportsConstraints>true</SupportsConstraints>
+<ConstraintKinds>fixed</ConstraintKinds>
+<ConstraintRuntypes>Geometry, Molecular Dynamics</ConstraintRuntypes>
+
+<Editor theorydialog="lammpstheory.py" runtypedialog="lammpsruntype.py">
+  <Theory category="FF" name="LJ" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="ClayFF" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="MINFF" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="ReaxFF" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="EAM" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="MEAM" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="Tersoff" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="StillingerWeber" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="Molecular" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+    <runtype>Geometry</runtype>
+  </Theory>
+  <Theory category="FF" name="KremerGrest" needsBasis="false">
+    <runtype>Molecular Dynamics</runtype>
+  </Theory>
+
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.Units" label="LAMMPS Units"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.Cutoff" label="Cutoff (Å)"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.LJParameters" label="LJ (kcal/mol, Å)"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.Charges" label="Charges (e)"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.ClayffBend" label="Metal-O-H Bend"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.MinffAngle" label="O-M-O (kJ/mol/rad²)"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.Potential" label="Potential"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.PotentialFile" label="Potential File"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.MeamParameterFile" label="MEAM Parameter File"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.Chains" label="Chains"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.ChainLength" label="Beads per Chain"></item>
+  </TheorySummary>
+  <TheorySummary>
+    <item key="ES.Theory.LAMMPS.BeadDensity" label="Bead Density (reduced)"></item>
+  </TheorySummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.ReducedTemperature" label="Temperature (reduced)"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.Ensemble" label="Ensemble"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.Temperature" label="Temperature (K)"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.TimeStep" label="Time Step (fs)"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.ReactiveTimeStep" label="Time Step (fs)"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.Steps" label="MD Steps"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.Minimizer" label="Minimiser"></item>
+  </RuntypeSummary>
+  <RuntypeSummary>
+    <item key="ES.Runtype.LAMMPS.RelaxCell" label="Relax the Cell"></item>
+  </RuntypeSummary>
+</Editor>
+
+<ProgramNames>lmp lmp_mpi lmp_serial lammps</ProgramNames>
+<ProgramSignature>LAMMPS</ProgramSignature>
+<ProgramExample>/usr/bin/lmp</ProgramExample>
+<ProgramCommand>$lmp -in $inFile -log $outFile -screen none
+# more than one process: mpirun -np $totalprocs before it; more than one
+# thread: -sf omp -pk omp threads after $lmp.  gensub first writes
+# lammps.data from the end of $inFile.</ProgramCommand>
+
+<DataFiles>
+  <Input  type="primary" mimetype="chemical/x-lammps-input" comment="true" commentstring="#">lammps.lmpin</Input>
+  <Output type="primary" mimetype="chemical/x-lammps-output">lammps.lmpout</Output>
+  <Output type="parse" verifypattern="^LAMMPS \(" mimetype="chemical/x-lammps-output">lammps.lmpout</Output>
+</DataFiles>
+
+<IntegrationFiles>
+  <Template>lammps.tpl</Template>
+  <InputGenerator>ai.lammps</InputGenerator>
+  <ParseSpecification>lammps.desc</ParseSpecification>
+  <LaunchPreprocessor>lammps.launchpp</LaunchPreprocessor>
+</IntegrationFiles>
+
+</appdescriptor>

@@ -35,6 +35,7 @@ namespace DensityPlane
     double offset;       // distance moved along n from the base plane, A
     string description;  // includes the offset ("0.8 A above ...")
     string base;         // without it
+    bool upright;        // u and v are the screen's axes: never drawn turned
     Plane();
   };
 
@@ -107,6 +108,7 @@ namespace DensityPlane
     bool difference;    // a density difference: signed, drawn on a diverging scale
     double colourLimit; // difference: |value| at full colour (99th percentile of |z|)
     double levelTop;    // > 0: level ladder from this maximum, not zmax/zmin
+    double slim;        // long molecule: short/long side of the atoms' window; 0 if compact
     string title;       // "Total density", "MO 5 (HOMO)  -0.4 Eh  2 e"
     Map();
     double u(int i) const { return u0 + i*step; }
@@ -116,6 +118,16 @@ namespace DensityPlane
   /** The window the atoms need on the plane: extent + margin, A. */
   void window(const Plane& plane, const vector<double>& coordsAng,
               double margin, double& u0, double& u1, double& v0, double& v1);
+
+  /**
+   * The window of a map: window(), and for a long molecule (longer than
+   * twice its width) with room for its outer contour and the short side
+   * widened to LONG_FILL of the long one, so that the drawing can crop it
+   * to the panel's shape.  Returns Map::slim.
+   */
+  double mapWindow(const Plane& plane, const vector<double>& coordsAng,
+                   double margin, double& u0, double& u1, double& v0, double& v1);
+  const double LONG_ASPECT = 2.0, LONG_FILL = 1/1.3, LONG_MARGIN = 2.0;
 
   /** A lone atom defines no plane, so the panel opens on the screen plane;
    *  two atoms get the molecular plane through their axis, as CO2 does. */

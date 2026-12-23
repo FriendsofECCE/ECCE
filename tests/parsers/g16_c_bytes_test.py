@@ -17,7 +17,7 @@ import cases
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / 'scripts/parsers'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 GOLDEN = HERE / 'expected/g16-c-bytes.json'
 NAMES = ('gaussian-16.db', 'gaussian-16.energy', 'gaussian-16.vib')
 TOKENS = (b'\xc2\xa0', b'\xd9\xa3', b'\xc3\x85', b'*****', b'3x', b'', b'\xff')
@@ -155,7 +155,8 @@ def run(tree, interpreter, script, args, data, initial):
         work = Path(tmp)
         for name, body in initial.items():
             (work / name).write_bytes(body)
-        proc = subprocess.run([interpreter, str(tree / 'scripts/parsers' / script)] + list(args),
+        folder = SCRIPTS if tree == REPO else tree / 'scripts/parsers'
+        proc = subprocess.run([interpreter, str(folder / script)] + list(args),
                               input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               cwd=tmp, env=dict(os.environ, ECCE_HOME=str(tree)), timeout=60)
         files = {str(p.relative_to(work)): p.read_bytes().hex()

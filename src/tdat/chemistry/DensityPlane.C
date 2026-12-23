@@ -36,13 +36,13 @@ static bool normalise(double *a)
   return true;
 }
 
-Plane::Plane() : rms(0.0), offset(0.0)
+Plane::Plane() : rms(0.0), offset(0.0), upright(false)
 {
   for (int k = 0; k < 3; k++) origin[k] = u[k] = v[k] = n[k] = 0.0;
 }
 
 Map::Map() : quantity(DENSITY), mo(0), beta(false), nu(0), nv(0), u0(0),
-             v0(0), step(0.05), zmin(0), zmax(0), difference(false), colourLimit(0), levelTop(0) {}
+             v0(0), step(0.05), zmin(0), zmax(0), difference(false), colourLimit(0), levelTop(0), slim(0) {}
 
 //  Eigen-decomposition of the 3x3 covariance (Jacobi): the smallest
 //  spread is the plane's normal, the largest its long axis.
@@ -301,6 +301,7 @@ bool makeViewPlane(const vector<double>& c, const double right[3],
   cross(p.u, p.v, p.n);
   p.rms = 0.0;
   p.offset = 0.0;
+  p.upright = true;
   p.description = p.base = "plane parallel to the screen through the centre";
   return true;
 }
@@ -335,6 +336,26 @@ void window(const Plane& plane, const vector<double>& c, double margin,
   const double hu = std::max(0.5*(umax - umin) + margin, margin + 1.0);
   const double hv = std::max(0.5*(vmax - vmin) + margin, margin + 1.0);
   u0 = cu - hu; u1 = cu + hu; v0 = cv - hv; v1 = cv + hv;
+}
+
+double mapWindow(const Plane& plane, const vector<double>& c, double margin,
+                 double& u0, double& u1, double& v0, double& v1)
+{
+  window(plane, c, margin, u0, u1, v0, v1);
+  auto ratio = [&]() {
+    const double w = u1 - u0, h = v1 - v0;
+    return std::min(w, h) / std::max(w, h);
+  };
+  if (ratio() * LONG_ASPECT > 1.0) return 0.0;
+  window(plane, c, std::max(margin, LONG_MARGIN), u0, u1, v0, v1);
+  const double slim = ratio();
+  const bool wide = u1 - u0 > v1 - v0;
+  double& lo = wide ? v0 : u0;
+  double& hi = wide ? v1 : u1;
+  const double mid = 0.5*(lo + hi);
+  const double half = 0.5 * LONG_FILL * (wide ? u1 - u0 : v1 - v0);
+  if (half > hi - mid) { lo = mid - half;  hi = mid + half; }
+  return slim;
 }
 
 
@@ -807,6 +828,8 @@ bool Evaluator::map(const Plane& plane, Quantity q, int mo, bool beta,
   double wu0, wu1, wv0, wv1;
   if (win) { wu0 = win[0]; wu1 = win[1]; wv0 = win[2]; wv1 = win[3]; }
   else window(plane, coordsAng, margin, wu0, wu1, wv0, wv1);
+  double a0, a1, b0, b1;
+  out.slim = mapWindow(plane, coordsAng, margin, a0, a1, b0, b1);
   out.nu = (int)ceil((wu1 - wu0)/step) + 1;
   out.nv = (int)ceil((wv1 - wv0)/step) + 1;
   if ((long)out.nu*out.nv > 1000000) return false;

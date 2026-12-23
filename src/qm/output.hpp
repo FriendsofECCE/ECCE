@@ -58,6 +58,12 @@ struct ScanPointOut {
 void write_scan_table(std::ostream& os, const std::vector<ScanPointOut>& pts, bool bond);
 void write_scan_geometry(std::ostream& os, int point, double value, const Molecule& mol);
 void write_progress_scan(std::ostream& os, int point, int points);
+void write_progress_path(std::ostream& os, int point, int points);  // of a TS search from two ends
+
+// Transition-state search from two ends: the energies along the interpolated
+// path (s in bohr from the reactant), then the structures.
+void write_ts_path(std::ostream& os, const std::vector<Molecule>& images, const std::vector<double>& s,
+                   const std::vector<double>& energy);
 
 // IRC: the whole path in path order (backward points, the TS, forward points),
 // s in bohr*sqrt(amu); rewritten after every point.  The structures follow
@@ -80,6 +86,8 @@ void write_point_orbitals(std::ostream& os, int point, const PointOrbitals& o);
 // "progress ..." lines for ECCE's job monitor (ecceqm.desc [PROGRESS]):
 // one line per SCF cycle, optimisation step and frequency point, flushed at
 // once.  Values with a target are written value/target.
+// What the second start of the SCF found (scf.hpp), for the output and the run log.
+std::string second_start_note(const ScfResult& r);
 void write_progress_scf(std::ostream& os, const ScfCycle& c, const ScfOptions& opt);
 void write_progress_scf_failed(std::ostream& os, int cycles);
 void write_progress_opt(std::ostream& os, const OptStep& st, const OptOptions& opt);

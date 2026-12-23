@@ -43,7 +43,8 @@ bool MCD::QueueRow::operator==(const QueueRow& o) const
          defProcs == o.defProcs && maxWall == o.maxWall &&
          defWall == o.defWall && maxMem == o.maxMem && defMem == o.defMem &&
          minScratch == o.minScratch && defScratch == o.defScratch &&
-         requestLines == o.requestLines;
+         requestLines == o.requestLines && maxGpus == o.maxGpus &&
+         gpuTypes == o.gpuTypes && gpuRequest == o.gpuRequest;
 }
 
 // Untouched keys (no edit, same layers) count as equal whether or not they
@@ -379,7 +380,7 @@ const vector<string>& MCD::cppKeys()
   static vector<string> k;
   if (k.empty()) {
     const char* names[] = { "shell", "sourcefile", "frontendmachine",
-        "frontendbypass", "perlpath", "qmgrpath", "libpath", "xappspath",
+        "frontendbypass", "perlpath", "pythonpath", "qmgrpath", "libpath", "xappspath",
         "noremoteaccess", "usersubmit", "singleconnect", "checkscratch", "allocationcommand" };
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
       k.push_back(names[i]);

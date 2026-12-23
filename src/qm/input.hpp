@@ -36,6 +36,10 @@
 //                                raman are refused
 //   epsilon <x>                  the same with a dielectric constant of your own
 //   cavity_scale <x>             solvent cavity: atomic spheres of x * Bondi radii (1.2)
+//   density_fitting <true|false>  Coulomb and exact exchange with an auxiliary
+//                                basis (RI-JK) instead of the four-centre integrals;
+//                                default false.  The fitting set follows from the
+//                                orbital basis; one without a suitable set is refused
 //   dispersion <none|d3bj>       Grimme D3 with Becke-Johnson damping (two-body
 //                                terms, no three-body term), added to the energy
 //                                and the gradient; hf, pbe, b3lyp, pbe0 only.
@@ -84,6 +88,14 @@
 //   geometry ... end             one atom per line: symbol x y z [ghost]; "ghost" keeps the
 //                                basis but no nucleus or electrons (energy runs only); the symbol X
 //                                is a dummy atom (no nucleus, electrons or basis)
+//   reactant ... end, product ... end
+//                                runtype ts: both ends of the reaction, lines and
+//                                units as in geometry, the same atoms in the same
+//                                order.  The search then starts from the highest
+//                                point of a path between them; a geometry block is
+//                                optional and, when given, is the start instead
+//   ts_images <n>                points of that path, both ends included (3 to 51;
+//                                default 9)
 //   constraints ... end          optimize: "bond a b [r]", "angle a b c [deg]",
 //                                "torsion a b c d [deg]", "fix a"; atoms count
 //                                from 1 including dummies, no value = keep the
@@ -128,7 +140,11 @@ struct ScanSpec {
 
 struct Input {
   std::string title;
-  Molecule mol;
+  Molecule mol;            // with two ends and no geometry block: the reactant
+  bool two_ends = false;   // runtype ts from reactant and product
+  bool has_guess = false;  // ... with a geometry block as the start
+  Molecule reactant, product;
+  int ts_images = 9;
   std::string basis = "STO-3G";
   int spherical = 1;     // 1 spherical, 0 Cartesian
   ScfOptions scf;

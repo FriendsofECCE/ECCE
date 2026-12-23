@@ -7,7 +7,7 @@ Replays real, checked-in chemistry-code output through the real
 faithfully in eccejobmonitor_sim.py) and the real ``scripts/parsers/*``
 scripts, then compares what comes out against checked-in expectations.
 
-Needs nothing but Python 3 and perl: no GUI, no ECCE services, no chemistry
+Needs nothing but Python 3: no GUI, no ECCE services, no chemistry
 codes.
 
     ./run_tests.py                 run everything
@@ -212,7 +212,7 @@ def run_case(case, res, verbose=False):
     where = case['name']
 
     desc = read_desc(desc_path)
-    result = replay(desc, fixture)
+    result = replay(desc, fixture, errors='surrogateescape')
 
     if result.runaway is not None:
         res.check(False, where,
@@ -781,7 +781,7 @@ def run_mofile_cases(res, args):
 
         argv = [path] + list(case['parse_args'])
         if os.name == 'nt' or not os.access(path, os.X_OK):
-            argv = ['perl'] + argv
+            argv = [sys.executable] + argv
         env = dict(os.environ)
         env['ECCE_HOME'] = REPO
         env['PATH'] = SCRIPTS + os.pathsep + env.get('PATH', '')
@@ -833,36 +833,20 @@ def run_gaussian_name_table_checks(res):
     for the double-star entry.  A static check of the source is far cheaper
     than another .expt fixture for this one line.
     """
+    import ast
     for script in ('Gaussian-16.expt', 'Gaussian-09.expt', 'Gaussian-03.expt'):
         path = os.path.join(SCRIPTS, script)
         with open(path, encoding='utf-8') as fh:
             text = fh.read()
-        if script == 'Gaussian-16.expt':
-            import ast
-            tree = ast.parse(text, filename=path)
-            table = next(ast.literal_eval(node.value) for node in tree.body
-                         if isinstance(node, ast.Assign)
-                         and any(isinstance(t, ast.Name) and t.id == 'NAME_TO_BASIS'
-                                 for t in node.targets))
-            res.check(table.get(b'6-31++g*') == b'6-31++G*', script,
-                      'single-star basis mapping changed')
-            res.check(table.get(b'6-31++g**') == b'6-31++G**', script,
-                      'double-star basis mapping changed')
-        else:
-            res.check(
-                '$NameToBasis{"6-31++g*"} = "6-31++G*";' in text, script,
-                '%s: "6-31++g*" no longer maps to "6-31++G*" -- check for the '
-                'duplicate-key typo that used to overwrite it with the double-'
-                'star entry' % script)
-            res.check(
-                '$NameToBasis{"6-31++g**"} = "6-31++G**";' in text, script,
-                '%s: "6-31++g**" does not map to "6-31++G**"' % script)
-            res.check(
-                text.count('$NameToBasis{"6-31++g*"} = "6-31++G**";') == 0,
-                script,
-                '%s: the "6-31++g*" key is assigned "6-31++G**" somewhere -- '
-                'that silently overwrites the correct single-star mapping '
-                '(the key should be "6-31++g**")' % script)
+        tree = ast.parse(text, filename=path)
+        table = next(ast.literal_eval(node.value) for node in tree.body
+                     if isinstance(node, ast.Assign)
+                     and any(isinstance(t, ast.Name) and t.id == 'NAME_TO_BASIS'
+                             for t in node.targets))
+        res.check(table.get(b'6-31++g*') == b'6-31++G*', script,
+                  'single-star basis mapping changed')
+        res.check(table.get(b'6-31++g**') == b'6-31++G**', script,
+                  'double-star basis mapping changed')
 
 
 def make_expt_golden(case, produced):

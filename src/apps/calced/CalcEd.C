@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <windows.h>
 #endif
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <sstream>
@@ -33,6 +34,7 @@
 #include "util/TypedFile.H"
 #include "util/EditEvent.H"
 
+#include "tdat/DockSetup.H"
 #include "tdat/Fragment.H"
 #include "tdat/LigandSelect.H"
 #include "dock/ResidueContacts.H"
@@ -105,6 +107,26 @@ static const wxWindowID ID_BUTTON_CALCED_RERUN = wxNewId();
 //#define DEBUG
 
 namespace {
+
+//  The stored theory settings (dispersion, grid, convergence, RI, functional)
+//  do not depend on the atoms or the deck; only run type values and the
+//  orbital guess file refer to the old structure.
+GUIValues *storedTheoryValues(ICalculation *calc)
+{
+  GUIValues *kept = new GUIValues();
+  GUIValues *stored = calc->guiparams();
+  if (stored) {
+    for (GUIValues::const_iterator it = stored->begin();
+         it != stored->end(); ++it) {
+      if (it->first.compare(0, 10, "ES.Theory.") != 0 ||
+          it->first == "ES.Theory.UseSymmetry" ||
+          it->first.find("OrbitalGuess") != string::npos) continue;
+      kept->set(it->first, new GUIValue(*it->second));
+    }
+    delete stored;
+  }
+  return kept;
+}
 
 //  The GUIValues key a code's runtype dialog keeps its Raman tick under, ""
 //  for a code without one.  The dialogs were written separately and do not
@@ -507,14 +529,7 @@ bool CalcEd::Show(bool show)
     if (show) ToolTabs::select(this);
     return true;
   }
-  const bool ret = CalcEdGUI::Show(show);
-  //  The window is centred and fitted before it is mapped, but takes its
-  //  final height from the sizer's minimum when GTK maps it; a window that
-  //  grew by a row then hangs below the display.  Clamp the position once
-  //  that size is in, instead of leaving it to the size-event fit.
-  if (show)
-    CallAfter([this]() { ewxWindowUtils::keepOnDisplay(this); });
-  return ret;
+  return CalcEdGUI::Show(show);
 }
 
 
@@ -642,19 +657,18 @@ void CalcEd::createCodeButtons()
   wxCustomButton *codeButton;
   wxSize margins(5,5);
 
-  // Code bar groups, each named, separated by a rule.  A code not named
-  // here goes with the molecular codes.
-  static const char *const groupName[4] = { "DFT:", "Semi-empirical:",
-                                            "Periodic:", "MD:" };
-  static const char *const order[] = { "ECCE-QM", "Gaussian-16", "ORCA",
-                                       "NWChem", "MOPAC", "xTB", "CREST", "Vina", "QuantumESPRESSO",
-                                       "CP2K", "MLP", "GROMACS" };
-  std::vector<std::pair<int, wxCustomButton*> > groups[4];
+  // Code bar groups, each named, separated by a rule; group and order are
+  // those of the code's <ListPlace>.
+  typedef std::pair<ListPlace, wxCustomButton*> Placed;
+  std::vector<Placed> placed;
 
   for (size_t it = 0; it < codes.size(); it++) {
     // A hidden code gets no button, except the one this calculation is in.
     if (!CodeChoice::shown(codes[it]) && codes[it] != p_codeName) continue;
     rt = rd.getResourceType("virtual_document", "ecceCalculation", codes[it]);
+    // Nor does a retired code, which has no "New ..." entry.
+    if (rt!=(ResourceType*)0 && rt->getMenuItem().empty() && codes[it] != p_codeName)
+      continue;
     if (rt!=(ResourceType*)0 && rt->getFactoryCategory()=="EsCalculation") {
       // add the index into the list of supported codes as a way of
       // retrieving which code button was hit in the callback
@@ -665,34 +679,25 @@ void CalcEd::createCodeButtons()
       codeButton->SetClientData((void*)it);
       codeButton->SetMargins(margins);
       codeButton->SetToolTip(CodeFactory::displayName(codes[it]));
-      const string& c = codes[it];
-      const int g = c=="GROMACS" ? 3
-                  : (c=="QuantumESPRESSO" || c=="CP2K" || c=="MLP") ? 2
-                  : (c=="MOPAC" || c=="xTB" || c=="CREST" || c=="Vina") ? 1 : 0;
-      int rank = 100;
-      for (int r = 0; r < (int)(sizeof order / sizeof order[0]); r++)
-        if (c == order[r]) rank = r;
-      groups[g].push_back(std::make_pair(rank, codeButton));
+      placed.push_back(Placed(rt->getListPlace("editor"), codeButton));
     }
   }
 
-  bool first = true;
-  for (int g = 0; g < 4; g++) {
-    if (groups[g].empty()) continue;
-    std::stable_sort(groups[g].begin(), groups[g].end(),
-        [](const std::pair<int, wxCustomButton*>& x,
-           const std::pair<int, wxCustomButton*>& y) { return x.first < y.first; });
-    if (!first)
-      p_codeSizer->Add(new wxStaticLine(clientParent(), wxID_ANY, wxDefaultPosition,
-                       wxSize(-1, 24), wxLI_VERTICAL), 0,
-                       wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 6);
-    first = false;
-    wxStaticText *name = new wxStaticText(clientParent(), wxID_ANY, groupName[g]);
-    name->SetFont(name->GetFont().Smaller());
-    name->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
-    p_codeSizer->Add(name, 0, wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 3);
-    for (size_t k = 0; k < groups[g].size(); k++)
-      p_codeSizer->Add(groups[g][k].second, 0, wxALIGN_CENTER_VERTICAL|wxALL, 3);
+  ListPlace::sort(placed, [](const Placed& p) { return p.first; });
+  for (size_t k = 0; k < placed.size(); k++) {
+    const int group = placed[k].first.rank();
+    if (k == 0 || group != placed[k - 1].first.rank()) {
+      if (k > 0)
+        p_codeSizer->Add(new wxStaticLine(clientParent(), wxID_ANY, wxDefaultPosition,
+                         wxSize(-1, 24), wxLI_VERTICAL), 0,
+                         wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 6);
+      const string heading = group < 0 ? "" : ListPlace::groups()[group].second;
+      wxStaticText *name = new wxStaticText(clientParent(), wxID_ANY, heading);
+      name->SetFont(name->GetFont().Smaller());
+      name->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
+      p_codeSizer->Add(name, 0, wxALIGN_CENTER_VERTICAL|wxLEFT|wxRIGHT, 3);
+    }
+    p_codeSizer->Add(placed[k].second, 0, wxALIGN_CENTER_VERTICAL|wxALL, 3);
   }
 
   // Hidden codes stay visible as a count that opens Preferences > Codes.
@@ -881,6 +886,17 @@ void CalcEd::doSetContext(const string& codeName)
     return;
   }
   p_feedback->setContextLabel(EDSIServerCentral().mapURLtoName(p_context));
+  // Its code's pack is not installed (#475): the stand-in .edml has no
+  // theories or input generator, so there is nothing to edit.
+  if (const JCode *app = p_iCalc->application()) {
+    if (!app->missingPack().empty()) {
+      p_feedback->setRunState(p_iCalc->getState());
+      p_feedback->setMessage(app->missingPackMessage(), WxFeedback::WARNING);
+      setEditStatus(WxFeedback::READONLY);
+      cerr << "CALCED: read-only, missing pack " << app->missingPack() << endl;
+      return;
+    }
+  }
   p_feedback->setRunState(p_iCalc->getState());
   if (p_feedback->getRunState() > ResourceDescriptor::STATE_READY) {
     setEditStatus(WxFeedback::READONLY);
@@ -1010,21 +1026,7 @@ void CalcEd::doSetContext(const string& codeName)
     p_feedback->setMessage("Chemical system has changed since the "
             "Electronic Structure Editor was last up.  Resetting runtype "
             "details dialog values to defaults; theory details are kept.", WxFeedback::WARNING);
-    //  Theory settings (dispersion, grid, convergence, RI, functional) do
-    //  not depend on the atoms; only run type values and the orbital guess
-    //  file refer to the old structure.
-    GUIValues *stored = p_iCalc->guiparams();
-    p_GUIValues = new GUIValues();
-    if (stored) {
-      for (GUIValues::const_iterator it = stored->begin();
-           it != stored->end(); ++it) {
-        if (it->first.compare(0, 10, "ES.Theory.") != 0 ||
-            it->first == "ES.Theory.UseSymmetry" ||
-            it->first.find("OrbitalGuess") != string::npos) continue;
-        p_GUIValues->set(it->first, new GUIValue(*it->second));
-      }
-      delete stored;
-    }
+    p_GUIValues = storedTheoryValues(p_iCalc);
     enableSave();
   } else if (isReady() && !p_iCalc->isInputFileNew()) {
     // this can be either a new basis set or the input file was deleted
@@ -1046,13 +1048,34 @@ void CalcEd::doSetContext(const string& codeName)
     //doSave();
   } else if (isReady() &&
              p_iCalc->getState()==ResourceDescriptor::STATE_CREATED) {
-    // this covers the case of "duplicate setup with last geometry"
+    // this covers the case of "duplicate setup with last geometry" and a
+    // copy made from a scan point (#1457): the theory is the user's choice.
     p_feedback->setMessage("Existing input file is inconsistent.  Hit save to "
             "generate new input file.", WxFeedback::WARNING);
-    p_GUIValues = new GUIValues();
+    p_GUIValues = storedTheoryValues(p_iCalc);
     enableSave();
   } else {
     p_GUIValues = p_iCalc->guiparams();
+  }
+
+  //  Docking Box Around Selection stores the box with the calculation and
+  //  puts the job back to CREATED, so opening the editor to save it took one
+  //  of the branches above that start from empty or theory-only values: the
+  //  box the user had just placed was back at its defaults before it could be
+  //  written (#1410).  The box and the ligand describe the structure, not the
+  //  deck, so they are carried over whichever branch ran -- and they replace
+  //  what that branch holds, which is the run's old deck or a default: the
+  //  stored box is the later of the two, placed after the run (#1471).
+  if (p_code != NULL && p_code->name() == "Vina" && p_GUIValues != NULL) {
+    GUIValues *stored = p_iCalc->guiparams();
+    if (stored != NULL) {
+      for (GUIValues::const_iterator it = stored->begin();
+           it != stored->end(); ++it)
+        if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
+            it->first == "ES.Runtype.Docking.LigandAtoms")
+          p_GUIValues->set(it->first, new GUIValue(*it->second));
+      delete stored;
+    }
   }
 
   // The stored deck may have been generated from the unconverted number,
@@ -2550,7 +2573,7 @@ bool CalcEd::symmetryMustBreak() const
       || rt.find("TS") != string::npos || rt.find("NEB") != string::npos
       || rt.compare(0, 3, "IRC") == 0)
     return true;
-  return p_constraintCount > 0 && constraintUse() == GeomConstraintModel::USED;
+  return p_constraintCount > 0 && constraintsUsed();
 }
 
 
@@ -2584,12 +2607,16 @@ void CalcEd::refreshConstraintCount()
 {
   p_constraintCount = 0;
   p_fixedCount = 0;
+  for (int i = 0; i < 4; i++) p_kindCounts[i] = 0;
   p_scanTexts.clear();
   ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_iCalc);
   if (task && p_frag) {
     GeomConstraintModel model(*p_frag, GeomConstraintRules());
     task->getGeomConstraintModel(model);
     p_constraintCount = model.size();
+    vector<GeomConstraint*> *fixed = model.getAtomConstraints();
+    p_kindCounts[0] = fixed->size();
+    delete fixed;
 
     // A scan constraint is a coordinate stepped from its value; the rest are
     // held.
@@ -2597,6 +2624,7 @@ void CalcEd::refreshConstraintCount()
       vector<GeomConstraint*> *list = kind == 2 ? model.getBondConstraints()
           : kind == 3 ? model.getAngleConstraints()
           : model.getTorsionConstraints();
+      p_kindCounts[kind - 1] = list->size();
       for (size_t i = 0; i < list->size(); i++) {
         const GeomConstraint *c = (*list)[i];
         if (c->getScanSteps() <= 0) continue;
@@ -2620,9 +2648,15 @@ void CalcEd::refreshConstraintCount()
 }
 
 
-GeomConstraintModel::Use CalcEd::constraintUse() const
+GeomConstraintUse CalcEd::constraintUse() const
 {
-  return GeomConstraintModel::useBy(p_codeName, getRuntypeName().ToStdString());
+  return p_code ? p_code->constraintUse() : GeomConstraintUse();
+}
+
+
+bool CalcEd::constraintsUsed() const
+{
+  return constraintUse().usedBy(getRuntypeName().ToStdString());
 }
 
 
@@ -2636,7 +2670,7 @@ void CalcEd::updateNotes()
   if (p_code) p_code->get_bool("SupportsConstraints", supportsConstraints);
   // The constraints line is for run types that apply the constraints and
   // scan; for the others Verify says they are left out (#306).
-  string note = supportsConstraints && constraintUse() == GeomConstraintModel::USED
+  string note = supportsConstraints && constraintsUsed()
       ? constraintNote() : string();
   if (symmetryMustBreak() && !useSymmetryBox())
     note += string(note.empty() ? "" : "\n") +
@@ -2683,18 +2717,60 @@ void CalcEd::updateNotes()
   }
   if (!p_notReadyWhy.empty())
     note += string(note.empty() ? "" : "\n") + p_notReadyWhy;
+  if (!p_testNote.empty())
+    note += string(note.empty() ? "" : "\n") + p_testNote;
   const wxString text = wxString::FromUTF8(note);
   if (text == p_notesText && mainSizer()->IsShown(p_notesPanel) == !note.empty())
     return;
   p_notesText = text;
-  p_notes->SetLabel(text);
-  //  Wrapped at the width the controls already need, never wider.
-  const int width = std::max(mainSizer()->CalcMin().x - FromDIP(24), p_notes->FromDIP(300));
-  p_notes->Wrap(width);
+  p_notesWidth = -1;
   p_notes->SetToolTip(text);
   mainSizer()->Show(p_notesPanel, !note.empty());
+  //  The row gets its width from this layout, and its height from the text
+  //  wrapped to that width; later widths arrive as size events.
+  mainSizer()->Layout();
+  wrapNotes();
   mainSizer()->Layout();
   refit();
+}
+
+
+/// Wraps the note to the width its row has now.  True if the row then needs
+/// another height than before.
+bool CalcEd::wrapNotes()
+{
+  if (!p_notesPanel->IsShown()) return false;
+  //  2 more than the borders: at a scale factor the text can come out a
+  //  fraction of a pixel wider than it was measured.
+  const int width = p_notesPanel->GetClientSize().x - 2*FromDIP(4) - 2;
+  if (width < FromDIP(50) || width == p_notesWidth) return false;
+  p_notesWidth = width;
+  const int before = p_notes->GetBestSize().y;
+  p_notes->SetLabel(p_notesText);
+  p_notes->Wrap(width);
+  p_notes->InvalidateBestSize();
+  p_notesPanel->InvalidateBestSize();
+  return p_notes->GetBestSize().y != before;
+}
+
+
+/// Gives the Notes row its new height.  Unlike refit() this keeps the width
+/// the user gave the window: it only makes the window higher when needed, so
+/// a resize cannot start a chain of further ones.
+void CalcEd::growForNotes()
+{
+  p_notesGrowing = false;
+  if (p_startUp) return;           // refit() follows
+  if (ToolTabs::hosts(this)) {
+    ToolTabs::layout(this);
+    return;
+  }
+  const wxSize least = mainSizer()->GetMinSize();
+  SetMinClientSize(least);
+  const wxSize client = GetClientSize();
+  if (client.y < least.y) SetClientSize(wxSize(client.x, least.y));
+  fitToScreen();
+  mainSizer()->Layout();
 }
 
 
@@ -2708,9 +2784,9 @@ string CalcEd::constraintNote() const
   if (p_code) p_code->get_bool("SupportsConstraints", supported);
   const string rt = getRuntypeName().ToStdString();
   const string fate = !supported ? "not used by " + p_codeName
-      : constraintUse() == GeomConstraintModel::USED
+      : constraintsUsed()
           ? "used by this " + rt + " run"
-          : GeomConstraintModel::notUsedText(p_codeName, rt);
+          : constraintUse().notUsedText(rt);
   string note;
   if (p_fixedCount > 0) {
     char buf[96];
@@ -2720,6 +2796,10 @@ string CalcEd::constraintNote() const
   }
   for (size_t i = 0; i < p_scanTexts.size(); i++)
     note += string(note.empty() ? "" : "\n") + p_scanTexts[i] + ", " + fate;
+  const string left = supported && constraintsUsed()
+      ? constraintUse().leftOut(p_kindCounts) : string();
+  if (!left.empty())
+    note += "\n" + p_codeName + " does not take these kinds, they are left out: " + left;
   return note;
 }
 
@@ -2865,6 +2945,147 @@ void CalcEd::addVinaBoxFinding(const string& deck, vector<VerifyFinding>& findin
 }
 
 
+//  How big the box is, as against what Vina can sample and what the ligand
+//  needs (#1411).  Both ends are warnings: the run is the student's to make.
+void CalcEd::addVinaBoxSizeFinding(const string& deck, vector<VerifyFinding>& findings)
+{
+  if (!p_frag) return;
+  const int n = p_frag->numAtoms();
+  ResidueContacts::Box box;
+  vector<int> ligand;
+  int line = 0;
+  if (n == 0 || !vinaDeckBox(deck, n, box, ligand, line)) return;
+
+  //  Vina's own threshold: above 27 000 A^3 it prints a warning of its own,
+  //  because the search is over the whole box and the default exhaustiveness
+  //  no longer covers it.
+  const double volume = box.size[0] * box.size[1] * box.size[2];
+  if (volume > 27000.0) {
+    char buf[400];
+    snprintf(buf, sizeof buf,
+             "The search box is %.0f x %.0f x %.0f A = %.0f A^3. Vina itself "
+             "warns above 27000 A^3: the search covers the whole box, so a "
+             "box this size is sampled thinly and the poses are unreliable. "
+             "Put the box on the site -- Tools > Docking Box Around Selection, "
+             "or a pocket from Tools > Find Binding Pockets.",
+             box.size[0], box.size[1], box.size[2], volume);
+    VerifyFinding f;
+    f.level = VerifyFinding::UNSURE;
+    f.line = f.lineEnd = line;
+    f.check = "boxsize";
+    f.message = buf;
+    findings.push_back(f);
+    return;
+  }
+
+  //  Too small: the ligand is docked in every orientation, so a box side
+  //  shorter than the ligand's own span rules most of them out.  The span is
+  //  the largest distance between two of its atoms.
+  double span = 0;
+  for (size_t i = 0; i < ligand.size(); i++) {
+    const int a = ligand[i];
+    if (a < 0 || a >= n) continue;
+    const double *p = p_frag->atomRef(a)->coordinates();
+    for (size_t j = i + 1; j < ligand.size(); j++) {
+      const int b = ligand[j];
+      if (b < 0 || b >= n) continue;
+      const double *q = p_frag->atomRef(b)->coordinates();
+      const double d = (p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) +
+                       (p[2]-q[2])*(p[2]-q[2]);
+      if (d > span) span = d;
+    }
+  }
+  span = sqrt(span);
+  const double shortest = std::min(box.size[0], std::min(box.size[1], box.size[2]));
+  if (span > 0 && shortest < span) {
+    char buf[400];
+    snprintf(buf, sizeof buf,
+             "The search box measures %.0f A across at its narrowest and the "
+             "ligand spans %.1f A. The ligand is docked in every orientation, "
+             "so most of them do not fit and the pose that scores best may be "
+             "the only one that could be tried.",
+             shortest, span);
+    VerifyFinding f;
+    f.level = VerifyFinding::UNSURE;
+    f.line = f.lineEnd = line;
+    f.check = "boxsize";
+    f.message = buf;
+    findings.push_back(f);
+  }
+}
+
+
+//  Crystal waters and absent hydrogens: facts about the structure, not the
+//  deck, and the student's to decide, so a warning and never a refusal
+//  (#1442).
+void CalcEd::addVinaPrepFinding(const string& deck, vector<VerifyFinding>& findings)
+{
+  //  Nothing to say about a structure that is not there, or is empty: a note
+  //  about an empty receptor would be a finding against nothing.
+  if (!p_frag || p_frag->numAtoms() == 0) return;
+  //  The editor's structure holds receptor and ligand together, so the deck's
+  //  own ligand atoms say which is which; a ligand that has its hydrogens
+  //  would otherwise speak for a receptor that has none.  Without a usable
+  //  LIGAND_ATOMS there is no way to tell the two sides apart, and a note
+  //  that counted the ligand's hydrogens as the receptor's would be wrong.
+  ResidueContacts::Box box;
+  vector<int> ligand;
+  int line = 0;
+  if (!vinaDeckBox(deck, p_frag->numAtoms(), box, ligand, line)) return;
+  if (ligand.empty() || (int)ligand.size() >= p_frag->numAtoms()) return;
+  const string note = DockSetup::preparationNote(*p_frag, ligand);
+  if (note.empty()) return;
+  VerifyFinding f;
+  f.level = VerifyFinding::UNSURE;
+  f.line = f.lineEnd = 0;
+  f.check = "preparation";
+  f.message = note;
+  findings.push_back(f);
+}
+
+
+//  A hand edit can leave two of the same ECCE comment in the deck.  Both
+//  readers now take the last, but a deck that says two different things is
+//  still a mistake worth naming -- silently keeping one of them is how the
+//  editor and the job came to disagree in the first place (#1446).
+void CalcEd::addVinaDuplicateFinding(const string& deck,
+                                     vector<VerifyFinding>& findings)
+{
+  static const char *const KEYS[3] = {"LIGAND_ATOMS", "RECEPTOR_ATOMS",
+                                      "FLEXIBLE_AMIDES"};
+  for (int k = 0; k < 3; k++) {
+    const string want = string("#| ") + KEYS[k] + "=";
+    vector<string> values;
+    int last = 0, lineNo = 0;
+    string::size_type start = 0;
+    while (start <= deck.size()) {
+      string::size_type eol = deck.find('\n', start);
+      if (eol == string::npos) eol = deck.size();
+      const string one = deck.substr(start, eol - start);
+      lineNo++;
+      start = eol + 1;
+      if (one.compare(0, want.size(), want) != 0) continue;
+      values.push_back(one.substr(want.size()));
+      last = lineNo;
+    }
+    if (values.size() < 2) continue;
+    bool differ = false;
+    for (size_t i = 1; i < values.size(); i++)
+      if (values[i] != values[0]) differ = true;
+    VerifyFinding f;
+    f.level = differ ? VerifyFinding::BAD : VerifyFinding::UNSURE;
+    f.line = f.lineEnd = last;
+    f.check = "duplicate";
+    f.message = string("The deck has ") +
+      std::to_string((int)values.size()) + " " + KEYS[k] + " lines" +
+      (differ ? ", and they do not agree" : "") +
+      ".  The last one is used, here \"" + values.back() +
+      "\"; the others are ignored.  Delete the lines you do not want.";
+    findings.push_back(f);
+  }
+}
+
+
 bool CalcEd::verifyInput(vector<VerifyFinding>* out)
 {
   if (out) out->clear();
@@ -2950,7 +3171,7 @@ bool CalcEd::verifyInput(vector<VerifyFinding>* out)
   //  Constraints the input leaves out because the run type cannot use them
   //  (#306): said here, since the deck itself cannot show what is missing.
   if (p_constraintCount > 0 &&
-      constraintUse() == GeomConstraintModel::IGNORED) {
+      !constraintsUsed()) {
     VerifyFinding note;
     note.level = VerifyFinding::UNSURE;
     note.line = 0;
@@ -2966,7 +3187,12 @@ bool CalcEd::verifyInput(vector<VerifyFinding>* out)
   //  handed the deck alone, and the deck carries the box and the atom lists
   //  but no coordinates, so it cannot tell a box on the binding site from one
   //  in open space.
-  if (p_codeName == "Vina") addVinaBoxFinding(text, findings);
+  if (p_codeName == "Vina") {
+    addVinaBoxFinding(text, findings);
+    addVinaBoxSizeFinding(text, findings);
+    addVinaPrepFinding(text, findings);
+    addVinaDuplicateFinding(text, findings);
+  }
 
   vector<VerifyFinding> checked;
   string error;
@@ -3226,10 +3452,14 @@ void CalcEd::detailsMCB(wxCommandEvent& event)
     if (kv.first.compare(0, 19, "ES.Runtype.Vina.Box") != 0 &&
         kv.first != "ES.Runtype.Docking.LigandAtoms") continue;
     GUIValue *mine = p_GUIValues->get(kv.first);
-    if (mine && mine->getValueAsString() == kv.second->getValueAsString())
-      continue;
+    const bool same = mine != NULL &&
+        mine->getValueAsString() == kv.second->getValueAsString();
+    //  Taken whole even when the value matches: an axis the run type dialog
+    //  disabled is held but not written, and the deck then falls back to a
+    //  20 A cube at the origin (#1367), so the stored entry's flags matter
+    //  as much as its value (#1410).
     p_GUIValues->set(kv.first, new GUIValue(*kv.second));
-    changed = true;
+    if (!same) changed = true;
   }
   delete stored;
   if (!changed) return;
@@ -3241,6 +3471,15 @@ void CalcEd::detailsMCB(wxCommandEvent& event)
     enableAllFields();
   }
   populateSummaryField("RuntypeSummary");
+  //  The box has been placed, so the note that says it has not must go, and
+  //  a Runtype Details panel on show is still drawing the old numbers (#1410).
+  updateNotes();
+  //  Only when a details dialog is already up and done: restarting one that
+  //  is still reporting its defaults throws that run away, and the editor
+  //  then has no run type values at all.
+  if (p_runtypeInitFlag && p_setupArea != NULL &&
+      p_setupArea->current() == SetupArea::RUNTYPE)
+    startRuntypeApp(false);
   p_feedback->setMessage("The docking box was set in the Builder.  Save to "
                          "write it into the input file.", WxFeedback::WARNING);
   enableSave();
@@ -3428,6 +3667,14 @@ void CalcEd::CreateControls()
   p_feedback->setSaveHandler(this);
   mainSizer()->Add(p_notesPanel, 0, wxEXPAND|wxLEFT|wxRIGHT|wxBOTTOM, FromDIP(5));
   mainSizer()->Show(p_notesPanel, false);
+  //  The height is changed after this layout, not inside it.
+  p_notesPanel->Bind(wxEVT_SIZE, [this](wxSizeEvent& ev) {
+    ev.Skip();
+    if (wrapNotes() && !p_notesGrowing) {
+      p_notesGrowing = true;
+      CallAfter([this]() { growForNotes(); });
+    }
+  });
   mainSizer()->Add(p_feedback, 1, wxEXPAND, 0);  // the log takes extra height
 
   //  Save sits in the button row, a standard button just before Launch.
@@ -3990,6 +4237,11 @@ bool CalcEd::hasDetailsValues(const string& prefix) const
   if (p_GUIValues == (GUIValues*)0) return false;
   for (GUIValues::const_iterator it = p_GUIValues->begin();
        it != p_GUIValues->end(); ++it) {
+    //  The docking box comes from the Builder, not from the run type dialog
+    //  (#1410), so it must not stand for the dialog's own defaults: counting
+    //  it leaves a calculation with a box and nothing else of its run type.
+    if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
+        it->first == "ES.Runtype.Docking.LigandAtoms") continue;
     if (it->first != "ES.Theory.UseSymmetry" &&
         it->first.compare(0, prefix.size(), prefix) == 0)
       return true;
@@ -4138,13 +4390,12 @@ void CalcEd::populateRuntypes()
     TTheory theory = getTheory();
     vector<TRunType> *runTypes = p_code->runTypes(&theory);
     vector<TRunType>::iterator it;
-    //  QST and NEB-TS need a reactant picked through TS Search; without one
+    //  QST, NEB-TS and Two Ends need a reactant picked through TS Search; without one
     //  only an imported job's own run type still shows.
     string current;
     if (p_iCalc) current = p_iCalc->runtype().name();
     for (it = runTypes->begin(); it != runTypes->end(); it++) {
-      const bool tsRun = it->name().compare(0, 22, "Transition State (QST)") == 0
-                      || it->name().compare(0, 25, "Transition State (NEB-TS)") == 0;
+      const bool tsRun = tsEndsOf(it->name()) != TS_ENDS_NONE;
       if (tsRun && !p_tsSource && it->name() != current)
         continue;
       if (p_tsSource && !tsRun)
@@ -4156,8 +4407,7 @@ void CalcEd::populateRuntypes()
             && it->name() != "GeoVib"
             && it->name() != "Transition State (Opt-TS)"
             && it->name() != "IRC"
-            && it->name().compare(0, 22, "Transition State (QST)") != 0
-            && it->name().compare(0, 25, "Transition State (NEB-TS)") != 0)
+            && !tsRun)
         choice->Append(it->name(), new ewxBoolClientData(it->noSpherical()));
     }
     delete runTypes;
@@ -5261,12 +5511,17 @@ string CalcEd::notReadyReason(int *box) const
   }
   if (p_frag->containsNubs()) {
     *box = BOX_CHEMSYS;
-    return "Not ready: the molecule has open bonds; add hydrogens or "
+    return "Not ready: " + p_frag->openBondsText() + "; add hydrogens or "
            "remove them in the Builder.";
   }
   if (requiresMissingCell()) {
     *box = BOX_CHEMSYS;
     return "Not ready: this code needs a periodic unit cell.";
+  }
+  const string beads = DeckWriter::refusesBeads(p_code, p_frag);
+  if (!beads.empty()) {
+    *box = BOX_CHEMSYS;
+    return "Not ready: " + beads;
   }
   if (p_iCalc->getState() >= ResourceDescriptor::STATE_SUBMITTED)
     return "";
@@ -6592,8 +6847,29 @@ void CalcEd::processRuntypeInput(const char* databuf)
   cout << "processRuntypeInput (" << databuf << ")" << endl;
 #endif
 
+  //  The run type dialog is started with NO_GUIValues when the calculation
+  //  holds no run type values, and sends back its own defaults for every
+  //  field -- the box among them, centred on nothing and automatic again.
+  //  The box comes from the Builder and was carried over when the editor
+  //  opened, so keep it until the dialog is up (#1410, #1471); what the user
+  //  then does in the dialog is a real edit.  The test is the init flag, not
+  //  the hold flag: the hold flag is already clear once the dialog launched.
+  GUIValues *box = NULL;
+  if (!p_runtypeInitFlag && p_GUIValues != NULL) {
+    box = new GUIValues();
+    for (GUIValues::const_iterator it = p_GUIValues->begin();
+         it != p_GUIValues->end(); ++it)
+      if (it->first.compare(0, 19, "ES.Runtype.Vina.Box") == 0 ||
+          it->first == "ES.Runtype.Docking.LigandAtoms")
+        box->set(it->first, new GUIValue(*it->second));
+  }
+
   if (p_GUIValues->append(databuf)) {
     p_runtypeInFlag = true;
+    if (box != NULL)
+      for (GUIValues::const_iterator it = box->begin();
+           it != box->end(); ++it)
+        p_GUIValues->set(it->first, new GUIValue(*it->second));
     if (strstr(databuf, "ES.Runtype.Vina.Box") ||
         strstr(databuf, "ES.Runtype.Docking.LigandAtoms"))
       publishVinaBox();
@@ -6611,6 +6887,7 @@ void CalcEd::processRuntypeInput(const char* databuf)
   } else if (strstr(databuf, "#READONLY") != NULL) {
     p_runtypeInFlag = true;
   }
+  delete box;
 
   // These comparisons are not mutually exclusive (else if...) because a single
   // getRuntypeInput invocation may contain multiple messages
@@ -6709,9 +6986,7 @@ void CalcEd::closeRuntypeApp(const bool& sendTerm)
 
 bool CalcEd::tsRuntypeSelected() const
 {
-  const wxString rt = getRuntypeName();
-  return rt.StartsWith("Transition State (QST)")
-      || rt.StartsWith("Transition State (NEB-TS)");
+  return tsEndsOf(getRuntypeName().ToStdString()) != TS_ENDS_NONE;
 }
 
 static const char *const kTsKeys[] = {
@@ -6791,8 +7066,7 @@ void CalcEd::loadTsKeys()
       GUIValue *v = g->get(key);
       return v ? v->getValueAsString() : string();
     };
-    const bool neb = p_iCalc->runtype().name().compare(0, 25,
-                                      "Transition State (NEB-TS)") == 0;
+    const bool neb = tsEndsOf(p_iCalc->runtype().name()) == TS_ENDS_XYZ;
     p_tsPick[0] = val(neb ? kTsKeys[3] : kTsKeys[0]);
     p_tsPick[1] = val(neb ? kTsKeys[4] : kTsKeys[1]);
     p_tsPick[2] = val(neb ? kTsKeys[5] : kTsKeys[2]);
@@ -6876,7 +7150,7 @@ void CalcEd::syncTsKeys()
     }
   }
   if (!p_tsSource || !tsRuntypeSelected()) return;
-  const bool neb = getRuntypeName().StartsWith("Transition State (NEB-TS)");
+  const bool neb = tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ;
   if (neb) {
     // ai.orca's "Automatic" end-point re-optimisation reads this.
     GUIValue *e = new GUIValue();
@@ -6908,7 +7182,7 @@ void CalcEd::refreshTsBox()
   p_tsPanel->Show(p_tsSource);
   p_chemSysInner->Layout();
 
-  // QST and NEB-TS always run without symmetry (stage A), so the box says so.
+  // A search from two ends always runs without symmetry (stage A), so the box says so.
   if (wxWindow *sym = FindWindow(ID_CHECKBOX_CALCED_USE_SYMMETRY)) {
     if (p_tsSource) {
       if (getUseSymmetry() || useSymmetryBox()) setUseSymmetry(false);
@@ -6978,7 +7252,7 @@ void CalcEd::tsPicked(int role, int sel)
     if (f) {
       p_iCalc->fragment(f);
       delete f;
-      matchTsStructures(getRuntypeName().StartsWith("Transition State (NEB-TS)"));
+      matchTsStructures(tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ);
       wxCommandEvent ev;
       subjectMCB(ev);
       return;
@@ -6986,7 +7260,7 @@ void CalcEd::tsPicked(int role, int sel)
     p_feedback->setMessage("The reactant calculation has no structure.",
                            WxFeedback::WARNING);
   }
-  matchTsStructures(getRuntypeName().StartsWith("Transition State (NEB-TS)"));
+  matchTsStructures(tsEndsOf(getRuntypeName().ToStdString()) == TS_ENDS_XYZ);
   enableSave();
   refreshTsBox();
 }

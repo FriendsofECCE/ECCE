@@ -22,6 +22,7 @@
 #include <stdio.h> // snprintf
 #include <signal.h>
 #include <unistd.h>
+#include <sys/wait.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -128,7 +129,11 @@ void calcPutOutFileName(const string& fileName, const string& parseType);
 void calcStoreData(string parseType, int callCount,
                    const char* data, bool fromFile);
 void calcUpdateState(ResourceDescriptor::RUNSTATE state);
-void cleanup(int exitStatus);
+int cleanup(int exitStatus);
+static void propertiesStorePending();
+static void noteNotStored(const string& name, const string& why);
+static void forgetNotStored(const string& name);
+static string oneLine(string text);
 static void resultsFileStore();
 string unsuccessfulReason(int status);
 string gensubLogReason(const string& outputFilePath);
@@ -156,7 +161,7 @@ void interactFile(char* fileData);
 void interactNode(char* nodeData);
 void interactGetOutput(void);
 void interactGetFiles(void);
-static void gromacsMdAnalysisFallback(bool parsedMd);
+static void mdAnalysisFallback(bool parsedMd);
 void getJobMonitorInput(int fid);
 void restart(const char* name, const string& msg);
 void restartSystem(const char* name, const string& msg);
@@ -244,6 +249,8 @@ static const char* programName = "eccejobstore";
 // global variables
 static RCommand* remoteconn = 0;
 static RCommand* localconn = 0;
+static int gWorkerStartupFd = -1;
+static string gWorkerStartupLog;
 static int fdesc;
 static TaskJob* calculation = 0;
 static JobParser* jobparser = 0;
@@ -290,6 +297,14 @@ static long gSchedEndTime = -1;
 // call calcUpdateState() -- no output file or code to consult, unlike the
 // gensub-detected STATE_UNSUCCESSFUL case above.
 static string gFailReason;
+
+// What could not be written into the calculation, as "name (reason)": the
+// data are then incomplete, which the end state must say (#1479).
+static vector<string> gNotStored;
+// The dates of the end, written again with the state when that is retried.
+static string gStartDate;
+static string gEndDate;
+
 static string lastRestartFileName = "";
 static int lastRestartCallCount = 0;
 
@@ -331,6 +346,33 @@ static string cpRxnMetadynamicsTask;
 // Space-separated wildcard patterns the launch found in the deck (a CP2K
 // &PDOS or cube section); copied back in addition to the generic list.
 static string cpExtraPatterns;
+
+void jobstore_set_startup_channel(int fd, const string& logFile)
+{
+  gWorkerStartupFd = fd;
+  gWorkerStartupLog = logFile;
+}
+
+static bool detachWorkerProcess(const string& logFile)
+{
+#ifdef _WIN32
+  (void)logFile;
+  return false;
+#else
+  bool detached = setsid() >= 0;
+  int nullFd = open("/dev/null", O_RDONLY);
+  int logFd = open(logFile.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
+  detached = detached && nullFd >= 0 && logFd >= 0;
+  if (detached && dup2(nullFd, STDIN_FILENO) < 0) detached = false;
+  if (logFd >= 0) {
+    if (dup2(logFd, STDOUT_FILENO) < 0 ||
+        dup2(logFd, STDERR_FILENO) < 0) detached = false;
+    if (logFd > STDERR_FILENO) close(logFd);
+  }
+  if (nullFd >= 0) close(nullFd);
+  return detached;
+#endif
+}
 
 #ifdef JSPERLTIMER
 ETimer perlTimer;
@@ -441,13 +483,108 @@ cout << "total JobParser::storeProperty perl parsing time (" << perlTimer.elapse
 cout << "total JobParser::storeProperty DAV storage time (" << dbTimer.elapsedTime() << ")" << endl;
 #endif
 
+  propertiesStorePending();
   resultsFileStore();
 
-  // clean up everything
-  cleanup(0);
+  // clean up everything; 0 unless the end state could not be stored
+  exit(cleanup(0));
+}
 
-  // success
-  exit(0);
+// Keep a server-owned monitor independent of the short-lived SSH control
+// process. jobstore_main exits with a status that tells its supervisor
+// whether to restart; isolate every run so that exit cannot end this loop.
+void jobstore_supervisor(RCommand* initialConnection, const string& jobId,
+                         const string& configFileName,
+                         const string& logFileName, int startupFd,
+                         bool restartFirst)
+{
+  int maxRuns = 25;
+  const char *configuredRuns = getenv("ECCE_JOB_MAXCONNECTS");
+  if (configuredRuns) {
+    const int value = atoi(configuredRuns);
+    if (value > 0) maxRuns = value;
+  }
+
+  bool restart = restartFirst;
+  for (int run = 0; run < maxRuns; ++run) {
+    int monitorReady[2] = {-1, -1};
+    const bool waitForLogin = startupFd >= 0 && run == 0;
+    if (waitForLogin && pipe(monitorReady) != 0) {
+      const char failed = 'E';
+      (void)write(startupFd, &failed, 1);
+      close(startupFd);
+      startupFd = -1;
+      break;
+    }
+    const pid_t child = fork();
+    if (child < 0) {
+      if (monitorReady[0] >= 0) close(monitorReady[0]);
+      if (monitorReady[1] >= 0) close(monitorReady[1]);
+      if (startupFd >= 0) {
+        const char failed = 'E';
+        (void)write(startupFd, &failed, 1);
+        close(startupFd);
+        startupFd = -1;
+      }
+      ofstream log(logFileName.c_str(), ios::app);
+      if (log) log << "unable to fork jobstore monitor; stopping supervisor"
+                   << endl;
+      break;
+    }
+    if (child == 0) {
+      if (waitForLogin) {
+        close(monitorReady[0]);
+        jobstore_set_startup_channel(monitorReady[1], logFileName);
+      }
+      // Reuse the authenticated submit connection for the first monitor.
+      // Later runs create a fresh connection with this user's transient
+      // AuthCache. If that is insufficient, jobstore's existing recovery
+      // path parks the job for login instead of resubmitting it.
+      jobstore_main(restart ? (RCommand*)0 : initialConnection,
+                    jobId, configFileName, restart);
+      _exit(0);
+    }
+
+    bool startupFailed = false;
+    if (waitForLogin) {
+      close(monitorReady[1]);
+      char workerReady = 0;
+      ssize_t count;
+      do { count = read(monitorReady[0], &workerReady, 1); }
+      while (count < 0 && errno == EINTR);
+      close(monitorReady[0]);
+
+      bool detached = count == 1 && workerReady == 'R' &&
+                      detachWorkerProcess(logFileName);
+      const char ready = detached ? 'R' : 'E';
+      (void)write(startupFd, &ready, 1);
+      close(startupFd);
+      startupFd = -1;
+      startupFailed = !detached;
+      if (startupFailed) kill(child, SIGTERM);
+    }
+
+    int status = 0;
+    pid_t waited;
+    do { waited = waitpid(child, &status, 0); }
+    while (waited < 0 && errno == EINTR);
+
+    int code = 2;
+    if (waited == child && WIFEXITED(status)) code = WEXITSTATUS(status);
+    {
+      ofstream log(logFileName.c_str(), ios::app);
+      if (log) log << "jobstore run " << run << " exited with status "
+                   << code << endl;
+    }
+
+    if (startupFailed) break;
+
+    // Match eccejobmaster: success, terminal failure, and parked waiting for
+    // login are final. Lost-monitor status 4 and unexpected failures restart.
+    if (code == 0 || code == 3 || code == 5 || run + 1 >= maxRuns) break;
+    restart = true;
+    sleep(15);
+  }
 }
 
 
@@ -601,6 +738,7 @@ void calcPutOutFileName(const string& fileName, const string& parseType)
 
     try {
        if (calculation->putOutputFile(newFileName, &ifs)) {
+          forgetNotStored(newFileName);
           // GDB 2/26/13  Sending out this property message can result in non-
           // XML data based being run through the XML parser resulting in a
           // crash.  This came up with parsing the meta.dat file data from
@@ -622,6 +760,7 @@ void calcPutOutFileName(const string& fileName, const string& parseType)
                 "END EDSI Message " + 
                 newFileName + 
                 " failed");
+          noteNotStored(newFileName, calculation->messages());
        }
     } catch (DavException& ex) {
           logErr("DAV Server", "Attempt to save output file:: "
@@ -630,6 +769,7 @@ void calcPutOutFileName(const string& fileName, const string& parseType)
                 "END EDSI Message " + 
                 newFileName + 
                 " failed. " + ex.what());
+          noteNotStored(newFileName, ex.what());
     }
     delete vdoc;
   }
@@ -641,9 +781,57 @@ void calcPutOutFileName(const string& fileName, const string& parseType)
                          calculation->getURL().toString() +
                          " (" + fileName + ")" +
                          " failed");
+    noteNotStored(fileName, calculation->messages());
   }
   ifs.close();
 
+}
+
+
+// Messages of the data store come with line ends; a reason is one line.
+static string oneLine(string text)
+{
+  for (size_t i = 0; i < text.size(); i++)
+    if (text[i] == '\n' || text[i] == '\r') text[i] = ' ';
+  while (!text.empty() && text[text.size()-1] == ' ')
+    text.erase(text.size()-1);
+  return text;
+}
+
+
+// A code's output is often stored twice (its primary and its parse file are
+// the same), so only the last try counts, and a file is named once.
+static void forgetNotStored(const string& name)
+{
+  for (size_t i = gNotStored.size(); i-- > 0; )
+    if (gNotStored[i] == name || gNotStored[i].compare(0, name.size() + 2, name + " (") == 0)
+      gNotStored.erase(gNotStored.begin() + i);
+}
+
+
+static void noteNotStored(const string& name, const string& why)
+{
+  forgetNotStored(name);
+  gNotStored.push_back(why.empty() ? name : name + " (" + oneLine(why) + ")");
+}
+
+
+// The text for the calculation's status; "" when everything was stored.
+static string notStoredReason(void)
+{
+  if (gNotStored.empty()) return "";
+  const size_t most = 3;
+  string ret = "Results could not be saved in the calculation: ";
+  for (size_t i = 0; i < gNotStored.size() && i < most; i++)
+    ret += (i ? ", " : "") + gNotStored[i];
+  if (gNotStored.size() > most)
+    ret += " and " + std::to_string(gNotStored.size() - most) +
+           " more (see the run log)";
+  ret += localParse()
+    ? ".  Correct this and read the files again."
+    : ".  Correct this, then Run Management > Reconnect reads the job's "
+      "files again.";
+  return ret;
 }
 
 
@@ -702,9 +890,13 @@ void calcUpdateState(ResourceDescriptor::RUNSTATE state)
       calculation->startDate(sdate.toString());
     }
 
-    calculation->setState(state);
+    // One try: a later state follows, and the monitor's stream is waiting.
     string stateStr = ResourceUtils::stateToString(state);
-    logMessage("Calculation State Change", stateStr);
+    if (calculation->setState(state))
+      logMessage("Calculation State Change", stateStr);
+    else
+      logErr("Calculation State Change", stateStr + " could not be stored: " +
+             oneLine(calculation->messages()));
   } else {
     // A job that ends while stalled gets no snapshot with the stall cleared,
     // which is where "Output resumed" is logged: close the Stalled line here.
@@ -714,7 +906,8 @@ void calcUpdateState(ResourceDescriptor::RUNSTATE state)
       logMessage("eccejobmonitor", "Output resumed until the job ended");
     }
     TDateTime edate;
-    calculation->completionDate(edate.toString());
+    gEndDate = edate.toString();
+    calculation->completionDate(gEndDate);
 
     endState = state;
   }
@@ -846,6 +1039,30 @@ static void discardBinaries(IPropCalculation *props)
 }
 
 
+// A property the calculation did not take waits in the cache.  Try it a last
+// time and note what is lost.
+static void propertiesStorePending()
+{
+  if (jobparser == 0 || calculation == 0) return;
+  propertyMapPairToValue properties;
+  vector<string> notStored;
+  jobparser->storePending(properties, notStored, eccejoblog);
+  if (!eccejoblog.empty()) {
+    logActivityBundle(eccejoblog);
+    eccejoblog.clear();
+  }
+  propertyMapPairToValue::iterator p;
+  for (p = properties.begin(); p != properties.end(); p++)
+    if (!p->first.first.empty() && !p->second.empty())
+      sendNotify("ecce_url_property_data", "name", p->first.first,
+                 "value", p->second);
+  for (size_t i = 0; i < notStored.size(); i++) {
+    noteNotStored("property " + notStored[i], "");
+    logErr("Property not stored", notStored[i]);
+  }
+}
+
+
 static void resultsFileStore()
 {
   if (calculation == 0) return;
@@ -854,8 +1071,13 @@ static void resultsFileStore()
   try {
     props->flushPropertyCache();
     string line;
-    ResultsFromCalc::store(props, line);
-    logMessage("results.h5", line);
+    bool refused = false;
+    ResultsFromCalc::store(props, line, &refused);
+    if (refused) {
+      noteNotStored("results.h5", calculation->messages());
+      logErr("results.h5", line + ": " + calculation->messages());
+    } else
+      logMessage("results.h5", line);
     discardBinaries(props);
   } catch (...) {
     logMessage("results.h5", "results.h5 not written: an error while reading the properties");
@@ -863,8 +1085,47 @@ static void resultsFileStore()
 }
 
 
-void cleanup(int exitStatus)
+// Write the end state and its dates.  Nothing follows it, so a failure
+// (a full disk, a data server restarting) is tried again for up to a minute
+// (ECCE_STORE_RETRY_SECONDS) before it is given up; not when eccejobmaster
+// starts the store again anyway (exit 2).
+static bool endStateStore(int exitStatus)
 {
+  const char* e = getenv("ECCE_STORE_RETRY_SECONDS");
+  const time_t limit = exitStatus == 2 ? 0 : e ? atol(e) : 60;
+  const time_t start = time(0);
+  const string stateStr = ResourceUtils::stateToString(endState);
+  string why;
+  for (int tries = 1, pause = 1; ; tries++, pause = std::min(pause * 2, 15)) {
+    try {
+      if ((gEndDate.empty() || calculation->completionDate(gEndDate)) &&
+          (gStartDate.empty() || calculation->startDate(gStartDate)) &&
+          calculation->setState(endState)) {
+        logMessage("Calculation State Change", tries == 1 ? stateStr :
+                   stateStr + " (stored at try " + std::to_string(tries) + ")");
+        return true;
+      }
+      why = oneLine(calculation->messages());
+    } catch (DavException& ex) {
+      why = oneLine(ex.what());
+    }
+    const bool last = time(0) - start + pause > limit;
+    if (tries == 1 && !last)
+      logErr("Calculation State Change", stateStr + " could not be stored: " +
+             why + "; trying again for " + std::to_string(limit) + " s");
+    if (last) break;
+    sleep(pause);
+  }
+  logErr("Calculation State Change", stateStr + " was not stored, the "
+         "calculation keeps its earlier state: " + why);
+  return false;
+}
+
+
+int cleanup(int exitStatus)
+{
+  bool stateStored = true;
+
   // Before the final state: the Organizer reads the snapshot when the
   // state change arrives.
   progressStore(true);
@@ -872,7 +1133,8 @@ void cleanup(int exitStatus)
   // A re-parse changes no state, so nothing else tells the Organizer it
   // has ended.
   if (gReparse && calculation)
-    calculation->notifyProperty("reparse", exitStatus == 0 ? "done" : "failed");
+    calculation->notifyProperty("reparse", exitStatus == 0 && gNotStored.empty()
+                                           ? "done" : "failed");
 
   // Set the final run state (if set) just before exitting to guarantee
   // output files have been uplodaed to data server
@@ -894,7 +1156,7 @@ void cleanup(int exitStatus)
       if (endT >= 0) {
         TDateTime edate;
         edate.setFromTimeT((time_t)endT);
-        calculation->completionDate(edate.toString());
+        gEndDate = edate.toString();
       }
       // The log's start is the job's own; the date stored at the first
       // "running" is when the monitor noticed it, after the end for a job of
@@ -902,7 +1164,7 @@ void cleanup(int exitStatus)
       if (startT >= 0) {
         TDateTime sdate;
         sdate.setFromTimeT((time_t)startT);
-        calculation->startDate(sdate.toString());
+        gStartDate = sdate.toString();
       }
     }
 
@@ -935,20 +1197,21 @@ void cleanup(int exitStatus)
         }
       }
     }
+    const string notStored = notStoredReason();
+    if (!notStored.empty())
+      incomplete += (incomplete.empty() ? "" : " ") + notStored;
     const bool wasComplete = endState == ResourceDescriptor::STATE_COMPLETED;
     if (wasComplete && !incomplete.empty())
       endState = ResourceDescriptor::STATE_UNSUCCESSFUL;
 
-    calculation->setState(endState);
-    string stateStr = ResourceUtils::stateToString(endState);
-    logMessage("Calculation State Change", stateStr);
+    stateStored = endStateStore(exitStatus);
 
     // special STTR reaction rate study logic to reset the state of all
     // follow-on tasks to force input file regeneration because it's likely
     // the chemical system has changed (GEOMTRACE property)
     Resource* parent =
               EDSIFactory::getResource(calculation->getURL().getParent());
-    if (endState>=ResourceDescriptor::STATE_COMPLETED &&
+    if (parent && endState>=ResourceDescriptor::STATE_COMPLETED &&
         parent->getApplicationType()==ResourceDescriptor::AT_REACTION_STUDY) {
       calculation->resetReactionTasks();
     }
@@ -1023,7 +1286,8 @@ void cleanup(int exitStatus)
     } else if ((endState == ResourceDescriptor::STATE_FAILED ||
                 endState == ResourceDescriptor::STATE_SYSTEM_FAILURE) &&
                !gFailReason.empty()) {
-      recordStatusReason(gFailReason);
+      recordStatusReason(gFailReason + (notStored.empty() ? "" : "  ") +
+                         notStored);
     } else if (endState == ResourceDescriptor::STATE_KILLED) {
       // The reason given with the user's cancel (ecce-terminate --reason);
       // empty when none was given, which clears any earlier text as before.
@@ -1041,12 +1305,23 @@ void cleanup(int exitStatus)
         if (jc != 0 && !oFile.name().empty() && jc->name() == "CREST")
           warn = crestWarning(tmpStorage + "/" + oFile.name());
       }
+      // An import stays Loaded; what is missing is shown as its warning.
+      if (!notStored.empty())
+        warn += (warn.empty() ? "" : " ") + notStored;
       recordStatusReason(warn);
     }
   }
 
-  // Monitoring ended for good (done, or failed beyond retrying).
-  if ((exitStatus == 0 || exitStatus == 3) && !gKilledLocally)
+  // Monitoring ended for good (done, or failed beyond retrying), unless the
+  // calculation does not know it: then the next session start or Reconnect
+  // reads the job's files again.  An import has no job to go back to.
+  int finalStatus = exitStatus;
+  if (!stateStored || !calculation) {
+    if (exitStatus == 0)
+      finalStatus = localParse() ? 3 : 5;
+    if (!localParse() && !gKilledLocally && !cpCalcURL.empty())
+      WaitingJobs::add(cpCalcURL);
+  } else if ((exitStatus == 0 || exitStatus == 3) && !gKilledLocally)
     WaitingJobs::remove(cpCalcURL);
 
   if (exitStatus == 0) {
@@ -1058,7 +1333,7 @@ void cleanup(int exitStatus)
     } else if (remoteconn != (RCommand*)0 && remoteconn->isOpen()) {
       // The monitor stream may still hold the login (a kill message).
       remoteconn->stopStream();
-      (void)remoteconn->exec("/bin/rm -f eccejobmonitor eccejobmonitor.conf "
+      (void)remoteconn->exec("/bin/rm -f eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf "
                              "eccejobmonitor.propbuf *.desc");
       delete remoteconn;
     }
@@ -1070,7 +1345,7 @@ void cleanup(int exitStatus)
   }
 
   delete jobparser;
-  goodbye(exitStatus);
+  goodbye(finalStatus);
 
   // don't add the "close document" tags for a restart. calculation can
   // still be NULL here (calcLoad()'s own getResource() failure reaching
@@ -1078,6 +1353,7 @@ void cleanup(int exitStatus)
   // shape as the other calculation-NULL fixes in this file.
   if (exitStatus != 2 && calculation)
     calculation->endJobLog("eccejobstore");
+  return finalStatus;
 }
 
 
@@ -1918,7 +2194,7 @@ void interactGetFiles(void)
   storeMatches("*.cube");
   storeMatches("*.pdos");
   storeMatches("results.h5");
-  gromacsMdAnalysisFallback(parsedMd);
+  mdAnalysisFallback(parsedMd);
 
   //  The auxiliary output a code asks to keep (ORCA's .gbw).  Only a
   //  file that really arrived is stored; a failed job may leave none.
@@ -2240,6 +2516,22 @@ void initConn(void)
               remoteconn->commError();
     logMessage("Compute Server", message);
   }
+
+  // A reconnecting control client stays attached while this first monitor
+  // login performs any password/TOTP exchange. Once the compute connection
+  // is live, detach this monitor's streams and let its supervisor report
+  // readiness before the client closes SSH.
+  if (gWorkerStartupFd >= 0) {
+    const int readyFd = gWorkerStartupFd;
+    gWorkerStartupFd = -1;
+    const bool connected = remoteconn && remoteconn->isOpen();
+    const bool detached = connected &&
+        detachWorkerProcess(gWorkerStartupLog);
+    const char ready = detached ? 'R' : 'E';
+    (void)write(readyFd, &ready, 1);
+    close(readyFd);
+    if (!detached) exit(4);
+  }
 }
 
 
@@ -2251,7 +2543,29 @@ void initMon(void)
     // specify command to invoke eccejobmonitor
     // -progress: this job store relays jmPROG; an older one would treat it
     // as a protocol error, so the monitor sends it only when asked.
-    string cmd = "perl eccejobmonitor -configFile eccejobmonitor.conf"
+    // python3 3.6 or newer runs eccejobmonitor; a host without it runs the
+    // Perl twin eccejobmonitor.pl (Launch copies both). Chosen here, not at
+    // launch, so a reconnect picks it again.
+    string monitorCmd = "python3 eccejobmonitor";
+    string interpreter = "python3";
+    // ECCE_MONITOR_INTERPRETER=perl skips the python3 test (tests, and a
+    // host whose python3 is unsuitable in a way the version test cannot see).
+    const char* forced = getenv("ECCE_MONITOR_INTERPRETER");
+    const bool skipPython = forced != NULL && string(forced) == "perl";
+    if (skipPython || !remoteconn->exec("python3 -c 'import sys; "
+                          "sys.exit(0 if sys.version_info >= (3, 6) else 1)'")) {
+      if (remoteconn->exec("perl -e 'exit 0'")) {
+        monitorCmd = "perl eccejobmonitor.pl";
+        interpreter = "perl";
+      } else {
+        fail("eccejobstore", "The compute host " + cpServerName +
+             " has neither python3 (version 3.6 or newer) nor perl, so the "
+             "job monitor cannot run there");
+      }
+    }
+    logMessage("Job Monitor", "Compute host runs the job monitor with " +
+               interpreter);
+    string cmd = monitorCmd + " -configFile eccejobmonitor.conf"
                  " -progress 1";
 
     if (cpJobId != "")
@@ -2911,7 +3225,7 @@ void interactStatus(char* statusData)
       // the chemical system has changed (GEOMTRACE property)
       Resource* parent =
                 EDSIFactory::getResource(calculation->getURL().getParent());
-      if (parent->getApplicationType()==ResourceDescriptor::AT_REACTION_STUDY) {
+      if (parent && parent->getApplicationType()==ResourceDescriptor::AT_REACTION_STUDY) {
         calculation->resetReactionTasks();
       }
     } else if (status == 302) {
@@ -3001,27 +3315,33 @@ void interactError(char* errorData)
 // the list of those to be copied, and storing the data in the database.
 // ------------------------------------------------------------------------- //
 // ------------------------------------------------------------------------- //
-// The GROMACS files Launch asks the monitor to send back (filesToTransfer).
+// The GROMACS files Launch asks the monitor to send back (filesToTransfer),
+// or the trajectory a code names in its <code>.mdsystem.
 // ------------------------------------------------------------------------- //
-static bool isGromacsResult(const string& name)
+static bool isMdResult(const string& name)
 {
+  MdAnalysisRun::Offer offer;
   return name == "traj.xtc" || name == "traj.trr" || name == "ener.edr" ||
          name == "topol.tpr" || name == "ecce_pp.top" ||
-         name == "pullx.xvg" || name == "pullf.xvg";
+         name == "pullx.xvg" || name == "pullf.xvg" ||
+         (MdAnalysisRun::offer(cpCodeName, offer) && name == offer.trajectory);
 }
 
 // ------------------------------------------------------------------------- //
-// A GROMACS run whose host has no ECCE mdanalysis sends no ecce-parse-md.txt;
-// with the trajectory and resolved topology here, it is made on this side
-// as an import does, so Speed Distribution and Displacement still appear.
+// An MD run whose host has no ECCE mdanalysis sends no ecce-parse-md.txt;
+// with the trajectory and (GROMACS) resolved topology here, it is made on
+// this side as an import does, so Speed Distribution and Displacement still appear.
 // ------------------------------------------------------------------------- //
-static void gromacsMdAnalysisFallback(bool parsedMd)
+static void mdAnalysisFallback(bool parsedMd)
 {
   string code = cpCodeName;
   for (char& c : code) c = toupper(c);
-  if (parsedMd || code != "GROMACS" || !calculation) return;
-  const string xtc = tmpStorage + "/traj.xtc", top = tmpStorage + "/ecce_pp.top";
-  if (!localconn->exists(xtc) || !localconn->exists(top)) return;
+  MdAnalysisRun::Offer offer;
+  const bool offered = MdAnalysisRun::offer(code, offer);
+  if (parsedMd || !(offered || code == "GROMACS") || !calculation) return;
+  const string xtc = tmpStorage + "/" + (offered ? offer.trajectory : string("traj.xtc"));
+  const string top = tmpStorage + "/ecce_pp.top";
+  if (!localconn->exists(xtc) || (!offered && !localconn->exists(top))) return;
   const string mda = MdAnalysisRun::program();
   if (access(mda.c_str(), X_OK) != 0) return;
   istream *is = calculation->getDataFile(JCode::PRIMARY_INPUT);
@@ -3032,8 +3352,9 @@ static void gromacsMdAnalysisFallback(bool parsedMd)
     out << is->rdbuf();
   }
   delete is;
-  //  The job script skips minimisations, which have no dynamics to analyse.
-  {
+  //  The job script skips minimisations, which have no dynamics to analyse;
+  //  for the other codes mdanalysis or the describing script refuses them.
+  if (!offered) {
     std::ifstream in(mdp.c_str());
     string line, integrator;
     while (std::getline(in, line)) {
@@ -3051,7 +3372,8 @@ static void gromacsMdAnalysisFallback(bool parsedMd)
   }
   const string trr = localconn->exists(tmpStorage + "/traj.trr")
                      ? tmpStorage + "/traj.trr" : string();
-  const string md = MdAnalysisRun::run(mda, top, mdp, xtc, trr, tmpStorage);
+  const string md = offered ? MdAnalysisRun::run(mda, offer, mdp, xtc, tmpStorage)
+                            : MdAnalysisRun::run(mda, top, mdp, xtc, trr, tmpStorage);
   unlink(mdp.c_str());
   if (md.empty()) {
     logMessage("MD analysis", "mdanalysis on the client gave no data");
@@ -3135,9 +3457,9 @@ void interactFile(char* fileData)
   }
   else {
     dbStoreContents = false;
-    //  GROMACS's binary results stay with the calculation, for the MD
-    //  Analysis panel and ecce-gmxanalysis.
-    dbStoreName = isGromacsResult(fileName);
+    //  GROMACS's binary results and the trajectories of other codes stay
+    //  with the calculation, for the MD Analysis panel and ecce-gmxanalysis.
+    dbStoreName = isMdResult(fileName);
     if (cpImportDir != "") {
       string name = importLink(fileName);
       if (name != fileName && hostSize >= 0) gHostSize[name] = hostSize;

@@ -103,23 +103,23 @@ def run_cro_moaoorder(env, extra=(), block="fixtures/cro_mo_block.txt",
     """orca.mo's canonical-order fix (fault A) + MoAoOrder's un-permute,
     against ORCA's real CrO/def2-SVP MO block -- see testCrOMoAoOrder.C.
     """
-    perl = subprocess.run(
-        ["perl", os.path.join(ROOT, "scripts/parsers", parser[0]), *parser[1:]],
+    parsed_run = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "scripts/parsers", parser[0]), *parser[1:]],
         stdin=open(os.path.join(HERE, block)),
         capture_output=True, text=True, env=env)
-    if perl.returncode != 0:
+    if parsed_run.returncode != 0:
         print("%s failed on %s:" % (parser[0], block))
-        print(perl.stderr)
+        print(parsed_run.stderr)
         return 2
     parsed = os.path.join(HERE, "cro_mo_parsed.txt")
     with open(parsed, "w") as f:
-        f.write(perl.stdout)
+        f.write(parsed_run.stdout)
 
     extra = list(extra)
     stored = os.path.join(HERE, "cro_codebasis_parsed.txt")
     if len(extra) > 6:
         echo = subprocess.run(
-            ["perl", os.path.join(ROOT, "scripts/parsers/gaussian-16.codebasis")],
+            [sys.executable, os.path.join(ROOT, "scripts/parsers/gaussian-16.codebasis")],
             stdin=open(os.path.join(HERE, extra[6])), capture_output=True,
             text=True, env=env)
         with open(stored, "w") as f:

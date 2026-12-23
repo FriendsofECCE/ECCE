@@ -34,6 +34,14 @@ import time
 SCREEN = os.environ.get("ECCE_XVFB_SCREEN", "1280x1024x24")
 
 
+#  Tests stay off the user's session bus.  Over ssh its desktop portal cannot
+#  start without a display, and every GTK program then waits 25 s for it at
+#  start (#1097).  Set on import, for whatever a test starts by itself too; a
+#  test with a bus of its own puts that address into its programs' environment.
+os.environ.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent",
+                  GTK_USE_PORTAL="0")
+
+
 class DisplayUnavailable(Exception):
     pass
 
@@ -71,6 +79,9 @@ class Display(object):
         self.pidfile = pidfile
 
     def __enter__(self):
+        if not shutil.which("xdpyinfo"):
+            raise DisplayUnavailable(
+                "xdpyinfo not found (apt install x11-utils)")
         #  Only the server's own -displayfd report proves it got the number:
         #  xdpyinfo alone would also answer from a parallel run's Xvfb that
         #  won the same number, and this run's apps would then die with it.
@@ -110,7 +121,9 @@ class Display(object):
         """Start Xvfb on self.number; False if it exited without serving it
         (another run holds the number)."""
         reader, writer = os.pipe()
-        argv = [self.binary, ":%d" % self.number, "-displayfd", str(writer),
+        # Without -noreset the server restarts when its last client leaves, and
+        # refuses a window that connects just then (74 of 1000 in a trial).
+        argv = [self.binary, ":%d" % self.number, "-noreset", "-displayfd", str(writer),
                 "-screen", "0", self.screen, "-nolisten", "tcp"]
         #  A file, never a pipe nobody reads: Xvfb logs xkbcomp warnings
         #  for every keymap a client loads, and once 64 KiB of that has

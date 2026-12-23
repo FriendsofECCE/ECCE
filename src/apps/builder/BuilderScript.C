@@ -34,6 +34,8 @@
 //    save                        File > Save
 //    charge INTEGER | mult INTEGER   total charge / spin multiplicity
 //    savemenu                    the File > Save menu event, if enabled
+//    silentedit                  an undoable edit that publishes no change event (#1305)
+//    markclean                   clear the dirty flag, as a Save does
 //    savestate                   dirty flag and Save menu/toolbar enabled state
 //    context URL                 switch to (or back to) calculation URL
 //    hbonds [DIST ANGLE [noions]] Show Hydrogen Bonds on, logs count and ms
@@ -149,6 +151,9 @@
 #include "inv/SoPrimitiveVertex.H"
 #include "inv/SoPath.H"
 
+#include "viz/CoordPolyhedra.H"
+#include "viz/TranslateCmd.H"
+#include "DisplayPanel.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/Residue.H"
 #include "wxviz/MoleculeDataTable.H"
@@ -186,8 +191,10 @@
 #include "wxgui/ewxWindowUtils.H"
 #include "wxgui/ewxProgressDialog.H"
 #include "wxgui/PerTabPanel.H"
+#include "wxgui/OptionsFold.H"
 #include "wxgui/TearableContent.H"
 #include "Builder.H"
+#include "util/Command.H"
 #include "ContextPanel.H"
 #include "GeomConstraintsDialog.H"
 #include "inv/SoWx/SoWxRenderArea.H"
@@ -206,6 +213,7 @@
 #include "ReactionPanel.H"
 #include "ThermoPanel.H"
 #include "PullPanel.H"
+#include "BandPanel.H"
 #include "MdAnalysisPanels.H"
 #include "GmxAnalysisPanel.H"
 #include "XYPlotCanvas.H"
@@ -225,6 +233,19 @@
 #include "NmrPanel.H"
 #include "DistortBondsDialog.H"
 #include "wxgui/ewxModalGuard.H"
+
+namespace {
+// An edit as far as Builder::execute can tell (undoable, changes the
+// structure) that publishes nothing: the dirty flag must follow anyway.
+class SilentEditCmd : public Command
+{
+  public:
+    explicit SilentEditCmd(Receiver *r) : Command("Silent Edit", r) {}
+    bool execute() override { return true; }
+    void init() override {}
+    void undo() override {}
+};
+}
 
 namespace {
 
@@ -448,7 +469,11 @@ void Builder::runBuilderScript(const std::string& file)
           if (!validSyntax && error.empty())
             error = "Usage: fragments [auto]; fragment N atoms LIST; fragment N charge Q mult M; counterpoise orca DIR [MULT [ROUTE...]]";
         }
-        if (changed) { setDirty(true); updateSave(); }
+        if (changed) {
+          if (p_calculation) p_fragmentsDefined[p_calculation->getURL().toString()] = true;
+          setDirty(true);
+          updateSave();
+        }
         if (!error.empty()) {
           outcome = "FAIL: " + error;
           fprintf(stderr, "BUILDER: %s: refused: %s\n", w[0].c_str(), error.c_str());
@@ -480,7 +505,9 @@ void Builder::runBuilderScript(const std::string& file)
           name.erase(0, 1);
         int id = p_toolMenu->FindItem(name);
         if (id == wxNOT_FOUND) {
-          outcome = "no Tools menu item " + name;
+          //  A property panel, as its Properties menu entry opens it.
+          if (!openPropertyPanel(name))
+            outcome = "no Tools or Properties menu item " + name;
         } else {
           p_toolMenu->Check(id, true);
           wxCommandEvent ev(wxEVT_MENU, id);
@@ -555,6 +582,25 @@ void Builder::runBuilderScript(const std::string& file)
                 pn.window ? pn.window->GetMinSize().x : 0,
                 pn.window && pn.window->GetSizer()
                     ? pn.window->GetSizer()->GetMinSize().x : 0);
+      } else if (w[0] == "paneoptions" && w.size() >= 3) {
+        //  paneoptions open|close|state PANEL: the panel's Options fold and the values
+        //  of the controls in it;
+        //  paneoptions layout W H PANEL: what is cut off at that size.
+        const bool layout = w[1] == "layout" && w.size() >= 5;
+        std::string name;
+        for (size_t i = layout ? 4 : 2; i < w.size(); i++) name += (name.empty() ? "" : " ") + w[i];
+        wxAuiPaneInfo &pn = p_mgr.GetPane(wxString::FromUTF8(name.c_str()));
+        OptionsFold *fold = pn.IsOk() ? OptionsFold::find(pn.window) : 0;
+        if (!fold) outcome = "no Options fold in " + name;
+        else if (layout)
+          fprintf(stderr, "BUILDER: paneoptions layout %s: %s\n", name.c_str(),
+                  fold->layoutReport(atoi(w[2].c_str()), atoi(w[3].c_str())).ToUTF8().data());
+        else if (w[1] != "open" && w[1] != "close" && w[1] != "state")
+          outcome = "use paneoptions open|close|state PANEL or layout W H PANEL";
+        else {
+          if (w[1] != "state") fold->setOpen(w[1] == "open");
+          fprintf(stderr, "BUILDER: paneoptions %s: %s\n", name.c_str(), fold->state().ToUTF8().data());
+        }
       } else if (w[0] == "pbc" && w.size() >= 2 && pbc) {
         std::vector<std::string> rest(w.begin() + 1, w.end());
         std::string err = pbc->scriptCommand(rest);
@@ -912,6 +958,11 @@ void Builder::runBuilderScript(const std::string& file)
         //  File > Save as the menu or Ctrl+S sends it; ignored when disabled
         wxCommandEvent saveEv(wxEVT_MENU, wxID_SAVE);
         if (p_fileMenu->IsEnabled(wxID_SAVE)) GetEventHandler()->ProcessEvent(saveEv);
+      } else if (w[0] == "silentedit") {
+        execute(new SilentEditCmd(getSG()));
+      } else if (w[0] == "markclean") {
+        setDirty(false);
+        updateSave();
       } else if (w[0] == "savestate") {
         fprintf(stderr, "BUILDER: dirty=%d save_enabled=%d toolbar_save_enabled=%d\n",
                 isDirty() ? 1 : 0, p_fileMenu->IsEnabled(wxID_SAVE) ? 1 : 0,
@@ -930,6 +981,11 @@ void Builder::runBuilderScript(const std::string& file)
         fprintf(stderr, "BUILDER: atoms=%d lattice=%s nubs=%d\n",
                 frag ? (int)frag->numAtoms() : -1, lat ? "yes" : "no", nubs);
         fprintf(stderr, "BUILDER: cell_images=%d\n", getSG()->numCellImages());
+        {
+          CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
+          fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d oversized=%d\n",
+                  d.count, d.faces, d.edges, d.oversized);
+        }
         if (frag && frag->numAtoms() > 0) {
           double alo[3], ahi[3];
           for (size_t i = 0; i < frag->numAtoms(); i++) {
@@ -976,14 +1032,22 @@ void Builder::runBuilderScript(const std::string& file)
                 p_viewer->isViewing() ? "viewing" : "picking");
       } else if (w[0] == "libatom" && w.size() == 2) {
         p_structLib->setTestAtom(atoi(w[1].c_str()));
-      } else if (w[0] == "select" && w.size() == 2 && frag) {
-        //  The atom (or Nub) a click on it would select, numbered from 1 as
-        //  everywhere the user sees an atom number; 0 or less clears.
+      } else if (w[0] == "select" && w.size() >= 2 && frag) {
+        //  The atoms (or Nubs) clicks on them would select, numbered from 1
+        //  as everywhere the user sees an atom number; 0 or less clears.
         vector<int> atoms;
         char *end = 0;
         const long n = strtol(w[1].c_str(), &end, 10);
-        if (w[1].empty() || *end || (n >= 1 && !scriptAtoms(w, 1, atoms))) {
-          outcome = "FAIL: select: no atom " + w[1];
+        std::string bad;
+        if (w[1].empty() || *end) bad = w[1];
+        else if (n < 1 && w.size() > 2) bad = w[2];   // "0" clears, alone
+        else if (n >= 1)
+          for (size_t i = 1; i < w.size() && bad.empty(); i++) {
+            const long k = strtol(w[i].c_str(), &end, 10);
+            if (w[i].empty() || *end || k < 1 || k > (long)frag->numAtoms()) bad = w[i];
+          }
+        if (!bad.empty() || (n >= 1 && !scriptAtoms(w, 1, atoms))) {
+          outcome = "FAIL: select: no atom " + bad;
         } else {
           frag->m_atomHighLight = atoms;
           publishSelection();
@@ -1405,6 +1469,92 @@ void Builder::runBuilderScript(const std::string& file)
           fprintf(stderr, "BUILDER: %s %s at %d %d\n", w[0].c_str(),
                   w[1].c_str(), at.x, at.y);
         }
+      } else if (w[0] == "addhydrogens") {
+        //  Tools > Add Hydrogens itself (templates, then geometry), not the
+        //  nub-filling "cmd addh": what the menu does is what leaves open
+        //  bonds behind on a crystal structure (#1443).
+        int before = 0;
+        SGFragment *f0 = getSG()->getFragment();
+        //  ViewerEvtHandler::addHydrogens dereferences the fragment at once,
+        //  so with nothing open this must report, not crash.
+        if (f0 != 0)
+          for (int i = 0; i < (int)f0->numAtoms(); i++)
+            if (f0->atomRef(i)->atomicNumber() == 1) before++;
+        if (f0 != 0) ViewerEvtHandler::addHydrogens(getFW());
+        SGFragment *f = f0 == 0 ? 0 : getSG()->getFragment();
+        if (f == 0) {
+          fprintf(stderr, "BUILDER: addhydrogens h=0 added=0 nubs=0 in -\n");
+          if (f0 == 0) outcome = "no structure";
+        } else {
+          int nub = f->numNubs(), h = 0;
+          for (int i = 0; i < (int)f->numAtoms(); i++)
+            if (f->atomRef(i)->atomicNumber() == 1) h++;
+          //  The same text the Calculation Editor gives for open bonds.
+          const string where = " " + f->openBondSites();
+          fprintf(stderr, "BUILDER: addhydrogens h=%d added=%d nubs=%d in%s\n",
+                  h, h - before, nub, nub ? where.c_str() : " -");
+          //  Each hydrogen must hang on exactly one heavy atom: a hydrogen
+          //  with no bond is drawn as a cross (#1419, #1443); S-H is 1.34 A.
+          int bad = 0;
+          string badAt;
+          for (int i = 0; i < (int)f->numAtoms(); i++) {
+            TAtm *a = f->atomRef(i);
+            if (a->atomicNumber() != 1) continue;
+            int n = 0;
+            double d = 0;
+            for (TBond *b : a->bondList()) {
+              TAtm *o = b->atom1() == a ? b->atom2() : b->atom1();
+              n++;
+              const double *p = a->coordinates(), *q = o->coordinates();
+              d = sqrt((p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) +
+                       (p[2]-q[2])*(p[2]-q[2]));
+            }
+            if (n != 1 || d > 1.4) {
+              if (bad++ < 8) {
+                const Residue *r = a->getResidue();
+                string nm = r ? r->name() : string("-");
+                badAt += " " + std::to_string(i + 1) + "(" + nm +
+                         ",bonds=" + std::to_string(n) + ")";
+              }
+            }
+          }
+          fprintf(stderr, "BUILDER: addhydrogens hbonds bad=%d of %d%s\n",
+                  bad, h, bad ? badAt.c_str() : " -");
+          //  The viewer draws from the fragment's bond cache, not the atoms'
+          //  bond lists: a hydrogen absent from it is drawn as a cross.
+          vector<char> drawn(f->numAtoms(), 0);
+          for (int32_t b = 0; b < f->getNumberOfBonds(); b++) {
+            drawn[f->getBondFrom(b)] = 1;
+            drawn[f->getBondTo(b)] = 1;
+          }
+          int cross = 0;
+          for (int i = 0; i < (int)f->numAtoms(); i++)
+            if (f->atomRef(i)->atomicNumber() == 1 && !drawn[i]) cross++;
+          //  Style of each hydrogen, of its bond and of its parent: a
+          //  hydrogen styled differently from its parent may not be drawn.
+          std::map<string, int> triples;
+          for (int i = 0; i < (int)f->numAtoms(); i++) {
+            TAtm *a = f->atomRef(i);
+            if (a->atomicNumber() != 1 || a->bondList().empty()) continue;
+            TBond *b = a->bondList()[0];
+            TAtm *o = b->atom1() == a ? b->atom2() : b->atom1();
+            auto nm = [](const DisplayStyle &d) {
+              return d.getName() + ":" + DisplayStyle::fromStyle(d.getStyle()) +
+                     (d.isDisplayed() ? "" : ":hidden");
+            };
+            triples["H=" + nm(a->displayStyle()) + " bond=" +
+                    nm(b->displayStyle()) + " parent=" +
+                    nm(o->displayStyle())]++;
+          }
+          for (auto &t : triples)
+            fprintf(stderr, "BUILDER: addhydrogens styles %s n=%d\n",
+                    t.first.c_str(), t.second);
+          fprintf(stderr, "BUILDER: addhydrogens drawn bonds=%d hydrogens_without=%d\n",
+                  (int)f->getNumberOfBonds(), cross);
+        }
+      } else if (w[0] == "showh" && w.size() == 2) {
+        //  Show Hydrogen Atoms in the View menu.
+        getSG()->setShowHydrogens(w[1] == "on");
       } else if (w[0] == "element" && w.size() == 2) {
         //  The element chosen in the Build panel.
         EventDispatcher::getDispatcher().publish(Event("ElementChanged", w[1]));
@@ -1901,6 +2051,61 @@ void Builder::runBuilderScript(const std::string& file)
                   note ? note->GetLabel().utf8_str().data() : "",
                   mp->tableState().c_str());
         }
+      } else if (w[0] == "mosurf" || w[0] == "mopick" || w[0] == "moshow") {
+        //  mosurf: the surface drawn, its grid's numbers and the count of
+        //  draws; mopick <number>: a click on that orbital's row;
+        //  moshow 0|1: a click on the Show surface box.
+        MoPanel *mp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((mp = dynamic_cast<MoPanel*>(p)) != 0) break;
+        wxCheckBox *box = mp ? mp->viewerToggle() : 0;
+        if (!mp) {
+          outcome = "no MOs panel";
+        } else if (w[0] == "mosurf") {
+          fprintf(stderr, "BUILDER: mosurf\n%sBUILDER: mosurf end\n",
+                  mp->surfaceState().c_str());
+        } else if (w.size() < 2) {
+          outcome = "no argument";
+        } else if (w[0] == "mopick") {
+          if (!mp->clickMo(atoi(w[1].c_str()))) outcome = "no such orbital";
+        } else if (!box) {
+          outcome = "no Show surface box";
+        } else {
+          box->SetValue(w[1] != "0");
+          wxCommandEvent ev(wxEVT_CHECKBOX, box->GetId());
+          ev.SetEventObject(box);
+          ev.SetInt(w[1] != "0");
+          box->GetEventHandler()->ProcessEvent(ev);
+        }
+      } else if (w[0] == "pointnotes") {
+        //  pointnotes: the line each open panel has about the scan/IRC point
+        //  its data belongs to, and the points marked on the curve (#1231).
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this)) {
+            wxStaticText *note = dynamic_cast<wxStaticText*>(
+                wxWindow::FindWindowByName("orbitalPointNote", p));
+            if (note && note->IsShown()) {
+              wxString text = note->GetLabel();
+              text.Replace("\n", " ");   // put in by Wrap()
+              fprintf(stderr, "BUILDER: pointnote %s = %s\n", p->getName().c_str(),
+                      text.utf8_str().data());
+            }
+            int selected = -2, data = -2;
+            if (IRCPanel *ip = dynamic_cast<IRCPanel*>(p)) {
+              selected = ip->markerPoint();
+              data = ip->propertiesMark();
+            } else if (ScanPanel *sp = dynamic_cast<ScanPanel*>(p)) {
+              selected = sp->markerPoint();
+              data = sp->propertiesMark();
+            }
+            if (data != -2)
+              fprintf(stderr, "BUILDER: pathmarks selected=%d properties=%d\n",
+                      selected, data);
+          }
+        fprintf(stderr, "BUILDER: pointnotes end\n");
       } else if (w[0] == "spectrumcsv" && w.size() >= 2) {
         //  spectrumcsv <path> [ir|raman]: the Vibrational Frequencies
         //  panel's Export .csv (#392) without the file dialog.
@@ -1985,6 +2190,26 @@ void Builder::runBuilderScript(const std::string& file)
                                 w.size() > 2 && w[2] == "kcal")
                       ? "ok" : "failed");
         }
+      } else if ((w[0] == "bandcsv" || w[0] == "bandpng" || w[0] == "bandwindow") && w.size() >= 2) {
+        //  bandcsv <path>; bandpng <path>; bandwindow <from> <to>: the Band
+        //  Structure panel's exports and energy window without a dialog.
+        BandPanel *bp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((bp = dynamic_cast<BandPanel*>(p)) != 0) break;
+        if (!bp) {
+          outcome = "no Band Structure panel";
+        } else if (w[0] == "bandwindow") {
+          bp->setWindow(atof(w[1].c_str()), w.size() > 2 ? atof(w[2].c_str()) : 0.0);
+          fprintf(stderr, "BUILDER: bandwindow ok\n");
+        } else {
+          const wxString file = wxString::FromUTF8(w[1].c_str());
+          fprintf(stderr, "BUILDER: %s points=%d bands=%d dos=%d %s | %s\n", w[0].c_str(), bp->points(), bp->bands(),
+                  bp->dosPoints(),
+                  (w[0] == "bandcsv" ? bp->exportCsv(file) : bp->exportPng(file)) ? "ok" : "failed",
+                  bp->text().utf8_str().data());
+        }
       } else if (w[0] == "pullcsv" && w.size() >= 2) {
         //  pullcsv <path>: the Pull Force panel's Export .csv without the
         //  file dialog.
@@ -2062,7 +2287,8 @@ void Builder::runBuilderScript(const std::string& file)
         //  The MD Analysis panel (#877): gmxa analysis <rdf|energy|...>;
         //  gmxa set <field> <value...>; gmxa run (the script waits for it,
         //  at most 10 min); gmxa wait (for the group/term listing);
-        //  gmxa state; gmxa dump <path> (the plotted curves); gmxa csv <path>.
+        //  gmxa state; gmxa dump <path> (the plotted curves, the table and,
+        //  coloured by RMSF, the atom colours); gmxa csv <path>.
         GmxAnalysisPanel *gp = 0;
         if (p_calculation)
           for (PropertyPanel *p :
@@ -2093,6 +2319,9 @@ void Builder::runBuilderScript(const std::string& file)
         } else if (w[1] == "dump" && w.size() >= 3) {
           std::ofstream out(w[2].c_str());
           out << gp->plotDump();
+          std::istringstream table(gp->tableDump());
+          for (std::string row; std::getline(table, row); ) out << "#table " << row << "\n";
+          out << "#colours " << gp->atomColours() << "\n";
           out << "#json " << gp->lastJson() << "\n";
           if (!out) outcome = "cannot write " + w[2];
         } else if (w[1] == "csv" && w.size() >= 3) {
@@ -2101,12 +2330,13 @@ void Builder::runBuilderScript(const std::string& file)
           outcome = "unknown gmxa command";
         }
       } else if ((w[0] == "mdcsv" || w[0] == "mdcompare" || w[0] == "comparewith" || w[0] == "mdfit" ||
-                  w[0] == "mdloglog") && w.size() >= 2) {
+                  w[0] == "mdloglog" || w[0] == "mdplot") && w.size() >= 2) {
         //  mdcsv speed|msd <path>; mdcompare speed|msd <calculation...|none|?>;
         //  comparewith [speed|msd] <calculation...> defaults to speed;
         //  mdfit <from ps> <to ps>; mdloglog on|off: the Speed Distribution
         //  and Displacement panels' Export, Compare, Fit and Log-log without
-        //  dialogs or clicks.
+        //  dialogs or clicks.  mdplot speed|msd: the legend (a dashed curve
+        //  marked "~"), the line labels the last paint drew, the text lines.
         const bool bareCompare = w[0] == "comparewith" && w[1] != "speed" && w[1] != "msd";
         const bool speed = bareCompare || w[1] == "speed";
         MdAnalysisPanel *mp = 0;
@@ -2121,6 +2351,19 @@ void Builder::runBuilderScript(const std::string& file)
         MsdPanel *msd = dynamic_cast<MsdPanel*>(mp);
         if (!mp) {
           outcome = "no Speed Distribution or Displacement panel";
+        } else if (w[0] == "mdplot") {
+          XYPlotCanvas *pc = mp->plot();
+          std::string curves, lines;
+          for (int i = 0; pc && i < pc->curveCount(); i++)
+            curves += (i ? "|" : "") + std::string(pc->curveDashed(i) ? "~" : "") +
+                      std::string(pc->curveName(i).utf8_str());
+          for (size_t i = 0; pc && i < pc->vLinesShown().size(); i++)
+            lines += (i ? "|" : "") + std::string(pc->vLinesShown()[i].utf8_str());
+          wxString text = mp->summary();
+          text.Replace("\n", "|");
+          fprintf(stderr, "BUILDER: mdplot curves=%s\nBUILDER: mdplot vlines=%s\n"
+                  "BUILDER: mdplot text=%s\n", curves.c_str(), lines.c_str(),
+                  (const char *)text.utf8_str());
         } else if (w[0] == "mdcsv" && w.size() >= 3) {
           fprintf(stderr, "BUILDER: mdcsv curves=%d %s\n", mp->curves(),
                   mp->exportCsv(wxString::FromUTF8(w[2].c_str())) ? "ok" : "failed");
@@ -2384,6 +2627,7 @@ void Builder::runBuilderScript(const std::string& file)
                 sp ? sp->status().utf8_str().data() : "no panel");
       } else if ((w[0] == "ircplayopt" || w[0] == "scanplayopt") && w.size() >= 2) {
         //  ircplayopt|scanplayopt speed <ms per step> |
+        //  play <on|off>: the Play and Stop buttons |
         //  repeat <off|start|backforth> | loop <on|off> | order <ticks>: the
         //  playback Delay field and Repeat choice (loop on = backforth); order
         //  logs the points <ticks> ticks of play would show (no timers).
@@ -2400,6 +2644,7 @@ void Builder::runBuilderScript(const std::string& file)
         } else {
           const std::string arg = w.size() >= 3 ? w[2] : "";
           if (w[1] == "speed") { if (ip) ip->setPlaybackSpeed(arg); else sp->setPlaybackSpeed(arg); }
+          if (w[1] == "play") { if (ip) ip->pressPlay(arg == "on"); else sp->pressPlay(arg == "on"); }
           if (w[1] == "mo" && ip) { ip->setShowMo(arg == "on"); ip->flushFollow(); }
           if (w[1] == "flush" && ip) ip->flushFollow();
           playbackloop::Repeat rep;
@@ -2758,6 +3003,42 @@ void Builder::runBuilderScript(const std::string& file)
           }
         }
         outcome = ok ? "ok" : "FAIL: NMR command";
+      } else if (w[0] == "translate" && (w.size() == 4 ||
+                 (w.size() == 5 && w[4] == "selected"))) {
+        //  The Translate panel's command: every atom, or the selected ones.
+        Command *cmd = new TranslateCmd("Translate", getSG());
+        cmd->getParameter("x")->setDouble(atof(w[1].c_str()));
+        cmd->getParameter("y")->setDouble(atof(w[2].c_str()));
+        cmd->getParameter("z")->setDouble(atof(w[3].c_str()));
+        cmd->getParameter("apply")->setString(w.size() == 5 ? "selected" : "all");
+        execute(cmd);
+      } else if (w[0] == "display" && w.size() >= 2) {
+        //  The Display panel's scene-script forms (#1432), e.g. "display
+        //  reset"; "display info" prints what the panel shows.
+        std::vector<std::string> rest(w.begin() + 1, w.end());
+        std::string err;
+        if (!p_displayPanel)
+          outcome = "FAIL: no Display panel";
+        else if (rest[0] == "info") {
+          std::istringstream in(p_displayPanel->info());
+          for (std::string l; std::getline(in, l); )
+            fprintf(stderr, "BUILDER: display %s\n", l.c_str());
+        } else if (!p_displayPanel->script(rest, err))
+          outcome = "FAIL: " + err;
+      } else if (w[0] == "polyhedra" && w.size() >= 2) {
+        //  The Display panel's own controls (#1432); every form then prints
+        //  what is drawn, "polyhedra info" only that. Reading never rebuilds,
+        //  so a missed refresh shows as stale geometry.
+        std::string err;
+        if (w[1] != "info" && (!p_displayPanel || !p_displayPanel->script(w, err)))
+          outcome = "FAIL: " + (err.empty() ? std::string("no Display panel") : err);
+        CoordPolyhedra::Drawn d = getSG()->polyhedraDrawn();
+        fprintf(stderr, "BUILDER: polyhedra=%d faces=%d edges=%d oversized=%d searched=%lld\n",
+                d.count, d.faces, d.edges, d.oversized, d.searched);
+        fprintf(stderr, "BUILDER: polyscene %s\n", getSG()->polyhedraScene().c_str());
+        std::istringstream rep(d.report);
+        for (std::string l; std::getline(rep, l); )
+          fprintf(stderr, "BUILDER: %s\n", l.c_str());
       } else if (w[0] == "quit") {
         fprintf(stderr, "ECCE_BUILDER_SCRIPT: quit\n");
         Close(true);

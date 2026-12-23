@@ -25,16 +25,23 @@ constexpr double kSchwarzThreshold = 1e-12;
 // the integrals with the derivative on the first function of the pair.
 std::vector<double> schwarz_bounds(Basis& b, bool deriv);
 
+// Coulomb and exchange matrices from stored integrals, exact or fitted (df.hpp).
+class TwoElectron {
+ public:
+  virtual ~TwoElectron() = default;
+  // J_ij = sum_kl (ij|kl) D_kl ; K_ik = sum_jl (ij|kl) D_jl, one pair per D.
+  // D must be symmetric.  If want_k is false, K is left empty.
+  virtual void jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k = true) const = 0;
+};
+
 // All (ij|kl) with i>=j, k>=l, ij>=kl, ij = i(i+1)/2 + j.
-class EriStore {
+class EriStore : public TwoElectron {
  public:
   // max_bytes guards against a molecule too large for in-core storage.
   EriStore(Basis& b, double max_bytes = 12e9);
   static double bytes_needed(int nbf);
 
-  // J_ij = sum_kl (ij|kl) D_kl ; K_ik = sum_jl (ij|kl) D_jl, one pair per D.
-  // D must be symmetric.  If want_k is false, K is left empty.
-  void jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k = true) const;
+  void jk(const std::vector<Mat>& D, std::vector<Mat>& J, std::vector<Mat>& K, bool want_k = true) const override;
 
   double get(int i, int j, int k, int l) const;
   int nbf() const { return n_; }

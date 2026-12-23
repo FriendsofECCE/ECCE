@@ -4,6 +4,7 @@
 #include "dsm/PropertyTask.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/ResourceDescriptor.H"
+#include "dsm/TaskJob.H"
 #include "dsm/ScanPoint.H"
 #include "tdat/PropTSVecTable.H"
 #include "tdat/TAtm.H"
@@ -71,6 +72,10 @@ std::string newCalcFromPoint(IPropCalculation *calc, const std::string& key,
   task->fragment(frag);
   dropScanConstraints(task, frag);
   task->resetForRerun(ResourceDescriptor::STATE_CREATED);
+  // resetForRerun removes the deck only on a state change, and the copy may
+  // already be Created; the scan's deck would be kept as a hand edit (#1457).
+  task->removeInputFiles();
+  task->addProp(TaskJob::inputFingerprintProp(), "");
 
   // The copy has a generated name; a failed rename keeps it.
   char suffix[32];

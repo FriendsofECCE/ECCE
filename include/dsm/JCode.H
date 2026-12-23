@@ -27,6 +27,7 @@
 #include "tdat/TRunType.H"
 #include "tdat/TGBSAngFunc.H"
 #include "tdat/GeomConstraintRules.H"
+#include "tdat/GeomConstraintUse.H"
 
 #include "dsm/TGaussianBasisSet.H"
 
@@ -71,11 +72,20 @@ class JCode
   // Get name of code
   string                     name(void) const;
 
+  /// The code pack to install when this code's .edml is missing and only the
+  /// read-side stand-in was found (#475); "" for a code that is there.
+  string missingPack(void) const;
+  /// The sentence the editor, Launch and the Organizer show for that case.
+  string missingPackMessage(void) const;
+
   // Use these for getting basisset rules.  They are here for
   // compatability and return the first match (XML document order) for
   // the specified key
   bool exists(const string& key) const;
   bool get_bool(const string& key, bool& value) const;
+
+  /// What the code does with the Builder's constraints.
+  GeomConstraintUse constraintUse() const;
   bool get_int(const string& key, int& value) const;
   bool get_float(const string& key, float& value) const;
   bool get_string(const string& key, string& value) const;
@@ -117,6 +127,10 @@ class JCode
   bool supportsMODiagram(void) const;
   /// Element SupportsDummyAtoms; true unless the code says false.
   bool supportsDummyAtoms(void) const;
+
+  /// Element SupportsBeads: the code takes a structure made of beads (#1202);
+  /// false unless the code says true.
+  bool supportsBeads(void) const;
   /// Element Periodic; false unless the code says true (crystal codes).
   bool isPeriodic(void) const;
   bool usesChargeAndSpin(void) const;
@@ -178,6 +192,7 @@ class JCode
   vector<TTheory>                             *p_theories; // preserve order
   map<TTheory,vector<TRunType>,lttheory>      *p_theoryRuntypes;
   string                                       p_name;
+  string                                       p_missingPack;
   DOMDocument                                 *p_doc;
 
   friend class CodeFactory;

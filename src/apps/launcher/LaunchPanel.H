@@ -156,6 +156,7 @@ class LaunchPanel : public WxLauncherGUI,
         bool getAuthorization(AuthEvent& event);
         void setProcessors(int n);
         void setThreads(int n);
+        void setGpus(int n, const string& type);
         void setWallTime(long minutes);
         void stageLaunchMenuItemClickCB(wxCommandEvent& event);
         void finishLaunchMenuItemClickCB(wxCommandEvent& event);
@@ -224,6 +225,8 @@ class LaunchPanel : public WxLauncherGUI,
         void refreshControls();
         void clearControls();
         void updateControls(Launchdata ldat);
+        void refreshSubmissionMode();
+        void buildSubmissionModeRow();
 
         void refreshAllocationAccount();
         void refreshProcessors(RefMachine *machRgstn, const Queue *queue);
@@ -232,6 +235,12 @@ class LaunchPanel : public WxLauncherGUI,
         void refreshProcessors(RefMachine *machRgstn);
         void refreshCoresWarning();
         void buildThreadsRow();
+        void buildGpuRow();
+        void refreshGpuRow();
+        void refreshExcludedNodes();
+        string chosenGpuType() const;
+        void showGpus(int n, const string& type);
+        const Queue *selectedQueue() const;
         void refreshRanksInfo();
         string ranksWarning() const;
 
@@ -295,9 +304,13 @@ class LaunchPanel : public WxLauncherGUI,
         ewxStaticText       *p_coresWarnStaticText;
         ewxPanel            *p_threadsPanel;
         wxSpinCtrl          *p_threadsSpin;
+        ewxPanel            *p_gpuPanel;
+        wxSpinCtrl          *p_gpuSpin;
+        wxChoice            *p_gpuTypeChoice;
         ewxStaticText       *p_ranksInfoText;
         ewxStaticText       *p_memNodeText;
         ewxStaticText       *p_bookText;
+        ewxStaticText       *p_excludeText;
         bool                 p_localCores;   // the machine is this computer
         ewxPanel            *p_priorityPanel;
         ewxChoice           *p_priorityChoice;
@@ -342,6 +355,8 @@ class LaunchPanel : public WxLauncherGUI,
 
         ewxButton           *p_launchButton;
         ewxButton           *p_machSettingsButton;
+        wxPanel             *p_machineSettingsRow = nullptr;
+        ewxStaticText       *p_submissionModeText = nullptr;
 
         //  Allocation profiles (#541): the row is shown only once the machine has
         //  more than one; they are made in Register Machines.

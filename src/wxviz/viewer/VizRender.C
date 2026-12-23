@@ -83,6 +83,7 @@ bool VizRender::thumbnail(const string& urlstr, int width, int height)
 
     sg = new SGContainer();
     sg->whichChild.setValue(SO_SWITCH_ALL);
+    sg->setPolyhedraEnabled(false);   // the thumbnail shows the structure
 
     wxDialog dialog(NULL, wxID_ANY, "Viz Thumbnail");
     wxBoxSizer *mainSizer = new wxBoxSizer(wxVERTICAL);

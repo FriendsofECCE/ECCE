@@ -16,10 +16,7 @@
 # other ai.<code> scripts.  xtb is semiempirical: no basis set, no -b.
 ################################################################################
 
-import os
 import re
-import subprocess
-import sys
 
 from ai_common import Generator, main, matches, numeric, scalar
 
@@ -128,35 +125,6 @@ class Xtb(Generator):
         if self.value('RunType') == b'Docking (aISS)':
             return self.dockChemsys()
         return super().chemsys()
-
-    # The receptor/ligand split is ecce-docksplit's (#1335); it reads the same
-    # .frag this script does and prints the receptor's, then the ligand's, atom
-    # ranges.  $withResidues is 0 where the residue rules must not apply.
-    # Checked before the open so the message names the binary; Windows
-    # installs it with an .exe the configured path leaves off.
-    def dockSplit(self, *args):
-        spec = self.value('ES.Runtype.Docking.LigandAtoms')
-        prog = os.path.basename(sys.argv[0])
-        exe = os.environ.get('ECCE_DOCKSPLIT') or os.path.join(os.environ.get('ECCE_HOME', ''), 'bin', 'ecce-docksplit')
-        if os.name == 'nt' and not os.path.exists(exe):
-            exe += '.exe'
-        if not os.access(exe, os.X_OK):
-            self.error(os.fsencode(exe) + b' is missing or not executable', 2)
-        try:
-            result = subprocess.run([exe, '--frag', self.fragfile, '--atoms', os.fsdecode(spec), '--print', 'both', '--prog', prog, '--no-residues'], stdout=subprocess.PIPE)
-        except OSError:
-            self.error(b'cannot run ' + os.fsencode(exe))
-        if result.returncode:
-            # Preserve the splitter's failure status for the Input Checker.
-            self.error(b'the receptor/ligand split failed' + (b' (see above)' if result.stdout else b''), result.returncode if result.returncode > 0 else 255)
-        lists = []
-        for line in result.stdout.splitlines():
-            atoms = []
-            for part in line.split(b','):
-                lo, _, hi = part.partition(b'-')
-                atoms.extend(range(int(lo) - 1, int(hi or lo)))
-            lists.append(atoms)
-        return lists
 
     # $order lists the atoms of the receptor and then of the ligand by their
     # number in the calculation, so gensub can put the poses back in that order.

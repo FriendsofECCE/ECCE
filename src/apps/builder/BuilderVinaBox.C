@@ -389,6 +389,11 @@ void Builder::vinaPlaceAddedLigand(int first)
           LigandSelect::atomRangeString(vector<int>(frag->m_atomHighLight.begin(),
                                                     frag->m_atomHighLight.end())),
           "text_input", "");
+    //  The added ligand is parked clear of the receptor, just as docking
+    //  set-up parks it, so the automatic box follows it off the protein and
+    //  is not on a binding site.  Set-up marks that; this path did not, and
+    //  the warning was skipped here altogether (#1411).
+    store(g, "ES.Runtype.Vina.BoxUnplaced", "1", "toggle_input", "");
     ic->guiparams(g);
     delete g;
     if (job->getState() > ResourceDescriptor::STATE_CREATED)

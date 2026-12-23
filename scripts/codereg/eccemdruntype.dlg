@@ -1,0 +1,36 @@
+# ECCE-MD Runtype Details for the native engine (bin/ecce-dialog), the same
+# dialog as eccemdruntype.py.  Keep the two in step: tests/dialogs/native_test.py
+# compares what they send.
+
+dialog title="ECCE-MD Editor: Runtype Details"
+
+list MD = Molecular Dynamics
+
+box label="Minimisation" when="runtype==Geometry"
+float name=ES.Runtype.ECCEMD.ForceTolerance label="Largest force allowed:" unit=kJ/mol/nm default=10.0 hard="(0..)" soft="[0.001..1000]" export=1
+int name=ES.Runtype.ECCEMD.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1
+
+box label="Stages before production" when="runtype in @MD"
+check name=ES.Runtype.ECCEMD.StageMinimise label=" Minimisation" default=1 export=1
+int name=ES.Runtype.ECCEMD.MaxSteps label="Maximum steps:" default=5000 hard="[1..)" soft="[1..100000]" export=1 enable_if="ES.Runtype.ECCEMD.StageMinimise"
+check name=ES.Runtype.ECCEMD.StageEquilibrate label=" Equilibration" default=1 export=1
+combo name=ES.Runtype.ECCEMD.EquilibrationEnsemble label="Equilibration ensemble:" choices="NVT|NPT" default=NVT export=1 enable_if="ES.Runtype.ECCEMD.StageEquilibrate"
+int name=ES.Runtype.ECCEMD.EquilibrationSteps label="Equilibration steps (0: a fifth of the run):" default=0 hard="[0..)" soft="[0..10000000]" export=1 enable_if="ES.Runtype.ECCEMD.StageEquilibrate"
+note label="The averages are of the production only."
+
+box label="Molecular Dynamics" when="runtype in @MD"
+combo name=ES.Runtype.ECCEMD.Ensemble label="Ensemble:" choices="NVE|NVT|NPT" default="NVT" export=1
+float name=ES.Runtype.ECCEMD.Temperature label="Temperature (NVE: at the start):" unit=K default=300.0 hard="[0..)" soft="[1..3000]" export=1
+float name=ES.Runtype.ECCEMD.Pressure label="Pressure:" unit=bar default=1.0 export=1 enable_if="ES.Runtype.ECCEMD.Ensemble==NPT || (ES.Runtype.ECCEMD.StageEquilibrate && ES.Runtype.ECCEMD.EquilibrationEnsemble==NPT)"
+float name=ES.Runtype.ECCEMD.TimeStep label="Time step:" unit=fs default=2.0 hard="(0..)" soft="[0.1..5]" export=1
+int name=ES.Runtype.ECCEMD.Steps label="Steps:" default=50000 hard="[1..)" soft="[100..10000000]" export=1
+# A density is only settled at constant pressure.
+onedit name=ES.Runtype.ECCEMD.Ensemble set=ES.Runtype.ECCEMD.EquilibrationEnsemble value=NPT when="ES.Runtype.ECCEMD.Ensemble==NPT && ES.Runtype.ECCEMD.EquilibrationEnsemble!=NPT"
+onedit name=ES.Runtype.ECCEMD.Ensemble set=ES.Runtype.ECCEMD.EquilibrationEnsemble value=NVT when="ES.Runtype.ECCEMD.Ensemble!=NPT && ES.Runtype.ECCEMD.EquilibrationEnsemble==NPT"
+
+box label="Output" when="runtype in @MD"
+int name=ES.Runtype.ECCEMD.ThermoEvery label="Energies every (steps):" default=100 hard="[1..)" soft="[1..100000]" export=1
+int name=ES.Runtype.ECCEMD.FrameEvery label="Trajectory frame every (steps):" default=500 hard="[1..)" soft="[1..100000]" export=1
+
+box label="Random Numbers"
+int name=ES.Runtype.ECCEMD.Seed label="Random seed:" default=1 hard="[1..)" soft="[1..1000000]" export=1

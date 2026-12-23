@@ -1,0 +1,50 @@
+ecce-md: classical molecular dynamics for teaching
+units nm, ps, u, e, kJ/mol, K, bar
+
+title test
+runtype md
+atoms 32
+threads 1
+box 1.080000 1.080000 1.080000
+density 1.685089 g/cm^3
+model noble-gases: Rutkai, Thol, Span, Vrabec, Mol. Phys. 115, 1104 (2017), full Lennard-Jones: use lj_cutoff tail
+cutoff 0.5000, skin 0.1000
+lennard-jones shifted to zero at the cutoff, mixing lorentz-berthelot
+coulomb none (no charges)
+timestep 0.005000, steps 100, velocity verlet, nve
+first step 0, last step 200
+equilibration 100 steps, nvt, thermostat tau 0.1000 ps
+averages from step 100, 0.500000 ps
+velocities drawn for 40.0000 K, seed 1
+
+minimised first: 0 steps to -120.474 kJ/mol, largest force 7.85046e-17 kJ/mol/nm
+
+      step         time  temperature        potential          kinetic            total               lj          coulomb       pressure        conserved
+         0       0.0000      40.0000      -120.473649        15.464900      -105.008749      -120.473649         0.000000        23.5611      -105.008749
+        50       0.2500      20.5220      -102.249799         7.934286       -94.315513      -102.249799         0.000000      1216.5342      -105.002876
+production starts at step 100, 0.500000 ps
+       100       0.5000      51.3714      -101.891167        19.861348       -82.029818      -101.891167         0.000000      1294.1882      -105.000690
+       150       0.7500      57.9449      -104.434675        22.402807       -82.031869      -104.434675         0.000000      1220.6749      -105.002740
+       200       1.0000      36.8849       -96.292828        14.260526       -82.032302       -96.292828         0.000000      1640.4745      -105.003174
+
+Averages over 101 steps            mean      fluctuation (rms)
+  temperature  K               53.565370         5.843352
+  potential    kJ/mol        -102.742797         2.260024
+  kinetic      kJ/mol          20.709578         2.259171
+  total        kJ/mol         -82.033219         0.002473
+  pressure     bar           1292.524172       118.783621
+  energy drift -3.791648e-04 kJ/mol/ps per atom
+
+Final energies
+  lj        -96.2928278180 kJ/mol
+  coulomb   0.0000000000 kJ/mol
+  potential -96.2928278180 kJ/mol
+  kinetic   14.2605256750 kJ/mol
+  pressure  1640.47452770 bar
+  pressure xx yy zz  1786.37044083 1702.76436364 1432.28877862 bar
+  momentum  -3.997e-14 -2.398e-14 8.882e-16 u nm/ps
+
+neighbour list built 6 times, 7.5 pairs per atom
+wall time 0.004 s, 54709 steps/s
+ecce-md finished normally
+

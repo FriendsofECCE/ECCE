@@ -93,7 +93,8 @@ class Handler(object):
         # owns, but never deleted if anything else is in it.
         self.configflag = any(self.get(code) not in ("", "EMSL")
                               for code in self.registered)
-        if self.get("perlPath") not in ("", "EMSL"):
+        if (self.get("perlPath") not in ("", "EMSL")
+                or self.get("pythonPath") not in ("", "EMSL")):
             self.configflag = True
         if self.get("qmgrPath") != "":
             self.configflag = True
@@ -306,7 +307,14 @@ class Handler(object):
                         value = ""
                     # A key the GUI sent, even empty, replaces the file's line.
                     sent.setdefault(name, set()).add(key.lower())
-                    if key.lower() == "requestlines":
+                    if key.lower() == "gpurequest":
+                        value = re.sub(r"%([0-9A-Fa-f]{2})",
+                                       lambda m: chr(int(m.group(1), 16)),
+                                       value)
+                        if value != "":
+                            qdetail[name] = qdetail.get(name, "") + \
+                                name + "|gpuRequest:       " + value + "\n"
+                    elif key.lower() == "requestlines":
                         # %-escaped on the wire; a .Q value is one line, so
                         # the lines are joined by a literal \n.
                         value = re.sub(r"%([0-9A-Fa-f]{2})",
@@ -339,7 +347,7 @@ class Handler(object):
             return
         lines = read_lines(cpath)
 
-        managed = list(self.registered) + ["perlPath", "qmgrPath"]
+        managed = list(self.registered) + ["perlPath", "pythonPath", "qmgrPath"]
         opens = [re.compile(r"^\s*" + re.escape(code) + r"(?:\s*:|\s)",
                             RE_FLAGS | re.I) for code in managed]
         blocks = [re.compile(r"^\s*" + re.escape(code) + r"\s*:?\s*\{",
@@ -369,6 +377,8 @@ class Handler(object):
                 done.append("%s: %s\n" % (code, self.get(code)))
         if self.get("perlPath") not in ("", "EMSL"):
             done.append("perlPath: %s\n" % self.get("perlPath"))
+        if self.get("pythonPath") not in ("", "EMSL"):
+            done.append("pythonPath: %s\n" % self.get("pythonPath"))
         if self.get("qmgrPath") != "":
             done.append("qmgrPath: %s\n" % self.get("qmgrPath"))
         done.extend(kept[first:])
@@ -387,7 +397,8 @@ class Handler(object):
         qpath = self.path + "/" + self.qfile
         guikeys = ["minprocessors", "maxprocessors", "runlimit", "memlimit",
                    "scratchlimit", "defprocessors", "defrun", "defmemory",
-                   "defscratch", "requestlines"]
+                   "defscratch", "requestlines", "maxgpus", "gputypes",
+                   "gpurequest"]
         # Perl's split(' '): ASCII whitespace only; a latin-1 NBSP is a name byte (#1331).
         names = [n for n in re.split(r"[ \t\n\r\f\v]+", qnames) if n]
         wanted = set(names)

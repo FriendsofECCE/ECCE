@@ -8,11 +8,12 @@ return it. Settings and the calculated data are shared, so moving the pattern
 does not calculate it again. **Tools > Diffraction...** also opens a separate
 window for the current structure and selection.
 
-**Options...** opens a modeless window for the current view. Its **Geometry**,
-**Sample** and **Display** groups keep settings out of the pattern pane.
-Changing view changes the options shown. **Close** keeps the settings;
-**Restore Defaults** restores the current view's defaults. Every setting has
-a tooltip. **Experimental...**, **Save PNG (view)...** and **Save CSV...** stay
+**Options ▸** under the pattern opens the settings of the current view, in the
+pane or in the Pattern window; whether it is open is remembered. The **Geometry**,
+**Sample** and **Display** groups scroll if the pane is low, so the pattern stays
+visible. Changing view changes the options shown. **Options ▾** closes them and
+keeps the settings; **Restore Defaults** restores the current view's defaults.
+Every setting has a tooltip. **Experimental...**, **Save PNG (view)...** and **Save CSV...** stay
 below the pattern.
 
 - **Fibre**: the pattern of molecules aligned on one axis, on a film or as an
@@ -49,7 +50,7 @@ the Bessel function J_n(2 pi R r) of order n allowed by the helical symmetry.
 1. Open the structure in the Builder. To use a part of it (one helix of a
    protein, say), select those atoms first.
 2. Choose **Properties > Diffraction and scattering > Diffraction**. The first pattern calculates
-   automatically. **Options...** contains the current view's settings.
+   automatically. **Options ▸** contains the current view's settings.
 3. Move the pointer over the picture. The line below it gives the layer line l
    (using the inferred or typed layer-line repeat), R, Z, the spacing d = 1/|S| and the intensity.
 

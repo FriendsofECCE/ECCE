@@ -87,6 +87,10 @@ class Ecce
         bool fromServer;   // a cache of what the server publishes
       };
       static std::vector<SiteLayer> siteConfigLayers(const string& machine = "");
+      // A server-side remote-submit request can prepend a private, per-job
+      // machine-registration layer without changing the user's home files.
+      static void setMachineProfileDirectory(const string& directory);
+      static string machineProfileDirectory();
       // Path of `name` in the first site layer (not the user's) that has
       // it, else "".
       static string       siteConfigFile(const string& name,
@@ -106,6 +110,21 @@ class Ecce
       static void         commandEnvironment();
       static const char*  ecceHomeVar;        // ECCE_HOME
       static const char*  ecceHome();         // Accessor with Default
+      // Where a code's files are looked up (#475). With ECCE_CODE_PACKS off the
+      // only layer is the install; with it on, installed packs (user, then
+      // system folder) come first, so a pack shadows a built-in file of the
+      // same name. Packs are read once per process.
+      enum CodePart { CodeCap, CodeCodereg, CodeParsers, CodePixmaps, CodeVerify,
+                      CodeHelp,
+                      CodeProperties,  // a pack's property keys and panels
+                      CodeExamples };  // example sets, a folder each
+      // Search folders for a part, highest precedence first, built in last.
+      static std::vector<string> codePartDirs(CodePart part);
+      // Full path of `name` in the first folder that has it; the built-in
+      // path when none does (so a missing file reads as it did before).
+      static string       codeFile(CodePart part, const string& name);
+      // ResourceDescriptor fragments (config/*.xml) of installed packs.
+      static std::vector<string> codeFragments();
       static const char*  ecceDataPathVar;    // ECCE_DATA - Data Directory
       static const char*  ecceDataPath();     // Accessor with Default
       static const char*  ecceDataLoadPath(); // ECCE_DATA/refload
@@ -196,7 +215,16 @@ class Ecce
         string quoted = "\"" + path + "\"";
         if (first.compare(0, 2, "#!") == 0) {
           if (first.find("perl") != string::npos) return "perl " + quoted;
-          if (first.find("python") != string::npos) return "python3 " + quoted;
+          if (first.find("python") != string::npos) {
+            // The bundled interpreter by path, as SiExport does: PATH may
+            // hold another python3 when ECCE is not started by ecce.cmd.
+            string py = string(ecceHome()) + "/python/python.exe";
+            if (FILE* f = fopen(py.c_str(), "rb")) {
+              fclose(f);
+              return "\"" + py + "\" " + quoted;
+            }
+            return "python3 " + quoted;
+          }
         }
         return quoted;
 #else

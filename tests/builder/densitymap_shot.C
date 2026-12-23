@@ -4,7 +4,8 @@
 //
 //   densitymap_shot CALC OUT.png [--mo N|homo|lumo] [--beta]
 //       [--plane molecular | atoms A B C | axial A B] [--sum]
-//       [--offset A] [--view RX RY RZ UX UY UZ] [--size W H]
+//       [--offset A] [--view RX RY RZ UX UY UZ] [--size W H] [--fill] [--layout]
+//   --layout prints where the frame, the tick labels and the atom labels are.
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -32,20 +33,22 @@ int main(int argc, char **argv)
   if (argc < 3) {
     cerr << "usage: densitymap_shot CALC OUT.png [--mo N|homo|lumo] [--beta] "
             "[--plane molecular | atoms A B C | axial A B] [--sum] [--offset A] "
-            "[--view RX RY RZ UX UY UZ] [--size W H]\n";
+            "[--view RX RY RZ UX UY UZ] [--size W H] [--fill] [--layout]\n";
     return 2;
   }
   string target = argv[1], out = argv[2], mo;
   bool beta = false;
   PlaneKind kind = MOLECULAR;
   int atoms[3] = { -1, -1, -1 }, width = 900, height = 700;
-  bool sum = false, view = false;
+  bool sum = false, view = false, fill = false, layout = false;
   double offset = 0.0, axes[6] = { 1, 0, 0, 0, 1, 0 };
   for (int i = 3; i < argc; i++) {
     string a = argv[i];
     if (a == "--mo" && i+1 < argc) mo = argv[++i];
     else if (a == "--beta") beta = true;
     else if (a == "--sum") sum = true;
+    else if (a == "--fill") fill = true;
+    else if (a == "--layout") layout = true;
     else if (a == "--offset" && i+1 < argc) offset = atof(argv[++i]);
     else if (a == "--view" && i+6 < argc) { view = true; for (int n = 0; n < 6; n++) axes[n] = atof(argv[++i]); }
     else if (a == "--size" && i+2 < argc) { width = atoi(argv[++i]); height = atoi(argv[++i]); }
@@ -84,17 +87,41 @@ int main(int argc, char **argv)
                                 atoms[1], atoms[2], plane, why));
   if (have) {
     plane = offsetPlane(plane, offset);
+    double win[4];
+    const bool slim = mapWindow(plane, ev.coordsAng, 1.5, win[0], win[1], win[2], win[3]) > 0;
     have = ev.map(plane, sum && orbital ? ORBITAL_SET : orbital ? ORBITAL : DENSITY,
-                  orbital, beta, ev.symbols.size() > 20 ? 0.1 : 0.05, 1.5, map);
+                  orbital, beta, ev.symbols.size() > 20 ? 0.1 : 0.05, 1.5, map,
+                  nullptr, slim ? win : nullptr);
   }
+  DensityMapLayout where;
   wxBitmap bmp(width, height);
   wxMemoryDC dc(bmp);
-  paintDensityMap(dc, wxSize(width, height), have, map, wxString::FromUTF8(why.c_str()));
+  paintDensityMap(dc, wxSize(width, height), have, map, wxString::FromUTF8(why.c_str()),
+                  fill, &where);
   dc.SelectObject(wxNullBitmap);
   const bool saved = bmp.SaveFile(wxString::FromUTF8(out.c_str()), wxBITMAP_TYPE_PNG);
   if (have)
     cerr << map.title << ", " << plane.description << ", " << map.nu << "x" << map.nv
          << ", " << map.zmin << " .. " << map.zmax << endl;
+  if (layout && have) {
+    auto put = [](const char *what, const wxRect& r) {
+      cout << what << " " << r.x << " " << r.y << " " << r.width << " " << r.height << "\n";
+    };
+    cout << "turned " << where.turned << "\n";
+    put("frame", where.frame);
+    for (const wxRect& r : where.uTicks) put("xtick", r);
+    for (const wxRect& r : where.vTicks) put("ytick", r);
+    for (const wxRect& r : where.legend) put("legend", r);
+    for (size_t k = 0; k < where.labels.size(); k++)
+      put(("label " + where.labelled[k]).c_str(), where.labels[k]);
+    //  The outermost level must close inside the frame.
+    double edge = 0;
+    for (int j = 0; j < map.nv; j++)
+      for (int i = 0; i < map.nu; i++)
+        if (i == 0 || j == 0 || i == map.nu - 1 || j == map.nv - 1)
+          edge = std::max(edge, fabs(map.z[(size_t)j*map.nu + i]));
+    cout << "edge " << edge << "\n";
+  }
   wxUninitialize();
   return saved ? 0 : 1;
 }

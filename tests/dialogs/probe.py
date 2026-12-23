@@ -22,6 +22,8 @@ PORTS = {
     'crest': '6d04daf5e', 'xtb': '6d04daf5e',
     'mopac': '6d04daf5e', 'mlp': '6d04daf5e',
     'pw.metadyn': 'd48686ad1',
+    'gauss09': 'b0736b06f', 'gauss03': 'b0736b06f',
+    'gauss98': 'b0736b06f', 'gamess-uk': '94965438e',
 }
 
 
@@ -43,7 +45,7 @@ def fixture(code, special=''):
         if files is not None:
             break
     if files is None:
-        if short not in ('pw.metadyn', 'vina') or special:
+        if short not in ('pw.metadyn', 'vina', 'lammps', 'eccemd', 'eccepw') or special:
             raise RuntimeError('%s: no deck fixture for %s' % (code.name, special or source))
         # Same minimal molecule contract as tests/inputgen/title_test.py.
         files = {'x.frag': b'title: water\nnum_atoms: 3\natom_info: symbol cart\natom_list:\nO 0 0 0\nH 0 .76 .59\nH 0 -.76 .59\n',
@@ -54,6 +56,12 @@ def fixture(code, special=''):
         files['x.frag'] = (b'num_atoms: 2\nlattice_vectors:\n10 0 0\n0 10 0\n0 0 10\n'
                            b'fragment_attributes:\nfirst_solvent_atom_index: 0\nsolvent_num_atoms: 2\n'
                            b'end_fragment_attributes\natom_list:\nH 0 0 0\nO 1 2 3\natom_type_list:\nH   \nOw  \n')
+    if short == 'lammps':
+        # Cell settings need a cell.
+        files['x.frag'] = files['x.frag'].replace(b'num_atoms', b'lattice_vectors:\n9 0 0\n0 9 0\n0 0 9\nnum_atoms')
+    if short == 'eccepw':
+        files['x.frag'] = (b'title: silicon\nlattice_vectors:\n0 2.733 2.733\n2.733 0 2.733\n2.733 2.733 0\n'
+                           b'num_atoms: 2\natom_info: symbol cart\natom_list:\nSi 0 0 0\nSi 1.3665 1.3665 1.3665\n')
     if short == 'vina':
         # The explicit split is the six-atom fixture in vina_boxmark_test.py.
         files['x.param'] += b'ES.Runtype.Docking.LigandAtoms: 4-6\n'
@@ -82,6 +90,13 @@ def setup(code, offer, context):
     category, theory, *run = context.split('/')
     values.update(offer.samples[context])
     values.update(Category=category, Theory=theory, RunType=run[0] if run else 'Energy')
+    if code.name == 'ECCE-MD':
+        # Flexible water is refused at the dialog's 2 fs.
+        values['ES.Runtype.ECCEMD.TimeStep'] = '0.5'
+    if code.name == 'LAMMPS':
+        # The dialog's empty default is refused: every element needs parameters.
+        values['ES.Theory.LAMMPS.LJParameters'] = 'O 0.1554 3.1655; H 0 0'
+        values['ES.Theory.LAMMPS.Charges'] = 'O -0.82; H 0.41'
     return files, param_name, values
 
 
@@ -114,6 +129,11 @@ def activate(key, values, files):
         changes['ES.Theory.SCF.RIMode'] = 'RIJCOSX'
     if key == 'ES.Runtype.NEB.PreoptEnds':
         changes['ES.Runtype.NEB.LevelsDiffer'] = 'false'
+    if key.endswith('.EquilibrationEnsemble'):
+        changes[key.rsplit('.', 1)[0] + '.StageEquilibrate'] = '1'
+    # The details of a stretched cell count only while it is stretched.
+    if key.rsplit('.', 1)[-1] in ('StretchAxis', 'StretchBy', 'StretchSides'):
+        changes[key.rsplit('.', 1)[0] + '.Stretch'] = '1'
     if key == 'ES.Theory.PW.Smearing':
         changes['ES.Theory.PW.Occupations'] = 'Smearing (metal)'
     if key in ('ES.Theory.SCF.LinearAlgorithm', 'ES.Theory.SCF.MixingAlgorithm',

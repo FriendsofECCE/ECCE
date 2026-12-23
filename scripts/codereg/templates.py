@@ -469,6 +469,7 @@ class EccePanel(wx.lib.scrolledpanel.ScrolledPanel):
         footer = self.footer.GetSizer().GetMinSize()
         # A scrolled window's natural size is its sizer's, not its own.
         natural = self.panelSizer.GetMinSize()
+        self.Natural = natural
 
         capHeight = area.height - self.TitleReserve - footer.y
         capWidth = area.width - 16
@@ -496,6 +497,33 @@ class EccePanel(wx.lib.scrolledpanel.ScrolledPanel):
         frame.Layout()
 
 
+    def GrowToContent(self):
+        """A setting or note that has appeared makes the window larger; the
+        window never shrinks by itself."""
+        if not hasattr(self, "Natural") or not self.GetParent().IsShown():
+            return
+        before, self.Natural = self.Natural, self.panelSizer.GetMinSize()
+        if self.Natural.x > before.x or self.Natural.y > before.y:
+            frame = self.GetParent()
+            size = frame.GetClientSize()
+            self.FitToScreen()
+            self.TargetSize.IncTo(size)
+            if self.TargetSize != size:
+                frame.SetClientSize(self.TargetSize)
+                frame.SendSizeEvent()
+                self.KeepOnScreen(frame)
+
+
+    def KeepOnScreen(self, frame):
+        index = wx.Display.GetFromWindow(frame)
+        area = wx.Display(index if index != wx.NOT_FOUND else 0).GetClientArea()
+        r = frame.GetRect()
+        at = wx.Point(max(area.x, min(r.x, area.x + area.width - r.width)),
+                      max(area.y, min(r.y, area.y + area.height - r.height)))
+        if at != r.GetPosition():
+            frame.Move(at)
+
+
     def Fit(self):
         # The panel's size follows the frame's here; asking the frame
         # to refit is what a change in content needs.
@@ -514,6 +542,7 @@ class EccePanel(wx.lib.scrolledpanel.ScrolledPanel):
             event.Skip()
             return
         self.CheckDependency()
+        self.GrowToContent()
         if EcceGlobals.ReadOnlyFlag == "Writable":
             if EcceGlobals.PortOut != 0:
                 widget = event.GetEventObject()
@@ -559,6 +588,7 @@ class EccePanel(wx.lib.scrolledpanel.ScrolledPanel):
                 setting.Reset()
             self.CheckButtonEnables()
             self.CheckDependency()
+            self.GrowToContent()
         event.Skip()
 
 

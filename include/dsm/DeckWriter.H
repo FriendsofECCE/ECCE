@@ -101,6 +101,10 @@ namespace DeckWriter {
   /// and the structure has none.
   bool missingCell(const JCode *code, const Fragment *frag);
 
+  /// Why this code cannot take this structure for its beads (#1202); "" when
+  /// it can.  To a code that knows none they would be dummy atoms.
+  std::string refusesBeads(const JCode *code, const Fragment *frag);
+
   /// The Calculation Editor's "ready" rule (Launch enabled): a structure
   /// without open bonds, a cell when the code needs one, and a consistent,
   /// complete basis set when the theory needs one.  The editor passes its

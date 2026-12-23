@@ -151,7 +151,7 @@ def paneSizeCase(display, url):
     """No tool pane beside Build is fixed (a fixed neighbour stops Build's
     sash, #293), and the panes still open at their content heights."""
     log = sym.scripted(display, "builder", "ECCE_BUILDER_SCRIPT",
-                       ["wait 4000", "panel Build",
+                       ["wait 4000", "panel Build", "panel Symmetry",
                         "panesize Open structures", "panesize Build",
                         "panesize Selection", "panesize Symmetry",
                         "quit"], url)
@@ -164,8 +164,8 @@ def paneSizeCase(display, url):
         return
     ctx, b0, sel0, sym0 = seq
     check(ctx[2] <= 140, "Open structures still opens short (%s)" % ctx[2], tail)
-    check(b0[2] == 150 and sel0[2] == sel0[3] and sym0[2] == sym0[3],
-          "panes open at their default heights (Build %s, Selection %s/%s, "
+    check(b0[2] >= 150 and sel0[2] == sel0[3] and sym0[2] == sym0[3],
+          "panes open at their content heights, Build with the rest (Build %s, Selection %s/%s, "
           "Symmetry %s/%s)" % (b0[2], sel0[2], sel0[3], sym0[2], sym0[3]), tail)
     check(sel0[4] == "1" and sym0[4] == "1", "Selection and Symmetry are not "
           "fixed, so they do not stop Build's sash", tail)

@@ -4,7 +4,7 @@ sets (UseNVT, UseNPT; NPT is both) through md.gmxtask, checked on the .mdp:
 tcoupl and pcoupl lines, and that pressure coupling never comes without a
 thermostat.
 
-    tests/gromacs_md/ensemble_test.py          needs perl only
+    tests/gromacs_md/ensemble_test.py          needs python3 only
 """
 import os
 import sys

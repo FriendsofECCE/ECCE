@@ -109,6 +109,33 @@ def main():
               res["results"][0]["note"].startswith("displaced -0.10 Å along all 2 imaginary modes"),
               res["results"][0]["note"])
 
+        #  #1072: a soft mode gets a larger default push.
+        soft = list(freqs)
+        soft[a] = -65.0
+        spath = os.path.join(tmp, code + "-soft.modes")
+        out2, fi = [], 0
+        for ln in lines:
+            if len(ln.split()) == 1 and "." in ln and fi < len(soft):
+                ln = "%.4f" % soft[fi]; fi += 1
+            out2.append(ln)
+        open(spath, "w").write("\n".join(out2) + "\n")
+        for args, what in ((["--mode", str(a + 1)], "the soft mode"),
+                           (["--imaginary"], "all imaginary, the softest 65i")):
+            rc, res = run(spath, *args)
+            ok = rc == 0
+            if ok:
+                diff = [[c - x for c, x in zip(ca, xa)]
+                        for ca, xa in zip(res["results"][0]["coords"], xyz)]
+            check("%s default push along %s is 0.60 A" % (code, what),
+                  ok and abs(longest(diff) - 0.6) < 1e-5
+                  and res["results"][0]["note"].startswith("displaced +0.60 Å"), res)
+        rc, res = run(spath, "--mode", str(b + 1))
+        check("%s a stiff imaginary mode keeps 0.10 A" % code,
+              rc == 0 and res["results"][0]["note"].startswith("displaced +0.10 Å"), res)
+        rc, res = run(spath, "--mode", str(a + 1), "--amplitude", "0.2")
+        check("%s an explicit amplitude wins" % code,
+              rc == 0 and res["results"][0]["note"].startswith("displaced +0.20 Å"), res)
+
         rc, _ = run(path, "--mode", "99")
         check("%s bad mode refused" % code, rc != 0)
     print("FAILED: %s" % ", ".join(fails) if fails else "all passed")

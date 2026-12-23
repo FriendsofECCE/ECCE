@@ -271,6 +271,16 @@ void PlaybackControl::Pause()
 }
 
 
+void PlaybackControl::PressPlay(bool on)
+{
+  wxCommandEvent event;
+  event.SetInt(on);
+  p_play->SetValue(on);
+  if (on) OnPlayClick(event);
+  else OnStopClick(event);
+}
+
+
 void PlaybackControl::PlaybackControl::ClearPlayToggles(wxWindow * keep)
 {
   if (p_start != keep) p_start->SetValue(false);

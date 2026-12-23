@@ -55,6 +55,8 @@ struct Launchdata {
   unsigned long nodes;      /**< Only applies to clusters or mpp */
   unsigned long totalprocs; /**< # processors (ws and/or mpp) */
   unsigned long threads;    /**< OpenMP threads per MPI rank; 0 = not set (1) */
+  unsigned long gpus;       /**< GPUs requested from the queue; 0 = none */
+  string gpuType;           /**< GPU type for the request ("" = any) */
   string rundir;            /**< Base directory name as entered in launcher gui */
   string scratchdir;        /**< Launcher gui name is same as full scratch path */
   string user;              /**< User account name */
@@ -70,8 +72,9 @@ struct Launchdata {
 
   Launchdata()
   {
-    nodes=totalprocs=threads=maxmemory=minscratch = 0;
+    nodes=totalprocs=threads=gpus=maxmemory=minscratch = 0;
     machine=rundir=scratchdir=user=queue=priority=maxwall=remoteShell=forceCsh="";
+    gpuType="";
     account=profile="";
   };
 };

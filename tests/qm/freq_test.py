@@ -7,8 +7,8 @@ the second derivative of its own energies.
 
 ecce-qm runs `runtype frequency` at the geometry ORCA ended its TightOpt on,
 so both programs differentiate the same point.  Tolerances: frequencies 1 cm-1
-(HF) and 3 cm-1 (B3LYP; the DFT grids and the neglected grid-weight terms
-differ), IR intensities 2 % or 0.5 km/mol, ZPE 1e-5 Eh, thermal energy,
+(HF) and 3 cm-1 (B3LYP; the DFT grids and the grid-weight terms, which the
+analytic Hessian neglects, differ), IR intensities 2 % or 0.5 km/mol, ZPE 1e-5 Eh, thermal energy,
 enthalpy, T*S and G 5e-5 Eh.  ORCA runs with QuasiRRHO off (plain RRHO).
 """
 import json, math, os, re, subprocess, sys, tempfile
@@ -58,10 +58,25 @@ def compare(ent, got):
     ok = (len(got["freq"]) == len(ent["freq"]) and df <= tol and dir_ok and abs(dz) <= TOL_ZPE and dth <= TOL_G)
     return ok, df, dir_, dz, dg, dth
 
+def quartic(ys, h):
+    """c0..c4 of the least-squares quartic through ys at h * (-3..3); no numpy,
+    which the macOS runners' Python lacks."""
+    e0, n = ys[3], 5
+    ys = [y - e0 for y in ys]
+    A = [[float(sum(k ** (i + j) for k in range(-3, 4))) for j in range(n)] + [sum(y * k ** i for k, y in zip(range(-3, 4), ys))] for i in range(n)]
+    for i in range(n):
+        p = max(range(i, n), key=lambda r: abs(A[r][i]))
+        A[i], A[p] = A[p], A[i]
+        for r in range(n):
+            if r != i:
+                f = A[r][i] / A[i][i]
+                A[r] = [a - f * b for a, b in zip(A[r], A[i])]
+    c = [A[i][n] / A[i][i] / h ** i for i in range(n)]
+    return [c[0] + e0] + c[1:]
+
 def rohf_o2(exe, work):
     """Harmonic frequency of restricted open-shell O2 from energies at five
     bond lengths (quartic fit), against the analytic-gradient Hessian."""
-    import numpy as np
     ent = json.load(open(os.path.join(HERE, "freq_oracle.json")))["o2_hf_u"]
     r0 = math.dist(ent["atoms"][0][1:], ent["atoms"][1][1:])
     def energy(r):
@@ -71,12 +86,10 @@ def rohf_o2(exe, work):
     # find the minimum first, then the curvature there
     r = 1.17
     for _ in range(4):
-        xs = r + 0.01 * np.arange(-3, 4)
-        c = np.polyfit(xs - r, [energy(x) for x in xs], 4)
-        step = -c[3] / (2 * c[2])
+        c = quartic([energy(r + 0.01 * k) for k in range(-3, 4)], 0.01)
+        step = -c[1] / (2 * c[2])
         r += step
-    xs = r + 0.01 * np.arange(-3, 4)
-    c = np.polyfit(xs - r, [energy(x) for x in xs], 4)
+    c = quartic([energy(r + 0.01 * k) for k in range(-3, 4)], 0.01)
     k_au = 2 * c[2] * 0.529177210903 ** 2                         # hartree/bohr^2
     mu = 15.99491461956 / 2
     omega = math.sqrt(k_au * 4.3597447222071e-18 / (0.529177210903e-10 ** 2) / (mu * 1.66053906660e-27)) / (2 * math.pi * 299792458.0 * 100)

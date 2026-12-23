@@ -103,7 +103,8 @@ def importFiles(g16, work, name):
             open(os.path.join(pre, "g16.g16out"), "w") as out:
         subprocess.run([g16], cwd=pre, stdin=inp, stdout=out,
                        stderr=subprocess.STDOUT, check=True,
-                       env=dict(os.environ, GAUSS_SCRDIR=pre))
+                       env=dict(os.environ, GAUSS_EXEDIR=os.path.dirname(g16),
+                                GAUSS_SCRDIR=pre))
     subprocess.run([sys.executable, os.path.join(PARSERS, "Gaussian-16.expt"), "g16.g16out"],
                    cwd=pre, env=dict(os.environ, ECCE_HOME=REPO), check=True,
                    capture_output=True)

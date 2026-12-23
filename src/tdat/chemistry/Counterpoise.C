@@ -186,16 +186,9 @@ bool setState(Fragment& fragment, int id, int charge, int multiplicity,
   }
   States states = fragment.fragmentStates();
   states[id] = {charge, multiplicity};
-  long long total = 0;
-  for (int n : ids) {
+  for (int n : ids)
     if (!states.count(n)) { error = "Missing fragment charge/multiplicity"; return false; }
-    total += states[n].charge;
-  }
-  if (total != fragment.charge()) {
-    error = "Fragment charges sum to " + std::to_string(total) +
-            "; total structure charge is " + std::to_string(fragment.charge());
-    return false;
-  }
+  // The charge sum is validate()'s: an ion pair is set one ion at a time.
   fragment.fragmentStates(states);
   return true;
 }
@@ -245,6 +238,56 @@ std::string query(const Fragment& fragment)
   std::string error;
   if (!validate(fragment, error)) out << "invalid: " << error << "\n";
   return out.str();
+}
+
+std::string definitions(const Fragment& fragment)
+{
+  std::ostringstream out;
+  const char *between = "";
+  for (const auto& state : fragment.fragmentStates()) {
+    out << between << state.first << ' ' << state.second.charge << ' ' << state.second.multiplicity;
+    between = ";";
+  }
+  out << '|';
+  for (size_t i = 0; i < fragment.numAtoms(); ) {
+    const int id = fragment.atomRef(i)->fragmentId();
+    size_t n = 1;
+    while (i + n < fragment.numAtoms() && fragment.atomRef(i + n)->fragmentId() == id) ++n;
+    out << (i ? " " : "") << id << '*' << n;
+    i += n;
+  }
+  return out.str();
+}
+
+bool applyDefinitions(Fragment& fragment, const std::string& line)
+{
+  const size_t bar = line.find('|');
+  if (bar == std::string::npos) return false;
+  States states;
+  std::istringstream list(line.substr(0, bar));
+  std::string item;
+  while (std::getline(list, item, ';')) {
+    std::istringstream one(item);
+    int id = 0;
+    State state;
+    if (!(one >> id >> state.charge >> state.multiplicity) || id <= 0 ||
+        state.multiplicity <= 0 || !states.emplace(id, state).second) return false;
+  }
+  std::vector<int> atoms;
+  std::istringstream runs(line.substr(bar + 1));
+  while (runs >> item) {
+    int id = 0;
+    unsigned long n = 0;
+    char star = 0;
+    std::istringstream one(item);
+    if (!(one >> id >> star >> n) || star != '*' || id < 0 || n < 1 ||
+        n > fragment.numAtoms() - atoms.size()) return false;
+    atoms.insert(atoms.end(), n, id);
+  }
+  if (states.empty() || atoms.size() != fragment.numAtoms()) return false;
+  for (size_t i = 0; i < atoms.size(); ++i) fragment.atomRef(i)->fragmentId(atoms[i]);
+  fragment.fragmentStates(states);
+  return true;
 }
 
 bool writeOrcaXyz(std::ostream& out, const Fragment& fragment, int activeFragment,

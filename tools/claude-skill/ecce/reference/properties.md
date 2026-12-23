@@ -15,7 +15,7 @@ Read `Props/` first: it is already parsed, and the units are in the XML.
 | Orbitals | MO, ORBENG, ORBOCC, MOAOORDER; LOCMO, LOCMOENG, LOCMOOCC, LOCMOLABEL (localised orbitals, ECCE-QM) |
 | Charges | MULLIKEN, LOEWDIN, HIRSHFELD, CHELPG, MK, APT where computed |
 | Other | DIPOLE, S2 (⟨S²⟩) |
-| MD | TIMEVEC, TEMPVEC, PRESSVEC, MDPEVEC, MDKEVEC |
+| MD | TIMEVEC, TEMPVEC, PRESSVEC, MDPEVEC, MDKEVEC; FRAMETIME (times of the GEOMTRACE frames) |
 
 Not every code fills every key, so when a key is missing, read the output itself.
 

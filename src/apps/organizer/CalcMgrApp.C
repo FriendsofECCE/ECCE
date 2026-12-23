@@ -38,6 +38,7 @@
 //#include <iostream>
 //using std::cerr;
 
+#include "comm/DirectTransport.H"
 #include "tdat/RefMachine.H"
 #include "tdat/QueueMgr.H"
 
@@ -189,6 +190,7 @@ bool CalcMgrApp::OnInit()
 {
   // Only this process runs tools in-process (#983); its children do not.
   MqttLink::takeOneProcessSwitch(true);
+  ecceSshTiming("organizer: toolkit started");
   // One program per user and session context (#1069), before the broker or
   // anything else is started: a second start only raises the first.  Not
   // the session id (new at every start) but where the user's data is: a
@@ -224,6 +226,7 @@ bool CalcMgrApp::OnInit()
       }
     }
   }
+  ecceSshTiming("organizer: no other ECCE runs, broker there");
   ewxApp::OnInit();
   // Tools run in this process share its log target: no modal log box, which
   // on macOS stops queued events (#1123).
@@ -259,6 +262,7 @@ bool CalcMgrApp::OnInit()
   if (argc>2 && strcmp(argv[1].ToStdString().c_str(),"-pipe")==0) {
     AuthCache::getCache().pipeIn(argv[2].ToStdString());
   }
+  ecceSshTiming("organizer: logins received from the gateway");
 
   // With some tool set to Tab (#983) the Organizer is the first tab of a
   // MainFrame; its own frame is adopted before it is first shown, so it is
@@ -276,6 +280,7 @@ bool CalcMgrApp::OnInit()
 #endif
   }
   p_calcMgr = new CalcMgr(NULL);
+  ecceSshTiming("organizer: window built");
   if (host) {
     host->adoptMain(p_calcMgr);
     host->setCloseHandler([this]() { return p_calcMgr->confirmAndQuit(); });
@@ -307,6 +312,10 @@ bool CalcMgrApp::OnInit()
       });
   }
   registerTopShell(p_calcMgr);
+  ecceSshTiming("organizer: window shown");
+  // Not from the event loop: there the login dialog of an added ECCE server
+  // held it up (#1300).  Not before Show(): ssh may ask for a password.
+  p_calcMgr->connectSshAtStart();
 
   // Test hook, inert unless set: open the tree down to this URL, so tests
   // need no clicks at pixel positions.  The tree fills in lazily, so
@@ -419,6 +428,7 @@ bool CalcMgrApp::OnInit()
     });
   }
 
+  ecceSshTiming("organizer: start-up done, event loop next");
   return true;
 }
 
@@ -508,6 +518,10 @@ void CalcMgrApp::launchRequestMCB(JMSMessage& msg)
   target.queue = msg.getProperty("queue");
   target.wall = msg.getProperty("wall");
   target.procs = strtoul(msg.getProperty("procs").c_str(), 0, 10);
+  if (!msg.getProperty("gpus").empty()) {
+    target.gpus = strtol(msg.getProperty("gpus").c_str(), 0, 10);
+    target.gpuType = msg.getProperty("gputype");
+  }
   vector<EcceURL> urls;
   int n = msg.getIntProperty("n");
   for (int i = 0; i < n; i++)

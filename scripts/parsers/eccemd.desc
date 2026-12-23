@@ -1,0 +1,141 @@
+# Parse descriptor for the ecce-md output (eccemd.mdout).
+
+# One row of the dynamics table: step, time, temperature, potential, kinetic and
+# total energy, lj, coulomb, then pressure and what the ensemble adds.
+[TE][TEVEC][MDPEVEC][MDKEVEC][TEMPVEC][PRESSURE][PRESSVEC][MDVOLVEC][MDDENSVEC][TIMEVEC]
+Script=eccemd.thermo
+Begin=^\s*\d+\s+-?\d+\.\d{4}\s+-?\d+\.\d{4}(?:\s+-?\d+\.\d{6}){5}(?:\s+-?\d+\.\d+)*\s*$
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+# One row of a minimisation: step, potential energy, largest force.
+[TE][TEVEC][MDPEVEC]
+Script=eccemd.thermo
+Begin=^\s*\d+\s+-?\d+\.\d{6}\s+\d+\.\d{6}\s*$
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
+# "averages from step 10000, 20.000000 ps", in the header of a run with an
+# equilibration, so that one stopped during it is not averaged either.
+[MDPRODSTART]
+Script=eccemd.prodstart
+Begin=^averages from step \d+, \S+ ps
+Frequency=first
+Skip=0
+Lines=1
+[END]
+
+# "minimisation converged after 260 steps, largest force 9.1 kJ/mol/nm"
+[FMAX]
+Script=eccemd.end
+Begin=^minimisation (?:NOT )?converged after
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+[ETIME]
+Script=eccemd.end
+Begin=^wall time\s
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
+# The input and at most 101 frames of eccemd.gro (eccemd_job.py).
+[GEOMTRACE][LATTICEVEC][FRAMETIME]
+Script=eccemd.geomtrace
+File=ecce-parse-traj.txt
+Begin=ecce-parse-traj.txt
+[END]
+
+# Speeds and mean square displacements, by mdanalysis in the job script.
+[MDSPEED][MDMSD]
+Script=gromacs.md
+File=ecce-parse-md.txt
+Begin=ecce-parse-md.txt
+[END]
+
+# The Progress box; "cg" is titled Minimisation. A run counts to its last step,
+# which is more than its number of steps when it continues another.
+[PROGRESS]
+Begin=^first step \d+, last step (\d+)
+Remember=laststep
+[END]
+
+[PROGRESS]
+Begin=^production starts at step (\d+)
+Remember=average_from
+[END]
+
+[PROGRESS]
+Begin=^minimiser .* below (\S+) kJ/mol/nm
+Remember=tolerance
+[END]
+
+[PROGRESS]
+Begin=^minimiser .* at most (\d+) steps
+Remember=laststep
+[END]
+
+[PROGRESS]
+Begin=^\s*(\d+)\s+-?\d+\.\d{4}\s+-?\d+\.\d{4}(?:\s+-?\d+\.\d{6}){5}
+Progress=md point=$1/{laststep}
+[END]
+
+[PROGRESS]
+Begin=^\s*(\d+)\s+(-?\d+\.\d{4})\s+-?\d+\.\d{4}\s+(-?\d+\.\d{6})(?:\s+-?\d+\.\d{6}){4}
+Progress=gmx-epot step=$1 time=$2 epot=$3
+History=epot
+Average=epot
+[END]
+
+[PROGRESS]
+Begin=^\s*(\d+)\s+(-?\d+\.\d{4})\s+(-?\d+\.\d{4})(?:\s+-?\d+\.\d{6}){5}
+Progress=gmx-temp step=$1 time=$2 temp=$3
+History=temp
+Average=temp
+[END]
+
+[PROGRESS]
+Begin=^\s*(\d+)\s+(-?\d+\.\d{4})\s+-?\d+\.\d{4}(?:\s+-?\d+\.\d{6}){5}\s+(-?\d+\.\d{4})(?:\s|$)
+Progress=gmx-pres step=$1 time=$2 pres=$3
+History=pres
+Average=pres
+[END]
+
+[PROGRESS]
+Begin=^\s*(\d+)\s+-?\d+\.\d{6}\s+\d+\.\d{6}\s*$
+Progress=cg point=$1/{laststep}
+[END]
+
+[PROGRESS]
+Begin=^\s*(\d+)\s+(-?\d+\.\d{6})\s+\d+\.\d{6}\s*$
+Progress=gmx-epot step=$1 epot=$2
+History=epot
+[END]
+
+[PROGRESS]
+Begin=^\s*(\d+)\s+-?\d+\.\d{6}\s+(\d+\.\d{6})\s*$
+Progress=gmx-fmax step=$1 maxgrad=$2/{tolerance}
+History=maxgrad
+[END]
+
+[PROGRESS]
+Begin=^minimisation converged after
+Progress=cg converged=yes done=yes
+[END]
+
+[PROGRESS]
+Begin=^minimisation NOT converged after
+Progress=cg converged=no done=yes
+[END]
+
+[PROGRESS]
+Begin=^Averages over \d+ steps
+Progress=md done=yes
+[END]

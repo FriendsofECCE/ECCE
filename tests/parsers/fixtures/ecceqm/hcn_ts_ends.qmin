@@ -1,0 +1,18 @@
+title HCN to HNC from both ends
+runtype ts
+charge 0
+multiplicity 1
+method hf
+spherical true
+write_orbitals ecceqm.qmorb
+basis STO-3G
+reactant
+ C     0.0     0.0     0.0
+ N     1.15     0.0     0.0
+ H     -1.07     0.0     0.0
+end
+product
+ C     0.0     0.0     0.0
+ N     1.17     0.0     0.0
+ H     2.17     0.0     0.0
+end

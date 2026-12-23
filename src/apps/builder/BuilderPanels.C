@@ -1367,14 +1367,9 @@ void Builder::setPanelMode(PanelMode mode, bool reset)
   p_panelMode = PANELS_CLASSIC;
   syncColumn(false);
   p_columnHidden = wasCollapsed;
-  for (map<wxWindow*, FoldState>::iterator it = p_folded.begin();
-       it != p_folded.end(); ++it) {
-    wxAuiPaneInfo &pane = p_mgr.GetPane(it->first);
-    if (pane.IsOk()) {
-      pane.BestSize(it->second.best).MinSize(it->second.min)
-          .Resizable(it->second.resizable);
-      pane.dock_proportion = it->second.proportion;
-    }
+  //  unfoldPane() also gives the window its own minimum back.
+  for (size_t i = 0; i < panes.GetCount(); ++i) {
+    unfoldPane(panes.Item(i));
   }
   p_folded.clear();
   p_tabHidden.clear();

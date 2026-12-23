@@ -1893,6 +1893,23 @@ CASES = [
         },
     ),
     dict(
+        # SCF and bands run of silicon in one output, as the job script
+        # joins them (#153); values are checked in qe_bands_test.py.
+        name='qe-si-bands',
+        desc='qe.desc',
+        fixture='qe/si_bands.pwout',
+        parse_args=('.', 'Energy', 'PW', 'PW', '0'),
+        expect={
+            'BANDPATH][BANDS][BANDFILL][BANDGAP': dict(blocks=1, keys={
+                'BANDS': {'size': '51 8', 'units': 'eV'},
+                'BANDPATH': {'size': '51 4', 'units': 'NA'},
+                'BANDFILL': {'values': '4'},
+                'BANDGAP': {'units': 'eV'}}),
+            'KPOINTS': dict(blocks=1, keys={'KPOINTS': {'size': '8 4'}}),
+            'KEIGEN][EFERMI': dict(blocks=1, keys={'KEIGEN': {'size': '8 4', 'units': 'eV'}}),
+        },
+    ),
+    dict(
         # fcc ALUMINIUM -- a METAL, with occupations='smearing' and
         # Marzari-Vanderbilt smearing.  docs/QE_ROADMAP.md section 7
         # calls for this explicitly: QE's output differs between a metal
@@ -2956,8 +2973,6 @@ CASES = [
                 'units': 'Hartree/Bohr'}}),
             'MULLIKEN][SPINMOM': dict(blocks=1, keys={
                 'MULLIKEN': {'size': '2', 'units': 'e'}}),
-            'HIRSHFELD': dict(blocks=1, keys={
-                'HIRSHFELD': {'size': '2', 'units': 'e'}}),
             'ETIME': dict(blocks=1, keys={'ETIME': {}}),
         },
     ),
@@ -2995,7 +3010,6 @@ CASES = [
             'MULLIKEN][SPINMOM': dict(blocks=1, keys={
                 'MULLIKEN': {'size': '2', 'units': 'e'},
                 'SPINMOM': {'size': '2', 'units': 'e'}}),
-            'HIRSHFELD': dict(blocks=1, keys={'HIRSHFELD': {'size': '2'}}),
         },
     ),
     dict(
@@ -3187,6 +3201,25 @@ CASES = [
 # and silently drops -- reported live from a real NH3 optimisation import.
 # The fixture is that real fort.7, copied in verbatim.
 MOFILE_CASES = [
+    # CP2K Hirshfeld (#669): the table does not name its shape function, the
+    # echoed input does.  No echo (an older or imported run) means CP2K's
+    # default, GAUSSIAN, whose charges are kept under their own key.
+    dict(
+        name='cp2k-hirshfeld-density',
+        script='cp2k.hirshfeldfile',
+        fixture='cp2k/nacl_hirshfeld_density.cp2kout',
+        parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
+        expect={'HIRSHFELD': {'size': '8', 'units': 'e'}},
+        expect_no_keys={'HIRSHFELDGAUSS'},
+    ),
+    dict(
+        name='cp2k-hirshfeld-gaussian-default',
+        script='cp2k.hirshfeldfile',
+        fixture='cp2k/si_scf.cp2kout',
+        parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
+        expect={'HIRSHFELDGAUSS': {'size': '2', 'units': 'e'}},
+        expect_no_keys={'HIRSHFELD'},
+    ),
     # G16 relaxed scan structures (#410): the whole log, one frame per
     # "Optimization completed" (7 scan points).
     dict(
@@ -3567,9 +3600,9 @@ UNCOVERED = {
     ('gaussian-16.desc', 'EPM32][EPM3VEC'): "Needs a UHF PM3 job.",
     # The counterpoise block is written by the job script after the fragment
     # runs; tests/launch/counterpoise*_test.py run such jobs end to end.
-    ('ecceqm.desc', 'EINTCP][EINTRAW][EBSSE][CPTABLE][SCANCP][SCANRAW][SCANBSSE'):
+    ('ecceqm.desc', 'EINTCP][EINTRAW][EBSSE][CPTABLE][SCANCP][SCANRAW][SCANBSSE][SCANCPTOTAL'):
         "Needs a counterpoise job (dimer + ghost fragments).",
-    ('orca.desc', 'EINTCP][EINTRAW][EBSSE][CPTABLE][SCANCP][SCANRAW][SCANBSSE'):
+    ('orca.desc', 'EINTCP][EINTRAW][EBSSE][CPTABLE][SCANCP][SCANRAW][SCANBSSE][SCANCPTOTAL'):
         "Needs a counterpoise job (dimer + ghost fragments).",
     ('gaussian-16.desc', 'EINTCP][EINTRAW][EBSSE][CPTABLE'):
         "Needs a Gaussian Counterpoise= job.",

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Byte records anchored to the original NWChem part A Perl parsers."""
+import os
 import json
 import subprocess
 import sys
@@ -10,7 +11,7 @@ from eccejobmonitor_sim import read_desc, replay
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / 'scripts/parsers'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 NAMES = 'activeelectrons cp dipole edens efg efield egradvec emp2 esp ezeropt fermi geomtrace latvec mlknshell mulliken null quadpole'.split()
 ARGS = ['.', 'Energy', 'SCF', 'RHF', '0']
 GOLDEN = HERE / 'expected/nwchem-a-bytes.json'

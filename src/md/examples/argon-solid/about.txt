@@ -1,0 +1,36 @@
+Argon as a solid
+
+ECCE-MD, Lennard-Jones argon, 256 atoms, 40 K, 1.75 g/cm3, 160 ps after 40 ps of
+equilibration.
+This calculation shows a solid: every atom shakes about its own place in the crystal and
+never leaves it. The start is the crystal of argon, cubic close packing (face-centred
+cubic, edge 5.33 Angstrom), 4 x 4 x 4 unit cells.
+The run takes about 10 seconds on a computer with 4 cores, using 2 of them. Numbers with
+"mean of 8 runs" come from eight runs that differ only in the random start; the number
+after +- says how far one such run typically lies from the mean.
+
+What to look at.
+- The trajectory: the rows of atoms stay. They shake, but do not change places.
+- Radial distribution, Ar to Ar: separate peaks that go on to the edge of the box, at
+  0.38, 0.53, 0.65 nm and so on: the fixed distances of the crystal. The first peak
+  holds exactly 12 neighbours, and between it and the second there are none. Compare
+  with the liquid: nearly the same first peak, but no order farther out.
+- Displacement (MSD): flat. The atoms move 0.036 nm (mean of 8 runs), a tenth of the
+  distance to a neighbour, however long one waits. ECCE says that this is not a
+  diffusion coefficient, and it is right.
+- Speed Distribution: mean speed 145 m/s (mean of 8 runs); Maxwell-Boltzmann gives 146.
+  The atoms of a solid are not at rest.
+- Density: 1.75 g/cm3, against 1.38 for the liquid. A solid is not much denser than its
+  liquid; the great difference is between the two and the gas.
+
+Is it equilibrated? In MD Analysis, choose Energy terms and plot Potential against time.
+At the start every atom sits exactly on its place in the crystal, and the energy is at
+its lowest, -2118 kJ/mol. Within the first 2 ps the atoms begin to shake, and it rises
+to about -2000 kJ/mol and stays there. The first 40 ps are the equilibration. They are
+in this plot, but not in the averages in MD Summary, because at the very start the atoms
+do not shake yet. The numbers under the plot in Energy terms start there too: the field From shows the start. A From of 0 takes in the whole run.
+
+What it does not show. No melting: a small perfect crystal without a surface stays solid
+well above the melting point. Real crystals have gaps, through which atoms do move, very
+slowly. At 40 K the real atoms also have some quantum mechanical motion, which this
+method leaves out.

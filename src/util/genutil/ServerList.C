@@ -24,12 +24,108 @@ bool blank(const string& s)
   return s.find_first_not_of(" ") == string::npos;
 }
 
+// Plain http stays on this computer, so it may be used for a server here:
+// that is how the per-user data server is added as a tree to copy its
+// projects out of (#1455).  IPv4 loopback only: EcceURL and the socket
+// layer cannot reach a bracketed IPv6 address.
+bool loopbackHttp(const string& address)
+{
+  if (address.compare(0, 7, "http://") != 0) return false;
+  const string rest = address.substr(7);
+  const string authority = rest.substr(0, rest.find_first_of("/?#"));
+  if (authority.find_first_of("@[] \t") != string::npos) return false;
+  const size_t colon = authority.find(':');
+  const string host = authority.substr(0, colon);
+  if (colon != string::npos) {
+    const string port = authority.substr(colon + 1);
+    if (port.empty() || port.size() > 5 ||
+        port.find_first_not_of("0123456789") != string::npos) return false;
+    const int p = atoi(port.c_str());
+    if (p < 1 || p > 65535) return false;
+  }
+  return host == "localhost" || host == "127.0.0.1";
+}
+
 }
 
 
 string ServerList::file()
 {
   return string(Ecce::realUserPrefPath()) + "AddedServers";
+}
+
+
+static string remoteSubmitFile()
+{
+  return string(Ecce::realUserPrefPath()) + "RemoteSubmit";
+}
+
+
+static string normalizedServerUrl(string url)
+{
+  while (url.size() > 1 && url[url.size() - 1] == '/')
+    url.erase(url.size() - 1);
+  return url;
+}
+
+
+bool ServerList::remoteSubmitSelected(const string& calculationUrl)
+{
+  const string target = calculationUrl;
+  std::ifstream in(remoteSubmitFile().c_str());
+  string line;
+  size_t best = 0;
+  bool selected = false;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line[line.size() - 1] == '\r')
+      line.erase(line.size() - 1);
+    const size_t tab = line.rfind('\t');
+    if (tab == string::npos ||
+        (line.substr(tab + 1) != "0" && line.substr(tab + 1) != "1"))
+      continue;
+    const string base = normalizedServerUrl(line.substr(0, tab));
+    if (base.empty() || target.compare(0, base.size(), base) != 0 ||
+        (target.size() > base.size() && target[base.size()] != '/'))
+      continue;
+    if (base.size() > best) {
+      best = base.size();
+      selected = line.substr(tab + 1) == "1";
+    }
+  }
+  return selected;
+}
+
+
+bool ServerList::setRemoteSubmitSelected(const string& serverUrl,
+                                         bool selected)
+{
+  string base = normalizedServerUrl(serverUrl);
+  if (base.empty() || !clean(base)) return false;
+
+  vector<string> entries;
+  std::ifstream in(remoteSubmitFile().c_str());
+  string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line[line.size() - 1] == '\r')
+      line.erase(line.size() - 1);
+    const size_t tab = line.rfind('\t');
+    if (tab == string::npos) continue;
+    if (normalizedServerUrl(line.substr(0, tab)) == base) continue;
+    if (line.substr(tab + 1) == "0" || line.substr(tab + 1) == "1")
+      entries.push_back(line);
+  }
+  entries.push_back(base + string(selected ? "\t1" : "\t0"));
+
+  const string path = remoteSubmitFile();
+  const string tmp = path + ".tmp";
+  {
+    std::ofstream out(tmp.c_str(), std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    for (size_t i = 0; i < entries.size(); ++i) out << entries[i] << '\n';
+    if (!out) return false;
+  }
+  remove(path.c_str());
+  return rename(tmp.c_str(), path.c_str()) == 0;
 }
 
 
@@ -95,8 +191,9 @@ string ServerList::check(const ServerEntry& e)
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") != string::npos)
     return "A data server username may contain only letters and numbers.";
   if (e.type == "ecce" && e.address.compare(0, 8, "https://") != 0 &&
-      !getenv("ECCE_TEST_ALLOW_HTTP_SERVER"))
-    return "The address of an ECCE server starts with https://";
+      !loopbackHttp(e.address) && !getenv("ECCE_TEST_ALLOW_HTTP_SERVER"))
+    return "The address of an ECCE server starts with https:// "
+           "(http:// only for this computer, e.g. http://localhost:8096)";
   if (e.type == "ssh") {
     string u, h, f;
     if (!parseSsh(e.address, u, h, f))

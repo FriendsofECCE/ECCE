@@ -33,6 +33,7 @@
 #include "wxgui/ewxConfig.H"
 #include "DensityFragments.H"
 #include "DensityProfilePanel.H"
+#include "MoPanel.H"
 #include "viz/SGContainer.H"
 #include "viz/SGFragment.H"
 #include "viz/SGPlane.H"
@@ -48,7 +49,7 @@ namespace {
 
 const wxWindowID ID_SHOW = wxNewId(), ID_SPIN = wxNewId(), ID_MO = wxNewId(),
                  ID_PLANE = wxNewId(), ID_ATOM = wxNewId(),
-                 ID_PNG = wxNewId(), ID_CSV = wxNewId(), ID_FILL = wxNewId(),
+                 ID_PNG = wxNewId(), ID_CSV = wxNewId(), ID_FILL = wxNewId(), ID_DRAW3D = wxNewId(),
                  ID_OFFSET = wxNewId(), ID_VIEW = wxNewId(),
                  ID_FIELD = wxNewId(), ID_RESET = wxNewId(), ID_PLANETOGGLE = wxNewId(), ID_ZOOMRESET = wxNewId(), ID_DIFF = wxNewId();
 
@@ -228,7 +229,10 @@ bool DensityMapPanel::Show(bool show)
     //  Atoms selected before the panel opened define the plane too.
     applySelection();
     drawPlaneInViewer();
+    //  Closed, or hidden for a moment by the layout, before it was refined.
+    if (p_haveMap && p_mapCoarse) p_zoomRest.StartOnce(ZOOM_REST_MS);
   } else {
+    p_zoomRest.Stop();
     removePlaneFromViewer();
   }
   return ret;
@@ -426,7 +430,18 @@ void DensityMapPanel::build()
     p_fillBox->SetValue(on);
     p_canvas->setFill(on);
   }
-  p_fillRow->Add(p_fillBox, 0, 0);
+  p_fillRow->Add(p_fillBox, 0, wxRIGHT, 12);
+  p_draw3D = new wxCheckBox(p_body, ID_DRAW3D, "Show each orbital in 3-D");
+  p_draw3D->SetToolTip("One orbital: draw the orbital of the map as a surface in the 3-D view "
+                       "too, with the MOs panel's colours, and select it in the MOs panel");
+  {
+    bool on = true;
+    ewxConfig *cfg = ewxConfig::getConfig("wxbuilder.ini");
+    if (cfg) cfg->Read("/DensityMap/Show3D", &on, true);
+    p_draw3D->SetValue(on);
+  }
+  p_fillRow->Add(p_draw3D, 0, 0);
+  Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { setDraw3D(p_draw3D->GetValue()); }, ID_DRAW3D);
   top->Add(p_fillRow, 0, wxLEFT | wxRIGHT | wxBOTTOM, 6);
   Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { setFill(p_fillBox->GetValue()); }, ID_FILL);
   top->Add(p_plane, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 6);
@@ -488,7 +503,7 @@ void DensityMapPanel::build()
     p_canvas->say(wxString::FromUTF8(p_eval->complaint.c_str()));
     for (wxWindow *w : std::initializer_list<wxWindow*>{ p_show, p_mo, p_spin,
          p_plane, p_principal, p_atomA, p_atomB, p_atomC, p_offset, p_offsetField,
-         p_zoomReset, p_useView })
+         p_draw3D, p_zoomReset, p_useView })
       w->Enable(false);
     p_principal->Hide();
     return;
@@ -732,7 +747,170 @@ void DensityMapPanel::onControl(wxCommandEvent& event)
     else fillAtomLists();
   }
   syncControls();
-  compute();
+  //  Stepping through a large molecule's orbitals: a coarse map at once, the
+  //  full one when the stepping rests, as for the mouse wheel.
+  const bool coarse = id == ID_MO && p_eval->symbols.size() > 20;
+  //  No dialog in the way of stepping.
+  compute(coarse, id == ID_MO || id == ID_SPIN);
+  if (coarse) p_zoomRest.StartOnce(ZOOM_REST_MS);
+  if (id == ID_SHOW || id == ID_MO || id == ID_SPIN) drawIn3D();
+}
+
+MoPanel *DensityMapPanel::moPanel() const
+{
+  if (!getCalculation()) return nullptr;
+  for (PropertyPanel *p : PropertyPanel::getPanels(getCalculation()->getURL().toString(), "", getOwner()))
+    if (MoPanel *mo = dynamic_cast<MoPanel*>(p)) return mo;
+  return nullptr;
+}
+
+void DensityMapPanel::drawIn3D(bool asked)
+{
+  if (!p_eval || !p_vizfw || !p_draw3D) return;
+  p_why3D.clear();
+  if (p_show->GetSelection() != 1) {
+    //  The density or a sum is not the orbital still drawn.
+    release3D();
+    giveBackViewer();
+    return;
+  }
+  if (!p_draw3D->GetValue()) return;
+  const int number = p_mo->GetValue();
+  const bool beta = p_spin->GetSelection() == 1;
+  MoPanel *mo = moPanel();
+  if (!mo) return;
+  VizPropertyPanel *holder = nullptr;
+  for (VizPropertyPanel *p : VizPropertyPanel::getPanels(
+           getCalculation()->getURL().toString(), "", getOwner())) {
+    if (p->isPlaying()) {
+      release3D();
+      not3D("the " + p->getName() + " panel is playing.");
+      return;
+    }
+    if (p != mo && p->hasFocus()) holder = p;
+  }
+  if (number > p_eval->orbitals(beta)) {
+    release3D();
+    return;
+  }
+  //  Its table answers through followMo(), also with its first selection
+  //  when it is built here: this map is already right.
+  p_stepping = true;
+  const MoPanel::StepResult result = mo->stepTo(number, beta);
+  p_stepping = false;
+  if (result != MoPanel::STEPPED) {
+    release3D();
+    not3D(result == MoPanel::STEP_SURFACE
+              ? "the MOs panel is set to a surface. Open MOs in the "
+                "Properties list to go back to orbitals."
+          : result == MoPanel::STEP_LOCALISED
+              ? "the MOs panel lists localised orbitals. Choose the type MO "
+                "there to go back."
+              : "the MOs panel has no basis set or no coefficients for it.");
+    return;
+  }
+  if (holder || !p_drew3D || !mo->hasFocus()) p_before = holder;
+  p_drew3D = true;
+  if (!mo->staysHidden()) return;
+  if (asked) mo->setFocus(true);
+  else not3D("Show surface is unticked in the MOs panel.");
+}
+
+void DensityMapPanel::not3D(const string& why)
+{
+  p_why3D = why;
+  getFW().showMessage("The orbital is not shown in 3-D: " + why, false);
+}
+
+//  With the MOs panel closed nothing else could take the surface away; with
+//  it open the surface stays, unless another panel is waiting for the viewer.
+void DensityMapPanel::release3D()
+{
+  if (!p_drew3D) return;
+  p_drew3D = false;
+  MoPanel *mo = moPanel();
+  if (mo && mo->showsStepped() && (!mo->IsShownOnScreen() || canGiveBack()))
+    mo->hideStepped();
+}
+
+//  p_before may have been deleted since: only compared, until it is found.
+bool DensityMapPanel::canGiveBack() const
+{
+  if (!p_before || !getCalculation()) return false;
+  const std::set<VizPropertyPanel*> panels = VizPropertyPanel::getPanels(
+      getCalculation()->getURL().toString(), "", getOwner());
+  return panels.count(p_before) && p_before->IsShownOnScreen() &&
+         !p_before->hiddenByUser();
+}
+
+void DensityMapPanel::giveBackViewer()
+{
+  VizPropertyPanel *before = canGiveBack() ? p_before : nullptr;
+  p_before = nullptr;
+  if (!before) return;
+  for (VizPropertyPanel *p : VizPropertyPanel::getPanels(
+           getCalculation()->getURL().toString(), "", getOwner()))
+    if (p->hasFocus()) return;
+  before->setFocus(true);
+}
+
+//  Also when every panel is wound down (another calculation, Quit), so the
+//  viewer is given to nobody here; see closedByUser().
+void DensityMapPanel::closedWithoutFocus()
+{
+  p_zoomRest.Stop();
+  release3D();
+}
+
+void DensityMapPanel::openedByUser()
+{
+  if (!p_eval || !p_show || !p_show->IsEnabled()) return;
+  if (p_stale) compute();
+  if (p_show->GetSelection() == 1 && !p_drew3D) drawIn3D();
+}
+
+void DensityMapPanel::setDraw3D(bool on)
+{
+  if (!p_draw3D) return;
+  p_draw3D->SetValue(on);
+  ewxConfig *cfg = ewxConfig::getConfig("wxbuilder.ini");
+  if (cfg) {
+    cfg->Write("/DensityMap/Show3D", on);
+    cfg->Flush();
+  }
+  if (on) {
+    drawIn3D(true);
+  } else {
+    release3D();
+    giveBackViewer();
+  }
+}
+
+void DensityMapPanel::pickShow(int what)
+{
+  ensureInitialized();
+  p_show->SetSelection(what);
+  wxCommandEvent e(wxEVT_CHOICE, ID_SHOW);
+  e.SetEventObject(p_show);
+  onControl(e);
+}
+
+void DensityMapPanel::stepMo(int number)
+{
+  ensureInitialized();
+  p_mo->SetValue(number);
+  wxCommandEvent e(wxEVT_SPINCTRL, ID_MO);
+  e.SetEventObject(p_mo);
+  onControl(e);
+}
+
+void DensityMapPanel::pickSpin(bool beta)
+{
+  ensureInitialized();
+  p_spin->SetSelection(beta ? 1 : 0);
+  wxCommandEvent e(wxEVT_CHOICE, ID_SPIN);
+  e.SetEventObject(p_spin);
+  onControl(e);
 }
 
 void DensityMapPanel::updatePrincipalPlanes()
@@ -760,6 +938,7 @@ void DensityMapPanel::syncControls()
   const bool orbital = p_show->GetSelection() != 0;
   p_mo->Enable(orbital);
   p_diff->Enable(!orbital);
+  p_draw3D->Enable(p_show->GetSelection() == 1);
   p_spin->Enable(orbital && p_eval->unrestricted);
   const int plane = p_plane->GetSelection();
   const bool two = plane == 2, three = plane == 1;
@@ -867,6 +1046,10 @@ void DensityMapPanel::compute(bool coarse, bool progressInPanel)
   wxStopWatch clock;
   std::unique_ptr<wxProgressDialog> progress;
   int shownPercent = -1;
+  //  A long molecule's window is widened for the panel (#1433).
+  double wide[4];
+  const bool slim = !p_zoomed && mapWindow(plane, p_eval->coordsAng, MARGIN,
+                                           wide[0], wide[1], wide[2], wide[3]) > 0;
   p_busy = true;
   Map out;
   const bool done = p_eval->map(plane,
@@ -886,12 +1069,14 @@ void DensityMapPanel::compute(bool coarse, bool progressInPanel)
           progress.reset(new wxProgressDialog("Density map", "Evaluating...",
               100, this, wxPD_CAN_ABORT | wxPD_AUTO_HIDE | wxPD_APP_MODAL));
         return progress ? progress->Update((int)(100*fraction)) : true;
-      }, p_zoomed ? p_zoomWin : nullptr);
+      }, p_zoomed ? p_zoomWin : slim ? wide : nullptr);
   p_busy = false;
   if (!done) return;
   if (p_zoomed) out.levelTop = p_levelTop;
   p_map = out;
+  p_mapCount++;
   p_haveMap = true;
+  p_stale = false;
   p_mapCoarse = coarse;
   p_canvas->show(p_map);
   std::string lev;
@@ -920,7 +1105,7 @@ void DensityMapPanel::compute(bool coarse, bool progressInPanel)
     p_statusText = coarse ? "Coarse grid while dragging" : b;
   } else
   p_statusText = coarse ? (p_dragging ? "Coarse grid while dragging"
-                                       : "Coarse grid while zooming")
+                                       : "Coarse grid while zooming or stepping")
       : lev.empty() ? std::string("No contour level is reached in this plane")
       : "Contours at " + lev + " (each twice the previous)" +
         (p_map.quantity == ORBITAL ? "; dashed: negative" : "");
@@ -949,6 +1134,7 @@ bool DensityMapPanel::setView(int orbital, bool beta, int plane, int a, int b,
   fillAtomLists();
   syncControls();
   compute();
+  if (p_show->GetSelection() != 1) drawIn3D();   // takes the surface away
   return p_haveMap;
 }
 
@@ -1031,6 +1217,15 @@ void DensityMapPanel::followMo(int mo, bool beta)
       if (dp) dp->followMo(mo, beta);
     }
   }
+  if (p_stepping) return;
+  //  Nothing new, as when a scan point rebuilds the MOs table.
+  if (p_eval && p_show && p_haveMap && !p_stale && p_show->GetSelection() == 1 &&
+      p_mo->GetValue() == mo && (p_spin->GetSelection() == 1) == beta) {
+    ensurePlane();
+    return;
+  }
+  p_drew3D = false;   // the surface is now the other panel's choice
+  p_before = nullptr;
   if (!p_eval || !p_show || !p_show->IsEnabled() || mo < 1) return;
   if (mo > p_eval->orbitals(beta)) return;
   if (p_show->GetSelection() == 0) p_show->SetSelection(1);
@@ -1038,6 +1233,7 @@ void DensityMapPanel::followMo(int mo, bool beta)
   p_spin->SetSelection(beta ? 1 : 0);
   syncControls();
   if (IsShown()) compute();
+  else p_stale = true;
   ensurePlane();
 }
 
@@ -1064,7 +1260,8 @@ void DensityMapPanel::applySelection()
 
 void DensityMapPanel::drawPlaneInViewer()
 {
-  if (!p_vizfw || !p_haveMap || !p_eval) return;
+  //  A closed map can still be computed (a scan point, a timer).
+  if (!p_vizfw || !p_haveMap || !p_eval || !IsShown()) return;
   SGContainer& sg = getFW().getSceneGraph();
   double u0, u1, v0, v1;
   window(p_map.plane, p_eval->coordsAng, MARGIN, u0, u1, v0, v1);
@@ -1146,6 +1343,12 @@ string DensityMapPanel::state() const
   s += "shown " + string(IsShown() ? "1" : "0") + "\n";
   s += "fill " + string(p_canvas && p_canvas->fill() ? "1" : "0") + "\n";
   s += "resetbutton " + string(p_zoomReset && p_zoomReset->IsEnabled() ? "1" : "0") + "\n";
+  s += "draw3d " + string(p_draw3D && p_draw3D->GetValue() ? "1" : "0") + "\n";
+  if (p_mo && p_spin)
+    s += "mo " + std::to_string(p_mo->GetValue()) +
+         (p_spin->GetSelection() == 1 ? " beta\n" : " alpha\n");
+  s += "why3d " + p_why3D + "\n";
+  s += "maps " + std::to_string(p_mapCount) + "\n";
   s += "planeinviewer " + string(p_inViewer ? "1" : "0") + "\n";
   snprintf(buf, sizeof buf, "panel %d %d\ncanvas %d %d\n", GetSize().x, GetSize().y,
            p_canvas ? p_canvas->GetSize().x : 0, p_canvas ? p_canvas->GetSize().y : 0);
@@ -1239,6 +1442,7 @@ void DensityMapPanel::orbitalPointChanged()
     p_canvas->say(wxString::FromUTF8(p_eval->complaint.c_str()));
     p_haveMap = false;
     removePlaneFromViewer();
+    release3D();
     return;
   }
   string ignored;
@@ -1253,4 +1457,11 @@ void DensityMapPanel::orbitalPointChanged()
   compute();
   Layout();
   if (IsShown()) drawPlaneInViewer();
+  //  The surface is the old point's.  Later: the MOs panel may still have to
+  //  rebuild its table for this point.
+  if (p_drew3D)
+    CallAfter([this]() {
+      MoPanel *mo = moPanel();
+      if (p_drew3D && mo && mo->hasFocus()) drawIn3D();
+    });
 }

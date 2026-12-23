@@ -47,7 +47,7 @@ bool MetaEd::write_cs(const string& output_file)
   bool status = false;
 
   Fragment* frag = p_iCalc->fragment();
-  if (frag != (Fragment*)0) {
+  if (frag != (Fragment*)0 && frag->numBeads() == 0) {
     ofstream os(output_file.c_str());
     if (os) {
       status = frag->dumpMVM(os);
@@ -242,8 +242,7 @@ bool MetaEd::write_template(RCommand& localconn, const string& templateFile,
     bool status = false;
 
     if (!templateFile.empty()) {
-      string templatePathname(Ecce::ecceDataControllersPath());
-      templatePathname += "/" + templateFile;
+      string templatePathname(Ecce::codeFile(Ecce::CodeParsers, templateFile));
       if (localconn.exists(templatePathname)) {
         string command = "/bin/cp " + RCommand::quotePath(templatePathname) + " " + RCommand::quotePath(outputFile);
         status = localconn.exec(command);
@@ -344,8 +343,7 @@ bool MetaEd::input_controller(const bool& saveParamFlag,
         message = "Input files could not be generated"
                   "--input parser not found";
       else {
-        string parser_path(Ecce::ecceDataControllersPath());
-        parser_path += "/" + parser;
+        string parser_path(Ecce::codeFile(Ecce::CodeParsers, parser));
         if (!localconn.exists(parser_path))
           message = "Input files could not be generated--parser file " +
                     parser_path + " not found";

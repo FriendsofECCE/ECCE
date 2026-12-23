@@ -2,24 +2,26 @@
 .	http://www.emsl.pnl.gov/ecce:annotation		ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation, orbitals localised. This calculation shows propen-2-ol, the enol form of acetone (C=C 1.342 Å, C-O 1.362 Å, O-H 0.968 Å), at -192.882027 Eh, 61.7 kJ/mol above acetone.
 .	http://www.emsl.pnl.gov/ecce:application		ECCE-QM
 .	http://www.emsl.pnl.gov/ecce:basisSetDocument		BasisSet.ecce_basisset
-.	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 18 Nov 2026 08:50:52 GMT
+.	http://www.emsl.pnl.gov/ecce:completiondate		Tue, 22 Dec 2026 08:08:05 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
-.	http://www.emsl.pnl.gov/ecce:createdWith		9.5.3-dev
-.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 18 Nov 2026 08:50:50 GMT
-.	http://www.emsl.pnl.gov/ecce:currentVersion		9.5.3-dev
+.	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
+.	http://www.emsl.pnl.gov/ecce:creationdate		Tue, 22 Dec 2026 08:08:02 GMT
+.	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
 .	http://www.emsl.pnl.gov/ecce:hasProperties		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Props" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
 .	http://www.emsl.pnl.gov/ecce:inputCollection		Inputs
-.	http://www.emsl.pnl.gov/ecce:job_clienthost		niobium
+.	http://www.emsl.pnl.gov/ecce:job_clienthost		nerdegg
 .	http://www.emsl.pnl.gov/ecce:job_clientid		
 .	http://www.emsl.pnl.gov/ecce:job_jobid		
 .	http://www.emsl.pnl.gov/ecce:job_path		<rundir>
 .	http://www.emsl.pnl.gov/ecce:killreason		
 .	http://www.emsl.pnl.gov/ecce:killrequested		
 .	http://www.emsl.pnl.gov/ecce:launch_account		
-.	http://www.emsl.pnl.gov/ecce:launch_machine		niobium
+.	http://www.emsl.pnl.gov/ecce:launch_gpus		0
+.	http://www.emsl.pnl.gov/ecce:launch_gputype		
+.	http://www.emsl.pnl.gov/ecce:launch_machine		nerdegg
 .	http://www.emsl.pnl.gov/ecce:launch_maxmemory		0
 .	http://www.emsl.pnl.gov/ecce:launch_maxwall		
 .	http://www.emsl.pnl.gov/ecce:launch_minscratch		0
@@ -37,8 +39,8 @@
 .	http://www.emsl.pnl.gov/ecce:moleculeDocument		chemsys.mvm
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
-.	http://www.emsl.pnl.gov/ecce:owner		andy
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1794991852.180 idle=0 at=1794991852\nscf cycle=8 energy=-192.8820271759 dE=-7.39e-12/1e-10 grad=3.33e-08/1e-07 converged=yes\nscf~ dE=-5.31e-06,1.28e-07,-2.60e-07,-1.35e-08,-7.45e-10,-3.17e-11,-7.39e-12\nopt step=5 energy=-192.8820271759 maxgrad=1.39e-04/3e-04 rmsgrad=4.03e-05/1e-04 maxstep=9.64e-04/4e-03 rmsstep=4.43e-04/2e-03 dE=-4.77e-06/5e-06 converged=yes\nopt~ maxgrad=1.21e-02,4.07e-03,2.24e-03,1.20e-03,1.39e-04\nopt~ rmsgrad=5.23e-03,1.49e-03,5.27e-04,2.93e-04,4.03e-05\n
+.	http://www.emsl.pnl.gov/ecce:owner		ecce
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1797926884.184 idle=0 at=1797926884\nscf cycle=8 energy=-192.8820271759 dE=-7.39e-12/1e-10 grad=3.33e-08/1e-07 converged=yes\nscf~ dE=-5.31e-06,1.28e-07,-2.60e-07,-1.35e-08,-7.45e-10,-3.17e-11,-7.39e-12\nopt step=5 energy=-192.8820271759 maxgrad=1.39e-04/3e-04 rmsgrad=4.03e-05/1e-04 maxstep=9.64e-04/4e-03 rmsstep=4.43e-04/2e-03 dE=-4.77e-06/5e-06 converged=yes\nopt~ maxgrad=1.21e-02,4.07e-03,2.24e-03,1.20e-03,1.39e-04\nopt~ rmsgrad=5.23e-03,1.49e-03,5.27e-04,2.93e-04,4.03e-05\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -50,7 +52,7 @@
 .	http://www.emsl.pnl.gov/ecce:runtype		Geometry
 .	http://www.emsl.pnl.gov/ecce:setupParametersDocument		SetupParams
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
-.	http://www.emsl.pnl.gov/ecce:startdate		Wed, 18 Nov 2026 08:50:51 GMT
+.	http://www.emsl.pnl.gov/ecce:startdate		Tue, 22 Dec 2026 08:08:03 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1794991850
+.	http://www.emsl.pnl.gov/ecce:submitdate		1797926882
 .	http://www.emsl.pnl.gov/ecce:theory		DFT/DFT

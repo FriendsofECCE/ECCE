@@ -8,9 +8,11 @@
 #       Reads an ecce-qm output file and generates the ECCE .frag/.param/.gbs
 #       triple, so it can be imported as a completed calculation.  The output
 #       carries everything but the shells of the basis, so the basis is
-#       recorded by its library name (the "basis" line), and a run with a
-#       basis of its own ("custom") imports without one.  Format of the
-#       output: docs/qm/README.md.
+#       recorded by its library name (the "basis" line).  A run with a
+#       basis of its own ("custom") takes the shells from the input deck
+#       beside the output (<root>.qmin), if there is one, and so do the run
+#       details the output does not echo (IRC and TS search options, no
+#       localisation).  Format of the output: docs/qm/README.md.
 ###############################################################################
 import os
 import re
@@ -26,6 +28,73 @@ def usage():
     sys.exit(0)
 
 
+def readDeck(filename):
+    """The input deck: its keywords, and the shells of its basis_data block
+    as (element, letter, [(exponent, coefficient)])."""
+    keys, shells, block = {}, [], None
+    with open(filename, 'rb') as deck:
+        for line in deck:
+            f = line.split(b'#')[0].split()
+            if not f:
+                continue
+            word = f[0].lower()
+            if block is None:
+                if word in (b'geometry', b'basis_data', b'constraints', b'scan'):
+                    block = word
+                else:
+                    keys[word] = b' '.join(f[1:])
+            elif word == b'end':
+                block = None
+            elif block != b'basis_data':
+                continue
+            elif word == b'shell' and len(f) >= 3:
+                shells.append((f[1], f[2].upper(), []))
+            elif shells and len(f) >= 2:
+                shells[-1][2].append((f[0], f[1]))
+    return keys, shells
+
+
+# Checks and spells a deck value as the editor stores it; None leaves it out.
+def number(value):
+    return value if re.fullmatch(rb'\d+(\.\d*)?([eE][-+]?\d+)?|\.\d+', value) else None
+
+
+def count(value):
+    return value if re.fullmatch(rb'\d+', value) else None
+
+
+def direction(value):
+    value = value.capitalize()
+    return value if value in (b'Both', b'Forward', b'Backward') else None
+
+
+def follow(value):
+    value = value.lower().replace(b'dihedral', b'torsion')
+    return value if re.fullmatch(rb'bond \d+ \d+|angle \d+ \d+ \d+|torsion \d+ \d+ \d+ \d+', value) else None
+
+
+def switchedOff(value):
+    return None if value.lower() in (b'true', b'yes', b'on', b'1') else b'0'
+
+
+# Deck keywords the output does not echo -> editor setting.
+DECK = {b'maxiter': (b'ES.Theory.ECCEQM.MaxIterations', count),
+        b'maxsteps': (b'ES.Runtype.ECCEQM.MaxSteps', count),
+        b'irc_max_points': (b'ES.Runtype.IRC.MaximumStepsValue', count),
+        b'ts_images': (b'ES.Runtype.TS.Images', count),
+        b'irc_step': (b'ES.Runtype.IRC.StepSize', number),
+        b'irc_direction': (b'ES.Runtype.IRC.Direction', direction),
+        b'irc_hessian_every': (b'ES.Runtype.IRC.HessianEvery', count),
+        b'ts_mode': (b'ES.Runtype.TS.Mode', count),
+        b'ts_follow': (b'ES.Runtype.TS.Follow', follow),
+        b'ts_hessian_every': (b'ES.Runtype.TS.HessianEvery', count),
+        b'point_orbitals': (b'ES.Runtype.PointOrbitals', switchedOff),
+        b'localise': (b'ES.Theory.ECCEQM.Localise', switchedOff),
+        b'localize': (b'ES.Theory.ECCEQM.Localise', switchedOff)}
+SOLVENTS = {name.lower(): name for name in (
+    b'Water', b'Methanol', b'Ethanol', b'Acetonitrile', b'DMSO', b'Chloroform',
+    b'Toluene', b'Hexane')}
+
 configure_streams()
 opts, args = options(':hv', sys.argv[1:])
 if 'h' in opts:
@@ -40,7 +109,7 @@ try:
 except OSError as error:
     sys.stderr.buffer.write(b"Can't locate output file " + os.fsencode(path) + b' at ' + os.fsencode(sys.argv[0]) + b' line 24.\n')
     sys.exit(error.errno or 255)
-kv, atoms = {}, []
+kv, atoms, blocks = {}, [], set()
 in_atoms = False
 with source:
     for line in source:
@@ -58,7 +127,9 @@ with source:
                 atoms.append([f[1], f[3], f[4], f[5]])
             continue
         found = match(rb'^(\w+)\s+(.*?)\s*$', line)
-        if found:
+        if found and found[1] == b'begin':
+            blocks.add(b' '.join(found[2].split(b'#')[0].split()))
+        elif found:
             kv[found[1]] = found[2]
 if not atoms:
     sys.stdout.buffer.write(b'No molecular geometry found in ' + os.fsencode(path) + b'\n')
@@ -69,7 +140,38 @@ functional = {b'svwn': b'SVWN', b'pbe': b'PBE', b'b3lyp': b'B3LYP', b'pbe0': b'P
 root = re.sub(r'\.[^.]*$', '', path, flags=re.ASCII)
 title = os.fsencode(root)
 charge = kv.get(b'charge', b'0')
-runtype = {b'gradient': b'Gradient', b'optimize': b'Geometry', b'frequency': b'Vibration', b'optfreq': b'GeoVib'}
+runtype = {b'gradient': b'Gradient', b'optimize': b'Geometry', b'frequency': b'Vibration', b'optfreq': b'GeoVib',
+           b'ts': b'Transition State (Opt-TS)', b'irc': b'IRC'}
+# Only a search from a reactant and a product says how it started.
+if b'ts_start' in kv or b'ts_no_barrier' in kv:
+    runtype[b'ts'] = b'Transition State (Two Ends)'
+deck, shells = readDeck(root + '.qmin') if os.path.isfile(root + '.qmin') else ({}, [])
+# A deck of another run that happens to share the name says nothing about this one.
+ran = deck.get(b'runtype', b'energy').lower()
+ran = {b'opt': b'optimize', b'freq': b'frequency'}.get(ran, ran)
+if ran != kv.get(b'runtype', b'energy'):
+    deck = {}
+settings = []
+if kv.get(b'dispersion') == b'D3(BJ)':
+    settings.append((b'ES.Theory.ECCEQM.Dispersion', b'1'))
+if b'density_fitting' in kv:
+    settings.append((b'ES.Theory.ECCEQM.DensityFitting', b'1'))
+if b'solvent' in kv:
+    if kv[b'solvent'].lower() in SOLVENTS:
+        settings.append((b'ES.Theory.ECCEQM.Solvent', SOLVENTS[kv[b'solvent'].lower()]))
+    elif number(kv.get(b'solvent_epsilon', b'')):
+        settings.append((b'ES.Theory.ECCEQM.Solvent', b'Custom'))
+        settings.append((b'ES.Theory.ECCEQM.Epsilon', b'%.10g' % float(kv[b'solvent_epsilon'])))
+for block, key in ((b'charges loewdin', b'ES.Theory.ECCEQM.Loewdin'), (b'charges chelpg', b'ES.Theory.ECCEQM.CHELPG'),
+                   (b'charges mk', b'ES.Theory.ECCEQM.MK'), (b'raman', b'ES.Runtype.Vibration.UseRaman')):
+    if block in blocks:
+        settings.append((key, b'1'))
+if kv.get(b'virtual_orbitals') == b'ivo':
+    settings.append((b'ES.Theory.ECCEQM.Virtuals', b'Improved (IVO)'))
+for word, (key, spell) in DECK.items():
+    value = spell(deck[word]) if word in deck else None
+    if value is not None:
+        settings.append((key, value))
 with open(root + '.param', 'wb') as out:
     for key, value in ((b'title', title), (b'Category', category), (b'Theory', theory),
                        (b'RunType', runtype.get(kv.get(b'runtype'), b'Energy')), (b'Charge', charge)):
@@ -80,6 +182,8 @@ with open(root + '.param', 'wb') as out:
         out.write(b'ES.Theory.DFT.XCFunctionals:\t' + functional[method] + b'\n')
     if kv.get(b'reference', b'').startswith(b'u'):
         out.write(b'ES.Theory.ECCEQM.Unrestricted:\t1\n')
+    for key, value in settings:
+        out.write(key + b':\t' + value + b'\n')
     out.write(b'SphericalBasis:\tTRUE\n')
 with open(root + '.frag', 'wb') as out:
     out.write(b'title:\t' + title + b'\ntype:\tmolecule\ncharge:\t' + charge + b'\n')
@@ -93,3 +197,14 @@ if basis is not None and basis != b'custom':
         for sym in sorted(set(a[0] for a in atoms)):
             out.write(sym + b' library "' + basis + b'"\n')
         out.write(b'END\nEndNameBasis\n')
+elif basis == b'custom' and shells:
+    # The output does not echo inline shells; without them the orbitals
+    # have no basis to be matched against (#1311).
+    sphere = b'cartesian' if kv.get(b'spherical') == b'false' else b'spherical'
+    with open(root + '.gbs', 'wb') as out:
+        out.write(b'NumericalBasis\nbasis "ao basis" ' + sphere + b' print\n')
+        for el, letter, rows in shells:
+            out.write(el + b'    ' + letter + b'\n')
+            for exponent, coef in rows:
+                out.write(b'   ' + exponent + b'   ' + coef + b'\n')
+        out.write(b'END\nEndNumericalBasis\n')

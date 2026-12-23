@@ -18,6 +18,7 @@
   using std::vector;
 
 #include <map>
+#include <set>
   using std::map;
   using std::multimap;
 
@@ -780,6 +781,86 @@ vector<string> ResourceDescriptor::getMdUnits()
 }
 
 
+// Value of an attribute as a std::string ("" when absent).
+static string attributeOf(DOMElement* element, const char* name)
+{
+  XMLCh* key = XMLString::transcode(name);
+  char* value = XMLString::transcode(element->getAttribute(key));
+  string ret(value);
+  delete [] key;
+  XMLString::release(&value);
+  return ret;
+}
+
+// Adds the <ResourceType> blocks of installed code packs (#475) to the
+// descriptor, and lists each in the <Contains> of every resource its
+// <ContainedByResource> names, so a block alone is enough. A block whose
+// name is already there is ignored, and a fragment that cannot be parsed
+// is skipped: a bad pack must not stop ECCE from starting.
+static void mergeCodeFragments(DOMDocument* doc)
+{
+  DOMElement* root = doc->getDocumentElement();
+  for (const string& file : Ecce::codeFragments()) {
+    DOMDocument* fragment = 0;
+    try {
+      BasicDOMParser parser;
+      fragment = parser.parse(SFile(file));
+    } catch (...) {
+      cerr << "ResourceDescriptor: cannot read the pack fragment " << file << endl;
+      continue;
+    }
+    if (fragment == 0) continue;
+    XMLCh* typeTag = XMLString::transcode("ResourceType");
+    DOMNodeList* blocks = fragment->getElementsByTagName(typeTag);
+    for (XMLSize_t i = 0; i < blocks->getLength(); i++) {
+      DOMElement* block = (DOMElement*) blocks->item(i);
+      string name = attributeOf(block, "name");
+      DOMNodeList* have = doc->getElementsByTagName(typeTag);
+      bool known = false;
+      for (XMLSize_t k = 0; k < have->getLength() && !known; k++)
+        known = attributeOf((DOMElement*) have->item(k), "name") == name;
+      if (known) continue;
+      root->appendChild(doc->importNode(block, true));
+
+      XMLCh* byTag = XMLString::transcode("ContainedByResource");
+      DOMNodeList* parents = block->getElementsByTagName(byTag);
+      delete [] byTag;
+      for (XMLSize_t k = 0; k < parents->getLength(); k++) {
+        string parent = attributeOf((DOMElement*) parents->item(k), "name");
+        DOMNodeList* all = doc->getElementsByTagName(typeTag);
+        for (XMLSize_t m = 0; m < all->getLength(); m++) {
+          DOMElement* holder = (DOMElement*) all->item(m);
+          if (attributeOf(holder, "name") != parent) continue;
+          XMLCh* containsTag = XMLString::transcode("Contains");
+          DOMNodeList* lists = holder->getElementsByTagName(containsTag);
+          delete [] containsTag;
+          if (lists->getLength() == 0) break;
+          XMLCh* entryTag = XMLString::transcode("ContainsResource");
+          // A holder from the same fragment (GROMACS's study) lists it itself.
+          DOMNodeList* entries = ((DOMElement*) lists->item(0))->getElementsByTagName(entryTag);
+          bool listed = false;
+          for (XMLSize_t n = 0; n < entries->getLength() && !listed; n++)
+            listed = attributeOf((DOMElement*) entries->item(n), "name") == name;
+          if (listed) {
+            delete [] entryTag;
+            break;
+          }
+          XMLCh* nameKey = XMLString::transcode("name");
+          XMLCh* nameValue = XMLString::transcode(name.c_str());
+          DOMElement* entry = doc->createElement(entryTag);
+          entry->setAttribute(nameKey, nameValue);
+          lists->item(0)->appendChild(entry);
+          delete [] entryTag;
+          delete [] nameKey;
+          delete [] nameValue;
+          break;
+        }
+      }
+    }
+    delete [] typeTag;
+  }
+}
+
 /**
  * Parse resource descriptor file.
  * 
@@ -798,6 +879,7 @@ void ResourceDescriptor::parseResourceDescriptorFile()
 
   BasicDOMParser parser;
   p_doc = parser.parse(SFile(file));
+  mergeCodeFragments(p_doc);
 }
 
 
@@ -955,6 +1037,8 @@ void ResourceDescriptor::loadResourceType(ResourceType *resource)
     getResourceElement(resource->getName());
 
   resource->setSortPriority(getResourcePriority(resourceElement));
+  resource->setListPlaces(getResourceListPlaces(resourceElement));
+  resource->setCodeEntry(getResourceCodeEntry(resource, resourceElement));
   resource->setIcons(getResourceIcons(resourceElement));
   resource->setLabel(getResourceLabel(resourceElement));
   resource->setNameRule(getResourceNameRule(resourceElement));
@@ -1115,6 +1199,97 @@ int ResourceDescriptor::getResourcePriority(DOMElement *resourceElement)
     StringConverter::toInt(ret, retInt);
 
   return retInt;
+}
+
+
+/**
+ * Get the places of a resource in the lists of codes (ListPlace.H).
+ */
+vector<ListPlace> ResourceDescriptor::getResourceListPlaces(
+    DOMElement *resourceElement)
+{
+  vector<ListPlace> ret;
+  XMLCh *tag = XMLString::transcode("ListPlace");
+  DOMNodeList *nodes = resourceElement->getElementsByTagName(tag);
+  delete [] tag;
+  for (XMLSize_t i = 0; nodes != 0 && i < nodes->getLength(); i++) {
+    DOMElement *ele = (DOMElement*)nodes->item(i);
+    ListPlace p;
+    p.list = attributeOf(ele, "list");
+    p.group = attributeOf(ele, "group");
+    const string order = attributeOf(ele, "order");
+    int number;
+    if (StringConverter::toInt(order, number)) p.order = number;
+    ret.push_back(p);
+  }
+  return ret;
+}
+
+
+/**
+ * Get what the lists say about the code of a resource (CodeEntry.H).
+ */
+CodeEntry ResourceDescriptor::getResourceCodeEntry(const ResourceType *resource,
+                                                   DOMElement *resourceElement)
+{
+  XMLCh *tag = XMLString::transcode("CodeEntry");
+  DOMNodeList *nodes = resourceElement->getElementsByTagName(tag);
+  delete [] tag;
+  DOMElement *ele = nodes != 0 && nodes->getLength() > 0 ?
+                    (DOMElement*)nodes->item(0) : 0;
+  return CodeEntry::read(resource->getApplicationType(), resource->getName(),
+      ele != 0, [ele](const char *name) { return attributeOf(ele, name); });
+}
+
+
+/**
+ * The codes of a list, one entry each. A type that no container holds is
+ * left out: it is the stand-in of a pack that is not installed.
+ */
+vector<CodeEntry> ResourceDescriptor::getCodes(const string& list)
+{
+  const bool steps = list == "workflow";
+  std::set<string> offered;
+  for (size_t i = 0; i < p_resources.size(); i++) {
+    if (p_resources[i]->getName() != (steps ? "workflow" : "project")) continue;
+    vector<ResourceType*> in = p_resources[i]->getContains();
+    for (size_t k = 0; k < in.size(); k++) offered.insert(in[k]->getName());
+  }
+  vector<CodeEntry> ret;
+  std::set<string> seen;
+  for (size_t i = 0; i < p_resources.size(); i++) {
+    const CodeEntry& e = p_resources[i]->getCodeEntry();
+    const string content = p_resources[i]->getContentType();
+    if (e.code.empty() || !offered.count(e.typeName)) continue;
+    if (!(steps ? e.workflowStep(content) : e.preferencesRow(content))) continue;
+    if (seen.insert(e.code).second) ret.push_back(e);
+  }
+  ListPlace::sort(ret, [&](const CodeEntry& e) {
+    return getListPlace(e.code, list); });
+  return ret;
+}
+
+
+/**
+ * The place of a code in a list: that of the first of its types with an
+ * entry for this list, else of the first with an entry for every list (an
+ * MD code has several types).
+ */
+ListPlace ResourceDescriptor::getListPlace(const string& applicationType,
+                                           const string& list)
+{
+  ListPlace ret;
+  bool found = false;
+  for (size_t i = 0; i < p_resources.size(); i++) {
+    if (p_resources[i]->getApplicationType() != applicationType) continue;
+    const ListPlace p = p_resources[i]->getListPlace(list);
+    if (p.list == list) return p;
+    if (!found && (!p.group.empty() || p.order != INT_MAX)) {
+      ret = p;
+      found = true;
+    }
+  }
+  return ret;
 }
 
 

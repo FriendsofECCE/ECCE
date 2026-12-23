@@ -105,6 +105,9 @@ MINE = ("mine\tmine.example.org\tLinux\tx86_64\tZen4\t4:1\tssh\t:NWChem\t"
         "MN:RD:SD:UN:PW\n")
 
 
+PNGS = None
+
+
 class Env:
     """A private ECCE_HOME and home directory with the fixtures."""
 
@@ -135,7 +138,7 @@ class Env:
               "long|minProcessors: 1\nlong|maxProcessors: 256\n"
               "long|runLimit: 2880\nlong|memLimit: 512000\n")
         write(os.path.join(self.sc, "CONFIG.cluster"),
-              "# the site's cluster\nNWChem: /site/nwchem\nperlPath: /site/perl\n"
+              "# the site's cluster\nNWChem: /site/nwchem\npythonPath: /site/python\n"
               "shell: tcsh\nsourceFile: /site/modules.sh\n"
               "qmgrPath: /site/slurm/bin\nnoRemoteAccess: yes\n"
               "checkScratch: no\nfrontendBypass: .site.org\n", mode=0o644)
@@ -160,8 +163,28 @@ class Env:
         return e
 
 
+#  Codes that are offered only while their pack is installed (#475); a flag-ON
+#  build runs the tests with its packs in ECCE_PACK_DIRS.
+PACK_CODES = {"LAMMPS": "LAMMPS"}
+
+
+def withPackCodes(script):
+    """The expected code lists with the installed packs' codes in their
+    places: after the codes in use (marked *), by name."""
+    dirs = [d for d in os.environ.get("ECCE_PACK_DIRS", "").split(os.pathsep) if d]
+    extra = [code for pack, code in PACK_CODES.items()
+             if any(os.path.isdir(os.path.join(d, pack)) for d in dirs)]
+
+    def full(m):
+        codes = m.group(2).split(",")
+        used = [c for c in codes if c.endswith("*")]
+        rest = sorted([c for c in codes if c not in used] + extra, key=str.lower)
+        return m.group(1) + ",".join(used + rest) + "'"
+    return re.sub(r"(?m)^(expect field code:list ')([^']*)'", full, script) if extra else script
+
+
 def run(display, build, env, script, args=(), extra=None, timeout=240):
-    write(os.path.join(env.root, "script"), script)
+    write(os.path.join(env.root, "script"), withPackCodes(script))
     t0 = time.time()
     first = (script.strip().splitlines() or [""])[0]
     try:
@@ -207,13 +230,13 @@ expect dirty 0
 expect save-enabled 1
 expect title-star 0
 set code:orca /opt/orca
-set perlpath '/p+a&t=h%x y'
+set pythonpath '/p+a&t=h%x y'
 set vendor Acme
 save
 expect dirty 0
 expect save-enabled 0
 expect title-star 0
-expect field perlpath '/p+a&t=h%x y'
+expect field pythonpath '/p+a&t=h%x y'
 quit
 """)
     clean(p, "own machine: edit, revert, save")
@@ -221,7 +244,7 @@ quit
           "the hook reports the binary under test")
     cfg = keys(os.path.join(e.ue, "CONFIG.mine"))
     check(cfg.get("orca") == "/opt/orca" and cfg.get("nwchem") == "/opt/nwchem"
-          and cfg.get("perlpath") == "/p+a&t=h%x y" and cfg.get("foo") == "bar",
+          and cfg.get("pythonpath") == "/p+a&t=h%x y" and cfg.get("foo") == "bar",
           "CONFIG.mine has the new keys, the old ones and the hand-written one: %r"
           % cfg)
     check("# written by hand" in read(os.path.join(e.ue, "CONFIG.mine")),
@@ -338,6 +361,9 @@ set q-defwall 0.5
 set q-defmem 8
 set q-defscratch 2
 set q-request '#SBATCH --constraint=zen4, a|b'
+set q-maxgpus 4
+set q-gputypes 'v100, h100'
+set q-gpurequest '--gres=gpu:{type}:{n}'
 expect label queue-apply 'Update Queue'
 queue-apply
 set queue long
@@ -362,6 +388,11 @@ quit
           and "long|requestlines" not in qk,
           "per-queue request lines are stored in the .Q file, commas and bars intact: %r"
           % qk.get("short|requestlines"))
+    check(qk.get("short|maxgpus") == "4" and qk.get("short|gputypes") == "v100 h100"
+          and qk.get("short|gpurequest") == "--gres=gpu:{type}:{n}"
+          and "long|maxgpus" not in qk,
+          "per-queue GPUs (#526) are stored in the .Q file: %r"
+          % {k: qk.get(k) for k in ("short|maxgpus", "short|gputypes", "short|gpurequest")})
     check("long|defrun" not in qk and "long|defscratch" not in qk,
           "an unset default (0) writes no line")
     check(qk.get("short|runlimit") == "60" and qk.get("short|memlimit") == "128000",
@@ -452,6 +483,72 @@ quit
     check(qk.get("short|defmemory") == "500000" and qk.get("short|memlimit") == "0"
           and "short|defprocessors" not in qk,
           "saved: memory limit 0, default 500 GB, default processors none: %r" % qk)
+
+
+def excluded_nodes(tmp, display, build):
+    print("Excluded nodes (#1401)")
+    e = Env(tmp, "exclude")
+    row = ("%s\t%s.example.org\tLinux\tx86_64\tZen4\t4:1\tssh\t:NWChem\t"
+           "MN:RD:SD:UN:PW:Q:TL\n")
+    write(os.path.join(e.ue, "MyMachines"),
+          row % ("slu", "slu") + row % ("pbm", "pbm"))
+    write(os.path.join(e.ue, "Queues"),
+          "Queues: slu pbm\n\nslu|queueMgrName: Slurm\nslu|prefFile: slu.Q\n"
+          "pbm|queueMgrName: PBS\npbm|prefFile: pbm.Q\n")
+    for m in ("slu", "pbm"):
+        write(os.path.join(e.ue, "CONFIG." + m), "nwchem: /opt/nwchem\n")
+        write(os.path.join(e.ue, m + ".Q"),
+              "Queues: short\n\nshort|minProcessors: 1\n"
+              "short|maxProcessors: 64\nshort|runLimit: 60\n")
+    cfg = os.path.join(e.ue, "CONFIG.slu")
+    p = run(display, build, e, """
+select slu
+tab job
+expect enabled excludenodes 1
+expect field excludenodes ''
+expect contains excludenodes:note 'a range is cn[101-104]'
+set excludenodes 'cn1 --account=other'
+save
+expect message 'must be node names separated by commas'
+expect dirty 1
+set excludenodes 'cn[101-104],cn200'
+save
+expect dirty 0
+expect label tag:excludenodes 'your value'
+%s
+quit
+""" % ("shot %s/exclude-slurm.png" % PNGS if PNGS else ""))
+    clean(p, "Slurm: a bad list is refused at Save, a good one is saved")
+    check("excludeNodes: cn[101-104],cn200\n" in read(cfg) and
+          "--account" not in read(cfg), "CONFIG.slu has the list")
+    p = run(display, build, e, """
+select pbm
+tab job
+expect enabled excludenodes 0
+expect contains excludenodes:note 'Used with Slurm only: PBS has no request for it'
+%s
+select slu
+expect field excludenodes 'cn[101-104],cn200'
+tab queues
+set qmgr LSF
+tab job
+expect enabled excludenodes 0
+expect contains excludenodes:note 'LSF has no request'
+quit
+""" % ("shot %s/exclude-pbs.png" % PNGS if PNGS else ""))
+    clean(p, "greyed out with a note for another queue manager")
+
+    #  Registering the machine again keeps the list.
+    p = run(display, build, e, """
+select slu
+tab machine
+set procs 8
+save
+expect dirty 0
+quit
+""")
+    clean(p, "saved again with more processors")
+    check("excludeNodes: cn[101-104],cn200\n" in read(cfg), "the list is still there")
 
 
 def slurm_time_limit_warning(tmp, display, build):
@@ -565,7 +662,7 @@ expect banner 1
 expect delete-enabled 0
 expect list cluster %s
 expect field code:nwchem /site/nwchem
-expect field perlpath /site/perl
+expect field pythonpath /site/python
 expect field qmgr Slurm
 expect save-enabled 0
 set code:orca /user/orca
@@ -611,7 +708,7 @@ quit
 
 
 CPP_KEYS = ["shell", "sourcefile", "frontendmachine", "frontendbypass",
-            "perlpath", "qmgrpath", "libpath", "xappspath", "noremoteaccess",
+            "perlpath", "pythonpath", "qmgrpath", "libpath", "xappspath", "noremoteaccess",
             "usersubmit", "singleconnect", "checkscratch",
             "allocationcommand"]
 DEFAULTS = {"shell": "bash", "noremoteaccess": "false", "usersubmit": "false",
@@ -770,7 +867,7 @@ expect save-enabled %(pend)s
 set shell sh
 set sourcefile ''
 set frontendmachine login.example.org
-set perlpath /admin/perl
+set pythonpath /admin/python
 set qmgrpath /admin/slurm
 set libpath /admin/lib
 set jobs:none 0
@@ -787,11 +884,11 @@ set sourcefile ''
 expect label tag:sourcefile '%(Y)s'
 expect field sourcefile ''
 set frontendmachine login.example.org
-set perlpath /my/perl
-expect label tag:perlpath '%(Y)s'
-undo perlpath
-expect field perlpath /site/perl
-expect label tag:perlpath '%(site)s'
+set pythonpath /my/python
+expect label tag:pythonpath '%(Y)s'
+undo pythonpath
+expect field pythonpath /site/python
+expect label tag:pythonpath '%(site)s'
 set qmgrpath ''
 expect label tag:qmgrpath '%(Y)s'
 set libpath /my/lib
@@ -821,7 +918,7 @@ quit
         check(cfg.get("foo") == "bar", "the hand-written key is kept")
         check(cfg.get("shell") == "bash" and cfg.get("sourcefile") == "-" and
               cfg.get("qmgrpath") == "-" and cfg.get("noremoteaccess") == "false"
-              and cfg.get("perlpath") is None and
+              and cfg.get("pythonpath") is None and
               cfg.get("libpath") == "/my/lib" and
               cfg.get("frontendmachine") == "login.example.org" and
               cfg.get("usersubmit") == "true" and
@@ -901,7 +998,7 @@ select cluster
 tab connection
 wait 800
 shot %(o)s/connection-site.png
-set perlpath /my/perl
+set pythonpath /my/python
 wait 500
 shot %(o)s/connection-yours.png
 set jobs:none 0
@@ -1239,7 +1336,7 @@ quit
 """ % {"o": out, "hdr": esc("#SBATCH --qos=normal\n" + hdr)})
     clean(p, "job script PNGs")
     write(os.path.join(e.ue, "CONFIG.cluster"),
-          "# my settings\nperlPath: /my/perl\nsetup {\n  module load mine\n"
+          "# my settings\npythonPath: /my/python\nsetup {\n  module load mine\n"
           "  setenv A 1\n}\nbogus: 1\n")
     p = run(display, build, e, """
 select cluster
@@ -1922,17 +2019,17 @@ expect size-kept 1
 click advanced:toggle
 expect advanced 0
 expect size-kept 1
-expect shown undo:perlpath 0
-set perlpath /saved
-expect shown undo:perlpath 1
+expect shown undo:pythonpath 0
+set pythonpath /saved
+expect shown undo:pythonpath 1
 save
-expect shown undo:perlpath 0
-set perlpath /changed
-expect shown undo:perlpath 1
-undo perlpath
-expect field perlpath /saved
+expect shown undo:pythonpath 0
+set pythonpath /changed
+expect shown undo:pythonpath 1
+undo pythonpath
+expect field pythonpath /saved
 expect dirty 0
-expect shown undo:perlpath 0
+expect shown undo:pythonpath 0
 set jobs:user 1
 save
 set jobs:user 0
@@ -1959,7 +2056,7 @@ quit
     clean(p, "undo restores the saved value on a machine of your own; Advanced "
           "keeps the frame size; the words link needs no queue manager")
     cfg = keys(os.path.join(e.ue, "CONFIG.mine"))
-    check(cfg.get("perlpath") == "/saved", "the saved value is in the file")
+    check(cfg.get("pythonpath") == "/saved", "the saved value is in the file")
 
 
 def help_button(tmp, display, build, pngs=None):
@@ -2077,14 +2174,14 @@ expect list cluster site
 expect list mine <absent>
 expect delete-enabled 1
 set code:orca /admin/orca
-set perlpath /admin/perl
+set pythonpath /admin/python
 save
 expect dirty 0
 close
 """, args=["-admin"])
     clean(p, "admin: edit a site machine, close without a quit prompt", False)
     cfg = keys(site_cfg)
-    check(cfg.get("orca") == "/admin/orca" and cfg.get("perlpath") == "/admin/perl"
+    check(cfg.get("orca") == "/admin/orca" and cfg.get("pythonpath") == "/admin/python"
           and cfg.get("nwchem") == "/site/nwchem" and cfg.get("shell") == "tcsh",
           "siteconfig/CONFIG.cluster was updated: %r" % cfg)
     check("# the site's cluster" in read(site_cfg), "its comment is kept")
@@ -2849,7 +2946,10 @@ def main():
     ap.add_argument("--queues-pngs")
     ap.add_argument("--tools-pngs")
     ap.add_argument("--only", help="run just this scenario function")
+    ap.add_argument("--exclude-pngs", help="folder for excluded_nodes' pictures")
     a = ap.parse_args()
+    global PNGS
+    PNGS = a.exclude_pngs and os.path.abspath(a.exclude_pngs)
     build = os.path.abspath(a.build)
     if not os.access(os.path.join(build, "machregister"), os.X_OK):
         print("SKIP  no machregister in " + build)
@@ -2898,6 +2998,7 @@ def main():
             help_button(tmp, disp, build)
             queue_defaults(tmp, disp, build)
             slurm_time_limit_warning(tmp, disp, build)
+            excluded_nodes(tmp, disp, build)
             submit_site_comment()
             admin_mode(tmp, disp, build)
             remote_admin(tmp, disp, build)

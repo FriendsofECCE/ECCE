@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlsplit, urlunsplit
@@ -17,6 +16,7 @@ from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Checkbox, DataTable, Footer, Header, Input, Label, Select, Static, TextArea
 
 from . import app as backend
+from .codes import available_codes as _available_codes
 from .profiles import ProfileError, empty_profile, load_profile, normalize_profile, save_profile
 from .store import Store, StoreError
 
@@ -63,29 +63,6 @@ def _server_url_with_port(url: str, port_text: str) -> str:
         hostname = f"[{hostname}]"
     netloc = (userinfo + separator if separator else "") + f"{hostname}:{port}"
     return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
-
-
-def _available_codes(ecce_home: Path) -> list[str]:
-    """Read selectable job codes from the installed ECCE capability files."""
-    cap_dir = ecce_home / "data" / "client" / "cap"
-    result = []
-    if not cap_dir.is_dir():
-        return result
-    for path in sorted(cap_dir.glob("*.edml"), key=lambda item: item.stem.casefold()):
-        try:
-            root = ET.parse(path).getroot()
-        except (ET.ParseError, OSError):
-            continue
-        elements = {element.tag.rsplit("}", 1)[-1].casefold(): element
-                    for element in root.iter()}
-        if "template" not in elements or not (
-            "inputgenerator" in elements or "taskinputgenerator" in elements
-        ):
-            continue
-        name = path.stem
-        if name != "ECCE-QM":
-            result.append(name)
-    return result
 
 
 class EntryDialog(ModalScreen[Optional[dict[str, str]]]):

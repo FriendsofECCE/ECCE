@@ -9,6 +9,9 @@
 #include <iomanip>
 #include <map>
 #include <ostream>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 namespace qm {
 
@@ -82,17 +85,38 @@ void write_scan_table(std::ostream& os, const std::vector<ScanPointOut>& pts, bo
   os.flush();
 }
 
-void write_scan_geometry(std::ostream& os, int point, double value, const Molecule& mol) {
+// begin NAME has been written with the block's comment.
+static void write_block_geometry(std::ostream& os, const char* name, const Molecule& mol) {
   char b[160];
-  std::snprintf(b, sizeof b, "begin scan_geometry  # point %d value %.6f; index symbol x y z (angstrom)\n", point, value);
-  os << b;
   for (size_t a = 0; a < mol.atoms.size(); ++a) {
     std::snprintf(b, sizeof b, "%zu %s %.10f %.10f %.10f\n", a + 1, element_symbol(mol.atoms[a].Z),
                   mol.atoms[a].x[0] * kBohrToAngstrom, mol.atoms[a].x[1] * kBohrToAngstrom, mol.atoms[a].x[2] * kBohrToAngstrom);
     os << b;
   }
-  os << "end scan_geometry\n";
+  os << "end " << name << "\n";
   os.flush();
+}
+
+void write_scan_geometry(std::ostream& os, int point, double value, const Molecule& mol) {
+  char b[160];
+  std::snprintf(b, sizeof b, "begin scan_geometry  # point %d value %.6f; index symbol x y z (angstrom)\n", point, value);
+  os << b;
+  write_block_geometry(os, "scan_geometry", mol);
+}
+
+void write_ts_path(std::ostream& os, const std::vector<Molecule>& images, const std::vector<double>& s,
+                   const std::vector<double>& energy) {
+  char b[160];
+  os << "begin ts_path  # point s(bohr) energy(hartree) relative(kcal/mol); from reactant to product\n";
+  for (size_t i = 0; i < energy.size(); ++i) {
+    std::snprintf(b, sizeof b, "%zu %.6f %.12f %.3f\n", i + 1, s[i], energy[i], (energy[i] - energy[0]) * 627.509474);
+    os << b;
+  }
+  os << "end ts_path\n";
+  for (size_t i = 0; i < images.size(); ++i) {
+    os << "begin ts_path_geometry  # point " << i + 1 << "; index symbol x y z (angstrom)\n";
+    write_block_geometry(os, "ts_path_geometry", images[i]);
+  }
 }
 
 void write_irc_table(std::ostream& os, const std::vector<IrcPoint>& path) {
@@ -197,6 +221,11 @@ void write_progress_irc(std::ostream& os, int point, int points) {
   os.flush();
 }
 
+void write_progress_path(std::ostream& os, int point, int points) {
+  os << "progress path point=" << point << "/" << points << "\n";
+  os.flush();
+}
+
 void write_progress_scan(std::ostream& os, int point, int points) {
   os << "progress scan point=" << point << "/" << points << "\n";
   os.flush();
@@ -212,6 +241,14 @@ static std::string sci(double v, int digits = 2) {
 static std::string fix(double v) {
   char b[32];
   std::snprintf(b, sizeof b, "%.10f", v);
+  return b;
+}
+
+std::string second_start_note(const ScfResult& r) {
+  char b[200];
+  if (r.lower_by > 0)
+    std::snprintf(b, sizeof b, "gap %.3f Eh; a solution %.6f Eh (%.1f kJ/mol) lower was found and kept", r.first_gap, r.lower_by, r.lower_by * 2625.4996);
+  else std::snprintf(b, sizeof b, "gap %.3f Eh; no lower solution found", r.first_gap);
   return b;
 }
 
@@ -352,6 +389,17 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   os << "method " << in.scf.method << "\n";
   os << "reference " << ref_name(r.reference, dft) << "\n";
   os << "basis " << in.basis << "\n";
+  if (!r.fitting_set.empty())  // Coulomb and exact exchange (RI-JK); energy_total is the fitted one
+    os << "density_fitting " << r.fitting_set << "  # " << r.fitting_functions << " functions\n";
+  // Another SCF solution within reach: exact exchange widens the gap, so the
+  // limit grows with it (H2 at 2.5 A: 0.14 with Hartree-Fock, 0.09 with B3LYP;
+  // ordinary molecules are above 0.4 and 0.17).
+  if (!r.fitting_set.empty() && r.reference != Reference::RestrictedOpen) {
+    const double gap = r.frontier_gap;
+    if (gap < small_gap_limit(in.scf.method))
+      os << "density_fitting_note small gap between occupied and empty orbitals (" << std::setprecision(3) << gap << std::setprecision(12)
+         << " Eh): another SCF solution is possible; the same run without density fitting would check it\n";
+  }
   os << "spherical " << (b.spherical() ? "true" : "false") << "\n";
   if (dft) os << "grid " << in.scf.grid_radial << " " << in.scf.grid_angular << "\n";
   os << "charge " << mol.charge << "\n";
@@ -360,6 +408,11 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   os << "nalpha " << r.nalpha << "\nnbeta " << r.nbeta << "\n";
   os << "converged " << (r.converged ? "yes" : "no") << "\n";
   if (r.converged && !r.convergence_note.empty()) os << "convergence_note " << r.convergence_note << "\n";
+  if (!r.atom_configuration.empty()) os << "atom_configuration " << r.atom_configuration << "\n";
+  if (r.atom_starts > 1) os << "atom_configurations_compared " << r.atom_starts << "\n";
+  if (r.second_start) os << "second_start " << second_start_note(r) << "\n";
+  else if (!in.read_orbitals.empty() && r.frontier_gap < small_gap_limit(in.scf.method))
+    os << "second_start not made: the run began from given orbitals and keeps their state\n";
   os << "iterations " << r.iterations << "\n";
   if (opt) {
     os << "opt_converged " << (opt->converged ? "yes" : "no") << "\n";
@@ -398,6 +451,11 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
      << r.dipole_origin[0] * kBohrToAngstrom << " " << r.dipole_origin[1] * kBohrToAngstrom << " "
      << r.dipole_origin[2] * kBohrToAngstrom << "  # angstrom\n";
   os << "wall_seconds " << std::setprecision(2) << seconds << std::setprecision(12) << "\n";
+#ifdef _OPENMP
+  os << "threads " << omp_get_max_threads() << "\n";
+#else
+  os << "threads 1\n";
+#endif
   os << "begin atoms  # index symbol Z x y z (angstrom) mulliken_net_charge [ghost]\n";
   const std::vector<double> mull = spread(r.mulliken);
   for (size_t a = 0; a < allat.atoms.size(); ++a)

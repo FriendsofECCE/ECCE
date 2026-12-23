@@ -79,6 +79,9 @@ def main():
     #  it stops after the settings are stored.
     s.registerMachine("dflt", "Slurm", {"CP2K": "/bin/true"}, size="16:1",
                       config={"userSubmit": "true"})
+    #  #1464: GPU queues; read when the Organizer starts, so written now.
+    with open(os.path.join(s.state, ".ECCE", "dflt.Q"), "a") as h:
+        h.write("normal|maxGpus: 4\ndebug|maxGpus: 1\n")
     mym = os.path.join(s.state, ".ECCE", "MyMachines")
     lines = open(mym).read().splitlines()
     with open(mym, "w") as h:
@@ -343,6 +346,33 @@ def main():
         say(out)
         check("swap: note: cores 1" in out and stored_of(urls["swap"]).get("procs") == "3",
               "procs= replacing a stored value says so")
+        #  #1449: a stored node count of 0 is unset: launched with 1, and said so.
+        url, out = s.create("nonodes", "cp2k_es", deck, "cp2k.cp2kin", rundir,
+                            extra=("procs=2", "queue=normal", "nodes=0", "wall=0 1:0"))
+        if not check(url is not None, "calculation nonodes created"):
+            say(out)
+            return 1
+        rc, out, err = run("on=localhost", url)
+        say(out)
+        check("nonodes: note: no node count stored: using 1" in out,
+              "a stored node count of 0 is filled with 1 and says so")
+        check(stored_of(url).get("nodes") == "1",
+              "the node count is stored as 1 (%s)" % stored_of(url).get("nodes"))
+        #  #1464: a stored GPU request is checked against the queue it is sent
+        #  to, not only a gpus= given now.
+        url, out = s.create("gpu4", "cp2k_es", deck, "cp2k.cp2kin", rundir,
+                            extra=("procs=2", "queue=normal", "nodes=1", "wall=0 1:0"))
+        if not check(url is not None, "calculation gpu4 created"):
+            say(out)
+            return 1
+        rc, out, err = run("on=dflt", "queue=normal", "gpus=4", url)
+        say(out)
+        check(stored_of(url).get("gpus") == "4", "gpus=4 is stored on queue normal (%s)"
+              % stored_of(url).get("gpus"))
+        rc, out, err = run("on=dflt", "queue=debug", url)
+        say(out)
+        check("gpu4: not launched: stored GPUs 4 is more than queue debug allows (1)" in out,
+              "a stored 4 GPUs moved to a 1-GPU queue is refused")
         rc, out, err = run("procs=0", urls["swap"])
         check(rc == 64 and "procs= needs" in err, "procs=0 is a usage error (rc=%s)" % rc)
     finally:

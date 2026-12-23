@@ -15,64 +15,12 @@ if(NOT CMAKE_PROJECT_NAME OR CMAKE_PROJECT_NAME STREQUAL "ecce_qm")
 endif()
 
 include(FetchContent)
-# The fetched projects ask for CMake < 3.5, which CMake 4 (macOS and MSYS2
-# runners) refuses.
-set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-# Static dependencies built into ecce-qm; their headers and libraries are not
-# part of any package (EXCLUDE_FROM_ALL also drops their install rules).
-if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
-  set(_qm_fc_exclude EXCLUDE_FROM_ALL)
-else()
-  set(_qm_fc_exclude)
-endif()
-find_package(OpenMP COMPONENTS CXX)
-
-# --- Eigen (header only, MPL-2.0) ------------------------------------------
-find_package(Eigen3 3.3 CONFIG QUIET)
-if(NOT TARGET Eigen3::Eigen)
-  FetchContent_Declare(eigen
-    GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git
-    GIT_TAG 3.4.0 GIT_SHALLOW ON ${_qm_fc_exclude})
-  set(EIGEN_BUILD_DOC OFF)
-  # Eigen 3.4 asks for CMake 3.5, so its option(BUILD_TESTING) would ignore
-  # this OFF and add its ~1000 own tests to ctest
-  set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
-  set(BUILD_TESTING OFF)
-  set(EIGEN_BUILD_PKGCONFIG OFF)
-  FetchContent_MakeAvailable(eigen)
-endif()
-
-# --- libxc (MPL-2.0): system package if present, else vendored -------------
-# Debian: apt install libxc-dev
-find_package(PkgConfig QUIET)
-set(_have_xc OFF)
-if(PkgConfig_FOUND AND NOT ECCE_QM_VENDOR_LIBXC)
-  pkg_check_modules(XC IMPORTED_TARGET libxc>=5.1)
-  if(XC_FOUND)
-    add_library(qm_xc INTERFACE)
-    target_link_libraries(qm_xc INTERFACE PkgConfig::XC)
-    set(_have_xc ON)
-    message(STATUS "ecce-qm: using system libxc ${XC_VERSION}")
-  endif()
-endif()
-if(NOT _have_xc)
-  message(STATUS "ecce-qm: system libxc not found, vendoring libxc 7.0.0")
-  FetchContent_Declare(libxc
-    GIT_REPOSITORY https://gitlab.com/libxc/libxc.git
-    GIT_TAG 7.0.0 GIT_SHALLOW ON ${_qm_fc_exclude})
-  set(BUILD_SHARED_LIBS OFF)
-  set(BUILD_TESTING OFF)
-  set(ENABLE_FORTRAN OFF)
-  set(ENABLE_PYTHON OFF)
-  set(ENABLE_XHOST OFF)
-  set(DISABLE_FXC OFF)  # the analytic DFT Hessian needs the kernel
-  set(DISABLE_KXC ON)
-  set(DISABLE_LXC ON)
-  FetchContent_MakeAvailable(libxc)
-  add_library(qm_xc INTERFACE)
-  target_link_libraries(qm_xc INTERFACE xc)
-  target_include_directories(qm_xc INTERFACE
-    ${libxc_BINARY_DIR}/src ${libxc_BINARY_DIR} ${libxc_SOURCE_DIR}/src)
+# OpenMP, Eigen, libxc (target qm_xc).
+include(${CMAKE_CURRENT_SOURCE_DIR}/deps.cmake)
+# The OpenMP runtime is redistributed inside ecce-qm, so its licence goes along.
+if(ECCE_QM_STATIC_LIBOMP AND NOT ECCE_QM_STANDALONE)
+  install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/libomp/LICENSE.TXT
+          DESTINATION doc/licenses RENAME libomp-LICENSE.TXT COMPONENT client)
 endif()
 
 # --- libcint (Apache-2.0): not packaged in Debian, always vendored ---------
@@ -97,14 +45,37 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc
 
 # --- the library and the command line tool ---------------------------------
 add_library(eccems STATIC
-  molecule.cpp basislib.cpp basis.cpp integrals.cpp ao.cpp grid.cpp xc.cpp
-  scf.cpp charges.cpp gradient.cpp hessian.cpp optimizer.cpp tscheck.cpp irc.cpp vibration.cpp polar.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp
+  molecule.cpp basislib.cpp basis.cpp integrals.cpp df.cpp ao.cpp kernels_base.cpp grid.cpp xc.cpp
+  scf.cpp charges.cpp gradient.cpp hessian.cpp optimizer.cpp tscheck.cpp tspath.cpp irc.cpp vibration.cpp polar.cpp localise.cpp solvent.cpp input.cpp output.cpp d3.cpp atom.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/d3_data.inc)
 target_include_directories(eccems PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${libcint_SOURCE_DIR}/include
   PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
 target_link_libraries(eccems PUBLIC Eigen3::Eigen cint qm_xc)
-if(OpenMP_CXX_FOUND)
+if(TARGET OpenMP::OpenMP_CXX)
   target_link_libraries(eccems PUBLIC OpenMP::OpenMP_CXX)
+endif()
+# The inner loops of the grid a second time for AVX2 + FMA, used when the
+# processor has them (kernels.hpp); everything else keeps the platform's
+# baseline, so one package runs on every machine.
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_FLAGS "-mavx2 -mfma")
+check_cxx_source_compiles("#if !defined(__x86_64__) || !defined(__AVX2__)
+#error no
+#endif
+int main() { return __builtin_cpu_supports(\"avx2\"); }" ECCE_QM_CAN_AVX2)
+unset(CMAKE_REQUIRED_FLAGS)
+set_source_files_properties(kernels_base.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+if(ECCE_QM_CAN_AVX2)
+  target_sources(eccems PRIVATE kernels_avx2.cpp)
+  target_compile_definitions(eccems PUBLIC ECCE_QM_AVX2)
+  set(_avx2 -O3 -mavx2 -mfma)
+  # GCC does not keep the Windows stack aligned to 32 bytes but spills AVX
+  # registers with aligned moves (GCC bug 54412); the assembler makes them
+  # unaligned ones.
+  if(WIN32)
+    list(APPEND _avx2 -Wa,-muse-unaligned-vector-move)
+  endif()
+  set_source_files_properties(kernels_avx2.cpp PROPERTIES COMPILE_OPTIONS "${_avx2}")
 endif()
 set_target_properties(eccems PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME ecce-qm-lib)
 get_filename_component(_ecce_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
@@ -145,6 +116,14 @@ add_test(NAME qm_d3 COMMAND qm_d3_test ${_qm_tests}/d3bj_orca.txt)
 add_executable(qm_opt_translation_test ${_qm_tests}/opt_translation_test.cpp)
 target_link_libraries(qm_opt_translation_test PRIVATE eccems)
 add_test(NAME qm_opt_translation COMMAND qm_opt_translation_test)
+# Transition-state search from both ends (#1480): the path, without energies.
+add_executable(qm_ts_path_test ${_qm_tests}/tspath_test.cpp)
+target_link_libraries(qm_ts_path_test PRIVATE eccems)
+add_test(NAME qm_ts_path COMMAND qm_ts_path_test)
+add_executable(qm_df_hessian_test ${_qm_tests}/df_hessian_test.cpp)
+target_link_libraries(qm_df_hessian_test PRIVATE eccems)
+add_test(NAME qm_fitted_hessian COMMAND qm_df_hessian_test ${_ecce_root}/data/admin/basissets)
+set_tests_properties(qm_fitted_hessian PROPERTIES TIMEOUT 1800)
 find_program(QM_PYTHON3 NAMES python3)
 if(QM_PYTHON3)
   add_test(NAME qm_scf_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/run_tests.py $<TARGET_FILE:ecce-qm> --quick)
@@ -160,6 +139,9 @@ if(QM_PYTHON3)
   add_test(NAME qm_roks_atoms COMMAND ${QM_PYTHON3} ${_qm_tests}/roks_atoms_test.py
            $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
   set_tests_properties(qm_roks_atoms PROPERTIES TIMEOUT 1800)
+  # Atoms that stopped at the last cycle, with one thread and with three (#797).
+  add_test(NAME qm_free_atoms COMMAND ${QM_PYTHON3} ${_qm_tests}/free_atoms_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_free_atoms PROPERTIES TIMEOUT 600)
   add_test(NAME qm_ghost COMMAND ${QM_PYTHON3} ${_qm_tests}/ghost_test.py
            $<TARGET_FILE:ecce-qm> ${_ecce_root}/data/admin/basissets)
   set_tests_properties(qm_ghost PROPERTIES TIMEOUT 600)
@@ -172,6 +154,24 @@ if(QM_PYTHON3)
   add_test(NAME qm_opt_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/opt_test.py $<TARGET_FILE:ecce-qm> --quick)
   add_test(NAME qm_gradient COMMAND ${QM_PYTHON3} ${_qm_tests}/gradient_test.py $<TARGET_FILE:ecce-qm>)
   add_test(NAME qm_opt COMMAND ${QM_PYTHON3} ${_qm_tests}/opt_test.py $<TARGET_FILE:ecce-qm>)
+  # Density fitting (#1472): energies against ORCA's RI-JK and the exact ones,
+  # the fitted gradient against finite differences of the fitted energy.
+  add_test(NAME qm_density_fitting COMMAND ${QM_PYTHON3} ${_qm_tests}/df_test.py $<TARGET_FILE:ecce-qm>)
+  add_test(NAME qm_df_deck COMMAND ${QM_PYTHON3} ${_qm_tests}/df_deck_test.py $<TARGET_FILE:ecce-qm>)
+  add_test(NAME qm_gradient_fitted COMMAND ${QM_PYTHON3} ${_qm_tests}/gradient_test.py $<TARGET_FILE:ecce-qm> --quick --fit)
+  set_tests_properties(qm_density_fitting qm_df_deck qm_gradient_fitted PROPERTIES TIMEOUT 3600)
+  # The fast paths of the DFT grid (AVX2 loops, small grid for the first SCF
+  # cycles, threads) against the plain one (#1473).
+  add_test(NAME qm_grid_speed COMMAND ${QM_PYTHON3} ${_qm_tests}/grid_speed_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_grid_speed PROPERTIES TIMEOUT 1800)
+  # The small first grid finds the state of the plain SCF and ends whenever it
+  # does: difficult closed shells, from atoms and from stored orbitals.
+  add_test(NAME qm_state_sweep COMMAND ${QM_PYTHON3} ${_qm_tests}/state_sweep.py $<TARGET_FILE:ecce-qm> --fit)
+  set_tests_properties(qm_state_sweep PROPERTIES TIMEOUT 3600 PROCESSORS 4)
+  # A second start at a small gap reaches the lower of two solutions, at the
+  # first geometry only.
+  add_test(NAME qm_second_start COMMAND ${QM_PYTHON3} ${_qm_tests}/second_start_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_second_start PROPERTIES TIMEOUT 1200 PROCESSORS 4)
   # Frequencies, IR intensities and thermochemistry against ORCA
   # (tests/qm/freq_oracle.json), ROHF O2 against its energy curvature.
   add_test(NAME qm_freq_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/freq_test.py $<TARGET_FILE:ecce-qm> --quick)
@@ -209,7 +209,12 @@ if(QM_PYTHON3)
   # Transition-state search (#452): HCN <-> HNC against ORCA OptTS (tests/qm/ts_oracle.json).
   add_test(NAME qm_ts_quick COMMAND ${QM_PYTHON3} ${_qm_tests}/ts_test.py $<TARGET_FILE:ecce-qm> --quick)
   add_test(NAME qm_ts COMMAND ${QM_PYTHON3} ${_qm_tests}/ts_test.py $<TARGET_FILE:ecce-qm>)
+  # The same from several slightly moved scan points (#509, #1474).
   add_test(NAME qm_ts_scanpoint COMMAND ${QM_PYTHON3} ${_qm_tests}/ts_scanpoint_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_ts_scanpoint PROPERTIES TIMEOUT 1200)
+  # From reactant and product (#1480), against a search from a known structure.
+  add_test(NAME qm_ts_two_ends COMMAND ${QM_PYTHON3} ${_qm_tests}/ts_two_ends_test.py $<TARGET_FILE:ecce-qm>)
+  set_tests_properties(qm_ts_two_ends PROPERTIES TIMEOUT 600)
   # IRC (#452 stage 2): HCN <-> HNC against ORCA's IRC (tests/qm/irc_oracle.json).
   add_test(NAME qm_irc COMMAND ${QM_PYTHON3} ${_qm_tests}/irc_test.py $<TARGET_FILE:ecce-qm> --quick)
   set_tests_properties(qm_irc PROPERTIES TIMEOUT 600)

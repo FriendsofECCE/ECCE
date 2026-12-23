@@ -67,6 +67,7 @@
 #include "inv/events/SoMouseButtonEvent.H"
 #include "inv/nodes/SoCamera.H"
 #include "inv/sensors/SoFieldSensor.H"
+#include "viz/MeasureDistCmd.H"
 #include "viz/TwoDMoveCmd.H"
 #include "dsm/ChemistryTask.H"
 #include "dsm/EDSIFactory.H"
@@ -75,6 +76,7 @@
 #include "wxviz/VizRender.H"
 #include "wxviz/ViewerEvtHandler.H"
 #include "wxviz/ImageConverter.H"
+#include "wxviz/PovrayCmd.H"
 
 #include "wxviz/MotionListener.H"
 #include "wxviz/SceneScript.H"
@@ -385,6 +387,39 @@ bool SceneScript::exec(const vector<string>& w, const string& rest)
       found += n;
     }
     if (!found) return fail("select: atoms not in any display");
+  } else if (c == "measure" && w.size() == 3) {
+    //  "measure <i> <j>": the distance label of two atoms (from 1).
+    frag->m_atomHighLight.clear();
+    for (size_t i = 1; i < w.size(); i++) {
+      const int a = atoi(w[i].c_str()) - 1;
+      if (a < 0 || (size_t)a >= frag->numAtoms()) return fail("measure: no atom " + w[i]);
+      frag->m_atomHighLight.push_back(a);
+    }
+    MeasureDistCmd("Measure Distance", p_sg).execute();
+    frag->m_atomHighLight.clear();
+  } else if (c == "atomlook" && w.size() == 2) {
+    //  "atomlook <name>": to <name>.txt, per atom, what the viewer's tables
+    //  give it: name, label, x y z, drawn radius, colour.
+    const ChemColor *colors = p_sg->getColorNode();
+    std::ofstream o((p_outdir + "/" + w[1] + ".txt").c_str());
+    for (size_t i = 0; i < frag->numAtoms(); i++) {
+      const TAtm *a = frag->atomRef(i);
+      const int row = frag->getAtomIndex(i);
+      SbColor rgb(-1, -1, -1);
+      if (row >= 0 && row < colors->atomColor.getNum()) rgb = colors->atomColor[row];
+      char buf[400];
+      snprintf(buf, sizeof buf, "%.80s '%.80s' %.4f %.4f %.4f %.4f %.3f %.3f %.3f\n",
+               a->shownName().c_str(), a->displayLabel().c_str(), a->coordinates()[0],
+               a->coordinates()[1], a->coordinates()[2], p_sg->displayedSphereRadius(i),
+               rgb[0], rgb[1], rgb[2]);
+      o << buf;
+    }
+    if (!o) return fail("atomlook: cannot write output");
+  } else if (c == "povray" && w.size() == 2) {
+    PovrayCmd cmd("Render POV-Ray", p_viewer);
+    cmd.getParameter("filename")->setString(p_outdir + "/" + w[1] + ".pov");
+    cmd.execute();          // false also when it worked: nothing to undo
+    if (!cmd.getErrorMessage().empty()) return fail("povray: " + cmd.getErrorMessage());
   } else if (c == "deselect") {
     frag->m_atomHighLight.clear();
     frag->m_bondHighLight.clear();

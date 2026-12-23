@@ -16,6 +16,7 @@ class SGFragment;
 class CustomBBoxNode;
 class SingleGrid;
 class PropGrids;
+class LatticeDef;
 class SGPlane;
 class StyledPlane;
 class PropVecGrid;
@@ -41,6 +42,8 @@ class PropTSVecTable;
 
 #include "inv/ChemKit/ChemDisplayParam.H"
 #include "inv/ChemKit/ChemSelection.H"
+
+#include "viz/CoordPolyhedra.H"
 
 //////////////////////////////////////////////////////////////////////////////
 //
@@ -81,6 +84,11 @@ public:
 
     // Modifiers
     virtual void touchLattice();
+    // The simulation box of a trajectory frame, for a structure without a
+    // lattice: drawn as the unit cell is, but not part of the structure, so
+    // nothing is replicated, folded or saved with it.  Copied; 0 removes it.
+    void setFrameBox(const LatticeDef *box);
+    const LatticeDef *frameBox() const { return p_frameBox; }
     virtual void touchChemDisplay();
     virtual void touchChemDisplay(SGFragment* frag);
     // Atoms the ChemDisplay nodes were told to draw, by element symbol.
@@ -94,12 +102,23 @@ public:
     // Radius (A) of the sphere drawn for atom idx in its display style; 0
     // where none is drawn (wireframe, stick, hidden).
     double displayedSphereRadius(int idx);
+    // Colours and radii of the bead types, after those of the elements.
+    void loadBeadRows();
     // Bond cylinder radius of the style atom idx is drawn in (0 if none).
     double displayedBondRadius(int idx);
     // Display-only copies of atoms on the cell's corners, edges and faces
     // at their equivalent boundary positions (#859); number drawn.
     void updateCellImages();
     int numCellImages() const { return p_numCellImages; }
+    // Coordination polyhedra (#1432), rebuilt with the cell images.
+    void updatePolyhedra();
+    // What is drawn now (the boundary copies only while the cell is shown).
+    CoordPolyhedra::Drawn polyhedraDrawn();
+    // The polyhedra a render traversal reaches: face sets, their vertices,
+    // and the first one's world centre and mean vertex distance (test hook).
+    std::string polyhedraScene();
+    // Off for pictures that show the structure only (thumbnails).
+    void setPolyhedraEnabled(bool on);
     // Re-seat the normal-mode arrows on the spheres now drawn.
     void updateNMVecStarts();
     // Bond cylinders are drawn thinner while normal-mode arrows are shown.
@@ -255,6 +274,8 @@ SoINTERNAL public:
     SoSeparator *p_chemSysTop;
     SoSeparator *p_cellImages;
     int p_numCellImages;
+    LatticeDef *p_frameBox;
+    CoordPolyhedra *p_polyhedra;
     SoSeparator *p_mainSep;
 
   private:
@@ -307,6 +328,9 @@ SoINTERNAL public:
     void removeUnusedStyles();
 
     bool p_showRings;
+    // Label toggles a style made later (Cartoon on load) must inherit (#1437).
+    bool p_bondLabels;
+    bool p_residueLabels;
 
    // ---------------------- Property Stuff ----------------------------
    SoSwitch*                 p_MOSwitch;

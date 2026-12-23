@@ -83,7 +83,7 @@ static string memGB(unsigned long mb)
 
 static string dash(const string& s) { return s.empty() ? "-" : s; }
 
-LaunchBatch::Target::Target() : procs(0) {}
+LaunchBatch::Target::Target() : procs(0), gpus(-1) {}
 
 vector<string> LaunchBatch::profileNames(const string& machine)
 {
@@ -358,6 +358,47 @@ LaunchBatch::Plan LaunchBatch::plan(TaskJob *task, const Target& target)
     notes.push_back("no core count stored: using " + std::to_string(n) + ", the machine's default");
   }
   if (l.totalprocs == 0) { p.problem = "no core count stored"; return p; }
+  //  Checked for every launch, not only with gpus=: a stored request moved
+  //  to a queue with fewer GPUs would otherwise be submitted as stored.
+  if (target.gpus >= 0 || l.gpus > 0) {
+    const QueueManager *qm = QueueManager::lookup(l.machine);
+    const Queue *q = (qm && !l.queue.empty()) ? qm->queue(l.queue) : 0;
+    const unsigned long want = target.gpus >= 0 ? (unsigned long)target.gpus : l.gpus;
+    if (q && q->hasGpus() && want > q->maxGpus()) {
+      p.problem = (target.gpus >= 0 ? "gpus=" : "stored GPUs ") +
+                  std::to_string(want) + " is more than queue " +
+                  l.queue + " allows (" + std::to_string(q->maxGpus()) + ")";
+      return p;
+    }
+  }
+  if (target.gpus >= 0) {
+    const QueueManager *qm = QueueManager::lookup(l.machine);
+    const Queue *q = (qm && !l.queue.empty()) ? qm->queue(l.queue) : 0;
+    if (target.gpus > 0 && !(q && q->hasGpus()))
+      notes.push_back((l.queue.empty() ? "machine " + l.machine : "queue " + l.queue) +
+                      " has no GPUs registered; requesting them anyway");
+    if (q && target.gpus > 0 && !target.gpuType.empty() && !q->gpuTypes().empty()) {
+      const string types = " " + q->gpuTypes() + " ";
+      if (types.find(" " + target.gpuType + " ") == string::npos)
+        notes.push_back("GPU type " + target.gpuType + " is not among queue " +
+                        l.queue + "'s (" + q->gpuTypes() + ")");
+    }
+    if (l.gpus != (unsigned long)target.gpus || l.gpuType != target.gpuType)
+      notes.push_back("GPUs " + std::to_string(target.gpus) +
+                      (target.gpuType.empty() ? "" : " " + target.gpuType));
+    l.gpus = (unsigned long)target.gpus;
+    l.gpuType = target.gpus > 0 ? target.gpuType : "";
+    p.data.gpus = l.gpus;
+    p.data.gpuType = l.gpuType;
+    p.filled = true;
+  }
+  // A stored 0 is "unset" (an empty-created calculation); gensub divides by it.
+  if (l.nodes == 0) {
+    l.nodes = 1;
+    p.data.nodes = 1;
+    p.filled = true;
+    notes.push_back("no node count stored: using 1");
+  }
   if (prefs->isOptionSupported("Q") && l.queue.empty()) {
     p.problem = "no queue stored";
     return p;
@@ -435,6 +476,25 @@ void LaunchBatch::clearFailure(TaskJob *task)
   try { setReason(task, ""); } catch (...) {}
 }
 
+void LaunchBatch::queueArgs(const Launchdata& l, EcceMap& kv)
+{
+  const QueueManager *qm = QueueManager::lookup(l.machine);
+  const Queue *q = qm ? qm->queue(l.queue) : 0;
+  if (!q) return;
+  //  Newlines as a literal \n: the param file is one value per line.
+  string r = q->requestLines(), enc;
+  for (size_t i = 0; i < r.size(); i++)
+    if (r[i] == '\n') enc += "\\n"; else enc += r[i];
+  kv["##requestlines##"] = enc;
+  //  GPUs go out as stored; a queue without GPUs still passes them on,
+  //  since the launch has already warned.
+  if (l.gpus > 0) {
+    kv["##gpus##"] = std::to_string(l.gpus);
+    kv["##gputype##"] = l.gpuType;
+    kv["##gpurequest##"] = q->gpuRequest();
+  }
+}
+
 void LaunchBatch::buildArgs(TaskJob *task, EcceMap& kv)
 {
   Launchdata l = task->launchdata();
@@ -459,15 +519,7 @@ void LaunchBatch::buildArgs(TaskJob *task, EcceMap& kv)
 
   if (prefs && prefs->isOptionSupported("Q")) {
     kv["##queue##"] = l.queue;
-    //  The queue's own request lines, newlines as a literal \n: the param
-    //  file is one value per line.
-    if (const QueueManager *qm = QueueManager::lookup(l.machine))
-      if (const Queue *q = qm->queue(l.queue)) {
-        string r = q->requestLines(), enc;
-        for (size_t i = 0; i < r.size(); i++)
-          if (r[i] == '\n') enc += "\\n"; else enc += r[i];
-        kv["##requestlines##"] = enc;
-      }
+    queueArgs(l, kv);
     if (prefs->isOptionSupported("AA"))
       //  The account the calculation was launched with; the machine's
       //  current one only for calculations stored before it was recorded.

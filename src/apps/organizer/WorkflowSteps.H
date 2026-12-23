@@ -14,6 +14,7 @@
 
 #include <map>
 
+#include "dsm/CodeEntry.H"
 #include "dsm/ResourceDescriptor.H"
 
 #include "FragOrbBox.H"
@@ -28,11 +29,7 @@ class Session;
 namespace WorkflowSteps {
 
   /// A code the workflow offers: label on the box, resource type, colour.
-  struct Code {
-    const char *label;
-    const char *typeName;
-    unsigned char r, g, b;
-  };
+  typedef CodeEntry Code;
 
   const std::vector<Code>& codes();
 
@@ -158,17 +155,21 @@ namespace WorkflowSteps {
     std::string point;
   };
 
-  /// Codes that can take several sources: G16 (QST2/QST3), ORCA (NEB-TS).
+  /// Codes that can take several sources: joinRunType is not empty.
   bool canJoin(const Code& code);
 
-  /// "Transition State (QST) + Frequencies" or the NEB-TS one.
+  /// The sentence that names them, for a code that cannot.
+  std::string joinCodesText();
+
+  /// <TwoEndsRunType> of the code's description file, e.g. "Transition State
+  /// (QST) + Frequencies"; empty for a code without one.
   std::string joinRunType(const Code& code);
 
   /// Roles for the sources in the order given: a scan among three becomes
   /// the TS guess at its maximum, the others reactant then product.
   std::vector<JoinSource> defaultRoles(const std::vector<Resource*>& sources);
 
-  /// Empty when the roles make a QST2/QST3/NEB-TS: one reactant, one
+  /// Empty when the roles make a search from two ends: one reactant, one
   /// product, at most one TS guess.
   std::string checkRoles(const std::vector<JoinSource>& sources);
 

@@ -34,6 +34,12 @@ Found by running CP2K 2025.1 (Debian `cp2k` 2025.1-1.1), not from the manual:
   that, in the same unit. The Mulliken table of an unrestricted run has four columns after
   the kind (alpha, beta, net charge, spin moment), a restricted one two; Hirshfeld's net
   charge is the last column in both.
+- **The Hirshfeld table never says which shape function made it** (#669). CP2K's default is
+  `GAUSSIAN`, which gave Na -1.02 (Mulliken +0.82) for sodium niobate; `SHAPE_FUNCTION DENSITY`
+  gives Na +0.24, Cl -0.23 for a NaCl cell (CP2K 2025.1, keyword accepted in `&DFT/&PRINT/&HIRSHFELD`).
+  `ai.cp2k` writes DENSITY and `ECHO_INPUT` (the only place the shape appears is the echoed input);
+  `cp2k.hirshfeldfile`, a `File=cp2k.cp2kout` entry, emits `HIRSHFELD` for DENSITY and
+  `HIRSHFELDGAUSS` (menu title says approximate) for anything else, including no echo.
 - **A failed job's reason** (`matchCp2kError` in `include/comm/JobFailureReason.H`) comes from the
   `[ABORT]` box every CP2K error ends in: the text beside the `\___/` drawing, wrapped over
   lines. A run that hit `MAX_SCF` gets advice and the step count from the "Leaving inner SCF

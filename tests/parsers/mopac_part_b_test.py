@@ -13,7 +13,7 @@ from eccejobmonitor_sim import read_desc, replay
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / 'scripts/parsers'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 NAMES = ('mo', 'mgf', 'vib', 'vibir', 'thermo', 'launchpp')
 TOKENS = [('nbsp', b'\xc2\xa0'), ('digit', b'\xd9\xa3'),
           ('word', b'\xc3\x85'), ('overflow', b'*****'),
@@ -177,7 +177,7 @@ def records(oracle=None):
                         yield fixture.stem+'-'+entry.script+'-'+str(i), record
                     else:
                         script = SCRIPTS/entry.script
-                        interpreter = sys.executable if b'python' in script.read_bytes().split(b'\n',1)[0] else 'perl'
+                        interpreter = sys.executable
                         p = subprocess.run([interpreter,str(script),'.','GeoVib','SE','PM7','0'],
                                            input=data, cwd=str(work), stdout=subprocess.PIPE,
                                            stderr=subprocess.PIPE, timeout=60)

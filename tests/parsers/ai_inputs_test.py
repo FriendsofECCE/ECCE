@@ -17,6 +17,7 @@ import tempfile
 REPO = Path(__file__).resolve().parents[2]
 CORPUS = Path(__file__).with_name('fixtures') / 'ai-inputs.json'
 GOLDEN = Path(__file__).with_name('expected') / 'ai-inputs.json'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 
 
 def encoded(data):
@@ -55,18 +56,23 @@ def main():
     parser.add_argument('--capture-perl', type=Path)
     parser.add_argument('--artifacts', type=Path)
     parser.add_argument('--docksplit', type=Path)
+    parser.add_argument('--only', metavar='CODE', help='replay only this generator\'s cases')
     args = parser.parse_args()
     cases = json.loads(CORPUS.read_text())
     assert cases, 'empty corpus'
-    assert {case['code'] for case in cases} == {'xtb', 'crest', 'mlp', 'mopac'}, 'four generators required'
+    assert {case['code'] for case in cases} == {'xtb', 'crest', 'mlp', 'mopac', 'vina'}, 'five generators required'
     expected = {} if args.capture_perl else json.loads(GOLDEN.read_text())
+    assert not (args.only and args.capture_perl), 'a capture writes the whole golden'
+    if args.only:
+        cases = [case for case in cases if case['code'] == args.only]
+        expected = {case['name']: expected.get(case['name'], {}) for case in cases}
     results = {}
     differences = []
     with tempfile.TemporaryDirectory(prefix='ai-inputs-') as tmp:
         root = args.artifacts or Path(tmp)
         for case in cases:
             name = case['name']
-            script = (args.capture_perl or REPO / 'scripts/parsers') / ('ai.' + case['code'])
+            script = (args.capture_perl or SCRIPTS) / ('ai.' + case['code'])
             if args.capture_perl:
                 assert script.read_bytes().startswith(b'#!/usr/bin/env perl'), 'capture requires original Perl'
             results[name] = replay(case, script, root / name, bool(args.capture_perl), args.docksplit)

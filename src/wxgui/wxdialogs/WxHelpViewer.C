@@ -6,6 +6,8 @@
 
 #include "wx/dcclient.h"
 #include "wx/dcmemory.h"
+#include "wx/dir.h"
+#include "wx/ffile.h"
 #include "wx/filename.h"
 #include "wx/sizer.h"
 #include "wx/splitter.h"
@@ -117,6 +119,22 @@ void WxHelpViewer::testSnapshot(const std::string& app)
     if (v != NULL)
         fprintf(stderr, "ECCE_TEST_HELP: %s: view %s\n", app.c_str(),
                 v->viewState().c_str());
+    //  ECCE_TEST_HELP_CONTENTS=<title>: choose that entry of the contents list,
+    //  then follow the page's link to ECCE_TEST_HELP_LINK.
+    const char* title = getenv("ECCE_TEST_HELP_CONTENTS");
+    if (v != NULL && title != NULL)
+    {
+        int i = v->p_toc->FindString(wxString::FromUTF8(title), true);
+        if (i != wxNOT_FOUND)
+            v->load(std::string(v->p_tocFiles[i].utf8_str()));
+        saved = v->snapshot(png);
+        fprintf(stderr, "ECCE_TEST_HELP: %s: contents %d %s\n", app.c_str(), i,
+                v->currentPage().c_str());
+        const char* link = getenv("ECCE_TEST_HELP_LINK");
+        if (link != NULL && v->ownPage(link))
+            fprintf(stderr, "ECCE_TEST_HELP: %s: link %s\n", app.c_str(),
+                    v->currentPage().c_str());
+    }
     fflush(stderr);
     _exit(saved ? 0 : 1);
 }
@@ -182,6 +200,27 @@ WxHelpViewer::WxHelpViewer(const std::string& dir)
             p_tocFiles.Add(l.Left(tab));
             p_toc->Append(l.Mid(tab + 1));
         }
+    //  Then the pages of the installed code packs, by their full path.
+    std::vector<std::string> folders = Ecce::codePartDirs(Ecce::CodeHelp);
+    for (size_t i = 0; i + 1 < folders.size(); i++)
+    {
+        wxArrayString pages;
+        wxDir::GetAllFiles(wxString::FromUTF8(folders[i].c_str()), &pages,
+                           "*.html", wxDIR_FILES);
+        pages.Sort();
+        for (const wxString& page : pages)
+        {
+            wxString text;
+            wxFFile file(page);
+            if (!file.IsOpened() || !file.ReadAll(&text, wxConvUTF8))
+                continue;
+            const int from = text.Find("<title>"), to = text.Find("</title>");
+            wxString title = from == wxNOT_FOUND || to < from
+                ? wxString() : text.Mid(from + 7, to - from - 7);
+            p_tocFiles.Add(page);
+            p_toc->Append(title.empty() ? wxFileName(page).GetName() : title);
+        }
+    }
     CentreOnScreen();
     p_html->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
         e.Skip();
@@ -247,7 +286,8 @@ std::string WxHelpViewer::currentPage() const
 
 void WxHelpViewer::load(const std::string& page)
 {
-    p_html->LoadPage(wxString::FromUTF8((p_dir + "/" + page).c_str()));
+    const bool full = wxFileName(wxString::FromUTF8(page.c_str())).IsAbsolute();
+    p_html->LoadPage(wxString::FromUTF8((full ? page : p_dir + "/" + page).c_str()));
     p_scrollPending = true;
     CallAfter(&WxHelpViewer::scrollToAnchor);
     wxString f = wxString::FromUTF8(page.substr(0, page.find('#')).c_str());
@@ -256,6 +296,21 @@ void WxHelpViewer::load(const std::string& page)
         p_toc->SetSelection(i);
     else
         p_toc->SetSelection(wxNOT_FOUND);
+}
+
+
+//  A pack's page links to ECCE's own pages by name, as they do to each other,
+//  but lies in another folder.  True when the link was one of those.
+bool WxHelpViewer::ownPage(const std::string& href)
+{
+    const std::string file = href.substr(0, href.find('#'));
+    wxFileName here(p_html->GetOpenedPage().BeforeFirst('#'));
+    if (file.empty() || here.GetPath() == wxString::FromUTF8(p_dir.c_str()) ||
+        wxFileExists(here.GetPathWithSep() + wxString::FromUTF8(file.c_str())) ||
+        access((p_dir + "/" + file).c_str(), R_OK) != 0)
+        return false;
+    load(href);
+    return true;
 }
 
 
@@ -273,7 +328,9 @@ void WxHelpViewer::onForward(wxCommandEvent&)
 
 void WxHelpViewer::onBrowser(wxCommandEvent&)
 {
-    std::string f = p_dir + "/" + currentPage();
+    wxFileName here(p_html->GetOpenedPage().BeforeFirst('#'));
+    std::string f = (here.IsAbsolute() ? std::string(here.GetPath().utf8_str())
+                                       : p_dir) + "/" + currentPage();
     BrowserHelp().showPage("file://" + f);
 }
 
@@ -294,6 +351,8 @@ void WxHelpViewer::onLink(wxHtmlLinkEvent& e)
         BrowserHelp().showPage(std::string(href.utf8_str()));
         return;
     }
+    if (ownPage(std::string(href.utf8_str())))
+        return;
     e.Skip();
 }
 

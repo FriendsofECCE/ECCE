@@ -23,7 +23,7 @@ scripts on models saved by the real editor, which is what proves the shape.
 
     tests/gromacs_md/run_tests.py [-v] [--keep]
 
-Exit status 77 (CTest SKIP) without gmx.  Needs perl and python3 only
+Exit status 77 (CTest SKIP) without gmx.  Needs python3 only
 otherwise: no build, no services.
 """
 
@@ -37,7 +37,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-PARSERS = os.path.join(REPO, "scripts", "parsers")
+PARSERS = os.environ.get("ECCE_TEST_PARSERS_DIR") or os.path.join(REPO, "scripts", "parsers")
 sys.path.insert(0, os.path.join(REPO, "tests", "e2e"))
 sys.path.insert(0, os.path.join(REPO, "tests", "parsers"))
 import pipeline  # noqa: E402

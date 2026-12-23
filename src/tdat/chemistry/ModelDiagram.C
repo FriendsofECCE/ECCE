@@ -283,7 +283,12 @@ double oddFraction(const FragmentOrbitals::FoSet& set, const vector<double>& coe
                    const double n[3])
 {
    struct Key { int atom, nq, l; bool operator<(const Key& o) const {
-      if (atom != o.atom) return atom < o.atom; if (nq != o.nq) return nq < o.nq; return l < o.l; } };
+      if (atom != o.atom)
+         return atom < o.atom;
+      if (nq != o.nq)
+         return nq < o.nq;
+      return l < o.l;
+   } };
    map<Key, vector<double> > shell;       // l=1: x y z; l=2: z2 x2-y2 xy xz yz
    double total = 0.0;
    for (size_t i = 0; i < set.funcs.size(); i++) {

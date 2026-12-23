@@ -1,0 +1,19 @@
+# NWChem as a code pack (#475); format as in packs/G09/pack.txt.  Holds the
+# electronic structure code and its MD (NWChemMD: the study and four tasks); the
+# ResourceType blocks are resource.xml here, not in the tree's
+# ResourceDescriptor*.xml; an install with the pack option off gets them as
+# data/client/config/codes/NWChem.xml.  Stays in the install, as others use it:
+# nwchem_parse.py, md_parse.py, ai_common.py, wrNWChemGBS.py (gaussian-942std),
+# FFNWChemDesc.xml, ecce-nwchem-datadir, the MD and metadynamics editors, the
+# mimetypes, the svg icons, the help pages.  Metadynamics (MetaDyn.edml,
+# metathry.py, pw.metadyn, metadyn.desc) stays too: no resource type offers it.
+pack NWChem
+version 1.0.0
+min_ecce 9.7.0
+codes NWChem NWChemMD
+fragment NWChem MDStudy NWChemMD
+cap NWChem.edml NWChemMD.edml
+codereg nedtheory* nedruntype*
+parsers NWChem.expt ai.nwchem nwch.tpl nwchem.* nwchemmd.desc nwchem_bytes.py std2NWChem md.nwprep md.nwtask
+pixmaps calcnwchem.xpm calcnwchemmd.xpm
+verify NWChem.words

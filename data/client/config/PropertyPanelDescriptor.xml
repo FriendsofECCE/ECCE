@@ -27,6 +27,9 @@
       Whether this panel can be maximized.  Useful for panels that are
       otherwise a fixed size but are useful to be maximized e.g. plots, tables.
     </allowMax>
+    <xAxis>, <yAxis>
+      Axis titles with the unit, for TablePlotPropertyPanel.
+    </xAxis>
     <property name="" class="" type="">
       The property element should appear one or more times.
       The property element must have at least one of the attributes above.
@@ -205,6 +208,7 @@
     <class>GeomTracePropertyPanel</class>
     <consumer>false</consumer>
     <property name="GEOMTRACE"/>
+    <property name="BEADTRACE"/>
     <property type="tsvector" indexedBy="Geometry Step"/>
   </PropertyPanel>
 
@@ -318,6 +322,15 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Hirshfeld (Gaussian promolecule, approximate)</name>
+    <group>Charges</group>
+    <class>MullikenPanel</class>
+    <consumer>true</consumer>
+    <allowPin>false</allowPin>
+    <property name="HIRSHFELDGAUSS"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Mulliken Spin Moments</name>
     <group>Charges</group>
     <class>MullikenPanel</class>
@@ -407,6 +420,15 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Band Structure</name>
+    <group>Orbitals</group>
+    <class>BandPanel</class>
+    <consumer>true</consumer>
+    <property name="BANDS"/>
+    <property name="DOS"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>MO Diagram</name>
     <group>Orbitals</group>
     <class>MoDiagramPanel</class>
@@ -467,6 +489,17 @@
     <consumer>true</consumer>
     <allowPin>false</allowPin>
     <property name="MDSPEED"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
+    <name>Stress against Strain</name>
+    <group>Energies</group>
+    <class>TablePlotPropertyPanel</class>
+    <consumer>false</consumer>
+    <allowMax>true</allowMax>
+    <xAxis>Strain (%)</xAxis>
+    <yAxis>Stress (GPa)</yAxis>
+    <property name="STRESSSTRAIN"/>
   </PropertyPanel>
 
   <PropertyPanel>

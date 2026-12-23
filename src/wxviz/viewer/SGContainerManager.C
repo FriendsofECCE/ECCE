@@ -14,6 +14,7 @@
 
 #include <wx/colour.h>
 
+#include "tdat/BeadTypes.H"
 #include "tdat/TPerTab.H"
 
 #include "util/Preferences.H"
@@ -185,6 +186,14 @@ void SGContainerManager::loadAtomColors()
 
 
 
+void SGContainerManager::updatePolyhedra()
+{
+  for (int i = 0; i < getNumChildren(); i++)
+    ((SGContainer*) getChild(i))->updatePolyhedra();
+}
+
+
+
 void SGContainerManager::loadAtomRadii()
 {
   int numChildren = getNumChildren();
@@ -251,6 +260,9 @@ void SGContainerManager::loadAtomColors(SGContainer* sg)
       cmd->getParameter("blue")->setDouble(b);
       cmd->execute();
    }
+   if (BeadTypes::count() > 0) sg->loadBeadRows();
+   // Polyhedra take the element colour when they are built.
+   sg->updatePolyhedra();
 }
 
 

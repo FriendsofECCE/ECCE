@@ -1,0 +1,614 @@
+#!/usr/bin/env python3
+"""ecce-pack: install, update, remove and inspect code packs (#475).
+
+    ecce-pack [--json] [--verbose] [--system] install ZIP|NAME
+    ecce-pack update NAME | remove NAME | list | available | verify [NAME] | paths [--code NAME]
+
+Format, search path and exit codes: docs/claude/codereg/code-pack-manifest-format-475.md.
+No wx, no ECCE libraries: it must run on a compute host and in CI.
+"""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+import zipfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'scripts'))
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from ecce_codefiles import ecce_home, layer_dirs, pack_roots, shipped_dir, version_key      # noqa: E402
+
+OK, USAGE, NETWORK, CHECKSUM, LAYOUT, INCOMPATIBLE, PERMISSION, CONFLICT, NOT_INSTALLED = range(9)
+
+# Pack part -> folder in the built-in tree under ECCE_HOME.
+BUILTIN_PARTS = {
+    'cap': 'data/client/cap',
+    'codereg': 'scripts/codereg',
+    'parsers': 'scripts/parsers',
+    'pixmaps': 'data/client/pixmaps',
+    'verify': 'data/client/config/verify',
+    'help': 'doc/help',
+    'properties': 'data/client/config',
+    'examples': 'data/client/examples',
+}
+NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
+SHA_RE = re.compile(r'^[0-9a-f]{64}$')
+
+
+class PackError(Exception):
+    def __init__(self, code, message, pack=None):
+        Exception.__init__(self, message)
+        self.code = code
+        self.pack = pack
+
+
+class Context:
+    def __init__(self, verbose=False):
+        self.verbose = verbose
+        home = os.environ.get('ECCE_REALUSERHOME') or os.path.expanduser('~')
+        self.logfile = os.path.join(home, '.ECCE', 'logs', 'packs.log')
+
+    def log(self, step, message):
+        line = '%s %-8s %s' % (datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), step, message)
+        if self.verbose:
+            print(line, file=sys.stderr)
+        try:
+            os.makedirs(os.path.dirname(self.logfile), exist_ok=True)
+            with open(self.logfile, 'a') as handle:
+                handle.write(line + '\n')
+        except OSError:
+            pass    # a log that cannot be written must not fail an install
+
+
+def ecce_version():
+    path = os.path.join(ecce_home(), 'data', 'client', 'config', 'Version')
+    try:
+        with open(path) as handle:
+            return handle.read().split()[0]
+    except (OSError, IndexError):
+        return '0'
+
+
+def layers():
+    """[(name, folder)] in search order; 'ecce' holds the packs that come with ECCE."""
+    user, system = layer_dirs()
+    return [(name, base) for name, base in
+            (('user', user), ('system', system), ('ecce', shipped_dir())) if base]
+
+
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_manifest(handle_or_path):
+    """Parse and validate a manifest given as bytes; raises PackError 4."""
+    try:
+        obj = json.loads(handle_or_path.decode('utf-8'))
+    except (ValueError, UnicodeDecodeError) as err:
+        raise PackError(LAYOUT, 'manifest.json is not valid JSON: %s' % err)
+    if not isinstance(obj, dict):
+        raise PackError(LAYOUT, 'manifest.json is not an object')
+    for key, kind in (('name', str), ('version', str), ('min_ecce', str), ('codes', list), ('files', list)):
+        if not isinstance(obj.get(key), kind):
+            raise PackError(LAYOUT, 'manifest.json: "%s" is missing or has the wrong type' % key)
+    if not NAME_RE.match(obj['name']):
+        raise PackError(LAYOUT, 'manifest.json: bad pack name %r' % obj['name'])
+    if not all(isinstance(c, str) and c for c in obj['codes']):
+        raise PackError(LAYOUT, 'manifest.json: "codes" must be a list of names')
+    for entry in obj['files']:
+        if not (isinstance(entry, dict) and isinstance(entry.get('path'), str)
+                and SHA_RE.match(str(entry.get('sha256', '')))):
+            raise PackError(LAYOUT, 'manifest.json: every file needs a path and a SHA-256')
+        check_member_name(entry['path'])
+    return obj
+
+
+SCRIPT_RE = re.compile(rb'^#!\s*(?:/usr/bin/env\s+(?:-S\s+)?)?(?:\S*/)?(python3|sh|bash|perl)(?:\s|$)')
+NATIVE_MAGIC = (b'\x7fELF', b'MZ', b'\xfe\xed\xfa\xce', b'\xfe\xed\xfa\xcf', b'\xce\xfa\xed\xfe',
+                b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe')
+
+
+def member_mode(path, data, unix_mode):
+    """0o755 for an ECCE script, else 0o644; raises 4 for anything executable that is not.
+
+    An ECCE script is a text file under parsers/ or codereg/ whose first line
+    is a python3, sh, bash or perl shebang. Native binaries (ELF, Mach-O, PE)
+    are refused wherever they are, and so is any binary in those two folders.
+    A data file that merely carries the exec bit loses it.
+    """
+    if data.startswith(NATIVE_MAGIC):
+        raise PackError(LAYOUT, '%s is a native executable; packs hold only ECCE scripts' % path)
+    scripts_here = path.split('/')[0] in ('parsers', 'codereg')
+    if b'\0' in data and scripts_here:
+        raise PackError(LAYOUT, '%s is a binary file in a scripts folder' % path)
+    if not unix_mode & 0o111:
+        return 0o644
+    if data.startswith(b'#!'):
+        if scripts_here and SCRIPT_RE.match(data.split(b'\n', 1)[0]):
+            return 0o755
+        raise PackError(LAYOUT, '%s is executable but not an ECCE script (python3/sh/perl, under parsers/ or codereg/)' % path)
+    return 0o644
+
+
+def check_member_name(name):
+    parts = name.replace('\\', '/').split('/')
+    if (name.startswith(('/', '\\')) or re.match(r'^[A-Za-z]:', name) or '..' in parts
+            or '\\' in name or '' in parts[:-1] or name.endswith('/')):
+        raise PackError(LAYOUT, 'unsafe path in the pack: %r' % name)
+
+
+def installed():
+    """[(layer, folder, manifest or None)] for every pack folder in every layer."""
+    found = []
+    for layer, base in layers():
+        if not os.path.isdir(base):
+            continue
+        for entry in sorted(os.listdir(base)):
+            folder = os.path.join(base, entry)
+            if entry.startswith('.') or not os.path.isdir(folder):
+                continue
+            try:
+                with open(os.path.join(folder, 'manifest.json'), 'rb') as handle:
+                    found.append((layer, folder, read_manifest(handle.read())))
+            except (OSError, PackError):
+                found.append((layer, folder, None))
+    return found
+
+
+def in_use():
+    """installed() without copies that another copy of the same pack replaces."""
+    roots = pack_roots()
+    return [p for p in installed() if p[2] and p[1] in roots]
+
+
+def shipped(name):
+    """The manifest of the pack NAME that comes with ECCE, or None."""
+    return next((m for layer, _f, m in installed() if layer == 'ecce' and m and m['name'] == name), None)
+
+
+def describe(layer, folder, manifest):
+    if manifest is None:
+        return {'name': os.path.basename(folder), 'layer': layer, 'location': folder, 'broken': True,
+                'in_use': False}
+    def read(path):
+        with open(os.path.join(folder, *path.split('/')), 'rb') as handle:
+            return handle.read()
+    try:
+        examples = example_sets(manifest, read)
+    except (OSError, PackError):
+        examples = []       # `verify` says what is wrong
+    return {'name': manifest['name'], 'version': manifest['version'], 'min_ecce': manifest['min_ecce'],
+            'codes': manifest['codes'], 'layer': layer, 'location': folder, 'in_use': folder in pack_roots(),
+            'examples': examples}
+
+
+# ---- index and download
+
+def load_index(ctx):
+    where = os.environ.get('ECCE_PACK_INDEX')
+    if not where:
+        raise PackError(NETWORK, 'no pack index: set ECCE_PACK_INDEX or install from a zip file')
+    data = fetch_bytes(ctx, where)
+    try:
+        index = json.loads(data.decode('utf-8'))
+        packs = index['packs']
+        assert isinstance(packs, list)
+    except (ValueError, KeyError, AssertionError, UnicodeDecodeError):
+        raise PackError(LAYOUT, 'the pack index %s is not a packs-index.json' % where)
+    return where, packs
+
+
+def is_url(text):
+    return urllib.parse.urlparse(text).scheme in ('http', 'https', 'ftp')
+
+
+def fetch_bytes(ctx, where):
+    ctx.log('fetch', where)
+    if where.startswith('file://'):
+        where = urllib.request.url2pathname(urllib.parse.urlparse(where).path)
+    if is_url(where):
+        if os.environ.get('ECCE_PACK_NO_NETWORK') == '1':
+            raise PackError(NETWORK, 'ECCE_PACK_NO_NETWORK=1: not downloading %s' % where)
+        try:
+            with urllib.request.urlopen(where, timeout=60) as response:
+                return response.read()
+        except (OSError, ValueError) as err:
+            raise PackError(NETWORK, 'cannot download %s: %s' % (where, err))
+    try:
+        with open(where, 'rb') as handle:
+            return handle.read()
+    except OSError as err:
+        raise PackError(NETWORK, 'cannot read %s: %s' % (where, err))
+
+
+def from_index(ctx, name):
+    """(zip bytes, index entry) for NAME, checked against the index's SHA-256."""
+    where, packs = load_index(ctx)
+    entry = next((p for p in packs if isinstance(p, dict) and p.get('name') == name), None)
+    if entry is None:
+        raise PackError(NETWORK, 'the index lists no pack named %s' % name, name)
+    if version_key(entry.get('min_ecce', '0')) > version_key(ecce_version()):
+        raise PackError(INCOMPATIBLE, 'pack %s needs ECCE %s, this is %s'
+                        % (name, entry['min_ecce'], ecce_version()), name)
+    url = str(entry.get('url', ''))
+    if not (is_url(url) or os.path.isabs(url) or url.startswith('file://')):
+        base = where if is_url(where) else os.path.abspath(where)
+        url = urllib.parse.urljoin(base, url) if is_url(base) else os.path.join(os.path.dirname(base), url)
+    data = fetch_bytes(ctx, url)
+    if sha256_bytes(data) != str(entry.get('sha256', '')).lower():
+        raise PackError(CHECKSUM, 'the download of %s does not match the SHA-256 in the index' % name, name)
+    ctx.log('verify', '%s matches the index SHA-256' % name)
+    return data, entry
+
+
+def do_available(ctx):
+    """The index's packs, each with what installing it would do here."""
+    where, entries = load_index(ctx)
+    have = {}
+    for layer, folder, manifest in in_use():
+        if manifest['name'] not in have:      # user before system
+            have[manifest['name']] = (manifest['version'], layer)
+    packs = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get('name'), str):
+            continue
+        name, version = entry['name'], str(entry.get('version', '0'))
+        mine = have.get(name)
+        if version_key(str(entry.get('min_ecce', '0'))) > version_key(ecce_version()):
+            status = 'needs-newer-ecce'
+        elif mine is None:
+            status = 'not-installed'
+        elif version_key(version) > version_key(mine[0]):
+            status = 'update'
+        else:
+            status = 'installed'
+        packs.append({'name': name, 'version': version, 'min_ecce': entry.get('min_ecce'),
+                      'codes': entry.get('codes', []), 'size': entry.get('size'),
+                      'installed': mine[0] if mine else None,
+                      'layer': mine[1] if mine else None, 'status': status})
+    return {'packs': packs, 'index': where, 'message': '%d pack(s) in %s' % (len(packs), where)}
+
+
+# ---- install
+
+def open_zip(data_or_path):
+    import io
+    try:
+        if isinstance(data_or_path, bytes):
+            return zipfile.ZipFile(io.BytesIO(data_or_path))
+        return zipfile.ZipFile(data_or_path)
+    except (zipfile.BadZipFile, OSError) as err:
+        raise PackError(LAYOUT, 'not a readable pack zip: %s' % err)
+
+
+def check_pack(ctx, archive):
+    """Validate a zip completely before anything is written; returns (manifest, {path: bytes}, {path: mode})."""
+    names = archive.namelist()
+    if 'manifest.json' not in names:
+        raise PackError(LAYOUT, 'the zip has no manifest.json')
+    for name in names:
+        check_member_name(name.rstrip('/') if name.endswith('/') else name)
+    try:
+        manifest = read_manifest(archive.read('manifest.json'))
+    except (zipfile.BadZipFile, OSError) as err:
+        raise PackError(LAYOUT, 'cannot read manifest.json: %s' % err)
+    pack = manifest['name']
+    if version_key(manifest['min_ecce']) > version_key(ecce_version()):
+        raise PackError(INCOMPATIBLE, 'pack %s needs ECCE %s, this is %s'
+                        % (pack, manifest['min_ecce'], ecce_version()), pack)
+    listed = {e['path']: e['sha256'] for e in manifest['files']}
+    members = {n for n in names if not n.endswith('/') and n != 'manifest.json'}
+    if len(listed) != len(manifest['files']):
+        raise PackError(LAYOUT, 'a file is listed twice in the manifest', pack)
+    for name in sorted(set(listed) - members):
+        raise PackError(LAYOUT, 'listed in the manifest but not in the zip: %s' % name, pack)
+    for name in sorted(members - set(listed)):
+        raise PackError(LAYOUT, 'in the zip but not in the manifest: %s' % name, pack)
+    contents, modes = {}, {}
+    for name in sorted(listed):
+        try:
+            data = archive.read(name)
+        except (zipfile.BadZipFile, OSError) as err:
+            raise PackError(LAYOUT, 'damaged member %s: %s' % (name, err), pack)
+        if sha256_bytes(data) != listed[name].lower():
+            raise PackError(CHECKSUM, 'SHA-256 of %s differs from the manifest' % name, pack)
+        contents[name] = data
+        modes[name] = member_mode(name, data, (archive.getinfo(name).external_attr >> 16) & 0o777)
+    example_sets(manifest, contents.__getitem__)
+    ctx.log('verify', '%s %s: %d files, manifest and checksums ok' % (pack, manifest['version'], len(contents)))
+    return manifest, contents, modes
+
+
+def example_sets(manifest, read):
+    """[{id, title}] of the pack's example sets; raises 4 for a file in none.
+
+    read(path) gives a pack file's bytes. A set is examples/<id>/ with a
+    set.txt whose first two lines are the title and the description.
+    """
+    paths = [e['path'] for e in manifest['files'] if e['path'].startswith('examples/')]
+    sets = []
+    for name in sorted({p.split('/')[1] for p in paths}):
+        text = 'examples/%s/set.txt' % name
+        lines = read(text).decode('utf-8', 'replace').splitlines() if text in paths else []
+        if len(lines) < 2 or not lines[0].strip() or not lines[1].strip():
+            raise PackError(LAYOUT, 'examples/%s is not an example set: no set.txt with a title and a description'
+                            % name, manifest['name'])
+        sets.append({'id': name, 'title': lines[0].strip()})
+    return sets
+
+
+def writable_error(err, path):
+    return PackError(PERMISSION, 'cannot write %s: %s' % (path, err.strerror or err))
+
+
+def do_install(ctx, source, system=False, allow_downgrade=False, require_newer=False):
+    zip_source = source
+    if not os.path.isfile(source):
+        if os.sep in source or source.endswith('.zip'):
+            raise PackError(NETWORK, 'no such file: %s' % source)
+        zip_source, _ = from_index(ctx, source)
+    with open_zip(zip_source) as archive:
+        manifest, contents, modes = check_pack(ctx, archive)
+    name, version = manifest['name'], manifest['version']
+
+    target = layer_dirs()[1 if system else 0]
+    if target is None:
+        raise PackError(USAGE, 'no system pack folder is configured')
+    own = shipped(name)
+    if own and version_key(version) <= version_key(own['version']):
+        # It would lie there unused: pack_roots takes only a newer copy.
+        if version_key(version) < version_key(own['version']):
+            raise PackError(CONFLICT, '%s %s comes with ECCE; %s is older and cannot replace it'
+                            % (name, own['version'], version), name)
+        return {'pack': name, 'version': version, 'location': os.path.join(shipped_dir(), name),
+                'message': '%s %s comes with ECCE and is installed already' % (name, version)}
+    for layer, folder, other in installed():
+        if other is None:
+            continue
+        if other['name'] != name and set(other['codes']) & set(manifest['codes']):
+            raise PackError(CONFLICT, 'pack %s already provides %s' % (
+                other['name'], ', '.join(sorted(set(other['codes']) & set(manifest['codes'])))), name)
+        if other['name'] == name and folder == os.path.join(target, name):
+            if version_key(version) < version_key(other['version']) and not allow_downgrade:
+                raise PackError(CONFLICT, '%s %s is installed; %s is older (--allow-downgrade replaces it)'
+                                % (name, other['version'], version), name)
+            if require_newer and version_key(version) <= version_key(other['version']):
+                raise PackError(CONFLICT, '%s %s is already installed' % (name, other['version']), name)
+
+    dest = os.path.join(target, name)
+    tmp = old = None
+    try:
+        try:
+            os.makedirs(target, exist_ok=True)
+            tmp = tempfile.mkdtemp(prefix='.tmp-%s-' % name, dir=target)
+        except PermissionError as err:
+            raise writable_error(err, target)
+        except OSError as err:
+            raise PackError(PERMISSION if err.errno in (13, 30) else LAYOUT, 'cannot write %s: %s' % (target, err))
+        ctx.log('unpack', '%s %s into %s' % (name, version, tmp))
+        try:
+            for path, data in contents.items():
+                full = os.path.join(tmp, *path.split('/'))
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, 'wb') as handle:
+                    handle.write(data)
+                os.chmod(full, modes[path])
+            with open(os.path.join(tmp, 'manifest.json'), 'wb') as handle:
+                handle.write(json.dumps(manifest, indent=1, sort_keys=True).encode('utf-8') + b'\n')
+        except PermissionError as err:
+            raise writable_error(err, tmp)
+        ctx.log('move', '%s -> %s' % (tmp, dest))
+        try:
+            if os.path.exists(dest):
+                old = tempfile.mkdtemp(prefix='.old-%s-' % name, dir=target)
+                os.rmdir(old)
+                os.rename(dest, old)
+            os.rename(tmp, dest)
+            tmp = None
+        except PermissionError as err:
+            if old and not os.path.exists(dest):
+                os.rename(old, dest)
+                old = None
+            raise writable_error(err, dest)
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+        if old:
+            shutil.rmtree(old, ignore_errors=True)
+    ctx.log('register', '%s %s installed (%s)' % (name, version, ', '.join(manifest['codes'])))
+    return {'pack': name, 'version': version, 'location': dest, 'message': 'installed %s %s' % (name, version)}
+
+
+def do_update(ctx, name, system=False):
+    here = [(l, f, m) for l, f, m in in_use() if m['name'] == name]
+    if not here:
+        raise PackError(NOT_INSTALLED, 'pack %s is not installed' % name, name)
+    layer, folder, manifest = here[0]
+    zip_bytes, entry = from_index(ctx, name)
+    if version_key(str(entry.get('version', '0'))) <= version_key(manifest['version']):
+        return {'pack': name, 'version': manifest['version'], 'location': folder,
+                'message': '%s %s is up to date' % (name, manifest['version'])}
+    # A newer version of a pack that comes with ECCE goes to the user's folder
+    # (or --system): the install itself is never written.
+    return do_install(ctx, name, system=(layer == 'system' or (layer == 'ecce' and system)),
+                      require_newer=True)
+
+
+def do_remove(ctx, name, system=False):
+    layer = 'system' if system else 'user'
+    base = dict(layers()).get(layer)
+    folder = os.path.join(base, name) if base else None
+    own = shipped(name)
+    if own and not os.path.isdir(folder or ''):
+        raise PackError(CONFLICT, '%s %s comes with ECCE and cannot be removed%s' % (name, own['version'], (
+            ' (a copy in the all-users folder can: --system)' if not system and any(
+                layer == 'system' and m and m['name'] == name for layer, _f, m in installed()) else '')), name)
+    if (not folder or not NAME_RE.match(name) or not os.path.isdir(folder)
+            or not os.path.isfile(os.path.join(folder, 'manifest.json'))):
+        raise PackError(NOT_INSTALLED, 'pack %s is not installed in the %s folder' % (name, layer), name)
+    ctx.log('remove', folder)
+    try:
+        shutil.rmtree(folder)
+    except PermissionError as err:
+        raise writable_error(err, folder)
+    message = 'removed %s' % name
+    if own:
+        message += '; version %s, which comes with ECCE, stays' % own['version']
+    return {'pack': name, 'location': folder, 'message': message}
+
+
+def do_verify(ctx, name=None):
+    packs = [(l, f, m) for l, f, m in installed() if name is None or os.path.basename(f) == name]
+    if not packs:
+        raise PackError(NOT_INSTALLED, 'pack %s is not installed' % name if name else 'no packs installed', name)
+    worst = None
+    for layer, folder, manifest in packs:
+        if manifest is None:
+            raise PackError(LAYOUT, '%s has no readable manifest.json' % folder, os.path.basename(folder))
+        listed = {e['path']: e['sha256'] for e in manifest['files']}
+        present = set()
+        for root, dirs, files in os.walk(folder):
+            dirs[:] = [d for d in dirs if d != '__pycache__']    # Python's, once a script has run
+            for fname in files:
+                rel = os.path.relpath(os.path.join(root, fname), folder).replace(os.sep, '/')
+                if rel != 'manifest.json':
+                    present.add(rel)
+        for path in sorted(listed):
+            full = os.path.join(folder, *path.split('/'))
+            if not os.path.isfile(full):
+                raise PackError(LAYOUT, '%s: missing file %s' % (manifest['name'], path), manifest['name'])
+            with open(full, 'rb') as handle:
+                if sha256_bytes(handle.read()) != listed[path].lower():
+                    worst = worst or PackError(CHECKSUM, '%s: %s was changed' % (manifest['name'], path), manifest['name'])
+        for path in sorted(present - set(listed)):
+            raise PackError(LAYOUT, '%s: unlisted file %s' % (manifest['name'], path), manifest['name'])
+    if worst:
+        raise worst
+    return {'pack': name, 'message': 'verified %d pack(s)' % len(packs)}
+
+
+def do_paths(ctx, code=None):
+    active = in_use()
+    packs = [p for p in active if code is None or code in p[2]['codes']]
+    if code and not packs:
+        raise PackError(NOT_INSTALLED, 'no installed pack provides %s' % code)
+    home = ecce_home()
+    files, seen = [], set()
+    for _layer, _folder, manifest in packs:
+        for entry in manifest['files']:
+            part, _, rest = entry['path'].partition('/')
+            key = (part, rest)
+            if key in seen:
+                continue
+            seen.add(key)
+            hit = None
+            for layer, folder, other in active:       # in search order
+                if os.path.isfile(os.path.join(folder, part, rest)):
+                    hit = (layer, os.path.join(folder, part, rest), other['name'])
+                    break
+            if not hit and part in BUILTIN_PARTS:
+                built = os.path.join(home, *BUILTIN_PARTS[part].split('/'), rest)
+                if os.path.isfile(built):
+                    hit = ('builtin', built, None)
+            if hit:
+                files.append({'code': ', '.join(manifest['codes']), 'pack': hit[2] or manifest['name'],
+                              'part': part, 'name': rest, 'path': hit[1], 'layer': hit[0]})
+    return {'files': files, 'message': '%d file(s)' % len(files)}
+
+
+# ---- command line
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise PackError(USAGE, message)
+
+
+def build_parser():
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='one JSON object on stdout')
+    common.add_argument('--verbose', action='store_true', default=argparse.SUPPRESS, help='log steps on stderr')
+    common.add_argument('--system', action='store_true', default=argparse.SUPPRESS, help='the all-users folder')
+    parser = Parser(prog='ecce-pack', description=__doc__.split('\n')[0], parents=[common])
+    sub = parser.add_subparsers(dest='command', parser_class=lambda **kw: Parser(parents=[common], **kw))
+    for name in ('install', 'update', 'remove'):
+        p = sub.add_parser(name)
+        p.add_argument('target', metavar='ZIP|NAME')
+        if name == 'install':
+            p.add_argument('--allow-downgrade', action='store_true')
+    sub.add_parser('list')
+    sub.add_parser('available')
+    sub.add_parser('verify').add_argument('target', nargs='?', metavar='NAME')
+    sub.add_parser('paths').add_argument('--code')
+    return parser
+
+
+def run(args, ctx):
+    system = getattr(args, 'system', False)
+    cmd = args.command
+    if cmd == 'install':
+        return do_install(ctx, args.target, system, args.allow_downgrade)
+    if cmd == 'update':
+        return do_update(ctx, args.target, system)
+    if cmd == 'remove':
+        return do_remove(ctx, args.target, system)
+    if cmd == 'list':
+        packs = [describe(*p) for p in installed()]
+        return {'packs': packs, 'message': '%d pack(s)' % len(packs)}
+    if cmd == 'available':
+        return do_available(ctx)
+    if cmd == 'verify':
+        return do_verify(ctx, args.target)
+    if cmd == 'paths':
+        return do_paths(ctx, args.code)
+    raise PackError(USAGE, 'a command is required: install, update, remove, list, available, verify or paths')
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    want_json = '--json' in argv
+    ctx = Context(verbose='--verbose' in argv)
+    try:
+        args = build_parser().parse_args(argv)
+        want_json = getattr(args, 'json', False)
+        ctx.verbose = getattr(args, 'verbose', False)
+        result = dict(run(args, ctx))
+        result.update(result='ok', code=OK)
+        code = OK
+    except PackError as err:
+        ctx.log('error', str(err))
+        result = {'result': 'error', 'code': err.code, 'message': str(err)}
+        if err.pack:
+            result['pack'] = err.pack
+        code = err.code
+    except SystemExit as err:      # argparse --help
+        return err.code or 0
+    if want_json:
+        print(json.dumps(result, sort_keys=True))
+    elif code == OK:
+        for key in ('message',):
+            print(result.get(key, ''))
+        for pack in result.get('packs', []):
+            if 'status' in pack:
+                print('%-12s %-10s %-16s %s' % (pack['name'], pack['version'], pack['status'],
+                                                pack['installed'] or ''))
+            else:
+                print('%-12s %-10s %-7s %s%s' % (
+                    pack['name'], pack.get('version', '?'), pack['layer'], pack['location'],
+                    '' if pack['in_use'] else '  (not used)'))
+                for one in pack.get('examples', []):
+                    print('%-12s example set: %s' % ('', one['title']))
+        for f in result.get('files', []):
+            print('%-8s %s' % (f['layer'], f['path']))
+    else:
+        print('ecce-pack: %s' % result['message'], file=sys.stderr)
+    return code
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -16,13 +16,16 @@ class EcceqmRunTypeFrame(EcceFrame):
         self.Finalize()
 
 
+TS_RUNTYPES = ("Transition State (Opt-TS)", "Transition State (Two Ends)")
+
+
 class EcceqmRunTypePanel(EccePanel):
     def __init__(self, parent, helpURL):
         EccePanel.__init__(self, parent, helpURL)
 
         if (EcceGlobals.RunType == "Vibration" or
                 EcceGlobals.RunType == "GeoVib" or
-                EcceGlobals.RunType == "Transition State (Opt-TS)"):
+                EcceGlobals.RunType in TS_RUNTYPES):
             vibSizer = EcceBoxSizer(self, label="Frequencies", cols=1)
             self.useRaman = EcceCheckBox(self,
                                          label=" Raman activities (about 7 times the cost)",
@@ -31,6 +34,18 @@ class EcceqmRunTypePanel(EccePanel):
                                          export=1)
             vibSizer.AddWidget(self.useRaman)
             self.panelSizer.Add(vibSizer)
+
+        if EcceGlobals.RunType in ("Geometry", "GeoVib") + TS_RUNTYPES:
+            optSizer = EcceBoxSizer(self, label="Geometry Steps", cols=1)
+            #  In a scan the limit holds for each point.
+            optSizer.AddWidget(EcceSpinCtrl(self,
+                                            hardRange="[1..)",
+                                            softRange="[1..1000]",
+                                            name="ES.Runtype.ECCEQM.MaxSteps",
+                                            default=100,
+                                            label="Max. geometry steps:",
+                                            export=1))
+            self.panelSizer.Add(optSizer)
 
         if EcceGlobals.RunType == "Transition State (Opt-TS)":
             tsSizer = EcceBoxSizer(self, label="Saddle-Point Search", cols=1)
@@ -64,6 +79,24 @@ class EcceqmRunTypePanel(EccePanel):
                                             export=1)
             tsSizer.AddWidget(self.tsHessEvery)
             self.panelSizer.Add(tsSizer)
+
+        if EcceGlobals.RunType == "Transition State (Two Ends)":
+            endsSizer = EcceBoxSizer(self, label="Search from Reactant and Product", cols=1)
+            endsSizer.AddWidget(EcceSpinCtrl(self,
+                                             hardRange="[3..51]",
+                                             softRange="[3..51]",
+                                             name="ES.Runtype.TS.Images",
+                                             default=9,
+                                             label="Points on the path (no TS guess):",
+                                             export=1))
+            endsSizer.AddWidget(EcceSpinCtrl(self,
+                                             hardRange="[0..)",
+                                             softRange="[0..20]",
+                                             name="ES.Runtype.TS.HessianEvery",
+                                             default=0,
+                                             label="New Hessian every n steps (0: automatic):",
+                                             export=1))
+            self.panelSizer.Add(endsSizer)
 
         if EcceGlobals.RunType == "IRC":
             ircSizer = EcceBoxSizer(self, label="Reaction Path", cols=1)

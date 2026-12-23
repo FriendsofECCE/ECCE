@@ -583,6 +583,7 @@ class Session(object):
         self.extra = extra or {}
         self.log = open(log, "w")
         self._sid = None
+        self.logins = 0     # login windows organizer() answered
         self.proc = subprocess.Popen(
             list(prefix) + [os.path.join(wrappers, "ecce")] + list(argv),
             env=self.env(),
@@ -643,14 +644,21 @@ class Session(object):
         # ensureRealUserAccount()'s password; the gateway asks for it first.
         deadline = time.time() + 90
         frame = None
+        # Each login window once: xwininfo still lists one that is closing,
+        # and a second "ecce"+Return lands on the next window to take the
+        # focus, such as the broker's refusal dialog (#1467).
+        answered = set()
         while time.time() < deadline and not frame:
             titles = self.display.windows()
             frame = next((w for w in self.mine(titles)
                           if (title(w[1]) if callable(title)
                               else title in w[1])), None)
             auth = next((w for w in titles
-                         if w[1] == "ECCE Authentication"), None)
+                         if w[1] == "ECCE Authentication"
+                         and w[0] not in answered), None)
             if auth and not frame:
+                answered.add(auth[0])
+                self.logins += 1
                 env = self.display.env()
                 subprocess.run(["xdotool", "windowfocus",
                                 str(int(auth[0], 16))], env=env, timeout=10,
@@ -744,10 +752,18 @@ def caseOrganizer(checks, display, logdir):
                      "its socket exists (%s)" % sock)
         t0 = time.time()
         quitVia(display, frame)
+        #  The grace runs from the gateway's exit, not from `ecce`'s
+        #  return: the wrappers' exit sweep scans /proc and takes many
+        #  seconds on a host with a thousand processes (#1467).
+        while alive(gw) and time.time() - t0 < 60:
+            time.sleep(0.2)
+        tg = time.time()
+        time.sleep(5)
+        kept = alive(amq) and time.time() - tg < 9
         endsCleanly(checks, session, d, gw, t0)
         if builtin():
-            checks.check(alive(amq), "the broker outlives the gateway by "
-                         "its grace")
+            checks.check(kept, "the broker outlives the gateway by "
+                         "its grace (alive 5 s after the gateway ended)")
         brokerStopped(checks, amq, "the user's last session ended "
                       "(mode 1, #191)", sock)
         checks.check(portOpen(fixture.dataserverPort()),
@@ -1928,6 +1944,10 @@ def caseShared(checks, display, logdir):
         frame2 = second.organizer()
         if not checks.check(frame2, "user 2's Organizer opened"):
             return
+        # User 2 has a local data folder, so only the broker needs the login.
+        checks.check(first.logins == 1 and second.logins == 1,
+                     "each user was asked for the login once (%d, %d)"
+                     % (first.logins, second.logins))
         gw2 = gatewayIsTheTree(checks, second)
         linked = connectedTo(sport)
         for who, home, gw, session in (("user 1", users[0], gw1, first),
@@ -2336,6 +2356,8 @@ def caseLocal(checks, display, logdir):
         frame = session.organizer()
         if not checks.check(frame, "the Organizer opened"):
             return
+        checks.check(session.logins == 0,
+                     "a local session with its own broker asks for no login")
         say("    window: %r" % (frame[1],))
         orgs = named(d, "organizer")
         exe = os.readlink("/proc/%d/exe" % orgs[0]) if orgs else ""

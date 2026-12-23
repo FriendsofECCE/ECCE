@@ -229,6 +229,13 @@ bool MdTask::fragment(Fragment* frag)
   }
   EcceURL moleculeUrl;
 
+  // A PDB file would hold beads as atoms without an element.
+  if (frag && frag->numBeads() > 0) {
+    p_msgStack->add("BEADS", "The structure is made of beads, which this "
+                    "code cannot take.");
+    return false;
+  }
+
   if (frag && frag->numAtoms()>0) { // save fragment to file
     // First create the file:
     ostrstream os;

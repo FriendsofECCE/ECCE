@@ -269,6 +269,11 @@ one of two places on this computer.
 
 ### On a data server
 
+The data server that ECCE starts for you on this computer is deprecated in
+9.7.1 and will be removed in ECCE 9.8. To move your projects to a folder on
+this computer or to a central server, see
+[Moving off the per-user data server](per-user-data-server.md).
+
 ECCE starts a data server for you. Before your first start, create your
 account on it:
 
@@ -332,6 +337,22 @@ Local mode reads the structure and basis-set libraries from the
 ![The Organizer after the first start](img/organizer-first-start.png)
 
 <!-- capture: Organizer window, freshly started in local data mode, nothing selected, Run State Legend visible -->
+
+## Changing a code that comes with ECCE
+
+A site that wants its own version of a code's files (an added functional, a
+changed input template) changes a copy of the code's pack, not the installed files:
+
+1. Copy the code's folder, for example `data/client/packs/ORCA` in the ECCE
+   installation, to `/opt/ecce/packs/` for all users of the machine, or to
+   `~/.local/share/ecce/packs/` for yourself.
+2. Change the files in the copy.
+3. Raise the `version` in its `manifest.json` above the one that comes with ECCE.
+4. Start ECCE again. `ecce-pack list` shows which copy is in use.
+
+After an update of ECCE, make the copy again from the new pack. Changed files put
+into the installation's `data/client/cap` or `scripts/parsers`, as was done with
+ECCE 9.7.0 and earlier, are not used for these codes; the log names such a file.
 
 ## Notice of new releases
 

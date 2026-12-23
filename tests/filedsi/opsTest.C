@@ -16,8 +16,11 @@
 using namespace std;
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/resource.h>
+#include <signal.h>
 #include <sys/wait.h>
 
 #include "dsm/EDSI.H"
@@ -277,6 +280,67 @@ int main(int argc, char **argv)
           diskProp(root + "/projA/other.txt", ns + ":old") == "",
           "copy with overwrite YES replaces content and properties");
     delete e;
+  }
+
+  // A write that runs out of room (a file-size limit stands in for a full
+  // disk) is reported and leaves nothing half done.
+  {
+    const string held = root + "/projA/series.txt";
+    const string before = string(1000, 'a') + "</end>";
+    { ofstream(held) << before; }
+    struct rlimit old, small;
+    getrlimit(RLIMIT_FSIZE, &old);
+    small = old;
+    small.rlim_cur = 4096;
+    signal(SIGXFSZ, SIG_IGN);
+    setrlimit(RLIMIT_FSIZE, &small);
+    const string big(100000, 'b');
+    EDSI *e = EDSIFactory::getEDSI(url(root + "/projA/big.txt"));
+    istringstream in(big);
+    const bool stream = e->putDataSet(in);
+    const string why = e->m_msgStack.getMessage();
+    const bool text = e->putDataSet(big.c_str());
+    delete e;
+    e = EDSIFactory::getEDSI(url(held));
+    const bool added = e->appendDataSet(big.c_str(), 6);
+    istringstream again(big);
+    const bool replaced = e->putDataSet(again);
+    delete e;
+    e = EDSIFactory::getEDSI(url(root + "/projA/new.txt"));
+    const bool begun = e->appendDataSet(big.c_str(), 0);
+    delete e;
+    setrlimit(RLIMIT_FSIZE, &old);
+    check(!stream && !text, "a file that does not fit is reported");
+    check(why.find("big.txt") != string::npos, "with its name", why);
+    check(!onDisk(root + "/projA/big.txt"), "and no part of it is left");
+    check(!added && slurp(held) == before, "a failed append leaves the file as it was");
+    check(!replaced && slurp(held) == before, "a failed replacement leaves the earlier version");
+    check(!begun && !onDisk(root + "/projA/new.txt"), "a failed first append leaves no file");
+
+    // A link is followed, not replaced; /dev/full refuses every write.
+    const string link = root + "/projA/link.txt";
+    struct stat st;
+    if (onDisk("/dev/full") && symlink("/dev/full", link.c_str()) == 0) {
+      e = EDSIFactory::getEDSI(url(link));
+      const bool first = e->putDataSet("x"), second = e->putDataSet("x");
+      delete e;
+      check(!first && !second && lstat(link.c_str(), &st) == 0 && S_ISLNK(st.st_mode),
+            "a full device is reported each time and its link stays");
+      unlink(link.c_str());
+    }
+    if (symlink(held.c_str(), link.c_str()) == 0) {
+      chmod(held.c_str(), 0640);
+      e = EDSIFactory::getEDSI(url(link));
+      const bool put = e->putDataSet("new");
+      delete e;
+      check(put && slurp(held) == "new" && lstat(link.c_str(), &st) == 0 &&
+            S_ISLNK(st.st_mode) && stat(held.c_str(), &st) == 0 &&
+            (st.st_mode & 0777) == 0640,
+            "a replacement goes through a link and keeps the permissions");
+      unlink(link.c_str());
+    }
+    check(system(("ls -A '" + root + "/projA' | grep -q 'ecce-meta.put'").c_str()) != 0,
+          "no temporary file is left");
   }
 
   // Delete a calculation, then a whole project.

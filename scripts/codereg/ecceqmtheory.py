@@ -1,7 +1,7 @@
 from templates import *
 
 # ECCE-QM "Theory Details" dialog.  Deliberately almost empty: the engine is
-# for students, so there are no convergence, grid, memory or thread settings.
+# for students, so there are no threshold, grid, memory or thread settings.
 # The DFT functional list is the one place to add a functional (the keyword
 # it maps to is in ai.ecceqm's %XCKeyword).
 
@@ -96,6 +96,17 @@ class EcceqmTheoryPanel(EccePanel):
         orbSizer.AddWidget(self.unrestricted)
         orbSizer.AddWidget(self.closedNote)
         self.panelSizer.Add(orbSizer)
+        #  Own keys here and in ecceqmruntype.py: another code's limit, with
+        #  that code's default, must not come along when the code is changed.
+        scfSizer = EcceBoxSizer(self, label="SCF", cols=1)
+        scfSizer.AddWidget(EcceSpinCtrl(self,
+                                        hardRange="[1..)",
+                                        softRange="[1..1000]",
+                                        name="ES.Theory.ECCEQM.MaxIterations",
+                                        default=150,
+                                        label="Max. SCF iterations:",
+                                        export=1))
+        self.panelSizer.Add(scfSizer)
         # Mulliken charges are always printed; these add to them.
         chgSizer = EcceBoxSizer(self, label="Extra atomic charges", cols=1)
         for label, name in ((" Löwdin", "ES.Theory.ECCEQM.Loewdin"),
@@ -121,6 +132,13 @@ class EcceqmTheoryPanel(EccePanel):
                                        default=False, export=1)
         dispSizer.AddWidget(self.dispersion)
         self.panelSizer.Add(dispSizer)
+        # Fitted Coulomb and exchange (#1472); ecce-qm refuses a basis set
+        # without a suitable fitting set.
+        fitSizer = EcceBoxSizer(self, label="Speed", cols=1)
+        fitSizer.AddWidget(EcceCheckBox(self, label=" Density fitting (faster; slightly different total energy)",
+                                        name="ES.Theory.ECCEQM.DensityFitting",
+                                        default=False, export=1))
+        self.panelSizer.Add(fitSizer)
         # CPCM implicit solvent, all run types except Raman (warned about by
         # the Calculation Editor and the Launcher, which see the Raman tick).
         solvSizer = EcceBoxSizer(self, label="Solvent", cols=1)

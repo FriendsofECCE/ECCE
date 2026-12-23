@@ -85,9 +85,7 @@ bool ewxImageList::readPixmap(const string& file, string& decLine,
   if (file[0] == '/') {
     pixmapPath = file;
   } else {
-    pixmapPath = Ecce::ecceDataPath();
-    pixmapPath.append("/client/pixmaps/");
-    pixmapPath.append(file);
+    pixmapPath = Ecce::codeFile(Ecce::CodePixmaps, file);
   }
 
   ifstream ifs(pixmapPath.c_str()); 

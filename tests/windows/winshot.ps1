@@ -10,6 +10,7 @@ Add-Type @"
 using System; using System.Text; using System.Runtime.InteropServices;
 public static class W {
   public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32")] public static extern bool SetProcessDPIAware();
   [DllImport("user32")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32")] public static extern bool ShowWindow(IntPtr h, int c);
@@ -31,6 +32,8 @@ public static class W {
   }
 }
 "@
+# Else a scaled display gives the window's size in unscaled pixels: a cut picture.
+[W]::SetProcessDPIAware() | Out-Null
 $h = [IntPtr]::Zero
 for ($i = 0; $i -lt $Repeat -and $h -eq [IntPtr]::Zero; $i++) {
   if ($Title) { $h = [W]::Find([uint32]$ProcId, $Title) } else { $h = (Get-Process -Id $ProcId).MainWindowHandle }

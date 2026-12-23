@@ -1,0 +1,43 @@
+ecce-md: classical molecular dynamics for teaching
+units nm, ps, u, e, kJ/mol, K, bar
+
+title test
+runtype md
+atoms 32
+threads 1
+box 1.080000 1.080000 1.080000
+density 1.685089 g/cm^3
+model noble-gases: Rutkai, Thol, Span, Vrabec, Mol. Phys. 115, 1104 (2017), full Lennard-Jones: use lj_cutoff tail
+cutoff 0.5000, skin 0.1000
+lennard-jones shifted to zero at the cutoff, mixing lorentz-berthelot
+coulomb none (no charges)
+timestep 0.005000, steps 100, velocity verlet, nve
+first step 200, last step 300
+velocities from the restart file
+
+      step         time  temperature        potential          kinetic            total               lj          coulomb       pressure
+       200       1.0000      13.7693      -110.328247         5.323515      -105.004732      -110.328247         0.000000       621.4978
+       250       1.2500      27.0983      -115.481015        10.476813      -105.004202      -115.481015         0.000000       347.1778
+       300       1.5000      15.5519      -111.016042         6.012700      -105.003342      -111.016042         0.000000       609.7683
+
+Averages over 101 steps            mean      fluctuation (rms)
+  temperature  K               21.115693         5.711590
+  potential    kJ/mol        -113.167999         2.208094
+  kinetic      kJ/mol           8.163802         2.208229
+  total        kJ/mol        -105.004197         0.000404
+  pressure     bar            481.196329       124.859827
+  energy drift 6.449798e-05 kJ/mol/ps per atom
+
+Final energies
+  lj        -111.0160422331 kJ/mol
+  coulomb   0.0000000000 kJ/mol
+  potential -111.0160422331 kJ/mol
+  kinetic   6.0127002842 kJ/mol
+  pressure  609.76832961 bar
+  pressure xx yy zz  640.22529564 675.15214316 513.92755004 bar
+  momentum  4.363e-14 -2.665e-15 -3.242e-14 u nm/ps
+
+neighbour list built 3 times, 7.5 pairs per atom
+wall time 0.000 s, 209243 steps/s
+ecce-md finished normally
+

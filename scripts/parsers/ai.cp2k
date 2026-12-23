@@ -314,7 +314,7 @@ class CP2K(Generator):
 
     def CP2KGlobal(self, *args):
         run = b'GEO_OPT' if self.value('RunType') == b'Geometry' else (b'ENERGY_FORCE' if self.flag('ES.Runtype.GPW.PrintForces', 1) else b'ENERGY')
-        return b'\n'.join([b'&GLOBAL', b'  PROJECT ' + self.projectName(), b'  RUN_TYPE ' + run, b'  PRINT_LEVEL MEDIUM', b'&END GLOBAL'])
+        return b'\n'.join([b'&GLOBAL', b'  PROJECT ' + self.projectName(), b'  RUN_TYPE ' + run, b'  PRINT_LEVEL MEDIUM', b'  ECHO_INPUT', b'&END GLOBAL'])
 
     def needsForces(self):
         return self.value('RunType') == b'Geometry' or self.flag('ES.Runtype.GPW.PrintForces', 1)
@@ -397,8 +397,13 @@ class CP2K(Generator):
                 b'  &QS', b'    METHOD GPW', b'    EPS_DEFAULT 1.0E-10', b'  &END QS',
                 b'  &POISSON', b'    PERIODIC XYZ', b'  &END POISSON']
         dft += indent(2, self.scfLines()) + indent(2, self.xcLines())
+        # CP2K's default Hirshfeld shape (GAUSSIAN) gives wrong charges for ions
+        # such as Na; DENSITY uses atomic reference densities.  The input is
+        # echoed (ECHO_INPUT) because the output never names the shape.
+        dft += [b'  &PRINT', b'    &HIRSHFELD', b'      SHAPE_FUNCTION DENSITY', b'    &END HIRSHFELD']
         if self.flag('ES.Theory.GPW.PrintHomoLumoGap', 0) and not self.flag('ES.Theory.GPW.UseOT', 1):
-            dft += [b'  &PRINT', b'    &MO', b'      EIGENVALUES T', b'    &END MO', b'  &END PRINT']
+            dft += [b'    &MO', b'      EIGENVALUES T', b'    &END MO']
+        dft.append(b'  &END PRINT')
         dft.append(b'&END DFT')
         sub = [b'&SUBSYS', b'  &CELL']
         for axis, vector in zip((b'A', b'B', b'C'), self.cell):

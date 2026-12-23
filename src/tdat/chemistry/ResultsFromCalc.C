@@ -1,5 +1,6 @@
 // results.h5 for a parsed calculation (#690): see tdat/ResultsFromCalc.H.
 #include "tdat/ResultsFromCalc.H"
+#include "tdat/FrameTimes.H"
 
 #include <algorithm>
 #include <cmath>
@@ -244,11 +245,18 @@ PropVector *vectorOf(IPropCalculation *calc, const char *key)
   return v != 0 && v->rows() > 0 ? v : 0;
 }
 
+vector<double> numbers(PropVector *v)
+{
+  vector<double> out;
+  for (int i = 0; i < (int)v->rows(); i++) out.push_back(v->value(i));
+  return out;
+}
+
 // One trace from a structure property and its per-point companions; a
 // companion whose length does not match the structures is left out.
 void addTrace(Model& m, const string& name, PropTSVecTable *geom,
               PropVector *energy, PropVector *value, PropVector *time,
-              PropTSVecTable *cell)
+              PropTSVecTable *cell, PropVector *frameTime = 0)
 {
   const size_t N = m.natoms();
   if (geom == 0 || N == 0 || geom->tables() == 0) return;
@@ -263,7 +271,15 @@ void addTrace(Model& m, const string& name, PropTSVecTable *geom,
     if (x.size() != 3*N) return;
     for (size_t k = 0; k < x.size(); k++) t.coord.push_back(x[k]*lf);
   }
-  if (energy != 0 && (size_t)energy->rows() == np) {
+  // Frames with times of their own take the energies and times by time.
+  const bool own = frameTime != 0 && (size_t)frameTime->rows() == np;
+  if (own) {
+    t.time = numbers(frameTime);
+    const double ef = energy != 0 ? toHartree(energy->units()) : 0;
+    if (time != 0 && ef != 0)
+      for (double e : FrameTimes::atFrames(t.time, numbers(time), numbers(energy)))
+        t.energy.push_back(e*ef);
+  } else if (energy != 0 && (size_t)energy->rows() == np) {
     const double ef = toHartree(energy->units());
     if (ef != 0) for (size_t i = 0; i < np; i++) t.energy.push_back(energy->value((int)i)*ef);
   }
@@ -274,7 +290,7 @@ void addTrace(Model& m, const string& name, PropTSVecTable *geom,
     else if (t.valueUnit == "Angstrom") { f = bohrPerAngstrom(); t.valueUnit = "bohr"; }
     for (size_t i = 0; i < np; i++) t.value.push_back(value->value((int)i)*f);
   }
-  if (time != 0 && (size_t)time->rows() == np)
+  if (!own && time != 0 && (size_t)time->rows() == np)
     for (size_t i = 0; i < np; i++) t.time.push_back(time->value((int)i));
   if (cell != 0 && (size_t)cell->tables() == np && toBohr(cell->units()) != 0) {
     const double cf = toBohr(cell->units());
@@ -285,6 +301,25 @@ void addTrace(Model& m, const string& name, PropTSVecTable *geom,
     }
   }
   m.trace.push_back(t);
+}
+
+// Every quantity of an MD run's table, at the table's own times.
+void addSeries(IPropCalculation *calc, Model& m)
+{
+  PropVector *time = vectorOf(calc, "TIMEVEC");
+  if (time == 0 || time->rows() < 2) return;
+  const vector<double> t = numbers(time);
+  for (const char *key : {"TEVEC", "MDPEVEC", "MDKEVEC", "TEMPVEC", "PRESSVEC",
+                          "MDVOLVEC", "MDDENSVEC"}) {
+    PropVector *v = vectorOf(calc, key);
+    if (v == 0 || (size_t)v->rows() != t.size()) continue;
+    resultsh5::Series s;
+    s.name = key;
+    s.unit = v->units();
+    s.time = t;
+    s.value = numbers(v);
+    m.series.push_back(s);
+  }
 }
 
 // Scans and IRCs: one optimised structure per point.  GEOMTRACE: every
@@ -307,13 +342,16 @@ void addTraces(IPropCalculation *calc, Model& m)
     addTrace(m, "irc", table("IRCGEOM"), vectorOf(calc, "IRCENERGY"),
              vectorOf(calc, "IRCCOORD"), 0, 0);
   }
+  addSeries(calc, m);
   PropTSVecTable *g = table("GEOMTRACE");
   if (g == 0 || g->tables() < 2) return;
   PropVector *time = vectorOf(calc, "TIMEVEC");
-  const char *name = time != 0 ? "md"
+  PropVector *frameTime = vectorOf(calc, "FRAMETIME");
+  const char *name = time != 0 || frameTime != 0 ? "md"
       : (calc->getProperty("CONFREL") || calc->getProperty("POSESCORE")) ? "ensemble"
       : "optimization";
-  addTrace(m, name, g, vectorOf(calc, "TEVEC"), 0, time, table("LATTICEVEC"));
+  addTrace(m, name, g, vectorOf(calc, "TEVEC"), 0, time, table("LATTICEVEC"),
+           frameTime);
 }
 
 
@@ -948,8 +986,9 @@ bool build(IPropCalculation *calc, Model& m, string& line, string& why)
 
 
 
-bool store(IPropCalculation *calc, string& line)
+bool store(IPropCalculation *calc, string& line, bool *refused)
 {
+  if (refused) *refused = false;
   if (!enabled()) { line = "results.h5 is switched off (ECCE_RESULTS_H5=0)"; return false; }
   //  ECCE-QM writes the file from its own full-precision data, with the
   //  Hessian the parsed properties lack; one that passes the same checks is
@@ -983,6 +1022,7 @@ bool store(IPropCalculation *calc, string& line)
   if (ok) {
     ok = calc->storeFile(FILE_NAME, path);
     if (!ok) err = "the data store did not take the file";
+    if (!ok && refused) *refused = true;
   }
   std::remove(path.c_str());
   forget(calc);
@@ -1400,7 +1440,7 @@ bool codeColumns(IPropCalculation*, const resultsh5::Model&, vector<vector<doubl
 void addProperties(IPropCalculation*, resultsh5::Model&) {}
 string check(resultsh5::Model&) { return string(); }
 bool build(IPropCalculation*, resultsh5::Model&, string&, string& why) { why = "built without HDF5"; return false; }
-bool store(IPropCalculation*, string& line) { line = "built without HDF5"; return false; }
+bool store(IPropCalculation*, string& line, bool*) { line = "built without HDF5"; return false; }
 std::shared_ptr<const resultsh5::Model> stored(IPropCalculation*) { return std::shared_ptr<const resultsh5::Model>(); }
 std::shared_ptr<const resultsh5::Model> storedAny(IPropCalculation*) { return std::shared_ptr<const resultsh5::Model>(); }
 static TProperty *fileProperty(IPropCalculation *calc, const string& key) { return calc ? calc->getProperty(key) : 0; }

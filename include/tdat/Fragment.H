@@ -88,6 +88,17 @@ class Fragment
       void charge(const int& value);
       const Counterpoise::States& fragmentStates() const { return p_fragmentStates; }
       void fragmentStates(const Counterpoise::States& states) { p_fragmentStates = states; }
+      // What one unit of the coordinates is (#1202): Angstrom, or the length
+      // of a reduced model (sigma), which has no value in Angstrom.
+      enum LengthUnit { ANGSTROM, REDUCED };
+      LengthUnit lengthUnit() const { return p_lengthUnit; }
+      void lengthUnit(LengthUnit unit) { p_lengthUnit = unit; }
+      // Throws InvalidException when both have atoms and different units; to
+      // be asked before anything of `added` is taken over.
+      void checkLengthUnit(const Fragment& added) const;
+      // The unit as written on screen, UTF-8.
+      const char* lengthSymbol() const { return p_lengthUnit == REDUCED ? "\xCF\x83" : "\xC3\x85"; }
+      int  numBeads() const;
       void editResidueMode(int on_off, int index = -1);
       void pointGroup(const string& group);
       void useSymmetry(const bool& flag);
@@ -285,6 +296,13 @@ class Fragment
       virtual void centerOfMass(double& x, double& y, double& z);
       void residueCenterOfMass(int idx, double& x, double& y, double& z);
       bool containsNubs(void);
+      int numNubs(void);
+      // Where the open bonds are, for the message that says why a structure
+      // cannot be used: "HOH 401, LYS 23 NZ, and 2 more" (one entry per atom
+      // that carries nubs, at most maxShown named), or "" with none.
+      string openBondSites(int maxShown = 5);
+      // "6 open bonds (on HOH 401, LYS 23 NZ, and 2 more)", or "".
+      string openBondsText(int maxShown = 5);
       vector<int> * getNubsIndex();
       void recenterFrag(int iop=0);
       void orientFrag();
@@ -344,12 +362,15 @@ class Fragment
       void addAtoms(const vector<TAtm*>& atoms);
 
       void copyAtoms(const vector<TAtm*>& atoms);
+      void joinLengthUnit(const Fragment& added);
+      bool makeChainsWhole(bool foldIntoCell);
 
 
    protected:
       string                         p_name;
       int                            p_charge;
       Counterpoise::States            p_fragmentStates;
+      LengthUnit                     p_lengthUnit = ANGSTROM;
       string                         p_pointGroup;
       bool                           p_useSymmetry;
       vector<TAtm*>                  p_atoms;

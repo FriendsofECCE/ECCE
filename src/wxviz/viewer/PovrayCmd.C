@@ -389,6 +389,8 @@ void PovrayCmd::preScanFragment(ostream& ostr, SoNode *top)
       return;
     }
 
+    //  Colours are declared by element name, which a bead has not.
+    if (frag->numBeads() > 0) p_useLabel = false;
     string atName;
     for (adx=0; adx<numAtoms; adx++) {
       atm = frag->atomRef(adx);
@@ -555,7 +557,7 @@ void PovrayCmd::addFragment(ostream& ostr, SoNode *top)
       colorByAtom = true;
     for (adx=0; adx<numAtoms; adx++) {
       atm = frag->atomRef(adx);
-      atomicNum = atm->atomicNumber();
+      atomicNum = frag->getAtomIndex(adx);
       style = atm->displayStyle();
       if (style.isDisplayed()) {
         if (style.getStyle() == DisplayStyle::CPK) {
@@ -577,7 +579,7 @@ void PovrayCmd::addFragment(ostream& ostr, SoNode *top)
         if (colorByAtom)
           color = colors[adx];
         else
-          color = colors[atm->atomicNumber()];
+          color = colors[atomicNum];
         const float *rgb = color.getValue();
         ostr << "sphere {" << endl;
         ostr << "< " << coords[0] << "," << coords[1] << "," << -coords[2] << ">, ";
@@ -622,8 +624,8 @@ void PovrayCmd::addFragment(ostream& ostr, SoNode *top)
         } else if (bondParam == "Bicolor-Symmetric") {
           scale = 0.5;
         } else {
-          rad1 = cradii->atomRadii[at1->atomicNumber()];
-          rad2 = cradii->atomRadii[at2->atomicNumber()];
+          rad1 = cradii->atomRadii[frag->getAtomIndex(at1->index())];
+          rad2 = cradii->atomRadii[frag->getAtomIndex(at2->index())];
           //rad1 = tpt.covalentRadius(at1->atomicNumber());
           //rad2 = tpt.covalentRadius(at2->atomicNumber());
           scale = rad1/(rad1+rad2);
@@ -643,7 +645,7 @@ void PovrayCmd::addFragment(ostream& ostr, SoNode *top)
         if (colorByAtom)
           color = colors[at1->index()];
         else
-          color = colors[at1->atomicNumber()];
+          color = colors[frag->getAtomIndex(at1->index())];
         rgb = color.getValue();
         ostr << "cylinder {"<<endl;
         ostr << "  <"<<coords1[0]<<","<<coords1[1]<<","<<-coords1[2]<<">,"<<endl;
@@ -680,7 +682,7 @@ void PovrayCmd::addFragment(ostream& ostr, SoNode *top)
           if (colorByAtom)
             color = colors[at2->index()];
           else
-            color = colors[at2->atomicNumber()];
+            color = colors[frag->getAtomIndex(at2->index())];
           rgb = color.getValue();
           ostr << "cylinder {"<<endl;
           ostr << "  <"<<mid[0]<<","<<mid[1]<<","<<-mid[2]<<">,"<<endl;
@@ -878,7 +880,8 @@ void PovrayCmd::addVectors(ostream& ostr, SoNode *top)
 
     SoCylinder *cylinder;
     node = findFirst(top,SoCylinder::getClassTypeId());
-    if (node) cylinder = (SoCylinder *)node;
+    if (!node) continue;
+    cylinder = (SoCylinder *)node;
     SoSFFloat value;
     value = cylinder->height;
     float vlen = value.getValue();
@@ -887,7 +890,8 @@ void PovrayCmd::addVectors(ostream& ostr, SoNode *top)
 
     SoCone *cone;
     node = findFirst(top,SoCone::getClassTypeId());
-    if (node) cone = (SoCone *)node;
+    if (!node) continue;
+    cone = (SoCone *)node;
     value = cone->height;
     float clen = value.getValue();
     value = cone->bottomRadius;

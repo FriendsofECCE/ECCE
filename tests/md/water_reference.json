@@ -1,0 +1,15 @@
+{
+ "system": "500 SPC/E, 300 K, 1 bar, 0.9 nm with dispersion correction, PME, GROMACS, 4 ns at 2 fs",
+ "potential": [
+  -46.7108794259755,
+  0.0049423670279889476
+ ],
+ "pressure": [
+  5.940670167375,
+  6.985417130218168
+ ],
+ "density": [
+  0.9983478992733249,
+  0.00035459912288658577
+ ]
+}

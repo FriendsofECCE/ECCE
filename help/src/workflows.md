@@ -236,7 +236,8 @@ takes them from several steps at once.
 1. Click the first box, then **Ctrl-click** the other boxes (two or three
    in all). Ctrl-click on a picked box takes it out again; a click without
    Ctrl leaves only that box.
-2. Click a code button: **G16** or **ORCA**. Other codes cannot be joined.
+2. Click a code button: **ECCE-QM**, **G16** or **ORCA**. Other codes cannot be
+   joined.
 3. In the **New join** window give the step a name and check the role of
    each source: **reactant**, **product** or **TS guess**. There must be
    one reactant and one product, and at most one TS guess. A source that is
@@ -244,8 +245,10 @@ takes them from several steps at once.
    will be made:
    - G16 with two sources: **QST2**. With three: **QST3**.
    - ORCA: **NEB-TS**, with the TS guess optional.
-4. Choose **Create**. The step is made with the run type
-   Transition State + Frequencies of the code, its own structure is the
+   - ECCE-QM: **TS from two ends**, with the TS guess optional; see
+     [Transition state from reactant and product](ecce-qm.md#transition-state-from-reactant-and-product).
+4. Choose **Create**. The step is made with the code's run
+   type for this search, which also computes the frequencies, its own structure is the
    reactant's, and its charge and multiplicity are the reactant's. One arrow
    from each source goes to it, labelled with the role and the point, for
    example **TS guess (maximum)**.

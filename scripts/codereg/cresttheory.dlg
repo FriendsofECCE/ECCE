@@ -1,0 +1,11 @@
+# Same settings as cresttheory.py; keep the two in step.
+# A solvation shell has one solvent: the molecule chosen in the Runtype dialog,
+# shown here but not editable (and so left out of the summary).
+
+dialog title="ECCE CREST Editor: Theory Details"
+restored name=qcgSolvent key=ES.Runtype.QCG.Solvent default=water
+list SHELL = Solvation Shell
+box label="Implicit Solvent" cols=1
+combo name=ES.Theory.Solvent.Model label="Model:" choices="None|ALPB|GBSA" default=None default_if="runtype in @SHELL => ALPB" export=1
+force name=ES.Theory.Solvent.Name value=$qcgSolvent when="runtype in @SHELL" silent=1
+combo name=ES.Theory.Solvent.Name label="Solvent:" choices="water|acetone|acetonitrile|aniline|benzaldehyde|benzene|ch2cl2|chcl3|cs2|dioxane|dmf|dmso|ether|ethylacetate|furane|hexadecane|hexane|methanol|nitromethane|octanol|woctanol|phenol|toluene|thf" default=water export=1 enable_if="!(runtype in @SHELL) && ES.Theory.Solvent.Model!=None"

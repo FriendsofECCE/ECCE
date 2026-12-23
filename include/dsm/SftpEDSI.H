@@ -99,13 +99,19 @@ class SftpEDSI : public EDSI
     // Batch and seedListing puts that text into its cache, so the ordinary
     // reads that follow are answered from memory.  gen is the server
     // generation when the script started; seedListing ignores a stale one.
-    static bool fillListing(const EcceURL& url, string& raw, string& error, unsigned& gen);
+    // Without calcs only the folder itself is listed, not its calculations'
+    // files: enough for the folder's own metadata (#1303).
+    static bool fillListing(const EcceURL& url, string& raw, string& error, unsigned& gen,
+                            bool calcs = true);
     static void seedListing(const EcceURL& url, const string& raw, unsigned gen);
     static unsigned generation();
     // Fill scripts running now; the GUI thread must not wait on a login meanwhile.
     static int listingsInFlight();
     // Waits up to ms for those to end (quit); true when none is running.
     static bool waitListings(int ms);
+    // A worker is logging in or running a script now: what needs the login's
+    // lock (disconnect) must not run on the GUI thread.
+    static bool loginBusy();
     // Remote scripts run so far in this process (tests count round trips).
     static unsigned scriptCount();
     // Prompts are off except on a thread inside probe().

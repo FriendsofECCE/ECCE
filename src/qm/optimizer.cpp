@@ -387,9 +387,13 @@ OptResult optimize_ts(const Molecule& start, const OptOptions& opt,
   Mat H = hessian(mol);
   H = 0.5 * (H + H.transpose());
   Vec g = Eigen::Map<const Vec>(cur.grad.data(), n);
-  double trust = opt.trust, last_energy = 0;
+  // The quadratic model near a saddle holds for shorter steps than in a well,
+  // and an overshoot uphill is not undone by the energy as it is downhill.
+  const double trust_max = std::min(opt.trust_max, 0.3);
+  double trust = std::min(opt.trust, trust_max), last_energy = 0;
   bool have_prev = false;
   Vec mode_prev;   // Cartesian vector of the mode followed at the previous step
+  bool was_negative = false;   // the followed mode has had negative curvature
   int since_hessian = 0, rejected = 0;
   bool retry = false;   // the last trial was turned down; the state is unchanged
   bool fresh = true;    // H was computed at the current geometry
@@ -427,6 +431,19 @@ OptResult optimize_ts(const Molecule& start, const OptOptions& opt,
           const double ov = std::fabs(b.dot(Q * V.col(i)));
           if (ov > best) { best = ov; k = i; }
         }
+      } else if (mode_prev.size() == 0 && opt.ts_direction.size() == n) {
+        const Vec t = V.transpose() * (Q.transpose() * opt.ts_direction);
+        // The top of a path has negative curvature along it, so a mode of
+        // negative curvature with a fair share of the direction goes before a
+        // stiff vibration that happens to overlap more.
+        double best = -1, best_neg = 0.2 * t.norm();
+        int kneg = -1;
+        for (int i = 0; i < m; ++i) {
+          const double ov = std::fabs(t(i));
+          if (ov > best) { best = ov; k = i; }
+          if (e(i) < 0 && ov > best_neg) { best_neg = ov; kneg = i; }
+        }
+        if (kneg >= 0) k = kneg;
       } else if (mode_prev.size() > 0) {
         double best = -1;
         int kb = 0;
@@ -437,7 +454,11 @@ OptResult optimize_ts(const Molecule& start, const OptOptions& opt,
         // A mode that no longer resembles the previous one means the surface
         // has changed under the walk; the lowest mode is the safe choice then.
         k = best > 0.5 ? kb : 0;
+        // Overlap can also hand the walk from the reaction mode to a stiff
+        // vibration; climbing that leads away from every saddle point.
+        if (was_negative && e(k) > 0 && e(0) < 0) k = 0;
       }
+      was_negative = was_negative || e(k) < 0;
       mode_now = Q * V.col(k);
       Vec sq = Vec::Zero(m);
       const double lp = 0.5 * e(k) + 0.5 * std::sqrt(e(k) * e(k) + 4 * F(k) * F(k));
@@ -525,7 +546,7 @@ OptResult optimize_ts(const Molecule& start, const OptOptions& opt,
     // predicted the change, and every step is taken.
     const double ratio = std::fabs(pred) > 1e-12 ? dE / pred : 1.0;
     if (ratio < 0.25 || ratio > 4.0) trust = std::max(0.5 * s.norm(), 1e-2);
-    else if (ratio > 0.75 && ratio < 1.33 && s.norm() > 0.8 * trust) trust = std::min(2 * trust, opt.trust_max);
+    else if (ratio > 0.75 && ratio < 1.33 && s.norm() > 0.8 * trust) trust = std::min(2 * trust, trust_max);
     last_energy = cur.energy;
     have_prev = true;
     mode_prev = mode_now;

@@ -100,6 +100,7 @@ def main():
         print("  %s %s" % ("ok  " if ok else "FAIL", what))
         if not ok:
             failures.append(what)
+        return ok
 
     work = tempfile.mkdtemp(prefix="mlp-mace-")
     deck = os.path.join(work, "deck.mlpin")
@@ -118,8 +119,6 @@ def main():
     check("Optimisation converged" in out, "the optimisation converged")
     cells = re.findall(r"^cell: (.+)$", out, re.M)
     if check(bool(cells), "cells are printed"):
-        pass
-    if cells:
         a = float(cells[-1].split()[0])
         check(5.6 < a < 5.8, "lattice parameter %.3f A is between 5.6 and 5.8" % a)
     m = re.search(r"^Total energy: (\S+) eV", out, re.M)

@@ -5,9 +5,10 @@
 #include <vector>
 
 #include "util/MdTopology.H"
+#include "util/MdTrajectory.H"
 
 /**
- * Analyses of a GROMACS trajectory for teaching: the distribution of atomic
+ * Analyses of a GROMACS, ECCE-MD or LAMMPS trajectory for teaching: the distribution of atomic
  * speeds and the mean-square displacement with its diffusion coefficient.
  * No wx; the Builder's panels only draw what these return.
  */
@@ -31,6 +32,12 @@ struct MsdCurve
    int molecules = 0;
    std::vector<double> time;   ///< ps (lag times)
    std::vector<double> msd;    ///< nm^2
+   /// Set when the path was followed by nearest images and may be folded back:
+   bool folded = false;
+   double longSteps = 0;       ///< share of the steps between frames above 0.4 of the box edge
+   double interval = 0;        ///< ps between frames
+   double edge = 0;            ///< nm, the shortest box edge
+   double flight = 0;          ///< nm, rms speed x interval; 0 without velocities
 };
 
 struct DiffusionFit
@@ -54,20 +61,41 @@ double mbRms(double massU, double T);
 DiffusionFit fitDiffusion(const std::vector<double>& time,
                           const std::vector<double>& msd, double from, double to);
 
+/** Why D from this fit is not to be trusted, or "": the molecules have moved
+    less than the distance to a neighbour (0.3 nm; 1 sigma in reduced units),
+    or the MSD does not grow linearly. */
+std::string diffusionWarning(const std::vector<double>& time,
+                             const std::vector<double>& msd, const DiffusionFit& fit,
+                             bool reduced = false);
+/// The same for a whole curve; a folded path comes first, as it spoils the rest.
+std::string diffusionWarning(const MsdCurve& curve, const DiffusionFit& fit, bool reduced = false);
+
+/** Nearest periodic image of d along the box vector rows (rectangular or
+    triclinic, lower-triangular as GROMACS stores it). */
+void mdMinimumImage(double d[3], const float box[3][3]);
+
 /** D in 10^-5 cm^2/s from nm^2/ps. */
 inline double toE5cm2s(double nm2ps) { return nm2ps * 1000.0; }
 
 /** Reference-temperature speed histograms per distinct atom mass; the
     frames need velocities.  nbins bins span 0 to 4.5 times the most
-    probable speed of the lightest atom. */
-bool speedDistribution(const std::string& trr, const MdTopology& top,
+    probable speed of the lightest atom.  With molecules, the speeds of the
+    centres of mass, one curve per molecule type: atoms joined by rigid bonds
+    do not follow Maxwell-Boltzmann with their own mass, their molecule does. */
+bool speedDistribution(const MdSource& trr, const MdTopology& top,
                        double refT, int nbins, std::vector<SpeedCurve>& out,
-                       std::string& error);
+                       std::string& error, bool molecules = false);
+
+/** Temperature (K) of the motion of the molecules' centres of mass, averaged
+    over the frames: the reference of a run at constant energy.  0 on error. */
+double translationTemperature(const MdSource& traj, const MdTopology& top,
+                              std::string& error);
 
 /** MSD of molecule centres of mass, unwrapped through the periodic box,
     averaged over time origins; at most maxLags lag times, spaced evenly in
     log time.  Molecules are made whole around their first atom. */
-bool displacement(const std::string& traj, const MdTopology& top,
+///  A path without stored images follows the nearest image; see MsdCurve::folded.
+bool displacement(const MdSource& traj, const MdTopology& top,
                   int maxLags, std::vector<MsdCurve>& out, std::string& error);
 
 /// The records of the parse file (one string without blanks per record),

@@ -25,6 +25,7 @@ using std::vector;
 #include "dsm/QstStructures.H"
 #include "tdat/ESPConstraintModel.H"
 #include "tdat/GeomConstraintModel.H"
+#include "tdat/GeomConstraintUse.H"
 
 #include "wxgui/WxFeedback.H"
 #include "wxgui/FeedbackSaveHandler.H"
@@ -224,6 +225,8 @@ class CalcEd: public CalcEdGUI,
     std::string notReadyReason(int *box = 0) const;
     void markBlockingBox(int box, const std::string& why);
     void updateNotes();
+    bool wrapNotes();
+    void growForNotes();
     bool isGbsValid();
 
     // refresh & enable/disable & show/hide indicated field sets
@@ -270,6 +273,9 @@ class CalcEd: public CalcEdGUI,
     void showGeomEditor();
     std::string p_notReadyWhy;
     wxString p_notesText;
+    int p_notesWidth = -1;          // width the shown note is wrapped to
+    bool p_notesGrowing = false;    // growForNotes() is already queued
+    std::string p_testNote;         // extra note text (script command notetext)
     void refreshOrbitalGuess();
     bool deckNamesOrbitalGuess();
     void showPartialEditor();
@@ -293,7 +299,8 @@ class CalcEd: public CalcEdGUI,
     void refreshConstraintCount();
     string constraintNote() const;
     /// What this code's input does with them for the chosen run type.
-    GeomConstraintModel::Use constraintUse() const;
+    GeomConstraintUse constraintUse() const;
+    bool constraintsUsed() const;
     void updateESPModel();
     void clearESPModel();
 
@@ -359,6 +366,9 @@ class CalcEd: public CalcEdGUI,
     /** A Vina deck whose search box holds almost no receptor (#1423): the
      *  checker script is given no coordinates, so this is judged here. */
     void addVinaBoxFinding(const string& deck, vector<VerifyFinding>& findings);
+    void addVinaBoxSizeFinding(const string& deck, vector<VerifyFinding>& findings);
+    void addVinaPrepFinding(const string& deck, vector<VerifyFinding>& findings);
+    void addVinaDuplicateFinding(const string& deck, vector<VerifyFinding>& findings);
 
     /** Set the lamp, or clear it when `checked` is false. */
     void setVerifyLight(bool checked, VerifyFinding::Level level,
@@ -515,6 +525,7 @@ class CalcEd: public CalcEdGUI,
     int p_constraintCount;
     /** of those, the ones that are not a scan, and each scan as text. */
     int p_fixedCount = 0;
+    int p_kindCounts[4] = {0, 0, 0, 0};  ///< fixed, bond, angle, torsion
     vector<string> p_scanTexts;
 
     /** the partial charge dialog. */

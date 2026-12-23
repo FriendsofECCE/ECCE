@@ -20,7 +20,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.join(HERE, 'fixtures', 'xtb')
-PARSER = os.path.join(HERE, '..', '..', 'scripts', 'parsers', 'xtb.mo')
+PARSER = os.path.join(os.environ.get('ECCE_TEST_PARSERS_DIR') or
+                      os.path.join(HERE, '..', '..', 'scripts', 'parsers'), 'xtb.mo')
 CASES = [('h2o_gfn2.molden', 8), ('ch4_gfn2.molden', 8),
          ('so2_gfn2.molden', 18), ('ch3_uhf_gfn2.molden', 7)]
 PWR = {'s': [(0, 0, 0)],

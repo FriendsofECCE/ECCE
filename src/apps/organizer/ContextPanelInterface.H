@@ -50,6 +50,13 @@ public:
 
   /** Select several rows at once (test hook; default does nothing). */
   virtual void selectResources(const vector<EcceURL>& urls);
+
+  /**
+   * The tree item this panel was made for is being deleted (tree refresh,
+   * move, delete).  A panel that keeps the item must drop it here: the panel
+   * lives on until the selection changes, and job messages reach it meanwhile.
+   */
+  virtual void nodeDeleted();
   
 protected:
 

@@ -38,10 +38,14 @@ using std::ostrstream;
 #include <unistd.h>
 #endif
 #include <stdlib.h>              // getenv
+#include <algorithm>
+#include <iterator>
+#include <system_error>
 #include <fstream>
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#include "util/Filesystem.H"      // ecce::fs, also for macOS 10.13
 #include "util/LocalData.H"
 #include "util/PosixCompat.H"      // access, gethostname, setenv
 #include <locale.h>
@@ -60,6 +64,9 @@ using std::ostrstream;
 #include "util/SFile.H"
 #include "util/Preferences.H"
 #include "util/SessionLease.H"
+
+#include <iostream>
+#include <set>
 
 
 // ECCE_VERSION must be supplied by the Makefile.
@@ -431,6 +438,26 @@ static bool isDir(const string& path)
   return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
+static string s_machineProfileDirectory;
+
+void Ecce::setMachineProfileDirectory(const string& directory)
+{
+  s_machineProfileDirectory = directory;
+  while (s_machineProfileDirectory.size() > 1 &&
+         s_machineProfileDirectory[s_machineProfileDirectory.size() - 1] == '/')
+    s_machineProfileDirectory.erase(s_machineProfileDirectory.size() - 1);
+  if (!s_machineProfileDirectory.empty()) s_machineProfileDirectory += "/";
+#ifndef _WIN32
+  if (s_machineProfileDirectory.empty()) unsetenv("ECCE_MACHINE_PROFILE_DIR");
+  else setenv("ECCE_MACHINE_PROFILE_DIR", s_machineProfileDirectory.c_str(), 1);
+#endif
+}
+
+string Ecce::machineProfileDirectory()
+{
+  return s_machineProfileDirectory;
+}
+
 string Ecce::siteCacheKey()
 {
   if (!getenv("ECCE_REMOTE_SERVER"))
@@ -469,6 +496,10 @@ static string serverCacheDir(const string& what)
 std::vector<Ecce::SiteLayer> Ecce::siteConfigLayers(const string& machine)
 {
   std::vector<SiteLayer> layers;
+  if (s_machineProfileDirectory.empty()) {
+    const char *profile = getenv("ECCE_MACHINE_PROFILE_DIR");
+    if (profile && *profile) s_machineProfileDirectory = profile;
+  }
   string userDir, siteDir;
   if (machine != "localhost" && !Ecce::siteCacheKey().empty()) {
     // serverUser() insists on ECCE_REALUSER, which a bare tool may lack
@@ -480,6 +511,13 @@ std::vector<Ecce::SiteLayer> Ecce::siteConfigLayers(const string& machine)
   l.user = true;
   l.fromServer = !userDir.empty();
   l.dir = l.fromServer ? userDir : string(Ecce::realUserPrefPath());
+  if (!s_machineProfileDirectory.empty()) {
+    SiteLayer profile;
+    profile.user = true;
+    profile.fromServer = false;
+    profile.dir = s_machineProfileDirectory;
+    layers.push_back(profile);
+  }
   layers.push_back(l);
   if (!siteDir.empty()) {
     l.dir = siteDir; l.user = false; l.fromServer = true;
@@ -521,6 +559,259 @@ string Ecce::siteConfigDirs(const string& machine)
 string Ecce::userRegistrationDir()
 {
   return siteConfigLayers()[0].dir;
+}
+
+#ifdef ECCE_CODE_PACKS
+// The pack version in a manifest.json as numbers, "1.10.0" -> {1, 10}: the
+// same order as version_key in scripts/ecce_codefiles.py. Empty when there is
+// none. Only the outermost object counts; its lists may have keys of that name.
+static std::vector<int> packVersion(const string& manifest)
+{
+  std::ifstream in(manifest.c_str());
+  const string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  string key, last, value;
+  int depth = 0;
+  for (size_t i = 0; i < text.size() && value.empty(); i++) {
+    const char c = text[i];
+    if (c == '{' || c == '[') depth++;
+    else if (c == '}' || c == ']') depth--;
+    else if (c == ':') key = last;
+    else if (c == ',') key.clear();
+    else if (c == '"') {
+      last.clear();
+      for (i++; i < text.size() && text[i] != '"'; i++) {
+        if (text[i] == '\\') i++;
+        if (i < text.size()) last += text[i];
+      }
+      if (depth == 1 && key == "version") value = last;
+    }
+  }
+  std::vector<int> numbers;
+  value = value.substr(0, value.find('-'));
+  for (size_t at = 0; !value.empty() && at != string::npos; ) {
+    numbers.push_back(atoi(value.c_str() + at));
+    at = value.find('.', at);
+    if (at != string::npos) at++;
+  }
+  while (numbers.size() > 1 && numbers.back() == 0) numbers.pop_back();
+  return numbers;
+}
+
+// Folders of the packs in use: user layer, system layer (ecce-pack's layout:
+// <layer>/<name>/manifest.json), then the packs that come with ECCE. Of a pack
+// that comes with ECCE only one copy is used, the user's or the system's if it
+// is newer: an old download must not outlive an update of ECCE.
+static std::vector<string> packRoots()
+{
+  namespace fs = ecce::fs;
+  std::vector<string> layers;
+  string own = string(Ecce::ecceHome()) + "/data/client/packs";
+#ifdef _WIN32
+  const char sep = ';';
+#else
+  const char sep = ':';
+#endif
+  if (const char* env = getenv("ECCE_PACK_DIRS")) {
+    string rest(env);
+    size_t at;
+    std::vector<string> given;
+    while (!rest.empty() && given.size() < 3) {
+      at = rest.find(sep);
+      string one = rest.substr(0, at);
+      if (!one.empty()) given.push_back(one);
+      rest = at == string::npos ? string() : rest.substr(at + 1);
+    }
+    if (given.size() == 3) {        // a test of a missing pack
+      own = given.back();
+      given.pop_back();
+    }
+    layers = given;
+  } else {
+    const char* home = getenv("HOME");
+#if defined(_WIN32)
+    const char* local = getenv("LOCALAPPDATA");
+    const char* common = getenv("ProgramData");
+    if (local) layers.push_back(string(local) + "/ECCE/packs");
+    layers.push_back(string(common ? common : "C:/ProgramData") + "/ECCE/packs");
+#elif defined(__APPLE__)
+    if (home) layers.push_back(string(home) + "/Library/Application Support/ECCE/packs");
+    layers.push_back("/Library/Application Support/ECCE/packs");
+#else
+    const char* xdg = getenv("XDG_DATA_HOME");
+    if (xdg && *xdg) layers.push_back(string(xdg) + "/ecce/packs");
+    else if (home) layers.push_back(string(home) + "/.local/share/ecce/packs");
+    layers.push_back("/opt/ecce/packs");
+#endif
+  }
+  layers.push_back(own);
+  std::vector<string> roots;
+  for (const string& layer : layers) {
+    std::error_code ec;
+    std::vector<string> found;
+    for (fs::directory_iterator it(layer, ec), end; !ec && it != end; it.increment(ec)) {
+      string name = it->path().filename().string();
+      if (name[0] != '.' && fs::is_regular_file(it->path() / "manifest.json", ec))
+        found.push_back(it->path().string());
+    }
+    std::sort(found.begin(), found.end());
+    if (&layer != &layers.back()) {
+      roots.insert(roots.end(), found.begin(), found.end());
+      continue;
+    }
+    for (const string& mine : found) {
+      const string name = fs::path(mine).filename().string();
+      const std::vector<int> version = packVersion(mine + "/manifest.json");
+      bool newer = false;
+      for (size_t i = 0; i < roots.size(); ) {
+        if (fs::path(roots[i]).filename().string() != name) { i++; continue; }
+        if (packVersion(roots[i] + "/manifest.json") > version) { newer = true; i++; }
+        else roots.erase(roots.begin() + i);
+      }
+      if (!newer) roots.push_back(mine);
+    }
+  }
+  return roots;
+}
+#endif
+
+static const char* codePartName(Ecce::CodePart part)
+{
+  switch (part) {
+    case Ecce::CodeCap:     return "cap";
+    case Ecce::CodeCodereg: return "codereg";
+    case Ecce::CodeParsers: return "parsers";
+    case Ecce::CodePixmaps: return "pixmaps";
+    case Ecce::CodeHelp:    return "help";
+    case Ecce::CodeProperties: return "properties";
+    case Ecce::CodeExamples: return "examples";
+    default:                return "verify";
+  }
+}
+
+static string builtinCodeDir(Ecce::CodePart part)
+{
+  switch (part) {
+    case Ecce::CodeCap:     return string(Ecce::ecceDataPath()) + "/client/cap";
+    case Ecce::CodeCodereg: return string(Ecce::ecceHome()) + "/scripts/codereg";
+    case Ecce::CodeParsers: return string(Ecce::ecceHome()) + "/scripts/parsers";
+    case Ecce::CodePixmaps: return string(Ecce::ecceDataPath()) + "/client/pixmaps";
+    case Ecce::CodeHelp:    return string(Ecce::ecceHome()) + "/doc/help";
+    case Ecce::CodeProperties: return string(Ecce::ecceDataPath()) + "/client/config";
+    case Ecce::CodeExamples: return string(Ecce::ecceHome()) + "/data/client/examples";
+    default:                return string(Ecce::ecceDataPath()) + "/client/config/verify";
+  }
+}
+
+#ifdef ECCE_CODE_PACKS
+// Scripts of a pack import sibling modules of the install (templates.py,
+// ai_common.py, ...): children of this process get the pack folders on
+// PYTHONPATH. (The Windows client's Python ignores it; there sitecustomize.py
+// of packaging/windows/bundle-tools.ps1 does the same.)
+static std::vector<string> packRootsWithEnvironment()
+{
+  std::vector<string> roots = packRoots();
+  const char* sep =
+#ifdef _WIN32
+      ";";
+#else
+      ":";
+#endif
+  string python;
+  for (const string& root : roots)
+    for (const char* part : { "parsers", "codereg" })
+      python += root + "/" + part + sep;
+  if (!python.empty()) {
+    for (const char* part : { "scripts/parsers", "scripts/codereg" })
+      python += string(Ecce::ecceHome()) + "/" + part + sep;
+    const char* old = getenv("PYTHONPATH");
+    if (old && *old) python += old; else python.erase(python.size() - 1);
+    setenv("PYTHONPATH", python.c_str(), 1);
+  }
+  return roots;
+}
+#endif
+
+std::vector<string> Ecce::codePartDirs(CodePart part)
+{
+  std::vector<string> dirs;
+#ifdef ECCE_CODE_PACKS
+  static const std::vector<string> roots = packRootsWithEnvironment();
+  for (const string& root : roots) {
+    std::error_code ec;
+    string dir = root + "/" + codePartName(part);
+    if (ecce::fs::is_directory(dir, ec)) dirs.push_back(dir);
+  }
+#endif
+  dirs.push_back(builtinCodeDir(part));
+  return dirs;
+}
+
+static bool sameContent(const string& a, const string& b)
+{
+  std::ifstream x(a.c_str(), std::ios::binary), y(b.c_str(), std::ios::binary);
+  return x && y && std::equal(std::istreambuf_iterator<char>(x), std::istreambuf_iterator<char>(),
+                              std::istreambuf_iterator<char>(y), std::istreambuf_iterator<char>());
+}
+
+string Ecce::codeFile(CodePart part, const string& name)
+{
+  std::vector<string> dirs = codePartDirs(part);
+  for (size_t i = 0; i + 1 < dirs.size(); i++) {   // the last is the built-in one
+    string path = dirs[i] + "/" + name;
+    struct stat st;
+    if (stat(path.c_str(), &st) != 0) continue;
+    // A site that changed a code's file in the install, as before packs,
+    // would otherwise look in vain for why it has no effect.  An unchanged
+    // copy is no news.
+    const string hidden = dirs.back() + "/" + name;
+    static std::set<string> told;
+    if (stat(hidden.c_str(), &st) == 0 && told.insert(hidden).second && !sameContent(hidden, path))
+      std::cerr << "ECCE: " << hidden << " is not used: the code pack has "
+                << path << std::endl;
+    return path;
+  }
+  return dirs.back() + "/" + name;
+}
+
+std::vector<string> Ecce::codeFragments()
+{
+  std::vector<string> files;
+  // ECCE-MD's menu entry, there only in a build with ECCE_OFFER_MD (#1181).
+  const string md = string(ecceDataPath()) + "/client/config/ECCE-MD.xml";
+  struct stat st;
+  if (stat(md.c_str(), &st) == 0) files.push_back(md);
+#ifdef ECCE_CODE_PACKS
+  namespace fs = ecce::fs;
+  static const std::vector<string> roots = packRoots();
+  for (const string& root : roots) {
+    std::error_code ec;
+    std::vector<string> found;
+    for (fs::directory_iterator it(root + "/config", ec), end; !ec && it != end; it.increment(ec))
+      if (it->path().extension() == ".xml") found.push_back(it->path().string());
+    std::sort(found.begin(), found.end());
+    files.insert(files.end(), found.begin(), found.end());
+  }
+  // Last: the stand-in blocks of packaged codes, so old calculations stay
+  // calculations without the pack; a block an installed pack gave wins.
+  std::error_code ec;
+  std::vector<string> standIns;
+  for (fs::directory_iterator it(string(ecceDataPath()) + "/client/config/missing-packs", ec), end;
+       !ec && it != end; it.increment(ec))
+    if (it->path().extension() == ".xml") standIns.push_back(it->path().string());
+  std::sort(standIns.begin(), standIns.end());
+  files.insert(files.end(), standIns.begin(), standIns.end());
+#else
+  // A build without packs has the codes' files built in and their
+  // registrations here (CMakeLists.txt, ECCE_CODE_PACKS OFF).
+  std::error_code ec;
+  std::vector<string> builtIn;
+  for (ecce::fs::directory_iterator it(string(ecceDataPath()) + "/client/config/codes", ec), end;
+       !ec && it != end; it.increment(ec))
+    if (it->path().extension() == ".xml") builtIn.push_back(it->path().string());
+  std::sort(builtIn.begin(), builtIn.end());
+  files.insert(files.end(), builtIn.begin(), builtIn.end());
+#endif
+  return files;
 }
 
 const char* Ecce::ecceDataPath(void)

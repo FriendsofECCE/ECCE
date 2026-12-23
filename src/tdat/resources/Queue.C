@@ -178,6 +178,14 @@ unsigned int Queue::defMemory(void) const
 { return p_defMemory; }
 string Queue::requestLines(void) const
 { return p_requestLines; }
+string Queue::gpuTypes(void) const
+{ return p_gpuTypes; }
+unsigned int Queue::maxGpus(void) const
+{ return p_maxGpus; }
+string Queue::gpuRequest(void) const
+{ return p_gpuRequest; }
+bool Queue::hasGpus(void) const
+{ return p_maxGpus > 0; }
 string Queue::memUnits(void) const
 { return p_memUnits; }
 unsigned int Queue::scratchLimit(void) const
@@ -219,7 +227,8 @@ Queue::Queue(const string& name) : p_name(name),
                                       p_scratchLimit(INT_MAX),
                                       p_defScratch(0),
                                       p_dataLimit(INT_MAX),
-                                      p_stackLimit(INT_MAX)
+                                      p_stackLimit(INT_MAX),
+                                      p_maxGpus(0)
 { }
 
 // ---------- Modifiers ------------
@@ -266,6 +275,12 @@ void Queue::defMemory(unsigned int defMemory)
 { p_defMemory = defMemory; }
 void Queue::requestLines(const string& lines)
 { p_requestLines = lines; }
+void Queue::gpuTypes(const string& types)
+{ p_gpuTypes = types; }
+void Queue::maxGpus(unsigned int n)
+{ p_maxGpus = n; }
+void Queue::gpuRequest(const string& form)
+{ p_gpuRequest = form; }
 void Queue::memUnits(const string& memUnits)
 { p_memUnits = memUnits; }
 void Queue::scratchLimit(unsigned int scratchLimit)
@@ -502,6 +517,12 @@ void Queue::fillAttributesFrom(Preferences& prefs)
     }
     requestLines(lines);
   }
+  if (prefs.getString(keyRoot + "gpuTypes", stringVal))
+    gpuTypes(stringVal);
+  if (prefs.getInt(keyRoot + "maxGpus", intVal) && intVal > 0)
+    maxGpus(intVal);
+  if (prefs.getString(keyRoot + "gpuRequest", stringVal))
+    gpuRequest(stringVal);
   if (prefs.getInt(keyRoot + "scratchLimit", intVal)) {
     scratchLimit(intVal);
   }

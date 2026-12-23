@@ -84,6 +84,7 @@
   than advertising a capability the input generator drops.
 -->
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 
 <!-- One plane-wave theory, one runtype.  "PW" is the plane-wave
@@ -202,5 +203,16 @@
   <ParseSpecification>qe.desc</ParseSpecification>
   <LaunchPreprocessor>qe.launchpp</LaunchPreprocessor>
 </IntegrationFiles>
+
+<!-- What Register Machines searches for and shows (CodePrograms.C). -->
+<ProgramNames>pw.x</ProgramNames>
+<ProgramSignature>PWSCF</ProgramSignature>
+<ProgramExample>/usr/bin/pw.x</ProgramExample>
+<ProgramCommand>$pw -in $inFile &gt; $outFile 2&gt;&amp;1
+# more than one process:
+mpirun -np $totalprocs $pw -in $inFile &gt; $outFile 2&gt;&amp;1 &lt; /dev/null</ProgramCommand>
+<ProgramEnvironmentExample>ESPRESSO_PSEUDO /opt/pseudo</ProgramEnvironmentExample>
+<ProgramCommandExample>srun $pw -in $inFile &gt; $outFile</ProgramCommandExample>
+<ProgramRows>pseudodir</ProgramRows>
 
 </appdescriptor>

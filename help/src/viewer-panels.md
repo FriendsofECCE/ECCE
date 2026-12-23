@@ -7,6 +7,12 @@ docked column gives, even on a 1920 × 1200 screen. Any panel can be taken out
 of the Viewer into a window of its own, which you can make as large as you
 like or move to a second screen.
 
+On the Builder's **Structure** tab, **Build** and **Selection** are open from
+the start. The **Atom Table**, the **Residue Table** (for a protein) and
+**Symmetry** are caption bars: click the button on a bar to open or fold it.
+What you leave open is open again the next time; **View > Reset layout**
+brings the starting layout back.
+
 ## Surfaces
 
 The **Surfaces** entry under **Orbitals** in the **Properties** list opens
@@ -16,7 +22,9 @@ the whole-molecule surface views. Pick one in the drop-down, in this order:
 Only views supported by the calculation are offered; **Spin Density** needs
 an open shell. Each view shows only its own settings (isovalue, and for NCI
 the density cut-off) and then **Compute**; there is no orbital table and no
-atom selection.
+atom selection. (An orbital in the **MOs** entry needs no Compute: it is drawn
+when its row is clicked.) **Show surface** hides the surface without
+discarding it.
 
 - **Density**: total electron density ρ(r). The surface encloses the region
   where ρ exceeds the isovalue, in atomic units.
@@ -37,7 +45,7 @@ drop-down's tooltip. The drop-down in **MOs** lists orbitals only.
 
 **Density Map** and **Density Profile** remain under **Orbitals**. They plot
 a plane or a line through chosen atoms; see [Density Map](density-map.md)
-and [Density Profile](density-profile.md); [Density of States (OPDOS)](density-of-states-opdos.md) plots the density of states and the overlap population between two atom groups.
+and [Density Profile](density-profile.md); [Density of States (OPDOS)](density-of-states-opdos.md) plots the density of states and the overlap population between two atom groups; [Band Structure](band-structure.md) plots the bands of a crystal along a path.
 
 ## Stress tensor of a periodic calculation
 
@@ -78,6 +86,10 @@ not available.
 - **Take a panel out:** drag its title bar (the grey bar with the panel's
   name) away from the Viewer and let go. The panel becomes a window of its
   own; resize it from its edges.
+- **Dock it on a side:** drag the window back over the right-hand column of
+  the Viewer and let go; it docks there, with a blue preview first. Over the
+  top, left or bottom the window only moves. Hold **Ctrl** while dragging to
+  dock it there: the preview shows only then.
 - **Put every panel back:** choose **Tools > Dock Floating Panels**. Dragging
   a window back onto the Viewer is unreliable on Linux, so use this menu
   item instead.
@@ -167,5 +179,50 @@ sets the color of the unit cell edges.
 **Labels** has the Atom Labels choice, bond, residue and summary text labels,
 the axes, and the a/b/c labels on the unit cell.
 
+**The box of a molecular dynamics run**: when the run made the box itself around
+a structure without a unit cell, **Geometry Trace** draws it with the lines of
+the unit cell. It is the box of the frame shown, so at constant pressure it
+grows and shrinks as you step or play. To hide it, choose
+**Tools > Periodic Builder** and untick **Show Lattice**, as for a unit cell.
+The box is not part of the structure: atoms outside it stay there, and it is
+not saved. A run of a structure with a unit cell shows that cell as before.
+Results without a stored box show none.
+
+**Coordination polyhedra** draws, around each chosen centre atom, the
+polyhedron spanned by its coordinating atoms: semi-transparent faces in the
+centre's element color with thin edges, so octahedral and tetrahedral sites,
+corner and edge sharing, and distortions can be seen at a glance. The atoms
+keep their display style.
+
+**Render > Style > Coordination Polyhedra** switches them on and off from the
+menu; **Render > Style > Coordination Polyhedra Settings...** opens this
+section.
+
+- **Centres**: element symbols, `TM` for all transition metals, or
+  `selection` for the atoms selected now (it follows the selection); they can
+  be mixed, e.g. `Si Al` or `TM selection`. The default is `TM`.
+- The coordinating atoms are the atoms bonded to the centre. A centre with no
+  bonds uses a distance cut-off instead, and so does every centre in a
+  periodic cell, where the atoms are taken from the neighbouring cells as
+  well, so a polyhedron at the cell boundary is complete.
+- **Cut-offs (Å)** sets the cut-off per centre element, e.g. `Ti=2.6 Sr=3.0`.
+  An element without one uses 1.25 times the sum of its covalent radius and
+  that of oxygen. An entry that cannot be read turns red and is not used;
+  it stays in the field until you correct it.
+- A centre with fewer than four coordinating atoms gets no polyhedron; four or
+  more in one plane (square-planar ML4) are drawn as a single face. More than
+  24 within the cut-off is not a coordination shell, and no polyhedron is
+  drawn for that centre.
+- With the unit cell shown, a centre on a face, edge or corner of the cell is
+  drawn at the equivalent positions too, as the cell's boundary atoms are;
+  after Replicate the polyhedra follow the replicated block.
+- The polyhedra follow every change of the atoms: editing, geometry trace
+  steps and normal mode animation. They cannot be selected, are not part
+  of the structure that is saved or exported, and are left out of the
+  calculation's thumbnail picture.
+
+The settings are remembered the next time you start ECCE, and a change applies
+at once to every open Builder and Viewer.
+
 **Reset to defaults** returns the style, background and surface colors,
-opacity, surface type and cell settings to their original values.
+opacity, surface type, cell and polyhedra settings to their original values.

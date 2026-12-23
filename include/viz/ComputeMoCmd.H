@@ -7,6 +7,8 @@
 #ifndef  COMPUTEMOCMD_H
 #define  COMPUTEMOCMD_H
 
+#include <memory>
+#include <vector>
 #include "viz/PropCmd.H"
 
 #include "viz/SGContainer.H"
@@ -77,6 +79,12 @@ class  ComputeMoCmd :  public  PropCmd
       virtual ~ComputeMoCmd();
 
       virtual bool execute();
+      bool changesStructure() const override { return false; }
+
+      /** The orbital's values on the requested grid, computed elsewhere
+          (MoPanel's background job); used when the size fits. */
+      void setField(std::shared_ptr<const std::vector<float> > field)
+      { p_given = field; }
 
    protected:
       virtual void init();
@@ -177,6 +185,7 @@ class  ComputeMoCmd :  public  PropCmd
 
 
       // State
+      std::shared_ptr<const std::vector<float> > p_given;
       ProgressMonitor   *p_monitor;
       float             p_percentFraction;
 };

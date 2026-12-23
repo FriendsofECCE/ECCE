@@ -43,34 +43,20 @@
 //
 //  Resolved against $ECCE_HOME/bin instead, by the same shared
 //  Ecce::ecceBinCommand() every other caller of these helpers uses.
-static bool useCppSymmetry()
+// ECCE_CXX_SYMMETRY=1 takes every C++ port, =0 every Fortran program. Unset,
+// all but getfrag_cpp, which can choose other atoms than the Fortran near the
+// threshold (#1458).
+string SymmetryOps::helperCommand(const string& name, bool cppByDefault)
 {
    const char* value = getenv("ECCE_CXX_SYMMETRY");
-   return value && strcmp(value, "1") == 0;
+   const bool cpp = (value && *value) ? strcmp(value, "1") == 0 : cppByDefault;
+   return Ecce::ecceBinCommand(cpp ? name + "_cpp" : name);
 }
-static string cleanCommand()
-{
-   // Use the same opt-in switch for both C++ symmetry stages so a test run
-   // exercises one consistent implementation from point-group detection
-   // through coordinate projection.
-   return Ecce::ecceBinCommand(useCppSymmetry() ? "cleansym_cpp" : "cleansym");
-}
-static string cleanCmd        = cleanCommand();
-static string autosymCommand()
-{
-   // Keep the Fortran implementation as the default.  Setting this before
-   // launching ECCE lets testers exercise the C++ migration without changing
-   // the rest of the symmetry workflow or replacing the reference binary.
-   return Ecce::ecceBinCommand(useCppSymmetry() ? "autosym_cpp" : "autosym");
-}
-static string autosymCmd      = autosymCommand();
-static string symmetryHelper(const char* fortran, const char* cpp)
-{
-   return Ecce::ecceBinCommand(useCppSymmetry() ? cpp : fortran);
-}
-static string getIFrag        = symmetryHelper("getfrag", "getfrag_cpp");
-static string genFrag         = symmetryHelper("genmol", "genmol_cpp");
-static string genLatticeFrag  = symmetryHelper("genmollat", "genmollat_cpp");
+static string cleanCmd        = SymmetryOps::helperCommand("cleansym", true);
+static string autosymCmd      = SymmetryOps::helperCommand("autosym", true);
+static string getIFrag        = SymmetryOps::helperCommand("getfrag", false);
+static string genFrag         = SymmetryOps::helperCommand("genmol", true);
+static string genLatticeFrag  = SymmetryOps::helperCommand("genmollat", true);
 
 
 // Every non-zero status is a failure: a status that falls through
@@ -86,6 +72,11 @@ static void throwHelperFailure(const string& prog, int istatus,
       throw InvalidException("Point group " + group + " is not supported"
             " by the symmetry tools. For a linear molecule use C4V"
             " (C*V) or D4H (D*H).", WHERE);
+   } else if (istatus == 4) {
+      throw InvalidException("Clean would move an atom much further than the"
+            " threshold to reach " + group + ", so the structure was left"
+            " unchanged. Run Find first, choose a lower group, or raise the"
+            " threshold.", WHERE);
    } else if (istatus > 128 && istatus < 160) {
       throw InvalidException(prog + " crashed (signal " +
             std::to_string(istatus - 128) + ").", WHERE);
@@ -95,8 +86,19 @@ static void throwHelperFailure(const string& prog, int istatus,
 }
 
 
+// The helpers know elements only and give back new atoms, so the beads of a
+// structure would come back as dummies without bonds.
+static void refuseBeads(const Fragment& frag)
+{
+   if (frag.numBeads() > 0)
+      throw InvalidException("Symmetry is found from elements; this structure "
+                             "is made of beads.", WHERE);
+}
+
+
 void SymmetryOps::addGhosts(Fragment& frag)
 {
+   refuseBeads(frag);
    string group = frag.pointGroup();
 
    // Convert to upper case
@@ -124,7 +126,7 @@ void SymmetryOps::removeGhosts(Fragment& frag)
    // Delete from back because that is probably where the ghosts are at
    int ncenter = frag.numAtoms();
    for (int idx=ncenter-1; idx>=0; idx--) {
-      if (frag.atomRef(idx)->atomicSymbol() == "X") {
+      if (frag.atomRef(idx)->isDummy()) {
          frag.deleteAtom(idx);
       }
    }
@@ -133,6 +135,7 @@ void SymmetryOps::removeGhosts(Fragment& frag)
 
 void SymmetryOps::findIrreducible(Fragment& frag, double threshold, const string& group)
 {
+   refuseBeads(frag);
    if (frag.numAtoms() == 0) return;
 
    // collect all ghost atoms and delete them from the original list
@@ -218,6 +221,7 @@ void SymmetryOps::findIrreducible(Fragment& frag, double threshold, const string
 
 void SymmetryOps::generateLatticeFragment(Fragment& frag, double threshold)
 {
+   refuseBeads(frag);
    if (frag.numAtoms() == 0) return;
 //   if (frag.pointGroup() == "C1") return;
 
@@ -297,6 +301,7 @@ void SymmetryOps::generateLatticeFragment(Fragment& frag, double threshold)
 
 void SymmetryOps::generateFragment(Fragment& frag, double threshold)
 {
+   refuseBeads(frag);
    if (frag.numAtoms() == 0) return;
    if (frag.pointGroup() == "C1") return;
 
@@ -369,6 +374,7 @@ void SymmetryOps::generateFragment(Fragment& frag, double threshold)
 
 void SymmetryOps::clean(Fragment& frag, double threshold, const string& group)
 {
+   refuseBeads(frag);
    if (frag.numAtoms() == 0) return;
 
    int ncenter = frag.numAtoms();
@@ -426,6 +432,7 @@ void SymmetryOps::clean(Fragment& frag, double threshold, const string& group)
  */
 string SymmetryOps::find(Fragment& frag, double threshold) 
 {
+   if (frag.numBeads() > 0) return "C1";
    string group = "C1";
 
    if (frag.numAtoms() == 0) return group;

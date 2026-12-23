@@ -19,3 +19,7 @@ verify-logs/
 dg-state/
 tests/containers/logs/
 /build-qm/
+
+# internal session notes, not part of the source
+knowledge/
+STATUS.md

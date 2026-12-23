@@ -13,7 +13,7 @@ VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/C
 mkdir -p "$HELP"
 
 # Programs with no window of their own: no Dock icon, no menu bar.
-accessory=" gateway vizthumbnail eccejobstore eccejobmaster ecmd load_tgbs "
+accessory=" gateway vizthumbnail eccejobstore eccejobmaster eccejobcontrol ecmd load_tgbs "
 
 title_of() {
   case "$1" in
@@ -106,7 +106,15 @@ for pair in ${made[@]+"${made[@]}"}; do
   for f in "$RES/bin"/* "$RES/ecce/bin"/*; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
     grep -Iq . "$f" 2>/dev/null || continue
-    NAME=$name DIR=$dir perl -pi -e 's{"\$ECCE_HOME/bin/\Q$ENV{NAME}\E"}{"\$(cd "\$ECCE_HOME/../.." && pwd -P)/Helpers/$ENV{DIR}.app/Contents/MacOS/$ENV{NAME}"}g' "$f"
+    python3 - "$f" "$name" "$dir" <<'PYEOF'
+import sys
+f, name, dir_ = sys.argv[1:4]
+old = b'"$ECCE_HOME/bin/' + name.encode() + b'"'
+new = b'"$(cd "$ECCE_HOME/../.." && pwd -P)/Helpers/' + dir_.encode() + b'.app/Contents/MacOS/' + name.encode() + b'"'
+data = open(f, 'rb').read()
+if old in data:
+    open(f, 'wb').write(data.replace(old, new))
+PYEOF
   done
 done
 echo "make-helpers: ${#made[@]} helper bundles: ${made[*]-}"

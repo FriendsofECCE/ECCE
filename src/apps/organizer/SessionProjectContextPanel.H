@@ -43,6 +43,7 @@ public:
   virtual vector<EcceURL> getSelections();
 
   virtual void loseFocus();
+  virtual void nodeDeleted();
 
   virtual void selectResource(const EcceURL & url);
   virtual void selectResources(const vector<EcceURL>& urls);

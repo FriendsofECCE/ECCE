@@ -69,6 +69,56 @@ def replay(case, script, directory, original=None):
     return {name: encoded(data) for name, data in observed.items()}
 
 
+FCC = ('fragment\nlattice_vectors:\n0 2.715 2.715\n2.715 0 2.715\n2.715 2.715 0\nnum_atoms: 2\n'
+       'atom_info: symbol cart\natom_list:\nSi 0 0 0\nSi 1.3575 1.3575 1.3575\n')
+BASE = 'RunType: Energy\ntitle: si\nES.Theory.PW.PseudoDir: .\n'
+
+
+def bands_checks(script, cases):
+    """Band-structure input (#153) has no original-Perl golden: check it directly."""
+    files = next(c for c in cases if c['name'] == 'default')['files']
+    problems = []
+
+    def run(param, frag=FCC):
+        with tempfile.TemporaryDirectory(prefix='ai-qe-bands-') as tmp:
+            directory = Path(tmp)
+            for n, data in files.items():
+                (directory / n).write_bytes(base64.b64decode(data))
+            (directory / 'Si.pbe-rrkjus.UPF').write_text('<PP_HEADER z_valence="4.0"/>\n')
+            with open(str(directory / 'deck.tpl'), 'a') as tpl:
+                tpl.write('##QEBands##\n')
+            (directory / 'x.param').write_text(BASE + param)
+            (directory / 'x.frag').write_text(frag)
+            r = subprocess.run([sys.executable, str(script), '-p', '-f', '-n', 'x', '-t', 'deck.tpl'], cwd=str(directory),
+                               env=dict(os.environ, ECCE_HOME=str(REPO)), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            return r.returncode, (directory / 'deck.tpl').read_text(errors='replace'), r.stderr.decode(errors='replace')
+
+    def expect(name, ok, why):
+        if not ok:
+            problems.append(name + ': ' + why)
+
+    rc, deck, err = run('ES.Runtype.PW.Bands: 0\n')
+    expect('off', rc == 0 and 'ecce-bands' not in deck and "'bands'" not in deck, 'a band run without the box')
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.BandSteps: 10\n')
+    expect('default path', rc == 0, 'rc %d %s' % (rc, err[:200]))
+    expect('default path', deck.count("calculation = 'bands'") == 1 and 'K_POINTS crystal_b' in deck, 'no bands input')
+    expect('default path', len([l for l in deck.splitlines() if l.startswith('! ecce-bands')]) == 1, 'marker line')
+    expect('default path', 'nbnd =' in deck, 'no nbnd')
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.BandSteps: 5\n'
+                        'ES.Runtype.PW.BandPath: L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5\n')
+    first = [l for l in deck.splitlines() if l.startswith('! ecce-bands')]
+    expect('own path', rc == 0 and first == ['! ecce-bands L 1 G 6 X 11'], 'marker ' + str(first))
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.BandPath: L 0.5 0.5; G 0 0 0\n')
+    expect('broken path', rc == 255 and 'L 0.5 0.5' in err, 'rc %d %s' % (rc, err[:200]))
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Runtype.PW.BandSteps: 0\n')
+    expect('zero steps', rc == 255 and 'points per line' in err, 'rc %d %s' % (rc, err[:200]))
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\nES.Theory.PW.SpinType: Unrestricted\n')
+    expect('spin', rc == 255 and 'without spin polarization' in err, 'rc %d %s' % (rc, err[:200]))
+    rc, deck, err = run('ES.Runtype.PW.Bands: 1\n', 'fragment\nnum_atoms: 1\natom_info: symbol cart\natom_list:\nH 0 0 0\n')
+    expect('no cell', rc != 0 and 'ecce-bands' not in deck, 'molecule accepted, rc %d' % rc)
+    return problems
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--original', type=Path, help='original tree, capture Perl goldens')
@@ -78,7 +128,8 @@ def main():
     cases = json.loads(CORPUS.read_text())
     assert cases and len({c['name'] for c in cases}) == len(cases), 'empty or duplicate corpus'
     expected = {} if args.original else json.loads(args.golden.read_text())
-    script = (args.original or REPO) / 'scripts/parsers/ai.qe'
+    script = (args.original / 'scripts/parsers' if args.original else
+              Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')) / 'ai.qe'
     if args.original:
         assert script.read_bytes().startswith(b'#!/usr/bin/env perl'), 'capture requires original Perl'
     results, differences = {}, []
@@ -95,6 +146,8 @@ def main():
             args.golden.write_text(json.dumps(results, sort_keys=True, indent=2) + '\n')
         else:
             assert set(results) == set(expected), 'case set differs'
+            problems = bands_checks(script, cases)
+            assert not problems, '\n' + '\n'.join(problems)
             assert not differences, '\n' + '\n'.join(differences)
     print(('CAPTURED' if args.original else 'PASS') + ': %d original-Perl QE cases; every file, stdout, stderr and rc' % len(cases))
 

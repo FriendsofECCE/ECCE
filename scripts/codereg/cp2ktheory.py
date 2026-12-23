@@ -348,6 +348,9 @@ class Cp2kTheoryPanel(EccePanel):
         # OT restarts in the outer loop, so 30 inner cycles suit it;
         # diagonalisation (metals, smearing) needs more.  Only a click on OT
         # swaps the limit, and only from the other method's default.
+        # SetValue raises no event, so the new limit is reported here; without
+        # that the window showed 100 and the input file got 30.
+        swapped = False
         if event is not None and event.GetEventObject() is self.useOT:
             try:
                 n = int(self.maxScf.GetValue())
@@ -355,9 +358,15 @@ class Cp2kTheoryPanel(EccePanel):
                 n = None
             if self.useOT.GetValue() and n == 100:
                 self.maxScf.SetValue(30)
+                swapped = True
             elif not self.useOT.GetValue() and n == 30:
                 self.maxScf.SetValue(100)
+                swapped = True
         EccePanel.OnChanges(self, event)
+        if swapped:
+            e = wx.CommandEvent()
+            e.SetEventObject(self.maxScf)
+            EccePanel.OnChanges(self, e)
 
     def CheckDependency(self):
         ot = self.useOT.GetValue()

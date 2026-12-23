@@ -39,7 +39,7 @@ PARSER = os.path.join(REPO, "scripts", "parsers", "gromacs.md")
 def records(name):
     """{key: [record, ...]} from the real parser over a shipped parse file."""
     path = os.path.join(EXAMPLES, "gromacs-" + name, "1-dynamics", "ecce-parse-md.txt")
-    out = subprocess.run(["perl", PARSER], stdin=open(path), capture_output=True,
+    out = subprocess.run([sys.executable, PARSER], stdin=open(path), capture_output=True,
                          text=True, check=True).stdout
     found = {}
     for blk in out.split("END\n"):
@@ -68,7 +68,7 @@ def main():
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
-    for tool in ("Xvfb", "import", "perl"):
+    for tool in ("Xvfb", "import"):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             harness.skip("%s is not installed" % tool)
     harness.prerequisites(build, ())
@@ -120,10 +120,26 @@ def main():
         text, shots = bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             ["wait 6000", "shot panel", "mdcsv speed %s" % sp1, "mdcompare speed he-gas",
-             "mdcsv speed %s" % sp2, "shot compare", "quit"], png, "mdspeed",
+             "mdcsv speed %s" % sp2, "shot compare", "mdplot speed", "quit"], png, "mdspeed",
             {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Speed Distribution"})
         check("mdcsv curves=2 ok" in text, "Speed Distribution opened with argon and exported")
         check("mdcompare he-gas curves=4 ok" in text, "Compare added the helium run")
+        #  #1080: legend names, a visible Maxwell-Boltzmann curve, every
+        #  line label drawn, the text wrapped between items only.
+        curves = (re.findall(r"mdplot curves=(.*)", text) or [""])[0].split("|")
+        vlines = (re.findall(r"mdplot vlines=(.*)", text) or [""])[0].split("|")
+        lines = (re.findall(r"mdplot text=(.*)", text) or [""])[0].split("|")
+        say("legend: %s; line labels: %s; text: %s" % (curves, vlines, lines))
+        check("Ar (ar-gas-300K) simulation" in curves and "He (he-gas) simulation" in curves,
+              "each run's legend reads 'element (run)'")
+        check(not any("_" in c for c in curves), "no CSV column name in the legend")
+        check("~He (he-gas) Maxwell\u2013Boltzmann, 300 K" in curves,
+              "the Maxwell-Boltzmann curve is dashed")
+        check(len(vlines) == 6 and "rms Ar 300 K" in vlines and "rms He 300 K" in vlines,
+              "all six line labels are drawn, with the temperature")
+        check(len(lines) >= 2 and not any(re.match(r"\s*(\d|m/s)", l) for l in lines)
+              and not any(l.rstrip().endswith("\u209a") for l in lines),
+              "the text wraps between items, not inside one")
         if os.path.exists(sp1) and os.path.exists(sp2):
             one, two = open(sp1).read(), open(sp2).read()
             check("speed_m/s,Ar_measured,Ar_MB" in one and "He_measured" not in one,

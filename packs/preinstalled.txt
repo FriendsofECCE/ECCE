@@ -1,0 +1,17 @@
+# The packs that come with ECCE: every installer has them unpacked in
+# data/client/packs (docs/claude/codereg/packs-that-come-with-ecce-475.md).
+# One folder name of packs/ per line; the build, the tests and the check of
+# the finished packages all read this list.
+CP2K
+CREST
+G03
+G09
+G16
+GROMACS
+LAMMPS
+MLP
+MOPAC
+NWChem
+ORCA
+QuantumESPRESSO
+xTB

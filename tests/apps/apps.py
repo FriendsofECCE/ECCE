@@ -86,6 +86,74 @@ def versionMismatch():
             % (INSTALL, installed or "unknown", tree))
 
 
+def _readBuildId(path):
+    try:
+        with open(path) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def treeBuildId():
+    """The commit of this source tree, or None without git."""
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        out = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.decode().strip() if out.returncode == 0 else None
+
+
+def installMismatch():
+    """Why the install under test is not this tree, or None.
+
+    The Version string does not change between commits of a release, so
+    the install's BuildId (the commit it was built from) is compared with
+    this tree's (#1317).  Without git on either side nothing is claimed.
+    ECCE_TEST_ANY_BUILD=1 runs anyway.
+    """
+    if os.environ.get("ECCE_TEST_ANY_BUILD") == "1":
+        return None
+    tree = treeBuildId()
+    if not tree or not os.path.isdir(os.path.join(INSTALL, "bin")):
+        return None
+    built = _readBuildId(os.path.join(INSTALL, "data", "client", "config", "BuildId"))
+    if built == "unknown" or built == tree:
+        return None
+    return ("SKIP: the ECCE installed under %s was built from %s, this tree is "
+            "%s, so its failures would not be this tree's. Install this tree "
+            "(ninja install with ECCE_TEST_HOME/ECCE_TEST_WRAPPERS, or "
+            "tools/offload/run-offload.sh ... ctesti) or set "
+            "ECCE_TEST_ANY_BUILD=1" % (INSTALL, built or "an older commit (no BuildId)",
+                                        tree))
+
+
+_installChecked = False
+
+
+def checkInstall():
+    """Say which install this test drives; exit 77 if it is not this tree.
+
+    Called before anything is started from the install, so a stale
+    /opt/ecce is refused by name instead of failing as if the code were at
+    fault.  The skip is counted by ctest, not passed.
+    """
+    global _installChecked
+    if _installChecked:
+        return
+    _installChecked = True
+    why = installMismatch()
+    if why:
+        print(why, flush=True)
+        sys.exit(77)
+    if os.path.isdir(os.path.join(INSTALL, "bin")):
+        print("install under test: %s, built from %s" % (
+            INSTALL, _readBuildId(os.path.join(INSTALL, "data", "client", "config",
+                                               "BuildId")) or "unknown"), flush=True)
+
+
 class Result(object):
     def __init__(self, name):
         self.name = name
@@ -120,6 +188,7 @@ def guiBinaries():
     it is packaged -- the same principle as tests/dialogs reading the .edml
     files instead of keeping its own code table.
     """
+    checkInstall()
     found = []
     binDir = os.path.join(INSTALL, "bin")
     if not os.path.isdir(binDir):
@@ -144,6 +213,7 @@ def startServices(display, log=None):
     the ~10s of broker startup out of the first app's window timeout, where
     it would look like that app being slow.
     """
+    checkInstall()
     for script in ("ecce-dataserver-start", "ecce-gateway-start"):
         # ECCE_GATEWAY_START / ECCE_DATASERVER_START point at an alternative
         # copy of the script.  This exists because /opt/ecce is root-owned:
@@ -216,6 +286,7 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
     is still up; its return value is left in result.inspected.
     With `ready`, settle is a timeout: stop watching once ready() is true.
     """
+    checkInstall()
     result = Result(name)
     before = set(wid for wid, _ in display.windows())
 
@@ -258,8 +329,10 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
             result.log = collected()
             result.crashed = proc.returncode is not None and proc.returncode < 0
             return result
-        new = [(wid, title) for wid, title in display.windows()
-               if wid not in before]
+        now = display.windows()
+        new = [(wid, title) for wid, title in now if wid not in before]
+        #  An id that is gone can come back as this app's window.
+        before &= set(wid for wid, _ in now)
         if new:
             result.sawWindow = True
             result.secondsToWindow = round(time.time() - started, 1)
@@ -304,10 +377,26 @@ def run(display, name, args=(), windowTimeout=40, settle=8, env=None,
 
 
 def _terminate(proc):
+    group = None
     try:
-        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        group = os.getpgid(proc.pid)
+        os.killpg(group, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
         pass
+    _stop(proc)
+    #  proc is the wrapper; the program can die a moment later.  X gives a dead
+    #  program's window ids to the next one, which run() would then take for a
+    #  window that was there before ("no window", #1097).
+    end = time.time() + 5
+    while group is not None and time.time() < end:
+        try:
+            os.killpg(group, 0)
+        except (ProcessLookupError, PermissionError):
+            break
+        time.sleep(0.05)
+
+
+def _stop(proc):
     try:
         proc.wait(timeout=15)
     except subprocess.TimeoutExpired:

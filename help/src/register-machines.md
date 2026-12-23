@@ -112,6 +112,39 @@ the entry for another queue manager has no `$account`, the warning names
 that instead. These are warnings only: **Launch anyway** goes ahead. Use
 **Copy site setting** as above to keep the site's lines and add to them.
 
+## Keep jobs off some nodes
+
+On a Slurm cluster, **Excluded nodes** on the **Job script** tab lists
+compute nodes that jobs on this machine must not run on, for example nodes
+that crash or are slow.
+
+1. Select the machine and open the **Job script** tab.
+2. Type the names in **Excluded nodes**, separated by commas. A range is
+   written in square brackets: `b-cn[1706-1708],b-cn1801`.
+3. Click **Save**.
+
+Every job script for the machine then has the line
+`#SBATCH --exclude=b-cn[1706-1708],b-cn1801`, together with any nodes the
+request lines already exclude. The Launcher shows the list under the
+machine's settings. **Save** refuses text that is not a list of node names.
+If such text is in the settings file anyway, the job is submitted without
+it, and a warning before the launch says so. The list is for the whole machine, not for one queue.
+
+Slurm refuses every job that excludes a node it does not know ("Invalid node
+name specified"). Take a name off the list when the node has been removed from
+the cluster. **Test submission...** on the **Queues** tab shows whether Slurm
+accepts the list, without starting a job.
+
+For other queue managers the field is grey: they have no such request.
+
+From a terminal:
+
+    ecce-exclude-nodes <machine>
+    ecce-exclude-nodes <machine> 'b-cn[1706-1708],b-cn1801'
+    ecce-exclude-nodes <machine> --none
+
+show, set and empty the list.
+
 ## Placeholders
 
 A job script is written once but used for every job, so the request lines
@@ -177,6 +210,15 @@ no such sign in it, so "does not look like" is expected for one. The result
 is only a warning: you can save the path either way. Codes without a
 known sign, such as GAMESS-US and the older Gaussian versions, are not checked.
 
+Launch looks for the program again on the machine itself, before it makes
+the input deck, and says so when it is not there ("Vina was not found at
+/usr/bin/vina on niobium") or when the entry registers no program for the
+code at all. It is a warning, not a block: **Launch anyway** submits as
+set, for a machine whose own setup provides the program another way. A
+code loaded with **Modules** is not looked for, since the module provides
+it only once the job script runs, and a machine ECCE cannot reach says
+"Could not look for ...".
+
 ## Set the environment for Gaussian 16
 
 Gaussian 16 needs `g16root` and a scratch directory before it starts. Set
@@ -235,6 +277,19 @@ sent.
    entry can serve queues that need different node types. A machine
    registered without the memory option still gets the **Memory** field in
    the Launcher when its queue manager is Slurm.
+
+   **GPUs** describes the queue's GPUs. **max** is the most GPUs one job
+   may request; 0 means the queue has none, and the Launcher then shows no
+   **GPUs** field. **types** lists the GPU types a job may name, separated
+   by spaces, as the scheduler spells them (on Kebnekaise: `v100 a40 a6000
+   a100 l40s h100 mi100`). **GPU request** is the line the job script gets,
+   with `{n}` for the count and `{type}` for the type; `{type}:` is left
+   out when the Launcher asks for no particular type. Without a leading `#`
+   the queue manager's directive is put in front (`#SBATCH` for Slurm).
+   Empty means Slurm's `--gpus={type}:{n}`, so a Kebnekaise job asking for
+   one H100 gets `#SBATCH --gpus=h100:1`. Another site may need, for example,
+   `--gres=gpu:{type}:{n}`. A queue manager entry of your own that already
+   uses `$gpus` gets no second line.
 5. Click **Add Queue**. Repeat from step 3 for each further queue.
    **Remove Queue** deletes the chosen queue and **Remove All** deletes
    all of them.
@@ -372,6 +427,12 @@ code does, for example the environment of Gaussian 16.
 To load environment modules for one code only, enter their names, separated
 by spaces, in **Modules** on the **Codes** tab. The job script runs `module
 load` with them before that code's commands.
+
+For GROMACS, **GPU program** and **GPU modules** on the **Codes** tab are
+used in place of **Program** and **Modules** when a job asks for GPUs, since
+a cluster's GPU (CUDA) build of GROMACS is usually a module of its own (on
+Kebnekaise, `GCC/13.2.0 OpenMPI/4.1.6 GROMACS/2024.3-CUDA-12.4.0`). Empty
+means the CPU program and modules are used for GPU jobs too.
 
 For Quantum ESPRESSO, **Pseudopotential directory** on the **Codes** tab names
 the folder on this machine that holds the pseudopotential (UPF) files. At

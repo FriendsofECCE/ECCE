@@ -123,11 +123,14 @@ void FileEDSI::removeProgressEventListener(ProgressEventListener *l)
 #include <fcntl.h>
 #include <errno.h>
 #include <ctype.h>
+#include <stdlib.h>
+#include <atomic>
 #include "util/PosixCompat.H"
 #include <sys/stat.h>
 #include <sstream>
 #include <memory>
 #include <map>
+#include <iterator>
 
 namespace {
 
@@ -284,6 +287,19 @@ MetaStore loadStore(const string& dir)
   return store;
 }
 
+// The caller reports errno, which says why the write failed.
+void removeKeepingErrno(const string& path)
+{
+  const int why = errno;
+  unlink(path.c_str());
+  errno = why;
+}
+
+string withReason(const string& path)
+{
+  return errno ? path + " (" + strerror(errno) + ")" : path;
+}
+
 // Written to a temp name and renamed, so a reader never sees half a file.
 bool saveStore(const string& dir, const MetaStore& store)
 {
@@ -309,10 +325,10 @@ bool saveStore(const string& dir, const MetaStore& store)
       }
     }
     out.close();
-    if (!out) { unlink(tmp.c_str()); return false; }
+    if (!out) { removeKeepingErrno(tmp); return false; }
   }
   if (renameReplace(tmp.c_str(), path.c_str()) != 0) {
-    unlink(tmp.c_str());
+    removeKeepingErrno(tmp);
     return false;
   }
   return true;
@@ -447,23 +463,135 @@ bool readAll(const string& path, string& out)
   return true;
 }
 
+// All of in into out; false when either side failed.
+bool copyStream(istream& in, std::ostream& out)
+{
+  char buf[65536];
+  while (in.read(buf, sizeof(buf)) || in.gcount() > 0)
+    out.write(buf, in.gcount());
+  return !in.bad() && out;
+}
+
+// Writes over the file itself.  After a failure the earlier contents are put
+// back; a new file is removed.  A device or pipe is left alone.
+bool writeInPlace(const string& path, istream& in)
+{
+  struct stat st;
+  const bool existed = stat(path.c_str(), &st) == 0;
+  string before;
+  if (existed && S_ISREG(st.st_mode)) readAll(path, before);
+  errno = 0;
+  ofstream out(path.c_str(), std::ios::binary);
+  if (!out) return false;
+  const bool copied = copyStream(in, out);
+  out.close();
+  if (copied && out) return true;
+  if (!existed) {
+    removeKeepingErrno(path);
+  } else if (S_ISREG(st.st_mode)) {
+    const int why = errno;
+    ofstream back(path.c_str(), std::ios::binary);
+    back << before;
+    back.close();
+    errno = why;
+  }
+  return false;
+}
+
+// Written to a temporary name and renamed: a failed write (disk full) must
+// neither leave half a file, which reads as a whole one, nor cost the
+// earlier version.  Binary: text mode on Windows turns \n into \r\n, and
+// \r\n into \r\r\n (MOPAC then sees no atoms).
+bool putBytes(const string& target, istream& in)
+{
+  string path = target;
+  struct stat st;
+#ifndef _WIN32
+  // The file a link points to is replaced, not the link.
+  if (lstat(path.c_str(), &st) == 0 && S_ISLNK(st.st_mode)) {
+    char *real = realpath(path.c_str(), NULL);
+    if (!real) return writeInPlace(path, in);
+    path = real;
+    free(real);
+  }
+#endif
+  const bool existed = stat(path.c_str(), &st) == 0;
+  if (existed && !S_ISREG(st.st_mode)) return writeInPlace(path, in);
+#ifndef _WIN32
+  // rename() would replace a write-protected file.
+  if (existed && access(path.c_str(), W_OK) != 0) return false;
+#endif
+
+  // The sidecar's prefix keeps it out of listings and folder copies.
+  static std::atomic<int> count(0);
+  const string tmp = parentOf(path) + "/" + SIDECAR + ".put." +
+                     std::to_string((long)getpid()) + "." +
+                     std::to_string(++count);
+  errno = 0;
+  ofstream out(tmp.c_str(), std::ios::binary);
+  if (!out) {
+    // A writable file in a folder that takes no new ones.
+    if (existed && (errno == EACCES || errno == EPERM))
+      return writeInPlace(path, in);
+    return false;
+  }
+  const bool copied = copyStream(in, out);
+  out.close();
+  if (!copied || !out) {
+    removeKeepingErrno(tmp);
+    return false;
+  }
+#ifndef _WIN32
+  if (existed) chmod(tmp.c_str(), st.st_mode & 0777);
+#endif
+  if (renameReplace(tmp.c_str(), path.c_str()) == 0) return true;
+  // Windows: a program that has the file open keeps it from being replaced,
+  // but not from being written.
+  bool ret = false;
+  {
+    ifstream again(tmp.c_str(), std::ios::binary);
+    if (again) ret = writeInPlace(path, again);
+  }
+  removeKeepingErrno(tmp);
+  return ret;
+}
+
 // Truncate bytesToOverwrite off the end, then append: the contract of the
 // Content-Range PUT that the property writers were built on.
 bool appendBytes(const string& path, const string& data, int bytesToOverwrite)
 {
   DirLock lock(parentOf(path));
   struct stat st;
-  off_t size = (stat(path.c_str(), &st) == 0) ? st.st_size : 0;
+  const bool existed = stat(path.c_str(), &st) == 0;
+  off_t size = existed ? st.st_size : 0;
+  off_t keep = size;
+  string tail;
+  errno = 0;
   if (bytesToOverwrite > 0 && size > 0) {
-    off_t keep = size - bytesToOverwrite;
+    keep = size - bytesToOverwrite;
     if (keep < 0) keep = 0;
+    ifstream in(path.c_str(), std::ios::binary);
+    in.seekg(keep);
+    tail.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    in.close();
     if (truncate(path.c_str(), keep) != 0) return false;
   }
   ofstream out(path.c_str(), std::ios::binary | std::ios::app);
   if (!out) return false;
   out << data;
   out.close();
-  return !!out;
+  if (out) return true;
+  // Put the end back: the caller tries again, and each try would otherwise
+  // cut another piece off the file.
+  const int why = errno;
+  if (!existed) {
+    unlink(path.c_str());
+  } else if (truncate(path.c_str(), keep) == 0) {
+    ofstream back(path.c_str(), std::ios::binary | std::ios::app);
+    back << tail;
+  }
+  errno = why;
+  return false;
 }
 
 bool isStoreFile(const string& name)
@@ -908,51 +1036,20 @@ bool FileEDSI::listCollection(vector<ResourceResult>& result)
 /////////////////////////////////////////////////////////////////////////////
 bool FileEDSI::putDataSet(const char *putStream)
 {
-  bool ret = false;
-  m_msgStack.clear();
-  if (forbidden(p_url.getPath())) return false;
-
-  SFile file(p_url.getPath().c_str());
-  // Binary: text mode on Windows turns each \n into \r\n, and a stream
-  // that already had \r\n into \r\r\n (MOPAC then sees no atoms).
-  ofstream ofs(file.path().c_str(), std::ios::binary);
-  if (ofs) {
-    ofs << putStream;
-    ofs.close();
-    ret = true;
-  } else {
-    m_msgStack.add("UNABLE_TO_WRITE",file.path().c_str());
-  }
-  return ret;
+  std::istringstream in(putStream ? putStream : "");
+  return putDataSet(in);
 }
 
 bool FileEDSI::putDataSet(istream& putStream)
 {
-  bool ret = false;
   m_msgStack.clear();
   if (forbidden(p_url.getPath())) return false;
 
   SFile file(p_url.getPath().c_str());
-  // Binary: text mode on Windows turns each \n into \r\n, and a stream
-  // that already had \r\n into \r\r\n (MOPAC then sees no atoms).
-  ofstream ofs(file.path().c_str(), std::ios::binary);
-  if (ofs) {
-    const int bsz = 1024;
-    char      buff[bsz];
-    int nRead;
-    do {
-      putStream.read(buff, bsz);
-      nRead = putStream.gcount();
-      if (nRead > 0) {
-        ofs.write(buff,nRead);
-      }
-   } while (putStream);
-   ofs.close();
-   ret = true;
-  } else {
-    m_msgStack.add("UNABLE_TO_WRITE",file.path().c_str());
-  }
-  return ret;
+  errno = 0;
+  if (putBytes(file.path(), putStream)) return true;
+  m_msgStack.add("UNABLE_TO_WRITE",withReason(file.path()).c_str());
+  return false;
 }
 
 
@@ -963,7 +1060,7 @@ bool FileEDSI::appendDataSet(const char* putStream, int bytesToOverwrite)
   string path = p_url.getPath();
   if (!putStream) putStream = "";
   if (!appendBytes(path, putStream, bytesToOverwrite)) {
-    m_msgStack.add("UNABLE_TO_WRITE",path.c_str());
+    m_msgStack.add("UNABLE_TO_WRITE",withReason(path).c_str());
     return false;
   }
   return true;
@@ -977,7 +1074,7 @@ bool FileEDSI::appendDataSet(istream& putStream, int bytesToOverwrite)
   std::ostringstream ss;
   ss << putStream.rdbuf();
   if (!appendBytes(path, ss.str(), bytesToOverwrite)) {
-    m_msgStack.add("UNABLE_TO_WRITE",path.c_str());
+    m_msgStack.add("UNABLE_TO_WRITE",withReason(path).c_str());
     return false;
   }
   return true;
@@ -1065,8 +1162,9 @@ bool FileEDSI::putMetaData(const vector<MetaDataResult>& results)
     store[key][results[i].name] = results[i];
     store[key][results[i].name].value = xmlContent(results[i].value);
   }
+  errno = 0;
   if (!saveStore(dir, store)) {
-    m_msgStack.add("UNABLE_TO_WRITE",sidecarPath(dir).c_str());
+    m_msgStack.add("UNABLE_TO_WRITE",withReason(sidecarPath(dir)).c_str());
     return false;
   }
   return true;

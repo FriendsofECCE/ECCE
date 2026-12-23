@@ -1473,7 +1473,7 @@ void MDPrep::setContext(const string& urlstr)
 {
    wxBusyCursor busy;
 
-   bool topology;
+   bool topology = false;
 
    if (p_model) {
 
@@ -3570,8 +3570,7 @@ void MDPrep::generateInputFile(MdTask *task)
      throw IOException("Could not find prepare input generator file name", WHERE);
    }
    SFile *tmpInput = TempStorage::getTempFile();
-   string cmd = Ecce::scriptCommand(string(Ecce::ecceDataControllersPath()) +
-                                    "/" + inputGenFile) +
+   string cmd = Ecce::scriptCommand(Ecce::codeFile(Ecce::CodeParsers, inputGenFile)) +
                 " < \"" + tmpModel->path() + "\" > \"" + tmpInput->path() + "\"";
    int status = Ecce::runCommand(cmd);
    if (status != 0)

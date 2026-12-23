@@ -34,7 +34,10 @@ The text above the plot gives the measured mean and rms speeds beside them.
 The speeds need the velocities of the run, saved with `nstvout`; a run without
 them has no speed distribution. **Compare...** draws selected calculations of the
 same folder over this one: helium over argon shows that the lighter atoms are
-faster by √(m<sub>Ar</sub>/m<sub>He</sub>), and the curve is lower and wider. **Remove**
+faster by √(m<sub>Ar</sub>/m<sub>He</sub>), and the curve is lower and wider. Each
+run is named by its study (for a GROMACS run) or calculation, as in
+"Ar (ar-gas-300K) simulation"; with runs compared, the labels of the vertical lines
+also give the temperature ("rms Ar 300 K"). **Remove**
 takes all compared runs off again; **Export .csv...** writes the histograms and the curves.
 
 ## Displacement
@@ -76,9 +79,15 @@ Add `--vel prod.trr` for the speed distribution. `--fit-from` and `--fit-to` set
 the fit range of the summary it prints; `--lags` sets the number of lag times.
 Put `ecce-parse-md.txt` in the folder of the task you import (see
 [Importing a calculation](importing-a-calculation.md)). Positions written every
-1 ps or more often suit the MSD; use frames closer together than half the box
-over the speed of the fastest atoms, since the unwrapping follows each molecule
-by its shortest step.
+1 ps or more often suit the MSD.
+
+**A gas needs frames written often.** From frame to frame each molecule is followed
+by its shortest step through the periodic box, so one that moves half the box edge
+or more is lost and *D* comes out too small; a note under the plot, and a warning on
+the command line, say so. Write a frame at least every *L*/(10 *v*), with *L* the box
+edge and *v* the rms speed: every 1 ps for neon at 300 K (0.6 nm/ps) in a box of
+80 Å. Runs of ECCE-MD store the path itself, as LAMMPS runs made by ECCE do, and do
+not need this.
 
 Radial distribution functions, energy terms and the other GROMACS analyses
 are on the **MD Analysis** panel: see [MD Analysis](md-analysis.md).

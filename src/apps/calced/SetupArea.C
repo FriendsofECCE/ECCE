@@ -288,7 +288,8 @@ bool SetupArea::showDetails(Kind kind, const string& cmd)
   e->transport.reset(new EditorTransport(p_ed, kind == THEORY));
   e->host = new wxPanel(p_body, wxID_ANY);
   details::DetailsPanel *panel = new details::DetailsPanel(e->host,
-      *e->model, [this]() { CallAfter([this]() { showDefault(); }); });
+      *e->model, [this]() { CallAfter([this]() { showDefault(); }); },
+      [this]() { if (p_emb) fitBody(); });
   e->model->attach(e->transport.get(), panel);
   e->panel = panel;
   p_body->GetSizer()->Add(e->host, 1, wxEXPAND);

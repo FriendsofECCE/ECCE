@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+# The frames of a LAMMPS dump (id [mol] element xu yu zu) -> GEOMTRACE and, for
+# a periodic box, LATTICEVEC, one record of each per frame.  Beads (a type and no
+# element) go to BEADTRACE, in sigma, with their box as LATTICEVEC in sigma too:
+# the Viewer draws the box in the units of the positions, unconverted.
+#
+# The job script (lammps_job.py) puts the time step in ps first; a frame of
+# dynamics then has its time, FRAMETIME.
+#
+# The coordinates are LAMMPS' unwrapped ones, so the first frame is the
+# structure the job was made from.  A molecule (or an atom of none) that has
+# drifted out of the box is brought back whole; the margin keeps one that
+# vibrates about a face from jumping to and fro.
+import math
+import sys
+
+MARGIN = 0.25
+
+
+def cell(bounds, tilted):
+    """(origin, vectors) from the BOX BOUNDS lines; a tilted box gives the
+    bounding box, which holds the tilt factors."""
+    lo, hi = [b[0] for b in bounds], [b[1] for b in bounds]
+    xy, xz, yz = [b[2] for b in bounds] if tilted else (0.0, 0.0, 0.0)
+    lo[0] -= min(0.0, xy, xz, xy + xz)
+    hi[0] -= max(0.0, xy, xz, xy + xz)
+    lo[1] -= min(0.0, yz)
+    hi[1] -= max(0.0, yz)
+    return lo, [[hi[0] - lo[0], 0.0, 0.0], [xy, hi[1] - lo[1], 0.0], [xz, yz, hi[2] - lo[2]]]
+
+
+def fractions(r, v):
+    c = r[2] / v[2][2]
+    b = (r[1] - c * v[2][1]) / v[1][1]
+    return [(r[0] - b * v[1][0] - c * v[2][0]) / v[0][0], b, c]
+
+
+def table(key, rows, labels, unit='Angstrom'):
+    print('key: %s\nsize:\n1 %d 3\nrowlabels:\n%s\ncolumnlabels:\nX Y Z\nvalues:' % (key, len(rows), labels))
+    for r in rows:
+        print(' %.5f %.5f %.5f' % tuple(r))
+    print('units:\n%s\nEND' % unit)
+
+
+def main():
+    lines = iter(sys.stdin)
+    shift, count = {}, None
+    picoseconds, offset, step = None, 0.0, 0
+    bounds, periodic, tilted = [], False, False
+    for line in lines:
+        if line.startswith('ECCE-TRAJ timestep'):
+            numbers = [float(x) for x in line.split()[2:]]
+            picoseconds, offset = numbers[0], sum(numbers[1:])
+        elif line.startswith('ITEM: TIMESTEP'):
+            step = int(next(lines))
+        elif line.startswith('ITEM: NUMBER OF ATOMS'):
+            count = int(next(lines))
+        elif line.startswith('ITEM: BOX BOUNDS'):
+            words = line.split()[3:]
+            tilted = 'xy' in words
+            periodic = words[-3:] == ['pp', 'pp', 'pp']
+            bounds = [[float(x) for x in next(lines).split()] for _ in range(3)]
+        elif line.startswith('ITEM: ATOMS'):
+            names = line.split()[2:]
+            beads = 'element' not in names
+            rows = [row.split() for row in (next(lines, '') for _ in range(count))]
+            if any(len(row) != len(names) for row in rows):
+                return                      # a frame cut short, by a killed job
+            at = [names.index(n) for n in ('xu', 'yu', 'zu')]
+            atoms = [[float(row[k]) for k in at] for row in rows]
+            element = ['bead' if beads else row[names.index('element')] for row in rows]
+            if periodic:
+                lo, v = cell(bounds, tilted)
+                atoms = [[x - o for x, o in zip(r, lo)] for r in atoms]
+                groups = {}
+                for i, row in enumerate(rows):
+                    mol = row[names.index('mol')] if 'mol' in names else '0'
+                    groups.setdefault(i if mol == '0' else 'm' + mol, []).append(i)
+                for name, members in groups.items():
+                    f = fractions([sum(atoms[i][k] for i in members) / len(members) for k in range(3)], v)
+                    turns = shift.setdefault(name, [0, 0, 0])
+                    for k in range(3):
+                        # In the box at the start, unless the structure itself was not.
+                        if not -MARGIN <= f[k] + turns[k] <= 1 + MARGIN:
+                            turns[k] = -math.floor(f[k])
+                    if any(turns):
+                        move = [sum(turns[n] * v[n][k] for n in range(3)) for k in range(3)]
+                        for i in members:
+                            atoms[i] = [x + m for x, m in zip(atoms[i], move)]
+            labels = ''.join(' %d-%s' % (i, e) for i, e in enumerate(element, 1))
+            if beads:
+                table('BEADTRACE', atoms, labels, 'sigma')
+                if periodic:
+                    table('LATTICEVEC', v, '0 1 2', 'sigma')
+                continue
+            table('GEOMTRACE', atoms, labels)
+            if periodic:
+                table('LATTICEVEC', v, '0 1 2')
+            if picoseconds:
+                print('key: FRAMETIME\nsize:\n1\nvalues:\n %.10g\nunits:\nps\nEND' % (step * picoseconds + offset))
+
+
+main()

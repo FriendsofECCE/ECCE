@@ -88,6 +88,9 @@ makes up for the net charge of the protein, and salt.
    is steepest descent.
 4. Click **Launch...**, then **Launch**.
 
+After the run the **Inputs** page still names the structure the task started
+from, and **Final structure** the one the run ended with.
+
 It completes in a few seconds. Click **Builder** below its details to see the
 minimised structure, and the energy with the
 **Properties** panel. In the run of this tutorial the potential energy falls

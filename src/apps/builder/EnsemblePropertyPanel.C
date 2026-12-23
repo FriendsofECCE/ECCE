@@ -332,6 +332,8 @@ void EnsemblePropertyPanel::load()
       if (std::find(pats[g].members.begin(), pats[g].members.end(), k) !=
           pats[g].members.end())
         m.pattern = pats[g].label;
+    ScanPoint::ensembleValue(task, "HGEINT", k, m.eint);
+    ScanPoint::ensembleValue(task, "HGDEPTH", k, m.depth);
     if (p_isSites && p_hasPatterns) {
       m.pattern = siteEnv[k - 1];
       std::replace(m.pattern.begin(), m.pattern.end(), '_', ' ');
@@ -422,6 +424,14 @@ void EnsemblePropertyPanel::initialize()
     p_table->AppendColumn("Population (%)", wxLIST_FORMAT_RIGHT, 110);
   if (p_hasPatterns)
     p_table->AppendColumn(p_isSites ? "Environment" : "Coordination pattern", wxLIST_FORMAT_LEFT, 240);
+  // CREST host and guest: the interaction energy against the parts relaxed
+  // apart, and whether the guest's centre is inside the host's hull.
+  p_hostGuestCol = -1;
+  if (!p_members.empty() && !std::isnan(p_members[0].eint)) {
+    p_hostGuestCol = p_table->GetColumnCount();
+    p_table->AppendColumn(wxString::FromUTF8("E int (kcal mol⁻¹)"), wxLIST_FORMAT_RIGHT, 130);
+    p_table->AppendColumn("Guest", wxLIST_FORMAT_LEFT, 150);
+  }
   if (isVina(getCalculation())) {
     p_rmsdCol = p_table->GetColumnCount();
     p_table->AppendColumn(wxString::FromUTF8("RMSD to input (Å)"), wxLIST_FORMAT_RIGHT, 130);
@@ -558,6 +568,13 @@ void EnsemblePropertyPanel::fillTable()
       p_table->SetItem(row, 3, wxString::Format("%.1f", m.pop));
     if (p_hasPatterns)
       p_table->SetItem(row, p_population ? 4 : 3, wxString::FromUTF8(m.pattern.c_str()));
+    if (p_hostGuestCol >= 0) {
+      p_table->SetItem(row, p_hostGuestCol, std::isnan(m.eint) ? wxString()
+                       : wxString::Format("%.2f", m.eint));
+      p_table->SetItem(row, p_hostGuestCol + 1, std::isnan(m.depth) ? wxString()
+                       : wxString::Format(wxString::FromUTF8("%s (%.1f Å)"),
+                                          m.depth > 0 ? "inside" : "outside", m.depth));
+    }
     if (p_rmsdCol >= 0) {
       p_table->SetItem(row, p_rmsdCol, wxString::FromUTF8(rmsdCell(m.rank).c_str()));
       p_table->SetItem(row, p_contactCol,
@@ -668,7 +685,10 @@ void EnsemblePropertyPanel::OnColumn(wxListEvent& event)
   int col = event.GetColumn() - 1;
   if (col < 0) return;
   if (p_rmsdCol >= 0 && event.GetColumn() >= p_rmsdCol) return;   // not sortable
-  if (!p_population && col >= 2) col++;   // no population column
+  // Host and guest: sort keys of their own, after the pattern's.
+  if (p_hostGuestCol >= 0 && event.GetColumn() >= p_hostGuestCol)
+    col = 10 + event.GetColumn() - p_hostGuestCol;
+  else if (!p_population && col >= 2) col++;   // no population column
   p_sortUp = col == p_sortCol ? !p_sortUp : true;
   p_sortCol = col;
   sortTable(col, p_sortUp);
@@ -684,6 +704,8 @@ void EnsemblePropertyPanel::sortTable(int col, bool ascending)
         if (col == 0) c = a.rank - b.rank;
         else if (col == 1) c = a.de < b.de ? -1 : a.de > b.de;
         else if (col == 2) c = a.pop < b.pop ? -1 : a.pop > b.pop;
+        else if (col == 10) c = a.eint < b.eint ? -1 : a.eint > b.eint;
+        else if (col == 11) c = a.depth < b.depth ? -1 : a.depth > b.depth;
         else c = a.pattern.compare(b.pattern);
         return p_sortUp ? c < 0 : c > 0;
       });
@@ -841,8 +863,8 @@ vector<string> EnsemblePropertyPanel::codeChoices(int& dflt)
       if (types[t]->getName() == codes[i].typeName) installed = true;
     if (!installed) continue;
     if (!CodeChoice::typeNameShown(codes[i].typeName)) continue;
-    if (string(codes[i].label) == "ORCA") dflt = (int)out.size();
-    out.push_back(string(codes[i].label) + "|" + codes[i].typeName);
+    if (codes[i].code == "ORCA") dflt = (int)out.size();
+    out.push_back(codes[i].shortLabel + "|" + codes[i].typeName);
   }
   return out;
 }
@@ -1628,6 +1650,26 @@ vector<int> EnsemblePropertyPanel::ligandAtoms()
   GUIValue *v = g ? g->get("ES.Runtype.Docking.LigandAtoms") : 0;
   string spec = v ? v->getValueAsString() : "";
   delete g;
+  //  The deck the job ran carries the split ai.vina actually made
+  //  (#| LIGAND_ATOMS=), which beats re-deriving it from the poses: a tight
+  //  contact or a metal ion fuses the ligand into the receptor there (#1409).
+  bool fromDeck = false;
+  if (spec.empty() && ic) {
+    if (!p_deckRead) {
+      p_deckRead = true;
+      std::unique_ptr<std::istream> in(ic->getDataFile(JCode::PRIMARY_INPUT));
+      for (string line; in && std::getline(*in, line); )
+        if (line.compare(0, 16, "#| LIGAND_ATOMS=") == 0) {
+          p_deckLigand = line.substr(16);
+          while (!p_deckLigand.empty() &&
+                 (p_deckLigand.back() == '\r' || p_deckLigand.back() == ' '))
+            p_deckLigand.erase(p_deckLigand.size() - 1);
+          break;
+        }
+    }
+    spec = p_deckLigand;
+    fromDeck = !spec.empty();
+  }
   if (p_members.empty()) return out;
   // The poses carry no residue names; the stored input fragment has them in
   // the job's atom order, which is what ai.vina split.  Without it (or when
@@ -1658,9 +1700,11 @@ vector<int> EnsemblePropertyPanel::ligandAtoms()
   string why;
   if (p_inputAtoms.empty()) why = "the stored input fragment is unavailable";
   const bool resid = !p_inputAtoms.empty() && DockSplit::applyResidues(atoms, p_inputAtoms, &why);
-  p_ligandRoute = !spec.empty() ? "stored field" : resid ? "residue-aware split"
-                                : "fallback (element and size rules): " + why;
-  if (!resid)
+  p_ligandRoute = fromDeck ? "stored deck"
+                : !spec.empty() ? "stored field"
+                : resid ? "residue-aware split"
+                : "fallback (element and size rules): " + why;
+  if (!resid && spec.empty())
     fprintf(stderr, "[panel] Poses ligand: no residues for the split, so it may differ "
             "from the molecule the job docked: %s\n", why.c_str());
   DockSplitResult r = DockSplit::split(atoms, spec);
@@ -2188,6 +2232,18 @@ void EnsemblePropertyPanel::updateRefNote()
     lines.push_back(std::make_pair(string("RMSD to input: not shown"),
                                    "No reference structure: " + p_ref.why + "."));
 
+  //  Which ligand the numbers below are about.  Said only when it had to be
+  //  guessed from the poses: the contacts, the RMSD and the pocket view all
+  //  rest on that guess, and it used to be reported on stderr alone (#1409).
+  if (p_ligandRoute.empty()) (void)ligandAtoms();
+  if (p_ligandRoute.compare(0, 8, "fallback") == 0)
+    lines.push_back(std::make_pair(
+        string("Ligand: guessed from the poses, not taken from the run"),
+        "The run's own ligand atoms could not be read, so the ligand was "
+        "identified by element and size and may not be the molecule that was "
+        "docked. Give the ligand atoms in the docking run type details to "
+        "settle it."));
+
   const string pose = "Contacts of pose " + std::to_string(rank) + ": ";
   if (!r.residueNote.empty()) {
     lines.push_back(std::make_pair(pose + "no residue could be named",
@@ -2196,7 +2252,7 @@ void EnsemblePropertyPanel::updateRefNote()
     lines.push_back(std::make_pair(
         pose + std::to_string(r.shown.size()) + " of " + std::to_string(r.total) +
         " labelled",
-        "Receptor residues with a ligand heavy atom within 4.5 A; the most "
+        "Receptor residues with a ligand heavy atom within 4.5 Å; the most "
         "contacting " + std::to_string(ResidueContacts::kMax) + " are labelled."));
     lines.push_back(std::make_pair(
         string("Marks: * hydrogen bond, + salt bridge, ? not judged"),
@@ -2245,8 +2301,8 @@ void EnsemblePropertyPanel::OnTableMotion(wxMouseEvent& event)
     const int rank = (int)p_table->GetItemData(row);
     if (col == p_rmsdCol) tip = rmsdTip(rank);
     else if (col == p_contactCol)
-      tip = "Receptor residues with a ligand heavy atom within 4.5 A, most contacts first, at most " +
-            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 A of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " +
+      tip = "Receptor residues with a ligand heavy atom within 4.5 Å, most contacts first, at most " +
+            std::to_string(ResidueContacts::kMax) + ". * = hydrogen bond, + = salt bridge (within 4.0 Å of an opposite formal charge), ? = salt bridge not judged (no charge assignment). " +
             contactStatus(rank) + "\n" + contactCell(rank);
   }
   over->SetToolTip(wxString::FromUTF8(tip.c_str()));

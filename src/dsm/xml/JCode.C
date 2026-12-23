@@ -57,8 +57,7 @@ JCode::JCode(const string& code_name)
 
   p_name = code_name;
 
-  string file = Ecce::ecceDataPath();
-  file += "/client/cap/";
+  string file;
 
   // Lookup EDML file name from resource descriptor
   // GDB 6/4/12 (previously assumed it was <code_name>.edml)
@@ -71,11 +70,18 @@ JCode::JCode(const string& code_name)
   }
 
   if (descFile != "") {
-    file += descFile;
+    file = Ecce::codeFile(Ecce::CodeCap, descFile);
   } else {
     // fall back to <code_name>.edml
-    file += code_name;
-    file += ".edml";
+    file = Ecce::codeFile(Ecce::CodeCap, code_name + ".edml");
+  }
+
+  // A code moved into a pack that is not installed: its calculations still
+  // open, read-only, from the stand-in the flag-ON install carries (#475).
+  if (!SFile(file).exists()) {
+    string standIn = string(Ecce::ecceDataPath()) + "/client/config/missing-packs/" +
+                     code_name + ".edml";
+    if (SFile(standIn).exists()) file = standIn;
   }
 
   BasicDOMParser parser;
@@ -89,9 +95,32 @@ JCode::JCode(const string& code_name)
   EE_RT_ASSERT( (p_doc != 0 && p_doc->hasChildNodes()), 
       EE_FATAL, (code_name + ": unparsable"));
 
+  XMLCh *packKey = XMLString::transcode("missingPack");
+  char *pack = XMLString::transcode(p_doc->getDocumentElement()->getAttribute(packKey));
+  p_missingPack = pack;
+  XMLString::release(&pack);
+  delete [] packKey;
+
   cacheTheories();
 
 }
+
+string JCode::missingPack(void) const
+{
+  return p_missingPack;
+}
+
+
+string JCode::missingPackMessage(void) const
+{
+  if (p_missingPack.empty()) return "";
+  return p_name + " is not installed: this calculation is read-only. "
+         "To edit or run it, download the " + p_missingPack + " code pack (" +
+         p_missingPack + "-<version>.zip) from "
+         "https://github.com/FriendsofECCE/ECCE/releases and install it with "
+         "\"ecce-pack install <zip>\".";
+}
+
 
 /**
  * Destructor.
@@ -171,6 +200,13 @@ bool JCode::get_bool(const string& key, bool& value) const
   }
 
   return retval;
+}
+
+GeomConstraintUse JCode::constraintUse() const
+{
+  return GeomConstraintUse(getValue("ConstraintKinds"),
+                           getValue("ConstraintRuntypes"),
+                           getValue("ConstraintsNotUsed"));
 }
 
 bool JCode::get_int(const string& key, int& value) const 
@@ -364,7 +400,6 @@ string JCode::parseScript(const string& pKey) const
 
   string ret = "";      //empty if not known
 
-  string path = Ecce::ecceDataControllersPath();
   string tmp;
   get_string("ParseSpecification", tmp);
   EE_RT_ASSERT(!tmp.empty(), EE_WARNING, "No parse descriptor file specified");
@@ -372,7 +407,7 @@ string JCode::parseScript(const string& pKey) const
   // If we haven't loaded the file for this code, do it now
   string code = this->name();
   if (loaded.find(code) == string::npos) {
-    path += "/" + tmp;
+    string path = Ecce::codeFile(Ecce::CodeParsers, tmp);
     ifstream is(path.c_str());
     if (is) {
       string line, key, value;
@@ -599,9 +634,11 @@ vector<TRunType> *JCode::runTypes(const TTheory* theory) const
 // and the fallback for every dialog that has no .dlg yet.
 static string nativeDialogCommand(const string& pyfile, const string& pythonCmd)
 {
-  const char *on = getenv("ECCE_NATIVE_DIALOGS");
+  // A dialog named x.dlg in the .edml has no Python form to fall back to.
+  const bool only = pyfile.size() > 4 && pyfile.compare(pyfile.size() - 4, 4, ".dlg") == 0;
+  const char *on = only ? "1" : getenv("ECCE_NATIVE_DIALOGS");
   if (!on || !*on || string(on) == "0" || pyfile.size() < 3) return pythonCmd;
-  string dlg = pyfile.substr(0, pyfile.size() - 3) + ".dlg";
+  string dlg = only ? pyfile : pyfile.substr(0, pyfile.size() - 3) + ".dlg";
   string exe = string(Ecce::ecceHome()) + "/bin/ecce-dialog";
 #ifdef _WIN32
   exe += ".exe";
@@ -633,10 +670,7 @@ bool JCode::getTheoryRunTypeEditorNames(string& theory, string& runtype) const
   if (attribute != 0) {
     cptr = XMLString::transcode(attribute->getNodeValue());
     theory = cptr;
-    string pyfile = Ecce::ecceHome();
-
-    pyfile += "/scripts/codereg/";
-    pyfile += theory;
+    string pyfile = Ecce::codeFile(Ecce::CodeCodereg, theory);
     SFile sfile(pyfile);
 
     // The old vendored-3rdparty multi-platform layout needed an explicit
@@ -665,10 +699,7 @@ bool JCode::getTheoryRunTypeEditorNames(string& theory, string& runtype) const
   if (attribute != 0) {
     cptr = XMLString::transcode(attribute->getNodeValue());
     runtype = cptr;
-    string pyfile = Ecce::ecceHome();
-
-    pyfile += "/scripts/codereg/";
-    pyfile += runtype;
+    string pyfile = Ecce::codeFile(Ecce::CodeCodereg, runtype);
     SFile sfile(pyfile);
 
     runtype = "python3 \"" + pyfile + "\"";
@@ -772,6 +803,13 @@ bool JCode::supportsDummyAtoms(void) const
 {
   bool supported = true;
   get_bool("SupportsDummyAtoms", supported);
+  return supported;
+}
+
+bool JCode::supportsBeads(void) const
+{
+  bool supported = false;
+  get_bool("SupportsBeads", supported);
   return supported;
 }
 

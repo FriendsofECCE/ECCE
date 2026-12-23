@@ -77,6 +77,7 @@ class NModePanel : public NModesGUI,
       bool togglePause();
       bool isAnimating() const { return p_animating; }
       bool isPaused() const { return p_paused; }
+      virtual bool isPlaying() const override { return p_animating || p_paused; }
       int animationDelay();
       bool isGraphShown();
 
@@ -141,7 +142,8 @@ class NModePanel : public NModesGUI,
       int scriptBandClick(int row);
       /// New calculation(s) next to this one, the structure displaced along
       /// mode (0-based row; -1 = all imaginary modes) by `amplitude`
-      /// Angstrom at the largest atom, sign "+", "-" or "both" (#618).
+      /// Angstrom at the largest atom (0: ecce-displace's default, larger
+      /// for a soft mode, #1072), sign "+", "-" or "both" (#618).
       /// Returns "" and the new calculations' URLs, or the reason it failed.
       string displaceCalculation(int mode, double amplitude, const string& sign,
                                  vector<string> *urls = 0);

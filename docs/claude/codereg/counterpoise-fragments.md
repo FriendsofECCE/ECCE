@@ -3,7 +3,7 @@ type: map
 title: "Counterpoise fragments live in the wx-free structure model and export ORCA ghost inputs"
 area: codereg
 paths: [include/tdat/Counterpoise.H, include/tdat/Fragment.H, include/tdat/TAtm.H, src/tdat/chemistry/Counterpoise.C, src/tdat/chemistry/Fragment.C, src/tdat/chemistry/TAtm.C, src/apps/builder/BuilderScript.C, tests/tdat/counterpoise_test.C, tests/apps/builder_counterpoise_test.py]
-issues: [1091, 252]
+issues: [1091, 252, 1108]
 ---
 
 `TAtm::fragmentId` stores the atom's fragment number (0 means unassigned).
@@ -20,13 +20,13 @@ Automatic assignment numbers connected molecules by first atom and starts
 with neutral states and electron-parity multiplicities. It cannot infer the
 physical ionic partition: on Na⁺···H₂O set total charge +1 and explicitly
 set the sodium fragment to charge +1, multiplicity 1. Neutral defaults may
-temporarily disagree with total charge; a state edit must produce the total
-charge sum, and export rejects any pending mismatch. Multiplicities do not
+temporarily disagree with total charge, and so may a state edit: `setState`
+checks one fragment, `validate` the sum, and every use calls `validate`
+(export, `scan cpsingle`, `cpPlan`, storing on a finished calculation). Multiplicities do not
 add: they must be consistent with each fragment's electron count.
 Atom overrides preserve existing states; after changing membership, correct
-any incompatible charge/multiplicity explicitly before export. State edits
-change one fragment at a time, so a neutral ionic pair cannot acquire +1
-and −1 in two sequential edits under the strict charge-sum rule.
+any incompatible charge/multiplicity explicitly before export. An ordinary save
+stores a pending mismatch with a warning.
 
 Builder hooks are `fragments [auto]`, `fragment N atoms LIST`, `fragment N
 charge Q mult M` and `counterpoise orca DIR [MULT [ROUTE...]]`. Atom lists
@@ -49,3 +49,12 @@ folder opens as an empty structure rather than a calculation. Stored
 `ecce:spinmultiplicity` uses `Singlet`, not the integer `1`.
 Fixtures inside `ECCE_LOCAL_DATA` must be under `users/local` to save:
 FileEDSI permits reads elsewhere in that root but refuses writes there.
+
+**Finished calculations (#1108).** Saving a structure sets the state to Created,
+so the Builder refuses it there (#1138). Fragment definitions alone go through
+`ChemistryTask::storeFragmentDefinitions` into the calculation's property
+`ecce:fragmentDefinitions`; `getFragment` lays them over the structure, so every
+reader (decks, `ScanPanel`, the `_cp` copy) sees them. A normal structure save
+writes them into the MVM and empties the property: an old line there would
+otherwise win over the file. A program that reads `chemsys.mvm` directly must
+look at the property as well.

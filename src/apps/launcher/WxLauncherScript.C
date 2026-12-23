@@ -16,6 +16,8 @@
 #endif
 
 #include "wx/dcmemory.h"
+#include "wx/statbox.h"
+#include "wx/scrolwin.h"
 
 #include "LaunchPanel.H"
 #include "WxLauncherScript.H"
@@ -70,6 +72,42 @@ void LauncherScript::start()
     if (!p_loaded)
         fail("cannot read the script");
     p_timer.StartOnce(500);
+}
+
+
+// Visible siblings that cover each other, or a child outside its parent's
+// client area: the signs of a sizer laid out for other contents (#1438).
+// A static box encloses its siblings by design and is left out.
+static void layoutFaults(wxWindow *parent, vector<string>& out)
+{
+    auto name = [](wxWindow *w) {
+        string l = w->GetLabel().ToStdString();
+        const wxRect r = w->GetRect();
+        const wxSize a = w->GetClientSize();
+        return wxString(w->GetClassInfo()->GetClassName()).ToStdString() +
+            (l.empty() ? "" : " '" + l + "'") +
+            wxString::Format(" id=%d rect=(%d,%d %dx%d) client=%dx%d",
+                w->GetId(), r.x, r.y, r.width, r.height, a.x, a.y).ToStdString();
+    };
+    vector<wxWindow*> kids;
+    for (wxWindow *c : parent->GetChildren())
+        if (c->IsShown() && !c->IsTopLevel() && !wxDynamicCast(c, wxStaticBox))
+            kids.push_back(c);
+    const wxSize area = parent->GetClientSize();
+    const bool scrolled = wxDynamicCast(parent, wxScrolledWindow) != NULL;
+    for (size_t i = 0; i < kids.size(); i++) {
+        wxRect a = kids[i]->GetRect();
+        if (a.width <= 0 || a.height <= 0) continue;
+        if (!scrolled && (a.x < 0 || a.y < 0 ||
+                          a.GetRight() >= area.x || a.GetBottom() >= area.y))
+            out.push_back(name(kids[i]) + " outside " + name(parent));
+        for (size_t j = 0; j < i; j++) {
+            wxRect b = kids[j]->GetRect();
+            if (b.width > 0 && b.height > 0 && a.Intersects(b))
+                out.push_back(name(kids[i]) + " over " + name(kids[j]));
+        }
+        layoutFaults(kids[i], out);
+    }
 }
 
 
@@ -188,6 +226,8 @@ int LauncherScript::runCommand(const vector<string>& w)
         p_frame->setWallTime(atol(w[1].c_str()));
     else if (cmd == "threads" && n == 2)
         p_frame->setThreads(atoi(w[1].c_str()));
+    else if (cmd == "gpus" && (n == 2 || n == 3))
+        p_frame->setGpus(atoi(w[1].c_str()), n == 3 ? w[2] : string());
     else if (cmd == "mpicheck" && n == 2)
         fprintf(stderr, "[LAUNCHER] mpicheck %s: %s\n", w[1].c_str(),
                 p_frame->confirmMpiLauncher(w[1]) ? "go" : "cancel");
@@ -238,6 +278,17 @@ int LauncherScript::runCommand(const vector<string>& w)
     {
         if (!shot(w[1]))
             fail("shot " + w[1]);
+    }
+    else if (cmd == "layout" && n == 1)
+    {
+        // Laid out on idle, as a user sees it, before measuring.
+        wxTheApp->ProcessIdle();
+        vector<string> faults;
+        layoutFaults(wxGetTopLevelParent(p_frame), faults);
+        for (const string& f : faults)
+            fail("layout: " + f);
+        if (faults.empty())
+            fprintf(stderr, "[LAUNCHER] ok layout\n");
     }
     else if (cmd == "quit")
         finish();

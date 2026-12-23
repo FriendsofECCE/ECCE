@@ -90,7 +90,8 @@ GOLDEN_CASES = [(m, "nwchem", p) for m in MANAGERS for p in PROFILES] + \
 CODES = {"nwchem": ("NWChem", "nwch.nw", "nwch.nwout"),
          "mopac": ("MOPAC", "mopac.mop", "mopac.mopout"),
          "ecceqm": ("ECCE-QM", "ecceqm.qmin", "ecceqm.qmout"),
-         "cp2k": ("CP2K", "cp2k.inp", "cp2k.out")}
+         "cp2k": ("CP2K", "cp2k.inp", "cp2k.out"),
+         "gromacs": ("GROMACS", "gromacs.mdp", "gromacs.out")}
 
 
 def wallSeconds(wall):
@@ -272,7 +273,7 @@ class Gensub(object):
                     "perlPath: /usr/bin\n" + extra)
 
     def script(self, mgr, code, p, host="goldhost", name="gold", rundir="/qtest/run",
-               request="", threads=None):
+               request="", threads=None, extra=()):
         name_c, infile, outfile = CODES[code]
         lines = ["-Q %s" % MANAGERS[mgr][0], "-H %s" % host, "-d localhost",
                  "-c %s" % name_c, "-n %d" % p["procs"], "-N %d" % p["nodes"],
@@ -288,6 +289,7 @@ class Gensub(object):
             lines.append("-R " + request)
         if threads:
             lines.append("-K %d" % threads)
+        lines += list(extra)
         if p["wall"]:
             lines += ["-T " + p["wall"], "-w " + p["hrmin"]]
         params = os.path.join(self.tmp, "subParams")

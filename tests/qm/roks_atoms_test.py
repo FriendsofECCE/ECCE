@@ -9,9 +9,7 @@ settings, and its energy must not lie below the unrestricted energy of the
 same atom (E_RO >= E_U - 1e-6): the restricted wave function is the
 unrestricted one with a constraint.  Atoms with an unevenly filled degenerate
 shell (O and S 2p4, F and Cl 2p5) are the cases that once oscillated.
-Sc-Ni are left out: their 4s/3d near-degeneracy (3d(n)4s2 against
-3d(n+1)4s1) defeats ROHF, UHF and UKS alike with the default settings, a
-separate problem from the one tested here.
+Sc-Ni are in free_atoms_test.py.
 
 The molecules converge by aufbau and must keep the energies the engine gave
 before the maximum overlap method existed (MOM once locked NO 50 mEh high).
@@ -61,7 +59,8 @@ def check_output_order(out):
     if any(b < a - 1e-9 for a, b in zip(eps, eps[1:])):
         bad.append("orbital energies not ascending")
     occupied = [i for i, o in enumerate(occ) if o > 0]
-    if not occupied or max(occupied) != max(occupied, key=lambda i: eps[i]):
+    # members of one shell may have exactly the same energy
+    if not occupied or eps[max(occupied)] < max(eps[i] for i in occupied) - 1e-9:
         bad.append("HOMO is not the highest-energy occupied orbital")
     if prog is None or "converged=yes" not in prog:
         bad.append("last progress line is not converged=yes: %s" % (prog or "none").strip())

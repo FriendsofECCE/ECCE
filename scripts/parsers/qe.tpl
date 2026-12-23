@@ -8,3 +8,4 @@
 ##QEAtomicPositions##
 ##QEKPoints##
 ##QEHubbard##
+##QEBands##

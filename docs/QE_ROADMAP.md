@@ -584,7 +584,7 @@ What ECCE has that is *structurally* analogous, and what it lacks:
 
 Honest assessment: the *concept* transfers (per-element selection from a
 library, validated against the elements present), but **no code
-transfers**. The `.basis` file, `rdStandardGBS.pm`, the `wr*GBS.pm`
+transfers**. The `.basis` file, `rdStandardGBS.py`, the `wr*GBS.py`
 writers, the Basis Set Tool's C++ (`src/apps/basistool`) and
 `CodeFactory::getBasisCodes()` are all about Gaussian primitives and
 are the wrong shape. Note also that the "PP" basis sets already in
@@ -1038,7 +1038,7 @@ new treatment]**.
 | Two resource-graph files, not one (`ResourceDescriptor.xml` *and* `…Rxn.xml`), each needing a `<ResourceType>` **and** a `<ContainsResource>` | **[applies]** verbatim |
 | `<DataFiles>` filenames need a distinctive extension + matching `AddType` in `httpd.conf.ecce`; test with `ecce-dataserver-stop` first | **[applies]**. MOPAC's counter-lesson (let the *code* dictate the filename) does **not** bite here: `pw.x -in <file>` accepts any name and writes to stdout, so `.pwin`/`.pwout` are free |
 | `<LaunchPreprocessor>` required unconditionally | **[applies]** — and QE genuinely needs one (`outdir`, `pseudo_dir`, `-nk` from the real processor count) |
-| `rdStandardGBS.pm`'s NameBasis quirks (trailing `print`, unindented library lines) | **[irrelevant]** — `needsBasis="false"`, no basis file |
+| `rdStandardGBS.py`'s NameBasis quirks (trailing `print`, unindented library lines) | **[irrelevant]** — `needsBasis="false"`, no basis file |
 | No `CMakeLists.txt install()` change needed for a new code's own files | **[applies]** — confirmed, `scripts/parsers`, `scripts/codereg` and `data/` install as whole directories |
 | A `.desc` parse-type's `Begin` is also its hash key **and** its match priority; don't split one marker phrase into two entries | **[needs new treatment]** — QE's `!    total energy` is exactly the "one phrase, two purposes" case. Use one combined `Frequency=all` entry emitting both keys |
 | `Skip=N` counts the `Begin` line itself | **[applies]**, and QE's blank-line-after-banner blocks make it a live hazard |

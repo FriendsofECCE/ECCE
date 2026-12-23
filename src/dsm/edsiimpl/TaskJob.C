@@ -404,7 +404,7 @@ bool TaskJob::killRequested() const
 bool TaskJob::launchdata(const Launchdata& launchinfo)
 {
   char buf[80];
-  vector<MetaDataResult> results(15);
+  vector<MetaDataResult> results(17);
   results[0].name = VDoc::getEcceNamespace() + ":launch_machine";
   results[1].name = VDoc::getEcceNamespace() + ":launch_nodes";
   results[2].name = VDoc::getEcceNamespace() + ":launch_rundir";
@@ -420,6 +420,8 @@ bool TaskJob::launchdata(const Launchdata& launchinfo)
   results[12].name = VDoc::getEcceNamespace() + ":launch_account";
   results[13].name = VDoc::getEcceNamespace() + ":launch_profile";
   results[14].name = VDoc::getEcceNamespace() + ":launch_threads";
+  results[15].name = VDoc::getEcceNamespace() + ":launch_gpus";
+  results[16].name = VDoc::getEcceNamespace() + ":launch_gputype";
 
   results[0].value = launchinfo.machine;
   sprintf(buf, "%lu", launchinfo.nodes);
@@ -441,6 +443,9 @@ bool TaskJob::launchdata(const Launchdata& launchinfo)
   results[13].value = launchinfo.profile;
   sprintf(buf, "%lu", launchinfo.threads);
   results[14].value = buf;
+  sprintf(buf, "%lu", launchinfo.gpus);
+  results[15].value = buf;
+  results[16].value = launchinfo.gpuType;
 
   return addProps(results);
 }
@@ -477,6 +482,7 @@ Launchdata TaskJob::launchdata(const bool &useInputProvider) const
   props->findValue(VDoc::getEcceNamespace() + ":launch_account", ret.account);
   props->findValue(VDoc::getEcceNamespace() + ":launch_profile", ret.profile);
   props->findValue(VDoc::getEcceNamespace() + ":launch_forceCsh", ret.forceCsh);
+  props->findValue(VDoc::getEcceNamespace() + ":launch_gputype", ret.gpuType);
 
   tmp = "";
   props->findValue(VDoc::getEcceNamespace() + ":launch_nodes", tmp);
@@ -487,6 +493,9 @@ Launchdata TaskJob::launchdata(const bool &useInputProvider) const
   tmp = "";
   props->findValue(VDoc::getEcceNamespace() + ":launch_threads", tmp);
   if (!tmp.empty()) ret.threads = atoi(tmp.c_str());
+  tmp = "";
+  props->findValue(VDoc::getEcceNamespace() + ":launch_gpus", tmp);
+  if (!tmp.empty()) ret.gpus = atoi(tmp.c_str());
   tmp = "";
   props->findValue(VDoc::getEcceNamespace() + ":launch_maxmemory", tmp);
   if (!tmp.empty()) ret.maxmemory = atoi(tmp.c_str());

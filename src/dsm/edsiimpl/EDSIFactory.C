@@ -1222,6 +1222,36 @@ void EDSIFactory::refreshResourceProperties(const EcceURL &url)
 }
 
 
+/**
+ * Refresh a subset of a pooled resource's metadata without prompting for
+ * credentials. Used by background UI polling, where an expired login should
+ * simply defer the update until the user next acts.
+ */
+bool EDSIFactory::refreshResourceProperties(
+    const EcceURL &url, const vector<string> &properties)
+{
+  PoolIter poolIter = p_pool.find(url.toString());
+  if (poolIter == p_pool.end() || properties.empty()) return false;
+
+  EDSI *edsi = getEDSI(url);
+  if (!edsi) return false;
+  edsi->addAuthEventListener(0);
+  edsi->addProgressEventListener(0);
+
+  vector<MetaDataRequest> requests;
+  for (const string &property : properties) {
+    MetaDataRequest request;
+    request.name = property;
+    requests.push_back(request);
+  }
+  vector<MetaDataResult> results;
+  const bool ok = edsi->getMetaData(requests, results);
+  delete edsi;
+  if (ok) poolIter->second->cacheProps(results);
+  return ok;
+}
+
+
 
 /**
  * Adds the given taskId to the given session's model.

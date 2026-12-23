@@ -12,6 +12,18 @@
 # Callers set STATEDIR ($ECCE_REALUSERHOME/.ECCE) before using the file
 # names.
 
+# ecce_ssh_timing STEP: with ECCE_SSH_TIMING set, a line of the timing log on
+# the clock of ecceSshTiming (DirectTransport.C). EPOCHREALTIME has the
+# locale's decimal sign, and macOS's bash 3.2 lacks it (whole seconds there).
+ecce_ssh_timing() {
+  [ -n "${ECCE_SSH_TIMING:-}" ] || return 0
+  local now=${EPOCHREALTIME:-$(date +%s)000000}
+  now=${now//[!0-9]/}
+  [ -n "${ECCE_SSH_TIMING_START:-}" ] || export ECCE_SSH_TIMING_START=$now
+  printf 'ecce-ssh-timing %7d ms [%d] %s\n' \
+    $(((now - ECCE_SSH_TIMING_START) / 1000)) $$ "$1" >&2
+}
+
 ecce_new_session_id() {
   LC_ALL=C od -An -N8 -tx1 /dev/urandom | LC_ALL=C tr -d ' \n'
 }
@@ -285,18 +297,36 @@ ecce_session_leases() {
 
 # This user's running ECCE programs: lines "<pid> <name> <session id>"
 # (the id empty for a program without one), each pid once.
+# "<pid> <exe>" for each of this user's processes. One find for all of
+# them where it has -printf: a readlink per process cost about 2 s per
+# scan with a thousand processes, and the reaper scans several times in
+# every wrapper's exit (#1468).
+ecce_own_exes() {
+  local pid exe
+  if find /proc/self -maxdepth 0 -printf '' >/dev/null 2>&1; then
+    find /proc -mindepth 2 -maxdepth 2 -path '/proc/[0-9]*/exe' \
+         -user "$(id -u)" -printf '%h %l\n' 2>/dev/null |
+      sed 's|^/proc/||'
+    return 0
+  fi
+  for pid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
+    [ -O "/proc/$pid" ] || continue
+    exe="$(readlink "/proc/$pid/exe" 2>/dev/null)" || continue
+    echo "$pid $exe"
+  done
+}
+
 ecce_session_procs() {
   local pid exe
   {
     if ecce_use_proc; then
-      for pid in $(ls /proc 2>/dev/null | grep -E '^[0-9]+$'); do
-        [ -O "/proc/$pid" ] || continue
-        exe="$(readlink "/proc/$pid/exe" 2>/dev/null)" || continue
+      while read -r pid exe; do
+        [ -n "$exe" ] || continue
         ecce_is_ecce_exe "$exe" || continue
         [ -r "/proc/$pid/environ" ] || continue
         exe="${exe% (deleted)}"
         echo "$pid ${exe##*/} $(ecce_session_of_pid "$pid")"
-      done
+      done < <(ecce_own_exes)
     fi
     if ecce_use_lease; then ecce_session_leases; fi
   } | awk '!seen[$1]++'
@@ -313,7 +343,7 @@ ecce_others_using_services() {
   local own="${1-${ECCE_SESSION_ID:-}}" pid name sid home
   while read -r pid name sid; do
     case "$name" in
-      eccejobstore | eccejobmaster) ;;
+      eccejobstore | eccejobmaster | eccejobcontrol) ;;
       *) [ -n "$own" ] && [ "$sid" = "$own" ] && continue ;;
     esac
     # A /proc entry may be another state directory's (lease entries are

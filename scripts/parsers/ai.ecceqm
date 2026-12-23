@@ -14,10 +14,11 @@
 #       Builder's constraints as a `constraints` block (Geometry runs only).
 #       Energy, Gradient, Geometry (geometry optimisation), Vibration
 #       (frequencies, IR, thermochemistry), GeoVib and Transition State
-#       (Opt-TS: saddle-point search from the editor's structure, then
+#       (Opt-TS: saddle-point search from the editor's structure;
+#       Two Ends: from a reactant and a product, optionally a guess; then
 #       frequencies) runtypes; RunType() maps them to the engine's
 #       "runtype" keyword and refuses the others. The basis set is always
-#       written out in full by std2ECCEQM (wrECCEQMGBS.pm), so the engine
+#       written out in full by std2ECCEQM (wrECCEQMGBS.py), so the engine
 #       never needs a library.
 #
 #       ECCEQM_EXTRA in the environment appends its text to the input; it is
@@ -37,6 +38,11 @@ from xtb_parse import options
 
 # Visible functional choices live here and in ecceqmtheory.py's list.
 XCKeyword = {b'SVWN': b'svwn', b'PBE': b'pbe', b'B3LYP': b'b3lyp', b'PBE0': b'pbe0'}
+
+
+OPT_TS = b'Transition State (Opt-TS)'
+TWO_ENDS = b'Transition State (Two Ends)'
+TS_RUNTYPES = (OPT_TS, TWO_ENDS)
 
 
 class EcceQM(Generator):
@@ -60,6 +66,14 @@ class EcceQM(Generator):
         if v('ES.Theory.SCF.OrbitalGuessFile'):
             lines.append(b'read_orbitals ' + v('ES.Theory.SCF.OrbitalGuessFile'))
         lines.append(b'write_orbitals ecceqm.qmorb')
+        # The engine's own limits are not written, so old inputs stay as they are.
+        for allowed, key, word, usual in (
+                (True, 'ES.Theory.ECCEQM.MaxIterations', b'maxiter ', 150),
+                (rt in (b'Geometry', b'GeoVib') + TS_RUNTYPES,
+                 'ES.Runtype.ECCEQM.MaxSteps', b'maxsteps ', 100)):
+            limit = v(key)
+            if allowed and limit and numeric(limit) > 0 and numeric(limit) != usual:
+                lines.append(word + limit)
         if rt == b'IRC':
             lines.extend([b'irc_max_points ' + (v('ES.Runtype.IRC.MaximumStepsValue') or b'20'),
                           b'irc_step ' + (v('ES.Runtype.IRC.StepSize') or b'0.1'),
@@ -70,7 +84,11 @@ class EcceQM(Generator):
         # Only the unticked box is written; the engine's default stores them.
         if rt in (b'IRC', b'Geometry') and v('ES.Runtype.PointOrbitals') == b'0':
             lines.append(b'point_orbitals no')
-        if rt == b'Transition State (Opt-TS)':
+        if rt == TWO_ENDS:
+            images = v('ES.Runtype.TS.Images')
+            if images and numeric(images) > 0 and numeric(images) != 9:
+                lines.append(b'ts_images ' + images)
+        elif rt == OPT_TS:
             mode = v('ES.Runtype.TS.Mode')
             if mode and numeric(mode) > 0:
                 lines.append(b'ts_mode ' + mode)
@@ -80,6 +98,7 @@ class EcceQM(Generator):
                 if not re.fullmatch(rb'(bond \d+ \d+|angle \d+ \d+ \d+|torsion \d+ \d+ \d+ \d+)', follow, re.I):
                     self.error(b"the TS coordinate '" + follow + b"' must be bond 1 2, angle 1 2 3 or torsion 1 2 3 4")
                 lines.append(b'ts_follow ' + follow.lower())
+        if rt in TS_RUNTYPES:
             every = v('ES.Runtype.TS.HessianEvery')
             if every and numeric(every) > 0:
                 lines.append(b'ts_hessian_every ' + every)
@@ -96,6 +115,9 @@ class EcceQM(Generator):
         # D3(BJ) has no parameters for SVWN, where the dialog greys the box out.
         if v('ES.Theory.ECCEQM.Dispersion') == b'1' and not (v('Category') == b'DFT' and v('ES.Theory.DFT.XCFunctionals') == b'SVWN'):
             lines.append(b'dispersion d3bj')
+        # Off is the engine default: old calculations keep their input.
+        if v('ES.Theory.ECCEQM.DensityFitting') == b'1':
+            lines.append(b'density_fitting true')
         # Implicit solvent (CPCM); none is the engine default and is not written.
         solvent = v('ES.Theory.ECCEQM.Solvent')
         if solvent == b'Custom':
@@ -103,7 +125,7 @@ class EcceQM(Generator):
         elif solvent and solvent != b'None':
             lines.append(b'solvent ' + solvent.lower())
         # Raman activities are offered and meaningful only for frequency runs.
-        if rt in (b'Vibration', b'GeoVib', b'Transition State (Opt-TS)') and v('ES.Runtype.Vibration.UseRaman') == b'1':
+        if rt in (b'Vibration', b'GeoVib') + TS_RUNTYPES and v('ES.Runtype.Vibration.UseRaman') == b'1':
             lines.append(b'raman true')
         self.line = b'\n'.join(lines) + b'\n'
         return self.line
@@ -127,9 +149,9 @@ class EcceQM(Generator):
     def RunType(self, runtype=b''):
         types = {b'Energy': b'energy', b'Gradient': b'gradient', b'Geometry': b'optimize',
                  b'Vibration': b'frequency', b'GeoVib': b'optfreq',
-                 b'Transition State (Opt-TS)': b'ts', b'IRC': b'irc'}
+                 OPT_TS: b'ts', TWO_ENDS: b'ts', b'IRC': b'irc'}
         if runtype not in types:
-            self.error(b"unsupported runtype '" + runtype + b"' (ECCE-QM does Energy, Gradient, Geometry, Vibration, GeoVib, Transition State (Opt-TS) and IRC)")
+            self.error(b"unsupported runtype '" + runtype + b"' (ECCE-QM does Energy, Gradient, Geometry, Vibration, GeoVib, Transition State (Opt-TS), Transition State (Two Ends) and IRC)")
         return types[runtype]
 
     # The basis_data block std2ECCEQM wrote, with its "basis <name>" line.
@@ -146,6 +168,34 @@ class EcceQM(Generator):
     def Multiplicity(self, *args):
         match = re.search(rb'(\d+)', self.value('ChemSys.Multiplicity'))
         return match[1] if match else b'1'
+
+    # The geometry block or, for a search from two ends, the blocks of the
+    # reactant (this calculation's structure), the product and the guess.
+    def QMGeometry(self, *args):
+        ends = self.value('RunType') == TWO_ENDS
+        self.output.write(b'reactant\n' if ends else b'geometry\n')
+        self.chemsys()
+        self.output.write(b'end\n')
+        if ends:
+            self.endBlock(b'product', 'neb_product.xyz')
+            if os.access('neb_guess.xyz', os.R_OK):
+                self.endBlock(b'geometry', 'neb_guess.xyz')
+        return b''
+
+    # CalcEd wrote the file in this calculation's atom order (nebMatch in
+    # QstStructures.C); one of another order would describe another reaction.
+    def endBlock(self, name, filename):
+        role = b'product' if name == b'product' else b'TS guess'
+        try:
+            rows = [line.split()[:4] for line in Path(filename).read_bytes().splitlines()[2:] if line.strip()]
+        except OSError:
+            self.error(b'Transition State (Two Ends) needs a product structure: pick the product calculation in the Calculation Editor.', errno.ENOENT)
+        if len(rows) != len(self.atoms):
+            self.error(b'the reactant has %d atoms and the %s %d: they must be the same atoms.' % (len(self.atoms), role, len(rows)))
+        for i, (atom, row) in enumerate(zip(self.atoms, rows), 1):
+            if atom[0].capitalize() != row[0].capitalize():
+                self.error(b'atom %d is %s in the reactant and %s in the %s: both need the same atoms in the same order.' % (i, atom[0], row[0], role))
+        self.output.write(name + b'\n' + b''.join(b' ' + b'     '.join(row) + b'\n' for row in rows) + b'end\n')
 
     # " Symbol X Y Z" per atom, one per line.
     def chemsys(self, *args):

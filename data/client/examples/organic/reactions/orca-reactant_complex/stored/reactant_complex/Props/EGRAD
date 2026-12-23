@@ -2,11 +2,11 @@
 <tsvector name="EGRAD" rowLabel="Geometry Step" rows="1" units="Hartree/Bohr">
 
   <step number="1">0.0168436597</step>
-  <step number="2">0.0028450217</step>
-  <step number="3">0.0023680549</step>
-  <step number="4">0.0004951123</step>
-  <step number="5">0.0002968676</step>
-  <step number="6">0.0001146577</step>
-  <step number="7">0.0000504979</step>
+  <step number="2">0.0028447705</step>
+  <step number="3">0.0023681930</step>
+  <step number="4">0.0004937792</step>
+  <step number="5">0.0002966936</step>
+  <step number="6">0.0001147229</step>
+  <step number="7">0.0000505349</step>
 
 </tsvector>

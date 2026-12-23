@@ -108,6 +108,7 @@ ProjectContextPanel::~ProjectContextPanel()
 
 void ProjectContextPanel::refresh()
 {
+  if (!p_project) return;   // its tree item is gone (nodeDeleted)
   p_initialized = false;
 
   GridPropElement *element = 0;

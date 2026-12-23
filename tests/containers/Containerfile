@@ -10,7 +10,7 @@ RUN apt-get -qq update && apt-get -qq -y install --no-install-recommends \
       systemd systemd-sysv dbus iproute2 procps psmisc curl ca-certificates \
       sudo apache2 apache2-utils mosquitto mosquitto-clients libaprutil1 \
       xvfb xauth xdotool x11-utils python3 python3-xlib libgl1-mesa-dri \
-      xterm tcsh perl >/dev/null && rm -rf /var/lib/apt/lists/*
+      xterm tcsh >/dev/null && rm -rf /var/lib/apt/lists/*
 
 COPY debs/ /debs/
 RUN apt-get -qq update && apt-get -qq -y install --no-install-recommends \

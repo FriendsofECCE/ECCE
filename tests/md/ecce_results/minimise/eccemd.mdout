@@ -1,0 +1,40 @@
+ecce-md: classical molecular dynamics for teaching
+units nm, ps, u, e, kJ/mol, K, bar
+
+title test
+runtype minimize
+atoms 81
+threads 1
+box 1.500000 1.500000 1.500000
+density 0.425661 g/cm^3
+model trappe: TraPPE-UA, CHn as one site: Martin, Siepmann, J. Phys. Chem. B 102, 2569 (1998); methanol: Chen, Potoff, Siepmann, J. Phys. Chem. B 105, 3093 (2001); use lj_cutoff tail
+molecules 27 methanol, 3 atoms, 2 rigid distances each
+degrees of freedom 189 less those of the centre of mass
+rigid molecules made exact: atoms moved by up to 5.16e-04 nm
+cutoff 0.7000, skin 0.1000
+lennard-jones cut, with tail correction, mixing lorentz-berthelot
+coulomb ewald, accuracy 1.0e-05, alpha 4.84724 nm^-1, kmax 32.8941 nm^-1
+minimiser fire, until the largest force is below 20 kJ/mol/nm, at most 5000 steps
+
+      step        potential             fmax
+         0      -283.578924       199.653758
+        20      -308.156803        19.958066
+
+minimisation converged after 20 steps, largest force 19.9581 kJ/mol/nm
+
+Final energies
+  lj        -130.6755939167 kJ/mol
+  coulomb   -178.7896231616 kJ/mol
+  potential -308.1568029439 kJ/mol
+  bonds     0.0000000000 kJ/mol
+  angles    1.3084141344 kJ/mol
+  kinetic   0.0000000000 kJ/mol
+  pressure  -1663.10233353 bar
+  pressure xx yy zz  -1295.31937957 -2991.69237821 -702.29524281 bar
+  over atoms -1716.12254818 bar
+  momentum  0.000e+00 0.000e+00 0.000e+00 u nm/ps
+
+neighbour list built 1 times, 27.3 pairs per atom
+wall time 0.004 s
+ecce-md finished normally
+

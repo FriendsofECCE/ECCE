@@ -168,16 +168,16 @@ interface, adapt or use parts of their codes:
    LAPACKE interface :  Fast linear algebra routines
    SCALAPACK package :  Parallel linear algebra routines
    Shared memory     :  Shared parallel matrices
-   BLAS/LAPACK       :  OpenBLAS 0.3.29  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Haswell SINGLE_THREADED
-        Core in use  :  Haswell
+   BLAS/LAPACK       :  OpenBLAS 0.3.29  USE64BITINT DYNAMIC_ARCH NO_AFFINITY Sandybridge SINGLE_THREADED
+        Core in use  :  Sandybridge
    Copyright (c) 2011-2014, The OpenBLAS Project
 
 
   ***********************************
-  * Starting time: Sat Oct 24 00:44:41 2026
-  * Host name:     radium
-  * Process ID:    612536
-  * Working dir.:  /home/andy/orca-examples/B05_chloride
+  * Starting time: Sun Dec 13 11:36:20 2026
+  * Host name:     nerdegg
+  * Process ID:    2078701
+  * Working dir.:  /home/andy/r1435/chloride
   ***********************************
 
 NOTE: MaxCore=1500 MB was set to SCF,MP2,MDCI,CIPSI,MRCI,RASCI and CIS
@@ -208,15 +208,16 @@ Your calculation utilizes the auxiliary basis: def2/J
 ================================================================================
                                        INPUT FILE
 ================================================================================
-NAME = B05_chloride.inp
+NAME = chloride.inp
 |  1> ! B3LYP D3BJ ma-def2-SVP TightSCF 
-|  2> %pal nprocs 1 end
-|  3> %maxcore 1500
-|  4> * xyz -1 1
-|  5> Cl     0.000000     0.000000     0.000000
-|  6> *
-|  7> 
-|  8>                          ****END OF INPUT****
+|  2> %output Print[P_MOs] 1 end
+|  3> %pal nprocs 1 end
+|  4> %maxcore 1500
+|  5> * xyz -1 1
+|  6> Cl     0.000000     0.000000     0.000000
+|  7> *
+|  8> 
+|  9>                          ****END OF INPUT****
 ================================================================================
 
                        ****************************
@@ -461,7 +462,7 @@ Hamiltonian:
 
 
 General Settings:
- Integral files         IntName         .... B05_chloride
+ Integral files         IntName         .... chloride
  Hartree-Fock type      HFTyp           .... RHF
  Total Charge           Charge          ....   -1
  Multiplicity           Mult            ....    1
@@ -552,9 +553,9 @@ Diagonalizing the Hamiltonian                      ... done (   0.0 sec)
 Back transforming the eigenvectors                 ... done (   0.0 sec)
 Now organizing SCF variables                       ... done
                       ------------------
-                      INITIAL GUESS DONE (   0.1 sec)
+                      INITIAL GUESS DONE (   0.0 sec)
                       ------------------
-             **** ENERGY FILE WAS UPDATED (B05_chloride.en.tmp) ****
+             **** ENERGY FILE WAS UPDATED (chloride.en.tmp) ****
 Finished Guess after   0.1 sec
 Maximum memory used throughout the entire GUESS-calculation: 5.4 MB
 
@@ -567,22 +568,22 @@ Maximum memory used throughout the entire GUESS-calculation: 5.4 MB
 Iteration    Energy (Eh)           Delta-E    RMSDP     MaxDP     DIISErr   Damp  Time(sec)
 -------------------------------------------------------------------------------------------
                ***  Starting incremental Fock matrix formation  ***
-    1    -460.0250645540162395     0.00e+00  1.24e-02  9.94e-02  1.54e-01  0.700   0.0
-    2    -460.0511969251637652    -2.61e-02  9.81e-03  5.78e-02  9.06e-02  0.700   0.0
+    1    -460.0250645540168648     0.00e+00  1.24e-02  9.94e-02  1.54e-01  0.700   0.1
+    2    -460.0511969251643904    -2.61e-02  9.81e-03  5.78e-02  9.06e-02  0.700   0.1
                                ***Turning on AO-DIIS***
-    3    -460.0631534832630223    -1.20e-02  4.64e-03  2.26e-02  3.87e-02  0.700   0.0
-    4    -460.0694720762102179    -6.32e-03  8.20e-03  4.28e-02  1.97e-02  0.000   0.0
-    5    -460.0827187524122905    -1.32e-02  1.19e-03  6.23e-03  7.45e-03  0.000   0.0
+    3    -460.0631534832639886    -1.20e-02  4.64e-03  2.26e-02  3.87e-02  0.700   0.1
+    4    -460.0694720762109569    -6.32e-03  8.20e-03  4.28e-02  1.97e-02  0.000   0.1
+    5    -460.0827187524133137    -1.32e-02  1.19e-03  6.23e-03  7.45e-03  0.000   0.1
                               *** Initializing SOSCF ***
 ---------------------------------------S-O-S-C-F--------------------------------------
 Iteration    Energy (Eh)           Delta-E    RMSDP     MaxDP     MaxGrad    Time(sec)
 --------------------------------------------------------------------------------------
-    6    -460.0828397370613629    -1.21e-04  4.53e-04  2.50e-03  2.37e-03     0.0
+    6    -460.0828397370624998    -1.21e-04  4.53e-04  2.50e-03  2.37e-03     0.1
                *** Restarting incremental Fock matrix formation ***
-    7    -460.0828544999368432    -1.48e-05  3.61e-04  1.80e-03  4.27e-04     0.0
-    8    -460.0828547695335828    -2.70e-07  1.51e-04  1.22e-03  4.54e-04     0.0
-    9    -460.0828563458333065    -1.58e-06  1.90e-05  1.17e-04  3.06e-05     0.0
-   10    -460.0828563509701894    -5.14e-09  2.39e-06  1.38e-05  5.28e-06     0.0
+    7    -460.0828544999384349    -1.48e-05  3.61e-04  1.80e-03  4.27e-04     0.1
+    8    -460.0828547695351745    -2.70e-07  1.51e-04  1.22e-03  4.54e-04     0.1
+    9    -460.0828563458347844    -1.58e-06  1.90e-05  1.17e-04  3.05e-05     0.1
+   10    -460.0828563509715536    -5.14e-09  2.39e-06  1.38e-05  5.26e-06     0.1
                  **** Energy Check signals convergence ****
 
                *****************************************************
@@ -590,28 +591,28 @@ Iteration    Energy (Eh)           Delta-E    RMSDP     MaxDP     MaxGrad    Tim
                *           SCF CONVERGED AFTER  10 CYCLES          *
                *****************************************************
 
-Recomputing exchange energy using gridx3       ... done (    0.033 sec)
+Recomputing exchange energy using gridx3       ... done (    0.056 sec)
 Old exchange energy                            :     -5.542468096 Eh
 New exchange energy                            :     -5.542469032 Eh
 Exchange energy change after final integration :     -0.000000936 Eh
 Total energy after final integration           :   -460.082857287 Eh
-             **** ENERGY FILE WAS UPDATED (B05_chloride.en.tmp) ****
+             **** ENERGY FILE WAS UPDATED (chloride.en.tmp) ****
 
 ----------------
 TOTAL SCF ENERGY
 ----------------
 
-Total Energy       :       -460.08285728718494 Eh          -12519.49103 eV
+Total Energy       :       -460.08285728718647 Eh          -12519.49103 eV
 
 Components:
 Nuclear Repulsion  :          0.00000000000000 Eh               0.00000 eV
-Electronic Energy  :       -460.08285635121308 Eh          -12519.49100 eV
-One Electron Energy:       -640.87403103153497 Eh          -17439.06897 eV
-Two Electron Energy:        180.79117468032189 Eh            4919.57797 eV
+Electronic Energy  :       -460.08285635121456 Eh          -12519.49100 eV
+One Electron Energy:       -640.87403103153724 Eh          -17439.06897 eV
+Two Electron Energy:        180.79117468032265 Eh            4919.57797 eV
 
 Virial components:
-Potential Energy   :       -919.13541299862231 Eh          -25010.94612 eV
-Kinetic Energy     :        459.05255571143732 Eh           12491.45509 eV
+Potential Energy   :       -919.13541299862572 Eh          -25010.94612 eV
+Kinetic Energy     :        459.05255571143920 Eh           12491.45509 eV
 Virial Ratio       :          2.00224440875653
 
 DFT components:
@@ -626,12 +627,12 @@ E(XC)              :      -22.840511066773 Eh
 SCF CONVERGENCE
 ---------------
 
-  Last Energy change         ...    5.1369e-09  Tolerance :   1.0000e-08
+  Last Energy change         ...    5.1368e-09  Tolerance :   1.0000e-08
   Last MAX-Density change    ...    1.3766e-05  Tolerance :   1.0000e-07
   Last RMS-Density change    ...    2.3870e-06  Tolerance :   5.0000e-09
   Last DIIS Error            ...    2.3668e-03  Tolerance :   5.0000e-07
-  Last Orbital Gradient      ...    5.2753e-06  Tolerance :   1.0000e-05
-  Last Orbital Rotation      ...    3.9864e-06  Tolerance :   1.0000e-05
+  Last Orbital Gradient      ...    5.2624e-06  Tolerance :   1.0000e-05
+  Last Orbital Rotation      ...    3.9862e-06  Tolerance :   1.0000e-05
 
 
 ----------------
@@ -660,6 +661,115 @@ ORBITAL ENERGIES
   18   0.0000       1.138159        30.9709 
   19   0.0000       1.376402        37.4538 
 *Only the first 10 virtual orbitals were printed.
+------------------------------
+MOLECULAR ORBITALS (RHF, ROHF)
+------------------------------
+                      0         1         2         3         4         5   
+                 -101.18286  -9.13381  -6.89663  -6.89663  -6.89663  -0.47116
+                   2.00000   2.00000   2.00000   2.00000   2.00000   2.00000
+                  --------  --------  --------  --------  --------  --------
+  0Cl  1s         0.993990  0.311667  0.000000 -0.000000 -0.000000  0.087586
+  0Cl  2s         0.022530 -1.020457 -0.000000  0.000000  0.000000 -0.548720
+  0Cl  3s        -0.010869 -0.053482 -0.000000  0.000000  0.000000  0.739101
+  0Cl  4s         0.008062  0.026461  0.000000 -0.000000 -0.000000  0.391110
+  0Cl  1pz        0.000000 -0.000000 -0.863282 -0.450128 -0.119135  0.000000
+  0Cl  1px        0.000000  0.000000  0.039380  0.179479 -0.963483 -0.000000
+  0Cl  1py        0.000000 -0.000000  0.463958 -0.852782 -0.139894 -0.000000
+  0Cl  2pz        0.000000  0.000000  0.045154  0.023544  0.006231  0.000000
+  0Cl  2px        0.000000  0.000000 -0.002060 -0.009388  0.050395 -0.000000
+  0Cl  2py        0.000000 -0.000000 -0.024267  0.044605  0.007317 -0.000000
+  0Cl  3pz        0.000000 -0.000000 -0.009115 -0.004753 -0.001258 -0.000000
+  0Cl  3px       -0.000000 -0.000000  0.000416  0.001895 -0.010173 -0.000000
+  0Cl  3py       -0.000000  0.000000  0.004899 -0.009005 -0.001477 -0.000000
+  0Cl  1dz2       0.000000  0.000000  0.000000 -0.000000  0.000000  0.000000
+  0Cl  1dxz      -0.000000 -0.000000 -0.000000  0.000000 -0.000000 -0.000000
+  0Cl  1dyz       0.000000 -0.000000  0.000000  0.000000  0.000000  0.000000
+  0Cl  1dx2y2    -0.000000 -0.000000  0.000000 -0.000000 -0.000000 -0.000000
+  0Cl  1dxy       0.000000 -0.000000 -0.000000  0.000000  0.000000  0.000000
+  0Cl  5s        -0.002584 -0.007686 -0.000000  0.000000  0.000000  0.048523
+  0Cl  4pz        0.000000  0.000000  0.003305  0.001723  0.000456  0.000000
+  0Cl  4px        0.000000  0.000000 -0.000151 -0.000687  0.003688  0.000000
+  0Cl  4py        0.000000 -0.000000 -0.001776  0.003264  0.000535 -0.000000
+                      6         7         8         9        10        11   
+                  -0.02016  -0.02016  -0.02016   0.24740   0.34112   0.34112
+                   2.00000   2.00000   2.00000   0.00000   0.00000   0.00000
+                  --------  --------  --------  --------  --------  --------
+  0Cl  1s         0.000000  0.000000  0.000000  0.024084  0.000000  0.000000
+  0Cl  2s        -0.000000 -0.000000 -0.000000 -0.152699 -0.000000  0.000000
+  0Cl  3s         0.000000  0.000000  0.000000  0.048330  0.000000 -0.000000
+  0Cl  4s        -0.000000 -0.000000 -0.000000  1.179885  0.000000  0.000000
+  0Cl  1pz        0.147433 -0.210806  0.061217 -0.000000 -0.018689 -0.116916
+  0Cl  1px        0.193617  0.090133 -0.155921 -0.000000 -0.038244  0.062679
+  0Cl  1py        0.103435  0.131757  0.204607 -0.000000  0.125654  0.001687
+  0Cl  2pz        0.256236 -0.366377  0.106394 -0.000000 -0.027794 -0.173870
+  0Cl  2px        0.336504  0.156650 -0.270989 -0.000000 -0.056874  0.093213
+  0Cl  2py        0.179769  0.228992  0.355604 -0.000000  0.186865  0.002509
+  0Cl  3pz        0.302335 -0.432291  0.125535  0.000000 -0.112185 -0.701802
+  0Cl  3px        0.397044  0.184832 -0.319742 -0.000000 -0.229562  0.376241
+  0Cl  3py        0.212111  0.270190  0.419580 -0.000000  0.754255  0.010128
+  0Cl  1dz2      -0.000000 -0.000000 -0.000000  0.000000  0.000000  0.000000
+  0Cl  1dxz       0.000000 -0.000000  0.000000 -0.000000  0.000000 -0.000000
+  0Cl  1dyz       0.000000 -0.000000  0.000000 -0.000000 -0.000000  0.000000
+  0Cl  1dx2y2    -0.000000 -0.000000 -0.000000 -0.000000  0.000000  0.000000
+  0Cl  1dxy       0.000000  0.000000 -0.000000  0.000000  0.000000 -0.000000
+  0Cl  5s         0.000000  0.000000  0.000000 -1.668127 -0.000000 -0.000000
+  0Cl  4pz        0.116377 -0.166400  0.048322 -0.000000  0.185183  1.158456
+  0Cl  4px        0.152832  0.071147 -0.123077  0.000000  0.378935 -0.621056
+  0Cl  4py        0.081647  0.104003  0.161507  0.000000 -1.245041 -0.016718
+                     12        13        14        15        16        17   
+                   0.34112   0.98455   1.13816   1.13816   1.13816   1.13816
+                   0.00000   0.00000   0.00000   0.00000   0.00000   0.00000
+                  --------  --------  --------  --------  --------  --------
+  0Cl  1s        -0.000000  0.081078  0.000000 -0.000000 -0.000000 -0.000000
+  0Cl  2s         0.000000 -0.614787 -0.000000  0.000000  0.000000  0.000000
+  0Cl  3s        -0.000000  2.588552  0.000000 -0.000000 -0.000000 -0.000000
+  0Cl  4s        -0.000000 -3.271008 -0.000000  0.000000  0.000000  0.000000
+  0Cl  1pz       -0.059852 -0.000000  0.000000  0.000000  0.000000 -0.000000
+  0Cl  1px       -0.110497 -0.000000 -0.000000 -0.000000  0.000000  0.000000
+  0Cl  1py       -0.042532 -0.000000  0.000000  0.000000  0.000000 -0.000000
+  0Cl  2pz       -0.089008 -0.000000  0.000000  0.000000  0.000000 -0.000000
+  0Cl  2px       -0.164324 -0.000000 -0.000000 -0.000000 -0.000000  0.000000
+  0Cl  2py       -0.063252 -0.000000  0.000000  0.000000  0.000000 -0.000000
+  0Cl  3pz       -0.359269 -0.000000  0.000000 -0.000000 -0.000000  0.000000
+  0Cl  3px       -0.663272  0.000000  0.000000 -0.000000  0.000000 -0.000000
+  0Cl  3py       -0.255307 -0.000000 -0.000000 -0.000000 -0.000000  0.000000
+  0Cl  1dz2       0.000000 -0.000000  0.880717 -0.392862 -0.086509  0.000196
+  0Cl  1dxz       0.000000  0.000000  0.044941 -0.089876  0.982960 -0.148449
+  0Cl  1dyz       0.000000 -0.000000 -0.431058 -0.894623 -0.070652 -0.032486
+  0Cl  1dx2y2    -0.000000  0.000000  0.177084 -0.191537  0.062309  0.334481
+  0Cl  1dxy       0.000000 -0.000000  0.071754 -0.023373 -0.132033 -0.930070
+  0Cl  5s         0.000000  1.241207  0.000000 -0.000000 -0.000000 -0.000000
+  0Cl  4pz        0.593041  0.000000  0.000000  0.000000  0.000000 -0.000000
+  0Cl  4px        1.094855  0.000000 -0.000000  0.000000 -0.000000  0.000000
+  0Cl  4py        0.421432  0.000000  0.000000  0.000000  0.000000 -0.000000
+                     18        19        20        21   
+                   1.13816   1.37640   1.37640   1.37640
+                   0.00000   0.00000   0.00000   0.00000
+                  --------  --------  --------  --------
+  0Cl  1s         0.000000  0.000000 -0.000000  0.000000
+  0Cl  2s        -0.000000 -0.000000  0.000000 -0.000000
+  0Cl  3s         0.000000  0.000000 -0.000000  0.000000
+  0Cl  4s        -0.000000 -0.000000 -0.000000 -0.000000
+  0Cl  1pz       -0.000000  0.104109 -0.356184  0.142546
+  0Cl  1px       -0.000000  0.109269  0.169113  0.342763
+  0Cl  1py       -0.000000 -0.367759 -0.050585  0.142195
+  0Cl  2pz       -0.000000  0.360941 -1.234877  0.494202
+  0Cl  2px       -0.000000  0.378832  0.586309  1.188345
+  0Cl  2py       -0.000000 -1.275007 -0.175376  0.492986
+  0Cl  3pz        0.000000 -0.416642  1.425446 -0.570469
+  0Cl  3px        0.000000 -0.437294 -0.676789 -1.371734
+  0Cl  3py        0.000000  1.471769  0.202440 -0.569065
+  0Cl  1dz2       0.250028  0.000000  0.000000  0.000000
+  0Cl  1dxz       0.040697  0.000000  0.000000 -0.000000
+  0Cl  1dyz       0.088276 -0.000000 -0.000000  0.000000
+  0Cl  1dx2y2    -0.903435 -0.000000  0.000000 -0.000000
+  0Cl  1dxy      -0.334428  0.000000  0.000000  0.000000
+  0Cl  5s         0.000000  0.000000  0.000000  0.000000
+  0Cl  4pz       -0.000000  0.178963 -0.612281  0.245037
+  0Cl  4px        0.000000  0.187834  0.290705  0.589209
+  0Cl  4py       -0.000000 -0.632178 -0.086955  0.244434
+
+
 
                     ********************************
                     * MULLIKEN POPULATION ANALYSIS *
@@ -841,28 +951,29 @@ TIMINGS
 
 Total SCF time: 0 days 0 hours 0 min 0 sec 
 
-Total time                  ....       0.418 sec
-Sum of individual times     ....       0.386 sec  ( 92.3%)
+Total time                  ....       0.744 sec
+Sum of individual times     ....       0.687 sec  ( 92.4%)
 
-SCF preparation             ....       0.049 sec  ( 11.8%)
-Fock matrix formation       ....       0.316 sec  ( 75.5%)
+SCF preparation             ....       0.063 sec  (  8.4%)
+Fock matrix formation       ....       0.614 sec  ( 82.5%)
   Startup                   ....       0.000 sec  (  0.1% of F)
-  Split-RI-J                ....       0.020 sec  (  6.2% of F)
-  Chain of spheres X        ....       0.238 sec  ( 75.4% of F)
-  XC integration            ....       0.078 sec  ( 24.8% of F)
-    Basis function eval.    ....       0.028 sec  ( 35.2% of XC)
-    Density eval.           ....       0.011 sec  ( 13.8% of XC)
-    XC-Functional eval.     ....       0.022 sec  ( 27.7% of XC)
-    XC-Potential eval.      ....       0.011 sec  ( 13.8% of XC)
+  Split-RI-J                ....       0.012 sec  (  1.9% of F)
+  Chain of spheres X        ....       0.478 sec  ( 77.9% of F)
+  XC integration            ....       0.166 sec  ( 27.0% of F)
+    XC Preparation          ....       0.000 sec  (  0.0% of XC)
+    Basis function eval.    ....       0.050 sec  ( 30.4% of XC)
+    Density eval.           ....       0.021 sec  ( 12.6% of XC)
+    XC-Functional eval.     ....       0.048 sec  ( 28.9% of XC)
+    XC-Potential eval.      ....       0.016 sec  (  9.8% of XC)
 Diagonalization             ....       0.000 sec  (  0.0%)
-Density matrix formation    ....       0.002 sec  (  0.4%)
+Density matrix formation    ....       0.004 sec  (  0.5%)
 Total Energy calculation    ....       0.000 sec  (  0.1%)
-Population analysis         ....       0.015 sec  (  3.7%)
-Orbital Transformation      ....       0.001 sec  (  0.2%)
+Population analysis         ....       0.001 sec  (  0.1%)
+Orbital Transformation      ....       0.001 sec  (  0.1%)
 Orbital Orthonormalization  ....       0.000 sec  (  0.0%)
-DIIS solution               ....       0.002 sec  (  0.4%)
-SOSCF solution              ....       0.001 sec  (  0.2%)
-Finished LeanSCF after   0.4 sec
+DIIS solution               ....       0.003 sec  (  0.4%)
+SOSCF solution              ....       0.002 sec  (  0.2%)
+Finished LeanSCF after   0.7 sec
 
 Maximum memory used throughout the entire LEANSCF-calculation: 4.7 MB
 
@@ -898,7 +1009,7 @@ Dispersion correction            0.000000000
 
 
 -------------------------   --------------------
-FINAL SINGLE POINT ENERGY      -460.082857287185
+FINAL SINGLE POINT ENERGY      -460.082857287186
 -------------------------   --------------------
 
 
@@ -906,7 +1017,7 @@ FINAL SINGLE POINT ENERGY      -460.082857287185
                               ORCA PROPERTY CALCULATIONS
 ------------------------------------------------------------------------------
 
-GBWName                                 ... B05_chloride.gbw
+GBWName                                 ... chloride.gbw
 Number of atoms                         ...      1
 Number of basis functions               ...     22
 Max core memory                         ...   1500 MB
@@ -965,7 +1076,7 @@ Method             : SCF
 Type of density    : Electron Density
 Multiplicity       :   1
 Irrep              :   0
-Energy             :  -460.0828572871849360 Eh
+Energy             :  -460.0828572871864708 Eh
 Basis              : AO
                                 X                 Y                 Z
 Electronic contribution:      0.000000000      -0.000000001      -0.000000000
@@ -1011,7 +1122,7 @@ But we need these citations in order to attract the funding resources that allow
 
 Therefore, if you are a happy ORCA user, please consider citing a few of the papers listed below in the main body of your paper
 
-In addition to the list printed below, the program has created the file B05_chloride.bibtex that contains the list in bibtex format
+In addition to the list printed below, the program has created the file chloride.bibtex that contains the list in bibtex format
 You can import this file easily into all common literature databanks and citation aid programs
 
 It goes without saying that in many instances, there are alternative algorithms to achieve similar
@@ -1101,9 +1212,9 @@ List of optional additional citations
 
 Timings for individual modules:
 
-Sum of individual times          ...        0.773 sec (=   0.013 min)
-Startup calculation              ...        0.162 sec (=   0.003 min)  20.9 %
-SCF iterations                   ...        0.555 sec (=   0.009 min)  71.8 %
-Property calculations            ...        0.056 sec (=   0.001 min)   7.3 %
+Sum of individual times          ...        1.029 sec (=   0.017 min)
+Startup calculation              ...        0.129 sec (=   0.002 min)  12.6 %
+SCF iterations                   ...        0.838 sec (=   0.014 min)  81.4 %
+Property calculations            ...        0.062 sec (=   0.001 min)   6.0 %
                              ****ORCA TERMINATED NORMALLY****
-TOTAL RUN TIME: 0 days 0 hours 0 minutes 0 seconds 916 msec
+TOTAL RUN TIME: 0 days 0 hours 0 minutes 1 seconds 145 msec

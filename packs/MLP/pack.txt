@@ -1,0 +1,15 @@
+# MLP (MACE) as a code pack (#475); format as in packs/G09/pack.txt.  Its
+# ResourceType block is resource.xml here, not in the tree's
+# ResourceDescriptor*.xml; an install with the pack option off gets it as
+# data/client/config/codes/MLP.xml.  Stays in the install, as ECCE names it by
+# path: ecce-mlp (gensub copies it into the run directory), ecce-mlp-setup and
+# ecce-mlp-driver (Register Machines, site screening).  Shared: xtb_parse.py,
+# ai_common.py, the mimetypes, the svg icon, the help page.
+pack MLP
+version 1.0.0
+min_ecce 9.7.0
+codes MLP
+fragment MLP
+cap MLP.edml
+codereg mlp*
+parsers ai.mlp mlp.*

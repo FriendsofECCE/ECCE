@@ -496,6 +496,7 @@ class NWChem(Generator):
         return self.setline(b'disp ' + result if result else b'')
 
     def readFrag(self, data):
+        self.check_beads(data)
         it = iter(lines(data))
         next(it, b'')
         symbols = False

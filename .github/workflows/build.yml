@@ -59,6 +59,21 @@ on:
         options: [all, arm64, x86_64, x86_64-1013]
         required: false
         default: all
+      skip_gromacs:
+        description: "Skip the macOS GROMACS study check"
+        type: boolean
+        required: false
+        default: false
+      skip_ecce_qm:
+        description: "Skip the ecce-qm package check"
+        type: boolean
+        required: false
+        default: false
+      skip_diatomics:
+        description: "Skip the macOS diatomics lab check"
+        type: boolean
+        required: false
+        default: false
 
 # One run per branch.  Without this every push starts a full run and none
 # of them cancel the older ones, so a run of quick pushes leaves a dozen
@@ -116,11 +131,17 @@ jobs:
           test -n "$q"
           file "$q" || true
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
+          python3 tools/packs/package_check.py "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
           name: ecce-debian-trixie-deb
           path: build-cmake/*.deb
+      # For the release page: a missing pack's message sends the user there.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ecce-code-packs
+          path: build-cmake/packs/*.zip
 
   # Build only, no packaging: keeps the vendored Inventor core
   # (-DECCE_USE_COIN=OFF, #166) compiling for the one release it stays a
@@ -152,9 +173,7 @@ jobs:
   ubuntu:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.only == '' || inputs.only == 'ubuntu' }}
     name: Ubuntu (apt)
-    # The release notes name Ubuntu 24.04; ubuntu-latest moved to 26.04,
-    # where AppArmor confines /usr/sbin/mosquitto to system paths.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.
     timeout-minutes: 90
@@ -195,10 +214,11 @@ jobs:
           test -n "$q"
           file "$q" || true
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
+          python3 tools/packs/package_check.py "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ecce-ubuntu-latest-deb
+          name: ecce-ubuntu-26.04-deb
           path: build-cmake/*.deb
 
   rocky:
@@ -272,6 +292,7 @@ jobs:
           test -n "$q"
           ls -l "$q"
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
+          python3 tools/packs/package_check.py "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -338,6 +359,7 @@ jobs:
           test -n "$q"
           ls -l "$q"
           python3 tests/qm/package_check.py "$q" "$(dirname "$q")/../data/admin/basissets" --max-mb 40
+          python3 tools/packs/package_check.py "$(dirname "$q")/.."
 
       - uses: actions/upload-artifact@v4
         with:
@@ -362,7 +384,8 @@ jobs:
       ECCE_DEPS: /Users/runner/ecce-deps
     # Bounded so a hung job cannot hold a runner slot for GitHub's
     # 6-hour default; see the concurrency note above.
-    timeout-minutes: 90
+    # A cold library cache adds ~35 min on Intel (#1456).
+    timeout-minutes: 120
     # Known-unsupported today (GitHub #3) -- ECCE's offscreen-rendering
     # path (src/inv/dbso/SoOffscreenRenderer.inc) calls raw Xlib/GLX
     # (XOpenDisplay/glXCreateContext), which has no macOS-native
@@ -378,7 +401,30 @@ jobs:
       - name: Install build tools
         # Only tools: the libraries come from build-deps.sh, because
         # Homebrew bottles are built for the runner's own macOS.
-        run: brew install cmake ninja pkgconf gcc bash
+        # Homebrew has no Intel bottles since 2026-12: an upgrade or a new
+        # formula (gcc, readline, ...) builds from source and ran past the
+        # job timeout (#1456).  Install only what the image lacks, never
+        # upgrade; the image's own gfortran is used if it has one.
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: |
+          need=""
+          for t in cmake ninja pkgconf; do
+            brew list --versions "$t" >/dev/null 2>&1 || need="$need $t"
+          done
+          ls "$(brew --prefix)"/bin/gfortran-* >/dev/null 2>&1 || need="$need gcc"
+          if [ "$(uname -m)" = arm64 ]; then need="$need bash"; fi
+          [ -z "$need" ] || brew install $need
+          # The Intel image links cmake without ctest; relinking is quick, an
+          # upgrade is not.
+          command -v ctest >/dev/null || brew link --overwrite cmake || true
+          if ! command -v ctest >/dev/null; then
+            python3 -m pip install --user --break-system-packages cmake
+            echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+          fi
+          ls "$(brew --prefix)"/bin/gfortran-*
 
       - name: Cache libraries built for macOS ${{ env.MACOSX_DEPLOYMENT_TARGET }}
         id: deps
@@ -406,7 +452,7 @@ jobs:
         run: |
           export PATH="$ECCE_DEPS/bin:$PATH"
           export PKG_CONFIG_LIBDIR="$ECCE_DEPS/lib/pkgconfig"
-          cmake -G Ninja -B build-cmake -DECCE_USE_COIN=ON \
+          cmake -G Ninja -B build-cmake -DECCE_USE_COIN=ON -DECCE_QM_REQUIRE_OPENMP=ON \
             -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
             -DCMAKE_PREFIX_PATH="$ECCE_DEPS" \
             -DCMAKE_IGNORE_PREFIX_PATH="/opt/homebrew;/usr/local" \
@@ -424,7 +470,10 @@ jobs:
       # The GROMACS study's scripts on Homebrew's gmx (docs/GROMACS.md).
       # They need no build, so this runs whatever the build did; it is
       # allowed to fail until it has been seen to pass on a runner.
+      # Not on Intel: with no Intel bottles, brew builds gromacs and upgrades
+      # cmake from source, past the step timeout, and leaves ctest unlinked (#1456).
       - name: GROMACS MD study suite
+        if: ${{ matrix.arch == 'arm64' && (github.event_name != 'workflow_dispatch' || inputs.skip_gromacs != true) }}
         continue-on-error: true
         timeout-minutes: 15
         env:
@@ -436,8 +485,23 @@ jobs:
       # The editor and terminal commands macOS gets by default (#133), and
       # when the first-start question is asked and what each answer writes
       # (#240; its window needs wxPython, which the app does not bundle yet).
+      # A CA-signed data server with no pinned certificate (#1385): the
+      # bundled OpenSSL's own CA path is the build machine's, so the
+      # client must find the macOS CA list itself.
+      - name: TLS client trusts the macOS CA list
+        run: |
+          unset SSL_CERT_FILE SSL_CERT_DIR
+          home="$RUNNER_TEMP/tls-home"; mkdir -p "$home/siteconfig/RemoteServer"
+          mv "$ECCE_DEPS/ssl" "$ECCE_DEPS/ssl.off" 2>/dev/null || true
+          rc=0
+          ECCE_HOME="$home" build-cmake/tls_client_test https://github.com/ ok || rc=$?
+          mv "$ECCE_DEPS/ssl.off" "$ECCE_DEPS/ssl" 2>/dev/null || true
+          exit $rc
+
       - name: Editor and terminal commands, first-start answers
-        run: cd build-cmake && ctest -R '^(editor_command|macos_terminal|first_start_question)$' --output-on-failure
+        run: |
+          cd build-cmake
+          ctest -R '^(editor_command|macos_terminal|first_start_question)$' --output-on-failure
 
       # Does it run? (#133) Starts the installed apps on the runner's
       # logged-in desktop and screenshots them.  Allowed to fail; the
@@ -489,11 +553,7 @@ jobs:
       - name: Minimum macOS of every Mach-O in the app
         run: |
           mkdir -p minos
-          app=$(mktemp -d)
-          mnt=$(mktemp -d)
-          hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
-          cp -R "$mnt/ECCE.app" "$app/"
-          hdiutil detach "$mnt" -quiet
+          app=$(tests/macos/dmg.sh copy dist)
           python3 packaging/macos/minos.py "$app/ECCE.app" minos/minos.txt \
             --floor "$MACOSX_DEPLOYMENT_TARGET" --arch "${{ matrix.arch }}" > /dev/null || rc=$?
           echo "runner: $(sw_vers -productVersion) $(uname -m)" >> minos/minos.txt
@@ -502,14 +562,22 @@ jobs:
           exit ${rc:-0}
 
       - name: ecce-qm in the app
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_ecce_qm != true }}
+        shell: bash        # with pipefail: tee must not hide the exit status
         run: |
-          mnt=$(mktemp -d)
-          hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
-          q="$mnt/ECCE.app/Contents/Resources/ecce/bin/ecce-qm"
+          appdir=$(tests/macos/dmg.sh copy dist)
+          q="$appdir/ECCE.app/Contents/Resources/ecce/bin/ecce-qm"
           test -x "$q"
-          python3 tests/qm/package_check.py "$q" "$mnt/ECCE.app/Contents/Resources/ecce/data/admin/basissets" --max-mb 40 | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
-          hdiutil detach "$mnt" -quiet
+          test -s "$appdir/ECCE.app/Contents/Resources/ecce/doc/licenses/libomp-LICENSE.TXT"
+          python3 tests/qm/package_check.py "$q" "$appdir/ECCE.app/Contents/Resources/ecce/data/admin/basissets" --max-mb 40 --all-cores | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
           exit ${rc:-0}
+
+      # The engine's numbers on this processor: arm64 takes other loops for the
+      # DFT grid than x86-64 does (#1473).
+      - name: ecce-qm results
+        run: |
+          cd build-cmake
+          ctest -R '^qm_(unit|scf_quick|gradient_quick|freq_quick|grid_speed|density_fitting|gradient_fitted|fitted_hessian)$' --output-on-failure
 
       # hashFiles() walks the whole workspace, which timed out after a build;
       # a plain test for the dmg answers the same question.
@@ -518,17 +586,19 @@ jobs:
         if: always()
         run: if ls dist/*.dmg >/dev/null 2>&1; then echo have=1 >> "$GITHUB_OUTPUT"; fi
 
+      - name: Code packs in the app
+        if: always() && steps.dmg.outputs.have == '1'
+        run: |
+          appdir=$(tests/macos/dmg.sh copy dist)
+          python3 tools/packs/package_check.py "$appdir/ECCE.app/Contents/Resources/ecce"
+
       # The Python in the app (#133): the first-start window and a Theory
       # Details dialog on the bundled Python and wxPython alone.
       - name: Python and wxPython in the app
         if: always() && steps.dmg.outputs.have == '1'
         timeout-minutes: 10
         run: |
-          mnt=$(mktemp -d)
-          hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
-          appdir=$(mktemp -d)
-          cp -R "$mnt/ECCE.app" "$appdir/"
-          hdiutil detach "$mnt" -quiet
+          appdir=$(tests/macos/dmg.sh copy dist)
           rc=0
           tests/macos/python-check.sh "$appdir/ECCE.app" python-check || rc=$?
           { echo '### Python in ECCE.app'; echo '```'; cat python-check/summary.txt; echo '```';
@@ -539,15 +609,11 @@ jobs:
         if: always() && steps.dmg.outputs.have == '1'
         timeout-minutes: 25
         run: |
+          echo "setup: stop what still runs from the staging tree"
           pkill -f "$PWD/stage" || true
-          mnt=$(mktemp -d)
-          hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
-          appdir=$(mktemp -d)
-          cp -R "$mnt/ECCE.app" "$appdir/"
-          hdiutil detach "$mnt" -quiet
+          appdir=$(tests/macos/dmg.sh copy dist)
           # The build tree and the staging prefix must not be needed.
-          mv build-cmake build-cmake.gone
-          mv stage stage.gone
+          tests/macos/dmg.sh hide build-cmake stage
           rc=0
           # -remote against stand-in server ports, ECCE_HOME found by the wrappers.
           tests/macos/remote-reach.sh "$appdir/ECCE.app/Contents/Resources" || rc=1
@@ -559,15 +625,12 @@ jobs:
       # the apps' test hooks, on the app's own Python.  Energies are in the
       # summary and the lab-out artifact.
       - name: Diatomics lab (local client)
-        if: always() && steps.dmg.outputs.have == '1'
+        if: ${{ always() && steps.dmg.outputs.have == '1' && (github.event_name != 'workflow_dispatch' || inputs.skip_diatomics != true) }}
         continue-on-error: true
         timeout-minutes: 40
+        shell: bash        # with pipefail: tee must not hide the exit status
         run: |
-          mnt=$(mktemp -d)
-          hdiutil attach dist/ECCE-*.dmg -mountpoint "$mnt" -nobrowse -quiet
-          appdir=$(mktemp -d)
-          cp -R "$mnt/ECCE.app" "$appdir/"
-          hdiutil detach "$mnt" -quiet
+          appdir=$(tests/macos/dmg.sh copy dist)
           rc=0
           "$appdir/ECCE.app/Contents/Resources/python/bin/python3" tests/macos/lab_local.py mac \
             "$appdir/ECCE.app" "$PWD/lab-out" | tee lab.log || rc=$?
@@ -666,9 +729,21 @@ jobs:
         continue-on-error: true
         run: |
           cd build
-          ctest -R 'transport_process|transport_detached_env|transport_stream_read|session_host|command_env|ecceurl_drive|fragreaders|fragreaders_de|parsers' --output-on-failure --timeout 600 \
+          # Not parsers_*: they check the compute-side Python scripts byte for
+          # byte against the Perl originals, run those scripts by shebang
+          # and expect LF; Windows has neither Perl nor a compute role (#868).
+          # Linux runs them.
+          ctest -R 'packs_preinstalled|transport_process|transport_detached_env|transport_stream_read|rename_replace|session_host|command_env|ecceurl_drive|fragreaders|fragreaders_de' --output-on-failure --timeout 600 \
             | tee ../ctest.log
           exit "${PIPESTATUS[0]}"
+
+      # GCC on Windows needs care with AVX registers on the stack (#1473), so
+      # both sets of loops are checked in the build and again in the zip.
+      - name: ecce-qm results
+        shell: msys2 {0}
+        run: |
+          cd build
+          ctest -R '^qm_(unit|scf_quick|gradient_quick|freq_quick|grid_speed|density_fitting|gradient_fitted|fitted_hessian)$' --output-on-failure --timeout 1800
 
       - name: Install to a staging tree
         shell: msys2 {0}
@@ -681,7 +756,7 @@ jobs:
         shell: msys2 {0}
         run: packaging/windows/bundle-shell.sh "$PWD/stage/ecce" "$(cygpath -m /)"
 
-      # MinGW runtime DLLs and the broker, then Perl and Python, so the tree
+      # MinGW runtime DLLs and the broker, then Python, so the tree
       # runs with no MSYS2 on the machine.
       - name: Bundle the runtime
         shell: msys2 {0}
@@ -689,24 +764,24 @@ jobs:
           packaging/windows/bundle-runtime.sh "$PWD/stage/ecce"
           cp packaging/windows/ecce.cmd packaging/windows/ecce.vbs packaging/windows/make-shortcuts.ps1 stage/ecce/
 
-      - name: Download cache (Strawberry Perl, Python, wxPython)
+      - name: Download cache (Python, wxPython)
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/ecce-dl
           key: windows-tools-${{ hashFiles('packaging/windows/bundle-tools.ps1') }}
 
-      - name: Bundle Perl and Python
+      - name: Bundle Python
         shell: pwsh
         run: packaging/windows/bundle-tools.ps1 -Install stage\ecce -Cache "$env:RUNNER_TEMP\ecce-dl"
 
-      # The MSYS2 mosquitto tools and Strawberry Perl get the UTF-8 code-page
-      # manifest every ECCE program has: they open files with the ANSI API, and
-      # the parameter files ECCE writes hold UTF-8 paths, so a user folder such
-      # as C:\Users\Åsa Öberg stopped the broker or the job scripts (gensub).
-      - name: UTF-8 manifest on the mosquitto tools and Perl
+      # The MSYS2 mosquitto tools get the UTF-8 code-page manifest every ECCE
+      # program has: they open files with the ANSI API, and the parameter files
+      # ECCE writes hold UTF-8 paths, so a user folder such as
+      # C:\Users\Åsa Öberg stopped the broker.
+      - name: UTF-8 manifest on the mosquitto tools
         shell: pwsh
         run: |
-          $exes = @(Get-ChildItem stage\ecce\bin\mosquitto*.exe) + @(Get-ChildItem stage\ecce\strawberry\perl\bin\*perl*.exe)
+          $exes = @(Get-ChildItem stage\ecce\bin\mosquitto*.exe)
           & stage\ecce\python\python3.exe packaging\windows\embed-manifest.py packaging\windows\ecce-utf8-cli.manifest $exes.FullName
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -730,7 +805,14 @@ jobs:
         run: |
           $r = "$env:RUNNER_TEMP\unpacked\ecce"
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-          & "$r\python\python3.exe" tests/qm/package_check.py "$r\bin\ecce-qm.exe" "$r\data\admin\basissets" --max-mb 40 2>&1 | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          & "$r\python\python3.exe" tests/qm/package_check.py "$r\bin\ecce-qm.exe" "$r\data\admin\basissets" --max-mb 40 --all-cores 2>&1 | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          exit $LASTEXITCODE
+
+      - name: Code packs in the zip
+        shell: pwsh
+        run: |
+          $r = "$env:RUNNER_TEMP\unpacked\ecce"
+          & "$r\python\python3.exe" tools/packs/package_check.py $r
           exit $LASTEXITCODE
 
       # Local job end to end from the unpacked zip, with System32 as the only
@@ -746,9 +828,9 @@ jobs:
           $env:Path = $sys
           $env:WINTEST_HOME = $r
           $env:WINTEST_BROKER = "$PWD\build\eccebroker.exe"
-          $env:WINTEST_BASE_PATH = "$r\bin;$r\usr\bin;$r\python;$r\strawberry\perl\site\bin;$r\strawberry\perl\bin;$r\strawberry\c\bin;$sys"
+          $env:WINTEST_BASE_PATH = "$r\bin;$r\usr\bin;$r\python;$sys"
           $env:Path = $env:WINTEST_BASE_PATH
-          & "$r\usr\bin\bash.exe" -c 'echo "$PATH"; command -v mosquitto_sub perl python3' 2>&1 | Tee-Object localjobs\probe.log
+          & "$r\usr\bin\bash.exe" -c 'echo "$PATH"; command -v mosquitto_sub python3' 2>&1 | Tee-Object localjobs\probe.log
           $env:Path = $sys
           $rc = 0
           foreach ($c in "complete", "cancel") {
@@ -820,7 +902,7 @@ jobs:
         timeout-minutes: 15
         run: |
           $r = "$env:RUNNER_TEMP\unpacked\ecce"
-          $env:Path = "$r\bin;$r\usr\bin;$r\python;$r\strawberry\perl\site\bin;$r\strawberry\perl\bin;$env:SystemRoot\System32;$env:SystemRoot"
+          $env:Path = "$r\bin;$r\usr\bin;$r\python;$env:SystemRoot\System32;$env:SystemRoot"
           $py = "$r\python\python3.exe"
           $rc = 0
           & $py tests\apps\first_start_test.py "$r\bin\ecce-localdata.exe" "$env:RUNNER_TEMP\fs-matrix" 2>&1 | Tee-Object -Append firststart.log
@@ -906,3 +988,33 @@ jobs:
             echo "- first-start question: ${{ steps.firststart.outcome }}"
             echo "- msi build: ${{ steps.msi.outcome }}, msi test: ${{ steps.msitest.outcome }}"; } >> "$GITHUB_STEP_SUMMARY"
           [ "${{ steps.tests.outcome }}${{ steps.localjobs.outcome }}${{ steps.apps.outcome }}${{ steps.firststart.outcome }}${{ steps.probe.outcome }}${{ steps.ecceqm.outcome }}" = successsuccesssuccesssuccesssuccesssuccess ] && [ "${{ steps.msi.outcome }}${{ steps.msitest.outcome }}" = successsuccess ]
+
+  # The Windows and Intel macOS jobs may fail without turning the run red, and
+  # a packaging step can end well with nothing made (#1321).  This job is red
+  # when a package the run was asked for is not there, and names it.
+  packages:
+    if: ${{ !cancelled() }}
+    needs: [debian, vendored-inventor, ubuntu, rocky, fedora, macos, windows]
+    name: Every package is there
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the run's artifacts with the packages it should have
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONLY: ${{ inputs.only }}
+          MACOS_ARCH: ${{ inputs.macos_arch }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            -q '.artifacts[] | select(.expired | not) | .name' > artifacts.txt
+          rc=0
+          python3 tools/ci/expected_artifacts.py --event "$GITHUB_EVENT_NAME" --only "$ONLY" \
+            --macos-arch "$MACOS_ARCH" < artifacts.txt > packages.txt || rc=$?
+          cat packages.txt
+          { echo '### Packages'; echo '```'; cat packages.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc

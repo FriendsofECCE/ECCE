@@ -255,7 +255,7 @@ void ChemDisplay::computeRibbonVectors(ChemData *chemData, ChemDisplayParam *cdp
 	//SbVec3f a,b,c,ca,cap,d,dp,e,h,f,g,o,p,l,r;
 	SbVec3f a,b,c,ca,cap,d,dp,o,p,l,r;
 	int i,j,caIndex,oIndex, nextResidueWithCAIndex;
-	float ribbonWidth,helixOffsetWidth;
+	float ribbonWidth,helixOffsetWidth = 0.0f;
 	bool bHelix, bFirstPoint, bNextCaFound;
 	double temp;
 	
@@ -5182,8 +5182,8 @@ void ChemDisplay::renderSchematicTubes(SoState *state)
 void ChemDisplay::computeTubePath(const SbIntList &chain)
 {
 	ChemResidueStuff* res = NULL;
-	int j,k,l;
-	float t,s;
+	int j,k = 0,l;
+	float t = 0.0f,s = 0.0f;
 	SbVec3f C;
 
 	schematicElementSegmentation = schematicTubeTesselationSegments.getValue();
@@ -5210,6 +5210,9 @@ void ChemDisplay::computeTubePath(const SbIntList &chain)
 			tubePath.set1Value(tubePathCnt++,C);
 		}
 	}
+
+	// If no residues are renderable, there is no final point to add.
+	if (tubePathCnt == 0) return;
 
 	// compute the last C of the tube
 	computeBasisCoefficients(t+k*s);

@@ -226,8 +226,8 @@ bool BondEditCmd::execute()
 
           // Determine if bond is a special case (amino acid, DNA, RNA)
 
-          TResItem::Classification type1;
-          TResItem::Classification type2;
+          TResItem::Classification type1 = TResItem::Other;
+          TResItem::Classification type2 = TResItem::Other;
           TResTab restab;
           if (frag->numResidues() > 0) {
             type1 = restab.verify(parent1->getResidue()->name().c_str());

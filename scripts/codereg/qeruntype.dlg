@@ -1,0 +1,40 @@
+# Same settings as qeruntype.py.  No forces choice for Geometry or Dynamics:
+# pw.x needs them there, so ai.qe always asks for them.  Nothing in ECCE shows
+# the stress; the box is for reading it in the output file.
+
+list THERMOSTATS = Constant energy (no thermostat)|Constant energy, from an initial temperature|Berendsen thermostat|Andersen thermostat|Stochastic velocity rescaling (SVR)|Velocity rescaling
+list NOTEMP = Constant energy (no thermostat)
+list RESCALE = Velocity rescaling
+list COUPLED = Berendsen thermostat|Andersen thermostat|Stochastic velocity rescaling (SVR)
+
+dialog title="ECCE Quantum ESPRESSO Editor: Runtype Details"
+
+box label="Properties" when="runtype==Energy"
+check name=ES.Runtype.PW.PrintForces label=" Forces on atoms (tprnfor)" default=1 export=1
+check name=ES.Runtype.PW.PrintStress label=" Stress tensor (tstress)" default=0 export=1
+
+# Same choices as eccepwruntype.dlg.  A second pw.x run in the same job.
+box label="Band Structure" when="runtype==Energy"
+check name=ES.Runtype.PW.Bands label=" Bands along a path" default=0 export=1
+text name=ES.Runtype.PW.BandPath label="Path (empty: from the lattice):" enable_if="ES.Runtype.PW.Bands" export=1
+note label="A path of one's own: label and k1 k2 k3 in reciprocal lattice vectors,\nas in   L 0.5 0.5 0.5; G 0 0 0; X 0.5 0 0.5"
+int name=ES.Runtype.PW.BandSteps label="Points per line:" default=20 hard="[1..)" soft="[5..100]" enable_if="ES.Runtype.PW.Bands" export=1
+
+# At the step limit pw.x stops unconverged but still writes a final geometry.
+box label="Convergence" when="runtype==Geometry"
+float name=ES.Runtype.PW.ForcConvThr label="Force Convergence:" unit=Ry/bohr default=0.001 exp=1 hard="(0..)" export=1
+int name=ES.Runtype.PW.NStep label="Maximum Steps:" default=50 hard="[1..)" soft="[1..500]" export=1
+
+box label="Unit Cell" when="runtype==Geometry"
+check name=ES.Runtype.PW.OptimizeCell label=" Optimize cell (variable cell)" default=0 export=1
+
+# fs here; ai.qe converts to the Rydberg atomic units of pw.x.
+box label="Molecular Dynamics" when="runtype==Dynamics"
+float name=ES.Runtype.PW.MDTimeStep label="Time Step:" unit=fs default=1.0 hard="(0..)" soft="[0.1..5]" export=1
+int name=ES.Runtype.PW.MDSteps label="Number of Steps:" default=100 hard="[1..)" soft="[1..100000]" export=1
+
+box label="Ion Temperature" when="runtype==Dynamics"
+combo name=ES.Runtype.PW.IonThermostat label="Control:" choices=@THERMOSTATS default="Berendsen thermostat" export=1
+float name=ES.Runtype.PW.MDTemperature label="Target and Starting Temperature:" unit=K default=300.0 hard="(0..)" soft="[1..3000]" enable_if="ES.Runtype.PW.IonThermostat not in @NOTEMP" export=1
+int name=ES.Runtype.PW.MDCouplingSteps label="Coupling or Collision Period (steps):" default=10 hard="[1..)" soft="[1..1000]" enable_if="ES.Runtype.PW.IonThermostat in @COUPLED" export=1
+float name=ES.Runtype.PW.MDRescaleTol label="Rescale when off by more than:" unit=K default=100.0 hard="(0..)" enable_if="ES.Runtype.PW.IonThermostat in @RESCALE" export=1

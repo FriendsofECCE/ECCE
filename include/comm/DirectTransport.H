@@ -7,9 +7,10 @@
 
 // Runs scripts on this machine with fork/exec of /bin/sh; on Windows with
 // CreateProcess, scripts running under an sh.exe found at run time.
-// ECCE_SSH_TIMING=1: one stderr line per step of a remote login and per
-// ssh process, with milliseconds since the first, to find where a slow
-// connection waits (#1220).
+// ECCE_SSH_TIMING=1: one stderr line per step of ECCE's start, of a remote
+// login and per ssh process, to find where a slow connection waits (#1220).
+// Milliseconds since the start of `ecce` (#1300); on Windows since the first
+// line of the process.
 void ecceSshTiming(const std::string& step);
 
 class DirectTransport : public Transport {
@@ -50,6 +51,9 @@ public:
   int closeStream(Stream& s, int graceMs = 2000);
 
 #ifdef _WIN32
+  // argv with no shell on a stream's pipes; its stderr is dropped.
+  static bool openProcessStream(const std::vector<std::string>& argv,
+                                Stream& s, std::string& error);
   // Ends the process and everything it started (found through the parent
   // links), the cancel path for a pid returned by spawnDetached().  Windows
   // has no process-group signal.  True if anything was terminated.

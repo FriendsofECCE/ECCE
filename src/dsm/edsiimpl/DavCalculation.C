@@ -2254,24 +2254,60 @@ void DavCalculation::processImportParameters(const Preferences& params)
    // and to an editor opened on imported results.
    GUIValues *gui = guiparams();
    bool changed = false;
-   for (const char *key : {"ES.Theory.DFT.XCFunctionals",
-                           "ES.Theory.SCF.RIMode",
-                           "ES.Theory.SCF.RIJCOSXAuxBasis",
-                           "ES.Theory.SCF.Dispersion",
-                           "ES.Theory.DFT.Grid",
-                           "ES.Theory.SCF.ConvergenceTolerance",
-                           "ES.Runtype.GeomOpt.SearchFor",
-                           "ES.Runtype.GeomOpt.ConvergenceGradient",
-                           "ES.Runtype.GeomOpt.InitialHessian",
-                           "ES.Runtype.GeomOpt.RecalcFC",
-                           "ES.Runtype.IRC.MaximumStepsValue",
-                           "ES.Runtype.IRC.Direction",
-                           "ES.Runtype.IRC.InitHess"}) {
+   // The editor decides on toggles by type, so each key carries its own.
+   static const char *const menu = "menu_input", *const toggle = "toggle_input",
+                     *const real = "float_input", *const whole = "integer_input";
+   static const struct { const char *key, *type; } kept[] = {
+      {"ES.Theory.DFT.XCFunctionals", menu},
+      {"ES.Theory.SCF.RIMode", menu},
+      {"ES.Theory.SCF.RIJCOSXAuxBasis", menu},
+      {"ES.Theory.SCF.Dispersion", menu},
+      {"ES.Theory.DFT.Grid", menu},
+      {"ES.Theory.SCF.ConvergenceTolerance", menu},
+      {"ES.Theory.ECCEQM.Unrestricted", toggle},
+      {"ES.Theory.ECCEQM.Dispersion", toggle},
+      {"ES.Theory.ECCEQM.DensityFitting", toggle},
+      {"ES.Theory.ECCEQM.Solvent", menu},
+      {"ES.Theory.ECCEQM.Epsilon", real},
+      {"ES.Theory.ECCEQM.Loewdin", toggle},
+      {"ES.Theory.ECCEQM.CHELPG", toggle},
+      {"ES.Theory.ECCEQM.MK", toggle},
+      {"ES.Theory.ECCEQM.Localise", toggle},
+      {"ES.Theory.ECCEQM.Virtuals", menu},
+      {"ES.Theory.ECCEQM.MaxIterations", whole},
+      {"ES.Runtype.ECCEQM.MaxSteps", whole},
+      {"ES.Runtype.GeomOpt.SearchFor", menu},
+      {"ES.Runtype.GeomOpt.ConvergenceGradient", menu},
+      {"ES.Runtype.GeomOpt.InitialHessian", menu},
+      {"ES.Runtype.GeomOpt.RecalcFC", menu},
+      {"ES.Runtype.IRC.MaximumStepsValue", menu},
+      {"ES.Runtype.IRC.Direction", menu},
+      {"ES.Runtype.IRC.InitHess", menu},
+      {"ES.Runtype.IRC.StepSize", real},
+      {"ES.Runtype.IRC.HessianEvery", whole},
+      {"ES.Runtype.TS.Mode", whole},
+      {"ES.Runtype.TS.Follow", "text_input"},
+      {"ES.Runtype.TS.HessianEvery", whole},
+      {"ES.Runtype.PointOrbitals", toggle},
+      {"ES.Runtype.Vibration.UseRaman", toggle}};
+   vector<std::pair<string, string>> fields;
+   for (const auto& k : kept) fields.emplace_back(k.key, k.type);
+   // An importer can name its own fields, as "key=menu|toggle|float|integer|text",
+   // so that a code pack needs no entry in the table above.
+   vector<string> named;
+   params.getStringList("EditorFields", named);
+   for (const string& entry : named) {
+      const size_t at = entry.find('=');
+      if (at != string::npos)
+         fields.emplace_back(entry.substr(0, at), entry.substr(at + 1) + "_input");
+   }
+   for (const auto& field : fields) {
+      const string& key = field.first;
       string value;
       if (!params.getString(key, value) || value.empty()) continue;
       GUIValue *entry = new GUIValue();
       entry->m_key = key;
-      entry->m_type = "menu_input";
+      entry->m_type = field.second;
       entry->m_sensitive = true;
       entry->m_write = true;
       entry->setValue(value);

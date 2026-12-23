@@ -1,0 +1,16 @@
+# GROMACS as a code pack (#475); format as in packs/G09/pack.txt.  Its
+# ResourceType blocks (the MD study, its tasks, the calculation from files) are
+# resource.xml here, not in the tree's ResourceDescriptor*.xml; an install with
+# the pack option off gets them as data/client/config/codes/GROMACS.xml.  Stays
+# in the install, as others use it: gromacs.md (LAMMPS and ECCE-MD read
+# ecce-parse-md.txt with it, so the gromacs.* files are named one by one),
+# md_parse.py (NWChem MD), xtb_parse.py, nwchem_parse.py, ai_common.py,
+# ecce_gmxanalysis.py, ecce_umbrella.py, minff_topology.py, the Prepare editor
+# (gmxprepare), the mimetypes, the svg icons, the help pages.
+pack GROMACS
+version 1.0.0
+min_ecce 9.7.0
+codes GROMACS
+fragment GROMACS
+cap GROMACS.edml
+parsers ai.gromacs gromacs.desc gromacs.energy gromacs.fmax gromacs.geomtrace gromacs.launchpp gromacs.mdavg gromacs.mkndx gromacs.prepare gromacs.pull gromacs.time gromacs.tpl md.gmxprep md.gmxtask gmx_ions.py grompp_warn.py

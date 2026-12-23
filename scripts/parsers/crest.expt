@@ -115,10 +115,10 @@ for candidate in (dirname + "/" + stem + ".crestin", dirname + "/crest.crestin",
         continue
     lines = x.split("\n")
     lines = [line + "\n" for line in lines[:-1]] + ([lines[-1]] if lines[-1] else [])
-    # a deck: line 1 is the option line, then any $solvent block
+    # a deck: line 1 is the option line, then any $solvent or $hostguest block
     if search(r"\.crestin$", candidate):
         lines = lines[1:]
-        if lines and search(r"^\s*\$solvent", lines[0]):
+        while lines and search(r"^\s*\$(solvent|hostguest)", lines[0]):
             while lines and not search(r"^\s*\$end", lines[0]):
                 lines.pop(0)
             lines = lines[1:]

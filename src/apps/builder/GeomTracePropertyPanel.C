@@ -51,6 +51,7 @@
 #include "wxgui/ewxConfig.H"
 #include "wxgui/ewxNonBoldLabel.H"
 #include "XYPlotCanvas.H"
+#include "tdat/FrameTimes.H"
 #include "StepPlotAxes.H"
 #include "wxgui/ewxStaticText.H"
 #include "wxgui/ewxTextCtrl.H"
@@ -60,6 +61,7 @@
 #include "wxgui/PlaybackControl.H"
 
 #include "PlaybackLoop.H"
+#include "DisplacementColour.H"
 #include "GeomTracePropertyPanel.H"
 
 
@@ -395,7 +397,7 @@ bool GeomTracePropertyPanel::isRelevant(IPropCalculation *propCalc) const
   bool ret = false;
 
   if (propCalc) {
-    PropTSVecTable *trace = (PropTSVecTable*)propCalc->getProperty(getTracePropKey());
+    PropTSVecTable *trace = (PropTSVecTable*)propCalc->getProperty(traceKeyIn(propCalc));
     if (trace && trace->tables() > 1) {
       ret = !ScanPoint::ensembleSize(dynamic_cast<PropertyTask*>(propCalc));
     }
@@ -571,13 +573,17 @@ void GeomTracePropertyPanel::OnPlaybackLoop(wxCommandEvent& event)
 }
 
 
-// An MD run stores at most 100 frames spread evenly over the whole run, but
-// one plot point per logged energy step, so the click is mapped by position
-// along the run, not by index.  Other trace plots have one point per frame.
+// An MD run stores at most 101 frames but one plot point per logged energy
+// step: they are matched by time, or by position along the run when the
+// frames were stored without their times.  Other trace plots have one point per frame.
 int GeomTracePropertyPanel::frameOfPlotPoint(int index, int points) const
 {
   const int frames = numSteps();
   if (frames <= 0) return 0;
+  std::vector<double> t, stored;
+  if (index >= 0 && index < points &&
+      StepPlotAxes::frameTimes(getCalculation(), points, frames, t, stored))
+    return FrameTimes::nearest(stored, t[index]);
   if (points == frames || points < 2 || frames < 2 ||
       !getCalculation()->getProperty("TIMEVEC"))
     return std::max(0, std::min(index, frames - 1));
@@ -589,6 +595,10 @@ int GeomTracePropertyPanel::frameOfPlotPoint(int index, int points) const
 int GeomTracePropertyPanel::plotPointOfFrame(int frame, int points) const
 {
   const int frames = numSteps();
+  std::vector<double> t, stored;
+  if (frame >= 0 && frame < frames &&
+      StepPlotAxes::frameTimes(getCalculation(), points, frames, t, stored))
+    return FrameTimes::nearest(t, stored[frame]);
   if (points == frames || points < 2 || frames < 2 ||
       !getCalculation()->getProperty("TIMEVEC"))
     return frame;
@@ -616,7 +626,10 @@ void GeomTracePropertyPanel::showPlotPoint(int index, int points)
   if (p_playback) p_playback->SetCurrentStep((long)frame);
   processStep(frame);
   const int shownPoint = plotPointOfFrame(frame, points);
-  if (shownPoint == index) return;
+  std::vector<double> at, stored;
+  const bool timed = StepPlotAxes::frameTimes(getCalculation(), points, numSteps(), at, stored) &&
+      index >= 0 && index < points && frame < (int)stored.size();
+  if (timed ? FrameTimes::same(at[index], stored[frame]) : shownPoint == index) return;
 
   // No stored structure at this point: say which one is shown.
   std::vector<double> t;
@@ -624,7 +637,8 @@ void GeomTracePropertyPanel::showPlotPoint(int index, int points)
   wxString where;
   if (StepPlotAxes::mdTime(getCalculation(), points, t, unit) &&
       index < (int)t.size() && shownPoint < (int)t.size())
-    where = wxString::Format(" (%.4g %s) for the one at %.4g %s", t[shownPoint],
+    where = wxString::Format(" (%.4g %s) for the one at %.4g %s",
+                             timed ? stored[frame] * (unit == "ns" ? 0.001 : 1.0) : t[shownPoint],
                              unit, t[index], unit);
   getFW().showMessage(std::string(wxString::Format(
       "No structure is stored at that point; showing the nearest in time, "
@@ -791,16 +805,34 @@ int GeomTracePropertyPanel::numSteps() const
 
 string GeomTracePropertyPanel::getTracePropKey() const
 {
-  set<string> names = getPropertyNames();
-  set<string>::iterator name;
-  for (name = names.begin(); name != names.end(); ++name) {
-    string key = *name;
+  return traceKeyIn(getCalculation());
+}
+
+
+string GeomTracePropertyPanel::traceKeyIn(IPropCalculation *calc) const
+{
+  if (!p_traceKey.empty()) return p_traceKey;
+
+  //  The panel has a key for atoms and one for beads (BEADTRACE), and a
+  //  calculation has one of them. GEOMTRACE first: a key that is not stored
+  //  is looked for in the calculation's folder each time.
+  vector<string> keys;
+  for (const string& key : getPropertyNames()) {
     const Property_Ref *propref = PropFactory::getPropRef(key);
-    if (propref && propref->classType == TProperty::PROPTSVECTABLE) {
-      return key;
-    }
+    if (propref && propref->classType == TProperty::PROPTSVECTABLE)
+      keys.insert(key == "GEOMTRACE" ? keys.begin() : keys.end(), key);
   }
-  return "";
+  if (keys.size() > 1 && calc) {
+    for (const string& key : keys)
+      if (calc->getProperty(key)) return p_traceKey = key;
+  }
+  return keys.empty() ? "" : keys[0];
+}
+
+
+bool GeomTracePropertyPanel::isPlaying() const
+{
+  return p_playback && p_playback->IsPlaying();
 }
 
 
@@ -1026,21 +1058,6 @@ bool GeomTracePropertyPanel::exportDisplacement(const string& path) const
 }
 
 
-//  The scale and its legend: pale yellow (none) through orange to dark red.
-static void displacementColour(double t, float rgb[3])
-{
-  static const float stop[3][3] = {{1.00f, 0.95f, 0.70f},
-                                   {0.99f, 0.55f, 0.20f},
-                                   {0.55f, 0.05f, 0.10f}};
-  if (t < 0) t = 0;
-  if (t > 1) t = 1;
-  const int k = t < 0.5 ? 0 : 1;
-  const float u = (float)(t < 0.5 ? t * 2 : t * 2 - 1);
-  for (int i = 0; i < 3; i++)
-    rgb[i] = stop[k][i] + u * (stop[k + 1][i] - stop[k][i]);
-}
-
-
 void GeomTracePropertyPanel::paintDisplacement(bool on)
 {
   ChemColor *colors = getFW().getSceneGraph().getColorNode();
@@ -1170,6 +1187,9 @@ void GeomTracePropertyPanel::buildDisplacementPane()
   p_dispSelect->Bind(wxEVT_TEXT_ENTER, &GeomTracePropertyPanel::OnDispSelect, this);
   exp->Bind(wxEVT_BUTTON, &GeomTracePropertyPanel::OnDispExport, this);
   GetSizer()->Add(p_dispPane, 0, wxEXPAND | wxALL, 2);
+  // It works on elements and Angstrom, which beads (BEADTRACE) have not.
+  if (getCalculation() && !getCalculation()->getProperty("GEOMTRACE"))
+    p_dispPane->Hide();
 }
 
 

@@ -43,7 +43,10 @@ cat > subParams <<P
 P
 echo "== gensub"; gensub -v -p subParams; echo "gensub rc=$?"
 ls -l submit__$calc || exit 1
-cp "$ECCE_HOME/scripts/eccejobmonitor" "$ECCE_HOME/scripts/parsers/mopac.desc" .
+# In MOPAC's code pack (#475), or in scripts/parsers in a build without packs.
+desc=$(find "$ECCE_HOME/" -name mopac.desc | head -1)
+export PATH=$(dirname "$desc"):$PATH
+cp "$ECCE_HOME/scripts/eccejobmonitor" "$desc" .
 cat > eccejobmonitor.conf <<P
 host localhost
 calcName mopac

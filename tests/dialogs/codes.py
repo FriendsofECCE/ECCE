@@ -110,7 +110,7 @@ def _theories(text):
     for match in re.finditer(
             r'<Theory\s+category="([^"]+)"\s+name="([^"]+)"[^>]*>(.*?)</Theory>',
             text, re.S):
-        runtypes = re.findall(r'<runtype>\s*([^<]+?)\s*</runtype>',
+        runtypes = re.findall(r'<runtype[^>]*>\s*([^<]+?)\s*</runtype>',
                               match.group(3))
         found.append((match.group(1), match.group(2), runtypes))
     return found
@@ -118,6 +118,17 @@ def _theories(text):
 
 def allCodes():
     return [Code(p) for p in sorted(glob.glob(os.path.join(CAP, "*.edml")))]
+
+
+def notOffered():
+    """Codes a default build keeps from the user, by .edml name: packs with an
+    "offer" switch in pack.txt, and the blocks of src/md/offer."""
+    blocks = glob.glob(os.path.join(REPO, "src", "*", "offer", "*.xml"))
+    for spec in glob.glob(os.path.join(REPO, "packs", "*", "pack.txt")):
+        if re.search(r"^offer\s", open(spec, errors="replace").read(), re.M):
+            blocks.append(os.path.join(os.path.dirname(spec), "resource.xml"))
+    return {os.path.splitext(name.strip())[0] for path in blocks
+            for name in re.findall(r"<DescriptorFile>([^<]+)", open(path, errors="replace").read())}
 
 
 def checkableCodes():

@@ -192,6 +192,7 @@ these steps. Each one is done in ECCE as follows.
 | Index groups for the two chains | **Groups by residue name** on the run settings page: `Chain_A = mol:Protein_chain_A`, `Chain_B = mol:Protein_chain_B` |
 | Pull run with chain B restrained | **GROMACS MD Dynamics** task: **Restrain chain B**, **Pull group 2 away from group 1** (`Chain_B`, `Chain_A`), rate, force constant, energy and trajectory output intervals. Launch |
 | Run the heavy steps on a cluster | register the cluster under **Machine Registration** with its queue manager (Slurm); the task's Launch dialog then sends the job there and brings the files back. Nothing is copied by hand |
+| Run them on a GPU | give the queue its GPUs in Register Machines (Queues tab, **GPUs**) and GROMACS its GPU modules (Codes tab), then set **GPUs:** in the Launcher, or `gpus=1:h100` with `ecce-launch`. mdrun gets `-nb gpu -pme gpu -bonded gpu` for MD (`auto` for PME and bonded when minimising), not `-update gpu`, which is unsafe with the pull code (see [GROMACS MD: run settings](gromacs-md-settings.md#running-on-gpus)) |
 | Force against time, RMSD and radius of gyration of the pull | **Pull Force** in the pull task's Properties: **Export .csv...** for the force, **RMSD...** and **Radius of gyration...** |
 | Choose the starting conformations (distance range and spacing) | **Umbrella sampling** page: **Spacing**, **From**, **To**, **Find windows** |
 | Equilibrate and run every window | **Create window calculations**, then **Run Mgmt > Launch Selected** (windows run side by side on a cluster) |

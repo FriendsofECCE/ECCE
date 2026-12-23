@@ -33,7 +33,7 @@ import harness  # noqa: E402
 from harness import say  # noqa: E402
 from vina_viewer_test import ask, complexPdb  # noqa: E402
 
-CHECKS = checks.Checks(8, "vina empty box")
+CHECKS = checks.Checks(10, "vina empty box")
 check = CHECKS
 
 WARNING = "the search box holds only 0 receptor atoms"
@@ -45,7 +45,7 @@ def info(text, command):
     return found[-1].strip() if found else ""
 
 
-def verifyInEditor(s, display, work, url, ligand):
+def verifyInEditor(s, display, work, url, ligand, details=()):
     """The Calculation Editor's Verify on the calculation, as its findings."""
     cmdfile = os.path.join(work, "calced.cmd")
     open(cmdfile, "w").close()
@@ -73,6 +73,12 @@ def verifyInEditor(s, display, work, url, ligand):
                 time.sleep(1)
             ask(cmdfile, logpath, proc,
                 "detail ES.Runtype.Docking.LigandAtoms " + ligand, asked)
+            #  After the dialog's defaults have landed, so BoxAuto=0 and the
+            #  box given here are what reach the deck.  A box placed in the
+            #  Builder does not survive this: the dialog puts BoxAuto back,
+            #  and the automatic box is drawn around the ligand again.
+            for one in details:
+                ask(cmdfile, logpath, proc, "detail " + one, asked)
             ask(cmdfile, logpath, proc, "save", asked, 300)
             return ask(cmdfile, logpath, proc, "verify", asked, 180) or ""
         finally:
@@ -178,6 +184,33 @@ def main():
         check("BAD|box|" in said, "Verify reports the box: %s" % said[:160])
         check("holds only 0 receptor atoms" in said,
               "and says the box holds no receptor")
+
+        #  How big the box is, both ends (#1411).  The box is set in the
+        #  editor rather than the Builder: the run type dialog puts BoxAuto
+        #  back a moment after it opens, so a box placed in the Builder is
+        #  replaced by the automatic one around the ligand before Verify
+        #  ever sees it.
+        CENTRE = ["ES.Runtype.Vina.BoxCenterX 19.8",
+                  "ES.Runtype.Vina.BoxCenterY 49.6",
+                  "ES.Runtype.Vina.BoxCenterZ 1.6"]
+        big = ["ES.Runtype.Vina.BoxAuto 0"] + CENTRE + [
+            "ES.Runtype.Vina.BoxSizeX 100", "ES.Runtype.Vina.BoxSizeY 100",
+            "ES.Runtype.Vina.BoxSizeZ 100"]
+        said = verifyInEditor(s, display, work, url, ligand, big)
+        say("    verify (100 A box): " + said[:300])
+        check("UNSURE|boxsize|" in said and "27000" in said,
+              "Verify reports an oversized box: %s" % said[:200])
+
+        #  The other end: narrower than the ligand's own span, so most
+        #  orientations cannot be placed at all.
+        small = ["ES.Runtype.Vina.BoxAuto 0"] + CENTRE + [
+            "ES.Runtype.Vina.BoxSizeX 6", "ES.Runtype.Vina.BoxSizeY 6",
+            "ES.Runtype.Vina.BoxSizeZ 6"]
+        said = verifyInEditor(s, display, work, url, ligand, small)
+        say("    verify (6 A box): " + said[:300])
+        check("UNSURE|boxsize|" in said and "at its narrowest" in said,
+              "Verify reports a box narrower than the ligand: %s" % said[:200])
+
     finally:
         if display:
             display.__exit__(None, None, None)

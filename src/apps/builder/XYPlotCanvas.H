@@ -105,6 +105,7 @@ class XYPlotCanvas : public wxPanel
     {
       p_curves.clear();
       p_selCurve = p_selIndex = p_hoverCurve = p_hoverIndex = -1;
+      p_refCurve = p_refIndex = -1;
       p_zoomed = false;
       p_whole = false;
       Refresh();
@@ -167,6 +168,9 @@ class XYPlotCanvas : public wxPanel
 
     void setXAxisLabel(const wxString& s) { p_xLabel = s; Refresh(); }
     void setYAxisLabel(const wxString& s) { p_yLabel = s; Refresh(); }
+    /** Two plots side by side on one y axis: this one ends as low as the other,
+     *  whose lower margin grows with its rows of line labels. */
+    void alignBottomWith(XYPlotCanvas *other) { p_leader = other; if (other) other->p_follower = this; }
     // Aligned axes for a column of plots with different y scales.
     void setLockX(bool lock) { p_lockX = lock; fitAll(); }
     void setLeftMargin(int pixels) { p_leftMargin = pixels; Refresh(); }
@@ -196,9 +200,22 @@ class XYPlotCanvas : public wxPanel
     /** A tinted band over x in [from, to] behind the curves (occupied levels). */
     void setShadeX(double from, double to, bool on = true) { p_shadeOn = on; p_shadeLo = from; p_shadeHi = to; Refresh(); }
     int vLineCount() const { return (int)p_vlines.size(); }
+    /** The line labels the last paint had room for (tests). */
+    const std::vector<wxString>& vLinesShown() const { return p_vlinesShown; }
+    bool curveDashed(int curve) const { return curveOk(curve) && p_curves[curve].dash; }
     /** Cut the y axis at `top` (0: show everything), for tall peaks that
      *  would flatten the rest of the curve. */
     void setYLimit(double top) { p_yLimit = top; p_zoomed = false; p_whole = false; Refresh(); }
+    /** Fix the y axis to [lo, hi] whatever the data (a chosen energy window);
+     *  hi <= lo gives the data range back. */
+    void setYRange(double lo, double hi)
+    {
+      p_yFixed = hi > lo; p_yFixLo = lo; p_yFixHi = hi;
+      p_zoomed = false; p_whole = false; Refresh();
+    }
+    /** The line labels take the place of the numeric x ticks and the x grid
+     *  (a path through the Brillouin zone has corners, not an x scale). */
+    void setLinesAsXTicks(bool on) { p_linesAsTicks = on; Refresh(); }
 
     /** Axis transforms.  The data stay in real units; only where they are
      *  drawn changes, and the ticks stay in real units.  Points a scale
@@ -261,6 +278,16 @@ class XYPlotCanvas : public wxPanel
       p_selIndex = index;
       Refresh();
     }
+    /** A hollow diamond around a point, independent of the selection; its
+     *  meaning is added to the hover readout there. */
+    void setReferencePoint(int curve, int index, const wxString& meaning)
+    {
+      p_refCurve = curve;
+      p_refIndex = index;
+      p_refMeaning = meaning;
+      Refresh();
+    }
+    int referenceIndex() const { return p_refIndex; }
     int selectedCurve() const { return p_selCurve; }
     int selectedIndex() const { return p_selIndex; }
 
@@ -426,24 +453,45 @@ class XYPlotCanvas : public wxPanel
       //  leaves room above it, so a font taller than GetCharHeight() says
       //  (GTK scaling, descenders) cannot push it out of view.
       const bool haveV = p_showXAxis && !p_vlines.empty();
-      //  A second row of line labels when neighbours would touch.
+      //  As many rows of line labels as placing them left to right needs,
+      //  the way they are drawn below: closely spaced lines (v_p, mean and
+      //  rms of two gases) otherwise lose labels.
       int vRows = 1;
       if (haveV) {
-        std::vector<double> at;
-        int widest = 0;
+        std::vector<std::pair<double, int>> at;
         for (size_t i = 0; i < p_vlines.size(); i++) {
           const double t = tx(p_vlines[i].first);
-          if (std::isfinite(t)) at.push_back(t);
-          widest = std::max(widest, dc.GetTextExtent(p_vlines[i].second).x);
+          if (std::isfinite(t))
+            at.push_back(std::make_pair(t, dc.GetTextExtent(p_vlines[i].second).x));
         }
         std::sort(at.begin(), at.end());
-        const double estW = std::max(40, size.x - left - right);
-        for (size_t i = 1; i < at.size(); i++)
-          if ((at[i] - at[i-1]) / (xhi - xlo) * estW < widest + 8) vRows = 2;
+        //  The plot ends up narrower than this (axis labels, nice-tick range),
+        //  so labels are taken as closer than here; a spare row costs less than
+        //  a dropped label.
+        const double estW = 0.8 * std::max(40, size.x - left - right);
+        std::vector<double> edge;
+        for (const auto& a : at) {
+          const double x = (a.first - xlo) / (xhi - xlo) * estW;
+          size_t r = 0;
+          while (r < edge.size() && x - a.second / 2.0 < edge[r] + 8) r++;
+          if (r == edge.size()) {
+            if ((int)edge.size() == kMaxVRows) continue;
+            edge.push_back(-1e9);
+          }
+          edge[r] = x + a.second / 2.0;
+        }
+        vRows = std::max(1, (int)edge.size());
       }
       const int vRow = haveV ? (ch + 4) * vRows : 0;
-      const int bottom = p_showXAxis
-          ? ch + 12 + vRow + (xTitle ? th + 12 : 0) : 8;
+      const bool vAsTicks = haveV && p_linesAsTicks;
+      const int labelTop = vAsTicks ? 6 : ch + 8;   // below the frame
+      int bottom = p_showXAxis
+          ? (haveV ? labelTop + 4 : ch + 12) + vRow + (xTitle ? th + 12 : 0) : 8;
+      if (p_leader) bottom = std::max(bottom, p_leader->p_bottom);
+      if (bottom != p_bottom) {
+        p_bottom = bottom;
+        if (p_follower) p_follower->Refresh();
+      }
       const int plotW = std::max(40, size.x - left - right);
       const int plotH = std::max(30, size.y - top - bottom);
       p_plot = wxRect(left, top, plotW, plotH);
@@ -453,6 +501,7 @@ class XYPlotCanvas : public wxPanel
       makeTicks(true, ylo, yhi, plotH, std::max(3, plotH / 45), yv, ys);
       p_yTickVals = yv;
       makeTicks(false, xlo, xhi, plotW, std::max(3, plotW / 80), xv, xs);
+      if (vAsTicks) { xv.clear(); xs.clear(); }
 
       //  Grid.
       dc.SetBrush(*wxTRANSPARENT_BRUSH);
@@ -499,6 +548,15 @@ class XYPlotCanvas : public wxPanel
           dc.DrawLine(x, p_plot.y, x, p_plot.GetBottom());
       }
       for (size_t c = 0; c < p_curves.size(); c++) paintCurve(dc, (int)c);
+      if (pointOk(p_refCurve, p_refIndex)) {
+        const Curve& cv = p_curves[p_refCurve];
+        const int x = xOf(cv.x[p_refIndex]), y = yOf(cv.y[p_refIndex]), r = 11;
+        const wxPoint corner[] = {wxPoint(x, y - r), wxPoint(x + r, y),
+                                  wxPoint(x, y + r), wxPoint(x - r, y)};
+        dc.SetBrush(*wxTRANSPARENT_BRUSH);
+        dc.SetPen(wxPen(p_palette.text, 2));
+        dc.DrawPolygon(4, corner);
+      }
       if (pointOk(p_selCurve, p_selIndex)) {
         const Curve& cv = p_curves[p_selCurve];
         const int x = xOf(cv.x[p_selIndex]), y = yOf(cv.y[p_selIndex]);
@@ -540,7 +598,9 @@ class XYPlotCanvas : public wxPanel
         for (size_t i = 0; i < p_vlines.size(); i++) order.push_back(i);
         std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
           return p_vlines[a].first < p_vlines[b].first; });
-        int edge[2] = { -1000000, -1000000 };
+        int edge[kMaxVRows];
+        std::fill(edge, edge + kMaxVRows, -1000000);
+        p_vlinesShown.clear();
         for (size_t k = 0; k < order.size(); k++) {
           const wxString& name = p_vlines[order[k]].second;
           const int x = xOf(p_vlines[order[k]].first);
@@ -550,8 +610,9 @@ class XYPlotCanvas : public wxPanel
           for (int r = 0; r < vRows && row < 0; r++)
             if (x - e.x / 2 >= edge[r] + 4) row = r;
           if (row < 0) continue;
-          dc.DrawText(name, x - e.x / 2, p_plot.GetBottom() + ch + 8 + row * (ch + 4));
+          dc.DrawText(name, x - e.x / 2, p_plot.GetBottom() + labelTop + row * (ch + 4));
           edge[row] = x + e.x / 2;
+          p_vlinesShown.push_back(name);
         }
       }
 
@@ -559,7 +620,7 @@ class XYPlotCanvas : public wxPanel
       if (xTitle) {
         const wxSize e = dc.GetTextExtent(p_xLabel);
         dc.DrawText(p_xLabel, p_plot.x + (p_plot.width - e.x) / 2,
-                    std::min(p_plot.GetBottom() + ch + 10 + vRow, size.y - e.y - 4));
+                    std::min(p_plot.GetBottom() + (haveV ? labelTop + 2 : ch + 10) + vRow, size.y - e.y - 4));
       }
       if (yTitle) drawVerticalText(dc, p_yLabel, 6, p_plot.y + p_plot.height / 2,
                                    p_plot.height);
@@ -578,10 +639,15 @@ class XYPlotCanvas : public wxPanel
   private:
 
     std::vector< std::pair<double, wxString> > p_vlines;
+    std::vector<wxString> p_vlinesShown;   // labels the last paint drew
+    static const int kMaxVRows = 6;
     bool p_zeroLine = false;
     bool p_shadeOn = false;
     double p_shadeLo = 0, p_shadeHi = 0;
     double p_yLimit = 0.0;
+    bool p_yFixed = false;
+    double p_yFixLo = 0.0, p_yFixHi = 0.0;
+    bool p_linesAsTicks = false;
     bool p_whole = false;
     XScale p_xScale = X_LINEAR;
     bool p_yLog = false;
@@ -806,6 +872,7 @@ class XYPlotCanvas : public wxPanel
         *ylo = y0 - 0.06 * (lim - y0);
       }
       if (x1 == x0) { *xlo = x0 - dx / 2; *xhi = x0 + dx / 2; }
+      if (p_yFixed && !p_yLog) { *ylo = ty(p_yFixLo); *yhi = ty(p_yFixHi); }
       return true;
     }
 
@@ -1008,6 +1075,7 @@ class XYPlotCanvas : public wxPanel
                                   cv.x[index], p_roXUnit));
       lines.push_back(readoutLine(p_roY.empty() ? wxString("y") : p_roY,
                                   cv.y[index], p_roYUnit));
+      if (curve == p_refCurve && index == p_refIndex) lines.push_back(p_refMeaning);
       return lines;
     }
 
@@ -1219,6 +1287,8 @@ class XYPlotCanvas : public wxPanel
     PlotPalette p_palette;
     std::vector<Curve> p_curves;
     wxString p_title, p_xLabel, p_yLabel;
+    XYPlotCanvas *p_leader = 0, *p_follower = 0;   // siblings of one panel
+    int p_bottom = 0;
     wxString p_roPoint, p_roX, p_roXUnit, p_roY, p_roYUnit;
     bool p_showKey, p_showXAxis;
     int p_keyMaxRows = 0, p_keyDrawn = 0;
@@ -1226,6 +1296,8 @@ class XYPlotCanvas : public wxPanel
     bool p_lockX = false;
     PointHandler p_handler;
     int p_selCurve, p_selIndex, p_hoverCurve, p_hoverIndex;
+    int p_refCurve = -1, p_refIndex = -1;
+    wxString p_refMeaning;
     wxPoint p_hoverAt;
 
     //  View: the full data range unless zoomed.  p_x0.. are what the last

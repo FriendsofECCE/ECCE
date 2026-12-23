@@ -1,7 +1,8 @@
 # third_party
 
-Copies of two projects that ECCE's GROMACS Prepare (MINFF source) runs. Update
-both before every release; the rule and the checks are in
+Files from other projects that ECCE ships or builds with. atomipy and min.ff,
+which the GROMACS Prepare (MINFF source) runs, are updated before every
+release; the rule and the checks are in
 `docs/claude/codereg/every-release-updates-bundled-atomipy-and-minff.md`.
 
 ## python/atomipy
@@ -40,3 +41,34 @@ Morse O-H of Pouvreau et al., J. Phys. Chem. C 2017, 121, 14757 (full citations
 and the unit conversions in `clayff.ff/forcefield.doc`). Only numbers from the
 papers are used. Installed to `data/clayff/clayff.ff`; selected with
 `minff_topology.py --forcefield clayff`; checked by `tests/clayff`.
+
+## libomp/LICENSE.TXT
+
+The licence of LLVM's OpenMP runtime 21.1.8 (Apache-2.0 with LLVM exception),
+which the macOS packages carry inside `ecce-qm`: `packaging/macos/build-deps.sh`
+builds it, nothing of it is copied here. Installed to
+`doc/licenses/libomp-LICENSE.TXT` of the macOS client.
+
+## pseudodojo
+
+29 pseudopotential files (28 elements for PBE, and Si for LDA) of the PseudoDojo
+0.4 table for ecce-pw (`src/pw`), CC BY 4.0, unchanged. Attribution, source and checksums:
+`pseudodojo/README.md`. Not installed yet: when ecce-pw is, the README and the
+licence text go into the package with the files.
+
+## basis-set-exchange/LICENSE
+
+The licence (BSD 3-Clause) of the Basis Set Exchange, the source of the density
+fitting sets `data/admin/basissets/def2-universal-jkfit.BAS` and
+`cc-pvtz-jkfit.BAS` (#1472): sets def2-universal-JKFIT and cc-pVTZ-JKFIT, version
+1 of each ("Data from Turbomole 7.3"), elements up to Kr, converted with
+`tools/basissets/bse2bas.py`, values unchanged. Installed to
+`doc/licenses/basis-set-exchange-LICENSE.TXT` of the client.
+
+## pocketfft
+
+PocketFFT for C++ (header only), the FFT of ecce-pw (`src/pw`): BSD 3-Clause,
+`pocketfft/LICENSE.md`. Unchanged `pocketfft_hdronly.h` and licence from
+<https://gitlab.mpcdf.mpg.de/mtr/pocketfft>, branch `cpp`, commit
+2b80f5e8f323e5c5f5aa8f4f579265d9c364728d. Not installed yet: when ecce-pw is, the
+licence goes into the package.

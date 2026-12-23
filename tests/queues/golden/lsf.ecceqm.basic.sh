@@ -77,6 +77,9 @@ if grep -q '^# ecce-run ' ecceqm.qmin || [ -e ecceqm.qmin.cp-all ]; then
   [ -e ecceqm.qmin.cp-all ] || cp ecceqm.qmin ecceqm.qmin.cp-all
   awk -v main=ecceqm.qmin -v ext=qmin 'BEGIN{o=main} /^# ecce-run /{o="ecce-cp-" $3 "." ext; next} {print > o}' ecceqm.qmin.cp-all
 fi
+if grep -q '^# ecce-point ' guess.qmorbin 2>/dev/null; then
+  awk '/^# ecce-point /{if (o) close(o); o=sprintf("guess-point-%06d.qmorbin", $3); next} {print > o}' guess.qmorbin
+fi
 "$ecceqm" --results results.h5 ecceqm.qmin > ecceqm.qmout 2>&1
 
 cpstatus=$?

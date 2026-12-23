@@ -20,6 +20,10 @@
 #include "inv/actions/SoGLRenderAction.H"
 #include "inv/actions/SoSearchAction.H"
 #include "inv/actions/SoCallbackAction.H"
+#include "inv/actions/SoGetMatrixAction.H"
+#include "inv/nodes/SoCoordinate3.H"
+#include "inv/nodes/SoIndexedFaceSet.H"
+#include "inv/SoPath.H"
 #include "inv/fields/SoMFNode.H"
 
 #include "util/ETimer.H"   
@@ -28,6 +32,7 @@
 #include "util/STLUtil.H"   
 #include "util/CompareOps.H"
 
+#include "tdat/BeadTypes.H"
 #include "tdat/SingleGrid.H"
 #include "tdat/PropGrids.H"
 #include "tdat/PropVecGrid.H"
@@ -52,6 +57,7 @@
 #include "viz/AtomMeasureTorsion.H"
 #include "viz/AtomMeasureDist.H"
 #include "viz/SGLattice.H"
+#include "viz/CoordPolyhedra.H"
 #include "viz/SGContainer.H"
 #include "viz/VRVector.H"
 #include "viz/PropSGFragment.H"   
@@ -127,6 +133,8 @@ void SGContainer::constructor()
    whichChild.setValue(SO_SWITCH_ALL);
 
    p_showRings = true;
+   p_bondLabels = false;
+   p_residueLabels = false;
 
    // Show one thing at a time
    p_mainSep = new SoSeparator;
@@ -206,7 +214,10 @@ void SGContainer::constructor()
    p_cellImages = new SoSeparator;
    p_cellImages->setName("cellimages");
    p_numCellImages = 0;
+   p_frameBox = 0;
    latticeswitch->addChild(p_cellImages);
+   p_polyhedra = new CoordPolyhedra;
+   latticeswitch->addChild(p_polyhedra->imagesRoot());
 
    // Plane switch - goes with lattice code
    SoSwitch *planeswitch = new SoSwitch;
@@ -295,6 +306,9 @@ void SGContainer::constructor()
 
    p_chemSysTop = new SoSeparator;
    p_csSwitch->addChild(p_chemSysTop);
+
+   // After the structure, so the opaque atoms are drawn before the faces.
+   p_mainSep->addChild(p_polyhedra->root());
 
    // Top for clip plane manips
    //SbBox3f bbox( -12, -12, -12, 12, 12, 12 ) ;
@@ -1353,6 +1367,8 @@ SGContainer::~SGContainer()
   // ChemDisplay and ChemDisplayParam) alive after the container (#1136).
   if (p_dynamicStyles) p_dynamicStyles->unref();
   if (p_display) p_display->unref();
+  delete p_polyhedra;
+  delete p_frameBox;
 }
 
 
@@ -1364,6 +1380,8 @@ ChemDisplayParam * SGContainer::createDisplayParam(const DisplayDescriptor& dd)
 
    // Have to do this for each new display
    displayParam->setShowRings(p_showRings);
+   displayParam->showBondLabels.setValue(p_bondLabels);
+   displayParam->showResidueLabels.setValue(p_residueLabels);
 
    applyGlobalStyles(displayParam);
 
@@ -1792,6 +1810,7 @@ void SGContainer::setAtomLabels(int on_off)
  */
 void SGContainer::setBondLabels(int on_off)
 {
+   p_bondLabels = on_off != 0;
    for (size_t idx=0; idx<p_displays.size(); idx++) {
       ChemDisplayParam *param = p_displayParams[idx];
       param->showBondLabels.setValue(on_off);
@@ -1805,6 +1824,7 @@ void SGContainer::setBondLabels(int on_off)
  */
 void SGContainer::setResidueLabels(int on_off)
 {
+   p_residueLabels = on_off != 0;
    for (size_t idx=0; idx<p_displays.size(); idx++) {
       ChemDisplayParam *param = p_displayParams[idx];
       param->showResidueLabels.setValue(on_off);
@@ -1974,8 +1994,75 @@ void SGContainer::updateColorNodes()
 }
 
 
+void SGContainer::updatePolyhedra()
+{
+   p_polyhedra->update(getFragment(), p_colors);
+}
+
+
+CoordPolyhedra::Drawn SGContainer::polyhedraDrawn()
+{
+   SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
+   return p_polyhedra->drawn(sw && sw->whichChild.getValue() != SO_SWITCH_NONE);
+}
+
+
+std::string SGContainer::polyhedraScene()
+{
+   // What a render traversal reaches: switches followed as drawn.
+   SoSearchAction sa;
+   sa.setType(SoIndexedFaceSet::getClassTypeId());
+   sa.setInterest(SoSearchAction::ALL);
+   sa.setSearchingAll(FALSE);
+   sa.apply(this);
+   SoPathList& paths = sa.getPaths();
+   int sets = 0, vertices = 0;
+   double centre[3] = {0, 0, 0}, mean = 0;
+   for (int p = 0; p < paths.getLength(); p++) {
+      SoPath *path = paths[p];
+      bool ours = false;
+      for (int k = 0; k < path->getLength(); k++) {
+         const SbName nm = path->getNode(k)->getName();
+         if (nm == "polyhedra" || nm == "polyhedraimages") ours = true;
+      }
+      if (!ours || path->getLength() < 2) continue;
+      SoGroup *shape = (SoGroup*)path->getNodeFromTail(1);
+      SoCoordinate3 *xyz = 0;
+      for (int c = 0; c < shape->getNumChildren() && !xyz; c++)
+         if (shape->getChild(c)->isOfType(SoCoordinate3::getClassTypeId()))
+            xyz = (SoCoordinate3*)shape->getChild(c);
+      if (!xyz) continue;
+      sets++;
+      vertices += xyz->point.getNum();
+      if (sets > 1) continue;
+      SoGetMatrixAction ma(SbViewportRegion(100, 100));
+      ma.apply(path);
+      const SbMatrix& m = ma.getMatrix();
+      SbVec3f o(0, 0, 0), w;
+      m.multVecMatrix(o, o);
+      for (int k = 0; k < 3; k++) centre[k] = o[k];
+      for (int v = 0; v < xyz->point.getNum(); v++) {
+         m.multVecMatrix(xyz->point[v], w);
+         mean += (w - o).length() / xyz->point.getNum();
+      }
+   }
+   char buf[200];
+   snprintf(buf, sizeof buf, "sets=%d vertices=%d centre=%.3f %.3f %.3f mean=%.3f",
+            sets, vertices, centre[0], centre[1], centre[2], mean);
+   return buf;
+}
+
+
+void SGContainer::setPolyhedraEnabled(bool on)
+{
+   p_polyhedra->setEnabled(on);
+   updatePolyhedra();
+}
+
+
 void SGContainer::updateCellImages()
 {
+   updatePolyhedra();
    p_cellImages->removeAllChildren();
    p_numCellImages = 0;
    SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
@@ -2017,7 +2104,7 @@ void SGContainer::updateCellImages()
    for (int i = 0; i < n; i++) {
       TAtm *atm = frag->atomRef(i);
       double radius = displayedSphereRadius(i);
-      if (radius <= 0.0 || atm->atomicNumber() <= 0) continue;
+      if (radius <= 0.0 || (atm->atomicNumber() <= 0 && !atm->isBead())) continue;
       const double *r = atm->coordinates();
       // On the lower face of an axis the image is one cell up, on the
       // upper face one cell down; atoms outside the cell get none.
@@ -2046,7 +2133,7 @@ void SGContainer::updateCellImages()
             if (!p_displayDescs[d].isSphereRQAutomatic())
                quality = p_displayDescs[d].getSphereRQ() / 100.0f;
          }
-      int z = atm->atomicNumber();
+      int z = frag->getAtomIndex(i);
       const ChemColor *src = p_colors;
       int ci = z;
       if (cc && cc->atomColor.getNum() > 0) {
@@ -2093,6 +2180,24 @@ void SGContainer::updateCellImages()
 }
 
 
+void SGContainer::setFrameBox(const LatticeDef *box)
+{
+   const bool had = p_frameBox != 0;
+   LatticeDef *next = box ? new LatticeDef(*box) : 0;
+   delete p_frameBox;
+   p_frameBox = next;
+   SGFragment *frag = getFragment();
+   SGLattice *sgl = (SGLattice*)findNode("lattice");
+   SoSwitch *sw = (SoSwitch*)findNode("latticeswitch");
+   // A structure with a lattice draws that one, by touchLattice().
+   if ((!had && !p_frameBox) || !sgl || !sw || (frag && frag->getLattice()))
+      return;
+   sgl->setLattice(p_frameBox);
+   // Only the first frame turns it on: Show Lattice off stays off.
+   if (had != (p_frameBox != 0))
+      sw->whichChild.setValue(p_frameBox ? SO_SWITCH_ALL : SO_SWITCH_NONE);
+}
+
 /**
  * recomputes the fragment center for use by the lattice and
  * sets the lattice to force a redraw.
@@ -2123,7 +2228,7 @@ void SGContainer::touchLattice()
          TAtm* atom;
          for (int i=0; i<natoms; i++) {
             atom = frag->atomRef(i);
-            if (atom->atomicNumber()>0) {
+            if (atom->atomicNumber()>0 || atom->isBead()) {
                mtot += weight; // all equal weight
                coords = atom->coordinates();
                cmx += weight*coords[0];
@@ -2138,8 +2243,14 @@ void SGContainer::touchLattice()
          }
          lattice->setFragCenter(cmx,cmy,cmz);
       }
+      delete p_frameBox;
+      p_frameBox = 0;
       // Could just do sgl->touch() if we overload to redo setLattice??
       sgl->setLattice(lattice);
+      updateCellImages();
+   } else {
+      if (p_frameBox && sgl) sgl->setLattice(p_frameBox);
+      // The cell was deleted: its images and periodic polyhedra go too.
       updateCellImages();
    }
 }
@@ -2173,7 +2284,7 @@ double SGContainer::displayedSphereRadius(int idx)
          if (s == DisplayStyle::STICK)
             return p_displayParams[k]->bondCylinderRadius.getValue();
          ChemRadii *radii = (s == DisplayStyle::CPK) ? p_CPK_radii : p_radii;
-         int z = atm->atomicNumber();
+         int z = frag->getAtomIndex(idx);
          if (z < 0 || z >= radii->atomRadii.getNum()) return 0.0;
          return radii->atomRadii[z] * p_displayParams[k]->atomRadiiScaleFactor.getValue();
       }
@@ -2286,6 +2397,30 @@ void  SGContainer::touchChemDisplay()
 }
 
 
+void SGContainer::loadBeadRows()
+{
+   // A panel that colours atom by atom has the colour table to itself.
+   const bool byAtom =
+      p_colors->atomColorBinding.getValue() == ChemColor::ATOM_PER_ATOM;
+   for (int type = 1; type <= BeadTypes::count(); type++) {
+      const float radius = (float)BeadTypes::get(type).radius;
+      for (int c = 0; c < SGFragment::BEAD_COLOURS; c++) {
+         const int row = SGFragment::beadRow(type, c);
+         if (row >= p_radii->atomRadii.getNum() || p_radii->atomRadii[row] != radius)
+            p_radii->atomRadii.set1Value(row, radius);
+         if (row >= p_CPK_radii->atomRadii.getNum() ||
+             p_CPK_radii->atomRadii[row] != radius)
+            p_CPK_radii->atomRadii.set1Value(row, radius);
+         if (byAtom) continue;
+         const Color rgb(string(SGFragment::beadColour(type, c)));
+         const SbColor want(rgb.red(), rgb.green(), rgb.blue());
+         if (row >= p_colors->atomColor.getNum() || p_colors->atomColor[row] != want)
+            p_colors->atomColor.set1Value(row, want);
+      }
+   }
+}
+
+
 /**
  * Update mapping of atoms to ChemDisplay nodes.
  * Each atom and bond has a DisplayStyle with a name that should match 
@@ -2293,6 +2428,8 @@ void  SGContainer::touchChemDisplay()
  */
 void  SGContainer::touchChemDisplay(SGFragment* frag)
 {
+   frag->updateBeadColours();
+   if (frag->numBeads() > 0) loadBeadRows();
    updateNMVecStarts();
 #ifdef timertests
   ETimer t,T;

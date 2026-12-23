@@ -211,7 +211,7 @@ void FragUtil::changeGeometry(TAtm *orig_atom,
   nonMetalBonds(orig_atom,nmlist);
   MPoint oldXYZ, newXYZ;
   double len =0 ,minLen= 999;
-  int theAngle;
+  int theAngle = 0;
   if (nmlist.size() > 1) {
 
     //newNub2 = frag->atomRef(nidx+2); // must be valid
@@ -1063,8 +1063,8 @@ void FragUtil::doBond( vector<TAtm*>& atoms,
       }
    }
 
-   TResItem::Classification ftype;
-   TResItem::Classification ptype;
+   TResItem::Classification ftype = TResItem::Other;
+   TResItem::Classification ptype = TResItem::Other;
    TResTab restab;
    if (frag->numResidues() > 0) {
       ptype = restab.verify(baseparent->getResidue()->name().c_str());

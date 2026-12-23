@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
 #include <cmath>
 #include <memory>
 #include <numeric>
@@ -48,11 +49,15 @@
 #include "dsm/ICalculation.H"
 #include "dsm/DeckWriter.H"
 #include "tdat/Counterpoise.H"
+#include "dsm/TaskJob.H"
+#include "util/SFile.H"
+#include "util/TempStorage.H"
 #include "util/JMSPublisher.H"
 #include "util/JMSMessage.H"
 
 #include "PlaybackExtras.H"
 #include "wxgui/ewxConfig.H"
+#include "wxgui/OptionsFold.H"
 #include "PlaybackLoop.H"
 #include "PointNote.H"
 #include "ScanPanel.H"
@@ -142,56 +147,72 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   }
   SetSizer(new wxBoxSizer(wxVERTICAL));
 
+  //  In view: Show, New calculation and the plot; the rest is folded (#1232).
   wxWrapSizer *bar = new wxWrapSizer(wxHORIZONTAL);   // wraps in a narrow dock
-  bar->Add(new wxStaticText(this, wxID_ANY, "Energy unit:"), 0,
-           wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
-  p_unit = new wxChoice(this, ID_UNIT);
-  p_unit->Append("kJ/mol");
-  p_unit->Append("kcal/mol");
-  p_unit->SetSelection(0);
-  bar->Add(p_unit, 0, wxRIGHT, 12);
   wxString views[] = {"Graph", "Table"};
   p_view = new wxRadioBox(this, ID_VIEW, "Show", wxDefaultPosition,
                           wxDefaultSize, 2, views, 1, wxRA_SPECIFY_ROWS);
   bar->Add(p_view, 0, wxRIGHT, 12);
   bar->Add(new wxButton(this, ID_NEWCALC, "New calculation from this point"), 0,
-           wxRIGHT, 6);
-  bar->Add(new wxButton(this, ID_CP, "Counterpoise single points"), 0, wxRIGHT, 6);
-  bar->Add(new wxButton(this, ID_EXPORT, "Export..."), 0, wxRIGHT, 12);
-  bar->Add(new wxButton(this, ID_COMPARE, "Compare..."), 0, wxRIGHT, 12);
-  bar->Add(new wxButton(this, ID_CLEAR, "Clear comparisons"), 0, wxRIGHT, 6);
-  bar->Add(new wxStaticText(this, wxID_ANY, "Zero:"), 0, wxALIGN_CENTER_VERTICAL);
-  p_zero = new wxChoice(this, ID_ZERO);
+           wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+  p_options = new OptionsFold(this, "/ScanPanel/OptionsOpen",
+      "Energy unit, zero, Morse fit, comparisons, counterpoise and export");
+  bar->Add(p_options->button(), 0, wxALIGN_CENTER_VERTICAL);
+  GetSizer()->Add(bar, 0, wxEXPAND | wxALL, 4);
+
+  const int ROW = wxALIGN_CENTER_VERTICAL | wxRIGHT;
+  wxWrapSizer *more = new wxWrapSizer(wxHORIZONTAL);
+  //  A label stays on the line of its control.
+  auto pair = [&](const char *label, wxWindow *control) {
+    wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
+    wxStaticText *text = new wxStaticText(p_options, wxID_ANY, label);
+    text->MoveBeforeInTabOrder(control);
+    row->Add(text, 0, ROW, 4);
+    row->Add(control, 0, wxALIGN_CENTER_VERTICAL);
+    more->Add(row, 0, ROW | wxBOTTOM, 6);
+    return row;
+  };
+  p_unit = new wxChoice(p_options, ID_UNIT);
+  p_unit->Append("kJ/mol");
+  p_unit->Append("kcal/mol");
+  p_unit->SetSelection(0);
+  pair("Energy unit:", p_unit);
+  p_zero = new wxChoice(p_options, ID_ZERO);
   p_zero->Append("Lowest point");
   p_zero->Append("Largest coordinate");
   p_zero->Append("First point");
   p_zero->SetSelection(0);
-  bar->Add(p_zero, 0, wxRIGHT, 6);
-  p_join = new wxCheckBox(this, ID_JOIN, "Join");
+  pair("Zero:", p_zero);
+  p_join = new wxCheckBox(p_options, ID_JOIN, "Join");
   p_join->SetToolTip("Merge scans with matching first structures and energies, sorted by coordinate");
-  bar->Add(p_join, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
-  p_small = new wxCheckBox(this, ID_SMALL, "Small multiples");
-  bar->Add(p_small, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
-  p_morse = new wxCheckBox(this, ID_MORSE, "Fit Morse");
+  more->Add(p_join, 0, ROW | wxBOTTOM, 6);
+  p_small = new wxCheckBox(p_options, ID_SMALL, "Small multiples");
+  more->Add(p_small, 0, ROW | wxBOTTOM, 6);
+  p_morse = new wxCheckBox(p_options, ID_MORSE, "Fit Morse");
   p_morse->SetToolTip(wxString::FromUTF8(
       "Fit V(r) = De(1 - exp(-a(r - re)))\u00b2 to the points of a bond scan "
       "within the window above the lowest point"));
-  bar->Add(p_morse, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
-  bar->Add(new wxStaticText(this, wxID_ANY, "Window:"), 0,
-           wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
-  p_window = new wxTextCtrl(this, ID_WINDOW, "", wxDefaultPosition,
+  more->Add(p_morse, 0, ROW | wxBOTTOM, 6);
+  p_window = new wxTextCtrl(p_options, ID_WINDOW, "", wxDefaultPosition,
                             wxSize(ewxBitmap::scaled(70), -1), wxTE_PROCESS_ENTER);
   p_window->SetHint("all bound");
   p_window->SetToolTip("Energy above the lowest point; empty: every point "
                        "below the energy at the longest distance");
-  bar->Add(p_window, 0, wxRIGHT, 4);
-  p_windowUnit = new wxStaticText(this, wxID_ANY, "kJ/mol");
-  bar->Add(p_windowUnit, 0, wxALIGN_CENTER_VERTICAL);
-  GetSizer()->Add(bar, 0, wxEXPAND | wxALL, 4);
+  wxBoxSizer *window = pair("Window:", p_window);
+  p_windowUnit = new wxStaticText(p_options, wxID_ANY, "kJ/mol");
+  window->Add(p_windowUnit, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 4);
+  more->Add(new wxButton(p_options, ID_COMPARE, "Compare..."), 0, ROW | wxBOTTOM, 6);
+  more->Add(new wxButton(p_options, ID_CLEAR, "Clear comparisons"), 0, ROW | wxBOTTOM, 6);
+  more->Add(new wxButton(p_options, ID_CP, "Counterpoise single points"), 0,
+            ROW | wxBOTTOM, 6);
+  more->Add(new wxButton(p_options, ID_EXPORT, "Export..."), 0, ROW | wxBOTTOM, 6);
+  p_options->SetSizer(more);
+  GetSizer()->Add(p_options, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
 
   auto *area = new wxScrolledWindow(this);
   area->SetScrollRate(0, 10);
   p_plotArea = area;
+  area->SetMinSize(wxSize(-1, 120));   // what an open Options leaves the plot
   p_plotArea->SetSizer(new wxBoxSizer(wxVERTICAL));
   p_plot = new XYPlotCanvas(p_plotArea);
   p_plots.push_back(p_plot);
@@ -216,6 +237,15 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   p_extras = new PlaybackExtras(this, GetSizer(), &p_delay, p_playback,
                                 playbackloop::BACK_AND_FORTH);
   GetSizer()->Add(p_status, 0, wxEXPAND | wxALL, 4);
+  p_cpNoteText = new wxStaticText(this, wxID_ANY, "");
+  p_cpNoteText->SetForegroundColour(wxColour(170, 0, 0));
+  p_cpNoteText->Hide();
+  GetSizer()->Add(p_cpNoteText, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
+  Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+    event.Skip();
+    if (!p_cpNote.empty() && GetClientSize().x != p_cpNoteWidth)
+      CallAfter([this]() { setCounterpoiseNote(p_cpNote); });
+  });
   p_morseText = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
                                wxSize(300, ewxBitmap::scaled(130)),
                                wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
@@ -264,6 +294,7 @@ bool ScanPanel::Create(IPropCalculation *calculation,
   showView(table);
 
   fill();
+  p_options->start(p_plotArea);
   auto *resource = dynamic_cast<Resource*>(calculation);
   if (p_cp.empty() && resource && !resource->getProp("ecce:scanCounterpoise").empty())
     p_cpTimer.Start(3000);
@@ -298,10 +329,10 @@ void ScanPanel::fill()
 
   const bool bond = p_coordUnit != "degree";
   p_morse->Show(bond);
-  p_window->Show(bond);
+  p_window->GetContainingSizer()->ShowItems(bond);   // label and unit with it
   p_windowUnit->SetLabel(unit);
-  p_windowUnit->Show(bond);
   if (!bond) p_morse->SetValue(false);
+  p_options->refit();
 
   readCounterpoise();
   rebuildCurves();
@@ -310,8 +341,13 @@ void ScanPanel::fill()
       ? (p_curves.empty() ? lo : referenceEnergy(p_curves[0]))
       : referenceEnergy(readScan(getCalculation()));
 
+  // An emptied grid that gets rows again selects row 0 and sends the event of
+  // a click there, which would move the selected point to the first one.
+  const bool syncing = p_syncing;
+  p_syncing = true;
   if (p_grid->GetNumberRows()) p_grid->DeleteRows(0, p_grid->GetNumberRows());
   p_grid->AppendRows((int)n);
+  p_syncing = syncing;
   const int columns = p_cp.empty() ? 3 : 5;
   if (p_grid->GetNumberCols() < columns) p_grid->AppendCols(columns - p_grid->GetNumberCols());
   if (p_grid->GetNumberCols() > columns) p_grid->DeleteCols(columns, p_grid->GetNumberCols() - columns);
@@ -329,6 +365,10 @@ void ScanPanel::fill()
     if (!p_cp.empty()) {
       p_grid->SetCellValue(i, 3, wxString::Format("%.3f", p_cpRaw[i] * factor(kcal)));
       p_grid->SetCellValue(i, 4, wxString::Format("%.3f", p_cp[i] * factor(kcal)));
+      if (std::find(p_cpOff.begin(), p_cpOff.end(), (int)i) != p_cpOff.end()) {
+        p_grid->SetRowLabelValue((int)i, wxString::Format("%d !", (int)i + 1));
+        for (int col : { 3, 4 }) p_grid->SetCellTextColour((int)i, col, wxColour(170, 0, 0));
+      }
     }
   }
   p_grid->AutoSizeColumns();
@@ -341,11 +381,13 @@ void ScanPanel::refresh()
 {
   if (p_morse && p_morse->GetValue()) runFit();
   fill();
+  updatePointNotes(getCalculation(), getOwner());
   if (p_selected >= (int)p_coord.size()) p_selected = -1;
   if (p_selected < 0) return;
   p_syncing = true;
   markPoint(p_selected);
   p_grid->SelectRow(p_selected);
+  p_grid->GoToCell(p_selected, 0);
   p_syncing = false;
   if (p_playback) p_playback->SetCurrentStep((long)p_selected);
   if (hasFocus()) showPoint(p_selected);
@@ -409,7 +451,7 @@ int ScanPanel::showPoint(int index)
   // that showed them all.
   if (wholeInView && getFW().atomsOutsideView()) getFW().center();
   ecce::EventDispatcher::getDispatcher().publish(ecce::Event("StepChange"));
-  selectOrbitalPoint(calc, p_frame[index], index, getOwner());
+  selectPathPoint(calc, p_frame[index], index, getOwner());
   return p_frame[index];
 }
 
@@ -500,6 +542,11 @@ void ScanPanel::selectRow(int index)
   if (index >= 0 && index < points()) p_grid->GoToCell(index, 0);
 }
 
+int ScanPanel::propertiesMark() const
+{
+  return p_plot->referenceIndex();
+}
+
 int ScanPanel::markerPoint() const
 {
   return p_plot->selectedIndex();
@@ -523,6 +570,18 @@ void ScanPanel::setStatus(const wxString& text)
 
 // The box shows the selected scan point; unticked, the calculation's own
 // last structure comes back.
+bool ScanPanel::isPlaying() const
+{
+  return p_playback && p_playback->IsPlaying();
+}
+
+
+void ScanPanel::pressPlay(bool on)
+{
+  if (p_playback) p_playback->PressPlay(on);
+}
+
+
 void ScanPanel::receiveFocus()
 {
   if (p_selected >= 0) showPoint(p_selected);
@@ -987,6 +1046,12 @@ void ScanPanel::drawCurves()
     const int fit = p_plot->addCurve(p_fitR, y, "Morse fit", 0, XYPlotCanvas::LINE);
     p_plot->setCurveStyle(fit, true, 2);
   }
+  if (!p_curves.empty()) {
+    const auto& own = p_curves[0].ownPoint;
+    const auto at = std::find(own.begin(), own.end(), propertiesPoint(getCalculation()));
+    if (at != own.end())
+      p_plot->setReferencePoint(0, (int)(at - own.begin()), POINT_MARK_TEXT);
+  }
   p_plotArea->Layout();
   p_plotArea->FitInside();
   Layout();
@@ -1076,10 +1141,20 @@ std::string ScanPanel::counterpoiseSinglePoints(bool launch, std::string& why)
       value->setValue(item.second); gui->set(item.first, value);
     }
     ok = copy->runtype(TRunType("Energy", false)) && copy->guiparams(gui.get());
-    if (ok) {
+    TaskJob *job = dynamic_cast<TaskJob*>(copy);
+    if (ok && job) job->clearOrbitalGuess();    // one the scan itself started from
+    auto writeDeck = [&]() {
       const auto result = DeckWriter::generate(copy);
-      ok = result.ok;
-      if (!ok) why = result.message;
+      if (!result.ok) why = result.message;
+      return result.ok;
+    };
+    if (ok) ok = writeDeck();
+    if (ok && job && source->application()->getCodeName() == "ECCE-QM" && writePointOrbitals(job, *frag)) {
+      auto *value = new GUIValue;
+      value->m_key = "ES.Runtype.CPScanOrbitals"; value->m_type = "text_input";
+      value->m_sensitive = value->m_write = true;
+      value->setValue("1"); gui->set(value->m_key, value);
+      ok = copy->guiparams(gui.get()) && writeDeck();
     }
     if (ok) ok = copy->setState(ResourceDescriptor::STATE_READY) &&
         copy->addProp("ecce:scanSource", source->getURL().toString()) &&
@@ -1104,9 +1179,120 @@ std::string ScanPanel::counterpoiseSinglePoints(bool launch, std::string& why)
   return target.toString();
 }
 
+// A complex single point may differ by this much from the scan at the same
+// geometry: 0.1 kJ/mol.
+static const double CP_SAME = 0.1 / 2625.4996;
+
+// "3, 5-8" from 0-based indices.
+static std::string pointList(const std::vector<int>& points)
+{
+  std::string out;
+  for (size_t i = 0; i < points.size(); ) {
+    size_t j = i;
+    while (j + 1 < points.size() && points[j + 1] == points[j] + 1) ++j;
+    out += (out.empty() ? "" : ", ") + std::to_string(points[i] + 1);
+    if (j > i) out += (j == i + 1 ? ", " : "-") + std::to_string(points[j] + 1);
+    i = j + 1;
+  }
+  return out;
+}
+
+void ScanPanel::setCounterpoiseNote(const std::string& text)
+{
+  p_cpNote = text;
+  p_cpNoteWidth = GetClientSize().x;
+  const bool shown = p_cpNoteText->IsShown();
+  const int height = p_cpNoteText->GetBestSize().y;
+  p_cpNoteText->SetLabel(wxString::FromUTF8(text.c_str()));
+  if (p_cpNoteWidth > 60) p_cpNoteText->Wrap(p_cpNoteWidth - 10);
+  p_cpNoteText->InvalidateBestSize();
+  p_cpNoteText->Show(!text.empty());
+  if (shown == text.empty() || p_cpNoteText->GetBestSize().y != height) Layout();
+}
+
+// The orbitals of every scan point as the starting orbitals of its complex:
+// at a stretched geometry a fresh guess can end in another SCF state, or not
+// converge at all (#1109).  One file, split by the job script; the format is
+// the engine's own (write_orbitals in src/qm/output.cpp).
+bool ScanPanel::writePointOrbitals(TaskJob *copy, const Fragment& frag)
+{
+  auto table = [this](const char *key) {
+    return dynamic_cast<PropTSVecTable*>(ResultsFromCalc::property(getCalculation(), key));
+  };
+  auto usable = [this](const PropTSVecTable *orb, const PropTSVecTable *mo) {
+    if (!orb || !mo || orb->tables() != (int)p_coord.size() || mo->tables() != orb->tables() ||
+        orb->columns() != 2 || mo->rows() != orb->rows() || mo->columns() != mo->rows()) return false;
+    const size_t n = mo->rows();
+    for (int p = 0; p < mo->tables(); ++p)
+      if (orb->values(p).size() != 2*n || mo->values(p).size() != n*n) return false;
+    return n > 0;
+  };
+  const PropTSVecTable *orb[2] = { table("PTORB"), table("PTORBBETA") };
+  const PropTSVecTable *mo[2] = { table("PTMO"), table("PTMOBETA") };
+  const bool open = mo[1] != nullptr;
+  if (!usable(orb[0], mo[0]) || (open && !usable(orb[1], mo[1]))) return false;
+
+  //  The engine takes the orbitals only for the basis name of its own input.
+  std::string basis;
+  std::unique_ptr<istream> deck(copy->getDataFile(JCode::PRIMARY_INPUT));
+  for (std::string line; deck && basis.empty() && std::getline(*deck, line); )
+    if (line.compare(0, 6, "basis ") == 0) basis = line.substr(6);
+  while (!basis.empty() && isspace((unsigned char)basis.back())) basis.pop_back();
+  if (basis.empty() || basis.find_first_of(" \t") != std::string::npos) return false;
+
+  std::unique_ptr<SFile> temp(TempStorage::getTempFile());
+  std::ofstream out(temp->path().c_str());
+  out.imbue(std::locale::classic());
+  out.precision(11);
+  const int n = mo[0]->rows();
+  for (int p = 0; out && p < mo[0]->tables(); ++p) {
+    out << "# ecce-point " << p + 1 << "\necce-qm-orbitals 1\nbasis " << basis << "\natoms ";
+    std::string z;
+    int atoms = 0;
+    for (size_t i = 0; i < frag.numAtoms(); ++i)
+      if (frag.atomRef(i)->atomicNumber() > 0) {
+        z += " " + std::to_string(frag.atomRef(i)->atomicNumber());
+        ++atoms;
+      }
+    //  Occupied orbitals first, the doubly occupied ones ahead.
+    std::vector<int> order[2];
+    int electrons[2] = { 0, 0 };
+    for (int s = 0; s < (open ? 2 : 1); ++s) {
+      const std::vector<double>& occ = orb[s]->values(p);
+      order[s].resize(n);
+      std::iota(order[s].begin(), order[s].end(), 0);
+      std::stable_sort(order[s].begin(), order[s].end(),
+                       [&](int a, int b) { return occ[2*a + 1] > occ[2*b + 1] + 0.5; });
+      for (int i = 0; i < n; ++i) {
+        if (occ[2*i + 1] > 0.5) ++electrons[s];
+        if (!open && occ[2*i + 1] > 1.5) ++electrons[1];
+      }
+    }
+    out << atoms << z << "\nnbf " << n << "\nelectrons " << electrons[0] << ' ' << electrons[1]
+        << "\nrestricted " << (open ? 0 : 1) << '\n';
+    for (int s = 0; s < (open ? 2 : 1); ++s) {
+      const std::vector<double>& c = mo[s]->values(p);
+      for (int k = 0; k < n; ++k)
+        for (int i = 0; i < n; ++i)
+          out << c[(size_t)order[s][i]*n + k] << (i + 1 < n ? ' ' : '\n');
+    }
+  }
+  out.close();
+  bool ok = !out.fail();
+  if (ok) {
+    std::ifstream in(temp->path().c_str(), std::ios::binary);
+    ok = copy->putInputFile("guess.qmorbin", &in);
+  }
+  temp->remove();
+  return ok;
+}
+
 void ScanPanel::readCounterpoise()
 {
-  p_cp.clear(); p_cpRaw.clear();
+  p_cp.clear(); p_cpRaw.clear(); p_cpOff.clear();
+  std::string note;
+  struct Note { ScanPanel *panel; std::string& text; ~Note() { panel->setCounterpoiseNote(text); } }
+      showNote = { this, note };
   auto *source = dynamic_cast<ICalculation*>(getCalculation());
   if (!source) return;
   const std::string url = source->getProp("ecce:scanCounterpoise");
@@ -1114,6 +1300,12 @@ void ScanPanel::readCounterpoise()
   auto *copy = dynamic_cast<ICalculation*>(EDSIFactory::getResource(EcceURL(url)));
   if (!copy) return;
   EDSIFactory::changePoolResource(copy->getURL());
+  if (copy->getState() > ResourceDescriptor::STATE_LOADED) {
+    p_cpTimer.Stop();
+    note = "The counterpoise calculation did not finish normally, so its energies are not shown. "
+           "See the calculation " + copy->getURL().getFilePathTail();
+    return;
+  }
   if (copy->getState() != ResourceDescriptor::STATE_COMPLETED) return;
   p_cpTimer.Stop();
   std::unique_ptr<GUIValues> gui(copy->guiparams());
@@ -1125,6 +1317,24 @@ void ScanPanel::readCounterpoise()
   for (double v : cp->values()) if (!std::isfinite(v)) return;
   for (double v : raw->values()) if (!std::isfinite(v)) return;
   p_cp = cp->values(); p_cpRaw = raw->values();
+  auto *total = dynamic_cast<PropVector*>(copy->getProperty("SCANCPTOTAL"));
+  if (total && total->values().size() == p_hartree.size()) {
+    double worst = 0;
+    for (size_t i = 0; i < p_hartree.size(); ++i) {
+      const double d = total->values()[i] - p_hartree[i];
+      if (std::fabs(d) <= CP_SAME) continue;
+      p_cpOff.push_back((int)i);
+      if (std::fabs(d) > std::fabs(worst)) worst = d;
+    }
+    if (!p_cpOff.empty()) {
+      char off[32];
+      snprintf(off, sizeof off, "%.1f", std::fabs(worst) * 2625.4996);
+      note = std::string("Warning: at ") + (p_cpOff.size() == 1 ? "point " : "points ") + pointList(p_cpOff) +
+          " the energy of the complex is not the scan's own at the same geometry (up to " + off +
+          " kJ/mol " + (worst > 0 ? "higher" : "lower") + "). These single points ended in another "
+          "electronic state; do not use their \xCE\x94" "E (raw) and \xCE\x94" "E (CP).";
+    }
+  }
   p_cpTimer.Stop();
 }
 
@@ -1140,5 +1350,6 @@ std::string ScanPanel::counterpoiseColumn()
     else out << p_cpRaw[i] << ' ' << p_cp[i];
     out << '\n';
   }
+  if (!p_cpNote.empty()) out << "note " << p_cpNote << '\n';
   return out.str();
 }

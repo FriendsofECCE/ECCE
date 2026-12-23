@@ -1,6 +1,9 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <sstream>
 
 #include "util/MdTrajectory.H"
 
@@ -14,6 +17,15 @@ bool readInt(FILE *f, int32_t& v)
   v = (int32_t)(((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) |
                 ((uint32_t)b[2] << 8) | (uint32_t)b[3]);
   return true;
+}
+
+bool readLine(FILE *f, std::string& line)
+{
+  line.clear();
+  int c;
+  while ((c = getc(f)) != EOF && c != '\n') line += (char)c;
+  if (!line.empty() && line.back() == '\r') line.pop_back();
+  return c != EOF || !line.empty();
 }
 
 bool readReal(FILE *f, bool dbl, double& v)
@@ -249,15 +261,18 @@ bool decompress(const std::vector<unsigned char>& data, int natoms,
 
 }  // namespace
 
-MdTrajectoryReader::MdTrajectoryReader() : p_file(0), p_xtc(false) {}
+MdTrajectoryReader::MdTrajectoryReader() : p_file(0), p_xtc(false), p_gro(false), p_dump(false), p_frames(0)
+{}
 
 MdTrajectoryReader::~MdTrajectoryReader()
 {
   if (p_file) fclose(p_file);
 }
 
-bool MdTrajectoryReader::open(const std::string& path, std::string& error)
+bool MdTrajectoryReader::open(const MdSource& source, std::string& error)
 {
+  p_source = source;
+  const std::string& path = p_source.path;
   if (p_file) fclose(p_file);
   p_file = fopen(path.c_str(), "rb");
   if (!p_file) {
@@ -265,9 +280,30 @@ bool MdTrajectoryReader::open(const std::string& path, std::string& error)
     return false;
   }
   int32_t magic = 0;
+  p_frames = 0;
+  p_gro = p_dump = false;
   if (!readInt(p_file, magic) ||
       (magic != kMagicTrr && magic != kMagicXtc)) {
-    error = path + " is neither a .trr nor an .xtc file";
+    //  .gro: a title and then a line with only the number of atoms.
+    std::string line;
+    int n = 0;
+    char more = 0;
+    rewind(p_file);
+    if (!readLine(p_file, line)) line.clear();
+    if (line.compare(0, 6, "ITEM: ") == 0) {
+      p_xtc = false;
+      p_dump = true;
+      rewind(p_file);
+      return true;
+    }
+    if (readLine(p_file, line) &&
+        sscanf(line.c_str(), "%d %c", &n, &more) == 1 && n > 0) {
+      p_xtc = false;
+      p_gro = true;
+      rewind(p_file);
+      return true;
+    }
+    error = path + " is neither a .trr, an .xtc, a .gro file nor a LAMMPS dump";
     fclose(p_file);
     p_file = 0;
     return false;
@@ -279,9 +315,245 @@ bool MdTrajectoryReader::open(const std::string& path, std::string& error)
 
 bool MdTrajectoryReader::next(MdFrame& frame, std::string& error)
 {
+  while (nextAny(frame, error))
+    if (p_source.since <= 0 || frame.time > p_source.since - 1e-5) return true;
+  return false;
+}
+
+bool MdTrajectoryReader::nextAny(MdFrame& frame, std::string& error)
+{
   error.clear();
   if (!p_file) return false;
+  if (p_dump) return nextDump(frame, error);
+  if (p_gro) return nextGro(frame, error);
   return p_xtc ? nextXtc(frame, error) : nextTrr(frame, error);
+}
+
+namespace {
+
+//  The columns of the coordinates by the best name the dump has for them:
+//  unwrapped ones first, as they need no guess about how far an atom went.
+struct DumpColumns
+{
+  int id = -1, x[3] = {-1, -1, -1}, v[3] = {-1, -1, -1}, image[3] = {-1, -1, -1};
+  size_t count = 0;
+  bool scaled = false, unwrapped = false, velocities = false;
+
+  bool find(const std::string& header)
+  {
+    std::istringstream in(header.substr(11));
+    std::vector<std::string> names;
+    std::string w;
+    while (in >> w) names.push_back(w);
+    count = names.size();
+    auto at = [&](const std::string& n) {
+      const auto i = std::find(names.begin(), names.end(), n);
+      return i == names.end() ? -1 : (int)(i - names.begin());
+    };
+    id = at("id");
+    for (const char *kind : {"u", "su", "", "s"}) {
+      for (int k = 0; k < 3; k++) x[k] = at(std::string(1, (char)('x' + k)) + kind);
+      if (x[0] < 0 || x[1] < 0 || x[2] < 0) continue;
+      scaled = kind[0] == 's';
+      unwrapped = kind[0] == 'u' || (kind[0] == 's' && kind[1] == 'u');
+      break;
+    }
+    for (int k = 0; k < 3; k++) {
+      v[k] = at(std::string("v") + (char)('x' + k));
+      image[k] = unwrapped ? -1 : at(std::string("i") + (char)('x' + k));
+    }
+    velocities = v[0] >= 0 && v[1] >= 0 && v[2] >= 0;
+    if (image[0] < 0 || image[1] < 0 || image[2] < 0) image[0] = -1;
+    else unwrapped = true;
+    return id >= 0 && x[0] >= 0 && x[1] >= 0 && x[2] >= 0;
+  }
+};
+
+}  // namespace
+
+bool MdTrajectoryReader::nextDump(MdFrame& fr, std::string& error)
+{
+  std::string line;
+  long n = -1;
+  bool boxed = false, timed = false;
+  double lo[3] = {0, 0, 0}, h[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+  bool periodic[3] = {true, true, true};
+  while (readLine(p_file, line)) {
+    if (line.compare(0, 14, "ITEM: TIMESTEP") == 0) {
+      if (!readLine(p_file, line)) return false;
+      fr.step = atol(line.c_str());
+      if (!timed) fr.time = fr.step * p_source.step;
+    } else if (line == "ITEM: TIME") {
+      if (!readLine(p_file, line)) return false;
+      fr.time = atof(line.c_str()) * p_source.time;
+      timed = true;
+    } else if (line == "ITEM: UNITS") {
+      if (!readLine(p_file, line)) return false;
+    } else if (line.compare(0, 21, "ITEM: NUMBER OF ATOMS") == 0) {
+      if (!readLine(p_file, line)) return false;
+      n = atol(line.c_str());
+    } else if (line.compare(0, 16, "ITEM: BOX BOUNDS") == 0) {
+      if (line.find("abc") != std::string::npos) {
+        error = p_source.path + ": general triclinic boxes are not read (dump_modify triclinic/general no)";
+        return false;
+      }
+      const bool tilted = line.find("xy xz yz") != std::string::npos;
+      std::istringstream words(line.substr(16));
+      std::vector<std::string> flags;
+      std::string w;
+      while (words >> w) flags.push_back(w);
+      double hi[3], tilt[3] = {0, 0, 0};
+      for (int k = 0; k < 3; k++) {
+        if (!readLine(p_file, line)) return false;
+        if (sscanf(line.c_str(), "%lf %lf %lf", lo + k, hi + k, tilt + k) < (tilted ? 3 : 2)) {
+          if (!feof(p_file)) error = "damaged box in " + p_source.path;
+          return false;
+        }
+        if (flags.size() >= 3) periodic[k] = flags[flags.size() - 3 + k] == "pp";
+      }
+      const double xy = tilted ? tilt[0] : 0, xz = tilted ? tilt[1] : 0, yz = tilted ? tilt[2] : 0;
+      //  The bounds of a tilted box are those of the box around it.
+      lo[0] -= std::min({0.0, xy, xz, xy + xz});
+      hi[0] -= std::max({0.0, xy, xz, xy + xz});
+      lo[1] -= std::min(0.0, yz);
+      hi[1] -= std::max(0.0, yz);
+      const double b[3][3] = {{hi[0] - lo[0], 0, 0}, {xy, hi[1] - lo[1], 0}, {xz, yz, hi[2] - lo[2]}};
+      memcpy(h, b, sizeof h);
+      boxed = true;
+    } else if (line.compare(0, 11, "ITEM: ATOMS") == 0) {
+      break;
+    } else if (line.compare(0, 6, "ITEM: ") != 0 && !line.empty()) {
+      error = "damaged frame header in " + p_source.path;
+      return false;
+    }
+  }
+  if (feof(p_file)) return false;
+  DumpColumns c;
+  if (n < 1 || !boxed || !c.find(line)) {
+    error = p_source.path + " lacks atoms, a box, or the columns id and x y z (or xu, xs, xsu ...)";
+    return false;
+  }
+  std::vector<long> id(n);
+  std::vector<double> x(3 * (size_t)n), v(c.velocities ? 3 * (size_t)n : 0);
+  std::vector<double> f(c.count);
+  for (long i = 0; i < n; i++) {
+    if (!readLine(p_file, line)) return false;
+    const char *s = line.c_str();
+    size_t got = 0;
+    for (; got < c.count; got++) {
+      while (*s == ' ' || *s == '\t') s++;
+      if (!*s) break;
+      char *end = 0;
+      f[got] = strtod(s, &end);
+      while (*end && *end != ' ' && *end != '\t') end++;  // a name, such as an element
+      s = end;
+    }
+    //  A stopped run can end inside a row, whose last number is then cut.
+    if (feof(p_file)) return false;
+    if (got < c.count) {
+      if (getc(p_file) != EOF) error = "damaged atom row in " + p_source.path;
+      return false;
+    }
+    id[i] = (long)f[c.id];
+    double r[3];
+    for (int k = 0; k < 3; k++) r[k] = f[c.x[k]];
+    if (c.scaled) {
+      const double q[3] = {r[0], r[1], r[2]};
+      for (int k = 0; k < 3; k++) r[k] = lo[k] + q[0] * h[0][k] + q[1] * h[1][k] + q[2] * h[2][k];
+    }
+    if (c.image[0] >= 0)
+      for (int m = 0; m < 3; m++)
+        for (int k = 0; k < 3; k++) r[k] += f[c.image[m]] * h[m][k];
+    for (int k = 0; k < 3; k++) {
+      x[3 * i + k] = r[k] * p_source.length;
+      if (c.velocities) v[3 * i + k] = f[c.v[k]] * p_source.velocity;
+    }
+  }
+  std::vector<int> place(n);
+  for (long i = 0; i < n; i++) place[i] = (int)i;
+  std::sort(place.begin(), place.end(), [&](int a, int b) { return id[a] < id[b]; });
+  if (!p_source.order.empty()) {
+    if (p_source.order.size() != (size_t)n) {
+      error = "the description has a different number of atoms than " + p_source.path;
+      return false;
+    }
+    std::vector<int> by(n);
+    for (long i = 0; i < n; i++) by[i] = place[p_source.order[i]];
+    place.swap(by);
+  }
+  fr.natoms = (int)n;
+  fr.unwrapped = c.unwrapped;
+  fr.x.resize(x.size());
+  fr.v.resize(v.size());
+  for (long i = 0; i < n; i++)
+    for (int k = 0; k < 3; k++) {
+      fr.x[3 * i + k] = (float)x[3 * place[i] + k];
+      if (c.velocities) fr.v[3 * i + k] = (float)v[3 * place[i] + k];
+    }
+  //  No edge along an open direction: nothing repeats there.
+  for (int m = 0; m < 3; m++) {
+    fr.origin[m] = lo[m] * p_source.length;
+    for (int k = 0; k < 3; k++) fr.box[m][k] = periodic[m] ? (float)(h[m][k] * p_source.length) : 0.f;
+  }
+  p_frames++;
+  return true;
+}
+
+//  A run that was stopped can end inside a frame: that is the end of the file.
+bool MdTrajectoryReader::nextGro(MdFrame& fr, std::string& error)
+{
+  std::string line;
+  if (!readLine(p_file, line)) return false;
+  const size_t t = line.rfind("t=");
+  fr.time = t == std::string::npos ? (double)p_frames : atof(line.c_str() + t + 2);
+  if (!readLine(p_file, line)) return false;
+  const int n = atoi(line.c_str());
+  if (n < 1) {
+    if (!feof(p_file)) error = "damaged .gro frame header";
+    return false;
+  }
+  fr.natoms = n;
+  fr.step = p_frames;
+  fr.x.assign(3 * (size_t)n, 0.f);
+  fr.v.assign(3 * (size_t)n, 0.f);
+  fr.image.assign(3 * (size_t)n, 0);
+  bool velocities = true, images = true;
+  for (int i = 0; i < n; i++) {
+    if (!readLine(p_file, line)) return false;
+    //  The columns are as wide as the number of decimals makes them.
+    const size_t dot = line.find('.', 20);
+    const size_t dot2 = dot == std::string::npos ? dot : line.find('.', dot + 1);
+    if (dot2 == std::string::npos || line.size() < 20 + 3 * (dot2 - dot)) {
+      if (!feof(p_file)) error = "damaged .gro frame";
+      return false;
+    }
+    const size_t w = dot2 - dot;
+    velocities = velocities && line.size() >= 20 + 6 * w;
+    for (int k = 0; k < (velocities ? 6 : 3); k++)
+      (k < 3 ? fr.x[3 * i + k] : fr.v[3 * i + k - 3]) =
+          (float)atof(line.substr(20 + k * w, w).c_str());
+    //  ecce-md adds the box lengths each atom has crossed after the velocities.
+    int *m = &fr.image[3 * i];
+    images = images && velocities && line.size() > 20 + 6 * w &&
+             sscanf(line.c_str() + 20 + 6 * w, "%d %d %d", m, m + 1, m + 2) == 3;
+  }
+  if (!velocities) fr.v.clear();
+  if (!images) fr.image.clear();
+  double b[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+  if (!readLine(p_file, line)) return false;
+  if (feof(p_file)) return false;  // no line end: the box may be cut
+  if (sscanf(line.c_str(), "%lf %lf %lf %lf %lf %lf %lf %lf %lf", b, b + 1, b + 2, b + 3,
+             b + 4, b + 5, b + 6, b + 7, b + 8) < 3) {
+    error = "damaged .gro box";
+    return false;
+  }
+  //  v1x v2y v3z v1y v1z v2x v2z v3x v3y
+  const float box[3][3] = {{(float)b[0], (float)b[3], (float)b[4]},
+                           {(float)b[5], (float)b[1], (float)b[6]},
+                           {(float)b[7], (float)b[8], (float)b[2]}};
+  memcpy(fr.box, box, sizeof box);
+  p_frames++;
+  return true;
 }
 
 bool MdTrajectoryReader::nextTrr(MdFrame& fr, std::string& error)

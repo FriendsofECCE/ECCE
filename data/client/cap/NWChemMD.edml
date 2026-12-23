@@ -5,6 +5,7 @@
 -->
 
 <appdescriptor codeName="NWChem">
+<ConstraintKinds>none</ConstraintKinds>
 <SupportsDummyAtoms>false</SupportsDummyAtoms>
 
 <!-- Raw File Naming Conventions
@@ -50,5 +51,10 @@
   <ParseSpecification>nwchemmd.desc </ParseSpecification>
   <LaunchPreprocessor>nwchem.launchpp </LaunchPreprocessor>
 </IntegrationFiles>
+
+<!-- What Register Machines searches for and shows (CodePrograms.C). -->
+<ProgramNames>nwchem</ProgramNames>
+<ProgramSignature>NWChem</ProgramSignature>
+<ProgramExample>/usr/bin/nwchem</ProgramExample>
 
 </appdescriptor>

@@ -882,7 +882,7 @@ add(int v)
 int
 link(int face)
 {
-	int	rval;
+	int	rval = 0;
 
 	switch( face ) {
 		case 0:
@@ -1142,7 +1142,7 @@ addEdge(float t, float v0, float v1, int i0, int j0, int k0,
     }
 
     if (gColorValues) {
-        float xx;
+        float xx = 0.0f;
 
         /* read lookup data */
         interpColorData( p, xx );
@@ -1271,7 +1271,7 @@ void
 gradient(int x, int y, int z, float g[3])
 {
     int index[3];
-    float   v0,v1;
+    float   v0 = 0.0f, v1 = 0.0f;
     float   len;
     SbVec3f p0, p1;
 

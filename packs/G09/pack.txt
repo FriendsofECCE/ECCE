@@ -1,0 +1,17 @@
+# Gaussian 09 as a code pack (#475). One source for three readers: CMake
+# (which files a flag-ON install leaves out, the zip it builds),
+# tools/packs/build_pack.py and tests/packs/make_fixture.py.
+# "<part> <glob> ..." name files of the built-in tree, part as in the manifest
+# format (docs/claude/codereg/code-pack-manifest-format-475.md).
+pack G09
+version 1.0.0
+min_ecce 9.7.0
+# Not for new calculations: stored ones, outputs and imports only.
+retired yes
+codes Gaussian-09
+fragment Gaussian-09
+cap Gaussian-09.edml
+codereg ged09*.py
+parsers Gaussian-09.expt ai.gauss09 g09.tpl gaussian-09.* gaussian_09_trace.py std2Gaussian-09 wrGaussian09GBS.py
+pixmaps calcgaussian09.xpm
+verify Gaussian-09.words

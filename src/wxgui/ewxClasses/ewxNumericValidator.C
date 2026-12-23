@@ -641,9 +641,9 @@ void ewxNumericValidator::parseRange(string range, bool isHard)
       throw InvalidException("empty range", __FILE__, __LINE__);
     }
 
-    double min, max;
+    double min = 0.0, max = 0.0;
     int ival, size;
-    bool isInt, minOpen, maxOpen, useMin, useMax;
+    bool isInt = false, minOpen, maxOpen, useMin, useMax;
     string sval;
     string msg = "bad range string";
 

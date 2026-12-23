@@ -13,6 +13,20 @@
 
 namespace CodePrograms
 {
+    /// What a code says of its program in its .edml: <ProgramNames>,
+    /// <ProgramSignature> (text in the program file), <ProgramExample>
+    /// (paths, best first) and <ProgramCommand> (shown, never run).  For the
+    /// hints in Register Machines: <ProgramEnvironmentExample> and
+    /// <ProgramCommandExample>; <ProgramRows> are the ids of the rows on the
+    /// Codes page that only some codes have (pseudodir, gpuprog, gpumodules).
+    struct Description {
+        std::vector<std::string> names, examples, rows;
+        std::string signature, command, environmentExample, commandExample;
+    };
+    /// False for a code without <ProgramNames>.  Names go into a shell
+    /// script, so one with other characters than letters, digits and ._+- is
+    /// left out.
+    bool described(const std::string& code, Description& d);
     /// Names to look for, best first; the code's lower-case name if unknown.
     std::vector<std::string> names(const std::string& code);
     /// A file that must be next to the executable (ORCA: orca_2mkl), or "".

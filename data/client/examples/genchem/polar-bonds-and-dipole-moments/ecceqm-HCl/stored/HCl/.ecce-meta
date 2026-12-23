@@ -5,9 +5,9 @@
 .	http://www.emsl.pnl.gov/ecce:completiondate		Wed, 18 Nov 2026 21:17:10 GMT
 .	http://www.emsl.pnl.gov/ecce:configurationCollection		Parameters
 .	http://www.emsl.pnl.gov/ecce:contenttype		ecceCalculation
-.	http://www.emsl.pnl.gov/ecce:createdWith		9.5.3-dev
-.	http://www.emsl.pnl.gov/ecce:creationdate		Wed, 18 Nov 2026 22:01:19 GMT
-.	http://www.emsl.pnl.gov/ecce:currentVersion		9.5.3-dev
+.	http://www.emsl.pnl.gov/ecce:createdWith		9.7.0
+.	http://www.emsl.pnl.gov/ecce:creationdate		Tue, 22 Dec 2026 08:10:36 GMT
+.	http://www.emsl.pnl.gov/ecce:currentVersion		9.7.0
 .	http://www.emsl.pnl.gov/ecce:espConstraintsDocument		espConstraints.ecst
 .	http://www.emsl.pnl.gov/ecce:geometryConstraintsDocument		GeomConstraintModel.gcst
 .	http://www.emsl.pnl.gov/ecce:hasProperties		<rdf:Bag xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xlink="http://www.w3.org/1999/xlink" > <rdf:li><rdf:href xlink:href="Props" xlink:type="simple"></rdf:href></rdf:li></rdf:Bag>
@@ -19,6 +19,8 @@
 .	http://www.emsl.pnl.gov/ecce:killreason		
 .	http://www.emsl.pnl.gov/ecce:killrequested		
 .	http://www.emsl.pnl.gov/ecce:launch_account		
+.	http://www.emsl.pnl.gov/ecce:launch_gpus		0
+.	http://www.emsl.pnl.gov/ecce:launch_gputype		
 .	http://www.emsl.pnl.gov/ecce:launch_machine		nerdegg
 .	http://www.emsl.pnl.gov/ecce:launch_maxmemory		0
 .	http://www.emsl.pnl.gov/ecce:launch_maxwall		
@@ -37,8 +39,8 @@
 .	http://www.emsl.pnl.gov/ecce:moleculeDocument		chemsys.mvm
 .	http://www.emsl.pnl.gov/ecce:originalMoleculeDocument		chemsys_orig.pdb
 .	http://www.emsl.pnl.gov/ecce:outputCollection		Outputs
-.	http://www.emsl.pnl.gov/ecce:owner		andy
-.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1795039280.759 idle=0 at=1795039280\nscf cycle=7 energy=-460.7587866006 dE=1.71e-13/1e-10 grad=8.75e-09/1e-07 converged=yes\nscf~ dE=-6.69e-07,-4.19e-08,-3.39e-08,-3.57e-10,-2.89e-11,1.71e-13\nopt step=3 energy=-460.7587866006 maxgrad=2.04e-05/3e-04 rmsgrad=1.18e-05/1e-04 maxstep=3.20e-05/4e-03 rmsstep=1.85e-05/2e-03 dE=-2.86e-06/5e-06 converged=yes\nopt~ maxgrad=3.37e-03,1.35e-03,2.04e-05\nopt~ rmsgrad=1.94e-03,7.80e-04,1.18e-05\n
+.	http://www.emsl.pnl.gov/ecce:owner		ecce
+.	http://www.emsl.pnl.gov/ecce:progress		# seq=2 sent=1797927038.691 idle=0 at=1797927038\nscf cycle=7 energy=-460.7587866006 dE=1.71e-13/1e-10 grad=8.75e-09/1e-07 converged=yes\nscf~ dE=-6.69e-07,-4.19e-08,-3.39e-08,-3.57e-10,-2.89e-11,1.71e-13\nopt step=3 energy=-460.7587866006 maxgrad=2.04e-05/3e-04 rmsgrad=1.18e-05/1e-04 maxstep=3.20e-05/4e-03 rmsstep=1.85e-05/2e-03 dE=-2.86e-06/5e-06 converged=yes\nopt~ maxgrad=3.37e-03,1.35e-03,2.04e-05\nopt~ rmsgrad=1.94e-03,7.80e-04,1.18e-05\n
 .	http://www.emsl.pnl.gov/ecce:propertyCollection		Props
 .	http://www.emsl.pnl.gov/ecce:qmmmTermsDocument		QMMMModel.qmmm
 .	http://www.emsl.pnl.gov/ecce:rerun		false
@@ -52,5 +54,5 @@
 .	http://www.emsl.pnl.gov/ecce:spinmultiplicity		Singlet
 .	http://www.emsl.pnl.gov/ecce:startdate		Wed, 18 Nov 2026 21:17:07 GMT
 .	http://www.emsl.pnl.gov/ecce:state		Loaded
-.	http://www.emsl.pnl.gov/ecce:submitdate		1795039279
+.	http://www.emsl.pnl.gov/ecce:submitdate		1797927037
 .	http://www.emsl.pnl.gov/ecce:theory		DFT/DFT

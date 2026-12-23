@@ -10,11 +10,22 @@
 
 #include "tdat/DensityPlane.H"
 
+/** Where things were drawn, for a headless check (#1433). */
+struct DensityMapLayout
+{
+  bool turned = false;              // u runs up the panel, not across
+  wxRect frame;
+  std::vector<wxRect> uTicks, vTicks;   // tick labels below / left of the frame
+  std::vector<wxRect> legend;       // the legend's texts
+  std::vector<wxRect> labels;       // atom labels drawn, named in `labelled`
+  std::vector<std::string> labelled;
+};
+
 /** Paints `map` (or `message` when there is no map) into dc.  `fill`
  *  colours the plane between the contour lines (#1077). */
 void paintDensityMap(wxDC& dc, const wxSize& size, bool have,
                      const DensityPlane::Map& map, const wxString& message,
-                     bool fill = false);
+                     bool fill = false, DensityMapLayout *layout = nullptr);
 
 /** The fill colour at value z for contour levels lv (ascending, lv[0]
  *  outermost): signed maps two-sign blue/orange, others viridis; white

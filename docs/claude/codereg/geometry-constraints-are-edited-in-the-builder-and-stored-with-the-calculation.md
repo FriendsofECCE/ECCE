@@ -3,8 +3,8 @@ type: pitfall
 title: "Geometry constraints are edited in the Builder and stored with the calculation; the input uses them only for Geometry/GeoVib"
 area: codereg
 section: "Input writers"
-paths: ["src/apps/builder/GeomConstraintsDialog.C", "src/apps/builder/Builder.C", "src/apps/calced/CalcEd.C", "src/apps/calced/ESInputController.C", "src/tdat/chemistry/GeomConstraintModel.C", "src/tdat/chemistry/GeomConstraintPick.C", "tests/apps/builder_constraints_test.py", "tests/apps/calced_constraints_line_test.py", "scripts/parsers/ai.ecceqm"]
-issues: [306, 456, 461]
+paths: ["include/tdat/GeomConstraintUse.H", "src/apps/builder/GeomConstraintsDialog.C", "src/apps/builder/Builder.C", "src/apps/calced/CalcEd.C", "src/apps/calced/ESInputController.C", "src/tdat/chemistry/GeomConstraintModel.C", "src/tdat/chemistry/GeomConstraintPick.C", "tests/apps/builder_constraints_test.py", "tests/apps/calced_constraints_line_test.py", "scripts/parsers/ai.ecceqm"]
+issues: [306, 456, 461, 1483]
 ---
 The constraint model (`GeomConstraintModel`) holds `TAtm*`, so it follows the atoms
 of one fragment and must be rebuilt when that fragment object is replaced. The Builder
@@ -21,15 +21,17 @@ Two traps found on the way:
   are "duplicates". The order is kept as picked; `orderConstraintAtoms` puts an angle's
   bonded centre in the middle before the constraint is made.
 
-Which run types use the constraints is `GeomConstraintModel::usedByRunType` (Geometry,
-GeoVib); `write_constraints` leaves the file out for any other, so the writers never
-see them. The editor's note and Verify (`constraints` finding) say so.
+**Which run types and kinds** is the code's `.edml`, read by `JCode::constraintUse()` into
+`GeomConstraintUse` (`include/tdat/GeomConstraintUse.H`); no code name in C++ (#1483):
+- `ConstraintKinds`: `fixed, bond, angle, torsion`, or `none` (with `SupportsConstraints` false);
+- `ConstraintRuntypes`: the run types whose input takes them. For any other `DeckWriter` writes
+  no `.con` file, so the writer never sees them, and the editor's note and Verify (finding
+  `constraints`) say so. ECCE-QM leaves GeoVib out: its frequencies would be at a constrained geometry;
+- `ConstraintsNotUsed`: `run type: text; run type*: text`, the code's own reason.
 
-The Settings line in the editor and the note in the Builder dialog both come
-from `GeomConstraintModel::useBy(code, runtype)` and `notUsedText`: USED
-(Geometry, GeoVib) or IGNORED (every other run type: no file is written).
-ECCE-QM also ignores them for GeoVib, whose frequencies would be at a
-constrained geometry. Nothing refuses: a warning never blocks.
+Missing keys (an older pack) mean all kinds in Geometry and GeoVib. The file holds every kind:
+one that the code does not take is named in the note, and its `ai.` script must skip it.
+Nothing refuses: a warning never blocks. Table test: `tests/geomconstraint/constraint_use_test.py`.
 
 The dummy atom X is shaped "Lone" in the Build panel, and `FragUtil::addToNub` returns
 without doing anything for a Lone shape, so X could not be put on an open site;

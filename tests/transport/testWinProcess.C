@@ -237,6 +237,32 @@ int main(int argc, char** argv)
       check("stream closes with status 0", st == 0, std::to_string(st));
     }
   }
+#ifdef _WIN32
+  {
+    // What the ssh.exe stream runs on: no shell of ours, stderr dropped.
+    std::vector<std::string> a;
+    a.push_back("sh");
+    a.push_back("-c");
+    a.push_back("echo noise >&2; while read l; do echo got:$l; done; echo eof");
+    DirectTransport::Stream s;
+    std::string err;
+    bool ok = DirectTransport::openProcessStream(a, s, err);
+    check("process stream opens", ok, err);
+    if (ok) {
+      t.writeStream(s, "one\n");
+      char buf[64];
+      int n = _read(s.rfd, buf, sizeof buf);
+      std::string got(buf, n > 0 ? n : 0);
+      check("process stream round trip, no stderr", got.find("got:one") == 0, got);
+      int st = t.closeStream(s, 5000);
+      check("process stream closes on EOF", s.rfd < 0 && s.wfd < 0 && st >= 0,
+            std::to_string(st));
+    }
+    a[0] = "no-such-program";
+    check("process stream: missing program is an error",
+          !DirectTransport::openProcessStream(a, s, err) && !err.empty());
+  }
+#endif
 
   std::cout << (failures ? "FAILED" : "all passed") << std::endl;
   return failures ? 1 : 0;

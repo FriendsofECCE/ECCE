@@ -15,7 +15,7 @@
 # set in data/client/cap/ORCA.edml -- RHF/UHF/RDFT/UDFT crossed with
 # Energy/Gradient/Geometry/Vibration/GeoVib. No MP2/CC/CI, no basis-set
 # route-card shortcut (always writes the explicit %basis block from
-# wrORCAGBS.pm), geometry constraints (frozen, bond, angle, torsion), no symmetry handling.
+# wrORCAGBS.py), geometry constraints (frozen, bond, angle, torsion), no symmetry handling.
 #
 # The "! <keywords>" line and %basis block below have been verified against
 # a real ORCA 6.1.1 install (RHF/UHF/RKS/UKS + EnGrad/Opt/Freq keywords, and
@@ -461,7 +461,7 @@ class Orca(Generator):
         self.line = result
         return result
 
-    # Inline the already-translated %basis block written by wrORCAGBS.pm
+    # Inline the already-translated %basis block written by wrORCAGBS.py
     # (via std2ORCA) into the basis file -- unless it was a named-library
     # shortcut ("useRouteCard <name>"), in which case the name already went
     # onto the "!" line in ORCARoute and nothing needs to be inlined here.

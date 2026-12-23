@@ -10,8 +10,8 @@
 #include "wx/wx.h"
 #endif
 #include "wx/dirdlg.h"
+#include "wx/dataview.h"
 #include "wx/filedlg.h"
-#include "wx/listctrl.h"
 #include "wx/file.h"
 #include "wx/scrolwin.h"
 
@@ -29,6 +29,7 @@
 #include "util/Preferences.H"
 #include "dsm/CodeChoice.H"
 #include "dsm/CodeFactory.H"
+#include "dsm/EDSIServerCentral.H"
 #include "dsm/MachinePreferences.H"
 #include "tdat/RefMachine.H"
 #include "util/PreferenceLabels.H"
@@ -40,6 +41,7 @@
 #include "util/RemoteServerDir.H"
 #include "util/LocalData.H"
 #include "util/ServerList.H"
+#include "util/Bookmark.H"
 #include "util/ProcessMachine.H"
 #include "tdat/ConfigFile.H"
 #include "tdat/Queue.H"
@@ -851,18 +853,19 @@ void GlobalPrefs::createCodesPage(wxWindow* page)
       wxDefaultPosition, wxSize(-1, 300), wxVSCROLL);
   scroll->SetScrollRate(0, 10);
   p_codesList = new wxBoxSizer(wxVERTICAL);
-  for (const CodeChoice::Info& info : CodeChoice::known()) {
+  for (const CodeEntry& info : CodeChoice::known()) {
     CodeRow r;
-    r.name = info.name;
+    r.name = info.code;
     wxBoxSizer* row = new wxBoxSizer(wxVERTICAL);
-    wxString label = wxString::FromUTF8(info.display.c_str());
-    if (!info.core) label += _(" (experimental)");
+    wxString label = wxString::FromUTF8(info.label.c_str());
+    if (info.experimental) label += _(" (experimental)");
     r.box = new ewxCheckBox(scroll, wxID_ANY, label, wxDefaultPosition,
                             wxDefaultSize, wxCHK_2STATE);
     r.box->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { saveCodes(); });
     row->Add(r.box, 0, wxTOP, PAD);
-    row->Add(new ewxStaticText(scroll, wxID_ANY,
-        wxString::FromUTF8(info.text.c_str())), 0, wxLEFT, PAD*3);
+    if (!info.text.empty())
+      row->Add(new ewxStaticText(scroll, wxID_ANY,
+          wxString::FromUTF8(info.text.c_str())), 0, wxLEFT, PAD*3);
     r.row = row;
     p_codesList->Add(row, 0, wxGROW|wxLEFT|wxRIGHT, PAD);
     p_codeRows.push_back(r);
@@ -920,14 +923,13 @@ void GlobalPrefs::saveCodes()
 void GlobalPrefs::showCodesPage(bool hiddenFirst)
 {
   updateCodesPage();
-  // Hidden codes first when asked, then the core codes in their fixed
-  // order, then the experimental ones (the order of CodeChoice::known()).
+  // Hidden codes first when asked, then the order of CodeChoice::known().
   vector<CodeRow> order;
   if (hiddenFirst)
     for (CodeRow& r : p_codeRows) if (!r.box->GetValue()) order.push_back(r);
-  for (const CodeChoice::Info& info : CodeChoice::known())
+  for (const CodeEntry& info : CodeChoice::known())
     for (CodeRow& r : p_codeRows)
-      if (r.name == info.name &&
+      if (r.name == info.code &&
           !(hiddenFirst && !r.box->GetValue())) order.push_back(r);
   for (CodeRow& r : p_codeRows) p_codesList->Detach(r.row);
   for (CodeRow& r : order)
@@ -972,9 +974,9 @@ string GlobalPrefs::codesTest(const string& line)
   if (op == "list") {
     string out = "hidden=" + std::to_string(CodeChoice::hiddenCount());
     vector<string> shown = CodeChoice::shownCodes();
-    for (const CodeChoice::Info& i : CodeChoice::known())
-      out += " " + i.name + "=" +
-             (std::find(shown.begin(), shown.end(), i.name) != shown.end()
+    for (const CodeEntry& i : CodeChoice::known())
+      out += " " + i.code + "=" +
+             (std::find(shown.begin(), shown.end(), i.code) != shown.end()
               ? "on" : "off");
     return out;
   }
@@ -1127,11 +1129,18 @@ void GlobalPrefs::createDataPage(wxWindow* page)
 
   wxStaticBoxSizer* sbox = new wxStaticBoxSizer(wxVERTICAL, page, _("Servers"));
   wxWindow* ss = sbox->GetStaticBox();
-  p_serverList = new wxListCtrl(ss, wxID_ANY, wxDefaultPosition,
-                                wxSize(600, 140), wxLC_REPORT|wxLC_SINGLE_SEL);
-  p_serverList->InsertColumn(0, _("Name"), wxLIST_FORMAT_LEFT, 130);
-  p_serverList->InsertColumn(1, _("Type"), wxLIST_FORMAT_LEFT, 100);
-  p_serverList->InsertColumn(2, _("Address"), wxLIST_FORMAT_LEFT, 340);
+  p_serverList = new wxDataViewListCtrl(ss, wxID_ANY, wxDefaultPosition,
+      wxSize(760, 140), wxDV_ROW_LINES|wxDV_VERT_RULES);
+  p_serverList->AppendTextColumn(_("Name"), wxDATAVIEW_CELL_INERT, 130,
+                                 wxALIGN_LEFT);
+  p_serverList->AppendTextColumn(_("Type"), wxDATAVIEW_CELL_INERT, 100,
+                                 wxALIGN_LEFT);
+  p_serverList->AppendTextColumn(_("Address"), wxDATAVIEW_CELL_INERT, 360,
+                                 wxALIGN_LEFT);
+  p_serverList->AppendToggleColumn(_("Remote submission"),
+      wxDATAVIEW_CELL_ACTIVATABLE, 160, wxALIGN_CENTER);
+  p_serverList->SetToolTip(_("Remote submission applies to ECCE data servers. "
+      "The data server must also be configured to allow it."));
   sbox->Add(p_serverList, 1, wxGROW|wxALL, PAD);
   wxBoxSizer* srow = new wxBoxSizer(wxHORIZONTAL);
   p_addServer = new ewxButton(ss, wxID_ANY, _("Add Server..."));
@@ -1172,8 +1181,10 @@ void GlobalPrefs::createDataPage(wxWindow* page)
   p_editServer->Bind(wxEVT_BUTTON, &GlobalPrefs::OnEditServer, this);
   p_removeServer->Bind(wxEVT_BUTTON, &GlobalPrefs::OnRemoveServer, this);
   p_changeServerPassword->Bind(wxEVT_BUTTON, &GlobalPrefs::OnChangeServerPassword, this);
-  p_serverList->Bind(wxEVT_LIST_ITEM_SELECTED, &GlobalPrefs::OnServerSelect, this);
-  p_serverList->Bind(wxEVT_LIST_ITEM_DESELECTED, &GlobalPrefs::OnServerSelect, this);
+  p_serverList->Bind(wxEVT_DATAVIEW_SELECTION_CHANGED,
+                     &GlobalPrefs::OnServerSelect, this);
+  p_serverList->Bind(wxEVT_DATAVIEW_ITEM_VALUE_CHANGED,
+                     &GlobalPrefs::OnRemoteSubmitToggle, this);
   updateDataPage();
 }
 
@@ -1218,8 +1229,8 @@ static bool chosenEarlier(string& host)
     int a = text.Find("<Url>"), b = text.Find("</Url>");
     if (a != wxNOT_FOUND && b > a) {
       host = text.Mid(a + 5, b - a - 5).ToStdString();
-      size_t sl = host.find("://");
-      if (sl != string::npos) host = host.substr(0, host.find('/', sl + 3));
+      while (host.size() > 1 && host[host.size() - 1] == '/')
+        host.erase(host.size() - 1);
     }
   }
   return true;
@@ -1243,18 +1254,36 @@ void GlobalPrefs::updateDataPage()
   string addr;
   ServerRow r;
   if (installationServer(addr)) {
-    r.kind = ServerRow::ADMIN;
-    r.name = _("This installation").ToStdString();
-    r.type = "ecce";
-    r.address = addr;
-    r.username.clear();
-    p_serverRows.push_back(r);
+    EDSIServerCentral servers;
+    vector<Bookmark>* providers = servers.getEDSIProviders();
+    for (size_t i = 0; providers != NULL && i < providers->size(); ++i) {
+      // Local data is a folder, not a server: it has no remote submission.
+      if ((*providers)[i].getUrl().compare(0, 7, "file://") == 0) continue;
+      r.kind = ServerRow::ADMIN;
+      r.name = (*providers)[i].getName();
+      r.type = "ecce";
+      r.address = (*providers)[i].getUrl();
+      r.username.clear();
+      r.remoteSubmit = ServerList::remoteSubmitSelected(r.address);
+      p_serverRows.push_back(r);
+    }
+    delete providers;
+    if (p_serverRows.empty()) {
+      r.kind = ServerRow::ADMIN;
+      r.name = _("This installation").ToStdString();
+      r.type = "ecce";
+      r.address = addr;
+      r.username.clear();
+      r.remoteSubmit = false;
+      p_serverRows.push_back(r);
+    }
   } else if (chosenEarlier(addr)) {
     r.kind = ServerRow::EARLIER;
     r.name = _("Chosen at an earlier start").ToStdString();
     r.type = "ecce";
     r.address = addr;
     r.username.clear();
+    r.remoteSubmit = ServerList::remoteSubmitSelected(r.address);
     p_serverRows.push_back(r);
   }
   vector<ServerEntry> mine = ServerList::load();
@@ -1264,13 +1293,18 @@ void GlobalPrefs::updateDataPage()
     r.type = mine[i].type;
     r.address = mine[i].address;
     r.username = mine[i].username;
+    r.remoteSubmit = r.type == "ecce" &&
+                     ServerList::remoteSubmitSelected(r.address);
     p_serverRows.push_back(r);
   }
   for (size_t i = 0; i < p_serverRows.size(); i++) {
-    long at = p_serverList->InsertItem(i, wxString::FromUTF8(p_serverRows[i].name.c_str()));
-    p_serverList->SetItem(at, 1,
-        wxString::FromUTF8(ServerList::typeLabel(p_serverRows[i].type).c_str()));
-    p_serverList->SetItem(at, 2, wxString::FromUTF8(p_serverRows[i].address.c_str()));
+    wxVector<wxVariant> values;
+    values.push_back(wxString::FromUTF8(p_serverRows[i].name.c_str()));
+    values.push_back(wxString::FromUTF8(
+        ServerList::typeLabel(p_serverRows[i].type).c_str()));
+    values.push_back(wxString::FromUTF8(p_serverRows[i].address.c_str()));
+    values.push_back(wxVariant(p_serverRows[i].remoteSubmit));
+    p_serverList->AppendItem(values);
   }
   updateServerButtons();
 
@@ -1283,6 +1317,8 @@ void GlobalPrefs::updateDataPage()
   string now = LocalData::dir();
   note += "\n\nThis session keeps its calculations " +
           (now.empty() ? string("on a data server.") : "in " + now + ".");
+  note += "\n\nRemote submission is Off for new servers. The data server must "
+          "also be configured to allow it.";
   const char* env = getenv("ECCE_LOCAL_DATA");
   if (env && *env && !getenv("ECCE_LOCAL_DATA_FROM_PREF"))
     note += "\n" + envOverrideNote("ECCE_LOCAL_DATA", "the data folder");
@@ -1293,7 +1329,7 @@ void GlobalPrefs::updateDataPage()
 
 long GlobalPrefs::selectedServer() const
 {
-  return p_serverList->GetNextItem(-1, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED);
+  return p_serverList->GetSelectedRow();
 }
 
 
@@ -1319,9 +1355,41 @@ void GlobalPrefs::updateServerButtons()
 }
 
 
-void GlobalPrefs::OnServerSelect(wxListEvent& event)
+void GlobalPrefs::OnServerSelect(wxDataViewEvent& event)
 {
   updateServerButtons();
+}
+
+
+void GlobalPrefs::OnRemoteSubmitToggle(wxDataViewEvent& event)
+{
+  if (event.GetColumn() != 3) return;
+  const int row = p_serverList->ItemToRow(event.GetItem());
+  if (row < 0 || row >= (int)p_serverRows.size()) return;
+
+  ServerRow& server = p_serverRows[row];
+  // ITEM_VALUE_CHANGED does not reliably carry the new toggle value on all
+  // wxDataView backends. Read the updated value from the list model instead.
+  wxVariant value;
+  p_serverList->GetValue(value, row, 3);
+  const bool selected = value.GetBool();
+  if (server.type != "ecce" ||
+      (server.address.compare(0, 7, "http://") != 0 &&
+       server.address.compare(0, 8, "https://") != 0)) {
+    p_serverList->SetValue(wxVariant(false), row, 3);
+    server.remoteSubmit = false;
+    return;
+  }
+
+  if (!ServerList::setRemoteSubmitSelected(server.address, selected)) {
+    p_serverList->SetValue(wxVariant(server.remoteSubmit), row, 3);
+    ewxMessageDialog error(this,
+        _("The remote-submission preference could not be saved."),
+        _("Data Server"), wxOK|wxICON_ERROR);
+    error.ShowModal();
+    return;
+  }
+  server.remoteSubmit = selected;
 }
 
 
@@ -1539,7 +1607,7 @@ void GlobalPrefs::OnSaveConfiguration(wxCommandEvent& event)
     map<string,string> config = RefMachine::config(machine->refname());
     const char* profileSettings[] = {
       "shell", "sourceFile", "allocationCommand", "frontendMachine",
-      "frontendBypass", "perlPath", "qmgrPath", "libPath", "xappsPath",
+      "frontendBypass", "perlPath", "pythonPath", "qmgrPath", "libPath", "xappsPath",
       "noRemoteAccess", "userSubmit", "singleConnect", "checkScratch",
       "isSameDomain"
     };
@@ -1872,7 +1940,7 @@ void GlobalPrefs::OnLoadConfiguration(wxCommandEvent& event)
     if (replace && profile.version >= 2) {
       const char* replaceable[] = {
         "shell", "sourceFile", "allocationCommand", "frontendMachine",
-        "frontendBypass", "perlPath", "qmgrPath", "libPath", "xappsPath",
+        "frontendBypass", "perlPath", "pythonPath", "qmgrPath", "libPath", "xappsPath",
         "noRemoteAccess", "userSubmit", "singleConnect", "checkScratch",
         "isSameDomain"
       };
@@ -2474,7 +2542,9 @@ string GlobalPrefs::dataTest(const string& line)
   if (op == "show") {
     string out = "rows=" + std::to_string(p_serverRows.size());
     for (size_t i = 0; i < p_serverRows.size(); i++)
-      out += ";" + p_serverRows[i].name + "|" + p_serverRows[i].type + "|" + p_serverRows[i].address;
+      out += ";" + p_serverRows[i].name + "|" + p_serverRows[i].type +
+             "|" + p_serverRows[i].address + "|" +
+             (p_serverRows[i].remoteSubmit ? "on" : "off");
     out += string(";folder=") + p_localFolder->GetValue().ToStdString();
     return out;
   }
@@ -2484,11 +2554,10 @@ string GlobalPrefs::dataTest(const string& line)
     vector<string> w = words();
     if (w.empty()) return "bad arguments";
     const string wanted = name(w[0]);
+    p_serverList->UnselectAll();
     for (size_t i = 0; i < p_serverRows.size(); ++i) {
-      p_serverList->SetItemState(i, 0, wxLIST_STATE_SELECTED);
       if (p_serverRows[i].name == wanted)
-        p_serverList->SetItemState(i, wxLIST_STATE_SELECTED,
-                                   wxLIST_STATE_SELECTED);
+        p_serverList->SelectRow(i);
     }
     updateServerButtons();
     return p_changeServerPassword->IsEnabled() ? "enabled" : "disabled";
@@ -2504,8 +2573,7 @@ string GlobalPrefs::dataTest(const string& line)
       if (p_serverRows[i].kind != ServerRow::LISTED) continue;
       EcceURL url(p_serverRows[i].address);
       if (url.getProtocol() != "https") continue;
-      p_serverList->SetItemState(i, wxLIST_STATE_SELECTED,
-                                wxLIST_STATE_SELECTED);
+      p_serverList->SelectRow(i);
       updateServerButtons();
       string error;
       if (!loadServerCertificate(p_serverRows[i].address, w[0], error))
@@ -2545,7 +2613,7 @@ string GlobalPrefs::dataTest(const string& line)
     vector<string> w = words();
     for (size_t i = 0; i < p_serverRows.size(); i++)
       if (!w.empty() && p_serverRows[i].name == name(w[0])) {
-        p_serverList->SetItemState(i, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED);
+        p_serverList->SelectRow(i);
         wxCommandEvent ev(wxEVT_BUTTON, p_removeServer->GetId());
         OnRemoveServer(ev);
         return "ok";

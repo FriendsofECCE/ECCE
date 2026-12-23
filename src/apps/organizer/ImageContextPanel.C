@@ -109,6 +109,7 @@ ImageContextPanel::~ImageContextPanel()
  */
 void ImageContextPanel::refresh()
 {
+  if (!p_itemData) return;
   SFile * sfile = TempStorage::getTempFile();
   p_itemData->getResource()->getDocument(sfile);
 

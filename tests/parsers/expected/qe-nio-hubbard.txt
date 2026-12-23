@@ -166,7 +166,7 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       values: 0.0000000000 0.0000000000 0.0000000000 0.0000000000 0.0000000000 0.0000000000
       units: Hartree/Bohr
 
-[CPUSEC][ETIME]  Script=qe.time  Freq=last  Skip=0  Lines=1
+[CPUSEC][ETIME]  Script=qe.time  Freq=all  Skip=0  Lines=1
   Begin=^\s*PWSCF\s*:
   begins=1 delivered=1 buffered_away=0
   block 1: begin-line=531 fed=1 rc=0 first-fed='     PWSCF        :      7.32s CPU      2.41s WALL'
@@ -176,6 +176,28 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
     key: ETIME
       size: 1
       values: 2.41
+
+[KPOINTS]  Script=qe.bands  Freq=first  Skip=0  Lines=-
+  Begin=^\s+crystal axes: \(cart
+  End=^\s+(Dense\s+grid|G cutoff|Self-consistent Calculation|Band Structure Calculation)
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=54 fed=73 rc=0 first-fed='     crystal axes: (cart. coord. in units of alat)'
+    key: KPOINTS
+      size: 3 4
+      rowlabels: 1 2 3
+      columnlabels: K1 K2 K3 Weight
+      values: 0.00000000 0.00000000 0.00000000 0.12500000 0.00000000 0.00000000 -0.50000000 0.50000000 0.00000000 -0.50000000 -0.50000000 0.37500000
+      units: NA
+
+[KEIGEN][EFERMI]  Script=qe.bands  Freq=last  Skip=0  Lines=-
+  Begin=^\s+End of self-consistent calculation
+  End=^\s+(highest occupied|the Fermi energy|the spin up/dw Fermi)|^!
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=378 fed=76 rc=0 first-fed='     End of self-consistent calculation'
+    key: EFERMI
+      size: 1
+      values: 14.5512
+      units: eV
 
 [EHUBBARD]  Script=qe.hubbard  Freq=all  Skip=0  Lines=1
   Begin=^\s+Hubbard energy\s+=

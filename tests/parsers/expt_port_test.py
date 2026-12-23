@@ -14,7 +14,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / 'scripts/parsers'
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / 'scripts/parsers')
 CODES = {'g16': 'Gaussian-16', 'ecceqm': 'ECCE-QM', 'mopac': 'MOPAC', 'qe': 'QuantumESPRESSO', 'orca': 'ORCA', 'nwchem': 'NWChem'}
 TOKENS = [('nbsp', b'\xc2\xa0'), ('digit', b'\xd9\xa3'), ('word', b'\xc3\x85'),
           ('overflow', b'*****'), ('prefix', b'3x'), ('empty', b''), ('stray', b'\xff')]
@@ -133,7 +133,8 @@ def mopac_cases():
 
 
 def qe_cases():
-    paths = sorted((HERE / 'fixtures/qe').glob('*.pwout'))
+    # The outputs with bands are newer than the Perl script.
+    paths = sorted(p for p in (HERE / 'fixtures/qe').glob('*.pwout') if not p.stem.endswith('_bands'))
     paths += sorted((REPO / 'data/client/examples').rglob('*.pwout'))
     assert paths, 'no real QE outputs found'
     for path in paths:
@@ -497,7 +498,7 @@ def run(script, data, args, directory, perl=False):
         args = args[1:]
     if args and args[0] == '--without-translator':
         env['ECCE_HOME'] = str(directory)
-        env['PERL5LIB'] = str(SCRIPTS)
+        env['PERL5LIB'] = str(HERE / 'perl')
         args = args[1:]
     input_arg = [filename]
     if args and args[0] in ('--no-input-arg', '--missing-input'):

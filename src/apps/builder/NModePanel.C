@@ -2287,7 +2287,7 @@ string NModePanel::displaceCalculation(int mode, double amplitude,
    if (nat == 0 || vib->rows() != nat || vib->tables() != nm)
       return "The normal modes do not match the structure.";
    if (mode >= nm) return "No such mode.";
-   if (!(amplitude > 0)) return "The amplitude must be positive.";
+   if (amplitude < 0 || std::isnan(amplitude)) return "The amplitude must be positive.";
 
    namespace fs = ecce::fs;
    std::error_code ec;
@@ -2314,11 +2314,12 @@ string NModePanel::displaceCalculation(int mode, double amplitude,
    const char *home = getenv("ECCE_HOME");
    string script = home && *home ? string(home) + "/bin/ecce-displace"
                                  : string("ecce-displace");
+   //  0: ecce-displace picks it (larger for a soft mode, #1072).
    std::ostringstream amp;
-   amp << amplitude;
+   if (amplitude > 0) amp << " --amplitude " << amplitude;
    string args = "'" + (tmp / "modes").string() + "' " +
                  (mode < 0 ? string("--imaginary") : "--mode " + std::to_string(mode + 1)) +
-                 " --amplitude " + amp.str() + " --sign '" + sign + "' --source '" +
+                 amp.str() + " --sign '" + sign + "' --source '" +
                  res->getName() + "' --lines";
 #ifdef _WIN32
    fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
@@ -2397,7 +2398,11 @@ void NModePanel::displaceDialog()
                                   wxDefaultSize, what, 1);
    wxRadioBox *sg = new wxRadioBox(&dlg, wxID_ANY, "Direction",
                                    wxDefaultPosition, wxDefaultSize, sign, 1);
-   wxTextCtrl *amp = new wxTextCtrl(&dlg, wxID_ANY, "0.10");
+   //  Empty: ecce-displace's default, 0.60 A for a soft mode (#1072).
+   wxTextCtrl *amp = new wxTextCtrl(&dlg, wxID_ANY, wxEmptyString);
+   amp->SetHint("automatic");
+   amp->SetToolTip(wxString::FromUTF8("Empty: 0.10 \u00c5, or 0.60 \u00c5 for a soft "
+                   "mode (below 200 cm\u207b\u00b9), which a small push does not leave"));
    top->Add(w, 0, wxALL | wxEXPAND, 6);
    top->Add(sg, 0, wxALL | wxEXPAND, 6);
    wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
@@ -2409,7 +2414,8 @@ void NModePanel::displaceDialog()
    dlg.SetSizerAndFit(top);
    if (dlg.ShowModal() != wxID_OK) return;
    double a = 0;
-   if (!amp->GetValue().ToDouble(&a)) a = -1;
+   if (!amp->GetValue().Strip(wxString::both).empty() && !amp->GetValue().ToDouble(&a)) a = -1;
+   else if (!amp->GetValue().Strip(wxString::both).empty() && a <= 0) a = -1;
    const char *signs[] = {"+", "-", "both"};
    vector<string> urls;
    string err = displaceCalculation(w->GetSelection() == 0 ? p_mode : -1, a,

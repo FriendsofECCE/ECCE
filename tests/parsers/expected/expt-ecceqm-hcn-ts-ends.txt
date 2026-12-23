@@ -1,0 +1,33 @@
+# expt-ecceqm-hcn-ts-ends
+# ECCE-QM.expt ecceqm/hcn_ts_ends.qmout
+# Golden record of what the importer DOES, not of what it
+# should do -- see expt_cases.NOTES before changing one.
+
+=== .frag
+title:	hcn_ts_ends
+type:	molecule
+charge:	0
+num_atoms:	3
+atom_info:	symbol cart
+atom_list:
+ C -0.067960686405 0.080367883135 -0.017406187263
+ N 1.124634579325 -0.177148530439 0.038367073685
+ H 0.032008976249 -1.090308518854 0.236140526700
+
+=== .param
+title:	hcn_ts_ends
+Category:	SCF
+Theory:	HF
+RunType:	Transition State (Two Ends)
+Charge:	0
+ES.ChemSys.Multiplicity:	1
+SphericalBasis:	TRUE
+
+=== .gbs
+NameBasis
+basis "ao basis" spherical print
+C library "STO-3G"
+H library "STO-3G"
+N library "STO-3G"
+END
+EndNameBasis

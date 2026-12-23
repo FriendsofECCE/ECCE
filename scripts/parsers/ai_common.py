@@ -8,6 +8,7 @@ import errno
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -107,7 +108,17 @@ class Generator:
             if not any(other != key and other.endswith(b'.' + key) for other in keys):
                 self.debug(b'    %-46s = \'%s\'' % (key, self.d[key]))
 
+    # In a fragment beads (#1202) are dummy atoms with a type of their own; a
+    # generator that knows none must not write them as dummies.
+    takes_beads = False
+
+    def check_beads(self, data):
+        self.has_beads = re.search(rb'^bead_list:', data, re.M) is not None
+        if self.has_beads and not self.takes_beads:
+            self.error(b'the structure is made of beads, not atoms, and this code cannot take them')
+
     def read_frag(self, data):
+        self.check_beads(data)
         lines = iter(data.split(b'\n'))
         next(lines, b'')
         symbols, count = False, 0
@@ -261,6 +272,36 @@ class Generator:
     def CountLine(self, *args):
         return self.count_text + b'\n' + self.TitleLine()
 
+    # The receptor/ligand split is ecce-docksplit's (#1335), for xtb's
+    # docking and CREST's host and guest.  It reads the same .frag this
+    # script does and prints the receptor's, then the ligand's, atom ranges;
+    # the residue rules do not apply (--no-residues).
+    # Checked before the open so the message names the binary; Windows
+    # installs it with an .exe the configured path leaves off.
+    def dockSplit(self, *args):
+        spec = self.value('ES.Runtype.Docking.LigandAtoms')
+        prog = os.path.basename(sys.argv[0])
+        exe = os.environ.get('ECCE_DOCKSPLIT') or os.path.join(os.environ.get('ECCE_HOME', ''), 'bin', 'ecce-docksplit')
+        if os.name == 'nt' and not os.path.exists(exe):
+            exe += '.exe'
+        if not os.access(exe, os.X_OK):
+            self.error(os.fsencode(exe) + b' is missing or not executable', 2)
+        try:
+            result = subprocess.run([exe, '--frag', self.fragfile, '--atoms', os.fsdecode(spec), '--print', 'both', '--prog', prog, '--no-residues'], stdout=subprocess.PIPE)
+        except OSError:
+            self.error(b'cannot run ' + os.fsencode(exe))
+        if result.returncode:
+            # Preserve the splitter's failure status for the Input Checker.
+            self.error(b'the receptor/ligand split failed' + (b' (see above)' if result.stdout else b''), result.returncode if result.returncode > 0 else 255)
+        lists = []
+        for line in result.stdout.splitlines():
+            atoms = []
+            for part in line.split(b','):
+                lo, _, hi = part.partition(b'-')
+                atoms.extend(range(int(lo) - 1, int(hi or lo)))
+            lists.append(atoms)
+        return lists
+
     def chemsys(self, *args):
         if not self.atoms:
             self.error(b'Fragment has no atoms!')
@@ -285,6 +326,7 @@ class Generator:
             return
         base = values.get('n') or ''
         self.fragfile = base + '.frag' if 'f' in flags else ''
+        self.confile = base + '.con' if 'c' in flags else ''
         files = [base + '.param' if 'p' in flags else '', self.fragfile]
         data = []
         for filename in files:

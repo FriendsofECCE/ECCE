@@ -23,5 +23,8 @@ issues: [1082]
   script must pass `mutates=false` to `run`; a new mutation needs nothing.
 - The cache dies with the outermost Batch. Never persist it: the folder is
   shared with other clients and jobs.
+- `server rtt` counts scripts only. A file that is not in the cache
+  (anything outside `Props`, or over 64 kB) is copied on its own, one more
+  round trip: `SftpEDSI-copy: get PATH` in the log under `ECCE_TEST_ORGANIZER`.
 - `ECCE_SFTP_NOBATCH=1` disables it; `server rtt` (organizer test command)
   gives the script count. `ssh_folder_rtt_test.sh` compares both.

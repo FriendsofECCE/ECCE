@@ -1,0 +1,791 @@
+#!/usr/bin/env python3
+"""Tests of the ecce-pw program: run_tests.py ECCE-PW PSEUDO-DIR TEST [CASE ...]"""
+import cmath
+import glob
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def run(*args):
+    return subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+
+
+def files(exe, pseudo):
+    """Every bundled file is accepted without a warning; bad calls fail."""
+    paths = sorted(glob.glob(os.path.join(pseudo, "*", "*.upf")))
+    out = run(exe, "check", *paths)
+    print(out.stdout + out.stderr)
+    good = len(paths) >= 11 and out.returncode == 0 and out.stdout.count("result             ok") == len(paths)
+    good &= run(exe, "check", os.path.join(pseudo, "README.md")).returncode == 1
+    good &= run(exe, "check", os.path.join(pseudo, "none.upf")).returncode == 1
+    good &= run(exe).returncode == 2
+    good &= run(exe, "form", paths[0], "-1").returncode == 1
+    return good
+
+
+def reference(exe, pseudo):
+    """The local potential of a crystal on Quantum ESPRESSO's FFT grid
+    (pp.x plot_num=2), from this program's form factors by a Fourier sum."""
+    good = True
+    with open(os.path.join(HERE, "qe_reference.json")) as f:
+        cases = json.load(f)["cases"]
+    for c in cases:
+        alat, atoms = c["alat"], c["atoms"]
+        volume = alat ** 3 / 4                      # fcc cells
+        tpiba2 = (2 * math.pi / alat) ** 2
+        # Reciprocal vectors of ibrav=2 in 2 pi/alat, dual to its a1, a2, a3.
+        b = [(-1, -1, 1), (1, 1, 1), (-1, 1, -1)]
+        shells = {}
+        top = 2 + int(math.sqrt(c["ecutrho"] / tpiba2))
+        for h in range(-top, top + 1):
+            for k in range(-top, top + 1):
+                for l in range(-top, top + 1):
+                    g = [h * b[0][x] + k * b[1][x] + l * b[2][x] for x in range(3)]
+                    g2 = sum(x * x for x in g)
+                    if g2 * tpiba2 <= c["ecutrho"]:
+                        s = sum(cmath.exp(-2j * math.pi * sum(g[x] * t[x] for x in range(3))) for t in atoms)
+                        shells.setdefault(g2, []).append((h, k, l, s))
+        g2s = sorted(shells)
+        out = run(exe, "form", os.path.join(pseudo, c["pseudo"]), *["%.17g" % math.sqrt(x * tpiba2) for x in g2s])
+        rows = [[float(x) for x in line.split()] for line in out.stdout.splitlines()[1:]]
+        v = {g2: 2 * (row[1] + row[2]) / volume for g2, row in zip(g2s, rows)}     # Ry
+        mean = v[0] * len(atoms)
+        worst = 0.0
+        for i, j, k, value in c["points"]:
+            n = c["grid"]
+            total = sum(v[g2] * (s * cmath.exp(2j * math.pi * (h * i + kk * j + l * k) / n)).real
+                        for g2, hs in shells.items() for h, kk, l, s in hs)
+            worst = max(worst, abs(total - value))
+        print("%s: mean %.9f Ry, QE %.9f; largest difference at %d points %.1e Ry (limit %.0e)"
+              % (c["pseudo"], mean, c["mean"], len(c["points"]), worst, c["limit"]))
+        good &= worst < c["limit"] and abs(mean - c["mean"]) < c["limit"]
+    return good
+
+
+HARTREE_EV = 27.211386245988
+
+
+def scf_input(c, pseudo, extra=""):
+    """The ecce-pw input of a case of scf_reference.json or metals_reference.json."""
+    if "smearing" in c:
+        extra = "smearing %s\nsmearing_width %g ry\n" % (c["smearing"], c["width"]) + extra
+    rows = lambda m: "\n".join("  " + " ".join(x if isinstance(x, str) else "%.12f" % x for x in r) for r in m)
+    if "kpoints" in c:
+        points = "kpoint_list\n%s\nend" % rows(c["kpoints"])
+    else:
+        points = "kpoints %d %d %d shift %g %g %g" % (*c["grid"], *c["shift"])
+    return """functional %s
+pseudo_dir %s
+cutoff %.10g ry
+%s
+bands %d
+convergence 1e-11 hartree
+lattice bohr
+%s
+end
+atoms fractional
+%s
+end
+%s
+""" % (c["functional"], os.path.join(os.path.abspath(pseudo), c["functional"]), c["cutoff"], points, c["bands"],
+       rows(c["lattice"]), rows(c["atoms"]), extra)
+
+
+def scf(exe, text, *options):
+    """Runs an input; energies (Hartree), bands (eV) by k-point, wall time, output."""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "in")
+        with open(path, "w") as f:
+            f.write(text)
+        out = run(exe, *options, path)
+    if out.returncode != 0:
+        print(out.stdout + out.stderr)
+        raise SystemExit("ecce-pw failed with status %d" % out.returncode)
+    r = {"text": out.stdout, "energy": {}, "bands": []}
+    for name, value in re.findall(r"^  (\S.*?) +(-?\d+\.\d{10}) +-?\d+\.\d{10}$", out.stdout, re.M):
+        r["energy"][name] = float(value)
+    r["harris"] = float(re.search(r"Harris-Foulkes\): (\S+)", out.stdout).group(1))
+    r["wall"] = float(re.search(r"Wall time (\S+)", out.stdout).group(1))
+    r["iterations"] = int(re.search(r"converged in (\d+)", out.stdout).group(1))
+    block = out.stdout.split("Band energies")[1].split("\nHighest filled")[0].split("\nFermi level")[0]
+    for part in re.split(r"^k ", block, flags=re.M)[1:]:
+        head, _, values = part.partition("\n")
+        w = head.split()
+        r["bands"].append(([float(x) for x in w[1:4]], float(w[5]), [float(x) for x in values.split()]))
+    return r
+
+
+def same_k(a, b):
+    whole = lambda s: all(abs(x - s * y - round(x - s * y)) < 1e-5 for x, y in zip(a, b))
+    return whole(1) or whole(-1)
+
+
+def fermi(r):
+    return float(re.search(r"^Fermi level +(\S+) eV", r["text"], re.M).group(1))
+
+
+def metals_reference(exe, pseudo, *names):
+    """Metals with smearing: as scf_reference, with the smearing term and the Fermi level."""
+    return scf_reference(exe, pseudo, *names, file="metals_reference.json")
+
+
+def scf_reference(exe, pseudo, *names, file="scf_reference.json"):
+    """Total energy, its terms and the bands against stored pw.x runs."""
+    with open(os.path.join(HERE, file)) as f:
+        cases = json.load(f)["cases"]
+    good = True
+    for name in names or cases:
+        c = cases[name]
+        r = scf(exe, scf_input(c, pseudo))
+        e, q = r["energy"], c["energy"]
+        mine = dict(total=e["TOTAL ENERGY"], hartree=e["Hartree"], xc=e["exchange-correlation"], ewald=e["Ewald"],
+                    one_electron=e["kinetic"] + e["local potential"] + e["nonlocal potential"])
+        if "smearing" in q:
+            mine["smearing"] = e["smearing"]
+        per_atom = 2.0 / len(c["atoms"])                       # Ry per atom
+        diff = {k: (mine[k] - q[k]) * per_atom for k in mine}
+        worst = 0.0
+        for k in c["qe_bands"]:
+            match = [b for b in r["bands"] if same_k(b[0], k["k"])]
+            if len(match) != 1 or abs(match[0][1] - k["weight"]) > 1e-6:
+                print("%s: k-point %s has no partner" % (name, k["k"]))
+                return False
+            worst = max([worst] + [abs(x - HARTREE_EV * y) for x, y in zip(match[0][2], k["hartree"])])
+        fft = [int(x) for x in re.search(r"FFT grid +(\d+) x (\d+) x (\d+)", r["text"]).groups()]
+        # Cu: pw.x has 0.031091 in the correlation where PBE has 0.0310907, 1.3e-5 Ry here.
+        limit = 2.5e-5 if name.startswith("cu") else 1e-5
+        ok = max(map(abs, diff.values())) < limit and worst < 1e-3 and fft == c["fft"] and len(r["bands"]) == len(c["qe_bands"])
+        ok &= abs(r["harris"] - mine["total"]) < 1e-7
+        if "fermi" in c:
+            level = 1000 * (fermi(r) - HARTREE_EV * c["fermi"])
+            print("%-13s Fermi level %+.3f meV, smearing term %.6f Ry" % (name, level, 2 * e["smearing"]))
+            ok &= abs(level) < 1
+        print("%-13s Ry/atom: " % name + ", ".join("%s %+.1e" % (k, v) for k, v in diff.items())
+              + "; bands %.3f meV; %d iterations, %.1f s%s" % (1000 * worst, r["iterations"], r["wall"], "" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
+def reference_case(name, file="scf_reference.json", **changes):
+    with open(os.path.join(HERE, file)) as f:
+        return dict(json.load(f)["cases"][name], **changes)
+
+
+def scf_invariance(exe, pseudo):
+    """The energy does not depend on what it must not depend on."""
+    good = True
+
+    def compare(what, a, b, limit, atoms=2):
+        d = 2 * (a - b) / atoms
+        ok = abs(d) < limit
+        print("%-52s %+.2e Ry/atom (limit %.0e)%s" % (what, d, limit, "" if ok else "  FAIL"))
+        return ok
+
+    total = lambda r: r["energy"]["TOTAL ENERGY"]
+    si = reference_case("si_pbe", bands=5, cutoff=30)
+    base = scf(exe, scf_input(si, pseudo), "--threads", "1")
+    four = scf(exe, scf_input(si, pseudo), "--threads", "4")
+    good &= compare("Si: 4 threads against 1", total(four), total(base), 1e-9)
+    worst = max(abs(x - y) for p, q in zip(base["bands"], four["bands"]) for x, y in zip(p[2][:4], q[2][:4]))
+    print("    filled bands differ by %.1e eV" % worst)
+    good &= worst < 5e-5
+    few = dict(si, grid=[1, 1, 2], shift=[0, 0, 0])            # threads over the bands
+    good &= compare("Si, 2 k-points: 4 threads against 1", total(scf(exe, scf_input(few, pseudo), "--threads", "4")),
+                    total(scf(exe, scf_input(few, pseudo), "--threads", "1")), 1e-9)
+    good &= compare("Si: other mixing", total(scf(exe, scf_input(si, pseudo, "mixing 0.4\nkerker 0.8"))), total(base), 1e-9)
+
+    move = lambda c, by: dict(c, atoms=[[a[0]] + [x + b for x, b in zip(a[1:], by)] for a in c["atoms"]])
+    good &= compare("Si: atoms moved by lattice vectors", total(scf(exe, scf_input(move(si, (1, -2, 3)), pseudo))), total(base), 1e-9)
+    # Off the grid points the exchange-correlation sum changes (the egg-box error).
+    by = (0.0123, 0.0171, 0.0057)
+    good &= compare("Si: atoms moved by a third of a grid step", total(scf(exe, scf_input(move(si, by), pseudo))), total(base), 2e-6)
+    mgo = reference_case("mgo")
+    good &= compare("MgO: atoms moved by a third of a grid step", total(scf(exe, scf_input(move(mgo, by), pseudo))),
+                    total(scf(exe, scf_input(mgo, pseudo))), 1e-4)
+
+    # The cubic cell and its k-points folded out into the zone of the 2-atom cell.
+    si8 = reference_case("si8_pbe", bands=16)
+    points = []
+    for i in range(32):
+        n = [(i >> d & 1) / 2.0 + (i >> 3 == d + 1) for d in range(3)]
+        f = [(n[1] + n[2]) / 2, (n[0] + n[2]) / 2, (n[0] + n[1]) / 2]
+        for q in points:
+            if same_k(q, f):
+                q[3] += 1
+                break
+        else:
+            points.append(f + [1.0])
+    prim = reference_case("si_pbe", bands=4, cutoff=si8["cutoff"], kpoints=points)
+    small = scf(exe, scf_input(prim, pseudo, "fft_grid 32 32 32"))
+    large = scf(exe, scf_input(si8, pseudo, "fft_grid 64 64 64"))
+    good &= compare("Si: 8-atom cubic cell against 2 atoms", total(large) / 4, total(small), 1e-8)
+    return good
+
+
+def scf_cutoff(exe, pseudo):
+    """More plane waves lower the energy, down to a limit."""
+    e = {}
+    for ry in (16, 24, 32, 44, 60):
+        e[ry] = 1000 * scf(exe, scf_input(reference_case("si_pbe", cutoff=ry, bands=4, grid=[2, 2, 2]), pseudo))["energy"]["TOTAL ENERGY"]
+        print("Si, %d Ry: %.4f mRy/atom" % (ry, e[ry]))
+    steps = [e[a] - e[b] for a, b in zip(sorted(e), sorted(e)[1:])]
+    print("steps " + " ".join("%.3f" % s for s in steps))
+    return all(a > b > 0 for a, b in zip(steps, steps[1:])) and steps[-1] < 0.2
+
+
+def scf_input_errors(exe, pseudo):
+    """Wrong input is refused with the reason; a metal and a run that did not converge say so."""
+    si = scf_input(reference_case("si_pbe", bands=4, cutoff=16, grid=[2, 2, 2]), pseudo)
+    al = scf_input(dict(reference_case("si_pbe", bands=2, cutoff=16, grid=[2, 2, 2]), atoms=[["Al", 0, 0, 0]]), pseudo)
+    al2 = scf_input(dict(reference_case("si_pbe", bands=5, cutoff=16, grid=[4, 4, 2], shift=[0, 0, 0]), atoms=[["Al", 0, 0, 0], ["Al", 0.5, 0.5, 0.5]],
+                         lattice=[[5.4, 0, 0], [0, 5.4, 0], [0, 0, 7.65]]), pseudo, "max_iterations 100")
+    cases = [
+        ("no unit", si.replace("cutoff 16 ry", "cutoff 16"), 1, "give the unit"),
+        ("unknown keyword", si + "smear 0.1\n", 1, "unknown keyword 'smear'"),
+        ("open block", si.rsplit("end", 1)[0], 1, "has no 'end'"),
+        ("other functional", si.replace("functional pbe", "functional lda"), 1, "another functional"),
+        ("flat cell", re.sub(r"lattice bohr.*?end", "lattice bohr\n1 0 0\n0 1 0\n1 1 0\nend", si, flags=re.S), 1, "one plane"),
+        ("atoms on each other", re.sub(r"0\.25\d*", "0", si), 1, "same place"),
+        ("odd electrons", al, 1, "odd number of electrons"),
+        ("too few bands", si.replace("bands 4", "bands 3"), 1, "4 are needed"),
+        ("not converged", si + "max_iterations 2\n", 241, "NOT CONVERGED"),
+        ("a metal", al2, None, "This is a metal(.|\n)*Add 'smearing cold'"),
+        ("unknown smearing", si + "smearing 0.1\n", 1, "smearing must be gaussian"),
+        ("width alone", si + "smearing_width 0.02 ry\n", 1, "without a smearing"),
+    ]
+    good = True
+    for name, text, status, message in cases:
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in")
+            with open(path, "w") as f:
+                f.write(text)
+            out = run(exe, path)
+        ok = (status is None or out.returncode == status) and re.search(message, out.stdout + out.stderr) is not None
+        print("%-20s status %3d  %s%s" % (name, out.returncode, out.stderr.strip()[:110], "" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
+def metals(exe, pseudo):
+    """Smearing: threads, width, mixing of a long cell, a path, and an insulator."""
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-86s %s" % (what, "ok" if ok else "FAIL"))
+        good &= bool(ok)
+
+    total = lambda r: 2 * r["energy"]["TOTAL ENERGY"]
+    zero = lambda r: 2 * r["energy"]["without smearing"]
+    al = reference_case("al_cold", file="metals_reference.json", cutoff=20, grid=[4, 4, 4])
+    one, four = (scf(exe, scf_input(al, pseudo), "--threads", n) for n in "14")
+    check("Al: 4 threads against 1: %+.1e Ry, Fermi level %+.1e eV" % (total(four) - total(one), fermi(four) - fermi(one)),
+          abs(total(four) - total(one)) < 1e-9 and abs(fermi(four) - fermi(one)) < 2e-5)
+
+    # Dense enough for the widths below, so that what is left is the smearing.
+    dense = dict(al, cutoff=12, grid=[8, 8, 8], bands=6)
+    spread = {}
+    for kind in ("gaussian", "cold", "methfessel-paxton"):
+        r = {w: scf(exe, scf_input(dict(dense, smearing=kind, width=w), pseudo)) for w in (0.05, 0.1)}
+        spread[kind] = 1000 * (total(r[0.1]) - total(r[0.05]))
+        rest = 1000 * (zero(r[0.1]) - zero(r[0.05]))
+        check("Al, %s, width 0.05 to 0.1 Ry: total %+.3f, extrapolated %+.3f mRy" % (kind, spread[kind], rest), abs(rest) < 1)
+    check("cold and Methfessel-Paxton change less than Gaussian",
+          max(abs(spread["cold"]), abs(spread["methfessel-paxton"])) < 0.2 * abs(spread["gaussian"]))
+
+    # Eight layers, one of them displaced: the long cell in which charge sloshes.
+    s, n = 7.63 / math.sqrt(2), 8
+    long = dict(al, cutoff=16, lattice=[[s, 0, 0], [0, s, 0], [0, 0, n * 7.63 / 2]], grid=[4, 4, 1], shift=[0.5, 0.5, 0],
+                bands=18, atoms=[["Al", (i % 2) / 2, (i % 2) / 2, (i + 0.03 * (i == 1)) / n] for i in range(n)])
+    damped, plain = scf(exe, scf_input(long, pseudo)), scf(exe, scf_input(long, pseudo, "kerker 0"))
+    check("Al, 8 layers: %d iterations, %d with kerker 0; energies differ by %.1e Ry"
+          % (damped["iterations"], plain["iterations"], abs(total(damped) - total(plain))),
+          damped["iterations"] < min(14, plain["iterations"]) and abs(total(damped) - total(plain)) < 1e-8)
+
+    path = scf(exe, scf_input(al, pseudo, path_block(L_G_X)))["text"]
+    check("a path in Al: bands cross the Fermi level", re.search(r"cross the Fermi level: 2", path) and "band gap" not in path)
+    si = reference_case("si_pbe", bands=8, cutoff=16, grid=[2, 2, 2])
+    fixed = scf(exe, scf_input(si, pseudo))
+    r = scf(exe, scf_input(dict(si, smearing="cold", width=0.002), pseudo, path_block(L_G_X)))
+    check("Si with a narrow smearing: energy as with filled bands (%+.1e Ry)" % (total(r) - total(fixed)),
+          abs(total(r) - total(fixed)) < 1e-8 and abs(r["energy"]["smearing"]) < 1e-8)
+    check("and its path has a gap", "cross the Fermi level: none" in r["text"] and "eV, indirect" in r["text"])
+    return good
+
+
+def read_forces(r):
+    """Forces and the net force taken off them, Hartree/bohr."""
+    block = r["text"].split("\nForces (Hartree/bohr)\n")[1].split("End of forces")[0]
+    net = re.search(r"Net force removed +(\S+) (\S+) (\S+)", r["text"]).groups()
+    return [[float(x) for x in line.split()[2:]] for line in block.splitlines()], [float(x) for x in net]
+
+
+def forces(exe, pseudo, *names):
+    """Forces against central differences of the total energy, all three directions of the moved atom."""
+    from make_forces_reference import CASES
+    good = True
+    step = 1e-4                                                 # bohr
+    for name in names or CASES:
+        c = CASES[name]
+        moved = 0 if name == "al4_moved" else 1
+        r = scf(exe, scf_input(c, pseudo, "forces yes"))
+        f, net = read_forces(r)
+        time = float(re.search(r"Time for the forces (\S+)", r["text"]).group(1))
+        cell = c["lattice"]
+        det = lambda m: sum(m[0][i] * (m[1][(i + 1) % 3] * m[2][(i + 2) % 3] - m[1][(i + 2) % 3] * m[2][(i + 1) % 3]) for i in range(3))
+        worst = 0.0
+        for axis in range(3):
+            unit = [step * (i == axis) for i in range(3)]
+            change = [det([unit if i == j else cell[i] for i in range(3)]) / det(cell) for j in range(3)]
+            e = []
+            for sign in (1, -1):
+                atoms = [list(a) for a in c["atoms"]]
+                atoms[moved][1:] = [x + sign * d for x, d in zip(atoms[moved][1:], change)]
+                e.append(scf(exe, scf_input(dict(c, atoms=atoms), pseudo))["energy"]["TOTAL ENERGY"])
+            # The energy knows the net force, which the output has taken off.
+            got = 2 * (f[moved][axis] + net[axis] / len(f))
+            want = -2 * (e[0] - e[1]) / (2 * step)
+            print("%-11s %s: force %+.7f, difference of the energy %+.7f Ry/bohr (%+.1e)" % (name, "xyz"[axis], got, want, got - want))
+            worst = max(worst, abs(got - want))
+        zero = max(abs(sum(x[i] for x in f)) for i in range(3))
+        ok = worst < 1e-5 and zero < 1e-8
+        print("%-11s net %.1e Ry/bohr; forces %.2f s of %.2f s%s" % (name, 2 * max(map(abs, net)), time, r["wall"], "" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
+def forces_reference(exe, pseudo, *names):
+    """Forces against stored pw.x runs, which take off the net force too."""
+    stored = os.path.join(HERE, "forces_reference.json")
+    if not os.path.exists(stored):
+        print("no forces_reference.json: make it with make_forces_reference.py")
+        sys.exit(77)
+    with open(stored) as f:
+        cases = json.load(f)["cases"]
+    good = True
+    for name in names or cases:
+        c = cases[name]
+        f = read_forces(scf(exe, scf_input(c, pseudo, "forces yes")))[0]
+        worst = 2 * max(abs(x - y) for a, b in zip(f, c["forces"]) for x, y in zip(a, b))
+        print("%-11s largest difference from pw.x %.1e Ry/bohr (limit 2e-5)" % (name, worst))
+        good &= worst < 2e-5
+    return good
+
+
+def stress_reference(exe, pseudo, *names):
+    """The stress against stored pw.x runs, kbar."""
+    stored = os.path.join(HERE, "forces_reference.json")
+    if not os.path.exists(stored):
+        print("no forces_reference.json: make it with make_forces_reference.py")
+        sys.exit(77)
+    with open(stored) as f:
+        cases = json.load(f)["cases"]
+    good = True
+    for name in names or cases:
+        c = cases[name]
+        r = scf(exe, scf_input(c, pseudo, "stress yes"))
+        block = r["text"].split("\nStress (Hartree/bohr^3")[1].split("End of stress")[0]
+        mine = [float(x) for line in block.splitlines()[1:] for x in line.split()[1:4]]
+        want = [x for row in c["stress"] for x in row]
+        worst = 294210.157 * max(abs(x - y) for x, y in zip(mine, want))
+        ok = len(mine) == len(want) == 9 and worst < 0.5
+        print("%-11s largest difference from pw.x %.3f kbar (limit 0.5)%s" % (name, worst, "" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
+def read_steps(text):
+    """The blocks of a relaxation: number, accepted, energy, largest force, lattice, atoms (fractional), forces."""
+    steps = []
+    for block in text.split("\nRelaxation step")[1:]:
+        lines = block.split("End of step")[0].splitlines()
+        number = lambda key: float(re.search(r"^%s +(\S+)" % re.escape(key), block, re.M).group(1))
+        at = lines.index("  lattice (bohr)")
+        atoms = [line.split() for line in lines[lines.index("  atoms (fractional; force, Hartree/bohr)") + 1:]]
+        steps.append(dict(number=int(lines[0].split()[0]), accepted=lines[0].split()[1] == "accepted",
+                          energy=number("  energy"), force=number("  largest force"), block=block,
+                          lattice=[[float(x) for x in line.split()] for line in lines[at + 1:at + 4]],
+                          atoms=[[a[0]] + [float(x) for x in a[1:4]] for a in atoms],
+                          forces=[[float(x) for x in a[4:7]] for a in atoms]))
+    return steps
+
+
+def bohr(lattice, difference):
+    """Length in bohr of a difference in fractions, the nearest image."""
+    d = [x - round(x) for x in difference]
+    return sum(sum(f * a[i] for f, a in zip(d, lattice)) ** 2 for i in range(3)) ** 0.5
+
+
+SI2 = dict(functional="pbe", lattice=[[0, 5.165, 5.165], [5.165, 0, 5.165], [5.165, 5.165, 0]], atoms=[["Si", 0, 0, 0], ["Si", 0.25, 0.25, 0.25]],
+           cutoff=24, grid=[2, 2, 2], shift=[0, 0, 0], bands=5)
+AL4 = dict(functional="pbe", lattice=[[7.63, 0, 0], [0, 7.63, 0], [0, 0, 7.63]],
+           atoms=[["Al", 0, 0, 0], ["Al", 0, .5, .5], ["Al", .5, 0, .5], ["Al", .5, .5, 0]],
+           cutoff=20, grid=[3, 3, 3], shift=[0, 0, 0], bands=12, smearing="marzari-vanderbilt", width=0.02)
+# With 2 x 2 x 2 k-points the ideal places of Al4 are not even a minimum.
+TIGHT = "relax_force 1e-5 hartree/bohr\nrelax_energy 1e-8 hartree\n"
+
+
+def relax(exe, pseudo):
+    """Moved atoms return to the ideal places; symmetric ones and fixed ones stay."""
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-86s %s" % (what, "ok" if ok else "FAIL"))
+        good &= ok
+
+    for name, c, moved in (("Si2", SI2, [0.27, 0.24, 0.255]), ("Al4", AL4, [0.03, 0.01, -0.02])):
+        r = scf(exe, scf_input(c, pseudo, "relax atoms\n" + TIGHT))
+        s = read_steps(r["text"])
+        off = max(bohr(c["lattice"], [x - y for x, y in zip(a[1:], b[1:])]) for a, b in zip(s[-1]["atoms"], c["atoms"]))
+        check("%s, ideal start: %d step, atoms %.1e bohr from it" % (name, len(s), off), len(s) == 1 and off < 1e-8)
+        ideal = r["energy"]["TOTAL ENERGY"]
+        atoms = [list(a) for a in c["atoms"]]
+        atoms[1 if name == "Si2" else 0][1:] = moved
+        r = scf(exe, scf_input(dict(c, atoms=atoms), pseudo, "relax atoms\n" + TIGHT))
+        s = read_steps(r["text"])
+        # Relative to the first atom: nothing holds the crystal as a whole.
+        off = max(bohr(c["lattice"], [x - x0 - y + y0 for x, x0, y, y0 in zip(a[1:], s[-1]["atoms"][0][1:], b[1:], c["atoms"][0][1:])])
+                  for a, b in zip(s[-1]["atoms"], c["atoms"]))
+        cycles = [int(x) for x in re.findall(r"converged in (\d+)", r["text"])] or [0]
+        rows = [len(re.findall(r"^ +\d+ +-\d+\.\d{10} ", part, re.M)) for part in r["text"].split("End of step")[:len(s)]]
+        check("%s, moved atom: %d steps (SCF iterations %s, %.1f s), atoms %.1e bohr from ideal, energy %+.1e"
+              % (name, len(s), " ".join(map(str, rows)), r["wall"], off, r["energy"]["TOTAL ENERGY"] - ideal),
+              off < 1e-3 and abs(r["energy"]["TOTAL ENERGY"] - ideal) < 1e-7 and len(s) <= 12 and cycles[0] > 0)
+        accepted = [x["energy"] for x in s if x["accepted"]]
+        check("%s: accepted steps go down, the last one is the energy printed" % name,
+              all(b <= a + 1e-9 for a, b in zip(accepted, accepted[1:])) and abs(accepted[-1] - r["energy"]["TOTAL ENERGY"]) < 1e-9)
+        one = scf(exe, scf_input(dict(c, atoms=s[-1]["atoms"]), pseudo))["energy"]["TOTAL ENERGY"]
+        check("%s: the last geometry from scratch, energy %+.1e" % (name, one - accepted[-1]), abs(one - accepted[-1]) < 1e-9)
+
+    held = [["Si", 0.01, 0, 0, "fixed"], ["Si", 0.27, 0.24, 0.255]]
+    s = read_steps(scf(exe, scf_input(dict(SI2, atoms=held), pseudo, "relax atoms\n" + TIGHT))["text"])
+    off = bohr(SI2["lattice"], [x - y - 0.25 for x, y in zip(s[-1]["atoms"][1][1:], held[0][1:4])])
+    check("a fixed atom stays, the other goes to it (%.1e bohr)" % off,
+          all(x["atoms"][0][1:] == held[0][1:4] for x in s) and "fixed" in s[-1]["block"] and off < 1e-3)
+
+    for what, atoms, extra, status, message in (
+            ("too few steps", held, "relax atoms\nrelax_steps 2\n", 241, "NOT RELAXED: the limits were not reached in 2 steps"),
+            ("all fixed", [a[:4] + ["fixed"] for a in held], "relax atoms\n", 1, "every atom is fixed"),
+            ("force without unit", held, "relax atoms\nrelax_force 1e-3\n", 1, "give the unit: ry/bohr")):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in")
+            with open(path, "w") as f:
+                f.write(scf_input(dict(SI2, atoms=atoms), pseudo, extra))
+            out = run(exe, path)
+        check(what, out.returncode == status and message in out.stdout + out.stderr)
+    return good
+
+
+def relax_cell(exe, pseudo):
+    """The relaxed cell of Si and Al against energy-volume curves, a target pressure, a sheared cell."""
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-100s %s" % (what, "ok" if ok else "FAIL"))
+        good &= ok
+
+    tight = TIGHT + "relax_pressure 0.02 kbar\n"
+    fcc = lambda a: [[0, a / 2, a / 2], [a / 2, 0, a / 2], [a / 2, a / 2, 0]]
+    volume = lambda m: abs(sum(m[0][i] * (m[1][(i + 1) % 3] * m[2][(i + 2) % 3] - m[1][(i + 2) % 3] * m[2][(i + 1) % 3]) for i in range(3)))
+    side = lambda m, cells: (cells * volume(m)) ** (1 / 3)
+    si = dict(SI2, cutoff=30)
+    al = dict(AL4, atoms=[["Al", 0, 0, 0]], bands=6, cutoff=30, grid=[4, 4, 4])
+    found = {}
+    for name, c, start, centre in (("Si", si, 10.4, 10.62), ("Al", al, 7.8, 7.65)):
+        r = scf(exe, scf_input(dict(c, lattice=fcc(start)), pseudo, "relax cell\n" + tight))
+        s = read_steps(r["text"])
+        a = found[name] = side(s[-1]["lattice"], 4)
+        skew = max(abs(x - y) for p, q in zip(s[-1]["lattice"], fcc(a)) for x, y in zip(p, q))
+        check("%s from a = %.2f: %d steps, %.1f s, a = %.4f bohr, off cubic by %.1e" % (name, start, len(s), r["wall"], a, skew),
+              len(s) <= 12 and skew < 1e-4 and "Fresh plane waves" in r["text"])
+        # Parabola through energies with a new set of waves at each volume but one FFT grid.
+        h = 0.15
+        e = [scf(exe, scf_input(dict(c, lattice=fcc(centre + d)), pseudo))["energy"]["TOTAL ENERGY"] for d in (-h, -h / 2, 0, h / 2, h)]
+        minimum = curve_minimum([-h, -h / 2, 0, h / 2, h], e) + centre
+        check("%s: minimum of the energy-volume curve %.4f bohr (%+.2f %%)" % (name, minimum, 100 * (a / minimum - 1)), abs(a / minimum - 1) < 5e-3)
+
+    # The pressure of an energy-volume curve at one set of waves is the stress: V must fall by P/K.
+    r = scf(exe, scf_input(dict(si, lattice=fcc(10.5)), pseudo, "relax cell\npressure 5 gpa\n" + tight))
+    s = read_steps(r["text"])
+    k = 50 / -math.log(volume(s[-1]["lattice"]) * 4 / found["Si"] ** 3)
+    check("Si at 50 kbar: a = %.4f bohr, bulk modulus %.0f kbar" % (side(s[-1]["lattice"], 4), k), 800 < k < 1300)
+
+    a = 10.6
+    bent = [[0.1, a / 2, a / 2 - 0.15], [a / 2, 0.05, a / 2 + 0.2], [a / 2 + 0.1, a / 2, -0.1]]
+    r = scf(exe, scf_input(dict(si, lattice=bent, atoms=[["Si", 0, 0, 0], ["Si", 0.26, 0.24, 0.255]]), pseudo, "relax cell\n" + tight))
+    s = read_steps(r["text"])
+    m = s[-1]["lattice"]
+    lengths = [sum(x * x for x in v) ** 0.5 * 2 ** 0.5 for v in m] + [sum((x - y) ** 2 for x, y in zip(m[i], m[j])) ** 0.5 * 2 ** 0.5 for i, j in ((0, 1), (0, 2), (1, 2))]
+    off = bohr(m, [x - y - 0.25 for x, y in zip(s[-1]["atoms"][1][1:], s[-1]["atoms"][0][1:])])
+    check("Si sheared, atom moved: %d steps, six edges %.4f to %.4f bohr, atom %.1e off" % (len(s), min(lengths), max(lengths), off),
+          max(lengths) - min(lengths) < 0.02 and off < 5e-3 and abs(sum(lengths) / 6 - found["Si"]) < 0.02)
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "in")
+        with open(path, "w") as f:
+            f.write(scf_input(si, pseudo, "relax atoms\npressure 5 gpa\n"))
+        out = run(exe, path)
+    check("a pressure at a fixed cell is refused", out.returncode == 1 and "add 'relax cell'" in out.stderr)
+    return good
+
+
+def relax_reference(exe, pseudo, *names):
+    """Relaxed atoms and cells against stored pw.x runs."""
+    stored = os.path.join(HERE, "relax_reference.json")
+    if not os.path.exists(stored):
+        print("no relax_reference.json: make it with make_relax_reference.py")
+        sys.exit(77)
+    with open(stored) as f:
+        cases = json.load(f)["cases"]
+    good = True
+    for name in names or cases:
+        c = cases[name]
+        cell = c["relax"] == "vc-relax"
+        extra = ("relax cell\nrelax_pressure 0.02 kbar\npressure %g kbar\n" % c.get("pressure", 0) if cell else "relax atoms\n") + TIGHT
+        r = scf(exe, scf_input(c, pseudo, extra))
+        s = read_steps(r["text"])[-1]
+        cart = lambda m, a: [sum(f * v[i] for f, v in zip(a[1:], m)) for i in range(3)]
+        mine, his = [cart(s["lattice"], a) for a in s["atoms"]], c["relaxed_atoms"]
+        dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+        minus = lambda a, b: [x - y for x, y in zip(a, b)]
+
+        def shape(lattice, atoms):
+            """Lengths of the edges and of the atoms' distances from the first: the same if the crystal is turned."""
+            edges = lattice + [minus(lattice[i], lattice[j]) for i, j in ((0, 1), (0, 2), (1, 2))]
+            return [dot(v, v) ** 0.5 for v in edges], [dot(v, v) ** 0.5 for v in (minus(a, atoms[0]) for a in atoms[1:])]
+
+        a, b = shape(s["lattice"], mine), shape(c["relaxed_lattice"], his)
+        edge, atom = (max([abs(x - y) for x, y in zip(p, q)] or [0]) for p, q in zip(a, b))
+        energy = r["energy"]["TOTAL ENERGY"] - c["energy"]["total"]
+        text = "%-11s edges %.1e bohr, distances %.1e bohr, energy %+.1e Hartree" % (name, edge, atom, energy)
+        ok = len(a[1]) == len(b[1]) and edge < 3e-3 and atom < 3e-3 and abs(energy) < 1e-5
+        if cell:
+            enthalpy = float(re.search(r"^  enthalpy +(\S+)", s["block"], re.M).group(1)) - c["enthalpy"]
+            text += ", enthalpy %+.1e" % enthalpy
+            ok &= abs(enthalpy) < 1e-5
+        print(text + ("" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
+def curve_minimum(x, y):
+    """Of the cubic fitted to the points by least squares."""
+    n = 4
+    m = [[sum(v ** (i + j) for v in x) for j in range(n)] + [sum(w * v ** i for v, w in zip(x, [q - y[len(y) // 2] for q in y]))] for i in range(n)]
+    for i in range(n):
+        p = max(range(i, n), key=lambda r: abs(m[r][i]))
+        m[i], m[p] = m[p], m[i]
+        for r in range(n):
+            if r != i:
+                f = m[r][i] / m[i][i]
+                m[r] = [u - f * v for u, v in zip(m[r], m[i])]
+    c = [m[i][n] / m[i][i] for i in range(n)]
+    at = 0.0
+    for _ in range(50):
+        at -= (c[1] + 2 * c[2] * at + 3 * c[3] * at * at) / (2 * c[2] + 6 * c[3] * at)
+    return at
+
+
+def path_block(points):
+    return "kpath\n" + "\n".join("  %.10g %.10g %.10g %s %s" % (*p[:4], "" if p[4] is None else p[4]) for p in points) + "\nend"
+
+
+def read_path(text):
+    """The points (distance, k, label, eV) and the summary of a band structure."""
+    block, rest = text.split("\nBand structure:")[1].split("End of band structure")
+    points = []
+    for part in re.split(r"^path ", block, flags=re.M)[1:]:
+        head, _, values = part.partition("\n")
+        w = head.split()
+        points.append((float(w[1]), [float(x) for x in w[2:5]], w[5], [float(x) for x in values.split()]))
+    level = lambda name: float(re.search(name + r" +(-?[\d.]+) eV", rest).group(1))
+    return points, {n: level(n) for n in ("highest filled level", "lowest empty level", "smallest direct gap", "band gap")}, rest
+
+
+L_G_X = [[0.5, 0.5, 0.5, "L", 10], [0, 0, 0, "Gamma", 10], [0.5, 0, 0.5, "X", None]]
+
+
+def bands(exe, pseudo):
+    """A path without stored numbers: same bands as the SCF where they share a
+    k-point, distances, labels, degeneracies, the gap of Si, and wrong input."""
+    si = reference_case("si_pbe", bands=6, cutoff=24, grid=[2, 2, 2], shift=[0, 0, 0])
+    r = scf(exe, scf_input(si, pseudo, path_block(L_G_X)))
+    points, gap, rest = read_path(r["text"])
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-60s %s" % (what, "ok" if ok else "FAIL"))
+        good &= bool(ok)
+
+    check("21 points, 8 bands", len(points) == 21 and all(len(p[3]) == 8 for p in points))
+    check("labels", [p[2] for p in points if p[2] != "-"] == ["L", "Gamma", "X"] and points[10][2] == "Gamma")
+    a = 10.33
+    gamma_l, gamma_x = math.pi * math.sqrt(3) / a, 2 * math.pi / a
+    check("distances", abs(points[10][0] - gamma_l) < 2e-6 and abs(points[20][0] - gamma_l - gamma_x) < 2e-6)
+    shared = 0
+    for k, _, e in r["bands"]:
+        for p in points:
+            if same_k(k, p[1]):
+                shared += 1
+                worst = max(abs(x - y) for x, y in zip(e[:4], p[3]))
+                check("filled bands at %s as in the SCF (%.1e eV)" % (p[2], worst), worst < 1e-4)
+    check("L, Gamma and X are on the grid", shared == 3)
+    g = points[10][3]
+    check("Gamma: three equal highest filled levels", max(g[1:4]) - min(g[1:4]) < 1e-3)
+    top, low = max(p[3][3] for p in points), min(p[3][4] for p in points)
+    check("levels and gaps agree with the bands", abs(gap["highest filled level"] - top) < 2e-5
+          and abs(gap["lowest empty level"] - low) < 2e-5 and abs(gap["band gap"] - low + top) < 3e-5
+          and abs(gap["smallest direct gap"] - min(p[3][4] - p[3][3] for p in points)) < 3e-5)
+    check("Si: indirect, from Gamma to a point towards X", "eV, indirect" in rest and points[10][3][3] == top
+          and re.search(r"lowest empty level .* at between Gamma and X", rest))
+    jump = [[0.5, 0.5, 0.5, "L", 0], [0, 0, 0, "Gamma", 2], [0.5, 0, 0.5, "X", None]]
+    points = read_path(scf(exe, scf_input(si, pseudo, path_block(jump) + "\npath_bands 5"))["text"])[0]
+    check("a jump", len(points) == 4 and points[0][0] == points[1][0] == 0 and len(points[0][3]) == 5)
+
+    for name, extra, message in (
+            ("no steps in the middle", path_block([p[:4] + [None] for p in L_G_X]), "number of steps"),
+            ("steps on the last point", path_block([p[:4] + [3] for p in L_G_X]), "last point"),
+            ("one point", path_block(L_G_X[-1:]), "two points"),
+            ("too few bands", path_block(L_G_X) + "\npath_bands 4", "5 are needed")):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in")
+            with open(path, "w") as f:
+                f.write(scf_input(si, pseudo, extra))
+            out = run(exe, path)
+        check("refused: " + name, out.returncode == 1 and message in out.stderr)
+    return good
+
+
+def bands_reference(exe, pseudo):
+    """Si along L-Gamma-X against stored pw.x bands (make_bands_reference.py)."""
+    stored = os.path.join(HERE, "bands_reference.json")
+    if not os.path.exists(stored):
+        print("SKIP: tests/pw/bands_reference.json is not there; make_bands_reference.py makes it with pw.x")
+        sys.exit(77)
+    with open(stored) as f:
+        c = json.load(f)["si_pbe"]
+    r = scf(exe, scf_input(c, pseudo, path_block(c["path"]) + "\npath_bands %d" % c["path_bands"]))
+    points = read_path(r["text"])[0]
+    if len(points) != len(c["path_reference"]):
+        print("%d points, pw.x has %d" % (len(points), len(c["path_reference"])))
+        return False
+    worst = 0.0
+    for p, q in zip(points, c["path_reference"]):
+        if max(abs(x - y) for x, y in zip(p[1], q["k"])) > 1e-5:
+            print("point %s is not pw.x's %s" % (p[1], q["k"]))
+            return False
+        worst = max([worst] + [abs(x - HARTREE_EV * y) for x, y in zip(p[3], q["hartree"])])
+    print("Si, L-Gamma-X, %d points, %d bands: largest difference %.3f meV (limit 1)" % (len(points), c["path_bands"], 1000 * worst))
+    return worst < 1e-3
+
+
+
+def read_dos(text):
+    """Rows (eV, states per eV, states below) and the text after them."""
+    block, rest = text.split("\nDensity of states:")[1].split("End of density of states")
+    return [[float(x) for x in line.split()] for line in block.split("\n")[2:] if line.strip()], rest
+
+
+def dos(exe, pseudo):
+    """Si: the gap where the bands have it, 8 electrons below; Al against free electrons;
+    and wrong input."""
+    good = True
+
+    def check(what, ok):
+        nonlocal good
+        print("%-90s %s" % (what, "ok" if ok else "FAIL"))
+        good &= bool(ok)
+
+    si = reference_case("si_pbe", bands=5, cutoff=24, grid=[4, 4, 4], shift=[0.5, 0.5, 0.5])
+    r = scf(exe, scf_input(si, pseudo, path_block(L_G_X) + "\ndos yes\ndos_grid 10 10 10\ndos_step 0.02 ev"))
+    rows, rest = read_dos(r["text"])
+    edges = read_path(r["text"])[1]
+    top, bottom = edges["highest filled level"], edges["lowest empty level"]
+    gap = [e for e, d, n in rows if abs(d) < 1e-9 and abs(n - 8) < 1e-6]
+    check("Si: no states from %.2f to %.2f eV; the bands have the gap from %.2f to %.2f"
+          % (gap[0], gap[-1], top, bottom), abs(gap[0] - top) < 0.04 and abs(gap[-1] - bottom) < 0.06)
+    below = float(re.search(r"([\d.]+) states below it", rest).group(1))
+    check("Si: %.6f states below the gap" % below, abs(below - 8) < 1e-6)
+    summed = sum(d for e, d, n in rows if e < gap[len(gap) // 2]) * 0.02
+    check("Si: the density of states sums to %.5f" % summed, abs(summed - 8) < 1e-3)
+    check("Si: never negative, the integral never falls", all(d >= 0 for _, d, _ in rows) and all(a[2] <= b[2] for a, b in zip(rows, rows[1:])))
+
+    al = reference_case("al_cold", file="metals_reference.json", cutoff=16, grid=[8, 8, 8])
+    r = scf(exe, scf_input(al, pseudo, "dos yes\ndos_grid 16 16 16\ndos_step 0.1 ev"))
+    rows, rest = read_dos(r["text"])
+    # Free electrons in the same cell: N = V k^3 / 3 pi^2, E = k^2 / 2.
+    m = al["lattice"]
+    volume = abs(sum(m[0][i] * (m[1][(i + 1) % 3] * m[2][(i + 2) % 3] - m[1][(i + 2) % 3] * m[2][(i + 1) % 3]) for i in range(3)))
+    ef = 0.5 * (9 * math.pi ** 2 / volume) ** (2 / 3) * HARTREE_EV
+    free = 1.5 * 3 / ef
+    at = float(re.search(r"there ([\d.]+) per eV", rest).group(1))
+    level = float(re.search(r"on this grid +(-?[\d.]+) eV", rest).group(1))
+    below = float(re.search(r"SCF, .*?: ([\d.]+) for 3", rest).group(1))
+    check("Al: at the Fermi level %.4f states per eV, free electrons %.4f (ratio %.3f)" % (at, free, at / free), abs(at / free - 1) < 0.15)
+    check("Al: %.4f states below the Fermi level of the SCF" % below, abs(below - 3) < 0.03)
+    bottom = next(e for e, _, n in rows if n > 0) - 0.05         # half a step
+    check("Al: %.2f eV from the lowest level to the Fermi level, free electrons %.2f" % (level - bottom, ef), abs(level - bottom - ef) < 0.6)
+    # Below the first Bragg plane the band is a parabola.
+    ratio = [n / (3 * ((e - bottom) / ef) ** 1.5) for e, _, n in rows if 3 < e - bottom < 6]
+    check("Al: 3 to 6 eV up, states over those of the square root: %.3f to %.3f" % (min(ratio), max(ratio)),
+          min(ratio) > 0.9 and max(ratio) < 1.15)
+
+    coarse = dict(si, grid=[2, 2, 2])
+    rows, rest = read_dos(scf(exe, scf_input(coarse, pseudo, "dos yes\ndos_width 0.2 ev\ndos_range -3 12 ev\ndos_bands 5"))["text"])
+    check("a range from the highest filled level, 15 eV in steps of 0.05", len(rows) == 301 and "bands are missing" in rest)
+    for name, extra, message in (("a grid without dos", "dos_grid 4 4 4", "without 'dos yes'"),
+                                 ("too few bands", "dos yes\ndos_bands 4", "5 are needed"),
+                                 ("a range the wrong way", "dos yes\ndos_range 5 -5 ev", "higher than the first")):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in")
+            with open(path, "w") as f:
+                f.write(scf_input(coarse, pseudo, extra))
+            out = run(exe, path)
+        check("refused: " + name, out.returncode == 1 and message in out.stderr)
+    return good
+
+
+def dos_reference(exe, pseudo):
+    """Si and Al against dos.x of Quantum ESPRESSO (make_dos_reference.py)."""
+    stored = os.path.join(HERE, "dos_reference.json")
+    if not os.path.exists(stored):
+        print("SKIP: tests/pw/dos_reference.json is not there; make_dos_reference.py makes it with pw.x and dos.x")
+        sys.exit(77)
+    with open(stored) as f:
+        cases = json.load(f)["cases"]
+    good = True
+    for name, c in cases.items():
+        text = scf(exe, scf_input(c, pseudo, c["dos_input"]))["text"]
+        mine = {round(e, 2): (d, n) for e, d, n in read_dos(text)[0]}
+        for method, limits in (("gaussian", (0.02, 0.01)), ("tetrahedra", (None, 0.03))):
+            if method == "tetrahedra":
+                mine = {round(e, 2): (d, n) for e, d, n in read_dos(scf(exe, scf_input(c, pseudo, re.sub(r"dos_width.*\n", "", c["dos_input"])))["text"])[0]}
+            common = [(q, mine[round(q[0], 2)]) for q in c[method] if round(q[0], 2) in mine]
+            # dos.x sums its values up to and with this energy: half a step further than ours
+            worst = [max(abs(q[1] - m[0]) for q, m in common), max(abs(q[2] - m[1] - 0.005 * q[1]) for q, m in common)]
+            ok = len(common) > 500 and worst[1] < limits[1] and (limits[0] is None or worst[0] < limits[0])
+            print("%s, %s, %d energies: DOS within %.4f per eV%s, integral within %.4f (limit %g)%s"
+                  % (name, method, len(common), worst[0], " (limit %g)" % limits[0] if limits[0] else "", worst[1], limits[1], "" if ok else "  FAIL"))
+            good &= ok
+    return good
+
+
+if __name__ == "__main__":
+    tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
+             "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors,
+             "forces": forces, "forces_reference": forces_reference, "stress_reference": stress_reference, "relax": relax, "relax_cell": relax_cell, "relax_reference": relax_reference,
+            
+             "bands": bands, "bands_reference": bands_reference,
+             "dos": dos, "dos_reference": dos_reference}
+    ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
+    print("ok" if ok else "FAIL")
+    sys.exit(0 if ok else 1)

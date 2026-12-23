@@ -1,0 +1,41 @@
+Argon as a gas
+
+ECCE-MD, Lennard-Jones argon, 256 atoms, 300 K, 0.032 g/cm3 (about 20 bar), 400 ps after
+100 ps of equilibration.
+This calculation shows a gas: atoms far apart that fly straight until they meet another
+one. It is the first of three runs with the same 256 atoms, as a gas, a liquid and a
+solid; only the density and the temperature differ. Looked at one after the other, they
+show what the words gas, liquid and solid mean for atoms.
+The run takes about 5 seconds on a computer with 4 cores, using 2 of them. Numbers with
+"mean of 8 runs" come from eight runs that differ only in the random start; the number
+after +- says how far one such run typically lies from the mean.
+
+What to look at.
+- The trajectory: most of the box is empty. Each atom crosses a good part of it before
+  it changes direction.
+- Radial distribution, Ar to Ar (MD Analysis): how many atoms there are at each distance
+  from an atom, compared with atoms spread at random (1). There is nothing below 0.3 nm,
+  where two atoms would overlap; one low peak near 0.39 nm (1.6 +- 0.1, mean of 8 runs),
+  because argon atoms attract each other a little; and then 1, no order at all. The
+  curve is rough because so few atoms are ever close together.
+- Displacement (MSD): curved upwards during the first 10 to 20 ps, while the atoms fly
+  freely, then closer to a straight line, when collisions have made their paths random.
+  The diffusion coefficient is 0.0094 +- 0.0005 cm2/s (mean of 8 runs), more than 400
+  times that of the liquid.
+- Speed Distribution: the Maxwell-Boltzmann curve. The mean speed is 397 +- 2 m/s (mean
+  of 8 runs); Maxwell-Boltzmann gives 399.
+- Pressure (Energy): 19.6 +- 0.1 bar (mean of 8 runs). The ideal gas law, p = nRT/V,
+  gives 20.0 bar for this box; the attraction between the atoms makes the difference.
+
+Is it equilibrated? In MD Analysis, choose Energy terms and plot Potential against time.
+The atoms start evenly spread, and the potential energy is almost zero. Within the first
+5 to 10 ps some of them meet, and it falls to about -30 kJ/mol. After that it goes up
+and down but keeps no direction: the gas has forgotten how it was started. The first 100
+ps are the equilibration. They are in this plot, but not in the averages in MD Summary,
+because they still depend on the start that we chose. The numbers under the plot in Energy terms start there too: the field From shows the
+start. A From of 0 takes in the whole run.
+
+What it does not show. A gas at 1 bar is 20 times thinner still, and its atoms fly 20
+times farther between collisions. The run cannot show the gas becoming a liquid: the
+density is fixed. The diffusion coefficient varies by about 5 % from run to run, because
+in 400 ps each atom collides only a few tens of times.

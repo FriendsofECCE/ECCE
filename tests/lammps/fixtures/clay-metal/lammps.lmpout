@@ -1,0 +1,111 @@
+LAMMPS (4 Feb 2025)
+  using 1 OpenMP thread(s) per MPI task
+# test
+# units metal: energy eV, length Angstrom, time ps, pressure bar, temperature K
+units metal
+atom_style full
+boundary p p p
+# force field ClayFF (Cygan 2004), types and charges by atomipy
+pair_style lj/cut/coul/long 10
+pair_modify mix arithmetic tail yes
+bond_style harmonic
+special_bonds lj/coul 0 1 1
+read_data lammps.data
+Reading data file ...
+  triclinic box = (0 0 0) to (10.308 8.9419455 7.1333745) with tilt (0.031213405 -1.9191609 -0.24222003)
+  1 by 1 by 1 MPI processor grid
+  reading atoms ...
+  68 atoms
+  scanning bonds ...
+  1 = max bonds/atom
+  triclinic box = (0 0 0) to (10.308 8.9419455 7.1333745) with tilt (0.031213405 -1.9191609 -0.24222003)
+  1 by 1 by 1 MPI processor grid
+  reading bonds ...
+  16 bonds
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        1        1       
+  special bond factors coul:  0        1        1       
+     1 = max # of 1-2 neighbors
+     1 = max # of special neighbors
+  special bonds CPU = 0.000 seconds
+  read_data CPU = 0.005 seconds
+kspace_style pppm 1e-05
+pair_coeff 1 1 5.766558082e-08 4.271236 # Alo
+pair_coeff 2 2 0 0 # H
+pair_coeff 3 3 0.006738781457 3.165541 # Ob
+pair_coeff 4 4 0.006738781457 3.165541 # Oh
+pair_coeff 5 5 0.006738781457 3.165541 # Op
+pair_coeff 6 6 7.981162981e-08 3.302027 # Sit
+neighbor 2.0 bin
+neigh_modify delay 0 every 1 check yes
+thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz
+thermo_modify format float %.10g flush yes
+thermo 20
+dump trajectory all custom 20 lammps.lammpstrj id mol element xu yu zu
+dump_modify trajectory sort id first yes format float %.5f element Al H O O O Si
+timestep 0.0005
+velocity all create 300 12345 mom yes rot no dist gaussian
+fix integrate all nve
+run 100
+PPPM initialization ...
+  using 12-bit tables for long-range coulomb (src/kspace.cpp:342)
+  G vector (1/distance) = 0.33901522
+  grid = 15 12 15
+  stencil order = 5
+  estimated absolute RMS force accuracy = 5.5312627e-05
+  estimated relative force accuracy = 3.8412494e-06
+  using double precision FFTW3
+  3d grid and FFT values/proc = 10944 2700
+Generated 15 of 15 mixed pair_coeff terms from arithmetic mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 12
+  ghost atom cutoff = 12
+  binsize = 6, bins = 3 2 2
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut/coul/long, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton/tri
+      stencil: half/bin/3d/tri
+      bin: standard
+WARNING: Inconsistent image flags (src/domain.cpp:1051)
+Per MPI rank memory allocation (min/avg/max) = 7.455 | 7.455 | 7.455 Mbytes
+   Step          Time           Temp          PotEng         KinEng         TotEng         Press          Volume        Density           Lx             Ly             Lz             Xy             Xz             Yz      
+         0  0 300 -492.6892453 2.598128915 -490.0911164 66714.92943 657.5086258 2.607938157 10.308 8.941945522 7.133374503 0.031213405 -1.919160924 -0.2422200345
+        20  0.01 921.3166039 -498.1034504 7.978997694 -490.1244527 86862.84961 657.5086258 2.607938157 10.308 8.941945522 7.133374503 0.031213405 -1.919160924 -0.2422200345
+        40  0.02 790.3864123 -496.9811663 6.845085972 -490.1360803 25974.51956 657.5086258 2.607938157 10.308 8.941945522 7.133374503 0.031213405 -1.919160924 -0.2422200345
+        60  0.03 499.0884391 -494.432624 4.322320348 -490.1103037 -100289.1866 657.5086258 2.607938157 10.308 8.941945522 7.133374503 0.031213405 -1.919160924 -0.2422200345
+        80  0.04 456.7774514 -494.0515184 3.955889014 -490.0956294 -126790.3685 657.5086258 2.607938157 10.308 8.941945522 7.133374503 0.031213405 -1.919160924 -0.2422200345
+       100  0.05 693.4257563 -496.127019 6.005365025 -490.1216539 -6503.061648 657.5086258 2.607938157 10.308 8.941945522 7.133374503 0.031213405 -1.919160924 -0.2422200345
+Loop time of 0.0599919 on 1 procs for 100 steps with 68 atoms
+
+Performance: 72.010 ns/day, 0.333 hours/ns, 1666.892 timesteps/s, 113.349 katom-step/s
+99.3% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 0.03965    | 0.03965    | 0.03965    |   0.0 | 66.09
+Bond    | 3.9424e-05 | 3.9424e-05 | 3.9424e-05 |   0.0 |  0.07
+Kspace  | 0.018011   | 0.018011   | 0.018011   |   0.0 | 30.02
+Neigh   | 0          | 0          | 0          |   0.0 |  0.00
+Comm    | 0.0014632  | 0.0014632  | 0.0014632  |   0.0 |  2.44
+Output  | 0.00043898 | 0.00043898 | 0.00043898 |   0.0 |  0.73
+Modify  | 8.2933e-05 | 8.2933e-05 | 8.2933e-05 |   0.0 |  0.14
+Other   |            | 0.0003069  |            |       |  0.51
+
+Nlocal:             68 ave          68 max          68 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           3747 ave        3747 max        3747 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:          25272 ave       25272 max       25272 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 25272
+Ave neighs/atom = 371.64706
+Ave special neighs/atom = 0.47058824
+Neighbor list builds = 0
+Dangerous builds = 0
+quit
+

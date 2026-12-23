@@ -49,3 +49,8 @@ folded to its caption line and unfolded by `ewxLogTextCtrl::setMessageHandler`.
   between the two panes (`INDEX_PROPORTION` : `DETAIL_PROPORTION`), saved with
   the layout as `dock_proportion`; a wxSplitterWindow would need the shown
   detail panel re-parented into it, against "every pane stays an AUI pane".
+- Folded tools are a list per saved layout, `FoldedTools`; the pane info itself
+  always holds the open sizes. No key = saved before #1358 = nothing folded.
+  `loadDefaultPaneLayout` folds the default ones, the Residue Table while still
+  hidden, so code that only calls `Show(true)` brings up its bar. Code that
+  must show the contents calls `unfoldPane()` too, as the Tools menu does.

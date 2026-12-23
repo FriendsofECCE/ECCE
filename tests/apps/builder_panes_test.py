@@ -149,6 +149,7 @@ def check(display, results):
     results.checks += 1
     names = "Build Selection Symmetry Residue_Table"
     work = run(display, results, "dockleft", unrun_url,
+               ["panefold Symmetry off", "panefold Residue_Table off"] +
                ["tooldock %s left" % n for n in names.split()] +
                ["panestate left " + names, "collapse 1", "collapse 0",
                 "panefold Build", "panefold Build", "panestate back " + names],

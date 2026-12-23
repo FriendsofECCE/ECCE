@@ -227,8 +227,15 @@ CTLSClientSocket::CTLSClientSocket(const string_type& host, port_type port)
       // Lets a non-self-signed leaf be the anchor; the exact-match check
       // after the handshake keeps it to that one certificate.
       X509_STORE_set_flags(store, X509_V_FLAG_PARTIAL_CHAIN);
-    } else if (SSL_CTX_set_default_verify_paths(ctx_) != 1) {
-      throw CTLSError("TLS: cannot load system certificate store", false);
+    } else {
+      if (SSL_CTX_set_default_verify_paths(ctx_) != 1)
+        throw CTLSError("TLS: cannot load system certificate store", false);
+#ifdef __APPLE__
+      // The bundled OpenSSL's default CA path is the build machine's; macOS
+      // keeps its CA list in /etc/ssl/cert.pem (#1385).
+      if (!getenv("SSL_CERT_FILE"))
+        SSL_CTX_load_verify_locations(ctx_, "/etc/ssl/cert.pem", 0);
+#endif
     }
 
     ssl_ = SSL_new(ctx_);

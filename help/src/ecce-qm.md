@@ -53,7 +53,15 @@ in a warning before launch, and its input cannot be written.
 | Vibration | harmonic frequencies, IR intensities, normal modes and thermochemistry at the given geometry |
 | GeoVib | a geometry optimisation followed by a vibration calculation at the result |
 | Transition State (Opt-TS) | searches for a first-order saddle point from one starting structure (eigenvector following on an exact starting Hessian), then computes the frequencies there: a transition state has exactly one imaginary frequency |
+| Transition State (Two Ends) | searches for the transition state between a reactant and a product, then computes the frequencies there; see [Transition state from reactant and product](#transition-state-from-reactant-and-product) |
 | IRC | follows the reaction path down from a transition state in both directions; **Properties > IRC Path** plots the energy against the reaction coordinate, and a click on a point shows its structure |
+
+If the SCF stops before it has converged, raise **Max. SCF iterations** in
+**Theory Details** (150 unless you change it). If a geometry optimisation or a
+transition-state search runs out of steps, raise **Max. geometry steps** in
+**Runtype Details** (100; in a relaxed scan the limit holds for each point), or
+start a new calculation from the last geometry. For an IRC, **Max points per
+direction** sets the length of the path (20).
 
 The **Runtype Details** of a Transition State (Opt-TS) search have three
 settings for a hard start, such as a point from a relaxed scan:
@@ -99,7 +107,9 @@ selected they show the last computed point. ORCA prints the orbitals of an
 IRC once, at the TS: with the TS point selected in the **IRC Path** panel
 the orbital panels show them, and for every other point a note says that ORCA
 gives no orbitals there. For the other codes these panels always show the
-last computed point.
+last computed point. Charges, dipole moment and the other results of one
+structure name their point in the first line of the panel; see
+[Which point the other panels describe](constraints-and-dummy-atoms.md#which-point-the-other-panels-describe).
 Tick **Show MO while playing** under the IRC playback buttons (off by
 default) to watch an orbital change along the path: select an orbital in the
 **MOs** panel, then play or step. On every new point the panel shows the
@@ -118,8 +128,52 @@ structure, but not the orbitals of each point, which makes the stored
 calculation much smaller (about 17 MB less for an IRC of 20 atoms); the orbital
 panels then show the last point only. In an input file the keyword is
 `point_orbitals no`.
-A transition-state guess can also come from two calculations, a reactant and a
-product (**TS Search** in the Calculation Editor).
+
+### Transition state from reactant and product
+
+Use **Transition State (Two Ends)** when you know what reacts and what is
+formed, but have no good starting structure for the transition state. With a
+structure already close to it, from a relaxed scan for example,
+**Transition State (Opt-TS)** is the shorter way.
+
+1. Optimise the reactant and the product, each as its own calculation, with
+   the method and basis set you will use for the search.
+2. Make a new ECCE-QM calculation and leave it without a structure. Click
+   **TS Search** under the Builder button and choose the **Reactant**, the
+   **Product** and, if you have one, a **TS guess**.
+3. Choose the run type **Transition State (Two Ends)** and launch.
+
+In a workflow, a [join](workflows.md#joining-steps) of the two calculations
+makes the same step.
+
+**The same atoms in the same order.** Atom 1 of the reactant must be atom 1 of
+the product, and so on, because the search moves each atom from its place in
+the one to its place in the other. ECCE matches the atoms of the picked
+calculations and renumbers the product and the guess where needed; **Show
+mapping** lists the result. Check it when like atoms, such as the hydrogens of
+a methyl group, could change places: a wrong pair gives another reaction. It
+is safest to build the product by editing a copy of the reactant.
+
+**Without a guess**, ECCE-QM lays a path of structures between the two ends,
+computes the energy of each and starts the search from the highest point. The
+Progress box counts them as **Reaction path**. **Points on the path** in
+**Runtype Details** sets how many there are, both ends included (9 unless you
+change it). **With a guess**, no path is computed and the search starts from
+the guess. Two separate molecules should be placed near each other, as they
+meet in the reaction: far apart, the top of the path is a poor start and the
+search takes many more steps.
+
+**"No barrier on the path"** means that no point between the ends is higher in
+energy than both of them, so there is nothing to start from, and the
+calculation ends as Unsuccessful. Either the reaction has no barrier at this
+level of theory, or one of the ends is not a minimum at this level, or the
+path missed the barrier. Optimise both ends at the level of the search, then
+try more points or give a TS guess.
+
+When the search is done, the Progress box says whether the imaginary mode
+leads from the reactant to the product. If it does not, the transition state
+may belong to another reaction. Even when it does, only an IRC run from the
+transition state proves which two minima it joins.
 
 **Theory Details** has **Virtual orbitals:** Canonical or Improved (IVO).
 Improved virtual orbitals (Hartree-Fock only) are computed in the field of the
@@ -165,6 +219,106 @@ the frequencies alone. **Open in window** in the vibration panel shows the
 spectrum in a window of its own, so the IR and Raman spectra can be seen side
 by side.
 
+## When the SCF has two solutions
+
+A calculation can converge to a solution that is not the lowest one, mostly
+where the gap between the occupied and the empty orbitals is small: twisted
+double bonds, stretched bonds, C2, some radicals and transition metals. When
+the gap is below 0.40 hartree (Hartree-Fock), 0.05 (SVWN, PBE), 0.11 (B3LYP) or
+0.125 (PBE0), ECCE-QM therefore runs the SCF a second time from changed
+orbitals and keeps the solution with the lower energy. Most molecules have a
+wider gap and lose no time.
+
+The output then has a line `second_start`. It says either that no lower
+solution was found, or how much lower the one is that was kept; in that case
+the run log has the same note. The Progress box shows the extra cycles.
+
+**A single atom** is treated on its own. ECCE-QM tries every way to fill the
+outer shell (for a transition metal 3d and 4s together), keeps the lowest and
+writes it as `atom_configuration`, for example `1s2 2s2 2p6 3s2 3p6 3d2 4s2`.
+The multiplicity is yours to set: for bond and atomisation energies use that of
+the ground state (O 3, N 4, C 3, Ti 3, Cr 7). With PBE, 3d and 4s can mix in
+one orbital; ECCE-QM tries that too.
+
+- The second run is made for the first geometry only. An optimisation, scan,
+  reaction path or frequency calculation stays on the solution found there.
+  For a scan that starts at an ordinary bond length and stretches it, that need
+  not be the lowest solution at the far end.
+- A calculation that starts from the orbitals of another one keeps their
+  solution. That is also the way to stay on a higher one on purpose.
+- A closed-shell calculation stays closed shell.
+- This is a check with one pair of orbitals, not a proof that no lower solution
+  exists. A closed-shell calculation of a molecule with fully stretched bonds
+  has several; use an unrestricted one there.
+
+## Density fitting
+
+**Theory Details** has a **Density fitting** tick box under **Speed**, off by
+default. It replaces the two-electron integrals of the Coulomb and the exact
+exchange energy by an expansion in an auxiliary basis (also called RI-JK). It
+works for every method, open shells included, and for energies, forces,
+geometry optimisations, scans, frequencies, transition states and reaction
+paths. Forces and optimisations, frequencies and transition-state steps gain
+most, and larger molecules need much less memory; a single energy of a small
+molecule gains little.
+
+**Never mix total energies with and without density fitting** in one reaction
+energy, barrier, scan or counterpoise correction. The fitted total energy is a
+different number: for molecules of H to Cl the difference was up to 0.1
+millihartree per atom, 0.17 with 3-21G and 0.36 with STO-3G; for Br with STO-3G
+it is 1.8. When every energy of a comparison is fitted, these differences
+cancel: the reaction and barrier energies tried change by at most 0.3 kJ/mol,
+also with Sc, Zn, Ge, Se and Br. Compare Energies, the Reaction panel and the key data of a
+workflow treat "density fitting" as part of the method, so they warn or show no
+number when the two are mixed. Numbers you copy out yourself are not checked.
+A calculation without this setting, such as an older one, used the exact
+integrals.
+
+The auxiliary basis follows from the basis set:
+
+| Basis set | Auxiliary set | Made for it? |
+|---|---|---|
+| def2-SVP, def2-TZVP | def2-universal-JKFIT | yes |
+| cc-pVTZ | cc-pVTZ-JKFIT (H, B-F, Al-Cl, Ga-Br) | yes |
+| STO-3G, 3-21G, 6-31G, 6-31G\*, 6-31+G\*, 6-311G\*, cc-pVDZ, aug-cc-pVDZ | def2-universal-JKFIT | no, tried with ECCE-QM |
+
+For the last row no set made for the basis is in ECCE. The set was accepted
+because of these errors (fitted minus exact; four reactions of small molecules
+of C, N, O, F and H with Hartree-Fock and B3LYP, and the barrier and reaction
+energy of butadiene + ethene, also with PBE0; total energies of eight small
+molecules of H to Cl). For comparison, def2-SVP with the set made for it: 0.21 and 0.10.
+
+Where the SCF has [two solutions](#when-the-scf-has-two-solutions) close
+together, a fitted run can end in another one than an exact run. The second
+start described above settles most such cases (ethene twisted by 90 degrees,
+square cyclobutadiene, H2 at 2.5 angstrom, ZnO). Of about 350 difficult cases
+three were left, N2 and water with all bonds stretched to 2.2 angstrom
+(closed-shell Hartree-Fock), where the two runs differ by 0.4 to 19 kJ/mol. **Prefer the exact
+integrals for stretched bonds**, and if fitted and exact energies differ by much
+more than the errors in the table below, take the solution with the lower
+energy. When the gap between occupied and empty orbitals is small, the output
+says that another solution is possible (`density_fitting_note`).
+
+| Basis set | Largest error of a reaction or barrier, kJ/mol | Largest error of a total energy, millihartree per atom |
+|---|---|---|
+| STO-3G | 0.18 | 0.36 |
+| 3-21G | 0.19 | 0.17 |
+| 6-31G | 0.17 | 0.04 |
+| 6-31G\* | 0.20 | 0.08 |
+| 6-31+G\* | 0.21 | 0.07 |
+| 6-311G\* | 0.16 | 0.05 |
+| cc-pVDZ | 0.19 | 0.07 |
+| aug-cc-pVDZ | 0.14 | 0.06 |
+
+Any other basis set, and an element the auxiliary set does not have, stops the
+calculation with a message that names it; tick the box off or choose another
+basis set. The output names the auxiliary set (`density_fitting`).
+
+The auxiliary sets come from the Basis Set Exchange, which gives Turbomole 7.3
+as their origin. Cite F. Weigend, J. Comput. Chem. 2008, 29, 167
+(def2-universal-JKFIT) or F. Weigend, Phys. Chem. Chem. Phys. 2002, 4, 4285
+(cc-pVTZ-JKFIT).
+
 ## What you get
 
 - the total energy, and its parts (nuclear repulsion, one-electron, Coulomb,
@@ -197,8 +351,9 @@ ECCE-QM keeps all two-electron integrals in memory. This makes each SCF cycle
 fast, and it sets the size limit: the memory needed grows as the fourth power
 of the number of basis functions, about 170 MB for 114 functions and about 4 GB
 for 250. The program refuses a calculation whose integrals would need more
-than 12 GB, and ECCE warns before launching one with more than 25 atoms or 150
-basis functions. The warning is only a warning; you can launch anyway.
+than 12 GB (about 330 functions), and ECCE warns before launching one with more
+than 25 atoms or 150 basis functions. With density fitting the memory grows as
+the third power only: about 0.3 GB for 250 functions. The warning is only a warning; you can launch anyway.
 The larger basis sets matter here: water has 13 basis functions in 6-31G but
 41 in aug-cc-pVDZ and 58 in cc-pVTZ, so a molecule that is quick with 6-31G*
 can need much more memory and time with aug-cc-pVDZ or cc-pVTZ.
@@ -211,7 +366,11 @@ with B3LYP and 6-31G*: ethanol takes about two minutes for its frequencies,
 and about ten minutes when Raman activities are included, a little over five
 times as long. Benzene takes 10 minutes with Hartree-Fock and 23 minutes with
 B3LYP on an 8-core desktop computer; a laptop with four cores takes about
-twice as long. ECCE shows an estimate and asks before launching a frequency
+twice as long. (These times are for the displaced-geometry method, still used
+with Raman and for restricted open shells. Closed shells and unrestricted
+calculations compute the second derivatives directly and are much faster:
+benzene with B3LYP and 6-31G* takes under a minute on four recent cores, and a
+16-atom transition state about a minute.) ECCE shows an estimate and asks before launching a frequency
 run that is expected to take long, Raman activities included.
 
 The displaced geometries of a frequency calculation are independent, so
@@ -222,9 +381,9 @@ to 10 minutes; the gain is modest because the integrals and the integration
 grid already use every core. `parallel_points false` in the input, or the
 environment variable `ECCE_QM_SERIAL`, runs the points one after another.
 
-Where the compiler supports it (the Linux version), the integrals and the
-integration grid use all the cores of the computer. The macOS version of
-ECCE-QM runs on one core, which makes it slower there.
+The integrals and the integration grid run on as many processors as you ask for
+in the Launcher (on this computer the default is all its cores), on Linux,
+macOS and Windows. The output says how many threads were used (`threads`).
 
 ## How it was checked
 

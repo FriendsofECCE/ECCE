@@ -10,12 +10,16 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include <algorithm>
+#include <cerrno>
+#include <cstdint>
+#include <random>
 #include <string>
   using std::string;
 
 #include <iomanip>
   using std::ios;
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <iterator>
 #ifdef _WIN32
@@ -30,6 +34,7 @@
 #include <stdlib.h>    // getenv
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <strings.h>   // strcasecmp
 
@@ -43,6 +48,7 @@
 #include "util/EcceMap.H"
 #include "util/TDateTime.H"
 #include "util/STLUtil.H"
+#include "util/StringConverter.H"
 #include "util/ETimer.H"
 #include "util/ResourceUtils.H"
 
@@ -50,26 +56,34 @@
 #include "tdat/QueueMgr.H"
 #include "tdat/RefMachine.H"
 #include "tdat/SubmitHeaderCheck.H"
+#include "tdat/ExcludeNodes.H"
+#include "tdat/GpuLaunchCheck.H"
 #include "tdat/RefQueueMgr.H"
 #include "tdat/AuthCache.H"
+#include "tdat/MachineProfile.H"
 
 #include "dsm/DavCalculation.H"
 #include "dsm/VDoc.H"
 #include "dsm/MachineConfig.H"
 #include "dsm/NWChemMDModel.H"
+#include "dsm/ChemistryTask.H"
 #include "dsm/TaskJob.H"
+#include "dsm/GromacsCalc.H"
 #include "dsm/ICalculation.H"
 #include "dsm/Session.H"
 #include "dsm/JCode.H"
 #include "dsm/CodeFactory.H"
 #include "dsm/MdTask.H"
 #include "dsm/EDSIFactory.H"
+#include "util/ServerList.H"
 #include "dsm/ResourceType.H"
 #include "dsm/ResourceDescriptor.H"
 
 
 #include "comm/RCommand.H"
 #include "comm/Launch.H"
+#include "util/MiniJson.H"
+#include "util/MdAnalysisRun.H"
 
 #define MAXLINE 256
 
@@ -91,6 +105,126 @@ static bool putOnLogin(RCommand* conn, const vector<string>& files,
   return false;
 }
 
+static const uint32_t REMOTE_JOB_FRAME_MAX = 2 * 1024 * 1024;
+
+static string jsonQuote(const string& value)
+{
+  string out = "\"";
+  for (size_t i = 0; i < value.size(); ++i) {
+    const unsigned char c = (unsigned char)value[i];
+    switch (c) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\b': out += "\\b"; break;
+      case '\f': out += "\\f"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (c < 0x20) {
+          char hex[7];
+          snprintf(hex, sizeof hex, "\\u%04x", c);
+          out += hex;
+        } else out += (char)c;
+    }
+  }
+  out += '"';
+  return out;
+}
+
+static bool sendRemoteFrame(RCommand* connection, const string& frame)
+{
+  if (!connection || frame.size() > REMOTE_JOB_FRAME_MAX) return false;
+  const uint32_t n = (uint32_t)frame.size();
+  string wire(4, '\0');
+  wire[0] = (char)(n >> 24);
+  wire[1] = (char)(n >> 16);
+  wire[2] = (char)(n >> 8);
+  wire[3] = (char)n;
+  wire += frame;
+  const bool sent = connection->streamWriteRaw(wire);
+  std::fill(wire.begin(), wire.end(), '\0');
+  return sent;
+}
+
+static bool readRemoteExact(int fd, char *out, size_t size)
+{
+  size_t done = 0;
+  while (done < size) {
+    ssize_t n = read(fd, out + done, size - done);
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) return false;
+    done += (size_t)n;
+  }
+  return true;
+}
+
+static bool readRemoteFrame(int fd, string& frame)
+{
+  unsigned char h[4];
+  if (fd < 0 || !readRemoteExact(fd, (char*)h, sizeof h)) return false;
+  const uint32_t n = ((uint32_t)h[0] << 24) | ((uint32_t)h[1] << 16) |
+                     ((uint32_t)h[2] << 8) | (uint32_t)h[3];
+  if (n > REMOTE_JOB_FRAME_MAX) return false;
+  frame.resize(n);
+  return n == 0 || readRemoteExact(fd, &frame[0], n);
+}
+
+static string remoteRequestId()
+{
+  unsigned char b[16];
+  std::random_device random;
+  for (size_t i = 0; i < sizeof b; ++i) b[i] = (unsigned char)random();
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  char id[37];
+  snprintf(id, sizeof id,
+    "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+    b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+    b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+  return id;
+}
+
+static bool runRemotePromptDialog(const string& kind, const string& prompt,
+                                  bool echo, string& answer)
+{
+  const string mode = kind == "confirm" ? "confirm" :
+                      echo ? "prompt" : "pass";
+  const string caption = kind == "authentication" ?
+    "Remote SSH authentication" : "Remote job submission";
+  string command = Ecce::ecceBinCommand("msgdialog");
+#ifdef _WIN32
+  command += " " + Ecce::winArg(mode) + " " + Ecce::winArg(caption) +
+             " " + Ecce::winArg(prompt);
+  const int status = Ecce::readCommand(command, answer, false);
+#else
+  command += " " + RCommand::quotePath(mode) + " " +
+             RCommand::quotePath(caption) + " " + RCommand::quotePath(prompt);
+  const int status = Ecce::readCommand(command, answer);
+#endif
+  if (status < 0) return false;
+  const string::size_type eol = answer.find_first_of("\r\n");
+  if (eol != string::npos) answer.resize(eol);
+  return !answer.empty();
+}
+
+static bool answerRemotePrompt(RCommand* connection, const MiniJson& request)
+{
+  const string kind = request.get("kind").str();
+  const string prompt = request.get("prompt").str();
+  const bool echo = request.get("echo").type() == MiniJson::Bool &&
+                    request.get("echo").boolean();
+  const string sequence = request.get("sequence").str();
+  if (kind.empty() || sequence.empty()) return false;
+  string answer;
+  const bool accepted = runRemotePromptDialog(kind, prompt, echo, answer);
+  const string frame = "{\"type\":\"answer\",\"sequence\":" + sequence +
+    ",\"accepted\":" + string(accepted ? "true" : "false") +
+    ",\"answer\":" + jsonQuote(answer) + "}";
+  std::fill(answer.begin(), answer.end(), '\0');
+  return sendRemoteFrame(connection, frame) && accepted;
+}
+
 // eccejobmonitor's polling pause, in seconds, for a job on this computer
 // with no queue manager (its default is 10).
 static const int LOCAL_MONITOR_PAUSE = 2;
@@ -102,6 +236,11 @@ const LaunchData Launch::p_opData[] = {
   // Remote login first to catch problems there right away
   {  "Verifying remote login...",
      (launchOperation)&Launch::validateRemoteLogin},
+
+  // Before the deck is made: a missing program is then said plainly, ahead of
+  // whatever gensub reports about it (#1422).
+  {  "Looking for the program on the machine...",
+     (launchOperation)&Launch::validateCodeProgram},
 
   // Local operations
   {  "Validating local directory...",
@@ -118,8 +257,8 @@ const LaunchData Launch::p_opData[] = {
      (launchOperation)&Launch::validateRemoteDir},
   {  "Verifying scratch directory...",
      (launchOperation)&Launch::validateScratchDir},
-  {  "Verifying remote perl...",
-     (launchOperation)&Launch::validateRemotePerl},
+  {  "Verifying remote python or perl...",
+     (launchOperation)&Launch::validateRemoteInterpreter},
 
   // Local=>Remote copy before submit
   {  "Transferring files...",
@@ -146,6 +285,11 @@ const LaunchData Launch::p_opDataLocal[] = {
      (launchOperation)&Launch::generateJobSubmissionFile},
   {  "Generating job monitoring configuration files...",
      (launchOperation)&Launch::generateJobMonitoringFiles}
+};
+
+const LaunchData Launch::p_opDataRemoteSubmit[] = {
+  {  "Submitting through the data server...",
+     (launchOperation)&Launch::remoteSubmit}
 };
 
 class CalcInfo {
@@ -206,33 +350,6 @@ static string stagedTopologyName(const CalcInfo *c)
   return c->isGromacs ? string("topol.top") : c->mdSystemName + ".top";
 }
 
-// A GROMACS provider holds up to two files of one type: what the user
-// attached (an input) and what its run ended with (an output named
-// resultName).  The next task starts from the result when there is one;
-// a task's own previous result is never its start.  The trailing-digit
-// pick of getDataFile would choose between them by file name.
-static vector<EcceURL> gromacsStartFile(TaskJob *t, JCode::CodeFileType type,
-                                        bool ownTask, const string& resultName)
-{
-  vector<EcceURL> all = t->getDataFiles(type);
-  vector<EcceURL> inputs, results, named;
-  for (size_t i = 0; i < all.size(); i++) {
-    if (all[i].toString().find("/Outputs/") == string::npos)
-      inputs.push_back(all[i]);
-    else {
-      results.push_back(all[i]);
-      if (!resultName.empty() && all[i].getFilePathTail() == resultName)
-        named.push_back(all[i]);
-    }
-  }
-  vector<EcceURL> pool = ownTask ? inputs
-                       : !named.empty() ? named
-                       : !inputs.empty() ? inputs : results;
-  vector<EcceURL> pick;
-  if (!pool.empty()) pick.push_back(t->getLatestDataFile(pool));
-  return pick;
-}
-
 // Copies a stored file to the run directory.  GROMACS files go across
 // whole, since the line copy always ends the file with a newline.  Lines have
 // no length limit: a fixed-buffer getline stops at the first long line and
@@ -268,6 +385,11 @@ static void copyStoredFile(istream *is, ofstream &ofs, bool whole)
 //
 ///////////////////////////////////////////////////////////////////////////////
 std::function<string()> Launch::authPipeData;
+std::function<string(const string&)> Launch::authDataForUrl;
+std::function<bool(const string&, bool, string&)> Launch::inputPrompt;
+bool Launch::serverOwnedMonitoring = false;
+string Launch::serverWorkerDirectory;
+long Launch::serverWorkerPid = 0;
 
 Launch::Launch(TaskJob* task,
                EcceMap& kvargs,
@@ -287,9 +409,9 @@ Launch::Launch(TaskJob* task,
   // study: its start structure and topology are the ones attached to it.
   if (session == 0 &&
       task->getContentType() == ResourceDescriptor::CT_MDRUN) {
-    p_restartFile = gromacsStartFile(task, JCode::RESTART_OUTPUT, true, "");
+    p_restartFile = GromacsCalc::startFile(task, JCode::RESTART_OUTPUT, true, "");
     if (!p_restartFile.empty()) p_restartProvider = task;
-    p_topologyFile = gromacsStartFile(task, JCode::TOPOLOGY_OUTPUT, true, "");
+    p_topologyFile = GromacsCalc::startFile(task, JCode::TOPOLOGY_OUTPUT, true, "");
     if (!p_topologyFile.empty()) p_topologyProvider = task;
   }
 
@@ -314,7 +436,7 @@ Launch::Launch(TaskJob* task,
     p_restartFile.clear();
     p_topologyFile.clear();
     if (gromacsInputs &&
-        !gromacsStartFile(task, JCode::RESTART_OUTPUT, true, "").empty()) {
+        !GromacsCalc::startFile(task, JCode::RESTART_OUTPUT, true, "").empty()) {
       p_restartProvider = task;
       finishedSearch = true;
     }
@@ -343,7 +465,7 @@ Launch::Launch(TaskJob* task,
     searchTask = dynamic_cast<TaskJob*>(EDSIFactory::getResource(task->getURL()));
     finishedSearch = false;
     if (gromacsInputs &&
-        !gromacsStartFile(task, JCode::TOPOLOGY_OUTPUT, true, "").empty()) {
+        !GromacsCalc::startFile(task, JCode::TOPOLOGY_OUTPUT, true, "").empty()) {
       p_topologyProvider = task;
       finishedSearch = true;
     }
@@ -393,7 +515,7 @@ Launch::Launch(TaskJob* task,
         string result;
         if (md != 0) result = k == 0 ? md->getRestartName() : md->getTopologyName();
         (k == 0 ? p_restartFile : p_topologyFile) =
-          gromacsStartFile(prov, ft, prov == task, result);
+          GromacsCalc::startFile(prov, ft, prov == task, result);
       }
     }
 
@@ -465,7 +587,9 @@ Launch::Launch(TaskJob* task,
   p_valid = true;
   p_storeStarted = false;
   p_connection = (RCommand*)0;
+  p_controlConnection = (RCommand*)0;
   p_localconn = (RCommand*)0;
+  p_remoteSubmit = false;
   p_curOp = 0;
   cacheCalcInfo(importDir, importName, reparse);
 
@@ -479,10 +603,17 @@ Launch::Launch(TaskJob* task,
   p_localOnly = (launchMachine != (RefMachine*)0 &&
                  launchMachine->noRemoteAccess());
 
+  if (!p_localOnly && fullLaunchFlag && !serverOwnedMonitoring) {
+    p_remoteSubmit = ServerList::remoteSubmitSelected(p_cache->calcURL);
+  }
+
   if (p_localOnly) {
     p_ops = p_opDataLocal;
     p_numOps = sizeof(p_opDataLocal)/sizeof(LaunchData);
     // fullLaunchFlag is meaningless here: there is no submit step to drop.
+  } else if (p_remoteSubmit) {
+    p_ops = p_opDataRemoteSubmit;
+    p_numOps = sizeof(p_opDataRemoteSubmit)/sizeof(LaunchData);
   } else {
     p_ops = p_opData;
     p_numOps = sizeof(p_opData)/sizeof(LaunchData);
@@ -513,11 +644,16 @@ Launch::~Launch(void)
   p_options->clear();
   delete p_options;
 
-  if (!p_cache->frontendFlag) {
+  if (!p_cache->frontendFlag && !serverOwnedMonitoring) {
     // deleting the remote connection completely hoses job monitoring when it
     // is done as a child process
     if (p_connection != (RCommand*)0)
       delete p_connection;
+  }
+
+  if (p_controlConnection != (RCommand*)0) {
+    p_controlConnection->stopStream();
+    delete p_controlConnection;
   }
 
   if (p_localconn != (RCommand*)0)
@@ -574,6 +710,13 @@ cout << "operation: " << p_ops[p_curOp].description << endl;
   }
   else if (p_localconn!=NULL && !p_localconn->isOpen()) {
     p_lastMessage = p_localconn->commError();
+    p_valid = false;
+  }
+  else if (p_valid && p_curOp == 0 && p_taskjob && p_taskjob->application() &&
+           !p_taskjob->application()->missingPack().empty()) {
+    // Before any login: without the code's pack there is no parse
+    // descriptor or job script to stage (#475).
+    p_lastMessage = p_taskjob->application()->missingPackMessage();
     p_valid = false;
   }
   else if (p_valid && p_curOp<p_numOps) {
@@ -645,7 +788,7 @@ string Launch::waitsFor(TaskJob *task)
     return "";
   // a structure attached to the task itself does not depend on the provider
   if (task->getApplicationType() == ResourceDescriptor::AT_GROMACS &&
-      !gromacsStartFile(task, JCode::RESTART_OUTPUT, true, "").empty())
+      !GromacsCalc::startFile(task, JCode::RESTART_OUTPUT, true, "").empty())
     return "";
   TaskJob *prov =
     dynamic_cast<TaskJob*>(task->getInputProvider(task->getSession()));
@@ -738,11 +881,15 @@ void Launch::cacheCalcInfo(const string& importDir, const string& importName,
 
   p_cache->scriptName = submitPrefix + p_taskjob->getName();
 
-  // Create a temporary staging directory for the input file and other
-  // configuration files created by this class.
-  SDirectory* dir = TempStorage::getTempJobDirectory(
-                                p_taskjob->getURL().getFilePathTail().c_str());
-  p_cache->directory = dir->path();
+  // The server-owned request directory holds monitor config and bookmarks
+  // across worker restarts. Ordinary client launches keep using temp space.
+  if (serverOwnedMonitoring && !serverWorkerDirectory.empty()) {
+    p_cache->directory = serverWorkerDirectory;
+  } else {
+    SDirectory* dir = TempStorage::getTempJobDirectory(
+                                  p_taskjob->getURL().getFilePathTail().c_str());
+    p_cache->directory = dir->path();
+  }
 
   const JCode* jcode = p_taskjob->application();
   p_cache->appName = jcode->name();
@@ -772,6 +919,15 @@ void Launch::cacheCalcInfo(const string& importDir, const string& importName,
         !launchdata.account.empty());
     if (!w.empty())
       p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+    const string g = GpuLaunchCheck::warning(
+        RefMachine::config(p_cache->machineName), p_cache->codeName,
+        launchdata.gpus);
+    if (!g.empty())
+      p_launchWarning = p_launchWarning.empty() ? g : p_launchWarning + "\n" + g;
+    const string x = ExcludeNodes::warning(
+        RefMachine::config(p_cache->machineName), queueMgrName);
+    if (!x.empty())
+      p_launchWarning = p_launchWarning.empty() ? x : p_launchWarning + "\n" + x;
   }
 
   p_cache->scratchDir = launchdata.scratchdir;
@@ -884,7 +1040,8 @@ string Launch::stagingDirectory(void) const
 //  a noRemoteAccess launch keeps it, it is what the user copies.
 void Launch::removeStaging(void)
 {
-  if (p_storeStarted || p_localOnly || p_cache == (CalcInfo*)0 ||
+  if (serverOwnedMonitoring || p_storeStarted || p_localOnly ||
+      p_cache == (CalcInfo*)0 ||
       p_cache->directory.empty())
     return;
   SDirectory dir(p_cache->directory.c_str());
@@ -1488,12 +1645,100 @@ string Launch::cp2kCopyBackPatterns(const string& deck)
 //  man
 //
 //  Description
-//    Returns true if perl (hopefully v5) is found on the remote server.
+//    Returns true if python3 (3.6 or newer) or perl is found on the remote
+//    server; the job monitor and the job script's helpers run on one of them
+//    (python3 preferred; JobStore's initMon chooses).
 //
 //////////////////////////////////////////////////////////////////////////////
-bool Launch::validateRemotePerl(void)
+bool Launch::validateRemoteInterpreter(void)
 {
-  return (checkRemoteCmd("perl -v", "perl not found on remote machine."));
+  if (p_connection->exec(
+      "python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)'"))
+    return true;
+  return (checkRemoteCmd("perl -e 'exit 0'",
+      "Neither python3 (version 3.6 or newer) nor perl was found on the "
+      "remote machine; ECCE's job monitor needs one of them."));
+}
+
+
+//  A job submitted to a machine where the code is not installed is accepted
+//  by the queue and fails there, with nothing said before the submit (#1422).
+//  The program registered for this machine is therefore looked for on it.
+//  Warn, never block: a site may provide the program another way (an ECCE_*
+//  override in the machine's environment), and the user decides.
+bool Launch::validateCodeProgram(void)
+{
+  if (p_cache == 0 || p_cache->reparse)
+    return true;
+  const string code = p_cache->codeName;
+  const string machine = p_cache->machineName;
+  if (code.empty() || machine.empty())
+    return true;
+  //  ECCE's own program travels with ECCE.
+  if (RefMachine::bundledCode(code, machine))
+    return true;
+
+  //  A module puts the program on the machine only when the job script loads
+  //  it, so there is nothing to look for now.
+  string lcode;
+  (void)StringConverter::toLower(code, lcode);
+  const map<string,string> cfg = RefMachine::config(machine);
+  if (cfg.find(lcode + "modules") != cfg.end())
+    return true;
+
+  RefMachine *rm = RefMachine::refLookup(machine);
+  const string path = rm == 0 ? string() :
+      RefMachine::exePath(code, machine, rm->vendor(), rm->model());
+  const string where = "Tools > Register Machines, Codes tab.";
+
+  if (path.empty()) {
+    //  The machine entry lists the code but names no program for it.
+    const string w = code + " has no program registered for " + machine +
+        ". The job will fail there unless the machine's own setup provides "
+        "the program. Set its path in " + where;
+    p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+    return true;
+  }
+
+  const string notChecked = "Could not look for " + code + " on " + machine + ".";
+  if (p_connection == (RCommand*)0 || !p_connection->isOpen()) {
+    p_infoMessage = notChecked;
+    return true;
+  }
+
+  //  A Windows path (C:\G16W\g16.exe) is not a path to the sh that runs the
+  //  job script; gensub translates it there, so it is left alone here.
+  if (path.find('\\') != string::npos ||
+      (path.size() > 1 && path[1] == ':'))
+    return true;
+
+  //  A path with no directory is a program name the machine's PATH resolves;
+  //  the file is never run, only looked for, so a program of the same name
+  //  elsewhere is not started.
+  const string quoted = RCommand::quotePath(path);
+  const string cmd =
+      "p=" + quoted + "; "
+      "case \"$p\" in */*) [ -x \"$p\" ] && echo ECCE-PROG-OK || "
+      "echo ECCE-PROG-MISSING ;; "
+      "*) command -v \"$p\" >/dev/null 2>&1 && echo ECCE-PROG-OK || "
+      "echo ECCE-PROG-MISSING ;; esac";
+
+  string output;
+  if (!p_connection->execout(cmd, output, "", 30)) {
+    p_infoMessage = notChecked;
+    return true;
+  }
+  if (output.find("ECCE-PROG-MISSING") == string::npos) {
+    if (output.find("ECCE-PROG-OK") == string::npos)
+      p_infoMessage = notChecked;
+    return true;
+  }
+
+  const string w = code + " was not found at " + path + " on " + machine +
+      ". The job will fail there unless the machine's own setup provides the "
+      "program. Check the path in " + where;
+  p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+  return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1729,6 +1974,8 @@ bool Launch::generateJobMonitoringFiles(void)
 
     //  A code that keeps its auxiliary output (ORCA's .gbw) has the
     //  monitor send it with the run's other files at the end.
+    //  One filesToTransfer line in all: the monitor keeps the last.
+    string transfer;
     {
       string retain;
       const JCode* jc = p_taskjob->application();
@@ -1736,10 +1983,10 @@ bool Launch::generateJobMonitoringFiles(void)
       substituteRealFileName(aux);
       string only;
       if (jc != 0 && jc->get_string("RetainOutputFile", only) && !only.empty())
-        monitorConfigFile << "filesToTransfer " << only << endl;
+        transfer = only;
       else if (jc != 0 && !aux.empty() &&
           jc->get_string("RetainAuxiliaryOutput", retain) && retain == "yes")
-        monitorConfigFile << "filesToTransfer " << aux << endl;
+        transfer = aux;
     }
 
     //  GROMACS mdrun leaves its binary results in the run directory; the
@@ -1748,9 +1995,14 @@ bool Launch::generateJobMonitoringFiles(void)
     //  ecce_pp.top is the topology grompp resolved: what mdanalysis and
     //  ecce-gmxanalysis read on the client.  The .mdp decides as well as the
     //  model, since a task's .mdp may be the user's own (Inputs tab).
-    if (p_cache->isGromacs && !p_isPrepareTask) {
+    //  Other codes name the one trajectory the same panels read (#1484).
+    const JCode* mdCode = p_taskjob->application();
+    MdAnalysisRun::Offer offer;
+    const bool offered = mdCode != 0 && MdAnalysisRun::offer(mdCode->name(), offer);
+    if (offered || (p_cache->isGromacs && !p_isPrepareTask)) {
       string gmx;
-      if (!p_cache->mdLeaveTraj) {
+      if (offered) gmx = offer.trajectory;
+      else if (!p_cache->mdLeaveTraj) {
         int xtc = 0, vel = 0;
         mdpOutputSteps(p_taskjob, xtc, vel);
         gmx = "ener.edr topol.tpr ecce_pp.top";
@@ -1760,11 +2012,11 @@ bool Launch::generateJobMonitoringFiles(void)
         if (p_cache->mdPull) gmx += " pullx.xvg pullf.xvg";
       }
       if (!gmx.empty()) {
-        monitorConfigFile << "filesToTransfer " << gmx << endl;
+        transfer += (transfer.empty() ? "" : " ") + gmx;
 
         //  How large a single fetched file may be before the monitor leaves
         //  it on the machine (in MB); ECCE_GROMACS_FETCH_LIMIT overrides it.
-        //  Only these GROMACS trajectory files are capped: an orbital guess
+        //  Only these trajectory files are capped: an orbital guess
         //  (.chk/.gbw/.movecs) must come back however large it is.
         long fetchLimit = 500;
         if ((value = getenv("ECCE_GROMACS_FETCH_LIMIT")) != NULL) {
@@ -1774,8 +2026,12 @@ bool Launch::generateJobMonitoringFiles(void)
             fetchLimit = parsed;
         }
         monitorConfigFile << "fileSizeLimit " << fetchLimit << endl;
+        if (offered)
+          monitorConfigFile << "sizeLimitedFiles " << offer.trajectory << endl;
       }
     }
+    if (!transfer.empty())
+      monitorConfigFile << "filesToTransfer " << transfer << endl;
 
     monitorConfigFile << "parseTypes ALL" << endl;
 
@@ -1817,8 +2073,8 @@ bool Launch::generateJobMonitoringFiles(void)
   }
 
   // .desc file
-  string sourceDescName = Ecce::ecceDataControllersPath();
-  sourceDescName += "/" + jcode->parseDescriptor();
+  // Staged from wherever the code's parser files are: a pack's, if installed.
+  string sourceDescName = Ecce::codeFile(Ecce::CodeParsers, jcode->parseDescriptor());
 
   string targetDescName = p_cache->directory;
   targetDescName += "/" + jcode->parseDescriptor();
@@ -2171,8 +2427,8 @@ bool Launch::moveFiles(void)
       }
     }
 
-    char** fromFiles = (char**)malloc((incount+5) * sizeof(char*));
-    fromFiles[incount+4] = NULL;
+    char** fromFiles = (char**)malloc((incount+6) * sizeof(char*));
+    fromFiles[incount+5] = NULL;
 
     // primary input file
     string inputFileName = tmpInput;
@@ -2233,6 +2489,11 @@ bool Launch::moveFiles(void)
     monitor += "/scripts/eccejobmonitor";
     fromFiles[incount+3] = (char*)monitor.c_str();
 
+    // The Perl twin goes too: a compute host without python3 3.6 runs it
+    // (JobStore's initMon chooses).
+    string monitorPl = monitor + ".pl";
+    fromFiles[incount+4] = (char*)monitorPl.c_str();
+
     string password = (*p_options)["##password1##"];
     string toFile = p_cache->remoteDir;
 
@@ -2262,7 +2523,7 @@ bool Launch::moveFiles(void)
 #endif
       } else {
         (void)p_connection->exec(
-              "chmod u+w eccejobmonitor eccejobmonitor.conf *.desc submit__*");
+              "chmod u+w eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf *.desc submit__*");
       } 
     } else {
       if (!p_cache->frontendFlag) 
@@ -2271,7 +2532,7 @@ bool Launch::moveFiles(void)
         p_lastMessage = p_connection->commError();
     }
 
-    delete fromFiles;
+    free(fromFiles);
   }
   else {
     ret = false;
@@ -2320,18 +2581,23 @@ bool Launch::moveJobMonitoringFiles(void)
       fs.push_back(config);
       fs.push_back(desc);
       fs.push_back(monitor);
+      const string monitorPl = monitor + ".pl";
+      fs.push_back(monitorPl);
       ret = putOnLogin(p_connection, fs, p_cache->remoteDir) ||
             RCommand::put(errMessage, p_cache->fullMachineName,
                           p_cache->remoteShell, p_cache->userName,
-                          password, 4, (char*)config.c_str(),
+                          password, 5, (char*)config.c_str(),
                           (char*)desc.c_str(), (char*)monitor.c_str(),
+                          (char*)monitorPl.c_str(),
                           (char*)p_cache->remoteDir.c_str());
     } else {
-      const char *fromFiles[4];
+      const string monitorPl = monitor + ".pl";
+      const char *fromFiles[5];
       fromFiles[0] = (char*)config.c_str();
       fromFiles[1] = (char*)desc.c_str();
       fromFiles[2] = (char*)monitor.c_str();
-      fromFiles[3] = NULL;
+      fromFiles[3] = (char*)monitorPl.c_str();
+      fromFiles[4] = NULL;
       ret = p_connection->shellput(fromFiles, p_cache->remoteDir);
     }
 
@@ -2348,7 +2614,7 @@ bool Launch::moveJobMonitoringFiles(void)
 #endif
       } else {
         (void)p_connection->exec(
-                    "chmod u+w eccejobmonitor eccejobmonitor.conf *.desc");
+                    "chmod u+w eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf *.desc");
       }
     } else
       p_lastMessage = errMessage;
@@ -2421,25 +2687,32 @@ bool Launch::doLaunch(void)
         const bool shell = true;
 #endif
         string jobOut;
+        string jobId;
 
         ret = false;
-        if (Ecce::readCommand(jobCmd, jobOut, shell) >= 0) {
-          string jobId = jobOut.substr(0, jobOut.find('\n'));
-          if (!jobId.empty() && jobId[jobId.size()-1] == '\r')
-            jobId.erase(jobId.size()-1);
-          // handle job id dialog cancel button
-          if (!jobId.empty()) {
-            // update Jobdata structure with the id given by the user
-            p_cache->jobId = jobId;
+        bool promptAnswered = false;
+        if (inputPrompt) {
+          // A remote worker has no desktop msgdialog. Keep the prompt on the
+          // authenticated control session until the ID is durable below.
+          promptAnswered = inputPrompt(text, true, jobId);
+        } else if (Ecce::readCommand(jobCmd, jobOut, shell) >= 0) {
+          jobId = jobOut.substr(0, jobOut.find('\n'));
+          promptAnswered = true;
+        }
+        if (promptAnswered && !jobId.empty() && jobId[jobId.size()-1] == '\r')
+          jobId.erase(jobId.size()-1);
+        // handle job id dialog cancel button
+        if (promptAnswered && !jobId.empty()) {
+          // update Jobdata structure with the id given by the user
+          p_cache->jobId = jobId;
 
-            p_infoMessage = "Job id is " + p_cache->jobId;
+          p_infoMessage = "Job id is " + p_cache->jobId;
 
-            Jobdata jobdata = p_taskjob->jobdata();
-            jobdata.jobid = p_cache->jobId;
-            p_taskjob->jobdata(jobdata);
+          Jobdata jobdata = p_taskjob->jobdata();
+          jobdata.jobid = p_cache->jobId;
+          p_taskjob->jobdata(jobdata);
 
-            ret = true;
-          }
+          ret = true;
         }
         if (!ret) {
           p_lastMessage = "Job id must be entered.";
@@ -2454,6 +2727,252 @@ bool Launch::doLaunch(void)
   }
 
   return ret;
+}
+
+bool Launch::remoteSubmit(void)
+{
+  EcceURL dataServer(p_cache->calcURL);
+  p_controlConnection = new RCommand(dataServer.getHost(), "ssh", "bash",
+      "", "", "", "", "", "", "", 0, false);
+  if (!p_controlConnection->isOpen()) {
+    p_lastMessage = "Unable to open the data-server SSH control session: " +
+                    p_controlConnection->commError();
+    return false;
+  }
+  if (!p_controlConnection->startStream("/usr/bin/eccejobcontrol", true)) {
+    p_lastMessage = p_controlConnection->commError();
+    return false;
+  }
+
+  string frame, parseError;
+  if (!readRemoteFrame(p_controlConnection->streamFd(), frame)) {
+    p_lastMessage = "The data-server control command did not start";
+    return false;
+  }
+  MiniJson hello;
+  if (!MiniJson::parse(frame, hello, parseError) ||
+      hello.get("type").str() != "hello" ||
+      (hello.get("version").str() != "1" &&
+       hello.get("version").str() != "2")) {
+    p_lastMessage = "The data server does not support remote job submission";
+    return false;
+  }
+
+  const bool sendMachineProfile = hello.get("version").str() == "2";
+  string machineProfile;
+  if (sendMachineProfile) {
+    MachineProfile profile;
+    string error;
+    if (!profile.capture(p_cache->machineName, error)) {
+      p_lastMessage = error.empty() ?
+        "Unable to capture the selected machine profile" : error;
+      return false;
+    }
+    machineProfile = profile.encode();
+    if (machineProfile.empty() ||
+        machineProfile.size() > REMOTE_JOB_FRAME_MAX) {
+      p_lastMessage = "The selected machine profile is too large to send";
+      return false;
+    }
+  }
+
+  const string requestId = remoteRequestId();
+  const string request = string("{\"version\":") +
+    (sendMachineProfile ? "2" : "1") + ",\"request_id\":" +
+    jsonQuote(requestId) + ",\"calculation_url\":" +
+    jsonQuote(p_cache->calcURL) +
+    (sendMachineProfile ? ",\"machine_profile\":true}" : "}");
+  if (!sendRemoteFrame(p_controlConnection, request) ||
+      (sendMachineProfile &&
+       !sendRemoteFrame(p_controlConnection, machineProfile))) {
+    p_lastMessage = "Unable to send the remote launch request";
+    return false;
+  }
+
+  string credentials;
+  if (authDataForUrl) credentials = authDataForUrl(p_cache->calcURL);
+  else credentials = AuthCache::getCache().pipeDataFor(
+                           vector<string>(1, p_cache->calcURL));
+  if (credentials.empty() || credentials.size() > REMOTE_JOB_FRAME_MAX ||
+      !sendRemoteFrame(p_controlConnection, credentials)) {
+    std::fill(credentials.begin(), credentials.end(), '\0');
+    p_lastMessage = "Unable to hand off the data-server credentials";
+    return false;
+  }
+  std::fill(credentials.begin(), credentials.end(), '\0');
+
+  while (readRemoteFrame(p_controlConnection->streamFd(), frame)) {
+    MiniJson message;
+    if (!MiniJson::parse(frame, message, parseError) ||
+        message.type() != MiniJson::Object) {
+      p_lastMessage = "The data server returned an invalid control frame";
+      return false;
+    }
+    const string type = message.get("type").str();
+    if (type == "progress") {
+      p_infoMessage = message.get("text").str();
+    } else if (type == "prompt") {
+      if (!answerRemotePrompt(p_controlConnection, message)) {
+        p_lastMessage = "Remote submission stopped before authentication or "
+                        "confirmation was completed";
+        return false;
+      }
+    } else if (type == "result") {
+      const string state = message.get("state").str();
+      const string detail = message.get("detail").str();
+      if (state != "scheduler-id-recorded") {
+        p_lastMessage = detail.empty() ?
+          "The data server could not confirm a scheduler job ID" : detail;
+        return false;
+      }
+      Jobdata jobdata = p_taskjob->jobdata();
+      jobdata.jobid = detail;
+      p_taskjob->jobdata(jobdata);
+      if (message.get("state_code").type() == MiniJson::Number)
+        p_taskjob->setState((ResourceDescriptor::RUNSTATE)
+          atoi(message.get("state_code").str().c_str()));
+      p_infoMessage = "Job id is " + detail +
+                      "; the data-server worker is monitoring it";
+      const string warning = message.get("warning").str();
+      if (!warning.empty()) {
+        p_infoMessage = "Job id is " + detail +
+                        "; monitoring needs attention: " + warning;
+      }
+      p_controlConnection->stopStream();
+      return true;
+    } else {
+      p_lastMessage = "The data server returned an unknown control event";
+      return false;
+    }
+  }
+  const string ended = "The data-server control session ended before it "
+                       "confirmed the scheduler job ID";
+  string recovery;
+  bool handled = false;
+  if (resumeRemote(p_taskjob, recovery, authDataForUrl, handled)) {
+    p_lastMessage.clear();
+    p_infoMessage = recovery.empty() ?
+      "Job submission was accepted; monitoring resumed" : recovery;
+    return true;
+  }
+  p_lastMessage = ended;
+  if (handled && !recovery.empty()) p_lastMessage += ". " + recovery;
+  return false;
+}
+
+bool Launch::resumeRemote(TaskJob* task, string& message,
+    const std::function<string(const string&)>& authData, bool& handled)
+{
+  handled = false;
+  if (!task) {
+    message = "No calculation is available to reconnect";
+    return false;
+  }
+  const string calcUrl = task->getURL().toString();
+  EcceURL dataServer(calcUrl);
+  RCommand connection(dataServer.getHost(), "ssh", "bash",
+      "", "", "", "", "", "", "", 0, false);
+  if (!connection.isOpen()) {
+    message = "Unable to open the data-server SSH control session: " +
+              connection.commError();
+    handled = true;
+    return false;
+  }
+  if (!connection.startStream("/usr/bin/eccejobcontrol", true)) {
+    message = connection.commError();
+    handled = true;
+    return false;
+  }
+
+  string frame, parseError;
+  if (!readRemoteFrame(connection.streamFd(), frame)) {
+    message = "The data-server control command did not start";
+    handled = true;
+    return false;
+  }
+  MiniJson hello;
+  if (!MiniJson::parse(frame, hello, parseError) ||
+      hello.get("type").str() != "hello" ||
+      (hello.get("version").str() != "1" &&
+       hello.get("version").str() != "2")) {
+    message = "The data server does not support remote job recovery";
+    handled = true;
+    return false;
+  }
+
+  const string requestId = remoteRequestId();
+  const string request = "{\"version\":1,\"request_id\":" +
+    jsonQuote(requestId) + ",\"calculation_url\":" + jsonQuote(calcUrl) +
+    ",\"action\":\"resume\"}";
+  if (!sendRemoteFrame(&connection, request)) {
+    message = "Unable to send the remote monitor recovery request";
+    handled = true;
+    return false;
+  }
+  string credentials = authData ? authData(calcUrl) :
+    AuthCache::getCache().pipeDataFor(vector<string>(1, calcUrl));
+  if (credentials.empty() || credentials.size() > REMOTE_JOB_FRAME_MAX ||
+      !sendRemoteFrame(&connection, credentials)) {
+    std::fill(credentials.begin(), credentials.end(), '\0');
+    message = "Unable to hand off the data-server credentials";
+    handled = true;
+    return false;
+  }
+  std::fill(credentials.begin(), credentials.end(), '\0');
+
+  while (readRemoteFrame(connection.streamFd(), frame)) {
+    MiniJson response;
+    if (!MiniJson::parse(frame, response, parseError) ||
+        response.type() != MiniJson::Object) {
+      message = "The data server returned an invalid control frame";
+      handled = true;
+      return false;
+    }
+    const string type = response.get("type").str();
+    if (type == "progress") {
+      continue;
+    } else if (type == "prompt") {
+      if (!answerRemotePrompt(&connection, response)) {
+        message = "Remote monitor recovery stopped before authentication "
+                  "was completed";
+        handled = true;
+        return false;
+      }
+    } else if (type == "result") {
+      const string state = response.get("state").str();
+      const string detail = response.get("detail").str();
+      if (state == "not-found") {
+        handled = false;
+        return false;
+      }
+      handled = true;
+      if (state != "scheduler-id-recorded") {
+        message = detail.empty() ?
+          "The data server could not resume the job monitor" : detail;
+        return false;
+      }
+      Jobdata job = task->jobdata();
+      job.jobid = detail;
+      task->jobdata(job);
+      if (response.get("state_code").type() == MiniJson::Number)
+        task->setState((ResourceDescriptor::RUNSTATE)
+          atoi(response.get("state_code").str().c_str()));
+      message = "Monitoring reconnected to job " + detail +
+                " on the data server";
+      const string warning = response.get("warning").str();
+      if (!warning.empty()) message += "; monitoring needs attention: " + warning;
+      connection.stopStream();
+      return true;
+    } else {
+      message = "The data server returned an unknown control event";
+      handled = true;
+      return false;
+    }
+  }
+  message = "The data-server control session ended before it confirmed "
+            "monitor recovery";
+  handled = true;
+  return false;
 }
 
 // A submit that gave no answer may still have queued the job.  Look for it
@@ -2571,6 +3090,10 @@ bool Launch::launchNormal(void)
     if (output != "") {
       p_lastMessage += "\nJob submission output: ";
       p_lastMessage += output;
+      const string hint = ExcludeNodes::refusal(
+          RefMachine::config(p_cache->machineName), p_cache->mgr->name(), output);
+      if (!hint.empty())
+        p_lastMessage += "\n" + hint;
     }
   } else if (bgFlag) {
     // shell job id parsing hardwired to allow for variability in output
@@ -2666,7 +3189,7 @@ void Launch::prepareJobStore(void)
   // launch, reconnect, etc.) so this is the common location for this code
   // rather then in doLaunch.
   (void)p_connection->exec(
-              "chmod u+w eccejobmonitor eccejobmonitor.conf *.desc submit__*");
+              "chmod u+w eccejobmonitor eccejobmonitor.pl eccejobmonitor.conf *.desc submit__*");
   p_storePrepared = true;
 }
 
@@ -2686,29 +3209,88 @@ bool Launch::startJobStore(const string& importDir)
   const bool useInheritedConnection = p_cache->frontendFlag && !shared &&
       (!p_connection || p_connection->sshBackend() != "openssh");
 
-  if (useInheritedConnection) {
+  if (useInheritedConnection || serverOwnedMonitoring) {
     extern void jobstore_main(RCommand* remoteconn, const string& jobId,
                 const string& configFileName, const bool& restartFlag);
+    extern void jobstore_supervisor(RCommand* initialConnection,
+                const string& jobId, const string& configFileName,
+                const string& logFileName, int startupFd,
+                bool restartFirst);
 
     pid_t pid;
+    int workerReady[2] = {-1, -1};
+    if (serverOwnedMonitoring && pipe(workerReady) != 0) {
+      p_lastMessage = "Unable to create the remote monitor startup channel";
+      return false;
+    }
     string configFileName =  p_cache->directory + "/eccejobstore.conf";
 
     switch (pid = fork()) {
       case -1:
+        if (workerReady[0] >= 0) close(workerReady[0]);
+        if (workerReady[1] >= 0) close(workerReady[1]);
         p_lastMessage =
           "Unable to fork main launch process for job monitoring";
         return false;
 
       case 0:
-        jobstore_main(p_connection, p_cache->jobId, configFileName, false);
-        // should never get here because jobstore_main exits itself rather
-        // than returning
+        if (serverOwnedMonitoring) {
+          const string workerLog = p_cache->directory + "/eccejobmaster.log";
+#ifndef _WIN32
+          close(workerReady[0]);
+          // Detach from sshd's session/process group as well as its stdio.
+          // Otherwise closing the control channel can send this worker a
+          // hangup even though its file descriptors no longer reference SSH.
+          bool detached = setsid() >= 0;
+          // The worker must not keep the SSH control channel open after the
+          // parent confirms the scheduler ID. Its prompts are only valid
+          // during submission; later reauthentication requires a new client
+          // control request rather than a stale stream.
+          int nullFd = open("/dev/null", O_RDONLY);
+          int logFd = open(workerLog.c_str(), O_WRONLY | O_CREAT | O_APPEND,
+                           0600);
+          detached = detached && nullFd >= 0 && logFd >= 0;
+          if (detached && dup2(nullFd, STDIN_FILENO) < 0) detached = false;
+          if (logFd >= 0) {
+            if (dup2(logFd, STDOUT_FILENO) < 0 ||
+                dup2(logFd, STDERR_FILENO) < 0) detached = false;
+            if (logFd > STDERR_FILENO) close(logFd);
+          }
+          if (nullFd >= 0) close(nullFd);
+          const char ready = detached ? 'R' : 'E';
+          (void)write(workerReady[1], &ready, 1);
+          close(workerReady[1]);
+          if (!detached) _exit(1);
+#endif
+          jobstore_supervisor(p_connection, p_cache->jobId, configFileName,
+                              workerLog, -1, false);
+        } else {
+          jobstore_main(p_connection, p_cache->jobId, configFileName, false);
+        }
+        // jobstore_main exits; the supervisor returns only after monitoring
+        // reaches a terminal state or its restart budget is exhausted.
         _exit(0);
 
       default:
+        if (serverOwnedMonitoring) {
+          close(workerReady[1]);
+          char ready = 0;
+          ssize_t count;
+          do { count = read(workerReady[0], &ready, 1); }
+          while (count < 0 && errno == EINTR);
+          close(workerReady[0]);
+          if (count != 1 || ready != 'R') {
+            p_lastMessage = "Unable to detach the remote job monitor";
+            return false;
+          }
+        }
         // don't wait on child because it is going to be monitoring the
         // job and that normally completes after the parent launcher is closed
         ret = true;
+        if (serverOwnedMonitoring) {
+          serverWorkerPid = (long)pid;
+          updateState();
+        }
     }
   } else {
     // The job store uses the master's login and never logs in itself; when
@@ -2880,6 +3462,35 @@ void Launch::updateState(void)
 // Private Member Functions
 // ------------------------
 
+// A code whose input makes the structure itself (a melt of beads, #1202) has
+// its preprocessor write it to this file.  The calculation then holds what is
+// run, so the Viewer can show it and the trajectory fits it.
+void Launch::adoptMadeStructure(const string& path)
+{
+  ifstream is(path.c_str());
+  if (!is) return;
+  Fragment made;
+  ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_taskjob);
+  bool stored = false;
+  if (task && made.restoreMVM(is, 1.0, false)) {
+    std::unique_ptr<Fragment> old(task->fragment());
+    if (old) {
+      made.name(old->name());
+      made.charge(old->charge());
+    }
+    // Storing a structure resets the state to "created".
+    const ResourceDescriptor::RUNSTATE state = p_taskjob->getState();
+    stored = task->fragment(&made);
+    if (p_taskjob->getState() != state) p_taskjob->setState(state);
+  }
+  if (!stored) {
+    const string w = "The structure this input makes could not be stored, so "
+                     "the Viewer cannot show it. The job itself is not affected.";
+    p_launchWarning = p_launchWarning.empty() ? w : p_launchWarning + "\n" + w;
+  }
+}
+
+
 /////////////////////////////////////////////////////////////////////////////
 // Description
 //   Some options that can be set in the interface need to be added
@@ -2928,11 +3539,16 @@ bool Launch::postProcessInput(void)
     os.close();
 
     const JCode* jcode = p_taskjob->application();
-    string cmd = jcode->launchPPScript();
+    // By full path: a code pack's script is in no folder on PATH.
+    string cmd = RCommand::quotePath(Ecce::codeFile(Ecce::CodeParsers,
+                                                    jcode->launchPPScript()));
     cmd += " -p postParams";
 
     // cd to the local calculation directory where the input file is
     changeWD(p_cache->directory);
+
+    const string made = p_cache->directory + "/ecce-structure.mvm";
+    (void)std::remove(made.c_str());
 
     string output;
     string err = "Unable to execute launch post-processing command: " + cmd;
@@ -2958,6 +3574,7 @@ bool Launch::postProcessInput(void)
        }
        if (!pseudoDir.empty() && !p_cache->reparse)
          checkPseudoFiles(pseudoDir);
+       if (!p_cache->reparse) adoptMadeStructure(made);
        // Write it back out to dav.
        // I had to use the full path or I got corrupted data.  I don't know why.
        ifstream ifs((p_cache->directory + "/" + p_inputFile).c_str());
@@ -3125,6 +3742,11 @@ bool Launch::instanceScript(EcceMap& kv)
     }
     if (kv.count("##requestlines##") == 1 && !kv["##requestlines##"].empty()) {
       os << " -R " + kv["##requestlines##"] << "\n";
+    }
+    if (kv.count("##gpus##") == 1 && !kv["##gpus##"].empty() && kv["##gpus##"] != "0") {
+      os << " -G " + kv["##gpus##"] << "\n";
+      if (!kv["##gputype##"].empty()) os << " -g " + kv["##gputype##"] << "\n";
+      if (!kv["##gpurequest##"].empty()) os << " -U " + kv["##gpurequest##"] << "\n";
     }
     if (kv.count("##minscratch##") == 1) {
       tmpVal = kv["##minscratch##"];

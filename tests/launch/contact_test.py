@@ -355,7 +355,7 @@ def main():
             buildtree.missing("%s is not built in %s" % (exe, build))
     if not os.access(buildtree.exe(qmExe), os.X_OK):
         buildtree.missing("ecce-qm is not built (cmake -DECCE_BUILD_QM=ON)")
-    for tool in ("mosquitto", "perl"):
+    for tool in ("mosquitto",):
         if not shutil.which(tool, path=os.environ.get("PATH", "") + os.pathsep + "/usr/sbin"):
             launch.skip("%s is not installed" % tool)
     if not os.path.exists(os.path.join(build, "siteconfig-local", "DataServers")):
@@ -394,7 +394,10 @@ def main():
     cases = {
         "a": (caseStopped, {"ECCE_JOB_CONTACT_SECONDS": str(CONTACT)}),
         "b": (caseKilled, {"ECCE_JOB_CONTACT_SECONDS": str(CONTACT)}),
-        "d": (caseStalled, {"ECCE_JOB_STALL_SECONDS": "5",
+        #  The run ends soon after it resumes, and eccejobmaster deletes the
+        #  log of a run without errors: keep it, or there is nothing to read.
+        "d": (caseStalled, {"ECCE_JOB_LOGMODE": "yes",
+                            "ECCE_JOB_STALL_SECONDS": "5",
                             "ECCE_JOB_STALL_FEWSTEPS_SECONDS": "15"}),
         "c": (caseReconnect, {"ECCE_JOB_CONTACT_SECONDS": str(CONTACT),
                               "ECCE_JOB_RECONNECT_SECONDS": str(RECONNECT)}),

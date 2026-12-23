@@ -23,6 +23,7 @@ struct PropertyPanelDescription {
   bool consumer;
   bool allowPin;
   string group;   // heading in the Properties list; "Other" if none
+  string xAxis, yAxis;   // axis titles (TablePlotPropertyPanel); may be empty
   set<string> properties;
 };
 
@@ -43,13 +44,11 @@ class PropertyPanelFactory
 
   protected:
     PropertyPanelFactory();
-    void parsePropertyPanelDescriptorFile();
-    void createPropertyPanelDescriptions();
+    void readDescriptorFile(const string& file);
+    void createPropertyPanelDescriptions(DOMDocument *doc);
 
   private:
     static PropertyPanelFactory *p_singleton;
-
-    DOMDocument *p_doc;
 
     vector<PropertyPanelDescription*> p_panels; // indexed by doc order
     map<string, PropertyPanelDescription*> p_panelsByName; // indexed by name

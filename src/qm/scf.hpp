@@ -1,6 +1,9 @@
 // Self-consistent field: RHF/UHF/ROHF and the Kohn-Sham equivalents.
 #pragma once
+#include <cmath>
+#include <cstdlib>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 #include "basis.hpp"
@@ -10,6 +13,8 @@
 #include "xc.hpp"
 
 namespace qm {
+
+class DfStore;
 
 enum class Reference { Restricted, Unrestricted, RestrictedOpen };
 
@@ -30,6 +35,9 @@ struct ScfOptions {
   int grid_radial = 99;
   int grid_angular = 590;
   bool grid_prune = true;         // thin the angular grid near the nuclei
+  // Closed shells: a small grid carries the SCF to near convergence; the
+  // converged result is the full grid's (off: ECCE_QM_FULL_GRID, for tests).
+  bool small_grid_cycles = !std::getenv("ECCE_QM_FULL_GRID");
   bool verbose = false;
   // Unrestricted closed-shell-like start (na == nb): rotate the alpha HOMO
   // and LUMO of the starting orbitals by 45 degrees, so that a spin-polarised
@@ -45,6 +53,9 @@ struct ScfOptions {
   // cavity spheres are cavity_scale times the Bondi radii.
   double solvent_eps = 0;
   double cavity_scale = 1.2;
+  // Coulomb and exact exchange by density fitting (df.hpp) instead of the
+  // stored four-centre integrals.
+  bool fit = false;
   // Dispersion correction: "" none, "d3bj" Grimme D3 with BJ damping.
   std::string dispersion;
   std::function<void(const ScfCycle&)> on_cycle;  // called after every cycle
@@ -76,6 +87,21 @@ struct ScfResult {
   double e_solvent = 0;           // CPCM: polarisation energy q.V/2, part of energy
   double e_disp = 0;              // D3(BJ) dispersion energy, part of energy
   bool ivo_applied = false;       // virtuals are IVOs, not canonical
+  std::string fitting_set;        // name of the fitting set, empty: exact integrals
+  int fitting_functions = 0;
+  // The fitted integrals of this geometry, for its gradient and Hessian.
+  std::shared_ptr<const DfStore> fit;
+  // The smallest gap between an occupied and an empty orbital of one spin,
+  // before IVOs; infinite if there is none or the SCF did not converge.
+  double frontier_gap = INFINITY;
+  // The SCF was started again (see run_scf) from a solution with first_gap, and
+  // found one lower by lower_by; 0: none.
+  bool second_start = false;
+  double first_gap = 0, lower_by = 0;
+  // Free atom: the shells filled ("1s2 2s2 2p4") and the number
+  // of occupations of the valence shell compared.  Empty for anything else.
+  std::string atom_configuration;
+  int atom_starts = 0;
   std::string ivo_note;           // why IVOs were asked for but not made
 };
 
@@ -83,9 +109,16 @@ struct ScfResult {
 // the space orthogonal to the nocc occupied columns of C.  C and eps are
 // updated in place for columns nocc..n-1; the occupied ones are untouched.
 // Fprime, if given, receives F' (AO basis).
-void ivo_virtuals(const Mat& F, const Mat& S, const EriStore& eri, int nocc, Mat& C, Vec& eps,
+void ivo_virtuals(const Mat& F, const Mat& S, const TwoElectron& eri, int nocc, Mat& C, Vec& eps,
                   Mat* Fprime = nullptr);
 
+// Below this gap (hartree) a second SCF solution is within reach.  Exact
+// exchange widens the gap, so the limit grows with it.
+double small_gap_limit(const std::string& method);
+
+// Started from the atomic densities, an SCF that ends with a small gap is
+// started again with the occupied and the empty orbital turned by 45 degrees,
+// and the lower solution is kept.
 // guess: the converged result of a nearby geometry of the same molecule and
 // basis, used instead of the atomic-density guess (ignored if it does not fit).
 ScfResult run_scf(Basis& basis, const Molecule& mol, const ScfOptions& opt, const ScfResult* guess = nullptr);

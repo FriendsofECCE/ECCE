@@ -57,6 +57,7 @@ class AtomMeasureTorsion;
 class ChemistryTask;
 class ContextHistory;
 class GeomConstraintModel;
+class GeomConstraintUse;
 class GeomConstraintsDialog;
 class TearableContent;
 class ContextPanel;
@@ -123,6 +124,22 @@ public:
   bool ProcessDockResult(wxAuiPaneInfo& target,
                          const wxAuiPaneInfo& newPos) override;
 
+  //  A floating panel docks without Ctrl only on the right; on the top,
+  //  left and bottom it only moves, and docks there with Ctrl held (#1215).
+  //  wxAUI itself never docks while Ctrl is down, hence this override.
+  bool CanDockPanel(const wxAuiPaneInfo& p) override
+  {
+    return p.IsToolbar() ? wxAuiManager::CanDockPanel(p)
+                         : !wxGetKeyState(WXK_ALT);
+  }
+  //  The preview is hidden where the drop would not dock.
+  void ShowHint(const wxRect& rect) override;
+
+  //  Test hook: the drop of floating pane <name> on side <dir> (a
+  //  wxAUI_DOCK_*) with Ctrl <ctrl>, as a mouse drop would leave it.
+  //  Returns true when the pane docked.
+  bool simulateDrop(const wxString& name, int dir, bool ctrl);
+
   static void keepIndexOnTop(wxAuiManager& mgr);
 
   void setFloatParent(wxWindow *w) { p_floatParent = w; }
@@ -145,6 +162,10 @@ public:
 
 private:
   wxWindow *p_floatParent = 0;
+  int p_ctrlOverride = -1;   // simulated Ctrl state in the test hook
+  bool ctrlHeld() const
+  { return p_ctrlOverride >= 0 ? p_ctrlOverride != 0 : wxGetKeyState(WXK_CONTROL); }
+  int dragSideAtMouse();
 };
 
 class Builder: public BuilderGUI,
@@ -345,12 +366,13 @@ class Builder: public BuilderGUI,
       std::vector<int> constraintSelection();
       void constraintsEdited();
       /// The constraints window's Save: saves the structure.
-      void saveFromConstraints();
+      bool saveFromConstraints();
       bool constraintsUnsaved() const;
       bool constraintsReadOnly() const;
       std::string constraintRunType() const;
       std::string constraintCodeName() const;
       bool constraintsSupportedByCode() const;
+      GeomConstraintUse constraintUse() const;
       bool dummyAtomsSupported(string& codeName) const;
       void startInMode(int modeId);
       int p_pendingMode = 0;   // mode queued by startInMode, 0 if none
@@ -727,7 +749,7 @@ class Builder: public BuilderGUI,
       wxMenuBar *GetMenuBar() const;
 
       void setUnsavedState(bool changed);
-      void doSave();
+      bool doSave();
       /// Test hook: ECCE_BUILDER_SCRIPT (BuilderScript.C).
       void runBuilderScript(const std::string& file);
       void doSaveAs(const bool& imagesOnly=false);
@@ -741,6 +763,10 @@ class Builder: public BuilderGUI,
       bool traceFrame(int index);
       void createDisplayPanel();
       void showDisplayPanel();
+      // Coordination polyhedra (#1432), BuilderDisplayHooks.C.
+      void refreshSelectionPolyhedra();
+      void polyhedraSettingsChanged(bool clearUnread);
+      void applyPolyhedraTransparency();
       bool displayCommand(SceneScript& s, const vector<string>& w,
                           const string& outdir);
       bool shotHookCommand(SceneScript& s, const vector<string>& w,
@@ -839,6 +865,8 @@ class Builder: public BuilderGUI,
       bool isReadOnly(IPropCalculation *calc) const;
       bool isDirty(IPropCalculation *calc=NULL);
       void setDirty(const bool& val, IPropCalculation *calc=NULL);
+      /** Mark the current calculation modified and refresh Save. */
+      void markModified();
       bool isImport(IPropCalculation *calc=NULL);
       void setImport(const bool& val, IPropCalculation *calc=NULL);
 
@@ -847,6 +875,7 @@ class Builder: public BuilderGUI,
 
    private:
       SGContainerManager *p_sgMgr;
+      SGViewer *p_sceneViewer = nullptr;   // ECCE_VIEWER_SCENE capture frame
       SGViewer           *p_viewer;
 
       int                 p_currentMode;
@@ -932,6 +961,7 @@ class Builder: public BuilderGUI,
       set<Command*> p_spentCommands;
       CommandManager *p_commandManager;
       map<string, bool> p_dirty;
+      map<string, bool> p_fragmentsDefined;   // counterpoise fragments not yet stored
       map<string, bool> p_import;
 
       ewxBitmap p_lockBitmap;

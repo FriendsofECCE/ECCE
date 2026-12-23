@@ -21,6 +21,10 @@ INTERNAL = {
     # Helpers other commands run or import: ecce-mlp runs ecce-mlp-driver,
     # the site screen runs ecce-sites, ecce-spectrum imports jcampdx.py.
     "ecce-mlp-driver", "ecce-sites", "jcampdx.py",
+    # ecce-dataserver-start runs it for the deprecation notice (#1455).
+    "ecce-dataserver-notice",
+    # Job programs: the launch and the job scripts run them, not users.
+    "eccejobcontrol", "eccejobmaster", "eccejobstore",
 }
 # These public job drivers live in scripts/ because gensub also stages them.
 SCRIPT_COMMANDS = {"ecce-mlp", "ecce-confsearch", "ecce-csh2sh"}

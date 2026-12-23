@@ -71,6 +71,7 @@ def cpWriteDecks(abi, runs, code):
         raise GeneratorError(b'Cannot read counterpoise template\n', exc.errno)
     snapshot = abi.get(b'ES.Runtype.CPScanGeometry', b'')
     points = snapshot.split(b';') if snapshot else [b'']
+    stored = snapshot and abi.get(b'ES.Runtype.CPScanOrbitals') == b'1'
     if snapshot:
         while points and not points[-1]:
             points.pop()
@@ -90,6 +91,10 @@ def cpWriteDecks(abi, runs, code):
                 geom, atom = False, 0
                 for line in base:
                     if code == 'ecceqm' and (mode or snapshot) and re.match(rb'(write_orbitals|read_orbitals|charges)\b', line):
+                        # The complex starts from the scan point's own orbitals:
+                        # a fresh guess can end in another SCF state (#1109).
+                        if stored and mode is None and line.startswith(b'write_orbitals'):
+                            out.write(b'read_orbitals guess-point-%06d.qmorbin\n' % (point + 1))
                         continue
                     if geom:
                         if re.match(rb'end\s*$' if code == 'ecceqm' else rb'\*\s*$', line):

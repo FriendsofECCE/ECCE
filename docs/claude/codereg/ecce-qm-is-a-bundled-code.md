@@ -22,7 +22,7 @@ next bundled code:
   `gensub`'s `ecceqm()` runs `$ECCE_HOME/bin/ecce-qm` unless `ECCE_ECCEQM` or
   an `ecce-qm:` line in CONFIG names another. It runs on the machine ECCE
   runs on, in local-data mode and server mode alike.
-* **The basis is always written out** (`wrECCEQMGBS.pm`, a `basis_data` block),
+* **The basis is always written out** (`wrECCEQMGBS.py`, a `basis_data` block),
   so the engine needs no library at run time and a basis edited in ECCE is
   honoured. Elements that need a core potential are refused by the writer and
   by the engine (`.POT` file next to the `.BAS`).
@@ -59,8 +59,12 @@ next bundled code:
   them), `begin normal_modes` (VIB) and the keys `zero_point_energy`,
   `thermal_energy`, `enthalpy`, `entropy_ts`, `gibbs_energy` (EZEROPT, ETHERM,
   ENTHALPY, ENTROPY, EGIBBS; one Begin each, none may match another's line),
-  and `thermo_temperature`/`thermo_pressure_atm` give THERMOTEMP/THERMOPRES. No
-  runtype dialog for those, so the engine's `maxsteps`/`opt_conv` are not set from ECCE.
+  and `thermo_temperature`/`thermo_pressure_atm` give THERMOTEMP/THERMOPRES. The
+  dialogs set the engine's `maxiter` (`ES.Theory.ECCEQM.MaxIterations`) and `maxsteps`
+  (`ES.Runtype.ECCEQM.MaxSteps`), written only when they differ from the engine's 150
+  and 100 (#504); `opt_conv` is not set from ECCE. The keys are ECCE-QM's own: the
+  shared `ES.Theory.SCF.ConvergenceIterations` would bring another code's default (64
+  for ORCA) along on a change of code and lower the limit unasked.
   The Runtype Details dialog (`ecceqmruntype.py`, `runtypedialog` in the `.edml`)
   has only "Raman activities" (Vibration, GeoVib; `ES.Runtype.Vibration.UseRaman`
   -> `raman true` in `ai.ecceqm`); `begin raman` is VIBRAM/VIBRAMDEPOL and

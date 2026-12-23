@@ -52,6 +52,7 @@ using std::vector;
 #include "util/MqttLink.H"
 #include "util/BrowserHelp.H"
 #include "wxgui/WxHelpViewer.H"
+#include <wx/stopwatch.h>
 #include "util/CancelException.H"
 #include "util/CommandWrapper.H"
 #include "wxviz/ImageConverter.H"
@@ -83,6 +84,7 @@ using std::vector;
 
 #include "dsm/Job.H"
 #include "dsm/ChemistryTask.H"
+#include "tdat/Counterpoise.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/IPropCalculation.H"
 #include "dsm/PropertyTask.H"
@@ -148,6 +150,7 @@ using std::vector;
 #include "viz/AtomRotDragger.H"
 #include "viz/NodesInit.H"
 #include "viz/SGContainer.H"
+#include "viz/CoordPolyhedra.H"
 #include "viz/SGFragment.H"
 #include "viz/PropSGFragment.H"
 #include "viz/MoveAction.H"
@@ -427,6 +430,9 @@ const string Builder::NAME_PROPERTY_INDEX("Property Index");
 const string Builder::NAME_COLUMN_TOGGLE("Column Toggle");
 
 const string Builder::NAME_LAYOUT_PREFIX("/PaneLayout/");
+
+//  Key in each saved layout: the folded tools, "Atom Table|Symmetry|".
+static const char LAYOUT_FOLDED[] = "FoldedTools";
 const string Builder::NAME_LAYOUT_DEFAULT("Default");
 const string Builder::NAME_LAYOUT_READONLY("ReadOnly");
 const string Builder::NAME_LAYOUT_STRUCTLIB("StructLib");
@@ -2118,6 +2124,7 @@ bool Builder::mouseEvent(wxMouseEvent *event)
       } else {
          sinphi = mx[0][2];
          cosphi = mx[0][0];
+         phi = atan2(sinphi, cosphi);
          psi = 0.0;
       }
       p_rotx = static_cast<int>(theta*180.0/M_PI);
@@ -3098,6 +3105,9 @@ bool Builder::execute(Command *cmd, bool batch)
 
          if (cmd->execute() && cmd->isUndoable()) {
             didit = true;
+            // An edit marks the document modified whether or not the
+            // command publishes a change event (#1305).
+            if (cmd->changesStructure()) markModified();
             getCM()->append(cmd);
             p_spentCommands.erase(cmd);
             updateUndoMenus();
@@ -3157,10 +3167,20 @@ bool Builder::execute(Command *cmd, bool batch)
       SGFragment *frag = NULL;
       if (getSG() && (frag = getSG()->getFragment()))
          setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+      // Polyhedra on the selection follow the selection drawn here, also
+      // when a command changed it without saying so.
+      refreshSelectionPolyhedra();
       p_viewer->refreshRenderArea();
    }
    return didit;
 }
+
+void Builder::markModified()
+{
+  setDirty(true);
+  updateSave();
+}
+
 
 bool Builder::handleCommandsIfLattice(Command *cmd)
 {
@@ -3279,7 +3299,11 @@ void Builder::quitMenuItemClickCB( wxCommandEvent& event )
  */
 void Builder::OnUndoClick( wxCommandEvent& event )
 {
+   Command *undone = getCM()->undoCommand();
    getCM()->undo();
+   if (undone && undone->changesStructure()) markModified();
+   // Undoing a selection command restores the selection without an event.
+   refreshSelectionPolyhedra();
 
    // Make camera view all after execute.
    if (isAutoCenter()) {
@@ -3300,7 +3324,10 @@ void Builder::OnRedoClick( wxCommandEvent& event )
 {
 
    try {
+      Command *redone = getCM()->redoCommand();
       getCM()->redo();
+      if (redone && redone->changesStructure()) markModified();
+      refreshSelectionPolyhedra();
       // Make camera view all after execute.
       if (isAutoCenter()) {
          center();
@@ -3573,8 +3600,13 @@ void Builder::eventMCB(const Event& event)
    else if (name == "StepChange") {
      updateForAnyEdit();
    }
+   else if (name == "PolyhedraChanged") {
+     // Settings are process-wide: every tab redraws with them.
+     polyhedraSettingsChanged(event.getValue() == "valid");
+   }
    else if (name == "SelectionChanged") {
       setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
+      refreshSelectionPolyhedra();
       if (p_constraintsDialog && p_constraintsDialog->IsShown())
         p_constraintsDialog->refresh();
    }
@@ -3735,7 +3767,7 @@ void Builder::updateModeText()
 
 
 // Bottom-left overlay for one or two selected atoms: the atom's element,
-// number, x y z (Angstrom) and residue, or the distance of two atoms.
+// number, x y z and residue, or the distance of two atoms.
 string Builder::selectionDetailText()
 {
   SGFragment *frag = getSG()->getFragment();
@@ -3744,10 +3776,10 @@ string Builder::selectionDetailText()
   buf[0] = 0;
   if (sel.size() == 1) {
     TAtm *atm = frag->atomRef(sel[0]);
-    snprintf(buf, sizeof buf, "%s%d  (%.3f, %.3f, %.3f) \u00c5",
-             atm->atomicSymbol().c_str(), atm->index() + 1,
+    snprintf(buf, sizeof buf, "%.60s%d  (%.3f, %.3f, %.3f) %s",
+             atm->shownName().c_str(), atm->index() + 1,
              atm->coordinates()[0], atm->coordinates()[1],
-             atm->coordinates()[2]);
+             atm->coordinates()[2], frag->lengthSymbol());
     string r = buf;
     if (!atm->residueName().empty()) r += "  " + atm->residueName();
     return r;
@@ -3760,9 +3792,9 @@ string Builder::selectionDetailText()
       const double dx = a->coordinates()[k] - b->coordinates()[k];
       d2 += dx*dx;
     }
-    snprintf(buf, sizeof buf, "%s%d - %s%d  %.3f \u00c5",
-             a->atomicSymbol().c_str(), a->index() + 1,
-             b->atomicSymbol().c_str(), b->index() + 1, sqrt(d2));
+    snprintf(buf, sizeof buf, "%.40s%d - %.40s%d  %.3f %s",
+             a->shownName().c_str(), a->index() + 1,
+             b->shownName().c_str(), b->index() + 1, sqrt(d2), frag->lengthSymbol());
   }
   return buf;
 }
@@ -3855,7 +3887,7 @@ void Builder::OnSelectWithinClick(wxCommandEvent&)
       wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0.1, 50.0, radius, 0.1);
   distance->SetDigits(2);
   row->Add(distance, 0, wxRIGHT, 6);
-  row->Add(new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8("\xC3\x85")),
+  row->Add(new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8(frag->lengthSymbol())),
            0, wxALIGN_CENTER_VERTICAL);
   top->Add(row, 0, wxALL, 8);
   wxRadioButton *atoms = new wxRadioButton(&dlg, wxID_ANY, _("Atoms"),
@@ -4151,7 +4183,7 @@ void Builder::takeSources(vector<string>& labels, vector<string>& elems,
          const vector<double>& v = tr->values(tr->tables() - 1);
          vector<size_t> real;
          for (size_t a = 0; a < n; a++)
-            if (f->atomRef(a)->atomicSymbol() != "X") real.push_back(a);
+            if (!f->atomRef(a)->isDummy()) real.push_back(a);
          xyz[0] = xyz[1];
          if (v.size() == 3 * n) {
             xyz[0] = vector<double>(v.begin(), v.end());
@@ -4630,6 +4662,7 @@ void Builder::focusShownPanel(wxWindow *win)
   VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(win);
   if (panel && panel->drawsInViewer() && !panel->hasFocus())
     panel->setFocus(true);
+  if (panel) panel->openedByUser();
   syncIndexSelection(win);
 }
 
@@ -4638,8 +4671,10 @@ void Builder::focusShownPanel(wxWindow *win)
 void Builder::unfocusPanel(wxWindow *win)
 {
   VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(win);
-  if (panel && panel->hasFocus())
+  if (panel) {
     panel->setFocus(false);
+    panel->closedByUser();
+  }
 }
 
 
@@ -4771,6 +4806,8 @@ void Builder::OnToolMenuClick( wxCommandEvent& event )
   pane.Show(event.IsChecked());
   if (!event.IsChecked()) {
     p_tabHidden.erase(pane.window);
+  } else if (p_structureNames.count(pane.name.ToStdString())) {
+    unfoldPane(pane);     // asked for by name: open, not its caption bar
   }
   // If its a viz tool, call virtual refresh to force updating
   // Works around bug where we can't override show because it gets
@@ -4819,9 +4856,70 @@ void BuilderAuiManager::keepIndexOnTop(wxAuiManager& mgr)
 }
 
 
+//  The dock side a drop at the mouse would use, following wxAuiManager::
+//  DoDrop: the dock or pane under the pointer, else the nearest window edge.
+//  wxAUI_DOCK_NONE when no floating panel is being dragged or nothing docks.
+int BuilderAuiManager::dragSideAtMouse()
+{
+  wxPoint mouse = wxGetMousePosition();
+  bool dragging = false;
+  for (size_t i = 0; i < m_panes.GetCount(); ++i) {
+    wxAuiPaneInfo &pi = m_panes.Item(i);
+    if (pi.IsFloating() && !pi.IsToolbar() && pi.frame &&
+        pi.frame->GetScreenRect().Contains(mouse)) dragging = true;
+  }
+  if (!dragging || !m_frame) return wxAUI_DOCK_NONE;
+  wxPoint pt = m_frame->ScreenToClient(mouse);
+  wxAuiDockUIPart *part = HitTest(pt.x, pt.y);
+  if (part && part->dock && part->dock->dock_direction != wxAUI_DOCK_CENTER)
+    return part->dock->dock_direction;
+  if (part && part->pane && part->pane->dock_direction != wxAUI_DOCK_CENTER)
+    return part->pane->dock_direction;
+  const int edge = 30;
+  wxSize sz = m_frame->GetClientSize();
+  if (pt.y < edge) return wxAUI_DOCK_TOP;
+  if (pt.y > sz.y - edge) return wxAUI_DOCK_BOTTOM;
+  if (pt.x < edge) return wxAUI_DOCK_LEFT;
+  if (pt.x > sz.x - edge) return wxAUI_DOCK_RIGHT;
+  return wxAUI_DOCK_NONE;
+}
+
+
+void BuilderAuiManager::ShowHint(const wxRect& rect)
+{
+  if (!rect.IsEmpty() && !ctrlHeld()) {
+    int side = dragSideAtMouse();
+    if (side != wxAUI_DOCK_RIGHT) {
+      HideHint();
+      return;
+    }
+  }
+  wxAuiManager::ShowHint(rect);
+}
+
+
+bool BuilderAuiManager::simulateDrop(const wxString& name, int dir, bool ctrl)
+{
+  wxAuiPaneInfo &pi = GetPane(name);
+  if (!pi.IsOk() || !pi.IsFloating()) return false;
+  wxAuiPaneInfo drop = pi;
+  drop.Dock().Direction(dir);
+  wxAuiPaneInfo target = pi;
+  p_ctrlOverride = ctrl ? 1 : 0;
+  bool ok = CanDockPanel(pi) && ProcessDockResult(target, drop);
+  p_ctrlOverride = -1;
+  if (!ok) return false;
+  pi = target;
+  return !pi.IsFloating();
+}
+
+
 bool BuilderAuiManager::ProcessDockResult(wxAuiPaneInfo& target,
                                           const wxAuiPaneInfo& newPos)
 {
+  if (target.IsFloating() && !target.IsToolbar() && newPos.IsDocked() &&
+      newPos.dock_direction != wxAUI_DOCK_RIGHT && !ctrlHeld())
+    return false;
   if (!wxAuiManager::ProcessDockResult(target, newPos)) return false;
   wxAuiPaneInfo &idx = GetPane(Builder::NAME_PROPERTY_INDEX);
   if (idx.IsOk() && !target.IsFloating() && target.name != idx.name &&
@@ -4885,7 +4983,11 @@ void Builder::toggleFold(wxWindow *win)
     accordionNormalize(win);
   }
   updatePanes();
-  if (opening) focusShownPanel(win);
+  if (opening) {
+    focusShownPanel(win);
+    //  The tables skip selection changes while their window is hidden.
+    if (WxVizTool *tool = dynamic_cast<WxVizTool*>(win)) tool->refresh();
+  }
 }
 
 
@@ -4928,7 +5030,11 @@ void Builder::foldPane(wxWindow *win, bool fold)
   } else {
     pane.Fixed();
   }
-  pane.dock_proportion = 1;
+  //  In a column too short for every floor AUI serves the panes without a
+  //  share first; with one, the last bar was pushed out of the window and
+  //  fitToolColumn() saw open panes that had all they need.  Along the
+  //  frame the share is the pane's width.
+  pane.dock_proportion = across ? 1 : 0;
 }
 
 
@@ -4950,7 +5056,8 @@ void Builder::unfoldPane(wxAuiPaneInfo &pane)
 }
 
 
-// Folded state is never persisted: a saved 1px pane would reopen empty.
+// Saves a folded pane with its open sizes: a saved 1px pane would reopen
+// empty.  Which tools are folded is a list of its own, see savePaneLayout().
 wxString Builder::paneInfoForSave(wxAuiPaneInfo &pane)
 {
   map<wxWindow*, FoldState>::iterator it = p_folded.find(pane.window);
@@ -4991,7 +5098,9 @@ void Builder::OnPaneClose(wxAuiManagerEvent& event)
       PBC *pbcPanel = dynamic_cast<PBC*>(win);
       if (pbcPanel) pbcPanel->showLattice(false);
     }
-    unfoldPane(*event.pane);
+    //  A closed tool keeps its fold: the Residue Table comes back by itself
+    //  with the next protein, and then as the bar it was.
+    if (!p_structureNames.count(name.ToStdString())) unfoldPane(*event.pane);
     p_tabHidden.erase(win);
     if (p_detail == win) {
       p_detail = 0;
@@ -5008,6 +5117,7 @@ void Builder::OnPaneClose(wxAuiManagerEvent& event)
     VizPropertyPanel *panel = dynamic_cast<VizPropertyPanel*>(win);
     if (panel) {
       panel->setFocus(false);
+      panel->closedByUser();
     }
 
     // Fix for saving the open/close state for floated windows
@@ -5063,6 +5173,7 @@ void Builder::OnChildFocus(wxChildFocusEvent& event)
   //  The panel's own "Show in viewer" box decides for itself; taking focus
   //  here first would make the click that ticks it untick it.
   if (panel && panel->drawsInViewer() && !panel->hasFocus() &&
+      !panel->staysHidden() &&
       event.GetWindow() != panel->viewerToggle()) {
     wxAuiPaneInfo &pinfo = p_mgr.GetPane(panel);
     if (pinfo.IsOk() && pinfo.IsShown()) {
@@ -5191,7 +5302,8 @@ void Builder::OnPaneOpen(wxAuiManagerEvent& event)
   // atom table open
   if (event.pane->name == "Trajectory" &&
       !event.pane->IsShown() &&
-      p_mgr.GetPane(NAME_TOOL_ATOM_TABLE).IsShown()) {
+      p_mgr.GetPane(NAME_TOOL_ATOM_TABLE).IsShown() &&
+      !p_folded.count(p_mgr.GetPane(NAME_TOOL_ATOM_TABLE).window)) {
     showMessage("Animating a trajectory with the atom table open will slow the frame rate.");
   }
 }
@@ -5222,7 +5334,7 @@ void Builder::OnCloseClick( wxCommandEvent& event )
                         "Save Builder Changes?", buttonFlags);
     ret = dlg.ShowModal();
     if (ret == wxID_YES) {
-      doSave();
+      if (!doSave()) return;      // the message says why; nothing is lost
     } else if (ret == wxID_CANCEL) {
       return;
     }
@@ -5291,17 +5403,51 @@ void Builder::setUnsavedState(bool flag)
 
 /**
  * Prepare the system and save to calculation.
+ * Returns false if the structure was not saved.
  */
-void Builder::doSave()
+bool Builder::doSave()
 {
+  //  Saving a structure sets the state to Created, which would turn a run
+  //  calculation with its results into an unrun one.  The menu is disabled
+  //  then, but not every caller goes through it.
+  //  The stored state is read again: the job may have been submitted from
+  //  another program whose message has not come.
+  if (dynamic_cast<TaskJob*>(p_calculation))
+    EDSIFactory::changePoolResource(p_calculation->getURL());
+  if (p_calculation && isReadOnly()) {
+    updateSave();
+    //  Fragment definitions change nothing the run computed (#1108).
+    ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_calculation);
+    const string url = p_calculation->getURL().toString();
+    if (task && p_fragmentsDefined[url] && !isDirty()) {
+      string why;
+      if (!Counterpoise::validate(*getSG()->getFragment(), why)) {
+        fprintf(stderr, "BUILDER: fragments not stored: %s\n", why.c_str());
+        showMessage("The fragment definitions were not stored.  " + why, true);
+        return false;
+      }
+      if (task->storeFragmentDefinitions(*getSG()->getFragment())) {
+        p_fragmentsDefined[url] = false;
+        showMessage("The fragment definitions were stored; the calculation itself "
+                    "is unchanged.", false);
+        return true;
+      }
+      showMessage("The fragment definitions could not be stored.  " + task->messages(), true);
+      return false;
+    }
+    fprintf(stderr, "BUILDER: save refused, the calculation is read-only\n");
+    showMessage("This calculation is read-only: its structure was not saved.  "
+                "Use File > Save As to keep a changed structure.", true);
+    return false;
+  }
   //  Writing back would drop the file's other records (#1259).
   if (p_calculation && !p_calculation->canSaveInPlace()) {
     if (getenv("ECCE_BUILDER_SCRIPT")) {   // test hook: no modal dialog
       fprintf(stderr, "BUILDER: save goes to Save As\n");
-      return;
+      return true;
     }
     doSaveAs();
-    return;
+    return true;
   }
   wxBusyCursor busy;
 
@@ -5341,6 +5487,12 @@ void Builder::doSave()
   }
   if (!abortFlag) {
     if (p_calculation->fragment(frag)) {
+      bool& defined = p_fragmentsDefined[p_calculation->getURL().toString()];
+      string why;
+      if (defined && !Counterpoise::validate(*frag, why))
+        showMessage("Saved, but the fragments cannot be used for a counterpoise "
+                    "correction yet.  " + why, false);
+      defined = false;
       saveConstraints();
       setDirty(false);
       // Add a check to make warn them if they are saving with nubs
@@ -5355,10 +5507,11 @@ void Builder::doSave()
       updateResource();
       doSaveThumb();
       notifySubject();
-    } else {
-      showMessage("Unable to save changes.", true);
+      return true;
     }
+    showMessage("Unable to save changes.", true);
   }
+  return false;
 }
 
 
@@ -5481,9 +5634,9 @@ void Builder::constraintsEdited()
 }
 
 
-void Builder::saveFromConstraints()
+bool Builder::saveFromConstraints()
 {
-  doSave();
+  return doSave();
 }
 
 
@@ -5861,6 +6014,14 @@ bool Builder::constraintsSupportedByCode() const
 }
 
 
+GeomConstraintUse Builder::constraintUse() const
+{
+  ChemistryTask *task = dynamic_cast<ChemistryTask*>(p_calculation);
+  const JCode *code = task ? task->application() : 0;
+  return code ? code->constraintUse() : GeomConstraintUse();
+}
+
+
 /**
  * Stores the constraints with the calculation, with the structure they
  * describe; a run type that cannot use them leaves them out of the input.
@@ -5893,6 +6054,8 @@ void Builder::doSaveThumb()
     //  The corner texts ("5 atoms") are part of the viewer's scene graph.
     const bool hadText = p_viewer->textLabelsShown();
     p_viewer->showTextLabels(false);
+    //  A thumbnail identifies the structure; polyhedra would hide it.
+    getSG()->setPolyhedraEnabled(false);
     //  64 px at 100 %.  On a scaled display twice the button's physical
     //  size: the button shrinks it with a smoothing filter, which gives
     //  clean edges on the atoms and sticks of the small picture.
@@ -5902,6 +6065,7 @@ void Builder::doSaveThumb()
                               tpx, tpx))
       showMessage(VizRender::msg(), true);
     p_viewer->showTextLabels(hadText);
+    getSG()->setPolyhedraEnabled(true);
     // turn labels back on
     cmd.undo();
   }
@@ -6366,6 +6530,7 @@ void Builder::savePaneLayout(const wxString& layoutName_)
 
   ewxConfig *config = ewxConfig::getConfig("wxbuilder.ini");
   wxString layoutPrefix = wxString(this->layoutPrefix()) + layoutName + '/'; 
+  wxString folded;
   // iterate over all panes and save their layout info
   wxAuiPaneInfoArray &panes = p_mgr.GetAllPanes();
   for (size_t i = 0, count = panes.GetCount(); i < count; ++i) {
@@ -6384,8 +6549,13 @@ void Builder::savePaneLayout(const wxString& layoutName_)
       p_propertyPanelInfo[pane.window] = info;
     } else {
       config->Write(layoutPrefix + pane.name, info);
+      if (p_folded.count(pane.window) &&
+          p_structureNames.count(pane.name.ToStdString())) {
+        folded += pane.name + "|";
+      }
     }
   }
+  config->Write(layoutPrefix + LAYOUT_FOLDED, folded);
 }
 
 
@@ -6440,6 +6610,10 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
   }
 
   layoutPrefix += "/";
+
+  //  A layout saved before the folds were has no list: its tools stay open.
+  const wxString folded =
+      "|" + config->Read(layoutPrefix + LAYOUT_FOLDED, wxString());
 
   // iterate over all panes and restore their layout info, if any
   wxAuiPaneInfoArray &panes = p_mgr.GetAllPanes();
@@ -6496,6 +6670,9 @@ void Builder::loadPaneLayout(const wxString& layoutName_, const bool& update)
           pane.BestSize(wxSize(pane.best_size.x, 3 * line + 8));
       }
       pane.MinSize(minSize);
+    }
+    if (p_structureNames.count(pane.name.ToStdString())) {
+      foldPane(pane.window, folded.Contains("|" + pane.name + "|"));
     }
   }
 
@@ -6707,6 +6884,27 @@ void Builder::loadDefaultPaneLayout(const wxString& layoutName,
     p_mgr.GetPane(NAME_TOOL_SYMMETRY).Right();
   } else if (layoutName == NAME_LAYOUT_STRUCTLIB) {
     p_mgr.GetPane(NAME_TOOL_STRUCTLIB).Show(true).Show(true).Right();
+  }
+
+  //  The tables and Symmetry start as caption bars, which leaves the height
+  //  to Build and Selection (#1358).  The Residue Table is folded while still
+  //  hidden, so a protein brings up its bar.  In Classic the tables are on
+  //  the left, where a bar alone would hold an empty column open.
+  names.clear();
+  if (layoutName == NAME_LAYOUT_DEFAULT) {
+    names.insert(NAME_TOOL_SYMMETRY);
+  }
+  if (layoutName == NAME_LAYOUT_READONLY ||
+      (layoutName == NAME_LAYOUT_DEFAULT && isColumnMode())) {
+    names.insert(NAME_TOOL_ATOM_TABLE);
+  }
+  if (isColumnMode() && layoutName != NAME_LAYOUT_STRUCTLIB) {
+    names.insert(NAME_TOOL_RESIDUE_TABLE);
+    names.insert(NAME_TOOL_SYMMETRY);
+  }
+  for (const string& tool : p_structureNames) {
+    wxAuiPaneInfo &pane = p_mgr.GetPane(tool);
+    if (pane.IsOk()) foldPane(pane.window, names.count(tool) > 0);
   }
 
   names.clear();
@@ -7096,7 +7294,7 @@ void Builder::updatePropertyMenus()
           wxMilliSleep(10);
         }
       }
-      fprintf(stderr, "ECCE_TEST_IMPORT: done, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_IMPORT: done, %zu atoms\n",
               getSG()->getFragment()->numAtoms());
       // Close() would ask to save the imported system.
       fflush(stderr);
@@ -7235,7 +7433,7 @@ void Builder::updatePropertyMenus()
       driver->Start(1000);
       doSaveAs(false);
       driver->Stop();
-      fprintf(stderr, "ECCE_TEST_SAVEAS: done, context %s, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_SAVEAS: done, context %s, %zu atoms\n",
               p_calculation->getURL().toString().c_str(),
               getSG()->getFragment()->numAtoms());
       fflush(stderr);
@@ -7288,7 +7486,7 @@ void Builder::updatePropertyMenus()
       wxCommandEvent none;
       OnOpenRemoteClick(none);
       driver->Stop();
-      fprintf(stderr, "ECCE_TEST_OPEN: done, context %s, %d atoms\n",
+      fprintf(stderr, "ECCE_TEST_OPEN: done, context %s, %zu atoms\n",
               p_calculation->getURL().toString().c_str(),
               getSG()->getFragment()->numAtoms());
       fflush(stderr);
@@ -7344,6 +7542,8 @@ void Builder::updatePropertyMenus()
       if (!hold && !photographed) {
         wxFrame *frame = new wxFrame(NULL, wxID_ANY, "scene capture");
         viewer = new SGViewer(frame, wxID_ANY);
+        p_sceneViewer = viewer;
+        applyPolyhedraTransparency();
         viewer->setText("", "", "", "");
         viewer->setSceneGraph(p_sgMgr);
         viewer->setViewing(false);
@@ -7525,6 +7725,27 @@ void Builder::updatePropertyMenus()
           else return s.fail("dockpane: where? " + where);
           pi.Show(true);
           updatePanes(true);
+          return true;
+        }
+        //  "dropside <name> top|bottom|left|right ctrl|noctrl <panel name>":
+        //  the drop of a floating panel on that side with or without Ctrl
+        //  (#1215); writes "docked=<0|1> floating=<0|1> dir=<n>" to <name>.txt.
+        if (w[0] == "dropside" && w.size() >= 5) {
+          string name = w[4];
+          for (size_t k = 5; k < w.size(); k++) name += " " + w[k];
+          int dir = w[2] == "top" ? wxAUI_DOCK_TOP : w[2] == "bottom" ?
+              wxAUI_DOCK_BOTTOM : w[2] == "left" ? wxAUI_DOCK_LEFT :
+              wxAUI_DOCK_RIGHT;
+          wxAuiPaneInfo &pi = p_mgr.GetPane(wxString(name));
+          if (!pi.IsOk() || !pi.IsFloating())
+            return s.fail("dropside: no floating pane " + name);
+          bool docked = p_mgr.simulateDrop(wxString(name), dir, w[3] == "ctrl");
+          if (docked) updatePanes(true);
+          wxAuiPaneInfo &after = p_mgr.GetPane(wxString(name));
+          std::ofstream out(outdir + "/" + w[1] + ".txt");
+          out << "docked=" << (docked ? 1 : 0) << " floating="
+              << (after.IsFloating() ? 1 : 0) << " dir="
+              << after.dock_direction << "\n";
           return true;
         }
         //  "paneorder": the docked panes of the Properties column, top to
@@ -7997,6 +8218,45 @@ void Builder::updatePropertyMenus()
           out << "\nfaces";
           for (int k = 0; k < 6; k++) out << " " << face[k];
           out << "\n";
+          return true;
+        }
+        //  "moclick <number>...": the cursor put on those rows of the MOs
+        //  table, one after another without a pause, as clicks or arrow keys
+        //  do.  "mowait running|progress|done": let the panel work until an
+        //  orbital is being computed in the background, its progress bar is
+        //  up, or nothing is left to draw.  "moshow 0|1": a click on the
+        //  Show surface box.
+        if ((w[0] == "moclick" || w[0] == "mowait" || w[0] == "moshow") &&
+            w.size() >= 2) {
+          MoPanel *mo = 0;
+          for (PropertyPanel *p : PropertyPanel::getPanels(
+                   p_calculation->getURL().toString(), "", this))
+            if (!mo) mo = dynamic_cast<MoPanel*>(p);
+          if (!mo) return s.fail(w[0] + ": no MO panel");
+          if (w[0] == "moclick") {
+            for (size_t k = 1; k < w.size(); k++)
+              if (!mo->clickMo(atoi(w[k].c_str())))
+                return s.fail("moclick: no MO " + w[k]);
+            return true;
+          }
+          if (w[0] == "moshow") {
+            wxCheckBox *box = mo->viewerToggle();
+            if (!box) return s.fail("moshow: no Show surface box");
+            box->SetValue(w[1] != "0");
+            wxCommandEvent ev(wxEVT_CHECKBOX, box->GetId());
+            ev.SetEventObject(box);
+            ev.SetInt(w[1] != "0");
+            box->GetEventHandler()->ProcessEvent(ev);
+            return true;
+          }
+          wxStopWatch watch;
+          while (w[1] == "running" ? !mo->drawRunning()
+                 : w[1] == "progress" ? !mo->drawProgressShown()
+                 : mo->drawBusy()) {
+            if (watch.Time() > 120000) return s.fail("mowait: timed out");
+            wxTheApp->Yield(true);
+            wxMilliSleep(2);
+          }
           return true;
         }
         //  "mofield <type>": the MO panel's field-type choice, as clicked.
@@ -9318,7 +9578,8 @@ void Builder::quit(const bool& allowCancel)
       setContext(iter->first); // to show GUI to user
       ret = dlg.ShowModal();
       if (ret == wxID_YES) {
-        if (dynamic_cast<DefaultCalculation*>(p_calculation)) {
+        //  Submitted after the edit: only a copy can keep the change.
+        if (dynamic_cast<DefaultCalculation*>(p_calculation) || isReadOnly()) {
           doSaveAs();
         } else {
           doSave();

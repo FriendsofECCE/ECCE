@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+# The largest force a minimisation ended with (kJ/mol/nm, the panel's unit) and
+# the run time in seconds.
+import re
+import sys
+
+for line in sys.stdin:
+    for key, words in (('FMAX', r'largest force (\S+)'), ('ETIME', r'^wall time (\S+) s')):
+        found = re.search(words, line)
+        if found:
+            print('key: %s\nsize:\n1\nvalues:\n%.10g\nEND' % (key, float(found.group(1))))

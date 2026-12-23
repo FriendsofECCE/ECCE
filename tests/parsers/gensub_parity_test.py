@@ -5,6 +5,7 @@
 JSON using the frozen original Perl; it never learns from the Python.
 """
 import argparse
+import ast
 from concurrent.futures import ProcessPoolExecutor
 import base64
 import json
@@ -32,11 +33,67 @@ CODES = ('Gaussian-98', 'Gaussian-16', 'Gaussian-09', 'Gaussian-03',
 # anything fails the run, so a reverted improvement cannot leave a stale rule.
 # Each entry names the stage whose generators carry it, so running one stage
 # does not report the other stages' entries as unmatched.
+def gensub_constant(name):
+    for node in ast.parse((REPO/'scripts/gensub').read_text(encoding='latin-1')).body:
+        if isinstance(node, ast.Assign) and node.targets[0].id == name:
+            return ast.literal_eval(node.value).encode('latin-1')
+    raise RuntimeError(name+' not found in gensub')
+
+
 DIVERGENCES = (
+    # A stored frame of a GROMACS run has its time (#1181).
+    ('B', br'''/^CRYST1/{box=sprintf(''', br'''/^TITLE/{t=""; if($0~/ t= *[-0-9]/){t=$0; sub(/.* t= */,"",t); sub(/ .*/,"",t); t=" time " t}} /^CRYST1/{box=sprintf('''),
+    ('B', br'''printf "ECCE-TRAJ frame %d atoms %d\n%s%sECCE-TRAJ end\n",f,n,box,buf; n=0; buf=""; box=""}''', br'''printf "ECCE-TRAJ frame %d atoms %d%s\n%s%sECCE-TRAJ end\n",f,n,t,box,buf; n=0; buf=""; box=""}'''),
+    # #868: the IRC end-point step runs on python3 3.6+ when the compute host
+    # has it, else on the Perl original (both are written into the job script;
+    # tests/parsers/ircend_parity_test.py compares them). %pal is stripped with
+    # grep.
+    ('A', b"cat > ecce_ircend.pl <<'ECCE_PERL_END'\n"+gensub_constant('IRC_PERL')+b'ECCE_PERL_END\n',
+          b"cat > ecce_ircend.pl <<'ECCE_PERL_END'\n"+gensub_constant('IRC_PERL')+b'ECCE_PERL_END\n'
+          b"cat > ecce_ircend.py <<'ECCE_PY_END'\n"+gensub_constant('IRC_PY')+b'ECCE_PY_END\n'
+          b"if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)' >/dev/null 2>&1; "
+          b"then ircend='python3 ecce_ircend.py'; else ircend='perl ecce_ircend.pl'; fi\n"),
+    ('A', b'&& perl ecce_ircend.pl', b'&& $ircend'),
+    # #1109: counterpoise points start from the scan's stored orbitals.
+    ('A', b'"$ecceqm" --results results.h5 ', gensub_constant('QM_POINT_GUESS')+b'"$ecceqm" --results results.h5 '),
+    ('A', b'rm -f ecce_ircend.pl', b'rm -f ecce_ircend.pl ecce_ircend.py'),
+    ('A', b"perl -i -ne 'print unless /^\\s*%pal\\b/i' input.inp\n",
+          b"grep -viE '^[[:space:]]*%pal([^[:alnum:]_]|$)' input.inp > input.inp.nopal; mv input.inp.nopal input.inp\n"),
     # #1398: the marker has to start a line even when Vina's output was cut off
     # mid-line, or the importer loses the whole config block.
     ('B', b'echo ECCE-VINA-CONFIG >> ', b"printf '\\nECCE-VINA-CONFIG\\n' >> "),
+    # #1446: a key repeated in vina.ecceprep means its last value, as in Verify.
+    ('B', b"sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep`", b"sed -n 's/^LIGAND_ATOMS=//p' vina.ecceprep | tail -n 1`"),
+    ('B', b"sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep`", b"sed -n 's/^RECEPTOR_ATOMS=//p' vina.ecceprep | tail -n 1`"),
+    ('B', b"sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep`", b"sed -n 's/^FLEXIBLE_AMIDES=//p' vina.ecceprep | tail -n 1`"),
+    # #1449: a stored node count of 0 gets a message saying what to change, not
+    # Perl's division error (matched in stderr too); stored launches of every
+    # stage carry such counts.
+    ('A', b'Illegal division by zero at gensub line 487.',
+          b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
+    ('B', b'Illegal division by zero at gensub line 487.',
+          b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
+    ('C', b'Illegal division by zero at gensub line 487.',
+          b'Node count is 0: set Nodes to 1 or more at gensub line 487.'),
+    # #1469: a conformer search's $hostguest block; both parts of the best
+    # conformer are relaxed apart and every frame carries their energies.
+    ('B', b'rm -f crest.xyz solvent.xyz\nawk \'NR==1 {next} insolv {if (/^[$]end/) {insolv=0} else {sx[++ns]=$0}; next}\n  NR==2 && /^[$]solvent/ {insolv=1; next} {print > "crest.xyz"}\n',
+          b'rm -f crest.xyz solvent.xyz hostguest.txt\nawk \'NR==1 {next} blk != "" {if (/^[$]end/) {blk=""} else if (blk=="solvent") {sx[++ns]=$0} else {print > (blk ".txt")}; next}\n  !xyz && /^[$][a-z]+[[:space:]]*$/ {blk=substr($1,2); next} {xyz=1; print > "crest.xyz"}\n'),
+    ('B', b'rm -rf crest_conformers.xyz crest_best.xyz protonated.xyz tautomers.xyz cluster.xyz ecce_cluster.xyz final_ensemble.xyz ensemble grow\n',
+          b'rm -rf crest_conformers.xyz crest_best.xyz protonated.xyz tautomers.xyz cluster.xyz ecce_cluster.xyz final_ensemble.xyz ensemble grow hg_host hg_guest hostguest.res\n'),
+    ('B', b'crestStatus=$?\n',
+          b'crestStatus=$?\nif [ -s hostguest.txt ] && [ -s crest_best.xyz ]; then\n  hgv() { awk -v k="$1" \'$1==k {sub(/^[^ ]+ */, ""); print}\' hostguest.txt; }\n  rm -f hostguest.res\n  for part in host guest; do\n    rm -rf hg_$part; mkdir hg_$part\n    awk -v r="`hgv $part`" -v name=$part \'BEGIN {n=split(r, a, ","); for (i=1;i<=n;i++) {m=split(a[i], b, "-"); hi=(m>1)?b[2]:b[1]; for (j=b[1];j<=hi;j++) {keep[j]=1; c++}}}\n      NR==1 {print c; next} NR==2 {print name; next} (NR-2) in keep {print}\' crest_best.xyz > hg_$part/start.xyz\n    if [ $part = host ]; then q=`hgv hostcharge`; u=`hgv hostuhf`; else q=`hgv guestcharge`; u=0; fi\n    hgopt=`hgv opt`; hgsp=`hgv sp`; hgsolv=`hgv solvent`\n    (cd hg_$part && "$xtb" start.xyz $hgopt --opt --chrg $q --uhf $u $hgsolv > opt.out 2>&1)\n    efile=hg_$part/opt.out\n    if [ -n "$hgsp" ] && [ -s hg_$part/xtbopt.xyz ]; then\n      (cd hg_$part && "$xtb" xtbopt.xyz $hgsp --sp --chrg $q --uhf $u $hgsolv > sp.out 2>&1); efile=hg_$part/sp.out\n    fi\n    e=`awk \'/TOTAL ENERGY/ {e=$4} END {print e}\' $efile 2>/dev/null`\n    echo "$part `hgv $part` ${e:-none}" >> hostguest.res\n  done\nfi\n'),
+    ('B', b'if [ -n "$crestEns" ] && [ -s "$crestEns" ]; then\n  awk \'NF==0 {next}\n',
+          b'if [ -n "$crestEns" ] && [ -s "$crestEns" ]; then\n  hgres=; if [ -s hostguest.res ]; then hgres=`tr "\\n" " " < hostguest.res`; fi\n  awk -v hg="$hgres" \'BEGIN {if (hg != "") {print "ECCE-CREST-HOSTGUEST"; n=split(hg, w, " "); for (i=1; i+2<=n; i+=3) print w[i], w[i+1], w[i+2]; print "ECCE-CREST-ENDHOSTGUEST"}}\n    NF==0 {next}\n'),
+    ('B', b'        printf "energy: %s relative: %.4f\\n", en[i], (en[i]-m)*627.5094740631;\n',
+          b'        printf "energy: %s relative: %.4f\\n", en[i], (en[i]-m)*627.5094740631;\n        if (hg != "") print "hostguest: " hg;\n'),
 )
+
+
+# A stored example names the computer that made it, which is another one after
+# each regeneration.  The generator only looks up CONFIG.<name> and prints the
+# name, so every stored launch is replayed on this machine, which has no CONFIG.
+STORED_HOST = 'examplehost'
 
 
 def encoded(data):
@@ -55,7 +112,12 @@ def diverged(case, want, applied):
                 raw = raw.replace(before, after)
                 applied.add(index)
         files[name] = [encoded(raw), mode]
-    return dict(want, files=files)
+    stderr = base64.b64decode(want['stderr'])
+    for index, (stage, before, after) in enumerate(DIVERGENCES):
+        if stage == case['stage'] and before in stderr:
+            stderr = stderr.replace(before, after)
+            applied.add(index)
+    return dict(want, files=files, stderr=encoded(stderr))
 
 
 def fixtures(directory, named=None):
@@ -184,7 +246,7 @@ def cases(stage='ABC'):
         extra = []
         for key, opt in [('launch_machine','H'),('launch_queue','q'),('launch_nodes','N'),('launch_totalprocs','n'),('launch_threads','K'),('launch_maxmemory','m'),('launch_rundir','r'),('launch_scratchdir','s'),('launch_account','a')]:
             if key in props:
-                extra.append('-'+opt+' '+props[key])
+                extra.append('-'+opt+' '+(STORED_HOST if opt == 'H' else props[key]))
         add('stored-'+str(meta.relative_to(REPO)),code,extra)
         # Also exercise a launch after the Launcher applies its defaults.
         defaults = [line for line in extra if not line.startswith(('-n ', '-N ', '-K ', '-r '))]
@@ -250,7 +312,7 @@ def cases(stage='ABC'):
             continue
         extra=[]
         for key,opt in [('launch_machine','H'),('launch_queue','q'),('launch_nodes','N'),('launch_totalprocs','n'),('launch_threads','K'),('launch_maxmemory','m'),('launch_rundir','r'),('launch_scratchdir','s'),('launch_account','a')]:
-            if key in props: extra.append('-'+opt+' '+props[key])
+            if key in props: extra.append('-'+opt+' '+(STORED_HOST if opt == 'H' else props[key]))
         badd('stored-'+str(meta.relative_to(REPO)),code,extra=extra)
         badd('stored-defaults-'+str(meta.relative_to(REPO)),code,extra=[line for line in extra if not line.startswith(('-n ', '-N ', '-K ', '-r '))])
     print('INPUTS stage B stored launches: %d' % sum(c['name'].startswith('B-stored-data/') for c in result))
@@ -333,7 +395,7 @@ def cases(stage='ABC'):
             continue
         extra=[]
         for key,opt in [('launch_machine','H'),('launch_queue','q'),('launch_nodes','N'),('launch_totalprocs','n'),('launch_threads','K'),('launch_maxmemory','m'),('launch_rundir','r'),('launch_scratchdir','s'),('launch_account','a')]:
-            if key in props: extra.append('-'+opt+' '+props[key])
+            if key in props: extra.append('-'+opt+' '+(STORED_HOST if opt == 'H' else props[key]))
         cadd('stored-'+str(meta.relative_to(REPO)),code,extra=extra)
         cadd('stored-defaults-'+str(meta.relative_to(REPO)),code,extra=[line for line in extra if not line.startswith(('-n ', '-N ', '-K ', '-r '))])
     print('INPUTS stage C stored launches: %d' % sum(c['name'].startswith('C-stored-data/') for c in result))
@@ -376,7 +438,7 @@ def run(case, script, work, perl=False):
     before = snapshot(work)
     env = dict(os.environ)
     for name in list(env):
-        if name.startswith(('ECCE_', 'GENSUB_')):
+        if name.startswith(('ECCE_', 'GENSUB_')) and not name.startswith('ECCE_PACK'):
             del env[name]
     env.update(HOME=str(work/'user'),ECCE_HOME='home',ECCE_REALUSERHOME='user',LC_ALL='C',
                PATH=str(work/'bin')+os.pathsep+os.environ['PATH'])
@@ -461,8 +523,8 @@ def main():
             oracle_dir.mkdir()
             oracle_script = oracle_dir/'gensub'
             oracle_script.write_bytes(ORACLE.read_bytes())
-            (oracle_dir/'parsers').symlink_to(REPO/'scripts/parsers', target_is_directory=True)
-            (oracle_dir/'CshToSh.pm').symlink_to(REPO/'scripts/CshToSh.pm')
+            (oracle_dir/'parsers').symlink_to(REPO/'tests/gromacs_md/perl', target_is_directory=True)
+            (oracle_dir/'CshToSh.pm').symlink_to(REPO/'tests/csh2sh/CshToSh.pm')
         jobs = [(case, oracle_script if args.record or args.capture else None,
                  str(base/('%04d'%i)), bool(args.record or args.capture))
                 for i,case in enumerate(allcases)]

@@ -24,7 +24,7 @@ or inside the ECCE build, where `ECCE_BUILD_QM` is ON by default and
 | libcint 6.1.3 (integrals) | always fetched (not packaged in Debian) | Apache-2.0 |
 | libxc 7.0.0 (functionals) | system `libxc-dev` (>= 5.1, Debian: `apt install libxc-dev`) if found, else fetched; `-DECCE_QM_VENDOR_LIBXC=ON` forces the fetch | MPL-2.0 |
 | Eigen 3.4.0 (linear algebra) | system `libeigen3-dev` if found, else fetched | MPL-2.0 |
-| OpenMP | optional | |
+| OpenMP | the compiler's own; on macOS LLVM's libomp 21.1.8, static, from `packaging/macos/build-deps.sh` (#1200) | Apache-2.0 with LLVM exception |
 
 The Lebedev angular grids (`lebedev_data.inc`) are generated from
 `scipy.integrate.lebedev_rule` (BSD-3, derived from the Lebedev-Laikov tables)
@@ -73,8 +73,107 @@ restricted-open otherwise.
   with Bragg-radius size adjustment. Default 99 x 590 per atom, with the angular
   grid thinned close to each nucleus (SG-1 style regions; `grid_prune false` for the full grid).
   Shell-pair Schwarz screening (1e-12) of the two-electron integrals and gradient.
+* Speed of the grid (#1473): basis functions, matrix products and sums run in
+  AVX2 + FMA loops where the processor has them (`kernels.hpp`; `-v` names the
+  set in use, `ECCE_QM_SIMD=base` takes the plain one). A closed-shell SCF of
+  elements up to Ar does most cycles on a 40 x 110 grid corrected to the full
+  one, and ends only on a full-grid cycle; open shells, heavier elements and
+  small HOMO-LUMO gaps use the full grid throughout. The CPHF equations of the
+  second derivatives take the response of Vxc on a 50 x 194 grid, which moves
+  frequencies by at most 0.06 cm-1 in the cases tried (`ECCE_QM_FULL_GRID` in the
+  environment: always). The results are the same within the convergence of the
+  SCF (`tests/qm/grid_speed_test.py`, ctest `qm_grid_speed`).
+  `ECCE_QM_TIMING=1` prints the wall time of each part to stderr. These three
+  variables are for tests and diagnosis.
 * Output: total and component energies, orbital energies and occupations,
   MO coefficients, Mulliken net charges (Loewdin, CHELPG, MK on request), dipole, <S^2>; a Molden file.
+
+### Free atoms (#797)
+
+* The energy of an atom with an open p or d shell hardly changes when the shell
+  is turned (only through the grid), so an ordinary SCF drifts at a gradient of
+  1e-6, and rounding decides which members of the shell are filled.
+  `solve_atom` (`scf.cpp`, `atom.cpp`) removes both: every orbital is kept even
+  or odd in x, y and z, which no rotation does. For p^n, and mostly for
+  d^n, the lowest high-spin determinants can be written that way.
+* It starts every distinct occupation of the valence shell (4s and 3d together:
+  66 for triplet Ti) from the orbitals of the spherically averaged atom and
+  keeps the occupied orbitals by overlap. A 60 x 194 grid sorts them, and the
+  best (up to four) are converged on the full grid.
+* 4s and 3d orbitals of one symmetry can mix, which none of these starts holds.
+  For 10 to 14 electrons of one spin, two more sets of starts therefore go
+  downhill in energy (`descend`, L-BFGS on orbital rotations) on the small grid:
+  the solutions above with an even orbital turned by 45 degrees into an empty
+  one, and determinants with a threefold axis (D3d, `trigonal_frame`: a1
+  orbitals and whole e pairs), in which PBE puts Co 4 mEh, Fe (ROKS) 3 mEh and
+  Ti 0.3 mEh lower than with fixed parity (def2-SVP).
+* An atom uses the grid without pruning: a 3d shell has its maximum where the
+  pruned grid has 50 points, and its energy then depends on its direction by
+  1e-4 Eh.
+* Output: `atom_configuration 1s2 ... 3d2 4s2` (from the overlap with the averaged
+  shells) and `atom_configurations_compared N` (occupations; the 4s-3d mixtures are not
+  counted). No second start follows.
+* Not for ghosts, a field, `guess_mix`, more than 18 electrons of one spin (Kr)
+  or given orbitals without this symmetry: those take the ordinary SCF.
+* Check of the result: 60 random 4s-3d determinants per case, taken downhill
+  without any symmetry, found nothing lower by more than 0.014 mEh, the noise of
+  the small grid (Sc, Ti, V, Mn to Cu; HF, B3LYP, PBE; restricted and unrestricted;
+  def2-SVP, ground-state multiplicity). Other basis sets, ions and spin states
+  were not searched this way.
+* `ECCE_QM_ATOM_STATES=off` gives the ordinary SCF, `=all` converges every start
+  on the full grid (`-v` prints each energy).
+
+### Second start at a small gap (#1476)
+
+* `run_scf`, started from the atomic densities, starts again from the converged
+  orbitals with one occupied and one empty orbital turned by 45 degrees when
+  their gap is below `small_gap_limit` (0.40 Eh for Hartree-Fock, 0.05 Eh + 0.3 Eh x
+  fraction of exact exchange for DFT), and keeps the lower energy (by more than
+  5e-5 Eh, the noise of a turned atomic shell on the grid). A lower solution is
+  tried in turn, three rounds at most. A start that comes back to the solution
+  it left is ended early; none takes more than 100 cycles.
+* Closed shell: the pair turns in both spins, so the run stays closed. UHF/UKS:
+  alpha and beta in turn; an unpolarised singlet turns both alike and stays
+  unpolarised (`guess_mix` asks for a polarised one). ROHF/ROKS: open shell with
+  virtual (alpha Fock matrix), doubly occupied with open shell (beta), doubly
+  occupied with virtual; a negative gap (O 2p4) is left alone.
+* Never from given orbitals, so optimisation steps, scan and IRC points,
+  displaced geometries, field points and `read_orbitals` keep their state.
+* Output: `second_start ...`; the note goes to stderr when a lower solution was kept.
+  `iterations` counts all starts. Integrals and grid are shared by them.
+* Tests: `qm_second_start`, `qm_state_sweep`.
+
+### Density fitting (`density_fitting true`, #1472)
+
+Coulomb and exact exchange with an auxiliary basis in the Coulomb metric
+(RI-JK), `src/qm/df.cpp`: B = L^-1 (P|mn), (P|Q) = L L^T, kept in memory (naux x
+n(n+1)/2 doubles). J = B^T (B D), K from the half-transformed B with the occupied
+orbitals. The energy, its gradient, the second derivatives and the CPHF
+response all belong to the same fitted energy, so every run type is
+consistent; the XC part, the one-electron terms and the atomic guess are as
+without fitting. RHF, UHF, ROHF and the Kohn-Sham equivalents; spherical
+functions only. Off by default.
+
+* The fitting set follows from the orbital basis (`kPairings` in `df.cpp`); a
+  basis not listed, or an element the set lacks, is an error. It is read from
+  the library even when the orbital basis is written in the input.
+* def2-SVP, def2-TZVP: def2-universal-JKFIT; cc-pVTZ: cc-pVTZ-JKFIT, both made
+  for these sets. STO-3G, 3-21G, 6-31G, 6-31G*, 6-31+G*, 6-311G*, cc-pVDZ and
+  aug-cc-pVDZ use def2-universal-JKFIT, which was not made for them; they are
+  allowed on the measured errors (help page; `tests/qm/df_test.py`).
+* The sets (H-Kr; `data/admin/basissets/*-jkfit.BAS`, source and version in the
+  `.meta` files) come from the Basis Set Exchange, version 1 of each, BSD
+  3-Clause (`third_party/basis-set-exchange/LICENSE`), which names Turbomole
+  7.3 as their origin.
+* Output: `density_fitting <set>  # <n> functions`; nothing for an exact run.
+  `density_fitting_note` when the gap between occupied and empty orbitals is
+  below 0.05 Eh + 0.3 Eh x (fraction of exact exchange): another SCF solution
+  is possible, and an exact run would check it.
+* Never subtract a fitted total energy from an exact one.
+* Tests: `qm_density_fitting` (ORCA 6.1.1 RI-JK with the same sets,
+  `df_oracle.json`; reactions; refusals), `qm_gradient_fitted`, `qm_fitted_hessian`
+  (finite differences), `qm_df_deck` (setting, counterpoise decks, import),
+  `qm_state_sweep`.
 
 ### Extra charge sets (`charges` keyword)
 
@@ -129,8 +228,12 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   energy-weighted density `1/2 sum_s (S^-1 F_s D_s + D_s F_s S^-1)` for the
   overlap term (also right for ROHF/ROKS), and the LDA/GGA terms of the XC
   energy on the grid. For RHF, UHF, ROHF and SVWN, PBE, B3LYP, PBE0 with
-  restricted, unrestricted and restricted-open orbitals. The derivative of the
-  grid weights is neglected.
+  restricted, unrestricted and restricted-open orbitals. The grid's points move
+  with their atom and its Becke weights change with every distance; both are in
+  the gradient (#1250), so it is the derivative of the printed energy on any
+  grid, and the net force is zero. The net torque is not: the angular grids do
+  not turn with the molecule, so the energy itself depends slightly on its
+  orientation. The analytic Hessian still holds the grid fixed.
 * Optimiser (`optimizer.cpp`): Cartesian BFGS, Lindh model Hessian
   (stretches, bends, torsions) as the start, rational function steps in the
   space with translation and rotation removed, trust radius 0.3 bohr (at most
@@ -224,7 +327,9 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   instance the coordinate of the scan the start came from; the lowest mode is
   usually the better choice, since a scanned bond overlaps most with the
   symmetric stretch). Afterwards it is the mode with the largest overlap with
-  the previous step's (the lowest if none overlaps by more than 0.5). A step
+  the previous step's (the lowest if none overlaps by more than 0.5, or if
+  that mode has positive curvature although the followed one has been negative
+  and another still is). A step is at most 0.3 bohr long. A step
   whose energy change has the opposite sign to the model's is turned down and
   retried shorter (at most three times in a row). Convergence is the
   minimiser's (`opt_conv normal|tight`, `maxsteps`).
@@ -233,17 +338,53 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   message on stderr) when the final frequencies do not show exactly one
   imaginary mode.
 * The Calculation Editor offers it as the run type `Transition State
-  (Opt-TS)`; the structure in the editor is the guess. The QST and NEB-TS run
-  types (reactant/product structures, #419) are not offered for ECCE-QM.
+  (Opt-TS)`; the structure in the editor is the guess. For a
+  search from reactant and product see the next section.
 * Tests: `tests/qm/ts_test.py` (HCN to HNC against ORCA 6.1.1 `OptTS`,
   `ts_oracle.json` from `gen_ts_oracle.py`).
+
+### Transition state from reactant and product (#1480)
+
+* `runtype ts` with a `reactant ... end` and a `product ... end` block, lines
+  and units as in `geometry`, the same atoms in the same order (else exit 2
+  with the first atom that differs). `geometry` is then the optional guess.
+* The product is laid on the reactant by a mass-weighted rotation, never a
+  reflection. `ts_warning` names two like atoms whose exchange would shorten
+  the way much, unless the exchange gives back the reactant itself (an
+  inversion, Cl- + CH3Cl); nothing is renumbered. Only single pairs are tried, so a
+  cyclic exchange of three hydrogens is not noticed.
+* Without a guess: `ts_images` points (default 9, both ends included) from an
+  image dependent pair potential (`tspath.cpp`), the energy of each at the
+  level of the run from its own starting orbitals; the start is the top of the
+  parabola through the highest point and its neighbours. Output: `progress
+  path point=k/n`, the blocks `ts_path` and `ts_path_geometry`, `ts_start`.
+* The images are laid on each other in every cycle of the relaxation: pair
+  distances leave their orientation free, and an image that turns would
+  otherwise count as progress along the path.
+* Ends that are far apart (a complex 6 angstrom from closing) give a high top
+  of the path, 138 kcal/mol for the Diels-Alder reaction whose barrier is 34;
+  the search then walks down first. Ends closer to the reaction save steps.
+* If the highest point is an end, or nothing rises above both ends, the run
+  writes `ts_no_barrier`, says so on stderr and stops with exit 1.
+* The first mode followed is the one along the path (`ts_mode` and `ts_follow`
+  still go first); the rest is the search above. If it ends on a point with
+  several imaginary modes, it steps off along those that are not the reaction
+  and searches again, at most twice (`ts_restart`).
+* At the end `ts_direction_overlap x` and either `ts_note the imaginary mode
+  leads from reactant to product` (x at least 0.3) or a `ts_warning`. No IRC
+  is run; the overlap is an indication, an IRC the proof.
+* The Calculation Editor offers it as `Transition State (Two Ends)`: `ai.ecceqm`
+  writes the calculation's structure as `reactant` and the staged
+  `neb_product.xyz` and `neb_guess.xyz` as `product` and `geometry`.
+* Tests: `qm_ts_path` (geometry only), `qm_ts_two_ends`; ten starts and the
+  Diels-Alder reaction with `tests/qm/ts_two_ends_test.py ecce-qm --full`.
 
 ## Frequencies, IR intensities, thermochemistry (stage 3)
 
 `runtype frequency` computes the harmonic vibrations at the given geometry,
 `runtype optfreq` optimises first (and does nothing more if the optimisation
 did not converge). Further keywords: `hessian_step` (bohr, default 0.005),
-`numeric_hessian` (`true` forces finite differences; RHF/UHF and RKS/UKS with LDA, GGA or global-hybrid functionals are analytic by default, also `ECCE_QM_NUMERIC_HESSIAN` in the environment), `temperature` (K, 298.15), `pressure` (atm, 1), `symmetry_number` (default: worked out).
+`numeric_hessian` (`true` forces finite differences, which are also used, with a `hessian_note` line in the output, when the analytic Hessian cannot be made, for instance with no clear gap between occupied and empty orbitals; RHF/UHF and RKS/UKS with LDA, GGA or global-hybrid functionals are analytic by default, also `ECCE_QM_NUMERIC_HESSIAN` in the environment), `temperature` (K, 298.15), `pressure` (atm, 1), `symmetry_number` (default: worked out).
 
 * Hessian (`vibration.cpp`): central differences of the analytic gradient over
   every Cartesian coordinate, step 0.005 bohr, so 6N gradient evaluations
@@ -378,7 +519,7 @@ Line oriented text, key value pairs, then blocks
 reference basis spherical grid charge multiplicity nbf nalpha nbeta converged
 iterations energy_total energy_nuclear energy_one_electron energy_coulomb
 energy_exchange_hf energy_xc grid_electrons s_squared dipole_au dipole_debye
-wall_seconds`. Blocks: `atoms` (index symbol Z x y z[angstrom] mulliken),
+wall_seconds threads`. Blocks: `atoms` (index symbol Z x y z[angstrom] mulliken),
 `ao_labels` (index label), `orbitals SPIN` (index energy occupation; SPIN is
 `restricted` with total occupation 0/1/2, or `alpha` and `beta`),
 `mo_coefficients SPIN` (one line per MO: index then nbf coefficients).
@@ -388,6 +529,7 @@ Progress box, #284), written and flushed as the run goes:
 `progress scf cycle=N energy=E dE=x/target grad=g/target [converged=yes|no]`,
 `progress opt step=N energy=E maxgrad=a/t rmsgrad=a/t maxstep=a/t
 rmsstep=a/t [dE=a/t]` and `progress opt step=N converged=yes|no` at the end,
+`progress path point=k/n` for the path of a two-ended TS search,
 `progress freq point=k/n` and finally `progress freq point=n/n done=yes
 real=R imaginary=I zpe=Z`. ECCE reads MO coefficients from a code's
 output text (`scripts/parsers/orca.mo` for ORCA); stage 4 adds a parser for this

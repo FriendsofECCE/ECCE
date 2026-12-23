@@ -37,6 +37,7 @@
 #include "util/StringTokenizer.H"   
 #include "util/SFile.H"   
 
+#include "tdat/BeadTypes.H"
 #include "tdat/FragUtil.H"
 #include "tdat/CifIO.H"
 #include "tdat/LatticeDef.H"
@@ -239,7 +240,55 @@ int32_t SGFragment::getAtomIndex(int32_t index) const
 #ifdef DEBUG
    cout << "**** getAtomIndex " << index << " = " << p_atoms[index]->atomicNumber() << endl ;
 #endif
-  return p_atoms[index]->atomicNumber();
+  const TAtm *atm = p_atoms[index];
+  if (!atm->isBead()) return atm->atomicNumber();
+  return beadRow(atm->bead(),
+                 p_beadColour.size() == p_atoms.size() ? p_beadColour[index] : 0);
+}
+
+int32_t SGFragment::beadRow(int type, int colour)
+{
+  static const int first = TPerTab().numAtoms();
+  return first + (type - 1) * BEAD_COLOURS + colour;
+}
+
+const char *SGFragment::beadColour(int type, int colour)
+{
+  // Eight colours that also differ for most colour-blind people.
+  static const char *chain[BEAD_COLOURS - 1] = {
+    "#0072b2", "#e69f00", "#009e73", "#cc79a7",
+    "#56b4e9", "#d55e00", "#f0e442", "#8c8c8c" };
+  return colour == 0 ? BeadTypes::get(type).color.c_str() : chain[colour - 1];
+}
+
+void SGFragment::updateBeadColours()
+{
+  p_beadColour.clear();
+  const int n = p_atoms.size();
+  for (int i = 0; i < n; i++)
+    if (!p_atoms[i]->isBead() || p_atoms[i]->bead() != p_atoms[0]->bead()) return;
+  // Bonds join beads: the lowest index of a chain stands for it.
+  vector<int> root(n);
+  for (int i = 0; i < n; i++) root[i] = i;
+  auto find = [&](int i) {
+    while (root[i] != i) i = root[i] = root[root[i]];
+    return i;
+  };
+  for (int i = 0; i < n; i++)
+    for (const TBond *b : p_atoms[i]->bondList()) {
+      const int a = find(b->atom1()->index()), c = find(b->atom2()->index());
+      if (a != c) root[std::max(a, c)] = std::min(a, c);
+    }
+  vector<int> number(n, -1);
+  int chains = 0;
+  vector<unsigned char> colour(n);
+  for (int i = 0; i < n; i++) {
+    const int r = find(i);
+    if (number[r] < 0) number[r] = chains++;
+    colour[i] = 1 + number[r] % (BEAD_COLOURS - 1);
+  }
+  // One chain, or beads without bonds: nothing to tell apart.
+  if (chains > 1 && chains < n) p_beadColour.swap(colour);
 }
 
 
@@ -826,7 +875,7 @@ void SGFragment::getAtomsFromNWChemString(string selection, vector<int> &atomsLi
       StringTokenizer intrvl_tokenizer(res_tokens[i], "-");
       vector<string> intrvl = intrvl_tokenizer.tokenize("-");
       int ibeg, iend;
-      bool lbeg, lend;
+      bool lbeg = false, lend = false;
       if (intrvl.size() == 2) {
         lbeg = StringConverter::toInt(intrvl[0], ibeg);
         lend = StringConverter::toInt(intrvl[1], iend);
@@ -1419,7 +1468,8 @@ bool SGFragment::getNWChemCenterOfMass(string sel,
       if (atombits[i]) {
         atom = atomRef(i);
         coords = atom->coordinates();
-        mass = pertab.atomicWeight(atom->atomicNumber());
+        mass = atom->isBead() ? atom->getMass()
+                              : pertab.atomicWeight(atom->atomicNumber());
         x += mass*coords[0];
         y += mass*coords[1];
         z += mass*coords[2];
@@ -1882,9 +1932,9 @@ void SGFragment::centerOfMass(double& cmx, double& cmy, double& cmz, bool all)
   if (m_atomHighLight.size() == 0 || all) {
     for (int i=0; i<natoms; i++) {
       atom = atomRef(i);
-      if (atom->atomicNumber()>0) {
-        mass =
-          (double)pertab.atomicWeight(atom->atomicNumber());
+      if (atom->atomicNumber()>0 || atom->isBead()) {
+        mass = atom->isBead() ? atom->getMass()
+          : (double)pertab.atomicWeight(atom->atomicNumber());
         mtot += mass;
         coords =
           atom->coordinates();
@@ -1899,9 +1949,9 @@ void SGFragment::centerOfMass(double& cmx, double& cmy, double& cmz, bool all)
     int nsize = m_atomHighLight.size();
     for (int i=0; i<nsize; i++) {
       atom = atomRef(m_atomHighLight[i]);
-      if (atom->atomicNumber()>0) {
-        mass =
-          (double)pertab.atomicWeight(atom->atomicNumber());
+      if (atom->atomicNumber()>0 || atom->isBead()) {
+        mass = atom->isBead() ? atom->getMass()
+          : (double)pertab.atomicWeight(atom->atomicNumber());
         mtot += mass;
         coords =
           atom->coordinates();
@@ -2720,9 +2770,6 @@ void SGFragment::addFragment(const string& type,
                modelNum, altLoc, chainId);
 
          tmpfrag.name(sfile.filename());
-         if (numAtoms() != 0) {
-            name("");
-         }
          data.close();
       }
    } else {   // in memory stream
@@ -2739,6 +2786,9 @@ void SGFragment::addFragment(const string& type,
           !CifIO::lastError().empty()) why = CifIO::lastError();
       throw EcceException(why, WHERE);
    }
+   // Before the name and the cell are touched, so that a refusal changes nothing.
+   checkLengthUnit(tmpfrag);
+   if (filename != "" && numAtoms() != 0) name("");
 
    // Not sure if this is needed.  Definitely not needed.
    tmpfrag.touchNumbers();
@@ -2752,8 +2802,10 @@ void SGFragment::addFragment(const string& type,
       setLattice(new LatticeDef(*lattice2));
    }
 
+   // A selected atom is where the new part is bonded; a bead has no open site,
+   // so a part of a melt is simply put in.
    int fragconatom = -1;
-   if (m_atomHighLight.size() > 0) {
+   if (m_atomHighLight.size() > 0 && tmpfrag.numBeads() == 0) {
       fragconatom = m_atomHighLight[0];
    }
 
@@ -3489,6 +3541,10 @@ bool SGFragment::deleteSelectedBonds()
 
       atm1 = bond->atom1();
       atm2 = bond->atom2();
+      if (atm1->isBead() || atm2->isBead()) {   // no open sites
+         delete bond;
+         continue;
+      }
 
       //Attach nub to atm1
       nub = new TAtm("Nub",atm2->coordinates());
@@ -3660,8 +3716,9 @@ bool SGFragment::deleteSelectedAtoms(const vector<bool>& atomsToDelete)
       for (int cdx = 0; cdx < numConnectedAtoms; cdx++) {
 
          conatm = (*conAtoms)[cdx];
-         if (atomsToDelete[conatm->index()] == true) {
-            // The bond between these atoms can be eliminated
+         if (atomsToDelete[conatm->index()] == true || conatm->isBead()) {
+            // The bond between these atoms can be eliminated; a bead has no
+            // open sites, so it gets no nub either
             // do nothing - bonds go away with atom later.
          } else {
             // The bond between these atoms must be exchanged for a
@@ -3797,7 +3854,9 @@ bool SGFragment::deleteSelectedAtomsAndBonds(vector<bool>& atomsToDelete)
          bool conts2 = (find(m_atomHighLight.begin(),
                   m_atomHighLight.end(),
                   iatm2) == m_atomHighLight.end());
-         if (conts1 && conts2) {
+         if (conts1 && conts2 && (atm1->isBead() || atm2->isBead())) {
+            delete bond;                        // no open sites
+         } else if (conts1 && conts2) {
 
             nub = new TAtm("Nub",atm2->coordinates());
             nub->shape(ShapeData::terminal);

@@ -25,12 +25,13 @@ sys.path.insert(0, HERE)
 import gui_test as g   # noqa: E402  (Env, check, write, read ...)
 
 
-def run_launcher(display, build, env, script, timeout=120):
+def run_launcher(display, build, env, script, timeout=120, extra=None):
     g.write(os.path.join(env.root, "lscript"), script)
     e = env.env(display)
     e.pop("ECCE_MACHREG_SCRIPT", None)
     e["ECCE_REALUSER"] = "eccetest"
     e["ECCE_LAUNCHER_SCRIPT"] =os.path.join(env.root, "lscript")
+    e.update(extra or {})
     return subprocess.run([os.path.join(build, "launcher")], env=e,
                           cwd=env.root, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, timeout=timeout)
@@ -229,6 +230,25 @@ expect advanced closed
 quit
 """)
     clean(p, "closing the fold is remembered too")
+    # #1438: the window laid out for one machine and not again for the next
+    # drew one block's fields over another's.
+    for first in ("mine", "loc", "locq"):
+        p = run_launcher(disp, build, e, "machine %s\nlayout\nquit\n" % first)
+        clean(p, "opened on %s: no two controls overlap, none outside its panel" % first)
+    p = run_launcher(disp, build, e, """
+machine mine
+layout
+machine loc
+layout
+click advanced
+layout
+machine locq
+layout
+machine mine
+layout
+quit
+""")
+    clean(p, "switching remote, local and queued machines: no overlap")
     shutil.rmtree(tmp + "-local", ignore_errors=True)
 
 
@@ -246,10 +266,12 @@ def pick_check(disp, build, tmp, pngs):
     g.write(os.path.join(e.ue, "Queues"), "Queues: keb nio\n"
             "keb|queueMgrName: Slurm\nkeb|prefFile: keb.Q\n"
             "nio|queueMgrName: Slurm\nnio|prefFile: nio.Q\n")
+    g.write(os.path.join(e.ue, "CONFIG.keb"), "excludeNodes: b-cn[1706-1708],b-cn1801\n")
     g.write(os.path.join(e.ue, "keb.Q"), "Queues: batch\n\n"
-            "batch|minProcessors: 1\nbatch|maxProcessors: 28\nbatch|runLimit: 10080\n")
+            "batch|minProcessors: 1\nbatch|maxProcessors: 28\nbatch|runLimit: 10080\n"
+            "batch|maxGpus: 4\nbatch|gpuTypes: v100 h100\n")
     g.write(os.path.join(e.ue, "nio.Q"), "Queues: debug\n\n"
-            "debug|minProcessors: 1\ndebug|maxProcessors: 4\n")
+            "debug|minProcessors: 1\ndebug|maxProcessors: 4\ndebug|maxGpus: 1\n")
     g.write(os.path.join(e.ue, "MachPrefs"),
             "keb:\tandy|ssh|batch|/proj/andy/ecce||acct-1|1|1|120|0|0|1\n"
             "nio:\tandy|ssh|debug|/home/andy/jobs|/home/andy/scratch||4|1|0|0|0|0\n")
@@ -269,7 +291,22 @@ expect rundir /proj/andy/ecce
 expect block 1
 expect memrange ''
 expect threads 1
+expect excluded 'Excluded nodes: b-cn[1706-1708],b-cn1801'
 expect ranksinfo 'MPI ranks: 1 (1 per node)'
+expect gpus 0
+expect gputypes v100,h100
+gpus 1 h100
+expect gpus 1
+expect gputype h100
+gpus 1
+expect gputype ''
+gpus 4 h100
+pick nio
+expect gpus 0
+pick keb
+expect gpus 4
+expect gputype h100
+gpus 0
 procs 8
 walltime 120
 expect booked 'Books 16.0 core-h (cores \u00d7 wall time)'
@@ -285,16 +322,52 @@ expect ranksinfo 'MPI ranks: 1 (1 per node)'
 expect coreswarn '6 processors is not divisible by 4 threads per rank: the job will run 1 rank(s).'
 threads 1
 expect coreswarn ''
+layout
 %s
 pick nio
 expect machine nio
 expect queue debug
 expect rundir /home/andy/jobs
+expect gpus 0
+expect excluded ''
+layout
 quit
 """ % shot)
     clean(p, "a picked machine: refused while read-only, every field follows when editable; "
-             "a queue without a memory limit shows no [0..0] range")
+             "a queue without a memory limit shows no [0..0] range; a machine's GPU count "
+             "survives a visit to a machine allowing fewer (#1464)")
     shutil.rmtree(tmp + "-pick", ignore_errors=True)
+
+
+def no_limit_check(disp, build, tmp):
+    """A queue without memory and scratch limits asks for none, instead of a
+    tenth of "no limit" cut down to the field's top (65536 GB); a saved top is
+    dropped, another saved value, a default and a tenth of a real limit stay, and a
+    real limit still bounds the field."""
+    e = g.Env(tmp + "-nolimit", "launcher")
+    names = ("bare", "top", "kept", "dflt", "lim", "limkept", "over")
+    g.write(os.path.join(e.ue, "MyMachines"), "".join(
+        "%s\t%s.example.org\tLinux\tx86_64\tZen4\t32:4\tssh\t:NWChem\t"
+        "MN:RD:SD:UN:PW:Q:TL:MM:SS\n" % (n, n) for n in names))
+    g.write(os.path.join(e.ue, "Queues"), "Queues: %s\n" % " ".join(names) + "".join(
+        "%s|queueMgrName: Slurm\n%s|prefFile: %s.Q\n" % (n, n, n) for n in names))
+    more = {"dflt": "batch|defMemory: 8000\nbatch|defScratch: 500\n",
+            "lim": "batch|memLimit: 200000\nbatch|scratchLimit: 3000\n"}
+    more["limkept"] = more["over"] = more["lim"]
+    for n in names:
+        g.write(os.path.join(e.ue, n + ".Q"), "Queues: batch\n\nbatch|minProcessors: 1\n"
+                "batch|maxProcessors: 28\nbatch|runLimit: 10080\n" + more.get(n, ""))
+    saved = {"top": "65536000|100000000", "kept": "12000|700",
+             "limkept": "12000|700", "over": "500000|9000"}
+    g.write(os.path.join(e.ue, "MachPrefs"), "".join(
+        "%s:\ttester|ssh|batch|/run|/scr||1|1|120|%s|1\n" % (n, saved.get(n, "0|0")) for n in names))
+    want = {"bare": (0, 0), "top": (0, 0), "kept": (12, 700), "dflt": (8, 500), "lim": (20, 300),
+            "limkept": (12, 700), "over": (100, 1500)}
+    p = run_launcher(disp, build, e, "editable 1\n" + "".join(
+        "pick %s\nexpect machine %s\nexpect memory %d\nexpect scratchspace %d\nexpect memrange '%s'\n" %
+        ((n, n) + want[n] + ("[0..200]" if n in ("lim", "limkept", "over") else "",)) for n in names) + "quit\n")
+    clean(p, "no memory or scratch limit: nothing asked for unless saved or a default")
+    shutil.rmtree(tmp + "-nolimit", ignore_errors=True)
 
 
 def profile_check(disp, build, tmp, pngs):
@@ -415,6 +488,20 @@ expect wsprocs 1
     clean(p, "local cores: default %d, range 1..%d, label, warning" % (phys, logical))
 
 
+def scaling_check(disp, build, tmp):
+    """At 200 % scaling the message area still fills its five lines; it was
+    held to one line with blank space under it (#1143)."""
+    for scale in ("1", "2"):
+        e = g.Env(tmp + "-scale" + scale, "launcher")
+        p = run_launcher(disp, build, e, """
+wait 1000
+layout
+expect logunused 0
+quit
+""", extra={"GDK_SCALE": scale})
+        clean(p, "GDK_SCALE=%s: the message area uses its height" % scale)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", required=True)
@@ -496,9 +583,11 @@ quit
                 "the save really went through Register Machines")
         local_section_check(disp, build, tmp, pngs)
         pick_check(disp, build, tmp, pngs)
+        no_limit_check(disp, build, tmp)
         profile_check(disp, build, tmp, pngs)
         mpi_check(disp, build, tmp)
         cores_check(disp, build, tmp)
+        scaling_check(disp, build, tmp)
         launchwarn_check(disp, build, tmp)
     finally:
         disp.__exit__(None, None, None)

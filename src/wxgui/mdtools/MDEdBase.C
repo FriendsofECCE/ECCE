@@ -625,8 +625,8 @@ void MDEdBase::generateInputFile(MdTask *task)
    if (inputGenFile.empty()) {
      throw IOException("Could not find input generator file name", WHERE);
    }
-   string cmd = Ecce::scriptCommand(string(Ecce::ecceDataControllersPath()) +
-                                    "/" + inputGenFile) +
+   string cmd = Ecce::scriptCommand(Ecce::codeFile(Ecce::CodeParsers,
+                                                    inputGenFile)) +
                 " < \"" + tmpModel->path() + "\" > \"" + tmpInput->path() + "\"";
    int istatus = Ecce::runCommand(cmd);
    if (istatus != 0) {

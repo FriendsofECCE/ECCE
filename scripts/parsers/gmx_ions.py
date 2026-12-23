@@ -1,4 +1,4 @@
-"""Force-field ion names shared with the remote job's GmxIons.pm."""
+"""Force-field ion names shared by gromacs.launchpp and gensub."""
 import re
 
 FAMILIES = [
@@ -41,3 +41,37 @@ def rewrite(text, ff):
             notes.append('{}: residue {} -> {}'.format(
                 el.decode('ascii'), (res or b'(none)').decode('ascii'), name.decode('ascii')))
     return b'\n'.join(lines).decode('utf-8', 'surrogateescape'), notes
+
+
+def awk_program():
+    setup = []
+    for family in FAMILIES:
+        if '/' in family['re']:
+            raise ValueError("GmxIons: '/' in a pattern")
+        setup.append('  if (!done && ff ~ /{}/) {{ done = 1\n'.format(family['re']))
+        for element, name in sorted(family['ions'].items()):
+            setup.append('    ion["{}"] = "{}"\n'.format(element, name))
+        setup.append('  }\n')
+    return r"""function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+BEGIN {
+  sub(/\.ff$/, "", ff)
+@@SETUP@@}
+{ line[NR] = $0 }
+/^(ATOM  |HETATM)/ { count[substr($0, 18, 10)]++ }
+END {
+  for (i = 1; i <= NR; i++) {
+    l = line[i]
+    if (l ~ /^(ATOM  |HETATM)/ && count[substr(l, 18, 10)] == 1) {
+      res = trim(substr(l, 18, 3))
+      el = toupper(trim(length(l) > 76 ? substr(l, 77, 2) : ""))
+      if (el in ion && (res == "" || res == "UNK" || res == ion[el])) {
+        nm = ion[el]
+        an = (length(el) > 1) ? sprintf("%-4s", nm) : sprintf(" %-3s", nm)
+        l = substr(l, 1, 12) an substr(l, 17, 1) sprintf("%-3s", nm) substr(l, 21)
+        if (res != nm) print "ECCE-PREPARE ion " el ": residue " (res == "" ? "(none)" : res) " -> " nm > "/dev/stderr"
+      }
+    }
+    print l
+  }
+}
+""".replace('@@SETUP@@', ''.join(setup), 1)
