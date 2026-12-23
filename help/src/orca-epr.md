@@ -34,15 +34,24 @@ The isotope and nuclear spin are those selected in the ORCA calculation.
 
 ## Requesting the results
 
-For this results feature, supply the EPR requests in the ORCA input yourself.
-For example, for an open-shell molecule containing N and H, place this block
-after the coordinates:
+In **Theory Details** (SCF and DFT), tick **Calculate EPR properties** under
+**EPR Properties**. Choose the g tensor, the hyperfine couplings (A_iso,
+A_dip and A_orb) or both. For the hyperfine couplings, list the element
+symbols, for example `N H`; leave the field empty for every element in the molecule. ECCE then
+writes an `%eprnmr` block. The molecule must be open-shell (multiplicity
+above 1).
+
+Under **Relativistic Hamiltonian** you can choose ZORA, DKH2 or X2C. The basis
+set is your own choice: a ZORA, DKH or X2C calculation wants a basis that was
+made for it (for example ZORA-def2-TZVP, DKH-def2-TZVP, x2c-TZVPall, or SARC
+for heavy elements). ECCE writes the keyword and does not check the pairing.
+
+You can also type the block yourself in the input, for example:
 
 ```
 %eprnmr
   gtensor true
   Nuclei = all N { aiso, adip, fgrad }
-  Nuclei = all H { aiso, adip }
 end
 ```
 

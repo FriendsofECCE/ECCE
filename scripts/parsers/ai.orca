@@ -64,7 +64,7 @@ class Orca(Generator):
             route += self.basis_name + b' PrintBasis '
         route += self.RunType(self.value('RunType')) + b' '
         route += b' '.join(method() for method in (self.RIToken, self.SCFConvergenceToken, self.GeomConvergenceToken,
-                           self.FreqMethodToken, self.SolvationToken, self.DispersionToken, self.GridToken,
+                           self.FreqMethodToken, self.SolvationToken, self.DispersionToken, self.GridToken, self.RelativisticToken,
                            self.ChelpgToken, self.SymmetryToken, self.AuxCBasisToken, self.OrbitalGuessToken))
         route = re.sub(rb'\s+', b' ', route).rstrip(WS)
         if self.title:
@@ -286,6 +286,30 @@ class Orca(Generator):
     #  DefGrid1/2/3), DFT only.  ORCA's DefGridN sets the DFT and COSX grids
     #  together.  A grid left in the functional name is honoured the same way
     #  dispersion is.
+    #  Relativistic Hamiltonian (ES.Theory.SCF.Relativistic: None, ZORA, DKH2,
+    #  X2C); the keyword goes on the route line.  The basis is the user's pick.
+    def RelativisticToken(self, *args):
+        rel = self.value('ES.Theory.SCF.Relativistic')
+        return rel.upper() if rel.upper() in (b'ZORA', b'DKH2', b'X2C') else b''
+
+    #  EPR properties as a %eprnmr block: g tensor, and A_iso/A_dip/A_orb for
+    #  the elements listed (symbols; empty or "all" = every element there is).
+    def EPRBlock(self, *args):
+        v = self.value
+        if v('ES.Theory.EPR.Use') != b'1':
+            return b''
+        result = b'%eprnmr\n'
+        if v('ES.Theory.EPR.GTensor') != b'0':
+            result += b'  gtensor true\n'
+        if v('ES.Theory.EPR.Hyperfine') == b'1':
+            elements = [e.capitalize() for e in re.findall(rb'[A-Za-z]{1,3}', v('ES.Theory.EPR.Elements'))]
+            # "Nuclei = all" without an element gives no isotope and couplings of zero.
+            if not elements or b'All' in elements:
+                elements = [symbol for symbol, _ in self.atoms]
+            for el in dict.fromkeys(elements):
+                result += b'  Nuclei = all ' + el + b' { aiso, adip, aorb }\n'
+        return result + b'end\n'
+
     def GridToken(self, *args):
         if self.value('Category') != b'DFT':
             return b''
@@ -714,6 +738,8 @@ class Orca(Generator):
             template = Path(values['t']).read_bytes()
         except OSError:
             template = b''
+        # ORCA refuses a %eprnmr block that names nuclei before the coordinates.
+        template += self.EPRBlock()
         if self.value('RunType') == b'Energy' and 'c' in flags:
             try:
                 self.rigid = rigidscan.find_scan(Path(base + '.con').read_bytes())

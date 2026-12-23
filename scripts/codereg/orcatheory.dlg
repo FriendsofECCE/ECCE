@@ -56,3 +56,14 @@ check name=ES.Theory.TDDFT.Use label=" Calculate excited states" default=0 expor
 int name=ES.Theory.TDDFT.NStates label="Number of states:" default=10 hard="[1..)" export=1 enable_if="ES.Theory.TDDFT.Use==1"
 combo name=ES.Theory.TDDFT.Spin label="Spin:" choices="Singlets|Singlets and triplets" default=Singlets export=1 enable_if="ES.Theory.TDDFT.Use==1"
 check name=ES.Theory.TDDFT.TDA label=" Tamm-Dancoff approximation" default=0 export=1 enable_if="ES.Theory.TDDFT.Use==1"
+
+# ai.orca writes ZORA/DKH2/X2C on the route line; the basis set is the user's pick (a mismatch is only a warning).
+box label="Relativistic Hamiltonian" cols=1
+combo name=ES.Theory.SCF.Relativistic label="Hamiltonian:" choices="None|ZORA|DKH2|X2C" default=None export=1
+
+# ai.orca writes a %eprnmr block; needs an open-shell reference.
+box label="EPR Properties" cols=1 when="category in @TDCAT"
+check name=ES.Theory.EPR.Use label=" Calculate EPR properties" default=0 export=1
+check name=ES.Theory.EPR.GTensor label=" g tensor" default=1 export=1 enable_if="ES.Theory.EPR.Use==1"
+check name=ES.Theory.EPR.Hyperfine label=" Hyperfine couplings (A_iso, A_dip, A_orb)" default=1 export=1 enable_if="ES.Theory.EPR.Use==1"
+text name=ES.Theory.EPR.Elements label="Elements for hyperfine (empty: all):" default="" export=1 enable_if="ES.Theory.EPR.Use==1 && ES.Theory.EPR.Hyperfine==1"

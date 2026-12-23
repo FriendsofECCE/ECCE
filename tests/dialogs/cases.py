@@ -259,6 +259,9 @@ KNOWN_UNMAPPED = {
     ('ORCA', 'ES.Theory.SCF.RIMode'): {
         'None': _FALLBACK,
     },
+    ('ORCA', 'ES.Theory.SCF.Relativistic'): {
+        'None': _FALLBACK,
+    },
     ('ORCA', 'ES.Theory.TDDFT.Spin'): {
         'Singlets': _FALLBACK,
     },
