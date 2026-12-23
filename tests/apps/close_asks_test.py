@@ -90,7 +90,7 @@ def closeWithTab(display, tool, url, label):
 
 
 def main():
-    def checkApp(display, results):
+    def checkApp(display, name, results, verbose=False):
         closeWithTab(display, None, False, "Organizer tab")
         closeWithTab(display, "Builder", True, "clean Builder tab")
         closeWithTab(display, "CalculationEditor", True, "Calculation Editor tab")
