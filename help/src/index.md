@@ -114,7 +114,9 @@ describe what you did and what happened.
    and extra `.mdp` lines.
 16. [Bonds in the Builder](bonds-and-clean.md): bonds have no order; the atom's
    geometry decides, and what Clean assumes.
-17. [Basis sets](basis-sets.md): what to do when Verify reports a wrong
+17. [Basis sets](basis-sets.md): one set for the whole molecule, per element or
+   for a single atom, when a mixed basis makes sense, why energies of
+   different sets are not compared, and what to do when Verify reports a wrong
    effective core potential from an older ECCE.
 18. [The Density Map](density-map.md): the electron density or one orbital as
    contours on a plane through the molecule; the plane, the offset, picking

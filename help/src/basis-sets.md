@@ -1,5 +1,48 @@
 # Basis sets
 
+A basis set describes the orbitals a calculation may use. You choose it in
+the Calculation Editor, in the **Basis Set** panel. A basis set can be given
+to one of three kinds of target.
+
+- **The whole molecule.** One set for every atom. This is the usual choice
+  and the right one unless you have a reason to do otherwise.
+- **An element.** All atoms of one element get the same set, for example
+  def2-TZVP on O and def2-SVP on H. Every element in the molecule needs a
+  set; if you leave one out, ECCE says so.
+- **A single atom.** Type the atom's name (H1, O2, ...) as the target. That
+  atom gets its own set; the other atoms of its element keep the element's
+  set.
+
+## When a mixed basis makes sense
+
+- Diffuse functions on the atom that carries a negative charge, for example
+  the oxygen of an anion, where the extra electron is spread far from the
+  nucleus. The other atoms do not need them.
+- A larger set on the atoms where the reaction happens, and a smaller one on
+  the spectators.
+
+Use a mixed basis only for such a reason. Do not mix sets to save time
+without checking that the result you want does not change.
+
+## Never compare energies of different sets
+
+An energy depends on the basis set. Two energies are comparable only when
+the calculations used the same set on every atom. Compare energy
+differences (a reaction energy, a barrier) between calculations that share
+one basis setup, never total energies from different sets.
+
+## What ECCE keeps with a single-atom set
+
+The set is stored with the atom's number and element. When you change the
+molecule, the set stays with its atom. If that atom is deleted or becomes
+another element, the set is dropped, and the editor's notes say whose set it
+was. It is never given to another atom. Calculations saved before the atom
+was stored are matched by the atom's name, and the notes tell you when
+several atoms have that name.
+
+Single-atom sets are written into the input for NWChem, Gaussian 16 and
+ORCA. For the other codes ECCE writes no input and says so.
+
 ## "This calculation has a wrong effective core potential from an older ECCE"
 
 In ECCE 9.7.0 and earlier, the effective core potentials of LANL2TZ, LANL2TZ+,
