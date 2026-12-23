@@ -1,0 +1,379 @@
+# ECCE parser regression golden file -- regenerate with run_tests.py --update
+case:    g16-rigid-scan-bond
+desc:    gaussian-16.desc
+fixture: gaussian-16/rigid_scan_h2.log (2096 lines)
+args:    '.' 'Energy' 'SCF' 'RHF' '0'
+
+[CODEBASIS]  Script=gaussian-16.codebasis  Freq=last  Skip=-  Lines=-
+  Begin=AO basis set in the form of general basis input
+  End=basis functions,
+  begins=6 delivered=1 buffered_away=5
+  block 1: begin-line=1889 fed=17 rc=0 first-fed=' AO basis set in the form of general basis input (Overlap normalization):'
+    key: CODEBASIS
+      size: 1
+      values: 1 S 0.5447178000E+01 0.1562849787E+00 0.8245472400E+00 0.9046908767E+00|1 S 0.1831915800E+00 0.1000000000E+01|2 S 0.5447178000E+01 0.1562849787E+00 0.8245472400E+00 0.9046908767E+00|2 S 0.1831915800E+00 0.1000000000E+01
+      units: NA
+
+[ORBOCC2][ORBOCCBETA]  Script=gaussian-16.orbocc  Freq=last  Skip=-  Lines=-
+  Begin=Molecular Orbital Coefficients
+  End=Condensed to atoms
+  begins=6 delivered=1 buffered_away=5
+  block 1: begin-line=2015 fed=27 rc=0 first-fed='     Molecular Orbital Coefficients:'
+    key: ORBOCC
+      size: 4
+      rowlabels: 1 2 3 4
+      values: 2 0 0 0
+
+[GEOMTRACE]  Script=gaussian-16.geomtrace-input  Freq=all  Skip=5  Lines=-
+  Begin=Input orientation\:
+  End=--------------------------------------
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=119 fed=3 rc=0 first-fed='      1          1           0        0.000000    0.000000    0.000000'
+    (script emitted no property)
+  block 2: begin-line=499 fed=3 rc=0 first-fed='      1          1           0        0.000000    0.000000    0.000000'
+    (script emitted no property)
+  block 3: begin-line=842 fed=3 rc=0 first-fed='      1          1           0        0.000000    0.000000    0.000000'
+    (script emitted no property)
+  block 4: begin-line=1185 fed=3 rc=0 first-fed='      1          1           0        0.000000    0.000000    0.000000'
+    (script emitted no property)
+  block 5: begin-line=1528 fed=3 rc=0 first-fed='      1          1           0        0.000000    0.000000    0.000000'
+    (script emitted no property)
+  block 6: begin-line=1871 fed=3 rc=0 first-fed='      1          1           0        0.000000    0.000000    0.000000'
+    (script emitted no property)
+
+[GEOMTRACE2]  Script=gaussian-16.geomtrace-flush  Freq=all  Skip=1  Lines=1
+  Begin=Symmetry turned off
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=127 fed=1 rc=0 first-fed=' Stoichiometry    H2'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.000000 0.000000 0.000000 0.000000 0.000000 0.500000
+      units: Angstrom
+  block 2: begin-line=507 fed=1 rc=0 first-fed=' Stoichiometry    H2'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.000000 0.000000 0.000000 0.000000 0.000000 0.700000
+      units: Angstrom
+  block 3: begin-line=850 fed=1 rc=0 first-fed=' Stoichiometry    H2'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.000000 0.000000 0.000000 0.000000 0.000000 0.900000
+      units: Angstrom
+  block 4: begin-line=1193 fed=1 rc=0 first-fed=' Stoichiometry    H2'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.000000 0.000000 0.000000 0.000000 0.000000 1.100000
+      units: Angstrom
+  block 5: begin-line=1536 fed=1 rc=0 first-fed=' Stoichiometry    H2'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.000000 0.000000 0.000000 0.000000 0.000000 1.300000
+      units: Angstrom
+  block 6: begin-line=1879 fed=1 rc=0 first-fed=' Stoichiometry    H2'
+    key: GEOMTRACE
+      size: 1 2 3
+      rowlabels: 1-H 2-H
+      columnlabels: X Y Z
+      values: 0.000000 0.000000 0.000000 0.000000 0.000000 1.500000
+      units: Angstrom
+
+[DELTAE]  Script=gaussian-16.deltae  Freq=all  Skip=0  Lines=1
+  Begin=Delta\-E
+  begins=18 delivered=18 buffered_away=0
+  block 1: begin-line=217 fed=1 rc=0 first-fed=' E= -1.05067449438609     Delta-E=       -0.006025544670 Rises=F Damp=F'
+    (script emitted no property)
+  block 2: begin-line=229 fed=1 rc=0 first-fed=' E= -1.05080141087938     Delta-E=       -0.000126916493 Rises=F Damp=F'
+    (script emitted no property)
+  block 3: begin-line=242 fed=1 rc=0 first-fed=' E= -1.05080141189646     Delta-E=       -0.000000001017 Rises=F Damp=F'
+    (script emitted no property)
+  block 4: begin-line=591 fed=1 rc=0 first-fed=' E= -1.12179561443151     Delta-E=       -0.009259000981 Rises=F Damp=F'
+    (script emitted no property)
+  block 5: begin-line=603 fed=1 rc=0 first-fed=' E= -1.12199494903250     Delta-E=       -0.000199334601 Rises=F Damp=F'
+    (script emitted no property)
+  block 6: begin-line=616 fed=1 rc=0 first-fed=' E= -1.12199495544749     Delta-E=       -0.000000006415 Rises=F Damp=F'
+    (script emitted no property)
+  block 7: begin-line=934 fed=1 rc=0 first-fed=' E= -1.10821688388713     Delta-E=       -0.006373659108 Rises=F Damp=F'
+    (script emitted no property)
+  block 8: begin-line=946 fed=1 rc=0 first-fed=' E= -1.10836348912600     Delta-E=       -0.000146605239 Rises=F Damp=F'
+    (script emitted no property)
+  block 9: begin-line=959 fed=1 rc=0 first-fed=' E= -1.10836349530275     Delta-E=       -0.000000006177 Rises=F Damp=F'
+    (script emitted no property)
+  block 10: begin-line=1277 fed=1 rc=0 first-fed=' E= -1.07193846352833     Delta-E=       -0.004427784935 Rises=F Damp=F'
+    (script emitted no property)
+  block 11: begin-line=1289 fed=1 rc=0 first-fed=' E= -1.07204567117590     Delta-E=       -0.000107207648 Rises=F Damp=F'
+    (script emitted no property)
+  block 12: begin-line=1302 fed=1 rc=0 first-fed=' E= -1.07204567595639     Delta-E=       -0.000000004780 Rises=F Damp=F'
+    (script emitted no property)
+  block 13: begin-line=1620 fed=1 rc=0 first-fed=' E= -1.03148384813601     Delta-E=       -0.002583036182 Rises=F Damp=F'
+    (script emitted no property)
+  block 14: begin-line=1632 fed=1 rc=0 first-fed=' E= -1.03154818860404     Delta-E=       -0.000064340468 Rises=F Damp=F'
+    (script emitted no property)
+  block 15: begin-line=1645 fed=1 rc=0 first-fed=' E= -1.03154819079298     Delta-E=       -0.000000002189 Rises=F Damp=F'
+    (script emitted no property)
+  block 16: begin-line=1963 fed=1 rc=0 first-fed=' E=-0.992184318257068     Delta-E=       -0.001298503830 Rises=F Damp=F'
+    (script emitted no property)
+  block 17: begin-line=1975 fed=1 rc=0 first-fed=' E=-0.992217127545571     Delta-E=       -0.000032809289 Rises=F Damp=F'
+    (script emitted no property)
+  block 18: begin-line=1988 fed=1 rc=0 first-fed=' E=-0.992217128201376     Delta-E=       -0.000000000656 Rises=F Damp=F'
+    (script emitted no property)
+
+[RMSDP]  Script=gaussian-16.rmsdp  Freq=all  Skip=0  Lines=1
+  Begin=RMSDP
+  begins=24 delivered=24 buffered_away=0
+  block 1: begin-line=214 fed=1 rc=0 first-fed=' RMSDP=1.19D-02 MaxDP=1.95D-02              OVMax= 4.23D-02'
+    (script emitted no property)
+  block 2: begin-line=226 fed=1 rc=0 first-fed=' RMSDP=1.95D-03 MaxDP=3.14D-03 DE=-6.03D-03 OVMax= 7.05D-03'
+    (script emitted no property)
+  block 3: begin-line=239 fed=1 rc=0 first-fed=' RMSDP=5.54D-06 MaxDP=8.86D-06 DE=-1.27D-04 OVMax= 2.00D-05'
+    (script emitted no property)
+  block 4: begin-line=252 fed=1 rc=0 first-fed=' RMSDP=2.77D-09 MaxDP=4.43D-09 DE=-1.02D-09 OVMax= 1.00D-08'
+    (script emitted no property)
+  block 5: begin-line=588 fed=1 rc=0 first-fed=' RMSDP=1.60D-02 MaxDP=2.53D-02              OVMax= 5.19D-02'
+    (script emitted no property)
+  block 6: begin-line=600 fed=1 rc=0 first-fed=' RMSDP=2.66D-03 MaxDP=4.01D-03 DE=-9.26D-03 OVMax= 8.74D-03'
+    (script emitted no property)
+  block 7: begin-line=613 fed=1 rc=0 first-fed=' RMSDP=1.51D-05 MaxDP=2.27D-05 DE=-1.99D-04 OVMax= 4.99D-05'
+    (script emitted no property)
+  block 8: begin-line=626 fed=1 rc=0 first-fed=' RMSDP=5.23D-09 MaxDP=7.83D-09 DE=-6.41D-09 OVMax= 1.72D-08'
+    (script emitted no property)
+  block 9: begin-line=931 fed=1 rc=0 first-fed=' RMSDP=1.42D-02 MaxDP=2.06D-02              OVMax= 4.22D-02'
+    (script emitted no property)
+  block 10: begin-line=943 fed=1 rc=0 first-fed=' RMSDP=2.48D-03 MaxDP=3.43D-03 DE=-6.37D-03 OVMax= 7.39D-03'
+    (script emitted no property)
+  block 11: begin-line=956 fed=1 rc=0 first-fed=' RMSDP=1.62D-05 MaxDP=2.25D-05 DE=-1.47D-04 OVMax= 4.83D-05'
+    (script emitted no property)
+  block 12: begin-line=969 fed=1 rc=0 first-fed=' RMSDP=1.94D-09 MaxDP=2.70D-09 DE=-6.18D-09 OVMax= 5.78D-09'
+    (script emitted no property)
+  block 13: begin-line=1274 fed=1 rc=0 first-fed=' RMSDP=1.25D-02 MaxDP=1.74D-02              OVMax= 3.44D-02'
+    (script emitted no property)
+  block 14: begin-line=1286 fed=1 rc=0 first-fed=' RMSDP=2.27D-03 MaxDP=3.23D-03 DE=-4.43D-03 OVMax= 6.21D-03'
+    (script emitted no property)
+  block 15: begin-line=1299 fed=1 rc=0 first-fed=' RMSDP=1.52D-05 MaxDP=2.18D-05 DE=-1.07D-04 OVMax= 4.17D-05'
+    (script emitted no property)
+  block 16: begin-line=1312 fed=1 rc=0 first-fed=' RMSDP=3.40D-10 MaxDP=4.86D-10 DE=-4.78D-09 OVMax= 9.32D-10'
+    (script emitted no property)
+  block 17: begin-line=1617 fed=1 rc=0 first-fed=' RMSDP=9.98D-03 MaxDP=1.43D-02              OVMax= 2.60D-02'
+    (script emitted no property)
+  block 18: begin-line=1629 fed=1 rc=0 first-fed=' RMSDP=1.85D-03 MaxDP=2.67D-03 DE=-2.58D-03 OVMax= 1.33D-15'
+    (script emitted no property)
+  block 19: begin-line=1642 fed=1 rc=0 first-fed=' RMSDP=1.09D-05 MaxDP=1.57D-05 DE=-6.43D-05 OVMax= 1.24D-16'
+    (script emitted no property)
+  block 20: begin-line=1655 fed=1 rc=0 first-fed=' RMSDP=1.09D-09 MaxDP=1.57D-09 DE=-2.19D-09 OVMax= 2.12D-16'
+    (script emitted no property)
+  block 21: begin-line=1960 fed=1 rc=0 first-fed=' RMSDP=7.39D-03 MaxDP=1.07D-02              OVMax= 3.68D-15'
+    (script emitted no property)
+  block 22: begin-line=1972 fed=1 rc=0 first-fed=' RMSDP=1.38D-03 MaxDP=2.01D-03 DE=-1.30D-03 OVMax= 4.45D-16'
+    (script emitted no property)
+  block 23: begin-line=1985 fed=1 rc=0 first-fed=' RMSDP=6.21D-06 MaxDP=9.03D-06 DE=-3.28D-05 OVMax= 1.46D-16'
+    (script emitted no property)
+  block 24: begin-line=1998 fed=1 rc=0 first-fed=' RMSDP=7.29D-10 MaxDP=1.06D-09 DE=-6.56D-10 OVMax= 2.40D-16'
+    (script emitted no property)
+
+[KE][NNREPUL]  Script=gaussian-16.ke  Freq=all  Skip=0  Lines=1
+  Begin=N\-N\=
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=325 fed=1 rc=0 first-fed=' N-N= 1.058354421840D+00 E-N=-4.277761416489D+00  KE= 1.415640395185D+00'
+    key: NNREPUL
+      size: 1
+      values: 1.058354421840e+00
+      units: Hartree
+    key: KE
+      size: 1
+      values: 1.415640395185e+00
+      units: Hartree
+  block 2: begin-line=699 fed=1 rc=0 first-fed=' N-N= 7.559674441714D-01 E-N=-3.701682152654D+00  KE= 1.156315330583D+00'
+    key: NNREPUL
+      size: 1
+      values: 7.559674441714e-01
+      units: Hartree
+    key: KE
+      size: 1
+      values: 1.156315330583e+00
+      units: Hartree
+  block 3: begin-line=1042 fed=1 rc=0 first-fed=' N-N= 5.879746788000D-01 E-N=-3.281663065717D+00  KE= 9.838726027220D-01'
+    key: NNREPUL
+      size: 1
+      values: 5.879746788000e-01
+      units: Hartree
+    key: KE
+      size: 1
+      values: 9.838726027220e-01
+      units: Hartree
+  block 4: begin-line=1385 fed=1 rc=0 first-fed=' N-N= 4.810701917455D-01 E-N=-2.976907434739D+00  KE= 8.722612412646D-01'
+    key: NNREPUL
+      size: 1
+      values: 4.810701917455e-01
+      units: Hartree
+    key: KE
+      size: 1
+      values: 8.722612412646e-01
+      units: Hartree
+  block 5: begin-line=1728 fed=1 rc=0 first-fed=' N-N= 4.070593930154D-01 E-N=-2.755670456319D+00  KE= 8.031473529009D-01'
+    key: NNREPUL
+      size: 1
+      values: 4.070593930154e-01
+      units: Hartree
+    key: KE
+      size: 1
+      values: 8.031473529009e-01
+      units: Hartree
+  block 6: begin-line=2071 fed=1 rc=0 first-fed=' N-N= 3.527848072800D-01 E-N=-2.592197523323D+00  KE= 7.627092055347D-01'
+    key: NNREPUL
+      size: 1
+      values: 3.527848072800e-01
+      units: Hartree
+    key: KE
+      size: 1
+      values: 7.627092055347e-01
+      units: Hartree
+
+[DIPOLE2]  Script=gaussian-16.dipole  Freq=last  Skip=1  Lines=1
+  Begin=Dipole moment \(field\-independent basis\, Debye\)\:
+  begins=6 delivered=1 buffered_away=5
+  block 1: begin-line=2054 fed=1 rc=0 first-fed='    X=              0.0000    Y=              0.0000    Z=              0.0000  Tot=              0.0000'
+    key: DIPOLE
+      size: 3
+      rowlabels: X Y Z
+      values: 0.0000 0.0000 0.0000
+      units: Debye
+
+[QUADPOLE1]  Script=gaussian-16.quadpole  Freq=last  Skip=1  Lines=-
+  Begin=Quadrupole moment \(field\-independent basis\, Debye\-Ang\)\:
+  End=Traceless
+  begins=6 delivered=1 buffered_away=5
+  block 1: begin-line=2056 fed=3 rc=0 first-fed='   XX=             -2.6687   YY=             -2.6687   ZZ=             -1.3807'
+    key: QUADPOLE
+      size: 6
+      rowlabels: XX XY XZ YY YZ ZZ
+      values: -2.6687 0.0000 0.0000 -2.6687 0.0000 -1.3807
+
+[OCTAPOLE2]  Script=gaussian-16.octapole  Freq=last  Skip=1  Lines=3
+  Begin=Octapole moment \(field\-independent basis\, Debye\-Ang\*\*2\)\:
+  begins=6 delivered=1 buffered_away=5
+  block 1: begin-line=2062 fed=3 rc=0 first-fed='  XXX=              0.0000  YYY=              0.0000  ZZZ=             -3.1065  XYY=              0.0000'
+    key: OCTAPOLE
+      size: 10
+      rowlabels: XXX YYY ZZZ XYY XXY XXZ XZZ YZZ YYZ XYZ
+      values: 0.0000 0.0000 -3.1065 0.0000 0.0000 -2.0015 0.0000 0.0000 -2.0015 0.0000
+
+[HEXPOLE]  Script=gaussian-16.hexpole  Freq=last  Skip=1  Lines=4
+  Begin=Hexadecapole moment \(field\-independent basis\, Debye\-Ang\*\*3\)\:
+  begins=6 delivered=1 buffered_away=5
+  block 1: begin-line=2066 fed=4 rc=0 first-fed=' XXXX=             -2.7119 YYYY=             -2.7119 ZZZZ=            -12.9988 XXXY=              0.0000'
+    key: HEXPOLE
+      size: 15
+      rowlabels: XXXX YYYY ZZZZ XXXY XXXZ YYYX YYYZ ZZZX ZZZY XXYY XXZZ YYZZ XXYZ YYXZ ZZXY
+      values: -2.7119 -2.7119 -12.9988 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 -0.9040 -3.4722 -3.4722 0.0000 0.0000 0.0000
+
+[POLARIZ1][HYPERPOL1]  Script=gaussian-16.db  Freq=last  Skip=-  Lines=-
+  Begin=l9999\.exe
+  End=Job cpu
+  begins=6 delivered=1 buffered_away=5
+  block 1: begin-line=2081 fed=13 rc=0 first-fed=' (Enter /opt/gaussian/g16/l9999.exe)'
+    key: ESCF
+      size: 1
+      values: -0.9922171
+      units: Hartree
+    key: TE
+      size: 1
+      values: -0.9922171
+      units: Hartree
+    key: CPUSEC
+      size: 1
+      values: 0.3
+
+[MULLIKEN]  Script=gaussian-16.mulliken  Freq=all  Skip=2  Lines=-
+  Begin= Mulliken (atomic )?charges( and spin densities)?\:
+  End= Sum of Mulliken
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=299 fed=3 rc=0 first-fed='     1  H    0.000000'
+    key: MULLIKEN
+      size: 2
+      values: 0.000000 -0.000000
+      units: e
+  block 2: begin-line=673 fed=3 rc=0 first-fed='     1  H   -0.000000'
+    key: MULLIKEN
+      size: 2
+      values: -0.000000 0.000000
+      units: e
+  block 3: begin-line=1016 fed=3 rc=0 first-fed='     1  H    0.000000'
+    key: MULLIKEN
+      size: 2
+      values: 0.000000 0.000000
+      units: e
+  block 4: begin-line=1359 fed=3 rc=0 first-fed='     1  H    0.000000'
+    key: MULLIKEN
+      size: 2
+      values: 0.000000 -0.000000
+      units: e
+  block 5: begin-line=1702 fed=3 rc=0 first-fed='     1  H   -0.000000'
+    key: MULLIKEN
+      size: 2
+      values: -0.000000 -0.000000
+      units: e
+  block 6: begin-line=2045 fed=3 rc=0 first-fed='     1  H    0.000000'
+    key: MULLIKEN
+      size: 2
+      values: 0.000000 0.000000
+      units: e
+
+[ROUTEFLAG]  Script=gaussian-16.routeflag  Freq=first  Skip=0  Lines=4
+  Begin=^ #
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=82 fed=4 rc=0 first-fed=' #P rhf/3-21G 6D 10F NoSymm GFInput Punch=(MO) Pop=(full)'
+    (script emitted no property)
+
+[ESCF1][ESCFVEC]  Script=gaussian-16.energy  Freq=all  Skip=0  Lines=1
+  Begin=SCF Done\:
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=254 fed=1 rc=0 first-fed=' SCF Done:  E(RHF) =  -1.05080141190     A.U. after    4 cycles'
+    (script emitted no property)
+  block 2: begin-line=628 fed=1 rc=0 first-fed=' SCF Done:  E(RHF) =  -1.12199495545     A.U. after    4 cycles'
+    (script emitted no property)
+  block 3: begin-line=971 fed=1 rc=0 first-fed=' SCF Done:  E(RHF) =  -1.10836349530     A.U. after    4 cycles'
+    (script emitted no property)
+  block 4: begin-line=1314 fed=1 rc=0 first-fed=' SCF Done:  E(RHF) =  -1.07204567596     A.U. after    4 cycles'
+    (script emitted no property)
+  block 5: begin-line=1657 fed=1 rc=0 first-fed=' SCF Done:  E(RHF) =  -1.03154819079     A.U. after    4 cycles'
+    (script emitted no property)
+  block 6: begin-line=2000 fed=1 rc=0 first-fed=' SCF Done:  E(RHF) = -0.992217128201     A.U. after    4 cycles'
+    (script emitted no property)
+
+[PNTGRP]  Script=gaussian-16.symmetry  Freq=all  Skip=0  Lines=1
+  Begin= Full point group
+  begins=6 delivered=6 buffered_away=0
+  block 1: begin-line=131 fed=1 rc=0 first-fed=' Full point group                 D*H     NOp   8'
+    key: PNTGRP
+      size: 1
+      values: D*H
+  block 2: begin-line=511 fed=1 rc=0 first-fed=' Full point group                 D*H     NOp   8'
+    key: PNTGRP
+      size: 1
+      values: D*H
+  block 3: begin-line=854 fed=1 rc=0 first-fed=' Full point group                 D*H     NOp   8'
+    key: PNTGRP
+      size: 1
+      values: D*H
+  block 4: begin-line=1197 fed=1 rc=0 first-fed=' Full point group                 D*H     NOp   8'
+    key: PNTGRP
+      size: 1
+      values: D*H
+  block 5: begin-line=1540 fed=1 rc=0 first-fed=' Full point group                 D*H     NOp   8'
+    key: PNTGRP
+      size: 1
+      values: D*H
+  block 6: begin-line=1883 fed=1 rc=0 first-fed=' Full point group                 D*H     NOp   8'
+    key: PNTGRP
+      size: 1
+      values: D*H
+

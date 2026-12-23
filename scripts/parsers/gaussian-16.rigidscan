@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+# Rigid scan (#818): ai.gauss16 writes one job per structure and puts
+# "ecce-rigid-scan <kind> <value>" in each title.  Per job: the title value,
+# the last energy of the job and its first Input orientation (dummy centres
+# left out, as in gaussian-16.scangeom).  Called from gaussian-16.wholeout.
+from gaussian_16_parse import stdin, search, emit, number, sys, re
+
+if len(sys.argv) < 3 or not search(rb"Energy", sys.argv[2].encode(), re.I):
+    sys.exit(0)
+points = []  # [kind, value, energy, geometry rows]
+prev, inside = b"", False
+for line in stdin:
+    m = search(rb"^\s+.*\becce-rigid-scan\s+(\w+)\s+(-?\d+(?:\.\d*)?)\s*$", line)
+    if m and search(rb"^\s+-{10,}\s*$", prev):
+        points.append([m[1], number(m[2]), None, None])
+    prev = line
+    if not points:
+        continue
+    cur = points[-1]
+    if search(rb"Input orientation:", line):
+        inside = cur[3] is None
+        if inside:
+            cur[3] = []
+        continue
+    if inside:
+        if search(rb"^\s*-{10,}\s*$", line) and cur[3]:
+            inside = False
+            continue
+        m = search(rb"^\s+\d+\s+(-?\d+)\s+\d+\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s*$", line)
+        if m and number(m[1]) >= 0:
+            cur[3].append(b" " + b" ".join(m.group(2, 3, 4)))
+        continue
+    m = search(rb"SCF Done:\s+E\(.*?\)\s+=\s+(-?\d+\.\d+)|EUMP2\s+=\s+(-?\d+\.\d+)D([+-]\d+)"
+               rb"|CCSD\(T\)=\s+(-?\d+\.\d+)D([+-]\d+)", line)
+    if m:
+        if m[1]:
+            cur[2] = number(m[1])
+        elif m[2]:
+            cur[2] = number(m[2]) * 10 ** int(m[3])
+        else:
+            cur[2] = number(m[4]) * 10 ** int(m[5])
+points = [p for p in points if p[2] is not None and p[3]]
+if len(points) < 2:
+    sys.exit(0)
+unit = "Angstrom" if points[0][0] == b"bond" else "Degree"
+emit("SCANCOORD", ["%.5f" % p[1] for p in points], unit, spaced=True)
+emit("SCANENERGY", ["%.8f" % p[2] for p in points], "Hartree", spaced=True)
+for p in points:
+    n = len(p[3])
+    labels = b"".join(b" %d-X" % i for i in range(1, n + 1))
+    sys.stdout.buffer.write(b"key: SCANGEOM\nsize:\n1 %d 3\nrowlabels:\n" % n + labels
+                            + b"\ncolumnlabels:\nX Y Z\nvalues:\n" + b"\n".join(p[3])
+                            + b"\nunits:\nAngstrom\nEND\n")

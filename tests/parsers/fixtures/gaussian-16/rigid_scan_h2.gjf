@@ -1,0 +1,65 @@
+%Mem=1GB
+%Chk=g16.chk
+#P rhf/3-21G 6D 10F  NoSymm GFInput  Punch=(MO) Pop=(full) 
+
+h2 rigid ecce-rigid-scan bond 0.500000
+
+0 1 ! charge and multiplicity
+ H     0.00000000     0.00000000     0.00000000
+ H     0.00000000     0.00000000     0.50000000
+
+--Link1--
+%Mem=1GB
+%Chk=g16.chk
+#P rhf/3-21G 6D 10F  NoSymm GFInput Guess=Read  Punch=(MO) Pop=(full) 
+
+h2 rigid ecce-rigid-scan bond 0.700000
+
+0 1 ! charge and multiplicity
+ H     0.00000000     0.00000000     0.00000000
+ H     0.00000000     0.00000000     0.70000000
+
+--Link1--
+%Mem=1GB
+%Chk=g16.chk
+#P rhf/3-21G 6D 10F  NoSymm GFInput Guess=Read  Punch=(MO) Pop=(full) 
+
+h2 rigid ecce-rigid-scan bond 0.900000
+
+0 1 ! charge and multiplicity
+ H     0.00000000     0.00000000     0.00000000
+ H     0.00000000     0.00000000     0.90000000
+
+--Link1--
+%Mem=1GB
+%Chk=g16.chk
+#P rhf/3-21G 6D 10F  NoSymm GFInput Guess=Read  Punch=(MO) Pop=(full) 
+
+h2 rigid ecce-rigid-scan bond 1.100000
+
+0 1 ! charge and multiplicity
+ H     0.00000000     0.00000000     0.00000000
+ H     0.00000000     0.00000000     1.10000000
+
+--Link1--
+%Mem=1GB
+%Chk=g16.chk
+#P rhf/3-21G 6D 10F  NoSymm GFInput Guess=Read  Punch=(MO) Pop=(full) 
+
+h2 rigid ecce-rigid-scan bond 1.300000
+
+0 1 ! charge and multiplicity
+ H     0.00000000     0.00000000     0.00000000
+ H     0.00000000     0.00000000     1.30000000
+
+--Link1--
+%Mem=1GB
+%Chk=g16.chk
+#P rhf/3-21G 6D 10F  NoSymm GFInput Guess=Read  Punch=(MO) Pop=(full) 
+
+h2 rigid ecce-rigid-scan bond 1.500000
+
+0 1 ! charge and multiplicity
+ H     0.00000000     0.00000000     0.00000000
+ H     0.00000000     0.00000000     1.50000000
+
