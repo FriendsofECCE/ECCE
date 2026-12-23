@@ -228,6 +228,36 @@ displacement does not grow in proportion to time), when there are under 10 ions
 of a kind, and when the frames are so far apart that ions move about half the
 box between two of them, which makes both numbers too small.
 
+## Viscosity
+
+Choose **Viscosity** and press Run; there are no atoms to choose. It gives the
+shear viscosity of a liquid at rest in mPa s (water at 25 °C has 0.89). In a
+liquid the stress on the box fluctuates all the time. The longer such a stress
+lasts, the more viscous the liquid is. The program follows how fast the
+pressure tensor forgets its value and adds this up over time (Green-Kubo).
+
+The plot is that sum, the running integral. It rises, becomes level, and later
+wanders, which is only noise. The viscosity is the height of the level part,
+the plateau, marked by two lines. The program chooses it; type two times in
+**Plateau, from and to** (for example `5,10`) to choose it yourself. The text
+area gives the value, its error from five blocks of the run, and the same
+viscosity calculated another way (Einstein) as a check.
+
+What the run needs:
+
+- **Pressures every few fs**: set the interval of the energies to a few steps.
+  At the usual interval of 1 ps the result is worthless, and the text says so.
+- **Constant volume** (NVT or NVE), at the density a run at constant pressure
+  gave. A thermostat that gives the atoms random kicks (Langevin) changes the
+  viscosity.
+- **Length**: at least some hundred times the plateau time. A thin liquid such
+  as water needs 1 ns or more, a viscous one much more. Four times the length
+  halves the error.
+
+It works for GROMACS and LAMMPS runs. LAMMPS runs set up with an older version
+did not write the pressure tensor and must be run again. ECCE-MD does not write
+it. For a bead model the value is in reduced units.
+
 **Add to plot** (g(r) only) runs the analysis again and keeps the curves
 already drawn, each named by its two selections, for example Na-O, Cl-O and
 Na-Cl in one plot; **Export .csv** then has all of them.

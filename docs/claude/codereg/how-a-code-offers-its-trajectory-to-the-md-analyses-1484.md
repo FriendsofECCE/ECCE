@@ -14,6 +14,10 @@ run: open and next frame (`MdTrajectoryReader`), masses, groups.
   - the script, which prints `ecce-mdsystem 1` from the input: factors to nm, ps
     and nm/ps, ps per step, temperature, and a line per atom (id, type, element,
     mass, molecule number and name). The format is in `MdSystem.H`.
+- **Viscosity** needs no trajectory: `pressures` in `<code>.mdsystem` names a script
+  that prints the pressure tensor from `output` (`MdViscosity.H`). The LAMMPS table
+  has 21 columns since then; three patterns in `lammps.desc` count them (values,
+  progress), and older outputs have 15. ECCE-MD keeps only the diagonal of its virial.
 - **C++ reads the same file** (`MdAnalysisRun::offer`): Launch fetches the
   `trajectory` under the size limit, JobStore stores it and runs `mdanalysis`
   here if the host had none, the MD Analysis panel lists `analyses`, the Speed

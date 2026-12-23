@@ -19,7 +19,7 @@ pair_coeff 5 5 0.1554 3.165541 # Op
 pair_coeff 6 6 1.8405e-06 3.302027 # Sit
 neighbor 2.0 bin
 neigh_modify delay 0 every 1 check yes
-thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz
+thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz
 thermo_modify format float %.10g flush yes
 thermo 100
 dump trajectory all custom 100 lammps.lammpstrj id mol element xu yu zu vx vy vz

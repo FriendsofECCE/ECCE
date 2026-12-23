@@ -55,7 +55,7 @@ def commands(temperature, step, steps, damp, seed, thermo, frames):
              'fix integrate all nve',
              'fix bath all langevin %g %g %g %d' % (temperature, temperature, damp, seed + 1),
              'timestep %g' % step,
-             'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz',
+             'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz',
              'thermo_modify format float %.10g flush yes', 'thermo %d' % thermo,
              'dump trajectory all custom %d lammps.lammpstrj id mol type xu yu zu' % frames,
              'dump_modify trajectory sort id first yes format float %.5f', 'run %d' % steps]

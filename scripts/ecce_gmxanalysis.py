@@ -16,6 +16,8 @@ Wx-free; the Builder's MD Analysis panel draws what this prints with --json.
   ecce-gmxanalysis <calc> hbond --ref SEL [--sel SEL] [--distance NM] [--angle DEG]
                                                        hydrogen bonds vs time, their lifetime
                                                        and the donor-acceptor table
+  ecce-gmxanalysis <calc> viscosity [--plateau A,B]    shear viscosity of a liquid from the
+                                                       fluctuations of the pressure tensor
 
 A selection SEL is one or more terms joined by "&" (all must hold), each
 kind:name[,name...] with kind molecule, residue, element or atom (atom name),
@@ -49,7 +51,8 @@ import subprocess
 import sys
 import tempfile
 
-ANALYSES = ("groups", "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity")
+ANALYSES = ("groups", "rdf", "energy", "rms", "rmsf", "gyrate", "density", "hbond", "residence", "conductivity",
+            "viscosity")
 
 # Standard atomic masses, for atoms whose force field leaves the atomic number out.
 MASSES = [
@@ -887,6 +890,78 @@ def do_conductivity(a, calc, gmx, res):
         raise Failure(res["notes"].pop().split(": ", 1)[-1].rstrip("."))
 
 
+PRESSURES = ("Pres-XX", "Pres-YY", "Pres-ZZ", "Pres-XY", "Pres-XZ", "Pres-YZ")
+
+
+def do_viscosity(a, calc, gmx, res):
+    f = need(calc, "ener.edr", "topol.tpr")
+    terms = dict((name, n) for n, name in energy_terms(gmx, f["ener.edr"]))
+    if not all(p in terms for p in PRESSURES + ("Temperature",)):
+        raise Failure("ener.edr has no pressure tensor (Pres-XX, Pres-XY, ...)")
+    box = [t for t in ("Volume",) if t in terms]
+    # The .xvg has the terms in the order of the file, whatever order was asked for.
+    names = sorted(PRESSURES + ("Temperature",) + tuple(box), key=lambda t: terms[t])
+    gmx.run(["energy", "-f", f["ener.edr"], "-o", "pressure.xvg"],
+            "".join("%d\n" % terms[t] for t in names) + "0\n")
+    cols = read_xvg(os.path.join(gmx.work, "pressure.xvg"))[0]
+    if len(cols) != len(names) + 1:
+        raise Failure("gmx energy did not write the pressure tensor")
+    by = dict(zip(names, cols[1:]))
+    volume = by["Volume"] if box else [box_volume(gmx, f["topol.tpr"])] * len(cols[0])
+    with open(os.path.join(gmx.work, "pressures.txt"), "w") as h:
+        for row in zip(cols[0], volume, by["Temperature"], *[by[p] for p in PRESSURES]):
+            h.write(" ".join("%.10g" % v for v in row) + "\n")
+    viscosity(a, gmx, res, "ps", "mPa s")
+
+
+def box_volume(gmx, tpr):
+    """nm^3; the energy file has no volume when the box is constant."""
+    out, _ = gmx.run(["dump", "-s", tpr])
+    rows = re.findall(r"^\s*box\[\s*\d\]=\{([^}]*)\}", out, re.M)[:3]
+    if len(rows) < 3:
+        raise Failure("topol.tpr does not tell the size of the box")
+    return math.prod(float(rows[k].split(",")[k]) for k in range(3))
+
+
+def viscosity(a, run, res, time, unit):
+    """From pressures.txt in the scratch directory."""
+    chosen = []
+    if a.plateau:
+        try:
+            lo, hi = (float(v) for v in a.plateau.replace(",", " ").split())
+        except ValueError:
+            raise Failure("--plateau needs two times, e.g. 5,10")
+        chosen = ["--plateau-from", "%.10g" % lo, "--plateau-to", "%.10g" % hi]
+    rows = run_mdanalysis(run, ["--viscosity", "pressures.txt"] + chosen + window(a))
+    said = dict((w[0], w[1:]) for w in rows if w[0] not in ("lag", "warning"))
+    lag = [[float(v) for v in w[1:]] for w in rows if w[0] == "lag"]
+    value, error = (float(v) for v in said["green-kubo"])
+    lo, hi = (float(v) for v in said["plateau"])
+    res["x"] = {"name": "upper limit of the integral", "unit": time, "values": [r[0] for r in lag]}
+    res["series"] = [{"name": "running integral", "unit": unit, "values": [r[1] for r in lag]}]
+    res["plateau"] = [lo, hi]
+    res["summary"] = [{"name": "viscosity (Green-Kubo)", "value": value, "unit": unit}]
+    if error >= 0:
+        res["summary"].append({"name": "error (5 blocks)", "value": error, "unit": unit})
+    res["summary"] += [
+        {"name": "check: viscosity (Einstein)", "value": float(said["einstein"][0]), "unit": unit},
+        {"name": "plateau from", "value": lo, "unit": time},
+        {"name": "plateau to", "value": hi, "unit": time},
+        {"name": "correlation time of the pressure", "value": float(said["decay"][0]), "unit": time},
+        {"name": "mean temperature", "value": float(said["temperature"][0]), "unit": "K" if time == "ps" else ""}]
+    for w in rows:
+        if w[0] == "warning":
+            text = " ".join(w[1:])
+            res["notes"].append(text[0].upper() + text[1:] + ".")
+    res["notes"].append("The viscosity is the mean of the running integral over the plateau, %g to %g %s%s. The "
+                        "integral is of the correlation of the pressure tensor with itself, averaged over its five "
+                        "independent shear components. The error is the spread of 5 blocks of the run."
+                        % (lo, hi, time, "" if a.plateau else ", chosen from the correlation time"))
+    n, start, end = said["values"]
+    res["notes"].append("%s pressures from %s to %s %s, one every %s %s."
+                        % (n, start, end, time, said["interval"][0], time))
+
+
 def do_hbond(a, calc, gmx, res):
     f = need(calc, "traj.xtc", "topol.tpr")
     ref = a.ref or a.group
@@ -1410,6 +1485,7 @@ class Described(EcceMd):
             names = os.listdir(d) if os.path.isdir(d) else []
             ending = os.path.splitext(offer["input"])[1]
             for key, wanted in (("trajectory", [offer["trajectory"]]),
+                                ("output", [offer.get("output", offer["input"])]),
                                 ("input", [offer["input"]] + sorted(n for n in names if n.endswith(ending)))):
                 for n in wanted:
                     p = os.path.join(d, n)
@@ -1433,6 +1509,22 @@ class Described(EcceMd):
         with open(self.need("input"), errors="replace") as h:
             found = re.search(r"^# ecce-stage production from step (\d+)", h.read(), re.M)
         return int(found.group(1)) * self.step if found else None
+
+    def do_viscosity(self, a, res):
+        r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["pressures"]),
+                            self.need("output")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if r.returncode != 0:
+            why = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            raise Failure(why[-1] if why else "the output of this run cannot be read")
+        lines = r.stdout.decode("utf-8", "replace").splitlines(True)
+        if lines[0] == "reduced\n":
+            self.length, self.time = "σ", "τ"
+        start = [float(l.split()[1]) for l in lines if l.startswith("production ")]
+        self.production = lambda: start[0] if start else None
+        self.from_production(a, res)
+        with open(os.path.join(self.work, "pressures.txt"), "w") as h:
+            h.writelines(l for l in lines if not l.startswith("production "))
+        viscosity(a, self, res, self.time, "mPa s" if self.length == "nm" else "√(mε)/σ²")
 
     def atoms(self):
         r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["describe"]),
@@ -1645,6 +1737,8 @@ def main(argv=None):
                          "atoms of an ion in the topology, rounded; +1 if the run does not tell)")
     ap.add_argument("--charge-sel", type=float, default=None,
                     help="conductivity: charge of the --sel ions in e (default: from the topology; -1 if the run does not tell)")
+    ap.add_argument("--plateau", help="viscosity: read the running integral between these two times, "
+                    "e.g. 5,10 in ps (default: chosen from the correlation time)")
     ap.add_argument("--tstar", type=float, default=0,
                     help="residence: an absence of up to this many ps does not end a stay (default 0)")
     ap.add_argument("--bin", type=float, default=0.002, help="rdf: bin width in nm")

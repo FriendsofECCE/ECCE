@@ -3295,6 +3295,10 @@ set_tests_properties(gmxanalysis_residence_oracle PROPERTIES TIMEOUT 300 SKIP_RE
 add_test(NAME gmxanalysis_conductivity_oracle
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/conductivity_oracle.py $<TARGET_FILE:mdanalysis>)
 set_tests_properties(gmxanalysis_conductivity_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+# #1484: viscosity against numpy and an exact integral, and from a LAMMPS table.
+add_test(NAME gmxanalysis_viscosity_oracle
+  COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/viscosity_oracle.py $<TARGET_FILE:mdanalysis>)
+set_tests_properties(gmxanalysis_viscosity_oracle PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
 add_test(NAME gmxanalysis_conductivity_charges
   COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/mdanalysis/conductivity_charges_test.py)
 set_tests_properties(gmxanalysis_conductivity_charges PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)

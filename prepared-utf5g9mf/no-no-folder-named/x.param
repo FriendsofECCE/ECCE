@@ -1,0 +1,6 @@
+title: test
+Category: FF
+Theory: Molecular
+RunType: Geometry
+Charge: 0
+ES.Theory.LAMMPS.PreparedSystem: 
