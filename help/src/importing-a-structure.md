@@ -127,6 +127,11 @@ A molecule can also lie across a symmetry element, so that the symmetry
 operations put its images on top of each other. If the file marks this with a
 negative group number, ECCE keeps one orientation and says so.
 
+Neutron structures often list deuterium (D). ECCE reads it as hydrogen, since
+the calculation codes know it as a hydrogen atom, and says so in the message
+area. Isotopes are not kept, so calculated frequencies are those of ordinary
+hydrogen.
+
 For XYZ, PDB and CAR files ECCE works out which atoms are bonded from the
 coordinates. MVM files carry their own bonds. Every bond is drawn as a single
 stick whatever order a file gives it; see [Bonds in the

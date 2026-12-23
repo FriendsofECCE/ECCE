@@ -82,12 +82,24 @@ static void disorder()
         "a group about a centre is placed once (" + f + ")");
 }
 
+static void deuterium()
+{
+  bool ok;
+  string f = formula("d2o.cif", " ", ok);
+  check(ok && f == "Dy1 H2 O1 Ti1 ", "D is H, Dy and Ti stay (" + f + ")");
+  check(has(notes, "read as hydrogen (D1, D2)") && has(notes, "Isotopes are not kept"),
+        "the message names the sites: " + notes);
+  check(!has(notes, "Partially") && !has(notes, "no hydrogen"),
+        "H and D sharing a position fill it");
+}
+
 int main(int argc, char **argv)
 {
   if (argc != 2) { cerr << "usage: cif_choices <fixture dir>" << endl; return 2; }
   dir = argv[1];
   Ecce::initialize();
   disorder();
+  deuterium();
   cout << (failures ? "FAILED" : "PASSED") << endl;
   return failures ? 1 : 0;
 }

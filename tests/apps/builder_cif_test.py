@@ -74,16 +74,18 @@ def main():
             check(abs(ln[0] - 4.9134) < 2e-3 and abs(ln[1] - 4.9134) < 2e-3
                   and abs(ln[2] - 5.4052) < 2e-3 and abs(gam - 120) < 0.01,
                   "cell %.4f %.4f %.4f gamma %.2f" % (ln[0], ln[1], ln[2], gam))
+        quartz = cif
         cif = os.path.join(REPO, "tests", "fixtures", "cif", "partial",
                            "disorder.cif")
         #  The default keeps group 2 of assembly A, the script asks for 1.
         for options, want in (("", "group 2"), (" disorder=A:1", "group 1")):
             text = eb.runBuilder(s, env, wrappers, "cif2" + want[-1],
                                  ["wait 3000", "import " + cif + options,
-                                  "wait 500", "info", "quit"], None)
+                                  "wait 500", "info", "quit"], None,
+                                 structure=quartz)
             m = re.search(r"BUILDER: atoms=(\d+)", text)
-            good = check(m and m.group(1) == "10",
-                         "disorder.cif%s: 10 atoms (%s)"
+            good = check(m and m.group(1) == "19",
+                         "disorder.cif%s: 10 atoms added to 9 (%s)"
                          % (options, m and m.group(1)))
             good = check("assembly A: kept " + want in text,
                          "the log names " + want) and good

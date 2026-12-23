@@ -229,10 +229,19 @@ string element(const string& s)
   return pt.atomicNumber(one) > 0 ? one : "";
 }
 
+// "D", "D1+" -> true.  T is tritium only as a type symbol: T1 is the usual
+// label of a tetrahedral site.
+bool heavyHydrogen(const string& s, bool isType)
+{
+  return !s.empty() && (s[0] == 'D' || (isType && s[0] == 'T')) &&
+         (s.size() == 1 || !isalpha((unsigned char)s[1]));
+}
+
 struct Site {
   string label, sym;
   double f[3];
   double occ;
+  bool isotope;             // D or T, read as H
   string assembly, group;   // "" when the file gives none
 };
 
@@ -370,6 +379,9 @@ bool readSites(const Block& blk, vector<Site>& sites)
     Site s;
     s.label = cl >= 0 ? row[cl] : row[ct];
     s.sym = ct >= 0 ? element(row[ct]) : "";
+    s.isotope = ct >= 0 ? heavyHydrogen(row[ct], true) : false;
+    if (s.sym.empty() && !s.isotope) s.isotope = heavyHydrogen(s.label, false);
+    if (s.isotope) s.sym = "H";
     if (s.sym.empty()) s.sym = element(s.label);
     if (s.sym.empty()) {
       s_error = "Cannot tell the element of atom '" + s.label + "' in the CIF file.";
@@ -485,6 +497,33 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
   vector<Site> sites;
   if (!readSites(blk, sites)) return false;
   if (!keepOneGroup(sites, opts["disorder"])) return false;
+
+  // The atoms have no isotope that a calculation would see, so D is H.
+  string heavy;
+  int numHeavy = 0;
+  for (size_t i = 0; i < sites.size(); i++)
+    if (sites[i].isotope) {
+      heavy += (numHeavy++ ? ", " : "") + sites[i].label;
+    }
+  if (numHeavy > 0)
+    s_warnings.push_back("Deuterium or tritium was read as hydrogen (" +
+        wrapName(heavy, 100) + "). Isotopes are not kept: frequencies and "
+        "dynamics use the mass of ordinary hydrogen unless you set another in "
+        "the calculation.");
+
+  // One element listed twice on a position (H and D, Fe2+ and Fe3+) fills it
+  // with the sum of the occupancies.
+  for (size_t i = 0; i < sites.size(); i++)
+    for (size_t j = i + 1; j < sites.size(); ) {
+      double d = 0;
+      for (int k = 0; k < 3; k++) d += fabs(sites[i].f[k] - sites[j].f[k]);
+      if (d < 1.0e-3 && sites[i].sym == sites[j].sym) {
+        sites[i].occ = min(1.0, sites[i].occ + sites[j].occ);
+        sites.erase(sites.begin() + j);
+      } else {
+        j++;
+      }
+    }
 
   // Partial occupancy: of the entries on one position keep the largest.
   vector<bool> keep(sites.size(), true);

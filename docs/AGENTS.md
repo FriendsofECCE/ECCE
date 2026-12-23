@@ -1578,7 +1578,9 @@ an error, and the messages (`CifIO::takeWarnings()`) name what was kept.
 `CifIO::choices()` lists what there is to choose. The Builder asks with
 `WxCifPrompt::askIfNeeded`; a Builder script gets no window: `import FILE
 disorder=A:2` answers it, and `ECCE_CIF_OPTIONS="disorder=A:2"` answers for
-`ecce FILE`. Test: `cif_choices`.
+`ecce FILE`. D and T in a CIF become H, with a message (`TAtm`'s mass is
+neither saved nor written to an input, so there is no isotope to keep).
+Test: `cif_choices`.
 
 **PDBx/mmCIF (#1415).** `.cif` carries two formats. `Fragment::restoreCIF` picks
 by content, not by extension: `MmcifIO::isMmcif` (an `_atom_site.` loop) sends a
