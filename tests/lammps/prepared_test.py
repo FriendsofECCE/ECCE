@@ -117,6 +117,11 @@ def main():
         rows = thermo(log)[-11:]
         drift = KCAL * (rows[-1]['TotEng'] - rows[0]['TotEng']) if code == 0 else 1e9
         check(rows[-1]['Step'] == 900 and abs(drift) < 15, 'Trp-cage in water keeps its energy, 1 ps NVE', (drift, out[-500:]))
+        # Under fix shake this minimisation blew up within 100 steps.
+        text, err = make(top / 'geometry', 'Geometry', top / 'gmx-trpcage', MaxSteps=200)
+        code, log, out = run(lmp, top / 'geometry', text)
+        ends = [r['PotEng'] for r in thermo(log)] if code == 0 else [0, 0]
+        check(ends[-1] < ends[0] - 100, 'a minimisation with rigid water goes downhill', (ends[0], ends[-1], out[-500:]))
         text, err = make(top / 'npt', MD, water, Ensemble='NPT', Temperature=300, Pressure=1, TimeStep=2, Steps=1500,
                          ThermoEvery=50, Cutoff=9, StageMinimise=1, MaxSteps=100, StageEquilibrate=1, EquilibrationSteps=300)
         code, log, out = run(lmp, top / 'npt', text)
