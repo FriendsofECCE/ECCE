@@ -5,6 +5,7 @@
                                            one axis, randomly rotated about it
     ecce-xrd debye STRUCTURE [options]     Debye scattering of molecule/cell contents
     ecce-xrd powder STRUCTURE [options]    powder pattern of a periodic structure
+    ecce-xrd reflection STRUCTURE H K L    one reflection worked out step by step
 
 The structure is an .xyz, .pdb or .mvm file; --select takes atom numbers from
 1 ("1-40,57").  numpy only (no scipy, no wx).  Powder takes a .cif, an .mvm
@@ -844,6 +845,256 @@ def add_kalpha2(refl, source, tt_max, ratio=KA2_RATIO):
     r["line"] = np.array(["Ka1"] * len(refl["d"]) + ["Ka2"] * int(ok.sum()))
     o = np.argsort(r["tt"], kind="stable")
     return {k: v[o] for k, v in r.items()}
+
+
+# ---------------------------------------------- one reflection, step by step
+
+ABSENT_F = 1e-3      # |F| / sum(f) below this is absent: 1e-6 in the intensity
+
+
+def _wrap(x):
+    """x moved by whole cells to -1/2 .. 1/2."""
+    return x - np.rint(x)
+
+
+def _frac_text(v):
+    f = Fraction(float(v)).limit_denominator(12)
+    return str(f) if abs(float(f) - v) < 0.01 else "%.3f" % v
+
+
+def _vec_text(v):
+    return "(" + ", ".join(_frac_text(x) for x in v) + ")"
+
+
+def _maps_onto_itself(lat, sym, frac, occ, rot, tr, tol):
+    """Whether x -> rot x + tr puts every atom on one of its own kind."""
+    new = frac @ rot.T + tr
+    for i in range(len(frac)):
+        dist = np.linalg.norm(_wrap(frac - new[i]) @ lat, axis=1)
+        if not any(sym[j] == sym[i] and abs(occ[j] - occ[i]) < 1e-3
+                   for j in np.nonzero(dist < tol)[0]):
+            return False
+    return True
+
+
+def lattice_rotations(lat):
+    """Integer matrices, acting on fractional columns, that keep the lengths and
+    angles of the cell; the identity first."""
+    g = lat @ lat.T
+    axis = np.array(np.meshgrid(*[[-1, 0, 1]] * 3, indexing="ij")).reshape(3, -1).T
+    tol = 2e-3 * np.trace(g)
+    # column j of a rotation is the image of axis j: same length first
+    n2 = np.einsum("ni,ij,nj->n", axis, g, axis)
+    cols = [axis[np.abs(n2 - g[j, j]) < tol] for j in range(3)]
+    out = []
+    for u in cols[0]:
+        for v in cols[1]:
+            if abs(u @ g @ v - g[0, 1]) > tol:
+                continue
+            for w in cols[2]:
+                if abs(u @ g @ w - g[0, 2]) < tol and abs(v @ g @ w - g[1, 2]) < tol:
+                    out.append(np.array([u, v, w]).T)
+    out.sort(key=lambda r: not np.array_equal(r, np.eye(3)))
+    return out
+
+
+def absence_reason(lat, sym, frac, occ, hkl, tol=0.02):
+    """The symmetry operation that forbids hkl, as text, or None.
+
+    An operation x -> R x + t gives F(h) = F(hR) exp(2 pi i h.t), so F = 0 where
+    hR = h and h.t is no whole number.  The operations are looked for in the
+    atoms themselves: a structure drawn in the Builder names no space group."""
+    hkl = np.asarray(hkl)
+    kinds = [(e, round(float(o), 3)) for e, o in zip(sym, occ)]
+    rare = min(sorted(set(kinds)), key=kinds.count)
+    same = [i for i, k in enumerate(kinds) if k == rare]
+    for rot in lattice_rotations(lat):
+        if not np.array_equal(hkl @ rot, hkl):
+            continue
+        found = []
+        for i in same:
+            tr = (frac[i] - rot @ frac[same[0]]) % 1.0
+            if abs(_wrap(hkl @ tr)) > 0.05 and _maps_onto_itself(lat, sym, frac, occ, rot, tr, tol):
+                found.append(tr)
+        if found:
+            return _absence_text(lat, sym, frac, occ, hkl, rot, found, tol)
+    return None
+
+
+def _absence_text(lat, sym, frac, occ, hkl, rot, found, tol):
+    if np.array_equal(rot, np.eye(3)):
+        half = {(1, 1, 0): "C", (1, 0, 1): "B", (0, 1, 1): "A", (1, 1, 1): "I"}
+        has = {n for v, n in half.items()
+               if _maps_onto_itself(lat, sym, frac, occ, rot, np.array(v) / 2.0, tol)}
+        rule = {"A": "k + l", "B": "h + l", "C": "h + k", "I": "h + k + l"}
+        if {"A", "B", "C"} <= has:
+            return ("the cell is face-centred (F): only reflections with h, k and l "
+                    "all even or all odd appear")
+        for n in "IABC":
+            if n in has and int(hkl @ [k for k, v in half.items() if v == n][0]) % 2:
+                return ("the cell is %s-centred: only reflections with %s even appear"
+                        % ("body (I)" if n == "I" else n, rule[n]))
+        t = found[0]
+        return ("every atom is repeated at %s: hx + ky + lz changes by %s, not a whole number"
+                % (_vec_text(t), _frac_text(hkl @ t)))
+    order, power = 1, rot.copy()
+    total = np.eye(3)
+    while not np.array_equal(power, np.eye(3)):
+        total = total + power
+        power = power @ rot
+        order += 1
+    # the part of the translation along the axis or in the plane; whole cells
+    # added to t may leave it longer than needed, so the shortest is taken
+    shift = np.array(np.meshgrid(*[[-1, 0, 1]] * 3, indexing="ij")).reshape(3, -1).T
+    w = min((total @ (found[0] + s) / order for s in shift),
+            key=lambda v: (round(float(np.linalg.norm(v @ lat)), 4), tuple(-np.round(v, 4))))
+    what = "a glide plane" if np.linalg.det(rot) < 0 else "a %d-fold screw axis" % order
+    return ("%s shifts the atoms by %s: hx + ky + lz changes by %s, not a whole number"
+            % (what, _vec_text(w), _frac_text(hkl @ w)))
+
+
+def _spacing_steps(lat, hkl, g):
+    """The formula of 1/d^2 for this cell, and the same with its numbers."""
+    a, b, c = np.linalg.norm(lat, axis=1)
+    cos = [lat[1] @ lat[2] / (b * c), lat[0] @ lat[2] / (a * c), lat[0] @ lat[1] / (a * b)]
+    h, k, l = (int(v) for v in hkl)
+
+    def near(x, y):
+        return abs(x - y) < 1e-4 * abs(y)
+    square = all(abs(v) < 1e-5 for v in cos)
+    if square and near(a, b) and near(b, c):
+        return ("1/d² = (h² + k² + l²) / a²",
+                "(%d + %d + %d) / %.4f²" % (h * h, k * k, l * l, a))
+    if square:
+        return ("1/d² = h²/a² + k²/b² + l²/c²",
+                "%d/%.4f² + %d/%.4f² + %d/%.4f²" % (h * h, a, k * k, b, l * l, c))
+    if near(a, b) and abs(cos[0]) < 1e-5 and abs(cos[1]) < 1e-5 and abs(cos[2] + 0.5) < 1e-5:
+        return ("1/d² = (4/3)(h² + hk + k²) / a² + l²/c²",
+                "(4/3)(%d + %d + %d) / %.4f² + %d/%.4f²"
+                % (h * h, h * k, k * k, a, l * l, c))
+    rec = np.linalg.inv(lat).T
+    gs = rec @ rec.T
+    return ("1/d² = h²a*² + k²b*² + l²c*² + 2hk a*·b* + 2hl a*·c* + 2kl b*·c*",
+            " + ".join("%d×(%.5f)" % (n, v) for n, v in
+                       ((h * h, gs[0, 0]), (k * k, gs[1, 1]), (l * l, gs[2, 2]),
+                        (2 * h * k, gs[0, 1]), (2 * h * l, gs[0, 2]), (2 * k * l, gs[1, 2]))))
+
+
+def reflection_steps(lat, sym, frac, occ, hkl, wavelength=CU_KA1, bfactor=0.0, dtol=1e-4):
+    """Every number between the cell and the intensity of one reflection."""
+    hkl = np.array([int(v) for v in hkl])
+    if not hkl.any():
+        raise ValueError("0 0 0 is the direct beam, not a reflection")
+    if wavelength <= 0:
+        raise ValueError("the wavelength must be above 0 Å")
+    recip = np.linalg.inv(lat).T
+    g = float(np.linalg.norm(hkl @ recip))
+    d, s = 1.0 / g, g / 2.0
+    formula, numbers = _spacing_steps(lat, hkl, g)
+    sin_t = wavelength * s
+    r = {"hkl": [int(v) for v in hkl], "wavelength": wavelength, "B": bfactor,
+         "cell": [float(v) for v in np.linalg.norm(lat, axis=1)],
+         "d_formula": formula, "d_numbers": numbers, "inv_d2": g * g, "d": d,
+         "s": s, "sin_theta": sin_t, "two_theta": None, "LP": None, "I": None}
+    damp = math.exp(-bfactor * s * s)
+    f = np.array([float(form_factor(e, s)) for e in sym])
+    turns = frac @ hkl
+    size = occ * f * damp
+    a = size * np.cos(2 * np.pi * turns)
+    b = size * np.sin(2 * np.pi * turns)
+    r["atoms"] = [{"n": i + 1, "element": sym[i], "x": [float(v) for v in frac[i]],
+                   "occupancy": float(occ[i]), "f": float(f[i] * damp),
+                   "turns": float(turns[i]), "phase": float(360.0 * (turns[i] % 1.0)),
+                   "A": float(a[i]), "B": float(b[i])} for i in range(len(sym))]
+    r["A"], r["Bsum"] = float(a.sum()), float(b.sum())
+    r["F2"] = r["A"] ** 2 + r["Bsum"] ** 2
+    r["F"] = math.sqrt(r["F2"])
+    # all hkl with this d share the powder line, whether or not |F| is equal
+    n = [int(math.floor(g * np.linalg.norm(v) * 1.001)) for v in lat]
+    box = np.stack(np.meshgrid(*[np.arange(-m, m + 1) for m in n], indexing="ij"), -1).reshape(-1, 3)
+    gg = np.linalg.norm(box @ recip, axis=1)
+    box = box[(gg > 1e-9) & (np.abs(1.0 / np.maximum(gg, 1e-9) - d) <= dtol)]
+    f2 = structure_factors2(sym, frac, occ, box, np.full(len(box), s), bfactor)
+    r["multiplicity"] = len(box)
+    r["same_F"] = int((np.abs(f2 - r["F2"]) <= 1e-3 * max(r["F2"], 1e-6 * size.sum() ** 2)).sum())
+    r["F2_line"] = float(f2.sum())
+    r["absent"] = bool(r["F"] < ABSENT_F * size.sum())
+    r["reason"] = absence_reason(lat, sym, frac, occ, hkl) if r["absent"] else None
+    r["centre_at_origin"] = _maps_onto_itself(lat, sym, frac, occ, -np.eye(3), np.zeros(3), 0.02)
+    if sin_t < 1.0:
+        th = math.asin(sin_t)
+        r["two_theta"] = math.degrees(2 * th)
+        r["LP"] = (1 + math.cos(2 * th) ** 2) / (math.sin(th) ** 2 * math.cos(th))
+        r["I"] = r["F2_line"] * r["LP"]
+    return r
+
+
+def reflection_text(r, most=200):
+    """reflection_steps() as the lines a student would write."""
+    h, k, l = r["hkl"]
+    out = ["Reflection (%d %d %d)" % (h, k, l), "", "1. Bragg's law"]
+    out.append("   %s" % r["d_formula"])
+    out.append("        = %s = %.6f Å⁻²" % (r["d_numbers"], r["inv_d2"]))
+    out.append("   d = %.4f Å" % r["d"])
+    out.append("   sin θ / λ = 1 / (2d) = 1 / (2 × %.4f) = %.4f Å⁻¹" % (r["d"], r["s"]))
+    out.append("   sin θ = λ / (2d) = %.5f / (2 × %.4f) = %.5f" % (r["wavelength"], r["d"], r["sin_theta"]))
+    if r["two_theta"] is None:
+        out.append("   sin θ cannot be 1 or more here: this wavelength is too long for the reflection.")
+    else:
+        out.append("   θ = %.3f°, 2θ = %.3f°" % (r["two_theta"] / 2, r["two_theta"]))
+    out += ["", "2. Structure factor, atom by atom",
+            "   phase φ = 2π(hx + ky + lz), A = f cos φ, B = f sin φ (f in electrons)"]
+    if r["B"]:
+        out.append("   f includes the thermal factor exp(-B (sin θ / λ)²), B = %g Å²" % r["B"])
+    part = any(abs(t["occupancy"] - 1) > 1e-6 for t in r["atoms"])
+    if part:
+        out.append("   A and B are multiplied by the occupancy")
+
+    def num(v, spec):          # no "-0.000"
+        t = spec % v
+        return (spec % 0.0) if float(t) == 0 else t
+    out.append("   %4s %-3s %7s %7s %7s %s%8s %9s %8s %9s %9s"
+               % ("atom", "", "x", "y", "z", "  occ. " if part else "", "f", "hx+ky+lz", "φ / °", "A", "B"))
+    for t in r["atoms"][:most]:
+        out.append("   %4d %-3s %s %s %s %s%8.3f %s %8.1f %s %s" % (
+            (t["n"], t["element"]) + tuple(num(round(v, 4) % 1.0, "%7.4f") for v in t["x"]) +
+            ("%6.3f " % t["occupancy"] if part else "", t["f"], num(t["turns"], "%9.4f"),
+             round(t["phase"], 1) % 360.0, num(t["A"], "%9.3f"), num(t["B"], "%9.3f"))))
+    rest = r["atoms"][most:]
+    if rest:
+        out.append("   and %d more atoms: A %.3f, B %.3f"
+                   % (len(rest), sum(t["A"] for t in rest), sum(t["B"] for t in rest)))
+    out.append("   sum: A = %s, B = %s" % (num(r["A"], "%.3f"), num(r["Bsum"], "%.3f")))
+    if r["centre_at_origin"]:
+        out.append("   B is zero because every atom at x, y, z has a partner at -x, -y, -z.")
+    out.append("   |F|² = A² + B² = %.3f, |F| = %.3f" % (r["F2"], r["F"]))
+    out.append("")
+    if r["reason"]:
+        out.append("   Systematically absent because %s." % r["reason"])
+        out.append("")
+    elif r["absent"]:
+        out.append("   Absent: the contributions of these atoms cancel. No symmetry operation that "
+                   "forbids it was found;")
+        out.append("   it follows from where the atoms sit.")
+        out.append("")
+    out.append("3. Powder line")
+    out.append("   multiplicity m = %d (reflections with this d, all on one ring)" % r["multiplicity"])
+    if r["same_F"] != r["multiplicity"]:
+        out.append("   only %d of them have this |F|²; the sum of |F|² over the line is %.3f"
+                   % (r["same_F"], r["F2_line"]))
+    if r["LP"] is not None:
+        out.append("   LP = (1 + cos² 2θ) / (sin² θ cos θ) = %.3f" % r["LP"])
+        out.append("   I = %s × LP = %.4g" % ("m |F|²" if r["same_F"] == r["multiplicity"]
+                                               else "Σ|F|²", r["I"]))
+    return "\n".join(out)
+
+
+def run_reflection(a):
+    lat, sym, frac, occ = read_periodic(a.structure)
+    wl = DOUBLETS[a.source][0] if a.source else a.wavelength
+    r = reflection_steps(lat, sym, frac, occ, a.hkl, wl, a.B, a.dtol)
+    print(json.dumps(r) if a.json else reflection_text(r))
+    return 0
 
 
 def powder_pattern(refl, tt_min=5.0, tt_max=90.0, fwhm=0.1, eta=0.5, step=0.01):
@@ -1864,6 +2115,16 @@ def build_parser():
     q.add_argument("--out", action="append", help=".png or .csv pattern (repeatable)")
     q.add_argument("--json", action="store_true")
     q.set_defaults(func=run_powder)
+
+    r = sub.add_parser("reflection", help="one reflection step by step: Bragg's law and the structure factor")
+    r.add_argument("structure", help=".cif, or .xyz/.mvm/.pdb with a lattice")
+    r.add_argument("hkl", type=int, nargs=3, metavar=("H", "K", "L"))
+    r.add_argument("--wavelength", type=float, default=CU_KA1, help="Angstrom (Cu Ka1)")
+    r.add_argument("--source", choices=sorted(DOUBLETS), help="Ka1 of a Cu, Mo or Co tube")
+    r.add_argument("--B", type=float, default=0.0, help="isotropic B, Angstrom^2")
+    r.add_argument("--dtol", type=float, default=1e-4, help="reflections closer in d than this (A) are one line")
+    r.add_argument("--json", action="store_true")
+    r.set_defaults(func=run_reflection)
 
     d = sub.add_parser("debye", help="molecule or cell contents: orientationally averaged Debye scattering")
     d.add_argument("structure", help=".xyz, .mvm, .pdb or .cif (cell contents)")
