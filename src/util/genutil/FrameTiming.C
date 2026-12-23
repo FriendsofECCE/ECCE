@@ -60,6 +60,14 @@ void begin(int step)
   s.phases.clear();
 }
 
+void mark(const char *name)
+{
+  State& s = state();
+  if (!s.out) return;
+  fprintf(s.out, "mark %s\n", name);
+  fflush(s.out);
+}
+
 void end()
 {
   State& s = state();

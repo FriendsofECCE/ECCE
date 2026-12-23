@@ -779,6 +779,16 @@ points that many ticks of play show, and the reply carries `repeat=<word>`.
 `GTSTRESS: repeat=<word> frames=<n> order: ...` (two passes). Test:
 `tests/apps/irc_panel_test.py`.
 
+Playback drawing (#570): while any playback control (Geometry Trace,
+Trajectory, scan, IRC, vibrations) plays and the system has more than 1000
+atoms, ChemDisplay draws spheres and cylinders as batches with fewer facets
+and Gouraud lighting; `PlaybackControl` reports each tick through
+`playbackmotion::report` (`wxgui/PlaybackMotion.H`), the viewers redraw in full
+0.5 s after the last one, and picture export holds `ChemDisplay::FullQuality`.
+Builder script: `gtplay <ms> [delay]`, `gtmark <name>` (a marker in the
+`ECCE_FRAME_TIMING` file). Test: `tests/apps/traj_playback_timing_test.py`
+(playing frame at most half the time of one at rest).
+
 IRC Path, several steps joined (#1147): `ircadd <calculation> [gap]` does
 "Add next step..." (a name beside the open one, a path or a URL; `gap`
 accepts a step whose end meets neither end of the path) and logs

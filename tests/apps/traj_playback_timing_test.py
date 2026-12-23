@@ -2,14 +2,16 @@
 """Per-frame cost of Geometry Trace playback on a large MD system (#570).
 
     tests/apps/traj_playback_timing_test.py [--build build-cmake] [--frames N]
-                                            [--bound MS] [--keep]
+                                            [--atoms N] [--ratio R] [--keep]
 
-The first frames of the NaCl dissolving example's trajectory (12079 atoms,
-data/client/examples/genchem) become a calculation whose GEOMTRACE holds
-them; the Builder (this tree's binaries) draws the water as wireframe,
-focuses the Geometry Trace panel and sweeps every frame twice with
-ECCE_FRAME_TIMING set.  Prints the median per-phase times of the second
-sweep and fails when the median frame takes longer than --bound ms.
+The first frames of the NaCl dissolving example's trajectory (the first
+--atoms atoms, data/client/examples/genchem) become a calculation whose
+GEOMTRACE holds them; the Builder (this tree's binaries) draws it as ball
+and stick, focuses the Geometry Trace panel, sweeps every frame twice at
+rest and then lets Play run, with ECCE_FRAME_TIMING set.  Fails when a
+playing frame takes more than --ratio of the time of a frame at rest (both
+measured in the same run, so the machine's speed cancels) or when a step
+is drawn more than once.
 
 Exit status 77 (skip) without Xvfb or binaries.
 """
@@ -37,8 +39,8 @@ TRAJ = os.path.join(REPO, "data", "client", "examples", "genchem",
                     "1-dynamics", "ecce-parse-traj.txt")
 
 
-def frames(path, count):
-    """[[(symbol, x, y, z), ...], ...]: the first `count` frames."""
+def frames(path, count, atoms):
+    """[[(symbol, x, y, z), ...], ...]: the first `count` frames, `atoms` atoms."""
     out, cur, left = [], None, 0
     with open(path) as f:
         for line in f:
@@ -50,7 +52,8 @@ def frames(path, count):
                 out.append(cur)
             elif left:
                 e, x, y, z = line.split()[:4]
-                cur.append((e, float(x), float(y), float(z)))
+                if len(cur) < atoms:
+                    cur.append((e, float(x), float(y), float(z)))
                 left -= 1
     return out
 
@@ -90,23 +93,26 @@ def writeCalc(calc, fr):
 
 
 def parse(path):
-    rows = []
+    """{marker name: [row, ...]}: the frame lines after each "mark" line."""
+    parts, rows = {}, None
     for line in open(path):
-        if not line.startswith("frame "):
-            continue
-        d = {}
-        for tok in line.split()[2:]:
-            k, v = tok.split("=")
-            d[k] = float(v)
-        rows.append(d)
-    return rows
+        if line.startswith("mark "):
+            rows = parts.setdefault(line.split()[1], [])
+        elif line.startswith("frame ") and rows is not None:
+            d = {}
+            for tok in line.split()[2:]:
+                k, v = tok.split("=")
+                d[k] = float(v)
+            rows.append(d)
+    return parts
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build", default=os.path.join(REPO, "build-cmake"))
     ap.add_argument("--frames", type=int, default=10)
-    ap.add_argument("--bound", type=float, default=150.0)
+    ap.add_argument("--atoms", type=int, default=3000)
+    ap.add_argument("--ratio", type=float, default=0.5)
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
@@ -122,7 +128,7 @@ def main():
     calc = os.path.join(work, "calc-traj")
     shutil.copytree(os.path.join(HERE, "fixtures", "calc-water-opt"), calc,
                     symlinks=True)
-    writeCalc(calc, frames(TRAJ, args.frames))
+    writeCalc(calc, frames(TRAJ, args.frames, args.atoms))
 
     s = harness.Session(build, "trajtiming", {}, local=True, keep=args.keep)
     for exe in bo.GUI:
@@ -145,30 +151,37 @@ def main():
         url = eg.install(s, "calc-traj", work)
         scene = os.path.join(work, "scene")
         with open(scene, "w") as handle:
-            handle.write("hold 20\ngtfocus\ngtsweep\ngtsweep\nhold 1\n")
+            handle.write("hold 20\ngtfocus\ngtsweep\ngtmark rest\ngtsweep\n"
+                         "gtmark play\ngtplay 6000 1\ngtstop\ngtmark end\n"
+                         "hold 1\n")
         out, _shots = bo.runScript(
             s, display, env, wrappers, ["-context", url],
-            ["wait 6000", "menu Render|Wireframe", "wait 60000", "quit"],
+            ["wait 6000", "menu Render|Ball And Stick", "wait 90000", "quit"],
             os.path.join(s.state, "png"), "trajtiming",
             {"ECCE_PANEL_MODE": "detail", "ECCE_VIEWER_SCENE": scene,
              "ECCE_FRAME_TIMING": timing,
              "ECCE_VIEWER_SCENE_OUT": os.path.join(s.state, "trajtiming-out")})
         check("crash" not in out.lower(), "no crash in the Builder log")
-        rows = parse(timing) if os.path.exists(timing) else []
-        n = args.frames
-        check(len(rows) >= 2 * n, "%d frames timed (want %d)" % (len(rows), 2 * n))
-        second = rows[len(rows) // 2:]
-        if second:
-            keys = []
-            for r in second:
-                keys += [k for k in r if k not in keys]
-            say("median ms over %d frames: %s" % (len(second), " ".join(
-                "%s=%.1f" % (k, statistics.median(r.get(k, 0) for r in second))
-                for k in keys)))
-            renders = statistics.median(r.get("renders", 0) for r in second)
+        parts = parse(timing) if os.path.exists(timing) else {}
+        rest, play = parts.get("rest", []), parts.get("play", [])
+        check(len(rest) >= args.frames, "%d frames at rest (want %d)"
+              % (len(rest), args.frames))
+        check(len(play) >= 5, "%d frames while playing (want 5)" % len(play))
+        if rest and len(play) >= 5:
+            play = play[2:]
+            for name, rows in (("rest", rest), ("play", play)):
+                keys = []
+                for r in rows:
+                    keys += [k for k in r if k not in keys]
+                say("median ms %s over %d frames: %s" % (name, len(rows), " ".join(
+                    "%s=%.1f" % (k, statistics.median(r.get(k, 0) for r in rows))
+                    for k in keys)))
+            renders = statistics.median(r.get("renders", 0) for r in rest)
             check(renders == 1, "the scene is drawn once per frame (%g)" % renders)
-            med = statistics.median(r["total"] for r in second)
-            check(med < args.bound, "median frame %.1f ms < %.0f ms" % (med, args.bound))
+            slow = statistics.median(r["total"] for r in rest)
+            fast = statistics.median(r["total"] for r in play)
+            check(fast <= args.ratio * slow,
+                  "playing frame %.1f ms <= %.2f x %.1f ms at rest" % (fast, args.ratio, slow))
     finally:
         if display:
             display.__exit__(None, None, None)

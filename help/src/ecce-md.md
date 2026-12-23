@@ -62,6 +62,10 @@ are added about once a minute, and the step you are looking at stays. At most ab
 shows fewer of them. When the job ends, the full set of up to 101 frames takes their
 place. A job you terminate keeps the frames that had arrived.
 
+In a system of more than 1000 atoms, atoms and bonds are drawn with fewer facets while a
+trajectory, scan or path plays, so that it runs smoothly; the full drawing returns about
+half a second after it stops, and pictures you save are always drawn in full.
+
 ## What to look at
 
 | Panel | What it tells |
