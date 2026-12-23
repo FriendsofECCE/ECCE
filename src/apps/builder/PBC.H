@@ -113,6 +113,12 @@ class PBC : public PBCGUI,
       void onlyShowLattice(bool only);
       vector<wxWindow*> p_offForBox;
 
+   public:
+      /// The lattice-plane tool (#992); the Builder's script reaches it here.
+      class LatticePlaneBox *planeBox() const { return p_planeBox; }
+   private:
+      class LatticePlaneBox *p_planeBox = nullptr;
+
 };
 
 #endif // _PBC_H_

@@ -420,6 +420,9 @@ class Builder: public BuilderGUI,
       class DiffractionDialog *openResultsDiffraction(const string& xyz = "");
       void OnDiffractionEntry(wxCommandEvent& event);
       wxString diffractionScript(const vector<string>& args);
+      /// "Show plane" of the Diffraction window: opens the Periodic Builder's
+      /// plane tool with this plane (#992).
+      void showLatticePlane(int h, int k, int l);
 
       /// Replace Group (#833): the selected terminal group (a bond, or its
       /// first atom) becomes the SMILES fragment, whose [*] is the

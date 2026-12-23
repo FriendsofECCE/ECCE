@@ -232,6 +232,7 @@
 #include "util/EventDispatcher.H"
 #include "viz/CleanCmd.H"
 #include "PBC.H"
+#include "LatticePlaneBox.H"
 #include "dsm/IPropCalculation.H"
 #include "KeyValuePropertyPanel.H"
 #include "PropertyIndexPanel.H"
@@ -3312,6 +3313,36 @@ void Builder::runBuilderScript(const std::string& file)
         std::istringstream rep(d.report);
         for (std::string l; std::getline(rep, l); )
           fprintf(stderr, "BUILDER: %s\n", l.c_str());
+      } else if (w[0] == "plane" && w.size() >= 2) {
+        //  The lattice-plane tool of the Periodic Builder panel (#992):
+        //  plane add H K L [family] | remove N | clear | show 0|1 | info.
+        //  Every form prints what is drawn; the scene line counts the
+        //  polygons a render traversal reaches.
+        PBC *pbc = dynamic_cast<PBC*>(p_mgr.GetPane(NAME_TOOL_PBC).window);
+        LatticePlaneBox *pb = pbc ? pbc->planeBox() : 0;
+        std::string why;
+        if (!pb) {
+          outcome = "FAIL: no Periodic Builder panel";
+        } else if (w[1] == "add" && w.size() >= 5) {
+          const bool fam = w.size() > 5 && w[5] == "family";
+          if (!pb->add(atoi(w[2].c_str()), atoi(w[3].c_str()), atoi(w[4].c_str()), fam, why))
+            outcome = "FAIL: " + why;
+        } else if (w[1] == "remove" && w.size() >= 3) {
+          if (!pb->remove(atoi(w[2].c_str()) - 1)) outcome = "FAIL: no such plane";
+        } else if (w[1] == "clear") {
+          pb->removeAll();
+        } else if (w[1] == "show" && w.size() >= 3) {
+          pb->setShown(w[2] != "0");
+        } else if (w[1] != "info") {
+          outcome = "FAIL: plane add H K L [family] | remove N | clear | show 0|1 | info";
+        }
+        LatticePlanes *lp = getSG()->latticePlanes();
+        fprintf(stderr, "BUILDER: planes=%d polygons=%d visible=%d\n",
+                (int)lp->specs().size(), lp->polygons(), lp->visible() ? 1 : 0);
+        fprintf(stderr, "BUILDER: planescene %s\n", getSG()->latticePlanesScene().c_str());
+        std::istringstream rep(lp->report());
+        for (std::string l; std::getline(rep, l); )
+          fprintf(stderr, "BUILDER: plane %s\n", l.c_str());
       } else if (w[0] == "quit") {
         fprintf(stderr, "ECCE_BUILDER_SCRIPT: quit\n");
         //  Edits are discarded: nobody is there to answer "Save changes?".

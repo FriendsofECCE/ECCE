@@ -39,12 +39,18 @@ void LatticePlanes::colour(int slot, float rgb[3])
   for (int i = 0; i < 3; i++) rgb[i] = c[slot & 3][i];
 }
 
+const char *LatticePlanes::colourName(int slot)
+{
+  static const char *n[4] = {"magenta", "green", "orange", "violet"};
+  return n[slot & 3];
+}
+
 void LatticePlanes::update(LatticeDef *lattice)
 {
   p_root->removeAllChildren();
   p_report.clear();
   p_polygons = 0;
-  if (!lattice || p_specs.empty()) return;
+  if (!lattice || p_specs.empty() || !p_visible) return;
   std::vector<MPoint> *vecs = lattice->toVectors();
   LatticePlane::Cell cell;
   for (int i = 0; i < 3; i++) {
@@ -71,9 +77,9 @@ void LatticePlanes::update(LatticeDef *lattice)
     float col[3];
     colour((int)s, col);
     char line[160];
-    snprintf(line, sizeof line, "(%d %d %d)  d = %.4f \xC3\x85  planes in the cell: %d%s\n",
-             sp.h, sp.k, sp.l, LatticePlane::dSpacing(cell, sp.h, sp.k, sp.l),
-             (int)polys.size(), polys.empty() ? "  (none cuts the cell)" : "");
+    snprintf(line, sizeof line, "(%d %d %d)%s  d = %.4f \xC3\x85, %d in the cell, %s%s\n",
+             sp.h, sp.k, sp.l, sp.family ? " family" : "", LatticePlane::dSpacing(cell, sp.h, sp.k, sp.l),
+             (int)polys.size(), colourName((int)s), polys.empty() ? " (none cuts it)" : "");
     p_report += line;
     for (const auto& poly : polys) {
       SoSeparator *shape = new SoSeparator;

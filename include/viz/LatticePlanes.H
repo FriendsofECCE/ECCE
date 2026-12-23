@@ -28,6 +28,10 @@ public:
   void setSpecs(const std::vector<Spec>& s);
   const std::vector<Spec>& specs() const { return p_specs; }
   void clear() { p_specs.clear(); }
+  /// Hidden (panel closed): the planes are kept but nothing is drawn.
+  void setVisible(bool on) { p_visible = on; }
+  bool visible() const { return p_visible; }
+  static const char *colourName(int slot);
 
   /// The colour of slot i (not one of the element colours).
   static void colour(int slot, float rgb[3]);
@@ -45,6 +49,7 @@ private:
   std::vector<Spec> p_specs;
   std::string p_report;
   int p_polygons = 0;
+  bool p_visible = true;
 };
 
 #endif

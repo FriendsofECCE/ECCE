@@ -87,6 +87,8 @@ public:
   void ensureResult();
   bool waitForResult(std::string& why);
   void setBreakoutHandler(const std::function<void(bool)>& handler);
+  // "Show plane" of the Reflection fold: the host draws the plane h k l.
+  void setPlaneHandler(const std::function<void(int, int, int)>& handler) { p_plane = handler; }
   wxString script(const std::vector<std::string>& args);
 
 private:
@@ -109,6 +111,7 @@ private:
   std::string p_output, p_error, p_runDir;
   std::function<bool(std::string&)> p_load;
   std::function<void(bool)> p_breakout;
+  std::function<void(int, int, int)> p_plane;
   class OptionsFold *p_options;
   struct OptionRow {
     wxBoxSizer *row;
@@ -131,6 +134,7 @@ private:
   void showTip(wxWindow *canvas, const wxPoint& pos, const wxString& text, bool pin = false);
   void clearTip();
   void selectReflection(double tt, double tolerance);
+  void showPlane();
   double p_inferredRepeat = 0;
 
   // One reflection step by step (#992): ecce-xrd reflection, a run of its own
@@ -246,6 +250,7 @@ public:
   void dockTo(wxWindow *host);
   void breakout(bool open);
   DiffractionView *view() const { return p_view; }
+  void setPlaneHandler(const std::function<void(int, int, int)>& h) { p_view->setPlaneHandler(h); }
   bool calculate(std::string& why) { return p_view->calculate(why); }
   bool savePng(const std::string& path, std::string& why) const { return p_view->savePng(path, why); }
   bool saveCsv(const std::string& path, std::string& why) const { return p_view->saveCsv(path, why); }
