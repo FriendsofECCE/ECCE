@@ -155,3 +155,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [Help pages are always opened from the client's own install](help-is-served-from-the-clients-own-install.md) — every mode, central server included; no help CGIs, no `ECCE_HELP`
 - [The job monitor and IRC helper run on python3 3.6+ or Perl](the-job-monitor-runs-on-python3-or-perl.md) — both shipped; chosen on the compute host; the parity test is release-critical
 - [Report a Problem: bash 3.2 on macOS, everything masked (#1100)](report-a-problem-1100.md) — a case label inside `$( )` needs its opening parenthesis; two copies of the masking rules
+- [Xvfb without `-noreset` refuses a window that connects while the last one leaves](xvfb-without-noreset-refuses-connections.md) — random "is DISPLAY set properly?" failures in tests

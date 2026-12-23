@@ -44,7 +44,7 @@ for i in $(seq 40); do (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null && break; 
 d=90
 while [ "$d" -le 999 ]; do
   [ -e /tmp/.X11-unix/X$d ] || [ -e /tmp/.X$d-lock ] || {
-    exec 9< <(Xvfb :$d -displayfd 1 -nolisten tcp -screen 0 800x600x24 2>/dev/null)
+    exec 9< <(Xvfb :$d -noreset -displayfd 1 -nolisten tcp -screen 0 800x600x24 2>/dev/null)
     xpid=$!
     if read -r -t 20 -u 9 got && [ "$got" = "$d" ]; then break; fi
     kill $xpid 2>/dev/null || true; xpid=

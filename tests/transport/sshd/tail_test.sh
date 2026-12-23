@@ -31,7 +31,7 @@ while [ "$disp" -le 999 ] &&
 done
 [ "$disp" -le 999 ] || { echo "FAIL: no free X display number"; exit 1; }
 # An explicit number keeps -displayfd from claiming a desktop's display.
-exec 9< <(Xvfb :$disp -displayfd 1 -nolisten tcp -screen 0 1024x768x24 2>/dev/null)
+exec 9< <(Xvfb :$disp -noreset -displayfd 1 -nolisten tcp -screen 0 1024x768x24 2>/dev/null)
 xpid=$!
 cleanup() { kill $xpid 2>/dev/null || true; podman rm -f $kname $pname >/dev/null 2>&1 || true; }
 trap cleanup EXIT

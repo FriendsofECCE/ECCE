@@ -70,7 +70,7 @@ def main():
     scratch = tempfile.mkdtemp(prefix="details-tooltip-")
     driver = os.path.join(scratch, "driver.py")
     open(driver, "w").write(DRIVER)
-    xv = subprocess.Popen(["Xvfb", ":96", "-screen", "0", "1280x1024x24",
+    xv = subprocess.Popen(["Xvfb", ":96", "-noreset", "-screen", "0", "1280x1024x24",
                            "-nolisten", "tcp"], stderr=subprocess.DEVNULL)
     failed = []
     try:

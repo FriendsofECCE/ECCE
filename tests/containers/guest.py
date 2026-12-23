@@ -87,7 +87,7 @@ def shot(path):
 
 
 def start(user, password, server, expect_login=True):
-    subprocess.Popen(["Xvfb", DISPLAY, "-screen", "0", "1280x1024x24",
+    subprocess.Popen(["Xvfb", DISPLAY, "-noreset", "-screen", "0", "1280x1024x24",
                       "-nolisten", "tcp"], stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
     for _ in range(50):
