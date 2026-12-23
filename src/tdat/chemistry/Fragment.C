@@ -233,6 +233,7 @@ Fragment& Fragment::operator=(const Fragment& frag)
       p_atomsSerial = nextAtomsSerial();
 
       name(frag.name());
+      p_siteHistory = frag.p_siteHistory;
       charge(frag.charge());
       lengthUnit(frag.lengthUnit());
       fragmentStates(frag.fragmentStates());
@@ -404,6 +405,7 @@ void Fragment::merge(const Fragment& frag)
   addAtoms(frag.p_atoms);
   if (numAtoms == 0) {
     p_fragmentStates = frag.p_fragmentStates;
+    p_siteHistory = frag.p_siteHistory;
   } else {
     // An appended structure must not reuse another structure's fragment IDs.
     for (size_t i = numAtoms; i < p_atoms.size(); ++i) p_atoms[i]->fragmentId(0);
@@ -453,6 +455,7 @@ void Fragment::absorbAtoms(Fragment& frag, bool clear)
   joinLengthUnit(frag);
   if (numAtoms() == 0) {
     p_fragmentStates = frag.p_fragmentStates;
+    p_siteHistory = frag.p_siteHistory;
   } else {
     for (TAtm* atom : frag.p_atoms) atom->fragmentId(0);
   }
@@ -481,6 +484,7 @@ void Fragment::absorb(Fragment& frag, bool clear)
   joinLengthUnit(frag);
   if (numAtoms() == 0) {
     p_fragmentStates = frag.p_fragmentStates;
+    p_siteHistory = frag.p_siteHistory;
   } else {
     for (TAtm* atom : frag.p_atoms) atom->fragmentId(0);
   }
@@ -524,6 +528,7 @@ void Fragment::absorb(Fragment& tmpfrag,
   joinLengthUnit(tmpfrag);
   if (numAtoms() == 0) {
     p_fragmentStates = tmpfrag.p_fragmentStates;
+    p_siteHistory = tmpfrag.p_siteHistory;
   } else {
     for (TAtm* atom : tmpfrag.p_atoms) atom->fragmentId(0);
   }
@@ -4233,6 +4238,7 @@ void Fragment::clearState()
   p_charge = 0;
   p_lengthUnit = ANGSTROM;
   p_fragmentStates.clear();
+  p_siteHistory.clear();
   p_pointGroup = "C1";
   p_useSymmetry = false;
   clearFirstSolventAtomIndex();
@@ -6229,6 +6235,11 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
       }
     }
 
+    if (!p_siteHistory.empty()) {
+      outfile << "site_history: " << p_siteHistory.size() << "\n";
+      for (const string& h : p_siteHistory) outfile << h << "\n";
+    }
+
 // Print out atomic mass list
 
     if (writeMass) {
@@ -6859,6 +6870,12 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
             }
           }
         }
+      } else if (STLUtil::compareString(key,"site_history") == 0) {
+        int count = 0;
+        std::istringstream countLine(line.substr(line.find(':') == string::npos ? 0 : line.find(':') + 1));
+        countLine >> count;
+        for (int i = 0; i < count && infile.good(); ++i)
+          if (readRecordLine(infile, bufStore, 1)) p_siteHistory.push_back(bufStore.data());
       } else if (STLUtil::compareString(key,"attr_list") == 0) {
         // Read in attributes
         TAtm* atm;

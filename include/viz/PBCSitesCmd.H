@@ -20,6 +20,7 @@ class PBCSitesCmd : public PBCCmd
 
       std::vector<int> change;              // atoms that become `element`
       std::string element;
+      std::string history;                  // one line for the structure's site history
       std::vector<int> remove;
       std::vector<std::vector<siteops::Atom> > add;   // one entry per group
 

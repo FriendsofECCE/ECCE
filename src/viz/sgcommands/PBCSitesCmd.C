@@ -127,6 +127,7 @@ bool PBCSitesCmd::execute()
    lattice->setReplicationFactors(1, 1, 1);
    // Bonds that are there keep their order; only missing ones are added.
    if (!change.empty() || !add.empty()) frag->addCovalentBonds();
+   if (!history.empty()) frag->addSiteHistory(history);
    frag->touchNumbers();
 
    sg->touchChemDisplay();

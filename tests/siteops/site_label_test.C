@@ -79,5 +79,17 @@ int main()
   }
   check(siteops::matches(atoms[0], "OW101") && !siteops::matches(atoms[1], "OW101") &&
         siteops::matches(atoms[1], "ow102"), "OW101 and OW102 are chosen apart");
+
+  // The site history goes with the structure.
+  w.addSiteHistory("Replaced 1 of 2 OW101 by S, spread, seed 1 => pbc sites replace sites=OW101 new=S n=1 spread=on seed=1");
+  std::ostringstream hout;
+  w.dumpMVM(hout);
+  Fragment h;
+  std::istringstream hin(hout.str());
+  check(h.restoreMVM(hin, 1.0, false) && h.siteHistory().size() == 1 &&
+        h.siteHistory()[0] == w.siteHistory()[0], "the history is saved and read again");
+  Fragment h2;
+  h2 = h;
+  check(h2.siteHistory().size() == 1, "and copied with the structure");
   return bad ? 1 : 0;
 }
