@@ -1,0 +1,94 @@
+LAMMPS (4 Feb 2025)
+  using 1 OpenMP thread(s) per MPI task
+# test
+# units real: energy kcal/mol, length Angstrom, time fs, pressure atm, temperature K
+units real
+atom_style full
+boundary p p p
+# force field and atoms: /home/andy/tmp/ecce/wt-1484-viscosity/prepared-g03lc5u5/gmx-trpcage with topol.top, confout.gro
+pair_style lj/cut/coul/long 10 10
+bond_style harmonic
+angle_style harmonic
+dihedral_style charmm
+improper_style cvff
+special_bonds lj 0 0 0.5 coul 0 0 0.8333
+pair_modify mix arithmetic shift no tail yes
+read_data lammps.data
+Reading data file ...
+  triclinic box = (0 0 0) to (43.9229 43.9229 31.0582) with tilt (0 21.9615 21.9615)
+WARNING: Triclinic box skew is large. LAMMPS will run inefficiently. (src/domain.cpp:221)
+  1 by 1 by 1 MPI processor grid
+  reading atoms ...
+  1215 atoms
+  scanning bonds ...
+  4 = max bonds/atom
+  scanning angles ...
+  6 = max angles/atom
+  scanning dihedrals ...
+  25 = max dihedrals/atom
+  scanning impropers ...
+  2 = max impropers/atom
+  triclinic box = (0 0 0) to (43.9229 43.9229 31.0582) with tilt (0 21.9615 21.9615)
+WARNING: Triclinic box skew is large. LAMMPS will run inefficiently. (src/domain.cpp:221)
+  1 by 1 by 1 MPI processor grid
+  reading bonds ...
+  910 bonds
+  reading angles ...
+  865 angles
+  reading dihedrals ...
+  1075 dihedrals
+  reading impropers ...
+  61 impropers
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0.5     
+  special bond factors coul:  0        0        0.8333  
+     4 = max # of 1-2 neighbors
+     9 = max # of 1-3 neighbors
+    19 = max # of 1-4 neighbors
+    21 = max # of special neighbors
+  special bonds CPU = 0.001 seconds
+  read_data CPU = 0.049 seconds
+kspace_style pppm 1e-05
+fix constraints all shake 1.0e-6 100 0 b 1 3 11 14 26 a 38
+Finding SHAKE clusters ...
+      50 = # of size 2 clusters
+      38 = # of size 3 clusters
+       8 = # of size 4 clusters
+     300 = # of frozen angles
+  find clusters CPU = 0.000 seconds
+neighbor 2.0 bin
+neigh_modify delay 0 every 1 check yes
+thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz
+thermo_modify format float %.10g flush yes
+thermo 100
+dump trajectory all custom 100 lammps.lammpstrj id mol element xu yu zu
+dump_modify trajectory sort id first yes format float %.5f element C C C C C C C Cl H H H H H H H H N N N N Na O O O O
+unfix constraints
+min_style cg
+minimize 1e-08 0.0001 200 2000
+PPPM initialization ...
+  using 12-bit tables for long-range coulomb (src/kspace.cpp:342)
+  G vector (1/distance) = 0.28960025
+  grid = 30 30 54
+  stencil order = 5
+  estimated absolute RMS force accuracy = 0.0028375525
+  estimated relative force accuracy = 8.5452052e-06
+  using double precision FFTW3
+  3d grid and FFT values/proc = 86247 48600
+Generated 300 of 300 mixed pair_coeff terms from arithmetic mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 12
+  ghost atom cutoff = 12
+  binsize = 6, bins = 11 11 6
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut/coul/long, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton/tri
+      stencil: half/bin/3d/tri
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 28.52 | 28.52 | 28.52 Mbytes
+   Step          Time           Temp          PotEng         KinEng         TotEng         Press          Volume        Density           Lx             Ly             Lz             Xy             Xz             Yz            Pxx            Pyy            Pzz            Pxy            Pxz            Pyz      
+         0  0 0 -1921.695554 0 -1921.695554 1290.606323 59918.13615 0.2190167098 43.9229 43.9229 31.0582 0 21.9615 21.9615 1260.35776 1459.585521 1151.875687 -118.2255406 -176.26495 167.706684
+       100  100 0 -3463.057072 0 -3463.057072 -867.8071382 59918.13615 0.2190167098 43.9229 43.9229 31.0582 0 21.9615 21.9615 -1027.86838 -687.9548744 -887.5981604 -27.48931423 43.37983741 -129.8131273

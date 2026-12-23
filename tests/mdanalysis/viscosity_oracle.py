@@ -127,12 +127,10 @@ def main():
         with open(os.path.join(calc, 'Inputs', 'lammps.lmpin'), 'w') as h:
             h.write('units real\natom_style atomic\nread_data lammps.data\ntimestep 5\n'
                     '# ecce-stage production from step 1000\nrun 1\n')
-        with open(os.path.join(calc, 'Inputs', 'lammps.data'), 'w') as h:
-            h.write('ar\n\n1 atoms\n1 atom types\n\n0 10 xlo xhi\n0 10 ylo yhi\n0 10 zlo zhi\n\nMasses\n\n1 39.948\n\n'
-                    'Atoms # atomic\n\n1 1 0 0 0\n')
         with open(os.path.join(calc, 'Outputs', 'lammps.lmpout'), 'w') as h:
             h.write('units real\n')
             for first, end in ((0, 1000), (1000, n - 1)):
+                h.write('# ecce-stage %s step 1000\n' % ('production from' if first else 'equilibration before'))
                 h.write('   Step Time Temp Press Volume Pxx Pyy Pzz Pxy Pxz Pyz\n')
                 for i in range(first, end + 1):
                     h.write('%d %.10g %g 1 %g ' % (i, i * 5, temperature, volume * 1000) +

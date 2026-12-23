@@ -386,7 +386,7 @@ def main():
                       "PATH": wrappers + os.pathsep + s.env()["PATH"]})
         png = os.path.join(s.state, "png")
         os.makedirs(png, exist_ok=True)
-        dumps = dict((k, os.path.join(s.state, "panel-%s.txt" % k)) for k in ("rdf", "energy", "rmsf", "plain", "hbond", "corr"))
+        dumps = dict((k, os.path.join(s.state, "panel-%s.txt" % k)) for k in ("rdf", "energy", "rmsf", "plain", "hbond", "corr", "visc"))
         rmsfCsv = os.path.join(s.state, "rmsf.csv")
         hbCsv = os.path.join(s.state, "hbond.csv")
         text, shots = bo.runScript(
@@ -405,6 +405,8 @@ def main():
              "gmxa set distance 0.33", "gmxa run", "gmxa dump %s" % dumps["hbond"],
              "gmxa csv %s" % hbCsv, "gmxa state", "shot hbond",
              "gmxa set plot correlation", "gmxa dump %s" % dumps["corr"],
+             "gmxa analysis viscosity", "gmxa set rmax 0.2,0.4", "gmxa run",
+             "gmxa dump %s" % dumps["visc"], "gmxa state", "shot viscosity",
              "quit"], png, "gmxa",
             {"ECCE_PANEL_MODE": "classic", "ECCE_OPEN_PANEL": "MD Analysis",
              "ECCE_OPEN_PANEL_SIZE": "760x860"})
@@ -463,6 +465,12 @@ def main():
               % (len(col), at["total"]))
         check(os.path.exists(dumps["plain"]) and not colours(dumps["plain"]),
               "unticking takes the RMSF colours off")
+        # The run writes too rarely for a viscosity: the curve or the plain reason (#1484).
+        rc, vi = cli(env, nacl, "viscosity", "--plateau", "0.2,0.4")
+        pv = panelCurves(dumps["visc"])
+        check("running integral" in pv and same(pv["running integral"][1], vi["series"][0]["values"], 1e-8)
+              if "series" in vi else not pv and vi.get("error"),
+              "the panel draws the viscosity integral ecce-gmxanalysis prints: %s" % vi.get("error", "drawn"))
         ph, pc = panelCurves(dumps["hbond"]), panelCurves(dumps["corr"])
         check("hydrogen bonds" in ph and hb.get("series")
               and same(ph["hydrogen bonds"][1], hb["series"][0]["values"], 1e-8)

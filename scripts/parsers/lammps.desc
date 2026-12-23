@@ -125,7 +125,7 @@ Value=cg
 [END]
 
 [PROGRESS]
-Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
+Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}(?:(?:\s+-?[\d.]+(?:e[-+]?\d+)?){6})?\s*$
 Progress={stage} point=$1/{nsteps}
 [END]
 
@@ -146,7 +146,7 @@ Remember=average_from
 # and a pattern cannot convert LAMMPS' units.  A temperature of 0 is that of a
 # minimisation, which has none.
 [PROGRESS]
-Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(?!0\s)(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
+Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(?!0\s)(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}(?:(?:\s+-?[\d.]+(?:e[-+]?\d+)?){6})?\s*$
 Progress={heat} step=$1 temp=$2
 History=temp
 Average=temp

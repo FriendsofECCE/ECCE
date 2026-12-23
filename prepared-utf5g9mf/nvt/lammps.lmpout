@@ -1,0 +1,159 @@
+LAMMPS (4 Feb 2025)
+  using 1 OpenMP thread(s) per MPI task
+# test
+# units real: energy kcal/mol, length Angstrom, time fs, pressure atm, temperature K
+units real
+atom_style full
+boundary p p p
+# force field and atoms: /home/andy/tmp/ecce/wt-1484-viscosity/prepared-utf5g9mf/gmx-water with topol.top, confout.gro
+pair_style lj/cut/coul/long 10 10
+bond_style harmonic
+angle_style harmonic
+special_bonds lj 0 0 0 coul 0 0 0
+pair_modify mix arithmetic shift no tail yes
+read_data lammps.data
+Reading data file ...
+  orthogonal box = (0 0 0) to (18.6206 18.6206 18.6206)
+  1 by 1 by 1 MPI processor grid
+  reading atoms ...
+  648 atoms
+  scanning bonds ...
+  2 = max bonds/atom
+  scanning angles ...
+  1 = max angles/atom
+  orthogonal box = (0 0 0) to (18.6206 18.6206 18.6206)
+  1 by 1 by 1 MPI processor grid
+  reading bonds ...
+  432 bonds
+  reading angles ...
+  216 angles
+Finding 1-2 1-3 1-4 neighbors ...
+  special bond factors lj:    0        0        0       
+  special bond factors coul:  0        0        0       
+     2 = max # of 1-2 neighbors
+     1 = max # of 1-3 neighbors
+     1 = max # of 1-4 neighbors
+     2 = max # of special neighbors
+  special bonds CPU = 0.007 seconds
+  read_data CPU = 0.020 seconds
+kspace_style pppm 1e-05
+fix constraints all shake 1.0e-6 100 0 b 1 a 1
+Finding SHAKE clusters ...
+       0 = # of size 2 clusters
+       0 = # of size 3 clusters
+       0 = # of size 4 clusters
+     216 = # of frozen angles
+  find clusters CPU = 0.000 seconds
+neighbor 2.0 bin
+neigh_modify delay 0 every 1 check yes
+# ecce-stage minimisation
+thermo_style custom step pe press fnorm fmax
+thermo 100
+unfix constraints
+min_style cg
+minimize 1e-08 0.0001 100 1000
+PPPM initialization ...
+  using 12-bit tables for long-range coulomb (src/kspace.cpp:342)
+  G vector (1/distance) = 0.30412352
+  grid = 16 16 16
+  stencil order = 5
+  estimated absolute RMS force accuracy = 0.0032502733
+  estimated relative force accuracy = 9.7881016e-06
+  using double precision FFTW3
+  3d grid and FFT values/proc = 12167 4096
+Generated 1 of 1 mixed pair_coeff terms from arithmetic mixing rule
+Neighbor list info ...
+  update: every = 1 steps, delay = 0 steps, check = yes
+  max neighbors/atom: 2000, page size: 100000
+  master list distance cutoff = 12
+  ghost atom cutoff = 12
+  binsize = 6, bins = 4 4 4
+  1 neighbor lists, perpetual/occasional/extra = 1 0 0
+  (1) pair lj/cut/coul/long, perpetual
+      attributes: half, newton on
+      pair build: half/bin/newton
+      stencil: half/bin/3d
+      bin: standard
+Per MPI rank memory allocation (min/avg/max) = 10.16 | 10.16 | 10.16 Mbytes
+   Step         PotEng         Press          Fnorm           Fmax     
+         0  -2395.076       26225.86       845.28323      73.917511    
+       100  -2872.6974     -8038.7061      19.962172      5.9145615    
+Loop time of 3.98738 on 1 procs for 100 steps with 648 atoms
+
+37.6% CPU use with 1 MPI tasks x 1 OpenMP threads
+
+Minimization stats:
+  Stopping criterion = max iterations
+  Energy initial, next-to-last, final = 
+     -2395.07604825756  -2872.18984233895  -2872.69744227164
+  Force two-norm initial, final = 845.28323 19.962172
+  Force max component initial, final = 73.917511 5.9145615
+  Final line search alpha, max atom move = 0.0028060879 0.016596779
+  Iterations, force evaluations = 100 200
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Pair    | 3.6033     | 3.6033     | 3.6033     |   0.0 | 90.37
+Bond    | 0.010119   | 0.010119   | 0.010119   |   0.0 |  0.25
+Kspace  | 0.34618    | 0.34618    | 0.34618    |   0.0 |  8.68
+Neigh   | 0.0090219  | 0.0090219  | 0.0090219  |   0.0 |  0.23
+Comm    | 0.013391   | 0.013391   | 0.013391   |   0.0 |  0.34
+Output  | 2.6281e-05 | 2.6281e-05 | 2.6281e-05 |   0.0 |  0.00
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Other   |            | 0.005342   |            |       |  0.13
+
+Nlocal:            648 ave         648 max         648 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Nghost:           7019 ave        7019 max        7019 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Neighs:         235129 ave      235129 max      235129 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+
+Total # of neighbors = 235129
+Ave neighs/atom = 362.8534
+Ave special neighs/atom = 2
+Neighbor list builds = 1
+Dangerous builds = 0
+fix constraints all shake 1.0e-6 100 0 b 1 a 1
+Finding SHAKE clusters ...
+       0 = # of size 2 clusters
+       0 = # of size 3 clusters
+       0 = # of size 4 clusters
+     216 = # of frozen angles
+  find clusters CPU = 0.000 seconds
+reset_timestep 0 time 0.0
+thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz
+thermo_modify format float %.10g flush yes
+thermo 100
+dump trajectory all custom 100 lammps.lammpstrj id mol element xu yu zu vx vy vz
+dump_modify trajectory sort id first yes format float %.5f element H O
+dump_modify trajectory format 7 %.8f format 8 %.8f format 9 %.8f
+timestep 2
+restart 10000 lammps.restart.1 lammps.restart.2
+velocity all create 300 12345 mom yes rot no dist gaussian
+# ecce-stage production from step 0
+fix integrate all nvt temp 300 300 100
+run 1000 upto
+PPPM initialization ...
+  using 12-bit tables for long-range coulomb (src/kspace.cpp:342)
+  G vector (1/distance) = 0.30412352
+  grid = 16 16 16
+  stencil order = 5
+  estimated absolute RMS force accuracy = 0.0032502733
+  estimated relative force accuracy = 9.7881016e-06
+  using double precision FFTW3
+  3d grid and FFT values/proc = 12167 4096
+Generated 1 of 1 mixed pair_coeff terms from arithmetic mixing rule
+Per MPI rank memory allocation (min/avg/max) = 9.906 | 9.906 | 9.906 Mbytes
+   Step          Time           Temp          PotEng         KinEng         TotEng         Press          Volume        Density           Lx             Ly             Lz             Xy             Xz             Yz            Pxx            Pyy            Pzz            Pxy            Pxz            Pyz      
+         0  0 300 -2917.769116 385.4187395 -2532.350377 -3348.492399 6456.260016 1.000842427 18.6206 18.6206 18.6206 0 0 0 -8722.024807 -2662.125208 1338.672819 -376.9686245 1044.775756 521.8053429
+       100  200 150.0010071 -2664.842533 192.7106636 -2472.13187 -2628.257586 6456.260016 1.000842427 18.6206 18.6206 18.6206 0 0 0 -3128.030286 -2261.347907 -2495.394565 -107.6932438 244.5275697 250.6932097
+       200  400 225.9637811 -2579.087624 290.3022523 -2288.785372 -344.1631407 6456.260016 1.000842427 18.6206 18.6206 18.6206 0 0 0 312.2467877 -283.3913669 -1061.344843 -828.885974 69.28869636 -481.9742602
+       300  600 279.7595031 -2450.9056 359.4151835 -2091.490417 937.0954492 6456.260016 1.000842427 18.6206 18.6206 18.6206 0 0 0 1546.104975 982.6204184 282.5609548 183.2486122 -247.087772 -16.38032312
+       400  800 299.5744546 -2368.314767 384.8720288 -1983.442738 939.9579588 6456.260016 1.000842427 18.6206 18.6206 18.6206 0 0 0 1917.270089 1104.125842 -201.522054 -283.9421234 -1037.348377 829.2061525
+       500  1000 318.8471918 -2400.717376 409.6322758 -1991.085101 119.2093911 6456.260016 1.000842427 18.6206 18.6206 18.6206 0 0 0 1213.541885 -1632.360723 776.4470117 531.3466225 -1267.350058 -275.1976061
+       600  1200 290.5123161 -2447.722896 373.2296356 -2074.49326 156.9861832 6456.260016 1.000842427 18.6206 18.6206 18.6206 0 0 0 369.8632891 -498.1181162 599.2133768 -1094.04457 -1141.226497 -237.9862264
+       700  1400 307.8581273 -2435.813404 395.5143046 -2040.2991 209.3567427 6456.260016 1.000842427 18.6206 18.6206 18.6206 0 0 0 1094.419838 -239.7809116 -226.5686984 -1750.783013 -552.2797383 408.9440588
+       800  1600 303.6801861 -2388.689334 390.1467818 -1998.542553 1212.080853 6456.260016 1.000842427 18.6206 18.6206 18.6206 0 0 0 758.0190838 879.4713278 1998.752147 1299.434421 -49.01856614 -940.2458965
+       900  1800 291.0657963 -2409.673937 373.9407078 -2035.733229 -565.3508991 6456.260016 1.000842427 18.6206 18.6206 18.6206 0 0 0 -1063.336288 433.3497365 -1066.066146 1063.397383 895.7424638 193.2040765

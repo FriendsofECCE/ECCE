@@ -1511,15 +1511,19 @@ class Described(EcceMd):
         return int(found.group(1)) * self.step if found else None
 
     def do_viscosity(self, a, res):
-        self.atoms()                        # the units and the time step
-        self.from_production(a, res)
         r = subprocess.run([sys.executable, os.path.join(self.folder, self.offer["pressures"]),
                             self.need("output")], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if r.returncode != 0:
             why = r.stderr.decode("utf-8", "replace").strip().splitlines()
             raise Failure(why[-1] if why else "the output of this run cannot be read")
-        with open(os.path.join(self.work, "pressures.txt"), "wb") as h:
-            h.write(r.stdout)
+        lines = r.stdout.decode("utf-8", "replace").splitlines(True)
+        if lines[0] == "reduced\n":
+            self.length, self.time = "σ", "τ"
+        start = [float(l.split()[1]) for l in lines if l.startswith("production ")]
+        self.production = lambda: start[0] if start else None
+        self.from_production(a, res)
+        with open(os.path.join(self.work, "pressures.txt"), "w") as h:
+            h.writelines(l for l in lines if not l.startswith("production "))
         viscosity(a, self, res, self.time, "mPa s" if self.length == "nm" else "√(mε)/σ²")
 
     def atoms(self):
