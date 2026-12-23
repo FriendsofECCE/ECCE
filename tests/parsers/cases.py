@@ -85,6 +85,23 @@ CASES = [
         },
     ),
 
+    # #878: both enantiomers of methyloxirane, Opt+TD.  Only the rotatory
+    # block is checked here; rotatory_test.py has the sign and value pairs.
+    dict(
+        name='g16-methyloxirane-td-r',
+        desc='gaussian-16.desc',
+        fixture='chiroptical/g16_methyloxirane_td_r.log',
+        silent_ok={'ORBSYM][ORBSYMBETA': 'no Orbital symmetries block in '
+                                         'this fixture'},
+        parse_args=('.', 'GeoVib', 'DFT', 'B3LYP', '0'),
+        expect={
+            'EXCIROTVEL][EXCIROTLEN': dict(keys={
+                'EXCIROTLEN': {'values_contain': '-1.1051', 'units': '10^-40cgs'},
+                'EXCIROTVEL': {'values_contain': '-2.2421', 'units': '10^-40cgs'},
+            }),
+        },
+    ),
+
     dict(
     #  #1331: the clean fixture with one extra row led by a UTF-8 no-break
     #  space.  Perl's \s was ASCII and never matched it, so the expected
@@ -646,7 +663,7 @@ CASES = [
                             '0.002710603 0.538095669 0.000000000 '
                             '0.131140061'},
                 'EXCISYM': {'values_contain': 'Singlet Singlet'},
-                'EXCITRANS][EXCIROTLEN][EXCIROTVEL': {'values_contain': '8a>9a:0.99901186'},
+                'EXCITRANS': {'values_contain': '8a>9a:0.99901186'},
             }),
         },
     ),
@@ -671,7 +688,7 @@ CASES = [
                             '0.002710603 0.538095669 0.000000000 '
                             '0.131140061'},
                 'EXCISYM': {'values_contain': 'Singlet Singlet'},
-                'EXCITRANS][EXCIROTLEN][EXCIROTVEL': {'values_contain': '8a>9a:0.99901186'},
+                'EXCITRANS': {'values_contain': '8a>9a:0.99901186'},
             }),
         },
     ),
@@ -691,7 +708,7 @@ CASES = [
                             '0.002710603 0.538095669 0.000000000 '
                             '0.131140061'},
                 'EXCISYM': {'values_contain': 'Singlet Singlet'},
-                'EXCITRANS][EXCIROTLEN][EXCIROTVEL': {'values_contain': '8a>9a:0.99901186'},
+                'EXCITRANS': {'values_contain': '8a>9a:0.99901186'},
             }),
         },
     ),
@@ -714,7 +731,7 @@ CASES = [
                             '0.002710603 0.538095669 0.000000000 '
                             '0.131140061'},
                 'EXCISYM': {'values_contain': 'Singlet Singlet'},
-                'EXCITRANS][EXCIROTLEN][EXCIROTVEL': {'values_contain': '8a>9a:0.99901186'},
+                'EXCITRANS': {'values_contain': '8a>9a:0.99901186'},
             }),
         },
     ),

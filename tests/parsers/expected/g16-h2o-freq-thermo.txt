@@ -340,7 +340,7 @@ args:    '.' 'GeoVib' 'SCF' 'RHF' '0'
       values: 7.581961867583e+01
       units: Hartree
 
-[VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM]  Script=gaussian-16.vib  Freq=first  Skip=-  Lines=-
+[VIB][VIBFREQ][VIBIR][VIBRAM][VIBSYM][VIBROT]  Script=gaussian-16.vib  Freq=first  Skip=-  Lines=-
   Begin=reduced masses \(AMU\), force constants \(mDyne\/A\)
   End=-------------------
   begins=1 delivered=1 buffered_away=0
