@@ -41,6 +41,14 @@
 #include "PointNote.H"
 #include "IRCPanel.H"
 #include "wxgui/ewxBitmap.H"
+#include "OpenCalculationDialog.H"
+#include "dsm/EDSIFactory.H"
+#include "dsm/Resource.H"
+#include "tdat/Fragment.H"
+#include "tdat/TAtm.H"
+#include <wx/dcmemory.h>
+#include <wx/filename.h>
+#include <wx/image.h>
 
 namespace {
 const double HARTREE_KJ = 2625.4996;
@@ -50,6 +58,8 @@ const wxWindowID ID_EXPORT = wxNewId();
 const wxWindowID ID_NEWCALC = wxNewId();
 const wxWindowID ID_VIEW = wxNewId();
 const wxWindowID ID_PLAYBACK = wxNewId();
+const wxWindowID ID_ADDSTEP = wxNewId();
+const wxWindowID ID_PICTURE = wxNewId();
 
 double factor(bool kcal) { return kcal ? HARTREE_KCAL : HARTREE_KJ; }
 
@@ -61,12 +71,59 @@ size_t tsIndex(const std::vector<double>& coord)
     if (std::fabs(coord[i]) < std::fabs(coord[ts])) ts = i;
   return ts;
 }
+
+// One IRC calculation as a step: energies, structures per point (ORCA and
+// Gaussian layouts, see ircFrameMap) and the element of each row.
+bool readStep(IPropCalculation *calc, ircjoin::Step& step, bool& massWeighted, std::string& why)
+{
+  step = ircjoin::Step();
+  if (!calc) { why = "No such calculation."; return false; }
+  step.name = calc->getURL().getFilePathTail();
+  PropVector *c = dynamic_cast<PropVector*>(ResultsFromCalc::property(calc, "IRCCOORD"));
+  PropVector *e = dynamic_cast<PropVector*>(ResultsFromCalc::property(calc, "IRCENERGY"));
+  PropTSVecTable *geom = dynamic_cast<PropTSVecTable*>(ResultsFromCalc::property(calc, "IRCGEOM"));
+  if (!c || !e || !geom || geom->tables() == 0) {
+    why = step.name + " has no IRC path with structures.";
+    return false;
+  }
+  const size_t n = std::min(c->values().size(), e->values().size());
+  step.coord.assign(c->values().begin(), c->values().begin() + n);
+  step.hartree.assign(e->values().begin(), e->values().begin() + n);
+  massWeighted = c->units() != "Point";
+  const std::vector<int> map = ircFrameMap(step.coord, (int)geom->tables());
+  Fragment frag;
+  if (!calc->getFragment(frag)) { why = "The structure of " + step.name + " cannot be read."; return false; }
+  std::vector<std::string> all;
+  int dummies = 0;
+  for (int i = 0; i < frag.numAtoms(); i++) {
+    if (frag.atomRef(i)->isDummy()) { dummies++; continue; }
+    all.push_back(frag.atomRef(i)->atomicSymbol());
+  }
+  const int rows = geom->rows();
+  if ((int)all.size() != rows) {
+    why = "The structures of " + step.name + " do not fit its atoms (" +
+          std::to_string(rows) + " rows, " + std::to_string(all.size()) + " atoms).";
+    return false;
+  }
+  (void)dummies;
+  step.symbols = all;
+  for (size_t i = 0; i < n; i++) {
+    ircjoin::Frame f;
+    if (map[i] >= 0)
+      for (int r = 0; r < rows; r++)
+        f.push_back({geom->value(map[i], r, 0), geom->value(map[i], r, 1), geom->value(map[i], r, 2)});
+    step.frames.push_back(f);
+  }
+  return true;
+}
 }
 
 std::string ircCsv(const std::vector<double>& coord,
                    const std::vector<double>& hartree,
                    const std::string& coordUnit, bool kcal,
-                   const std::string& calculation)
+                   const std::string& calculation,
+                   const std::vector<int>& step,
+                   const std::vector<std::string>& names)
 {
   std::ostringstream out;
   out.imbue(std::locale::classic());
@@ -75,13 +132,19 @@ std::string ircCsv(const std::vector<double>& coord,
   out << "# calculation: " << calculation << "\n";
   out << "# coordinate unit: " << coordUnit << "\n";
   out << "# relative energy is to the first point of the path (the reactant end)\n";
+  const bool joined = !step.empty();
+  if (joined) out << "# joined steps; the coordinate is the length of the path so far\n";
   out << "point,coordinate_" << coordUnit << ",energy_hartree,relative_energy_"
-      << (kcal ? "kcal/mol" : "kJ/mol") << "\n";
+      << (kcal ? "kcal/mol" : "kJ/mol") << (joined ? ",step,name" : "") << "\n";
   const size_t n = std::min(coord.size(), hartree.size());
   const double ref = n ? hartree[0] : 0;
-  for (size_t i = 0; i < n; i++)
+  for (size_t i = 0; i < n; i++) {
     out << i + 1 << "," << coord[i] << "," << hartree[i] << ","
-        << (hartree[i] - ref) * factor(kcal) << "\n";
+        << (hartree[i] - ref) * factor(kcal);
+    if (joined)
+      out << "," << (i < step.size() ? step[i] : 0) << "," << (i < names.size() ? names[i] : "");
+    out << "\n";
+  }
   return out.str();
 }
 
@@ -153,6 +216,9 @@ bool IRCPanel::Create(IPropCalculation *calculation,
   wxButton *newCalc = new wxButton(this, ID_NEWCALC, "New calculation...");
   newCalc->SetToolTip("New calculation from the selected point of the path");
   bar->Add(newCalc, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+  wxButton *addStep = new wxButton(this, ID_ADDSTEP, "Add next step...");
+  addStep->SetToolTip("Join another IRC of this project after this path (reactant, intermediate, product)");
+  bar->Add(addStep, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
   p_options = new OptionsFold(this, "/IRCPanel/OptionsOpen", "Energy unit and export");
   bar->Add(p_options->button(), 0, wxALIGN_CENTER_VERTICAL);
   GetSizer()->Add(bar, 0, wxEXPAND | wxALL, 4);
@@ -166,6 +232,8 @@ bool IRCPanel::Create(IPropCalculation *calculation,
   unitRow->Add(p_unit, 0, wxALIGN_CENTER_VERTICAL);
   more->Add(unitRow, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT | wxBOTTOM, 6);
   more->Add(new wxButton(p_options, ID_EXPORT, "Export .csv..."), 0,
+            wxALIGN_CENTER_VERTICAL | wxRIGHT | wxBOTTOM, 6);
+  more->Add(new wxButton(p_options, ID_PICTURE, "Export picture..."), 0,
             wxALIGN_CENTER_VERTICAL | wxBOTTOM, 6);
   p_options->SetSizer(more);
   GetSizer()->Add(p_options, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
@@ -204,12 +272,17 @@ bool IRCPanel::Create(IPropCalculation *calculation,
   p_status->SetMinSize(wxSize(50, p_status->GetCharHeight() + 2));
   wxBoxSizer *statusSizer = new wxBoxSizer(wxVERTICAL);
   statusSizer->Add(p_status, 1, wxEXPAND | wxALL, 4);
+  p_joinInfo = new wxStaticText(statusBox, wxID_ANY, "");
+  p_joinInfo->Hide();
+  statusSizer->Add(p_joinInfo, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
   statusBox->SetSizer(statusSizer);
   GetSizer()->Add(statusBox, 0, wxEXPAND | wxALL, 4);
 
   Bind(wxEVT_CHOICE, &IRCPanel::OnUnit, this, ID_UNIT);
   Bind(wxEVT_BUTTON, &IRCPanel::OnExport, this, ID_EXPORT);
   Bind(wxEVT_BUTTON, &IRCPanel::OnNewCalc, this, ID_NEWCALC);
+  Bind(wxEVT_BUTTON, &IRCPanel::OnAddStep, this, ID_ADDSTEP);
+  Bind(wxEVT_BUTTON, &IRCPanel::OnPicture, this, ID_PICTURE);
   Bind(wxEVT_RADIOBOX, &IRCPanel::OnView, this, ID_VIEW);
 
   showView(false);
@@ -234,7 +307,7 @@ void IRCPanel::fill()
                         "orbitals. To follow an orbital along the path, run the IRC "
                         "with Runtype Details: Store orbitals at every point.");
   if (!c || !e) return;
-  const size_t n = std::min(c->values().size(), e->values().size());
+  size_t n = std::min(c->values().size(), e->values().size());
   p_coord.assign(c->values().begin(), c->values().begin() + n);
   p_hartree.assign(e->values().begin(), e->values().begin() + n);
   // The unit stays ASCII in the CSV; the Unicode form is for display only.
@@ -245,6 +318,16 @@ void IRCPanel::fill()
   PropTSVecTable *geom =
       calc ? dynamic_cast<PropTSVecTable*>(ResultsFromCalc::property(calc, "IRCGEOM")) : 0;
   p_frame = ircFrameMap(p_coord, geom ? (int)geom->tables() : 0);
+  p_marks.clear();
+  if (p_isJoined) {
+    p_coord = p_joined.x;
+    p_hartree = p_joined.hartree;
+    p_marks = ircjoin::names(p_joined);
+    n = p_coord.size();
+    p_frame.assign(n, -1);
+    for (size_t i = 0; i < n; i++)
+      if (!p_joined.frames[i].empty()) p_frame[i] = (int)i;
+  }
   if (p_playback) p_playback->SetStopIndex(n ? (long)n - 1 : 0);
 
   const bool kcal = p_unit->GetSelection() == 1;
@@ -252,14 +335,21 @@ void IRCPanel::fill()
   const double ref = n ? p_hartree[0] : 0;
 
   p_plot->clearCurves();
+  p_plot->clearVLines();
   if (n) {
     std::vector<double> y(n);
     for (size_t i = 0; i < n; i++) y[i] = (p_hartree[i] - ref) * factor(kcal);
     p_plot->addCurve(p_coord, y);
-    p_plot->setReferencePoint(0, propertiesPoint(calc), POINT_MARK_TEXT);
+    if (!p_isJoined) p_plot->setReferencePoint(0, propertiesPoint(calc), POINT_MARK_TEXT);
+    for (size_t i = 0; i < n && i < p_marks.size(); i++)
+      if (!p_marks[i].empty()) {
+        p_plot->addVLine(p_coord[i], wxString::FromUTF8(p_marks[i].c_str()));
+        p_plot->setPointLabel(0, (int)i, wxString::FromUTF8(p_marks[i].c_str()));
+      }
   }
-  p_plot->setXAxisLabel(mw ? "Reaction coordinate (" + xUnit + ")"
-                           : wxString("Point from the TS"));
+  p_plot->setXAxisLabel(p_isJoined ? (mw ? "Path length (" + xUnit + ")" : wxString("Steps along the path"))
+                        : mw ? "Reaction coordinate (" + xUnit + ")"
+                             : wxString("Point from the TS"));
   p_plot->setYAxisLabel("Relative energy (" + unit + ")");
   p_plot->setReadout("Point", mw ? "Coordinate" : "Offset from the TS",
                      mw ? xUnit : wxString(), "Relative energy", unit);
@@ -274,7 +364,12 @@ void IRCPanel::fill()
   p_grid->SetColLabelValue(0, mw ? "Coordinate (" + xUnit + ")"
                                  : wxString("Coordinate"));
   p_grid->SetColLabelValue(2, unit);
+  if (p_isJoined && p_grid->GetNumberCols() == 3) p_grid->AppendCols(1);
+  if (p_grid->GetNumberCols() > 3) p_grid->SetColLabelValue(3, "Step, point");
   for (size_t i = 0; i < n; i++) {
+    if (p_isJoined && p_grid->GetNumberCols() > 3)
+      p_grid->SetCellValue((int)i, 3, wxString::Format("%d", p_joined.stepOf[i] + 1) +
+          (p_marks[i].empty() ? wxString() : "  " + wxString::FromUTF8(p_marks[i].c_str())));
     p_grid->SetRowLabelValue((int)i, wxString::Format("%d", (int)i + 1));
     p_grid->SetCellValue((int)i, 0, wxString::Format("%.4f", p_coord[i]));
     p_grid->SetCellValue((int)i, 1, wxString::Format("%.6f", p_hartree[i]));
@@ -477,6 +572,7 @@ int IRCPanel::markerPoint() const
 int IRCPanel::showPoint(int index)
 {
   if (index < 0 || index >= (int)p_frame.size()) return -1;
+  if (p_isJoined) return showJoined(index);
   if (p_frame[index] < 0) {
     p_status->SetLabel(wxString::Format(
         "Point %d (coordinate %.4f) has no stored structure.",
@@ -505,6 +601,43 @@ int IRCPanel::showPoint(int index)
   selectPathPoint(calc, p_frame[index], index, getOwner());
   if (p_stepping && showMo()) followMo(calc, oldPoint);
   return p_frame[index];
+}
+
+// The structures of a joined path are fitted onto each other already, so
+// they go into the viewer's atoms as they are.
+int IRCPanel::showJoined(int index)
+{
+  const ircjoin::Frame& f = p_joined.frames[index];
+  const wxString where = wxString::Format("point %d, step %d of %d (%s)", index + 1,
+      p_joined.stepOf[index] + 1, (int)p_joined.stepNames.size(),
+      wxString::FromUTF8(p_joined.stepNames[p_joined.stepOf[index]].c_str()));
+  if (f.empty()) {
+    p_status->SetLabel("Point " + where.Mid(6) + " has no stored structure.");
+    return -1;
+  }
+  SGContainer& sg = getFW().getSceneGraph();
+  SGFragment *frag = sg.getFragment();
+  int row = 0;
+  std::vector<int> atoms;
+  for (int j = 0; frag && j < frag->numAtoms(); j++)
+    if (!frag->atomRef(j)->isDummy()) atoms.push_back(j);
+  if (!frag || atoms.size() != f.size()) {
+    p_status->SetLabel("The structure in the viewer has another number of atoms than the path.");
+    return -1;
+  }
+  for (int j : atoms) {
+    double xyz[] = {f[row][0], f[row][1], f[row][2]};
+    row++;
+    frag->atomRef(j)->coordinates(xyz);
+  }
+  p_selected = index;
+  p_status->SetLabel("Showing " + where + ".");
+  frag->deleteAllBonds();
+  frag->addCovalentBonds();
+  frag->touchNumbers();
+  sg.touchChemDisplay();
+  ecce::EventDispatcher::getDispatcher().publish(ecce::Event("StepChange"));
+  return index;
 }
 
 // Keeps the orbital shown by its character: the MO of the new point with the
@@ -652,8 +785,12 @@ void IRCPanel::OnUnit(wxCommandEvent&)
 bool IRCPanel::exportCsv(const wxString& path, bool kcal)
 {
   IPropCalculation *calc = getCalculation();
-  const std::string text = ircCsv(p_coord, p_hartree, p_coordUnit, kcal,
-      calc ? calc->getURL().getFilePathTail() : std::string());
+  std::string name = calc ? calc->getURL().getFilePathTail() : std::string();
+  for (size_t i = 1; p_isJoined && i < p_joined.stepNames.size(); i++) name += " + " + p_joined.stepNames[i];
+  std::vector<int> step;
+  for (int s : p_joined.stepOf) step.push_back(s + 1);
+  const std::string text = ircCsv(p_coord, p_hartree, p_coordUnit, kcal, name,
+      p_isJoined ? step : std::vector<int>(), p_isJoined ? p_marks : std::vector<std::string>());
   FILE *out = fopen(path.utf8_str(), "wb");
   if (out == 0) return false;
   const bool ok = fwrite(text.data(), 1, text.size(), out) == text.size();
@@ -671,4 +808,108 @@ void IRCPanel::OnExport(wxCommandEvent&)
   if (!exportCsv(dlg.GetPath(), p_unit->GetSelection() == 1))
     wxMessageBox("The file could not be written.", "Export IRC path",
                  wxOK | wxICON_ERROR, this);
+}
+
+bool IRCPanel::addStep(const std::string& name, bool acceptGap, std::string& message)
+{
+  IPropCalculation *own = getCalculation();
+  if (!own) { message = "No calculation."; return false; }
+  EcceURL url(name);
+  if (name.find("://") == std::string::npos &&
+      !wxFileName(wxString::FromUTF8(name.c_str())).IsAbsolute())
+    url = own->getURL().getParent().getChild(name);
+  IPropCalculation *calc = dynamic_cast<IPropCalculation*>(EDSIFactory::getResource(url));
+  ircjoin::Step next;
+  bool mw = false, ownMw = false;
+  if (!readStep(calc, next, mw, message)) return false;
+  for (const std::string& have : p_isJoined ? p_joined.stepNames
+                                            : std::vector<std::string>{own->getURL().getFilePathTail()})
+    if (have == next.name) { message = next.name + " is in the path already."; return false; }
+  ircjoin::Step first;
+  if (!p_isJoined) {
+    if (!readStep(own, first, ownMw, message)) return false;
+    if (ownMw != mw) { message = "The coordinates of " + next.name + " are not of the same kind as these."; return false; }
+  }
+  ircjoin::Joined work = p_isJoined ? p_joined : ircjoin::Joined();
+  if (!p_isJoined && !ircjoin::start(work, first)) {
+    message = "This calculation has no structures along its path.";
+    return false;
+  }
+  ircjoin::Options opt;
+  opt.acceptGap = acceptGap;
+  ircjoin::Link link;
+  const bool ok = ircjoin::add(work, next, opt, link);
+  message = link.text;
+  if (!ok) return false;
+  p_joined = work;
+  p_isJoined = true;
+  p_selected = -1;
+  if (p_extras)
+    p_extras->disableMo("Not available on a joined path: the orbitals are stored per calculation.");
+  fill();
+  wxString info;
+  for (size_t i = 0; i < p_joined.stepNames.size(); i++)
+    info += (i ? " + " : "Joined: ") + wxString::FromUTF8(p_joined.stepNames[i].c_str());
+  if (!p_joined.links.empty())
+    info += ".  " + wxString::FromUTF8(p_joined.links.back().text.c_str());
+  p_joinInfo->SetLabel(info);
+  p_joinInfo->Show();
+  p_joinInfo->Wrap(std::max(200, GetClientSize().x - 30));
+  Layout();
+  return true;
+}
+
+void IRCPanel::OnAddStep(wxCommandEvent&)
+{
+  IPropCalculation *own = getCalculation();
+  if (!own) return;
+  OpenCalculationDialog dlg(this);
+  dlg.SetTitle("Add next step: choose an IRC calculation");
+  dlg.setServerChoice(own->getURL().getParent().toString());
+  if (dlg.ShowModal() != wxID_OK) return;
+  std::string why;
+  const std::string pick = dlg.GetPath().ToStdString();
+  if (addStep(pick, false, why)) return;
+  if (why.find("Gap") == 0) {
+    if (wxMessageBox(wxString::FromUTF8(why.c_str()) + "\n\nJoin it anyway?", "Add next step",
+                     wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION, this) == wxYES)
+      addStep(pick, true, why);
+    return;
+  }
+  wxMessageBox(wxString::FromUTF8(why.c_str()), "Add next step", wxOK | wxICON_WARNING, this);
+}
+
+std::string IRCPanel::markText() const
+{
+  std::string out;
+  for (size_t i = 0; i < p_marks.size(); i++)
+    if (!p_marks[i].empty()) out += (out.empty() ? "" : "; ") + std::to_string(i + 1) + ":" + p_marks[i];
+  return out;
+}
+
+bool IRCPanel::savePng(const wxString& path, int width, int height)
+{
+  static bool handlers = false;
+  if (!handlers) { wxInitAllImageHandlers(); handlers = true; }
+  if (width < 200 || height < 160) return false;
+  wxBitmap bmp(width, height, 24);
+  {
+    wxMemoryDC dc(bmp);
+    const PlotPalette was = p_plot->palette();
+    p_plot->setPalette(PlotPalette::light());
+    p_plot->paintOnto(dc, wxSize(width, height));
+    p_plot->setPalette(was);
+  }
+  return bmp.SaveFile(path, wxBITMAP_TYPE_PNG);
+}
+
+void IRCPanel::OnPicture(wxCommandEvent&)
+{
+  IPropCalculation *calc = getCalculation();
+  wxFileDialog dlg(this, "Export IRC picture", wxEmptyString,
+                   wxString::FromUTF8(calc ? calc->getURL().getFilePathTail().c_str() : "irc") +
+                   "-irc.png", "PNG files (*.png)|*.png", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  if (dlg.ShowModal() != wxID_OK) return;
+  if (!savePng(dlg.GetPath(), 1000, 600))
+    wxMessageBox("The file could not be written.", "Export IRC picture", wxOK | wxICON_ERROR, this);
 }

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "VizPropertyPanel.H"
+#include "IRCJoin.H"
 
 class wxChoice;
 class wxGridEvent;
@@ -105,6 +106,22 @@ class IRCPanel : public VizPropertyPanel
       /** New calculation from point <index> (default: the clicked one); URL or "". */
       std::string newCalcFromPoint(int index = -1);
 
+      /**
+       * Adds another IRC calculation (URL, local path or a name beside this one)
+       * after the path so far; a step whose end meets neither end is added only
+       * with <acceptGap>.  <message> says what was done or why not.
+       */
+      bool addStep(const std::string& calc, bool acceptGap, std::string& message);
+
+      /** Steps joined so far (1: this calculation only). */
+      int steps() const { return p_isJoined ? (int)p_joined.stepNames.size() : 1; }
+
+      /** The names drawn at stationary points, "point:name" separated by "; ". */
+      std::string markText() const;
+
+      /** The plot as a picture; false if it cannot be written. */
+      bool savePng(const wxString& path, int width, int height);
+
       /** The path as CSV; false if the file cannot be written. */
       bool exportCsv(const wxString& path, bool kcal);
 
@@ -116,6 +133,8 @@ class IRCPanel : public VizPropertyPanel
       void OnUnit(wxCommandEvent& event);
       void OnExport(wxCommandEvent& event);
       void OnNewCalc(wxCommandEvent& event);
+      void OnAddStep(wxCommandEvent& event);
+      void OnPicture(wxCommandEvent& event);
       void OnRow(wxGridEvent& event);
       void OnView(wxCommandEvent& event);
       void OnPlayback(wxCommandEvent& event);
@@ -127,6 +146,7 @@ class IRCPanel : public VizPropertyPanel
       void followMo(IPropCalculation *calc, int oldPoint);
       void drawFollowed();
       void showView(bool table);
+      int showJoined(int index);
 
    private:
       DECLARE_EVENT_TABLE()
@@ -151,16 +171,24 @@ class IRCPanel : public VizPropertyPanel
       int p_pendingMo = -1;             // surface not yet drawn
       bool p_drawQueued = false;
       bool p_syncing = false;   // plot/table selection echo
+      bool p_isJoined = false;
+      ircjoin::Joined p_joined; // several IRC steps as one path (#1147)
+      ircjoin::Step p_firstStep;
+      std::vector<std::string> p_marks;
+      wxStaticText *p_joinInfo = nullptr;
 };
 
 /**
  * CSV text: '#' header lines, then coordinate, absolute energy in hartree
  * and energy relative to the first point of the path in kJ/mol or kcal/mol.  Numbers use the C locale.
+ * A joined path (#1147) gives <step> (1, 2, ...) and <names> for two more columns.
  */
 std::string ircCsv(const std::vector<double>& coord,
                    const std::vector<double>& hartree,
                    const std::string& coordUnit, bool kcal,
-                   const std::string& calculation);
+                   const std::string& calculation,
+                   const std::vector<int>& step = std::vector<int>(),
+                   const std::vector<std::string>& names = std::vector<std::string>());
 
 /**
  * Plot point -> IRCGEOM frame for a Gaussian path (frames: FORWARD points
