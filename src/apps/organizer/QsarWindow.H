@@ -76,7 +76,7 @@ private:
   void refreshHeader();
   void updateCircular();
   void setStatus(const std::string& s);
-  std::string run(const std::string& args, int& status) const;
+  std::string run(const std::vector<std::string>& args, int& status) const;
   std::string failure(const std::string& what) const;
   void showNotes();
   void fillScree(QsarScree *plot, const std::vector<std::vector<std::string>>& comp, bool pls);

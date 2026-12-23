@@ -46,6 +46,7 @@ using std::ofstream;
 
 #include "util/Ecce.H"
 #include "util/LocalData.H"
+#include "util/Spawn.H"
 #include "util/ErrMsg.H"
 #include "util/SDirectory.H"
 #include "util/Preferences.H"
@@ -839,46 +840,22 @@ void GatewayApp::reconnectJobStoreMessaging()
   // send SIGXPCU to any running jobstore, launcher, organizer processes for
   // this user so JMS messaging will be reconnected
 
-  string headcmd = "ps -u ";
-  headcmd += Ecce::realUser();
-  headcmd += " -o 'pid args' | grep ";
-  string tailcmd = " | grep -v 'sh -c' | grep -v eccejobmaster | grep -v grep";
-  FILE* psPtr;
-  char buf[1024];
-  int pid;
-
-  string cmd = headcmd + "eccejobstore" + tailcmd;
-  if ((psPtr = popen(cmd.c_str(), "r")) != NULL) {
-    while (fgets(buf, sizeof(buf), psPtr) != NULL) {
+  const Spawn::Result ps =
+      Spawn::run({"ps", "-u", Ecce::realUser(), "-o", "pid args"});
+  for (const char* name : {"eccejobstore", "launcher", "organizer"}) {
+    std::istringstream lines(ps.out);
+    for (string line; std::getline(lines, line); ) {
+      if (line.find(name) == string::npos ||
+          line.find("sh -c") != string::npos ||
+          line.find("eccejobmaster") != string::npos ||
+          line.find("grep") != string::npos)
+        continue;
       // strtol is smart about stopping at white-space
-      pid = (int)strtol(buf, NULL, 10);
+      const int pid = (int)strtol(line.c_str(), NULL, 10);
       if (pid > 0)
         // originally SIGUSR1 was sent but this killed vim sessions
         (void)kill(pid, SIGCONT);
     }
-    // close the pipe
-    pclose(psPtr);
-  }
-
-  cmd = headcmd + "launcher" + tailcmd;
-  if ((psPtr = popen(cmd.c_str(), "r")) != NULL) {
-    while (fgets(buf, sizeof(buf), psPtr) != NULL) {
-      pid = (int)strtol(buf, NULL, 10);
-      if (pid > 0)
-        (void)kill(pid, SIGCONT);
-
-    }
-    pclose(psPtr);
-  }
-
-  cmd = headcmd + "organizer" + tailcmd;
-  if ((psPtr = popen(cmd.c_str(), "r")) != NULL) {
-    while (fgets(buf, sizeof(buf), psPtr) != NULL) {
-      pid = (int)strtol(buf, NULL, 10);
-      if (pid > 0)
-        (void)kill(pid, SIGCONT);
-    }
-    pclose(psPtr);
   }
 }
 

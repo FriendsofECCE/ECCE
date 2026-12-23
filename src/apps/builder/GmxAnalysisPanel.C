@@ -26,6 +26,7 @@
 #include <wx/utils.h>
 
 #include "util/Ecce.H"
+#include "util/Spawn.H"
 #include "util/EcceURL.H"
 #include "util/MdAnalysisRun.H"
 #include "util/SFile.H"
@@ -88,21 +89,11 @@ std::string fmt(double v)
   return b;
 }
 
-std::string quote(const std::string& s)
-{
-#ifdef _WIN32
-  return Ecce::winArg(s);
-#else
-  std::string o = "'";
-  for (char c : s) o += c == '\'' ? std::string("'\\''") : std::string(1, c);
-  return o + "'";
-#endif
-}
-
 }  // namespace
 
 struct GmxAnalysisPanel::Job {
-  std::string cmd, out;
+  std::vector<std::string> argv;
+  std::string out;
   int status = -1;
   int kind = JOB_RUN;
 };
@@ -551,24 +542,14 @@ std::string GmxAnalysisPanel::calcFolder()
   return p_folder;
 }
 
-std::string GmxAnalysisPanel::command(const std::vector<std::string>& args) const
+std::vector<std::string> GmxAnalysisPanel::command(const std::vector<std::string>& args) const
 {
   const char *home = getenv("ECCE_HOME");
   const std::string script = home && *home ? std::string(home) + "/bin/ecce-gmxanalysis"
                                            : std::string("ecce-gmxanalysis");
-  std::string cmd;
-#ifdef _WIN32
-  ecce::fs::path py = ecce::fs::path(Ecce::ecceHome()) / "python" / "python.exe";
-  cmd = quote(ecce::fs::exists(py) ? py.string() : std::string("python.exe")) + " " +
-        quote(script);
-#else
-  cmd = quote(script);
-#endif
-  for (const std::string& a : args) cmd += " " + quote(a);
-#ifndef _WIN32
-  cmd += " 2>/dev/null";
-#endif
-  return cmd;
+  std::vector<std::string> argv = Spawn::script(script);
+  argv.insert(argv.end(), args.begin(), args.end());
+  return argv;
 }
 
 void GmxAnalysisPanel::setStatus(const wxString& text)
@@ -593,7 +574,7 @@ void GmxAnalysisPanel::startJob(const std::vector<std::string>& args,
   full.insert(full.end(), args.begin(), args.end());
   full.push_back("--json");
   std::shared_ptr<Job> job = std::make_shared<Job>();
-  job->cmd = command(full);
+  job->argv = command(full);
   job->kind = kind;
   p_job = job;
   p_started = (long)time(0);
@@ -606,7 +587,13 @@ void GmxAnalysisPanel::startJob(const std::vector<std::string>& args,
   std::shared_ptr<GmxAnalysisPanel*> alive = p_alive;
   //  gmx may take minutes on a long trajectory: never on the GUI thread.
   std::thread([job, alive]() {
-    job->status = Ecce::readCommand(job->cmd, job->out);
+    Spawn::Options o;
+#ifndef _WIN32
+    o.err = Spawn::DISCARD;
+#endif
+    const Spawn::Result r = Spawn::run(job->argv, o);
+    job->status = r.status;
+    job->out = r.out;
     if (wxTheApp) wxTheApp->CallAfter([alive, job]() { deliver(alive, job); });
   }).detach();
 }

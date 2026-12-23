@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "util/Ecce.H"
+#include "util/Spawn.H"
 
 using std::string;
 using std::vector;
@@ -34,6 +34,20 @@ double thermoHartreeToKJ(double hartree)
 }
 
 namespace {
+Spawn::Result thermo(vector<string> argv)
+{
+  const char *home = getenv("ECCE_HOME");
+  string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-thermo";
+  Spawn::Options o;
+#ifdef _WIN32
+  exe += ".exe";
+#else
+  o.err = Spawn::DISCARD;
+#endif
+  argv.insert(argv.begin(), exe);
+  return Spawn::run(argv, o);
+}
+
 // The notes array holds JSON strings; only \" and \\ are unescaped.
 vector<string> notesOf(const string& text)
 {
@@ -69,23 +83,16 @@ ThermoRunResult runThermo(const string& url, double kelvin, bool oneMolar,
                           int sigma, int rotor)
 {
   ThermoRunResult r;
-  const char *home = getenv("ECCE_HOME");
-  const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-thermo";
-  string quoted;
-  for (char c : url) quoted += c == '\'' ? string("'\\''") : string(1, c);
-  char opt[128];
-  snprintf(opt, sizeof opt, " --T %.4f --standard-state %s --json", kelvin,
-           oneMolar ? "1M" : "1atm");
-  string extra;
-  if (sigma > 0) extra += " --symmetry-number " + std::to_string(sigma);
-  if (rotor == 1 || rotor == 2) extra += rotor == 1 ? " --rotor linear" : " --rotor nonlinear";
-#ifdef _WIN32
-  const string cmd = "\"" + exe + ".exe\" \"" + url + "\"" + opt + extra;
-#else
-  const string cmd = "'" + exe + "' '" + quoted + "'" + opt + extra + " 2>/dev/null";
-#endif
-  string text;
-  const int status = Ecce::readCommand(cmd, text);
+  char tbuf[32];
+  snprintf(tbuf, sizeof tbuf, "%.4f", kelvin);
+  vector<string> argv = {url, "--T", tbuf, "--standard-state", oneMolar ? "1M" : "1atm",
+                         "--json"};
+  if (sigma > 0) argv.insert(argv.end(), {"--symmetry-number", std::to_string(sigma)});
+  if (rotor == 1 || rotor == 2)
+    argv.insert(argv.end(), {"--rotor", rotor == 1 ? "linear" : "nonlinear"});
+  const Spawn::Result run = thermo(argv);
+  const int status = run.status;
+  const string& text = run.out;
   if (status != 0 || text.find("\"treatments\"") == string::npos) {
     // ecce-thermo says why in a line "error: ..." (after any partial JSON).
     const size_t e = text.find("error: ");
@@ -134,23 +141,12 @@ ThermoRunResult runThermo(const string& url, double kelvin, bool oneMolar,
 bool runThermoReactions(const string& file, const string& treatment, string& csv,
                         string& error, double kelvin)
 {
-  const char *home = getenv("ECCE_HOME");
-  const string exe = (home && *home ? string(home) + "/bin/" : string()) + "ecce-thermo";
   char tbuf[32];
-  snprintf(tbuf, sizeof tbuf, " --T %.4f", kelvin);
-  auto q = [](const string& v) {
-    string o;
-    for (char c : v) o += c == '\'' ? string("'\\''") : string(1, c);
-    return "'" + o + "'";
-  };
-#ifdef _WIN32
-  const string cmd = "\"" + exe + ".exe\" --reactions \"" + file + "\" --chosen " + treatment +
-                     " --format csv" + tbuf;
-#else
-  const string cmd = q(exe) + " --reactions " + q(file) + " --chosen " + q(treatment) +
-                     " --format csv" + tbuf + " 2>/dev/null";
-#endif
-  const int status = Ecce::readCommand(cmd, csv);
+  snprintf(tbuf, sizeof tbuf, "%.4f", kelvin);
+  const Spawn::Result run = thermo({"--reactions", file, "--chosen", treatment,
+                                    "--format", "csv", "--T", tbuf});
+  const int status = run.status;
+  csv = run.out;
   if (status != 0 || csv.compare(0, 8, "reaction") != 0) {
     const size_t e = csv.find("error: ");
     error = e == string::npos ? "ecce-thermo could not be run."

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <sstream>
 
 #include <wx/app.h>
 #include <wx/filename.h>
@@ -19,6 +20,7 @@
 #include "wxgui/WxHelpViewer.H"
 #include "wxgui/ewxButton.H"
 #include "wxgui/ewxDialog.H"
+#include "wxgui/ewxExecute.H"
 
 #include "StartsRun.H"
 
@@ -83,8 +85,10 @@ bool runXtb(const string& xtb, const string& arguments, const wxString& dir,
   env.env["OMP_NUM_THREADS"] = "1";
   env.env["MKL_NUM_THREADS"] = "1";
   XtbProcess process;
-  const long pid = wxExecute("\"" + wxString::FromUTF8(xtb.c_str()) + "\" " + arguments,
-                             wxEXEC_ASYNC | wxEXEC_HIDE_CONSOLE, &process, &env);
+  vector<string> argv = {xtb};
+  std::istringstream words(arguments);   // options and fixed names, no spaces in them
+  for (string w; words >> w; ) argv.push_back(w);
+  const long pid = ewxExecute(argv, wxEXEC_ASYNC | wxEXEC_HIDE_CONSOLE, &process, &env);
   status = -1;
   if (pid <= 0) return true;
   bool cancelled = false;

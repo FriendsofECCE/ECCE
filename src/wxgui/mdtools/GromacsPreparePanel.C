@@ -22,6 +22,7 @@
 #include "util/Ecce.H"
 #include "util/EcceURL.H"
 #include "util/Preferences.H"
+#include "util/Spawn.H"
 
 #include "dsm/EDSIFactory.H"
 #include "dsm/GromacsIncludes.H"
@@ -2456,16 +2457,16 @@ void GromacsPreparePanel::checkBox()
     out << "FF=" << p_model->forceField() << "\nWATER=" << p_model->waterModel()
         << "\nPNAME=" << p_model->positiveIon() << "\nNNAME=" << p_model->negativeIon() << "\n";
   }
-  // on Windows it is an interpreter and a path, quoted already
-  string script =
-    Ecce::scriptCommand(string(Ecce::ecceHome()) + "/scripts/parsers/gmx_box.py");
-  if (script.find('"') == string::npos) script = "\"" + script + "\"";
-  wxArrayString said, err;
-  long rc = wxExecute(U(script.c_str()) + " \"" + file + "\"", said, err,
-                      wxEXEC_SYNC | wxEXEC_NOEVENTS);
+  std::vector<string> argv =
+    Spawn::script(string(Ecce::ecceHome()) + "/scripts/parsers/gmx_box.py");
+  argv.push_back(string(file.ToUTF8()));
+  Spawn::Options o;
+  o.err = Spawn::DISCARD;
+  const Spawn::Result run = Spawn::run(argv, o);
+  const string said = run.out.substr(0, run.out.find_first_of("\r\n"));
   wxRemoveFile(file);
-  wxString note = said.IsEmpty() ? _("The box could not be worked out (is python3 installed?).") : said[0];
-  p_badBox = rc == 1 && !said.IsEmpty() ? string(note.ToUTF8()) : string();
+  wxString note = said.empty() ? _("The box could not be worked out (is python3 installed?).") : U(said.c_str());
+  p_badBox = run.status == 1 && !said.empty() ? string(note.ToUTF8()) : string();
   p_bnote->SetLabel(note);
   p_bnote->Wrap(wrapPixels(p_bnote, 48));
   relayout();
