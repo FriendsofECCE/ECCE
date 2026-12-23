@@ -66,6 +66,14 @@ PerTabFrame::PerTabFrame(wxWindow* parent, wxWindowID id, const wxString& captio
                                PERTABPANEL_SIZE, PERTABPANEL_STYLE);
   topSizer->Add(p_topPanel, 1, wxEXPAND|wxALL, 0);
 
+  // Data of the clicked element, in the same window (#988).
+  wxTextCtrl* info = new wxTextCtrl(this, wxID_ANY, "", wxDefaultPosition,
+                                    wxSize(-1, 210),
+                                    wxTE_MULTILINE|wxTE_READONLY|wxTE_WORDWRAP);
+  topSizer->Add(info, 0, wxEXPAND|wxALL, 4);
+  p_topPanel->setInfoText(info);
+  p_topPanel->showInfo(0);
+
   ewxMenuBar * menuBar = new ewxMenuBar;
 
   // Mac doesn't need this menu

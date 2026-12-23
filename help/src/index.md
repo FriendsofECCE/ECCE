@@ -79,6 +79,8 @@ describe what you did and what happened.
 7. [Molecules for teaching](molecules-for-teaching.md): the small molecules
    of a first laboratory, ready in the Structure Library at their measured
    bond lengths.
+   [The Periodic Table: data of an element](periodic-table.md): the data area
+   under the table.
    [Arranging the Viewer's panels](viewer-panels.md): take a panel out into a
    window of its own when its plot or table needs more room.
    [How far the atoms moved](displacement.md): displacement from the first
