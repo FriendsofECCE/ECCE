@@ -229,8 +229,13 @@ class Organizer(object):
         asked = False
         if len(tabPages(after)) >= len(tabPages(tabs)):
             asked = (self.send("answer no", 10) or "") != "no dialog"
-            time.sleep(2)
-            after = self.send("tabs") or ""
+            # a large structure on a busy machine takes its time to close
+            end = time.time() + 30
+            while True:
+                time.sleep(2)
+                after = self.send("tabs") or ""
+                if len(tabPages(after)) < len(tabPages(tabs)) or time.time() > end:
+                    break
         return asked, after
 
     def quit(self, timeout=60):
