@@ -160,6 +160,7 @@ WxMachineRegister::WxMachineRegister(wxWindow* parent, const bool admin)
     p_cshTimer = NULL;
     p_rawDlg = NULL;
     p_toolDlg = NULL;
+    p_addBusy = false;
     p_wordsDlg = NULL;
     p_wordsList = NULL;
     p_wordsInsert = NULL;
@@ -798,6 +799,12 @@ wxWindow* WxMachineRegister::createCodesPage(wxWindow* parent)
     star->SetForegroundColour(gray);
     left->Add(star, wxSizerFlags().Border(wxTOP, 4));
     reg("code:list", p_codeList);
+    ewxButton* add = new ewxButton(page, wxID_ANY, "Add code...");
+    add->SetToolTip("Add a program to this machine: look for it there, check "
+                    "it, and put it in the form");
+    add->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { this->addCode(); });
+    left->Add(add, wxSizerFlags().Expand().Border(wxTOP, 4));
+    reg("code:add", add);
     //  Codes unticked in Preferences > Codes stay out of the list unless
     //  asked for; registering one turns it on there (save()).
     p_showHidden = new wxCheckBox(page, wxID_ANY, "Show hidden codes");
@@ -1117,21 +1124,26 @@ void WxMachineRegister::sortCodeShown()
 }
 
 
-//  Rebuild the list for the loaded machine and show the selected code.
-void WxMachineRegister::fillCodeList()
+//  Calculations can be created with it (a registered resource descriptor)
+//  and it is not retired.
+bool WxMachineRegister::codeOffered(const string& name) const
 {
     static const std::set<string> retired = { "Gaussian-03", "Gaussian-98",
                                               "GAMESS-UK", "Amica",
                                               "DirDyVTST", "Polyrate" };
+    return !retired.count(name) && CodeFactory::isRegistered(name);
+}
+
+
+//  Rebuild the list for the loaded machine and show the selected code.
+void WxMachineRegister::fillCodeList()
+{
     p_codeList->Clear();
     p_codeShown.clear();
     for (size_t i = 0; i < p_codeNames.size(); i++)
-        //  Listed when calculations can be created with it (a registered
-        //  resource descriptor), unless retired; a machine's own setting
-        //  for a code always shows it.
+        //  A machine's own setting for a code always shows it.
         if (codeInUse(p_codeNames[i]) ||
-            (!retired.count(p_codeNames[i]) &&
-             CodeFactory::isRegistered(p_codeNames[i]) &&
+            (codeOffered(p_codeNames[i]) &&
              (p_showHidden == NULL || p_showHidden->GetValue() ||
               CodeChoice::shown(p_codeNames[i]))))
             p_codeShown.push_back((int)i);

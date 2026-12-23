@@ -28,6 +28,7 @@ bool CodePrograms::described(const string& code, Description& d)
                                 "0123456789._+-") == string::npos && n[0] != '-')
             d.names.push_back(n);
     jcode->get_string("ProgramSignature", d.signature);
+    jcode->get_string("ProgramVersion", d.version);
     jcode->get_string_list("ProgramExample", d.examples);
     jcode->get_string("ProgramCommand", d.command);
     jcode->get_string("ProgramEnvironmentExample", d.environmentExample);

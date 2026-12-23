@@ -1947,6 +1947,92 @@ expect save-enabled 1
           "Check does not run the program")
 
 
+def codes_add(tmp, display, build):
+    print("codes tab: Add code looks, checks, names the version, adds")
+    e = Env(tmp, "codes-add")
+    tool_machine(e)
+    root = os.path.join(tmp, "add-bins")
+    onpath, modbin = os.path.join(root, "path"), os.path.join(root, "module")
+    os.makedirs(onpath)
+    os.makedirs(modbin)
+    prog = ("#!/bin/sh\n#%s signature\ntouch %s\n"
+            "echo '   * %s version 9.8.7 *'\n")
+    ran = os.path.join(tmp, "add-ran")
+    write(os.path.join(onpath, "crest"), prog % ("crest", ran, "crest"), mode=0o755)
+    #  Same name, no signature: must be reported and never run.
+    alien = os.path.join(tmp, "add-alien-ran")
+    write(os.path.join(root, "xtb"), "#!/bin/sh\ntouch %s\n" % alien, mode=0o755)
+    write(os.path.join(modbin, "cp2k.psmp"), prog % ("CP2K", ran, "CP2K"), mode=0o755)
+    setup = os.path.join(root, "setup.sh")
+    write(setup, "PATH=%s:$PATH; export PATH\n" % onpath)
+    write(os.path.join(e.ue, "CONFIG.stubm"),
+          "nwchem: /opt/nwchem\ncondorAllowTmp: true\nsourceFile: %s\n" % setup)
+    #  A module command as a site has it: the list on stderr, `load` sets PATH.
+    os.makedirs(os.path.join(root, "init"))
+    write(os.path.join(root, "init", "sh"), "module() { case $1$2 in "
+          "-tavail|-tspider) echo '/sw/modules:' >&2; echo 'CP2K/9.8(default)' >&2; "
+          "echo 'other/1.0' >&2;; loadCP2K*) PATH=%s:$PATH; export PATH;; "
+          "*) echo \"no module $2\" >&2; return 1;; esac; }\n" % modbin)
+    extra = dict(LOCALUSER, PATH=os.defpath, MODULESHOME=root)
+    extra.update(LMOD_PKG="", LMOD_CMD="")
+    system = any(os.path.exists(os.path.join(d, n)) for d in ("/bin", "/usr/bin")
+                 for n in ("cp2k.psmp", "cp2k", "cp2k.popt", "cp2k.ssmp"))
+    module = "" if system else """
+set add:code CP2K
+click add:look
+wait-add
+expect contains add:report 'click one to load'
+expect field add:found 'module CP2K/9.8'
+pick-row add:found 0
+wait-add
+expect field add:modules CP2K/9.8
+expect field add:path %s
+expect contains add:report 'CP2K version 9.8.7'
+""" % os.path.join(modbin, "cp2k.psmp")
+    p = run(display, build, e, """
+select stubm
+tab codes
+click code:add
+%(module)s
+set add:code CREST
+set add:modules ''
+click add:look
+wait-add
+expect field add:path %(crest)s
+expect contains add:report 'Found CREST at'
+expect contains add:report 'crest version 9.8.7'
+set add:path %(gone)s
+click add:check
+wait-add
+expect contains add:report 'was not found or is not executable on'
+set add:path %(alien)s
+click add:check
+wait-add
+expect contains add:report 'does not look like CREST'
+set add:path %(crest)s
+click add:ok
+wait 300
+expect field code:crest %(crest)s
+expect code-listed CREST 1
+expect dirty 1
+save
+expect dirty 0
+click code:add
+wait 300
+click add:close
+expect dirty 0
+quit
+""" % {"module": module, "crest": os.path.join(onpath, "crest"),
+       "gone": os.path.join(root, "nowhere"), "alien": os.path.join(root, "xtb")},
+            extra=extra)
+    clean(p, "Add code: module, look, version, missing file, wrong file, add, save")
+    check(not os.path.exists(alien), "a program without the signature is not run")
+    cfg = keys(os.path.join(e.ue, "CONFIG.stubm"))
+    check(cfg.get("crest") == os.path.join(onpath, "crest") and
+          cfg.get("nwchem") == "/opt/nwchem",
+          "Save writes the new code and keeps the others")
+
+
 def codes_pngs(tmp, display, build, out):
     print("codes tab PNGs")
     os.makedirs(out, exist_ok=True)
@@ -3012,6 +3098,7 @@ def main():
             codes_retired(tmp, disp, build)
             codes_skeleton(tmp, disp, build)
             codes_find(tmp, disp, build)
+            codes_add(tmp, disp, build)
             mlp_setup(tmp, disp, build)
             find_before_save_with_stale_prefs(tmp, disp, build)
             discovery(tmp, disp, build)

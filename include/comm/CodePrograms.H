@@ -17,11 +17,13 @@ namespace CodePrograms
     /// <ProgramSignature> (text in the program file), <ProgramExample>
     /// (paths, best first) and <ProgramCommand> (shown, never run).  For the
     /// hints in Register Machines: <ProgramEnvironmentExample> and
-    /// <ProgramCommandExample>; <ProgramRows> are the ids of the rows on the
+    /// <ProgramCommandExample>; <ProgramVersion>: the option that makes the
+    /// program print its version and end (absent: it is never run);
+    /// <ProgramRows> are the ids of the rows on the
     /// Codes page that only some codes have (pseudodir, gpuprog, gpumodules).
     struct Description {
         std::vector<std::string> names, examples, rows;
-        std::string signature, command, environmentExample, commandExample;
+        std::string signature, version, command, environmentExample, commandExample;
     };
     /// False for a code without <ProgramNames>.  Names go into a shell
     /// script, so one with other characters than letters, digits and ._+- is

@@ -92,6 +92,7 @@
      the MPI+OpenMP build, popt plain MPI, ssmp threads only. -->
 <ProgramNames>cp2k.psmp cp2k.popt cp2k.ssmp cp2k</ProgramNames>
 <ProgramSignature>CP2K</ProgramSignature>
+<ProgramVersion>--version</ProgramVersion>
 <ProgramExample>/usr/bin/cp2k.psmp</ProgramExample>
 <ProgramCommand>$cp2k -i $inFile &gt; $outFile 2&gt;&amp;1
 # more than one process:

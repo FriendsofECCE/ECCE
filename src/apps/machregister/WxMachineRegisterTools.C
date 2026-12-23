@@ -423,38 +423,7 @@ void WxMachineRegister::findProgram()
     bool ran = false;
     string extra;
     const bool win = windowsPrograms();
-    if (win)
-    {
-        //  Windows installers put programs in folders not on PATH, and an
-        //  unpacked ORCA often sits right below the drive.
-        vector<string> roots;
-        const char* vars[] = { "USERPROFILE", "LOCALAPPDATA", "ProgramFiles",
-                               "ProgramFiles(x86)", "SystemDrive" };
-        for (const char* v : vars)
-        {
-            const char* val = getenv(v);
-            if (val && *val)
-                roots.push_back(SchedulerQuery::localProgramPath(
-                    string(val) + (string(v) == "SystemDrive" ? "/" : "")));
-        }
-        if (getenv("LOCALAPPDATA"))
-            roots.push_back(SchedulerQuery::localProgramPath(
-                                getenv("LOCALAPPDATA")) + "/Programs");
-        extra = SchedulerQuery::findInstallDirsScript(h, code, roots, true);
-    }
-    else
-    {
-        //  Codes unpacked by hand (ORCA, MOPAC) are usually below these.
-        vector<string> roots;
-        roots.push_back("$HOME");
-        roots.push_back("/opt");
-        roots.push_back("/usr/local");
-#ifdef __APPLE__
-        if (!RCommand::localityNote(machine, "ssh", "").empty())
-            roots.push_back("/Applications");
-#endif
-        extra = SchedulerQuery::findInstallDirsScript(h, code, roots, false);
-    }
+    extra = SchedulerQuery::usualPlacesScript(h, code, machine, win);
     runBusy(this, "Find program", "Looking for " + code + " on " + machine +
             "...", [&]() {
         SchedulerQuery::Remote r(conn);
@@ -589,6 +558,34 @@ void WxMachineRegister::findProgram()
 }
 
 
+//  The answer to a check in words; returns its state.
+string WxMachineRegister::programCheckText(const string& code,
+    const string& machine, const string& path,
+    const SchedulerQuery::ProgramCheck& c, string& text)
+{
+    if (c.state == "yes")
+    {
+        text = "Found " + code + " at " + c.resolved + ".";
+        return "confirmed";
+    }
+    if (c.state == "no")
+    {
+        text = path + " exists but does not look like " + code + " (no " +
+               code + " signature in the file). If it is a wrapper script, "
+               "this is expected.";
+        return "unconfirmed";
+    }
+    if (c.state == "found")
+    {
+        text = path + " exists on " + machine + ", but " + code +
+               " has no signature to look for, so it was not checked.";
+        return "unchecked";
+    }
+    text = path + " was not found or is not executable on " + machine + ".";
+    return "notfound";
+}
+
+
 //  Check: whether the typed path is a file on the machine with the code's
 //  signature.  Only reports; Save is never held back.  Returns the state
 //  ("confirmed", "unconfirmed", "notfound", "unchecked", "error").
@@ -637,31 +634,8 @@ string WxMachineRegister::checkProgram()
         return "error";
     }
     const SchedulerQuery::ProgramCheck& c = cs[0];
-    string state, text;
-    if (c.state == "yes")
-    {
-        state = "confirmed";
-        text = "Found " + code + " at " + c.resolved + ".";
-    }
-    else if (c.state == "no")
-    {
-        state = "unconfirmed";
-        text = path + " exists but does not look like " + code + " (no " +
-               code + " signature in the file). If it is a wrapper script, "
-               "this is expected.";
-    }
-    else if (c.state == "found")
-    {
-        state = "unchecked";
-        text = path + " exists on " + machine + ", but " + code +
-               " has no signature to look for, so it was not checked.";
-    }
-    else
-    {
-        state = "notfound";
-        text = path + " was not found or is not executable on " + machine +
-               ".";
-    }
+    string text;
+    const string state = programCheckText(code, machine, path, c, text);
     showProgramCheck(text);
     return state;
 }

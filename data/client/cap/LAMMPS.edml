@@ -125,6 +125,7 @@
 
 <ProgramNames>lmp lmp_mpi lmp_serial lammps</ProgramNames>
 <ProgramSignature>LAMMPS</ProgramSignature>
+<ProgramVersion>-h</ProgramVersion>
 <ProgramExample>/usr/bin/lmp</ProgramExample>
 <ProgramCommand>$lmp -in $inFile -log $outFile -screen none
 # more than one process: mpirun -np $totalprocs before it; more than one

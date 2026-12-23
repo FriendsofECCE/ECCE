@@ -2017,6 +2017,14 @@ Tabs:
   `sbatch`/`squeue`, **How jobs reach this machine** (Advanced).
 - **Codes:** for each code, **Modules**, **Program** (full path), **Environment
   variables**, **Command line**; **Find** and **Check** confirm the path.
+  **Add code...** (#857) lists the codes without a program: **Look for it**
+  searches the PATH, the usual folders and the module list, **Check** tests a
+  typed path, and the version is shown when the code's `.edml` has
+  `<ProgramVersion>` and the file has the code's signature. **Add** fills in
+  the form; **Save** stores it. Hook (`ECCE_MACHREG_SCRIPT`): `click code:add`,
+  fields `add:code`, `add:modules`, `add:path`, `add:look`, `add:check`,
+  `add:found`, `add:report`, `add:ok`, `add:close`; `wait-add` waits for the
+  answer, `pick-row add:found N` clicks a row.
 - **Job script:** the scheduler request lines, **Excluded nodes** (Slurm; #1401)
   and commands before and after the program; **Preview job script...**, **Advanced: edit file...**.
 - **Queues:** **Queue manager**, **Allocation accounts used**, queues with
