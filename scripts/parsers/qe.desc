@@ -272,6 +272,17 @@ Skip=0
 Lines=3
 [END]
 
+# The time of each md frame (the "time =" line stands a few lines before its
+# ATOMIC_POSITIONS). Lines=1: a longer block would swallow the GEOMTRACE and
+# [TEVEC] begins that follow, since the monitor matches no Begin inside a block.
+[FRAMETIME]
+Script=qe.frametime
+Begin=^\s+time\s+=\s+\S+\s+pico-seconds
+Frequency=all
+Skip=0
+Lines=1
+[END]
+
 # The dispersion energy of vdw_corr (D2, D3, Tkatchenko-Scheffler, XDM), printed
 # once after each converged energy.  Frequency=all so the last step wins.
 [EDISP]

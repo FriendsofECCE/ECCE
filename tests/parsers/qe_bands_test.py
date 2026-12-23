@@ -21,7 +21,7 @@ def check(ok, what, detail=''):
         failures.append(what)
 
 
-def properties(output, desc='qe.desc'):
+def properties(output, desc='qe.desc', runtype='Energy'):
     """{key: [(numbers, row labels, units)]} in the order of the output."""
     desc, found = read_desc(str(PARSERS / desc)), {}
     result = replay(desc, str(output))
@@ -29,7 +29,7 @@ def properties(output, desc='qe.desc'):
                     key=lambda row: row[0])
     with tempfile.TemporaryDirectory() as work:
         for _, entry, block in blocks:
-            out = run_parser(str(PARSERS), entry, block, ('.', 'Energy', 'PW', 'PW', '0'), work)[0]
+            out = run_parser(str(PARSERS), entry, block, ('.', runtype, 'PW', 'PW', '0'), work)[0]
             for m in re.finditer(r'^key: (\S+)\n(.*?)^END$', out, re.M | re.S):
                 values = re.search(r'values:\n(.*?)(?=^units:|\Z)', m[2], re.M | re.S)[1].split()
                 rows = re.search(r'rowlabels:\n(.*)', m[2])
