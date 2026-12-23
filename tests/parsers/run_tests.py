@@ -241,11 +241,12 @@ def run_case(case, res, verbose=False):
     atexit.register(shutil.rmtree, workdir, True)
     report = []
     emitted = {}          # parse type -> list of (block, records)
-    # The Gaussian 16 trace scripts hand state to each other through side
-    # files (qe.energy publishes what qe.geomtrace stashed), so they see the
+    # The Gaussian 16, QE and ORCA trace scripts hand state to each other through side
+    # files (qe.energy publishes what qe.geomtrace stashed,
+    # orca.energy asks whether orca.geomtrace sent a structure), so they see the
     # blocks in file order, as in the monitor.  The
     # others (nwchem.molab) were written for entry order.
-    by_file = desc_name in ('gaussian-16.desc', 'qe.desc')
+    by_file = desc_name in ('gaussian-16.desc', 'qe.desc', 'orca.desc')
     ran = {}
     ordered = sorted(((b.begin_line, i, e, b)
                       for i, e in enumerate(desc.live_entries())

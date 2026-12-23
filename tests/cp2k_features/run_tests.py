@@ -209,6 +209,14 @@ def deck_tests():
     check(re.search(r"&PRINT\s+&HIRSHFELD.*?&END HIRSHFELD\s+&MO.*?&END MO\s+&END PRINT", text2, re.S)
           and cp2k_check(text2) in (True, None), "with the gap printed, one &PRINT holds &HIRSHFELD and &MO")
 
+    print("spin density cube (#592): only for an unrestricted run")
+    cube = ["ES.Theory.GPW.SpinDensityCube: 1"]
+    text3, _, _ = deck(SI, "Energy", CHEAP + cube + ["ES.Theory.GPW.SpinType: Unrestricted (UKS)"])
+    each = section(section(text3, "DFT") or "", "E_DENSITY_CUBE") or ""
+    check("ADD_LAST NUMERIC" in each and re.search(r"GEO_OPT\s+0", each)
+          and cp2k_check(text3) in (True, None), "UKS and the tick: &E_DENSITY_CUBE, last structure only")
+    check("E_DENSITY_CUBE" not in deck(SI, "Energy", CHEAP + cube)[0], "restricted: no cube")
+
     print("energy without forces")
     text, _, _ = deck(SI, "Energy", CHEAP + ["ES.Runtype.GPW.PrintForces: 0"])
     check("RUN_TYPE ENERGY\n" in text and "&FORCES" not in text, "RUN_TYPE ENERGY, no &PRINT &FORCES")

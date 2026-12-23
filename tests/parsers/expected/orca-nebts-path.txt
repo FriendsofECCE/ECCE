@@ -45,10 +45,6 @@ args:    '.' 'Transition State (NEB-TS)' 'SCF' 'RHF' '0'
       size: 1
       values: -92.246046065029
       units: Hartree
-    key: TEVEC
-      size: 1
-      values: -92.246046065029
-      units: Hartree
   block 2: begin-line=1440 fed=1 rc=0 first-fed='FINAL SINGLE POINT ENERGY       -92.246042800057'
     key: TE
       size: 1
@@ -69,10 +65,6 @@ args:    '.' 'Transition State (NEB-TS)' 'SCF' 'RHF' '0'
       units: Hartree
   block 4: begin-line=2422 fed=1 rc=0 first-fed='FINAL SINGLE POINT ENERGY       -92.246042678176'
     key: TE
-      size: 1
-      values: -92.246042678176
-      units: Hartree
-    key: TEVEC
       size: 1
       values: -92.246042678176
       units: Hartree

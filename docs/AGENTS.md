@@ -2124,7 +2124,11 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   promolecule) is unreliable for ions; charges from an output that does not
   echo `SHAPE_FUNCTION DENSITY` (older or imported runs) are the property
   `HIRSHFELDGAUSS`, listed as **Hirshfeld (Gaussian promolecule,
-  approximate)**.
+  approximate)**. An unrestricted run also gives spin moments per atom:
+  `SPINMOM` (Mulliken) and `HIRSHFELDSPIN`. The option
+  `ES.Theory.GPW.SpinDensityCube: 1` makes an unrestricted run write spin and
+  total density cube files; they are stored in `Outputs/` and shown in the
+  **Cube File** panel, for rectangular cells only.
 - **MLP:** the Program is a Python from an environment with PyTorch, ASE and
   MACE; **Set up...** next to Program builds one (`ecce-mlp-setup`).
 - **xTB, CREST, MOPAC, NWChem:** program path; CREST runs `xtb` itself, so

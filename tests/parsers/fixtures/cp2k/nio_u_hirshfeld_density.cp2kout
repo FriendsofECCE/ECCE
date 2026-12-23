@@ -1,0 +1,11 @@
+     &HIRSHFELD
+       SHAPE_FUNCTION DENSITY
+     &END HIRSHFELD
+
+                           Hirshfeld Charges
+
+  #Atom  Element  Kind  Ref Charge     Population       Spin moment  Net charge
+      1       Ni     1      18.000    9.992   8.905            1.087     -0.897
+      2       O      2       6.000    3.008   2.095            0.913      0.897
+
+  Total Charge                                                           -0.000

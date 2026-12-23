@@ -3348,6 +3348,25 @@ MOFILE_CASES = [
         expect={'HIRSHFELD': {'size': '8', 'units': 'e'}},
         expect_no_keys={'HIRSHFELDGAUSS'},
     ),
+    # Unrestricted: the spin moment is the column before the net charge (#592).
+    dict(
+        name='cp2k-hirshfeld-spin',
+        script='cp2k.hirshfeldfile',
+        fixture='cp2k/nio_u_hirshfeld_density.cp2kout',
+        parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
+        expect={'HIRSHFELD': {'values': '-0.897 0.897', 'units': 'e'},
+                'HIRSHFELDSPIN': {'size': '2', 'values': '1.087 0.913',
+                                  'units': 'e'}},
+        expect_no_keys={'HIRSHFELDGAUSS'},
+    ),
+    dict(
+        name='cp2k-hirshfeld-spin-gaussian',
+        script='cp2k.hirshfeldfile',
+        fixture='cp2k/nio_u_opt.cp2kout',
+        parse_args=('.', 'Energy', 'QS', 'GPW', '0'),
+        expect={'HIRSHFELDGAUSS': {'size': '2', 'units': 'e'}},
+        expect_no_keys={'HIRSHFELD', 'HIRSHFELDSPIN'},
+    ),
     dict(
         name='cp2k-hirshfeld-gaussian-default',
         script='cp2k.hirshfeldfile',
@@ -3754,9 +3773,4 @@ UNCOVERED = {
 # GUI consequence (atoms collapsing to the origin) has to be handled some
 # other way.
 # ---------------------------------------------------------------------------
-KNOWN_LONG_TEVEC = {
-    'orca-nebts-path': 'The TS optimisation after an NEB-TS run prints no '
-                       'coordinates in its first and its final-energy step, '
-                       'so TEVEC (4 steps) outruns GEOMTRACE (2 frames). '
-                       'A program fault (#471), not yet fixed.',
-}
+KNOWN_LONG_TEVEC = {}

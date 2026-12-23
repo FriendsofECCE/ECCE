@@ -107,6 +107,7 @@ bool PropGrids::readCubeFile(istream &infile)
   int i, j, natoms;
   double x_origin,y_origin,z_origin;
   double x_inc, y_inc, z_inc;
+  bool skewed = false;
   int x_dim,y_dim,z_dim;
   int num_mo;
   vector<int> mo_ids;
@@ -151,6 +152,7 @@ bool PropGrids::readCubeFile(istream &infile)
     if (words.size() == 4) {
       x_dim = atoi(words[0].c_str());
       x_inc = bohr_to_ang*(double)atof(words[1].c_str());
+      skewed = skewed || atof(words[2].c_str()) != 0 || atof(words[3].c_str()) != 0;
     } else {
       throw IOException("Incorrect number of items in line containing"
                             " X dimension and x direction vector", WHERE);
@@ -165,6 +167,7 @@ bool PropGrids::readCubeFile(istream &infile)
     if (words.size() == 4) {
       y_dim = atoi(words[0].c_str());
       y_inc = bohr_to_ang*(double)atof(words[2].c_str());
+      skewed = skewed || atof(words[1].c_str()) != 0 || atof(words[3].c_str()) != 0;
     } else {
       throw IOException("Incorrect number of items in line containing"
                             " Y dimension and y direction vector", WHERE);
@@ -179,6 +182,7 @@ bool PropGrids::readCubeFile(istream &infile)
     if (words.size() == 4) {
       z_dim = atoi(words[0].c_str());
       z_inc = bohr_to_ang*(double)atof(words[3].c_str());
+      skewed = skewed || atof(words[1].c_str()) != 0 || atof(words[2].c_str()) != 0;
     } else {
       throw IOException("Incorrect number of items in line containing"
                             " Z dimension and z direction vector", WHERE);
@@ -261,6 +265,11 @@ bool PropGrids::readCubeFile(istream &infile)
       }
     }
   }
+  // SingleGrid is a rectangular box: a skewed cell would be drawn in the
+  // wrong place without a word.
+  if (skewed)
+    throw IOException("The grid axes are not along x, y and z; ECCE draws "
+                      "only cube files of rectangular cells", WHERE);
   // Create the grids
   int ngrids, offset;
   offset = p_grids.size();
@@ -278,7 +287,10 @@ bool PropGrids::readCubeFile(istream &infile)
     if (isMOdata) {
       sprintf(moNum,"MO-%d",mo_ids[i]);
       grid->name(moNum);
-    } else grid->name(title);
+    } else {
+      // CP2K titles every cube "-Quickstep-"; its second line says which.
+      grid->name(title.find("-Quickstep-") != string::npos ? type : title);
+    }
     grid->type(type);
     p_grids.push_back(grid);
   }

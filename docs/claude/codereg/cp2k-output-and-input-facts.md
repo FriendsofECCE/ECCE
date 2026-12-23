@@ -49,3 +49,6 @@ Found by running CP2K 2025.1 (Debian `cp2k` 2025.1-1.1), not from the manual:
   disabled field is not exported to the `.param`. The DFT+U rows start disabled (no element
   typed), so a script cannot switch U on that way; the generator test covers U, and the editor
   test leaves it out.
+- **Cube files need no parser** (#592): the job store copies every `*.cube`, and the EDML line
+  `<Output type="property" ...gaussian-cube">CUBE</Output>` gives the calculation the Cube File panel.
+  `SingleGrid` is a rectangular box, so `PropGrids::readCubeFile` refuses skewed axes.

@@ -215,6 +215,8 @@ def orca_geomtrace(key, runtype, data):
         write(os.path.join(key, "orcaIrcXyz"), b"".join(
             s + c + b"\n" for s, c in zip(symbols, coord)))
     if coord:
+        # orca.energy stores a trace energy only for a structure sent here.
+        write(os.path.join(key, "orcaTraceStep"), b"")
         labels = b"".join(b" %d-" % i + s for i, s in enumerate(symbols, 1))
         frame(b"GEOMTRACE", coord, labels, True)
 
