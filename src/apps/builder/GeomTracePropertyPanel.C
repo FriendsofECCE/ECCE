@@ -52,6 +52,7 @@
 #include "wxgui/ewxNonBoldLabel.H"
 #include "XYPlotCanvas.H"
 #include "tdat/FrameTimes.H"
+#include "EnergyUnitPref.H"
 #include "StepPlotAxes.H"
 #include "wxgui/ewxStaticText.H"
 #include "wxgui/ewxTextCtrl.H"
@@ -100,6 +101,7 @@ GeomTracePropertyPanel::GeomTracePropertyPanel()
     p_patterns(NULL),
     p_plotCtrl(NULL),
     p_playback(NULL),
+    p_energyUnit(NULL),
     p_propChoice(NULL),
     p_delay(500),
     p_repeat(NULL),
@@ -124,6 +126,7 @@ GeomTracePropertyPanel::GeomTracePropertyPanel(IPropCalculation *calculation,
     p_patterns(NULL),
     p_plotCtrl(NULL),
     p_playback(NULL),
+    p_energyUnit(NULL),
     p_propChoice(NULL),
     p_delay(500),
     p_repeat(NULL),
@@ -264,6 +267,11 @@ void GeomTracePropertyPanel::initialize()
   }
   p_propChoice->Bind(wxEVT_CHOICE, &GeomTracePropertyPanel::OnPropChoice, this);
   sizer->Add(p_propChoice, 1, wxALIGN_CENTER_VERTICAL);
+  p_energyUnit = new wxChoice(this, wxID_ANY);
+  EnergyUnitPref::fill(p_energyUnit, EnergyUnitChoice::absoluteChoices(),
+                       EnergyUnitChoice::KJ);
+  p_energyUnit->Bind(wxEVT_CHOICE, &GeomTracePropertyPanel::OnEnergyUnit, this);
+  sizer->Add(p_energyUnit, 0, wxALIGN_CENTER_VERTICAL|wxLEFT, 6);
   GetSizer()->Add(sizer, 0, wxEXPAND|wxALL, 2);
 
   buildPatternTable();
@@ -441,7 +449,9 @@ void GeomTracePropertyPanel::fillPlot()
   p_plotCtrl->setIntegerX(false);
   const StepPlotAxes::Shaped shaped =
       timed ? StepPlotAxes::Shaped()
-            : StepPlotAxes::shape(p_currentProp, prop->units(), arrayData);
+            : StepPlotAxes::shape(
+                  p_currentProp, prop->units(), arrayData,
+                  EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
   if (!timed && !shaped.y.empty()) arrayData = shaped.y;
   const int curve = p_plotCtrl->addCurve(stepData, arrayData,
                                          timed ? name : wxString());
@@ -480,6 +490,14 @@ void GeomTracePropertyPanel::OnToolClick(wxCommandEvent& event)
     fillPlot();
   }
   saveSettings();
+}
+
+
+void GeomTracePropertyPanel::OnEnergyUnit(wxCommandEvent&)
+{
+  EnergyUnitPref::set(
+      EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
+  fillPlot();
 }
 
 

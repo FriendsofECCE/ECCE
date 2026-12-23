@@ -15,6 +15,7 @@
 #include "wxgui/ewxChoice.H"
 #include "wxgui/ewxIntClientData.H"
 #include "XYPlotCanvas.H"
+#include "EnergyUnitPref.H"
 #include "StepPlotAxes.H"
 #include "wxgui/ewxStaticText.H"
 
@@ -37,7 +38,8 @@ PlotAnyPropertyPanel::PlotAnyPropertyPanel()
   : PropertyPanel(),
     p_plotCtrl(NULL),
     p_xaxis(NULL),
-    p_yaxis(NULL)
+    p_yaxis(NULL),
+    p_energyUnit(NULL)
 {
 }
 
@@ -49,7 +51,8 @@ PlotAnyPropertyPanel::PlotAnyPropertyPanel(IPropCalculation *calculation,
   : PropertyPanel(),
     p_plotCtrl(NULL),
     p_xaxis(NULL),
-    p_yaxis(NULL)
+    p_yaxis(NULL),
+    p_energyUnit(NULL)
 {
   Create(calculation, parent, id, pos, size, style, name);
 }
@@ -123,6 +126,12 @@ void PlotAnyPropertyPanel::initialize()
           //wxArrayString(), wxCB_SORT);
   p_yaxis = new ewxChoice(this, wxID_ANY);
   axisSizer->Add(p_yaxis, 0, wxALL, 5);
+  axisSizer->Add(new wxStaticText(this, wxID_STATIC, "Energy unit"),
+          0, wxALIGN_CENTER_VERTICAL|wxALL, 5);
+  p_energyUnit = new ewxChoice(this, wxID_ANY);
+  EnergyUnitPref::fill(p_energyUnit, EnergyUnitChoice::absoluteChoices(),
+                       EnergyUnitChoice::KJ);
+  axisSizer->Add(p_energyUnit, 0, wxALL, 5);
 
   GetSizer()->Fit(this);
   GetSizer()->SetSizeHints(this);
@@ -230,6 +239,9 @@ void PlotAnyPropertyPanel::OnPointClick(int index)
 
 void PlotAnyPropertyPanel::OnAxisChoice(wxCommandEvent &event)
 {
+  if (event.GetEventObject() == p_energyUnit)
+    EnergyUnitPref::set(
+        EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
   doAxisChoice();
 }
 
@@ -305,7 +317,8 @@ void PlotAnyPropertyPanel::doAxisChoice()
     shaped = StepPlotAxes::shape(
         getSelectionKey(yIsSeries ? p_yaxis : p_xaxis),
         getSelectionUnits(yIsSeries ? p_yaxis : p_xaxis),
-        std::vector<double>(yIsSeries ? y : x, (yIsSeries ? y : x) + size));
+        std::vector<double>(yIsSeries ? y : x, (yIsSeries ? y : x) + size),
+        EnergyUnitChoice::absoluteChoices()[p_energyUnit->GetSelection()]);
     if (!shaped.y.empty()) std::copy(shaped.y.begin(), shaped.y.end(),
                                      yIsSeries ? y : x);
   }

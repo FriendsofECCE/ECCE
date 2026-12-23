@@ -11,6 +11,7 @@
 
 #include <wx/string.h>
 
+#include "util/EnergyUnitChoice.H"
 #include "dsm/IPropCalculation.H"
 #include "tdat/PropVector.H"
 #include "util/UnitDisplay.H"
@@ -104,7 +105,11 @@ struct Shaped {
   bool log = false;
 };
 
-static const double kJPerMolPerHartree = 2625.4996394799;
+// An energy series that is drawn relative to step 1 (or absolute in Hartree).
+inline bool isEnergyKey(const std::string& key)
+{
+  return key == "TEVEC" || key == "ESCFVEC" || key == "TECPVEC";
+}
 
 // Convergence quantities (the energy change, the density change, the
 // orbital gradient) span decades, so they are drawn as log10 of their size,
@@ -112,7 +117,8 @@ static const double kJPerMolPerHartree = 2625.4996394799;
 // step in kJ/mol, since the absolute value is the same to six digits all
 // along an optimisation.  Anything else keeps its values and unit.
 inline Shaped shape(const std::string& key, const std::string& units,
-                    const std::vector<double>& v)
+                    const std::vector<double>& v,
+                    EnergyUnitChoice::Unit unit = EnergyUnitChoice::KJ)
 {
   Shaped r;
   r.y = v;
@@ -133,13 +139,14 @@ inline Shaped shape(const std::string& key, const std::string& units,
     r.hover.resize(v.size());
     for (size_t i = 0; i < v.size(); i++)
       r.hover[i] = wxString::Format("%.3e", v[i]);
-  } else if ((key == "TEVEC" || key == "ESCFVEC" || key == "TECPVEC") &&
-             units == "Hartree" && v.size() > 1) {
-    for (size_t i = 0; i < v.size(); i++)
-      r.y[i] = (v[i] - v[0]) * kJPerMolPerHartree;
+  } else if (isEnergyKey(key) && units == "Hartree" && v.size() > 1 &&
+             unit != EnergyUnitChoice::HARTREE) {
+    //  Hartree itself is the absolute series, left as stored.
+    const double f = EnergyUnitChoice::perHartree(unit);
+    for (size_t i = 0; i < v.size(); i++) r.y[i] = (v[i] - v[0]) * f;
     r.yName = "Energy relative to step 1";
-    r.yUnit = "kJ/mol";
-    r.yLabel = "E - E(step 1) (kJ/mol)";
+    r.yUnit = EnergyUnitChoice::name(unit);
+    r.yLabel = "E - E(step 1) (" + r.yUnit + ")";
     r.titleNote = wxString::Format("final %.8f Hartree", v.back());
     r.hover.resize(v.size());
     for (size_t i = 0; i < v.size(); i++)
