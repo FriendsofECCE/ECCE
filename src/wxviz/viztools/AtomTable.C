@@ -24,6 +24,8 @@
 
 #include "dsm/AtomView.H"
 
+#include "tdat/CellSites.H"
+#include "tdat/LatticeDef.H"
 #include "tdat/TAtm.H"
 
 #include "util/EventDispatcher.H"
@@ -192,6 +194,38 @@ wxWindow* AtomTable::GetTearableContent()
 /**
  * Initialize the grid using the current property view.
  */
+// Columns that only mean something with a cell: x/a, y/b, z/c, and the site
+// occupancy in the basic view.  The basis also goes to the cells' renderer.
+static bool s_withCell = false;
+
+static bool cellBasis(Fragment *frag, double b[3][3])
+{
+  LatticeDef *lat = frag->getLattice();
+  if (lat == 0) return false;
+  vector<MPoint> *v = lat->toVectors();
+  bool ok = v != 0 && v->size() >= 3;
+  if (ok)
+    for (int i = 0; i < 3; i++) {
+      b[i][0] = (*v)[i].x(); b[i][1] = (*v)[i].y(); b[i][2] = (*v)[i].z();
+    }
+  delete v;
+  return ok;
+}
+
+static multimap<int, AtomProperty*> shownProperties(AtomView *view, bool withCell)
+{
+  multimap<int, AtomProperty*> all = view->getDisplayedProperties();
+  if (withCell) return all;
+  const bool basic = view->getName() == "xyz";
+  for (multimap<int, AtomProperty*>::iterator it = all.begin(); it != all.end(); ) {
+    AtomProperty::Prop pr = it->second->getProp();
+    bool cellOnly = pr == AtomProperty::AP_FXCOORD || pr == AtomProperty::AP_FYCOORD ||
+                    pr == AtomProperty::AP_FZCOORD || (basic && pr == AtomProperty::AP_OCC);
+    if (cellOnly) all.erase(it++); else ++it;
+  }
+  return all;
+}
+
 void AtomTable::fillTable()
 {
   // Populating the grid below realizes it and can trigger wxGrid's own
@@ -217,8 +251,11 @@ void AtomTable::fillTable()
     p_table->getGrid()->ClearGrid();
 
     // Get properties to view on grid
-    multimap<int, AtomProperty*> properties = 
-      p_atomView->getDisplayedProperties();
+    double basis[3][3];
+    s_withCell = cellBasis(frag, basis);
+    if (s_withCell) GridAtomElement::setCell(basis);
+    else GridAtomElement::clearCell();
+    multimap<int, AtomProperty*> properties = shownProperties(p_atomView, s_withCell);
     
     // Get data model
     GridModel *gridModel = new GridModel();
@@ -343,8 +380,10 @@ void AtomTable::fastFillTable()
       //    p_table->getGrid()->ClearGrid();
 
       // Get properties to view on grid
-      multimap<int, AtomProperty*> properties = 
-         p_atomView->getDisplayedProperties();
+      double basis[3][3];
+      if (cellBasis(frag, basis)) GridAtomElement::setCell(basis);
+      // The columns are those of the last fillTable().
+      multimap<int, AtomProperty*> properties = shownProperties(p_atomView, s_withCell);
 
       // Get data model
       GridModel *gridModel = p_table->getModel();
@@ -734,6 +773,29 @@ void AtomTable::updateFragment(GridAtomElement *element)
       }
       break;
 
+    case AtomProperty::AP_FXCOORD:
+    case AtomProperty::AP_FYCOORD:
+    case AtomProperty::AP_FZCOORD:
+      {
+        // The fractional value is turned into Cartesian and goes the same
+        // way as an edit of x, y or z: one command, one undo step.
+        double basis[3][3], f[3], r[3];
+        if (!cellBasis(sgfrag, basis) || !CellSites::toFractional(basis, atom->coordinates(), f))
+          break;
+        double dval;
+        StringConverter::toDouble(val, dval);
+        f[prop - AtomProperty::AP_FXCOORD] = dval;
+        CellSites::toCartesian(basis, f, r);
+        SetCoordinatesCmd *cmd =
+          new SetCoordinatesCmd("Set Coordinates", &getFW().getSceneGraph(), getId());
+        cmd->getParameter("x")->setDouble(r[0]);
+        cmd->getParameter("y")->setDouble(r[1]);
+        cmd->getParameter("z")->setDouble(r[2]);
+        cmd->getParameter("atomnum")->setInteger(atomIndex);
+        getFW().execute(cmd);
+      }
+      break;
+
     case AtomProperty::AP_MASS:
       {
         // Create Command object
@@ -969,7 +1031,8 @@ void AtomTable::eventMCB(const Event& event)
    }
 
    // Geometry Changed
-   if (event.getName() == "GeomChange" || event.getName() == "ResidueChange") {
+   if (event.getName() == "GeomChange" || event.getName() == "ResidueChange" ||
+       event.getName() == "LatticeChange") {
       fillTable();
    }
 

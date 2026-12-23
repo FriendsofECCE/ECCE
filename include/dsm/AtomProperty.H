@@ -63,6 +63,9 @@ class AtomProperty : public GridProperty {
       AP_RES_NUM,
       AP_COUPLING,
       AP_STATUS,
+      AP_FXCOORD,   // fractional x/a, y/b, z/c; only with a cell
+      AP_FYCOORD,
+      AP_FZCOORD,
       AP_UNDEFINED
     };
 

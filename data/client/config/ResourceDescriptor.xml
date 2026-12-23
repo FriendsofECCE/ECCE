@@ -2836,6 +2836,42 @@
         <Type>float</Type>
         <DefaultWidth>8</DefaultWidth>
       </AtomProperty>
+      <AtomProperty>
+        <Name>ap_fxcoord</Name>
+        <Label>x/a</Label>
+        <Order>20</Order>
+        <Display>true</Display>
+        <IsReadOnly>false</IsReadOnly>
+        <Type>float</Type>
+        <DefaultWidth>8</DefaultWidth>
+      </AtomProperty>
+      <AtomProperty>
+        <Name>ap_fycoord</Name>
+        <Label>y/b</Label>
+        <Order>21</Order>
+        <Display>true</Display>
+        <IsReadOnly>false</IsReadOnly>
+        <Type>float</Type>
+        <DefaultWidth>8</DefaultWidth>
+      </AtomProperty>
+      <AtomProperty>
+        <Name>ap_fzcoord</Name>
+        <Label>z/c</Label>
+        <Order>22</Order>
+        <Display>true</Display>
+        <IsReadOnly>false</IsReadOnly>
+        <Type>float</Type>
+        <DefaultWidth>8</DefaultWidth>
+      </AtomProperty>
+      <AtomProperty>
+        <Name>ap_occ</Name>
+        <Label>Occ.</Label>
+        <Order>23</Order>
+        <Display>true</Display>
+        <IsReadOnly>true</IsReadOnly>
+        <Type>float</Type>
+        <DefaultWidth>8</DefaultWidth>
+      </AtomProperty>
     </AtomView>
     <AtomView name="residue">
       <MenuItem>Residue View</MenuItem>

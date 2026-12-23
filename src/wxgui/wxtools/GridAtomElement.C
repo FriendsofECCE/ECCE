@@ -33,6 +33,7 @@
 #include "util/PreferenceLabels.H"
 #include "util/STLUtil.H"
 
+#include "tdat/CellSites.H"
 #include "tdat/Residue.H"
 #include "tdat/TPerTab.H"
 
@@ -114,6 +115,18 @@ static std::string coordText(double v)
   return buf;
 }
 
+static double s_cell[3][3];
+static bool s_hasCell = false;
+
+void GridAtomElement::setCell(const double basis[3][3])
+{
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) s_cell[i][j] = basis[i][j];
+  s_hasCell = true;
+}
+
+void GridAtomElement::clearCell() { s_hasCell = false; }
+
 wxString GridAtomElement::getAtomValue(TAtm *atom)
 {
   wxString ret;
@@ -160,6 +173,15 @@ wxString GridAtomElement::getAtomValue(TAtm *atom)
     case AtomProperty::AP_ZCOORD:
       ret = coordText(atom->coordinates()[2]);
       break;
+    case AtomProperty::AP_FXCOORD:
+    case AtomProperty::AP_FYCOORD:
+    case AtomProperty::AP_FZCOORD:
+      {
+        double f[3];
+        if (s_hasCell && CellSites::toFractional(s_cell, atom->coordinates(), f))
+          ret = coordText(f[prop - AtomProperty::AP_FXCOORD]);
+      }
+      break;
     case AtomProperty::AP_MASS:
       ret = StringConverter::toString(atom->getMass());
       break;
@@ -167,7 +189,12 @@ wxString GridAtomElement::getAtomValue(TAtm *atom)
       ret = TAtm::behaviorTypeToString(atom->getBehaviorType());
       break;
     case AtomProperty::AP_OCC:
-      ret = StringConverter::toString(atom->occupancy());
+      {
+        // 0 is "none given", which the files treat as 1.
+        char buf[32];
+        snprintf(buf, sizeof buf, "%g", atom->occupancy() > 0 ? atom->occupancy() : 1.0f);
+        ret = buf;
+      }
       break;
     case AtomProperty::AP_BFACTOR:
       ret = StringConverter::toString(atom->bFactor());
