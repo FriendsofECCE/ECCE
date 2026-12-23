@@ -2066,6 +2066,17 @@ In the machine's **Codes** tab (stored in `~/.ECCE/CONFIG.<name>`):
   machine gives "Could not look for <Code> on <machine>" as information.
   `LAUNCHJOB_WARNING=cancel` stops the launch at it; test
   `tests/launch/code_missing_test.py` (`launch_code_missing`).
+- **Check of the input on the machine (GROMACS):** when `gmx` is not on the
+  launching machine, Launch runs `gmx grompp` in the run directory after the
+  transfer and before the submission, with the modules, set-up and environment
+  of the job, for at most 30 s (`ECCE_REMOTE_CHECK_TIMEOUT`, seconds). An
+  error, or a warning the job would stop at, is asked about like the local
+  check (Cancel / Launch anyway); other warnings are printed. When it cannot
+  run there: "GROMACS input was not checked on <machine> before the
+  submission: ..." and the launch goes on. `ECCE_REMOTE_CHECK=1` asks for it
+  although `gmx` is here too. Not for a Prepare task or a ready `.tpr`. Any
+  code can have one: `<RemoteCheck>`, see `docs/adding-a-code.md`. Tests:
+  `tests/gromacs_md/remote_check_test.py`, `tests/launch/gromacs_run_test.py`.
 - **Environment variables:** `NAME value` per line; names containing `PATH`
   are appended to, others replace. Stored as `<Code>Environment { }`.
 - Gaussian 16: `g16root` and a scratch directory (`GAUSS_SCRDIR`); ECCE sets
