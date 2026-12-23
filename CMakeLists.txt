@@ -3069,6 +3069,9 @@ set_tests_properties(polymer_crystal PROPERTIES
 add_executable(rotamers_test tests/rotamers/rotamers_test.C)
 target_link_libraries(rotamers_test PRIVATE eccetdat ecceutil)
 add_test(NAME rotamers COMMAND rotamers_test)
+add_executable(watershell_test tests/rotamers/watershell_test.C)
+target_link_libraries(watershell_test PRIVATE eccetdat ecceutil)
+add_test(NAME watershell COMMAND watershell_test)
 # tests/solvate (#1118): solvent placement for the Builder's Solvate, wx-free.
 add_executable(solvate_test tests/solvate/solvate_test.C)
 target_link_libraries(solvate_test PRIVATE eccetdat ecceutil)
@@ -7276,7 +7279,8 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_builder_cut_cluster PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
-  # Build > Rotamers: 2-methoxyphenol, with xtb and with Clean's force field (#643).
+  # Build > Rotamers: 2-methoxyphenol, with xtb and with Clean's force field;
+  # Complete Shell with Water (#643).
   add_test(NAME apps_builder_rotamers
            COMMAND ${PYTHON3_EXECUTABLE}
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/builder_rotamers_test.py

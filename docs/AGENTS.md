@@ -406,6 +406,15 @@ prints `BUILDER: rotamers starts=N optimised=M different=K method=...` and one
 wx-free `tdat/Rotamers.H`; tests: ctest `rotamers`,
 `tests/apps/builder_rotamers_test.py`.
 
+Build > Complete Shell with Water (#643) adds n waters to a bound or bare metal
+ion: existing donors stay, O goes to the free positions (trans in an
+octahedron; four donors in all give a tetrahedron), H points away. Builder
+script: `watershell N [distance A] [ion I]` (I from 1; default the selected or
+only metal, and a usual M-O distance). It prints `BUILDER: watershell ion=I
+donors=D waters=N distance=A atoms=T`, with ` tight` if a water is too close to
+another atom. The geometry is in the wx-free `tdat/WaterShell.H`; tests: ctest
+`watershell`, `tests/apps/builder_rotamers_test.py`.
+
 Build > Solvate (#1118) fills the periodic cell, or a rectangular cell of
 the structure's extent plus a margin (structure centred), with a shipped
 solvent box (`data/client/solvents/*.xyz`), on the client, for any code.

@@ -64,7 +64,7 @@ def main():
             ["wait 3000", "smiles COc1ccccc1O", "wait 500", "savexyz " + out + ".0",
              "rotamers forcefield use 0", "rotamers", "wait 500", "savexyz " + out + ".1",
              "key viewer undo", "wait 500", "savexyz " + out + ".2", "quit"],
-            None)
+            None, structure=None)
         runs = re.findall(r"BUILDER: rotamers starts=(\d+) optimised=(\d+) "
                           r"different=(\d+) method=(.*)", text)
         energies = [float(e) for e in re.findall(r"BUILDER: rotamer (\S+) kJ/mol", text)]
@@ -91,6 +91,22 @@ def main():
                   "O-H...OCH3 comes first (H...O %.2f)" % oh_to_other(out + ".1"))
         check(abs(oh_to_other(out + ".2") - oh_to_other(out + ".0")) < 0.01,
               "undo brings the drawn rotamer back")
+        ion = os.path.join(s.state, "aqua.xyz")
+        with open(ion, "w") as handle:
+            handle.write("3\n\nNi 0 0 0\nCl 2.35 0 0\nCl 0 2.35 0\n")
+        text += eb.runBuilder(
+            s, env, wrappers, "watershell",
+            ["wait 3000", "watershell 4 distance 2.06", "wait 500", "savexyz " + out + ".3",
+             "key viewer undo", "wait 500", "savexyz " + out + ".4", "quit"],
+            None, structure=ion)
+        check("watershell ion=1 donors=2 waters=4 distance=2.060 atoms=15" in text,
+              "four waters added to NiCl2")
+        rows = [l.split() for l in open(out + ".3").read().splitlines()[2:] if l.split()]
+        ni = [tuple(map(float, r[1:4])) for r in rows if r[0] == "Ni"][0]
+        gaps = [math.dist(ni, tuple(map(float, r[1:4]))) for r in rows if r[0] == "O"]
+        check(len(gaps) == 4 and all(abs(g - 2.06) < 0.002 for g in gaps),
+              "at 2.06 A (%s)" % gaps)
+        check(open(out + ".4").read().split()[0] == "3", "undo takes them away")
         check("FAIL" not in "\n".join(l for l in text.splitlines()
                                        if "ECCE_BUILDER_SCRIPT" in l),
               "no script step failed")

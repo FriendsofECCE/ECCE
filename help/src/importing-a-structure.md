@@ -295,6 +295,24 @@ Each water becomes its own HOH residue with atoms OW, HW1 and HW2, so
 keeps the cell, and its output says so. The result is one step, and
 **Edit > Undo** removes the solvent again.
 
+## Complete the shell of an ion
+
+**Build > Complete Shell with Water...** adds water molecules to a metal ion
+that has some donor atoms already, or none.
+
+1. Select the ion. With only one metal in the structure this is not needed.
+2. Set the number of **Waters** and the **Distance** from the ion to the oxygen
+   in Å. The window starts from what is missing to six donors and from a usual
+   distance for that metal; change both for your ion.
+3. Press **OK**. **Edit > Undo** takes the waters away again.
+
+The atoms already there do not move. The oxygens go where they are furthest from
+the donors and from each other: trans to a donor in an octahedron. The hydrogens
+point away from the ion. With four donors in all the result is a tetrahedron, so
+build a square-planar complex from the library instead. A message says so when a
+water comes too close to another atom. Add the ion's charge under **Charge**,
+and optimise the structure before you use it.
+
 ## Find the lowest rotamer
 
 A drawing or a SMILES string gives an OH or OCH3 group one direction, not

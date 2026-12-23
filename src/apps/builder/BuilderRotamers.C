@@ -1,5 +1,6 @@
 /// Build > Rotamers (#643): the end groups of tdat/Rotamers.H turned, each
 /// start relaxed here with xtb, or with the force field of Clean without it.
+/// Build > Complete Shell with Water: the window for tdat/WaterShell.H.
 
 #include <algorithm>
 #include <chrono>
@@ -13,6 +14,7 @@
 #include <wx/process.h>
 #include <wx/progdlg.h>
 #include <wx/sizer.h>
+#include <wx/spinctrl.h>
 #include <wx/stattext.h>
 #include <wx/utils.h>
 
@@ -27,9 +29,11 @@
 #include "tdat/TAtm.H"
 #include "tdat/TBond.H"
 #include "tdat/UFFDesc.H"
+#include "tdat/WaterShell.H"
 #include "viz/PlaceAtomsCmd.H"
 #include "viz/SGContainer.H"
 #include "viz/SGFragment.H"
+#include "viz/WaterShellCmd.H"
 #include "wxgui/WxHelpViewer.H"
 #include "wxgui/ewxButton.H"
 #include "wxgui/ewxDialog.H"
@@ -341,4 +345,94 @@ void Builder::OnRotamers(wxCommandEvent&)
   if (dlg.ShowModal() != wxID_OK) return;
   const int row = list->GetSelection();
   if (row >= 0 && row < (int)found.size()) useRotamer(found[row]);
+}
+
+int Builder::shellIon()
+{
+  SGFragment *frag = getSG() ? getSG()->getFragment() : 0;
+  if (!frag) return -1;
+  int selected = -1, only = -1, chosen = 0, all = 0;
+  for (size_t i = 0; i < frag->numAtoms(); i++)
+    if (watershell::isMetal(frag->atomRef(i)->atomicSymbol())) { only = (int)i; all++; }
+  for (int i : frag->m_atomHighLight)
+    if (i >= 0 && i < (int)frag->numAtoms() &&
+        watershell::isMetal(frag->atomRef(i)->atomicSymbol())) { selected = i; chosen++; }
+  return chosen == 1 ? selected : all == 1 ? only : -1;
+}
+
+int Builder::shellDonors(int ion)
+{
+  SGFragment *frag = getSG()->getFragment();
+  vector<string> symbols;
+  vector<watershell::Vec> xyz;
+  for (size_t i = 0; i < frag->numAtoms(); i++) {
+    const double *c = frag->atomRef(i)->coordinates();
+    symbols.push_back(frag->atomRef(i)->atomicSymbol());
+    xyz.push_back(watershell::Vec{{c[0], c[1], c[2]}});
+  }
+  vector<std::pair<int,int> > pairs;
+  std::unique_ptr<vector<TBond*> > bonds(frag->bonds());
+  for (TBond *b : *bonds)
+    pairs.push_back(std::make_pair(b->atom1()->index(), b->atom2()->index()));
+  return (int)watershell::donors(symbols, xyz, pairs, ion).size();
+}
+
+bool Builder::completeShell(int ion, int waters, double distance, string& message)
+{
+  const string symbol = getSG()->getFragment()->atomRef(ion)->atomicSymbol();
+  if (distance <= 0) distance = watershell::usualDistance(symbol);
+  const int donors = shellDonors(ion);
+  WaterShellCmd *cmd = new WaterShellCmd("Complete Shell", getSG(), ion, waters,
+                                         distance);
+  if (!execute(cmd)) { message = "the structure was not changed"; return false; }
+  const bool tight = cmd->tight();
+  if (tight)
+    message = "A water comes close to another atom: there is little room for " +
+              std::to_string(waters) + " more. Look at the structure, use Clean, "
+              "or undo and add fewer.";
+  fprintf(stderr, "BUILDER: watershell ion=%d donors=%d waters=%d distance=%.3f atoms=%d%s\n",
+          ion + 1, donors, waters, distance,
+          (int)getSG()->getFragment()->numAtoms(), tight ? " tight" : "");
+  return true;
+}
+
+void Builder::OnWaterShell(wxCommandEvent&)
+{
+  const int ion = shellIon();
+  if (ion < 0) {
+    wxMessageBox(_("Select the metal ion first."), _("Complete Shell with Water"),
+                 wxOK | wxICON_INFORMATION, this);
+    return;
+  }
+  const string symbol = getSG()->getFragment()->atomRef(ion)->atomicSymbol();
+  const int donors = shellDonors(ion);
+  ewxDialog dlg(this, wxID_ANY, _("Complete Shell with Water"));
+  wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
+  top->Add(new wxStaticText(&dlg, wxID_ANY,
+      wxString::Format(_("%s%d has %d donor atoms."), symbol.c_str(), ion + 1, donors)),
+      0, wxALL, 8);
+  wxFlexGridSizer *grid = new wxFlexGridSizer(2, 6, 6);
+  wxSpinCtrl *count = new wxSpinCtrl(&dlg, wxID_ANY, "", wxDefaultPosition,
+      wxDefaultSize, wxSP_ARROW_KEYS, 1, 12, std::max(1, 6 - donors));
+  wxSpinCtrlDouble *length = new wxSpinCtrlDouble(&dlg, wxID_ANY, "",
+      wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 1.0, 5.0,
+      watershell::usualDistance(symbol), 0.01);
+  length->SetDigits(2);
+  grid->Add(new wxStaticText(&dlg, wxID_ANY, _("Waters:")), 0, wxALIGN_CENTER_VERTICAL);
+  grid->Add(count);
+  grid->Add(new wxStaticText(&dlg, wxID_ANY, wxString::FromUTF8("Distance (\xC3\x85):")),
+            0, wxALIGN_CENTER_VERTICAL);
+  grid->Add(length);
+  top->Add(grid, 0, wxLEFT | wxRIGHT, 8);
+  top->Add(dlg.CreateStdDialogButtonSizer(wxOK | wxCANCEL | wxHELP), 0, wxALL | wxEXPAND, 8);
+  dlg.Bind(wxEVT_BUTTON, [](wxCommandEvent&) { WxHelpViewer::showKey("BuilderWaterShell"); },
+           wxID_HELP);
+  dlg.SetSizerAndFit(top);
+  dlg.CentreOnParent();
+  if (dlg.ShowModal() != wxID_OK) return;
+  string message;
+  completeShell(ion, count->GetValue(), length->GetValue(), message);
+  if (!message.empty())
+    wxMessageBox(wxString::FromUTF8(message.c_str()), _("Complete Shell with Water"),
+                 wxOK | wxICON_INFORMATION, this);
 }

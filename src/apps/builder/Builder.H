@@ -213,6 +213,7 @@ class Builder: public BuilderGUI,
       ID_CUT_CLUSTER,
       ID_SOLVATE,
       ID_ROTAMERS,
+      ID_WATER_SHELL,
       ID_VINA_BOX,
       ID_FIND_POCKETS,
       ID_RECEPTOR_SURFACE,
@@ -528,6 +529,10 @@ class Builder: public BuilderGUI,
                                              bool forceField, wxWindow *parent,
                                              string& message);
       bool useRotamer(const rotamers::Rotamer& rotamer);
+      /// The one selected metal, or the only one there is; -1 without.
+      int shellIon();
+      int shellDonors(int ion);
+      bool completeShell(int ion, int waters, double distance, string& message);
       bool solvateStructure(const string& solvent, double margin, double scale,
                             const string& fill, double thickness, int count,
                             int seed, string& message);
@@ -576,6 +581,7 @@ class Builder: public BuilderGUI,
       void OnCutCluster( wxCommandEvent& event );
       void OnSolvate( wxCommandEvent& event );
       void OnRotamers( wxCommandEvent& event );
+      void OnWaterShell( wxCommandEvent& event );
       void OnVinaBoxFromSelection(wxCommandEvent& event);
       void OnFindPockets(wxCommandEvent& event);
       void OnReceptorSurface(wxCommandEvent& event);
