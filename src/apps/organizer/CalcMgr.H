@@ -842,7 +842,8 @@ protected:
                   const string& shell, const string& user, const string& file);
   void shellInRunDir(   WxResourceTreeItemData*);
   void manageFiles(     WxResourceTreeItemData*);
-  string terminateCalc( WxResourceTreeItemData*);
+  // cancelled: the user ended the wait; a batch stops there.
+  string terminateCalc( WxResourceTreeItemData*, bool *cancelled = 0);
   void checkJob(        WxResourceTreeItemData*);
   void checkJobOnMachine(WxResourceTreeItemData*);
   void reconnectJob(    WxResourceTreeItemData*);

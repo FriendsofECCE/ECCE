@@ -8,8 +8,8 @@ A project of N (300) calculations is opened, selected and expanded, a
 calculation is opened in the editor, and a job on a machine that takes 5 s for
 every remote command (the stand-in ssh of fakessh/) is checked, reconnected
 and terminated. Every pause of the event loop over 0.3 s is printed with the
-call it was in. The actions in CURED may not pause for more than LIMIT
-seconds; the others are only printed.
+call it was in. The actions in CURED may not pause for longer than given there;
+the others are only printed.
 
 Same installed tree and isolation as run_tests.py (ECCE_TEST_HOME). Exit 77
 (skip) without an install or Xvfb.
@@ -40,7 +40,9 @@ CALC = os.path.join(HERE, "fixtures", "calc-water-opt")
 N = 300
 DELAY = 5
 LIMIT = 2.0
-CURED = ("check job on machine", "reconnect", "terminate")
+# Reconnect also deletes the old properties, up to 2 s on a hard disk: its
+# limit only says that no remote command (DELAY) runs in the window's thread.
+CURED = {"check job on machine": LIMIT, "terminate": LIMIT, "reconnect": DELAY - 1}
 MACHINE, HOST = "slowbox", "slowbox.invalid"
 
 check = checks.Checks(16, "organizer stalls")
@@ -227,9 +229,9 @@ def run(display, data, work):
     check(os.path.exists(os.path.join(rundir, ".ecce.status")) and
           open(os.path.join(rundir, ".ecce.status")).read().strip() == "302",
           "the job monitor is told of the cancel")
-    for action in CURED:
-        check(action in org.answers and org.worst(action) <= LIMIT,
-              "%s: the window answers within %.0f s" % (action, LIMIT),
+    for action, limit in CURED.items():
+        check(action in org.answers and org.worst(action) <= limit,
+              "%s: the window answers within %.0f s" % (action, limit),
               "%.2f s" % org.worst(action))
 
 

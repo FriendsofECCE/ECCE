@@ -122,8 +122,26 @@ static string sweepRunDir(RCommand& rcmd, const string& dir,
 //    so the job script itself cannot handle this case gracefully.
 //
 ///////////////////////////////////////////////////////////////////////////////
-string RunMgmt::terminate(const TaskJob *calc)
+static RCommandLogin loginOf(const RefMachine& m, const Launchdata& launch)
 {
+  RCommandLogin l;
+  l.machine = m.fullname();
+  l.remShell = launch.remoteShell;
+  l.locShell = m.shell();
+  l.user = launch.user;
+  l.frontend = m.frontendMachine();
+  l.frontendBypass = m.frontendBypass();
+  l.shellPath = m.shellPath();
+  l.libPath = m.libPath();
+  l.sourceFile = m.sourceFile();
+  return l;
+}
+
+
+string RunMgmt::terminate(const TaskJob *calc, const LoginFn& login,
+                          const RemoteFn& remote, bool *cancelled)
+{
+  if (cancelled) *cancelled = false;
   string ret;
   string id;
   string signal = "TERM";
@@ -186,73 +204,91 @@ string RunMgmt::terminate(const TaskJob *calc)
         command.replace(loc,10,SIGNAL);
     }
 
-    // Finally issue the command
-    RCommand rcmd(refMachine->fullname(), launch.remoteShell,
-                  refMachine->shell(), launch.user, "",
-                  refMachine->frontendMachine(),refMachine->frontendBypass(),
-                  refMachine->shellPath(), refMachine->libPath(),
-                  refMachine->sourceFile());
+    // Finally issue the command.  The remote work can outlive a Cancel, so it
+    // holds only copies; the calculation is touched on this thread alone.
+    const RCommandLogin args = loginOf(*refMachine, launch);
+    struct Shared {
+      std::unique_ptr<RCommand> rcmd;
+      string ret;
+      bool issued = false;
+    };
+    auto st = std::make_shared<Shared>();
+    const string machine = launch.machine, dir = job.jobpath;
+    RCommand *conn = 0;
+    bool open = true;
+    if (!login) conn = args.open();
+    else if (!(open = login(args, conn, ret)) && cancelled)
+      *cancelled = ret.compare(0, 9, "Cancelled") == 0;
+    st->rcmd.reset(conn);
+    if (open && !conn->isOpen()) {
+      ret = conn->commError();
+      open = false;
+    }
 
-    // Write .ecce.status file with killed state.  This should someday all
-    // be moved to a killed script.  There are possible timing problems
-    // with this strategy.
-    if (rcmd.isOpen()) {
-      if (rcmd.directory(job.jobpath)) {
-        // ">!" is csh/tcsh-only ("clobber even if noclobber is set");
-        // bash doesn't recognize it as part of the redirect operator at
-        // all, so "echo 302 >! /path/.ecce.status" was parsed as
-        // "redirect to a file literally named '!', then pass the real
-        // path as a second, meaningless argument to echo" -- confirmed
-        // live: it silently wrote a file named "!" instead of
-        // .ecce.status (a different bug than the exec() failure this
-        // command sometimes also produces, but real either way). Plain
-        // ">" behaves identically in both shells for this purpose --
-        // noclobber isn't on by default in either, and even if a user's
-        // shell config enabled it, there's no reason this internal,
-        // ECCE-controlled status write should ever want to fail because
-        // of it.
-        // Before the status file: the monitor may report 302 the moment
-        // it appears, and eccejobstore calls that a cancel only with this
-        // set.  Withdrawn below if the request could not be made.
-        const_cast<TaskJob*>(calc)->killRequested(true);
-        string fixStatus = "echo 302 > ";
-        fixStatus += job.jobpath + "/.ecce.status";
-        if (rcmd.exec(fixStatus)) {
-          string outstr;
-          if (rcmd.execout(command, outstr)) {
-            ret = "Request to terminate job " + id + " on " +
-                  launch.machine + " has been issued";
-          }
-          else {
-            // If the job has already completed then the kill command
-            // will return "No such process" and no $status
-            if (outstr.find("such process") != string::npos)
-              ret = "Request to terminate job " + id + " on " +
-                    launch.machine + " not issued--process not found";
-            else {
-              ret = rcmd.commError();
-              if (ret.find("No status returned") != string::npos)
-                ret = "Request to terminate job " + id + " on " +
-                      launch.machine + " not issued--process not found";
-            }
-          }
-        } else
-          ret = rcmd.commError();
-      } else
-        ret = "Request to terminate job " + id + " on " + launch.machine +
-            " not issued--run directory " + job.jobpath + " does not exist";
-    } else
-      ret = rcmd.commError();
+    bool there = false, waited = true;
+    if (open) {
+      auto look = [st, dir]() { return st->rcmd->directory(dir); };
+      if (!remote) there = look();
+      else waited = remote("Looking for the job on " + machine + "...", look, there);
+      if (!waited) {
+        ret = "Cancelled: the request to terminate job " + id + " on " +
+              machine + " was not sent";
+        if (cancelled) *cancelled = true;
+      } else if (!there) {
+        ret = "Request to terminate job " + id + " on " + machine +
+              " not issued--run directory " + dir + " does not exist";
+      }
+    }
 
-    // The Shell cancel command ends with a second kill that fails once the
-    // first has worked, so "process not found" still means the user's
-    // request went through.
-    if (ret.find("has been issued") == string::npos &&
-        ret.find("process not found") == string::npos)
-      const_cast<TaskJob*>(calc)->killRequested(false);
-    else if (rcmd.isOpen())
-      ret += "; " + sweepRunDir(rcmd, job.jobpath, qMgrName, id,
-                                launch.machine);
+    if (there) {
+      // Before the status file: the monitor may report 302 the moment it
+      // appears, and eccejobstore calls that a cancel only with this set.
+      // Withdrawn below if the request could not be made.
+      const_cast<TaskJob*>(calc)->killRequested(true);
+      auto work = [st, dir, command, id, machine, qMgrName]() {
+        RCommand& rcmd = *st->rcmd;
+        // ">!" is csh only; bash writes a file named "!".
+        if (!rcmd.exec("echo 302 > " + dir + "/.ecce.status")) {
+          st->ret = rcmd.commError();
+          return false;
+        }
+        const string request = "Request to terminate job " + id + " on " + machine;
+        string outstr;
+        if (rcmd.execout(command, outstr)) {
+          st->ret = request + " has been issued";
+          st->issued = true;
+        } else {
+          // If the job has already completed then the kill command
+          // will return "No such process" and no $status
+          st->ret = rcmd.commError();
+          if (outstr.find("such process") != string::npos ||
+              st->ret.find("No status returned") != string::npos) {
+            // The Shell cancel command ends with a second kill that fails
+            // once the first has worked, so the request still went through.
+            st->ret = request + " not issued--process not found";
+            st->issued = true;
+          }
+        }
+        if (st->issued)
+          st->ret += "; " + sweepRunDir(rcmd, dir, qMgrName, id, machine);
+        return st->issued;
+      };
+      bool issued = false;
+      if (!remote) issued = work();
+      else waited = remote("Terminating job " + id + " on " + machine + "...",
+                           work, issued);
+      if (!waited) {
+        // The request is on its way: killRequested stays, so that a job it
+        // ends is Killed and not Failed.
+        if (cancelled) *cancelled = true;
+        delete refMachine;
+        return "Stopped waiting for " + machine + ". The request to terminate "
+               "job " + id + " may still take effect";
+      }
+      ret = st->ret;
+      there = issued;
+    }
+    if (!there) const_cast<TaskJob*>(calc)->killRequested(false);
 
     delete refMachine;
   } else
@@ -290,7 +326,8 @@ static bool holdsId(const string& text, const string& id)
 
 
 RunMgmt::MachineCheck RunMgmt::checkOnMachine(const TaskJob *calc,
-    const std::function<bool(const RCommandLogin&, RCommand*&, string&)>& login)
+                                              const LoginFn& login,
+                                              const RemoteFn& remote)
 {
   MachineCheck c;
   Jobdata job = calc->jobdata();
@@ -351,16 +388,7 @@ RunMgmt::MachineCheck RunMgmt::checkOnMachine(const TaskJob *calc,
   }
   script += "echo 'ecce-check job-end'\n";
 
-  RCommandLogin args;
-  args.machine = refMachine->fullname();
-  args.remShell = launch.remoteShell;
-  args.locShell = refMachine->shell();
-  args.user = launch.user;
-  args.frontend = refMachine->frontendMachine();
-  args.frontendBypass = refMachine->frontendBypass();
-  args.shellPath = refMachine->shellPath();
-  args.libPath = refMachine->libPath();
-  args.sourceFile = refMachine->sourceFile();
+  const RCommandLogin args = loginOf(*refMachine, launch);
   delete refMachine;
   RCommand* conn = 0;
   if (login) {
@@ -368,16 +396,27 @@ RunMgmt::MachineCheck RunMgmt::checkOnMachine(const TaskJob *calc,
   } else {
     conn = args.open();
   }
-  std::unique_ptr<RCommand> own(conn);
-  RCommand& rcmd = *conn;
-  string output;
-  if (!rcmd.isOpen()) {
-    c.error = rcmd.commError();
+  //  Shared with the remote work, which outlives a Cancel.
+  std::shared_ptr<RCommand> rcmd(conn);
+  if (!rcmd->isOpen()) {
+    c.error = rcmd->commError();
     return c;
   }
-  rcmd.execout(script, output, "", 60);
+  auto said = std::make_shared<string>();
+  auto work = [rcmd, script, said]() {
+    rcmd->execout(script, *said, "", 60);
+    return true;
+  };
+  bool ran = false;
+  if (!remote) {
+    work();
+  } else if (!remote("Checking the job on " + launch.machine + "...", work, ran)) {
+    c.error = "Cancelled while checking the job on " + launch.machine;
+    return c;
+  }
+  const string output = *said;
   if (output.find("ecce-check") == string::npos) {
-    c.error = rcmd.commError().empty() ? output : rcmd.commError();
+    c.error = rcmd->commError().empty() ? output : rcmd->commError();
     return c;
   }
   c.reached = true;
