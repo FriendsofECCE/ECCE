@@ -334,6 +334,15 @@ def types(old, new, work, args):
             if want != have or not all(new.file('parsers', f).exists() for f in have):
                 missing.setdefault(code, []).append((tag, want, have))
     check(not missing, 'each code (%s) has its files, under the names of 9.7.0' % ', '.join(sorted(codes)), missing)
+    #  The editor replaces a run type or theory its list lacks by another one.
+    gone = {}
+    for code in sorted(codes):
+        kinds = [{(c, t, r) for c, t, inside in re.findall(
+            r'<Theory\s+category="([^"]+)"\s+name="([^"]+)"[^>]*>(.*?)</Theory>', v.edml(code), re.S)
+                  for r in [''] + re.findall(r'<runtype[^>]*>\s*([^<]+?)\s*</runtype>', inside)} for v in (old, new)]
+        if not kinds[0] or kinds[0] - kinds[1]:
+            gone[code] = kinds[0] - kinds[1] or 'no theory found'
+    check(not gone, 'every theory and run type of 9.7.0 is still offered', gone)
     #  Which result scripts a parse of an old output runs.
     gone = {}
     for code in sorted(codes):

@@ -122,6 +122,8 @@ def stored():
 def write_stored(top, folder):
     folder = Path(folder)
     names = git('ls-tree', '-r', '--name-only', RELEASE, top + '/').decode().split('\n')[:-1]
+    if not names:
+        raise RuntimeError('9.7.0 has no ' + top)
     for name, data in _blobs(names).items():
         path = folder / name[len(top) + 1:]
         path.parent.mkdir(parents=True, exist_ok=True)
