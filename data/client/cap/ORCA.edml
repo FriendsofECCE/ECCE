@@ -147,6 +147,8 @@
      shielding is a closed-shell property in ORCA (open-shell magnetic
      properties are EPR, a different keyword/property set, not covered
      here). Extend with MP2/CC/CI categories once the basics round-trip. -->
+<!-- TS Search takes the first of these run types: a search that ends in a
+     transition state, so NEB-TS before the paths without one. -->
 <Editor theorydialog="orcatheory.py" runtypedialog="orcaruntype.py">
   <Theory category="SCF" name="RHF">
     <runtype>Energy</runtype>
@@ -154,10 +156,10 @@
     <runtype>Geometry</runtype>
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
-    <runtype>Transition State (NEB)</runtype>
-    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>Transition State (NEB-TS)</runtype>
     <runtype>Transition State (NEB-TS) + Frequencies</runtype>
+    <runtype>Transition State (NEB)</runtype>
+    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>IRC</runtype>
     <runtype>Magnetic</runtype>
   </Theory>
@@ -167,10 +169,10 @@
     <runtype>Geometry</runtype>
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
-    <runtype>Transition State (NEB)</runtype>
-    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>Transition State (NEB-TS)</runtype>
     <runtype>Transition State (NEB-TS) + Frequencies</runtype>
+    <runtype>Transition State (NEB)</runtype>
+    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>IRC</runtype>
   </Theory>
   <!-- Restricted open shell, for the open-shell fragments of a fragment
@@ -184,10 +186,10 @@
     <runtype>Geometry</runtype>
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
-    <runtype>Transition State (NEB)</runtype>
-    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>Transition State (NEB-TS)</runtype>
     <runtype>Transition State (NEB-TS) + Frequencies</runtype>
+    <runtype>Transition State (NEB)</runtype>
+    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>IRC</runtype>
     <runtype>Magnetic</runtype>
   </Theory>
@@ -200,10 +202,10 @@
     <runtype>Geometry</runtype>
     <runtype>Vibration</runtype>
     <runtype>GeoVib</runtype>
-    <runtype>Transition State (NEB)</runtype>
-    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>Transition State (NEB-TS)</runtype>
     <runtype>Transition State (NEB-TS) + Frequencies</runtype>
+    <runtype>Transition State (NEB)</runtype>
+    <runtype>Transition State (NEB-CI)</runtype>
     <runtype>IRC</runtype>
   </Theory>
 

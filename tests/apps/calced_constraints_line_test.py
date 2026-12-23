@@ -48,16 +48,20 @@ NOGV = ("1 constraint, not used by a GeoVib run (frequencies need an unconstrain
         + SCAN + ", not used by a GeoVib run (frequencies need an unconstrained minimum)")
 NOTS = ("1 constraint, not used by a transition-state search | "
         + SCAN + ", not used by a transition-state search")
+# An Energy run steps the coordinate with nothing relaxed (ScanRuntypes in the
+# .edml of these three codes), so the scan is used and the constraint is not.
+RIGID = ("1 constraint, not used by an Energy run | Rigid scan: " + SCAN.split(": ", 1)[1]
+         + ", used by this Energy run")
 CASES = [
     ("ECCE-QM", os.path.join(REPO, "tests", "ecceqm", "fixtures", "h2o-geometry"), [
-        ("Energy", "1 constraint, not used by an Energy run | " + SCAN + ", not used by an Energy run"),
+        ("Energy", RIGID),
         ("Geometry", USED),
         ("GeoVib", NOGV),
         ("Transition State (Opt-TS)", NOTS),
     ]),
     ("ORCA", os.path.join(FIX, "calc-orca-water-ccpvdz"), [
         ("Geometry", USED), ("GeoVib", USED),
-        ("Energy", "1 constraint, not used by an Energy run | " + SCAN + ", not used by an Energy run"),
+        ("Energy", RIGID),
     ]),
     ("Gaussian-16", os.path.join(FIX, "calc-polar-h2o-g16"), [
         ("Geometry", USED),
@@ -170,11 +174,11 @@ def main():
                         [(None, None)] + runtypes, shown):
                     if runtype is None:
                         continue
-                    sym.check(("Relaxed scan" in text) == (template == USED) and
-                              (vis == "1") == bool(text),
+                    used = template in (USED, RIGID)
+                    sym.check(bool(text) == used and (vis == "1") == used
+                              and ("Rigid scan" in text) == (template == RIGID),
                               "%s, %s: the Settings line is %s (shown=%s)"
-                              % (label, runtype,
-                                 "shown" if template == USED else "hidden", vis))
+                              % (label, runtype, "shown" if used else "hidden", vis))
             #  The Notes row holds the constraint line and why the calculation
             #  is not ready, in one place (#461).
             other = os.path.join(fixture.stateDir(), "constraintsline-nobasis")
@@ -196,11 +200,11 @@ def main():
                                "file://" + calc + "/")
             m = re.search(r"CALCED: symmetry box=\d+ stored=\d+ note=(.*)", log)
             notes = re.sub(r"\s*\|\s*", " ", m.group(1)) if m else ""   # wrapped rows
-            # An Energy run does not apply the constraints, so only the reason (#502).
+            # The Energy run steps the scan, so its line stands beside the reason.
             sym.check("Not ready: choose a basis set" in notes
-                      and "Relaxed scan" not in notes,
-                      "the Notes row says why it is not ready, no constraints line "
-                      "for an Energy run (got %r)" % notes,
+                      and "Rigid scan" in notes and "Relaxed scan" not in notes,
+                      "the Notes row says why it is not ready, and names the rigid "
+                      "scan of the Energy run (got %r)" % notes,
                       run_tests._tail(log, 30))
         finally:
             stop.set()

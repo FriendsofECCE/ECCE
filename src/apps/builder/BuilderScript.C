@@ -3263,7 +3263,11 @@ void Builder::runBuilderScript(const std::string& file)
               w[2] == "accessible" ? MolSurfaceView::ACCESSIBLE :
               w[2] == "density" ? "Density" : "";
           if (kind.empty()) outcome = "FAIL: molecular, accessible or density";
-          else if (mp) { mp->ensureInitialized(); if (!mp->chooseField(kind)) outcome = "FAIL: not in the Surfaces list"; }
+          else if (mp) {
+            //  The kinds are in the panel's list only while it shows Surfaces.
+            selectDetail("Surfaces");
+            if (!mp->chooseField(kind)) outcome = "FAIL: not in the Surfaces list";
+          }
           else if (sp && kind != "Density") sp->select(kind);
           else outcome = "FAIL: no Surfaces panel";
         } else if (!mv) {
