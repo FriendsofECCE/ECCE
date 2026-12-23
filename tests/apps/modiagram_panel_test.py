@@ -42,6 +42,58 @@ def text(out, name):
     return open(path).read() if os.path.exists(path) else None
 
 
+def png_size(path):
+    import struct
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if head[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    return struct.unpack(">II", head[16:24])
+
+
+def check_export(out, check):
+    """#365: SVG well-formed with its labels as text, PNG at the scale asked."""
+    import shutil
+    import xml.etree.ElementTree as ET
+    svgf = os.path.join(out, "e1.svg")
+    try:
+        root = ET.parse(svgf).getroot()
+        texts = [t for t in root.iter() if t.tag.endswith("text")]
+        body = "".join("".join(t.itertext()) for t in texts)
+        check(len(texts) > 3 and "Your calculation" not in open(svgf).read(),
+              "export command: SVG well-formed XML, labels as text, no calculation column")
+        check(any(c.isalpha() for c in body), "export command: the SVG text is readable")
+    except (ET.ParseError, OSError) as e:
+        check(False, "export command: SVG not well-formed: %s" % e)
+    s1 = png_size(os.path.join(out, "e1.png"))
+    s3 = png_size(os.path.join(out, "e3.png"))
+    check(s1 and s3 and s3 == (3 * s1[0], 3 * s1[1]),
+          "export command: PNG at scale 3 is three times the size at scale 1 (%s, %s)" % (s1, s3))
+    try:
+        from PIL import Image
+        im = Image.open(os.path.join(out, "e1.png")).convert("L")
+        lo, hi = im.getextrema()
+        check(lo < 128 and hi > 250, "export command: the PNG is not blank")
+        conv = shutil.which("rsvg-convert")
+        if conv:
+            ref = os.path.join(out, "e1-rsvg.png")
+            subprocess.run([conv, "-w", str(im.size[0]), "-h", str(im.size[1]),
+                            "-b", "white", "-o", ref, svgf], timeout=60)
+            if os.path.exists(ref):
+                r = Image.open(ref).convert("L").resize(im.size)
+                a, b = list(im.getdata()), list(r.getdata())
+                dark = [(x < 128) for x in a]
+                dark2 = [(x < 128) for x in b]
+                both = sum(1 for x, y in zip(dark, dark2) if x and y)
+                either = sum(1 for x, y in zip(dark, dark2) if x or y)
+                check(either and both / either > 0.4,
+                      "export command: SVG and PNG look alike (%.2f)" % (both / max(1, either)))
+        else:
+            print("SKIP SVG/PNG comparison: no rsvg-convert")
+    except ImportError:
+        print("SKIP PNG content checks: no PIL")
+
+
 BENZENE = os.path.join(os.path.dirname(HERE), "mocomp", "fixtures", "benzene")
 #  ECCE-QM ROKS O2 with localised orbitals stored (LOCMO*).
 O2LOC = os.path.join(os.path.dirname(HERE), "ecceqm", "fixtures", "o2-roks-loc")
@@ -105,6 +157,8 @@ def main():
                 scene += "modiagram tip%d tip %d\n" % (n, n)
                 scene += "modiagram ctip%d ctip %d\n" % (n, n)
             scene += "modiagram xsvg exportsvg 1\nmodiagram xpng exportpng 2\n"
+            scene += ("modiagram e1 export %s/e1.svg\nmodiagram e2 export %s/e1.png 1\n"
+                      "modiagram e3 export %s/e3.png 3\n") % (out, out, out)
             scene += "modiagram click click 4\nmogrid grid\n"
             result = base.runBuilder(display, url, out, scene,
                                      panel="MO Diagram")
@@ -126,6 +180,7 @@ def main():
             png = os.path.join(out, "xpng.png")
             check(os.path.exists(png) and open(png, "rb").read(8) == b"\x89PNG\r\n\x1a\n",
                   "Export PNG: a PNG file is written")
+            check_export(out, check)
             tips = [text(out, "ctip%d" % n) or "" for n in range(0, 8)]
             mtips = [text(out, "tip%d" % n) or "" for n in range(0, 8)]
             check(any("Made of:" in t and "Matches MO" in t for t in mtips),

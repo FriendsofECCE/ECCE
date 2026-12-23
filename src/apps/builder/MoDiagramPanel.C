@@ -858,7 +858,11 @@ bool MoDiagramPanel::exportModel(const string& path, int scale)
 
 void MoDiagramPanel::onExport(wxCommandEvent& WXUNUSED(event))
 {
-  wxFileDialog dlg(this, _("Export the model diagram"), wxEmptyString, wxT("modiagram.svg"),
+  Preferences prefs(PrefLabels::GLOBALPREFFILE);
+  string lastDir;
+  if (!prefs.getString("MODIAGRAM_EXPORT_DIR", lastDir) || lastDir.empty())
+    lastDir = Ecce::realUserHome();
+  wxFileDialog dlg(this, _("Export the model diagram"), wxString::FromUTF8(lastDir.c_str()), wxT("modiagram.svg"),
                    _("SVG (*.svg)|*.svg|PNG (*.png)|*.png"),
                    wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
   if (dlg.ShowModal() != wxID_OK) return;
@@ -869,12 +873,16 @@ void MoDiagramPanel::onExport(wxCommandEvent& WXUNUSED(event))
   int scale = 1;
   if (png) {
     wxArrayString sizes;
-    sizes.Add(_("Window size")); sizes.Add(_("2 times")); sizes.Add(_("3 times"));
+    sizes.Add(_("Window size")); sizes.Add(_("2 times")); sizes.Add(_("3 times")); sizes.Add(_("4 times"));
     const int pick = wxGetSingleChoiceIndex(_("Picture size"), _("Export the model diagram"), sizes, this);
     if (pick < 0) return;
     scale = pick + 1;
   }
   const bool ok = exportModel(string(path.utf8_str()), scale);
+  if (ok) {
+    prefs.setString("MODIAGRAM_EXPORT_DIR", string(dlg.GetDirectory().utf8_str()));
+    prefs.saveFile();
+  }
   p_status->SetLabel(ok ? wxString::Format(_("Saved %s"), path)
                         : _("The model diagram could not be saved."));
   p_status->Wrap(std::max(200, GetClientSize().GetWidth() - 8));
