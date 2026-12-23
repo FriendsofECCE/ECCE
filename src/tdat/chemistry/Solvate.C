@@ -100,6 +100,19 @@ struct Grid {
 
 }  // namespace
 
+bool isVirtualType(const string& type)
+{
+  return type == "MW" || type == "LP";
+}
+
+int SolventBox::realAtoms() const
+{
+  int n = 0;
+  for (int a = 0; a < molSize && a < (int)virt.size(); ++a)
+    if (!virt[a]) ++n;
+  return n;
+}
+
 bool readSolventBox(const string& path, SolventBox& box, string* err)
 {
   std::ifstream in(path.c_str());
@@ -130,7 +143,9 @@ bool readSolventBox(const string& path, SolventBox& box, string* err)
       return false;
     }
     box.types.push_back(type);
-    box.symbols.push_back(elementOf(type, tpt));
+    const bool v = isVirtualType(type);
+    box.virt.push_back(v);
+    box.symbols.push_back(v ? string("X") : elementOf(type, tpt));
     box.xyz.push_back(p);
   }
   // A molecule split by the template's own boundary is made whole around
@@ -205,7 +220,8 @@ bool fill(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
     return r;
   };
   for (const string& s : soluteSymbols) rad(s);
-  for (const string& s : box.symbols) rad(s);
+  for (size_t i = 0; i < box.symbols.size(); ++i)
+    if (!box.virt[i]) rad(box.symbols[i]);
   const double width = 2.0 * rmax * std::max(opt.scale, opt.solventScale);
 
   // Placed atoms: solute first, then kept solvent; fractional positions.
@@ -246,10 +262,11 @@ bool fill(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
           const int first = m * box.molSize;
           Vec cen = {{0, 0, 0}};
           vector<Vec> atoms(box.molSize);
+          const int nreal = box.realAtoms();
           for (int a = 0; a < box.molSize; ++a)
             for (int k = 0; k < 3; ++k) {
               atoms[a][k] = box.xyz[first + a][k] + off[k];
-              cen[k] += atoms[a][k] / box.molSize;
+              if (!box.virt[first + a]) cen[k] += atoms[a][k] / nreal;
             }
           Vec fc = times(cen, inv);
           if (fc[0] < 0 || fc[0] >= 1 || fc[1] < 0 || fc[1] >= 1 ||
@@ -258,6 +275,7 @@ bool fill(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
           vector<Vec> af(box.molSize);
           for (int a = 0; ok && a < box.molSize; ++a) {
             af[a] = times(atoms[a], inv);
+            if (box.virt[first + a]) continue;
             const double ra = rad(box.symbols[first + a]);
             grid.around(af[a], keys);
             for (size_t q = 0; ok && q < keys.size(); ++q) {
@@ -290,10 +308,11 @@ bool fill(const vector<string>& soluteSymbols, const vector<Vec>& soluteXyz,
             out.symbols.push_back(box.symbols[first + a]);
             out.types.push_back(box.types[first + a]);
             out.xyz.push_back(atoms[a]);
+            out.virt.push_back(box.virt[first + a]);
             frac.push_back(af[a]);
-            r.push_back(rad(box.symbols[first + a]));
+            r.push_back(box.virt[first + a] ? 0.0 : rad(box.symbols[first + a]));
             isSolute.push_back(false);
-            grid.add(af[a], (int)frac.size() - 1);
+            if (!box.virt[first + a]) grid.add(af[a], (int)frac.size() - 1);
           }
           ++out.molecules;
         }

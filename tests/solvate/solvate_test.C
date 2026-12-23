@@ -1,5 +1,6 @@
 // Solvent placement (#1118): counts, no clash below the cut-off, water
 // density near 1 g/cm3.  Usage: solvate_test <ECCE source dir>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -148,6 +149,38 @@ int main(int argc, char** argv) {
     remove(f.c_str());
     CHECK(!readSolventBox("/nonexistent/none.xyz", a, &err) && !err.empty(),
           "a missing file is not reported");
+  }
+
+  // 6. 4- and 5-site water: sites at the model's distances, never atoms.
+  for (int sites = 1; sites <= 2; ++sites) {
+    SolventBox t;
+    const string f = dir + (sites == 1 ? "/tip4p216.xyz" : "/tip5p216.xyz");
+    CHECK(readSolventBox(f, t, &err), "%s", err.c_str());
+    CHECK(t.molSize == 3 + sites && t.realAtoms() == 3 && isWater(t) &&
+          t.molecules() == 216, "site box: %d per molecule", t.molSize);
+    double worst = 0.0;
+    for (int m = 0; m < t.molecules(); ++m) {
+      const Vec& o = t.xyz[m * t.molSize];
+      for (int s = 3; s < t.molSize; ++s) {
+        const Vec& p = t.xyz[m * t.molSize + s];
+        const double d = std::sqrt((p[0]-o[0])*(p[0]-o[0]) + (p[1]-o[1])*(p[1]-o[1]) +
+                                   (p[2]-o[2])*(p[2]-o[2]));
+        worst = std::max(worst, std::fabs(d - (sites == 1 ? 0.15 : 0.70)));
+      }
+    }
+    CHECK(worst < 1.0e-4, "site distance off by %.5f", worst);
+    Cell c;
+    cube(c, 2 * t.edge[0]);
+    Result res;
+    CHECK(fill({}, {}, c, t, opt, res, &err) && res.molecules == 8 * 216, "%s", err.c_str());
+    int real = 0;
+    for (size_t i = 0; i < res.xyz.size(); ++i) {
+      CHECK(res.virt[i] == (res.types[i] == "MW" || res.types[i] == "LP"), "flag %zu", i);
+      if (!res.virt[i]) { ++real; CHECK(res.symbols[i] != "X", "site as element"); }
+    }
+    CHECK(real == 3 * res.molecules, "real atoms %d", real);
+    const double rho = density(res.symbols, c);
+    CHECK(std::fabs(rho - 1.0) < 0.03, "density with sites %.4f", rho);
   }
 
   printf(failures ? "solvate_test: %d failure(s)\n" : "solvate_test: all passed\n", failures);

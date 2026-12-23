@@ -1,3 +1,4 @@
+#include <algorithm>
 // Solvate a structure from the command line (#1118), for scripts and tests:
 //   solvate_cli SOLVENT.xyz SOLUTE.xyz|- MARGIN|"a b c" [SCALE]
 // SOLUTE is plain XYZ ("-" for none); writes the solvated XYZ to stdout,
@@ -57,11 +58,12 @@ int main(int argc, char** argv) {
   std::vector<std::string> all = us;
   all.insert(all.end(), res.symbols.begin(), res.symbols.end());
   printf("%d\ncell %.4f %.4f %.4f molecules %d density %.4f\n",
-         (int)(us.size() + res.xyz.size()), cell[0][0], cell[1][1], cell[2][2],
+         (int)(us.size() + res.xyz.size() - std::count(res.virt.begin(), res.virt.end(), true)), cell[0][0], cell[1][1], cell[2][2],
          res.molecules, density(all, cell));
   for (size_t i = 0; i < us.size(); ++i)
     printf("%-2s %12.6f %12.6f %12.6f\n", us[i].c_str(), ux[i][0], ux[i][1], ux[i][2]);
   for (size_t i = 0; i < res.xyz.size(); ++i)
+    if (!res.virt[i])   // virtual sites are no atoms
     printf("%-2s %12.6f %12.6f %12.6f\n", res.symbols[i].c_str(),
            res.xyz[i][0], res.xyz[i][1], res.xyz[i][2]);
   return 0;

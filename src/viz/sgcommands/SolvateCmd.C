@@ -136,21 +136,23 @@ bool SolvateCmd::execute()
       if (++resNum >= 10000) resNum = 1;
       Residue *r = new Residue(water ? "HOH " : "SOL ", resNum);
       frag->addResidue(r);
+      int real = 0;
       for (int a = 0; a < box.molSize; ++a) {
          const int idx = m * box.molSize + a;
+         if (res.virt[idx]) continue;   // a force-field site, not an atom
          frag->addAtom(res.symbols[idx], res.xyz[idx].data());
          TAtm *atm = frag->atomRef(frag->numAtoms() - 1);
          atm->atomType(res.types[idx].c_str());
-         if (water) atm->atomName(waterNames[a]);
+         if (water) atm->atomName(waterNames[real]);
          atm->atomResidue(r);
-         if (a == 0) r->firstAtomPtr(atm);
+         if (real++ == 0) r->firstAtomPtr(atm);
       }
    }
    if (firstSolvent) frag->setFirstSolventAtomIndex(start);
-   frag->setSolventNumAtoms(box.molSize);
+   frag->setSolventNumAtoms(box.realAtoms());
    p_molecules = res.molecules;
-   p_atoms = static_cast<int>(res.xyz.size());
-   p_density = solvate::density(res.symbols, cell);
+   p_atoms = static_cast<int>(frag->numAtoms()) - start;
+   p_density = solvate::density(res.symbols, cell);   // sites weigh nothing
 
    frag->addCovalentBonds();
    frag->touchNumbers();
