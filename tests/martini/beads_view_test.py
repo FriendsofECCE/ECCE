@@ -52,6 +52,19 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as tmp:
     check(len(bonds) == int(re.search(r'num_bonds: (\d+)', made)[1]) == 32 * len(told['molecules'][0]['bonds']) and
           max(math.dist(at[i - 1], at[j - 1]) for i, j in bonds) < 10, 'bonds of the topology, none across the box')
 
+    # Cholesterol: masses of its own on the beads that place the virtual sites.
+    mixed = os.path.join(tmp, 'mixed')
+    subprocess.run([sys.executable, os.path.join(ROOT, 'packs/MARTINI/parsers/martini_bilayer.py'),
+                    '--upper', 'POPC:16,CHOL:8', '--lower', 'POPE:24', '--out', mixed], check=True, stdout=subprocess.DEVNULL)
+    text = gmx_beads.structure(*[os.path.join(mixed, n) for n in ('topol.top', 'conf.gro', 'production.mdp')])
+    with open(os.path.join(mixed, 'beads.json')) as f:
+        told = json.load(f)
+    kinds = [line.split() for line in section(text or 'bead_types:', 'bead_types:', len(told['types']))]
+    check(text and {k[3]: (float(k[0]), float(k[1]), k[2]) for k in kinds} ==
+          {t['name']: (t['radius'], t['mass'], t['color']) for t in told['types']}, 'cholesterol is of beads too')
+    check(text and int(re.search(r'num_bonds: (\d+)', text)[1]) == sum(m['count'] * len(m['bonds']) for m in told['molecules']),
+          'its virtual sites are joined to it')
+
     split = [[1.0, 1, 1], [31.0, 1, 1]]
     gmx_beads.whole(split, [[32, 0, 0], [0, 32, 0], [0, 0, 32]], [(1, 2)])
     check(split[1][0] == -1, 'a molecule broken over a face is put together')

@@ -469,6 +469,15 @@ from sigma of the type, colour by type letters; frames are BEADTRACE in
 Angstrom). Any other GROMACS run is unchanged. Test:
 `tests/martini/beads_view_test.py`.
 
+Martini 3 membranes (#1201) are made by a script in the source tree; there is no
+dialog and no install yet: `packs/MARTINI/parsers/martini_bilayer.py --lipids
+POPC:45,CHOL:19 --out DIR` (number in each leaflet), or `--upper` and `--lower`
+for two different leaflets; `--list` names the lipids (PC, PE, PG, `CHOL`).
+Counter-ions are added; `--salt` in mol/l, `--temperature` in K, `--ns`. DPPC needs
+323 K to be fluid. `run.sh` in DIR runs the steps; `martini_membrane.py --dir DIR
+--begin PS` gives area per lipid and thickness; cholesterol counts as a lipid.
+Tests: `tests/martini/bilayer_test.py`, `gmx_test.py`.
+
 Options > Show Water (#1201) draws or hides water; it never changes the
 structure, and is kept per open structure, not as a preference. Water is a
 residue named as water, or a bead without bonds of type W, SW, TW, WF or PW
