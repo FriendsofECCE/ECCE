@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay untrusted-byte decoys against the clean sibling's Perl goldens."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,7 +11,7 @@ from eccejobmonitor_sim import read_desc, replay
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-SCRIPTS = REPO / "scripts/parsers"
+SCRIPTS = Path(os.environ.get('ECCE_TEST_PARSERS_DIR') or REPO / "scripts/parsers")
 
 
 def records(fixture, scripts=SCRIPTS, interpreter=None):
