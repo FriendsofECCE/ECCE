@@ -42,6 +42,7 @@
 #include "tdat/Torsions.H"
 #include "tdat/Inversions.H"
 #include "tdat/NonBond.H"
+#include "tdat/MetalClean.H"
 #include "tdat/UFFParams.H"
 #include "tdat/CGMinimizer.H"
 #include "tdat/FFRules.H"
@@ -137,6 +138,14 @@ ForceField::ForceField(Fragment* chemsys, FFRules *rules,
   //p_inversions = new Inversions(p_atmptrs, p_rules, (vector<int>*)0);
   p_inversions = new Inversions(p_atmptrs, p_rules, &atomRings);
   p_nonbond = new NonBond(p_atmptrs);
+  p_metal = new MetalClean(*p_atmptrs, p_mask);
+  if (p_metal->active()) {
+    p_angles->dropCentres(p_metal->heldMetals());
+    p_nonbond->softCore(0.65);
+  } else {
+    delete p_metal;
+    p_metal = 0;
+  }
   p_nonBondCutoff = defaultCoulCutoff;
   p_monitor = monitor;
   p_timer.start();
@@ -206,6 +215,14 @@ ForceField::ForceField(Fragment* chemsys, vector<int> *selection, FFRules *rules
     p_inversions = new Inversions(p_atmptrs, p_rules);
     p_nonbond = new NonBond(p_atmptrs);
   }
+  p_metal = new MetalClean(*p_atmptrs, p_mask);
+  if (p_metal->active()) {
+    p_angles->dropCentres(p_metal->heldMetals());
+    p_nonbond->softCore(0.65);
+  } else {
+    delete p_metal;
+    p_metal = 0;
+  }
   p_nonBondCutoff = defaultCoulCutoff;
   p_monitor = monitor;
   p_timer.start();
@@ -245,6 +262,8 @@ const FFCoordinates* ForceField::coordinates(void) const
 
 void ForceField::cleanup()
 {
+   delete p_metal;
+   p_metal = 0;
    if (p_bonds) {
       delete p_bonds;
       p_bonds = 0;
@@ -320,6 +339,12 @@ FFCoordinates* ForceField::force( bool& canceled,
   ////////////////////////////////////////////////////////////////////////
 #ifndef ANGLEOFF
   p_angles->forces(coords, result);
+  if (p_metal) {
+    vector<double> f(3*coords->rows(), 0.0);
+    p_metal->forces(coords->row(0), f);
+    for (int i = 0; i < coords->rows(); i++)
+      if (p_mask.empty() || p_mask[i]) result->add(i, &f[3*i]);
+  }
   if (checkInterrupt()) {
      canceled = true;
      return result;
@@ -395,6 +420,7 @@ double ForceField::energy(bool& canceled, const FFCoordinates* coords )
   ////////////////////////////////////////////////////////////////////////////// 
 #ifndef ANGLEOFF
   result += p_angles->energy(coords);
+  if (p_metal) result += p_metal->energy(coords->row(0));
   if (checkInterrupt()) {
      canceled = true;
      return result;
@@ -478,6 +504,12 @@ void ForceField::optimize(int  maxSteps,
   ////////////////////////////////////////////////////////////////////////
   // clean up any superimposed atoms
   ////////////////////////////////////////////////////////////////////////
+  if (p_metal) {
+    p_metal->untangle(coords->coordinates()[0]);
+    // The cell list below is built from the molecule, not from coords.
+    p_chemsys->coordinates((const double*)coords->coordinates()[0],
+          p_chemsys->numAtoms());
+  }
   moveOverLappingAtoms( coords );
 
   ////////////////////////////////////////////////////////////////////////
@@ -497,6 +529,7 @@ void ForceField::optimize(int  maxSteps,
           p_chemsys->numAtoms());
     delete eFunction;
   }
+  if (p_metal) p_crowded = p_metal->crowdedNote(coords->coordinates()[0]);
 #ifdef ENERGYTIMER
   cout << "Total Energy       Time : " << energy_timer.elapsedTime() << endl;
 #endif

@@ -60,6 +60,7 @@ class Angles;
 class Torsions;
 class Inversions;
 class NonBond;
+class MetalClean;
 class UFFParams;
 class FFRules;
 class ProgressMonitor;
@@ -162,6 +163,9 @@ public:
   void moveOverLappingAtoms( FFCoordinates* coords );
   bool checkInterrupt();
 
+  /// After optimize(): a sentence when a metal's ligands do not fit, or "".
+  const string& crowdedNote() const { return p_crowded; }
+
   double energy(bool& canceled, const FFCoordinates* coords);
   FFCoordinates* force(bool& canceled, const FFCoordinates* coords,
                   FFCoordinates* force=(FFCoordinates*)0);
@@ -178,6 +182,8 @@ private:
   Torsions*      p_torsions;
   Inversions*    p_inversions;
   NonBond*       p_nonbond;
+  MetalClean*    p_metal;      // null without a transition metal
+  string         p_crowded;
   vector<bool>   p_mask;
   FFRules*       p_rules;
   ProgressMonitor *p_monitor;

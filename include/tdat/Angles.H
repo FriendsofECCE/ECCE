@@ -5,6 +5,7 @@
 
 #include <math.h>  // fabs()
 
+#include <set>
 #include <vector>
 #include <list>
   using std::vector;
@@ -38,6 +39,8 @@ class Angles
       // General Methods
       void initAngleList(void);
       void setAngleParameters(void);
+      /// Drops the angles centred on these atoms.
+      void dropCentres(const std::set<int>& centres);
       void forces(const FFCoordinates *coords, FFCoordinates *results);
       double energy(const FFCoordinates *coords);
 
