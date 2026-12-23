@@ -266,6 +266,7 @@ using std::vector;
 #include "VizPropertyPanel.H"
 #include "PBC.H"
 #include "LayerBuilder.H"
+#include "PolymerPanel.H"
 #include "Slice.H"
 #include "ClipPlanePanel.H"
 
@@ -402,6 +403,7 @@ const string Builder::NAME_TOOL_COMMAND_LINE(_("Command Line"));
 const string Builder::NAME_TOOL_STRUCTLIB(_("Structure Library"));
 const string Builder::NAME_TOOL_PBC(_("Periodic Builder"));
 const string Builder::NAME_TOOL_LAYER(_("Layer Builder"));
+const string Builder::NAME_TOOL_POLYMER(_("Polymer Crystal"));
 const string Builder::NAME_TOOL_SLICER(_("Slicer"));
 const string Builder::NAME_TOOL_CONSTRAINTS(_("Geometry Constraints"));
 
@@ -1357,6 +1359,14 @@ void Builder::createToolPanels()
 
   LayerBuilder *layers = new LayerBuilder(this);
   addToolPanel(layers, NAME_TOOL_LAYER, true);
+
+  //  The cell of a new crystal is drawn, whether the Periodic Builder is
+  //  open or not.
+  PolymerPanel *polymer = new PolymerPanel(this, [this, pbc](bool hasCell) {
+    pbc->showLattice(hasCell);
+    getViewer().viewAll();
+  });
+  addToolPanel(polymer, NAME_TOOL_POLYMER, true);
 
   Slice *slice = new Slice(this,-1);
   addToolPanel(slice, NAME_TOOL_SLICER, false);

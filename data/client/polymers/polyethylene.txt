@@ -1,0 +1,13 @@
+# Polyethylene, orthorhombic (Pnam), chain along c
+cell 7.40 4.93 2.534 90 90 90
+symmetry x,y,z
+symmetry -x,-y,-z
+symmetry -x,-y,1/2+z
+symmetry x,y,1/2-z
+symmetry 1/2-x,1/2+y,1/2+z
+symmetry 1/2+x,1/2-y,1/2-z
+symmetry 1/2+x,1/2-y,z
+symmetry 1/2-x,1/2+y,-z
+C 0.0380 0.0650 1/4
+H 0.1848 0.0467 1/4
+H 0.0068 0.2811 1/4

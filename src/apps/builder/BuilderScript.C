@@ -235,6 +235,7 @@
 #include "dsm/IPropCalculation.H"
 #include "KeyValuePropertyPanel.H"
 #include "PropertyIndexPanel.H"
+#include "PolymerPanel.H"
 #include "StructLib.H"
 #include "VizPropertyPanel.H"
 #include "MomentsPanel.H"
@@ -613,6 +614,14 @@ void Builder::runBuilderScript(const std::string& file)
       } else if (w[0] == "pbc" && w.size() >= 2 && pbc) {
         std::vector<std::string> rest(w.begin() + 1, w.end());
         std::string err = pbc->scriptCommand(rest);
+        if (!err.empty()) outcome = err;
+      } else if (w[0] == "polymer" && w.size() >= 2) {
+        //  Tools > Polymer Crystal, open or not.
+        PolymerPanel *panel = dynamic_cast<PolymerPanel*>(
+            p_mgr.GetPane(NAME_TOOL_POLYMER).window);
+        std::vector<std::string> rest(w.begin() + 1, w.end());
+        const std::string err = panel ? panel->scriptCommand(rest)
+                                      : "no Polymer Crystal panel";
         if (!err.empty()) outcome = err;
       } else if (w[0] == "library" && w.size() >= 2) {
         //  Mode > Add Structure shows the library pane.
