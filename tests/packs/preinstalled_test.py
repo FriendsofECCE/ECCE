@@ -76,6 +76,16 @@ def named_files(sb, home, layer, names):
     out = subprocess.run([sys.executable, str(tools / 'verifyinput'), '-f', str(deck), '-c', 'MOPAC'], env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True).stdout
     check('"NOTAWORD"' in out and '"PM7"' not in out, "the input check uses the pack's word list", out)
+    # From a shell nothing puts the packs' own check modules on PYTHONPATH.
+    (sb.root / 'Si.upf').write_text('<UPF version="2.0.1"><PP_HEADER functional="PBE"/></UPF>\n')
+    pw, lmp = sb.root / 'pw.in', sb.root / 'lmp.in'
+    pw.write_text("&SYSTEM\n nat=1\n pseudo_dir='.'\n/\nATOMIC_SPECIES\nSi 28.08 Si.upf\n")
+    lmp.write_text('units real\n')
+    bare = {k: v for k, v in env.items() if k != 'PYTHONPATH'}
+    for path, code, want in ((pw, 'QuantumESPRESSO', 'generated with PBE'), (lmp, 'LAMMPS', 'no run or minimize')):
+        out = subprocess.run([sys.executable, str(tools / 'verifyinput'), '-f', str(path), '-c', code], env=bare,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True).stdout
+        check(want in out, 'the input check from a shell finds the modules of the %s pack' % code, out)
     shutil.rmtree(str(home / 'scripts'))
 
 
