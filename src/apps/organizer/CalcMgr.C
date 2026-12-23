@@ -10117,6 +10117,13 @@ static const struct { const char *name, *text; } kNotes[] = {
      "tetrahedra joined at their corners into helical chains along c; the "
      "three-fold screw axis extinguishes the 00l reflections unless l is "
      "a multiple of 3."},
+    {"cellulose",
+     "Quantum ESPRESSO, PBE, plane waves, the monoclinic cell of cellulose "
+     "I-beta with two chains, each hydroxyl hydrogen at its more frequent "
+     "position. This calculation shows glucose rings in chains along c with "
+     "a repeat of 10.38 A, held in sheets by hydrogen bonds; the powder "
+     "pattern is three lines, 1-10 at 5.96 A, 110 at 5.31 A and the strongest, "
+     "200 at 3.87 A."},
     {"ice",
      "Quantum ESPRESSO, PBE-D3(BJ), plane waves (60 Ry), 6x4x4 k-points, atoms relaxed in the fixed cell. "
      "This calculation shows a molecular crystal in which water molecules are held together by hydrogen bonds, each O-H pointing at the oxygen of a neighbouring molecule. "
