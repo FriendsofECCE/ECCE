@@ -1,0 +1,35 @@
+#include "dsm/MdTrace.H"
+#include "dsm/PropertyTask.H"
+#include "tdat/Fragment.H"
+#include "tdat/LatticeDef.H"
+#include "tdat/PropTSVecTable.H"
+
+namespace MdTrace {
+
+LatticeDef* boxFromVectors(const std::vector<double>& v)
+{
+  if (v.size() != 9) return 0;
+  LatticeDef* cell = new LatticeDef(1, 1, 1, 90, 90, 90);
+  cell->assign(MPoint(v[0], v[1], v[2]), MPoint(v[3], v[4], v[5]),
+               MPoint(v[6], v[7], v[8]));
+  return cell;
+}
+
+LatticeDef* lastBox(PropertyTask* task)
+{
+  PropTSVecTable* cells =
+      task ? dynamic_cast<PropTSVecTable*>(task->getProperty("LATTICEVEC")) : 0;
+  if (!cells || cells->tables() < 1) return 0;
+  return boxFromVectors(cells->values(cells->tables() - 1));
+}
+
+Fragment* lastFrame(PropertyTask* task)
+{
+  Fragment* f = task ? task->fragment() : 0;
+  if (!f) return 0;
+  task->getFragmentStep(f, -1);
+  if (LatticeDef* box = lastBox(task)) f->setLattice(box);
+  return f;
+}
+
+}

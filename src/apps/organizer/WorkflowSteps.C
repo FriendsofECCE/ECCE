@@ -28,6 +28,7 @@
 #include "dsm/TGBSConfig.H"
 #include "dsm/ICalculation.H"
 #include "dsm/GromacsCalc.H"
+#include "dsm/MdTrace.H"
 #include "dsm/OrbitalGuess.H"
 #include "dsm/TaskJob.H"
 #include "comm/Launch.H"
@@ -105,6 +106,19 @@ string WorkflowSteps::linkLabel(const string& name)
 }
 
 
+// A step of a code whose pack says it stores an MD trajectory (CodeEntry.H).
+static bool mdTrajectoryStep(const Resource *r)
+{
+  ResourceType *rt = r ? const_cast<Resource*>(r)->getDescriptor() : 0;
+  return rt && rt->getCodeEntry().mdTrajectory;
+}
+
+static bool mdSource(const Resource *r)
+{
+  return GromacsCalc::isRun(r) || mdTrajectoryStep(r);
+}
+
+
 // An ensemble has no "last" step; its representative is the lowest member,
 // the same frame the geometry.c1 link gives.
 static Fragment *finalGeometry(PropertyTask *task, bool *fromResult = 0)
@@ -118,6 +132,13 @@ static Fragment *finalGeometry(PropertyTask *task, bool *fromResult = 0)
       if (f && fromResult) *fromResult = !GromacsCalc::finalGro(run).empty();
       return f;
     }
+  // An MD step of a code that stores a trajectory: the last frame in the
+  // box it was written with.
+  if (mdTrajectoryStep(task)) {
+    Fragment *f = MdTrace::lastFrame(task);
+    if (f && fromResult) *fromResult = true;
+    if (f) return f;
+  }
   if (ScanPoint::ensembleSize(task) > 0) {
     string w;
     Fragment *f = ScanPoint::fragment(task, "c1", w);
@@ -230,8 +251,9 @@ bool cutClusterOf(Fragment *&frag, int centre, double radius, string& why)
 
 bool WorkflowSteps::offersCluster(Resource *source, ResourceType *toType)
 {
-  return source && toType && GromacsCalc::isRun(source) &&
-         toType->getContentType() != "ecceMdRun";
+  return source && toType && mdSource(source) &&
+         toType->getContentType() != "ecceMdRun" &&
+         !toType->getCodeEntry().mdTrajectory;
 }
 
 
@@ -309,9 +331,9 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
                                       carry.point, pwhy);
       if (!pointFrag) throw InvalidException(pwhy, WHERE);
     }
-    if (carry.clusterCentre > 0 && !(source && GromacsCalc::isRun(source)))
-      throw InvalidException("A cluster can only be cut from a GROMACS "
-          "step.", WHERE);
+    if (carry.clusterCentre > 0 && !(source && mdSource(source)))
+      throw InvalidException("A cluster can only be cut from a molecular "
+          "dynamics step (GROMACS or LAMMPS).", WHERE);
     if (rt && rt->getContentType() == "ecceMdRun") {
       // Its topology and settings are the user's files: they come only from
       // an earlier run of the same kind, as a copy.

@@ -1357,9 +1357,11 @@ server state.
   `cluster=N,R` (`workflowstep WF xtb_es NAME SOURCE cluster=1,4`) it takes only
   the whole molecules with an atom within R Angstrom of atom N (from 1), cut
   with the run's box (`GromacsCalc::clusterFragment`, which uses
-  `tdat/ClusterCut.H`); a source that is not a GROMACS step is refused. The
+  `tdat/ClusterCut.H`); a source that is not an MD step (GROMACS, or a code whose `<CodeEntry>` has
+  `mdTrajectory="true"`, LAMMPS today) is refused. A LAMMPS source gives the last
+  GEOMTRACE frame and the last LATTICEVEC box (`MdTrace::lastFrame`). The
   New step dialog offers the same choice ("Whole last frame" / "Cluster round
-  atom N within R Angstrom") only for a GROMACS source and a non-MD new step,
+  atom N within R Angstrom") only for an MD source (GROMACS or LAMMPS) and a non-MD new step,
   with the atom and molecule count when the source has run and a warning above
   300 atoms (never a block); a step with a cluster shows "cluster round atom N,
   R Å" in its box tooltip. Hook: `workflowdialogcluster WF TYPE SOURCE N R`
