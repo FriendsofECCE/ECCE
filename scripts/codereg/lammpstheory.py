@@ -152,6 +152,30 @@ class LammpsTheoryPanel(EccePanel):
                 label="Atom types and charges are assigned from the structure. No water yet."))
             self.panelSizer.Add(minSizer)
 
+        if EcceGlobals.Theory == "Molecular":
+            molSizer = EcceBoxSizer(self, label="Molecular Force Field, prepared as for GROMACS", cols=1)
+            self.prepared = EcceTextInput(self,
+                                          size=(260, -1),
+                                          name="ES.Theory.LAMMPS.PreparedSystem",
+                                          default="",
+                                          label="Prepared system (folder):",
+                                          export=1)
+            molSizer.AddWidget(self.prepared)
+            molSizer.AddWidget(wx.StaticText(self,
+                label="The folder of a GROMACS Prepare, Optimize or Dynamics on this machine."))
+            molSizer.AddWidget(wx.StaticText(self,
+                label="Atoms, water, ions and force field come from there; the structure shown is not used."))
+            self.constraints = EcceComboBox(self,
+                                            choices=["h-bonds", "none"],
+                                            name="ES.Theory.LAMMPS.Constraints",
+                                            default=0,
+                                            label="Constrained bonds (water is always rigid):",
+                                            export=1)
+            molSizer.AddWidget(self.constraints)
+            molSizer.AddWidget(wx.StaticText(self,
+                label="Not converted: CHARMM proteins (CMAP), four-site water (TIP4P)."))
+            self.panelSizer.Add(molSizer)
+
         if EcceGlobals.Theory == "KremerGrest":
             meltSizer = EcceBoxSizer(self, label="Bead-Spring Melt (Kremer-Grest)", cols=1)
             self.chains = EcceSpinCtrl(self,
@@ -281,18 +305,19 @@ class LammpsTheoryPanel(EccePanel):
         cutSizer.AddWidget(self.kspace)
         self.panelSizer.Add(cutSizer)
 
-        unitSizer = EcceBoxSizer(self, label="LAMMPS Input", cols=1)
-        self.units = EcceComboBox(self,
-                                  choices=["real", "metal"],
-                                  name="ES.Theory.LAMMPS.Units",
-                                  default=0,
-                                  label="Unit style:",
-                                  export=1)
-        unitSizer.AddWidget(self.units)
-        unitSizer.AddWidget(wx.StaticText(self,
-            label="real: kcal/mol, fs, atm; metal: eV, ps, bar. "
-                  "The values above are converted."))
-        self.panelSizer.Add(unitSizer)
+        if EcceGlobals.Theory != "Molecular":
+            unitSizer = EcceBoxSizer(self, label="LAMMPS Input", cols=1)
+            self.units = EcceComboBox(self,
+                                      choices=["real", "metal"],
+                                      name="ES.Theory.LAMMPS.Units",
+                                      default=0,
+                                      label="Unit style:",
+                                      export=1)
+            unitSizer.AddWidget(self.units)
+            unitSizer.AddWidget(wx.StaticText(self,
+                label="real: kcal/mol, fs, atm; metal: eV, ps, bar. "
+                      "The values above are converted."))
+            self.panelSizer.Add(unitSizer)
 
         self.AddButtons()
 
