@@ -356,10 +356,10 @@ End=^ Total\s+\d+\.\d+\s+\d+\.\d+
 # velocity table comes first.  End is the electric-only table after both.
 [EXCIROTVEL][EXCIROTLEN]
 Script=gaussian-16.rotatory
-Begin=Rotatory Strengths \(R\) in cgs
+Begin=<0\|del\|b> \* <b\|rxdel\|0>
 Skip=0
 Frequency=last
-End=<0\|del\|b> \* <b\|r\|0>
+End=<0\|del\|b>\*<b\|r\|0>
 [END]
 
 # TD-DFT/CIS excited states.  One block per geometry, so an Opt+TD job

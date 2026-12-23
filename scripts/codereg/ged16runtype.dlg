@@ -63,6 +63,8 @@ combo name=ES.Runtype.Vibration.Method label="Method:" choices="Numerical 1st an
 float name=ES.Runtype.Vibration.FiniteStepSize label="FD Step Size:" default=0.001 hard="(0..)" soft="(0..0.1]" unit=Angstrom enable_if="ES.Runtype.Vibration.Method not in @ANAL"
 check name=ES.Runtype.Vibration.ComputeRaman label=" Raman Activities" default=0 enable_if="ES.Runtype.Vibration.Method not in @NUM2"
 force name=ES.Runtype.Vibration.ComputeRaman value=0 when="ES.Runtype.Vibration.Method in @NUM2" silent=1
+check name=ES.Runtype.Vibration.ComputeVCD label=" VCD (circular dichroism)" default=0 enable_if="ES.Runtype.Vibration.Method in @ANAL"
+force name=ES.Runtype.Vibration.ComputeVCD value=0 when="ES.Runtype.Vibration.Method not in @ANAL" silent=1
 check name=ES.Runtype.Vibration.Anharmonic label=" Anharmonic Frequencies" default=0
 check name=ES.Runtype.Vibration.HighPrecisionModes label=" High-Precision Modes" default=0
 check name=ES.Runtype.Vibration.Projected label=" Project Out Translation/Rotation" default=0 enable_if="ES.Runtype.Vibration.Anharmonic==0"

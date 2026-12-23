@@ -308,6 +308,13 @@ class Ged16RunTypePanel(EccePanel):
                                       default = 0)
             vibSizer.AddWidget(self.raman)
 
+            #  Rotatory strengths of the modes, for a chiral molecule.
+            self.vcd = EcceCheckBox(self,
+                                    label = " VCD (circular dichroism)",
+                                    name = "ES.Runtype.Vibration.ComputeVCD",
+                                    default = 0)
+            vibSizer.AddWidget(self.vcd)
+
             #  Second-order perturbative anharmonic analysis.  The
             #  harmonic block is still printed and still feeds
             #  VIB/VIBFREQ/...; the fundamentals are extracted separately
@@ -453,6 +460,11 @@ class Ged16RunTypePanel(EccePanel):
             self.raman.Enable(ramanOK)
             if not ramanOK:
                 self.raman.SetValue(0)
+
+            vcdOK = (self.vibMethod.GetValue() == "Analytic")
+            self.vcd.Enable(vcdOK)
+            if not vcdOK:
+                self.vcd.SetValue(0)
 
             self.projected.Enable(not self.anharmonic.GetValue())
             if self.anharmonic.GetValue():
