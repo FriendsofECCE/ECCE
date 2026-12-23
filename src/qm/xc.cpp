@@ -42,7 +42,7 @@ FunctionalSpec functional_by_name(const std::string& name) {
   else if (n == "b3lyp") { f.libxc_ids = {XC_HYB_GGA_XC_B3LYP5}; f.exx = 0.2; f.gga = true; }
   else if (n == "pbe0") { f.libxc_ids = {XC_HYB_GGA_XC_PBEH}; f.exx = 0.25; f.gga = true; }
   else if (n == "cam-b3lyp") { f.libxc_ids = {XC_HYB_GGA_XC_CAM_B3LYP}; f.gga = true; read_range_separation(f); }
-  else if (n == "wb97x") { f.libxc_ids = {XC_HYB_GGA_XC_WB97X}; f.gga = true; read_range_separation(f); }
+  else if (n == "wb97x") { f.libxc_ids = {XC_HYB_GGA_XC_WB97X}; f.gga = f.fine_kernel = true; read_range_separation(f); }
   // libxc's first LC-wPBE (Vydrov, 478) has steps in its energy: gradients off by 1e-5 Eh/bohr.
   else if (n == "lc-wpbe") { f.libxc_ids = {XC_HYB_GGA_XC_LC_WPBE_WHS}; f.gga = true; read_range_separation(f); }
   else throw Error("unknown method '" + name + "' (hf, svwn, pbe, b3lyp, pbe0, cam-b3lyp, wb97x, lc-wpbe)");

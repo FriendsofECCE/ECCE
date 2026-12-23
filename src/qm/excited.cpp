@@ -57,8 +57,9 @@ class SingleExcitations {
       eri_.reset(new EriStore(basis));
     }
     if (!fs.is_hf()) {
-      // The kernel on the small grid the analytic Hessian also takes.
-      constexpr int nr = 50, na = 194;
+      // The kernel on the small grid the analytic Hessian also takes; wB97X's
+      // moves the states by up to 3e-4 Eh there, on 434 directions by 4e-6.
+      const int nr = fs.fine_kernel ? 60 : 50, na = fs.fine_kernel ? 434 : 194;
       const bool small = opt.small_grid_cycles && opt.grid_radial * opt.grid_angular > 2 * nr * na;
       xc_.reset(new XcIntegrator(basis, fs, small ? make_grid(mol, nr, na, true)
                                                   : make_grid(mol, opt.grid_radial, opt.grid_angular, opt.grid_prune)));

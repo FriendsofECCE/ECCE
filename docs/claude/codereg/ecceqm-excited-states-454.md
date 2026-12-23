@@ -15,6 +15,11 @@ issues: [454]
 - ORCA freezes the core in CIS and TDA by default: compare with `NoFrozenCore`.
 - So `ecceqm.excited` writes the label in lower case. A calculation that did not
   converge gets "singlet_(not_converged)", since the panel has no other place for it.
+- wB97X's kernel needs more than 194 directions, in ECCE-QM (`fine_kernel`: 60 x 434)
+  and in ORCA alike. ORCA's TDDFT grid is its own, coarser than DefGrid3: states up to
+  2.3e-4 Eh off until `%tddft GridXC 7 IntAccXC 6.0`. Refine both grids before looking for
+  a fault in the kernel, and compare sum f/E^2 over all states with the polarizability
+  from the field, which does not use it.
 - ORCA can miss a root of an open shell when few are asked for (NH2, UHF: a
   quartet missing with 5 roots, there with 8): ask for more before looking for a bug here.
 - The label of an open-shell state is `S2=0.7612`, no "<": it is not "Doublet",
