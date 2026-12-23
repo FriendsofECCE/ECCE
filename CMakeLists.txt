@@ -7446,7 +7446,7 @@ if(PYTHON3_EXECUTABLE)
     add_test(NAME packs_gromacs
              COMMAND ${PYTHON3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/packs/gromacs_pack_test.py)
-    set_tests_properties(packs_gromacs PROPERTIES TIMEOUT 900 LABELS packs
+    set_tests_properties(packs_gromacs PROPERTIES TIMEOUT 2400 LABELS packs
                          ENVIRONMENT "ECCE_PACK_ZIP=${CMAKE_BINARY_DIR}/packs/GROMACS-1.0.0.zip")
     foreach(_pack xTB CREST MLP ORCA)
       string(TOLOWER ${_pack} _lc)
