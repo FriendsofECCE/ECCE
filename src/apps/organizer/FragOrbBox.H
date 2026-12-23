@@ -61,8 +61,23 @@ FragOrbBoxResult fragOrbBox(const std::vector<FragStep>& steps);
 std::vector<FragLevel> fragLevels(const FragOrbResult& r, size_t channel,
                                   const std::vector<std::string>& names);
 
-/// Every MO of every channel with its FO levels of 1 % or more.
-std::string fragOrbDetailsText(const FragOrbResult& r, const std::vector<std::string>& names);
+/// A table of the Details window: text to show, numbers to sort by.
+struct FragOrbTable {
+  struct Row {
+    std::vector<std::string> cells;
+    std::vector<double> keys;        ///< one per cell
+    std::string tip;                 ///< what the cells have no room for
+  };
+  std::vector<std::string> heads;
+  std::vector<Row> rows;
+  int frontier = -1;                 ///< row of the first channel's HOMO
+};
+
+/// Every MO of every channel, highest first, with its three largest shares; the
+/// tip has every FO level of 1 % or more.
+FragOrbTable fragOrbMoTable(const FragOrbResult& r, const std::vector<std::string>& names);
+/// The fragments' orbital levels.
+FragOrbTable fragOrbFoTable(const FragOrbResult& r, const std::vector<std::string>& names);
 
 /// The whole composition matrix as CSV: one row per MO, one column per FO.
 std::string fragOrbCsv(const FragOrbResult& r, const std::vector<std::string>& names);

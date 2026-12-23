@@ -3302,7 +3302,7 @@ void CalcMgr::runTestCommand(const string& line)
       d->Destroy();
     } else if (command == "fragdiagram") {
       // "fragdiagram PNG|- COMPLEX FRAGMENT... [names=A;B] [window=OCC,VIRT]
-      // [click=ID] [shot=PNG] [dump=FILE] [size=WxH]": the Fragment orbitals Details
+      // [click=ID] [shot=PNG] [dump=FILE] [size=WxH] [page=N] [zoom=Z]": the Fragment orbitals Details
       // window on these calculation folders, its Diagram page's layout
       // (FragDiagramLayout::dump), the text a click on level ID shows, the
       // exported PNG and, with shot=, a picture of the window.  The report
@@ -3310,7 +3310,8 @@ void CalcMgr::runTestCommand(const string& line)
       std::istringstream args(calcName);
       string png, complex, a, shot, dump;
       vector<string> frags, names;
-      int occ = 0, virt = -1, click = -1, sizeW = 1500, sizeH = 900;
+      int occ = 0, virt = -1, click = -1, sizeW = 1500, sizeH = 900, page = 0;
+      double zoom = 1;
       args >> png >> complex;
       while (args >> a) {
         if (a.compare(0, 6, "names=") == 0) {
@@ -3326,6 +3327,10 @@ void CalcMgr::runTestCommand(const string& line)
           dump = a.substr(5);
         } else if (a.compare(0, 5, "size=") == 0) {
           sscanf(a.c_str() + 5, "%dx%d", &sizeW, &sizeH);
+        } else if (a.compare(0, 5, "page=") == 0) {
+          page = atoi(a.c_str() + 5);
+        } else if (a.compare(0, 5, "zoom=") == 0) {
+          zoom = atof(a.c_str() + 5);
         } else frags.push_back(a);
       }
       while (names.size() < frags.size()) names.push_back("fragment-" + std::to_string(names.size() + 1));
@@ -3346,6 +3351,8 @@ void CalcMgr::runTestCommand(const string& line)
         std::istringstream in(r);
         for (string l; std::getline(in, l); ) outcome += (outcome.empty() ? "" : " | ") + l;
       }
+      d->showPage(page, zoom);
+      for (int i = 0; i < 6; i++) wxYield();
       if (!shot.empty()) outcome += ecceWindowShot(d, shot) ? " | shot saved" : " | shot failed";
       d->Destroy();
     } else if (command == "reactionprofile") {

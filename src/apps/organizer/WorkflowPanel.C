@@ -42,6 +42,7 @@
 #include "RateDetailsDialog.H"
 #include "FragOrbBox.H"
 #include "FragOrbDetailsDialog.H"
+#include <wx/weakref.h>
 #include "RecipePanel.H"
 #include "WorkflowLayout.H"
 #include "WorkflowPanel.H"
@@ -290,12 +291,16 @@ public:
     p_fragDetails->Enable(p_frag.ready);
   }
 
+  wxWeakRef<FragOrbDetailsDialog> p_fragWindow;
+
   void showFragDetails()
   {
     FragOrbDetailsDialog *d = fragDetails();
     if (!d) return;
-    d->ShowModal();
-    d->Destroy();
+    // Beside the Organizer, one at a time; a new one has the newest results.
+    if (p_fragWindow) p_fragWindow->Destroy();
+    p_fragWindow = d;
+    d->Show();
   }
 
   /// The Rate box (#872) under the key-data box, or at its place when there is none.

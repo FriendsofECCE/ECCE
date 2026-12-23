@@ -7,9 +7,9 @@
  * line wherever `ecce-fragorb diagram` found a share at or above the
  * threshold.  Which levels and lines exist is the CLI's answer
  * (FragDiagramResult); this file only places them.  As in EnergyProfile.C,
- * the layout is computed first, every label by a collision check against the
- * drawn lines, bars and other labels, and painting only draws it, so tests
- * read the same layout through dump().
+ * the layout is computed first and painting only draws it, so tests read the
+ * same layout through dump().  Close levels and their labels follow the MO
+ * diagram's rules (MoLabelRows.H): the labels move, not the diagram's height.
  */
 
 #ifndef FRAGORBDIAGRAM_HH
@@ -62,7 +62,8 @@ struct FragDiagramLayout
   std::vector<Text> texts;
   std::vector<std::pair<wxRect, int> > hits;   ///< level id under a rectangle
   wxSize size;
-  bool placed = true;                ///< false when a label found no free place
+  int plotTop = 0, plotBottom = 1;   ///< of the energy axis
+  bool placed = true;                ///< false when there was no room
   int channel = 0;
 
   /** The level id at p, or -1. */
@@ -80,6 +81,7 @@ struct FragDiagramView
 {
   std::string heading;               ///< "Cr | C₆O₆"
   double breakEv = 5.0;              ///< empty stretches longer than this are shortened
+  bool notes = true;                 ///< the notes under the diagram
 };
 
 FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t channel,
@@ -94,6 +96,9 @@ std::string fragIrrep(const std::string& irrep);
 /** A level's composition and numbers as plain text (hover, click, test hook). */
 std::string fragDiagramLevelText(const FragDiagramResult& d, size_t channel, int level);
 
+/** The notes the exported picture has under the diagram, as text. */
+std::string fragDiagramNotes(const FragDiagramResult& d, size_t channel);
+
 /** The size of an exported diagram before it grows to fit its labels. */
 const wxSize FRAG_DIAGRAM_PNG(1100, 820);
 /** The layout at the export size on white, and the PNG of it. */
@@ -103,9 +108,10 @@ bool saveFragDiagramPng(const FragDiagramResult& d, size_t channel, const FragDi
                         const std::string& file);
 
 /**
- * The diagram on screen.  It grows taller than the window, and scrolls,
- * when the labels need more room; hovering or clicking a level calls the
- * callback with its id.
+ * The diagram on screen: the whole of it in the window, or its levels further
+ * apart when zoomed, with scroll bars.  Hovering over a level calls the
+ * callback with its id; a click keeps that level until the next click (-1:
+ * beside the levels).
  */
 class FragDiagramCanvas : public wxScrolledCanvas
 {
@@ -113,16 +119,24 @@ public:
   explicit FragDiagramCanvas(wxWindow *parent);
   void setDiagram(const FragDiagramResult& d, size_t channel, const FragDiagramView& v);
   void onLevel(std::function<void(int level, bool click)> f) { p_onLevel = f; }
+  /// Zoom about the height `at` of the window (-1: its middle), 1 to 12 times.
+  void zoomBy(double factor, int at = -1);
+  void showWhole();
+  double zoom() const { return p_zoom; }
   const FragDiagramLayout& layout() const { return p_layout; }
 
 private:
   void relayout();
   void onPaint(wxPaintEvent&);
+  void onMotion(wxMouseEvent& e);
   FragDiagramResult p_data;
   size_t p_channel = 0;
   FragDiagramView p_view;
   FragDiagramLayout p_layout;
-  int p_hover = -1;
+  int p_hover = -1, p_pick = -1;
+  double p_zoom = 1;
+  bool p_dragging = false;
+  wxPoint p_from, p_viewFrom;
   std::function<void(int, bool)> p_onLevel;
 };
 

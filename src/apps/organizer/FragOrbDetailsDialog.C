@@ -1,6 +1,7 @@
 #include "FragOrbDetailsDialog.H"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <functional>
@@ -14,6 +15,7 @@
 #include <wx/spinctrl.h>
 #include <wx/splitter.h>
 #include <wx/wrapsizer.h>
+#include <wx/display.h>
 #include <wx/font.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
@@ -22,6 +24,7 @@
 #include "FragOrbBox.H"
 #include "FragOrbDiagram.H"
 #include "XYPlotCanvas.H"
+#include "wxgui/ewxGrid.H"
 
 using std::string;
 using std::vector;
@@ -30,11 +33,80 @@ namespace {
 wxString U(const string& s) { return wxString::FromUTF8(s.c_str()); }
 }
 
+/** A FragOrbTable: a click on a heading sorts, pointing at a row shows its tip. */
+class FragOrbGrid : public ewxGrid
+{
+public:
+  explicit FragOrbGrid(wxWindow *parent) : ewxGrid(parent)
+  {
+    CreateGrid(0, 0);
+    EnableEditing(false);
+    SetRowLabelSize(0);
+    EnableDragRowSize(false);
+    Bind(wxEVT_GRID_LABEL_LEFT_CLICK, [this](wxGridEvent& e) {
+      const int col = e.GetCol();
+      if (col < 0) { e.Skip(); return; }
+      sortBy(col, IsSortingBy(col) ? !IsSortOrderAscending() : true);
+    });
+    GetGridWindow()->Bind(wxEVT_MOTION, [this](wxMouseEvent& e) {
+      const int row = YToRow(CalcUnscrolledPosition(e.GetPosition()).y);
+      if (row != p_tipRow) {
+        p_tipRow = row;
+        if (row < 0 || row >= (int)p_table.rows.size() || p_table.rows[row].tip.empty()) GetGridWindow()->UnsetToolTip();
+        else GetGridWindow()->SetToolTip(U(p_table.rows[row].tip));
+      }
+      e.Skip();
+    });
+  }
+
+  void setTable(const FragOrbTable& t)
+  {
+    p_table = t;
+    AppendCols((int)t.heads.size());
+    AppendRows((int)t.rows.size());
+    for (size_t c = 0; c < t.heads.size(); c++) SetColLabelValue((int)c, U(t.heads[c]));
+    fill();
+    AutoSizeColumns(false);
+    // Room for the sorting arrow beside the heading.
+    for (int c = 0; c < GetNumberCols(); c++) SetColSize(c, GetColSize(c) + 18);
+    if (t.frontier >= 0) {
+      SetGridCursor(t.frontier, 0);
+      MakeCellVisible(std::min(t.frontier + 10, GetNumberRows() - 1), 0);
+    }
+  }
+
+  void sortBy(int col, bool ascending)
+  {
+    std::stable_sort(p_table.rows.begin(), p_table.rows.end(),
+                     [&](const FragOrbTable::Row& a, const FragOrbTable::Row& b) {
+                       return ascending ? a.keys[col] < b.keys[col] : a.keys[col] > b.keys[col]; });
+    p_tipRow = -1;
+    fill();
+    SetSortingColumn(col, ascending);
+  }
+
+private:
+  void fill()
+  {
+    wxGridUpdateLocker lock(this);
+    for (size_t r = 0; r < p_table.rows.size(); r++)
+      for (size_t c = 0; c < p_table.rows[r].cells.size(); c++) {
+        SetCellValue((int)r, (int)c, U(p_table.rows[r].cells[c]));
+        const string& h = p_table.heads[c];
+        if (h == "MO" || h == "Occupation" || h.find(" / ") != string::npos)
+          SetCellAlignment((int)r, (int)c, wxALIGN_RIGHT, wxALIGN_CENTRE);
+      }
+  }
+
+  FragOrbTable p_table;
+  int p_tipRow = -1;
+};
+
 FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& complex,
                                            const vector<string>& fragments,
                                            const vector<string>& names, const string& heading)
   : wxDialog(parent, wxID_ANY, _("Fragment orbitals"), wxDefaultPosition, wxDefaultSize,
-             wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
+             wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER | wxMAXIMIZE_BOX | wxMINIMIZE_BOX),
     p_complex(complex), p_fragments(fragments), p_names(names)
 {
   p_result = runFragOrb(complex, fragments);
@@ -47,25 +119,7 @@ FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& compl
   title->SetFont(bold);
   top->Add(title, 0, wxLEFT | wxRIGHT | wxTOP, 10);
 
-  // Table and pages share the width through a sash, so the window fits a
-  // 1366-pixel screen; the table and the diagram scroll inside their panes.
-  wxSplitterWindow *split = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-                                                 wxSP_LIVE_UPDATE | wxSP_3DSASH);
-  wxPanel *lpane = new wxPanel(split);
-  wxBoxSizer *left = new wxBoxSizer(wxVERTICAL);
-  wxStaticText *caption = new wxStaticText(lpane, wxID_ANY,
-      _("Complex MOs, highest first: energy, occupation, the part outside the span of the FOs, "
-        "and the Mulliken share of each FO level (degenerate FOs of a fragment together)"));
-  caption->Wrap(340);
-  left->Add(caption, 0, wxBOTTOM, 4);
-  p_text = new wxTextCtrl(lpane, wxID_ANY, "", wxDefaultPosition, wxSize(340, 400),
-                          wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
-  p_text->SetFont(wxFont(wxFontInfo(9).Family(wxFONTFAMILY_TELETYPE)));
-  left->Add(p_text, 1, wxEXPAND);
-  lpane->SetSizer(left);
-
-  // Diagram and densities of states as pages beside the table.
-  p_book = new wxNotebook(split, wxID_ANY);
+  p_book = new wxNotebook(this, wxID_ANY);
   wxPanel *dpage = new wxPanel(p_book);
   wxBoxSizer *dsizer = new wxBoxSizer(wxVERTICAL);
   wxWrapSizer *controls = new wxWrapSizer(wxHORIZONTAL);
@@ -86,21 +140,62 @@ FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& compl
   p_spin->Append(wxString::FromUTF8("\xCE\xB2 orbitals"));
   p_spin->SetSelection(0);
   controls->Add(p_spin, 0, wxRIGHT | wxBOTTOM, 8);
+  auto zoomButton = [&](const wxString& label, const wxString& tip, std::function<void()> f) {
+    wxButton *b = new wxButton(dpage, wxID_ANY, label, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+    b->SetToolTip(tip);
+    b->Bind(wxEVT_BUTTON, [f](wxCommandEvent&) { f(); });
+    controls->Add(b, 0, wxRIGHT | wxBOTTOM, 8);
+  };
+  zoomButton(_("Zoom in"), _("Move the levels apart (or turn the mouse wheel over the diagram)"),
+             [this] { p_canvas->zoomBy(1.5); });
+  zoomButton(_("Zoom out"), _("Move the levels together (or turn the mouse wheel)"),
+             [this] { p_canvas->zoomBy(1 / 1.5); });
+  zoomButton(_("Whole diagram"), _("Show the whole diagram (or double-click it)"),
+             [this] { p_canvas->showWhole(); });
   wxButton *savePng = new wxButton(dpage, wxID_ANY, _("Save PNG..."));
   controls->Add(savePng, 0, wxBOTTOM, 8);
   dsizer->Add(controls, 0, wxEXPAND | wxALL, 4);
-  p_canvas = new FragDiagramCanvas(dpage);
-  p_canvas->SetMinSize(wxSize(420, 300));
-  dsizer->Add(p_canvas, 1, wxEXPAND);
-  wxStaticText *hint = new wxStaticText(dpage, wxID_ANY,
-      _("Point at or click a level for its composition (the text can be copied):"));
-  dsizer->Add(hint, 0, wxTOP | wxLEFT, 4);
-  p_level = new wxTextCtrl(dpage, wxID_ANY, "", wxDefaultPosition, wxSize(-1, 130),
-                           wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
-  p_level->SetFont(wxFont(wxFontInfo(9).Family(wxFONTFAMILY_TELETYPE)));
-  dsizer->Add(p_level, 0, wxEXPAND | wxTOP, 2);
+  // The text beside the diagram, not under it: the levels need the height.
+  wxSplitterWindow *split = new wxSplitterWindow(dpage, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                                                 wxSP_LIVE_UPDATE | wxSP_3DSASH);
+  p_canvas = new FragDiagramCanvas(split);
+  wxPanel *side = new wxPanel(split);
+  wxBoxSizer *ssizer = new wxBoxSizer(wxVERTICAL);
+  wxStaticText *hint = new wxStaticText(side, wxID_ANY,
+      _("Point at a level for its composition; click it to keep the text, click beside the levels to let go. "
+        "The wheel zooms, dragging moves the diagram."));
+  hint->Wrap(310);
+  ssizer->Add(hint, 0, wxALL, 4);
+  p_level = new wxTextCtrl(side, wxID_ANY, "", wxDefaultPosition, wxSize(200, 80),
+                           wxTE_MULTILINE | wxTE_READONLY | wxTE_BESTWRAP);
+  ssizer->Add(p_level, 1, wxEXPAND);
+  side->SetSizer(ssizer);
+  split->SetMinimumPaneSize(200);
+  split->SetSashGravity(1.0);
+  split->SetMinSize(wxSize(700, 260));
+  split->SplitVertically(p_canvas, side, -330);
+  dsizer->Add(split, 1, wxEXPAND);
   dpage->SetSizer(dsizer);
   p_book->AddPage(dpage, _("Diagram"), true);
+
+  auto tablePage = [this](const wxString& name, const wxString& text) {
+    wxPanel *page = new wxPanel(p_book);
+    wxBoxSizer *sizer = new wxBoxSizer(wxVERTICAL);
+    wxStaticText *caption = new wxStaticText(page, wxID_ANY, text);
+    caption->Wrap(850);
+    sizer->Add(caption, 0, wxALL, 6);
+    FragOrbGrid *grid = new FragOrbGrid(page);
+    grid->SetMinSize(wxSize(400, 200));
+    sizer->Add(grid, 1, wxEXPAND);
+    page->SetSizer(sizer);
+    p_book->AddPage(page, name);
+    return grid;
+  };
+  p_mos = tablePage(_("Complex orbitals"),
+      _("Each MO of the complex with the Mulliken shares of the fragment orbital (FO) levels, degenerate FOs of a "
+        "fragment together, and the part outside all FOs. Point at a row for every share of 1 % or more; "
+        "click a heading to sort."));
+  p_fos = tablePage(_("Fragment orbitals"), _("The orbital levels of the fragments. Click a heading to sort."));
 
   wxPanel *spage = new wxPanel(p_book);
   wxBoxSizer *right = new wxBoxSizer(wxVERTICAL);
@@ -112,10 +207,7 @@ FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& compl
   right->Add(p_opdos, 1, wxEXPAND);
   spage->SetSizer(right);
   p_book->AddPage(spage, _("PDOS and OPDOS"));
-  split->SetMinimumPaneSize(260);
-  split->SetSashGravity(0.35);
-  split->SplitVertically(lpane, p_book, 380);
-  top->Add(split, 1, wxEXPAND | wxALL, 10);
+  top->Add(p_book, 1, wxEXPAND | wxALL, 6);
 
   // Status in its own line, under the content and above the buttons.
   p_status = new wxStaticText(this, wxID_ANY, "", wxDefaultPosition, wxDefaultSize,
@@ -133,22 +225,8 @@ FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& compl
 
   string status;
   if (p_result.ok) {
-    const string text = fragOrbDetailsText(p_result, p_names);
-    p_text->SetValue(U(text));
-    // The list runs from the highest virtual down; open it with the first
-    // occupied MO mid-window. ShowPosition scrolls just far enough to show a
-    // position, so aim at a line some way below it.
-    size_t lineStart = 0, at = 0;
-    int below = -1;
-    for (size_t i = 0; i <= text.size(); i++) {
-      if (i < text.size() && text[i] != '\n') continue;
-      int n; double e, occ;
-      if (below < 0 && sscanf(text.c_str() + lineStart, "%d %lf %lf", &n, &e, &occ) == 3 && occ > 0)
-        below = 0;
-      if (below >= 0 && below++ == 14) { at = lineStart; break; }
-      lineStart = i + 1;
-    }
-    if (at > 0) p_text->ShowPosition(U(text.substr(0, at)).length());
+    p_mos->setTable(fragOrbMoTable(p_result, p_names));
+    p_fos->setTable(fragOrbFoTable(p_result, p_names));
   }
   else status = "Composition: " + p_result.error;
 
@@ -198,6 +276,7 @@ FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& compl
     p_opdos->setMessage(U("No density of states: " + p_dos.error));
   }
   p_status->SetLabel(U(status));
+  p_status->SetToolTip(U(status));
 
   p_canvas->onLevel([this](int level, bool) { showLevel(level); });
   for (wxSpinCtrl *c : {p_occupied, p_virtual, p_threshold})
@@ -207,9 +286,10 @@ FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& compl
   runDiagram();
 
   SetSizerAndFit(top);
-  // Open at most 1200 x 800, smaller on a smaller screen.
-  const wxSize screen = wxGetDisplaySize();
-  SetSize(std::min(1200, screen.x - 40), std::min(800, screen.y - 60));
+  // Wide enough for the diagram with its text, inside a 1366 x 768 screen.
+  const int on = wxDisplay::GetFromWindow(parent ? parent : this);
+  const wxRect screen = wxDisplay(on == wxNOT_FOUND ? 0 : on).GetClientArea();
+  SetSize(std::min(1320, screen.width - 30), std::min(860, screen.height - 60));
   SetEscapeId(wxID_CLOSE);
   Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
     if (IsModal()) EndModal(wxID_CLOSE); else Destroy();
@@ -219,7 +299,7 @@ FragOrbDetailsDialog::FragOrbDetailsDialog(wxWindow *parent, const string& compl
 string FragOrbDetailsDialog::report() const
 {
   std::ostringstream o;
-  o << "table-lines=" << (p_text->GetNumberOfLines()) << " pdos-curves=" << p_pdos->curveCount()
+  o << "table-lines=" << p_mos->GetNumberRows() << " pdos-curves=" << p_pdos->curveCount()
     << " opdos-curves=" << p_opdos->curveCount() << " points="
     << (p_pdos->curveCount() ? p_pdos->pointCount(0) : 0)
     << " status=" << string(p_status->GetLabel().ToUTF8());
@@ -256,18 +336,35 @@ void FragOrbDetailsDialog::runDiagram()
 
 void FragOrbDetailsDialog::showDiagram()
 {
+  const size_t ch = p_spin->GetSelection() < 0 ? 0 : (size_t)p_spin->GetSelection();
+  p_canvas->setDiagram(p_diagram, ch, view(false));
+  showLevel(-1);
+}
+
+
+FragDiagramView FragOrbDetailsDialog::view(bool notes) const
+{
   FragDiagramView v;
   for (size_t k = 0; k < p_names.size(); k++) v.heading += (k ? " | " : "") + p_names[k];
-  const size_t ch = p_spin->GetSelection() < 0 ? 0 : (size_t)p_spin->GetSelection();
-  p_canvas->setDiagram(p_diagram, ch, v);
-  p_level->SetValue(p_diagram.ok ? "" : U("No diagram: " + p_diagram.error));
+  v.notes = notes;
+  return v;
+}
+
+
+void FragOrbDetailsDialog::showPage(int page, double zoom)
+{
+  p_book->SetSelection(page);
+  p_canvas->showWhole();
+  p_canvas->zoomBy(zoom);
 }
 
 
 void FragOrbDetailsDialog::showLevel(int level)
 {
   const size_t ch = p_spin->GetSelection() < 0 ? 0 : (size_t)p_spin->GetSelection();
-  p_level->SetValue(U(fragDiagramLevelText(p_diagram, ch, level)));
+  // Without a level: what the picture shows and the notes to it.
+  p_level->SetValue(U(!p_diagram.ok ? "No diagram: " + p_diagram.error
+                      : level < 0 ? fragDiagramNotes(p_diagram, ch) : fragDiagramLevelText(p_diagram, ch, level)));
 }
 
 
@@ -276,8 +373,7 @@ void FragOrbDetailsDialog::saveDiagramPng()
   wxFileDialog d(this, _("Save the diagram"), "", "fragment-orbital-diagram.png", "*.png",
                  wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
   if (d.ShowModal() != wxID_OK) return;
-  FragDiagramView v;
-  for (size_t k = 0; k < p_names.size(); k++) v.heading += (k ? " | " : "") + p_names[k];
+  const FragDiagramView v = view(true);
   const size_t ch = p_spin->GetSelection() < 0 ? 0 : (size_t)p_spin->GetSelection();
   saveFragDiagramPng(p_diagram, ch, v, string(d.GetPath().ToUTF8()));
 }
@@ -300,8 +396,7 @@ string FragOrbDetailsDialog::diagramReport(int occupied, int virtuals, int click
     out += "click " + std::to_string(click) + "\n" + string(p_level->GetValue().ToUTF8()) + "\n";
   }
   if (!png.empty()) {
-    FragDiagramView v;
-    for (size_t k = 0; k < p_names.size(); k++) v.heading += (k ? " | " : "") + p_names[k];
+    const FragDiagramView v = view(true);
     const FragDiagramLayout e = exportFragDiagram(p_diagram, ch, v);
     std::istringstream in(e.dump(p_diagram));
     for (string l; std::getline(in, l); ) out += "export " + l + "\n";

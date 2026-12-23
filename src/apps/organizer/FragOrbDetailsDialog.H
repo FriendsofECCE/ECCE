@@ -7,6 +7,7 @@
 #include <wx/dialog.h>
 
 #include "util/FragOrbRun.H"
+#include "FragOrbDiagram.H"
 
 class wxChoice;
 class wxNotebook;
@@ -14,13 +15,13 @@ class wxSpinCtrl;
 class wxStaticText;
 class wxTextCtrl;
 class XYPlotCanvas;
-class FragDiagramCanvas;
+class FragOrbGrid;
 
 /**
- * The Fragment orbitals box's Details... window (#201): every complex MO
- * with its FO shares, and the partial and overlap-population densities of
- * states (PDOS, OPDOS) from `ecce-fragorb dos`, and the interaction diagram
- * from `ecce-fragorb diagram` (FragOrbDiagram.H).  Export CSV writes the
+ * The Fragment orbitals box's Details... window (#201), a page each: the
+ * interaction diagram from `ecce-fragorb diagram` (FragOrbDiagram.H), every
+ * complex MO with its FO shares, the fragments' orbitals, and the partial and overlap-population densities of
+ * states (PDOS, OPDOS) from `ecce-fragorb dos`.  Export CSV writes the
  * whole composition matrix.
  */
 class FragOrbDetailsDialog : public wxDialog
@@ -39,6 +40,8 @@ public:
    * click on level `click` shows (-1: none) and the PNG when `png` is given.
    */
   std::string diagramReport(int occupied, int virtuals, int click, const std::string& png);
+  /// For the test hook: shows page `page` with the diagram zoomed `zoom` times.
+  void showPage(int page, double zoom);
   /// For the test hook: size, minimum size and the controls outside the client area.
   std::string fitReport() const;
 
@@ -47,6 +50,7 @@ private:
   void runDiagram();
   void showDiagram();
   void showLevel(int level);
+  FragDiagramView view(bool notes) const;
   void saveDiagramPng();
 
   FragOrbResult p_result;
@@ -61,7 +65,7 @@ private:
   wxChoice *p_spin;
   wxTextCtrl *p_level;
   wxStaticText *p_status;
-  wxTextCtrl *p_text;
+  FragOrbGrid *p_mos, *p_fos;
   XYPlotCanvas *p_pdos, *p_opdos;
 };
 

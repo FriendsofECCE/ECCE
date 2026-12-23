@@ -256,10 +256,10 @@ def run(display, data, work, shots):
     m = re.search(r"details: (.*?)( details-png| csv|$)", got[0])
     rep = m.group(1) if m else ""
     nmo = sum(len(c["mo"]) for c in ref["channels"])
-    check("Details: one table line per MO, PDOS (total + 2) and one OPDOS curve on the CLI's grid",
+    check("Details: one table row per MO, PDOS (total + 2) and one OPDOS curve on the CLI's grid",
           "pdos-curves=3" in rep and "opdos-curves=1" in rep and
           "points=%d" % len(dos["grid"]) in rep and
-          int(re.search(r"table-lines=(\d+)", rep).group(1)) > nmo, rep)
+          int(re.search(r"table-lines=(\d+)", rep).group(1)) == nmo, rep)
     check("Details: the occupied overlap population is the CLI's",
           ("occupied overlap population %.3f" % dos["occupied_overlap"][0]) in rep, rep)
     check("Details PNG saved", "details-png saved" in got[0] and os.path.getsize(details_png) > 10000,

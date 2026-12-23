@@ -2,7 +2,7 @@
 type: map
 title: "Close levels: the labels move, the levels do not, and no name goes without a sign"
 area: mo-diagram
-paths: [src/apps/builder/MoDiagramCanvas.H, tests/look/modiagramlabels.py, tests/look/modiagramlabels.C]
+paths: [src/apps/builder/MoLabelRows.H, src/apps/builder/MoDiagramCanvas.H, tests/look/modiagramlabels.py, tests/look/modiagramlabels.C]
 issues: [542]
 ---
 `MoDiagramCanvas::labelRows()` gives labels their lines; `openRows()` alone

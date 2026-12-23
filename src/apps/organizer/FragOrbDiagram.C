@@ -1,4 +1,5 @@
 #include "FragOrbDiagram.H"
+#include "MoLabelRows.H"
 
 #include <algorithm>
 #include <cctype>
@@ -18,7 +19,8 @@ namespace {
 const char *MINUS = "\xE2\x88\x92";
 const char *NDASH = "\xE2\x80\x93";
 const int BAR_H = 5;
-const int FO_W = 64, MO_W_MIN = 132;
+const int FO_W = 56, MO_W = 90;
+const int LANE = 14;             // between a bar and its label, for the leader
 
 string fmt(const char *f, double v)
 {
@@ -163,50 +165,6 @@ string levelLabel(const FragDiagramResult& d, const FragDiagramLevel& l)
   return s;
 }
 
-// Liang-Barsky clip: does the segment touch the closed rectangle?
-bool segHits(double sx1, double sy1, double sx2, double sy2, const wxRect& r)
-{
-  const double x0 = r.x, y0 = r.y, x1 = r.x + r.width, y1 = r.y + r.height;
-  const double dx = sx2 - sx1, dy = sy2 - sy1;
-  const double p[4] = {-dx, dx, -dy, dy};
-  const double q[4] = {sx1 - x0, x1 - sx1, sy1 - y0, y1 - sy1};
-  double t0 = 0, t1 = 1;
-  for (int i = 0; i < 4; i++) {
-    if (p[i] == 0) { if (q[i] < 0) return false; continue; }
-    const double t = q[i] / p[i];
-    if (p[i] < 0) t0 = std::max(t0, t); else t1 = std::min(t1, t);
-    if (t0 > t1) return false;
-  }
-  return true;
-}
-
-// A label keeps 3 px from every line, bar and other label (a line counts
-// with its drawn width, as in tests/apps/profile_layout.py).
-bool isFree(const FragDiagramLayout& L, const wxRect& r, const wxRect& bounds)
-{
-  if (!bounds.Contains(r)) return false;
-  for (const FragDiagramLayout::Seg& s : L.segs) {
-    wxRect p = r;
-    p.Inflate(3 + (s.width + 1) / 2);
-    if (segHits(s.x1, s.y1, s.x2, s.y2, p)) return false;
-  }
-  wxRect p = r;
-  p.Inflate(3);
-  for (const FragDiagramLayout::Text& t : L.texts)
-    if (p.Intersects(t.r)) return false;
-  return true;
-}
-
-bool leaderFree(const FragDiagramLayout& L, double x1, double y1, double x2, double y2)
-{
-  for (const FragDiagramLayout::Text& t : L.texts) {
-    wxRect p = t.r;
-    p.Inflate(2);
-    if (segHits(x1, y1, x2, y2, p)) return false;
-  }
-  return true;
-}
-
 string elide(wxDC& dc, const string& s, int maxw)
 {
   if (dc.GetTextExtent(wx(s)).x <= maxw) return s;
@@ -338,6 +296,24 @@ string FragDiagramLayout::dump(const FragDiagramResult& d) const
 }
 
 
+static vector<string> footNotes(const FragDiagramChannel& ch)
+{
+  vector<string> t(1, "Bars: one per orbital; filled occupied, open empty, half filled singly occupied. "
+                      "Line width: share under 25 %, 25" + string(NDASH) + "50 %, 50 % or more.");
+  t.insert(t.end(), ch.notes.begin(), ch.notes.end());
+  return t;
+}
+
+
+string fragDiagramNotes(const FragDiagramResult& d, size_t channel)
+{
+  if (!d.ok || channel >= d.channels.size()) return "";
+  string t;
+  for (const string& n : footNotes(d.channels[channel])) t += (t.empty() ? "" : "\n\n") + n;
+  return t;
+}
+
+
 FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t channel,
                                     const FragDiagramView& v, const wxSize& size,
                                     const PlotPalette& pal)
@@ -362,29 +338,34 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
   if (ch.homo >= 0 && ch.lumo >= 0)
     gap = "HOMO" + string(NDASH) + "LUMO orbital-energy gap " + num(ch.gap, "%.2f") + " eV (MO " +
           range(ch.levels[ch.homo].numbers) + " to MO " + range(ch.levels[ch.lumo].numbers) + ")";
-  vector<string> footer;
-  dc.SetFont(small);
-  footer.push_back("Bars: one per orbital; filled occupied, open empty, half filled singly occupied. "
-                   "Line width: share under 25 %, 25" + string(NDASH) + "50 %, 50 % or more.");
-  for (const string& n : ch.notes) footer.push_back(n);
   vector<string> footLines;
-  for (const string& f : footer)
-    for (const string& l : wrap(dc, f, size.x - 16)) footLines.push_back(l);
+  dc.SetFont(small);
+  if (v.notes)
+    for (const string& f : footNotes(ch))
+      for (const string& l : wrap(dc, f, size.x - 16)) footLines.push_back(l);
   dc.SetFont(normal);
+  const vector<string> title = wrap(dc, head, size.x - 16);
   const vector<string> verdict = wrap(dc, ch.verdict, size.x - 16);
 
   // Label texts and lane widths.
   vector<string> label(ch.levels.size());
   vector<int> laneW(std::max<size_t>(nf, 1), 0);
-  // The complex's bars are as wide as its widest label: a label above or
-  // below them then stays between the ends where the lines attach.
-  int MO_W = MO_W_MIN;
+  int moLabelW = 0;
   for (const FragDiagramLevel& l : ch.levels) {
     label[l.id] = levelLabel(d, l);
-    if (l.fragment < 0) MO_W = std::max(MO_W, ext(label[l.id], true).x + 6);
-    if (l.fragment >= 0 && l.fragment < (int)nf)
-      laneW[l.fragment] = std::max(laneW[l.fragment], ext(label[l.id], true).x);
+    const int w = ext(label[l.id], true).x;
+    if (l.fragment < 0) moLabelW = std::max(moLabelW, w);
+    else if (l.fragment < (int)nf) laneW[l.fragment] = std::max(laneW[l.fragment], w);
   }
+
+  // The columns: the complex, then the fragments.  Each has room for a line
+  // of text per level, so no label shares a line and none is left out.
+  vector<vector<int> > column(nf + 1);
+  for (const FragDiagramLevel& l : ch.levels)
+    column[l.fragment < 0 || l.fragment >= (int)nf ? 0 : l.fragment + 1].push_back(l.id);
+  const int pitch = sh + 1;
+  int needPlot = 80;
+  for (const vector<int>& c : column) needPlot = std::max(needPlot, ((int)c.size() + 1) * pitch);
 
   vector<double> energies;
   for (const FragDiagramLevel& l : ch.levels) energies.push_back(l.energy);
@@ -393,8 +374,7 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
 
   const double growth = 1.15;
   int height = size.y;
-  for (int attempt = 0; attempt < 16; attempt++) {
-    const bool last = attempt == 15;
+  for (int attempt = 0; attempt < 40; attempt++) {
     L = FragDiagramLayout();
     L.channel = (int)channel;
     L.size = wxSize(size.x, height);
@@ -419,16 +399,18 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
     };
 
     int y = 8;
-    text(8, y, elide(dc, head, size.x - 16), pal.text, false, "title");
-    y += lh + 2;
+    for (const string& l : title) { text(8, y, l, pal.text, false, "title"); y += lh + 2; }
     for (const string& l : verdict) { text(8, y, l, pal.text, false, "verdict"); y += lh + 2; }
     if (!gap.empty()) { text(8, y, gap, pal.text, false, "gap"); y += lh + 2; }
     const int plotTop = y + 12;
-    const int footH = 8 + lh + 8 + (int)footLines.size() * (sh + 2) + 6;
+    const int footH = 8 + lh + (footLines.empty() ? 4 : 14) + (int)footLines.size() * (sh + 2);
     const int plotBottom = height - footH;
-    if (plotBottom - plotTop < 80) { height = (int)(height * growth); continue; }
+    if (plotBottom - plotTop < needPlot) { height = (int)(height * growth) + 1; continue; }
 
     const Axis ax = makeAxis(energies, eH, eL, frontier, v.breakEv, plotBottom - 4, plotTop + 4, 26);
+    if (!ax.parts.empty() && ax.parts.back().top < plotTop) { height = (int)(height * growth) + 1; continue; }
+    L.plotTop = plotTop;
+    L.plotBottom = plotBottom;
 
     // Ticks at least 2.2 lines apart; a part without one gets its own.
     const double raw = 2.2 * lh / ax.scale;
@@ -455,15 +437,17 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
     // Columns: first fragment, complex, then one lane per other fragment.
     const int lw0 = nf ? laneW[0] : 0;
     int rightW = 0;
-    for (size_t f = 1; f < nf; f++) rightW += FO_W + 8 + laneW[f] + 14;
-    int gapW = 90;
-    const int need = axisX + 12 + lw0 + 8 + FO_W + 2 * gapW + MO_W + rightW + 8;
-    if (need < size.x) gapW += (size.x - need) / 2;
-    const int x0 = axisX + 12 + lw0 + 8;          // left FO bars
+    for (size_t f = 1; f < nf; f++) rightW += FO_W + LANE + laneW[f] + 14;
+    const int moW = MO_W + LANE + moLabelW + 6;    // bars, then their labels
+    int gapW = 60;
+    const int need = axisX + 12 + lw0 + LANE + FO_W + 2 * gapW + moW + rightW;
+    if (need < size.x) gapW += std::min(100, (size.x - need) / 2);
+    const int x0 = axisX + 12 + lw0 + LANE;       // left FO bars
     const int xc = x0 + FO_W + gapW;               // complex bars
+    const int xcEnd = xc + moW;
     vector<int> xr(nf, 0);
-    int xx = xc + MO_W + gapW;
-    for (size_t f = 1; f < nf; f++) { xr[f] = xx; xx += FO_W + 8 + laneW[f] + 14; }
+    int xx = xcEnd + gapW;
+    for (size_t f = 1; f < nf; f++) { xr[f] = xx; xx += FO_W + LANE + laneW[f] + 14; }
     if (nf) xr[0] = x0;
     L.size.x = std::max(size.x, xx);
 
@@ -499,9 +483,22 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
       if (l.fragment < 0) { a = xc; w = MO_W; }
       else { a = l.fragment < (int)nf ? xr[l.fragment] : x0; w = FO_W; }
     };
-    vector<double> ly(ch.levels.size());
+    // The MO diagram's rules for close levels and labels (MoLabelRows): bars
+    // give way by a few pixels, labels take the nearest free lines.
+    vector<double> ly(ch.levels.size()), labelY(ch.levels.size());
+    for (const vector<int>& c : column) {
+      vector<int> cy;
+      vector<double> en;
+      for (int id : c) { cy.push_back((int)std::lround(ax.y(ch.levels[id].energy))); en.push_back(ch.levels[id].energy); }
+      MoLabelRows::openRows(cy, [](size_t, size_t) { return BAR_H + 4; }, plotTop + 4, plotBottom - 4, &en);
+      vector<MoLabelRows::LabelRow> rows;
+      MoLabelRows::labelRows(cy, en, sh, pitch, plotTop, plotBottom, rows);
+      for (size_t i = 0; i < c.size(); i++) ly[c[i]] = cy[i] + 0.5;
+      for (const MoLabelRows::LabelRow& r : rows)
+        for (int i : r.levels) labelY[c[i]] = r.y + 0.5;
+    }
+    vector<bool> toRight(ch.levels.size(), false);
     for (const FragDiagramLevel& l : ch.levels) {
-      ly[l.id] = std::round(ax.y(l.energy)) + 0.5;
       int a, w;
       groupX(l, a, w);
       const int n = std::max<int>(1, (int)l.numbers.size());
@@ -528,9 +525,12 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
       groupX(f, a, w);
       const bool left = f.column == 0;
       const double fx = left ? a + w + 2 : a - 2;
-      const double mx = left ? xc - 2 : xc + MO_W + 2;
+      // On the right a line meets its level through the level's label.
+      const double mx = left ? xc - 2 : xcEnd;
+      const double my = left ? ly[ln.mo] : labelY[ln.mo];
+      if (!left) toRight[ln.mo] = true;
       const int width = ln.share >= 0.5 ? 3 : ln.share >= 0.25 ? 2 : 1;
-      seg(fx, ly[ln.fo], mx, ly[ln.mo], pal.series(ln.fragment), width,
+      seg(fx, ly[ln.fo], mx, my, pal.series(ln.fragment), width,
           "line " + std::to_string(ln.fo) + " " + std::to_string(ln.mo) + " " + fmt("%.6f", ln.share));
     }
 
@@ -541,67 +541,29 @@ FragDiagramLayout layoutFragDiagram(wxDC& dc, const FragDiagramResult& d, size_t
       const string t = elide(dc, s, w);
       text(cx - ext(t, false).x / 2, namesY, t, c, false, "column");
     };
-    if (nf) name(x0 + FO_W / 2, lw0 + FO_W + 40, fragName(d, 0), pal.series(0));
-    name(xc + MO_W / 2, MO_W + 60, "complex", pal.text);
+    if (nf) name(x0 + FO_W / 2, FO_W + 2 * std::min(lw0, gapW - 20), fragName(d, 0), pal.series(0));
+    name(xc + MO_W / 2, MO_W, "complex", pal.text);
     for (size_t f = 1; f < nf; f++) name(xr[f] + FO_W / 2, FO_W + laneW[f], fragName(d, (int)f), pal.series(f));
     int fy = namesY + lh + 8;
     for (const string& l : footLines) { text(8, fy, l, pal.text, true, "note"); fy += sh + 2; }
 
-    // Level labels, lowest energy first, each at the nearest free place.
-    const wxRect bounds(axisX + 4, plotTop, L.size.x - axisX - 8, plotBottom - plotTop);
-    vector<int> order;
-    for (const FragDiagramLevel& l : ch.levels) order.push_back(l.id);
-    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return ly[a] > ly[b]; });
-    bool ok = true;
-    for (int id : order) {
-      const FragDiagramLevel& l = ch.levels[id];
-      const wxSize e = ext(label[id], true);
+    // Labels beside the bars, away from the lines, joined to them where moved.
+    for (const FragDiagramLevel& l : ch.levels) {
+      const wxSize e = ext(label[l.id], true);
       int a, w;
       groupX(l, a, w);
-      const int cy = (int)ly[id];
-      bool done = false;
-      auto put = [&](int x, int y0, bool leader, double lx1, double lx2) {
-        text(x, y0, label[id], l.fragment < 0 ? pal.text : pal.series(l.fragment), true,
-             "label " + std::to_string(id), id);
-        if (leader) seg(lx1, cy, lx2, y0 + e.y / 2.0, pal.axis, 1, "leader " + std::to_string(id));
-        L.hits.push_back({L.texts.back().r, id});
-        done = true;
-      };
-      if (l.fragment < 0) {
-        // Under or over the bars (no line ever enters the column between
-        // them), else beside the bars where no line passes.
-        const int cx = a + (w - e.x) / 2;
-        vector<wxPoint> c = {wxPoint(cx, cy + BAR_H / 2 + 5), wxPoint(cx, cy - BAR_H / 2 - 5 - e.y)};
-        for (int k : {0, -1, 1})
-          for (int side : {1, -1})
-            c.push_back(wxPoint(side > 0 ? a + w + 8 : a - 8 - e.x, cy - e.y / 2 + k * (e.y / 2)));
-        for (const wxPoint& p : c)
-          if (!done && isFree(L, wxRect(p, e), bounds)) put(p.x, p.y, false, 0, 0);
-      } else {
-        const bool left = l.column == 0;
-        const int x = left ? a - 10 - e.x : a + w + 10;
-        const double edge = left ? a - 2 : a + w + 2, end = left ? x + e.x + 2 : x - 2;
-        for (int k = 0; k <= 40 && !done; k++)
-          for (int sgn : {1, -1}) {
-            if (done || (k == 0 && sgn < 0)) continue;
-            const int y0 = cy - e.y / 2 + sgn * k * (e.y / 2 + 1);
-            if (!isFree(L, wxRect(x, y0, e.x, e.y), bounds)) continue;
-            if (k > 0 && !leaderFree(L, edge, cy, end, y0 + e.y / 2.0)) continue;
-            put(x, y0, k > 0, edge, end);
-          }
-      }
-      if (!done) {
-        ok = false;
-        if (last) {
-          const int x = l.fragment < 0 ? a + (w - e.x) / 2 : l.column == 0 ? a - 10 - e.x : a + w + 10;
-          text(x, l.fragment < 0 ? cy + 6 : cy - e.y / 2, label[id], pal.text, true,
-               "label " + std::to_string(id), id);
-        }
-      }
+      const bool left = l.fragment >= 0 && l.column == 0;
+      const int x = left ? a - LANE - e.x : a + w + LANE;
+      const double cy = ly[l.id], ry = labelY[l.id];
+      text(x, (int)std::lround(ry - e.y / 2.0), label[l.id],
+           l.fragment < 0 ? pal.text : pal.series(l.fragment), true, "label " + std::to_string(l.id), l.id);
+      L.hits.push_back({L.texts.back().r, l.id});
+      const string leader = "leader " + std::to_string(l.id);
+      if (std::fabs(ry - cy) > 2 || toRight[l.id])
+        seg(left ? a - 2 : a + w + 2, cy, left ? x + e.x + 3 : x - 3, ry, pal.axis, 1, leader);
+      if (toRight[l.id]) seg(x + e.x + 3, ry, xcEnd, ry, pal.axis, 1, leader);
     }
-    if (ok) return L;
-    if (last) { L.placed = false; return L; }
-    height = (int)(height * growth);
+    return L;
   }
   L.placed = false;
   return L;
@@ -626,6 +588,11 @@ void paintFragDiagram(wxDC& dc, const FragDiagramLayout& L, const PlotPalette& p
     dc.SetPen(pen);
     dc.DrawLine(wxRound(s.x1), wxRound(s.y1), wxRound(s.x2), wxRound(s.y2));
   }
+  // With three fragments a line can pass behind a label.
+  dc.SetPen(*wxTRANSPARENT_PEN);
+  dc.SetBrush(wxBrush(pal.background));
+  for (const FragDiagramLayout::Text& t : L.texts)
+    if (t.level >= 0) dc.DrawRectangle(t.r);
   for (const FragDiagramLayout::Bar& b : L.bars) {
     wxPen pen(b.colour, b.level == highlight ? 2 : 1, b.dashed ? wxPENSTYLE_SHORT_DASH : wxPENSTYLE_SOLID);
     dc.SetPen(pen);
@@ -746,26 +713,76 @@ FragDiagramCanvas::FragDiagramCanvas(wxWindow *parent)
   : wxScrolledCanvas(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxHSCROLL)
 {
   SetBackgroundStyle(wxBG_STYLE_PAINT);
-  SetScrollRate(10, 10);
+  SetScrollRate(5, 5);
   Bind(wxEVT_PAINT, &FragDiagramCanvas::onPaint, this);
   Bind(wxEVT_SIZE, [this](wxSizeEvent& e) { relayout(); e.Skip(); });
-  auto at = [this](wxMouseEvent& e) {
-    return p_layout.levelAt(CalcUnscrolledPosition(e.GetPosition()));
+  Bind(wxEVT_MOTION, &FragDiagramCanvas::onMotion, this);
+  // The mouse works as on the plots (XYPlotCanvas): wheel zooms, drag moves,
+  // double click shows everything.
+  Bind(wxEVT_MOUSEWHEEL, [this](wxMouseEvent& e) {
+    if (e.GetWheelRotation() != 0) zoomBy(e.GetWheelRotation() > 0 ? 1.25 : 0.8, e.GetPosition().y);
+  });
+  Bind(wxEVT_LEFT_DCLICK, [this](wxMouseEvent&) { showWhole(); });
+  auto down = [this](wxMouseEvent& e) {
+    p_dragging = false;
+    p_from = e.GetPosition();
+    p_viewFrom = GetViewStart();
+    if (!HasCapture()) CaptureMouse();
+    e.Skip();
   };
-  Bind(wxEVT_MOTION, [this, at](wxMouseEvent& e) {
-    const int l = at(e);
-    if (l != p_hover) {
-      p_hover = l;
-      Refresh();
-      if (l >= 0 && p_onLevel) p_onLevel(l, false);
-    }
-    e.Skip();
+  Bind(wxEVT_LEFT_DOWN, down);
+  Bind(wxEVT_MIDDLE_DOWN, down);
+  Bind(wxEVT_MIDDLE_UP, [this](wxMouseEvent&) { if (HasCapture()) ReleaseMouse(); });
+  Bind(wxEVT_LEFT_UP, [this](wxMouseEvent& e) {
+    const bool click = HasCapture() && !p_dragging;
+    if (HasCapture()) ReleaseMouse();
+    if (!click) return;
+    p_pick = p_layout.levelAt(CalcUnscrolledPosition(e.GetPosition()));
+    Refresh();
+    if (p_onLevel) p_onLevel(p_pick, true);
   });
-  Bind(wxEVT_LEFT_DOWN, [this, at](wxMouseEvent& e) {
-    const int l = at(e);
-    if (l >= 0 && p_onLevel) p_onLevel(l, true);
-    e.Skip();
-  });
+  Bind(wxEVT_MOUSE_CAPTURE_LOST, [this](wxMouseCaptureLostEvent&) { p_dragging = false; });
+}
+
+
+void FragDiagramCanvas::onMotion(wxMouseEvent& e)
+{
+  e.Skip();
+  if (HasCapture()) {
+    const wxPoint by = e.GetPosition() - p_from;
+    if (std::abs(by.x) + std::abs(by.y) > 4) p_dragging = true;
+    if (p_dragging) Scroll(std::max(0, p_viewFrom.x - by.x / 5), std::max(0, p_viewFrom.y - by.y / 5));
+    return;
+  }
+  const int l = p_layout.levelAt(CalcUnscrolledPosition(e.GetPosition()));
+  if (l == p_hover) return;
+  p_hover = l;
+  Refresh();
+  // A clicked level keeps its text, so that it can be read and copied.
+  if (l >= 0 && p_pick < 0 && p_onLevel) p_onLevel(l, false);
+}
+
+
+void FragDiagramCanvas::zoomBy(double factor, int at)
+{
+  const double z = std::min(12.0, std::max(1.0, p_zoom * factor));
+  if (z == p_zoom) return;
+  if (at < 0) at = GetClientSize().y / 2;
+  const double y = CalcUnscrolledPosition(wxPoint(0, at)).y;
+  const double part = (y - p_layout.plotTop) / std::max(1, p_layout.plotBottom - p_layout.plotTop);
+  p_zoom = z;
+  relayout();
+  // The energy under the pointer stays under it.
+  const double now = p_layout.plotTop + part * (p_layout.plotBottom - p_layout.plotTop);
+  Scroll(-1, std::max(0, (int)std::lround((now - at) / 5)));
+}
+
+
+void FragDiagramCanvas::showWhole()
+{
+  p_zoom = 1;
+  relayout();
+  Scroll(0, 0);
 }
 
 
@@ -774,7 +791,7 @@ void FragDiagramCanvas::setDiagram(const FragDiagramResult& d, size_t channel, c
   p_data = d;
   p_channel = channel;
   p_view = v;
-  p_hover = -1;
+  p_hover = p_pick = -1;
   relayout();
 }
 
@@ -783,8 +800,10 @@ void FragDiagramCanvas::relayout()
 {
   wxClientDC cdc(this);
   wxGCDC dc(cdc);
+  // Zooming moves the levels apart; the text keeps its size.
   const wxSize s = GetClientSize();
-  p_layout = layoutFragDiagram(dc, p_data, p_channel, p_view, wxSize(std::max(s.x, 500), std::max(s.y, 400)),
+  p_layout = layoutFragDiagram(dc, p_data, p_channel, p_view,
+                               wxSize(std::max(s.x, 500), (int)std::lround(std::max(s.y, 250) * p_zoom)),
                                PlotPalette::system());
   SetVirtualSize(p_layout.size);
   Refresh();
@@ -796,5 +815,5 @@ void FragDiagramCanvas::onPaint(wxPaintEvent&)
   wxAutoBufferedPaintDC pdc(this);
   DoPrepareDC(pdc);
   wxGCDC dc(pdc);
-  paintFragDiagram(dc, p_layout, PlotPalette::system(), p_hover);
+  paintFragDiagram(dc, p_layout, PlotPalette::system(), p_pick >= 0 ? p_pick : p_hover);
 }

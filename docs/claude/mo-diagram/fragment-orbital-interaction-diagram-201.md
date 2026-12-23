@@ -3,11 +3,15 @@ type: map
 title: "Fragment-orbital interaction diagram: ecce-fragorb diagram and the Details window's Diagram page (#201 step 3)"
 area: mo-diagram
 section: "The MO correlation diagram (#132)"
-paths: ["include/tdat/FragmentAnalysis.H", "src/tdat/resultsh5/FragmentAnalysis.C", "src/tdat/resultsh5/ecce_fragorb.C", "src/apps/organizer/FragOrbDiagram.C", "src/apps/organizer/FragOrbDetailsDialog.C", "tests/apps/fragorb_diagram_test.py", "tests/fragorb_h5/run_tests.py"]
-issues: [201]
+paths: ["include/tdat/FragmentAnalysis.H", "src/tdat/resultsh5/FragmentAnalysis.C", "src/tdat/resultsh5/ecce_fragorb.C", "src/apps/organizer/FragOrbDiagram.C", "src/apps/builder/MoLabelRows.H", "src/apps/organizer/FragOrbDetailsDialog.C", "tests/apps/fragorb_diagram_test.py", "tests/fragorb_h5/run_tests.py"]
+issues: [201, 930]
 ---
-Separate from the Builder's MO Diagram panel (MoDiagram*, #132); nothing is
-shared with it.
+Separate from the Builder's MO Diagram panel (MoDiagram*, #132), except the
+rules for close levels and labels (`MoLabelRows.H`, #930): the labels move, not
+the height. The old layout grew until every label was free: 2439 px for Cr(CO)6
+in a 370 px view. Zoom is a taller layout (`FragDiagramCanvas::zoomBy`), so the
+levels separate and the text does not grow. A line on the right meets its MO
+level through the level's label.
 
 - **What is drawn is the library's answer** (`fragorb::diagram`), the GUI only
   places it. One rule, no per-case exceptions: window levels, then the closure

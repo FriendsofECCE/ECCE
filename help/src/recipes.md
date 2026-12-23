@@ -280,22 +280,22 @@ happens, for example, when the atom was run without the field box and the
 SCF filled a different set of the degenerate d orbitals than the complex
 uses.
 
-**Details...** opens a window with:
+**Details...** opens a window of its own beside the Organizer, with
+a page each for:
 
-- every complex orbital with its energy, occupation, the part outside the
-  FOs and each FO level with a share of 1 % or more;
-- the FO levels of each fragment with their energies and occupations;
-- the partial density of states (PDOS) of each fragment and the total, and
+- the **Diagram**, described below;
+- **Complex orbitals**: every orbital with its energy, occupation, the part
+  outside the FOs and its three largest shares. Point at a row for every
+  share of 1 % or more; click a heading to sort;
+- **Fragment orbitals**: the FO levels of each fragment with their energies and occupations;
+- **PDOS and OPDOS**: the partial density of states (PDOS) of each fragment and the total, and
   the overlap population density of states (OPDOS) between the fragments,
   from `ecce-fragorb dos`: Gaussian broadening with a full width at half
   maximum of 0.3 eV, in states per eV (eV⁻¹), with a line at the midpoint
   between HOMO and LUMO. A positive OPDOS is bonding between the fragments,
   a negative one antibonding. The line under the plots gives the occupied
   overlap population, the OPDOS summed over the occupied orbitals;
-- **Export CSV...**, the share of every FO in every complex orbital.
-
-The plots are on the **PDOS and OPDOS** page; the first page is the
-**Diagram**.
+**Export CSV...** saves the share of every FO in every complex orbital.
 
 ### Diagram
 
@@ -364,11 +364,16 @@ and names those far partner levels separately. The
 HOMO–LUMO difference is given as an orbital-energy gap: a difference of
 orbital energies, not an excitation energy.
 
-Point at a level, or click it, for its composition in the text field under
+Point at a level, or click it, for its composition in the text field beside
 the diagram: energy, occupation, overlap population, the sum of its lines,
 the part outside the FOs, and every FO level (or, for an FO level, every
-complex level) with a share of 1 % or more. The text can be selected and
-copied. **Line at ≥ (%)** changes the threshold; **Save PNG...** saves
+complex level) with a share of 1 % or more. A clicked level keeps its
+text, so that it can be selected and copied; click beside the levels to let
+go. The diagram opens whole. **Zoom in**, or the mouse wheel, moves the
+levels apart while the text keeps its size; drag the diagram or use the
+scroll bars to move it; **Whole diagram**, or a double click, shows all of
+it again. Bars of close levels are moved apart by a few pixels, and a
+label that had to move is joined to its bar by a thin line. **Line at ≥ (%)** changes the threshold; **Save PNG...** saves
 the diagram on a white background.
 
 The analysis refuses calculations that are not at the same geometry

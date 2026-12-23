@@ -236,14 +236,17 @@ string FragOrbBoxResult::text() const
 }
 
 
-string fragOrbDetailsText(const FragOrbResult& r, const vector<string>& names)
+FragOrbTable fragOrbMoTable(const FragOrbResult& r, const vector<string>& names)
 {
-  string t;
+  FragOrbTable t;
+  const bool open = r.channels.size() > 1;
+  t.heads = {"MO"};
+  if (open) t.heads.push_back("Spin");
+  for (const char *h : {"Energy / eV", "Occupation", "Outside FOs / %", "Largest share", "Second", "Third", "More"})
+    t.heads.push_back(h);
   for (size_t c = 0; c < r.channels.size(); c++) {
     const FragOrbChannel& ch = r.channels[c];
     const vector<FragLevel> fos = fragLevels(r, c, names);
-    if (r.channels.size() > 1) t += string(ch.spin ? "Beta" : "Alpha") + " orbitals\n";
-    t += "   MO     E / eV    occ  outside FOs  FO levels with 1 % or more\n";
     for (size_t i = ch.mo.size(); i-- > 0;) {
       const FragOrbMo& mo = ch.mo[i];
       vector<std::pair<double, size_t> > v;
@@ -253,22 +256,56 @@ string fragOrbDetailsText(const FragOrbResult& r, const vector<string>& names)
         if (s >= 0.01) v.push_back(std::make_pair(-s, k));
       }
       std::sort(v.begin(), v.end());
-      char head[96];
-      // No "-0.0 %" for a remainder that is zero within rounding.
+      FragOrbTable::Row row;
+      auto cell = [&row](const string& text, double key) { row.cells.push_back(text); row.keys.push_back(key); };
+      const string spin = ch.spin ? "\xCE\xB2" : "\xCE\xB1";
+      cell(std::to_string(mo.index), mo.index);
+      if (open) cell(spin, ch.spin);
+      cell(f("%.3f", mo.energy), mo.energy);
+      cell(f("%.3f", mo.occupation), mo.occupation);
+      // No "-0.0" for a remainder that is zero within rounding.
       const double rest = std::fabs(mo.remainder) < 5e-4 ? 0.0 : mo.remainder;
-      snprintf(head, sizeof head, "%5d %10.3f  %5.3f  %8.1f %%  ", mo.index, mo.energy,
-               mo.occupation, 100 * rest);
-      t += head;
-      for (size_t q = 0; q < v.size(); q++)
-        t += (q ? ", " : "") + f("%.1f %%", -100 * v[q].first) + " " + fos[v[q].second].label;
-      t += "\n";
+      cell(f("%.1f", 100 * rest), rest);
+      row.tip = "MO " + std::to_string(mo.index) + (open ? " " + spin : "") + ", FO levels with 1 % or more:";
+      for (size_t q = 0; q < v.size(); q++) {
+        const string share = f("%.1f %%", -100 * v[q].first) + " " + fos[v[q].second].label;
+        if (q < 3) cell(share, -v[q].first);
+        row.tip += "\n" + share;
+      }
+      for (size_t q = v.size(); q < 3; q++) cell("", 0);
+      const size_t more = v.size() > 3 ? v.size() - 3 : 0;
+      cell(more ? "+" + std::to_string(more) : "", (double)more);
+      if (t.frontier < 0 && mo.occupation > 1e-6) t.frontier = (int)t.rows.size();
+      t.rows.push_back(row);
     }
-    t += "\n";
   }
-  t += "FO levels: fragment, position, energy / eV, occupation\n";
+  return t;
+}
+
+
+FragOrbTable fragOrbFoTable(const FragOrbResult& r, const vector<string>& names)
+{
+  FragOrbTable t;
+  const bool open = r.channels.size() > 1;
+  t.heads = {"Fragment orbital level"};
+  if (open) t.heads.push_back("Spin");
+  t.heads.push_back("Energy / eV");
+  t.heads.push_back("Occupation");
   for (size_t c = 0; c < r.channels.size(); c++)
-    for (const FragLevel& l : fragLevels(r, c, names))
-      t += "  " + l.label + f("  %.3f", l.energy) + f("  %.3f", l.occupation) + "\n";
+    for (const FragLevel& l : fragLevels(r, c, names)) {
+      FragOrbTable::Row row;
+      row.cells = {l.label};
+      row.keys = {(double)t.rows.size()};
+      if (open) {
+        row.cells.push_back(r.channels[c].spin ? "\xCE\xB2" : "\xCE\xB1");
+        row.keys.push_back(r.channels[c].spin);
+      }
+      row.cells.push_back(f("%.3f", l.energy));
+      row.keys.push_back(l.energy);
+      row.cells.push_back(f("%.3f", l.occupation));
+      row.keys.push_back(l.occupation);
+      t.rows.push_back(row);
+    }
   return t;
 }
 

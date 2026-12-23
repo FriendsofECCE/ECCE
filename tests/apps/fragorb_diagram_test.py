@@ -129,6 +129,8 @@ def run(display, work, shots):
             labels = [l for l in lay if " label " in l]
             check("%s (%s): every level has a label" % (name, where), len(labels) == len(want_levels),
                   "%d labels, %d levels" % (len(labels), len(want_levels)))
+        height = next((int(l.split()[2]) for l in lines if l.startswith("size ")), 0)
+        check("%s: the whole diagram opens in the window (#930)" % name, 0 < height <= 700, height)
         verdict = ref["channels"][0]["verdict"]
         shown = " ".join(l.split(": ", 1)[1] for l in lines if re.match(r"text .* verdict: ", l))
         check("%s: the verdict line is the CLI's" % name, shown == verdict, "%r vs %r" % (shown, verdict))
