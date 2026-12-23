@@ -86,9 +86,8 @@ bool BandPanel::Create(IPropCalculation *calculation,
   p_canvas->setShowKey(false);
   p_canvas->setLinesAsXTicks(true);
   plots->Add(p_canvas, 3, wxEXPAND);
-  //  The one line label gives this canvas the same bottom margin as the bands',
-  //  so that the two energy axes line up.
   p_dosCanvas = new XYPlotCanvas(this);
+  p_dosCanvas->alignBottomWith(p_canvas);   // one energy axis for both
   p_dosCanvas->SetMinSize(wxSize(90, 220));
   p_dosCanvas->setShowKey(false);
   p_dosCanvas->setLinesAsXTicks(true);
