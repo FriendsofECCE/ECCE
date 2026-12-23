@@ -134,6 +134,46 @@ def registered():
     check(set(re.findall(r'key="(ES[^"]+)"', edml)) <= offered, 'the summary shows settings that exist')
 
 
+def job(top, program):
+    """The job script of gensub: the files copied, the threads, the exit state."""
+    home = top / 'ecce'
+    for folder in ('scripts', 'siteconfig', 'bin', 'data/client'):
+        (home / folder).mkdir(parents=True)
+    for name in ('gensub', 'ecce_cshtosh.py'):
+        shutil.copy2(str(REPO / 'scripts' / name), str(home / 'scripts'))
+    shutil.copytree(str(PARSERS), str(home / 'scripts/parsers'))
+    shutil.copytree(str(PSEUDO), str(home / 'data/client/pseudodojo'))
+    (home / 'siteconfig/submit.site').write_text('')
+    (home / 'siteconfig/Machines').write_text('localhost\tlocalhost\tGeneric\tLocal\tUnspecified\t64:1\tssh\t:ORCA\tWS\n')
+    stand_in = '#!/bin/sh\necho "threads $OMP_NUM_THREADS"\nls Si.upf && echo "ecce-pw finished normally"\n'
+    (home / 'bin/ecce-pw').write_text(stand_in if not program else '#!/bin/sh\nexec "%s" "$@"\n' % program)
+    (home / 'bin/ecce-pw').chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k not in ('ECCE_ECCEPW', 'ECCE_PSEUDODOJO', 'OMP_NUM_THREADS')}
+    env.update(ECCE_HOME=str(home), ECCE_REALUSERHOME=str(top), HOME=str(top))
+    for name, extra, state in (('good', '', '0'), ('nofile', 'pseudo Xx Xx.upf\n', None)):
+        run = top / name
+        run.mkdir(parents=True)
+        (run / 'eccepw.epwin').write_text((HERE / 'ecce_golden/si-energy.epwin').read_text().replace(
+            'kpoints 4 4 4', 'kpoints 1 1 1') + extra)
+        made = subprocess.run([sys.executable, str(home / 'scripts/gensub'), '-H', 'localhost', '-Q', 'Shell',
+                               '-c', 'ECCE-PW', '-r', str(run), '-i', 'eccepw.epwin', '-o', 'eccepw.epwout',
+                               '-f', 'submit__pw', '-n', '2'],
+                              cwd=str(run), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        if not check((run / 'submit__pw').exists(), name + ': gensub writes the job script', made.stdout):
+            continue
+        done = subprocess.run(['sh', 'submit__pw'], cwd=str(run), env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, universal_newlines=True)
+        out = (run / 'eccepw.epwout').read_text() if (run / 'eccepw.epwout').exists() else ''
+        everything = out + done.stdout + ''.join(p.read_text() for p in run.glob('*log*') if p.is_file())
+        found = re.search(r'Final exit status = (\S+)', everything)
+        if state is None:
+            check('finished normally' not in out and not (found and found.group(1) == '0'),
+                  'a missing pseudopotential file fails the job', everything)
+        else:
+            check('ecce-pw finished normally' in out and found and found.group(1) == state,
+                  'the bundled program ran beside its pseudopotentials', everything)
+
+
 def calculate(program, folder, text, whole):
     folder.mkdir()
     functional = re.search(r'^functional (\w+)', text, re.M)[1]
@@ -174,6 +214,8 @@ def main():
         for number, (what, structure, runtype, settings, expected) in enumerate(REFUSED):
             text, said = deck(top / ('refused%d' % number), structure, runtype, settings)
             check(text is None and expected in said, 'refused: ' + what, said or text)
+        if os.name != 'nt':
+            job(top / 'job', args.program and os.path.abspath(args.program))
     finally:
         shutil.rmtree(str(top))
     return check.finish()
