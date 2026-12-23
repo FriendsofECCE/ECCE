@@ -106,6 +106,10 @@ Energy		HOMO-LUMO Gap			HLGAP		NA		PropValue	Derived
 # the calculated path (HLGAP is the gap at the k-points of the SCF).  In eV.
 Energy		Fermi Level			EFERMI		NA		PropValue	Derived
 Energy		Band Gap on the Path		BANDGAP		NA		PropValue	Derived
+# The edges of an insulator on the grid of a density of states (eV): the zero of a
+# density of states stored without a path or a Fermi level.
+Energy		Top of the Valence Band on the DOS Grid	VALENCETOP	NA		PropValue	Derived
+Energy		Bottom of the Conduction Band on the DOS Grid	CONDUCTIONBOTTOM	NA		PropValue	Derived
 # CREST conformer energies relative to the lowest, kcal/mol (class NA: stored
 # as kcal/mol, not rescaled); meaningful within one method only.
 Energy		Relative Conformer Energy		CONFREL		NA		PropTSVector<Geometry Step>

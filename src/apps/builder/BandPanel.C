@@ -124,6 +124,7 @@ void BandPanel::load()
       p_dosN.push_back(dos->value(i, 2));
     }
   p_band.reset();
+  p_dosGap = -1;
   p_zero = 0;
   p_axis = "Energy (eV)";
   if (!bands || !path || bands->rows() < 1 || bands->columns() < 1) {
@@ -132,9 +133,15 @@ void BandPanel::load()
       return;
     }
     //  Only a density of states: the Fermi level of the SCF is its zero if it
-    //  has one, else the energies stay as stored.
+    //  has one, else the top of the valence band on its grid, else as stored.
     const double fermi = number("EFERMI", NAN);
+    const double valence = number("VALENCETOP", NAN), conduction = number("CONDUCTIONBOTTOM", NAN);
     if (!std::isnan(fermi)) { p_zero = fermi; p_axis = "Energy - Fermi level (eV)"; }
+    else if (!std::isnan(valence)) {
+      p_zero = valence;
+      p_axis = "Energy - top of the valence band (eV)";
+      if (conduction > valence) p_dosGap = conduction - valence;
+    }
     const double top = *std::max_element(p_dosE.begin(), p_dosE.end()) - p_zero;
     const double bottom = *std::min_element(p_dosE.begin(), p_dosE.end()) - p_zero;
     draw(std::max(bottom, -15.0), std::min(top, 15.0));
@@ -222,8 +229,11 @@ void BandPanel::drawDos(double lo, double hi)
 
 wxString BandPanel::text() const
 {
-  if (!p_band && !p_dosE.empty())
-    return wxString::Format("Density of states, %d energies; states per eV and cell.", (int)p_dosE.size());
+  if (!p_band && !p_dosE.empty()) {
+    wxString s = wxString::Format("Density of states, %d energies; states per eV and cell.", (int)p_dosE.size());
+    if (p_dosGap > 0) s += wxString::Format(" Gap %.2f eV on this grid; zero at the top of the valence band.", p_dosGap);
+    return s;
+  }
   if (!p_band) return "No band structure in this calculation.";
   if (!p_band->problem().empty()) return U8(p_band->problem());
   return U8(p_band->words());

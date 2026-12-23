@@ -81,6 +81,14 @@ Skip=0
 End=^End of density of states
 [END]
 
+[VALENCETOP][CONDUCTIONBOTTOM]
+Script=eccepw.parse
+Begin=^\s+highest filled level on this grid
+Frequency=last
+Skip=0
+Lines=1
+[END]
+
 [BANDGAP]
 Script=eccepw.parse
 Begin=^\s+band gap\s+-?\d
