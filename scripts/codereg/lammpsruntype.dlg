@@ -54,16 +54,18 @@ int name=ES.Runtype.LAMMPS.Seed label="Random seed for the velocities:" default=
 
 box label="Stretch the cell during production" when="runtype in @MD && theory!=KremerGrest"
 check name=ES.Runtype.LAMMPS.Stretch label=" Stretch or compress the cell" default=0 export=1
-combo name=ES.Runtype.LAMMPS.StretchAxis label="Along:" choices="x|y|z" default=x export=1 enable_if="ES.Runtype.LAMMPS.Stretch"
-combo name=ES.Runtype.LAMMPS.StretchBy label="Set by:" choices="final strain|rate" default="final strain" export=1 enable_if="ES.Runtype.LAMMPS.Stretch"
-float name=ES.Runtype.LAMMPS.StretchStrain label="Final strain (negative: compression):" unit=% default=3.0 export=1 enable_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy!=rate"
-float name=ES.Runtype.LAMMPS.StretchRate label="Rate, fraction of the length:" unit=1/ps default=0.001 exp=1 export=1 enable_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy==rate"
-combo name=ES.Runtype.LAMMPS.StretchSides label="Other two directions (free: zero pressure):" choices="free|fixed" default=free export=1 enable_if="ES.Runtype.LAMMPS.Stretch"
+combo name=ES.Runtype.LAMMPS.StretchAxis label="Along:" choices="x|y|z" default=x export=1 enable_if="ES.Runtype.LAMMPS.Stretch" dep_before=ES.Runtype.LAMMPS.PressDamp
+combo name=ES.Runtype.LAMMPS.StretchBy label="Set by:" choices="final strain|rate" default="final strain" export=1 enable_if="ES.Runtype.LAMMPS.Stretch" dep_before=ES.Runtype.LAMMPS.PressDamp
+float name=ES.Runtype.LAMMPS.StretchStrain label="Final strain (negative: compression):" unit=% default=3.0 export=1 enable_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy!=rate" dep_before=ES.Runtype.LAMMPS.PressDamp
+float name=ES.Runtype.LAMMPS.StretchRate label="Rate, fraction of the length:" unit=1/ps default=0.001 exp=1 export=1 enable_if="ES.Runtype.LAMMPS.Stretch && ES.Runtype.LAMMPS.StretchBy==rate" dep_before=ES.Runtype.LAMMPS.PressDamp
+combo name=ES.Runtype.LAMMPS.StretchSides label="Other two directions (free: zero pressure):" choices="free|fixed" default=free export=1 enable_if="ES.Runtype.LAMMPS.Stretch" dep_before=ES.Runtype.LAMMPS.PressDamp
 
 box label="Restart" when="runtype in @MD && theory!=KremerGrest"
 check name=ES.Runtype.LAMMPS.WriteRestart label=" Write restart files" default=0 export=1
 int name=ES.Runtype.LAMMPS.RestartEvery label="Restart file every (steps):" default=10000 hard="[1..)" soft="[100..10000000]" export=1
 text name=ES.Runtype.LAMMPS.ContinueFrom label="Continue from (folder or file on the compute machine):" default="" export=1
+
+# dep_before on the stretch rows: lammpsruntype.py greys them before PressDamp.
 
 # Kept with the settings, where an edit of the finished input would be lost.
 box label="Own input lines" when="theory!=KremerGrest"
