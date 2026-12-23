@@ -454,6 +454,12 @@ void CalcMgrGUI::OnNewGromacsRunClick( wxCommandEvent& event )
     event.Skip();
 }
 
+void CalcMgrGUI::OnStudyFilesClick( wxCommandEvent& event )
+{
+    event.Skip();
+}
+
+
 void CalcMgrGUI::OnImportClick( wxCommandEvent& event )
 {
 ////@begin wxEVT_COMMAND_MENU_SELECTED event handler for wxID_IMPORT in CalcMgrGUI.
