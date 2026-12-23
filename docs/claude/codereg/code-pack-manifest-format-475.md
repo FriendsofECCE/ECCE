@@ -164,6 +164,12 @@ several packs: `gaussian_16_parse.py` (packs G16, G09 and G03, and `NWChem.expt`
 glob `gaussian-16*`, which leaves `gaussian_16_parse.py` out; `packs_g16` runs
 the G09 and G03 importers without the G16 files.
 
+**A file C++ or gensub opens under `ECCE_HOME` stays in the install too**, as
+`$ECCE_HOME/scripts/...` never looks in a pack: `orca-ri.defaults`
+(`OrcaRIFitting.H`, `ai.orca`; the glob `orca.*` leaves it out), `ecce-mlp`,
+`ecce-mlp-setup`, the MLP driver. In a pack it would be missed silently: the
+editor's RI defaults would come out empty.
+
 **Tests in a flag-ON build** need the packaged codes back: the fixture test
 `packs_install_built` installs every built zip into `<build>/test-packs`, and
 every test gets `ECCE_PACK_DIRS` set to it (`ENVIRONMENT_MODIFICATION`); a

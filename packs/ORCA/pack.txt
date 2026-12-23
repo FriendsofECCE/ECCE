@@ -1,0 +1,18 @@
+# ORCA as a code pack (#475); format as in packs/G09/pack.txt.  Its
+# ResourceType block is resource.xml here, not in the tree's
+# ResourceDescriptor*.xml; an install with the pack option off gets it as
+# data/client/config/codes/ORCA.xml.  Stays in the install: orca-ri.defaults
+# (include/dsm/OrcaRIFitting.H and ai.orca read it under ECCE_HOME; orca.* does
+# not match it), and what other codes import too: xtb_parse.py, nwchem_parse.py,
+# ai_common.py, atomcharges.py, cpfrag.py, excited.py, rdStandardGBS.py, the
+# mimetypes, the svg icon, the help pages.
+pack ORCA
+version 1.0.0
+min_ecce 9.7.0
+codes ORCA
+fragment ORCA
+cap ORCA.edml
+codereg orca*
+parsers ORCA.expt ai.orca orca.* orca_parse.py std2ORCA wrORCAGBS.py
+pixmaps calcorca.xpm
+verify ORCA.words
