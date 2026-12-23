@@ -695,6 +695,9 @@ class Orca(Generator):
         z = {symbol.encode(): number for number, symbol in number_to_symbol.items()}
         runs = cpPlan(base + '.frag' if 'f' in flags else '', self.d, self.value('Charge') or b'0', lambda i: z.get(self.atoms[i][0], 0))
         if runs:
+            if self.atom_basis:
+                # The fragment decks take every line of the xyz block for an atom.
+                raise GeneratorError(b'A counterpoise calculation with ORCA takes one basis set per element, not one for a single atom.\n', 255)
             cpWriteDecks(self.d, runs, 'orca')
         # Close the source before replacing it; copy overwrites across platforms.
         # A failed copy must reject the deck rather than accept the template.
