@@ -2476,6 +2476,38 @@ CASES = [
         },
     ),
     dict(
+        #  The NH2 radical, UB3LYP TDA: states of an open shell are labelled by
+        #  <S^2>, the transitions by the orbital sets (#454).
+        name='ecceqm-nh2-tda',
+        desc='ecceqm.desc',
+        fixture='ecceqm/nh2_tda.qmout',
+        parse_args=('.', 'Energy', 'DFT', 'UB3LYP', '1'),
+        expect={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(keys={
+                'EXCIENERGY': {'values': '2.37464 6.80314 7.70284', 'units': 'eV'},
+                'EXCIOSC': {'values': '0.00373869 0.00000000 0.00551695'},
+                'EXCISYM': {'values': 'S2=0.7546 S2=0.7554 S2=2.6183'},
+            }),
+        },
+    ),
+    dict(
+        #  Water, B3LYP full TD-DFT, singlets and triplets (#454).
+        name='ecceqm-h2o-full',
+        desc='ecceqm.desc',
+        fixture='ecceqm/h2o_full.qmout',
+        parse_args=('.', 'Energy', 'DFT', 'B3LYP', '0'),
+        expect={
+            'EXCIENERGY][EXCIOSC][EXCISYM][EXCITRANS': dict(keys={
+                'EXCIENERGY': {'values': '7.58370 9.51207 9.85569 6.90406 '
+                               '8.90024 9.02099', 'units': 'eV'},
+                'EXCIOSC': {'values': '0.01816745 0.00000000 0.07832195 '
+                            '0.00000000 0.00000000 0.00000000'},
+                'EXCISYM': {'values': 'singlet singlet singlet triplet '
+                            'triplet triplet'},
+            }),
+        },
+    ),
+    dict(
         #  B3LYP-D3(BJ)/def2-SVP Ar2 gradient (#453): the dispersion energy,
         #  already in TE, as EDISP.
         name='ecceqm-ar2-d3bj',

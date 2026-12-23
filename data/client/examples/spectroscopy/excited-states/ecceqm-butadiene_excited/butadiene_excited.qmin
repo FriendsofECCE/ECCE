@@ -1,0 +1,21 @@
+title trans-1,3-Butadiene, B3LYP/def2-SVP, optimisation, then singlet excited states (TDA)
+charge 0
+multiplicity 1
+method b3lyp
+basis def2-SVP
+runtype optimize
+opt_conv tight
+excited_states 6
+excited_spin singlet
+geometry
+ C      0.7300000000     0.0000000000     0.0000000000
+ C      1.4793184907     1.1109103472     0.0000000000
+ H      1.2417240034    -0.9624128762     0.0000000000
+ H      2.5616754852     1.0352245732     0.0000000000
+ H      1.0207776767     2.0942542962     0.0000000000
+ C     -0.7300000000    -0.0000000000     0.0000000000
+ C     -1.4793184907    -1.1109103472     0.0000000000
+ H     -1.2417240034     0.9624128762     0.0000000000
+ H     -2.5616754852    -1.0352245732     0.0000000000
+ H     -1.0207776767    -2.0942542962     0.0000000000
+end

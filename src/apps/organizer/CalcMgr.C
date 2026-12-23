@@ -9437,6 +9437,34 @@ static const struct { const char *name, *text; } kNotes[] = {
      "t 94.4 cm-1) and an almost zero dipole moment (0.005 D against 0.580 D"
      "), because the molecule has a centre of inversion (Cl-C-C-Cl 179.8 deg"
      "rees)."},
+    // Excited states (#454)
+    {"formaldehyde_excited",
+     "ECCE-QM, B3LYP/def2-SVP, optimisation, then the six lowest singlet and"
+     " the six lowest triplet excited states (TDA) at the optimised geometry"
+     ". This calculation shows the UV/Vis panel for a carbonyl. The lowest s"
+     "inglet, at 4.08 eV (304 nm), is the n to pi* excitation, from orbital "
+     "8 (the HOMO, the oxygen lone pair, in the molecular plane) into orbita"
+     "l 9 (the LUMO, the pi* orbital, perpendicular to it): it has no height"
+     " because the two orbitals do not overlap, so its oscillator strength i"
+     "s 0. The first band with height is state 2 at 8.20 eV (151 nm, f = 0.1"
+     "7), from orbital 8 into orbital 10, a diffuse orbital of carbon s and "
+     "hydrogen s functions rather than pi*; the pi to pi* excitation (orbita"
+     "l 7 into 9) is mixed into state 4 at 9.70 eV with f = 0.007. The table"
+     " lists the triplets after the singlets: n to pi* lies at 3.35 eV, 0.7 "
+     "eV below its singlet, and pi to pi* (7 into 9) at 5.97 eV; triplets ha"
+     "ve f = 0. Open orbitals 7, 8 and 9 under Molecular Orbitals to see the"
+     "m."},
+    {"butadiene_excited",
+     "ECCE-QM, B3LYP/def2-SVP, optimisation, then the six lowest singlet exc"
+     "ited states (TDA) at the optimised geometry of s-trans butadiene. This"
+     " calculation shows a pi to pi* band. State 1, at 6.51 eV (191 nm), has"
+     " f = 1.05: it is orbital 15 (the HOMO, pi) into orbital 16 (the LUMO, "
+     "pi*), 92 % of the state, and it is the tall band of the UV/Vis panel. "
+     "State 2, at 7.10 eV (175 nm), has no height (f = 0): it mixes orbital "
+     "14 into 16 and 15 into 17, a combination of the same symmetry as the g"
+     "round state, which light does not connect to it. Open orbitals 15 and "
+     "16 under Molecular Orbitals: the HOMO has one node across the chain, t"
+     "he LUMO two."},
     // Keto-enol tautomerism (#1098)
     {"acetone_keto",
      "ECCE-QM, B3LYP-D3(BJ)/def2-SVP, optimisation, orbitals localised. This"

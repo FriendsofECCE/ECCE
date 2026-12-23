@@ -1,0 +1,37 @@
+# expt-ecceqm-nh2-tda
+# ECCE-QM.expt ecceqm/nh2_tda.qmout
+# Golden record of what the importer DOES, not of what it
+# should do -- see expt_cases.NOTES before changing one.
+
+=== .frag
+title:	nh2_tda
+type:	molecule
+charge:	0
+num_atoms:	3
+atom_info:	symbol cart
+atom_list:
+ N 0.000000000000 0.000000000000 0.141500000000
+ H 0.000000000000 0.803800000000 -0.495300000000
+ H 0.000000000000 -0.803800000000 -0.495300000000
+
+=== .param
+title:	nh2_tda
+Category:	DFT
+Theory:	DFT
+RunType:	Energy
+Charge:	0
+ES.ChemSys.Multiplicity:	2
+ES.Theory.DFT.XCFunctionals:	B3LYP
+ES.Theory.ECCEQM.Unrestricted:	1
+ES.Theory.TDDFT.Use:	1
+ES.Theory.TDDFT.NStates:	3
+EditorFields:	ES.Theory.TDDFT.Use=toggle ES.Theory.TDDFT.NStates=integer
+SphericalBasis:	TRUE
+
+=== .gbs
+NameBasis
+basis "ao basis" spherical print
+H library "def2-SVP"
+N library "def2-SVP"
+END
+EndNameBasis

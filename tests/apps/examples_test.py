@@ -104,7 +104,10 @@ SPECTROSCOPY = {c: ORCA_RAMAN for c in (
     "alpha_d_galactopyranose")}
 SPECTROSCOPY.update({
     "water": ["TE", "VIBFREQ", "VIBIR", "MO"],
-    "ethanol": ["TE", "MO", "VIBFREQ", "VIBIR", "VIBRAM", "VIBRAMDEPOL"]})
+    "ethanol": ["TE", "MO", "VIBFREQ", "VIBIR", "VIBRAM", "VIBRAMDEPOL"],
+    # #454, ECCE-QM excited states at the optimised geometry: the UV/Vis panel.
+    "formaldehyde_excited": ["TE", "GEOMTRACE", "MO", "EXCIENERGY", "EXCIOSC", "EXCISYM", "EXCITRANS"],
+    "butadiene_excited": ["TE", "GEOMTRACE", "MO", "EXCIENERGY", "EXCIOSC", "EXCISYM", "EXCITRANS"]})
 GENCHEM = {
     "ar-gas-300K": ["dynamics:", "dynamics:TE", "dynamics:MDMSD", "dynamics:MDSPEED"],
     "he-gas": ["dynamics:", "dynamics:TE", "dynamics:MDMSD", "dynamics:MDSPEED"],

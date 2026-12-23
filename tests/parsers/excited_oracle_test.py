@@ -135,6 +135,21 @@ def main():
     compare("ecceqm-h2co-tda", found, ecceqm_oracle(path), 0.01)
     check(not re.search("Singlet|Triplet", found["EXCISYM"]["values"]), "ecce-qm labels in lower case")
 
+    # An open shell (UB3LYP TDA) is labelled by <S^2> and its transitions name
+    # the orbital sets; the full equations (TD-DFT) give the same pipeline.
+    path = os.path.join(fx, "ecceqm", "nh2_tda.qmout")
+    found = pipeline("ecceqm/nh2_tda.qmout", "ecceqm.desc")
+    compare("ecceqm-nh2-tda", found, ecceqm_oracle(path), 0.01)
+    check(found["EXCISYM"]["values"].split() == ["S2=0.7546", "S2=0.7554", "S2=2.6183"],
+          "open-shell labels: %s" % found["EXCISYM"]["values"])
+    check(found["EXCITRANS"]["values"].split()[0] == "4b>5b:0.998189",
+          "open-shell root 1: %s" % found["EXCITRANS"]["values"].split()[0])
+    path = os.path.join(fx, "ecceqm", "h2o_full.qmout")
+    found = pipeline("ecceqm/h2o_full.qmout", "ecceqm.desc")
+    compare("ecceqm-h2o-full", found, ecceqm_oracle(path), 0.01)
+    check(found["EXCISYM"]["values"].split() == ["singlet"] * 3 + ["triplet"] * 3,
+          "full TD-DFT labels: %s" % found["EXCISYM"]["values"])
+
     print("%d checks, %d failures" % (checks, failures))
     return 1 if failures else 0
 
