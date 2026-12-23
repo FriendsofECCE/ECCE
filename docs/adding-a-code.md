@@ -111,14 +111,18 @@ To have it in ECCE, put the folder in `packs/Foo` of the source, add a test like
 one above, and open a pull request. The build finds every `packs/*/pack.txt`.
 Add the name to `packs/preinstalled.txt` if it shall come with ECCE.
 
+## Settings that come from an imported output
+
+The importer writes the settings it found into `<name>.param`. ECCE keeps those it
+knows; a setting of your own must be named in one more line, with the kind of its
+field (`menu`, `toggle`, `float`, `integer` or `text`), or it is dropped:
+
+    EditorFields:	ES.Theory.SCF.Accuracy=float
+
 ## What a pack cannot do yet
 
 These need a change in ECCE's own source:
 
-- **An imported setting** is kept only if its name is in the list in
-  `DavCalculation::processImportParameters` (`src/dsm/edsiimpl/DavCalculation.C`).
-  Others are dropped without a message. The accuracy of Foo is one: it is
-  used when set in the editor, but lost by an import.
 - **Methods, solvent and basis sets in recipes** (a workflow saved to be used again) are
   translated between codes in `src/apps/organizer/Recipe.C`.
 - **Orbitals of an earlier calculation as the start** of a new one:

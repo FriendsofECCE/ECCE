@@ -85,6 +85,7 @@ def main():
     shutil.copy2(str(result), str(work / 'old.fooout'))
     rc, out = run(sys.executable, parsers / 'foo.expt', 'old.fooout')
     check(rc == 0 and 'ES.Theory.SCF.Accuracy:\t1e-8\n' in (work / 'old.param').read_text() and
+          'EditorFields:\tES.Theory.SCF.Accuracy=float\n' in (work / 'old.param').read_text() and
           'num_atoms:\t3\n' in (work / 'old.frag').read_text(), 'foo.expt imports the output', out)
 
     rc, obj, out = sb.run('remove', 'Foo')
