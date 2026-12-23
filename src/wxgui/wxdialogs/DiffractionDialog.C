@@ -1122,6 +1122,18 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   p_ions = field(sample, "Ions: none, auto, or K=1,Cl=-1", "none", 14,
                  "Scattering factors of ions instead of neutral atoms: auto reads the charges written in the structure file, or type them");
   p_pfwhm = field(sample, U("Peak width, FWHM (° 2θ)"), "0.1", 2, "Pseudo-Voigt with equal Gaussian and Lorentzian parts");
+  p_peta = field(sample, U("Peak shape η (0 Gauss, 1 Lorentz)"), "0.5", 2, "Pseudo-Voigt mixing of Lorentzian and Gaussian parts");
+  p_keepArea = check(sample, "Peak area stays when the shape changes", 2,
+                     "A wider peak gets lower, so each line keeps its integrated intensity; the default shape is drawn as before");
+  p_pref = field(sample, "Preferred orientation (h k l)", "", 2,
+                 "Direction of the preferred orientation, e.g. 0 0 1; empty = none");
+  p_prefr = field(sample, "March-Dollase strength r", "1", 2,
+                  "1 = none; below 1 plates lying on the sample, above 1 needles; the intensity of each line is averaged over its equivalent planes");
+  p_slit = choice(sample, "Divergence slit", {"None", "Fixed", "Automatic"}, 2,
+                  "Fixed: at low angle the beam is wider than the sample and the intensity falls; Automatic: the slit follows the angle");
+  p_slen = field(sample, "Sample length (mm)", "20", 2, "Length of the sample along the beam; used by a fixed slit");
+  p_srad = field(sample, "Goniometer radius (mm)", "240", 2, "Distance from sample to the source and to the detector");
+  p_sang = field(sample, U("Slit angle (°)"), "0.5", 2, "Opening angle of the fixed divergence slit");
   p_lb = field(sample, U("Thermal smearing B (Å²)"), "0", 4, "Isotropic displacement (Debye-Waller) parameter");
   p_fnoise = check(sample, "Noise", 8, "Include simulated counting noise in the detector frame", true);
 
@@ -1216,9 +1228,9 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
     c->Bind(wxEVT_TEXT, changed);
     c->Bind(wxEVT_TEXT_ENTER, changed);
   }
-  for (wxChoice *c : {p_transform, p_axis, p_zone, p_curve})
+  for (wxChoice *c : {p_transform, p_axis, p_zone, p_curve, p_slit})
     c->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { requestCalculation(); });
-  for (wxCheckBox *c : {p_selectedOnly, p_doublet, p_fnoise})
+  for (wxCheckBox *c : {p_selectedOnly, p_doublet, p_fnoise, p_keepArea})
     c->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { requestCalculation(); });
   p_fphi->Bind(wxEVT_SCROLL_CHANGED, [this](wxScrollEvent&) { requestCalculation(); });
   p_plabel->Bind(wxEVT_SPINCTRL, [this](wxCommandEvent&) { p_plot->Refresh(); });
@@ -1547,7 +1559,14 @@ bool DiffractionView::calculatePowder(string& why)
                       "--B", num(number(p_pb)),
                       "--out", p_png, "--out", p_csv};
   if (!p_debye) {
-    a.insert(a.end(), {"--fwhm", num(number(p_pfwhm)), "--table", p_tab});
+    a.insert(a.end(), {"--fwhm", num(number(p_pfwhm)), "--eta", num(number(p_peta)), "--table", p_tab});
+    if (p_keepArea->GetValue()) a.push_back("--keep-area");
+    const string dir = string(p_pref->GetValue().Strip(wxString::both).ToUTF8());
+    if (!dir.empty()) a.insert(a.end(), {"--pref", dir, "--pref-r", num(number(p_prefr))});
+    static const char *const slits[] = {"none", "fixed", "auto"};
+    const int slit = std::max(0, std::min(2, p_slit->GetSelection()));
+    if (slit) a.insert(a.end(), {"--slit", slits[slit], "--sample-length", num(number(p_slen)),
+                                 "--radius", num(number(p_srad)), "--slit-angle", num(number(p_sang))});
     addIons(a);
   }
   if (!p_measured.empty()) { a.push_back("--measured"); a.push_back(p_measured); }
@@ -2180,7 +2199,7 @@ void DiffractionView::restoreDefaults()
     p_axis->SetSelection(0); p_transform->SetSelection(0); p_scale->SetSelection(0);
     p_opacity->SetValue(100); p_selectedOnly->SetValue(!p_selectionText.empty());
   }
-  if (p_powder) { p_doublet->SetValue(true); p_plabel->SetValue(8); p_curve->SetSelection(0); }
+  if (p_powder) { p_doublet->SetValue(true); p_plabel->SetValue(8); p_curve->SetSelection(0); p_slit->SetSelection(0); p_keepArea->SetValue(false); }
   if (p_single) { p_zone->SetSelection(0); p_absent->SetValue(false); p_lhkl->SetValue(false); p_laxes->SetValue(true); }
   if (p_frame) { p_fphi->SetValue(0); p_fnoise->SetValue(true); p_flabel->SetValue(false); p_frings->SetValue(false); }
   p_exposure->SetValue(0); p_scheme->SetSelection(0);
@@ -2338,7 +2357,7 @@ wxString DiffractionView::script(const vector<string>& args)
     const string& key = args[2];
     wxTextCtrl *field = nullptr;
     const std::pair<const char*, wxTextCtrl*> fields[] = {
-      {"wavelength", p_pwave}, {"min", p_ptmin}, {"max", p_ptmax}, {"step", p_step}, {"width", p_pfwhm},
+      {"wavelength", p_pwave}, {"min", p_ptmin}, {"max", p_ptmax}, {"step", p_step}, {"width", p_pfwhm}, {"eta", p_peta}, {"pref", p_pref}, {"prefr", p_prefr}, {"slitlength", p_slen}, {"radius", p_srad}, {"slitangle", p_sang},
       {"B", p_powder ? p_pb : p_single ? p_lb : p_b}, {"distance", p_frame ? p_fdist : p_distance},
       {"film", p_film}, {"length", p_length}, {"misalignment", p_mis}, {"repeat", p_repeat},
       {"gamma", p_gamma}, {"species", p_species}, {"ions", p_ions}, {"layer", p_layerNo}, {"resolution", p_lres}, {"osc", p_fosc}};
@@ -2359,7 +2378,7 @@ wxString DiffractionView::script(const vector<string>& args)
     }
     wxChoice *choice = key == "source" ? p_source :
                        key == "scaling" ? p_scale : key == "scheme" ? p_scheme :
-                       key == "curve" ? p_curve : key == "transform" ? p_transform : key == "axis" ? p_axis : key == "zone" ? p_zone : nullptr;
+                       key == "curve" ? p_curve : key == "slit" ? p_slit : key == "transform" ? p_transform : key == "axis" ? p_axis : key == "zone" ? p_zone : nullptr;
     if (choice) {
       const int value = std::atoi(args[3].c_str());
       if (value < 0 || value >= (int)choice->GetCount()) return "invalid choice";
@@ -2367,6 +2386,11 @@ wxString DiffractionView::script(const vector<string>& args)
       wxCommandEvent event(wxEVT_CHOICE, choice->GetId());
       event.SetEventObject(choice); choice->GetEventHandler()->ProcessEvent(event);
       return "changed";
+    }
+    if (key == "keeparea") {
+      p_keepArea->SetValue(std::atoi(args[3].c_str()) != 0);
+      wxCommandEvent e(wxEVT_CHECKBOX, p_keepArea->GetId());
+      e.SetEventObject(p_keepArea); p_keepArea->GetEventHandler()->ProcessEvent(e); return "changed";
     }
     if (key == "phi") {
       p_fphi->SetValue(std::atoi(args[3].c_str()));

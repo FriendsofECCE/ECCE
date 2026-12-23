@@ -840,12 +840,69 @@ def structure_factors2(sym, frac, occ, hkl, s, bfactor=0.0):
     return f2
 
 
+def parse_hkl(text):
+    """Three integers from "1 0 0" or "1,0,0"; None for an empty text or "none"."""
+    t = str(text or "").replace(",", " ").split()
+    if not t or t == ["none"]:
+        return None
+    try:
+        v = tuple(int(x) for x in t)
+    except ValueError:
+        v = ()
+    if len(v) != 3:
+        raise ValueError("the direction needs three integers h k l, e.g. 0 0 1")
+    if v == (0, 0, 0):
+        raise ValueError("the direction 0 0 0 is no direction")
+    return v
+
+
+def march_dollase(cos_alpha, r):
+    """March-Dollase factor P = (r^2 cos^2 a + sin^2 a / r)^(-3/2) for a plane
+    normal at angle a to the preferred direction (Dollase 1986, J. Appl. Cryst.
+    19, 267).  r = 1: no preferred orientation, r < 1 plates, r > 1 needles.
+    Its mean over the sphere of directions is 1."""
+    c2 = np.asarray(cos_alpha, dtype=float) ** 2
+    return (r * r * c2 + (1.0 - c2) / r) ** -1.5
+
+
+def slit_factor(tt, mode, length=20.0, radius=240.0, angle=0.5):
+    """Divergence-slit factor on the intensity at 2theta tt (degrees), the
+    Bragg-Brentano geometry of Jenkins & Snyder, Introduction to X-ray Powder
+    Diffractometry (Wiley 1996).  Fixed slit: the beam of angle `angle` (deg)
+    covers R*angle/sin(theta) of the sample; above the overflow angle
+    sin(theta_c) = R*angle/length that fits and the factor is 1, below it only
+    length*sin(theta)/(R*angle) of the beam hits the sample.  Automatic slit:
+    the slit follows theta so that the same length is lit, the intensity
+    grows as sin(theta) (a fixed-slit pattern is the automatic one / sin(theta))."""
+    sin_t = np.sin(np.radians(np.asarray(tt, dtype=float)) / 2)
+    if mode == "fixed":
+        crit = radius * math.radians(angle) / length
+        return np.minimum(1.0, sin_t / crit)
+    if mode == "auto":
+        return sin_t
+    return np.ones_like(sin_t)
+
+
+def apply_slit(refl, mode, length=20.0, radius=240.0, angle=0.5):
+    """refl with the divergence-slit factor on every line, I_rel renormalised."""
+    if mode == "none":
+        return refl
+    f = slit_factor(refl["tt"], mode, length, radius, angle)
+    refl = dict(refl)
+    refl["I"] = refl["I"] * f
+    rel = refl["I_rel"] * f
+    refl["I_rel"] = 100.0 * rel / max(rel.max(), 1e-300)
+    return refl
+
+
 def powder_reflections(lat, sym, frac, occ, wavelength=CU_KA1, tt_min=5.0,
-                       tt_max=90.0, bfactor=0.0, dtol=1e-4):
+                       tt_max=90.0, bfactor=0.0, dtol=1e-4, pref=None, pref_r=1.0):
     """Reflections with 2theta in range, equal d merged: a dict of arrays hkl
     [n, 3] (one representative), d, tt (degrees), F (|F|, root-mean-square over
     the merged reflections), mult, I (|F|^2 * mult * Lorentz-polarisation) and
-    I_rel (largest = 100), sorted by 2theta."""
+    I_rel (largest = 100), sorted by 2theta.  pref = (h, k, l) with pref_r
+    applies March-Dollase to every reflection of a merged line separately,
+    so the symmetry equivalents are averaged."""
     recip = np.linalg.inv(lat).T            # rows b_i, a_i . b_j = delta_ij
     gmax = 2 * math.sin(math.radians(tt_max / 2)) / wavelength
     hm = [int(math.floor(gmax * np.linalg.norm(v))) for v in lat]
@@ -856,8 +913,14 @@ def powder_reflections(lat, sym, frac, occ, wavelength=CU_KA1, tt_min=5.0,
     keep = (g > 1e-9) & (g <= gmax * (1 + 1e-12)) & (tt_lo >= tt_min - 1e-9)
     hkl, g = hkl[keep], g[keep]
     f2 = structure_factors2(sym, frac, occ, hkl, g / 2.0, bfactor)
+    pw = np.ones(len(g))
+    if pref is not None and pref_r != 1.0:
+        if pref_r <= 0:
+            raise ValueError("the March-Dollase strength must be positive")
+        hv = np.array(pref, dtype=float) @ recip
+        pw = march_dollase((hkl @ recip) @ hv / (g * np.linalg.norm(hv)), pref_r)
     order = np.argsort(-1.0 / g, kind="stable")      # large d first
-    hkl, g, f2 = hkl[order], g[order], f2[order]
+    hkl, g, f2, pw = hkl[order], g[order], f2[order], pw[order]
     d = 1.0 / g
     start = 0
     out = {k: [] for k in ("hkl", "d", "tt", "F", "mult", "I")}
@@ -875,7 +938,7 @@ def powder_reflections(lat, sym, frac, occ, wavelength=CU_KA1, tt_min=5.0,
         out["tt"].append(math.degrees(2 * th))
         out["F"].append(math.sqrt(f2[start:end].mean()))
         out["mult"].append(end - start)
-        out["I"].append(f2[start:end].sum() * lp)
+        out["I"].append((f2[start:end] * pw[start:end]).sum() * lp)
         start = end
     r = {k: np.array(v) for k, v in out.items()}
     if len(r["d"]) == 0:
@@ -1167,10 +1230,13 @@ def run_reflection(a):
     return 0
 
 
-def powder_pattern(refl, tt_min=5.0, tt_max=90.0, fwhm=0.1, eta=0.5, step=0.01):
-    """(two_theta grid, intensity with the largest value 100): a pseudo-Voigt
-    of the same FWHM and mixing eta (1 = Lorentzian) on every reflection."""
-    tt = np.arange(tt_min, tt_max + step / 2, step)
+def peak_area(fwhm, eta):
+    """Area of the peak of unit height used below: the Lorentzian part
+    pi/2 * fwhm, the Gaussian part fwhm * sqrt(pi / ln 2) / 2."""
+    return fwhm * (eta * math.pi / 2 + (1 - eta) * 0.5 * math.sqrt(math.pi / math.log(2)))
+
+
+def _peaks(refl, tt, fwhm, eta):
     y = np.zeros(len(tt))
     half = 10 * fwhm
     for pos, inten in zip(refl["tt"], refl["I_rel"]):
@@ -1180,6 +1246,21 @@ def powder_pattern(refl, tt_min=5.0, tt_max=90.0, fwhm=0.1, eta=0.5, step=0.01):
         x = tt[lo:hi] - pos
         y[lo:hi] += inten * (eta / (1 + 4 * x * x / fwhm ** 2) +
                              (1 - eta) * np.exp(-4 * math.log(2) * x * x / fwhm ** 2))
+    return y
+
+
+def powder_pattern(refl, tt_min=5.0, tt_max=90.0, fwhm=0.1, eta=0.5, step=0.01, keep_area=False):
+    """(two_theta grid, intensity with the largest value 100): a pseudo-Voigt
+    of the same FWHM and mixing eta (1 = Lorentzian) on every reflection.
+    keep_area: every peak keeps its area when fwhm or eta change, the scale
+    being the one that puts the largest value of the default shape
+    (0.1, 0.5) at 100; a wider peak is then lower."""
+    tt = np.arange(tt_min, tt_max + step / 2, step)
+    y = _peaks(refl, tt, fwhm, eta)
+    if keep_area:
+        ref = _peaks(refl, tt, 0.1, 0.5)
+        y = y * peak_area(0.1, 0.5) / peak_area(fwhm, eta)
+        return tt, 100.0 * y / max(ref.max(), 1e-300)
     return tt, 100.0 * y / max(y.max(), 1e-300)
 
 
@@ -1421,10 +1502,14 @@ def run_powder(a):
     if doublet and not a.source:
         raise ValueError("--doublet needs --source cu, mo or co")
     wl = DOUBLETS[a.source][0] if doublet else a.wavelength
-    refl = powder_reflections(lat, sym, frac, occ, wl, a.tt_min, a.tt_max, a.B, a.dtol)
+    refl = powder_reflections(lat, sym, frac, occ, wl, a.tt_min, a.tt_max, a.B, a.dtol,
+                              parse_hkl(a.pref), a.pref_r)
     if doublet:
         refl = add_kalpha2(refl, a.source, a.tt_max)
-    tt, y = powder_pattern(refl, a.tt_min, a.tt_max, a.fwhm, a.eta, a.step)
+    if a.slit != "none" and not (a.sample_length > 0 and a.radius > 0 and a.slit_angle > 0):
+        raise ValueError("sample length, goniometer radius and slit angle must be positive")
+    refl = apply_slit(refl, a.slit, a.sample_length, a.radius, a.slit_angle)
+    tt, y = powder_pattern(refl, a.tt_min, a.tt_max, a.fwhm, a.eta, a.step, a.keep_area)
     meas = None
     if a.measured:
         mx, my = read_measured(a.measured)
@@ -1459,7 +1544,8 @@ def run_powder(a):
             raise ValueError("--out: unknown extension %r (png, csv)" % ext)
     n = int(shown.sum())
     info = {"atoms": len(sym), "wavelength": wl, "doublet": bool(doublet), "two_theta": [a.tt_min, a.tt_max],
-            "fwhm": a.fwhm, "eta": a.eta, "B": a.B, "reflections": n,
+            "fwhm": a.fwhm, "eta": a.eta, "B": a.B, "pref": parse_hkl(a.pref), "pref_r": a.pref_r,
+            "slit": a.slit, "reflections": n,
             "lattice": [[round(float(v), 6) for v in row] for row in lat],
             "seconds": round(time.time() - t0, 2)}
     if a.json:
@@ -2256,7 +2342,16 @@ def build_parser():
     q.add_argument("--tt-max", type=float, default=90.0, help="last 2theta, degrees")
     q.add_argument("--fwhm", type=float, default=0.1, help="peak width, degrees 2theta")
     q.add_argument("--eta", type=float, default=0.5, help="pseudo-Voigt mixing, 0 Gauss .. 1 Lorentz")
+    q.add_argument("--keep-area", action="store_true",
+                   help="peaks keep their area when --fwhm/--eta change (a wider peak is lower)")
     q.add_argument("--B", type=float, default=0.0, help="isotropic B, Angstrom^2")
+    q.add_argument("--pref", default="", help="preferred-orientation direction h,k,l (March-Dollase); empty = none")
+    q.add_argument("--pref-r", type=float, default=1.0, help="March-Dollase strength r: 1 none, <1 plates, >1 needles")
+    q.add_argument("--slit", choices=("none", "fixed", "auto"), default="none",
+                   help="divergence slit: fixed (beam overflows the sample at low angle) or automatic")
+    q.add_argument("--sample-length", type=float, default=20.0, help="sample length along the beam, mm")
+    q.add_argument("--radius", type=float, default=240.0, help="goniometer radius, mm")
+    q.add_argument("--slit-angle", type=float, default=0.5, help="fixed divergence slit angle, degrees")
     q.add_argument("--ions", default="none", help="none (neutral atoms), auto (charges written in the file) or typed charges such as K=1,Cl=-1")
     q.add_argument("--step", type=float, default=0.01, help="2theta grid, degrees")
     q.add_argument("--dtol", type=float, default=1e-4, help="reflections closer in d than this (A) are merged")

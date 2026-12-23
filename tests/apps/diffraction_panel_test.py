@@ -72,6 +72,17 @@ def main():
                  "xrd set curve 2", "wait 1200", "xrd wait",
                  "xrd export %s %s" % (path("curve-lp.png"), path("curve-lp.csv")),
                  "xrd set curve 0", "xrd set ions K=1,Cl=-1", "wait 1200", "xrd wait", "xrd state",
+                 "xrd set ions none", "wait 1200", "xrd wait",
+                 "xrd export %s %s" % (path("shape0.png"), path("shape0.csv")),
+                 "xrd set width 0.3", "xrd set eta 0.2", "wait 1200", "xrd wait",
+                 "xrd export %s %s" % (path("shape1.png"), path("shape1.csv")),
+                 "xrd set pref 1,0,0", "xrd set prefr 0.5", "wait 1200", "xrd wait",
+                 "xrd export %s %s" % (path("shape2.png"), path("shape2.csv")),
+                 "xrd set slit 1", "wait 1200", "xrd wait",
+                 "xrd export %s %s" % (path("shape3.png"), path("shape3.csv")),
+                 "xrd set keeparea 1", "wait 1200", "xrd wait",
+                 "xrd export %s %s" % (path("shape4.png"), path("shape4.csv")),
+                 "xrd options", "wait 500", "xrd screen " + path("992-pane-shape.png"),
                  "quit"]
         text, _ = bo.runScript(s, display, env, wrappers, ["-context", url], lines, png, "pane",
                                {"ECCE_PANEL_MODE": "detail"})
@@ -109,6 +120,11 @@ def main():
                  "Show LP draws both Lorentz-polarisation factors (#992)")
         bo.check("sin " in text and "f of Na+" in text, "the pointer reads f and sin theta/lambda (#992)")
         bo.check(os.path.isfile(path("992-pane-curve-f.png")), "the f curve is on screen at 1366 x 768 (#992)")
+        shapes = [path("shape%d.csv" % k) for k in range(5)]
+        bo.check(all(os.path.isfile(f) for f in shapes) and
+                 len({open(f).read() for f in shapes}) == 5,
+                 "peak width and shape, preferred orientation, slit and constant area each change the pattern (#992)")
+        bo.check(os.path.isfile(path("992-pane-shape.png")), "the new options are on screen at 1366 x 768 (#992)")
         bo.check("BUILDER: xrd: debye:1 fibre:1 powder:1 single:1 detector:1" in text,
                  "a crystal offers every view, Debye first (#1230)")
         bo.check(bool(states) and states[0].startswith("1 "), "a crystal opens on Powder")
