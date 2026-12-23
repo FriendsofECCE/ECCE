@@ -15,6 +15,9 @@ and MO Diagram each have their own older copy of the idea.
   and `fill()` must have shown or hidden the controls. Call `refit()` whenever
   controls inside appear or disappear; `Layout()` of the panel does not
   re-measure the fold.
+- Pass the style of the neighbouring buttons (`wxBU_EXACTFIT` or none) as
+  `buttonStyle`: on GTK a standard button is 34 px high and an exact-fit one
+  26, with or without the arrow, and the clip test reports the mixed row.
 - A wxWrapSizer reports a minimum height for the width it last had, and inside
   a scrolled window that width includes the scrollbar. The fold therefore lays
   its sizer out at the real width, takes the lowest edge, and overrides

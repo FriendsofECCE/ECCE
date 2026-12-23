@@ -945,7 +945,8 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
     b->SetToolTip(tip); buttons->Add(b, 0, wxRIGHT | wxBOTTOM, 4); return b;
   };
   p_options = new OptionsFold(this, "/Diffraction/OptionsOpen",
-                              "Geometry, sample and display settings of the current view");
+                              "Geometry, sample and display settings of the current view",
+                              wxBU_EXACTFIT);   // as button() below, for one row height
   buttons->Add(p_options->button(), 0, wxRIGHT | wxBOTTOM, 4);
   p_experimental = button("Experimental...", "Load a measured powder curve, or a backdrop picture for the fibre film");
   auto *png = button("Save PNG (view)...", "Export the pattern at the current zoom, including display overlays");
