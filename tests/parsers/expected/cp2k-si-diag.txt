@@ -97,6 +97,20 @@ args:    '.' 'Energy' 'QS' 'GPW' '0'
       values: -4.59E-06
       units: Hartree
 
+[SCFITERVEC][SCFCONVVEC]  Script=cp2k.scfhist  Freq=all  Skip=0  Lines=-
+  Begin=^\s+\*\*\* SCF run
+  End=^\s+Total energy:\s+-?\d
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=534 fed=17 rc=0 first-fed='  *** SCF run converged in     8 steps ***'
+    key: SCFITERVEC
+      size: 1
+      values: 8
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
 [MULLIKEN][SPINMOM]  Script=cp2k.mulliken  Freq=last  Skip=1  Lines=-
   Begin=Mulliken Population Analysis
   End=^\s*#\s+Total charge

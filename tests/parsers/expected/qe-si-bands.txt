@@ -173,3 +173,16 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       values: 0.59630
       units: eV
 
+[SCFITERVEC][SCFCONVVEC]  Script=qe.scfhist  Freq=all  Skip=0  Lines=1
+  Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=233 fed=1 rc=0 first-fed='     convergence has been achieved in   7 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 7
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+

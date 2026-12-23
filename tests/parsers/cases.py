@@ -1985,6 +1985,22 @@ CASES = [
                 'CPUSEC': {}, 'ETIME': {}}),
         },
     ),
+    # #706: h2o_relax with the second SCF not converging (derived, see
+    # fixtures/README.md).
+    dict(
+        name='qe-h2o-relax-scf-failed',
+        desc='qe.desc',
+        fixture='qe/h2o_relax_scf_failed.pwout',
+        parse_args=('.', 'GeomOpt', 'PW', 'PW', '0'),
+        silent_ok={
+            'GEOMTRACE': 'Stashed; qe.energy publishes it with the energy.',
+            'LATTICEVEC': 'Stashed; qe.energy publishes it with the energy.'},
+        expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
+        },
+    ),
     dict(
         #  The only QE fixture that is an OPTIMISATION rather than a single
         #  point, and therefore the only one that exercises [GEOMTRACE].
@@ -2010,6 +2026,9 @@ CASES = [
             'GEOMTRACE': 'Stashed; qe.energy publishes it with the energy.',
             'LATTICEVEC': 'Stashed; qe.energy publishes it with the energy.'},
         expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'values': '3', 'units': 'NA'},
+                'SCFCONVVEC': {'values': '1', 'units': 'NA'}}),
             'VERSION': dict(keys={'VERSION': {'values': 'PWSCF 6.7MaX'}}),
             #  4 energies, 4 blocks: 3 frames, each with the next energy
             #  (the last block repeats the final geometry, no SCF follows).
@@ -3056,6 +3075,22 @@ CASES = [
             'MULLIKEN][SPINMOM': dict(blocks=1, keys={
                 'MULLIKEN': {'size': '2', 'units': 'e'},
                 'SPINMOM': {'size': '2', 'units': 'e'}}),
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
+        },
+    ),
+    # #706: nio_u_opt with step 2 not converged and step 3 run as two inner
+    # SCFs under an outer loop (derived, see fixtures/README.md).
+    dict(
+        name='cp2k-nio-u-opt-scf-failed',
+        desc='cp2k.desc',
+        fixture='cp2k/nio_u_opt_scf_failed.cp2kout',
+        parse_args=('.', 'Geometry', 'QS', 'GPW', '0'),
+        expect={
+            'SCFITERVEC][SCFCONVVEC': dict(blocks=4, keys={
+                'SCFITERVEC': {'units': 'NA'},
+                'SCFCONVVEC': {'units': 'NA'}}),
         },
     ),
     dict(

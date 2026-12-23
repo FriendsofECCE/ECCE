@@ -49,6 +49,18 @@ Skip=0
 End=^\s*$
 [END]
 
+# SCF iterations and convergence per geometry step (#706): from the first
+# "SCF run" line of a step to the energy summary printed once after the last
+# inner run, so that the inner runs of an outer SCF loop make one entry.  The
+# summary's own line is no other entry's Begin.
+[SCFITERVEC][SCFCONVVEC]
+Script=cp2k.scfhist
+Begin=^\s+\*\*\* SCF run
+Frequency=all
+Skip=0
+End=^\s+Total energy:\s+-?\d
+[END]
+
 # "FORCES| Atomic forces [hartree/bohr]", a header line, one row per atom,
 # then the Sum row.  Present when the forces are requested (ENERGY_FORCE) and
 # in every optimisation.
