@@ -28,8 +28,7 @@ The atoms start on a regular lattice with an energy of about -1650 kJ/mol. The l
 melts within the first few ps, and the energy rises to about -1450 kJ/mol. From there on
 it goes up and down around one value: the first and the second half of the run have the
 same mean. The first 40 ps are the equilibration. They are in this plot, but not in the
-averages in MD Summary, because a lattice that is melting is not a liquid. To leave the
-first part out of the numbers under the plot too, set From to 40 ps.
+averages in MD Summary, because a lattice that is melting is not a liquid. The numbers under the plot in Energy terms start there too: the field From shows the start. A From of 0 takes in the whole run.
 
 What it does not show. No surface and no boiling: the box repeats itself in all
 directions and its size is fixed. Another random start changes the diffusion coefficient

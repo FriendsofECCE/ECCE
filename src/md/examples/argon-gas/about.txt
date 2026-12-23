@@ -32,8 +32,8 @@ The atoms start evenly spread, and the potential energy is almost zero. Within t
 5 to 10 ps some of them meet, and it falls to about -30 kJ/mol. After that it goes up
 and down but keeps no direction: the gas has forgotten how it was started. The first 100
 ps are the equilibration. They are in this plot, but not in the averages in MD Summary,
-because they still depend on the start that we chose. To leave the first part out of the
-numbers under the plot too, set From to 100 ps.
+because they still depend on the start that we chose. The numbers under the plot in Energy terms start there too: the field From shows the
+start. A From of 0 takes in the whole run.
 
 What it does not show. A gas at 1 bar is 20 times thinner still, and its atoms fly 20
 times farther between collisions. The run cannot show the gas becoming a liquid: the

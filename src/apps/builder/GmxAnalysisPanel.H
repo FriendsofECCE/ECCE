@@ -133,6 +133,7 @@ class GmxAnalysisPanel : public VizPropertyPanel
       MiniJson p_result;
       bool p_haveResult;
       long p_started;
+      wxString p_autoBegin;    // the production start put into "From" by a result
       bool p_painted;                      // atoms wear the RMSF colours
       std::vector<float> p_savedColours;   // the colours before
       int p_savedBinding;

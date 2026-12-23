@@ -254,7 +254,7 @@ void GmxAnalysisPanel::build()
   p_timeLabel = label("From (ps):");
   wxBoxSizer *times = new wxBoxSizer(wxHORIZONTAL);
   p_begin = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
-  p_begin->SetToolTip("First time used; empty: the start of the run, for RDF and density that of its production.");
+  p_begin->SetToolTip("First time used; empty: the start of the run; for RDF, density and the energy averages that of its production.");
   times->Add(p_begin, 0, MID | wxRIGHT, 4);
   times->Add(new wxStaticText(this, wxID_ANY, "to"), 0, MID | wxRIGHT, 4);
   p_end = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
@@ -386,7 +386,7 @@ std::string GmxAnalysisPanel::setField(const std::string& name, const std::strin
   else if (name == "slices") p_slices->SetValue(v);
   else if (name == "distance") p_distance->SetValue(v);
   else if (name == "angle") p_angle->SetValue(v);
-  else if (name == "begin") p_begin->SetValue(v);
+  else if (name == "begin") { p_autoBegin.clear(); p_begin->SetValue(v); }
   else if (name == "end") p_end->SetValue(v);
   else if (name == "axis") {
     if (!p_axis->SetStringSelection(v)) return "no axis " + value;
@@ -601,6 +601,11 @@ void GmxAnalysisPanel::finish(std::shared_ptr<Job> job)
     setStatus(U(error));
     return;
   }
+  //  The start the averages used shows in "From"; it is not sent back, so the curve stays whole.
+  if (p_begin->GetValue().IsEmpty() || p_begin->GetValue() == p_autoBegin) {
+    p_autoBegin = res.get("begin").type() == MiniJson::Number ? U(fmt(num(res.get("begin")))) : wxString();
+    p_begin->ChangeValue(p_autoBegin);
+  }
   p_lastJson = last;
   p_result = res;
   p_haveResult = true;
@@ -806,7 +811,7 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
                                                     : "Tick at least one energy term.";
     args.push_back("--terms"); args.push_back(terms);
   }
-  number(p_begin, "--begin", "The start time");
+  if (p_begin->GetValue() != p_autoBegin) number(p_begin, "--begin", "The start time");
   number(p_end, "--end", "The end time");
   return args;
 }
@@ -875,6 +880,8 @@ void GmxAnalysisPanel::redraw()
   p_plot->fitAll();
 
   std::string text;
+  if (p_result.get("averages_from").type() == MiniJson::Number && num(p_result.get("averages_from")) > 0)
+    text += "Averages from " + fmt(num(p_result.get("averages_from"))) + " ps\n";
   for (const MiniJson& s : p_result.get("summary").items()) {
     const std::string unit = s.get("unit").str();
     if (s.get("value").type() == MiniJson::Number)

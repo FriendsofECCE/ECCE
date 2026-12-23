@@ -1100,6 +1100,13 @@ class EcceMd(object):
                 (a.end is None or r[1] <= a.end + 1e-6)]
         if not rows:
             raise Failure("the run has no energies in this time")
+        # The curve keeps the equilibration; only the averages start at production
+        # (a start time given by the user, 0 too, cuts both).
+        start = self.production() if a.begin is None else None
+        first = start if start else (a.begin or 0)
+        if start:
+            res["begin"] = start
+        res["averages_from"] = first
         time = [r[1] for r in rows]
         res["x"] = {"name": "time", "unit": "ps", "values": time}
         res["series"], res["summary"] = [], []
@@ -1111,7 +1118,9 @@ class EcceMd(object):
             v = [scale * r[k + 2] for r in rows]
             unit = self.UNITS.get(heads[k + 2], pretty_unit("kJ/mol"))
             res["series"].append({"name": names[k], "unit": unit, "values": v})
-            res["summary"].append(dict(statistics(time, v), name=names[k], unit=unit))
+            kept = [i for i, t in enumerate(time) if t >= first - 1e-6] or list(range(len(time)))
+            res["summary"].append(dict(statistics([time[i] for i in kept], [v[i] for i in kept]),
+                                       name=names[k], unit=unit))
         res["notes"].append("Averages over the rows of the output's table; the error estimate is "
                             "that of the means of five blocks, the drift a least-squares line's "
                             "change from start to end.")
@@ -1259,6 +1268,8 @@ def text_report(res):
                                                   for e in g[k])))
     if res["analysis"] == "energy" and "series" not in res:
         out.write("terms: %s\n" % ", ".join(res["terms"]))
+    if res["analysis"] == "energy" and res.get("averages_from"):
+        out.write("Averages from %g ps\n" % res["averages_from"])
     for s in res.get("summary", []):
         if "value" in s:
             out.write("%s: %s %s\n" % (s["name"], fmt(s["value"]), s["unit"]))
