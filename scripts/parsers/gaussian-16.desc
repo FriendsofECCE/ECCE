@@ -696,3 +696,10 @@ Begin=Counterpoise corrected energy
 Frequency=last
 End=complexation energy.*\(corrected\)
 [END]
+
+# Mayer bond orders ("Do Mayer BO"), with the coordinates before them.
+[BONDORDER]
+Script=gaussian-16.bondorder
+File=g16.g16out
+Begin=g16.g16out
+[END]

@@ -562,6 +562,15 @@ table and playback refer to the active calculation. Test:
 `tests/apps/scan_compare_test.py`, with isolated stored fixtures copied from
 an existing scan example. Put `background 1 1 1` before screenshots.
 
+### Bond orders (#576)
+
+Properties > Charges > Bond Orders is the property `BONDORDER`: one row per
+atom pair (`C1-O2`, atoms from 1), columns distance (angstrom) and Mayer bond
+order, pairs above 0.1, final geometry. ECCE-QM (`begin bond_orders mayer` in
+its output) and ORCA always print them; Gaussian 16 when "Do Mayer BO" is
+ticked in Theory Details. Calculations stored earlier get it when their output
+is parsed again.
+
 ### Which scan/IRC point a panel's data belongs to (#1231)
 
 On a relaxed scan or an IRC, a panel with the data of one structure (charges,

@@ -818,3 +818,10 @@ Frequency=last
 Skip=0
 End=^end counterpoise
 [END]
+
+# The Mayer table has no distances: read with the coordinates before it.
+[BONDORDER]
+Script=orca.bondorder
+File=orca.orcaout
+Begin=orca.orcaout
+[END]

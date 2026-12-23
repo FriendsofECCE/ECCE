@@ -181,6 +181,18 @@ def main():
                 for a in range(int(na - 1) + 1):
                     write(b' '.join(at(row, 3*a + j) for j in range(3)) + b'\n')
             write(b'units:\nAngstrom\nEND\n')
+    elif kind == b'bond_orders':
+        # index index symbol symbol distance order, atoms counted from 0
+        rows = [f for f in lines if re.fullmatch(
+            br'\d+ \d+ [A-Za-z]+ [A-Za-z]+ \d+\.\d+ \d+\.\d+', b' '.join(f))]
+        if rows:
+            write(b'key: BONDORDER\nsize:\n' + raw(len(rows)) + b' 2\nrowlabels:\n')
+            for f in rows:
+                write(b'%s%d-%s%d\n' % (f[2], int(f[0]) + 1, f[3], int(f[1]) + 1))
+            write(b'columnlabels:\nDistance/Angstrom Order\nvalues:\n')
+            for f in rows:
+                write(b'%.4f %.4f\n' % (float(f[4]), float(f[5])))
+            write(b'units:\nNA\nEND\n')
     elif kind in (b'atoms', b'charges'):
         # index symbol Z x y z mulliken_net_charge
         # charges: index symbol net_charge; one block per scheme asked for with "charges"

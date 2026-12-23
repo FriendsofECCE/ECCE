@@ -387,6 +387,7 @@ Delta		Delta					DELTA		Percent		PropValue
 #
 Charge		Mulliken Charges			MULLIKEN	Charge		PropVector<Atom>
 Charge		Mulliken Shell Charges			MLKNSHELL	Charge		PropVector<Unknown>
+Charge		Mayer Bond Orders			BONDORDER	NA		PropTable<Unknown>
 Charge		Löwdin Charges			LOEWDIN	Charge		PropVector<Atom>
 Charge		Hirshfeld Charges			HIRSHFELD	Charge		PropVector<Atom>
 Charge		Hirshfeld (Gaussian promolecule, approximate)			HIRSHFELDGAUSS	Charge		PropVector<Atom>

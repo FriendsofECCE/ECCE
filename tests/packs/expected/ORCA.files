@@ -8,6 +8,7 @@ manifest.json
 parsers/ORCA.expt
 parsers/ai.orca
 parsers/orca.basispattern
+parsers/orca.bondorder
 parsers/orca.deltae
 parsers/orca.desc
 parsers/orca.dipole

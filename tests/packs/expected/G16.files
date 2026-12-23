@@ -12,6 +12,7 @@ parsers/gaussian-16-trace.py
 parsers/gaussian-16.aim
 parsers/gaussian-16.anharm
 parsers/gaussian-16.apt
+parsers/gaussian-16.bondorder
 parsers/gaussian-16.codebasis
 parsers/gaussian-16.counterpoise
 parsers/gaussian-16.cpusec
