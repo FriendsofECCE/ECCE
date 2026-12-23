@@ -103,16 +103,20 @@ def main():
         for key, rows in (("SCFSTEPS", "Iteration"), ("SCFLEVELS", "Iteration"), ("SCFLEVELOCC", "Orbital")):
             with open(os.path.join(props, key), "w") as f:
                 f.write(document(out, key))
+        words = re.search(r"key: SCFEQUATIONS\n.*?values:\n(.*?)\nunits:", out, re.S)[1]
+        with open(os.path.join(props, "SCFEQUATIONS"), "w") as f:
+            f.write('<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n'
+                    '<string name="SCFEQUATIONS" units="NA">%s</string>\n' % words)
         n = len(steps)
         text, shots = bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             ["wait 6000", "scfstep state", "scfstep 3", "shot step3", "scfstep 99", "shot last",
              "scfstep 1", "scfstep play", "wait 3000", "scfstep state", "scfstep stop", "wait 1500",
-             "scfstep state", "quit"],
+             "scfstep state", "scfstep equations", "shot equations", "quit"],
             png, "scfprocess", {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "SCF Process"})
         said = re.findall(r"BUILDER: scfstep (\d+) of (\d+) playing=(\d) \| (.*)", text)
-        check(len(said) == 8, "the panel answers every command")
-        if len(said) == 8:
+        check(len(said) == 9, "the panel answers every command")
+        if len(said) == 9:
             check(all(int(t[1]) == n for t in said), "all %d steps are there" % n)
             check(said[0][0] == "1" and "guessed electron density" in said[0][3], "it opens on the first step")
             total = "%.6f" % abs(float(steps[2][8 + 1]))
@@ -124,7 +128,9 @@ def main():
             check(int(said[2][0]) == n and "last step" in said[2][3], "a step too far shows the last one")
             check(said[4][2] == "1" and int(said[5][0]) > 1, "Play goes on by itself")
             check(said[6][2] == "0" and said[7][:3] == said[6][:3], "and Stop stops it")
-        for name in ("step3", "last"):
+            check("Roothaan-Hall equations: FC = SC\u03b5." in said[8][3] and "F = h + J + K." in said[8][3],
+                  "Equations shows the equations of the method")
+        for name in ("step3", "last", "equations"):
             say("screenshot: %s" % shots.get(name))
     finally:
         if display:

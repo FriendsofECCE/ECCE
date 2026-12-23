@@ -501,6 +501,13 @@ string SetupArea::basisCoefficients()
 }
 
 
+string SetupArea::basisPlot(const string& element, const string& first,
+                            const string& second, const vector<string>& options)
+{
+  return p_basisPanel ? p_basisPanel->plotFunctions(element, first, second, options) : string();
+}
+
+
 void SetupArea::basisChanged()
 {
   if (p_basisPanel) p_basisPanel->refresh();

@@ -830,6 +830,12 @@ Set-up tab: the button opens the same panel in a frame "Basis Set: <calculation>
 that belongs to that editor (one per editor, size remembered); `setup basis`
 then answers `area=basis frame=shown title=... ` and takes `filter`, `pick`,
 `all`, `clear` and `about`.
+`setup basis plot EL SET [; SET2] [; s|p|d|f] [; R] [; together]` (#1199; button **Plot
+functions...**) opens the radial functions of element EL (any symbol) in one or two library
+sets (`current` = the calculation's own) and answers `plot=` with the shells of each set and
+what the larger one adds (polarisation, diffuse). Default r²R(r)², every shell normalised to
+1; `R` plots R(r), a letter shows one kind of shell, `together` draws both sets in one plot.
+No run is needed. Core without a window: `include/dsm/BasisRadial.H` (ctest `gbsradial`).
 
 `tests/apps/basis_tool_size_test.py` (ctest `apps_basis_tool_size`) checks
 content sizing, selection-row growth and saved geometry on a private
@@ -1529,6 +1535,10 @@ step by orbital, up to five occupied and four empty) with `SCFLEVELOCC`, and
 `scf_step_orbital_energy`, and up to 30 basis functions `scf_step_orbital`. Panel **SCF
 Process** (Properties, Orbitals; no code name); Builder script command
 `scfstep <n>|play|stop|state` goes to a step, starts or stops Play, and prints the text.
+`SCFEQUATIONS` (text, sentences separated by ` | `) holds the equations of the run and
+the composition of its functional, all numbers from libxc (output lines `method`,
+`exact_exchange`, `part <weight> <libxc id> <kind> <name>` in `scf_trace`); the panel
+shows it under **Equations**, `scfstep equations [off]` opens (closes) and prints it.
 
 ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
 default 0; "Density fitting" in Theory Details), deck keyword `density_fitting

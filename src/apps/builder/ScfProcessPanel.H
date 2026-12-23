@@ -5,8 +5,10 @@
 #include <vector>
 #include "PropertyPanel.H"
 
+class wxButton;
 class wxSlider;
 class wxStaticText;
+class wxTextCtrl;
 class PlaybackControl;
 class PlaybackExtras;
 class XYPlotCanvas;
@@ -15,7 +17,7 @@ class XYPlotCanvas;
  * The self-consistent field step by step, for teaching: energy terms and
  * orbital levels against the step, a slider and play buttons, and what the
  * shown step did in plain words.  Reads SCFSTEPS, SCFLEVELS and SCFLEVELOCC
- * (and the BETA forms), which a run stores only when asked to.
+ * (and the BETA forms) and SCFEQUATIONS, which a run stores only when asked to.
  */
 class ScfProcessPanel : public PropertyPanel
 {
@@ -39,6 +41,10 @@ class ScfProcessPanel : public PropertyPanel
       bool playing() const;
       /** The sentences and the sum for the shown step. */
       wxString text() const { return p_words + "\n" + p_sum; }
+      /** What the fold Equations says, a sentence on each line; empty for an
+          output written before the engine gave it. */
+      wxString equations() const { return p_equations; }
+      void unfold(bool open);
 
    private:
       //  Hartree, as SCFSTEPS: seven terms, total, change, largest gradient.
@@ -57,7 +63,9 @@ class ScfProcessPanel : public PropertyPanel
       std::vector<std::vector<double> > p_steps;
       std::vector<Levels> p_levels;   // one, or alpha and beta
       int p_step = 0, p_delay = 800, p_wrapped = 0;
-      wxString p_words, p_sum;
+      wxString p_words, p_sum, p_equations;
+      wxButton *p_fold = 0;
+      wxTextCtrl *p_equationText = 0;
       wxStaticText *p_wordsText = 0, *p_sumText = 0, *p_note = 0;
       wxSlider *p_slider = 0;
       PlaybackControl *p_playback = 0;

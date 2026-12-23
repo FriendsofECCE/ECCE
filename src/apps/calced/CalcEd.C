@@ -1479,6 +1479,22 @@ wxString CalcEd::setupCommand(const wxString& arg)
       if (text.empty()) return "no description";
       for (char& c : text) if (c == '\n') c = '|';
       return "about=" + wxString::FromUTF8(text.c_str());
+    } else if (rest.StartsWith("plot ")) {
+      // basis plot EL SET [; SET2] [; s|p|d|...] [; R] [; together]
+      wxString args = rest.AfterFirst(' ').Trim(false);
+      const string el(args.BeforeFirst(' ').utf8_str());
+      vector<string> sets, options;
+      wxStringTokenizer parts(args.AfterFirst(' '), ";");
+      while (parts.HasMoreTokens()) {
+        const wxString one = parts.GetNextToken().Trim().Trim(false);
+        const bool option = one == "R" || one == "together" ||
+            (one.length() == 1 && wxString("spdfghik").Contains(one));
+        if (!one.empty()) (option ? options : sets).push_back(string(one.utf8_str()));
+      }
+      if (el.empty() || sets.empty() || sets.size() > 2)
+        return "usage: basis plot EL SET [; SET2] [; s|p|d|f] [; R] [; together]; SET can be current";
+      return "plot=" + wxString::FromUTF8(p_setupArea->basisPlot(el, sets[0],
+          sets.size() > 1 ? sets[1] : string(), options).c_str());
     } else if (rest == "coefficients") {
       // One line: the text's line ends are shown as '|'.
       string text = p_setupArea->basisCoefficients();

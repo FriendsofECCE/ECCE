@@ -2398,10 +2398,11 @@ CASES = [
         fixture='ecceqm/water_scf_trace.qmout',
         parse_args=('.', 'Energy', 'SCF', 'RHF', '1'),
         expect={
-            'SCFSTEPS][SCFLEVELS][SCFLEVELOCC][SCFLEVELSBETA][SCFLEVELOCCBETA': dict(blocks=1, keys={
+            'SCFSTEPS][SCFLEVELS][SCFLEVELOCC][SCFLEVELSBETA][SCFLEVELOCCBETA][SCFEQUATIONS': dict(blocks=1, keys={
                 'SCFSTEPS': {'size': '11 10', 'units': 'Hartree'},
                 'SCFLEVELS': {'size': '11 9', 'units': 'Hartree'},
                 'SCFLEVELOCC': {'size': '9', 'units': 'e'},
+                'SCFEQUATIONS': {'size': '1', 'units': 'NA'},
             }),
         },
     ),

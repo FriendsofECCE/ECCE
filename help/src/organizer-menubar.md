@@ -391,7 +391,13 @@ greyed out.
   functions added. A change is saved to the calculation at once and shows in
   the input file. **Show exponents and coefficients** lists the exponents
   and coefficients of the current assignment as the chosen code's input
-  gives them; it follows the assignment while it is open. **About this set** (folded) gives
+  gives them; it follows the assignment while it is open. **Plot functions...**
+  draws the radial functions of one element in the picked set, against the
+  distance from the nucleus: thick lines for the functions the calculation
+  uses, faint lines for the single Gaussians they are made of. **Compare with**
+  puts a second set beside it or in the same plot, and the text below says what
+  the larger set adds, such as polarisation or diffuse functions. It needs no
+  finished calculation, and any element can be typed. **About this set** (folded) gives
   the library's description and literature reference of the picked set.
   **Remove ECP**, **Remove fitting sets** and **Remove augmenting sets** take
   what was added off the checked elements or the named atoms, and **Clear all**

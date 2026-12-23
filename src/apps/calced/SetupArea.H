@@ -80,6 +80,9 @@ public:
   bool basisContraction(const std::string& el, int row,
                         const std::string& action, std::string& out);
   std::string basisCoefficients();
+  std::string basisPlot(const std::string& element, const std::string& first,
+                        const std::string& second,
+                        const std::vector<std::string>& options);
   // A user edit of an embedded dialog's field (test hook "setup set").
   bool setValue(const std::string& name, const std::string& value);
   // The details have no .dlg and opened as the Python dialog's window.

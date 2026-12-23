@@ -1,10 +1,13 @@
 #include <algorithm>
 #include <cmath>
 
+#include <wx/button.h>
 #include <wx/sizer.h>
 #include <wx/slider.h>
 #include <wx/stattext.h>
+#include <wx/textctrl.h>
 
+#include "tdat/PropString.H"
 #include "tdat/PropTable.H"
 #include "tdat/PropVector.H"
 #include "dsm/IPropCalculation.H"
@@ -54,6 +57,17 @@ bool ScfProcessPanel::Create(IPropCalculation *calculation,
   GetSizer()->Add(p_wordsText, 0, wxEXPAND | wxALL, 4);
   p_sumText = new wxStaticText(this, wxID_ANY, wxEmptyString);
   GetSizer()->Add(p_sumText, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
+
+  //  Not a wxCollapsiblePane: it resizes the docked frame.
+  p_fold = new wxButton(this, wxID_ANY, U("▸ Equations"), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT | wxBORDER_NONE);
+  p_fold->SetToolTip("The equations of this method and what its functional is made of");
+  GetSizer()->Add(p_fold, 0, wxLEFT | wxRIGHT | wxBOTTOM, 4);
+  //  A few lines high with a scroll bar, so that the plots keep their room.
+  p_equationText = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(-1, 130),
+                                  wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP);
+  GetSizer()->Add(p_equationText, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 4);
+  p_equationText->Hide();
+  p_fold->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { unfold(!p_equationText->IsShown()); });
 
   p_slider = new wxSlider(this, wxID_ANY, 1, 1, 2, wxDefaultPosition, wxDefaultSize, wxSL_HORIZONTAL);
   GetSizer()->Add(p_slider, 0, wxEXPAND | wxLEFT | wxRIGHT, 4);
@@ -121,6 +135,13 @@ void ScfProcessPanel::load()
     Levels l = spin ? levels("SCFLEVELSBETA", "SCFLEVELOCCBETA") : levels("SCFLEVELS", "SCFLEVELOCC");
     if (!l.energy.empty()) p_levels.push_back(l);
   }
+  PropString *equations = calc ? dynamic_cast<PropString*>(calc->getProperty("SCFEQUATIONS")) : 0;
+  p_equations = equations ? U(equations->value().c_str()) : wxString();
+  p_equations.Replace(" | ", "\n");
+  p_equations.Replace("SCe", U("SCε"));
+  p_equations.Replace("; e: ", U("; ε: "));
+  p_equationText->ChangeValue(p_equations);
+  p_fold->Show(!p_equations.empty());
   const int n = steps();
   p_slider->Enable(n > 1);
   p_slider->SetRange(1, std::max(2, n));
@@ -249,6 +270,14 @@ void ScfProcessPanel::wrapText()
   put(p_sumText, p_sum);
   if (width != p_wrapped) put(p_note, note);
   p_wrapped = width;
+  Layout();
+}
+
+void ScfProcessPanel::unfold(bool open)
+{
+  open = open && !p_equations.empty();
+  p_fold->SetLabel(U(open ? "▾ Equations" : "▸ Equations"));
+  p_equationText->Show(open);
   Layout();
 }
 

@@ -2439,7 +2439,7 @@ void Builder::runBuilderScript(const std::string& file)
                   bp->text().utf8_str().data());
         }
       } else if (w[0] == "scfstep" && w.size() >= 2) {
-        //  scfstep <n>|play|stop|state: the slider and Play of SCF Process.
+        //  scfstep <n>|play|stop|state|equations [off]: SCF Process.
         ScfProcessPanel *sp = 0;
         if (p_calculation)
           for (PropertyPanel *p :
@@ -2449,8 +2449,10 @@ void Builder::runBuilderScript(const std::string& file)
           outcome = "no SCF Process panel";
         } else {
           if (w[1] == "play" || w[1] == "stop") sp->play(w[1] == "play");
+          else if (w[1] == "equations") sp->unfold(w.size() < 3 || w[2] != "off");
           else if (w[1] != "state") sp->showStep(atoi(w[1].c_str()));
-          wxString said = sp->text();
+          wxString said = w[1] == "equations" ? sp->equations() : sp->text();
+          if (w[1] == "equations" && said.empty()) said = "no equations stored";
           said.Replace("\n", " | ");
           fprintf(stderr, "BUILDER: scfstep %d of %d playing=%d | %s\n", sp->step(), sp->steps(),
                   sp->playing() ? 1 : 0, said.utf8_str().data());

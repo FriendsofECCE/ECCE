@@ -348,6 +348,11 @@ run the calculation. The results do not change. Then open **Properties**,
   lines end at zero. The terms move far more than their sum.
 * The lower plot shows up to five occupied and four empty orbitals next to the
   gap. Deep core levels are left out.
+* **Equations** opens a text with the equations the run solved and what each
+  letter in them stands for. For a density functional it lists the parts and
+  their share: B3LYP, for example, is 20 % exact exchange and 80 % exchange from
+  two density functionals, plus two correlation functionals. A calculation run
+  with an older version of ECCE does not have this text.
 
 A geometry optimisation or scan keeps the steps of its last geometry. These start
 from the orbitals of the geometry before, so there are few of them: a single-point
