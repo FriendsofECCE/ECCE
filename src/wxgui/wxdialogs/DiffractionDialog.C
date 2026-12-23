@@ -1162,6 +1162,10 @@ DiffractionView::DiffractionView(wxWindow *parent, const string& structure,
   p_stepsHkl->SetToolTip("Three whole numbers, such as 1 1 1 or 1 0 -2, then Enter; a click on a peak or spot fills them in");
   which->Add(new wxStaticText(p_steps, wxID_ANY, "h k l"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
   which->Add(p_stepsHkl, 0, wxALIGN_CENTER_VERTICAL);
+  auto *planeBtn = new wxButton(p_steps, wxID_ANY, "Show plane");
+  planeBtn->SetToolTip("Draw this lattice plane in the Builder's cell (Periodic tools > Lattice planes)");
+  which->Add(planeBtn, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 8);
+  planeBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { showPlane(); });
   steps->Add(which, 0, wxBOTTOM, 4);
   p_stepsText = new wxTextCtrl(p_steps, wxID_ANY, "", wxDefaultPosition, wxSize(100, 140),
                                wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
@@ -1984,6 +1988,14 @@ void DiffractionView::pickSteps(int h, int k, int l)
   updateSteps();
 }
 
+void DiffractionView::showPlane()
+{
+  int h, k, l;
+  char rest;
+  if (p_plane && sscanf(p_stepsHkl->GetValue().ToUTF8().data(), "%d%*[ ,]%d%*[ ,]%d %c", &h, &k, &l, &rest) == 3)
+    p_plane(h, k, l);
+}
+
 void DiffractionView::updateSteps()
 {
   if (!p_steps->IsShown() || p_stepsHkl->IsEmpty()) return;
@@ -2290,6 +2302,7 @@ wxString DiffractionView::script(const vector<string>& args)
   if (args[1] == "progress")
     return wxString::Format("progress=%d running=%d", p_progress && GetSizer() && GetSizer()->IsShown(p_progress), p_process != nullptr);
   if (args[1] == "options") { openSteps(false); p_options->setOpen(true); return "done"; }
+  if (args[1] == "show-plane") { showPlane(); return "done"; }
   if (args[1] == "close-reflection") { openSteps(false); return "done"; }
   if (args[1] == "reflection") {
     if (!crystalMode(viewMode())) return "This view has no reflections.";

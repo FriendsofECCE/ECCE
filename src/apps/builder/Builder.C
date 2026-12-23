@@ -3678,6 +3678,9 @@ void Builder::eventMCB(const Event& event)
      // Settings are process-wide: every tab redraws with them.
      polyhedraSettingsChanged(event.getValue() == "valid");
    }
+   else if (name == "LatticePlanesChanged") {
+     applyPolyhedraTransparency();
+   }
    else if (name == "SelectionChanged") {
       setSelection(frag->m_atomHighLight, frag->m_bondHighLight);
       refreshSelectionPolyhedra();

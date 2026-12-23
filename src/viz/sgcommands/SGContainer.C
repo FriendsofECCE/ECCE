@@ -61,6 +61,7 @@
 #include "viz/AtomMeasureDist.H"
 #include "viz/SGLattice.H"
 #include "viz/CoordPolyhedra.H"
+#include "viz/LatticePlanes.H"
 #include "viz/SGContainer.H"
 #include "viz/VRVector.H"
 #include "viz/PropSGFragment.H"   
@@ -220,6 +221,7 @@ void SGContainer::constructor()
    p_frameBox = 0;
    latticeswitch->addChild(p_cellImages);
    p_polyhedra = new CoordPolyhedra;
+   p_planes = new LatticePlanes;
    latticeswitch->addChild(p_polyhedra->imagesRoot());
 
    // Plane switch - goes with lattice code
@@ -312,6 +314,7 @@ void SGContainer::constructor()
 
    // After the structure, so the opaque atoms are drawn before the faces.
    p_mainSep->addChild(p_polyhedra->root());
+   p_mainSep->addChild(p_planes->root());
 
    // Top for clip plane manips
    //SbBox3f bbox( -12, -12, -12, 12, 12, 12 ) ;
@@ -1371,6 +1374,7 @@ SGContainer::~SGContainer()
   if (p_dynamicStyles) p_dynamicStyles->unref();
   if (p_display) p_display->unref();
   delete p_polyhedra;
+  delete p_planes;
   delete p_frameBox;
 }
 
@@ -2063,8 +2067,36 @@ void SGContainer::setPolyhedraEnabled(bool on)
 }
 
 
+void SGContainer::setLatticePlanes(const std::vector<LatticePlanes::Spec>& s)
+{
+   p_planes->setSpecs(s);
+   SGFragment *frag = getFragment();
+   p_planes->update(frag ? frag->getLattice() : 0);
+}
+
+std::string SGContainer::latticePlanesScene()
+{
+   SoSearchAction sa;
+   sa.setType(SoIndexedFaceSet::getClassTypeId());
+   sa.setInterest(SoSearchAction::ALL);
+   sa.setSearchingAll(FALSE);
+   sa.apply(this);
+   SoPathList& paths = sa.getPaths();
+   int faces = 0;
+   for (int p = 0; p < paths.getLength(); p++)
+      for (int k = 0; k < paths[p]->getLength(); k++)
+         if (paths[p]->getNode(k)->getName() == "latticeplanes") { faces++; break; }
+   char buf[64];
+   snprintf(buf, sizeof buf, "faces=%d", faces);
+   return buf;
+}
+
 void SGContainer::updateCellImages()
 {
+   {
+      SGFragment *pf = getFragment();
+      p_planes->update(pf ? pf->getLattice() : 0);
+   }
    updatePolyhedra();
    p_cellImages->removeAllChildren();
    p_numCellImages = 0;

@@ -38,6 +38,7 @@ using namespace ecce;
 #include "viz/PBCGenerateFragCmd.H"
 
 #include "PBC.H"
+#include "LatticePlaneBox.H"
 
 //#define DEBUG
 
@@ -244,6 +245,17 @@ bool PBC::Create( wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxS
   // running through normal logic
   ewxButton *btn = (ewxButton*)FindWindow(ID_BUTTON_PBC_CREATE);
   btn->Enable(false);
+
+  // After the replication box (sizer item 4): shown with it.
+  p_planeBox = new LatticePlaneBox(p_latticePanel,
+      [this]() { return &getFW().getSceneGraph(); },
+      []() { ecce::EventDispatcher::getDispatcher().publish(ecce::Event("LatticePlanesChanged", "")); });
+  p_latticePanel->GetSizer()->Add(p_planeBox, 0, wxGROW | wxTOP, 4);
+  // The planes go with the panel: closed, they are not drawn.
+  Bind(wxEVT_SHOW, [this](wxShowEvent& e) {
+    if (p_planeBox) p_planeBox->setShown(e.IsShown());
+    e.Skip();
+  });
 
   refit();
 
@@ -474,6 +486,7 @@ void PBC::indicateHaveLattice(bool haveLattice)
    p_mainSizer->Show((size_t)0,!haveLattice);
    //p_latticePanel->Show(haveLattice);
    p_latticePanel->GetSizer()->Show((size_t)4,haveLattice);
+   if (p_planeBox) p_latticePanel->GetSizer()->Show(p_planeBox, haveLattice);
    refit();
    Enable(haveLattice);
 }
@@ -614,6 +627,7 @@ void PBC::refresh()
    }
 
    indicateHaveLattice();
+   if (p_planeBox) p_planeBox->sync();
    wxCheckBox *show = (wxCheckBox*)FindWindow(ID_CHECKBOX_PBC_SHOWLATTICE);
    showLattice((lattice || getFW().getSceneGraph().frameBox()) && show->IsChecked());
 }

@@ -34,6 +34,9 @@
 #include "tdat/TTheory.H"
 
 #include "wxgui/DiffractionDialog.H"
+#include <wx/listctrl.h>
+#include "PBC.H"
+#include "LatticePlaneBox.H"
 #include "wxgui/ewxConfig.H"
 #include "wxgui/ewxWindowUtils.H"
 
@@ -79,6 +82,7 @@ protected:
     p_dialog = builder->openResultsDiffraction();
     if (p_dialog) {
       p_dialog->dockTo(this);
+      p_dialog->setPlaneHandler([builder](int h, int k, int l) { builder->showLatticePlane(h, k, l); });
       toggle->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { p_dialog->breakout(false); });
     }
     Layout();
@@ -87,6 +91,19 @@ private:
   DiffractionDialog *p_dialog = nullptr;
 };
 IMPLEMENT_DYNAMIC_CLASS(DiffractionPropertyPanel, PropertyPanel)
+
+void Builder::showLatticePlane(int h, int k, int l)
+{
+  wxAuiPaneInfo& pane = p_mgr.GetPane(NAME_TOOL_PBC);
+  PBC *pbc = pane.IsOk() ? dynamic_cast<PBC*>(pane.window) : nullptr;
+  if (!pbc || !pbc->planeBox()) return;
+  std::string why;
+  if (!pane.IsShown()) {
+    pane.Show(true);
+    p_mgr.Update();
+  }
+  if (!pbc->planeBox()->add(h, k, l, false, why)) showMessage(why, false);
+}
 
 wxString Builder::diffractionScript(const vector<string>& args)
 {

@@ -248,6 +248,33 @@ It opens on the strongest reflection. Only one of **Reflection** and
    with the same d can have different |F|², as 101 and 011 of quartz; then the
    sum over the line is used.
 
+**Show plane** beside the indices draws the planes of this reflection in the
+structure's cell (see below).
+
+## Lattice planes in the cell
+
+The reflection h k l comes from the family of planes that cut the a axis in
+h parts, the b axis in k parts and the c axis in l parts. In the Builder,
+**Tools > Periodic Builder** has the box **Lattice planes (h k l)**; it is there
+when the structure has a cell.
+
+- Type h, k and l (negative numbers too) and press **Add**. The plane is drawn
+  see-through in the cell, clipped to it, with a coloured edge. The colour is
+  not one of the elements' colours: magenta, green, orange and violet for the
+  first to the fourth plane. Each list row gives the indices, d_hkl and the
+  colour.
+- One plane (default) is the first one through the inside of the cell: 1 1 1 is
+  the triangle through a, b and c; 2 0 0 is the plane halfway along a; 1 0 0 is
+  the face. **Whole family** draws every plane of the family that cuts the cell,
+  d_hkl apart, the faces included.
+- d_hkl = 1/|h a* + k b* + l c*|, with a*, b*, c* the reciprocal vectors of the
+  cell, so it holds for any cell. For a cubic cell it is a/√(h² + k² + l²).
+- Four planes at most. **Remove** takes the selected one away, **Remove all**
+  all of them. When the panel is closed the planes are not drawn; they are
+  back when it opens again.
+- A plane that only touches an edge or a corner of the cell is listed as
+  "none cuts it".
+
 A reflection can be **systematically absent**: the centring of the cell, a
 screw axis or a glide plane makes the atoms cancel for every crystal of that
 symmetry. The text then names the reason. For NaCl, 110 is absent because the

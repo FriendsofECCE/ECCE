@@ -165,9 +165,12 @@ void Builder::polyhedraSettingsChanged(bool clearUnread)
 // they were.
 void Builder::applyPolyhedraTransparency()
 {
-  getViewer().setBlendInsteadOfStipple(CoordPolyhedra::settings().show);
+  // The lattice planes of this structure are see-through as well (#992).
+  const bool on = CoordPolyhedra::settings().show ||
+                  (getSG() && getSG()->latticePlanes()->polygons() > 0);
+  getViewer().setBlendInsteadOfStipple(on);
   // The scene script's own capture viewer draws the same scene graph.
-  if (p_sceneViewer) p_sceneViewer->setBlendInsteadOfStipple(CoordPolyhedra::settings().show);
+  if (p_sceneViewer) p_sceneViewer->setBlendInsteadOfStipple(on);
 }
 
 void Builder::showDisplayPanel()
