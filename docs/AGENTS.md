@@ -3422,6 +3422,7 @@ Organizer, so ECCE has to be running. Output: `ok: <workflow URL>` or
     ecce-xrd fibre STRUCTURE [--select LIST] [--axis auto|selection|x,y,z] [--transform auto|helical|finite] [--map film|rz] [--out FILE]... [--json] ...
     ecce-xrd powder STRUCTURE [--source cu|mo|co] [--tt-min D] [--tt-max D] [--fwhm D] [--measured FILE] [--table FILE.csv] [--out FILE]... [--json] ...
     ecce-xrd reflection STRUCTURE H K L [--source cu|mo|co] [--wavelength A] [--B A2] [--ions none|auto|K=1,Cl=-1] [--out FILE] [--json]
+    ecce-xrd factors [--species Na+,Cl-,O2-] [--source cu|mo|co] [--wavelength A] [--tt-min D] [--tt-max D] [--step D] [--out FILE.csv] [--json]
     ecce-xrd debye STRUCTURE [--select LIST] [--source cu|mo|co] [--wavelength A] [--no-doublet] [--tt-min D] [--tt-max D] [--step D] [--B A2] [--measured FILE] [--out FILE]... [--json]
     ecce-xrd layer STRUCTURE (--zone h=N|k=N|l=N | --normal U V W [--offset N]) [--resolution D] [--out FILE]... [--json] ...
     ecce-xrd frame STRUCTURE [--source cu|mo|co] [--phi D] [--osc D] [--distance MM] [--label N] [--out FILE]... [--json] ...
@@ -3457,6 +3458,13 @@ as `Na1+`, `O2-`; PDB columns 79-80), `K=1,Cl=-1` types it, `none` is the defaul
 Table: Li+, Na+, K+, Mg2+, Ca2+, O2-, F-, Cl-, Br- (IT92 via gemmi); any other
 charge falls back to the neutral atom. With K+/Cl- the KCl 111 line is below 0.5 %
 of 200.
+
+`ecce-xrd factors` prints f(2θ) and sin θ/λ for atoms or ions (`Na+`, `Cl-`, `O2-`,
+`Mg2+`, `Fe`; an ion missing from the table falls back to the neutral atom with a
+note on stderr) and the Lorentz-polarisation factors: single crystal
+(1 + cos² 2θ)/sin 2θ, powder (1 + cos² 2θ)/(sin² θ cos θ), the latter exactly the
+LP of the powder table. `--json` gives `columns` and `rows`; `--out F.csv` the same
+as CSV. 2θ must lie between 0 and 180 (exclusive).
 
 `debye` needs no lattice. It calculates the orientational average
 `I(q) = sum_i f_i(q)^2 + 2 sum_{i<j} f_i(q) f_j(q) sinc(q r_ij)`, with

@@ -1479,6 +1479,85 @@ def run_powder(a):
     return 0
 
 
+# ------------------------------------------------------ factors against 2 theta
+
+def species_key(text):
+    """Table key for "Na+", "Cl-", "O2-", "Fe": the ion when the table has it,
+    else the neutral atom (the second value says it fell back)."""
+    el = _norm_symbol(text)
+    q = _label_charge("Xx" + text.strip()[len(el):]) if text.strip()[len(el):] else 0
+    key = ion_key(el, q)
+    return key, bool(q) and key == el
+
+
+def lp_single(tt):
+    """Lorentz-polarisation factor of a rotating single crystal,
+    (1 + cos^2 2theta) / sin 2theta; 2theta in degrees."""
+    x = np.radians(np.asarray(tt, dtype=float))
+    return (1 + np.cos(x) ** 2) / np.sin(x)
+
+
+def lp_powder(tt):
+    """Lorentz-polarisation factor of a powder line, as in the pattern:
+    (1 + cos^2 2theta) / (sin^2 theta cos theta)."""
+    x = np.radians(np.asarray(tt, dtype=float))
+    return (1 + np.cos(x) ** 2) / (np.sin(x / 2) ** 2 * np.cos(x / 2))
+
+
+def factor_curves(species, tt, wavelength):
+    """{"s": sin(theta)/lambda, "f": {name: f}, "LP_single", "LP_powder"} on the
+    2theta grid tt (degrees)."""
+    tt = np.asarray(tt, dtype=float)
+    s = np.sin(np.radians(tt / 2)) / wavelength
+    return {"two_theta": tt, "s": s,
+            "f": {k: form_factor(k, s) for k in species},
+            "LP_single": lp_single(tt), "LP_powder": lp_powder(tt)}
+
+
+def run_factors(a):
+    wl = DOUBLETS[a.source][0] if a.source else a.wavelength
+    names = [n for n in re.split(r"[,\s]+", a.species) if n]
+    if not names:
+        raise ValueError("--species: give elements or ions such as Na+,Cl-")
+    species, notes = [], []
+    for n in names:
+        key, fell = species_key(n)
+        if fell:
+            notes.append("%s is not in the table: the neutral atom %s is used" % (n, key))
+        if key not in species:
+            species.append(key)
+    if not 0 < a.tt_min < a.tt_max < 180 or a.step <= 0:
+        raise ValueError("2theta must satisfy 0 < min < max < 180 and the step be positive")
+    if np.sin(np.radians(a.tt_max / 2)) / wl > 2.0:
+        notes.append("sin theta/lambda is beyond the range of the fit (2 per angstrom)")
+    tt = np.arange(a.tt_min, a.tt_max + a.step / 2, a.step)
+    c = factor_curves(species, tt, wl)
+    head = ["two_theta", "sin_theta_over_lambda"] + ["f_" + k for k in species] + ["LP_single", "LP_powder"]
+    rows = [[tt[i], c["s"][i]] + [c["f"][k][i] for k in species] + [c["LP_single"][i], c["LP_powder"][i]]
+            for i in range(len(tt))]
+    for out in a.out or []:
+        if os.path.splitext(out)[1].lower() != ".csv":
+            raise ValueError("--out: only .csv is written for the factors")
+        with open(out, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(head)
+            for r in rows:
+                w.writerow(["%.4f" % r[0], "%.5f" % r[1]] + ["%.5g" % v for v in r[2:]])
+    if a.json:
+        print(json.dumps({"wavelength": wl, "species": species, "notes": notes, "columns": head,
+                          "rows": [[float(v) for v in r] for r in rows]}))
+        return 0
+    for n in notes:
+        print("Note: " + n, file=sys.stderr)
+    print("Wavelength %g A. f in electrons; LP single crystal = (1 + cos^2 2t)/sin 2t, "
+          "powder = (1 + cos^2 2t)/(sin^2 t cos t)." % wl)
+    fmt = "%8s %9s" + " %9s" * (len(head) - 2)
+    print(fmt % tuple(["2theta", "s"] + head[2:]))
+    for r in rows:
+        print(fmt % tuple(["%.2f" % r[0], "%.4f" % r[1]] + ["%.4g" % v for v in r[2:]]))
+    return 0
+
+
 # --------------------------------------------------------------- Debye sum
 
 DEBYE_DIRECT_LIMIT = 300
@@ -2199,6 +2278,16 @@ def build_parser():
     r.add_argument("--json", action="store_true")
     r.set_defaults(func=run_reflection)
 
+    fa = sub.add_parser("factors", help="atomic or ionic form factor f and the Lorentz-polarisation factors against 2theta")
+    fa.add_argument("--species", default="Na+,Cl-", help="elements or ions, e.g. Na+,Cl-,O2-,Fe")
+    fa.add_argument("--wavelength", type=float, default=CU_KA1, help="Angstrom (Cu Ka1)")
+    fa.add_argument("--source", choices=sorted(DOUBLETS), help="use the Ka1 wavelength of cu, mo or co")
+    fa.add_argument("--tt-min", type=float, default=5.0, help="degrees 2theta")
+    fa.add_argument("--tt-max", type=float, default=150.0, help="degrees 2theta")
+    fa.add_argument("--step", type=float, default=5.0, help="degrees 2theta")
+    fa.add_argument("--out", action="append", help="write a .csv (may be repeated)")
+    fa.add_argument("--json", action="store_true")
+    fa.set_defaults(func=run_factors)
     d = sub.add_parser("debye", help="molecule or cell contents: orientationally averaged Debye scattering")
     d.add_argument("structure", help=".xyz, .mvm, .pdb or .cif (cell contents)")
     d.add_argument("--select", default="", help="atom numbers from 1, e.g. 1-40,57")
