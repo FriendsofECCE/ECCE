@@ -2,7 +2,7 @@
 type: map
 title: "ECCE-PW as a code: settings, cutoffs from the elements, band path from the lattice, a pack behind ECCE_OFFER_PW (#1189)"
 area: codereg
-paths: ["packs/ECCE-PW/pack.txt", "packs/ECCE-PW/resource.xml", "data/client/cap/ECCE-PW.edml", "scripts/parsers/ai.eccepw", "scripts/parsers/eccepw.desc", "scripts/parsers/eccepw.parse", "scripts/parsers/ECCE-PW.expt", "scripts/parsers/eccepw_check.py", "scripts/parsers/eccepw_lattice.py", "scripts/parsers/eccepw_job.py", "scripts/codereg/eccepwtheory.dlg", "scripts/codereg/eccepwruntype.dlg", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/pw/ecce_input_test.py"]
+paths: ["packs/ECCE-PW/pack.txt", "packs/ECCE-PW/resource.xml", "data/client/cap/ECCE-PW.edml", "scripts/parsers/ai.eccepw", "scripts/parsers/eccepw.desc", "scripts/parsers/eccepw.parse", "scripts/parsers/ECCE-PW.expt", "scripts/parsers/eccepw_lattice.py", "scripts/parsers/eccepw_job.py", "scripts/codereg/eccepwtheory.dlg", "scripts/codereg/eccepwruntype.dlg", "tools/packs/build_pack.py", "src/dsm/xml/JCode.C", "tests/pw/ecce_input_test.py"]
 issues: [1032, 1189]
 ---
 - **Hidden**: `offer ECCE_OFFER_PW` in `pack.txt` keeps the pack out of the build

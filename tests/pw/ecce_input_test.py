@@ -118,7 +118,7 @@ def tables():
 def registered():
     spec = build_pack.read_spec(REPO / 'packs/ECCE-PW/pack.txt')
     files = [path for _, path in build_pack.tree_files(spec)]
-    check(len(files) == 11 and all(f.is_file() for f in files), 'the files of the pack', files)
+    check(len(files) == 12 and all(f.is_file() for f in files), 'the files of the pack', files)
     check(spec.get('offer') == 'ECCE_OFFER_PW' and 'ECCE-PW' not in build_pack.preinstalled(), 'behind its switch')
     edml = (REPO / 'data/client/cap/ECCE-PW.edml').read_text()
     source = (PARSERS / 'ai.eccepw').read_text()
