@@ -904,6 +904,81 @@ void SoWxRenderArea::requestRedraw()
 }
 
 
+void SoWxRenderArea::Refresh(bool eraseBackground, const wxRect *rect)
+{
+  p_drawnNode = 0;
+  wxGLCanvas::Refresh(eraseBackground, rect);
+}
+
+
+void SoWxRenderArea::keepPicture()
+{
+  p_keptValid = false;
+  if (!p_slow || !isDoubleBuffer() || !isRGBMode() || p_glxSize[0] < 1 ||
+      p_glxSize[1] < 1)
+    return;
+  while (glGetError() != GL_NO_ERROR) {}
+  glPushAttrib(GL_TEXTURE_BIT | GL_ENABLE_BIT);
+  if (!p_kept) glGenTextures(1, &p_kept);
+  glBindTexture(GL_TEXTURE_2D, p_kept);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, p_glxSize[0], p_glxSize[1], 0);
+  glPopAttrib();
+  // OpenGL 1.1 (Windows without a driver) refuses the size: draw as before.
+  p_keptValid = glGetError() == GL_NO_ERROR;
+  p_keptSize = p_glxSize;
+}
+
+
+bool SoWxRenderArea::showKeptPicture()
+{
+  if (!p_keptValid || p_band || !sceneIsDrawn() || p_keptSize != p_glxSize) return false;
+  glPushAttrib(GL_ALL_ATTRIB_BITS);
+  glViewport(0, 0, p_glxSize[0], p_glxSize[1]);
+  glMatrixMode(GL_PROJECTION);
+  glPushMatrix();
+  glLoadIdentity();
+  glMatrixMode(GL_MODELVIEW);
+  glPushMatrix();
+  glLoadIdentity();
+  glMatrixMode(GL_TEXTURE);
+  glPushMatrix();
+  glLoadIdentity();
+  glDisable(GL_LIGHTING);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glDisable(GL_ALPHA_TEST);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_SCISSOR_TEST);
+  glDisable(GL_STENCIL_TEST);
+  glDisable(GL_POLYGON_STIPPLE);
+  glDisable(GL_FOG);
+  for (int i = 0; i < 6; ++i) glDisable(GL_CLIP_PLANE0 + i);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+  glEnable(GL_TEXTURE_2D);
+  glBindTexture(GL_TEXTURE_2D, p_kept);
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+  glColor4f(1, 1, 1, 1);
+  glBegin(GL_QUADS);
+  glTexCoord2f(0, 0); glVertex2f(-1, -1);
+  glTexCoord2f(1, 0); glVertex2f(1, -1);
+  glTexCoord2f(1, 1); glVertex2f(1, 1);
+  glTexCoord2f(0, 1); glVertex2f(-1, 1);
+  glEnd();
+  glPopMatrix();
+  glMatrixMode(GL_PROJECTION);
+  glPopMatrix();
+  glMatrixMode(GL_MODELVIEW);
+  glPopMatrix();
+  glPopAttrib();
+  glFlush();
+  SwapBuffers();
+  return true;
+}
+
+
 /**
  * Schedule a redraw to happen sometime soon.
  */
@@ -1231,6 +1306,11 @@ void SoWxRenderArea::redraw()
     glDrawBuffer(GL_FRONT);
   }
   
+  if (!p_drawToFrontBuffer && !p_windowResized && showKeptPicture()) {
+    traceDraw(this, "kept picture shown", 0);
+    return;
+  }
+  p_keptValid = false;
   const wxLongLong started = wxGetLocalTimeMillis();
 
   if (p_windowResized) {
@@ -1276,6 +1356,8 @@ void SoWxRenderArea::redraw()
   if (isRGBMode())
     makeFrameOpaque(this, getBackgroundColor(), p_glxSize[0], p_glxSize[1]);
 
+  if (!p_drawToFrontBuffer) keepPicture();
+
   // swap those buffers!
   if (isDoubleBuffer()) {
     if (p_drawToFrontBuffer && isDrawToFrontBufferEnable()) {
@@ -1293,8 +1375,9 @@ void SoWxRenderArea::redraw()
   else
     glFlush();
   
-  traceDraw(this, "scene drawn",
-            (wxGetLocalTimeMillis() - started).ToDouble());
+  const double ms = (wxGetLocalTimeMillis() - started).ToDouble();
+  p_slow = ms > 50;
+  traceDraw(this, "scene drawn", ms);
 
   // clear this flag now that we have drawn
   p_drawToFrontBuffer = false;

@@ -148,6 +148,9 @@ public:
   // Asks for a new drawing even where the scene graph has not changed
   // (transparency, antialiasing, size).
   void requestRedraw();
+  // Everybody who calls Refresh() on the canvas wants a new drawing.  An
+  // exposure of the window does not come through here.
+  void Refresh(bool eraseBackground = true, const wxRect *rect = NULL) override;
   
   // Call this convenience method to have this render area redraw
   // whenever the selection list changes in the passed node. This
@@ -323,6 +326,14 @@ private:
 
   uint64_t p_drawnNode = 0;     // node id of the scene last drawn
   SbColor p_drawnBackground;
+
+  // A slow drawing is kept as a texture, for exposures.
+  bool p_slow = false;
+  unsigned int p_kept = 0;
+  bool p_keptValid = false;
+  SbVec2s p_keptSize = SbVec2s(0, 0);
+  void keepPicture();
+  bool showKeptPicture();
 
   FrameCallback p_frameCB;
   void *p_frameCBData;
