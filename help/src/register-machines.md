@@ -235,6 +235,22 @@ registered.
    be added.
 5. Press **Add**, then **Save**.
 
+## Test a code on a machine
+
+Select a saved machine, open the **Codes** tab, select a code and press
+**Test job**. ECCE runs a small stored example of that code on the machine and
+says in one sentence whether it finished or failed (with the last lines of its
+output), or that it is still waiting in the queue. The button is grey for a
+code with no stored example; its tip says so.
+
+- ECCE must be running (start it with `ecce`): the job is launched by the
+  Organizer, as any calculation is.
+- Save first: the test uses the saved settings, not what is in the form.
+- On a machine with a queue ECCE asks before it submits: 1 core, 10 minutes,
+  the machine's default queue and account.
+- The calculation is kept in the project **Machine_tests**, in a folder named
+  after the code and the machine. Close the window at any time; the job goes on.
+
 ## Set the environment for Gaussian 16
 
 Gaussian 16 needs `g16root` and a scratch directory before it starts. Set

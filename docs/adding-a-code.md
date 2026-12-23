@@ -169,3 +169,19 @@ These need a change in ECCE's own source:
 
 The check of the input before a launch does not need this: the pack may bring its rules as
 `parsers/foo_check.py`. Without it only the general checks are made.
+
+## A test job for Register Machines
+
+Register Machines' **Test job** button runs a small stored example of the code
+on a machine. Ship one with the pack (`examples/<set>/<example>/`, as for any
+example, so the Organizer imports it) and name it in `cap/Foo.edml`, next to
+`<ProgramNames>`:
+
+```xml
+<ProgramTest>Examples/Getting_Started/ammonia</ProgramTest>
+```
+
+The text is the calculation's path in the Organizer's tree: `Examples/`, the
+set's name with underscores for spaces, the topic if there is one, and the
+calculation's name. Choose an example that runs in seconds on one core. Without
+the element the button is grey.
