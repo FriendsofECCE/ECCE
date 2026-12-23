@@ -459,14 +459,16 @@ EDSI *EDSIFactory::getEDSI(const EcceURL& url)
  * Returns the virtual document at the given url.
  *
  * @param url the url of the virtual document
+ * @param known the document's own properties, if just read (see VDoc)
  * @return the pointer to the virtual document, 0 if an error occurs
  */
-VDoc* EDSIFactory::getVdoc(const EcceURL& url)
+VDoc* EDSIFactory::getVdoc(const EcceURL& url,
+                           const vector<MetaDataResult> *known)
 {
   VDoc *ret = 0;
 
   try {
-    ret = new VDoc(url);
+    ret = new VDoc(url, false, known);
   }
   catch (...) {
     ret = 0;

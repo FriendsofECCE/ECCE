@@ -107,6 +107,13 @@ class EDSI {
       */
      virtual bool listCollection(vector<ResourceMetaDataResult>& results) = 0;
      /**
+      *  The current url and everything below it with all their properties,
+      *  the empty ones too, in one request.  False when that is refused or
+      *  would save nothing (local files).
+      */
+     virtual bool listTree(vector<ResourceMetaDataResult>& results)
+     { results.clear(); return false; }
+     /**
       *  Write the string as the contents of the current url.  If the
       *  current url is a collection, false is returned.
       */

@@ -5205,6 +5205,13 @@ if(PYTHON3_EXECUTABLE)
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_organizer_big_folder PROPERTIES TIMEOUT 600
                        SKIP_RETURN_CODE 77)
+  # Requests to the data server per calculation of an opened folder (#675).
+  add_test(NAME apps_organizer_server_requests
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/organizer_server_requests_test.py
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_organizer_server_requests PROPERTIES TIMEOUT 600
+                       SKIP_RETURN_CODE 77)
   # The window's pauses with 300 calculations and a slow machine (#628).
   add_test(NAME apps_organizer_stalls
            COMMAND ${PYTHON3_EXECUTABLE}

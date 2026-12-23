@@ -1,0 +1,25 @@
+---
+type: pitfall
+title: "A folder on a data server: one listing for all its calculations, not requests per calculation (#675)"
+area: services
+paths: ["src/dsm/edsiimpl/Resource.C", "src/dsm/edsiimpl/TaskJob.C", "src/dsm/edsiimpl/PropertyTask.C", "src/dsm/xml/VDoc.C", "src/dsm/dav/DavEDSI.C", "include/dsm/EDSI.H", "tests/apps/organizer_server_requests_test.py"]
+issues: [675]
+---
+Each calculation of an opened folder cost six requests: its properties, the
+same with everything below it, its properties and their names again for the
+VDoc, the list of `Props`, and the energy itself. On a central server each one
+is a round trip.
+
+`Resource::getChildren` now reads the folder with `EDSI::listTree` (one
+PROPFIND of depth infinity) and hands each calculation its part
+(`TaskJob::adoptListing`). Traps:
+- Only a folder without sub-folders is read in one go (at most 300
+  calculations); otherwise one request per calculation, because the single one
+  would read the sub-folders' calculations too.
+- `listTree` keeps empty properties: `VDoc::propertyExists` needs their names.
+- The snapshot for the VDoc is used once, within a minute, and dropped by
+  `updateProps()`.
+- `adoptListing` must choose the values as `DavEDSI::getMetaData(..., true)`
+  does. A task class that overrides `updateProps()` must override it as well.
+- `listTree` returns false for local and SSH folders and when the server
+  refuses; the calculations are then asked one by one.
