@@ -44,6 +44,7 @@ parsers/gaussian-16.octapole
 parsers/gaussian-16.orbocc
 parsers/gaussian-16.quadpole
 parsers/gaussian-16.rmsdp
+parsers/gaussian-16.rigidscan
 parsers/gaussian-16.routeflag
 parsers/gaussian-16.scan
 parsers/gaussian-16.scangeom

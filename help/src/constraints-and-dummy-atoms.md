@@ -107,7 +107,7 @@ molecule beyond it moves along as one piece, and nothing else is relaxed: one
 energy per structure. It is much faster than a relaxed scan. The Calculation
 Editor says "Rigid scan", and the result is in **Properties > Rigid Scan**,
 the same panel as the Relaxed Scan panel. A held coordinate is not used by a
-rigid scan. At present ECCE-QM and ORCA do it; the codes that cannot say so in the
+rigid scan. ECCE-QM, ORCA and Gaussian 16 can do it; the other codes say so in the
 Calculation Editor.
 
 A rigid scan is the right choice for:

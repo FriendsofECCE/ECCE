@@ -788,3 +788,9 @@ stopping" (pw.x's wording, kept; the run in reality ends there).
 * `cp2k/nio_u_hirshfeld_density` -- derived: the Hirshfeld table of
   `cp2k/nio_u_opt` under an echoed `SHAPE_FUNCTION DENSITY`. It tests the
   column layout; the numbers are those of the Gaussian shape.
+
+### gaussian-16/rigid_scan_{h2,eth}.{gjf,log} (#818)
+
+Gaussian 16 rigid scans written by `ai.gauss16`: H2 (RHF/3-21G, 6 bond
+lengths) and ethane (RHF/STO-3G, 7 torsion angles), one `--Link1--` job per
+structure. Scratch paths, host and user name in the logs were made neutral.
