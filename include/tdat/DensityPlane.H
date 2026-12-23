@@ -23,6 +23,7 @@ using std::vector;
 
 class IPropCalculation;
 class Fragment;
+namespace FreeAtoms { struct Atom; }
 struct EspBasisFunction;
 
 namespace DensityPlane
@@ -173,6 +174,10 @@ namespace DensityPlane
     FieldPoint();
   };
 
+  /** The name of the view, and the line that says what is subtracted. */
+  extern const char *const DEFORMATION_NAME;
+  extern const char *const DEFORMATION_ATOMS;
+
   class Evaluator;
 
   /**
@@ -196,6 +201,7 @@ namespace DensityPlane
       bool unrestricted;
       string complaint;
       bool fromResults;             // orbitals came from results.h5
+      int  charge;                  // of the chemical system
 
       Evaluator();
       ~Evaluator();
@@ -220,8 +226,23 @@ namespace DensityPlane
        */
       void addFragment(std::shared_ptr<const Evaluator> fragment, const string& name);
       void clearFragments();
-      bool isDifference() const { return !p_fragments.empty(); }
-      /** "Density difference: complex - H_a - H_b" for titles. */
+      bool isDifference() const { return !p_fragments.empty() || isDeformation(); }
+
+      /**
+       * Make density() and what is built on it the deformation density (#801):
+       * the molecule minus its neutral, spherically averaged free atoms, in
+       * the basis of each atom (tdat/FreeAtoms.H).  Replaces any fragments.
+       * False, with the reason in `complaint`, when an atom's core electrons
+       * are not in the orbitals; density() is then the plain density.
+       */
+      bool subtractFreeAtoms(string& complaint);
+      bool isDeformation() const { return !p_free.empty(); }
+      /** The density of the free atoms alone, at a point (A). */
+      double freeAtomDensity(double x, double y, double z) const;
+      /** Electrons in the orbitals. */
+      double electrons() const;
+
+      /** "Density difference: complex - H_a - H_b", or DEFORMATION_NAME. */
       string differenceTitle() const;
       /** True when alpha and beta electrons differ in number: a second
        *  MO set, or a restricted open shell (occupations other than 0, 2). */
@@ -264,6 +285,9 @@ namespace DensityPlane
     private:
       vector< std::shared_ptr<const Evaluator> > p_fragments;
       vector<string> p_fragmentNames;
+      struct FreeAtom { std::shared_ptr<const FreeAtoms::Atom> atom; double at[3]; };   // bohr
+      vector<FreeAtom> p_free;
+      double difference(double x, double y, double z) const;   // what is subtracted
       vector<EspBasisFunction> *p_basis;
       vector< vector<double> > p_c, p_cBeta;
       void functions(double x, double y, double z, vector<double>& phi) const;

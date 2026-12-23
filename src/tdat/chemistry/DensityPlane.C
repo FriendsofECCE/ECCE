@@ -8,6 +8,7 @@
 #include "tdat/DensityPlane.H"
 #include "tdat/EspField.H"
 #include "tdat/Fragment.H"
+#include "tdat/FreeAtoms.H"
 #include "tdat/MoAoBasis.H"
 #include "tdat/PropVector.H"
 #include "dsm/IPropCalculation.H"
@@ -496,12 +497,13 @@ string csv(const Map& m, const string& calcName)
 //----------------------------------------------------------------------
 //  Evaluator
 
-Evaluator::Evaluator() : unrestricted(false), fromResults(false), p_basis(new vector<EspBasisFunction>) {}
+Evaluator::Evaluator() : unrestricted(false), fromResults(false), charge(0), p_basis(new vector<EspBasisFunction>) {}
 Evaluator::~Evaluator() { delete p_basis; }
 
 bool Evaluator::build(IPropCalculation *calc, const Fragment *shown)
 {
   complaint.clear();
+  p_free.clear();
   std::unique_ptr<Fragment> own(shown ? 0 : calc->getFragmentStep(-1));
   const Fragment *frag = shown ? shown : own.get();
   if (!frag || frag->numAtoms() == 0) {
@@ -512,6 +514,7 @@ bool Evaluator::build(IPropCalculation *calc, const Fragment *shown)
     complaint = "The chemical system has no usable atoms.";
     return false;
   }
+  charge = frag->charge();
   MoAoBasis::OrbitalSet os;
   if (!MoAoBasis::orbitalSet(calc, symbols, coordsAng, os, &complaint))
     return false;
@@ -577,10 +580,106 @@ void Evaluator::addFragment(std::shared_ptr<const Evaluator> fragment, const str
   p_fragmentNames.push_back(name);
 }
 
-void Evaluator::clearFragments() { p_fragments.clear(); p_fragmentNames.clear(); }
+void Evaluator::clearFragments()
+{
+  p_fragments.clear();
+  p_fragmentNames.clear();
+  p_free.clear();
+}
+
+const char *const DEFORMATION_NAME = "Deformation density (molecule minus free atoms)";
+const char *const DEFORMATION_ATOMS =
+  "Free atoms: neutral, spherically averaged, Hartree-Fock in this calculation's basis.";
+
+double Evaluator::electrons() const
+{
+  double n = 0;
+  for (size_t m = 0; m < p_c.size(); m++) n += occ[m];
+  for (size_t m = 0; m < p_cBeta.size(); m++) n += occBeta[m];
+  return n;
+}
+
+bool Evaluator::subtractFreeAtoms(string& why)
+{
+  clearFragments();
+  why.clear();
+  double expected = -charge;
+  size_t heaviest = 0;
+  for (size_t a = 0; a < symbols.size(); a++) {
+    const int z = FreeAtoms::atomicNumber(symbols[a]);
+    expected += z;
+    if (z > FreeAtoms::atomicNumber(symbols[heaviest])) heaviest = a;
+  }
+  if (fabs(electrons() - expected) > 0.01) {
+    char buf[400];
+    snprintf(buf, sizeof buf,
+             "The deformation density is not offered here: the orbitals hold %.0f "
+             "electrons, the atoms and the charge give %.0f. The rest are in a core "
+             "potential (look at %s first) or left out by the method, so there is no "
+             "complete free atom to subtract. Use a basis set with all electrons.",
+             electrons(), expected, symbols[heaviest].c_str());
+    why = buf;
+    return false;
+  }
+
+  //  Atoms of one element and one basis share a solution.
+  struct Known { string symbol; vector<EspBasisFunction> basis;
+                 std::shared_ptr<const FreeAtoms::Atom> atom; };
+  auto same = [](const vector<EspBasisFunction>& p, const vector<EspBasisFunction>& q) {
+    if (p.size() != q.size()) return false;
+    for (size_t i = 0; i < p.size(); i++)
+      if (p[i].exponent != q[i].exponent || p[i].contraction != q[i].contraction ||
+          p[i].powerX != q[i].powerX || p[i].powerY != q[i].powerY ||
+          p[i].powerZ != q[i].powerZ) return false;
+    return true;
+  };
+  vector<Known> known;
+  vector<FreeAtom> free;
+  for (size_t a = 0; a < symbols.size(); a++) {
+    const int z = FreeAtoms::atomicNumber(symbols[a]);
+    if (z == 0) continue;     // a ghost atom has functions and no electrons
+    FreeAtom f;
+    for (int k = 0; k < 3; k++) f.at[k] = coordsAng[3*a + k]*BOHR_PER_ANGSTROM;
+    Known k;
+    k.symbol = symbols[a];
+    for (const EspBasisFunction& b : *p_basis)
+      if (!b.empty() && fabs(b.center[0] - f.at[0]) + fabs(b.center[1] - f.at[1]) +
+                        fabs(b.center[2] - f.at[2]) < 1e-4) k.basis.push_back(b);
+    for (const Known& o : known)
+      if (o.symbol == k.symbol && same(o.basis, k.basis)) { f.atom = o.atom; break; }
+    if (!f.atom) {
+      std::shared_ptr<FreeAtoms::Atom> atom(new FreeAtoms::Atom);
+      if (!FreeAtoms::solve(z, k.basis, *atom, why)) return false;
+      f.atom = k.atom = atom;
+      known.push_back(k);
+    }
+    free.push_back(f);
+  }
+  p_free.swap(free);
+  return true;
+}
+
+double Evaluator::freeAtomDensity(double x, double y, double z) const
+{
+  double rho = 0;
+  for (const FreeAtom& f : p_free) {
+    const double dx = x*BOHR_PER_ANGSTROM - f.at[0], dy = y*BOHR_PER_ANGSTROM - f.at[1],
+                 dz = z*BOHR_PER_ANGSTROM - f.at[2];
+    rho += f.atom->density(sqrt(dx*dx + dy*dy + dz*dz));
+  }
+  return rho;
+}
+
+double Evaluator::difference(double x, double y, double z) const
+{
+  double rho = freeAtomDensity(x, y, z);
+  for (const auto& f : p_fragments) rho += f->density(x, y, z);
+  return rho;
+}
 
 string Evaluator::differenceTitle() const
 {
+  if (isDeformation()) return DEFORMATION_NAME;
   string t = "Density difference: complex";
   for (const string& n : p_fragmentNames) t += " - " + n;
   return t;
@@ -636,7 +735,7 @@ double Evaluator::density(double x, double y, double z) const
     const double psi = combine(p_cBeta[m], phi);
     rho += occBeta[m]*psi*psi;
   }
-  for (const auto& f : p_fragments) rho -= f->density(x, y, z);
+  if (isDifference()) rho -= difference(x, y, z);
   return rho;
 }
 
@@ -728,7 +827,7 @@ void Evaluator::evaluateAt(double x, double y, double z, const vector<char>& nee
     if (occupied || (m < needB.size() && needB[m])) psiB[m] = combine(p_cBeta[m], phi);
     if (occupied) rho += occBeta[m]*psiB[m]*psiB[m];
   }
-  if (wantRho) for (const auto& f : p_fragments) rho -= f->density(x, y, z);
+  if (wantRho && isDifference()) rho -= difference(x, y, z);
 }
 
 FieldPoint::FieldPoint()
