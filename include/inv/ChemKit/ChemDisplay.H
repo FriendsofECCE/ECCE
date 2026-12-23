@@ -222,6 +222,11 @@ class CHEMKIT_DLL_API ChemDisplay : public SoNonIndexedShape {
     // The View switch "Show Bond Orders Used by Clean" (#439).
     static void forceMultiBondCylinders(bool on);
 
+    // While a trajectory plays: spheres and cylinders are drawn as one batch
+    // with only as many facets as their size on screen needs.  The caller
+    // redraws after switching it off.
+    static void setMoving(bool on);
+
   protected:
     virtual void    generatePrimitives(SoAction *action);
     virtual void    computeBBox(SoAction *action, SbBox3f &box,
@@ -760,7 +765,14 @@ void bBoxResiduesNone(SoState *state, ChemDisplayParam *cdp,
     // Screen pixels per object-space unit at the nearest atom in view, and
     // the tessellation that keeps a circle of that size smooth (#210).
     float   maxPixelsPerUnit(const ChemBaseData *chemData) const;
-    static int32_t polygonSidesFor(float radiusPixels);
+    static int32_t polygonSidesFor(float radiusPixels, float tolerance = 0.25f);
+    // The moving drawing of ChemDisplayMoving.C; FALSE if it cannot draw these.
+    bool    movingNow(SoState *state) const;
+    SbBool  movingSpheres(const ChemColor *chemColor, const ChemRadii *chemRadii,
+                          const ChemBaseData *chemData, SbBool doHydrogens,
+                          float radScale, const MFVec2i &index);
+    SbBool  movingCylinders(const ChemColor *chemColor, const ChemDisplayParam *cdp,
+                            const ChemBaseData *chemData, const MFVec2i &index);
     // Largest atom / bond radius on screen this frame, in pixels, from
     // setupSpheres / setupCylinders; gates per-pixel lighting (#210).
     float   atomPixelRadius;

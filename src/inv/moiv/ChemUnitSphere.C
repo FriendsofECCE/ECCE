@@ -71,6 +71,11 @@
 #include "inv/SbLinear.H"
 
 #include "inv/ChemKit/ChemUnitSphere.H"
+#include "inv/elements/SoGLCacheContextElement.H"
+#include "inv/misc/SoState.H"
+#ifdef OIV_COIN
+#include <Inventor/elements/SoGLDisplayList.h>
+#endif
 
 #ifdef OIV_COIN
 #include <Inventor/C/glue/gl.h>
@@ -319,6 +324,8 @@ ChemUnitSphere::~ChemUnitSphere()
 // 
 ////////////////////////////////////////////////////////////////////////
 {
+    if (list != NULL) list->unref();
+
     if (vertices != NULL) delete [] vertices;
 // --> EGB && SGB
 		if (qobj != NULL) gluDeleteQuadric(qobj);
@@ -553,7 +560,40 @@ void ChemUnitSphere::generateBillboard(SoGLRenderAction *action)
 //void
 //ChemUnitSphere::generateDisplay(SbBool doHemiSpheres, SbBool doNormals,
 //    SbBool doTextures) const
-void ChemUnitSphere::generateDisplay(SbBool doHemiSpheres, SbBool doNormals, 
+void ChemUnitSphere::generateDisplay(SbBool doHemiSpheres, SbBool doNormals,
+			SbBool doTextures,
+			int atomSphereDisplayStyle,
+			SoGLRenderAction* action
+			)
+{
+	// The strips are the same for every atom: send them once and call the
+	// list.  Not while a scene cache is being compiled: lists do not nest.
+	GLint compiling = 0;
+	if (action != NULL &&
+		(atomSphereDisplayStyle == ChemDisplayParam::ATOMSPHERE_HEMISPHERES ||
+		 atomSphereDisplayStyle == ChemDisplayParam::ATOMSPHERE_FULLSPHERES))
+		glGetIntegerv(GL_LIST_INDEX, &compiling);
+	else compiling = 1;
+	if (compiling != 0) {
+		sendDisplay(doHemiSpheres, doNormals, doTextures, atomSphereDisplayStyle, action);
+		return;
+	}
+	SoState *state = action->getState();
+	const int key = (doHemiSpheres ? 1 : 0) | (doNormals ? 2 : 0) | (doTextures ? 4 : 0);
+	if (list == NULL || listKey != key ||
+		list->getContext() != action->getCacheContext()) {
+		if (list != NULL) list->unref();
+		list = new SoGLDisplayList(state, SoGLDisplayList::DISPLAY_LIST);
+		list->ref();
+		listKey = key;
+		list->open(state);
+		sendDisplay(doHemiSpheres, doNormals, doTextures, atomSphereDisplayStyle, action);
+		list->close(state);
+	}
+	list->call(state);
+}
+
+void ChemUnitSphere::sendDisplay(SbBool doHemiSpheres, SbBool doNormals, 
 			SbBool doTextures, 
 			int atomSphereDisplayStyle,
 			SoGLRenderAction* action

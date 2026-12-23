@@ -262,12 +262,17 @@ void ChemOctreeNode::build(const ChemDisplay* chemDisplay, const ChemData* chemD
 //	SbPlane planes[6];
 //	computeFrustumPlanes(planes);
 
-	buildNode(chemDisplay,chemData,level);
+	settled = leaf = false;
+	owner = chemDisplay;
 }
 
-void ChemOctreeNode::buildNode(const ChemDisplay* chemDisplay, const ChemData* chemData, const unsigned short lev)
+// Decides whether the node is a leaf.  Done when a view first needs the node:
+// a scene that fits the window is drawn from the root's lists alone, and a
+// played trajectory builds a new tree for every frame.
+void ChemOctreeNode::settle(const ChemData* chemData)
 {
-	level = lev;
+	if (settled) return;
+	settled = true;
 
 	int globalNumberOfAtoms=chemData->numberOfAtoms.getValue();
 	int globalNumberOfBonds=chemData->numberOfBonds.getValue();
@@ -283,11 +288,19 @@ void ChemOctreeNode::buildNode(const ChemDisplay* chemDisplay, const ChemData* c
 		normalResidueIndex.count(globalNumberOfResidues)+
 		highlightResidueIndex.count(globalNumberOfResidues);
 
-	if (level >= MAX_RECURSION_LEVEL || numentities  <= MAX_ENTITIES)
-	{
+	leaf = level >= MAX_RECURSION_LEVEL || numentities <= MAX_ENTITIES;
+	if (leaf)
 		sortIndices(globalNumberOfAtoms,globalNumberOfBonds,globalNumberOfResidues);
-		return;
-	}
+}
+
+// Files the entries of the node into eight children.
+void ChemOctreeNode::divide(const ChemData* chemData)
+{
+	if (childs) return;
+
+	int globalNumberOfAtoms=chemData->numberOfAtoms.getValue();
+	int globalNumberOfBonds=chemData->numberOfBonds.getValue();
+	int globalNumberOfResidues=chemData->numberOfResidues.getValue();
 
 	childs = new ChemOctreeNode[8]();
 
@@ -374,7 +387,7 @@ void ChemOctreeNode::buildNode(const ChemDisplay* chemDisplay, const ChemData* c
 	if (!chemData->residues[theResidue].checkControlPoints())
 		continue;
 	
-	const ChemResidueStuff& res = chemDisplay->getResidueAttributes()[theResidue];
+	const ChemResidueStuff& res = owner->getResidueAttributes()[theResidue];
 
 	for (i=0;i<8;i++)
 	{
@@ -400,7 +413,7 @@ void ChemOctreeNode::buildNode(const ChemDisplay* chemDisplay, const ChemData* c
 	if (!chemData->residues[theResidue].checkControlPoints())
 		continue;
 	
-	const ChemResidueStuff& res = chemDisplay->getResidueAttributes()[theResidue];
+	const ChemResidueStuff& res = owner->getResidueAttributes()[theResidue];
 
 	for (i=0;i<8;i++)
 	{
@@ -518,7 +531,10 @@ void ChemOctreeNode::buildNode(const ChemDisplay* chemDisplay, const ChemData* c
 
 
 	for (i=0; i<8;i++)
-		childs[i].buildNode(chemDisplay,chemData,level+1);
+	{
+		childs[i].level = level+1;
+		childs[i].owner = owner;
+	}
 }
 
 // Computes the center of a child node given the center, width of parent node
@@ -651,7 +667,7 @@ void ChemOctreeNode::renderBox() const
 	glPopMatrix();
 }
 
-void ChemOctreeNode::traverse(const SbPlane* planes,
+void ChemOctreeNode::traverse(const ChemData* chemData, const SbPlane* planes,
 		MFVec2i &nbondedAtomIndex, MFVec2i &nnonBondedAtomIndex, MFVec2i &nbondIndex, MFVec2i &nresidueIndex,
 		MFVec2i &hbondedAtomIndex, MFVec2i &hnonBondedAtomIndex, MFVec2i &hbondIndex, MFVec2i &hresidueIndex,
 		MFVec2i &natomLabelIndex, MFVec2i &nbondLabelIndex, MFVec2i &nresidueLabelIndex,
@@ -672,6 +688,9 @@ void ChemOctreeNode::traverse(const SbPlane* planes,
 			cullingType=OVERLAP;
 		}
 	}
+
+	settle(chemData);
+	if (cullingType==OVERLAP && !leaf) divide(chemData);
 
 	if (cullingType==INSIDE ||
 		(cullingType==OVERLAP && childs==0)) // if leaf nodes
@@ -725,7 +744,7 @@ void ChemOctreeNode::traverse(const SbPlane* planes,
 	if (cullingType==OVERLAP)
 	{
 		for (i=0;i<8;i++)
-			childs[i].traverse(planes,
+			childs[i].traverse(chemData,planes,
 			nbondedAtomIndex,nnonBondedAtomIndex,nbondIndex,nresidueIndex,
 			hbondedAtomIndex,hnonBondedAtomIndex,hbondIndex,hresidueIndex,
 			natomLabelIndex,nbondLabelIndex,nresidueLabelIndex,
@@ -882,7 +901,7 @@ void ChemOctreeNode::getIndexes(const ChemData* chemData,
 	hbondLabelIndex.setNum(0);
 	hresidueLabelIndex.setNum(0);
 	
-	traverse(planes,
+	traverse(chemData,planes,
 		nbondedAtomIndex,nnonBondedAtomIndex,nbondIndex,nresidueIndex,
 		hbondedAtomIndex,hnonBondedAtomIndex,hbondIndex,hresidueIndex,
 		natomLabelIndex,nbondLabelIndex,nresidueLabelIndex,
