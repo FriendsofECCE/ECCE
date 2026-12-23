@@ -268,6 +268,7 @@ gConfig = {
     'jobOutputFile6': None,
     'jobQ': 'shell',
     'jobStatusFile': '.ecce.status',
+    'standardOutputNames': None,
     'submitScript': None,
     'logFile': '%s.log.' % gProgramName,
     'logLevel': 2,                      # {0, 1, 2}
@@ -942,6 +943,10 @@ def ArgvRead():
         '\t\t\t\t\t0\t\tno\n'
         '\t\t\t\t\t1\t\tyes\n'
         '\t\t\t\t\tdefault: %%regExp\n'
+        '    standardOutputNames\t\tfor imports, the names a run gives its\n'
+        '\t\t\t\tstandard output; a File= entry with one of them\n'
+        '\t\t\t\treads the imported output\n'
+        '\t\t\t\t\tdefault: %%standardOutputNames\n'
         '    sizeLimitedFiles\t\tthe filesToTransfer that fileSizeLimit is for\n'
         '\t\t\t\t\tdefault: %%sizeLimitedFiles\n'
         '    systemName\t\t\tname of study (md)\n'
@@ -3204,6 +3209,18 @@ def ImportSibling(idir, file_name):
     return cand if os.path.isfile(idir + cand) else ''
 
 
+def ImportedOutput(idir, file_name):
+    # An imported output has a name of its own, so a File= entry that names
+    # the code's standard output would find nothing, or another run's file.
+    if file_name not in str(gConfig.get('standardOutputNames') or '').split():
+        return ''
+    for key in ('jobOutputFile2', 'jobOutputFile'):
+        out = re.sub(r'^.*/', '', gConfig.get(key) or '')
+        if out != '' and os.path.isfile(idir + out):
+            return out
+    return ''
+
+
 def MsgSendFile(file_name, msgType, parseType=''):
     if not _perl_truthy(file_name):
         return
@@ -3218,6 +3235,8 @@ def MsgSendFile(file_name, msgType, parseType=''):
         path = file_name
     else:
         idir = gConfig['importDir']
+        if msgType == MSG_TYPE_F_PROP:
+            file_name = ImportedOutput(idir, file_name) or file_name
         if not os.path.exists(idir + file_name):
             sib = ImportSibling(idir, file_name)
             if sib != '':

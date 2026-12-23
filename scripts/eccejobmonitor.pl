@@ -237,6 +237,7 @@ my %gConfig = (
     'jobOutputFile6'		=> undef,
     'jobQ'			=> 'shell',
     'jobStatusFile'		=> '.ecce.status',
+    'standardOutputNames'	=> undef,
     'submitScript'		=> undef,
     'logFile'			=> "$gProgramName.log.",
     'logLevel'			=> 2,		# {0, 1, 2}
@@ -501,6 +502,10 @@ EOT
 					0		no
 					1		yes
 					default: %regExp
+    standardOutputNames		for imports, the names a run gives its
+				standard output; a File= entry with one of them
+				reads the imported output
+					default: %standardOutputNames
     sizeLimitedFiles		the filesToTransfer that fileSizeLimit is for
 					default: %sizeLimitedFiles
     systemName			name of study (md)
@@ -4187,6 +4192,23 @@ sub ImportSibling
     return (-f "$idir$base$ext") ? "$base$ext" : '';
 }
 
+# An imported output has a name of its own, so a File= entry that names the
+# code's standard output would find nothing, or another run's file.
+sub ImportedOutput
+{
+    my($idir, $file) = @_;
+    my $names = $gConfig{'standardOutputNames'};
+
+    return '' unless (defined $names && grep { $_ eq $file } split(' ', $names));
+    foreach my $key ('jobOutputFile2', 'jobOutputFile') {
+        my $out = $gConfig{$key};
+        next unless (defined $out);
+        $out =~ s/^.*\///;
+        return $out if ($out ne '' && -f "$idir$out");
+    }
+    return '';
+}
+
 sub MsgSendFile
 {
     my($file, $msgType, $parseType) = @_;
@@ -4209,6 +4231,11 @@ sub MsgSendFile
     else
     {
         $idir = $gConfig{'importDir'};
+        if ($msgType eq $MSG_TYPE_F_PROP)
+        {
+            my $out = &ImportedOutput($idir, $file);
+            $file = $out if ($out ne '');
+        }
         unless (-e "$idir$file")
         {
             my $sib = &ImportSibling($idir, $file);
