@@ -38,6 +38,7 @@ private:
   CifIO::Choices         p_choices;
   std::vector<wxChoice*> p_groups;       // one per assembly with a choice
   std::vector<size_t>    p_assembly;     // its index in p_choices
+  wxChoice              *p_order = nullptr;   // ordered cells, when there are any
 };
 
 #endif
