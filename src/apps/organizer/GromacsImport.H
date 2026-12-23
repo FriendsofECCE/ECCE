@@ -54,6 +54,10 @@ std::string importGromacsRun(Resource* parent, const std::string& studyName,
  * with an optional .mdp.  Pass "" for a file not given.  The calculation is
  * named name, else after the .mdp (else the .tpr), and left Ready.
  *
+ * With studyKind (optimize, equilibrate or dynamics) parent is a GROMACS
+ * study and the files become a task of that kind, added after its last task
+ * (a .tpr is not accepted there).
+ *
  * Returns the calculation's URL, or "" with the reason in message.  A
  * non-empty message with a URL is a note (includes not found).
  */
@@ -61,6 +65,7 @@ std::string createGromacsRun(Resource* parent, const std::string& mdp,
                              const std::string& structure,
                              const std::string& top, const std::string& tpr,
                              std::string& message,
-                             const std::string& name = "");
+                             const std::string& name = "",
+                             const std::string& studyKind = "");
 
 #endif

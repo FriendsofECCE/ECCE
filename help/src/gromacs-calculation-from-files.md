@@ -6,6 +6,14 @@ builds its inputs for you. If you already have a run set up, with your own
 It is a calculation like an ORCA or xTB one: it can be rerun, continued from
 its final frame, and its structure can go to and come from other codes.
 
+## Inside a study instead
+
+To start a study from your own files, select the study and choose
+**File > Import Files into Study...**. Pick the task (Minimisation,
+Equilibrate or Dynamics) and the `.mdp`, `.gro` and `.top` files. They become
+that task, Ready to launch after the task before it. A ready `.tpr` is not
+accepted there.
+
 ## Make the calculation
 
 1. Select a project in the Organizer.

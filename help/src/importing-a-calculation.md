@@ -103,6 +103,16 @@ The calculation's annotation says where it came from, for example
 If you select several files, each recognised output becomes its own
 calculation and one message lists the files that were skipped and why.
 
+## Import an old run folder
+
+A folder where ECCE ran a job holds a script named `submit__` and the job's
+name. Right-click that folder and choose **Import as Calculation...** to
+import its output. If the folder holds several outputs, ECCE takes the one
+named like the job, otherwise the newest, and says so in the calculation's
+annotation together with the names of the outputs it did not take. If no
+output of a code is found in the folder, nothing is imported and a message
+says so.
+
 ## Import a GROMACS run
 
 A finished GROMACS run in a folder can be imported as a GROMACS MD study.

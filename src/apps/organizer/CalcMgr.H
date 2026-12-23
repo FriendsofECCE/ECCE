@@ -159,6 +159,10 @@ public:
   /// File > Import GROMACS Run...
   void OnImportGromacsClick( wxCommandEvent& event );
   void OnNewGromacsRunClick( wxCommandEvent& event );
+  /// File > Import Files into Study...: the user's .mdp, .gro and .top as a task.
+  void OnStudyFilesClick( wxCommandEvent& event );
+  /// The GROMACS study at or above the selection, or null.
+  WxResourceTreeItemData * gromacsStudyNode();
   /// Imports runDir into the selection's project; "" with message on failure.
   string importGromacsFrom(const string& runDir, string& message);
   string newGromacsRunFrom(const string& mdp, const string& structure,
@@ -886,6 +890,11 @@ protected:
   string importableCode(const EcceURL& file, string& message);
   // One file into the project; "" on success, else why not.
   string importFileAsCalc(const EcceURL& file, const EcceURL& project);
+  /// A folder ECCE ran a job in: holds a submit__<name> script.
+  bool isRunFolder(const EcceURL& folder);
+  /// The output to import from a run folder (the file named like its submit
+  /// script, else the newest recognised one); note says which was taken.
+  EcceURL runFolderOutput(const EcceURL& folder, string& note, string& message);
   // The files a menu or hook acts on, each into the project (empty: asked).
   string importFilesAsCalcs(const vector<EcceURL>& files, EcceURL project);
   void onImportAsCalc();

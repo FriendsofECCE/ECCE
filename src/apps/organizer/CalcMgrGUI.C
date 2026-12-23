@@ -78,6 +78,7 @@ const wxWindowID CalcMgrGUI::wxID_IMPORT = wxNewId();
 const wxWindowID CalcMgrGUI::wxID_OPENEXAMPLES = wxNewId();
 const wxWindowID CalcMgrGUI::wxID_IMPORTGROMACS = wxNewId();
 const wxWindowID CalcMgrGUI::wxID_NEWGROMACSRUN = wxNewId();
+const wxWindowID CalcMgrGUI::wxID_STUDYFILES = wxNewId();
 const wxWindowID CalcMgrGUI::wxID_NEWSTRUCTURE = wxNewId();
 const wxWindowID CalcMgrGUI::wxID_RENAME = wxNewId();
 const wxWindowID CalcMgrGUI::wxID_SHOW_TOOLBAR = wxNewId();
@@ -108,6 +109,7 @@ BEGIN_EVENT_TABLE( CalcMgrGUI, ewxFrame )
     EVT_MENU( wxID_OPENEXAMPLES, CalcMgrGUI::OnOpenExamplesClick )
     EVT_MENU( wxID_IMPORTGROMACS, CalcMgrGUI::OnImportGromacsClick )
     EVT_MENU( wxID_NEWGROMACSRUN, CalcMgrGUI::OnNewGromacsRunClick )
+    EVT_MENU( wxID_STUDYFILES, CalcMgrGUI::OnStudyFilesClick )
 
     EVT_MENU( wxID_EXPORT, CalcMgrGUI::OnExportClick )
 

@@ -396,6 +396,20 @@ static int doGromacsAddPrepare(const vector<string>& a)
   return 0;
 }
 
+//  An empty GROMACS study in its own project: gromacsnewstudy PARENT NAME.
+static int doGromacsNewStudy(const vector<string>& a)
+{
+  if (a.size() != 2) { cerr << "gromacsnewstudy: wrong argument count" << endl; return 2; }
+  Resource* parent = EDSIFactory::getResource(EcceURL(a[0]));
+  ResourceType* studyType = typeNamed("gromacs_md_study");
+  ResourceType* projType = typeNamed("project");
+  Resource* project = parent && projType ? parent->createChild(a[1] + "-project", projType) : 0;
+  Resource* study = project && studyType ? project->createChild(a[1], studyType) : 0;
+  if (!study) { cerr << "could not create the study" << endl; return 1; }
+  cout << study->getURL().toString() << endl;
+  return 0;
+}
+
 static int doGromacsPrepStudy(const vector<string>& a)
 {
   if (a.size() < 3) { cerr << "gromacsprepstudy: wrong argument count" << endl; return 2; }
@@ -892,6 +906,7 @@ int main(int argc, char** argv)
   if (mode == "mdpull") return doMdPull(a);
   if (mode == "plan") return doPlan(a);
   if (mode == "gromacsstudy") return doMdStudy(a, true);
+  if (mode == "gromacsnewstudy") return doGromacsNewStudy(a);
   if (mode == "gromacsaddprepare") return doGromacsAddPrepare(a);
   if (mode == "gromacsprepstudy") return doGromacsPrepStudy(a);
   if (mode == "apptype" && a.size() == 1) {
@@ -946,6 +961,27 @@ int main(int argc, char** argv)
     cout << t->getProp(VDoc::getEcceNamespace() + ":runStatusReason") << endl;
     cout << t->joblog() << endl;
     return 0;
+  }
+  if (mode == "delete") {
+    //  As the Organizer's Delete: ask the resource first, remove only if it allows.
+    Resource* r = EDSIFactory::getResource(EcceURL(a[0]));
+    if (!r) { cerr << "no such resource: " << a[0] << endl; return 1; }
+    bool allowed = false;
+    string msg;
+    r->getDeleteMessage(allowed, msg);
+    if (!allowed) { cout << "refused: " << msg << endl; return 1; }
+    cout << (r->remove() ? "deleted" : "not deleted") << endl;
+    return 0;
+  }
+  if (mode == "setstate" && a.size() == 2) {
+    //  The stored state a job monitor would leave.
+    TaskJob* t = getTask(a[0]);
+    if (!t) { cerr << "not a calculation: " << a[0] << endl; return 1; }
+    int found = -1;
+    for (int i = 0; i <= (int)ResourceDescriptor::STATE_SYSTEM_FAILURE; i++)
+      if (stateName((ResourceDescriptor::RUNSTATE)i) == a[1]) found = i;
+    if (found < 0) { cerr << "no such state: " << a[1] << endl; return 1; }
+    return t->setState((ResourceDescriptor::RUNSTATE)found) ? 0 : 1;
   }
   if (mode == "rerun") {
     TaskJob* t = getTask(a[0]);
