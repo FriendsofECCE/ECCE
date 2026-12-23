@@ -491,6 +491,17 @@
   </PropertyPanel>
 
   <PropertyPanel>
+    <name>Stress against Strain</name>
+    <group>Energies</group>
+    <class>TablePlotPropertyPanel</class>
+    <consumer>false</consumer>
+    <allowMax>true</allowMax>
+    <xAxis>Strain (%)</xAxis>
+    <yAxis>Stress (GPa)</yAxis>
+    <property name="STRESSSTRAIN"/>
+  </PropertyPanel>
+
+  <PropertyPanel>
     <name>Displacement (MSD)</name>
     <group>Energies</group>
     <class>MsdPanel</class>

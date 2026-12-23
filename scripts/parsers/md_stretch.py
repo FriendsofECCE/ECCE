@@ -74,4 +74,4 @@ def show(points, free):
     if modulus is not None:
         # With the sides held the slope is a stiffness (C11 of a cubic crystal
         # along its edge), which is larger than Young's modulus.
-        print('key: %s\nsize:\n1\nvalues:\n%.5g\nunits:\nGPa\nEND' % ('MDYOUNG' if free else 'MDSTIFF', modulus))
+        print('key: %s\nsize:\n1\nvalues:\n%.5g\nEND' % ('MDYOUNG' if free else 'MDSTIFF', modulus))

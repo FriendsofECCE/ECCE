@@ -234,6 +234,24 @@ void mdSummaryRows(IPropCalculation *calc, vector<Row>& rows, string& averaged)
       }
       rows.push_back(row);
     }
+    //  The slope of the stress-strain curve (#1483); its range is that of the
+    //  parsers' md_stretch.py.
+    if (pass == 0 && dynamics) {
+      static const struct { const char *key, *label; } SLOPES[] = {
+        {"MDYOUNG", "Young's Modulus (to 1 % strain)"},
+        {"MDSTIFF", "Stiffness, Sides Fixed (to 1 % strain)"}};
+      for (const auto& s : SLOPES) {
+        TProperty *slope = calc->getProperty(s.key);
+        if (!slope) continue;
+        Row row;
+        row.key = s.label;
+        row.value = sigFigs(slope->scalarize(), 3);
+        row.units = "GPa";
+        row.group = "Final value";
+        row.order = order++;
+        rows.push_back(row);
+      }
+    }
     if (pass == 0 && !dynamics) {
       if (TProperty *f = calc->getProperty("FMAX")) {
         Row row;

@@ -2432,7 +2432,12 @@ the stages are, for any MD code. `WriteRestart` with `RestartEvery` (steps) writ
 `lammps.restart.1`/`.2` in turn and `lammps.restart.end`; `ContinueFrom` is a run
 directory (its newest restart file is taken) or a restart file on the compute
 machine, `Steps` then counts the steps to add and no other stage runs. ECCE does
-not check that the restart file has the calculation's atoms. `OwnLines` holds LAMMPS
+not check that the restart file has the calculation's atoms. `Stretch` (0/1) changes
+the cell's length during production (ensemble NVT or NVE): `StretchAxis` x|y|z, `StretchBy`
+`final strain` (`StretchStrain`, per cent, negative: compression) or `rate` (`StretchRate`,
+fraction per ps), `StretchSides` free (zero pressure)|fixed. The run writes `lammps.stretch`;
+stored are `STRESSSTRAIN` (GPa against %) and the slope up to 1 % strain in GPa, `MDYOUNG`
+(sides free) or `MDSTIFF` (sides fixed). `OwnLines` holds LAMMPS
 commands of the user's own, `;` between them (not for KremerGrest). They are written
 between `# ecce-own-lines begin` and `end`, after the velocities and before the first
 stage of the dynamics, or before the minimisation of a Geometry run, and stay when other
