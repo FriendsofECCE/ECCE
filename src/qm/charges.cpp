@@ -41,6 +41,22 @@ double dist(const double* a, const double* b) {
 
 }  // namespace
 
+std::vector<BondOrder> mayer_bond_orders(const Molecule& mol, const Basis& basis, const ScfResult& r,
+                                         double threshold) {
+  const Mat A = r.D_a * r.S, B = r.D_b * r.S;
+  const Mat W = 2.0 * (A.cwiseProduct(A.transpose()) + B.cwiseProduct(B.transpose()));
+  const int nat = static_cast<int>(mol.atoms.size());
+  Mat sum = Mat::Zero(nat, nat);
+  for (const Shell& s : basis.shells())
+    for (const Shell& t : basis.shells())
+      if (s.atom < t.atom) sum(s.atom, t.atom) += W.block(s.ao0, t.ao0, s.nao, t.nao).sum();
+  std::vector<BondOrder> out;
+  for (int a = 0; a < nat; ++a)
+    for (int b = a + 1; b < nat; ++b)
+      if (sum(a, b) > threshold) out.push_back({a, b, sum(a, b)});
+  return out;
+}
+
 std::vector<double> loewdin_charges(const Molecule& mol, const Basis& basis, const ScfResult& r) {
   const int n = basis.nbf();
   Eigen::SelfAdjointEigenSolver<Mat> es(r.S);
