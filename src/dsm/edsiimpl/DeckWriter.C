@@ -208,8 +208,43 @@ bool writeConstraints(ICalculation *calc, const JCode *code,
   return status;
 }
 
+// The generators' names, element and position, for the groups of single atoms.
+// False, with a message, when a name fits no atom or several: writing the
+// set for the whole element would silently compute something else.
+bool atomDeckTags(ICalculation *calc, const TGBSConfig& cfg,
+                  map<string, string>& tags, string& message)
+{
+  if (cfg.type() != TGBSConfig::atom) return true;
+  std::unique_ptr<Fragment> frag(calc->fragment());
+  for (const auto& group : cfg) {
+    const string& name = group.first;
+    if (!group.second || name.find_first_of("0123456789") == string::npos)
+      continue;
+    const TGBSConfigTags element(name.c_str());
+    int found = 0;
+    for (size_t i = 0; frag && i < frag->numAtoms(); i++) {
+      TAtm *atom = frag->atomRef(i);
+      string atomName = atom->atomName();
+      STLUtil::stripLeadingAndTrailingWhiteSpace(atomName);
+      if (atomName != name || element.empty() ||
+          atom->atomicSymbol() != element[0]) continue;
+      found++;
+      tags[name] = element[0] + std::to_string(i + 1);
+    }
+    if (found != 1) {
+      message = "The input was not written: atom " + name +
+                " has a basis set of its own, but " +
+                (found ? "several atoms have" : "no atom of that element has") +
+                " that name now. Assign the basis set again.";
+      return false;
+    }
+  }
+  return true;
+}
+
 bool writeGbs(ICalculation *calc, const TTheory *theory, const string& file,
-              bool useExpCoeff, bool& fileFlag, bool& ecp, bool& spherical)
+              bool useExpCoeff, bool& fileFlag, bool& ecp, bool& spherical,
+              string& atomMessage)
 {
   bool status = false;
   fileFlag = ecp = spherical = false;
@@ -220,7 +255,10 @@ bool writeGbs(ICalculation *calc, const TTheory *theory, const string& file,
     TGBSConfig *const cfg = calc->gbsConfig();
     if (cfg) {
       // dump() returns null when the translator fails.
-      const char *data = cfg->dump(code->name().c_str(), !useExpCoeff);
+      map<string, string> deckTags;
+      if (!atomDeckTags(calc, *cfg, deckTags, atomMessage)) return false;
+      const char *data = cfg->dump(code->name().c_str(), !useExpCoeff,
+                                   &deckTags);
       ofstream out(file.c_str());
       if (out && data != NULL && data[0] != '\0') {
         out << data;
@@ -410,6 +448,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
   }
   Result r;
   string &message = r.message;
+  string atomMessage;
   DeckWriter::StepTimer timer("DeckWriter");
 
   SDirectory *dir = TempStorage::getTempJobDirectory(
@@ -495,9 +534,9 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
       message = "Input files could not be generated--failed writing "
                 "chemical system constraints";
     else if (!writeGbs(calc, theory.get(), basisFile, opt.useExpCoeff, basisFlag, ecp,
-                       spherical))
-      message = "Input files could not be generated--failed writing "
-                "basis set";
+                       spherical, atomMessage))
+      message = !atomMessage.empty() ? atomMessage
+          : "Input files could not be generated--failed writing basis set";
     else if (!(timer.lap("write .esp/.con/.basis"),
                writeParams(calc, paramFile, opt, r.fullMoleculeWarning)))
       message = "Input files could not be generated--failed writing "
