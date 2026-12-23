@@ -8042,9 +8042,39 @@ void Builder::updatePropertyMenus()
         return imageOnFineSurface(path, w, h, white, f, viewer);
       });
       run.setTraceStep([this](int index) { return traceFrame(index); });
-      //  "mopanel <name>": press the MO panel's Compute, as a user would,
-      //  recording every frame the Builder's own canvas paints meanwhile.
       run.setExtension([this, outdir](SceneScript& s, const vector<string>& w) {
+        return sceneCommand(s, w, outdir);
+      });
+      if (!ready || !run.run(script)) {
+        string msg = ready ? run.message() : "molecule never loaded";
+        fprintf(stderr, "ECCE_VIEWER_SCENE: %s\n", msg.c_str());
+        std::ofstream(outdir + "/FAILED") << msg << "\n";
+      }
+      if (hold) {
+        wxTimer *closer = ewxWindowTimer(this);   // deleted with the window (#983)
+        closer->Bind(wxEVT_TIMER, [this](wxTimerEvent&) { Close(true); });
+        closer->StartOnce(1000 * atoi(hold));
+        return;
+      }
+      Close(true);
+    });
+    timer->Start(500);
+  }
+
+  // disable menu if no property guis found
+  GetMenuBar()->EnableTop(GetMenuBar()->FindMenu(p_propertyMenu->GetTitle()),
+                          p_propertyMenu->GetMenuItemCount()>0);
+}
+
+
+//  The Builder's own scene-script commands (ECCE_VIEWER_SCENE), also run for
+//  a Builder script that uses one (runSceneCommand).
+//  "mopanel <name>": press the MO panel's Compute, as a user would,
+//  recording every frame the Builder's own canvas paints meanwhile.
+bool Builder::sceneCommand(SceneScript& s, const vector<string>& w, const string& outdir)
+{
+        //  First: a prefix below ("vib...") would take the Builder script's names.
+        if (isTabCommand(w[0])) return runTabCommand(s, w, outdir);
         //  "hold <seconds>": keep the event loop running, so the windows
         //  can be captured from outside while the script waits.
         if (w[0] == "hold" && w.size() == 2) {
@@ -8848,26 +8878,6 @@ void Builder::updatePropertyMenus()
           ev.SetEventObject(mo->FindWindow(MoGUI::ID_BUTTON_MO_COMPUTE));
           mo->GetEventHandler()->ProcessEvent(ev);
         });
-      });
-      if (!ready || !run.run(script)) {
-        string msg = ready ? run.message() : "molecule never loaded";
-        fprintf(stderr, "ECCE_VIEWER_SCENE: %s\n", msg.c_str());
-        std::ofstream(outdir + "/FAILED") << msg << "\n";
-      }
-      if (hold) {
-        wxTimer *closer = ewxWindowTimer(this);   // deleted with the window (#983)
-        closer->Bind(wxEVT_TIMER, [this](wxTimerEvent&) { Close(true); });
-        closer->StartOnce(1000 * atoi(hold));
-        return;
-      }
-      Close(true);
-    });
-    timer->Start(500);
-  }
-
-  // disable menu if no property guis found
-  GetMenuBar()->EnableTop(GetMenuBar()->FindMenu(p_propertyMenu->GetTitle()),
-                          p_propertyMenu->GetMenuItemCount()>0);
 }
 
 

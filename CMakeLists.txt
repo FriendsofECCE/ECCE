@@ -8733,6 +8733,10 @@ if(UNIX AND PYTHON3_EXECUTABLE)
   add_test(NAME filedsi_localdata
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/filedsi/localdata_test.py ${CMAKE_BINARY_DIR})
   set_tests_properties(filedsi_localdata PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  # Which test script of the Builder knows which command (#1304).
+  add_test(NAME tools_script_commands
+           COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/script_commands_test.py)
+  set_tests_properties(tools_script_commands PROPERTIES TIMEOUT 60)
   add_test(NAME tools_tests_registered
            COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/tests_registered_test.py)
   set_tests_properties(tools_tests_registered PROPERTIES TIMEOUT 60)

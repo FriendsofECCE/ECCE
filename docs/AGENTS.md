@@ -46,14 +46,127 @@ may not leave the machine.
 ## Unknown script lines
 
 The script command `quit` ends the Builder and discards edits without asking.
-`ECCE_BUILDER_SCRIPT` skips a line it does not know and logs
-`ECCE_BUILDER_SCRIPT: <line>: unknown command`. `display` is a scene-script
-(`ECCE_VIEWER_SCENE`) command only, and `zoom F` is inverted between the two.
+`ECCE_BUILDER_SCRIPT` skips a line it does not know, goes on, and logs
+`ECCE_BUILDER_SCRIPT: <line>: unknown command`. A scene script
+(`ECCE_VIEWER_SCENE`) stops at the first line that fails.
+A command that only the other script knows is handed to it (see the list
+below), so one script can use both sets.
 In `tests/apps/builder_overlay_test.py`, `runScript` raises on such a line;
 pass `allowUnknown=True` only to send a bad line on purpose.
 `panel NAME` opens a Tools panel or a property panel (`panel MOs`,
 `panel IRC Path`), as its menu entry does; for any other name it logs
 `no Tools or Properties menu item NAME`.
+
+## Which script knows which command
+
+A command found in one list only works in the other script too:
+
+- In a Builder script, a scene command runs in the Builder's own 3D view and
+  writes its files next to the script. It needs an open calculation; without
+  one the log says `FAIL: NAME is a scene-script command ...`.
+- In a scene script, a Builder command runs to its end, with what it waits
+  for, before the next line. Its answer goes to stderr as
+  `ECCE_BUILDER_SCRIPT: <line>: <answer>`; `FAIL` stops the scene. `quit` is
+  refused: a scene ends with its last line.
+- A name in both keeps the meaning it has in the script it stands in.
+
+After adding a command, run `tests/tools/script_commands_test.py --write`: it
+writes this list and `src/apps/builder/ScriptCommands.inc`, by which the
+program decides.
+
+<!-- script commands: tests/tools/script_commands_test.py --write -->
+Both scripts:
+
+`background` `gtencalc` `gtencsv` `gtendistinct` `gtenfit` `gtenpng`
+`gtenrows` `gtenselect` `gtensort` `gtenthumbs` `gtenviewer` `list` `moshow`
+`property` `redo` `savegro` `saveimage` `savepdb` `selectoverlay` `style`
+`undo` `viewall`
+
+Both scripts, but not the same thing (each script keeps its own meaning):
+
+- `cmd`: the Builder script also fits the view afterwards.
+- `columnwidth`: the Builder script sets the width of the Properties pane; the scene script drags the edge of the column beside the view.
+- `display`: Builder script: `display info` goes to the log; scene script: `display info NAME` writes a file, and `display open` exists.
+- `measure`: atoms from 1 in the Builder script, from 0 in the scene script.
+- `mosurf`: Builder script: to the log; scene script: `mosurf NAME` writes a file.
+- `rotate`: about the world axis; the two turn the camera itself in a different order.
+- `rotatex`: as `rotate`.
+- `select`: `select 0` clears in the Builder script only; use `deselect` in a scene.
+- `shot`: waits at most 90 s in the Builder script, 120 s in the scene script.
+- `translate`: `translate X Y Z selected` in the Builder script only.
+- `zoom`: a factor above 1 zooms out in the Builder script, in in the scene script.
+
+Builder script (`ECCE_BUILDER_SCRIPT`), usable from a scene script too, except `quit`:
+
+`add` `addelem` `addhydrogens` `atomclick` `atompos` `atomstyles` `atomtable`
+`bandcsv` `bandpng` `bandwindow` `bonddipoles` `bondkind` `bondlen`
+`bondorders` `bonds` `calcdiffraction` `calcframe` `calclayer` `calcmeasure`
+`calcpowder` `camerastate` `cell` `cellunits` `charge` `chooser` `clean`
+`click` `comparewith` `constraints` `context` `coords` `coordsraw`
+`counterpoise` `ctrlz` `cutcluster` `dclick` `debye` `delete` `delkey`
+`diffraction` `distortdlg` `dna` `drawn` `drawnbonds` `drawnstyles` `dummy`
+`element` `elementdata` `ellipsoid` `emptyclick` `expect` `fetchdlg`
+`findpockets` `focus` `fold` `fragment` `fragments` `gmxa` `hbonds` `import`
+`info` `inview` `ionsites` `ircadd` `ircaxes` `irccalc` `ircclick` `ircpath`
+`ircplayopt` `ircpng` `ircremove` `ircrow` `ircstep` `ircview` `key`
+`labelclick` `labelcolors` `libatom` `library` `libsearch` `ligand` `ligands`
+`markclean` `mdcompare` `mdcsv` `mdfiles` `mdfit` `mdloglog` `mdplot` `menu`
+`menuenabled` `menustate` `minsizes` `modal` `mode` `molsurface` `mopick`
+`mostate` `mult` `nmr` `overlay` `panel` `paneoptions` `panesize` `pbc`
+`pertab` `pickatom` `plane` `plist` `pockets` `pointnotes` `polyhedra`
+`polymer` `popup` `poses` `progress` `propchange` `pullcsv` `quit` `receptor`
+`replacegroup` `replacegrouplib` `resatoms` `residues` `rotamers` `rows`
+`rxnenergies` `save` `saveimagemenu` `savemenu` `savestate` `savexyz` `scan`
+`scancalc` `scanclick` `scancompare` `scancsv` `scanjoin` `scanlayout`
+`scanmorse` `scanplayopt` `scanpng` `scanrow` `scanstatus` `scanstep`
+`scanview` `scanxaxis` `scanzero` `scfstep` `select_hetero` `select_ligand`
+`select_protein` `select_within` `selectatoms` `selectbonds` `selectelem`
+`selection` `selectnub` `showh` `showwater` `silentedit` `smiles` `solvate`
+`specclick` `specfactor` `spectrumcsv` `stamp` `stressinfo` `stubs` `surface`
+`symmetry` `tablecopy` `takefrom` `thermo` `thermolayout` `toolbar`
+`umbrellaanalysis` `umbrellaclip` `umbrellacreate` `umbrelladetails`
+`umbrellaexport` `umbrellafind` `umbrellapage` `umbrellashot` `umbrellastate`
+`umbrellawham` `undolabel` `vector` `vibnote` `viewer` `viewpos` `vinabox`
+`vinaboxinfo` `vinaligandinfo` `wait` `watershell` `xrd`
+
+Scene script (`ECCE_VIEWER_SCENE`), usable from a Builder script too:
+
+`assigncharges` `atomlook` `atomnumbers` `bondlabels` `camera` `clear`
+`clipdir` `clipflip` `clipinfo` `clipoffset` `clipplane` `coin:` `collapse`
+`columntab` `cubegrid` `densitymap` `depthcue` `deselect` `dm3d` `dmclose`
+`dmcollapse` `dmcsv` `dmdiff` `dmdrag` `dmfill` `dmfollow` `dmhide` `dmlayout`
+`dmoffset` `dmopen` `dmpan` `dmperp` `dmpick` `dmplane` `dmpng` `dmpoint`
+`dmrefine` `dmreset` `dmresetoffset` `dmshow` `dmspin` `dmstate` `dmstep`
+`dmview` `dmviewcurrent` `dmwheel` `dmzoom` `dmzoomreset` `dockfloating`
+`dockpane` `dpatoms` `dpcancelafter` `dpcentre` `dpclip` `dpclose` `dpcombine`
+`dpcsv` `dpcylinder` `dpdiff` `dpfollow` `dplayout` `dpmargin` `dpmark` `dpmo`
+`dpmode` `dpmore` `dpopen` `dppick` `dppng` `dpquantity` `dpselect` `dpshift`
+`dpshow` `dpspin` `dpstate` `dpunit` `dpxaxis` `dpyaxis` `dpzoom` `drag`
+`dropat` `dropside` `dsstyle` `esp` `espdump` `esptest` `exportiso` `field`
+`floatstyle` `foldclick` `fragdump` `gridfaces` `gridnuclei` `gtclick`
+`gtclose` `gtcontext` `gtdisp` `gtdispcolour` `gtdispcompare` `gtdispexport`
+`gtdispselect` `gtenkind` `gtexpect` `gtfloat` `gtfocus` `gtframe` `gtinview`
+`gtmark` `gtpatterns` `gtpick` `gtplay` `gtremovepanels` `gtrepeat` `gtselect`
+`gtselected` `gtseries` `gtstep` `gtstepclick` `gtstop` `gtsweep` `gttake`
+`gttitle` `gtunfocusall` `gtupdate` `hold` `idleframes` `importfile` `isolobe`
+`isotest` `labels` `layerpasses` `layout` `mo` `mobar` `moclick` `modiagram`
+`modioptions` `modipick` `mofield` `mogrid` `moiso` `mopanel` `moselect`
+`motable` `mowait` `narrowcolumn` `nmcheck` `nmhide` `nmstep` `nmtest`
+`nmvect` `offscreen` `opacity` `opdosatoms` `opdosclick` `opdoscsv` `opdosint`
+`opdoslayout` `opdosmore` `opdosoccupied` `opdosopen` `opdospng` `opdosrange`
+`opdosreset` `opdosselect` `opdosshape` `opdosshow` `opdosstate` `opdossticks`
+`opdoswidth` `opdoswinclose` `opdoswindow` `opdoswinshot` `ortho` `paneclose`
+`panefold` `panelfloat` `panelmode` `panelpaints` `panelsize` `paneorder`
+`panestate` `pbclayer` `pbcopen` `pbcpress` `pbcset` `pbcsites` `perpixel`
+`pick` `plotshot` `povray` `propswitch` `ptree` `redraws` `resetview`
+`residuelabels` `sashdrag` `savecalc` `savethumb` `scale` `screen`
+`setcontext` `snap` `stickradius` `storedthumb` `stylecs` `stylerq` `surfmesh`
+`thumb` `timeframes` `toolclip` `tooldock` `toolfloat` `toolmenu`
+`transparency` `vibanim` `vibbandclick` `vibbandshift` `vibdirs` `vibdisplace`
+`vibfocus` `vibframe` `vibmode` `vibplay` `vibscale` `vibspace` `vibspectrum`
+`vibstarts` `vibstate` `vibstep` `vibunfocus` `vibvector` `vizfile` `vizthumb`
+`water` `wheelburst` `windowsize` `wxpick` `xshot` `zoomburst`
+<!-- end of script commands -->
 
 ## One Builder script per tab
 

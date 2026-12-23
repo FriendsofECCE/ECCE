@@ -247,6 +247,7 @@
 #include "DistortBondsDialog.H"
 #include "StructureFetchDialog.H"
 #include "wxgui/ewxModalGuard.H"
+#include "wxviz/SceneScript.H"
 
 namespace {
 // An edit as far as Builder::execute can tell (undoable, changes the
@@ -282,6 +283,8 @@ int takeViewWord(std::vector<std::string>& w)
   return mode;
 }
 
+}
+
 struct ScriptState {
   std::vector<std::string> lines;
   size_t next;
@@ -290,8 +293,28 @@ struct ScriptState {
   wxLongLong waitUntil;
   std::function<bool()> busy;  // a background job the script waits for
   std::string dir;
-  ScriptState() : next(0), notBefore(0), waitUntil(0) {}
+  std::string outcome;         // of the last line run
+  bool finished;               // every line done, and what it waited for
+  bool inScene;                // a scene-script command is running
+  std::function<void()> tick;
+  ScriptState() : next(0), notBefore(0), waitUntil(0), finished(false),
+                  inScene(false) {}
 };
+
+namespace {
+
+//  Which script knows a command (#1304).  The list is written by
+//  tests/tools/script_commands_test.py --write, which reads the sources.
+enum ScriptPlace { NO_SCRIPT, TAB_SCRIPT, SCENE_SCRIPT, BOTH_SCRIPTS };
+
+ScriptPlace scriptPlace(const std::string& command)
+{
+  static const std::map<std::string, ScriptPlace> places = {
+#include "ScriptCommands.inc"
+  };
+  const auto it = places.find(command);
+  return it == places.end() ? NO_SCRIPT : it->second;
+}
 
 struct ArrowExtent { SbVec3f start, axis; float along, across; };
 
@@ -372,7 +395,19 @@ void Builder::runBuilderScript(const std::string& file)
   st->dir = slash == std::string::npos ? "." : file.substr(0, slash);
 
   wxTimer *timer = ewxWindowTimer(this);   // deleted with the window (#983)
-  timer->Bind(wxEVT_TIMER, [this, st, timer](wxTimerEvent&) {
+  prepareScript(st, timer);
+  timer->Bind(wxEVT_TIMER, [st](wxTimerEvent&) { st->tick(); });
+  timer->Start(500);
+}
+
+
+//  Sets st->tick, which runs the next line of the script or keeps waiting.
+//  The timer is only ever stopped here; the caller starts it, or calls tick.
+void Builder::prepareScript(ScriptState *st, wxTimer *timer)
+{
+  st->tick = [this, st, timer]() {
+    //  A scene-script command runs the event loop, and so this timer.
+    if (st->inScene) return;
     if (!st->waitingFor.empty()) {
       if (exists(st->waitingFor) || wxGetLocalTimeMillis() > st->waitUntil)
         st->waitingFor.clear();
@@ -384,7 +419,7 @@ void Builder::runBuilderScript(const std::string& file)
       st->busy = nullptr;
     }
     if (wxGetLocalTimeMillis() < st->notBefore) return;
-    if (st->next >= st->lines.size()) { timer->Stop(); return; }
+    if (st->next >= st->lines.size()) { st->finished = true; timer->Stop(); return; }
 
     std::string line = st->lines[st->next++];
     std::istringstream words(line);
@@ -3450,7 +3485,14 @@ void Builder::runBuilderScript(const std::string& file)
         timer->Stop();
         return;
       } else {
-        outcome = "unknown command";
+        st->inScene = true;
+        try {
+          outcome = runSceneCommand(line, w[0], st->dir);
+        } catch (...) {
+          st->inScene = false;
+          throw;
+        }
+        st->inScene = false;
       }
     } catch (EcceException& ex) {
       outcome = std::string("exception: ") + ex.what();
@@ -3458,8 +3500,75 @@ void Builder::runBuilderScript(const std::string& file)
     fprintf(stderr, "ECCE_BUILDER_SCRIPT: %s: %s\n", line.c_str(),
             outcome.c_str());
     fflush(stderr);
+    st->outcome = outcome;
+  };
+}
+
+
+//  A line the Builder script does not know: run as a scene-script command, in
+//  the Builder's own canvas, if only the scene script knows it (#1304).
+//  Files it writes go to dir.  Returns the outcome to log.
+std::string Builder::runSceneCommand(const std::string& line, const std::string& command,
+                                     const std::string& dir)
+{
+  if (scriptPlace(command) != SCENE_SCRIPT) return "unknown command";
+  if (!p_calculation || !p_viewer || !getSG() || !getSG()->getFragment())
+    return "FAIL: " + command + " is a scene-script command (ECCE_VIEWER_SCENE) "
+           "and needs an open calculation";
+  SceneScript scene(p_viewer, getSG(), p_calculation, dir);
+  scene.setImageFunction([this](const string& path, int w, int h, bool white, int f) {
+    return imageOnFineSurface(path, w, h, white, f, p_viewer);
   });
-  timer->Start(500);
+  scene.setTraceStep([this](int index) { return traceFrame(index); });
+  scene.setExtension([this, dir](SceneScript& s, const vector<string>& w) {
+    return sceneCommand(s, w, dir);
+  });
+  if (scene.command(line)) return "ok";
+  if (scene.message().compare(0, 15, "unknown command") == 0) {
+    fprintf(stderr, "BUILDER: %s is a scene-script command (ECCE_VIEWER_SCENE), "
+            "but not with these words\n", command.c_str());
+    return "unknown command";
+  }
+  return "FAIL: " + scene.message();
+}
+
+
+//  True if only the Builder script knows the command, so that the scene script
+//  hands it to runTabCommand.  Not "quit": a scene ends with its last line, and
+//  closing the window under it would take the running script away.
+bool Builder::isTabCommand(const std::string& command)
+{
+  return command != "quit" && scriptPlace(command) == TAB_SCRIPT;
+}
+
+
+//  One Builder-script line for the scene script, until it and whatever it
+//  waits for are done.  Ticked here and not by a timer: inside the Yield of a
+//  timer the command's own Yield calls would do nothing.
+bool Builder::runTabCommand(SceneScript& s, const vector<string>& w, const string& dir)
+{
+  ScriptState st;
+  std::string line;
+  for (const string& word : w) line += (line.empty() ? "" : " ") + word;
+  st.lines.push_back(line);
+  st.dir = dir;
+  wxTimer unused;
+  prepareScript(&st, &unused);
+  while (true) {
+    st.tick();
+    if (st.finished) break;
+    wxTheApp->Yield(true);
+    wxMilliSleep(20);
+  }
+  if (st.outcome == "unknown command") {
+    fprintf(stderr, "ECCE_VIEWER_SCENE: %s is a Builder-script command "
+            "(ECCE_BUILDER_SCRIPT), but not with these words\n", w[0].c_str());
+    return s.fail("unknown command: " + w[0]);
+  }
+  //  Other outcomes are answers as often as errors: the tick has logged them.
+  if (st.outcome.compare(0, 4, "FAIL") == 0 || st.outcome.compare(0, 9, "exception") == 0)
+    return s.fail(w[0] + ": " + st.outcome);
+  return true;
 }
 
 
