@@ -132,6 +132,20 @@ private:
   void clearTip();
   void selectReflection(double tt, double tolerance);
   double p_inferredRepeat = 0;
+
+  // One reflection step by step (#992): ecce-xrd reflection, a run of its own
+  // beside the pattern's.
+  wxButton *p_stepsButton = nullptr;
+  wxPanel *p_steps = nullptr;
+  wxTextCtrl *p_stepsHkl = nullptr, *p_stepsText = nullptr;
+  wxProcess *p_stepsRun = nullptr;
+  long p_stepsPid = 0;
+  bool p_stepsAgain = false;
+  void openSteps(bool open);
+  void pickSteps(int h, int k, int l);
+  void updateSteps();
+  void stepsEnded(int exitCode);
+  void cancelSteps();
   friend class DiffractionDialog;
   friend class DiffractionPanel;
   friend class PowderPanel;

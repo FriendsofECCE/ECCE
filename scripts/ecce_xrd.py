@@ -1093,7 +1093,12 @@ def run_reflection(a):
     lat, sym, frac, occ = read_periodic(a.structure)
     wl = DOUBLETS[a.source][0] if a.source else a.wavelength
     r = reflection_steps(lat, sym, frac, occ, a.hkl, wl, a.B, a.dtol)
-    print(json.dumps(r) if a.json else reflection_text(r))
+    text = json.dumps(r) if a.json else reflection_text(r)
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+    else:
+        print(text)
     return 0
 
 
@@ -2123,6 +2128,7 @@ def build_parser():
     r.add_argument("--source", choices=sorted(DOUBLETS), help="Ka1 of a Cu, Mo or Co tube")
     r.add_argument("--B", type=float, default=0.0, help="isotropic B, Angstrom^2")
     r.add_argument("--dtol", type=float, default=1e-4, help="reflections closer in d than this (A) are one line")
+    r.add_argument("--out", help="write the text (or JSON) to this file instead")
     r.add_argument("--json", action="store_true")
     r.set_defaults(func=run_reflection)
 
