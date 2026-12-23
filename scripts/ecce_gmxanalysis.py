@@ -178,6 +178,7 @@ class Gmx(object):
         self.exe = exe
         self.work = work
         self.commands = []
+        self.program_notes = []
         self.env = dict(os.environ, GMX_MAXBACKUP="-1", GMX_NO_QUOTES="1")
         self.env.setdefault("OMP_NUM_THREADS", str(threads))
 
@@ -616,7 +617,11 @@ def run_mdanalysis(gmx, args):
     if r.returncode != 0:
         why = r.stderr.decode("utf-8", "replace").strip().splitlines()
         raise Failure(why[-1].replace("mdanalysis: ", "") if why else "mdanalysis failed")
-    return [l.split() for l in r.stdout.decode("utf-8", "replace").splitlines() if l.strip()]
+    lines = [l for l in r.stdout.decode("utf-8", "replace").splitlines() if l.strip()]
+    # "note: ..." is for the user (a trajectory cut off in a frame), no result row.
+    gmx.program_notes += [l[6:] for l in lines if l.startswith("note: ") and
+                          l[6:] not in gmx.program_notes]
+    return [l.split() for l in lines if not l.startswith("note: ")]
 
 
 def window(a):
@@ -922,7 +927,7 @@ class EcceMd(object):
     system = []                             # what mdanalysis needs besides the trajectory
 
     def __init__(self, calc):
-        self.work, self.commands = None, []
+        self.work, self.commands, self.program_notes = None, [], []
         self.files = {}
         for d in (os.path.join(calc, "Outputs"), os.path.join(calc, "Inputs"), calc):
             for n in ("eccemd.gro", "eccemd.mdin", "eccemd.mdout"):
@@ -1133,6 +1138,7 @@ class Described(EcceMd):
 
     def __init__(self, calc, offer, folder):
         self.work, self.commands, self.calc = None, [], calc
+        self.program_notes = []
         self.offer, self.folder, self.files, self.described = offer, folder, {}, None
         self.title = "a " + offer["code"]
         self.analyses = offer["analyses"].split()
@@ -1196,6 +1202,7 @@ class GromacsRun(EcceMd):
 
     def __init__(self, gmx, xtc, atoms):
         self.work, self.commands = gmx.work, gmx.commands
+        self.program_notes = gmx.program_notes
         self.xtc, self.known = xtc, atoms
 
     def trajectory(self):
@@ -1400,6 +1407,7 @@ def main(argv=None):
             gmx = Gmx(exe, work, a.threads)
             globals()["do_" + a.analysis](a, calc, gmx, res)
         res["commands"] = [" ".join(c) for c in gmx.commands]
+        res["notes"] += gmx.program_notes
     except Failure as e:
         res["error"] = str(e)
     finally:
