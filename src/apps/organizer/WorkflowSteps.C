@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <functional>
+#include <memory>
 #include <cmath>
 #include <cctype>
 #include <cstring>
@@ -8,6 +10,7 @@
 
 #include "dsm/DeckWriter.H"
 #include "tdat/Fragment.H"
+#include "tdat/IBondList.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/TAtm.H"
 #include "tdat/TFormula.H"
@@ -25,6 +28,7 @@
 #include "dsm/TGBSConfig.H"
 #include "dsm/ICalculation.H"
 #include "dsm/GromacsCalc.H"
+#include "dsm/MdTrace.H"
 #include "dsm/OrbitalGuess.H"
 #include "dsm/TaskJob.H"
 #include "comm/Launch.H"
@@ -102,6 +106,19 @@ string WorkflowSteps::linkLabel(const string& name)
 }
 
 
+// A step of a code whose pack says it stores an MD trajectory (CodeEntry.H).
+static bool mdTrajectoryStep(const Resource *r)
+{
+  ResourceType *rt = r ? const_cast<Resource*>(r)->getDescriptor() : 0;
+  return rt && rt->getCodeEntry().mdTrajectory;
+}
+
+static bool mdSource(const Resource *r)
+{
+  return GromacsCalc::isRun(r) || mdTrajectoryStep(r);
+}
+
+
 // An ensemble has no "last" step; its representative is the lowest member,
 // the same frame the geometry.c1 link gives.
 static Fragment *finalGeometry(PropertyTask *task, bool *fromResult = 0)
@@ -115,6 +132,13 @@ static Fragment *finalGeometry(PropertyTask *task, bool *fromResult = 0)
       if (f && fromResult) *fromResult = !GromacsCalc::finalGro(run).empty();
       return f;
     }
+  // An MD step of a code that stores a trajectory: the last frame in the
+  // box it was written with.
+  if (mdTrajectoryStep(task)) {
+    Fragment *f = MdTrace::lastFrame(task);
+    if (f && fromResult) *fromResult = true;
+    if (f) return f;
+  }
   if (ScanPoint::ensembleSize(task) > 0) {
     string w;
     Fragment *f = ScanPoint::fragment(task, "c1", w);
@@ -225,6 +249,74 @@ bool cutClusterOf(Fragment *&frag, int centre, double radius, string& why)
 }
 }
 
+bool WorkflowSteps::offersCluster(Resource *source, ResourceType *toType)
+{
+  return source && toType && mdSource(source) &&
+         toType->getContentType() != "ecceMdRun" &&
+         !toType->getCodeEntry().mdTrajectory;
+}
+
+
+int WorkflowSteps::lastFrameAtoms(Resource *source)
+{
+  PropertyTask *task = dynamic_cast<PropertyTask*>(source);
+  if (!task || !isComplete(source)) return -1;
+  Fragment *f = finalGeometry(task);
+  const int n = f ? (int)f->numAtoms() : -1;
+  delete f;
+  return n;
+}
+
+
+bool WorkflowSteps::clusterSize(Resource *source, int centre, double radius,
+                                int& atoms, int& molecules, string& why)
+{
+  atoms = molecules = 0;
+  PropertyTask *task = dynamic_cast<PropertyTask*>(source);
+  if (!task || !isComplete(source)) {
+    why = "the source has not run yet";
+    return false;
+  }
+  Fragment *frag = finalGeometry(task);
+  if (!frag) {
+    why = "the source has no structure";
+    return false;
+  }
+  const bool ok = cutClusterOf(frag, centre, radius, why);
+  if (ok) {
+    atoms = (int)frag->numAtoms();
+    // Molecules are the connected parts of the bond graph.
+    vector<int> root(atoms);
+    for (int i = 0; i < atoms; i++) root[i] = i;
+    std::function<int(int)> find = [&](int i) {
+      while (root[i] != i) i = root[i] = root[root[i]];
+      return i;
+    };
+    std::unique_ptr<IBondList> bl(frag->bondIndices());
+    for (size_t b = 0; bl && b < bl->mnumBonds; b++)
+      root[find(bl->matomIndices[2*b])] = find(bl->matomIndices[2*b + 1]);
+    for (int i = 0; i < atoms; i++)
+      if (find(i) == i) molecules++;
+  }
+  delete frag;
+  return ok;
+}
+
+
+string WorkflowSteps::clusterNote(Resource *step)
+{
+  const string cluster = step ? step->getProp(VDoc::getEcceNamespace() +
+                                              kClusterProp) : string();
+  int centre = 0;
+  double radius = 0;
+  std::istringstream in(cluster);
+  if (!(in >> centre >> radius) || centre < 1) return "";
+  char r[32];
+  snprintf(r, sizeof r, "%g", radius);
+  return "cluster round atom " + std::to_string(centre) + ", " + r + " \xc3\x85";
+}
+
+
 Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
                                 const string& name, Resource *source,
                                 const Carry& carry, string& why)
@@ -239,9 +331,9 @@ Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
                                       carry.point, pwhy);
       if (!pointFrag) throw InvalidException(pwhy, WHERE);
     }
-    if (carry.clusterCentre > 0 && !(source && GromacsCalc::isRun(source)))
-      throw InvalidException("A cluster can only be cut from a GROMACS "
-          "step.", WHERE);
+    if (carry.clusterCentre > 0 && !(source && mdSource(source)))
+      throw InvalidException("A cluster can only be cut from a molecular "
+          "dynamics step (GROMACS or LAMMPS).", WHERE);
     if (rt && rt->getContentType() == "ecceMdRun") {
       // Its topology and settings are the user's files: they come only from
       // an earlier run of the same kind, as a copy.

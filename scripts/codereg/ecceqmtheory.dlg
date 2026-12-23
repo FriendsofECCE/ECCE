@@ -18,6 +18,7 @@ note label="Keeps an unrestricted (UHF/UKS) solution if it is lower in energy." 
 
 box label="SCF"
 int name=ES.Theory.ECCEQM.MaxIterations label="Max. SCF iterations:" default=150 hard="[1..)" soft="[1..1000]" export=1
+check name=ES.Theory.ECCEQM.Trace label=" Keep every SCF step (teaching)" default=0 export=1
 
 box label="Extra atomic charges" cols=2
 check name=ES.Theory.ECCEQM.Loewdin label=" Löwdin" default=0 export=1

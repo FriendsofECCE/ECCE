@@ -3031,9 +3031,15 @@ set_tests_properties(dummy_fragment PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 # #1193: the cluster cut between a GROMACS step and the next step.
 add_executable(gromacs_cluster_test tests/workflow/gromacs_cluster_test.C)
-target_link_libraries(gromacs_cluster_test PRIVATE eccedsi eccetdat ecceutil)
+target_link_libraries(gromacs_cluster_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil ${XercesC_LIBRARIES})
 add_test(NAME gromacs_cluster COMMAND gromacs_cluster_test)
 set_tests_properties(gromacs_cluster PROPERTIES
+  ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
+# #1193: the same cut after a LAMMPS step, box from the stored LATTICEVEC.
+add_executable(lammps_cluster_test tests/workflow/lammps_cluster_test.C)
+target_link_libraries(lammps_cluster_test PRIVATE eccedsi eccedav eccecipc eccefaces eccexml eccetdat eccedsi eccexml ecceutil ${XercesC_LIBRARIES})
+add_test(NAME lammps_cluster COMMAND lammps_cluster_test)
+set_tests_properties(lammps_cluster PROPERTIES
   ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=fragreaders;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/fragreaders-home")
 # tests/beads (#1202): beads in the data model and chemsys.mvm; the stored
 # examples are written without a word about beads.
@@ -5556,6 +5562,15 @@ if(PYTHON3_EXECUTABLE)
                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/opdos_panel_test.py
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
   set_tests_properties(apps_opdos_panel PROPERTIES TIMEOUT 900
+                       SKIP_RETURN_CODE 77)
+
+  # SCF Process panel on the steps of a water run (#1199).
+  add_test(NAME apps_scf_process
+           COMMAND ${PYTHON3_EXECUTABLE}
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps/scf_process_test.py
+                   --build ${CMAKE_BINARY_DIR}
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/apps)
+  set_tests_properties(apps_scf_process PROPERTIES TIMEOUT 900
                        SKIP_RETURN_CODE 77)
 
   # Band Structure panel on silicon from ecce-pw's own output (#1188).

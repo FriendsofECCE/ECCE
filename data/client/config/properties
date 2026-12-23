@@ -335,6 +335,12 @@ EStruct		Density of States			DOS		NA		PropTable<Energy Point,Component>
 #  Spin polarised: DOS is the sum of both spins; these are the spin up (alpha) and spin down (beta) parts.
 EStruct		Density of States (alpha)		DOSALPHA	NA		PropTable<Energy Point,Component>
 EStruct		Density of States (beta)		DOSBETA		NA		PropTable<Energy Point,Component>
+#  The SCF step by step (ECCE-QM, keyword trace); levels next to the HOMO-LUMO gap.
+EStruct		SCF Steps				SCFSTEPS	NA		PropTable<Iteration,Component>
+EStruct		Orbital Levels per SCF Step		SCFLEVELS	Energy		PropTable<Iteration,Orbital>
+EStruct		Occupation of these Levels		SCFLEVELOCC	Charge		PropVector<Orbital>
+EStruct		Orbital Levels per SCF Step (beta)	SCFLEVELSBETA	Energy		PropTable<Iteration,Orbital>
+EStruct		Occupation of these Levels (beta)	SCFLEVELOCCBETA	Charge		PropVector<Orbital>
 EStruct		MO Energies				ORBENG		Energy		PropVector<Basis Function>
 EStruct		MO Energies (beta)			ORBENGBETA	Energy		PropVector<Basis Function>
 EStruct		MO Occupations				ORBOCC		Charge		PropVector<Basis Function>

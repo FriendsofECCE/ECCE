@@ -60,6 +60,22 @@ namespace WorkflowSteps {
               hessian(false), clusterCentre(0), clusterRadius(0) {}
   };
 
+  /// True if the New step dialog offers a cluster: the source is a molecular
+  /// dynamics run in a box and the new step is not one.
+  bool offersCluster(Resource *source, ResourceType *toType);
+
+  /// Atoms in the last frame of a source that has run; -1 when it has not.
+  int lastFrameAtoms(Resource *source);
+
+  /// The cluster round atom `centre` (from 1) within `radius` (Angstrom) of
+  /// the source's last frame: its atoms and whole molecules.  False with `why`
+  /// set when the source has not run or no cluster can be cut.
+  bool clusterSize(Resource *source, int centre, double radius, int& atoms,
+                   int& molecules, std::string& why);
+
+  /// "cluster round atom 1, 4 Å" for a step that takes a cluster, else "".
+  std::string clusterNote(Resource *step);
+
   /// The link name a step carries its geometry under.
   extern const char *const kGeometryLink;
 

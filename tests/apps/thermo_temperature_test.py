@@ -88,7 +88,8 @@ def run(display):
                 "compareenergies %s %s rrho 500" % (A, B),
                 "compareenergies %s %s rrho 723" % (A, B),
                 "comparedialog %s %s - 723" % (A, B)]) + "\n")
-        result = apps.run(display, "organizer", windowTimeout=60, settle=75,
+        result = apps.run(display, "organizer", windowTimeout=60, settle=300,
+                          ready=apps.log_has(r"^ECCE_TEST_ORGANIZER: comparedialog .*: .*\n"),
                           env={"ECCE_TEST_ORGANIZER": cmds,
                                "ECCE_ORGANIZER_OPEN": urls["N2"],
                                "ECCE_LOCAL_DATA": data})
@@ -98,7 +99,7 @@ def run(display):
             return
         got = answers(log, "compareenergies")
         dlg = answers(log, "comparedialog")
-        if not check(len(got) == 3 and len(dlg) == 1, "every command answered",
+        if not check(len(got) == 3 and len(dlg) == 1, "every command answered" + apps.waited_note(result),
                      run_tests._tail(log, 30)):
             return
         for line in got + dlg:

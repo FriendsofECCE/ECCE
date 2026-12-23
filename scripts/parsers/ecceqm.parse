@@ -189,6 +189,28 @@ def main():
                 for a in range(int(na - 1) + 1):
                     write(b' '.join(at(row, 3*a + j) for j in range(3)) + b'\n')
             write(b'units:\nAngstrom\nEND\n')
+    elif kind == b'scf_trace':
+        # step n, seven energy terms, total, change, gradient; then the levels
+        steps = [f[2:] for f in lines if f[0] == b'step' and len(f) == 12]
+        if steps:
+            write(b'key: SCFSTEPS\nsize:\n' + raw(len(steps)) + b' 10\nrowlabels:\n' +
+                  b' '.join(raw(i + 1) for i in range(len(steps))) +
+                  b'\ncolumnlabels:\nOne-electron Coulomb Exchange XC Nuclear Solvent Dispersion Total Change Gradient\nvalues:\n' +
+                  b''.join(b' '.join(f) + b'\n' for f in steps) + b'units:\nHartree\nEND\n')
+        for spin, end in ((b'restricted', b''), (b'alpha', b''), (b'beta', b'BETA')):
+            part = {name: [f[2:] for f in lines if f[0] == name and f[1] == spin]
+                    for name in (b'orbitals', b'occupations', b'levels')}
+            if not (part[b'orbitals'] and part[b'occupations'] and part[b'levels']):
+                continue
+            names = b' '.join(part[b'orbitals'][0])
+            rows = [f[1:] for f in part[b'levels']]
+            write(b'key: SCFLEVELS' + end + b'\nsize:\n' + raw(len(rows)) + b' ' + raw(len(rows[0])) + b'\nrowlabels:\n' +
+                  b' '.join(raw(i + 1) for i in range(len(rows))) + b'\ncolumnlabels:\n' + names + b'\nvalues:\n' +
+                  b''.join(b' '.join(f) + b'\n' for f in rows) + b'units:\nHartree\nEND\n')
+            labels = b'\nrowlabels:\n' + names
+            occ = part[b'occupations'][0]
+            write(b'key: SCFLEVELOCC' + end + b'\nsize:\n' + raw(len(occ)) + labels + b'\nvalues:\n' +
+                  b' '.join(occ) + b'\nunits:\ne\nEND\n')
     elif kind == b'bond_orders':
         # index index symbol symbol distance order, atoms counted from 0
         rows = [f for f in lines if re.fullmatch(

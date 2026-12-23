@@ -42,9 +42,20 @@ def main():
                 time.sleep(3 if text == 'close' else 1)
             env = {'ECCE_LOCAL_DATA': data, 'ECCE_TEST_BASISTOOL': command,
                    'ECCE_TEST_DIALOG_CLOSE': '1', 'ECCE_TEST_DIALOG_ANSWER': 'ok'}
+            sample = re.compile(r'BASISTOOL: frame=\d+,\d+,\d+,\d+ grid=(\d+) rows=(\d+)')
+            early = [0]
+            waited = [0.0]
             def inspect(d):
-                send('info')                   # may come before the grid has its rows
-                send('info')
+                # The first layout comes late on a busy machine: ask again
+                # until the grid has its rows (the samples before are dropped).
+                begin = time.time()
+                found = False
+                while time.time() < begin + 120 and not found:
+                    send('info')
+                    seen = sample.findall(d.appLog())
+                    found = bool(seen) and int(seen[-1][0]) >= 90
+                early[0] = len(sample.findall(d.appLog())) - 1
+                waited[0] = time.time() - begin
                 if png:
                     small.opts.update(out=png, size=(1366, 768))
                     small.shoot(d, 'basis-tool-1366x768')
@@ -59,10 +70,11 @@ def main():
                               settle=3, inspect=inspect)
             print(run_tests._tail(result.log, 20))
             records = re.findall(r'BASISTOOL: frame=(\d+),(\d+),(\d+),(\d+) grid=(\d+) rows=(\d+) table=(\d+),(\d+) tablemin=(\d+),(\d+)', result.log)
-            records = records[1:]              # the first sample is the early one
+            records = records[early[0]:]       # from the first sample with a filled grid
             check('BASISTOOL: changed=0' in result.log,
                   'opening a calculation marks no unsaved change')
-            check(len(records) == 3 and not result.crashed, 'three geometry samples without a crash')
+            check(len(records) == 3 and not result.crashed,
+                  'three geometry samples without a crash (waited %.0f s for the grid)' % waited[0])
             if len(records) != 3:
                 return
             records = [tuple(map(int, r)) for r in records]

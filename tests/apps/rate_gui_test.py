@@ -93,8 +93,10 @@ def run(display, data, work, shots):
                 % (wf, shot4)]
     script = os.path.join(work, "commands")
     open(script, "w").write("\n".join(commands) + "\n")
-    result = apps.run(display, "organizer", windowTimeout=60, settle=120,
+    result = apps.run(display, "organizer", windowTimeout=60, settle=420,
+                      ready=apps.log_has(r"^ECCE_TEST_ORGANIZER: reactionoverviewui .*: .*\n"),
                       env={"ECCE_TEST_ORGANIZER": script, "ECCE_NO_EXAMPLE_IMPORT": ""})
+    waited = apps.waited_note(result)
     log = result.log or ""
     if result.crashed:
         return check("the Organizer ran", False, "CRASHED (%s)\n%s" % (result.signalName, log[-1500:]))
@@ -149,7 +151,7 @@ def run(display, data, work, shots):
     check("Rate box PNG exists", os.path.exists(png) and os.path.getsize(png) > 5000, png)
 
     ui = answers("reactionoverviewui")
-    if check("picker overview answered", len(ui) == 1 and ui[0].startswith("ok"), ui):
+    if check("picker overview answered" + waited, len(ui) == 1 and ui[0].startswith("ok"), ui):
         u = ui[0].split(" | ")
         l0 = [l[7:] for l in u if l.startswith("lines0 ")]
         l1 = [l[6:] for l in u if l.startswith("lines ")]
@@ -225,7 +227,7 @@ def run(display, data, work, shots):
     refs = html2[html2.find("<b>References"):] if "<b>References" in html2 else ""
     check("References name Eyring, Wigner, Eckart and Grimme for the TS reaction",
           all(n in refs for n in ("Eyring", "Wigner", "Eckart", "Grimme")) and "Truhlar" not in refs, refs[:500])
-    check("dialog screenshot written", os.path.getsize(shot3) > 5000 if os.path.exists(shot3) else False, shot3)
+    check("dialog screenshot written" + waited, os.path.getsize(shot3) > 5000 if os.path.exists(shot3) else False, shot3)
     check("two [ts] reactions: two profiles",
           any(l.startswith("profile 2 2 ts ") for l in two) and
           len([l for l in two if l.startswith("layout 2 size")]) == 1, two[:20])

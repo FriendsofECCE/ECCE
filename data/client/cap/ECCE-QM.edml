@@ -164,6 +164,7 @@
   <TheorySummary toggleSet="true">
     <item key="ES.Theory.ECCEQM.Dispersion" label="Dispersion: D3(BJ)"></item>
     <item key="ES.Theory.ECCEQM.DensityFitting" label="Density fitting"></item>
+    <item key="ES.Theory.ECCEQM.Trace" label="Keep every SCF step"></item>
   </TheorySummary>
 </Editor>
 

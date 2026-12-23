@@ -50,6 +50,13 @@ def run(display, data, work):
         "workflowstep %s xtb_es xtb-2 %s/gmx-1 cluster=1,4" % (wf, wf),
         "workflowstep %s xtb_es xtb-3 %s/xtb-1 cluster=1,4" % (wf, wf),
         "workflowinfo %s" % wf,
+        "workflowstep %s lammps_es lmp-1 -" % wf,
+        "workflowstep %s xtb_es xtb-4 %s/lmp-1 cluster=1,4" % (wf, wf),
+        "workflowdialogcluster %s xtb_es %s/gmx-1 1 4" % (wf, wf),
+        "workflowdialogcluster %s xtb_es %s/xtb-1 1 4" % (wf, wf),
+        "workflowdialogcluster %s gromacs_md_run %s/gmx-1 1 4" % (wf, wf),
+        "workflowdialogcluster %s xtb_es %s/lmp-1 1 4" % (wf, wf),
+        "workflowdialogcluster %s lammps_es %s/lmp-1 1 4" % (wf, wf),
     ]
     script = os.path.join(work, "commands")
     with open(script, "w") as handle:
@@ -68,7 +75,7 @@ def run(display, data, work):
     steps = answer("workflowstep")
     info = answer("workflowinfo")
     print("      step answers: %s" % steps)
-    if len(steps) != 6 or len(info) != 1:
+    if len(steps) != 8 or len(info) != 1:
         return wt.fail(what, "answers: steps %s info %s" % (steps, info), log)
     flow = os.path.join(root, "flows", "Workflow")
     wt.check("a GROMACS step from a GROMACS step is made",
@@ -89,6 +96,24 @@ def run(display, data, work):
              steps[4].startswith("ok"), steps[4])
     wt.check("a cluster cut from a step that is not GROMACS is refused",
              steps[5].startswith("error") and "GROMACS" in steps[5], steps[5])
+    dialogs = answer("workflowdialogcluster")
+    if len(dialogs) != 5:
+        return wt.fail(what, "dialog answers: %s" % dialogs, log)
+    wt.check("the dialog offers a cluster for a quantum step after a GROMACS step",
+             dialogs[0].startswith("ok shown=1"), dialogs[0])
+    wt.check("its fields give the cluster the step takes, and the dialog says "
+             "when the count comes",
+             "carry=1,4" in dialogs[0] and "not run yet" in dialogs[0], dialogs[0])
+    wt.check("the dialog offers no cluster after a step that is not GROMACS",
+             dialogs[1].startswith("ok shown=0"), dialogs[1])
+    wt.check("the dialog offers no cluster for a GROMACS step",
+             dialogs[2].startswith("ok shown=0"), dialogs[2])
+    wt.check("a cluster step from a LAMMPS step is made",
+             steps[7].startswith("ok"), steps[7])
+    wt.check("the dialog offers a cluster for a quantum step after a LAMMPS step",
+             dialogs[3].startswith("ok shown=1"), dialogs[3])
+    wt.check("the dialog offers no cluster for a LAMMPS step",
+             dialogs[4].startswith("ok shown=0"), dialogs[4])
     names = set(wt.steps(info[0][3:]))
     wt.check("the refused steps left nothing in the workflow",
              names == {"gmx-1", "gmx-2", "xtb-1", "xtb-2"}, str(sorted(names)))

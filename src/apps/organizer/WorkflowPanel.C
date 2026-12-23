@@ -13,6 +13,7 @@
 #include <functional>
 #include "wx/statline.h"
 #include "wx/spinctrl.h"
+#include "wx/radiobut.h"
 #include "wx/checklst.h"
 #include <map>
 #include <sstream>
@@ -548,6 +549,10 @@ private:
       tip = !why.empty() ? wxString::FromUTF8(("Cannot launch: " + why).c_str())
           : note.empty() ? wxString("Launch this step")
                          : wxString::FromUTF8(("Launch this step; " + note).c_str());
+    }
+    else if (b) {
+      const string cluster = WorkflowSteps::clusterNote(b->step);
+      if (!cluster.empty()) tip = wxString::FromUTF8(cluster.c_str());
     }
     if (tip != GetToolTipText()) SetToolTip(tip);
     e.Skip();
@@ -1464,7 +1469,7 @@ WorkflowStepDialog::WorkflowStepDialog(wxWindow *parent, Session *wf,
                                        const WorkflowSteps::Code &code,
                                        ResourceType *type, Resource *source)
   : wxDialog(parent, wxID_ANY, wxString("New ") + code.shortLabel + " step"),
-    p_session(wf), p_type(type)
+    p_session(wf), p_type(type), p_source(source)
 {
   wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
 
@@ -1498,6 +1503,11 @@ WorkflowStepDialog::WorkflowStepDialog(wxWindow *parent, Session *wf,
   p_best = 0;
   p_bestN = 0;
   p_patterns = 0;
+  p_wholeFrame = 0;
+  p_cluster = 0;
+  p_centre = 0;
+  p_radius = 0;
+  p_clusterInfo = 0;
   if (!source) {
     // Nothing to carry over: say so instead of showing dead checkboxes.
     top->Add(new wxStaticText(this, wxID_ANY,
@@ -1573,6 +1583,46 @@ WorkflowStepDialog::WorkflowStepDialog(wxWindow *parent, Session *wf,
       top->Add(row, 0, wxLEFT | wxTOP, 28);
       if (p_patterns) top->Add(p_patterns, 0, wxLEFT | wxTOP, 28);
     }
+    if (WorkflowSteps::offersCluster(source, type)) {
+      // A box of solvent is too large for a quantum step: offer the
+      // neighbourhood of one atom, in whole molecules.
+      top->Add(new wxStaticText(this, wxID_ANY, "Structure:"), 0,
+               wxLEFT | wxTOP, 28);
+      p_wholeFrame = new wxRadioButton(this, wxID_ANY, "Whole last frame",
+                                       wxDefaultPosition, wxDefaultSize,
+                                       wxRB_GROUP);
+      p_cluster = new wxRadioButton(this, wxID_ANY, "Cluster round atom");
+      p_centre = new wxSpinCtrl(this, wxID_ANY, "1", wxDefaultPosition,
+                                wxSize(90, -1), wxSP_ARROW_KEYS, 1, 1000000, 1);
+      p_radius = new wxSpinCtrlDouble(this, wxID_ANY, "4", wxDefaultPosition,
+                                      wxSize(90, -1), wxSP_ARROW_KEYS, 0.5,
+                                      50.0, 4.0, 0.5);
+      p_radius->SetDigits(1);
+      p_centre->Enable(false);
+      p_radius->Enable(false);
+      top->Add(p_wholeFrame, 0, wxLEFT | wxTOP, 42);
+      wxBoxSizer *crow = new wxBoxSizer(wxHORIZONTAL);
+      crow->Add(p_cluster, 0, wxALIGN_CENTER_VERTICAL);
+      crow->Add(p_centre, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, 8);
+      crow->Add(new wxStaticText(this, wxID_ANY, "within"), 0,
+                wxLEFT | wxALIGN_CENTER_VERTICAL, 8);
+      crow->Add(p_radius, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, 8);
+      crow->Add(new wxStaticText(this, wxID_ANY, wxString::FromUTF8("\xc3\x85")),
+                0, wxLEFT | wxALIGN_CENTER_VERTICAL, 4);
+      top->Add(crow, 0, wxLEFT | wxTOP, 42);
+      // Its own text area: the count and the size warning.
+      p_clusterInfo = new wxStaticText(this, wxID_ANY, "");
+      p_clusterInfo->Wrap(440);
+      top->Add(p_clusterInfo, 0, wxLEFT | wxTOP, 42);
+      auto change = [this](wxCommandEvent &) { updateCluster(); };
+      p_wholeFrame->Bind(wxEVT_RADIOBUTTON, change);
+      p_cluster->Bind(wxEVT_RADIOBUTTON, change);
+      p_centre->Bind(wxEVT_SPINCTRL, change);
+      p_centre->Bind(wxEVT_TEXT, change);
+      p_radius->Bind(wxEVT_SPINCTRLDOUBLE, change);
+      p_radius->Bind(wxEVT_TEXT, change);
+      updateCluster();
+    }
   }
 
   if (source && !haveResult) {
@@ -1616,6 +1666,10 @@ WorkflowSteps::Carry WorkflowStepDialog::carry() const
   if (p_charge) c.chargeMult = p_charge->GetValue();
   c.hessian = p_hessian && p_hessian->IsEnabled() && p_hessian->GetValue();
   if (p_point) c.point = p_point->spec();
+  if (p_cluster && p_cluster->GetValue()) {
+    c.clusterCentre = p_centre->GetValue();
+    c.clusterRadius = p_radius->GetValue();
+  }
   if (p_patterns && p_patterns->GetValue()) {
     c.perPattern = true;
     c.geometry = true;
@@ -1624,6 +1678,63 @@ WorkflowSteps::Carry WorkflowStepDialog::carry() const
     c.geometry = true;
   }
   return c;
+}
+
+
+// The whole frame of a box of solvent is thousands of atoms.
+static const int kLargeQuantumStructure = 300;
+
+void WorkflowStepDialog::updateCluster()
+{
+  if (!p_cluster) return;
+  const bool cut = p_cluster->GetValue();
+  p_centre->Enable(cut);
+  p_radius->Enable(cut);
+  string text;
+  const int whole = WorkflowSteps::lastFrameAtoms(p_source);
+  if (whole < 0) {
+    text = "The source has not run yet: the number of atoms follows when it "
+           "has.";
+  } else if (cut) {
+    int atoms = 0, molecules = 0;
+    string why;
+    if (WorkflowSteps::clusterSize(p_source, p_centre->GetValue(),
+                                   p_radius->GetValue(), atoms, molecules, why)) {
+      text = std::to_string(atoms) + " atoms, " + std::to_string(molecules) +
+             (molecules == 1 ? " molecule" : " molecules");
+      if (atoms > kLargeQuantumStructure)
+        text += ". That is a large structure for a quantum calculation; "
+                "a smaller radius makes it faster.";
+    } else {
+      text = "No cluster: " + why + ".";
+    }
+  } else {
+    text = std::to_string(whole) + " atoms";
+    if (whole > kLargeQuantumStructure)
+      text += ". That is a large structure for a quantum calculation; a "
+              "cluster round one atom is usually what is meant.";
+  }
+  p_clusterInfo->SetLabel(wxString::FromUTF8(text.c_str()));
+  p_clusterInfo->Wrap(440);
+  if (GetSizer()) {
+    Layout();
+    Fit();
+  }
+}
+
+
+string WorkflowStepDialog::testCluster(int centre, double radius)
+{
+  if (!p_cluster) return "no cluster choice";
+  p_cluster->SetValue(true);
+  p_centre->SetValue(centre);
+  p_radius->SetValue(radius);
+  updateCluster();
+  const WorkflowSteps::Carry c = carry();
+  char r[32];
+  snprintf(r, sizeof r, "%g", c.clusterRadius);
+  return "carry=" + std::to_string(c.clusterCentre) + "," + r + " info=" +
+         string(p_clusterInfo->GetLabel().ToUTF8());
 }
 
 

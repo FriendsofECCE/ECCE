@@ -1357,7 +1357,15 @@ server state.
   `cluster=N,R` (`workflowstep WF xtb_es NAME SOURCE cluster=1,4`) it takes only
   the whole molecules with an atom within R Angstrom of atom N (from 1), cut
   with the run's box (`GromacsCalc::clusterFragment`, which uses
-  `tdat/ClusterCut.H`); a source that is not a GROMACS step is refused. Between two GROMACS
+  `tdat/ClusterCut.H`); a source that is not an MD step (GROMACS, or a code whose `<CodeEntry>` has
+  `mdTrajectory="true"`, LAMMPS today) is refused. A LAMMPS source gives the last
+  GEOMTRACE frame and the last LATTICEVEC box (`MdTrace::lastFrame`). The
+  New step dialog offers the same choice ("Whole last frame" / "Cluster round
+  atom N within R Angstrom") only for an MD source (GROMACS or LAMMPS) and a non-MD new step,
+  with the atom and molecule count when the source has run and a warning above
+  300 atoms (never a block); a step with a cluster shows "cluster round atom N,
+  R Å" in its box tooltip. Hook: `workflowdialogcluster WF TYPE SOURCE N R`
+  answers `ok shown=1|0 carry=N,R info=...`. Between two GROMACS
   steps the .gro carries positions and velocities; the thermostat state (.cpt)
   does not travel. Tests: `tests/apps/workflow_gromacs_test.py`,
   `gromacs_cluster_test`. The inputs and commands of the water example
@@ -1491,6 +1499,17 @@ programs may mean the older form, a few mEh away. Theory Details offers the thre
 fitting, D3(BJ) and excited states for them; `ai.ecceqm` drops a stale tick, the input
 checker (`verifyinput`) warns on the three, and `ECCE-QM.expt` reads the name back.
 ORCA's list also has `wB97X` and `LC-BLYP`.
+
+ECCE-QM's SCF step by step (#1199, teaching): setting `ES.Theory.ECCEQM.Trace` (0/1,
+default 0; "Keep every SCF step (teaching)" in Theory Details), deck keyword `trace
+true`; numbers unchanged. Properties of the last SCF: `SCFSTEPS` (hartree; a row per
+step: one-electron, Coulomb, exact exchange, XC, nuclear, solvent, dispersion, total,
+change, largest gradient; the first seven add up to the total), `SCFLEVELS` (hartree;
+step by orbital, up to five occupied and four empty) with `SCFLEVELOCC`, and
+`SCFLEVELSBETA`, `SCFLEVELOCCBETA` if unrestricted. `results.h5`: `tensors/scf_step_energy`,
+`scf_step_orbital_energy`, and up to 30 basis functions `scf_step_orbital`. Panel **SCF
+Process** (Properties, Orbitals; no code name); Builder script command
+`scfstep <n>|play|stop|state` goes to a step, starts or stops Play, and prints the text.
 
 ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
 default 0; "Density fitting" in Theory Details), deck keyword `density_fitting

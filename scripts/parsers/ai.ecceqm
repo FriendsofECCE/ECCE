@@ -118,6 +118,8 @@ class EcceQM(Generator):
             lines.append(b'dispersion d3bj')
         if self.BrokenSymmetry():
             lines.append(b'guess_mix true')
+        if v('ES.Theory.ECCEQM.Trace') == b'1':
+            lines.append(b'trace true')
         # Off is the engine default: old calculations keep their input.
         # The engine refuses density fitting with a range-separated functional.
         if v('ES.Theory.ECCEQM.DensityFitting') == b'1' and not self.RangeSeparated():
