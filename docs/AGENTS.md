@@ -1492,6 +1492,17 @@ fitting, D3(BJ) and excited states for them; `ai.ecceqm` drops a stale tick, the
 checker (`verifyinput`) warns on the three, and `ECCE-QM.expt` reads the name back.
 ORCA's list also has `wB97X` and `LC-BLYP`.
 
+ECCE-QM's SCF step by step (#1199, teaching): setting `ES.Theory.ECCEQM.Trace` (0/1,
+default 0; "Keep every SCF step (teaching)" in Theory Details), deck keyword `trace
+true`; numbers unchanged. Properties of the last SCF: `SCFSTEPS` (hartree; a row per
+step: one-electron, Coulomb, exact exchange, XC, nuclear, solvent, dispersion, total,
+change, largest gradient; the first seven add up to the total), `SCFLEVELS` (hartree;
+step by orbital, up to five occupied and four empty) with `SCFLEVELOCC`, and
+`SCFLEVELSBETA`, `SCFLEVELOCCBETA` if unrestricted. `results.h5`: `tensors/scf_step_energy`,
+`scf_step_orbital_energy`, and up to 30 basis functions `scf_step_orbital`. Panel **SCF
+Process** (Properties, Orbitals; no code name); Builder script command
+`scfstep <n>|play|stop|state` goes to a step, starts or stops Play, and prints the text.
+
 ECCE-QM density fitting (#1472): setting `ES.Theory.ECCEQM.DensityFitting` (0/1,
 default 0; "Density fitting" in Theory Details), deck keyword `density_fitting
 true`, output line `density_fitting <set>` (and `density_fitting_note` when another

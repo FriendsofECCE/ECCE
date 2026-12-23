@@ -222,6 +222,7 @@
 #include "ThermoPanel.H"
 #include "PullPanel.H"
 #include "BandPanel.H"
+#include "ScfProcessPanel.H"
 #include "MdAnalysisPanels.H"
 #include "GmxAnalysisPanel.H"
 #include "NwchemMdPanel.H"
@@ -2436,6 +2437,23 @@ void Builder::runBuilderScript(const std::string& file)
                   bp->dosPoints(),
                   (w[0] == "bandcsv" ? bp->exportCsv(file) : bp->exportPng(file)) ? "ok" : "failed",
                   bp->text().utf8_str().data());
+        }
+      } else if (w[0] == "scfstep" && w.size() >= 2) {
+        //  scfstep <n>|play|stop|state: the slider and Play of SCF Process.
+        ScfProcessPanel *sp = 0;
+        if (p_calculation)
+          for (PropertyPanel *p :
+               PropertyPanel::getPanels(p_calculation->getURL().toString(), "", this))
+            if ((sp = dynamic_cast<ScfProcessPanel*>(p)) != 0) break;
+        if (!sp) {
+          outcome = "no SCF Process panel";
+        } else {
+          if (w[1] == "play" || w[1] == "stop") sp->play(w[1] == "play");
+          else if (w[1] != "state") sp->showStep(atoi(w[1].c_str()));
+          wxString said = sp->text();
+          said.Replace("\n", " | ");
+          fprintf(stderr, "BUILDER: scfstep %d of %d playing=%d | %s\n", sp->step(), sp->steps(),
+                  sp->playing() ? 1 : 0, said.utf8_str().data());
         }
       } else if (w[0] == "mdfiles" && w.size() >= 2) {
         //  mdfiles <command>: the controls of NWChem MD Plots (AGENTS.md).
