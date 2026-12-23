@@ -115,6 +115,16 @@ def electronCount(charge, multiplicity, atomLines, assumed=False):
 def knownWords(codeName):
     places = []
     home = os.environ.get('ECCE_HOME')
+    # A code pack brings its own list (#475); no module in a build without packs.
+    here = os.path.dirname(os.path.realpath(__file__))
+    sys.path.append(os.path.join(here, '..'))
+    try:
+        import ecce_codefiles
+        places += ecce_codefiles.part_dirs('verify')[:-1]
+    except ImportError:
+        pass
+    finally:
+        sys.path.pop()
     if home and home != '0':
         places.append(home + '/data/client/config/verify')
     # Preserve the checkout lookup as well as the installed ECCE_HOME lookup.

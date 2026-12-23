@@ -2355,18 +2355,18 @@ const char* TGBSConfig::dump(const char* code_name, bool useNames)
   sourceFS << combinedFile.str();
   sourceFS.close();
 
-  // Exec the script:
+  // Exec the script, by full path: a code pack's is in no folder on PATH.
+  const string translator = Ecce::codeFile(Ecce::CodeParsers, codeName);
 #ifdef _WIN32
   // cmd.exe needs an interpreter for extensionless translators.
   const fs::path py = fs::path(Ecce::ecceHome()) / "python" / "python.exe";
   const string pyExe = fs::exists(py) ? py.string() : string("python.exe");
   const string interpreter = "\"" + pyExe + "\"";
-  string command = interpreter + " \"" + string(Ecce::ecceDataControllersPath()) + "/" +
-    codeName + "\" < \"" + sourceFile->path() + "\" > \"" +
+  string command = interpreter + " \"" + translator + "\" < \"" + sourceFile->path() + "\" > \"" +
     resultsFile->path() + "\"";
   const int status = Ecce::runCommand(command);
 #else
-  const int status = runTranslator(codeName, sourceFile->path(),
+  const int status = runTranslator(translator, sourceFile->path(),
                                    resultsFile->path());
 #endif
 

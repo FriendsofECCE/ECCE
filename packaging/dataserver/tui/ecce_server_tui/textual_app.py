@@ -67,11 +67,15 @@ def _server_url_with_port(url: str, port_text: str) -> str:
 
 def _available_codes(ecce_home: Path) -> list[str]:
     """Read selectable job codes from the installed ECCE capability files."""
-    cap_dir = ecce_home / "data" / "client" / "cap"
+    folders = [ecce_home / "data" / "client" / "cap"]
+    # Codes that are packs (#475). Not this administrator's own packs: other
+    # users do not have them.
+    for base in (ecce_home / "data" / "client" / "packs", Path("/opt/ecce/packs")):
+        folders += sorted(folder / "cap" for folder in base.glob("[!.]*")
+                          if (folder / "manifest.json").is_file())
+    paths = {path.stem: path for folder in folders for path in folder.glob("*.edml")}
     result = []
-    if not cap_dir.is_dir():
-        return result
-    for path in sorted(cap_dir.glob("*.edml"), key=lambda item: item.stem.casefold()):
+    for path in sorted(paths.values(), key=lambda item: item.stem.casefold()):
         try:
             root = ET.parse(path).getroot()
         except (ET.ParseError, OSError):

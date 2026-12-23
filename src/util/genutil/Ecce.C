@@ -701,8 +701,9 @@ static string builtinCodeDir(Ecce::CodePart part)
 
 #ifdef ECCE_CODE_PACKS
 // Scripts of a pack import sibling modules of the install (templates.py,
-// ai_common.py, ...), and ai.* / std2* run by name: children of this process
-// get the pack folders on PYTHONPATH and, for generators, on PATH.
+// ai_common.py, ...): children of this process get the pack folders on
+// PYTHONPATH. (The Windows client's Python ignores it; there sitecustomize.py
+// of packaging/windows/bundle-tools.ps1 does the same.)
 static std::vector<string> packRootsWithEnvironment()
 {
   std::vector<string> roots = packRoots();

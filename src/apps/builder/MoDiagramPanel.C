@@ -354,8 +354,7 @@ static string basisAsCodeWrites(const string& code, const string& name)
   for (size_t i = 0; i < code.size(); i++)
     if (isalnum((unsigned char)code[i])) stem += code[i];
   if (stem.empty()) return name;
-  std::ifstream in((string(Ecce::ecceHome()) + "/scripts/parsers/wr" + stem +
-                    "GBS.py").c_str());
+  std::ifstream in(Ecce::codeFile(Ecce::CodeParsers, "wr" + stem + "GBS.py").c_str());
   //  A basis of several groups is named "def2-svp..." (the heaviest atom's, and more).
   string shown = name;
   if (shown.size() > 3 && shown.compare(shown.size() - 3, 3, "...") == 0) shown.erase(shown.size() - 3);

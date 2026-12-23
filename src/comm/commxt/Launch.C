@@ -3539,7 +3539,9 @@ bool Launch::postProcessInput(void)
     os.close();
 
     const JCode* jcode = p_taskjob->application();
-    string cmd = jcode->launchPPScript();
+    // By full path: a code pack's script is in no folder on PATH.
+    string cmd = RCommand::quotePath(Ecce::codeFile(Ecce::CodeParsers,
+                                                    jcode->launchPPScript()));
     cmd += " -p postParams";
 
     // cd to the local calculation directory where the input file is
