@@ -299,10 +299,16 @@ def scenarioB(display):
             label = "%s %s" % (tool, os.path.basename(url.rstrip("/")) or "")
             o.send("start %s %s" % (tool, url), 12)
             state = o.ask("toolstate") or ""
+            # A tool that opens under another name (the Viewer for a Builder on
+            # a run calculation) must end its own start feedback too.
+            deadline = time.time() + 45
+            while "state=starting" in state and time.time() < deadline:
+                time.sleep(2)
+                state = o.ask("toolstate") or ""
             inproc = o.ask("inprocess") or ""
             tabs = o.ask("tabs") or ""
             ok = o.proc.poll() is None
-            check(ok and "timed out" not in state,
+            check(ok and "state=up" in state and "pending=0" in state,
                   "B %s opens (%s)" % (label, state.split(" status")[0]),
                   "inprocess %s | tabs %s | state %s" % (inproc, tabs, state))
             if not ok:

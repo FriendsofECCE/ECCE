@@ -171,3 +171,4 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [A remote run folder is a marked copy of the calculation: staged with TreeCopy, sent with the launch's own put (#1083)](run-folder-copy-1083.md)
 - [ecce-machine-put/run are ecce-remote with a machine name (#1002)](machine-put-run-share-the-remote-request-1002.md) — login from MachinePreferences; uses logged in ~/.ECCE/machine_remote.log; directory unconfined
 - [Start programs with Spawn, a list of arguments and no shell (#415)](starting-programs-spawn.md)
+- [Start feedback is kept under the tool that opens, not the one asked for](tool-start-ends-under-the-name-that-opens.md) — a Builder on a run calculation opens as the Viewer; "The Builder has not started" although it is open

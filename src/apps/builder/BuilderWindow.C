@@ -43,6 +43,7 @@ static WxJMSMessageDispatch *openTool(const string& app, const wxString& title)
   // Before the frame is first shown, so the viewer is first realized in
   // the tab.
   ToolTabs::open(builder, builder->auiManager(), title, "builder");
+  builder->tabOpened();
   return msgs;
 }
 

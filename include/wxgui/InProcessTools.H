@@ -29,6 +29,8 @@ public:
   // itself (the Builder on a run calculation is its Viewer, #1254).
   using Alias = std::function<string(const string& url)>;
   static void alias(const string& app, Alias to);
+  // The tool that opens when app is asked for on this calculation URL.
+  static string toolFor(const string& app, const string& url);
   // True if the switch is on and the tool opens in this process.
   static bool handles(const string& app);
   // The start request (appname, forcenew, calcurl, codename, ...): reuses
