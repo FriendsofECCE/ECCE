@@ -20,10 +20,14 @@ BOHR = 0.52917721067
 CM1 = 5140.4871
 
 
-def run(script, path):
+def run(script, path, begin=None, end=None):
+    """The reader's answer for the file, or for its lines from begin to end as the job monitor hands them over."""
     with open(path, "rb") as f:
-        out = subprocess.run([sys.executable, os.path.join(PARSERS, script)],
-                             stdin=f, capture_output=True, check=True).stdout.decode()
+        data = f.read()
+    if begin:
+        data = re.search(rb"^%s\b.*?^%s\n" % (begin, end), data, re.M | re.S).group(0)
+    out = subprocess.run([sys.executable, os.path.join(PARSERS, script)],
+                         input=data, capture_output=True, check=True).stdout.decode()
     key, size, values, units = re.fullmatch(
         r"key: (\w+)\nsize:\n(\d+)\nvalues:\n(.*)\nunits:\n(\S+)\nEND\n", out, re.S).groups()
     assert key == "HESSIAN" and units == "Hartree/Bohr**2", out[:200]
@@ -126,8 +130,23 @@ def gaussian(log):
     compare("G16 " + log, upper, [ISOTOPE[s] for s in sym], xyz, freqs)
 
 
+def ecceqm():
+    path = os.path.join(FIX, "ecceqm", "h2o_hessian.qmout")
+    upper = run("ecceqm.parse", path, b"begin hessian", b"end hessian")
+    text = open(path).read()
+
+    def rows(name):
+        body = re.search(r"^begin %s\b.*\n((?:.*\n)*?)end %s$" % (name, name), text, re.M).group(1)
+        return [l.split() for l in body.splitlines()]
+    atoms = rows("geometry")
+    xyz = np.array([[float(v) for v in a[2:5]] for a in atoms]) / BOHR
+    compare("ECCE-QM h2o", upper, [ISOTOPE[a[1]] for a in atoms], xyz,
+            [float(r[1]) for r in rows("vibrations")])
+
+
 def main():
     orca()
+    ecceqm()
     nwchem()
     for log in sys.argv[1:] or ["h2o_freq_thermo.log", "co_freq.log", "h2o_optfreq.log"]:
         gaussian(log)
