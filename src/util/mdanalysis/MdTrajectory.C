@@ -315,6 +315,13 @@ bool MdTrajectoryReader::open(const MdSource& source, std::string& error)
 
 bool MdTrajectoryReader::next(MdFrame& frame, std::string& error)
 {
+  while (nextAny(frame, error))
+    if (p_source.since <= 0 || frame.time > p_source.since - 1e-5) return true;
+  return false;
+}
+
+bool MdTrajectoryReader::nextAny(MdFrame& frame, std::string& error)
+{
   error.clear();
   if (!p_file) return false;
   if (p_dump) return nextDump(frame, error);

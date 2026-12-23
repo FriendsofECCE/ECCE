@@ -33,14 +33,22 @@ write an input.
 | Copies, density | 500, 1.0 g/cm³ | only for a structure without a cell |
 | Ensemble | NVT | constant temperature; NPT also constant pressure; NVE constant energy |
 | Temperature, pressure | 300 K, 1 bar | in NVE the temperature at the start |
-| Time step, steps | 2 fs, 50000 | together 100 ps |
+| Minimisation | on, at most 5000 steps | takes the strain out of the start; no time passes |
+| Equilibration | on, a fifth of the run (0 steps means that) | before production, and not in its averages |
+| Equilibration ensemble | NVT; NPT when you choose NPT for production | the density can only settle at constant pressure |
+| Time step, steps | 2 fs, 50000 | together 100 ps of production |
 
 For a gas, set the density and use NVT: at constant pressure a thin gas takes
 very long to find its volume.
 
 The atoms start on a regular lattice, are first moved to a nearby minimum of the
 energy, and get random speeds that fit the temperature. A liquid needs a few ps to
-forget the lattice, so leave the first part of a run out of averages.
+forget the lattice. The equilibration is there for that: it comes first on the same
+time axis, and the averages in MD Summary, the Progress box and the output, the
+speeds and the displacements are of the production after it. A fifth of the run is not always enough: 125
+water molecules started at 0.55 g/cm³ (300 K, 1 bar, 20 ps of production) averaged
+0.89 g/cm³ without equilibration, 0.96 after 4 ps of it and 1.00 after 16 ps. Look at the
+density against time, and lengthen the equilibration until production starts level.
 
 For the energies to be stored with the trajectory, save both equally often and
 at most 101 times: 50000 steps with an interval of 500 for each. The trajectory also

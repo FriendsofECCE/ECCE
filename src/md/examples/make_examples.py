@@ -33,8 +33,9 @@ CRYSTAL = fcc(['Ar'], 5.33, 4)
 
 
 def every(steps, **settings):
-    """101 frames, and an energy line with each: ECCE then draws both."""
-    return dict(settings, Steps=steps, ThermoEvery=steps // 100, FrameEvery=steps // 100)
+    """101 frames, and an energy line with each: ECCE then draws both.  The stored
+    results were run without an equilibration."""
+    return dict(settings, StageEquilibrate=0, Steps=steps, ThermoEvery=steps // 100, FrameEvery=steps // 100)
 
 
 # name: title, atoms, cell, settings of Theory and Runtype Details

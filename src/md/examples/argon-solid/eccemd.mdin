@@ -5,6 +5,7 @@ temperature 40
 timestep 0.002
 steps 50000
 minimize_first yes
+min_steps 5000
 thermo_every 500
 trajectory eccemd.gro
 trajectory_decimals 4

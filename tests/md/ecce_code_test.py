@@ -22,7 +22,7 @@ from systems import Checker    # noqa: E402
 check = Checker()
 CONFIG = REPO / 'data/client/config'
 FILES = (['data/client/cap/ECCE-MD.edml', 'data/client/pixmaps/calceccemd.xpm', 'scripts/parsers/ai.eccemd'] +
-         ['scripts/parsers/eccemd' + x for x in ('.tpl', '.desc', '.launchpp', '.thermo', '.end', '.geomtrace', '.mdsystem', '_job.py', '_check.py',
+         ['scripts/parsers/eccemd' + x for x in ('.tpl', '.desc', '.launchpp', '.thermo', '.end', '.prodstart', '.geomtrace', '.mdsystem', '_job.py', '_check.py',
                                                  '_molecules.py')] +
          ['scripts/codereg/eccemd%s.%s' % (d, x) for d in ('theory', 'runtype') for x in ('py', 'dlg')])
 PROGRAM = '''#!/bin/sh
@@ -47,9 +47,14 @@ def files():
         text = (REPO / ('scripts/codereg/eccemd%s.dlg' % part)).read_text()
         keys = re.findall(r'^\w+ name=(\S+)', text, re.M)
         offered |= set(keys)
-        check(sorted(keys) == sorted(set(re.findall(r'name="(ES\.\S+)"', (REPO / ('scripts/codereg/eccemd%s.py' % part)).read_text()))),
+        check(sorted(set(keys)) == sorted(set(re.findall(r'name="(ES\.\S+)"', (REPO / ('scripts/codereg/eccemd%s.py' % part)).read_text()))),
               'both %s dialogs have the same settings' % part, keys)
     read = set(re.findall(r"'(ES\.\w+\.ECCEMD\.\w+)'", generator))
+    # Those of the stages are read in md_stages.py; it has some ECCE-MD refuses.
+    refused = re.search(r"for name in \(('StageHeating'.*?)\):", generator).group(1)
+    stages = set(re.findall(r"prefix \+ '(\w+)'", (REPO / 'scripts/parsers/md_stages.py').read_text()))
+    stages -= set(re.findall(r'\w+', refused)) | {'HeatingSteps', 'HeatingFrom', 'FinalTemperature'}
+    read |= {'ES.Runtype.ECCEMD.' + name for name in stages}
     check(offered == read, 'the generator reads every setting and no other', sorted(offered ^ read))
     check(summary <= offered, 'the summary shows settings that exist', sorted(summary - offered))
 

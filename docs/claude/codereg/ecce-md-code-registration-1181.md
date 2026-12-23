@@ -25,6 +25,10 @@ times, Ewald accuracy and the minimiser are the engine's defaults, not shown.
   **Warned** by the Input Checker: a net charge.
 - **NVE always uses the shifted potential**; the tail correction would make the
   energy jump at the cutoff. A dynamics run minimises first.
+- **Stages** come from `md_stages.py` with other defaults, filled in by
+  `read_stages`: both on, `EquilibrationSteps` 0 = a fifth of `Steps` (a .dlg
+  cannot calculate). `mdanalysis --eccemd` takes the start of production from the
+  input; `eccemd.prodstart` from the header of the output.
 - **Sites are not atoms.** Methane is one site and ethane two, and `atoms`
   blocks are sorted by kind, so the trajectory has neither the atoms nor the
   order of the calculation's structure; with `fill` it has other molecules too.

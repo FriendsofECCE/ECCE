@@ -15,6 +15,7 @@
 import re
 import sys
 
+import md_stages
 from ai_common import Generator, main, numeric
 from eccemd_molecules import (RIGID, TYPES, UNITED, WATERS, MoleculeError, distance, models, nearest, neighbours,
                                recognise)
@@ -26,6 +27,14 @@ MOST_SITES = 20000
 
 def num(value):
     return '%.10g' % value
+
+
+def text_of(value):
+    return value.decode('latin-1') if isinstance(value, bytes) else value
+
+
+def bytes_of(value):
+    return value.encode() if isinstance(value, str) else value
 
 
 class EcceMd(Generator):
@@ -43,21 +52,24 @@ class EcceMd(Generator):
     def refuse(self, text):
         self.error(text.encode())
 
+    # md_stages.py asks these three with bytes, and gets a choice back as bytes.
     def choice(self, key, default, offered):
-        value = (self.value(key) or default.encode()).decode('latin-1')
+        value = self.value(key) or bytes_of(default)
+        if isinstance(default, str):
+            value = text_of(value)
         if value not in offered:
-            self.refuse("'%s' is not offered for %s (%s)" % (value, key, ', '.join(offered)))
+            self.refuse("'%s' is not offered for %s (%s)" % (text_of(value), key, ', '.join(map(text_of, offered))))
         return value
 
     def positive(self, key, default, what, zero=False):
-        text = self.value(key) or default.encode()
+        text, what = self.value(key) or bytes_of(default), text_of(what)
         if not re.fullmatch(FLOAT, text) or float(text) < 0 or (float(text) == 0 and not zero):
             self.refuse("%s must be a %s, not '%s'" % (
                 what, 'number that is not negative' if zero else 'positive number', text.decode('latin-1')))
         return float(text)
 
     def count(self, key, default, what):
-        text = self.value(key) or default.encode()
+        text, what = self.value(key) or bytes_of(default), text_of(what)
         if not re.fullmatch(rb'\d+', text) or int(text) < 1:
             self.refuse("%s must be a whole number of at least 1, not '%s'" % (what, text.decode('latin-1')))
         return int(text)
@@ -110,6 +122,25 @@ class EcceMd(Generator):
             if 'spcfw' in self.models and self.step > 0.001:
                 self.refuse('the bonds of flexible water need a time step of at most 1 fs (0.5 fs is better), '
                             'not %s fs; or choose a rigid water model' % num(1000 * self.step))
+            self.read_stages()
+
+    def read_stages(self):
+        """The stages as md_stages.py reads them, with ECCE-MD's defaults: a
+        minimisation and an equilibration of a fifth of the run, at constant
+        pressure if production is."""
+        key = 'ES.Runtype.ECCEMD.'
+        steps = self.count(key + 'Steps', '50000', 'the number of steps')
+        given = self.value(key + 'EquilibrationSteps')
+        if not given or re.fullmatch(rb'0+', given):
+            self.d[(key + 'EquilibrationSteps').encode()] = b'%d' % max(1, steps // 5)
+        for name, default in (('Steps', b'50000'), ('StageMinimise', b'1'), ('StageEquilibrate', b'1'),
+                              ('EquilibrationEnsemble', b'NPT' if self.ensemble == 'NPT' else b'NVT')):
+            if not self.value(key + name):
+                self.d[(key + name).encode()] = default
+        for name in ('StageHeating', 'TemperatureRamp', 'ContinueFrom'):
+            if self.value(key + name) not in (b'', b'0'):
+                self.refuse('ECCE-MD has no %s; it minimises, equilibrates and runs' % name)
+        self.stages = {s.name: s for s in md_stages.read(self, key)}
 
     def read_cell(self):
         """Edges in Angstrom of a cell whose vectors lie along x, y and z."""
@@ -158,15 +189,20 @@ class EcceMd(Generator):
         if self.dynamics:
             temperature = self.positive('ES.Runtype.ECCEMD.Temperature', '300.0', 'the temperature', self.ensemble == 'NVE')
             lines += ['runtype md', 'ensemble ' + self.ensemble.lower(), 'temperature ' + num(temperature)]
-            if self.ensemble == 'NPT':
+            first, settle = self.stages.get('minimisation'), self.stages.get('equilibration')
+            if self.ensemble == 'NPT' or (settle and settle.ensemble == b'NPT'):
                 pressure = self.value('ES.Runtype.ECCEMD.Pressure') or b'1.0'
                 if not re.fullmatch(FLOAT, pressure):
                     self.refuse("the pressure must be a number, not '%s'" % pressure.decode('latin-1'))
                 lines.append('pressure ' + num(float(pressure)))
-            lines += ['timestep ' + num(self.step),
-                      'steps %d' % self.count('ES.Runtype.ECCEMD.Steps', '50000', 'the number of steps'),
-                      'minimize_first yes',
-                      'thermo_every %d' % self.count('ES.Runtype.ECCEMD.ThermoEvery', '100', 'the interval between energy lines'),
+            lines.append('timestep ' + num(self.step))
+            if settle:
+                lines += ['equilibration_steps %d' % settle.steps,
+                          'equilibration_ensemble ' + settle.ensemble.decode().lower()]
+            lines += ['steps %d' % self.stages['production'].steps, 'minimize_first ' + ('yes' if first else 'no')]
+            if first:
+                lines.append('min_steps %d' % first.steps)
+            lines += ['thermo_every %d' % self.count('ES.Runtype.ECCEMD.ThermoEvery', '100', 'the interval between energy lines'),
                       'trajectory eccemd.gro', 'trajectory_decimals 4',
                       'trajectory_every %d' % self.count('ES.Runtype.ECCEMD.FrameEvery', '500', 'the interval between frames'),
                       'write_restart eccemd.rst']

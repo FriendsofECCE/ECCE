@@ -7,7 +7,7 @@ issues: [1483]
 ---
 - `md_stages.read(ai, prefix)` gives the stages (minimisation, heating,
   equilibration, production) from settings with any code's prefix; the ai.*
-  only writes them. GROMACS and ECCE-MD do not use it yet.
+  only writes them. ECCE-MD uses it too; GROMACS not yet.
 - **The minimisation comes before the dump and prints 5 columns, not 15.**
   LAMMPS counts its iterations as time steps and prints 0 K: in the usual table
   they would be stored as dynamics. `reset_timestep 0 time 0.0` then starts the

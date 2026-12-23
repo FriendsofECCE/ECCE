@@ -6,6 +6,7 @@ pressure 1
 timestep 0.002
 steps 25000
 minimize_first yes
+min_steps 5000
 thermo_every 250
 trajectory eccemd.gro
 trajectory_decimals 4
