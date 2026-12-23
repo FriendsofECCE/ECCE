@@ -13400,9 +13400,12 @@ void CalcMgr::startApp(const string& appIn, int force, const string& url,
   // Busy cursor, status line and the slow-start window; a second request
   // for the same tool and calculation while it starts is not sent.
   {
-    ResourceTool *t = ResourceDescriptor::getResourceDescriptor().getTool(app);
-    string label = t && !t->getLabel().empty() ? t->getLabel() : app;
-    if (!p_toolStartup->begin(app, label, url, force != 0)) return;
+    // Under the name of the tool that opens (the Viewer for a Builder asked
+    // for on a run calculation): its up notice carries that name.
+    const string opens = InProcessTools::toolFor(app, url);
+    ResourceTool *t = ResourceDescriptor::getResourceDescriptor().getTool(opens);
+    string label = t && !t->getLabel().empty() ? t->getLabel() : opens;
+    if (!p_toolStartup->begin(opens, label, url, force != 0)) return;
   }
 
   JMSMessage *msg = newMessage();
