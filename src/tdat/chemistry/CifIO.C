@@ -846,7 +846,7 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
   }
   if (!partial.empty())
     s_warnings.push_back("Partially occupied sites: kept the majority species "
-        "at full occupancy on " + wrapName(partial, 200) + ".");
+        "on " + wrapName(partial, 200) + "; the Atom Table shows the occupancy.");
 
 
   const MPoint va(cv[0][0], cv[0][1], cv[0][2]), vb(cv[1][0], cv[1][1], cv[1][2]),
@@ -961,6 +961,8 @@ bool CifIO::read(Fragment& frag, istream& in, bool genBonds,
       Cart::xyz(out[i].f, va, vb, vc, x);
       TAtm *atom = new TAtm(out[i].sym.c_str(), x);
       atom->atomName(out[i].label.c_str());
+      // 0 means "none given" in a TAtm; a full site stays so.
+      if (out[i].occ < 0.999) atom->occupancy((float)out[i].occ);
       frag.addAtom(atom, 0);
     }
     if (genBonds) {
@@ -1024,8 +1026,9 @@ bool CifIO::write(Fragment& frag, ostream& out)
     MPoint d(x[0], x[1], x[2]);
     double f[3] = {d.dotProduct(ra) / vol, d.dotProduct(rb) / vol,
                    d.dotProduct(rc) / vol};
-    snprintf(buf, sizeof buf, "%s%d %s %.8f %.8f %.8f 1.0\n", sym.c_str(),
-             ++count[sym], sym.c_str(), f[0], f[1], f[2]);
+    double occ = at->occupancy() > 0 ? at->occupancy() : 1.0;
+    snprintf(buf, sizeof buf, "%s%d %s %.8f %.8f %.8f %g\n", sym.c_str(),
+             ++count[sym], sym.c_str(), f[0], f[1], f[2], occ);
     out << buf;
   }
   return out.good();
