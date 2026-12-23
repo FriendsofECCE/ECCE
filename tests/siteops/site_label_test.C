@@ -1,6 +1,7 @@
 // The site labels of a CIF stay with the atoms through a saved structure
 // (#699): site operations choose by them after the calculation is reopened.
 #include "tdat/CifIO.H"
+#include "tdat/SiteOps.H"
 #include "tdat/Fragment.H"
 #include "tdat/TAtm.H"
 #include "util/STLUtil.H"
@@ -48,5 +49,35 @@ int main()
   std::ostringstream none;
   plain.dumpMVM(none);
   check(none.str().find("site_label_list") == std::string::npos, "a molecule writes none");
+
+  // Labels longer than the 4 characters of an atom name stay apart.
+  static const char* LONG =
+    "data_t\n_cell_length_a 10\n_cell_length_b 10\n_cell_length_c 10\n"
+    "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
+    "_symmetry_space_group_name_H-M 'P 1'\nloop_\n_atom_site_label\n"
+    "_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n"
+    "_atom_site_fract_z\nOW101 O 0.1 0.1 0.1\nOW102 O 0.6 0.6 0.6\n";
+  Fragment w;
+  std::istringstream win(LONG);
+  check(CifIO::read(w, win, false), "the long-label CIF is read");
+  check(w.atomRef(0)->siteLabel() == "OW101" && w.atomRef(1)->siteLabel() == "OW102",
+        "the whole labels are kept");
+  TAtm copy(*w.atomRef(1));
+  check(copy.siteLabel() == "OW102", "a copied atom keeps its label");
+  std::ostringstream wout;
+  w.dumpMVM(wout);
+  Fragment w2;
+  std::istringstream wback(wout.str());
+  check(w2.restoreMVM(wback, 1.0, false) && w2.numAtoms() == 2 &&
+        w2.atomRef(0)->siteLabel() == "OW101" && w2.atomRef(1)->siteLabel() == "OW102",
+        "saved and read again with whole labels");
+  std::vector<siteops::Atom> atoms(2);
+  for (int i = 0; i < 2; i++) {
+    atoms[i].symbol = "O";
+    atoms[i].label = w2.atomRef(i)->siteLabel();
+    for (int k = 0; k < 3; k++) atoms[i].xyz[k] = w2.atomRef(i)->coordinates()[k];
+  }
+  check(siteops::matches(atoms[0], "OW101") && !siteops::matches(atoms[1], "OW101") &&
+        siteops::matches(atoms[1], "ow102"), "OW101 and OW102 are chosen apart");
   return bad ? 1 : 0;
 }

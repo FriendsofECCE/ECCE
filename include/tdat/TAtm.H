@@ -79,6 +79,8 @@ class TAtm
       // Accessors
       string        displayLabel() const;
       string        suffixHack() const;
+      // Whole CIF site label (OW101); atomName() holds only its first 4 characters.
+      string        siteLabel() const;
       string        atomName(void) const;
       char*         cAtomName(void) const;     // return atom name with no blanks
       int              index(void) const;
@@ -130,6 +132,7 @@ class TAtm
       // Modifiers
       void displayLabel(const string& label);
       void suffixHack(const string& suffix);
+      void siteLabel(const string& label);
       void index(const int& value);
       void atomicSymbol(const string& symbol);
       void atomicNumber(short atomicNumber);
@@ -205,7 +208,8 @@ class TAtm
       string    p_displayLabel;
 
       /** unique suffix from XYZ file for NWChem - hack for BQ atoms */
-      string    p_suffixHack;       
+      string    p_suffixHack;
+      string    p_siteLabel;       
 
       /** user customizable mass */
       double     p_mass;

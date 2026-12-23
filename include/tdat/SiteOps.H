@@ -44,7 +44,7 @@ struct Rule {
 };
 
 // Whether the atom has one of the labels or elements of the list.  Labels
-// compare over four characters, which is all an atom keeps.
+// compare whole, ignoring case.
 bool matches(const Atom& a, const std::string& list);
 
 bool select(const std::vector<Atom>& atoms, const double cell[3][3],

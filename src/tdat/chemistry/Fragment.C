@@ -5902,6 +5902,13 @@ static double mvmZero(double v)
  * Dump in mvm format.
  * Currently dumps lattice in vector format and geometry in cartesian only.
  */
+// The whole site label, or the atom name of an atom that never had one.
+static string siteLabelOf(const TAtm* a)
+{
+  const string s = a->siteLabel();
+  return s.empty() ? STLUtil::trim(a->atomName()) : s;
+}
+
 bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
 {
   bool ret = false;
@@ -6212,11 +6219,11 @@ bool Fragment::dumpMVM(ostream& outfile, bool dumpAll)
     if (p_lattice && !writePDB) {
       bool any = false;
       for (idx=0; idx<cnt && !any; idx++)
-        any = !STLUtil::trim(p_atoms[idx]->atomName()).empty();
+        any = !siteLabelOf(p_atoms[idx]).empty();
       if (any) {
         outfile << "site_label_list:\n";
         for (idx=0; idx<cnt; idx++) {
-          string label = STLUtil::trim(p_atoms[idx]->atomName());
+          string label = siteLabelOf(p_atoms[idx]);
           outfile << (label.empty() ? "-" : label) << "\n";
         }
       }
@@ -6846,7 +6853,10 @@ bool Fragment::restoreMVM(istream& infile, double mult, bool genBonds)
         for (index=0; index<atmCnt && !error && infile.good();index++) {
           if (readRecordLine(infile, bufStore, 120)) {
             string label = STLUtil::trim(string(bufStore.data()));
-            if (label != "-") p_atoms[index]->atomName(label.c_str());
+            if (label != "-") {
+              p_atoms[index]->atomName(label.c_str());
+              p_atoms[index]->siteLabel(label);
+            }
           }
         }
       } else if (STLUtil::compareString(key,"attr_list") == 0) {

@@ -265,11 +265,11 @@ void Metric::images(const double a[3], const double b[3], double reach,
 bool matches(const Atom& a, const string& list)
 {
   if (isNub(a)) return false;
-  const string sym = lower(a.symbol), label = lower(trimmed(a.label)).substr(0, 4);
+  const string sym = lower(a.symbol), label = lower(trimmed(a.label));
   for (const string& given : words(list)) {
     const string w = lower(given);
     if (w == "any" || w == "*" || w == sym) return true;
-    if (!label.empty() && w.substr(0, 4) == label) return true;
+    if (!label.empty() && w == label) return true;
   }
   return false;
 }

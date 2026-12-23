@@ -39,7 +39,7 @@ bool PBCSitesCmd::gather(SGFragment *frag, std::vector<siteops::Atom>& atoms,
       const TAtm *t = frag->atomRef(i);
       siteops::Atom a;
       a.symbol = t->atomicSymbol();
-      a.label = STLUtil::trim(t->atomName());
+      a.label = t->siteLabel().empty() ? STLUtil::trim(t->atomName()) : t->siteLabel();
       for (int k = 0; k < 3; k++) a.xyz[k] = t->coordinates()[k];
       if (!radius.count(a.symbol)) {
          const int z = tpt.atomicNumber(a.symbol);
@@ -69,12 +69,16 @@ bool PBCSitesCmd::execute()
    TPerTab tpt;
    for (int i : change) {
       TAtm *t = frag->atomRef(i);
-      const string was = t->atomicSymbol(), label = STLUtil::trim(t->atomName());
+      const string was = t->atomicSymbol(), label = t->siteLabel().empty() ? STLUtil::trim(t->atomName()) : t->siteLabel();
       t->atomicNumber((short)tpt.atomicNumber(element));
       t->atomicSymbol(element);
       t->partialCharge(0.0);
       if (!label.empty() && label.compare(0, was.size(), was) == 0)
-         t->atomName((element + label.substr(was.size())).c_str());
+      {
+         const string renamed = element + label.substr(was.size());
+         t->atomName(renamed.c_str());
+         t->siteLabel(renamed);
+      }
    }
 
    for (const std::vector<siteops::Atom>& group : add) {
