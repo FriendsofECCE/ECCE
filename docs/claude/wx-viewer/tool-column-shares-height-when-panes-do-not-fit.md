@@ -3,7 +3,7 @@ type: pitfall
 title: "Tool panes that do not fit the right-hand column get no height and are drawn over the viewer; fitToolColumn shrinks their floors and their controls scroll"
 area: wx-viewer
 paths: [src/apps/builder/BuilderPanels.C, src/apps/builder/Builder.C, src/apps/builder/Builder.H, src/apps/builder/BuilderPbcTest.C, tests/apps/tool_column_test.py, tests/apps/builder_panes_test.py]
-issues: [918]
+issues: [918, 1358]
 ---
 The tools a calculation not yet run opens with (Open structures, Build,
 Coordinates or Selection, Symmetry, Log) need more height than the capped
@@ -33,6 +33,12 @@ Selection, Symmetry and Residue Table docked left the last got height 0.
 stays floating (rect 0x0) unless `Dock()` is called too. The `tooldock`
 test hook missed this, and the saved layout keeps a pane floated by an
 earlier test run.
+
+A folded tool (`foldPane`) has `dock_proportion` 0. In a column too short for
+every floor, the sizer serves items without a proportion first and the rest in
+order. With 1, the last bar (Symmetry) was pushed out of the window while the
+open panes had their full floors, so `fitToolColumn` saw nothing to shrink
+(#1358). A bar along the frame (the Log) keeps 1: there it is the width.
 
 Tests: `tests/apps/tool_column_test.py` (`apps_tool_column`),
 `tests/apps/builder_panes_test.py` (dockleft).

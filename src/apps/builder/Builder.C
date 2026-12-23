@@ -5030,7 +5030,11 @@ void Builder::foldPane(wxWindow *win, bool fold)
   } else {
     pane.Fixed();
   }
-  pane.dock_proportion = 1;
+  //  In a column too short for every floor AUI serves the panes without a
+  //  share first; with one, the last bar was pushed out of the window and
+  //  fitToolColumn() saw open panes that had all they need.  Along the
+  //  frame the share is the pane's width.
+  pane.dock_proportion = across ? 1 : 0;
 }
 
 
