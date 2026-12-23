@@ -254,6 +254,25 @@ std::string second_start_note(const ScfResult& r) {
   return b;
 }
 
+std::string broken_symmetry_note(const ScfResult& r, bool elsewhere) {
+  using Broken = ScfResult::Broken;
+  const std::string where = elsewhere ? ", at the geometry where it was looked for" : "";
+  char b[200];
+  switch (r.broken) {
+    case Broken::Kept:
+      if (std::isnan(r.energy_closed)) return "kept; the closed-shell solution did not converge" + where;
+      std::snprintf(b, sizeof b, "kept; %.6f Eh (%.1f kJ/mol) below the closed-shell solution (%.8f Eh)", r.broken_by, r.broken_by * 2625.4996, r.energy_closed);
+      return b + where;
+    case Broken::None: return "none found lower; the closed-shell solution was kept" + where;
+    case Broken::NotConverged: return "its SCF did not converge; the closed-shell solution was kept" + where;
+    case Broken::Given: return "kept from the starting orbitals; not compared with the closed-shell solution";
+    case Broken::Lost: return "found at first, but gone at the last geometry; the run ended closed-shell";
+    case Broken::NotSinglet: return "not looked for: it needs multiplicity 1 and unrestricted orbitals";
+    case Broken::NotAsked: break;
+  }
+  return "";
+}
+
 void write_progress_scf(std::ostream& os, const ScfCycle& c, const ScfOptions& opt) {
   os << "progress scf cycle=" << c.cycle << " energy=" << fix(c.energy);
   if (!std::isnan(c.dE)) os << " dE=" << sci(c.dE) << "/" << sci(opt.conv_energy, 0);
@@ -415,6 +434,9 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   if (r.second_start) os << "second_start " << second_start_note(r) << "\n";
   else if (!in.read_orbitals.empty() && r.frontier_gap < small_gap_limit(in.scf.method))
     os << "second_start not made: the run began from given orbitals and keeps their state\n";
+  if (r.broken != ScfResult::Broken::NotAsked)
+    os << "broken_symmetry "
+       << broken_symmetry_note(r, in.runtype != RunType::Energy && in.runtype != RunType::Gradient && in.runtype != RunType::Frequency) << "\n";
   os << "iterations " << r.iterations << "\n";
   if (opt) {
     os << "opt_converged " << (opt->converged ? "yes" : "no") << "\n";
@@ -443,7 +465,7 @@ void write_text_output(std::ostream& os, const Input& in, const Basis& b, const 
   // A closed-shell restricted run has <S^2> = 0 by construction, so it is
   // not listed (#390); open-shell runs (ROHF/ROKS and UHF/UKS) keep it.
   if (r.reference != Reference::Restricted)
-    os << "s_squared " << r.s2 << "\n";
+    os << "s_squared " << r.s2 << "\ns_squared_ideal " << 0.25 * (r.nalpha - r.nbeta) * (r.nalpha - r.nbeta + 2) << "\n";
   const double* dp = r.dipole_rep;
   os << "dipole_au " << dp[0] << " " << dp[1] << " " << dp[2] << "\n";
   double dn = std::sqrt(dp[0] * dp[0] + dp[1] * dp[1] + dp[2] * dp[2]);

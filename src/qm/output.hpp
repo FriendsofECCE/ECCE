@@ -92,6 +92,8 @@ void write_point_orbitals(std::ostream& os, int point, const PointOrbitals& o);
 // once.  Values with a target are written value/target.
 // What the second start of the SCF found (scf.hpp), for the output and the run log.
 std::string second_start_note(const ScfResult& r);
+// The solution a guess_mix run took; elsewhere: found at another geometry than the last.
+std::string broken_symmetry_note(const ScfResult& r, bool elsewhere);
 void write_progress_scf(std::ostream& os, const ScfCycle& c, const ScfOptions& opt);
 void write_progress_scf_failed(std::ostream& os, int cycles);
 void write_progress_opt(std::ostream& os, const OptStep& st, const OptOptions& opt);

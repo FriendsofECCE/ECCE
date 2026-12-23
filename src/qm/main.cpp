@@ -75,6 +75,9 @@ int main(int argc, char** argv) {
     // The second start belongs to the first geometry; the output is written
     // from the last one's result.
     qm::ScfResult first;
+    // guess_mix: look for a lower broken-symmetry solution at the next
+    // evaluation; the steps after it keep the solution found.
+    bool look = true;
     if (!in.read_orbitals.empty()) {
       // Starts the first SCF from stored orbitals; run_scf orthonormalises
       // them against this geometry's overlap and ignores a set of the wrong
@@ -92,7 +95,22 @@ int main(int argc, char** argv) {
       at = m;
       at_full = mfull;
       if (r.fit && !r.fit->same_geometry(*basis)) r.fit.reset();  // not two of them in memory
-      qm::ScfResult next = qm::run_scf(*basis, m, in.scf, have_prev ? &r : nullptr);
+      qm::ScfResult next = [&] {
+        qm::ScfOptions so = in.scf;
+        so.guess_mix_again = look;
+        return qm::run_scf(*basis, m, so, have_prev ? &r : nullptr);
+      }();
+      using Broken = qm::ScfResult::Broken;
+      const bool polarised = next.broken == Broken::Kept || next.broken == Broken::Given;
+      if (look || !have_prev) {
+        first.broken = next.broken;
+        first.energy_closed = next.energy_closed;
+        first.broken_by = next.broken_by;
+      } else if (!polarised && (first.broken == Broken::Kept || first.broken == Broken::Given)) first.broken = Broken::Lost;
+      next.broken = first.broken;
+      next.energy_closed = first.energy_closed;
+      next.broken_by = first.broken_by;
+      look = false;
       r = std::move(next);
       if (!have_prev && r.second_start) {
         first.second_start = true;
@@ -118,6 +136,21 @@ int main(int argc, char** argv) {
           for (int k = 0; k < 3; ++k) e.grad[3 * idx[i] + k] = g[3 * i + k];
       }
       return e;
+    };
+    // An optimisation that began closed-shell stays so; say so when a
+    // broken-symmetry solution lies lower where it ends.
+    auto check_closed = [&]() {
+      if (r.broken != qm::ScfResult::Broken::None || !r.converged) return;
+      qm::ScfOptions so = in.scf;
+      so.guess_mix_again = true;
+      so.on_cycle = nullptr;
+      const qm::ScfResult c = qm::run_scf(*basis, at, so, &r);
+      if (c.broken != qm::ScfResult::Broken::Kept) return;
+      char b[240];
+      std::snprintf(b, sizeof b, "the run began and stayed closed-shell, but at the last geometry a broken-symmetry solution lies %.6f Eh (%.1f kJ/mol) lower; "
+                    "start again from this geometry", c.broken_by, c.broken_by * 2625.4996);
+      os << "broken_symmetry_note " << b << "\n";
+      std::cerr << "ecce-qm: note: " << b << "\n";
     };
     auto keep_orbitals = [&]() {
       if (in.write_orbitals.empty() || !r.converged) return;
@@ -285,6 +318,7 @@ int main(int argc, char** argv) {
       auto run = [&](int sign, std::vector<qm::IrcPoint>& into) {
         std::string why;
         std::vector<qm::PointOrbitals>& orb = sign > 0 ? fwd_orb : back_orb;
+        look = true;  // the other side ended in its own state
         qm::irc_path(in.mol, H0, sign, in.irc, evaluate, hess, [&](const qm::IrcPoint& p) {
           into.push_back(p);
           if (!same(at_full, p.mol)) evaluate(p.mol);
@@ -328,6 +362,7 @@ int main(int argc, char** argv) {
         qm::GeoConstraint sc = in.scan.constraint;
         sc.value = in.scan.value(k);
         opt.constraints.push_back(sc);
+        look = true;
         int last_step = 0;
         res = qm::optimize_geometry(cur, opt, evaluate, [&](const qm::OptStep& st) {
           traces.optimization.push_back(trace_point(st));
@@ -476,6 +511,7 @@ int main(int argc, char** argv) {
       }
       qm::write_progress_opt_end(os, last_step, res.converged);
       if (!same(at_full, res.mol)) evaluate(res.mol);  // the last trial was turned down
+      check_closed();
       std::unique_ptr<qm::FrequencyOutput> fo;
       const bool freqs = qm::does_frequencies(in.runtype) && res.converged;
       auto cs = extra_charges();
