@@ -135,6 +135,10 @@ Builder tool panes: the Atom Table, Residue Table and Symmetry start folded to
 their caption bars (#1358). Scene script: `panefold <tool> [on|off]` folds or
 opens one (`_` for a space; without on/off it toggles), `toolmenu <tool> on`
 opens it, and `panestate <name> <tool>...` reports `shown` and `folded`.
+Symmetry > Find (scene command `symmetry`) names I, Ih and the groups of a C7, C8
+or C9 axis (D7h, D8d) too; Clean accepts them. NWChem has no tables for a C7 or
+higher axis except C7, C8 and D8h: such a deck gets `noautosym` and a message.
+MO diagrams of I, Ih and groups without a character table are drawn in C1.
 
 Residue labels (`display residuelabels on`, #1437): a style made after the
 toggle (Cartoon chosen on load) takes it too; water (HOH, WAT, SOL ...) and

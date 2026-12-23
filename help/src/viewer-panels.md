@@ -13,6 +13,21 @@ the start. The **Atom Table**, the **Residue Table** (for a protein) and
 What you leave open is open again the next time; **View > Reset layout**
 brings the starting layout back.
 
+## Symmetry
+
+**Find** names the point group of the molecule and turns the molecule to the
+axes of that group. It also finds I and Ih (C₆₀, B₁₂H₁₂²⁻) and groups with a
+seven-, eight- or ninefold axis, such as D7h (cycloheptatrienyl cation), D8h
+and D8d (uranocene). **Clean** moves the atoms onto the exact symmetry.
+
+Some groups cannot be used everywhere:
+
+- NWChem has no tables for D7h, D8d and most other groups with a sevenfold
+  or higher axis. The calculation then runs without symmetry, and a message
+  says so. NWChem runs Ih molecules in the lower group Th.
+- The MO diagram has no symmetry labels for I, Ih, D7h, D8h and D8d. It says
+  so and is drawn without symmetry.
+
 ## Surfaces
 
 The **Surfaces** entry under **Orbitals** in the **Properties** list opens

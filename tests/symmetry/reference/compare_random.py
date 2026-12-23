@@ -230,10 +230,13 @@ def chain(a, atoms, group, xyz, suffix, directory):
     rc, out = run(program(directory, "cleansym" + suffix),
                   deck(now, 0.01, group, tags=False))
     if rc:
-        return None   # a group cleansym has no table for, such as C9V
+        return None   # a group without operations, such as D1D
     now = [[t, z, p] for (t, z, _), p in zip(now, S.parse_output("cleansym", out)["xyz"])]
     clean = [p for _, _, p in now]
-    rc, out = run(program(a.fortran, "getfrag"), deck(now, 0.01, group))
+    # The Fortran getfrag has no table for D7H, D8D and the like.
+    getfrag = (program(a.fortran, "getfrag") if group in GROUPS
+               else program(a.cpp, "getfrag_cpp"))
+    rc, out = run(getfrag, deck(now, 0.01, group))
     if rc:
         return None
     kept = [now[i - 1] for i in S.parse_output("getfrag", out)["idx"]]
@@ -297,6 +300,10 @@ def compare_autosym(a, rng):
                 elif shifted:
                     if stretch(before, g["xyz"]) > TOL:
                         why = "C1: both change the distances"
+                elif g["group"].strip() not in GROUPS and " " not in g["group"].strip():
+                    # Placed anew (D7H): the frame is point_groups_test's.
+                    if stretch(before, g["xyz"]) > TOL:
+                        why = "%s: distances change" % g["group"]
                 elif not farthest(w["xyz"], g["xyz"]) <= TOL:
                     why = "%s: coordinates differ by %.2g" % (
                         w["group"], farthest(w["xyz"], g["xyz"]))
@@ -307,7 +314,9 @@ def compare_autosym(a, rng):
                 continue
             if want[0] or not (exact or grown):
                 continue
-            if wrong or grown:
+            # The Fortran chain knows the 46 groups only.
+            if wrong or grown or (g["group"] not in GROUPS and any(
+                    ch.isdigit() for ch in g["group"]) and g["group"] != "D1D"):
                 c = chain(a, atoms, g["group"], g["xyz"], "_cpp", a.cpp)
                 chains += 1
                 if c is None:

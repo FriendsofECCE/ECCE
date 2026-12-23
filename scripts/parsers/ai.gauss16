@@ -551,7 +551,9 @@ class Gaussian16(Generator):
             group = b'C4V'
         if re.match(rb'^D\(?(\*|INF|OO)\)?H$', group):
             group = b'D4H'
-        if group and group != b'C1' and b'UNKNOWN' not in group:
+        # Find gives an axis above C9 no digit ("D H"), a syntax error here;
+        # without PG Gaussian finds the group itself.
+        if group and group != b'C1' and b'UNKNOWN' not in group and not re.match(rb'^[CDS]( .*)?$', group):
             return b'Symmetry=(PG=' + group + b',Loose) '
         if self.geo_zcoords:
             sys.stdout.buffer.write(b'Constraints may interact with automatic symmetry recognition to give unexpected results. You may want to turn off automatic symmetry recognition or make sure that all symmetry-equivalent constraints have been specified.')
