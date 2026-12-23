@@ -1999,6 +1999,25 @@ void Builder::runBuilderScript(const std::string& file)
                 p_distortDlg ? 1 : 0,
                 p_distortDlg && p_distortDlg->applyEnabled() ? 1 : 0,
                 p_distortDlg ? p_distortDlg->note().c_str() : "");
+      } else if (w[0] == "stubs" && w.size() == 1 && frag) {
+        //  Each bond stub: its atom (0-based), both styles, the drawn radius
+        //  of its ball and its distance from the atom, in Angstrom.
+        for (int i = 0; i < (int)frag->numAtoms(); i++) {
+          TAtm *nub = frag->atomRef(i);
+          if (!nub->isNub()) continue;
+          TAtm *atm = frag->nubParent(nub);
+          if (!atm) continue;
+          double d = 0;
+          for (int k = 0; k < 3; k++)
+            d += pow(nub->coordinates()[k] - atm->coordinates()[k], 2);
+          fprintf(stderr, "BUILDER: stub atom=%d %s radius=%.4f length=%.4f "
+                  "style=%s|%s atomstyle=%s|%s\n", atm->index(),
+                  atm->atomicSymbol().c_str(), getSG()->displayedSphereRadius(i),
+                  sqrt(d), nub->displayStyle().getName().c_str(),
+                  DisplayStyle::fromStyle(nub->displayStyle().getStyle()).c_str(),
+                  atm->displayStyle().getName().c_str(),
+                  DisplayStyle::fromStyle(atm->displayStyle().getStyle()).c_str());
+        }
       } else if (w[0] == "coordsraw" && frag) {
         for (size_t i = 0; i < frag->numAtoms(); i++) {
           const double *c = frag->atomRef(i)->coordinates();

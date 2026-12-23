@@ -108,7 +108,6 @@ TAtm *FragUtil::addAtLocation
 
   // "Lone" doesn't have any coords - the rest will
   double factor = 1.0;;
-  TBond *bond;
   TAtm* nub;
   for (int idx=0; idx<numCoords; idx++) {
     factor = scale * (radii / sqrt(pow(coords[idx*3],2) +
@@ -122,8 +121,7 @@ TAtm *FragUtil::addAtLocation
     nub->shape(ShapeData::terminal);
     frag->addAtom(nub,atom);
 
-    bond = new TBond(atom, nub, TBond::Single);
-    bond->displayStyle(frag->getMainDisplayStyle()) ;
+    new TBond(atom, nub, TBond::Single);
   }
 
   return atom;
@@ -282,8 +280,8 @@ void FragUtil::changeGeometry(TAtm *orig_atom,
   for (i=0; i<nAtoms; i++) {
     onub = (*catoms)[i];
     nnub = new TAtm(*onub);
-    TBond *bond = new TBond(orig_atom,nnub,1.0);
-    bond->displayStyle(frag->getMainDisplayStyle()) ;
+    // Its bond takes the style of the atom, as the nub itself does.
+    new TBond(orig_atom,nnub,1.0);
     frag->addAtom(nnub,orig_atom);
   }
 

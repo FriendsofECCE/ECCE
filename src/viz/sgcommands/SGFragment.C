@@ -522,7 +522,9 @@ void SGFragment::addAtom(TAtm* atom)
 void SGFragment::addAtom(TAtm* atom, TAtm *parent)
 {
    Fragment::addAtom(atom,parent) ;
-   atom->displayStyle(p_mainDisplayStyle);
+   // A stub is drawn as its atom is, which may differ from the main style.
+   const bool stub = parent && atom->atomicSymbol() == NUB_TAG;
+   atom->displayStyle(stub ? parent->displayStyle() : p_mainDisplayStyle);
 }
 /*
 void SGFragment::addBond(TBond* newBond)
