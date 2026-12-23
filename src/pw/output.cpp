@@ -1,0 +1,190 @@
+#include "output.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <ostream>
+
+namespace pw {
+namespace {
+
+#if defined(__GNUC__)
+__attribute__((format(printf, 2, 3)))
+#endif
+void print(std::ostream& os, const char* format, ...) {
+  char b[512];
+  va_list args;
+  va_start(args, format);
+  std::vsnprintf(b, sizeof b, format, args);
+  va_end(args);
+  os << b;
+}
+
+}  // namespace
+
+void writeHead(std::ostream& os, const Input& in, const PlaneWaveSystem& system, int threads) {
+  const Crystal& c = system.crystal();
+  const ScfOptions& o = system.options();
+  os << "ecce-pw: plane-wave density functional theory with norm-conserving pseudopotentials\n";
+  if (!in.title.empty()) os << in.title << "\n";
+  os << "\nLattice vectors (bohr)\n";
+  for (int d = 0; d < 3; ++d) print(os, "  %14.8f %14.8f %14.8f\n", c.cell.a(d, 0), c.cell.a(d, 1), c.cell.a(d, 2));
+  print(os, "Cell volume %.6f bohr^3 = %.6f Angstrom^3\n", c.cell.volume,
+        c.cell.volume * kBohrAngstrom * kBohrAngstrom * kBohrAngstrom);
+  os << "\nAtoms (fractional; cartesian, bohr)\n";
+  for (const Atom& a : c.atoms) {
+    const Vector3d f = c.cell.fractional(a.r);
+    print(os, "  %-4s %12.8f %12.8f %12.8f   %12.6f %12.6f %12.6f\n", c.species[a.species].name.c_str(), f[0], f[1], f[2],
+          a.r[0], a.r[1], a.r[2]);
+  }
+  os << "\nPseudopotentials\n";
+  for (const Species& s : c.species)
+    os << "  " << s.name << "  " << s.pseudo.zValence << " electrons" << (s.pseudo.coreCorrection ? ", core correction" : "")
+       << "  " << s.file << "\n";
+  const char* xc = o.functional == Functional::PBE ? "PBE" : o.functional == Functional::LDA_PW ? "LDA (Perdew-Wang)" : "LDA (Perdew-Zunger)";
+  print(os, "\nFunctional           %s\n", xc);
+  print(os, "Cutoff, waves        %.4f Ry (%.4f Hartree)\n", 2 * o.cutoff, o.cutoff);
+  print(os, "Cutoff, density      %.4f Ry (%.4f Hartree)\n", 2 * o.densityCutoff, o.densityCutoff);
+  print(os, "FFT grid             %d x %d x %d, %zu plane waves for the density\n", o.grid[0], o.grid[1], o.grid[2], system.density().size());
+  print(os, "k-points             %s: %zu points (k and -k count as one)\n", in.kpointText.c_str(), o.kpoints.size());
+  if (system.metal()) {
+    print(os, "Electrons            %g, %d bands calculated\n", c.electrons(), o.bands);
+    print(os, "Smearing             %s, width %.5f Ry (%.4f eV)\n", smearingName(o.smearing), 2 * o.width, o.width * kHartreeEv);
+  } else print(os, "Electrons            %d in %d filled bands, %d bands calculated\n", 2 * system.occupied(), system.occupied(), o.bands);
+  print(os, "Mixing               %g, kerker %g 1/bohr\n", o.mixing, o.kerker);
+  print(os, "Threads              %d\n", threads);
+}
+
+void writeIterationHead(std::ostream& os) {
+  os << "\nSelf-consistent field; error: electrostatic energy of the change of the density\n"
+        " iter      energy (Hartree)      error (Hartree)   H psi per band   time (s)\n";
+}
+
+void writeIteration(std::ostream& os, const Iteration& i) {
+  print(os, "%5d %21.10f %20.3e %14.1f %10.2f\n", i.number, i.total, i.error, i.applications, i.seconds);
+  os.flush();
+}
+
+void writeResult(std::ostream& os, const PlaneWaveSystem& system, const ScfResult& r) {
+  const std::vector<KPoint>& k = system.options().kpoints;
+  if (r.converged) print(os, "converged in %d iterations\n", r.iterations);
+  else print(os, "NOT CONVERGED after %d iterations: the numbers below are not a result\n", r.iterations);
+
+  os << "\nBand energies (eV); k in units of the reciprocal lattice vectors\n";
+  double top = -1e300, bottom = 1e300;
+  for (std::size_t i = 0; i < k.size(); ++i) {
+    print(os, "k %5zu  %10.6f %10.6f %10.6f   weight %.8f\n", i + 1, k[i].f[0], k[i].f[1], k[i].f[2], k[i].weight);
+    const Eigen::VectorXd& e = r.bands[i];
+    for (Eigen::Index b = 0; b < e.size(); ++b)
+      print(os, "%11.5f%s", e[b] * kHartreeEv, (b % 8 == 7 || b + 1 == e.size()) ? "\n" : "");
+    if (system.metal()) continue;
+    top = std::max(top, e[r.occupied - 1]);
+    if (e.size() > r.occupied) bottom = std::min(bottom, e[r.occupied]);
+  }
+  if (system.metal()) {
+    print(os, "Fermi level          %.5f eV\n", r.fermi * kHartreeEv);
+    double last = 0;
+    for (const Eigen::VectorXd& f : r.occupations) last = std::max(last, std::fabs(f[f.size() - 1]));
+    if (last > 1e-4)
+      print(os, "WARNING: the highest band calculated is still filled to %.4f; raise 'bands'\n", last);
+  } else print(os, "Highest filled band  %.5f eV\n", top * kHartreeEv);
+  if (bottom < 1e299) {
+    print(os, "Lowest empty band    %.5f eV\n", bottom * kHartreeEv);
+    print(os, "Gap at these k       %.5f eV\n", (bottom - top) * kHartreeEv);
+    if (bottom <= top)
+      os << "WARNING: an empty band lies below a filled one. This is a metal, or nearly one,\n"
+            "and filling the same number of bands at every k-point is wrong for it: the\n"
+            "energy above is not that of the ground state. Add 'smearing cold' to the input.\n";
+  }
+
+  const Energies& e = r.energy;
+  os << "\nEnergy per cell                 Hartree              Ry\n";
+  auto term = [&](const char* name, double v) { print(os, "  %-20s %18.10f %18.10f\n", name, v, 2 * v); };
+  term("kinetic", e.kinetic);
+  term("local potential", e.local);
+  term("nonlocal potential", e.nonlocal);
+  term("Hartree", e.hartree);
+  term("exchange-correlation", e.xc);
+  term("Ewald", e.ewald);
+  if (system.metal()) term("smearing", e.smearing);
+  term("TOTAL ENERGY", e.total());
+  if (system.metal()) term("without smearing", r.zeroWidth);
+  print(os, "  per atom             %18.10f %18.10f\n", e.total() / static_cast<double>(system.crystal().atoms.size()),
+        2 * e.total() / static_cast<double>(system.crystal().atoms.size()));
+  print(os, "Same from the band energies (Harris-Foulkes): %.10f Hartree\n", r.harris);
+  print(os, "\nTime (s): setup %.2f, bands %.2f, density %.2f, potential %.2f\n", r.times.setup, r.times.bands, r.times.density,
+        r.times.potential);
+}
+
+namespace {
+
+// "L", or "between Gamma and X" with the coordinates.
+std::string place(const Input& in, const BandPath& path, std::size_t at) {
+  const PathPoint& p = path.points[at];
+  char b[80];
+  std::snprintf(b, sizeof b, " (%.6f %.6f %.6f)", p.f[0], p.f[1], p.f[2]);
+  if (p.corner >= 0) return in.path[p.corner].label + b;
+  std::size_t before = at;
+  while (path.points[before].corner < 0) --before;
+  const int c = path.points[before].corner;
+  return "between " + in.path[c].label + " and " + in.path[c + 1].label + b;
+}
+
+void writeEdges(std::ostream& os, const Input& in, const BandPath& path, int occupied) {
+  const BandEdges g = bandEdges(path.bands, occupied);
+  print(os, "  highest filled level  %11.5f eV  at ", g.top * kHartreeEv);
+  os << place(in, path, g.topAt) << "\n";
+  print(os, "  lowest empty level    %11.5f eV  at ", g.bottom * kHartreeEv);
+  os << place(in, path, g.bottomAt) << "\n";
+  print(os, "  smallest direct gap   %11.5f eV  at ", g.direct * kHartreeEv);
+  os << place(in, path, g.directAt) << "\n";
+  // The two edges may lie at different points of equal energy, hence energies
+  // are compared and not points.
+  if (g.gap() > 0)
+    print(os, "  band gap              %11.5f eV, %s\n", g.gap() * kHartreeEv,
+          g.direct - g.gap() < 1e-5 ? "direct" : "indirect");
+  else os << "  no band gap: an empty band reaches below a filled one, so this is a metal or nearly one\n";
+}
+
+}  // namespace
+
+void writePath(std::ostream& os, const Input& in, const PlaneWaveSystem& system, const ScfResult& scf, const BandPath& path) {
+  const int occupied = system.occupied();
+  print(os, "\nBand structure: %zu points, %d bands, ", path.points.size(), static_cast<int>(path.bands[0].size()));
+  if (system.metal()) print(os, "Fermi level %.5f eV\n", scf.fermi * kHartreeEv);
+  else print(os, "%d filled\n", occupied);
+  os << "Per point: number, distance (1/bohr), k in units of the reciprocal lattice vectors, label; then energies (eV)\n";
+  for (std::size_t k = 0; k < path.points.size(); ++k) {
+    const PathPoint& p = path.points[k];
+    print(os, "path %5zu %11.6f  %10.6f %10.6f %10.6f  ", k + 1, p.distance, p.f[0], p.f[1], p.f[2]);
+    os << (p.corner >= 0 ? in.path[p.corner].label : "-") << "\n";
+    const Eigen::VectorXd& e = path.bands[k];
+    for (Eigen::Index b = 0; b < e.size(); ++b)
+      print(os, "%11.5f%s", e[b] * kHartreeEv, (b % 8 == 7 || b + 1 == e.size()) ? "\n" : "");
+  }
+  os << "End of band structure\n";
+
+  os << "\nOn this path\n";
+  int below = 0;          // bands that lie below the Fermi level everywhere
+  if (system.metal()) {
+    std::vector<int> crossing;
+    for (Eigen::Index b = 0; b < path.bands[0].size(); ++b) {
+      double low = 1e300, high = -1e300;
+      for (const Eigen::VectorXd& e : path.bands) { low = std::min(low, e[b]); high = std::max(high, e[b]); }
+      if (high <= scf.fermi) ++below;
+      else if (low < scf.fermi) crossing.push_back(static_cast<int>(b) + 1);
+    }
+    os << "  bands that cross the Fermi level:";
+    for (const int b : crossing) os << " " << b;
+    os << (crossing.empty() ? " none\n" : "\n");
+  }
+  // Without a crossing the smeared crystal has a gap like any other.
+  if (!system.metal() || (std::fabs(2 * below - system.crystal().electrons()) < 1e-6 && below < path.bands[0].size()))
+    writeEdges(os, in, path, system.metal() ? below : occupied);
+  const auto bad = std::count(path.converged.begin(), path.converged.end(), false);
+  if (bad) print(os, "WARNING: the bands of %ld points did not converge\n", static_cast<long>(bad));
+  print(os, "Time for the band structure %.2f s\n", path.seconds);
+}
+
+}  // namespace pw

@@ -1,0 +1,317 @@
+# ecce-pw: the built-in plane-wave code
+
+A small plane-wave DFT code for teaching (#1032). So far it reads
+norm-conserving pseudopotentials (#1184) and finds the self-consistent density,
+the total energy and the bands of insulators (#1185) and metals (#1187). ECCE does not offer
+ecce-pw yet: it is not registered as a code and not installed. Research stays
+with Quantum ESPRESSO and CP2K.
+
+Source `src/pw/` (library `eccepw`, no wx; command line `ecce-pw`), tests
+`tests/pw/`, pseudopotential files `third_party/pseudodojo/`.
+
+## Build
+
+    cmake -S src/pw -B build-pw -G Ninja
+    cmake --build build-pw -j2
+    ctest --test-dir build-pw
+
+or inside the ECCE build, where `ECCE_BUILD_PW` builds and tests it without
+installing it (ON; OFF by default in a build without ecce-qm). C++17. It uses
+Eigen and libxc, from the system or downloaded at configure time as for ecce-qm
+(`src/qm/deps.cmake`), PocketFFT (`third_party/pocketfft`), and OpenMP when the
+compiler has it.
+
+## Use
+
+    ecce-pw [-o OUT] [--threads N] INPUT    a calculation; without -o the output goes to the screen
+    ecce-pw check FILE.upf ...         what the file holds; exit status 1 if one cannot be used
+    ecce-pw form FILE.upf Q [Q ...]    its form factors at |G| = Q (1/bohr)
+
+A calculation ends with status 0, with 241 when the SCF did not converge (the
+output says so) and with 1 after an error, whose reason is the last line of the
+output and on stderr.
+
+## Input
+
+Silicon, 2 atoms:
+
+    title Silicon
+    functional pbe
+    pseudo_dir third_party/pseudodojo/pbe
+    cutoff 36 ry
+    kpoints 4 4 4 shift 0.5 0.5 0.5
+    lattice angstrom
+      0.000 2.733 2.733
+      2.733 0.000 2.733
+      2.733 2.733 0.000
+    end
+    atoms fractional
+      Si 0.00 0.00 0.00
+      Si 0.25 0.25 0.25
+    end
+
+One keyword per line; `#` starts a comment. Keywords and units may be written in
+small or capital letters, atom names and files as they are. Every energy has
+its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
+
+| keyword | meaning | default |
+|---|---|---|
+| `title TEXT` | copied to the output | none |
+| `functional pbe` or `lda` | must agree with the pseudopotential files | required |
+| `pseudo_dir FOLDER` | where the files are; a relative path starts at the input file | folder of the input |
+| `pseudo NAME FILE` | the file of the atoms called NAME | `NAME.upf` |
+| `cutoff E UNIT` | kinetic energy of the plane waves of the bands | required |
+| `density_cutoff E UNIT` | the same for the density | 4 times `cutoff` |
+| `fft_grid N1 N2 N3` | FFT grid | smallest that holds the density, as Quantum ESPRESSO chooses it |
+| `kpoints N1 N2 N3 [shift S1 S2 S3]` | Monkhorst-Pack grid, each shift 0 or 0.5 of a step | this or `kpoint_list` required |
+| `kpoint_list` ... `end` | lines `k1 k2 k3 weight`, in reciprocal lattice vectors; weights are scaled to the sum 1 | |
+| `kpath` ... `end` | band structure, see below | none |
+| `path_bands N` | bands along the path, at least one empty | half the electrons + 4, or `bands` if larger |
+| `bands N` | bands per k-point, at least half the electrons | filled bands + 1; with smearing 1.2 times half the electrons, at least 4 more than half |
+| `smearing KIND` | partial occupations, for metals: `cold` (or `marzari-vanderbilt`), `gaussian`, `methfessel-paxton` (first order), `none` | `none` |
+| `smearing_width E UNIT` | width of the smearing, `degauss` of Quantum ESPRESSO | 0.02 ry |
+| `convergence E UNIT` | largest estimated error of the total energy | 1e-10 hartree |
+| `max_iterations N` | of the SCF | 60 |
+| `mixing X` | part of the new density taken in, 0 to 1 | 0.7 |
+| `kerker Q` | damps changes of long wavelength; Q in 1/bohr, 0 = off | 0; with smearing 0.8 |
+| `lattice bohr` or `angstrom` ... `end` | three lattice vectors, one per line | required |
+| `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z` | required |
+
+### Metals
+
+    smearing cold
+    smearing_width 0.02 ry
+    kpoints 12 12 12 shift 0.5 0.5 0.5
+
+In a metal a band is filled in one part of the zone and empty in another. With a
+sharp step at the Fermi level the energy jumps as k-points cross it; a smearing
+spreads each level over the width. The output then has the Fermi level, the
+smearing term, the total energy with it (the quantity that is minimal, and the
+one forces belong to), and `without smearing`, the total extrapolated to zero
+width. Cold smearing is a good choice: its total energy hardly depends on the
+width. Use more k-points for a smaller width, and check both.
+
+Without `smearing` a cell with an odd number of electrons is refused, and a
+warning appears when an empty band lies below a filled one at the k-points used.
+
+### Band structure
+
+    kpath
+      0.5 0.5 0.5  L      20
+      0.0 0.0 0.0  Gamma  20
+      0.5 0.0 0.5  X
+    end
+
+Each line is a point in reciprocal lattice vectors, its label (one word) and the
+number of steps to the next point; the last line has none. 0 steps jumps to the
+next point (for paths such as `X U|K Gamma`). After the SCF has converged the
+bands are calculated at these points in its fixed potential.
+
+The output lists, between the lines `Band structure:` and `End of band
+structure`, for every point a line `path NUMBER DISTANCE K1 K2 K3 LABEL` (`-`
+between corners, distance in 1/bohr) and then the energies in eV, eight to a
+line. Below follow the highest filled and the lowest empty level with their
+places, the smallest direct gap, and the band gap, called direct or indirect.
+These are the extremes on the path, not of the whole zone. With smearing the
+heading has the Fermi level, and the summary names the bands that cross it; the
+gap follows only when none does. ECCE has no view for
+band structures yet; the `bands` group of `results.h5` has room for the k-points
+and energies, not for labels.
+
+## What is calculated
+
+The Kohn-Sham equations in plane waves with separable norm-conserving
+pseudopotentials, for spin-paired electrons in filled bands or, with smearing,
+partly filled ones. The bands
+come from a block Davidson method, the density is mixed by Pulay's method, the
+functional is evaluated by libxc with the core correction of the file, and the
+ions' energy is an Ewald sum. Of k and -k one is calculated; other symmetry is
+not used.
+
+With smearing of width w a level e holds 2 f(x) electrons, x = (mu - e)/w, and mu
+is found by bisection so that the bands hold all electrons. The smearing term
+s = w dF/dw is minus temperature times entropy for a thermal distribution. The
+total F depends on the width as E(0) + c w^n with n = 2 (Gaussian), 3 (cold) or 4
+(Methfessel-Paxton, first order), hence `without smearing` = F - s/n. Cold and
+Methfessel-Paxton occupations may exceed 1, and the latter may be negative; the
+Fermi level taken is the solution next to the Gaussian one.
+
+The output holds the crystal, the settings, one line per SCF iteration, the bands
+(eV) at each k-point, the highest filled and lowest empty band at these
+k-points, the energy terms in Hartree and Rydberg, the total energy, and the
+time. Total energies are those of the pseudo-atoms: only differences between
+calculations with the same files, functional and cutoffs mean anything. Band
+energies have no absolute zero either (the average potential is a convention).
+
+## Limits
+
+- Without `smearing`, the test for a metal sees only the k-points used.
+- A smearing wider than about a tenth of the gap changes the energy of an
+  insulator or semiconductor; leave it out there.
+- No spin polarisation, no spin-orbit coupling, no Hubbard U, no hybrid
+  functional, no dispersion correction.
+- No forces or stress, so no geometry or cell optimisation.
+- No restart file: each run starts from the atomic densities.
+
+## Comparison with Quantum ESPRESSO
+
+Against pw.x 6.7 with the same files, cutoffs, FFT grids and k-points, without
+symmetry in either program (`tests/pw/scf_reference.json`, inputs included):
+
+| crystal | functional | cutoff, Ry | k-points | total energy, difference per atom, Ry |
+|---|---|---|---|---|
+| Si, 2 atoms | PBE | 36 | 4x4x4 shifted | +1.2e-6 |
+| Si, 2 atoms | LDA | 32 | 4x4x4 shifted | +1.5e-7 |
+| Si, 8 atoms | PBE | 24 | 2x2x2 | +1.2e-6 |
+| Si, triclinic cell, no symmetry | PBE | 24 | 2x2x2, shifted along b | +1.1e-6 |
+| diamond | PBE | 82 | 4x4x4 | +1.3e-6 |
+| NaCl | PBE | 88 | 2x2x2 | +3.8e-6 |
+| MgO | PBE | 84 | 2x2x2 shifted | +5.4e-6 |
+
+Band energies differ by at most 0.054 meV, empty bands included. The separate
+terms (one-electron, Hartree, exchange-correlation, Ewald) agree to 1e-5 Ry per
+atom; the largest differences are in NaCl, -8.6e-6 (Hartree) and +7.3e-6
+(one-electron). They depend on the density to first order, the total only to
+second.
+
+Metals (`tests/pw/metals_reference.json`), PBE, width 0.02 Ry unless noted:
+
+| crystal | cutoff, Ry | k-points, shifted | smearing | total, Ry per atom | Fermi level, meV | smearing term, Ry |
+|---|---|---|---|---|---|---|
+| Al, fcc | 30 | 6x6x6 | Gaussian | -1.0e-6 | -0.008 | +2e-9 |
+| Al, fcc | 30 | 6x6x6 | cold | -1.0e-6 | -0.001 | +3e-9 |
+| Al, fcc | 30 | 6x6x6 | Methfessel-Paxton | -1.0e-6 | -0.001 | +3e-9 |
+| Al, fcc | 30 | 6x6x6 | cold, 0.08 Ry | -1.1e-6 | -0.002 | +2e-9 |
+| Na, bcc, 9 electrons | 60 | 4x4x4, not shifted | cold | +4.8e-6 | +0.003 | +1e-10 |
+| Cu, fcc, 19 electrons | 90 | 4x4x4 | cold | **+1.9e-5** | +0.020 | -2e-8 |
+
+Band energies differ by at most 0.07 meV.
+
+Most of the PBE differences come from one constant. pw.x 6.7 behaves as if it
+used the rounded 0.031091 of the original Perdew-Wang correlation inside PBE;
+libxc uses 0.0310907, as PBE defines it. With the rounded constant put into ecce-pw for a
+trial, the differences became Si +1.4e-7, NaCl +2.8e-7, MgO +1.8e-6, Na +7e-7 and
+Cu +6.4e-6 Ry per atom (Al -1.8e-6). ecce-pw keeps libxc's value.
+
+### Energy against width
+
+Al, 20 Ry, 16x16x16 shifted k-points; total energy, and extrapolated to zero
+width, in mRy per atom from -4.631440 Ry:
+
+| width, Ry | Gaussian | extrapolated | cold | extrapolated | Methfessel-Paxton | extrapolated |
+|---|---|---|---|---|---|---|
+| 0.01 | -0.140 | +0.002 | +0.007 | 0.000 | +0.002 | +0.001 |
+| 0.02 | -0.566 | -0.003 | +0.008 | +0.024 | -0.002 | +0.006 |
+| 0.04 | -2.219 | -0.035 | -0.072 | -0.020 | -0.034 | -0.025 |
+| 0.06 | -4.943 | -0.044 | -0.157 | -0.049 | -0.043 | -0.041 |
+| 0.10 | -13.644 | -0.059 | -0.515 | -0.114 | -0.049 | -0.050 |
+
+### Mixing of long cells
+
+Al, 8 layers along 001 with one displaced: 9 iterations with the default
+`kerker 0.8`, 19 with `kerker 0`. 6 layers with a vacuum of two: 13 and 18. The
+energies are the same.
+
+## Which files it reads
+
+UPF version 2, norm-conserving and separable (`pseudo_type="NC"`), scalar or
+non-relativistic, projectors up to f. Refused with the reason: ultrasoft, PAW,
+semilocal, bare Coulomb, fully relativistic (spin-orbit), UPF version 1, and
+damaged files (cut off, wrong number of values, a D matrix that is not
+symmetric or couples different l, a local potential that does not go as -Z/r).
+`PP_INFO` is skipped unread, since generators put free text there.
+
+UPF is in Rydberg; everything in the library is in Hartree and bohr.
+
+## What the SCF gets (`src/pw/formfactor.hpp`)
+
+Functions of q = |G| or |k+G|, without the cell volume:
+
+| function | definition |
+|---|---|
+| `localShort(q)` | 4 pi int r^2 [V(r) + Z erf(r)/r] j0(qr) dr |
+| `localLong(q)` | -4 pi Z exp(-q^2/4)/q^2 |
+| `localZero()` | limit of V(q) + 4 pi Z/q^2 for q to 0: the G = 0 term of a neutral cell |
+| `projector(i, q)` | 4 pi int r^2 beta_i(r) j_l(qr) dr |
+| `rhoAtom(q)`, `rhoCore(q)` | atomic valence density and core density; q = 0 gives the number of electrons |
+| `orbital(i, q)` | atomic orbitals, for the first wavefunctions |
+
+Each call integrates over the whole mesh: call once per shell of equal |G|, and
+tabulate the projectors if many k-points make that slow.
+
+**The local integral stops at 10 bohr**, as in Quantum ESPRESSO. The PseudoDojo
+files for Cu, and less so Ni, Fe and Zn, leave -Z/r beyond about 9.5 bohr
+by up to 0.004 Hartree bohr, an error of the generator. Integrated to the end of
+the mesh it changes the G = 0 term of Cu by 1.0 Hartree bohr^3, which is
+0.24 Hartree per atom in fcc Cu, and depends on the volume.
+
+## Which pseudopotentials
+
+Licences read at the source on 2026-12-22. All sets are optimised
+norm-conserving Vanderbilt potentials, scalar relativistic.
+
+| set | licence | in ECCE's packages? | functionals | size per element |
+|---|---|---|---|---|
+| **PseudoDojo 0.4** (chosen) | [CC BY 4.0](https://github.com/abinit/pseudo_dojo#license) | yes, with credit, the licence and a note of changes | PBE, PBEsol, LDA | 110 to 420 kB |
+| SG15 1.2 (second choice) | [CC BY-SA 4.0](http://www.quantum-simulation.org/potentials/sg15_oncv/) | yes, as separate unchanged files; a changed file must keep the same licence | PBE only | 65 to 115 kB |
+| SPMS | [GPL 3](https://github.com/SPARC-X/SPMS-psps) | not taken: GPL terms would apply to those files | PBE | not looked at |
+
+PseudoDojo is chosen because its licence is the simplest, it has LDA as well as
+PBE, a tested cutoff for every element, a core correction and atomic orbitals
+for the first wavefunctions. SG15 has no LDA and no atomic orbitals; its site
+gives no cutoff per element (its paper tests at 60 Ry). Its meshes end at 6
+bohr, so the atomic density of the Si file holds 3.954 of 4 electrons; the
+reader accepts that with a warning, and a starting density has to be rescaled. The licence covers the
+files; ECCE's own BSD-type licence is unchanged by shipping them beside it.
+
+Included are the files (PBE, and LDA for Si) that the solids in the teaching examples and the
+usual first examples need; cutoffs are the table's own hints in Hartree for the
+wavefunctions (low / normal / high). The density needs four times as much.
+
+| element | cutoff PBE | kB | valence | | element | cutoff PBE | kB | valence |
+|---|---|---|---|---|---|---|---|---|
+| H | 32 / 36 / 42 | 108 | 1 | | Al | 16 / 20 / 26 | 273 | 3 |
+| C | 37 / 41 / 45 | 171 | 4 | | Si | 14 / 18 / 24 | 225 | 4 |
+| O | 36 / 42 / 48 | 138 | 6 | | Cl | 25 / 29 / 33 | 159 | 7 |
+| Na | 38 / 44 / 48 | 269 | 9 | | K | 33 / 37 / 43 | 361 | 9 |
+| Mg | 38 / 42 / 48 | 207 | 10 | | Cu | 42 / 46 / 52 | 279 | 19 |
+
+With these also Li, N, F, P, S, Ar, Ca, Ti, Fe, Ni, Zn, Ga, Ge, As, Ag, Cs, Au
+and Po (PBE; normal cutoffs N 42, Cs 25, Po 32), and Si for LDA (12 / 16 / 22):
+28 elements, 6.8 MB (1.9 MB compressed). They cover the teaching examples and
+common materials.
+
+## Tests
+
+- `pw_unit`: a Gaussian pseudopotential with known transforms, written as UPF
+  and read back, on an even and a logarithmic mesh; the bundled files against
+  six-point interpolation with Gauss-Legendre quadrature; the G = 0 limits; the
+  electrons of the atomic density; the files that must be refused.
+- `pw_files`: every bundled file is accepted without a warning.
+- `pw_reference`: the bare local potential of Si (PBE, LDA) and fcc Cu crystals
+  on the FFT grid of Quantum ESPRESSO 6.7 (agreement 2e-9 Ry), stored in `tests/pw/qe_reference.json`
+  (made by `make_qe_reference.py`), against a Fourier sum of these form factors.
+
+- `pw_scf_unit`: Ewald sums against Madelung constants, FFT, spherical
+  harmonics, k-point grids, the exchange-correlation potential as the derivative
+  of its energy, and Davidson against a full diagonalisation.
+- `pw_scf_reference`: the comparison above. Limits: 1e-5 Ry per atom for the
+  total and each term, 1 meV for every band. It covers the projectors too.
+- `pw_metals_reference`: metals against pw.x 6.7 (`make_metals_reference.py`, which
+  made `metals_reference.json`): as above, with the smearing term, and the Fermi
+  level within 1 meV; for Cu 2.5e-5 Ry, see the comparison.
+- `pw_metals`: Al with 1 and 4 threads, energy against width for the three
+  smearings, a path through the Fermi level, Si with a narrow smearing.
+- `pw_scf_invariance`: the energy does not change with the number of threads, the
+  mixing, a shift of all atoms, or the choice of the 8-atom cell for 2 atoms.
+- `pw_scf_cutoff`: more plane waves lower the energy, in decreasing steps.
+- `pw_scf_input`: wrong input is refused with its reason; a metal and a run that
+  did not converge say so.
+
+- `pw_bands`: a path in Si: the bands of the SCF at shared k-points, distances,
+  labels, gap, wrong input.
+- `pw_bands_reference`: Si along L-Gamma-X against pw.x 6.7, every level within 1 meV
+  (`make_bands_reference.py` made `bands_reference.json`).
+
+The files with stored Quantum ESPRESSO numbers are made by
+`make_qe_reference.py` and `make_scf_reference.py`, which need `pw.x`.

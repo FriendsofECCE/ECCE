@@ -1,0 +1,80 @@
+// The Kohn-Sham Hamiltonian in plane waves at one k-point:
+//   (|k+G|^2/2) + V(r) on the FFT grid + sum_ij |beta_i> D_ij <beta_j|.
+#pragma once
+#include <functional>
+#include <memory>
+
+#include "basis.hpp"
+#include "formfactor.hpp"
+
+namespace pw {
+
+struct Species {
+  std::string name, file;
+  Pseudopotential pseudo;
+  std::shared_ptr<const FormFactors> form;
+};
+
+struct Atom {
+  int species = 0;
+  Vector3d r;          // cartesian
+};
+
+struct Crystal {
+  Cell cell;
+  std::vector<Species> species;
+  std::vector<Atom> atoms;
+  double electrons() const;
+};
+
+// f(q) on an even mesh with six-point interpolation: the projectors are needed
+// at every |k+G| of every k-point, and each value is a radial integral.
+class RadialTable {
+ public:
+  RadialTable(const std::function<double(double)>& f, double qmax);
+  double operator()(double q) const;
+ private:
+  std::vector<double> y_;
+};
+
+// The radial parts of one species, tabulated.
+struct SpeciesTables {
+  std::vector<RadialTable> projectors, orbitals;
+};
+std::vector<SpeciesTables> tabulate(const Crystal& crystal, double qmax);
+
+// Real spherical harmonic, m = 0 .. 2l, of the direction of q (l <= 3).
+double realHarmonic(int l, int m, const Vector3d& q);
+
+class Hamiltonian {
+ public:
+  Hamiltonian(const Crystal& crystal, const std::vector<SpeciesTables>& tables, const Fft& fft, PlaneWaves waves);
+
+  // The local potential on the FFT grid; kept by reference.
+  void setPotential(const Eigen::VectorXd& v);
+  Eigen::MatrixXcd apply(const Eigen::MatrixXcd& psi) const;
+
+  const PlaneWaves& waves() const { return waves_; }
+  const Eigen::VectorXd& kinetic() const { return kinetic_; }
+  Eigen::VectorXd diagonal() const { return (kinetic_ + nonlocalDiagonal_).array() + mean_; }
+
+  // Adds weight |psi_n(r)|^2 / V summed over the columns.
+  void addDensity(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights, Eigen::VectorXd& rho) const;
+  // Sums over the columns, each with its weight.
+  double kineticEnergy(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const;
+  double nonlocalEnergy(const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const;
+  // Atomic orbitals of the files, one column each; may be none.
+  Eigen::MatrixXcd atomicOrbitals(const Crystal& crystal, const std::vector<SpeciesTables>& tables) const;
+
+ private:
+  const Fft& fft_;
+  PlaneWaves waves_;
+  double volume_;
+  Eigen::VectorXd kinetic_, nonlocalDiagonal_;
+  Eigen::MatrixXcd beta_;
+  Eigen::MatrixXd d_;               // D / V
+  const Eigen::VectorXd* v_ = nullptr;
+  double mean_ = 0;
+};
+
+}  // namespace pw

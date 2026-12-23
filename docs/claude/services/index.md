@@ -87,6 +87,7 @@ what the deployment mode needs (GETTING_STARTED, "Deployment modes"):
 - [macOS: Terminal.app takes no command, and open(1) returns at once (#133)](macos-terminal-and-editor.md)
 - [macOS: wrappers must not bake ECCE_HOME, and there is no timeout(1) (#133)](macos-relocatable-and-no-timeout.md)
 - [macOS: Apple's compiler has no OpenMP runtime, and the build does not say so (#1200)](macos-openmp-static-libomp-1200.md)
+- [macOS: std::filesystem does not compile for the 10.13 package](macos-1013-no-std-filesystem.md)
 - [macOS: ECCE.app carries its own Python with wxPython; every python3 ECCE runs must find it first (#133)](macos-theory-dialogs-need-python3-with-wxpython.md)
 - [macOS: BSD env has no -0, so a machine's login file was silently ignored (#133)](macos-env-has-no-dash-zero.md)
 - [tests/macos/e2e.sh: water single points on a Mac with real codes](macos-end-to-end-run.md)

@@ -7583,6 +7583,14 @@ if(ECCE_BUILD_QM)
   add_subdirectory(src/qm)
   install(TARGETS ecce-qm RUNTIME DESTINATION bin COMPONENT client)
 endif()
+# ecce-pw: the built-in plane-wave code (#1032), docs/pw/README.md.  Built and
+# tested only: no install rule, so no package has it, until ECCE offers it.
+# It needs libxc and Eigen as ecce-qm does, so a build without ecce-qm, which
+# downloads nothing, stays that way unless ecce-pw is asked for.
+option(ECCE_BUILD_PW "Build and test ecce-pw, the built-in plane-wave code (not installed)" ${ECCE_BUILD_QM})
+if(ECCE_BUILD_PW)
+  add_subdirectory(src/pw)
+endif()
 # ecce-md: the built-in classical MD engine (#1031), docs/md/README.md; as a
 # code of ECCE only with ECCE_OFFER_MD.
 if(ECCE_BUILD_MD)
