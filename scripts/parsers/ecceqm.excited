@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-# ecce-qm's excited states (CIS, TDA) as the four vectors of the UV/Vis panel.
+# ecce-qm's excited states (CIS, TDA, TD-HF, TD-DFT) as the four vectors of the UV/Vis panel.
 # The spin label stays lower case: the panel doubles the weights of states
 # called "Singlet" or "Triplet", for codes whose squared coefficients add up
-# to 1/2; here they add up to 1.
+# to 1/2; here they add up to 1.  A state of an open shell has no such name: its
+# label is <S^2>, where the output has it.
 import sys
 
 from excited import emit_excited
@@ -18,7 +19,7 @@ for line in sys.stdin:
     elif f[:2] == ["excited_states_converged", "no"]:
         note = " (not converged)"
     elif block == "excited_states" and len(f) >= 6:
-        states[f[0]] = dict(ev=f[3], f=f[5], label=f[1] + note, trans=[])
+        states[f[0]] = dict(ev=f[3], f=f[5], label=(f"S2={f[9]}" if len(f) > 9 else f[1]) + note, trans=[])
     elif block == "excited_transitions" and len(f) >= 4 and f[0] in states:
         states[f[0]]["trans"].append(f"{f[1]}>{f[2]}:{f[3]}")
 emit_excited(list(states.values()))

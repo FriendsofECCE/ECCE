@@ -1406,7 +1406,12 @@ run had to use finite differences.
 
 ECCE-QM excited states (#454): add `excited_states N` (and `excited_spin
 singlet|triplet|both`) to a `.qm` input and run `ecce-qm FILE`: CIS with `hf`,
-TDA with LDA, GGA and global hybrids, closed shells only, no solvent. Read the
+TDA with LDA, GGA and global hybrids, no solvent. An open shell needs `u` in front
+of the method (`ub3lyp`): one list of states, `excited_spin` ignored, orbitals
+as `3b`, <S^2> as last column.
+`excited_method full` (default `tda`) gives TD-HF or TD-DFT with the
+de-excitations; an `excited_states_note` and no states mean an unstable ground
+state. Read the
 blocks `excited_states` and `excited_transitions`, or the tensors
 `excitation_energy`, `oscillator_strength`, ... of `results.h5`
 (`help/src/ecce-qm-files.md`). In a calculation the settings are

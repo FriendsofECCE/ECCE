@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qm_excited: ecce-qm's excited states (CIS, TDA) against ORCA 6.1.1
+"""qm_excited: ecce-qm's excited states (CIS, TDA, TD-HF, TD-DFT) against ORCA 6.1.1
 (oracle.json, made by gen_oracle.py from the decks in orca/).
 
     excited_test.py ECCE_QM_EXE [--table] [--filter REGEX]
@@ -9,12 +9,13 @@ import json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from cases import CASES, MOLECULES
+from cases import CASES, MOLECULES, options
 
 ENV = dict(os.environ)
 ENV.setdefault("ECCE_BASIS_DIR", os.path.join(HERE, "..", "..", "..", "data", "admin", "basissets"))
-TOL_E = {"hf": 1e-5}     # hartree
-TOL_E_DFT = 1e-4
+TOL_E = {"hf": 1e-5, "uhf": 1e-5}  # hartree
+TOL_E_DFT = 5e-5
+TOL_S2 = 2e-3
 TOL_F_REL, TOL_F_ABS = 0.01, 1e-5
 DEGENERATE = 2e-5        # hartree: strengths of such states are compared as a sum
 
@@ -23,8 +24,8 @@ def run(exe, work, name, extra="", mol=None, method=None, basis=None):
     c = CASES[name]
     path = os.path.join(work, name + ".qm")
     with open(path, "w") as f:
-        f.write("charge 0\nmultiplicity 1\nmethod %s\nbasis %s\nruntype energy\nconv_energy 1e-11\nconv_grad 1e-8\n%sgeometry\n" % (
-            method or c[2], basis or c[1], extra))
+        f.write("charge 0\nmultiplicity %d\nmethod %s\nbasis %s\nruntype energy\nconv_energy 1e-11\nconv_grad 1e-8\n%sgeometry\n" % (
+            2 if options(name)[1] else 1, method or c[2], basis or c[1], extra))
         for a in MOLECULES[mol or c[0]]:
             f.write("%s %.10f %.10f %.10f\n" % a)
         f.write("end\n")
@@ -39,10 +40,10 @@ def block(out, name):
 
 
 def groups(states):
-    """Strengths summed over states that coincide, singlets only."""
+    """Strengths summed over states that coincide, no triplets."""
     out = []
-    for spin, e, f in states:
-        if spin != "singlet":
+    for spin, e, f in (s[:3] for s in states):
+        if spin == "triplet":
             continue
         if out and abs(out[-1][0] - e) < DEGENERATE:
             out[-1][1] += f
@@ -66,7 +67,8 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         for name in filter(want.search, CASES):
             n = CASES[name][3]
-            p = run(exe, work, name, "excited_states %d\nexcited_spin both\n" % n)
+            full, doublet = options(name)
+            p = run(exe, work, name, "excited_states %d\nexcited_spin both\n%s" % (n, "excited_method full\n" if full else ""))
             if p.returncode:
                 check(False, "%s: %s" % (name, p.stderr[-300:]))
                 continue
@@ -78,6 +80,9 @@ def main():
             same = [g[0] for g in got] == [e[0] for e in exp]
             de = max(abs(g[1] - e[1]) for g, e in zip(got, exp)) if same else 9
             check(same and de <= TOL_E.get(CASES[name][2], TOL_E_DFT), "%s: energies within %.1e Eh" % (name, de))
+            if doublet and not full:
+                ds = max(abs(float(r[9]) - e[3]) for r, e in zip(block(p.stdout, "excited_states"), exp))
+                check(ds <= TOL_S2, "%s: <S^2> within %.1e" % (name, ds))
             gg, ge = groups(got), groups(exp)
             df = [abs(a[1] - b[1]) - TOL_F_REL * b[1] for a, b in zip(gg, ge)]
             rel = max([abs(a[1] - b[1]) / b[1] for a, b in zip(gg, ge) if b[1] > 1e-3] or [0])
@@ -86,7 +91,7 @@ def main():
             w = {}
             for r in block(p.stdout, "excited_transitions"):
                 w[r[0]] = w.get(r[0], 0) + float(r[4])
-            check(len(w) == len(got) and all(0.5 < x < 1.0001 for x in w.values()), "%s: weights of the pairs" % name)
+            check(len(w) == len(got) and all(0.5 < x < (1.01 if full else 1.0001) for x in w.values()), "%s: weights of the pairs" % name)
 
         if want.search("fitted"):
             name = "formaldehyde_b3lyp"
@@ -96,12 +101,29 @@ def main():
             if not a.returncode and not b.returncode:
                 d = max(abs(float(x[2]) - float(y[2])) for x, y in zip(block(a.stdout, "excited_states"), block(b.stdout, "excited_states")))
                 check(d < 2e-4, "density fitting: energies within %.1e Eh of the exact integrals" % d)
+            extra += "excited_method full\n"
+            a, b = run(exe, work, name, extra), run(exe, work, name, extra + "density_fitting true\n")
+            d = max(abs(float(x[2]) - float(y[2])) for x, y in zip(block(a.stdout, "excited_states"), block(b.stdout, "excited_states")))
+            check(d < 2e-4, "density fitting, full: energies within %.1e Eh of the exact integrals" % d)
         if want.search("refusals"):
-            for extra, word in (("solvent water\n", "solvent"), ("virtuals ivo\n", "ivo"), ("excited_spin quartet\n", "singlet")):
+            for extra, word in (("solvent water\n", "solvent"), ("virtuals ivo\n", "ivo"), ("excited_spin quartet\n", "singlet"), ("excited_method rpa\n", "tda or full")):
                 p = run(exe, work, "water_hf", "excited_states 2\n" + extra)
                 check(p.returncode != 0 and word in p.stderr, "refused: " + extra.strip())
-            p = run(exe, work, "water_hf", "excited_states 2\n", method="uhf")
-            check(p.returncode != 0 and "closed shell" in p.stderr, "refused: unrestricted")
+            p = run(exe, work, "water_hf", "excited_states 4\n", method="uhf")
+            check(p.returncode == 0, "an unrestricted closed shell runs")
+            both, u = block(run(exe, work, "water_hf", "excited_states 4\nexcited_spin both\n").stdout, "excited_states"), block(p.stdout, "excited_states")
+            lowest = sorted((float(r[2]), 2.0 if r[1] == "triplet" else 0.0) for r in both)[:4]
+            check(all(abs(e - float(r[2])) < 1e-6 and abs(s - float(r[9])) < 1e-3 for (e, s), r in zip(lowest, u)),
+                  "its states are the singlets and triplets, <S^2> 0 and 2")
+            p = run(exe, work, "nh2_uhf", "excited_states 2\n")
+            q = subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "..", "scripts", "parsers", "ecceqm.excited")],
+                               input=p.stdout, capture_output=True, text=True).stdout
+            check("S2=0.76" in q and re.search(r"\b4b>5b:0\.98", q), "UV/Vis panel: <S^2> as the label, orbitals with their spin")
+            p = run(exe, work, "nh2_uhf", "excited_states 2\n", method="rohf")
+            check(p.returncode != 0 and "unrestricted" in p.stderr, "refused: restricted open shell")
+            p = run(exe, work, "butadiene_hf", "excited_states 2\nexcited_spin both\nexcited_method full\n")
+            check(p.returncode == 0 and "no triplet states: the lowest has an imaginary energy" in p.stdout and
+                  [r[1] for r in block(p.stdout, "excited_states")] == ["singlet"] * 2, "unstable for triplets: said, singlets given")
             p = run(exe, work, "water_hf")
             check(p.returncode == 0 and "excited" not in p.stdout, "no block unless asked for")
     print("%d failed" % bad)

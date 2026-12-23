@@ -76,8 +76,12 @@
 //                                displaced geometry, about 7x the cost)
 //   excited_states <n>           the n lowest excited states of each spin asked
 //                                for, by CIS (hf) or TDA (DFT), at the final
-//                                geometry; closed shells only (0: none)
-//   excited_spin <singlet|triplet|both>  default singlet
+//                                geometry (0: none).  An open shell needs
+//                                the method with u in front
+//   excited_spin <singlet|triplet|both>  default singlet; no effect on an
+//                                unrestricted calculation, which has one list
+//   excited_method <tda|full>    full: TD-HF or TD-DFT with the de-excitations
+//                                (default tda, which is CIS for hf)
 //   parallel_points <true|false>  frequency: run displaced points concurrently
 //                                when memory allows (default true; also off
 //                                with ECCE_QM_SERIAL in the environment)
@@ -173,6 +177,7 @@ struct Input {
   bool polarizability = false, raman = false;
   int excited_states = 0;  // number per spin
   ExcitedSpin excited_spin = ExcitedSpin::Singlet;
+  bool excited_full = false;
   bool parallel_points = true;
   bool numeric_hessian = false;  // frequency: finite differences even where the analytic Hessian applies
   double field_step = 0.001;   // a.u.

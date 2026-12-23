@@ -1,6 +1,7 @@
 #include "results_h5.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #ifdef ECCE_QM_RESULTS_H5
@@ -138,21 +139,33 @@ bool write_results_h5(const std::string& path, const Input& in, const Basis& b, 
   }
   if (excited && !excited->states.empty()) {
     const std::vector<ExcitedState>& st = excited->states;
-    const long long n = static_cast<long long>(st.size()), nv = st[0].X.rows(), no = st[0].X.cols();
-    const std::string names[] = {"excitation_energy", "excited_multiplicity", "oscillator_strength", "transition_dipole",
-                                 "excitation_amplitude"};
-    resultsh5::Tensor t[5];
-    for (int k = 0; k < 5; ++k) { t[k].name = names[k]; t[k].dims = {n}; }
-    t[3].dims = {n, 3};
-    t[4].dims = {n, no, nv};
-    for (const ExcitedState& s : st) {
-      t[0].data.push_back(s.energy);
-      t[1].data.push_back(s.triplet ? 3 : 1);
-      t[2].data.push_back(s.strength);
-      t[3].data.insert(t[3].data.end(), s.dipole, s.dipole + 3);
-      t[4].data.insert(t[4].data.end(), s.X.data(), s.X.data() + s.X.size());
+    const long long n = static_cast<long long>(st.size());
+    auto add = [&](const char* name, std::vector<long long> dims, auto fill) {
+      resultsh5::Tensor t;
+      t.name = name;
+      t.dims.assign(dims.begin(), dims.end());
+      for (const ExcitedState& s : st) fill(s, t.data);
+      m.tensor.push_back(t);
+    };
+    auto amplitudes = [&](const std::string& name, const Mat (ExcitedState::*x)[2], int c) {
+      const Mat& first = (st[0].*x)[c];
+      if (first.size() > 0)
+        add(name.c_str(), {n, first.cols(), first.rows()}, [&](const ExcitedState& s, std::vector<double>& d) {
+          d.insert(d.end(), (s.*x)[c].data(), (s.*x)[c].data() + (s.*x)[c].size());
+        });
+    };
+    add("excitation_energy", {n}, [](const ExcitedState& s, std::vector<double>& d) { d.push_back(s.energy); });
+    if (!excited->unrestricted)
+      add("excited_multiplicity", {n}, [](const ExcitedState& s, std::vector<double>& d) { d.push_back(s.triplet ? 3 : 1); });
+    else if (!std::isnan(st[0].s2))
+      add("excited_s2", {n}, [](const ExcitedState& s, std::vector<double>& d) { d.push_back(s.s2); });
+    add("oscillator_strength", {n}, [](const ExcitedState& s, std::vector<double>& d) { d.push_back(s.strength); });
+    add("transition_dipole", {n, 3}, [](const ExcitedState& s, std::vector<double>& d) { d.insert(d.end(), s.dipole, s.dipole + 3); });
+    for (int c = 0; c < (excited->unrestricted ? 2 : 1); ++c) {
+      const std::string spin = !excited->unrestricted ? "" : c ? "_beta" : "_alpha";
+      amplitudes("excitation_amplitude" + spin, &ExcitedState::X, c);
+      amplitudes("deexcitation_amplitude" + spin, &ExcitedState::Y, c);
     }
-    m.tensor.insert(m.tensor.end(), t, t + 5);
   }
   if (traces.scan.size() > 0) {
     resultsh5::Trace t = traceOf("scan", traces.scan, at.atoms.size());

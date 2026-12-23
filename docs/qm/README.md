@@ -523,11 +523,11 @@ activities and depolarisation ratios. `field_step` (a.u., default 0.001).
   in its response driver on these inputs, so Raman has no NWChem reference.
   O2 UHF polarisability agrees with ORCA to 1e-4 bohr^3; ORCA has no ROHF one.
 
-## Excited states (#454, first stage)
+## Excited states (#454)
 
 `excited_states N` with `excited_spin singlet|triplet|both`: the lowest roots
 of the single-excitation matrix A, CIS for HF and TDA for LDA, GGA and global
-hybrids, closed shell, all electrons.
+hybrids, all electrons.
 
 * `excited.cpp`: block Davidson from max(3N, N + 12) unit vectors, whole
   degenerate sets, because a state of a symmetry no start vector has is never
@@ -538,7 +538,14 @@ hybrids, closed shell, all electrons.
   half-transformed three-index integrals.
 * `XcIntegrator::kernel` as in the CPKS equations, on the same small grid
   (50 x 194). A triplet calls it with two spins and opposite densities.
-* Not done: open shells, full TD-DFT (the B matrix), gradients, solvent.
+* `excited_method full`: X + Y and X - Y from (A + B)(A - B), both expanded in
+  one trial space (Stratmann, Scuseria and Frisch 1998); a residual of each per
+  state and step. A or B not positive in that space means an unstable reference:
+  a note, no states of that spin.
+* Open shells: the reference must be unrestricted; a vector holds the alpha pairs,
+  then the beta pairs, and the states are the lowest of both spins together.
+  <S^2> is exact for CIS and TDA (`spin_squared`), not given for the full equations.
+* Not done: gradients, solvent, a restricted open-shell reference.
 * Tests: `tests/qm/excited` (ctest `qm_excited`), numbers in its README.
 
 ## Output format (version 1)

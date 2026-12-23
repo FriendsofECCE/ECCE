@@ -1153,7 +1153,7 @@ ECCEQM_KEYWORDS = set(('title charge multiplicity method basis spherical grid gr
                    'charges localise localize units maxiter conv_energy conv_grad molden runtype maxsteps opt_conv '
                    'hessian_step temperature pressure symmetry_number '
                    'polarizability polarisability raman field_step parallel_points guess_mix '
-                   'excited_states excited_spin '
+                   'excited_states excited_spin excited_method '
                    'numeric_hessian ts_hessian_every ts_mode ts_follow ts_images irc_step irc_max_points irc_direction irc_hessian_every point_orbitals read_orbitals write_orbitals virtuals solvent epsilon cavity_scale dispersion density_fitting').split())
 # Orbital basis sets with a fitting set: kPairings in src/qm/df.cpp.
 ECCEQM_FITTED = set('def2-svp def2-tzvp cc-pvtz sto-3g 3-21g 6-31g 6-31g* 6-31+g* 6-311g* cc-pvdz aug-cc-pvdz'.split())
@@ -1215,7 +1215,7 @@ def ecceqm():
     wantsFit = 0
     wantsDisp = 0
     wantsMix = 0
-    states, solvent, ivo = 0, 0, 0
+    states, solvent, ivo, excitedFull = 0, 0, 0, False
     ends = {}  # reactant and product: [first line, last line or 0, symbols]
     end, guessSymbols = None, []
     kwLines = []
@@ -1409,6 +1409,12 @@ def ecceqm():
         elif k == 'virtuals':
             if rest.lower() == 'ivo':
                 ivo = n
+        elif k == 'excited_method':
+            excitedFull = rest.lower() == 'full'
+            if rest.lower() not in ('tda', 'full'):
+                finding('BAD', n, 'keywords', "'excited_method' takes tda or full, and this reads \"{}\"; "
+                        'ecce-qm stops on it.'.format(rest))
+                bad += 1
         elif k == 'excited_spin':
             if not re.search(r'^(singlet|triplet|both)$', rest, re.I | re.ASCII):
                 finding('BAD', n, 'keywords', "'excited_spin' takes singlet, triplet or both, and this reads \"{}\"; "
@@ -1461,7 +1467,7 @@ def ecceqm():
                 (' (taken from the multiplicity)' if method == m else '') + '.')
         if states:
             clash = [why for refused, why in (
-                (mult != 1 or ref != 'restricted', 'they need a closed shell: multiplicity 1 and a method without u or ro in front'),
+                (ref == 'restricted open-shell', 'an open shell needs the unrestricted method, with u in front of its name'),
                 (solvent, 'they are not available with a solvent'),
                 (ivo, 'they are not available with improved virtual orbitals (virtuals ivo)'),
                 (runtypeGiven == 'irc', 'they are not available for runtype irc'),
@@ -1470,7 +1476,9 @@ def ecceqm():
                 finding('BAD', states, 'excited', "'excited_states' is set, but " + why + '; ecce-qm stops on it.')
                 bad += 1
             if not clash:
-                finding('GOOD', states, 'excited', ('CIS' if m == 'hf' else 'TDA') + ' excited states are asked for.')
+                finding('GOOD', states, 'excited', (('TD-HF' if m == 'hf' else 'TD-DFT') if excitedFull else 'CIS' if m == 'hf' else 'TDA') +
+                        ' excited states are asked for.' +
+                        (' An unrestricted calculation has one list of states; excited_spin is not used.' if ref == 'unrestricted' else ''))
         if m in LRC:
             for at, what in ((wantsFit, 'density_fitting'), (wantsDisp, 'dispersion')):
                 if at:

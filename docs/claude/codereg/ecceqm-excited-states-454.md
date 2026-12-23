@@ -15,6 +15,10 @@ issues: [454]
 - ORCA freezes the core in CIS and TDA by default: compare with `NoFrozenCore`.
 - So `ecceqm.excited` writes the label in lower case. A calculation that did not
   converge gets "singlet_(not_converged)", since the panel has no other place for it.
+- ORCA can miss a root of an open shell when few are asked for (NH2, UHF: a
+  quartet missing with 5 roots, there with 8): ask for more before looking for a bug here.
+- The label of an open-shell state is `S2=0.7612`, no "<": it is not "Doublet",
+  because the state need not be one.
 - `ai.ecceqm` drops the keywords wherever the engine would stop, and writes a
   singlet as closed shell when "Unrestricted" is left over from an open shell: the
   dialog greys that choice but keeps its value.

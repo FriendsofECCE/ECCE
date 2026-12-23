@@ -128,6 +128,11 @@ Input parse_input(std::istream& in) {
       if (used == 0 || rest.find_first_not_of(" \t\r", used) != std::string::npos || r.excited_states < 0)
         throw bad("excited_states takes a number of states");
     }
+    else if (k == "excited_method") {
+      const std::string v = lower(rest);
+      if (v != "tda" && v != "full") throw bad("excited_method must be tda or full");
+      r.excited_full = v == "full";
+    }
     else if (k == "excited_spin") {
       const std::string v = lower(rest);
       if (v == "singlet") r.excited_spin = ExcitedSpin::Singlet;
