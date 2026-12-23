@@ -305,7 +305,8 @@ and `opt_conv normal|tight` (default normal) tune the latter.
   start orbitals are rotated by 45 degrees, at every point of a scan as well,
   so a spin-polarised solution is found where one exists (H2 beyond the
   Coulson-Fischer point) and the SCF returns to the closed-shell one where it
-  does not. Input only; the Calculation Editor does not offer it.
+  does not. The Calculation Editor offers it as
+  "Broken-symmetry singlet" (`ES.Theory.ECCEQM.BrokenSymmetry`, multiplicity 1 only).
 * Tests: `tests/qm/scan_test.py` (relaxed scans against ORCA 6.1.1,
   `scan_oracle.json` from `gen_scan_oracle.py`: ethane H-C-C-H HF/STO-3G and
   B3LYP/6-31G*, H2 RHF and UHF), `scan_deck_test.py` (ai.ecceqm to deck to

@@ -44,6 +44,7 @@ import xdisplay   # noqa: E402
 
 FN = "ES.Theory.DFT.XCFunctionals"
 UR = "ES.Theory.ECCEQM.Unrestricted"
+BS = "ES.Theory.ECCEQM.BrokenSymmetry"
 LW, CH, MK = ("ES.Theory.ECCEQM." + n for n in ("Loewdin", "CHELPG", "MK"))
 CANDIDATES = ("opt1\tfile:///proj/opt1\toptimised\n"
               "in1\tfile:///proj/in1\tinput\n")
@@ -71,6 +72,9 @@ for _category in ("DFT", "SCF"):
                                     [menu(FN, _f)]))
         PILOT_CASES.append(("pilot %s mult %d unrestricted" % (_category, _mult),
                             _base, [tog(UR, 1)]))
+        # The box is for singlets only: shown and enabled at mult 1, hidden at 3.
+        PILOT_CASES.append(("pilot %s mult %d broken symmetry" % (_category, _mult),
+                            _base, [tog(BS, 1)]))
         PILOT_CASES.append(("pilot %s mult %d all charges" % (_category, _mult),
                             _base, [tog(LW, 1), tog(CH, 1), tog(MK, 1)]))
         PILOT_CASES.append(("pilot %s mult %d PBE0, unrestricted, charges"

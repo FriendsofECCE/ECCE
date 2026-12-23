@@ -43,3 +43,5 @@ issues: [1476, 1472]
 * The second start of a DFT run uses the full grid from its first cycle: the small
   grid must not decide the state (`qm_grid_speed` caught it).
 * An SCF that does not converge gets no second start.
+
+* **guess_mix is the other start** (#1198): `broken_symmetry_scf` runs the closed-shell search first, then the polarised one; `look` in `main.cpp` decides once per run (once per point of a scan), so a path never jumps between them. The second-start check is not made for it.

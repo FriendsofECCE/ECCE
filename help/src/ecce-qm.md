@@ -251,6 +251,39 @@ one orbital; ECCE-QM tries that too.
   exists. A closed-shell calculation of a molecule with fully stretched bonds
   has several; use an unrestricted one there.
 
+## Broken-symmetry singlets
+
+A closed-shell calculation puts every electron pair in one orbital. That is
+wrong for a **stretched bond**, a **diradical** (twisted ethylene, ozone,
+some carbenes) and **two coupled spins** on separate centres: there the energy
+comes out too high. For a singlet, tick **Broken-symmetry singlet** under
+**Open shells** in **Theory Details** (the box is shown for multiplicity 1
+only). ECCE-QM then also looks for an unrestricted solution in which the alpha
+and beta electrons occupy different orbitals, and keeps it if its energy is
+lower. If none is lower, the closed-shell result is kept and the output says so
+(`broken_symmetry`).
+
+- **<S2>** (shown as `s_squared`; the ideal value is `s_squared_ideal`, 0 for a
+  singlet) tells which one you got. 0 means closed shell. About 1 means a
+  diradical: one alpha and one beta electron on different centres. Between 0 and 1,
+  the bond is only partly broken.
+- **The energy is not that of a pure singlet.** The solution is a mixture of
+  singlet and triplet (for <S2> = 1, half of each). Its energy lies between
+  the pure singlet and the triplet, so it is a good estimate for a
+  stretched bond and a rough one for a diradical.
+- **Coupling between the spins** can be estimated with Yamaguchi's formula,
+  J = (E_BS - E_T) / (<S2>_T - <S2>_BS). E_BS and <S2>_BS are the energy and <S2>
+  of the broken-symmetry singlet, E_T and <S2>_T those of the triplet at the same
+  geometry. J in hartree is negative when the singlet lies lower. Treat it as a
+  hint, never as the only proof.
+- A run that is an optimisation, scan, frequency calculation or reaction path
+  keeps the solution it began with; the check is made at the first geometry
+  (for a scan, at every point). The output says if a lower one exists at the end.
+
+**What it cannot do.** It mixes one pair of orbitals, HOMO and LUMO: one
+broken pair only. Several unpaired electrons on each centre (Fe2 and other
+metal pairs) are not covered, and you cannot say which atom carries which spin.
+
 ## Density fitting
 
 **Theory Details** has a **Density fitting** tick box under **Speed**, off by
