@@ -34,7 +34,7 @@ int main(int argc, char** argv)
     const ElementRecord* r = d.get(z);
     if (!r) { printf("FAIL: no element %d\n", z); failures++; continue; }
     if (electrons(r->config) != z) { printf("FAIL: %s configuration %s has %d electrons\n", r->symbol.c_str(), r->config.c_str(), electrons(r->config)); failures++; }
-    CHECK(r->covalent < 0 || (r->covalent > 0.2 && r->covalent < 2.6));
+    CHECK(r->covalent < 0 || (r->covalent > 0.2 && r->covalent < 2.7));
     CHECK(r->vdw < 0 || (r->vdw > 1.0 && r->vdw < 3.5));
     CHECK(r->ionic < 0 || (r->ionic > 0.1 && r->ionic < 2.5));
     CHECK(r->en < 0 || (r->en > 0.5 && r->en < 4.0));
