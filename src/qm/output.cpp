@@ -402,10 +402,11 @@ static void write_excited(std::ostream& os, const ExcitedOutput& x) {
   os << "begin excited_states  # index spin energy(hartree) energy(eV) wavelength(nm) oscillator_strength "
         "transition_dipole x y z (a.u.)\n";
   int n = 0;
+  auto zero = [](double d) { return std::fabs(d) < 5e-9 ? 0.0 : d; };  // no "-0.00000000"
   for (const ExcitedState& s : x.states)
     os << ++n << (s.triplet ? " triplet " : " singlet ") << std::setprecision(8) << s.energy << " "
        << std::setprecision(5) << s.energy * kHartreeToEv << " " << std::setprecision(2) << wavelength_nm(s.energy) << " "
-       << std::setprecision(8) << s.strength << " " << s.dipole[0] << " " << s.dipole[1] << " " << s.dipole[2] << "\n";
+       << std::setprecision(8) << s.strength << " " << zero(s.dipole[0]) << " " << zero(s.dipole[1]) << " " << zero(s.dipole[2]) << "\n";
   os << "end excited_states\n";
   os << "begin excited_transitions  # state from_orbital to_orbital coefficient weight, weights of 0.01 and above\n";
   n = 0;

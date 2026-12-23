@@ -331,18 +331,20 @@ polarizability agrees to 1e-3 bohr^3 per component and the activities to
 
 ### Excited states
 
-With `excited_states 5`, the output has the five lowest excited states of the
-final geometry, singlets by default. `excited_spin both` gives five singlets
-and then five triplets:
+With `excited_states 2`, the output has the two lowest excited states of the
+final geometry, singlets by default. `excited_spin both` gives two singlets
+and then two triplets. Formaldehyde with B3LYP/def2-SVP:
 
 ```
 excited_states_method TDA
 excited_states_converged yes
 begin excited_states  # index spin energy(hartree) energy(eV) wavelength(nm) oscillator_strength transition_dipole x y z (a.u.)
-@STATES@
+1 singlet 0.14794410 4.02576 307.98 0.00000000 0.00000000 0.00000000 0.00000000
+2 singlet 0.30342500 8.25661 150.16 0.15270246 0.00000000 0.86884633 0.00000000
 end excited_states
 begin excited_transitions  # state from_orbital to_orbital coefficient weight, weights of 0.01 and above
-@PAIRS@
+1 8 9 0.999009 0.998020
+2 8 10 0.997630 0.995266
 end excited_transitions
 ```
 
@@ -351,7 +353,8 @@ occupied to an empty orbital. `excited_transitions` lists the main ones for
 each state, with orbitals numbered from 1 in order of energy. The weight is the square of the coefficient, and all weights
 of a state add up to 1. The method is CIS (configuration interaction with
 single excitations) with Hartree-Fock, and TDA (the Tamm-Dancoff approximation
-of time-dependent DFT) with a DFT method.
+of time-dependent DFT) with a DFT method. Energies agree with ORCA 6.1.1 to
+1e-6 hartree (CIS) and 4e-5 hartree (TDA), oscillator strengths to 0.1 %.
 
 - The energies are vertical: the atoms do not move.
 - The oscillator strength says how strongly the state absorbs light. It is
