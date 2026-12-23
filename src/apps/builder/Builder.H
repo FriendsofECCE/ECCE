@@ -416,6 +416,13 @@ class Builder: public BuilderGUI,
       /// first atom) becomes the SMILES fragment, whose [*] is the
       /// attachment point.  @return why nothing changed, or empty
       string replaceGroupFromSmiles(const string& smiles);
+      /// The same with the structure selected in the Structure Library;
+      /// hydrogen is the library atom that is replaced by the bond, -1 for
+      /// the default (the only one, else the first on a carbon).
+      string replaceGroupFromLibrary(int hydrogen);
+      string replaceGroupWith(const string& smiles, const string& fragment);
+      string libraryFragmentText(int hydrogen, string& text,
+                                 vector<int>& choices, vector<string>& names);
       GeomConstraintsPanel *constraintsPanel() { return p_constraintsPanel; }
       virtual void center();
       virtual bool isAutoCenter() const;

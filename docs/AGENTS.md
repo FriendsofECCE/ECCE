@@ -1430,6 +1430,17 @@ Name  Formula  (Folder)` per structure; `library FOLDER NAME` then selects it.
 A new library file must pass `tests/structlib/library_check.py`;
 `tests/structlib/assign_orders.py -w FILE` sets its bond orders.
 
+**Replace a terminal group by a library structure.** User: select the bond
+that joins the group (or the group's first atom) and the structure in the
+Structure Library, then **Tools > Replace Group... > From the Structure
+Library...**; with several hydrogens a list by atom name asks which one the
+bond replaces (default: the only one, else the first on a carbon). The new piece
+keeps its geometry, takes the bond length of the two elements and is turned to
+the least crowded position; one undo step (#866). You: `ECCE_BUILDER_SCRIPT`
+`library FOLDER NAME`, then `replacegrouplib [N]` (N the library atom from 1,
+a hydrogen), which prints `BUILDER: replacegrouplib: done|refused: WHY`.
+Test: `tests/apps/builder_smiles_test.py`.
+
 **Build or import a structure.** User: the Builder, a structure file or the Structure Library (`importing-a-structure`); a calculation
 from a finished output: **File > Import Calculation from Output File...**
 (`importing-a-calculation`), or right-click a recognised output file in a
