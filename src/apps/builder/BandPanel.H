@@ -2,6 +2,8 @@
 #define BANDPANEL__H
 
 #include <memory>
+#include <string>
+#include <vector>
 #include "PropertyPanel.H"
 #include "util/BandPlot.H"
 
@@ -10,9 +12,10 @@ class wxTextCtrl;
 class XYPlotCanvas;
 
 /**
- * Band structure of a crystal: energies against the path through the
+ * Band structure of a crystal, with its density of states beside it on the
+ * same energy axis (either alone is shown too): energies against the path through the
  * Brillouin zone, the gap in words, an energy window, Export .csv/.png.
- * Reads BANDS, BANDPATH, EFERMI, BANDFILL and BANDGAP; knows no code.
+ * Reads BANDS, BANDPATH, DOS, EFERMI, BANDFILL and BANDGAP; knows no code.
  */
 class BandPanel : public PropertyPanel
 {
@@ -36,6 +39,8 @@ class BandPanel : public PropertyPanel
 
       int points() const { return p_band ? p_band->points() : 0; }
       int bands() const { return p_band ? p_band->bands() : 0; }
+      /** Energies of the density of states, 0 without one. */
+      int dosPoints() const { return (int)p_dosE.size(); }
       /** The sentence above the plot. */
       wxString text() const;
       /** Energy window in eV relative to the plot's zero; hi <= lo: everything. */
@@ -52,8 +57,13 @@ class BandPanel : public PropertyPanel
    private:
       void load();
       void draw(double lo, double hi);
+      void drawDos(double lo, double hi);
       std::unique_ptr<BandPlot> p_band;
-      XYPlotCanvas *p_canvas;
+      XYPlotCanvas *p_canvas, *p_dosCanvas;
+      //  Density of states as stored: energy, states per eV, states below.
+      std::vector<double> p_dosE, p_dosD, p_dosN;
+      double p_zero = 0;           // the zero of both plots, as stored
+      std::string p_axis;
       wxStaticText *p_text;
       wxTextCtrl *p_from, *p_to;
 };

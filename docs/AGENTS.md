@@ -2517,16 +2517,16 @@ is a code only in a build with `-DECCE_OFFER_PW=ON`. Settings: `ES.Theory.PW.*`
 as for Quantum ESPRESSO (k-points, `Occupations`, `Smearing`, `Degauss`,
 `EcutWfc` in Ry), `ES.Theory.ECCEPW.Functional` (PBE, LDA), `.CutoffLevel` (Low,
 Normal, High, Own value); run types Energy (`ES.Runtype.ECCEPW.Bands`,
-`.BandPath`, `.BandSteps`) and Geometry (`ES.Runtype.PW.OptimizeCell`,
+`.BandPath`, `.BandSteps`; `.Dos`, `.DosGrid` as `n1 n2 n3` (empty: twice the SCF's), `.DosWidth` in eV, 0: tetrahedra) and Geometry (`ES.Runtype.PW.OptimizeCell`,
 `ES.Runtype.ECCEPW.Pressure` in GPa). 28 elements, no spin, neutral cells.
 Results have the property keys of Quantum ESPRESSO (`TE`, `EGRADVEC`, `STRESS`,
 `PRESSURE`, `GEOMTRACE`, `LATTICEVEC`), and in eV `EFERMI`, `HLGAP`, `BANDGAP` (on
 the path), `KEIGEN` with `KPOINTS`, `BANDS` with `BANDPATH` (row labels: corners).
-`BANDFILL` is the number of filled bands on the path (absent for a metal).
-The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`,
+`BANDFILL` is the number of filled bands on the path (absent for a metal). `DOS` is a table (rows: energy points; columns: energy in eV, states per eV and cell, states below), no code name.
+The **Band Structure** panel (Properties, Orbitals; reads `BANDS`, `BANDPATH`, `DOS`,
 `EFERMI`, `BANDFILL`, `BANDGAP`, no code name) plots them; Builder script commands
 `bandcsv <path>`, `bandpng <path>`, `bandwindow <from> <to>` (eV, relative to the plot's
-zero; `to` <= `from` shows all) export and set the window without a dialog.
+zero; `to` <= `from` shows all) export and set the window without a dialog. With a `DOS` the plot is drawn beside the bands on one energy axis, `bandcsv` writes it to `<name>-dos.csv` too, and a calculation with only `DOS` opens the panel too (the zero is `EFERMI`, else as stored).
 `VERSION` is that of the program. A finished `*.epwout` run elsewhere can be
 imported; crystal and settings come from the output alone.
 The Input Checker (`verifyinput -c ECCE-PW`) warns of an unknown keyword, a pressure without `relax cell`,

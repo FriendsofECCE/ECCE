@@ -425,6 +425,7 @@
     <class>BandPanel</class>
     <consumer>true</consumer>
     <property name="BANDS"/>
+    <property name="DOS"/>
   </PropertyPanel>
 
   <PropertyPanel>

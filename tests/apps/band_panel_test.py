@@ -29,6 +29,7 @@ from harness import say  # noqa: E402
 
 check = bo.check
 GOLDEN = os.path.join(REPO, "tests", "pw", "ecce_golden", "si-bands.epwout")
+DOS = os.path.join(REPO, "tests", "pw", "ecce_golden", "si-dos.epwout")
 
 
 def golden():
@@ -115,15 +116,21 @@ def main():
                 ("BANDGAP", '<value name="BANDGAP" units="eV">%s</value>\n' % gap)):
             with open(os.path.join(props, key), "w") as f:
                 f.write(doc)
+        # DOS of the silicon run (si-dos.epwout, a different k grid, same crystal).
+        dos = [[float(v) for v in l.split()] for l in open(DOS).read().split("\nDensity of states:")[1]
+               .split("End of density of states")[0].splitlines()[2:] if l.strip()]
+        ndos = len(dos)
+        with open(os.path.join(props, "DOS"), "w") as f:
+            f.write(table("DOS", "eV", ["-"] * ndos, ["Energy", "Density", "Integral"], dos, "Component"))
         csv = os.path.join(s.state, "bands.csv")
         pngfile = os.path.join(s.state, "bands.png")
         text, shots = bo.runScript(
             s, display, env, wrappers, ["-context", "file://" + calc + "/"],
             ["wait 6000", "shot panel", "bandcsv %s" % csv, "bandpng %s" % pngfile, "quit"],
             png, "bandpanel", {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Band Structure"})
-        check("bandcsv points=%d bands=%d ok" % (n, nb) in text,
+        check("bandcsv points=%d bands=%d dos=%d ok" % (n, nb, ndos) in text,
               "the panel opened with %d points and %d bands and exported" % (n, nb))
-        check("bandpng points=%d bands=%d ok" % (n, nb) in text, "the plot was written as a PNG")
+        check("bandpng points=%d bands=%d dos=%d ok" % (n, nb, ndos) in text, "the plot was written as a PNG")
         check(os.path.exists(pngfile) and os.path.getsize(pngfile) > 2000, "the PNG is not empty")
         check("Indirect band gap of %.3f eV" % gap in text, "the gap is said in words", text[-300:])
         if os.path.exists(csv):
@@ -136,6 +143,25 @@ def main():
                 "the CSV holds every energy written")
         else:
             check(False, "the CSV exists")
+        dcsv = os.path.join(s.state, "bands-dos.csv")
+        if os.path.exists(dcsv):
+            rows = [l.split(",") for l in open(dcsv).read().splitlines() if l and l[0] != "#"][1:]
+            check(len(rows) == ndos and all(abs(float(r[0]) - d[0]) < 2e-5 and abs(float(r[2]) - d[1]) < 2e-6
+                                            for r, d in zip(rows, dos)), "the DOS went to a second CSV, row for row")
+        else:
+            check(False, "the DOS file beside the CSV exists")
+        say("screenshot: %s" % shots.get("panel"))
+
+        # A calculation with a DOS and no bands: the panel opens on the DOS alone.
+        for key in ("BANDS", "BANDPATH", "BANDFILL", "BANDGAP"):
+            os.unlink(os.path.join(props, key))
+        only = os.path.join(s.state, "dos-only.csv")
+        text, shots = bo.runScript(
+            s, display, env, wrappers, ["-context", "file://" + calc + "/"],
+            ["wait 6000", "shot panel", "bandcsv %s" % only, "bandpng %s" % os.path.join(s.state, "dos.png"), "quit"],
+            png, "dospanel", {"ECCE_PANEL_MODE": "detail", "ECCE_OPEN_PANEL": "Band Structure"})
+        check("bandcsv points=0 bands=0 dos=%d ok" % ndos in text, "the panel opens with a density of states alone", text[-300:])
+        check(os.path.exists(only) and len(open(only).read().splitlines()) == ndos + 2, "its CSV holds every row")
         say("screenshot: %s" % shots.get("panel"))
     finally:
         if display:

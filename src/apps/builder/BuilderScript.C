@@ -2175,7 +2175,8 @@ void Builder::runBuilderScript(const std::string& file)
           fprintf(stderr, "BUILDER: bandwindow ok\n");
         } else {
           const wxString file = wxString::FromUTF8(w[1].c_str());
-          fprintf(stderr, "BUILDER: %s points=%d bands=%d %s | %s\n", w[0].c_str(), bp->points(), bp->bands(),
+          fprintf(stderr, "BUILDER: %s points=%d bands=%d dos=%d %s | %s\n", w[0].c_str(), bp->points(), bp->bands(),
+                  bp->dosPoints(),
                   (w[0] == "bandcsv" ? bp->exportCsv(file) : bp->exportPng(file)) ? "ok" : "failed",
                   bp->text().utf8_str().data());
         }
