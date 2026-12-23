@@ -286,9 +286,9 @@ def read_topology(gmx, tpr, extra=None):
         if m and not cur["name"]:
             cur["name"] = m.group(1)
             continue
-        m = re.match(r"atom\[\s*\d+\]=\{type=.*?m=\s*([-\d.eE+]+).*resind=\s*(\d+),\s*atomnumber=\s*(-?\d+)", s)
+        m = re.match(r"atom\[\s*\d+\]=\{type=.*?m=\s*([-\d.eE+]+),\s*q=\s*([-\d.eE+]+).*resind=\s*(\d+),\s*atomnumber=\s*(-?\d+)", s)
         if m:
-            cur["atoms"].append((float(m.group(1)), int(m.group(2)), int(m.group(3))))
+            cur["atoms"].append((float(m.group(1)), int(m.group(3)), int(m.group(4)), float(m.group(2))))
             continue
         m = re.match(r'atom\[\s*\d+\]=\{name="(.*)"\}', s)
         if m:
@@ -315,13 +315,18 @@ def read_topology(gmx, tpr, extra=None):
         if mt is None:
             raise Failure("cannot read molecule type %d from topol.tpr" % t)
         one = []
-        for i, (mass, resind, z) in enumerate(mt["atoms"]):
+        for i, (mass, resind, z, _) in enumerate(mt["atoms"]):
             res = mt["res"][resind] if resind < len(mt["res"]) else ""
             name = mt["names"][i] if i < len(mt["names"]) else ""
             nr = mt["nr"][resind] if resind < len(mt["nr"]) else resind + 1
             one.append((mt["name"], res, name, element_of(z, mass), mass, i, resind, nr,
                         len(mt["res"])))
         if extra is not None:
+            extra.setdefault("charges", []).extend([q for _, _, _, q in mt["atoms"]] * n)
+            mols = extra.setdefault("molecule", [])
+            first = mols[-1] + 1 if mols else 0
+            for k in range(n):
+                mols.extend([first + k] * len(one))
             for k in range(n):
                 at = len(atoms) + k * len(one)
                 bonds.extend((at + i, at + j) for i, j in sorted(mt["bonds"]))
@@ -449,7 +454,7 @@ def first_peak_and_minimum(r, g, cn):
     return out
 
 
-def shared(a, gmx, f, atoms, pbc, res):
+def shared(a, gmx, f, atoms, pbc, res, extra=None):
     """True if ECCE's own mdanalysis did the analysis, as for the other MD codes.
 
     What it cannot read is left to gmx, and a note says why."""
@@ -458,7 +463,7 @@ def shared(a, gmx, f, atoms, pbc, res):
         for spec in ((a.ref, a.sel) if a.analysis in ("rdf", "residence", "conductivity") else (a.group,)):
             select(atoms, spec)          # a wrong selection is an error for both
         try:
-            getattr(GromacsRun(gmx, f["traj.xtc"], atoms), "do_" + a.analysis)(a, res)
+            getattr(GromacsRun(gmx, f["traj.xtc"], atoms, extra), "do_" + a.analysis)(a, res)
             return True
         except Failure as e:
             why = str(e)
@@ -870,7 +875,7 @@ def do_residence(a, calc, gmx, res):
     f = need(calc, "traj.xtc", "topol.tpr")
     extra = {}
     atoms = read_topology(gmx, f["topol.tpr"], extra)
-    if not shared(a, gmx, f, atoms, extra["pbc"], res):
+    if not shared(a, gmx, f, atoms, extra["pbc"], res, extra):
         raise Failure(res["notes"].pop().split(": ", 1)[-1].rstrip("."))
 
 
@@ -878,7 +883,7 @@ def do_conductivity(a, calc, gmx, res):
     f = need(calc, "traj.xtc", "topol.tpr")
     extra = {}
     atoms = read_topology(gmx, f["topol.tpr"], extra)
-    if not shared(a, gmx, f, atoms, extra["pbc"], res):
+    if not shared(a, gmx, f, atoms, extra["pbc"], res, extra):
         raise Failure(res["notes"].pop().split(": ", 1)[-1].rstrip("."))
 
 
@@ -1180,10 +1185,69 @@ class EcceMd(object):
                             % (a.sel, a.ref))
         self.frames_note(dict(said, frames=[n] + said["frames"][1:]), res)
 
+    def charges(self):
+        """Charge in e of every atom of the run as its files tell it; None if they do not."""
+        return None
+
+    def molecules(self):
+        return [at[7] for at in self.atoms()]
+
+    def ions(self, a, atoms, ref, sel, res):
+        """The ions of the two selections, an ion being the chosen atoms of one molecule, and the
+        charge of each: typed, else the sum over its atoms rounded to a whole number, else +1 and -1."""
+        mol, q = self.molecules(), self.charges()
+        typed = (a.charge_ref, a.charge_sel)
+        out, told = [], []
+        for kind, idx in ((0, ref), (1, sel)):
+            groups = {}
+            for i in idx:
+                groups.setdefault(mol[i - 1], []).append(i - 1)
+            for atoms_of in groups.values():
+                if typed[kind] is not None:
+                    charge, how = typed[kind], "typed"
+                elif q is not None:
+                    raw = sum(q[i] for i in atoms_of)
+                    charge, how = float(round(raw)), "topology"
+                    if charge == 0:
+                        raise Failure("the %s have no net charge in the topology (%.3g e): choose whole ions"
+                                      % ("cations" if kind == 0 else "anions", raw))
+                    if abs(raw - charge) > 0.02:
+                        how = "scaled %.3g" % raw
+                else:
+                    charge, how = (1.0, -1.0)[kind], "assumed"
+                out.append((kind, charge, atoms_of))
+                told.append((kind, atoms[atoms_of[0]][1] or atoms[atoms_of[0]][2], charge, how))
+        path = os.path.join(self.work, "ions.txt")
+        with open(path, "w") as h:
+            for kind, charge, atoms_of in out:
+                h.write("%s %g %s\n" % ("sel" if kind else "ref", charge, " ".join(
+                    "%d %g" % (i, atoms[i][4] or 1.0) for i in atoms_of)))
+        seen, parts, hows = set(), [], set()
+        for kind, name, charge, how in told:
+            if (kind, name, charge) not in seen:
+                seen.add((kind, name, charge))
+                parts.append("%s %+g" % (name, charge))
+            hows.add("topology" if how.startswith("scaled") else how)
+        scaled = sorted(set(h.split()[1] for _, _, _, h in told if h.startswith("scaled")))
+        if hows == {"topology"}:
+            note = "Charges used: %s, from the topology of the run." % ", ".join(parts)
+        elif hows == {"typed"}:
+            note = "Charges used: %s, as typed." % ", ".join(parts)
+        elif hows == {"assumed"}:
+            note = ("Charges used: %s, ASSUMED: this run's files do not give charges, so type the "
+                    "real ones (cations and anions) if they are not +1 and -1." % ", ".join(parts))
+        else:
+            note = "Charges used: %s, from the topology where it has them, otherwise as typed." % ", ".join(parts)
+        if scaled:
+            note += (" The topology has scaled charges (sum over an ion %s e); the formal, rounded "
+                     "charge was used." % ", ".join(scaled))
+        res["notes"].append(note)
+        return path
+
     def do_conductivity(self, a, res):
         if not a.ref or not a.sel:
             raise Failure("conductivity needs --ref (the cations, e.g. Na+) and --sel (the anions, "
-                          "e.g. Cl-), one atom per ion")
+                          "e.g. Cl-); an ion of several atoms is all its atoms in the selection")
         if not a.temperature or a.temperature <= 0:
             raise Failure("conductivity needs --temperature in K")
         if self.length != "nm":
@@ -1197,10 +1261,10 @@ class EcceMd(object):
             h.write("atoms %d\n" % len(atoms))
             for key, idx in (("ref", ref), ("sel", sel)):
                 h.write("%s %s\n" % (key, " ".join(str(i - 1) for i in idx)))
+        ions = self.ions(a, atoms, ref, sel, res)
         rows = run_mdanalysis(self, ["--conductivity", "groups.txt", "--traj", self.trajectory(),
                                      "--temperature", "%g" % a.temperature,
-                                     "--charge-ref", "%g" % a.charge_ref,
-                                     "--charge-sel", "%g" % a.charge_sel] + window(a) + self.system)
+                                     "--ions", ions] + window(a) + self.system)
         said = dict((w[0], w[1:]) for w in rows if w[0] not in ("msd", "warning"))
         msd = [[float(v) for v in w[1:]] for w in rows if w[0] == "msd"]
         t, nm = self.time, self.length
@@ -1232,7 +1296,8 @@ class EcceMd(object):
                             "straight line over the last three quarters of the lags: Nernst-Einstein from "
                             "each kind of ion alone, collective from the displacement of the total charge, "
                             "which includes how the ions move together. The error is the spread of 5 "
-                            "blocks of the run. Charges %g e and %g e." % (a.charge_ref, a.charge_sel))
+                            "blocks of the run. An ion with several atoms moves as the centre of mass of the "
+                            "atoms chosen.")
         self.frames_note(said, res)
 
     def frames_note(self, said, res):
@@ -1399,10 +1464,16 @@ class GromacsRun(EcceMd):
 
     title = "a GROMACS"
 
-    def __init__(self, gmx, xtc, atoms):
+    def __init__(self, gmx, xtc, atoms, extra=None):
         self.work, self.commands = gmx.work, gmx.commands
         self.program_notes = gmx.program_notes
-        self.xtc, self.known = xtc, atoms
+        self.xtc, self.known, self.extra = xtc, atoms, extra or {}
+
+    def charges(self):
+        return self.extra.get("charges")
+
+    def molecules(self):
+        return self.extra.get("molecule") or [at[7] for at in self.known]
 
     def trajectory(self):
         return self.xtc
@@ -1569,10 +1640,11 @@ def main(argv=None):
                     help="residence: shell radius in nm (default: the first minimum of g(r))")
     ap.add_argument("--temperature", type=float,
                     help="conductivity: the temperature of the run in K")
-    ap.add_argument("--charge-ref", type=float, default=1.0,
-                    help="conductivity: charge of the --ref ions in e (default +1)")
-    ap.add_argument("--charge-sel", type=float, default=-1.0,
-                    help="conductivity: charge of the --sel ions in e (default -1)")
+    ap.add_argument("--charge-ref", type=float, default=None,
+                    help="conductivity: charge of the --ref ions in e (default: the sum over the "
+                         "atoms of an ion in the topology, rounded; +1 if the run does not tell)")
+    ap.add_argument("--charge-sel", type=float, default=None,
+                    help="conductivity: charge of the --sel ions in e (default: from the topology; -1 if the run does not tell)")
     ap.add_argument("--tstar", type=float, default=0,
                     help="residence: an absence of up to this many ps does not end a stay (default 0)")
     ap.add_argument("--bin", type=float, default=0.002, help="rdf: bin width in nm")

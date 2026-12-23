@@ -111,7 +111,7 @@ IMPLEMENT_DYNAMIC_CLASS(GmxAnalysisPanel, VizPropertyPanel)
 GmxAnalysisPanel::GmxAnalysisPanel()
   : VizPropertyPanel(), p_analysis(0), p_offered(false), p_rmaxLabel(0), p_binLabel(0), p_timeLabel(0), p_fields(0), p_ref(0), p_sel(0), p_group(0),
     p_rmax(0), p_bin(0), p_slices(0), p_begin(0), p_end(0), p_distance(0), p_angle(0), p_axis(0), p_dens(0),
-    p_show(0), p_per(0), p_against(0), p_againstText(0), p_colour(0), p_terms(0), p_run(0), p_add(0), p_tstar(0), p_tstarLabel(0), p_adding(false), p_export(0), p_plot(0), p_table(0), p_results(0),
+    p_show(0), p_per(0), p_against(0), p_againstText(0), p_colour(0), p_terms(0), p_run(0), p_add(0), p_tstar(0), p_tstarLabel(0), p_qRef(0), p_qSel(0), p_qLabel(0), p_qLabel2(0), p_adding(false), p_export(0), p_plot(0), p_table(0), p_results(0),
     p_status(0), p_showLabel(0), p_gauge(0), p_haveResult(false), p_started(0),
     p_painted(false), p_savedBinding(0)
 {
@@ -214,6 +214,16 @@ void GmxAnalysisPanel::build()
   p_tstar = new wxTextCtrl(this, wxID_ANY, "0", wxDefaultPosition, NUM);
   p_tstar->SetToolTip("An absence from the shell of up to t* ps does not end a stay (Impey et al. use 2 ps); 0: any absence ends it.");
   rdfRow->Add(p_tstar, 0, MID);
+  p_qLabel = new wxStaticText(this, wxID_ANY, "Charge of cations (e):");
+  rdfRow->Add(p_qLabel, 0, MID | wxRIGHT, 4);
+  p_qRef = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
+  p_qRef->SetToolTip("Empty: the charge of an ion is the sum over its atoms in the topology of the run, rounded to a whole number. Type it when the run does not say.");
+  rdfRow->Add(p_qRef, 0, MID | wxRIGHT, 8);
+  p_qLabel2 = new wxStaticText(this, wxID_ANY, "anions (e):");
+  rdfRow->Add(p_qLabel2, 0, MID | wxRIGHT, 4);
+  p_qSel = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, NUM);
+  p_qSel->SetToolTip("Empty: from the topology of the run, as for the cations.");
+  rdfRow->Add(p_qSel, 0, MID);
   p_fields->Add(rdfRow, 0);
   label("Axis:");
   wxBoxSizer *densRow = new wxBoxSizer(wxHORIZONTAL);
@@ -373,6 +383,8 @@ void GmxAnalysisPanel::showFields()
     selLabel->GetWindow()->SetLabel(hb ? "Second group (optional):" : cond ? "Anions:" : "Selection:");
   p_tstar->Show(res);
   p_tstarLabel->Show(res);
+  for (wxWindow *w : { (wxWindow *)p_qLabel, (wxWindow *)p_qRef, (wxWindow *)p_qLabel2, (wxWindow *)p_qSel })
+    w->Show(cond);
   p_add->Show(a == "rdf");
   //  The field is shared with g(r); the unit in the label is the code's own.
   //  One field serves the cut-off, the shell radius and the temperature; its text does not carry over.
@@ -432,6 +444,8 @@ std::string GmxAnalysisPanel::setField(const std::string& name, const std::strin
   else if (name == "group") p_group->SetValue(v);
   else if (name == "rmax" || name == "cutoff" || name == "temperature") p_rmax->SetValue(v);
   else if (name == "tstar") p_tstar->SetValue(v);
+  else if (name == "chargeref") p_qRef->SetValue(v);
+  else if (name == "chargesel") p_qSel->SetValue(v);
   else if (name == "against") {
     const char *kinds[] = { "start", "frame", "average", "calc" };
     int k = 0;
@@ -856,6 +870,8 @@ std::vector<std::string> GmxAnalysisPanel::runArgs(std::string& problem)
   if (a == "conductivity") {
     if (trim(value(p_rmax)).empty()) problem = "Give the temperature of the run in K.";
     number(p_rmax, "--temperature", "The temperature");
+    number(p_qRef, "--charge-ref", "The charge of the cations");
+    number(p_qSel, "--charge-sel", "The charge of the anions");
   }
   if (a == "rdf") {
     number(p_rmax, "--rmax", "The cut-off");
