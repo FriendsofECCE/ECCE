@@ -69,11 +69,22 @@ public:
 
   // A root for an added ECCE server: connected at the home of user, or,
   // with user empty, a "(not connected)" placeholder without a resource.
+  // Both keep a root made earlier with the same arguments, and place a new
+  // one after `after` (first when that is not valid).
   WxResourceTreeItemData * addServerRoot(const string& name, const string& ref,
-                                         const string& user);
+                                         const string& user,
+                                         const wxTreeItemId& after);
   WxResourceTreeItemData * addSshRoot(const string& name, const string& address,
-                                      bool connected, bool connecting = false);
-  void removeServerRoots();
+                                      bool connected, bool connecting,
+                                      const wxTreeItemId& after);
+  static string serverRootKey(const string& name, const string& ref,
+                              const string& user);
+  static string sshRootKey(const string& name, const string& address,
+                           bool connected, bool connecting);
+  /** Removes the server roots that are not in `keys`; all of them when their
+   *  order changed.  Returns the last root before them. */
+  wxTreeItemId pruneServerRoots(const vector<string>& keys);
+  WxResourceTreeItemData * serverRootWithKey(const string& key);
   vector<string> rootLabels();
 
   virtual bool loadChildren(WxResourceTreeItemData * node,
