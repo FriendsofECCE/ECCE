@@ -1505,6 +1505,11 @@ UNSURE for an unknown keyword, `ecutwfc` under 10 Ry, `ecutrho` < 4 x `ecutwfc`,
 `starting_magnetization`. The band-structure part after `! ecce-bands` is checked as its own input. Test cases
 `qe-*.qein` in `tests/verify`.
 
+NWChem: `verifyinput -c NWChem` reports BAD `ecp` ("wrong effective core potential from an older ECCE") for a deck
+whose ECP is a library potential stored one l too high (LANL2TZ, LANL08, modified LANL2DZ, def2-*-ecp up to 9.7.0,
+#1487). Choose the basis set again and save; results of such a calculation are wrong. A missing `ul` line alone is
+no sign of it: the Stuttgart potentials rightly have none.
+
 `data/client/cap/` also holds older codes (Gaussian 98, 03 and 09, GAMESS-UK,
 MOLCAS, NWChemMD, MetaDyn); do not expect new features for them.
 
