@@ -226,6 +226,14 @@ class CHEMKIT_DLL_API ChemDisplay : public SoNonIndexedShape {
     // with only as many facets as their size on screen needs.  The caller
     // redraws after switching it off.
     static void setMoving(bool on);
+    static bool isMoving();
+    // Full drawing for the life of the object: pictures written to a file
+    // while a trajectory plays.
+    struct FullQuality {
+      FullQuality() : was(ChemDisplay::isMoving()) { ChemDisplay::setMoving(false); }
+      ~FullQuality() { ChemDisplay::setMoving(was); }
+      bool was;
+    };
 
   protected:
     virtual void    generatePrimitives(SoAction *action);

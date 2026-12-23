@@ -815,8 +815,6 @@ void GeomTracePropertyPanel::processStep(int step)
   if (wholeInView && fw.atomsOutsideView()) fw.center();
   {
     frametiming::Scope t("render");
-    if (p_playback && p_playback->IsAnimating())
-      fw.getViewer().drawMoving(p_playback->GetDelay() + 500);
     fw.getViewer().refreshRenderArea();
   }
 

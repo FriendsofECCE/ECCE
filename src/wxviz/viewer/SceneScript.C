@@ -84,6 +84,7 @@
 #include "wxviz/SGViewer.H"
 
 #include "inv/SoPath.H"
+#include "inv/ChemKit/ChemDisplay.H"
 // Releases a path from SGContainer::getSelectionPath.
 namespace { struct PathRef { SoPath *p; ~PathRef() { if (p) p->unref(); } }; }
 
@@ -1294,6 +1295,7 @@ bool SceneScript::exportIso(const string& name)
 bool SceneScript::snapshot(const string& name, int size, float r, float g,
                            float b)
 {
+  ChemDisplay::FullQuality fullQuality;
   if (size == 480) {
     SoWxRenderArea *area = findRenderArea(p_viewer);
     if (!area) return fail("no render area");

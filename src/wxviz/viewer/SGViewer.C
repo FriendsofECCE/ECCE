@@ -38,6 +38,9 @@
 #include "util/PreferenceLabels.H"
 #include "wxviz/SGViewer.H"
 #include "inv/ChemKit/ChemDisplay.H"
+#include "wxgui/PlaybackMotion.H"
+#include <set>
+#include <wx/timer.h>
 #include "wxviz/SGSelection.H"
 #include "wxviz/MouseEventListener.H"
 
@@ -126,12 +129,49 @@ enum ZoomSliderVars {
 /**
  * To be filled in with ecce viewer customized code here
  */
+namespace {
+
+std::set<SGViewer*> s_viewers;
+
+void redrawAll()
+{
+  for (SGViewer *v : s_viewers) v->refreshRenderArea();
+}
+
+// Full drawing again once no step has come for a while.
+class RestTimer : public wxTimer {
+public:
+  void Notify() override
+  {
+    ChemDisplay::setMoving(false);
+    redrawAll();
+  }
+};
+
+void motionChanged(int restAfter)
+{
+  static RestTimer *timer = new RestTimer;  // lives to the end of the process
+  if (restAfter > 0) {
+    ChemDisplay::setMoving(true);
+    timer->Start(restAfter, wxTIMER_ONE_SHOT);
+    return;
+  }
+  timer->Stop();
+  const bool was = ChemDisplay::isMoving();
+  ChemDisplay::setMoving(false);
+  if (restAfter < 0 && was) redrawAll();
+}
+
+}
+
 SGViewer::SGViewer( wxWindow* parent, wxWindowID id,
                     const wxPoint& pos, const wxSize& size,
                     long style, Type type, SoCamera *cameraToCopy ):
   SoWxExaminerViewer( parent, id, pos, size, style, type )
 {
   LiveCount::add("SGViewer", 1);
+  s_viewers.insert(this);
+  playbackmotion::hook() = motionChanged;
   p_renderArea->EnableTouchEvents(wxTOUCH_ZOOM_GESTURE);
   p_renderArea->Bind(wxEVT_GESTURE_ZOOM, [this](wxZoomGestureEvent& event) {
     const double factor = event.GetZoomFactor();
@@ -245,7 +285,7 @@ SGViewer::SGViewer( wxWindow* parent, wxWindowID id,
 SGViewer::~SGViewer()
 {
   LiveCount::add("SGViewer", -1);
-  if (p_restTimer && p_restTimer->IsRunning()) ChemDisplay::setMoving(false);
+  s_viewers.erase(this);
   // Selected paths start at the selection node and hold it, and with it
   // the scene above the molecule: a cycle unless emptied first.
   p_ecceSel->deselectAll();
@@ -1041,27 +1081,6 @@ void SGViewer::processEvent( wxEvent * event )
   p_renderArea->Update();
 }
 
-
-namespace {
-class RestTimer : public wxTimer {
-public:
-  explicit RestTimer(SGViewer *viewer) : p_viewer(viewer) { }
-  void Notify() override
-  {
-    ChemDisplay::setMoving(false);
-    p_viewer->refreshRenderArea();
-  }
-private:
-  SGViewer *p_viewer;
-};
-}
-
-void SGViewer::drawMoving(int restAfter)
-{
-  if (!p_restTimer) p_restTimer.reset(new RestTimer(this));
-  ChemDisplay::setMoving(true);
-  p_restTimer->Start(restAfter, wxTIMER_ONE_SHOT);
-}
 
 void SGViewer::skipDrawnScene(bool on)
 {

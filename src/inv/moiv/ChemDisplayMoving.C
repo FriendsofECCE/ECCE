@@ -28,6 +28,7 @@
 static bool s_moving = false;
 
 void ChemDisplay::setMoving(bool on) { s_moving = on; }
+bool ChemDisplay::isMoving() { return s_moving; }
 
 //  Small systems are quick enough with all their facets.  A render cache
 //  would keep this drawing after the trajectory has stopped.

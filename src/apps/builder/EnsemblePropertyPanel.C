@@ -93,6 +93,7 @@
 #include "PropertyPanelFactory.H"
 #include "XYPlotCanvas.H"
 #include "util/EcceURL.H"
+#include "inv/ChemKit/ChemDisplay.H"
 
 wxFORCE_LINK_THIS_MODULE(EnsemblePropertyPanel)
 
@@ -1522,6 +1523,7 @@ bool EnsemblePropertyPanel::makeThumbnail(int rank)
   const SbColor& bg = getFW().getViewer().getBackgroundColor();
   renderer->setBackgroundColor(bg);
   for (int k = 0; k < 3; k++) p_thumbBg[k] = bg[k];
+  ChemDisplay::FullQuality fullQuality;
   const bool ok = renderer->render(root) && renderer->getBuffer();
   if (ok) {
     wxImage image(thumbWidth, thumbHeight);
