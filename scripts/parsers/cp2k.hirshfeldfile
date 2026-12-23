@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # Reads the whole CP2K output (a File= entry).  The Hirshfeld table never
-# names its shape function; the echoed input (ECHO_INPUT) does, and a run
-# without the echo used CP2K's default, GAUSSIAN.  Charges from a DENSITY run
-# are HIRSHFELD, the others HIRSHFELDGAUSS (a labelled, approximate set).
+# names its shape function; only the echoed input (ECHO_INPUT) does, and
+# nothing else in the output tells.  Charges from a DENSITY run are HIRSHFELD;
+# the rest, including a run without the echo, are HIRSHFELDGAUSS, which the
+# menu does not call Gaussian because the shape is then unknown.
 import io
 import re
 import sys
@@ -16,7 +17,7 @@ for name in ("stdin", "stdout"):
         setattr(sys, name, io.TextIOWrapper(stream.buffer, encoding="utf-8",
                                            errors="replace", newline="\n"))
 
-charge, spin, shape, inside, in_section = [], [], "GAUSSIAN", False, False
+charge, spin, shape, inside, in_section = [], [], None, False, False
 for line in sys.stdin:
     if re.search(r"^\s*&HIRSHFELD\b", line, re.ASCII):
         in_section = True

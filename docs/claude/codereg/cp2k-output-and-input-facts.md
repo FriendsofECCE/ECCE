@@ -39,7 +39,10 @@ Found by running CP2K 2025.1 (Debian `cp2k` 2025.1-1.1), not from the manual:
   gives Na +0.24, Cl -0.23 for a NaCl cell (CP2K 2025.1, keyword accepted in `&DFT/&PRINT/&HIRSHFELD`).
   `ai.cp2k` writes DENSITY and `ECHO_INPUT` (the only place the shape appears is the echoed input);
   `cp2k.hirshfeldfile`, a `File=cp2k.cp2kout` entry, emits `HIRSHFELD` for DENSITY and
-  `HIRSHFELDGAUSS` (menu title says approximate) for anything else, including no echo.
+  `HIRSHFELDGAUSS` for anything else, including no echo. Without the echo nothing
+  decides it: the output table (even its `Ref Charge` column) is the same for both shapes,
+  and the parser sees only the output, not the deck. The menu title therefore says only
+  "not marked as atomic densities", never "Gaussian"; the key name is historical.
 - **A failed job's reason** (`matchCp2kError` in `include/comm/JobFailureReason.H`) comes from the
   `[ABORT]` box every CP2K error ends in: the text beside the `\___/` drawing, wrapped over
   lines. A run that hit `MAX_SCF` gets advice and the step count from the "Leaving inner SCF
