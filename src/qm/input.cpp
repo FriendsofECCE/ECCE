@@ -329,7 +329,8 @@ Input parse_input(std::istream& in) {
   if (r.mol.atoms.empty()) throw Error("no geometry given");
   for (const auto& e : r.explicit_ecp)
     if (e.second.local.empty())
-      throw Error("ecp: " + std::string(element_symbol(e.first)) + " has no 'potential local' (give one row '2 1.0 0.0' if it is zero)");
+      throw Error("ecp: " + std::string(element_symbol(e.first)) + " has no rows under 'potential local'. In a calculation from an older ECCE, "
+                  "choose the basis set again; in your own input, give one row '2 1.0 0.0' if that part is zero");
   if (r.mol.without_dummies().atoms.empty()) throw Error("the geometry holds only dummy atoms");
   {
     bool real = false;

@@ -226,6 +226,7 @@ CASES = [
                                                       ("GOOD", "electrons")]),
     ("ecceqm-ecp-frequency.qmin", "ECCE-QM",       0, [("BAD", "keywords")]),
     ("ecceqm-ecp-no-local.qmin", "ECCE-QM",        0, [("BAD", "basis")]),
+    ("ecceqm-ecp-old-library.qmin", "ECCE-QM",     0, [("BAD", "basis")]),
     ("ecceqm-o2-triplet.qmin",   "ECCE-QM",        2, [("GOOD", "method"),
                                                       ("GOOD", "electrons")]),
     ("ecceqm-optimize.qmin",     "ECCE-QM",        3, [("GOOD", "keywords"),
