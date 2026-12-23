@@ -14,7 +14,10 @@ double ewaldEnergy(const Cell& cell, const std::vector<Vector3d>& r, const std::
   double total = 0, square = 0, sum = 0;
   for (double q : z) { square += q * q; sum += q; }
 
-  if (d) d->forces.assign(n, Vector3d::Zero());
+  if (d) {
+    d->forces.assign(n, Vector3d::Zero());
+    d->strain.setZero();
+  }
   // Pairs taken to their nearest images (in fractional coordinates) first.
   int m[3];
   for (int d = 0; d < 3; ++d) m[d] = static_cast<int>(std::ceil(rmax * cell.b.row(d).norm() / (2 * kPi) + 0.5));
@@ -33,7 +36,11 @@ double ewaldEnergy(const Cell& cell, const std::vector<Vector3d>& r, const std::
             if (s >= rmax) continue;
             const double w = std::erfc(root * s) / s;
             pair += w;
-            if (d) d->forces[i] += z[i] * z[j] * (w + 2 * root / std::sqrt(kPi) * std::exp(-eta * s * s)) / (s * s) * v;
+            if (d) {
+              const Vector3d push = z[i] * z[j] * (w + 2 * root / std::sqrt(kPi) * std::exp(-eta * s * s)) / (s * s) * v;
+              d->forces[i] += push;
+              d->strain -= 0.5 * push * v.transpose();
+            }
           }
       total += 0.5 * z[i] * z[j] * pair;
     }
@@ -51,12 +58,16 @@ double ewaldEnergy(const Cell& cell, const std::vector<Vector3d>& r, const std::
         for (std::size_t i = 0; i < n; ++i) s += z[i] * std::polar(1.0, v.dot(r[i]));
         const double w = std::exp(-g2 / (4 * eta)) / g2;
         recip += std::norm(s) * w;
-        if (d)
+        if (d) {
+          d->strain += 4 * kPi / cell.volume * std::norm(s) * w * (1 / (4 * eta) + 1 / g2) * v * v.transpose();
           for (std::size_t i = 0; i < n; ++i)
             d->forces[i] += 4 * kPi / cell.volume * w * z[i] * (std::conj(s) * std::polar(1.0, v.dot(r[i]))).imag() * v;
+        }
       }
-  total += 2 * kPi / cell.volume * recip;
-  return total - std::sqrt(eta / kPi) * square - kPi * sum * sum / (2 * cell.volume * eta);
+  recip *= 2 * kPi / cell.volume;
+  const double background = kPi * sum * sum / (2 * cell.volume * eta);
+  if (d) d->strain += (background - recip) * Eigen::Matrix3d::Identity();
+  return total + recip - std::sqrt(eta / kPi) * square - background;
 }
 
 }  // namespace pw

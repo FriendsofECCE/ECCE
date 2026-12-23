@@ -133,6 +133,17 @@ void writeForces(std::ostream& os, const PlaneWaveSystem& system, const Forces& 
   print(os, "Time for the forces %.2f s\n", f.seconds);
 }
 
+void writeStress(std::ostream& os, const Stress& s) {
+  os << "\nStress (Hartree/bohr^3, then kbar; positive where the cell pushes outwards)\n";
+  for (int a = 0; a < 3; ++a)
+    print(os, "  %c %16.12f %16.12f %16.12f  %11.3f %11.3f %11.3f\n", "xyz"[a], s.total(a, 0), s.total(a, 1), s.total(a, 2),
+          s.total(a, 0) * kHartreeBohr3Kbar, s.total(a, 1) * kHartreeBohr3Kbar, s.total(a, 2) * kHartreeBohr3Kbar);
+  os << "End of stress\n";
+  print(os, "Pressure             %.3f kbar = %.4f GPa\n", s.pressure() * kHartreeBohr3Kbar, s.pressure() * kHartreeBohr3Kbar / 10);
+  print(os, "Largest correction for the density not fully converged: %.2e kbar\n", s.scf.cwiseAbs().maxCoeff() * kHartreeBohr3Kbar);
+  print(os, "Time for the stress %.2f s\n", s.seconds);
+}
+
 namespace {
 
 // "L", or "between Gamma and X" with the coordinates.

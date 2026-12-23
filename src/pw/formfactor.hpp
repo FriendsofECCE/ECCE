@@ -32,6 +32,10 @@ class FormFactors {
   double orbital(std::size_t i, double q) const;    // the same for an atomic orbital
   double rhoAtom(double q) const;                   // q = 0: number of electrons
   double rhoCore(double q) const;                   // 0 without core correction
+  // Derivatives with respect to q.
+  double localSlope(double q) const;                // q > 0
+  double rhoAtomSlope(double q) const;
+  double rhoCoreSlope(double q) const;
 
  private:
   const Pseudopotential p_;
@@ -39,6 +43,7 @@ class FormFactors {
   std::vector<double> shortRange_;   // 4 pi r (r V + Z erf(r))
   std::vector<double> coreRadial_;   // 4 pi r^2 rho_core
   double transform(const std::vector<double>& f, int l, double q, std::size_t n) const;
+  double slope(const std::vector<double>& f, double q, std::size_t n) const;   // of transform with l = 0
   double transformR(const std::vector<double>& rf, int l, double q) const;
 };
 

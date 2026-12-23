@@ -28,6 +28,12 @@ double FormFactors::transform(const std::vector<double>& f, int l, double q, std
   return integrate(g, p_.rab, n);
 }
 
+double FormFactors::slope(const std::vector<double>& f, double q, std::size_t n) const {
+  std::vector<double> g(n);
+  for (std::size_t i = 0; i < n; ++i) g[i] = f[i] == 0 ? 0 : -f[i] * p_.r[i] * sphericalBessel(1, q * p_.r[i]);   // j0' = -j1
+  return integrate(g, p_.rab, n);
+}
+
 double FormFactors::transformR(const std::vector<double>& rf, int l, double q) const {
   std::vector<double> f(rf.size());
   for (std::size_t i = 0; i < f.size(); ++i) f[i] = 4 * pi * p_.r[i] * rf[i];
@@ -51,5 +57,11 @@ double FormFactors::orbital(std::size_t i, double q) const {
 }
 double FormFactors::rhoAtom(double q) const { return transform(p_.rhoAtom, 0, q, p_.rhoAtom.size()); }
 double FormFactors::rhoCore(double q) const { return transform(coreRadial_, 0, q, coreRadial_.size()); }
+
+double FormFactors::localSlope(double q) const {
+  return slope(shortRange_, q, nLocal_) + 4 * pi * p_.zValence * std::exp(-0.25 * q * q) * (0.5 + 2 / (q * q)) / q;
+}
+double FormFactors::rhoAtomSlope(double q) const { return slope(p_.rhoAtom, q, p_.rhoAtom.size()); }
+double FormFactors::rhoCoreSlope(double q) const { return slope(coreRadial_, q, coreRadial_.size()); }
 
 }  // namespace pw

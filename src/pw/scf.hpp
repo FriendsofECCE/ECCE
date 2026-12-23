@@ -1,6 +1,7 @@
 // The self-consistent field: bands filled or empty, or partly filled with a smearing.
 #pragma once
 #include <functional>
+#include <optional>
 
 #include "davidson.hpp"
 #include "mixer.hpp"
@@ -24,6 +25,8 @@ struct ScfOptions {
   Functional functional = Functional::PBE;
   double cutoff = 0, densityCutoff = 0;      // Hartree; densityCutoff 0 = 4 cutoff
   std::array<int, 3> grid{};                 // 0 = from the cutoff
+  std::optional<Cell> waveCell;              // the cell the plane waves and the grid are chosen in, if not the crystal's:
+                                             // a strained cell keeps the waves of the unstrained one
   std::vector<KPoint> kpoints;
   int bands = 0;                             // 0 = the occupied ones and one more; with smearing a fifth more, at least 4
   double tolerance = 1e-10;                  // estimated error of the energy, Hartree
@@ -69,6 +72,8 @@ class PlaneWaveSystem {
   const ScfOptions& options() const { return opt_; }
   const Fft& fft() const { return fft_; }
   const PlaneWaves& density() const { return g_; }
+  const std::vector<SpeciesTables>& tables() const { return tables_; }
+  const Eigen::VectorXcd& coreDensity() const { return rhoCore_; }
   bool metal() const { return opt_.smearing != Smearing::None; }
   int occupied() const { return occupied_; }   // half the electrons, rounded up
   int bands() const { return opt_.bands; }

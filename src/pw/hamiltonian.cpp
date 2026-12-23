@@ -39,10 +39,15 @@ RadialTable::RadialTable(const std::function<double(double)>& f, double qmax) : 
   for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t>(y_.size()); ++i) y_[i] = f(kStep * static_cast<double>(i));
 }
 
+std::ptrdiff_t RadialTable::first(double x) const {
+  const std::ptrdiff_t out = std::max<std::ptrdiff_t>(0, static_cast<std::ptrdiff_t>(x) - 2);
+  if (out + 6 > static_cast<std::ptrdiff_t>(y_.size())) throw Error("internal: radial table too short");
+  return out;
+}
+
 double RadialTable::operator()(double q) const {
   const double x = q / kStep;
-  const std::ptrdiff_t first = std::max<std::ptrdiff_t>(0, static_cast<std::ptrdiff_t>(x) - 2);
-  if (first + 6 > static_cast<std::ptrdiff_t>(y_.size())) throw Error("internal: radial table too short");
+  const std::ptrdiff_t first = this->first(x);
   double sum = 0;
   for (int i = 0; i < 6; ++i) {
     double w = 1;
@@ -51,6 +56,23 @@ double RadialTable::operator()(double q) const {
     sum += w * y_[first + i];
   }
   return sum;
+}
+
+double RadialTable::slope(double q) const {
+  const double x = q / kStep;
+  const std::ptrdiff_t first = this->first(x);
+  double sum = 0;
+  for (int i = 0; i < 6; ++i) {
+    double w = 1, dw = 0;
+    for (int j = 0; j < 6; ++j)
+      if (j != i) {
+        const double u = (x - static_cast<double>(first + j)) / (i - j);
+        dw = dw * u + w / (i - j);
+        w *= u;
+      }
+    sum += dw * y_[first + i];
+  }
+  return sum / kStep;
 }
 
 std::vector<SpeciesTables> tabulate(const Crystal& crystal, double qmax) {
@@ -66,34 +88,55 @@ std::vector<SpeciesTables> tabulate(const Crystal& crystal, double qmax) {
   return out;
 }
 
-double realHarmonic(int l, int m, const Vector3d& q) {
-  const double n = q.norm();
+namespace {
+
+// Of a unit vector times any length; T is complex for the gradient.
+template <class T>
+T harmonic(int l, int m, const T& qx, const T& qy, const T& qz) {
+  using std::sqrt;
+  const T n = sqrt(qx * qx + qy * qy + qz * qz);
   if (l == 0) return std::sqrt(1 / (4 * kPi));
-  if (n < 1e-10) return 0;   // the radial part vanishes there
-  const double x = q[0] / n, y = q[1] / n, z = q[2] / n;
+  if (std::abs(n) < 1e-10) return 0;   // the radial part vanishes there
+  const T x = qx / n, y = qy / n, z = qz / n;
   if (l == 1) return std::sqrt(3 / (4 * kPi)) * (m == 0 ? z : m == 1 ? x : y);
   if (l == 2) {
     const double c = std::sqrt(15 / (4 * kPi));
     switch (m) {
-      case 0: return std::sqrt(5 / (16 * kPi)) * (3 * z * z - 1);
+      case 0: return std::sqrt(5 / (16 * kPi)) * (3.0 * z * z - 1.0);
       case 1: return c * x * z;
       case 2: return c * y * z;
-      case 3: return c * (x * x - y * y) / 2;
+      case 3: return c * (x * x - y * y) / 2.0;
       default: return c * x * y;
     }
   }
   if (l == 3) {
     switch (m) {
-      case 0: return std::sqrt(7 / (16 * kPi)) * z * (5 * z * z - 3);
-      case 1: return std::sqrt(21 / (32 * kPi)) * x * (5 * z * z - 1);
-      case 2: return std::sqrt(21 / (32 * kPi)) * y * (5 * z * z - 1);
+      case 0: return std::sqrt(7 / (16 * kPi)) * z * (5.0 * z * z - 3.0);
+      case 1: return std::sqrt(21 / (32 * kPi)) * x * (5.0 * z * z - 1.0);
+      case 2: return std::sqrt(21 / (32 * kPi)) * y * (5.0 * z * z - 1.0);
       case 3: return std::sqrt(105 / (16 * kPi)) * z * (x * x - y * y);
       case 4: return std::sqrt(105 / (4 * kPi)) * x * y * z;
-      case 5: return std::sqrt(35 / (32 * kPi)) * x * (x * x - 3 * y * y);
-      default: return std::sqrt(35 / (32 * kPi)) * y * (3 * x * x - y * y);
+      case 5: return std::sqrt(35 / (32 * kPi)) * x * (x * x - 3.0 * y * y);
+      default: return std::sqrt(35 / (32 * kPi)) * y * (3.0 * x * x - y * y);
     }
   }
   throw Error("projectors above f are not supported");
+}
+
+}  // namespace
+
+double realHarmonic(int l, int m, const Vector3d& q) { return harmonic<double>(l, m, q[0], q[1], q[2]); }
+
+Vector3d realHarmonicGradient(int l, int m, const Vector3d& q) {
+  Vector3d out = Vector3d::Zero();
+  if (l == 0 || q.norm() < 1e-10) return out;
+  const double step = 1e-30;   // a complex step has no rounding error, so it may be this small
+  for (int c = 0; c < 3; ++c) {
+    cplx x[3] = {q[0], q[1], q[2]};
+    x[c] += cplx(0, step);
+    out[c] = harmonic<cplx>(l, m, x[0], x[1], x[2]).imag() / step;
+  }
+  return out;
 }
 
 Hamiltonian::Hamiltonian(const Crystal& crystal, const std::vector<SpeciesTables>& tables, const Fft& fft, PlaneWaves waves)
@@ -196,6 +239,46 @@ std::vector<Vector3d> Hamiltonian::nonlocalForces(const Eigen::MatrixXcd& psi, c
     const Eigen::VectorXd each = scaled.conjugate().cwiseProduct(slope).rowwise().sum().real();
     for (Eigen::Index p = 0; p < each.size(); ++p) out[owner_[p]][c] -= 2 * each[p];
   }
+  return out;
+}
+
+// A strain e takes k+G to (1 - e)(k+G): the projectors change by -q_b d/dq_a and
+// their phases not at all.  The energy is even in rotations, so a <= b suffices.
+Eigen::Matrix3d Hamiltonian::nonlocalStrain(const Crystal& crystal, const std::vector<SpeciesTables>& tables,
+                                            const Eigen::MatrixXcd& psi, const Eigen::VectorXd& weights) const {
+  Eigen::Matrix3d out = Eigen::Matrix3d::Zero();
+  if (!beta_.cols()) return out;
+  const Eigen::Index n = psi.rows();
+  std::vector<Eigen::MatrixXcd> slope(3, Eigen::MatrixXcd(n, beta_.cols()));   // of beta by q_a
+  Eigen::Index column = 0;
+  for (const Atom& a : crystal.atoms) {
+    const Pseudopotential& pp = crystal.species[a.species].pseudo;
+    const Eigen::VectorXcd phase = phases(waves_, a.r);
+    for (std::size_t i = 0; i < pp.projectors.size(); ++i) {
+      const int l = pp.projectors[i].l;
+      const RadialTable& table = tables[a.species].projectors[i];
+      for (Eigen::Index g = 0; g < n; ++g) {
+        const Vector3d& q = waves_.q[g];
+        const double length = q.norm(), f = table(length), df = table.slope(length);
+        for (int m = 0; m <= 2 * l; ++m) {
+          Vector3d d = f * realHarmonicGradient(l, m, q);
+          if (length > 1e-10) d += df * realHarmonic(l, m, q) / length * q;
+          for (int c = 0; c < 3; ++c) slope[c](g, column + m) = d[c] * phase[g];
+        }
+      }
+      column += 2 * l + 1;
+    }
+  }
+  const Eigen::MatrixXcd overlap = beta_.adjoint() * psi;
+  const Eigen::MatrixXcd scaled = d_ * overlap * weights.asDiagonal();
+  for (int b = 0; b < 3; ++b) {
+    Eigen::VectorXcd q(n);
+    for (Eigen::Index g = 0; g < n; ++g) q[g] = waves_.q[g][b];
+    const Eigen::MatrixXcd moved = q.asDiagonal() * psi;
+    for (int a = 0; a <= b; ++a)
+      out(a, b) = out(b, a) = -2 * scaled.conjugate().cwiseProduct(slope[a].adjoint() * moved).sum().real();
+  }
+  out -= scaled.conjugate().cwiseProduct(overlap).sum().real() * Eigen::Matrix3d::Identity();   // D/V
   return out;
 }
 

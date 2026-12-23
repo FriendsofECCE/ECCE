@@ -17,6 +17,7 @@ using Eigen::Vector3i;
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kHartreeEv = 27.211386245988;
 constexpr double kBohrAngstrom = 0.529177210903;
+constexpr double kHartreeBohr3Kbar = 294210.15697;
 
 struct Cell {
   Eigen::Matrix3d a;   // rows: lattice vectors
