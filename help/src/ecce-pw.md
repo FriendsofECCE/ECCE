@@ -69,7 +69,7 @@ when the calculation has no path.
 
 ### Spin: iron
 
-1. Make a bcc iron cell (lattice constant 2.83 Angstrom, one atom).
+1. Make a bcc iron cell (lattice constant 2.83 Å, one atom).
 2. In **Theory Details** choose **Smearing (metal)** under Occupations, tick
    **Spin polarised** under Spin and set **Start moment** to 2.2 (Bohr magnetons
    per atom; 0 keeps the value for each element: Fe 3, Co 2, Ni 1, Mn 4, Cr 3,
