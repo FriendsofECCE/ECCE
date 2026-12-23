@@ -537,7 +537,7 @@ class Lammps(Generator):
             self.reactive and self.ensemble) else []
         # Before the dump, so that the trajectory and its clock start with the dynamics.
         return self.put(self.holding() + self.first_minimisation() + species + [
-            b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz',
+            b'thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz',
             b'thermo_modify format float %.10g flush yes' + (b' temp ecce_temp' if self.held and self.ensemble else b''),
             b'thermo %d' % every,
             b'dump trajectory all custom %d lammps.lammpstrj id ' % frames + (b'mol ' if self.mineral or self.molecular else b'') + b'element xu yu zu' + (b' vx vy vz' if self.ensemble else b''),

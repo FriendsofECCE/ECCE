@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # One row of the thermo table: step time temp pe ke etotal press vol density
-# lx ly lz xy xz yz.  Same keys and units as gromacs.energy, so the MD Summary
+# lx ly lz xy xz yz, then the pressure tensor in newer runs.  Same keys and units as gromacs.energy, so the MD Summary
 # and step plots show a LAMMPS run as they show a GROMACS one.  A minimisation
 # has no velocities: its temperature, kinetic energy and time are left out.
 import sys
@@ -13,7 +13,7 @@ unit = False
 # The job store may send several rows in one input (Batch=yes).
 for line in sys.stdin:
     row = [float(x) for x in line.split()]
-    if len(row) != 15:
+    if len(row) not in (15, 21):
         continue
     if unit is False:
         unit = style(folder)

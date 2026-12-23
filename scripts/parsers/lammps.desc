@@ -44,7 +44,7 @@ Lines=1
 [TE][TEVEC][MDPEVEC][MDKEVEC][TEMPVEC][PRESSURE][PRESSVEC][MDVOLVEC][MDDENSVEC][TIMEVEC][LJTEVEC][LJPEVEC][LJTEMPVEC][LJPRESSVEC][LJDENSVEC]
 Script=lammps.thermo
 Batch=yes
-Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
+Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}(?:(?:\s+-?[\d.]+(?:e[-+]?\d+)?){6})?\s*$
 Frequency=all
 Skip=0
 Lines=1

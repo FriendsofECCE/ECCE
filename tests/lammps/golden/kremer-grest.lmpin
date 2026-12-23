@@ -34,7 +34,7 @@ pair_coeff 1 1 1.0 1.0
 fix integrate all nve
 fix bath all langevin 1 1 2 12346
 timestep 0.01
-thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz
+thermo_style custom step time temp pe ke etotal press vol density lx ly lz xy xz yz pxx pyy pzz pxy pxz pyz
 thermo_modify format float %.10g flush yes
 thermo 100
 dump trajectory all custom 100 lammps.lammpstrj id mol type xu yu zu
