@@ -103,20 +103,13 @@ Skip=1
 End=^\s*#\s+Total charge
 [END]
 
+# NEB and CI-NEB (RUN_TYPE BAND, #591) use the same entry: the monitor accepts
+# one per file.  Their band comes from the per-replica xyz files.
 # A File= entry: the shape function that made the charges is in the echoed
 # input, far from the table.  Charges from a Gaussian-shape run are a
 # separate key so the menu can call them approximate.
-[HIRSHFELD][HIRSHFELDGAUSS][HIRSHFELDSPIN]
-Script=cp2k.hirshfeldfile
-File=cp2k.cp2kout
-Begin=cp2k.cp2kout
-[END]
-
-# NEB and CI-NEB (RUN_TYPE BAND, #591): the last band, from the per-replica
-# xyz files, into the IRC Path panel's keys.  Like the Hirshfeld entry it
-# needs the whole output only as its trigger.
-[IRCCOORD][IRCENERGY][IRCGEOM]
-Script=cp2k.bandpath
+[HIRSHFELD][HIRSHFELDGAUSS][HIRSHFELDSPIN][IRCCOORD][IRCENERGY][IRCGEOM]
+Script=cp2k.wholeout
 File=cp2k.cp2kout
 Begin=cp2k.cp2kout
 [END]

@@ -6,6 +6,7 @@ codereg/cp2ktheory.py
 config/CP2K.xml
 manifest.json
 parsers/ai.cp2k
+parsers/cp2k.bandpath
 parsers/cp2k.desc
 parsers/cp2k.egradvec
 parsers/cp2k.energy
@@ -21,4 +22,5 @@ parsers/cp2k.scfhist
 parsers/cp2k.time
 parsers/cp2k.tpl
 parsers/cp2k.version
+parsers/cp2k.wholeout
 pixmaps/calccp2k.xpm

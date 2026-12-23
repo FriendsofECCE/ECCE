@@ -34,14 +34,14 @@ def records(text):
 
 def run(work):
     with open(os.path.join(work, "cp2k.cp2kout")) as f:
-        p = subprocess.run([sys.executable, "-I", os.path.join(REPO, "scripts/parsers/cp2k.bandpath"), ".", "Transition State (NEB-CI)"],
+        p = subprocess.run([sys.executable, "-I", os.path.join(REPO, "scripts/parsers/cp2k.wholeout"), ".", "Transition State (NEB-CI)"],
                            stdin=f, capture_output=True, text=True, cwd=work)
     return p.stdout
 
 
 def main():
     desc = open(os.path.join(REPO, "scripts/parsers/cp2k.desc")).read()
-    check(re.search(r"\[IRCCOORD\]\[IRCENERGY\]\[IRCGEOM\]\nScript=cp2k.bandpath\nFile=cp2k.cp2kout", desc) is not None,
+    check(re.search(r"\[IRCCOORD\]\[IRCENERGY\]\[IRCGEOM\]\nScript=cp2k.wholeout\nFile=cp2k.cp2kout", desc) is not None,
           "cp2k.desc starts the reader as a File= entry")
     work = tempfile.mkdtemp(prefix="ecce-cp2kneb-")
     try:
