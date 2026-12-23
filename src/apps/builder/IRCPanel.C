@@ -309,6 +309,12 @@ bool IRCPanel::isPlaying() const
 }
 
 
+void IRCPanel::pressPlay(bool on)
+{
+  if (p_playback) p_playback->PressPlay(on);
+}
+
+
 void IRCPanel::receiveFocus()
 {
   if (p_selected >= 0) showPoint(p_selected);

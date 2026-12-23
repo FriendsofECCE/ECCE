@@ -50,6 +50,9 @@ may not leave the machine.
 (`ECCE_VIEWER_SCENE`) command only, and `zoom F` is inverted between the two.
 In `tests/apps/builder_overlay_test.py`, `runScript` raises on such a line;
 pass `allowUnknown=True` only to send a bad line on purpose.
+`panel NAME` opens a Tools panel or a property panel (`panel MOs`,
+`panel IRC Path`), as its menu entry does; for any other name it logs
+`no Tools or Properties menu item NAME`.
 
 ## One Builder script per tab
 
@@ -1280,6 +1283,11 @@ in a CalcEd script `details runtype`, then `guiw ES.Runtype.PointOrbitals 0`.
 The deck then has `point_orbitals no`; the tables, geometries and final
 orbitals are still written, but the orbital panels have nothing per point.
 Test: `tests/qm/point_orbitals_test.py`, `tests/qm/localise_deck_test.py`.
+An orbital drawn in 3-D is drawn again at each point clicked (in a hidden MOs
+panel when it is shown again; after Play, where it stops); with none drawn a
+click draws nothing (#1217). Builder script: `mopick N`, `moshow 0|1`,
+`mosurf` (surface, grid numbers, count of draws), `scanplayopt|ircplayopt play
+on|off`. Test: `tests/apps/ecceqm_point_orbitals_test.py`.
 Gaussian 16 scan CP and CP-corrected optimisation are not implemented.
 Gaussian 16 Energy runs use `ES.Runtype.Counterpoise=1`: `ai.gauss16` writes
 native `Counterpoise=N`, consecutive `(Fragment=n)` atom tags and the complex

@@ -75,6 +75,8 @@ class ScanPanel : public VizPropertyPanel
 
       /** The points shown by <ticks> playback ticks from the first, without timers. */
       std::vector<int> playOrder(int ticks);
+      /** Play or Stop, as clicked (for tests). */
+      void pressPlay(bool on);
 
       /** The selected point (plot marker, table row, playback), -1 if none. */
       int selectedPoint() const { return p_selected; }

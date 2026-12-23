@@ -64,6 +64,8 @@ class IRCPanel : public VizPropertyPanel
 
       /** The points shown by <ticks> playback ticks from the first, without timers. */
       std::vector<int> playOrder(int ticks);
+      /** Play or Stop, as clicked (for tests). */
+      void pressPlay(bool on);
 
       /** "Show MO while playing" as the check box does. For scripts and tests. */
       void setShowMo(bool on);

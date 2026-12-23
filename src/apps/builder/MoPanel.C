@@ -865,6 +865,15 @@ bool MoPanel::rebuildTable()
    p_aoRows[0].clear();
    p_aoRows[1].clear();
 
+   //  An emptied grid that gets rows again selects row 0 and sends the event
+   //  of a click there, which would draw an orbital nobody asked for.
+   const bool placing = p_placingCursor;
+   p_placingCursor = true;
+   struct Restore {
+      bool &flag; const bool was;
+      ~Restore() { flag = was; }
+   } restore{p_placingCursor, placing};
+
    // Clear table
    p_mogrid->UnsetSortingColumn();
    p_sortCol = -1;
@@ -1370,6 +1379,23 @@ void MoPanel::onIdle(wxIdleEvent& event)
 {
    event.Skip();
    if (p_scrollPending) scrollToSelection();
+   if (p_drawOnShow && hasFocus()) drawAtNewPoint();
+}
+
+
+/**
+ * The orbital that was drawn, at the point now selected.  In idle time, so
+ * that Play (whose timer runs between its steps) draws only where it stops,
+ * and "Show MO while playing" has put its own orbital here first.
+ */
+void MoPanel::drawAtNewPoint()
+{
+   if (p_surfaceMode || p_computing > 0 || p_mogrid->GetNumberRows() == 0)
+      return;
+   for (VizPropertyPanel *p : VizPropertyPanel::getPanels(
+            getCalculation()->getURL().toString(), "", getOwner()))
+      if (p->isPlaying()) return;
+   requestDraw();
 }
 
 
@@ -2440,9 +2466,10 @@ void MoPanel::rowPicked(int row)
 void MoPanel::placeCursor(int row)
 {
    if (row < 0 || row >= p_mogrid->GetNumberRows()) return;
+   const bool placing = p_placingCursor;
    p_placingCursor = true;
    p_mogrid->SetGridCursor(row, std::max(0, p_mogrid->GetGridCursorCol()));
-   p_placingCursor = false;
+   p_placingCursor = placing;
 }
 
 
@@ -3057,6 +3084,8 @@ bool MoPanel::showOrbital(int orbengIndex, int spin)
 {
    const int row = canonicalRow(orbengIndex, spin);
    if (row < 0) return false;
+   //  This orbital replaces one still waiting to be drawn.
+   cancelDraw();
    selectMo(row);
    chooseMoFieldType();
 
@@ -3227,7 +3256,7 @@ void MoPanel::receiveFocus()
    p_mogrid->MakeCellVisible(p_selectedRow,0);
 
    //  Chosen while the surface was hidden, or left half computed.
-   if (p_drawOnShow && !p_surfaceMode) requestDraw();
+   if (p_drawOnShow) drawAtNewPoint();
 }
 
 void MoPanel::loseFocus()
@@ -3915,6 +3944,22 @@ void MoPanel::dropDrawnSurface()
    hideEspBar();
 }
 
+/** The drawn grid's range, and the integral of its square over the box. */
+static string gridNumbers(SingleGrid *grid)
+{
+   if (!grid || !grid->fieldData() || grid->gridSize() < 8) return string();
+   const double bohr = 0.529177;   // the box is in Angstrom
+   double volume = 1.0, sum = 0.0;
+   for (int k = 0; k < 3; k++)
+      volume *= (grid->corner()[k] - grid->origin()[k]) / bohr /
+                (grid->dimensions()[k] - 1);
+   const float *f = grid->fieldData();
+   for (int i = 0; i < grid->gridSize(); i++) sum += double(f[i]) * f[i];
+   return "grid_min " + std::to_string(grid->fieldMin()) + "\n"
+          "grid_max " + std::to_string(grid->fieldMax()) + "\n"
+          "grid_norm " + std::to_string(sum * volume) + "\n";
+}
+
 /** Scene-script report: the surface kind the panel holds as drawn, and the nodes in the scene. */
 string MoPanel::surfaceState() const
 {
@@ -3930,7 +3975,8 @@ string MoPanel::surfaceState() const
              FindWindow(ID_BUTTON_MO_COMPUTE)->IsShown()) + "\n"
           "toggle " + (viewerToggle() ? viewerToggle()->GetLabel().ToStdString()
                                       : string()) + "\n"
-          "progress " + std::to_string(drawProgressShown()) + "\n";
+          "progress " + std::to_string(drawProgressShown()) + "\n" +
+          gridNumbers(getFW().getSceneGraph().getCurrentGrid());
 }
 
 /** The field-type combo decides whether a range is meaningful. */
@@ -4032,6 +4078,8 @@ void MoPanel::orbitalPointChanged()
    //  must fill when the TS point is selected.
    IPropCalculation *calc = getCalculation();
    const bool sparse = calc && calc->orbitalsAtSomePointsOnly();
+   //  Not told by the rows: the unfilled grid has five blank ones.
+   if (needsInitialization()) return;
    if (p_mogrid == 0 || (p_mogrid->GetNumberRows() == 0 && !sparse)) return;
    //  The same orbital at the new point; a point without orbitals in
    //  between does not lose it.
@@ -4041,9 +4089,16 @@ void MoPanel::orbitalPointChanged()
       p_keepMo = getSelectedMo();
       p_keepBeta = getSelectedType() == "beta";
    }
+   //  Drawn or asked for, so wanted here too; a localised one has no
+   //  counterpart at the other points.
+   const bool wanted = !p_localised && !p_surfaceMode &&
+                       (p_drawnType == "MO" || drawBusy() || p_drawOnShow);
    p_keepRow = true;
    initialize(true);
    p_keepRow = false;
+   //  Whatever kind it is, a surface left would be the old point's.
+   dropDrawnSurface();
+   p_drawOnShow = wanted;
 }
 
 

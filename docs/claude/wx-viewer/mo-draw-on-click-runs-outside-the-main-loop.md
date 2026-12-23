@@ -23,3 +23,18 @@ issues: [1218]
 - **`wxGrid::SetGridCursor` sends the same select event as a click**, while
   `SelectRow` sends none and leaves the cursor behind (arrow keys then start
   from the top row). `placeCursor()` moves it without drawing.
+- **An emptied grid that gets rows again sends that event for row 0.**
+  `rebuildTable()` holds `p_placingCursor` over the whole refill; otherwise
+  opening MOs, or a scan point clicked, drew the HOMO and took the viewer.
+- **A point change always removes the drawn surface** (`orbitalPointChanged`).
+  If an orbital was drawn or asked for, `p_drawOnShow` stays set and `onIdle`
+  draws the same orbital once the panel has the viewer and nothing plays.
+  Not at once: `PlaybackControl::IsPlaying()` is false inside a tick (one-shot
+  timer), and "Show MO while playing" puts its own orbital there first.
+- **An unopened MOs panel's grid has five blank rows** (`CreateGrid(5, 5)`),
+  so "no rows" does not mean "not filled yet": ask `needsInitialization()`.
+  A point click used to fill the table without the note, and only the
+  accidental draw above, which took the viewer, finished the opening.
+- **The Builder script's `panel NAME` opened only Tools panels** and answered
+  "no Tools menu item" for MOs or IRC Path, so tests read a panel that was
+  never opened. It now opens property panels too; check its outcome.
