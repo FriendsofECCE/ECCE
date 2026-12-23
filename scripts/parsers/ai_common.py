@@ -326,6 +326,7 @@ class Generator:
             return
         base = values.get('n') or ''
         self.fragfile = base + '.frag' if 'f' in flags else ''
+        self.confile = base + '.con' if 'c' in flags else ''
         files = [base + '.param' if 'p' in flags else '', self.fragfile]
         data = []
         for filename in files:

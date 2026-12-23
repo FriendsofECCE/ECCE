@@ -191,12 +191,10 @@ bool writeESP(ICalculation *calc, const string& file, bool& flag)
   return status;
 }
 
-bool writeConstraints(ICalculation *calc, const string& code,
+bool writeConstraints(ICalculation *calc, const JCode *code,
                       const string& file, bool& flag)
 {
-  if (GeomConstraintModel::useBy(code, calc->runtype().name()) ==
-      GeomConstraintModel::IGNORED)
-    return true;
+  if (!code->constraintUse().usedBy(calc->runtype().name())) return true;
   flag = false;
   Fragment *frag = calc->fragment();
   bool status = true;
@@ -493,7 +491,7 @@ DeckWriter::Result DeckWriter::generate(ICalculation *calc, const Options& opt)
                 "the QST structures";
     else if (!writeESP(calc, espFile, espFlag))
       message = "Input files could not be generated--failed writing ESP file";
-    else if (!writeConstraints(calc, codecap->name(), conFile, conFlag))
+    else if (!writeConstraints(calc, codecap, conFile, conFlag))
       message = "Input files could not be generated--failed writing "
                 "chemical system constraints";
     else if (!writeGbs(calc, theory.get(), basisFile, opt.useExpCoeff, basisFlag, ecp,

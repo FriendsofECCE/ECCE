@@ -90,6 +90,7 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [LAMMPS results: the GROMACS keys and units, the unit style in a side file, a thinned dump (#1174, #1175)](lammps-results-in-the-gromacs-units-1174.md)
 - [How a code offers its trajectory to the shared MD analyses; which GROMACS analyses still call gmx (#1484)](how-a-code-offers-its-trajectory-to-the-md-analyses-1484.md)
 - [Stages of an MD run: described once in md_stages.py; how the LAMMPS results tell them apart (#1483)](md-stages-shared-description-1483.md)
+- [LAMMPS: atoms held fixed need their own integrator group, temperature and a cell that does not change (#1483)](lammps-held-atoms-1483.md)
 - [LAMMPS bead-spring melt: reduced values under their own keys, the launch stores the chains as the structure (#1207, #1202)](lammps-bead-spring-melt-1207.md)
 - [CP2K is registered like Quantum ESPRESSO: its own dialogs, the library scanned in ai.cp2k, the cell from the Builder, results through cp2k.desc (#329)](cp2k-code-registration-follows-qe.md)
 
@@ -296,3 +297,4 @@ unit is produced in `ai.<code>`/the `.tpl`, closest to the input deck.
 - [GROMACS NPT on a mineral stack: compressibility (#1140)](gromacs-npt-mineral-compressibility-1140.md) - water's value makes C-rescale oscillate and mdrun segfault; default 2e-6 /bar with PeriodicMolecules.
 - [A structure change must not reset Theory Details values](structure-change-keeps-theory-values-1379.md) — Builder save wiped D3BJ/grid at the next editor save (#1379)
 - [A molecule stored from an XYZ has no residues, so Poses said "0 of 0 contacting" for every Docking example (#1414)](example-molecules-made-from-xyz-have-no-residues-1414.md) - regenerate with `redo_docking.py structure`; atom order and alternate locations must come back unchanged.
+- [QE band structure: two pw.x inputs in one file, split at `! ecce-bands`; qe.desc blocks must not overlap (#153)](qe-band-structure-two-runs-in-one-input-153.md)

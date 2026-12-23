@@ -200,6 +200,13 @@ bool JCode::get_bool(const string& key, bool& value) const
   return retval;
 }
 
+GeomConstraintUse JCode::constraintUse() const
+{
+  return GeomConstraintUse(getValue("ConstraintKinds"),
+                           getValue("ConstraintRuntypes"),
+                           getValue("ConstraintsNotUsed"));
+}
+
 bool JCode::get_int(const string& key, int& value) const 
 {
   bool retval = false;

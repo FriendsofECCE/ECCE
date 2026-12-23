@@ -135,6 +135,25 @@ give 67 GPa. The difference is the bend of the curve: up to 0.3 % strain the slo
 and in compression the slope up to 1 % is 64 GPa. At 300 K a cell this small is noisy: use
 more atoms and a slower run. The rates of a simulation are far above those of a measurement.
 
+### Atoms held fixed
+
+Hold atoms where they are to let a few layers stand for the bulk below a
+surface, or to keep a wall in place. Select them in the Builder and use
+**Fix Atoms** in its constraints window; the Calculation Editor's note then
+says that the run uses them.
+
+- The held atoms do not move, in dynamics or in a minimisation. The others
+  still feel them.
+- The thermostat and the temperature in the results count the moving atoms
+  only. The Speed Distribution counts every atom, the held ones at zero speed.
+- The cell must keep its size: constant pressure (NPT), stretching and
+  **Relax the cell** are refused, because the held atoms would be carried
+  along with the cell or strained against their periodic images.
+- Bonds, angles and torsions held in the Builder are left out of a LAMMPS
+  input, and the note says so.
+- A prepared system (Molecular) and the bead-spring melt take their atoms from
+  elsewhere than the structure and refuse held atoms.
+
 ### Own input lines
 
 A LAMMPS command ECCE has no setting for goes into **Own input lines** in Runtype

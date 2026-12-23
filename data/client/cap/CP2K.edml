@@ -30,6 +30,7 @@
 <SupportsDummyAtoms>false</SupportsDummyAtoms>
 <Periodic>true</Periodic>
 <SupportsConstraints>false</SupportsConstraints>
+<ConstraintKinds>none</ConstraintKinds>
 
 <Editor theorydialog="cp2ktheory.py" runtypedialog="cp2kruntype.py">
   <RequiresPeriodic>true</RequiresPeriodic>

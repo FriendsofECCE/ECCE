@@ -13,6 +13,7 @@
 
 #include "tdat/Fragment.H"
 #include "tdat/GeomConstraint.H"
+#include "tdat/GeomConstraintUse.H"
 #include "tdat/GeomConstraintModel.H"
 #include "tdat/GeomConstraintPick.H"
 #include "tdat/GeomRestraint.H"
@@ -230,11 +231,19 @@ string GeomConstraintsDialog::noteText() const
          "with the structure.";
   } else if (runtype.empty()) {
     s += ": they are saved with the calculation.";
-  } else if (GeomConstraintModel::useBy(code, runtype) ==
-             GeomConstraintModel::USED) {
+  } else if (p_builder->constraintUse().usedBy(runtype)) {
     s += ": used by this calculation (run type " + runtype + ").";
+    int n[4] = {0, 0, 0, 0};
+    for (size_t i = 0; i < p_rows.size(); i++) {
+      vector<TAtm*> *atoms = p_rows[i]->getAtoms();
+      if (atoms->size() >= 1 && atoms->size() <= 4) n[atoms->size() - 1]++;
+      delete atoms;
+    }
+    const string left = p_builder->constraintUse().leftOut(n);
+    if (!left.empty())
+      s += " " + code + " does not take these kinds, they are left out: " + left + ".";
   } else {
-    s += ": " + GeomConstraintModel::notUsedText(code, runtype) +
+    s += ": " + p_builder->constraintUse().notUsedText(runtype) +
          ". They are kept with the structure.";
   }
   return s;
