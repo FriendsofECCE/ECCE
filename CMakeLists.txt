@@ -5683,6 +5683,22 @@ if(PYTHON3_EXECUTABLE)
   add_test(NAME viz_atom_index_guard COMMAND viz_atom_index_guard)
   set_tests_properties(viz_atom_index_guard PROPERTIES TIMEOUT 40
     ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=atomindex;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/atomindex-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/atomindex-cache")
+  # #1430: a geometry trace on a replicated cell.
+  add_executable(viz_trace_replicated tests/viz/trace_replicated_test.C)
+  target_compile_definitions(viz_trace_replicated PRIVATE ${wxWidgets_DEFINITIONS})
+  target_include_directories(viz_trace_replicated PRIVATE
+    ${wxWidgets_INCLUDE_DIRS} ${XercesC_INCLUDE_DIRS})
+  if(APPLE)
+    target_link_libraries(viz_trace_replicated PRIVATE ${_long_lines_viz_libs}
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  else()
+    target_link_libraries(viz_trace_replicated PRIVATE
+      "$<LINK_GROUP:RESCAN,${_long_lines_viz_libs}>"
+      ${wxWidgets_LIBRARIES} ${XercesC_LIBRARIES} ${ECCE_X11_LIBS} jpeg freetype)
+  endif()
+  add_test(NAME viz_trace_replicated COMMAND viz_trace_replicated)
+  set_tests_properties(viz_trace_replicated PROPERTIES TIMEOUT 40
+    ENVIRONMENT "ECCE_HOME=${CMAKE_SOURCE_DIR};ECCE_REALUSER=tracereplicated;ECCE_REALUSERHOME=${CMAKE_BINARY_DIR}/tracereplicated-home;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/tracereplicated-cache")
   foreach(_reader basis properties trajectory text)
     add_test(NAME long_lines_${_reader} COMMAND ${PYTHON3_EXECUTABLE}
       ${CMAKE_SOURCE_DIR}/tests/long_lines/run_test.py
