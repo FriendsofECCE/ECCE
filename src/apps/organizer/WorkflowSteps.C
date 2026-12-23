@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <functional>
+#include <memory>
 #include <cmath>
 #include <cctype>
 #include <cstring>
@@ -8,6 +10,7 @@
 
 #include "dsm/DeckWriter.H"
 #include "tdat/Fragment.H"
+#include "tdat/IBondList.H"
 #include "tdat/LatticeDef.H"
 #include "tdat/TAtm.H"
 #include "tdat/TFormula.H"
@@ -224,6 +227,73 @@ bool cutClusterOf(Fragment *&frag, int centre, double radius, string& why)
   return true;
 }
 }
+
+bool WorkflowSteps::offersCluster(Resource *source, ResourceType *toType)
+{
+  return source && toType && GromacsCalc::isRun(source) &&
+         toType->getContentType() != "ecceMdRun";
+}
+
+
+int WorkflowSteps::lastFrameAtoms(Resource *source)
+{
+  PropertyTask *task = dynamic_cast<PropertyTask*>(source);
+  if (!task || !isComplete(source)) return -1;
+  Fragment *f = finalGeometry(task);
+  const int n = f ? (int)f->numAtoms() : -1;
+  delete f;
+  return n;
+}
+
+
+bool WorkflowSteps::clusterSize(Resource *source, int centre, double radius,
+                                int& atoms, int& molecules, string& why)
+{
+  atoms = molecules = 0;
+  PropertyTask *task = dynamic_cast<PropertyTask*>(source);
+  if (!task || !isComplete(source)) {
+    why = "the source has not run yet";
+    return false;
+  }
+  Fragment *frag = finalGeometry(task);
+  if (!frag) {
+    why = "the source has no structure";
+    return false;
+  }
+  const bool ok = cutClusterOf(frag, centre, radius, why);
+  if (ok) {
+    atoms = (int)frag->numAtoms();
+    // Molecules are the connected parts of the bond graph.
+    vector<int> root(atoms);
+    for (int i = 0; i < atoms; i++) root[i] = i;
+    std::function<int(int)> find = [&](int i) {
+      while (root[i] != i) i = root[i] = root[root[i]];
+      return i;
+    };
+    std::unique_ptr<IBondList> bl(frag->bondIndices());
+    for (size_t b = 0; bl && b < bl->mnumBonds; b++)
+      root[find(bl->matomIndices[2*b])] = find(bl->matomIndices[2*b + 1]);
+    for (int i = 0; i < atoms; i++)
+      if (find(i) == i) molecules++;
+  }
+  delete frag;
+  return ok;
+}
+
+
+string WorkflowSteps::clusterNote(Resource *step)
+{
+  const string cluster = step ? step->getProp(VDoc::getEcceNamespace() +
+                                              kClusterProp) : string();
+  int centre = 0;
+  double radius = 0;
+  std::istringstream in(cluster);
+  if (!(in >> centre >> radius) || centre < 1) return "";
+  char r[32];
+  snprintf(r, sizeof r, "%g", radius);
+  return "cluster round atom " + std::to_string(centre) + ", " + r + " \xc3\x85";
+}
+
 
 Resource *WorkflowSteps::create(Session *wf, ResourceType *rt,
                                 const string& name, Resource *source,

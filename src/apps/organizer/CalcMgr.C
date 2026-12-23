@@ -1779,6 +1779,8 @@ void CalcMgr::runTestCommand(const string& line)
       //   workflowstate WF STEP   the step's state and why it is not ready (#901)
       //   workflowshot PNG WF   the Organizer showing WF; the drawing's checks
       //   workflowdialogshot PNG WF TYPE SOURCE   the New-step dialog
+      //   workflowdialogcluster WF TYPE SOURCE CENTRE RADIUS   the New-step
+      //     dialog's cluster choice set: "ok shown=1|0 carry=N,R info=..."
       //   workflownew WF TYPE panel|tree SOURCE|-   a new step as the view's
       //     code button or the tree's New menu makes it, the New-step dialog
       //     logged instead of shown: "ok <made> dialogs=carry;|nocarry;"
@@ -1824,6 +1826,8 @@ void CalcMgr::runTestCommand(const string& line)
         while (args >> flag) joinArgs.push_back(flag);
       } else if (command == "workflownew") {
         args >> a >> b >> c >> d;       // c = panel|tree, d = source or -
+      } else if (command == "workflowdialogcluster") {
+        args >> a >> b >> c >> d >> flag;   // d = centre, flag = radius
       } else if (command == "workflowshot" || command == "workflowdialogshot") {
         args >> d >> a >> b >> c;       // d = PNG
       } else {
@@ -1833,6 +1837,7 @@ void CalcMgr::runTestCommand(const string& line)
       Session *wf = wfNode ? dynamic_cast<Session*>(wfNode->getResource()) : 0;
       ResourceType *rt = 0;
       if (command == "workflowstep" || command == "workflowdialogshot" ||
+          command == "workflowdialogcluster" ||
           command == "workflowjoin" || command == "workflownew") {
         vector<ResourceType*> types =
             ResourceDescriptor::getResourceDescriptor().getResourceTypes();
@@ -2163,6 +2168,21 @@ void CalcMgr::runTestCommand(const string& line)
         else {
           string got = wp->rightClick(EcceURL(b), false);
           outcome = got.compare(0, 6, "error:") == 0 ? got : "ok " + got;
+        }
+      } else if (command == "workflowdialogcluster") {
+        Resource *source = step(c);
+        const WorkflowSteps::Code *code = 0;
+        for (size_t i = 0; i < WorkflowSteps::codes().size(); i++)
+          if (rt && rt->getName() == WorkflowSteps::codes()[i].typeName)
+            code = &WorkflowSteps::codes()[i];
+        if (!rt || !code) outcome = "no resource type " + b;
+        else {
+          WorkflowStepDialog dlg(this, wf, *code, rt, source);
+          dlg.Show();
+          for (int i = 0; i < 5; i++) wxYield();
+          const string got = dlg.testCluster(atoi(d.c_str()), atof(flag.c_str()));
+          outcome = string("ok shown=") + (dlg.hasClusterChoice() ? "1 " : "0 ") + got;
+          dlg.Hide();
         }
       } else if (command == "workflowdialogshot") {
         Resource *source = step(c);

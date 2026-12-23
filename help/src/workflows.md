@@ -25,7 +25,12 @@ Calculation from Files and copy that run into the workflow.
 a cluster instead of the whole box: the whole molecules that have an atom
 within a radius (in &Aring;) of one atom of the run, for example a solute or one
 water with its first shell. Molecules are never cut, and one that the box
-wraps is put together again. The step is made with the atom number and the
+wraps is put together again. In the New step window choose
+&ldquo;Cluster round atom&rdquo;, give the atom and the radius, and the window
+says how many atoms and molecules that is once the GROMACS step has run; for the
+whole last frame it warns when the structure is large for a quantum
+calculation (over about 300 atoms), but never stops you. Pointing at the step
+in the workflow view shows &ldquo;cluster round atom 1, 4 &Aring;&rdquo;. The step is made with the atom number and the
 radius; until the GROMACS step is Complete the step waits for its last frame.
 The box of the run is needed, so a run without one gives a message and no
 structure.

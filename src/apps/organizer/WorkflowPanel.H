@@ -150,10 +150,17 @@ public:
   WorkflowSteps::Carry carry() const;
   /// Whether the dialog offers the carry-over boxes (a step with a source).
   bool hasCarry() const { return p_geometry != 0; }
+  /// Whether the cluster choice is shown (a molecular dynamics source, a
+  /// quantum new step).
+  bool hasClusterChoice() const { return p_cluster != 0; }
+  /// Test hook: choose the cluster round atom `centre` within `radius`, then
+  /// the lines the dialog shows about it.
+  std::string testCluster(int centre, double radius);
 
 private:
   void OnName(wxCommandEvent& event);
   void validate();
+  void updateCluster();
 
   Session *p_session;
   ResourceType *p_type;
@@ -165,6 +172,12 @@ private:
   wxCheckBox *p_best;
   wxSpinCtrl *p_bestN;
   wxCheckBox *p_patterns;
+  Resource *p_source;
+  wxRadioButton *p_wholeFrame;
+  wxRadioButton *p_cluster;
+  wxSpinCtrl *p_centre;
+  wxSpinCtrlDouble *p_radius;
+  wxStaticText *p_clusterInfo;
   wxStaticText *p_problem;
   wxButton *p_create;
 };
