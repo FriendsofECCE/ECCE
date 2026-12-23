@@ -498,6 +498,61 @@ bool DavEDSI::listCollection(const vector<MetaDataRequest> & requests,
  Method : 
  Summary: 
 **************************************************************************/
+bool DavEDSI::listTree(vector<ResourceMetaDataResult>& results)
+{
+  initProgress();
+  results.clear();
+  m_msgStack.clear();
+  p_EcceDAVClient->url(p_url);
+  p_EcceDAVClient->setDepthHeader("infinity");
+  vector<MetaDataRequest> all;
+  string response;
+  bool ret = sendMetaDataRequest(CDAVClient::PROPFIND,
+                                 createMetaDataRequestString(all), response);
+  p_EcceDAVClient->setDepthHeader("0");
+
+  DOMDocument *doc = 0;
+  if (!ret || !parseXmlDocString(response, doc)) return false;
+  string().swap(response);
+
+  vector<DavNameSpaceAlias> nameSpaces;
+  DOMElement *multistatus = doc->getDocumentElement();
+  getResponseNameSpaces(*multistatus, nameSpaces);
+  for (DOMNode *node = multistatus->getFirstChild(); node != 0;
+       node = node->getNextSibling()) {
+    if (transcode(node->getNodeName()).find(vRESPONSE) == string::npos)
+      continue;
+    getResponseNameSpaces(*node, nameSpaces);
+    ResourceMetaDataResult one;
+    one.url = getResponseURL(*node);
+    one.resourcetype = ResourceDescriptor::RT_DOCUMENT;
+    DOMNodeList *props = 0;
+    if (getResponsePropertyList(*node, props) && props != 0) {
+      const int count = props->getLength();
+      for (int i = 0; i < count; i++) {
+        if (props->item(i)->getNodeType() != DOMNode::ELEMENT_NODE) continue;
+        DOMElement *prop = (DOMElement *) props->item(i);
+        if (prop->hasChildNodes()) {
+          getResourceMetaDataResult(*prop, nameSpaces, one);
+        } else {
+          MetaDataResult empty;
+          getMetaDataResult(*prop, nameSpaces, empty);
+          one.metaData.push_back(empty);
+        }
+      }
+    }
+    if (one.contenttype.empty())
+      one.contenttype = getDavContentType(one.resourcetype, one.url);
+    results.push_back(one);
+  }
+  doc->release();
+  return !m_msgStack.messages();
+}
+
+/*************************************************************************
+ Method : 
+ Summary: 
+**************************************************************************/
 bool DavEDSI::listCollection(vector<ResourceMetaDataResult>& resourceResults) 
 {
   bool ret = false;
