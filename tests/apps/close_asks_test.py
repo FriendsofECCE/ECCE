@@ -45,7 +45,8 @@ def closeWithTab(display, tool, url, label, edit=()):
     question must come up, and Cancel must leave the session running.  With
     `edit` (commands that change the calculation) Quit is followed by the
     tool's Save question, whose Cancel also keeps the session."""
-    one.setLayout(display, "small")
+    # Only the normal layout has the Set-up area that `edit` works in.
+    one.setLayout(display, "normal" if edit else "small")
     data = tempfile.mkdtemp(prefix="ecce-close-data-")
     work = tempfile.mkdtemp(prefix="ecce-close-")
     try:
@@ -89,6 +90,9 @@ def closeWithTab(display, tool, url, label, edit=()):
         log = result.log or ""
         for line in re.findall(r"^ECCE close:.*$", log, re.M):
             print("     " + line)
+        if edit:
+            check("ConvergenceIterations 37: no" not in log, "%s: the edit was made" % label,
+                  str(re.findall(r"^ECCE_TEST_ORGANIZER: setup.*$", log, re.M)))
         save = "answered Save NWChem Editor Changes?"
         check(pb.answers(log, "answer cancel") ==
               ["answered Quit ECCE"] + ([save] if edit else []),
