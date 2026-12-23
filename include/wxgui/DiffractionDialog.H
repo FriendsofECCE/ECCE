@@ -223,6 +223,10 @@ private:
   const Spot *p_pick;           // first spot of a measurement
   wxTextCtrl *p_pwave, *p_ptmin, *p_ptmax, *p_pfwhm, *p_pb;
   wxChoice *p_source;
+  // Powder peak shape, preferred orientation and divergence slit (#992).
+  wxTextCtrl *p_peta = nullptr, *p_pref = nullptr, *p_prefr = nullptr, *p_slen = nullptr, *p_srad = nullptr, *p_sang = nullptr;
+  wxChoice *p_slit = nullptr;
+  wxCheckBox *p_keepArea = nullptr;
   // Powder view: Pattern, f or LP against 2 theta (#992), and the ions' charges.
   wxChoice *p_curve = nullptr;
   wxTextCtrl *p_species = nullptr, *p_ions = nullptr;

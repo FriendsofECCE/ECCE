@@ -2223,6 +2223,14 @@ another view. To use the property pane through `ECCE_BUILDER_SCRIPT`:
   single crystal, frame, Debye), source (Cu, Mo, Co, Other), scaling (log, sqrt,
   linear), scheme (Film, Dark), transform (Auto, Helical, Finite model), axis,
   zone, curve (powder: Pattern, f, LP). `phi` sets the released start-angle slider.
+- Powder view, peak shape, orientation and slit (#992): the Sample group has
+  **Peak shape η** (`xrd set eta 0.2`), **Peak area stays...** (`xrd set keeparea 1`),
+  **Preferred orientation** (`xrd set pref 0,0,1`, comma-separated, empty = none)
+  with March-Dollase **r** (`xrd set prefr 0.5`), **Divergence slit**
+  (choice `slit`: 0 none, 1 fixed, 2 automatic) with `slitlength` (mm), `radius`
+  (mm) and `slitangle` (degrees). `ecce-xrd powder` has `--eta --keep-area --pref h,k,l
+  --pref-r --slit none|fixed|auto --sample-length --radius --slit-angle`; the
+  defaults give the previous pattern byte for byte. `--json` reports them.
 - Powder view, **Show** = f or LP (#992): the plot shows the numbers of
   `ecce-xrd factors` (f of the atoms or ions in **f of**, empty = those of the
   structure with the **Ions** setting; or both Lorentz-polarisation factors)

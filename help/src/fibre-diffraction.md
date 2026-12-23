@@ -209,6 +209,55 @@ apart the larger the angle: the doublet is hardly visible at low 2θ and is
 resolved as two peaks at high angle. The peak list has one row per line, marked
 Ka1 or Ka2. Other sources (synchrotron, a typed wavelength) have no doublet.
 
+## Powder patterns: peak shape, orientation and the slit
+
+These settings are in **Options > Sample** of the Powder view. With their
+default values the pattern is the one drawn without them.
+
+**Peak width and shape.** Every line is drawn as a pseudo-Voigt peak, a mix of
+a Lorentzian and a Gaussian with the same full width at half maximum (FWHM, in
+degrees 2θ): y = I [η / (1 + 4x²/w²) + (1 − η) exp(−4 ln 2 · x²/w²)], with x
+the distance from the line and w the FWHM. **Peak width** sets w and **Peak
+shape η** the mix: 0 is a Gaussian, 1 a Lorentzian. The mix is the usual
+pseudo-Voigt (Thompson, Cox and Hastings, J. Appl. Cryst. 20, 79, 1987). Both
+terms have height 1, so the areas differ: a Gaussian peak has the area
+w √(π/ln 2)/2, a Lorentzian one π w/2. The pattern is scaled so that its
+highest point is 100, so a wider peak is as high as a narrow one. Tick **Peak
+area stays when the shape changes** to see what a wider peak does in reality:
+the area (the integrated intensity) of each line is kept, so a wider peak is
+lower, and the scale is that of the default shape. The instrument's width
+usually grows with the angle (the Caglioti U, V, W); the program uses one width
+for the whole pattern.
+
+**Preferred orientation.** Plates or needles in a sample lie along a direction
+and make some lines too strong and others too weak. Give the direction as
+**Preferred orientation (h k l)**, for example 0 0 1, and the March-Dollase
+strength r (Dollase, J. Appl. Cryst. 19, 267, 1986). Each plane whose normal
+makes the angle α with the direction is multiplied by
+P = (r² cos² α + sin² α / r)^(−3/2). r = 1 changes nothing, r below 1 describes
+plates lying flat on the sample, r above 1 needles. The factor is worked out
+for every plane of a line separately, so a line is the average over its
+equivalent planes, and P averages to 1 over all directions: orientation moves
+intensity from one line to another without making or losing any. Leave the
+direction empty for a powder with random orientation.
+
+**Divergence slit.** In a Bragg-Brentano diffractometer the beam of the slit
+angle φ lights a length R φ / sin θ of the sample, R being the goniometer
+radius and φ in radians (Jenkins and Snyder, Introduction to X-ray Powder
+Diffractometry, Wiley 1996). If the sample is shorter than that, the part of
+the beam outside it is lost. **Fixed** multiplies each line by 1 above the
+overflow angle, where sin θ_c = R φ / L (L = **Sample length**), and by
+sin θ / sin θ_c below it; with the default 20 mm, 240 mm and 0.5° this is
+2θ = 12.0°. **Automatic** keeps the same length lit at every angle, and then
+the intensity grows as sin θ, so a pattern from a fixed slit is the one from an
+automatic slit divided by sin θ. The strongest line is 100 again after the
+factor. Surface roughness is not included: no formula with a source we can
+name is in the program.
+
+From a terminal, `ecce-xrd powder nacl.cif --fwhm 0.2 --eta 0.2 --keep-area
+--pref 0,0,1 --pref-r 0.7 --slit fixed --sample-length 20 --radius 240
+--slit-angle 0.5`.
+
 ## f and LP: the factors behind the pattern
 
 In the Powder view, **Options > Geometry > Show** chooses what the plot draws.
@@ -317,8 +366,10 @@ as a second curve, labelled "measured", under the calculated one, on the same
 
 The format is recognised from the content, not from the file name. The
 measured curve is scaled so that its strongest point inside the 2θ range of
-the calculation is 100, like the calculated curve, and is drawn only where the
-file has data. A file with no point inside that range, or one that cannot be
+the calculation is 100, the height of the calculated pattern's strongest peak,
+and is drawn only where the file has data; both curves share that scale, so
+measured intensities are compared with the calculated ones, not with their
+absolute counts. A file with no point inside that range, or one that cannot be
 read, gives a message that says why (for example no two-column data, or no 2θ
 scan in an .xrdml file), and no measured curve is drawn. The
 calculated peaks use the wavelength or K-alpha lines of the **Source**
