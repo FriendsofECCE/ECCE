@@ -53,6 +53,7 @@ my $PD_KEY_FILE         = 'file';	# canonical form of rule key File
 my $PD_KEY_FOLLOW       = 'follow';	# canonical form of rule key Follow
 my $PD_KEY_ORDER        = 'order';	# position in the descriptor file
 my $PD_KEY_FREQ         = 'frequency';	# canonical form of rule key Frequency
+my $PD_KEY_BATCH        = 'batch';	# canonical form of rule key Batch, read by the job store
 my $PD_KEY_LINES        = 'lines';	# canonical form of rule key Lines
 my $PD_KEY_PREFIX       = 'prefix';	# canonical form of rule key Prefix
 my $PD_KEY_SCRIPT       = 'script';	# canonical form of rule key Script
@@ -4276,6 +4277,7 @@ sub PDFileRead
         $PD_KEY_BEGIN,
         $PD_KEY_END,
         $PD_KEY_FILE,
+        $PD_KEY_BATCH,
         $PD_KEY_FOLLOW,
         $PD_KEY_FREQ,
         $PD_KEY_LINES,

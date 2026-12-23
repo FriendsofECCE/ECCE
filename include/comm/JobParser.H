@@ -57,6 +57,9 @@ class JobParser
 
       void cacheParseArgs(const string& tmpDir);
 
+      // Whether the script of this parse type reads several blocks at once.
+      static bool takesBatch(const string& codeName, const string& propKey);
+
       void storeProperty(RCommand* localconn,
             const string& codeName,
             const string& propKey,

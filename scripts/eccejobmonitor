@@ -50,6 +50,7 @@ PD_KEY_FILE = 'file'            # canonical form of rule key File
 PD_KEY_FOLLOW = 'follow'        # canonical form of rule key Follow
 PD_KEY_ORDER = 'order'          # position in the descriptor file
 PD_KEY_FREQ = 'frequency'       # canonical form of rule key Frequency
+PD_KEY_BATCH = 'batch'          # canonical form of rule key Batch, read by the job store
 PD_KEY_LINES = 'lines'          # canonical form of rule key Lines
 PD_KEY_PREFIX = 'prefix'        # canonical form of rule key Prefix
 PD_KEY_SCRIPT = 'script'        # canonical form of rule key Script
@@ -3227,6 +3228,7 @@ def PDFileRead(file_name):
     parseType = None
     pdBuf = {}
     pdKeys = set((
+        PD_KEY_BATCH,
         PD_KEY_BEGIN,
         PD_KEY_END,
         PD_KEY_FILE,

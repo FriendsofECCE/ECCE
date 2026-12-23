@@ -7,11 +7,16 @@ import sys
 
 from lammps_units import DENSITY, VOLUME, emit, style
 
-row = [float(x) for x in sys.stdin.readline().split()]
 folder = sys.argv[1] if len(sys.argv) > 1 else '.'
 runtype = sys.argv[2] if len(sys.argv) > 2 else ''
-if len(row) == 15:
-    unit = style(folder)
+unit = False
+# The job store may send several rows in one input (Batch=yes).
+for line in sys.stdin:
+    row = [float(x) for x in line.split()]
+    if len(row) != 15:
+        continue
+    if unit is False:
+        unit = style(folder)
     time, temp, pe, ke, total, press, volume, density = row[1:9]
     if unit is None:
         # Energies are per bead.  These keys carry no unit, and none of the
@@ -19,7 +24,7 @@ if len(row) == 15:
         for key, value in (('LJTEVEC', total), ('LJPEVEC', pe), ('LJTEMPVEC', temp), ('LJPRESSVEC', press),
                            ('LJDENSVEC', density)):
             emit(key, value)
-        sys.exit(0)
+        continue
     for key in ('TE', 'TEVEC'):
         emit(key, total * unit['energy'], 'kJoule/Mole')
     emit('MDPEVEC', pe * unit['energy'], 'kJoule/Mole')

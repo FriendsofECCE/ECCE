@@ -20,4 +20,3 @@ for raw in sys.stdin.buffer:
     match = re.search(r"^\s*\d+\s+(-?\d+\.\d+)\s*$", line, re.ASCII)
     if match:
         print("key: TIMEVEC\nsize:\n1\nvalues:\n {}\nunits:\nps\nEND".format(match.group(1)))
-        break

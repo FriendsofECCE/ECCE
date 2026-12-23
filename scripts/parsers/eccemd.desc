@@ -4,6 +4,7 @@
 # total energy, lj, coulomb, then pressure and what the ensemble adds.
 [TE][TEVEC][MDPEVEC][MDKEVEC][TEMPVEC][PRESSURE][PRESSVEC][MDVOLVEC][MDDENSVEC][TIMEVEC]
 Script=eccemd.thermo
+Batch=yes
 Begin=^\s*\d+\s+-?\d+\.\d{4}\s+-?\d+\.\d{4}(?:\s+-?\d+\.\d{6}){5}(?:\s+-?\d+\.\d+)*\s*$
 Frequency=all
 Skip=0
@@ -13,6 +14,7 @@ Lines=1
 # One row of a minimisation: step, potential energy, largest force.
 [TE][TEVEC][MDPEVEC]
 Script=eccemd.thermo
+Batch=yes
 Begin=^\s*\d+\s+-?\d+\.\d{6}\s+\d+\.\d{6}\s*$
 Frequency=all
 Skip=0

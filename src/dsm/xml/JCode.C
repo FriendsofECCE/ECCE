@@ -395,6 +395,18 @@ string JCode::launchPPScript() const
 ///////////////////////////////////////////////////////////////////////////////
 string JCode::parseScript(const string& pKey) const
 {
+  return parseEntry(pKey, false);
+}
+
+
+bool JCode::parseBatch(const string& pKey) const
+{
+  return !parseEntry(pKey, true).empty();
+}
+
+
+string JCode::parseEntry(const string& pKey, bool batch) const
+{
   static string loaded;
   static EcceMap s_dict;
 
@@ -421,20 +433,21 @@ string JCode::parseScript(const string& pKey) const
             key[i] = tolower(key[i]);
           }
 	  
+          bool script = false;
           while (is.good()) {
             std::getline(is, line);
             if(line.find("[END]") != string::npos) {
               break;
             }
 
-            if (line.find("Script") == 0) {
+            if (line.find("Batch") == 0) s_dict["batch:" + code + key] = "yes";
+            if (!script && line.find("Script") == 0) {
               value = line.substr(line.find("=")+1, string::npos);
               startText = value.find_first_not_of(' ');
               endText= value.find_last_not_of(' ');
               value = value.substr(startText, endText-startText +1);
-              key.insert(0, code);
-              s_dict[key] = value;
-              break;
+              s_dict[code + key] = value;
+              script = true;
             }
           }
         }
@@ -444,7 +457,7 @@ string JCode::parseScript(const string& pKey) const
     loaded += code;
   }
 
-  string key = code + pKey;
+  string key = (batch ? "batch:" : "") + code + pKey;
   string script;
   if (s_dict.findValue(key, script)) {
     ret = script;

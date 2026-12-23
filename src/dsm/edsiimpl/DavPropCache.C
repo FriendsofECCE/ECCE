@@ -508,6 +508,9 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
   PropertyInterpreter pi;
   string message;
   properties.clear();
+  // Steps are stored together, but a long trajectory not all in memory.
+  const std::streamoff together = 1024*1024;
+  std::streamoff flushed = 0;
   while (propStream.good()) {
   
     while (propStream.good() && (token.rfind("key:") == string::npos)) propStream >> token;
@@ -606,13 +609,17 @@ bool DavPropCache::put(istream& propStream, propertyMapPairToValue& properties, 
 #endif
     }
 
-    flush(properties, log);
+    if (propStream.good() && propStream.tellg() - std::streampos(flushed) > together) {
+      flushed = propStream.tellg();
+      flush(properties, log);
+    }
 #ifdef timertest
   timer.stop();
   cout << "time to flush " << timer.elapsedTime() << endl;
   timer.start();
 #endif
   }
+  flush(properties, log);
   //This false return value will send a message to the application that
   //the maxStorageFailures has been exceeded.  The application will probably
   //need to bail at this point.
@@ -656,38 +663,121 @@ void DavPropCache::appendToLog(const ActivityLog::EventType type,
  */
 bool DavPropCache::flush(propertyMapPairToValue& properties, string& log ) 
 {
-  bool ret = true;
-  deque<QueueEntry>::iterator entryIt = p_entries.begin(); 
-  string message;
-  string entryName;
-  entryIt = p_entries.begin();
-  //PropertyDoc *tempProp;
-  while (entryIt != p_entries.end())
+  while (!p_entries.empty())
   {
-    // NOTE: storeProperty does a pop_front to remove item from
-    // queue. Seems like a bad way to implement but not changing now.
-    if (!storeProperty(*entryIt, properties, log))
-    {
-      ret = false;
-      break;
-    }
-    // GDB 3/12/2012 deleting here seemed to work fine under RHEL, but
-    // causes eccejobstore to go out to lunch on OpenSUSE and likely
-    // other platforms.  I found that if I called delete in the
-    // storeProperty method instead it would work properly.  So my
-    // guess is that there a horse before the cart issue and the
-    // delete has to happen prior to the pop_front() call in
-    // storeProperty.
-    // Very twilight zone that I happened also to be making a fix to this
-    // class on 12/3/2002 and it's now 3/12/2012...
-    // clean up allocated PropertyDoc - btd 10/27/2003
-    //tempProp = (*entryIt).document;
-    entryIt++;
-    //delete tempProp;
-  }
-  return ret;
+    const Property_Ref* ref = p_entries.front().document->reference();
+    vector<size_t> same;
+    for (size_t i = 0; i < p_entries.size(); i++)
+      if (p_entries[i].document->reference() == ref) same.push_back(i);
 
+    if (same.size() > 1 && !isStepProperty(ref)) {
+      // Only the last value of a scalar is kept in the store.
+      deque<QueueEntry> rest;
+      for (size_t i = 0; i < p_entries.size(); i++) {
+        if (p_entries[i].document->reference() == ref && i != same.back())
+          delete p_entries[i].document;
+        else
+          rest.push_back(p_entries[i]);
+      }
+      p_entries.swap(rest);
+      continue;
+    }
+
+    // The first step goes alone: it may have to create the property.
+    if (same.size() > 1 && p_tsstarted.count(ref->short_name)) {
+      if (!storeSteps(same, properties, log)) return false;
+      continue;
+    }
+    // storeProperty() takes the stored entry off the queue
+    const string name = ref->short_name;
+    const size_t before = p_entries.size();
+    if (!storeProperty(p_entries.front(), properties, log)) return false;
+    if (p_entries.size() == before) break;   // nothing is stored in this mode
+    p_tsstarted.insert(name);
+  }
+  return true;
 } 
+
+
+bool DavPropCache::isStepProperty(const Property_Ref* ref)
+{
+  switch (ref->classType) {
+    case TProperty::PROPTSTABLE     :
+    case TProperty::PROPTSVECTABLE  :
+    case TProperty::PROPTSVECSTRING :
+    case TProperty::PROPTSVECTOR    :
+    case TProperty::PROPTSVECVECTOR : return true;
+    default                         : return false;
+  }
+}
+
+
+/**
+ * Appends the queued steps of one property in one write.  Only the last step
+ * is announced: a viewer that sees a gap in the numbers reads the property
+ * again (PropertyTask::updateProperty).
+ */
+bool DavPropCache::storeSteps(const vector<size_t>& which,
+                              propertyMapPairToValue& properties, string& log)
+{
+  const QueueEntry last = p_entries[which.back()];
+  const string name = last.document->reference()->short_name;
+  vector<PropertyDoc*> docs;
+  for (size_t i = 0; i < which.size(); i++)
+    docs.push_back(p_entries[which[i]].document);
+
+  EcceURL url(p_vdoc->getProperty(name));
+  p_edsi->setURL(url);
+  p_storeError.clear();
+  if (!appendSteps(docs)) {
+    p_flushDenied++;
+    string message = "Unable to flush property (" + name +
+                     ") to permanent storage";
+    if (!p_storeError.empty()) message += ": " + p_storeError;
+    appendToLog(ActivityLog::WARNING, "Cache storage", message.c_str(), log);
+    return false;
+  }
+  properties[pair<string, int>(name, last.step)] =
+      TsPropEntryToString(*last.document, last.step);
+
+  deque<QueueEntry> rest;
+  for (size_t i = 0, w = 0; i < p_entries.size(); i++) {
+    if (w < which.size() && which[w] == i) {
+      delete p_entries[i].document;
+      w++;
+    } else {
+      rest.push_back(p_entries[i]);
+    }
+  }
+  p_entries.swap(rest);
+  return true;
+}
+
+
+/**
+ * p_edsi is at the property.  The stored close tag is overwritten and written
+ * again behind the new steps.
+ */
+bool DavPropCache::appendSteps(const vector<PropertyDoc*>& docs)
+{
+  const string endTag =
+      string("</") + docs[0]->reference()->storagetype() + ">";
+  string xml;
+  for (size_t i = 0; i < docs.size(); i++) {
+    ostrstream os;
+    DOMElement *root = docs[i]->container()->getDocumentElement();
+    BasicDOMWriter::write(*(DOMElement *)root->getFirstChild(),os,false,false);
+    os << ends;
+    char *text = os.str();
+    p_dataBufferSavedSize = strlen(text);
+    xml += string("  ") + text + "\n";
+    os.freeze(false);
+  }
+  xml += "\n" + endTag + "\n";
+  const bool ret = p_edsi->appendDataSet(xml.c_str(), endTag.length()+2);
+  if (!ret) p_storeError = p_edsi->m_msgStack.getMessage();
+  return ret;
+}
 
 
 /**
@@ -964,31 +1054,7 @@ bool DavPropCache::putTSProp(PropertyDoc& entry) {
       (void)p_edsi->putMetaData(results);
     }
   } else {
-    //In order to get consistent formatting for Time Series data we have to
-    //manually append the data, and close tag it property, so construct the 
-    // close tag, enclosed in </ and >
-    const Property_Ref *propRef = entry.reference();
-    string endTag = "</";
-    endTag += propRef->storagetype();
-    endTag += ">"; 
-
-    DOMElement *root =  entry.container()->getDocumentElement(); 
-    DOMElement *child = (DOMElement *)root->getFirstChild();
-    BasicDOMWriter::write(*child,os,false,false);
-
-    //pretty-print formatting
-    os << endl << endl << endTag << endl << ends;  
-    string xmlDoc = "  ";  //to indent the line like pretty-print
-    xmlDoc += os.str();
-    //cout << "trying to write timestep property " << xmlDoc << endl;
-
-    // Since the data in the db already has a close tag, we need to
-    // append to the end minus the close tag length and the newlines, so 
-    // the existing close tag and pretty-printing is overwritten
-    ret = p_edsi->appendDataSet(xmlDoc.c_str(), endTag.length()+2);
-    if (!ret) p_storeError = p_edsi->m_msgStack.getMessage();
-
-    p_dataBufferSavedSize = xmlDoc.length();
+    ret = appendSteps(vector<PropertyDoc*>(1, &entry));
   }
   delete tSUrl;
   return ret;
