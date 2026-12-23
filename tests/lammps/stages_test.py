@@ -37,7 +37,8 @@ def decks(top):
     text, err = commands(top, **ALL)
     order = re.findall(r'(?m)^(?:# ecce-stage|minimize|dump trajectory|velocity|run) ?.*', text)
     check([w.split()[0] if w[0] != '#' else w[13:] for w in order] ==
-          ['minimisation', 'minimize', 'dump', 'velocity', 'heating', 'run', 'equilibration', 'run', 'production from step 500', 'run'],
+          ['minimisation', 'minimize', 'dump', 'velocity', 'heating before step 500', 'run',
+           'equilibration before step 500', 'run', 'production from step 500', 'run'],
           'the order of the stages', err or order)
     check(re.findall(r'(?m)^run (.*)', text) == ['300 upto', '500 upto', '900 upto'], 'the steps add up')
     check(re.findall(r'(?m)^fix integrate all (\S+ temp \S+ \S+)', text) == ['nvt temp 10 60', 'npt temp 60 60', 'nvt temp 60 80'],
@@ -53,6 +54,41 @@ def decks(top):
         check(not text and words in err, 'refused: ' + what, err or text)
 
 
+OWN = ('region low block INF INF INF INF INF 3; group low region low;fix hold low setforce 0 0 0; velocity low set 0 0 0;'
+       'print "one; two"')
+
+
+def own_lines(top):
+    """The user's own commands (part 3): one marked place, and they act."""
+    first = '# ecce-own-lines begin\nregion low block INF INF INF INF INF 3\ngroup low region low\n'
+    last = 'velocity low set 0 0 0\nprint "one; two"\n# ecce-own-lines end\n'
+    for what, settings, before, after in (
+            ('one stage', BASE, 'dist gaussian\n', 'fix integrate'), ('several stages', ALL, 'dist gaussian\n', '# ecce-stage heating')):
+        plain, _ = commands(top, **settings)
+        text, err = commands(top, **dict(settings, OwnLines=OWN))
+        check(text and before + first in text and last + after in text and
+              re.sub(r'(?s)# ecce-own-lines begin.*own-lines end\n', '', text) == plain,
+              'own lines after the velocities, the rest unchanged: ' + what, err or text)
+        check(commands(top, **dict(settings, OwnLines=' ; '))[0] == plain, 'nothing but ";" writes nothing: ' + what)
+    folder = Path(tempfile.mkdtemp(dir=str(top))) / 'deck'
+    text, err = deck(folder, CRYSTAL[0], CRYSTAL[1], 'Geometry', LJParameters=ARGON, Cutoff=8, OwnLines=OWN)
+    check(text and last + 'min_style cg\nminimize' in text, 'own lines before the minimisation', err or text)
+    for line, words in (('run 10', 'would change'), ('fix a all nve; timestep 2', 'would change'), ('fix integrate all nve', 'would change'),
+                        ('# ecce-stage production from step 0', 'comment'), ('fix a all &', 'ends in &'), ('print "a', 'not closed')):
+        text, err = commands(top, **dict(BASE, OwnLines=line))
+        check(not text and words in err, 'refused: ' + line, err or text)
+    if not shutil.which('lmp'):
+        return
+    results_test.RUNS['own'] = (CRYSTAL, MD, dict(ALL, OwnLines=OWN, StageMinimise=0, EquilibrationEnsemble='NVT', Ensemble='NVE'), REAL)
+    if results_test.job(top / 'own', 'own'):
+        trace = results_test.properties(top / 'own', MD)['GEOMTRACE']
+        start, end = trace[0][1], trace[-1][1]
+        moved = [max(abs(a - b) for a, b in zip(start[i:i + 3], end[i:i + 3])) for i in range(0, len(start), 3)]
+        low = [m for m, z in zip(moved, start[2::3]) if z < 3]
+        high = [m for m, z in zip(moved, start[2::3]) if z >= 3]
+        check(low and max(low) < 1e-6 and min(high) > 1e-3, 'the held layer stays through all stages, the rest moves', (max(low), min(high)))
+
+
 def real(top):
     results_test.RUNS['stages'] = (CRYSTAL, MD, dict(ALL, MaxSteps=1, ForceTolerance=0, EnergyTolerance=0), REAL)
     folder = top / 'stages'
@@ -64,6 +100,13 @@ def real(top):
     times = [v[0] for _, v, _ in found['TIMEVEC']]
     check(times[0] == 0 and abs(times[-1] - 1.8) < 1e-9 and times == sorted(times), 'one clock from the heating on', times)
     check(min(v[0] for _, v, _ in found['TEMPVEC']) > 0, 'no 0 K rows from the minimisation')
+    start = found['MDPRODSTART']
+    check(all(abs(v[0] - 1.0) < 1e-9 and unit == 'ps' for _, v, unit in start) and len(start) == 3,
+          'production starts at 1 ps, and each stage says so', start)
+    # The Progress box: the 9 rows of steps 500 to 900, by the real monitor.
+    production = [v[0] for (_, v, _), t in zip(found['TEMPVEC'], times) if t >= 1.0][1:]
+    results_test.progress(folder, ['gmx-temp step=900'],
+                          r'gmx-temp step=900 .*avg=%.6g sd=\S+ n=9\b' % (sum(production) / len(production)))
     frames = [v[0] for _, v, _ in found['FRAMETIME']]
     check(len(frames) == 19 and frames == [round(0.1 * i, 10) for i in range(19)], 'the frames have the same clock', frames)
     loops = [float(x) for x in re.findall(r'Loop time of (\S+)', log)]
@@ -103,6 +146,7 @@ def main():
     top = Path(tempfile.mkdtemp(prefix='lammps-stages-'))
     try:
         decks(top)
+        own_lines(top)
         if shutil.which('lmp'):
             real(top)
             restart(top)

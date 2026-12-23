@@ -187,6 +187,7 @@ MDSummary		MD Average Temperature			MDTEMPAVG	Temperature	PropValue
 MDSummary		MD Average Pressure			MDPRESAVG	Pressure	PropValue
 MDSummary		MD Average Volume			MDVOLAVG	NA	PropValue
 MDSummary		MD Average Density			MDDENSAVG	NA	PropValue
+MDSummary		MD Production Start			MDPRODSTART	Time	PropValue
 MDSummary		Maximum Force			FMAX	NA	PropValue
 Energy		SCF Energy Vector			ESCFVEC		Energy		PropTSVector<Geometry Step>
 Energy		DFT Energy Vector			EDFTVEC		Energy		PropTSVector<Geometry Step>

@@ -174,7 +174,7 @@ def drift():
     check(all(abs(t[6] - t[3] - 1.0) < 1e-6 for t in trace), 'its neighbour molecule stays whole', trace)
 
 
-def progress(folder, words, final):
+def progress(folder, words, final, never=''):
     """The snapshots the real monitor sends for a finished output."""
     work = tempfile.mkdtemp(prefix='monitor-', dir=str(folder))
     sys.path.insert(0, str(REPO / 'tests/progress'))
@@ -185,8 +185,8 @@ def progress(folder, words, final):
         got = monitor_test.run(work, str(folder / 'lammps.lmpout'), 1)
     finally:
         monitor_test.DESC = keep
-    text = '\n'.join(m for _, m in got if 'md ' in m or 'cg ' in m)
-    check(all(w in text for w in words) and re.search(final, text), 'progress: ' + ', '.join(words), text[-1200:])
+    text = '\n'.join(m for _, m in got if re.search('md |cg |gmx-temp ', m))
+    check(all(w in text for w in words) and re.search(final, text) and not (never and never in text), 'progress: ' + ', '.join(words), text[-1200:])
 
 
 def main():
@@ -208,7 +208,7 @@ def main():
             verify(top / ('kept-' + name), name, False)
         drift()
         progress(top / 'kept-npt', ['md point=600/600', 'gmx-temp step=600', 'temp='], r'done=yes')
-        progress(top / 'kept-min', ['cg point=', '/5000', 'converged=yes'], r'done=yes')
+        progress(top / 'kept-min', ['cg point=', '/5000', 'converged=yes'], r'done=yes', 'gmx-temp')
         if shutil.which('lmp'):
             for name in RUNS:
                 if job(top / name, name):

@@ -84,9 +84,10 @@ needs a thermostat, so NVE does not offer it.
 
 The energies and the trajectory start at the heating and share one time axis; the
 minimisation has no time and is only in the output file. **Speed Distribution** and
-**Displacement** use the production stage only. The averages in **MD Summary**
-are over all stages: for averages of production alone, run it as a calculation
-of its own.
+**Displacement** use the production stage only. So do the averages
+in **MD Summary**, whose heading gives the time they are taken over ("Averages
+over production, 20-100 ps"), and the average temperature in the Progress box
+once production has begun. A run that stopped before production has no averages.
 
 ### Restart files, and continuing a run
 
@@ -100,6 +101,25 @@ runs LAMMPS; the last restart file there is taken. Naming one file works too.
 **Steps** is then the number of steps to add. The stages before production are
 left out, the velocities are kept, and the step numbers and the time go on. The
 structure and the force field must be those of the first run.
+
+### Own input lines
+
+A LAMMPS command ECCE has no setting for goes into **Own input lines** in Runtype
+Details, several with `;` between them. They stay when other settings change, which an
+edit of the finished input does not. To hold the lowest layer of a slab still, for
+example:
+
+    region low block INF INF INF INF INF 3; group low region low; fix hold low setforce 0 0 0; velocity low set 0 0 0
+
+ECCE writes them at one place, between two marked lines: after the starting velocities
+and before the first stage of the dynamics, so they act in every stage from there on,
+but not in a minimisation before it. In a geometry calculation they come just before
+the minimisation. Lengths, times and energies are in the units the input names in its
+first lines. ECCE does not check that the commands are right: LAMMPS stops with a
+message in the output if they are not. Commands that would change the run,
+its clock or its table of energies (`run`, `timestep`, `thermo_style` and the like) are
+refused. In a run that continues another, `velocity` in these lines changes the
+velocities it goes on from. The bead model has no own lines.
 
 ## Reactions with a reactive force field
 
@@ -242,7 +262,9 @@ take beads: the Calculation Editor says so and writes no input for them.
 - **Progress** counts the steps and plots the temperature.
 - **MD Summary** gives the final values and the averages of the energies, the
   temperature, the pressure, the volume and the density, in kJ/mol, K, bar, nm³
-  and kg/m³. The averages are over all steps written, the warm-up included.
+  and kg/m³. With a heating or an
+  equilibration stage the averages are over production only; without, over all steps
+  written, the warm-up included.
 - **Geometry Step Plots** shows each of them against time.
 - **Geometry Trace** plays the trajectory with its cell. ECCE keeps at most 101
   frames; every frame is in `lammps.lammpstrj` in the run directory.

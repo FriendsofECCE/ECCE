@@ -291,6 +291,17 @@ class LammpsRunTypePanel(EccePanel):
             restartSizer.AddWidget(self.continueFrom)
             self.panelSizer.Add(restartSizer)
 
+        # Kept with the settings, where an edit of the finished input would be lost.
+        if EcceGlobals.Theory != "KremerGrest":
+            ownSizer = EcceBoxSizer(self, label="Own input lines", cols=1)
+            self.ownLines = EcceTextInput(self,
+                                          name="ES.Runtype.LAMMPS.OwnLines",
+                                          default="",
+                                          label="LAMMPS commands, with ; between them:",
+                                          export=1)
+            ownSizer.AddWidget(self.ownLines)
+            self.panelSizer.Add(ownSizer)
+
         outSizer = EcceBoxSizer(self, label="Output", cols=1)
         self.thermoEvery = EcceSpinCtrl(self,
                                         name="ES.Runtype.LAMMPS.ThermoEvery",

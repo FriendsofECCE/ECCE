@@ -2410,14 +2410,22 @@ default, not for KremerGrest): `StageMinimise` (`MaxSteps`, `ForceTolerance`),
 `StageEquilibrate` (`EquilibrationEnsemble` NVT or NPT, `EquilibrationSteps`), then
 production (`Ensemble`, `Steps`). `TemperatureRamp` with `FinalTemperature` changes
 the temperature during production (NVT, NPT). The deck marks each stage with
-`# ecce-stage <name>`; production's mark ends in `from step N`. Steps and time run
+`# ecce-stage <name>`, those of the dynamics with the step production starts at
+(`before step N`, production's own `from step N`). Steps and time run
 through all stages, the minimisation excepted; `MDSPEED` and `MDMSD` use production
-only, MD Summary's averages everything. `scripts/parsers/md_stages.py` decides what
+only, and so do MD Summary's averages: `MDPRODSTART` (ps) is where production starts,
+and a run without that property is averaged whole. The per-step vectors hold all
+stages: leave out the rows with `TIMEVEC` before `MDPRODSTART` before you average
+them. `scripts/parsers/md_stages.py` decides what
 the stages are, for any MD code. `WriteRestart` with `RestartEvery` (steps) writes
 `lammps.restart.1`/`.2` in turn and `lammps.restart.end`; `ContinueFrom` is a run
 directory (its newest restart file is taken) or a restart file on the compute
 machine, `Steps` then counts the steps to add and no other stage runs. ECCE does
-not check that the restart file has the calculation's atoms. Test: `lammps_stages`.
+not check that the restart file has the calculation's atoms. `OwnLines` holds LAMMPS
+commands of the user's own, `;` between them (not for KremerGrest). They are written
+between `# ecce-own-lines begin` and `end`, after the velocities and before the first
+stage of the dynamics, or before the minimisation of a Geometry run, and stay when other
+settings change. Commands that change the run, its clock or its table are refused. Test: `lammps_stages`.
 
 `FF/KremerGrest` is a bead-spring polymer melt in reduced Lennard-Jones units:
 `ES.Theory.LAMMPS.Chains`, `ChainLength`, `BeadDensity`, and

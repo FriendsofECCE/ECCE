@@ -3806,6 +3806,14 @@ def ProgressLine(line):
                         h.pop(0)
                     hs['gen'] = gen
 
+        # The average starts over where a run of several stages begins
+        # production: {average_from}, its first step, is remembered there.
+        start = gProgMem.get('average_from')
+        if start is not None and start != st.get('avgfrom'):
+            st['avgfrom'] = start
+            st.pop('avg', None)
+            st.pop('avgrec', None)
+
         if (avg_key is not None and avg_key in set_map and
                 re.match(r'^-?[\d.]+(?:e[-+]?\d+)?$', set_map[avg_key], re.I | re.ASCII) and
                 (rec is None or st.get('avgrec') is None or rec != st['avgrec'])):
