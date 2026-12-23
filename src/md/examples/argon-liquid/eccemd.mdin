@@ -3,13 +3,15 @@ runtype md
 ensemble nvt
 temperature 90
 timestep 0.002
-steps 50000
+equilibration_steps 20000
+equilibration_ensemble nvt
+steps 80000
 minimize_first yes
 min_steps 5000
-thermo_every 500
+thermo_every 1000
 trajectory eccemd.gro
 trajectory_decimals 4
-trajectory_every 500
+trajectory_every 1000
 write_restart eccemd.rst
 seed 1
 box 2.308700 2.308700 2.308700
