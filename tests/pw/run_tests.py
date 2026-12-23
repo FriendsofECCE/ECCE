@@ -114,7 +114,7 @@ def scf(exe, text, *options):
     r["harris"] = float(re.search(r"Harris-Foulkes\): (\S+)", out.stdout).group(1))
     r["wall"] = float(re.search(r"Wall time (\S+)", out.stdout).group(1))
     r["iterations"] = int(re.search(r"converged in (\d+)", out.stdout).group(1))
-    block = out.stdout.split("Band energies")[1].split("\nHighest filled")[0].split("\nFermi level")[0]
+    block = out.stdout.split("Band energies")[1].split("\nHighest filled")[0].split("\nFermi level")[0].replace("Spin up\n", "").replace("Spin down\n", "")
     for part in re.split(r"^k ", block, flags=re.M)[1:]:
         head, _, values = part.partition("\n")
         w = head.split()
@@ -916,13 +916,70 @@ def symmetry_dos_relax(exe, pseudo):
     return good
 
 
+def spin_run(exe, c, pseudo, extra):
+    r = scf(exe, scf_input(c, pseudo, extra))
+    for word in ("Total", "Absolute"):
+        found = re.search(word + r" magnetisation +(\S+)", r["text"])
+        r[word] = float(found.group(1)) if found else 0.0
+    return r
+
+
+def spin(exe, pseudo):
+    """Iron and O2 are magnetic and lower in energy than without spin; Al and Si are not; forces against differences."""
+    cold = dict(smearing="cold", width=0.02)
+    fe = crystal([[-2.71, 2.71, 2.71], [2.71, -2.71, 2.71], [2.71, 2.71, -2.71]], [["Fe", 0, 0, 0]], 80, 12, (8, 8, 8), (.5, .5, .5), **cold)
+    al = crystal([[0, 3.825, 3.825], [3.825, 0, 3.825], [3.825, 3.825, 0]], [["Al", 0, 0, 0]], 30, 6, (6, 6, 6), **cold)
+    si = crystal([[0, 5.165, 5.165], [5.165, 0, 5.165], [5.165, 5.165, 0]], [["Si", 0, 0, 0], ["Si", .26, .25, .24]], 30, 5, (2, 2, 2), (.5, .5, .5))
+    o2 = lambda x: crystal([[10, 0, 0], [0, 9, 0], [0, 0, 9]], [["O", -.115, 0, 0], ["O", x, 0, 0]], 60, 8, (1, 1, 1))
+    good = True
+    for name, c, extra, moment, lower in (("Fe", fe, "start_moment Fe 3\n", 2.2, True), ("O2", o2(.125), "total_moment 2\n", 2, True),
+                                          ("Al", al, "", 0, False), ("Si", si, "total_moment 0\n", 0, False)):
+        no, yes = spin_run(exe, c, pseudo, ""), spin_run(exe, c, pseudo, "spin yes\n" + extra)
+        gain = no["energy"]["TOTAL ENERGY"] - yes["energy"]["TOTAL ENERGY"]
+        ok = abs(yes["Total"] - moment) < (0.05 if name == "Fe" else 1e-3) and (gain > 0.01 if lower else abs(gain) < 1e-8)
+        ok &= abs(yes["harris"] - yes["energy"]["TOTAL ENERGY"]) < 1e-7
+        print("%-3s moment %.4f, absolute %.4f, %.8f Hartree below the run without spin, %.2f s -> %.2f s%s" % (
+            name, yes["Total"], yes["Absolute"], gain, no["wall"], yes["wall"], "" if ok else "  FAIL"))
+        good &= ok
+    extra = "spin yes\ntotal_moment 2\nforces yes\n"
+    low, here, high = (spin_run(exe, o2(.125 + d), pseudo, extra) for d in (-1e-3, 0, 1e-3))
+    want = -(high["energy"]["TOTAL ENERGY"] - low["energy"]["TOTAL ENERGY"]) / 0.02
+    got = float(re.search(r"^ +2 O +(\S+)", here["text"], re.M).group(1))
+    ok = abs(got - want) < 3e-5
+    print("O2 force %.7f, difference of the energy %.7f Hartree/bohr%s" % (got, want, "" if ok else "  FAIL"))
+    return good and ok
+
+
+def spin_reference(exe, pseudo, *names):
+    """Energies, moments and Fermi levels against pw.x with nspin=2."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spin_reference.json")
+    if not os.path.exists(path):
+        print("no spin_reference.json: make it with make_spin_reference.py")
+        sys.exit(77)
+    good = True
+    for name, c in json.load(open(path))["cases"].items():
+        if names and name not in names:
+            continue
+        extra = "spin yes\n" + "".join("start_moment %s %g\n" % m for m in c["start"].items())
+        if "total" in c:
+            extra += "total_moment %g\n" % c["total"]
+        r = spin_run(exe, c, pseudo, extra)
+        energy = (r["energy"]["TOTAL ENERGY"] - c["energy"]["total"]) * 2 / len(c["atoms"])
+        moment, size = r["Total"] - c["moment"], r["Absolute"] - c["absolute"]
+        ok = abs(energy) < 1e-4 and max(abs(moment), abs(size)) < 0.01
+        print("%-9s energy %+.1e Ry/atom, moment %+.4f, absolute %+.4f%s" % (name, energy, moment, size, "" if ok else "  FAIL"))
+        good &= ok
+    return good
+
+
 if __name__ == "__main__":
     tests = {"files": files, "reference": reference, "scf_reference": scf_reference, "metals_reference": metals_reference, "metals": metals,
              "scf_invariance": scf_invariance, "scf_cutoff": scf_cutoff, "scf_input": scf_input_errors, "symmetry": symmetry, "symmetry_dos_relax": symmetry_dos_relax,
              "forces": forces, "forces_reference": forces_reference, "stress_reference": stress_reference, "relax": relax, "relax_cell": relax_cell, "relax_reference": relax_reference,
             
              "bands": bands, "bands_reference": bands_reference,
-             "dos": dos, "dos_reference": dos_reference}
+             "dos": dos, "dos_reference": dos_reference,
+             "spin": spin, "spin_reference": spin_reference}
     ok = tests[sys.argv[3]](sys.argv[1], sys.argv[2], *sys.argv[4:])
     print("ok" if ok else "FAIL")
     sys.exit(0 if ok else 1)

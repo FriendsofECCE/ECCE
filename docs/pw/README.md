@@ -78,6 +78,9 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `bands N` | bands per k-point, at least half the electrons | filled bands + 1; with smearing 1.2 times half the electrons, at least 4 more than half |
 | `smearing KIND` | partial occupations, for metals: `cold` (or `marzari-vanderbilt`), `gaussian`, `methfessel-paxton` (first order), `none` | `none` |
 | `smearing_width E UNIT` | width of the smearing, `degauss` of Quantum ESPRESSO | 0.02 ry |
+| `spin yes` | two densities, spin up and down (collinear); without a smearing `total_moment` is needed | no |
+| `start_moment NAME M` | Bohr magnetons per atom of that name to start from, one line per name; atoms called `Fe1` and `Fe2` (with `pseudo`) can start opposite | 1 for every atom; 0 for names left out |
+| `total_moment M` | the moment of the cell held at M; without it the smearing has one Fermi level for both spins and the moment is a result | free |
 | `convergence E UNIT` | largest estimated error of the total energy | 1e-10 hartree |
 | `max_iterations N` | of the SCF | 60 |
 | `mixing X` | part of the new density taken in, 0 to 1 | 0.7 |
@@ -306,7 +309,10 @@ energies have no absolute zero either (the average potential is a convention).
 - Without `smearing`, the test for a metal sees only the k-points used.
 - A smearing wider than about a tenth of the gap changes the energy of an
   insulator or semiconductor; leave it out there.
-- No spin polarisation, no spin-orbit coupling, no Hubbard U, no hybrid
+- Spin is collinear: no spin-orbit coupling. With `spin yes` a density of states is
+  refused; bands along a path come as two blocks, spin up and spin down.
+- The moment found can depend on the start: compare the energies of several.
+- No Hubbard U, no hybrid
   functional, no dispersion correction.
 - No restart file: each run starts from the atomic densities.
 

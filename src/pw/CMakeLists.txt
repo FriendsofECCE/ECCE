@@ -63,13 +63,13 @@ if(PW_PYTHON3)
   # files: every bundled file; reference: the local potential of Si and Cu
   # crystals against stored Quantum ESPRESSO values; scf_reference: energies and
   # bands against stored pw.x runs; the other scf tests: see run_tests.py.
-  foreach(_t files reference scf_reference scf_invariance scf_cutoff scf_input symmetry symmetry_dos_relax bands bands_reference dos dos_reference metals metals_reference
+  foreach(_t files reference spin spin_reference scf_reference scf_invariance scf_cutoff scf_input symmetry symmetry_dos_relax bands bands_reference dos dos_reference metals metals_reference
              forces forces_reference stress_reference relax relax_cell relax_reference)
     add_test(NAME pw_${_t} COMMAND ${PW_PYTHON3} ${_pw_root}/tests/pw/run_tests.py
              $<TARGET_FILE:ecce-pw> ${_pw_pseudo} ${_t})
   endforeach()
   # 77: the file of pw.x numbers has not been made yet
-  set_tests_properties(pw_bands_reference pw_dos_reference pw_forces_reference pw_stress_reference pw_relax_reference PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(pw_spin_reference pw_bands_reference pw_dos_reference pw_forces_reference pw_stress_reference pw_relax_reference PROPERTIES SKIP_RETURN_CODE 77)
   set_tests_properties(pw_scf_reference pw_scf_invariance pw_scf_cutoff pw_scf_input pw_symmetry pw_symmetry_dos_relax pw_bands pw_bands_reference pw_dos pw_dos_reference pw_metals pw_metals_reference
     pw_forces pw_forces_reference pw_stress_reference pw_relax pw_relax_cell pw_relax_reference PROPERTIES
     TIMEOUT 600 ENVIRONMENT "OMP_NUM_THREADS=2" PROCESSORS 2)
