@@ -105,6 +105,7 @@ static std::string s_registerMessage;
 #include "tdat/RefMachine.H"
 #include "tdat/QueueMgr.H"
 #include "util/StringTokenizer.H"
+#include "dsm/MdTrace.H"
 #include "dsm/RunFolderCopy.H"
 #include "dsm/ActivityLog.H"
 
@@ -15345,6 +15346,11 @@ void CalcMgr::resetWithLastGeom(WxResourceTreeItemData *itemData)
           ptr+=3;
         }
       }
+
+      // A cell optimisation's last frame is in its last cell.
+      if (PropTSVecTable *cells = dynamic_cast<PropTSVecTable*>(calc->getProperty("LATTICEVEC")))
+        if (numSteps - 1 < cells->tables())
+          MdTrace::assignCell(frag, cells->values(numSteps - 1));
 
       // Set the Fragment
       calc->fragment(frag);

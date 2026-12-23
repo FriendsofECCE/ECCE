@@ -190,10 +190,16 @@ as far apart as possible), `seed=2`, `radius=1.2` (smallest void, Å, between
 van der Waals surfaces). A key left out has its default, not the last value.
 The answer is printed after `SITES:`; a refusal is an error of the line. Each
 action is one undo step. A replicated cell becomes the cell. Labels come from
-the CIF, are kept in the saved structure and have at most four characters; a
-replaced atom's label follows its element (Al1 to Ga1). Example:
+the CIF and are kept whole in the saved structure (`site_label_list:` in the
+.mvm; the atom name keeps its first four characters for PDB/GROMACS); a
+replaced atom's label follows its element (Al1 to Ga1). Each structure-changing
+action adds a line to the structure's site history (`site_history:` block of
+the .mvm, copied with the structure); `pbc sites history` prints the `pbc sites`
+commands that rebuild the model, one per line after `SITES:`. The last
+geometry of a CP2K/QE cell optimisation (workflow step, Continue from Last
+Geometry) carries the cell of the last step (LATTICEVEC). Example:
 `pbc sites replace sites=Nb1 new=Ti n=25% near=Na min=3`. Geometry without a
-window: `tdat/SiteOps.H`. Tests: `site_ops`, `site_labels`, `apps_pbc_sites`.
+window: `tdat/SiteOps.H`. Tests: `site_ops`, `site_labels`, `step_cell`, `apps_pbc_sites`.
 
 `translate X Y Z [selected]` (Builder script) moves every atom or the
 selected ones, as the Translate panel does; `pbc center on|off` and

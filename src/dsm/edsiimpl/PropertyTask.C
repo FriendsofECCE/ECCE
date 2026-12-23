@@ -39,6 +39,7 @@ static void warnShape(const std::string& calc, const std::string& prop,
 #include "dsm/EDSI.H"
 #include "dsm/EDSIFactory.H"
 #include "dsm/JCode.H"
+#include "dsm/MdTrace.H"
 #include "dsm/PropertyDoc.H"
 #include "dsm/PropertyTask.H"
 #include "dsm/PropFactory.H"
@@ -48,6 +49,7 @@ static void warnShape(const std::string& calc, const std::string& prop,
 #include "dsm/VDoc.H"
 #include "dsm/IPropCache.H"
 
+#include "tdat/LatticeDef.H"
 #include "tdat/PropString.H"
 #include "tdat/ResultsFromCalc.H"
 #include "tdat/PropTable.H"
@@ -966,6 +968,15 @@ bool PropertyTask::promptBeforeSave(Fragment *frag, string& msg, string& title)
  * The fragment has its coordinates overwritten with data
  * from the specified step.  -1 means to use the last step.
  */
+// A cell optimisation moves the walls as well as the atoms: the frame's
+// coordinates belong to that step's cell (LATTICEVEC), not to the input cell.
+static void applyStepCell(PropertyTask *task, Fragment *frag, int numStep)
+{
+  PropTSVecTable *cells = dynamic_cast<PropTSVecTable*>(task->getProperty("LATTICEVEC"));
+  if (cells && numStep >= 0 && numStep < cells->tables())
+    MdTrace::assignCell(frag, cells->values(numStep));
+}
+
 bool PropertyTask::loadStep(Fragment *frag, int step)
 {
   bool ret = false;
@@ -1006,6 +1017,7 @@ bool PropertyTask::loadStep(Fragment *frag, int step)
       atom->coordinates(xvalues[ptr],xvalues[ptr+1], xvalues[ptr+2]);
       ptr += 3;
     }
+    applyStepCell(this, frag, numStep);
     // The frame holds the molecules as the trajectory left them; the bonds
     // are the structure's, so a molecule broken over a face would be
     // bonded across the cell.
