@@ -5,7 +5,8 @@
 The task is the imported NaCl-dissolving example (12079 atoms, 101 frames),
 in the state of a finished run. Its Viewer is opened as stored, again while it
 is open, after a rerun with the Viewer open, and after a rerun with the Viewer
-closed. The rerun is stood in for by what it does to the calculation: Ready
+closed. A Viewer opened before the results are stored (an import, a long
+trajectory) is empty and must show them when it is asked for again. The rerun is stood in for by what it does to the calculation: Ready
 without results, Running, then Complete with the results stored again; no MD
 program is needed. A finished task without any structure must open an empty
 Viewer whose message log says why. Exit status 77 without Xvfb or GLX.
@@ -30,6 +31,7 @@ ATOMS = 12079
 STUDY = os.path.join("users", "local", "Examples", "General_Chemistry",
                      "Gases,_liquids_and_solids", "nacl-dissolving")
 RESULTS = ("Props", "Outputs")
+ALL = RESULTS + ("Inputs", "Parameters")
 failures = []
 
 
@@ -115,6 +117,11 @@ def main():
             return
         kept = os.path.join(work, "kept")
 
+        def restore():
+            for d in os.listdir(kept):
+                for f in os.listdir(os.path.join(kept, d)):
+                    shutil.copy(os.path.join(kept, d, f), os.path.join(calc, d))
+
         def rerun():
             shutil.rmtree(kept, ignore_errors=True)
             for d in RESULTS:
@@ -122,12 +129,29 @@ def main():
             state("ready")
             empty(calc, RESULTS)
             state("running")
-            for d in RESULTS:
-                for f in os.listdir(os.path.join(kept, d)):
-                    shutil.copy(os.path.join(kept, d, f), os.path.join(calc, d))
+            restore()
             state("completed")
 
+        # The import writes the trajectory in the background.
+        trace = os.path.join(calc, "Props", "GEOMTRACE")
+        end, size = time.time() + 240, -1
+        while time.time() < end:
+            now = os.path.getsize(trace) if os.path.exists(trace) else -1
+            if now > 0 and now == size:
+                break
+            size = now
+            time.sleep(3)
+        # First, while nothing of the task has been read: a task seen once
+        # keeps its trajectory in memory.
+        for d in ALL:
+            shutil.copytree(os.path.join(calc, d), os.path.join(kept, d))
+        empty(calc, ALL)
         state("completed")
+        look("without a structure")
+        restore()
+        state("completed")
+        look("asked for again once the results are stored")
+        closeViewer()
         look("as stored")
         look("again while open")
         rerun()
@@ -135,9 +159,6 @@ def main():
         closeViewer()
         rerun()
         look("after a rerun, Viewer closed")
-        closeViewer()
-        empty(calc, RESULTS + ("Inputs", "Parameters"))
-        look("without a structure")
 
     with xdisplay.Display() as display:
         if display.hasGL() is False:
@@ -156,7 +177,7 @@ def main():
                            env=env, timeout=120)
     check(not result.crashed, "the Organizer did not crash",
           (result.log or "")[-1500:])
-    check(len(seen) == 5, "all five openings were tried", str(list(seen)))
+    check(len(seen) == 6, "all six openings were tried", str(list(seen)))
     for what, (tabs, info, tool) in seen.items():
         check("1:Viewer*" in tabs and "2:" not in tabs,
               what + ": one Viewer tab, in front", tabs[:200])

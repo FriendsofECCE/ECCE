@@ -1869,16 +1869,11 @@ private:
 
 // Results are opened to be looked at: an empty view alone looks as if the
 // request had failed. A calculation still being set up may be empty.
-void Builder::noteEmptyStructure()
+bool Builder::lacksStructure()
 {
-  if (!p_calculation || dynamic_cast<DefaultCalculation*>(p_calculation) ||
-      !(p_viewerApp || isReadOnly()) || !getSG() ||
-      getSG()->getFragment()->numAtoms() > 0)
-    return;
-  string name = p_calculation->getURL().toString();
-  while (!name.empty() && name.back() == '/') name.pop_back();
-  showMessage("There is no structure to show: none is stored for " +
-              name.substr(name.rfind('/') + 1) + ".");
+  return p_calculation && !dynamic_cast<DefaultCalculation*>(p_calculation) &&
+         (p_viewerApp || isReadOnly()) && getSG() &&
+         getSG()->getFragment()->numAtoms() == 0;
 }
 
 
@@ -1889,6 +1884,10 @@ void Builder::noteEmptyStructure()
  */
 void Builder::setContext(const string& url, const bool& force)
 {
+  // The results of a run or an import can be stored after its Viewer was
+  // opened; asked for again, an empty view reads them.
+  const bool reload = force || (p_calculation &&
+                                p_calculation->getURL()==url && lacksStructure());
   PublishingBuilderMark publishing(this);
   wxBusyCursor busy;
   BuilderRedrawHold hold(this);
@@ -1901,9 +1900,8 @@ void Builder::setContext(const string& url, const bool& force)
   ewxRaiseWindow(this);
 
   if (p_calculation) {
-    if (p_calculation->getURL()==url && !force) {
+    if (p_calculation->getURL()==url && !reload) {
       // Bail if already in context
-      noteEmptyStructure();
       return;
     }
     // unset focus of all viz prop panels, if we have any for the last context
@@ -1956,7 +1954,7 @@ void Builder::setContext(const string& url, const bool& force)
     p_sgMgr->setSceneGraph(url);
   }
 
-  if (newContext || force) {
+  if (newContext || reload) {
     // add fragment to scene graph, if one exists
     // NOTE: why do this if its a new context??
     Command *cmd = new NewFragmentCmd("Clear", getSG());
@@ -2043,13 +2041,18 @@ void Builder::setContext(const string& url, const bool& force)
 
   applySceneGraphSettings();
 
-  if ((newContext || force) && getSG()->numHiddenWater() > 0)
+  if ((newContext || reload) && getSG()->numHiddenWater() > 0)
     showMessage("Water is hidden so that the rest can be seen (" +
                 std::to_string(getSG()->numHiddenWater()) + " of " +
                 std::to_string(getSG()->getFragment()->numAtoms()) +
                 (getSG()->getFragment()->numBeads() > 0 ? " beads" : " atoms") +
                 "). Options > Show Water shows it.");
-  noteEmptyStructure();
+  if (lacksStructure()) {
+    string name = url;
+    while (!name.empty() && name.back() == '/') name.pop_back();
+    showMessage("There is no structure to show: none is stored for " +
+                name.substr(name.rfind('/') + 1) + ".");
+  }
 
   // Refresh the GUI based on the current IPropCalculation/Job contexts
 

@@ -355,8 +355,8 @@ class Builder: public BuilderGUI,
       bool Destroy() override;
       wxAuiManager *auiManager() { return &p_mgr; }
 
-      // One sentence where a finished calculation has no structure to show.
-      void noteEmptyStructure();
+      // A finished calculation is open and no structure is shown for it.
+      bool lacksStructure();
 
       // ewxTool virtuals
       virtual void setContext(const string& url, const bool& force=false);

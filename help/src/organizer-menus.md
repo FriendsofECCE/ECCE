@@ -74,7 +74,8 @@ cursor and "Opening the Viewer for ..." in its status line, a small
 "Starting ..." window if that takes more than a moment, and a second click on the
 same tool for the same calculation does not start a second copy; the status
 line then says that the tool is already opening. A finished calculation without
-a stored structure opens an empty Viewer, and the Viewer's message line says so.
+a stored structure opens an empty Viewer, and its message line says so; open it
+again once the results are stored and it shows them.
 
 ## A task of an MD study
 
