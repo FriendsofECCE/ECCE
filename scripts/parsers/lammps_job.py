@@ -91,12 +91,17 @@ for potential in $potentials; do
 done
 """
 
-# The state a run continues from: the file named in the deck, or the newest
-# restart file of the folder named there.  Copied first: the folder may be this one.
+# The state a run continues from: the file named in the deck, or the last restart
+# file of the folder named there.  Copied first: the folder may be this one.
+# restart.end is the last whenever it is there; times can be equal (short runs, copies).
 RESUME = r"""lmpFrom=$(sed -n 's/^# ecce-restart-from //p' @inFile@ | head -n 1)
 if [ -n "$lmpFrom" ]; then
   case "$lmpFrom" in "~/"*) lmpFrom="$HOME/${lmpFrom#??}" ;; esac
-  [ ! -d "$lmpFrom" ] || lmpFrom=$(ls -t "$lmpFrom"/lammps.restart.* 2>/dev/null | head -n 1)
+  if [ -f "$lmpFrom/lammps.restart.end" ]; then
+    lmpFrom=$lmpFrom/lammps.restart.end
+  elif [ -d "$lmpFrom" ]; then
+    lmpFrom=$(ls -t "$lmpFrom"/lammps.restart.* 2>/dev/null | head -n 1)
+  fi
   rm -f lammps.continue
   if [ -n "$lmpFrom" ] && [ -f "$lmpFrom" ]; then
     cp "$lmpFrom" lammps.continue

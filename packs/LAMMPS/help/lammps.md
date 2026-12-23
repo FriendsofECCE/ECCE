@@ -96,7 +96,7 @@ directory: `lammps.restart.1` and `lammps.restart.2` in turn while it runs, and
 
 To continue a finished or stopped run, duplicate the calculation and put the run
 directory of the first one into **Continue from**, as a path on the machine that
-runs LAMMPS; the newest restart file there is taken. Naming one file works too.
+runs LAMMPS; the last restart file there is taken. Naming one file works too.
 **Steps** is then the number of steps to add. The stages before production are
 left out, the velocities are kept, and the step numbers and the time go on. The
 structure and the force field must be those of the first run.
