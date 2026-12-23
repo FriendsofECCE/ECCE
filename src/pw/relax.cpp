@@ -58,9 +58,11 @@ void TrustBfgs::step() {
   trial_ = x_ + es.eigenvectors() * s;
 }
 
-Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const RelaxOptions& o, const RelaxReport& report) {
+Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const ScfOptions& asked, const RelaxOptions& o, const RelaxReport& report) {
   const Crystal start = first->crystal();
-  const ScfOptions scf = first->options();
+  ScfOptions scf = first->options();
+  // One set of waves in every cell: with a new set in each, the energy would jump as waves come and go.
+  if (o.cell && !scf.waveCell) scf.waveCell = start.cell;
   const Eigen::Index n = static_cast<Eigen::Index>(start.atoms.size()), all = 3 * n + (o.cell ? 9 : 0);
   auto fixed = [&](Eigen::Index a) { return !o.fixed.empty() && o.fixed[static_cast<std::size_t>(a)]; };
 
@@ -103,8 +105,9 @@ Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const RelaxOptions& o, 
 
     RelaxStep step;
     step.number = number;
-    step.energy = r.energy.total() + (o.cell ? o.target * system->crystal().cell.volume : 0);
-    step.change = number > 1 ? step.energy - best.energy : 0;
+    step.energy = r.energy.total();
+    step.enthalpy = step.energy + (o.cell ? o.target * system->crystal().cell.volume : 0);
+    step.change = number > 1 ? step.enthalpy - best.enthalpy : 0;
     Eigen::VectorXd g = Eigen::VectorXd::Zero(all);
     for (Eigen::Index a = 0; a < n; ++a) {
       if (fixed(a)) continue;
@@ -119,7 +122,7 @@ Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const RelaxOptions& o, 
       by = ((by + by.transpose()) / 2).eval();
       g.tail<9>() = Eigen::Map<const Eigen::VectorXd>(by.data(), 9);
     }
-    step.accepted = minimiser.report(step.energy, g);
+    step.accepted = minimiser.report(step.enthalpy, g);
     best.converged = step.accepted && step.largestForce <= o.force && (!o.cell || step.largestStress <= o.pressure) &&
                      std::fabs(step.change) <= o.energy;
     step.last = best.converged;
@@ -132,7 +135,24 @@ Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const RelaxOptions& o, 
       best.scf = std::move(r);
       best.forces = std::move(f);
       best.stress = std::move(s);
-      best.energy = step.energy;
+      best.enthalpy = step.enthalpy;
+    }
+    if (best.converged && o.cell) {
+      best.constantSet = best.scf.energy.total();
+      best.constantWaves = best.system->density().size();
+      ScfOptions own = asked;
+      own.waveCell.reset();
+      best.system = std::make_unique<PlaneWaveSystem>(best.system->crystal(), own);
+      if (report.begin) report.begin();
+      best.scf = best.system->run(report.iteration);
+      best.fresh = best.scf.converged;
+      if (!best.fresh) {
+        best.converged = false;
+        best.trouble = "the self-consistent field with fresh plane waves did not converge";
+        return best;
+      }
+      best.forces = forces(*best.system, best.scf);
+      best.stress = stress(*best.system, best.scf);
     }
     if (best.converged) return best;
     if (minimiser.radius() < kSmallestRadius) {

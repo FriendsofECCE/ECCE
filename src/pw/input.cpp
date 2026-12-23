@@ -70,6 +70,15 @@ class Line {
     if (u == "ev/angstrom") return v / kHartreeEv * kBohrAngstrom;
     fail("'" + word(i + 1) + "' is not a unit of force: ry/bohr, hartree/bohr or ev/angstrom");
   }
+  double pressure(std::size_t i) const {
+    const double v = real(i);
+    if (w_.size() <= i + 1) fail("give the unit: kbar or gpa");
+    noMore(i + 2);
+    const std::string u = lower(word(i + 1));
+    if (u == "kbar") return v / kHartreeBohr3Kbar;
+    if (u == "gpa") return 10 * v / kHartreeBohr3Kbar;
+    fail("'" + word(i + 1) + "' is not a unit of pressure: kbar or gpa");
+  }
   double length(std::size_t i) const {
     const std::string u = lower(word(i));
     if (u == "angstrom") return 1 / kBohrAngstrom;
@@ -114,7 +123,7 @@ Input parseInput(std::istream& is, const std::string& folder) {
   std::map<std::string, std::string> files;
   std::string block, pseudoFolder, text;
   double latticeUnit = 0, atomUnit = 0;
-  bool functionalGiven = false, inFractions = false, gridGiven = false;
+  bool functionalGiven = false, pressureGiven = false, inFractions = false, gridGiven = false;
   int no = 0;
   while (std::getline(is, text)) {
     ++no;
@@ -237,13 +246,20 @@ Input parseInput(std::istream& is, const std::string& folder) {
       l.noMore(2);
     } else if (key == "relax") {
       const std::string v = lower(l.word(1));
-      if (v != "atoms" && v != "no") l.fail("relax is atoms or no");
+      if (v != "atoms" && v != "cell" && v != "no") l.fail("relax is atoms, cell (the atoms too) or no");
       in.relax.atoms = v != "no";
+      in.relax.cell = v == "cell";
       l.noMore(2);
     } else if (key == "relax_energy") {
       in.relax.energy = l.energy(1);
     } else if (key == "relax_force") {
       in.relax.force = l.force(1);
+    } else if (key == "relax_pressure") {
+      in.relax.pressure = l.pressure(1);
+      if (!(in.relax.pressure > 0)) l.fail("relax_pressure must be larger than zero");
+    } else if (key == "pressure") {
+      in.relax.target = l.pressure(1);
+      pressureGiven = true;
     } else if (key == "relax_steps") {
       in.relax.maxSteps = l.integer(1, 1);
       l.noMore(2);
@@ -305,7 +321,8 @@ Input parseInput(std::istream& is, const std::string& folder) {
     in.relax.fixed.push_back(a.fixed);
     c.atoms.push_back({static_cast<int>(s), inFractions ? c.cell.cartesian(a.x) : Vector3d(atomUnit * a.x)});
   }
-  if (in.relax.atoms && std::count(in.relax.fixed.begin(), in.relax.fixed.end(), false) == 0)
+  if (pressureGiven && !in.relax.cell) throw Error("a pressure is given but the cell is not relaxed: add 'relax cell'");
+  if (in.relax.atoms && !in.relax.cell && std::count(in.relax.fixed.begin(), in.relax.fixed.end(), false) == 0)
     throw Error("relax atoms, but every atom is fixed");
   for (const Species& sp : c.species)
     if (o.functional == Functional::LDA_PZ && sp.pseudo.functional != Functional::LDA_PZ)

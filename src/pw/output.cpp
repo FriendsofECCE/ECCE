@@ -54,7 +54,10 @@ void writeHead(std::ostream& os, const Input& in, const PlaneWaveSystem& system,
   } else print(os, "Electrons            %d in %d filled bands, %d bands calculated\n", 2 * system.occupied(), system.occupied(), o.bands);
   print(os, "Mixing               %g, kerker %g 1/bohr\n", o.mixing, o.kerker);
   if (in.relax.atoms)
-    print(os, "Relaxation           atoms, until the energy changes by %.1e Hartree and forces are %.1e Hartree/bohr\n", in.relax.energy, in.relax.force);
+    print(os, "Relaxation           %s, until the energy changes by %.1e Hartree and forces are %.1e Hartree/bohr\n", in.relax.cell ? "cell and atoms" : "atoms", in.relax.energy, in.relax.force);
+  if (in.relax.cell)
+    print(os, "Target pressure      %.3f kbar, each component of the stress within %.3f kbar\n", in.relax.target * kHartreeBohr3Kbar,
+          in.relax.pressure * kHartreeBohr3Kbar);
   print(os, "Threads              %d\n", threads);
 }
 
@@ -138,8 +141,15 @@ void writeForces(std::ostream& os, const PlaneWaveSystem& system, const Forces& 
 void writeRelaxStep(std::ostream& os, const Input& in, const RelaxStep& s) {
   const Crystal& c = *s.crystal;
   print(os, "\nRelaxation step %5d  %s\n", s.number, s.accepted ? "accepted" : "rejected");
-  print(os, "  energy             %18.10f Hartree, change %.10f\n", s.energy, s.change);
+  print(os, "  energy             %18.10f Hartree\n", s.energy);
+  if (s.stress) print(os, "  enthalpy           %18.10f Hartree\n", s.enthalpy);
+  print(os, "  change             %18.10f Hartree\n", s.change);
   print(os, "  largest force      %18.10f Hartree/bohr\n", s.largestForce);
+  if (s.stress) {
+    print(os, "  pressure           %18.6f kbar\n", s.stress->pressure() * kHartreeBohr3Kbar);
+    print(os, "  largest stress     %18.6f kbar from the target\n", s.largestStress * kHartreeBohr3Kbar);
+    print(os, "  volume             %18.8f bohr^3\n", c.cell.volume);
+  }
   os << "  lattice (bohr)\n";
   for (int d = 0; d < 3; ++d) print(os, "    %16.10f %16.10f %16.10f\n", c.cell.a(d, 0), c.cell.a(d, 1), c.cell.a(d, 2));
   os << "  atoms (fractional; force, Hartree/bohr)\n";
@@ -153,7 +163,13 @@ void writeRelaxStep(std::ostream& os, const Input& in, const RelaxStep& s) {
 }
 
 void writeRelaxEnd(std::ostream& os, const Input&, const Relaxation& r) {
-  if (r.converged) print(os, "\nRelaxed in %d steps; what follows belongs to the last one\n", r.steps);
+  if (r.fresh) {
+    const double difference = r.scf.energy.total() - r.constantSet;
+    print(os, "\nRelaxed in %d steps with the plane waves of the starting cell; what follows is the relaxed cell with its own\n", r.steps);
+    print(os, "Fresh plane waves: %zu for the density instead of %zu; energy %+.8f Hartree (%+.8f per atom), pressure %.3f kbar\n",
+          r.system->density().size(), r.constantWaves, difference, difference / static_cast<double>(r.system->crystal().atoms.size()),
+          r.stress->pressure() * kHartreeBohr3Kbar);
+  } else if (r.converged) print(os, "\nRelaxed in %d steps; what follows belongs to the last one\n", r.steps);
   else print(os, "\nNOT RELAXED: %s\nWhat follows belongs to the best step so far\n", r.trouble.c_str());
 }
 

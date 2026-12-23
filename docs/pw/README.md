@@ -76,9 +76,11 @@ its unit: `ry`, `hartree` or `ev`. An unknown word is an error.
 | `kerker Q` | damps changes of long wavelength; Q in 1/bohr, 0 = off | 0; with smearing 0.8 |
 | `forces yes` or `no` | forces on the atoms, see below | `no` |
 | `stress yes` or `no` | stress tensor and pressure of the cell, see below | `no` |
-| `relax atoms` or `no` | moves the atoms to the nearest minimum of the energy, see below | `no` |
+| `relax atoms`, `cell` or `no` | moves the atoms, or cell and atoms together, to the nearest minimum of the energy, see below | `no` |
 | `relax_force F UNIT` | largest force allowed at the end; `ry/bohr`, `hartree/bohr` or `ev/angstrom` | 2e-4 hartree/bohr |
 | `relax_energy E UNIT` | largest change of the energy in the last step | 1e-5 hartree |
+| `relax_pressure P UNIT` | with `relax cell`: largest component of stress minus target; `kbar` or `gpa` | 0.5 kbar |
+| `pressure P UNIT` | target pressure of `relax cell` | 0 |
 | `relax_steps N` | most geometries calculated | 100 |
 | `lattice bohr` or `angstrom` ... `end` | three lattice vectors, one per line | required |
 | `atoms fractional`, `bohr` or `angstrom` ... `end` | lines `NAME x y z`, and `fixed` after them for an atom that `relax` may not move | required |
@@ -180,14 +182,24 @@ change of the energy in the last step are both below their limits. The output ha
 one block per geometry, always of this form:
 
     Relaxation step     2  accepted
-      energy                  -7.8720345678 Hartree, change -0.0012345678
-      largest force            0.0012345678 Hartree/bohr
+      energy                  -8.3721129644 Hartree
+      enthalpy                -8.3721129644 Hartree
+      change                  -0.0017695161 Hartree
+      largest force            0.0049490602 Hartree/bohr
+      pressure                    17.684741 kbar
+      largest stress              17.719219 kbar from the target
+      volume                   292.07153494 bohr^3
       lattice (bohr)
-        (three lines)
+           -0.0189650326     5.2713949285     5.2727709841
+            5.2479716821     0.0056808528     5.2481250988
+            5.2659590074     5.2647363686    -0.0123064726
       atoms (fractional; force, Hartree/bohr)
-        Si     0.0100000000   0.0000000000   0.0000000000     0.00123457   0.00012346  -0.00001235  fixed
+        Si     0.0100000000   0.0000000000  -0.0000000000    -0.00155481    0.00469520   -0.00017554  fixed
+        Si     0.2644931816   0.2452746237   0.2524256158     0.00155481   -0.00469520    0.00017554
     End of step
 
+`enthalpy`, `pressure`, `largest stress` and `volume` are there with `relax cell`
+only. `change` is that from the best geometry before, of the enthalpy if there is one.
 The largest force is that of the atoms that may move. `rejected` is a step that
 raised the energy; the next one starts again from the best geometry. After `Relaxed
 in N steps` the bands, energies and forces of the last geometry follow, and the
@@ -198,6 +210,33 @@ Steps come from a BFGS model of the second derivatives, limited to a length (at
 first 0.3 bohr over all atoms) that grows or shrinks with how well the model
 foretold the energy. Each SCF starts from the bands of the best geometry and its
 density, of which the free atoms' part is moved with the atoms.
+
+`relax cell` changes the lattice vectors too, without turning the crystal, until
+every component of the stress is within `relax_pressure` of the target. With
+`pressure P UNIT` the enthalpy, energy plus pressure times volume, is minimised. A
+`fixed` atom keeps its fractional coordinates.
+
+All steps use the plane waves chosen in the starting cell: with a new choice in
+each cell the energy would jump as waves come and go. The effective cutoff thus
+changes with the volume. At the end the relaxed cell is calculated once more with
+the waves that the cutoff gives in it, and the output states the difference:
+
+    Relaxed in 5 steps with the plane waves of the starting cell; what follows is the relaxed cell with its own
+    Fresh plane waves: 4693 for the density instead of 4477; energy -0.00002791 Hartree (-0.00001395 per atom), pressure -0.114 kbar
+
+Everything after it is of this last calculation. If the pressure there is not small
+enough, relax again from the relaxed cell or, better, raise the cutoff. Relaxed
+lattice constants against the minimum of an energy-volume curve (bohr, PBE):
+
+| | cutoff | k-points | relaxed | curve | difference |
+|---|---|---|---|---|---|
+| Si, from 10.30 | 24 Ry | 4 x 4 x 4 | 10.3546 | 10.3574 | -0.026 % |
+| | 36 Ry | | 10.3559 | 10.3568 | -0.009 % |
+| | 48 Ry | | 10.3566 | 10.3567 | 0.000 % |
+| Al, from 7.80 | 20 Ry | 8 x 8 x 8 | 7.6173 | 7.6576 | -0.526 % |
+| | 30 Ry | | 7.6254 | 7.6326 | -0.095 % |
+| | 45 Ry | | 7.6325 | 7.6328 | -0.003 % |
+| | 60 Ry | | 7.6325 | 7.6326 | -0.001 % |
 
 A relaxation finds the nearest minimum, and an atom without a force by symmetry is
 not moved, even from a saddle point. Check the k-points before trusting small
@@ -237,7 +276,6 @@ energies have no absolute zero either (the average potential is a convention).
   insulator or semiconductor; leave it out there.
 - No spin polarisation, no spin-orbit coupling, no Hubbard U, no hybrid
   functional, no dispersion correction.
-- No geometry or cell optimisation.
 - No restart file: each run starts from the atomic densities.
 
 ## Comparison with Quantum ESPRESSO
@@ -393,8 +431,14 @@ common materials.
   against central differences of the total energy, step 1e-4 bohr, limit 1e-5
   Ry/bohr (found: 9e-7 at most). `pw_scf_unit` has the correction for a run stopped
   early, which must halve the error at least.
-- `pw_relax_unit`: the minimiser on functions with a known minimum; `pw_relax`: a
-  moved atom in Si2 and Al4 returns to its place, symmetric and fixed atoms stay
+- `pw_relax_unit`: the minimiser on functions with a known minimum; the relaxed cell
+  of Si at 20 kbar against strained cells with the same plane waves
+- `pw_relax`: a moved atom in Si2 and Al4 returns to its place, symmetric and fixed
+  atoms stay
+- `pw_relax_cell`: Si and Al against energy-volume curves within 0.5 %, Si at 50 kbar,
+  a sheared cell of Si becomes cubic
+- `pw_relax_reference`: relaxed atoms and cells against pw.x, within 3e-3 bohr and
+  1e-5 Hartree; skipped until `make_relax_reference.py` has made `relax_reference.json`
 - `pw_forces_reference`: the same crystals against pw.x, within 2e-5 Ry/bohr; skipped
   until `make_forces_reference.py` has made `forces_reference.json`.
 - `pw_stress`: strained Si (all six components), NaCl (xx, yz) and Al (4 atoms, cold

@@ -114,7 +114,7 @@ static int calculate(int argc, char** argv) {
     const auto iteration = [&](const Iteration& i) { writeIteration(os, i); };
     Relaxation done;
     if (in.relax.atoms) {
-      done = relax(std::move(first), in.relax, {[&] { writeIterationHead(os); }, iteration, [&](const RelaxStep& s) { writeRelaxStep(os, in, s); }});
+      done = relax(std::move(first), in.scf, in.relax, {[&] { writeIterationHead(os); }, iteration, [&](const RelaxStep& s) { writeRelaxStep(os, in, s); }});
       writeRelaxEnd(os, in, done);
     } else {
       writeIterationHead(os);
@@ -125,8 +125,11 @@ static int calculate(int argc, char** argv) {
     const PlaneWaveSystem& system = *done.system;
     const ScfResult& r = done.scf;
     writeResult(os, system, r);
-    if (in.forces || (in.relax.atoms && r.converged)) writeForces(os, system, forces(system, r));
-    if (in.stress) writeStress(os, stress(system, r));
+    // A relaxation has made them already.
+    if (!done.forces.total.empty()) writeForces(os, system, done.forces);
+    else if (in.forces) writeForces(os, system, forces(system, r));
+    if (done.stress) writeStress(os, *done.stress);
+    else if (in.stress) writeStress(os, stress(system, r));
     bool good = done.converged;
     if (!in.path.empty() && r.converged) {
       const int least = system.occupied() + 1;

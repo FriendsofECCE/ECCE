@@ -41,7 +41,9 @@ struct RelaxOptions {
 struct RelaxStep {
   int number = 0;
   bool accepted = false, last = false;
-  double energy = 0, change = 0;         // Hartree; the enthalpy with a target pressure; change from the best before
+  double energy = 0;                     // total energy, Hartree
+  double enthalpy = 0;                   // the same plus target pressure times volume if the cell changes; is minimised
+  double change = 0;                     // of the enthalpy, from the best geometry before
   double largestForce = 0;               // of the atoms that may move
   double largestStress = 0;              // component of stress - target
   const Crystal* crystal = nullptr;
@@ -63,10 +65,14 @@ struct Relaxation {
   ScfResult scf;
   Forces forces;
   std::optional<Stress> stress;
-  double energy = 0;                     // as RelaxStep::energy
+  double enthalpy = 0;
+  // The relaxed cell once more with the plane waves the cutoff gives in it:
+  bool fresh = false;                    // done; scf, forces and stress above are then of this run
+  double constantSet = 0;                // total energy with the waves of the starting cell
+  std::size_t constantWaves = 0;         // of the density, in the starting cell
 };
 
-// first: the start, with waveCell set to its own cell if the cell is to change.
-Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const RelaxOptions& options, const RelaxReport& report);
+// first: the start.  asked: the options as given, before the start filled them in.
+Relaxation relax(std::unique_ptr<PlaneWaveSystem> first, const ScfOptions& asked, const RelaxOptions& options, const RelaxReport& report);
 
 }  // namespace pw
