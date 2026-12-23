@@ -370,9 +370,10 @@ vector<Series::Outcome> Series::makeFukui(const EcceURL& url)
         const int mult = (int)calc->spinMultiplicity();
         static const char *const names[] = {"", "singlet", "doublet", "triplet", "quartet",
                                             "quintet"};
-        char text[160];
-        snprintf(text, sizeof text, "one electron %s: charge %+d, multiplicity %d%s%s%s",
-                 electrons > 0 ? "more" : "fewer", (int)frag->charge(), mult,
+        char text[160], charge[16];
+        snprintf(charge, sizeof charge, frag->charge() ? "%+d" : "%d", (int)frag->charge());
+        snprintf(text, sizeof text, "one electron %s: charge %s, multiplicity %d%s%s%s",
+                 electrons > 0 ? "more" : "fewer", charge, mult,
                  mult < 6 ? " (" : "", mult < 6 ? names[mult] : "", mult < 6 ? ")" : "");
         o.note = text + (o.note.empty() ? string() : "; " + o.note);
       }

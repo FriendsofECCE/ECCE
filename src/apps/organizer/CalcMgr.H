@@ -246,6 +246,9 @@ public:
   void screenSites(const EcceURL& templ, bool dialog, bool vacancy,
                    const string& element, double minHost, double minSep,
                    double maxDist, string *outcome);
+  /// New from This > Create Fukui Calculations (#802): the calculation's two
+  /// ions, ready beside it.
+  void createFukui(const EcceURL& calc, string *outcome);
   void siteResults(const EcceURL& at, bool interactive, string *outcome);
   void OnTerminateSelectedClick( wxCommandEvent& event );
   // `results`: one "name TAB url TAB started|refused TAB reason" per URL.
