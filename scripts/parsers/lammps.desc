@@ -43,6 +43,7 @@ Lines=1
 # numbers of the box.  A melt in reduced units goes to the LJ... keys.  A run prints fifteen numbers on a line nowhere else.
 [TE][TEVEC][MDPEVEC][MDKEVEC][TEMPVEC][PRESSURE][PRESSVEC][MDVOLVEC][MDDENSVEC][TIMEVEC][LJTEVEC][LJPEVEC][LJTEMPVEC][LJPRESSVEC][LJDENSVEC]
 Script=lammps.thermo
+Batch=yes
 Begin=^\s*(\d+)\s+-?[\d.]+(?:e[-+]?\d+)?\s+(-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?){12}\s*$
 Frequency=all
 Skip=0

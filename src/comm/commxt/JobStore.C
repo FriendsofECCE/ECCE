@@ -2699,6 +2699,56 @@ static int contactRemaining(void)
 // Get the calculation output from eccejobmonitor.
 // Return if successful, exit otherwise.
 // ------------------------------------------------------------------------- //
+// Blocks of a Batch=yes parse type wait here while the monitor has more to
+// send: a finished log's 10001 energy frames were 20000 script runs (#545).
+struct PropBatch { string parseType, data; int callCount; };
+static vector<PropBatch> gBatches;
+static int gBatchBlocks = 0;
+static size_t gBatchBytes = 0;
+static string gBookmark;
+static const int BATCH_MAX_BLOCKS = 2000;
+static const size_t BATCH_MAX_BYTES = 4*1024*1024;
+static const int BATCH_IDLE_MILLISECONDS = 200;
+
+static void bookmarkWrite(void)
+{
+  ofstream bookmarkFile(bookmarkFileName.c_str(), (ios::out | ios::trunc));
+  if (bookmarkFile) bookmarkFile << gBookmark << endl;
+}
+
+// The bookmark moves only here for waiting blocks, so a store that stops
+// before this has the monitor send them again.
+static void storeBatches(void)
+{
+  if (gBatches.empty()) return;
+  vector<PropBatch> batches;
+  batches.swap(gBatches);
+  gBatchBlocks = 0;
+  gBatchBytes = 0;
+  bookmarkWrite();
+#ifndef DONT_STORE
+  for (size_t i = 0; i < batches.size(); i++)
+    calcStoreData(batches[i].parseType, batches[i].callCount,
+                  batches[i].data.c_str(), false);
+#endif
+}
+
+static void batchAdd(const string& parseType, int callCount, const string& data)
+{
+  size_t i = 0;
+  while (i < gBatches.size() && gBatches[i].parseType != parseType) i++;
+  if (i == gBatches.size()) {
+    gBatches.push_back(PropBatch());
+    gBatches[i].parseType = parseType;
+  }
+  gBatches[i].callCount = callCount;
+  gBatches[i].data += data;
+  gBatchBytes += data.length();
+  if (++gBatchBlocks >= BATCH_MAX_BLOCKS || gBatchBytes >= BATCH_MAX_BYTES)
+    storeBatches();
+}
+
+
 // Declare static data buffer for performance
 static char databuf[MAX_BLOCK_LENGTH];
 
@@ -2763,6 +2813,11 @@ void getJobMonitorInput(int fid)
 
       // process the message
       setTimeout(PROCESS_TIMEOUT_MILLISECONDS);
+
+      // Results stay in the order of the output; progress is no result.
+      if (seqCode!=MSG_BLOCK_M_OF_N && seqCode!=MSG_BLOCK_N_OF_N &&
+          strcmp(databuf, "jmPROP") != 0 && strcmp(databuf, "jmPROG") != 0)
+        storeBatches();
 
       if (seqCode==MSG_BLOCK_M_OF_N || seqCode==MSG_BLOCK_N_OF_N)
         interactProperty(databuf, seqCode);
@@ -2868,7 +2923,16 @@ static void processEvents(int monFd)
     const int contact = contactRemaining();
     if (contact >= 0 && (wait < 0 || contact < wait))
       wait = contact;
-    if (poll(fds, 3, wait) < 0) {
+    const bool batchWait = !gBatches.empty() &&
+                           (wait < 0 || wait > BATCH_IDLE_MILLISECONDS);
+    const int nready = poll(fds, 3, batchWait ? BATCH_IDLE_MILLISECONDS : wait);
+    if (nready == 0 && batchWait) {
+      setTimeout(PROCESS_TIMEOUT_MILLISECONDS);
+      storeBatches();
+      setTimeout(readTimeoutMilliseconds);
+      return;
+    }
+    if (nready < 0) {
       if (errno == EINTR)
         continue;
       restartSystem("eccejobstore", string("poll failed: ") + strErrno());
@@ -3026,6 +3090,8 @@ void convertToNewlines(char* data)
 
 void interactProperty(char* propData, char seqCode)
 {
+  static bool batch;
+  static string block;
   static int callCount;
   static string parseType;
   FILE* parseInFile = NULL;
@@ -3037,13 +3103,6 @@ void interactProperty(char* propData, char seqCode)
     if (bookmarkStr == "")
       restart("eccejobmonitor",
               "Unexpected end of calculation output (wanted bookmark)");
-    else {
-      ofstream bookmarkFile(bookmarkFileName.c_str(), (ios::out | ios::trunc));
-      if (bookmarkFile) {
-        bookmarkFile << bookmarkStr << endl;
-        bookmarkFile.close();
-      }
-    }
 
     parseType = nextToken();
     if (parseType == "")
@@ -3060,7 +3119,17 @@ void interactProperty(char* propData, char seqCode)
 
     props = nextToken();
 
-    if ((parseInFile = fopen(parseIn.c_str(), "w")) == NULL) {
+    batch = jobparser->takesBatch(cpCodeName, parseType);
+    block.clear();
+    if (!batch) {
+      storeBatches();
+      gBookmark = bookmarkStr;
+      bookmarkWrite();
+    } else {
+      gBookmark = bookmarkStr;
+    }
+
+    if (!batch && (parseInFile = fopen(parseIn.c_str(), "w")) == NULL) {
       string errMsg = "Could not open property parse input file '" + parseIn +
                       "' for write";
       restart("System", errMsg);
@@ -3068,7 +3137,7 @@ void interactProperty(char* propData, char seqCode)
   } else {
     props = firstToken(propData);
 
-    if ((parseInFile = fopen(parseIn.c_str(), "a+")) == NULL) {
+    if (!batch && (parseInFile = fopen(parseIn.c_str(), "a+")) == NULL) {
       string errMsg = "Could not open property parse input file '" + parseIn +
                       "' for append";
       restart("System", errMsg);
@@ -3080,6 +3149,13 @@ void interactProperty(char* propData, char seqCode)
             "Unexpected end of calculation output (wanted property data)");
 
   convertToNewlines(props);
+
+  if (batch) {
+    block += props;
+    if (seqCode==MSG_BLOCK_1_OF_1 || seqCode==MSG_BLOCK_N_OF_N)
+      batchAdd(parseType, callCount, block);
+    return;
+  }
 
   int proplen = strlen(props);
   if (fwrite(props, 1, proplen, parseInFile) != proplen) {

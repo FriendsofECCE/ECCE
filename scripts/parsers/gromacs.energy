@@ -40,9 +40,76 @@ from xtb_parse import WS, configure_streams, fields
 
 configure_streams()
 
+def emit(key, value, units, leading=True):
+    header = "key: {}\nsize:\n1\nvalues:\n".format(key).encode("ascii")
+    sys.stdout.buffer.write(header + (b" " if leading else b"") + value +
+                            "\nunits:\n{}\nEND\n".format(units).encode("ascii"))
+
+
+def report(terms):
+    #  "Total Energy" is present for a dynamics run; a minimisation prints
+    #  only "Potential". Prefer the total when it exists, because that is what
+    #  the user means by the energy of an MD frame.
+    energy = terms.get(b"Total Energy", terms.get(b"Potential"))
+    if energy is None:
+        return
+    #  Both keys on every invocation: the plain overwriting TE holds the last value,
+    #  while the step-vector TEVEC accumulates the whole trace from the same
+    #  calls. That avoids two .desc entries fighting over one Begin line.
+    for key in ("TE", "TEVEC"):
+        emit(key, energy, "kJoule/Mole")
+    #  Pressure comes out of the SAME block, already parsed into terms,
+    #  and is emitted from this one entry rather than a second .desc entry --
+    #  the marker line is identical, and two entries sharing a Begin would
+    #  leave one of them permanently starved (PDMatchBegin returns only the
+    #  first match).
+    #
+    #  GROMACS labels the column "Pressure (bar)", and bar is a unit
+    #  PressureConverter knows.  That matters: convertTo() THROWS on a unit
+    #  it does not have, so an invented label would be an exception rather
+    #  than a cosmetic wart.
+    #
+    #  Scalar only, deliberately.  A per-step pressure would be a
+    #  PropTSVector<Geometry Step>, and GeomTracePropertyPanel plots any of
+    #  those against GEOMTRACE.  MD tasks have one (gromacs.geomtrace, thinned
+    #  to at most 100 frames), so the plot point of a step with no frame goes to
+    #  the nearest frame (GTStepCmd); a minimisation has none.  A minimisation
+    #  run prints no pressure at all, hence the membership guard.
+    if b"Pressure (bar)" in terms:
+        #  And the per-step trace, so a run's pressure can be plotted against
+        #  step.  It is shown by "Geometry Step Plots", which plots any step
+        #  vector on its own.
+        for key in ("PRESSURE", "PRESSVEC"):
+            emit(key, terms[b"Pressure (bar)"], "Bar", False)
+    #  Temperature, likewise a trace.  Only dynamics prints it.
+    if b"Temperature" in terms:
+        emit("TEMPVEC", terms[b"Temperature"], "Kelvin", False)
+    #  The MD Summary panel's per-step series (#334).  Potential and kinetic
+    #  energy have their own keys because TEVEC holds the total, and PEVEC/KEVEC
+    #  are other codes'.  Volume and density only exist in a pressure-coupled run.
+    series = {b"Potential": ("MDPEVEC", "kJoule/Mole"),
+              b"Kinetic En.": ("MDKEVEC", "kJoule/Mole"),
+              b"Volume": ("MDVOLVEC", "nm^3"), b"Density": ("MDDENSVEC", "kg/m^3")}
+    for term in sorted(series):
+        if term in terms:
+            key, units = series[term]
+            emit(key, terms[term], units)
+
+
+# Only the energies section is required; excluding the summary is the
+# .desc averages entry's job. Require the section to close with a blank line:
+# a block truncated after the first pair still has Potential but may lack
+# Total Energy, so emitting it would publish a plausible wrong quantity.
+# GROMACS can interleave messages after the time row, for example:
+#      Step           Time
+#        500        1.00000
+#      Writing checkpoint, step 500 at Tue Sep 22 18:15:48 2026
+#      Energies (kJ/mol)
+# These extra lines make a fixed line-count boundary unsafe.
+#
+# The job store may send several steps in one input (Batch=yes).
 terms = {}
 saw_energies = False
-closed = False
 # A real step has a Step Time header; the run summary instead starts:
 #     <====  A V E R A G E S  ====>
 #     Statistics over 501 steps using 6 frames
@@ -64,8 +131,10 @@ for raw in rows:
     if not saw_energies:
         continue
     if re.search(r"^\s*$", line, re.ASCII):
-        closed = True
-        break
+        report(terms)
+        terms = {}
+        saw_energies = False
+        continue
     if not re.search(r"[A-Za-z]", line, re.ASCII):
         continue
     # A block is a sequence of header/value pairs: GROMACS wraps at five
@@ -89,69 +158,3 @@ for raw in rows:
     raw_values = re.findall(rb"[^ \t\n\r\f\v]+", values, re.ASCII)
     if len(decoded) == len(names):
         terms.update(zip(names, raw_values))
-
-
-def emit(key, value, units, leading=True):
-    header = "key: {}\nsize:\n1\nvalues:\n".format(key).encode("ascii")
-    sys.stdout.buffer.write(header + (b" " if leading else b"") + value +
-                            "\nunits:\n{}\nEND\n".format(units).encode("ascii"))
-
-# Only the energies section is required; excluding the summary is the
-# .desc averages entry's job. Require the section to close with a blank line:
-# a block truncated after the first pair still has Potential but may lack
-# Total Energy, so emitting it would publish a plausible wrong quantity.
-# GROMACS can interleave messages after the time row, for example:
-#      Step           Time
-#        500        1.00000
-#      Writing checkpoint, step 500 at Tue Sep 22 18:15:48 2026
-#      Energies (kJ/mol)
-# These extra lines make a fixed line-count boundary unsafe.
-if not saw_energies or not closed:
-    sys.exit(0)
-#  "Total Energy" is present for a dynamics run; a minimisation prints
-#  only "Potential". Prefer the total when it exists, because that is what
-#  the user means by the energy of an MD frame.
-energy = terms.get(b"Total Energy", terms.get(b"Potential"))
-if energy is None:
-    sys.exit(0)
-#  Both keys on every invocation: the plain overwriting TE holds the last value,
-#  while the step-vector TEVEC accumulates the whole trace from the same
-#  calls. That avoids two .desc entries fighting over one Begin line.
-for key in ("TE", "TEVEC"):
-    emit(key, energy, "kJoule/Mole")
-#  Pressure comes out of the SAME block, already parsed into terms,
-#  and is emitted from this one entry rather than a second .desc entry --
-#  the marker line is identical, and two entries sharing a Begin would
-#  leave one of them permanently starved (PDMatchBegin returns only the
-#  first match).
-#
-#  GROMACS labels the column "Pressure (bar)", and bar is a unit
-#  PressureConverter knows.  That matters: convertTo() THROWS on a unit
-#  it does not have, so an invented label would be an exception rather
-#  than a cosmetic wart.
-#
-#  Scalar only, deliberately.  A per-step pressure would be a
-#  PropTSVector<Geometry Step>, and GeomTracePropertyPanel plots any of
-#  those against GEOMTRACE.  MD tasks have one (gromacs.geomtrace, thinned
-#  to at most 100 frames), so the plot point of a step with no frame goes to
-#  the nearest frame (GTStepCmd); a minimisation has none.  A minimisation
-#  run prints no pressure at all, hence the membership guard.
-if b"Pressure (bar)" in terms:
-    #  And the per-step trace, so a run's pressure can be plotted against
-    #  step.  It is shown by "Geometry Step Plots", which plots any step
-    #  vector on its own.
-    for key in ("PRESSURE", "PRESSVEC"):
-        emit(key, terms[b"Pressure (bar)"], "Bar", False)
-#  Temperature, likewise a trace.  Only dynamics prints it.
-if b"Temperature" in terms:
-    emit("TEMPVEC", terms[b"Temperature"], "Kelvin", False)
-#  The MD Summary panel's per-step series (#334).  Potential and kinetic
-#  energy have their own keys because TEVEC holds the total, and PEVEC/KEVEC
-#  are other codes'.  Volume and density only exist in a pressure-coupled run.
-series = {b"Potential": ("MDPEVEC", "kJoule/Mole"),
-          b"Kinetic En.": ("MDKEVEC", "kJoule/Mole"),
-          b"Volume": ("MDVOLVEC", "nm^3"), b"Density": ("MDDENSVEC", "kg/m^3")}
-for term in sorted(series):
-    if term in terms:
-        key, units = series[term]
-        emit(key, terms[term], units)

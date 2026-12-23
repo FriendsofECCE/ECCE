@@ -102,6 +102,8 @@ class JCode
   string getCodeName() const;
   string parseDescriptor() const;
   string parseScript(const string& key) const;
+  // Batch=yes in the .desc: the script takes several blocks in one input.
+  bool parseBatch(const string& key) const;
   string launchPPScript() const;
   string getScript(const string& what) const;
 
@@ -186,6 +188,7 @@ class JCode
   string getValue(const string& key) const;
 
   private:
+  string parseEntry(const string& key, bool batch) const;
   void cacheTheories();
 
   

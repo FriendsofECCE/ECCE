@@ -413,19 +413,28 @@ static string packedParser(const string& name)
 }
 
 
+static string scriptKey(const string& propKey)
+{
+  string key = propKey.substr(0, propKey.find(']'));
+  for (size_t i = 0; i < key.length(); i++) key[i] = tolower(key[i]);
+  return key;
+}
+
+
+bool JobParser::takesBatch(const string& codeName, const string& propKey)
+{
+  const JCode* jcode = CodeFactory::lookup(codeName.c_str());
+  return jcode && jcode->parseBatch(scriptKey(propKey));
+}
+
+
 void JobParser::storeProperty(RCommand* localconn, const string& codeName,
                               const string& propKey,
                               propertyMapPairToValue& properties,
                               unsigned long callCount, const char* strmBuf,
                               string& log , bool fromFile)
 {
-  string realPropKey(propKey);
-  if (propKey.find(']') != string::npos)
-    realPropKey  = realPropKey.substr(0, propKey.find(']'));
-
-  for (int i = 0; i < realPropKey.length(); i++) {
-    realPropKey[i] = tolower(realPropKey[i]);
-  }
+  const string realPropKey = scriptKey(propKey);
 
   const JCode* jcode = CodeFactory::lookup(codeName.c_str());
   string command = jcode->parseScript(realPropKey);

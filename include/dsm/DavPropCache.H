@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
   using std::string;
   using std::vector;
   using std::map;
@@ -121,6 +122,12 @@ class DavPropCache : public IPropCache {
                                         // step element in the XML document. 
                                    
 
+   static bool isStepProperty(const Property_Ref* ref);
+   bool storeSteps(const vector<size_t>& which,
+                   propertyMapPairToValue& properties, string& log);
+   bool appendSteps(const vector<PropertyDoc*>& docs);
+
+   std::set<string> p_tsstarted;        // step properties that are stored
    vector<string> p_tsproperties;       // Time series data is appended to
                                         // in storage.  As a result the cache
                                         // needs to append a close root tag
