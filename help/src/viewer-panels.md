@@ -227,6 +227,16 @@ at once to every open Builder and Viewer.
 **Reset to defaults** returns the style, background and surface colors,
 opacity, surface type, cell and polyhedra settings to their original values.
 
+## SCF iterations and unconverged steps
+
+For ORCA, CP2K, Quantum ESPRESSO and ECCE-QM optimisations the Geometry Trace
+and the Geometry Step Plots offer two more series: **SCF Iterations per
+Step** and **SCF Converged per Step** (1 yes, 0 no). When the SCF of a step
+did not converge, a line under the plot names it, for example "The SCF did
+not converge at steps 3 and 4: their energies are not reliable." The line is
+absent when every step converged. For CP2K with an outer SCF loop the count
+of a step is the sum over all its inner runs.
+
 ## Energy unit
 
 The Relaxed Scan, IRC and Reaction panels, the Geometry Trace and the

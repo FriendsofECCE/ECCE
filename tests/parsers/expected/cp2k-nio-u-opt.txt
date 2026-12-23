@@ -2004,6 +2004,47 @@ args:    '.' 'Geometry' 'QS' 'GPW' '0'
       values: -184.9534017873
       units: Hartree
 
+[SCFITERVEC][SCFCONVVEC]  Script=cp2k.scfhist  Freq=all  Skip=0  Lines=-
+  Begin=^\s+(\*\*\* SCF run converged|Leaving inner SCF loop after reaching)
+  End=^\s+Total energy:\s+-?\d
+  begins=4 delivered=4 buffered_away=0
+  block 1: begin-line=862 fed=17 rc=0 first-fed='  *** SCF run converged in   191 steps ***'
+    key: SCFITERVEC
+      size: 1
+      values: 191
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 2: begin-line=1123 fed=17 rc=0 first-fed='  *** SCF run converged in   155 steps ***'
+    key: SCFITERVEC
+      size: 1
+      values: 155
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 3: begin-line=1312 fed=17 rc=0 first-fed='  *** SCF run converged in    53 steps ***'
+    key: SCFITERVEC
+      size: 1
+      values: 53
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 4: begin-line=1475 fed=17 rc=0 first-fed='  *** SCF run converged in    25 steps ***'
+    key: SCFITERVEC
+      size: 1
+      values: 25
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
 [EGRADVEC]  Script=cp2k.egradvec  Freq=last  Skip=2  Lines=-
   Begin=FORCES\| Atomic forces
   End=FORCES\| Sum

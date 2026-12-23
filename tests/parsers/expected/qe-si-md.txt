@@ -201,6 +201,55 @@ args:    '.' 'Dynamics' 'PW' 'PW' '0'
       values: -5.51570 6.19540 6.56180 6.80590 -3.24400 -0.36940 5.08660 5.40800 -1.39920 -1.30740 3.58080 3.60980 -3.13900 -0.59440 5.11170 5.48880 -3.05160 -0.76700 5.22700 5.43360 -3.22290 -0.41600 5.07650 5.44240 -1.53700 -1.15520 3.48810 3.68040 -1.42750 -1.27770 3.56120 3.62720
       units: eV
 
+[SCFITERVEC][SCFCONVVEC]  Script=qe.scfhist  Freq=all  Skip=0  Lines=1
+  Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+  begins=5 delivered=5 buffered_away=0
+  block 1: begin-line=203 fed=1 rc=0 first-fed='     convergence has been achieved in   5 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 5
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 2: begin-line=307 fed=1 rc=0 first-fed='     convergence has been achieved in   2 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 3: begin-line=402 fed=1 rc=0 first-fed='     convergence has been achieved in   2 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 4: begin-line=497 fed=1 rc=0 first-fed='     convergence has been achieved in   2 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+  block 5: begin-line=592 fed=1 rc=0 first-fed='     convergence has been achieved in   2 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 2
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
 [GEOMTRACE]  Script=qe.geomtrace  Freq=all  Skip=0  Lines=-
   Begin=^ATOMIC_POSITIONS
   End=^\s*$

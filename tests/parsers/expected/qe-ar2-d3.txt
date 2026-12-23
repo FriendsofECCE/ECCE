@@ -121,6 +121,19 @@ args:    '.' 'Energy' 'PW' 'PW' '0'
       values: -23.88000 -23.85160 -10.00320 -9.86800 -9.86800 -9.82050 -9.82050 -9.68740
       units: eV
 
+[SCFITERVEC][SCFCONVVEC]  Script=qe.scfhist  Freq=all  Skip=0  Lines=1
+  Begin=convergence (?:has been achieved in|NOT achieved after)\s+\d+\s+iterations
+  begins=1 delivered=1 buffered_away=0
+  block 1: begin-line=200 fed=1 rc=0 first-fed='     convergence has been achieved in   5 iterations'
+    key: SCFITERVEC
+      size: 1
+      values: 5
+      units: NA
+    key: SCFCONVVEC
+      size: 1
+      values: 1
+      units: NA
+
 [EDISP]  Script=qe.disp  Freq=all  Skip=0  Lines=1
   Begin=^\s+(Dispersion Correction|DFT-D3 Dispersion|Dispersion T-S Correction|Dispersion XDM Correction)\s+=
   begins=1 delivered=1 buffered_away=0

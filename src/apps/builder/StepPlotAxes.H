@@ -155,6 +155,24 @@ inline Shaped shape(const std::string& key, const std::string& units,
   return r;
 }
 
+// The line under a Geometry Step plot naming the steps whose SCF did not
+// converge (SCFCONVVEC, 1 yes / 0 no); empty when all did.
+inline wxString scfNote(const std::vector<double>& converged)
+{
+  std::vector<int> bad;
+  for (size_t i = 0; i < converged.size(); i++)
+    if (converged[i] == 0.0) bad.push_back((int)i + 1);
+  if (bad.empty()) return wxString();
+  wxString list;
+  for (size_t i = 0; i < bad.size(); i++) {
+    if (i > 0) list += (i + 1 == bad.size()) ? " and " : ", ";
+    list << bad[i];
+  }
+  return bad.size() == 1
+      ? "The SCF did not converge at step " + list + ": its energy is not reliable."
+      : "The SCF did not converge at steps " + list + ": their energies are not reliable.";
+}
+
 // The thin second line of an MD plot: a moving average over 10 % of the
 // points, with the window named in the legend (in time when x is time).
 inline void addMovingAverage(XYPlotCanvas *plot, const std::vector<double>& x,

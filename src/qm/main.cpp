@@ -107,6 +107,8 @@ int main(int argc, char** argv) {
       if (!r.converged) qm::write_progress_scf_failed(os, r.iterations);
       qm::OptEval e;
       e.energy = r.energy;
+      e.scf_iterations = r.iterations;
+      e.scf_converged = r.converged;
       if (!energy_only) {
         if (!r.converged) throw qm::Error("SCF did not converge");
         const std::vector<double> g = qm::scf_gradient(*basis, m, in.scf, r);
@@ -521,6 +523,8 @@ int main(int argc, char** argv) {
       st.index = 1;
       st.mol = in.mol;
       st.energy = e.energy;
+      st.scf_iterations = e.scf_iterations;
+      st.scf_converged = e.scf_converged;
       st.grad = e.grad;
       for (double v : e.grad) st.max_grad = std::max(st.max_grad, std::fabs(v));
       st.rms_grad = std::sqrt(std::inner_product(e.grad.begin(), e.grad.end(), e.grad.begin(), 0.0) / e.grad.size());
