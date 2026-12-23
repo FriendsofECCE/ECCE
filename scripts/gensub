@@ -2651,9 +2651,8 @@ function dist(i, j) { return sqrt((x0[i]-x0[j])^2 + (y0[i]-y0[j])^2 + (z0[i]-z0[
             key = key if key in self.config else generic
             if key in self.config:
                 out = self.shSnippet(key,self.config[key])
-                out = self.provideVariables(out)
-                checkEnv += out+'\n'
-                self.emit(self.mark(part,key)+out+'\n'+self.mark('ecce'))
+                checkEnv += self.provideVariables(out)+'\n'
+                self.emit(self.mark(part,key)+self.provideVariables(out)+'\n'+self.mark('ecce'))
         self.emit(self.t(
             '\n@CC@ Setting environment variables...\n'
         )+self.mark('environment',self.v['lccode']+'environment')+self.doEnvironment()+self.mark('ecce'))
